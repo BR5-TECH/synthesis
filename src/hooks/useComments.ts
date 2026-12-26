@@ -31,6 +31,7 @@ import { useRecoverableFailures } from "./useRecoverableFailures";
 import { useImageNotices } from "./useImageNotices";
 import {
   dispatchTargets,
+  reachesByDefault,
   withoutAwaitingReply,
   mergeKnownTurn,
 } from "../state/activeAgents";
@@ -39,6 +40,7 @@ import { logDebug, logWarn } from "../logging";
 import { rateLimitMessage } from "../rateLimitError";
 import { hasTerminalRecord, hasTurnEnded, noteTerminalTurn } from "../state/discussionSession";
 import { dispatchComment } from "../state/agentGroupSwitch";
+import { isCommentOnly } from "../state/commentOnly";
 import { useAgentRegistryRevision } from "../state/agentRegistry";
 import { loggableTurnFailure } from "../components/discussion/messages";
 import { publishThread, publishThreads } from "../state/conversationThreads";
@@ -424,6 +426,7 @@ export function useComments(
       // CTA-FR-SZOC: the agents that a speech reached get the comment through
       // "end speech turn", so it is not dispatched to them again.
       const spoken = claimSpeechPost(thread, body);
+      if (isCommentOnly(body)) return;
       const nicknames = dispatchTargets(thread, body, roster).filter(
         (nickname) => !spoken.has(nickname),
       );
@@ -468,7 +471,12 @@ export function useComments(
         return next;
       });
       dispatchComment(
-        { nicknames, origin: originFor(thread), triggerCommentId },
+        {
+          nicknames,
+          origin: originFor(thread),
+          triggerCommentId,
+          byDefault: reachesByDefault(thread, body, roster),
+        },
         {
           onTurn: (turn) => {
             // Upsert rather than append: the backend publishes the

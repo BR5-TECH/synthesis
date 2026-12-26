@@ -98,6 +98,14 @@ export function synthesisEntries(skills: ProjectSkill[]): Entry[] {
     .map((s) => ({ path: s.path, name: s.name, shadowedPaths: [] }));
 }
 
+/** AGT-FR-XVNH: the project skills of the default agent, which has each one until
+ * the author turns it off. */
+export function optOutProjectEntries(skills: ProjectSkill[]): Entry[] {
+  return skills
+    .filter((s) => s.ecosystem !== "synthesis")
+    .map((s) => ({ path: s.path, name: s.name, shadowedPaths: [] }));
+}
+
 /** AGT-FR-PQSM / AGT-FR-JRWE: turn one synthesis skill on or off. Only the
  * toggled path changes, so every other stored path stays. */
 export function toggledOptOuts(disabled: string[], path: string, on: boolean): string[] {
@@ -197,8 +205,11 @@ export function SkillsSelector({
   };
 
   const synthesis = synthesisEntries(skills ?? []);
-  const project = selectorEntries(skills ?? [], selected);
-  const showProject = scope === "project";
+  const optOut = scope === "builtin";
+  const project = optOut
+    ? optOutProjectEntries(skills ?? [])
+    : selectorEntries(skills ?? [], selected);
+  const showProject = scope !== "personal";
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -254,7 +265,7 @@ export function SkillsSelector({
             {showProject && (
               <div role="group" aria-labelledby="agent-project-skills-label" data-testid="agent-project-skills" style={groupStyle}>
                 <span className="t-ui-xs t-muted" id="agent-project-skills-label">
-                  Project skills — Project agents only
+                  {optOut ? "Project skills — on by default" : "Project skills — Project agents only"}
                 </span>
                 {project.length === 0 && skills !== null && (
                   <span className="t-ui-sm t-muted" data-testid="agent-skills-empty">
@@ -266,8 +277,14 @@ export function SkillsSelector({
                   <SkillOption
                     key={entry.path}
                     entry={entry}
-                    checked={entrySelected(entry, selected)}
-                    onToggle={(on) => toggleProject(entry, on)}
+                    checked={
+                      optOut ? !disabled.includes(entry.path) : entrySelected(entry, selected)
+                    }
+                    onToggle={(on) =>
+                      optOut
+                        ? onDisabledChange(toggledOptOuts(disabled, entry.path, on))
+                        : toggleProject(entry, on)
+                    }
                     missingNote={entry.name === null && skills !== null}
                   />
                 ))}

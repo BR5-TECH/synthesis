@@ -33,6 +33,7 @@ DiscussionTarget =           // the OWNER of a discussion (CMS-FR-53)
   | { kind: "note",     note_id }      // one note of the project
   | { kind: "change",   stream_id, change }   // one OpenSpec change on one work stream (CMS-FR-UEXD)
   | { kind: "map" }                    // the Map of the project (CMS-FR-RHXL)
+  | { kind: "project" }                // the project itself (CMS-FR-TIQB)
   | { kind: "document", document_id } // one document of the Documents collection (CMS-FR-LHUM)
   | { kind: "factory", surface, subject }   // one Factory surface of the project (CMS-FR-RPSZ)
 
@@ -225,7 +226,7 @@ A log may also hold lines written in the legacy vocabulary: `thread_opened`, whi
 - `"open discussion (target, fragment target, body, attachments)"` → `open_discussion(target: DiscussionTarget, fragment_target?: FragmentTarget, body, attachments, spoken_original?)` → the created `Discussion`. It refuses a `note` target with a typed `not_supported`, a note's one discussion being reached through the get-or-create below and never through an operation that can open a second (CMS-FR-62).
 - `"find map discussion (map node)"`, `"open map discussion (map node, body, attachments)"`, and `"list map discussions"` — owned by `MPR-map-plan-proposals.md` and served from the log of CMS-FR-ACLX.
 - `"get or create note discussion (note, body, attachments)"` → `get_or_create_note_discussion(note_id, body, attachments, spoken_original?)` → the one `Discussion` that note carries: the existing one where the note already has a discussion, appending nothing; the newly created one carrying `body` and `attachments` as its single opening comment where it does not. Atomic and idempotent under concurrent and repeated calls (CMS-FR-62).
-- `"add comment to discussion (discussion, body, quotes, attachments)"` → `add_comment(discussion_id, body, quotes, attachments, spoken_original?)` → the updated `Discussion`.
+- `"add comment to discussion (discussion, body, quotes, attachments)"` → `add_comment(discussion_id, body, quotes, attachments, spoken_original?, no_answer?)` → the updated `Discussion`.
 - `"set discussion resolution"` → `set_discussion_resolution(discussion_id, resolved)` → the updated `Discussion`.
 - `"reanchor discussion fragment"` → `reanchor_discussion_fragment(discussion_id, fragment_target)` → the updated `Discussion`.
 - `"resolve comment author identity"` → `resolve_comment_author_identity()` → the human `Participant` this machine writes as — a GitHub account, or the local participant where no token is stored (CMS-FR-HTOA) — or a typed refusal. It is also the read a surface uses to learn the current project identity it displays (CMS-FR-KTHN).
@@ -403,6 +404,9 @@ Errors are typed: `no_project_open`, `store_unavailable`, `discussion_not_found`
 88. **CMS-FR-JDDO** A comment appended to a `factory` discussion optionally carries a **selection**, the `FactorySelection` of `FDS-factory-discussions.md`. An input whose selection names a field that the shape does not hold is `malformed_attachment`. No other owner kind carries a selection.
 87. **CMS-FR-ACLX** The log of the `map` owner is `comments/map/discussion.jsonl` in the repository machine store, and holds every Map thread, the whole-map threads and the node threads alike. Its attachments live under `comments/map/attachments/`, and its plan proposals under `comments/map/proposals/` (per `MPR-map-plan-proposals.md` MPR-FR-RVRN). The folder lives as long as the project's store lives.
 88. **CMS-FR-GWBK** `list_all_discussions()` returns the Map threads with the discussions of the other owners, so the Comments panel lists them. `list_discussions(target)` for a `map` target returns the Map threads. `list_map_discussions()` returns the Map threads in the order of `MPR-map-plan-proposals.md` MPR-FR-NRNZ, and `read_discussion(discussion_id)` reads one of them.
+88. **CMS-FR-TIQB** A `project` target is the project itself. It carries no field. Its discussions are whole-target discussions only, a project has any number of them, and they are opened with `open_discussion`. A fragment target that names a `project` owner is refused with `invalid_fragment`.
+88. **CMS-FR-JPJR** The log of the `project` owner is `comments/project/discussion.jsonl` in the repository machine store, with its attachments below `comments/project/attachments/`. `list_all_discussions()` returns its discussions with the others.
+88. **CMS-FR-EAJZ** `add_comment` takes an optional `no_answer`. Where it is true, a comment in a `factory` discussion starts no turn of the slot agent. The value is not stored.
 89. **CMS-FR-QUMW** `open_discussion` refuses a `map` target with `not_supported` and appends nothing. A Map thread is opened through `open_map_discussion(map_node, body, attachments)` alone, which always creates a new thread (per `MPR-map-plan-proposals.md` MPR-FR-MAXH). `find_map_discussion(map_node)` creates nothing.
 90. **CMS-FR-OIUO** A `map_node` attachment names a node reference, and a `map_plan_proposal` attachment names one plan proposal (per `MPR-map-plan-proposals.md`). This module stores and folds both as appended and validates nothing about the node or the proposal they name.
 

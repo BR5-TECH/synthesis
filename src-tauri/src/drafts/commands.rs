@@ -602,7 +602,11 @@ where
         // under its folder — and nothing is emitted for a call that landed nowhere.
         crate::graduation::require_unlocked_draft(&app, &id)?;
         let store = project_store(&app)?;
+        // MEM-FR-LWOS: the memory keeps nothing of a deleted discussion.
+        let owner = crate::comments::DiscussionTarget::Draft { draft_id: id.clone() };
+        let episodes = crate::agent_memory::EpisodesOf::read(&app, &root, &store, &owner);
         delete_draft_impl(&root, &store, &id)?;
+        episodes.erase();
         // The whole draft went, files and all, so there is no surviving path to
         // name.
         announce(&app, DraftChange::record_of(&id));

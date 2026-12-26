@@ -323,6 +323,26 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
     icon: "Agents",
     sections: [
       g(
+        "gerald",
+        "Gerald",
+        "Answers each comment that names nobody. Type another nickname with @ to ask somebody else.",
+        "default agent persona model instructions voice skills",
+      ),
+      g("memory", "Memory", "What Gerald remembers about you, in each project on this computer.", "remember forget preference erase", [
+        {
+          item: "remember",
+          label: "Gerald remembers",
+          note: "Gerald keeps your preferences and decisions, and uses them in later discussions. Off, it reads and saves nothing.",
+          words: "memory on off",
+        },
+        {
+          item: "review",
+          label: "Review a discussion when I resolve it",
+          note: "Finds what is worth keeping that Gerald did not save. Each review makes one model call.",
+          words: "memory resolve cost",
+        },
+      ]),
+      g(
         "agents",
         "Personal Agents",
         "The agents you can talk to in every project on this machine.",
@@ -334,6 +354,12 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         "The agents every contributor to this project can talk to.",
         "persona nickname model instructions",
         [
+          {
+            item: "default-model",
+            label: "Gerald in this project",
+            note: "The model that Gerald uses here. The choice is stored on this computer.",
+            words: "default agent model",
+          },
           {
             item: "multi-persona",
             label: "Multi-persona conversations",
@@ -353,6 +379,12 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
             words: "delegation sub-agent seconds timeout",
           },
         ],
+      ),
+      p(
+        "memory",
+        "Project memory",
+        "What Gerald remembers about this project.",
+        "remember forget decision fact erase",
       ),
       p(
         "mcp",

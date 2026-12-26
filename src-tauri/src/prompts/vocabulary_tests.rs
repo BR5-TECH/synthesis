@@ -8,26 +8,19 @@
 //! underscore are not words of the vocabulary.
 
 use super::instruction_text;
+use crate::skills::builtin::surface_skill_body;
 
 /// Every prompt that the application sends to a model or an execution agent.
 const PROMPTS: &[(&str, &str)] = &[
     ("agent-card.md", include_str!("../../../resources/prompts/agent-card.md")),
-    ("comment.md", include_str!("../../../resources/prompts/comment.md")),
+    ("agent.md", include_str!("../../../resources/prompts/agent.md")),
     ("compact.md", include_str!("../../../resources/prompts/compact.md")),
     ("delegation.md", include_str!("../../../resources/prompts/delegation.md")),
-    ("discuss-artifact.md", include_str!("../../../resources/prompts/discuss-artifact.md")),
-    ("discuss-change.md", include_str!("../../../resources/prompts/discuss-change.md")),
-    ("discuss-document.md", include_str!("../../../resources/prompts/discuss-document.md")),
-    ("discuss-draft.md", include_str!("../../../resources/prompts/discuss-draft.md")),
-    ("discuss-map.md", include_str!("../../../resources/prompts/discuss-map.md")),
-    ("discuss-note.md", include_str!("../../../resources/prompts/discuss-note.md")),
-    ("factory-floor.md", include_str!("../../../resources/prompts/factory-floor.md")),
-    ("factory-planning.md", include_str!("../../../resources/prompts/factory-planning.md")),
-    ("factory-reconcile.md", include_str!("../../../resources/prompts/factory-reconcile.md")),
     ("group-advisor.md", include_str!("../../../resources/prompts/group-advisor.md")),
     ("group-classifier.md", include_str!("../../../resources/prompts/group-classifier.md")),
     ("group-meta.md", include_str!("../../../resources/prompts/group-meta.md")),
     ("group-synthesis.md", include_str!("../../../resources/prompts/group-synthesis.md")),
+    ("memory-review.md", include_str!("../../../resources/prompts/memory-review.md")),
     ("sub-agent.md", include_str!("../../../resources/prompts/sub-agent.md")),
     ("translate-transcript.md", include_str!("../../../resources/prompts/translate-transcript.md")),
     (
@@ -174,7 +167,12 @@ fn no_prompt_and_no_skill_uses_an_internal_name_of_the_vocabulary() {
         "the example references of calm and mermaid are not checked",
     );
     for (name, raw) in PROMPTS.iter().copied().chain(skills) {
-        let text = instruction_text(raw);
+        // The name of a skill is an identifier (PVC-FR-ODXM).
+        let raw = match raw.strip_prefix("---\nname: ").and_then(|rest| rest.split_once('\n')) {
+            Some((_, rest)) => rest,
+            None => raw,
+        };
+        let text = instruction_text(raw).replace("\nsurface: draft\n", "\n");
         // An odd count of inline backticks makes the check read code as prose
         // and prose as code, from the unpaired backtick to the end of the file.
         let ticks = unfenced(&text).matches('`').count();
@@ -251,16 +249,14 @@ fn the_vocabulary_check_reads_the_prose_of_a_fenced_block() {
 // implementation of a change first writes an OpenSpec change.
 #[test]
 fn the_change_discussion_prompt_names_a_change_its_edits_and_the_openspec_step() {
-    let text = instruction_text(include_str!("../../../resources/prompts/discuss-draft.md"));
+    let text = instruction_text(surface_skill_body("draft").unwrap());
     for needle in [
         "You are in a discussion about a change.",
         "In OpenSpec mode, the implementation of a change first writes an OpenSpec change.",
         "## What is worth an edit",
-        "### Edits to a Mermaid or CALM diagram",
         "offer all the edits of your plan one time",
-        "passed to a dedicated agent during implementation",
     ] {
-        assert!(text.contains(needle), "discuss-draft.md lacks {needle:?}");
+        assert!(text.contains(needle), "surface-draft lacks {needle:?}");
     }
 }
 
@@ -270,7 +266,7 @@ fn the_change_discussion_prompt_names_a_change_its_edits_and_the_openspec_step()
 // them.
 #[test]
 fn the_change_discussion_prompt_asks_for_the_target_state_and_not_the_method() {
-    let text = instruction_text(include_str!("../../../resources/prompts/discuss-draft.md"));
+    let text = instruction_text(surface_skill_body("draft").unwrap());
     for (needle, missing) in [
         (
             "A complete prompt states the target state of the feature: the intent, the users and their stories, the functional and non-functional requirements, the scope, and the definition of done.",
@@ -309,15 +305,15 @@ fn the_change_discussion_prompt_asks_for_the_target_state_and_not_the_method() {
             "what the specifications are read for",
         ),
         (
-            "- A user story that names the user, the action, and the result.",
-            "that a user story is an edit worth offering",
+            "- A user story that does not name the user, the action, and the result.",
+            "that an unclear user story is an edit worth offering",
         ),
         (
-            "Do not make a specification or an implementation plan out of the change",
+            "Do not make a specification or an implementation plan out of it.",
             "that the change is not an implementation plan",
         ),
     ] {
-        assert!(text.contains(needle), "discuss-draft.md does not tell the agent {missing}");
+        assert!(text.contains(needle), "surface-draft does not tell the agent {missing}");
     }
     // The old invitations to name the specifications that the work changes.
     let lower = text.to_lowercase();
@@ -327,7 +323,7 @@ fn the_change_discussion_prompt_asks_for_the_target_state_and_not_the_method() {
         "names the specifications which this work must change",
         "a use case written so that it names the user",
     ] {
-        assert!(!lower.contains(stale), "discuss-draft.md still asks for {stale:?}");
+        assert!(!lower.contains(stale), "surface-draft still asks for {stale:?}");
     }
 }
 
@@ -337,7 +333,7 @@ fn the_change_discussion_prompt_asks_for_the_target_state_and_not_the_method() {
 // read whole sentences, so a stray word in another rule cannot satisfy them.
 #[test]
 fn the_openspec_change_discussion_prompt_asks_for_the_target_state_and_not_the_method() {
-    let text = instruction_text(include_str!("../../../resources/prompts/discuss-change.md"));
+    let text = instruction_text(surface_skill_body("change").unwrap());
     for (needle, missing) in [
         (
             "`proposal.md` and the files under `specs/` state the target state: the intent, the users and their stories, the scope, and the functional and non-functional requirements, each with scenarios that the implementer can check.",
@@ -392,7 +388,7 @@ fn the_openspec_change_discussion_prompt_asks_for_the_target_state_and_not_the_m
             "what the live specifications are read for",
         ),
     ] {
-        assert!(text.contains(needle), "discuss-change.md does not tell the agent {missing}");
+        assert!(text.contains(needle), "surface-change does not tell the agent {missing}");
     }
 }
 
@@ -403,7 +399,7 @@ fn the_openspec_change_discussion_prompt_asks_for_the_target_state_and_not_the_m
 #[test]
 fn the_openspec_change_prompt_never_calls_its_subject_a_bare_change() {
     let prompts = [
-        ("discuss-change.md", include_str!("../../../resources/prompts/discuss-change.md")),
+        ("surface-change", surface_skill_body("change").unwrap()),
         (
             "graduation/openspec-propose.md",
             include_str!("../../../resources/prompts/graduation/openspec-propose.md"),
@@ -425,42 +421,7 @@ fn the_openspec_change_prompt_never_calls_its_subject_a_bare_change() {
             assert!(!lower.contains(bare), "{name} says {bare:?}");
         }
     }
-    let text = instruction_text(include_str!("../../../resources/prompts/discuss-change.md"));
-    let lower = text.to_lowercase();
-    assert!(lower.contains("no change is created"), "the prompt names a change of the panel");
+    let text = instruction_text(surface_skill_body("change").unwrap());
     assert!(text.contains("## Splitting the OpenSpec change"));
     assert!(text.contains("## Applying or reworking the OpenSpec change"));
-}
-
-// PDM-FR-TCDX: each prompt of a draft target and of an artifact target keeps a
-// diagram edit, CALM included, out of a text edit and out of a call with text
-// edits, and names no tool.
-#[test]
-fn the_discussion_prompts_keep_mermaid_and_calm_edits_apart_from_text_edits() {
-    for (name, raw) in [
-        ("discuss-draft.md", include_str!("../../../resources/prompts/discuss-draft.md")),
-        ("discuss-artifact.md", include_str!("../../../resources/prompts/discuss-artifact.md")),
-        ("comment.md", include_str!("../../../resources/prompts/comment.md")),
-    ] {
-        let text = instruction_text(raw);
-        let start = text
-            .find("### Edits to a Mermaid or CALM diagram")
-            .unwrap_or_else(|| panic!("{name} lacks the diagram section"));
-        let rest = &text[start + 3..];
-        let section = &text[start..start + 3 + rest.find("\n#").unwrap_or(rest.len())];
-        for needle in [
-            "Mermaid diagram or a CALM diagram",
-            "architecture file (`*.calm.json`)",
-            "never goes in a text edit",
-            "never in the same call as text edits",
-            "the tool made for diagram edits",
-            "a JSON object with a `nodes` array",
-            "can not add a diagram to it or remove its diagram",
-        ] {
-            assert!(section.contains(needle), "{name} diagram section lacks {needle:?}");
-        }
-        for tool in ["propose_diagram_changes", "propose_draft_changes", "propose_prompt_changes"] {
-            assert!(!section.contains(tool), "{name} diagram section names {tool}");
-        }
-    }
 }

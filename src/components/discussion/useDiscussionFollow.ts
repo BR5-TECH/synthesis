@@ -78,7 +78,10 @@ export function useDiscussionFollow({
   const restoredFor = useRef<string | null>(null);
   /**
    * CVP-FR-SWDH: the offset of the last move that the list made itself. A scroll
-   * event that still reads it was caused by that move, not by the author.
+   * event that reads it, or an offset below it, was not caused by the author:
+   * at the foot there is nothing below, so only growth above the foot, for
+   * which the browser corrects the offset, moves the list down. The browser
+   * corrects no offset of zero.
    */
   const pinnedTop = useRef<number | null>(null);
 
@@ -93,17 +96,17 @@ export function useDiscussionFollow({
     if (!el) return;
     // CVP-FR-SWDH: the event of a move that the list made itself can arrive
     // after the content grew again. It does not take the list off the foot.
-    if (
-      pinnedTop.current !== null &&
-      el.scrollTop === pinnedTop.current &&
-      getDiscussionSession(discussionId).atTail
-    ) {
+    const pinned = pinnedTop.current;
+    const ownMove =
+      pinned !== null && (el.scrollTop === pinned || (pinned > 0 && el.scrollTop > pinned));
+    if (ownMove && getDiscussionSession(discussionId).atTail) {
       if (belowFoot(el)) pin(el);
       setDiscussionScroll(discussionId, el.scrollTop, true);
       return;
     }
-    pinnedTop.current = null;
-    setDiscussionScroll(discussionId, el.scrollTop, atFoot(el));
+    const tail = atFoot(el);
+    pinnedTop.current = tail ? el.scrollTop : null;
+    setDiscussionScroll(discussionId, el.scrollTop, tail);
   }, [discussionId, pin]);
 
   const goToFirstUnread = useCallback(() => {

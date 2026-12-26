@@ -218,7 +218,7 @@ fn the_document_language_reads_the_proposal_or_the_fragment_file() {
 
 // AGC-FR-05 / CVL-FR-FGGI / CVL-FR-EZKH / CVL-FR-PEFM / CVL-FR-XHKB / RCA-FR-KZIJ /
 // CVL-FR-06 / CVL-FR-HDQY: a whole-change turn is
-// answered under `discuss-change.md`, carries the change tools,
+// answered under `surface-change`, carries the change tools,
 // `ask_discussion_questions`, and the plan-work tools (the two HLD read tools),
 // no other proposal tool and no `propose_new_change` of the draft
 // decomposition, and its prompt names the tags its builder emits.
@@ -229,7 +229,6 @@ fn a_whole_change_turn_uses_the_change_prompt_and_tools() {
     let thread = open(&h, "ct-whole", None);
     assert_eq!(ConversationOrigin::of(&thread).kind(), OriginKind::ChangeDiscussion);
     assert_eq!(OriginKind::ChangeDiscussion.as_str(), "change_discussion");
-    assert_eq!(prompt_template(OriginKind::ChangeDiscussion), DISCUSS_CHANGE_PROMPT_TEMPLATE);
     let request = first_request(&h, &thread);
     assert!(request.instructions.contains("one OpenSpec change"));
     let tools: Vec<String> = request.tools.iter().map(|t| t.name.to_string()).collect();
@@ -259,17 +258,10 @@ fn a_whole_change_turn_uses_the_change_prompt_and_tools() {
     ] {
         assert!(!tools.iter().any(|t| t == name), "{name} offered on a change turn");
     }
-    let described = super::request_shape::tags_described_by(DISCUSS_CHANGE_PROMPT_TEMPLATE);
-    let mut emitted: std::collections::BTreeSet<String> =
-        request.input.iter().map(|s| s.tag.clone()).collect();
-    // CVL-FR-06: the prompt also describes `discussion_state`, which a turn
-    // with no state does not carry.
-    emitted.insert(TAG_DISCUSSION_STATE.to_string());
-    assert_eq!(described, emitted);
 }
 
 // CVL-FR-XUJX / CVL-FR-EZKH: a fragment of a change is answered under
-// `comment.md`, and it carries no `ask_discussion_questions`.
+// `surface-comment`, and it carries no `ask_discussion_questions`.
 #[test]
 fn a_change_fragment_turn_uses_the_comment_prompt() {
     let h = Harness::new(vec![Ok("ok".into())]);
@@ -283,7 +275,10 @@ fn a_change_fragment_turn_uses_the_comment_prompt() {
     };
     let thread = open(&h, "ct-frag", Some(fragment));
     assert_eq!(ConversationOrigin::of(&thread).kind(), OriginKind::ChangeComment);
-    assert_eq!(prompt_template(OriginKind::ChangeComment), COMMENT_PROMPT_TEMPLATE);
+    assert_eq!(
+        prompt_template(OriginKind::ChangeComment),
+        prompt_template(OriginKind::ArtifactComment)
+    );
     let request = first_request(&h, &thread);
     let tools: Vec<String> = request.tools.iter().map(|t| t.name.to_string()).collect();
     assert!(tools.iter().any(|t| t == crate::tools::propose_change_edits::NAME));
@@ -294,7 +289,7 @@ fn a_change_fragment_turn_uses_the_comment_prompt() {
     // CVL-FR-XHKB / RCA-FR-KZIJ: and the request tool, with a fragment too.
     assert!(tools.iter().any(|t| t == crate::tools::request_change_action::NAME));
     assert!(!tools.iter().any(|t| t == crate::tools::ask_discussion_questions::NAME));
-    assert!(COMMENT_PROMPT_TEMPLATE.contains("<openspec_change>"));
+    assert!(prompt_template(OriginKind::ArtifactComment).contains("<openspec_change>"));
 }
 
 // CVL-FR-15 / CVL-FR-HNGB: `propose_change_edits` ends the turn, and an
@@ -487,20 +482,4 @@ fn a_change_turn_records_into_the_change_statistics() {
     assert!(text.contains("\"type\":\"conversation_turn\""));
     assert!(text.contains(&thread.id));
     assert!(!h.root.path().join("statistics").exists(), "no draft log");
-}
-
-// CVL-FR-BOFI, PVC-FR-NEXL: the change prompt says how a split is made.
-#[test]
-fn the_change_prompt_explains_the_split() {
-    assert!(DISCUSS_CHANGE_PROMPT_TEMPLATE.contains("## Splitting the OpenSpec change"));
-    assert!(DISCUSS_CHANGE_PROMPT_TEMPLATE.contains("one new OpenSpec change at a time"));
-}
-
-// CVL-FR-NTUH: the change prompt says how an action is asked for, that only
-// the author's confirmation starts a run, and when the agent may confirm.
-#[test]
-fn the_change_prompt_explains_the_change_actions() {
-    assert!(DISCUSS_CHANGE_PROMPT_TEMPLATE.contains("## Applying or reworking the OpenSpec change"));
-    assert!(DISCUSS_CHANGE_PROMPT_TEMPLATE.contains("Only the author's confirmation starts a run"));
-    assert!(DISCUSS_CHANGE_PROMPT_TEMPLATE.contains("latest comment says explicitly to go ahead"));
 }

@@ -107,6 +107,7 @@ pub(super) fn speak(
         speech_id,
         text,
         &human("ada"),
+        false,
     )
 }
 
@@ -128,6 +129,7 @@ pub(super) fn speak_to(
         speech_id,
         text,
         &human("ada"),
+        false,
     )
 }
 

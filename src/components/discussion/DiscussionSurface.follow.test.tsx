@@ -148,6 +148,15 @@ describe("a move that the list makes itself", () => {
     expect(box.top).toBe(1500);
   });
 
+  it("CVP-FR-SWDH: content that grows above the foot, for which the browser moves the list down, keeps the list at the foot", () => {
+    const box = atFoot();
+    box.height = 1400;
+    list().scrollTop = 871;
+    fireEvent.scroll(list());
+    expect(getDiscussionSession("d1").atTail).toBe(true);
+    expect(box.top).toBe(1200);
+  });
+
   it("CVP-FR-SWDH, CVP-FR-TWRL: a scroll of the author away from the foot still stops the follow", () => {
     const box = atFoot();
     box.height = 1400;

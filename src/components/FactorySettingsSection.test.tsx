@@ -179,7 +179,7 @@ describe("FactorySettingsSection", () => {
     expect(within(group).queryByRole("button", { name: "Remove x" })).toBeNull();
   });
 
-  it("SET-FR-YPVJ: four role selects offer Default agent and the agents by nickname; Default agent stores null", async () => {
+  it("SET-FR-YPVJ: four role selects offer Gerald (default) and the agents by nickname; Gerald (default) stores null", async () => {
     stored = settings({ roles: { planning: "a1", floor: null, reconcile: null, architecture: null } });
     renderSection();
     const planning = await screen.findByRole("combobox", { name: "Planning" });
@@ -187,7 +187,7 @@ describe("FactorySettingsSection", () => {
       expect(screen.getByRole("combobox", { name })).toBeInTheDocument();
     }
     await waitFor(() =>
-      expect(within(planning).getAllByRole("option").map((o) => o.textContent)).toEqual(["Default agent", "planner", "foreman"]),
+      expect(within(planning).getAllByRole("option").map((o) => o.textContent)).toEqual(["Gerald (default)", "planner", "foreman"]),
     );
     expect(planning).toHaveValue("a1");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Maintainer" }), "a2");
@@ -203,7 +203,7 @@ describe("FactorySettingsSection", () => {
     renderSection();
     const planning = await screen.findByRole("combobox", { name: "Planning" });
     await waitFor(() =>
-      expect(within(planning).getAllByRole("option").map((o) => o.textContent)).toEqual(["Default agent", "planner"]),
+      expect(within(planning).getAllByRole("option").map((o) => o.textContent)).toEqual(["Gerald (default)", "planner"]),
     );
   });
 

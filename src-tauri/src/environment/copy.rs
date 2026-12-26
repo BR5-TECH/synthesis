@@ -51,6 +51,7 @@ pub struct Bundle {
     github_tokens: Vec<GithubTokenRecord>,
     github_apps: Vec<GithubAppRecord>,
     personal_agents: Vec<Agent>,
+    default_agent: Option<crate::agents::default_agent::DefaultAgentRecord>,
     compute: Vec<ProviderRecord>,
     /// The document, history, and extracted text limits.
     limits: Option<(u8, u8, u32)>,
@@ -202,6 +203,7 @@ pub fn pack(
     bundle.compute = compute.unwrap_or_default();
     if wants(Group::PersonalAgents) {
         bundle.personal_agents = store.load_agent_registry()?;
+        bundle.default_agent = store.load_default_agent_record()?;
     }
     if wants(Group::Limits) {
         bundle.limits = Some((
@@ -328,6 +330,9 @@ pub fn unpack(store: &GlobalSettingsStore, vault: &Vault, bundle: Bundle) -> Res
     if !bundle.personal_agents.is_empty() {
         let own = store.load_agent_registry()?;
         store.save_agent_registry(merge(own, bundle.personal_agents, |r| r.id.to_string()))?;
+    }
+    if let Some(record) = bundle.default_agent {
+        store.save_default_agent_record(record)?;
     }
     if !bundle.compute.is_empty() {
         let own = store.load_compute_providers()?;

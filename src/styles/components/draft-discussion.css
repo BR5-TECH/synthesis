@@ -758,7 +758,8 @@
    whole field is inset rather than its row alone, so the trailing edge the
    author sees is where the field ends rather than a band of empty field inside
    it. */
-.dds-split[data-discussion="shown"] .dds-discussion .comment-card__reply {
+.dds-split[data-discussion="shown"] .dds-discussion .comment-card__reply,
+.dds-split[data-discussion="shown"] .dds-discussion .comment-card__error {
   padding-right: calc(
     var(--draft-actions-clear, var(--sp-6)) - var(--sp-4)
   );

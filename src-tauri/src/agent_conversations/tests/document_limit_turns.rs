@@ -41,7 +41,10 @@ fn the_split_routes_each_section_to_its_own_part() {
     let definitions: usize =
         request.tools.iter().map(|t| serde_json::to_string(t).unwrap().chars().count()).sum();
     assert!(definitions > 0);
-    assert_eq!(split.instructions, tokens(request.instructions.chars().count() + definitions));
+    assert_eq!(
+        split.instructions,
+        tokens(request.instructions.chars().count() + definitions) + skill_index_tokens(request)
+    );
     assert_eq!(split.tool_results, 0, "a single call holds no tool result");
 }
 
@@ -86,11 +89,10 @@ fn a_compaction_call_reports_no_context() {
             Ok(ScriptedReply::answer("The earlier rounds read hld.md.")),
             Ok(ScriptedReply::answer("Done.")),
         ],
-        // The window holds the comment prompt with its plan tools part
-        // (CVL-FR-JMEP) and its plan-work section (CVL-FR-NPZB), and the
-        // plan-work tools (CVL-FR-HDQY), so the compaction point stays where it
-        // is described.
-        Some(21_630),
+        // The window holds the prompt, the index of the skills (CVL-FR-USRS),
+        // and the plan-work tools (CVL-FR-HDQY), so the compaction point stays
+        // where it is described.
+        Some(24_200),
         1,
     );
     // A fragment discussion opens its history with the fragment, which is the

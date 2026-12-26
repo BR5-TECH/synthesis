@@ -33,7 +33,8 @@ SkillDescriptor {
   ecosystem,      // the folder family above
   folder_name,    // the <skill-name> folder segment, e.g. "analyst"
   name,           // the declared frontmatter name, or folder_name (DSL-FR-10)
-  description     // the declared frontmatter description (DSL-FR-09)
+  description,    // the declared frontmatter description (DSL-FR-09)
+  surface         // string | null: the target of a surface skill (DSL-FR-LQTT)
 }
 
 RankedSkill {
@@ -45,6 +46,7 @@ SkillFilter {
   project_paths,  // the paths of the project skills an agent may use
   disabled_paths  // the paths of the synthesis skills an agent may not use;
                   // every built-in skill passes whatever it holds (DSL-FR-VJZD)
+  every_project_skill  // true for the default agent alone
 }
 
 ProjectSkill {
@@ -92,7 +94,7 @@ A descriptor carries no node id: a skill is eligible whether or not the project 
 27. **DSL-FR-YBDO** A built-in skill's descriptor has the `ecosystem` `builtin`, the `folder_name` `<name>`, and the `path` `builtin:<name>/SKILL.md`. That path is virtual: it names no file in any project, and no project file can have it.
 28. **DSL-FR-UYMA** A built-in `SKILL.md` follows the frontmatter rules of DSL-FR-07, DSL-FR-08, DSL-FR-09, and DSL-FR-10. Every built-in skill that the application ships is eligible, and a test of the build fails when one is not.
 29. **DSL-FR-ZUFC** Every index pass adds every eligible built-in skill to the registry, and its descriptor document to the `skills` index, together with the skills on disk (per DSL-FR-13 and DSL-FR-18). The built-in skills are therefore present whenever a project is open, in every worktree, whatever the six special folders hold.
-30. **DSL-FR-VJZD** A `SkillFilter` admits every built-in skill. It admits a synthesis skill unless its `path` is in the filter's `disabled_paths`, and admits a project skill only when its `path` is in the filter's `project_paths` (or per DSL-FR-TBWE). An empty filter admits the built-in skills and every synthesis skill. A path that names no skill of the matching kind has no effect.
+30. **DSL-FR-VJZD** A `SkillFilter` admits every built-in skill. It admits a synthesis skill unless its `path` is in `disabled_paths`. It admits a project skill when its `path` is in `project_paths` (or per DSL-FR-TBWE), or when `every_project_skill` is true and its `path` is not in `disabled_paths`. A path that names no skill of the matching kind has no effect.
     - *Why:* The filter is how an agent's persona reaches the skill tools: built-in skills are not subject to it, synthesis skills are on until turned off, and project skills are off until selected.
 31. **DSL-FR-RJKY** No setting, file, or persona field disables, edits, or overrides a built-in skill. A project skill with the same `name` as a built-in skill is a second skill (DSL-FR-QMRX), not a replacement.
 32. **DSL-FR-LFCA** `builtin_skill_file(folder_name, file)` returns the embedded text of the file at `file`, relative to the folder of the built-in skill `folder_name`. It returns none when no built-in skill has that folder, when the build holds no file at that path, and when the path is absolute or holds a `..` component.
@@ -113,6 +115,10 @@ A descriptor carries no node id: a skill is eligible whether or not the project 
 33. **DSL-FR-SXYM** The built-in set holds a skill named `run-diagnosis`. Its `SKILL.md` tells the Maintainer (per `MNT-maintainer.md`) how to read a run that hangs, goes in circles, drifts, does not converge, costs too much, or stopped, which action fits each case, what to check after a merge, and when to do nothing.
 33. **DSL-FR-GWZT** The `gap-analysis` skill tells an agent to divide a large scope into parts with `delegate_tasks` (per `../tools/DLT-delegate-tasks-tool.md`), what each brief holds, and which rows it asks for: the features, the open plan items, and the specifications with no HLD line. Where the turn does not have the tool, the agent does one part in each turn.
 33. **DSL-FR-HUEN** The description of `hld-design` names the HLD and business value, `feature-decomposition` names features, stories, and Gherkin, `change-requests` names change requests and tasks, and `gap-analysis` names gap analysis and specifications. A query for the work of each of the four skills ranks that skill first, and the queries of DSL-FR-NXRB, DSL-FR-KBME, and DSL-FR-UOFO keep their first skill.
+33. **DSL-FR-LQTT** A **surface skill** is a built-in skill whose frontmatter has the key `surface`, which names one kind of discussion target of `../ai/CVL-conversation-loop.md` CVL-FR-03. The key has no effect in a skill on disk. A test of the build fails when a target has no surface skill, or two.
+33. **DSL-FR-YLQL** `search_skills` never returns a surface skill. `list_skills` returns each one with its `surface`, after the other skills. The MCP server of the application serves none of them to a client that is not a turn (per `AME-agent-mcp-endpoint.md`).
+33. **DSL-FR-KKYO** `skill_index(filter)` gives one line for each skill that `filter` admits and that is no surface skill: its name, its path, and at most 300 characters of its description. Built-in skills come first, then synthesis skills, then project skills. It holds at most 12,000 characters, and its last line gives the count that is left out and names `search_skills`.
+33. **DSL-FR-HRJY** The built-in set holds a skill named `plan-work`. Its `SKILL.md` tells an agent how to use the plan tools and the HLD tools together: from the HLD to a new plan, and from an existing plan to the HLD.
 34. **DSL-FR-PEHR** `list_project_skills()` returns one `ProjectSkill` for each eligible synthesis skill and project skill of the open project's registry, ordered by `path`, and never a built-in skill. It answers from the registry as it stands and never blocks on a pass in flight. With no project open it returns a typed `no_project_open`. It reads no file and writes nothing.
 34. **DSL-FR-KWQE** The `shadowed_paths` of a project skill's `ProjectSkill` lists, in path order, the paths of the copies that DSL-FR-17 drops in favour of that skill. It is empty when no copy is dropped, and always empty for a synthesis skill.
 35. **DSL-FR-WJPI** `list_project_skills` emits one `DEBUG` record through `LGC-logging.md`'s internal API under the `backend` domain, naming the count of skills it returned, and one `WARN` record naming the refusal when it refuses. No record names a skill's path, name, or description.
@@ -122,6 +128,6 @@ A descriptor carries no node id: a skill is eligible whether or not the project 
 - The built-in skills are a few files of text in the binary, so adding them to every pass costs no disk access and no measurable time.
 - Enumeration is six shallow directory listings and one metadata read and one content read per candidate `SKILL.md`, so a full re-enumeration on every pass (DSL-FR-19) costs a fraction of the pass that carries it even in a project with a hundred skills. This is what buys convergence: no event needs to be interpreted, only the folders re-read.
 - A descriptor document is a name and a sentence or two, so the whole `skills` index is orders of magnitude smaller than any artifact index, and a `search_skills` call is a pure in-memory lookup cheap enough to sit inside a consumer's own loop.
-- The frontmatter parse reads only `name`, `description`, and `disable-model-invocation`. Any other key a skill declares is ignored rather than rejected, so a skill carrying an ecosystem-specific key an agent CLI understands is still eligible here.
+- The frontmatter parse reads only `name`, `description`, `disable-model-invocation`, and, in a built-in skill, `surface`. Any other key a skill declares is ignored rather than rejected, so a skill carrying an ecosystem-specific key an agent CLI understands is still eligible here.
 - Nothing this module holds is written anywhere, and nothing about it is persisted: the registry lives in memory for as long as the content root it was enumerated against is mounted (per BMI-FR-14).
 - Nothing in this module requires network access.

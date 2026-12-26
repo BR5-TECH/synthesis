@@ -7,6 +7,7 @@ import {
   patchAppPreferences,
 } from "../state/appPreferences";
 
+import { useDefaultAgentDraft } from "../hooks/useDefaultAgentDraft";
 import { registerSettingsSection } from "../state/settingsSweep";
 import { logWarn } from "../logging";
 import { errorLogCode } from "../errorLogCode";
@@ -35,6 +36,8 @@ import {
   AiApiIntegrations,
 } from "./AiIntegrations";
 import { PersonalAgents, type AgentEditorRequest } from "./Agents";
+import { DefaultAgentSettings } from "./DefaultAgentSettings";
+import { MemorySettings, type MemoryEntryRequest } from "./MemorySettings";
 import {
   SettingsCard,
   SettingsError,
@@ -123,6 +126,8 @@ export interface GlobalSettingsProps {
   /// Personal Agents section — a Personal agent's, when its row was activated.
   /// `null` is every other way this tab is reached.
   agentEditorRequest?: AgentEditorRequest | null;
+  /** MMU-FR-PSDP: the entry that a memory line asked for. */
+  memoryEntryRequest?: MemoryEntryRequest | null;
   /// GLS-FR-27: the project the Notifications section's rehearsal addresses, so
   /// the notification it sends lands on a tab that actually resolves
   /// (`NTF-notifications.md` NTF-FR-25). Undefined when the tab is rendered
@@ -144,6 +149,7 @@ export function GlobalSettings({
   controlledFonts,
   onFontsChange,
   agentEditorRequest,
+  memoryEntryRequest,
   onAgentEditorRequestHandled,
   providerEditRequest,
   onProviderEditRequestHandled,
@@ -189,11 +195,13 @@ export function GlobalSettings({
   const [confirmUninstall, setConfirmUninstall] = useState<InstalledPlugin | null>(null);
   const [uninstallingId, setUninstallingId] = useState<string | null>(null);
 
-  // GLS-FR-10 / GLS-FR-13: the window's one pending change. In this build only
-  // Appearance can strand one — a selection applied to the root whose
-  // persistence failed; every other section persists its mutations immediately
-  // and contributes nothing to the save-before-close sweep (SWN-FR-08).
+  // GLS-FR-10 / GLS-FR-13: the window's pending changes. Appearance can strand
+  // one — a selection applied to the root whose persistence failed — and the
+  // default agent holds the edits of its form (AGT-FR-ONKO). Every other
+  // section persists its mutations immediately and contributes nothing to the
+  // save-before-close sweep (SWN-FR-08).
   const appearanceDirty = theme !== null && theme !== savedTheme;
+  const defaultAgentDraft = useDefaultAgentDraft();
 
   /**
    * SWN-FR-08 / SWN-FR-09: publish Appearance's pending change to the window's
@@ -707,6 +715,10 @@ export function GlobalSettings({
           onEditRequestHandled={onProviderEditRequestHandled}
         />
       )}
+      {/* GLS-FR-GNIA: the memory writes at once. The edits of the default
+          agent are held above, for the sweep (SWN-FR-08). */}
+      {section === "gerald" && <DefaultAgentSettings draft={defaultAgentDraft} />}
+      {section === "memory" && <MemorySettings scope="author" request={memoryEntryRequest} />}
       {section === "agents" && (
         <PersonalAgents
           editorRequest={agentEditorRequest}

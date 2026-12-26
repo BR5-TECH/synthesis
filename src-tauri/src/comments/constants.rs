@@ -202,6 +202,9 @@ pub(super) const NOTES_SUBDIR: &str = "notes";
 /// project-wide list (CMS-FR-GWBK) for the reason [`NOTES_SUBDIR`] does not.
 pub(super) const MAP_SUBDIR: &str = "map";
 
+/// CMS-FR-JPJR: the folder of the project owner inside `comments/`.
+pub(super) const PROJECT_SUBDIR: &str = "project";
+
 /// CMS-FR-64: the name a note's conversation folder is moved aside to before it
 /// is deleted.
 ///

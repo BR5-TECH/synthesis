@@ -72,6 +72,10 @@ pub fn estimate_impl<R: tauri::Runtime>(
             sections.extend(note_section(roots, note_id));
             None
         }
+        DiscussionTarget::Project => {
+            sections.push(project_context::project_section(roots));
+            None
+        }
         // AGC-FR-UOPJ: the dry run holds no trigger, so every comment counts.
         DiscussionTarget::Map => {
             if let Some(discussion) = &discussion {
@@ -114,16 +118,10 @@ pub fn estimate_impl<R: tauri::Runtime>(
         }
     }
 
-    let (instructions, title, handle, agent_key, model) = match &agent {
-        Some(a) => (
-            a.instructions.as_str(),
-            a.title.as_str(),
-            a.nickname.clone(),
-            a.id.clone(),
-            Some(a.model_id.clone()),
-        ),
-        None => ("", "", String::new(), String::new(), None),
-    };
+    // With no agent, every value of the prompt is empty.
+    let reader = agent.clone().unwrap_or_default();
+    let filter = agent.as_ref().map(crate::skills::SkillFilter::of).unwrap_or_default();
+    skill_index::add_skill_index(app, &filter, &mut sections);
     // CVL-FR-FQMM: the same language rules as the turn.
     let language = document_language::document_language(
         roots,
@@ -137,14 +135,14 @@ pub fn estimate_impl<R: tauri::Runtime>(
         &origin.target,
         language,
     );
-    let mut prompt = compile_prompt_spoken(
-        origin.kind(),
-        instructions,
-        title,
-        &language_rules(&store, language.name),
-    );
-    let author =
-        Participant::Agent { agent_id: agent_key, handle, model, title: Some(title.to_string()) };
+    let mut prompt =
+        compile_prompt_for(origin.kind(), &reader, &language_rules(&store, language.name));
+    let author = Participant::Agent {
+        agent_id: reader.id,
+        handle: reader.nickname,
+        model: agent.as_ref().map(|a| a.model_id.clone()),
+        title: Some(reader.title),
+    };
     // CVL-FR-AAPA: the definitions the turn would be offered. Constructing a
     // tool reads and writes nothing.
     let unset = Arc::new(AtomicBool::new(false));
@@ -162,16 +160,11 @@ pub fn estimate_impl<R: tauri::Runtime>(
             cause: None,
         },
         budget,
-        // CVL-FR-VZZR: the filter changes no definition, so the estimate holds
-        // for every selection.
-        &crate::skills::SkillFilter::for_agent(
-            agent.as_ref().map(|a| a.skills.clone()).unwrap_or_default(),
-            agent.as_ref().map(|a| a.disabled_skills.clone()).unwrap_or_default(),
-        ),
+        &filter,
     );
     let mut definitions: Vec<_> = tools.iter().map(|tool| tool.definition()).collect();
     // DLG-FR-DJSK, DLG-FR-TBQN: the parts that a delegating turn adds. A roster
-    // that does not read adds none, as at dispatch.
+    // that does not read adds no card, as at dispatch.
     let others = match &agent {
         Some(a) => {
             other_ready_agents(&store, project_key, roots, &a.nickname).unwrap_or_else(|error| {
@@ -187,7 +180,7 @@ pub fn estimate_impl<R: tauri::Runtime>(
         }
         None => Vec::new(),
     };
-    if !others.is_empty() {
+    if agent.is_some() {
         prompt = with_delegation_rules(prompt);
         definitions.push(delegate_definition());
     }

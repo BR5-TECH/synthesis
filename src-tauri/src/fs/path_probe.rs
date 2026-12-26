@@ -11,7 +11,7 @@
 //! A path that an instance can reach is asked through the instance instead
 //! (`FsAccess::is_dir`, `FsAccess::is_file`, `FsAccess::exists`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Whether a regular file stands at `path`, following links.
 pub fn probe_is_file(path: &Path) -> bool {
@@ -86,6 +86,12 @@ pub fn probe_is_executable(path: &Path) -> bool {
 #[cfg(not(unix))]
 pub fn probe_is_executable(path: &Path) -> bool {
     probe_is_file(path)
+}
+
+/// `path` with each link resolved, or `path` itself where nothing stands there.
+pub fn real_path(path: impl AsRef<Path>) -> PathBuf {
+    let path = path.as_ref();
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 #[cfg(test)]

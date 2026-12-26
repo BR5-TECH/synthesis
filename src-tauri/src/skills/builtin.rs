@@ -54,12 +54,30 @@ pub fn enumerate_builtin() -> (Vec<SkillDescriptor>, Vec<String>) {
                 name: front.name.clone().unwrap_or_else(|| folder_name.to_string()),
                 description: front.description.clone().unwrap_or_default(),
                 shadowed_paths: Vec::new(),
+                surface: front.surface.clone(),
             }),
             _ => excluded.push(folder_name.to_string()),
         }
     }
     skills.sort_by(|a, b| a.path.cmp(&b.path));
     (skills, excluded)
+}
+
+/// The body of a `SKILL.md`: the text below its frontmatter.
+fn body_of(text: &'static str) -> Option<&'static str> {
+    text.strip_prefix("---\n")?.split_once("\n---\n").map(|(_, body)| body)
+}
+
+/// The body of the built-in skill in `folder_name`.
+pub fn builtin_skill_body(folder_name: &str) -> Option<&'static str> {
+    builtin_skill_file(folder_name, SKILL_FILE).and_then(body_of)
+}
+
+/// DSL-FR-LQTT: the body of the skill of one surface.
+pub fn surface_skill_body(surface: &str) -> Option<&'static str> {
+    let (skills, _) = enumerate_builtin();
+    let skill = skills.iter().find(|s| s.surface.as_deref() == Some(surface))?;
+    builtin_skill_body(&skill.folder_name)
 }
 
 /// DSL-FR-LFCA: the embedded text of `file`, relative to the folder of the

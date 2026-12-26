@@ -26,9 +26,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../api";
 import { AGENT_TURN_STATE_CHANGED, onAgentTurnStateChanged } from "../events";
+import { onExternalConnectionsChanged } from "../externalAgentEvents";
 import { logError } from "../logging";
 import { useAgentsChanged } from "../hooks/useAgentsChanged";
 import {
+  publishExternalAgentNames,
   publishProjectAgents,
   useAgentRegistryRevision,
 } from "../state/agentRegistry";
@@ -67,13 +69,20 @@ export function availabilityNote(availability: AgentAvailability): string {
     case "provider_unverified":
       return "No AI API provider is active for this project. Verify and activate one in Global settings → AI API.";
     case "model_unavailable":
-      return "The active AI API provider does not offer this model. Choose another model in the editor.";
+      return "The active AI API provider does not offer this model. Choose another model for the agent.";
     case "shadowed":
       return "A Project agent with the same nickname wins in this project, so this agent is not available here.";
     default:
       return "";
   }
 }
+
+/** AGT-FR-04, AGT-FR-FQLH: what each scope is called. */
+export const AGENT_SCOPE_LABEL: Record<AgentScope, string> = {
+  builtin: "Default",
+  project: "Project",
+  personal: "Personal",
+};
 
 /** The short form the roster and the picker render on one line. */
 export function availabilityShort(availability: AgentAvailability): string {
@@ -313,6 +322,27 @@ export function AgentsChromeControl({
     };
   }, [revision]);
 
+  // CTA-FR-KSSR: a comment that names an external agent reaches no agent of the
+  // roster, so the names are kept beside it.
+  useEffect(() => {
+    let live = true;
+    const read = () =>
+      api
+        .listExternalConnections()
+        .then((found) => {
+          if (live) publishExternalAgentNames((found?.connections ?? []).map((c) => c.name));
+        })
+        .catch(() => {
+          if (live) publishExternalAgentNames([]);
+        });
+    void read();
+    const stop = onExternalConnectionsChanged(() => void read()).catch(() => undefined);
+    return () => {
+      live = false;
+      void stop.then((unlisten) => unlisten?.());
+    };
+  }, []);
+
   // AGT-FR-03: dismisses on Escape and on an outside pointer-down, exactly as
   // every other chrome dropdown does.
   useEffect(() => {
@@ -411,28 +441,6 @@ export function AgentsChromeControl({
               </div>
             )}
 
-            {/* AGT-FR-08: a first-class empty state, not an error. */}
-            {!error && count === 0 && (
-              <div
-                data-testid="agents-roster-empty"
-                style={{ padding: "16px 10px", color: "var(--fg-3)" }}
-                className="t-ui-sm"
-              >
-                This project has no agents yet. Describe one in{" "}
-                <button
-                  className="btn btn--ghost btn--sm"
-                  style={{ padding: 0, textDecoration: "underline" }}
-                  onClick={() => {
-                    setOpen(false);
-                    onOpenProjectSettings();
-                  }}
-                >
-                  Project settings → Project Agents
-                </button>
-                , or describe your own in Global settings → Personal Agents.
-              </div>
-            )}
-
             {(agents ?? []).map((entry) => {
               const busy = answering.has(entry.agent.id);
               const warning = availabilityShort(entry.availability);
@@ -477,7 +485,7 @@ export function AgentsChromeControl({
                       data-testid="agents-roster-scope"
                       style={{ marginLeft: "auto" }}
                     >
-                      {entry.scope === "project" ? "Project" : "Personal"}
+                      {AGENT_SCOPE_LABEL[entry.scope]}
                     </span>
                     {busy && (
                       <span
@@ -497,9 +505,37 @@ export function AgentsChromeControl({
                   <span className="t-ui-sm t-muted u-ellipsis">
                     {agentModelLine(entry.agent, active?.catalog ?? null)}
                   </span>
+                  {/* AGT-FR-VKLU: the row opens the section that corrects it. */}
+                  {entry.scope === "builtin" && warning && (
+                    <span className="t-ui-sm" style={{ whiteSpace: "normal" }}>
+                      {availabilityNote(entry.availability)}
+                    </span>
+                  )}
                 </button>
               );
             })}
+
+            {/* AGT-FR-08: with the default agent alone, where another one is described. */}
+            {!error && agents !== null && agents.every((a) => a.scope === "builtin") && (
+              <div
+                data-testid="agents-roster-empty"
+                style={{ padding: "16px 10px", color: "var(--fg-3)" }}
+                className="t-ui-sm"
+              >
+                Describe another agent in{" "}
+                <button
+                  className="btn btn--ghost btn--sm"
+                  style={{ padding: 0, textDecoration: "underline" }}
+                  onClick={() => {
+                    setOpen(false);
+                    onOpenProjectSettings();
+                  }}
+                >
+                  Project settings → Project Agents
+                </button>
+                , or your own in Global settings → Personal Agents.
+              </div>
+            )}
           </div>
 
           {/* AGT-FR-07: pinned below the rows, outside anything that scrolls. */}

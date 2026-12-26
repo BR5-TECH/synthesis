@@ -116,7 +116,17 @@ impl JitterSource for FixedJitter {
     }
 }
 
+/// The model of the default agent in a harness. No provider serves it, so a test
+/// has only the agents that it makes, and `with_default_agent` adds this one.
+const UNSERVED_MODEL: &str = "unserved";
+
 impl Harness {
+    /// Make the default agent ready, on the model that the harness serves.
+    fn with_default_agent(self) -> Self {
+        self.store().save_default_agent_record(Default::default()).expect("default agent");
+        self
+    }
+
     fn new(replies: Vec<Result<String, &'static str>>) -> Self {
         Self::with(replies, Duration::ZERO, DEFAULT_CONCURRENCY)
     }
@@ -292,8 +302,15 @@ impl Harness {
         let seam_for_registry = seam;
         let seam = recorder;
         let root = tempfile::tempdir().expect("temp root");
+        let settings = GlobalSettingsStore::in_memory();
+        settings
+            .save_default_agent_record(crate::agents::default_agent::DefaultAgentRecord {
+                model_id: UNSERVED_MODEL.into(),
+                ..Default::default()
+            })
+            .expect("default agent");
         let app = mock_builder()
-            .manage(GlobalSettingsStore::in_memory())
+            .manage(settings)
             .manage(crate::ai_api::AiApiIntegrations::new(Box::new(NoProbe), secrets))
             .manage(
                 TurnRegistry::new(seam_for_registry, concurrency, timeout)
@@ -685,6 +702,7 @@ mod support;
 // than that.
 use support::*;
 
+mod acp_desk;
 mod advisor_panel;
 mod advisors_tool;
 mod agent_cards;
@@ -739,6 +757,7 @@ mod plan_work_set;
 mod progress_update;
 mod project_bounds;
 mod prompt_cancel;
+mod prompt_rules;
 mod proposal_history;
 mod proposal_hunk_input;
 mod prose_replies;
@@ -770,5 +789,6 @@ mod tool_loop_results;
 mod tool_result_call_ids;
 mod tool_server;
 mod tool_vocabulary;
+mod turn_memory;
 mod unified_association;
 mod wire_replies;

@@ -189,11 +189,18 @@ function startSpeech(u: Utterance, text: string): void {
   u.speechStarted = true;
   u.reached = targets;
   const origin = originFor(discussion);
+  const byDefault = handle.reachesByDefault?.(tagged) === true;
   logInfo(["frontend", "ai"], "a speech turn starts", { agents: targets.length });
   chainSpeech(u, () =>
     Promise.all(
       targets.map((nickname) =>
-        dispatchSpeechTurn({ nickname, origin, speechId: u.captureId, text: tagged })
+        dispatchSpeechTurn({
+          nickname,
+          origin,
+          speechId: u.captureId,
+          text: tagged,
+          ...(byDefault ? { byDefault } : {}),
+        })
           .then((turn) => upsertDiscussionTurn(u.key, turn))
           .catch((error: unknown) => {
             // The speech did not reach this agent, so the comment at the end

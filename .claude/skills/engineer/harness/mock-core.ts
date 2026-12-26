@@ -4,6 +4,7 @@ import { computeCommand, executorsFull, remoteRunView, stoppedRun } from "./mock
 import { environmentsCommand, REMOTE_PROJECT } from "./mock-environments";
 import { movesCommand } from "./mock-moves";
 import { externalAgentsCommand } from "./mock-external-agents";
+import { memoryCommand } from "./mock-agent-memory";
 import { cardOf, delegationCommand } from "./mock-delegation";
 import { toUnifiedEvent, unifiedInvoke } from "./mock-unified-discussions";
 import {
@@ -4556,7 +4557,24 @@ const describeAgent = (agent: MockAgent) => ({
   availability: availabilityOf(agent),
 });
 
-const projectAgents = () => sortedAgents().map(describeAgent);
+/** AGR-FR-EVUC: the built-in default agent, first on every roster. */
+let defaultAgent: MockAgent = {
+  id: "gerald",
+  nickname: "Gerald",
+  title: "Project lead",
+  modelId: "claude-sonnet-5",
+  instructions: "Give one recommendation, and its reason.",
+  createdAt: "2026-12-01T10:00:00Z",
+  updatedAt: "2026-12-01T10:00:00Z",
+  reasoning: null,
+};
+let defaultAgentModel: { modelId: string; reasoning: null } | null = null;
+
+const projectAgents = () => {
+  const model = defaultAgentModel?.modelId ?? defaultAgent.modelId;
+  const own = { ...describeAgent({ ...defaultAgent, modelId: model }), scope: "builtin" };
+  return [own, ...sortedAgents().map(describeAgent)];
+};
 
 const agentsOfScope = (scope: string) =>
   projectAgents().filter((entry) => entry.scope === scope);
@@ -9516,6 +9534,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     fire: fireBus,
   });
   if (decomposition !== NOT_HANDLED) return decomposition;
+  const memory = memoryCommand(cmd, a);
+  if (memory !== undefined) return memory;
   const delegation = delegationCommand(cmd, a);
   if (delegation) return delegation.value;
   const external = externalAgentsCommand(cmd, a);
@@ -13288,8 +13308,18 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       if (a.scope === "project") projectScopeIds = [...projectScopeIds, created.id];
       return created;
     }
+    case "load_default_agent":
+      return { agent: defaultAgent, projectModel: defaultAgentModel };
+    case "save_project_default_model":
+      defaultAgentModel = a.choice ?? null;
+      return { agent: defaultAgent, projectModel: defaultAgentModel };
     case "update_agent": {
       const draft = a.draft ?? {};
+      if (a.scope === "builtin") {
+        checkAgentModel(String(draft.modelId ?? ""));
+        defaultAgent = { ...defaultAgent, ...draft, updatedAt: new Date().toISOString() };
+        return defaultAgent;
+      }
       const nickname = String(draft.nickname ?? "");
       if (
         agentsRegistry.some(
@@ -13479,7 +13509,9 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       if (typeof o?.discussionId !== "string" || !idField || typeof o.target[idField] !== "string") {
         throw "invalid args `origin` for command `dispatch_agent_turn`: missing field `discussionId`";
       }
-      const agent = agentsRegistry.find(
+      // AGR-FR-EVUC: the default agent answers with the model of the project.
+      const lead = { ...defaultAgent, modelId: defaultAgentModel?.modelId ?? defaultAgent.modelId };
+      const agent = [lead, ...agentsRegistry].find(
         (x) => x.nickname.toLowerCase() === String(a.nickname).toLowerCase(),
       );
       if (!agent) {

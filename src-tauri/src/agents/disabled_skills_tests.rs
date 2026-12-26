@@ -4,6 +4,7 @@
 //! `../../specifications/core/PSS-project-settings-storage.md` PSS-FR-AGKY,
 //! and `../../specifications/core/GSS-global-settings-storage.md` GSS-FR-30).
 
+use super::tests::others_in as list_project_agents_impl;
 use super::*;
 use crate::ai_api::AiApiRecord;
 use crate::ai_shared::{ModelOption, ModelsOrigin};

@@ -517,6 +517,28 @@ pub(super) fn seed_note_discussion(
     (note.id.clone(), ConversationOrigin::of(&thread))
 }
 
+/// The compiled prompt of a request, without the delegation rules that follow it
+/// in a turn that can delegate (DLG-FR-DKCH).
+pub(super) fn prompt_of(request: &AgentRequest) -> &str {
+    let rules = with_delegation_rules(String::new());
+    request.instructions.strip_suffix(&rules).expect("the delegation rules")
+}
+
+/// CVL-FR-AAPA: the estimated tokens of the skill index, a part of
+/// `instructions`.
+pub(super) fn skill_index_tokens(request: &AgentRequest) -> u64 {
+    let of_index = |s: &&InputSection| s.tag == skill_index::TAG_AVAILABLE_SKILLS;
+    let body = &request.input.iter().find(of_index).expect("the index").body;
+    (body.chars().count() as u64).div_ceil(4)
+}
+
+/// The tags of the sections that the builder of the target made: the index of
+/// the skills joins the input of each turn (CVL-FR-USRS).
+pub(super) fn material_tags(sections: &[InputSection]) -> Vec<&str> {
+    let tags = sections.iter().map(|s| s.tag.as_str());
+    tags.filter(|tag| *tag != skill_index::TAG_AVAILABLE_SKILLS).collect()
+}
+
 pub(super) fn tags_of(sections: &[InputSection]) -> Vec<String> {
     sections.iter().map(|s| s.tag.clone()).collect()
 }
@@ -781,11 +803,15 @@ pub(super) const EXPECTED_TOOLS: [&str; 14] = [
 /// CVL-FR-HDQY: the tools that every turn on every target is attached after the
 /// plan tools: the two HLD read tools and `propose_new_change`. They come
 /// before the tools of the MCP servers.
-pub(super) const PLAN_WORK_TAIL: [&str; 4] = [
+pub(super) const PLAN_WORK_TAIL: [&str; 6] = [
     crate::tools::factory_tools::READ_HLD_FEATURE,
     crate::tools::factory_tools::LIST_HLD_FEATURES,
     crate::tools::factory_tools::LIST_SPECIFICATIONS,
     crate::tools::propose_new_draft::NAME,
+    // MRT-FR-YTMG: while memory is off, the one tool of the memory set.
+    crate::tools::external_discussions::READ_DISCUSSION,
+    // DLG-FR-DJSK: each of these turns can delegate.
+    super::super::delegate_tool::DELEGATE_TOOL_NAME,
 ];
 
 /// CVL-FR-08: the tool a **discussion** origin is attached beside the nine, and

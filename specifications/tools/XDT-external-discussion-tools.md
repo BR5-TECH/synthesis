@@ -15,6 +15,7 @@ The four tools that give an external agent a place to work in: a discussion of t
 5. **XDT-FR-DIOB** An optional `after_comment_id` limits the comments to the ones after it. An unknown id is the **unknown comment** refusal.
 6. **XDT-FR-SUFD** `open_discussion` takes a `target` and returns the id of a discussion. For a `factory` target it returns the current discussion of that target (per `../core/FDS-factory-discussions.md` FDS-FR-CNWP) and appends the `comment` where one is given. For each other target it opens a new discussion with the given `comment` as its first comment.
 7. **XDT-FR-UZFQ** A target is a change of the project (a draft), an artifact file, an OpenSpec change, the Map, or a Factory surface. A target that does not exist is the **unknown target** refusal, which names what is missing.
+7. **XDT-FR-OARS** A discussion of the `project` target shows with the kind `project` in an answer of `list_discussions` and `read_discussion`. `open_discussion` does not take that target.
 8. **XDT-FR-AQNE** `post_comment` appends one comment of the external agent to the discussion. A blank text, and a text over 20,000 characters, is the **bad comment** refusal.
 9. **XDT-FR-XMUW** No call of these tools starts an agent turn, also when the text holds the nickname of an agent.
 10. **XDT-FR-NJWT** An attachment that is not a proposal shows in the answer as its kind alone.

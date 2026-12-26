@@ -35,6 +35,9 @@ pub enum LogScope<'a> {
     /// It holds the Map thread and every node thread. Its attachments sit in
     /// the same folder.
     MapDiscussion,
+    /// CMS-FR-JPJR: the one log of the project owner,
+    /// `comments/project/discussion.jsonl`.
+    ProjectDiscussion,
     /// CMS-FR-GJEY: the per-file fragment logs of one OpenSpec change, in the
     /// change's own folder of the store.
     ChangeFile {
@@ -72,6 +75,10 @@ impl LogScope<'_> {
             LogScope::Artifact => log_path(root, file_rel),
             LogScope::NoteDiscussion { note_id } => note_discussion_log_path(root, note_id),
             LogScope::MapDiscussion => map_discussion_log_path(root),
+            LogScope::ProjectDiscussion => {
+                fsa::resolve_under(project_comments_dir(root)?, DISCUSSION_LOG_NAME)
+                    .map_err(|e| e.to_string())
+            }
             LogScope::Draft { draft_id } => fsa::resolve_under(
                 draft_comments_dir(root, draft_id)?,
                 format!("{}.jsonl", log_id(file_rel)),
@@ -160,6 +167,7 @@ impl LogScope<'_> {
             LogScope::NoteDiscussion { note_id } => note_comments_dir(root, note_id)?,
             // CMS-FR-ACLX: the Map owner's own folder.
             LogScope::MapDiscussion => map_comments_dir(root)?,
+            LogScope::ProjectDiscussion => project_comments_dir(root)?,
             // CMS-FR-GJEY: a change's logs, attachments, and question sets sit in
             // the change's own folder.
             LogScope::ChangeFile { stream_id, change }
@@ -223,6 +231,8 @@ pub enum DiscussionTarget {
     /// CMS-FR-RHXL: the Map of the project. It carries no field, because a
     /// project has one Map owner.
     Map,
+    /// CMS-FR-TIQB: the project itself. It carries no field.
+    Project,
     /// CMS-FR-LHUM: one document of the Documents collection, by its document
     /// id (`doc-` and 32 lowercase hexadecimal characters, CMS-FR-NORF).
     #[serde(rename_all = "camelCase")]
@@ -313,6 +323,11 @@ impl<'a> ThreadRef<'a> {
         ThreadRef { scope: LogScope::MapDiscussion, file_rel: "" }
     }
 
+    /// CMS-FR-JPJR: the log of the project owner. It belongs to no one file.
+    pub fn project_discussion() -> ThreadRef<'static> {
+        ThreadRef { scope: LogScope::ProjectDiscussion, file_rel: "" }
+    }
+
     /// CMS-FR-GJEY: the fragment log of one file of a change, keyed by its
     /// change-relative path.
     pub fn change_file(stream_id: &'a str, change: &'a str, file_rel: &'a str) -> Self {
@@ -353,6 +368,7 @@ impl<'a> ThreadRef<'a> {
             }
             LogScope::NoteDiscussion { note_id } => fold_note_discussion(root, note_id),
             LogScope::MapDiscussion => fold_map_discussions(root),
+            LogScope::ProjectDiscussion => fold_project_discussions(root),
             LogScope::ChangeFile { stream_id, change } => {
                 list_change_fragment_discussions_in(root, stream_id, change, self.file_rel)
             }

@@ -3,6 +3,7 @@
 //! AGR-FR-15, and `../../specifications/core/PSS-project-settings-storage.md`
 //! PSS-FR-AGFL through PSS-FR-AGWT).
 
+use super::tests::others_in as list_project_agents_impl;
 use super::*;
 use crate::ai_api::AiApiRecord;
 use crate::ai_shared::{ModelOption, ModelReasoning, ModelsOrigin};
@@ -184,7 +185,7 @@ fn an_unreadable_file_is_skipped_and_the_others_load() {
     put(&root, &folder.join("bad name.toml"), "nickname = \"ok\"\n");
     put(&root, &folder.join("notes.txt"), "not an agent");
 
-    let (roster, skipped) = roster_of(&store, "proj", &root).unwrap();
+    let (roster, skipped) = others_of(&store, "proj", &root).unwrap();
     assert_eq!(roster.len(), 1);
     assert_eq!(roster[0].agent.id, arch.id);
     assert_eq!(skipped.len(), 4, "skipped: {skipped:?}");

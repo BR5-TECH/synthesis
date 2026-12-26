@@ -100,8 +100,10 @@ fn the_delivered_comment_carries_the_answer_alone_and_nothing_records_the_reques
 
     // A line of the prompt long enough that nothing else in the process could
     // hold it by coincidence.
-    let prompt_sentence =
-        COMMENT_PROMPT_TEMPLATE.lines().max_by_key(|l| l.len()).expect("the prompt's longest line");
+    let prompt_sentence = prompt_template(OriginKind::ArtifactComment)
+        .lines()
+        .max_by_key(|l| l.len())
+        .expect("the prompt's longest line");
 
     let threads = h.threads("spec.md");
     let comments = &threads[0].comments;
@@ -422,67 +424,6 @@ fn an_artifact_discussion_carries_the_files_whole_source() {
     // A discussion is pinned to nothing, so no anchor appears anywhere.
     assert!(!request.input[1].body.contains("40..61"));
     assert!(request.input[1].attributes.iter().all(|(k, _)| k != "anchor"));
-}
-
-/// CVL-FR-03, CVL-FR-04, CVL-FR-08: each discussion kind has an instruction of its own, and neither is
-/// the one a remark pinned to a passage is answered under.
-#[test]
-fn each_discussion_kind_is_answered_under_its_own_prompt() {
-    let instructions = "Argue about structure.";
-    let draft = compile_prompt(OriginKind::DraftDiscussion, instructions, "");
-    let artifact = compile_prompt(OriginKind::ArtifactDiscussion, instructions, "");
-    let comment = compile_prompt(OriginKind::ArtifactComment, instructions, "");
-    assert_ne!(draft, artifact, "the two discussions differ");
-    assert_ne!(artifact, comment);
-    assert_ne!(draft, comment);
-    // Each is the whole of its own template with the agent's instructions in it,
-    // rather than one template with a sentence appended to it.
-    assert_eq!(
-        draft,
-        DISCUSS_DRAFT_PROMPT_TEMPLATE
-            .replacen(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"), 1)
-            .replacen(AGENT_INSTRUCTIONS_PLACEHOLDER, instructions, 1)
-            .replacen(AGENT_TITLE_PLACEHOLDER, AGENT_TITLE_UNDEFINED, 1),
-    );
-    assert_eq!(
-        artifact,
-        DISCUSS_ARTIFACT_PROMPT_TEMPLATE
-            .replacen(SPOKEN_LANGUAGE_PLACEHOLDER, &document_rule("English"), 1)
-            .replacen(AGENT_INSTRUCTIONS_PLACEHOLDER, instructions, 1)
-            .replacen(AGENT_TITLE_PLACEHOLDER, AGENT_TITLE_UNDEFINED, 1),
-    );
-    // The two comment kinds still share theirs — the split is between the
-    // discussions and nowhere else.
-    assert_eq!(comment, compile_prompt(OriginKind::DraftComment, instructions, ""));
-    for compiled in [&draft, &artifact, &comment] {
-        assert!(compiled.contains(instructions));
-    }
-    // CVL-FR-03 / CVL-FR-08: all three tell the agent it may offer a rewrite,
-    // the artifact origins and the draft origins each having a proposal tool of
-    // their own — and none names which store the rewrite would be recorded in,
-    // that being the tool's affair rather than the prompt's. Asserted on the
-    // section each prompt commits to rather than on a stray word: the tool's own
-    // name is what CVL-FR-05 forbids it to carry, and a bare substring would be
-    // satisfied by the word turning up in an unrelated sentence.
-    assert!(
-        DISCUSS_DRAFT_PROMPT_TEMPLATE.to_lowercase().contains("## making proposals"),
-        "the draft prompt does not tell the agent it may offer a rewrite",
-    );
-    for (name, template) in [
-        ("comment.md", COMMENT_PROMPT_TEMPLATE),
-        ("discuss-artifact.md", DISCUSS_ARTIFACT_PROMPT_TEMPLATE),
-    ] {
-        assert!(
-            template.to_lowercase().contains("## offering a rewrite"),
-            "{name} does not tell the agent it may offer a rewrite",
-        );
-        for store in [".synthesis", "proposals/", "draft's own folder"] {
-            assert!(
-                !template.to_lowercase().contains(store),
-                "{name} names the store a rewrite would be recorded in",
-            );
-        }
-    }
 }
 
 /// AGC-FR-12: a file that cannot be read costs the agent that section and not the

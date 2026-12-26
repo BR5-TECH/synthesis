@@ -215,7 +215,7 @@ describe("CMT-FR-30 / DDS-FR-XQMF: whether the column shows", () => {
       within(column).getByText("Nothing has been said about this file yet."),
     ).toBeInTheDocument();
     const composer = within(column).getByRole("textbox", { name: "Discuss this file" });
-    expect(composer).toHaveAttribute("placeholder", "Ask an agent about this file…");
+    expect(composer).toHaveAttribute("placeholder", "Ask @Gerald about this file…");
     // No discussion, so no chooser.
     expect(within(column).queryByRole("tablist")).toBeNull();
     expect(discussionToggle()).toHaveAttribute("aria-pressed", "true");

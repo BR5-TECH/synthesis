@@ -109,12 +109,15 @@ mod key_input;
 pub(crate) mod map_context;
 mod map_focus;
 mod material;
+mod memory_review;
 mod native_calls;
 mod openrouter_carrier;
 mod overflow;
 mod plan_card;
 mod plan_references;
 mod progress_update;
+pub(crate) mod project_context;
+mod prompt;
 mod prose_tool_calls;
 mod provider_memory;
 mod registry;
@@ -129,6 +132,7 @@ mod rig_messages;
 mod seam;
 mod sections;
 mod served_model;
+mod skill_index;
 mod slots;
 mod speech;
 mod steering;
@@ -138,6 +142,8 @@ mod tool_server;
 pub(crate) mod tool_wiring;
 mod translation;
 mod turn_body;
+mod turn_memory;
+mod waiting;
 mod wire;
 
 use advisors::*;
@@ -166,6 +172,7 @@ use openrouter_carrier::*;
 use plan_card::*;
 pub(crate) use plan_card::{agent_turn_runs, agent_turn_runs_on};
 pub use progress_update::*;
+pub use prompt::*;
 use prose_tool_calls::*;
 use slots::*;
 pub(crate) use sub_agent::is_read_only_tool;
@@ -174,10 +181,13 @@ pub(crate) use sub_agent::RESULT_MAX_CHARS as SUB_AGENT_RESULT_CHARS;
 pub use sub_agent::SUB_AGENT_PROMPT_TEMPLATE;
 use sub_agent::*;
 use tool_server::*;
+use turn_memory::progress_label_of;
+pub(crate) use turn_memory::review_in_background;
 // The memories are read and written in this module only, so the re-export is
 // private. The two seams a test clears them through are reached the same way.
 use change_material::*;
 use material::*;
+pub(crate) use memory_review::memory_reviewer;
 use provider_memory::*;
 pub use registry::*;
 pub use replay::ReplayMemory;
@@ -196,6 +206,7 @@ use tool_dispatch::*;
 use tool_wiring::*;
 pub use translation::*;
 use turn_body::*;
+pub(crate) use waiting::waiting_text;
 pub use wire::*;
 
 /// The scripted seam, which no shipped build holds (CVL-FR-11).
@@ -203,272 +214,6 @@ pub use wire::*;
 mod scripted;
 #[cfg(test)]
 pub use scripted::*;
-
-// ---------------------------------------------------------------------------
-// The prompts (CVL-FR-02 .. CVL-FR-04)
-// ---------------------------------------------------------------------------
-//
-// The four templates are compiled in from `resources/prompts/` and named
-// nowhere else, which `tests/request_shape.rs` asserts against this file's own
-// text. Moving one to a part would leave that assertion reading a file the
-// template is not in, so they stay here.
-
-/// CVL-FR-02: the prompt a remark pinned to a passage is answered under, compiled
-/// into the binary at build time.
-///
-/// Not read from disk on any turn, so a turn is unaffected by what the installed
-/// application's directories hold and an author can neither edit nor replace it.
-/// A build either carries both prompts or does not build at all — a missing file
-/// is a compile error rather than a turn that reaches a model with no instruction.
-///
-/// It is application data on the same footing as a provider descriptor
-/// (AAP-FR-01): nothing in the contract surface accepts it, returns it, or
-/// overrides it.
-pub const COMMENT_PROMPT_TEMPLATE: &str = include_str!("../../resources/prompts/comment.md");
-
-/// CVL-FR-02 / CVL-FR-03: the prompt a discussion of a **file already in the
-/// project** is answered under, on the same terms.
-///
-/// A template of its own rather than a branch inside the first, because what is
-/// asked of the agent differs in kind: the material is a whole document and the
-/// question is what to do with it, rather than what is wrong with a line.
-pub const DISCUSS_ARTIFACT_PROMPT_TEMPLATE: &str =
-    include_str!("../../resources/prompts/discuss-artifact.md");
-
-/// CVL-FR-02 / CVL-FR-03: the prompt a discussion of a **draft** is answered
-/// under.
-///
-/// A third template rather than a shared one with the artifact discussion, for
-/// the reason that one is not shared with `comment.md`: a draft is unpublished
-/// working material on its way to being handed to an agent that will act on it,
-/// so what is asked here is what the prompt it holds will *cause* — and this is
-/// the only origin kind that can offer the author a rewrite of the material
-/// (CVL-FR-08), which an instruction has to tell the agent it may do.
-pub const DISCUSS_DRAFT_PROMPT_TEMPLATE: &str =
-    include_str!("../../resources/prompts/discuss-draft.md");
-
-/// CVL-FR-02 / CVL-FR-03: the prompt a discussion of a **note** is answered
-/// under.
-///
-/// A template of its own because the material is a different kind of thing: a
-/// few lines the author wrote to themselves about a gap, an issue, or a
-/// follow-up, rather than a document. What is asked is what to make of that
-/// observation — and the instruction has to say that the scope the note is filed
-/// against is where it sits rather than what it is about, which is the one
-/// mistake an agent handed a note would otherwise make.
-pub const DISCUSS_NOTE_PROMPT_TEMPLATE: &str =
-    include_str!("../../resources/prompts/discuss-note.md");
-
-/// CVL-FR-FGGI: a whole OpenSpec change — several files that must agree, and
-/// every edit offered as a proposal the author decides.
-pub const DISCUSS_CHANGE_PROMPT_TEMPLATE: &str =
-    include_str!("../../resources/prompts/discuss-change.md");
-
-/// CVL-FR-LCSN: a Map thread, in which the author plans delivery from the HLD
-/// down to milestones, features, and tasks.
-pub const DISCUSS_MAP_PROMPT_TEMPLATE: &str =
-    include_str!("../../resources/prompts/discuss-map.md");
-
-/// CVL-FR-QKLY: a document of the collection, with or without a fragment.
-pub const DISCUSS_DOCUMENT_PROMPT_TEMPLATE: &str =
-    include_str!("../../resources/prompts/discuss-document.md");
-
-/// CVL-FR-03: a turn's prompt is selected by its origin kind and by nothing else.
-///
-/// The selection is the extension point beside the builder of AGC-FR-05: a
-/// conversational surface added later brings an origin kind, a builder, and
-/// whichever of the prompts already compiled in answers its shape — or a new one
-/// of its own — and changes no command signature and no payload shape.
-pub fn prompt_template(kind: OriginKind) -> &'static str {
-    match kind {
-        // Both are a remark pinned to a passage, and are answered under one
-        // instruction whichever file the passage is in.
-        // CVL-FR-XUJX: a fragment of a file of a change is a remark too.
-        OriginKind::ArtifactComment | OriginKind::DraftComment | OriginKind::ChangeComment => {
-            COMMENT_PROMPT_TEMPLATE
-        }
-        // A whole file the project already holds: what is asked is what to do
-        // with the document as it stands.
-        OriginKind::ArtifactDiscussion => DISCUSS_ARTIFACT_PROMPT_TEMPLATE,
-        // A whole draft: unpublished material the author is still shaping, and
-        // the one origin kind an agent can propose a rewrite of.
-        OriginKind::DraftDiscussion => DISCUSS_DRAFT_PROMPT_TEMPLATE,
-        // A note: the material is the author's own observation rather than any
-        // file, and the one origin kind whose first section is not `artifact`.
-        OriginKind::NoteDiscussion => DISCUSS_NOTE_PROMPT_TEMPLATE,
-        // CVL-FR-FGGI: the whole change.
-        OriginKind::ChangeDiscussion => DISCUSS_CHANGE_PROMPT_TEMPLATE,
-        // CVL-FR-LCSN: the Map.
-        OriginKind::MapDiscussion => DISCUSS_MAP_PROMPT_TEMPLATE,
-        OriginKind::DocumentComment | OriginKind::DocumentDiscussion => {
-            DISCUSS_DOCUMENT_PROMPT_TEMPLATE
-        }
-        OriginKind::FactoryDiscussion(slot) => crate::factory::discussions::prompt_template(slot),
-    }
-}
-
-/// CVL-FR-29: what a template **says**, which is the file with its authoring
-/// comments removed and the blank space they left closed up.
-///
-/// A comment in one of the four files is a note to whoever maintains it and is
-/// never part of the instruction a turn carries. The removal happens here,
-/// before [`compile_prompt`] substitutes anything, so a comment can never
-/// contribute a placeholder, a substituted value, or a word of what a turn is
-/// told — a `{{ agent-instructions }}` written inside a comment is gone before
-/// the substitution pass ever sees it.
-///
-/// A template carrying no comment is returned unchanged, which is every one of
-/// the four today; the rule binds whichever of them grows one.
-pub fn prompt_instruction(kind: OriginKind) -> String {
-    crate::prompts::instruction_text(prompt_template(kind))
-}
-
-/// CVL-FR-04: the placeholder the agent's own instructions are substituted
-/// into.
-pub const AGENT_INSTRUCTIONS_PLACEHOLDER: &str = "{{ agent-instructions }}";
-
-/// CVL-FR-04: the placeholder the agent's title is substituted into.
-pub const AGENT_TITLE_PLACEHOLDER: &str = "{{ agent-title }}";
-
-/// CVL-FR-04: what an **empty** title substitutes.
-///
-/// The one value in this module that fills a placeholder with something rather
-/// than with nothing, and deliberately: each template builds a sentence around
-/// the title, and an empty value there leaves a model reading a sentence with a
-/// hole in it. It belongs to this substitution alone — no surface renders it
-/// (CTA-FR-KFUF), and the registry never stores it.
-pub const AGENT_TITLE_UNDEFINED: &str = "Not defined";
-
-/// CVL-FR-04: the prompt a turn works under, with the agent's title and its own
-/// instructions composed into it.
-///
-/// Both substitutions are literal and performed **in one pass over the
-/// template**, which is what keeps either value from reaching the other's
-/// placeholder. The pass is built by splitting the template on the two
-/// placeholders and joining the pieces around the supplied values, so a
-/// substituted value is never itself scanned: an agent whose title reads
-/// `{{ agent-instructions }}`, or whose instructions read `{{ agent-title }}`,
-/// gets that text back as the literal it was. A `replacen` chain would not hold
-/// this — the second call would scan what the first had just substituted, and an
-/// agent could reach the rest of the template by writing the other placeholder
-/// into a field it controls.
-///
-/// Instructions that are empty or hold nothing but whitespace are no
-/// instructions for the purpose of the call, and their placeholder is replaced
-/// with nothing. That is an ordinary state rather than an unconfigured one
-/// (AGR-FR-08): an agent carrying none still answers under the whole of the rest
-/// of the prompt. A field cleared by selecting its text and pressing space
-/// leaves a stray behind, and appending one to the prompt is not a persona.
-///
-/// An empty **title** is the one value that substitutes something rather than
-/// nothing — [`AGENT_TITLE_UNDEFINED`], for the reason stated there. The title
-/// arrives already trimmed from the registry (AGR-FR-23); trimming again here
-/// costs nothing and keeps a caller that hand-built an `Agent` from producing a
-/// prompt the stored path never would.
-///
-/// What the registry stores is untouched by any of this — a decision about what
-/// to *send*, not about what to keep.
-///
-/// The language rules are those of a turn on an English document with no
-/// spoken language (CVL-FR-FQMM), so the result is the prompt such a turn
-/// carries.
-#[cfg(test)]
-pub fn compile_prompt(origin_kind: OriginKind, instructions: &str, title: &str) -> String {
-    compile_prompt_spoken(
-        origin_kind,
-        instructions,
-        title,
-        &document_rule(document_language::FALLBACK_LANGUAGE),
-    )
-}
-
-/// CVL-FR-04: the placeholder the spoken-language rule is substituted into.
-pub const SPOKEN_LANGUAGE_PLACEHOLDER: &str = "{{ spoken-language }}";
-
-/// CVL-FR-04, CVL-FR-FQMM: [`compile_prompt`] with the rule of the author's
-/// spoken language, or `""` where the author set none.
-pub fn compile_prompt_spoken(
-    origin_kind: OriginKind,
-    instructions: &str,
-    title: &str,
-    spoken_rule: &str,
-) -> String {
-    compile_from_template_spoken(prompt_template(origin_kind), instructions, title, spoken_rule)
-}
-
-/// The composition itself, over whichever template it is handed.
-///
-/// Split from [`compile_prompt`] so the **order** of the two steps is
-/// exercisable: CVL-FR-29 is a claim about stripping happening before
-/// substituting, and a test that reaches only `compile_prompt(kind, …)` can
-/// only ever see templates that carry no comment, which is every one of the
-/// four today. Handed a template that does, this is the path that has to get
-/// the order right.
-#[cfg(test)]
-pub(crate) fn compile_from_template(template: &str, instructions: &str, title: &str) -> String {
-    compile_from_template_spoken(template, instructions, title, "")
-}
-
-/// [`compile_from_template`] with the spoken-language rule (CVL-FR-FQMM). All
-/// three values go in the same single pass.
-pub(crate) fn compile_from_template_spoken(
-    template: &str,
-    instructions: &str,
-    title: &str,
-    spoken_rule: &str,
-) -> String {
-    let instructions = if instructions.trim().is_empty() { "" } else { instructions };
-    let title = title.trim();
-    let title = if title.is_empty() { AGENT_TITLE_UNDEFINED } else { title };
-    substitute_once(
-        // CVL-FR-29: the template's instruction text rather than the file, and
-        // taken **before** the substitution rather than after it, so a comment
-        // can never contribute a placeholder or a substituted value.
-        &crate::prompts::instruction_text(template),
-        &[
-            (AGENT_TITLE_PLACEHOLDER, title),
-            (AGENT_INSTRUCTIONS_PLACEHOLDER, instructions),
-            (SPOKEN_LANGUAGE_PLACEHOLDER, spoken_rule),
-        ],
-    )
-}
-
-/// One left-to-right pass over `template`, replacing the **first** occurrence of
-/// each placeholder in `pairs` with its value and copying everything else
-/// through untouched.
-///
-/// The pass is what makes CVL-FR-04's non-recursion hold for more than one
-/// placeholder at a time: the scan only ever advances past text it has already
-/// emitted, so a value carrying another placeholder is emitted and left behind
-/// rather than reconsidered. A placeholder absent from the template simply never
-/// matches, which is how a template that names only one of the two still
-/// compiles.
-fn substitute_once(template: &str, pairs: &[(&str, &str)]) -> String {
-    let mut out = String::with_capacity(template.len());
-    let mut rest = template;
-    // Which placeholders are still eligible: each substitutes at most once, so a
-    // template naming one twice keeps its second occurrence as literal text.
-    let mut pending: Vec<(&str, &str)> = pairs.to_vec();
-    while !pending.is_empty() {
-        // The earliest pending placeholder still ahead of us. Earliest rather
-        // than first-in-`pairs`, so the result does not depend on the order the
-        // caller happened to list them in.
-        let Some((at, index)) = pending
-            .iter()
-            .enumerate()
-            .filter_map(|(i, (needle, _))| rest.find(needle).map(|at| (at, i)))
-            .min()
-        else {
-            break;
-        };
-        let (needle, value) = pending.remove(index);
-        out.push_str(&rest[..at]);
-        out.push_str(value);
-        rest = &rest[at + needle.len()..];
-    }
-    out.push_str(rest);
-    out
-}
 
 // ---------------------------------------------------------------------------
 // The tools a turn is offered (CVL-FR-08)
@@ -747,6 +492,8 @@ fn conversation_tools<R: tauri::Runtime>(
     // has `propose_new_openspec_change`. A call of `propose_new_change` outside a
     // draft conversation is refused by the tool.
     tools.extend(plan_work_tools(app, roots, origin, author, proposed));
+    // MRT-FR-YTMG: the tools that read the memory and an earlier discussion.
+    tools.extend(turn_memory::reading_tools(app, roots, author));
     // CVL-FR-TJZI: the tools of the ready MCP servers of the project, last.
     tools.extend(crate::mcp::conversation_tools(app));
     tools

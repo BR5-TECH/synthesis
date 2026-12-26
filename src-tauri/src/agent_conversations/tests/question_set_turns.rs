@@ -11,14 +11,14 @@ use super::*;
 // The question set (ADQ-FR-LFDX … ADQ-FR-FQPA, AUC-FR-QSVN)
 // ---------------------------------------------------------------------------
 
-fn asks_questions(questions: serde_json::Value) -> ScriptedReply {
+pub(super) fn asks_questions(questions: serde_json::Value) -> ScriptedReply {
     ScriptedReply::calls(
         crate::tools::ask_discussion_questions::NAME,
         serde_json::json!({ "questions": questions }),
     )
 }
 
-fn two_questions() -> serde_json::Value {
+pub(super) fn two_questions() -> serde_json::Value {
     serde_json::json!([
         { "question": "One spec or two?", "options": [
             { "label": "one", "description": "Easy to find; it grows large." },

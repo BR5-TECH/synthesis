@@ -47,6 +47,9 @@ type Key = "autonomy" | "mergeRule" | "hldPaths" | "components" | "roles" | "mai
 export const HLD_OUTSIDE_PROJECT = "The file is outside the project. Pick a file in the project.";
 
 const DEFAULT_AGENT = "";
+/** The default agent is the first option already, unless a slot stores its id. */
+const isOther = (a: ProjectAgent, stored: string | null | undefined) =>
+  a.scope !== "builtin" || a.agent.id === stored;
 
 interface Props {
   /** The project folder the picker opens in (SET-FR-22). */
@@ -380,8 +383,8 @@ export function FactorySettingsSection({ contentRoot = "" }: Props) {
                   disabled={saving}
                   onChange={(e) => setRole(slot, e.target.value)}
                 >
-                  <option value={DEFAULT_AGENT}>Default agent</option>
-                  {agents.map((a) => (
+                  <option value={DEFAULT_AGENT}>Gerald (default)</option>
+                  {agents.filter((a) => isOther(a, settings.roles[slot])).map((a) => (
                     <option key={a.agent.id} value={a.agent.id}>
                       {a.agent.nickname}
                     </option>

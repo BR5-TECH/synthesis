@@ -6,6 +6,7 @@ pub const ENVIRONMENT_EVENTS: &[&str] = &[
     "agent-activity-appended",
     "agent-surface-changed",
     "agent-turn-state-changed",
+    "agent-memory-changed",
     "agents-changed",
     "artifact-changed-externally",
     "branches-changed",

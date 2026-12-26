@@ -352,12 +352,13 @@ describe("AGT-FR-02 … AGT-FR-08: the chrome control and its roster", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("AGT-FR-06, AGT-FR-07: sends a row to the editor of its scope and the add action to the Project Agents editor", async () => {
+  it("AGT-FR-06, AGT-FR-07, AGT-FR-FQLH: sends a row to the editor of its scope and the add action to the Project Agents editor", async () => {
     // The roster performs no edit itself.
     backend({
       projectAgents: [
         enrolled(agent({ id: "a1", nickname: "arch" })),
         enrolled(agent({ id: "a2", nickname: "scribe" }), "ready", "personal"),
+        enrolled(agent({ id: "gerald", nickname: "Gerald" }), "ready", "builtin"),
       ],
     });
     const onOpenAgentInSettings = vi.fn();
@@ -367,6 +368,8 @@ describe("AGT-FR-02 … AGT-FR-08: the chrome control and its roster", () => {
     // AGT-FR-04: every row states its scope.
     expect(rows[0]).toHaveTextContent("Project");
     expect(rows[1]).toHaveTextContent("Personal");
+    // AGT-FR-FQLH.
+    expect(rows[2]).toHaveTextContent("Default");
     await userEvent.click(rows[0]);
     expect(onOpenAgentInSettings).toHaveBeenCalledWith("a1", "project");
     // The roster closed rather than staying open behind the window.
@@ -381,13 +384,14 @@ describe("AGT-FR-02 … AGT-FR-08: the chrome control and its roster", () => {
     expect(onOpenAgentInSettings).toHaveBeenLastCalledWith(null, "project");
   });
 
-  it("renders a first-class empty state for a project enrolling nobody", async () => {
-    // AGT-FR-31 / AGT-FR-08, FR-31. Still a control, still an add action.
-    backend({ projectAgents: [] });
+  it("AGT-FR-08: a project with the default agent alone says where another one is described", async () => {
+    backend({
+      projectAgents: [enrolled(agent({ id: "gerald", nickname: "Gerald" }), "ready", "builtin")],
+    });
     const onOpenProjectSettings = vi.fn();
     render(<Roster onOverlayOpening={noop} onOpenAgentInSettings={noop} onOpenProjectSettings={onOpenProjectSettings} />);
     const control = await screen.findByTestId("chrome-agents-control");
-    await waitFor(() => expect(control).toHaveTextContent("0"));
+    await waitFor(() => expect(control).toHaveTextContent("1"));
     await userEvent.click(control);
 
     const empty = await screen.findByTestId("agents-roster-empty");
@@ -575,7 +579,7 @@ describe("the rules the surfaces share", () => {
     }
     // The model is chosen in the editor, and no note speaks of "this provider".
     expect(availabilityNote("model_unavailable")).toBe(
-      "The active AI API provider does not offer this model. Choose another model in the editor.",
+      "The active AI API provider does not offer this model. Choose another model for the agent.",
     );
     for (const state of [
       "provider_unconfigured",
@@ -681,6 +685,9 @@ describe("the rules the surfaces share", () => {
     expect(matchingAgents(agents, "SCR").map((a) => a.agent.nickname)).toEqual([
       "Scribe",
     ]);
+    // AGT-FR-FQLH: the default agent leads the nicknames.
+    const gerald = enrolled(agent({ id: "gerald", nickname: "Gerald" }), "ready", "builtin");
+    expect(matchingAgents([...agents, gerald], "")[0].agent.nickname).toBe("Gerald");
     // An empty fragment offers every enrolled agent, still ranked.
     expect(matchingAgents(agents, "").map((a) => a.agent.nickname)).toEqual([
       "discuss",

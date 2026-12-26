@@ -568,3 +568,20 @@ fn the_builtin_skills_are_present_at_mount_before_any_pass() {
         assert!(ranked.iter().any(|r| r.skill.name == "mermaid"), "and rankable");
     }
 }
+
+// DSL-FR-YLQL, DSL-FR-LQTT: a search finds no surface skill, and a list gives
+// them last, each with its surface. A skill on disk can not be one.
+#[test]
+fn a_surface_skill_is_listed_last_and_never_found() {
+    let demo = demo_project();
+    let indexer = demo.app.state::<Bm25Indexer>();
+    let every = SkillFilter { every_project_skill: true, ..SkillFilter::default() };
+    let listed = list_skills(&indexer, &every);
+    let first = listed.iter().position(|s| s.surface.is_some()).expect("a surface skill");
+    assert!(listed[first..].iter().all(|s| s.surface.is_some()));
+    assert!(listed[..first].iter().any(|s| s.name == "formatter"), "{listed:?}");
+    let ranked =
+        search_skills(&indexer, "surface map plan delivery author", 50, &SkillFilter::empty());
+    assert!(!ranked.is_empty());
+    assert!(ranked.iter().all(|r| r.skill.surface.is_none()), "{ranked:?}");
+}

@@ -84,7 +84,10 @@ export function matchingAgents(agents: ProjectAgent[], query: string): ProjectAg
   const shown = needle
     ? offered.filter((a) => a.agent.nickname.toLowerCase().startsWith(needle))
     : [...offered];
+  // AGT-FR-FQLH: the default agent leads the nicknames.
+  const rank = (a: ProjectAgent) => (a.scope === "builtin" ? 0 : 1);
   return shown.sort((a, b) =>
+    rank(a) - rank(b) ||
     a.agent.nickname.toLowerCase().localeCompare(b.agent.nickname.toLowerCase()),
   );
 }

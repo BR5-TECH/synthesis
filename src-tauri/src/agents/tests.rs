@@ -5,7 +5,7 @@ use super::*;
 use crate::ai_api::AiApiRecord;
 use crate::ai_shared::{ModelOption, ModelReasoning, ModelsOrigin};
 
-fn store() -> GlobalSettingsStore {
+pub(super) fn store() -> GlobalSettingsStore {
     GlobalSettingsStore::in_memory()
 }
 
@@ -46,7 +46,7 @@ fn unverified(provider: &str) -> AiApiRecord {
     }
 }
 
-fn with_openrouter(store: &GlobalSettingsStore) {
+pub(super) fn with_openrouter(store: &GlobalSettingsStore) {
     store
         .save_ai_api_registry(
             vec![verified(
@@ -58,7 +58,7 @@ fn with_openrouter(store: &GlobalSettingsStore) {
         .unwrap();
 }
 
-fn draft(nickname: &str) -> AgentDraft {
+pub(super) fn draft(nickname: &str) -> AgentDraft {
     AgentDraft {
         skills: Vec::new(),
         disabled_skills: Vec::new(),
@@ -104,12 +104,24 @@ fn delete_agent_impl(store: &GlobalSettingsStore, id: &str) -> Result<Vec<Projec
 }
 
 /// The roster of a project whose worktree holds no Project agent.
+/// The roster without the default agent, which the tests of the stored agents
+/// are not about (`default_agent_tests` is).
+pub(super) fn others_in(
+    store: &GlobalSettingsStore,
+    project_key: &str,
+    root: &RootFs,
+) -> Result<Vec<ProjectAgent>, String> {
+    let mut roster = super::list_project_agents_impl(store, project_key, root)?;
+    roster.retain(|p| p.scope != AgentScope::Builtin);
+    Ok(roster)
+}
+
 fn list_project_agents_impl(
     store: &GlobalSettingsStore,
     project_key: &str,
 ) -> Result<Vec<ProjectAgent>, String> {
     let dir = tempfile::tempdir().unwrap();
-    super::list_project_agents_impl(store, project_key, &RootFs::for_root(dir.path()))
+    others_in(store, project_key, &RootFs::for_root(dir.path()))
 }
 
 fn resolve_project_agent(

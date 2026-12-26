@@ -133,6 +133,9 @@ pub struct ProjectSlot {
     /// `None` until the first export.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub export_preference: Option<super::ExportPreference>,
+    /// GSS-FR-VQCW: the model of the default agent in this project, a table.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_agent_model: Option<crate::agents::default_agent::ProjectModel>,
     /// GSS-FR-WKST: the saved tab strip. `None` until the strip first saves.
     /// A table, so it stays after every scalar field.
     #[serde(skip_serializing_if = "Option::is_none")]

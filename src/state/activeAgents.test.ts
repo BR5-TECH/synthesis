@@ -8,7 +8,7 @@
  * addressed anyone in — is exercised here without a backend and without a
  * render.
  */
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   activeAgents,
@@ -17,8 +17,11 @@ import {
   factoryDispatchTargets,
   composerPlaceholder,
   pendingContributionsOf,
+  reachesByDefault,
+  replyTargets,
   withoutAwaitingReply,
 } from "./activeAgents";
+import { publishExternalAgentNames, resetAgentRegistry } from "./agentRegistry";
 import type { AgentTurn, Comment, Discussion, Participant } from "../types";
 import { artifactCommentOrigin, artifactDiscussionOrigin } from "../test/origins";
 
@@ -66,6 +69,8 @@ function anchored(comments: Comment[]): Discussion {
     },
   };
 }
+
+beforeEach(resetAgentRegistry);
 
 describe("CTA-FR-XBIN: a conversation's active agents", () => {
   it("is exactly what the newest tag-bearing human comment names", () => {
@@ -335,6 +340,66 @@ function turn(
     endedAt: state === "running" ? null : "2026-02-01T00:01:00Z",
   };
 }
+
+describe("CTA-FR-IXTC, CTA-FR-QNBS: the default agent answers where nobody is named", () => {
+  const WITH_DEFAULT = { nicknames: ["Gerald", ...ROSTER], ready: ROSTER, fallback: "Gerald" };
+  const named = [comment("c1", human, "@arch look")];
+
+  it.each([
+    ["no tag, no active agent", [], "Where are we?", ["Gerald"], true],
+    ["a tag that names nobody", [], "@nobody look", ["Gerald"], true],
+    ["a tag", [], "@sec look", ["sec"], false],
+    ["no tag, an active agent", named, "And now?", ["arch"], false],
+    ["the default agent by name", named, "@gerald and you?", ["Gerald"], false],
+    ["an external agent by name", [], "@codex look", [], true],
+  ])("%s", (_name, earlier, body, reached, byDefault) => {
+    publishExternalAgentNames(["Codex"]);
+    const thread = discussion([...earlier, comment("c9", human, body)]);
+    expect(dispatchTargets(thread, body, WITH_DEFAULT)).toEqual(reached);
+    expect(reachesByDefault(thread, body, WITH_DEFAULT)).toBe(byDefault);
+  });
+
+  // FDS-FR-IWBN: the backend starts the slot agent, which can be another agent.
+  it.each([
+    ["no tag, no active agent", [], "What is stuck?", []],
+    ["no tag, an active agent", named, "And now?", []],
+    ["a tag", [], "@sec look", ["sec"]],
+  ])("FDS-FR-IWBN, CTA-FR-OXSH: a Factory thread belongs to its slot: %s", (_n, earlier, body, reached) => {
+    const thread: Discussion = {
+      ...discussion([...earlier, comment("c9", human, body)]),
+      target: { kind: "factory", surface: "floor", subject: null },
+    };
+    expect(dispatchTargets(thread, body, WITH_DEFAULT)).toEqual(reached);
+    expect(reachesByDefault(thread, body, WITH_DEFAULT)).toBe(false);
+    const decided = { ...thread, comments: [comment("c9", human, "Accepted.")] };
+    expect(decisionTargets(decided, "c9", "", WITH_DEFAULT)).toEqual([]);
+  });
+
+  it.each([
+    ["for an external agent alone", ["@codex you decide", "one"], []],
+    ["for an external agent and one of the roster", ["@codex and @sec", "one"], ["sec"]],
+    ["for nobody", ["one", "two"], ["arch"]],
+  ])("CTA-FR-KSSR: comments of one act, %s", (_name, bodies, reached) => {
+    publishExternalAgentNames(["Codex"]);
+    const own = bodies.map((body, n) => comment(`s1:0${n}-2a`, human, body));
+    const thread = discussion([...named, ...own]);
+    expect(replyTargets(thread, bodies, WITH_DEFAULT)).toEqual(reached);
+    const decided = discussion([comment("c9", human, bodies[0])]);
+    const alone = decisionTargets(decided, "c9", "", WITH_DEFAULT);
+    expect(alone.includes("Gerald")).toBe(reached[0] === "arch");
+  });
+
+  it("CTA-FR-SSUZ: a decision in a conversation with no active agent reaches it too", () => {
+    const decided = discussion([comment("c1", human, "Accepted.")]);
+    expect(decisionTargets(decided, "c1", "", WITH_DEFAULT)).toEqual(["Gerald"]);
+  });
+
+  it("CTA-FR-QUGP: the placeholder names it", () => {
+    expect(composerPlaceholder(["Gerald"])).toBe("Reply to @Gerald…");
+    expect(composerPlaceholder(["Gerald"], "opening")).toBe("Ask @Gerald…");
+    expect(composerPlaceholder([], "opening")).toBe("Start a discussion…");
+  });
+});
 
 describe("CTA-FR-DMNI: an awaiting turn adds no recipient", () => {
   it("does not dispatch to an agent that asked but is not active", () => {

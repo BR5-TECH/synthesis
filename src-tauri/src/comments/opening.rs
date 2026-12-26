@@ -30,8 +30,10 @@ pub(super) fn validate_fragment(
             fragment.path.clone()
         }
         DiscussionTarget::Note { .. } => return Err(ERR_INVALID_FRAGMENT.to_string()),
-        // CMS-FR-RHXL: the Map has no text to point into.
-        DiscussionTarget::Map => return Err(ERR_INVALID_FRAGMENT.to_string()),
+        // CMS-FR-RHXL, CMS-FR-TIQB: the Map and the project have no text to point into.
+        DiscussionTarget::Map | DiscussionTarget::Project => {
+            return Err(ERR_INVALID_FRAGMENT.to_string())
+        }
         // CMS-FR-RPSZ: a Factory target is a whole-target discussion.
         DiscussionTarget::Factory { .. } => return Err(ERR_INVALID_FRAGMENT.to_string()),
         // CMS-FR-84: the change-relative path of one file of the change. It must
@@ -257,6 +259,7 @@ pub fn open_discussion_spoken_in(
         _ => {}
     }
     open_discussion_unchecked_spoken(
+        new_note_id(),
         root,
         target,
         fragment,
@@ -280,12 +283,30 @@ pub fn open_discussion_unchecked(
     at: &str,
 ) -> Result<Discussion, String> {
     let opening = Opening { body, attachments, spoken_original: None };
-    open_discussion_unchecked_spoken(root, target, fragment_target, opening, Stamp { by, at })
+    let id = new_note_id();
+    open_discussion_unchecked_spoken(id, root, target, fragment_target, opening, Stamp { by, at })
+}
+
+/// APS-FR-LKLX: open a discussion about the project with an id that the caller
+/// made with [`new_note_id`].
+pub fn open_project_discussion_in(
+    root: &crate::fs::RootFs,
+    discussion_id: &str,
+    body: String,
+    stamp: Stamp<'_>,
+) -> Result<Discussion, String> {
+    if body.trim().is_empty() {
+        return Err(ERR_EMPTY_BODY.to_string());
+    }
+    let opening = Opening { body, attachments: Vec::new(), spoken_original: None };
+    let target = DiscussionTarget::Project;
+    open_discussion_unchecked_spoken(discussion_id.into(), root, &target, None, opening, stamp)
 }
 
 /// [`open_discussion_unchecked`], with the `spoken_original` of the opening
 /// comment (CMS-FR-UYVK).
 fn open_discussion_unchecked_spoken(
+    discussion_id: String,
     root: &crate::fs::RootFs,
     target: &DiscussionTarget,
     fragment_target: Option<FragmentTarget>,
@@ -299,7 +320,6 @@ fn open_discussion_unchecked_spoken(
     // so a refusal of one leaves no discussion behind and no folded comment can
     // name a blob that is absent.
     let stored = store_attachments(root, log.scope, attachments)?;
-    let discussion_id = new_note_id();
     append_as_scoped(
         root,
         log.scope,
@@ -348,6 +368,7 @@ pub fn log_ref_for<'a>(
         (DiscussionTarget::Draft { draft_id }, None) => ThreadRef::discussion(draft_id),
         (DiscussionTarget::Note { note_id }, _) => ThreadRef::note_discussion(note_id),
         (DiscussionTarget::Map, _) => ThreadRef::map_discussion(),
+        (DiscussionTarget::Project, _) => ThreadRef::project_discussion(),
         (DiscussionTarget::Change { stream_id, change }, Some(file)) => {
             ThreadRef::change_file(stream_id, change, file)
         }

@@ -124,9 +124,21 @@ export function useProjectAgents(): readonly ProjectAgent[] {
   return useSyncExternalStore(subscribe, readProjectAgents, readProjectAgents);
 }
 
+let externalNames: readonly string[] = [];
+
+/** CTA-FR-KSSR: the names of the external agent connections, as last read. */
+export function readExternalAgentNames(): readonly string[] {
+  return externalNames;
+}
+
+export function publishExternalAgentNames(names: readonly string[]): void {
+  externalNames = names;
+}
+
 /** Test seam: forget every write, so one test's revision is not served to the next. */
 export function resetAgentRegistry(): void {
   revision = 0;
   projectAgents = [];
+  externalNames = [];
   subscribers.clear();
 }

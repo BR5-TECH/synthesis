@@ -233,11 +233,9 @@ fn a_document_that_cannot_be_read_is_named_with_no_text() {
     }
 }
 
-// CVL-FR-QKLY / CVL-FR-03: a document target, with and without a fragment, is
-// answered under `discuss-document.md`, which says the material is a reference
-// document the application never changes and that no edit is offered.
+// CVL-FR-QKLY: the kind of a document target, with and without a fragment.
 #[test]
-fn a_document_target_selects_the_document_prompt() {
+fn a_document_target_has_a_kind_of_its_own() {
     let id = doc(20);
     let whole = ConversationOrigin::stub_document("t", &id, false);
     let pinned = ConversationOrigin::stub_document("t", &id, true);
@@ -245,27 +243,6 @@ fn a_document_target_selects_the_document_prompt() {
     assert_eq!(pinned.kind(), OriginKind::DocumentComment);
     assert_eq!(OriginKind::DocumentDiscussion.as_str(), "document_discussion");
     assert_eq!(OriginKind::DocumentComment.as_str(), "document_comment");
-    for kind in [OriginKind::DocumentDiscussion, OriginKind::DocumentComment] {
-        assert_eq!(prompt_template(kind), DISCUSS_DOCUMENT_PROMPT_TEMPLATE);
-    }
-    let prompt = DISCUSS_DOCUMENT_PROMPT_TEMPLATE;
-    assert!(prompt.contains("**reference document**"));
-    assert!(prompt.contains("The application never changes it."));
-    assert!(prompt.contains("You offer no edit to the document."));
-    assert!(prompt.contains("that passage is the subject"));
-    for tool in [
-        crate::tools::propose_prompt_changes::NAME,
-        crate::tools::propose_draft_changes::NAME,
-        crate::tools::propose_change_edits::NAME,
-        crate::tools::propose_diagram_changes::NAME,
-    ] {
-        assert!(!prompt.contains(tool), "discuss-document.md names {tool}");
-    }
-    // CVL-FR-06: the prompt describes the tags of the document builder.
-    let described = super::request_shape::tags_described_by(prompt);
-    let expected: std::collections::BTreeSet<String> =
-        described_tags(OriginKind::DocumentDiscussion).into_iter().map(str::to_string).collect();
-    assert_eq!(described, expected);
     assert_eq!(input_tags(OriginKind::DocumentComment), DOCUMENT_INPUT_TAGS);
 }
 
@@ -284,8 +261,8 @@ fn a_whole_document_turn_has_the_gathering_tools_and_the_question_tool() {
     expected.push(DISCUSSION_ONLY_TOOL);
     expected.extend(PLAN_WORK_TAIL);
     assert_eq!(request.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), expected);
-    assert_eq!(request.instructions, compile_prompt(OriginKind::DocumentDiscussion, "", ""));
-    assert_eq!(tags_of(&request.input), document_tags());
+    assert_eq!(prompt_of(&request), compile_prompt(OriginKind::DocumentDiscussion, "", ""));
+    assert_eq!(material_tags(&request.input), DOCUMENT_INPUT_TAGS);
     assert_eq!(request.input[0].body, TEXT);
 }
 
@@ -302,7 +279,7 @@ fn a_document_fragment_turn_has_the_gathering_tools_alone() {
     let mut expected: Vec<&str> = EXPECTED_TOOLS.to_vec();
     expected.extend(PLAN_WORK_TAIL);
     assert_eq!(request.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), expected);
-    assert_eq!(request.instructions, compile_prompt(OriginKind::DocumentComment, "", ""));
+    assert_eq!(prompt_of(&request), compile_prompt(OriginKind::DocumentComment, "", ""));
     // AGC-FR-PEXY: a small document is whole with a fragment too.
     assert_eq!(request.input[0].body, TEXT);
     assert!(!request.input[0].truncated);

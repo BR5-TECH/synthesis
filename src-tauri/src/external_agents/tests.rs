@@ -129,7 +129,7 @@ fn the_external_set_is_the_stated_one_and_decides_nothing() {
         "list_hld_features list_specifications read_factory_brief read_factory_state read_factory_inbox",
         "read_factory_spend read_run_facts read_run_activity read_task_coverage",
         "list_plan_issues search_plan_issues read_plan_issue",
-        "list_plan_milestones list_openspec_specs read_openspec_spec list_openspec_changes",
+        "list_plan_milestones list_openspec_specs read_openspec_spec list_openspec_changes recall",
         "list_discussions read_discussion open_discussion post_comment",
         "message_run restart_run_turn hold_item",
         "ask_user_comment ask_discussion_questions show_surface request_document_export",
@@ -488,6 +488,29 @@ fn nothing_around_an_external_agent_starts_a_turn() {
     assert_eq!(count(), before + 2, "addressed to the external agent");
     say("What do you think?");
     assert_eq!(count(), before + 4, "to the slot agent, and its notice");
+    // The same for the answers to a question set, of which one names it.
+    use crate::factory::discussions::routing::route_answers;
+    let answer = |set: &str, n: usize, text: &str| {
+        let thread = crate::comments::locate_discussion_of(&store, &floor, &id).unwrap();
+        let by = Participant::Human { login: "octo".into(), display_name: None, email: None };
+        crate::comments::append_agent_comment_with(
+            &store,
+            thread.log_ref(),
+            &id,
+            format!("{set}:0{n}-2a"),
+            text.into(),
+            Vec::new(),
+            crate::comments::Stamp { by: &by, at: &crate::notes::now_rfc3339() },
+        )
+        .unwrap()
+    };
+    answer("s1", 1, "@claude you decide");
+    let answered = answer("s1", 2, "one");
+    route_answers(&w.h.handle(), &answered, "s1", "s1:02-2a");
+    assert_eq!(count(), before + 6, "for the external agent alone");
+    let answered = answer("s2", 1, "two");
+    route_answers(&w.h.handle(), &answered, "s2", "s2:01-2a");
+    assert_eq!(count(), before + 8, "to the slot agent, and its notice");
 }
 
 // EXA-FR-KDUH, EXA-FR-VFGQ: with the project closed the list stays and each call
@@ -533,7 +556,9 @@ fn a_connection_reads_the_skills_of_the_application_and_the_project() {
     let (_, reply) = w.rpc("skills/list", json!({}));
     let skills = reply["result"]["skills"].as_array().unwrap().clone();
     let uris: Vec<&str> = skills.iter().map(|s| s["uri"].as_str().unwrap()).collect();
-    let builtin = crate::skills::builtin::enumerate_builtin().0;
+    let mut builtin = crate::skills::builtin::enumerate_builtin().0;
+    // DSL-FR-YLQL: a surface skill is for a turn of the application.
+    builtin.retain(|skill| skill.surface.is_none());
     for skill in &builtin {
         let uri = format!("skill://builtin/{}/SKILL.md", skill.name);
         assert!(uris.contains(&uri.as_str()), "{uri}");

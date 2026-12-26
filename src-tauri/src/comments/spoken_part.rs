@@ -156,6 +156,16 @@ pub fn without_spoken_tags(body: &str) -> Cow<'_, str> {
     Cow::Owned(written)
 }
 
+/// CMT-FR-XWVW: `body` as a person reads it. A body with nothing but its spoken
+/// part shows that part.
+pub fn visible_body(body: &str) -> Cow<'_, str> {
+    let written = without_spoken_tags(body);
+    match trimmed(&written).is_empty() {
+        true => Cow::Borrowed(spoken_part(body).unwrap_or_default()),
+        false => written,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,6 +179,18 @@ mod tests {
         body: String,
         spoken: Option<String>,
         written: String,
+    }
+
+    // CMT-FR-XWVW
+    #[test]
+    fn a_body_with_nothing_but_its_spoken_part_shows_that_part() {
+        for (body, seen) in [
+            ("<spoken> Yes. </spoken>", "Yes."),
+            ("Written. <spoken>Short.</spoken>", "Written. "),
+            ("<spoken>  </spoken>", ""),
+        ] {
+            assert_eq!(visible_body(body), seen, "{body:?}");
+        }
     }
 
     // CVL-FR-AGNN, CVL-FR-JPHT

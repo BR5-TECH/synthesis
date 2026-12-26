@@ -1,0 +1,244 @@
+//! The contract of `MemoryStore` (MEM-FR-EGJH). Each adapter runs each case. A
+//! new adapter adds one line to `contract!`.
+
+use super::in_memory::InMemoryStore;
+use super::model::*;
+use super::ports::*;
+use super::sqlite::{SqliteStore, FILE};
+
+/// A store with what keeps its file alive.
+struct Fixture {
+    store: Box<dyn MemoryStore>,
+    _dir: Option<tempfile::TempDir>,
+}
+
+fn sqlite() -> Fixture {
+    let dir = tempfile::TempDir::new().unwrap();
+    let store = SqliteStore::open(&dir.path().join(FILE), None).unwrap();
+    Fixture { store: Box::new(store), _dir: Some(dir) }
+}
+
+fn in_memory() -> Fixture {
+    Fixture { store: Box::new(InMemoryStore::default()), _dir: None }
+}
+
+macro_rules! contract {
+    ($($case:ident),+ $(,)?) => {
+        mod on_sqlite { $(#[test] fn $case() { super::$case(super::sqlite()); })+ }
+        mod in_the_memory { $(#[test] fn $case() { super::$case(super::in_memory()); })+ }
+    };
+}
+
+contract!(
+    an_entry_comes_back_as_it_was_written,
+    a_list_has_the_newest_change_first_and_one_status,
+    a_search_gives_the_active_entries_that_match_best_first,
+    an_entry_about_the_same_subject_is_similar,
+    an_erase_takes_the_text_out_of_everything,
+    an_event_is_found_by_its_entry_and_by_its_discussion,
+    episodes_are_kept_searched_and_erased,
+    a_review_mark_is_kept,
+);
+
+pub(super) fn entry(id: &str, title: &str, body: &str) -> MemoryEntry {
+    let at = "2026-01-01T00:00:00Z".to_string();
+    MemoryEntry {
+        id: id.into(),
+        scope: Scope::Project,
+        kind: Kind::Fact,
+        title: title.into(),
+        body: body.into(),
+        status: Status::Active,
+        superseded_by: None,
+        sources: Vec::new(),
+        discussion_id: None,
+        expires_at: None,
+        pinned: false,
+        created_at: at.clone(),
+        updated_at: at.clone(),
+        confirmed_at: at.clone(),
+        used_at: at,
+    }
+}
+
+fn event(id: &str, change: ChangeKind, of: &MemoryEntry, discussion: Option<&str>) -> Event {
+    Event {
+        id: id.into(),
+        at: "2026-01-01T00:00:00Z".into(),
+        change,
+        entry_id: of.id.clone(),
+        title: of.title.clone(),
+        cause: Cause::Agent,
+        turn_id: Some("t1".into()),
+        discussion_id: discussion.map(str::to_string),
+        before: Some(of.clone()),
+        undoes: None,
+    }
+}
+
+fn put(store: &dyn MemoryStore, entries: &[MemoryEntry]) {
+    let writes = entries.iter().cloned().map(Write::put).collect();
+    store.apply(&Batch { writes, events: Vec::new() }).unwrap();
+}
+
+fn ids(entries: &[MemoryEntry]) -> Vec<&str> {
+    entries.iter().map(|e| e.id.as_str()).collect()
+}
+
+// MEM-FR-FKIM.
+fn an_entry_comes_back_as_it_was_written(f: Fixture) {
+    let full = MemoryEntry {
+        scope: Scope::Author,
+        kind: Kind::Decision,
+        status: Status::Superseded,
+        superseded_by: Some("b".into()),
+        sources: vec![KeptSource {
+            source: Source { kind: SourceKind::HldFeature, reference: "FA-1".into() },
+            fingerprint: Some("f1".into()),
+        }],
+        discussion_id: Some("d1".into()),
+        expires_at: Some("2027-01-31T23:59:59Z".into()),
+        pinned: true,
+        ..entry("a", "It's \"quoted\"", "Line 1\nLine 2 é")
+    };
+    put(&*f.store, std::slice::from_ref(&full));
+    assert_eq!(f.store.get("a").unwrap(), Some(full.clone()));
+    assert_eq!(f.store.get("x").unwrap(), None);
+    // MEM-FR-DFCS, and a second write of one id replaces the entry.
+    f.store.mark_used(&["a".into(), "x".into()], "2026-02-02T00:00:00Z").unwrap();
+    assert_eq!(f.store.get("a").unwrap().unwrap().used_at, "2026-02-02T00:00:00Z");
+    put(&*f.store, std::slice::from_ref(&full));
+    assert_eq!(f.store.list(None).unwrap(), [full]);
+}
+
+fn a_list_has_the_newest_change_first_and_one_status(f: Fixture) {
+    let at = |id: &str, day: u8, status| MemoryEntry {
+        updated_at: format!("2026-01-{day:02}T00:00:00Z"),
+        status,
+        ..entry(id, id, "b")
+    };
+    let (active, retired) = (Status::Active, Status::Retired);
+    put(&*f.store, &[at("a", 1, active), at("c", 3, active), at("b", 2, retired)]);
+    assert_eq!(ids(&f.store.list(None).unwrap()), ["c", "b", "a"]);
+    assert_eq!(ids(&f.store.list(Some(active)).unwrap()), ["c", "a"]);
+    assert_eq!(ids(&f.store.list(Some(retired)).unwrap()), ["b"]);
+}
+
+// MEM-FR-PJXG, MEM-FR-PLMB: words match in another form, and a text with the
+// operators of a query language is only words.
+fn a_search_gives_the_active_entries_that_match_best_first(f: Fixture) {
+    let gone = MemoryEntry {
+        status: Status::Superseded,
+        ..entry("old", "Payment provider", "Payments use Stripe in each region.")
+    };
+    put(
+        &*f.store,
+        &[
+            entry("release", "Release day", "Releases go out on Tuesday."),
+            entry("region", "Regions", "The first region is Poland."),
+            entry("pay", "Payment provider", "Payments use Adyen in each region."),
+            gone,
+        ],
+    );
+    let found = f.store.search("Which provider do payments use in a region?", 10).unwrap();
+    assert_eq!(ids(&found), ["pay", "region"]);
+    assert_eq!(ids(&f.store.search("payments in a region", 1).unwrap()), ["pay"]);
+    assert_eq!(ids(&f.store.search("released", 10).unwrap()), ["release"]);
+    for nothing in ["weather", "", "the and for", "\" OR * NEAR(", "title:"] {
+        assert!(f.store.search(nothing, 10).unwrap().is_empty(), "{nothing:?}");
+    }
+    // An entry with a new text is found by that text alone.
+    put(&*f.store, &[entry("release", "Release day", "Deploys go out on Friday.")]);
+    assert!(f.store.search("tuesday", 10).unwrap().is_empty());
+    assert_eq!(ids(&f.store.search("friday deploys", 10).unwrap()), ["release"]);
+}
+
+// MEM-FR-BMZB.
+fn an_entry_about_the_same_subject_is_similar(f: Fixture) {
+    put(
+        &*f.store,
+        &[
+            entry("pay", "Payment provider", "Payments use Stripe."),
+            entry("day", "Release day", "Releases go out on Tuesday."),
+        ],
+    );
+    let similar = |title: &str, body: &str| f.store.similar(title, body, 5).unwrap();
+    assert_eq!(ids(&similar("Provider of payments", "We moved to Adyen.")), ["pay"]);
+    assert!(similar("Test runner", "The project uses Vitest.").is_empty());
+}
+
+// MEM-FR-RDYM.
+fn an_erase_takes_the_text_out_of_everything(f: Fixture) {
+    let secret = entry("a", "Holiday plans", "The author is away in August.");
+    let other = entry("b", "Release day", "Tuesday.");
+    let batch = Batch {
+        writes: vec![Write::put(secret.clone()), Write::put(other.clone())],
+        events: vec![
+            event("e1", ChangeKind::Revised, &secret, Some("d1")),
+            event("e2", ChangeKind::Revised, &other, Some("d1")),
+        ],
+    };
+    f.store.apply(&batch).unwrap();
+    f.store.apply(&Batch { writes: vec![Write::Erase("a".into())], events: Vec::new() }).unwrap();
+    assert_eq!(f.store.get("a").unwrap(), None);
+    assert!(f.store.search("holiday august", 10).unwrap().is_empty());
+    let bare = f.store.event("e1").unwrap().expect("the event stays");
+    assert_eq!((bare.title.as_str(), bare.before), ("", None));
+    assert_eq!(f.store.event("e2").unwrap().unwrap().before, Some(other));
+}
+
+fn an_event_is_found_by_its_entry_and_by_its_discussion(f: Fixture) {
+    let (a, b) = (entry("a", "A", "a"), entry("b", "B", "b"));
+    let events = vec![
+        event("e1", ChangeKind::Added, &a, Some("d1")),
+        event("e2", ChangeKind::Added, &b, Some("d2")),
+        event("e3", ChangeKind::Retired, &a, None),
+    ];
+    f.store.apply(&Batch { writes: Vec::new(), events: events.clone() }).unwrap();
+    let found = |of| {
+        let events = f.store.events(of).unwrap();
+        events.into_iter().map(|e| e.id).collect::<Vec<_>>()
+    };
+    assert_eq!(found(EventsOf::Entry("a")), ["e1", "e3"]);
+    assert_eq!(found(EventsOf::Discussion("d2")), ["e2"]);
+    assert_eq!(f.store.event("e3").unwrap(), Some(events[2].clone()));
+    assert_eq!(f.store.event("x").unwrap(), None);
+}
+
+// MEM-FR-HDVS, MEM-FR-LWOS.
+fn episodes_are_kept_searched_and_erased(f: Fixture) {
+    let episode = |at: usize, discussion: &str, answer: &str| Episode {
+        discussion_id: discussion.into(),
+        subject: "the Map".into(),
+        agent: "Gerald".into(),
+        at: format!("2026-01-01T00:00:{at:02}Z"),
+        request: "What is next?".into(),
+        answer: answer.into(),
+    };
+    let all = [
+        episode(1, "d1", "Payments come first."),
+        episode(2, "d2", "The importer is blocked."),
+        episode(3, "d1", "The payments are done."),
+        episode(4, "d3", "Nothing waits."),
+    ];
+    for one in &all {
+        f.store.add_episode(one, 3).unwrap();
+    }
+    let newest = [all[3].clone(), all[2].clone(), all[1].clone()];
+    assert_eq!(f.store.recent_episodes(10).unwrap(), newest, "the oldest is gone");
+    assert_eq!(f.store.recent_episodes(1).unwrap(), newest[..1]);
+    assert_eq!(f.store.search_episodes("payment", 10).unwrap(), [all[2].clone()]);
+    f.store.erase_episodes(Some("d1")).unwrap();
+    assert!(f.store.search_episodes("payment", 10).unwrap().is_empty());
+    assert_eq!(f.store.recent_episodes(10).unwrap().len(), 2);
+    f.store.erase_episodes(None).unwrap();
+    assert!(f.store.recent_episodes(10).unwrap().is_empty());
+}
+
+// MEM-FR-MCQZ.
+fn a_review_mark_is_kept(f: Fixture) {
+    assert_eq!(f.store.review_mark("d1").unwrap(), None);
+    f.store.set_review_mark("d1", "1").unwrap();
+    f.store.set_review_mark("d1", "2").unwrap();
+    assert_eq!(f.store.review_mark("d1").unwrap().as_deref(), Some("2"));
+}

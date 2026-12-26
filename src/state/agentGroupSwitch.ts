@@ -79,11 +79,13 @@ export function dispatchComment(
     nicknames: readonly string[];
     origin: ConversationOrigin;
     triggerCommentId: string;
+    /** CTA-FR-OXSH: the comment names nobody, so it asks for one answer. */
+    byDefault?: boolean;
   },
   handlers: DispatchHandlers,
 ): void {
   const { nicknames, origin, triggerCommentId } = args;
-  if (agentGroupSwitchOn()) {
+  if (agentGroupSwitchOn() && args.byDefault !== true) {
     void dispatchAgentGroup({ nicknames: [...nicknames], origin, triggerCommentId })
       .then((group) => {
         // VOM-FR-QMBN, VOM-FR-ZAHM: voice mode reads the mode and the driver.

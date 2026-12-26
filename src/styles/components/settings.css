@@ -291,3 +291,58 @@
 .set-section__rows > .t-ui-xs { margin: 0; }
 .set-region .t-h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-ui-lg); }
 .docker-images > .set-card { margin: var(--sp-3) 0; }
+
+/* ---------- GERALD (AGT-FR-HKEO) ---------- */
+.default-agent { display: flex; flex-direction: column; gap: var(--sp-4); }
+.default-agent__save {
+  display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-3);
+  font-size: var(--fs-ui-sm); color: var(--fg-2);
+}
+.default-agent__missing { margin: 0; font-size: var(--fs-ui-md); color: var(--fg-1); }
+
+/* ---------- MEMORY (MMU) ---------- */
+.mem-filter { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2-5) var(--sp-4); }
+.mem-filter .input { flex: 1; min-width: 0; }
+.mem-list { list-style: none; margin: 0; padding: 0; }
+.mem-list > .mem-row + .mem-row { border-top: 1px solid var(--border-1); }
+.mem-row {
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+}
+.mem-row:focus { outline: none; }
+.mem-row[data-shown] { background: var(--bg-active); box-shadow: inset 0 0 0 1px var(--accent); }
+.mem-row__text { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mem-row__title {
+  font-size: var(--fs-ui-md); font-weight: var(--fw-medium); color: var(--fg-1);
+  overflow-wrap: anywhere;
+}
+.mem-row__kind { margin-right: var(--sp-2); font-weight: var(--fw-regular); color: var(--fg-2); }
+.mem-row__body {
+  font-size: var(--fs-ui-md); line-height: 1.45; color: var(--fg-1);
+  overflow-wrap: anywhere; white-space: pre-line;
+}
+.mem-row__facts { font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.mem-row__check {
+  display: flex; align-items: center; gap: var(--sp-1);
+  font-size: var(--fs-ui-sm); color: var(--fg-1); overflow-wrap: anywhere;
+}
+.mem-row__check svg { flex: none; }
+.mem-row:not([data-status="active"]) .mem-row__title,
+.mem-row:not([data-status="active"]) .mem-row__body { color: var(--fg-2); }
+.mem-row__actions { display: flex; flex: none; gap: var(--sp-1); }
+.mem-confirm {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+  gap: var(--sp-2); font-size: var(--fs-ui-sm); color: var(--fg-1);
+}
+/* MMU-FR-MLWU: the answers wrap as one, so that Keep always ends the line, and
+   it is as wide as "Erase all", which it stands on. */
+.mem-confirm__answers { display: flex; flex: none; gap: var(--sp-2); }
+.mem-confirm__keep { min-width: 76px; }
+.mem-foot { display: flex; justify-content: flex-end; padding: var(--sp-2) var(--sp-4); }
+.mem-form { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.mem-form__line { display: flex; align-items: center; gap: var(--sp-2); }
+.mem-form__line > .input { flex: 1; min-width: 0; }
+.mem-form__end {
+  display: flex; align-items: center; gap: var(--sp-2); margin-right: auto;
+  font-size: var(--fs-ui-sm); color: var(--fg-2);
+}

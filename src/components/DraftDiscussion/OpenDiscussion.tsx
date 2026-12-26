@@ -243,7 +243,7 @@ export function OpenDiscussion({
         disabled={disabled}
         error={error}
         ariaLabel={copy?.ariaLabel ?? `Discuss this ${noun}`}
-        placeholder={copy?.placeholder ?? `Ask an agent about this ${noun}…`}
+        placeholder={copy?.placeholder ?? `Ask @Gerald about this ${noun}…`}
         sessionKey={copy?.sessionKey}
         accessory={accessory}
         alwaysShowCancel={cancellable || fragment !== null || hunk !== null}

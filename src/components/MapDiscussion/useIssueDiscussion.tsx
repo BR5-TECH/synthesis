@@ -100,7 +100,7 @@ function IssueDiscussionColumn({
     return {
       ...copy,
       ariaLabel: "Discuss this item",
-      placeholder: "Ask an agent about this item…",
+      placeholder: "Ask @Gerald about this item…",
       statement: () => ({
         lead: `This begins a discussion about ${node.label}.`,
         hint: "The agent gets this item with each message.",

@@ -10,10 +10,12 @@
 #[cfg(feature = "desktop")]
 use tauri::Manager;
 
+pub mod acp_server;
 pub mod agent_activity;
 pub mod agent_conversations;
 pub mod agent_groups;
 pub mod agent_mcp;
+pub mod agent_memory;
 pub mod agent_protocols;
 pub mod agent_surfaces;
 pub mod agentic;
@@ -699,6 +701,16 @@ pub(crate) fn commands(
         agents::commands::create_agent,
         agents::commands::regenerate_agent_card,
         agents::commands::update_agent,
+        agents::commands::load_default_agent,
+        agents::commands::save_project_default_model,
+        agent_memory::commands::list_agent_memory,
+        agent_memory::commands::save_agent_memory_entry,
+        agent_memory::commands::pin_agent_memory_entry,
+        agent_memory::commands::erase_agent_memory,
+        agent_memory::commands::list_agent_memory_events,
+        agent_memory::commands::undo_agent_memory_change,
+        agent_memory::commands::load_agent_memory_settings,
+        agent_memory::commands::save_agent_memory_settings,
         agents::commands::delete_agent,
         agent_conversations::dispatch_agent_turn,
         agent_conversations::dispatch_agent_group,
@@ -802,9 +814,17 @@ pub(crate) fn commands(
     ]
 }
 
+/// APS-FR-DSDP: end a start that has a wrong option.
+#[cfg(feature = "desktop")]
+fn refuse_start(reason: &str) -> ! {
+    let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("{reason}\n").as_bytes());
+    std::process::exit(64);
+}
+
 #[cfg(feature = "desktop")]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let acp = acp_server::from_arguments().unwrap_or_else(|reason| refuse_start(&reason));
     // EMB-FR-KUFM: before any other thread starts.
     embeddings::pin_model_cache_environment();
     let builder = tauri::Builder::default()
@@ -813,7 +833,7 @@ pub fn run() {
         .plugin(navigation_guard::init())
         .plugin(tauri_plugin_dialog::init());
     assembly::with_state(builder)
-        .setup(|app| {
+        .setup(move |app| {
             // NTD-FR-DMYR: first, so a click that launched the application
             // reaches the notification delegate.
             notifications::install(app.handle());
@@ -822,6 +842,9 @@ pub fn run() {
             voice_ai::linux_media::install(app.handle());
             assembly::start_services(app.handle());
             environment::laptop::install(app.handle());
+            if let Err(reason) = acp_server::launch(app.handle(), acp, None) {
+                refuse_start(&reason);
+            }
             // PPK-FR-12: center the picker window on the active display BEFORE it
             // becomes interactive. The position is never persisted; this
             // computation runs unconditionally on every launch.
@@ -893,6 +916,7 @@ pub fn run() {
                 let _ = app.state::<voice_ai::VoiceAi>().end_activity();
                 // MCS-FR-QTSW: every MCP session ends, and every stdio server stops.
                 mcp::on_exit(app);
+                acp_server::on_exit(app);
             }
         });
 }

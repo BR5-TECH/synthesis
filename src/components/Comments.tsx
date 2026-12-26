@@ -88,6 +88,8 @@ function wholeNoun(discussion: Discussion): string {
       return "OpenSpec change";
     case "map":
       return "map";
+    case "project":
+      return "project";
     case "document":
       return "document";
     // FDS-FR-WLNJ: a Factory thread is about one Factory surface.

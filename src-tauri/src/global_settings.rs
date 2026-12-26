@@ -187,6 +187,10 @@ pub struct PersistedState {
     /// agent. Another array of tables, so it stays beside the registries above
     /// and before the two project tables below.
     pub agents: Vec<crate::agents::Agent>,
+    /// GSS-FR-MFNJ: the built-in default agent. `None` until the author changes
+    /// it or the import of AGR-FR-GOFG finds one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_agent: Option<crate::agents::default_agent::DefaultAgentRecord>,
     /// GSS-FR-CKQG: the Voice AI provider registry, one descriptive
     /// record per provider. No key is present here: each key lives in the
     /// application secret vault (`crate::voice_ai`).
@@ -222,6 +226,9 @@ pub struct PersistedState {
     /// table, declared beside the other user-global tables and before the two
     /// project tables below. It holds no credential.
     pub embeddings: crate::embeddings::EmbeddingsRecord,
+    /// GSS-FR-ISEW: the two switches of the agent memory. One table, beside the
+    /// embeddings.
+    pub memory: MemorySettings,
     /// GSS-FR-MVLQ / DVC-FR-WOAM: the dev container CLI path and its
     /// verification. One table, beside the Docker backend. It holds no
     /// credential.
@@ -253,6 +260,7 @@ pub struct PersistedState {
 
 mod agent_group;
 mod agentic_stages;
+mod default_agent;
 mod document_limit;
 mod embeddings;
 mod external_connections;
@@ -260,6 +268,7 @@ mod extracted_text_limit;
 mod history_limit;
 mod legacy;
 mod mcp_trust;
+mod memory;
 mod model_downgrades;
 mod protocol_backends;
 pub use model_downgrades::LoadedSuppressions;
@@ -270,6 +279,7 @@ mod workspace;
 pub use document_limit::*;
 pub use extracted_text_limit::*;
 pub use history_limit::*;
+pub use memory::MemorySettings;
 pub use recents::*;
 pub use workspace::{PersistedTab, WorkspaceState};
 
@@ -370,7 +380,8 @@ impl GlobalSettingsStore {
         // earlier enrolment loses it and the store is written once without it.
         // Every agent stays in the registry as a Personal agent, and none is
         // copied into a project. A store without the key is not written.
-        let migrated = legacy::drop_legacy_enrolment(&mut state);
+        let migrated = legacy::drop_legacy_enrolment(&mut state)
+            | default_agent::import_default_agent(&mut state);
         let store = Self {
             state: Mutex::new(state),
             open_project_enabled_plugins: Mutex::new(HashSet::new()),

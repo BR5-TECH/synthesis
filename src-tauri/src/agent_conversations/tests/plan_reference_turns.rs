@@ -117,8 +117,7 @@ fn a_turn_carries_the_references_of_the_flow_and_records_them() {
     assert_eq!(first_turn(&h, &thread).state, AgentTurnState::Delivered);
 
     let request = h.seam.requests().into_iter().next().unwrap().0;
-    let tags: Vec<&str> = request.input.iter().map(|s| s.tag.as_str()).collect();
-    assert_eq!(tags, MAP_INPUT_TAGS.to_vec());
+    assert_eq!(material_tags(&request.input), MAP_INPUT_TAGS);
     let body = references_of(&h, 0).body;
     let hld = body.find("path: docs/hld.md").expect(&body);
     let api = body.find("path: docs/api.md").expect(&body);

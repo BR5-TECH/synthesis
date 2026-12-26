@@ -490,6 +490,7 @@ pub fn dispatch_speech_impl<R: tauri::Runtime>(
     speech_id: &str,
     text: &str,
     speaker: &Participant,
+    by_default: bool,
 ) -> Result<AgentTurn, String> {
     expire_idle_speeches(app);
     let turns = app.project_store::<TurnRegistry>();
@@ -510,7 +511,9 @@ pub fn dispatch_speech_impl<R: tauri::Runtime>(
     let trigger = Trigger::Speech { speech_id, text, speaker };
     // AGC-FR-DLXE: with the agent group switch on, the one agent of a speech runs
     // as a Meta turn where the mode of AGC-FR-NWDA is `advisor`.
-    let setup = speech_meta_setup(app, roots, project_key, nickname);
+    // CTA-FR-OXSH: a speech that names nobody asks for one answer.
+    let setup =
+        if by_default { None } else { speech_meta_setup(app, roots, project_key, nickname) };
     let meta = setup.is_some();
     let turn = dispatch_grouped(app, roots, project_key, nickname, origin, trigger, setup)?;
     let turn = turns.record_reach(app, speech_id, &turn, project_key);
@@ -688,6 +691,7 @@ pub fn dispatch_speech_turn<R: tauri::Runtime>(
     origin: ConversationOrigin,
     speech_id: String,
     text: String,
+    by_default: Option<bool>,
     app: tauri::AppHandle<R>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     settings: State<'_, GlobalSettingsStore>,
@@ -718,6 +722,7 @@ pub fn dispatch_speech_turn<R: tauri::Runtime>(
         &speech_id,
         &text,
         &speaker,
+        by_default == Some(true),
     )
 }
 

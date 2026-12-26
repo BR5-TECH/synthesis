@@ -50,6 +50,7 @@ export type OriginKind =
   | "change_discussion"
   | "change_comment"
   | "map_discussion"
+  | "project_discussion"
   | "document_comment"
   | "document_discussion"
   | "factory_discussion";
@@ -70,6 +71,9 @@ export function originKind(o: ConversationOrigin): OriginKind {
     // CMS-FR-RHXL: a Map thread is a whole-target discussion only.
     case "map":
       return "map_discussion";
+    // CMS-FR-TIQB: nor has the project a fragment.
+    case "project":
+      return "project_discussion";
     // CMS-FR-LHUM: a document owner has whole-document and fragment discussions.
     case "document":
       return fragment ? "document_comment" : "document_discussion";
@@ -95,6 +99,7 @@ export function locatorOf(target: DiscussionTarget): {
     // The backend finds a change discussion by its id. No hint narrows it.
     case "change":
     case "map":
+    case "project":
     case "document":
     case "factory":
       return {};

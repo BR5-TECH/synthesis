@@ -142,9 +142,22 @@ export type AgentAvailability =
 /**
  * AGR-FR-12, AGR-FR-02: where an agent is stored. A Project agent is a file of
  * the project, committed and shared by every contributor. A Personal agent is
- * stored on this machine and is available in every project.
+ * stored on this machine and is available in every project. `builtin` is the
+ * default agent alone (AGR-FR-EVUC).
  */
-export type AgentScope = "project" | "personal";
+export type AgentScope = "project" | "personal" | "builtin";
+
+/** AGR-FR-HTPR: the model that the default agent uses in one project. */
+export interface ProjectModel {
+  modelId: string;
+  reasoning?: ReasoningChoice | null;
+}
+
+/** What `"load default agent"` answers. */
+export interface DefaultAgent {
+  agent: Agent;
+  projectModel: ProjectModel | null;
+}
 
 /** An agent as a project sees it, with its scope and availability (AGR-FR-13). */
 export interface ProjectAgent {

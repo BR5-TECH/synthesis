@@ -42,6 +42,7 @@ fn descriptor(path: &str, ecosystem: Ecosystem, name: &str) -> SkillDescriptor {
         name: name.into(),
         description: "does it".into(),
         shadowed_paths: Vec::new(),
+        surface: None,
     }
 }
 

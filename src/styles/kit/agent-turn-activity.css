@@ -196,3 +196,22 @@
   margin: 0;
   padding-left: var(--sp-4, 16px);
 }
+
+/* MMU-FR-AXXS: a memory line. It has the quiet look of an activity row, so it
+   does not compete with a comment. */
+.memory-lines { display: flex; flex-direction: column; }
+.memory-line {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-1);
+  padding: 1px var(--sp-3);
+  font-size: var(--fs-ui-sm); color: var(--fg-2);
+}
+.memory-line > span:first-child { white-space: pre; }
+.memory-line__title {
+  min-width: 0; padding: 0; border: 0; border-radius: var(--r-xs);
+  background: none; color: var(--fg-1);
+  font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer;
+}
+.memory-line__title:hover { text-decoration: underline; }
+.memory-line__title:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.memory-line .btn { height: auto; padding: 1px var(--sp-1-5); }
+.memory-line__error { flex-basis: 100%; color: var(--danger); }

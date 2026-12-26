@@ -35,9 +35,20 @@
  * no call at all.
  */
 
-import { addressedNicknames } from "../components/agentTags";
+import { addressedNicknames, rosterOf, tagCandidates } from "../components/agentTags";
 import type { Roster } from "../components/agentTags";
+import { readExternalAgentNames } from "./agentRegistry";
 import type { AgentTurn, Discussion } from "../types";
+
+/** A conversation, with its target where the caller has it. */
+type Thread = Pick<Discussion, "comments"> & Partial<Pick<Discussion, "target">>;
+
+/**
+ * FDS-FR-IWBN: a `factory` thread belongs to the role slot of its surface. The
+ * backend starts the slot agent, so the default agent takes no comment there.
+ */
+export const belongsToSlot = (thread: Partial<Pick<Discussion, "target">>): boolean =>
+  thread.target?.kind === "factory";
 
 /**
  * CTA-FR-XBIN: the conversation's **active agents** — exactly the agents the
@@ -86,7 +97,9 @@ export function activeAgents(
  *   active agents, the set left exactly as it stands, so a follow-up reaches
  *   whoever the author was last talking to and a remark addressed to nobody
  *   dismisses nobody;
- * - the conversation has no active agent at all → nobody, and no call is made.
+ * - the conversation has no active agent at all → the default agent
+ *   (CTA-FR-IXTC), which does not become an active agent by this. A comment that
+ *   names an external agent reaches nobody here (CTA-FR-KSSR).
  *
  * **No other state of the conversation adds a recipient** — an agent awaiting a
  * reply among them (CTA-FR-DMNI). An agent that asked a question is answered
@@ -100,18 +113,67 @@ export function activeAgents(
  * the same answer, an untagged comment settling nothing and a tagged one being
  * answered for by `body` itself.
  */
-export function dispatchTargets(
-  thread: Pick<Discussion, "comments">,
-  body: string,
-  roster: Roster,
-): string[] {
+export function dispatchTargets(thread: Thread, body: string, roster: Roster): string[] {
+  if (belongsToSlot(thread)) return factoryDispatchTargets(body, roster);
+  return commentTargets(thread, body, roster);
+}
+
+function commentTargets(thread: Thread, body: string, roster: Roster): string[] {
   // Taken over the *agents* rather than over the tags, so `@all @arch` asks
   // `@arch` once and a nickname written twice over asks once: the handle and the
   // nickname are two ways of naming one agent, and the author asked once
   // (CTA-FR-RPVU).
   const tagged = addressedNicknames(body, roster);
   if (tagged.length > 0) return tagged;
-  return activeAgents(thread, roster);
+  if (namesExternalAgent(body)) return [];
+  return conversationTargets(thread, roster);
+}
+
+/**
+ * CTA-FR-QNBS: who a comment with no tag of its own reaches: the active agents,
+ * or failing those the default agent, except in a thread of a role slot.
+ */
+export function conversationTargets(thread: Thread, roster: Roster): string[] {
+  const active = activeAgents(thread, roster);
+  if (active.length > 0 || belongsToSlot(thread)) return active;
+  const { fallback } = rosterOf(roster);
+  return fallback === undefined ? [] : [fallback];
+}
+
+/**
+ * CTA-FR-QNBS, CTA-FR-KSSR: who the author's comments of one act reach, which
+ * `thread` holds already and `bodies` gives: a decision, or the answers to a
+ * question set. Where they name an external agent and nobody of the roster, they
+ * are for that agent alone.
+ */
+export function replyTargets(
+  thread: Thread,
+  bodies: readonly string[],
+  roster: Roster,
+): string[] {
+  const named = bodies.some((body) => addressedNicknames(body, roster).length > 0);
+  if (!named && bodies.some(namesExternalAgent)) return [];
+  return conversationTargets(thread, roster);
+}
+
+/**
+ * CTA-FR-OXSH: whether the last comment of `thread` reaches the default agent
+ * because it names nobody. Such a dispatch is one regular turn, and never a
+ * group.
+ */
+export function reachesByDefault(thread: Thread, body: string, roster: Roster): boolean {
+  return (
+    !belongsToSlot(thread) &&
+    rosterOf(roster).fallback !== undefined &&
+    addressedNicknames(body, roster).length === 0 &&
+    activeAgents(thread, roster).length === 0
+  );
+}
+
+/** CTA-FR-KSSR: whether `body` names a connection of an external agent. */
+function namesExternalAgent(body: string): boolean {
+  const names = readExternalAgentNames().map((name) => name.toLowerCase());
+  return tagCandidates(body).some((tag) => names.includes(tag.nickname.toLowerCase()));
 }
 
 /**
@@ -149,15 +211,14 @@ export function factoryDispatchTargets(body: string, roster: Roster): string[] {
  * decision standing: it dispatches to nobody rather than to somebody guessed.
  */
 export function decisionTargets(
-  thread: Pick<Discussion, "comments"> | undefined,
+  thread: Thread | undefined,
   decisionCommentId: string,
   feedback: string,
   roster: Roster,
 ): string[] {
-  if (thread?.comments.some((c) => c.id === decisionCommentId)) {
-    return activeAgents(thread, roster);
-  }
-  return dispatchTargets(thread ?? { comments: [] }, feedback, roster);
+  const landed = thread?.comments.find((c) => c.id === decisionCommentId);
+  if (thread && landed) return replyTargets(thread, [landed.body], roster);
+  return commentTargets(thread ?? { comments: [] }, feedback, roster);
 }
 
 /**
@@ -295,7 +356,11 @@ export function pendingContributionsOf(
  * they resolve (AGT-FR-29), and a composer that also listed them would be
  * reading the message back to the person writing it.
  */
-export function composerPlaceholder(active: readonly string[]): string {
-  if (active.length === 0) return "Reply…";
-  return `Reply to ${active.map((n) => `@${n}`).join(", ")}…`;
+export function composerPlaceholder(
+  recipients: readonly string[],
+  mode: "reply" | "opening" = "reply",
+): string {
+  const names = recipients.map((n) => `@${n}`).join(", ");
+  if (mode === "opening") return names === "" ? "Start a discussion…" : `Ask ${names}…`;
+  return names === "" ? "Reply…" : `Reply to ${names}…`;
 }

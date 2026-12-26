@@ -11,6 +11,7 @@ Another agent gave you one part of a larger piece of work. Do that part only, an
 ## What you are given
 
 - `<task_brief>` — the task. It is all that you know about the work of the other agent. Where it does not say something, find it in the project, or state your assumption.
+- `<skill>` — the procedure for this task, where there is one. Follow it for your part. The rules of this prompt stand above it.
 
 ## Gathering context
 

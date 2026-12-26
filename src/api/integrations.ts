@@ -22,6 +22,8 @@ import type {
   AgentScope,
   AgentTurn,
   ConversationOrigin,
+  DefaultAgent,
+  ProjectModel,
   DiscussionContext,
   DiscussionTarget,
   ProjectAgent,
@@ -478,6 +480,14 @@ export const createAgent = (scope: AgentScope, draft: AgentDraft) =>
 export const updateAgent = (scope: AgentScope, id: string, draft: AgentDraft) =>
   invoke<Agent>("update_agent", { scope, id, draft });
 
+/** AGR-FR-EVUC: the default agent. It answers before any project is open. */
+export const loadDefaultAgent = () => invoke<DefaultAgent>("load_default_agent");
+
+/** AGR-FR-HTPR: the model of the default agent in the open project. Null takes
+ * the choice away. */
+export const saveProjectDefaultModel = (choice: ProjectModel | null) =>
+  invoke<DefaultAgent>("save_project_default_model", { choice });
+
 /** AGR-FR-NBRZ: make a new card for one agent and store it, over an edited one
  * too. Answers when the model has answered. */
 export const regenerateAgentCard = (scope: AgentScope, id: string) =>
@@ -546,6 +556,8 @@ export const dispatchSpeechTurn = (args: {
   origin: ConversationOrigin;
   speechId: string;
   text: string;
+  /** CTA-FR-OXSH: the speech names nobody, so it asks for one answer. */
+  byDefault?: boolean;
 }) => invoke<AgentTurn>("dispatch_speech_turn", args);
 
 /** AGC-FR-KXOJ: a later chunk of the speech, as a steering message. */

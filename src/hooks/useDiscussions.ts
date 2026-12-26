@@ -39,7 +39,7 @@ import {
 } from "../events";
 import {
   dispatchTargets,
-  factoryDispatchTargets,
+  reachesByDefault,
   withoutAwaitingReply,
   mergeKnownTurn,
 } from "../state/activeAgents";
@@ -55,6 +55,7 @@ import {
   upsertDiscussionTurn,
 } from "../state/discussionSession";
 import { dispatchComment } from "../state/agentGroupSwitch";
+import { commentOnlyArgs, isCommentOnly } from "../state/commentOnly";
 import { publishThread, publishThreads } from "../state/conversationThreads";
 import { useAgentRegistryRevision } from "../state/agentRegistry";
 import { useRecoverableFailures } from "./useRecoverableFailures";
@@ -434,6 +435,7 @@ export function useDiscussions(
         return originChangeKey(turn.origin) === targetKey;
       // CMS-FR-RHXL: every thread of the Map is one column.
       if (kind === "map_discussion") return targetKey === "map";
+      if (kind === "project_discussion") return targetKey === "project";
       // CMS-FR-LHUM: a document owner holds both kinds in one column.
       if (kind === "document_discussion" || kind === "document_comment")
         return turn.origin.target.kind === "document" &&
@@ -547,13 +549,10 @@ export function useDiscussions(
       // CTA-FR-SZOC: the agents that a speech reached get the comment through
       // "end speech turn", so it is not dispatched to them again.
       const spoken = claimSpeechPost(thread, body);
+      if (isCommentOnly(body)) return;
       // AGC-FR-NNBD: in a factory discussion the backend starts the slot agent
       // for a comment that names no agent, so the active agents are not asked.
-      const routed =
-        targetRef.current?.kind === "factory"
-          ? factoryDispatchTargets(body, rosterRef.current)
-          : dispatchTargets(thread, body, rosterRef.current);
-      const targets = routed.filter((nickname) => !spoken.has(nickname));
+      const targets = dispatchTargets(thread, body, rosterRef.current).filter((nickname) => !spoken.has(nickname));
       if (targets.length === 0) {
         // CTA-FR-QUXJ: see `useComments` — an ordinary outcome, recorded so a
         // conversation that answered nothing is not mistaken for a lost
@@ -597,7 +596,12 @@ export function useDiscussions(
       setDiscussionTurnFailure(thread.id, undefined);
       const origin = originFor(thread);
       dispatchComment(
-        { nicknames: targets, origin, triggerCommentId },
+        {
+          nicknames: targets,
+          origin,
+          triggerCommentId,
+          byDefault: reachesByDefault(thread, body, rosterRef.current),
+        },
         {
           onTurn: (turn) => {
             // Upsert rather than append: the backend publishes the registration
@@ -666,6 +670,7 @@ export function useDiscussions(
               attachments,
               // VOM-FR-QWMK: the transcript of a translated speech comment.
               ...spokenOriginalArgs(body),
+              ...commentOnlyArgs(body),
               ...selectionArgs(current, overridesRef.current?.selection),
             });
         clearError(COMPOSER_KEY);
@@ -701,6 +706,7 @@ export function useDiscussions(
           attachments,
           // VOM-FR-QWMK: the transcript of a translated speech comment.
           ...spokenOriginalArgs(body),
+          ...commentOnlyArgs(body),
           ...selectionArgs(current, overridesRef.current?.selection),
         });
         clearError(threadId);

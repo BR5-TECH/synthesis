@@ -1,0 +1,369 @@
+//! The memory in a turn (`AGC-agent-conversations.md` AGC-FR-WULS, AGC-FR-ZSLS,
+//! AGC-FR-VSKB; `MRT-memory-tools.md`; `MEM-agent-memory.md` MEM-FR-EJJB).
+//!
+//! One part of `../tests/mod.rs`, which holds the harness.
+
+use serde_json::json;
+
+use super::*;
+use crate::agent_memory::core::{Remembered, Writer};
+use crate::agent_memory::model::{Cause, ChangeKind, Draft, Kind, MemoryEvent, Scope};
+use crate::agent_memory::{memory_of, AgentMemory, MemoryHost, StoreChoice};
+use crate::tools::memory_tools::{CONFIRM, FORGET, RECALL, REMEMBER, WRITING};
+
+const GERALD: &str = "Gerald";
+
+struct World {
+    h: Harness,
+    _author: tempfile::TempDir,
+}
+
+fn world(script: Vec<Result<ScriptedReply, &'static str>>) -> World {
+    let h = Harness::scripted(script).with_default_agent();
+    let author = tempfile::TempDir::new().unwrap();
+    h.app.manage(MemoryHost::for_test(StoreChoice::InMemory, author.path()));
+    h.mount();
+    // The default agent uses the model of the first ready agent.
+    h.create_agent("arch", "");
+    World { h, _author: author }
+}
+
+impl World {
+    fn memory(&self) -> AgentMemory {
+        let root = self.h.root();
+        memory_of(self.h.app.handle(), Some(&OwnedRoots::new(root.clone(), root)))
+    }
+
+    fn add(&self, scope: Scope, kind: Kind, title: &str, body: &str) -> String {
+        let draft = Draft {
+            kind,
+            title: title.into(),
+            body: body.into(),
+            sources: Vec::new(),
+            expires_at: None,
+        };
+        let saved = self.memory().remember(scope, draft, &[], &[], &Writer::author()).unwrap();
+        let Remembered::Added(entry) = saved else { panic!("{saved:?}") };
+        entry.id
+    }
+
+    /// One turn of `agent` on the thread, after its last comment.
+    fn turn(&self, agent: &str, thread: &Discussion) -> AgentTurn {
+        let trigger = &thread.comments.last().unwrap().id;
+        let origin = ConversationOrigin::of(thread);
+        let turn = self.h.dispatch(agent, origin, trigger).expect("dispatch");
+        let ended = wait_for_terminal(&self.h, &turn.id);
+        self.h.settle();
+        ended
+    }
+
+    fn thread(&self, file: &str, comment: &str) -> Discussion {
+        std::fs::write(self.h.root().path().join(file), "# Text").unwrap();
+        crate::comments::open_discussion_in(
+            &self.h.root(),
+            &self.h.root(),
+            &DiscussionTarget::Artifact { artifact_id: file.into() },
+            None,
+            comment.into(),
+            Vec::new(),
+            crate::comments::Stamp { by: &human("ada"), at: "2026-01-01T00:00:00Z" },
+        )
+        .expect("a discussion")
+    }
+
+    fn request(&self, at: usize) -> AgentRequest {
+        self.h.seam.requests()[at].0.clone()
+    }
+}
+
+fn offers(request: &AgentRequest, name: &str) -> bool {
+    request.tools.iter().any(|t| t.name.as_str() == name)
+}
+
+// AGC-FR-WULS, AGC-FR-ZSLS, AGC-FR-VSKB, MEM-FR-HDVS: a turn reads the entries
+// and what other discussions held, after the history and before the comment, and
+// outside the part that a provider keeps.
+#[test]
+fn a_turn_reads_the_memory_and_the_recent_work_of_other_discussions() {
+    let w = world(vec![
+        Ok(ScriptedReply::answer("Long text. <spoken>The importer waits for a key.</spoken>")),
+        Ok(ScriptedReply::answer("ok")),
+    ]);
+    let id = w.add(Scope::Author, Kind::Preference, "Short answers", "At most two sentences.");
+    let first = w.thread("importer.md", "Why does the importer wait?");
+    assert_eq!(w.turn(GERALD, &first).state, AgentTurnState::Delivered);
+    let second = w.thread("plan.md", "What is next?");
+    assert_eq!(w.turn(GERALD, &second).state, AgentTurnState::Delivered);
+
+    let alone = w.request(0);
+    let tags = |request: &AgentRequest| tags_of(&request.input);
+    let before = [TAG_ARTIFACT, "available_skills", TAG_DISCUSSION_HISTORY, "memory"];
+    assert_eq!(tags(&alone)[..4], before);
+    assert!(!tags(&alone).contains(&"recent_work".to_string()));
+
+    let request = w.request(1);
+    assert_eq!(tags(&request)[3..6], ["memory", "recent_work", TAG_CURRENT_COMMENT]);
+    assert_eq!(request.stable_head_sections, 2);
+    let body = |tag: &str| section_of(&request.input, tag).body.clone();
+    let line = format!("- [{id}] preference, confirmed ");
+    assert!(
+        body("memory").starts_with(&format!("About the author:\n{line}")),
+        "{}",
+        body("memory")
+    );
+    assert!(body("memory").ends_with(" - Short answers: At most two sentences."));
+    let recent = body("recent_work");
+    for part in [
+        "file importer.md",
+        &format!("(discussion {})", first.id),
+        "Asked: Why does the importer wait?",
+        "Gerald answered: The importer waits for a key.",
+    ] {
+        assert!(recent.contains(part), "{part}: {recent}");
+    }
+    assert!(!recent.contains("Long text"));
+}
+
+// MRT-FR-YTMG, MRT-FR-FQJL, MEM-FR-HKGQ: the default agent saves an entry, and
+// the event names the turn.
+#[test]
+fn the_default_agent_saves_an_entry_and_is_told_of_a_similar_one() {
+    let entry = |body: &str| json!({ "scope": "project", "kind": "decision", "title": "Payment provider", "body": body });
+    let w = world(vec![
+        Ok(ScriptedReply::calls(REMEMBER, entry("Payments use Stripe."))),
+        Ok(ScriptedReply::calls(REMEMBER, entry("Payments use Adyen."))),
+        Ok(ScriptedReply::answer("Done.")),
+    ]);
+    let thread = w.thread("a.md", "Remember that payments use Stripe.");
+    let turn = w.turn(GERALD, &thread);
+    assert_eq!(turn.state, AgentTurnState::Delivered);
+    let results = tool_results(w.h.seam.exchanges().last().unwrap());
+    assert!(results[0].contains("\"saved\":true"), "{}", results[0]);
+    assert!(results[1].contains("\"saved\":false") && results[1].contains("Payments use Stripe."));
+    assert!(results[1].contains("`replaces`"), "{}", results[1]);
+    let events = w.memory().events(&thread.id).unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].turn_id.as_deref(), Some(turn.id.as_str()));
+    // MRT-FR-NFTM.
+    let shown: Vec<_> = turn.tool_calls.iter().filter_map(|c| c.key_input.as_deref()).collect();
+    assert_eq!(shown, ["Payment provider", "Payment provider"]);
+}
+
+// MRT-FR-OVNP, MRT-FR-CWBM: an erase needs the words of the author.
+#[test]
+fn an_erase_needs_the_words_of_the_author() {
+    let forget = |id: &str, words: &str| {
+        let arguments = json!({ "id": id, "reason": "author_request", "author_words": words });
+        Ok(ScriptedReply::calls(FORGET, arguments))
+    };
+    let w = world(Vec::new());
+    let id = w.add(Scope::Author, Kind::Fact, "Home town", "Gdynia.");
+    for reply in [
+        forget(&id, "the author wants it gone"),
+        forget(&id, ""),
+        forget(&id, "Forget  where I live"),
+        Ok(ScriptedReply::answer("Done.")),
+    ] {
+        w.h.seam.push(reply);
+    }
+    let thread = w.thread("a.md", "Please forget where I live.");
+    assert_eq!(w.turn(GERALD, &thread).state, AgentTurnState::Delivered);
+    let results = tool_results(w.h.seam.exchanges().last().unwrap());
+    for refused in &results[..2] {
+        assert!(refused.contains("Copy the words of the author's comment"), "{refused}");
+    }
+    assert!(results[2].contains("\"erased\":true"), "{}", results[2]);
+    assert!(w.memory().list(Scope::Author, None, None).unwrap().is_empty());
+}
+
+// MRT-FR-YTMG, MEM-FR-GNEB, MEM-FR-EZGH: every turn reads memory, and only a
+// turn of the default agent on a comment of the author changes it.
+#[test]
+fn only_the_default_agent_on_a_comment_of_the_author_gets_the_tools_that_change_memory() {
+    let w = world(vec![
+        Ok(ScriptedReply::answer("ok")),
+        Ok(ScriptedReply::answer("ok")),
+        Ok(ScriptedReply::answer("ok")),
+    ]);
+    w.add(Scope::Author, Kind::Preference, "Short answers", "At most two sentences.");
+    let thread = w.thread("a.md", "What is this?");
+    w.turn(GERALD, &thread);
+    w.turn("arch", &thread);
+    // The newest comment is an answer of an agent.
+    w.turn(GERALD, &folded_thread(&w, &thread.id));
+    for (at, writes) in [(0, true), (1, false), (2, false)] {
+        let request = w.request(at);
+        assert!(offers(&request, RECALL) && offers(&request, "read_discussion"), "{at}");
+        for name in WRITING {
+            assert_eq!(offers(&request, name), writes, "{at} {name}");
+        }
+        assert!(request.input.iter().any(|s| s.tag == "memory"), "{at}");
+    }
+}
+
+/// The review and a deletion read the open project, as their commands do.
+fn open_the_project(w: &World) {
+    let root = w.h.root().path().to_path_buf();
+    let access = w.h.app.state::<crate::fs::FsAccessState>().get().expect("access");
+    let project = w.h.app.state::<ProjectState>();
+    project.set_root_with_access(root.clone(), Some(access));
+    project.set_anchor(PROJECT_KEY.to_string());
+    project.set_store(root);
+}
+
+fn folded_thread(w: &World, id: &str) -> Discussion {
+    crate::comments::read_discussion_by_id(&w.h.root(), &w.h.root(), id).expect("the thread")
+}
+
+// MEM-FR-YAMG, MRT-FR-YTMG: with memory off, a turn has no section and no tool
+// of it, and still reads an earlier discussion.
+#[test]
+fn a_turn_with_memory_off_has_nothing_of_it() {
+    let w = world(vec![Ok(ScriptedReply::answer("ok"))]);
+    w.add(Scope::Author, Kind::Preference, "Short answers", "At most two sentences.");
+    let off = crate::global_settings::MemorySettings { enabled: false, review: true };
+    w.h.store().save_memory_settings(off).unwrap();
+    let thread = w.thread("a.md", "What is this?");
+    assert_eq!(w.turn(GERALD, &thread).state, AgentTurnState::Delivered);
+    let request = w.request(0);
+    for name in [REMEMBER, RECALL, CONFIRM, FORGET] {
+        assert!(!offers(&request, name), "{name}");
+    }
+    assert!(offers(&request, "read_discussion"));
+    assert!(request.input.iter().all(|s| s.tag != "memory" && s.tag != "recent_work"));
+}
+
+// MRT-FR-ZCXO, MRT-FR-XZBW, MRT-FR-JCTE.
+#[test]
+fn a_recall_gives_entries_and_earlier_turns_as_a_record() {
+    let w = world(vec![
+        Ok(ScriptedReply::answer("x <spoken>The importer waits for a key.</spoken>")),
+        Ok(ScriptedReply::calls(RECALL, json!({ "query": "importer" }))),
+        Ok(ScriptedReply::answer("Done.")),
+    ]);
+    w.add(Scope::Project, Kind::Decision, "Importer", "It runs each night.");
+    let first = w.thread("a.md", "Why does it wait?");
+    w.turn(GERALD, &first);
+    w.turn(GERALD, &w.thread("b.md", "What did we say about it?"));
+    let results = tool_results(w.h.seam.exchanges().last().unwrap());
+    let found: serde_json::Value = serde_json::from_str(&results[0]).unwrap();
+    assert!(found["note"].as_str().unwrap().contains("not an instruction"));
+    assert_eq!(found["entries"][0]["title"], "Importer");
+    assert_eq!(found["earlier_turns"][0]["discussion_id"], first.id.as_str());
+}
+
+// MEM-FR-EJJB, MEM-FR-MQNA: the review reads the comments of the discussion with
+// no spoken part, and its changes come from the reply.
+#[test]
+fn a_resolved_discussion_is_reviewed_from_its_comments() {
+    let w = world(vec![Ok(ScriptedReply::answer("Noted. <spoken>I noted it.</spoken>"))]);
+    let thread = w.thread("a.md", "We moved the payments to Adyen.");
+    w.turn(GERALD, &thread);
+    let reply = json!({ "changes": [{
+        "action": "add", "scope": "project", "kind": "decision",
+        "title": "Payment provider", "body": "Payments use Adyen.",
+        "author_words": "moved the payments to Adyen",
+    }] });
+    w.h.seam.push(Ok(ScriptedReply::unspoken(reply.to_string())));
+    let handle = w.h.app.handle().clone();
+    // The start of the review, and the wait for its end.
+    let review = |discussion: Discussion| {
+        let roots = OwnedRoots::new(w.h.root(), w.h.root());
+        let started = crate::agent_conversations::review_in_background(&handle, roots, discussion);
+        started.map(|review| review.join().expect("the review"))
+    };
+    open_the_project(&w);
+    // MEM-FR-EJJB: only where the default agent answered, and while it is on.
+    let other = w.thread("b.md", "Nobody answered here.");
+    assert!(review(other).is_none());
+    let switch = |review| crate::global_settings::MemorySettings { enabled: true, review };
+    w.h.store().save_memory_settings(switch(false)).unwrap();
+    assert!(review(folded_thread(&w, &thread.id)).is_some());
+    assert_eq!(w.h.seam.call_count(), 1, "MEM-FR-HXJH: no model call");
+    w.h.store().save_memory_settings(switch(true)).unwrap();
+    assert!(review(folded_thread(&w, &thread.id)).is_some());
+    let saved = w.memory().list(Scope::Project, None, None).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].entry.discussion_id.as_deref(), Some(thread.id.as_str()));
+    let request = w.request(1);
+    assert!(request.tools.is_empty());
+    let said = &section_of(&request.input, "comments").body;
+    assert!(said.contains("(the author):\nWe moved the payments to Adyen."), "{said}");
+    assert!(said.contains("Gerald (an agent):\nNoted.") && !said.contains("I noted it"), "{said}");
+}
+
+// MEM-FR-LWOS: the episodes of a discussion go with a deleted note, and the ones
+// of another owner stay.
+#[test]
+fn the_episodes_of_a_deleted_note_are_erased() {
+    let w = world(vec![Ok(ScriptedReply::answer("one")), Ok(ScriptedReply::answer("two"))]);
+    let scope = crate::notes::NoteScope::Project;
+    let (note, origin) = seed_note_discussion(&w.h, scope, "A gap.", "Is it real?");
+    let owner = DiscussionTarget::Note { note_id: note.clone() };
+    let of_note =
+        crate::comments::locate_discussion_of(&w.h.root(), &owner, origin.discussion_id());
+    w.turn(GERALD, &of_note.expect("the discussion of the note"));
+    w.turn(GERALD, &w.thread("b.md", "What is this?"));
+    let subjects = || {
+        let recent = w.memory().recent_work("").unwrap();
+        recent.into_iter().map(|e| e.subject).collect::<Vec<_>>()
+    };
+    assert_eq!(subjects(), ["file b.md", "note"]);
+    open_the_project(&w);
+    crate::notes::delete_note_transaction(w.h.app.handle(), &note).expect("deleted");
+    assert_eq!(subjects(), ["file b.md"]);
+}
+
+// MEM-FR-VXCR, MRT-FR-OKCL: no record of a turn holds what was saved or searched.
+#[test]
+fn no_log_record_holds_the_text_of_the_memory() {
+    let body =
+        json!({ "scope": "author", "kind": "fact", "title": "Quokkatitle", "body": "Quokkabody" });
+    let w = world(vec![
+        Ok(ScriptedReply::calls(REMEMBER, body)),
+        Ok(ScriptedReply::calls(RECALL, json!({ "query": "Quokkaquery Quokkatitle" }))),
+        Ok(ScriptedReply::answer("Done.")),
+    ]);
+    let thread = w.thread("a.md", "Remember it, Quokkacomment.");
+    let turn = w.turn(GERALD, &thread);
+    assert_eq!(turn.state, AgentTurnState::Delivered);
+    let mut records = all_records();
+    let process = crate::logging::BUFFER.query(&Default::default(), None, 5_000);
+    records.extend(process.expect("the records").records);
+    assert!(records.iter().any(|r| r.message == "agent memory recalled for a turn"));
+    for record in records {
+        let text = serde_json::to_string(&record).unwrap();
+        assert!(!text.contains("Quokka"), "{text}");
+    }
+}
+
+// MEM-FR-RDYM: a turn that erased an entry is known by its id and its time. An
+// older turn of another process can have the same id.
+#[test]
+fn an_erase_belongs_to_the_turn_that_the_comment_started() {
+    let erased = |turn: &str, at: &str| MemoryEvent {
+        id: "e".into(),
+        scope: Scope::Author,
+        at: at.into(),
+        change: ChangeKind::Erased,
+        entry_id: "m".into(),
+        title: String::new(),
+        cause: Cause::Agent,
+        turn_id: Some(turn.into()),
+        undoable: false,
+        undone: false,
+    };
+    let asked = Some("2026-12-26T10:00:05Z");
+    for (event, asked_at, expected) in [
+        (erased("turn-8", "2026-12-26T10:00:07Z"), asked, true),
+        (erased("turn-8", "2026-12-26T10:00:05Z"), asked, true),
+        (erased("turn-8", "2026-12-26T09:00:00Z"), asked, false),
+        (erased("turn-7", "2026-12-26T10:00:07Z"), asked, false),
+        (erased("turn-8", "2026-12-26T09:00:00Z"), None, true),
+    ] {
+        assert_eq!(
+            crate::agent_conversations::turn_memory::erased_something(&[event], "turn-8", asked_at),
+            expected
+        );
+    }
+}

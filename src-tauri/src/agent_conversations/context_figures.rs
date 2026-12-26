@@ -209,8 +209,12 @@ pub(super) fn split_of_sections(instructions: u64, sections: &[InputSection]) ->
             TAG_ARTIFACT
             | TAG_NOTE_CONTEXT
             | TAG_MAP_CONTEXT
+            | project_context::TAG_PROJECT_CONTEXT
             | TAG_PLAN_REFERENCES
             | TAG_REFERENCE_DOCUMENT => split.document += tokens,
+            // CVL-FR-AAPA: the index goes with the other parts that say what the
+            // agent can do.
+            skill_index::TAG_AVAILABLE_SKILLS => split.instructions += tokens,
             TAG_DISCUSSION_HISTORY => split.history += tokens,
             TAG_CURRENT_COMMENT => split.current_comment += tokens,
             _ => split.history += tokens,

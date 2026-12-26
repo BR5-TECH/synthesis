@@ -25,6 +25,11 @@ fn key_arguments(tool: &str) -> &'static [&'static str] {
         "read_change" => &["change_id", "draft_id", "changeId", "draftId"],
         "get_document" => &["id"],
         "load_skill" | "propose_new_change" => &["name"],
+        // MRT-FR-NFTM.
+        "remember" => &["title"],
+        "recall" => &["query"],
+        "confirm_memory" | "forget" => &["id"],
+        "read_discussion" => &["discussion_id"],
         "propose_change_edits" | "propose_prompt_changes" | "propose_diagram_changes" => &["path"],
         // AGC-FR-HVQD: the tool list shows what Meta asked its advisors.
         super::advisors::ADVISORS_TOOL_NAME => &["brief"],
@@ -47,7 +52,8 @@ pub(super) fn key_input_of(tool: &str, arguments: &serde_json::Value) -> Option<
             .get("tasks")?
             .as_array()?
             .iter()
-            .filter_map(|task| task.get("agent").and_then(serde_json::Value::as_str))
+            // DLG-FR-IBEU: a task with no agent goes to a copy of the caller.
+            .map(|task| task.get("agent").and_then(serde_json::Value::as_str).unwrap_or("copy"))
             .collect();
         return (!agents.is_empty()).then(|| cut_key_input(&agents.join(", ")));
     }
@@ -56,6 +62,11 @@ pub(super) fn key_input_of(tool: &str, arguments: &serde_json::Value) -> Option<
         .filter_map(|name| arguments.get(*name).and_then(serde_json::Value::as_str))
         .map(str::trim)
         .find(|value| !value.is_empty())
+        // MEM-FR-ZSLS: the refused title of an entry goes into no record.
+        .filter(|value| {
+            tool != crate::tools::memory_tools::REMEMBER
+                || !crate::agent_memory::text::looks_like_credential(value)
+        })
         .map(cut_key_input)
 }
 
@@ -105,6 +116,18 @@ mod tests {
             ("propose_change_edits", serde_json::json!({ "path": "p.md" }), "p.md"),
             ("propose_new_change", serde_json::json!({ "name": "split" }), "split"),
             ("propose_prompt_changes", serde_json::json!({ "path": "q.md" }), "q.md"),
+            // MRT-FR-NFTM.
+            ("remember", serde_json::json!({ "title": "Editor", "body": "Zed." }), "Editor"),
+            ("recall", serde_json::json!({ "query": "editor" }), "editor"),
+            ("confirm_memory", serde_json::json!({ "id": "m1" }), "m1"),
+            ("forget", serde_json::json!({ "id": "m2", "reason": "wrong" }), "m2"),
+            ("read_discussion", serde_json::json!({ "discussion_id": "d1" }), "d1"),
+            // DLT-FR-TBFB.
+            (
+                "delegate_tasks",
+                serde_json::json!({ "tasks": [{ "title": "a" }, { "agent": "sec" }] }),
+                "copy, sec",
+            ),
         ];
         for (tool, arguments, expected) in cases {
             assert_eq!(key_input_of(tool, &arguments).as_deref(), Some(expected), "{tool}");
@@ -138,6 +161,9 @@ mod tests {
         assert_eq!(key_input_of("read_file", &serde_json::json!({})), None);
         assert_eq!(key_input_of("read_file", &serde_json::json!({ "path": "   " })), None);
         assert_eq!(key_input_of("read_file", &serde_json::json!({ "path": 7 })), None);
+        // MEM-FR-ZSLS: the title of a refused entry goes into no record.
+        let secret = serde_json::json!({ "title": "ghp_abcdefghijklmnop0123" });
+        assert_eq!(key_input_of("remember", &secret), None);
         assert_eq!(native_key_input_of("openrouter:web_search", "not json"), None);
     }
 

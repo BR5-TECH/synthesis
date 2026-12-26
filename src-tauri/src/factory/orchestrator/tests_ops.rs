@@ -351,7 +351,8 @@ fn queue_proposals_wait_for_a_decision() {
 }
 
 // FOR-FR-NZVU, FDS-FR-DIKX: a slot resolves to its agent where available,
-// an unset slot to the first available agent, and else to null.
+// an unset slot to the default agent, and else to null. AGR-FR-UQOX: a stored
+// earlier id of the default agent names it too.
 #[test]
 fn role_slots_resolve_to_available_agents() {
     let agent = |id: &str, availability| ProjectAgent {
@@ -362,6 +363,7 @@ fn role_slots_resolve_to_available_agents() {
     let roster = vec![
         agent("a-off", AgentAvailability::ModelUnavailable),
         agent("a-1", AgentAvailability::Ready),
+        agent(crate::agents::DEFAULT_AGENT_ID, AgentAvailability::Ready),
         agent("a-2", AgentAvailability::Ready),
     ];
     let slots = RoleSlots {
@@ -370,12 +372,17 @@ fn role_slots_resolve_to_available_agents() {
         reconcile: None,
         architecture: Some("gone".into()),
     };
-    let roles = super::roles::resolve_roles(&slots, &roster);
+    let resolve = |slots: &RoleSlots, roster: &[ProjectAgent]| {
+        super::roles::resolve_roles(slots, roster, &|id| id == "former")
+    };
+    let roles = resolve(&slots, &roster);
     assert_eq!(roles.planning.as_deref(), Some("a-2"));
     assert_eq!(roles.floor, None);
-    assert_eq!(roles.reconcile.as_deref(), Some("a-1"));
+    assert_eq!(roles.reconcile.as_deref(), Some("gerald"));
     assert_eq!(roles.architecture, None);
-    assert_eq!(super::roles::resolve_roles(&RoleSlots::default(), &[]).planning, None);
+    assert_eq!(resolve(&RoleSlots::default(), &[]).planning, None);
+    let former = RoleSlots { floor: Some("former".into()), ..RoleSlots::default() };
+    assert_eq!(resolve(&former, &roster).floor.as_deref(), Some("gerald"));
 }
 
 // FOR-FR-MDXF: `"factory changed"` is emitted where a status or the revision

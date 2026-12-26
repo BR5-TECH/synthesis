@@ -194,7 +194,7 @@ describe("ACT-FR-BRZK: Discuss acts on the discussion column", () => {
     const composer = within(column()).getByTestId("draft-open-discussion");
     expect(
       within(composer).getByRole("textbox", { name: "Discuss this file" }),
-    ).toHaveAttribute("placeholder", "Ask an agent about this file…");
+    ).toHaveAttribute("placeholder", "Ask @Gerald about this file…");
 
     await openActions();
     expect(discussItem()).toBeDisabled();
@@ -214,7 +214,7 @@ describe("ACT-FR-BRZK: Discuss acts on the discussion column", () => {
     });
     expect(field).toHaveAttribute(
       "placeholder",
-      "Ask an agent about this specification…",
+      "Ask @Gerald about this specification…",
     );
     await openActions();
     expect(discussItem()).toHaveAttribute(

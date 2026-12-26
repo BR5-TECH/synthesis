@@ -61,6 +61,7 @@ pub mod factory_tools;
 pub mod file_read;
 pub mod legacy_names;
 pub mod measure_document;
+pub mod memory_tools;
 pub mod milestone_tool;
 pub mod note_search;
 pub mod openspec_list_changes;

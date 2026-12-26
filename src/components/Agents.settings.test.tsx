@@ -245,7 +245,7 @@ describe("AGT-FR-09 … AGT-FR-21: the Personal Agents section", () => {
     const warnings = await screen.findAllByTestId("agent-row-warning");
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toHaveTextContent(
-      "The active AI API provider does not offer this model. Choose another model in the editor.",
+      "The active AI API provider does not offer this model. Choose another model for the agent.",
     );
     const rows = screen.getAllByTestId("agent-row");
     expect(rows[0]).toHaveTextContent("Claude Opus 5");

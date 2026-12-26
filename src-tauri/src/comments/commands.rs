@@ -215,6 +215,7 @@ pub fn open_discussion<R: tauri::Runtime>(
     attachments: Vec<AttachmentInput>,
     spoken_original: Option<String>,
     selection: Option<serde_json::Value>,
+    no_answer: Option<bool>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Discussion, String> {
@@ -237,7 +238,12 @@ pub fn open_discussion<R: tauri::Runtime>(
         crate::agent_conversations::note_author_comment(&app, &comment_id);
         emit_discussion_changed(&app, &discussion);
         // FDS-FR-IWBN: a comment that addresses no agent goes to the slot.
-        crate::factory::discussions::routing::route_comment(&app, &discussion, &comment_id);
+        crate::factory::discussions::routing::route_author_comment(
+            &app,
+            &discussion,
+            &comment_id,
+            no_answer,
+        );
         return Ok(discussion);
     }
     // CMS-FR-FACZ: a change owner resolves to a live stream and a change folder
@@ -313,6 +319,7 @@ pub fn add_comment<R: tauri::Runtime>(
     attachments: Vec<AttachmentInput>,
     spoken_original: Option<String>,
     selection: Option<serde_json::Value>,
+    no_answer: Option<bool>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Discussion, String> {
@@ -343,7 +350,12 @@ pub fn add_comment<R: tauri::Runtime>(
     crate::agent_conversations::retire_recoverable_for_human_comment(&app, &discussion_id);
     emit_discussion_changed(&app, &discussion);
     // FDS-FR-IWBN: a Factory comment that addresses no agent goes to the slot.
-    crate::factory::discussions::routing::route_comment(&app, &discussion, &comment_id);
+    crate::factory::discussions::routing::route_author_comment(
+        &app,
+        &discussion,
+        &comment_id,
+        no_answer,
+    );
     Ok(discussion)
 }
 
@@ -388,6 +400,7 @@ pub(super) fn attachment_scope(discussion: &Discussion) -> LogScope<'_> {
         DiscussionTarget::Artifact { .. } => LogScope::Artifact,
         // CMS-FR-ACLX: the blobs of a Map thread live under `comments/map/attachments/`.
         DiscussionTarget::Map => LogScope::MapDiscussion,
+        DiscussionTarget::Project => LogScope::ProjectDiscussion,
         // CMS-FR-GJEY: a change's blobs live in the change's own folder.
         DiscussionTarget::Change { stream_id, change } => {
             LogScope::ChangeDiscussion { stream_id, change }
@@ -436,6 +449,14 @@ pub fn set_discussion_resolution<R: tauri::Runtime>(
     // CMS-FR-52: silent when the discussion already held the state asked for.
     if appended {
         emit_discussion_changed(&app, &discussion);
+    }
+    // MEM-FR-EJJB: memory keeps what the author and the agent settled.
+    if appended && resolved {
+        let mut roots = crate::agent_conversations::OwnedRoots::new(worktree, root);
+        if let Ok(synthesis) = project.require_synthesis_root() {
+            roots = roots.with_synthesis(synthesis);
+        }
+        crate::agent_conversations::review_in_background(&app, roots, discussion.clone());
     }
     Ok(discussion)
 }

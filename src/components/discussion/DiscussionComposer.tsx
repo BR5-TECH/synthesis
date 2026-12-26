@@ -33,11 +33,18 @@ import {
   useAttachmentDraft,
 } from "../CommentAttachments";
 import { MentionComposer } from "../Agents";
-import { agentRoster } from "../agentTags";
+import { agentRoster, type Roster } from "../agentTags";
 import { commentErrorMessage } from "./messages";
 import { ComposerPlaceholderContext } from "./composerPlaceholder";
 import { logDebug, logWarn } from "../../logging";
-import { activeAgents, composerPlaceholder, dispatchTargets } from "../../state/activeAgents";
+import {
+  belongsToSlot,
+  composerPlaceholder,
+  conversationTargets,
+  dispatchTargets,
+  reachesByDefault,
+} from "../../state/activeAgents";
+import { markCommentOnly } from "../../state/commentOnly";
 import { getVoiceState, useVoiceState } from "../../state/voiceSession";
 import { threadById } from "../../state/conversationThreads";
 import { locatorOf } from "../../state/discussionOrigin";
@@ -89,6 +96,13 @@ export interface OpenDiscussionRequest {
   fragmentTarget: FragmentTarget | null;
   body: string;
   attachments: AttachmentInput[];
+}
+
+/** VOM-FR-BVNX: a comment of a Factory thread always reaches its slot agent. */
+function outcomeOf(heard: Discussion | null, text: string, roster: Roster) {
+  const thread: Pick<Discussion, "comments"> & Partial<Discussion> = heard ?? { comments: [] };
+  const reached = belongsToSlot(thread) || dispatchTargets(thread, text, roster).length > 0;
+  return reached ? "posted" : "reached_nobody";
 }
 
 interface ComposerCommon {
@@ -233,7 +247,7 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
    * comments and the roster rather than held anywhere (CVP-FR-33).
    */
   const recipients = useMemo(
-    () => (thread ? activeAgents(thread, roster) : []),
+    () => conversationTargets(thread ?? { comments: [] }, roster),
     [thread, roster],
   );
   // FFL-FR-AUNT: a host of the column can name the subject of each composer.
@@ -241,7 +255,7 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
   const placeholder =
     props.placeholder ??
     hostPlaceholder ??
-    (props.mode === "reply" ? composerPlaceholder(recipients) : "Ask an agent…");
+    composerPlaceholder(recipients, props.mode);
 
   // ACT-FR-QWNP: put the caret where the author is about to write.
   const signal = props.focusSignal ?? 0;
@@ -261,7 +275,11 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
    * pending attachment exactly as they were, and the typed error renders inline.
    * The rejection is swallowed here because it is rendered here.
    */
-  const send = async (text: string, voice?: VoiceComposerHandle): Promise<PostOutcome> => {
+  const send = async (
+    text: string,
+    voice?: VoiceComposerHandle,
+    commentOnly = false,
+  ): Promise<PostOutcome> => {
     if (postingRef.current) return "busy";
     postingRef.current = true;
     setPosting(true);
@@ -275,6 +293,8 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
     // ended after this render finds the session as it stands (VOM-FR-WYIE).
     const sent = getDiscussionSession(key);
     const inputs = sent.attachments.map((p) => p.input);
+    // CTA-FR-RNUX: each dispatch of this post asks for the mark.
+    const unmark = commentOnly ? markCommentOnly(text) : undefined;
     let created: Discussion | undefined;
     let replied: Discussion | undefined;
     try {
@@ -314,6 +334,7 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
         mode: bound ? "reply" : current.mode,
         key,
       });
+      unmark?.();
       return "failed";
     } finally {
       postingRef.current = false;
@@ -330,15 +351,15 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
       bindVoiceToDiscussion(sessionKey, created);
     }
     if (current.mode === "opening" && created) current.onOpened?.(created);
+    unmark?.();
     // VOM-FR-BVNX.
     const heard =
       created ?? replied ?? (current.mode === "reply" ? current.discussion : null);
-    const reached = dispatchTargets({ comments: heard?.comments ?? [] }, text, rosterRef.current);
-    return reached.length > 0 ? "posted" : "reached_nobody";
+    return outcomeOf(heard, text, rosterRef.current);
   };
 
-  const post = async () => {
-    if (canPost) await send(body);
+  const post = async (commentOnly = false) => {
+    if (canPost) await send(body, undefined, commentOnly);
   };
 
   /** VOM-FR-TISN: voice mode is on in this composer. */
@@ -356,6 +377,13 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
   const agentsRef = useRef(agents);
   agentsRef.current = agents;
   useEffect(() => {
+    /** The discussion that a transcript of `handle` joins, or will open. */
+    const threadHeard = (handle: VoiceComposerHandle) => {
+      const current = latestProps.current;
+      if (current.mode === "reply") return current.discussion;
+      const bound = boundDiscussionOf(handle);
+      return bound ? (threadById(bound.id) ?? bound) : { comments: [], target: current.target };
+    };
     const handle: VoiceComposerHandle = {
       post: (spoken) => {
         // The session key that a transcript joins, after VOM-FR-NERG moved it.
@@ -378,23 +406,14 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
         }
         // CVP-FR-CUKV: a spoken answer is a post of the author.
         requestDiscussionFoot(current.discussion.id);
-        const comments = (threadById(current.discussion.id) ?? current.discussion).comments;
-        const reached = dispatchTargets({ comments }, text, rosterRef.current);
-        return reached.length > 0 ? "posted" : "reached_nobody";
+        return outcomeOf(threadById(current.discussion.id) ?? current.discussion, text, rosterRef.current);
       },
       tagged: (transcript) => withSpokenTags(transcript, rosterRef.current),
       // VOM-FR-RNBS, CTA-FR-QWLB: who a typed comment of this text reaches.
-      targets: (text) => {
-        const current = latestProps.current;
-        const bound = boundDiscussionOf(handle);
-        const comments =
-          current.mode === "reply"
-            ? current.discussion.comments
-            : bound
-              ? (threadById(bound.id) ?? bound).comments
-              : [];
-        return dispatchTargets({ comments }, text, rosterRef.current);
-      },
+      targets: (text) =>
+        dispatchTargets(threadHeard(handle), text, rosterRef.current),
+      reachesByDefault: (text) =>
+        reachesByDefault(threadHeard(handle), text, rosterRef.current),
       blocked: () => blockedRef.current,
       nicknames: () => [...rosterRef.current.nicknames],
       // VOM-FR-QWMK: the target whose document language a transcript takes.
@@ -454,7 +473,8 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
     if (!isPostAccelerator(e)) return;
     if (!canPost || postingRef.current) return;
     e.preventDefault();
-    void post();
+    // CTA-FR-RNUX: with Shift, the comment asks for no answer.
+    void post(e.shiftKey);
   };
 
   const leaveVoice = () => {
@@ -604,6 +624,19 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
                   : enterVoiceMode(sessionKey, null, props.target)
               }
             />
+          )}
+          {/* CTA-FR-RNUX: only while there is something to post. */}
+          {body.trim() !== "" && (
+            <button
+              className="btn btn--ghost btn--icon-sm comment-composer__control"
+              aria-label="Comment only"
+              title="Comment only: no agent answers (Shift+Cmd/Ctrl+Enter)"
+              data-testid="comment-only"
+              disabled={!canPost || posting}
+              onClick={() => void post(true)}
+            >
+              <Icon.Comment size={13} />
+            </button>
           )}
           <button
             className="btn btn--ghost btn--icon-sm comment-composer__control comment-card__post"

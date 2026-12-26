@@ -4,6 +4,8 @@ import { Icon } from "./icons";
 import { TokenIdentityLine, tokenErrorMessage } from "./GithubTokens";
 import { ProjectAiIntegrations } from "./AiIntegrations";
 import { ProjectAgents, type AgentEditorRequest } from "./Agents";
+import { DefaultAgentProjectModel } from "./DefaultAgentSettings";
+import { MemorySettings, type MemoryEntryRequest } from "./MemorySettings";
 import {
   SettingsCard,
   SettingsError,
@@ -82,6 +84,8 @@ export interface SettingsProps {
    * activated, a fresh one when **Add an agent** was.
    */
   agentEditorRequest?: AgentEditorRequest | null;
+  /** MMU-FR-PSDP: the entry that a memory line asked for. */
+  memoryEntryRequest?: MemoryEntryRequest | null;
   /** Called once the request has been honoured, so it is not honoured twice. */
   onAgentEditorRequestHandled?: () => void;
 }
@@ -93,6 +97,7 @@ export function Settings({
   onSelectLineEndings,
   onOpenGithubTokenPicker,
   agentEditorRequest,
+  memoryEntryRequest,
   onAgentEditorRequestHandled,
 }: SettingsProps) {
   // SET-FR-HQKK / SET-FR-IHQE: the Graduation limit lives here, with the window,
@@ -268,6 +273,7 @@ export function Settings({
         <>
           {/* SET-FR-WOSJ, SET-FR-AGRZ, SET-FR-VUHW: the agent group switch and
               the join timeout. They persist at once like everything else here. */}
+          <DefaultAgentProjectModel />
           <ProjectAgentGroupSettings />
           {/* SET-FR-GHNK: the delegation time limit, saved at once too. */}
           <ProjectDelegationSettings />
@@ -295,6 +301,10 @@ export function Settings({
       {/* SET-FR-06: the MCP servers section of MSS-mcp-servers-settings.md.
           Each action writes at once, so it takes no part in the
           save-before-close sweep (MSS-FR-GMHC). */}
+      {/* SET-FR-IAFA */}
+      {section === "memory" && (
+        <MemorySettings key={contentRoot} scope="project" request={memoryEntryRequest} />
+      )}
       {section === "mcp" && <McpServersSettings />}
       {/* SET-FR-AECJ: the External agents section writes at once too. */}
       {section === "external-agents" && <ExternalAgentsSettings key={contentRoot} />}

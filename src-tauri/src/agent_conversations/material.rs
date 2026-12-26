@@ -231,6 +231,7 @@ pub(super) fn material_of(
         // AGC-FR-HFLM: a Factory target has no `artifact` section.
         DiscussionTarget::Note { .. }
         | DiscussionTarget::Map
+        | DiscussionTarget::Project
         | DiscussionTarget::Factory { .. } => Material::default(),
         // AGC-FR-NBZN: the whole change, every file of it.
         DiscussionTarget::Change { stream_id, change } => {

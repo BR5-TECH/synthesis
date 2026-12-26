@@ -32,6 +32,8 @@ export function otherCommand(cmd: string): Promise<unknown> {
   if (BACKGROUND_COMMANDS.has(cmd)) return Promise.resolve();
   // DLC-FR-MQMI: the read that a discussion surface sends when it mounts.
   if (cmd === "list_delegations") return Promise.resolve([]);
+  // MMU-FR-GPZU: and its memory events.
+  if (cmd === "list_agent_memory_events") return Promise.resolve([]);
   return Promise.reject(new Error(`unexpected command ${cmd}`));
 }
 

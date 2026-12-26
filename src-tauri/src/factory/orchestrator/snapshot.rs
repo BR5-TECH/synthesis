@@ -18,7 +18,7 @@ use super::effects::FactoryEffects;
 use super::fingerprint::fingerprints;
 use super::model::{AutonomyView, FactoryState, MergeRuleView, ResolvedRoles, UnpublishedView};
 use super::plan::{read_plan, Plan};
-use super::roles::{resolve_roles, roster};
+use super::roles::{resolve_stored, roster};
 use super::status::{compute, RunFact, StatusInputs, StatusView};
 use super::store::{home, load, FactoryHome, StateFile};
 
@@ -249,6 +249,6 @@ impl Snapshot {
 
     /// FOR-FR-NZVU: the role slots of the settings, resolved.
     pub fn roles<R: Runtime>(&self, app: &AppHandle<R>) -> ResolvedRoles {
-        resolve_roles(&self.settings.roles, &roster(app, &self.root, &self.home.project_key))
+        resolve_stored(app, &self.settings.roles, &roster(app, &self.root, &self.home.project_key))
     }
 }

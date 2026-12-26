@@ -8,6 +8,7 @@
 pub mod change_feature;
 pub mod routing;
 pub mod sees;
+pub mod tags;
 
 #[cfg(test)]
 mod tests;
@@ -21,31 +22,12 @@ use crate::project::OpenProject as _;
 
 use super::orchestrator::effects::FactoryEffects;
 use super::orchestrator::oplog::Op;
-use super::orchestrator::roles::{resolve_roles, roster};
+use super::orchestrator::roles::{resolve_stored, roster};
 use super::FactoryError;
 use sees::{assemble, Reader, SeesEntry};
 
-/// FDS-FR-FEAD: the prompt of the `floor` slot.
-pub const FACTORY_FLOOR_PROMPT_TEMPLATE: &str =
-    include_str!("../../../../resources/prompts/factory-floor.md");
-/// FDS-FR-FEAD: the prompt of the `planning` slot.
-pub const FACTORY_PLANNING_PROMPT_TEMPLATE: &str =
-    include_str!("../../../../resources/prompts/factory-planning.md");
-/// FDS-FR-FEAD: the prompt of the `reconcile` slot.
-pub const FACTORY_RECONCILE_PROMPT_TEMPLATE: &str =
-    include_str!("../../../../resources/prompts/factory-reconcile.md");
-
 /// FDS contract surface: `invalid_factory_target`.
 pub const ERR_INVALID_FACTORY_TARGET: &str = comments::ERR_INVALID_FACTORY_TARGET;
-
-/// CVL-FR-HIBK, FDS-FR-FEAD: the prompt of a slot.
-pub fn prompt_template(slot: FactorySlot) -> &'static str {
-    match slot {
-        FactorySlot::Floor => FACTORY_FLOOR_PROMPT_TEMPLATE,
-        FactorySlot::Planning => FACTORY_PLANNING_PROMPT_TEMPLATE,
-        FactorySlot::Reconcile => FACTORY_RECONCILE_PROMPT_TEMPLATE,
-    }
-}
 
 /// FDS contract surface: the agent of a slot.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -72,7 +54,7 @@ pub fn slot_agent<R: Runtime>(app: &AppHandle<R>, slot: FactorySlot) -> Option<S
     let record = super::settings::read_record(&root).ok()?;
     let key = app.open_project_state().map(|p| p.slot_key()).unwrap_or_default();
     let agents = roster(app, &root, &key);
-    let roles = resolve_roles(&record.roles, &agents);
+    let roles = resolve_stored(app, &record.roles, &agents);
     let id = match slot {
         FactorySlot::Floor => roles.floor,
         FactorySlot::Planning => roles.planning,

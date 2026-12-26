@@ -36,7 +36,8 @@ pub(crate) fn external_tools<R: tauri::Runtime>(
 }
 
 /// The tools that the state of the project can keep from a turn: the plan tools
-/// (CVL-FR-RWQB) and the OpenSpec read tools (CVL-FR-DPWP). For the definitions
+/// (CVL-FR-RWQB), the OpenSpec read tools (CVL-FR-DPWP), and `recall` while
+/// memory is off (MRT-FR-YTMG). For the definitions
 /// alone: a call goes through [`external_tools`].
 pub(crate) fn external_tools_ungated<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -46,5 +47,6 @@ pub(crate) fn external_tools_ungated<R: tauri::Runtime>(
 ) -> Vec<rig::tool::DynamicTool> {
     let mut tools = tool_wiring::plan_tools(app, roots, origin, author, &Arc::default());
     tools.extend(tool_wiring::openspec_read_tools(app, ""));
+    tools.push(turn_memory::recall_tool(app, roots));
     tools
 }

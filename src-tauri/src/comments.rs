@@ -85,7 +85,7 @@ pub use question_sets::*;
 pub use question_submit::*;
 pub use rename::*;
 pub use scope::*;
-pub use spoken_part::{spoken_part, without_spoken_tags};
+pub use spoken_part::{spoken_part, visible_body, without_spoken_tags};
 pub use turn_marks::{
     clear_turn_marks, clear_turn_tool_source, set_turn_marks, set_turn_tool_source,
     turn_advisors_mark, turn_tool_list, ToolListSource,

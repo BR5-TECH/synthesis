@@ -13,29 +13,15 @@ use crate::logging::{log_info, log_warn, Domain, BUFFER};
 use crate::project::OpenProject as _;
 
 use super::slot_agent;
+use super::tags::names;
 
 /// AGC contract surface: the refusal of a slot turn.
 pub const FAIL_SLOT_AGENT_UNAVAILABLE: &str = "slot_agent_unavailable";
 
-/// The characters that end a nickname after an `@` in a comment.
-fn ends_nickname(c: char) -> bool {
-    c.is_whitespace() || matches!(c, ',' | '.' | ';' | ':' | '!' | '?' | ')' | ']' | '"' | '\'')
-}
-
 /// FDS-FR-IWBN: whether `body` addresses an agent of `nicknames` by an
 /// `@nickname`, or every agent by `@all`. Pure.
 pub fn addresses_agent(body: &str, nicknames: &[String]) -> bool {
-    body.char_indices().filter(|(_, c)| *c == '@').any(|(at, _)| {
-        let before = body[..at].chars().last();
-        if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
-            return false;
-        }
-        let rest = &body[at + 1..];
-        let token: String = rest.chars().take_while(|c| !ends_nickname(*c)).collect();
-        !token.is_empty()
-            && (token.eq_ignore_ascii_case(crate::agents::RESERVED_NICKNAME)
-                || nicknames.iter().any(|n| n.eq_ignore_ascii_case(&token)))
-    })
+    names(body, crate::agents::RESERVED_NICKNAME) || nicknames.iter().any(|n| names(body, n))
 }
 
 /// FDS-FR-YEGZ: the words of the notice of a slot that has no available
@@ -54,6 +40,19 @@ pub(crate) fn nicknames<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
         .into_iter()
         .map(|a| a.agent.nickname)
         .collect()
+}
+
+/// CMS-FR-EAJZ, CTA-FR-RNUX: [`route_comment`], unless the author asked for no
+/// answer.
+pub fn route_author_comment<R: Runtime>(
+    app: &AppHandle<R>,
+    discussion: &Discussion,
+    comment_id: &str,
+    no_answer: Option<bool>,
+) {
+    if no_answer != Some(true) {
+        route_comment(app, discussion, comment_id);
+    }
 }
 
 /// FDS-FR-IWBN: route the comment `comment_id` that the author added to a
@@ -75,6 +74,35 @@ pub fn route_comment<R: Runtime>(app: &AppHandle<R>, discussion: &Discussion, co
     }
     // The outcome is logged by the dispatch.
     let _ = dispatch_slot_turn(app, discussion, comment_id);
+}
+
+/// FDS-FR-IWBN: route the answers to the question set `set_id`, of which
+/// `comment_id` is the last one. They continue with the agents that the author
+/// named in the thread, whom the surface dispatches, and go to the slot where
+/// there are none. Answers that name an external agent are for that agent alone
+/// (FDS-FR-FZIK).
+pub fn route_answers<R: Runtime>(
+    app: &AppHandle<R>,
+    discussion: &Discussion,
+    set_id: &str,
+    comment_id: &str,
+) {
+    if discussion.target.factory_owner().is_none() {
+        return;
+    }
+    let names = nicknames(app);
+    let by_author = |c: &&comments::Comment| matches!(c.author, Participant::Human { .. });
+    let mut said = discussion.comments.iter().filter(by_author);
+    let external = crate::external_agents::connection_names(app);
+    let answers = format!("{set_id}:");
+    let elsewhere = |c: &comments::Comment| {
+        addresses_agent(&c.body, &names)
+            || (c.id.starts_with(&answers) && addresses_agent(&c.body, &external))
+    };
+    if !said.any(elsewhere) {
+        // The outcome is logged by the dispatch.
+        let _ = dispatch_slot_turn(app, discussion, comment_id);
+    }
 }
 
 /// AGC-FR-NNBD: start the turn of the slot agent of the discussion's surface

@@ -1,0 +1,19 @@
+[
+  { "body": "@arch what next?", "handles": ["arch"] },
+  { "body": "ask @Foreman, please", "handles": ["Foreman"] },
+  { "body": "@arch and @SEC!", "handles": ["arch", "SEC"] },
+  { "body": "@all look", "handles": ["all"] },
+  { "body": "mail me at me@arch", "handles": [] },
+  { "body": "what next?", "handles": [] },
+  { "body": "@", "handles": [] },
+  { "body": "(@arch) \"@sec\" [@scribe] <@Helga>", "handles": ["arch", "sec", "scribe", "Helga"] },
+  { "body": "-@arch", "handles": ["arch"] },
+  { "body": "/@arch", "handles": [] },
+  { "body": "@Helga's idea", "handles": ["Helga's"] },
+  { "body": "@dr.no, and you?", "handles": ["dr.no"] },
+  { "body": "`@arch` is a sample, @sec", "handles": ["sec"] },
+  { "body": "**Own answer:** @claude\\_code you decide", "handles": ["claude_code"] },
+  { "body": "**Own answer:** \\[@claude\\_code\\] or @a\\_b\\_", "handles": ["claude_code", "a_b_"] },
+  { "body": "a \\` stands alone, @arch", "handles": ["arch"] },
+  { "body": "@claude_code and @claude-code", "handles": ["claude_code", "claude-code"] }
+]

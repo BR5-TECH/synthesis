@@ -89,6 +89,8 @@ pub(crate) fn with_state(builder: tauri::Builder<AppRuntime>) -> tauri::Builder<
         // RNC-remote-connection.md: the remote environments of this laptop.
         .manage(std::sync::Arc::new(environment::laptop::Environments::default()))
         .manage(crate::project_move::Moves::default())
+        // MEM-FR-BHBA: the open files of the agent memory.
+        .manage(crate::agent_memory::MemoryHost::default())
         // PWN-FR-EKKX: the list of open project windows, in memory only.
         .manage(project_windows::ProjectWindows::default())
         // SNV-FR-26: the answers of the windows to a held quit.

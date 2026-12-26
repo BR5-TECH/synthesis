@@ -70,6 +70,8 @@ pub enum FoldTarget<'a> {
     /// CMS-FR-ACLX: the one log of the Map owner, which holds the Map thread and
     /// every node thread.
     MapDiscussion,
+    /// CMS-FR-JPJR: the one log of the project owner.
+    ProjectDiscussion,
     /// CMS-FR-GJEY: one file's fragment log of a change, keyed by the file's
     /// change-relative path.
     ChangeFile { stream_id: &'a str, change: &'a str, file_rel: &'a str },
@@ -98,6 +100,7 @@ impl<'a> FoldTarget<'a> {
                 DiscussionTarget::Note { note_id: note_id.to_string() }
             }
             FoldTarget::MapDiscussion => DiscussionTarget::Map,
+            FoldTarget::ProjectDiscussion => DiscussionTarget::Project,
             FoldTarget::ChangeFile { stream_id, change, .. }
             | FoldTarget::ChangeDiscussion { stream_id, change } => DiscussionTarget::Change {
                 stream_id: stream_id.to_string(),

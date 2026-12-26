@@ -21,7 +21,9 @@ import {
   setComposerBody,
 } from "../../state/discussionSession";
 import { resetLogBufferForTest } from "../../logging";
-import type { Agent, Discussion, ProjectAgent } from "../../types";
+import { isCommentOnly } from "../../state/commentOnly";
+import { handleOf } from "../../voice/voiceHandles";
+import type { Agent, Discussion, DiscussionTarget, ProjectAgent } from "../../types";
 
 beforeEach(() => {
   clearAllDiscussionSessions();
@@ -105,6 +107,48 @@ describe("post accelerator rule", () => {
     expect(
       isPostAccelerator({ ...key, nativeEvent: { isComposing: true } }),
     ).toBe(false);
+  });
+});
+
+describe("who a spoken comment reaches", () => {
+  it.each([
+    ["artifact", { kind: "artifact", artifactId: "a.md" }, ["Gerald"], true],
+    ["factory", { kind: "factory", surface: "floor", subject: null }, [], false],
+  ] as const)("FDS-FR-IWBN, CTA-FR-QWLB: a thread on a target of the kind %s", async (_kind, target, reached, byDefault) => {
+    const gerald = {
+      scope: "builtin",
+      agent: { ...archAgent.agent, id: "gerald", nickname: "Gerald" },
+      availability: "ready",
+    } as ProjectAgent;
+    const about = { ...discussion(), target: target as DiscussionTarget };
+    render(<DiscussionComposer {...replyProps({ agents: [gerald, archAgent], discussion: about })} />);
+    const handle = handleOf("d1")!;
+    expect(handle.targets?.("What is stuck now?")).toEqual(reached);
+    expect(handle.reachesByDefault?.("What is stuck now?")).toBe(byDefault);
+    // Each of them has an agent that answers.
+    await act(async () => {
+      expect(await handle.postAnswer!("What is stuck now?")).toBe("posted");
+    });
+  });
+});
+
+describe("CTA-FR-RNUX: Comment only", () => {
+  it.each([
+    ["the button", () => fireEvent.click(screen.getByRole("button", { name: "Comment only" })), true],
+    ["Shift and the accelerator", () => fireEvent.keyDown(field(), { key: "Enter", ctrlKey: true, shiftKey: true }), true],
+    ["the accelerator", () => fireEvent.keyDown(field(), { key: "Enter", ctrlKey: true }), false],
+  ])("marks the comment for the time of its post: %s", async (_name, send, marked) => {
+    const seen: boolean[] = [];
+    const onReply = vi.fn(async (_id: string, body: string) => {
+      seen.push(isCommentOnly(body));
+    });
+    render(<DiscussionComposer {...replyProps({ onReply })} />);
+    expect(screen.queryByRole("button", { name: "Comment only" })).toBeNull();
+    type("@arch a remark");
+    send();
+    await act(async () => {});
+    expect(seen).toEqual([marked]);
+    expect(isCommentOnly("@arch a remark")).toBe(false);
   });
 });
 

@@ -191,6 +191,9 @@ pub(crate) fn delete_note_transaction<R: tauri::Runtime>(
     let project = app.open_project_state_or_default();
     let root = project.require_root()?;
     let store = project.require_store()?;
+    // MEM-FR-LWOS: the memory keeps nothing of a deleted discussion.
+    let owner = crate::comments::DiscussionTarget::Note { note_id: id.to_string() };
+    let episodes = crate::agent_memory::EpisodesOf::read(app, &root, &store, &owner);
     delete_note_in(&root, &store, id).inspect_err(|err| {
         crate::logging::log_warn(
             app,
@@ -200,6 +203,7 @@ pub(crate) fn delete_note_transaction<R: tauri::Runtime>(
             crate::log_fields! { "noteId" => id, "error" => err.clone() },
         );
     })?;
+    episodes.erase();
     let turns = app.project_store::<crate::agent_conversations::TurnRegistry>();
     let progress = app.project_store::<crate::progress::ProgressRegistry>();
     crate::agent_conversations::cancel_turns_for_note(app, &turns, &progress, id);

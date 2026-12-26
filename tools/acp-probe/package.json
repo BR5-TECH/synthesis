@@ -1,0 +1,13 @@
+{
+  "name": "synthesis-acp-probe",
+  "private": true,
+  "type": "module",
+  "description": "A test client for version 2 of the ACP server of Synthesis.",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "2.15.0",
+    "ws": "8.23.4"
+  }
+}

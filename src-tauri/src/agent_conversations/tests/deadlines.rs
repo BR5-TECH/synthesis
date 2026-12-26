@@ -222,8 +222,7 @@ fn deleting_a_note_takes_its_conversations_offer_with_it() {
 #[test]
 fn no_authoring_comment_reaches_a_turn() {
     use super::{
-        compile_prompt, prompt_instruction, prompt_template, AGENT_INSTRUCTIONS_PLACEHOLDER,
-        AGENT_TITLE_PLACEHOLDER,
+        compile_prompt, prompt_template, AGENT_INSTRUCTIONS_PLACEHOLDER, AGENT_TITLE_PLACEHOLDER,
     };
 
     for kind in [
@@ -239,11 +238,7 @@ fn no_authoring_comment_reaches_a_turn() {
             "{kind:?} sends a comment delimiter to a model",
         );
         assert_eq!(compiled, compiled.trim_start(), "{kind:?} begins with blank space",);
-        // A template carrying no comment contributes itself unchanged.
-        let raw = prompt_template(kind);
-        if !raw.contains("<!--") {
-            assert_eq!(prompt_instruction(kind), raw, "{kind:?} was altered");
-        }
+        assert!(!prompt_template(kind).contains("<!--"), "{kind:?}");
     }
 
     // CVL-FR-29: the removal happens **before** the substitution, and it is
@@ -255,7 +250,15 @@ fn no_authoring_comment_reaches_a_turn() {
     let template = format!(
         "<!-- a note holding {AGENT_INSTRUCTIONS_PLACEHOLDER} -->\n\nYou are {AGENT_TITLE_PLACEHOLDER}. {AGENT_INSTRUCTIONS_PLACEHOLDER}\n",
     );
-    let compiled = super::compile_from_template(&template, "Argue about structure.", "Architect");
+    let compiled = super::compile_from_template(
+        &template,
+        &Agent {
+            instructions: "Argue about structure.".into(),
+            title: "Architect".into(),
+            ..Agent::default()
+        },
+        "",
+    );
     assert_eq!(compiled, "You are Architect. Argue about structure.\n");
     assert!(
         !compiled.contains(AGENT_INSTRUCTIONS_PLACEHOLDER),
@@ -307,8 +310,8 @@ fn an_openrouter_conversation_carries_the_search_entry_and_withholds_the_fetch()
                 let portable: Vec<&str> = request.tools.iter().map(|t| t.name.as_str()).collect();
                 assert_eq!(
                     portable.len(),
-                    21,
-                    "the twelve, the export request tool, the surface tool, one proposal tool, the diagram tool, one decision tool, the three HLD read tools, and the new-draft tool"
+                    23,
+                    "the twelve, the export request tool, the surface tool, one proposal tool, the diagram tool, one decision tool, the three HLD read tools, the new-draft tool, the discussion tool, and the delegation tool"
                 );
                 assert!(
                     !portable
@@ -376,7 +379,7 @@ fn a_conversation_on_another_provider_carries_neither_entry() {
         assert_eq!(require(&calling, "nativeTools"), "0");
         assert_eq!(require(&calling, "nativeToolTypes"), "");
         let portable: Vec<&str> = request.tools.iter().map(|t| t.name.as_str()).collect();
-        assert_eq!(portable.len(), 21, "the same portable set as anywhere else");
+        assert_eq!(portable.len(), 23, "the same portable set as anywhere else");
         assert!(
             !portable.iter().any(|name| name.contains("web_search") || name.contains("web_fetch")),
             "and nothing local stands in for the absent capability",

@@ -214,6 +214,35 @@ fn a_speech_turn_with_no_other_ready_agent_is_regular() {
     h.settle();
 }
 
+// CTA-FR-OXSH: with the switch on and other ready agents, a speech that names
+// nobody is a regular turn too.
+#[test]
+fn a_speech_that_names_nobody_is_regular() {
+    let seam = RoutedSeam::replying(|_, _| Ok(text_reply(said("Reply."))));
+    let h = Harness::with_patient_seam(Box::new(seam.clone())).with_default_agent();
+    h.mount();
+    h.create_agent("arch", "ARCH-PERSONA");
+    let thread = h.seed_artifact_thread("spec.md", "Some artifact source here.");
+    switch(&h, true, 60);
+    let origin = ConversationOrigin::of(&thread);
+    let root = h.root();
+    let turn = dispatch_speech_impl(
+        &h.app.handle().clone(),
+        Roots::same(&root),
+        PROJECT_KEY,
+        "Gerald",
+        origin,
+        "sp-1",
+        "Hello.",
+        &human("ada"),
+        true,
+    )
+    .expect("turn");
+    assert!(turn.group.is_none());
+    end(&h, "sp-1", Some(&thread.comments[0].id));
+    h.settle();
+}
+
 // AGC-FR-KRTP, AGC-FR-WBZN, CVL-FR-GSNK, AGC-FR-HVQD: a call made while the speech
 // is open starts no advisor before the comment posts. Then the advisors run for
 // that comment, and Meta answers after them.

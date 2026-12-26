@@ -10,7 +10,6 @@ const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invokeMock(...args) }));
 
 import { resetLogBufferForTest } from "../../../logging";
-import { resetQueueProposalFocusForTest } from "../../../state/queueProposalFocus";
 import { resetToasts } from "../../../state/toasts";
 import type { QueueProposal } from "../../../types";
 import { STALE_CARD } from "./floorModel";
@@ -29,7 +28,6 @@ const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd)
 
 beforeEach(() => {
   resetLogBufferForTest();
-  resetQueueProposalFocusForTest();
   resetToasts();
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) => {

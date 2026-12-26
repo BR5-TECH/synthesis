@@ -41,12 +41,14 @@ export function groupOf(mark: TaskMark): Group {
 export interface WhoRow {
   mark: TaskMark;
   feature: string | null;
+  /** The item stands under a feature, so the level above it is that of the feature. */
+  own: boolean;
 }
 
 /** WQU-FR-IQXW, WQU-FR-VRNY: the rows of each group, in the order of the line. */
 export function whoGroups(milestone: LineMilestone): { group: Group; label: string; rows: WhoRow[] }[] {
   const rows = milestone.features.flatMap((f) =>
-    f.marks.map((mark): WhoRow => ({ mark, feature: f.kind === "feature" && f.name !== mark.name ? f.name : null })),
+    f.marks.map((mark): WhoRow => ({ mark, feature: f.kind === "feature" && f.name !== mark.name ? f.name : null, own: f.kind === "feature" })),
   );
   return GROUPS.map(({ group, label }) => ({ group, label, rows: rows.filter((r) => groupOf(r.mark) === group) })).filter(
     // WQU-FR-IQXW: the first two groups say in words that they are empty.
@@ -78,10 +80,12 @@ function WhoHasIt({
     returnFocus: () => root.current,
   });
   const groups = whoGroups(milestone);
+  /** WQU-FR-WWIC: an ad-hoc item has no level and no entry of its own, as in **Order**. */
+  const isAdhoc = (id: string) => state?.items.find((i) => i.itemId === id)?.kind === "adhoc";
   return (
     <div className="dash-who" ref={root} tabIndex={-1} data-testid="who-has-it">
       {groups.map(({ group, label, rows }) => (
-        <section key={group} className="dash-who__group" aria-label={label}>
+        <section key={group} aria-label={label}>
           <h3 className="dash-who__head">
             {label} <span>{rows.length}</span>
           </h3>
@@ -89,7 +93,7 @@ function WhoHasIt({
             <p className="dash-who__none">{group === "you" ? "Nothing waits for you here." : "No agent works here now."}</p>
           ) : (
             <ul>
-              {rows.map(({ mark, feature }) => (
+              {rows.map(({ mark, feature, own }) => (
                 <li key={mark.id} className="dash-who__row">
                   <button type="button" onClick={() => onOpen(mark)}>
                     <Mark kind={mark.kind} />
@@ -106,7 +110,12 @@ function WhoHasIt({
                       floating
                       label={`Actions of ${mark.name}`}
                       toggleClassName="dash-who__menu"
-                      entries={[{ label: `Ask ${agent}`, onSelect: () => onAsk(mark) }, ...menu.levels(mark.itemId, "Feature level"), ...menu.shared(mark.itemId, mark.name)]}
+                      entries={[
+                        { label: `Ask ${agent}`, onSelect: () => onAsk(mark) },
+                        ...(isAdhoc(mark.itemId)
+                          ? []
+                          : [...menu.levels(mark.itemId, own ? "Feature level" : "Milestone level"), ...menu.shared(mark.itemId, mark.name)]),
+                      ]}
                     />
                   )}
                 </li>

@@ -136,7 +136,7 @@ export function Side({
             <Icon.CaretLeft size={14} />
           </button>
         )}
-        <h2 title={name}>{name}</h2>
+        <h2 className="dash-side__title" title={name}>{name}</h2>
         {fact && <span className="dash-side__fact">{fact}</span>}
         <span className="dash-side__space" />
         {pager}

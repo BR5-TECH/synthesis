@@ -15,6 +15,8 @@ import { GITHUB_TOKEN_ERRORS } from "./github";
  */
 export const COMMENT_ERRORS = {
   discussionNotFound: "discussion_not_found",
+  /** FDS-FR-ZIGT: the Dashboard conversation takes no resolution. */
+  discussionIsPermanent: "discussion_is_permanent",
   /** CMS-FR-17: the discussion is resolved and takes no further comment. */
   discussionResolved: "discussion_resolved",
   quotedCommentNotInDiscussion: "quoted_comment_not_in_discussion",

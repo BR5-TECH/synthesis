@@ -79,11 +79,11 @@ describe("the openers", () => {
   });
 
   it("BTD-FR-ZBAB: the batch route opens the batch decision on its change requests", () => {
-    factoryTabRoutes(() => {}).openBatch?.(["t1", "t2"]);
+    factoryTabRoutes().openBatch?.(["t1", "t2"]);
     expect(batchDecisionRequest()?.itemIds).toEqual(["t1", "t2"]);
     closeBatchDecision();
     expect(batchDecisionRequest()).toBeNull();
-    factoryTabRoutes(() => {}).openBatch?.([]);
+    factoryTabRoutes().openBatch?.([]);
     expect(batchDecisionRequest()).toBeNull();
   });
 });

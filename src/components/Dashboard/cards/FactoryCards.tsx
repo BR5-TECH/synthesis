@@ -11,6 +11,7 @@ import * as api from "../../../api";
 import type { SideThing } from "../../../state/dashboardView";
 import { openGo } from "../../../state/batchDecision";
 import type { FactoryPlan } from "../../../state/factoryPlan";
+import { openProposedGo } from "../../../state/mapPlan/packages";
 import { requestTabView } from "../../../state/factoryTabRequests";
 import { factoryTabId, runEntryRequestId } from "../../../state/factoryTabs";
 import { followUpEntryId } from "../../../state/graduation/runEntries";
@@ -263,7 +264,7 @@ export function GoCard({ item, at, state, plan, onShow, onDecided, onClose }: Wo
             type="button"
             className={choose ? "btn btn--primary btn--sm" : "btn btn--ghost btn--sm"}
             disabled={busy}
-            onClick={() => openGo({ scope, name: item.title })}
+            onClick={() => (scope.kind === "package" ? void openProposedGo(scope) : openGo({ scope, name: item.title }))}
           >
             Choose…
           </button>

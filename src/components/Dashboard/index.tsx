@@ -158,7 +158,7 @@ export function Dashboard({
     const keep = comments[visibleFrom - 1]?.id ?? null;
     setCut(cutValue({ shownUpTo: last.id }));
     requestAnimationFrame(() => {
-      if (keep) page.current?.querySelector(`[data-comment-id="${CSS.escape(keep)}"]`)?.scrollIntoView({ block: "center" });
+      if (keep) page.current?.querySelector(`[data-comment-id="${CSS.escape(keep)}"]`)?.scrollIntoView?.({ block: "center" });
     });
   };
 
@@ -224,6 +224,8 @@ export function Dashboard({
 
   // ---- requests of other surfaces ----
   const { reach, toNewest, discussions } = conversation;
+  const laterRef = useRef(conversation.later);
+  laterRef.current = conversation.later;
   const goTo = useCallback(
     async (commentId: string) => {
       const found = await reach(commentId);
@@ -234,6 +236,10 @@ export function Dashboard({
       requestAnimationFrame(() => {
         const el = page.current?.querySelector<HTMLElement>(`[data-comment-id="${CSS.escape(commentId)}"]`);
         el?.scrollIntoView?.({ block: "center" });
+        // At the foot of the newest part there is no way back to offer.
+        const list = page.current?.querySelector<HTMLElement>(".comment-card__messages");
+        const foot = list ? list.scrollHeight - list.scrollTop - list.clientHeight < 40 : false;
+        if (el && foot && laterRef.current === 0) setAway(false);
         el?.setAttribute("data-found", "true");
         el?.addEventListener("animationend", () => el.removeAttribute("data-found"), { once: true });
       });
@@ -293,6 +299,7 @@ export function Dashboard({
       }
       if (foot) {
         setReadAt(null);
+        if (laterRef.current === 0) setAway(false);
         void loadLater();
         return;
       }
@@ -334,7 +341,7 @@ export function Dashboard({
 
   // ---- routes ----
   const targets = useMemo<FactoryRouteTargets>(
-    () => ({ openFile: onOpenFile, openRun: onOpenRun, openRuns: onOpenRuns, showPlanItem: onShowDeliveryItem, ...factoryTabRoutes(onOpenFile) }),
+    () => ({ openFile: onOpenFile, openRun: onOpenRun, openRuns: onOpenRuns, showPlanItem: onShowDeliveryItem, ...factoryTabRoutes() }),
     [onOpenFile, onOpenRun, onOpenRuns, onShowDeliveryItem],
   );
   const inbox = data.inbox.state.data;
@@ -518,7 +525,7 @@ export function Dashboard({
     ) : null;
   const restParts = rest ? (
     <div className="dash-rest" data-testid="rest">
-      <h2>{headingOf(now)}</h2>
+      <h2 className="dash-rest__title">{headingOf(now)}</h2>
       {empty && data.index.state.data !== null && (
         <FirstText
           agent={agent}

@@ -38,7 +38,7 @@
 .dash-track__row[data-full="true"] { padding-bottom: 16px; }
 .dash-track__row[data-full="true"] .dash-stop__joint { width: 28px; }
 .dash-track__row[data-full="true"] .dash-stop__words { display: block; padding: 7px 4px 0; max-width: 190px; text-align: center; line-height: 1.4; }
-.dash-stop__label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui); font-weight: 500; }
+.dash-stop__label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui-md); font-weight: 500; }
 .dash-stop__words small { display: block; white-space: nowrap; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .dash-stop__words small[data-tone="you"] { color: var(--accent-text); font-weight: 500; }
 .dash-stop__words small[data-tone="agent"] { color: var(--live-text); font-weight: 500; }
@@ -51,7 +51,7 @@
 .dash-goal { max-width: 760px; padding: 2px 8px; border: 0; border-radius: var(--r-sm); background: none; font: inherit; font-size: calc(var(--font-ui-size) * 18 / 13); line-height: 1.4; font-weight: 600; color: var(--fg-1); text-align: center; text-wrap: balance; cursor: text; }
 .dash-goal:hover { background: var(--bg-hover); }
 .dash-goal:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
-.dash-goal[data-empty] { font-size: var(--fs-ui); font-weight: 400; color: var(--fg-3); cursor: pointer; }
+.dash-goal[data-empty] { font-size: var(--fs-ui-md); font-weight: 400; color: var(--fg-3); cursor: pointer; }
 .dash-goal__edit { width: min(720px, 100%); display: grid; gap: 8px; }
 .dash-goal__field { width: 100%; font-size: var(--fs-ui-lg); }
 .dash-goal__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

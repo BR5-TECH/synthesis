@@ -239,6 +239,29 @@ export function recordDecision(entry: Record<string, any>): void {
   fire("conversation-timeline-changed");
 }
 
+/** SCC-FR-WAPP: the messages that hold each word of the query, the newest first. */
+export function conversationHits(query: string): any[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  return comments()
+    .filter((c) => c.author !== SYNTHESIS && words.every((w) => c.body.toLowerCase().includes(w)))
+    .reverse()
+    .slice(0, 5)
+    .map((c) => ({
+      id: c.id,
+      name: "",
+      path: "",
+      ordinal: 0,
+      group: "conversation",
+      matchKind: "content",
+      commentId: c.id,
+      author: c.author === ME ? "You" : "Gerald",
+      at: c.createdAt,
+      topic: topics.find((t) => t.id === c.topicId)?.title,
+      snippet: c.body.replace(/<spoken>.*?<\/spoken>\s*/s, "").slice(0, 160),
+    }));
+}
+
 let refusedOnce = false;
 
 export function conversationInvoke(cmd: string, a: Record<string, any>): unknown {

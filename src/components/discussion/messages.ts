@@ -131,6 +131,8 @@ export function commentErrorMessage(raw: string): string {
   switch (raw) {
     case COMMENT_ERRORS.discussionResolved:
       return "This discussion was resolved, so it takes no new comments.";
+    case COMMENT_ERRORS.discussionIsPermanent:
+      return "The Dashboard conversation stays open, so it cannot be resolved.";
     case COMMENT_ERRORS.discussionNotFound:
       return "This thread is no longer in the artifact's comments.";
     case COMMENT_ERRORS.quotedCommentNotInDiscussion:

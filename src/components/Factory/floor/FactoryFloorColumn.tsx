@@ -103,6 +103,8 @@ function OpenColumn({
   const [view, setView] = useState<"discussion" | "second">("discussion");
   // FFL-FR-GOPF / CMS-FR-JDDO: each comment carries the selection of the host surface.
   const [dropped, setDropped] = useState<string | null>(null);
+  // The chip that the author removed comes back when another subject was chosen.
+  useEffect(() => setDropped((held) => (held === about ? held : null)), [about]);
   const carries = about === null || dropped !== about;
   const sent = useMemo(() => (carries ? selection : {}), [carries, selection]);
   const discussions = useDiscussions(target, true, undefined, { selection: sent });

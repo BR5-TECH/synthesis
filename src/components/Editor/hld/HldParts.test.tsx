@@ -19,7 +19,7 @@ import { resetHldIndexForTest } from "../../../state/hldIndex";
 import { factoryState, gaps, hldIndex, plan } from "../../../test/factoryFixtures";
 import type { HldTrace } from "../../../types";
 import { ActionCluster } from "../toolbar";
-import { addressed, HldDocumentLayout, HldSubject } from "./HldLayout";
+import { addressed, HldDocumentLayout, useHldSubject } from "./HldLayout";
 import type { HldEditor } from "./useHldEditor";
 
 const trace: HldTrace = {
@@ -285,13 +285,26 @@ describe("trace band", () => {
 });
 
 describe("discussion column", () => {
-  it("HLE-FR-BABV: the chip of the composer follows the selected feature, and none shows with no selection", () => {
-    const { rerender } = render(<HldSubject hld={hldEditor()} />);
+  it("HLE-FR-BABV: the chip of the composer follows the selected feature, the message names it, and the author can remove it", async () => {
+    let about = (body: string) => body;
+    function Subject({ selected }: { selected: string | null }) {
+      const subject = useHldSubject(hldEditor({ selected }));
+      about = subject.about;
+      return <>{subject.chip}</>;
+    }
+    const { rerender } = render(<Subject selected={null} />);
     expect(screen.queryByTestId("composer-subject")).toBeNull();
-    rerender(<HldSubject hld={hldEditor({ selected: "FA-1" })} />);
+    expect(about("Why?")).toBe("Why?");
+    rerender(<Subject selected="FA-1" />);
     expect(screen.getByTestId("composer-subject")).toHaveTextContent("FA-1 Capture");
-    rerender(<HldSubject hld={hldEditor({ selected: "FA-2" })} />);
-    expect(screen.getByTestId("composer-subject")).toHaveTextContent("FA-2 Payouts");
+    expect(about("Why?")).toBe("> *About FA-1 Capture*\n\nWhy?");
+    // The author removes it, and it comes back for the next selection.
+    await userEvent.click(within(screen.getByTestId("composer-subject")).getByRole("button"));
+    expect(screen.queryByTestId("composer-subject")).toBeNull();
+    expect(about("Why?")).toBe("Why?");
+    rerender(<Subject selected="FA-2" />);
+    rerender(<Subject selected="FA-1" />);
+    expect(screen.getByTestId("composer-subject")).toHaveTextContent("FA-1 Capture");
   });
 
   it("HLE-FR-AIDV: a new discussion addresses the architect first, unless it names an agent", () => {

@@ -48,7 +48,7 @@ export function Changes({
   const shown = all ? rows : rows.slice(0, CHANGES_SHOWN);
   return (
     <section className="dash-changes" aria-label="What changed" data-testid="changes">
-      <h3>Since {sinceWords(since, now)}</h3>
+      <h3 className="dash-section-title">Since {sinceWords(since, now)}</h3>
       <ul>
         {shown.map((row) => (
           <li key={row.key}>
@@ -124,7 +124,7 @@ export function StillOpen({
   };
   return (
     <section className="dash-open" aria-label="Still open" data-testid="still-open">
-      <h3>Still open</h3>
+      <h3 className="dash-section-title">Still open</h3>
       <ul>
         {shown.map((topic) => (
           <li key={topic.id}>

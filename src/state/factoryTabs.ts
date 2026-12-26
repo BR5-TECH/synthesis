@@ -13,14 +13,12 @@ import { useSyncExternalStore } from "react";
 import * as api from "../api";
 import { logDebug, logInfo } from "../logging";
 import type { FactoryDiscussionTarget, FactoryTabTarget } from "../types";
-import { openBatchDecision, openGo } from "./batchDecision";
+import { openBatchDecision } from "./batchDecision";
 import { getDiscussionSession, setComposerBody } from "./discussionSession";
 import { focusDiscussion, requestPendingFocus } from "./discussionFocus";
 import { routeFactory, type FactoryRoute, type FactoryRouteTargets, type RunTabView } from "./factoryRoutes";
 import { featureOf, loadFactoryPlan } from "./factoryPlan";
 import { requestTabView } from "./factoryTabRequests";
-import { openProposedGo } from "./mapPlan/packages";
-import { requestQueueProposalFocus } from "./queueProposalFocus";
 import { showFactoryRefusal } from "./factoryToasts";
 
 /** What the shell gives the Factory surfaces. */
@@ -120,34 +118,24 @@ export async function openBranchChanges(base: string): Promise<void> {
 
 /** The route of a Factory surface that is not on the Dashboard (HLE-FR-JAHM). */
 export function routeFactoryFromTab(route: FactoryRoute): void {
-  if (routes) routeFactory(route, { ...routes, ...factoryTabRoutes(routes.openFile) });
+  if (routes) routeFactory(route, { ...routes, ...factoryTabRoutes() });
 }
 
 /**
  * HLE-FR-ESMW / RMP-FR-HRGM / RMP-FR-VHAE: the routes of `routeFactory` that
- * open a Factory surface. `openFile` is the way of the caller to open a file.
+ * open a Factory surface.
  */
-export function factoryTabRoutes(
-  openFile: (path: string) => void,
-): Pick<
+export function factoryTabRoutes(): Pick<
   FactoryRouteTargets,
-  | "openHldFile"
   | "addPlanItem"
   | "openRoadmap"
   | "openPlanFeature"
   | "openChangeRequest"
   | "openRunTab"
   | "openBatch"
-  | "openGo"
   | "openMerge"
-  | "openReconcile"
-  | "focusQueueProposal"
 > {
   return {
-    openHldFile: (path, gapFilter) => {
-      if (gapFilter) recordHldRequest(path, { gapFilter });
-      openFile(path);
-    },
     // WQU-FR-HFMJ: the add flow of the Map Delivery lens, which the shell owns.
     addPlanItem: (milestoneId, kind) => {
       if (routes?.addPlanItem) routes.addPlanItem(milestoneId, kind);
@@ -158,13 +146,7 @@ export function factoryTabRoutes(
     openChangeRequest: (itemId) => void openChangeRequestTab(itemId),
     openRunTab: (runId, view) => openRunTab(runId, view),
     openBatch: (itemIds) => openBatchDecision(itemIds),
-    openGo: (scope, name) => {
-      if (scope.kind === "package") void openProposedGo(scope);
-      else openGo({ scope, name });
-    },
     openMerge: (itemId) => openFactoryTab({ kind: "merge", itemId }),
-    openReconcile: () => openFactoryTab({ kind: "reconcile" }),
-    focusQueueProposal: (proposalId) => requestQueueProposalFocus(proposalId),
   };
 }
 

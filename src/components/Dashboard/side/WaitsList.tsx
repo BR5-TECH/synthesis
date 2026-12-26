@@ -181,7 +181,7 @@ export function WaitsList({ inbox, plan, keep, component, onOpen, now }: Props) 
           )}
         </div>
       )}
-      <div className="dash-waits__body">
+      <div>
         {inbox.error !== null ? (
           <WidgetNotice kind="error">This list could not be read. {inbox.error}</WidgetNotice>
         ) : inbox.loading ? (

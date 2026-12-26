@@ -15,7 +15,7 @@
 .search-ask {
   flex: none;
   display: flex; align-items: center; gap: 8px;
-  width: 100%; padding: 8px 14px;
+  box-sizing: border-box; width: 100%; padding: 8px 14px;
   border: 0; border-top: 1px solid var(--border-1);
   background: transparent; color: var(--fg-1);
   font: inherit; font-size: var(--fs-ui-md); text-align: left;

@@ -5,9 +5,10 @@
  * (HLE-FR-ZQZR), and the subject of the next message in the discussion column
  * (HLE-FR-BABV).
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 
+import { withQuote } from "../../../state/messageSubject";
 import { SubjectChip } from "../../discussion/SubjectChip";
 import { PointMenu } from "../../PointMenu";
 import { HldOutline } from "./HldOutline";
@@ -74,9 +75,21 @@ export function HldDocumentLayout({ hld, children }: { hld: HldEditor; children:
 }
 
 /** HLE-FR-BABV: the selected feature is the subject of the next message. */
-export function HldSubject({ hld }: { hld: HldEditor }) {
-  const feature = hld.selected ? hld.file.features.find((f) => f.id === hld.selected) : undefined;
-  return feature ? <SubjectChip label={`${feature.id} ${feature.title}`} /> : null;
+export function useHldSubject(hld: HldEditor | null | undefined): {
+  chip: ReactNode;
+  /** The text of a message with the feature that it is about. */
+  about: (body: string) => string;
+} {
+  const [dropped, setDropped] = useState<string | null>(null);
+  const selected = hld?.selected ?? null;
+  // The chip that the author removed comes back when another feature is selected.
+  useEffect(() => setDropped((held) => (held === selected ? held : null)), [selected]);
+  const feature = selected && dropped !== selected ? hld?.file.features.find((f) => f.id === selected) : undefined;
+  const label = feature ? `${feature.id} ${feature.title}` : null;
+  return {
+    chip: label ? <SubjectChip label={label} onRemove={() => setDropped(selected)} /> : null,
+    about: (body) => (label ? withQuote(body, { label, quote: { text: "", from: `About ${label}` } }) : body),
+  };
 }
 
 /**

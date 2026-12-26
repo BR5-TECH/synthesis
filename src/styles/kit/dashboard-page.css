@@ -57,13 +57,13 @@
 .dash-talk[data-rest] .comment-card__messages { flex: 0 0 auto; overflow: visible; padding-bottom: 4px; }
 .dash-talk[data-rest] .comment-card__reply { flex: none; margin-top: 8px; }
 .dash-rest { display: grid; gap: 20px; }
-.dash-rest h2 { margin: 0; color: var(--fg-1); font-size: calc(var(--font-ui-size) * 22 / 13); line-height: 1.35; font-weight: 600; }
-.dash-changes h3, .dash-open h3 { margin: 0 0 6px; font-size: var(--fs-ui); font-weight: 600; }
+.dash-rest__title { margin: 0; color: var(--fg-1); font-size: calc(var(--font-ui-size) * 22 / 13); line-height: 1.35; font-weight: 600; }
+.dash-section-title { margin: 0 0 6px; font-size: var(--fs-ui-md); font-weight: 600; }
 .dash-changes ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .dash-changes li { display: flex; gap: 10px; color: var(--fg-2); line-height: 1.5; }
 .dash-changes__word { flex: none; width: 62px; font-size: var(--fs-ui-sm); color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: inherit; }
 .dash-open { width: min(720px, 100% - 176px); margin: 4px auto 24px; flex: none; }
-.dash-open h3 { font-size: var(--fs-ui-sm); font-weight: 500; color: var(--fg-3); }
+.dash-open .dash-section-title { font-size: var(--fs-ui-sm); font-weight: 500; color: var(--fg-3); }
 .dash-open ul { margin: 0; padding: 0; list-style: none; }
 .dash-open li { display: flex; align-items: center; gap: 10px; min-height: 34px; }
 .dash-open__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

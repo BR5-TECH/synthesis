@@ -8,14 +8,13 @@
  * reply composer. The card is the card of the discussion column
  * (DDS-FR-BRHN) with the three-letter chip of DDS-FR-MCUP.
  */
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
 import type { FactoryPlan } from "../../../state/factoryPlan";
-import { clearQueueProposalFocus, requestedQueueProposal, useQueueProposalFocusVersion } from "../../../state/queueProposalFocus";
 import type { FactorySurface, QueuePreview, QueueProposal } from "../../../types";
 import { TypeChip } from "../../DraftDiscussion/stream/TypeChip";
 import type { DecisionContext } from "../../../types/conversation";
@@ -41,17 +40,7 @@ export function QueueProposalCard({ proposal, planRevision, plan, label, surface
   const [preview, setPreview] = useState<{ answer: QueuePreview; revision: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const ref = useRef<HTMLDivElement | null>(null);
   const title = changeTitle(proposal.change, label);
-
-  // INB-FR-LFYP: a queue proposal row of the inbox focuses this card.
-  const focusVersion = useQueueProposalFocusVersion();
-  useEffect(() => {
-    if (requestedQueueProposal() !== proposal.id) return;
-    ref.current?.scrollIntoView?.({ block: "nearest" });
-    ref.current?.focus();
-    clearQueueProposalFocus(proposal.id);
-  }, [focusVersion, proposal.id]);
 
   // FFL-FR-ZZHR: a preview of an older plan is stale, so it goes and the card says so.
   const [seenRevision, setSeenRevision] = useState(planRevision);
@@ -103,8 +92,6 @@ export function QueueProposalCard({ proposal, planRevision, plan, label, surface
 
   return (
     <div
-      ref={ref}
-      tabIndex={-1}
       className="dds-question fac-qp"
       role="group"
       aria-label={`Queue proposal: ${title}`}

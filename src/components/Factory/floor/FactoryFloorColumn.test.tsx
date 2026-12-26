@@ -28,7 +28,6 @@ import { resetDiscussionColumns, factoryColumn } from "../../../state/discussion
 import { batchDecisionRequest, resetBatchDecisionForTest } from "../../../state/batchDecision";
 import { getDiscussionSession } from "../../../state/discussionSession";
 import { configureFactoryShell, resetFactoryTabsForTest, type FactoryShellRoutes } from "../../../state/factoryTabs";
-import { requestQueueProposalFocus, resetQueueProposalFocusForTest } from "../../../state/queueProposalFocus";
 import { resetToasts, visibleToasts } from "../../../state/toasts";
 import { projectAgent } from "../../../test/editorAgentsFixtures";
 import { factoryState, item, PLAN_DOC } from "../../../test/factoryFixtures";
@@ -57,7 +56,6 @@ beforeEach(() => {
   resetAgentRegistry();
   resetDiscussionColumns();
   resetFactoryTabsForTest();
-  resetQueueProposalFocusForTest();
   resetBatchDecisionForTest();
   resetToasts();
   logInfo.mockClear();
@@ -338,12 +336,5 @@ describe("the column of the Factory Floor", () => {
     view.rerender(floor({ text: "@foreman Plan T5 next.", nonce: 2 }));
     await waitFor(() => expect(calls("dispatch_agent_turn")).toHaveLength(1));
     expect(calls("dispatch_agent_turn")[0]).toMatchObject({ nickname: "foreman" });
-  });
-
-  it("INB-FR-LFYP: a request to focus a queue proposal focuses its card", async () => {
-    renderFloor();
-    const box = await card();
-    act(() => requestQueueProposalFocus("qp1"));
-    await waitFor(() => expect(box).toHaveFocus());
   });
 });

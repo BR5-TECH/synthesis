@@ -124,6 +124,8 @@
 
 /* DCR-FR-KDBG: the outline of a step. A new one is green, a changed one is
    blue, and one that went is red in the current diagram. */
+/* `CalmInline` sets the scale of its drawing. A canvas with no scale has 1. */
+:root { --calm-scale: 1; }
 [data-step-mark="new"] { --step-outline: var(--ok); }
 [data-step-mark="changed"] { --step-outline: var(--accent); }
 [data-step-mark="removed"] { --step-outline: var(--danger); }

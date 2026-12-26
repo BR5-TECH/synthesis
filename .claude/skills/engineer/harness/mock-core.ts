@@ -57,7 +57,8 @@ import { assistedWorkSeeds, setAssistanceStopped } from "./mock-assisted-work";
 import { installRunLogHooks, readCallDetail, readOutline, readRows, runLogRun, runLogSeeds } from "./mock-run-log";
 import { timelineActivitySeeds, timelineRunSeeds } from "./mock-run-timeline";
 import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./mock-factory-surfaces";
-import { conversationInvoke } from "./mock-conversation";
+import { conversationHits, conversationInvoke, recordDecision } from "./mock-conversation";
+import { acceptedRows } from "./mock-factory-go";
 import { factoryDecideInvoke } from "./mock-factory-decide";
 import { arrivingPlanProposal, mapDiscussionsInvoke, planProposalComments } from "./mock-map-discussions";
 import { CALM_TEMPLATES } from "../../../../src/calm/templates";
@@ -5506,32 +5507,6 @@ Object.defineProperty(globalThis, "__mockProjectConfigSaveRefusal", {
 });
 
 const searchHits = [
-  // SCH-FR-WAPP: two messages of the Dashboard conversation, newest first.
-  {
-    id: "fl-c4",
-    name: "",
-    path: "",
-    ordinal: 0,
-    group: "conversation",
-    matchKind: "content",
-    commentId: "fl-c4",
-    author: "Gerald",
-    at: "2026-12-24T10:04:00Z",
-    topic: "Refunds in parts",
-    snippet: "The library keeps each refund with its order, so a shop can refund in parts for up to 60 days.",
-  },
-  {
-    id: "fl-c1",
-    name: "",
-    path: "",
-    ordinal: 0,
-    group: "conversation",
-    matchKind: "content",
-    commentId: "fl-c1",
-    author: "You",
-    at: "2026-11-02T09:00:00Z",
-    snippet: "Why does the library publish the tree two times?",
-  },
   {
     id: "specifications/ui/LIB-library.md",
     name: "LIB-library.md",
@@ -9373,7 +9348,43 @@ const mockFailCommands = new Set(
 const mockEmptyCommands = new Set<string>();
 (globalThis as Record<string, unknown>).__mockEmptyCommands = mockEmptyCommands;
 
+/** The kind of the record of each decision command (CTL-FR-JIAA). */
+const DECISIONS: Record<string, [kind: string, words: string]> = {
+  answer_graduation_escalation: ["answer", "You answered"],
+  merge_factory_item: ["merge", "You merged"],
+  send_back_factory_item: ["send_back", "You sent back"],
+  restart_factory_item: ["restart", "You started again"],
+  discard_graduation_run: ["discard", "You discarded the run of"],
+  go_factory: ["go", "You gave the Go for"],
+  resume_factory: ["resume", "You resumed"],
+  decide_follow_up: ["follow_up", "You decided the follow-up"],
+  decide_queue_proposal: ["queue", "You decided the order of"],
+  accept_prompt_change_hunks: ["edits", "You accepted edits of"],
+  decline_prompt_change_proposal: ["edits", "You rejected edits of"],
+};
+
+/** CTL-FR-FCTC: a decision that names its card is recorded, and its item leaves the inbox. */
 export async function invoke(cmd: string, args?: Record<string, any>): Promise<any> {
+  const at = args?.decidedAt;
+  const row = at?.inboxId ? (await answer("list_factory_inbox")).find((i: any) => i.id === at.inboxId) : null;
+  const result = await answer(cmd, args);
+  const known = at && DECISIONS[cmd];
+  if (known) {
+    const path = cmd.includes("prompt_change") ? promptRow(String(args?.proposalId))?.path : null;
+    const name = path?.split("/").pop() ?? row?.title ?? "the plan";
+    if (row) acceptedRows.add(row.id);
+    recordDecision({
+      kind: known[0],
+      subject: { kind: path ? "file" : "item", ref: path ?? row?.itemId ?? null, name },
+      words: `${known[1]} ${name}`,
+      ...at,
+    });
+    fireBus("factory-inbox-changed", {});
+  }
+  return result;
+}
+
+async function answer(cmd: string, args?: Record<string, any>): Promise<any> {
   if (mockFailCommands.has(cmd)) throw harnessValue("mockFailCode") ?? "io_error";
   if (mockEmptyCommands.has(cmd)) return [];
   // OCW-FR-TRLG / OCW-FR-COLR: the discussions and the edit proposal of the
@@ -12814,8 +12825,9 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       const id = `search-${++searchSeq}`;
       setTimeout(() => {
         const fire = (globalThis as any).__fireBusEvent;
-        fire?.("search-results", { searchId: id, hits: searchHits });
-        fire?.("search-ended", { searchId: id, reason: "completed", total: searchHits.length });
+        const hits = [...conversationHits(String(a.query ?? "")), ...searchHits];
+        fire?.("search-results", { searchId: id, hits });
+        fire?.("search-ended", { searchId: id, reason: "completed", total: hits.length });
       }, 30);
       return id;
     }

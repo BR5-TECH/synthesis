@@ -199,6 +199,7 @@
 
 /* MMU-FR-AXXS: a memory line. It has the quiet look of an activity row, so it
    does not compete with a comment. */
+.memory-lines { display: flex; flex-direction: column; }
 .memory-line {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-1);
   padding: 1px var(--sp-3);

@@ -856,7 +856,7 @@ fn the_notification_centre_is_installed_first_in_setup() {
     // NTD-FR-DMYR: the delegate is in place before anything else in `setup`
     // runs, so a click that launched the application reaches it.
     let lib = include_str!("../lib.rs");
-    let setup = lib.find(".setup(|app| {").expect("lib.rs has a setup hook");
+    let setup = lib.find(".setup(move |app| {").expect("lib.rs has a setup hook");
     let first_statement = lib[setup..]
         .lines()
         .skip(1)

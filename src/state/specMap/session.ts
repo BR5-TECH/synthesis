@@ -447,7 +447,7 @@ export class SpecMapSessionStore {
   };
 
   /**
-   * MDL-FR-JIKK / DSH-FR-DFDW / NAW-FR-PHGO / SDL-FR-MCGI: show the Delivery
+   * MDL-FR-JIKK / NAW-FR-PHGO / SDL-FR-MCGI: show the Delivery
    * lens, with an item to select, reveal, and centre, or with none for null.
    */
   showDeliveryItem = (itemId: string | null): void => {

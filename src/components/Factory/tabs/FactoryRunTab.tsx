@@ -65,7 +65,7 @@ type RunTarget = Extract<FactoryTabTarget, { kind: "run" }>;
 export const CONTINUE_LINE = "The run continues from its checkpoint. Your answer is saved in the run record.";
 
 /**
- * INB-FR-XMNU: the foot bar of the run region is sticky and can be taller than
+ * DCC-FR-ZIOD: the foot bar of the run region is sticky and can be taller than
  * the scroll padding where its actions wrap. A row that ends under it is
  * scrolled up by the part that the foot covers.
  */
@@ -109,7 +109,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
 
   // FRT-FR-RMCU: an open focuses the tab on its view, also where the tab is open.
   const version = useTabViewVersion();
-  // INB-FR-XMNU: the note or the follow-up that an open asks to bring into view.
+  // DCC-FR-ZIOD: the note or the follow-up that an open asks to bring into view.
   const [entry, setEntry] = useState<string | null>(null);
   useEffect(() => {
     const view = takeTabView(tabId);
@@ -126,7 +126,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
   }, [selectedRunId]);
 
   const run = data.runs.get(selectedRunId) ?? null;
-  // INB-FR-XMNU: the entry comes into view, and takes the focus, once the
+  // DCC-FR-ZIOD: the entry comes into view, and takes the focus, once the
   // region shows it. A run that is not read yet keeps the request.
   const reread = useRef<string | null>(null);
   const [rereads, setRereads] = useState(0);

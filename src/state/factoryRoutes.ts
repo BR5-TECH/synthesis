@@ -1,7 +1,6 @@
 /**
- * The one route function of the Factory surfaces (`FRG-factory-region.md`
- * FRG-FR-SMQR, `INB-decision-inbox.md` INB-FR-MMGR, INB-FR-LFYP, INB-FR-XMNU,
- * `WQU-work-queue.md` WQU-FR-KKBS).
+ * The one route function of the Factory surfaces (`INB-decision-inbox.md`
+ * INB-FR-MMGR, INB-FR-LFYP, `WQU-work-queue.md` WQU-FR-KKBS).
  *
  * Each Factory surface names the place where the author decides, and this
  * module opens it. The HLD editor (`HLE-hld-editor.md`), the roadmap
@@ -22,9 +21,9 @@ export type FactoryRoute =
   | { kind: "hld_file"; path: string; gapFilter?: boolean }
   /**
    * FRT-factory-run-tab.md: the run tab, on its question, failure, or cost gate
-   * view. INB-FR-XMNU: `entry` names a note or a follow-up to bring into view.
+   * view.
    */
-  | { kind: "run"; runId: string | null; view: RunTabView; entry?: string }
+  | { kind: "run"; runId: string | null; view: RunTabView }
   /** RUN-runs.md: the Runs bottom panel. */
   | { kind: "runs_panel" }
   /** RMP-roadmap-proposal.md: the features of a milestone, or of a plan proposal. */
@@ -75,10 +74,9 @@ export interface FactoryRouteTargets {
   /** CRA-FR-TSGD: open the change request tab of the feature of an item, with the item selected. */
   openChangeRequest?: (itemId: string) => void;
   /**
-   * FRT-FR-RMCU: open the run tab of one run, on one view. INB-FR-XMNU: with
-   * the entry of a note or a follow-up in view, where one is named.
+   * FRT-FR-RMCU: open the run tab of one run, on one view.
    */
-  openRunTab?: (runId: string, view: RunTabView, entry?: string) => void;
+  openRunTab?: (runId: string, view: RunTabView) => void;
   /** BTD-FR-ZBAB: open the batch decision of some change requests. */
   openBatch?: (itemIds: string[]) => void;
   /** INB-FR-MMGR: open the Go window with a scope. */
@@ -103,8 +101,7 @@ export function routeFactory(route: FactoryRoute, targets: FactoryRouteTargets):
     case "run":
       // FRT-FR-RMCU: the run tab, on the view the route names.
       if (route.runId && targets.openRunTab) {
-        if (route.entry) targets.openRunTab(route.runId, route.view, route.entry);
-        else targets.openRunTab(route.runId, route.view);
+        targets.openRunTab(route.runId, route.view);
       } else if (route.runId) targets.openRun(route.runId);
       else targets.openRuns();
       return;
@@ -137,7 +134,7 @@ export function routeFactory(route: FactoryRoute, targets: FactoryRouteTargets):
       else targets.showPlanItem("itemId" in route.scope ? route.scope.itemId : null);
       return;
     case "reconcile":
-      // FRG-FR-SMQR / RCT-FR-TOFZ: the Reconcile tab.
+      // RCT-FR-TOFZ: the Reconcile tab.
       if (targets.openReconcile) targets.openReconcile();
       else targets.showPlanItem(null);
       return;

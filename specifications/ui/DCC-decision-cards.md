@@ -38,7 +38,7 @@ A decision in the Dashboard conversation is a card: the question, the facts that
 24. **DCC-FR-XVCS** Edits of several documents in one comment make one card. Its title counts the documents, its rows stand under the name of each document, and the next document opens in the side after the last edit of the one before is decided.
 25. **DCC-FR-BVEL** The line of accepted edits holds **Undo** while the file did not change since then (per `../core/PCP-prompt-change-proposals.md` PCP-FR-NTEQ). It takes back the last acceptance, and the card opens again. A refused undo says why.
 26. **DCC-FR-QUUO** The card of a **plan proposal** is the summary row and the review of `MPV-map-proposal-review.md`. A queue, a focus, and a run start proposal have the cards of `FFL-factory-floor.md`.
-27. **DCC-FR-ZIOD** The card of a **follow-up** states its title, its text, the run, and the recommendation. Its actions are **Accept** and **Dismiss**, which invoke `"decide follow up (run_id, follow_up_id, decision)"`.
+27. **DCC-FR-ZIOD** The card of a **follow-up** states its title, its text, the run, and the recommendation. The run opens with the follow-up in view. Its actions are **Accept** and **Dismiss**, which invoke `"decide follow up (run_id, follow_up_id, decision)"`.
 28. **DCC-FR-PVGX** A question set of the agent (per `DQA-discussion-question-answering.md`) for a topic that was open before adds the line `From` with the day of the topic, and the action **Not needed any more**, which invokes `"drop conversation topic (topic_id)"` and closes the set.
 29. **DCC-FR-DHZH** Each decision on a card logs its kind and its outcome through `LOG-logs.md`, with no name and no text.
 

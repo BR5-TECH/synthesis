@@ -1,6 +1,6 @@
 /**
- * The toasts of the actions of the Factory region (`FRG-factory-region.md`
- * FRG-FR-QOFK, `NTF-notifications.md` NTF-FR-TSRL): an Info toast for a
+ * The toasts of the actions of the Factory (`PRL-project-line.md`
+ * PRL-FR-QOFK, `NTF-notifications.md` NTF-FR-TSRL): an Info toast for a
  * success, an Error toast for a refusal.
  */
 import { logWarn } from "../logging";

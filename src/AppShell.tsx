@@ -309,20 +309,7 @@ export function AppShell(props: AppShellProps) {
           // direction is handled in `openNewArtifact` / `openNewFolder`.
           // Enforced in opening logic, not via listener coordination.
           setSearchOpen={(open) => {
-            if (open) {
-              s.setNewFileSeed(null);
-              s.setNewFolderSeed(null);
-              s.setNewTypedArtifactSeed(null);
-              s.closeProgressOverlay();
-              dismissTokenPicker();
-              dismissCommitWindow();
-              dismissRollbackWindow();
-              dismissPullRequestWindow();
-              dismissPullChoice();
-              dismissTabMenu();
-              dismissGraduationOverlays();
-              closeChromeDropdowns();
-            }
+            if (open) closeOtherOverlays();
             s.setSearchOpen(open);
           }}
           // STB-FR-12 / NAW-FR-01 / NFW-FR-01: the project switcher and
@@ -666,12 +653,9 @@ export function AppShell(props: AppShellProps) {
                 // blocked on token selection opens the same picker every other
                 // GitHub operation does, and resolves with whether one was chosen.
                 onOpenRun={(runId) => openGraduationRun(runId)}
-                // DSH-FR-12 / NAW-FR-03: the Dashboard's Active workstreams rows
-                // open an existing draft in a New Artifact tab, by id — so a
-                // draft renamed since the widget last read it is still the one
-                // that opens.
+                // NAW-FR-03: a draft opens by its id, also after a rename.
                 onOpenDraft={(draftId) => void s.openDraftById(draftId)}
-                // DSH-FR-DFDW / NAW-FR-PHGO / MDL-FR-JIKK: the Map tab on its
+                // NAW-FR-PHGO / MDL-FR-JIKK: the Map tab on its
                 // Delivery lens, with the item selected.
                 onShowDeliveryItem={s.showDeliveryItem}
                 // FLO-FR-NRBV: a Flow task's Create draft names the draft after

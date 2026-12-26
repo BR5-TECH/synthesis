@@ -1,11 +1,11 @@
 /**
  * The entry ids of the agent notes and the follow-ups of a run
- * (`../../../specifications/ui/INB-decision-inbox.md` INB-FR-XMNU,
+ * (`../../../specifications/ui/DCC-decision-cards.md` DCC-FR-ZIOD,
  * `../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-LKDU,
  * GRU-FR-HFOJ).
  *
- * The run region marks each row with its entry id, and a route of the
- * decision inbox names the entry id that the run tab brings into view.
+ * The run region marks each row with its entry id, and the card of a
+ * follow-up names the entry id that the run tab brings into view.
  */
 
 /** The entry id of one agent note. */

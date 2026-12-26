@@ -1,5 +1,5 @@
 /**
- * The panels' own state, the dashboard's readings, and what reports progress.
+ * The panels' own state, and what reports progress.
  *
  * One part of the typed wrappers over the backend's `#[tauri::command]` set;
  * `./index.ts` carries the whole rule these files are written under.
@@ -16,47 +16,7 @@ import type {
   Operation,
   ProjectConfig,
   ProjectConfigPatch,
-  ActiveDraftItem,
-  AgentRunItem,
-  PendingGitActivity,
-  RecentlyEditedArtifact,
 } from "../types";
-
-// --- Dashboard widget loaders (dashboard.rs) ------------------------------
-//
-// Every loader applies its own five-item limit (PST-FR-31..34), so this surface
-// renders what it is given and two surfaces cannot disagree about what "the five
-// most recent" means. None of them throws for an absent or empty project: an
-// empty return is what hides a widget (DSH-FR-04).
-
-/**
- * DSH-FR-09 / PST-FR-31: the five artifacts whose primary source files were
- * modified most recently, most-recent first. There is no recently-edited MRU
- * behind it — the order is the filesystem's (PSS-FR-12).
- */
-export const listRecentlyEditedArtifacts = () =>
-  invoke<RecentlyEditedArtifact[]>("list_recently_edited_artifacts");
-
-/**
- * DSH-FR-11 / PST-FR-32: the five `active` drafts whose prompt files were
- * written most recently. An archived or graduated draft never appears.
- */
-export const listActiveDrafts = () =>
-  invoke<ActiveDraftItem[]>("list_active_drafts");
-
-/**
- * DSH-FR-13 / PST-FR-33: the five most recently updated graduation runs, runs
- * still `queued` among them.
- */
-export const listRecentAgentRuns = () =>
-  invoke<AgentRunItem[]>("list_recent_agent_runs");
-
-/**
- * DSH-FR-14 / PST-FR-34: the four counts describing what the project has
- * pending in Git. Reaches no network — both commit counts come from local refs.
- */
-export const listPendingGitActivity = () =>
-  invoke<PendingGitActivity>("list_pending_git_activity");
 
 // --- Progress reporting (progress.rs) -------------------------------------
 

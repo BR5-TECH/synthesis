@@ -856,7 +856,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     // SMP-FR-HZRA / LIB-FR-SJDC: the Map tab, and the Project panel's file
     // clicks, which reach the map while it is the active tab.
     openSpecMap,
-    // MDL-FR-JIKK / DSH-FR-DFDW / NAW-FR-PHGO: the Map tab on its Delivery lens.
+    // MDL-FR-JIKK / NAW-FR-PHGO: the Map tab on its Delivery lens.
     showDeliveryItem,
     activateLibraryFile,
     // DPN-FR-CDFO / TAB-FR-KUIN: the viewer tabs of the Documents collection.

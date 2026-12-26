@@ -183,7 +183,7 @@ function OpenColumn({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [postNonce]);
 
-  // HLE-FR-TVLF / FFL-FR-VDUV: a request that another surface left for this
+  // HLE-FR-TVLF: a request that another surface left for this
   // column. It waits until the discussion of the target is known, so it goes
   // into the thread that the column shows and opens no second one.
   const postVersion = useFactoryPostVersion();

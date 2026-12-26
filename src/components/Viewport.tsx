@@ -69,17 +69,13 @@ interface ViewportProps {
    * token chosen, which is the shell's picker rather than a tab's.
    */
   /**
-   * NAW-FR-BJQX: open the run a locked draft's tab names — and the route the
-   * Dashboard's agent-activity rows take (DSH-FR-06, DSH-FR-07).
+   * NAW-FR-BJQX: open the run that the tab of a locked draft names.
    */
   onOpenRun: (runId: string) => void;
-  /**
-   * DSH-FR-12 / NAW-FR-03: open an existing draft in a New Artifact tab, by id.
-   * The Dashboard's Active workstreams rows are the only caller here.
-   */
+  /** NAW-FR-03: open an existing draft in a New Artifact tab, by its id. */
   onOpenDraft: (draftId: string) => void;
   /**
-   * DSH-FR-DFDW: open the Map tab on its Delivery lens, with one milestone
+   * MDL-FR-JIKK: open the Map tab on its Delivery lens, with one milestone
    * selected, or with none for null (per MDL-FR-JIKK).
    */
   onShowDeliveryItem?: (itemId: string | null) => void;
@@ -177,9 +173,9 @@ function ViewportSurface({
   draftsRevision,
   onGraduationStarted,
   onOpenRun,
-  onOpenDraft,
   onShowDeliveryItem,
   onCreateDraftForFlow,
+  onOpenDraft,
   onOpenDraftTab,
   onCloseTab,
   onDraftRenamed,

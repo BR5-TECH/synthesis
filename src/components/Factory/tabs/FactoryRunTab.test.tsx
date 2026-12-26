@@ -559,7 +559,7 @@ describe("an entry of the inbox", () => {
     ],
   };
 
-  it("INB-FR-XMNU: an open that names a note brings its row into view with the focus, and a later request moves it to a follow-up", async () => {
+  it("DCC-FR-ZIOD: an open that names a note brings its row into view with the focus, and a later request moves it to a follow-up", async () => {
     runs[1] = makeRun("r2", "working", NOTES as never);
     openRunTab("r2", "run", "note:n1");
     renderTab("r2");
@@ -582,7 +582,7 @@ describe("an entry of the inbox", () => {
     expect(elsewhere).toHaveFocus();
   });
 
-  it("INB-FR-XMNU: a tab that holds an older read reads the run once more, and the new entry takes the focus", async () => {
+  it("DCC-FR-ZIOD: a tab that holds an older read reads the run once more, and the new entry takes the focus", async () => {
     renderTab("r2");
     await screen.findByTestId("frt-region");
     // The note comes after the tab read the run, with no run event.
@@ -592,7 +592,7 @@ describe("an entry of the inbox", () => {
     await waitFor(() => expect(note).toHaveFocus());
   });
 
-  it("INB-FR-XMNU: an entry that the run does not hold after one more read ends the request, so a later read that adds it takes no focus", async () => {
+  it("DCC-FR-ZIOD: an entry that the run does not hold after one more read ends the request, so a later read that adds it takes no focus", async () => {
     openRunTab("r2", "run", "note:n1");
     renderTab("r2");
     await screen.findByTestId("frt-region");

@@ -32,7 +32,6 @@ import type {
   NewChangeProposalsChangedPayload,
   Discussion,
   PendingQuestionSet,
-  DashboardRefreshFailedPayload,
   DocumentsSnapshot,
   ExportProgress,
   ExportRequest,
@@ -259,23 +258,6 @@ export const onMcpServerStatusChanged = (
 /** DRS-FR-42: the content of one draft's prompt file changed on disk. */
 export const DRAFT_PROMPT_CHANGED = "draft-prompt-changed";
 
-// The Dashboard's four refresh channels and its failure channel (PST-FR-35,
-// PST-FR-36, PST-FR-37). None of them carries widget data: a consumer
-// re-invokes the loader the event names and renders what that call returns, so
-// what the Dashboard shows is what the loaders hold rather than what an emitter
-// believed.
-
-/** PST-FR-35: the Recently edited widget's data may have moved. */
-export const DASHBOARD_RECENTLY_EDITED_CHANGED = "dashboard-recently-edited-changed";
-/** PST-FR-35: the Active workstreams widget's data may have moved. */
-export const DASHBOARD_ACTIVE_DRAFTS_CHANGED = "dashboard-active-drafts-changed";
-/** PST-FR-35 / PST-FR-36: the agent-activity widget's data may have moved. */
-export const DASHBOARD_AGENT_ACTIVITY_CHANGED = "dashboard-agent-activity-changed";
-/** PST-FR-35 / PST-FR-36: the Pending Git widget's data may have moved. */
-export const DASHBOARD_PENDING_GIT_CHANGED = "dashboard-pending-git-changed";
-/** PST-FR-37: a background refresh of one widget could not be completed. */
-export const DASHBOARD_REFRESH_FAILED = "dashboard-refresh-failed";
-
 /** GRD-FR-EFAU: the set of graduation runs, or a run's position, changed. */
 export const GRADUATION_QUEUE_CHANGED = "graduation-queue-changed";
 /** GRD-FR-EFAU: one graduation run's state or record changed. */
@@ -364,53 +346,6 @@ export const onDraftPromptChanged = (
   handler: (payload: DraftPromptChangedPayload) => void,
 ): Promise<UnlistenFn> =>
   listenProject<DraftPromptChangedPayload>(DRAFT_PROMPT_CHANGED, (ev) =>
-    handler(ev.payload),
-  );
-
-/**
- * DSH-FR-16 / PST-FR-35: the Recently edited widget's data may have moved — a
- * source file was written, by this application or by anything else, or the
- * project tree changed structurally. Carries no data: the consumer re-invokes
- * `list_recently_edited_artifacts` and renders what it returns.
- */
-export const onDashboardRecentlyEditedChanged = (
-  handler: () => void,
-): Promise<UnlistenFn> =>
-  listenProject(DASHBOARD_RECENTLY_EDITED_CHANGED, () => handler());
-
-/**
- * DSH-FR-16 / PST-FR-35: which drafts qualify for the Active workstreams
- * widget, how they are named, or how they order may have moved.
- */
-export const onDashboardActiveDraftsChanged = (
-  handler: () => void,
-): Promise<UnlistenFn> =>
-  listenProject(DASHBOARD_ACTIVE_DRAFTS_CHANGED, () => handler());
-
-/**
- * DSH-FR-15 / PST-FR-36: the backend's 5-minute timer refreshed the agent
- * activity reading. This surface starts no timer of its own and polls nothing.
- */
-export const onDashboardAgentActivityChanged = (
-  handler: () => void,
-): Promise<UnlistenFn> =>
-  listenProject(DASHBOARD_AGENT_ACTIVITY_CHANGED, () => handler());
-
-/** DSH-FR-15 / PST-FR-36: the same tick's Pending Git reading. */
-export const onDashboardPendingGitChanged = (
-  handler: () => void,
-): Promise<UnlistenFn> =>
-  listenProject(DASHBOARD_PENDING_GIT_CHANGED, () => handler());
-
-/**
- * DSH-FR-18 / PST-FR-37: a background refresh the author never asked for
- * failed. It names one widget and touches no other, which is how such a failure
- * reaches the author instead of ending in a log.
- */
-export const onDashboardRefreshFailed = (
-  handler: (payload: DashboardRefreshFailedPayload) => void,
-): Promise<UnlistenFn> =>
-  listenProject<DashboardRefreshFailedPayload>(DASHBOARD_REFRESH_FAILED, (ev) =>
     handler(ev.payload),
   );
 

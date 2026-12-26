@@ -63,7 +63,7 @@ export interface OpenActions {
   activateSearchHit: (hit: SearchHit) => void;
   openSpecMap: () => void;
   /**
-   * MDL-FR-JIKK / DSH-FR-DFDW / NAW-FR-PHGO: open the Map tab on its Delivery
+   * MDL-FR-JIKK / NAW-FR-PHGO: open the Map tab on its Delivery
    * lens, with an item to select, or with none for null.
    */
   showDeliveryItem: (itemId: string | null) => void;

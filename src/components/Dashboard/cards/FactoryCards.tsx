@@ -11,6 +11,9 @@ import * as api from "../../../api";
 import type { SideThing } from "../../../state/dashboardView";
 import { openGo } from "../../../state/batchDecision";
 import type { FactoryPlan } from "../../../state/factoryPlan";
+import { requestTabView } from "../../../state/factoryTabRequests";
+import { factoryTabId, runEntryRequestId } from "../../../state/factoryTabs";
+import { followUpEntryId } from "../../../state/graduation/runEntries";
 import type { FactoryState, GoPreview, GraduationRun, InboxItem } from "../../../types";
 import type { DecisionContext } from "../../../types/conversation";
 import { useCountdownClock } from "../../../hooks/useCountdownClock";
@@ -418,11 +421,16 @@ export function FollowUpCard({ item, at, state, plan, onShow, onDecided, onClose
   const runId = item.runId;
   const act = (decision: "accept" | "dismiss") =>
     void decide("follow_up", () => api.decideFollowUp(runId, id, decision, at), String);
+  // The run shows with this follow-up in view.
+  const openRun = () => {
+    requestTabView(runEntryRequestId(factoryTabId({ kind: "run", runId })), followUpEntryId(id));
+    onShow({ kind: "run", runId, view: "run" });
+  };
   return (
     <OpenCard
       title={entry.title}
       facts={[
-        ["From", <Link key="run" onClick={() => onShow({ kind: "run", runId, view: "run" })}>{item.itemId ? nameOf(plan, state, item.itemId) : "the run"}</Link>],
+        ["From", <Link key="run" onClick={openRun}>{item.itemId ? nameOf(plan, state, item.itemId) : "the run"}</Link>],
         ["Why", entry.reason],
         ["Recommended", item.recommendation ? `${item.recommendation.answer === "accept" ? "Accept" : "Dismiss"}. ${item.recommendation.reason}` : null],
       ]}

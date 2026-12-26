@@ -5,13 +5,6 @@
 // resolves to the same set and no import site moved.
 
 import { ArtifactType } from "./core";
-import { ArtifactKind } from "./diff";
-import { DraftStatus } from "./drafts";
-import { GraduationRunState } from "./graduation";
-import {
-  GraduationStageCondition,
-  GraduationVisualStage,
-} from "./graduationObservability";
 
 // ---------------------------------------------------------------------------
 // Search (SCC-search.md / SCH-search.md)
@@ -113,81 +106,6 @@ export interface SearchEndedPayload {
 }
 
 /**
- * DSH-FR-09 / PST-FR-31: one row of the Recently edited widget.
- *
- * Served from the project's current artifact records and the current state of
- * its filesystem, and from nothing this application remembers about what it has
- * saved — so an edit made by an external editor moves an artifact exactly as an
- * edit made in the Editor does.
- */
-export interface RecentlyEditedArtifact {
-  id: string;
-  name: string;
-  /** Never `text`: a file carrying no artifact type is not an artifact. */
-  kind: ArtifactKind;
-  /** RFC 3339 UTC — the primary source file's modification time, read at load. */
-  modifiedAt: string;
-}
-
-/**
- * DSH-FR-11 / PST-FR-32: one row of the Active workstreams widget — a draft.
- *
- * `name` and `status` are the draft's **stored** record (DRS-FR-03); only
- * `activityAt` comes from the filesystem, and it is the modification time of
- * the draft's one prompt file (DRS-FR-41).
- */
-export interface ActiveDraftItem {
-  draftId: string;
-  name: string;
-  /** Always `active`: the loader keeps no other status. */
-  status: DraftStatus;
-  activityAt: string;
-}
-
-/**
- * DSH-FR-13 / PST-FR-33: one row of the Last/current agent activity widget.
- *
- * A run the queue still holds in `queued` is listed like any other, so work
- * waiting to start is visible rather than absent.
- */
-export interface AgentRunItem {
-  runId: string;
-  draftId: string;
-  /** Absent for a run whose source draft no longer resolves. */
-  draftName?: string;
-  /** PST-FR-QHUA: the run's own title. Present only for a run with no draft. */
-  title?: string;
-  /** PST-FR-33: the work stream the run belongs to. */
-  streamId: string;
-  /** That stream's own name. */
-  streamName: string;
-  state: GraduationRunState;
-  stage: GraduationVisualStage;
-  stageCondition: GraduationStageCondition;
-  /**
-   * PST-FR-33: the run's index in **its own stream's** queue while it is
-   * `queued`; absent otherwise.
-   */
-  queuePosition?: number;
-  updatedAt: string;
-}
-
-/**
- * DSH-FR-14 / PST-FR-34: the four counts of the Pending Git activity widget.
- *
- * `null` means **unavailable**, not zero: the two commit counts on a branch
- * with no upstream, and all four for a project outside a Git repository. The
- * widget renders unavailable rather than `0`, because "level with the remote"
- * and "there is no remote to be level with" are different answers.
- */
-export interface PendingGitActivity {
-  modifiedArtifacts: number | null;
-  modifiedSourceFiles: number | null;
-  unpushedCommits: number | null;
-  fetchableCommits: number | null;
-}
-
-/**
  * DRS-FR-42: payload of `"draft prompt changed"` — the content of one draft's
  * prompt file changed on disk, whoever wrote it.
  */
@@ -197,18 +115,3 @@ export interface DraftPromptChangedPayload {
   promptActivityAt: string;
 }
 
-/** The widget a Dashboard refresh event names (PST-FR-37). */
-export type DashboardWidgetName =
-  | "recently_edited"
-  | "active_drafts"
-  | "agent_activity"
-  | "pending_git";
-
-/**
- * PST-FR-37: payload of `"dashboard refresh failed"` — a background refresh of
- * one widget could not be completed. It names one widget and touches no other.
- */
-export interface DashboardRefreshFailedPayload {
-  widget: DashboardWidgetName;
-  error: string;
-}

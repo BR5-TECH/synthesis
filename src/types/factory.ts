@@ -542,20 +542,6 @@ export interface FactorySelection {
   findingId?: string;
 }
 
-/** FDS-FR-NGPJ: one entry of the Sees list. */
-export interface FactorySeesEntry {
-  kind: string;
-  label: string;
-  ref: string | null;
-}
-
-/** FDS contract surface: `Sees`. */
-export interface FactorySees {
-  slot: "floor" | "planning" | "reconcile";
-  agent: { id: string; nickname: string } | null;
-  entries: FactorySeesEntry[];
-}
-
 /**
  * TAB-FR-RHHY: the subject of a Factory tab. Each kind is identified by its
  * subject alone, so a second open of the same subject focuses the open tab.

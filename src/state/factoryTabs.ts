@@ -156,7 +156,7 @@ export function factoryTabRoutes(
     openRoadmap: (itemId) => void openRoadmapProposal(itemId),
     openPlanFeature: (itemId) => openFactoryTab({ kind: "plan_feature", itemId }),
     openChangeRequest: (itemId) => void openChangeRequestTab(itemId),
-    openRunTab: (runId, view, entry) => openRunTab(runId, view, entry),
+    openRunTab: (runId, view) => openRunTab(runId, view),
     openBatch: (itemIds) => openBatchDecision(itemIds),
     openGo: (scope, name) => {
       if (scope.kind === "package") void openProposedGo(scope);
@@ -219,7 +219,7 @@ export async function openFeaturePlanning(featureId: string, text: string): Prom
 
 /**
  * FRT-FR-RMCU: open the run tab of one run, or focus the open one, on one view.
- * INB-FR-XMNU: an `entry` names a note or a follow-up that the tab brings into view.
+ * DCC-FR-ZIOD: an `entry` names a note or a follow-up that the tab brings into view.
  */
 export function openRunTab(runId: string, view: RunTabView = "run", entry?: string): void {
   const target: FactoryTabTarget = { kind: "run", runId };
@@ -229,7 +229,7 @@ export function openRunTab(runId: string, view: RunTabView = "run", entry?: stri
   openFactoryTab(target);
 }
 
-/** INB-FR-XMNU: the request id that carries the entry a run tab brings into view. */
+/** DCC-FR-ZIOD: the request id that carries the entry a run tab brings into view. */
 export function runEntryRequestId(tabId: string): string {
   return `${tabId}#entry`;
 }

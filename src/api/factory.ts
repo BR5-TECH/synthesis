@@ -19,8 +19,6 @@ import type {
   ChangeRequestRef,
   FactoryAutonomyScope,
   FactoryDiscussionTarget,
-  FactorySees,
-  FactorySelection,
   FactoryHold,
   FactoryItem,
   FactoryLevel,
@@ -214,12 +212,6 @@ export const loadTaskCoverage = () => invoke<TaskCoverage[]>("load_task_coverage
 /** FDS-FR-CNWP: `"open factory discussion (target)"`. */
 export const openFactoryDiscussion = (target: FactoryDiscussionTarget) =>
   invoke<Discussion>("open_factory_discussion", { target });
-
-/** FDS-FR-NGPJ: `"get factory discussion context (target, selection)"`. */
-export const getFactoryDiscussionContext = (
-  target: FactoryDiscussionTarget,
-  selection: FactorySelection,
-) => invoke<FactorySees>("get_factory_discussion_context", { target, selection });
 
 /**
  * GSD-FR-UQZH: `"add factory adhoc item (draft id, name, openspec change)"`. The

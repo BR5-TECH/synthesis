@@ -61,6 +61,11 @@ pub(super) fn key_input_of(tool: &str, arguments: &serde_json::Value) -> Option<
         .iter()
         .filter_map(|name| arguments.get(*name).and_then(serde_json::Value::as_str))
         .map(str::trim)
+        // The path that the tool made, which the Dashboard opens (DSH-FR-VJQK).
+        .map(|value| match tool == crate::tools::create_document::NAME {
+            true => value.trim_start_matches("./"),
+            false => value,
+        })
         .find(|value| !value.is_empty())
         // MEM-FR-ZSLS: the refused title of an entry goes into no record.
         .filter(|value| {
@@ -104,6 +109,7 @@ mod tests {
             ("search_documents", serde_json::json!({ "query": "docs" }), "docs"),
             ("search_skills", serde_json::json!({ "query": "skills" }), "skills"),
             ("read_file", serde_json::json!({ "path": "src/a.rs" }), "src/a.rs"),
+            ("create_document", serde_json::json!({ "path": "./docs/HLD.md" }), "docs/HLD.md"),
             ("measure_document", serde_json::json!({ "path": "doc.md" }), "doc.md"),
             ("measure_document", serde_json::json!({ "change_id": "d-1" }), "d-1"),
             ("measure_document", serde_json::json!({ "draft_id": "d-3" }), "d-3"),

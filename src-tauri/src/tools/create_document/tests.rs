@@ -10,6 +10,7 @@ use crate::tools::tests::block_on;
 fn project() -> Harness {
     let h = flow_harness();
     h.write("README.md", "# Shop\n");
+    h.write("src/main.rs", "fn main() {}\n");
     // TLC-FR-13: the tools answer from the mounted project.
     h.app.manage(crate::bm25_index::Bm25Indexer::default());
     h.app.state::<crate::bm25_index::Bm25Indexer>().mount(&h.root());
@@ -60,7 +61,13 @@ fn a_refused_call_changes_nothing() {
         ("../out.md", BAD_PATH),
         ("/etc/out.md", BAD_PATH),
         (".git/HLD.md", BAD_PATH),
-        (".synthesis/HLD.md", BAD_PATH),
+        (".GIT/hooks/post-commit", BAD_PATH),
+        (".git./hooks/post-commit", BAD_PATH),
+        (".git\\hooks\\post-commit", BAD_PATH),
+        ("vendor/lib/.Git/hooks/post-commit", BAD_PATH),
+        (".Synthesis/HLD.md", BAD_PATH),
+        ("docs/", BAD_PATH),
+        ("src", EXISTS),
     ] {
         let args = serde_json::json!({ "path": path, "content": "x", "hld": true });
         assert_eq!(create(&h, args).unwrap_err(), refusal, "{path:?}");

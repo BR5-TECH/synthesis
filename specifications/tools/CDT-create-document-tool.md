@@ -11,7 +11,7 @@ The tool an agent uses to make a document that the project does not have yet: a 
 2. **CDT-FR-GVTB** A call makes the file at `path` in the active worktree, with `content` as its text or empty, and makes each folder that is missing. The text gets the line endings of the project (per `../core/PSS-project-settings-storage.md` PSS-FR-17).
 3. **CDT-FR-LSHO** With `hld` true, the path goes to the end of the HLD files of the project (per `../core/HLI-hld-index.md` HLI-FR-MNWL), and the files that are HLD files already stay. Without it, a file that resolves to no type gets the type `doc` (per `../core/ASC-artifact-scanning.md` ASC-FR-05).
    - *Why:* the text tools can then edit the new document in the same turn.
-4. **CDT-FR-WNAY** The tool refuses a path where a file or a folder stands, and a path outside the project or in `.git` or `.synthesis`. A refusal and a failure leave no new file and change no file.
+4. **CDT-FR-WNAY** The tool refuses a path where a file or a folder stands, and a path outside the project, in `.synthesis`, or in a `.git` folder, in each spelling of these names that a file system accepts. A refusal and a failure leave no new file and change no file.
 5. **CDT-FR-RCUJ** A call does not end the turn, and it appends no comment. The agent tells the author the path in its answer.
 6. **CDT-FR-KVBD** The new file is not committed, and the tool runs no main branch write check (per `../core/GTC-git.md` GTC-FR-EMLM). The commit is an act of the author.
 7. **CDT-FR-YTPE** Each turn that has the plan-work set has the tool (per `../ai/CVL-conversation-loop.md` CVL-FR-HDQY). An advisor and a sub-agent do not get it.

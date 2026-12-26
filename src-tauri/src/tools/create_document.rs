@@ -101,10 +101,16 @@ pub struct CreateDocumentTool<R: tauri::Runtime> {
     buffer: &'static LogBuffer,
 }
 
-/// The folders that hold the data of Git and of the application, and no
-/// document of the project.
+/// CDT-FR-WNAY: a path of the project outside the folders that hold the data of
+/// Git and of the application. A file in `.git/hooks` runs at a commit of the
+/// author, so the name counts in each spelling that a file system takes for it,
+/// and in a nested repository too.
 fn is_document_path(path: &str) -> bool {
-    is_project_relative(path) && !matches!(path.split('/').next(), Some(".git" | ".synthesis"))
+    let is = |part: &str, name: &str| part.trim_end_matches(['.', ' ']).eq_ignore_ascii_case(name);
+    let mut parts = path.split(['/', '\\']);
+    is_project_relative(path)
+        && !parts.clone().any(|part| is(part, ".git"))
+        && !parts.next().is_some_and(|part| is(part, ".synthesis"))
 }
 
 /// CDT-FR-GVTB: make the file with its text. It fails where something stands at

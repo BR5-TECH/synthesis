@@ -45,6 +45,8 @@ export interface MemoryDraft {
 /** MEM-FR-HKGQ. */
 export interface MemoryEvent {
   id: string;
+  /** MEM-FR-OYKK: the identity of the agent whose memory changed. */
+  owner: string;
   scope: MemoryScope;
   at: string;
   change: "added" | "revised" | "superseded" | "retired" | "confirmed" | "erased";
@@ -65,6 +67,7 @@ export interface MemorySettings {
 
 /** `"agent memory changed"`. No discussion: the author changed it in Settings. */
 export interface MemoryChanged {
+  owner: string;
   scope: MemoryScope;
   discussionId: string | null;
 }

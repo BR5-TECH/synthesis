@@ -28,6 +28,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   ),
 }));
 
+import { resetLogBufferForTest } from "../logging";
 import { NewArtifactWorkspace, imageRefusal } from "./NewArtifactWorkspace";
 import { DraftSessionStore } from "../state/draftSessions";
 
@@ -134,6 +135,7 @@ function callsTo(name: string): unknown[][] {
 }
 
 beforeEach(() => {
+  resetLogBufferForTest();
   invokeMock.mockReset();
   listeners.clear();
   // The host is captured from whichever tab is mounted, so it has to be

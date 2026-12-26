@@ -15,6 +15,8 @@ Where the author sees and controls what the default agent remembers. A discussio
 4. **MMU-FR-PSDP** Activating the title of a line opens the Settings window on the memory section with that entry shown.
 5. **MMU-FR-GPZU** The lines come from `"list agent memory events"` when a discussion opens and again on `"agent memory changed"` for that discussion. A read that fails shows no line and no error.
 
+5. **MMU-FR-HUZG** Each operation and each section names the identity of the default agent (per `../core/AGR-agent-registry.md` AGR-FR-KILA), which `"load default agent"` gives. A change of the memory of another owner updates nothing here.
+
 ### In Settings
 6. **MMU-FR-FFHM** The section **Memory** of the Global group lists the entries about the author. The section **Project memory** of the Project group lists the entries of the open project. Each has a search field and a filter for the status, with `Active` as the default.
 7. **MMU-FR-ITIE** A row shows the kind, the title, the body, the date of the last confirmation, and the pin. It shows `Source changed` or `Source is gone` with the source where the entry has the mark `needs_check`, and says that the entry comes from a discussion where it does.
@@ -51,7 +53,7 @@ Where the author sees and controls what the default agent remembers. A discussio
 
 ## UI contract boundary
 - **Owned by the UI**: the memory lines, the two sections, their search and filter controls, and the confirmations.
-- **Delegated to backend (abstract)**: `"list agent memory"`, `"save agent memory entry"`, `"pin agent memory entry"`, `"erase agent memory"`, `"list agent memory events"`, `"undo agent memory change"`, `"load agent memory settings"`, `"save agent memory settings"`, and the event `"agent memory changed"`, all owned by `../core/MEM-agent-memory.md`.
+- **Delegated to backend (abstract)**: `"list agent memory"`, `"save agent memory entry"`, `"pin agent memory entry"`, `"erase agent memory"`, `"list agent memory events"`, `"undo agent memory change"`, `"load agent memory settings"`, `"save agent memory settings"`, and the event `"agent memory changed"`, all owned by `../core/MEM-agent-memory.md`; and `"load default agent"`, owned by `../core/AGR-agent-registry.md`.
 
 ## Non-functional requirements
 - A memory line uses the quiet text style of the activity rows, so that it does not compete with a comment.

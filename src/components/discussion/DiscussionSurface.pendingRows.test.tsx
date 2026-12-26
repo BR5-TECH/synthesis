@@ -16,6 +16,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import { invoke } from "@tauri-apps/api/core";
+import { resetLogBufferForTest } from "../../logging";
 import { DiscussionSurface, type DiscussionSurfaceProps } from "./DiscussionSurface";
 import { resetDiscussionFocus } from "../../state/discussionFocus";
 import {
@@ -30,6 +31,7 @@ import { artifactDiscussionOrigin } from "../../test/origins";
 const invokeMock = vi.mocked(invoke);
 
 beforeEach(() => {
+  resetLogBufferForTest();
   clearAllDiscussionSessions();
   clearQuestionSets();
   resetDiscussionFocus();

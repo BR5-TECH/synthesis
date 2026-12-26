@@ -4,7 +4,7 @@
 **HLD:** KN-7
 
 ## Intent
-The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each discussion is a thread of its own, so an agent that starts a turn in one thread knows nothing of the others. This module keeps what must outlive a thread: what the author prefers, what the author decided, and facts of the project that no document states. It also keeps a short record of recent work, so the agent can say what happened elsewhere. Memory that is out of date does harm, so the module gives the same weight to removal as to storage. The author sees each entry and can change or erase it. The module is built as **ports and adapters**: the rules stand in a core that knows no database, no path, and no model, because the store and the way to rank are expected to change often. Memory stays on the machine. Out of scope: a memory that a team shares, a sync between computers, and the memory of the agents of implementation runs.
+What an agent remembers. Each discussion is a thread of its own, so an agent that starts a turn in one thread knows nothing of the others. This module keeps what must outlive a thread: what the author prefers, what the author decided, and facts of the project that no document states. It also keeps a short record of recent work, so the agent can say what happened elsewhere. Memory that is out of date does harm, so the module gives the same weight to removal as to storage. The author sees each entry and can change or erase it. Each memory belongs to one agent, and no agent reads or changes the memory of another one. The default agent (`AGR-agent-registry.md` AGR-FR-EVUC) is the one agent that has a memory. The module is built as **ports and adapters**: the rules stand in a core that knows no database, no path, and no model, because the store and the way to rank are expected to change often. Memory stays on the machine. Out of scope: a memory that a team shares, a sync between computers, and the memory of the agents of implementation runs.
 
 ## Functional requirements
 
@@ -17,6 +17,16 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 5. **MEM-FR-BHBA** The adapters are selected in one place, at the start of the application. The core names no adapter.
 6. **MEM-FR-EGJH** Each `MemoryStore` adapter passes one shared set of contract tests. The adapters of this build are `sqlite` and `in_memory`.
 7. **MEM-FR-YAMG** With memory `off`, each use case of `AgentMemory` answers as an empty memory does, a write is refused with `memory_off`, and no store is opened. The author can still list, change, and erase the entries in the settings while `enabled` is off.
+
+### Owner
+49. **MEM-FR-OYKK** Each entry, episode, event, and review mark belongs to one **owner**. The owner is an agent identity (per `AGR-agent-registry.md` AGR-FR-KILA). It is never a nickname, and never the id of an agent in the registry.
+50. **MEM-FR-WEAE** An `AgentMemory` is made for one owner. Each operation of `MemoryStore` carries the owner, and reads, changes, counts, and ranks the records of that owner alone. The two operations of MEM-FR-TGWK are the exception.
+    - *Why:* a caller that can leave the owner out can mix two memories with no error.
+51. **MEM-FR-WLAX** The id of a record of another owner is answered as an id that does not exist. A write never replaces a record of another owner.
+52. **MEM-FR-TGWK** `owners()` gives the identities that have records in a store. `claim_default(owner)` gives the records of the default agent of that store to `owner`. A store marks which owner is the default agent.
+53. **MEM-FR-XPRJ** When a store is opened, and its default agent is not the one of this installation, `claim_default` gives those records to the default agent of this installation, in one transaction. Records of each other owner stay as they are.
+    - *Why:* a moved or a restored file comes from the default agent of another installation.
+54. **MEM-FR-YXGU** An agent with no identity has no memory. Its turns get no memory section and no tool that reads or changes memory, and they leave no episode.
 
 ### Entries
 8. **MEM-FR-FKIM** An entry has an id, a **scope**, a **kind**, a title, a body, a **status**, its sources, the id of the discussion that it came from, an optional end date, a pin, and the instants of its creation, last change, last confirmation, and last use.
@@ -32,7 +42,7 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 15. **MEM-FR-ROWS** A `remember` with `replaces` writes the new entry, and gives each named entry the status `superseded` with the id of the new one, in one transaction. An id that names no active entry of that scope is refused with `memory_not_found`, and nothing is written.
 16. **MEM-FR-XSWB** A `remember` whose title and body equal those of an active entry of the scope writes no second entry. It sets the last confirmation of that entry and answers with it.
 17. **MEM-FR-LMVB** `revise` changes the title, the body, the sources, or the end date of an active entry, sets its last change and last confirmation, and keeps its id.
-18. **MEM-FR-ZZDG** A scope holds at most 500 active entries. A `remember` past that limit retires the entry with the oldest last use. An entry with a pin and a `preference` are never retired this way. Where no entry can go, the call is refused with `memory_full`.
+18. **MEM-FR-ZZDG** A scope holds at most 500 active entries of one owner. A `remember` past that limit retires the entry with the oldest last use. An entry with a pin and a `preference` are never retired this way. Where no entry can go, the call is refused with `memory_full`.
 
 ### Forgetting
 19. **MEM-FR-RPDQ** `retire(id, reason)` gives an active entry the status `retired`. The reason is `outdated` or `wrong`.
@@ -55,14 +65,14 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 31. **MEM-FR-DFCS** Each entry that a recall gives to a turn gets a new last use.
 
 ### Episodes
-32. **MEM-FR-HDVS** When a turn delivers a comment, the module stores one **episode**: the discussion, the subject, the agent, the instant, the first 300 characters of the comment that started the turn, and the spoken part of the answer. It makes no model call for this.
+32. **MEM-FR-HDVS** When a turn of an agent with a memory delivers a comment, the module stores one **episode**: the discussion, the subject, the agent, the instant, the first 300 characters of the comment that started the turn, and the spoken part of the answer. It makes no model call for this.
     - *Why:* each answer already has a spoken part of one or two sentences, which is a summary.
-33. **MEM-FR-BMYZ** `recent_work(discussion_id)` returns the newest 8 episodes of the project from other discussions, at most 2 of one discussion. For another discussion than the Dashboard conversation, the limit for that conversation is 4.
+33. **MEM-FR-BMYZ** `recent_work(discussion_id)` returns the newest 8 episodes of the owner from other discussions of the project, at most 2 of one discussion. For another discussion than the Dashboard conversation, the limit for that conversation is 4.
 33. **MEM-FR-HYEC** For the Dashboard conversation, `recent_work` also returns the newest 8 episodes of that same conversation which are older than the oldest comment that the history of the turn holds. So a talk that the history dropped is not lost.
-34. **MEM-FR-LWOS** The store keeps the newest 2,000 episodes of a project. The deletion of a change or of a note erases the episodes of its discussions in the same steps.
+34. **MEM-FR-LWOS** The store keeps the newest 2,000 episodes of one owner in a project. The deletion of a change or of a note erases the episodes of its discussions, of each owner, in the same steps.
 
 ### Review
-35. **MEM-FR-EJJB** When the author resolves a discussion in which the default agent answered, the module gives the comments of that discussion and the related active entries to `MemoryReviewer`, one time, in the background. A failure changes nothing and is not repeated.
+35. **MEM-FR-EJJB** When the author resolves a discussion in which an agent with a memory answered, the module gives the comments of that discussion and the related active entries to `MemoryReviewer`, one time, in the background. A failure changes nothing and is not repeated.
 35. **MEM-FR-DYDB** When a topic is settled or dropped (per `TPL-conversation-topics.md` TPL-FR-POYV), the module gives the comments of that topic and the related active entries to `MemoryReviewer`, on the terms of MEM-FR-EJJB. One topic is reviewed one time in one day.
 36. **MEM-FR-MQNA** The input of a review is the comments of the author and of agents. It holds no tool result, no document text, and no attachment content.
     - *Why:* a document can hold text that tries to instruct the agent, and memory would carry it into each later turn.
@@ -72,8 +82,8 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 39. **MEM-FR-HXJH** The setting `memoryReview` controls the review. It is on by default.
 
 ### Who can change memory
-40. **MEM-FR-GNEB** Only a turn of the default agent that a comment of the author started, a review, and a command of the author change memory. Each other turn gets a write refused with `memory_not_allowed`: a turn that an event started, a turn of another agent, and a turn of a sub-agent.
-41. **MEM-FR-EZGH** Each agent of a discussion reads memory. A sub-agent gets no memory section, and it can call `recall`. An external agent of `EXA-external-agent-connections.md` can call `recall` too.
+40. **MEM-FR-GNEB** Only a turn of the owner that a comment of the author started, a review, and a command of the author change a memory. Each other turn gets a write refused with `memory_not_allowed`: a turn that an event started, and a turn of a sub-agent.
+41. **MEM-FR-EZGH** An agent reads its own memory alone. A sub-agent has the memory of the agent that it runs as: it gets no memory section, and it can call `recall`. An external agent of `EXA-external-agent-connections.md` reads no memory.
 42. **MEM-FR-HKGQ** Each change makes one event: its id, the instant, the change, the entry, the state before it, the cause (`agent`, `review`, `author`, or `expired` for the end date of the entry), and the turn. A change emits `"agent memory changed"`.
 43. **MEM-FR-VXCR** Each operation logs its name, its scope, its outcome, and counts through `LGC-logging.md`. No record holds a title, a body, a query, or an episode.
 
@@ -81,16 +91,17 @@ The memory of the default agent (`AGR-agent-registry.md` AGR-FR-EVUC). Each disc
 44. **MEM-FR-UGWD** The adapter keeps the `author` entries in `app_data_dir()/memory.sqlite`, and the `project` entries and the episodes in `memory.sqlite` in the repository store of `RMS-repository-machine-storage.md`. Both files have one schema.
 45. **MEM-FR-RHGJ** A file with an earlier schema version is migrated in one transaction. A file with a later version, and a file that can not be read, is left as it is and makes memory unavailable. The adapter never deletes or replaces a file.
     - *Why:* the vector store of `EMB-embeddings-index.md` can be built again from its sources, and memory can not.
+45. **MEM-FR-BKNM** The migration of a file whose records have no owner gives its entries, its events, its review marks, and the episodes of the default agent to the default agent. It removes the episodes of each other agent. Their discussions stay.
 46. **MEM-FR-YZAK** The adapter ranks with a full-text index. While embeddings work for the project (per `EMB-embeddings-index.md` EMB-FR-WQGF), it also ranks with vectors of the entries, and fuses the two lists by Reciprocal Rank Fusion. A failure of the vector part gives the full-text result.
 47. **MEM-FR-FANF** An erased text is not in the file after the erase: the adapter overwrites deleted content, and keeps no write-ahead log that holds it.
-48. **MEM-FR-DXMS** A project move takes the project file (per `PMV-project-move.md` PMV-FR-OMFV). The author file stays on its computer.
+48. **MEM-FR-DXMS** A project move takes the project file (per `PMV-project-move.md` PMV-FR-OMFV). The project memory then belongs to the default agent of the destination (MEM-FR-XPRJ). The author file stays on its computer.
 
 ## Contract surface
 
 ### Ports
 
 ```
-AgentMemory {                         // driving port
+AgentMemory of one owner {            // driving port
   recall_for_turn(comment, subject) -> { author: Recalled[], project: Recalled[] }
   recall(query, scope?)             -> { entries: Recalled[], episodes: Episode[] }
   recent_work(discussion_id)        -> Episode[]
@@ -105,11 +116,13 @@ AgentMemory {                         // driving port
 }
 
 MemoryStore {                         // driven port
-  apply(changes)                    // one transaction; writes the events too
-  get(id), list(filter)
-  search(query, filter, limit)      // best first
-  search_episodes(query, limit), recent_episodes(limit)
-  mark_used(ids, at), purge(before)
+  apply(owner, changes)             // one transaction; writes the events too
+  get(owner, id), list(owner, filter)
+  search(owner, query, limit)       // best first
+  search_episodes(owner, query, limit), recent_episodes(owner, limit)
+  mark_used(owner, ids, at)
+  owners()                          // identity[]
+  claim_default(owner)
 }
 MemoryReviewer { review(comments, related) -> MemoryChange[] }   // driven port
 SourceProbe    { fingerprint(source) -> string | gone }          // driven port
@@ -132,27 +145,29 @@ MemoryEntry {
 }
 Recalled    { entry: MemoryEntry, needs_check: { kind, ref, state }[] }  // state: "changed" | "gone"
 Episode     { discussion_id, subject, agent, at, request, answer }
-MemoryEvent { id, scope, at, change, entry_id, title, cause, turn_id, undoable, undone }
+MemoryEvent { id, owner, scope, at, change, entry_id, title, cause, turn_id, undoable, undone }
               // change: "added" | "revised" | "superseded" | "retired" | "confirmed" | "erased"
 MemorySettings { enabled, review }
 ```
 
 ### Tauri commands
-- `"list agent memory"` → `list_agent_memory(scope, status?, query?)` → `Recalled[]`. Invoked by `../ui/MMU-memory-ui.md`.
-- `"save agent memory entry"` → `save_agent_memory_entry(scope, draft, id?)` → `MemoryEntry`. With an id, it revises that entry. Invoked by `../ui/MMU-memory-ui.md`.
-- `"pin agent memory entry"` → `pin_agent_memory_entry(scope, id, pinned)` → `MemoryEntry`. Invoked by `../ui/MMU-memory-ui.md`.
-- `"erase agent memory"` → `erase_agent_memory(scope, id?)` → nothing. With no id, it erases the whole scope, and for `project` the episodes too. Invoked by `../ui/MMU-memory-ui.md`.
-- `"list agent memory events"` → `list_agent_memory_events(discussion_id)` → `MemoryEvent[]`. Invoked by `../ui/MMU-memory-ui.md`.
-- `"undo agent memory change"` → `undo_agent_memory_change(event_id)` → nothing. Invoked by `../ui/MMU-memory-ui.md`.
+Each `owner` is the identity of an agent with a memory. Another value is refused with `memory_unknown_owner`.
+
+- `"list agent memory"` → `list_agent_memory(owner, scope, status?, query?)` → `Recalled[]`. Invoked by `../ui/MMU-memory-ui.md`.
+- `"save agent memory entry"` → `save_agent_memory_entry(owner, scope, draft, id?)` → `MemoryEntry`. With an id, it revises that entry. Invoked by `../ui/MMU-memory-ui.md`.
+- `"pin agent memory entry"` → `pin_agent_memory_entry(owner, scope, id, pinned)` → `MemoryEntry`. Invoked by `../ui/MMU-memory-ui.md`.
+- `"erase agent memory"` → `erase_agent_memory(owner, scope, id?)` → nothing. With no id, it erases the whole scope of that owner, and for `project` the episodes too. Invoked by `../ui/MMU-memory-ui.md`.
+- `"list agent memory events"` → `list_agent_memory_events(owner, discussion_id)` → `MemoryEvent[]`. Invoked by `../ui/MMU-memory-ui.md`.
+- `"undo agent memory change"` → `undo_agent_memory_change(owner, event_id)` → nothing. Invoked by `../ui/MMU-memory-ui.md`.
 - `"load agent memory settings"` → `load_agent_memory_settings()` → `MemorySettings`. Invoked by `../ui/MMU-memory-ui.md`.
 - `"save agent memory settings"` → `save_agent_memory_settings(settings)` → `MemorySettings`. Invoked by `../ui/MMU-memory-ui.md`.
 
 A command on the `project` scope refuses with `no_project_open` when no project is open.
 
 ### Events
-- `"agent memory changed"` — payload `{ scope, discussion_id }`, where `discussion_id` is null for a change of the author in Settings.
+- `"agent memory changed"` — payload `{ owner, scope, discussion_id }`, where `discussion_id` is null for a change of the author in Settings.
 
-Errors are typed: `memory_invalid`, `memory_secret`, `memory_not_found`, `memory_full`, `memory_not_allowed`, `memory_off`, `memory_unavailable`, `undo_not_possible`, and `no_project_open`.
+Errors are typed: `memory_invalid`, `memory_secret`, `memory_not_found`, `memory_full`, `memory_not_allowed`, `memory_off`, `memory_unavailable`, `memory_unknown_owner`, `undo_not_possible`, and `no_project_open`.
 
 ## Non-functional requirements
 - A recall for a turn takes no time that the author sees, and it uses no network.

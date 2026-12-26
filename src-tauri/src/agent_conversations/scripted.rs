@@ -335,6 +335,7 @@ fn template_segments(template: &str) -> Vec<&str> {
         AGENT_INSTRUCTIONS_PLACEHOLDER,
         SPOKEN_LANGUAGE_PLACEHOLDER,
         TOPICS_PLACEHOLDER,
+        MEMORY_PLACEHOLDER,
     ];
     while !pending.is_empty() {
         let Some((at, index)) = pending

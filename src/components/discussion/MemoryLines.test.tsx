@@ -18,13 +18,14 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import { AGENT_MEMORY_CHANGED } from "../../api";
 import { resetLogBufferForTest } from "../../logging";
-import { otherCommand } from "../../test/invokeMocks";
+import { MEMORY_OWNER, otherCommand } from "../../test/invokeMocks";
 import type { Comment, Discussion, MemoryEvent, ProjectAgent } from "../../types";
 import { DiscussionSurface } from "./DiscussionSurface";
 import { placeEvents, useMemoryLines } from "./MemoryLines";
 
 const event = (id: string, at: string, over: Partial<MemoryEvent> = {}): MemoryEvent => ({
   id,
+  owner: MEMORY_OWNER,
   scope: "project",
   at: `2026-01-01T00:00:${at}Z`,
   change: "added",
@@ -121,6 +122,7 @@ describe("the memory lines", () => {
     undoRefusal = null;
     fireEvent.click(screen.getByRole("button", { name: "Undo: Remembered Title a" }));
     expect(await screen.findByText("Undone")).toBeInTheDocument();
+    expect(invokeMock).toHaveBeenCalledWith("undo_agent_memory_change", { owner: MEMORY_OWNER, eventId: "a" });
     expect(screen.getAllByTestId("memory-line")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
   });
@@ -171,23 +173,24 @@ describe("the memory lines", () => {
     );
   });
 
-  it("MMU-FR-GPZU: a change of this discussion is read again, and one of another is not", async () => {
+  it("MMU-FR-GPZU, MMU-FR-HUZG: a change of this discussion is read again, and one of another discussion or of another memory is not", async () => {
     render(<Lines />);
     await vi.waitFor(() => expect(listeners.get(AGENT_MEMORY_CHANGED)).toHaveLength(1));
     await vi.waitFor(() =>
-      expect(invokeMock).toHaveBeenCalledWith("list_agent_memory_events", { discussionId: "d1" }),
+      expect(invokeMock).toHaveBeenCalledWith("list_agent_memory_events", { owner: MEMORY_OWNER, discussionId: "d1" }),
     );
     const reads = () =>
       invokeMock.mock.calls.filter(([cmd]) => cmd === "list_agent_memory_events").length;
     const before = reads();
     events = [event("a", "03")];
-    const send = (discussionId: string) =>
+    const send = (discussionId: string, owner = MEMORY_OWNER) =>
       act(async () => {
         for (const cb of listeners.get(AGENT_MEMORY_CHANGED) ?? []) {
-          cb({ payload: { scope: "project", discussionId } });
+          cb({ payload: { owner, scope: "project", discussionId } });
         }
       });
     await send("other");
+    await send("d1", "22222222-2222-4222-8222-222222222222");
     expect(reads()).toBe(before);
     await send("d1");
     expect(await screen.findByText("Title a")).toBeInTheDocument();

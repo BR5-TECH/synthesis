@@ -15,7 +15,7 @@ use crate::tools as t;
 use crate::tools::external_discussions as xdt;
 
 /// EXA contract surface: the read tools.
-pub const READ: [&str; 29] = [
+pub const READ: [&str; 28] = [
     t::spec_search::NAME,
     t::file_read::NAME,
     t::draft_search::NAME,
@@ -44,7 +44,6 @@ pub const READ: [&str; 29] = [
     t::openspec_list_specs::NAME,
     t::openspec_read_spec::NAME,
     t::openspec_list_changes::NAME,
-    t::memory_tools::RECALL,
 ];
 
 /// EXA contract surface: the actions of the Maintainer, on the terms of
@@ -127,10 +126,6 @@ fn unknown_discussion() -> ToolExecutionError {
 
 /// EXA-FR-UBSE.
 fn not_available(name: &str) -> ToolExecutionError {
-    if name == t::memory_tools::RECALL {
-        let off = "The memory of the application is off. Continue without it.";
-        return refusal(ToolErrorKind::PermissionDenied, false, off);
-    }
     let message = match t::openspec_list_specs::NAME == name
         || t::openspec_read_spec::NAME == name
         || t::openspec_list_changes::NAME == name

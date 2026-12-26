@@ -13,6 +13,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   emit: vi.fn(async () => {}),
 }));
 
+import { resetLogBufferForTest } from "../../logging";
 import { DiscussionSurface, type DiscussionSurfaceProps } from "./DiscussionSurface";
 import { resetDiscussionFocus, focusDiscussion, surfaceOwner } from "../../state/discussionFocus";
 import {
@@ -33,6 +34,7 @@ import {
 } from "../../test/origins";
 
 beforeEach(() => {
+  resetLogBufferForTest();
   clearAllDiscussionSessions();
   clearQuestionSets();
   resetDiscussionFocus();

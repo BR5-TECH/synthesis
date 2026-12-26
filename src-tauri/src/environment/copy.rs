@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 
 use crate::agent_protocols::ProtocolBackendRecord;
 use crate::agentic::{AgenticRecord, AuthMode};
+use crate::agents::default_agent::DefaultAgentRecord;
 use crate::agents::Agent;
 use crate::ai_api::AiApiRecord;
 use crate::compute::registry::{
@@ -51,7 +52,7 @@ pub struct Bundle {
     github_tokens: Vec<GithubTokenRecord>,
     github_apps: Vec<GithubAppRecord>,
     personal_agents: Vec<Agent>,
-    default_agent: Option<crate::agents::default_agent::DefaultAgentRecord>,
+    default_agent: Option<DefaultAgentRecord>,
     compute: Vec<ProviderRecord>,
     /// The document, history, and extracted text limits.
     limits: Option<(u8, u8, u32)>,
@@ -203,7 +204,12 @@ pub fn pack(
     bundle.compute = compute.unwrap_or_default();
     if wants(Group::PersonalAgents) {
         bundle.personal_agents = store.load_agent_registry()?;
-        bundle.default_agent = store.load_default_agent_record()?;
+        // AGR-FR-KILA: each installation has an identity of its own. A record that
+        // holds nothing else is no choice of the author.
+        let chosen = store.load_default_agent_record()?;
+        bundle.default_agent = chosen
+            .map(|record| DefaultAgentRecord { identity: String::new(), ..record })
+            .filter(|record| *record != DefaultAgentRecord::default());
     }
     if wants(Group::Limits) {
         bundle.limits = Some((
@@ -393,6 +399,32 @@ mod tests {
         let vault = Vault::new(Box::new(crate::secret_vault::test_support::FakeKeyring::default()));
         vault.mark_migrated();
         vault
+    }
+
+    // AGR-FR-KILA: the choices for the default agent arrive, and each side keeps its
+    // identity. An identity alone is no choice, so it replaces nothing.
+    #[test]
+    fn a_copy_of_the_default_agent_leaves_the_identity_of_each_side() {
+        let (laptop, host) = (GlobalSettingsStore::in_memory(), GlobalSettingsStore::in_memory());
+        let own = [&laptop, &host].map(|store| {
+            let identity = crate::agents::AgentIdentity::random();
+            store.save_default_agent_identity(&identity).unwrap();
+            Some(identity)
+        });
+        let titled = |title: &str| DefaultAgentRecord { title: title.into(), ..Default::default() };
+        host.save_default_agent_record(titled("Host")).unwrap();
+        let copy = || {
+            let vault = empty_vault();
+            let (bundle, _) = pack(&laptop, &vault, &[Group::PersonalAgents], false).unwrap();
+            assert!(bundle.default_agent.iter().all(|record| record.identity.is_empty()));
+            unpack(&host, &vault, bundle).unwrap();
+            host.load_default_agent_record().unwrap().unwrap().title
+        };
+        assert_eq!(copy(), "Host");
+        laptop.save_default_agent_record(titled("Laptop")).unwrap();
+        assert_eq!(copy(), "Laptop");
+        let kept = [&laptop, &host].map(|store| store.load_default_agent_identity().unwrap());
+        assert_eq!(kept, own);
     }
 
     // RNV-FR-COPY, CLH-FR-ZFCF: the chosen groups arrive with their secrets, what the

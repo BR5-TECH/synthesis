@@ -15,38 +15,71 @@ import type {
   MemoryStatus,
   RecalledEntry,
 } from "../types";
+import { loadDefaultAgent } from "./integrations";
 import { invoke } from "./invoke";
 
 /** MEM-FR-HKGQ. */
 export const AGENT_MEMORY_CHANGED = "agent-memory-changed";
 
+/** The owner of the last read, so a change of another memory is left out. */
+let shown: string | null = null;
+let asking: Promise<string> | null = null;
+
+/**
+ * MMU-FR-HUZG: the identity of the default agent, whose memory the interface
+ * shows. It is read each time, because a window can go to another computer, and
+ * calls that start together share one read.
+ */
+function memoryOwner(): Promise<string> {
+  asking ??= loadDefaultAgent()
+    .then(({ agent }) => {
+      // AGR-FR-EIQA: no identity can be read now, and so no memory.
+      if (!agent.identity) throw "memory_unavailable";
+      shown = agent.identity;
+      return shown;
+    })
+    .finally(() => {
+      asking = null;
+    });
+  return asking;
+}
+
 export const onAgentMemoryChanged = (
   handler: (change: MemoryChanged) => void,
 ): Promise<UnlistenFn> =>
-  listenProject<MemoryChanged>(AGENT_MEMORY_CHANGED, (ev) => handler(ev.payload));
+  listenProject<MemoryChanged>(AGENT_MEMORY_CHANGED, (ev) => {
+    if (shown === null || ev.payload.owner === shown) handler(ev.payload);
+  });
 
 /** The entries of a scope, the newest change first. No status gives each one. */
-export const listAgentMemory = (scope: MemoryScope, status: MemoryStatus | null, query: string) =>
-  invoke<RecalledEntry[]>("list_agent_memory", { scope, status, query });
+export const listAgentMemory = async (
+  scope: MemoryScope,
+  status: MemoryStatus | null,
+  query: string,
+) =>
+  invoke<RecalledEntry[]>("list_agent_memory", { owner: await memoryOwner(), scope, status, query });
 
 /** With an id, it changes that entry. */
-export const saveAgentMemoryEntry = (scope: MemoryScope, draft: MemoryDraft, id: string | null) =>
-  invoke<MemoryEntry>("save_agent_memory_entry", { scope, draft, id });
+export const saveAgentMemoryEntry = async (
+  scope: MemoryScope,
+  draft: MemoryDraft,
+  id: string | null,
+) => invoke<MemoryEntry>("save_agent_memory_entry", { owner: await memoryOwner(), scope, draft, id });
 
-export const pinAgentMemoryEntry = (scope: MemoryScope, id: string, pinned: boolean) =>
-  invoke<MemoryEntry>("pin_agent_memory_entry", { scope, id, pinned });
+export const pinAgentMemoryEntry = async (scope: MemoryScope, id: string, pinned: boolean) =>
+  invoke<MemoryEntry>("pin_agent_memory_entry", { owner: await memoryOwner(), scope, id, pinned });
 
-/** MEM-FR-RDYM: for good. With no id, the whole scope goes. */
-export const eraseAgentMemory = (scope: MemoryScope, id: string | null) =>
-  invoke<null>("erase_agent_memory", { scope, id });
+/** MEM-FR-RDYM: for good. With no id, the whole scope of the owner goes. */
+export const eraseAgentMemory = async (scope: MemoryScope, id: string | null) =>
+  invoke<null>("erase_agent_memory", { owner: await memoryOwner(), scope, id });
 
 /** What the turns and the reviews of one discussion changed, oldest first. */
-export const listAgentMemoryEvents = (discussionId: string) =>
-  invoke<MemoryEvent[]>("list_agent_memory_events", { discussionId });
+export const listAgentMemoryEvents = async (discussionId: string) =>
+  invoke<MemoryEvent[]>("list_agent_memory_events", { owner: await memoryOwner(), discussionId });
 
-/** MEM-FR-LLCU. */
-export const undoAgentMemoryChange = (eventId: string) =>
-  invoke<null>("undo_agent_memory_change", { eventId });
+/** MEM-FR-LLCU. The event names the memory that it changed. */
+export const undoAgentMemoryChange = (event: Pick<MemoryEvent, "id" | "owner">) =>
+  invoke<null>("undo_agent_memory_change", { owner: event.owner, eventId: event.id });
 
 export const loadAgentMemorySettings = () =>
   invoke<MemorySettings>("load_agent_memory_settings");
@@ -60,6 +93,7 @@ const REASONS: Record<string, string> = {
   memory_not_found: "This entry is not in the memory any more.",
   memory_full: "The memory is full. Erase an entry first.",
   memory_off: "The memory is off.",
+  memory_unknown_owner: "This memory belongs to no agent of this computer.",
   memory_unavailable: "The memory file can not be read. The Logs panel says why.",
   undo_not_possible: "This can not be undone any more, because the entry changed later.",
   no_project_open: "No project is open.",

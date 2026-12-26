@@ -2,6 +2,8 @@
 
 use tauri::State;
 
+use crate::logging::{log_warn, Domain, BUFFER};
+
 use super::*;
 use crate::project_scope::context::JoinLogged as _;
 
@@ -80,15 +82,28 @@ pub fn list_project_agents<R: tauri::Runtime>(
 /// `"load default agent"`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn load_default_agent(
+pub fn load_default_agent<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<default_agent::DefaultAgent, String> {
-    default_agent::load_default_agent_impl(
-        &store,
-        &project.slot_key(),
-        open_worktree(&project).as_ref(),
-    )
+    let key = project.slot_key();
+    let mut loaded =
+        default_agent::load_default_agent_impl(&store, &key, open_worktree(&project).as_ref())?;
+    // AGR-FR-KILA: the first reader makes the identity. Without one, the memory
+    // can not be read now (AGR-FR-EIQA).
+    let identity = crate::agent_memory::default_identity(&app);
+    if let Err(reason) = &identity {
+        log_warn(
+            &app,
+            &BUFFER,
+            &[Domain::Backend],
+            "the default agent has no identity now, so its memory can not be read",
+            crate::log_fields! { "reason" => reason },
+        );
+    }
+    loaded.agent.identity = identity.ok();
+    Ok(loaded)
 }
 
 /// `"save project default model"` (AGR-FR-HTPR).

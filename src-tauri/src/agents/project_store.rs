@@ -88,6 +88,7 @@ fn agent_of(id: &str, file: AgentFile) -> Agent {
     Agent {
         card,
         id: id.to_string(),
+        identity: None,
         nickname: file.nickname,
         title: file.title,
         model_id: file.model_id,

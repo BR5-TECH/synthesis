@@ -12,6 +12,8 @@
 import { vi, type Mock } from "vitest";
 import { render } from "@testing-library/react";
 
+import { defaultAgentAnswer } from "./invokeMocks";
+
 import { OpenSpecChangeWorkspace } from "../components/OpenSpecChange";
 import { demoChange } from "../components/OpenSpecChange/fixtures";
 import { resetLogBufferForTest } from "../logging";
@@ -408,6 +410,8 @@ export function wireChangeBackend(invokeMock: Mock, b: ChangeBackend): void {
       // MMU-FR-GPZU: the memory events of a discussion.
       case "list_agent_memory_events":
         return [];
+      case "load_default_agent":
+        return defaultAgentAnswer();
       case "read_discussion_question_set":
         return b.questionSets[String(args.discussionId ?? "")] ?? null;
       case "submit_discussion_question_answers": {

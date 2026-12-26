@@ -5,9 +5,9 @@
 use super::*;
 use crate::agent_memory::core::{RecentOf, TurnMemory, Writer};
 use crate::agent_memory::model::{
-    ChangeKind, Episode, MemoryEvent, NeedsCheck, Recalled, SourceState,
+    AgentIdentity, ChangeKind, Episode, MemoryEvent, NeedsCheck, Recalled, SourceState,
 };
-use crate::agent_memory::{memory_of, AgentMemory};
+use crate::agent_memory::{default_identity, memory_identity, memory_of, AgentMemory};
 use crate::tools::memory_tools::{self, day, Binding};
 
 pub const TAG_MEMORY: &str = "memory";
@@ -166,6 +166,7 @@ pub(super) fn follow_history_start<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: Roots<'_>,
     origin: &ConversationOrigin,
+    agent: &Agent,
     start: usize,
     input: &mut Vec<InputSection>,
 ) {
@@ -177,7 +178,8 @@ pub(super) fn follow_history_start<R: tauri::Runtime>(
     else {
         return;
     };
-    let memory = memory_of(app, Some(&roots.owned()));
+    let Some(owner) = memory_identity(app, &agent.id) else { return };
+    let memory = memory_of(app, &owner, Some(&roots.owned()));
     // A read that fails leaves the section of the first read.
     let Ok(recent) = recent_work(&memory, roots, origin, Some(&from)) else { return };
     let body = recent_text(&recent);
@@ -217,29 +219,28 @@ pub(super) fn add_memory_sections<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: Roots<'_>,
     origin: &ConversationOrigin,
+    agent: &Agent,
     input: &mut Vec<InputSection>,
 ) {
+    use tauri::Manager;
     let Some(at) = input.iter().position(|s| s.tag == TAG_CURRENT_COMMENT) else { return };
-    if !crate::agent_memory::is_on(app) {
+    // MEM-FR-YXGU.
+    let store = app.state::<GlobalSettingsStore>();
+    if !crate::agent_memory::is_on(app) || !agents::default_agent::has_memory(&store, &agent.id) {
         return;
     }
-    let memory = memory_of(app, Some(&roots.owned()));
+    let owner = match default_identity(app) {
+        Ok(owner) => owner,
+        Err(reason) => return unreadable(app, origin, "memory_unavailable", &reason),
+    };
+    let memory = memory_of(app, &owner, Some(&roots.owned()));
     let subject = subject_text(roots, origin);
     let (known, error) = memory.recall_for_turn(&input[at].body, &subject);
     let history_from = oldest_kept(roots, origin, input);
     let recent = recent_work(&memory, roots, origin, history_from.as_deref());
     let buffer = app.project_store::<TurnRegistry>().buffer();
     if let Some(error) = error.as_ref().or(recent.as_ref().err()) {
-        logging::log_warn(
-            app,
-            buffer,
-            &[Domain::Ai],
-            "agent memory could not be read for a turn",
-            log_fields! {
-                "discussionId" => origin.discussion_id(), "code" => error.code(),
-                "reason" => error.reason(),
-            },
-        );
+        unreadable(app, origin, error.code(), error.reason());
     }
     let recent = recent.unwrap_or_default();
     logging::log_debug(
@@ -261,33 +262,56 @@ pub(super) fn add_memory_sections<R: tauri::Runtime>(
     }
 }
 
-/// MRT-FR-YTMG: the two tools that read, for each turn. `recall` is absent
-/// while memory is off.
+/// MEM-FR-YULJ.
+fn unreadable<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    origin: &ConversationOrigin,
+    code: &str,
+    reason: &str,
+) {
+    logging::log_warn(
+        app,
+        app.project_store::<TurnRegistry>().buffer(),
+        &[Domain::Ai],
+        "agent memory could not be read for a turn",
+        log_fields! {
+            "discussionId" => origin.discussion_id(), "code" => code, "reason" => reason,
+        },
+    );
+}
+
+/// MRT-FR-YTMG: the two tools that read. `recall` is absent for an agent with no
+/// memory, an external agent included (MEM-FR-EZGH), and while memory is off.
 pub(super) fn reading_tools<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: Roots<'_>,
     author: &Participant,
 ) -> Vec<rig::tool::DynamicTool> {
     let mut tools = Vec::new();
-    if crate::agent_memory::is_on(app) {
-        tools.push(recall_tool(app, roots));
+    let owner = match author {
+        Participant::Agent { agent_id, .. } => memory_identity(app, agent_id),
+        _ => None,
+    };
+    if let Some(owner) = owner.filter(|_| crate::agent_memory::is_on(app)) {
+        tools.push(recall_tool(app, roots, owner));
     }
     tools.push(crate::tools::external_discussions::read_tool(app, &roots.owned(), author));
     tools
 }
 
-pub(super) fn recall_tool<R: tauri::Runtime>(
+fn recall_tool<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: Roots<'_>,
+    owner: AgentIdentity,
 ) -> rig::tool::DynamicTool {
     let writer = Writer::turn(None, None, false);
     let (app, roots) = (app.clone(), roots.owned());
-    let binding = Binding { app, roots, writer, author_words: Box::new(Vec::new) };
+    let binding = Binding { app, roots, owner, writer, author_words: Box::new(Vec::new) };
     memory_tools::tools(binding, &[memory_tools::RECALL]).remove(0)
 }
 
-/// MRT-FR-YTMG, MEM-FR-GNEB: whether this turn may change memory: a turn of the
-/// default agent that answers a comment of the author itself.
+/// MRT-FR-YTMG, MEM-FR-GNEB: whether this turn may change its memory: a turn of
+/// an agent with a memory that answers a comment of the author itself.
 fn may_write<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: Roots<'_>,
@@ -298,7 +322,7 @@ fn may_write<R: tauri::Runtime>(
 ) -> bool {
     use tauri::Manager;
     let store = app.state::<GlobalSettingsStore>();
-    if !agents::default_agent::is_default_id(&store, &agent.id)
+    if !agents::default_agent::has_memory(&store, &agent.id)
         || matches!(role, Some(GroupRole::Advisor | GroupRole::Participant))
     {
         return false;
@@ -327,6 +351,7 @@ pub(super) fn insert_writing_tools<R: tauri::Runtime>(
     {
         return;
     }
+    let Some(owner) = memory_identity(app, &agent.id) else { return };
     let writer =
         Writer::turn(Some(turn.id.clone()), Some(origin.discussion_id().to_string()), true);
     // MRT-FR-CWBM: the comment that started the turn, and each later one of the
@@ -344,7 +369,7 @@ pub(super) fn insert_writing_tools<R: tauri::Runtime>(
         let own = discussion.comments.into_iter().skip(from);
         own.filter(|c| matches!(c.author, Participant::Human { .. })).map(|c| c.body).collect()
     });
-    let binding = Binding { app: app.clone(), roots: roots.owned(), writer, author_words };
+    let binding = Binding { app: app.clone(), roots: roots.owned(), owner, writer, author_words };
     let at = tools
         .iter()
         .position(|tool| tool.name().as_str().starts_with(crate::mcp::tool::NAME_PREFIX))
@@ -376,7 +401,8 @@ pub(super) fn note_episode<R: tauri::Runtime, E>(
     if !notes || !crate::agent_memory::is_on(app) {
         return;
     }
-    let memory = memory_of(app, Some(&plan.roots));
+    let Some(owner) = memory_identity(app, &plan.agent.id) else { return };
+    let memory = memory_of(app, &owner, Some(&plan.roots));
     let roots = plan.roots.borrowed();
     let Some(discussion) = resolve_origin(roots, &plan.origin) else { return };
     let mine = |c: &&comments::Comment| matches!(&c.author, Participant::Agent { agent_id, .. } if *agent_id == plan.agent.id);
@@ -427,7 +453,7 @@ pub(super) fn erased_something(
 }
 
 /// MEM-FR-EJJB: review a discussion that the author resolved, in the
-/// background, where the default agent answered in it.
+/// background, where an agent with a memory answered in it.
 pub(crate) fn review_in_background<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: OwnedRoots,
@@ -440,7 +466,7 @@ pub(crate) fn review_in_background<R: tauri::Runtime>(
     let store = app.try_state::<GlobalSettingsStore>()?;
     let answered = discussion.comments.iter().any(|c| {
         matches!(&c.author, Participant::Agent { agent_id, .. }
-            if agents::default_agent::is_default_id(&store, agent_id))
+            if agents::default_agent::has_memory(&store, agent_id))
     });
     if !answered {
         return None;
@@ -483,7 +509,12 @@ fn review_now<R: tauri::Runtime>(
     let discussion_id = discussion.id.as_str();
     let is_factory = matches!(discussion.target, comments::DiscussionTarget::Factory { .. });
     let spent_on = is_factory.then(|| discussion.id.clone());
-    let memory = crate::agent_memory::memory_for_review(app, roots, spent_on);
+    // The default agent is the one with a memory, and the one that names topics.
+    let owner = match default_identity(app) {
+        Ok(owner) => owner,
+        Err(reason) => return review_failed(app, discussion_id, "memory_unavailable", &reason),
+    };
+    let memory = crate::agent_memory::memory_for_review(app, &owner, roots, spent_on);
     // MEM-FR-MQNA: the comments alone, with no attachment and no material.
     let said: Vec<ReviewComment> = of
         .iter()
@@ -516,19 +547,25 @@ fn review_now<R: tauri::Runtime>(
             if changes > 0 {
                 // A review can change entries of both scopes.
                 for scope in [Scope::Author, Scope::Project] {
-                    emit_changed(app, scope, Some(discussion_id));
+                    emit_changed(app, &owner, scope, Some(discussion_id));
                 }
             }
         }
-        Err(error) => logging::log_warn(
-            app,
-            buffer,
-            &[Domain::Ai],
-            "the review of a discussion for the agent memory failed",
-            log_fields! {
-                "discussionId" => discussion_id, "code" => error.code(),
-                "reason" => error.reason(),
-            },
-        ),
+        Err(error) => review_failed(app, discussion_id, error.code(), error.reason()),
     }
+}
+
+fn review_failed<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    discussion_id: &str,
+    code: &str,
+    reason: &str,
+) {
+    logging::log_warn(
+        app,
+        app.project_store::<TurnRegistry>().buffer(),
+        &[Domain::Ai],
+        "the review of a discussion for the agent memory failed",
+        log_fields! { "discussionId" => discussion_id, "code" => code, "reason" => reason },
+    );
 }

@@ -129,7 +129,7 @@ fn the_external_set_is_the_stated_one_and_decides_nothing() {
         "list_hld_features list_specifications read_factory_brief read_factory_state read_factory_inbox",
         "read_factory_spend read_run_facts read_run_activity read_task_coverage",
         "list_plan_issues search_plan_issues read_plan_issue",
-        "list_plan_milestones list_openspec_specs read_openspec_spec list_openspec_changes recall",
+        "list_plan_milestones list_openspec_specs read_openspec_spec list_openspec_changes",
         "list_discussions read_discussion open_discussion post_comment",
         "message_run restart_run_turn hold_item create_document",
         "ask_user_comment ask_discussion_questions show_surface request_document_export",
@@ -154,8 +154,10 @@ fn the_external_set_is_the_stated_one_and_decides_nothing() {
             assert!(tool["inputSchema"]["properties"]["discussion_id"].is_object(), "{name}");
         }
     }
-    // EXA-FR-CWNA: a tool that is a part of a turn or of a run is not reachable.
-    for name in ["delegate_tasks", "ask_advisors", "escalate_to_user"] {
+    // EXA-FR-CWNA, MEM-FR-EZGH: a tool that is a part of a turn or of a run is not
+    // reachable, and no tool of the memory of an agent is.
+    let memory = ["recall", "remember", "confirm_memory", "forget"];
+    for name in ["delegate_tasks", "ask_advisors", "escalate_to_user"].into_iter().chain(memory) {
         assert!(w.call(name, json!({})).unwrap_err().contains("-32602"), "{name}");
     }
 }

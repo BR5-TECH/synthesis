@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { resetLogBufferForTest } from "../logging";
 import { Editor } from "./Editor";
 import { FlowCanvas, fileBinding } from "./Flow";
 import { DiffView } from "./DiffView";
@@ -218,6 +219,7 @@ const items = (menu: HTMLElement) =>
     .map((el) => el.textContent?.trim());
 
 beforeEach(() => {
+  resetLogBufferForTest();
   invokeMock.mockReset();
   listeners.clear();
   clearAllDiscussionSessions();

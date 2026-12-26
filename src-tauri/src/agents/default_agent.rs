@@ -24,6 +24,10 @@ pub struct DefaultAgentRecord {
     /// AGR-FR-GOFG: the id of the Personal agent that this record was made from.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub former_id: String,
+    /// AGR-FR-KILA: the owner of the memory. Empty until one is made, and a value
+    /// that is no identity reads as none, so it can not damage the store.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub identity: String,
     pub title: String,
     pub model_id: String,
     pub instructions: String,
@@ -69,6 +73,7 @@ pub fn take_from_personal(agents: &mut Vec<Agent>) -> Option<DefaultAgentRecord>
     let agent = agents.remove(index);
     Some(DefaultAgentRecord {
         former_id: agent.id,
+        identity: String::new(),
         title: agent.title,
         model_id: agent.model_id,
         instructions: agent.instructions,
@@ -85,6 +90,7 @@ pub fn take_from_personal(agents: &mut Vec<Agent>) -> Option<DefaultAgentRecord>
 fn agent_of(record: DefaultAgentRecord) -> Agent {
     Agent {
         id: DEFAULT_AGENT_ID.into(),
+        identity: AgentIdentity::parse(&record.identity),
         nickname: DEFAULT_AGENT_NICKNAME.into(),
         title: record.title,
         model_id: record.model_id,
@@ -185,6 +191,7 @@ pub(super) fn update_default_impl(
     let now = now_rfc3339();
     let record = DefaultAgentRecord {
         former_id: old.former_id,
+        identity: old.identity,
         title: normalise_title(&draft.title),
         model_id: draft.model_id.clone(),
         instructions: draft.instructions.clone(),
@@ -220,4 +227,10 @@ pub fn is_default_id(store: &GlobalSettingsStore, id: &str) -> bool {
             .ok()
             .flatten()
             .is_some_and(|r| !r.former_id.is_empty() && r.former_id == id)
+}
+
+/// MEM-FR-YXGU: whether the agent `id` has a memory. The default agent is the one
+/// that does.
+pub fn has_memory(store: &GlobalSettingsStore, id: &str) -> bool {
+    is_default_id(store, id)
 }

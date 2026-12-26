@@ -5,6 +5,15 @@ use crate::streams::StreamStore;
 impl Computer {
     /// Bring the records of `from` here. Gives what differs.
     fn take(&self, from: &Computer) -> Vec<Diverged> {
+        self.take_with(from, tauri::test::mock_app().handle())
+    }
+
+    /// [`Self::take`] with the application of this side.
+    fn take_with(
+        &self,
+        from: &Computer,
+        app: &tauri::AppHandle<tauri::test::MockRuntime>,
+    ) -> Vec<Diverged> {
         let contents = contents(&from.ground).unwrap();
         let unpacked = self.folder.path().canonicalize().unwrap().join("short/mv");
         let _ = std::fs::remove_dir_all(&unpacked);
@@ -21,8 +30,8 @@ impl Computer {
         if diverged.is_empty() {
             plan.apply(&self.ground, &unpacked, &contents).unwrap();
             let received = received(&self.ground, &unpacked, &names).unwrap();
-            note_move(&self.ground, "other", plan.agreed.clone(), received).unwrap();
-            note_move(&from.ground, "other", plan.agreed, sent).unwrap();
+            let agreed = note_arrival(app, &self.ground, "other", plan.agreed, received).unwrap();
+            note_move(&from.ground, "other", agreed, sent).unwrap();
         }
         diverged
     }
@@ -201,4 +210,79 @@ fn a_name_of_the_archive_stays_in_its_folder() {
     ] {
         assert_eq!(shelves.path(name).is_some(), good, "{name}");
     }
+}
+
+// PMV-FR-RDDA, MEM-FR-XPRJ, MEM-FR-DXMS: the memory of a project belongs to the
+// default agent of the computer where the project is, and a move back, or a second
+// one, finds no difference that nobody made.
+#[test]
+fn the_memory_goes_to_the_default_agent_of_the_destination() {
+    use crate::agent_memory::{core::Writer, memory_of, model as memory};
+    use crate::agent_memory::{default_identity, owners_in_project, MemoryHost, StoreChoice};
+    use tauri::Manager;
+    let place = |name: &str| {
+        let (app, author) = (tauri::test::mock_app(), tempfile::TempDir::new().unwrap());
+        app.manage(crate::global_settings::GlobalSettingsStore::in_memory());
+        app.manage(MemoryHost::for_test(StoreChoice::Sqlite, author.path()));
+        (computer(name), app, author)
+    };
+    let (laptop, on_laptop, _a) = place("shop");
+    let (host, on_host, _b) = place("shop-on-host");
+    let roots = |of: &Computer| {
+        let store = crate::fs::RootFs::for_root(Shelves::new(&of.ground).repository());
+        crate::agent_conversations::OwnedRoots::new(store.clone(), store)
+    };
+    let draft = memory::Draft {
+        kind: memory::Kind::Fact,
+        title: "Provider".into(),
+        body: "Adyen.".into(),
+        sources: Vec::new(),
+        expires_at: None,
+    };
+    std::fs::create_dir_all(Shelves::new(&laptop.ground).repository()).unwrap();
+    let own = default_identity(on_laptop.handle()).unwrap();
+    memory_of(on_laptop.handle(), &own, Some(&roots(&laptop)))
+        .remember(memory::Scope::Project, draft, &[], &[], &Writer::author())
+        .unwrap();
+
+    let owners = |app: &tauri::App<tauri::test::MockRuntime>, of: &Computer| {
+        let file = Shelves::new(&of.ground).repository().join("memory.sqlite");
+        let before = std::fs::read(&file).unwrap();
+        let owners = owners_in_project(app.handle(), &roots(of)).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), before, "the move gave it already");
+        assert_eq!(owners, [default_identity(app.handle()).unwrap()]);
+    };
+    let take = |to: &Computer, from: &Computer, app: &tauri::App<tauri::test::MockRuntime>| {
+        assert_eq!(to.take_with(from, app.handle()), []);
+        owners(app, to);
+    };
+    take(&host, &laptop, &on_host);
+    assert_ne!(default_identity(on_host.handle()), default_identity(on_laptop.handle()));
+    let known = |app: &tauri::App<tauri::test::MockRuntime>, of: &Computer| {
+        let own = default_identity(app.handle()).unwrap();
+        memory_of(app.handle(), &own, Some(&roots(of)))
+    };
+    // Opened for each use, because a move puts another file in its place.
+    let here = || known(&on_laptop, &laptop);
+    let entry = || here().list(memory::Scope::Project, None, None).unwrap().remove(0).entry;
+    // Nobody changed it: the way back, and the same way again.
+    take(&laptop, &host, &on_laptop);
+    take(&host, &laptop, &on_host);
+    // The laptop goes on, and the host did nothing: one time to the host, and one
+    // time while the laptop takes the project back.
+    here().pin(&entry().id, true).unwrap();
+    take(&host, &laptop, &on_host);
+    here().pin(&entry().id, false).unwrap();
+    take(&laptop, &host, &on_laptop);
+    assert!(!entry().pinned, "the newer version stays");
+    // The host goes on.
+    take(&host, &laptop, &on_host);
+    known(&on_host, &host).pin(&entry().id, true).unwrap();
+    take(&laptop, &host, &on_laptop);
+    assert!(entry().pinned);
+    // Both changed, and nothing is overwritten.
+    here().pin(&entry().id, false).unwrap();
+    known(&on_host, &host).pin(&entry().id, false).unwrap();
+    known(&on_host, &host).confirm(&entry().id, &Writer::author()).unwrap();
+    assert_eq!(laptop.take_with(&host, on_laptop.handle()).len(), 1);
 }

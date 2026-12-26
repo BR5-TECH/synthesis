@@ -1060,6 +1060,7 @@ sequenceDiagram
 - **KN-7 Memory.** The default agent remembers what must outlive a discussion: what the author prefers, what the author decided, and facts that no document states. It also knows the recent work in other discussions.
   - **Add and forget.** The agent adds an entry when the author asks for it, corrects it, or decides something that matters later. A new entry replaces the ones that it makes untrue. An entry whose source changed is checked before it is used, and an entry that is out of date is retired. "Forget this" erases an entry for good.
   - **Control.** A discussion shows each change of memory, with an undo. The settings show the whole memory. Memory stays on the machine.
+  - **One owner.** Each memory belongs to one agent, which a unique identity names and not its nickname. No agent reads the memory of another one. Gerald is the only agent with a memory, and an external harness reads none. A project that moves gives its memory to the Gerald of its new place.
   - **Modular.** Memory stands behind one contract, so another store or another way to rank can replace the one that is built in.
 
 **Architecture:** BM25 indexes, the embeddings index, the skills registry, the memory with its local store, the Documents collection, the MCP connections, and the MCP server of the application in the core.

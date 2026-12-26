@@ -24,6 +24,10 @@ const DRAFTS: &str = ".synthesis/drafts";
 /// How many commits a copy names to a host.
 const NEWEST: usize = 10_000;
 const DOCUMENTS: &str = "repository/comments/documents/";
+const MEMORY: &str = "repository/memory.sqlite";
+/// PMV-FR-RDDA: the key of the digest that [`MEMORY`] has on the destination, where
+/// it belongs to another default agent. No record has this name.
+const CLAIMED_MEMORY: &str = "repository/memory.sqlite of the destination";
 const LOCAL: &str = ".synthesis";
 /// The facts of a run that belong to the computer or to one CLI session there.
 const RUN_FACTS: [&[&str]; 4] =
@@ -566,6 +570,41 @@ fn digests_of(ground: &Ground, kind: Kind) -> Result<Digests, MoveError> {
         .collect())
 }
 
+/// The end of a move on the destination: the memory gets its owner, and then both
+/// sides note `agreed`, which this answers with.
+pub fn note_arrival<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    ground: &Ground,
+    peer: &str,
+    mut agreed: Digests,
+    logs: Digests,
+) -> Result<Digests, MoveError> {
+    settle_memory(app, ground, &mut agreed);
+    note_move(ground, peer, agreed.clone(), logs)?;
+    Ok(agreed)
+}
+
+/// PMV-FR-RDDA: the memory that came with the move goes to the default agent of
+/// this computer. The file then differs from the one of the source, and nobody
+/// changed it, so `agreed` holds both digests.
+fn settle_memory<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    ground: &Ground,
+    agreed: &mut Digests,
+) {
+    let shelves = Shelves::new(ground);
+    let digest = || shelves.neutral(MEMORY).map(|bytes| crate::fs::sha256_bytes(&bytes));
+    let arrived = digest();
+    // A file that changed here since the last move keeps its difference.
+    if arrived.is_none() || agreed.get(MEMORY) != arrived.as_ref() {
+        return;
+    }
+    crate::agent_memory::claim_moved(app, &shelves.repository());
+    if let Some(claimed) = digest().filter(|claimed| Some(claimed) != arrived.as_ref()) {
+        agreed.insert(CLAIMED_MEMORY.into(), claimed);
+    }
+}
+
 /// PMV-FR-HYBO: note what both sides have now.
 pub fn note_move(
     ground: &Ground,
@@ -601,7 +640,10 @@ pub fn only_here(ground: &Ground, copies: &[Copy]) -> Result<usize, MoveError> {
             let mut last = copy.peers.iter().filter_map(|peer| moves.get(peer));
             let came = |last: &LastMove| match kind {
                 Kind::Log => last.logs.get(name) == Some(digest),
-                _ => last.records.get(name) == Some(digest),
+                _ => {
+                    last.records.get(name) == Some(digest)
+                        || (name == MEMORY && last.records.get(CLAIMED_MEMORY) == Some(digest))
+                }
             };
             there == digest || last.any(came)
         })
@@ -664,7 +706,13 @@ pub fn plan(
         drafts_beside_git(&shelves.store(), &shelves.drafts()).into_iter().collect();
     let branch = Branch::of(&shelves, drafts);
     let mut all: BTreeSet<&String> = names.iter().collect();
-    all.extend(last.into_iter().flat_map(Digests::keys));
+    all.extend(last.into_iter().flat_map(Digests::keys).filter(|name| *name != CLAIMED_MEMORY));
+    // PMV-FR-RDDA: the two forms of the memory after the last move are one version.
+    let claimed = last.and_then(|last| Some((last.get(CLAIMED_MEMORY)?, last.get(MEMORY)?)));
+    let one_version = |name: &str, digest: String| match claimed {
+        Some((claimed, sent)) if name == MEMORY && *claimed == digest => sent.clone(),
+        _ => digest,
+    };
     let there: BTreeSet<&String> = names.iter().collect();
     let (mut acts, mut diverged, mut agreed) = (Vec::new(), Vec::new(), Digests::new());
     for name in all {
@@ -673,12 +721,12 @@ pub fn plan(
         let mine = match kind {
             // The lines decide, and not the digest.
             Kind::Log => shelves.path(name).filter(|p| ground.fs.is_file(p)).map(|_| "here".into()),
-            _ => shelves.neutral(name).map(digest),
+            _ => shelves.neutral(name).map(|bytes| one_version(name, digest(bytes))),
         };
         let theirs = match (there.contains(name), kind) {
             (false, _) => None,
             (true, Kind::Log) => Some("there".to_string()),
-            (true, _) => Some(digest(ground.fs.read_bytes(folder.join(name))?)),
+            (true, _) => Some(one_version(name, digest(ground.fs.read_bytes(folder.join(name))?))),
         };
         let mut before = last.and_then(|last| last.get(name)).cloned();
         let shared = name.strip_prefix("drafts/").filter(|file| !held.contains(*file));
@@ -702,6 +750,9 @@ pub fn plan(
             }
         }
         acts.push((name.clone(), act));
+    }
+    if let Some((claimed, _)) = claimed.filter(|(_, sent)| agreed.get(MEMORY) == Some(sent)) {
+        agreed.insert(CLAIMED_MEMORY.into(), claimed.clone());
     }
     diverged.dedup();
     Ok((Plan { acts, agreed }, diverged))

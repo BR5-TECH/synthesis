@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { resetLogBufferForTest } from "../logging";
 import { ActionControl } from "./ActionControl";
 import { DiffView } from "./DiffView";
 import { FlowCanvas, fileBinding } from "./Flow";
@@ -145,6 +146,7 @@ async function discuss(noun: string, text: string) {
 }
 
 beforeEach(() => {
+  resetLogBufferForTest();
   invokeMock.mockReset();
   clearAllDiscussionSessions();
   resetDiscussionFocus();

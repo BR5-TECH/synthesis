@@ -405,7 +405,7 @@ fn a_meta_turn_can_delegate_and_an_advisor_cannot() {
     assert!(seam.requests().iter().any(|r| r.instructions.contains(ADVISOR_MARK)));
 }
 
-fn agent_id_of(h: &Harness, nickname: &str) -> String {
+pub(super) fn agent_id_of(h: &Harness, nickname: &str) -> String {
     agents::list_project_agents_impl(&h.store(), PROJECT_KEY, &h.root())
         .expect("roster")
         .into_iter()
@@ -578,17 +578,20 @@ fn every_tool_of_a_delegating_turn_is_given_or_withheld() {
     );
     let handle = h.app.handle().clone();
     let unset = Arc::new(AtomicBool::new(false));
+    // MEM-FR-EZGH: the default agent, because no other one has `recall`.
+    let folder = tempfile::TempDir::new().unwrap();
+    let in_memory = crate::agent_memory::StoreChoice::InMemory;
+    h.app.manage(crate::agent_memory::MemoryHost::for_test(in_memory, folder.path()));
     let author = Participant::Agent {
-        agent_id: "a".into(),
-        handle: "arch".into(),
+        agent_id: agents::DEFAULT_AGENT_ID.into(),
+        handle: "Gerald".into(),
         model: None,
         title: None,
     };
     // The tools that a turn gets besides its set.
     let mut offered: BTreeSet<String> =
         ["ask_advisors".to_string(), "delegate_tasks".to_string()].into();
-    // MRT-FR-YTMG: and the ones that depend on the memory.
-    offered.insert(crate::tools::memory_tools::RECALL.to_string());
+    // MRT-FR-YTMG: and the ones that change the memory, which the dispatch adds.
     offered.extend(crate::tools::memory_tools::WRITING.map(str::to_string));
     for target in targets {
         let origin =

@@ -373,17 +373,12 @@ export function AppShell(props: AppShellProps) {
           // state with this one.
           onOpenAgentInSettings={(agentId, agentScope) => {
             // AGT-FR-FQLH: the row of the default agent opens its own section.
-            if (agentScope === "builtin") {
-              s.openSettings(formatSectionAddress("global", "gerald"));
-              return;
-            }
-            s.openSettings(
-              formatSectionAddress(
-                agentScope === "project" ? "project" : "global",
-                "agents",
-                agentId ?? NEW_AGENT_ITEM,
-              ),
-            );
+            const group = agentScope === "project" ? "project" : "global";
+            const address =
+              agentScope === "builtin"
+                ? formatSectionAddress("global", "gerald")
+                : formatSectionAddress(group, "agents", agentId ?? NEW_AGENT_ITEM);
+            s.openSettings(address);
           }}
           // AGT-FR-08: a project with no agent names where agents of the
           // project are described, which is the Project Agents section of the

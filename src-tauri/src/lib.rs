@@ -699,6 +699,8 @@ pub(crate) fn commands(
         agents::commands::create_agent,
         agents::commands::regenerate_agent_card,
         agents::commands::update_agent,
+        agents::commands::load_default_agent,
+        agents::commands::save_project_default_model,
         agents::commands::delete_agent,
         agent_conversations::dispatch_agent_turn,
         agent_conversations::dispatch_agent_group,

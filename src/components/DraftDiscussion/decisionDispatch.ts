@@ -16,7 +16,7 @@ import { originFor } from "../../state/discussionOrigin";
 import { loggableTurnFailure } from "../discussion/messages";
 import { refreshThread } from "../../state/conversationThreads";
 import { agentRoster } from "../agentTags";
-import { decisionTargets } from "../../state/activeAgents";
+import { decisionTargets, reachesByDefault } from "../../state/activeAgents";
 import type {
   ConversationOrigin,
   Discussion,
@@ -121,7 +121,12 @@ export async function dispatchDecision(
   // CTA-FR-UGBA: with the agent group switch on, one group dispatch, so the
   // turn can consult its advisors.
   dispatchComment(
-    { nicknames: targets, origin, triggerCommentId: outcome.commentId },
+    {
+      nicknames: targets,
+      origin,
+      triggerCommentId: outcome.commentId,
+      byDefault: reachesByDefault(thread ?? { comments: [] }, feedback, roster),
+    },
     {
       onTurn: () => {},
       onError: (error, nickname) => {

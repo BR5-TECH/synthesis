@@ -546,6 +546,8 @@ export const dispatchSpeechTurn = (args: {
   origin: ConversationOrigin;
   speechId: string;
   text: string;
+  /** CTA-FR-OXSH: the speech names nobody, so it asks for one answer. */
+  byDefault?: boolean;
 }) => invoke<AgentTurn>("dispatch_speech_turn", args);
 
 /** AGC-FR-KXOJ: a later chunk of the speech, as a steering message. */

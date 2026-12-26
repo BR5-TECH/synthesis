@@ -21,6 +21,7 @@ import {
   setComposerBody,
 } from "../../state/discussionSession";
 import { resetLogBufferForTest } from "../../logging";
+import { isCommentOnly } from "../../state/commentOnly";
 import type { Agent, Discussion, ProjectAgent } from "../../types";
 
 beforeEach(() => {
@@ -105,6 +106,26 @@ describe("post accelerator rule", () => {
     expect(
       isPostAccelerator({ ...key, nativeEvent: { isComposing: true } }),
     ).toBe(false);
+  });
+});
+
+describe("CTA-FR-RNUX: Comment only", () => {
+  it.each([
+    ["the button", () => fireEvent.click(screen.getByRole("button", { name: "Comment only" })), true],
+    ["Shift and the accelerator", () => fireEvent.keyDown(field(), { key: "Enter", ctrlKey: true, shiftKey: true }), true],
+    ["the accelerator", () => fireEvent.keyDown(field(), { key: "Enter", ctrlKey: true }), false],
+  ])("marks the comment for the time of its post: %s", async (_name, send, marked) => {
+    const seen: boolean[] = [];
+    const onReply = vi.fn(async (_id: string, body: string) => {
+      seen.push(isCommentOnly(body));
+    });
+    render(<DiscussionComposer {...replyProps({ onReply })} />);
+    expect(screen.queryByRole("button", { name: "Comment only" })).toBeNull();
+    type("@arch a remark");
+    send();
+    await act(async () => {});
+    expect(seen).toEqual([marked]);
+    expect(isCommentOnly("@arch a remark")).toBe(false);
   });
 });
 

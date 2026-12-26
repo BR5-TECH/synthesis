@@ -67,6 +67,11 @@ export interface AgentRoster {
   readonly nicknames: readonly string[];
   /** Those whose availability is `ready` — what `@all` stands for. */
   readonly ready: readonly string[];
+  /**
+   * CTA-FR-IXTC: the default agent, which answers a comment that reaches nobody
+   * else. Absent where the roster was not read.
+   */
+  readonly fallback?: string;
 }
 
 /**
@@ -101,6 +106,7 @@ export function agentRoster(agents: readonly ProjectAgent[]): AgentRoster {
   // of the same nickname is the one a tag reaches.
   const addressable = agents.filter((a) => a.availability !== "shadowed");
   return {
+    fallback: addressable.find((a) => a.scope === "builtin")?.agent.nickname,
     nicknames: addressable.map((a) => a.agent.nickname),
     ready: addressable.filter((a) => a.availability === "ready").map((a) => a.agent.nickname),
   };

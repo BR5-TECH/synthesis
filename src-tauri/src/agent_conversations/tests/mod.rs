@@ -116,7 +116,17 @@ impl JitterSource for FixedJitter {
     }
 }
 
+/// The model of the default agent in a harness. No provider serves it, so a test
+/// has only the agents that it makes, and `with_default_agent` adds this one.
+const UNSERVED_MODEL: &str = "unserved";
+
 impl Harness {
+    /// Make the default agent ready, on the model that the harness serves.
+    fn with_default_agent(self) -> Self {
+        self.store().save_default_agent_record(Default::default()).expect("default agent");
+        self
+    }
+
     fn new(replies: Vec<Result<String, &'static str>>) -> Self {
         Self::with(replies, Duration::ZERO, DEFAULT_CONCURRENCY)
     }
@@ -292,8 +302,15 @@ impl Harness {
         let seam_for_registry = seam;
         let seam = recorder;
         let root = tempfile::tempdir().expect("temp root");
+        let settings = GlobalSettingsStore::in_memory();
+        settings
+            .save_default_agent_record(crate::agents::default_agent::DefaultAgentRecord {
+                model_id: UNSERVED_MODEL.into(),
+                ..Default::default()
+            })
+            .expect("default agent");
         let app = mock_builder()
-            .manage(GlobalSettingsStore::in_memory())
+            .manage(settings)
             .manage(crate::ai_api::AiApiIntegrations::new(Box::new(NoProbe), secrets))
             .manage(
                 TurnRegistry::new(seam_for_registry, concurrency, timeout)

@@ -40,6 +40,7 @@ import {
 import {
   dispatchTargets,
   factoryDispatchTargets,
+  reachesByDefault,
   withoutAwaitingReply,
   mergeKnownTurn,
 } from "../state/activeAgents";
@@ -55,6 +56,7 @@ import {
   upsertDiscussionTurn,
 } from "../state/discussionSession";
 import { dispatchComment } from "../state/agentGroupSwitch";
+import { commentOnlyArgs, isCommentOnly } from "../state/commentOnly";
 import { publishThread, publishThreads } from "../state/conversationThreads";
 import { useAgentRegistryRevision } from "../state/agentRegistry";
 import { useRecoverableFailures } from "./useRecoverableFailures";
@@ -547,6 +549,7 @@ export function useDiscussions(
       // CTA-FR-SZOC: the agents that a speech reached get the comment through
       // "end speech turn", so it is not dispatched to them again.
       const spoken = claimSpeechPost(thread, body);
+      if (isCommentOnly(body)) return;
       // AGC-FR-NNBD: in a factory discussion the backend starts the slot agent
       // for a comment that names no agent, so the active agents are not asked.
       const routed =
@@ -597,7 +600,12 @@ export function useDiscussions(
       setDiscussionTurnFailure(thread.id, undefined);
       const origin = originFor(thread);
       dispatchComment(
-        { nicknames: targets, origin, triggerCommentId },
+        {
+          nicknames: targets,
+          origin,
+          triggerCommentId,
+          byDefault: reachesByDefault(thread, body, rosterRef.current),
+        },
         {
           onTurn: (turn) => {
             // Upsert rather than append: the backend publishes the registration
@@ -666,6 +674,7 @@ export function useDiscussions(
               attachments,
               // VOM-FR-QWMK: the transcript of a translated speech comment.
               ...spokenOriginalArgs(body),
+              ...commentOnlyArgs(body),
               ...selectionArgs(current, overridesRef.current?.selection),
             });
         clearError(COMPOSER_KEY);
@@ -701,6 +710,7 @@ export function useDiscussions(
           attachments,
           // VOM-FR-QWMK: the transcript of a translated speech comment.
           ...spokenOriginalArgs(body),
+          ...commentOnlyArgs(body),
           ...selectionArgs(current, overridesRef.current?.selection),
         });
         clearError(threadId);

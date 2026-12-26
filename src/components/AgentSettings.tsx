@@ -65,6 +65,7 @@ import {
 const SCOPE_LABEL: Record<AgentScope, string> = {
   project: "Project",
   personal: "Personal",
+  builtin: "Default",
 };
 
 interface PersonaEditorProps {

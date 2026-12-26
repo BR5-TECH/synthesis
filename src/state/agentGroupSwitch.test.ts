@@ -72,6 +72,17 @@ afterEach(() => {
 });
 
 describe("the agent group switch", () => {
+  it("CTA-FR-OXSH: a comment that names nobody is one turn, also with the switch on", async () => {
+    enabled = true;
+    await refreshAgentGroupSwitch();
+    const onTurn = vi.fn();
+    const args = { nicknames: ["Gerald"], origin, triggerCommentId: "c1", byDefault: true };
+    dispatchComment(args, { onTurn, onError: vi.fn() });
+    await vi.waitFor(() => expect(onTurn).toHaveBeenCalledTimes(1));
+    expect(calls("dispatch_agent_turn")).toHaveLength(1);
+    expect(calls("dispatch_agent_group")).toHaveLength(0);
+  });
+
   it("CTA-FR-QOLD: the switch is off until a read says otherwise, and a failed read leaves it off", async () => {
     expect(agentGroupSwitchOn()).toBe(false);
     invokeMock.mockImplementation((cmd: string) => otherCommand(cmd));

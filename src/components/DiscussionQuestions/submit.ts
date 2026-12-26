@@ -30,7 +30,7 @@ import { publishThread } from "../../state/conversationThreads";
 import { publishSet } from "../../state/questionSets";
 import { requestDiscussionFoot, setDiscussionTurnFailure } from "../../state/discussionSession";
 import { loggableTurnFailure } from "../discussion/messages";
-import { activeAgents } from "../../state/activeAgents";
+import { activeAgents, conversationTargets } from "../../state/activeAgents";
 import { agentRoster } from "../agentTags";
 import type {
   Discussion,
@@ -90,7 +90,7 @@ async function dispatchAnswerBatch(
 ): Promise<void> {
   const roster = agentRoster([...(await currentRoster())]);
   // Resolved **once**, over the conversation with the whole submission in it.
-  const targets = activeAgents(thread, roster);
+  const targets = conversationTargets(thread, roster);
   if (targets.length === 0) {
     // An ordinary outcome rather than a failure. Recorded because a submission
     // that told nobody is otherwise indistinguishable from one whose dispatch
@@ -114,7 +114,12 @@ async function dispatchAnswerBatch(
   // `current_comment`. CTA-FR-UGBA: with the agent group switch on, it is one
   // group dispatch, so the turn can consult its advisors.
   dispatchComment(
-    { nicknames: targets, origin, triggerCommentId: finalAnswerCommentId },
+    {
+      nicknames: targets,
+      origin,
+      triggerCommentId: finalAnswerCommentId,
+      byDefault: activeAgents(thread, roster).length === 0,
+    },
     {
       // CVP-FR-47: the pending contribution comes from the registration event.
       onTurn: () => {},

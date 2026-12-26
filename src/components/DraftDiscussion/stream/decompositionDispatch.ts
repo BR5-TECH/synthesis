@@ -8,7 +8,7 @@
 import { listProjectAgents } from "../../../api";
 import { dispatchComment } from "../../../state/agentGroupSwitch";
 import { logInfo, logWarn } from "../../../logging";
-import { activeAgents } from "../../../state/activeAgents";
+import { activeAgents, conversationTargets } from "../../../state/activeAgents";
 import { refreshThread } from "../../../state/conversationThreads";
 import { originFor } from "../../../state/discussionOrigin";
 import type { NewDraftProposal } from "../../../types";
@@ -48,10 +48,12 @@ export async function askForNextDraft(newest: NewDraftProposal): Promise<number>
   const trigger = [...thread.comments].reverse().find((c) => c.author.kind === "human");
   if (!trigger) return 0;
   let targets = activeAgents(thread, roster);
-  if (targets.length === 0 && newest.agent.kind === "agent") {
+  const byDefault = targets.length === 0;
+  if (byDefault && newest.agent.kind === "agent") {
     const handle = newest.agent.handle;
     if (roster.nicknames.includes(handle)) targets = [handle];
   }
+  if (targets.length === 0) targets = conversationTargets(thread, roster);
   logInfo(["ai", "frontend"], "the next proposed draft was asked for", {
     proposalId: newest.id,
     agents: targets.length,
@@ -59,7 +61,12 @@ export async function askForNextDraft(newest: NewDraftProposal): Promise<number>
   // CTA-FR-UGBA: with the agent group switch on, one group dispatch, so the
   // turn can consult its advisors.
   dispatchComment(
-    { nicknames: targets, origin: originFor(thread), triggerCommentId: trigger.id },
+    {
+      nicknames: targets,
+      origin: originFor(thread),
+      triggerCommentId: trigger.id,
+      byDefault: byDefault && targets[0] === roster.fallback,
+    },
     {
       onTurn: () => {},
       onError: (error, nickname) => {

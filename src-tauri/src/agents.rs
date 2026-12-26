@@ -34,12 +34,15 @@ use crate::project::ProjectState;
 
 pub mod card;
 pub mod commands;
+pub mod default_agent;
 pub mod project_store;
 
 pub use card::{AgentCard, CardDraft, CardSkill, ERR_CARD_INVALID};
 pub use commands::{
-    create_agent, delete_agent, list_personal_agents, list_project_agents, update_agent,
+    create_agent, delete_agent, list_personal_agents, list_project_agents, load_default_agent,
+    save_project_default_model, update_agent,
 };
+pub use default_agent::{DEFAULT_AGENT_ID, DEFAULT_AGENT_NICKNAME};
 
 /// One write of the agent stores at a time, so the background write of a
 /// generated card (AGR-FR-ZHKP) never loses a newer edit.
@@ -78,6 +81,8 @@ pub const ERR_AGENT_NOT_FOUND: &str = "agent_not_found";
 /// The agent resolves, but no provider resolves or the active provider does not
 /// serve its model (AGR-FR-18).
 pub const ERR_AGENT_UNAVAILABLE: &str = "agent_unavailable";
+/// AGR-FR-EVUC: the default agent can not be created or deleted.
+pub const ERR_AGENT_IS_BUILTIN: &str = "agent_is_builtin";
 /// A command of the Project scope was called with no project open (AGR-FR-22).
 pub const ERR_NO_PROJECT_OPEN: &str = "no_project_open";
 
@@ -224,6 +229,8 @@ pub enum AgentScope {
     Project,
     /// Stored on this machine, available in every project.
     Personal,
+    /// AGR-FR-EVUC: the default agent alone.
+    Builtin,
 }
 
 /// An agent as a project sees it: with its scope and its availability.
@@ -373,9 +380,11 @@ fn sorted_personal(store: &GlobalSettingsStore) -> Result<Vec<Agent>, String> {
     Ok(agents)
 }
 
-/// AGR-FR-15: whether a Project agent of the same nickname hides this agent.
+/// AGR-FR-15, AGR-FR-GALU: whether a Project agent of the same nickname, or the
+/// default agent, hides this Personal agent.
 fn is_shadowed(project: &[Agent], agent: &Agent) -> bool {
-    project.iter().any(|p| same_nickname(&p.nickname, &agent.nickname))
+    default_agent::is_reserved_name(&agent.nickname)
+        || project.iter().any(|p| same_nickname(&p.nickname, &agent.nickname))
 }
 
 /// AGR-FR-16: one agent with its scope and availability. A shadowed agent
@@ -418,10 +427,22 @@ pub fn list_personal_agents_impl(
 }
 
 /// AGR-FR-13: the roster of the open project, together with the names of the
-/// Project agent files that were skipped (PSS-FR-AGRD). Ordered by nickname
-/// without regard to case, a Project agent before a Personal agent of the same
-/// nickname.
+/// Project agent files that were skipped (PSS-FR-AGRD): the default agent, then
+/// [`others_of`].
 pub fn roster_of(
+    store: &GlobalSettingsStore,
+    project_key: &str,
+    worktree: &RootFs,
+) -> Result<(Vec<ProjectAgent>, Vec<String>), String> {
+    let (others, skipped) = others_of(store, project_key, worktree)?;
+    let mut roster = vec![default_agent::describe_default(store, project_key, &others)?];
+    roster.extend(others);
+    Ok((roster, skipped))
+}
+
+/// The roster without the default agent, ordered by nickname without regard to
+/// case, a Project agent before a Personal agent of the same nickname.
+fn others_of(
     store: &GlobalSettingsStore,
     project_key: &str,
     worktree: &RootFs,
@@ -429,7 +450,9 @@ pub fn roster_of(
     let files = project_store::list(worktree)?;
     let mut roster: Vec<ProjectAgent> = Vec::new();
     for agent in &files.agents {
-        roster.push(describe(store, project_key, agent.clone(), AgentScope::Project, false));
+        // AGR-FR-GALU: no file of a project replaces the default agent.
+        let shadowed = default_agent::is_reserved_name(&agent.nickname);
+        roster.push(describe(store, project_key, agent.clone(), AgentScope::Project, shadowed));
     }
     for agent in sorted_personal(store)? {
         let shadowed = is_shadowed(&files.agents, &agent);
@@ -448,8 +471,9 @@ pub fn roster_of(
 
 fn scope_rank(scope: AgentScope) -> u8 {
     match scope {
-        AgentScope::Project => 0,
-        AgentScope::Personal => 1,
+        AgentScope::Builtin => 0,
+        AgentScope::Project => 1,
+        AgentScope::Personal => 2,
     }
 }
 
@@ -477,6 +501,7 @@ fn list_scope_impl(
             roster.retain(|p| p.scope == AgentScope::Project);
             Ok(roster)
         }
+        AgentScope::Builtin => Err(ERR_AGENT_IS_BUILTIN.into()),
     }
 }
 
@@ -539,6 +564,10 @@ fn validate_draft(
     let keeps_nickname = agents.iter().any(|a| {
         Some(a.id.as_str()) == exclude && a.nickname.eq_ignore_ascii_case(&draft.nickname)
     });
+    // AGR-FR-GALU.
+    if !keeps_nickname && default_agent::is_reserved_name(&draft.nickname) {
+        return Err(ERR_NICKNAME_RESERVED.into());
+    }
     if !keeps_nickname
         && agents
             .iter()
@@ -546,25 +575,43 @@ fn validate_draft(
     {
         return Err(ERR_NICKNAME_TAKEN.into());
     }
-    // AGR-FR-06 / AGR-FR-07: the model and the reasoning are checked by the same
-    // rule that governs a provider's own selection, against the provider the
-    // open project resolves to, so an agent can never be saved pointing at a
-    // model the active endpoint does not serve.
-    // AGR-FR-EPYX: the speed and the style of the voice.
+    validate_choices(store, project_key, draft)
+}
+
+/// AGR-FR-EPYX, AGR-FR-06, AGR-FR-07: the voice options, the model, and the
+/// reasoning of a draft.
+fn validate_choices(
+    store: &GlobalSettingsStore,
+    project_key: &str,
+    draft: &AgentDraft,
+) -> Result<(), String> {
     if !crate::voice_ai::speech_options::valid_options(
         draft.voice_speed_percent,
         draft.voice_style.trim(),
     ) {
         return Err(ERR_VOICE_OPTIONS_INVALID.into());
     }
+    validate_model(store, project_key, &draft.model_id, draft.reasoning.as_ref())
+}
+
+/// AGR-FR-06 / AGR-FR-07: the model and the reasoning are checked by the same
+/// rule that governs a provider's own selection, against the provider the
+/// open project resolves to, so an agent can never be saved pointing at a
+/// model the active endpoint does not serve.
+fn validate_model(
+    store: &GlobalSettingsStore,
+    project_key: &str,
+    model_id: &str,
+    reasoning: Option<&ReasoningChoice>,
+) -> Result<(), String> {
     let provider = ai_api::resolve_agent_provider(store, project_key)
         .map_err(|e| map_selection_error(&e).to_string())?;
-    ai_api::validate_ai_api_selection(store, &provider, &draft.model_id, draft.reasoning.as_ref())
+    ai_api::validate_ai_api_selection(store, &provider, model_id, reasoning)
         .map_err(|e| map_selection_error(&e).to_string())
 }
 
 /// AGR-FR-03: a new opaque agent id. It is never `synthesis`, the id of the
-/// Synthesis participant (CMS-FR-MKEV).
+/// Synthesis participant (CMS-FR-MKEV), and never the id of the default agent.
 pub fn new_agent_id() -> String {
     agent_id_from(new_note_id)
 }
@@ -574,7 +621,7 @@ pub fn new_agent_id() -> String {
 fn agent_id_from(mut next: impl FnMut() -> String) -> String {
     loop {
         let id = next();
-        if id != crate::comments::SYNTHESIS_AGENT_ID {
+        if id != crate::comments::SYNTHESIS_AGENT_ID && id != DEFAULT_AGENT_ID {
             return id;
         }
     }
@@ -630,7 +677,7 @@ fn record_of(
         voice_speed_percent: draft.voice_speed_percent,
         voice_style: draft.voice_style.trim().to_string(),
         skills: match scope {
-            AgentScope::Personal => Vec::new(),
+            AgentScope::Personal | AgentScope::Builtin => Vec::new(),
             AgentScope::Project => normalise_skills(&draft.skills),
         },
         disabled_skills: normalise_skills(&draft.disabled_skills),
@@ -676,6 +723,7 @@ pub fn create_agent_impl(
             project_store::write(root, &agent)?;
             Ok(agent)
         }
+        AgentScope::Builtin => Err(ERR_AGENT_IS_BUILTIN.into()),
     }
 }
 
@@ -716,6 +764,10 @@ pub fn update_agent_impl(
             project_store::write(root, &updated)?;
             Ok(updated)
         }
+        AgentScope::Builtin if id == DEFAULT_AGENT_ID => {
+            default_agent::update_default_impl(store, project_key, draft)
+        }
+        AgentScope::Builtin => Err(ERR_AGENT_NOT_FOUND.into()),
     }
 }
 
@@ -729,6 +781,8 @@ pub fn find_in_scope(
     let agents = match scope {
         AgentScope::Personal => load_personal(store)?,
         AgentScope::Project => project_store::list(require_worktree(worktree)?)?.agents,
+        // AGT-FR-HKEO: no card is made for the default agent.
+        AgentScope::Builtin => return Err(ERR_AGENT_IS_BUILTIN.into()),
     };
     agents.into_iter().find(|a| a.id == id).ok_or_else(|| ERR_AGENT_NOT_FOUND.into())
 }
@@ -768,6 +822,7 @@ pub fn apply_generated_card(
             save_personal(store, agents)?;
         }
         AgentScope::Project => project_store::write(require_worktree(worktree)?, &agent)?,
+        AgentScope::Builtin => return Ok(None),
     }
     Ok(Some(agent))
 }
@@ -793,6 +848,7 @@ pub fn delete_agent_impl(
             AgentScope::Project => {
                 project_store::remove(require_worktree(worktree)?, id)?;
             }
+            AgentScope::Builtin => return Err(ERR_AGENT_IS_BUILTIN.into()),
         }
     }
     list_scope_impl(store, project_key, worktree, scope)
@@ -836,6 +892,8 @@ pub fn resolve_project_agent(
 // Tauri commands (AGR contract surface)
 // ---------------------------------------------------------------------------
 
+#[cfg(test)]
+mod default_agent_tests;
 #[cfg(test)]
 mod disabled_skills_tests;
 #[cfg(test)]

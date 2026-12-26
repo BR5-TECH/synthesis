@@ -552,10 +552,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     // request carries are taken from the very tools the loop will dispatch, so
     // what the model is offered and what it can actually reach cannot drift
     // apart.
-    let skill_filter = crate::skills::SkillFilter::for_agent(
-        agent.skills.iter().cloned(),
-        agent.disabled_skills.iter().cloned(),
-    );
+    let skill_filter = crate::skills::SkillFilter::of(&agent);
     // CVL-FR-VZZR: how many project skills this turn's agent selected and how
     // many synthesis skills it turns off, so a report that an agent does not
     // see a skill can be read against it. Counts only: a path names project

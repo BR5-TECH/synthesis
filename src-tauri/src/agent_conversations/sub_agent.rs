@@ -372,10 +372,7 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
         let proposed = Arc::new(AtomicBool::new(false));
         let plan_card = Arc::new(crate::tools::propose_plan_changes::PlanTurnCard::default());
         let document_budget = DocumentBudget::resolve(&store, &provider, &agent.model_id);
-        let skill_filter = crate::skills::SkillFilter::for_agent(
-            agent.skills.iter().cloned(),
-            agent.disabled_skills.iter().cloned(),
-        );
+        let skill_filter = crate::skills::SkillFilter::of(&agent);
         let mut tools = conversation_tools(
             app,
             &turn.id,

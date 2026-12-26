@@ -714,6 +714,8 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("create_agent", ENVIRONMENT),
     ("regenerate_agent_card", ENVIRONMENT),
     ("update_agent", ENVIRONMENT),
+    ("load_default_agent", ENVIRONMENT),
+    ("save_project_default_model", ENVIRONMENT),
     ("delete_agent", ENVIRONMENT),
     // Agent conversations (AGC-agent-conversations.md / CMT-comments.md).
     // `build_input` and the completion seam are likewise absent: one reads the

@@ -28,6 +28,7 @@ import { logDebug, logWarn } from "../logging";
 import { loggableTurnFailure } from "../components/discussion/messages";
 import {
   dispatchTargets,
+  reachesByDefault,
   withoutAwaitingReply,
 } from "../state/activeAgents";
 import { useProjectAgents } from "../state/agentRegistry";
@@ -36,6 +37,7 @@ import {
   useConversationThread,
 } from "../state/conversationThreads";
 import { dispatchComment } from "../state/agentGroupSwitch";
+import { isCommentOnly } from "../state/commentOnly";
 import { locatorOf, originFor } from "../state/discussionOrigin";
 import {
   getDiscussionSession,
@@ -77,6 +79,7 @@ export function dispatchTurnsFor(
   // CTA-FR-SZOC: the agents that a speech reached get the comment through
   // "end speech turn", so it is not dispatched to them again.
   const spoken = claimSpeechPost(discussion, body);
+  if (isCommentOnly(body)) return;
   const targets = dispatchTargets(discussion, body, roster).filter(
     (nickname) => !spoken.has(nickname),
   );
@@ -113,7 +116,12 @@ export function dispatchTurnsFor(
   // the whole batch, so one agent's acceptance does not hide another's refusal.
   setDiscussionTurnFailure(discussion.id, undefined);
   dispatchComment(
-    { nicknames: targets, origin, triggerCommentId },
+    {
+      nicknames: targets,
+      origin,
+      triggerCommentId,
+      byDefault: reachesByDefault(discussion, body, roster),
+    },
     {
       // Upsert: the backend publishes the registration event before the call
       // resolves, with no ordering between the two.

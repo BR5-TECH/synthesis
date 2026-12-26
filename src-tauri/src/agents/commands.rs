@@ -19,6 +19,7 @@ fn log_write<R: tauri::Runtime>(
     let scope = match scope {
         AgentScope::Project => "project",
         AgentScope::Personal => "personal",
+        AgentScope::Builtin => "builtin",
     };
     match outcome {
         Ok(()) => log_info(
@@ -74,6 +75,43 @@ pub fn list_project_agents<R: tauri::Runtime>(
         );
     }
     Ok(roster)
+}
+
+/// `"load default agent"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn load_default_agent(
+    store: State<'_, GlobalSettingsStore>,
+    project: crate::project_scope::Scoped<'_, ProjectState>,
+) -> Result<default_agent::DefaultAgent, String> {
+    default_agent::load_default_agent_impl(
+        &store,
+        &project.slot_key(),
+        open_worktree(&project).as_ref(),
+    )
+}
+
+/// `"save project default model"` (AGR-FR-HTPR).
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn save_project_default_model<R: tauri::Runtime>(
+    choice: Option<default_agent::ProjectModel>,
+    app: tauri::AppHandle<R>,
+    store: State<'_, GlobalSettingsStore>,
+    project: crate::project_scope::Scoped<'_, ProjectState>,
+) -> Result<default_agent::DefaultAgent, String> {
+    let key = require_project(&project)?;
+    let result = default_agent::save_project_model_impl(&store, &key, choice);
+    log_write(
+        &app,
+        "choose_model",
+        AgentScope::Builtin,
+        DEFAULT_AGENT_ID,
+        &result.as_ref().map(|_| ()).map_err(String::as_str),
+    );
+    result?;
+    let _ = app.emit_project(AGENTS_CHANGED, ());
+    default_agent::load_default_agent_impl(&store, &key, open_worktree(&project).as_ref())
 }
 
 #[project_scope_macros::project_scoped]
@@ -132,7 +170,7 @@ fn owe_card<R: tauri::Runtime>(
     scope: AgentScope,
     agent: &Agent,
 ) {
-    if wants_generated_card(agent) {
+    if scope != AgentScope::Builtin && wants_generated_card(agent) {
         crate::agent_conversations::generate_card_in_background(
             app.clone(),
             project.slot_key(),
@@ -190,7 +228,7 @@ pub fn delete_agent<R: tauri::Runtime>(
     let agents = result?;
     let cancel_in = match scope {
         AgentScope::Project => Some(key.as_str()),
-        AgentScope::Personal => None,
+        AgentScope::Personal | AgentScope::Builtin => None,
     };
     crate::agent_conversations::cancel_turns_for_agent(&app, &turns, &progress, &id, cancel_in);
     let _ = app.emit_project(AGENTS_CHANGED, ());

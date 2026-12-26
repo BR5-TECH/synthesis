@@ -21,7 +21,7 @@ use crate::project::OpenProject as _;
 
 use super::orchestrator::effects::FactoryEffects;
 use super::orchestrator::oplog::Op;
-use super::orchestrator::roles::{resolve_roles, roster};
+use super::orchestrator::roles::{resolve_stored, roster};
 use super::FactoryError;
 use sees::{assemble, Reader, SeesEntry};
 
@@ -72,7 +72,7 @@ pub fn slot_agent<R: Runtime>(app: &AppHandle<R>, slot: FactorySlot) -> Option<S
     let record = super::settings::read_record(&root).ok()?;
     let key = app.open_project_state().map(|p| p.slot_key()).unwrap_or_default();
     let agents = roster(app, &root, &key);
-    let roles = resolve_roles(&record.roles, &agents);
+    let roles = resolve_stored(app, &record.roles, &agents);
     let id = match slot {
         FactorySlot::Floor => roles.floor,
         FactorySlot::Planning => roles.planning,

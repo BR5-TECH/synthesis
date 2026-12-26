@@ -164,10 +164,7 @@ pub fn estimate_impl<R: tauri::Runtime>(
         budget,
         // CVL-FR-VZZR: the filter changes no definition, so the estimate holds
         // for every selection.
-        &crate::skills::SkillFilter::for_agent(
-            agent.as_ref().map(|a| a.skills.clone()).unwrap_or_default(),
-            agent.as_ref().map(|a| a.disabled_skills.clone()).unwrap_or_default(),
-        ),
+        &agent.as_ref().map(crate::skills::SkillFilter::of).unwrap_or_default(),
     );
     let mut definitions: Vec<_> = tools.iter().map(|tool| tool.definition()).collect();
     // DLG-FR-DJSK, DLG-FR-TBQN: the parts that a delegating turn adds. A roster

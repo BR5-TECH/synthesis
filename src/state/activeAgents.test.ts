@@ -17,8 +17,10 @@ import {
   factoryDispatchTargets,
   composerPlaceholder,
   pendingContributionsOf,
+  reachesByDefault,
   withoutAwaitingReply,
 } from "./activeAgents";
+import { publishExternalAgentNames, resetAgentRegistry } from "./agentRegistry";
 import type { AgentTurn, Comment, Discussion, Participant } from "../types";
 import { artifactCommentOrigin, artifactDiscussionOrigin } from "../test/origins";
 
@@ -335,6 +337,37 @@ function turn(
     endedAt: state === "running" ? null : "2026-02-01T00:01:00Z",
   };
 }
+
+describe("CTA-FR-IXTC, CTA-FR-QNBS: the default agent answers where nobody is named", () => {
+  const WITH_DEFAULT = { nicknames: ["Gerald", ...ROSTER], ready: ROSTER, fallback: "Gerald" };
+  const named = [comment("c1", human, "@arch look")];
+
+  it.each([
+    ["no tag, no active agent", [], "Where are we?", ["Gerald"], true],
+    ["a tag that names nobody", [], "@nobody look", ["Gerald"], true],
+    ["a tag", [], "@sec look", ["sec"], false],
+    ["no tag, an active agent", named, "And now?", ["arch"], false],
+    ["the default agent by name", named, "@gerald and you?", ["Gerald"], false],
+    ["an external agent by name", [], "@codex look", [], true],
+  ])("%s", (_name, earlier, body, reached, byDefault) => {
+    publishExternalAgentNames(["Codex"]);
+    const thread = discussion([...earlier, comment("c9", human, body)]);
+    expect(dispatchTargets(thread, body, WITH_DEFAULT)).toEqual(reached);
+    expect(reachesByDefault(thread, body, WITH_DEFAULT)).toBe(byDefault);
+    resetAgentRegistry();
+  });
+
+  it("CTA-FR-SSUZ: a decision in a conversation with no active agent reaches it too", () => {
+    const decided = discussion([comment("c1", human, "Accepted.")]);
+    expect(decisionTargets(decided, "c1", "", WITH_DEFAULT)).toEqual(["Gerald"]);
+  });
+
+  it("CTA-FR-QUGP: the placeholder names it", () => {
+    expect(composerPlaceholder(["Gerald"])).toBe("Reply to @Gerald…");
+    expect(composerPlaceholder(["Gerald"], "opening")).toBe("Ask @Gerald…");
+    expect(composerPlaceholder([], "opening")).toBe("Start a discussion…");
+  });
+});
 
 describe("CTA-FR-DMNI: an awaiting turn adds no recipient", () => {
   it("does not dispatch to an agent that asked but is not active", () => {

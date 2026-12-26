@@ -215,6 +215,7 @@ pub fn open_discussion<R: tauri::Runtime>(
     attachments: Vec<AttachmentInput>,
     spoken_original: Option<String>,
     selection: Option<serde_json::Value>,
+    no_answer: Option<bool>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Discussion, String> {
@@ -237,7 +238,12 @@ pub fn open_discussion<R: tauri::Runtime>(
         crate::agent_conversations::note_author_comment(&app, &comment_id);
         emit_discussion_changed(&app, &discussion);
         // FDS-FR-IWBN: a comment that addresses no agent goes to the slot.
-        crate::factory::discussions::routing::route_comment(&app, &discussion, &comment_id);
+        crate::factory::discussions::routing::route_author_comment(
+            &app,
+            &discussion,
+            &comment_id,
+            no_answer,
+        );
         return Ok(discussion);
     }
     // CMS-FR-FACZ: a change owner resolves to a live stream and a change folder
@@ -313,6 +319,7 @@ pub fn add_comment<R: tauri::Runtime>(
     attachments: Vec<AttachmentInput>,
     spoken_original: Option<String>,
     selection: Option<serde_json::Value>,
+    no_answer: Option<bool>,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<Discussion, String> {
@@ -343,7 +350,12 @@ pub fn add_comment<R: tauri::Runtime>(
     crate::agent_conversations::retire_recoverable_for_human_comment(&app, &discussion_id);
     emit_discussion_changed(&app, &discussion);
     // FDS-FR-IWBN: a Factory comment that addresses no agent goes to the slot.
-    crate::factory::discussions::routing::route_comment(&app, &discussion, &comment_id);
+    crate::factory::discussions::routing::route_author_comment(
+        &app,
+        &discussion,
+        &comment_id,
+        no_answer,
+    );
     Ok(discussion)
 }
 

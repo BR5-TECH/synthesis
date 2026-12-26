@@ -159,6 +159,8 @@ export const openDiscussion = (args: {
   spokenOriginal?: string | null;
   /** CMS-FR-JDDO: the selection of the host surface, for a `factory` discussion alone. */
   selection?: FactorySelection;
+  /** CMS-FR-EAJZ: no slot agent answers, for a `factory` discussion alone. */
+  noAnswer?: boolean;
 }) => invoke<Discussion>("open_discussion", args);
 
 /**
@@ -195,6 +197,8 @@ export const addComment = (
     spokenOriginal?: string | null;
     /** CMS-FR-JDDO: the selection of the host surface, for a `factory` discussion alone. */
     selection?: FactorySelection;
+    /** CMS-FR-EAJZ: no slot agent answers, for a `factory` discussion alone. */
+    noAnswer?: boolean;
   },
 ) => invoke<Discussion>("add_comment", args);
 

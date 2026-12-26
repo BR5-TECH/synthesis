@@ -40,6 +40,8 @@ export interface VoiceComposerHandle {
    * reaches. Absent on a surface that cannot post.
    */
   targets?(text: string): string[];
+  /** CTA-FR-OXSH: whether those agents are the default agent, which nobody named. */
+  reachesByDefault?(text: string): boolean;
   /**
    * False for a surface that cannot post, such as the session control of a
    * question set (VOM-FR-VGLT). Such a handle is never retained.

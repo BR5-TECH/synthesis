@@ -102,7 +102,7 @@ fn a_reconcile_turn_works_under_the_reconcile_prompt() {
 // slot is unset (FDS-FR-DIKX).
 #[test]
 fn a_comment_that_addresses_no_agent_starts_the_slot_turn() {
-    let h = Harness::new(vec![Ok("ok".into())]);
+    let h = Harness::new(vec![Ok("ok".into())]).with_default_agent();
     h.mount();
     h.create_agent("arch", "");
     let thread = thread_on(&h, FactorySurface::Batch, "What should start first?");
@@ -116,9 +116,13 @@ fn a_comment_that_addresses_no_agent_starts_the_slot_turn() {
     project.set_store(root);
     assert_eq!(
         crate::factory::discussions::slot_agent(&app, FactorySlot::Floor).map(|a| a.nickname),
-        Some("arch".to_string())
+        Some("Gerald".to_string())
     );
-    crate::factory::discussions::routing::route_comment(&app, &thread, &thread.comments[0].id);
+    let comment = &thread.comments[0].id;
+    // CMS-FR-EAJZ: nor does one that asks for no answer.
+    let route = crate::factory::discussions::routing::route_author_comment;
+    route(&app, &thread, comment, Some(true));
+    route(&app, &thread, comment, None);
     // A comment that names the agent starts nothing here: the surface
     // dispatches it.
     let named = thread_on(&h, FactorySurface::Floor, "@arch and now?");
@@ -128,7 +132,7 @@ fn a_comment_that_addresses_no_agent_starts_the_slot_turn() {
     let of = |id: &str| ended.iter().filter(|t| t.origin.discussion_id() == id).count();
     assert_eq!(of(&thread.id), 1, "{ended:?}");
     assert_eq!(of(&named.id), 0, "{ended:?}");
-    assert!(ended.iter().all(|t| t.nickname == "arch"));
+    assert!(ended.iter().all(|t| t.nickname == "Gerald"));
 }
 
 // CVL-FR-YNJS: a factory turn goes on after the twelfth model call, with no

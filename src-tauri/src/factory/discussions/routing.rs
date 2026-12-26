@@ -56,6 +56,19 @@ pub(crate) fn nicknames<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
         .collect()
 }
 
+/// CMS-FR-EAJZ, CTA-FR-RNUX: [`route_comment`], unless the author asked for no
+/// answer.
+pub fn route_author_comment<R: Runtime>(
+    app: &AppHandle<R>,
+    discussion: &Discussion,
+    comment_id: &str,
+    no_answer: Option<bool>,
+) {
+    if no_answer != Some(true) {
+        route_comment(app, discussion, comment_id);
+    }
+}
+
 /// FDS-FR-IWBN: route the comment `comment_id` that the author added to a
 /// `factory` discussion. A discussion of any other owner, an agent comment,
 /// and a comment that addresses an agent start nothing here.

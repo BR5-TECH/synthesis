@@ -148,12 +148,16 @@ pub struct RankedSkill {
 /// one of `disabled_paths`, the agent's stored opt-outs (AGR-FR-HMVQ). A
 /// project skill passes only when its `path` is one of `project_paths`, the
 /// agent's stored selection (AGR-FR-IGIL), or when one of its shadowed copies
-/// is (DSL-FR-TBWE). A path that names no skill of the matching kind has no
+/// is (DSL-FR-TBWE). The default agent has every project skill that it does not
+/// turn off. A path that names no skill of the matching kind has no
 /// effect.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SkillFilter {
     project_paths: BTreeSet<String>,
     disabled_paths: BTreeSet<String>,
+    /// AGR-FR-RUPU: admit every project skill that `disabled_paths` does not
+    /// name.
+    every_project_skill: bool,
     /// Test support: admit every project skill and no built-in skill, so a
     /// test of the project source sees that source alone. Absent from a
     /// production build, where every filter admits every built-in skill.
@@ -178,6 +182,14 @@ impl SkillFilter {
         SkillFilter::for_agent(paths, std::iter::empty::<String>())
     }
 
+    /// The filter of `agent`, the default agent included.
+    pub fn of(agent: &crate::agents::Agent) -> SkillFilter {
+        SkillFilter {
+            every_project_skill: agent.id == crate::agents::DEFAULT_AGENT_ID,
+            ..SkillFilter::for_agent(&agent.skills, &agent.disabled_skills)
+        }
+    }
+
     /// The filter of one agent: its selected project skills (`skills`) and the
     /// synthesis skills it turns off (`disabled_skills`).
     pub fn for_agent<P, D, S, T>(project_paths: P, disabled_paths: D) -> SkillFilter
@@ -190,6 +202,7 @@ impl SkillFilter {
         SkillFilter {
             project_paths: project_paths.into_iter().map(Into::into).collect(),
             disabled_paths: disabled_paths.into_iter().map(Into::into).collect(),
+            every_project_skill: false,
             #[cfg(test)]
             all_project: false,
         }
@@ -211,6 +224,7 @@ impl SkillFilter {
         match skill.ecosystem {
             Ecosystem::Builtin => true,
             Ecosystem::Synthesis => !self.disabled_paths.contains(&skill.path),
+            _ if self.every_project_skill => !self.disabled_paths.contains(&skill.path),
             // DSL-FR-TBWE: a stored path of a dropped copy admits the kept
             // copy of that name, so a persona keeps the skill when an older
             // copy is edited and becomes the kept one.

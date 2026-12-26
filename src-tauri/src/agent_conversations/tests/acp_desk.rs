@@ -78,7 +78,7 @@ fn a_prompt_is_answered_by_the_default_agent() {
 #[test]
 fn a_prompt_with_no_mention_continues_with_the_agent_named_last() {
     let prompts = ["@arch look", "And now?", "@Gerald go on", "More?"];
-    let reply = |n: usize| Ok(ScriptedReply::answer(said(&format!("Answer {n}."))));
+    let reply = |n: usize| Ok(ScriptedReply::answer(said(format!("Answer {n}."))));
     let h = with_project((0..prompts.len()).map(reply).collect());
     // A mention of one agent starts no group here.
     let key = h.app.state::<ProjectState>().slot_key();

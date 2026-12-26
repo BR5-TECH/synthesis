@@ -173,7 +173,8 @@ impl<R: Runtime> AppDesk<R> {
         Ok((opened, comment))
     }
 
-    /// APS-FR-YYHD: the agents that `text` names, or the default agent.
+    /// APS-FR-YYHD: the agents that `text` names, or those that the author named
+    /// last in the discussion, or the default agent.
     fn dispatch(
         &self,
         ground: &Ground,
@@ -185,16 +186,23 @@ impl<R: Runtime> AppDesk<R> {
         let settings = self.app.state::<GlobalSettingsStore>();
         let roster =
             crate::agents::list_project_agents_impl(&settings, &ground.key, &ground.synthesis)?;
-        let everyone = addresses_agent(text, &[]);
-        let named: Vec<String> = roster
-            .into_iter()
-            .filter(|a| a.availability != AgentAvailability::Shadowed)
-            .filter(|a| {
-                let ready = a.availability == AgentAvailability::Ready;
-                (everyone && ready) || names(text, &a.agent.nickname)
-            })
-            .map(|a| a.agent.nickname)
-            .collect();
+        let named_in = |text: &str| -> Vec<String> {
+            let everyone = addresses_agent(text, &[]);
+            let reached = roster.iter().filter(|a| match a.availability {
+                AgentAvailability::Shadowed => false,
+                AgentAvailability::Ready if everyone => true,
+                _ => names(text, &a.agent.nickname),
+            });
+            reached.map(|a| a.agent.nickname.clone()).collect()
+        };
+        let slot = discussion.target.factory_owner().is_some();
+        let mut named = named_in(text);
+        if named.is_empty() && !slot {
+            // CTA-FR-QNBS: the agents that the author last talked to.
+            let said = discussion.comments.iter().rev();
+            let said = said.filter(|c| matches!(c.author, Participant::Human { .. }));
+            named = said.map(|c| named_in(&c.body)).find(|n| !n.is_empty()).unwrap_or_default();
+        }
         let origin = ConversationOrigin::of(discussion);
         let roots = ground.roots();
         if !named.is_empty() {
@@ -216,7 +224,7 @@ impl<R: Runtime> AppDesk<R> {
             }
             return Ok(group.turns.into_iter().map(|t| t.id).collect());
         }
-        if discussion.target.factory_owner().is_some() {
+        if slot {
             return dispatch_slot_turn(&self.app, discussion, comment_id).map(|id| vec![id]);
         }
         let nickname = DEFAULT_AGENT_NICKNAME;

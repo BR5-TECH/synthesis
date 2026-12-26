@@ -4,6 +4,7 @@
 use super::*;
 use crate::acp_server::tests::{prompt, Client};
 use crate::acp_server::{start, AppDesk};
+use crate::agent_groups::AgentGroupSettings;
 
 fn with_project(replies: Vec<Result<ScriptedReply, &'static str>>) -> Harness {
     let h = Harness::scripted(replies).with_default_agent();
@@ -70,4 +71,37 @@ fn a_prompt_is_answered_by_the_default_agent() {
     assert!(has(crate::tools::spec_search::NAME) && !has("message_run"));
     let listed = comments::list_all_discussions_in(&h.root(), &h.root());
     assert!(listed.iter().any(|item| item.discussion.id == session));
+}
+
+// APS-FR-YYHD, CTA-FR-QNBS: a prompt with no mention reaches the agent that the
+// author named last, and `@Gerald` hands the thread back.
+#[test]
+fn a_prompt_with_no_mention_continues_with_the_agent_named_last() {
+    let prompts = ["@arch look", "And now?", "@Gerald go on", "More?"];
+    let reply = |n: usize| Ok(ScriptedReply::answer(said(&format!("Answer {n}."))));
+    let h = with_project((0..prompts.len()).map(reply).collect());
+    // A mention of one agent starts no group here.
+    let key = h.app.state::<ProjectState>().slot_key();
+    let alone = AgentGroupSettings { enabled: false, ..Default::default() };
+    h.store().save_agent_group_settings(&key, &alone).expect("settings");
+    let running = start("127.0.0.1:0".parse().unwrap(), desk(&h), None).expect("server");
+    let cwd = h.root().path().to_string_lossy().into_owned();
+    tauri::async_runtime::block_on(async {
+        let mut client = Client::connect(&running, 1).await;
+        let made = client.call("session/new", serde_json::json!({ "cwd": cwd })).await.unwrap();
+        let session = made["sessionId"].as_str().unwrap();
+        for text in prompts {
+            client.call("session/prompt", prompt(session, text)).await.unwrap();
+        }
+    });
+    let held = comments::fold_project_discussions(&h.root());
+    let answered: Vec<_> = held[0]
+        .comments
+        .iter()
+        .filter_map(|c| match &c.author {
+            Participant::Agent { handle, .. } => Some(handle.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(answered, ["arch", "arch", "Gerald", "Gerald"]);
 }

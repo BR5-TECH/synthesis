@@ -212,9 +212,10 @@ pub(super) fn sync_tool_calls(
     run.set_tool_calls(task_id, calls);
 }
 
-/// DLG-FR-APWG: the reply without its spoken tags, cut to the limit.
+/// DLG-FR-APWG: the reply without its spoken tags, or the spoken part alone
+/// where it has no other text, cut to the limit.
 fn result_of(reply: &str) -> String {
-    let text = comments::without_spoken_tags(reply);
+    let text = comments::visible_body(reply);
     let text = text.trim();
     if text.chars().count() <= RESULT_MAX_CHARS {
         return text.to_string();

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::{Outcome, Place, Posted, SessionEvent, ToolState};
 use crate::agent_conversations::{AgentTurn, AgentTurnState, GroupRole, ToolCallState};
-use crate::comments::{without_spoken_tags, Discussion, Participant};
+use crate::comments::{visible_body, Discussion, Participant};
 
 pub struct Session {
     pub project: String,
@@ -67,7 +67,7 @@ impl Session {
                 continue;
             }
             let id = comment.id.clone();
-            let text = without_spoken_tags(&comment.body).trim().to_string();
+            let text = visible_body(&comment.body).trim().to_string();
             out.push(match &comment.author {
                 Participant::Human { .. } => SessionEvent::UserMessage { id, text },
                 Participant::Agent { .. } => SessionEvent::AgentMessage { id, text },

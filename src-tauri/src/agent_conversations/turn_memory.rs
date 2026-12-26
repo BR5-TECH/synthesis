@@ -356,7 +356,7 @@ fn review_now<R: tauri::Runtime>(
             },
             by_author: matches!(c.author, Participant::Human { .. }),
             at: c.created_at.clone(),
-            text: comments::without_spoken_tags(&c.body).into_owned(),
+            text: comments::visible_body(&c.body).into_owned(),
         })
         .collect();
     let buffer = app.project_store::<TurnRegistry>().buffer();

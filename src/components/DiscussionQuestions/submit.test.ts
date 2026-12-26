@@ -29,6 +29,7 @@ import {
   getDiscussionSession,
   setDiscussionScroll,
 } from "../../state/discussionSession";
+import { publishExternalAgentNames, resetAgentRegistry } from "../../state/agentRegistry";
 import { publishSet, questionSetOf, clearQuestionSets } from "../../state/questionSets";
 import { threadById, clearConversationThreads } from "../../state/conversationThreads";
 import type { Discussion, Comment, Participant } from "../../types";
@@ -84,6 +85,7 @@ beforeEach(() => {
   clearAllDiscussionSessions();
   listProjectAgents.mockReset().mockResolvedValue([enrolled("arch"), enrolled("sec")]);
   clearQuestionSets();
+  resetAgentRegistry();
   clearConversationThreads();
   resetAgentGroupSwitch();
   dispatchAgentGroup.mockReset();
@@ -394,6 +396,22 @@ describe("submitting a set of answers", () => {
     await submitQuestionAnswers("t1", "s1", answers);
 
     expect(dispatchAgentTurn.mock.calls.map(([a]) => a.nickname)).toEqual(reached);
+  });
+
+  it("CTA-FR-KSSR, DQA-FR-CIRK: answers for an external agent start no agent of the project", async () => {
+    publishExternalAgentNames(["Codex"]);
+    submitDiscussionQuestionAnswers.mockResolvedValue({
+      discussion: thread([
+        comment("c0", human, "@sec what now?"),
+        comment("s1:01-2a", human, "@codex you decide"),
+        comment("s1:02-2a", human, "**Selected option:** one"),
+      ]),
+      finalAnswerCommentId: "s1:02-2a",
+    });
+
+    await submitQuestionAnswers("t1", "s1", answers);
+
+    expect(dispatchAgentTurn).not.toHaveBeenCalled();
   });
 
   it("an artifact discussion dispatches with an artifact origin", async () => {

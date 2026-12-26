@@ -141,6 +141,22 @@ export function conversationTargets(thread: Thread, roster: Roster): string[] {
 }
 
 /**
+ * CTA-FR-QNBS, CTA-FR-KSSR: who the author's comments of one act reach, which
+ * `thread` holds already and `bodies` gives: a decision, or the answers to a
+ * question set. Where they name an external agent and nobody of the roster, they
+ * are for that agent alone.
+ */
+export function replyTargets(
+  thread: Thread,
+  bodies: readonly string[],
+  roster: Roster,
+): string[] {
+  const named = bodies.some((body) => addressedNicknames(body, roster).length > 0);
+  if (!named && bodies.some(namesExternalAgent)) return [];
+  return conversationTargets(thread, roster);
+}
+
+/**
  * CTA-FR-OXSH: whether the last comment of `thread` reaches the default agent
  * because it names nobody. Such a dispatch is one regular turn, and never a
  * group.
@@ -200,9 +216,8 @@ export function decisionTargets(
   feedback: string,
   roster: Roster,
 ): string[] {
-  if (thread?.comments.some((c) => c.id === decisionCommentId)) {
-    return conversationTargets(thread, roster);
-  }
+  const landed = thread?.comments.find((c) => c.id === decisionCommentId);
+  if (thread && landed) return replyTargets(thread, [landed.body], roster);
   return commentTargets(thread ?? { comments: [] }, feedback, roster);
 }
 

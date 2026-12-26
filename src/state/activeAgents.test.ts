@@ -18,6 +18,7 @@ import {
   composerPlaceholder,
   pendingContributionsOf,
   reachesByDefault,
+  replyTargets,
   withoutAwaitingReply,
 } from "./activeAgents";
 import { publishExternalAgentNames, resetAgentRegistry } from "./agentRegistry";
@@ -372,6 +373,20 @@ describe("CTA-FR-IXTC, CTA-FR-QNBS: the default agent answers where nobody is na
     expect(reachesByDefault(thread, body, WITH_DEFAULT)).toBe(false);
     const decided = { ...thread, comments: [comment("c9", human, "Accepted.")] };
     expect(decisionTargets(decided, "c9", "", WITH_DEFAULT)).toEqual([]);
+  });
+
+  it.each([
+    ["for an external agent alone", ["@codex you decide", "one"], []],
+    ["for an external agent and one of the roster", ["@codex and @sec", "one"], ["sec"]],
+    ["for nobody", ["one", "two"], ["arch"]],
+  ])("CTA-FR-KSSR: comments of one act, %s", (_name, bodies, reached) => {
+    publishExternalAgentNames(["Codex"]);
+    const own = bodies.map((body, n) => comment(`s1:0${n}-2a`, human, body));
+    const thread = discussion([...named, ...own]);
+    expect(replyTargets(thread, bodies, WITH_DEFAULT)).toEqual(reached);
+    const decided = discussion([comment("c9", human, bodies[0])]);
+    const alone = decisionTargets(decided, "c9", "", WITH_DEFAULT);
+    expect(alone.includes("Gerald")).toBe(reached[0] === "arch");
   });
 
   it("CTA-FR-SSUZ: a decision in a conversation with no active agent reaches it too", () => {

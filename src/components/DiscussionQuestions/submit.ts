@@ -30,7 +30,7 @@ import { publishThread } from "../../state/conversationThreads";
 import { publishSet } from "../../state/questionSets";
 import { requestDiscussionFoot, setDiscussionTurnFailure } from "../../state/discussionSession";
 import { loggableTurnFailure } from "../discussion/messages";
-import { conversationTargets, reachesByDefault } from "../../state/activeAgents";
+import { reachesByDefault, replyTargets } from "../../state/activeAgents";
 import { agentRoster } from "../agentTags";
 import type {
   Discussion,
@@ -70,7 +70,7 @@ export async function submitQuestionAnswers(
   // DQA-FR-IPFD: the block and its unsent draft go together.
   publishSet(threadId, null);
 
-  await dispatchAnswerBatch(submitted.discussion, submitted.finalAnswerCommentId);
+  await dispatchAnswerBatch(submitted.discussion, setId, submitted.finalAnswerCommentId);
 }
 
 /**
@@ -86,13 +86,17 @@ export async function submitQuestionAnswers(
  */
 async function dispatchAnswerBatch(
   thread: Discussion,
+  setId: string,
   finalAnswerCommentId: string,
 ): Promise<void> {
   const roster = agentRoster([...(await currentRoster())]);
   // Resolved **once**, over the conversation with the whole submission in it.
   // FDS-FR-IWBN: in a Factory thread where the author named nobody, this is
   // empty, and the backend starts the slot agent.
-  const targets = conversationTargets(thread, roster);
+  const given = thread.comments
+    .filter((c) => c.author.kind === "human" && c.id.startsWith(`${setId}:`))
+    .map((c) => c.body);
+  const targets = replyTargets(thread, given, roster);
   if (targets.length === 0) {
     // An ordinary outcome rather than a failure. Recorded because a submission
     // that told nobody is otherwise indistinguishable from one whose dispatch

@@ -322,6 +322,7 @@ pub fn submit_discussion_question_answers<R: tauri::Runtime>(
         crate::factory::discussions::routing::route_answers(
             &app,
             &outcome.submitted.discussion,
+            &set_id,
             &outcome.submitted.final_answer_comment_id,
         );
         // CMS-FR-BQEN: the set is gone. A retry that appended nothing changed no

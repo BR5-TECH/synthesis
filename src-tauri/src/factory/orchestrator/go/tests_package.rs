@@ -227,6 +227,59 @@ fn a_stopped_package_takes_a_new_look_of_the_author() {
     assert_eq!(cleared.state, RowState::Waiting);
 }
 
+// MPR-FR-GOKE, DCC-FR-BFIX: a Go that accepts the last rows of a proposal asks the
+// agent for one answer: about the rows where the author decided elsewhere, and
+// about the Go where the author decided on a card of the agent.
+#[test]
+fn a_go_asks_for_one_answer() {
+    use crate::conversation::{answering::DECIDED_LEAD, Place};
+    for on_card in [false, true] {
+        let h = github();
+        let (app, fx) = (h.handle(), FakeEffects::default());
+        let scope = propose(&h);
+        let store = app.state::<crate::project::ProjectState>().require_store().unwrap();
+        let agent = Participant::Agent {
+            agent_id: "a1".into(),
+            handle: "planner".into(),
+            model: None,
+            title: None,
+        };
+        let talk = crate::comments::open_discussion_unchecked(
+            &store,
+            &DiscussionTarget::floor(),
+            None,
+            "This waits for you.".into(),
+            Vec::new(),
+            &agent,
+            "2026-01-01T00:00:00Z",
+        )
+        .unwrap();
+        let place = Place {
+            discussion_id: Some(talk.id.clone()),
+            comment_id: Some(talk.comments[0].id.clone()),
+            inbox_id: Some("go:f".into()),
+        };
+        let place = if on_card { place } else { Place::default() };
+        let author = crate::factory::decided::Author {
+            app: &app,
+            buffer: &crate::logging::BUFFER,
+            effects: &fx,
+            place,
+        };
+        let answer = author.go(go_of(&scope, &seen_now(&h, &fx, &scope))).unwrap();
+        assert!(answer.complete, "{:?} at {:?}", answer.error, answer.step);
+        let GoScope::Package { discussion_id, .. } = &scope else { unreachable!() };
+        let asks = |id: &str, start: &str| {
+            let root = store.clone();
+            let thread = crate::comments::read_discussion_by_id(&root, &root, id).unwrap();
+            thread.comments.iter().filter(|c| c.body.starts_with(start)).count()
+        };
+        let rows = asks(discussion_id, "The author decided every row");
+        let go = asks(&talk.id, DECIDED_LEAD);
+        assert_eq!((rows, go), if on_card { (0, 1) } else { (1, 0) }, "{on_card}");
+    }
+}
+
 /// The packages `f` with `a`, and `g` with `c` after `a`, and their scopes.
 fn two_packages(h: &Harness, named: MapPlanRow) -> (GoScope, GoScope) {
     let rows = vec![

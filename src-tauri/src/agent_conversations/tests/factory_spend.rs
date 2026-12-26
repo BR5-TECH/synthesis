@@ -104,19 +104,21 @@ fn a_factory_turn_records_the_money_the_provider_reported() {
     assert_eq!(records[0].money, Some(0.25));
 }
 
-// MEM-FR-KWVT, SPL-FR-QAOP: the memory review of a Factory discussion counts in
-// the spend, also where its reply gives no change. The review of a discussion
-// about a file does not.
+// MEM-FR-KWVT, SPL-FR-QAOP: the memory review of a Factory discussion, and of a
+// topic of one, counts in the spend, also where its reply can not be read. The
+// review of a discussion about a file does not.
 #[test]
 fn a_memory_review_of_a_factory_discussion_is_discussion_spend() {
+    use crate::agent_conversations::{review_in_background, review_topic_in_background};
     use crate::agent_memory::{MemoryHost, StoreChoice};
     let (h, thread, _, _store) = factory_turn(None);
     let author = tempfile::tempdir().expect("the folder of the author");
     h.app.manage(MemoryHost::for_test(StoreChoice::InMemory, author.path()));
     let app = h.app.handle().clone();
-    std::fs::write(h.root().path().join("a.md"), "# Text").unwrap();
+    let root = h.root();
+    std::fs::write(root.path().join("a.md"), "# Text").unwrap();
     let about_a_file = crate::comments::open_discussion_unchecked(
-        &h.root(),
+        &root,
         &DiscussionTarget::Artifact { artifact_id: "a.md".into() },
         None,
         "What is this?".into(),
@@ -125,26 +127,50 @@ fn a_memory_review_of_a_factory_discussion_is_discussion_spend() {
         "2026-03-01T10:00:00Z",
     )
     .expect("a discussion");
-    let home = crate::factory::orchestrator::store::home(&app).expect("factory home");
-    for (mut discussion, expected) in [(about_a_file, 1), (thread, 2)] {
+    let gerald = crate::comments::Participant::Agent {
+        agent_id: agents::default_agent::DEFAULT_AGENT_ID.into(),
+        handle: "Gerald".into(),
+        model: None,
+        title: None,
+    };
+    let answered = |mut discussion: Discussion| {
         let mut answer = discussion.comments[0].clone();
-        answer.author = crate::comments::Participant::Agent {
-            agent_id: agents::default_agent::DEFAULT_AGENT_ID.into(),
-            handle: "Gerald".into(),
-            model: None,
-            title: None,
-        };
+        answer.author = gerald.clone();
         discussion.comments.push(answer);
-        let roots = OwnedRoots::new(h.root(), h.root());
-        let id = discussion.id.clone();
-        let review = crate::agent_conversations::review_in_background(&app, roots, discussion);
-        review.expect("a review").join().expect("its end");
-        let records = crate::factory::spend::ledger::read_records(&home);
-        assert_eq!(records.len(), expected, "{records:?}");
-        if expected == 2 {
-            assert_eq!(records[1].conversation_id, Some(id));
-            assert_eq!((records[1].input, records[1].output), (120, 30));
-        }
+        discussion
+    };
+    let roots = || OwnedRoots::new(h.root(), h.root());
+    let home = crate::factory::orchestrator::store::home(&app).expect("factory home");
+    let spent = || crate::factory::spend::ledger::read_records(&home);
+
+    let review = review_in_background(&app, roots(), answered(about_a_file));
+    review.expect("a review").join().expect("its end");
+    assert_eq!(spent().len(), 1, "only the turn: {:?}", spent());
+    let review = review_in_background(&app, roots(), answered(thread.clone()));
+    review.expect("a review").join().expect("its end");
+    assert_eq!(spent().len(), 2, "{:?}", spent());
+
+    crate::comments::append_agent_answer_with(
+        &root,
+        crate::comments::ThreadRef::factory_discussion(FactorySurface::Floor, None),
+        &thread.id,
+        "c-topic".into(),
+        crate::comments::AnswerContent {
+            body: "Sixty. <topic>{\"title\":\"Days\",\"state\":\"decided\"}</topic>".into(),
+            attachments: Vec::new(),
+            tool_calls: Vec::new(),
+        },
+        crate::comments::Stamp { by: &gerald, at: "2026-03-01T10:05:00Z" },
+    )
+    .expect("an answer");
+    let topic = crate::conversation::topics::read(&root).pop().expect("the topic");
+    let review = review_topic_in_background(&app, roots(), topic);
+    review.expect("a review").join().expect("its end");
+    let records = spent();
+    assert_eq!(records.len(), 3, "{records:?}");
+    for record in &records[1..] {
+        assert_eq!(record.conversation_id.as_deref(), Some(thread.id.as_str()));
+        assert_eq!((record.input, record.output), (120, 30));
     }
 }
 

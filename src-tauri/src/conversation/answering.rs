@@ -7,7 +7,7 @@
 
 use tauri::{AppHandle, Runtime};
 
-use super::decisions::{DecisionEntry, DecisionKind, DecisionOutcome};
+use super::decisions::{find_discussion, DecisionEntry, DecisionKind, DecisionOutcome, Place};
 use super::notices;
 use crate::comments::{self, Comment, Discussion, Participant};
 use crate::logging::{log_warn, Domain, BUFFER};
@@ -42,16 +42,27 @@ pub fn wants_answer(entry: &DecisionEntry, discussion: &Discussion) -> bool {
     let on_card = entry.inbox_id.is_some()
         || matches!(entry.kind, DecisionKind::Queue | DecisionKind::Focus | DecisionKind::Resume);
     let has_own_turn = matches!(entry.kind, DecisionKind::Edits | DecisionKind::Topic);
-    let holds_card = |c: &Comment| {
-        Some(c.id.as_str()) == entry.comment_id.as_deref()
-            && matches!(c.author, Participant::Agent { .. })
-    };
-    discussion.target.is_floor()
-        && entry.discussion_id.as_deref() == Some(discussion.id.as_str())
+    entry.discussion_id.as_deref() == Some(discussion.id.as_str())
         && entry.outcome != DecisionOutcome::Undone
         && on_card
         && !has_own_turn
-        && discussion.comments.iter().any(holds_card)
+        && holds_card(discussion, entry.comment_id.as_deref())
+}
+
+/// Whether this comment of the Dashboard conversation is one of an agent.
+fn holds_card(discussion: &Discussion, comment_id: Option<&str>) -> bool {
+    let is = |c: &Comment| {
+        Some(c.id.as_str()) == comment_id && matches!(c.author, Participant::Agent { .. })
+    };
+    discussion.target.is_floor() && discussion.comments.iter().any(is)
+}
+
+/// DCC-FR-BFIX, MPR-FR-GOKE: whether the agent answers a Go at this place, so that
+/// the rows that the Go accepts ask for no other answer.
+pub fn answers_go<R: Runtime>(app: &AppHandle<R>, place: &Place) -> bool {
+    let (Some(id), Some(_)) = (&place.discussion_id, &place.inbox_id) else { return false };
+    let discussion = notices::roots_of(app).and_then(|r| find_discussion(r.borrowed(), id));
+    discussion.is_some_and(|d| holds_card(&d, place.comment_id.as_deref()))
 }
 
 /// DCC-FR-BFIX: write the line and start the turn. It runs beside the decision, so

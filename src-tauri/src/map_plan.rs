@@ -32,8 +32,8 @@ mod tests;
 
 pub use commands::*;
 pub use deciding::{
-    accept_row, accept_row_with_edits, made_item, reject_row, reopen_row, request_reprepare,
-    retry_row,
+    accept_row, accept_row_in_go, accept_row_with_edits, made_item, reject_row, reopen_row,
+    request_reprepare, retry_row,
 };
 pub use edits::{edited_fields, RowEdits};
 pub use errors::MAP_PLAN_PROPOSALS_CHANGED;

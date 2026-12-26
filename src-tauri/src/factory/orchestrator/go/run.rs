@@ -61,6 +61,8 @@ struct Action<'a, R: Runtime> {
     effects: &'a dyn FactoryEffects<R>,
     home: FactoryHome,
     go: Go,
+    /// The agent answers this Go, so the rows ask for no answer (MPR-FR-GOKE).
+    answered: bool,
     record: GoRecord,
     status_error: Option<FactoryError>,
 }
@@ -112,13 +114,8 @@ impl<R: Runtime> Action<'_, R> {
             }
             let own = edits.iter().find(|e| e.row_key == key).map(|e| &e.edits);
             let accept = |retry: bool| {
-                let target = (self.app, discussion, proposal_id, key.as_str());
-                let (app, discussion, proposal, key) = target;
-                if retry {
-                    crate::map_plan::retry_row(app, discussion, proposal, key)
-                } else {
-                    crate::map_plan::accept_row_with_edits(app, discussion, proposal, key, own)
-                }
+                let target = (discussion, proposal_id, key.as_str());
+                crate::map_plan::accept_row_in_go(self.app, target, own, retry, self.answered)
             };
             let after = match row.state {
                 RowState::Accepted => package.proposal,
@@ -520,12 +517,13 @@ fn check_seen<R: Runtime>(
 }
 
 /// FOR-FR-MPXG: `go_factory(scope, plan_revision, seen, order, hold,
-/// merge_rule)`.
+/// merge_rule)`. `answered` says that the agent answers this decision.
 pub fn go_impl<R: Runtime>(
     app: &AppHandle<R>,
     buffer: &'static LogBuffer,
     effects: &dyn FactoryEffects<R>,
     go: Go,
+    answered: bool,
 ) -> Result<GoAnswer, FactoryError> {
     let op = Op::start(app, buffer, "go_factory");
     let (scope, count) = (go.scope.name(), go.seen.len());
@@ -570,7 +568,8 @@ pub fn go_impl<R: Runtime>(
                 }
             }
         };
-        let mut action = Action { app, buffer, effects, home, go, record, status_error: None };
+        let mut action =
+            Action { app, buffer, effects, home, go, answered, record, status_error: None };
         action.store()?;
         let error = action.run().err().map(|e| *e);
         action.record.error = error.as_ref().map(|(e, _)| e.code.clone());

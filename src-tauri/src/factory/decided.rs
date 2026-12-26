@@ -358,7 +358,8 @@ impl<R: Runtime> Author<'_, R> {
         let resumed = before.as_ref().is_some_and(|b| b.scopes.contains(&go.scope.stored()));
         let subject = self.scope_subject(&go.scope);
         let seen: HashSet<String> = go.seen.iter().map(|s| s.id.clone()).collect();
-        let answer = go_impl(self.app, self.buffer, self.effects, go)?;
+        let answered = crate::conversation::answering::answers_go(self.app, &self.place);
+        let answer = go_impl(self.app, self.buffer, self.effects, go, answered)?;
         if !answer.complete {
             return Ok(answer);
         }

@@ -53,6 +53,13 @@ pub const ERR_ACCEPTANCE_IN_PROGRESS: &str = "acceptance_in_progress";
 /// outstanding is the line the conversation is owed.
 pub const ERR_ACCEPTANCE_INCOMPLETE: &str = "acceptance_incomplete";
 
+/// PCP-FR-GKKM: the file is not the one that the last acceptance wrote.
+pub const ERR_FILE_CHANGED: &str = "file_changed";
+/// PCP-FR-GKKM: no acceptance of the proposal is kept.
+pub const ERR_NOTHING_TO_UNDO: &str = "nothing_to_undo";
+/// PCP-FR-GKKM: the file holds another open proposal.
+pub const ERR_PROPOSAL_PENDING: &str = "proposal_pending";
+
 /// AGC-FR-05's spellings, which a dispatched turn's origin is named by.
 pub const ORIGIN_ARTIFACT_DISCUSSION: &str = "artifact_discussion";
 pub const ORIGIN_ARTIFACT_COMMENT: &str = "artifact_comment";
@@ -186,6 +193,11 @@ pub struct PromptChangeProposal {
     /// RFC 3339 UTC; absent while pending.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decided_at: Option<String>,
+    /// PCP-FR-NTEQ: the hunks of the last acceptance, while it can be taken
+    /// back. Set on a served copy alone ([`super::served`]) and never read from
+    /// a record.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub undoable: Option<Vec<String>>,
     /// PCP-FR-HKLD: how many hunks stand in each state, derived from the
     /// ledger on every write.
     #[serde(default)]
@@ -329,6 +341,14 @@ pub(super) struct Journal {
     /// of one hunk.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) more: Vec<JournalHunk>,
+    /// PCP-FR-SEAY: true for the undo of an acceptance, which leaves each hunk
+    /// it names `pending` in place of `accepted`.
+    #[serde(default)]
+    pub(super) undo: bool,
+    /// PCP-FR-SEAY: when the proposal was resolved before an undo, which a
+    /// rollback restores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) prior_resolved_at: Option<String>,
 }
 
 /// PCP-FR-14: one further hunk of a batch acceptance, with the ledger row it
@@ -355,6 +375,23 @@ impl Journal {
     /// the one hunk of a legacy proposal (PCP-FR-LGXQ).
     pub(super) fn hunk(&self) -> &str {
         self.hunk_id.as_deref().unwrap_or(LEGACY_HUNK_ID)
+    }
+
+    /// PCP-FR-14: whether a row of a hunk that this journal names still has to
+    /// move for the operation to be settled.
+    pub(super) fn moves(&self, state: HunkState) -> bool {
+        // PCP-FR-SEAY: after the undo, the agent can have changed or withdrawn
+        // a hunk, so only one that still reads `accepted` moves.
+        (state == HunkState::Accepted) == self.undo
+    }
+
+    /// PCP-FR-14: the state in which the operation leaves its hunks.
+    pub(super) fn settled_state(&self) -> HunkState {
+        if self.undo {
+            HunkState::Pending
+        } else {
+            HunkState::Accepted
+        }
     }
 
     /// PCP-FR-14: every hunk this journal settles, in order, each with the

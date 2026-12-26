@@ -5,7 +5,9 @@
 //! The nine read tools change nothing (FTL-FR-NCWT). `propose_queue_change`
 //! records one queue proposal and appends one comment, and ends the turn
 //! (FTL-FR-MLYJ, FTL-FR-JQRI). `propose_run_start` appends one comment that names
-//! ready items for the author to start, and ends the turn (FTL-FR-ESQL). `pause_factory_runs` pauses new runs and
+//! ready items for the author to start, and ends the turn (FTL-FR-ESQL).
+//! `show_decisions` appends one comment that shows inbox items as cards, and
+//! ends the turn (FTL-FR-BXFR). `pause_factory_runs` pauses new runs and
 //! appends one comment (FTL-FR-YNUZ). `message_run`, `restart_run_turn`, and
 //! `hold_item` are the actions of the Maintainer (FTL-FR-LGPZ). No tool of the set approves, starts,
 //! resumes, sets a level or a limit, answers a run question, merges,
@@ -18,12 +20,15 @@ mod queue;
 mod reads;
 mod refusal;
 mod run_start;
+mod show_decisions;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_adhoc;
 #[cfg(test)]
 mod tests_coverage;
+#[cfg(test)]
+mod tests_documents;
 #[cfg(test)]
 mod tests_facts;
 #[cfg(test)]
@@ -41,6 +46,7 @@ pub use reads::{
 };
 pub use refusal::FactoryToolRefusal;
 pub use run_start::ProposeRunStartTool;
+pub use show_decisions::ShowDecisionsTool;
 
 /// FTL-FR-VMCA: the names of the set.
 pub const READ_FACTORY_BRIEF: &str = "read_factory_brief";
@@ -54,6 +60,7 @@ pub const READ_RUN_FACTS: &str = "read_run_facts";
 pub const PROPOSE_QUEUE_CHANGE: &str = "propose_queue_change";
 pub const PROPOSE_RUN_START: &str = "propose_run_start";
 pub const PROPOSE_FOCUS: &str = "propose_focus";
+pub const SHOW_DECISIONS: &str = "show_decisions";
 pub const PAUSE_FACTORY_RUNS: &str = "pause_factory_runs";
 pub const READ_RUN_ACTIVITY: &str = "read_run_activity";
 pub const MESSAGE_RUN: &str = "message_run";
@@ -66,7 +73,7 @@ pub const READ_TASK_COVERAGE: &str = "read_task_coverage";
 pub const REPORT_TASK_COVERAGE: &str = "report_task_coverage";
 
 /// FTL-FR-VMCA: each name of the set, in contract order.
-pub const NAMES: [&str; 16] = [
+pub const NAMES: [&str; 17] = [
     READ_FACTORY_BRIEF,
     READ_FACTORY_STATE,
     READ_FACTORY_INBOX,
@@ -78,6 +85,7 @@ pub const NAMES: [&str; 16] = [
     PROPOSE_QUEUE_CHANGE,
     PROPOSE_RUN_START,
     PROPOSE_FOCUS,
+    SHOW_DECISIONS,
     PAUSE_FACTORY_RUNS,
     READ_RUN_ACTIVITY,
     MESSAGE_RUN,
@@ -102,6 +110,7 @@ pub const READ_RUN_FACTS_DESCRIPTION: &str = "Read the facts of one run: its sta
 pub const PROPOSE_QUEUE_CHANGE_DESCRIPTION: &str = "Propose a change to the work queue: move an item, add or remove a dependency edge, or set a priority or a release. To propose a new feature, task, defect, or milestone, use `propose_plan_changes`. The author decides the proposal. Your turn ends after this call.";
 pub const PROPOSE_RUN_START_DESCRIPTION: &str = "Propose that the author starts items that are ready. It starts nothing: the author reviews the start and confirms it. Read the Factory state first, because each item must have the status `ready`. Your turn ends after this call.";
 pub const PROPOSE_FOCUS_DESCRIPTION: &str = "Propose the short-term goals of the project as one short text with the plan items that they name. The author accepts or rejects it. Your turn ends after this call.";
+pub const SHOW_DECISIONS_DESCRIPTION: &str = "Show the author 1 to 3 items of the decision inbox as cards in this conversation, so that the author decides them here. It decides nothing and changes no item. Read the inbox first, because each id must be in it now. Your turn ends after this call, and the decision of the author starts your next turn.";
 pub const PAUSE_FACTORY_RUNS_DESCRIPTION: &str = "Pause new runs of the Factory. Runs in flight continue. Only the author can resume. Use it when new runs would add risk.";
 
 /// RTC contract surface: the fixed descriptions (TLC-FR-05).

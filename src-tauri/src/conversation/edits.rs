@@ -3,7 +3,9 @@
 
 use tauri::{AppHandle, Runtime};
 
-use super::decisions::{counted, record_author_decision, Decided, DecisionKind, DecisionSubject};
+use super::decisions::{
+    counted, record_author_decision, record_undo, Decided, DecisionKind, DecisionSubject,
+};
 use super::Place;
 
 /// One act of the author on the edits of one proposal.
@@ -33,6 +35,18 @@ pub fn record_edits<R: Runtime>(app: &AppHandle<R>, edits: EditsDecided<'_>) {
         .refused_if(!edits.accepted)
         .asked_in(edits.asked_in.0, edits.asked_in.1);
     record_author_decision(app, decided);
+}
+
+/// CTL-FR-AXKT: the author took the last acceptance of edits in a file back.
+pub fn record_edits_undone<R: Runtime>(
+    app: &AppHandle<R>,
+    path: &str,
+    count: usize,
+    place: impl Into<Place>,
+) {
+    let file = DecisionSubject::file(path);
+    let words = format!("You took back {} in {}", counted(count, "edit"), file.name);
+    record_undo(app, DecisionKind::Edits, path, &words, place);
 }
 
 /// How many edits a batch accepted: the ones before the edit that stopped it.

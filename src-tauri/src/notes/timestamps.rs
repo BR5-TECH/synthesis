@@ -69,12 +69,9 @@ pub fn now_rfc3339_millis() -> String {
 /// Render a filesystem instant as an RFC 3339 UTC timestamp with millisecond
 /// precision.
 ///
-/// What every filesystem-derived activity time in the application is reported
-/// as — a draft's prompt activity (`DRS-draft-storage.md` DRS-FR-41) and an
-/// artifact's source-file modification time (`PST-project-storage.md`
-/// PST-FR-31). Milliseconds rather than seconds because both are used to order
-/// a list, and two files written inside the same second must not read as the
-/// same instant.
+/// What the prompt activity of a draft (`DRS-draft-storage.md` DRS-FR-41) is
+/// reported as. Milliseconds rather than seconds because it orders a list, and
+/// two files written inside the same second must not read as the same instant.
 ///
 /// An instant before the Unix epoch — which a filesystem can report for a file
 /// whose time has been set by hand — renders as the epoch rather than failing:

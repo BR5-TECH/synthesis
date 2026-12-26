@@ -1,6 +1,5 @@
-//! The tests of the Factory tools (`FTL-factory-tools.md`) and of
-//! `propose_prompt_changes` on a reconcile turn (`PPC-propose-prompt-changes-tool.md`
-//! PPC-FR-07, PPC-FR-XQMG, PPC-FR-FVNI), on an open project with a Flow plan.
+//! The tests of the Factory tools (`FTL-factory-tools.md`), on an open project
+//! with a Flow plan.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -20,10 +19,6 @@ use crate::factory::orchestrator::model::PauseReason;
 use crate::factory::orchestrator::store::{home, load};
 use crate::factory::orchestrator::tests_fake::{flow_harness, FLOW};
 use crate::logging::{LogBuffer, LogFilter, LogLevel, BUFFER};
-use crate::tools::propose_prompt_changes::{
-    ProposePromptChangesArgs, ProposePromptChangesTool, NOT_AN_HLD_FILE,
-};
-use crate::tools::tests::block_on;
 
 const HLD: &str = "# HLD\n\n### Sign in\n\n#### A-1 Login.\n\nThe user signs in with a token.\n";
 
@@ -62,11 +57,11 @@ fn steps(json: serde_json::Value) -> Vec<StepArg> {
     serde_json::from_value(json).unwrap()
 }
 
-// FTL-FR-VMCA, FTL-FR-OOUJ, FTL-FR-JCGI: the set is sixteen tools with the
+// FTL-FR-VMCA, FTL-FR-OOUJ, FTL-FR-JCGI: the set is seventeen tools with the
 // fixed descriptions and schemas of the contract surface, and none of them
 // approves, starts, resumes, merges, or sets a level or a limit.
 #[test]
-fn the_set_has_sixteen_tools_with_fixed_definitions() {
+fn the_set_has_seventeen_tools_with_fixed_definitions() {
     type M = tauri::test::MockRuntime;
     let h = harness();
     let app = h.handle();
@@ -82,6 +77,7 @@ fn the_set_has_sixteen_tools_with_fixed_definitions() {
         <ProposeQueueChangeTool<M> as PortableTool>::NAME,
         <ProposeRunStartTool<M> as PortableTool>::NAME,
         <ProposeFocusTool<M> as PortableTool>::NAME,
+        <ShowDecisionsTool<M> as PortableTool>::NAME,
         <PauseFactoryRunsTool<M> as PortableTool>::NAME,
         <ReadRunActivityTool<M> as PortableTool>::NAME,
         <MessageRunTool<M> as PortableTool>::NAME,
@@ -403,75 +399,4 @@ fn each_tool_refuses_without_a_project_and_logs_no_reason() {
         .iter()
         .any(|r| r.fields.get("tool").and_then(|v| v.as_str()) == Some(READ_FACTORY_STATE)
             && r.fields.contains_key("ms")));
-}
-
-fn prompt_tool(
-    h: &Harness,
-    origin: ConversationOrigin,
-) -> ProposePromptChangesTool<tauri::test::MockRuntime> {
-    ProposePromptChangesTool::new(
-        h.handle(),
-        roots(h),
-        origin,
-        agent(),
-        Arc::new(AtomicBool::new(false)),
-    )
-}
-
-fn hld_change(path: &str) -> ProposePromptChangesArgs {
-    serde_json::from_value(serde_json::json!({
-        "path": path,
-        "content": HLD.replace("a token", "a passkey"),
-        "rationale": "The run built passkeys. <spoken>The HLD says tokens.</spoken>",
-    }))
-    .unwrap()
-}
-
-// PPC-FR-07, PPC-FR-XQMG, PPC-FR-FVNI, RCN-FR-RXQO: on a factory turn the
-// tool takes an HLD file alone, records the proposal against it, and posts into
-// the discussion of the turn. The proposal of a reconcile turn is an
-// `hld_hunk` finding, and the proposal of another surface is none.
-#[test]
-fn propose_prompt_changes_on_a_factory_turn_takes_hld_files_only() {
-    for (surface, findings) in [(FactorySurface::Reconcile, 1), (FactorySurface::Floor, 0)] {
-        assert_eq!(hld_findings_after_a_proposal_on(surface), findings, "{surface:?}");
-    }
-}
-
-fn hld_findings_after_a_proposal_on(surface: FactorySurface) -> usize {
-    let h = harness();
-    h.write("README.md", "# Readme\n");
-    // TLC-FR-13: the tool answers from the mounted project.
-    {
-        use tauri::Manager;
-        h.app.manage(crate::bm25_index::Bm25Indexer::default());
-        h.app.state::<crate::bm25_index::Bm25Indexer>().mount(&h.root());
-    }
-    h.write(
-        ".synthesis/library.toml",
-        "[assignments.\"README.md\"]\ntype = \"doc\"\nscope = \"file\"\n",
-    );
-    let thread = origin(&h, surface);
-    let count = comments_of(&h, &thread).len();
-    let other =
-        block_on(prompt_tool(&h, thread.clone()).call(hld_change("README.md"))).unwrap_err();
-    assert_eq!(other.to_string(), NOT_AN_HLD_FILE);
-    assert_eq!(comments_of(&h, &thread).len(), count, "nothing is recorded");
-    assert!(crate::prompt_proposals::pending_for(&h.root(), "README.md").is_none());
-    let out = block_on(prompt_tool(&h, thread.clone()).call(hld_change("docs/HLD.md"))).unwrap();
-    assert!(out.proposed);
-    assert!(comments_of(&h, &thread).iter().any(|c| c.body.contains("The run built passkeys")));
-    let findings = crate::factory::reconcile::list_impl(&h.handle(), &BUFFER).unwrap().findings;
-    let update = serde_json::from_value(serde_json::json!({
-        "path": "docs/HLD.md",
-        "updates": [{ "action": "add", "after_text": "# HLD", "after": "\n\nThe design." }],
-        "rationale": "It needs an introduction. <spoken>I added an introduction.</spoken>",
-    }))
-    .unwrap();
-    let updated = block_on(prompt_tool(&h, thread.clone()).call(update)).unwrap();
-    assert_eq!(updated.proposal_id, out.proposal_id);
-    for finding in &findings {
-        assert_eq!(finding.proposal_ref.as_ref().unwrap().proposal_id, out.proposal_id);
-    }
-    findings.len()
 }

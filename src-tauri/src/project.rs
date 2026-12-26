@@ -503,9 +503,7 @@ pub fn remount_content_root<R: tauri::Runtime>(
     // DRS-FR-42: `.synthesis/drafts/` is pruned from the watcher above
     // (ASC-FR-09), so the drafts root carries a watch of its own — mounted on
     // the incoming root here and torn down with the outgoing one, exactly as
-    // the project watcher is. It is what keeps the Dashboard's Active
-    // workstreams widget current when an external editor writes a prompt
-    // (PST-FR-35).
+    // the project watcher is.
     remount_drafts_watcher(app, project);
     // BMI-FR-13 / BMI-FR-25: the BM25 indexes belong to the content root. The
     // outgoing root's are discarded rather than merged into the new one, and a
@@ -631,10 +629,7 @@ fn activate_project<R: tauri::Runtime>(
 /// the teardown is unit-testable without a runtime. Touches no file on disk,
 /// satisfying SNV-FR-25's "no file is modified".
 ///
-/// There is no recently-edited list to drop: none is kept anywhere (PSS-FR-12),
-/// and the Dashboard's Recently edited widget is read from the project's
-/// artifacts and their modification times at the moment it is asked
-/// (PST-FR-31).
+/// There is no recently-edited list to drop: none is kept anywhere (PSS-FR-12).
 pub fn deactivate_project(
     project: &ProjectState,
     watcher: &ProjectWatcher,

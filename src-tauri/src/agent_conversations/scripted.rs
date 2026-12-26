@@ -594,7 +594,9 @@ impl CompletionSeam for ScriptedCompletion {
         // CVL-FR-ETSC, CVL-FR-PWEK, CVL-FR-VLIN, FTL-FR-GDOQ: a factory turn
         // has a set of its own, then `propose_run_start` and
         // `pause_factory_runs` on a surface of the floor slot, then
-        // `propose_prompt_changes`, then the plan tools.
+        // `show_decisions` on the surface `floor` (FTL-FR-CWDG), then
+        // `propose_prompt_changes` and `propose_diagram_changes`, then the plan
+        // tools.
         let mut permitted = permitted;
         let mut factory = vec![
             crate::tools::spec_search::NAME,
@@ -635,8 +637,11 @@ impl CompletionSeam for ScriptedCompletion {
             crate::tools::factory_tools::RESTART_RUN_TURN,
             crate::tools::factory_tools::HOLD_ITEM,
         ]);
-        for mut set in [factory, floor] {
+        let mut dashboard = floor.clone();
+        dashboard.push(crate::tools::factory_tools::SHOW_DECISIONS);
+        for mut set in [factory, floor, dashboard] {
             set.push(crate::tools::propose_prompt_changes::NAME);
+            set.push(crate::tools::propose_diagram_changes::NAME);
             let mut with_plan = set.clone();
             with_plan.extend([
                 crate::tools::plan_issue_read::LIST_NAME,

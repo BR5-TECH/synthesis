@@ -233,10 +233,11 @@ pub(super) fn maintainer_cause<R: tauri::Runtime>(
 /// CVL-FR-ETSC, CVL-FR-VLIN, CVL-FR-PWEK, CVL-FR-HDQY, FDS-FR-BCFZ: the tools of
 /// a turn on a `factory` target. The gathering tools of CVL-FR-08 except
 /// `read_file`, `ask_discussion_questions`, the Factory tools that the surface
-/// takes (FTL-FR-GDOQ), the plan tools while the delivery source allows them,
-/// and last the rest of the plan-work set: `read_file`, the two HLD read tools,
-/// and `propose_new_change`. Each surface also gets
-/// `propose_prompt_changes`, bound to the HLD files of the project. No other
+/// takes (FTL-FR-GDOQ, FTL-FR-CWDG), the plan tools while the delivery source
+/// allows them, and last the rest of the plan-work set: `read_file`, the two HLD
+/// read tools, and `propose_new_change`. Each surface also gets
+/// `propose_prompt_changes` and `propose_diagram_changes`, which hold the files
+/// that each surface reaches (PPC-FR-XQMG). No other
 /// proposal tool or decision tool of CVL-FR-08, no execution tool, and no MCP
 /// tool.
 // Each argument binds a different tool to this one turn, as in
@@ -332,8 +333,26 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
         tools.push(erase_tool(ftl::RestartRunTurnTool::new(app.clone(), cause)));
         tools.push(erase_tool(ftl::HoldItemTool::new(app.clone(), cause)));
     }
-    // CVL-FR-PWEK: a turn of each surface proposes HLD hunks.
+    // FTL-FR-CWDG: the decision cards go to the Dashboard conversation alone.
+    if surface == Some(comments::FactorySurface::Floor) {
+        tools.push(erase_tool(ftl::ShowDecisionsTool::new(
+            app.clone(),
+            roots.owned(),
+            origin.clone(),
+            author.clone(),
+            Arc::clone(proposed),
+        )));
+    }
+    // CVL-FR-PWEK: a turn of each surface proposes edits of documents and of
+    // their diagrams.
     tools.push(erase_tool(crate::tools::propose_prompt_changes::ProposePromptChangesTool::new(
+        app.clone(),
+        roots.owned(),
+        origin.clone(),
+        author.clone(),
+        Arc::clone(proposed),
+    )));
+    tools.push(erase_tool(crate::tools::propose_diagram_changes::ProposeDiagramChangesTool::new(
         app.clone(),
         roots.owned(),
         origin.clone(),

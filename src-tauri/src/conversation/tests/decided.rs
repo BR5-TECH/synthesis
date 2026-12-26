@@ -1,5 +1,6 @@
 use super::*;
 use crate::conversation::decisions::read;
+use crate::conversation::edits::{record_edits, record_edits_undone, EditsDecided};
 use crate::conversation::{DecisionOutcome as O, Place, SubjectKind};
 use crate::factory::brief::ops::record_focus_proposal;
 use crate::factory::decided::Author;
@@ -63,7 +64,7 @@ fn each_act_on_the_factory_writes_one_entry() {
     assert_eq!(news(&w, &mut seen), one("You resumed new runs", O::Done));
 
     let focus = || Some(Focus { text: "Ship the vault".into(), item_ids: vec![] });
-    for expected in [one("You set the focus: Ship the vault", O::Done), vec![]] {
+    for expected in [one("You set the goal: Ship the vault", O::Done), vec![]] {
         author.set_focus(focus()).unwrap();
         assert_eq!(news(&w, &mut seen), expected);
     }
@@ -102,7 +103,7 @@ fn a_decided_proposal_settles_the_topic_of_its_comment() {
     author.decide_focus(&id, ProposalDecision::Accept).unwrap();
     let topic = &w.topics()[0];
     assert_eq!(topic.state, TopicState::Decided);
-    assert_eq!(topic.outcome.as_deref(), Some("You accepted the focus: Ship it"));
+    assert_eq!(topic.outcome.as_deref(), Some("You accepted the goal: Ship it"));
     assert_eq!(read(&w.store()).last().unwrap().comment_id, None);
 }
 
@@ -134,4 +135,28 @@ fn a_go_writes_one_entry_with_what_it_did() {
     let words = "You gave the go for Secret feature: 3 items approved";
     assert_eq!(entries[0].words, words);
     assert_eq!(entries[0].subject.kind, SubjectKind::Item);
+}
+
+// CTL-FR-AXKT, PCP-FR-NTEQ: edits that the author took back name the decision that
+// they undo, and with no such decision there is no entry.
+#[test]
+fn an_undo_of_edits_names_the_acceptance_that_it_takes_back() {
+    let w = World::new(Harness::new());
+    let app: App = w.h.handle();
+    record_edits_undone(&app, "docs/HLD.md", 2, Place::default());
+    assert_eq!(read(&w.store()), []);
+    let accepted = EditsDecided {
+        subject: crate::conversation::DecisionSubject::file("docs/HLD.md"),
+        accepted: true,
+        count: Some(2),
+        asked_in: (&w.id, "c1"),
+        place: Place::default(),
+    };
+    record_edits(&app, accepted);
+    record_edits_undone(&app, "docs/HLD.md", 2, Place::comment(&w.id, "c1"));
+    let entries = read(&w.store());
+    let words: Vec<&str> = entries.iter().map(|e| e.words.as_str()).collect();
+    assert_eq!(words, ["You accepted 2 edits in HLD.md", "You took back 2 edits in HLD.md"]);
+    assert_eq!(entries[1].undoes.as_ref(), Some(&entries[0].id));
+    assert_eq!(entries[1].comment_id.as_deref(), Some("c1"));
 }

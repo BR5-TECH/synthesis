@@ -21,9 +21,7 @@ fn an_acceptance_writes_through_the_projects_own_save_path() {
     assert!(!outcome.proposal.comment_owed);
     assert_eq!(outcome.origin_kind, ORIGIN_ARTIFACT_DISCUSSION);
     assert!(outcome.resolved, "the one hunk was the last undecided one");
-    // PST-FR-17 / PST-FR-31: the acceptance leaves no record of the save. What
-    // moves the artifact to the head of Recently edited is the modification time
-    // this write gave its file, exactly as the author's own typing does.
+    // PST-FR-17: the acceptance leaves no record of the save.
     // PST-FR-16: the acceptance's own write is suppressed as an external change,
     // the checksum having been recorded before the bytes became visible.
     assert_eq!(
@@ -233,7 +231,7 @@ fn discussion_log(f: &Fixture) -> std::path::PathBuf {
         .expect("the discussion's log")
 }
 
-fn seal_comment_log(f: &Fixture) -> std::fs::Permissions {
+pub(super) fn seal_comment_log(f: &Fixture) -> std::fs::Permissions {
     let path = discussion_log(f);
     let restore = std::fs::metadata(&path).expect("log").permissions();
     let mut sealed = restore.clone();
@@ -248,7 +246,7 @@ fn seal_comment_log(f: &Fixture) -> std::fs::Permissions {
     restore
 }
 
-fn unseal_comment_log(f: &Fixture, restore: std::fs::Permissions) {
+pub(super) fn unseal_comment_log(f: &Fixture, restore: std::fs::Permissions) {
     std::fs::set_permissions(discussion_log(f), restore).expect("unseal");
 }
 
@@ -302,7 +300,7 @@ fn an_acceptance_whose_comment_cannot_be_appended_is_landed_and_incomplete() {
     assert_eq!(f.discussion().comments.len(), before + 1);
     assert_eq!(
         f.folder_files(),
-        vec![format!("{}.hunks", proposal.id), format!("{}.toml", proposal.id),],
+        ["hunks", "toml", "undo"].map(|ext| format!("{}.{ext}", proposal.id)),
     );
     assert_eq!(f.artifact_body(), PROPOSED, "and nothing was written twice");
 

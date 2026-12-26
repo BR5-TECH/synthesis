@@ -264,8 +264,8 @@ impl<R: Runtime> Author<'_, R> {
         let after = stored();
         if before != after {
             let words = match &after {
-                Some(focus) => format!("You set the focus: {}", quoted(&focus.text)),
-                None => "You removed the focus".to_string(),
+                Some(focus) => format!("You set the goal: {}", quoted(&focus.text)),
+                None => "You removed the goal".to_string(),
             };
             self.record(Kind::Focus, DecisionSubject::project(), words);
         }
@@ -282,8 +282,8 @@ impl<R: Runtime> Author<'_, R> {
             brief::decide_focus_impl(self.app, self.buffer, self.effects, proposal_id, decision)?;
         let text = proposal.as_ref().map(|p| quoted(&p.text)).unwrap_or_default();
         let words = match decision {
-            ProposalDecision::Accept => format!("You accepted the focus: {text}"),
-            ProposalDecision::Reject => format!("You did not take the focus: {text}"),
+            ProposalDecision::Accept => format!("You accepted the goal: {text}"),
+            ProposalDecision::Reject => format!("You did not take the goal: {text}"),
         };
         let decided =
             Decided::new(Kind::Focus, DecisionSubject::project(), words, self.place.clone())
@@ -458,7 +458,7 @@ where
                 let text = proposal.map(|p| quoted(&p.text)).unwrap_or_default();
                 (
                     Kind::Focus,
-                    format!("You {verb} the focus: {text}"),
+                    format!("You {verb} the goal: {text}"),
                     proposal.map(|p| &p.comment_ref),
                 )
             }

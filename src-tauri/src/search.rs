@@ -22,7 +22,7 @@
 //!   spawn it.
 
 use crate::project_scope::ProjectStores;
-use std::sync::atomic::{AtomicU64, AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{sync_channel, RecvTimeoutError, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -146,6 +146,8 @@ pub enum MatchKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SearchGroup {
+    /// SCC-FR-YRGR: a comment of the Dashboard conversation.
+    Conversation,
     Artifact,
     /// SCC-FR-UEDP: a document of the Documents collection (semantic mode).
     Document,
@@ -202,6 +204,15 @@ pub struct SearchHit {
     /// Draft group only: the draft id (SCC-FR-UDOH).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draft_id: Option<String>,
+    /// Conversation group only, with the three after it (SCC-FR-YRGR).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub topic: Option<String>,
 }
 
 /// Payload of `"search results"` (SCC-FR-19).
@@ -487,7 +498,7 @@ pub fn hit_for(
         SearchGroup::Artifact => (
             candidate.artifact_type,
             Some(match candidate.artifact_type {
-                // DSH-FR-06 / SCH-FR-09: a Flow is edited on the Flow canvas;
+                // SCH-FR-09: a Flow is edited on the Flow canvas;
                 // every other artifact type in the Editor.
                 Some(ArtifactType::Flow) => EditContext::Flow,
                 _ => EditContext::Standalone,
@@ -508,6 +519,10 @@ pub fn hit_for(
         snippet,
         document_id: None,
         draft_id: None,
+        comment_id: None,
+        author: None,
+        at: None,
+        topic: None,
     };
 
     if let Some(text) = content {
@@ -748,78 +763,6 @@ pub fn run_search<S: SearchSink + ?Sized>(
 }
 
 // ---------------------------------------------------------------------------
-// The registry (SCC-FR-12 / SCC-FR-14)
-// ---------------------------------------------------------------------------
-
-/// The at-most-one running search (SCC-FR-12), plus the id counter.
-#[derive(Default)]
-pub struct SearchRegistry {
-    inner: Mutex<Option<(String, Stop)>>,
-    next: AtomicUsize,
-}
-
-impl SearchRegistry {
-    /// A fresh id, unique for the lifetime of the running application.
-    fn next_id(&self) -> String {
-        format!("search-{}", self.next.fetch_add(1, Ordering::SeqCst))
-    }
-
-    /// SCC-FR-12: install `id` as the running search, superseding whatever was
-    /// running. The superseded search ends itself with `reason = "superseded"`,
-    /// so a caller never has to cancel before starting.
-    fn install(&self, id: &str) -> Stop {
-        let stop = Stop::new();
-        let mut guard = match self.inner.lock() {
-            Ok(g) => g,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        if let Some((_, previous)) = guard.replace((id.to_string(), stop.clone())) {
-            previous.supersede();
-        }
-        stop
-    }
-
-    /// SCC-FR-14: stop `id` if it is the running search. An id that has already
-    /// ended is a no-op, not an error.
-    fn cancel(&self, id: &str) {
-        let guard = match self.inner.lock() {
-            Ok(g) => g,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        if let Some((running, stop)) = guard.as_ref() {
-            if running == id {
-                stop.cancel();
-            }
-        }
-    }
-
-    /// Drop `id` from the registry once it has ended — but only if it is still
-    /// the running one, so a search that ended because it was superseded does
-    /// not evict its successor on the way out.
-    fn retire(&self, id: &str) {
-        let mut guard = match self.inner.lock() {
-            Ok(g) => g,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        if guard.as_ref().is_some_and(|(running, _)| running == id) {
-            *guard = None;
-        }
-    }
-
-    /// Stop whatever is running, as part of a project close or worktree change.
-    /// The search ends with `cancelled` and emits its one terminal event.
-    pub fn cancel_running(&self) {
-        let guard = match self.inner.lock() {
-            Ok(g) => g,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        if let Some((_, stop)) = guard.as_ref() {
-            stop.cancel();
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Tauri commands (SCC contract surface)
 // ---------------------------------------------------------------------------
 
@@ -849,6 +792,7 @@ pub fn start_search<R: tauri::Runtime>(
     // trace at all (SCC-FR-06).
     let matcher = Arc::new(Matcher::compile(&query, mode)?);
     let root = project.require_root().ok();
+    let store = root.as_ref().and_then(|_| project.require_store().ok());
     let search_id = registry.next_id();
     let stop = registry.install(&search_id);
 
@@ -870,11 +814,8 @@ pub fn start_search<R: tauri::Runtime>(
             None,
         );
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            if mode == SearchMode::Semantic {
-                semantic::run(&app, &app, &spawned_id, root, &query, scope, &stop)
-            } else {
-                search_thread_body(&app, &spawned_id, root, matcher, scope, &stop, operation)
-            }
+            let wanted = Wanted { query: &query, mode, matcher, scope };
+            search_all(&app, &app, &spawned_id, (root, store), wanted, &stop, operation)
         }));
         let state = match outcome {
             Ok(reason) => reason.operation_state(),
@@ -895,12 +836,44 @@ pub fn start_search<R: tauri::Runtime>(
     Ok(search_id)
 }
 
-/// The spawned half of `start_search`, split out so the panic guard above wraps
+/// What the author searches for.
+struct Wanted<'a> {
+    query: &'a str,
+    mode: SearchMode,
+    matcher: Arc<Matcher>,
+    scope: SearchScope,
+}
+
+/// SCC-FR-YRGR: search the Dashboard conversation in the machine store, and
+/// then the content root in the mode of the query.
+fn search_all<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    sink: &dyn SearchSink,
+    search_id: &str,
+    (root, store): (Option<crate::fs::RootFs>, Option<crate::fs::RootFs>),
+    wanted: Wanted<'_>,
+    stop: &Stop,
+    operation: progress::OperationId,
+) -> EndReason {
+    let Wanted { query, mode, matcher, scope } = wanted;
+    if let Some(store) = store.filter(|_| !stop.is_stopped()) {
+        conversation::run(app, sink, search_id, &store, (query, mode, &matcher), scope);
+    }
+    if mode == SearchMode::Semantic {
+        return semantic::run(app, sink, search_id, root, query, scope, stop);
+    }
+    search_thread_body(app, sink, search_id, root, matcher, scope, stop, operation)
+}
+
+/// The literal half of a search, split out so the panic guard above wraps
 /// exactly the work and nothing else. Returns why the search ended; the caller
 /// owns registering and terminating the PRG operation, so an unwind out of here
 /// still terminates it.
+// Each argument is a part of the one search it runs.
+#[allow(clippy::too_many_arguments)]
 fn search_thread_body<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
+    sink: &dyn SearchSink,
     search_id: &str,
     root: Option<crate::fs::RootFs>,
     matcher: Arc<Matcher>,
@@ -912,7 +885,7 @@ fn search_thread_body<R: tauri::Runtime>(
 
     let Some(root) = root else {
         // SCC-FR-17: no project open — an id, no hits, and an immediate end.
-        app.ended(&SearchEndedPayload {
+        sink.ended(&SearchEndedPayload {
             search_id: search_id.to_string(),
             reason: EndReason::Completed,
         });
@@ -933,7 +906,7 @@ fn search_thread_body<R: tauri::Runtime>(
     );
 
     let job = SearchJob { search_id, candidates, matcher, scope };
-    run_search(app, &root, job, stop, &|consumed| {
+    run_search(sink, &root, job, stop, &|consumed| {
         progress::update_and_publish(app, &progress_registry, operation, Some(consumed), None);
     })
 }
@@ -953,6 +926,9 @@ pub fn cancel_search(
 // Tests
 // ---------------------------------------------------------------------------
 
+mod conversation;
+mod registry;
+pub use registry::SearchRegistry;
 pub(crate) mod semantic;
 
 #[cfg(test)]

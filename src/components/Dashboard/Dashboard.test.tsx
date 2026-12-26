@@ -252,7 +252,8 @@ describe("the parts at rest", () => {
     await waitFor(() => expect(backend.calls("mark_factory_brief_seen")).toHaveLength(1));
   });
 
-  it("DSH-FR-CCGI, PRL-FR-DSEZ: a new project starts with a text of the agent", async () => {
+  it("DSH-FR-CCGI, PRL-FR-DSEZ: a new project, whose conversation holds the opening line alone, starts with a text of the agent", async () => {
+    backend.comments = [said("gerald", "This is the discussion of the project.", 5, { author: { kind: "agent", agentId: "synthesis", handle: "synthesis" } })];
     Object.assign(backend.answers, {
       load_hld_index: { files: [], duplicates: [] },
       get_delivery_source: { kind: "none", reason: "no_source" },

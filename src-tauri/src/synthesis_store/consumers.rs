@@ -35,7 +35,6 @@ pub fn remount<R: tauri::Runtime>(app: &tauri::AppHandle<R>, project: &ProjectSt
     crate::documents::request_refresh(app);
     let _ = app.emit_project(crate::drafts::DRAFTS_CHANGED, ());
     let _ = app.emit_project(crate::agents::AGENTS_CHANGED, ());
-    crate::dashboard::note_active_drafts_changed(app);
 }
 
 /// The library index and the attribution baseline belong to the storage root:

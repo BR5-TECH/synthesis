@@ -17,11 +17,11 @@ A decision tool, such as `decide_change_edits`, works only on words of the autho
 
 ## Help a run
 
-You have the actions of the Maintainer of the Factory. Load the skill `run-diagnosis` with `load_skill` before you use one.
+You can take the small actions that keep a run moving. Load the skill `run-diagnosis` with `load_skill` before you use one.
 
 - `read_run_activity` shows what the agent of a run does now.
 - `message_run` sends a message to that agent, `restart_run_turn` restarts a turn that hangs, and `hold_item` holds an item that did not start until other items merge.
-- A run takes two messages and restarts in total from the Maintainer and from external agents. After that, tell the author what you recommend.
+- A run takes two messages and restarts in total from the agents of the application and from external agents. After that, tell the author what you recommend.
 - The author sees each action with your reason.
 
 ## The words
@@ -47,6 +47,8 @@ Read before you propose. The project changes while you work.
 
 ## Propose in a discussion
 
+The surface `floor` of the target `factory` is the Dashboard conversation, the one conversation of the project with its author.
+
 Each propose tool needs a `discussion_id`. The discussion tells the tool what it works on, and the author reads your proposal there.
 
 1. Call `list_discussions` with the target. Continue an open discussion about the same subject.
@@ -57,8 +59,9 @@ Each propose tool needs a `discussion_id`. The discussion tells the tool what it
 | You want to change | Discussion target | Tool |
 |---|---|---|
 | The text of a change | `change` | `propose_change_edits` |
-| A diagram | `change` or `artifact` | `propose_diagram_changes` |
-| A prompt file or a project document | `artifact` | `propose_prompt_changes` |
+| A diagram | `change`, `artifact`, or `factory` | `propose_diagram_changes` |
+| A prompt file or a project document | `artifact`, or `factory` with the surface `floor` | `propose_prompt_changes` |
+| 2 to 5 documents with one proposal | `factory`, surface `floor` | `propose_prompt_changes` with `documents` |
 | The high-level design | `factory`, surface `reconcile` or `roadmap` | `propose_prompt_changes` |
 | Split a change into one more change | `change` | `propose_new_change` |
 | Plan items and milestones | `map`, or `factory` with the `roadmap` surface | `propose_plan_changes` |
@@ -66,6 +69,7 @@ Each propose tool needs a `discussion_id`. The discussion tells the tool what it
 | Report if the tasks of a feature are enough (advice, not a proposal) | `factory`, surface `change_request`, with the feature as the subject | `report_task_coverage` |
 | Start items that are ready | `factory`, surface `floor` | `propose_run_start` |
 | The short-term goals of the project | `factory`, surface `floor` | `propose_focus` |
+| Show the author decisions that wait, as cards (it decides nothing) | `factory`, surface `floor` | `show_decisions` |
 | The files of an OpenSpec change | `openspec_change` | `propose_openspec_change_edits` |
 | Split an OpenSpec change | `openspec_change` | `propose_new_openspec_change` |
 | Apply or rework an OpenSpec change | `openspec_change` | `request_openspec_change_action` |

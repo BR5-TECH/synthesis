@@ -140,6 +140,11 @@ fn every_refusal_message_is_plain_and_carries_no_implementation_detail() {
         // PPC-FR-RSDW, PPC-FR-NHUB, PDC-FR-JJTZ: the refusals of a text change
         // to a diagram.
         ToolRefusal::ArchitectureFile("docs/system.calm.json".to_string()),
+        // PPC-FR-TOFM: the refusal of one file of several.
+        ToolRefusal::InDocument {
+            path: "docs/HLD.md".to_string(),
+            refusal: Box::new(ToolRefusal::NotAPromptArtifact),
+        },
         ToolRefusal::InvalidArgumentsAt {
             message: crate::tools::propose_prompt_changes::PROPOSAL_INSIDE_DIAGRAM,
             at: 3,
@@ -218,6 +223,7 @@ fn every_refusal_message_is_plain_and_carries_no_implementation_detail() {
         | ToolRefusal::NotValidMermaid { .. }
         | ToolRefusal::NotValidCalm { .. }
         | ToolRefusal::ArchitectureFile(_)
+        | ToolRefusal::InDocument { .. }
         | ToolRefusal::InvalidSurface { .. }
         | ToolRefusal::NotADocumentConversation
         | ToolRefusal::SkillNotFound

@@ -181,25 +181,80 @@ where
                 prior_decided_at: row.decided_at.clone(),
             })
             .collect(),
+        undo: false,
+        prior_resolved_at: None,
     };
+    let transaction = Transaction {
+        dir: &dir,
+        artifact_path: &artifact_path,
+        record,
+        decided: &decided,
+        candidate: &candidate,
+        journal,
+        thread_artifact,
+        discussion,
+        stopped,
+    };
+    commit(app, root, store, transaction, tracker)
+}
 
+/// PCP-FR-14: one prepared write of the artifact, with the record as it stands
+/// and as the write leaves it. An acceptance and the undo of one share it
+/// (PCP-FR-SEAY).
+pub(super) struct Transaction<'a> {
+    pub(super) dir: &'a Path,
+    pub(super) artifact_path: &'a Path,
+    pub(super) record: &'a PromptChangeProposal,
+    pub(super) decided: &'a PromptChangeProposal,
+    /// The whole new text of the artifact.
+    pub(super) candidate: &'a str,
+    /// Its `prior_sha256` is set here, from the bytes that `.prior` holds.
+    pub(super) journal: Journal,
+    pub(super) thread_artifact: &'a str,
+    pub(super) discussion: bool,
+    pub(super) stopped: Option<BatchStop>,
+}
+
+/// PCP-FR-14: run one transaction to its end. The caller holds the lock of the
+/// artifact and the acceptance slot of the proposal.
+pub(super) fn commit<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    root: &fs::RootFs,
+    store: &fs::RootFs,
+    transaction: Transaction<'_>,
+    tracker: &ContentTracker,
+) -> Result<PromptDecisionOutcome, String>
+where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
+    let Transaction {
+        dir,
+        artifact_path,
+        record,
+        decided,
+        candidate,
+        journal,
+        thread_artifact,
+        discussion,
+        stopped,
+    } = transaction;
     // Everything from here to the commit point either lands or is undone whole,
     // and the artifact is never written by any of it.
     let prepared = || -> Result<Journal, String> {
         // PCP-FR-14: the artifact's whole current bytes, byte-for-byte and
         // unnormalised, written and then read back and checksummed.
-        let prior = root.read_bytes(&artifact_path).map_err(|e| e.to_string())?;
-        root.write_bytes_atomic(at(&dir, &record.id, PRIOR_EXT), &prior)
+        let prior = root.read_bytes(artifact_path).map_err(|e| e.to_string())?;
+        root.write_bytes_atomic(at(dir, &record.id, PRIOR_EXT), &prior)
             .map_err(|e| e.to_string())?;
         let prior_sha256 =
-            root.sha256_file(at(&dir, &record.id, PRIOR_EXT)).map_err(|e| e.to_string())?;
+            root.sha256_file(at(dir, &record.id, PRIOR_EXT)).map_err(|e| e.to_string())?;
         let journal = Journal { prior_sha256, ..journal.clone() };
-        root.write_toml_atomic(at(&dir, &record.id, JOURNAL_EXT), &journal)
+        root.write_toml_atomic(at(dir, &record.id, JOURNAL_EXT), &journal)
             .map_err(|e| e.to_string())?;
         // The record moves before the artifact does, so a journal beside a
         // record reading the hunk `accepted` and an artifact still holding its
         // own bytes is exactly the "did not commit" reading of PCP-FR-14.
-        root.write_toml_atomic(at(&dir, &record.id, RECORD_EXT), &decided)
+        root.write_toml_atomic(at(dir, &record.id, RECORD_EXT), decided)
             .map_err(|e| e.to_string())?;
         Ok(journal)
     };
@@ -209,7 +264,7 @@ where
         Err(reason) => {
             // PCP-FR-14: the artifact was never written, so only this module's
             // own record is put back.
-            let _ = roll_back(root, &dir, &journal);
+            let _ = roll_back(root, dir, &journal);
             log_recovery(app, "rollback", record, &reason);
             return Err(ERR_WRITE_FAILED.to_string());
         }
@@ -219,18 +274,22 @@ where
     // PCP-FR-12 / PCP-FR-ZQAH: through `crate::artifacts`' own write path, which
     // stays the only write path for an artifact's file.
     if let Err(reason) =
-        crate::artifacts::save_validated_artifact(root, &record.artifact_id, &candidate, tracker)
+        crate::artifacts::save_validated_artifact(root, &record.artifact_id, candidate, tracker)
     {
-        let _ = roll_back(root, &dir, &journal);
+        let _ = roll_back(root, dir, &journal);
         log_recovery(app, "rollback", record, &reason);
         return Err(ERR_WRITE_FAILED.to_string());
     }
+    // PCP-FR-IYQE, PCP-FR-DVWF: what an undo needs, from the acceptance that
+    // just landed; or nothing, where this was the undo.
+    settle_undo(app, root, dir, &journal);
 
     // Past the commit point a read that fails must not answer as a refusal:
     // the record written a moment ago is what the acceptance settled.
     let accepted = read_proposal(root, &record.id).unwrap_or_else(|_| decided.clone());
+    let resolved = accepted.state != PromptProposalState::Pending;
     // PCP-FR-17: emitted **after** the commit point and never before.
-    announce(app, &BUFFER, &accepted, PromptProposalChangeCause::Decided);
+    announce(app, root, &BUFFER, &accepted, PromptProposalChangeCause::Decided);
     logging::log_info(
         app,
         &BUFFER,
@@ -239,21 +298,22 @@ where
         log_fields! {
             "artifactId" => &record.artifact_id,
             "proposalId" => &record.id,
-            "hunkId" => first_id,
-            "hunks" => accepted_ids.len(),
+            "hunkId" => journal.hunk(),
+            "hunks" => journal.hunks().len(),
             "stopped" => stopped.as_ref().map(|s| s.error.as_str()).unwrap_or(""),
             "path" => &record.path,
             "operationId" => &journal.operation_id,
-            "resolves" => resolves,
+            "resolves" => resolved,
+            "undo" => journal.undo,
         },
     );
 
     // PCP-FR-RSLV: an acceptance that leaves a hunk undecided appends nothing.
-    if !resolves {
-        finish(root, &dir, &record.id);
+    if !journal.resolves {
+        finish(root, dir, &record.id);
         return Ok(PromptDecisionOutcome {
-            proposal: accepted,
-            resolved: false,
+            proposal: served(root, &accepted),
+            resolved,
             comment_id: None,
             origin_kind: origin_kind_of(discussion),
             stopped,
@@ -266,9 +326,9 @@ where
             // PCP-FR-14 / PCP-FR-17: the event goes again with the settled
             // record. A listener that only reads events (a decision by tool,
             // PCR-FR-PFOW) then sees no owed comment that stays.
-            let settled = match clear_owed(root, &dir, &record.id) {
+            let settled = match clear_owed(root, dir, &record.id) {
                 Ok(cleared) => {
-                    announce(app, &BUFFER, &cleared, PromptProposalChangeCause::Decided);
+                    announce(app, root, &BUFFER, &cleared, PromptProposalChangeCause::Decided);
                     cleared
                 }
                 Err(reason) => {
@@ -288,10 +348,10 @@ where
                     accepted
                 }
             };
-            finish(root, &dir, &record.id);
+            finish(root, dir, &record.id);
             Ok(PromptDecisionOutcome {
-                proposal: settled,
-                resolved: true,
+                proposal: served(root, &settled),
+                resolved,
                 comment_id: Some(journal.comment_id),
                 origin_kind: origin_kind_of(discussion),
                 stopped,
@@ -324,7 +384,7 @@ pub(super) fn roll_back(root: &fs::RootFs, dir: &Path, journal: &Journal) -> Res
         }
     }
     record.comment_owed = false;
-    record.decided_at = None;
+    record.decided_at = journal.prior_resolved_at.clone();
     ledger::resettle(&mut record);
     root.write_toml_atomic(at(dir, &record.id, RECORD_EXT), &record).map_err(|e| e.to_string())?;
     let verified = read_proposal(root, &record.id)?;

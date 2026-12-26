@@ -371,6 +371,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("load_prompt_change_proposal_hunks", ENVIRONMENT),
     ("accept_prompt_change_hunk", ENVIRONMENT),
     ("accept_prompt_change_hunks", ENVIRONMENT),
+    ("undo_prompt_change_acceptance", ENVIRONMENT),
     ("reject_prompt_change_hunk", ENVIRONMENT),
     ("set_prompt_change_hunk_discussing", ENVIRONMENT),
     ("edit_prompt_change_hunk", ENVIRONMENT),
@@ -424,6 +425,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("set_factory_shelf", ENVIRONMENT),
     ("set_factory_merge_rule", ENVIRONMENT),
     ("merge_factory_item", ENVIRONMENT),
+    ("get_run_change_facts", ENVIRONMENT),
     ("add_factory_adhoc_item", ENVIRONMENT),
     ("set_factory_autonomy", ENVIRONMENT),
     ("start_factory_runs", ENVIRONMENT),
@@ -443,7 +445,6 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("load_factory_spend", ENVIRONMENT),
     ("set_factory_limit", ENVIRONMENT),
     ("open_factory_discussion", ENVIRONMENT),
-    ("get_factory_discussion_context", ENVIRONMENT),
     ("start_reconcile", ENVIRONMENT),
     ("list_reconcile_findings", ENVIRONMENT),
     ("dismiss_reconcile_finding", ENVIRONMENT),
@@ -469,13 +470,8 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("set_find_menu_state", LAPTOP),
     // Window -> Zoom check marks and enablement (SNV-FR-QHMA / SNV-FR-IPCN).
     ("set_zoom_menu_state", LAPTOP),
-    // Dashboard widget loaders (PST-project-storage.md / DSH-dashboard.md).
-    ("list_recently_edited_artifacts", ENVIRONMENT),
-    ("list_active_drafts", ENVIRONMENT),
-    ("list_recent_agent_runs", ENVIRONMENT),
-    ("list_pending_git_activity", ENVIRONMENT),
+    // The due reminders (PST-project-storage.md).
     ("list_due_reminders", ENVIRONMENT),
-    ("list_project_health_signals", ENVIRONMENT),
     // Changes panel (CHC-changes.md / CHG-changes.md).
     ("list_uncommitted_changes", ENVIRONMENT),
     ("list_branch_changes", ENVIRONMENT),

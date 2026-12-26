@@ -100,6 +100,9 @@ fn topic_mark(topic: &Topic, held: &HashSet<&str>) -> Mark {
 /// CTL-FR-XVQH: the days, the oldest first. `day_of` gives the date of an instant.
 pub fn days(inputs: &TimelineInputs<'_>, day_of: &dyn Fn(&str) -> String) -> Vec<TimelineDay> {
     let comments = inputs.conversation.map_or(&[][..], |d| d.comments.as_slice());
+    // The conversation shows no opening line, so no day starts with it.
+    let opening = comments.first().is_some_and(crate::factory::discussions::is_opening_line);
+    let comments = &comments[usize::from(opening)..];
     let held: HashSet<&str> = comments.iter().map(|c| c.id.as_str()).collect();
     // CTL-FR-AXKT: a decision that was taken back and its undo have no mark. A
     // dropped topic is a talk, so its entry has none either (CTL-FR-WHEW).

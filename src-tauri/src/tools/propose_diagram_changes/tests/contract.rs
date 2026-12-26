@@ -36,6 +36,8 @@ fn the_definition_is_the_fixed_text_with_four_arguments() {
     let f = Fixture::new(Subject::Draft);
     let tool = f.tool();
     assert_eq!(tool.description(), DESCRIPTION);
+    // PDM-FR-QNHY.
+    assert!(DESCRIPTION.contains("keep the id of each step that stays"));
 
     let schema = tool.parameters();
     assert_eq!(schema["type"], "object");
@@ -54,7 +56,7 @@ fn the_definition_is_the_fixed_text_with_four_arguments() {
     let item = &schema["properties"]["diagrams"]["items"];
     assert_eq!(
         keys(&item["properties"]),
-        ["after", "after_text", "before", "kind", "lead", "note", "trail"],
+        ["after", "after_text", "before", "kind", "lead", "note", "title", "trail"],
     );
     // PDM-FR-GOEY: the schema lists the two diagram kinds, for a diagram edit
     // and for an entry of `updates`.

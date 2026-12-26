@@ -792,13 +792,12 @@ pub fn follow_rename(root: &crate::fs::RootFs, old_rel: &str, new_rel: &str) -> 
 }
 
 /// NTC-FR-17: the notes carrying a reminder, with their scope and instant. This
-/// is what `PST-project-storage.md`'s `list_due_reminders` loader (PST-FR-12)
-/// reads to populate the Dashboard's Reminders widget; this module schedules no
-/// delivery of its own.
+/// is what `PST-project-storage.md`'s `list_due_reminders` (PST-FR-12)
+/// reads for the Dashboard; this module schedules no delivery of its own.
 pub fn reminder_notes(root: &crate::fs::RootFs) -> Vec<Note> {
     let mut notes: Vec<Note> =
         load_all(root).into_iter().filter(|n| n.reminder.is_some()).collect();
-    // Soonest first: a due-reminder widget reads from the front of this list.
+    // Soonest first: the reader takes the reminders in this order.
     notes.sort_by(|a, b| a.reminder.cmp(&b.reminder).then_with(|| a.id.cmp(&b.id)));
     notes
 }

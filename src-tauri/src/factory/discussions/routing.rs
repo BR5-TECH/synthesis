@@ -27,9 +27,14 @@ pub fn addresses_agent(body: &str, nicknames: &[String]) -> bool {
 /// FDS-FR-YEGZ: the words of the notice of a slot that has no available
 /// agent.
 pub fn slot_notice(slot: FactorySlot) -> String {
+    // PVC-FR-KQNC: the slot by the word that the settings show for it.
+    let name = match slot {
+        FactorySlot::Floor => "dashboard",
+        other => other.as_str(),
+    };
     format!(
         "No agent can answer: the {} slot has no available agent ({FAIL_SLOT_AGENT_UNAVAILABLE}). Choose an available agent for the slot in the Factory settings, or address an agent by its nickname.",
-        slot.as_str()
+        name
     )
 }
 

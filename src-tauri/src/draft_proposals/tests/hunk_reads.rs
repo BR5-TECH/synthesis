@@ -36,6 +36,7 @@ fn replace(before: &str, after: &str) -> crate::draft_proposals::hunks::Proposed
         lead: None,
         trail: None,
         note: None,
+        title: None,
         diagram: false,
         diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
     }
@@ -82,6 +83,7 @@ fn replace_hunk(
         kind: HunkKind::Replace,
         revision: 0,
         note: None,
+        title: None,
         before: Some(before.to_string()),
         after: Some(after.to_string()),
         anchor: crate::draft_proposals::anchors::HunkAnchor {
@@ -351,6 +353,7 @@ fn replacing(before: &str, after: &str) -> hunks::ProposedHunk {
         lead: None,
         trail: None,
         note: None,
+        title: None,
         diagram: false,
         diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
     }

@@ -149,6 +149,18 @@ fn the_timeline_has_a_mark_for_each_decision_and_each_other_topic() {
     );
     inputs.older_conversation = true;
     assert_eq!(lines(&inputs)[0], "2026-01-01 c0: Decided Words d1 [Topic a] c0");
+    // DSH-FR-CCGI, TLN-FR-ZLQH: the opening line of the application is no message.
+    let mut new = long(1);
+    new.comments[0].author = Participant::synthesis();
+    new.comments[0].body =
+        crate::factory::discussions::opening_line(comments::FactorySurface::Floor, None);
+    let inputs = TimelineInputs {
+        conversation: Some(&new),
+        older_conversation: false,
+        topics: &[],
+        entries: &[],
+    };
+    assert!(days(&inputs, &date).is_empty());
 }
 
 // CTL-FR-XVQH: the command reads the conversation, the topics, and the record of

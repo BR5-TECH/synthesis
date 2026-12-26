@@ -69,7 +69,7 @@ const topics: any[] = [
 const last = flag("talkNow") || flag("talkEdits") || flag("talkAsk") ? 6 * MIN : 17 * 60 * MIN;
 
 function seed(): any[] {
-  if (flag("talkEmpty")) return [];
+  if (flag("talkEmpty")) return [say(SYNTHESIS, "This is the discussion of the project.", before(MIN))];
   const long: any[] = [];
   if (flag("talkLong")) {
     for (let i = 0; i < 400; i += 1) {

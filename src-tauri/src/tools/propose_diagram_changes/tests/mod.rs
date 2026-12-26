@@ -515,6 +515,7 @@ pub(super) fn diagram(
     after_text: Option<&str>,
 ) -> DiagramArg {
     DiagramArg {
+        title: None,
         before: before.and_then(some),
         after: after.and_then(some),
         after_text: after_text.and_then(some),

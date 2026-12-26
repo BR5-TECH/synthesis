@@ -776,12 +776,6 @@ impl DraftChange {
 /// absence or slowness delays no draft operation.
 pub(crate) fn announce<R: tauri::Runtime>(app: &tauri::AppHandle<R>, change: DraftChange) {
     let _ = app.emit_project(DRAFTS_CHANGED, ());
-    // PST-FR-35: which drafts qualify for the Dashboard's Active workstreams
-    // widget, and what their names and statuses are, follow this event. A
-    // refresh caused by it re-reads the same prompt-file times and therefore
-    // reorders nothing — what moves the ordering is `"draft prompt changed"`
-    // (DRS-FR-42).
-    crate::dashboard::note_active_drafts_changed(app);
     crate::bm25_index::note_draft_change(app, &change);
 }
 

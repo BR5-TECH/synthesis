@@ -280,6 +280,8 @@ fn stage_for_test(f: &Fixture, proposal: &PromptChangeProposal, committed: bool)
     let normalised = normalise_for_write(&f.root, &candidate);
     let hunk = proposal.ledger[0].id.clone();
     let journal = Journal {
+        undo: false,
+        prior_resolved_at: None,
         operation_id: new_note_id(),
         proposal_id: proposal.id.clone(),
         artifact_id: proposal.artifact_id.clone(),
@@ -325,4 +327,5 @@ mod hunks;
 mod legacy;
 mod per_hunk;
 mod recording;
+mod undoing;
 mod updates;

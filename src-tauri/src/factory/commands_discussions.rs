@@ -4,10 +4,10 @@
 
 use crate::runtime::AppHandle;
 
-use crate::comments::{Discussion, DiscussionTarget, FactorySelection};
+use crate::comments::{Discussion, DiscussionTarget};
 use crate::logging::BUFFER;
 
-use super::discussions::{context_impl, open_impl, Sees};
+use super::discussions::open_impl;
 use super::orchestrator::effects::LiveEffects;
 use super::reconcile::{Finding, Findings, ReconcileStart};
 use super::FactoryError;
@@ -20,17 +20,6 @@ pub fn open_factory_discussion(
     target: DiscussionTarget,
 ) -> Result<Discussion, FactoryError> {
     open_impl(&app, &BUFFER, &target).map(crate::conversation::pages::served)
-}
-
-/// FDS-FR-NGPJ: `"get factory discussion context (target, selection)"`.
-#[project_scope_macros::project_scoped]
-#[project_scope_macros::blocking_command]
-pub fn get_factory_discussion_context(
-    app: AppHandle,
-    target: DiscussionTarget,
-    selection: Option<FactorySelection>,
-) -> Result<Sees, FactoryError> {
-    context_impl(&app, &BUFFER, &LiveEffects, &target, &selection.unwrap_or_default())
 }
 
 /// RCN-FR-EEIF: `"start reconcile"`.

@@ -1,5 +1,6 @@
 //! Tests for the recording of a prompt change proposal (PCP-FR-01 … PCP-FR-09).
 
+use super::accepting::{seal_comment_log, unseal_comment_log};
 use super::*;
 
 // ---------------------------------------------------------------------------
@@ -143,6 +144,55 @@ fn a_recording_whose_append_fails_leaves_nothing_behind() {
     assert_eq!(f.propose(PROPOSED), Err(RecordRefusal::ThreadResolved));
     assert!(f.folder_files().is_empty(), "neither the record nor the candidate remains",);
     assert_eq!(f.discussion().comments.len(), before);
+}
+
+// PPC-FR-DKUP, PPC-FR-TOFM, PCP-FR-06: a recording of two files makes one
+// proposal for each and one comment with both, in the given order. A file that
+// is refused is named by its place, and a comment that can not be appended
+// removes every file of the recording.
+#[test]
+fn a_recording_of_two_files_is_one_act() {
+    const OTHER: &str = "prompts/another.md";
+    let f = Fixture::new();
+    write_file(&f.root, OTHER, "# Another\n");
+    assign(&f.root, &[(PROMPT, ArtifactType::Prompt), (OTHER, ArtifactType::Prompt)]);
+    let record = |second: &str, text: &str| {
+        let document = |artifact_id, text| ProposedDocument {
+            artifact_id,
+            change: ProposedChange::Content(text),
+        };
+        let documents = [document(PROMPT, PROPOSED), document(second, text)];
+        let (thread_id, agent) = (&f.thread_id, &agent());
+        let new = NewPromptProposals { documents: &documents, rationale: "why", agent, thread_id };
+        record_prompt_proposals(&f.handle(), &f.root, &f.root, new)
+    };
+    let before = f.discussion().comments.len();
+    let refused = |index, refusal| Err(DocumentRefusal { index, refusal });
+    assert_eq!(record("none.md", "x"), refused(Some(1), RecordRefusal::ArtifactNotFound));
+    assert_eq!(record(OTHER, "# Another\n"), refused(Some(1), RecordRefusal::NoChange));
+    assert_eq!(record(PROMPT, "x"), refused(None, RecordRefusal::NotRecorded));
+    let seal = seal_comment_log(&f);
+    let failed = record(OTHER, "# A better one\n");
+    unseal_comment_log(&f, seal);
+    assert_eq!(failed, refused(None, RecordRefusal::NotRecorded));
+    assert!(f.folder_files().is_empty(), "{:?}", f.folder_files());
+    assert_eq!(f.discussion().comments.len(), before);
+
+    let recorded = record(OTHER, "# A better one\n").expect("recorded");
+    let thread = f.discussion().comments;
+    assert_eq!(thread.len(), before + 1);
+    let named: Vec<(&str, &str)> = thread
+        .last()
+        .unwrap()
+        .attachments
+        .iter()
+        .map(|a| match a {
+            Attachment::PromptProposal { proposal_id, path, .. } => (&**proposal_id, &**path),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(named, [(&*recorded[0].id, PROMPT), (&*recorded[1].id, OTHER)]);
+    assert!(recorded.iter().all(|r| r.comment_id == thread.last().unwrap().id));
 }
 
 #[test]

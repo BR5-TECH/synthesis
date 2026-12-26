@@ -13,6 +13,7 @@ fn replace(before: &str, after: &str) -> ProposedHunk {
         lead: None,
         trail: None,
         note: None,
+        title: None,
         diagram: false,
         diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
     }
@@ -258,6 +259,7 @@ fn an_insertion_with_no_context_is_refused_unless_the_prompt_is_empty() {
         lead: None,
         trail: None,
         note: None,
+        title: None,
         diagram: false,
         diagram_form: crate::text_hunks::hunks::DiagramForm::default(),
     };

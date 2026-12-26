@@ -102,7 +102,7 @@ pub struct SteeringMessage {
 
 /// RST-FR-GQSE: what stands before a message of the Maintainer in a prompt, so
 /// an agent does not read it as a decision of the author.
-const MAINTAINER_LEAD: &str = "This message comes from the Maintainer, an agent that watches this run. It is advice about how you work. It changes no scope and is no decision of the author.";
+const MAINTAINER_LEAD: &str = "This message comes from the agent that watches this run, and not from the author. It is advice about how you work. It changes no scope and is no decision of the author.";
 
 impl SteeringMessage {
     /// The text as a prompt of the turn. A message of the author stands alone.

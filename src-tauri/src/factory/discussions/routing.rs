@@ -115,7 +115,7 @@ pub fn route_answers<R: Runtime>(
                 if agent_id != crate::agents::DEFAULT_AGENT_ID)
     });
     let taken = said.any(|c| (!floor || of_this_act(c)) && elsewhere(c));
-    if !taken && !(floor && asked_by_another) {
+    if !(taken || floor && asked_by_another) {
         // The outcome is logged by the dispatch.
         let _ = dispatch_slot_turn(app, discussion, comment_id);
     }

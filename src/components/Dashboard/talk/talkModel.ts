@@ -255,12 +255,16 @@ export function planUpdateRequest(brief: FactoryBrief): string {
 
 /**
  * DSH-FR-SFTB: the entries that show as a line of their own. The card of a
- * comment that is held here shows its decision itself.
+ * comment that is held here shows its decision itself, and the answers to a
+ * question set of this conversation are messages of it.
  */
-export function looseEntries(entries: readonly DecisionEntry[], comments: readonly Pick<Comment, "id">[]): DecisionEntry[] {
+export function looseEntries(entries: readonly DecisionEntry[], comments: readonly Pick<Comment, "id">[], discussionId: string | null): DecisionEntry[] {
   const held = new Set(comments.map((c) => c.id));
   const undone = new Set(entries.flatMap((e) => (e.undoes ? [e.undoes] : [])));
-  return entries.filter((e) => e.outcome !== "undone" && !undone.has(e.id) && !(e.commentId && held.has(e.commentId)));
+  const answersHere = (e: DecisionEntry) => e.kind === "answer" && !e.inboxId && e.discussionId === discussionId;
+  return entries.filter(
+    (e) => e.outcome !== "undone" && !undone.has(e.id) && !(e.commentId && held.has(e.commentId)) && !answersHere(e),
+  );
 }
 
 /** The entries that stand before each comment, by its id, and those after the last one. */

@@ -106,11 +106,14 @@ describe("the conversation", () => {
     expect(await screen.findByTestId("dashboard-side")).toHaveAttribute("data-kind", "change_request");
   });
 
-  it("DSH-FR-GTYY, DSH-FR-CBGK: an event that started a turn is a quiet line, and a thin line stands between two days", async () => {
+  it("DSH-FR-GTYY, DSH-FR-CBGK, DCC-FR-BFIX: an event that started a turn is a quiet line, and a thin line stands between two days", async () => {
     const event = { kind: "agent" as const, agentId: "synthesis", handle: "synthesis", title: "" };
     const text = "An event of the Factory started this turn. The author did not write, and does not wait for an answer.\n\n- The run of Velocity check made no step for 15 minutes.";
-    backend.comments = [said("me", "What is next?", 60 * 24), { ...said("me", text, 5), author: event }, said("gerald", "I restarted it.", 4)];
+    backend.comments = [said("me", "What is next?", 60 * 24), { ...said("me", text, 5), author: event }, said("gerald", "I restarted it.", 4), { ...said("me", "The author decided on a card of this conversation.\n\n- The author merged Card form", 3), author: event }];
     renderPage();
+    // The line that asks the agent to answer a decision is for the agent alone.
+    expect(await screen.findByText("I restarted it.")).toBeInTheDocument();
+    expect(screen.queryByText(/decided on a card/)).toBeNull();
     const line = (await screen.findByText("The run of Velocity check made no step for 15 minutes.")).closest("p, div")!;
     expect(line).toHaveTextContent(/^Event/);
     expect(screen.queryByText(/does not wait for an answer/)).toBeNull();
@@ -136,6 +139,23 @@ describe("the conversation", () => {
     backend.emit("conversation-timeline-changed");
     expect(await screen.findByTestId("decided-card")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByTestId("queue-proposal-qp1")).toBeNull());
+  });
+
+  it("DCC-FR-WLMH, DCC-FR-BRCY, DCC-FR-DHZH: a comment shows the cards that it names, and after a decision the focus goes to the composer", async () => {
+    const attachments = [{ kind: "decisionCards", items: [{ inboxId: "i6", title: "Beta" }] }] as never;
+    backend.comments = [said("me", "What is next?", 6), said("gerald", "The limit stops new runs.", 5, { attachments })];
+    backend.inbox = [inboxItem("i6", "cost_gate", { title: "Beta" })];
+    backend.answers.resume_factory = () => {
+      backend.inbox = [];
+      return factoryState();
+    };
+    renderPage();
+    const card = await screen.findByTestId("card-limit");
+    expect(document.body).toHaveFocus();
+    await press("Resume new runs", card);
+    await waitFor(() => expect(screen.getByPlaceholderText("Message Gerald")).toHaveFocus());
+    expect(backend.calls("resume_factory")).toEqual([{ decidedAt: { discussionId: THREAD_ID, commentId: backend.comments[1].id, inboxId: "i6" } }]);
+    expect(logged).toContainEqual([["frontend"], "decided on a card", { kind: "resume", outcome: "done" }]);
   });
 
   it("DSH-FR-18: a conversation that cannot be opened says so, and Try again opens it", async () => {
@@ -279,7 +299,7 @@ describe("requests of other surfaces", () => {
     expect(await screen.findByText("It changes the API.")).toBeInTheDocument();
   });
 
-  it("TLN-FR-MLBS, TLN-FR-YOEH: the marks are read again on a change, and a mark with no comment opens its subject in the side", async () => {
+  it("TLN-FR-MLBS, TLN-FR-YOEH, DSH-FR-RNTX: the marks are read again on a change, and a mark with no comment opens its subject in the side", async () => {
     backend.comments = [said("gerald", "Card form is next.", 4)];
     renderPage();
     await screen.findByText("Card form is next.");
@@ -354,6 +374,20 @@ describe("the side", () => {
     expect(Number(split.getAttribute("aria-valuenow"))).toBeGreaterThan(width);
     fireEvent.keyDown(split, { key: "Escape" });
     expect(screen.queryByTestId("dashboard-side")).toBeNull();
+  });
+
+  it("DSD-FR-NELW, DSH-FR-ODRO: a row of a milestone becomes the subject of the next message, which carries it one time", async () => {
+    backend.comments = [said("gerald", "Card form is next.", 4)];
+    renderPage();
+    await screen.findByText("Card form is next.");
+    await userEvent.click(await within(screen.getByTestId("project-line")).findByRole("button", { name: /^Beta/ }));
+    await press("Actions of Card form", await screen.findByTestId("dashboard-side"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Ask Gerald" }));
+    expect(screen.getByTestId("composer-subject")).toHaveTextContent("Card form");
+    await userEvent.type(screen.getByPlaceholderText("Message Gerald"), "Why does it wait?");
+    await press(/^(Send|Post|Reply)/);
+    await waitFor(() => expect(backend.calls("add_comment")).toMatchObject([{ body: "Why does it wait?", selection: { itemId: "t2" } }]));
+    await waitFor(() => expect(screen.queryByTestId("composer-subject")).toBeNull());
   });
 
   it("DSD-FR-BRPV: a thing that leaves the plan closes the side with one line", async () => {

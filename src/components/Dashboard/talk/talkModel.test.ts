@@ -150,8 +150,10 @@ describe("the decisions between the messages", () => {
       entry("card-not-held", { commentId: "x" }),
       entry("taken-back"),
       entry("undo", { outcome: "undone", undoes: "taken-back" }),
+      entry("answers-here", { kind: "answer", discussionId: "d1" }),
+      entry("answers-there", { kind: "answer", discussionId: "d2" }),
     ];
-    expect(looseEntries(entries, [comment("a")]).map((e) => e.id)).toEqual(["other", "card-not-held"]);
+    expect(looseEntries(entries, [comment("a")], "d1").map((e) => e.id)).toEqual(["other", "card-not-held", "answers-there"]);
   });
 
   it("DSH-FR-SFTB: a decision stands at its time", () => {

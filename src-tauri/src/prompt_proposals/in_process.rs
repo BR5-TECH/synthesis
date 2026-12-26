@@ -86,7 +86,7 @@ where
     // CTL-FR-XMCN: the author accepts them in the inbox.
     let stopped = outcome.stopped.as_ref().map(|s| s.hunk_id.as_str());
     let count = crate::conversation::edits::accepted_in_batch(&hunk_ids, stopped);
-    record_decided(app, &outcome.proposal, (true, Some(count)), place);
+    record_decided(app, &outcome, (true, Some(count)), place);
     // PCP-FR-XTSA: a batch that stopped is not the whole answer.
     outcome.stopped.map_or(Ok(()), |stop| Err(stop.error))
 }

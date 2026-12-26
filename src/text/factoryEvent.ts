@@ -12,9 +12,18 @@ const EVENT_LEAD = "An event of the Factory started this turn.";
 /** The start of the first line of a Factory discussion. The backend holds the same words in `OPENING_LEAD`. */
 const OPENING_LEAD = "This is the discussion of";
 
-/** DSH-FR-CCGI: the line that opens the conversation, which says nothing to the author. */
-export const isOpeningLine = ({ author, body }: Comment): boolean =>
-  author.kind === "agent" && author.agentId === SYNTHESIS_AGENT_ID && body.startsWith(OPENING_LEAD);
+/** The start of the line that asks the agent to answer a decision on its card. The backend holds the same words in `DECIDED_LEAD`. */
+const DECIDED_LEAD = "The author decided on a card of this conversation.";
+
+/**
+ * DSH-FR-CCGI, DCC-FR-BFIX: a line that the application writes for the agent alone:
+ * the one that opens the conversation, and the one of a decided card, which the
+ * card shows itself.
+ */
+export const isForAgentAlone = ({ author, body }: Comment): boolean =>
+  author.kind === "agent" &&
+  author.agentId === SYNTHESIS_AGENT_ID &&
+  (body.startsWith(OPENING_LEAD) || body.startsWith(DECIDED_LEAD));
 
 /** The facts of the event, one for each line, or null where the comment is no event. */
 export function factoryEventLines(comment: Comment): string[] | null {

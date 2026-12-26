@@ -98,6 +98,7 @@ pub(super) fn hits_of(
     comments
         .iter()
         .rev()
+        .filter(|comment| !crate::conversation::answering::is_for_agent_alone(comment))
         .filter_map(|comment| Some((comment, wanted.snippet(&visible_text(comment))?)))
         .take(limit)
         .enumerate()

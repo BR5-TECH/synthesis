@@ -1,5 +1,5 @@
 use super::*;
-use crate::conversation::decisions::read;
+use crate::conversation::decisions::{read, DecisionEntry, DecisionKind};
 use crate::conversation::edits::{record_edits, record_edits_undone, EditsDecided};
 use crate::conversation::{DecisionOutcome as O, Place, SubjectKind};
 use crate::factory::brief::ops::record_focus_proposal;
@@ -159,4 +159,50 @@ fn an_undo_of_edits_names_the_acceptance_that_it_takes_back() {
     assert_eq!(words, ["You accepted 2 edits in HLD.md", "You took back 2 edits in HLD.md"]);
     assert_eq!(entries[1].undoes.as_ref(), Some(&entries[0].id));
     assert_eq!(entries[1].comment_id.as_deref(), Some("c1"));
+}
+
+// DCC-FR-BFIX, FTL-FR-CWDG: only a decision on a card that an agent's comment holds
+// asks for an answer. The line speaks about the author, and no surface shows it.
+#[test]
+fn a_decision_on_a_card_of_the_agent_asks_for_one_answer() {
+    use crate::conversation::answering::{
+        is_for_agent_alone, request_body, wants_answer, write_request,
+    };
+    let w = World::new(Harness::new());
+    w.say("mine", &author(), "2026-01-01T09:00:00Z", "What waits?");
+    let talk = w.say("card", &gerald(), "2026-01-01T09:01:00Z", "This merge.");
+    let entry = |kind, comment: Option<&str>, inbox: Option<&str>, outcome| DecisionEntry {
+        id: "d".into(),
+        at: "2026-01-01T10:00:00Z".into(),
+        kind,
+        outcome,
+        subject: crate::conversation::DecisionSubject::project(),
+        words: "You merged Card vault".into(),
+        inbox_id: inbox.map(str::to_string),
+        discussion_id: Some(w.id.clone()),
+        comment_id: comment.map(str::to_string),
+        topic_id: None,
+        undoes: None,
+    };
+    for (kind, comment, inbox, outcome, wants) in [
+        (DecisionKind::Merge, Some("card"), Some("i1"), O::Done, true),
+        (DecisionKind::FollowUp, Some("card"), Some("i1"), O::Refused, true),
+        (DecisionKind::Focus, Some("card"), None, O::Done, true),
+        // The current card, which the author opened.
+        (DecisionKind::Merge, None, Some("i1"), O::Done, false),
+        (DecisionKind::Merge, Some("mine"), Some("i1"), O::Done, false),
+        (DecisionKind::Merge, Some("card"), None, O::Done, false),
+        // The decision comment and the answers start their own turn.
+        (DecisionKind::Edits, Some("card"), Some("i1"), O::Done, false),
+        (DecisionKind::Answer, Some("card"), None, O::Done, false),
+        (DecisionKind::Focus, Some("card"), None, O::Undone, false),
+    ] {
+        let entry = entry(kind, comment, inbox, outcome);
+        assert_eq!(wants_answer(&entry, &talk), wants, "{kind:?} {comment:?} {inbox:?}");
+    }
+    let body = request_body("You merged Card vault");
+    assert!(body.ends_with("\n\n- The author merged Card vault"), "{body}");
+    let (thread, id) = write_request(&w.h.handle(), &w.id, body).expect("the line");
+    let line = thread.comments.iter().find(|c| c.id == id).unwrap();
+    assert!(is_for_agent_alone(line) && !is_for_agent_alone(&talk.comments[1]));
 }

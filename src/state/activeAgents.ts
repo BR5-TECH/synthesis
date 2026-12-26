@@ -151,9 +151,27 @@ export function replyTargets(
   bodies: readonly string[],
   roster: Roster,
 ): string[] {
-  const named = bodies.some((body) => addressedNicknames(body, roster).length > 0);
-  if (!named && bodies.some(namesExternalAgent)) return [];
+  const named = bodies.flatMap((body) => addressedNicknames(body, roster));
+  if (named.length === 0 && bodies.some(namesExternalAgent)) return [];
+  if (thread.target?.kind === "factory" && thread.target.surface === "floor") {
+    return floorReplyTargets(thread, [...new Set(named)], roster);
+  }
   return conversationTargets(thread, roster);
+}
+
+/**
+ * FDS-FR-IWBN: the Dashboard conversation never ends, so an agent that the author
+ * named in it one time does not take each later answer. A name in the act itself
+ * counts, and else the agent that asked. The backend starts the turn where that is
+ * the default agent.
+ */
+function floorReplyTargets(thread: Thread, named: string[], roster: Roster): string[] {
+  if (named.length > 0) return named;
+  const set = thread.comments[thread.comments.length - 1]?.id.split(":")[0] ?? "";
+  const question = thread.comments.find((c) => c.id.startsWith(`${set}:`) && c.author.kind === "agent");
+  const asker = question?.author.kind === "agent" ? question.author.handle : null;
+  const { nicknames, fallback } = rosterOf(roster);
+  return asker !== null && asker !== fallback && nicknames.includes(asker) ? [asker] : [];
 }
 
 /**

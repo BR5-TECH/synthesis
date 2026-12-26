@@ -57,7 +57,7 @@ const turn = (surface: string, state: string): AgentTurn =>
   ({ id: "turn-1", agentId: "g", nickname: "Gerald", state, origin: { discussionId: "x", target: { kind: "factory", surface, subject: null } } }) as unknown as AgentTurn;
 
 describe("the control", () => {
-  it("GPR-FR-NOBA, GPR-FR-KTBU, GPR-FR-OOMZ: its state follows the turns of the conversation and the inbox", async () => {
+  it("GPR-FR-PJDT, GPR-FR-NOBA, GPR-FR-KTBU, GPR-FR-OOMZ: its state follows the turns of the conversation and the inbox", async () => {
     render(<Host tab={HOME} />);
     await waitFor(() => expect(control()).toHaveAccessibleName("Gerald"));
     backend.emit("agent-turn-state-changed", turn("run", "running"));

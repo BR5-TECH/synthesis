@@ -1,0 +1,107 @@
+//! The turn of the agent after the author decided on one of its cards
+//! (`DCC-decision-cards.md` DCC-FR-BFIX, `FTL-factory-tools.md` FTL-FR-CWDG).
+//!
+//! The application writes one line with the words of the decision into the
+//! Dashboard conversation, and the slot agent answers that line. The author does
+//! not see the line, because the card shows the decision.
+
+use tauri::{AppHandle, Runtime};
+
+use super::decisions::{DecisionEntry, DecisionKind, DecisionOutcome};
+use super::notices;
+use crate::comments::{self, Comment, Discussion, Participant};
+use crate::logging::{log_warn, Domain, BUFFER};
+
+/// The start of the line. `src/text/factoryEvent.ts` holds the same words.
+pub const DECIDED_LEAD: &str = "The author decided on a card of this conversation.";
+
+/// The line that asks for the answer. The words of an entry speak to the author,
+/// and the agent reads about the author.
+pub fn request_body(words: &str) -> String {
+    let said = match words.strip_prefix("You ") {
+        Some(rest) => format!("The author {rest}"),
+        None => words.to_string(),
+    };
+    format!("{DECIDED_LEAD}\n\n- {said}")
+}
+
+/// Whether a comment is a line that the application wrote for the agent alone: the
+/// opening line of the discussion, or the line of a decided card.
+pub fn is_for_agent_alone(comment: &Comment) -> bool {
+    let by_app = matches!(&comment.author, Participant::Agent { agent_id, .. }
+        if agent_id == comments::SYNTHESIS_AGENT_ID);
+    crate::factory::discussions::is_opening_line(comment)
+        || (by_app && comment.body.starts_with(DECIDED_LEAD))
+}
+
+/// DCC-FR-BFIX: whether the agent answers this decision. It is a decision on a card
+/// that a comment of an agent holds in the Dashboard conversation: an inbox item, or
+/// a proposal of the comment itself. The decision comment of edits and the answers
+/// to a question set start their own turn.
+pub fn wants_answer(entry: &DecisionEntry, discussion: &Discussion) -> bool {
+    let on_card = entry.inbox_id.is_some()
+        || matches!(entry.kind, DecisionKind::Queue | DecisionKind::Focus | DecisionKind::Resume);
+    let has_own_turn = matches!(entry.kind, DecisionKind::Edits | DecisionKind::Topic);
+    let holds_card = |c: &Comment| {
+        Some(c.id.as_str()) == entry.comment_id.as_deref()
+            && matches!(c.author, Participant::Agent { .. })
+    };
+    discussion.target.is_floor()
+        && entry.discussion_id.as_deref() == Some(discussion.id.as_str())
+        && entry.outcome != DecisionOutcome::Undone
+        && on_card
+        && !has_own_turn
+        && discussion.comments.iter().any(holds_card)
+}
+
+/// DCC-FR-BFIX: write the line and start the turn. It runs beside the decision, so
+/// it never delays or refuses it (CTL-FR-LZIM).
+pub fn answer_later<R: Runtime>(
+    app: &AppHandle<R>,
+    entry: &DecisionEntry,
+    discussion: &Discussion,
+) {
+    if !wants_answer(entry, discussion) {
+        return;
+    }
+    let (app, body, id) = (app.clone(), request_body(&entry.words), discussion.id.clone());
+    crate::project_scope::context::thread_spawn(move || {
+        let Some((thread, comment_id)) = write_request(&app, &id, body) else {
+            log_warn(
+                &app,
+                &BUFFER,
+                &[Domain::Ai, Domain::Backend],
+                "the agent was not told about a decision",
+                crate::log_fields! { "code" => "line_not_written" },
+            );
+            return;
+        };
+        // The outcome is logged by the dispatch.
+        let _ =
+            crate::factory::discussions::routing::dispatch_slot_turn(&app, &thread, &comment_id);
+    });
+}
+
+/// The line in the conversation, with the id of its comment.
+pub fn write_request<R: Runtime>(
+    app: &AppHandle<R>,
+    discussion_id: &str,
+    body: String,
+) -> Option<(Discussion, String)> {
+    let roots = notices::roots_of(app)?;
+    let by = Participant::synthesis();
+    let at = crate::notes::now_rfc3339();
+    let comment_id = crate::notes::new_note_id();
+    let thread = comments::append_agent_comment_with(
+        &roots.store,
+        comments::ThreadRef::factory_discussion(comments::FactorySurface::Floor, None),
+        discussion_id,
+        comment_id.clone(),
+        body,
+        Vec::new(),
+        comments::Stamp { by: &by, at: &at },
+    )
+    .ok()?;
+    comments::emit_discussion_changed(app, &thread);
+    Some((thread, comment_id))
+}

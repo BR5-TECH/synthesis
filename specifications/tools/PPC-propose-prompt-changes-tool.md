@@ -22,7 +22,7 @@ The fixed text the model reads (per TLC-FR-05):
 ### Arguments
 ```
 ProposePromptChangesArgs {
-  path:      string,     // required; project-relative path of the prompt
+  path:      string?,    // required but with `documents`; project-relative path of the prompt
   content:   string?,    // the file's complete new text; exactly one of content, hunks, updates
   hunks: [               // the changes, in the order they should be read
     {
@@ -56,10 +56,11 @@ Their descriptions in the parameter schema (per TLC-FR-06):
 - `content` — *"The file's complete new text: the whole document as it should stand once every change lands. Not a patch, not a diff, not only the part you changed. It is converted into separate changes, and the author decides each of them. Leave it out when you pass `hunks` or `updates`. Pass an empty text only if you mean to propose emptying the file."*
 - `hunks` — *"The changes, in the order they should be read, when you do not pass `content`. In each, `before` is the exact existing text you are changing, copied character for character from the file, and `after` is what should stand in its place. For an insertion give `after` and put the exact text it follows in `after_text`; for a deletion give `before` alone. The text you name must appear only once in the file. When it does not, give `lead`, the exact text immediately before it, or `trail`, the exact text immediately after it, or both, up to 200 characters each: the text `lead` + `before` + `trail` must then appear once, and only `before` changes. For an insertion, `lead` and `trail` stand around `after_text`. Two changes must not cover the same text."*
 - `updates` — *"Changes to your proposal that is still open, in place of `hunks` and `content`. Each update gives `action`. `change` gives the `id` of a change and its new `before`, `after`, `after_text`, `lead`, and `trail`, with the rules of `hunks`; the change keeps its id and the author decides it again. `add` gives the fields of a new change and no `id`. `withdraw` gives the `id` of a change you no longer offer. A change that is accepted or withdrawn can not be updated. Updates must not cover the same text as each other or as another change still standing."*
+- `documents` — *"Changes to several files in one call, in the Dashboard conversation only, in place of `path`, `hunks`, `updates`, and `content`: 2 to 5 entries, one for each file. The author gets them in one comment and decides each change separately. When one entry is refused, nothing is recorded, and you are told which file to correct."*
 - `rationale` — *"Why the changes are worth making, in a sentence or two as you would put it to a colleague. The author reads this as your comment. It holds one `<spoken>…</spoken>` tag with one or two short sentences that a voice can read aloud."*
 
 ### Output
-Data (per TLC-FR-08): `{ proposed: true, proposal_id }`, the identity `../core/PCP-prompt-change-proposals.md` recorded, so the exchange records which proposal the turn produced. The turn ends on the call that proposed (per `../ai/CVL-conversation-loop.md` CVL-FR-15), so no further model call reads this value.
+Data (per TLC-FR-08): `{ proposed: true, proposal_id }`, and with `documents` also `proposal_ids`, the identity `../core/PCP-prompt-change-proposals.md` recorded, so the exchange records which proposal the turn produced. The turn ends on the call that proposed (per `../ai/CVL-conversation-loop.md` CVL-FR-15), so no further model call reads this value.
 
 ### The comment
 What the author reads. The `rationale` as the model wrote it, its spoken part hidden (per `../ui/CMT-comments.md` CMT-FR-BMCI), and nothing else — no identifier, no path, no preamble, and no closing line. The stored body:
@@ -82,6 +83,8 @@ A call with `updates` posts a comment of the same shape: the `rationale` as its 
 - **no such file** — kind `NotFound`, retryable: names the path and says the project holds no file at it, and that this tool rewrites a prompt rather than creating one.
 - **not a prompt** — kind `InvalidArgs`, retryable: names the path and says this tool reaches a file whose type is Prompt alone, so a different file has to be named.
 - **not one form** — kind `InvalidArgs`, retryable: *"Pass exactly one of `content`, the complete new text, `hunks`, the list of changes, or `updates`, the updates of your open proposal."*
+- **wrong count of files** — kind `InvalidArgs`, retryable: *"Give 2 to 5 files in `documents`. For one file, pass `path` with `hunks`."*
+- **file named twice** — kind `InvalidArgs`, retryable: *"Two entries of `documents` name the same file. Put all the changes of a file in one entry."*
 - **no changes** — kind `InvalidArgs`, retryable: *"Pass at least one change. An empty list has nothing for the author to decide."*
 - **text not found** — kind `InvalidArgs`, retryable: *"The text you gave in `before` is not in the file. Copy it character for character from the file as you read it."*
 - **text is not unique** — kind `InvalidArgs`, retryable: *"The text you gave in `before` appears more than once in the file. Add `lead` or `trail` with the exact text around it so it names one place."*
@@ -131,7 +134,7 @@ Declared in full (per TLC-FR-17). One successful call produces **exactly one pro
  7. **PPC-FR-FVNI** On a factory turn, the proposal is recorded against the file that `path` names, and the comment is posted into the factory discussion of the turn. On the `reconcile` surface the proposal is also a finding (per `../core/RCN-reconcile.md` RCN-FR-RXQO), and on no other surface. `updates` changes the open proposal of that file.
 7. **PPC-FR-DKUP** On the surface `floor`, a call can carry `documents` in place of `path`, `hunks`, `updates`, and `content`: 2 to 5 entries, each with its own `path` and `hunks`. It records one proposal for each file and appends one comment that carries all of them in the given order.
 7. **PPC-FR-TOFM** Every entry of `documents` is checked before anything is recorded. One entry that is refused refuses the call, and the refusal names its `path`. A failure after the first record removes what the call recorded. On another turn the argument is the **not one form** refusal.
-7. **PPC-FR-VDSF** A change of `hunks` and an `add` or `change` of `updates` can carry a `title`: at most 80 characters that say what changes, in the words of the subject. The review and the card show it (per `../ui/DCC-decision-cards.md` DCC-FR-ALGV).
+7. **PPC-FR-VDSF** A change of `hunks` and an `add` or `change` of `updates` can carry a `title`: at most 80 characters that say what changes, in the words of the subject. A longer one is cut. The review and the card show it (per `../ui/DCC-decision-cards.md` DCC-FR-ALGV).
  8. **PPC-FR-08** Two conditions are the retryable `InvalidArgs` refusals of the contract surface, and nothing is recorded for either: a `rationale` that is empty or blank once trimmed, and a change that yields **no hunk** against the file on disk, whether passed as `content` or as `hunks` (per `../core/PCP-prompt-change-proposals.md` PCP-FR-07). A text that differs from the file only in its line endings yields no hunk.
     **An empty `content` is not a refusal.** A `content` of no bytes against a file that holds something converts into changes that remove its text, and is recorded like any other proposal. Against a file that is **already** empty it yields no hunk and is the ordinary no-change refusal.
  8. **PPC-FR-HMEH** A call whose `rationale` has no spoken part (per `../ai/CVL-conversation-loop.md` CVL-FR-AGNN) is the retryable **no spoken part** refusal of the contract surface, and nothing is recorded. A call with `updates` appends a comment too, so the rule holds for it.

@@ -109,10 +109,11 @@ export function ConversationView({
   const firstShownId = shown[0]?.id ?? null;
   const cutTime = visibleFrom > 0 ? Date.parse(comments[visibleFrom - 1].createdAt) : null;
 
+  const threadId = thread?.id ?? null;
   const placed = useMemo(() => {
-    const loose = looseEntries(entries, comments).filter((e) => cutTime === null || Date.parse(e.at) > cutTime);
+    const loose = looseEntries(entries, comments, threadId).filter((e) => cutTime === null || Date.parse(e.at) > cutTime);
     return placeEntries(loose, shown);
-  }, [entries, comments, shown, cutTime]);
+  }, [entries, comments, shown, cutTime, threadId]);
   /** A decision on a card that the author opened here shows as its card, and another one as a line. */
   const entryNode = (entry: DecisionEntry) =>
     entry.discussionId === thread?.id && entry.inboxId ? (

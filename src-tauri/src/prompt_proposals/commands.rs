@@ -220,17 +220,20 @@ where
     // CTL-FR-XMCN: here and not in `decide_in_process`, which a tool of the agent
     // calls too.
     let accepted = matches!(decision, Decision::Accept);
-    record_decided(app, &outcome.proposal, (accepted, hunk.map(|_| 1)), decided_at.into());
+    record_decided(app, &outcome, (accepted, hunk.map(|_| 1)), decided_at.into());
     Ok(outcome)
 }
 
-/// CTL-FR-JIAA `edits`: the entry of one act of the author on a proposal.
+/// CTL-FR-JIAA `edits`: the entry of one act of the author on a proposal. In a
+/// Factory discussion the application also asks the agent of the slot to answer the
+/// decision comment (FDS-FR-IWBN).
 pub(super) fn record_decided<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    proposal: &PromptChangeProposal,
+    outcome: &PromptDecisionOutcome,
     (accepted, count): (bool, Option<usize>),
     place: Place,
 ) {
+    let proposal = &outcome.proposal;
     let edits = EditsDecided {
         subject: DecisionSubject::file(&proposal.path),
         accepted,
@@ -239,6 +242,10 @@ pub(super) fn record_decided<R: tauri::Runtime>(
         place,
     };
     record_edits(app, edits);
+    if let Some(comment_id) = &outcome.comment_id {
+        let routing = crate::factory::discussions::routing::route_decision;
+        routing(app, &proposal.thread_id, comment_id);
+    }
 }
 
 /// PCP-FR-MXSB: the decision a command and `decide_prompt_changes` share, once
@@ -362,7 +369,7 @@ where
     );
     let stopped = outcome.stopped.as_ref().map(|s| s.hunk_id.as_str());
     let count = accepted_in_batch(&hunk_ids, stopped);
-    record_decided(&app, &outcome.proposal, (true, Some(count)), decided_at.into());
+    record_decided(&app, &outcome, (true, Some(count)), decided_at.into());
     Ok(outcome)
 }
 

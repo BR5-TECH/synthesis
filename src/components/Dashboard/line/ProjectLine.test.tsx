@@ -20,7 +20,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 import { useDashboardView } from "../../../state/dashboardView";
 import { visibleToasts } from "../../../state/toasts";
 import { dashboardBackend, refuse, type DashboardBackend } from "../../../test/dashboardFixtures";
-import { factoryState, settings, spend } from "../../../test/factoryFixtures";
+import { coverageResult, factoryState, settings, spend } from "../../../test/factoryFixtures";
 import { useDashboardData } from "../useDashboardData";
 import { ProjectLine } from "./ProjectLine";
 
@@ -147,7 +147,7 @@ describe("the menu", () => {
     expect(screen.getByText("Refunds")).toBeInTheDocument();
   });
 
-  it("PRL-FR-OGVE: what waits opens in the side, and Reconcile opens its tab", async () => {
+  it("PRL-FR-OGVE, RCT-FR-TOFZ: what waits opens in the side, and Reconcile opens its tab", async () => {
     await show();
     await choose("Waits for you (3)");
     expect(screen.getByTestId("shown")).toHaveTextContent('{"kind":"waits"}');
@@ -212,6 +212,22 @@ describe("the limit", () => {
     expect(await within(dialog).findByTestId("factory-limit-error")).toHaveTextContent("The disk is full.");
     expect(backend.calls("set_factory_limit")).toEqual([{ scope: { kind: "release", name: "R1" }, limit: null }]);
   });
+});
+
+it("PRL-FR-WZTB, PRL-FR-VIAO, TCC-FR-PNFF: the details state the time of an old read, and that the task coverage is old", async () => {
+  backend.answers.load_delivery_milestones = {
+    source: { kind: "file", flowId: "plan.flow.md", path: "plan.flow.md" },
+    planName: "Plan",
+    milestones: [{ itemId: "m1", name: "Beta", due: null, release: "R1", current: true }],
+    readAt: "2026-12-26T09:00:00Z",
+    stale: true,
+  };
+  backend.answers.load_task_coverage = [coverageResult({ old: true })];
+  const line = await show();
+  within(line).getByRole("button", { name: /^Beta/ }).focus();
+  expect(await screen.findByTestId("line-details")).toHaveTextContent("The plan was read");
+  await userEvent.keyboard("{ArrowRight}");
+  expect(screen.getByTestId("line-details")).toHaveTextContent("Task coverage is old");
 });
 
 it("PRL-FR-UVZK, DSH-FR-18: the line keeps what it shows when a later read fails, and Try again reads again", async () => {

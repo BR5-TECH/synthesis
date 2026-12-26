@@ -376,14 +376,22 @@ describe("submitting a set of answers", () => {
   });
 
   it.each([
-    ["What now?", "**Selected option:** one", []],
-    ["@sec what now?", "**Selected option:** one", ["sec"]],
-    ["@sec what now?", "@arch you decide", ["arch"]],
-  ])("FDS-FR-IWBN, DQA-FR-CIRK: a Factory thread sends the answers to the agent named last, and leaves them to the backend where none is: %s, %s", async (first, last, reached) => {
+    ["run", "Gerald", "What now?", "**Selected option:** one", []],
+    ["run", "Gerald", "@sec what now?", "**Selected option:** one", ["sec"]],
+    ["run", "Gerald", "@sec what now?", "@arch you decide", ["arch"]],
+    // The Dashboard conversation never ends: an old name does not count there.
+    ["floor", "Gerald", "@sec what now?", "**Selected option:** one", []],
+    ["floor", "sec", "What now?", "**Selected option:** one", ["sec"]],
+    ["floor", "sec", "@sec what now?", "@arch you decide", ["arch"]],
+  ])("FDS-FR-IWBN, DQA-FR-CIRK: who gets the answers in a Factory thread, on %s, asked by %s: %s, %s", async (surface, asker, first, last, reached) => {
     submitDiscussionQuestionAnswers.mockResolvedValue({
       discussion: {
-        ...thread([comment("c0", human, first), comment("s1:01-2a", human, last)]),
-        target: { kind: "factory", surface: "floor", subject: null },
+        ...thread([
+          comment("c0", human, first),
+          comment("s1:01-1q", { kind: "agent", agentId: asker, handle: asker } as Participant, "Which one?"),
+          comment("s1:01-2a", human, last),
+        ]),
+        target: { kind: "factory", surface, subject: null },
       },
       finalAnswerCommentId: "s1:01-2a",
     });

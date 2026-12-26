@@ -359,6 +359,9 @@ fn write_entry<R: Runtime>(
         },
     );
     notices::emit_timeline_changed(app);
+    if let Some((discussion, _)) = &asked {
+        super::answering::answer_later(app, &entry, discussion);
+    }
     Some(entry)
 }
 

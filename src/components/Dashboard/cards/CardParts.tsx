@@ -170,9 +170,11 @@ const DONE_WORDS: Record<DecisionEntry["kind"], string> = {
 };
 
 /** DCC-FR-PBFN: the result of a decision in one word, with its tone. */
-export function resultOf(entry: Pick<DecisionEntry, "kind" | "outcome">): { word: string; tone: CardTone } {
+export function resultOf(entry: Pick<DecisionEntry, "kind" | "outcome" | "subject">): { word: string; tone: CardTone } {
   if (entry.outcome === "undone") return { word: "Taken back", tone: "quiet" };
   if (entry.outcome === "refused") return { word: entry.kind === "follow_up" ? "Dismissed" : "Rejected", tone: "quiet" };
+  // A decision about the whole project has no name, so its words say what it was.
+  if (entry.subject.kind === "project" && entry.kind !== "answer") return { word: "Decided", tone: "ok" };
   if (entry.kind === "send_back" || entry.kind === "discard") return { word: DONE_WORDS[entry.kind], tone: "quiet" };
   return { word: DONE_WORDS[entry.kind], tone: "ok" };
 }
@@ -181,8 +183,9 @@ export function resultOf(entry: Pick<DecisionEntry, "kind" | "outcome">): { word
 export function subjectWords(entry: DecisionEntry): { text: string; strong: string | null } {
   if (entry.kind === "answer") {
     const answer = /^You answered: (.*)$/.exec(entry.words)?.[1] ?? null;
-    return { text: entry.subject.name, strong: answer };
+    return { text: entry.subject.kind === "project" ? "" : entry.subject.name, strong: answer };
   }
+  if (entry.subject.kind === "project") return { text: entry.words, strong: null };
   return { text: entry.subject.name, strong: null };
 }
 

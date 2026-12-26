@@ -6,6 +6,7 @@
 //! comments, in the repository machine store. They are help and no gate: a line
 //! that can not be written never delays or refuses an answer or a decision.
 
+pub mod answering;
 pub mod commands;
 pub mod decisions;
 pub mod edits;

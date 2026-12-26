@@ -12,7 +12,7 @@ import { useDiscussions, type UseDiscussionsResult } from "../../../hooks/useDis
 import { logInfo, logWarn } from "../../../logging";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import { useMessageSubject } from "../../../state/messageSubject";
-import { isOpeningLine } from "../../../text/factoryEvent";
+import { isForAgentAlone } from "../../../text/factoryEvent";
 import type { Discussion, FactoryDiscussionTarget } from "../../../types";
 import type { DecisionEntry } from "../../../types/conversation";
 import { noteConversation } from "./focusComposer";
@@ -145,9 +145,9 @@ export function useConversation(): Conversation {
     };
   }, [from, ready]);
 
-  // DSH-FR-CCGI: the opening line of the application is no message.
+  // DSH-FR-CCGI, DCC-FR-BFIX: a line for the agent alone is no message.
   const thread = useMemo(
-    () => (newest && held ? { ...newest, comments: held.comments.filter((c) => !isOpeningLine(c)) } : null),
+    () => (newest && held ? { ...newest, comments: held.comments.filter((c) => !isForAgentAlone(c)) } : null),
     [newest, held],
   );
   return {

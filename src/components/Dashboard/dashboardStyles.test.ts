@@ -25,6 +25,11 @@ describe("the layout of the Dashboard", () => {
     expect(rule(".dash-timeline")).not.toMatch(/background|border/);
   });
 
+  it("PRL-FR-PFQB: each kind of a mark has a form of its own", () => {
+    const forms = ["merged", "you", "agent", "waits", "failed", "none"].map((kind) => css.includes(`.dash-mark[data-kind="${kind}"]`) || kind === "none");
+    expect(forms).not.toContain(false);
+  });
+
   it("TLN-FR-LNXG: a system that asks for reduced motion gets no animation", () => {
     const animated = css.includes("animation:");
     expect(!animated || css.includes("prefers-reduced-motion")).toBe(true);

@@ -48,7 +48,7 @@ fn each_client_continues_the_one_conversation() {
     assert_eq!(detail(&events, "discussion")["id"], json!(w.thread.id));
     assert_eq!(texts, ["Where are we?", "Two wait."]);
     let kinds = types(&events);
-    for kind in ["TEXT_MESSAGE_CONTENT", "MESSAGES_SNAPSHOT", "TOOL_CALL_RESULT"] {
+    for kind in ["TEXT_MESSAGE_CONTENT", "TOOL_CALL_RESULT"] {
         assert!(kinds.contains(&kind), "{kind}: {kinds:?}");
     }
     assert!(events.iter().any(|e| e["delta"] == r#"{"input":"options"}"#));
@@ -101,6 +101,11 @@ fn a_dream_that_is_asked_for_starts_at_once() {
     let trial = r#"{"title":"Trial","state":"open"}"#;
     w.asks_at("And how many days for a trial?", &ago(2));
     w.answers_at("c2", "How many do you want?", trial, &ago(2));
+    let turns = w.h.turns();
+    turns.dreams.begin(turns.dreams.moves()).expect("another dream");
+    let code = |events: &[Value]| last(events)["code"].as_str().unwrap_or_default().to_string();
+    assert_eq!(code(&ask(&w, &dream).0), "busy");
+    turns.dreams.over();
     let good = w.practice("one option, not three");
     w.h.seam.push(Ok(ScriptedReply::calls(REMEMBER, good)
         // The words of an agent are no evidence.
@@ -120,7 +125,6 @@ fn a_dream_that_is_asked_for_starts_at_once() {
     assert!(material.contains("a trial?"), "an open topic is material at once: {material}");
 
     // The next one is due in 100 hours, and it still starts where something is new.
-    let code = |events: &[Value]| last(events)["code"].as_str().unwrap_or_default().to_string();
     assert_eq!(code(&ask(&w, &dream).0), "nothing_new");
     w.asks_at("Ten.", &ago(1));
     w.answers_at("c3", "Ten days.", trial, &ago(1));
@@ -134,4 +138,37 @@ fn a_dream_that_is_asked_for_starts_at_once() {
     settings.review = false;
     w.h.store().save_memory_settings(settings).expect("settings");
     assert_eq!(code(&ask(&w, &dream).0), "memory_off");
+}
+
+// AGS-FR-NFDQ, AGS-FR-WKKJ: with no path, the one open project is used, and a scope of a
+// project that is not open does not count. The preview of a turn reaches a server.
+#[test]
+fn the_desk_knows_the_one_open_project_and_the_live_text() {
+    use crate::agent_servers::{Desk as _, DeskEvent};
+    use crate::project_scope::ProjectScopes;
+    let app = tauri::test::mock_app();
+    app.manage(ProjectScopes::default());
+    let desk = AppDesk::new(app.handle().clone(), None);
+    let folder = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(folder.path()).unwrap();
+    let scopes = app.state::<ProjectScopes>();
+    assert!(desk.only_project().is_err(), "none");
+    scopes.get::<ProjectState>("closed");
+    assert!(desk.only_project().is_err(), "a scope with no project");
+    let open = |id: &str| {
+        let access = scopes.get::<crate::fs::FsAccessState>(id);
+        access.install_for_worktree(&root).unwrap();
+        scopes.get::<ProjectState>(id).set_root_with_access(root.clone(), access.get());
+    };
+    open("a");
+    assert_eq!(desk.only_project().as_deref(), Ok("a"));
+    open("b");
+    assert!(desk.only_project().is_err(), "two");
+
+    let mut events = desk.subscribe();
+    let batch = json!({ "turnId": "t1", "discussionId": "d", "number": 0, "events": [
+        { "type": "TEXT_MESSAGE_CONTENT", "messageId": "m", "delta": "Hi" },
+    ] });
+    tauri::Emitter::emit(app.handle(), super::super::LIVE_TEXT, batch).unwrap();
+    assert!(matches!(events.try_recv(), Ok(DeskEvent::Live(batch)) if batch.events.len() == 1));
 }

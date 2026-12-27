@@ -24,6 +24,10 @@ fn the_start_options_are_checked() {
             "--agui-server 127.0.0.1:7 --acp-server 127.0.0.1:8 --acp-memory off",
             on("127.0.0.1:8", "127.0.0.1:7", StoreChoice::Off),
         ),
+        (
+            "--agui-server 127.0.0.1:7 --acp-memory in_memory",
+            on("", "127.0.0.1:7", StoreChoice::InMemory),
+        ),
         ("--agui-server 0.0.0.0:1", Err(())),
         ("--acp-server", Err(())),
         ("--acp-server 0.0.0.0:1", Err(())),

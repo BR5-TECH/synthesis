@@ -195,3 +195,38 @@ impl Session {
         self.live.keys().cloned().collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent_servers::fake_desk::{discussion, turn};
+
+    // APS-FR-JVSG, AGS-FR-OKNG: one turn that failed is the outcome of all of them, in
+    // each order, and it stands before a cancel.
+    #[test]
+    fn a_failure_is_the_outcome_of_all_turns() {
+        let failed = || Outcome::Failed("unreachable".into());
+        for (first, second, expected) in [
+            ("delivered", "delivered", Outcome::EndTurn),
+            ("failed", "delivered", failed()),
+            ("delivered", "failed", failed()),
+            ("cancelled", "failed", failed()),
+            ("failed", "cancelled", failed()),
+            ("cancelled", "delivered", Outcome::Cancelled),
+        ] {
+            let thread = discussion("d", Vec::new());
+            let mut session = Session::joined("p".into(), Place::Project, &thread);
+            session.posted(&Posted {
+                discussion: thread,
+                comment_id: "c1".into(),
+                turns: Ok(vec!["t1".into(), "t2".into()]),
+            });
+            let mut end = |id, state| {
+                let turn = turn(id, "d", state, serde_json::json!([]));
+                session.on_turn(&turn, || None, |_| String::new())
+            };
+            assert_eq!(end("t1", first), [], "{first}, {second}: one turn runs");
+            assert_eq!(end("t2", second), [SessionEvent::Idle(expected)], "{first}, {second}");
+        }
+    }
+}

@@ -18,6 +18,7 @@ use crate::agent_conversations::{AgentTurnState, ToolCallState};
 use crate::agent_memory::model::DreamOutcome;
 use crate::agui_events::Event;
 use crate::factory::maintainer::wake::quiet_reason;
+use crate::factory::FactoryError;
 use crate::logging::{log_info, log_warn, Unpublished, BUFFER};
 
 /// How often a run asks for held events.
@@ -118,30 +119,31 @@ impl Run {
         let ended = match &input.start {
             Start::Message(text) => self.message(threads, input, text.clone(), events).await,
             Start::History => self.history().await,
-            Start::Watch => match self.join().await {
-                Ok(session) => self.follow(session, events, None).await,
-                Err(code) => Err(code),
-            },
+            Start::Watch => self.follow(self.join(), events, None).await,
             Start::Event(text) => self.event(text.clone(), events).await,
             Start::Dream => self.dream().await,
         };
-        ended.unwrap_or_else(|code| Some(Outcome::Failed(code)))
+        match ended.unwrap_or_else(|code| Some(Outcome::Failed(code))) {
+            // AGS-FR-VKKQ: a refusal can be the text of a file error, which is no code.
+            Some(Outcome::Failed(reason)) => {
+                Some(Outcome::Failed(FactoryError::passed_on(&reason).code))
+            }
+            ended => ended,
+        }
     }
 
-    /// The discussion as it stands now, whose comments the client does not get.
-    async fn join(&mut self) -> Result<Session, String> {
-        let project = self.ground.project.clone();
-        let Some(id) = self.ground.discussion.as_ref().map(|d| d.id.clone()) else {
-            let mut session = Session::new(project);
-            session.place = self.ground.place.clone();
-            return Ok(session);
-        };
-        let within = project.clone();
-        let found = blocking(&self.desk, move |desk| {
-            desk.discussion(&within, &id).ok_or_else(|| "discussion_not_found".to_string())
-        });
-        let discussion = found.await?;
-        Ok(Session::joined(project, self.ground.place.clone(), &discussion))
+    /// The discussion as it stood before the first event of the run. The client gets
+    /// none of its comments, and each later one.
+    fn join(&self) -> Session {
+        let (project, place) = (self.ground.project.clone(), self.ground.place.clone());
+        match &self.ground.discussion {
+            Some(discussion) => Session::joined(project, place, discussion),
+            None => {
+                let mut session = Session::new(project);
+                session.place = place;
+                session
+            }
+        }
     }
 
     /// AGS-FR-XMBZ to AGS-FR-SYSJ.
@@ -152,7 +154,7 @@ impl Run {
         text: String,
         events: UnboundedReceiver<DeskEvent>,
     ) -> Result<Option<Outcome>, String> {
-        let mut session = self.join().await?;
+        let mut session = self.join();
         let (project, place) = (self.ground.project.clone(), self.ground.place.clone());
         let thread = session.thread().map(str::to_string);
         let is_new = thread.is_none();
@@ -186,7 +188,7 @@ impl Run {
         text: String,
         events: UnboundedReceiver<DeskEvent>,
     ) -> Result<Option<Outcome>, String> {
-        let session = self.join().await?;
+        let session = self.join();
         let (desk, project) = (Arc::clone(&self.desk), self.ground.project.clone());
         let woken = tauri::async_runtime::spawn(async move {
             blocking(&desk, move |desk| desk.send_event(&project, &text)).await
@@ -302,6 +304,8 @@ impl Run {
             tokio::select! {
                 Some(event) = events.recv() => self.happened(&mut session, event).await,
                 () = self.out.closed() => {
+                    // The start of its own turn can still be held back.
+                    self.desk.nudge();
                     while let Ok(event) = events.try_recv() {
                         self.happened(&mut session, event).await;
                     }

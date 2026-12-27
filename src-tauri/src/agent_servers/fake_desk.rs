@@ -16,6 +16,8 @@ pub(crate) struct FakeDesk {
     pub cancelled: Mutex<Vec<String>>,
     pub turns: Mutex<Result<Vec<String>, String>>,
     listeners: Mutex<Vec<UnboundedSender<DeskEvent>>>,
+    /// Why a post is refused.
+    pub refusal: Mutex<Option<String>>,
     pub on_event: Mutex<OnEvent>,
     pub on_dream: Mutex<OnDream>,
     pub dream_stops: AtomicUsize,
@@ -64,6 +66,7 @@ impl FakeDesk {
             cancelled: Mutex::default(),
             turns: Mutex::new(Ok(vec!["t1".into()])),
             listeners: Mutex::default(),
+            refusal: Mutex::default(),
             on_event: Mutex::new(Box::new(|_, _| Err("busy".into()))),
             on_dream: Mutex::new(Box::new(|_, _| Err("nothing_new".into()))),
             dream_stops: AtomicUsize::new(0),
@@ -74,6 +77,11 @@ impl FakeDesk {
         let mut held = self.held.lock().unwrap();
         held.retain(|d| d.id != discussion.id);
         held.push(discussion);
+    }
+
+    /// How many runs and connections follow the desk now.
+    pub(crate) fn followers(&self) -> usize {
+        self.listeners.lock().unwrap().iter().filter(|l| !l.is_closed()).count()
     }
 
     pub(crate) fn emit(&self, event: DeskEvent) {
@@ -116,6 +124,9 @@ impl Desk for FakeDesk {
         session: &str,
         text: &str,
     ) -> Result<Posted, String> {
+        if let Some(refusal) = self.refusal.lock().unwrap().clone() {
+            return Err(refusal);
+        }
         let mut posts = self.posts.lock().unwrap();
         posts.push((place.clone(), discussion.map(str::to_string), text.into()));
         let comment_id = format!("c{}", posts.len());

@@ -154,3 +154,60 @@ where
     log_info(&Unpublished, &BUFFER, DOMAINS, "agent server started", fields);
     Ok(Running { address, token, task, file })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent_servers::fake_desk::FakeDesk;
+    use crate::agent_servers::{acp, agui};
+
+    // APS-FR-QFCM, APS-FR-SHMP, AGS-FR-EASV.
+    #[test]
+    fn a_request_needs_the_whole_token_and_no_origin() {
+        let origin = Some("http://a.example");
+        for (name, authorization, origin, expected) in [
+            ("no token", None, None, Some(401)),
+            ("a short token", Some("Bearer x"), None, Some(401)),
+            ("a wrong token of the same length", Some("Bearer abcX"), None, Some(401)),
+            ("no scheme", Some("abcd"), None, Some(401)),
+            ("the token", Some("Bearer abcd"), None, None),
+            ("a browser", Some("Bearer abcd"), origin, Some(403)),
+        ] {
+            let mut headers = http::HeaderMap::new();
+            let mut add = |name, value: Option<&'static str>| {
+                value.map(|v| headers.insert(name, http::HeaderValue::from_static(v)));
+            };
+            add(http::header::AUTHORIZATION, authorization);
+            add(http::header::ORIGIN, origin);
+            assert_eq!(refused(&headers, "abcd"), expected, "{name}");
+        }
+    }
+
+    // APS-FR-ALWO, AGS-FR-NLTB, AGS-FR-VSWM, AGS-FR-EASV: two servers run together, each
+    // with a token and a file of its own. A file is for the user alone, and it goes with
+    // its server or at the exit of the application.
+    #[test]
+    fn each_server_has_its_own_token_and_address_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let address = "127.0.0.1:0".parse().unwrap();
+        let acp = acp::start(address, FakeDesk::new(), Some(folder.path())).unwrap();
+        let agui = agui::start(address, FakeDesk::new(), Some(folder.path())).unwrap();
+        assert_ne!(acp.token, agui.token);
+        let files = ["acp-server.json", "agui-server.json"].map(|name| folder.path().join(name));
+        let urls = [format!("ws://{}/acp", acp.address), format!("http://{}/agui", agui.address)];
+        for ((path, url), token) in files.iter().zip(urls).zip([&acp.token, &agui.token]) {
+            let text = std::fs::read_to_string(path).unwrap();
+            let written: serde_json::Value = serde_json::from_str(&text).unwrap();
+            assert_eq!((&written["url"], &written["token"]), (&url.into(), &token.clone().into()));
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                assert_eq!(std::fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
+            }
+        }
+        agui.remove_file();
+        assert!(files[0].exists() && !files[1].exists());
+        drop(acp);
+        assert!(!files[0].exists());
+    }
+}

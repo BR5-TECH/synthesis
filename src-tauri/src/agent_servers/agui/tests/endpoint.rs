@@ -35,7 +35,7 @@ fn wait_for(done: impl Fn() -> bool) {
     }
 }
 
-// AGS-FR-EASV, AGS-FR-VRZA, AGS-FR-NFDQ, AGS-FR-RSBW, AGS-FR-OKXZ: a request that
+// AGS-FR-EASV, AGS-FR-VRZA, AGS-FR-NFDQ, AGS-FR-RSBW: a request that
 // starts no run gets its status and adds no comment.
 #[test]
 fn a_wrong_request_is_refused_and_adds_no_comment() {
@@ -54,7 +54,6 @@ fn a_wrong_request_is_refused_and_adds_no_comment() {
     run(async {
         for (name, request, body, expected) in [
             ("no token", client.post(url("/agui")), good.clone(), 401),
-            ("a wrong token", client.post(url("/agui")).bearer_auth("x"), good.clone(), 401),
             (
                 "a browser",
                 client
@@ -94,20 +93,6 @@ fn a_wrong_request_is_refused_and_adds_no_comment() {
         }
     });
     assert!(desk.posts.lock().unwrap().is_empty());
-}
-
-// AGS-FR-NLTB: the address file names the endpoint, and it goes with the server.
-#[test]
-fn the_address_file_names_the_endpoint() {
-    let folder = tempfile::tempdir().unwrap();
-    let address = "127.0.0.1:0".parse().unwrap();
-    let running = start(address, FakeDesk::new(), Some(folder.path())).unwrap();
-    let path = folder.path().join("agui-server.json");
-    let written: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(written["url"], format!("http://{}/agui", running.address));
-    assert_eq!(written["token"], running.token);
-    drop(running);
-    assert!(!path.exists());
 }
 
 // AGS-FR-AODC, AGS-FR-IWYH, AGS-FR-AUJY, AGS-FR-XMBZ, AGS-FR-WKKJ, AGS-FR-JKEC: a
@@ -173,6 +158,7 @@ fn a_thread_keeps_its_discussions() {
         input["state"] = json!({ "project": "/work/demo", "surface": surface });
         input
     };
+    let mut ids = Vec::new();
     run(async {
         for input in [
             on("mine", None, "one"),
@@ -180,14 +166,18 @@ fn a_thread_keeps_its_discussions() {
             on("mine", None, "three"),
             on("mine", Some("draft:d1"), "four"),
             on("old", Some("draft:d1"), "five"),
+            on("gerald", Some("draft:d1"), "six"),
         ] {
             let events = Reader::open(&running, &input).await.rest().await;
             assert_eq!(types(&events), ["RUN_STARTED", "CUSTOM", "RUN_FINISHED"], "{input}");
+            ids.push(events[1]["value"]["id"].as_str().unwrap().to_string());
         }
     });
     let posts = desk.posts.lock().unwrap();
     let own = posts[2].1.clone();
     assert!(own.as_ref().is_some_and(|id| id != "mine"), "the project gives the id");
+    let made = own.clone().unwrap();
+    assert_eq!(ids, [made.as_str(), "draft:d1", &made, "draft:d1", "old", "floor"]);
     let draft = Place::Draft("d1".into());
     let expected = [
         (Place::Project, None, "one"),
@@ -195,13 +185,15 @@ fn a_thread_keeps_its_discussions() {
         (Place::Project, own, "three"),
         (draft, Some("draft:d1".into()), "four"),
         (Place::Project, Some("old".into()), "five"),
+        (Place::Floor, Some("floor".into()), "six"),
     ]
     .map(|(place, id, text)| (place, id, text.to_string()));
     assert_eq!(*posts, expected);
 }
 
 // AGS-FR-THFK, AGS-FR-DZHF, AGS-FR-VKKQ: a question ends the run, and `resume` answers
-// it with a comment. A post that is refused is an error of the run.
+// it with a comment. A turn or a post that is refused is an error of the run, and its code
+// holds no text of a file error.
 #[test]
 fn a_question_is_answered_by_the_next_run() {
     let desk = FakeDesk::new();
@@ -223,43 +215,52 @@ fn a_question_is_answered_by_the_next_run() {
         let last = Reader::open(&running, &answer).await.rest().await.pop().unwrap();
         assert_eq!(last["type"], "RUN_ERROR");
         assert_eq!(last["code"], "slot_agent_unavailable");
+        for (refusal, code) in [("empty_body", "empty_body"), ("/a/b.md: No such file", "refused")]
+        {
+            *desk.refusal.lock().unwrap() = Some(refusal.into());
+            let events = Reader::open(&running, &says("gerald", "Go")).await.rest().await;
+            assert_eq!(events.last().unwrap()["code"], code);
+        }
     });
     assert_eq!(desk.posts.lock().unwrap()[1].2, "CSV");
 }
 
-// AGS-FR-SYSJ, AGS-FR-YIZT: a message joins the turn that runs. The end of a connection
-// cancels the turns of its own message alone.
+// AGS-FR-SYSJ, AGS-FR-YIZT: a message joins the turn that runs, and each run of it ends
+// with the turn. The end of a connection cancels the turns of its own message alone.
 #[test]
 fn a_client_that_goes_cancels_its_own_turn_alone() {
     let desk = FakeDesk::new();
     let running = server(&desk);
     run(async {
-        let mut first = Reader::open(&running, &says("gerald", "Start")).await;
-        first.until("CUSTOM").await;
-        wait_for(|| desk.posts.lock().unwrap().len() == 1);
-        desk.turn(started_by("c1", "t1", "floor", "running"));
-        // The second message steers the turn of the first one.
-        let mut second = Reader::open(&running, &says("gerald", "Faster")).await;
-        second.until("CUSTOM").await;
-        wait_for(|| desk.posts.lock().unwrap().len() == 2);
+        let mut clients = Vec::new();
+        for (at, text) in ["Start", "Faster", "Shorter"].into_iter().enumerate() {
+            let mut client = Reader::open(&running, &says("gerald", text)).await;
+            client.until("CUSTOM").await;
+            wait_for(|| desk.posts.lock().unwrap().len() == at + 1);
+            clients.push(client);
+        }
+        let mut watch = Reader::open(&running, &starts(json!({ "start": "watch" }))).await;
+        watch.until("CUSTOM").await;
+        // The first message started the turn, and the others steer it.
         let calls =
             json!([{ "id": "k1", "tool": "recall", "activationSeq": 1, "state": "running" }]);
-        let works = AgentTurn {
+        desk.turn(AgentTurn {
             trigger_comment_id: Some("c1".into()),
             ..turn("t1", "floor", "running", calls)
-        };
-        desk.turn(works.clone());
-        second.until("TOOL_CALL_END").await;
-        drop(second);
-        let mut third = Reader::open(&running, &starts(json!({ "start": "watch" }))).await;
-        third.until("CUSTOM").await;
-        desk.turn(works);
-        third.until("TOOL_CALL_END").await;
-        drop(third);
-        first.until("TOOL_CALL_END").await;
-        drop(first);
+        });
+        for client in clients.iter_mut().chain([&mut watch]) {
+            client.until("TOOL_CALL_END").await;
+        }
+        let mut stays = clients.pop().unwrap();
+        for (left, gone) in [(3, clients.pop().unwrap()), (2, watch)] {
+            drop(gone);
+            wait_for(|| desk.followers() == left);
+            assert!(desk.cancelled.lock().unwrap().is_empty(), "it is not its turn");
+        }
+        drop(clients);
+        let last = stays.rest().await.pop().unwrap();
+        assert_eq!(last["outcome"]["type"], "cancelled", "the run of the other message ends");
     });
-    wait_for(|| !desk.cancelled.lock().unwrap().is_empty());
     assert_eq!(*desk.cancelled.lock().unwrap(), ["t1"]);
 }
 
@@ -269,6 +270,8 @@ fn the_history_is_a_snapshot() {
     let desk = FakeDesk::new();
     let mut comments: Vec<Value> =
         (0..60).map(|n| from_author(&format!("a{n}"), &format!("Text {n}"))).collect();
+    let opening = "This is the discussion of the project.";
+    comments.insert(55, by_synthesis("o1", opening));
     comments.push(from_agent("b1", "Done. <spoken>Done.</spoken>"));
     desk.hold(discussion("floor", comments));
     let running = server(&desk);
@@ -278,18 +281,21 @@ fn the_history_is_a_snapshot() {
         assert_eq!(types(&events), ["RUN_STARTED", "CUSTOM", "MESSAGES_SNAPSHOT", "RUN_FINISHED"]);
         let texts = client.shown.texts();
         assert_eq!((texts.len(), texts[0].as_str(), texts[49].as_str()), (50, "Text 11", "Done."));
-        assert_eq!(events[2]["messages"][49]["name"], "Gerald");
+        assert!(texts.iter().all(|text| text != opening));
+        let newest = &events[2]["messages"][49];
+        assert_eq!((&newest["id"], &newest["name"]), (&json!("b1"), &json!("Gerald")));
     });
     assert!(desk.posts.lock().unwrap().is_empty());
 }
 
+fn by_synthesis(id: &str, body: &str) -> Value {
+    let author = json!({ "kind": "agent", "agentId": "synthesis", "handle": "Synthesis" });
+    json!({ "id": id, "author": author, "body": body, "createdAt": "2026-01-01T00:00:00Z" })
+}
+
 /// The comment of an event with nothing to do.
 fn quiet() -> Value {
-    let body = format!("{EVENT_LEAD}\n\n- It hangs.\n\n{QUIET_LEAD}It goes on.");
-    let author = json!({ "kind": "agent", "agentId": "synthesis", "handle": "Synthesis" });
-    json!({
-        "id": "e1", "author": author, "body": body, "createdAt": "2026-01-01T00:00:00Z",
-    })
+    by_synthesis("e1", &format!("{EVENT_LEAD}\n\n- It hangs.\n\n{QUIET_LEAD}It goes on."))
 }
 
 // AGS-FR-QDVT, AGS-FR-RQZE: a watch ends with the turn that nobody asked for, or with
@@ -439,16 +445,47 @@ fn the_endpoint_holds_eight_clients() {
         for client in &mut clients {
             client.rest().await;
         }
+        // The clients are still there, and only their runs ended.
+        let history = starts(json!({ "start": "history" }));
+        let url = format!("http://{}/agui", running.address);
+        let token = format!("Bearer {}", running.token);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        loop {
+            let request = reqwest013::Client::new().post(&url).header("authorization", &token);
+            if request.body(history.to_string()).send().await.is_ok_and(|a| a.status() == 200) {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "no place came free");
+        }
+        drop(clients);
     });
-    let history = starts(json!({ "start": "history" }));
-    let answers = || {
-        run(async {
-            let url = format!("http://{}/agui", running.address);
-            let token = format!("Bearer {}", running.token);
-            let request = reqwest013::Client::new().post(url).header("authorization", token);
-            request.body(history.to_string()).send().await.is_ok_and(|a| a.status() == 200)
-        })
+}
+
+// AGS-FR-UIEP, AGS-FR-NLTB: the records tell what a run was and how it ended, and hold no
+// text and no token.
+#[test]
+fn the_log_holds_no_text() {
+    let desk = FakeDesk::new();
+    *desk.refusal.lock().unwrap() = Some("MARKER.md: No such file".into());
+    let running = server(&desk);
+    run(async {
+        let mut said = says("gerald", "MARKER");
+        said["tools"] = json!([{ "name": "MARKER" }]);
+        Reader::open(&running, &said).await.rest().await;
+        let event = starts(json!({ "start": "event", "text": "MARKER" }));
+        Reader::open(&running, &event).await.rest().await;
+        let wrong = json!({ "threadId": "MARKER", "runId": "r", "messages": "MARKER" });
+        assert_eq!(post(&running, &wrong).await.status(), 400);
+    });
+    let records = || {
+        let filter = serde_json::from_value(json!({})).unwrap();
+        let page = crate::logging::BUFFER.query(&filter, None, 5000).unwrap();
+        page.records.iter().map(|r| serde_json::to_string(r).unwrap()).collect::<Vec<_>>()
     };
-    wait_for(answers);
-    run(async { post(&running, &history).await });
+    wait_for(|| records().iter().filter(|r| r.contains("agui run failed")).count() == 2);
+    let records = records();
+    for part in ["agent server started", "agui request refused", "are ignored", "\"event\""] {
+        assert!(records.iter().any(|r| r.contains(part)), "{part}: {records:?}");
+    }
+    assert!(!records.iter().any(|r| r.contains("MARKER") || r.contains(&running.token)));
 }

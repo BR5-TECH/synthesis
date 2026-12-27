@@ -7,7 +7,7 @@ use std::time::Instant;
 use serde_json::json;
 
 use super::*;
-use crate::agent_conversations::dreaming::{look, stop_dream};
+use crate::agent_conversations::dreaming::{dream_now, look, stop_dream};
 use crate::agent_memory::model::{DreamOutcome, DreamRecord, Episode, Kind, Scope};
 use crate::agent_memory::{default_identity, memory_of, AgentMemory, MemoryHost, StoreChoice};
 use crate::conversation::decisions::{self, Decided, DecisionKind, DecisionSubject, Place};
@@ -156,7 +156,8 @@ fn helped() -> crate::factory::maintainer::model::MaintainerAction {
     }
 }
 
-// DRM-FR-YPGU, DRM-FR-LDDW, DRM-FR-KAYU: which discussion with no topic is material.
+// DRM-FR-YPGU, DRM-FR-LDDW, DRM-FR-KAYU, DRM-FR-SUQD: which discussion with no topic is
+// material. For a dream that was asked for, a fresh one is too.
 #[test]
 fn a_discussion_at_rest_with_words_of_the_author_is_material_one_time() {
     let old = "2020-01-01T00:00:00Z";
@@ -166,6 +167,7 @@ fn a_discussion_at_rest_with_words_of_the_author_is_material_one_time() {
         crate::notes::format_rfc3339_utc(now.as_secs() as i64 - days * 24 * 60 * 60)
     };
     for (name, by_author, at, resolved, read, expected) in [
+        ("asked for", true, now_rfc3339(), false, None, true),
         ("quiet for a day", true, days_ago(2), false, None, true),
         ("fresh", true, now_rfc3339(), false, None, false),
         ("fresh and resolved", true, now_rfc3339(), true, None, true),
@@ -215,7 +217,12 @@ fn a_discussion_at_rest_with_words_of_the_author_is_material_one_time() {
             let stop = AtomicBool::default();
             w.memory().end_dream(&ended(0), &read, &Default::default(), &stop).unwrap();
         }
-        assert!(w.look(), "the topic of the Dashboard is there");
+        if name == "asked for" {
+            let nobody: crate::agent_conversations::DreamObserver = Box::new(|_| {});
+            assert!(dream_now(w.h.app.handle(), &nobody).unwrap().is_some());
+        } else {
+            assert!(w.look(), "the topic of the Dashboard is there");
+        }
         let given = render_sections(&w.h.seam.requests()[0].0.input);
         assert_eq!(given.contains("The queue is long."), expected, "{name}: {given}");
     }

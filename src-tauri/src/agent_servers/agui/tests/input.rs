@@ -12,7 +12,8 @@ fn with(mut input: Value, more: Value) -> Value {
     input
 }
 
-// AGS-FR-XMBZ, AGS-FR-DZHF, AGS-FR-JKEC, AGS-FR-FNGI, AGS-FR-VRZA.
+// AGS-FR-XMBZ, AGS-FR-DZHF, AGS-FR-JKEC, AGS-FR-FNGI, AGS-FR-VRZA, AGS-FR-OKXZ: no
+// request can accept, approve, or start a run of the Factory.
 #[test]
 fn a_request_starts_one_kind_of_run_or_is_refused() {
     let message = |text: &str| Some(Start::Message(text.into()));
@@ -21,6 +22,7 @@ fn a_request_starts_one_kind_of_run_or_is_refused() {
         |payload: Value| json!({ "interruptId": "i", "status": "resolved", "payload": payload });
     let messages = |messages: Value| with(says("t", ""), json!({ "messages": messages }));
     let long = "x".repeat(2_001);
+    let longest = "x".repeat(2_000);
     for (name, input, expected) in [
         ("a message", says("t", "Hello"), message("Hello")),
         (
@@ -45,6 +47,11 @@ fn a_request_starts_one_kind_of_run_or_is_refused() {
         ("messages of a wrong type", messages(json!("x")), None),
         ("an answer", resume(json!([resolved(json!("Friday"))])), message("Friday")),
         ("a form", resume(json!([resolved(json!({ "day": 5 }))])), message("{\"day\":5}")),
+        (
+            "two answers",
+            resume(json!([resolved(json!("a")), resolved(json!("b"))])),
+            message("a\n\nb"),
+        ),
         ("no entry is no resume", resume(json!([])), message("old")),
         (
             "an abandoned question",
@@ -61,6 +68,14 @@ fn a_request_starts_one_kind_of_run_or_is_refused() {
         ("no thread", says(" ", "Hi"), None),
         ("a state of a wrong type", with(says("t", "Hi"), json!({ "state": { "live": 1 } })), None),
         ("history", starts(json!({ "start": "history" })), Some(Start::History)),
+        (
+            "a start ignores the messages",
+            with(
+                starts(json!({ "start": "history" })),
+                json!({ "messages": [{ "id": "1", "role": "assistant", "content": "x" }] }),
+            ),
+            Some(Start::History),
+        ),
         ("watch", starts(json!({ "start": "watch" })), Some(Start::Watch)),
         ("dream", starts(json!({ "start": "dream" })), Some(Start::Dream)),
         (
@@ -69,6 +84,11 @@ fn a_request_starts_one_kind_of_run_or_is_refused() {
             Some(Start::Event("It hangs.".into())),
         ),
         ("an event with no text", starts(json!({ "start": "event" })), None),
+        (
+            "the longest event",
+            starts(json!({ "start": "event", "text": longest })),
+            Some(Start::Event(longest.clone())),
+        ),
         ("a long event", starts(json!({ "start": "event", "text": long })), None),
         ("an unknown start", starts(json!({ "start": "merge" })), None),
         (

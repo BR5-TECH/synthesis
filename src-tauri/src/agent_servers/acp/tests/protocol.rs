@@ -30,7 +30,6 @@ fn an_upgrade_needs_the_token_and_no_origin() {
     run(async {
         for (name, path, headers, expected) in [
             ("no token", "/acp", vec![], 401),
-            ("wrong token", "/acp", vec![("authorization", "Bearer x".to_string())], 401),
             ("origin", "/acp", vec![bearer(), ("origin", "http://a.example".to_string())], 403),
             ("path", "/other", vec![bearer()], 404),
         ] {
@@ -40,26 +39,6 @@ fn an_upgrade_needs_the_token_and_no_origin() {
         let (_, id) = Client::upgrade(&running, "/acp", &[bearer()]).await.expect("upgrade");
         assert!(id.is_some_and(|id| !id.is_empty()));
     });
-}
-
-// APS-FR-ALWO: the address file is for the user alone, and it goes with the
-// server.
-#[test]
-fn the_address_file_goes_with_the_server() {
-    let folder = tempfile::tempdir().unwrap();
-    let desk = FakeDesk::new();
-    let running = start("127.0.0.1:0".parse().unwrap(), desk, Some(folder.path())).unwrap();
-    let path = folder.path().join("acp-server.json");
-    let written: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(written["token"], running.token);
-    assert_eq!(written["url"], format!("ws://{}/acp", running.address));
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
-    }
-    drop(running);
-    assert!(!path.exists());
 }
 
 // APS-FR-XUSG, APS-FR-XYZX, APS-FR-UXES, APS-FR-DAHR: the version is
@@ -304,20 +283,14 @@ fn a_prompt_takes_text_and_links() {
     assert_eq!(posts[0].2, "Read this\n\nfile:///a.md");
 }
 
-// APS-FR-MFJU, APS-FR-ZVJY: a session that closes ends its prompt, and the ninth
-// connection waits for no place.
+// APS-FR-MFJU: a session that closes ends its prompt.
 #[test]
-fn a_closed_session_ends_its_prompt_and_the_ninth_connection_is_not_served() {
+fn a_closed_session_ends_its_prompt() {
     let desk = FakeDesk::new();
     let running = server(&desk);
     run(async {
-        let mut clients = Vec::new();
-        for _ in 0..8 {
-            clients.push(Client::connect(&running, 1).await);
-        }
-        let ninth = format!("ws://{}/acp", running.address);
-        assert!(tokio_tungstenite::connect_async(ninth).await.is_err());
-        let client = &mut clients[0];
+        let mut client = Client::connect(&running, 1).await;
+        let client = &mut client;
         let id = session(client).await;
         let asked = client.send("session/prompt", prompt(&id, "a")).await;
         assert_eq!(client.read().await["params"]["update"]["sessionUpdate"], "user_message_chunk");

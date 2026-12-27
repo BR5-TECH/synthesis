@@ -88,8 +88,9 @@ fn a_tracked_marker_stays_and_comes_back() {
 fn the_open_and_the_mount_leave_the_marker_hidden_in_each_order() {
     let world = World::new();
     let folder = world.repo_path.join(".synthesis");
+    std::fs::create_dir_all(&folder).unwrap();
     for round in 0..200 {
-        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::remove_dir_all(&folder).unwrap();
         std::fs::create_dir_all(&folder).unwrap();
         let start = std::sync::Barrier::new(2);
         std::thread::scope(|scope| {
@@ -125,12 +126,14 @@ fn an_ignore_file_with_other_rules_is_replaced_by_a_mount_only() {
 fn a_co_located_project_asks_the_index_at_its_own_folder() {
     let world = World::new();
     world.write("apps/web/.synthesis/.gitignore", "/cache/\n");
+    world.write("apps/web/.synthesis/store.toml", "branch = \"synthesis\"\n");
     world.commit_all("co-located");
     let content = world.content.rerooted(world.repo_path.join("apps/web"));
 
     settle_local_files(&content, &world.repo(), Path::new("apps/web"), Settle::Replace).unwrap();
 
     assert_eq!(read(&world, "apps/web/.synthesis/.gitignore").as_deref(), Some("/cache/\n"));
+    assert!(read(&world, "apps/web/.synthesis/store.toml").is_some());
 }
 
 // SBS-FR-WZPD, SBS-FR-BVKS, SBS-FR-RMVH:

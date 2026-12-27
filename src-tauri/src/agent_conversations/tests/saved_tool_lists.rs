@@ -43,7 +43,8 @@ fn a_saved_list_keeps_the_advisor_name_of_an_advisor_call() {
     assert_eq!(saved[1].advisor, None);
 }
 
-// AGC-FR-WNQE: a delivered answer carries the calls of its turn.
+// AGC-FR-WNQE: a delivered answer carries the calls of its turn. RFT-FR-GPAX: the
+// read is done, so the file of the discussion is read although it has no type.
 #[test]
 fn a_delivered_answer_carries_the_tool_list_of_its_turn() {
     let h = Harness::scripted(vec![

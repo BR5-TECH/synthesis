@@ -44,7 +44,8 @@ fn a_matchs_path_is_accepted_by_the_read_tool_unchanged() {
         .expect("just opened");
     let text = crate::tools::file_read::read(
         &access,
-        &root,
+        &crate::fs::RootFs::for_root(&root),
+        &[],
         &crate::tools::file_read::ReadFileArgs { path: path.clone(), offset: None, limit: None },
     )
     .expect("the path a match reported is one read_file accepts (SPS-FR-11)");

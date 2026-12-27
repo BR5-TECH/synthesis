@@ -12,8 +12,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    bounded_argument, log_tool_refusal_with, log_tool_success, require_project_root, ToolRefusal,
-    MEASURE_NOT_ONE_TARGET,
+    bounded_argument, log_tool_refusal_with, log_tool_success, require_open_project,
+    require_project_root, ToolRefusal, MEASURE_NOT_ONE_TARGET,
 };
 use crate::agent_conversations::{above_limit, DocumentBudget, DocumentSize};
 use crate::fs::FsError;
@@ -122,7 +122,12 @@ fn file_refusal(error: FsError) -> ToolRefusal {
 const MEASURE_TOO_LARGE: &str = "That file is larger than 16 MiB, which is the most this tool reads. It is far above the size limit for documents.";
 
 /// MDT-FR-TWVZ: the text of a project file.
-fn file_text(root: &crate::fs::RootFs, path: &str) -> Result<String, ToolRefusal> {
+fn file_text(
+    root: &crate::fs::RootFs,
+    types: &crate::fs::RootFs,
+    input_files: &[String],
+    path: &str,
+) -> Result<String, ToolRefusal> {
     let absolute = super::file_read::resolve(root.path(), path)
         .map_err(|_| ToolRefusal::MeasureFileNotFound)?;
     // MDT-FR-TWVZ: only a regular file is measured. A FIFO, a socket, or a
@@ -132,7 +137,12 @@ fn file_text(root: &crate::fs::RootFs, path: &str) -> Result<String, ToolRefusal
         crate::fs::EntryKind::Dir | crate::fs::EntryKind::Other => {
             return Err(ToolRefusal::MeasureFileNotFound)
         }
-        crate::fs::EntryKind::File | crate::fs::EntryKind::Symlink => {}
+        // MDT-FR-UYKC: the rule of `read_file`, so that an agent measures no
+        // file that it cannot read.
+        crate::fs::EntryKind::File => {
+            super::readable::require_readable(types, &absolute, input_files)?
+        }
+        crate::fs::EntryKind::Symlink => {}
     }
     // MDT-FR-KFPP: at most 16 MiB of it.
     super::file_read::read_regular_text(root.access(), &absolute).map_err(file_refusal)
@@ -150,13 +160,19 @@ fn draft_text(root: &crate::fs::RootFs, draft_id: &str) -> Result<String, ToolRe
 }
 
 /// MDT-FR-LWAK … MDT-FR-FHWP: measure the one target against `budget`.
+///
+/// `root` is the root of the agent session. `types` is the application's own
+/// root, which tells whether the file is a readable one (MDT-FR-UYKC), and
+/// `input_files` the files whose text the input of the turn holds.
 pub fn measure(
     root: &crate::fs::RootFs,
+    types: &crate::fs::RootFs,
+    input_files: &[String],
     args: &MeasureDocumentArgs,
     budget: &DocumentBudget,
 ) -> Result<MeasureDocumentOutput, ToolRefusal> {
     let text = match target_of(args)? {
-        Target::Path(path) => file_text(root, path)?,
+        Target::Path(path) => file_text(root, types, input_files, path)?,
         Target::Draft(id) => draft_text(root, id)?,
     };
     let size = DocumentSize::of(&text);
@@ -197,6 +213,7 @@ fn logged_target(args: &MeasureDocumentArgs) -> crate::logging::Fields {
 pub struct MeasureDocumentTool<R: tauri::Runtime> {
     app: tauri::AppHandle<R>,
     session: String,
+    input_files: Vec<String>,
     budget: DocumentBudget,
     buffer: &'static LogBuffer,
 }
@@ -208,7 +225,19 @@ impl<R: tauri::Runtime> MeasureDocumentTool<R> {
         session: impl Into<String>,
         budget: DocumentBudget,
     ) -> Self {
-        MeasureDocumentTool { app, session: session.into(), budget, buffer: &BUFFER }
+        MeasureDocumentTool {
+            app,
+            session: session.into(),
+            input_files: Vec::new(),
+            budget,
+            buffer: &BUFFER,
+        }
+    }
+
+    /// MDT-FR-UYKC, RFT-FR-GPAX: the same tool in a turn with these input files.
+    pub(crate) fn with_input_files(mut self, input_files: Vec<String>) -> Self {
+        self.input_files = input_files;
+        self
     }
 
     /// The same tool, reporting into `buffer`.
@@ -219,14 +248,23 @@ impl<R: tauri::Runtime> MeasureDocumentTool<R> {
         budget: DocumentBudget,
         buffer: &'static LogBuffer,
     ) -> Self {
-        MeasureDocumentTool { app, session: session.into(), budget, buffer }
+        MeasureDocumentTool {
+            app,
+            session: session.into(),
+            input_files: Vec::new(),
+            budget,
+            buffer,
+        }
     }
 
     /// The whole call, with its logging (TLC-FR-14, MDT-FR-DAVA).
     fn run(&self, args: MeasureDocumentArgs) -> Result<MeasureDocumentOutput, ToolRefusal> {
         // MDT-FR-OPKM: no project, nothing to measure.
-        let outcome = require_project_root(&self.app, &self.session)
-            .and_then(|root| measure(&root, &args, &self.budget));
+        let outcome = require_project_root(&self.app, &self.session).and_then(|root| {
+            let types =
+                require_open_project(&self.app)?.root_fs().ok_or(ToolRefusal::NoProjectOpen)?;
+            measure(&root, &types, &self.input_files, &args, &self.budget)
+        });
         match &outcome {
             Ok(output) => {
                 let mut fields = logged_target(&args);

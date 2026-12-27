@@ -367,14 +367,15 @@ fn prompt_path_is_informational_and_the_id_round_trips() {
     assert!(
         crate::tools::file_read::read(
             &access,
-            fixture.root().path(),
+            &fixture.root(),
+            &[],
             &crate::tools::file_read::ReadFileArgs {
                 path: output.prompt_path.clone(),
                 offset: None,
                 limit: None,
             },
         )
-        .is_err(),
+        .is_err_and(|refusal| refusal == ToolRefusal::FileNotFound),
         "a draft-relative path names no project file"
     );
 }

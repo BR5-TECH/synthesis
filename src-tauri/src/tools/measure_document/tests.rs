@@ -8,7 +8,7 @@ use tauri::Manager;
 
 use super::*;
 use crate::logging::{LogFilter, LogLevel};
-use crate::tools::tests::{agent_session, block_on};
+use crate::tools::tests::{agent_session, block_on, type_every_file};
 
 struct MeasureFixture {
     fixture: crate::tools::tests::Fixture,
@@ -19,6 +19,7 @@ impl MeasureFixture {
     fn new() -> Self {
         let fixture = crate::tools::tests::empty_project();
         let root = fixture.app.state::<crate::bm25_index::Bm25Indexer>().root().expect("mounted");
+        type_every_file(&root);
         let session = agent_session(&fixture.app, &root, "measure");
         MeasureFixture { fixture, session }
     }
@@ -257,6 +258,24 @@ fn a_path_that_names_no_file_is_not_found() {
         assert_eq!(error.kind(), rig::tool::ToolErrorKind::NotFound);
         assert_eq!(error.retryable(), Some(true));
     }
+}
+
+// MDT-FR-UYKC: the rule of `read_file` (`file_read/tests/readable.rs`) holds for
+// `path`. The types are in a store root that the agent session does not reach.
+#[test]
+fn a_file_with_no_type_is_not_measured() {
+    use crate::scanning::{assign, ArtifactType, Scope};
+    let fixture = MeasureFixture::new();
+    fixture.file("src/a.ts", b"export const a = 1;\n");
+    fixture.file("guides/setup.md", b"# Setup\n");
+    let (root, _store) = crate::tools::tests::mount_with_store(&fixture.fixture);
+    assign(&root, "guides", ArtifactType::Doc, Scope::Folder).unwrap();
+    let measured = |path: &str| fixture.call(None, serde_json::json!({ "path": path }));
+
+    assert_eq!(measured("guides/setup.md").expect("a document").lines, 1);
+    assert_eq!(measured("src/gone.ts").unwrap_err(), ToolRefusal::MeasureFileNotFound);
+    let refusal = measured("src/a.ts").expect_err("source code");
+    assert_eq!(refusal.to_string(), crate::tools::readable::NOT_AN_ARTIFACT);
 }
 
 // MDT-FR-TWVZ: a FIFO is no regular file, so it is the retryable NotFound

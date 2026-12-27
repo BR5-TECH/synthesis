@@ -51,4 +51,6 @@ fn the_description_and_schema_are_the_contract_surfaces_own_text() {
     assert!(SPEC.contains(PATH_DESCRIPTION));
     assert!(SPEC.contains(OFFSET_DESCRIPTION));
     assert!(SPEC.contains(LIMIT_DESCRIPTION));
+    // RFT-FR-WJXE, MDT-FR-UYKC: the refusal that both tools give.
+    assert!(SPEC.contains(crate::tools::readable::NOT_AN_ARTIFACT));
 }

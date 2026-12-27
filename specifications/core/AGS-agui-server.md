@@ -43,7 +43,7 @@ A development endpoint that lets a program outside the application talk to the a
 22. **AGS-FR-TOKJ** With `live` false in `state`, the run sends no preview, and each stored comment is one message.
     - *Why:* a client that adds up all text of a run also counts text that was set aside.
 23. **AGS-FR-KYVA** Each tool call of a turn is sent with its name, its key input as `{"input": …}` in its arguments, and `done` or `failed` as its result. The arguments and the result of a tool are not sent.
-24. **AGS-FR-THFK** A turn that waits for the author ends the run with the outcome `interrupt`. Its message is the text of `APS-acp-server.md` APS-FR-QVWX for a question set or a proposal, and its answer is a text.
+24. **AGS-FR-THFK** A turn that waits for the author ends the run with the outcome `interrupt`. Its message is the text of `APS-acp-server.md` APS-FR-QVWX for a question set or a proposal. Where the question is a comment of the agent, its message is the text of that comment. Its answer is a text.
 25. **AGS-FR-OKNG** A run whose turns were cancelled ends with the outcome `cancelled`. Where one turn failed, the run ends with `RUN_ERROR`.
 26. **AGS-FR-VFYD** `RUN_FINISHED` carries `usage`: one entry for each answer of the run whose tokens are known, with the input tokens, the part that the provider cache served, and the output tokens.
 27. **AGS-FR-FEKC** Each event is valid against the JSON schema of AG-UI 1.0.

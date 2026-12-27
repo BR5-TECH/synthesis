@@ -110,7 +110,20 @@ start() {
     # The first call unlocks the settings, and with no key each turn fails.
     echo '{"cmd":"load_default_agent"}' | app_calls >/dev/null
     profiles
+    [ ! -d "$project" ] || open_project
     status
+}
+
+# A service that starts has no open project, and a client that names none is then
+# refused. The history of the conversation opens it, with no model call.
+open_project() {
+    field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" "$home/data/agui-server.json"; }
+    # The token goes through the standard input, where no other user sees it.
+    printf 'header = "Authorization: Bearer %s"\n' "$(field token)" |
+        curl -fsS -K - -o /dev/null --max-time 60 "$(field url)" -d "{\"threadId\":\"gerald\",\
+\"runId\":\"open\",\"messages\":[],\"state\":{\"project\":\"$project\"},\
+\"forwardedProps\":{\"synthesis\":{\"start\":\"history\"}}}" ||
+        fail "the project could not be opened. Read $home/service.log"
 }
 
 # The agents of this service for actl, which reads actl.toml in the current folder.

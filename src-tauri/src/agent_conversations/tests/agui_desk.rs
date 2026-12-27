@@ -63,6 +63,20 @@ fn each_client_continues_the_one_conversation() {
     assert_eq!(texts[texts.len() - 2..], ["Which one first?", "The first one."]);
 }
 
+// AGS-FR-THFK: the one question of `ask_user_comment` is a comment, and the run still
+// waits for its answer.
+#[test]
+fn a_question_that_is_a_comment_ends_the_run_with_an_interrupt() {
+    let ask_one = json!({ "question": said("CSV or JSON?") });
+    let w = world(vec![Ok(ScriptedReply::calls("ask_user_comment", ask_one))]);
+    let (events, texts) = ask(&w, &says("gerald", "Ask me."));
+    let outcome = &last(&events)["outcome"];
+    assert_eq!(outcome["type"], "interrupt", "{events:?}");
+    let message = outcome["interrupts"][0]["message"].as_str().unwrap();
+    assert!(message.starts_with("CSV or JSON?"), "{message}");
+    assert_eq!(texts.last().unwrap(), message, "the client has it as a message too");
+}
+
 // AGS-FR-NDVT, AGS-FR-RQZE, MNT-FR-XHNT, MNT-FR-QUKN: a test event gets the triage. The
 // turn that it starts can not touch a run.
 #[test]

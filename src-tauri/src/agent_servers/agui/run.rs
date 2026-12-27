@@ -210,7 +210,7 @@ impl Run {
                     }
                     events
                 }
-                SessionEvent::Waiting { id, text } => {
+                SessionEvent::Waiting { id, text, .. } => {
                     self.encoder.waits(id, text);
                     Vec::new()
                 }

@@ -16,6 +16,8 @@ pub(crate) struct FakeDesk {
     pub cancelled: Mutex<Vec<String>>,
     pub turns: Mutex<Result<Vec<String>, String>>,
     listeners: Mutex<Vec<UnboundedSender<DeskEvent>>>,
+    /// What waits for the author, as `waiting` gives it.
+    pub waits: Mutex<String>,
     /// Why a post is refused.
     pub refusal: Mutex<Option<String>>,
     pub on_event: Mutex<OnEvent>,
@@ -66,6 +68,7 @@ impl FakeDesk {
             cancelled: Mutex::default(),
             turns: Mutex::new(Ok(vec!["t1".into()])),
             listeners: Mutex::default(),
+            waits: Mutex::new("1. Which format?".into()),
             refusal: Mutex::default(),
             on_event: Mutex::new(Box::new(|_, _| Err("busy".into()))),
             on_dream: Mutex::new(Box::new(|_, _| Err("nothing_new".into()))),
@@ -155,7 +158,7 @@ impl Desk for FakeDesk {
         self.held.lock().unwrap().iter().map(|d| ("/work/demo".into(), d.clone())).collect()
     }
     fn waiting(&self, _project: &str, _discussion: &Discussion) -> String {
-        "1. Which format?".into()
+        self.waits.lock().unwrap().clone()
     }
     fn subscribe(&self) -> UnboundedReceiver<DeskEvent> {
         let (sender, receiver) = unbounded_channel();

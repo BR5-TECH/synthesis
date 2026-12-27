@@ -183,6 +183,8 @@ pub enum SessionEvent {
     Waiting {
         id: String,
         text: String,
+        /// The text is that of the last comment, which the client has.
+        told: bool,
     },
     TurnStarted,
     ToolCall {

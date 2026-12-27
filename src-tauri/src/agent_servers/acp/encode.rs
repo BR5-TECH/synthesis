@@ -78,7 +78,7 @@ impl Version {
             (
                 Version::V1,
                 SessionEvent::AgentMessage { id, text: body, .. }
-                | SessionEvent::Waiting { id, text: body },
+                | SessionEvent::Waiting { id, text: body, told: false },
             ) => vec![json!({
                 "sessionUpdate": "agent_message_chunk", "messageId": id, "content": text(body),
             })],
@@ -88,7 +88,7 @@ impl Version {
             (
                 Version::V2,
                 SessionEvent::AgentMessage { id, text: body, .. }
-                | SessionEvent::Waiting { id, text: body },
+                | SessionEvent::Waiting { id, text: body, told: false },
             ) => vec![json!({
                 "sessionUpdate": "agent_message", "messageId": id, "content": [text(body)],
             })],
@@ -115,6 +115,7 @@ impl Version {
                 }
                 vec![update]
             }
+            (_, SessionEvent::Waiting { told: true, .. }) => Vec::new(),
             (Version::V1, SessionEvent::TurnStarted | SessionEvent::Idle(_)) => Vec::new(),
             (Version::V2, SessionEvent::TurnStarted) => {
                 vec![json!({ "sessionUpdate": "state_update", "state": "running" })]

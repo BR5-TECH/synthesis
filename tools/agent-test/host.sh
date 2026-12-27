@@ -37,10 +37,17 @@ fail() {
     exit 1
 }
 
-# /tmp is shared, so the folder must be ours alone.
+# /tmp is shared, so the folder must be ours alone: this script runs a program in
+# it, and deletes in it.
+check_folder() {
+    [ -e "$root" ] || [ -L "$root" ] || return 0
+    [ ! -L "$root" ] && [ -d "$root" ] && [ -O "$root" ] ||
+        fail "$root belongs to another user. Set AGENT_TEST_HOME."
+}
+
 own_folder() {
     mkdir -p -m 700 "$root"
-    [ ! -L "$root" ] && [ -O "$root" ] || fail "$root belongs to another user. Set AGENT_TEST_HOME."
+    check_folder
     chmod 700 "$root"
 }
 
@@ -150,7 +157,7 @@ setup() {
         set -- --key-file "$key_file"
     fi
     for word in "$provider" "$base" "$model"; do
-        case "$word" in *[\"\\]*) fail "a value has a character that is not allowed" ;; esac
+        case "$word" in *[\"\\[:cntrl:]]*) fail "a value has a character that is not allowed" ;; esac
     done
     app_calls "$@" <<EOF
 {"cmd":"verify_ai_api_integration","args":{"provider":"$provider","baseUrl":"$base","apiKey":$key}}
@@ -178,7 +185,7 @@ run() {
         history | watch | dream) ;;
         event)
             [ -n "${2:-}" ] || fail "an event needs its text"
-            text=$(printf '%s' "$2" | tr '\n\t' '  ' | sed 's/\\/\\\\/g; s/"/\\"/g')
+            text=$(printf '%s' "$2" | tr '[:cntrl:]' ' ' | sed 's/\\/\\\\/g; s/"/\\"/g')
             text=",\"text\":\"$text\""
             ;;
         *) fail "run takes history, watch, dream, or event" ;;
@@ -233,6 +240,7 @@ remove() {
 
 command=${1:-}
 [ "$#" -eq 0 ] || shift
+check_folder
 case "$command" in
     build) build ;;
     project) make_project "$@" ;;

@@ -224,7 +224,7 @@ impl Run {
         }
     }
 
-    fn happened(&mut self, session: &mut Session, event: DeskEvent) {
+    async fn happened(&mut self, session: &mut Session, event: DeskEvent) {
         match event {
             DeskEvent::Live(batch) => {
                 if session.thread() == Some(batch.discussion_id.as_str()) {
@@ -241,12 +241,28 @@ impl Run {
                 if self.comment.is_some() && turn.trigger_comment_id == self.comment {
                     self.own.insert(turn.id.clone());
                 }
-                let (desk, project) = (Arc::clone(&self.desk), session.project.clone());
-                let told = session.on_turn(
-                    &turn,
-                    || desk.discussion(&project, turn.origin.discussion_id()),
-                    |discussion| desk.waiting(&project, discussion),
-                );
+                // Only the end of a turn reads, and a read must not hold the task.
+                let mut read = None;
+                if turn.state != AgentTurnState::Running
+                    && session.thread() == Some(turn.origin.discussion_id())
+                {
+                    let project = session.project.clone();
+                    let id = turn.origin.discussion_id().to_string();
+                    let waits = turn.state == AgentTurnState::AwaitingReply;
+                    let found = blocking(&self.desk, move |desk| {
+                        let Some(discussion) = desk.discussion(&project, &id) else {
+                            return Ok(None);
+                        };
+                        let text = match waits {
+                            true => desk.waiting(&project, &discussion),
+                            false => String::new(),
+                        };
+                        Ok(Some((discussion, text)))
+                    });
+                    read = found.await.ok().flatten();
+                }
+                let (discussion, waiting) = read.unzip();
+                let told = session.on_turn(&turn, || discussion, |_| waiting.unwrap_or_default());
                 if !told.is_empty() {
                     // A turn that runs again is not idle.
                     self.idle = None;
@@ -284,10 +300,10 @@ impl Run {
                 }
             }
             tokio::select! {
-                Some(event) = events.recv() => self.happened(&mut session, event),
+                Some(event) = events.recv() => self.happened(&mut session, event).await,
                 () = self.out.closed() => {
                     while let Ok(event) = events.try_recv() {
-                        self.happened(&mut session, event);
+                        self.happened(&mut session, event).await;
                     }
                     self.leave(&session).await;
                     return Ok(None);

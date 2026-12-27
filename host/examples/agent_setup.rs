@@ -109,10 +109,6 @@ async fn work(given: Arguments) -> Result<bool, String> {
     };
     tokio::time::timeout(LIMIT, up).await.map_err(|_| "the connection does not come up")?;
 
-    let hide = |text: &str| match &key {
-        Some(key) => text.replace(key.as_str(), "<key>"),
-        None => text.to_string(),
-    };
     let mut all_worked = true;
     for line in std::io::stdin().lines() {
         let line = line.map_err(|e| e.to_string())?;
@@ -123,33 +119,42 @@ async fn work(given: Arguments) -> Result<bool, String> {
             serde_json::from_str(&line).map_err(|e| format!("a call is wrong: {e}"))?;
         let command = call["cmd"].as_str().ok_or("a call needs `cmd`")?.to_string();
         let mut args = call.get("args").cloned().unwrap_or_else(|| json!({}));
+        if !args.is_object() {
+            return Err(format!("the `args` of {command} are no object"));
+        }
         if let Some(key) = &key {
-            put_key(&mut args, key);
+            each_text(&mut args, &|text| {
+                if text == "$KEY" {
+                    *text = key.clone();
+                }
+            });
         }
         if let Some(project) = &project {
             args["projectId"] = json!(project);
         }
         let body = args.to_string().into_bytes();
-        let answer = match link.request("main", &command, Vec::new(), false, body).await {
+        let mut answer = match link.request("main", &command, Vec::new(), false, body).await {
             Ok(reply) => {
-                let text = hide(&String::from_utf8_lossy(&reply.body));
-                let body = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
+                let body = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
                 json!({ "cmd": command, "ok": reply.ok, "body": body })
             }
             Err(error) => json!({ "cmd": command, "ok": false, "body": error.wire() }),
         };
+        if let Some(key) = &key {
+            each_text(&mut answer, &|text| *text = text.replace(key.as_str(), "<key>"));
+        }
         all_worked &= answer["ok"] == true;
         println!("{answer}");
     }
     Ok(all_worked)
 }
 
-/// Write the key in the place of each `$KEY`.
-fn put_key(value: &mut Value, key: &str) {
+/// Change each text in `value`.
+fn each_text(value: &mut Value, change: &dyn Fn(&mut String)) {
     match value {
-        Value::String(text) if text == "$KEY" => *text = key.to_string(),
-        Value::Array(items) => items.iter_mut().for_each(|item| put_key(item, key)),
-        Value::Object(fields) => fields.values_mut().for_each(|field| put_key(field, key)),
+        Value::String(text) => change(text),
+        Value::Array(items) => items.iter_mut().for_each(|item| each_text(item, change)),
+        Value::Object(fields) => fields.values_mut().for_each(|field| each_text(field, change)),
         _ => {}
     }
 }

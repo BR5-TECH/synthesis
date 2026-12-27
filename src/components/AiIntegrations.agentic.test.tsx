@@ -76,7 +76,10 @@ describe("the Agentic level", () => {
 
       expect(within(panel).getByLabelText("Binary")).toBeInTheDocument();
       expect(within(panel).queryByLabelText("Base URL")).not.toBeInTheDocument();
-      expect(within(panel).queryByLabelText("API key")).not.toBeInTheDocument();
+      // Mistral Vibe alone holds an API key.
+      expect(within(panel).queryAllByLabelText("API key")).toHaveLength(
+        vendor === "mistral_vibe" ? 1 : 0,
+      );
 
       // The common rows are in the same order in every tab.
       const rows = [

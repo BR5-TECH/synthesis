@@ -218,17 +218,17 @@ fn the_report_gives_the_usage_and_the_failure() {
     assert_eq!(failure(None), None);
 }
 
-/// Where the CLI writes the report of the launch that `argv` starts, on this
-/// machine.
-fn report_folder(harness: &Harness, argv: &[String]) -> std::path::PathBuf {
+/// Where the CLI writes the report of the launch that `argv` starts, below the
+/// session-state directory `state` of this machine.
+fn report_folder(state: &str, argv: &[String]) -> std::path::PathBuf {
     let at = argv.iter().position(|arg| arg == "--output-dir").expect("a report folder");
     let inside = argv[at + 1].strip_prefix("/home/agent/.vibe/").expect("in the session folder");
-    std::path::Path::new(&harness.session_state_dir("mistral_vibe")).join(inside)
+    std::path::Path::new(state).join(inside)
 }
 
 /// A runtime that writes `report` where the CLI would, and then answers.
 struct Reporting {
-    folder_of: Box<dyn Fn(&[String]) -> std::path::PathBuf + Send + Sync>,
+    state: String,
     report: Option<&'static str>,
     inner: Arc<RecordingRuntime>,
 }
@@ -247,7 +247,7 @@ impl DockerRuntime for Reporting {
         request: RunRequest<'a>,
     ) -> BoxFuture<'a, Result<RuntimeOutcome, RuntimeError>> {
         if let Some(report) = self.report {
-            let folder = (self.folder_of)(request.argv);
+            let folder = report_folder(&self.state, request.argv);
             std::fs::create_dir_all(folder.join("session")).expect("folder");
             std::fs::write(folder.join("export.json"), report).expect("report");
         }
@@ -260,20 +260,6 @@ impl DockerRuntime for Reporting {
     ) -> BoxFuture<'a, Result<runtime::ContainerRemoval, RuntimeError>> {
         self.inner.remove_container(name)
     }
-}
-
-fn reporting(
-    harness: &Harness,
-    report: Option<&'static str>,
-    inner: Arc<RecordingRuntime>,
-) -> Arc<Reporting> {
-    let state = harness.session_state_dir("mistral_vibe");
-    let folder_of = move |argv: &[String]| {
-        let at = argv.iter().position(|arg| arg == "--output-dir").expect("a report folder");
-        let inside = argv[at + 1].strip_prefix("/home/agent/.vibe/").expect("inside");
-        std::path::Path::new(&state).join(inside)
-    };
-    Arc::new(Reporting { folder_of: Box::new(folder_of), report, inner })
 }
 
 // EAC-FR-MEEC, EAC-FR-YNDX, EAC-FR-15, MVC-FR-UFRT, MVC-FR-WTTI, MVC-FR-SNIN, AIC-FR-YOOD: the key reaches the
@@ -336,7 +322,8 @@ fn the_report_of_a_launch_is_read_and_deleted() {
         ),
     ] {
         let harness = vibe_harness();
-        let runtime = reporting(&harness, report, inner.clone());
+        let state = harness.session_state_dir("mistral_vibe");
+        let runtime = Arc::new(Reporting { state: state.clone(), report, inner: inner.clone() });
         let execution = run(&harness, runtime, task("go")).expect("runs");
         assert_eq!(execution.process_outcome, outcome, "{name}");
         assert_eq!(execution.usage.map(|usage| usage.input), input, "{name}");
@@ -346,7 +333,7 @@ fn the_report_of_a_launch_is_read_and_deleted() {
             failure.map(|_| true),
             "{name}: {said:?}"
         );
-        let folder = report_folder(&harness, &inner.only_run().argv);
+        let folder = report_folder(&state, &inner.only_run().argv);
         assert!(!folder.exists(), "{name}: the folder is deleted");
         assert_eq!(adapter::report_of(execution).usage.map(|u| u.input), input, "{name}");
     }

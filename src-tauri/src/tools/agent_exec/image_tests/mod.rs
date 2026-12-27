@@ -46,12 +46,18 @@ use super::descriptor;
 const CLAUDE_DOCKERFILE: &str =
     include_str!("../../../../../docker/agent-images/claude-code/Dockerfile");
 const CODEX_DOCKERFILE: &str = include_str!("../../../../../docker/agent-images/codex/Dockerfile");
+const VIBE_DOCKERFILE: &str =
+    include_str!("../../../../../docker/agent-images/mistral-vibe/Dockerfile");
 const MANIFEST: &str = include_str!("../../../../../docker/agent-images/manifest.toml");
 const README: &str = include_str!("../../../../../docker/agent-images/README.md");
 const VERIFY_SH: &str = include_str!("../../../../../docker/agent-images/verify.sh");
 
-fn dockerfiles() -> [(&'static str, &'static str); 2] {
-    [("claude-code", CLAUDE_DOCKERFILE), ("codex", CODEX_DOCKERFILE)]
+fn dockerfiles() -> [(&'static str, &'static str); 3] {
+    [
+        ("claude-code", CLAUDE_DOCKERFILE),
+        ("codex", CODEX_DOCKERFILE),
+        ("mistral-vibe", VIBE_DOCKERFILE),
+    ]
 }
 
 /// Directives only. A Dockerfile's comments legitimately discuss `latest`,

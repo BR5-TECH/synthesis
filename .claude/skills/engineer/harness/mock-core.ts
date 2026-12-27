@@ -4191,6 +4191,18 @@ const CODEX_MODELS = [
   codexModel("gpt-5.5", "GPT-5.5", ALL_CODEX.slice(0, 4), "medium"),
 ];
 
+/** The bundled Mistral Vibe catalog and its levels. */
+const VIBE_MODELS = [
+  codexModel("mistral-large-4-0", "Mistral Large 4", ["low", "medium", "high"], "high"),
+  codexModel("mistral-5-flash", "Mistral 5 Flash", ["low", "high", "max"], "high"),
+];
+const VIBE_EFFORTS = [
+  { id: "low", label: "Low" },
+  { id: "medium", label: "Medium" },
+  { id: "high", label: "High" },
+  { id: "max", label: "Max" },
+];
+
 /** AIC-FR-SFMS: the levels offered for a record's selection. */
 function offeredAgenticEfforts(record: any, turnKind: string | null): string[] {
   const ladders = (record.models as any[])
@@ -4269,6 +4281,26 @@ const agentics = [
     modelsOrigin: "catalog",
     selectedModel: null,
     reasoningEfforts: CODEX_EFFORTS,
+    selectedEffort: null,
+    modelOverrides: {} as Record<string, string>,
+    effortOverrides: {} as Record<string, string>,
+    active: false,
+  },
+  {
+    vendor: "mistral_vibe",
+    displayName: "Mistral Vibe",
+    binaryPath: null,
+    pathOrigin: "unset",
+    keyState: "unset",
+    maskedHint: null,
+    keyRequired: true,
+    state: "unconfigured",
+    version: null,
+    verifiedAt: null,
+    models: VIBE_MODELS as any[],
+    modelsOrigin: "catalog",
+    selectedModel: null,
+    reasoningEfforts: VIBE_EFFORTS,
     selectedEffort: null,
     modelOverrides: {} as Record<string, string>,
     effortOverrides: {} as Record<string, string>,
@@ -9015,6 +9047,12 @@ const mockDockerImages: Array<Record<string, any>> = [
     graduationState: "image_name_missing",
   },
   {
+    vendor: "mistral_vibe", configuration: "unset", imageName: "", tag: null, imageReference: null,
+    dockerfile: null, dockerfileState: "absent", dockerfileProblem: null,
+    buildContext: null, buildContextState: "absent",
+    graduationState: "image_name_missing",
+  },
+  {
     vendor: "opencode", configuration: "unset", imageName: "", tag: null, imageReference: null,
     dockerfile: null, dockerfileState: "absent", dockerfileProblem: null,
     buildContext: null, buildContextState: "absent",
@@ -9428,6 +9466,7 @@ const mockAgentGroupSettings = { enabled: false, joinTimeoutSecs: 60 };
  * find is `detected`; any other is `user_supplied`, as `operations.rs` decides.
  */
 function mockDetectedCliPath(vendor: string): string {
+  if (vendor === "mistral_vibe") return "/Users/ana/.local/bin/vibe";
   return vendor === "codex" ? "/opt/homebrew/bin/codex" : "/opt/homebrew/bin/claude";
 }
 
@@ -12896,10 +12935,11 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         // Codex's descriptor ships its catalog and its levels (AIC-FR-08,
         // AIC-FR-09), so a cleared Codex record keeps them.
         const codex = record.vendor === "codex";
-        record.models = codex ? (CODEX_MODELS as any[]) : [];
+        const vibe = record.vendor === "mistral_vibe";
+        record.models = codex ? (CODEX_MODELS as any[]) : vibe ? (VIBE_MODELS as any[]) : [];
         record.modelsOrigin = "catalog";
         record.selectedModel = null;
-        record.reasoningEfforts = codex ? CODEX_EFFORTS : [];
+        record.reasoningEfforts = codex ? CODEX_EFFORTS : vibe ? VIBE_EFFORTS : [];
         // AIC-FR-14: clear returns Codex to the login folder mode.
         if (codex) (record as Record<string, unknown>).codexAuthMode = "login_folder";
         record.selectedEffort = null;
@@ -13144,7 +13184,16 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         record.state = "verified";
         return record;
       }
-      if (record.keyRequired) {
+      if (record.vendor === "mistral_vibe") {
+        const key = typeof config.apiKey === "string" ? config.apiKey.trim() : null;
+        if (key === null && record.keyState !== "set") throw "token_missing";
+        if (key !== null) {
+          if (key === "" || /\s/.test(key)) throw "token_malformed";
+          record.keyState = "set";
+          record.maskedHint = key.length >= 8 ? key.slice(-4) : null;
+        }
+        record.version = "3.2.9";
+      } else if (record.keyRequired) {
         const token = typeof config.oauthToken === "string" ? config.oauthToken.trim() : null;
         if (token === null && record.keyState !== "set") throw "token_missing";
         if (token !== null && !/^sk-ant-oat01-[A-Za-z0-9-]+$/.test(token)) throw "token_malformed";

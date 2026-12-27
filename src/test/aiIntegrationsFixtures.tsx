@@ -125,10 +125,16 @@ export function apiVerified(
 export const AGENTIC_NAMES: Record<AgenticVendorId, string> = {
   claude_code: "Claude Code",
   codex: "Codex",
+  mistral_vibe: "Mistral Vibe",
   opencode: "OpenCode",
 };
-export const AGENTIC_ALL: AgenticVendorId[] = ["claude_code", "codex", "opencode"];
-export const CLI_VENDORS: AgenticVendorId[] = ["claude_code", "codex", "opencode"];
+export const AGENTIC_ALL: AgenticVendorId[] = [
+  "claude_code",
+  "codex",
+  "mistral_vibe",
+  "opencode",
+];
+export const CLI_VENDORS: AgenticVendorId[] = AGENTIC_ALL;
 
 /** A well-formed OAuth token (AII-FR-50). It is a fake value, not a real credential. */
 export const SAMPLE_TOKEN =
@@ -146,8 +152,9 @@ export function agenticIntegration(
     keyState: "unset",
     maskedHint: null,
     // AIC-FR-25: the credential fields follow the credential. Claude Code
-    // holds an OAuth token; Codex and OpenCode hold nothing.
-    keyRequired: vendor === "claude_code",
+    // holds an OAuth token and Mistral Vibe an API key; Codex and OpenCode
+    // need nothing.
+    keyRequired: vendor === "claude_code" || vendor === "mistral_vibe",
     state: "unconfigured",
     version: null,
     verifiedAt: null,

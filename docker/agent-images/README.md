@@ -1,6 +1,6 @@
 # Agent vendor images
 
-The two container images Synthesis runs an agentic CLI inside, and the manifest
+The three container images Synthesis runs an agentic CLI inside, and the manifest
 that pins them. Specification: `specifications/infra/AVI-agent-vendor-images.md`.
 
 An agent driven on the author's behalf needs a working tree, a network route to
@@ -15,7 +15,8 @@ a developer last upgraded.
 |---|---|
 | `claude-code/Dockerfile` | The Claude Code image definition (AVI-FR-01). |
 | `codex/Dockerfile` | The Codex image definition (AVI-FR-01). |
-| `manifest.toml` | The pinned identity of both images (AVI-FR-07). |
+| `mistral-vibe/Dockerfile` | The Mistral Vibe image definition (AVI-FR-01). |
+| `manifest.toml` | The pinned identity of each image (AVI-FR-07). |
 | `README.md` | This file. |
 
 ## What is in an image
@@ -109,7 +110,7 @@ does not apply in the image, because Cargo uses the `<triple>` table first. The 
 `rustflags`, so the flags of a repository's `.cargo/config.toml` and of `RUSTFLAGS` stay as
 they are.
 
-An agent in a project that uses OpenSpec follows instructions that call `openspec`, so both images
+An agent in a project that uses OpenSpec follows instructions that call `openspec`, so all images
 carry it at the same exact version, 1.17.0 today. Both images set `OPENSPEC_TELEMETRY=0`
 (AVI-FR-NFNR), so the CLI sends no telemetry from a container.
 
@@ -180,7 +181,7 @@ gives the turn back within 15 minutes.
 look at it, instead of reporting a diff and calling that a check. Each image
 carries **Chromium** and the **Playwright** runtime that drives it, both pinned
 to an exact version (`ARG PLAYWRIGHT_VERSION` in each Dockerfile — the same
-version in both). Chromium alone: a second engine is several hundred megabytes
+version in all). Chromium alone: a second engine is several hundred megabytes
 for a capability no check of a view needs. The `lib*` packages and
 `fonts-liberation` in the apt list are its floor — the shared libraries that
 build links against, and one font family, because a browser with no font draws
@@ -223,6 +224,18 @@ path is the mount target for the host's own Codex login directory, which the
 executor mounts **read-only** for one container (`EAC-FR-16`). The target and
 the user's home have to agree, which is why the path is fixed in both the image
 and the vendor descriptor (`AIC-FR-30`).
+
+### The Mistral Vibe installation
+
+Mistral Vibe is a Python package. Its image installs it into an environment of
+its own at `/opt/vibe` and puts `vibe` and `vibe-acp` on the `PATH`. The version
+is `ARG MISTRAL_VIBE_VERSION`. The image pre-creates `/home/agent/.vibe`, the
+mount target of the session folder. Before you raise the version, run
+`task uat:mistral-vibe`: it runs the real CLI against a stand-in for the Mistral
+API and needs no key.
+
+The entrypoint is `vibe`. An ACP backend in **Settings**, **Agentic AI**, can
+use the same image with the command `vibe-acp`.
 
 ## No credential is ever built in
 
@@ -296,11 +309,16 @@ docker build \
   --file docker/agent-images/codex/Dockerfile \
   --tag ghcr.io/br5-tech/synthesis-agent-codex:<version> \
   docker/agent-images/codex
+
+docker build \
+  --file docker/agent-images/mistral-vibe/Dockerfile \
+  --tag ghcr.io/br5-tech/synthesis-agent-mistral-vibe:<version> \
+  docker/agent-images/mistral-vibe
 ```
 
-#### Both images at once — `task docker`
+#### All images at once — `task docker`
 
-`task docker` builds both images, and the server image, from the repository
+`task docker` builds all three images, and the server image, from the repository
 root. It is the same deliberate step under one name, documented in full in the
 [repository README](../../README.md) and specified by
 [`specifications/infra/TSK-taskfile.md`](../../specifications/infra/TSK-taskfile.md).
@@ -317,9 +335,10 @@ at `HEAD`, otherwise the short Git commit hash, otherwise the literal string
 ```
 ghcr.io/br5-tech/synthesis-agent-claude-code:<resolved version>
 ghcr.io/br5-tech/synthesis-agent-codex:<resolved version>
+ghcr.io/br5-tech/synthesis-agent-mistral-vibe:<resolved version>
 ```
 
-The tag is never `latest`. Neither image receives a version build argument: each
+The tag is never `latest`. No image receives a version build argument: each
 pins its vendor CLI and its browser in its own Dockerfile.
 
 **It publishes nothing, and it does not touch the manifest.** It pushes no
@@ -413,7 +432,7 @@ ran under.
 
 Upgrading the browser or a toolchain is the same shape, with one extra rule:
 change `PLAYWRIGHT_VERSION`, `RUST_VERSION`, `RUSTUP_VERSION`, `PNPM_VERSION`,
-or `TYPESCRIPT_VERSION` in both Dockerfiles together. The two images share
+or `TYPESCRIPT_VERSION` in each Dockerfile together. The images share
 one package floor, and a tool that differs between them makes a check depend on
 which vendor a project happens to use. A change to `RUSTUP_VERSION` also means
 new SHA-256 values, one per architecture, taken from

@@ -97,6 +97,7 @@ describe("the AI integrations section", () => {
     expect(within(vendorStrip).getAllByRole("tab").map((t) => t.textContent)).toEqual([
       "Claude Code",
       "Codex",
+      "Mistral Vibe",
       "OpenCode",
     ]);
   });

@@ -33,7 +33,7 @@ With the keyboard, use the Up and Down arrow keys to move, the Right arrow key t
 | Host shell | Your login shell on this computer, in the folder of the target. |
 | Container shell | A new container of the project's agent environment. In a project that uses vendor images, the container uses the image of the agent that the project uses for graduation work. In a project that uses a dev container, it is a new dev container. The container is removed when the terminal ends. |
 | Microsandbox shell | A shell in the micro VM that a graduation run already uses for this target. The terminal never starts a VM. It is available only when the isolation is Microsandbox and a VM runs for the target. When the VM stops, the terminal ends. |
-| Agent CLI | A new interactive session of Claude Code, Codex, or OpenCode. It never continues the session of a graduation run. It runs in the same kind of container as a Container shell when the project configures an image for that agent, or in a dev container. Otherwise it runs on this computer. |
+| Agent CLI | A new interactive session of Claude Code, Codex, Mistral Vibe, or OpenCode. It never continues the session of a graduation run. It runs in the same kind of container as a Container shell when the project configures an image for that agent, or in a dev container. Otherwise it runs on this computer. |
 
 In a container, an Agent CLI uses the same login as a graduation turn. On this computer, it uses your own login of that CLI.
 

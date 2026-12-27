@@ -358,6 +358,21 @@ pub(super) fn call(
 
 const RESPONSES: Option<ModelMode> = Some(ModelMode::Responses);
 
+// LVT-FR-TMRC: this route repairs whole replies alone, so a reader of the live text
+// gets nothing and the reply arrives repaired.
+#[test]
+fn the_responses_route_of_a_custom_gateway_is_never_streamed() {
+    use crate::agent_conversations::live_text::stream::{with_text_sink, TextSink};
+    let said = Arc::new(AtomicBool::new(false));
+    let heard = Arc::clone(&said);
+    let sink: TextSink = Arc::new(move |_| heard.store(true, Ordering::SeqCst));
+    let (_, outcome) = with_text_sink(Some(sink), || {
+        call("custom", RESPONSES, "http://{addr}", responses_reply(serde_json::json!({})))
+    });
+    assert_eq!(outcome.expect("the first call answers").text, "The answer.");
+    assert!(!said.load(Ordering::SeqCst));
+}
+
 // CVL-FR-TQRD, CVL-FR-ZPGW: a Custom gateway reply with `"text": {}` delivers
 // the answer of the model, and the loop is told that it was repaired.
 #[test]

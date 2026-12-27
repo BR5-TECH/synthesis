@@ -42,6 +42,8 @@ struct Watch {
     last_turn: Option<Instant>,
     /// The last look that found nothing.
     nothing_at: Option<Instant>,
+    /// How many times something moved that a dream must not run beside.
+    moves: u64,
     /// Set to stop the dream that runs.
     stop: Option<Arc<AtomicBool>>,
 }
@@ -52,6 +54,7 @@ impl Default for DreamWatch {
             opened: Instant::now(),
             last_turn: None,
             nothing_at: None,
+            moves: 0,
             stop: None,
         }))
     }
@@ -65,15 +68,22 @@ impl DreamWatch {
     /// A turn started or ended.
     pub(super) fn turn_moved(&self) {
         let mut watch = self.held();
+        watch.moves += 1;
         watch.last_turn = Some(Instant::now());
         watch.nothing_at = None;
     }
 
-    /// DRM-FR-HJKT.
+    /// DRM-FR-HJKT. A dream that is about to start does not start.
     pub(super) fn stop(&self) {
-        if let Some(stop) = &self.held().stop {
+        let mut watch = self.held();
+        watch.moves += 1;
+        if let Some(stop) = &watch.stop {
             stop.store(true, Ordering::SeqCst);
         }
+    }
+
+    pub(super) fn moves(&self) -> u64 {
+        self.held().moves
     }
 
     /// DRM-FR-TBZW, DRM-FR-TXCE: whether a look is due at `now`.
@@ -93,10 +103,11 @@ impl DreamWatch {
         self.held().nothing_at = Some(Instant::now());
     }
 
-    /// The flag that stops the dream, or `None` where a dream runs already.
-    pub(super) fn begin(&self) -> Option<Arc<AtomicBool>> {
+    /// The flag that stops the dream, or `None` where a dream runs already, or where
+    /// something moved after `seen`: the material of the dream is then old.
+    pub(super) fn begin(&self, seen: u64) -> Option<Arc<AtomicBool>> {
         let mut watch = self.held();
-        if watch.stop.is_some() {
+        if watch.stop.is_some() || watch.moves != seen {
             return None;
         }
         Some(Arc::clone(watch.stop.insert(Arc::default())))
@@ -148,6 +159,8 @@ pub(crate) fn look<R: tauri::Runtime>(
     now: Instant,
 ) -> Option<std::thread::JoinHandle<()>> {
     let turns = app.try_project_store::<TurnRegistry>()?;
+    // Before each check, so nothing moves between a check and the start unseen.
+    let seen = turns.dreams.moves();
     if !crate::agent_memory::dreams_are_on(app)
         || crate::project_move::moves_now(app)
         || turns.any_runs()
@@ -171,8 +184,10 @@ pub(crate) fn look<R: tauri::Runtime>(
         turns.dreams.found_nothing();
         return None;
     };
-    let stop = turns.dreams.begin()?;
+    let stop = turns.dreams.begin(seen)?;
     let app = app.clone();
+    let started_at = now_rfc3339();
+    let plan = due.plan.clone();
     Some(crate::project_scope::context::thread_spawn(move || {
         // A panic must not leave a dream that never ends.
         let run = std::panic::AssertUnwindSafe(|| {
@@ -183,6 +198,7 @@ pub(crate) fn look<R: tauri::Runtime>(
         turns.dreams.over();
         if ended.is_err() {
             turns.dreams.found_nothing();
+            cycle::keep_panicked(&app, &memory, &plan, started_at);
             logging::log_error(
                 &app,
                 turns.buffer(),
@@ -256,12 +272,18 @@ mod tests {
         assert!(!watch.may_look(after(9)) && watch.may_look(after(11)), "after a turn");
         watch.found_nothing();
         assert!(!watch.may_look(after(9)) && watch.may_look(after(11)), "nothing was new");
-        let stop = watch.begin().expect("the first dream");
-        assert!(watch.begin().is_none() && !watch.may_look(after(11)), "one at a time");
+        let stop = watch.begin(watch.moves()).expect("the first dream");
+        assert!(watch.begin(watch.moves()).is_none(), "one at a time");
+        assert!(!watch.may_look(after(11)), "one at a time");
         watch.stop();
         assert!(stop.load(Ordering::SeqCst));
         watch.over();
-        assert!(watch.begin().is_some_and(|stop| !stop.load(Ordering::SeqCst)));
+        for moved in [DreamWatch::turn_moved, DreamWatch::stop] {
+            let seen = watch.moves();
+            moved(&watch);
+            assert!(watch.begin(seen).is_none(), "it moved while the material was read");
+        }
+        assert!(watch.begin(watch.moves()).is_some_and(|stop| !stop.load(Ordering::SeqCst)));
     }
 
     // DRM-FR-UEQG.

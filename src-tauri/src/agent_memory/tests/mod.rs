@@ -6,7 +6,7 @@ mod owner;
 mod recall_set;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::core::*;
@@ -575,6 +575,9 @@ impl Meaning {
         let money = ["payment", "invoice", "billing"].iter().any(|word| text.contains(word));
         if money {
             vec![1.0, 0.1]
+        } else if text.contains("courier") {
+            // 0.6 from the ones of money: related, and not surely about them.
+            vec![0.52, 0.86]
         } else {
             vec![0.1, 1.0]
         }
@@ -606,6 +609,7 @@ fn vectors_find_what_words_do_not_and_their_failure_leaves_the_words() {
             vec![
                 Write::put(entry("pay", "Payment provider", "Stripe.")),
                 Write::put(entry("day", "Release day", "Tuesday.")),
+                Write::put(entry("mail", "Courier", "By train.")),
             ],
         );
         // MEM-FR-WEAE: the nearest entry of another owner is not in the ranks.
@@ -615,6 +619,8 @@ fn vectors_find_what_words_do_not_and_their_failure_leaves_the_words() {
         let ids = |found: Vec<MemoryEntry>| found.into_iter().map(|e| e.id).collect::<Vec<_>>();
         let expected: &[&str] = if works { &["pay"] } else { &[] };
         assert_eq!(ids(store.search(&me(), "billing", 1, Match::Any).unwrap()), expected);
+        let related: &[&str] = if works { &["pay", "mail"] } else { &[] };
+        assert_eq!(ids(store.search(&me(), "billing", 5, Match::Any).unwrap()), related);
         // MEM-FR-DUSQ: a near meaning is a sure match with no word in common.
         assert_eq!(ids(store.search(&me(), "billing", 5, Match::Sure).unwrap()), expected);
         assert_eq!(ids(store.similar(&me(), "Billing", "Adyen.", 5).unwrap()), expected);

@@ -107,6 +107,9 @@ fn one_event_turn_takes_the_signals_of_one_subject() {
 struct FakeWaker {
     no_agent: bool,
     busy: bool,
+    /// The author starts a turn while the triage runs.
+    author_writes: bool,
+    wrote: std::sync::atomic::AtomicBool,
     refuse: bool,
     /// What the triage says, where it does not say that the agent must act.
     quiet: Option<&'static str>,
@@ -120,7 +123,7 @@ impl Waker<M> for FakeWaker {
     }
 
     fn is_busy(&self, _app: &tauri::AppHandle<M>, _target: &DiscussionTarget) -> bool {
-        self.busy
+        self.busy || self.wrote.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn wake(
@@ -144,6 +147,7 @@ impl Waker<M> for FakeWaker {
         _target: &DiscussionTarget,
         _signals: &[Signal],
     ) -> Triage {
+        self.wrote.store(self.author_writes, std::sync::atomic::Ordering::SeqCst);
         self.quiet.map_or(Triage::Act, |reason| Triage::Nothing(reason.into()))
     }
 
@@ -304,6 +308,62 @@ fn a_signal_waits_for_an_agent_and_a_refused_turn_drops_it() {
     assert_eq!(refusing.woken.lock().unwrap().len(), 1, "it is not started again");
     let state = stored(&h);
     assert!(state.turn.is_none() && state.pending.is_empty());
+}
+
+// MNT-FR-DSGE: where the author writes during the triage, the event waits for the end of
+// that turn, and nothing of it is lost.
+#[test]
+fn an_event_waits_where_the_author_writes_during_the_triage() {
+    let (h, fx, _) = project(true);
+    merge_t1(&h, &fx);
+    let waker = FakeWaker { author_writes: true, ..FakeWaker::default() };
+    look(&h, &fx, &waker);
+    assert!(waker.woken.lock().unwrap().is_empty() && waker.noted.lock().unwrap().is_empty());
+    let state = stored(&h);
+    assert_eq!(keys(&state.pending), ["merged:t1"]);
+    assert!(state.turn.is_none());
+}
+
+// MNT-FR-GIMW, MNT-FR-LRLD, MEM-FR-POCI: a look keeps the result of each action. Only an
+// action of the agent itself is an observation of its memory.
+#[test]
+fn a_look_keeps_the_results_and_the_agent_remembers_its_own() {
+    use super::model::{ActionCause, ActionKind, ActionOutcome, MaintainerAction, ResultKind};
+    use crate::agent_memory::{default_identity, memory_of, MemoryHost, StoreChoice};
+    use tauri::Manager as _;
+    let (h, fx, waker) = project(true);
+    let author = tempfile::tempdir().unwrap();
+    h.handle().manage(crate::global_settings::GlobalSettingsStore::in_memory());
+    h.handle().manage(MemoryHost::for_test(StoreChoice::InMemory, author.path()));
+    let action = |id: &str, cause| MaintainerAction {
+        id: id.into(),
+        at: "2998-12-31T23:00:00Z".into(),
+        kind: ActionKind::Message,
+        run_id: Some("run-1".into()),
+        item_id: Some("t1".into()),
+        cause,
+        signals: Vec::new(),
+        reason: "Run the tests of one crate.".into(),
+        until: Vec::new(),
+        outcome: ActionOutcome::Done,
+        result: None,
+    };
+    update(&home(&h.handle()).unwrap(), |state| {
+        state.actions =
+            vec![action("a1", ActionCause::Author), action("a2", ActionCause::External)];
+        Ok(())
+    })
+    .unwrap();
+    merge_t1(&h, &fx);
+    look(&h, &fx, &waker);
+    let results: Vec<_> = stored(&h).actions.into_iter().map(|a| a.result.unwrap().kind).collect();
+    assert_eq!(results, [ResultKind::Merged, ResultKind::Merged]);
+    let roots = crate::conversation::notices::roots_of(&h.handle()).unwrap();
+    let owner = default_identity(&h.handle()).unwrap();
+    let memory = memory_of(&h.handle(), &owner, Some(&roots));
+    let kept = memory.list(crate::agent_memory::model::Scope::Project, None, None).unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].entry.title, "A message to the run of t1");
 }
 
 // MNT-FR-YOAL, MNT-FR-OLPG: an event with nothing to do is one comment with the

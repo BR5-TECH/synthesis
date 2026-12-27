@@ -54,7 +54,7 @@ What an agent remembers. Each discussion is a thread of its own, so an agent tha
 22. **MEM-FR-SMEV** An active entry whose end date is in the past becomes `retired` before the next recall, with no model call.
 23. **MEM-FR-GGOB** An entry that is `superseded` or `retired` for 90 days is erased.
 24. **MEM-FR-LLCU** `undo(event_id)` reverses one change of the last 90 days: it takes back an added entry and brings back the entries that it superseded, or gives a superseded, retired, or revised entry its earlier state. The pin and the last use stay as they are. The event is then marked `undone`, and the undo itself is no change that a list of events gives. It is refused with `undo_not_possible` where a later change touched the same entry, and for an `erase`.
-24. **MEM-FR-YAFS** An entry that the author takes back with `undo` is kept as **taken back**: its title and its body, the newest 200 of each scope. They are never recalled, and only a dream reads them (per `DRM-dreaming.md` DRM-FR-EFKR). `erase` also removes each one about the same subject.
+24. **MEM-FR-YAFS** An entry that the author takes back with `undo` is kept as **taken back**: its title and its body, the newest 200 of each scope. They are never recalled, and only a dream reads them (per `DRM-dreaming.md` DRM-FR-EFKR). `erase` also removes each one about the same subject and the agenda of the next dream, which a stopped dream does not write again.
 
 ### Sources
 25. **MEM-FR-NSWJ** A source is a specification or another project file by its path, an HLD feature by its id, a plan item by its id, or a discussion by its id. The store keeps the fingerprint that the source had when the entry was written or last confirmed.

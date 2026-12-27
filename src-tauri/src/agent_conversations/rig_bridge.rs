@@ -209,7 +209,7 @@ pub(super) mod rig_seam {
         let mut reply = model.into().stream(request).map_err(failed)?;
         while let Some(item) = reply.next().await {
             if let Item::Event(StreamEvent::Text { text, .. }) = item.map_err(failed)? {
-                sink(&text);
+                sink(live_text::stream::Said::Text(&text));
             }
         }
         Ok(reply_of(&reply.finish().await.map_err(failed)?))

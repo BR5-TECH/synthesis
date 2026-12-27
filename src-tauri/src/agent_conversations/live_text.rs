@@ -178,8 +178,13 @@ impl LiveRun {
         shared.state().raw.clear();
         let shared = Arc::clone(shared);
         shows.then(|| {
-            let sink: stream::TextSink = Arc::new(move |text: &str| {
+            let sink: stream::TextSink = Arc::new(move |said| {
                 let mut state = shared.state();
+                let stream::Said::Text(text) = said else {
+                    state.raw.clear();
+                    let events = shared.take_away(&mut state);
+                    return shared.batch(&mut state, events);
+                };
                 state.raw.push_str(text);
                 let due = state.last.is_none_or(|last| last.elapsed() >= BETWEEN_BATCHES);
                 if due {
@@ -271,6 +276,7 @@ impl LiveRun {
 
 #[cfg(test)]
 mod tests {
+    use super::stream::Said;
     use super::*;
 
     fn run() -> (LiveRun, Arc<Mutex<Vec<LiveBatch>>>) {
@@ -308,14 +314,14 @@ mod tests {
     #[test]
     fn a_text_that_is_set_aside_leaves_the_preview() {
         let (run, sent) = run();
-        run.begin_call(true).unwrap()("I look it up. <spoken>x");
+        run.begin_call(true).unwrap()(Said::Text("I look it up. <spoken>x"));
         run.end_call();
         assert_eq!(shown(&sent), "I look it up. <spoken>x", "a tag with no end is text");
         run.tool_calls(&[]);
         assert_eq!(shown(&sent), "");
         let sink = run.begin_call(true).unwrap();
-        sink("Yes, do ");
-        sink("it. <spoken>Yes.</spoken>");
+        sink(Said::Text("Yes, do "));
+        sink(Said::Text("it. <spoken>Yes.</spoken>"));
         run.end_call();
         assert_eq!(shown(&sent), "Yes, do it.");
         let expected = [
@@ -335,6 +341,20 @@ mod tests {
         assert!(matches!(last[..], [Event::RunFinished { outcome: Outcome::Cancelled, .. }]));
     }
 
+    // LVT-FR-EYUC, LVT-FR-PLBB.
+    #[test]
+    fn a_call_that_is_made_again_takes_its_text_away_at_once() {
+        let (run, sent) = run();
+        let sink = run.begin_call(true).unwrap();
+        sink(Said::Text("Sixty "));
+        assert_eq!(shown(&sent), "Sixty");
+        sink(Said::Again);
+        assert_eq!(shown(&sent), "");
+        run.end_call();
+        assert_eq!(shown(&sent), "");
+        assert_eq!(names(&sent).last().unwrap(), "MESSAGES_SNAPSHOT");
+    }
+
     // LVT-FR-URRF, LVT-FR-ZHLL.
     #[test]
     fn text_is_grouped_and_a_hidden_call_sends_nothing() {
@@ -345,9 +365,9 @@ mod tests {
         assert!(sent.lock().unwrap().is_empty());
         let sink = run.begin_call(true).unwrap();
         // The clock of the first batch is far enough away for a slow machine.
-        sink("a");
+        sink(Said::Text("a"));
         run.0.as_ref().unwrap().state().last = Some(Instant::now() + Duration::from_secs(60));
-        (0..100).for_each(|_| sink("b"));
+        (0..100).for_each(|_| sink(Said::Text("b")));
         assert_eq!(sent.lock().unwrap().len(), 1);
         run.end_call();
         assert_eq!(shown(&sent).len(), 101);

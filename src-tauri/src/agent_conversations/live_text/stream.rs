@@ -8,8 +8,16 @@ use std::time::Instant;
 
 use super::super::*;
 
+/// What a call tells its reader.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in super::super) enum Said<'a> {
+    Text(&'a str),
+    /// The call is made again, so what it said before does not count.
+    Again,
+}
+
 /// Where the text of a call goes, piece by piece.
-pub(in super::super) type TextSink = Arc<dyn Fn(&str) + Send + Sync>;
+pub(in super::super) type TextSink = Arc<dyn Fn(Said<'_>) + Send + Sync>;
 
 /// LVT-FR-PLBB.
 const REST: Duration = Duration::from_secs(60 * 60);
@@ -71,12 +79,14 @@ pub(in super::super) fn streamed_or_whole(
     let key = key_of(endpoint);
     let started = Instant::now();
     let Some(sink) = text_sink().filter(|_| !rests(&key)) else { return call(None, timeout) };
-    let streamed = call(Some(sink), timeout);
+    let streamed = call(Some(Arc::clone(&sink)), timeout);
     let Err(failure) = &streamed else { return streamed };
     let left = timeout.saturating_sub(started.elapsed());
     if !is_of_the_stream(failure) || left.is_zero() {
         return streamed;
     }
+    // LVT-FR-EYUC.
+    sink(Said::Again);
     let whole = call(None, left);
     // Where the call fails in one piece too, the stream was not the fault.
     if whole.is_ok() {
@@ -126,22 +136,35 @@ mod tests {
         ] {
             let endpoint = endpoint(name);
             let modes = Mutex::new(Vec::new());
-            let call = |sink: Option<TextSink>, _: Duration| {
+            let limit = Duration::from_secs(60);
+            let spent = Duration::from_millis(5);
+            let call = |sink: Option<TextSink>, left: Duration| {
                 modes.lock().unwrap().push(sink.is_some());
-                if sink.is_some() {
+                if let Some(sink) = sink {
+                    sink(Said::Text("Sixty "));
+                    std::thread::sleep(spent);
                     Err(failure.clone())
                 } else {
+                    // The first call without a stream is the second one of its attempt.
+                    let again = modes.lock().unwrap().len() == 2;
+                    assert_eq!(left <= limit - spent, again, "{name}: inside the time");
                     Ok(ModelReply::default())
                 }
             };
-            let limit = Duration::from_secs(60);
-            let made = with_text_sink(Some(Arc::new(|_: &str| {})), || {
+            let read = Arc::<Mutex<String>>::default();
+            let kept = Arc::clone(&read);
+            let sink: TextSink = Arc::new(move |said| match said {
+                Said::Text(text) => kept.lock().unwrap().push_str(text),
+                Said::Again => kept.lock().unwrap().clear(),
+            });
+            let made = with_text_sink(Some(sink), || {
                 let first = streamed_or_whole(&endpoint, limit, call).is_ok();
                 (first, streamed_or_whole(&endpoint, limit, call).is_ok())
             });
             assert_eq!(made, (falls_back, falls_back), "{name}");
             let expected: &[bool] = if falls_back { &[true, false, false] } else { &[true, true] };
             assert_eq!(*modes.lock().unwrap(), expected, "{name}");
+            assert_eq!(read.lock().unwrap().is_empty(), falls_back, "{name}");
         }
         assert!(text_sink().is_none(), "the sink goes with its scope");
     }

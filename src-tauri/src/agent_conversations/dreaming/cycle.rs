@@ -136,13 +136,12 @@ fn tools_of<R: tauri::Runtime>(
         &crate::skills::SkillFilter::of(agent),
     );
     tools.retain(|tool| is_read_only_tool(tool.name().as_str()));
-    let stopped = Arc::clone(stop);
     let binding = memory_tools::Binding {
         app: app.clone(),
         roots: roots.clone(),
         owner: memory.owner().clone(),
-        writer: Writer::dream(dream_id),
-        may_write: Box::new(move || !stopped.load(Ordering::SeqCst)),
+        writer: Writer::dream(dream_id, Arc::clone(stop)),
+        may_write: Box::new(|| true),
         author_words: Box::new(Vec::new),
         dream: Some(memory.clone()),
     };
@@ -298,6 +297,27 @@ fn plan_after(due: &Due, calls: &Calls) -> DreamPlan {
     }
 }
 
+/// DRM-FR-UEQG: a dream that panicked is one that failed, so the next one waits.
+pub(super) fn keep_panicked<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    memory: &AgentMemory,
+    plan: &DreamPlan,
+    started_at: String,
+) {
+    let record = DreamRecord {
+        id: format!("dream-{:x}", crate::stamp::unique_nanos()),
+        started_at,
+        ended_at: now_rfc3339(),
+        outcome: DreamOutcome::Failed,
+        calls: 0,
+        input_tokens: 0,
+    };
+    if let Err(error) = memory.end_dream(&record, &[], &after_failure(plan), &AtomicBool::new(true))
+    {
+        warn(app, "the end of a dream could not be kept", &error);
+    }
+}
+
 /// One dream, on the calling thread.
 pub(super) fn dream<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -344,7 +364,8 @@ pub(super) fn dream<R: tauri::Runtime>(
         DreamOutcome::Done => due.material.marks(),
         DreamOutcome::Stopped | DreamOutcome::Failed => Vec::new(),
     };
-    if let Err(error) = memory.end_dream(&record, &read, &plan_after(&due, &calls)) {
+    let plan = plan_after(&due, &calls);
+    if let Err(error) = memory.end_dream(&record, &read, &plan, stop) {
         turns.dreams.found_nothing();
         warn(app, "the end of a dream could not be kept", &error);
     }

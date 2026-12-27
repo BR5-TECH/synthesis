@@ -2,6 +2,7 @@
 //! It knows no database, no path, no model, and no type of the application but the
 //! identity of an agent.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::model::*;
@@ -32,7 +33,7 @@ const MAX_SIMILAR: usize = 5;
 const KEPT_EPISODES: usize = 2_000;
 
 /// Who writes, and where the change came from (MEM-FR-GNEB, MEM-FR-HKGQ).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Writer {
     pub cause: Cause,
     pub turn_id: Option<String>,
@@ -45,6 +46,8 @@ pub struct Writer {
     dream_id: Option<String>,
     reason: Option<String>,
     basis: Option<Basis>,
+    /// DRM-FR-HJKT: set when the dream must change nothing more.
+    stopped: Option<Arc<AtomicBool>>,
 }
 
 impl Writer {
@@ -59,6 +62,7 @@ impl Writer {
             dream_id: None,
             reason: None,
             basis: None,
+            stopped: None,
         }
     }
 
@@ -67,10 +71,12 @@ impl Writer {
         Writer { allowed, ..self }
     }
 
-    /// The writer of a dream. Each of its changes also needs [`Self::because`].
-    pub fn dream(dream_id: &str) -> Writer {
+    /// The writer of a dream that `stopped` ends. Each of its changes also needs
+    /// [`Self::because`].
+    pub fn dream(dream_id: &str, stopped: Arc<AtomicBool>) -> Writer {
         Writer {
             cause: Cause::Dream,
+            stopped: Some(stopped),
             dream_id: Some(dream_id.to_string()),
             ..Writer::turn(None, None, true)
         }
@@ -262,6 +268,17 @@ impl AgentMemory {
     fn may_write(&self, writer: &Writer) -> MemoryResult<()> {
         self.parts()?;
         writer.allowed.then_some(()).ok_or(MemoryError::NotAllowed)
+    }
+
+    /// [`Self::one_writer`] for `writer`. A dream can be stopped while it waits here,
+    /// and the author then changes the memory first.
+    fn writes(&self, writer: &Writer) -> MemoryResult<MutexGuard<'_, ()>> {
+        self.may_write(writer)?;
+        let one = self.one_writer()?;
+        match writer.stopped.as_ref().is_some_and(|stopped| stopped.load(Ordering::SeqCst)) {
+            true => Err(MemoryError::NotAllowed),
+            false => Ok(one),
+        }
     }
 
     fn event(&self, change: ChangeKind, entry: &MemoryEntry, writer: &Writer) -> Event {
@@ -528,7 +545,7 @@ impl AgentMemory {
     ) -> MemoryResult<Remembered> {
         self.may_write(writer)?;
         let draft = self.checked(draft)?;
-        let _one = self.one_writer()?;
+        let _one = self.writes(writer)?;
         let store = self.store(scope)?;
         self.tidy_held(store)?;
         let active = store.list(&self.owner, Some(Status::Active)).map_err(failed)?;
@@ -634,8 +651,7 @@ impl AgentMemory {
 
     /// MEM-FR-LMVB.
     pub fn revise(&self, id: &str, change: Revision, writer: &Writer) -> MemoryResult<MemoryEntry> {
-        self.may_write(writer)?;
-        let _one = self.one_writer()?;
+        let _one = self.writes(writer)?;
         let (store, before) = self.active(id)?;
         let keep = || before.sources.iter().map(|kept| kept.source.clone()).collect();
         let draft = self.checked(Draft {
@@ -662,8 +678,7 @@ impl AgentMemory {
 
     /// MEM-FR-PIPK.
     pub fn confirm(&self, id: &str, writer: &Writer) -> MemoryResult<MemoryEntry> {
-        self.may_write(writer)?;
-        let _one = self.one_writer()?;
+        let _one = self.writes(writer)?;
         if writer.cause == Cause::Dream {
             self.check_known(&self.active(id)?.1, writer)?;
         }
@@ -709,8 +724,7 @@ impl AgentMemory {
         _reason: RetireReason,
         writer: &Writer,
     ) -> MemoryResult<MemoryEntry> {
-        self.may_write(writer)?;
-        let _one = self.one_writer()?;
+        let _one = self.writes(writer)?;
         let (store, before) = self.active(id)?;
         if writer.cause == Cause::Dream {
             self.check_kept(store, &before)?;
@@ -723,8 +737,7 @@ impl AgentMemory {
 
     /// MEM-FR-RDYM, MEM-FR-BVEE. Answers with the scope of the entry.
     pub fn erase(&self, id: &str, writer: &Writer) -> MemoryResult<Scope> {
-        self.may_write(writer)?;
-        let _one = self.one_writer()?;
+        let _one = self.writes(writer)?;
         let (store, entry) = self.locate(id)?;
         let every = store.list(&self.owner, None).map_err(failed)?;
         let mut ids = vec![entry.id.clone()];
@@ -786,8 +799,7 @@ impl AgentMemory {
 
     /// The whole of a scope, and for a project its episodes too.
     pub fn erase_scope(&self, scope: Scope, writer: &Writer) -> MemoryResult<()> {
-        self.may_write(writer)?;
-        let _one = self.one_writer()?;
+        let _one = self.writes(writer)?;
         let store = self.store(scope)?;
         let ids =
             store.list(&self.owner, None).map_err(failed)?.into_iter().map(|e| e.id).collect();

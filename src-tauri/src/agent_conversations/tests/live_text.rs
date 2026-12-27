@@ -8,8 +8,84 @@ use serde_json::{json, Value};
 use tauri::Listener as _;
 
 use super::*;
-use crate::agent_conversations::live_text::stream::{with_text_sink, TextSink};
+use crate::agent_conversations::live_text::stream::{with_text_sink, Said, TextSink};
 use crate::agent_conversations::live_text::LIVE_TEXT;
+
+/// Each batch that the windows get from now on.
+fn follow(h: &Harness) -> Arc<Mutex<Vec<Value>>> {
+    let batches = Arc::<Mutex<Vec<Value>>>::default();
+    let kept = Arc::clone(&batches);
+    h.app.listen(LIVE_TEXT, move |event| {
+        kept.lock().unwrap().push(serde_json::from_str(event.payload()).unwrap());
+    });
+    batches
+}
+
+/// The events of `batches`, and the text of all of them together.
+fn events_of(batches: &Mutex<Vec<Value>>) -> (Vec<Value>, String) {
+    let batches = batches.lock().unwrap();
+    let events: Vec<Value> =
+        batches.iter().flat_map(|b| b["events"].as_array().unwrap().clone()).collect();
+    let text = events.iter().filter_map(|e| e["delta"].as_str()).collect();
+    (events, text)
+}
+
+// LVT-FR-ZHLL: a reply that is held for the end of a speech is not shown.
+#[test]
+fn a_reply_that_an_open_speech_holds_is_not_shown() {
+    use super::speech_turns::{end, gated, post, speak, wait_for_event};
+    let (h, gate) =
+        gated(vec![Ok(ScriptedReply::answer("Too early.")), Ok(ScriptedReply::answer("Final."))]);
+    let batches = follow(&h);
+    let (draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let turn = speak(&h, &ConversationOrigin::of(&thread), "s-1", "Please look").unwrap();
+    gate.wait_entered(1);
+    gate.release();
+    wait_for_event(&h, &turn.id, |t| t.reply_held);
+    let comment_id = post(&h, &draft_id, &thread, "Please look at it.");
+    end(&h, "s-1", Some(&comment_id));
+    gate.wait_entered(2);
+    gate.release();
+    assert_eq!(wait_for_terminal(&h, &turn.id).state, AgentTurnState::Delivered);
+    deliver_queued_events(&h);
+    assert_eq!(events_of(&batches).1, "Final.");
+}
+
+// LVT-FR-ZHLL: a summary of the older history is no answer.
+#[test]
+fn a_compaction_is_not_shown() {
+    use super::compaction::{big_tool_reply, sized_harness};
+    let script = vec![
+        Ok(big_tool_reply(400_000)),
+        Ok(big_tool_reply(400_001)),
+        Ok(ScriptedReply::unspoken("SUMMARY")),
+        Ok(ScriptedReply::answer("Final.")),
+    ];
+    let h = sized_harness(script, Some(200_000), None);
+    let batches = follow(&h);
+    assert_eq!(run_one(&h, "arch").0.state, AgentTurnState::Delivered);
+    deliver_queued_events(&h);
+    let (_, text) = events_of(&batches);
+    assert_eq!(h.seam.call_count(), 4);
+    assert!(text.ends_with("Final.") && !text.contains("SUMMARY"));
+}
+
+// LVT-FR-ORKF: a turn that fails after it showed something says so, with no text of the
+// provider.
+#[test]
+fn a_turn_that_fails_ends_its_run_with_the_class_of_the_failure() {
+    let h = Harness::scripted(vec![
+        Ok(ScriptedReply::calls("search_notes", json!({ "query": "x" })).with_text("I look.")),
+        Err(FAIL_REJECTED),
+    ]);
+    h.mount();
+    h.create_agent("arch", "");
+    let batches = follow(&h);
+    assert_eq!(run_one(&h, "arch").0.state, AgentTurnState::Failed);
+    deliver_queued_events(&h);
+    let last = events_of(&batches).0.pop().unwrap();
+    assert_eq!((&last["type"], &last["code"]), (&json!("RUN_ERROR"), &json!(FAIL_REJECTED)));
+}
 
 // LVT-FR-QDEJ, LVT-FR-EYUC, LVT-FR-STNQ, LVT-FR-ORKF: a reader follows the turn, sees
 // the text of the work go, and ends with what the comment shows.
@@ -23,11 +99,7 @@ fn a_reader_sees_the_answer_grow_and_the_text_of_the_work_go() {
         )),
     ]);
     h.create_agent("arch", "");
-    let batches = Arc::<Mutex<Vec<Value>>>::default();
-    let kept = Arc::clone(&batches);
-    h.app.listen(LIVE_TEXT, move |event| {
-        kept.lock().unwrap().push(serde_json::from_str(event.payload()).unwrap());
-    });
+    let batches = follow(&h);
     let thread = h.seed_artifact_thread("spec.md", "Some artifact source here.");
     let origin = ConversationOrigin::of(&thread);
     let turn = h.dispatch("arch", origin, &thread.comments[0].id).unwrap();
@@ -147,10 +219,11 @@ fn chat_events() -> String {
 #[allow(clippy::result_large_err)]
 #[test]
 fn a_stream_gives_its_text_in_parts_and_the_same_reply() {
-    for (provider, mode, body) in [
-        ("anthropic", None, anthropic_events()),
-        ("custom", Some(crate::ai_shared::ModelMode::Chat), chat_events()),
-        ("openrouter", None, chat_events()),
+    for (provider, mode, one_off, body) in [
+        ("anthropic", None, false, anthropic_events()),
+        ("anthropic", None, true, anthropic_events()),
+        ("custom", Some(crate::ai_shared::ModelMode::Chat), false, chat_events()),
+        ("openrouter", None, false, chat_events()),
     ] {
         let (address, served) = stream_once(body);
         let base_url = if provider == "custom" { address } else { format!("{address}/v1") };
@@ -175,12 +248,16 @@ fn a_stream_gives_its_text_in_parts_and_the_same_reply() {
                 truncated: false,
                 parts: Vec::new(),
             }],
+            one_off,
             ..Default::default()
         };
         let exchange = opening_exchange(&request, false);
         let parts = Arc::<Mutex<Vec<String>>>::default();
         let kept = Arc::clone(&parts);
-        let sink: TextSink = Arc::new(move |text: &str| kept.lock().unwrap().push(text.into()));
+        let sink: TextSink = Arc::new(move |said| match said {
+            Said::Text(text) => kept.lock().unwrap().push(text.into()),
+            Said::Again => kept.lock().unwrap().clear(),
+        });
         let reply = with_text_sink(Some(sink), || {
             RigCompletion.complete(&request, &exchange, &endpoint, Duration::from_secs(20))
         })
@@ -199,7 +276,10 @@ fn a_stream_gives_its_text_in_parts_and_the_same_reply() {
         );
         assert_eq!(reply.output_tokens, Some(7), "{provider}");
         assert_eq!(reply.turn.is_some(), provider != "openrouter", "CVL-FR-ETAH: {provider}");
-        let marked = sent.to_string().contains("cache_control");
-        assert_eq!(marked, provider != "custom", "{provider}");
+        // CVL-FR-TUBB: the framework marks the prompt by itself, and not the messages.
+        let marked = |part: &Value| part.to_string().contains("cache_control");
+        let caches = provider != "custom" && !one_off;
+        assert_eq!(marked(&sent["messages"]), caches, "{provider}, {one_off}: {sent}");
+        assert_eq!(marked(&sent), caches, "{provider}, {one_off}");
     }
 }

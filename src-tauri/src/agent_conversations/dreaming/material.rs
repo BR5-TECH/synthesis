@@ -31,6 +31,8 @@ pub(super) struct Piece {
     /// What it is, for the agent.
     pub about: String,
     pub text: String,
+    /// DRM-FR-UEQG: whether a part of it waits for the next dream.
+    pub more: bool,
 }
 
 #[derive(Debug, Default)]
@@ -63,7 +65,8 @@ fn chosen(mut pieces: Vec<Piece>) -> Material {
         fits
     };
     let pieces: Vec<Piece> = pieces.into_iter().take(MAX_PIECES).take_while(fits).collect();
-    Material { more: pieces.len() < count, pieces }
+    let more = pieces.len() < count || pieces.iter().any(|piece| piece.more);
+    Material { more, pieces }
 }
 
 fn hours_ago(hours: i64) -> String {
@@ -141,6 +144,7 @@ fn of_topics(
                 topic.title, topic.discussion_id
             ),
             text: text_of(&said),
+            more: false,
             key,
         });
     }
@@ -186,6 +190,7 @@ fn of_discussions(
             at: last,
             about: format!("the discussion {key} about {}", episode.subject),
             text: text_of(&said),
+            more: false,
             key,
         });
     }
@@ -197,9 +202,11 @@ fn piece_of_lines(key: &str, about: &str, lines: Vec<(String, String, String)>) 
     let mut left = PIECE_CHARS;
     let mut text = Vec::new();
     let mut end = None;
+    let mut more = false;
     for (mark, at, line) in lines {
         let size = line.chars().count();
         if size > left && end.is_some() {
+            more = true;
             break;
         }
         left = left.saturating_sub(size);
@@ -208,7 +215,7 @@ fn piece_of_lines(key: &str, about: &str, lines: Vec<(String, String, String)>) 
     }
     let (mark, at) = end?;
     let (key, about) = (key.to_string(), about.to_string());
-    Some(Piece { key, mark, at, about, text: text.join("\n") })
+    Some(Piece { key, mark, at, about, text: text.join("\n"), more })
 }
 
 /// The decisions after the last one that was read.
@@ -289,6 +296,7 @@ mod tests {
             at: format!("{at:03}"),
             about: String::new(),
             text: "x".repeat(size),
+            more: false,
         }
     }
 
@@ -306,5 +314,24 @@ mod tests {
             assert_eq!((material.pieces.len(), material.more), (count, more), "{name}");
             assert!(material.pieces.is_sorted_by_key(|p| p.at.clone()), "{name}");
         }
+    }
+
+    // DRM-FR-KSBI, DRM-FR-KAYU, DRM-FR-UEQG.
+    #[test]
+    fn a_long_list_gives_its_oldest_lines_and_says_that_the_rest_waits() {
+        for (name, sizes, mark, more) in [
+            ("all fit", vec![10, 10], "m1", false),
+            ("the last one waits", vec![8_000, 6_000, 6_000], "m1", true),
+            ("one long line goes", vec![20_000, 1], "m0", true),
+        ] {
+            let line = |(at, size): (usize, usize)| {
+                (format!("m{at}"), format!("{at:03}"), "x".repeat(size))
+            };
+            let lines = sizes.into_iter().enumerate().map(line).collect();
+            let piece = piece_of_lines(DECISIONS, "decisions", lines).unwrap();
+            assert_eq!((piece.mark.as_str(), piece.more), (mark, more), "{name}");
+            assert_eq!(chosen(vec![piece]).more, more, "{name}");
+        }
+        assert!(piece_of_lines(DECISIONS, "decisions", Vec::new()).is_none());
     }
 }

@@ -738,7 +738,10 @@ impl CompletionSeam for ScriptedCompletion {
                 // LVT-FR-NVWR: a reader of the text gets it in parts, as from a stream.
                 if let Some(sink) = super::live_text::stream::text_sink() {
                     let chars: Vec<char> = reply.text.chars().collect();
-                    chars.chunks(7).for_each(|part| sink(&part.iter().collect::<String>()));
+                    chars.chunks(7).for_each(|part| {
+                        let text = part.iter().collect::<String>();
+                        sink(super::live_text::stream::Said::Text(&text));
+                    });
                 }
                 let scripted_usage = reply.usage;
                 let scripted_native_usage = reply.native_usage;

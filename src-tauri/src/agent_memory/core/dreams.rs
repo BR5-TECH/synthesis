@@ -255,14 +255,20 @@ impl AgentMemory {
         record: &DreamRecord,
         read: &[(String, String)],
         plan: &DreamPlan,
+        stopped: &AtomicBool,
     ) -> MemoryResult<()> {
         let _one = self.one_writer()?;
         let store = self.store(Scope::Project)?;
+        // MEM-FR-YAFS: the author can have erased the agenda after the dream read it.
+        let mut plan = plan.clone();
+        if record.outcome != DreamOutcome::Done || stopped.load(Ordering::SeqCst) {
+            plan.agenda = store.dream_plan(&self.owner).map_err(failed)?.agenda;
+        }
         if !read.is_empty() {
             store.set_read_marks(&self.owner, read).map_err(failed)?;
         }
         store.add_dream(&self.owner, record, KEPT_DREAMS).map_err(failed)?;
-        store.set_dream_plan(&self.owner, plan).map_err(failed)
+        store.set_dream_plan(&self.owner, &plan).map_err(failed)
     }
 
     /// DRM-FR-BNAN: the input tokens of the dreams that ended on the day of now.

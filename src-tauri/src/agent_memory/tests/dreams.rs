@@ -8,7 +8,7 @@ fn basis(kind: BasisKind, reference: &str, words: &str) -> Basis {
 }
 
 fn dreams(basis: Basis) -> Writer {
-    Writer::dream("n1").because(Some("It helps the author.".into()), Some(basis))
+    Writer::dream("n1", Arc::default()).because(Some("It helps the author.".into()), Some(basis))
 }
 
 fn said() -> Writer {
@@ -75,7 +75,7 @@ fn each_change_of_a_dream_needs_a_basis_that_holds() {
     let w = dreaming();
     let real = basis(B::Decision, "c1", "");
     let save = |reason: Option<&str>, basis: Option<Basis>| {
-        let writer = Writer::dream("n1").because(reason.map(str::to_string), basis);
+        let writer = Writer::dream("n1", Arc::default()).because(reason.map(str::to_string), basis);
         code(w.memory.remember(Scope::Project, from_file(Kind::Fact), &[], &[], &writer))
     };
     assert_eq!(save(None, Some(real.clone())), none);
@@ -275,7 +275,7 @@ fn the_dreams_of_a_day_count_together_and_the_list_has_the_ones_with_a_change() 
             input_tokens: tokens,
         };
         let read = [("topic:1".to_string(), id.to_string())];
-        w.memory.end_dream(&record, &read, &DreamPlan::default()).unwrap();
+        w.memory.end_dream(&record, &read, &DreamPlan::default(), &Default::default()).unwrap();
     };
     w.memory.remember(Scope::Author, from_file(Kind::Practice), &[], &[], &said()).unwrap();
     end("n1", 10);
@@ -287,4 +287,59 @@ fn the_dreams_of_a_day_count_together_and_the_list_has_the_ones_with_a_change() 
     assert_eq!(w.memory.read_mark("topic:1").unwrap().as_deref(), Some("n2"));
     w.pass(1);
     assert_eq!(w.memory.dreamed_today(), Ok(0));
+}
+
+// DRM-FR-HJKT: a dream that was stopped while it waited for the author changes nothing.
+#[test]
+fn a_stopped_dream_can_change_nothing() {
+    let w = dreaming();
+    let kept = w.add("Release day", "Releases go out on Tuesday.");
+    let writer = Writer::dream("n1", Arc::new(AtomicBool::new(true))).because(
+        Some("It helps the author.".into()),
+        Some(basis(BasisKind::AuthorWords, "d1", "propose one option")),
+    );
+    let new = draft(Kind::Practice, "One option", "Propose one option.");
+    let refused = "memory_not_allowed";
+    assert_eq!(code(w.memory.remember(Scope::Project, new, &[], &[], &writer)), refused);
+    assert_eq!(code(w.memory.confirm(&kept.id, &writer)), refused);
+    assert_eq!(code(w.memory.retire(&kept.id, RetireReason::Wrong, &writer)), refused);
+    assert_eq!(w.active(), ["Release day"]);
+}
+
+// MEM-FR-YAFS, DRM-FR-WKEQ: an erase takes the agenda and what was taken back, and a
+// dream that ends after the erase writes no old agenda again.
+#[test]
+fn an_erase_reaches_the_agenda_and_what_was_taken_back() {
+    let record = |outcome| DreamRecord {
+        id: "n1".into(),
+        started_at: "2026-01-01T00:00:00Z".into(),
+        ended_at: "2026-01-01T00:01:00Z".into(),
+        outcome,
+        calls: 1,
+        input_tokens: 1,
+    };
+    let old = DreamPlan { agenda: "Ask about Tuesday.".into(), ..DreamPlan::default() };
+    for (name, outcome, stopped, agenda) in [
+        ("done", DreamOutcome::Done, false, "Ask about Tuesday."),
+        ("done, and stopped at its end", DreamOutcome::Done, true, ""),
+        ("stopped", DreamOutcome::Stopped, true, ""),
+        ("failed", DreamOutcome::Failed, false, ""),
+    ] {
+        let w = dreaming();
+        let end = |outcome, stopped| {
+            let stopped = AtomicBool::new(stopped);
+            w.memory.end_dream(&record(outcome), &[], &old, &stopped).unwrap();
+            w.memory.dream_plan().unwrap().agenda
+        };
+        assert_eq!(end(DreamOutcome::Done, false), old.agenda);
+        let new = draft(Kind::Practice, "One option", "Propose one option.");
+        w.memory.remember(Scope::Project, new, &[], &[], &said()).unwrap();
+        let change = w.memory.changes_of_dream("n1").unwrap().pop().unwrap();
+        w.memory.undo(&change.id).unwrap();
+        assert_eq!(w.memory.taken_back().unwrap().len(), 1);
+        w.memory.erase_scope(Scope::Project, &Writer::author()).unwrap();
+        assert!(w.memory.taken_back().unwrap().is_empty());
+        assert_eq!(w.memory.dream_plan().unwrap().agenda, "");
+        assert_eq!(end(outcome, stopped), agenda, "{name}");
+    }
 }

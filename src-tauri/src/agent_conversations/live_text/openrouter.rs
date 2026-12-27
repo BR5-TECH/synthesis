@@ -9,7 +9,7 @@ use openrouter_rs::types::completion::CompletionsResponse;
 use serde_json::{json, Value};
 
 use super::super::*;
-use super::stream::TextSink;
+use super::stream::{Said, TextSink};
 
 #[derive(Default)]
 struct Call {
@@ -39,14 +39,27 @@ impl Parts {
         for choice in &part.choices {
             if let Some(text) = choice.content().filter(|text| !text.is_empty()) {
                 self.text.push_str(text);
-                sink(text);
+                sink(Said::Text(text));
             }
             for detail in choice.reasoning_details().unwrap_or_default() {
                 self.details.extend(serde_json::to_value(detail));
             }
             for piece in choice.partial_tool_calls().unwrap_or_default() {
-                let call = self.calls.entry(piece.index.unwrap_or(0)).or_default();
-                if let Some(id) = &piece.id {
+                let mut at = piece.index.unwrap_or(0);
+                // Some providers give each call the same number, or none.
+                let id = piece.id.as_ref().filter(|id| !id.is_empty());
+                match id.map(|id| self.calls.iter().find(|(_, c)| c.id.as_ref() == Some(id))) {
+                    Some(Some((held, _))) => at = *held,
+                    Some(None) if self.calls.get(&at).is_some_and(|c| c.id.is_some()) => {
+                        at = self.calls.keys().last().map_or(0, |last| last + 1);
+                    }
+                    None if piece.index.is_none() => {
+                        at = self.calls.keys().last().copied().unwrap_or(0);
+                    }
+                    _ => {}
+                }
+                let call = self.calls.entry(at).or_default();
+                if let Some(id) = id {
                     call.id = Some(id.clone());
                 }
                 if let Some(function) = &piece.function {
@@ -119,7 +132,10 @@ mod tests {
     fn read(parts: Vec<CompletionsResponse>) -> (Result<CompletionsResponse, CallFailure>, String) {
         let seen = Arc::<Mutex<String>>::default();
         let kept = Arc::clone(&seen);
-        let sink: TextSink = Arc::new(move |text: &str| kept.lock().unwrap().push_str(text));
+        let sink: TextSink = Arc::new(move |said| match said {
+            Said::Text(text) => kept.lock().unwrap().push_str(text),
+            Said::Again => kept.lock().unwrap().clear(),
+        });
         let stream = futures_util::stream::iter(parts.into_iter().map(Ok));
         let whole = tauri::async_runtime::block_on(whole_of(stream, &sink));
         let seen = seen.lock().unwrap().clone();
@@ -164,5 +180,40 @@ mod tests {
         let (cut, seen) = read(parts[..2].to_vec());
         assert_eq!(seen, "I look it up.");
         assert_eq!(cut.unwrap_err().class, class::RESET, "an answer with no end is not whole");
+    }
+
+    // LVT-FR-NVWR: two calls stay two, also where a provider numbers them badly.
+    #[test]
+    fn two_calls_with_one_number_or_none_stay_two() {
+        for (name, first, second) in [
+            ("a number each", json!(0), json!(1)),
+            ("one number", json!(0), json!(0)),
+            ("no number", Value::Null, Value::Null),
+        ] {
+            let piece = |index: &Value, id: Value, arguments: &str| {
+                let call = json!({
+                    "index": index, "id": id, "type": "function",
+                    "function": { "name": id.as_str().map(|_| "recall"), "arguments": arguments },
+                });
+                let delta = json!({ "tool_calls": [call] });
+                part(json!({ "index": 0, "finish_reason": null, "delta": delta }), json!({}))
+            };
+            let end = json!({ "index": 0, "finish_reason": "tool_calls", "delta": {} });
+            let mut parts = Vec::new();
+            for (index, id, word) in [(&first, "c1", "a"), (&second, "c2", "b")] {
+                parts.push(piece(index, json!(id), "{\"query\":"));
+                // Where the calls share a number, each piece of the second names it.
+                let id = if name == "one number" { json!(id) } else { Value::Null };
+                parts.push(piece(index, id, &format!("\"{word}\"}}")));
+            }
+            parts.push(part(end, json!({})));
+            let reply = reply_from_openrouter(&read(parts).0.unwrap(), "live-two", 1);
+            let made: Vec<_> = reply
+                .tool_calls
+                .iter()
+                .map(|c| (c.id.to_string(), c.function.arguments_value()["query"].clone()))
+                .collect();
+            assert_eq!(made, [("c1".into(), json!("a")), ("c2".into(), json!("b"))], "{name}");
+        }
     }
 }

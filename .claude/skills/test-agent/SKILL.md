@@ -10,12 +10,13 @@ description: Test the agents of Synthesis (Gerald and each other conversation ag
 
 ## Before you start
 
-1. **`actl` 0.2.0 or later.** Run `actl --version`. If it is missing:
-   ```sh
-   curl -fsSL https://raw.githubusercontent.com/BR5-TECH/actl/main/install.sh | sh
-   ```
-   It goes to `~/.local/bin`. `ACTL_INSTALL_DIR` selects another folder.
-2. **A model.** A real turn needs one, and it can cost money. Ask the author which provider and model to use, and for a temporary key in a file with mode 0600. Never read the key into the conversation, never put it on a command line, and never take a key from the application. A local model on Ollama costs nothing, but a small one shows only that the connection works.
+**`actl` 0.2.0 or later.** Run `actl --version`. If it is missing, install it. It goes to `~/.local/bin`, and `ACTL_INSTALL_DIR` selects another folder.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/BR5-TECH/actl/main/install.sh | sh
+```
+
+**A model.** A real turn needs one, and it can cost money. Ask the author which provider and model to use, and for a temporary key in a file with mode 0600. Never read the key into the conversation, never put it on a command line, and never take a key from the application. A local model on Ollama costs nothing, but a small one shows only that the connection works.
 
 General flags, output formats, and expectations of `actl` are in its own skill: `actl skill print`.
 
@@ -64,12 +65,12 @@ Each `actl prompt @gerald` continues the same conversation, also after a restart
 
 1. `actl check agui …`: the rules of the stream, with some short messages to a new thread. With `--no-prompt` no model works, and it tests only the door: the token and wrong requests.
 2. `actl prompt`: see what the agent does. Read the tool calls first, then the text.
-3. A scenario, when the behavior must stay. `scenarios/` has examples:
-   ```sh
-   actl test --on @gerald-text <checkout>/.claude/skills/test-agent/scenarios/smoke.toml
-   ```
-   Test what must not change: the tool, the outcome, a name, or a number. The words of a model change from run to run, so do one prompt three times before you say that a change helped.
+3. A scenario, when the behavior must stay. `scenarios/` has examples, and the command is below. Test what must not change: the tool, the outcome, a name, or a number. The words of a model change from run to run, so do one prompt three times before you say that a change helped.
 4. `--trace trace.jsonl` on any command, when the result is a surprise. `actl test` shows the text of an answer only when a step fails, so use a trace to read the others.
+
+```sh
+actl test --on @gerald-text <checkout>/.claude/skills/test-agent/scenarios/smoke.toml
+```
 
 ## Where to look next
 

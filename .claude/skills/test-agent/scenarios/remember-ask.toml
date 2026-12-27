@@ -1,4 +1,4 @@
-name = "the decision is known after a restart, and in another thread"
+name = "the decision is known (run it on @map to test the memory)"
 protocol = "agui"
 
 [[step]]

@@ -27,21 +27,37 @@ A dream of a test skips only the waits: 10 quiet minutes, the time of the next d
 
 ## What to test, and how
 
-**He remembers after a restart.** The model gets the exact exchange of earlier turns only while the service runs. After a restart it gets the stored comments and the memory.
+**He remembers after a restart.** Use a fact that is in no file of the project, because he also searches the files.
 
 ```sh
 actl prompt @gerald "We keep export files for 60 days. Remember this decision."
 $H restart
 actl prompt @gerald-text "How long do we keep export files?"
-```
-
-**He remembers in another place.** The other thread has none of the messages, so only the memory can help.
-
-```sh
 actl prompt @map "How long do we keep export files?"
 ```
 
-**A dream learns from a correction.** Read `changes` in the output. Each one has a `title`, a `change`, and a `reason`. A correction becomes an entry of the kind `practice`.
+The first answer proves only that the conversation goes on: its stored comments hold the fact too. The answer on the Map is the test of the memory, because that thread has none of the messages. Then do the control, which must fail:
+
+```sh
+$H stop; $H start --acp-memory off
+actl prompt @map "How long do we keep export files?"
+$H restart                 # the normal memory again
+```
+
+The memory is more than its entries: he also gets short records of old exchanges. To see if a good **entry** exists, read the memory (below).
+
+**A dream learns what he did not save.** After "Remember this" he saves the fact at once, and a dream then has nothing to add. Give a new fact, and tell him to call no tool:
+
+```sh
+actl prompt @gerald "A deleted export keeps its number, and we never use it again. Call no tool now, only say that you understand."
+$H run dream
+$H restart
+actl prompt @map "Can we use the number of a deleted export again?"
+```
+
+A dream with `"outcome":"done"` and no `changes` is a success that found nothing to save. It does not show that dreams work.
+
+**A dream learns from a correction.** Read `changes` in the output. Each one has a `title`, a `change`, and a `reason`. A correction becomes a `preference` of the author or a `practice` of the agent.
 
 ```sh
 actl prompt @gerald "Suggest a name for the export command."
@@ -50,7 +66,7 @@ $H run dream
 actl prompt @gerald "Suggest a name for the import command."
 ```
 
-**A dream merges and does not repeat.** Say one fact in two ways in two talks, then `$H run dream`. A second `$H run dream` ends with `nothing_new`, or it changes nothing where the first one left an agenda.
+**A dream merges and does not repeat.** Say one fact in two ways in two talks, then `$H run dream`. A merge shows as one entry `added` and each older one `superseded`. A second `$H run dream` ends with `nothing_new`, or it changes nothing where the first one left an agenda.
 
 **The author stops a dream.** Start `$H run dream` in one shell and send a prompt in another one. The dream ends with the outcome `cancelled`, and its material comes again in the next dream.
 
@@ -98,8 +114,9 @@ The identity of Gerald is the field `identity` in the answer of `load_default_ag
 ## Read the memory
 
 ```sh
-sqlite3 -readonly home/data/memory.sqlite .tables
-find home/data/repositories -name memory.sqlite
+for file in home/data/memory.sqlite home/data/repositories/*/memory.sqlite; do
+  sqlite3 -readonly -header "$file" "select kind,status,title,body from entries order by updated_at"
+done
 ```
 
-The first file holds what he knows about the author, and the second one what he knows about the project. Open them with `-readonly` alone: the service writes in them.
+The first file holds what he knows about the author, and the other one what he knows about the project. This is the only place with the full text of an entry. He uses the entries with the status `active`. A `superseded` one has a newer entry in its place, and a `retired` one is not true any more. Open the files with `-readonly` alone: the service writes in them.

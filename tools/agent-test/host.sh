@@ -84,12 +84,16 @@ build() {
         cp "$target/$file" "$root/bin/new"
         mv -f "$root/bin/new" "$root/bin/$(basename "$file")"
     done
+    changed=$(git -C "$checkout" status --porcelain -- src-tauri host resources)
+    echo "$(git -C "$checkout" rev-parse --short HEAD)${changed:+ with changes}" >"$root/bin/build"
 }
 
 make_project() {
     own_folder
     [ ! -e "$project" ] || fail "$project exists. Run host.sh remove first, or use it."
     git clone --quiet "${1:-$checkout}" "$project"
+    # The application pushes its own branch. It must not reach the source.
+    git -C "$project" remote set-url --push origin "$root/no-push"
     echo "$project"
 }
 
@@ -150,7 +154,7 @@ app_calls() {
 
 stop() {
     need_program
-    "$program" stop
+    "$program" stop >/dev/null
     tries=0
     while is_up; do
         tries=$((tries + 1))
@@ -212,9 +216,12 @@ run() {
 status() {
     if [ -x "$program" ] && is_up; then
         echo "running  yes"
+        model=$(echo '{"cmd":"load_default_agent"}' | app_calls | sed -n 's/.*"modelId":"\([^"]*\)".*/\1/p')
+        echo "model    ${model:-none. Run: host.sh setup}"
     else
         echo "running  no"
     fi
+    [ ! -f "$root/bin/build" ] || echo "build    $(cat "$root/bin/build")"
     echo "project  $project"
     echo "agui     $home/data/agui-server.json"
     echo "acp      $home/data/acp-server.json"

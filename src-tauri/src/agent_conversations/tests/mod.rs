@@ -723,6 +723,7 @@ mod context_limits;
 mod custom_adapter;
 mod deadlines;
 mod delegation;
+mod diagram_corrections;
 mod disclosure;
 mod dispatch;
 mod document_input;

@@ -121,6 +121,9 @@ fn every_refusal_message_is_plain_and_carries_no_implementation_detail() {
         },
         // PDM-FR-KLQK, PDM-FR-NSGU, PDM-FR-GOEY: the CALM refusals join the
         // group too.
+        ToolRefusal::BrokenDiagram {
+            lines: "- Diagram 1 of 1 (`mermaid`, first line `x`): No".to_string(),
+        },
         ToolRefusal::NotValidCalm {
             error: crate::diagram_source::CALM_NOT_AN_OBJECT.to_string(),
             at: 1,
@@ -224,6 +227,7 @@ fn every_refusal_message_is_plain_and_carries_no_implementation_detail() {
         | ToolRefusal::NotValidCalm { .. }
         | ToolRefusal::ArchitectureFile(_)
         | ToolRefusal::InDocument { .. }
+        | ToolRefusal::BrokenDiagram { .. }
         | ToolRefusal::InvalidSurface { .. }
         | ToolRefusal::NotADocumentConversation
         | ToolRefusal::SkillNotFound

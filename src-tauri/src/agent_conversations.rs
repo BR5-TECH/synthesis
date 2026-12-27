@@ -97,6 +97,7 @@ mod compaction;
 mod context_figures;
 mod delegate_tool;
 mod delivery;
+mod diagram_corrections;
 mod dispatch;
 pub mod document_language;
 pub(crate) mod dreaming;

@@ -37,6 +37,10 @@ impl std::fmt::Display for ToolRefusal {
                 }
                 write!(f, ". Expected {expected}. Fix it and call again.")
             }
+            ToolRefusal::BrokenDiagram { lines } => write!(
+                f,
+                "A diagram in the question does not draw.\n{lines}\nCorrect it, or leave it out, and call again."
+            ),
             ToolRefusal::NotValidMermaid { error, at, of, update } => {
                 let place = if *update { "Update" } else { "Diagram edit" };
                 write!(

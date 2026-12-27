@@ -30,7 +30,7 @@ const DESIGN: &str = "docs/system.calm.json";
 const CODE: &str = "src/main.rs";
 const SPOKEN: &str = "It is out of date. <spoken>It is out of date.</spoken>";
 const CALM: &str = "{ \"nodes\": [] }\n";
-const CALM_NEW: &str = "{ \"nodes\": [{ \"unique-id\": \"api\", \"name\": \"API\" }] }\n";
+const CALM_NEW: &str = "{ \"nodes\": [{ \"unique-id\": \"api\", \"node-type\": \"service\", \"name\": \"API\", \"description\": \"D.\" }] }\n";
 
 /// One project, one turn, and whether the turn ended on a proposal.
 struct Turn {

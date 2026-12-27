@@ -626,7 +626,7 @@ fn the_children_of_a_modal_are_checked() {
 #[test]
 fn the_source_of_a_diagram_is_checked_by_its_kind() {
     let mermaid = "sequenceDiagram\n  A->>B: Hello";
-    let calm = r#"{"nodes": [{"unique-id": "api"}]}"#;
+    let calm = r#"{"nodes": [{"unique-id": "api", "node-type": "service", "name": "API", "description": "D."}]}"#;
     for (name, kind, source, reason) in [
         ("calm", "calm", calm, None),
         ("calm as mermaid", "mermaid", calm, Some("The parser says: ")),

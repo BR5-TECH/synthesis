@@ -317,6 +317,12 @@ impl<R: tauri::Runtime> AskUserCommentTool<R> {
         if comments::spoken_part(&args.question).is_none() {
             return Err(ToolRefusal::InvalidArguments(QUESTION_NO_SPOKEN_PART));
         }
+        // AUC-FR-NYTB.
+        let broken = crate::diagram_source::broken_diagrams(&args.question);
+        if !broken.is_empty() {
+            let lines = crate::diagram_source::broken_lines(&broken);
+            return Err(ToolRefusal::BrokenDiagram { lines });
+        }
         let body = compose_body(&args.question, args.options.as_ref());
         let at = crate::notes::now_rfc3339();
         // AUC-FR-QSVN: a discussion already holding a question set the author is

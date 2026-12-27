@@ -1,0 +1,239 @@
+[
+  {
+    "name": "one node",
+    "document": { "nodes": [{ "unique-id": "a", "node-type": "service", "name": "A", "description": "A." }] },
+    "step": null
+  },
+  { "name": "no nodes", "document": { "nodes": [] }, "step": null },
+  {
+    "name": "a whole architecture",
+    "document": {
+      "$schema": "https://calm.finos.org/release/1.3/meta/calm.json",
+      "nodes": [
+        { "unique-id": "buyer", "node-type": "actor", "name": "Buyer", "description": "Buys." },
+        { "unique-id": "box", "node-type": "system", "name": "Box", "description": "Holds." },
+        {
+          "unique-id": "api",
+          "node-type": "service",
+          "name": "API",
+          "description": "Answers.",
+          "interfaces": [{ "unique-id": "api-in" }]
+        }
+      ],
+      "relationships": [
+        { "unique-id": "uses", "relationship-type": { "interacts": { "actor": "buyer", "nodes": ["api"] } } },
+        { "unique-id": "holds", "relationship-type": { "composed-of": { "container": "box", "nodes": ["api"] } } },
+        {
+          "unique-id": "calls",
+          "relationship-type": {
+            "connects": { "source": { "node": "box" }, "destination": { "node": "api", "interfaces": ["api-in"] } }
+          }
+        },
+        {
+          "unique-id": "choice",
+          "relationship-type": {
+            "options": [{ "description": "Pick.", "nodes": ["api"], "relationships": ["calls"] }]
+          }
+        }
+      ],
+      "flows": [
+        {
+          "unique-id": "order",
+          "name": "Order",
+          "description": "An order.",
+          "transitions": [{ "relationship-unique-id": "calls", "sequence-number": 1, "description": "Go." }]
+        }
+      ]
+    },
+    "step": null
+  },
+  {
+    "name": "a node with no description",
+    "document": { "nodes": [{ "unique-id": "a", "node-type": "service", "name": "A" }] },
+    "step": "schema",
+    "reason": ["/nodes/0: ", "description"]
+  },
+  { "name": "a $schema that is no address", "document": { "$schema": "calm", "nodes": [] }, "step": null },
+  { "name": "nodes that are no list", "document": { "nodes": {} }, "step": "schema", "reason": ["/nodes: "] },
+  {
+    "name": "a relationship with no type",
+    "document": {
+      "nodes": [{ "unique-id": "a", "node-type": "service", "name": "A", "description": "A." }],
+      "relationships": [{ "unique-id": "r" }]
+    },
+    "step": "schema",
+    "reason": ["/relationships/0: ", "relationship-type"]
+  },
+  {
+    "name": "the schema comes before the references",
+    "document": {
+      "nodes": [{ "unique-id": "a", "node-type": "service", "name": "A" }],
+      "relationships": [
+        {
+          "unique-id": "r",
+          "relationship-type": { "connects": { "source": { "node": "a" }, "destination": { "node": "ghost" } } }
+        }
+      ]
+    },
+    "step": "schema"
+  },
+  {
+    "name": "a relationship to a node that does not exist",
+    "document": {
+      "nodes": [{ "unique-id": "a", "node-type": "service", "name": "A", "description": "A." }],
+      "relationships": [
+        {
+          "unique-id": "r",
+          "relationship-type": { "connects": { "source": { "node": "a" }, "destination": { "node": "ghost" } } }
+        }
+      ]
+    },
+    "step": "references",
+    "reason": ["\"ghost\" does not exist (named at /relationships/0/relationship-type/connects/destination/node)."]
+  },
+  {
+    "name": "an actor, a container, members, and interfaces that do not exist",
+    "document": {
+      "nodes": [
+        {
+          "unique-id": "a",
+          "node-type": "service",
+          "name": "A",
+          "description": "A.",
+          "interfaces": [{ "unique-id": "a-in" }]
+        },
+        { "unique-id": "b", "node-type": "service", "name": "B", "description": "B." }
+      ],
+      "relationships": [
+        { "unique-id": "i", "relationship-type": { "interacts": { "actor": "ghost-actor", "nodes": ["ghost-user"] } } },
+        { "unique-id": "c", "relationship-type": { "composed-of": { "container": "ghost-box", "nodes": ["ghost-part"] } } },
+        {
+          "unique-id": "k",
+          "relationship-type": {
+            "connects": {
+              "source": { "node": "b", "interfaces": ["b-out"] },
+              "destination": { "node": "a", "interfaces": ["a-in", "a-out"] }
+            }
+          }
+        }
+      ]
+    },
+    "step": "references",
+    "reason": [
+      "\"ghost-actor\" does not exist (named at /relationships/0/relationship-type/interacts/actor).",
+      "\"ghost-user\" does not exist (named at /relationships/0/relationship-type/interacts/nodes/0).",
+      "\"ghost-box\" does not exist (named at /relationships/1/relationship-type/composed-of/container).",
+      "\"ghost-part\" does not exist (named at /relationships/1/relationship-type/composed-of/nodes/0).",
+      "\"b-out\" does not exist (named at /relationships/2/relationship-type/connects/source/interfaces/0).",
+      "\"a-out\" does not exist (named at /relationships/2/relationship-type/connects/destination/interfaces/1)."
+    ]
+  },
+  {
+    "name": "a decision and a transition that name items that do not exist",
+    "document": {
+      "nodes": [{ "unique-id": "a", "node-type": "service", "name": "A", "description": "A." }],
+      "relationships": [
+        {
+          "unique-id": "choice",
+          "relationship-type": {
+            "options": [{ "description": "Pick.", "nodes": ["c"], "relationships": ["nope"] }]
+          }
+        }
+      ],
+      "flows": [
+        {
+          "unique-id": "f",
+          "name": "F",
+          "description": "A flow.",
+          "transitions": [{ "relationship-unique-id": "lost", "sequence-number": 1, "description": "Go." }]
+        }
+      ]
+    },
+    "step": "references",
+    "reason": [
+      "\"c\" does not exist (named at /relationships/0/relationship-type/options/0/nodes/0).",
+      "\"nope\" does not exist (named at /relationships/0/relationship-type/options/0/relationships/0).",
+      "\"lost\" does not exist (named at /flows/0/transitions/0/relationship-unique-id)."
+    ]
+  },
+  {
+    "name": "two nodes with one id",
+    "document": {
+      "nodes": [
+        { "unique-id": "a", "node-type": "service", "name": "A", "description": "A." },
+        { "unique-id": "a", "node-type": "service", "name": "B", "description": "B." }
+      ]
+    },
+    "step": "references",
+    "reason": ["\"a\" is used more than once."]
+  },
+  {
+    "name": "two relationships and two flows with one id",
+    "document": {
+      "nodes": [{ "unique-id": "a", "node-type": "service", "name": "A", "description": "A." }],
+      "relationships": [
+        { "unique-id": "r", "relationship-type": { "interacts": { "actor": "a", "nodes": ["a"] } } },
+        { "unique-id": "r", "relationship-type": { "interacts": { "actor": "a", "nodes": ["a"] } } }
+      ],
+      "flows": [
+        {
+          "unique-id": "f",
+          "name": "F",
+          "description": "F.",
+          "transitions": [{ "relationship-unique-id": "r", "sequence-number": 1, "description": "Go." }]
+        },
+        {
+          "unique-id": "f",
+          "name": "F",
+          "description": "F.",
+          "transitions": [{ "relationship-unique-id": "r", "sequence-number": 1, "description": "Go." }]
+        }
+      ]
+    },
+    "step": "references",
+    "reason": ["\"r\" is used more than once.", "\"f\" is used more than once."]
+  },
+  {
+    "name": "a group that holds itself",
+    "document": {
+      "nodes": [{ "unique-id": "a", "node-type": "system", "name": "A", "description": "A." }],
+      "relationships": [
+        { "unique-id": "r", "relationship-type": { "deployed-in": { "container": "a", "nodes": ["a"] } } }
+      ]
+    },
+    "step": "graph",
+    "reason": ["\"A\" holds \"A\""]
+  },
+  {
+    "name": "two groups that hold each other, behind a group that is fine",
+    "document": {
+      "nodes": [
+        { "unique-id": "top", "node-type": "system", "name": "Top", "description": "T." },
+        { "unique-id": "a", "node-type": "system", "name": "A", "description": "A." },
+        { "unique-id": "b", "node-type": "system", "name": "B", "description": "B." }
+      ],
+      "relationships": [
+        { "unique-id": "r0", "relationship-type": { "composed-of": { "container": "top", "nodes": ["a"] } } },
+        { "unique-id": "r1", "relationship-type": { "composed-of": { "container": "a", "nodes": ["b"] } } },
+        { "unique-id": "r2", "relationship-type": { "deployed-in": { "container": "b", "nodes": ["a"] } } }
+      ]
+    },
+    "step": "graph",
+    "reason": ["\"A\" holds \"B\" holds \"A\""]
+  },
+  {
+    "name": "one node in two groups is no loop",
+    "document": {
+      "nodes": [
+        { "unique-id": "a", "node-type": "system", "name": "A", "description": "A." },
+        { "unique-id": "b", "node-type": "system", "name": "B", "description": "B." },
+        { "unique-id": "c", "node-type": "service", "name": "C", "description": "C." }
+      ],
+      "relationships": [
+        { "unique-id": "r1", "relationship-type": { "composed-of": { "container": "a", "nodes": ["c", "b"] } } },
+        { "unique-id": "r2", "relationship-type": { "composed-of": { "container": "b", "nodes": ["c"] } } }
+      ]
+    },
+    "step": null
+  }
+]

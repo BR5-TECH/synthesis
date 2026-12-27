@@ -1,6 +1,7 @@
 //! What a CLI verification means for the vendor's credential, settled before
 //! any binary runs or anything is written (`AIC-agentic-integrations.md`
-//! AIC-FR-25, AIC-FR-26, AIC-FR-27, AIC-FR-UFYH, AIC-FR-ISWS, AIC-FR-BXFL).
+//! AIC-FR-25, AIC-FR-26, AIC-FR-27, AIC-FR-UFYH, AIC-FR-ISWS, AIC-FR-BXFL,
+//! AIC-FR-ZVLA).
 //!
 //! Each vendor accepts one payload shape per authentication mode. A field of
 //! another shape is refused as `wrong_config_kind` rather than ignored, so a UI
@@ -18,8 +19,8 @@ pub(super) struct CliAuthPlan {
     /// Codex's mode. `LoginFolder` for every other vendor.
     pub codex_mode: CodexAuthMode,
     /// The token to store at the vendor's own vault id after the binary
-    /// verifies: Claude Code's OAuth token or Codex's access token. `None`
-    /// keeps what is stored, or means the vendor stores nothing.
+    /// verifies: Claude Code's OAuth token, Codex's access token, or Mistral
+    /// Vibe's API key. `None` keeps what is stored, or means the vendor stores nothing.
     pub supplied_token: Option<String>,
 }
 
@@ -76,7 +77,7 @@ fn plan_claude(
     descriptor: &AgenticVendor,
     config: &VerifyConfig,
 ) -> Result<CliAuthPlan, String> {
-    if config.access_token.is_some() {
+    if config.access_token.is_some() || config.api_key.is_some() {
         return Err(ERR_WRONG_CONFIG_KIND.into());
     }
     let mode = match config.auth_mode.as_deref() {
@@ -119,7 +120,7 @@ fn plan_codex(
     descriptor: &AgenticVendor,
     config: &VerifyConfig,
 ) -> Result<CliAuthPlan, String> {
-    if carries_claude_only_fields(config) {
+    if carries_claude_only_fields(config) || config.api_key.is_some() {
         return Err(ERR_WRONG_CONFIG_KIND.into());
     }
     let mode = match config.auth_mode.as_deref() {
@@ -130,19 +131,7 @@ fn plan_codex(
         (CodexAuthMode::LoginFolder, Some(_)) => return Err(ERR_WRONG_CONFIG_KIND.into()),
         // AIC-FR-OFEO: a login-folder verification never touches the token.
         (CodexAuthMode::LoginFolder, None) => None,
-        (CodexAuthMode::AccessToken, Some(raw)) => {
-            let token = trim_codex_access_token(raw);
-            if !is_valid_codex_access_token(token) {
-                return Err(ERR_TOKEN_MALFORMED.into());
-            }
-            Some(token.to_string())
-        }
-        (CodexAuthMode::AccessToken, None) => {
-            if !stored(ai, descriptor.vendor)? {
-                return Err(ERR_TOKEN_MISSING.into());
-            }
-            None
-        }
+        (CodexAuthMode::AccessToken, supplied) => plan_opaque_token(ai, descriptor, supplied)?,
     };
     Ok(CliAuthPlan {
         claude_mode: AuthMode::Subscription,
@@ -150,6 +139,21 @@ fn plan_codex(
         codex_mode: mode,
         supplied_token,
     })
+}
+
+/// AIC-FR-BXFL / AIC-FR-ISWS / AIC-FR-ZVLA: the token to store, for a vendor
+/// whose token has no shape of its own, or `None` to keep the stored one.
+fn plan_opaque_token(
+    ai: &AgenticIntegrations,
+    descriptor: &AgenticVendor,
+    supplied: Option<&str>,
+) -> Result<Option<String>, String> {
+    match supplied.map(trim_codex_access_token) {
+        Some(token) if is_valid_codex_access_token(token) => Ok(Some(token.to_string())),
+        Some(_) => Err(ERR_TOKEN_MALFORMED.into()),
+        None if stored(ai, descriptor.vendor)? => Ok(None),
+        None => Err(ERR_TOKEN_MISSING.into()),
+    }
 }
 
 /// AIC-FR-25 / AIC-FR-26 / AIC-FR-ISWS: accept or refuse a CLI payload's
@@ -165,17 +169,24 @@ pub(super) fn plan_cli_auth(
     if descriptor.holds_access_token() {
         return plan_codex(ai, descriptor, config);
     }
-    // A vendor that holds no credential takes `{ path }` alone.
+    // AIC-FR-ZVLA: a vendor with an API key takes `{ path, api_key? }`, and a
+    // vendor that holds no credential takes `{ path }` alone.
     if carries_claude_only_fields(config)
         || config.auth_mode.is_some()
         || config.access_token.is_some()
+        || (config.api_key.is_some() && !descriptor.holds_api_key())
     {
         return Err(ERR_WRONG_CONFIG_KIND.into());
     }
+    let supplied_token = if descriptor.holds_api_key() {
+        plan_opaque_token(ai, descriptor, config.api_key.as_deref())?
+    } else {
+        None
+    };
     Ok(CliAuthPlan {
         claude_mode: AuthMode::Subscription,
         gateway: None,
         codex_mode: CodexAuthMode::LoginFolder,
-        supplied_token: None,
+        supplied_token,
     })
 }

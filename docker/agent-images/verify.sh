@@ -61,7 +61,7 @@ foreign_uid=4242:4242
 
 status=0
 
-for vendor in claude_code codex; do
+for vendor in claude_code codex mistral_vibe; do
     ref="$(field "$vendor" image_ref)"
     digest="$(field "$vendor" image_digest)"
     version="$(field "$vendor" cli_version)"
@@ -88,7 +88,8 @@ for vendor in claude_code codex; do
 
     reported="$(docker run --rm --entrypoint sh "$pinned" -c '
         if command -v claude >/dev/null 2>&1; then claude --version
-        else codex --version
+        elif command -v codex >/dev/null 2>&1; then codex --version
+        else vibe --version
         fi' 2>/dev/null | tr -d "\r" | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" | head -1 || true)"
 
     if [[ "$reported" != "$version" ]]; then

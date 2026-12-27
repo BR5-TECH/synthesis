@@ -93,6 +93,7 @@ mod served;
 mod start_check;
 pub use served::host_aliases;
 mod turn_clock;
+mod vendor_report;
 
 use observer::{merge_session, LaunchObserver};
 pub(crate) use repository::{repository_access, RepositoryAccess};
@@ -215,7 +216,7 @@ impl SupplementaryMount {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AgentExecution {
     pub process_outcome: ProcessOutcome,
     pub exit_code: Option<i32>,
@@ -242,6 +243,9 @@ pub struct AgentExecution {
     /// Present only where `refusal` is `vendor_run_failed` and the vendor
     /// reported a message.
     pub vendor_failure: Option<String>,
+    /// IMA-FR-GEXQ: what the CLI reported that the turn used, in its output or
+    /// in its report file (EAC-FR-ISRB).
+    pub usage: Option<crate::implementation_agents::TurnUsage>,
     /// EAC-FR-26: whether the container's removal was confirmed. `false` means
     /// one may still be running under a name this application will never reuse
     /// — a fact a caller can act on, and one that would otherwise be visible

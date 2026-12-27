@@ -35,4 +35,4 @@ The input schema is `{ "type": "object", "additionalProperties": false, "propert
 
 ## Non-functional requirements
 - The answer is read from the run record on this machine, so a call is answered within a few milliseconds.
-- An agent sees the tool as `mcp__synthesis__read_decisions` in Claude Code, and as the tool `read_decisions` of the server `synthesis` in Codex.
+- An agent sees the tool as `mcp__synthesis__read_decisions` in Claude Code, as the tool `read_decisions` of the server `synthesis` in Codex, and as `mcp_synthesis.read_decisions` in Mistral Vibe.

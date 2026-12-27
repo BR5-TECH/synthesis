@@ -15,8 +15,8 @@ use super::remote::RemoteLaunch;
 use super::sandbox::SandboxScope;
 use super::sandbox_launch::{StdioVm, VmPlace};
 use super::{
-    cli_agents, start_check, AgentCliExecutor, AgentExecution, AgentExecutionError,
-    AgentExecutionRequest, SupplementaryMount,
+    start_check, AgentCliExecutor, AgentExecution, AgentExecutionError, AgentExecutionRequest,
+    SupplementaryMount,
 };
 use crate::agent_protocols::Protocol;
 use crate::agentic::AgenticInvocation;
@@ -123,7 +123,7 @@ impl<R: Runtime> CliAdapter<R> {
             };
             (self.executors.note)(app, &self.project_key, &queue_key, &run_id, failure);
         }
-        Ok(report_of(&self.selection.vendor, outcome?))
+        Ok(report_of(outcome?))
     }
 }
 
@@ -182,11 +182,8 @@ pub fn request_of(turn: AgentTurn) -> AgentExecutionRequest {
     }
 }
 
-/// The report of `execution`, with what the CLI said about its own turn read
-/// by the CLI's adapter.
-pub fn report_of(vendor: &str, execution: AgentExecution) -> TurnReport {
-    let usage = cli_agents::cli_agent(vendor)
-        .and_then(|agent| agent.reported_usage(&String::from_utf8_lossy(&execution.stdout.bytes)));
+/// The report of `execution`.
+pub fn report_of(execution: AgentExecution) -> TurnReport {
     TurnReport {
         process_outcome: execution.process_outcome,
         exit_code: execution.exit_code,
@@ -194,7 +191,7 @@ pub fn report_of(vendor: &str, execution: AgentExecution) -> TurnReport {
         refusal: execution.refusal,
         session: execution.session,
         resume_unavailable: execution.resume_unavailable,
-        usage,
+        usage: execution.usage,
         agent_failure: execution.vendor_failure,
         duration_ms: execution.duration_ms,
         may_still_run: !execution.container_removed,

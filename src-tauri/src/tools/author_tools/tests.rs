@@ -11,6 +11,8 @@ use super::*;
 struct FakeDesk {
     end: Mutex<Option<EscalationEnd>>,
     refuse: Option<String>,
+    /// The wait of a question never ends.
+    holds: bool,
     escalated: Mutex<Vec<(String, Vec<GraduationEscalationQuestion>)>>,
     refused: Mutex<Vec<String>>,
     decisions: Option<DecisionsView>,
@@ -25,6 +27,7 @@ impl FakeDesk {
         FakeDesk {
             end: Mutex::new(Some(end)),
             refuse: None,
+            holds: false,
             escalated: Mutex::new(Vec::new()),
             refused: Mutex::new(Vec::new()),
             decisions: Some(DecisionsView::default()),
@@ -41,6 +44,8 @@ impl AuthorDesk for FakeDesk {
         Duration::from_secs(1800)
     }
 
+    fn limit_question_wait(&self, _longest: Duration) {}
+
     fn escalate(
         &self,
         reason: String,
@@ -50,6 +55,9 @@ impl AuthorDesk for FakeDesk {
             return Err(refusal.clone());
         }
         self.escalated.lock().unwrap().push((reason, questions));
+        if self.holds {
+            return Ok(Box::pin(std::future::pending()));
+        }
         let end = self.end.lock().unwrap().take().unwrap_or(EscalationEnd::TurnEnded);
         Ok(Box::pin(async move { end }))
     }
@@ -92,6 +100,7 @@ fn tools(desk: Option<Arc<FakeDesk>>) -> LaunchTools {
         milestones: Arc::new(MilestoneTools::new(None, Vec::new())),
         desk: desk.map(|desk| desk as Arc<dyn AuthorDesk>),
         pull_requests: None,
+        longest_call: None,
     }
 }
 
@@ -587,4 +596,27 @@ fn a_waiting_answer_counts_the_messages_at_its_end() {
     });
     let ToolAnswer::Data(data) = block_on(call) else { panic!("data") };
     assert_eq!(data[MESSAGES_WAITING_FIELD], 1);
+}
+
+// EAC-FR-PAFB: a CLI that cancels a slow call gets the fixed answer 5 seconds before
+// it does, and a CLI without a limit waits.
+#[tokio::test(start_paused = true)]
+async fn a_slow_call_is_answered_before_the_cli_cancels_it() {
+    for (longest, expected) in [(Some(60), Some(55)), (None, None)] {
+        let mut desk = FakeDesk::ending(EscalationEnd::WaitEnded);
+        desk.holds = true;
+        let mut tools = tools(Some(Arc::new(desk)));
+        tools.longest_call = longest.map(Duration::from_secs);
+        let Some(ToolCall::Waiting(wait)) = tools.call(ESCALATE_TOOL, question_args()) else {
+            panic!("the call waits")
+        };
+        let started = Instant::now();
+        let answer = tokio::time::timeout(Duration::from_secs(3600), wait).await.ok();
+        assert_eq!(answer.is_some().then(|| started.elapsed().as_secs()), expected);
+        if let Some(answer) = answer {
+            assert!(
+                matches!(answer, ToolAnswer::Refused(text) if text == "This work takes longer than your tool can wait. The application continues it and completes it. Do not repeat the call at once. Read the state first: for a pull request, with get_pull_request.")
+            );
+        }
+    }
 }

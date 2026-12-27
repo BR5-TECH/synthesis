@@ -151,6 +151,39 @@ fn a_live_escalation_is_answered_inside_the_turn() {
     assert!(ended.escalation.is_none());
 }
 
+// EAC-FR-OPPF: a CLI that holds no long call shortens the wait of the desk, a
+// later longer limit does not lengthen it, and the run says the shorter time.
+#[test]
+fn a_cli_with_a_short_call_shortens_the_wait() {
+    use std::time::Duration;
+    let fx = Fixture::new();
+    let stream = fx.stream("editor");
+    let run = fx.enqueue(&stream, "Write the panel.");
+    let seen = Arc::new(Mutex::new(None));
+    let (app, run_id, kept) = (fx.app.clone(), run.id.clone(), seen.clone());
+    let asking = Turn::work().with_desk(move |desk: Arc<dyn AuthorDesk>| {
+        let (app, run_id, kept) = (app.clone(), run_id.clone(), kept.clone());
+        Box::pin(async move {
+            for limit in [45, 100] {
+                desk.limit_question_wait(Duration::from_secs(limit));
+                assert_eq!(desk.question_wait(), Duration::from_secs(45));
+            }
+            let wait = desk
+                .escalate("Two stores.".into(), vec![question("Which store?")])
+                .expect("recorded");
+            *kept.lock().unwrap() =
+                crate::graduation::load_run(&app, &run_id).ok().and_then(|run| run.escalation);
+            answer(&app, &run_id, "The file store").expect("accepted");
+            wait.await;
+        })
+    });
+    fx.drive(&run, ScriptedDispatch::new(vec![asking, Turn::ready()]));
+    let asked = seen.lock().unwrap().clone().expect("the live escalation");
+    let at = |text: &str| chrono::DateTime::parse_from_rfc3339(text).expect("a time").timestamp();
+    let until = asked.live_until.expect("a live escalation has an end");
+    assert_eq!(at(&until) - at(&asked.raised_at), 45);
+}
+
 // ESU-FR-MAWY, ESU-FR-HWKC, GXD-FR-WWDL, ESU-FR-XDYC, GXD-FR-XPUR: with a
 // question wait of 0 the call ends at once; the turn's envelope escalation is
 // folded into the tool-form one, which the run rests on with the session to

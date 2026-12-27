@@ -37,6 +37,7 @@ task uat:dind         # run the Docker-in-Docker acceptance test on this machine
 task uat:environment  # check a remote environment on a real host in Docker
 task uat:openspec     # run the OpenSpec acceptance tests against the real CLI
 task uat:openspec-image # check that the agent image holds a usable OpenSpec CLI
+task uat:mistral-vibe  # run the real Mistral Vibe CLI against a stand-in for its API
 ```
 
 There are nineteen tasks and no others. Every task names the directory its commands
@@ -192,6 +193,7 @@ specification defines.
 | --- | --- | --- | --- |
 | `ghcr.io/br5-tech/synthesis-agent-claude-code:<version>` | `docker/agent-images/claude-code/Dockerfile` | `docker/agent-images/claude-code` | none |
 | `ghcr.io/br5-tech/synthesis-agent-codex:<version>` | `docker/agent-images/codex/Dockerfile` | `docker/agent-images/codex` | none |
+| `ghcr.io/br5-tech/synthesis-agent-mistral-vibe:<version>` | `docker/agent-images/mistral-vibe/Dockerfile` | `docker/agent-images/mistral-vibe` | none |
 | `synthesis-server:<version>` | `server/Dockerfile` | `server` | `SYNTHESIS_BUILD_VERSION=<version>` |
 
 A vendor image keeps the repository portion of its `image_ref` in
@@ -205,7 +207,7 @@ registry host, so a local image is never mistaken for the published one.
 
 The server image receives the resolved version as the build argument
 `SYNTHESIS_BUILD_VERSION`, so a container started from it reports that version
-from `GET /v1/health`. The two vendor images take no version build argument and
+from `GET /v1/health`. The vendor images take no version build argument and
 receive none: each pins its vendor CLI and its browser in its own Dockerfile.
 
 `docker` builds each image for the platform of the host it runs on and produces
@@ -436,6 +438,22 @@ image and runs the application's image probe against it. The probe must find
 the OpenSpec version that the Dockerfile pins. Two small images from the same
 base prove that an image with no CLI and an image with a CLI below version 1
 are refused. `task tests` does not run this task, and no pipeline lane runs it.
+
+### `task uat:mistral-vibe`
+
+| Property | Value |
+| --- | --- |
+| Commands | `TMPDIR=/tmp cargo test --lib -- --ignored --test-threads=1 --nocapture mistral_vibe_uat` |
+| Working directory | `src-tauri/` |
+| Output | one line for the test |
+| Supported hosts | macOS and Linux |
+| Prerequisites | a `docker` executable on `PATH`, a Docker daemon that answers, and access to `debian:13-slim` and PyPI. No Mistral API key |
+| Failure | non-zero when the test fails. A missing `docker` executable or a daemon that does not answer stops the task before the test runs, and the message names which one |
+
+The test runs the real Mistral Vibe CLI, at the version that its agent image
+pins, through the executor and the tool server of the application. Only the
+Mistral API is a stand-in. Run it before you raise the version of the CLI.
+`task tests` does not run this task, and no pipeline lane runs it.
 
 ## Development
 

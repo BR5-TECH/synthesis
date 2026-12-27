@@ -45,6 +45,8 @@ export interface AgenticDraft extends GatewayFields {
    * until the submission carrying it resolves (AII-FR-53).
    */
   accessToken: string;
+  /** Mistral Vibe's API key (AII-FR-BZYD). Held as `oauthToken` is held (AII-FR-53). */
+  apiKey: string;
 }
 
 /**
@@ -71,25 +73,33 @@ export function codexTokenOpen(i: AgenticIntegration, draft: AgenticDraft): bool
  * empty field is not an error: it means "keep the stored token". Quotes none of
  * the value, for the reason `oauthTokenValidation` gives.
  */
-export function accessTokenValidation(value: string): string {
+export function accessTokenValidation(value: string, name = "access token"): string {
   const token = value.trim();
   if (token === "" || isValidCodexAccessToken(token)) return "";
   if (new TextEncoder().encode(token).length > CODEX_ACCESS_TOKEN_MAX_BYTES) {
-    return `An access token is at most ${CODEX_ACCESS_TOKEN_MAX_BYTES} bytes.`;
+    return `An ${name} is at most ${CODEX_ACCESS_TOKEN_MAX_BYTES} bytes.`;
   }
-  return "An access token holds no spaces, line breaks, or control characters.";
+  return `An ${name} holds no spaces, line breaks, or control characters.`;
+}
+
+/** AII-FR-BZYD: does this tab render the API key row? Mistral Vibe alone. */
+export function isApiKeyTab(i: AgenticIntegration): boolean {
+  return i.vendor === "mistral_vibe";
+}
+
+/** Whether a typed token, or the stored one where none is typed, can be used. */
+function hasUsableToken(i: AgenticIntegration, typed: string): boolean {
+  return typed.trim() === "" ? i.keyState === "set" : isValidCodexAccessToken(typed);
 }
 
 /**
  * AII-FR-49: does this tab render an OAuth token field?
  *
- * Read off the record rather than compared against a vendor id, so the rule is
- * "the vendor says it needs a credential" rather than "the vendor is called
- * Claude Code" — which is the same fact the backend derives its own behaviour
- * from (AIC-FR-26), and keeps the two from drifting apart.
+ * Read off the record: the vendor needs a credential, and that credential is no
+ * API key (AIC-FR-25).
  */
 export function rendersOauthTokenField(i: AgenticIntegration): boolean {
-  return i.keyRequired;
+  return i.keyRequired && !isApiKeyTab(i);
 }
 
 /**
@@ -124,11 +134,9 @@ export function canVerifyAgentic(
   // AII-FR-NXAV: the Access token sub-tab needs a valid typed token or a
   // stored one. The Login folder sub-tab has nothing extra to satisfy.
   if (isCodexTab(i)) {
-    if (draft.codexAuthMode !== "access_token") return true;
-    const typed = draft.accessToken.trim();
-    if (typed !== "") return isValidCodexAccessToken(typed);
-    return i.keyState === "set";
+    return draft.codexAuthMode !== "access_token" || hasUsableToken(i, draft.accessToken);
   }
+  if (isApiKeyTab(i)) return hasUsableToken(i, draft.apiKey);
   if (!rendersOauthTokenField(i)) return true;
   // AII-FR-51 / AII-FR-HOKG: an environment line the backend would refuse
   // leaves the configuration incomplete in either sub-tab.
@@ -141,7 +149,7 @@ export function canVerifyAgentic(
 
 /**
  * AII-FR-22 / AII-FR-IUUM / AII-FR-EJMG: has the open candidate moved away from
- * what last verified? Only the Claude Code tab has more to compare than a path.
+ * what last verified? A tab with a credential has more to compare than a path.
  */
 export function claudeDraftEdited(
   i: AgenticIntegration,
@@ -153,6 +161,7 @@ export function claudeDraftEdited(
     if (draft.codexAuthMode !== storedCodexMode(i)) return true;
     return draft.codexAuthMode === "access_token" && draft.accessToken.trim() !== "";
   }
+  if (isApiKeyTab(i)) return draft.apiKey.trim() !== "";
   if (!rendersOauthTokenField(i)) return false;
   const storedMode: ClaudeAuthMode = i.authMode ?? "subscription";
   if (draft.authMode !== storedMode) return true;
@@ -178,6 +187,7 @@ export function draftForIntegration(i: AgenticIntegration): AgenticDraft {
     envText: envTextOf(i.envVars),
     codexAuthMode: storedCodexMode(i),
     accessToken: "",
+    apiKey: "",
   };
 }
 
@@ -252,12 +262,14 @@ export function agenticStatus(
     };
   }
   if (integration.state === "key_unavailable") {
+    // A gateway record returns above, so its token is none of these (AIC-FR-15).
+    const credential = isCodexTab(integration)
+      ? "access token"
+      : isApiKeyTab(integration)
+        ? "API key"
+        : "OAuth token";
     return {
-      // A gateway record returns above, so only the OAuth token, or Codex's
-      // access token, is left here (AIC-FR-15).
-      text: isCodexTab(integration)
-        ? "The stored access token can no longer be read. Enter one and verify again."
-        : "The stored OAuth token can no longer be read. Enter one and verify again.",
+      text: `The stored ${credential} can no longer be read. Enter one and verify again.`,
       tone: "warn",
     };
   }
@@ -280,13 +292,15 @@ export function emptyDraft(): AgenticDraft {
     // AII-FR-26: a cleared Codex tab opens on its Login folder sub-tab.
     codexAuthMode: "login_folder",
     accessToken: "",
+    apiKey: "",
   };
 }
 
 /**
  * AIC-FR-26 / AIC-FR-UFNB / AIC-FR-SXVA: the configuration a CLI tab submits.
  *
- * OpenCode sends the path alone. Codex sends the path and the open sub-tab's
+ * OpenCode sends the path alone. Mistral Vibe sends the path, and an API key only
+ * when one was typed (AIC-FR-ZVLA). Codex sends the path and the open sub-tab's
  * mode, and an access token only when one was typed (AIC-FR-ISWS). Claude Code
  * sends the open sub-tab's
  * shape and no field of the other: a subscription sends a token only when one
@@ -321,6 +335,12 @@ export function cliConfigFor(
     } else {
       config.authMode = "login_folder";
     }
+    return config;
+  }
+  if (integration && isApiKeyTab(integration)) {
+    // AII-FR-MXZF: an empty field keeps the stored key.
+    const key = draft.apiKey.trim();
+    if (key !== "") config.apiKey = key;
     return config;
   }
   if (!integration || !rendersOauthTokenField(integration)) return config;

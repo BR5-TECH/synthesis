@@ -233,9 +233,10 @@ pub fn verify_integration_impl(
         // token keeps the hint describing it, because the hint describes what is
         // in the keychain rather than what this call carried.
         match supplied_token.as_deref() {
-            // AIC-FR-OFEO: a Codex access token keeps a hint only when it has
-            // eight or more characters, the rule a gateway token follows.
-            Some(token) if descriptor.holds_access_token() => {
+            // AIC-FR-OFEO / AIC-FR-NGOD: a Codex access token and an API key
+            // keep a hint only with eight or more characters, the rule a
+            // gateway token follows.
+            Some(token) if descriptor.holds_access_token() || descriptor.holds_api_key() => {
                 record.masked_hint = gateway_hint(token)
             }
             Some(token) => record.masked_hint = Some(mask_hint(token)),
@@ -443,8 +444,8 @@ pub fn set_active_impl(
 }
 
 /// AIC-FR-14: return a vendor to `unconfigured`, deleting the vault entry of
-/// every credential the vendor holds — both of Claude Code's tokens, or Codex's
-/// access token — as part of the same operation. The
+/// every credential the vendor holds — both of Claude Code's tokens, Codex's
+/// access token, or Mistral Vibe's API key — as part of the same operation. The
 /// record goes with it, so Codex returns to `login_folder`. Idempotent. A cleared vendor that was
 /// active leaves nothing active; a project override naming it is left recorded
 /// and stops resolving.
@@ -480,8 +481,8 @@ pub fn clear_integration_impl(
 /// AIC-FR-32: one migration candidate per vendor whose credential an earlier
 /// keyring layout stored.
 ///
-/// No candidate is supplied for Codex or OpenCode: no earlier layout stored
-/// the Codex access token, and OpenCode holds no credential here
+/// No candidate is supplied for Codex, Mistral Vibe, or OpenCode: no earlier
+/// layout stored the Codex access token or the API key, and OpenCode holds no credential here
 /// (`ASV-application-secret-vault.md` ASV-FR-20). For every other vendor that
 /// holds one a candidate is supplied whether
 /// or not the vault already holds that credential, because which credentials

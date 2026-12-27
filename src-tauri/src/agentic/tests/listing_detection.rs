@@ -5,14 +5,14 @@ use super::*;
 // -- AIC-FR-01, AIC-FR-02 ---------------------------------------------------------
 
 #[test]
-fn aic_ts01_a_fresh_machine_lists_three_cli_records() {
+fn aic_ts01_a_fresh_machine_lists_one_record_per_cli() {
     let h =
         harness(FakeFs::with_executable(&[]), Arc::new(FakeRunner::default()), FakeKeychain::new());
     let list = list_integrations_impl(&h.store, &h.ai).unwrap();
-    assert_eq!(list.len(), 3);
+    assert_eq!(list.len(), 4);
     assert_eq!(
         list.iter().map(|i| i.vendor.as_str()).collect::<Vec<_>>(),
-        vec!["claude_code", "codex", "opencode"],
+        vec!["claude_code", "codex", "mistral_vibe", "opencode"],
         "a stable order"
     );
     for i in &list {

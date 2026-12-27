@@ -667,6 +667,7 @@ fn real_codex_calls_the_served_tool() {
         result_contract: None,
         milestone_reminder: false,
         served_tools_url: Some(&url),
+        served_tools_digest: None,
         served_tool_timeout_ms: None,
     });
     let workdir = tempfile::tempdir().expect("a directory");

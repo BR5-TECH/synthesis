@@ -253,6 +253,11 @@ export interface AgenticVerifyConfig {
    * the author typed a new token; absent keeps the stored one.
    */
   accessToken?: string | null;
+  /**
+   * Mistral Vibe only (AIC-FR-ZVLA). Present when the author typed a new API key;
+   * absent keeps the stored one.
+   */
+  apiKey?: string | null;
   gatewayBaseUrl?: string | null;
   gatewayTokenVar?: string | null;
   /** Present when the author typed a new token; absent keeps the stored one (AIC-FR-IOWS). */

@@ -262,7 +262,7 @@ impl crate::graduation::driver::scripted::TurnScript for ExecutorDispatch {
                 devcontainer: None,
             };
             let execution = self.executor.execute_resolved(app, &context, request_of(turn)).await?;
-            Ok(report_of("codex", execution))
+            Ok(report_of(execution))
         })
     }
 

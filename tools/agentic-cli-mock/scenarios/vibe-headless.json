@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "expected": {
+    "required_args": [
+      { "name": "headless", "value": "--auto-approve" },
+      { "name": "output", "value": "streaming" }
+    ],
+    "stdin": "run the suite"
+  },
+  "response": {
+    "stdout": "{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"3 passed\"}]}\n",
+    "stderr": "",
+    "exit_code": 0,
+    "delay_ms": 0
+  }
+}

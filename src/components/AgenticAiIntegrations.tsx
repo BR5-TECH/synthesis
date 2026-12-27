@@ -38,11 +38,13 @@ import {
   cliConfigFor,
   draftForIntegration,
   emptyDraft,
+  isApiKeyTab,
   isCodexTab,
   rendersOauthTokenField,
   type AgenticDraft,
 } from "./agenticDraft";
 import { isAgenticVendorImplemented } from "./agenticImplemented";
+import { MistralVibeKeyRow } from "./MistralVibeKeyRow";
 import { ToBeImplementedNotice } from "./ToBeImplementedNotice";
 import { ProtocolBackends } from "./ProtocolBackends";
 
@@ -366,14 +368,16 @@ export function AgenticAiIntegrations() {
   const codex = current ? isCodexTab(current) : false;
   /** AII-FR-XXSQ: Verify sits on the access token row while it is open. */
   const codexTokenRow = codex && draft.codexAuthMode === "access_token";
+  /** AII-FR-BZYD: Verify sits on the API key row of the Mistral Vibe tab. */
+  const apiKeyRow = current ? isApiKeyTab(current) : false;
   /** AII-FR-24 / AII-FR-BMGM: the levels the default effort selector offers. */
   const defaultEfforts = current
     ? offeredEfforts(current, effectiveModel(current, null))
     : [];
-  const codexVerifyButton = current && (
+  const guardedVerifyButton = current && (
     <button
       className="btn btn--default btn--sm"
-      // AII-FR-NXAV: unavailable until the open sub-tab can produce a complete
+      // AII-FR-NXAV / AII-FR-MXZF: unavailable until the tab can produce a complete
       // configuration.
       disabled={
         vendorBusy === "verifying" ||
@@ -508,7 +512,7 @@ export function AgenticAiIntegrations() {
               {!(hasTokenField && draft.authMode === "custom_gateway") && (
                 <div
                   className="picker-field"
-                  style={{ marginBottom: hasTokenField || codexTokenRow ? 10 : 4 }}
+                  style={{ marginBottom: hasTokenField || codexTokenRow || apiKeyRow ? 10 : 4 }}
                 >
                   <label
                     className="picker-field__label"
@@ -545,8 +549,8 @@ export function AgenticAiIntegrations() {
                         one act rather than two. */}
                     {/* AII-FR-RNSO: Codex's Login folder sub-tab keeps Verify
                         on the binary row. */}
-                    {codex && !codexTokenRow && codexVerifyButton}
-                    {!hasTokenField && !codex && (
+                    {codex && !codexTokenRow && guardedVerifyButton}
+                    {!hasTokenField && !codex && !apiKeyRow && (
                       <button
                         className="btn btn--default btn--sm"
                         disabled={
@@ -569,7 +573,15 @@ export function AgenticAiIntegrations() {
                   integration={current}
                   draft={draft}
                   onEdit={(patch) => onEditDraft(current.vendor, patch)}
-                  verifyButton={codexVerifyButton}
+                  verifyButton={guardedVerifyButton}
+                />
+              )}
+              {apiKeyRow && (
+                <MistralVibeKeyRow
+                  integration={current}
+                  draft={draft}
+                  onEdit={(patch) => onEditDraft(current.vendor, patch)}
+                  verifyButton={guardedVerifyButton}
                 />
               )}
 
@@ -729,7 +741,9 @@ export function AgenticAiIntegrations() {
                   ? "Point Synthesis at its binary, give it an OAuth token or a gateway, and verify to use this integration."
                   : codex
                     ? "Point Synthesis at its binary, use the login folder or give it an access token, and verify to use this integration."
-                    : "Point Synthesis at its binary and verify it to use this integration."}
+                    : apiKeyRow
+                      ? "Point Synthesis at its binary, give it an API key, and verify to use this integration."
+                      : "Point Synthesis at its binary and verify it to use this integration."}
               </div>
             )}
           </fieldset>

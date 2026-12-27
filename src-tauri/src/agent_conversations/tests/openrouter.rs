@@ -200,6 +200,8 @@ fn the_bridge_carries_a_whole_exchange_in_order_with_its_ids_intact() {
     let calls = carried[2].tool_calls.as_ref().expect("the reply's calls");
     assert_eq!(calls.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), vec!["call-0", "call-1"],);
     assert_eq!(calls[1].function.name, "read_file");
+    // Some providers behind this one refuse a call with no number.
+    assert_eq!(calls.iter().map(|c| c.index).collect::<Vec<_>>(), [Some(0), Some(1)]);
     assert_eq!(carried[3].tool_call_id.as_deref(), Some("call-0"));
     assert_eq!(carried[4].tool_call_id.as_deref(), Some("call-1"));
     assert_eq!(content_text(&carried[3]), "SKILLS");
@@ -552,8 +554,10 @@ fn an_exchange_with_no_preamble_marks_the_input_rather_than_the_wrong_message() 
 #[test]
 fn the_bridge_round_trips_a_tool_calls_arguments_through_the_sdks_json_string() {
     let arguments = serde_json::json!({ "path": "a.md", "offset": 3, "limit": 10 });
-    let out =
-        openrouter_bridge::tool_call_out(&rig_tool_call("call-0", "read_file", arguments.clone()));
+    let out = openrouter_bridge::tool_call_out(
+        &rig_tool_call("call-0", "read_file", arguments.clone()),
+        0,
+    );
     assert_eq!(out.id, "call-0");
     assert_eq!(out.function.name, "read_file");
 

@@ -195,19 +195,19 @@ fn make_calls<R: tauri::Runtime>(
 ) -> Calls {
     let turns = app.project_store::<TurnRegistry>();
     let mut done = Calls { outcome: DreamOutcome::Failed, calls: 0, input_tokens: 0, end: None };
-    let failed = |class: &str| {
+    let failed = |class: &str, status: Option<u16>| {
         logging::log_warn(
             app,
             turns.buffer(),
             &[Domain::Ai],
             "a call of a dream failed",
-            log_fields! { "dreamId" => dream_id, "failure" => class },
+            log_fields! { "dreamId" => dream_id, "failure" => class, "status" => status },
         );
     };
     let BackgroundModel { agent, endpoint } = match background_model(app) {
         Ok(model) => model,
         Err(reason) => {
-            failed(&reason);
+            failed(&reason, None);
             return done;
         }
     };
@@ -228,18 +228,18 @@ fn make_calls<R: tauri::Runtime>(
         if last {
             exchange.push(rig::completion::Message::user(LAST_CALL));
         }
-        // The class of a failure, and whether the call can be made again.
+        // A failure is logged, and gives whether the call can be made again.
         let call = || {
             let made = turns.seam.complete(&request, &exchange, &endpoint, CALL_LIMIT);
-            made.map_err(|failure| (failure.class, is_recoverable(failure.failure)))
+            made.map_err(|failure| {
+                failed(failure.class, failure.status);
+                is_recoverable(failure.failure)
+            })
         };
         // One lost connection must not end the work.
-        let reply = call().or_else(|(class, again)| {
-            failed(class);
-            match again && !stop.load(Ordering::SeqCst) {
-                true => call().inspect_err(|(class, _)| failed(class)),
-                false => Err((class, again)),
-            }
+        let reply = call().or_else(|again| match again && !stop.load(Ordering::SeqCst) {
+            true => call(),
+            false => Err(again),
         });
         let Ok(reply) = reply else {
             let stopped = stop.load(Ordering::SeqCst);

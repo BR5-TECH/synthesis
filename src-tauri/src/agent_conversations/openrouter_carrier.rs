@@ -475,7 +475,9 @@ pub(super) mod openrouter_bridge {
                     for part in turn.content.iter() {
                         match part {
                             AssistantContent::Text(t) => text.push_str(&t.text),
-                            AssistantContent::ToolCall(call) => calls.push(tool_call_out(call)),
+                            AssistantContent::ToolCall(call) => {
+                                calls.push(tool_call_out(call, calls.len() as u32))
+                            }
                             _ => {}
                         }
                     }
@@ -585,12 +587,16 @@ pub(super) mod openrouter_bridge {
     /// what the provider sent in the first place.
     pub(in crate::agent_conversations) fn tool_call_out(
         call: &ToolCall,
+        index: u32,
     ) -> openrouter_rs::types::ToolCall {
-        openrouter_rs::types::ToolCall::new(
+        // Mistral refuses a request whose tool call has no number.
+        let mut out = openrouter_rs::types::ToolCall::new(
             call.id.to_string(),
             call.function.name.to_string(),
             call.function.arguments_value().to_string(),
-        )
+        );
+        out.index = Some(index);
+        out
     }
 
     /// A call the model just asked for, in `rig`'s shape so the loop handles

@@ -18,6 +18,8 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import { batchDecisionRequest } from "../../../state/batchDecision";
 import { EditSessionStore } from "../../../state/editSessions";
+import { configureFactoryShell, type FactoryShellRoutes } from "../../../state/factoryTabs";
+import { clearQuestionSets } from "../../../state/questionSets";
 import { dashboardBackend, refuse, THREAD_ID, type DashboardBackend } from "../../../test/dashboardFixtures";
 import { factoryState, hldIndex, inboxItem, item, plan, spend } from "../../../test/factoryFixtures";
 import type { GoPreview, InboxItem, MergeState } from "../../../types";
@@ -124,6 +126,52 @@ describe("the merge card", () => {
   });
 });
 
+describe("the card of a request from outside", () => {
+  const SET = {
+    setId: "s1",
+    discussionId: "rq-1",
+    askedBy: { kind: "agent", agentId: "gerald", handle: "Gerald" },
+    askedAt: "2026-12-27T09:00:00Z",
+    questions: [{ position: 1, text: "Only for email?", options: [{ position: 1, value: "Yes" }, { position: 2, value: "No" }] }],
+  };
+  const asks = inboxItem("request_question:r1", "request_question", {
+    title: "Send one alert",
+    from: "claude",
+    request: { id: "r1", discussionId: "rq-1", questions: 1 },
+  });
+  beforeEach(() => {
+    clearQuestionSets();
+    backend.answers.read_discussion_question_set = SET;
+  });
+
+  it("DCC-FR-XHZO: it names the sender, takes the answers for the thread of the request, and opens its tab", async () => {
+    const openTab = vi.fn();
+    configureFactoryShell({ openTab } as unknown as FactoryShellRoutes);
+    backend.answers.submit_discussion_question_answers = refuse("write_failed", "write_failed");
+    show(asks);
+    const card = screen.getByTestId("card-request");
+    expect(card).toHaveTextContent("Questions about Send one alert");
+    expect(card).toHaveTextContent("Fromclaude");
+    await userEvent.click(await within(card).findByRole("radio", { name: /No/ }));
+    await press(/^Submit/);
+    await waitFor(() =>
+      expect(backend.calls("submit_discussion_question_answers")).toEqual([
+        { discussionId: "rq-1", setId: "s1", answers: [expect.objectContaining({ questionPosition: 1, optionPosition: 2 })] },
+      ]),
+    );
+    await press("Open the request");
+    expect(openTab).toHaveBeenCalledWith({ kind: "request", requestId: "r1" }, "Send one alert");
+    configureFactoryShell(null);
+  });
+
+  it("DCC-FR-WDHZ: when the sender answers first, the card folds", () => {
+    const { rerender } = show(asks);
+    host = { ...host, inbox: [] };
+    rerender(<DecisionCard inboxId={asks.id} title={asks.title} commentId={COMMENT} host={host} />);
+    expect(screen.getByTestId("card-closed")).toHaveTextContent("Send one alert");
+  });
+});
+
 describe("the card of a run", () => {
   const RUN = { id: "r4", state: "awaiting_author", commits: [], followUps: [] };
 
@@ -206,13 +254,14 @@ describe("the card of a Go", () => {
     });
   const go = inboxItem("i5", "go", { title: "Refunds", itemId: "f2", go: { scope: { kind: "feature", itemId: "f2" }, approves: ["t3"], starts: [], withoutTask: 0 } as never });
 
-  it("DCC-FR-GZUK, DCC-FR-TEVZ: Go passes what the preview showed", async () => {
+  it("DCC-FR-GZUK, DCC-FR-TEVZ, DCC-FR-OGOR: Go passes what the preview showed, and the card names who asked for the work", async () => {
     backend.answers.preview_factory_go = preview();
     backend.answers.load_factory_spend = spend({ money: 41.2, limit: { money: 50, tokens: null } });
     backend.answers.go_factory = { complete: true };
-    show(go);
+    show({ ...go, from: "claude" });
     await screen.findByTestId("card-go");
     const card = screen.getByTestId("card-go");
+    expect(card).toHaveTextContent("Fromclaude");
     expect(card).toHaveTextContent("Approves 1 change request, starts 1 now.");
     expect(card).toHaveTextContent("Beta spent $41.20 of $50.00, which is near its limit.");
     await press("Refund API");

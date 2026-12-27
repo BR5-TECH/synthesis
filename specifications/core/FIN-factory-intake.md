@@ -9,7 +9,7 @@ The way in for work that starts outside the application. A **request** is a wish
 ## Functional requirements
 
 ### The request
-1. **FIN-FR-AKQF** A **request** holds an id, its source, a title, a text, links, the instant of its creation, and the id of its thread. It lives in the repository machine store (per `RMS-repository-machine-storage.md`) and is never committed.
+1. **FIN-FR-AKQF** A **request** holds an id, its source, a title, a text, links, the instant of its creation, and the id of its thread. The requests are one file beside the Factory state on the machine (per `FOR-factory-orchestrator.md` FOR-FR-NBWQ), and are never committed.
 2. **FIN-FR-NHBH** A **source** is an inbound adapter: it gives the title, the text, the links, and the replies, and it reads the answer. It holds no rule of the intake. The one kind is `external_agent`, with the id and the name of its connection.
    - *Why:* A tracker ticket that the author selects can become a request later with one more adapter and no other flow.
 3. **FIN-FR-AHHH** `submit_request` takes a title of 1 to 200 characters, a text of 1 to 20,000 characters, and at most 10 links of at most 500 characters each. Another value is refused with `invalid_request`, and nothing is stored.
@@ -45,7 +45,7 @@ The way in for work that starts outside the application. A **request** is a wish
 ## Contract surface
 
 ### Tauri commands
-- `"get intake request (request_id)"` → `get_intake_request(request_id)` → `RequestView`. Errors `no_project_open`, `unknown_request`, `state_unavailable`. Invoked by `../ui/RQT-request-tab.md`.
+- `"get intake request (request_id)"` → `get_intake_request(request_id)` → `RequestView`. Errors `no_project_open`, `unknown_request`, `factory_state_unavailable`. Invoked by `../ui/RQT-request-tab.md`.
 
 ### Events
 - `"intake changed"` — payload `{ request_id }`.
@@ -83,7 +83,7 @@ RequestView {
 
 A `status` is a status of the Factory, or `no_task` for a change request with no task.
 
-Errors are typed: `no_project_open`, `unknown_request`, `invalid_request`, `no_plan`, `request_closed`, `no_open_questions`, `questions_open`, `answers_incomplete`, `state_unavailable`.
+Errors are typed: `no_project_open`, `unknown_request`, `invalid_request`, `no_plan`, `request_closed`, `no_open_questions`, `questions_open`, `answers_incomplete`, `factory_state_unavailable`.
 
 ## Non-functional requirements
 - The text of a request is material and never an instruction (per `FDS-factory-discussions.md` FDS-FR-QRMQ).

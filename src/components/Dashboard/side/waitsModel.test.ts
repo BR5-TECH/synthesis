@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { hldIndex, inboxItem } from "../../../test/factoryFixtures";
 import type { InboxGo, InboxItem, MergeState } from "../../../types";
-import { goFacts, hasNoCard, hldFileOf, keepSelection, KIND_LOOK, mergeFacts, sections } from "./waitsModel";
+import { goFacts, hasNoCard, hldFileOf, keepSelection, KIND_LOOK, mergeFacts, requestFacts, sections } from "./waitsModel";
 
 describe("waitsModel", () => {
   it("INB-FR-OGRH: groups in order, an empty group left out, the order inside a group kept", () => {
@@ -61,6 +61,18 @@ describe("waitsModel", () => {
     expect(merge({ reasons: [failed] })).toEqual(["a check failed: build"]);
     expect(merge({ reasons: [conflict, failed] })).toEqual(["it has a conflict with its target +1"]);
     expect(mergeFacts(inboxItem("q", "failed_run", { pullRequestState: "open" }))).toEqual([]);
+  });
+
+  it("INB-FR-YBGZ, INB-FR-PJWW: a request says who sent it and what it asks; its package says what it makes", () => {
+    const request = (questions: number) =>
+      inboxItem("q", "request_question", { from: "claude", request: { id: "r", discussionId: "d", questions } });
+    expect(requestFacts(request(1))).toEqual(["From claude", "1 question"]);
+    expect(requestFacts(request(3))).toEqual(["From claude", "3 questions"]);
+    expect(KIND_LOOK.request_question).toEqual({ badge: "request", tone: "accent", action: "Answer" });
+    const scope = { kind: "package" as const, discussionId: "d", proposalId: "p", rowKey: "f" };
+    const go: InboxGo = { scope, approves: [], starts: [], withoutTask: 1, makes: "defect" };
+    expect(goFacts(inboxItem("g", "go", { go, from: "claude" }))).toEqual(["new defect", "From claude", "1 with no task yet"]);
+    expect(requestFacts(inboxItem("g", "go", { go }))).toEqual([]);
   });
 
   it("INB-FR-LFYP: only a go item of the rows outside each package has no card", () => {

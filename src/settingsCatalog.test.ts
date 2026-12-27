@@ -107,7 +107,7 @@ describe("the settings catalog", () => {
     [
       "EXU-FR-JUZX",
       "project/external-agents",
-      "Connect an agent outside Synthesis, such as Claude Code, to this project. It can read the project and propose changes. You decide each proposal in Synthesis.",
+      "Connect an agent outside Synthesis, such as Claude Code, to this project. It can send requests for new work, answer questions about them, and read the brief. You give each Go in Synthesis.",
     ],
     [
       "AII-FR-54",

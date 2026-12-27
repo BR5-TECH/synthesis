@@ -25,6 +25,7 @@
  * (`mock-change-set.ts`), and `?factoryNextGate` sets the level `next_gate`.
  */
 
+import { intakeInbox } from "./mock-intake";
 import { briefInvoke } from "./mock-factory-brief";
 import { acceptedRows, goInvoke, goRows, mergeOf, recommendedRows } from "./mock-factory-go";
 import { deliveryIsGithub } from "./mock-delivery";
@@ -659,8 +660,13 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       fire("hld-index-changed", {});
       return structuredClone(settings);
     }
-    case "list_factory_inbox":
-      return inbox();
+    case "list_factory_inbox": {
+      // FIN: the rows of a request from outside stand before the goes.
+      const rows = inbox();
+      const at = rows.findIndex((r) => r.group !== "blocks_work");
+      rows.splice(at < 0 ? rows.length : at, 0, ...intakeInbox());
+      return rows;
+    }
     case "load_factory_spend":
       return spend(a.scope);
     case "set_factory_limit":

@@ -2,7 +2,7 @@
  * The shapes of a Go (`FOR-factory-orchestrator.md` FOR-FR-UBZD to
  * FOR-FR-RJSG).
  */
-import type { FactoryLevel, FactoryState, MergeRule } from "./factory";
+import type { FactoryLevel, FactoryState, MergeRule, PackageKind } from "./factory";
 import type { RowEdits } from "./mapPlan";
 
 /** FOR-FR-UBZD: what a Go covers. */
@@ -45,6 +45,8 @@ export type GoLeftOutReason = "shelved" | "no_change_request" | "delivered_outsi
 
 /** FOR contract surface: `GoPreview`. */
 export interface GoPreview {
+  /** MPR-FR-SDHR: what a package makes. Null for another scope, and absent from an older backend. */
+  makes?: PackageKind | null;
   scope: GoScope;
   planRevision: string;
   seen: GoSeen[];

@@ -16,6 +16,7 @@ import { FocusProposalCard } from "../../Factory/floor/FocusProposalCard";
 import { QueueProposalCard } from "../../Factory/floor/QueueProposalCard";
 import { hldFileOf } from "../side/waitsModel";
 import { DecidedCard, FoldedCard } from "./CardParts";
+import { RequestCard } from "./RequestCard";
 import { EditsCard } from "./EditsCard";
 import { FailedCard, FollowUpCard, GoCard, LimitCard, MergeCard, QuestionCard, type WorkCardProps } from "./FactoryCards";
 
@@ -47,6 +48,7 @@ export interface CardHost {
 /** The decisions that take an inbox item of each kind away. */
 const DECIDES: Partial<Record<string, readonly DecisionEntry["kind"][]>> = {
   run_question: ["answer", "discard"],
+  request_question: ["answer"],
   failed_run: ["restart", "send_back", "discard"],
   cost_gate: ["limit", "resume"],
   go: ["go", "approve"],
@@ -135,6 +137,8 @@ export function DecisionCard({
       return <LimitCard {...props} onLimit={host.onLimit} />;
     case "go":
       return item.go ? <GoCard {...props} /> : <FoldedCard word="Waits" tone="quiet" text={item.title} />;
+    case "request_question":
+      return <RequestCard {...props} />;
     case "merge":
       return <MergeCard {...props} />;
     case "follow_up":

@@ -312,6 +312,7 @@ export type InboxKind =
   | "run_question"
   | "failed_run"
   | "cost_gate"
+  | "request_question"
   | "go"
   | "hld_hunk"
   | "queue_proposal"
@@ -339,7 +340,12 @@ export interface InboxGo {
   starts: string[];
   /** The count of the change requests with no task. */
   withoutTask: number;
+  /** DIB-FR-LREH: what a package makes. Null for work of the plan, and absent from an older backend. */
+  makes?: PackageKind | null;
 }
+
+/** MPR-FR-SDHR: what a package makes. */
+export type PackageKind = "feature" | "defect";
 
 /** DIB-FR-EEKX: the result of one accepted recommendation. */
 export interface AcceptedRecommendation {
@@ -360,6 +366,10 @@ export interface InboxItem {
   runId: string | null;
   /** DIB-FR-PGHP: a follow-up names its id here. */
   proposalRef: { kind: "plan" | "prompt" | "queue" | "focus" | "follow_up"; id: string } | null;
+  /** DIB-FR-HYGC, DIB-FR-LREH: the name of the source of a request from outside. */
+  from?: string | null;
+  /** DIB-FR-HYGC: on a request question alone. */
+  request?: { id: string; discussionId: string; questions: number };
   askedBy: string | null;
   waitingCount: number;
   since: string;
@@ -521,7 +531,8 @@ export type FactorySurface =
   | "run"
   | "failure"
   | "merge"
-  | "reconcile";
+  | "reconcile"
+  | "intake";
 
 /** FDS contract surface: `FactoryTarget`, the `factory` kind of a discussion target. */
 export interface FactoryDiscussionTarget {
@@ -560,7 +571,9 @@ export type FactoryTabTarget =
   /** MGD-merge-decision.md: the merge of one task. */
   | { kind: "merge"; itemId: string }
   /** RCT-reconcile-tab.md: the one Reconcile tab. */
-  | { kind: "reconcile" };
+  | { kind: "reconcile" }
+  /** RQT-request-tab.md: one request from outside. */
+  | { kind: "request"; requestId: string };
 
 /** CMS-FR-WRGQ: the `run_start_proposal` attachment of an agent's comment. */
 /** CMS-FR-LHGM: the inbox items that the agent shows as decision cards. */

@@ -188,7 +188,7 @@ export function ExternalAgentDialog({
                 onChange={(event) => setName(event.target.value)}
               />
               <span id="external-agent-hint" className="external-agent-dialog__hint">
-                The name of the agent in your discussions.
+                Requests from this agent show this name.
               </span>
             </div>
             {problem && (

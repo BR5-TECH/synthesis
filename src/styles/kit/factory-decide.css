@@ -153,3 +153,18 @@
 .fac-rct__effect { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-2); }
 .fac-rct__items { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-1); }
 .fac-rct__item { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-ui-sm); }
+
+/* RQT-FR-KUGF: a request is a page to read. The text sets the measure, and the
+   facts around it stay quiet. */
+.fac-rqt { min-height: 0; min-width: 0; }
+.fac-rqt__doc { overflow: auto; }
+.fac-rqt__page { display: flex; flex-direction: column; gap: var(--sp-4); max-width: 76ch; padding: var(--sp-5) var(--sp-4); }
+.fac-rqt__title { margin: 0; font-size: var(--fs-ui-lg); font-weight: 600; line-height: 1.3; color: var(--fg-1); overflow-wrap: anywhere; }
+.fac-rqt__from { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.fac-rqt__text { overflow-wrap: anywhere; }
+.fac-rqt__part { display: flex; flex-direction: column; gap: var(--sp-2); }
+.fac-rqt__heading { margin: 0; font-size: var(--fs-ui-md); font-weight: 600; color: var(--fg-1); }
+.fac-rqt__list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-ui-md); color: var(--fg-2); overflow-wrap: anywhere; }
+.fac-rqt__row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--sp-3); }
+.fac-rqt__kind { min-width: 7em; color: var(--fg-3); }
+.fac-rqt__status { color: var(--fg-2); }

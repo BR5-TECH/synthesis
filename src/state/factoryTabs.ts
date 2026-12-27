@@ -57,6 +57,8 @@ export function factoryTabId(target: FactoryTabTarget): string {
       return `factory:merge:${target.itemId}`;
     case "reconcile":
       return "factory:reconcile";
+    case "request":
+      return `factory:request:${target.requestId}`;
   }
 }
 
@@ -76,6 +78,8 @@ export function factoryTabLabel(target: FactoryTabTarget): string {
       return "Merge";
     case "reconcile":
       return "Reconcile";
+    case "request":
+      return "Request";
   }
 }
 

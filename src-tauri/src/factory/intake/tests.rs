@@ -444,7 +444,7 @@ fn a_lost_turn_starts_again_one_time() {
     assert_eq!(w.started(), 3);
 }
 
-// FIN-FR-DWBO, FIN-FR-OEDH, FIN-FR-FBIO, FIN-FR-RPLJ, FIN-FR-GFYT: the source
+// FIN-FR-DWBO, FIN-FR-OEDH, FIN-FR-FBIO, FIN-FR-RPLJ, FIN-FR-GFYT, ITL-FR-XRVQ: the source
 // reads the questions, and answers all of them. Its answers carry its name. An
 // incomplete answer records nothing and names each question.
 #[test]

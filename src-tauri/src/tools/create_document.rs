@@ -15,6 +15,7 @@ use super::{
     bounded_argument, log_tool_refusal_with, log_tool_success, require_open_project, ToolRefusal,
 };
 use crate::agent_conversations::OwnedRoots;
+use crate::diagram_source::{broken_in_file, broken_lines};
 use crate::fs::{CreateMode, FsError, RootFs};
 use crate::log_fields;
 use crate::logging::{LogBuffer, BUFFER};
@@ -27,7 +28,7 @@ mod tests;
 pub const NAME: &str = "create_document";
 
 /// CDT-FR-QMZE: the fixed text the model reads.
-pub const DESCRIPTION: &str = "Create a new file of the project for a document, such as a high-level design, a guide, or a decision record. Use it when the author wants a document that does not exist yet. Give the text in `content` when you have it. Leave `content` out to create an empty file, and offer the text as edits after that. Pass `hld` as true for a high-level design file: a project can have one for the whole system, or one for each component. The path can be in any folder, and missing folders are made. It never changes a file that exists: for that one, offer edits. Your turn goes on after this call: tell the author the path, and what is still open in the text.";
+pub const DESCRIPTION: &str = "Create a new file of the project for a document, such as a high-level design, a guide, or a decision record. Use it when the author wants a document that does not exist yet. Give the text in `content` when you have it. Leave `content` out to create an empty file, and offer the text as edits after that. Load the `mermaid` or the `calm` skill before you write a diagram: a document with a diagram that does not draw is refused, with the error. Pass `hld` as true for a high-level design file: a project can have one for the whole system, or one for each component. The path can be in any folder, and missing folders are made. It never changes a file that exists: for that one, offer edits. Your turn goes on after this call: tell the author the path, and what is still open in the text.";
 
 const PATH_DESCRIPTION: &str =
     "The project-relative path of the new file, for example `docs/HLD.md` or `server/docs/HLD.md`.";
@@ -153,8 +154,17 @@ impl<R: tauri::Runtime> CreateDocumentTool<R> {
         if !is_document_path(path) {
             return Err(BAD_PATH);
         }
+        let content = args.content.as_deref().unwrap_or_default();
+        // CDT-FR-WWNK.
+        let broken = broken_in_file(path, content);
+        if !broken.is_empty() {
+            return Err(ToolRefusal::BrokenDiagram {
+                place: "document",
+                lines: broken_lines(&broken),
+            });
+        }
         let root = &self.roots.worktree;
-        write_new(root, path, args.content.as_deref().unwrap_or_default())?;
+        write_new(root, path, content)?;
         self.classify(path, args.hld).map_err(|()| {
             let _ = root.delete_under(root.path(), path, false);
             NOT_CREATED

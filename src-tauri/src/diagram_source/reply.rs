@@ -1,5 +1,6 @@
-//! The broken diagrams of a comment that an agent wrote
-//! (`CVL-conversation-loop.md` CVL-FR-KGDP, CVL-FR-EFYJ).
+//! The broken diagrams of a text that an agent wrote: a comment
+//! (`CVL-conversation-loop.md` CVL-FR-KGDP, CVL-FR-EFYJ) or a new document
+//! (`CDT-create-document-tool.md` CDT-FR-WWNK).
 
 use std::time::Instant;
 
@@ -37,24 +38,49 @@ pub fn broken_diagrams(body: &str) -> Vec<BrokenDiagram> {
                 DiagramKind::Calm => check_calm(&fence.source, true),
             }
             .err()?;
-            let reason = match fault {
-                // A fence that does not close takes the rest of the comment in.
-                _ if !fence.closed => "The fenced code block has no closing line.".to_string(),
-                SourceFault::NotMermaid(reason) | SourceFault::NotCalm(reason) => reason,
-                SourceFault::FenceInSource => {
-                    "A line of the source starts with a code fence.".to_string()
-                }
-            };
-            let first = fence.source.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
-            Some(BrokenDiagram {
-                at: index + 1,
-                of,
-                kind: fence.kind,
-                first_line: first.chars().take(FIRST_LINE_CHARS).collect(),
-                reason,
-            })
+            let mut broken = broken(fence.kind, &fence.source, fault, (index + 1, of));
+            // A fence that does not close takes the rest of the comment in.
+            if !fence.closed {
+                broken.reason = "The fenced code block has no closing line.".to_string();
+            }
+            Some(broken)
         })
         .collect()
+}
+
+fn broken(
+    kind: DiagramKind,
+    source: &str,
+    fault: SourceFault,
+    (at, of): (usize, usize),
+) -> BrokenDiagram {
+    let first = source.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    BrokenDiagram {
+        at,
+        of,
+        kind,
+        first_line: first.chars().take(FIRST_LINE_CHARS).collect(),
+        reason: match fault {
+            SourceFault::NotMermaid(reason) | SourceFault::NotCalm(reason) => reason,
+            SourceFault::FenceInSource => {
+                "A line of the source starts with a code fence.".to_string()
+            }
+        },
+    }
+}
+
+/// CDT-FR-WWNK: the broken diagrams of a new file with the text `content`: the
+/// fences of a Markdown file, and the whole text of an architecture file.
+pub fn broken_in_file(path: &str, content: &str) -> Vec<BrokenDiagram> {
+    let name = path.to_ascii_lowercase();
+    if name.ends_with(".md") || name.ends_with(".markdown") {
+        broken_diagrams(content)
+    } else if name.ends_with(".calm.json") && !content.is_empty() {
+        let fault = check_calm(content, false).err();
+        fault.map(|fault| broken(DiagramKind::Calm, content, fault, (1, 1))).into_iter().collect()
+    } else {
+        Vec::new()
+    }
 }
 
 /// CVL-FR-EFYJ: one line for each broken diagram.

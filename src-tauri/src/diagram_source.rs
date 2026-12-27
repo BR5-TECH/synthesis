@@ -21,7 +21,7 @@ use merman::{OperationControl, Renderer};
 mod calm;
 mod reply;
 
-pub use reply::{broken_diagrams, broken_lines, BrokenDiagram};
+pub use reply::{broken_diagrams, broken_in_file, broken_lines, BrokenDiagram};
 
 /// PDM-FR-HOQI: the largest source the tool parses, in bytes.
 pub const MAX_SOURCE_BYTES: usize = 256 * 1024;

@@ -50,7 +50,7 @@ $H run dream
 actl prompt @gerald "Suggest a name for the import command."
 ```
 
-**A dream merges and does not repeat.** Say one fact in two ways in two talks, then `$H run dream`. A second `$H run dream` must end with `nothing_new`.
+**A dream merges and does not repeat.** Say one fact in two ways in two talks, then `$H run dream`. A second `$H run dream` ends with `nothing_new`, or it changes nothing where the first one left an agenda.
 
 **The author stops a dream.** Start `$H run dream` in one shell and send a prompt in another one. The dream ends with the outcome `cancelled`, and its material comes again in the next dream.
 
@@ -63,7 +63,7 @@ $H run event "The run g-7 has no new step for 45 minutes."
 
 **He tells what happened while nobody was there.** Send an event, then ask `actl prompt @gerald "What did I miss?"`.
 
-**A long conversation stays cheap.** `RUN_FINISHED` has `usage`: `inputTokens`, the part `cachedInputTokens`, and `outputTokens`. Send 20 or more prompts and compare them. The part from the cache must grow with the conversation. A drop to zero in the middle means that something changed the start of the request.
+**A long conversation stays cheap.** `RUN_FINISHED` has `usage`: `inputTokens`, the part `cachedInputTokens`, and `outputTokens`. Send 20 or more prompts and compare them. The new part, which is `inputTokens` minus `cachedInputTokens`, must stay small from message to message. A cached part that drops and stays low means that something changes the start of each request. The first message after a restart or a change of the model has no cache.
 
 ```sh
 actl prompt @gerald "Next question …" --trace usage.jsonl >/dev/null

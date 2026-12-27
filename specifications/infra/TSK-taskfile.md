@@ -65,6 +65,8 @@ task uat:environment the ignored test of a real host     host/
                                                        context docker/agent-images/claude-code
 <repository portion of manifest image_ref>:<version>   docker/agent-images/codex/Dockerfile
                                                        context docker/agent-images/codex
+<repository portion of manifest image_ref>:<version>   docker/agent-images/mistral-vibe/Dockerfile
+                                                       context docker/agent-images/mistral-vibe
 synthesis-server:<version>                             server/Dockerfile
                                                        context server/
                                                        build arg SYNTHESIS_BUILD_VERSION=<version>

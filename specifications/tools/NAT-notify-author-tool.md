@@ -28,4 +28,4 @@ The description of `notify_author`: *"Tell the author something they must know t
 The input schema is the JSON schema of the arguments, with `additionalProperties: false`, the enum of `level`, and `maxLength` 2000 on `text`.
 
 ## Non-functional requirements
-- An agent sees the tool as `mcp__synthesis__notify_author` in Claude Code, and as the tool `notify_author` of the server `synthesis` in Codex.
+- An agent sees the tool as `mcp__synthesis__notify_author` in Claude Code, as the tool `notify_author` of the server `synthesis` in Codex, and as `mcp_synthesis.notify_author` in Mistral Vibe.

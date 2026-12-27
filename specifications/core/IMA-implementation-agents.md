@@ -24,13 +24,16 @@ An implementation agent is the agent that does one turn of a graduation run: the
 14. **IMA-FR-WQCP** `check_start(role, step)` answers if the agent can start the role, from stored state alone. It opens no connection and reads no credential value. The step `configuration` checks the settings of the agent, and the step `machine` checks what the agent needs on this machine. The refusal codes are those of `GSU-graduation-start.md`.
 15. **IMA-FR-JYFX** `check_tool` runs one fixed tool check in the environment of the agent. An adapter with no environment of its own answers `not_applicable`, and its turn goes on.
 16. **IMA-FR-EUHN** The graduation loop, the start checks of a run, the stream update turn, and the spend ledger name no adapter, no CLI vendor, and no place where an agent runs. A source check proves this.
-17. **IMA-FR-SARK** `CliAgent` is the port through which the CLI adapter reaches one CLI. Its adapters are Claude Code and Codex. Each one transcribes one protocol specification (per `../tools/EAC-execute-agent-cli.md` EAC-FR-11, EAC-FR-12).
+17. **IMA-FR-SARK** `CliAgent` is the port through which the CLI adapter reaches one CLI. Its adapters are Claude Code, Codex, and Mistral Vibe. Each one transcribes one protocol specification (per `../tools/EAC-execute-agent-cli.md` EAC-FR-11, EAC-FR-12, EAC-FR-MEEC).
 18. **IMA-FR-NZGV** One registry lists the `CliAgent` adapters. No launch step of the CLI adapter names a vendor. A source check proves this.
 19. **IMA-FR-TKLW** A `CliAgent` knows nothing of the place where it runs: Docker, a micro VM, a dev container, or a remote machine.
 20. **IMA-FR-FHPO** The facts of each vendor are its id, its display name, its executable, its known dev container Feature, and if the application can run it. Each module that lists vendors reads them from the registry. OpenCode has facts and cannot run.
 21. **IMA-FR-QXBE** A `CliAgent` must give its facts, its argument vector, and its reading of the answer. Each other function has a default, so a CLI with fewer abilities is a valid adapter.
 22. **IMA-FR-DVMR** A CLI that cannot resume a session answers a resume with `resume_unavailable` before launch. A CLI that cannot attach MCP tools gets no served tools, and its turn is not steerable.
 23. **IMA-FR-AGIC** A CLI that reads no activity from its output gives one `unrecognized` activity for each line. A CLI that reports no usage gives a null `usage`.
+24. **IMA-FR-YIDD** A `CliAgent` can give variables that depend on the turn, such as a configuration that its CLI takes from its environment alone. None of them holds a secret, and a record can carry each one.
+24. **IMA-FR-QKRJ** A `CliAgent` can name a report file that its CLI writes below the session directory. The adapter reads the usage and the failure message from the output of the CLI, from that report, or from both. The answer of a turn never comes from a report.
+24. **IMA-FR-OMUW** A `CliAgent` can declare the longest served tool call that its CLI holds open. A CLI that declares none holds a call for the time that the launch asks for.
 24. **IMA-FR-ULSJ** The launch credential of a CLI is an environment or a mount, and its form names no vendor.
 
 ## Contract surface
@@ -89,6 +92,9 @@ trait CliAgent {
   launch_files()                → LaunchFile[]
   effort_supported(effort)      → bool
   extra_environment(names)      → variables
+  request_environment(request)  → variables of one turn, none a secret
+  report_file(request)          → a path below the session directory | null
+  longest_served_call()         → milliseconds | null
   session_state(is_mount)       → { env, target } | null
   credential_mount_env()        → string | null
   resume_conflict(token, mode)  → { recorded, current } | null
@@ -97,7 +103,8 @@ trait CliAgent {
   final_event()                 → a test on a stdout line | null
   activity_filtered(line)       → activity
   call_parts(line)              → call parts | null
-  reported_session(output), reported_failure(output), reported_usage(output)
+  reported_session(output)
+  reported_failure(output, report), reported_usage(output, report)
 }
 ```
 

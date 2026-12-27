@@ -95,4 +95,4 @@ Item {
 
 ## Non-functional requirements
 - The largest snapshot that MLT-FR-WCYX, MLT-FR-MHVS, and MLT-FR-VJPU allow is below the bound of `EAC-execute-agent-cli.md` EAC-FR-ZNBD, also where every character of a title, of `now`, and of `plan_change` needs a JSON escape.
-- An agent sees the tools as `mcp__synthesis__update_milestones` and `mcp__synthesis__read_milestones` in Claude Code, and as the tools `update_milestones` and `read_milestones` of the server `synthesis` in Codex.
+- An agent sees the tools as `mcp__synthesis__update_milestones` and `mcp__synthesis__read_milestones` in Claude Code, as the tools `update_milestones` and `read_milestones` of the server `synthesis` in Codex, and as `mcp_synthesis.update_milestones` and `mcp_synthesis.read_milestones` in Mistral Vibe.

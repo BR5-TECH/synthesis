@@ -92,5 +92,5 @@ PullRequestDesk {                    // bound by the caller of the launch
 - `comment_on_pull_request` — *"Write a comment on the pull request of your branch."*
 
 ## Non-functional requirements
-- An agent sees each tool as `mcp__synthesis__<tool>` in Claude Code, and as a tool of the server `synthesis` in Codex.
+- An agent sees each tool as `mcp__synthesis__<tool>` in Claude Code, as a tool of the server `synthesis` in Codex, and as `mcp_synthesis.<tool>` in Mistral Vibe.
 - Each GitHub request has the time limits of the pull request operations of `../core/GTC-git.md`, and a push ends within 300 seconds.

@@ -18,6 +18,7 @@ import userEvent from "@testing-library/user-event";
 import { inTabOrder } from "./AiIntegrations";
 import { AI_ERRORS } from "../types";
 import {
+  AGENTIC_ALL,
   API_ALL,
   API_NAMES,
   BothLevels,
@@ -696,7 +697,7 @@ describe("the AI API level", () => {
     expect(await apiLevel().findByText(/✗ boom/)).toBeInTheDocument();
     // The other level is unaffected.
     const vendorStrip = await agenticLevel().findByRole("tablist", { name: "Agentic AI" });
-    await waitFor(() => expect(within(vendorStrip).getAllByRole("tab")).toHaveLength(3));
+    await waitFor(() => expect(within(vendorStrip).getAllByRole("tab")).toHaveLength(AGENTIC_ALL.length));
   });
 });
 

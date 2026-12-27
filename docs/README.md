@@ -197,7 +197,7 @@ The executor ([`specifications/tools/EAC-execute-agent-cli.md`](../specification
 is not a model tool. Only graduation runs and the semantic rebase of a stream
 update call it. It runs the image that
 the project names in `.synthesis/project.toml` of the `synthesis` branch, under
-`[dockerImages.<vendor>]`. It has no fallback image. It runs only the `claude_code` and `codex` vendors.
+`[dockerImages.<vendor>]`. It has no fallback image. It runs only the `claude_code`, `codex`, and `mistral_vibe` vendors.
 
 Owners: [`specifications/core/GRD-graduation.md`](../specifications/core/GRD-graduation.md),
 [`specifications/ai/GRL-graduation-loop.md`](../specifications/ai/GRL-graduation-loop.md),

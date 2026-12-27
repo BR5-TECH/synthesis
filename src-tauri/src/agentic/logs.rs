@@ -43,14 +43,19 @@ pub(super) fn log_verify_attempt<S: LogSink + Clone + Send + 'static>(
             //
             // AIC-FR-UFYH: Codex names its own modes, so the absent default
             // and the recognised spellings depend on the vendor.
-            "authMode" => match (vendor_descriptor(vendor).is_some_and(AgenticVendor::holds_access_token), config.auth_mode.as_deref()) {
-                (false, None) => "subscription",
-                (true, None) => "login_folder",
-                (false, Some(raw)) => AuthMode::parse(raw).map_or("unrecognised", |_| raw),
-                (true, Some(raw)) => CodexAuthMode::parse(raw).map_or("unrecognised", |m| m.as_str()),
+            "authMode" => match (vendor_descriptor(vendor).map(|d| d.credential), config.auth_mode.as_deref()) {
+                (Some(CredentialKind::ApiKey { .. }), None) => "api_key",
+                (Some(CredentialKind::CodexToken { .. }), None) => "login_folder",
+                (_, None) => "subscription",
+                (Some(CredentialKind::CodexToken { .. }), Some(raw)) => {
+                    CodexAuthMode::parse(raw).map_or("unrecognised", |m| m.as_str())
+                }
+                (_, Some(raw)) => AuthMode::parse(raw).map_or("unrecognised", |_| raw),
             },
-            // AIC-FR-20: whether a new access token came, never the token.
+            // AIC-FR-20: whether a new access token or a new API key came,
+            // never its value.
             "newAccessToken" => config.access_token.is_some(),
+            "newApiKey" => config.api_key.is_some(),
             "newGatewayToken" => config.gateway_token.is_some(),
             "envVars" => config.env_vars.as_ref().map_or(0, Vec::len),
         },

@@ -19,8 +19,10 @@ use tokio::time::Instant;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::agent_mcp::{ServedTools, ToolAnswer, ToolCall, TURN_ENDED};
+use crate::agent_mcp::{ServedTools, ToolAnswer, ToolCall, WaitingAnswer, TURN_ENDED};
 use crate::graduation::GraduationEscalationQuestion;
+use crate::log_fields;
+use crate::logging::{self, Domain, Unpublished, BUFFER};
 use crate::tools::escalate_to_user::{
     self, EscalateToUserArgs, ProposedResponseArgs, QuestionArgs,
 };
@@ -199,6 +201,10 @@ impl WaitClock {
 pub trait AuthorDesk: Send + Sync {
     /// PSS-FR-JFCB: how long an escalation call waits for the author.
     fn question_wait(&self) -> Duration;
+
+    /// EAC-FR-OPPF: the CLI of this turn holds no call longer than `longest`,
+    /// so no wait from now on is longer. A shorter question wait stays.
+    fn limit_question_wait(&self, longest: Duration);
 
     /// ESU-FR-JNMP / ESU-FR-MAWY: record a valid tool-form escalation and
     /// give the wait for its answer. `Err` holds the refusal text, and the
@@ -525,6 +531,35 @@ pub struct LaunchTools {
     pub milestones: Arc<MilestoneTools>,
     pub desk: Option<Arc<dyn AuthorDesk>>,
     pub pull_requests: Option<PullRequestTools>,
+    /// EAC-FR-OPPF: the longest call that the CLI of the launch holds open,
+    /// where it has a limit of its own.
+    pub longest_call: Option<Duration>,
+}
+
+/// EAC-FR-PAFB: how much earlier than the CLI cancels a call the answer comes.
+const SLOW_CALL_MARGIN: Duration = Duration::from_secs(5);
+
+/// EAC-FR-PAFB: the answer of a call whose work goes on.
+const WORK_GOES_ON: &str = "This work takes longer than your tool can wait. The application \
+continues it and completes it. Do not repeat the call at once. Read the state first: for a pull \
+request, with get_pull_request.";
+
+/// EAC-FR-PAFB: `wait`, or the refusal that says that the work goes on.
+fn within(wait: WaitingAnswer, longest: Option<Duration>) -> WaitingAnswer {
+    let Some(longest) = longest else { return wait };
+    let limit = longest.saturating_sub(SLOW_CALL_MARGIN);
+    Box::pin(async move {
+        tokio::time::timeout(limit, wait).await.unwrap_or_else(|_| {
+            logging::log_warn(
+                &Unpublished,
+                &BUFFER,
+                &[Domain::Ai, Domain::Backend],
+                "served tool call answered before its work ended",
+                log_fields! { "limit_s" => limit.as_secs() },
+            );
+            ToolAnswer::Refused(WORK_GOES_ON.to_string())
+        })
+    })
 }
 
 impl LaunchTools {
@@ -619,7 +654,10 @@ impl ServedTools for LaunchTools {
     }
 
     fn call(&self, name: &str, arguments: Value) -> Option<ToolCall> {
-        let call = self.answer_call(name, arguments)?;
+        let call = match self.answer_call(name, arguments)? {
+            ToolCall::Waiting(wait) => ToolCall::Waiting(within(wait, self.longest_call)),
+            ready => ready,
+        };
         // RAM-FR-QBZZ: every object answer says how many messages wait.
         let Some(desk) = self.desk.clone() else { return Some(call) };
         Some(match call {

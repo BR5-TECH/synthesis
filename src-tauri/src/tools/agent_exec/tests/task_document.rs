@@ -86,27 +86,22 @@ fn an_oversized_request_names_the_limit_it_exceeded() {
 /// own rules, and agrees with the schema the validating vendor is handed.
 #[test]
 fn every_vendor_is_told_the_response_contract_in_the_same_words() {
-    // Both vendors, and the same text: the vendor whose CLI validates the answer
+    // Every vendor, and the same text: the vendor whose CLI validates the answer
     // against a schema is not excused from being told, because a caller cannot
     // choose its vendor (EAC-FR-03) and a guarantee holding for one of them is
     // one nobody could rely on.
     let mut contracts = Vec::new();
-    for vendor in ["claude_code", "codex"] {
+    for vendor in cli_agents::runnable().map(|facts| facts.id) {
         let harness = harness_for(vendor);
-        let stdout = match vendor {
-            "codex" => codex_stdout(&envelope_json("success")),
-            _ => valid_claude_stdout(),
-        };
+        let stdout = stdout_for(vendor, &envelope_json("success"));
         let runtime = RecordingRuntime::replying(&stdout);
         run(&harness, runtime.clone(), task("go")).expect("runs");
         let (_, contract) = split_task_document(&runtime.only_run().stdin);
         contracts.push(contract);
     }
-    assert_eq!(
-        contracts[0], contracts[1],
-        "both vendors are told the same contract, byte for byte",
-    );
-    assert_eq!(contracts[0], *RESPONSE_CONTRACT);
+    for contract in &contracts {
+        assert_eq!(contract, &*RESPONSE_CONTRACT, "the same contract, byte for byte");
+    }
 
     // --- The words against the decoder ---------------------------------------
     //

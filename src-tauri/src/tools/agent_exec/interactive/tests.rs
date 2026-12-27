@@ -95,8 +95,8 @@ fn the_headless_vector_stays_without_a_terminal() {
     assert_eq!(interactive_run_args(&spec).len(), headless.len() + 1);
 }
 
-// EAC-FR-HTEB, EAC-FR-DQZP, EAC-FR-15: an agent CLI runs the image's
-// entrypoint with its executable name, and its credential goes by name alone.
+// EAC-FR-HTEB, EAC-FR-DQZP, EAC-FR-15: an agent CLI is the entrypoint of its image
+// and gets no argument, and its credential goes by name alone.
 #[test]
 fn an_agent_cli_passes_its_credential_by_name() {
     let mut composed = composed("/repo/wt");
@@ -109,7 +109,7 @@ fn an_agent_cli_passes_its_credential_by_name() {
     let spec = spec_for(&program, &composed);
     assert_eq!(spec.entrypoint, None);
     let args = interactive_run_args(&spec);
-    assert_eq!(args.last().map(String::as_str), Some("claude"));
+    assert_eq!(args.last(), Some(&spec.image), "nothing after the image");
     let env = args.iter().position(|a| a == "CLAUDE_CODE_OAUTH_TOKEN").expect("by name");
     assert_eq!(args[env - 1], "--env");
     assert!(!args.iter().any(|a| a.contains("very-secret-value")));
@@ -228,7 +228,7 @@ fn a_codex_terminal_gets_the_session_state_of_its_mode() {
         .any(|(n, v)| n == "CODEX_HOME" && v == "/home/agent/.codex"));
     assert_eq!(composed.env_names, ["CODEX_ACCESS_TOKEN"]);
     // EAC-FR-DQZP: no model and no effort reach an interactive vector.
-    assert_eq!(compose::program_args(&program).1, ["codex"]);
+    assert!(compose::program_args(&program).1.is_empty());
 
     let login = root.join("login");
     fs.create_dir(&login).unwrap();

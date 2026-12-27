@@ -42,7 +42,7 @@ cd tools/agentic-cli-mock && cargo clippy --locked --all-targets -- -D warnings 
 ## Invoke
 
 ```text
-agentic-cli-mock --tool <claude|codex|docker|docker+claude|docker+codex> \
+agentic-cli-mock --tool <claude|codex|vibe|docker|docker+claude|docker+codex|docker+vibe> \
                  --scenario <path-to-json> -- <tool arguments...>
 ```
 
@@ -126,9 +126,11 @@ says, and neither can waive the other:
 |---|---|
 | `claude` | `-p` |
 | `codex` | `exec` |
+| `vibe` | `--auto-approve` |
 | `docker` | `run` |
 | `docker+claude` | `run` and `-p` |
 | `docker+codex` | `run` and `exec` |
+| `docker+vibe` | `run` and `--auto-approve` |
 
 Every token an adapter lists must appear, at any position. Nothing else about
 the vector is constrained by the adapter.
@@ -136,8 +138,8 @@ the vector is constrained by the adapter.
 The composite entries exist because a container runtime with an entrypoint adds
 no process to stand in for: it passes everything after the image straight to the
 program it launches and forwards stdin to it. Replacing `docker` with this
-executable therefore replaces the vendor CLI too, and `docker+claude` /
-`docker+codex` are what validate both halves of that vector in one run. Use the
+executable therefore replaces the vendor CLI too, and `docker+claude`,
+`docker+codex`, and `docker+vibe` are what validate both halves of that vector in one run. Use the
 single-layer entries to check one layer in isolation.
 
 ## Exit codes

@@ -86,6 +86,9 @@ static CLAUDE: HeadlessTokenAdapter = HeadlessTokenAdapter::requiring("claude", 
 /// mock-only flag would make an exact-vector expectation assert something
 /// production never emits.
 static CODEX: HeadlessTokenAdapter = HeadlessTokenAdapter::requiring("codex", &["exec"]);
+/// Mistral Vibe's headless convention. `-p` is Claude Code's too, so the token is
+/// the one that every headless vector of this CLI alone carries.
+static VIBE: HeadlessTokenAdapter = HeadlessTokenAdapter::requiring("vibe", &["--auto-approve"]);
 /// The container runtime's own convention, on its own — for a caller checking
 /// the runtime layer without caring what it launches.
 static DOCKER: HeadlessTokenAdapter = HeadlessTokenAdapter::requiring("docker", &["run"]);
@@ -104,10 +107,13 @@ static DOCKER_CLAUDE: HeadlessTokenAdapter =
 /// The whole stack: a container runtime launching Codex.
 static DOCKER_CODEX: HeadlessTokenAdapter =
     HeadlessTokenAdapter::requiring("docker+codex", &["run", "exec"]);
+/// The whole stack: a container runtime launching Mistral Vibe.
+static DOCKER_VIBE: HeadlessTokenAdapter =
+    HeadlessTokenAdapter::requiring("docker+vibe", &["run", "--auto-approve"]);
 
 /// The registry. Adding a tool means adding one entry here.
 pub static REGISTRY: &[&(dyn ToolAdapter + 'static)] =
-    &[&CLAUDE, &CODEX, &DOCKER, &DOCKER_CLAUDE, &DOCKER_CODEX];
+    &[&CLAUDE, &CODEX, &VIBE, &DOCKER, &DOCKER_CLAUDE, &DOCKER_CODEX, &DOCKER_VIBE];
 
 /// Resolve a `--tool` value against a registry. Returns `None` for a value that
 /// names no adapter, which ACM-FR-05 makes a configuration error.
@@ -134,7 +140,18 @@ mod tests {
     #[test]
     fn the_registry_ships_each_layer_and_each_whole_stack() {
         let ids: Vec<_> = REGISTRY.iter().map(|a| a.id()).collect();
-        assert_eq!(ids, vec!["claude", "codex", "docker", "docker+claude", "docker+codex"]);
+        assert_eq!(
+            ids,
+            vec![
+                "claude",
+                "codex",
+                "vibe",
+                "docker",
+                "docker+claude",
+                "docker+codex",
+                "docker+vibe"
+            ]
+        );
     }
 
     /// A composite adapter replaces the runtime *and* the vendor it launches,

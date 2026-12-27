@@ -278,6 +278,7 @@ fn the_codex_adapter_replays_a_verdict_stream_the_production_descriptor_reads() 
         result_contract: task.result_contract,
         milestone_reminder: false,
         served_tools_url: None,
+        served_tools_digest: None,
         served_tool_timeout_ms: None,
     });
     let schema = format!(

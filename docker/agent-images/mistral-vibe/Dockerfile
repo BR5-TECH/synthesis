@@ -1,0 +1,321 @@
+# Synthesis agent image — Mistral Vibe (AVI-FR-01).
+#
+# The container the agent-CLI executor launches when a project resolves to
+# Mistral Vibe. Structurally identical to the Claude Code image — same base family,
+# same package floor, same UID/GID, same working directory, same entrypoint
+# contract — so the executor's invocation differs between the two only in the
+# vendor arguments themselves.
+#
+# AVI-FR-DHCF: Debian 13 (trixie), because the work links a prebuilt ONNX
+# Runtime archive (`ort-sys`, under the embeddings index) that calls glibc 2.38
+# functions. On an older C library the application build does not link.
+FROM node:22-trixie-slim@sha256:8eb619e402eaede1748a3c8173bffab391592812e85136452f781741c7242ddf
+
+# AVI-FR-02: the same package floor as the Claude Code image and nothing more —
+# CA certificates, curl, Python with pip and venv, the C compiler and linker the
+# Rust toolchain of AVI-FR-17 builds through, the `mold` linker of AVI-FR-NFFO,
+# and the shared libraries and font
+# the browser of AVI-FR-16 needs, for the reasons that image states. Git is
+# present here for the reason it is present there: a turn that revises or judges
+# a change set reads what changed rather than every file whole. What the client
+# can reach stays the invocation's decision — read-only repository metadata for
+# the turns entitled to it, and a mask for the semantic-rebase turn
+# (`../../../specifications/tools/EAC-execute-agent-cli.md` EAC-FR-41,
+# EAC-FR-FNFV).
+#
+# `pkg-config`, `libssl-dev`, and `libwebkit2gtk-4.1-dev` are the *native* floor
+# under that Rust toolchain. A Rust crate that binds a system library does not
+# carry that library: its `-sys` build script asks `pkg-config` where the
+# headers are and stops the build when the answer is missing. The application
+# this image builds is a desktop shell, so `tauri` pulls `glib-sys`,
+# `gobject-sys`, and the GTK and WebKit bindings under them, and its Git support
+# pulls `openssl-sys` and `libssh2-sys`. Without these three, `cargo check`
+# stops inside a transitive build script before it reads one line of the
+# repository's own code — which is a compiler that reports its version and can
+# compile nothing the work is made of.
+#
+# The `-dev` packages, not stub `.pc` files. A stub gets a build past
+# `pkg-config` and then measures the code against libraries that are not
+# installed, which is a pass that means nothing. These three are the smallest
+# set that makes `cargo test` compile, link, and run.
+#
+# `tmux` is the terminal multiplexer of AVI-FR-HKWD. The persistent-session
+# tests of the application start a real tmux server, and a turn runs as a UID
+# that cannot install a package. No version is named: the pinned base carries
+# tmux 3.5a, and the application needs 3.2 or later.
+RUN apt-get update \
+    && apt-get install --no-install-recommends --yes \
+        build-essential \
+        ca-certificates \
+        curl \
+        fonts-liberation \
+        git \
+        libasound2t64 \
+        libatk-bridge2.0-0t64 \
+        libatk1.0-0t64 \
+        libatspi2.0-0t64 \
+        libcairo2 \
+        libcups2t64 \
+        libdbus-1-3 \
+        libdrm2 \
+        libgbm1 \
+        libglib2.0-0t64 \
+        libnspr4 \
+        libnss3 \
+        libpango-1.0-0 \
+        libssl-dev \
+        libwebkit2gtk-4.1-dev \
+        libx11-6 \
+        libxcb1 \
+        libxcomposite1 \
+        libxdamage1 \
+        libxext6 \
+        libxfixes3 \
+        libxkbcommon0 \
+        libxrandr2 \
+        mold \
+        pkg-config \
+        python3 \
+        python3-pip \
+        python3-venv \
+        tmux \
+    && rm -rf /var/lib/apt/lists/*
+
+# AVI-FR-17: the language toolchains the work is written in — Rust, and the
+# Node side's package manager and TypeScript compiler. An agent asked to change
+# a crate or a module has to build what it changed and read what the build says
+# about it. Without a compiler it can only describe an edit, which is the same
+# gap the missing browser of AVI-FR-16 was.
+#
+# Each is pinned to an exact version, for the reason AVI-FR-06 pins the vendor
+# CLI: a rebuild of an unchanged definition must produce the same toolchain.
+# `rustup-init` is the one part of this image that arrives over the network
+# without a digest of its own, so it is fetched by version from the archive and
+# checked against a recorded SHA-256 before it is allowed to run. The build
+# stops on an architecture this file has no checksum for, rather than falling
+# back to an unverified download.
+#
+# The Rust toolchain lives in `/usr/local`, not in a home directory, for the
+# reason the browser does: the executor launches a container as the host user's
+# UID (EAC-FR-14), and that UID has no account in this image. `RUSTUP_HOME` and
+# `CARGO_HOME` name the two paths, and their *directories* are writable by every
+# user, which the browser path deliberately is not: Cargo writes its registry
+# index and its package cache into `CARGO_HOME` on every build, and rustup
+# writes a toolchain there when a repository's `rust-toolchain.toml` asks for a
+# version this image does not carry.
+#
+# Directories only, not `-R`. Everything those two write is a new file or a new
+# directory, which needs its parent writable and nothing else, so a recursive
+# `a+w` would add nothing but a compiler an agent can overwrite. Both values are
+# container paths, so AVI-FR-10 is unaffected.
+ARG RUST_VERSION=1.95.0
+ARG RUSTUP_VERSION=1.29.0
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo
+RUN set -eux; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+        amd64) \
+            target='x86_64-unknown-linux-gnu'; \
+            sha256='4acc9acc76d5079515b46346a485974457b5a79893cfb01112423c89aeb5aa10'; \
+            ;; \
+        arm64) \
+            target='aarch64-unknown-linux-gnu'; \
+            sha256='9732d6c5e2a098d3521fca8145d826ae0aaa067ef2385ead08e6feac88fa5792'; \
+            ;; \
+        *) \
+            echo "no rustup-init checksum recorded for architecture $arch" >&2; \
+            exit 1; \
+            ;; \
+    esac; \
+    curl --fail --silent --show-error --location \
+        --output /tmp/rustup-init \
+        "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/${target}/rustup-init"; \
+    echo "${sha256}  /tmp/rustup-init" | sha256sum --check --strict -; \
+    chmod +x /tmp/rustup-init; \
+    /tmp/rustup-init -y --no-modify-path --profile minimal \
+        --default-toolchain "${RUST_VERSION}" \
+        --component rustfmt --component clippy; \
+    rm /tmp/rustup-init; \
+    find "${RUSTUP_HOME}" "${CARGO_HOME}" -type d -exec chmod a+w {} +; \
+    /usr/local/cargo/bin/rustc --version; \
+    /usr/local/cargo/bin/cargo --version
+
+# AVI-FR-NFFO: Cargo links through `mold`, not through GNU `ld`. A check in a
+# turn compiles one changed crate and then links the whole test binary again,
+# and GNU `ld` writes that binary through the mount of the working tree. For a
+# large crate that link is most of each check: more than seven minutes with
+# GNU `ld` against less than forty seconds with `mold`, measured in a
+# graduation sandbox on 2026-11-15.
+#
+# The linker is set in Cargo's own configuration in `CARGO_HOME`, which has the
+# lowest precedence of all Cargo configuration. A repository that names its own
+# `linker` keeps it. The file sets no `rustflags`, because a `rustflags` key for
+# a target makes Cargo ignore the `build.rustflags` of a repository; the
+# wrapper passes every argument of `rustc` through and adds `-fuse-ld=mold`
+# last. The C compiler obeys the last `-fuse-ld`, and on x86_64 `rustc` can
+# itself pass `-fuse-ld=lld`, its default linker since Rust 1.90.
+RUN set -eux; \
+    printf '#!/bin/sh\nexec cc "$@" -fuse-ld=mold\n' > /usr/local/bin/cc-mold; \
+    chmod 0755 /usr/local/bin/cc-mold; \
+    printf '%s\n' \
+        '# AVI-FR-NFFO: link every Linux target through mold.' \
+        '[target.x86_64-unknown-linux-gnu]' \
+        'linker = "/usr/local/bin/cc-mold"' \
+        '' \
+        '[target.aarch64-unknown-linux-gnu]' \
+        'linker = "/usr/local/bin/cc-mold"' \
+        > "${CARGO_HOME}/config.toml"; \
+    mold --version
+
+# AVI-FR-NEGK: the `task` runner (go-task), because a repository can name its
+# checks as tasks, and a turn that cannot run them cannot run the checks as the
+# project defines them. It is fetched by version from the release archive and
+# checked against the SHA-256 the release publishes, on the terms of the Rust
+# installer above. An architecture with no recorded checksum stops the build.
+ARG TASK_VERSION=3.54.0
+RUN set -eux; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+        amd64) sha256='680859dbb4d881a9c72d4d9a8f510825450849af8567deacd7302c01124416fb' ;; \
+        arm64) sha256='d7189d439d4a6058e39e1b2acd7c8b27acd4856691b408f23b242e4294e1df5b' ;; \
+        *) echo "no go-task checksum recorded for architecture $arch" >&2; exit 1 ;; \
+    esac; \
+    curl --fail --silent --show-error --location \
+        --output /tmp/task.tar.gz \
+        "https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_linux_${arch}.tar.gz"; \
+    echo "${sha256}  /tmp/task.tar.gz" | sha256sum --check --strict -; \
+    tar -xzf /tmp/task.tar.gz -C /usr/local/bin task; \
+    chmod 0755 /usr/local/bin/task; \
+    rm /tmp/task.tar.gz; \
+    /usr/local/bin/task --version
+
+# AVI-FR-PBVT: `cargo-nextest`, because the repository runs its Rust tests with
+# `cargo nextest run`, which stops a test that runs past its limit. It is
+# fetched by version from the release archive and checked against the SHA-256
+# the release publishes, on the terms of the go-task runner above.
+ARG NEXTEST_VERSION=0.9.150
+RUN set -eux; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+        amd64) target='x86_64-unknown-linux-gnu'; \
+            sha256='b0959bc64232974224cf9fb22c915845398c0e8668fa7831eb5b43fb1eef781f' ;; \
+        arm64) target='aarch64-unknown-linux-gnu'; \
+            sha256='9164568e9840c6509177086828ac7d3178c2d8feb0658b4d2bff62fa620e98c8' ;; \
+        *) echo "no cargo-nextest checksum recorded for architecture $arch" >&2; exit 1 ;; \
+    esac; \
+    curl --fail --silent --show-error --location \
+        --output /tmp/cargo-nextest.tar.gz \
+        "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${NEXTEST_VERSION}/cargo-nextest-${NEXTEST_VERSION}-${target}.tar.gz"; \
+    echo "${sha256}  /tmp/cargo-nextest.tar.gz" | sha256sum --check --strict -; \
+    tar -xzf /tmp/cargo-nextest.tar.gz -C /usr/local/bin cargo-nextest; \
+    chmod 0755 /usr/local/bin/cargo-nextest; \
+    rm /tmp/cargo-nextest.tar.gz; \
+    /usr/local/bin/cargo-nextest nextest --version
+
+# AVI-FR-17: pnpm because it is the package manager the work uses, and the
+# TypeScript compiler because a change to a typed module is unchecked until
+# `tsc` has read it. Both are installed globally by npm, which the base image
+# already carries, so neither adds a package manager of its own.
+ARG PNPM_VERSION=11.21.0
+ARG TYPESCRIPT_VERSION=5.8.3
+RUN npm install --global --no-fund --no-audit \
+        "pnpm@${PNPM_VERSION}" \
+        "typescript@${TYPESCRIPT_VERSION}" \
+    && npm cache clean --force
+
+# AVI-FR-RZFR: the OpenSpec CLI, because an agent in a project that uses
+# OpenSpec follows instructions that call `openspec`. An exact version, the same
+# in both images, installed globally by npm like the two above.
+# AVI-FR-NFNR: its telemetry is off in every container.
+ARG OPENSPEC_VERSION=1.17.0
+RUN npm install --global --no-fund --no-audit \
+        "@fission-ai/openspec@${OPENSPEC_VERSION}" \
+    && npm cache clean --force
+ENV OPENSPEC_TELEMETRY=0
+
+# AVI-FR-GAJP: the vendor CLI is a Python package, so it lives in an environment of
+# its own, apart from what a turn installs. The package pins each of its
+# dependencies, so an exact version of it is an exact version of all of them
+# (AVI-FR-06). Root owns the environment, and every user can read and run it.
+#
+# `vibe-acp` is the same agent behind the Agent Client Protocol, for a project
+# that reaches it as a protocol backend.
+ARG MISTRAL_VIBE_VERSION=3.2.9
+RUN python3 -m venv /opt/vibe \
+    && /opt/vibe/bin/pip install --no-cache-dir "mistral-vibe==${MISTRAL_VIBE_VERSION}" \
+    && chmod -R a+rX /opt/vibe \
+    && ln -s /opt/vibe/bin/vibe /opt/vibe/bin/vibe-acp /usr/local/bin/ \
+    && vibe --version
+
+# AVI-FR-16: a browser, so work on an interface can be seen rather than guessed
+# at. An agent that changes a view and cannot open it has only the diff to
+# report, and a screenshot is the difference between "the button is there" and
+# "the code that draws the button is there".
+#
+# Playwright is what drives it, pinned to an exact version for the reason
+# AVI-FR-06 pins the vendor CLI: the browser build a version installs is that
+# version's own, and a floating install would put a different browser in a
+# rebuild of an unchanged definition. Chromium alone — one engine is what
+# checking a view needs, and each of the others is another 300 MB.
+ARG PLAYWRIGHT_VERSION=1.62.1
+
+# The browser is installed to a fixed path, not to a home cache. This layer runs
+# as root, so a default install would land in root's own cache, which the UID
+# the executor supplies (EAC-FR-14) cannot read. `PLAYWRIGHT_BROWSERS_PATH`
+# names a path outside any home instead, and `a+rX` makes it readable and
+# executable for whatever UID the launch supplies.
+#
+# That path is deliberately not writable by that user: the browser is part of
+# the image, at the version this file pins. A task that needs a different build
+# of it points `PLAYWRIGHT_BROWSERS_PATH` at a directory of its own under
+# `/workspace`, which is where a task's own downloads belong.
+#
+# Its value, like that of every other `ENV` in this image, is a container path
+# this file chose. AVI-FR-10 keeps every credential out of every layer, and an
+# environment variable is a layer.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+RUN npm install --global --no-fund --no-audit \
+        "playwright@${PLAYWRIGHT_VERSION}" \
+    && playwright install chromium \
+    && chmod -R a+rX /opt/ms-playwright \
+    && npm cache clean --force
+
+# `HOME`, `PNPM_HOME`, and `PATH` are set here rather than left to the runtime.
+# A container runtime derives a home directory from the passwd entry of the
+# user it starts, and the host UID the executor supplies (EAC-FR-14) has no
+# entry in this image — so `$HOME` would be `/`, which nothing may write. The
+# vendor CLI's own scratch state, npm's cache, and pnpm's package store all
+# land under `$HOME`, and each of them fails on a home it cannot write.
+# Naming the directory here, and making it writable for whatever UID the launch
+# supplies, is what keeps all three working; the container belongs to one agent
+# alone, so a home every user can write is not a boundary being crossed.
+#
+# `PNPM_HOME` is pnpm's own directory, and pnpm refuses a global install unless
+# the `bin` directory below it is on `PATH` — so that directory is on `PATH`
+# here, next to Cargo's, which is what puts `cargo`, `rustc`, `rustfmt`, and
+# `clippy` in reach without a path in front of them.
+#
+# Every one of these values is a container path. AVI-FR-10 is unaffected.
+ENV HOME=/home/agent \
+    PNPM_HOME=/home/agent/.local/share/pnpm \
+    PATH=/usr/local/cargo/bin:/home/agent/.local/share/pnpm/bin:$PATH
+
+# AVI-FR-03: the same fixed non-root UID/GID as the Claude Code image. `.vibe` is
+# the mount target of the session-state directory, so it is made in advance and
+# belongs to the agent user.
+RUN groupadd --gid 10001 agent \
+    && useradd --uid 10001 --gid 10001 --create-home --home-dir /home/agent agent \
+    && mkdir -p /home/agent/.vibe /home/agent/.local/share/pnpm/bin \
+    && chown -R 10001:10001 /home/agent \
+    && chmod -R a+rwX /home/agent
+
+# AVI-FR-11: the executor's mount target for the execution directory.
+RUN mkdir -p /workspace && chown 10001:10001 /workspace
+
+USER 10001:10001
+WORKDIR /workspace
+
+# AVI-FR-11: no VOLUME, no EXPOSE.
+# AVI-FR-04: the vendor CLI is the entrypoint.
+ENTRYPOINT ["vibe"]

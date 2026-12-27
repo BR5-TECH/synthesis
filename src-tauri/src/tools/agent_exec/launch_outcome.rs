@@ -33,6 +33,7 @@ impl AgentCliExecutor {
             session,
             refusal: None,
             vendor_failure: None,
+            usage: None,
             container_removed,
         };
         // EAC-FR-22: a refused turn says why.
@@ -200,6 +201,16 @@ where
     }
 }
 
+/// IMA-FR-GEXQ: what the CLI said that its turn used, whatever the outcome.
+pub(super) fn read_usage(
+    cli: &dyn cli_agents::CliAgent,
+    execution: &mut AgentExecution,
+    report: Option<&str>,
+) {
+    let stdout = String::from_utf8_lossy(&execution.stdout.bytes);
+    execution.usage = cli.reported_usage(&stdout, report);
+}
+
 /// EAC-FR-30: the result of a resume that cannot continue its session. No
 /// container was created, so there is nothing to remove and nothing left.
 pub(super) fn resume_unavailable(started: Instant) -> AgentExecution {
@@ -214,6 +225,7 @@ pub(super) fn resume_unavailable(started: Instant) -> AgentExecution {
         session: None,
         refusal: None,
         vendor_failure: None,
+        usage: None,
         container_removed: true,
     }
 }
@@ -232,6 +244,7 @@ pub(super) fn cancelled_before_launch(started: Instant) -> AgentExecution {
         session: None,
         refusal: None,
         vendor_failure: None,
+        usage: None,
         container_removed: true,
     }
 }

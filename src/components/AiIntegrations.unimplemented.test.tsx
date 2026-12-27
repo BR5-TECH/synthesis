@@ -83,7 +83,7 @@ describe("an agentic vendor that is not implemented", () => {
     expect(notice).toHaveAttribute("role", "note");
     expect(notice).toHaveTextContent("To Be Implemented...");
     expect(notice).toHaveTextContent(
-      "Only Claude Code and Codex are tested. This integration cannot be configured yet.",
+      "Only Claude Code, Codex, and Mistral Vibe are tested. This integration cannot be configured yet.",
     );
     expect(panel.firstElementChild).toBe(notice);
 

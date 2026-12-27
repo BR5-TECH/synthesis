@@ -239,8 +239,11 @@ fn cli_config(path: &str) -> VerifyConfig {
 /// A well-formed OAuth token (AIC-FR-27). It is a fake value, not a real credential.
 const SAMPLE_TOKEN: &str = "sk-ant-oat01-FAKE-TEST-TOKEN-NOT-A-REAL-CREDENTIAL-000000000000000000000000000000000000000-ygAA";
 
-/// The configuration a CLI tab submits for `vendor`, carrying a fresh OAuth
-/// token where the vendor requires one (AIC-FR-26).
+/// A fake Mistral API key (AIC-FR-ZVLA). It is not a real credential.
+const SAMPLE_API_KEY: &str = "mistral-FAKE-TEST-KEY-000000000000-x4Tb";
+
+/// The configuration a CLI tab submits for `vendor`, carrying a fresh
+/// credential where the vendor requires one (AIC-FR-26, AIC-FR-ZVLA).
 ///
 /// Most tests below are about paths, identity, timeouts, or selections
 /// rather than about credentials, and making each of them restate Claude
@@ -252,6 +255,9 @@ fn cli_config_for(vendor: &str, path: &str) -> VerifyConfig {
         oauth_token: vendor_descriptor(vendor)
             .is_some_and(AgenticVendor::requires_oauth_token)
             .then(|| SAMPLE_TOKEN.to_string()),
+        api_key: vendor_descriptor(vendor)
+            .is_some_and(AgenticVendor::holds_api_key)
+            .then(|| SAMPLE_API_KEY.to_string()),
         ..Default::default()
     }
 }
@@ -274,6 +280,7 @@ fn claude_harness() -> Harness {
 const CLI_BINARIES: &[(&str, &str)] = &[
     ("claude_code", "/usr/bin/claude"),
     ("codex", "/usr/bin/codex"),
+    ("mistral_vibe", "/usr/bin/vibe"),
     ("opencode", "/usr/bin/opencode"),
 ];
 
@@ -281,10 +288,16 @@ const CLI_BINARIES: &[(&str, &str)] = &[
 /// configure every vendor rather than assert against unconfigured defaults.
 fn all_clis_harness() -> Harness {
     harness(
-        FakeFs::with_executable(&["/usr/bin/claude", "/usr/bin/codex", "/usr/bin/opencode"]),
+        FakeFs::with_executable(&[
+            "/usr/bin/claude",
+            "/usr/bin/codex",
+            "/usr/bin/vibe",
+            "/usr/bin/opencode",
+        ]),
         FakeRunner::saying_each(&[
             ("/usr/bin/claude", "claude 2.1.4"),
             ("/usr/bin/codex", "codex-cli 0.4.0"),
+            ("/usr/bin/vibe", "vibe 3.2.9"),
             ("/usr/bin/opencode", "opencode 0.9.1"),
         ]),
         FakeKeychain::new(),
@@ -310,6 +323,7 @@ mod invocation;
 mod keychain;
 mod launch_handoff;
 mod listing_detection;
+mod mistral_vibe;
 mod models_and_efforts;
 mod oauth_token;
 mod outcome_logs;

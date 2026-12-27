@@ -70,7 +70,7 @@ Synthesis is modular. Each capability area sits behind one contract, and an area
 
 These are the extension points:
 
-- **Implementation agent.** A CLI backend (Claude Code or Codex) or a protocol agent (A2A or ACP).
+- **Implementation agent.** A CLI backend (Claude Code, Codex, or Mistral Vibe) or a protocol agent (A2A or ACP).
 - **Review agent.** The same contract as the implementation agent, with a different role. One run can use several review agents in parallel.
 - **Planning agent and AI provider.** An agent with a model, on OpenRouter, Anthropic, OpenAI, or a custom gateway.
 - **Plan tracker.** A GitHub Project, a Flow file, or another tracker through one adapter.
@@ -1086,7 +1086,7 @@ sequenceDiagram
 - **GR-3 Isolation.** Each agent turn runs in an isolated sandbox with minimum rights: a new Docker container for each turn, a Microsandbox microVM for a queue, or the dev container of the project. Git metadata is read-only. The host makes all commits.
 - **GR-4 Watch a run.** The author sees the stage, the condition, and the passes of each run, the live agent output, and the log of each phase.
 - **GR-5 Control a run.** Pause, continue, discard, and restart. Each project sets its concurrency limit, its time limits, and its pass budget.
-- **GR-6 Agent backends.** Claude Code and Codex are the built-in backends, each in the image that the project names. A protocol agent (A2A or ACP) can fill a role too. Each backend is an adapter of one port, the implementation agent, and returns the same normalized result, so the run treats each backend in the same way (FA-17). A local place, such as a container or a microVM, matters only to a backend that runs locally. A new coding-agent CLI is one small adapter.
+- **GR-6 Agent backends.** Claude Code, Codex, and Mistral Vibe are the built-in backends, each in the image that the project names. A protocol agent (A2A or ACP) can fill a role too. Each backend is an adapter of one port, the implementation agent, and returns the same normalized result, so the run treats each backend in the same way (FA-17). A local place, such as a container or a microVM, matters only to a backend that runs locally. A new coding-agent CLI is one small adapter.
 - **GR-7 Proof of delivery.** After a `ready` review, the run of a draft, or the apply run of a change that came from a draft, starts one more agent step: the proof step. The agent makes one self-contained HTML page, a brief of the change that a person reads in 5 to 7 minutes. The page says what the work did and shows the before and after of the changed text. It can show at most two screenshots, where the work changed the UI. The page needs no other file to open and loads no script. A dedicated skill guides the agent (KN-2). The step follows the rules of each other turn: it runs in the sandbox, it writes only in the working copy of its run, and the host stores the page. A run with no draft, such as a direct run, has no proof step.
 - **GR-8 Executors.** A project has a pool of executors: the machine that holds the project, SSH hosts, and virtual machines of a cloud provider. A run goes to the first executor that has room, so more runs work at the same time than one machine can carry. The runs of one stream stay on one executor. A provider of virtual machines has cost limits, and the application ends each machine that it made.
   - **Where it is kept.** The page is stored beside its draft on the `synthesis` branch and is shared with the draft, so it outlives the branch of the run and each teammate with that branch can open it. The draft keeps the proof of its final successful run. When the project has GitHub Pages, the author can publish the page there. The author decides the publication, as for each write to a branch.
@@ -1416,7 +1416,7 @@ sequenceDiagram
 
 **Required for implementation:**
 
-- A coding agent: Claude Code or Codex as a CLI, or a protocol agent (A2A or ACP). The author uses the subscription that they already have.
+- A coding agent: Claude Code, Codex, or Mistral Vibe as a CLI, or a protocol agent (A2A or ACP). The author uses the subscription that they already have.
 - Docker or Microsandbox. The agent cannot change the host.
 
 **Optional:**

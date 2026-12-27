@@ -56,6 +56,9 @@ task uat:openspec    the ignored OpenSpec CLI            src-tauri/
 task uat:openspec-image
                      the ignored OpenSpec agent image    src-tauri/
                      acceptance test
+task uat:mistral-vibe
+                     the ignored Mistral Vibe            src-tauri/
+                     acceptance test
 task uat:environment the ignored test of a real host     host/
 ```
 
@@ -65,6 +68,8 @@ task uat:environment the ignored test of a real host     host/
                                                        context docker/agent-images/claude-code
 <repository portion of manifest image_ref>:<version>   docker/agent-images/codex/Dockerfile
                                                        context docker/agent-images/codex
+<repository portion of manifest image_ref>:<version>   docker/agent-images/mistral-vibe/Dockerfile
+                                                       context docker/agent-images/mistral-vibe
 synthesis-server:<version>                             server/Dockerfile
                                                        context server/
                                                        build arg SYNTHESIS_BUILD_VERSION=<version>
@@ -80,7 +85,7 @@ synthesis-server:<version>                             server/Dockerfile
 One value is resolved once for each invocation of `task docker`, and it is the tag of every image that invocation builds.
 
 ## Functional requirements
-1. **TSK-FR-01** One `Taskfile.yaml` at the repository root is the repository's only task file. It defines exactly nineteen tasks — `build`, `build:macos`, `build:linux`, `build:windows`, `build:host`, `build:host:linux`, `docker`, `lint`, `lint:backend`, `lint:mock`, `lint:server`, `lint:host`, `specs`, `tests`, `tests:backend`, `uat:dind`, `uat:openspec`, `uat:openspec-image`, and `uat:environment` — and no other task, so `task --list` shows that set and nothing more.
+1. **TSK-FR-01** One `Taskfile.yaml` at the repository root is the repository's only task file. It defines exactly twenty tasks — `build`, `build:macos`, `build:linux`, `build:windows`, `build:host`, `build:host:linux`, `docker`, `lint`, `lint:backend`, `lint:mock`, `lint:server`, `lint:host`, `specs`, `tests`, `tests:backend`, `uat:dind`, `uat:openspec`, `uat:openspec-image`, `uat:mistral-vibe`, and `uat:environment` — and no other task, so `task --list` shows that set and nothing more.
 2. **TSK-FR-02** Every task names the directory its commands run in. A command that must run outside the repository root has that directory declared in the task rather than reached by a directory change inside a command line, so the task gives the same result whatever directory `task` was started from.
 3. **TSK-FR-03** Every dependency between tasks is declared in the task that has it. No task depends on another having been run before it unless it declares that dependency, and no task depends on a file a previous invocation left behind.
 4. **TSK-FR-04** Every task runs without a prompt, reads no interactive input, and reports its outcome as its exit status: zero when every command it ran succeeded, non-zero otherwise. A User and an AI agent therefore run the same command and read the same result.
@@ -118,6 +123,7 @@ One value is resolved once for each invocation of `task docker`, and it is the t
 37. **TSK-FR-WQPB** `uat:dind` runs `TMPDIR=/tmp cargo test --lib -- --ignored --test-threads=1 --nocapture dind_uat` with `src-tauri/` as the working directory (per `../tools/EAC-execute-agent-cli.md` EAC-FR-UDQN). Before it, the task checks that a `docker` executable is on `PATH` and that a daemon answers, and names the missing one. `tests` does not run it.
 38. **TSK-FR-NJQE** `uat:openspec` runs `TMPDIR=/tmp cargo test --lib -- --ignored --test-threads=1 --nocapture openspec_uat_cli` with `src-tauri/` as the working directory (per `OAT-openspec-acceptance-tests.md` OAT-FR-KWDN). Before it, the task checks that an `openspec` executable is on `PATH` and names it when it is missing. It passes `OPENSPEC_UAT_BIN` through unchanged. `tests` does not run it.
 39. **TSK-FR-HEXG** `uat:openspec-image` runs `TMPDIR=/tmp cargo test --lib -- --ignored --test-threads=1 --nocapture openspec_uat_image` with `src-tauri/` as the working directory (per `OAT-openspec-acceptance-tests.md` OAT-FR-NVHI). Before it, the task checks that a `docker` executable is on `PATH` and that a daemon answers, and names the missing one. `tests` does not run it.
+39. **TSK-FR-IVWP** `uat:mistral-vibe` runs `TMPDIR=/tmp cargo test --lib -- --ignored --test-threads=1 --nocapture mistral_vibe_uat` with `src-tauri/` as the working directory (per `MVC-mistral-vibe-cli-protocol.md` MVC-FR-AERK). Before it, the task checks that a `docker` executable is on `PATH` and that a daemon answers, and names the missing one. `tests` does not run it.
 36. **TSK-FR-ZFPY** No lint task changes a file. Each one checks and reports: it runs `cargo fmt` only with `--check`, and it runs `cargo clippy` without `--fix`. The developer applies a format or a fix by hand, so a lint task run on a working tree leaves that tree as it found it.
 
 40. **TSK-FR-HSTL** `lint:host` runs `cargo fmt --check` and then `cargo clippy --locked --all-targets -- -D warnings` with `host/` as the working directory (per `CIP-ci-pipeline.md` CIP-FR-HOST). It also checks the application crate as it is with no window system.

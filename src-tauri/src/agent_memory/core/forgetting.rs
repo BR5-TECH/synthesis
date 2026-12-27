@@ -8,7 +8,7 @@ const EVERY_TALK: &str = "*";
 
 /// DRM-FR-ZHFK: the key of the instant of an erase. It holds an id and no text.
 fn erased_key(reference: &str) -> String {
-    format!("erased:{reference}")
+    format!("erased:{}", reference.trim())
 }
 
 impl AgentMemory {

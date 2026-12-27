@@ -374,14 +374,15 @@ fn what_the_author_forgets_does_not_come_back() {
 #[test]
 fn what_was_said_before_an_erase_is_no_basis_after_it() {
     let words = |words: &str| dreams(basis(BasisKind::AuthorWords, "d1", words));
-    let by_talk = || dreams(basis(BasisKind::Source, "d1", ""));
+    let by_talk = |id| dreams(basis(BasisKind::Source, id, ""));
     let by_decision = || dreams(basis(BasisKind::Decision, "c1", ""));
     for (name, from, whole, writer, expected) in [
         ("the talk that saved it", Some(agent()), false, said(), "memory_kept"),
         ("the talk of its basis", Some(said()), false, said(), "memory_kept"),
         ("a decision of that talk", Some(said()), false, by_decision(), "memory_kept"),
-        ("that talk as a source", Some(said()), false, by_talk(), "memory_kept"),
-        ("a talk as a source, no erase", None, false, by_talk(), "ok"),
+        ("that talk as a source", Some(said()), false, by_talk("d1"), "memory_kept"),
+        ("that talk with a space", Some(said()), false, by_talk("d1 "), "memory_kept"),
+        ("a talk as a source, no erase", None, false, by_talk("d1"), "ok"),
         ("later words", Some(said()), false, words("propose one option later"), "ok"),
         ("a whole scope", None, true, said(), "memory_kept"),
         ("no erase of that talk", None, false, said(), "ok"),
@@ -389,7 +390,9 @@ fn what_was_said_before_an_erase_is_no_basis_after_it() {
         let w = dreaming();
         let known = "AuthorWords d1 propose one option later".to_string();
         w.evidence.0.lock().unwrap().push(known);
-        w.sources.0.lock().unwrap().insert("d1".into(), Probe::Is("1".into()));
+        for id in ["d1", "d1 "] {
+            w.sources.0.lock().unwrap().insert(id.into(), Probe::Is("1".into()));
+        }
         if let Some(from) = from {
             let new = draft(Kind::Practice, "Home town", "The author lives in Gdynia.");
             let Remembered::Added(entry) =
@@ -402,9 +405,9 @@ fn what_was_said_before_an_erase_is_no_basis_after_it() {
         if whole {
             w.memory.erase_scope(Scope::Author, &Writer::author()).unwrap();
         }
-        let talk = Source { kind: SourceKind::Discussion, reference: "d1".into() };
+        let talk = |id: &str| Source { kind: SourceKind::Discussion, reference: id.into() };
         let new = Draft {
-            sources: vec![talk],
+            sources: vec![talk("d1"), talk("d1 ")],
             ..draft(Kind::Fact, "Home", "Gdynia is where the author lives.")
         };
         let done = w.memory.remember(Scope::Project, new, &[], &[], &writer);

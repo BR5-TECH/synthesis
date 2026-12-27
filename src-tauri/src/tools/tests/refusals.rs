@@ -122,7 +122,7 @@ fn every_refusal_message_is_plain_and_carries_no_implementation_detail() {
         // PDM-FR-KLQK, PDM-FR-NSGU, PDM-FR-GOEY: the CALM refusals join the
         // group too.
         ToolRefusal::NotValidCalm {
-            error: crate::tools::propose_diagram_changes::CALM_NOT_AN_OBJECT.to_string(),
+            error: crate::diagram_source::CALM_NOT_AN_OBJECT.to_string(),
             at: 1,
             of: 2,
             update: true,

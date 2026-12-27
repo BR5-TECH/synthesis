@@ -13,6 +13,9 @@ pub(in crate::agent_conversations) type SurfaceReads = HashMap<String, AgentSurf
 
 /// The most characters of one literal text in the rendering.
 const TEXT_MAX_CHARS: usize = 200;
+/// AGC-FR-EEYM: the most characters of the source of a `Diagram`. The agent
+/// needs all of a usual source to change its own diagram.
+const DIAGRAM_MAX_CHARS: usize = 8_000;
 /// The most characters of one JSON value in the rendering.
 const JSON_MAX_CHARS: usize = 2_000;
 
@@ -78,6 +81,11 @@ fn component_line(component: &Value) -> String {
     if let Some(rows) = component.get("rows").filter(|rows| rows.is_array()) {
         texts.push(format!("rows {}", compact(rows)));
     }
+    // AGC-FR-EEYM.
+    if let Some(source) = component.get("source").and_then(Value::as_str) {
+        let diagram = component.get("kind").and_then(Value::as_str).unwrap_or("?");
+        texts.push(format!("{diagram} source\n{}\n", bounded(source, DIAGRAM_MAX_CHARS)));
+    }
     if texts.is_empty() {
         format!("- {id} {kind}")
     } else {
@@ -122,4 +130,28 @@ fn bounded(text: &str, max: usize) -> String {
 
 fn compact(value: &Value) -> String {
     bounded(&value.to_string(), JSON_MAX_CHARS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // AGC-FR-EEYM: the source of a diagram reads with its line breaks, whole
+    // up to the bound and cut after it.
+    #[test]
+    fn a_diagram_reads_with_its_source() {
+        let line = |source: &str| {
+            component_line(&serde_json::json!({
+                "id": "flow", "component": "Diagram", "kind": "mermaid",
+                "caption": "The flow", "source": source,
+            }))
+        };
+        assert_eq!(
+            line("flowchart TD\n  A --> B"),
+            "- flow Diagram: \"The flow\", mermaid source\nflowchart TD\n  A --> B\n"
+        );
+        let whole = "x".repeat(8_000);
+        assert!(line(&whole).ends_with(&format!("\n{whole}\n")));
+        assert!(line(&format!("{whole}y")).ends_with(&format!("\n{whole}…\n")));
+    }
 }

@@ -293,6 +293,7 @@ function MessageBody({
           body={visibleBody(comment.body)}
           agentRoster={roster}
           className="dds-message__body"
+          diagrams
         />
         {/* CMT-FR-HCVB: what the author said, under the translation. */}
         <SpokenOriginal comment={comment} />
@@ -320,6 +321,7 @@ function MessageBody({
           body={visibleBody(comment.body)}
           agentRoster={roster}
           className="dds-message__body"
+          diagrams
         />
       )}
     </>

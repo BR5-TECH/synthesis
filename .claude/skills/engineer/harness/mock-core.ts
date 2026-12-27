@@ -19,6 +19,7 @@ import {
   typeSourceAt,
 } from "./mock-documents";
 import { terminalsInvoke } from "./mock-terminals";
+import { DIAGRAM_COMPONENTS, DIAGRAM_SURFACE_PREFIX, diagramComments } from "./mock-diagrams";
 import { embeddingsInvoke } from "./mock-embeddings";
 import { mcpInvoke } from "./mock-mcp";
 import { OPENAPI_NODE, OPENAPI_PATH, PETSTORE_OPENAPI_BODY, openApiInvoke } from "./mock-openapi";
@@ -1970,6 +1971,7 @@ function thread(id: string, over: Record<string, unknown> = {}) {
           }))
         : []),
       ...spokenComments(id),
+      ...(harnessFlag("diagrams") ? diagramComments(id, agent) : []),
     ],
     locked: false,
     resolved: false,
@@ -2077,6 +2079,7 @@ function discussion(id: string, draftId: string, over: Record<string, unknown> =
       // that announced it behind.
       ...surfaceComments(id),
       ...spokenComments(id),
+      ...(harnessFlag("diagrams") ? diagramComments(id, agent) : []),
       // MPV-FR-HGLN: `?planProposal` adds a plan proposal comment (mock-map-discussions.ts).
       ...planProposalComments(id),
       ...(harnessFlag("goneProposal")
@@ -2170,6 +2173,7 @@ function noteDiscussion(id: string, noteId: string, over: Record<string, unknown
         createdAt: "2026-08-02T10:06:00Z",
       },
       ...spokenComments(id),
+      ...(harnessFlag("diagrams") ? diagramComments(id, agent) : []),
       ...planProposalComments(id),
     ],
     createdAt: "2026-08-02T10:02:00Z",
@@ -4703,7 +4707,8 @@ let exportPreference: { format: string; folder: string } | null = null;
 // AUI-FR-IAAP: the agent surfaces the harness answers for, one per seeded comment.
 const agentSurfaces: Record<string, any> = {};
 function seededSurface(id: string): any {
-  const discussionId = id.replace(/^surf-/, "");
+  const diagrams = id.startsWith(DIAGRAM_SURFACE_PREFIX);
+  const discussionId = id.replace(diagrams ? DIAGRAM_SURFACE_PREFIX : /^surf-/, "");
   return {
     id,
     discussionId,
@@ -4713,7 +4718,7 @@ function seededSurface(id: string): any {
         : { kind: "draft", draftId: "d-1" },
     commentId: `${discussionId}-surf`,
     catalogId: "synthesis:a2ui/v1",
-    messages: [{ version: "1.0", createSurface: { surfaceId: id, catalogId: "synthesis:a2ui/v1", dataModel: { choice: [], note: "" }, components: [
+    messages: [{ version: "1.0", createSurface: { surfaceId: id, catalogId: "synthesis:a2ui/v1", dataModel: { choice: [], note: "" }, components: diagrams ? DIAGRAM_COMPONENTS : [
       { id: "root", component: "Column", children: ["intro", "icon", "q", "pick", "note", "tabs", "shot", "more", "send"] },
       { id: "q", component: "Text", text: "Which storage do you want for the cleanup log?" },
       {

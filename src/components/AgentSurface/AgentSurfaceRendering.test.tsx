@@ -8,7 +8,7 @@
  * controls are custom elements, so each check waits for the state it reads.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -22,6 +22,11 @@ const openUrlMock = vi.fn(async () => {});
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: (...args: unknown[]) => openUrlMock(...(args as [])),
 }));
+
+vi.mock("mermaid", async () => (await import("../../test/mermaidMock")).mermaidModule);
+vi.mock("@xyflow/react", async (importOriginal) =>
+  (await import("../../test/calmMock")).xyflowModule(await importOriginal()),
+);
 
 const dispatchMock = vi.fn(async () => {});
 vi.mock("../DraftDiscussion/decisionDispatch", () => ({
@@ -42,6 +47,12 @@ import {
   surfaceOf,
   type Handler,
 } from "../../test/agentSurfaceSupport";
+import { readCalm } from "../../calm/read";
+import { CALM_TEMPLATES } from "../../calm/templates";
+import { resetMermaidMock } from "../../test/mermaidMock";
+import { DiagramSourceHost } from "../DiagramEditor";
+import { resetDiagramEditorForTest } from "../DiagramEditor/store";
+import { resetMermaidForTest } from "../markdownMermaidRender";
 import type { AgentSurface, Discussion, SurfaceComponent } from "../../types";
 
 type LoggedRecord = { message: string; fields?: Record<string, unknown> };
@@ -60,12 +71,17 @@ beforeAll(async () => {
   await import("./a2ui/SurfaceRenderer");
   const { discussionCatalog } = await import("./a2ui/catalog");
   discussionCatalog();
+  // The first CALM read loads its schema and its layout library.
+  await readCalm(CALM_TEMPLATES[0].source);
 });
 
 beforeEach(() => {
   resetLogBufferForTest();
   resetSurfaceModelsForTest();
   resetSurfaceRenderersForTest();
+  resetMermaidForTest();
+  resetMermaidMock();
+  resetDiagramEditorForTest();
   clearConversationThreads();
   setModalOpening(null);
   dispatchMock.mockReset();
@@ -219,6 +235,62 @@ describe("the surface panel, further parts", () => {
     fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
     expect(document.activeElement).toBe(close);
     expect(first).not.toBe(close);
+  });
+
+  it("ASF-FR-UZOH / ASF-FR-PDOK: diagrams draw with their captions, and View works in a locked panel", async () => {
+    render(<DiagramSourceHost />);
+    const source = "flowchart TD\n  A --> B";
+    mount(
+      surfaceOf(
+        [
+          { id: "root", component: "Column", children: ["flow", "model"] },
+          { id: "flow", component: "Diagram", kind: "mermaid", source, caption: { "@path": "/name" } },
+          { id: "model", component: "Diagram", kind: "calm", source: CALM_TEMPLATES[0].source },
+        ] as SurfaceComponent[],
+        { name: "**Direct** write" },
+        {
+          state: "submitted",
+          submission: {
+            name: "choose",
+            sourceComponentId: "root",
+            context: {},
+            dataModel: { name: "**Direct** write" },
+            by: { kind: "human", login: "ada" },
+            at: "2026-01-01T00:01:00Z",
+            commentId: "c-2",
+          },
+        } as Partial<AgentSurface>,
+      ),
+    );
+    const panel = await loaded();
+    const flow = await within(panel).findByRole("img", { name: "Mermaid diagram" });
+    await within(panel).findByRole("img", { name: "CALM architecture diagram" });
+    expect([...panel.querySelectorAll("figcaption")].map((c) => c.textContent)).toEqual(["Direct write"]);
+    expect(panel.querySelector("fieldset")).toBeDisabled();
+
+    const control = within(flow.closest("figure")!).getByRole("button", { name: "View diagram" });
+    // A `<button>` of a disabled fieldset is disabled. `userEvent` gives no press
+    // to any element of such a fieldset, which a browser does.
+    expect(control).toBeEnabled();
+    fireEvent.click(control);
+    expect(screen.getByRole("dialog", { name: "View Mermaid diagram" })).toBeInTheDocument();
+    expect(submitCalls()).toEqual([]);
+  });
+
+  it("ASF-FR-PDOK: a diagram in the dialog of a panel has no View button", async () => {
+    mount(
+      surfaceOf([
+        { id: "root", component: "Modal", trigger: "open", content: "body" },
+        { id: "open", component: "Button", child: "open_label", action: { event: { name: "noop" } } },
+        { id: "open_label", component: "Text", text: "Details" },
+        { id: "body", component: "Column", children: ["flow"] },
+        { id: "flow", component: "Diagram", kind: "mermaid", source: "flowchart TD\n  A --> B" },
+      ] as SurfaceComponent[]),
+    );
+    fireEvent.click(await findButton(await loaded(), "Details"));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("img", { name: "Mermaid diagram" });
+    expect(within(dialog).queryByRole("button", { name: "View diagram" })).toBeNull();
   });
 
   it("ASF-FR-TURS / ASF-FR-GHUZ: @index and a relative pointer draw each item of a Row template", async () => {

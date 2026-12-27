@@ -50,6 +50,7 @@ export const SOURCE_LABEL = "Diagram source";
 export const DIVIDER_LABEL = "Resize the panes";
 
 export { DiagramComparisonHost } from "./DiagramComparison";
+export { DiagramSourceHost } from "./SourceViewer";
 
 /** Each window mounts one host: the main window and the Settings window. */
 export function DiagramEditorHost() {

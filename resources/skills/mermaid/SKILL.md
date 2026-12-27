@@ -1,18 +1,24 @@
 ---
 name: mermaid
-description: Write, fix, or explain a Mermaid diagram (Mermaid 12) in a Markdown document. Use it for any diagram or chart in text form - flowchart, sequence, class, state, entity relationship (ER), Gantt, timeline, mindmap, pie, XY chart, sankey, quadrant, radar, treemap, packet, Venn, Git graph, kanban, user journey, requirement, C4 architecture, block, architecture, agent flow (agentflow), swimlane, event modeling, use case, tree view, Ishikawa (fishbone), Wardley map, Cynefin, and railroad (grammar) diagrams.
+description: Write, fix, or explain a Mermaid diagram (Mermaid 12) in a Markdown document, in a reply of a conversation, or in a panel. Use it for any diagram or chart in text form - flowchart, sequence, class, state, entity relationship (ER), Gantt, timeline, mindmap, pie, XY chart, sankey, quadrant, radar, treemap, packet, Venn, Git graph, kanban, user journey, requirement, C4 architecture, block, architecture, agent flow (agentflow), swimlane, event modeling, use case, tree view, Ishikawa (fishbone), Wardley map, Cynefin, and railroad (grammar) diagrams.
 ---
 
 # Mermaid diagrams
 
 This skill tells you how to write a Mermaid diagram that the application renders. The application uses Mermaid 12.2.0. Syntax from older Mermaid versions can fail, and several diagram types exist only in Mermaid 12. Do not write a diagram from memory: read the reference file of its type first.
 
+## Where a diagram goes
+
+- **In a Markdown document**: a fenced code block with the info string `mermaid`. A change of a document is a proposal.
+- **In a reply of a conversation**: the same fenced code block, in the text of the reply. The author sees the drawing. The column is narrow, so keep the diagram small, about 12 nodes, and prefer `TD` to `LR` for a flowchart with long labels.
+- **In a panel**: the `source` of a `Diagram` component with `kind` `mermaid`, with no code fence. The `a2ui` skill tells you when to use a panel.
+
 ## Procedure
 
 1. Find the diagram type that fits the request in the table below. When the author names a type, use that type. When the author names no type, select the type that shows the information most clearly.
 2. Read the reference file of that type. It is a file of this skill: load it with the path in the table, for example `references/agentflow-beta.md`. Read only the files you need.
 3. Write the diagram with the syntax of the reference file. Use only the statements, shapes, and options that it shows.
-4. Put the diagram in a fenced code block with the info string `mermaid`. The first line in the block is the declaration keyword of the type, or a frontmatter block (`---` ... `---`) and then the keyword.
+4. Put the diagram in its place, as the section before states. The first line of the source is the declaration keyword of the type, or a frontmatter block (`---` ... `---`) and then the keyword.
 5. Check the diagram against the "Common mistakes" section of the reference file before you give it to the author.
 
 ## Diagram types

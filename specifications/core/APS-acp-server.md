@@ -37,6 +37,8 @@ A server that lets a program outside the application talk to the default agent o
 19. **APS-FR-GXAI** `session/list` lists the discussions of the `project` target of the open projects. A session that another process made can be loaded and resumed. A load gives each comment again, as a message of the user or of the agent.
 20. **APS-FR-URSX** Each session has the config option `surface`, with the values `project`, `map`, `floor`, `planning`, and `reconcile`, and `draft:<id>` and `note:<id>` for each open draft and each note. A change of it sends the later prompts to a discussion on that target. The session keeps its id, and keeps one discussion for each surface.
     - *Why:* the agent must know on one surface what the author said on another, and one session can then test that.
+20. **APS-FR-DECV** The first prompt to a discussion that existed before gives none of its earlier comments. A load gives them (APS-FR-GXAI).
+    - *Why:* the Dashboard conversation never ends, so each new session would get all of it again.
 21. **APS-FR-UMGS** The server ignores the MCP servers of `session/new`, and says in its capabilities that it takes none.
 
 ### Prompts

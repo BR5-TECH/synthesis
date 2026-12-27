@@ -36,6 +36,7 @@ A development endpoint that lets a program outside the application talk to the a
 
 ### The stream
 18. **AGS-FR-IWYH** `RUN_STARTED` and `RUN_FINISHED` carry the `threadId` and the `runId` of the input. After the start, a `CUSTOM` event `synthesis.discussion` gives the id of the discussion.
+18. **AGS-FR-PDUM** A run sends no comment that stood in the discussion before it. `history` gives the comments of the Dashboard conversation (AGS-FR-GTBB).
 19. **AGS-FR-WKKJ** The preview of each turn (per `../ai/LVT-live-text.md`) is sent as text messages, each with the name of its agent. A run that joins a turn after its start sends no preview of that turn.
 20. **AGS-FR-GVTZ** At the end of a turn, the visible text of each stored comment is compared with the last text of the preview. Where they differ, or where a batch of the preview is missing, the preview is set aside and the stored text is sent as one message.
 21. **AGS-FR-BJMH** Text that is set aside leaves the conversation with a `MESSAGES_SNAPSHOT` that holds the messages of the input and each message of the run that stays.

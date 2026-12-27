@@ -12,6 +12,9 @@ import { logInfo, logWarn } from "../../logging";
 import { formatSectionAddress } from "../../settingsWindow";
 import type { Comment, MemoryEvent } from "../../types";
 
+/** The longest time from a change of memory to the comment of its turn. */
+const TURN_MS = 30 * 60 * 1000;
+
 /** MMU-FR-AXXS. A `confirmed` event has no line (MMU-FR-TYAA). */
 const WORDS: Partial<Record<MemoryEvent["change"], string>> = {
   added: "Remembered",
@@ -24,17 +27,22 @@ const WORDS: Partial<Record<MemoryEvent["change"], string>> = {
 /**
  * MMU-FR-AXXS: the index of the comment that each line follows. A turn changes
  * memory before it posts, so its comment is the first one that is not older
- * than the event. A review has no comment after it, and stands last.
+ * than the event. A turn that posted none has no comment after it, and stands last.
+ * An event before the first loaded comment has no place where `earlier` ones are
+ * not loaded.
  */
 export function placeEvents(
   comments: readonly Pick<Comment, "createdAt">[],
   events: readonly MemoryEvent[],
+  earlier = false,
 ): ReadonlyMap<number, MemoryEvent[]> {
   const placed = new Map<number, MemoryEvent[]>();
   for (const event of events) {
     if (!WORDS[event.change]) continue;
     const at = Date.parse(event.at);
     const found = comments.findIndex((c) => Date.parse(c.createdAt) >= at);
+    // The turn of the first loaded comment changed memory a moment before it.
+    if (earlier && found === 0 && Date.parse(comments[0].createdAt) - at > TURN_MS) continue;
     const index = found < 0 ? comments.length - 1 : found;
     placed.set(index, [...(placed.get(index) ?? []), event]);
   }
@@ -99,10 +107,10 @@ function MemoryLine({
 }
 
 /** The lines of one discussion, by the comment that each one follows. */
-export function useMemoryLines(discussionId: string, comments: readonly Comment[]) {
+export function useMemoryLines(discussionId: string, comments: readonly Comment[], earlier: boolean) {
   const { events, read } = useMemoryEvents(discussionId);
   const [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
-  const placed = useMemo(() => placeEvents(comments, events), [comments, events]);
+  const placed = useMemo(() => placeEvents(comments, events, earlier), [comments, events, earlier]);
 
   const undo = (event: MemoryEvent) => {
     undoAgentMemoryChange(event)

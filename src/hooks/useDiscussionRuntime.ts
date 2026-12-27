@@ -27,7 +27,7 @@ import {
   setDiscussionError,
   setDiscussionTurnFailure,
   setDiscussionTurns,
-  useDiscussionSession,
+  useDiscussionSessionPart,
 } from "../state/discussionSession";
 import { useImageNotices } from "./useImageNotices";
 import { useRecoverableFailures } from "./useRecoverableFailures";
@@ -63,7 +63,7 @@ export function useDiscussionRuntime(
   discussionId: string,
   enabled = true,
 ): DiscussionRuntime {
-  const session = useDiscussionSession(discussionId);
+  const session = useDiscussionSessionPart(discussionId, "turns", "turnsLoaded", "turnFailure");
 
   // CTA-FR-ZOLW: one read per discussion per session. A change of owner
   // re-parents a live conversation and never asks the backend again.

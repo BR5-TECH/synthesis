@@ -55,6 +55,7 @@ mod factory_owner;
 mod fold;
 mod listing;
 mod locate;
+mod log_cache;
 mod map_threads;
 mod model;
 mod mutating;

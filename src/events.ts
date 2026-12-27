@@ -43,6 +43,7 @@ import type {
   GitOperationFinishedPayload,
   GitOutputLinePayload,
   AgentTurn,
+  LiveBatch,
   LogBufferState,
   NotificationActivation,
   Operation,
@@ -195,6 +196,8 @@ export const DISCUSSION_CHANGED = "discussion-changed";
 export const DISCUSSION_QUESTION_SET_CHANGED = "discussion-question-set-changed";
 /** AGC-FR-21: a turn was registered, or reached a terminal state. */
 export const AGENT_TURN_STATE_CHANGED = "agent-turn-state-changed";
+/** LVT contract surface: the text of an answer, while the model writes it. */
+export const AGENT_LIVE_TEXT = "agent-live-text";
 /** AGC-FR-UVKF: a provider served another model than the request named. */
 export const MODEL_DOWNGRADE_DETECTED = "model-downgrade-detected";
 /** AGR-FR-ZRJD: an agent of either scope was created, edited, or deleted. */
@@ -555,6 +558,9 @@ export const onAgentTurnStateChanged = (
   handler: (turn: AgentTurn) => void,
 ): Promise<UnlistenFn> =>
   listenProject<AgentTurn>(AGENT_TURN_STATE_CHANGED, (ev) => handler(ev.payload));
+
+export const onAgentLiveText = (handler: (batch: LiveBatch) => void): Promise<UnlistenFn> =>
+  listenProject<LiveBatch>(AGENT_LIVE_TEXT, (ev) => handler(ev.payload));
 
 /**
  * AGC-FR-UVKF: a turn found a model downgrade. Emitted once for each

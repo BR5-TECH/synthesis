@@ -240,7 +240,7 @@ describe("the memory sections", () => {
   it("MMU-FR-CNEW: the review switch follows the memory switch", async () => {
     render(<GlobalSettings sectionRequest={{ section: "global/memory", nonce: 1 }} />);
     const remember = await screen.findByRole("checkbox", { name: "Gerald remembers" });
-    const review = screen.getByRole("checkbox", { name: "Review a discussion when I resolve it" });
+    const review = screen.getByRole("checkbox", { name: "Gerald learns while nobody works with him" });
     await waitFor(() => expect(remember).toBeEnabled());
     expect(review).toBeChecked();
     await userEvent.click(remember);

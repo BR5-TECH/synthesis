@@ -13,6 +13,10 @@
  * - `?talkLong` has 420 messages over a year.
  * - `?talkDocs` (with `?talkEdits&hunkBlocks`) adds a second document to those edits.
  * - `?talkAsk` ends it with a question set of an open topic.
+ * - `?talkNight` adds what the agent wrote in the night, with an event that needed nothing.
+ *   Its dream shows with `localStorage["harness.memory"] = "1"`.
+ * - `?talkLive` writes the answer of the next message piece by piece. A number is the
+ *   time between two pieces in ms, `?talkLive=300`.
  * - `?talkFails` refuses to open the conversation one time.
  */
 import { NOT_HANDLED } from "./mock-github-polling";
@@ -126,6 +130,18 @@ function seed(): any[] {
               ],
             },
           ),
+        ]
+      : []),
+    // What the agent did while the author was away, with an event that needed nothing.
+    ...(flag("talkNight")
+      ? [
+          say(GERALD, "<spoken>I started it again.</spoken>\n\nThe run of **Card vault** stopped two times for one cause: the test database was not reachable. I started the same phase again, and it passed at 02:31.", before(6 * 60 * MIN), {
+            facts: { usedMemory: ["m1", "m4", "gone"], usage: { input: 36_900, cachedInput: 35_800, output: 412 } },
+          }),
+          say(SYNTHESIS, "An event of the Factory started this turn. The author did not write, and does not wait for an answer.\n\n- Receipts merged.\n\nNothing to do: the next task starts by itself.", before(5 * 60 * MIN)),
+          say(GERALD, "<spoken>It waits for you.</spoken>\n\n**Refund API** waits for you. It has two ways to round an amount, and the specification names none. I recommend to round down, because the shop never pays too much then.", before(4.5 * 60 * MIN), {
+            facts: { usedMemory: ["m1"], usage: { input: 41_200, cachedInput: 40_100, output: 380 } },
+          }),
         ]
       : []),
     ...(flag("talkEdits")
@@ -263,6 +279,46 @@ export function conversationHits(query: string): any[] {
 }
 
 let refusedOnce = false;
+let liveTurns = 0;
+
+const LIVE_ANSWER = `Three places must change:
+
+1. \`REF-FR-02\` says that the money goes back in one part. It needs a rule for the rest of the order.
+2. The receipt must show what was paid back and what is left.
+3. The Refund API needs an amount. Today it takes only the order, so a second refund for one order is refused.`;
+
+/** LVT: one turn that first says what it reads, and then writes its answer piece by piece. */
+function writeLive(all: any[]): void {
+  const turnId = `live-${(liveTurns += 1)}`;
+  const run = { threadId: `live:${turnId}`, runId: turnId };
+  const turn = {
+    id: turnId, agentId: GERALD.agentId, nickname: "Gerald", state: "running", startedAt: new Date().toISOString(), endedAt: null,
+    origin: { discussionId: thread.id, target: thread.target, fragmentTarget: null }, triggerCommentId: null, failure: null,
+    activeToolCalls: [], toolCalls: [] as any[], retryPermitted: false, advisorRounds: [],
+  };
+  let number = 0;
+  const send = (...events: any[]) => fire("agent-live-text", { turnId, discussionId: thread.id, number: number++, events });
+  const start = (messageId: string) => ({ type: "TEXT_MESSAGE_START", messageId, role: "assistant" });
+  const text = (messageId: string, delta: string) => ({ type: "TEXT_MESSAGE_CONTENT", messageId, delta });
+  fire("agent-turn-state-changed", structuredClone(turn));
+  setTimeout(() => send({ type: "RUN_STARTED", ...run, protocolVersion: "1.0" }, start("m1"), text("m1", "Let me read the refund rules first.")), 300);
+  setTimeout(() => {
+    send({ type: "TEXT_MESSAGE_END", messageId: "m1" }, { type: "MESSAGES_SNAPSHOT", messages: [] });
+    turn.toolCalls = [{ id: "c1", tool: "read_file", state: "done", keyInput: "specifications/REF-refunds.md", sequence: 1 }];
+    fire("agent-turn-state-changed", structuredClone(turn));
+    send(start("m2"));
+    const parts = LIVE_ANSWER.match(/[\s\S]{1,9}/g) ?? [];
+    const speed = Number(new URLSearchParams(location.search).get("talkLive")) || 60;
+    parts.forEach((part, at) => setTimeout(() => send(text("m2", part)), speed * (at + 1)));
+    setTimeout(() => {
+      send({ type: "TEXT_MESSAGE_END", messageId: "m2" });
+      all.push(say(GERALD, `<spoken>Three places.</spoken>\n\n${LIVE_ANSWER}`, new Date().toISOString(), { facts: { usedMemory: ["m4"], usage: { input: 38_000, cachedInput: 36_500, output: 300 } } }));
+      fire("discussion-changed", floorThread());
+      send({ type: "RUN_FINISHED", ...run, outcome: { type: "success" } });
+      fire("agent-turn-state-changed", { ...structuredClone(turn), state: "delivered", endedAt: new Date().toISOString() });
+    }, speed * (parts.length + 2));
+  }, 1200);
+}
 
 export function conversationInvoke(cmd: string, a: Record<string, any>): unknown {
   const floor = a.target?.kind === "factory" && a.target.surface === "floor";
@@ -293,6 +349,10 @@ export function conversationInvoke(cmd: string, a: Record<string, any>): unknown
       const all = comments();
       all.push(say(ME, String(a.body ?? ""), new Date().toISOString(), { quotes: a.quotes ?? [], attachments: a.attachments ?? [] }));
       fire("discussion-changed", floorThread());
+      if (flag("talkLive")) {
+        writeLive(all);
+        return floorThread();
+      }
       setTimeout(() => {
         all.push(
           say(GERALD, "<spoken>I looked at the plan.</spoken>\n\nI looked at the plan for this. Card form is next, and nothing else changes.", new Date().toISOString(), { topicId: "tp-refunds" }),

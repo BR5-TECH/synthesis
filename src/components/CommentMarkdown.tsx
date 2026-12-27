@@ -12,7 +12,7 @@
  * and turning it into something clickable inside the rail is a navigation
  * decision this surface does not make.
  */
-import { Fragment } from "react";
+import { Fragment, memo, useMemo } from "react";
 import type { ReactNode } from "react";
 import { parseInline, parseMarkdownBlocks } from "../diff/markdown";
 import { rosterOf, segmentBody } from "./agentTags";
@@ -93,7 +93,7 @@ function Tagged({ text, roster }: { text: string; roster: Roster }): ReactNode {
   );
 }
 
-export function CommentMarkdown({
+export const CommentMarkdown = memo(function CommentMarkdown({
   body,
   agentRoster = EMPTY,
   className = "comment__body",
@@ -122,7 +122,7 @@ export function CommentMarkdown({
 }) {
   // CMT-FR-AWIE: a provider citation marker is hidden, and the stored body
   // is not changed.
-  const blocks = parseMarkdownBlocks(stripCitationMarkers(body));
+  const blocks = useMemo(() => parseMarkdownBlocks(stripCitationMarkers(body)), [body]);
   return (
     // Every surface that renders a comment or a note body is a narrow one — a
     // card in the rail (`CMT-comments.md`), a row in the Comments panel
@@ -190,4 +190,4 @@ export function CommentMarkdown({
       })}
     </div>
   );
-}
+});

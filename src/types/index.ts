@@ -62,6 +62,7 @@ export * from "./modelDowngrades";
 export * from "./mainBranchWrite";
 export * from "./externalAgents";
 export * from "./mcp";
+export * from "./liveText";
 export * from "./memory";
 export * from "./terminals";
 export * from "./diagnostics";

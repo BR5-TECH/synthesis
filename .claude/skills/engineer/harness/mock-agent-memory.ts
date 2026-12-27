@@ -59,6 +59,7 @@ function demoEvents() {
   const at = new Date(Date.now() + 1000).toISOString();
   const event = (id: string, change: string, title: string, over: Any = {}) => ({
     id, owner: MEMORY_OWNER, scope: "project", at, change, entryId: "m4", title, cause: "agent", turnId: "t",
+    dreamId: null, reason: null, kind: "decision", merged: false,
     undoable: change !== "erased" && !undone.has(id), undone: undone.has(id), ...over,
   });
   return [
@@ -68,9 +69,26 @@ function demoEvents() {
   ];
 }
 
+/** DRM: what the agent did with its memory in the night. */
+function demoDream() {
+  const at = new Date(Date.now() - 5.5 * 60 * 60_000).toISOString();
+  const change = (id: string, title: string, reason: string, over: Any = {}) => ({
+    id, owner: MEMORY_OWNER, scope: "project", at, change: "added", entryId: "m4", title, cause: "dream", turnId: null, dreamId: "n1",
+    reason, kind: "decision", merged: false, undoable: !undone.has(id), undone: undone.has(id), ...over,
+  });
+  const changes = [
+    change("dr1", "Ask one question at a time about money rules", "You answered only the first of several questions on 3 days.", { kind: "practice" }),
+    change("dr2", "A restart helps when the test database is not reachable", "It helped in 2 of 2 runs.", { kind: "observation" }),
+    change("dr3", "Buttons that pay are green", "You changed the colour in 2 edits on 26 December."),
+    change("dr4", "Refunds until 48 hours before the start", "2 entries said the same. The newer words stay.", { merged: true }),
+    change("dr5", "Refunds until 24 hours before the start", "", { change: "superseded" }),
+  ];
+  return { id: "n1", startedAt: at, endedAt: at, outcome: "done", calls: 6, inputTokens: 41_000, changes };
+}
+
 /** `undefined` for a command that is not one of the memory. */
 export function memoryCommand(cmd: string, a: Any): unknown {
-  if (!cmd.includes("agent_memory")) return undefined;
+  if (!cmd.includes("agent_memory") && cmd !== "list_agent_dreams") return undefined;
   if (flag() === "broken" && !cmd.endsWith("settings")) throw "memory_unavailable";
   if (!cmd.endsWith("settings") && a.owner !== MEMORY_OWNER) throw "memory_unknown_owner";
   const found = entries.find((e) => e.entry.id === a.id);
@@ -104,6 +122,12 @@ export function memoryCommand(cmd: string, a: Any): unknown {
     case "erase_agent_memory":
       entries = entries.filter((e) => (a.id ? e.entry.id !== a.id : e.entry.scope !== a.scope));
       return null;
+    case "retire_agent_memory_entry":
+      if (!found) throw "memory_not_found";
+      entries = entries.map((e) => (e === found ? { ...e, entry: { ...e.entry, status: "retired" } } : e));
+      return { ...found.entry, status: "retired" };
+    case "list_agent_dreams":
+      return flag() === "1" ? [demoDream()] : [];
     case "list_agent_memory_events":
       return flag() === "1" ? demoEvents() : [];
     case "undo_agent_memory_change":

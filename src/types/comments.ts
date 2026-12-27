@@ -753,7 +753,24 @@ export interface Comment {
   toolCalls?: SavedToolCall[];
   /** CMS-FR-FIVN: the topic of an answer of the default agent. */
   topicId?: string | null;
+  /** CMS-FR-HBDL: what is known of an answer. Absent on each other comment. */
+  facts?: AnswerFacts;
   createdAt: string;
+}
+
+/** CMS-FR-HBDL. */
+export interface AnswerFacts {
+  /** The ids of the memory entries that the answer rests on. */
+  usedMemory?: string[];
+  usage?: AnswerUsage | null;
+}
+
+/** The tokens of the turn that gave an answer. */
+export interface AnswerUsage {
+  input: number;
+  /** The part of `input` that the provider had in its cache. */
+  cachedInput: number;
+  output: number;
 }
 
 /** CMS-FR-HRDN: one call in the saved tool list of a delivered answer. */

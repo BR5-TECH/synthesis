@@ -12,6 +12,7 @@ import type { SideThing } from "../../../state/dashboardView";
 import { focusDiscussion } from "../../../state/discussionFocus";
 import { getDiscussionSession, setComposerBody } from "../../../state/discussionSession";
 import type { EditSessionStore } from "../../../state/editSessions";
+import { useReadMark } from "../../../state/newMessages";
 import { readMessageSubject, setMessageSubject, type MessageSubject } from "../../../state/messageSubject";
 import type { DecisionContext, DecisionEntry } from "../../../types/conversation";
 import { SpendDialog } from "../line/SpendDialog";
@@ -47,6 +48,7 @@ export function CompactConversation({
   const dropTopic = useDropTopic(refreshTopics);
   const [limitAt, setLimitAt] = useState<DecisionContext | null>(null);
   const id = conversation.thread?.id ?? null;
+  useReadMark(conversation.thread?.comments[conversation.thread.comments.length - 1] ?? null);
 
   const label = subject?.label ?? null;
   useEffect(() => {

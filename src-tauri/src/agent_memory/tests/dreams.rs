@@ -140,6 +140,7 @@ fn a_merge_keeps_the_words_of_its_parts_and_can_be_taken_back() {
     assert_eq!(changes.len(), 3, "{changes:?}");
     assert!(changes.iter().all(|c| c.reason.as_deref() == Some("It helps the author.")));
     let added = changes.iter().find(|c| c.change == ChangeKind::Added).unwrap();
+    assert!(added.merged && added.kind == Some(Kind::Preference), "{added:?}");
     w.memory.undo(&added.id).unwrap();
     for part in [&a, &b] {
         assert_eq!(w.status(&part.id), Some(Status::Active));

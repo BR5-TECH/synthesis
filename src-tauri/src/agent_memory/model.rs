@@ -305,6 +305,9 @@ pub struct Event {
     pub reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub basis: Option<Basis>,
+    /// MMU-FR-EFSO: the kind of the entry then. An event of an earlier build has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<Kind>,
 }
 
 /// MEM contract surface `MemoryEvent`: an event without the state before it.
@@ -322,6 +325,9 @@ pub struct MemoryEvent {
     pub turn_id: Option<String>,
     pub dream_id: Option<String>,
     pub reason: Option<String>,
+    pub kind: Option<Kind>,
+    /// DRM-FR-QRWE: the entry took the place of two or more that said one thing.
+    pub merged: bool,
     pub undoable: bool,
     /// MMU-FR-PTPH: the author took this change back.
     pub undone: bool,

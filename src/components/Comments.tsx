@@ -29,7 +29,7 @@ import {
   participantTitle,
 } from "../types";
 import { useProjectAgents } from "../state/agentRegistry";
-import { pendingTurnsOf, useDiscussionSession } from "../state/discussionSession";
+import { pendingTurnsOf, useDiscussionSessionPart } from "../state/discussionSession";
 import { ownerLabelOf, useOwnerFacts } from "../state/ownerAvailability";
 import type { DiscussionReveal } from "../state/revealDiscussion";
 import { agentRoster } from "./agentTags";
@@ -104,7 +104,7 @@ function wholeNoun(discussion: Discussion): string {
  * discussion nobody has read carries none of the three.
  */
 function RowIndicators({ discussionId }: { discussionId: string }) {
-  const session = useDiscussionSession(discussionId);
+  const session = useDiscussionSessionPart(discussionId, "unreadCount", "turns", "failedResponse");
   const unread = session.unreadCount > 0;
   const pending = pendingTurnsOf(session.turns).length > 0;
   const failed = session.failedResponse;

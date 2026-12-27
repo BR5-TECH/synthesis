@@ -13,9 +13,10 @@
  */
 import { SynthesisLabel } from "../../discussion/GroupMarks";
 import { SavedActivityRow } from "../../discussion/ToolActivity";
-import { useState } from "react";
+import { memo, useState } from "react";
 
 import { CommentMarkdown } from "../../CommentMarkdown";
+import { useAnswerFacts } from "../../discussion/AnswerFacts";
 import { SpokenOriginal } from "../../discussion/SpokenOriginal";
 import {
   DescriptionsToggle,
@@ -86,7 +87,22 @@ function partOfSelection(block: Element | null): HTMLElement | null {
   return part && block.contains(part) ? part : null;
 }
 
-export function MessageBlock({
+/** One function for a new one of each render, so a block that is memoised stays. */
+const sameProps = (before: MessageBlockProps, after: MessageBlockProps): boolean =>
+  (Object.keys({ ...before, ...after }) as (keyof MessageBlockProps)[]).every((name) => {
+    if (name === "comments") {
+      return before.comments.length === after.comments.length && before.comments.every((c, at) => c === after.comments[at]);
+    }
+    return before[name] === after[name];
+  });
+
+/**
+ * A long conversation renders again with each event of a turn. A block whose comments
+ * did not change is left alone.
+ */
+export const MessageBlock = memo(MessageBlockView, sameProps);
+
+function MessageBlockView({
   comments,
   own,
   roster,
@@ -103,6 +119,7 @@ export function MessageBlock({
   const timeOf = names?.timeOf ?? formatRelative;
   const head = comments[0];
   const title = participantTitle(head.author);
+  const facts = useAnswerFacts(comments);
   // FFL-FR-LJHT: an event of the Factory is no message of a person.
   const events = comments.map(factoryEventLines);
   if (events.every((lines) => lines !== null)) {
@@ -152,6 +169,7 @@ export function MessageBlock({
             pointer reveals them; the keyboard reaches them at all times, which
             is why they are in the document rather than mounted on hover. */}
         <span className="dds-message__actions">
+          {facts.controls}
           {onQuote && (
             <button
               type="button"
@@ -181,6 +199,8 @@ export function MessageBlock({
           {actions}
         </span>
       </div>
+
+      {facts.panel}
 
       {/* DDS-FR-QJFE: the run's bodies, stacked under the one author line. */}
       {comments.map((comment) => (

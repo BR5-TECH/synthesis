@@ -15,9 +15,10 @@ import { Icon } from "../icons";
 import { CommentAttachmentList } from "../CommentAttachments";
 import { CommentMarkdown } from "../CommentMarkdown";
 import { formatRelative } from "../ProjectPicker";
-import { activityStatus } from "../../state/agentActivity";
 import { SavedActivityRow, ToolDisclosure } from "./ToolActivity";
 import { AdvisorsListView, SynthesisLabel } from "./GroupMarks";
+import { useAnswerFacts } from "./AnswerFacts";
+import { answerStatus, LiveAnswer, useAnswerText } from "./LiveAnswer";
 import { splitAroundBubble } from "./LiveBubble";
 import type { AgentRoster } from "../agentTags";
 import {
@@ -25,6 +26,7 @@ import {
   isLocalParticipant,
   participantTitle,
   type AgentTurn,
+  type Comment,
   type Discussion,
   type Participant,
   type TurnToolCall,
@@ -114,56 +116,17 @@ export function DiscussionMessages({
     });
   // CVP-FR-TGPV: a turn that the speech registered shows below the live bubble.
   const split = splitAroundBubble(pendingTurns, Boolean(liveBubble));
+  const last = thread.comments[thread.comments.length - 1];
   const pendingRow = (turn: AgentTurn) => (
-        <div
-          key={turn.agentId}
-          className="comment comment--pending"
-          data-own={false}
-          data-testid="comment-pending"
-          data-turn-id={turn.id}
-          aria-live="polite"
-        >
-          <div className="comment__head">
-            <span className="comment__author" data-agent="true">
-              ✦ {turn.nickname}
-            </span>
-            <button
-              className="btn btn--ghost btn--icon-xs"
-              aria-label={`Cancel ${turn.nickname}'s reply`}
-              title="Cancel"
-              data-testid="comment-pending-cancel"
-              onClick={() => onCancelTurn(turn.id)}
-            >
-              <Icon.X size={11} />
-            </button>
-          </div>
-          {/* CTA-FR-XMCQ / CTA-FR-FBJR: the activity status, worded as a
-              participant who has been asked something and has not answered yet.
-              CTA-FR-GGYJ: a disclosure of the tool list once a call was made. */}
-          <div
-            className="comment__body comment__body--pending"
-            data-testid="comment-pending-status"
-          >
-            {(toolCallsByRow?.get(turn.id)?.length ?? 0) > 0 ? (
-              <ToolDisclosure
-                label={activityStatus(turn)}
-                calls={toolCallsByRow?.get(turn.id) ?? []}
-                testId="comment-pending-toggle"
-              />
-            ) : (
-              activityStatus(turn)
-            )}
-          </div>
-          {/* CTA-FR-QXXR / CVP-FR-HRGH: what Meta asked and what its advisors
-              said, while Meta works on. */}
-          {(turn.advisorRounds?.length ?? 0) > 0 && (
-            <AdvisorsListView
-              attachment={{ rounds: turn.advisorRounds }}
-              driver={turn.nickname}
-            />
-          )}
-        </div>
-      );
+    <PendingMessage
+      key={turn.agentId}
+      turn={turn}
+      last={last}
+      roster={roster}
+      calls={toolCallsByRow?.get(turn.id)}
+      onCancel={onCancelTurn}
+    />
+  );
 
   return (
     <>
@@ -253,6 +216,7 @@ export function DiscussionMessages({
               )}
               {/* CMT-FR-HCVB: what the author said, under the translation. */}
               <SpokenOriginal comment={comment} />
+              <Facts comment={comment} />
               {/* CMT-FR-48: below the body, an image as a thumbnail and anything
                   else as a named chip. */}
               <CommentAttachmentList
@@ -283,6 +247,86 @@ export function DiscussionMessages({
       {liveBubble}
       {split.after.map(pendingRow)}
       {footer}
+    </>
+  );
+}
+
+/** CTA-FR-ZOLW: one turn that did not answer yet, in the shape of a comment. */
+function PendingMessage({
+  turn,
+  last,
+  roster,
+  calls = [],
+  onCancel,
+}: {
+  turn: AgentTurn;
+  last: Comment | undefined;
+  roster: AgentRoster;
+  calls?: readonly TurnToolCall[];
+  onCancel: (turnId: string) => void;
+}) {
+  const text = useAnswerText(turn, last);
+  return (
+    <div
+      className="comment comment--pending"
+      data-own={false}
+      data-testid="comment-pending"
+      data-turn-id={turn.id}
+      aria-live="polite"
+    >
+      <div className="comment__head">
+        <span className="comment__author" data-agent="true">
+          ✦ {turn.nickname}
+        </span>
+        <button
+          className="btn btn--ghost btn--icon-xs"
+          aria-label={`Cancel ${turn.nickname}'s reply`}
+          title="Cancel"
+          data-testid="comment-pending-cancel"
+          onClick={() => onCancel(turn.id)}
+        >
+          <Icon.X size={11} />
+        </button>
+      </div>
+      {/* CTA-FR-YSNS */}
+      <LiveAnswer text={text} roster={roster} />
+      {/* CTA-FR-XMCQ / CTA-FR-FBJR: the activity status, worded as a
+          participant who has been asked something and has not answered yet.
+          CTA-FR-GGYJ: a disclosure of the tool list once a call was made. */}
+      <div
+        className="comment__body comment__body--pending"
+        data-testid="comment-pending-status"
+      >
+        {calls.length > 0 ? (
+          <ToolDisclosure
+            label={answerStatus(turn, text)}
+            calls={calls}
+            testId="comment-pending-toggle"
+          />
+        ) : (
+          answerStatus(turn, text)
+        )}
+      </div>
+      {/* CTA-FR-QXXR / CVP-FR-HRGH: what Meta asked and what its advisors
+          said, while Meta works on. */}
+      {(turn.advisorRounds?.length ?? 0) > 0 && (
+        <AdvisorsListView
+          attachment={{ rounds: turn.advisorRounds }}
+          driver={turn.nickname}
+        />
+      )}
+    </div>
+  );
+}
+
+/** MMU-FR-XWVQ, DDS-FR-CPHW. */
+function Facts({ comment }: { comment: Comment }) {
+  const { controls, panel } = useAnswerFacts([comment]);
+  if (!comment.facts?.usage && !comment.facts?.usedMemory?.length) return null;
+  return (
+    <>
+      <div className="answer-facts">{controls}</div>
+      {panel}
     </>
   );
 }

@@ -3,7 +3,7 @@
 use serde::Serialize;
 use tauri::{AppHandle, Runtime, State};
 
-use super::core::{AgentMemory, MemoryResult, Remembered, Revision, Writer};
+use super::core::{AgentMemory, MemoryResult, Remembered, RetireReason, Revision, Writer};
 use super::model::{
     AgentIdentity, Draft, Dream, MemoryEntry, MemoryError, MemoryEvent, Recalled, Scope, Status,
 };
@@ -193,6 +193,24 @@ pub fn pin_agent_memory_entry<R: Runtime>(
     stop_dream(&app);
     let memory = memory(&app, &project, &owner, Some(scope))?;
     let entry = done(&app, "pin", Some(scope), memory.pin(&id, pinned))?;
+    emit_changed(&app, memory.owner(), scope, None);
+    Ok(entry)
+}
+
+/// MMU-FR-XWVQ: the agent uses the entry no more. It stays with the forgotten ones.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn retire_agent_memory_entry<R: Runtime>(
+    owner: String,
+    scope: Scope,
+    id: String,
+    app: AppHandle<R>,
+    project: Scoped<'_, ProjectState>,
+) -> Result<MemoryEntry, String> {
+    stop_dream(&app);
+    let memory = memory(&app, &project, &owner, Some(scope))?;
+    let retired = memory.retire(&id, RetireReason::Wrong, &Writer::author());
+    let entry = done(&app, "retire", Some(scope), retired)?;
     emit_changed(&app, memory.owner(), scope, None);
     Ok(entry)
 }

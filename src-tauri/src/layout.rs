@@ -150,6 +150,8 @@ pub struct FactoryViewPreferences {
     pub show_delivered_outside: Option<bool>,
     /// DSH-FR-LQRT: the messages up to this instant are behind the cut.
     pub conversation_cut: Option<String>,
+    /// DSH-FR-LKHX: the author saw the messages up to this instant.
+    pub conversation_read: Option<String>,
     /// WQU-FR-PBWO: `who` or `order`.
     pub queue_view: Option<String>,
     /// DSD-FR-ZBAK: the thing that the side shows.
@@ -308,6 +310,7 @@ mod tests {
                 component: None,
                 show_delivered_outside: Some(true),
                 conversation_cut: Some("2026-12-26T18:10:00Z".to_string()),
+                conversation_read: Some("2026-12-26T18:12:00Z".to_string()),
                 queue_view: Some("order".to_string()),
                 side: Some(DashboardSidePreferences {
                     kind: "milestone".to_string(),

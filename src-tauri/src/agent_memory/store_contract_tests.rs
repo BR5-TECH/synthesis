@@ -89,6 +89,7 @@ fn event(id: &str, change: ChangeKind, of: &MemoryEntry, discussion: Option<&str
         dream_id: None,
         reason: None,
         basis: None,
+        kind: None,
     }
 }
 

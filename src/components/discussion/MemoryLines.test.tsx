@@ -33,6 +33,10 @@ const event = (id: string, at: string, over: Partial<MemoryEvent> = {}): MemoryE
   title: `Title ${id}`,
   cause: "agent",
   turnId: "t1",
+  dreamId: null,
+  reason: null,
+  kind: "fact",
+  merged: false,
   undoable: true,
   undone: false,
   ...over,
@@ -65,7 +69,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 function Lines() {
-  const lines = useMemoryLines("d1", comments);
+  const lines = useMemoryLines("d1", comments, false);
   return (
     <>
       {comments.map((_, index) => (
@@ -76,16 +80,24 @@ function Lines() {
 }
 
 describe("the memory lines", () => {
-  it("MMU-FR-AXXS, MMU-FR-TYAA: a line follows the comment of its turn, a review stands last, and a confirmation has none", () => {
+  it("MMU-FR-AXXS: an event before the first loaded comment has no line until the earlier comments are read", () => {
+    const old = event("old", "00", { at: "2025-12-31T20:00:00Z" });
+    const placed = (earlier: boolean) =>
+      [...placeEvents(comments, [old, event("turn", "00")], earlier).values()].flat().map((e) => e.id);
+    expect(placed(true)).toEqual(["turn"]);
+    expect(placed(false)).toEqual(["old", "turn"]);
+  });
+
+  it("MMU-FR-AXXS, MMU-FR-TYAA: a line follows the comment of its turn, a turn with no comment stands last, and a confirmation has none", () => {
     const placed = placeEvents(comments, [
       event("turn", "03"),
       event("same-second", "05"),
       event("confirmed", "03", { change: "confirmed" }),
-      event("review", "30", { cause: "review" }),
+      event("no-comment", "30"),
     ]);
     expect([...placed].map(([index, list]) => [index, list.map((e) => e.id)])).toEqual([
       [1, ["turn", "same-second"]],
-      [2, ["review"]],
+      [2, ["no-comment"]],
     ]);
   });
 

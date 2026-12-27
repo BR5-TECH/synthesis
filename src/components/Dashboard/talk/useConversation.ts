@@ -148,7 +148,7 @@ export function useConversation(): Conversation {
 
   // DSH-FR-CCGI, DCC-FR-BFIX: a line for the agent alone is no message.
   const thread = useMemo(
-    () => (newest && held ? { ...newest, comments: held.comments.filter((c) => !isForAgentAlone(c)) } : null),
+    () => (newest && held ? { ...newest, comments: held.comments.filter((c) => !isForAgentAlone(c)), earlierComments: held.earlier } : null),
     [newest, held],
   );
   return {

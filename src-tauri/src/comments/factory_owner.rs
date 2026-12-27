@@ -237,7 +237,9 @@ pub fn fold_factory_discussions(
         // No log yet is no discussion; the first append creates it.
         return Vec::new();
     };
-    fold_events_for(FoldTarget::FactoryDiscussion { surface, subject }, parse_events(&text))
+    log_cache::folded(&path, &text, |events| {
+        fold_events_for(FoldTarget::FactoryDiscussion { surface, subject }, events)
+    })
 }
 
 /// CMS-FR-32: each Factory target that the store holds a log for.

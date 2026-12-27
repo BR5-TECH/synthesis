@@ -713,6 +713,7 @@ pub(crate) fn commands(
         agent_memory::commands::list_agent_memory_events,
         agent_memory::commands::undo_agent_memory_change,
         agent_memory::commands::list_agent_dreams,
+        agent_memory::commands::retire_agent_memory_entry,
         agent_memory::commands::load_agent_memory_settings,
         agent_memory::commands::save_agent_memory_settings,
         agents::commands::delete_agent,

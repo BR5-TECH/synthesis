@@ -13,6 +13,7 @@ import {
   dayWords,
   firstShown,
   headingOf,
+  keepSame,
   looseEntries,
   mergeEarlier,
   mergeLater,
@@ -25,7 +26,8 @@ import {
   type Held,
 } from "./talkModel";
 
-const comment = (id: string, createdAt = "2026-12-26T10:00:00Z") => ({ id, createdAt }) as Comment;
+const comment = (id: string, createdAt = "2026-12-26T10:00:00Z") =>
+  ({ id, createdAt, body: "", author: { kind: "human", login: "me" } }) as unknown as Comment;
 const part = (ids: string, earlier = 0, later = 0): Held => ({ comments: [...ids].map((id) => comment(id)), earlier, later });
 const show = ({ comments, earlier, later }: Held) => `${earlier}|${comments.map((c) => c.id).join("")}|${later}`;
 
@@ -46,10 +48,20 @@ describe("the parts of the conversation", () => {
   });
 });
 
+it("keeps the object of a comment that did not change, so its block is not drawn again", () => {
+  const held = [comment("a"), comment("b")];
+  const newest = [comment("a"), { ...comment("b"), body: "Other." }];
+  const kept = keepSame(held, newest);
+  expect([kept[0] === held[0], kept[1] === newest[1]]).toEqual([true, true]);
+});
+
 describe("the cut", () => {
-  const LAST = { id: "z", createdAt: "2026-12-26T10:00:00.000Z" };
+  const LAST = comment("z", "2026-12-26T10:00:00.000Z");
+  const EVENT = "An event of the Factory started this turn.\n\n- t1 merged.";
+  const event = (id: string, createdAt: string, body = `${EVENT}\n\nNothing to do: the next task starts by itself.`) =>
+    ({ id, createdAt, body, author: { kind: "agent", agentId: "synthesis", handle: "Synthesis" } }) as unknown as Comment;
   const at = (hours: number) => Date.parse(LAST.createdAt) + hours * 3_600_000;
-  it.each<[string, Cut, typeof LAST | null, number, boolean, Cut]>([
+  it.each<[string, Cut, Comment | null, number, boolean, Cut]>([
     ["after 4 hours", null, LAST, at(4), false, { at: LAST.createdAt }],
     ["not before", null, LAST, at(3.9), false, null],
     ["not while an answer is on its way", null, LAST, at(9), true, null],
@@ -58,7 +70,7 @@ describe("the cut", () => {
     ["not where a later cut stands", { at: "2026-12-26T11:00:00.000Z" }, LAST, at(9), false, null],
     ["not with no message", null, null, at(9), false, null],
   ])("DSH-FR-HELS, DSH-FR-LQRT, DSH-FR-IVLU: %s", (_name, cut, last, now, answering, expected) => {
-    expect(cutAfterPause(cut, last, now, answering)).toEqual(expected);
+    expect(cutAfterPause(cut, last ? [last] : [], now, answering)).toEqual(expected);
   });
 
   it("DSH-FR-LQRT: the kept value reads back, and a value that is no cut is none", () => {
@@ -71,6 +83,22 @@ describe("the cut", () => {
     expect(firstShown(comments, { at: "2026-12-26T10:00:00Z" })).toBe(1);
     expect(firstShown(comments, { at: "2026-12-26T12:00:00Z" })).toBe(2);
     expect(firstShown(comments, { shownUpTo: "b" })).toBe(0);
+  });
+
+  it("DSH-FR-PXVV: an event with nothing to do ends no pause and no rest", () => {
+    const comments = [LAST, event("quiet", "2026-12-26T13:00:00Z")];
+    expect(cutAfterPause(null, comments, at(4), false)).toEqual({ at: "2026-12-26T13:00:00Z" });
+    expect(cutAfterPause({ shownUpTo: "z" }, comments, at(9), false)).toBeNull();
+    expect(firstShown(comments, { at: LAST.createdAt })).toBe(2);
+    const acted = [LAST, event("acted", "2026-12-26T13:00:00Z", EVENT)];
+    expect(cutAfterPause(null, acted, at(4), false)).toBeNull();
+    expect(firstShown(acted, { at: LAST.createdAt })).toBe(1);
+  });
+
+  it("DSH-FR-JIEE: a cut stands before the first new message", () => {
+    const comments = [comment("a", "2026-12-26T01:00:00Z"), LAST];
+    expect(cutAfterPause(null, comments, at(9), false, "z")).toEqual({ at: "2026-12-26T01:00:00Z" });
+    expect(cutAfterPause(null, comments, at(9), false, "a")).toBeNull();
   });
 });
 

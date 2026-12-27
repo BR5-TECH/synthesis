@@ -451,6 +451,8 @@ fn an_erase_belongs_to_the_turn_that_the_comment_started() {
         cause: Cause::Agent,
         dream_id: None,
         reason: None,
+        kind: None,
+        merged: false,
         turn_id: Some(turn.into()),
         undoable: false,
         undone: false,

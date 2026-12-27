@@ -26,6 +26,8 @@ const KINDS: Record<MemoryKind, string> = {
   preference: "Preference",
   decision: "Decision",
   fact: "Fact",
+  practice: "Practice",
+  observation: "Observation",
 };
 const STATUSES: { value: MemoryStatus | "all"; label: string }[] = [
   { value: "active", label: "Active" },
@@ -170,7 +172,10 @@ function EntryForm({
           value={draft.kind}
           onChange={(e) => setDraft({ ...draft, kind: e.target.value as MemoryKind })}
         >
-          {Object.entries(KINDS).map(([value, label]) => (
+          {Object.entries(KINDS)
+            // MEM-FR-TNXU: the application and the agent write the observations.
+            .filter(([value]) => value !== "observation" || entry?.kind === "observation")
+            .map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>

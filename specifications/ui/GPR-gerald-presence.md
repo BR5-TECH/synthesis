@@ -9,6 +9,7 @@ The default agent is present on each tab, not only on the Dashboard. One small c
 ## Functional requirements
 1. **GPR-FR-PJDT** While a project is open, the trailing cluster of the top chrome holds the **agent control** (per `SNV-shell-navigation.md` SNV-FR-59): the mark of the default agent and its nickname.
 2. **GPR-FR-NOBA** It has three states: **quiet**; **works**, while a turn of the Dashboard conversation runs; and **needs you**, with the count of the items of `"list factory inbox"` where it is not zero. A count above 99 reads `99+`. Works and needs you can show together.
+2. **GPR-FR-NVWM** While the Dashboard conversation has a new message (per `DSH-dashboard.md` DSH-FR-LKHX), the control shows a dot, and its accessible name says `new message`.
 3. **GPR-FR-EQEN** On the Dashboard, activating it opens what waits in the side (per `INB-decision-inbox.md`) where the count is not zero, and focuses the composer otherwise.
 4. **GPR-FR-IADA** On another tab, activating it opens the **small window** under the control: the Dashboard conversation with its newest messages, its cards, and its composer. It is a floating overlay on the terms of `SNV-shell-navigation.md` SNV-FR-56.
 5. **GPR-FR-WEHX** On a tab whose discussion column can show the Dashboard conversation (per `DDS-draft-discussion.md` DDS-FR-BYRP), activating it shows that column with this view and opens no small window.

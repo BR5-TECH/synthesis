@@ -349,6 +349,8 @@ export interface FactoryViewPreferences {
   showDeliveredOutside?: boolean | null;
   /** DSH-FR-LQRT: the messages up to this instant are behind the cut. */
   conversationCut?: string | null;
+  /** DSH-FR-LKHX: the author saw the messages up to this instant. */
+  conversationRead?: string | null;
   /** WQU-FR-PBWO: `who` or `order`. */
   queueView?: string | null;
   /** DSD-FR-ZBAK: the thing that the side shows. */

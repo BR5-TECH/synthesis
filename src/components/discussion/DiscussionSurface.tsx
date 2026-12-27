@@ -50,7 +50,7 @@ import {
 import {
   setComposerQuotes,
   getDiscussionSession,
-  useDiscussionSession,
+  useDiscussionSessionPart,
 } from "../../state/discussionSession";
 import { useQuestionSet } from "../../state/questionSets";
 import { useVoiceState } from "../../state/voiceSession";
@@ -80,6 +80,7 @@ import { useMemoryLines } from "./MemoryLines";
 import { useDelegationCards } from "./useDelegationCards";
 import { useDiscussionFollow } from "./useDiscussionFollow";
 import { useThreadMenu } from "./useThreadMenu";
+import { useStable } from "../../hooks/useStable";
 import { useParticipantLabel } from "../../state/projectIdentity";
 import { useInPlaceArrivals } from "../MapPlanProposal/inPlaceArrivals";
 
@@ -195,11 +196,11 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
   // DLC-FR-MQMI: the delegated work of this discussion, by its place.
   const delegated = useDelegationCards(thread.id, thread.comments, props.visibleFrom ?? 0);
   // MMU-FR-AXXS: what the default agent remembered, after the comment of its turn.
-  const remembered = useMemoryLines(thread.id, thread.comments);
+  const remembered = useMemoryLines(thread.id, thread.comments, (thread.earlierComments ?? 0) > 0);
   const stream = props.variant === "stream";
   const embedded = props.variant === "embedded";
   const availability = props.availability ?? "available";
-  const session = useDiscussionSession(thread.id);
+  const session = useDiscussionSessionPart(thread.id, "unreadCount", "firstUnreadId", "activityRows", "error");
   const runtime = useDiscussionRuntime(thread.id, props.liveTurns !== false);
   const menu = useThreadMenu();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -307,17 +308,17 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
     el.scrollIntoView({ block: "nearest" });
   }, [props.focused, active]);
 
-  const authorOf = (commentId: string): string => {
+  const authorOf = useStable((commentId: string): string => {
     const c = thread.comments.find((x) => x.id === commentId);
     return c ? participantLabel(c.author) : "";
-  };
+  });
 
   /**
    * CMT-FR-12: seed the composer from a comment already in this discussion — the
    * part the reader has selected, or the whole message when nothing is selected.
    * A selection outside this comment is not what the reader is quoting.
    */
-  const quoteFrom = (commentId: string, host: HTMLElement | null) => {
+  const quoteFrom = useStable((commentId: string, host: HTMLElement | null) => {
     const selection = typeof window !== "undefined" ? window.getSelection() : null;
     const inside =
       selection !== null &&
@@ -335,7 +336,7 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
     const held = getDiscussionSession(thread.id).quotes;
     if (held.some((q) => q.commentId === commentId && q.excerpt === excerpt)) return;
     setComposerQuotes(thread.id, [...held, { commentId, excerpt }]);
-  };
+  });
 
   // DQA-FR-PXNC: the questions come before each other message. DSH-FR-WQTB: in the
   // conversation that never ends, only a spoken message answers them.

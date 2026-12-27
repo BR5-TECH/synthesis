@@ -98,6 +98,7 @@ fn first_version(path: &std::path::Path) {
         dream_id: None,
         reason: None,
         basis: None,
+        kind: None,
     };
     let event = serde_json::to_string(&event).unwrap();
     conn.execute(

@@ -17,12 +17,13 @@ import { subscribeDashboardRequests, takeDashboardRequest, useConversationSearch
 import { useDashboardView, type SideThing } from "../../state/dashboardView";
 import { useDefaultAgentName } from "../../state/defaultAgentName";
 import { focusDiscussion } from "../../state/discussionFocus";
-import { getDiscussionSession, setComposerBody, useDiscussionSession } from "../../state/discussionSession";
+import { getDiscussionSession, setComposerBody, useDiscussionSessionPart } from "../../state/discussionSession";
 import type { EditSessionStore } from "../../state/editSessions";
 import { factoryErrorCode } from "../../state/factoryErrors";
 import { routeFactory, type FactoryRoute, type FactoryRouteTargets } from "../../state/factoryRoutes";
 import { factoryTabRoutes, openFactoryTab } from "../../state/factoryTabs";
 import { setMessageSubject, type MessageSubject } from "../../state/messageSubject";
+import { newMessages, useReadMark, type NewMessages } from "../../state/newMessages";
 import { useQuestionSet } from "../../state/questionSets";
 import { requestProjectView } from "../../state/editorViews";
 import type { FactoryItem, InboxItem } from "../../types";
@@ -54,6 +55,7 @@ import {
   createdDocuments,
 } from "./talk/talkModel";
 import { TIMELINE_CHANGED, useConversation } from "./talk/useConversation";
+import { Unanswered } from "./talk/Unanswered";
 import { useDropTopic } from "./talk/useDropTopic";
 import { Timeline } from "./timeline/Timeline";
 import { selectionOf } from "./tabSubject";
@@ -129,22 +131,35 @@ export function Dashboard({
   // ---- the conversation and its cut ----
   const thread = conversation.thread;
   const comments = useMemo(() => thread?.comments ?? [], [thread]);
-  const answering = useDiscussionSession(thread?.id ?? "").turns.length > 0;
+  const answering = useDiscussionSessionPart(thread?.id ?? "", "turns").turns.length > 0;
   const cut = useMemo(() => readCut(view.cutAt), [view.cutAt]);
   const visibleFrom = firstShown(comments, cut);
   const last = comments[comments.length - 1] ?? null;
 
-  const { setCut, ready } = view;
+  /** DSH-FR-NLRW: what was new when the page showed, or its window got the focus. */
+  const [arrived, setArrived] = useState<NewMessages | null>(null);
+  // The answer of the author ends it.
+  const fresh = useMemo(() => {
+    const from = arrived ? comments.findIndex((c) => c.id === arrived.from) : -1;
+    return from >= 0 && comments.slice(from).every((c) => c.author.kind !== "human") ? arrived : null;
+  }, [arrived, comments]);
+
+  const { setCut, ready, conversationReadAt } = view;
   const lookAtPause = useCallback(() => {
     const at = clock();
     setNow(at);
     if (!ready || conversation.later > 0) return;
-    const next = cutAfterPause(cut, last, at.getTime(), answering);
+    const found = newMessages(comments, conversationReadAt);
+    if (found) {
+      logInfo(["frontend"], "new messages of the agent are shown", { count: found.count });
+      setArrived(found);
+    }
+    const next = cutAfterPause(cut, comments, at.getTime(), answering, found?.from ?? null);
     if (!next) return;
     logInfo(["frontend"], "dashboard conversation cut", { cause: "pause" });
     setCurrent(null);
     setCut(cutValue(next));
-  }, [clock, ready, conversation.later, cut, last, answering, setCut]);
+  }, [clock, ready, conversation.later, conversationReadAt, cut, comments, answering, setCut]);
   const look = useRef(lookAtPause);
   look.current = lookAtPause;
   // DSH-FR-HELS: when the page shows, and when the window gets the focus.
@@ -152,6 +167,8 @@ export function Dashboard({
   useEffect(() => {
     if (known) look.current();
   }, [known]);
+  // After the look, which reads what was seen before.
+  useReadMark(known ? last : null);
   useEffect(() => {
     const onFocus = () => look.current();
     window.addEventListener("focus", onFocus);
@@ -549,6 +566,10 @@ export function Dashboard({
     visibleFrom > 0 ? (
       <CutLine day={dayWords(hidden[hidden.length - 1].createdAt, now)} topic={topicTitle} onOpen={showEarlier} />
     ) : null;
+  // DSH-FR-JIEE: the changes stand also under the new messages of a pause.
+  const changes = !empty && brief && (
+    <Changes since={brief.since} rows={rows} now={now} onOpen={openRow} onUpdatePlan={() => ask(planUpdateRequest(brief))} />
+  );
   const restParts = rest ? (
     <div className="dash-rest" data-testid="rest">
       <h2 className="dash-rest__title">{headingOf(now)}</h2>
@@ -560,10 +581,10 @@ export function Dashboard({
           onStartFromDocument={() => page.current?.querySelector<HTMLInputElement>(".comment-attach input[type=file]")?.click()}
         />
       )}
-      {!empty && brief && (
-        <Changes since={brief.since} rows={rows} now={now} onOpen={openRow} onUpdatePlan={() => ask(planUpdateRequest(brief))} />
-      )}
+      {changes}
     </div>
+  ) : fresh && visibleFrom > 0 && !answering ? (
+    changes
   ) : null;
 
   return (
@@ -634,11 +655,16 @@ export function Dashboard({
               conversation={conversation}
               host={host}
               owner="dashboard"
-              placeholder={rest ? "What do you want to work on?" : `Message ${agent}`}
+              placeholder={
+                rest ? "What do you want to work on?" : answering ? `You can write now. ${agent} reads it before the next step.` : `Message ${agent}`
+              }
+              fresh={fresh}
+              withDreams
               visibleFrom={visibleFrom}
               head={cutLine}
               tail={
                 <>
+                  {thread && <Unanswered key={thread.id} thread={thread} agent={agent} whole={conversation.later === 0} />}
                   {restParts}
                   {gone && (
                     <p className="dash-event" role="status">

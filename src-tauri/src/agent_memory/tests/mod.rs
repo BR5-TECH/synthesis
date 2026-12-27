@@ -521,6 +521,7 @@ fn an_erased_text_is_not_in_the_file() {
         dream_id: None,
         reason: None,
         basis: None,
+        kind: None,
     };
     store.apply(&me(), &Batch { writes: Vec::new(), events: vec![event] }).unwrap();
     let episode = Episode {

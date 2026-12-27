@@ -279,6 +279,7 @@ impl AgentMemory {
             dream_id: writer.dream_id.clone(),
             reason: writer.reason.clone(),
             basis: writer.basis.clone(),
+            kind: Some(entry.kind),
         }
     }
 
@@ -776,6 +777,7 @@ impl AgentMemory {
             dream_id: writer.dream_id.clone(),
             reason: None,
             basis: None,
+            kind: None,
         };
         let events = ids.iter().map(event).collect();
         let writes = ids.into_iter().map(Write::Erase).collect();
@@ -906,6 +908,9 @@ impl AgentMemory {
                     turn_id: event.turn_id,
                     dream_id: event.dream_id,
                     reason: event.reason,
+                    kind: event.kind,
+                    merged: event.change == ChangeKind::Added
+                        && event.basis.is_some_and(|basis| basis.kind == BasisKind::Entries),
                 });
             }
         }

@@ -345,9 +345,9 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         },
         {
           item: "review",
-          label: "Review a discussion when I resolve it",
-          note: "Finds what is worth keeping that Gerald did not save. Each review makes one model call.",
-          words: "memory resolve cost",
+          label: "Gerald learns while nobody works with him",
+          note: "Gerald goes over your talks, your decisions, and the results of his work, and puts his memory in order. This makes at most 24 model calls at a time, with the model for background work.",
+          words: "memory dream learn practice cost background",
         },
       ]),
       g(

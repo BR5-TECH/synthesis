@@ -6,6 +6,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 
 import { listenProject } from "../projectEvents";
 import type {
+  AgentDream,
   MemoryChanged,
   MemoryDraft,
   MemoryEntry,
@@ -20,6 +21,8 @@ import { invoke } from "./invoke";
 
 /** MEM-FR-HKGQ. */
 export const AGENT_MEMORY_CHANGED = "agent-memory-changed";
+/** DRM contract surface: a dream that changed something ended. */
+export const AGENT_DREAM_ENDED = "agent-dream-ended";
 
 /** The owner of the last read, so a change of another memory is left out. */
 let shown: string | null = null;
@@ -69,11 +72,22 @@ export const saveAgentMemoryEntry = async (
 export const pinAgentMemoryEntry = async (scope: MemoryScope, id: string, pinned: boolean) =>
   invoke<MemoryEntry>("pin_agent_memory_entry", { owner: await memoryOwner(), scope, id, pinned });
 
+/** MMU-FR-TMNT: the agent uses the entry no more. It stays with the forgotten ones. */
+export const retireAgentMemoryEntry = async (scope: MemoryScope, id: string) =>
+  invoke<MemoryEntry>("retire_agent_memory_entry", { owner: await memoryOwner(), scope, id });
+
 /** MEM-FR-RDYM: for good. With no id, the whole scope of the owner goes. */
 export const eraseAgentMemory = async (scope: MemoryScope, id: string | null) =>
   invoke<null>("erase_agent_memory", { owner: await memoryOwner(), scope, id });
 
-/** What the turns and the reviews of one discussion changed, oldest first. */
+/** DRM-FR-SMYA: the dreams that changed something, newest first. */
+export const listAgentDreams = async (limit: number) =>
+  invoke<AgentDream[]>("list_agent_dreams", { owner: await memoryOwner(), limit });
+
+export const onAgentDreamEnded = (handler: () => void): Promise<UnlistenFn> =>
+  listenProject<{ owner: string; dreamId: string }>(AGENT_DREAM_ENDED, () => handler());
+
+/** What the turns of one discussion changed, oldest first. */
 export const listAgentMemoryEvents = async (discussionId: string) =>
   invoke<MemoryEvent[]>("list_agent_memory_events", { owner: await memoryOwner(), discussionId });
 
@@ -92,6 +106,7 @@ const REASONS: Record<string, string> = {
   memory_secret: "This looks like a password, a key, or a token. Memory never keeps one.",
   memory_not_found: "This entry is not in the memory any more.",
   memory_full: "The memory is full. Erase an entry first.",
+  memory_kept: "The author keeps this entry as it is.",
   memory_off: "The memory is off.",
   memory_unknown_owner: "This memory belongs to no agent of this computer.",
   memory_unavailable: "The memory file can not be read. The Logs panel says why.",

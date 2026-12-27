@@ -4,6 +4,8 @@
 /// The events of the backend that a window hears.
 pub const ENVIRONMENT_EVENTS: &[&str] = &[
     "agent-activity-appended",
+    "agent-dream-ended",
+    "agent-live-text",
     "agent-surface-changed",
     "agent-turn-state-changed",
     "agent-memory-changed",

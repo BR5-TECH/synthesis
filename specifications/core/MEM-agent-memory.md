@@ -152,7 +152,8 @@ MemoryEntry {
 }
 Recalled    { entry: MemoryEntry, needs_check: { kind, ref, state }[] }  // state: "changed" | "gone"
 Episode     { discussion_id, subject, agent, at, request, answer }
-MemoryEvent { id, owner, scope, at, change, entry_id, title, cause, turn_id, dream_id, reason, undoable, undone }
+MemoryEvent { id, owner, scope, at, change, entry_id, title, cause, turn_id, dream_id, reason,
+              kind, merged, undoable, undone }
               // change: "added" | "revised" | "superseded" | "retired" | "confirmed" | "erased"
 MemorySettings { enabled, review }
 ```
@@ -163,6 +164,7 @@ Each `owner` is the identity of an agent with a memory. Another value is refused
 - `"list agent memory"` → `list_agent_memory(owner, scope, status?, query?)` → `Recalled[]`. Invoked by `../ui/MMU-memory-ui.md`.
 - `"save agent memory entry"` → `save_agent_memory_entry(owner, scope, draft, id?)` → `MemoryEntry`. With an id, it revises that entry. Invoked by `../ui/MMU-memory-ui.md`.
 - `"pin agent memory entry"` → `pin_agent_memory_entry(owner, scope, id, pinned)` → `MemoryEntry`. Invoked by `../ui/MMU-memory-ui.md`.
+- `"retire agent memory entry"` → `retire_agent_memory_entry(owner, scope, id)` → `MemoryEntry`. Invoked by `../ui/MMU-memory-ui.md`.
 - `"erase agent memory"` → `erase_agent_memory(owner, scope, id?)` → nothing. With no id, it erases the whole scope of that owner, and for `project` the episodes too. Invoked by `../ui/MMU-memory-ui.md`.
 - `"list agent memory events"` → `list_agent_memory_events(owner, discussion_id)` → `MemoryEvent[]`. Invoked by `../ui/MMU-memory-ui.md`.
 - `"undo agent memory change"` → `undo_agent_memory_change(owner, event_id)` → nothing. Invoked by `../ui/MMU-memory-ui.md`.

@@ -22,9 +22,9 @@ import { NewChangeCard } from "../../OpenSpecChange/NewChangeCard";
 import { ChangeActionCard } from "../../OpenSpecChange/ChangeActionCard";
 import { questionCardOf } from "./questionParse";
 import { coveredBy, streamItems, type StreamItem } from "./streamItems";
-import { activityStatus } from "../../../state/agentActivity";
 import { SavedActivityRow, ToolDisclosure } from "../../discussion/ToolActivity";
 import { AdvisorsListView } from "../../discussion/GroupMarks";
+import { answerStatus, LiveAnswer, useAnswerText } from "../../discussion/LiveAnswer";
 import { splitAroundBubble } from "../../discussion/LiveBubble";
 import type { AgentRoster } from "../../agentTags";
 import type { AgentTurn, Comment, DiscussionTarget, TurnToolCall } from "../../../types";
@@ -100,59 +100,17 @@ export function StreamMessages(props: StreamMessagesProps) {
   // CVP-FR-TGPV: a turn that the speech registered shows below the live bubble.
   const liveBubble = props.liveBubble;
   const split = splitAroundBubble(props.pendingTurns, Boolean(liveBubble));
+  const last = props.comments[props.comments.length - 1];
   const pendingRow = (turn: AgentTurn) => (
-          <div
-            key={turn.agentId}
-            className="dds-message"
-            data-testid="dds-transient"
-            data-turn-id={turn.id}
-            aria-live="polite"
-          >
-            <div className="dds-message__head">
-              <span className="dds-message__author" data-agent="true">
-                {turn.nickname}
-              </span>
-              {/* CTA-FR-VHOY: no timestamp — there is nothing to stamp yet. */}
-              <span className="dds-message__actions">
-                <button
-                  type="button"
-                  className="btn btn--ghost btn--icon-xs dds-message__action"
-                  aria-label={`Cancel ${turn.nickname}'s reply`}
-                  title="Cancel"
-                  data-testid="dds-transient-cancel"
-                  onClick={() => props.onCancelTurn(turn.id)}
-                >
-                  ×
-                </button>
-              </span>
-            </div>
-            <div className="dds-transient" data-testid="dds-transient-status">
-              <span className="dds-transient__dot" aria-hidden="true" />
-              {/* CTA-FR-GGYJ: a disclosure of the tool list once a call was
-                  made. */}
-              {(props.toolCallsByRow?.get(turn.id)?.length ?? 0) > 0 ? (
-                <ToolDisclosure
-                  className="dds-transient__word"
-                  label={activityStatus(turn).toLowerCase().replace(/…$/, "")}
-                  calls={props.toolCallsByRow?.get(turn.id) ?? []}
-                  testId="dds-transient-toggle"
-                />
-              ) : (
-                <span className="dds-transient__word">
-                  {activityStatus(turn).toLowerCase().replace(/…$/, "")}
-                </span>
-              )}
-            </div>
-            {/* CTA-FR-QXXR / CVP-FR-HRGH: what Meta asked and what its advisors
-                said, while Meta works on. */}
-            {(turn.advisorRounds?.length ?? 0) > 0 && (
-              <AdvisorsListView
-                attachment={{ rounds: turn.advisorRounds }}
-                driver={turn.nickname}
-              />
-            )}
-          </div>
-        );
+    <PendingRow
+      key={turn.agentId}
+      turn={turn}
+      last={last}
+      roster={props.roster}
+      calls={props.toolCallsByRow?.get(turn.id)}
+      onCancel={props.onCancelTurn}
+    />
+  );
 
   return (
     <div className="dds-stream" data-testid="dds-stream">
@@ -192,6 +150,63 @@ export function StreamMessages(props: StreamMessagesProps) {
 
         {props.footer}
       </div>
+    </div>
+  );
+}
+
+/** CTA-FR-ZOLW, DDS-FR-TGWY: one turn that did not answer yet. */
+function PendingRow({
+  turn,
+  last,
+  roster,
+  calls = [],
+  onCancel,
+}: {
+  turn: AgentTurn;
+  last: Comment | undefined;
+  roster: AgentRoster;
+  calls?: readonly TurnToolCall[];
+  onCancel: (turnId: string) => void;
+}) {
+  const names = useStreamNames();
+  const text = useAnswerText(turn, last);
+  const status = answerStatus(turn, text).toLowerCase().replace(/…$/, "");
+  return (
+    <div className="dds-message" data-testid="dds-transient" data-turn-id={turn.id} aria-live="polite">
+      <div className="dds-message__head">
+        <span className="dds-message__author" data-agent="true">
+          {names?.agentMark}
+          {turn.nickname}
+        </span>
+        {/* CTA-FR-VHOY: no timestamp — there is nothing to stamp yet. */}
+      </div>
+      {/* CTA-FR-YSNS */}
+      <LiveAnswer text={text} roster={roster} className="dds-message__body" />
+      <div className="dds-pending-foot">
+        <div className="dds-transient" data-testid="dds-transient-status">
+          <span className="dds-transient__dot" aria-hidden="true" />
+          {/* CTA-FR-GGYJ: a disclosure of the tool list once a call was made. */}
+          {calls.length > 0 ? (
+            <ToolDisclosure className="dds-transient__word" label={status} calls={calls} testId="dds-transient-toggle" />
+          ) : (
+            <span className="dds-transient__word">{status}</span>
+          )}
+        </div>
+        <button
+          type="button"
+          className="btn btn--default btn--sm dds-pending-foot__stop"
+          aria-label={`Stop ${turn.nickname}`}
+          data-testid="dds-transient-cancel"
+          onClick={() => onCancel(turn.id)}
+        >
+          Stop
+        </button>
+      </div>
+      {/* CTA-FR-QXXR / CVP-FR-HRGH: what Meta asked and what its advisors said,
+          while Meta works on. */}
+      {(turn.advisorRounds?.length ?? 0) > 0 && (
+        <AdvisorsListView attachment={{ rounds: turn.advisorRounds }} driver={turn.nickname} />
+      )}
     </div>
   );
 }

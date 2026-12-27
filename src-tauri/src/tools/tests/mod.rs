@@ -345,6 +345,32 @@ pub(crate) fn mounted(dir: TempDir) -> Fixture {
     Fixture { app, _dir: dir }
 }
 
+/// Give every file below `root` the type `doc`, for a test of how a tool reads
+/// and not of which files it reads (RFT-FR-KVTB).
+pub(crate) fn type_every_file(root: &std::path::Path) {
+    use crate::scanning::{assign, ArtifactType, Scope};
+    assign(&crate::fs::RootFs::for_root(root), "", ArtifactType::Doc, Scope::Folder)
+        .expect("the type is stored");
+}
+
+/// Mount `fixture` again with a store root of its own, as the `synthesis` branch
+/// keeps the types and the settings of a project. An agent session does not reach
+/// that root.
+pub(crate) fn mount_with_store(fixture: &Fixture) -> (crate::fs::RootFs, TempDir) {
+    let store = TempDir::new().unwrap();
+    let store_path = crate::changes::canonicalize_lenient(store.path());
+    let indexer = fixture.app.state::<Bm25Indexer>();
+    let project = indexer.root().expect("mounted");
+    let access = crate::fs::FsAccess::builder()
+        .required_root(&project)
+        .required_root(&store_path)
+        .build()
+        .unwrap();
+    let root = crate::fs::RootFs::new(project, access.into()).with_synthesis(Some(store_path));
+    indexer.mount(&root);
+    (root, store)
+}
+
 /// A project holding no skill at all, mounted and indexed.
 pub(crate) fn empty_project() -> Fixture {
     mounted(TempDir::new().unwrap())

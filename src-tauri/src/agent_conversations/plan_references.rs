@@ -85,6 +85,19 @@ pub(super) fn removed_ids(
         .unwrap_or_default()
 }
 
+/// RFT-FR-GPAX: the files whose text the input of a turn on `target` holds.
+pub(super) fn input_files_of<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    roots: Roots<'_>,
+    target: &DiscussionTarget,
+) -> Vec<String> {
+    match target {
+        DiscussionTarget::Artifact { artifact_id } => vec![artifact_id.clone()],
+        DiscussionTarget::Map => plan_reference_ids(app, roots),
+        _ => Vec::new(),
+    }
+}
+
 /// MPR-FR-HRUK: the reference ids of the delivery plan, in the order the plan
 /// holds them. A `file` source gives the references of the Flow file, and a
 /// `github` source the references of the overlay. The source `none`, and a

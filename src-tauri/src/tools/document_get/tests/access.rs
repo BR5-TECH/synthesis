@@ -24,7 +24,7 @@ fn an_external_document_is_read_without_widening_an_agent_session() {
         limit: None,
     }))
     .unwrap_err();
-    assert!(!refused.retryable() || refused.kind() != ToolErrorKind::Other);
+    assert_eq!(refused, ToolRefusal::PathOutsideProject);
 }
 
 // GDT-FR-FZHF: a document that left the collection is unknown from the moment its

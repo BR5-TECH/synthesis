@@ -32,7 +32,8 @@ fn prompt_path_is_informational_only() {
         .expect("a session is open");
     let read = crate::tools::file_read::read(
         &session_access,
-        root.path(),
+        &root,
+        &["shape.md".to_string()],
         &crate::tools::file_read::ReadFileArgs {
             path: m.prompt_path.clone(),
             offset: None,

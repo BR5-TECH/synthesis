@@ -640,6 +640,7 @@ fn nothing_a_tool_returned_is_written_anywhere_or_carried_in_an_event() {
             .with_text("Let me look.")),
         Ok(ScriptedReply::answer("The answer alone.")),
     ]);
+    crate::tools::tests::type_every_file(h.root().path());
     std::fs::write(h.root().path().join("fetched.md"), FETCHED).expect("a file to fetch");
     h.mount();
     h.create_agent("arch", "");

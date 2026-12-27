@@ -308,9 +308,13 @@ fn conversation_tools<R: tauri::Runtime>(
         return factory_turn_tools(app, session, roots, origin, author, flags, budget, skills);
     }
     let ContributionFlags { asked, asked_questions, proposed, plan_card, .. } = flags;
+    let input_files = plan_references::input_files_of(app, roots, &origin.target);
     let mut tools = vec![
         erase_tool(crate::tools::spec_search::SpecSearchTool::new(app.clone())),
-        erase_tool(crate::tools::file_read::FileReadTool::new(app.clone(), session)),
+        erase_tool(
+            crate::tools::file_read::FileReadTool::new(app.clone(), session)
+                .with_input_files(input_files.clone()),
+        ),
         erase_tool(crate::tools::draft_search::DraftSearchTool::new(app.clone(), session)),
         erase_tool(crate::tools::draft_read::DraftReadTool::new(app.clone(), session)),
         erase_tool(crate::tools::note_search::NoteSearchTool::new(app.clone(), session)),
@@ -323,11 +327,10 @@ fn conversation_tools<R: tauri::Runtime>(
         erase_tool(crate::tools::skill_list::SkillListTool::new(app.clone(), skills.clone())),
         erase_tool(crate::tools::skill_load::SkillLoadTool::new(app.clone(), skills.clone())),
         // CVL-FR-08, MDT-FR-EEFA: bound to this turn's window and percent.
-        erase_tool(crate::tools::measure_document::MeasureDocumentTool::new(
-            app.clone(),
-            session,
-            budget,
-        )),
+        erase_tool(
+            crate::tools::measure_document::MeasureDocumentTool::new(app.clone(), session, budget)
+                .with_input_files(input_files),
+        ),
         erase_tool(crate::tools::ask_user_comment::AskUserCommentTool::new(
             app.clone(),
             roots.owned(),

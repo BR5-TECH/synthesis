@@ -412,3 +412,23 @@ fn a_turn_in_flight_keeps_its_text_and_records_it() {
     assert!(body.contains("After."), "{body}");
     assert!(marks_of(&h, 1).contains("change: changed"), "{body}");
 }
+
+// RFT-FR-GPAX: a Map turn reads the rest of a plan reference that has no type, and
+// no other file with no type.
+#[test]
+fn a_map_turn_reads_a_plan_reference_with_no_type() {
+    let read = |path: &str| ScriptedReply::calls("read_file", serde_json::json!({ "path": path }));
+    let h = Harness::scripted(vec![
+        Ok(read("notes/api.md")),
+        Ok(read("src/a.ts")),
+        Ok(ScriptedReply::answer("Read.")),
+    ]);
+    file_source(&h, &["notes/api.md"]);
+    write(&h, "notes/api.md", "API v1");
+    write(&h, "src/a.ts", "export {}");
+    let thread = open_map(&h);
+    assert_eq!(first_turn(&h, &thread).state, AgentTurnState::Delivered);
+    let results = tool_results(h.seam.exchanges().last().expect("a third call"));
+    assert_eq!(results[0], "API v1");
+    assert!(results[1].contains("has no type in this project"), "{}", results[1]);
+}

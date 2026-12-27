@@ -73,7 +73,7 @@ fn broken(
 /// fences of a Markdown file, and the whole text of an architecture file.
 pub fn broken_in_file(path: &str, content: &str) -> Vec<BrokenDiagram> {
     let name = path.to_ascii_lowercase();
-    if name.ends_with(".md") {
+    if name.ends_with(".md") || name.ends_with(".markdown") {
         broken_diagrams(content)
     } else if name.ends_with(".calm.json") && !content.is_empty() {
         let fault = check_calm(content, false).err();

@@ -85,15 +85,16 @@ fn a_document_with_a_broken_diagram_is_not_made() {
     let broken = "# Flow\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\n```mermaid\nflowchart TD\n  A[ --> B\n```\n";
     for (path, content, error) in [
         (
-            "docs/new/flow.md",
+            "docs/new/Flow.MD",
             broken,
-            Some("- Diagram 2 of 2 (`mermaid`, first line `flowchart TD`): "),
+            Some("- Diagram 2 of 2 (`mermaid`, first line `flowchart TD`): Diagram parse error ("),
         ),
         (
-            "docs/new/shop.calm.json",
+            "docs/new/Shop.CALM.JSON",
             r#"{"nodes": [{}]}"#,
             Some("does not match the CALM 1.3 schema"),
         ),
+        ("docs/new/flow.markdown", broken, Some("Diagram parse error (")),
         ("docs/new/good.calm.json", calm, None),
         ("docs/new/empty.calm.json", "", None),
         ("docs/new/notes.txt", broken, None),
@@ -106,6 +107,7 @@ fn a_document_with_a_broken_diagram_is_not_made() {
         };
         let refusal = made.expect_err(path);
         assert!(refusal.retryable(), "{path}");
+        assert_eq!(refusal.reason(), "broken_diagram", "{path}");
         let message = refusal.to_string();
         assert!(message.starts_with("A diagram in the document does not draw.\n"), "{message}");
         assert!(message.contains(error), "{path}: {message}");

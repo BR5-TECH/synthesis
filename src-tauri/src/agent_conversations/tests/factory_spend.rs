@@ -201,3 +201,27 @@ fn the_openrouter_reply_carries_the_reported_cost() {
     assert_eq!(answer(Some(0.0125)).reported_money, Some(0.0125));
     assert_eq!(answer(None).reported_money, None);
 }
+
+// MNT-FR-YOAL, MNT-FR-MLLC, MNT-FR-OGSE, SPL-FR-QAOP: the triage of an event is one
+// call that counts in the spend of the discussion. Its reply here is a sentence and no
+// decision, so the agent looks at the event.
+#[test]
+fn the_triage_of_an_event_is_discussion_spend() {
+    use crate::factory::maintainer::model::{Signal, SignalKind, SignalSubject};
+    use crate::factory::maintainer::triage::{ask, Triage};
+    let (h, thread, _, _store) = factory_turn(None);
+    let signal = Signal {
+        kind: SignalKind::ItemMerged,
+        subject: SignalSubject::Floor,
+        key: "merged:t1".into(),
+        text: "t1 merged.".into(),
+        retried: false,
+    };
+    let app = h.app.handle();
+    assert_eq!(ask(app, &thread.target, &[signal], Some(&thread.id)), Triage::Act);
+    let home = crate::factory::orchestrator::store::home(app).expect("factory home");
+    let records = crate::factory::spend::ledger::read_records(&home);
+    assert_eq!(records.len(), 2, "{records:?}");
+    assert_eq!(records[1].conversation_id.as_deref(), Some(thread.id.as_str()));
+    assert_eq!((records[1].input, records[1].output), (120, 30));
+}

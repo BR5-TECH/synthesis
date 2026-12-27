@@ -28,7 +28,7 @@ import { formatRelative } from "../../ProjectPicker";
 import { Icon } from "../../icons";
 import type { AgentRoster } from "../../agentTags";
 import { stripCitationMarkers } from "../../../text/citationMarkers";
-import { factoryEventLines } from "../../../text/factoryEvent";
+import { factoryEventLines, quietEventReason } from "../../../text/factoryEvent";
 import { visibleBody } from "../../../text/spokenPart";
 import { participantTitle, type Comment, type DiscussionTarget } from "../../../types";
 import { useParticipantLabel } from "../../../state/projectIdentity";
@@ -111,7 +111,11 @@ export function MessageBlock({
         {comments.map((comment, at) => (
           <div key={comment.id} className="dds-event" data-comment-id={comment.id} data-testid="dds-event">
             <span className="dds-event__word">Event</span>
-            <span className="dds-event__text">{events[at]?.join(" ")}</span>
+            <span className="dds-event__text">
+              {events[at]?.join(" ")}
+              {/* FFL-FR-DWCR */}
+              {quietEventReason(comment) && ` Nothing to do: ${quietEventReason(comment)}`}
+            </span>
             <span className="dds-stream__time" title={comment.createdAt}>
               {timeOf(comment.createdAt)}
             </span>

@@ -56,6 +56,7 @@ fn generate_card<R: tauri::Runtime>(
     let request = AgentRequest {
         instructions: crate::prompts::instruction_text(AGENT_CARD_PROMPT_TEMPLATE),
         input: vec![section("persona", Vec::new(), persona)],
+        one_off: true,
         ..Default::default()
     };
     let started = std::time::Instant::now();

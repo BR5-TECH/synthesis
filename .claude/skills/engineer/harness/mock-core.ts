@@ -4580,6 +4580,7 @@ let defaultAgent: MockAgent = {
   reasoning: null,
 };
 let defaultAgentModel: { modelId: string; reasoning: null } | null = null;
+let defaultAgentBackground: { modelId: string; reasoning: null } | null = null;
 
 const projectAgents = () => {
   const model = defaultAgentModel?.modelId ?? defaultAgent.modelId;
@@ -13398,10 +13399,13 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return created;
     }
     case "load_default_agent":
-      return { agent: defaultAgent, projectModel: defaultAgentModel };
+      return { agent: defaultAgent, projectModel: defaultAgentModel, backgroundModel: defaultAgentBackground };
+    case "save_default_background_model":
+      defaultAgentBackground = a.choice ?? null;
+      return { agent: defaultAgent, projectModel: defaultAgentModel, backgroundModel: defaultAgentBackground };
     case "save_project_default_model":
       defaultAgentModel = a.choice ?? null;
-      return { agent: defaultAgent, projectModel: defaultAgentModel };
+      return { agent: defaultAgent, projectModel: defaultAgentModel, backgroundModel: defaultAgentBackground };
     case "update_agent": {
       const draft = a.draft ?? {};
       if (a.scope === "builtin") {

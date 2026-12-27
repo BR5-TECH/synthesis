@@ -32,6 +32,7 @@ The discussion that stands beside the content of each Factory tab: the roadmap p
 21. **FFL-FR-SQHX** Each surface shows the thread of its own target. A new target starts with no messages and the composer focused when the author opens it with **Discuss**. The Dashboard conversation never shows in this column.
 22. **FFL-FR-NPYF** The column logs each open of a factory discussion and each decision on a queue proposal through `LOG-logs.md`, with the target kind and the outcome, and with no message text.
 22. **FFL-FR-LJHT** The comment that starts an event turn (per `../core/MNT-maintainer.md` MNT-FR-RXLH) renders as one muted row with the word `Event` and its text, and not as a message of a person. The reply of the agent stands under it.
+22. **FFL-FR-DWCR** An event with nothing to do (per `../core/MNT-maintainer.md` MNT-FR-OLPG) is that one row with the text of the reason, and no message stands under it.
 23. **FFL-FR-PLMV** An ad-hoc item (per `../core/FOR-factory-orchestrator.md` FOR-FR-VSBY) is the subject of the surfaces `run`, `failure`, and `merge` as a planned task is. Its chip in the composer reads `AH-<n>`.
 
 ## Wireframes

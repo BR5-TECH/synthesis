@@ -1,7 +1,7 @@
 /**
  * The default agent in the Settings window
  * (`specifications/ui/AGT-agents.md` AGT-FR-HKEO, AGT-FR-ONKO, AGT-FR-XVNH,
- * AGT-FR-UEVE, AGT-FR-VKLU): the section **Gerald** of the Global group, and
+ * AGT-FR-RBIH, AGT-FR-UEVE, AGT-FR-VKLU): the section **Gerald** of the Global group, and
  * the line of the model that Gerald uses in the open project.
  */
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
@@ -20,6 +20,7 @@ import {
   availabilityNote,
 } from "./Agents";
 import { modelSelectOptions } from "./aiApiCustom";
+import { BackgroundModelRow } from "./BackgroundModelRow";
 import { FilterableSelect } from "./FilterableSelect";
 import { usePersonaFields } from "./PersonaFields";
 import { SettingsCard, SettingsError, SettingsRow } from "./settings/SettingsRow";
@@ -130,29 +131,32 @@ export function DefaultAgentSettings({ draft }: { draft: DefaultAgentDraft }) {
   const note =
     found && active ? availabilityNote(availabilityFromCatalog(found.agent, active)) : "";
   return (
-    <SettingsCard testId="default-agent">
-      {/* AGT-FR-VKLU */}
-      {note && (
-        <p className="set-card__block default-agent__missing" data-testid="default-agent-missing">
-          ⚠ Gerald can not answer yet. {note}
-        </p>
-      )}
-      {error && <SettingsError>{error}</SettingsError>}
-      {!found && !error && <div className="set-empty set-loading">Loading…</div>}
-      {found && active !== null && (
-        // A provider change gives another list of models, so the form starts again.
-        <DefaultAgentForm
-          key={`${active.catalog?.provider ?? "none"}:${discards}`}
-          agent={found.agent}
-          catalog={active.catalog}
-          draft={draft}
-          onDiscard={() => {
-            draft.hold(null);
-            setDiscards((n) => n + 1);
-          }}
-        />
-      )}
-    </SettingsCard>
+    <>
+      <SettingsCard testId="default-agent">
+        {/* AGT-FR-VKLU */}
+        {note && (
+          <p className="set-card__block default-agent__missing" data-testid="default-agent-missing">
+            ⚠ Gerald can not answer yet. {note}
+          </p>
+        )}
+        {error && <SettingsError>{error}</SettingsError>}
+        {!found && !error && <div className="set-empty set-loading">Loading…</div>}
+        {found && active !== null && (
+          // A provider change gives another list of models, so the form starts again.
+          <DefaultAgentForm
+            key={`${active.catalog?.provider ?? "none"}:${discards}`}
+            agent={found.agent}
+            catalog={active.catalog}
+            draft={draft}
+            onDiscard={() => {
+              draft.hold(null);
+              setDiscards((n) => n + 1);
+            }}
+          />
+        )}
+      </SettingsCard>
+      {found && active !== null && <BackgroundModelRow found={found} catalog={active.catalog} />}
+    </>
   );
 }
 

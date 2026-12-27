@@ -159,6 +159,8 @@ export interface ProjectModel {
 export interface DefaultAgent {
   agent: Agent;
   projectModel: ProjectModel | null;
+  /** AGR-FR-DRVN: the model of the work that no author waits for. */
+  backgroundModel: ProjectModel | null;
 }
 
 /** An agent as a project sees it, with its scope and availability (AGR-FR-13). */

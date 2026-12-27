@@ -28,6 +28,7 @@ fn event_turn(h: &Harness, comment_id: &str) {
             comment_id: comment_id.into(),
             started_at: "2026-12-25T10:00:00Z".into(),
             signals: vec!["stall:g1".into()],
+            taken: vec![],
         });
         Ok(())
     })

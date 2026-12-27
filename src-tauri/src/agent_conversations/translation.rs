@@ -87,6 +87,7 @@ pub fn translation_request(
             section("names", nicknames.join(", ")),
             section("transcript", text.to_string()),
         ],
+        one_off: true,
         ..Default::default()
     }
 }

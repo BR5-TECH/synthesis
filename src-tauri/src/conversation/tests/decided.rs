@@ -200,7 +200,7 @@ fn a_decision_on_a_card_of_the_agent_asks_for_one_answer() {
         let entry = entry(kind, comment, inbox, outcome);
         assert_eq!(wants_answer(&entry, &talk), wants, "{kind:?} {comment:?} {inbox:?}");
     }
-    let body = request_body("You merged Card vault");
+    let body = request_body(&["You merged Card vault".to_string()]);
     assert!(body.ends_with("\n\n- The author merged Card vault"), "{body}");
     let (thread, id) = write_request(&w.h.handle(), &w.id, body).expect("the line");
     let line = thread.comments.iter().find(|c| c.id == id).unwrap();

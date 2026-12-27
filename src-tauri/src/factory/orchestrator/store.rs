@@ -318,6 +318,7 @@ impl StateFile {
 }
 
 /// The folder of the Factory files of the open project.
+#[derive(Clone)]
 pub struct FactoryHome {
     pub dir: RootFs,
     pub project_key: String,

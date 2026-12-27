@@ -327,6 +327,14 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         "Gerald",
         "Answers each comment that names nobody. Type another nickname with @ to ask somebody else.",
         "default agent persona model instructions voice skills",
+        [
+          {
+            item: "background-model",
+            label: "Model for background work",
+            note: "Gerald uses it when he goes over his memory and when he checks an event of the Factory. A smaller model costs less.",
+            words: "default agent cheap cost memory factory event",
+          },
+        ],
       ),
       g("memory", "Memory", "What Gerald remembers about you, in each project on this computer.", "remember forget preference erase", [
         {

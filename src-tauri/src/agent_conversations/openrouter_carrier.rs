@@ -29,7 +29,10 @@ pub(super) fn openrouter_request(
     // bridge finds each one at the start of a message, so a text that two renderers
     // write in two ways costs a mark and never splits in the wrong place.
     let marks = live_part::cache_marks(request, exchange, live_part::BlockText::Joined);
-    let messages = openrouter_bridge::messages_out(&assembled, &marks);
+    let messages = match request.one_off {
+        true => openrouter_bridge::plain_messages_out(&assembled),
+        false => openrouter_bridge::messages_out(&assembled, &marks),
+    };
     let model = endpoint.model_id.clone().unwrap_or_default();
     let mut builder = ChatCompletionRequestBuilderShim::new(model.clone(), messages);
     // CVL-FR-23: this client can be told to advance the boundary itself, so it
@@ -38,7 +41,7 @@ pub(super) fn openrouter_request(
     // a round accumulated — the part this module could otherwise mark only by
     // reshaping a tool result into a form not every endpoint behind this one
     // accepts.
-    builder.advancing_boundary = Some(cache_mark());
+    builder.advancing_boundary = (!request.one_off).then(cache_mark);
     // CVL-FR-40: a cache belongs to the upstream that wrote it, so the call asks
     // for the one that served the last answered call of this model. Fallback
     // stays allowed: an upstream that has gone away costs this call its cache
@@ -403,6 +406,25 @@ pub(super) mod openrouter_bridge {
         request: &rig::completion::CompletionRequest,
         marks: &CacheMarks,
     ) -> Vec<OrMessage> {
+        let mut out = plain_messages_out(request);
+        // CVL-FR-23: the compiled prompt, found by role and not by index.
+        if let Some(system) = out.iter_mut().find(|m| matches!(m.role, Role::System)) {
+            mark_for_caching(system);
+        }
+        // CVL-FR-39, CVL-FR-XBGQ: each opening in its order. A mark that finds no
+        // message is a missed cache and no broken call.
+        let mut left = marks.0.iter().peekable();
+        for message in out.iter_mut().filter(|m| matches!(m.role, Role::User)) {
+            let Some(cuts) = left.peek() else { break };
+            if mark_at_cuts(message, cuts) {
+                left.next();
+            }
+        }
+        out
+    }
+
+    /// The exchange in the SDK's shape, with no mark.
+    pub fn plain_messages_out(request: &rig::completion::CompletionRequest) -> Vec<OrMessage> {
         let mut out = Vec::new();
         // The compiled prompt is the request's leading system message, which
         // the `Message::System` arm below emits in its place.
@@ -460,19 +482,6 @@ pub(super) mod openrouter_bridge {
                 Message::System { content } => {
                     out.push(OrMessage::new(Role::System, content.as_str()));
                 }
-            }
-        }
-        // CVL-FR-23: the compiled prompt, found by role and not by index.
-        if let Some(system) = out.iter_mut().find(|m| matches!(m.role, Role::System)) {
-            mark_for_caching(system);
-        }
-        // CVL-FR-39, CVL-FR-XBGQ: each opening in its order. A mark that finds no
-        // message is a missed cache and no broken call.
-        let mut left = marks.0.iter().peekable();
-        for message in out.iter_mut().filter(|m| matches!(m.role, Role::User)) {
-            let Some(cuts) = left.peek() else { break };
-            if mark_at_cuts(message, cuts) {
-                left.next();
             }
         }
         out

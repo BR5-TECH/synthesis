@@ -704,6 +704,7 @@ pub(crate) fn commands(
         agents::commands::regenerate_agent_card,
         agents::commands::update_agent,
         agents::commands::load_default_agent,
+        agents::commands::save_default_background_model,
         agents::commands::save_project_default_model,
         agent_memory::commands::list_agent_memory,
         agent_memory::commands::save_agent_memory_entry,

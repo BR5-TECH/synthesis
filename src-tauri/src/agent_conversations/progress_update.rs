@@ -61,6 +61,7 @@ pub fn progress_request(activity: &[ActivityEntry], spoken_language: &str) -> Ag
             section("language", spoken_language.trim().to_string()),
             section("activity", lines.join("\n")),
         ],
+        one_off: true,
         ..Default::default()
     }
 }

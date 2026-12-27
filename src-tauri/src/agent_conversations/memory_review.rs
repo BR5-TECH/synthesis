@@ -1,11 +1,9 @@
 //! The `model` adapter of `MemoryReviewer` (MEM-FR-WIKJ, MEM-FR-MQNA): one call
-//! of the default agent's model with no tools, whose reply is JSON.
+//! of the background model of the default agent with no tools, whose reply is JSON.
 
 use super::*;
 use crate::agent_memory::model::{Draft, Kind, MemoryEntry, Scope};
 use crate::agent_memory::ports::{MemoryReviewer, ReviewChange, ReviewComment, Reviewed};
-use crate::project::OpenProject;
-use crate::project_scope::ProjectStores;
 
 /// MEM-FR-WIKJ: the prompt of the call, compiled into the binary.
 pub const MEMORY_REVIEW_PROMPT_TEMPLATE: &str =
@@ -87,7 +85,7 @@ pub(super) fn changes_of(reply: &str) -> Option<Vec<Reviewed>> {
     )
 }
 
-fn request_of(said: &[ReviewComment], related: &[MemoryEntry]) -> AgentRequest {
+fn input_of(said: &[ReviewComment], related: &[MemoryEntry]) -> Vec<InputSection> {
     let comment = |c: &ReviewComment| {
         let writer = if c.by_author { "the author" } else { "an agent" };
         format!("[{}] {} ({writer}):\n{}", c.at, c.author, c.text)
@@ -98,14 +96,10 @@ fn request_of(said: &[ReviewComment], related: &[MemoryEntry]) -> AgentRequest {
     };
     let comments: Vec<String> = said.iter().map(comment).collect();
     let entries: Vec<String> = related.iter().map(entry).collect();
-    AgentRequest {
-        instructions: crate::prompts::instruction_text(MEMORY_REVIEW_PROMPT_TEMPLATE),
-        input: vec![
-            section("comments", Vec::new(), comments.join("\n\n")),
-            section("entries", Vec::new(), entries.join("\n")),
-        ],
-        ..Default::default()
-    }
+    vec![
+        section("comments", Vec::new(), comments.join("\n\n")),
+        section("entries", Vec::new(), entries.join("\n")),
+    ]
 }
 
 impl<R: tauri::Runtime> MemoryReviewer for ModelReviewer<R>
@@ -117,37 +111,15 @@ where
         said: &[ReviewComment],
         related: &[MemoryEntry],
     ) -> Result<Vec<Reviewed>, String> {
-        use tauri::Manager;
-        let app = &self.app;
-        let store = app.state::<GlobalSettingsStore>();
-        let ai = app.state::<AiApiIntegrations>();
-        let turns = app.project_store::<TurnRegistry>();
-        let project = app.open_project_state().ok_or("no project is open")?;
-        let key = project.anchor().ok_or("no project is open")?;
-        let worktree = project.require_root()?;
-        let agent = agents::list_project_agents_impl(&store, &key, &worktree)?
-            .into_iter()
-            .find(|p| p.agent.id == agents::default_agent::DEFAULT_AGENT_ID)
-            .ok_or("the default agent could not be read")?
-            .agent;
-        let provider = ai_api::resolve_agent_provider(&store, &key)?;
-        let endpoint = ai_api::resolve_ai_api_endpoint(
-            &store,
-            &ai,
-            Some(&worktree),
-            &provider,
-            &agent.model_id,
-            agent.reasoning,
-        )?;
-        let request = request_of(said, related);
-        let reply = turns
-            .seam
-            .complete(&request, &[], &endpoint, REVIEW_LIMIT)
-            .map_err(|failure| failure.class.to_string())?;
-        if let Some(discussion_id) = &self.factory_discussion {
-            record_factory_usage(app, discussion_id, &reply);
-        }
-        changes_of(&reply.text).ok_or_else(|| "the reply could not be read".to_string())
+        let call = BackgroundCall {
+            prompt: MEMORY_REVIEW_PROMPT_TEMPLATE,
+            input: input_of(said, related),
+            limit: REVIEW_LIMIT,
+            // MEM-FR-KWVT.
+            spent_on: self.factory_discussion.as_deref(),
+        };
+        let reply = ask_background(&self.app, call)?;
+        changes_of(&reply).ok_or_else(|| "the reply could not be read".to_string())
     }
 }
 

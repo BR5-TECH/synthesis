@@ -40,6 +40,7 @@ beforeEach(() => {
       reasoning: null,
     },
     projectModel: null,
+    backgroundModel: null,
   };
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
@@ -56,7 +57,11 @@ beforeEach(() => {
             state: "verified",
             models: [
               { id: "m1", label: "Model one" },
-              { id: "m2", label: "Model two" },
+              {
+                id: "m2",
+                label: "Model two",
+                reasoning: { supportedEfforts: ["low", "high"], defaultEffort: "high", mandatory: false },
+              },
             ],
           },
         });
@@ -71,6 +76,9 @@ beforeEach(() => {
         ]);
       case "update_agent":
         return updateRefusal ? Promise.reject(updateRefusal) : Promise.resolve(found.agent);
+      case "save_default_background_model":
+        found = { ...found, backgroundModel: args.choice as DefaultAgent["backgroundModel"] };
+        return Promise.resolve(found);
       case "save_project_default_model":
         return Promise.resolve(found);
       case "list_project_agents":
@@ -156,6 +164,27 @@ describe("the default agent in Settings", () => {
     expect(await screen.findByTestId("default-agent-missing")).toHaveTextContent(
       "Choose another model",
     );
+  });
+
+  it("AGT-FR-RBIH: the background work gets another model and its reasoning, and a model that is not offered says so", async () => {
+    const view = render(<GlobalSettings sectionRequest={{ section: "global/gerald", nonce: 1 }} />);
+    const card = await screen.findByTestId("background-model");
+    expect(within(card).getByTestId("background-model-select")).toHaveTextContent("Same as Gerald");
+    expect(within(card).queryByTestId("background-model-reasoning")).toBeNull();
+    await userEvent.click(within(card).getByTestId("background-model-select"));
+    await userEvent.click(await screen.findByRole("option", { name: /Model two/ }));
+    await userEvent.click(await within(card).findByTestId("background-model-reasoning"));
+    await userEvent.click(await screen.findByRole("option", { name: /^low/i }));
+    await waitFor(() =>
+      expect(called("save_default_background_model")).toEqual([
+        { choice: { modelId: "m2", reasoning: null } },
+        { choice: { modelId: "m2", reasoning: { kind: "effort", effort: "low" } } },
+      ]),
+    );
+    view.unmount();
+    found = { ...found, backgroundModel: { modelId: "gone", reasoning: null } };
+    render(<GlobalSettings sectionRequest={{ section: "global/gerald", nonce: 2 }} />);
+    expect(await screen.findByTestId("background-model-missing")).toHaveTextContent("does not offer gone");
   });
 
   it("AGT-FR-UEVE: a project chooses another model, or the same as everywhere", async () => {

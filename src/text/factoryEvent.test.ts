@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 
 import contract from "../test/contracts/factoryEvent.json";
 import type { Comment } from "../types";
-import { factoryEventLines, isForAgentAlone } from "./factoryEvent";
+import { factoryEventLines, isForAgentAlone, quietEventReason } from "./factoryEvent";
 
 const by = (agentId: string, body: string) => ({ id: "c", author: { kind: "agent", agentId, handle: agentId }, body }) as unknown as Comment;
 
@@ -18,4 +18,11 @@ it.each<[string, Comment, boolean]>([
 
 it("FFL-FR-LJHT: the facts of an event, one for each line", () => {
   expect(factoryEventLines(by("synthesis", `${contract.lead}\n\n- One.\n- Two.`))).toEqual(["One.", "Two."]);
+});
+
+it("FFL-FR-DWCR: an event with nothing to do has its reason, and each other one has none", () => {
+  const event = `${contract.lead}\n\n- One.`;
+  expect(quietEventReason(by("synthesis", `${event}\n\n${contract.quiet}The queue goes on.`))).toBe("The queue goes on.");
+  expect(quietEventReason(by("synthesis", event))).toBeNull();
+  expect(quietEventReason(by("gerald", `${contract.quiet}I looked.`))).toBeNull();
 });

@@ -4,6 +4,7 @@
 use std::sync::Mutex;
 
 use super::model::{MaintainerFile, Signal, SignalKind, SignalSubject};
+use super::triage::Triage;
 use super::wake::{look_with, next_turn, on_turn_ended, take_in, Waker};
 use super::{load, update};
 use crate::agent_conversations::AgentTurnState;
@@ -24,7 +25,7 @@ fn signal(kind: SignalKind, key: &str, run: Option<(&str, bool)>) -> Signal {
         run_id: id.into(),
         stopped,
     });
-    Signal { kind, subject, key: key.into(), text: format!("text {key}") }
+    Signal { kind, subject, key: key.into(), text: format!("text {key}"), retried: false }
 }
 
 fn floor(key: &str) -> Signal {
@@ -96,6 +97,7 @@ fn one_event_turn_takes_the_signals_of_one_subject() {
         comment_id: "c1".into(),
         started_at: NOW.into(),
         signals: vec![],
+        taken: vec![],
     });
     assert!(next_turn(&state, NOW, &|_| false).is_empty(), "a turn runs");
 }
@@ -106,6 +108,9 @@ struct FakeWaker {
     no_agent: bool,
     busy: bool,
     refuse: bool,
+    /// What the triage says, where it does not say that the agent must act.
+    quiet: Option<&'static str>,
+    noted: Mutex<Vec<String>>,
     woken: Mutex<Vec<(DiscussionTarget, String, String)>>,
 }
 
@@ -131,6 +136,30 @@ impl Waker<M> for FakeWaker {
             return Err("dispatch_refused".into());
         }
         Ok(format!("turn-{}", woken.len()))
+    }
+
+    fn triage(
+        &self,
+        _app: &tauri::AppHandle<M>,
+        _target: &DiscussionTarget,
+        _signals: &[Signal],
+    ) -> Triage {
+        self.quiet.map_or(Triage::Act, |reason| Triage::Nothing(reason.into()))
+    }
+
+    fn note(
+        &self,
+        _app: &tauri::AppHandle<M>,
+        _target: &DiscussionTarget,
+        _comment_id: &str,
+        body: &str,
+    ) -> Result<(), String> {
+        self.noted.lock().unwrap().push(body.into());
+        Ok(())
+    }
+
+    fn beside(&self, work: Box<dyn FnOnce(&dyn Waker<M>) + Send>) {
+        work(self);
     }
 }
 
@@ -195,9 +224,9 @@ fn a_new_signal_starts_one_event_turn() {
     );
     let turn = stored(&h).turn.expect("the turn");
     assert_eq!((turn.turn_id.as_deref(), &turn.comment_id), (Some("turn-1"), comment_id));
-    on_turn_ended(&h.handle(), "another", None, AgentTurnState::Delivered);
+    on_turn_ended(&h.handle(), "another", None, AgentTurnState::Delivered, None);
     assert!(stored(&h).turn.is_some());
-    on_turn_ended(&h.handle(), "turn-1", None, AgentTurnState::Delivered);
+    on_turn_ended(&h.handle(), "turn-1", None, AgentTurnState::Delivered, None);
     let state = stored(&h);
     assert!(state.turn.is_none() && state.turn_ended_at.is_some());
 }
@@ -209,6 +238,7 @@ fn the_comment_of_an_event_starts_with_the_words_of_the_contract() {
     const CONTRACT: &str = include_str!("../../../../src/test/contracts/factoryEvent.json");
     let contract: serde_json::Value = serde_json::from_str(CONTRACT).unwrap();
     assert_eq!(super::wake::EVENT_LEAD, contract["lead"].as_str().unwrap());
+    assert_eq!(super::wake::QUIET_LEAD, contract["quiet"].as_str().unwrap());
     let decided = crate::conversation::answering::DECIDED_LEAD;
     assert_eq!(decided, contract["decided"].as_str().unwrap());
     let floor = crate::comments::FactorySurface::Floor;
@@ -276,22 +306,70 @@ fn a_signal_waits_for_an_agent_and_a_refused_turn_drops_it() {
     assert!(state.turn.is_none() && state.pending.is_empty());
 }
 
-// MNT-FR-EBMO: an event turn of an earlier process can never end, so the next
-// look drops it.
+// MNT-FR-YOAL, MNT-FR-OLPG: an event with nothing to do is one comment with the
+// reason. No turn starts, no rest follows, and the key does not wake the agent again.
 #[test]
-fn a_turn_of_an_earlier_process_is_dropped() {
+fn an_event_with_nothing_to_do_is_noted_and_starts_no_turn() {
+    let (h, fx, _) = project(true);
+    merge_t1(&h, &fx);
+    let quiet = FakeWaker { quiet: Some("The queue goes on."), ..FakeWaker::default() };
+    look(&h, &fx, &quiet);
+    look(&h, &fx, &quiet);
+    assert!(quiet.woken.lock().unwrap().is_empty());
+    let noted = quiet.noted.lock().unwrap().clone();
+    assert_eq!(noted.len(), 1);
+    assert!(noted[0].starts_with(super::wake::EVENT_LEAD));
+    assert!(noted[0].ends_with("\n\nNothing to do: The queue goes on."), "{}", noted[0]);
+    let state = stored(&h);
+    assert!(state.turn.is_none() && state.turn_ended_at.is_none() && state.pending.is_empty());
+}
+
+// MNT-FR-EBMO: a turn that a lost connection ended gives its signals back one time.
+// Another failure drops them.
+#[test]
+fn a_lost_turn_gives_its_signals_back_one_time() {
+    let (h, fx, waker) = project(true);
+    merge_t1(&h, &fx);
+    let ends = |turn: &str, failure: &str| {
+        look(&h, &fx, &waker);
+        assert_eq!(stored(&h).turn.expect("a turn").turn_id.as_deref(), Some(turn));
+        let failed = AgentTurnState::Failed;
+        on_turn_ended(&h.handle(), turn, None, failed, Some(failure));
+        keys(&stored(&h).pending).len()
+    };
+    assert_eq!(ends("turn-1", "unreachable"), 1);
+    assert_eq!(ends("turn-2", "unreachable"), 0, "the second time");
+
+    let (h, fx, waker) = project(true);
+    merge_t1(&h, &fx);
+    look(&h, &fx, &waker);
+    on_turn_ended(&h.handle(), "turn-1", None, AgentTurnState::Failed, Some("unauthorized"));
+    assert!(stored(&h).pending.is_empty());
+}
+
+// MNT-FR-EBMO: an event turn of an earlier process can never end, so the next look
+// ends it. Its signals wait again, except the ones that were lost before.
+#[test]
+fn a_turn_of_an_earlier_process_gives_its_signals_back() {
     let (h, fx, waker) = project(true);
     update(&home(&h.handle()).unwrap(), |s| {
         s.turn = Some(super::model::EventTurn {
             turn_id: Some("old".into()),
             comment_id: "c0".into(),
             started_at: "2020-01-01T00:00:00.000Z".into(),
-            signals: vec!["x".into()],
+            signals: vec!["x".into(), "y".into()],
+            taken: vec![floor("x"), Signal { retried: true, ..floor("y") }],
         });
         Ok(())
     })
     .unwrap();
     merge_t1(&h, &fx);
+    let busy = FakeWaker { busy: true, ..FakeWaker::default() };
+    let mut state = stored(&h);
+    let old = state.turn.clone().unwrap();
+    assert_eq!((state.give_back(&old), keys(&state.pending)), (1, vec!["x"]));
+    look(&h, &fx, &busy);
+    assert!(stored(&h).turn.is_none());
     look(&h, &fx, &waker);
     assert_eq!(stored(&h).turn.unwrap().turn_id.as_deref(), Some("turn-1"));
 }

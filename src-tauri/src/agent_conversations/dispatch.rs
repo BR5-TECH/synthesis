@@ -703,6 +703,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             // CVL-FR-39: the material under discussion leads, and the discussion
             // itself follows it (CVL-FR-06), so the head is the run of sections
             // before the first one the conversation grows.
+            one_off: false,
             stable_head_sections: if replay.blocks.is_empty() {
                 stable_head_of(&input)
             } else {

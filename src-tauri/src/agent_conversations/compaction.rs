@@ -245,6 +245,7 @@ pub(super) fn older_history_text(request: &AgentRequest, exchange: &[Message]) -
 pub(super) fn compaction_request() -> AgentRequest {
     AgentRequest {
         instructions: crate::prompts::instruction_text(COMPACT_PROMPT_TEMPLATE),
+        one_off: true,
         ..Default::default()
     }
 }

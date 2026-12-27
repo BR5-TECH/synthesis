@@ -41,7 +41,7 @@ pub mod project_store;
 pub use card::{AgentCard, CardDraft, CardSkill, ERR_CARD_INVALID};
 pub use commands::{
     create_agent, delete_agent, list_personal_agents, list_project_agents, load_default_agent,
-    save_project_default_model, update_agent,
+    save_default_background_model, save_project_default_model, update_agent,
 };
 pub use default_agent::{DEFAULT_AGENT_ID, DEFAULT_AGENT_NICKNAME};
 pub use identity::AgentIdentity;

@@ -496,6 +496,32 @@ fn the_openrouter_call_asks_the_client_to_advance_its_own_boundary() {
     );
 }
 
+// CVL-FR-VASG: a call that no later call presents again holds no mark at all.
+#[test]
+fn a_single_call_holds_no_cache_mark() {
+    let request = AgentRequest {
+        instructions: "P".into(),
+        input: plain_material(),
+        one_off: true,
+        ..Default::default()
+    };
+    let endpoint = AiApiCall {
+        max_output_tokens: None,
+        context_size: crate::ai_api::DEFAULT_CONTEXT_SIZE,
+        turn_timeout_ms: None,
+        provider: "openrouter".into(),
+        base_url: "https://example.invalid".into(),
+        api_key: None,
+        model_id: Some("one-off-test-model".into()),
+        reasoning: None,
+        accepts_image_input: false,
+        model_mode: None,
+    };
+    let built = openrouter_request(&request, &[], &endpoint).expect("assembled");
+    let wire = serde_json::to_string(&built).expect("serialisable");
+    assert!(wire.contains("The material.") && !wire.contains("cache_control"), "{wire}");
+}
+
 #[test]
 fn an_input_carrying_a_picture_splits_at_the_same_boundary() {
     // CVL-FR-23 / CVL-FR-39, CVL-FR-37. The head is rendered through whichever

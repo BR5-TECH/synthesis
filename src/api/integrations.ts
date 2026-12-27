@@ -488,6 +488,11 @@ export const loadDefaultAgent = () => invoke<DefaultAgent>("load_default_agent")
 export const saveProjectDefaultModel = (choice: ProjectModel | null) =>
   invoke<DefaultAgent>("save_project_default_model", { choice });
 
+/** AGR-FR-DRVN: the model of the work that no author waits for. Null takes the
+ * choice away. */
+export const saveDefaultBackgroundModel = (choice: ProjectModel | null) =>
+  invoke<DefaultAgent>("save_default_background_model", { choice });
+
 /** AGR-FR-NBRZ: make a new card for one agent and store it, over an edited one
  * too. Answers when the model has answered. */
 export const regenerateAgentCard = (scope: AgentScope, id: string) =>

@@ -697,6 +697,18 @@ fn run_entry<R: Runtime>(reader: &Reader<'_, R>, run_id: &str) -> Option<Assembl
     Some(entry("run", label, Some(run_id.to_string()), facts_text(&facts)))
 }
 
+/// MNT-FR-YOAL: the most characters of the facts of a triage.
+const TRIAGE_CHARS: usize = 12_000;
+
+/// MNT-FR-YOAL: the facts of a run, or the brief of the floor.
+pub fn triage_facts<R: Runtime>(reader: &Reader<'_, R>, run_id: Option<&str>) -> String {
+    let entry = match run_id {
+        Some(run_id) => run_entry(reader, run_id),
+        None => brief_entry(reader),
+    };
+    entry.map(|e| e.text.chars().take(TRIAGE_CHARS).collect()).unwrap_or_default()
+}
+
 /// RCN-FR-TQFI: the material of one merged item of a reconcile pass: the
 /// item, the facts of its last run, and the HLD features that it cites. No
 /// part holds the proof of delivery, which is for the author alone

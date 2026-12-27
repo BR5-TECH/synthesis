@@ -5,6 +5,10 @@
 //! Dashboard conversation, and the slot agent answers that line. The author does
 //! not see the line, because the card shows the decision.
 
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
 use tauri::{AppHandle, Runtime};
 
 use super::decisions::{find_discussion, DecisionEntry, DecisionKind, DecisionOutcome, Place};
@@ -15,14 +19,38 @@ use crate::logging::{log_warn, Domain, BUFFER};
 /// The start of the line. `src/text/factoryEvent.ts` holds the same words.
 pub const DECIDED_LEAD: &str = "The author decided on a card of this conversation.";
 
+/// DCC-FR-OURQ: how long the first decision waits for the next ones.
+#[cfg(not(test))]
+const TOGETHER: Duration = Duration::from_secs(3);
+#[cfg(test)]
+const TOGETHER: Duration = Duration::ZERO;
+
+/// DCC-FR-OURQ: the words of the decisions that wait, by their conversation.
+static WAITING: Mutex<Option<HashMap<String, Vec<String>>>> = Mutex::new(None);
+
+/// Add the words of a decision. Answers whether it is the first one that waits there.
+fn wait_with(discussion_id: &str, words: &str) -> bool {
+    let mut waiting = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let of_this = waiting.get_or_insert_default().entry(discussion_id.to_string()).or_default();
+    of_this.push(words.to_string());
+    of_this.len() == 1
+}
+
+/// The words that waited there, which wait no more.
+fn take_waiting(discussion_id: &str) -> Vec<String> {
+    let mut waiting = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
+    waiting.as_mut().and_then(|all| all.remove(discussion_id)).unwrap_or_default()
+}
+
 /// The line that asks for the answer. The words of an entry speak to the author,
 /// and the agent reads about the author.
-pub fn request_body(words: &str) -> String {
-    let said = match words.strip_prefix("You ") {
-        Some(rest) => format!("The author {rest}"),
-        None => words.to_string(),
+pub fn request_body(decisions: &[String]) -> String {
+    let said = |words: &String| match words.strip_prefix("You ") {
+        Some(rest) => format!("- The author {rest}"),
+        None => format!("- {words}"),
     };
-    format!("{DECIDED_LEAD}\n\n- {said}")
+    let lines: Vec<String> = decisions.iter().map(said).collect();
+    format!("{DECIDED_LEAD}\n\n{}", lines.join("\n"))
 }
 
 /// Whether a comment is a line that the application wrote for the agent alone: the
@@ -65,8 +93,8 @@ pub fn answers_go<R: Runtime>(app: &AppHandle<R>, place: &Place) -> bool {
     discussion.is_some_and(|d| holds_card(&d, place.comment_id.as_deref()))
 }
 
-/// DCC-FR-BFIX: write the line and start the turn. It runs beside the decision, so
-/// it never delays or refuses it (CTL-FR-LZIM).
+/// DCC-FR-BFIX, DCC-FR-OURQ: write the line and start the turn. It runs beside the
+/// decision, so it never delays or refuses it (CTL-FR-LZIM).
 pub fn answer_later<R: Runtime>(
     app: &AppHandle<R>,
     entry: &DecisionEntry,
@@ -75,8 +103,13 @@ pub fn answer_later<R: Runtime>(
     if !wants_answer(entry, discussion) {
         return;
     }
-    let (app, body, id) = (app.clone(), request_body(&entry.words), discussion.id.clone());
+    if !wait_with(&discussion.id, &entry.words) {
+        return;
+    }
+    let (app, id) = (app.clone(), discussion.id.clone());
     let work = move || {
+        std::thread::sleep(TOGETHER);
+        let body = request_body(&take_waiting(&id));
         let Some((thread, comment_id)) = write_request(&app, &id, body) else {
             log_warn(
                 &app,
@@ -120,4 +153,26 @@ pub fn write_request<R: Runtime>(
     .ok()?;
     comments::emit_discussion_changed(app, &thread);
     Some((thread, comment_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // DCC-FR-OURQ: the decisions of one conversation wait together, and the first one
+    // alone starts the turn. Another conversation has its own.
+    #[test]
+    fn decisions_wait_together_for_one_turn() {
+        assert!(wait_with("together-1", "You approved A"));
+        assert!(!wait_with("together-1", "You merged B"));
+        assert!(wait_with("together-2", "Go"));
+        let taken = take_waiting("together-1");
+        assert_eq!(
+            request_body(&taken),
+            format!("{DECIDED_LEAD}\n\n- The author approved A\n- The author merged B")
+        );
+        assert!(wait_with("together-1", "You held C"), "the next one starts again");
+        assert_eq!(take_waiting("together-1").len(), 1);
+        assert_eq!(take_waiting("together-2"), ["Go"]);
+    }
 }

@@ -451,6 +451,7 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
             request: AgentRequest {
                 instructions,
                 stable_head_sections: stable_head_of(&input),
+                one_off: false,
                 input,
                 tools: definitions,
                 native_tools: conversation_native_tools(&provider),

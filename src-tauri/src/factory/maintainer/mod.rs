@@ -19,6 +19,7 @@ mod tests_ops;
 mod tests_signals;
 #[cfg(test)]
 mod tests_wake;
+pub mod triage;
 pub mod wake;
 
 use tauri::{AppHandle, Runtime};

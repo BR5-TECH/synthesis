@@ -854,8 +854,6 @@ fn hold_placeholder<R: tauri::Runtime>(
     reply: &ModelReply,
     model_calls: usize,
 ) -> Result<(), TurnEnd> {
-    // ERP-FR-CRJL: a turn that held a placeholder is not captured.
-    conversation.replayable = false;
     let held = turns.wait_for_speech(app, &plan.turn_id, HoldUntil::FinalMessage);
     // AGC-FR-NFYK: a speech with no comment cancels the turn it registered,
     // and its output goes with it.

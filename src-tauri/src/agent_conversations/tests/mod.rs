@@ -780,6 +780,7 @@ mod speech_placeholders;
 mod speech_turns;
 mod spoken_language;
 mod spoken_part;
+mod stable_prefix;
 mod steering;
 mod surface_turns;
 mod tls_carriers;

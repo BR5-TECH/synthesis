@@ -483,14 +483,13 @@ fn the_openrouter_call_asks_the_client_to_advance_its_own_boundary() {
         Some(&serde_json::json!({ "type": "ephemeral", "ttl": "1h" })),
         "the call asks for an advancing boundary at the long lifetime: {wire}",
     );
-    // CVL-FR-39: and the two fixed marks stand where the material stops.
+    // CVL-FR-39: and the fixed marks stand where the material stops, and at the end
+    // of the durable part, which is the whole of this input.
     let parts = wire["messages"][1]["content"].as_array().expect("the input travels as parts");
     assert_eq!(parts.len(), 2, "the head and the tail: {parts:?}");
-    assert_eq!(parts[0]["cache_control"]["type"], "ephemeral");
-    assert!(
-        parts[1].get("cache_control").is_none(),
-        "what the conversation grows carries no mark of its own",
-    );
+    for part in parts {
+        assert_eq!(part["cache_control"]["type"], "ephemeral");
+    }
     assert_eq!(
         wire["messages"][0]["content"][0]["cache_control"]["type"], "ephemeral",
         "the compiled prompt is marked",
@@ -514,7 +513,7 @@ fn an_input_carrying_a_picture_splits_at_the_same_boundary() {
     let parts = wire_input_parts(&wire);
     assert_eq!(parts.len(), 2, "the head and the tail: {parts:?}");
     assert_eq!(parts[0].1.as_deref(), Some("ephemeral"), "the head carries the mark",);
-    assert_eq!(parts[1].1, None, "what the conversation grows carries none");
+    assert_eq!(parts[1].1.as_deref(), Some("ephemeral"), "and so does the durable part");
     assert!(
         parts[0].0.contains("Before.") && parts[0].0.contains("After."),
         "the head is the material, prose either side of its picture: {:?}",
@@ -581,7 +580,7 @@ fn the_boundary_and_the_marks_stand_on_every_round() {
         let parts = wire_input_parts(&wire);
         assert_eq!(parts.len(), 2, "round {round}: the head is split off");
         assert_eq!(parts[0].1.as_deref(), Some("ephemeral"));
-        assert_eq!(parts[1].1, None);
+        assert_eq!(parts[1].1.as_deref(), Some("ephemeral"));
 
         let id = format!("call-{round}");
         let call = rig_tool_call(&id, "list_skills", serde_json::json!({}));

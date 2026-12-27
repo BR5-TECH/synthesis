@@ -45,6 +45,11 @@ impl Writer {
         Writer { cause: Cause::Agent, turn_id, discussion_id, allowed, undoes: None }
     }
 
+    /// This writer, in a turn that may change memory now, or may not.
+    pub fn allowed(self, allowed: bool) -> Writer {
+        Writer { allowed, ..self }
+    }
+
     pub fn author() -> Writer {
         Writer { cause: Cause::Author, ..Writer::turn(None, None, true) }
     }

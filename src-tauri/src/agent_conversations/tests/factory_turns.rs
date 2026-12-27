@@ -43,7 +43,8 @@ fn names(request: &AgentRequest) -> Vec<String> {
 // `read_file`, `propose_new_change`, and `propose_prompt_changes`, and no
 // draft or diagram proposal tool, no decision tool, and no panel, export, or MCP
 // tool.
-// AGC-FR-HFLM, FDS-FR-VZME: its material is the Sees list in `factory_context`.
+// AGC-FR-HFLM, AGC-FR-FRAZ, FDS-FR-VZME: its material is the Sees list in
+// `factory_context`, in the live part.
 #[test]
 fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
     let h = Harness::new(vec![Ok("ok".into())]);
@@ -78,9 +79,10 @@ fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
     }
     assert_eq!(
         material_tags(&request.input)[..3],
-        ["factory_context", "discussion_history", "current_comment"]
+        ["discussion_history", "current_comment", "factory_context"]
     );
-    assert!(request.input[0].body.contains("no source code"), "{}", request.input[0].body);
+    let material = &section_of(&request.input, "factory_context").body;
+    assert!(material.contains("no source code"), "{material}");
 }
 
 // CVL-FR-HIBK, FDS-FR-FEAD: a reconcile turn works under the reconcile prompt.

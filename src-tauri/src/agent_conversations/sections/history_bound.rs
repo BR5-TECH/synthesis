@@ -155,13 +155,15 @@ fn end_of_text(parts: Vec<InputPart>, room: usize) -> Vec<InputPart> {
     vec![InputPart::Text(format!("{PARTIAL_COMMENT_LINE}{kept}"))]
 }
 
-/// AGC-FR-06: a `discussion_history` section of the anchor, the omitted line
-/// where `omitted` comments were dropped, and `comments`. The same order of
+/// AGC-FR-06, AGC-FR-NHKW: a `discussion_history` section of the anchor, the
+/// omitted line where `omitted` comments were dropped, their `digest`, and
+/// `comments`. The same order of
 /// parts as [`bounded_history`] gives, so the two give the same bytes for the
 /// same comments.
 pub(in crate::agent_conversations) fn compose_history(
     anchor: &str,
     omitted: usize,
+    digest: &str,
     comments: impl IntoIterator<Item = Vec<InputPart>>,
     truncated: bool,
 ) -> InputSection {
@@ -171,6 +173,9 @@ pub(in crate::agent_conversations) fn compose_history(
     }
     if omitted > 0 {
         parts.push(InputPart::Text(omitted_comments_line(omitted)));
+    }
+    if !digest.is_empty() {
+        parts.push(InputPart::Text(digest.to_string()));
     }
     parts.extend(comments.into_iter().flatten());
     let mut section =

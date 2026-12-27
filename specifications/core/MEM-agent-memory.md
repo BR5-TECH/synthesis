@@ -82,7 +82,7 @@ What an agent remembers. Each discussion is a thread of its own, so an agent tha
 39. **MEM-FR-HXJH** The setting `memoryReview` controls the review. It is on by default.
 
 ### Who can change memory
-40. **MEM-FR-GNEB** Only a turn of the owner that a comment of the author started, a review, and a command of the author change a memory. Each other turn gets a write refused with `memory_not_allowed`: a turn that an event started, and a turn of a sub-agent.
+40. **MEM-FR-GNEB** Only these change a memory: a turn of the owner that a comment of the author started, a turn of the owner that took a comment of the author while it ran, a review, and a command of the author. Each other write is refused with `memory_not_allowed`: in a turn that an event started, and in a turn of a sub-agent.
 41. **MEM-FR-EZGH** An agent reads its own memory alone. A sub-agent has the memory of the agent that it runs as: it gets no memory section, and it can call `recall`. An external agent of `EXA-external-agent-connections.md` reads no memory.
 42. **MEM-FR-HKGQ** Each change makes one event: its id, the instant, the change, the entry, the state before it, the cause (`agent`, `review`, `author`, or `expired` for the end date of the entry), and the turn. A change emits `"agent memory changed"`.
 43. **MEM-FR-VXCR** Each operation logs its name, its scope, its outcome, and counts through `LGC-logging.md`. No record holds a title, a body, a query, or an episode.

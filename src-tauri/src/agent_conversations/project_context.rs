@@ -6,7 +6,7 @@ pub const TAG_PROJECT_CONTEXT: &str = "project_context";
 
 /// AGC-FR-GLOR / CVL-FR-06: the tag vocabulary of a project turn.
 pub const PROJECT_INPUT_TAGS: [&str; 3] =
-    [TAG_PROJECT_CONTEXT, TAG_DISCUSSION_HISTORY, TAG_CURRENT_COMMENT];
+    [TAG_DISCUSSION_HISTORY, TAG_CURRENT_COMMENT, TAG_PROJECT_CONTEXT];
 
 /// How many open changes the section names.
 const MAX_NAMED_CHANGES: usize = 20;

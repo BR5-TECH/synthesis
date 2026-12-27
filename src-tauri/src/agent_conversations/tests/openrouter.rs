@@ -63,17 +63,15 @@ fn cache_markers(message: &openrouter_rs::api::chat::Message) -> Vec<String> {
 /// (CVL-FR-23).
 const ONE_HOUR_MARKER: &str = "Ephemeral/1h";
 
-/// CVL-FR-39: material with no stable head, which is marked exactly as an
-/// unsplit input is. Named rather than spelled `Default::default()` at each
-/// call, because what a reader needs to know at a call site is that this
-/// assertion is about the unsplit shape.
-fn unsplit() -> openrouter_bridge::CacheHints {
-    openrouter_bridge::CacheHints::default()
+/// CVL-FR-39: the marks of one message, at the ends of these texts.
+fn marks_at(ends: &[&str]) -> live_part::CacheMarks {
+    let cut = |at: &&str| live_part::Cut { at: at.to_string(), marked: true };
+    live_part::CacheMarks(vec![ends.iter().map(cut).collect()])
 }
 
-/// CVL-FR-39: material whose stable head is `head`.
-fn split_at(head: &str) -> openrouter_bridge::CacheHints {
-    openrouter_bridge::CacheHints { stable_head: Some(head.to_string()) }
+/// The marks of the test inputs whose whole text is `INPUT`.
+fn whole_input() -> live_part::CacheMarks {
+    marks_at(&["INPUT"])
 }
 
 /// CVL-FR-39: each content part's text, paired with whether it carries a mark.
@@ -183,7 +181,7 @@ fn the_bridge_carries_a_whole_exchange_in_order_with_its_ids_intact() {
     .model::<String>(Some("m".into()))
     .preamble("PREAMBLE");
 
-    let carried = openrouter_bridge::messages_out(&request, &unsplit());
+    let carried = openrouter_bridge::messages_out(&request, &whole_input());
     use openrouter_rs::types::Role;
     assert_eq!(carried.len(), 5, "system, user, assistant, and two results");
     assert!(matches!(carried[0].role, Role::System));
@@ -247,7 +245,8 @@ fn the_bridge_marks_the_prompt_and_the_input_for_caching_on_every_round() {
     // growing only at its end (CVL-FR-12) — so that is what carries the mark,
     // and it carries it on every round rather than only on the first.
     for rounds in 0..3 {
-        let carried = openrouter_bridge::messages_out(&exchange_after_rounds(rounds), &unsplit());
+        let carried =
+            openrouter_bridge::messages_out(&exchange_after_rounds(rounds), &whole_input());
         assert_eq!(
             cache_markers(&carried[0]),
             vec![ONE_HOUR_MARKER.to_string()],
@@ -287,14 +286,16 @@ fn the_bridge_marks_the_prompt_and_the_input_for_caching_on_every_round() {
 
 #[test]
 fn the_bridge_marks_the_stable_head_apart_from_the_conversation_that_grew() {
-    // CVL-FR-23 / CVL-FR-39. The material under discussion is what the next turn
-    // of a conversation presents again unchanged, so the mark stands at its end
-    // rather than at the end of a message the discussion grows. The split is a
-    // cut in the text and nothing else: the parts concatenate to exactly what
-    // arrived, and the mark stands on the head alone.
+    // CVL-FR-23 / CVL-FR-39. The next turn of the conversation presents the durable
+    // part again unchanged, so the marks stand in it and never on the live part. The
+    // split is a cut in the text and nothing else: the parts concatenate to exactly
+    // what arrived.
     for rounds in 0..3 {
-        let request = exchange_after_rounds_with_input(rounds, "MATERIAL\n\nDISCUSSION");
-        let carried = openrouter_bridge::messages_out(&request, &split_at("MATERIAL"));
+        let request = exchange_after_rounds_with_input(rounds, "MATERIAL\n\nDISCUSSION\n\nLIVE");
+        let carried = openrouter_bridge::messages_out(
+            &request,
+            &marks_at(&["MATERIAL", "MATERIAL\n\nDISCUSSION"]),
+        );
         assert_eq!(
             cache_markers(&carried[0]),
             vec![ONE_HOUR_MARKER.to_string()],
@@ -304,13 +305,14 @@ fn the_bridge_marks_the_stable_head_apart_from_the_conversation_that_grew() {
             marked_parts(&carried[1]),
             vec![
                 ("MATERIAL".to_string(), Some(ONE_HOUR_MARKER.to_string())),
-                ("\n\nDISCUSSION".to_string(), None),
+                ("\n\nDISCUSSION".to_string(), Some(ONE_HOUR_MARKER.to_string())),
+                ("\n\nLIVE".to_string(), None),
             ],
-            "round {rounds}: the head carries the input's only mark",
+            "round {rounds}: the live part carries no mark",
         );
         assert_eq!(
             concatenated_text(&carried[1]),
-            "MATERIAL\n\nDISCUSSION",
+            "MATERIAL\n\nDISCUSSION\n\nLIVE",
             "round {rounds}: the split adds no separator and removes none",
         );
         // What grows is not marked here at all, and is not put into parts
@@ -335,28 +337,13 @@ fn the_bridge_marks_the_stable_head_apart_from_the_conversation_that_grew() {
 }
 
 #[test]
-fn a_head_the_message_does_not_open_with_marks_the_message_whole() {
-    // CVL-FR-01, CVL-FR-37 / CVL-FR-39. Three ways a split does not apply, each falling
-    // back to the mark an unsplit input already carries rather than cutting the
-    // message in the wrong place or leaving an empty part behind.
+fn a_mark_the_message_does_not_open_with_changes_nothing() {
+    // CVL-FR-01, CVL-FR-37 / CVL-FR-39: a mark with no place is a missed cache, and
+    // the message is carried as it is.
     let request = exchange_after_rounds_with_input(1, "MATERIAL\n\nDISCUSSION");
-    let whole = vec![("MATERIAL\n\nDISCUSSION".to_string(), Some(ONE_HOUR_MARKER.to_string()))];
-
-    for (head, why) in [
-        ("SOMETHING ELSE", "a head the message does not open with"),
-        (
-            "MATERIAL\n\nDISCUSSION",
-            "a head that is the whole message, whose boundary is where the mark already stands",
-        ),
-        ("", "no head at all"),
-    ] {
-        let carried = openrouter_bridge::messages_out(&request, &split_at(head));
-        assert_eq!(marked_parts(&carried[1]), whole, "{why}");
-        assert!(
-            marked_parts(&carried[1]).iter().all(|(text, _)| !text.is_empty()),
-            "{why}: no empty content part is produced",
-        );
-    }
+    let carried = openrouter_bridge::messages_out(&request, &marks_at(&["SOMETHING ELSE"]));
+    assert_eq!(content_shape(&carried[1]), "text");
+    assert_eq!(content_text(&carried[1]), "MATERIAL\n\nDISCUSSION");
 }
 
 #[test]
@@ -487,7 +474,7 @@ fn a_retry_presents_the_same_exchange_marked_the_same_way() {
         .map(|(exchange, (request, endpoint))| {
             openrouter_bridge::messages_out(
                 &build_completion_request(request, exchange, endpoint),
-                &unsplit(),
+                &live_part::cache_marks(request, exchange, live_part::BlockText::Joined),
             )
         })
         .collect();
@@ -499,7 +486,7 @@ fn a_retry_presents_the_same_exchange_marked_the_same_way() {
     // And the marks are actually there, so this cannot pass by both attempts
     // carrying none of them.
     assert_eq!(cache_markers(&carried[0][0]), vec![ONE_HOUR_MARKER.to_string()],);
-    assert_eq!(cache_markers(&carried[0][1]), vec![ONE_HOUR_MARKER.to_string()],);
+    assert_eq!(cache_markers(&carried[0][1]), vec![ONE_HOUR_MARKER.to_string(); 2]);
 }
 
 #[test]
@@ -553,7 +540,7 @@ fn an_exchange_with_no_preamble_marks_the_input_rather_than_the_wrong_message() 
     request
         .chat_history
         .retain(|message| !matches!(message, rig::completion::Message::System { .. }));
-    let carried = openrouter_bridge::messages_out(&request, &unsplit());
+    let carried = openrouter_bridge::messages_out(&request, &whole_input());
     assert!(matches!(carried[0].role, openrouter_rs::types::Role::User));
     assert_eq!(content_text(&carried[0]), "INPUT");
     assert_eq!(cache_markers(&carried[0]), vec![ONE_HOUR_MARKER.to_string()],);
@@ -607,7 +594,7 @@ fn an_assistant_reply_with_calls_and_no_prose_still_carries_its_calls() {
             ]),
         )])
         .model::<String>(Some("m".into()));
-    let carried = openrouter_bridge::messages_out(&request, &unsplit());
+    let carried = openrouter_bridge::messages_out(&request, &whole_input());
     assert_eq!(carried.len(), 1, "no preamble, so the reply alone");
     assert_eq!(carried[0].tool_calls.as_ref().expect("the calls survived").len(), 1,);
 }

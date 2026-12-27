@@ -183,38 +183,32 @@ pub(super) fn follow_history_start<R: tauri::Runtime>(
     // A read that fails leaves the section of the first read.
     let Ok(recent) = recent_work(&memory, roots, origin, Some(&from)) else { return };
     let body = recent_text(&recent);
-    let current = input.iter().position(|s| s.tag == TAG_CURRENT_COMMENT);
-    match input.iter_mut().find(|s| s.tag == TAG_RECENT_WORK) {
-        Some(held) => *held = section(TAG_RECENT_WORK, Vec::new(), body),
-        None if !body.is_empty() => {
-            let at = current.unwrap_or(input.len());
-            input.insert(at, section(TAG_RECENT_WORK, Vec::new(), body));
-        }
-        None => {}
+    let held = input.iter().any(|s| s.tag == TAG_RECENT_WORK);
+    if held || !body.is_empty() {
+        place_live(input, section(TAG_RECENT_WORK, Vec::new(), body));
     }
 }
 
-/// AGC-FR-GSZL: put the `topics` section of a turn of the default agent before
-/// `current_comment`. The memory sections come after it.
+/// AGC-FR-GSZL: put the `topics` section of a turn of the default agent in the live
+/// part.
 pub(super) fn add_topics_section(
     roots: Roots<'_>,
     origin: &ConversationOrigin,
     agent: &Agent,
     input: &mut Vec<InputSection>,
 ) {
-    let Some(at) = input.iter().position(|s| s.tag == TAG_CURRENT_COMMENT) else { return };
     if agent.id != agents::DEFAULT_AGENT_ID {
         return;
     }
     let Some(discussion) = resolve_origin(roots, origin) else { return };
     let body = crate::conversation::turn_topics::topics_for_turn(roots, &discussion);
     if !body.is_empty() {
-        input.insert(at, section(TAG_TOPICS, Vec::new(), body));
+        place_live(input, section(TAG_TOPICS, Vec::new(), body));
     }
 }
 
-/// AGC-FR-WULS: put the two sections before `current_comment`. A memory that
-/// can not be read gives none, and the turn goes on (MEM-FR-YULJ).
+/// AGC-FR-WULS: put the two sections in the live part. A memory that can not be
+/// read gives none, and the turn goes on (MEM-FR-YULJ).
 pub(super) fn add_memory_sections<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: Roots<'_>,
@@ -257,7 +251,7 @@ pub(super) fn add_memory_sections<R: tauri::Runtime>(
     for (tag, body) in [(TAG_RECENT_WORK, recent_text(&recent)), (TAG_MEMORY, memory_text(&known))]
     {
         if !body.is_empty() {
-            input.insert(at, section(tag, Vec::new(), body));
+            place_live(input, section(tag, Vec::new(), body));
         }
     }
 }
@@ -306,36 +300,32 @@ fn recall_tool<R: tauri::Runtime>(
 ) -> rig::tool::DynamicTool {
     let writer = Writer::turn(None, None, false);
     let (app, roots) = (app.clone(), roots.owned());
-    let binding = Binding { app, roots, owner, writer, author_words: Box::new(Vec::new) };
+    let binding = Binding {
+        app,
+        roots,
+        owner,
+        writer,
+        may_write: Box::new(|| false),
+        author_words: Box::new(Vec::new),
+    };
     memory_tools::tools(binding, &[memory_tools::RECALL]).remove(0)
 }
 
-/// MRT-FR-YTMG, MEM-FR-GNEB: whether this turn may change its memory: a turn of
-/// an agent with a memory that answers a comment of the author itself.
-fn may_write<R: tauri::Runtime>(
+/// MRT-FR-YTMG: whether this turn has the tools that change memory. It never depends
+/// on what started the turn, so each turn of the agent presents one tool list.
+fn has_writing_tools<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    roots: Roots<'_>,
-    origin: &ConversationOrigin,
     agent: &Agent,
     role: Option<GroupRole>,
-    trigger_comment_id: Option<&str>,
 ) -> bool {
     use tauri::Manager;
     let store = app.state::<GlobalSettingsStore>();
-    if !agents::default_agent::has_memory(&store, &agent.id)
-        || matches!(role, Some(GroupRole::Advisor | GroupRole::Participant))
-    {
-        return false;
-    }
-    // A speech is the author's own.
-    let Some(id) = trigger_comment_id else { return true };
-    resolve_origin(roots, origin)
-        .and_then(|d| d.comments.into_iter().find(|c| c.id == id))
-        .is_some_and(|c| matches!(c.author, Participant::Human { .. }))
+    agents::default_agent::has_memory(&store, &agent.id)
+        && !matches!(role, Some(GroupRole::Advisor | GroupRole::Participant))
 }
 
-/// Attach the tools that change memory to a turn that may use them, before the
-/// MCP tools, which stand last (CVL-FR-TJZI).
+/// Attach the tools that change memory, before the MCP tools, which stand last
+/// (CVL-FR-TJZI).
 pub(super) fn insert_writing_tools<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: Roots<'_>,
@@ -346,20 +336,20 @@ pub(super) fn insert_writing_tools<R: tauri::Runtime>(
     tools: &mut Vec<rig::tool::DynamicTool>,
 ) {
     let trigger = turn.trigger_comment_id.clone();
-    if !crate::agent_memory::is_on(app)
-        || !may_write(app, roots, origin, agent, role, trigger.as_deref())
-    {
+    if !crate::agent_memory::is_on(app) || !has_writing_tools(app, agent, role) {
         return;
     }
     let Some(owner) = memory_identity(app, &agent.id) else { return };
     let writer =
-        Writer::turn(Some(turn.id.clone()), Some(origin.discussion_id().to_string()), true);
+        Writer::turn(Some(turn.id.clone()), Some(origin.discussion_id().to_string()), false);
     // MRT-FR-CWBM: the comment that started the turn, and each later one of the
     // author, which the turn gets as steering. The turn of a speech reads the
     // comment that the speech became.
     let (owned, of) = (roots.owned(), origin.clone());
     let started = turn.started_at.clone();
-    let author_words = Box::new(move || {
+    // MEM-FR-GNEB: a speech is the author's own, also before its comment exists.
+    let by_speech = trigger.is_none();
+    let author_words = Arc::new(move || {
         let Some(discussion) = resolve_origin(owned.borrowed(), &of) else { return Vec::new() };
         let from = discussion
             .comments
@@ -367,9 +357,20 @@ pub(super) fn insert_writing_tools<R: tauri::Runtime>(
             .position(|c| Some(&c.id) == trigger.as_ref() || c.created_at >= started)
             .unwrap_or(discussion.comments.len());
         let own = discussion.comments.into_iter().skip(from);
-        own.filter(|c| matches!(c.author, Participant::Human { .. })).map(|c| c.body).collect()
+        own.filter(|c| matches!(c.author, Participant::Human { .. }))
+            .map(|c| c.body)
+            .collect::<Vec<String>>()
     });
-    let binding = Binding { app: app.clone(), roots: roots.owned(), owner, writer, author_words };
+    let said = Arc::clone(&author_words);
+    let may_write = Box::new(move || by_speech || !said().is_empty());
+    let binding = Binding {
+        app: app.clone(),
+        roots: roots.owned(),
+        owner,
+        writer,
+        may_write,
+        author_words: Box::new(move || author_words()),
+    };
     let at = tools
         .iter()
         .position(|tool| tool.name().as_str().starts_with(crate::mcp::tool::NAME_PREFIX))

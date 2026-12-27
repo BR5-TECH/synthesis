@@ -83,8 +83,7 @@ fn offers(request: &AgentRequest, name: &str) -> bool {
 }
 
 // AGC-FR-WULS, AGC-FR-ZSLS, AGC-FR-VSKB, MEM-FR-HDVS: a turn reads the entries
-// and what other discussions held, after the history and before the comment, and
-// outside the part that a provider keeps.
+// and what other discussions held, in the live part, which no provider keeps.
 #[test]
 fn a_turn_reads_the_memory_and_the_recent_work_of_other_discussions() {
     let w = world(vec![
@@ -99,12 +98,13 @@ fn a_turn_reads_the_memory_and_the_recent_work_of_other_discussions() {
 
     let alone = w.request(0);
     let tags = |request: &AgentRequest| tags_of(&request.input);
-    let before = [TAG_ARTIFACT, "available_skills", TAG_DISCUSSION_HISTORY, "memory"];
-    assert_eq!(tags(&alone)[..4], before);
+    let durable = [TAG_ARTIFACT, "available_skills", TAG_DISCUSSION_HISTORY, TAG_CURRENT_COMMENT];
+    assert_eq!(tags(&alone)[..4], durable);
+    assert_eq!(tags(&alone)[4], "memory");
     assert!(!tags(&alone).contains(&"recent_work".to_string()));
 
     let request = w.request(1);
-    assert_eq!(tags(&request)[3..6], ["memory", "recent_work", TAG_CURRENT_COMMENT]);
+    assert_eq!(tags(&request)[4..6], ["memory", "recent_work"]);
     assert_eq!(request.stable_head_sections, 2);
     let body = |tag: &str| section_of(&request.input, tag).body.clone();
     let line = format!("- [{id}] preference, confirmed ");
@@ -285,11 +285,11 @@ fn an_erase_needs_the_words_of_the_author() {
 }
 
 // MRT-FR-YTMG, MEM-FR-GNEB, MEM-FR-YXGU, AGC-FR-WULS, AGC-FR-VSKB,
-// CVL-FR-YXLR: the default agent reads its memory in each turn, and changes it on
-// a comment of the author. Another agent has no memory: no section, no tool, no
+// CVL-FR-YXLR: the default agent has the tools of its memory in each turn, whatever
+// started it. Another agent has no memory: no section, no tool, no
 // words about it in the prompt, and no episode.
 #[test]
-fn only_the_default_agent_has_a_memory_and_changes_it_on_a_comment_of_the_author() {
+fn only_the_default_agent_has_a_memory() {
     let w = world(vec![
         Ok(ScriptedReply::answer("ok")),
         Ok(ScriptedReply::answer("ok")),
@@ -307,14 +307,12 @@ fn only_the_default_agent_has_a_memory_and_changes_it_on_a_comment_of_the_author
     let other = w.thread("b.md", "What is next?");
     w.turn("arch", &other);
     w.turn(GERALD, &other);
-    for (at, reads, writes) in
-        [(0, true, true), (1, false, false), (2, true, false), (3, false, false), (4, true, true)]
-    {
+    for (at, reads) in [(0, true), (1, false), (2, true), (3, false), (4, true)] {
         let request = w.request(at);
         assert!(offers(&request, "read_discussion"), "{at}");
         assert_eq!(offers(&request, RECALL), reads, "{at}");
         for name in WRITING {
-            assert_eq!(offers(&request, name), writes, "{at} {name}");
+            assert_eq!(offers(&request, name), reads, "{at} {name}");
         }
         assert_eq!(request.input.iter().any(|s| s.tag == "memory"), reads, "{at}");
         assert_eq!(request.instructions.contains("<memory>"), reads, "{at}");

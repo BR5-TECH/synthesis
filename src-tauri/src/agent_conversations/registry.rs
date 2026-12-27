@@ -618,6 +618,12 @@ impl TurnRegistry {
             .unwrap_or_default()
     }
 
+    /// The comment that triggers a live turn. A turn that a speech registered gets it
+    /// at the end of the speech (AGC-FR-TCDQ).
+    pub(super) fn trigger_of(&self, turn_id: &str) -> Option<String> {
+        self.lock().live.get(turn_id)?.turn.trigger_comment_id.clone()
+    }
+
     /// AGC-FR-WNQE: the tool calls of a live turn as they now stand, for the
     /// tool list its answer saves. Empty where the turn is not live.
     pub(super) fn tool_calls_of(&self, turn_id: &str) -> Vec<TurnToolCall> {

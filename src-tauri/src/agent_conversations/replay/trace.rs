@@ -72,8 +72,15 @@ impl CallPrefix {
         let head = stable_head_text(request, exchange).unwrap_or_default();
         let mut previous = [0u8; 32];
         let mut messages = Vec::with_capacity(exchange.len());
-        for message in exchange {
+        let has_live_part = live_part::durable_sections(&request.input) < request.input.len();
+        let input_at = has_live_part.then(|| opening_of(request));
+        for (index, message) in exchange.iter().enumerate() {
             let mut bytes = previous.to_vec();
+            // CVL-FR-MOTF: the live part is new on each turn, so it is no difference.
+            let durable = (Some(index) == input_at).then(|| {
+                live_part::durable_message(request, live_part::holds_image(Some(message)))
+            });
+            let message = durable.as_ref().unwrap_or(message);
             bytes.extend(serde_json::to_vec(message).unwrap_or_default());
             previous = digest(&bytes);
             messages.push(cut(&previous));

@@ -6,12 +6,12 @@
 
 use super::*;
 
-/// AGC-FR-HFLM: the material tag of a **factory** turn.
+/// AGC-FR-HFLM: the tag of the material of a **factory** turn, in its live part.
 pub const TAG_FACTORY_CONTEXT: &str = "factory_context";
 
 /// AGC-FR-HFLM / CVL-FR-06: the tag vocabulary of a factory turn.
 pub const FACTORY_INPUT_TAGS: [&str; 3] =
-    [TAG_FACTORY_CONTEXT, TAG_DISCUSSION_HISTORY, TAG_CURRENT_COMMENT];
+    [TAG_DISCUSSION_HISTORY, TAG_CURRENT_COMMENT, TAG_FACTORY_CONTEXT];
 
 /// The first line of the `factory_context` section.
 pub(super) const FACTORY_CONTEXT_LINE: &str =

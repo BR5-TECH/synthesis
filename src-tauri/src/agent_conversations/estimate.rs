@@ -72,10 +72,8 @@ pub fn estimate_impl<R: tauri::Runtime>(
             sections.extend(note_section(roots, note_id));
             None
         }
-        DiscussionTarget::Project => {
-            sections.push(project_context::project_section(roots));
-            None
-        }
+        // AGC-FR-FRAZ: in the live part, below.
+        DiscussionTarget::Project => None,
         // AGC-FR-UOPJ: the dry run holds no trigger, so every comment counts.
         DiscussionTarget::Map => {
             if let Some(discussion) = &discussion {
@@ -103,8 +101,12 @@ pub fn estimate_impl<R: tauri::Runtime>(
         // The trigger is no comment of the discussion, so every comment stands
         // in the history.
         // AGC-FR-HOND: the estimate bounds the history as a turn bounds it.
-        let parts =
-            discussion_history_with_status(roots, discussion, "", budget.history_bound_chars());
+        let parts = discussion_history_with_status(
+            roots,
+            discussion,
+            "",
+            budget.history_bound_of(&discussion.target),
+        );
         sections.push(parts.history);
         // AGC-FR-06: the state follows where the current comment would stand.
         sections.extend(parts.state);
@@ -116,6 +118,10 @@ pub fn estimate_impl<R: tauri::Runtime>(
             // MPR-FR-VYPE: the estimate counts the rows as a turn carries them.
             append_state_text(&mut sections, &rows);
         }
+    }
+
+    if matches!(origin.target, DiscussionTarget::Project) {
+        place_live(&mut sections, project_context::project_section(roots));
     }
 
     // With no agent, every value of the prompt is empty.
@@ -199,7 +205,7 @@ pub fn estimate_impl<R: tauri::Runtime>(
                 provider: provider.as_deref().unwrap_or_default(),
                 model_id: &agent.model_id,
                 window: budget.window,
-                history_bound: budget.history_bound_chars(),
+                history_bound: budget.history_bound_of(&discussion.target),
                 instruction_tokens: instructions,
                 update_memory: false,
             };

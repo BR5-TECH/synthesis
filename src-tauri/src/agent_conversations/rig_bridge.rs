@@ -520,9 +520,10 @@ impl CompletionSeam for RigCompletion {
             "openrouter" => carry_openrouter_narrowing(request, exchange, endpoint, timeout),
             "anthropic" => {
                 let built = build_completion_request(request, exchange, endpoint);
+                let marks = live_part::cache_marks(request, exchange, live_part::BlockText::Apart);
                 let endpoint = endpoint.clone();
                 block_on_with_timeout(
-                    async move { carry_anthropic(built, endpoint).await },
+                    async move { carry_anthropic(built, endpoint, marks).await },
                     timeout,
                 )
             }
@@ -540,6 +541,7 @@ impl CompletionSeam for RigCompletion {
 async fn carry_anthropic(
     request: rig::completion::CompletionRequest,
     endpoint: AiApiCall,
+    marks: live_part::CacheMarks,
 ) -> Result<ModelReply, CallFailure> {
     // AAP-FR-WMCX: the client is given the shared HTTP client, so it keeps no
     // trust setup of its own.
@@ -549,7 +551,11 @@ async fn carry_anthropic(
         endpoint.api_key.clone().unwrap_or_default(),
     )
     .with_base_url(&endpoint.base_url)
-    .connect(rig_reqwest::ReqwestClient::from(http_client));
+    // CVL-FR-TUBB: the marks that the framework can not place.
+    .connect(cache_marking::CacheMarking::new(
+        rig_reqwest::ReqwestClient::from(http_client),
+        marks,
+    ));
     let model = anthropic_model(&client, &endpoint);
     rig_seam::run_model(model, anthropic_request(request))
         .await

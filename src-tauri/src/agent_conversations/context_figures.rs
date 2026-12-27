@@ -107,6 +107,9 @@ pub struct DiscussionContext {
     pub above_limit: bool,
 }
 
+/// AGC-FR-JUZQ: the most characters of the history of the Dashboard conversation.
+pub(super) const DASHBOARD_HISTORY_CHARS: usize = 160_000;
+
 /// AGC-FR-GMSF, AGC-FR-CLRX: the window of the turn's model, the Document
 /// size limit percent, and the History size limit percent, resolved at
 /// dispatch.
@@ -160,6 +163,14 @@ impl DocumentBudget {
             .max(SECTION_MAX_CHARS)
     }
 
+    /// AGC-FR-JUZQ: the bound of the history of a discussion about `target`.
+    pub fn history_bound_of(&self, target: &DiscussionTarget) -> usize {
+        match target.is_floor() {
+            true => self.history_bound_chars().min(DASHBOARD_HISTORY_CHARS),
+            false => self.history_bound_chars(),
+        }
+    }
+
     /// AGC-FR-GMSF: the whole part of `window × percent / 100`.
     pub fn limit_tokens(&self) -> u64 {
         self.window.saturating_mul(u64::from(self.percent)) / 100
@@ -210,6 +221,7 @@ pub(super) fn split_of_sections(instructions: u64, sections: &[InputSection]) ->
             | TAG_NOTE_CONTEXT
             | TAG_MAP_CONTEXT
             | project_context::TAG_PROJECT_CONTEXT
+            | factory_context::TAG_FACTORY_CONTEXT
             | TAG_PLAN_REFERENCES
             | TAG_REFERENCE_DOCUMENT => split.document += tokens,
             // CVL-FR-AAPA: the index goes with the other parts that say what the
@@ -258,7 +270,7 @@ pub(super) fn split_of_call(request: &AgentRequest, exchange: &[Message]) -> Con
 
 /// ERP-FR-XTQI: add the replay of `request` to `split`: the openings and the
 /// answers count as `history` (the material of the first opening as
-/// `document`), the rounds and the stored states as `replayed`.
+/// `document`), and the rounds as `replayed`.
 pub(super) fn add_replay(split: &mut ContextSplit, request: &AgentRequest) {
     for (index, block) in request.replay.iter().enumerate() {
         let head = if index == 0 { request.stable_head_sections } else { 0 };
@@ -266,8 +278,6 @@ pub(super) fn add_replay(split: &mut ContextSplit, request: &AgentRequest) {
             let tokens = section_tokens(section);
             if at < head {
                 split.document += tokens;
-            } else if section.tag == TAG_DISCUSSION_STATE {
-                split.replayed += tokens;
             } else {
                 split.history += tokens;
             }

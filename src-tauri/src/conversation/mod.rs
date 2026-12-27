@@ -9,6 +9,7 @@
 pub mod answering;
 pub mod commands;
 pub mod decisions;
+pub mod digest;
 pub mod edits;
 pub mod labels;
 pub mod notices;

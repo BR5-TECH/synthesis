@@ -83,9 +83,6 @@ pub fn assemble<R: Runtime>(
         FactorySurface::Floor => {
             // FDS-FR-XCBC, FDS-FR-MIIP: the brief holds the state of the runs.
             out.extend(brief_entry(reader));
-            // FDS-FR-UFCR: a project with no plan has no entry for it.
-            let plan = plan_entry(reader, current_release(reader).as_deref());
-            out.extend(plan.filter(|_| has_plan(reader)));
             out.extend(inbox_entry(reader));
             out.extend(spend_entry(reader, current_milestone(reader)));
             if let Some(id) = &selection.item_id {
@@ -97,6 +94,10 @@ pub fn assemble<R: Runtime>(
             if let Some(id) = &selection.feature_id {
                 out.extend(hld_entry(reader, id));
             }
+            // FDS-FR-KNYQ: last, because it is the one that can be long. FDS-FR-UFCR:
+            // a project with no plan has no entry for it.
+            let plan = floor_plan_entry(reader, current_release(reader).as_deref());
+            out.extend(plan.filter(|_| has_plan(reader)));
         }
         FactorySurface::Roadmap | FactorySurface::Feature => {
             // FDS-FR-ORXA. The roadmap has no subject: the item that the
@@ -230,8 +231,68 @@ fn release_of<R: Runtime>(reader: &Reader<'_, R>, item_id: &str) -> Option<Strin
     scopes_of(&s.plan.document, item_id).1
 }
 
-/// FDS-FR-XCBC, FDS-FR-ORXA: the plan, in queue order, limited to one release
-/// where one is given.
+/// One item of the plan as a line.
+fn plan_line(s: &Snapshot, item: &crate::flow_validation::model::Item) -> String {
+    format!(
+        "- {} [{}] {} (status {}{}{})\n",
+        item.id,
+        word(&item.kind),
+        item.name,
+        s.view.status(&item.id).map(status_word).unwrap_or("-"),
+        item.parent_id.as_ref().map(|p| format!(", in {p}")).unwrap_or_default(),
+        item.priority.map(|p| format!(", priority {}", word(&p))).unwrap_or_default(),
+    )
+}
+
+/// FDS-FR-KNYQ: the most characters of the plan entry of the floor.
+const FLOOR_PLAN_CHARS: usize = 20_000;
+
+/// FDS-FR-KNYQ: the lines that fit in [`FLOOR_PLAN_CHARS`], the count of the rest,
+/// and the count of the finished items.
+fn bounded_plan(open: Vec<String>, finished: usize) -> String {
+    const TAIL_CHARS: usize = 200;
+    let mut text = String::new();
+    let mut chars = 0;
+    let count = open.len();
+    for (at, line) in open.into_iter().enumerate() {
+        chars += line.chars().count();
+        if chars > FLOOR_PLAN_CHARS - TAIL_CHARS {
+            text.push_str(&format!(
+                "- and {} more open items: `list_plan_issues` or `read_factory_state` lists them.\n",
+                count - at
+            ));
+            break;
+        }
+        text.push_str(&line);
+    }
+    text.push_str(&format!("Finished items: {finished}.\n"));
+    text
+}
+
+/// FDS-FR-XCBC, FDS-FR-KNYQ: the open items of a release in queue order.
+fn floor_plan_entry<R: Runtime>(
+    reader: &Reader<'_, R>,
+    release: Option<&str>,
+) -> Option<Assembled> {
+    let s = reader.snapshot.as_ref()?;
+    let place = |id: &str| s.view.order.iter().position(|o| o == id).unwrap_or(usize::MAX);
+    let of_release =
+        |id: &str| release.is_none() || scopes_of(&s.plan.document, id).1.as_deref() == release;
+    let items = s.plan.document.items.iter().filter(|item| of_release(&item.id));
+    let (finished, mut open): (Vec<_>, Vec<_>) =
+        items.partition(|item| s.view.status(&item.id).is_some_and(ItemStatus::is_finished));
+    open.sort_by_key(|item| place(&item.id));
+    let count = open.len() + finished.len();
+    let text =
+        bounded_plan(open.into_iter().map(|item| plan_line(s, item)).collect(), finished.len());
+    let label = match release {
+        Some(r) => format!("Plan of release {r} ({count} items)"),
+        None => format!("Plan ({count} items)"),
+    };
+    Some(entry("plan", label, release.map(str::to_string), text))
+}
+
+/// FDS-FR-ORXA: the plan, in queue order, limited to one release where one is given.
 fn plan_entry<R: Runtime>(reader: &Reader<'_, R>, release: Option<&str>) -> Option<Assembled> {
     let s = reader.snapshot.as_ref()?;
     let mut text = String::new();
@@ -242,16 +303,7 @@ fn plan_entry<R: Runtime>(reader: &Reader<'_, R>, release: Option<&str>) -> Opti
             continue;
         }
         count += 1;
-        let status = s.view.status(&item.id).map(status_word).unwrap_or("-");
-        text.push_str(&format!(
-            "- {} [{}] {} (status {}{}{})\n",
-            item.id,
-            word(&item.kind),
-            item.name,
-            status,
-            item.parent_id.as_ref().map(|p| format!(", in {p}")).unwrap_or_default(),
-            item.priority.map(|p| format!(", priority {}", word(&p))).unwrap_or_default(),
-        ));
+        text.push_str(&plan_line(s, item));
     }
     let order = s.view.order.join(", ");
     text.push_str(&format!("Queue order: {order}\n"));
@@ -669,4 +721,28 @@ pub fn section_text(entries: &[Assembled]) -> String {
         out.push_str("\n\n");
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // FDS-FR-KNYQ: the open items stand in their order, the finished ones are one
+    // count, and a plan that is too long says how many items it leaves out.
+    #[test]
+    fn a_long_plan_says_what_it_leaves_out() {
+        let line = |at: usize| format!("- t{at} [task] {} (status ready)\n", "x".repeat(90));
+        assert_eq!(
+            bounded_plan(vec![line(1), line(2)], 3),
+            format!("{}{}Finished items: 3.\n", line(1), line(2))
+        );
+        let text = bounded_plan((0..500).map(line).collect(), 7);
+        assert!(text.chars().count() <= FLOOR_PLAN_CHARS, "{}", text.chars().count());
+        let shown = text.lines().filter(|l| l.starts_with("- t")).count();
+        assert!(
+            shown > 100 && text.contains(&format!("- and {} more open items", 500 - shown)),
+            "{shown}"
+        );
+        assert!(text.ends_with("Finished items: 7.\n"));
+    }
 }

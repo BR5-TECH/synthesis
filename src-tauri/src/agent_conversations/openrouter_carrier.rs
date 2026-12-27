@@ -25,13 +25,11 @@ pub(super) fn openrouter_request(
     // CVL-FR-10: `rig` assembles the request here exactly as it does for every
     // other provider; what follows translates what it produced.
     let assembled = build_completion_request(request, exchange, endpoint);
-    // CVL-FR-39: where the material under discussion stops and the conversation
-    // about it begins, as text rather than as an offset — the bridge locates it
-    // as a prefix of the message it is about to carry, so a head the two
-    // renderers disagree about costs a mark rather than splitting in the wrong
-    // place.
-    let hints = openrouter_bridge::CacheHints { stable_head: stable_head_text(request, exchange) };
-    let messages = openrouter_bridge::messages_out(&assembled, &hints);
+    // CVL-FR-39: the ends of the durable parts, as text and not as offsets. The
+    // bridge finds each one at the start of a message, so a text that two renderers
+    // write in two ways costs a mark and never splits in the wrong place.
+    let marks = live_part::cache_marks(request, exchange, live_part::BlockText::Joined);
+    let messages = openrouter_bridge::messages_out(&assembled, &marks);
     let model = endpoint.model_id.clone().unwrap_or_default();
     let mut builder = ChatCompletionRequestBuilderShim::new(model.clone(), messages);
     // CVL-FR-23: this client can be told to advance the boundary itself, so it
@@ -291,6 +289,7 @@ pub(super) fn reply_from_openrouter(
 /// readable in one place — a mismatch between what goes out and what comes back
 /// is exactly the bug this module would otherwise hide.
 pub(super) mod openrouter_bridge {
+    use super::live_part::{split_at_cuts, CacheMarks, Cut};
     use openrouter_rs::api::chat::Message as OrMessage;
     use openrouter_rs::types::Role;
     use rig::completion::message::{
@@ -315,15 +314,6 @@ pub(super) mod openrouter_bridge {
     /// already in parts has its last text part marked, and a message with no
     /// text part at all is left alone — there is nothing there to hang a marker
     /// on, and an unmarked message is a missed cache rather than a broken call.
-    /// CVL-FR-39: where the input stops being stable, as the text of its head.
-    ///
-    /// Empty where the material has no head worth marking apart, which is how an
-    /// input reaches the wire exactly as an unsplit one does.
-    #[derive(Clone, Debug, Default, PartialEq, Eq)]
-    pub struct CacheHints {
-        pub stable_head: Option<String>,
-    }
-
     /// The text of one message, its parts in order and joined the way
     /// [`messages_out`] joins them.
     ///
@@ -343,36 +333,22 @@ pub(super) mod openrouter_bridge {
             .join("\n")
     }
 
-    /// CVL-FR-39: mark a message at the end of `head`, splitting its text there.
-    ///
-    /// The two parts concatenate to exactly the text that arrived — no separator
-    /// is added and none is removed — so the model reads the message it always
-    /// read and only the marking differs. `false` where `head` is not a prefix
-    /// of the message's text, or where it is the whole of it: the caller then
-    /// marks the message whole, which is the mark that would have stood at that
-    /// boundary anyway.
-    fn mark_at_head(message: &mut OrMessage, head: &str) -> bool {
+    /// CVL-FR-39: split a message at its cuts, and mark the ones that are marked. The
+    /// parts together are the text that arrived. `false` where the message does not
+    /// open with the longest cut, so it is not the message that they are for.
+    fn mark_at_cuts(message: &mut OrMessage, cuts: &[Cut]) -> bool {
         use openrouter_rs::api::chat::{Content, ContentPart};
-        if head.is_empty() {
+        let Content::Text(text) = &message.content else { return false };
+        let longest = cuts.iter().max_by_key(|cut| cut.at.len());
+        if !longest.is_some_and(|cut| text.starts_with(&cut.at)) {
             return false;
         }
-        // Only a message that reached here as plain text is split. A message
-        // already in parts arrived that way from something other than this
-        // marking, and cutting a part list is a shape decision that belongs
-        // where the parts were made.
-        let Content::Text(text) = &message.content else {
-            return false;
+        let parts = split_at_cuts(text, &mut cuts.to_vec());
+        let part = |(text, marked): (String, bool)| match marked {
+            true => ContentPart::text_with_cache_control(text, super::cache_mark()),
+            false => ContentPart::text(text),
         };
-        let Some(tail) = text.strip_prefix(head) else {
-            return false;
-        };
-        if tail.is_empty() {
-            return false;
-        }
-        message.content = Content::Parts(vec![
-            ContentPart::text_with_cache_control(head.to_string(), super::cache_mark()),
-            ContentPart::text(tail.to_string()),
-        ]);
+        message.content = Content::Parts(parts.into_iter().map(part).collect());
         true
     }
 
@@ -409,13 +385,10 @@ pub(super) mod openrouter_bridge {
     /// model sees the same conversation here that it sees on every other
     /// provider.
     ///
-    /// CVL-FR-23: two marks are placed here, and both name a **fixed** place.
-    /// The compiled prompt is one, and the end of the input's stable head is the
-    /// other (CVL-FR-39) — the material under discussion, which the next turn of
-    /// the conversation presents again unchanged while the discussion after it
-    /// grows. The tool definitions the request carries ahead of the prompt are
-    /// fixed too (CVL-FR-07), so what those two marks hold spans turns rather
-    /// than only rounds.
+    /// CVL-FR-23: the marks placed here name a **fixed** place: the end of the
+    /// compiled prompt, and the ends of the durable parts (CVL-FR-39, CVL-FR-XBGQ),
+    /// which the next turn of the conversation presents again unchanged. The tool
+    /// definitions stand before the prompt, so its mark covers them.
     ///
     /// What grows is not marked here at all. The request asks the client to
     /// advance a boundary of its own (CVL-FR-23), which reaches the replies and
@@ -428,7 +401,7 @@ pub(super) mod openrouter_bridge {
     /// a retry of a failed call is marked exactly as that call was (CVL-FR-20).
     pub fn messages_out(
         request: &rig::completion::CompletionRequest,
-        hints: &CacheHints,
+        marks: &CacheMarks,
     ) -> Vec<OrMessage> {
         let mut out = Vec::new();
         // The compiled prompt is the request's leading system message, which
@@ -489,22 +462,17 @@ pub(super) mod openrouter_bridge {
                 }
             }
         }
-        // CVL-FR-23: the compiled prompt, then the input — the first user
-        // message, the exchange opening with it and growing only after it
-        // (CVL-FR-12). Found by role rather than by index, so a preamble that is
-        // absent costs the input its mark rather than moving it onto the wrong
-        // message.
+        // CVL-FR-23: the compiled prompt, found by role and not by index.
         if let Some(system) = out.iter_mut().find(|m| matches!(m.role, Role::System)) {
             mark_for_caching(system);
         }
-        if let Some(input) = out.iter_mut().find(|m| matches!(m.role, Role::User)) {
-            // CVL-FR-39: the head where the material has one, the whole message
-            // where it has none. A head the message does not open with, and a
-            // head that is the whole of it, both fall back here rather than
-            // splitting — an unsplit input is marked exactly as it always was.
-            let split = hints.stable_head.as_deref().is_some_and(|head| mark_at_head(input, head));
-            if !split {
-                mark_for_caching(input);
+        // CVL-FR-39, CVL-FR-XBGQ: each opening in its order. A mark that finds no
+        // message is a missed cache and no broken call.
+        let mut left = marks.0.iter().peekable();
+        for message in out.iter_mut().filter(|m| matches!(m.role, Role::User)) {
+            let Some(cuts) = left.peek() else { break };
+            if mark_at_cuts(message, cuts) {
+                left.next();
             }
         }
         out

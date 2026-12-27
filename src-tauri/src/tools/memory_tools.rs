@@ -40,6 +40,9 @@ pub struct Binding<R: Runtime> {
     /// MEM-FR-WEAE: the agent of the turn. No argument of a call names it.
     pub owner: AgentIdentity,
     pub writer: Writer,
+    /// MEM-FR-GNEB: whether the turn may change memory now. It is asked at each call,
+    /// because a turn that an event started can take a comment of the author.
+    pub may_write: Box<dyn Fn() -> bool + Send + Sync>,
     /// MRT-FR-CWBM: the comments of the author that this turn received.
     pub author_words: Box<dyn Fn() -> Vec<String> + Send + Sync>,
 }
@@ -68,7 +71,7 @@ impl From<MemoryError> for Refusal {
                 "The memory is full, and no entry can go. Tell the author, who can clear it in Settings.",
             ),
             MemoryError::NotAllowed => {
-                (ToolErrorKind::PermissionDenied, "This turn can read memory and not change it.")
+                (ToolErrorKind::PermissionDenied, "This turn answers no comment of the author, so it can read memory and not change it. Do not try again in this turn.")
             }
             MemoryError::Off
             | MemoryError::Unavailable(_)
@@ -172,6 +175,10 @@ where
         memory_of(&self.app, &self.owner, Some(&self.roots))
     }
 
+    fn writer(&self) -> Writer {
+        self.writer.clone().allowed((self.may_write)())
+    }
+
     fn changed(&self, scope: Scope) {
         emit_changed(&self.app, &self.owner, scope, self.writer.discussion_id.as_deref());
     }
@@ -186,7 +193,8 @@ where
             expires_at: args.expires_at,
         };
         let memory = self.memory();
-        let done = memory.remember(args.scope, draft, &args.replaces, &args.keeps, &self.writer)?;
+        let done =
+            memory.remember(args.scope, draft, &args.replaces, &args.keeps, &self.writer())?;
         if !matches!(done, Remembered::SimilarExists(_)) {
             self.changed(args.scope);
         }
@@ -221,7 +229,7 @@ where
     }
 
     fn confirm(&self, args: ConfirmArgs) -> Answer {
-        let entry = self.memory().confirm(&args.id, &self.writer)?;
+        let entry = self.memory().confirm(&args.id, &self.writer())?;
         self.changed(entry.scope);
         Ok(json!({ "confirmed": true, "id": entry.id }))
     }
@@ -240,12 +248,12 @@ where
                         kind: ToolErrorKind::PermissionDenied,
                     });
                 }
-                let scope = memory.erase(&args.id, &self.writer)?;
+                let scope = memory.erase(&args.id, &self.writer())?;
                 self.changed(scope);
                 return Ok(json!({ "erased": true, "id": args.id }));
             }
         };
-        let entry = memory.retire(&args.id, reason, &self.writer)?;
+        let entry = memory.retire(&args.id, reason, &self.writer())?;
         self.changed(entry.scope);
         Ok(json!({ "retired": true, "id": entry.id }))
     }

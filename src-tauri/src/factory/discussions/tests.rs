@@ -94,8 +94,8 @@ fn open_and_context_refuse_bad_targets_and_no_project() {
 }
 
 // FDS-FR-NGPJ, FDS-FR-XCBC, FDS-FR-MIIP, FDS-FR-LRPH: the floor sees the brief,
-// the plan, the inbox, and the spend, then the selected item, and last the isolation
-// entry. The slot is `floor`, and no agent answers where the roster has none.
+// the inbox, and the spend, then the selected item, then the plan, and last the
+// isolation entry. The slot is `floor`, and no agent answers where the roster has none.
 #[test]
 fn the_floor_sees_brief_plan_inbox_spend_and_the_selection() {
     let h = harness();
@@ -103,7 +103,7 @@ fn the_floor_sees_brief_plan_inbox_spend_and_the_selection() {
     let floor = target(S::Floor, None);
     assert_eq!(
         kinds(&h, &fx, &floor, &FactorySelection::default()),
-        ["brief", "plan", "inbox", "spend", "isolation"]
+        ["brief", "inbox", "spend", "plan", "isolation"]
     );
     let sel = FactorySelection { item_id: Some("t1".into()), ..FactorySelection::default() };
     let sees = factory_discussion_context(&h.handle(), &BUFFER, &fx, &floor, &sel).unwrap();
@@ -114,10 +114,10 @@ fn the_floor_sees_brief_plan_inbox_spend_and_the_selection() {
         (last.kind, last.label.as_str(), last.reference.as_deref()),
         ("isolation", ISOLATION_LABEL, None)
     );
-    let item = &sees.entries[sees.entries.len() - 2];
+    let item = &sees.entries[sees.entries.len() - 3];
     assert_eq!((item.kind, item.reference.as_deref()), ("item", Some("t1")));
     let wire = serde_json::to_value(&sees).unwrap();
-    assert_eq!(wire["entries"][1]["ref"], serde_json::json!("1.0"));
+    assert_eq!(wire["entries"][4]["ref"], serde_json::json!("1.0"));
 }
 
 // FDS-FR-MIIP, FBR-FR-BJEJ: the brief of the Floor and each other surface hold

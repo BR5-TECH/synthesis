@@ -56,12 +56,14 @@ async fn moved(laptop: &Laptop, project: &str, to: &str, more: Option<Value>) ->
     laptop.ask("main", "get_project_move", json!({ "project": project })).await
 }
 
-/// The files below `folder` that hold `text`.
+/// The files below `folder` that hold `text`. The program is left out: it is the same for
+/// each author, and a debug build reads its hundreds of megabytes very slowly.
 fn files_with(folder: &Path, text: &str) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
         let path = entry.path();
         match entry.file_type() {
+            Ok(kind) if kind.is_dir() && path.ends_with(".synthesis-host/bin") => {}
             Ok(kind) if kind.is_dir() => found.extend(files_with(&path, text)),
             Ok(kind) if kind.is_file() => {
                 let bytes = std::fs::read(&path).unwrap_or_default();

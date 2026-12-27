@@ -474,8 +474,8 @@ pub(super) fn register_tool_source<R: tauri::Runtime>(app: &tauri::AppHandle<R>,
 }
 
 /// The end of a turn on a Factory surface, for the parts of the Factory that wait
-/// for it. A turn that the close of the project cancels tells nothing: it starts
-/// again when the project opens.
+/// for it. A turn that the close of the project cancels tells nothing, because the
+/// work of a request starts again when the project opens (FIN-FR-DIMN).
 pub(super) fn tell_factory<R: tauri::Runtime>(app: &tauri::AppHandle<R>, turn: &AgentTurn) {
     let Some((surface, _)) = turn.origin.factory_target() else { return };
     // RCN-FR-SSRC: the end of the turn of a reconcile pass ends the pass.

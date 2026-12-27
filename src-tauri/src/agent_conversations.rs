@@ -179,7 +179,7 @@ pub use live_text::LIVE_TEXT;
 use native_calls::*;
 use openrouter_carrier::*;
 use plan_card::*;
-pub(crate) use plan_card::{agent_turn_runs, agent_turn_runs_on, turn_is_live, turn_runs_in};
+pub(crate) use plan_card::{agent_turn_runs, agent_turn_runs_on, turn_of, turn_runs_in};
 pub use progress_update::*;
 pub use prompt::*;
 use prose_tool_calls::*;

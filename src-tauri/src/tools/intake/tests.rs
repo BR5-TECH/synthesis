@@ -89,8 +89,8 @@ impl Turns<Mock> for Endless {
         false
     }
 
-    fn is_live(&self, _: &AppHandle<Mock>, _: &str) -> bool {
-        true
+    fn ended(&self, _: &AppHandle<Mock>, _: &str) -> Option<Option<String>> {
+        None
     }
 
     fn start(&self, _: &AppHandle<Mock>, _: &Discussion, _: &str) -> Result<String, String> {

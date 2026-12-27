@@ -183,11 +183,14 @@ pub(crate) fn turn_runs_in<R: tauri::Runtime>(
     })
 }
 
-/// FIN-FR-DIMN: whether the turn with this id runs.
-pub(crate) fn turn_is_live<R: tauri::Runtime>(app: &tauri::AppHandle<R>, turn_id: &str) -> bool {
-    let Some(turns) = app.try_project_store::<TurnRegistry>() else { return false };
-    let running = turns.in_flight(None);
-    running.iter().any(|turn| turn.state == AgentTurnState::Running && turn.id == turn_id)
+/// FIN-FR-DIMN: the turn with this id as it is now, where it is known.
+pub(crate) fn turn_of<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    turn_id: &str,
+) -> Option<AgentTurn> {
+    let turns = app.try_project_store::<TurnRegistry>()?;
+    let running = turns.in_flight(None).into_iter().find(|turn| turn.id == turn_id);
+    running.or_else(|| turns.terminated(turn_id))
 }
 
 /// CVL-FR-SUIZ: a turn that failed or was cancelled after a later call changed

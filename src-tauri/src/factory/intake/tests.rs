@@ -12,7 +12,7 @@ use super::ops::{reply_impl, submit_impl, NewRequest};
 use super::reading::{list_impl, read_impl, waiting_requests};
 use super::state::{state_of, Facts};
 use super::turns::{finish, recover, start_next, Ended, Turns};
-use super::{load, target_of, update};
+use super::{load, request_of, target_of, update};
 use crate::comments::{
     self, Discussion, FactorySurface, Participant, PendingQuestion, PendingQuestionSet, Stamp,
 };
@@ -34,6 +34,9 @@ struct FakeTurns {
     running: Mutex<HashMap<String, String>>,
     started: Mutex<Vec<String>>,
     refuses: Mutex<Option<String>>,
+    /// Each turn fails with this cause before its start returns, and tells the
+    /// intake before that (`true`) or after it.
+    fails_at_once: Mutex<Option<(String, bool)>>,
 }
 
 impl Turns<Mock> for FakeTurns {
@@ -41,13 +44,14 @@ impl Turns<Mock> for FakeTurns {
         self.running.lock().unwrap().contains_key(discussion_id)
     }
 
-    fn is_live(&self, _: &AppHandle<Mock>, turn_id: &str) -> bool {
-        self.running.lock().unwrap().values().any(|turn| turn == turn_id)
+    fn ended(&self, _: &AppHandle<Mock>, turn_id: &str) -> Option<Option<String>> {
+        let runs = self.running.lock().unwrap().values().any(|turn| turn == turn_id);
+        (!runs).then(|| self.fails_at_once.lock().unwrap().clone().map(|(cause, _)| cause))
     }
 
     fn start(
         &self,
-        _: &AppHandle<Mock>,
+        app: &AppHandle<Mock>,
         thread: &Discussion,
         comment: &str,
     ) -> Result<String, String> {
@@ -56,6 +60,16 @@ impl Turns<Mock> for FakeTurns {
         }
         assert!(thread.comments.iter().any(|c| c.id == comment), "the comment is in the thread");
         let turn = format!("turn of {comment}");
+        if let Some((cause, first)) = self.fails_at_once.lock().unwrap().clone() {
+            let id = request_of(&thread.target).expect("a request");
+            let failure = Some(cause);
+            let ended =
+                Ended { turn_id: &turn, comment_id: Some(comment), outcome: "failed", failure };
+            if first {
+                finish(app, &home(app).unwrap(), id, ended);
+            }
+            return Ok(turn);
+        }
         self.running.lock().unwrap().insert(thread.id.clone(), turn.clone());
         self.started.lock().unwrap().push(comment.to_string());
         Ok(turn)
@@ -506,6 +520,23 @@ fn a_failed_turn_shows_its_cause_until_the_next_one() {
     assert_eq!(w.view(&id).failure, None);
     w.end_turn(&id, None);
     assert_eq!(w.view(&id).state, RequestState::Answered);
+}
+
+// FIN-FR-BFRX, FIN-FR-DIMN: a turn can fail before its start returns. Its cause
+// stays, whichever of the two the intake hears first.
+#[test]
+fn a_turn_that_fails_at_once_keeps_its_cause() {
+    for first in [true, false] {
+        let w = World::new();
+        *w.turns.fails_at_once.lock().unwrap() = Some(("unreachable".into(), first));
+        let id = w.submit("Fix");
+        if !first {
+            w.end_other(&id, "turn of the comment", Some("unreachable"));
+        }
+        let view = w.view(&id);
+        assert_eq!(view.state, RequestState::Failed, "{first}");
+        assert_eq!(view.failure.as_deref(), Some("unreachable"), "{first}");
+    }
 }
 
 // FIN-FR-DIMN: a restart starts a lost turn again one time. The second loss ends

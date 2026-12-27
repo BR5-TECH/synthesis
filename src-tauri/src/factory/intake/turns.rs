@@ -20,8 +20,8 @@ const MAX_LOSSES: u32 = 2;
 pub trait Turns<R: Runtime> {
     /// Whether a turn runs in the thread.
     fn runs_in(&self, app: &AppHandle<R>, discussion_id: &str) -> bool;
-    /// Whether the turn still runs.
-    fn is_live(&self, app: &AppHandle<R>, turn_id: &str) -> bool;
+    /// `None` while the turn runs. Then the cause, where it gave no answer.
+    fn ended(&self, app: &AppHandle<R>, turn_id: &str) -> Option<Option<String>>;
     /// Start the turn of the slot agent for one comment. Answers the turn id.
     fn start(
         &self,
@@ -38,8 +38,12 @@ impl<R: Runtime> Turns<R> for LiveTurns {
         crate::agent_conversations::turn_runs_in(app, discussion_id)
     }
 
-    fn is_live(&self, app: &AppHandle<R>, turn_id: &str) -> bool {
-        crate::agent_conversations::turn_is_live(app, turn_id)
+    fn ended(&self, app: &AppHandle<R>, turn_id: &str) -> Option<Option<String>> {
+        match crate::agent_conversations::turn_of(app, turn_id) {
+            Some(turn) if turn.state == AgentTurnState::Running => None,
+            Some(turn) => Some(ended_of(&turn).failure),
+            None => Some(None),
+        }
     }
 
     fn start(
@@ -115,9 +119,12 @@ pub fn start_next<R: Runtime>(app: &AppHandle<R>, turns: &dyn Turns<R>) {
                     input.turn_id = Some(turn_id.clone());
                 });
                 // A turn that took the comment as a message can be over before
-                // its id is stored. Its end did not find the input then.
-                if named.is_ok() && !turns.is_live(app, &turn_id) {
-                    let _ = end(&home, &request_id, None, |i| i.turn_id.as_ref() == Some(&turn_id));
+                // its id is stored. Its end did not find the input then. The
+                // cause goes with it, or a turn that fails at once reads as an
+                // answer.
+                if let Some(cause) = turns.ended(app, &turn_id).filter(|_| named.is_ok()) {
+                    let ours = |i: &Input| i.turn_id.as_ref() == Some(&turn_id);
+                    let _ = end(&home, &request_id, cause, ours);
                 }
                 op.done(crate::log_fields! { "request" => &request_id, "turn" => &turn_id });
                 emit_changed(app, &request_id);

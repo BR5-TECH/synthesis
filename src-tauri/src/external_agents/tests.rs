@@ -24,8 +24,12 @@ impl Turns<tauri::test::MockRuntime> for NoAgent {
         false
     }
 
-    fn is_live(&self, _: &tauri::AppHandle<tauri::test::MockRuntime>, _: &str) -> bool {
-        true
+    fn ended(
+        &self,
+        _: &tauri::AppHandle<tauri::test::MockRuntime>,
+        _: &str,
+    ) -> Option<Option<String>> {
+        None
     }
 
     fn start(

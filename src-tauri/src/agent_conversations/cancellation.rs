@@ -14,7 +14,8 @@ pub fn cancel_impl<R: tauri::Runtime>(
     let (turn, cancelled) = cancel_quietly(app, turns, progress_registry, turn_id)?;
     // FIN-FR-BFRX, RCN-FR-SSRC, MNT-FR-DSGE: a cancel ends the turn here and not
     // through `finish`, so the Factory learns it here.
-    if cancelled {
+    // The turn of a sub-agent is a part of another turn.
+    if cancelled && !turn.hidden {
         tell_factory(app, &turn);
     }
     Ok(turn)

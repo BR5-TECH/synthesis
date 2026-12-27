@@ -92,6 +92,7 @@ impl Served {
 pub(super) fn attach<S>(
     sink: &S,
     request: &super::AgentExecutionRequest,
+    longest_call_ms: Option<u64>,
     env_names: &mut Vec<String>,
     env: &mut std::collections::BTreeMap<String, crate::agentic::SecretString>,
     masked_env: &mut std::collections::BTreeSet<String>,
@@ -107,8 +108,13 @@ where
         Desks {
             author: request.author_desk.clone(),
             pull_requests: request.pull_request_desk.clone(),
+            longest_call: longest_call_ms.map(std::time::Duration::from_millis),
         },
     )?;
+    // EAC-FR-OPPF: the wait ends before the CLI cancels its call.
+    if let (Some(longest), Some(desk)) = (longest_call_ms, served.desk.as_ref()) {
+        desk.limit_question_wait(longest_wait(longest));
+    }
     add_token(sink, &served, env_names, env, masked_env);
     Some(served)
 }
@@ -118,6 +124,8 @@ where
 struct Desks {
     author: Option<Arc<dyn AuthorDesk>>,
     pull_requests: Option<PullRequestDesk>,
+    /// EAC-FR-OPPF: the limit of the CLI for one call.
+    longest_call: Option<std::time::Duration>,
 }
 
 fn start<S>(
@@ -133,7 +141,7 @@ where
     if !attaches {
         return None;
     }
-    let Desks { author: desk, pull_requests } = desks;
+    let Desks { author: desk, pull_requests, longest_call } = desks;
     let has_pull_requests = pull_requests.is_some();
     let started = agent_mcp::agent_mcp_endpoint().and_then(|endpoint| {
         let tools = Arc::new(MilestoneTools::new(seed, addressable));
@@ -144,6 +152,7 @@ where
             desk: desk.clone(),
             // EAC-FR-RUZC: the pull request tools of the caller's desk.
             pull_requests: pull_requests.map(PullRequestTools::new),
+            longest_call,
         });
         let grant = endpoint.grant(launch)?;
         // RST-FR-PPUU: the desk learns that its tools reach the agent.
@@ -175,6 +184,15 @@ fn timeout_of(question_wait: Option<std::time::Duration>, pull_requests: bool) -
         true => Some(asks.unwrap_or_default().max(PULL_REQUEST_TIMEOUT_MS)),
         false => asks,
     }
+}
+
+/// EAC-FR-OPPF: how much earlier than the longest call of the CLI a wait ends.
+const CALL_MARGIN_MS: u64 = 15_000;
+
+/// EAC-FR-OPPF: the longest question wait of a CLI that holds a served call for
+/// `longest_call_ms`.
+fn longest_wait(longest_call_ms: u64) -> std::time::Duration {
+    std::time::Duration::from_millis(longest_call_ms.saturating_sub(CALL_MARGIN_MS))
 }
 
 /// EAC-FR-QFQT: the vendor's MCP tool timeout of a launch with the author
@@ -255,6 +273,14 @@ mod tests {
         assert_eq!(tool_timeout_ms(Duration::ZERO), 120_000);
     }
 
+    // EAC-FR-OPPF: the wait ends 15 seconds before the CLI cancels its call.
+    #[test]
+    fn the_longest_wait_ends_before_the_longest_call() {
+        use std::time::Duration;
+        assert_eq!(longest_wait(60_000), Duration::from_secs(45));
+        assert_eq!(longest_wait(5_000), Duration::ZERO);
+    }
+
     // EAC-FR-HRTK: a turn that attaches no served tools gets no grant.
     #[test]
     fn a_turn_without_served_tools_gets_no_grant() {
@@ -267,7 +293,7 @@ mod tests {
     fn the_endpoint_serves_the_tools_of_the_desk() {
         use crate::tools::pull_request_tools::{tests::a_desk, Access};
         let names = |pull_requests: Option<PullRequestDesk>| -> Vec<String> {
-            let desks = Desks { author: None, pull_requests };
+            let desks = Desks { pull_requests, ..Default::default() };
             let served = start(&Unpublished, true, None, Vec::new(), desks).expect("it runs");
             let auth = format!("Bearer {}", served.token().expose());
             let body = br#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;

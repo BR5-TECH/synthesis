@@ -29,7 +29,7 @@ fn every_shipped_example_scenario_is_valid_under_the_schema() {
     assert!(!examples.is_empty(), "scenarios/ ships no examples");
 
     // Every registered adapter has at least one example named after it.
-    for tool in ["claude", "codex", "docker"] {
+    for tool in ["claude", "codex", "vibe", "docker"] {
         assert!(
             examples.iter().any(|path| path
                 .file_name()
@@ -502,7 +502,10 @@ fn the_readme_documents_everything_the_spec_requires() {
     let required: [(&str, &str); 9] = [
         ("the build command", "cargo build --manifest-path tools/agentic-cli-mock/Cargo.toml"),
         ("the executable path", "tools/agentic-cli-mock/target/debug/agentic-cli-mock"),
-        ("the command-line grammar", "--tool <claude|codex|docker|docker+claude|docker+codex>"),
+        (
+            "the command-line grammar",
+            "--tool <claude|codex|vibe|docker|docker+claude|docker+codex|docker+vibe>",
+        ),
         ("the delay bound", "0..=10000"),
         ("the configuration-error code", "`64`"),
         ("the expectation-mismatch code", "`65`"),

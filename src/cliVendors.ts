@@ -7,6 +7,7 @@
 export const CLI_VENDORS = [
   { id: "claude_code", name: "Claude Code", executable: "claude", canRun: true },
   { id: "codex", name: "Codex", executable: "codex", canRun: true },
+  { id: "mistral_vibe", name: "Mistral Vibe", executable: "vibe", canRun: true },
   { id: "opencode", name: "OpenCode", executable: "opencode", canRun: false },
 ] as const;
 

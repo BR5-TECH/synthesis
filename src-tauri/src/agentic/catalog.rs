@@ -1,7 +1,7 @@
 //! The vendor descriptors this module knows (`AIC-agentic-integration-config.md` AIC-FR-01).
 
 use super::*;
-use crate::tools::agent_exec::cli_agents;
+use crate::tools::agent_exec::cli_agents::{self, mistral_vibe};
 
 // ---------------------------------------------------------------------------
 // Vendor descriptors (AIC-FR-01)
@@ -25,20 +25,14 @@ pub struct AgenticVendor {
     /// vendor has such a subcommand at all (AIC-FR-08). `None` means the probe
     /// is unsupported and the bundled catalog is used.
     pub model_probe: Option<ModelProbe>,
-    /// Whether this vendor requires a credential of its own (AIC-FR-25).
-    ///
-    /// `true` means the vendor holds an OAuth token, which today is Claude Code
-    /// and only Claude Code.
-    pub key_required: bool,
+    /// The credential that the vendor holds here (AIC-FR-20, AIC-FR-25).
+    pub credential: CredentialKind,
     /// The bundled fallback list (AIC-FR-08). May be empty.
     pub model_catalog: &'static [(&'static str, &'static str)],
     /// AIC-FR-09 / AIC-FR-SFMS: the effort ladder each bundled model declares.
     /// A model with no entry here carries no ladder, and the vendor list
-    /// applies to it. Empty for every vendor but Codex.
+    /// applies to it. Empty for Claude Code and OpenCode.
     pub model_ladders: &'static [ModelLadder],
-    /// AIC-FR-KAVY: the environment variable that carries this vendor's
-    /// optional access token. `Some` for Codex alone.
-    pub access_token_env: Option<&'static str>,
     /// Fixed per vendor (AIC-FR-09). May be empty, which is what renders no
     /// effort selector at all (`../ui/AII-ai-integrations.md` AII-FR-24).
     pub reasoning_efforts: &'static [(&'static str, &'static str)],
@@ -46,6 +40,19 @@ pub struct AgenticVendor {
     /// authenticates through a directory rather than through a credential this
     /// module holds (AIC-FR-30). `None` for every vendor but Codex.
     pub config_mount: Option<CliConfigMount>,
+}
+
+/// AIC-FR-20: what a vendor's vault entry holds, where it has one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CredentialKind {
+    /// Claude Code: an OAuth token, or a gateway token in an entry of its own.
+    ClaudeToken,
+    /// Codex: an optional access token, passed in `env` (AIC-FR-KAVY).
+    CodexToken { env: &'static str },
+    /// Mistral Vibe: a required API key, passed in `env` (AIC-FR-YOOD).
+    ApiKey { env: &'static str },
+    /// OpenCode: nothing.
+    None,
 }
 
 /// How a vendor lists the models its installation offers (AIC-FR-08).
@@ -153,7 +160,23 @@ const CODEX_LADDERS: &[ModelLadder] = &[
     ModelLadder { model: "gpt-5.5", efforts: CODEX_LADDER_TO_XHIGH, default_effort: "medium" },
 ];
 
-/// The three supported vendors, in the stable order `list_agentic_integrations`
+/// The ladder of each Mistral Vibe model
+/// (`../infra/MVC-mistral-vibe-cli-protocol.md`, "Models"). The CLI sends a level
+/// that a model does not have to the API as it is (MVC-FR-EPOU).
+const MISTRAL_VIBE_LADDERS: &[ModelLadder] = &[
+    ModelLadder {
+        model: "mistral-large-4-0",
+        efforts: &["low", "medium", "high"],
+        default_effort: "high",
+    },
+    ModelLadder {
+        model: "mistral-5-flash",
+        efforts: &["low", "high", "max"],
+        default_effort: "high",
+    },
+];
+
+/// The supported vendors, in the stable order `list_agentic_integrations`
 /// returns them (AIC-FR-01, AIC-FR-02).
 ///
 /// The catalogs and effort levels below are the *bundled fallback* — the thing a
@@ -173,10 +196,9 @@ pub const VENDORS: &[AgenticVendor] = &[
         // AIC-FR-26: the one CLI vendor that holds a credential. It is expected
         // to run in an isolated container with no session of its own, so the
         // OAuth token is what makes the integration usable at all.
-        key_required: true,
+        credential: CredentialKind::ClaudeToken,
         model_catalog: &[("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")],
         model_ladders: &[],
-        access_token_env: None,
         reasoning_efforts: EFFORTS_CLAUDE_CODE,
         config_mount: None,
     },
@@ -191,7 +213,7 @@ pub const VENDORS: &[AgenticVendor] = &[
         // CDX-FR-BQNL), so the probe carries no credential.
         model_probe: Some(ModelProbe::CodexCatalog(&["debug", "models"])),
         // AIC-FR-25: the access token is optional, so it is not "required".
-        key_required: false,
+        credential: CredentialKind::CodexToken { env: CODEX_ACCESS_TOKEN_ENV },
         model_catalog: &[
             ("gpt-6.2-sol", "GPT-6.2-Sol"),
             ("gpt-6.2-astra", "GPT-6.2-Astra"),
@@ -206,12 +228,25 @@ pub const VENDORS: &[AgenticVendor] = &[
             ("gpt-5.5", "GPT-5.5"),
         ],
         model_ladders: CODEX_LADDERS,
-        access_token_env: Some(CODEX_ACCESS_TOKEN_ENV),
         reasoning_efforts: EFFORTS_CODEX,
         config_mount: Some(CliConfigMount {
             host_home_relative: ".codex",
             container_target: "/home/agent/.codex",
         }),
+    },
+    AgenticVendor {
+        vendor: mistral_vibe::FACTS.id,
+        display_name: mistral_vibe::FACTS.display_name,
+        executable_names: &[mistral_vibe::FACTS.executable],
+        version_args: &["--version"],
+        identity_markers: &["vibe"],
+        // AIC-FR-GWAX: the CLI has no command that lists models.
+        model_probe: None,
+        credential: CredentialKind::ApiKey { env: mistral_vibe::API_KEY_ENV },
+        model_catalog: mistral_vibe::MODELS,
+        model_ladders: MISTRAL_VIBE_LADDERS,
+        reasoning_efforts: mistral_vibe::EFFORT_LEVELS,
+        config_mount: None,
     },
     AgenticVendor {
         vendor: cli_agents::OPENCODE_FACTS.id,
@@ -223,10 +258,9 @@ pub const VENDORS: &[AgenticVendor] = &[
         // the author's configured providers, so the installation is the only
         // thing that can answer and there is nothing sensible to bundle.
         model_probe: Some(ModelProbe::Lines(&["models"])),
-        key_required: false,
+        credential: CredentialKind::None,
         model_catalog: &[],
         model_ladders: &[],
-        access_token_env: None,
         reasoning_efforts: &[],
         config_mount: None,
     },
@@ -234,15 +268,19 @@ pub const VENDORS: &[AgenticVendor] = &[
 
 impl AgenticVendor {
     /// AIC-FR-26: does this vendor's configuration payload carry an OAuth token?
-    ///
-    /// Derived rather than declared separately, because "a vendor that
-    /// requires a credential" is exactly what an OAuth-token vendor is.
-    /// Claude Code is the only one: it is expected to run in an isolated
-    /// container carrying no session of its own, while Codex and OpenCode each
-    /// authenticate themselves through a mechanism this module neither performs
-    /// nor observes (AIC-FR-20).
+    /// Claude Code alone.
     pub fn requires_oauth_token(&self) -> bool {
-        self.key_required
+        self.credential == CredentialKind::ClaudeToken
+    }
+
+    /// AIC-FR-25: whether the vendor cannot work without a credential held here.
+    pub fn key_required(&self) -> bool {
+        self.requires_oauth_token() || self.holds_api_key()
+    }
+
+    /// AIC-FR-GWAX: whether this vendor holds an API key. Mistral Vibe alone.
+    pub fn holds_api_key(&self) -> bool {
+        matches!(self.credential, CredentialKind::ApiKey { .. })
     }
 
     /// Whether this vendor can hold a credential in the vault at all, of any
@@ -250,17 +288,17 @@ impl AgenticVendor {
     /// anything for its records (AIC-FR-25), and whether clearing it deletes a
     /// vault entry (AIC-FR-14).
     pub fn holds_credential(&self) -> bool {
-        self.requires_oauth_token() || self.holds_access_token()
+        self.credential != CredentialKind::None
     }
 
     /// AIC-FR-UFYH: whether this vendor holds an optional access token, which
     /// it reads only in its `access_token` mode. Codex alone.
     pub fn holds_access_token(&self) -> bool {
-        self.access_token_env.is_some()
+        matches!(self.credential, CredentialKind::CodexToken { .. })
     }
 
     /// AIC-FR-32: whether an earlier keyring layout stored this vendor's
-    /// credential. No earlier layout stored the Codex access token.
+    /// credential. No earlier layout stored the Codex access token or an API key.
     pub fn had_legacy_credential(&self) -> bool {
         self.requires_oauth_token()
     }

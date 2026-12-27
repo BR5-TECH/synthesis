@@ -17,7 +17,7 @@ fn every_vendor_has_a_status_and_a_saved_entry_is_committed() {
     let statuses = load_project_docker_images_from(&root).unwrap();
     assert_eq!(
         statuses.iter().map(|s| s.vendor.as_str()).collect::<Vec<_>>(),
-        vec!["claude_code", "codex", "opencode"]
+        vec!["claude_code", "codex", "mistral_vibe", "opencode"]
     );
     assert!(statuses.iter().all(|s| s.configuration == images::VendorImageConfiguration::Unset));
 

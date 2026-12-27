@@ -239,7 +239,7 @@ fn a_retired_vendor_entry_is_dropped_on_read_and_its_vault_path_on_write() {
     h.store.save_agentic_override(PROJECT, "claude_agent_api").unwrap();
 
     let list = list_integrations_impl(&h.store, &h.ai).unwrap();
-    assert_eq!(list.len(), 3);
+    assert_eq!(list.len(), VENDORS.len());
     assert!(list.iter().all(|i| i.vendor != "claude_agent_api" && !i.active));
     let (records, active) = load_registry(&h.store).unwrap();
     assert!(records.is_empty());

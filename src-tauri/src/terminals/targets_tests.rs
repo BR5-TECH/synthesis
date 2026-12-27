@@ -94,7 +94,7 @@ fn agent_cli_needs_a_verified_vendor() {
     assert!(find(&kinds, TerminalKind::AgentCli, Some(CliVendor::CLAUDE_CODE)).available);
     let codex = find(&kinds, TerminalKind::AgentCli, Some(CliVendor::CODEX));
     assert_eq!(codex.reason, Some(UnavailableReason::VendorUnverified));
-    assert_eq!(kinds.len(), 6);
+    assert_eq!(kinds.len(), 7);
 }
 
 fn worktree(path: &str, active: bool) -> WorktreeFact {

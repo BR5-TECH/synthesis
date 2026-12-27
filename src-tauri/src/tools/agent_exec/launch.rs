@@ -10,7 +10,8 @@ use std::time::Instant;
 use super::compose_turn::{Basis, Composition};
 use super::final_event::FinalEventRule;
 use super::launch_outcome::{
-    cancelled_before_launch, note_resume, resume_refusal, resume_unavailable, stamp_session,
+    cancelled_before_launch, note_resume, read_usage, resume_refusal, resume_unavailable,
+    stamp_session,
 };
 use super::place::{Place, PlaceRun};
 use super::remote;
@@ -160,7 +161,7 @@ impl AgentCliExecutor {
             mut env_names,
             mut env,
             mut masked_env,
-            env_literals,
+            mut env_literals,
             masked_paths,
             session_state_dir,
             launch_files_dir,
@@ -292,7 +293,7 @@ impl AgentCliExecutor {
                 )
             }),
         };
-        let vendor_args = cli.argv(&cli_agents::ArgvRequest {
+        let argv_request = cli_agents::ArgvRequest {
             model_id: model_id.as_deref(),
             effort_id: effort_id.as_deref(),
             assigned_session_id: &assigned_session_id,
@@ -307,7 +308,13 @@ impl AgentCliExecutor {
             // EAC-FR-QFQT: the question wait plus 120 seconds, where the
             // launch attaches the author tools.
             served_tool_timeout_ms: served.as_ref().and_then(super::served::Served::tool_timeout),
-        });
+        };
+        let vendor_args = cli.argv(&argv_request);
+        // EAC-FR-YNDX: what the CLI takes from its environment alone.
+        env_literals.extend(cli.request_environment(&argv_request));
+        // EAC-FR-DMFI: the report stays on a remote machine.
+        let report_file =
+            cli.report_file(&argv_request).filter(|_| !matches!(place, Place::Remote));
         // EAC-FR-OWPP: a variable the executor sets itself is not overridden by
         // one of the launch environment. The name is logged and the value is not.
         let dropped = launch_env::drop_executor_set_variables(
@@ -501,6 +508,15 @@ impl AgentCliExecutor {
             ran => ran?,
         };
 
+        // EAC-FR-ISRB / EAC-FR-DMFI: read and deleted before any path out.
+        let report = super::vendor_report::take(
+            sink,
+            context.fs,
+            &vendor,
+            session_state_dir.as_deref(),
+            report_file.as_deref(),
+        );
+
         // EAC-FR-ZVRP: a run stopped for a durable failure is reported as that
         // failure, whatever the process outcome was. It is returned after the
         // container removal above, so nothing is left running behind it.
@@ -524,6 +540,7 @@ impl AgentCliExecutor {
             expected_session_id.as_deref(),
             request.task.result_contract,
         );
+        read_usage(cli, &mut execution, report.as_deref());
         // EAC-FR-KBVA: a failed run, and a run that exited non-zero, carry
         // what the vendor said about it, masked as every other path out of
         // this tool is (EAC-FR-29). A semantic-rebase execution gives no
@@ -531,10 +548,11 @@ impl AgentCliExecutor {
         let failed_run = execution.refusal == Some(EnvelopeInvalid::VendorRunFailed)
             || execution.process_outcome == ProcessOutcome::NonZeroExit;
         if failed_run && observer.logs_activity {
+            let stdout = execution.stdout.as_utf8().unwrap_or_default();
             execution.vendor_failure =
-                execution.stdout.as_utf8().and_then(|text| cli.reported_failure(text)).and_then(
-                    |message| protocol::vendor_failure_line(&message, &observer.secret_refs()),
-                );
+                cli.reported_failure(stdout, report.as_deref()).and_then(|message| {
+                    protocol::vendor_failure_line(&message, &observer.secret_refs())
+                });
         }
         stamp_session(&mut execution, &vendor, credential_mode.as_deref());
         if ended_after_final_event {

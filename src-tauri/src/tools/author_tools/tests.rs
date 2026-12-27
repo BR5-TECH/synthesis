@@ -41,6 +41,8 @@ impl AuthorDesk for FakeDesk {
         Duration::from_secs(1800)
     }
 
+    fn limit_question_wait(&self, _longest: Duration) {}
+
     fn escalate(
         &self,
         reason: String,
@@ -92,6 +94,7 @@ fn tools(desk: Option<Arc<FakeDesk>>) -> LaunchTools {
         milestones: Arc::new(MilestoneTools::new(None, Vec::new())),
         desk: desk.map(|desk| desk as Arc<dyn AuthorDesk>),
         pull_requests: None,
+        longest_call: None,
     }
 }
 
@@ -587,4 +590,33 @@ fn a_waiting_answer_counts_the_messages_at_its_end() {
     });
     let ToolAnswer::Data(data) = block_on(call) else { panic!("data") };
     assert_eq!(data[MESSAGES_WAITING_FIELD], 1);
+}
+
+// EAC-FR-PAFB: a CLI that cancels a slow call gets an answer before it does, the
+// work of the call goes on, and a CLI without a limit waits.
+#[tokio::test(start_paused = true)]
+async fn a_slow_call_is_answered_before_the_cli_cancels_it() {
+    let slow = |longest: Option<u64>, ended: Arc<Mutex<bool>>| {
+        let work = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(300)).await;
+            *ended.lock().unwrap() = true;
+        });
+        let wait: WaitingAnswer = Box::pin(async move {
+            work.await.expect("the work ends");
+            ToolAnswer::Data(json!({ "done": true }))
+        });
+        within(wait, longest.map(Duration::from_secs))
+    };
+    let started = tokio::time::Instant::now();
+    let ended = Arc::new(Mutex::new(false));
+    let ToolAnswer::Refused(text) = slow(Some(60), ended.clone()).await else {
+        panic!("the call is answered early")
+    };
+    assert_eq!(started.elapsed().as_secs(), 55);
+    assert!(text.contains("continues it") && text.contains("get_pull_request"), "{text}");
+    tokio::time::sleep(Duration::from_secs(250)).await;
+    assert!(*ended.lock().unwrap(), "the work went on");
+
+    let answer = slow(None, ended).await;
+    assert!(matches!(answer, ToolAnswer::Data(_)), "no limit, so the whole answer");
 }

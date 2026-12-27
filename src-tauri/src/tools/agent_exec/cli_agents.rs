@@ -16,9 +16,11 @@ use crate::implementation_agents::TurnUsage;
 
 pub mod claude_code;
 pub mod codex;
+pub mod mistral_vibe;
 
 pub use claude_code::CLAUDE_CODE;
 pub use codex::CODEX;
+pub use mistral_vibe::MISTRAL_VIBE;
 
 /// IMA-FR-FHPO: what the application knows of a CLI, also of one that it
 /// cannot run.
@@ -44,6 +46,7 @@ pub struct CliEntry {
 pub static REGISTRY: &[CliEntry] = &[
     CliEntry { facts: claude_code::FACTS, agent: Some(&claude_code::ClaudeCode) },
     CliEntry { facts: codex::FACTS, agent: Some(&codex::Codex) },
+    CliEntry { facts: mistral_vibe::FACTS, agent: Some(&mistral_vibe::MistralVibe) },
     CliEntry { facts: OPENCODE_FACTS, agent: None },
 ];
 
@@ -132,6 +135,26 @@ pub trait CliAgent: Send + Sync {
         Vec::new()
     }
 
+    /// IMA-FR-YIDD, EAC-FR-YNDX: the variables that depend on the turn. None of
+    /// them holds a secret.
+    fn request_environment(&self, request: &ArgvRequest<'_>) -> Vec<(String, String)> {
+        let _ = request;
+        Vec::new()
+    }
+
+    /// IMA-FR-QKRJ, EAC-FR-ISRB: the report that the CLI writes for this launch,
+    /// in a folder of the launch alone, relative to the session-state directory.
+    fn report_file(&self, request: &ArgvRequest<'_>) -> Option<String> {
+        let _ = request;
+        None
+    }
+
+    /// IMA-FR-OMUW: the longest served tool call that the CLI holds open, in
+    /// milliseconds. `None` where the launch decides it.
+    fn longest_served_call(&self) -> Option<u64> {
+        None
+    }
+
     /// EAC-FR-31, EAC-FR-QHIU: the dedicated session directory of the CLI, for
     /// a credential that is a mount or one in the environment. `None` where
     /// the CLI keeps no session, or keeps it in the credential mount.
@@ -200,15 +223,17 @@ pub trait CliAgent: Send + Sync {
     }
 
     /// EAC-FR-KBVA: the failure message of a failed run, as the CLI wrote it.
-    /// The caller masks it before it goes anywhere.
-    fn reported_failure(&self, stdout: &str) -> Option<String> {
-        let _ = stdout;
+    /// `report` is the text of [`Self::report_file`]. The caller masks the
+    /// message before it goes anywhere.
+    fn reported_failure(&self, stdout: &str, report: Option<&str>) -> Option<String> {
+        let _ = (stdout, report);
         None
     }
 
-    /// IMA-FR-GEXQ: the tokens and the money that the CLI reported.
-    fn reported_usage(&self, stdout: &str) -> Option<TurnUsage> {
-        let _ = stdout;
+    /// IMA-FR-GEXQ: the tokens and the money that the CLI reported, in its
+    /// output or in the text of [`Self::report_file`].
+    fn reported_usage(&self, stdout: &str, report: Option<&str>) -> Option<TurnUsage> {
+        let _ = (stdout, report);
         None
     }
 }

@@ -75,6 +75,8 @@ mod image_pull;
 mod live_containers;
 mod merge_turns;
 mod milestones;
+mod mistral_vibe;
+mod mistral_vibe_uat;
 mod observers;
 mod rebase_isolation;
 mod rebase_mounts;
@@ -630,12 +632,14 @@ fn harness_verified_with(vendor: &str, config: Option<VerifyConfig>) -> Harness 
     let binary = match vendor {
         "claude_code" => "/usr/bin/claude",
         "codex" => "/usr/bin/codex",
+        "mistral_vibe" => "/usr/bin/vibe",
         "opencode" => "/usr/bin/opencode",
         other => panic!("no binary for {other}"),
     };
     let banner = match vendor {
         "claude_code" => "claude 2.1.232",
         "codex" => "codex-cli 0.172.0",
+        "mistral_vibe" => "vibe 3.2.9",
         _ => "opencode 1.0.0",
     };
 
@@ -716,8 +720,8 @@ fn empty_harness() -> Harness {
 ///
 /// A stand-in for `PSS-project-settings-storage.md`'s `resolve_project_vendor_image`
 /// (PSS-FR-30), so the executor's own behaviour is exercised without a project
-/// store behind it. It answers for the two executable vendors and refuses every
-/// other, exactly as a project that configured those two would.
+/// store behind it. It answers for the executable vendors and refuses every
+/// other, exactly as a project that configured those would.
 struct TestImages;
 
 /// The reference this suite's fixture project configures for `vendor`.
@@ -727,7 +731,7 @@ fn test_image_reference(vendor: &str) -> String {
 
 impl VendorImageSource for TestImages {
     fn image_for(&self, vendor: &str) -> Result<String, String> {
-        if ["claude_code", "codex"].contains(&vendor) {
+        if ["claude_code", "codex", "mistral_vibe"].contains(&vendor) {
             Ok(test_image_reference(vendor))
         } else {
             Err(crate::project_settings::images::ERR_VENDOR_IMAGE_UNCONFIGURED.to_string())

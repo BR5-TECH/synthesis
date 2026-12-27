@@ -50,12 +50,13 @@ The wire contract for driving the Mistral Vibe CLI non-interactively: the argume
 33. **MVC-FR-PRUU** This vendor declares no final event. The CLI ends by itself, also while a background process of the agent still runs (observed).
 34. **MVC-FR-STWR** stderr holds warnings and the error line of a failed run. Nothing on it is read for an answer.
 35. **MVC-FR-BFCD** Each line is readable as one thing the agent did, with the activity vocabulary of the contract surface. The CLI writes an entry one time, when it is complete. Nothing in this reading decides an outcome, and an entry outside the vocabulary is reported as unread.
-36. **MVC-FR-FIUS** An entry of `type` `effect` is one call that starts and ends at once. Its id is the entry `id`. Its duration is `state.durationMs` where that is more than zero.
+36. **MVC-FR-FIUS** An entry of `type` `effect` is one call that starts and ends at once. Its id is the entry `id`.
 37. **MVC-FR-IRSG** A call of `detail.kind` `shell` is marked `shell`. Its command is `detail.input.command`, and its title is `detail.input.description` where the agent gave one. The stream holds no exit status. The call failed where `state.status` is `failed` or `state.display.success` is false (observed for a non-zero status).
-38. **MVC-FR-YKSE** A call of a milestone tool of `../tools/MLT-milestone-tool.md` is marked `protocol`.
+38. **MVC-FR-YKSE** A call of a milestone tool of `../tools/MLT-milestone-tool.md`, and a call of the tool search `search_tool_functions`, is marked `protocol`.
 39. **MVC-FR-ORGL** A headless run offers no tool that asks a person and none that moves the session to another folder (observed). The launch therefore disables no tool.
 40. **MVC-FR-FJDJ** One shell command of the agent runs for 120 seconds by default and at most 300 seconds. The agent starts a longer command as a background process of the CLI. No setting changes this limit.
 41. **MVC-FR-TDKN** No option outside this grammar is generated. `--continue`, `--workdir`, `--worktree`, `--add-dir`, `--agent`, `--max-turns`, `--max-price`, `--max-tokens`, `--time-limit`, `--enabled-tools`, `--disabled-tools`, `--prompt-file`, `--system-prompt-file`, and `--agent-socket` are absent.
+42. **MVC-FR-AERK** An ignored acceptance test runs the version that the agent image pins, through the executor, Docker, and the tool server of the application, against a stand-in for the Mistral API. It proves the undocumented variables, each kind of served call, the report, and a resumed session. `task uat:mistral-vibe` runs it (per `TSK-taskfile.md`), and an upgrade of the CLI runs it first.
 
 ## Contract surface
 
@@ -212,6 +213,6 @@ The directory also holds a copy of the session. Nothing reads it.
 
 - This spec is self-contained. It holds no statement whose truth depends on another vendor.
 - Both argument vectors are derivable from this spec without a run, so a test can assert them exactly.
-- `VIBE_MCP_SERVERS` and `VIBE_MODELS` rest on the rule of the vendor that a `VIBE_` variable overrides each configuration field. The vendor documentation gives no example for these two fields, so an upgrade of the CLI needs a new observation of both.
-- A question to the author that a call of 60 seconds cannot hold does not get lost: the run stops with the question, and `--resume` continues the session with the answer (`../tools/ESU-escalate-to-user-tool.md`). A call of a pull request tool that needs more than 60 seconds ends as a failed call for the agent, while its work in the application goes on.
+- `VIBE_MCP_SERVERS` and `VIBE_MODELS` rest on the rule of the vendor that a `VIBE_` variable overrides each configuration field. The vendor documentation gives no example for these two fields, so the acceptance test of MVC-FR-AERK observes both.
+- A question to the author that a call of 60 seconds cannot hold does not get lost: the run stops with the question, and `--resume` continues the session with the answer (`../tools/ESU-escalate-to-user-tool.md`). A call of a pull request tool that needs more time tells the agent that its work goes on (`../tools/EAC-execute-agent-cli.md` EAC-FR-PAFB).
 - The vendor does not document if a run with an API key uses the Vibe allowance of a plan or its API allowance.

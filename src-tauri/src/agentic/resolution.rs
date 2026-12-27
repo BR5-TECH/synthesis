@@ -37,8 +37,8 @@ pub fn state_of(
                 // binary that is not there would not fix anything.
                 IntegrationState::Missing
             } else if requires_present_credential(record, descriptor) && !key_present {
-                // AIC-FR-15: Claude Code's token, or Codex's access token
-                // in `access_token` mode.
+                // AIC-FR-15: Claude Code's token, Mistral Vibe's API key, or
+                // Codex's access token in `access_token` mode.
                 IntegrationState::KeyUnavailable
             } else {
                 IntegrationState::Verified
@@ -48,12 +48,13 @@ pub fn state_of(
 }
 
 /// AIC-FR-15: whether a CLI record cannot work without a credential in the
-/// vault — Claude Code always, Codex in `access_token` mode only.
+/// vault — Claude Code and Mistral Vibe always, Codex in `access_token` mode
+/// only.
 pub(super) fn requires_present_credential(
     record: &AgenticRecord,
     descriptor: &AgenticVendor,
 ) -> bool {
-    descriptor.requires_oauth_token()
+    descriptor.key_required()
         || (descriptor.holds_access_token() && record.codex_auth_mode == CodexAuthMode::AccessToken)
 }
 
@@ -192,7 +193,7 @@ pub fn integrations_from(
                 } else {
                     KeyState::Unset
                 }
-            } else if codex_token_mode {
+            } else if codex_token_mode || descriptor.holds_api_key() {
                 // As Claude Code's token below: unavailable once a path is
                 // stored, unset before that.
                 match (present.has(&stored.vendor), configured) {
@@ -237,7 +238,7 @@ pub fn integrations_from(
                 gateway_key_state,
                 gateway_masked_hint: gateway.then(|| stored.gateway_masked_hint.clone()).flatten(),
                 env_vars: if gateway { stored.env_vars.clone() } else { Vec::new() },
-                key_required: descriptor.key_required,
+                key_required: descriptor.key_required(),
                 state,
                 version: stored.version.clone(),
                 verified_at: stored.verified_at.clone(),

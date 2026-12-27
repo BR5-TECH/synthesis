@@ -46,3 +46,10 @@ image_digest = "sha256:000000000000000000000000000000000000000000000000000000000
 cli_version = "0.172.0"
 uid = 10001
 gid = 10001
+
+[mistral_vibe]
+image_ref = "ghcr.io/br5-tech/synthesis-agent-mistral-vibe:3.2.9-1"
+image_digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+cli_version = "3.2.9"
+uid = 10001
+gid = 10001

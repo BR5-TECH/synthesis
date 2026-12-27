@@ -114,7 +114,14 @@ impl AgentCliExecutor {
         let served = abilities
             .served_tools
             .then(|| {
-                super::served::attach(sink, request, &mut env_names, &mut env, &mut masked_env)
+                super::served::attach(
+                    sink,
+                    request,
+                    basis.cli.longest_served_call(),
+                    &mut env_names,
+                    &mut env,
+                    &mut masked_env,
+                )
             })
             .flatten();
         // EAC-FR-WBIF: a launch with the served tools whose instruction holds

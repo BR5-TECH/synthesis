@@ -21,7 +21,7 @@ fn claude_code_reports_tokens_and_money() {
     ]
     .join("\n");
     assert_eq!(
-        CLAUDE_CODE.reported_usage(&stdout),
+        CLAUDE_CODE.reported_usage(&stdout, None),
         Some(TurnUsage { input: 115, output: 7, money: Some(0.25) })
     );
 }
@@ -37,10 +37,10 @@ fn codex_reports_tokens_alone() {
     ]
     .join("\n");
     assert_eq!(
-        CODEX.reported_usage(&stdout),
+        CODEX.reported_usage(&stdout, None),
         Some(TurnUsage { input: 22, output: 4, money: None })
     );
-    assert_eq!(CODEX.reported_usage("plain text\n"), None);
+    assert_eq!(CODEX.reported_usage("plain text\n", None), None);
 }
 
 // IMA-FR-GEXQ, IMA-FR-OSUH, IMA-FR-ZNKT: the report of a turn carries the usage
@@ -63,9 +63,10 @@ fn the_report_of_a_turn_carries_its_usage_and_what_may_still_run() {
         };
         let cli = cli_agents::cli_agent(vendor).expect("a CLI that runs");
         let started = std::time::Instant::now();
-        let execution =
+        let mut execution =
             AgentCliExecutor::default().interpret(cli, ended, started, removed, None, None);
-        let report = adapter::report_of(vendor, execution);
+        super::super::launch_outcome::read_usage(cli, &mut execution, None);
+        let report = adapter::report_of(execution);
         assert_eq!((report.usage, report.may_still_run), (usage, !removed), "{vendor}");
     }
 }

@@ -151,7 +151,7 @@ tasks:
         && ../tools/environment-service/package.sh /target/release/synthesis-host linux-{{.ARCH}} dist'
 
   docker:
-    desc: Build the two vendor images and the server image locally, under one version tag. It publishes nothing.
+    desc: Build the three vendor images and the server image locally, under one version tag. It publishes nothing.
     dir: '{{.ROOT_DIR}}'
     vars:
       # The repository portion of each vendor image reference, read from
@@ -164,6 +164,8 @@ tasks:
         sh: awk -F'"' '/^\[claude_code\]/{f=1} f&&/^image_ref/{r=$2; sub(/:[^:\/]*$/, "", r); print r; exit}' '{{.ROOT_DIR}}/docker/agent-images/manifest.toml'
       CODEX_IMAGE:
         sh: awk -F'"' '/^\[codex\]/{f=1} f&&/^image_ref/{r=$2; sub(/:[^:\/]*$/, "", r); print r; exit}' '{{.ROOT_DIR}}/docker/agent-images/manifest.toml'
+      MISTRAL_VIBE_IMAGE:
+        sh: awk -F'"' '/^\[mistral_vibe\]/{f=1} f&&/^image_ref/{r=$2; sub(/:[^:\/]*$/, "", r); print r; exit}' '{{.ROOT_DIR}}/docker/agent-images/manifest.toml'
       # One local build version for the whole invocation (TSK-FR-14,
       # TSK-FR-16). The sources are the Git sources of BMS-FR-14, in that
       # order: the exact tag at HEAD, then the short commit hash, then the
@@ -197,6 +199,13 @@ tasks:
             --file docker/agent-images/codex/Dockerfile \
             --tag '{{.CODEX_IMAGE}}:{{.VERSION}}' \
             docker/agent-images/codex
+      # The Mistral Vibe vendor image, on the same terms.
+      - cmd: |
+          trap 'echo "task docker: the image {{.MISTRAL_VIBE_IMAGE}}:{{.VERSION}} failed to build." >&2' ERR
+          docker build \
+            --file docker/agent-images/mistral-vibe/Dockerfile \
+            --tag '{{.MISTRAL_VIBE_IMAGE}}:{{.VERSION}}' \
+            docker/agent-images/mistral-vibe
       # The server image. Dockerfile and context per BMS-FR-17. It receives the
       # resolved version as SYNTHESIS_BUILD_VERSION, so the container it
       # produces reports that version from GET /v1/health (BMS-FR-14).
@@ -379,6 +388,20 @@ tasks:
       - cmd: |
           trap 'echo "task uat:openspec-image: an OpenSpec image acceptance test failed." >&2' ERR
           TMPDIR=/tmp cargo test --lib -- --ignored --test-threads=1 --nocapture openspec_uat_image
+
+  uat:mistral-vibe:
+    desc: 'Run the acceptance test of Mistral Vibe: the real CLI through the executor and Docker, against a stand-in for the Mistral API. It needs a Docker daemon and no key, and is not part of tests.'
+    dir: '{{.ROOT_DIR}}/src-tauri'
+    preconditions:
+      - sh: command -v docker
+        msg: 'task uat:mistral-vibe: the container runtime is missing. No "docker" executable is on PATH. No test ran.'
+      - sh: docker info
+        msg: 'task uat:mistral-vibe: the container runtime is not available. The "docker" executable is on PATH, but no daemon answered it. No test ran.'
+    cmds:
+      # TSK-FR-IVWP: the ignored acceptance test of MVC-FR-AERK.
+      - cmd: |
+          trap 'echo "task uat:mistral-vibe: the Mistral Vibe acceptance test failed." >&2' ERR
+          TMPDIR=/tmp cargo test --lib -- --ignored --test-threads=1 --nocapture mistral_vibe_uat
 
   uat:environment:
     desc: 'Build the environment service for Linux and check it on a real host: a container with an SSH server and a Docker daemon. It needs a Docker daemon that allows privileged containers, and it is not part of tests.'

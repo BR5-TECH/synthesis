@@ -27,7 +27,7 @@ fn aic_ts26_a_locked_keychain_fails_the_write_but_never_the_listing() {
     // Listing keeps working: it probes for presence and downgrades rather
     // than failing.
     let list = list_integrations_impl(&h.store, &h.ai).unwrap();
-    assert_eq!(list.len(), 3);
+    assert_eq!(list.len(), VENDORS.len());
 }
 
 #[test]

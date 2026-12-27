@@ -242,6 +242,7 @@ AgentExecution {
   session:         SessionRef | null,  // EAC-FR-21; also for a refused document
   refusal:         EnvelopeInvalid | null,  // present only for invalid_structured_output (EAC-FR-22)
   vendor_failure:  string | null,     // EAC-FR-KBVA; present only for the refusal vendor_run_failed and for non_zero_exit
+  usage:           TurnUsage | null,  // ../core/IMA-implementation-agents.md IMA-FR-GEXQ, from the output or the report file
   stdout:          CapturedStream,
   stderr:          CapturedStream,
   duration_ms:     integer,
@@ -590,8 +591,10 @@ InteractiveProcess {   // owned by the caller until it ends
 61. **EAC-FR-QFQT** A launch that attaches the author tools sets the vendor's MCP tool timeout of the server `synthesis` to the desk's `question_wait_ms` plus 120 seconds: the `timeout` of its `--mcp-config` entry for Claude Code (per `../infra/CCP-claude-code-cli-protocol.md` CCP-FR-XWPN), and `tool_timeout_sec` for Codex (per `../infra/CDX-codex-cli-protocol.md` CDX-FR-CNGP) and for Mistral Vibe (per `../infra/MVC-mistral-vibe-cli-protocol.md` MVC-FR-SNIN).
     - *Why:* At the pinned versions, Claude Code ends an MCP tool call after about 60 seconds by default, so an escalation call would end before the author can answer.
 61. **EAC-FR-WKZD** The timeout of EAC-FR-QFQT is at least 360 seconds where the launch attaches the pull request tools (EAC-FR-RUZC), so a push of 300 seconds ends inside the call.
-61. **EAC-FR-OPPF** Where the vendor declares a longest served call (per `../core/IMA-implementation-agents.md` IMA-FR-OMUW), the wait of an escalation call of its turn is the shorter one of the desk's `question_wait_ms` and that longest call minus 15 seconds. The timeouts of EAC-FR-QFQT and EAC-FR-WKZD do not change.
+61. **EAC-FR-OPPF** Where the vendor declares a longest served call (per `../core/IMA-implementation-agents.md` IMA-FR-OMUW), the wait of an escalation call of its turn is the shorter one of the desk's `question_wait_ms` and that longest call minus 15 seconds. The timeout of EAC-FR-QFQT is computed from the shorter one.
    - *Why:* The call then ends with the answer `answered: false` of `ESU-escalate-to-user-tool.md` before the CLI cancels it, so the turn stops with its questions and the next turn continues the session with the answers.
+61. **EAC-FR-PAFB** Where the vendor declares a longest served call, a waiting call of any served tool that has no answer 5 seconds before that time gets a refusal with this fixed text: *"This work takes longer than your tool can wait. The application continues it and completes it. Do not repeat the call at once. Read the state first: for a pull request, with get_pull_request."* The work of the call goes on (per `PRT-pull-request-tools.md` PRT-FR-COVU).
+   - *Why:* The message of a CLI that cancels a call by itself does not say that the work goes on, so the agent repeats a push or a pull request.
 61. **EAC-FR-MSFR** The time while an escalation call waits for the author does not count against `execution.timeout_ms` (EAC-FR-24). The executor moves the deadline of the turn later by the time of each wait, when that wait ends.
 61. **EAC-FR-KZEA** A served tool call and a reminder never fail the turn and never change its outcome, its response, or its session. A launch whose agent never calls a served tool returns as it would without them.
 55. **EAC-FR-ZVRP** Where the durable sink fails, the call returns `DurableOutputFailed` after the container removal of EAC-FR-26 has been tried, whatever the process outcome was. The failure names a code and one message and carries no activity text. It also carries `container_removed`, with the meaning of EAC-FR-26.

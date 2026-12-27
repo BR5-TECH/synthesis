@@ -196,13 +196,13 @@ fn aic_ts38_this_module_names_the_agent_and_holds_no_image_or_backend() {
         );
     }
 
-    // And the executable vendors are Claude Code and Codex alone: OpenCode
+    // And every vendor but OpenCode is executable: OpenCode
     // may be configured like any other CLI vendor and resolves no
     // launch, so a project that configures an image for it has configured
     // one nothing can yet run.
     let runnable: Vec<_> =
         crate::tools::agent_exec::cli_agents::runnable().map(|facts| facts.id).collect();
-    assert_eq!(runnable, ["claude_code", "codex"]);
+    assert_eq!(runnable, ["claude_code", "codex", "mistral_vibe"]);
     assert!(!crate::project_settings::images::is_executable_vendor("opencode"));
     for retired in ["claude_agent_api", "custom_agent_api"] {
         assert!(!crate::project_settings::images::is_executable_vendor(retired));

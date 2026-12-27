@@ -244,7 +244,7 @@ pub(super) const CODEX_THREAD_ID: &str = "019ce7d8-045d-7fe1-a9e3-47c6d90a73e1";
 
 pub(super) fn run(
     harness: &Harness,
-    runtime: Arc<RecordingRuntime>,
+    runtime: Arc<impl DockerRuntime + 'static>,
     task: AgentTaskRequest,
 ) -> Result<AgentExecution, AgentExecutionError> {
     run_with_cancel(harness, runtime, task, CancellationToken::new())
@@ -252,7 +252,7 @@ pub(super) fn run(
 
 pub(super) fn run_with_cancel(
     harness: &Harness,
-    runtime: Arc<RecordingRuntime>,
+    runtime: Arc<impl DockerRuntime + 'static>,
     task: AgentTaskRequest,
     cancellation: CancellationToken,
 ) -> Result<AgentExecution, AgentExecutionError> {

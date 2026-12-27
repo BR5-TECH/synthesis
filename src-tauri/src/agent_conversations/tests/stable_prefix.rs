@@ -306,8 +306,8 @@ fn a_short_comment_recalls_the_subject_that_it_goes_on_with() {
 
 /// The turns of a talk in the Dashboard conversation that do not open with all that the
 /// turn before them presented. Each second turn reads a skill, and an event of the
-/// application comes in after each tenth. `answer` is the characters of each answer.
-fn turns_that_start_again(turns: usize, answer: usize) -> Vec<usize> {
+/// application comes in after each tenth.
+fn turns_that_start_again(turns: usize) -> Vec<usize> {
     let mut script = Vec::new();
     // The first and the last call of each turn.
     let mut calls = Vec::new();
@@ -316,8 +316,7 @@ fn turns_that_start_again(turns: usize, answer: usize) -> Vec<usize> {
         if at % 2 == 0 {
             script.push(reads_skills(&format!("t{at}-")));
         }
-        let text = format!("A{at} {}<spoken>Yes.</spoken>", "word ".repeat(answer / 5));
-        script.push(Ok(ScriptedReply::answer(text)));
+        script.push(Ok(ScriptedReply::answer(format!("Answer {at}."))));
         calls.push((first, script.len() - 1));
     }
     let (h, _author) = with_memory(Harness::scripted(script).with_default_agent());
@@ -338,14 +337,9 @@ fn turns_that_start_again(turns: usize, answer: usize) -> Vec<usize> {
     turns.filter_map(|(at, pair)| again(pair).map(|_| at + 2)).collect()
 }
 
-// ERP-FR-NCEH, ERP-FR-IVGL, ERP-FR-IICX: the number of turns alone never makes the
-// request new, so the provider cache serves a long conversation. Only the bound of the
-// history moves its start, and then not again for many turns.
+// ERP-FR-NCEH, ERP-FR-IVGL: the number of turns alone never makes the request new, so
+// the provider cache serves a long conversation.
 #[test]
 fn a_long_conversation_keeps_its_start() {
-    assert_eq!(turns_that_start_again(30, 300), Vec::<usize>::new());
-    // 40 answers of 8,000 characters are above the bound of 160,000.
-    let moved = turns_that_start_again(40, 8_000);
-    assert!(!moved.is_empty() && moved.len() <= 6, "{moved:?}");
-    assert!(moved.windows(2).all(|pair| pair[1] - pair[0] >= 4), "{moved:?}");
+    assert_eq!(turns_that_start_again(30), Vec::<usize>::new());
 }

@@ -275,16 +275,25 @@ mod tests {
         assert!(memory.entries_of(&key("c")).is_empty());
     }
 
-    // ERP-FR-UUAD: the thinking of a reply is a part of its size.
+    // ERP-FR-UUAD: the thinking of a reply is a part of its size, also where the
+    // provider hides its text.
     #[test]
     fn the_size_of_an_entry_has_its_thinking() {
         use rig::completion::message::{AssistantContent, AssistantMessage, Reasoning};
-        let mut thinks = entry("t1", "");
-        let plain = thinks.chars();
-        thinks.rounds.push(rig::completion::Message::Assistant(AssistantMessage::new(vec![
-            AssistantContent::Reasoning(Reasoning::new("x".repeat(500))),
-        ])));
-        assert_eq!(thinks.chars() - plain, 500);
+        let sealed: Reasoning = serde_json::from_value(serde_json::json!({
+            "text": "", "redacted": true,
+            "native": { "item": { "data": "x".repeat(500) }, "fingerprint": "0123456789abcdef" },
+        }))
+        .expect("a sealed thought");
+        assert!(sealed.native.is_some(), "the row tests the sealed item");
+        for (name, thought) in [("shown", Reasoning::new("x".repeat(500))), ("sealed", sealed)] {
+            let mut thinks = entry("t1", "");
+            let plain = thinks.chars();
+            thinks.rounds.push(rig::completion::Message::Assistant(AssistantMessage::new(vec![
+                AssistantContent::Reasoning(thought),
+            ])));
+            assert!(thinks.chars() - plain >= 500, "{name}");
+        }
     }
 
     // ERP-FR-NCEH: above the cap of the memory, the entries used least

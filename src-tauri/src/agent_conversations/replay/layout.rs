@@ -16,6 +16,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// ERP-FR-RVYX: the most files a turn reads again.
 pub(in crate::agent_conversations) const MAX_FILE_CHECKS: usize = 200;
+/// ERP-FR-STKL: how many files stay where there are more. One file less on each turn
+/// would change the start of the request each time.
+const FILES_AFTER_CUT: usize = 150;
 
 /// What a replay is planned against.
 pub(in crate::agent_conversations) struct ReplayInputs<'a> {
@@ -159,14 +162,17 @@ fn select_entries(
 }
 
 /// ERP-FR-RVYX: check the stamps, the newest entry first, and replace each result
-/// whose file changed. Each file is read one time, and at most [`MAX_FILE_CHECKS`]
-/// files. A result past that limit is left out, because nobody checked it
+/// whose file changed. Each file is read one time. Above [`MAX_FILE_CHECKS`] files, the
+/// results past the first [`FILES_AFTER_CUT`] are left out, because nobody checked them
 /// (ERP-FR-STKL). Returns how many results are outdated.
 fn check_stamps(
     memory: &ReplayMemory,
     inputs: &ReplayInputs<'_>,
     entries: &mut [ReplayEntry],
 ) -> usize {
+    let files: HashSet<&Source> =
+        entries.iter().flat_map(|e| &e.stamps).map(|stamp| &stamp.source).collect();
+    let limit = if files.len() > MAX_FILE_CHECKS { FILES_AFTER_CUT } else { MAX_FILE_CHECKS };
     let mut digests: HashMap<Source, Option<String>> = HashMap::new();
     let mut outdated = 0usize;
     for entry in entries.iter_mut().rev() {
@@ -174,7 +180,7 @@ fn check_stamps(
         let mut kept = Vec::new();
         for stamp in std::mem::take(&mut entry.stamps) {
             if !digests.contains_key(&stamp.source) {
-                if digests.len() >= MAX_FILE_CHECKS {
+                if digests.len() >= limit {
                     replace_result(&mut entry.rounds, &stamp.call_id, RESULT_OMITTED_LINE);
                     changed = true;
                     continue;

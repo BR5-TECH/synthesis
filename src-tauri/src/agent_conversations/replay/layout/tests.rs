@@ -197,6 +197,11 @@ fn one_entry_gives_one_block_and_a_short_input() {
     assert!(!history.contains("A1-ANSWER") && !history.contains("first?"), "{history}");
     assert!(section(&input, TAG_CURRENT_COMMENT).body.contains("and now?"));
     assert!(plan.tokens > 0);
+    // ERP-FR-NCEH: the use of an entry keeps it in the memory.
+    let used = |memory: &ReplayMemory| memory.entries_of(&memory_key(&thread))[0].last_used;
+    let before = used(&memory);
+    plan_replay(&memory, &inputs(&f, &thread, &t2), &mut f.input(&t2));
+    assert!(used(&memory) > before);
 }
 
 // ERP-FR-IVGL: the opening of an entry is the bytes of the input that its
@@ -374,6 +379,8 @@ fn the_newest_files_are_checked_before_the_limit() {
     let plan = plan_replay(&memory, &inputs(&f, &thread, &t3), &mut f.input(&t3));
     let newest: String = plan.blocks[1].rounds.iter().map(compaction::message_text).collect();
     assert_eq!(newest.matches("[Outdated: notes.md changed").count(), 2, "{newest}");
+    // Each file counts one time: two results of `notes.md`, and 149 files that are gone.
+    assert_eq!(plan.outdated, 2 + FILES_AFTER_CUT - 1);
     let old = &memory.entries_of(&memory_key(&thread))[0];
     assert!(old.stamps.is_empty(), "the result does not come back on the next turn");
     let text = compaction::message_text(&old.rounds[1]);
@@ -512,6 +519,9 @@ fn the_history_start_is_kept_while_the_rest_fits() {
     let memory = ReplayMemory::default();
     memory.capture(memory_key(&thread), entry(&f.first_id(), None, Vec::new()));
     let bounded = ReplayInputs { history_bound: 800, ..inputs(&f, &thread, &t2) };
+    let dry = ReplayInputs { history_bound: 800, update_memory: false, ..inputs(&f, &thread, &t2) };
+    plan_replay(&memory, &dry, &mut f.input(&t2));
+    assert_eq!(memory.entries_of(&memory_key(&thread)).len(), 1, "a dry run changes nothing");
     let mut input = f.input(&t2);
     plan_replay(&memory, &bounded, &mut input);
     let start = memory.history_start(&memory_key(&thread)).expect("a start");

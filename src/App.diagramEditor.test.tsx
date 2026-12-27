@@ -8,7 +8,7 @@ vi.mock("mermaid", async () => (await import("./test/mermaidMock")).mermaidModul
 import App from "./App";
 import { treeCommand } from "./test/treeCommands";
 import type { TreeNode } from "./types";
-import { resetDiagramEditorForTest } from "./components/DiagramEditor/store";
+import { openDiagramSource, resetDiagramEditorForTest } from "./components/DiagramEditor/store";
 import { openProofOverlay, resetProofOverlayForTest } from "./state/proofOverlay";
 import { resetMermaidForTest } from "./components/markdownMermaidRender";
 import { resetMermaidMock } from "./test/mermaidMock";
@@ -269,6 +269,18 @@ describe("the diagram editor overlay in the main window", () => {
 
     await screen.findByRole("dialog", { name: "About Synthesis" });
     expect(diagramEditor()).toBeNull();
+  });
+
+  it("EDT-FR-VKHL, EDT-FR-TOVY: the window shows the diagram of a conversation, and another overlay closes it", async () => {
+    render(<App />);
+    await enterIde();
+    act(() => openDiagramSource("mermaid", "flowchart TD\n  A --> B", null));
+    expect(screen.getByRole("dialog", { name: "View Mermaid diagram" })).toBeInTheDocument();
+
+    await fireMenu("menu:about");
+
+    await screen.findByRole("dialog", { name: "About Synthesis" });
+    expect(screen.queryByRole("dialog", { name: "View Mermaid diagram" })).toBeNull();
   });
 
   it("EDT-FR-TOVY, SNV-FR-56: opening it closes any other overlay", async () => {

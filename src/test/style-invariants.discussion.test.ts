@@ -535,3 +535,10 @@ describe("the context indicator and the warning (DDS-FR-CTXI, DDS-FR-ZQVE)", () 
   });
 });
 
+describe("a diagram in a message", () => {
+  it("CMT-FR-QRFJ: is at most 480 px high", () => {
+    const svg = blocksFor(sheet("components/mermaid-diagrams.css"), ".doc .message-diagram .mermaid-diagram svg");
+    expect(svg, "no rule for the drawing of a message").toHaveLength(1);
+    expect(decl(svg[0], "max-height")).toBe("480px");
+  });
+});

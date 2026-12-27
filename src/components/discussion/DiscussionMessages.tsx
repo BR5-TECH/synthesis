@@ -212,7 +212,7 @@ export function DiscussionMessages({
                   roster={roster}
                 />
               ) : (
-                <CommentMarkdown body={visibleBody(comment.body)} agentRoster={roster} />
+                <CommentMarkdown body={visibleBody(comment.body)} agentRoster={roster} diagrams />
               )}
               {/* CMT-FR-HCVB: what the author said, under the translation. */}
               <SpokenOriginal comment={comment} />

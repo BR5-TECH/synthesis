@@ -142,7 +142,7 @@ fn it_is_a_portable_tool_with_the_description_and_the_catalog() {
 fn the_compact_catalog_has_a_line_for_each_component_and_function() {
     let compact = compact_catalog();
     let lines: Vec<&str> = compact.lines().collect();
-    assert_eq!(lines.len(), 23 + 14 + 1, "{compact}");
+    assert_eq!(lines.len(), catalog().component_names().len() + 14 + 1, "{compact}");
     let text = lines.iter().find(|l| l.starts_with("Text: ")).expect("Text");
     for part in ["id!", "text!", "variant", "weight", "accessibility"] {
         assert!(
@@ -169,7 +169,7 @@ fn the_parameter_schema_is_small() {
     assert_eq!(components["items"]["required"], json!(["id", "component"]));
     assert_eq!(
         components["items"]["properties"]["component"]["enum"].as_array().unwrap().len(),
-        23
+        catalog().component_names().len()
     );
     assert!(components["items"].get("additionalProperties").is_none());
     assert_eq!(schema["properties"]["data_model"]["type"], "object");

@@ -1,6 +1,6 @@
 # Cards
 
-A card is a whole panel in one component. Put it as the only component, with the id `root`. Every text of a card is a plain string. The values of the options of one card are unique.
+A card is a whole panel in one component. Put it as the only component, with the id `root`, or below other components in a `Column`, for example below a `Diagram`. Every text of a card is a plain string. The values of the options of one card are unique.
 
 ## ChoiceCard
 

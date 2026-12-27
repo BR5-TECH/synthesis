@@ -33,6 +33,9 @@ const HostContext = createContext<SurfaceHost | null>(null);
 
 export const SurfaceHostProvider = HostContext.Provider;
 
+/** ASF-FR-PDOK: whether a part stands in the dialog of a `Modal`. */
+export const InDialogContext = createContext(false);
+
 export function useSurfaceHost(): SurfaceHost {
   const host = useContext(HostContext);
   if (!host) throw new Error("an application part of a surface outside its panel");

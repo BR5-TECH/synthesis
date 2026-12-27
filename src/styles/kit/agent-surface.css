@@ -237,6 +237,12 @@
   max-width: 100%;
 }
 
+.agent-surface__diagram {
+  align-self: stretch;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .agent-surface__table {
   border-collapse: collapse;
   width: 100%;

@@ -4,6 +4,7 @@
 
 use super::refusals::{assert_correctable, refused};
 use super::*;
+use crate::diagram_source::CALM_NOT_AN_OBJECT;
 use crate::draft_proposals::anchors::HunkKind;
 
 /// A file with one Mermaid diagram and one CALM diagram.

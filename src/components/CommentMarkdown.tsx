@@ -18,6 +18,8 @@ import { parseInline, parseMarkdownBlocks } from "../diff/markdown";
 import { rosterOf, segmentBody } from "./agentTags";
 import type { Roster } from "./agentTags";
 import { stripCitationMarkers } from "../text/citationMarkers";
+import { diagramKindOfLanguage } from "./diagramKind";
+import { MessageDiagram } from "./discussion/MessageDiagram";
 import { CommentChip, CommentChipLine } from "./markdownChips";
 
 const EMPTY: readonly string[] = [];
@@ -98,6 +100,7 @@ export const CommentMarkdown = memo(function CommentMarkdown({
   agentRoster = EMPTY,
   className = "comment__body",
   testId,
+  diagrams = false,
 }: {
   body: string;
   /**
@@ -119,6 +122,11 @@ export const CommentMarkdown = memo(function CommentMarkdown({
    */
   className?: string;
   testId?: string;
+  /**
+   * CMT-FR-QRFJ: a diagram fence shows its diagram. Only a message list sets it:
+   * a row of a panel and the preview of an answer show the source.
+   */
+  diagrams?: boolean;
 }) {
   // CMT-FR-AWIE: a provider citation marker is hidden, and the stored body
   // is not changed.
@@ -143,12 +151,15 @@ export const CommentMarkdown = memo(function CommentMarkdown({
               </p>
             );
           }
-          case "code":
+          case "code": {
+            const kind = diagrams ? diagramKindOfLanguage(block.language) : null;
+            if (kind !== null) return <MessageDiagram key={i} kind={kind} source={block.text} />;
             return (
               <pre key={i}>
                 <code>{block.text}</code>
               </pre>
             );
+          }
           case "quote":
             return (
               <blockquote key={i}>

@@ -29,6 +29,18 @@ gtk = { path = "stubs/gtk" }
 webkit2gtk = { path = "stubs/webkit2gtk" }
 muda = { path = "stubs/muda" }
 
+# RDP-FR-QHST: the profile of `src-tauri/Cargo.toml`. This crate has a workspace of its
+# own, so it does not take it from there. The tests pack, install, and start the debug
+# program, so its size decides how long they take.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.dev.package.synthesis]
+debug = "line-tables-only"
+
 # The program goes through the connection of the laptop, so its size counts.
 [profile.release]
 strip = "symbols"

@@ -29,7 +29,7 @@ import { StatusBar } from "./components/StatusBar";
 import { NewFileModal } from "./components/NewFileModal";
 import { AboutPanel } from "./components/AboutPanel";
 import { DiagnosticsPanel } from "./components/DiagnosticsPanel";
-import { DiagramComparisonHost, DiagramEditorHost } from "./components/DiagramEditor";
+import { DiagramComparisonHost, DiagramEditorHost, DiagramSourceHost } from "./components/DiagramEditor";
 import { ExportDialogHost } from "./components/ExportDialog";
 import { ProofOverlayHost } from "./components/ProofOverlay";
 import { NewFolderModal } from "./components/NewFolderModal";
@@ -813,6 +813,8 @@ export function AppShell(props: AppShellProps) {
           Before the confirmation of a main branch write in the document, so
           the confirmation shows above it (PCR-FR-TNQA). */}
       <DiagramComparisonHost />
+      {/* EDT-FR-VKHL: the viewer of a diagram of a conversation. */}
+      <DiagramSourceHost />
       <MainBranchWriteHost />
       {/* EDR-FR-BNWF: the choice of where the first change of a file goes. One
           of the floating overlays of SNV-FR-56. */}

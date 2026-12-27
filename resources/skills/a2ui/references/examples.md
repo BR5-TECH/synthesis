@@ -92,3 +92,38 @@ Each example is a complete `show_surface` panel: `components` and `data_model`. 
   "data_model": { "open": [{ "title": "Write the spec" }], "done": [{ "title": "Read the issue" }] }
 }
 ```
+
+## Two diagrams and a choice
+
+```json
+{
+  "components": [
+    { "id": "root", "component": "Column", "children": ["direct", "queued", "pick"] },
+    {
+      "id": "direct",
+      "component": "Diagram",
+      "kind": "mermaid",
+      "caption": "A: the API writes the order itself",
+      "source": "flowchart TD\n  web[Web shop] --> api[Order API]\n  api --> db[(Orders)]"
+    },
+    {
+      "id": "queued",
+      "component": "Diagram",
+      "kind": "mermaid",
+      "caption": "B: a worker writes the order from a queue",
+      "source": "flowchart TD\n  web[Web shop] --> api[Order API]\n  api --> queue[[Queue]]\n  queue --> worker[Worker]\n  worker --> db[(Orders)]"
+    },
+    {
+      "id": "pick",
+      "component": "ChoiceCard",
+      "question": "Which design do you want?",
+      "options": [
+        { "value": "direct", "label": "A: direct write", "description": "Fewer parts. A slow database slows the shop." },
+        { "value": "queued", "label": "B: queue", "description": "The shop stays fast. An order shows after a short delay." }
+      ],
+      "allowOther": true,
+      "action": { "name": "choose_design" }
+    }
+  ]
+}
+```

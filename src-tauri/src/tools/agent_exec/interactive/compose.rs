@@ -24,21 +24,24 @@ pub fn terminal_literals() -> Vec<(String, String)> {
     vec![("TERM".to_string(), "xterm-256color".to_string())]
 }
 
-/// EAC-FR-HTEB: the entrypoint override and the arguments of `program`. A
-/// shell replaces the entrypoint; an agent CLI runs after the image's own
-/// entrypoint with its executable name and no argument.
+/// EAC-FR-HTEB: the entrypoint override and the arguments of `program` in a
+/// container. A shell replaces the entrypoint. The entrypoint of an agent image is
+/// its CLI, and a word after it would be its first prompt.
 pub fn program_args(program: &InteractiveProgram) -> (Option<String>, Vec<String>) {
     match program {
         InteractiveProgram::Shell => {
             (Some(SHELL_PROGRAM.to_string()), vec!["-c".to_string(), SHELL_SCRIPT.to_string()])
         }
-        InteractiveProgram::AgentCli(vendor) => (None, vec![vendor.executable().to_string()]),
+        InteractiveProgram::AgentCli(_) => (None, Vec::new()),
     }
 }
 
 /// The whole argument vector of `program` where no entrypoint runs first: in a
 /// dev container and in a VM.
 pub fn program_argv(program: &InteractiveProgram) -> Vec<String> {
+    if let InteractiveProgram::AgentCli(vendor) = program {
+        return vec![vendor.executable().to_string()];
+    }
     let (entrypoint, args) = program_args(program);
     entrypoint.into_iter().chain(args).collect()
 }

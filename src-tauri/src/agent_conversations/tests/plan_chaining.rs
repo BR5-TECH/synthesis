@@ -134,12 +134,14 @@ fn a_turn_posts_its_card_updates_it_and_closes_with_a_comment() {
     }));
 }
 
-// CVL-FR-KYBE, CVL-FR-NUOY: where no later call changed the card, the answer is
+// CVL-FR-KYBE, CVL-FR-NUOY, CVL-FR-HMDG: where no later call changed the card, the answer is
 // discarded. It may be empty or carry no spoken part, and it is not asked for
 // again.
 #[test]
 fn an_unchanged_card_discards_the_answer() {
-    for answer in ["", "Done."] {
+    // CVL-FR-HMDG: nor is it checked for diagrams.
+    let broken = "Done.\n\n```mermaid\nflowchart TD\n  A[ --> B\n```";
+    for answer in ["", "Done.", broken] {
         let (h, thread) = plan_harness(vec![
             Ok(ScriptedReply::calls(PLAN_TOOL, rows_call(&["a"]))),
             Ok(ScriptedReply::answer(answer)),

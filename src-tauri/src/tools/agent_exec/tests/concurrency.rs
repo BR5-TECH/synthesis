@@ -752,6 +752,7 @@ fn codexs_two_vectors_are_the_ordered_sequences_cdx_defines() {
         result_contract: Some(ResultContract::WorkResult),
         milestone_reminder: true,
         served_tools_url: None,
+        served_tools_digest: None,
         served_tool_timeout_ms: None,
     });
     for forbidden in [

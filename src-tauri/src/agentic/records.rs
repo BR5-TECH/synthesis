@@ -315,6 +315,9 @@ pub struct VerifyConfig {
     /// Codex, `access_token` mode only: `Some` is a new token, `None` keeps the
     /// stored one (AIC-FR-ISWS).
     pub access_token: Option<String>,
+    /// Mistral Vibe only: `Some` is a new API key, `None` keeps the stored one
+    /// (AIC-FR-ZVLA).
+    pub api_key: Option<String>,
     /// Claude Code, gateway mode only (AIC-FR-UFNB).
     pub gateway_base_url: Option<String>,
     /// Claude Code, gateway mode only (AIC-FR-CVPW).
@@ -334,6 +337,7 @@ impl std::fmt::Debug for VerifyConfig {
             .field("oauth_token", &redacted(&self.oauth_token))
             .field("auth_mode", &self.auth_mode)
             .field("access_token", &redacted(&self.access_token))
+            .field("api_key", &redacted(&self.api_key))
             .field("gateway_base_url", &self.gateway_base_url)
             .field("gateway_token_var", &self.gateway_token_var)
             .field("gateway_token", &redacted(&self.gateway_token))

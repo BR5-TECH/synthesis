@@ -163,7 +163,7 @@ fn the_output_is_the_data_object_and_nothing_composed() {
 fn the_tool_reaches_no_network() {
     for source in [
         include_str!("../../propose_diagram_changes.rs"),
-        include_str!("../validate.rs"),
+        include_str!("../../../diagram_source.rs"),
         include_str!("../forms.rs"),
     ] {
         for word in ["reqwest", "hyper", "TcpStream", "http://", "https://"] {

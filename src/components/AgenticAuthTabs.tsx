@@ -65,7 +65,7 @@ export function AgenticField({
 }: {
   id: string;
   label: string;
-  note?: string;
+  note?: ReactNode;
   noteId?: string;
   noteTestId?: string;
   warn?: boolean;

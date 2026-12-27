@@ -325,6 +325,9 @@ mod tests {
         sink(Said::Text("it. <spoken>Yes.</spoken>"));
         run.end_call();
         assert_eq!(shown(&sent), "Yes, do it.");
+        // A final reply that goes back to the model.
+        run.set_aside();
+        assert_eq!(shown(&sent), "");
         let expected = [
             "RUN_STARTED",
             "TEXT_MESSAGE_START",

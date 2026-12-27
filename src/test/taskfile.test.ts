@@ -75,7 +75,7 @@ describe("TSK-FR-24, TSK-FR-25 no verification task runs cargo test", () => {
   });
 });
 
-describe("TSK-FR-01 the task file holds the nineteen tasks", () => {
+describe("TSK-FR-01 the task file holds the twenty tasks", () => {
   it("names each task and no other", () => {
     expect(Object.keys(taskfile.tasks).sort()).toEqual(
       [
@@ -96,6 +96,7 @@ describe("TSK-FR-01 the task file holds the nineteen tasks", () => {
         "tests:backend",
         "uat:dind",
         "uat:environment",
+        "uat:mistral-vibe",
         "uat:openspec",
         "uat:openspec-image",
       ].sort(),
@@ -103,10 +104,11 @@ describe("TSK-FR-01 the task file holds the nineteen tasks", () => {
   });
 });
 
-describe("TSK-FR-NJQE, TSK-FR-HEXG the OpenSpec acceptance tasks", () => {
+describe("TSK-FR-NJQE, TSK-FR-HEXG, TSK-FR-IVWP the acceptance tasks of a CLI", () => {
   it.each([
     ["uat:openspec", "openspec_uat_cli"],
     ["uat:openspec-image", "openspec_uat_image"],
+    ["uat:mistral-vibe", "mistral_vibe_uat"],
   ])("%s runs the ignored %s tests from src-tauri/, one thread at a time", (name, filter) => {
     const task = taskfile.tasks[name];
     expect(task.dir).toBe("{{.ROOT_DIR}}/src-tauri");
@@ -115,9 +117,9 @@ describe("TSK-FR-NJQE, TSK-FR-HEXG the OpenSpec acceptance tasks", () => {
     ]);
   });
 
-  it("no verification task runs an OpenSpec acceptance test", () => {
+  it("no verification task runs one of them", () => {
     for (const name of ["tests", "tests:backend"]) {
-      expect(JSON.stringify(taskfile.tasks[name])).not.toMatch(/openspec_uat|uat:openspec/);
+      expect(JSON.stringify(taskfile.tasks[name])).not.toMatch(/openspec_uat|uat:openspec|mistral_vibe_uat|uat:mistral/);
     }
   });
 });

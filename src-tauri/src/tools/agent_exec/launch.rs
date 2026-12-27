@@ -10,10 +10,12 @@ use std::time::Instant;
 use super::compose_turn::{Basis, Composition};
 use super::final_event::FinalEventRule;
 use super::launch_outcome::{
-    cancelled_before_launch, note_resume, resume_refusal, resume_unavailable, stamp_session,
+    cancelled_before_launch, note_resume, read_usage, resume_refusal, resume_unavailable,
+    stamp_session,
 };
 use super::place::{Place, PlaceRun};
 use super::remote;
+use super::vendor_report::VendorReport;
 use super::*;
 use crate::implementation_agents::execution_directory;
 
@@ -31,7 +33,7 @@ impl AgentCliExecutor {
     {
         // --- 1. The task document, before anything external is touched ------
         request.task.validate().map_err(AgentExecutionError::TaskInvalid)?;
-        let stdin_bytes =
+        let mut stdin_bytes =
             request.task.to_stdin_bytes().map_err(AgentExecutionError::RequestTooLarge)?;
 
         // --- 2. The CLI that the dispatch resolved (EAC-FR-03) ---------------
@@ -160,7 +162,7 @@ impl AgentCliExecutor {
             mut env_names,
             mut env,
             mut masked_env,
-            env_literals,
+            mut env_literals,
             masked_paths,
             session_state_dir,
             launch_files_dir,
@@ -170,6 +172,16 @@ impl AgentCliExecutor {
             masked,
             mut dind,
         } = self.compose_turn(sink, context, &request, &basis, &place, credential)?;
+
+        // EAC-FR-ALXY: how this CLI calls the served tools, which only it knows.
+        let mut instruction = request.task.instruction.clone();
+        if let Some(text) = cli.served_tools_text().filter(|_| served.is_some()) {
+            instruction = format!("{instruction}\n\n{text}");
+            let task =
+                AgentTaskRequest { instruction: instruction.clone(), ..request.task.clone() };
+            task.validate().map_err(AgentExecutionError::TaskInvalid)?;
+            stdin_bytes = task.to_stdin_bytes().map_err(AgentExecutionError::RequestTooLarge)?;
+        }
 
         // --- 6. The runtime --------------------------------------------------
         //
@@ -292,7 +304,7 @@ impl AgentCliExecutor {
                 )
             }),
         };
-        let vendor_args = cli.argv(&cli_agents::ArgvRequest {
+        let argv_request = cli_agents::ArgvRequest {
             model_id: model_id.as_deref(),
             effort_id: effort_id.as_deref(),
             assigned_session_id: &assigned_session_id,
@@ -304,10 +316,20 @@ impl AgentCliExecutor {
             // (CCP-FR-WZJS, CDX-FR-OQVA).
             milestone_reminder,
             served_tools_url: served_url.as_deref(),
+            served_tools_digest: served.as_ref().map(|served| served.digest.as_str()),
             // EAC-FR-QFQT: the question wait plus 120 seconds, where the
             // launch attaches the author tools.
             served_tool_timeout_ms: served.as_ref().and_then(super::served::Served::tool_timeout),
-        });
+        };
+        let vendor_args = cli.argv(&argv_request);
+        // EAC-FR-YNDX: what the CLI takes from its environment alone.
+        env_literals.extend(cli.request_environment(&argv_request));
+        // EAC-FR-DMFI: the report stays on a remote machine.
+        let vendor_report = session_state_dir
+            .as_deref()
+            .filter(|_| !matches!(place, Place::Remote))
+            .zip(cli.report_file(&argv_request))
+            .map(|(state, file)| VendorReport { vendor: &vendor, path: state.join(file) });
         // EAC-FR-OWPP: a variable the executor sets itself is not overridden by
         // one of the launch environment. The name is logged and the value is not.
         let dropped = launch_env::drop_executor_set_variables(
@@ -449,7 +471,7 @@ impl AgentCliExecutor {
             &format!("{program} "),
             &argv.join(" "),
             &stdin_bytes,
-            &request.task.instruction,
+            &instruction,
         );
 
         // EAC-FR-HZIE / EAC-FR-QHAY: the vendor's final event, where it declares
@@ -496,7 +518,15 @@ impl AgentCliExecutor {
             remote_turn.as_deref_mut(),
             run,
         );
-        let (mut outcome, container_removed) = match ran.await {
+        let ran = ran.await;
+        // EAC-FR-ISRB / EAC-FR-DMFI: read where the process ended, and deleted
+        // before any path out.
+        let report = vendor_report.as_ref().and_then(|report| {
+            let text = ran.is_ok().then(|| report.read(sink, context.fs)).flatten();
+            report.delete(sink, context.fs);
+            text
+        });
+        let (mut outcome, container_removed) = match ran {
             Err(error) if remote::is_cancel(&error) => return Ok(cancelled_before_launch(started)),
             ran => ran?,
         };
@@ -524,6 +554,7 @@ impl AgentCliExecutor {
             expected_session_id.as_deref(),
             request.task.result_contract,
         );
+        read_usage(cli, &mut execution, report.as_deref());
         // EAC-FR-KBVA: a failed run, and a run that exited non-zero, carry
         // what the vendor said about it, masked as every other path out of
         // this tool is (EAC-FR-29). A semantic-rebase execution gives no
@@ -531,10 +562,12 @@ impl AgentCliExecutor {
         let failed_run = execution.refusal == Some(EnvelopeInvalid::VendorRunFailed)
             || execution.process_outcome == ProcessOutcome::NonZeroExit;
         if failed_run && observer.logs_activity {
+            let stdout = execution.stdout.as_utf8().unwrap_or_default();
+            let stderr = String::from_utf8_lossy(&execution.stderr.bytes);
             execution.vendor_failure =
-                execution.stdout.as_utf8().and_then(|text| cli.reported_failure(text)).and_then(
-                    |message| protocol::vendor_failure_line(&message, &observer.secret_refs()),
-                );
+                cli.reported_failure(stdout, &stderr, report.as_deref()).and_then(|message| {
+                    protocol::vendor_failure_line(&message, &observer.secret_refs())
+                });
         }
         stamp_session(&mut execution, &vendor, credential_mode.as_deref());
         if ended_after_final_event {

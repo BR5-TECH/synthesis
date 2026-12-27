@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import type { AgenticIntegration, CodexAuthMode } from "../types";
-import { AgenticAuthTabs, AgenticField, type AuthTab } from "./AgenticAuthTabs";
+import { AgenticAuthTabs, type AuthTab } from "./AgenticAuthTabs";
 import { accessTokenValidation, type AgenticDraft } from "./agenticDraft";
+import { TokenRow } from "./TokenRow";
 
 /**
  * The Codex tab's two sub-tabs and what each renders below the binary field —
@@ -68,50 +69,20 @@ export function CodexAccessTokenRow({
   onEdit: (patch: Partial<AgenticDraft>) => void;
   verifyButton: ReactNode;
 }) {
-  const vendor = integration.vendor;
-  const validation = accessTokenValidation(draft.accessToken);
-  // AIC-FR-25 / AII-FR-NXAV: in both modes the record's key fields describe
-  // the stored access token, so a return to this sub-tab can verify with it.
-  const stored = integration.keyState === "set";
-  const source = "The token comes from the access-token settings of your ChatGPT workspace.";
   return (
-    <AgenticField
-      id={`agentic-access-token-${vendor}`}
+    <TokenRow
+      id={`agentic-access-token-${integration.vendor}`}
       label="Access token"
-      noteId={`agentic-access-token-note-${vendor}`}
-      noteTestId="agentic-access-token-note"
-      warn={validation !== ""}
-      note={
-        validation ||
-        (stored
-          ? `Leave empty to re-verify with the stored token. ${source}`
-          : `Required. ${source}`)
-      }
-      marginBottom={10}
-    >
-      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-        <input
-          id={`agentic-access-token-${vendor}`}
-          type="password"
-          className="input input--mono"
-          data-testid="agentic-access-token"
-          spellCheck={false}
-          autoComplete="off"
-          aria-invalid={validation !== "" || undefined}
-          aria-describedby={`agentic-access-token-note-${vendor}`}
-          placeholder={
-            stored
-              ? integration.maskedHint
-                ? `•••• ${integration.maskedHint}`
-                : "a token is stored"
-              : "required"
-          }
-          value={draft.accessToken}
-          onChange={(e) => onEdit({ accessToken: e.target.value })}
-          style={{ flex: 1 }}
-        />
-        {verifyButton}
-      </div>
-    </AgenticField>
+      testId="agentic-access-token"
+      noun="token"
+      // AIC-FR-25 / AII-FR-NXAV: in both modes the record's key fields describe
+      // the stored access token, so a return to this sub-tab can verify with it.
+      integration={integration}
+      value={draft.accessToken}
+      validation={accessTokenValidation(draft.accessToken)}
+      source="The token comes from the access-token settings of your ChatGPT workspace."
+      onChange={(accessToken) => onEdit({ accessToken })}
+      verifyButton={verifyButton}
+    />
   );
 }

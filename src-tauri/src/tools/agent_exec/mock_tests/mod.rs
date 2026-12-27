@@ -47,6 +47,7 @@ mod codex_turns;
 /// The machine of a remote turn runs Linux (REX-FR-ENTR).
 #[cfg(target_os = "linux")]
 mod remote_turns;
+mod vibe_turns;
 
 /// A scenario file on disk, kept alive for the length of a test.
 struct Scenario {
@@ -219,7 +220,7 @@ impl DockerRuntime for MockDockerRuntime {
 /// own path wherever a container can be given it (EAC-FR-ZKMR). `tests.rs` asserts the complete ordered vector including those,
 /// against the in-process double where both are knowable.
 fn required_args(vendor: &str, extra_vendor_args: &[&str]) -> Vec<serde_json::Value> {
-    // The container layer, identical for both vendors.
+    // The container layer, identical for each vendor.
     let mut values: Vec<&str> = vec![
         "run",
         "--rm",
@@ -260,6 +261,17 @@ fn required_args(vendor: &str, extra_vendor_args: &[&str]) -> Vec<serde_json::Va
             "--skip-git-repo-check",
             "-",
         ]),
+        "mistral_vibe" => values.extend([
+            "--env",
+            "MISTRAL_API_KEY",
+            "VIBE_HOME=/home/agent/.vibe",
+            "-p",
+            "--output",
+            "streaming",
+            "--auto-approve",
+            "--trust",
+            "--output-dir",
+        ]),
         other => panic!("no vendor {other}"),
     }
     values.extend(extra_vendor_args.iter().copied());
@@ -272,6 +284,7 @@ fn stack_tool(vendor: &str) -> &'static str {
     match vendor {
         "claude_code" => "docker+claude",
         "codex" => "docker+codex",
+        "mistral_vibe" => "docker+vibe",
         other => panic!("no stack for {other}"),
     }
 }

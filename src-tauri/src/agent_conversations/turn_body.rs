@@ -240,6 +240,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
     let mut model_calls = 0usize;
     // CVL-FR-LQDM: a turn recovers from a context overflow at most once.
     let mut recovered = false;
+    let mut corrections = diagram_corrections::DiagramCorrections::default();
 
     let answer = loop {
         // AGC-FR-YLJW: an idle speech ends here too, so a turn that it
@@ -254,23 +255,24 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         // CVL-FR-EZKC / CVL-FR-YNOE: the steering messages the turn took go into
         // the exchange before the next call. Before the last call under the
         // logical bound, the turn first stops taking more.
-        append_steering(
-            app,
-            turns,
-            plan,
-            &mut conversation,
-            model_calls + 1 >= plan.max_model_calls,
-        );
+        let last_call = model_calls + 1 >= plan.max_model_calls;
+        if append_steering(app, turns, plan, &mut conversation, last_call) > 0 {
+            corrections.forget();
+        }
         let deadline = deadline_now();
         if deadline.saturating_duration_since(std::time::Instant::now()).is_zero() {
             log_turn_out_of_time(app, turns, plan, model_calls);
-            return Err(TurnEnd::TimedOut);
+            // CVL-FR-PFIN: a reply that waits for its correction is the answer.
+            match corrections.answer_for(turns, plan, &TurnEnd::TimedOut) {
+                Some(kept) => break final_text(app, turns, plan, kept),
+                None => return Err(TurnEnd::TimedOut),
+            }
         }
 
         // CVL-FR-LCXM .. CVL-FR-HFRL: a turn whose next call is over its
         // budget compacts its older history first. Never between two attempts
         // of one invocation, so a retry still presents its exchange unchanged.
-        compaction::compact_if_over_budget(
+        let compacted = compaction::compact_if_over_budget(
             app,
             turns,
             plan,
@@ -285,7 +287,14 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
                 speech_open: false,
                 recovery: false,
             },
-        )?;
+        );
+        if let Err(end) = compacted {
+            // CVL-FR-PFIN.
+            match corrections.answer_for(turns, plan, &end) {
+                Some(kept) => break final_text(app, turns, plan, kept),
+                None => return Err(end),
+            }
+        }
 
         // CVL-FR-FSAY: the last invocation under the bound is told so, after the
         // steering messages and after any compaction, so the line stays in the
@@ -326,27 +335,39 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         // in a turn. The recovery changes the exchange, so it is no retry of
         // CVL-FR-20, and the call it makes is one further physical attempt.
         let overflowed = plan.overflowed.swap(false, Ordering::SeqCst);
-        let reply = match outcome {
+        let outcome = match outcome {
             Err(TurnEnd::Failed(failure)) if overflowed && !recovered => {
                 recovered = true;
                 conversation.replayable = false;
-                if !overflow::recover(app, turns, plan, &endpoint, &mut conversation, model_call)? {
-                    return Err(TurnEnd::Failed(failure));
+                match overflow::recover(app, turns, plan, &endpoint, &mut conversation, model_call)
+                {
+                    Ok(true) => {
+                        let once = RetryPolicy { max_attempts: 1, ..model_call.policy };
+                        let outcome = complete_with_retries(
+                            app,
+                            turns,
+                            plan,
+                            &endpoint,
+                            conversation.request(plan),
+                            &conversation.exchange,
+                            ModelCall { policy: once, ..model_call },
+                        );
+                        plan.overflowed.store(false, Ordering::SeqCst);
+                        outcome
+                    }
+                    Ok(false) => Err(TurnEnd::Failed(failure)),
+                    Err(end) => Err(end),
                 }
-                let once = RetryPolicy { max_attempts: 1, ..model_call.policy };
-                let outcome = complete_with_retries(
-                    app,
-                    turns,
-                    plan,
-                    &endpoint,
-                    conversation.request(plan),
-                    &conversation.exchange,
-                    ModelCall { policy: once, ..model_call },
-                );
-                plan.overflowed.store(false, Ordering::SeqCst);
-                outcome?
             }
-            outcome => outcome?,
+            outcome => outcome,
+        };
+        let reply = match outcome {
+            Ok(reply) => reply,
+            // CVL-FR-PFIN: a correction that fails does not cost the answer.
+            Err(end) => match corrections.answer_for(turns, plan, &end) {
+                Some(kept) => break final_text(app, turns, plan, kept),
+                None => return Err(end),
+            },
         };
 
         // TPL-FR-WSFI: the next comment of this turn takes the topic of the reply.
@@ -403,6 +424,11 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
                     },
                 );
                 conversation.exchange.push(assistant_message(&reply));
+                continue;
+            }
+            // CVL-FR-KGDP: a diagram that does not draw goes back to the agent.
+            let can_call = model_calls < plan.max_model_calls;
+            if corrections.set_aside(app, turns, plan, &mut conversation, &reply, can_call) {
                 continue;
             }
             // CVL-FR-RLOV: a reply cut at the output limit says so.

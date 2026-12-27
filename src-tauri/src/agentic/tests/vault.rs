@@ -159,7 +159,7 @@ fn aic_ts26_every_vault_failure_downgrades_but_never_fails_the_listing() {
 
         let list = list_integrations_impl(&store, &ai).unwrap();
 
-        assert_eq!(list.len(), 3, "provoked {name}");
+        assert_eq!(list.len(), VENDORS.len(), "provoked {name}");
         let record = list.iter().find(|i| i.vendor == "claude_code").unwrap();
         assert_eq!(record.key_state, KeyState::Unavailable, "provoked {name}");
         assert_eq!(record.state, IntegrationState::KeyUnavailable, "provoked {name}");
@@ -334,6 +334,6 @@ fn aic_fr02_a_listing_makes_no_keyring_access_after_the_cache_is_initialized() {
 
     let list = list_integrations_impl(&store, &ai).unwrap();
 
-    assert_eq!(list.len(), 3);
+    assert_eq!(list.len(), VENDORS.len());
     assert_eq!(keyring.count(&Call::Read) - reads_before, 0);
 }

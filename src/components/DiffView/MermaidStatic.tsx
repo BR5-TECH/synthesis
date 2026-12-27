@@ -24,10 +24,13 @@ import {
 export function MermaidStatic({
   source,
   children,
+  controls,
 }: {
   source: string;
   /** The block as a static fenced block, with its word marks (DFV-FR-32). */
   children: ReactNode;
+  /** CMT-FR-CSMS: controls of the drawn diagram, in its top-right corner. */
+  controls?: ReactNode;
 }) {
   const [theme, setTheme] = useState(currentTheme);
   const [result, setResult] = useState<DiagramResult | undefined>(() =>
@@ -87,6 +90,7 @@ export function MermaidStatic({
             // DFV-FR-EGFA: an inert diagram takes no click, not even on a link in it.
             onClick={(event) => event.preventDefault()}
           />
+          {controls && <span className="mermaid-controls">{controls}</span>}
         </span>
       </pre>
     );

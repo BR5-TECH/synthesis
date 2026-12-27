@@ -6,7 +6,7 @@
 Write a change  →  Discuss it with agents  →  Implement it  →  Review and merge
 ```
 
-You describe what you want in plain words. Agents ask questions and propose edits until the change is clear. Then a coding agent, such as Claude Code or Codex, does the work in a Docker container on its own Git branch, and a second agent reviews it. You read the result and merge it.
+You describe what you want in plain words. Agents ask questions and propose edits until the change is clear. Then a coding agent, such as Claude Code, Codex, or Mistral Vibe, does the work in a Docker container on its own Git branch, and a second agent reviews it. You read the result and merge it.
 
 Synthesis does not decide for you, and it does not replace your coding agent or your skills. It is one place to plan the work, watch it, and review it. You bring your own AI keys and subscriptions.
 
@@ -20,7 +20,7 @@ Synthesis does not decide for you, and it does not replace your coding agent or 
    pnpm install
    pnpm tauri dev
    ```
-3. **Connect your AI.** In **Settings**, fill in **AI API** (for discussions) and **Agentic AI** (for Claude Code or Codex).
+3. **Connect your AI.** In **Settings**, fill in **AI API** (for discussions) and **Agentic AI** (for Claude Code, Codex, or Mistral Vibe).
 4. **Open** a Git repository, then click **+ Change** in the **Changes** panel to write your first change.
 
 ## How it works
@@ -76,7 +76,7 @@ Each run works on a **work stream**, a branch that Synthesis owns. See what it c
 - **An agent image** for each project, named in `.synthesis/project.toml` of the `synthesis` branch. Reference Dockerfiles are in `docker/agent-images/`.
 - **Build folders** (optional). Name the ignored folders that hold dependencies and build output, for example `buildFolders = ["node_modules", "target"]` at the top of the same file. A run in Docker then keeps them on Docker volumes, which makes builds and tests faster on macOS.
 - **An AI API for discussions:** OpenRouter, Anthropic, OpenAI, or your own gateway.
-- **A coding agent CLI:** Claude Code (a subscription token or your own gateway) or Codex (your existing login).
+- **A coding agent CLI:** Claude Code (a subscription token or your own gateway), Codex (your existing login), or Mistral Vibe (a Mistral API key).
 - **A GitHub token** (optional), for pull requests, issues, and GitHub Projects on github.com.
 
 Synthesis keeps all secrets in the keyring of your operating system.

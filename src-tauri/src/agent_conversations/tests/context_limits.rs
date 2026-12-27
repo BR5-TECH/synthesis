@@ -23,7 +23,7 @@ pub(super) fn reads(name: &str) -> ScriptedReply {
 
 /// A structured overflow refusal, with a failure value of its own so a test
 /// can tell it from any other.
-fn refusal(status: u16, message: &str) -> CallFailure {
+pub(super) fn refusal(status: u16, message: &str) -> CallFailure {
     CallFailure {
         status: Some(status),
         provider_message: Some(message.to_string()),

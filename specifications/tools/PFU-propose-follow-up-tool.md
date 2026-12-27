@@ -34,4 +34,4 @@ The description of `propose_follow_up`: *"Propose work that is out of the scope 
 The input schema is the JSON schema of the arguments, with `additionalProperties: false`, the enum of `kind`, and the `maxLength` of each text.
 
 ## Non-functional requirements
-- An agent sees the tool as `mcp__synthesis__propose_follow_up` in Claude Code, and as the tool `propose_follow_up` of the server `synthesis` in Codex.
+- An agent sees the tool as `mcp__synthesis__propose_follow_up` in Claude Code, as the tool `propose_follow_up` of the server `synthesis` in Codex, and as `mcp_synthesis.propose_follow_up` in Mistral Vibe.

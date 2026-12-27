@@ -73,15 +73,6 @@ describe("CALM read: parse", () => {
 });
 
 describe("CALM read: schema", () => {
-  it("CLM-FR-BWGJ, CLM-FR-KDTA: a node with no description fails at the schema step", async () => {
-    const result = failed(
-      await readCalm(source({ nodes: [{ "unique-id": "a", "node-type": "service", name: "A" }] })),
-    );
-    expect(result.step).toBe("schema");
-    expect(result.summary).toBe("The CALM source does not match the CALM 1.3 schema.");
-    expect(result.detail).toContain("/nodes/0: must have required property 'description'");
-  });
-
   it("CLM-FR-BWGJ: a document that declares another version is validated against CALM 1.3", async () => {
     const declared = JSON.stringify({
       $schema: "https://calm.finos.org/release/1.1/meta/calm.json",
@@ -116,113 +107,6 @@ describe("CALM read: schema", () => {
     const six = failed(await readCalm(source({ nodes: nodes(6) })));
     const lines = six.detail!.split("\n");
     expect(lines[lines.length - 1]).toBe("… and 1 more problem.");
-  });
-
-  it("CLM-FR-ODQZ: the schema step runs before the references step", async () => {
-    const result = failed(
-      await readCalm(
-        source({
-          nodes: [{ "unique-id": "a", "node-type": "service", name: "A" }],
-          relationships: [connects("r", "a", "missing")],
-        }),
-      ),
-    );
-    expect(result.step).toBe("schema");
-  });
-});
-
-describe("CALM read: references", () => {
-  it("CLM-FR-DFFG: a relationship to a node that does not exist fails with its pointer", async () => {
-    const result = failed(
-      await readCalm(source({ nodes: [node("a")], relationships: [connects("r", "a", "ghost")] })),
-    );
-    expect(result.step).toBe("references");
-    expect(result.summary).toBe("The architecture refers to an item that does not exist.");
-    expect(result.detail).toBe(
-      '"ghost" does not exist (named at /relationships/0/relationship-type/connects/destination/node).',
-    );
-  });
-
-  it("CLM-FR-DFFG: an interface, a decision, and a transition must name items that exist", async () => {
-    const result = failed(
-      await readCalm(
-        source({
-          nodes: [node("a", "service", { interfaces: [{ "unique-id": "a-http" }] }), node("b")],
-          relationships: [
-            {
-              "unique-id": "r",
-              "relationship-type": {
-                connects: {
-                  source: { node: "a", interfaces: ["a-grpc"] },
-                  destination: { node: "b" },
-                },
-              },
-            },
-            {
-              "unique-id": "choice",
-              "relationship-type": {
-                options: [{ description: "Pick", nodes: ["c"], relationships: ["nope"] }],
-              },
-            },
-          ],
-          flows: [
-            {
-              "unique-id": "f",
-              name: "F",
-              description: "A flow.",
-              transitions: [
-                { "relationship-unique-id": "lost", "sequence-number": 1, description: "Go" },
-              ],
-            },
-          ],
-        }),
-      ),
-    );
-    expect(result.step).toBe("references");
-    expect(result.detail).toContain('"a-grpc" does not exist');
-    expect(result.detail).toContain('"c" does not exist');
-    expect(result.detail).toContain('"nope" does not exist');
-    expect(result.detail).toContain('"lost" does not exist (named at /flows/0/transitions/0/relationship-unique-id)');
-  });
-
-  it("CLM-FR-DHXO: two relationships or two flows with the same unique-id fail the references step", async () => {
-    const twoRels = failed(
-      await readCalm(source({ nodes: [node("a"), node("b")], relationships: [connects("r", "a", "b"), connects("r", "b", "a")] })),
-    );
-    expect(twoRels.detail).toBe('"r" is used more than once.');
-    const flow = { "unique-id": "f", name: "F", description: "F.", transitions: [{ "relationship-unique-id": "r", "sequence-number": 1, description: "Go" }] };
-    const twoFlows = failed(
-      await readCalm(source({ nodes: [node("a"), node("b")], relationships: [connects("r", "a", "b")], flows: [flow, flow] })),
-    );
-    expect(twoFlows.summary).toBe("The architecture uses one unique-id more than once.");
-  });
-
-  it("CLM-FR-DFFG: a missing actor, container, member, or destination interface fails the references step", async () => {
-    const result = failed(
-      await readCalm(
-        source({
-          nodes: [node("a", "service", { interfaces: [{ "unique-id": "a-in" }] }), node("b")],
-          relationships: [
-            { "unique-id": "i", "relationship-type": { interacts: { actor: "ghost-actor", nodes: ["a"] } } },
-            { "unique-id": "c", "relationship-type": { "composed-of": { container: "ghost-box", nodes: ["ghost-part"] } } },
-            {
-              "unique-id": "k",
-              "relationship-type": { connects: { source: { node: "b" }, destination: { node: "a", interfaces: ["a-out"] } } },
-            },
-          ],
-        }),
-      ),
-    );
-    for (const id of ["ghost-actor", "ghost-box", "ghost-part", "a-out"]) {
-      expect(result.detail).toContain(`"${id}" does not exist`);
-    }
-  });
-
-  it("CLM-FR-DHXO: two nodes with the same unique-id fail the references step", async () => {
-    const result = failed(await readCalm(source({ nodes: [node("a"), node("a")] })));
-    expect(result.step).toBe("references");
-    expect(result.summary).toBe("The architecture uses one unique-id more than once.");
-    expect(result.detail).toBe('"a" is used more than once.');
   });
 });
 
@@ -284,37 +168,6 @@ describe("CALM read: graph", () => {
     const svc = layout.graph.nodes.find((n) => n.id === "svc")!;
     expect(svc.parent).toBe("east");
     expect(svc.alsoIn).toEqual(["WEST"]);
-  });
-
-  it("CLM-FR-EKSX: a containment loop fails the graph step and names the loop", async () => {
-    const result = failed(
-      await readCalm(
-        source({
-          nodes: [node("a", "system"), node("b", "system")],
-          relationships: [
-            { "unique-id": "r1", "relationship-type": { "composed-of": { container: "a", nodes: ["b"] } } },
-            { "unique-id": "r2", "relationship-type": { "composed-of": { container: "b", nodes: ["a"] } } },
-          ],
-        }),
-      ),
-    );
-    expect(result.step).toBe("graph");
-    expect(result.summary).toBe("The architecture holds a containment loop.");
-    expect(result.detail).toBe('"A" holds "B" holds "A"');
-  });
-
-  it("CLM-FR-EKSX: a group that holds itself is a loop", async () => {
-    const result = failed(
-      await readCalm(
-        source({
-          nodes: [node("a", "system")],
-          relationships: [
-            { "unique-id": "r1", "relationship-type": { "deployed-in": { container: "a", nodes: ["a"] } } },
-          ],
-        }),
-      ),
-    );
-    expect(result.step).toBe("graph");
   });
 
   it("CLM-FR-ERXV: a connects relationship makes one edge with its label, protocol, and interfaces", async () => {

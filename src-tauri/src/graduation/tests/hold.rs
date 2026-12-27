@@ -277,6 +277,8 @@ fn the_discard_of_a_run_that_never_held_its_queue_removes_nothing() {
     rest(&fx, &held, GraduationRunState::Interrupted);
     let continued = fx.continue_run(&fx.reload(&held.id));
     assert_eq!(continued.state, GraduationRunState::Queued);
+    // `continue_run` turns the loop on, and it would take the second run.
+    fx.app.state::<GraduationState>().set_loop_enabled(false);
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         held.id.clone(),

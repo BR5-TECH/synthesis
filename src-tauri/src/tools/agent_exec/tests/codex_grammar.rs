@@ -26,6 +26,7 @@ fn request<'a>(
         result_contract,
         milestone_reminder,
         served_tools_url: None,
+        served_tools_digest: None,
         served_tool_timeout_ms: None,
     }
 }
@@ -156,6 +157,7 @@ fn claude_s_vector_with_the_reminder_is_unchanged_but_for_the_reminder() {
             result_contract: Some(ResultContract::ReviewVerdict),
             milestone_reminder: true,
             served_tools_url: Some("http://host.docker.internal:40123/mcp"),
+            served_tools_digest: None,
             served_tool_timeout_ms: None,
         };
         let mut expected = cli_agents::CLAUDE_CODE.vendor_args(
@@ -539,6 +541,7 @@ fn the_author_tools_carry_the_tool_timeout_in_seconds() {
         for (ms, seconds) in [(1_920_000, "1920"), (1, "1"), (120_001, "121")] {
             let argv = cli_agents::CODEX.argv(&ArgvRequest {
                 served_tools_url: Some(url),
+                served_tools_digest: None,
                 served_tool_timeout_ms: Some(ms),
                 ..request(resume, None, false)
             });
@@ -577,6 +580,7 @@ fn claude_code_gets_the_tool_timeout_in_its_mcp_config() {
     assert!(without["mcpServers"]["synthesis"].get("timeout").is_none());
     let argv = cli_agents::CLAUDE_CODE.argv(&ArgvRequest {
         served_tools_url: Some(url),
+        served_tools_digest: None,
         served_tool_timeout_ms: Some(1_920_000),
         ..request(None, None, false)
     });

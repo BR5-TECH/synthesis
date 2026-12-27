@@ -19,6 +19,7 @@ import { useHasNewMessage } from "../../state/newMessages";
 import type { AgentTurn, InboxItem, Tab } from "../../types";
 import { useAgentTurns } from "../Agents";
 import { useWidget } from "../dashboardWidget";
+import { ReopenHostContext } from "../discussion/MessageDiagram";
 import { Icon } from "../icons";
 import { AgentMark } from "./AgentMark";
 import { openThing } from "./openThing";
@@ -107,18 +108,18 @@ export function AgentPresence({
 
   // A window that no longer has its tab closes: the control means another thing there.
   const tabId = tab?.id;
-  const close = useRef(onOpenChange);
-  close.current = onOpenChange;
-  useEffect(() => () => close.current(false), [tabId]);
+  const change = useRef(onOpenChange);
+  change.current = onOpenChange;
+  useEffect(() => () => change.current(false), [tabId]);
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) close.current(false);
+      if (!root.current?.contains(e.target as Node)) change.current(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
-      close.current(false);
+      change.current(false);
       control.current?.focus();
     };
     document.addEventListener("mousedown", onDown);
@@ -129,8 +130,14 @@ export function AgentPresence({
     };
   }, [open]);
 
+  // GPR-FR-ILUL: the window comes back when the viewer of one of its diagrams closes.
+  const reopen = useCallback(() => {
+    change.current(true);
+    focusConversationComposer();
+  }, []);
+
   const show = useCallback((thing: SideThing) => {
-    close.current(false);
+    change.current(false);
     openThing(thing);
   }, []);
 
@@ -183,7 +190,9 @@ export function AgentPresence({
               <Icon.X size={14} />
             </button>
           </div>
-          <CompactConversation owner="agent-presence" sessions={sessions} subject={subject} onShow={show} />
+          <ReopenHostContext.Provider value={reopen}>
+            <CompactConversation owner="agent-presence" sessions={sessions} subject={subject} onShow={show} />
+          </ReopenHostContext.Provider>
         </div>
       )}
     </div>

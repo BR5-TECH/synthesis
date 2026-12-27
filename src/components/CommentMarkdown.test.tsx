@@ -1,7 +1,12 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 
+vi.mock("mermaid", async () => (await import("../test/mermaidMock")).mermaidModule);
+
 import { CommentMarkdown } from "./CommentMarkdown";
+import { resetMermaidForTest } from "./markdownMermaidRender";
+import { resetLogBufferForTest } from "../logging";
+import { resetMermaidMock } from "../test/mermaidMock";
 
 /**
  * CMT-FR-09: a comment is authored as Markdown source and rendered as rich text.
@@ -11,6 +16,11 @@ import { CommentMarkdown } from "./CommentMarkdown";
  * lose part of what someone wrote, which is worse than showing them the raw
  * asterisks.
  */
+beforeEach(() => {
+  resetMermaidForTest();
+  resetMermaidMock();
+  resetLogBufferForTest();
+});
 afterEach(() => cleanup());
 
 describe("CommentMarkdown", () => {
@@ -34,6 +44,20 @@ describe("CommentMarkdown", () => {
     expect(pre?.textContent).toContain("const x = 1;");
     // The fence itself is structure, not content.
     expect(container.textContent).not.toContain("```");
+  });
+
+  it.each([
+    ["mermaid", true, true],
+    ["calm", true, true],
+    ["ts", true, false],
+    ["mermaid", false, false],
+  ])("CMT-FR-QRFJ: a %s fence with diagrams=%s draws a diagram: %s", (language, diagrams, draws) => {
+    const { container } = render(
+      <CommentMarkdown body={`See:\n\n\`\`\`${language}\nA --> B\n\`\`\`\n`} diagrams={diagrams} />,
+    );
+    expect(container.querySelector("figure.message-diagram") !== null).toBe(draws);
+    // The source stands there until the diagram draws, and for good where none draws.
+    expect(container.querySelector("pre code")?.textContent).toBe("A --> B");
   });
 
   it("renders a blockquote and a horizontal rule", () => {

@@ -30,6 +30,10 @@ vi.mock("@tauri-apps/api/event", () => ({
   ),
 }));
 
+vi.mock("mermaid", async () => (await import("../test/mermaidMock")).mermaidModule);
+
+import { resetMermaidMock } from "../test/mermaidMock";
+import { resetMermaidForTest } from "./markdownMermaidRender";
 import { resetDraftDiscussions } from "../state/draftDiscussion";
 import {
   noteProposalChanged,
@@ -87,10 +91,28 @@ beforeEach(() => {
   // flush timer from one test must not reach the next.
   resetProjectIdentity();
   resetLogBufferForTest();
+  resetMermaidForTest();
+  resetMermaidMock();
 });
 afterEach(cleanup);
 
 describe("plain talk and the author's own message (DDS-FR-VTKD, DDS-FR-QJFE)", () => {
+  it("CMT-FR-QRFJ: a diagram fence of a message and of a question draws as a diagram", async () => {
+    const fence = "```mermaid\nflowchart TD\n  A --> B\n```";
+    renderColumn([
+      message("c0", HELGA, `The flow:\n\n${fence}`),
+      message("c1", HELGA, `${fence}\n\nWhich one?\n\n1. This one\n2. Another one`),
+      message("c2", ME, "**Selected option:** This one"),
+      // Described, and with no answer: a message with the descriptions control.
+      { ...message("c3", HELGA, `${fence}\n\nAnd now?`), optionDescriptions: ["Only context."] },
+    ]);
+    const card = await screen.findByTestId("dds-question-card");
+    expect(card.querySelector(".message-diagram")).not.toBeNull();
+    const parts = document.querySelectorAll(".dds-message__part");
+    expect(parts).toHaveLength(2);
+    for (const part of parts) expect(part.querySelector(".message-diagram")).not.toBeNull();
+  });
+
   it("DDS-FR-VTKD: the author's own message is marked, and one written to them is not", async () => {
     renderColumn([
       message("c1", HELGA, "publication metadata is append-only"),

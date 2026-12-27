@@ -246,8 +246,9 @@ pub struct GraduationAuthorDesk<R: tauri::Runtime> {
     pub generation: u64,
     /// The turn the answers are delivered into.
     pub origin: GraduationEscalationOrigin,
-    /// PSS-FR-JFCB: the question wait read before the dispatch.
-    pub wait: Duration,
+    /// PSS-FR-JFCB: the question wait read before the dispatch, and
+    /// EAC-FR-OPPF: at most the longest wait that the CLI of the turn holds.
+    wait: std::sync::Mutex<Duration>,
     pub clock: WaitClock,
     /// RNF-FR-MJFJ: the turn kind and the pass that a note or a follow-up
     /// of this turn records.
@@ -271,7 +272,7 @@ impl<R: tauri::Runtime> GraduationAuthorDesk<R> {
             run_id: run.id.clone(),
             generation,
             origin,
-            wait: Duration::from_millis(wait_ms),
+            wait: std::sync::Mutex::new(Duration::from_millis(wait_ms)),
             clock: WaitClock::default(),
             turn_kind: origin.decision_turn(run.is_merge()),
             pass: run.pass(),
@@ -362,7 +363,12 @@ fn log_wait_end<R: tauri::Runtime>(
 
 impl<R: tauri::Runtime> AuthorDesk for GraduationAuthorDesk<R> {
     fn question_wait(&self) -> Duration {
-        self.wait
+        *self.wait.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn limit_question_wait(&self, longest: Duration) {
+        let mut wait = self.wait.lock().unwrap_or_else(|e| e.into_inner());
+        *wait = (*wait).min(longest);
     }
 
     fn escalate(
@@ -391,9 +397,10 @@ impl<R: tauri::Runtime> AuthorDesk for GraduationAuthorDesk<R> {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
-        let live = !self.wait.is_zero();
+        let wait = self.question_wait();
+        let live = !wait.is_zero();
         let live_until =
-            live.then(|| crate::notes::format_rfc3339_utc(now + self.wait.as_secs() as i64));
+            live.then(|| crate::notes::format_rfc3339_utc(now + wait.as_secs() as i64));
         let counts: Vec<String> = questions.iter().map(|q| q.options.len().to_string()).collect();
         let question_count = questions.len();
         let escalation = GraduationEscalation {
@@ -460,7 +467,6 @@ impl<R: tauri::Runtime> AuthorDesk for GraduationAuthorDesk<R> {
         let app = self.app.clone();
         let run_id = self.run_id.clone();
         let generation = self.generation;
-        let wait = self.wait;
         Ok(Box::pin(async move {
             let started = std::time::Instant::now();
             if !live {

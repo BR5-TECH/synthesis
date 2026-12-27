@@ -212,7 +212,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           item: "ai-agentic",
           label: "Agentic integration",
           note: "The agent backend this project hands work to.",
-          words: "ai claude code codex cli override",
+          words: "ai claude code codex mistral vibe cli override",
         },
       ]),
       p(
@@ -278,7 +278,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         "ai-agentic",
         "Agentic AI",
         "The coding agents Synthesis hands work to. One is active at a time.",
-        "claude code codex cli gateway bedrock login model effort timeout",
+        "claude code codex mistral vibe cli gateway bedrock login api key model effort timeout",
       ),
       g(
         "voice-ai",
@@ -550,13 +550,13 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           {
             item: "work-agent",
             label: "Work agent",
-            words: "cli claude codex backend",
+            words: "cli claude codex mistral vibe backend",
             when: ANOTHER_AGENT,
           },
           {
             item: "review-agent",
             label: "Review agent",
-            words: "cli claude codex backend",
+            words: "cli claude codex mistral vibe backend",
             when: ANOTHER_AGENT,
           },
           {

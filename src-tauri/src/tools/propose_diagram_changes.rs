@@ -48,6 +48,7 @@ use super::{
 };
 use crate::agent_conversations::ConversationOrigin;
 use crate::comments::Participant;
+use crate::diagram_source::{check_calm, check_source, SourceFault};
 use crate::draft_proposals::{self, NewProposal, ProposalUpdate};
 use crate::log_fields;
 use crate::logging::{LogBuffer, BUFFER};
@@ -58,10 +59,8 @@ use crate::text_hunks::updates::UpdateEntry;
 
 mod forms;
 mod mapping;
-mod validate;
 use forms::{shape_diagrams, shape_updates, with_forms, FileView};
 use mapping::*;
-pub use validate::{check_calm, check_source, SourceFault, CALM_NOT_AN_OBJECT};
 
 #[cfg(test)]
 mod tests;

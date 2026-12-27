@@ -81,7 +81,7 @@ pub struct AgentLaunchCredential {
 pub enum LaunchMaterial {
     /// Environment variables on one container: the tokens of Claude Code and
     /// the author's own variables (AIC-FR-XZCS), or the access token of Codex
-    /// (AIC-FR-KAVY, EAC-FR-15).
+    /// (AIC-FR-KAVY, EAC-FR-15), or the API key of Mistral Vibe (AIC-FR-YOOD).
     Environment(Vec<LaunchVariable>),
     /// A login directory that the CLI wrote on this machine, mounted
     /// read/write (EAC-FR-16). Not a secret this module holds — a location it
@@ -158,10 +158,27 @@ pub fn resolve_agent_launch_credential(
         });
     }
 
+    // AIC-FR-YOOD: one mode, so no registry to read.
+    if let CredentialKind::ApiKey { env } = descriptor.credential {
+        let key = ai
+            .secrets
+            .get(vendor)
+            .map_err(|_| ERR_KEYCHAIN_UNAVAILABLE.to_string())?
+            .ok_or(ERR_TOKEN_MISSING)?;
+        return Ok(AgentLaunchCredential {
+            mode: None,
+            material: LaunchMaterial::Environment(vec![LaunchVariable {
+                name: env.to_string(),
+                value: SecretString::new(key),
+                masked: true,
+            }]),
+        });
+    }
+
     // AIC-FR-UFYH / AIC-FR-KAVY: the stored mode decides the handoff. A
     // registry that cannot be read is a refusal, never a quiet fall back to the
     // login directory.
-    if let Some(variable) = descriptor.access_token_env {
+    if let CredentialKind::CodexToken { env: variable } = descriptor.credential {
         let (records, _) =
             load_registry(store).map_err(|_| ERR_REGISTRY_UNAVAILABLE.to_string())?;
         let mode = records

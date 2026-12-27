@@ -33,4 +33,4 @@ The description of `read_author_messages`: *"Read the messages that the author s
 The input schema is `{ "type": "object", "additionalProperties": false, "properties": {} }`.
 
 ## Non-functional requirements
-- An agent sees the tool as `mcp__synthesis__read_author_messages` in Claude Code, and as the tool `read_author_messages` of the server `synthesis` in Codex.
+- An agent sees the tool as `mcp__synthesis__read_author_messages` in Claude Code, as the tool `read_author_messages` of the server `synthesis` in Codex, and as `mcp_synthesis.read_author_messages` in Mistral Vibe.

@@ -20,6 +20,7 @@ import {
   typeSourceAt,
 } from "./mock-documents";
 import { terminalsInvoke } from "./mock-terminals";
+import { DIAGRAM_COMPONENTS, DIAGRAM_SURFACE_PREFIX, diagramComments } from "./mock-diagrams";
 import { embeddingsInvoke } from "./mock-embeddings";
 import { mcpInvoke } from "./mock-mcp";
 import { OPENAPI_NODE, OPENAPI_PATH, PETSTORE_OPENAPI_BODY, openApiInvoke } from "./mock-openapi";
@@ -1971,6 +1972,7 @@ function thread(id: string, over: Record<string, unknown> = {}) {
           }))
         : []),
       ...spokenComments(id),
+      ...(harnessFlag("diagrams") ? diagramComments(id, agent) : []),
     ],
     locked: false,
     resolved: false,
@@ -2078,6 +2080,7 @@ function discussion(id: string, draftId: string, over: Record<string, unknown> =
       // that announced it behind.
       ...surfaceComments(id),
       ...spokenComments(id),
+      ...(harnessFlag("diagrams") ? diagramComments(id, agent) : []),
       // MPV-FR-HGLN: `?planProposal` adds a plan proposal comment (mock-map-discussions.ts).
       ...planProposalComments(id),
       ...(harnessFlag("goneProposal")
@@ -2171,6 +2174,7 @@ function noteDiscussion(id: string, noteId: string, over: Record<string, unknown
         createdAt: "2026-08-02T10:06:00Z",
       },
       ...spokenComments(id),
+      ...(harnessFlag("diagrams") ? diagramComments(id, agent) : []),
       ...planProposalComments(id),
     ],
     createdAt: "2026-08-02T10:02:00Z",
@@ -4192,6 +4196,18 @@ const CODEX_MODELS = [
   codexModel("gpt-5.5", "GPT-5.5", ALL_CODEX.slice(0, 4), "medium"),
 ];
 
+/** The bundled Mistral Vibe catalog and its levels. */
+const VIBE_MODELS = [
+  codexModel("mistral-large-4-0", "Mistral Large 4", ["low", "medium", "high"], "high"),
+  codexModel("mistral-5-flash", "Mistral 5 Flash", ["low", "high", "max"], "high"),
+];
+const VIBE_EFFORTS = [
+  { id: "low", label: "Low" },
+  { id: "medium", label: "Medium" },
+  { id: "high", label: "High" },
+  { id: "max", label: "Max" },
+];
+
 /** AIC-FR-SFMS: the levels offered for a record's selection. */
 function offeredAgenticEfforts(record: any, turnKind: string | null): string[] {
   const ladders = (record.models as any[])
@@ -4270,6 +4286,26 @@ const agentics = [
     modelsOrigin: "catalog",
     selectedModel: null,
     reasoningEfforts: CODEX_EFFORTS,
+    selectedEffort: null,
+    modelOverrides: {} as Record<string, string>,
+    effortOverrides: {} as Record<string, string>,
+    active: false,
+  },
+  {
+    vendor: "mistral_vibe",
+    displayName: "Mistral Vibe",
+    binaryPath: null,
+    pathOrigin: "unset",
+    keyState: "unset",
+    maskedHint: null,
+    keyRequired: true,
+    state: "unconfigured",
+    version: null,
+    verifiedAt: null,
+    models: VIBE_MODELS as any[],
+    modelsOrigin: "catalog",
+    selectedModel: null,
+    reasoningEfforts: VIBE_EFFORTS,
     selectedEffort: null,
     modelOverrides: {} as Record<string, string>,
     effortOverrides: {} as Record<string, string>,
@@ -4704,7 +4740,8 @@ let exportPreference: { format: string; folder: string } | null = null;
 // AUI-FR-IAAP: the agent surfaces the harness answers for, one per seeded comment.
 const agentSurfaces: Record<string, any> = {};
 function seededSurface(id: string): any {
-  const discussionId = id.replace(/^surf-/, "");
+  const diagrams = id.startsWith(DIAGRAM_SURFACE_PREFIX);
+  const discussionId = id.replace(diagrams ? DIAGRAM_SURFACE_PREFIX : /^surf-/, "");
   return {
     id,
     discussionId,
@@ -4714,7 +4751,7 @@ function seededSurface(id: string): any {
         : { kind: "draft", draftId: "d-1" },
     commentId: `${discussionId}-surf`,
     catalogId: "synthesis:a2ui/v1",
-    messages: [{ version: "1.0", createSurface: { surfaceId: id, catalogId: "synthesis:a2ui/v1", dataModel: { choice: [], note: "" }, components: [
+    messages: [{ version: "1.0", createSurface: { surfaceId: id, catalogId: "synthesis:a2ui/v1", dataModel: { choice: [], note: "" }, components: diagrams ? DIAGRAM_COMPONENTS : [
       { id: "root", component: "Column", children: ["intro", "icon", "q", "pick", "note", "tabs", "shot", "more", "send"] },
       { id: "q", component: "Text", text: "Which storage do you want for the cleanup log?" },
       {
@@ -9016,6 +9053,12 @@ const mockDockerImages: Array<Record<string, any>> = [
     graduationState: "image_name_missing",
   },
   {
+    vendor: "mistral_vibe", configuration: "unset", imageName: "", tag: null, imageReference: null,
+    dockerfile: null, dockerfileState: "absent", dockerfileProblem: null,
+    buildContext: null, buildContextState: "absent",
+    graduationState: "image_name_missing",
+  },
+  {
     vendor: "opencode", configuration: "unset", imageName: "", tag: null, imageReference: null,
     dockerfile: null, dockerfileState: "absent", dockerfileProblem: null,
     buildContext: null, buildContextState: "absent",
@@ -9432,6 +9475,7 @@ const mockAgentGroupSettings = { enabled: false, joinTimeoutSecs: 60 };
  * find is `detected`; any other is `user_supplied`, as `operations.rs` decides.
  */
 function mockDetectedCliPath(vendor: string): string {
+  if (vendor === "mistral_vibe") return "/Users/ana/.local/bin/vibe";
   return vendor === "codex" ? "/opt/homebrew/bin/codex" : "/opt/homebrew/bin/claude";
 }
 
@@ -9451,7 +9495,7 @@ function stageIntegrations() {
   return {
     work: stage("work"),
     review: stage("review"),
-    choosable: ["claude_code", "codex"],
+    choosable: ["claude_code", "codex", "mistral_vibe"],
     // AIC-FR-TYCZ / SET-FR-BUDZ: every protocol backend, with its suitability.
     backends: protocolStageChoices(),
   };
@@ -12900,10 +12944,11 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         // Codex's descriptor ships its catalog and its levels (AIC-FR-08,
         // AIC-FR-09), so a cleared Codex record keeps them.
         const codex = record.vendor === "codex";
-        record.models = codex ? (CODEX_MODELS as any[]) : [];
+        const vibe = record.vendor === "mistral_vibe";
+        record.models = codex ? (CODEX_MODELS as any[]) : vibe ? (VIBE_MODELS as any[]) : [];
         record.modelsOrigin = "catalog";
         record.selectedModel = null;
-        record.reasoningEfforts = codex ? CODEX_EFFORTS : [];
+        record.reasoningEfforts = codex ? CODEX_EFFORTS : vibe ? VIBE_EFFORTS : [];
         // AIC-FR-14: clear returns Codex to the login folder mode.
         if (codex) (record as Record<string, unknown>).codexAuthMode = "login_folder";
         record.selectedEffort = null;
@@ -13148,7 +13193,16 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         record.state = "verified";
         return record;
       }
-      if (record.keyRequired) {
+      if (record.vendor === "mistral_vibe") {
+        const key = typeof config.apiKey === "string" ? config.apiKey.trim() : null;
+        if (key === null && record.keyState !== "set") throw "token_missing";
+        if (key !== null) {
+          if (key === "" || /\s/.test(key)) throw "token_malformed";
+          record.keyState = "set";
+          record.maskedHint = key.length >= 8 ? key.slice(-4) : null;
+        }
+        record.version = "3.2.9";
+      } else if (record.keyRequired) {
         const token = typeof config.oauthToken === "string" ? config.oauthToken.trim() : null;
         if (token === null && record.keyState !== "set") throw "token_missing";
         if (token !== null && !/^sk-ant-oat01-[A-Za-z0-9-]+$/.test(token)) throw "token_malformed";

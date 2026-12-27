@@ -10,7 +10,16 @@ import { CALM_DIAGRAM_LABEL } from "../markdownCalm";
  * reads, and when the read fails, the fence shows its source as the static
  * block draws it, with the error under it (CAD-FR-ITUS).
  */
-export function CalmStatic({ source, children }: { source: string; children: ReactNode }) {
+export function CalmStatic({
+  source,
+  children,
+  controls,
+}: {
+  source: string;
+  children: ReactNode;
+  /** CMT-FR-CSMS: controls of the drawn diagram, in its top-right corner. */
+  controls?: ReactNode;
+}) {
   const { settled } = useCalmRead(source);
   if (settled?.state === "rendered") {
     return (
@@ -19,6 +28,7 @@ export function CalmStatic({ source, children }: { source: string; children: Rea
           <span className="mermaid-diagram calm-figure" role="img" aria-label={CALM_DIAGRAM_LABEL}>
             <CalmInline layout={settled.layout} />
           </span>
+          {controls && <span className="mermaid-controls">{controls}</span>}
         </span>
       </pre>
     );

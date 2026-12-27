@@ -94,7 +94,8 @@ fn agent_cli_needs_a_verified_vendor() {
     assert!(find(&kinds, TerminalKind::AgentCli, Some(CliVendor::CLAUDE_CODE)).available);
     let codex = find(&kinds, TerminalKind::AgentCli, Some(CliVendor::CODEX));
     assert_eq!(codex.reason, Some(UnavailableReason::VendorUnverified));
-    assert_eq!(kinds.len(), 6);
+    let clis = crate::tools::agent_exec::cli_agents::known().count();
+    assert_eq!(kinds.len(), clis + 3, "each CLI beside the three shells");
 }
 
 fn worktree(path: &str, active: bool) -> WorktreeFact {

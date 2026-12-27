@@ -136,6 +136,7 @@ export function QuestionCard({
           body={card.text}
           agentRoster={roster}
           className="dds-question__ask-body"
+          diagrams
         />
       </div>
 

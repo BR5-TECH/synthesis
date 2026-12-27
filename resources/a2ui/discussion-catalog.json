@@ -5,7 +5,7 @@
   "protocolVersion": "1.0",
   "title": "Synthesis discussion catalog",
   "basedOn": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
-  "instructions": "Load the `a2ui` skill with `load_skill` before you compose a panel: it has the rules and examples. The essentials: `components` is a flat list; each component has a unique `id` and a `component` type, and exactly one has the id `root`. A container names its children by id. Bind a value with {\"@path\": \"/pointer\"} and give start values in `data_model`. Text is Markdown. An image, video, or audio `url` is an https address, `project:<path>`, or `attachment:<digest>`. For a common case use one card as `root`: ChoiceCard for a question with options, ConfirmCard for a yes or no decision, ComparisonCard for options against criteria, ChecklistCard for a set of items to keep. Example: [{\"id\":\"root\",\"component\":\"ConfirmCard\",\"title\":\"Apply the migration?\",\"confirm\":{\"label\":\"Apply\",\"name\":\"apply\"},\"decline\":{\"label\":\"Not now\",\"name\":\"skip\"}}]",
+  "instructions": "Load the `a2ui` skill with `load_skill` before you compose a panel: it has the rules and examples. The essentials: `components` is a flat list; each component has a unique `id` and a `component` type, and exactly one has the id `root`. A container names its children by id. Bind a value with {\"@path\": \"/pointer\"} and give start values in `data_model`. Text is Markdown. An image, video, or audio `url` is an https address, `project:<path>`, or `attachment:<digest>`. A `Diagram` holds the source of one Mermaid or CALM diagram, with no fence. For a common case use one card as `root`: ChoiceCard for a question with options, ConfirmCard for a yes or no decision, ComparisonCard for options against criteria, ChecklistCard for a set of items to keep. Example: [{\"id\":\"root\",\"component\":\"ConfirmCard\",\"title\":\"Apply the migration?\",\"confirm\":{\"label\":\"Apply\",\"name\":\"apply\"},\"decline\":{\"label\":\"Not now\",\"name\":\"skip\"}}]",
   "components": {
     "Text": {
       "type": "object",
@@ -838,6 +838,36 @@
         "component",
         "columns",
         "rows"
+      ]
+    },
+    "Diagram": {
+      "type": "object",
+      "description": "A diagram that the application draws. source is the literal Mermaid or CALM source, with no code fence.",
+      "properties": {
+        "component": {
+          "const": "Diagram"
+        },
+        "weight": {
+          "$ref": "#/$defs/Weight"
+        },
+        "kind": {
+          "enum": [
+            "mermaid",
+            "calm"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "caption": {
+          "$ref": "#/$defs/DynamicString"
+        }
+      },
+      "required": [
+        "component",
+        "kind",
+        "source"
       ]
     },
     "ChoiceCard": {
@@ -2148,6 +2178,9 @@
         },
         {
           "$ref": "#/components/Table"
+        },
+        {
+          "$ref": "#/components/Diagram"
         },
         {
           "$ref": "#/components/ChoiceCard"

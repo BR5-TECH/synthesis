@@ -93,6 +93,7 @@ fn the_roadmap_skill_names_its_references_and_each_exists() {
 #[test]
 fn the_a2ui_skill_names_its_references_and_its_examples_are_valid() {
     let skill = builtin_skill_file("a2ui", "SKILL.md").expect("SKILL.md");
+    assert!(skill.contains("`Diagram`"), "a diagram can go in a panel");
     assert!(skill.contains("name: a2ui"));
     assert!(skill.contains("`show_surface`"));
     let mut named: Vec<&str> = skill
@@ -154,7 +155,7 @@ fn the_a2ui_skill_names_the_media_sources_and_the_whole_catalog() {
     let cards = crate::agent_surfaces::validate::CARD_COMPONENTS;
     let basic: Vec<&str> =
         catalog.component_names().into_iter().filter(|n| !cards.contains(n)).collect();
-    assert!(basic.len() >= 19, "the basic components and the table: {basic:?}");
+    assert!(basic.len() >= 20, "the basic components, the table, and the diagram: {basic:?}");
     for component in basic {
         assert!(names(component), "component {component}");
     }
@@ -166,10 +167,13 @@ fn the_a2ui_skill_names_the_media_sources_and_the_whole_catalog() {
 }
 
 // DSL-FR-VTMI: the `mermaid` skill names one reference file per diagram type,
-// and every file it names is embedded and holds at least one diagram.
+// and every file it names is embedded and holds at least one diagram. Each
+// diagram passes the check of a source that an agent writes (AUI-FR-XOVH).
 #[test]
 fn the_mermaid_skill_names_a_reference_for_each_diagram_type_and_each_exists() {
     let skill = builtin_skill_file("mermaid", "SKILL.md").expect("SKILL.md");
+    assert!(skill.contains("**In a reply of a conversation**"));
+    assert!(skill.contains("`Diagram`"), "a diagram can go in a panel");
     let named: Vec<&str> = skill
         .split('`')
         .skip(1)
@@ -187,6 +191,10 @@ fn the_mermaid_skill_names_a_reference_for_each_diagram_type_and_each_exists() {
     for file in &named {
         let text = builtin_skill_file("mermaid", file).unwrap_or_else(|| panic!("{file} missing"));
         assert!(text.contains("```mermaid"), "{file} holds no complete diagram");
+        for block in text.split("```mermaid\n").skip(1) {
+            let source = block.split("\n```").next().expect("a closed fence");
+            assert_eq!(crate::diagram_source::check_source(source), Ok(()), "{file}: {source}");
+        }
     }
     // The diagram types Mermaid 12.2.0 registers, by their declaration. A
     // type is covered when some reference file declares it.
@@ -274,6 +282,8 @@ fn the_calm_skill_names_a_reference_for_each_concept_and_each_example_is_a_docum
     }
 
     let skill = builtin_skill_file("calm", "SKILL.md").expect("SKILL.md");
+    assert!(skill.contains("**In a reply of a conversation**"));
+    assert!(skill.contains("`Diagram`"), "a diagram can go in a panel");
     let named: Vec<&str> = skill
         .split('`')
         .skip(1)
@@ -316,6 +326,7 @@ fn the_calm_skill_names_a_reference_for_each_concept_and_each_example_is_a_docum
                 Some("https://calm.finos.org/release/1.3/meta/calm.json"),
                 "{file} example {index} does not declare the CALM 1.3 schema",
             );
+            assert_eq!(crate::diagram_source::check_calm(block, true), Ok(()), "{file} {index}");
         }
     }
 }

@@ -36,7 +36,7 @@ Protocol agent settings is where the author adds, verifies, and shapes the proto
 
 ```
 ┌─ Global settings ──────────────────────────────────────────────────────────┐
-│ Agentic AI          │  ┌─ Claude Code ─┬ Codex ─┬ OpenCode ───────────────┐ │
+│ Agentic AI          │  ┌─ Claude Code ─┬ Codex ─┬ Mistral Vibe ─┬ OpenCode ┐ │
 │                     │  │  …                                              │ │
 │                     │  └─────────────────────────────────────────────────┘ │
 │                     │                                                      │

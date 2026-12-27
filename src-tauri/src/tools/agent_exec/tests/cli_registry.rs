@@ -118,7 +118,7 @@ fn a_cli_adapter_names_no_place() {
 #[test]
 fn the_frontend_list_holds_the_facts_of_the_registry() {
     let ids: Vec<_> = known().map(|facts| facts.id).collect();
-    assert_eq!(ids, ["claude_code", "codex", "opencode"]);
+    assert_eq!(ids, ["claude_code", "codex", "mistral_vibe", "opencode"]);
     let frontend = include_str!("../../../../../src/cliVendors.ts");
     let rows: Vec<_> =
         frontend.lines().map(str::trim).filter(|line| line.starts_with("{ id: ")).collect();
@@ -233,5 +233,5 @@ fn a_cli_with_no_abilities_is_a_whole_adapter() {
     );
     assert_eq!(execution.response.expect("an answer").summary, "done");
     assert_eq!(execution.session, None);
-    assert_eq!(cli.reported_usage(answer), None);
+    assert_eq!(cli.reported_usage(answer, None), None);
 }

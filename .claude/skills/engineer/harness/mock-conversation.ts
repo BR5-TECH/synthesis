@@ -19,6 +19,7 @@
  *   time between two pieces in ms, `?talkLive=300`.
  * - `?talkFails` refuses to open the conversation one time.
  */
+import { diagramComments } from "./mock-diagrams";
 import { NOT_HANDLED } from "./mock-github-polling";
 import { intakeDecisions } from "./mock-intake";
 
@@ -166,6 +167,7 @@ function seed(): any[] {
           }),
         ]
       : []),
+    ...(flag("diagrams") ? diagramComments("factory-floor-1", GERALD, before(last)) : []),
   ];
 }
 

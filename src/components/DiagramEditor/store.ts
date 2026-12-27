@@ -13,6 +13,9 @@
  * each window has its own store: the main window and the Settings window never
  * share an overlay (EDT-FR-TOVY).
  *
+ * A diagram of a conversation has no fence and no review, so its viewer has a
+ * request of its own (EDT-FR-VKHL).
+ *
  * The store also relays what happens to an editing surface — each new state,
  * and its end — to the overlay that watches it, because a whole-document undo,
  * a reload, or a reset can remove the fence (EDT-FR-SHYX) with no event the
@@ -99,6 +102,7 @@ function openOverlay(
   focusReturn = null;
   // EDT-FR-TOVY: the comparison pop-up is a diagram overlay too.
   closeComparison("other-overlay");
+  closeDiagramSource("other-overlay");
   // EDT-FR-TOVY: opening closes every other overlay of the main window. That
   // also closes a diagram overlay that is open on another fence.
   opening?.();
@@ -135,6 +139,7 @@ export function closeDiagramEditor(reason: CloseReason): void {
   // EDT-FR-TOVY, EDT-FR-PQAS: the window closes the comparison pop-up with the
   // other diagram overlays.
   closeComparison(reason);
+  closeDiagramSource(reason);
   closeDiagramRequest(reason);
 }
 
@@ -323,6 +328,7 @@ export function openComparison(
 ): void {
   comparison = null;
   comparisonHeld = false;
+  closeDiagramSource("other-overlay");
   closeDiagramRequest("other-overlay");
   opening?.();
   comparison = { id: nextId++, mode, owner, openedState, opener, fallback, content };
@@ -353,6 +359,64 @@ export function closeComparisonOf(owner: string, reason: CloseReason): void {
   if (comparison?.owner === owner) closeComparison(reason);
 }
 
+/** EDT-FR-VKHL: the diagram of a conversation that the viewer shows. */
+export interface DiagramSourceRequest {
+  /** A new number for each opening, so each opening starts fresh. */
+  id: number;
+  kind: DiagramKind;
+  source: string;
+  /**
+   * The figure of the diagram. Its View button can be drawn again while the
+   * viewer is open, when the theme changes, so the figure finds it on the close.
+   */
+  figure: HTMLElement | null;
+  /** GPR-FR-ILUL: opens the host again that the viewer took the place of. */
+  reopen: (() => void) | null;
+}
+
+let sourceRequest: DiagramSourceRequest | null = null;
+const sourceListeners = new Set<Listener>();
+
+function emitSource(): void {
+  for (const listener of [...sourceListeners]) listener();
+}
+
+export function subscribeDiagramSource(listener: Listener): () => void {
+  sourceListeners.add(listener);
+  return () => {
+    sourceListeners.delete(listener);
+  };
+}
+
+export function diagramSourceRequest(): DiagramSourceRequest | null {
+  return sourceRequest;
+}
+
+/** EDT-FR-VKHL: open the viewer on a source that has no fence in an editor. */
+export function openDiagramSource(
+  kind: DiagramKind,
+  source: string,
+  figure: HTMLElement | null,
+  reopen: (() => void) | null = null,
+): void {
+  focusReturn = null;
+  closeComparison("other-overlay");
+  closeDiagramRequest("other-overlay");
+  // EDT-FR-TOVY, SNV-FR-56: opening closes every other overlay of the window.
+  opening?.();
+  sourceRequest = { id: nextId++, kind, source, figure, reopen };
+  logInfo(["frontend"], "conversation diagram viewer opened", { kind });
+  emitSource();
+}
+
+/** EDT-FR-VKHL: close that viewer. */
+export function closeDiagramSource(reason: CloseReason): void {
+  if (!sourceRequest) return;
+  sourceRequest = null;
+  logInfo(["frontend"], "conversation diagram viewer closed", { reason });
+  emitSource();
+}
+
 /** Test seam: forgets the request, the listeners, and the window rule. */
 export function resetDiagramEditorForTest(): void {
   request = null;
@@ -362,5 +426,7 @@ export function resetDiagramEditorForTest(): void {
   nextId = 1;
   comparison = null;
   comparisonListeners.clear();
+  sourceRequest = null;
+  sourceListeners.clear();
   comparisonHeld = false;
 }

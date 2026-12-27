@@ -1,25 +1,30 @@
-//! AVI-FR-01 … AVI-FR-17 — what the two vendor Dockerfiles must say.
+//! AVI-FR-01 … AVI-FR-17 — what the vendor Dockerfiles must say.
 
 use super::*;
 
-/// AVI-FR-01, AVI-FR-05 — two images, one per executable vendor, each from one base.
+/// AVI-FR-01, AVI-FR-05 — one image per executable vendor, each from one base.
 #[test]
-fn two_images_exist_each_from_one_base() {
+fn each_vendor_has_an_image_from_one_base() {
     for (vendor, dockerfile) in dockerfiles() {
         let all = directives(dockerfile);
         let from = all.iter().filter(|line| line.starts_with("FROM ")).count();
         assert_eq!(from, 1, "{vendor} must build from exactly one base");
     }
-    // The two are distinct definitions, not one file referenced twice.
-    assert_ne!(CLAUDE_DOCKERFILE, CODEX_DOCKERFILE);
+    // Each is a definition of its own, not one file referenced twice.
+    let distinct: std::collections::BTreeSet<_> = dockerfiles().map(|(_, file)| file).into();
+    assert_eq!(distinct.len(), dockerfiles().len());
+    let vendors = crate::tools::agent_exec::cli_agents::runnable();
+    assert!(vendors
+        .map(|facts| facts.id.replace('_', "-"))
+        .eq(dockerfiles().map(|(id, _)| id.to_string())));
 }
 
-/// AVI-FR-DHCF — both images build from Debian 13 (trixie). Its glibc is new
+/// AVI-FR-DHCF — all images build from Debian 13 (trixie). Its glibc is new
 /// enough for the prebuilt ONNX Runtime that `ort-sys` links. The exact base is
 /// the choice of the Dockerfile's author (AVI-FR-QWVT), and the glibc version
 /// is a fact of the built image, so `verify.sh` asks it.
 #[test]
-fn both_images_build_from_a_trixie_base() {
+fn all_images_build_from_a_trixie_base() {
     let bases: Vec<String> = dockerfiles()
         .iter()
         .map(|(vendor, dockerfile)| {
@@ -85,15 +90,26 @@ fn npm_packages(dockerfile: &str) -> Vec<String> {
     packages
 }
 
-/// AVI-FR-06, AVI-FR-QWVT — each image installs its own vendor's package and not the
-/// other's. The version is the choice of the Dockerfile's author, so this test
+/// AVI-FR-06, AVI-FR-QWVT, AVI-FR-GAJP — each image installs its own vendor's package and
+/// no other one. The version is the choice of the Dockerfile's author, so this test
 /// does not read it.
 #[test]
 fn each_image_installs_its_own_vendor_cli() {
-    assert!(CLAUDE_DOCKERFILE.contains("@anthropic-ai/claude-code"));
-    assert!(!CLAUDE_DOCKERFILE.contains("@openai/codex"));
-    assert!(CODEX_DOCKERFILE.contains("@openai/codex"));
-    assert!(!CODEX_DOCKERFILE.contains("@anthropic-ai/claude-code"));
+    let packages = [
+        ("claude-code", "@anthropic-ai/claude-code"),
+        ("codex", "@openai/codex"),
+        ("mistral-vibe", "/opt/vibe/bin/pip install --no-cache-dir \"mistral-vibe=="),
+    ];
+    for (vendor, dockerfile) in dockerfiles() {
+        for (owner, package) in packages {
+            assert_eq!(dockerfile.contains(package), owner == vendor, "{vendor}: {package}");
+        }
+    }
+    // Both programs of Mistral Vibe are on the path, for whatever UID a launch has.
+    assert!(VIBE_DOCKERFILE.contains("chmod -R a+rX /opt/vibe"));
+    assert!(
+        VIBE_DOCKERFILE.contains("ln -s /opt/vibe/bin/vibe /opt/vibe/bin/vibe-acp /usr/local/bin/")
+    );
 }
 
 /// One Dockerfile word, stripped of everything that is punctuation around it

@@ -12,15 +12,13 @@
 //! task uat:mistral-vibe
 //! ```
 
+use super::mistral_vibe::Desk;
 use super::*;
 use crate::docker::{DockerBackendConfig, DockerBackendMode, DockerBackendSeams, DockerEndpoint};
-use crate::graduation::GraduationEscalationQuestion;
 use crate::isolation::{IsolationMode, IsolationRecord};
-use crate::tools::author_tools::{
-    AuthorDesk, AuthorMessage, DecisionsView, EscalationEnd, EscalationWait, FollowUpArgs,
-    NoteLevel, WaitClock,
-};
+use crate::tools::author_tools::AuthorDesk;
 
+const API_KEY: &str = "mistral-FAKE-TEST-KEY-0000";
 const IMAGE: &str = "synthesis-uat-mistral-vibe:local";
 const AGENT_DOCKERFILE: &str =
     include_str!("../../../../../docker/agent-images/mistral-vibe/Dockerfile");
@@ -74,63 +72,6 @@ impl VendorImageSource for OneImage {
     }
 }
 
-/// A desk that keeps what reached it. Its question wait ends at once.
-#[derive(Default)]
-struct Desk {
-    limit: StdMutex<Option<Duration>>,
-    asked: StdMutex<Vec<String>>,
-    noted: StdMutex<Vec<String>>,
-    clock: WaitClock,
-}
-
-impl AuthorDesk for Desk {
-    fn question_wait(&self) -> Duration {
-        Duration::from_secs(1800)
-    }
-
-    fn limit_question_wait(&self, longest: Duration) {
-        *self.limit.lock().unwrap() = Some(longest);
-    }
-
-    fn escalate(
-        &self,
-        reason: String,
-        _questions: Vec<GraduationEscalationQuestion>,
-    ) -> Result<EscalationWait, String> {
-        self.asked.lock().unwrap().push(reason);
-        Ok(Box::pin(async { EscalationEnd::WaitEnded }))
-    }
-
-    fn read_decisions(&self) -> Option<DecisionsView> {
-        Some(DecisionsView::default())
-    }
-
-    fn notify(&self, _level: NoteLevel, text: String) -> Result<String, String> {
-        self.noted.lock().unwrap().push(text);
-        Ok("n1".into())
-    }
-
-    fn propose_follow_up(&self, _follow_up: FollowUpArgs) -> Result<String, String> {
-        Ok("f1".into())
-    }
-
-    fn read_messages(&self) -> Vec<AuthorMessage> {
-        Vec::new()
-    }
-
-    fn messages_waiting(&self) -> usize {
-        0
-    }
-
-    fn refused(&self, tool: &str) {
-        panic!("{tool} was refused");
-    }
-
-    fn clock(&self) -> &WaitClock {
-        &self.clock
-    }
-}
-
 /// A step in which the agent calls served tools from `run_typescript`.
 fn served(body: &str) -> serde_json::Value {
     let code = format!("async function main() {{ {body} }}");
@@ -148,7 +89,7 @@ fn mistral_vibe_uat() {
         "mistral_vibe",
         Some(VerifyConfig {
             path: Some("/usr/bin/vibe".into()),
-            api_key: Some("mistral-FAKE-TEST-KEY-0000".into()),
+            api_key: Some(API_KEY.into()),
             ..Default::default()
         }),
     );
@@ -183,12 +124,15 @@ fn mistral_vibe_uat() {
     let executor = AgentCliExecutor::default().with_session_state_root(harness.sessions_root());
     let context = LaunchContext { images: &OneImage, ..harness.context() };
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("runtime");
-    let turn = |script: serde_json::Value, resume: Option<SessionRef>| {
+    let launch = |script: serde_json::Value, resume: Option<SessionRef>, holds: bool| {
         std::fs::write(uat.join("script.json"), script.to_string()).unwrap();
         let _ = std::fs::remove_file(uat.join("seen.jsonl"));
         let mut task = task("Do the work.");
         (task.resume, task.execution.timeout_ms) = (resume, 240_000);
-        let (desk, activity) = (Arc::new(Desk::default()), Arc::new(CollectedActivity::default()));
+        let (desk, activity) = (
+            Arc::new(Desk { holds, ..Default::default() }),
+            Arc::new(CollectedActivity::default()),
+        );
         let execution = rt
             .block_on(executor.execute_resolved(
                 &Silent,
@@ -210,14 +154,18 @@ fn mistral_vibe_uat() {
                 },
             ))
             .expect("the turn launches");
-        let stderr = String::from_utf8_lossy(&execution.stderr.bytes).into_owned();
-        assert_eq!(execution.process_outcome, ProcessOutcome::Completed, "{stderr}");
         let seen: Vec<serde_json::Value> = std::fs::read_to_string(uat.join("seen.jsonl"))
-            .unwrap()
+            .unwrap_or_default()
             .lines()
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
         (execution, desk, activity, seen)
+    };
+    let turn = |script, resume, holds| {
+        let ended = launch(script, resume, holds);
+        let stderr = String::from_utf8_lossy(&ended.0.stderr.bytes).into_owned();
+        assert_eq!(ended.0.process_outcome, ProcessOutcome::Completed, "{stderr}");
+        ended
     };
 
     let answer = json!({ "text": envelope_json("success") });
@@ -229,10 +177,12 @@ fn mistral_vibe_uat() {
         served(r#"return await tools.mcp_synthesis.escalate_to_user({ reason: "Two ways.", questions: [{ question: "Which?" }] });"#),
         answer,
     ]);
-    let (execution, desk, activity, seen) = turn(first, None);
+    let (execution, desk, activity, seen) = turn(first, None, false);
     assert_eq!(std::fs::read_to_string(harness.workspace().join("made.txt")).unwrap(), "made\n");
     // MVC-FR-WASU, MVC-FR-YDOA, MVC-FR-ABEA: the model, the level, and the AGENTS.md reach the API.
-    assert!(seen.iter().all(|request| request["authorized"] == true));
+    // MVC-FR-UFRT: the key of the vault is the one that the API gets.
+    let bearer = json!(format!("Bearer {API_KEY}"));
+    assert!(seen.iter().all(|request| request["authorization"] == bearer));
     assert_eq!(
         (&seen[0]["model"], &seen[0]["reasoning_effort"]),
         (&json!("mistral-5-flash"), &json!("max"))
@@ -244,7 +194,7 @@ fn mistral_vibe_uat() {
     assert!(activity.rendered().contains("Make the file"));
     assert_eq!(*desk.noted.lock().unwrap(), ["A note."]);
     assert_eq!(*desk.asked.lock().unwrap(), ["Two ways."]);
-    assert_eq!(*desk.limit.lock().unwrap(), Some(Duration::from_secs(45)), "EAC-FR-OPPF");
+    assert_eq!(desk.question_wait(), Duration::from_secs(45), "EAC-FR-OPPF");
     let told = seen.last().unwrap()["messages"].to_string();
     assert!(told.contains("The author has not answered yet"), "the agent knows to stop: {told}");
     // MVC-FR-PKER, EAC-FR-DMFI: five model calls, and no report is left.
@@ -254,9 +204,40 @@ fn mistral_vibe_uat() {
     assert_eq!(std::fs::read_dir(reports).unwrap().count(), 0);
 
     let session = execution.session.expect("a session");
-    let (resumed, _, _, seen) = turn(json!([answer]), Some(session.clone()));
+    let (resumed, _, _, seen) = turn(json!([answer]), Some(session.clone()), false);
     assert_eq!(resumed.session.expect("a session").session_id, session.session_id);
     assert!(!resumed.resume_unavailable);
     assert!(seen[0]["messages"].to_string().contains("echo made > made.txt"), "it still knows");
     assert_eq!(seen[0]["model"], "mistral-5-flash", "the session keeps its model");
+
+    // MVC-FR-IDBL, EAC-FR-PAFB: a call that the application holds gets its answer before the CLI
+    // cancels it.
+    let slow = json!([
+        served(
+            r#"return await tools.mcp_synthesis.escalate_to_user({ reason: "Two ways.", questions: [{ question: "Which?" }] });"#
+        ),
+        answer,
+    ]);
+    let (_, _, _, seen) = turn(slow, None, true);
+    let told = seen.last().unwrap()["messages"].to_string();
+    assert!(told.contains("The application continues it"), "{told}");
+    assert!(!told.contains("time budget"), "{told}");
+
+    // MVC-FR-VMEF, MVC-FR-FSXY: a session that is not there starts no other one, and says so.
+    let lost = SessionRef {
+        session_id: Some("99999999-1111-4111-8111-111111111111".into()),
+        continuation_token: None,
+        vendor: None,
+    };
+    let (failed, _, _, seen) = launch(json!([answer]), Some(lost), false);
+    assert_eq!((failed.process_outcome, failed.exit_code), (ProcessOutcome::NonZeroExit, Some(1)));
+    assert!(failed.stdout.bytes.is_empty() && seen.is_empty());
+    assert!(failed.vendor_failure.expect("why").starts_with("Session not found"));
+
+    // MVC-FR-IFLN: the key is in no file of the state folder.
+    let found = std::process::Command::new("grep")
+        .args(["-r", "-l", API_KEY, &harness.session_state_dir("mistral_vibe")])
+        .output()
+        .expect("grep runs");
+    assert_eq!(String::from_utf8_lossy(&found.stdout), "");
 }

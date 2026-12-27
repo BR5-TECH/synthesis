@@ -660,6 +660,7 @@ fn harness_verified_with(vendor: &str, config: Option<VerifyConfig>) -> Harness 
     let config = config.unwrap_or_else(|| VerifyConfig {
         path: Some(binary.to_string()),
         oauth_token: (vendor == "claude_code").then(|| SAMPLE_TOKEN.to_string()),
+        api_key: (vendor == "mistral_vibe").then(|| mistral_vibe::API_KEY.to_string()),
         ..Default::default()
     });
     verify_integration_impl(&store, &ai, vendor, &config).expect("vendor verifies");

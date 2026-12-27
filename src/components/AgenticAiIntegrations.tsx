@@ -741,7 +741,9 @@ export function AgenticAiIntegrations() {
                   ? "Point Synthesis at its binary, give it an OAuth token or a gateway, and verify to use this integration."
                   : codex
                     ? "Point Synthesis at its binary, use the login folder or give it an access token, and verify to use this integration."
-                    : "Point Synthesis at its binary and verify it to use this integration."}
+                    : apiKeyRow
+                      ? "Point Synthesis at its binary, give it an API key, and verify to use this integration."
+                      : "Point Synthesis at its binary and verify it to use this integration."}
               </div>
             )}
           </fieldset>

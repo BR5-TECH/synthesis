@@ -283,7 +283,8 @@ fn extract(context: &ExtractContext<'_>) -> Result<Extracted, EnvelopeInvalid> {
         }
         // MVC-FR-JSBD: an entry of another session is not the answer of this one.
         if session == session_id {
-            answer = agent_message(&entry).or(answer);
+            // An empty message says nothing, so it does not hide the answer.
+            answer = agent_message(&entry).filter(|text| !text.trim().is_empty()).or(answer);
         }
     }
     // MVC-FR-IWES.

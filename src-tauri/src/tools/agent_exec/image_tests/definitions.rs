@@ -105,6 +105,11 @@ fn each_image_installs_its_own_vendor_cli() {
             assert_eq!(dockerfile.contains(package), owner == vendor, "{vendor}: {package}");
         }
     }
+    // Both programs of Mistral Vibe are on the path, for whatever UID a launch has.
+    assert!(VIBE_DOCKERFILE.contains("chmod -R a+rX /opt/vibe"));
+    assert!(
+        VIBE_DOCKERFILE.contains("ln -s /opt/vibe/bin/vibe /opt/vibe/bin/vibe-acp /usr/local/bin/")
+    );
 }
 
 /// One Dockerfile word, stripped of everything that is punctuation around it

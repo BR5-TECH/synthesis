@@ -42,8 +42,9 @@ export function MistralVibeKeyRow({
       validation={accessTokenValidation(draft.apiKey, "API key")}
       source={
         <>
-          Make one on the{" "}
+          Make a new key on the{" "}
           <a
+            className="settings-note-link"
             href={MISTRAL_KEY_PAGE}
             onClick={(e) => {
               e.preventDefault();
@@ -54,7 +55,10 @@ export function MistralVibeKeyRow({
           >
             extensions page of your Mistral account
           </a>
-          .{failed && ` The page did not open. Go to ${MISTRAL_KEY_PAGE}.`}
+          .{" "}
+          <span role="status">
+            {failed && `The page did not open. Go to ${MISTRAL_KEY_PAGE}.`}
+          </span>
         </>
       }
       onChange={(apiKey) => onEdit({ apiKey })}

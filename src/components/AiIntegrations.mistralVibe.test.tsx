@@ -93,7 +93,8 @@ describe("the Mistral Vibe tab", () => {
     expect(verify).toBeDisabled();
 
     await user.clear(field);
-    await user.type(field, `  ${API_KEY}  `);
+    await user.click(field);
+    await user.paste(`  ${API_KEY}  `);
     expect(panel.getByTestId("agentic-status")).toHaveTextContent(/Not verified/);
     await user.click(verify);
     await waitFor(() =>
@@ -129,8 +130,6 @@ describe("the Mistral Vibe tab", () => {
     const page = "https://chat.mistral.ai/code/extensions";
     await user.click(panel.getByRole("link", { name: /extensions page/ }));
     expect(openUrlMock).toHaveBeenCalledWith(page);
-    await waitFor(() =>
-      expect(panel.getByTestId("agentic-api-key-note")).toHaveTextContent(`Go to ${page}`),
-    );
+    await waitFor(() => expect(panel.getByRole("status")).toHaveTextContent(`Go to ${page}`));
   });
 });

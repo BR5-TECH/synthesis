@@ -277,7 +277,7 @@ mod tests {
     #[test]
     fn the_longest_wait_ends_before_the_longest_call() {
         use std::time::Duration;
-        assert_eq!(longest_wait(60_000), Duration::from_secs(45));
+        assert_eq!(longest_wait(20_000), Duration::from_secs(5));
         assert_eq!(longest_wait(5_000), Duration::ZERO);
     }
 

@@ -40,7 +40,7 @@ class Api(BaseHTTPRequestHandler):
             number = TAKEN[0]
             with open(os.environ["SEEN"], "a") as seen:
                 kept = {key: body.get(key) for key in ("model", "reasoning_effort", "messages")}
-                kept["authorized"] = self.headers.get("authorization", "") != ""
+                kept["authorization"] = self.headers.get("authorization")
                 seen.write(json.dumps(kept) + "\n")
         delta = {"role": "assistant", "content": step.get("text", "")}
         calls = step.get("calls", [])

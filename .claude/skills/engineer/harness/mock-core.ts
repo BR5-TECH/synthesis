@@ -9486,7 +9486,7 @@ function stageIntegrations() {
   return {
     work: stage("work"),
     review: stage("review"),
-    choosable: ["claude_code", "codex"],
+    choosable: ["claude_code", "codex", "mistral_vibe"],
     // AIC-FR-TYCZ / SET-FR-BUDZ: every protocol backend, with its suitability.
     backends: protocolStageChoices(),
   };

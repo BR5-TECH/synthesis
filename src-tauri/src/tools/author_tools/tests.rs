@@ -11,6 +11,8 @@ use super::*;
 struct FakeDesk {
     end: Mutex<Option<EscalationEnd>>,
     refuse: Option<String>,
+    /// The wait of a question never ends.
+    holds: bool,
     escalated: Mutex<Vec<(String, Vec<GraduationEscalationQuestion>)>>,
     refused: Mutex<Vec<String>>,
     decisions: Option<DecisionsView>,
@@ -25,6 +27,7 @@ impl FakeDesk {
         FakeDesk {
             end: Mutex::new(Some(end)),
             refuse: None,
+            holds: false,
             escalated: Mutex::new(Vec::new()),
             refused: Mutex::new(Vec::new()),
             decisions: Some(DecisionsView::default()),
@@ -52,6 +55,9 @@ impl AuthorDesk for FakeDesk {
             return Err(refusal.clone());
         }
         self.escalated.lock().unwrap().push((reason, questions));
+        if self.holds {
+            return Ok(Box::pin(std::future::pending()));
+        }
         let end = self.end.lock().unwrap().take().unwrap_or(EscalationEnd::TurnEnded);
         Ok(Box::pin(async move { end }))
     }
@@ -592,31 +598,25 @@ fn a_waiting_answer_counts_the_messages_at_its_end() {
     assert_eq!(data[MESSAGES_WAITING_FIELD], 1);
 }
 
-// EAC-FR-PAFB: a CLI that cancels a slow call gets an answer before it does, the
-// work of the call goes on, and a CLI without a limit waits.
+// EAC-FR-PAFB: a CLI that cancels a slow call gets the fixed answer 5 seconds before
+// it does, and a CLI without a limit waits.
 #[tokio::test(start_paused = true)]
 async fn a_slow_call_is_answered_before_the_cli_cancels_it() {
-    let slow = |longest: Option<u64>, ended: Arc<Mutex<bool>>| {
-        let work = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_secs(300)).await;
-            *ended.lock().unwrap() = true;
-        });
-        let wait: WaitingAnswer = Box::pin(async move {
-            work.await.expect("the work ends");
-            ToolAnswer::Data(json!({ "done": true }))
-        });
-        within(wait, longest.map(Duration::from_secs))
-    };
-    let started = tokio::time::Instant::now();
-    let ended = Arc::new(Mutex::new(false));
-    let ToolAnswer::Refused(text) = slow(Some(60), ended.clone()).await else {
-        panic!("the call is answered early")
-    };
-    assert_eq!(started.elapsed().as_secs(), 55);
-    assert!(text.contains("continues it") && text.contains("get_pull_request"), "{text}");
-    tokio::time::sleep(Duration::from_secs(250)).await;
-    assert!(*ended.lock().unwrap(), "the work went on");
-
-    let answer = slow(None, ended).await;
-    assert!(matches!(answer, ToolAnswer::Data(_)), "no limit, so the whole answer");
+    for (longest, expected) in [(Some(60), Some(55)), (None, None)] {
+        let mut desk = FakeDesk::ending(EscalationEnd::WaitEnded);
+        desk.holds = true;
+        let mut tools = tools(Some(Arc::new(desk)));
+        tools.longest_call = longest.map(Duration::from_secs);
+        let Some(ToolCall::Waiting(wait)) = tools.call(ESCALATE_TOOL, question_args()) else {
+            panic!("the call waits")
+        };
+        let started = Instant::now();
+        let answer = tokio::time::timeout(Duration::from_secs(3600), wait).await.ok();
+        assert_eq!(answer.is_some().then(|| started.elapsed().as_secs()), expected);
+        if let Some(answer) = answer {
+            assert!(
+                matches!(answer, ToolAnswer::Refused(text) if text == "This work takes longer than your tool can wait. The application continues it and completes it. Do not repeat the call at once. Read the state first: for a pull request, with get_pull_request.")
+            );
+        }
+    }
 }

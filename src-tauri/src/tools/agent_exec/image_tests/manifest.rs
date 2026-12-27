@@ -1,6 +1,7 @@
 //! AVI-FR-05 … AVI-FR-15 — the manifest, the README, the verify command, and image addressing.
 
 use super::*;
+use crate::tools::agent_exec::cli_agents::runnable;
 use crate::tools::agent_exec::tests::cli_registry::code_under;
 
 /// AVI-FR-07 — the manifest is the only place the repository names an image
@@ -10,13 +11,14 @@ fn no_image_identity_is_named_outside_the_manifest() {
     let skip = ["tools/agent_exec/descriptor.rs"];
     let roots = ["tools/agent_exec.rs", "tools/agent_exec", "implementation_agents"];
     let files: Vec<_> = roots.iter().flat_map(|root| code_under(root, &skip)).collect();
-    let versions = ["claude_code", "codex", "mistral_vibe"]
-        .map(|vendor| &descriptor::manifest_entry(vendor).expect("entry").cli_version);
+    let versions: Vec<_> = runnable()
+        .map(|facts| &descriptor::manifest_entry(facts.id).expect("entry").cli_version)
+        .collect();
     for (name, source) in &files {
         // A dev container Feature is no image.
         let images = source.replace("ghcr.io/anthropics/devcontainer-features/", "");
         assert!(!images.contains("ghcr.io/"), "{name} names an image registry");
-        for version in versions {
+        for version in &versions {
             assert!(!source.contains(version.as_str()), "{name} hardcodes the version {version}");
         }
         // The VM store addresses each image by the digest that Docker reports.
@@ -160,7 +162,7 @@ fn each_image_declares_a_workspace_and_no_volume_or_port() {
 
     // The UID/GID in the Dockerfiles is the one the manifest records, and the
     // one the executor maps the host user onto (EAC-FR-14).
-    for vendor in ["claude_code", "codex", "mistral_vibe"] {
+    for vendor in runnable().map(|facts| facts.id) {
         let entry = descriptor::manifest_entry(vendor).expect("entry");
         assert_eq!((entry.uid, entry.gid), (10001, 10001));
     }
@@ -407,7 +409,7 @@ fn the_readme_documents_everything_avi_requires() {
 /// addressed by its tag, so an image built locally runs.
 #[test]
 fn a_published_image_is_addressed_by_digest_and_an_unpublished_one_by_its_tag() {
-    for vendor in ["claude_code", "codex", "mistral_vibe"] {
+    for vendor in runnable().map(|facts| facts.id) {
         let entry = descriptor::manifest_entry(vendor).expect("entry");
 
         // The published half. A stand-in, because the shipped manifest carries
@@ -465,7 +467,7 @@ fn a_published_image_is_addressed_by_digest_and_an_unpublished_one_by_its_tag() 
 /// rather than at a first launch in front of a user.
 #[test]
 fn the_manifest_parses_and_holds_an_entry_per_executable_vendor() {
-    for vendor in ["claude_code", "codex", "mistral_vibe"] {
+    for vendor in runnable().map(|facts| facts.id) {
         let entry = descriptor::manifest_entry(vendor).expect("an entry per vendor");
         assert!(!entry.image_ref.is_empty());
         assert!(entry.image_digest.starts_with("sha256:"));

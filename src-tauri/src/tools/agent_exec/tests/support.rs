@@ -282,6 +282,7 @@ pub(super) fn run_with_cancel(
 pub(super) fn stdout_for(vendor: &str, envelope: &str) -> String {
     match vendor {
         "codex" => codex_stdout(envelope),
+        "mistral_vibe" => super::mistral_vibe::vibe_stdout(envelope),
         _ => claude_stdout(envelope),
     }
 }

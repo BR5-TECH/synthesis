@@ -15,6 +15,7 @@ use super::launch_outcome::{
 };
 use super::place::{Place, PlaceRun};
 use super::remote;
+use super::vendor_report::VendorReport;
 use super::*;
 use crate::implementation_agents::execution_directory;
 
@@ -313,8 +314,11 @@ impl AgentCliExecutor {
         // EAC-FR-YNDX: what the CLI takes from its environment alone.
         env_literals.extend(cli.request_environment(&argv_request));
         // EAC-FR-DMFI: the report stays on a remote machine.
-        let report_file =
-            cli.report_file(&argv_request).filter(|_| !matches!(place, Place::Remote));
+        let vendor_report = session_state_dir
+            .as_deref()
+            .filter(|_| !matches!(place, Place::Remote))
+            .zip(cli.report_file(&argv_request))
+            .map(|(state, file)| VendorReport { vendor: &vendor, path: state.join(file) });
         // EAC-FR-OWPP: a variable the executor sets itself is not overridden by
         // one of the launch environment. The name is logged and the value is not.
         let dropped = launch_env::drop_executor_set_variables(
@@ -503,19 +507,18 @@ impl AgentCliExecutor {
             remote_turn.as_deref_mut(),
             run,
         );
-        let (mut outcome, container_removed) = match ran.await {
+        let ran = ran.await;
+        // EAC-FR-ISRB / EAC-FR-DMFI: read where the process ended, and deleted
+        // before any path out.
+        let report = vendor_report.as_ref().and_then(|report| {
+            let text = ran.is_ok().then(|| report.read(sink, context.fs)).flatten();
+            report.delete(sink, context.fs);
+            text
+        });
+        let (mut outcome, container_removed) = match ran {
             Err(error) if remote::is_cancel(&error) => return Ok(cancelled_before_launch(started)),
             ran => ran?,
         };
-
-        // EAC-FR-ISRB / EAC-FR-DMFI: read and deleted before any path out.
-        let report = super::vendor_report::take(
-            sink,
-            context.fs,
-            &vendor,
-            session_state_dir.as_deref(),
-            report_file.as_deref(),
-        );
 
         // EAC-FR-ZVRP: a run stopped for a durable failure is reported as that
         // failure, whatever the process outcome was. It is returned after the

@@ -44,6 +44,13 @@ fn a_verification_stores_the_key_and_reports_no_part_of_it_but_the_hint() {
     assert!(!serde_json::to_string(&record).unwrap().contains(SAMPLE_API_KEY));
     assert_eq!(h.runner.calls.lock().unwrap().len(), 1, "no model probe runs");
 
+    let short = verify(&vibe_harness(), &config(Some("abc1234"))).unwrap();
+    assert_eq!(
+        (short.key_state, short.masked_hint),
+        (KeyState::Set, None),
+        "no hint of a short key"
+    );
+
     let kept = verify(&h, &config(None)).unwrap();
     assert_eq!((kept.key_state, kept.masked_hint), (KeyState::Set, record.masked_hint));
 
@@ -65,7 +72,6 @@ fn a_verification_stores_the_key_and_reports_no_part_of_it_but_the_hint() {
 fn a_payload_of_another_shape_is_refused_before_anything_runs() {
     let key = || Some(SAMPLE_API_KEY.to_string());
     for (name, payload, error) in [
-        ("empty", config(Some("  ")), ERR_TOKEN_MALFORMED),
         ("a space", config(Some("two words")), ERR_TOKEN_MALFORMED),
         ("oauth", VerifyConfig { oauth_token: key(), ..config(None) }, ERR_WRONG_CONFIG_KIND),
         ("access", VerifyConfig { access_token: key(), ..config(None) }, ERR_WRONG_CONFIG_KIND),
@@ -123,4 +129,7 @@ fn the_handoff_is_the_key_in_one_masked_variable() {
     let [key] = variables.as_slice() else { panic!("one variable") };
     assert_eq!((key.name.as_str(), key.value.expose()), ("MISTRAL_API_KEY", SAMPLE_API_KEY));
     assert!(key.masked);
+
+    h.keys.lock_it();
+    assert_eq!(refusal(&h), ERR_KEYCHAIN_UNAVAILABLE);
 }

@@ -3,12 +3,19 @@
 //! gives it.
 
 use super::*;
+use crate::graduation::GraduationEscalationQuestion;
 use crate::implementation_agents::activity::ActivityKind;
 use crate::implementation_agents::TurnUsage;
+use crate::implementation_agents::{AgentTurn, AuthorChannel, TurnWorkspace};
+use crate::tools::agent_exec::adapter::request_of;
+use crate::tools::author_tools::{
+    AuthorDesk, AuthorMessage, DecisionsView, EscalationEnd, EscalationWait, FollowUpArgs,
+    NoteLevel, WaitClock,
+};
 use cli_agents::{ArgvRequest, ExtractContext, MISTRAL_VIBE};
 
 const SESSION: &str = "11111111-1111-4111-8111-111111111111";
-const API_KEY: &str = "mistral-FAKE-TEST-KEY-0000-wxyz";
+pub(super) const API_KEY: &str = "mistral-FAKE-TEST-KEY-0000-wxyz";
 const TURN: &str = include_str!("fixtures/mistral_vibe/turn.jsonl");
 const REPORT_WITH_SUBAGENT: &str = include_str!("fixtures/mistral_vibe/export_subagent.json");
 const REPORT_REFUSED_KEY: &str = include_str!("fixtures/mistral_vibe/export_refused_key.json");
@@ -20,20 +27,76 @@ fn message(session: &str, text: &str, outcome: &str) -> String {
     .to_string()
 }
 
+/// A desk that keeps what reached it. It obeys the limit of the CLI as the desk of
+/// a run does. Its question wait ends at once, or never where it `holds`.
+#[derive(Default)]
+pub(super) struct Desk {
+    pub(super) holds: bool,
+    pub(super) limit: StdMutex<Option<Duration>>,
+    pub(super) asked: StdMutex<Vec<String>>,
+    pub(super) noted: StdMutex<Vec<String>>,
+    pub(super) clock: WaitClock,
+}
+
+impl AuthorDesk for Desk {
+    fn question_wait(&self) -> Duration {
+        let asked = Duration::from_secs(1800);
+        self.limit.lock().unwrap().map_or(asked, |limit| limit.min(asked))
+    }
+
+    fn limit_question_wait(&self, longest: Duration) {
+        *self.limit.lock().unwrap() = Some(longest);
+    }
+
+    fn escalate(
+        &self,
+        reason: String,
+        _questions: Vec<GraduationEscalationQuestion>,
+    ) -> Result<EscalationWait, String> {
+        self.asked.lock().unwrap().push(reason);
+        if self.holds {
+            return Ok(Box::pin(std::future::pending()));
+        }
+        Ok(Box::pin(async { EscalationEnd::WaitEnded }))
+    }
+
+    fn read_decisions(&self) -> Option<DecisionsView> {
+        Some(DecisionsView::default())
+    }
+
+    fn notify(&self, _level: NoteLevel, text: String) -> Result<String, String> {
+        self.noted.lock().unwrap().push(text);
+        Ok("n1".into())
+    }
+
+    fn propose_follow_up(&self, _follow_up: FollowUpArgs) -> Result<String, String> {
+        Ok("f1".into())
+    }
+
+    fn read_messages(&self) -> Vec<AuthorMessage> {
+        Vec::new()
+    }
+
+    fn messages_waiting(&self) -> usize {
+        0
+    }
+
+    fn refused(&self, tool: &str) {
+        panic!("{tool} was refused");
+    }
+
+    fn clock(&self) -> &WaitClock {
+        &self.clock
+    }
+}
+
 /// The measured stream, with `envelope` as the last message of the agent.
-fn vibe_stdout(envelope: &str) -> String {
+pub(super) fn vibe_stdout(envelope: &str) -> String {
     format!("{TURN}{}\n", message(SESSION_PLACEHOLDER, envelope, "committed"))
 }
 
 fn vibe_harness() -> Harness {
-    harness_verified_with(
-        "mistral_vibe",
-        Some(VerifyConfig {
-            path: Some("/usr/bin/vibe".into()),
-            api_key: Some(API_KEY.into()),
-            ..Default::default()
-        }),
-    )
+    harness_for("mistral_vibe")
 }
 
 fn request<'a>(resume: Option<&'a str>) -> ArgvRequest<'a> {
@@ -94,9 +157,7 @@ fn the_variables_are_exactly_those_of_the_protocol() {
     assert_eq!(models, json!([model("mistral-large-4-0"), model("mistral-5-flash")]));
 
     assert!(MISTRAL_VIBE.request_environment(&request(None)).is_empty(), "no served tools");
-    for (resume, timeout_ms, seconds) in
-        [(None, Some(165_001), json!(166)), (Some("earlier"), None, serde_json::Value::Null)]
-    {
+    for (resume, timeout_ms) in [(None, Some(165_001)), (Some("earlier"), None)] {
         let served = MISTRAL_VIBE.request_environment(&ArgvRequest {
             served_tools_url: Some(SERVED_URL),
             served_tool_timeout_ms: timeout_ms,
@@ -104,15 +165,20 @@ fn the_variables_are_exactly_those_of_the_protocol() {
         });
         let [(name, document)] = served.as_slice() else { panic!("one variable: {served:?}") };
         assert_eq!(name, "VIBE_MCP_SERVERS");
-        let document: serde_json::Value = serde_json::from_str(document).expect("JSON");
-        let server = &document[0];
-        assert_eq!(server["name"], "synthesis");
-        assert_eq!(server["transport"], "http");
-        assert_eq!(server["url"], SERVED_URL);
-        assert_eq!(server["api_key_env"], "SYNTHESIS_MCP_TOKEN");
-        assert_eq!(server["api_key_header"], "Authorization");
-        assert_eq!(server["api_key_format"], "Bearer {token}");
-        assert_eq!(server["tool_timeout_sec"], seconds);
+        let mut server = json!({
+            "name": "synthesis",
+            "transport": "http",
+            "url": SERVED_URL,
+            "api_key_env": "SYNTHESIS_MCP_TOKEN",
+            "api_key_header": "Authorization",
+            "api_key_format": "Bearer {token}",
+            "prompt": "Tools of Synthesis, the application that runs this turn: milestones, messages and questions to the author, decisions, skills, and pull requests.",
+        });
+        if timeout_ms.is_some() {
+            server["tool_timeout_sec"] = json!(166);
+        }
+        let read: serde_json::Value = serde_json::from_str(document).expect("JSON");
+        assert_eq!(read, json!([server]));
     }
 }
 
@@ -133,6 +199,7 @@ fn the_answer_is_the_last_kept_message_of_the_session() {
     };
     let ok = Ok(Some(SESSION.to_string()));
     for (name, lines, expected) in [
+        ("before an empty message", vec![said(&good), said(" ")], ok.clone()),
         ("after narration", vec![said("I look."), said(&good)], ok.clone()),
         (
             "before a discarded draft",
@@ -229,7 +296,7 @@ fn report_folder(state: &str, argv: &[String]) -> std::path::PathBuf {
 /// A runtime that writes `report` where the CLI would, and then answers.
 struct Reporting {
     state: String,
-    report: Option<&'static str>,
+    report: Option<Vec<u8>>,
     inner: Arc<RecordingRuntime>,
 }
 
@@ -246,7 +313,7 @@ impl DockerRuntime for Reporting {
         &'a self,
         request: RunRequest<'a>,
     ) -> BoxFuture<'a, Result<RuntimeOutcome, RuntimeError>> {
-        if let Some(report) = self.report {
+        if let Some(report) = &self.report {
             let folder = report_folder(&self.state, request.argv);
             std::fs::create_dir_all(folder.join("session")).expect("folder");
             std::fs::write(folder.join("export.json"), report).expect("report");
@@ -296,45 +363,92 @@ fn a_launch_gives_the_key_by_name_and_the_tools_by_variable() {
     assert!(!state.read_only);
 }
 
+// EAC-FR-OPPF, IMA-FR-OMUW, EAC-FR-QFQT, MVC-FR-SNIN: the limit of the CLI reaches the desk of the
+// launch, and the document has the timeout of the shorter wait, also in a
+// resumed turn.
+#[test]
+fn the_limit_of_the_cli_reaches_the_desk_and_the_timeout() {
+    let harness = vibe_harness();
+    for resume in [None, Some("earlier")] {
+        let mut task = task("go");
+        task.resume = resume.map(|session| SessionRef {
+            session_id: Some(session.into()),
+            continuation_token: None,
+            vendor: None,
+        });
+        let answer =
+            message(resume.unwrap_or(SESSION_PLACEHOLDER), &envelope_json("success"), "committed");
+        let runtime = RecordingRuntime::replying(&answer);
+        let desk = Arc::new(Desk::default());
+        let executor =
+            AgentCliExecutor::new(runtime.clone()).with_session_state_root(harness.sessions_root());
+        let request = request_of(AgentTurn {
+            kind: TurnKind::Work,
+            task,
+            cancellation: CancellationToken::new(),
+            workspace: TurnWorkspace { directory: harness.workspace(), ..Default::default() },
+            author: AuthorChannel { author_desk: Some(desk.clone()), ..Default::default() },
+            observers: Default::default(),
+        });
+        block_on(executor.execute_resolved(&Silent, &harness.context(), request)).expect("runs");
+
+        assert_eq!(desk.question_wait(), Duration::from_secs(45), "{resume:?}");
+        let argv = runtime.only_run().argv;
+        let servers = argv.iter().find_map(|arg| arg.strip_prefix("VIBE_MCP_SERVERS="));
+        let servers: serde_json::Value =
+            serde_json::from_str(servers.expect("the served tools")).expect("JSON");
+        assert_eq!(servers[0]["tool_timeout_sec"], 165, "{resume:?}");
+        assert_eq!(argv.iter().any(|arg| arg == "--resume"), resume.is_some());
+    }
+}
+
+/// The causes that this process recorded for a report that was not read.
+fn unread_reports() -> Vec<String> {
+    use crate::logging::LogFilter;
+    let page = super::super::log_buffer().query(&LogFilter::default(), None, 20_000);
+    let records = page.expect("query").records.into_iter();
+    records
+        .filter(|record| record.message == "agent report not read")
+        .filter(|record| record.fields["vendor"] == "mistral_vibe")
+        .map(|record| record.fields["cause"].as_str().expect("a cause").to_string())
+        .collect()
+}
+
 // EAC-FR-ISRB, EAC-FR-DMFI, EAC-FR-KBVA: the report of the launch gives the usage and the masked
-// failure, its folder is deleted, and a missing one changes no outcome.
+// failure, and its folder is deleted. One that is missing, too large, or no text
+// changes no outcome, and one record says why.
 #[test]
 fn the_report_of_a_launch_is_read_and_deleted() {
-    let answered = || RecordingRuntime::replying(&vibe_stdout(&envelope_json("success")));
-    let failed = || RecordingRuntime::refused(TURN, "Error: x", 1);
-    for (name, report, inner, outcome, input, failure) in [
-        (
-            "answered",
-            Some(REPORT_WITH_SUBAGENT),
-            answered(),
-            ProcessOutcome::Completed,
-            Some(400),
-            None,
-        ),
-        ("no report", None, answered(), ProcessOutcome::Completed, None, None),
-        (
-            "refused key",
-            Some(REPORT_REFUSED_KEY),
-            failed(),
-            ProcessOutcome::NonZeroExit,
-            Some(0),
-            Some("Invalid API key"),
-        ),
+    let with_key = REPORT_REFUSED_KEY.replace("(from env var", &format!("{API_KEY} (from env var"));
+    let good = || Some(REPORT_WITH_SUBAGENT.as_bytes().to_vec());
+    for (name, report, exit, input, unread) in [
+        ("answered", good(), 0, Some(400), None),
+        ("refused key", Some(with_key.into_bytes()), 1, Some(0), None),
+        ("no report", None, 0, None, Some("not_found")),
+        ("too large", Some(vec![b' '; 4 * 1024 * 1024 + 1]), 0, None, Some("too_large")),
+        ("no text", Some(vec![0xff]), 0, None, Some("not_utf8")),
     ] {
         let harness = vibe_harness();
+        let inner = match exit {
+            0 => RecordingRuntime::replying(&vibe_stdout(&envelope_json("success"))),
+            _ => RecordingRuntime::refused(TURN, "Error: x", exit),
+        };
         let state = harness.session_state_dir("mistral_vibe");
-        let runtime = Arc::new(Reporting { state: state.clone(), report, inner: inner.clone() });
-        let execution = run(&harness, runtime, task("go")).expect("runs");
-        assert_eq!(execution.process_outcome, outcome, "{name}");
+        let runtime = Reporting { state: state.clone(), report, inner: inner.clone() };
+        let before = unread_reports().len();
+        let execution = run(&harness, Arc::new(runtime), task("go")).expect("runs");
+
+        let completed = execution.process_outcome == ProcessOutcome::Completed;
+        assert_eq!(completed, exit == 0, "{name}");
         assert_eq!(execution.usage.map(|usage| usage.input), input, "{name}");
-        let said = execution.vendor_failure.as_deref();
-        assert_eq!(
-            said.map(|s| s.starts_with(failure.unwrap_or("-"))),
-            failure.map(|_| true),
-            "{name}: {said:?}"
-        );
+        assert_eq!(execution.vendor_failure.is_some(), exit != 0, "{name}");
+        if let Some(said) = execution.vendor_failure {
+            assert!(said.starts_with("Invalid API key"), "{said}");
+            assert!(!said.contains(API_KEY), "{said}");
+        }
         let folder = report_folder(&state, &inner.only_run().argv);
         assert!(!folder.exists(), "{name}: the folder is deleted");
-        assert_eq!(adapter::report_of(execution).usage.map(|u| u.input), input, "{name}");
+        let causes = unread_reports().split_off(before);
+        assert_eq!(causes, unread.into_iter().collect::<Vec<_>>(), "{name}");
     }
 }

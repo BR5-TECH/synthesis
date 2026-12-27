@@ -94,3 +94,89 @@ fn the_decoded_texts_are_masked() {
     assert_eq!(part.call.expect("a call").target.as_deref(), Some("echo …"));
     assert!(!part.summary.contains("secret"));
 }
+
+// MVC-FR-BFCD, MVC-FR-YKSE: a call of each other kind has its name, its target, and its end.
+#[test]
+fn each_kind_of_call_has_a_name_and_a_target() {
+    use CallOutcome::{Ok, Stopped};
+    let entry = |kind: &str, tool: &str, input: &str, status: &str| {
+        format!(
+            r#"{{"type":"effect","id":"e","detail":{{"kind":"{kind}","toolName":"{tool}","input":{input}}},"state":{{"status":"{status}"}}}}"#
+        )
+    };
+    for (kind, tool, input, status, name, target, outcome, protocol) in [
+        (
+            "file_read",
+            "file_system.read_file",
+            r#"{"filePath":"/w/a"}"#,
+            "completed",
+            "Read",
+            Some("/w/a"),
+            Ok,
+            false,
+        ),
+        ("file_search", "x", r#"{"pattern":"fn"}"#, "completed", "Search", Some("fn"), Ok, false),
+        ("web_search", "x", r#"{"query":"q"}"#, "completed", "WebSearch", Some("q"), Ok, false),
+        (
+            "web_fetch",
+            "x",
+            r#"{"url":"https://a"}"#,
+            "cancelled",
+            "WebFetch",
+            Some("https://a"),
+            Stopped,
+            false,
+        ),
+        (
+            "process",
+            "process.start",
+            r#"{"command":"serve"}"#,
+            "completed",
+            "Process",
+            Some("serve"),
+            Ok,
+            false,
+        ),
+        (
+            "process",
+            "process.list",
+            "{}",
+            "skipped",
+            "Process",
+            Some("process.list"),
+            Stopped,
+            false,
+        ),
+        (
+            "tool",
+            "mcp_synthesis.read_milestones",
+            "{}",
+            "completed",
+            "MCP",
+            Some("synthesis.read_milestones"),
+            Ok,
+            true,
+        ),
+        (
+            "tool",
+            "search_tool_functions",
+            "{}",
+            "completed",
+            "search_tool_functions",
+            None,
+            Ok,
+            true,
+        ),
+        ("tool", "vibe.todo", "{}", "completed", "vibe.todo", None, Ok, false),
+    ] {
+        let call =
+            part_of(&entry(kind, tool, input, status)).and_then(|part| part.call).expect(tool);
+        assert_eq!((call.tool.as_deref(), call.target.as_deref()), (Some(name), target), "{tool}");
+        assert_eq!((call.outcome, call.protocol), (Some(outcome), protocol), "{tool}");
+    }
+    let written = entry("file_write", "x", r#"{"filePath":"/w/a","content":"new"}"#, "completed");
+    let part = part_of(&written).expect("a call");
+    assert_eq!(part.kind, ActivityKind::FileChange);
+    assert_eq!(part.call.expect("a call").added, None, "it can replace a file");
+    assert!(part.detail.and_then(|detail| detail.patch).is_some());
+}

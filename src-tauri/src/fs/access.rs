@@ -608,6 +608,7 @@ impl FsAccess {
     pub fn ensure_gitignored(&self, synthesis_dir: impl AsRef<Path>) -> FsResult<()> {
         self.deny_write_at("ensure_gitignored", synthesis_dir.as_ref())?;
         let dir = self.validate(synthesis_dir.as_ref())?;
+        let _alone = super::ignore_file_guard();
         // SBS-FR-RMVH: where the store marker exists, the ignore file holds the
         // rules of the `synthesis` branch store (`LOCAL_IGNORE`) and stays as is.
         if dir.join("store.toml").is_file() {

@@ -64,6 +64,48 @@ fn a_tracked_ignore_file_is_not_changed_and_leaves_no_marker() {
     assert_eq!(read(&world, MARKER_FILE).as_deref(), Some("branch = \"synthesis\"\n"));
 }
 
+// SBS-FR-QEZD: a marker that the author committed is no change, whether it stands
+// or an earlier version of the application deleted it.
+#[test]
+fn a_tracked_marker_stays_and_comes_back() {
+    let world = World::new();
+    world.write(".synthesis/.gitignore", "/cache/\n");
+    world.write(MARKER_FILE, "branch = \"synthesis\"\n");
+    world.commit_all("both files");
+
+    settle(&world, Settle::Replace);
+    assert!(read(&world, MARKER_FILE).is_some());
+    std::fs::remove_file(world.repo_path.join(MARKER_FILE)).unwrap();
+    settle(&world, Settle::KeepOther);
+
+    assert_eq!(world.repo().statuses(None).unwrap().len(), 0, "Git shows no change");
+}
+
+// SBS-FR-XOXS: the open of a project and the mount of its store write the ignore
+// file at one time, and the marker is hidden in each order. Two threads that start
+// together find a missing lock in some of the rounds.
+#[test]
+fn the_open_and_the_mount_leave_the_marker_hidden_in_each_order() {
+    let world = World::new();
+    let folder = world.repo_path.join(".synthesis");
+    std::fs::create_dir_all(&folder).unwrap();
+    for round in 0..200 {
+        std::fs::remove_dir_all(&folder).unwrap();
+        std::fs::create_dir_all(&folder).unwrap();
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                start.wait();
+                world.content.ensure_gitignored(".synthesis").unwrap();
+            });
+            start.wait();
+            settle(&world, Settle::Replace);
+        });
+        let hidden = read(&world, ".synthesis/.gitignore");
+        assert_eq!(hidden.as_deref(), Some(LOCAL_IGNORE), "round {round}");
+    }
+}
+
 // SBS-FR-LXOM: a checkout writes the file before the index names it.
 #[test]
 fn an_ignore_file_with_other_rules_is_replaced_by_a_mount_only() {
@@ -84,12 +126,14 @@ fn an_ignore_file_with_other_rules_is_replaced_by_a_mount_only() {
 fn a_co_located_project_asks_the_index_at_its_own_folder() {
     let world = World::new();
     world.write("apps/web/.synthesis/.gitignore", "/cache/\n");
+    world.write("apps/web/.synthesis/store.toml", "branch = \"synthesis\"\n");
     world.commit_all("co-located");
     let content = world.content.rerooted(world.repo_path.join("apps/web"));
 
     settle_local_files(&content, &world.repo(), Path::new("apps/web"), Settle::Replace).unwrap();
 
     assert_eq!(read(&world, "apps/web/.synthesis/.gitignore").as_deref(), Some("/cache/\n"));
+    assert!(read(&world, "apps/web/.synthesis/store.toml").is_some());
 }
 
 // SBS-FR-WZPD, SBS-FR-BVKS, SBS-FR-RMVH:

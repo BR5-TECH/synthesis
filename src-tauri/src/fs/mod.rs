@@ -459,6 +459,15 @@ fn remove_superseded_entries(existing: &str) -> String {
     out
 }
 
+/// SBS-FR-XOXS: one writer of `.synthesis/.gitignore` at a time. The open of a
+/// project and the mount of its store both write it, each from what it read. A
+/// writer that read the file before the other one wrote would put its own rules
+/// over the rules that hide the marker.
+pub(crate) fn ignore_file_guard() -> std::sync::MutexGuard<'static, ()> {
+    static WRITES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    WRITES.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 /// Pure helper backing `ensure_gitignored`. Given existing gitignore content
 /// and a list of required entries, returns the merged content: existing
 /// content unchanged, with any missing entries appended (one per line, in

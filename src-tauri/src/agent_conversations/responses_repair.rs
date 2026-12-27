@@ -8,6 +8,8 @@
 //! framework refuses the whole reply and the answer of the model is lost. The
 //! HTTP client that `rig` is given is wrapped here, so the body is repaired
 //! before `rig` reads it. Every other body passes byte-for-byte.
+//!
+//! LVT-FR-ZZDH: the same client reads a whole reply that answers a streamed call.
 
 use std::future::Future;
 use std::sync::{Arc, Mutex};
@@ -187,6 +189,7 @@ impl<C: HttpClientExt> HttpClientExt for ResponsesRepair<C> {
     where
         T: Into<Bytes> + WasmCompatSend,
     {
-        self.inner.send_streaming(req)
+        let sent = self.inner.send_streaming(req);
+        async move { super::live_text::one_piece::as_stream(sent.await?).await }
     }
 }

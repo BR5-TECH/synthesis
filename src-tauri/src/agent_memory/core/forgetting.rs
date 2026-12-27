@@ -128,9 +128,12 @@ impl AgentMemory {
             let of_entry = store.events(&self.owner, EventsOf::Entry(&entry.id)).map_err(failed)?;
             for event in of_entry {
                 from.extend(event.discussion_id);
-                let basis = event
-                    .basis
-                    .filter(|b| matches!(b.kind, BasisKind::AuthorWords | BasisKind::Decision));
+                let basis = event.basis.filter(|b| {
+                    matches!(
+                        b.kind,
+                        BasisKind::AuthorWords | BasisKind::Decision | BasisKind::Outcome
+                    )
+                });
                 from.extend(basis.map(|b| b.reference.trim().to_string()));
             }
         }

@@ -31,9 +31,11 @@ The author sees an answer while the model writes it. A turn can work for a minut
 ### Providers
 11. **LVT-FR-NVWR** Where a turn has a preview, the call to the provider is a streamed call. The reply that the loop gets is the same as that of a call that is not streamed: its text, its tool calls, its thinking, its identifiers, its tokens, and its cost.
 12. **LVT-FR-PLBB** Where a provider refuses or breaks a streamed call for a reason of the stream, the same attempt is made again with no stream, inside the time of the attempt. The model then gets no streamed call for one hour. A refused key, a limit, and a failure of the server are no such reason.
-13. **LVT-FR-TMRC** A call to the Responses route of a Custom gateway is never streamed.
+13. **LVT-FR-ZZDH** Where a gateway answers a streamed Chat Completions call with one whole reply in JSON, the application reads that reply. It makes no second call, and the preview gets the text at once.
+    - *Why:* the gateway made the reply and counts it, so a second call costs two times.
+14. **LVT-FR-TMRC** A call to the Responses route of a Custom gateway is never streamed.
     - *Why:* the application repairs the replies of that route, and it repairs whole replies alone.
-14. **LVT-FR-WBFL** Each run logs its count of batches and characters and how it ended, through `LGC-logging.md`. No record holds a text.
+15. **LVT-FR-WBFL** Each run logs its count of batches and characters and how it ended, through `LGC-logging.md`. No record holds a text.
 
 ## Contract surface
 ### Events

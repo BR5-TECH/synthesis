@@ -170,8 +170,8 @@ fn stream_once(body: String) -> (String, std::thread::JoinHandle<Value>) {
     (address, served)
 }
 
-// LVT-FR-PLBB: a gateway that does not know `stream` answers in one piece. The turn gets
-// that answer, and the next call asks for no stream.
+// LVT-FR-ZZDH: a gateway that does not know `stream` answers in one piece. The turn gets
+// that answer with its tokens, and the gateway makes it one time.
 // Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
 #[allow(clippy::result_large_err)]
 #[test]
@@ -180,14 +180,19 @@ fn a_gateway_that_does_not_stream_still_answers() {
     let base_url = format!("http://{}", listener.local_addr().unwrap());
     let whole = json!({
         "id": "c1", "object": "chat.completion", "created": 1, "model": "m",
-        "choices": [{ "index": 0, "finish_reason": "stop",
-            "message": { "role": "assistant", "content": "Sixty days." } }],
+        "choices": [{ "index": 0, "finish_reason": "tool_calls",
+            "message": { "role": "assistant", "content": "Sixty days.", "tool_calls": [
+                { "id": "c1", "type": "function",
+                    "function": { "name": "recall", "arguments": "{\"query\":\"x\"}" } },
+                { "id": "c2", "type": "function",
+                    "function": { "name": "recall", "arguments": "{\"query\":\"y\"}" } },
+            ] } }],
         "usage": { "prompt_tokens": 10, "completion_tokens": 3, "total_tokens": 13 },
     })
     .to_string();
     let served = std::thread::spawn(move || {
         let mut streams = Vec::new();
-        for _ in 0..3 {
+        for _ in 0..2 {
             let (mut stream, _) = listener.accept().unwrap();
             let sent = read_body(&mut stream);
             streams.push(sent["stream"] == true);
@@ -210,15 +215,26 @@ fn a_gateway_that_does_not_stream_still_answers() {
     };
     let request = wire_request();
     let exchange = opening_exchange(&request, false);
-    let sink: TextSink = Arc::new(|_| {});
+    let heard = Arc::<Mutex<String>>::default();
+    let kept = Arc::clone(&heard);
+    let sink: TextSink = Arc::new(move |said| match said {
+        Said::Text(text) => kept.lock().unwrap().push_str(text),
+        Said::Again => panic!("no second call"),
+    });
     with_text_sink(Some(sink), || {
         for _ in 0..2 {
             let limit = Duration::from_secs(20);
             let reply = RigCompletion.complete(&request, &exchange, &endpoint, limit);
-            assert_eq!(reply.expect("an answer").text, "Sixty days.");
+            let reply = reply.expect("an answer");
+            assert_eq!(reply.text, "Sixty days.");
+            let asked: Vec<_> =
+                reply.tool_calls.iter().map(|c| c.function.arguments_value()).collect();
+            assert_eq!(asked, [json!({ "query": "x" }), json!({ "query": "y" })]);
+            assert_eq!((reply.prompt_tokens, reply.output_tokens), (Some(10), Some(3)));
+            assert_eq!(std::mem::take(&mut *heard.lock().unwrap()), "Sixty days.");
         }
     });
-    assert_eq!(served.join().unwrap(), [true, false, false]);
+    assert_eq!(served.join().unwrap(), [true, true]);
 }
 
 fn anthropic_events() -> String {

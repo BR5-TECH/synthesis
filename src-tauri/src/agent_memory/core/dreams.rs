@@ -92,8 +92,14 @@ impl AgentMemory {
                 if is_rule(draft.kind) {
                     return Err(MemoryError::NoEvidence(NEEDS_THE_AUTHOR));
                 }
-                if !draft.sources.iter().any(|s| names(s) && self.exists(s)) {
+                let Some(source) = draft.sources.iter().find(|s| names(s) && self.exists(s)) else {
                     return Err(MemoryError::NoEvidence(NEEDS_A_SOURCE));
+                };
+                // DRM-FR-ZHFK: such a talk can still tell what was erased.
+                if source.kind == SourceKind::Discussion
+                    && self.erased_at(&[&source.reference])?.is_some()
+                {
+                    return Err(MemoryError::Kept);
                 }
                 // A document ends a rule only where the rule rests on that document.
                 let rests_on = |e: &MemoryEntry| e.sources.iter().any(|kept| names(&kept.source));
@@ -117,7 +123,8 @@ impl AgentMemory {
         draft: &Draft,
         replaced: &[MemoryEntry],
     ) -> MemoryResult<()> {
-        let taken = store.taken_back(&self.owner).map_err(failed)?;
+        // The author took it back, in whichever scope it stood.
+        let taken = self.taken_back()?;
         let similar =
             |t: &TakenBack| text::says_again((&draft.title, &draft.body), (&t.title, &t.body));
         if taken.iter().any(similar) {

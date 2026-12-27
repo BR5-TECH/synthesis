@@ -8,6 +8,7 @@ use super::*;
 use crate::project_scope::events::EmitToProject as _;
 
 mod events;
+pub(super) mod one_piece;
 pub(super) mod openrouter;
 pub(super) mod stream;
 mod visible;

@@ -61,9 +61,10 @@ fn rests(key: &str) -> bool {
 /// limit, the time, or the server.
 fn is_of_the_stream(failure: &CallFailure) -> bool {
     match failure.status {
+        // 501 says that the server does not know how to do this.
+        Some(501) => true,
         Some(status) => (400..500).contains(&status) && ![401, 403, 408, 429].contains(&status),
-        // `TRANSPORT_OTHER` is also an answer that is no stream: a gateway that does not
-        // know `stream` answers in one piece.
+        // `TRANSPORT_OTHER` is also an answer that is no stream and no reply.
         None => [class::DECODE, class::REQUEST, class::RESET, class::TRANSPORT_OTHER]
             .contains(&failure.class),
     }
@@ -135,6 +136,7 @@ mod tests {
             ("no connection", CallFailure::unreachable(class::CONNECT), false),
             ("a refused key", status(401), false),
             ("a limit", status(429), false),
+            ("not implemented", status(501), true),
             ("the server", status(503), false),
             ("the time", CallFailure::new(FAIL_TIMED_OUT, class::PROVIDER_TIMEOUT), false),
             ("stopped", cancelled_call(), false),

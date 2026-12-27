@@ -29,7 +29,7 @@ How the default agent learns when nobody talks to it. In a talk the agent saves 
 12. **DRM-FR-KAYU** Material becomes read when the dream ends, after its changes are saved. A dream that was stopped or that failed leaves its material unread. A topic with a new comment after it was read is material again.
     - *Why:* work that is lost must come back, and a second look at the same text changes nothing.
 13. **DRM-FR-NUDI** The input of a dream also holds the agenda, the titles of the active entries with their marks `needs_check`, the changes that the author took back, and the present date.
-14. **DRM-FR-ZHFK** After an `erase`, no dream reads a comment or a decision from before it in the talks that the entry came from: the one that saved it, the one of its basis, and the one that asked for the erase. A basis there is refused with `memory_kept`. An erase of a whole scope does this for each talk. The memory keeps the id of the talk and the instant.
+14. **DRM-FR-ZHFK** After an `erase`, the material holds no comment and no decision from before it in the talks that the entry came from: the one that saved it, the one of its basis, and the one that asked for the erase. A basis there, and such a talk as a source, is refused with `memory_kept`. An erase of a whole scope does this for each talk. The memory keeps the id of the talk and the instant.
     - *Why:* the discussion keeps its text, so a later dream would learn again what the author erased.
 
 ### What the agent can do

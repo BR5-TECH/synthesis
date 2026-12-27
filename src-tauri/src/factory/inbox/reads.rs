@@ -8,7 +8,9 @@ use std::collections::HashMap;
 
 use tauri::{AppHandle, Runtime};
 
+use crate::delivery::settings::DeliverySettings;
 use crate::factory::hld::index::read_index;
+use crate::factory::orchestrator::go::package::kind_of_row;
 use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::factory::orchestrator::status::latest_run;
 use crate::fs::{FsError, RootFs};
@@ -25,13 +27,33 @@ use crate::map_plan::{MapPlanProposal, MapPlanRow, RowFields, RowState};
 /// folder that does not read is a fault.
 pub fn plan_proposals<R: Runtime>(
     app: &AppHandle<R>,
+    snapshot: &Snapshot,
 ) -> Result<Vec<PlanProposalFact>, &'static str> {
     let state = app.open_project_state().ok_or("no_project")?;
     let store = state.require_store().map_err(|_| "no_store")?;
-    proposals_in(&store)
+    let settings = crate::delivery::source::load_settings(&snapshot.root).ok();
+    let mut found = proposals_in(&store, settings.as_ref())?;
+    // DIB-FR-LREH: only where there is a proposal to name a source for.
+    if !found.is_empty() {
+        let sources = crate::factory::intake::reading::sources_by_thread(app);
+        for proposal in &mut found {
+            proposal.from = sources.get(&proposal.discussion_id).cloned();
+        }
+    }
+    Ok(found)
 }
 
-pub(super) fn proposals_in(store: &RootFs) -> Result<Vec<PlanProposalFact>, &'static str> {
+/// DIB-FR-HYGC.
+pub fn waiting_requests<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<Vec<crate::factory::intake::model::WaitingRequest>, &'static str> {
+    crate::factory::intake::reading::waiting_requests(app).map_err(|_| "unreadable")
+}
+
+pub(super) fn proposals_in(
+    store: &RootFs,
+    settings: Option<&DeliverySettings>,
+) -> Result<Vec<PlanProposalFact>, &'static str> {
     let dir = crate::comments::map_proposals_dir(store).map_err(|_| "path")?;
     let entries = match store.list_dir(&dir) {
         Ok(entries) => entries,
@@ -45,7 +67,7 @@ pub(super) fn proposals_in(store: &RootFs) -> Result<Vec<PlanProposalFact>, &'st
         .filter_map(|e| store.read_text(dir.join(&e.name)).ok())
         .filter_map(|text| serde_json::from_str::<crate::map_plan::MapPlanProposal>(&text).ok())
         .filter(|p| p.rows.iter().any(|r| r.state == crate::map_plan::RowState::Waiting))
-        .map(|p| proposal_fact(&p))
+        .map(|p| proposal_fact(&p, settings))
         .collect();
     out.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
     Ok(out)
@@ -53,7 +75,10 @@ pub(super) fn proposals_in(store: &RootFs) -> Result<Vec<PlanProposalFact>, &'st
 
 /// DIB-FR-OSKZ, DIB-FR-UJNE: the packages of a proposal that hold a waiting row,
 /// and its waiting rows outside each package.
-fn proposal_fact(proposal: &MapPlanProposal) -> PlanProposalFact {
+fn proposal_fact(
+    proposal: &MapPlanProposal,
+    settings: Option<&DeliverySettings>,
+) -> PlanProposalFact {
     let waits = |r: &MapPlanRow| r.state == RowState::Waiting;
     let of = |r: &MapPlanRow| match &r.fields {
         RowFields::NewDraft(f) => f.parent_row.clone(),
@@ -80,6 +105,7 @@ fn proposal_fact(proposal: &MapPlanProposal) -> PlanProposalFact {
                 title: feature.title.clone(),
                 feature_ids: feature.hld.clone().unwrap_or_default(),
                 changes: changes.len(),
+                makes: settings.and_then(|settings| kind_of_row(row, settings)),
             });
         }
     }
@@ -90,6 +116,7 @@ fn proposal_fact(proposal: &MapPlanProposal) -> PlanProposalFact {
         created_at: proposal.created_at.clone(),
         packages,
         loose: loose.map(|r| r.title().to_string()),
+        from: None,
     }
 }
 

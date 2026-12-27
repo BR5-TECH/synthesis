@@ -115,6 +115,8 @@ export function factoryTabOf(target: FactoryDiscussionTarget, discussionId: stri
   switch (surface) {
     case "reconcile":
       return { kind: "reconcile" };
+    case "intake":
+      return subject ? { kind: "request", requestId: subject } : null;
     case "roadmap":
       return discussionId ? { kind: "roadmap", discussionId, subject } : null;
     case "feature":

@@ -18,6 +18,8 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import { batchDecisionRequest } from "../../../state/batchDecision";
 import { EditSessionStore } from "../../../state/editSessions";
+import { configureFactoryShell, type FactoryShellRoutes } from "../../../state/factoryTabs";
+import { clearQuestionSets } from "../../../state/questionSets";
 import { dashboardBackend, refuse, THREAD_ID, type DashboardBackend } from "../../../test/dashboardFixtures";
 import { factoryState, hldIndex, inboxItem, item, plan, spend } from "../../../test/factoryFixtures";
 import type { GoPreview, InboxItem, MergeState } from "../../../types";
@@ -48,7 +50,10 @@ beforeEach(() => {
     onChanged: vi.fn(),
   };
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  configureFactoryShell(null);
+});
 
 /** Render the card of one item as the comment of the agent holds it. */
 function show(shown: InboxItem, extra: Partial<CardHost> = {}, onClose?: () => void) {
@@ -121,6 +126,62 @@ describe("the merge card", () => {
     expect(backend.calls("merge_factory_item")).toHaveLength(1);
     answer(item("t1", "task", { status: "merged" }));
     await waitFor(() => expect(host.onChanged).toHaveBeenCalledOnce());
+  });
+});
+
+describe("the card of a request from outside", () => {
+  const SET = {
+    setId: "s1",
+    discussionId: "rq-1",
+    askedBy: { kind: "agent", agentId: "gerald", handle: "Gerald" },
+    askedAt: "2026-12-27T09:00:00Z",
+    questions: [{ position: 1, text: "Only for email?", options: [{ position: 1, value: "Yes" }, { position: 2, value: "No" }] }],
+  };
+  const asks = inboxItem("request_question:r1", "request_question", {
+    title: "Send one alert",
+    from: "claude",
+    request: { id: "r1", discussionId: "rq-1", questions: 1 },
+  });
+  beforeEach(() => {
+    clearQuestionSets();
+    backend.answers.read_discussion_question_set = SET;
+  });
+
+  it("DCC-FR-XHZO: it names the sender, takes the answers for the thread of the request, and opens its tab", async () => {
+    const openTab = vi.fn();
+    configureFactoryShell({ openTab } as unknown as FactoryShellRoutes);
+    backend.answers.submit_discussion_question_answers = refuse("write_failed", "write_failed");
+    show(asks);
+    const card = screen.getByTestId("card-request");
+    expect(card).toHaveTextContent("Questions about Send one alert");
+    expect(card).toHaveTextContent("Fromclaude");
+    await userEvent.click(await within(card).findByRole("radio", { name: /No/ }));
+    await press(/^Submit/);
+    await waitFor(() =>
+      expect(backend.calls("submit_discussion_question_answers")).toEqual([
+        { discussionId: "rq-1", setId: "s1", answers: [expect.objectContaining({ questionPosition: 1, optionPosition: 2 })] },
+      ]),
+    );
+    await press("Open the request");
+    expect(openTab).toHaveBeenCalledWith({ kind: "request", requestId: "r1" }, "Send one alert");
+  });
+
+  it("DCC-FR-XHZO: an accepted answer reads the decisions again", async () => {
+    backend.answers.submit_discussion_question_answers = {
+      discussion: { ...backend.thread(), id: "rq-1", target: { kind: "factory", surface: "intake", subject: "r1" } },
+      finalAnswerCommentId: "s1:1",
+    };
+    show(asks);
+    await userEvent.click(await screen.findByRole("radio", { name: /Yes/ }));
+    await press(/^Submit/);
+    await waitFor(() => expect(host.onChanged).toHaveBeenCalled());
+  });
+
+  it("DCC-FR-WDHZ: when the sender answers first, the card folds", () => {
+    const { rerender } = show(asks);
+    host = { ...host, inbox: [] };
+    rerender(<DecisionCard inboxId={asks.id} title={asks.title} commentId={COMMENT} host={host} />);
+    expect(screen.getByTestId("card-closed")).toHaveTextContent("Send one alert. The questions are answered or closed.");
   });
 });
 
@@ -206,13 +267,14 @@ describe("the card of a Go", () => {
     });
   const go = inboxItem("i5", "go", { title: "Refunds", itemId: "f2", go: { scope: { kind: "feature", itemId: "f2" }, approves: ["t3"], starts: [], withoutTask: 0 } as never });
 
-  it("DCC-FR-GZUK, DCC-FR-TEVZ: Go passes what the preview showed", async () => {
+  it("DCC-FR-GZUK, DCC-FR-TEVZ, DCC-FR-OGOR: Go passes what the preview showed, and the card names who asked for the work", async () => {
     backend.answers.preview_factory_go = preview();
     backend.answers.load_factory_spend = spend({ money: 41.2, limit: { money: 50, tokens: null } });
     backend.answers.go_factory = { complete: true };
-    show(go);
+    show({ ...go, from: "claude" });
     await screen.findByTestId("card-go");
     const card = screen.getByTestId("card-go");
+    expect(card).toHaveTextContent("Fromclaude");
     expect(card).toHaveTextContent("Approves 1 change request, starts 1 now.");
     expect(card).toHaveTextContent("Beta spent $41.20 of $50.00, which is near its limit.");
     await press("Refund API");
@@ -220,6 +282,16 @@ describe("the card of a Go", () => {
     await press("Go");
     expect(backend.calls("go_factory")[0]).toMatchObject({ scope: { kind: "feature", itemId: "f2" }, planRevision: "rev-1", order: [], hold: [], mergeRule: null, ...at("i5") });
     await waitFor(() => expect(host.onChanged).toHaveBeenCalled());
+  });
+
+  it("DCC-FR-OGOR, FOR-FR-DITV: the card of a defect that has no item yet names it, with no way to open it", async () => {
+    const scope = { kind: "package" as const, discussionId: "rq-1", proposalId: "p1", rowKey: "f", edits: [] };
+    backend.answers.preview_factory_go = preview({ scope, makes: "defect", seen: [{ id: "f", fingerprint: "1" }], approves: ["f"], startsNow: ["f"] });
+    show({ ...go, title: "Alerts come twice", itemId: null, go: { scope, makes: "defect", approves: ["f"], starts: ["f"], withoutTask: 0 } as never });
+    const card = await screen.findByTestId("card-go");
+    expect(card).toHaveTextContent("new defect");
+    expect(within(card).getByRole("listitem")).toHaveTextContent("Alerts come twice");
+    expect(within(card).queryByRole("button", { name: "Alerts come twice" })).toBeNull();
   });
 
   it("DCC-FR-GZUK: with an overlap only Choose… stands, and it opens the window", async () => {

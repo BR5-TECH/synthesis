@@ -48,11 +48,14 @@ impl CompletionSeam for HangingCall {
 
 /// The name of the tool of [`hanging_tool`]. It has the form of the name of an
 /// MCP tool, as a tool that a test adds stands where those stand.
-const HANGING_TOOL: &str = "mcp__test__hang";
+pub(super) const HANGING_TOOL: &str = "mcp__test__hang";
 
 /// A tool whose call never ends. The future of each call holds a
 /// [`DropSignal`], and each call reports to `entered` when it begins.
-fn hanging_tool(entered: Arc<Entered>, dropped: mpsc::Sender<()>) -> rig::tool::DynamicTool {
+pub(super) fn hanging_tool(
+    entered: Arc<Entered>,
+    dropped: mpsc::Sender<()>,
+) -> rig::tool::DynamicTool {
     let dropped = Mutex::new(dropped);
     rig::tool::DynamicTool::new(
         rig::completion::message::ToolName::new(HANGING_TOOL).expect("a tool name"),

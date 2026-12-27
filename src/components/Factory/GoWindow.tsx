@@ -16,6 +16,7 @@ import { showFactoryDone, showFactoryRefusal } from "../../state/factoryToasts";
 import type { ChangeRequestOrder, ChangeRequestRef, FactoryHold, GoAnswer, GoPreview, GoSeen, MergeRule } from "../../types";
 import { Modal } from "../DraftsPanelParts";
 import { DocumentMarkdown } from "../DocumentViewer/DocumentMarkdown";
+import { newWorkWords } from "../Dashboard/side/waitsModel";
 import { FactoryFloorColumn } from "./floor/FactoryFloorColumn";
 import { GoFactCells, useGoFacts } from "./GoFacts";
 import { GoOverlaps } from "./GoOverlaps";
@@ -167,7 +168,8 @@ export function GoWindow({ go }: { go: GoRequest }) {
   const ownRule = scope.kind === "feature" ? state.data?.mergeRule.features.find((f) => f.itemId === scope.itemId)?.rule : undefined;
   const ruleChoice: RuleChoice = rule ?? ownRule ?? "project";
   const projectRule = state.data?.mergeRule.project ?? "ask";
-  const hasRule = scope.kind === "feature" || isPackage;
+  // FOR-FR-RJSG: a defect takes the rule of the project.
+  const hasRule = scope.kind === "feature" || (isPackage && now?.makes !== "defect");
 
   const approvedNow = (id: string) => {
     if (!pending) return false;
@@ -285,7 +287,8 @@ export function GoWindow({ go }: { go: GoRequest }) {
   const renderRow = (row: GoRow) => {
     const item = state.data?.items.find((i) => i.itemId === row.id) ?? null;
     const off = cleared.has(row.id);
-    const own = texts?.get(row.id);
+    // BTD-FR-NBJL: the row of a defect opens the text of its one change request.
+    const own = now?.makes === "defect" ? [...(texts ?? [])].find(([key]) => key !== row.id)?.[1] : texts?.get(row.id);
     const changeRequest: ChangeRequestRef | null =
       item?.changeRequest ?? (row.creates?.draftId ? { kind: "draft", draftId: row.creates.draftId } : null);
     const others = (now?.creates ?? []).filter((c) => c.featureId === row.featureId && c.id !== row.id);
@@ -367,7 +370,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
             <h2 className="modal__title">
               {title}
               {isPackage && " "}
-              {isPackage && <span className="fac-go__new">· new feature{go.milestone ? `, new milestone ${go.milestone}` : ""}</span>}
+              {isPackage && <span className="fac-go__new">· {newWorkWords(now?.makes)}{go.milestone ? `, new milestone ${go.milestone}` : ""}</span>}
             </h2>
             <button
               type="button"

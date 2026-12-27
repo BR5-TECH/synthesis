@@ -21,7 +21,6 @@ import {
   replyTargets,
   withoutAwaitingReply,
 } from "./activeAgents";
-import { publishExternalAgentNames, resetAgentRegistry } from "./agentRegistry";
 import type { AgentTurn, Comment, Discussion, Participant } from "../types";
 import { artifactCommentOrigin, artifactDiscussionOrigin } from "../test/origins";
 
@@ -69,8 +68,6 @@ function anchored(comments: Comment[]): Discussion {
     },
   };
 }
-
-beforeEach(resetAgentRegistry);
 
 describe("CTA-FR-XBIN: a conversation's active agents", () => {
   it("is exactly what the newest tag-bearing human comment names", () => {
@@ -351,9 +348,7 @@ describe("CTA-FR-IXTC, CTA-FR-QNBS: the default agent answers where nobody is na
     ["a tag", [], "@sec look", ["sec"], false],
     ["no tag, an active agent", named, "And now?", ["arch"], false],
     ["the default agent by name", named, "@gerald and you?", ["Gerald"], false],
-    ["an external agent by name", [], "@codex look", [], true],
   ])("%s", (_name, earlier, body, reached, byDefault) => {
-    publishExternalAgentNames(["Codex"]);
     const thread = discussion([...earlier, comment("c9", human, body)]);
     expect(dispatchTargets(thread, body, WITH_DEFAULT)).toEqual(reached);
     expect(reachesByDefault(thread, body, WITH_DEFAULT)).toBe(byDefault);
@@ -373,20 +368,6 @@ describe("CTA-FR-IXTC, CTA-FR-QNBS: the default agent answers where nobody is na
     expect(reachesByDefault(thread, body, WITH_DEFAULT)).toBe(false);
     const decided = { ...thread, comments: [comment("c9", human, "Accepted.")] };
     expect(decisionTargets(decided, "c9", "", WITH_DEFAULT)).toEqual([]);
-  });
-
-  it.each([
-    ["for an external agent alone", ["@codex you decide", "one"], []],
-    ["for an external agent and one of the roster", ["@codex and @sec", "one"], ["sec"]],
-    ["for nobody", ["one", "two"], ["arch"]],
-  ])("CTA-FR-KSSR: comments of one act, %s", (_name, bodies, reached) => {
-    publishExternalAgentNames(["Codex"]);
-    const own = bodies.map((body, n) => comment(`s1:0${n}-2a`, human, body));
-    const thread = discussion([...named, ...own]);
-    expect(replyTargets(thread, bodies, WITH_DEFAULT)).toEqual(reached);
-    const decided = discussion([comment("c9", human, bodies[0])]);
-    const alone = decisionTargets(decided, "c9", "", WITH_DEFAULT);
-    expect(alone.includes("Gerald")).toBe(reached[0] === "arch");
   });
 
   it("CTA-FR-SSUZ: a decision in a conversation with no active agent reaches it too", () => {

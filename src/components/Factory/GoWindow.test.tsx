@@ -282,4 +282,31 @@ describe("the Go window", () => {
     expect(screen.getByText("It sends one.")).toBeInTheDocument();
     expect(calls("open_draft")).toHaveLength(0);
   });
+
+  it("BTD-FR-UKLN, BTD-FR-NBJL, BTD-FR-PFYA: a new defect is one row with the text of its fix, and takes no merge rule", async () => {
+    const scope = { kind: "package" as const, discussionId: "d", proposalId: "p", rowKey: "f" };
+    preview = {
+      ...preview,
+      scope,
+      makes: "defect",
+      seen: [{ id: "f", fingerprint: "1" }],
+      approves: ["f"],
+      creates: [],
+      startsNow: ["f"],
+      waits: [],
+      leftOut: [],
+    };
+    const texts = new Map([
+      ["f", { name: "Alerts come twice", text: "One event, two emails." }],
+      ["a", { name: "Send one", text: "It sends one." }],
+    ]);
+    await open({ scope, name: "Alerts come twice", texts });
+    expect(screen.getByRole("heading", { name: "Go: Alerts come twice · new defect" })).toBeInTheDocument();
+    expect(screen.getByTestId("go-summary")).toHaveTextContent("Approves 1 change request, starts 1 now.");
+    await userEvent.click(within(screen.getByTestId("go-row-f")).getByText("Alerts come twice"));
+    expect(screen.getByText("It sends one.")).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Merge when green" })).toBeNull();
+    await userEvent.click(screen.getByTestId("go-give"));
+    await waitFor(() => expect(calls("go_factory")[0]).toMatchObject({ seen: [{ id: "f" }], mergeRule: null }));
+  });
 });

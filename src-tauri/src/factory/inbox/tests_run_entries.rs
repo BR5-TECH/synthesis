@@ -61,7 +61,15 @@ impl Fx {
     ) -> Assembled {
         let inputs = self.inputs();
         let live = HashMap::new();
-        assemble(&AdapterInputs { base: &inputs, live_questions: &live, run_entries }, reads)
+        {
+            let sources = AdapterInputs {
+                base: &inputs,
+                live_questions: &live,
+                run_entries,
+                waiting_requests: &[],
+            };
+            assemble(&sources, reads)
+        }
     }
 
     fn items_with(&self, run_entries: &HashMap<String, RunEntries>) -> Vec<InboxItem> {
@@ -220,6 +228,7 @@ fn an_item_carries_only_the_contract_fields() {
     let contract = [
         "askedBy",
         "featureIds",
+        "from",
         "group",
         "id",
         "itemId",

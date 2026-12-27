@@ -3,17 +3,19 @@
  * longer exists is dropped, as TAB-FR-MDKC drops a tab whose target is gone.
  *
  * The plan items and the runs come from one read of the Factory state. A
- * discussion is read by its id, and only the answer `discussion_not_found`
- * says that it is gone: a read that fails in another way keeps the tab.
+ * discussion and a request are read by their id, and only the answer that they do
+ * not exist says that they are gone: a read that fails in another way keeps the
+ * tab.
  */
 import * as api from "../api";
 import type { FactoryTabTarget, Tab } from "../types";
 
 const DISCUSSION_NOT_FOUND = "discussion_not_found";
+const UNKNOWN_REQUEST = "unknown_request";
 
-function notFound(e: unknown): boolean {
-  if (e === DISCUSSION_NOT_FOUND) return true;
-  return typeof e === "object" && e !== null && (e as { code?: unknown }).code === DISCUSSION_NOT_FOUND;
+function notFound(e: unknown, code: string): boolean {
+  if (e === code) return true;
+  return typeof e === "object" && e !== null && (e as { code?: unknown }).code === code;
 }
 
 /** The ids of the Factory tabs whose subject is gone. */
@@ -22,7 +24,7 @@ export async function factoryGone(tabs: Tab[]): Promise<Set<string>> {
     (pair): pair is readonly [string, FactoryTabTarget] => pair[1] !== undefined,
   );
   const gone = new Set<string>();
-  const needsState = targets.some(([, t]) => t.kind !== "roadmap" && t.kind !== "feature" && t.kind !== "reconcile");
+  const needsState = targets.some(([, t]) => !["roadmap", "feature", "reconcile", "request"].includes(t.kind));
   if (needsState) {
     const state = await api.getFactoryState();
     const items = new Set(state.items.map((i) => i.itemId));
@@ -39,11 +41,11 @@ export async function factoryGone(tabs: Tab[]): Promise<Set<string>> {
   }
   await Promise.all(
     targets.map(async ([id, target]) => {
-      if (target.kind !== "roadmap" && target.kind !== "feature") return;
       try {
-        await api.readDiscussion(target.discussionId);
+        if (target.kind === "request") await api.getIntakeRequest(target.requestId);
+        else if (target.kind === "roadmap" || target.kind === "feature") await api.readDiscussion(target.discussionId);
       } catch (e) {
-        if (notFound(e)) gone.add(id);
+        if (notFound(e, target.kind === "request" ? UNKNOWN_REQUEST : DISCUSSION_NOT_FOUND)) gone.add(id);
       }
     }),
   );

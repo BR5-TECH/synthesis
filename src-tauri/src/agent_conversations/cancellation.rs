@@ -11,12 +11,33 @@ pub fn cancel_impl<R: tauri::Runtime>(
     progress_registry: &ProgressRegistry,
     turn_id: &str,
 ) -> Result<AgentTurn, String> {
+    let (turn, cancelled) = cancel_quietly(app, turns, progress_registry, turn_id)?;
+    // FIN-FR-BFRX, RCN-FR-SSRC, MNT-FR-DSGE: a cancel ends the turn here and not
+    // through `finish`, so the Factory learns it here.
+    // The turn of a sub-agent is a part of another turn.
+    if cancelled && !turn.hidden {
+        tell_factory(app, &turn);
+    }
+    Ok(turn)
+}
+
+/// [`cancel_impl`] with no word to the Factory. Answers whether this call
+/// cancelled the turn.
+fn cancel_quietly<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    turns: &TurnRegistry,
+    progress_registry: &ProgressRegistry,
+    turn_id: &str,
+) -> Result<(AgentTurn, bool), String> {
+    let kept = |turn: Option<AgentTurn>| {
+        turn.map(|turn| (turn, false)).ok_or_else(|| ERR_TURN_NOT_FOUND.to_string())
+    };
     let Some(flag) = turns.flag(turn_id) else {
         // AGC-FR-20: succeeds against a turn that has already terminated,
         // without changing it. A cancellation racing a delivery therefore reads
         // back `delivered` rather than as an error, and a second cancel of the
         // same turn is a no-op rather than a failure.
-        return turns.terminated(turn_id).ok_or_else(|| ERR_TURN_NOT_FOUND.to_string());
+        return kept(turns.terminated(turn_id));
     };
     flag.store(true, Ordering::SeqCst);
     // AGC-FR-BIPE: the calls of an advisor that its Meta turn mirrors end with it.
@@ -26,10 +47,11 @@ pub fn cancel_impl<R: tauri::Runtime>(
     else {
         // The turn committed to delivering between the two lines above. It is
         // still in flight and will terminate itself; nothing here changes it.
-        return turns
-            .terminated(turn_id)
-            .or_else(|| turns.in_flight(None).into_iter().find(|t| t.id == turn_id))
-            .ok_or_else(|| ERR_TURN_NOT_FOUND.to_string());
+        return kept(
+            turns
+                .terminated(turn_id)
+                .or_else(|| turns.in_flight(None).into_iter().find(|t| t.id == turn_id)),
+        );
     };
     // AGC-FR-KXTB / AGC-FR-25: the turn is terminated, so its slot is free now
     // rather than when its thread stops.
@@ -60,7 +82,7 @@ pub fn cancel_impl<R: tauri::Runtime>(
         );
     }
     publish(app, &turn);
-    Ok(turn)
+    Ok((turn, true))
 }
 
 /// AGR-FR-11 / AGR-FR-15: an agent deleted from the registry, or withdrawn from
@@ -199,7 +221,8 @@ pub fn cancel_all_turns<R: tauri::Runtime>(
         );
     }
     for turn_id in turn_ids {
-        let _ = cancel_impl(app, turns, progress_registry, &turn_id);
+        // FIN-FR-DIMN: the turn of a request starts again when the project opens.
+        let _ = cancel_quietly(app, turns, progress_registry, &turn_id);
     }
     // AGC-FR-28: the registrations die with the project, which holds no
     // conversation for one to be owed in. Swept after the cancellations for the

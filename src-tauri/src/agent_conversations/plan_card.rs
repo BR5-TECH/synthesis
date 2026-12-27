@@ -13,6 +13,28 @@ use super::*;
 /// an export request, is told after the turn posted its card.
 pub(super) const CARD_POSTED_ASK_IN_REPLY: &str = "This turn already posted a plan proposal, so nothing was asked or recorded. Ask in your reply instead, and end the turn with it.";
 
+/// CVL-FR-LQDW: what a call that would end the turn is told in a reply where the
+/// plan proposal went before an edit of a document.
+pub(super) const PLAN_FIRST: &str = "The plan proposal of the same reply went first, so this call recorded nothing. Send this call again now, in a reply of its own.";
+
+/// CVL-FR-LQDW: whether the tool proposes an edit of a document.
+pub(super) fn edits_document(tool: &str) -> bool {
+    [crate::tools::propose_prompt_changes::NAME, crate::tools::propose_diagram_changes::NAME]
+        .contains(&tool)
+}
+
+/// CVL-FR-15, CVL-FR-WJKS, CVL-FR-LQDW: the call of a reply that goes first,
+/// because it ends the turn. After the plan card only an edit of a document
+/// does, and such an edit never goes before the plan proposal of its reply.
+pub(super) fn ending_first(tools: &[&str], card_posted: bool) -> Option<usize> {
+    if card_posted {
+        return tools.iter().position(|tool| edits_document(tool));
+    }
+    let first = tools.iter().position(|tool| turn_body::ends_turn(tool))?;
+    let plans = tools.contains(&crate::tools::propose_plan_changes::NAME);
+    (!(plans && edits_document(tools[first]))).then_some(first)
+}
+
 /// CVL-FR-KYBE: whether the answer of the turn becomes a closing comment.
 fn posts_closing(plan: &TurnPlan, card: &crate::tools::propose_plan_changes::CardState) -> bool {
     card.changed_after_comment() || role_of(plan) == Some(GroupRole::Synthesis)
@@ -147,6 +169,28 @@ pub(crate) fn agent_turn_runs_on<R: tauri::Runtime>(
             && turn.nickname == nickname
             && turn.origin.target == *target
     })
+}
+
+/// FIN-FR-QNVK: whether a turn of any agent runs in the discussion.
+pub(crate) fn turn_runs_in<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    discussion_id: &str,
+) -> bool {
+    let Some(turns) = app.try_project_store::<TurnRegistry>() else { return false };
+    let running = turns.in_flight(None);
+    running.iter().any(|turn| {
+        turn.state == AgentTurnState::Running && turn.origin.discussion_id == discussion_id
+    })
+}
+
+/// FIN-FR-DIMN: the turn with this id as it is now, where it is known.
+pub(crate) fn turn_of<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    turn_id: &str,
+) -> Option<AgentTurn> {
+    let turns = app.try_project_store::<TurnRegistry>()?;
+    let running = turns.in_flight(None).into_iter().find(|turn| turn.id == turn_id);
+    running.or_else(|| turns.terminated(turn_id))
 }
 
 /// CVL-FR-SUIZ: a turn that failed or was cancelled after a later call changed

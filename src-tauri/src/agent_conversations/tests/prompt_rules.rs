@@ -11,7 +11,7 @@ use super::*;
 use crate::comments::FactorySlot;
 use crate::skills::builtin::{builtin_skill_body, surface_skill_body};
 
-const KINDS: [OriginKind; 14] = [
+const KINDS: [OriginKind; 15] = [
     OriginKind::ArtifactComment,
     OriginKind::ArtifactDiscussion,
     OriginKind::DraftComment,
@@ -26,6 +26,7 @@ const KINDS: [OriginKind; 14] = [
     OriginKind::FactoryDiscussion(FactorySlot::Floor),
     OriginKind::FactoryDiscussion(FactorySlot::Planning),
     OriginKind::FactoryDiscussion(FactorySlot::Reconcile),
+    OriginKind::FactoryIntake,
 ];
 
 /// The base prompt, as the prompt of a passage discussion holds it.
@@ -229,6 +230,7 @@ fn each_kind_is_answered_under_the_base_prompt_and_its_own_surface_skill() {
         "factory-floor",
         "factory-planning",
         "factory-reconcile",
+        "factory-intake",
     ];
     let mut used = BTreeSet::new();
     for (kind, own) in KINDS.into_iter().zip(surfaces) {
@@ -295,7 +297,12 @@ fn the_prompt_of_each_kind_describes_the_sections_of_its_turns() {
 fn the_plan_procedures_are_in_the_prompts_of_the_map_and_the_factory() {
     for kind in KINDS {
         let holds = prompt_template(kind).contains("### Plan work and the HLD");
-        let plan = matches!(kind, OriginKind::MapDiscussion | OriginKind::FactoryDiscussion(_));
+        let plan = matches!(
+            kind,
+            OriginKind::MapDiscussion
+                | OriginKind::FactoryDiscussion(_)
+                | OriginKind::FactoryIntake
+        );
         assert_eq!(holds, plan, "{kind:?}");
     }
 }

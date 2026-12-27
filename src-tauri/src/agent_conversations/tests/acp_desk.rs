@@ -6,7 +6,6 @@ use crate::agent_groups::AgentGroupSettings;
 use crate::agent_servers::acp::start;
 use crate::agent_servers::acp::tests::{prompt, Client};
 use crate::agent_servers::AppDesk;
-use crate::external_agents::connections::{ConnectionRecord, SavedConnections};
 
 fn with_project(replies: Vec<Result<ScriptedReply, &'static str>>) -> Harness {
     let h = Harness::scripted(replies).with_default_agent();
@@ -77,23 +76,16 @@ fn a_prompt_is_answered_by_the_default_agent() {
 }
 
 // APS-FR-YYHD, CTA-FR-QNBS: a prompt with no mention reaches the agent that the
-// author named last, and `@Gerald` hands the thread back. CTA-FR-KSSR: one that
-// names an external agent starts no turn, and ends at once.
+// author named last, and `@Gerald` hands the thread back.
 #[test]
 fn a_prompt_with_no_mention_continues_with_the_agent_named_last() {
-    let prompts = ["@arch look", "And now?", "@Gerald go on", "@codex and you?", "More?"];
+    let prompts = ["@arch look", "And now?", "@Gerald go on", "More?"];
     let reply = |n: usize| Ok(ScriptedReply::answer(said(format!("Answer {n}."))));
     let h = with_project((0..prompts.len()).map(reply).collect());
     // A mention of one agent starts no group here.
     let key = h.app.state::<ProjectState>().slot_key();
     let alone = AgentGroupSettings { enabled: false, ..Default::default() };
     h.store().save_agent_group_settings(&key, &alone).expect("settings");
-    let codex = ConnectionRecord { name: "codex".into(), project_id: key, ..Default::default() };
-    let connect = |saved: &mut SavedConnections| -> Result<(), ()> {
-        saved.connections.push(codex);
-        Ok(())
-    };
-    h.store().update_external_connections(connect).expect("settings").expect("a connection");
     let running = start("127.0.0.1:0".parse().unwrap(), desk(&h), None).expect("server");
     let cwd = h.root().path().to_string_lossy().into_owned();
     tauri::async_runtime::block_on(async {

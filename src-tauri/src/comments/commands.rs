@@ -461,6 +461,7 @@ pub fn set_discussion_resolution<R: tauri::Runtime>(
     // CMS-FR-52: silent when the discussion already held the state asked for.
     if appended {
         emit_discussion_changed(&app, &discussion);
+        crate::factory::intake::note_thread(&app, &discussion.target);
     }
     Ok(discussion)
 }

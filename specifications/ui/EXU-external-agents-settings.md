@@ -1,22 +1,22 @@
 # External agents settings
 
 **Spec code:** `EXU`
-**HLD:** KN-6
+**HLD:** KN-6, FA-21
 
 ## Intent
-The **External agents** section of the Project group of the Settings window (per `SET-project-settings.md` SET-FR-03). Here the author connects an agent that runs outside the application, such as Claude Code in a terminal, to this project. The author gives the connection a name, copies one command or the connection data, and sees when the agent last used it. The section also says plainly what such an agent can do, and that the author decides each proposal in the application.
+The **External agents** section of the Project group of the Settings window (per `SET-project-settings.md` SET-FR-03). Here the author connects an agent that runs outside the application, such as Claude Code in a terminal, to this project. The author gives the connection a name, copies one command or the connection data, and sees when the agent last used it. The section also says plainly what such an agent can do, and that the author gives each Go in the application.
 
 ## Functional requirements
 
 ### The list
-1. **EXU-FR-JUZX** The section heading is followed by the sentence `Connect an agent outside Synthesis, such as Claude Code, to this project. It can read the project and propose changes. You decide each proposal in Synthesis.`
+1. **EXU-FR-JUZX** The section heading is followed by the sentence `Connect an agent outside Synthesis, such as Claude Code, to this project. It can send requests for new work, answer questions about them, and read the brief. You give each Go in Synthesis.`
 2. **EXU-FR-IRRN** The section lists each connection of `list_external_connections`, in that order. A row shows the name, `Created <date>`, `Last used <relative time>` or `Not used yet`, and a `Remove` button.
 3. **EXU-FR-JAJW** With no connection, the section shows `No external agent is connected.` and the `Connect an agent` button.
 4. **EXU-FR-APBT** The section reads the list again at each `external-connections-changed` event of its project.
 5. **EXU-FR-UQTF** The section shows the line `Synthesis must run with this project open. Agents on this computer only.`
 
 ### Connect
-6. **EXU-FR-FOSH** `Connect an agent` opens a dialog with a `Name` field that holds `claude`, or `claude-2` and so on where that name is taken. The hint under it is `The name of the agent in your discussions.` `Create` calls `create_external_connection`.
+6. **EXU-FR-FOSH** `Connect an agent` opens a dialog with a `Name` field that holds `claude`, or `claude-2` and so on where that name is taken. The hint under it is `Requests from this agent show this name.` `Create` calls `create_external_connection`.
 7. **EXU-FR-RAGG** `invalid_name` shows `Use 1 to 40 letters, digits, hyphens, or underscores.` under the field, and `duplicate_name` shows `Another connection or an agent has this name.` The dialog stays open.
 8. **EXU-FR-CTXY** After a success, the dialog shows the connection data in place of the field, with a choice of `Claude Code`, `Local command`, and `Other`. `Claude Code` is chosen first. Each value has a `Copy` button, and the focus is on the first one.
 8. **EXU-FR-GPRM** `Local command` shows the text `For an app that starts its MCP servers with a command, such as Claude Desktop. Add this to the MCP configuration of the app. It uses mcp-proxy, which needs uv on this computer.` and one JSON value (EXU-FR-AUQG).

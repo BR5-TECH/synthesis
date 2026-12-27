@@ -22,6 +22,7 @@ export function slotOf(surface: FactorySurface): FactorySlot {
     case "roadmap":
     case "feature":
     case "change_request":
+    case "intake":
       return "planning";
     case "reconcile":
       return "reconcile";

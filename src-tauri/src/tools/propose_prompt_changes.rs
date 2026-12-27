@@ -85,6 +85,9 @@ mod tests;
 /// PPC-FR-01.
 pub const NAME: &str = "propose_prompt_changes";
 
+/// FDS-FR-ZKHB: a request gets its package first.
+const PACKAGE_FIRST: &str = "This request has no plan proposal yet, so nothing was recorded. Send the package with propose_plan_changes first. Then send this call again, in the same turn.";
+
 /// PPC-FR-02: the fixed text the model reads, compiled into the binary.
 pub const DESCRIPTION: &str = "Propose changes to a prompt or a project document the project holds, when you can see how its text would be better and want the author to decide. It reaches a prompt or a project document and no other kind of file, and the file has to exist already — this offers changes and never a new file. Reach for it instead of describing the improvement in prose, and instead of asking permission to make one. Give the change in one of two forms, never both. Pass `hunks`, a list of changes: each one names, in `before`, the exact text it changes, copied character for character from the file, and gives in `after` the text that should stand in its place; to insert, give `after` alone and put the exact text it follows in `after_text`; to delete, give `before` alone. Or pass `content` with the complete new text of the file, and it is converted into changes for you. Use `hunks` for a large document: you do not need the whole file in front of you, only the parts you change, which you can read with `offset` and `limit` on `read_file`. The text you name must appear once in the file. Where it can appear more than once, put the exact text immediately before it in `lead`, or the exact text immediately after it in `trail`, up to 200 characters each. A change whose text is not found, or not found once, is refused and you are told which change to correct. The author decides each change separately, so send the changes you believe in together rather than holding some back. An edit to a Mermaid or a CALM diagram never goes in `hunks` or `content`: a change there that touches a diagram, or that adds one, is refused, and so is a text change to an architecture file (`*.calm.json`). Where one wish changes the text and a diagram of the file, give the diagram edits in `diagrams` beside `hunks`, in the same call, so that the author gets one set to decide. For diagram edits alone, use `propose_diagram_changes`. Say why the changes are worth making, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. They say what matters, and where the written text holds more detail they end with an offer to read it. A rationale with no tag is refused. Your proposal is posted as your own comment in this conversation and your turn ends there — this call brings you no answer back, and you will be asked again later with the author's decisions, and whatever they said about them, in front of you. When your proposal is still open and the discussion asks for a different change, send `updates` in place of `hunks` and `content`. Each update gives `action`: `change` with the `id` of a change and its new fields, `add` with the fields of a new change, or `withdraw` with the `id` of a change you no longer offer. One call can hold several updates, and it also takes a `rationale`. It changes nothing — the file is not rewritten unless the author accepts.";
 
@@ -574,6 +577,8 @@ impl<R: tauri::Runtime> ProposePromptChangesTool<R> {
         require_open_project(&self.app)?;
         let thread_id = thread_of(&self.origin)?;
 
+        self.refuse_before_package(thread_id)?;
+
         // PPC-FR-DKUP, PPC-FR-TOFM: several files in one call.
         if let Some(documents) = &args.documents {
             return self.propose_documents(thread_id, &args, documents);
@@ -663,6 +668,16 @@ impl<R: tauri::Runtime> ProposePromptChangesTool<R> {
             proposal_id: recorded.id,
             proposal_ids: Vec::new(),
         })
+    }
+
+    /// FDS-FR-ZKHB: the text of the HLD follows the package of a request. Alone, it
+    /// would end the turn, and the source would read that no work is proposed.
+    fn refuse_before_package(&self, thread_id: &str) -> Result<(), ToolRefusal> {
+        let intake = self.origin.kind() == crate::agent_conversations::OriginKind::FactoryIntake;
+        if intake && crate::map_plan::proposals_in(&self.roots.store, thread_id).is_empty() {
+            return Err(ToolRefusal::InvalidArguments(PACKAGE_FIRST));
+        }
+        Ok(())
     }
 
     /// PPC-FR-XQMG, PPC-FR-RSDW: the refusals of a file that this turn does not

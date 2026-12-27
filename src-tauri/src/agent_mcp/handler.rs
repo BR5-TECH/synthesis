@@ -46,8 +46,9 @@ pub(super) struct GrantHandler {
 pub(super) fn annotated(mut tool: Tool) -> Tool {
     let name = tool.name.as_ref();
     let read_only = crate::agent_conversations::is_read_only_tool(name)
-        || crate::tools::external_discussions::READ_ONLY.contains(&name)
+        || name == crate::tools::read_discussion::READ_DISCUSSION
         || [
+            crate::tools::intake::READ_REQUESTS,
             crate::tools::milestone_tool::READ_TOOL,
             crate::tools::author_tools::READ_DECISIONS_TOOL,
             crate::tools::pull_request_tools::GET_TOOL,

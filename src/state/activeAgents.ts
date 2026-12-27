@@ -35,9 +35,8 @@
  * no call at all.
  */
 
-import { addressedNicknames, rosterOf, tagCandidates } from "../components/agentTags";
+import { addressedNicknames, rosterOf } from "../components/agentTags";
 import type { Roster } from "../components/agentTags";
-import { readExternalAgentNames } from "./agentRegistry";
 import type { AgentTurn, Discussion } from "../types";
 
 /** A conversation, with its target where the caller has it. */
@@ -98,8 +97,7 @@ export function activeAgents(
  *   whoever the author was last talking to and a remark addressed to nobody
  *   dismisses nobody;
  * - the conversation has no active agent at all → the default agent
- *   (CTA-FR-IXTC), which does not become an active agent by this. A comment that
- *   names an external agent reaches nobody here (CTA-FR-KSSR).
+ *   (CTA-FR-IXTC), which does not become an active agent by this.
  *
  * **No other state of the conversation adds a recipient** — an agent awaiting a
  * reply among them (CTA-FR-DMNI). An agent that asked a question is answered
@@ -125,7 +123,6 @@ function commentTargets(thread: Thread, body: string, roster: Roster): string[] 
   // (CTA-FR-RPVU).
   const tagged = addressedNicknames(body, roster);
   if (tagged.length > 0) return tagged;
-  if (namesExternalAgent(body)) return [];
   return conversationTargets(thread, roster);
 }
 
@@ -141,10 +138,8 @@ export function conversationTargets(thread: Thread, roster: Roster): string[] {
 }
 
 /**
- * CTA-FR-QNBS, CTA-FR-KSSR: who the author's comments of one act reach, which
- * `thread` holds already and `bodies` gives: a decision, or the answers to a
- * question set. Where they name an external agent and nobody of the roster, they
- * are for that agent alone.
+ * CTA-FR-QNBS: who the author's comments of one act reach, which `thread` holds
+ * already and `bodies` gives: a decision, or the answers to a question set.
  */
 export function replyTargets(
   thread: Thread,
@@ -152,7 +147,6 @@ export function replyTargets(
   roster: Roster,
 ): string[] {
   const named = bodies.flatMap((body) => addressedNicknames(body, roster));
-  if (named.length === 0 && bodies.some(namesExternalAgent)) return [];
   if (thread.target?.kind === "factory" && thread.target.surface === "floor") {
     return floorReplyTargets(thread, [...new Set(named)], roster);
   }
@@ -186,12 +180,6 @@ export function reachesByDefault(thread: Thread, body: string, roster: Roster): 
     addressedNicknames(body, roster).length === 0 &&
     activeAgents(thread, roster).length === 0
   );
-}
-
-/** CTA-FR-KSSR: whether `body` names a connection of an external agent. */
-function namesExternalAgent(body: string): boolean {
-  const names = readExternalAgentNames().map((name) => name.toLowerCase());
-  return tagCandidates(body).some((tag) => names.includes(tag.nickname.toLowerCase()));
 }
 
 /**

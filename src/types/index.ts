@@ -61,6 +61,7 @@ export * from "./agentSurfaces";
 export * from "./modelDowngrades";
 export * from "./mainBranchWrite";
 export * from "./externalAgents";
+export * from "./intake";
 export * from "./mcp";
 export * from "./liveText";
 export * from "./memory";

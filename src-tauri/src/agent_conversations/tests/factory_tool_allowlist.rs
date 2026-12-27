@@ -69,6 +69,16 @@ const PAUSE: [&str; 7] = [
 /// FTL-FR-CWDG: the tool that only the surface `floor` takes.
 const CARDS: [&str; 1] = ["show_decisions"];
 
+/// FDS-FR-OLLE: what a turn on a request from outside does not get.
+const WITHHELD_FROM_INTAKE: [&str; 6] = [
+    "ask_user_comment",
+    "propose_queue_change",
+    "propose_new_change",
+    "report_task_coverage",
+    "create_document",
+    "propose_diagram_changes",
+];
+
 /// CVL-FR-PWEK: the document edits of each surface.
 const DOCUMENT_EDITS: [&str; 2] = ["propose_prompt_changes", "propose_diagram_changes"];
 
@@ -122,7 +132,8 @@ fn set_of(groups: &[&[&str]]) -> BTreeSet<String> {
 // (`read_file`, the two HLD read tools, and `propose_new_change`). A turn on the `roadmap`, `feature`, or
 // `change_request` surface is offered the same set without
 // `propose_run_start` and `pause_factory_runs`. The surface `floor` alone is
-// offered `show_decisions` (FTL-FR-CWDG). Each one is offered
+// offered `show_decisions` (FTL-FR-CWDG). The surface `intake` is offered fewer
+// (FDS-FR-OLLE). Each one is offered
 // `propose_prompt_changes` and `propose_diagram_changes` (CVL-FR-PWEK). No other
 // tool, so no tool that approves, starts, resumes, sets a level or a limit, answers a run question, merges, or writes
 // to a main branch.
@@ -147,14 +158,18 @@ fn a_factory_turn_is_offered_exactly_its_tools() {
             FactorySurface::Roadmap
             | FactorySurface::Feature
             | FactorySurface::ChangeRequest
-            | FactorySurface::Reconcile => &[],
+            | FactorySurface::Reconcile
+            | FactorySurface::Intake => &[],
         };
         let mut groups = base.clone();
         groups.push(extra);
         if surface == FactorySurface::Floor {
             groups.push(&CARDS);
         }
-        let expected = set_of(&groups);
+        let mut expected = set_of(&groups);
+        if surface == FactorySurface::Intake {
+            expected.retain(|name| !WITHHELD_FROM_INTAKE.contains(&name.as_str()));
+        }
         assert_eq!(tools, expected, "{surface:?}");
     }
 }

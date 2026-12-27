@@ -4,7 +4,7 @@
 //! statuses of the Factory items, and the unpublished change requests.
 
 use crate::factory::hld::ChangeRequestRef;
-use crate::factory::orchestrator::go::model::GoScope;
+use crate::factory::orchestrator::go::model::{GoScope, PackageKind};
 use crate::factory::orchestrator::model::{
     ApprovalState, FactoryItem, FactoryItemKind, ItemStatus,
 };
@@ -124,6 +124,7 @@ fn entry(
         approves: ids(&approves),
         starts: ids(&starts),
         without_task: drafts.len(),
+        makes: None,
     });
     out.item_id = Some(id);
     Some(out)
@@ -143,6 +144,7 @@ fn of_proposals(base: &InboxInputs<'_>) -> Vec<InboundItem> {
                 p.created_at.clone(),
             );
             item.proposal_ref = reference.clone();
+            item.from = p.from.clone();
             item.feature_ids = package.feature_ids.clone();
             item.go = Some(GoEntry {
                 scope: GoScope::Package {
@@ -153,7 +155,12 @@ fn of_proposals(base: &InboxInputs<'_>) -> Vec<InboundItem> {
                 },
                 approves: Vec::new(),
                 starts: Vec::new(),
-                without_task: package.changes,
+                // FOR-FR-DITV: the change request of a defect gets no task.
+                without_task: match package.makes {
+                    Some(PackageKind::Defect) => 0,
+                    _ => package.changes,
+                },
+                makes: package.makes,
             });
             out.push(item);
         }
@@ -165,6 +172,7 @@ fn of_proposals(base: &InboxInputs<'_>) -> Vec<InboundItem> {
                 p.created_at.clone(),
             );
             item.proposal_ref = reference;
+            item.from = p.from.clone();
             out.push(item);
         }
     }

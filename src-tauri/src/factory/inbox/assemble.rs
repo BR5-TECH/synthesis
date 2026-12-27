@@ -74,6 +74,8 @@ fn finish(item: InboundItem) -> InboxItem {
         feature_ids: item.feature_ids,
         run_id: item.run_id,
         proposal_ref: item.proposal_ref,
+        from: item.from,
+        request: item.request,
         asked_by: item.asked_by,
         waiting_count: item.waiting_count,
         live_until: item.live_until,

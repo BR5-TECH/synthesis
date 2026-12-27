@@ -199,12 +199,14 @@ pub(crate) fn a_question() -> InboxItem {
 /// A plan proposal with one package for each title, and a loose row.
 pub(super) fn proposal(id: &str, packages: &[&str], loose: Option<&str>) -> PlanProposalFact {
     PlanProposalFact {
+        from: None,
         id: id.into(),
         discussion_id: "disc".into(),
         created_at: "2026-01-02T00:00:00Z".into(),
         packages: packages
             .iter()
             .map(|title| PackageFact {
+                makes: Some(crate::factory::orchestrator::go::model::PackageKind::Feature),
                 row_key: format!("row-{title}"),
                 title: title.to_string(),
                 feature_ids: vec!["A-3".into()],

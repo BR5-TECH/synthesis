@@ -204,11 +204,6 @@ impl<R: Runtime> AppDesk<R> {
         };
         let slot = discussion.target.factory_owner().is_some();
         let mut named = named_in(text);
-        // CTA-FR-KSSR: an external agent reads the thread itself.
-        let external = crate::external_agents::connection_names(&self.app);
-        if named.is_empty() && external.iter().any(|name| names(text, name)) {
-            return Ok(Vec::new());
-        }
         if named.is_empty() && !slot {
             // CTA-FR-QNBS: the agents that the author last talked to.
             let said = discussion.comments.iter().rev();

@@ -109,7 +109,8 @@ impl ActionKind {
 pub enum ActionCause {
     Event,
     Author,
-    /// An agent outside the application, through its connection (EXA).
+    /// An agent outside the application. No action has this cause now: an earlier
+    /// build wrote it (MNT-FR-CKVS).
     External,
 }
 

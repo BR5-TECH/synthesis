@@ -444,11 +444,10 @@ fn every_skill_that_a_prompt_or_a_skill_names_is_a_builtin_skill() {
             reference("gap-analysis", "references/follow-up.md"),
             &["feature-decomposition", "change-requests", "hld-design", "roadmap"],
         ),
-        // EXA-FR-VFGQ: the skill for external agents names the gap analysis.
         (
-            "synthesis-factory/SKILL.md",
-            skill("synthesis-factory"),
-            &["gap-analysis", "change-requests"],
+            "surface-factory-intake",
+            surface("factory-intake"),
+            &["feature-decomposition", "change-requests"],
         ),
     ];
     for (file, text, named) in texts {

@@ -500,6 +500,7 @@ pub(crate) fn commands(
         factory::commands_orchestrator::set_factory_limit,
         factory::commands_discussions::open_factory_discussion,
         factory::commands_discussions::start_reconcile,
+        factory::commands_discussions::get_intake_request,
         factory::commands_discussions::list_reconcile_findings,
         factory::commands_discussions::dismiss_reconcile_finding,
         delivery::github::open_tracker_link,

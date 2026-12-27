@@ -1,5 +1,5 @@
-//! What the author decided about each proposal of a comment (XDT-FR-PYXP,
-//! XDT-FR-YMRU, XDT-FR-NJWT).
+//! What the author decided about each proposal of a comment (MRT-FR-PYXP,
+//! MRT-FR-YMRU, MRT-FR-NJWT).
 
 use serde::Serialize;
 use tauri::{AppHandle, Runtime};
@@ -10,7 +10,7 @@ use crate::factory::orchestrator::model::ItemStatus;
 use crate::factory::orchestrator::{effects::LiveEffects, snapshot::Snapshot};
 use crate::logging::LogSink;
 
-/// XDT-FR-PYXP: where a proposal stands, over every kind of proposal.
+/// MRT-FR-PYXP: where a proposal stands, over every kind of proposal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Standing {
@@ -23,7 +23,7 @@ pub enum Standing {
     Closed,
 }
 
-/// XDT contract surface: one proposal of a comment.
+/// MRT contract surface: one proposal of a comment.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ProposalView {
     pub kind: &'static str,
@@ -72,7 +72,7 @@ where
         Standings { app, roots, discussion, factory }
     }
 
-    /// XDT-FR-IECV, XDT-FR-NJWT: the proposals of a comment, and the kinds of
+    /// MRT-FR-IECV, MRT-FR-NJWT: the proposals of a comment, and the kinds of
     /// its other attachments.
     pub fn read(&self, comment: &Comment) -> (Vec<ProposalView>, Vec<String>) {
         let mut proposals = Vec::new();
@@ -83,7 +83,7 @@ where
                 None => others.push(kind_of(attachment)),
             }
         }
-        // XDT-FR-YMRU: a queue proposal names its comment, and not the reverse.
+        // MRT-FR-YMRU: a queue proposal names its comment, and not the reverse.
         let store = self.factory.as_ref().map(|snapshot| &snapshot.store);
         let queue = |id: &str, state| ProposalView { kind: "queue_change", id: id.into(), state };
         let waiting = store.iter().flat_map(|s| &s.queue_proposals);
@@ -173,7 +173,7 @@ where
         )
     }
 
-    /// XDT-FR-YMRU.
+    /// MRT-FR-YMRU.
     fn start_state(&self, item_ids: &[String]) -> Standing {
         let state = self.factory.as_ref().map(|s| s.state(s.roles(self.app)));
         let items: Vec<_> = state.map(|state| state.items).unwrap_or_default();
@@ -208,7 +208,7 @@ fn kind_of(attachment: &Attachment) -> String {
 mod tests {
     use super::*;
 
-    // XDT-FR-NJWT: another attachment shows as its kind alone.
+    // MRT-FR-NJWT: another attachment shows as its kind alone.
     #[test]
     fn another_attachment_shows_as_its_kind() {
         let picture = Attachment::Url {
@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(kind_of(&Attachment::Synthesis), "synthesis");
     }
 
-    // XDT-FR-PYXP: the state of a proposal from its parts and its record.
+    // MRT-FR-PYXP: the state of a proposal from its parts and its record.
     #[test]
     fn a_proposal_stands_where_its_parts_stand() {
         use Standing::*;

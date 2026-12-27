@@ -42,6 +42,7 @@ const ALL: FactoryTabTarget[] = [
   { kind: "run", runId: "r1" },
   { kind: "merge", itemId: "t1" },
   { kind: "reconcile" },
+  { kind: "request", requestId: "q1" },
 ];
 
 let routes: { [K in keyof FactoryShellRoutes]: ReturnType<typeof vi.fn> };
@@ -119,8 +120,10 @@ describe("Factory tabs", () => {
   });
 
   it("TAB-FR-LQME: a restored Factory tab whose subject is gone is dropped; a read that fails keeps it", async () => {
-    invokeMock.mockImplementation((cmd: string, args: { discussionId?: string } = {}) => {
+    invokeMock.mockImplementation((cmd: string, args: { discussionId?: string; requestId?: string } = {}) => {
       if (cmd === "get_factory_state") return Promise.resolve(factoryState());
+      if (cmd === "get_intake_request")
+        return Promise.reject({ code: args.requestId === "gone" ? "unknown_request" : "factory_state_unavailable", message: "" });
       if (cmd === "read_discussion")
         return args.discussionId === "gone" ? Promise.reject("discussion_not_found") : args.discussionId === "flaky" ? Promise.reject("io_error") : Promise.resolve({ id: args.discussionId });
       return Promise.reject(new Error(`unexpected ${cmd}`));
@@ -133,10 +136,12 @@ describe("Factory tabs", () => {
       factoryTabRecord({ kind: "roadmap", discussionId: "gone", subject: null }, "e"),
       factoryTabRecord({ kind: "roadmap", discussionId: "flaky", subject: null }, "f"),
       factoryTabRecord({ kind: "feature", discussionId: "d1", rowKey: "pp:F" }, "g"),
+      factoryTabRecord({ kind: "request", requestId: "gone" }, "h"),
+      factoryTabRecord({ kind: "request", requestId: "flaky" }, "i"),
     ];
     const gone = await factoryGone(tabs);
     expect([...gone].sort()).toEqual(
-      [factoryTabId({ kind: "change_request", itemId: "zz" }), factoryTabId({ kind: "run", runId: "r-zz" }), factoryTabId({ kind: "roadmap", discussionId: "gone", subject: null })].sort(),
+      [factoryTabId({ kind: "change_request", itemId: "zz" }), factoryTabId({ kind: "run", runId: "r-zz" }), factoryTabId({ kind: "roadmap", discussionId: "gone", subject: null }), factoryTabId({ kind: "request", requestId: "gone" })].sort(),
     );
   });
 });

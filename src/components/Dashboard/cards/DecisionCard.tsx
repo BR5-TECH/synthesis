@@ -16,6 +16,7 @@ import { FocusProposalCard } from "../../Factory/floor/FocusProposalCard";
 import { QueueProposalCard } from "../../Factory/floor/QueueProposalCard";
 import { hldFileOf } from "../side/waitsModel";
 import { DecidedCard, FoldedCard } from "./CardParts";
+import { RequestCard } from "./RequestCard";
 import { EditsCard } from "./EditsCard";
 import { FailedCard, FollowUpCard, GoCard, LimitCard, MergeCard, QuestionCard, type WorkCardProps } from "./FactoryCards";
 
@@ -114,7 +115,9 @@ export function DecisionCard({
   if (!item) {
     if (host.inbox === null) return <FoldedCard word="Reading" tone="quiet" text={title} />;
     if (entry) return <DecidedCard entry={entry} onOpen={onOpenEntry} />;
-    return <FoldedCard word="Closed" tone="quiet" text={`${title}. It does not wait for you any more.`} testId="card-closed" />;
+    // DCC-FR-WDHZ: no entry says who answered, and the thread of the request does.
+    const reason = inboxId.startsWith("request_question:") ? "The questions are answered or closed." : "It does not wait for you any more.";
+    return <FoldedCard word="Closed" tone="quiet" text={`${title}. ${reason}`} testId="card-closed" />;
   }
   const props: WorkCardProps = {
     item,
@@ -135,6 +138,8 @@ export function DecisionCard({
       return <LimitCard {...props} onLimit={host.onLimit} />;
     case "go":
       return item.go ? <GoCard {...props} /> : <FoldedCard word="Waits" tone="quiet" text={item.title} />;
+    case "request_question":
+      return <RequestCard {...props} />;
     case "merge":
       return <MergeCard {...props} />;
     case "follow_up":

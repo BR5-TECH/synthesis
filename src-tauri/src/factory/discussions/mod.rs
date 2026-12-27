@@ -91,6 +91,7 @@ pub fn opening_line(surface: FactorySurface, subject: Option<&str>) -> String {
         FactorySurface::Floor => "the project".to_string(),
         FactorySurface::Batch => "the batch decision".to_string(),
         FactorySurface::Reconcile => "Reconcile".to_string(),
+        FactorySurface::Intake => "a request".to_string(),
         other => {
             format!("the {} {}", other.as_str().replace('_', " "), subject.unwrap_or_default())
         }

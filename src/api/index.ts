@@ -41,6 +41,7 @@ export * from "./protocolBackends";
 export * from "./library";
 export * from "./mapPlan";
 export * from "./externalAgents";
+export * from "./intake";
 export * from "./mcp";
 export * from "./memory";
 export * from "./modelDowngrades";

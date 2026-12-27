@@ -403,7 +403,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
       p(
         "external-agents",
         "External agents",
-        "Connect an agent outside Synthesis, such as Claude Code, to this project. It can read the project and propose changes. You decide each proposal in Synthesis.",
+        "Connect an agent outside Synthesis, such as Claude Code, to this project. It can send requests for new work, answer questions about them, and read the brief. You give each Go in Synthesis.",
         "connection token terminal",
       ),
     ],

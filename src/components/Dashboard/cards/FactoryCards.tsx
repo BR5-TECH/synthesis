@@ -27,7 +27,7 @@ import { mergeReasonWords, mergeRefusalWords } from "../../Factory/tabs/mgdModel
 import { SendBackForm } from "../../Factory/tabs/SendBackForm";
 import { useFactoryLoad } from "../../Factory/useFactoryLoad";
 import { spendAmount } from "../../Factory/factoryModel";
-import { agentWaitsFact, goFacts } from "../side/waitsModel";
+import { agentWaitsFact, newWorkWords } from "../side/waitsModel";
 import { OpenCard, type Fact } from "./CardParts";
 import { useDecision } from "./useDecision";
 
@@ -264,7 +264,8 @@ export function GoCard({ item, at, state, plan, onShow, onDecided, onClose }: Wo
   return (
     <OpenCard
       title={`Go: ${item.title}?`}
-      aside={goFacts(item).includes("new feature") ? "new feature" : undefined}
+      aside={scope.kind === "package" ? newWorkWords(now.makes) : undefined}
+      facts={item.from ? [["From", item.from]] : []}
       error={error}
       onClose={onClose}
       testId="card-go"
@@ -293,10 +294,11 @@ export function GoCard({ item, at, state, plan, onShow, onDecided, onClose }: Wo
       </p>
       <ul className="dash-card__rows">
         {rows.slice(0, 6).map((row) => {
-          const label = row.creates?.name ?? nameOf(plan, state, row.id);
+          // FOR-FR-DITV: the row of a package of a defect is the defect, which has no item yet.
+          const label = row.creates?.name ?? (now.makes === "defect" ? item.title : nameOf(plan, state, row.id));
           return (
             <li key={row.id}>
-              {row.creates && !state?.items.some((i) => i.itemId === row.id) ? (
+              {!state?.items.some((i) => i.itemId === row.id) ? (
                 <span>{label}</span>
               ) : (
                 <Link onClick={() => onShow({ kind: "change_request", itemId: row.id })}>{label}</Link>

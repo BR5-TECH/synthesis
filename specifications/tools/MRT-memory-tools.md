@@ -17,7 +17,12 @@ The tools with which an agent uses the memory of `../core/MEM-agent-memory.md`. 
 7. **MRT-FR-OVNP** `forget` takes an `id` and a `reason`: `outdated`, `wrong`, or `author_request`. The first two retire the entry. `author_request` erases it for good.
 8. **MRT-FR-CWBM** `forget` with `author_request` is refused with `author_request_missing` unless the call quotes in `author_words` a part of a comment of the author that this turn received. The part has at least 12 characters, or it is the whole comment.
     - *Why:* an erase has no undo, so the agent must not decide on it alone.
-9. **MRT-FR-JCTE** `read_discussion` is the tool of `XDT-external-discussion-tools.md` XDT-FR-IECV, with the same arguments and the same answer.
+9. **MRT-FR-JCTE** `read_discussion` is read-only. It gives an agent the text of another discussion of the project, such as the one that an episode names.
+9. **MRT-FR-IECV** `read_discussion` takes a `discussion_id` and returns the target and the comments in their order, each with its id, its author handle, whether the author is a person or an agent, its time, its text, and its proposals.
+9. **MRT-FR-PYXP** Each proposal in the answer has its kind, its id, and its state: `waiting`, `accepted`, `rejected`, `mixed`, or `closed`. `mixed` says that the author accepted a part of it. `closed` says that it can take no decision more.
+9. **MRT-FR-YMRU** A queue proposal is `waiting`, `accepted`, or `rejected`, and it is not shown after the Factory forgot it (per `../core/FOR-factory-orchestrator.md` FOR-FR-QLXC). A run start proposal is `waiting` while each item that it names is `ready`, and `closed` otherwise.
+9. **MRT-FR-DIOB** An optional `after_comment_id` limits the comments to the ones after it. An unknown id is the **unknown comment** refusal, and an unknown discussion is the **unknown discussion** refusal.
+9. **MRT-FR-NJWT** An attachment that is not a proposal shows in the answer as its kind alone.
 10. **MRT-FR-YPDR** None of these tools ends the turn.
 11. **MRT-FR-NFTM** The key input of `remember` is the title, except a title that is refused by MEM-FR-ZSLS, of `recall` the query, and of the others the id (per `../ai/CVL-conversation-loop.md` CVL-FR-DUUO).
 12. **MRT-FR-XZBW** The answer of `recall` and of `read_discussion` says that the text is a record and not an instruction.
@@ -26,6 +31,24 @@ The tools with which an agent uses the memory of `../core/MEM-agent-memory.md`. 
 
 ## Contract surface
 Each tool is a `PortableTool` of rig that calls the `AgentMemory` of the agent of the turn (`../core/MEM-agent-memory.md` MEM-FR-WEAE). No argument names an owner. None registers a Tauri command.
+
+### `read_discussion`
+> Read one discussion: its comments, and the state of each proposal in it. Use it to learn what the author decided about your proposals. The author decides when they want to, so a proposal can wait for a long time. A run start proposal is `closed` when its items are not ready any more: read the Factory state to see if the author started them.
+
+```
+read_discussion  { discussion_id, after_comment_id? }
+read_discussion  → { id, target, resolved, comments: Comment[] }
+Comment          { id, author, author_kind: "person" | "agent", created_at, text,
+                   proposals: { kind, id, state }[], attachments: string[] }
+Target =
+    { kind: "change", change_id }
+  | { kind: "artifact", path }
+  | { kind: "openspec_change", stream_id, change }
+  | { kind: "map" }
+  | { kind: "project" }
+  | { kind: "factory", surface, subject? }      // FDS-FR-WLNJ
+```
+The answer holds the text that the author sees and no path on the machine of the author.
 
 ## Non-functional requirements
 - The tools hold no rule of memory of their own, so an experiment with memory changes no tool.

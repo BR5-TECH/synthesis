@@ -40,6 +40,9 @@ A decision in the Dashboard conversation is a card: the question, the facts that
 25. **DCC-FR-BVEL** The line of accepted edits holds **Undo** while the file did not change since then (per `../core/PCP-prompt-change-proposals.md` PCP-FR-NTEQ). It takes back the last acceptance, and the card opens again. A refused undo says why.
 26. **DCC-FR-QUUO** The card of a **plan proposal** is the summary row and the review of `MPV-map-proposal-review.md`. A queue, a focus, and a run start proposal have the cards of `FFL-factory-floor.md`.
 27. **DCC-FR-ZIOD** The card of a **follow-up** states its title, its text, the run, and the recommendation. The run opens with the follow-up in view. Its actions are **Accept** and **Dismiss**, which invoke `"decide follow up (run_id, follow_up_id, decision)"`.
+27. **DCC-FR-XHZO** The card of a **request question** has the title `Questions about <request>`, the fact **From** with the name of the source, and the question block of `DQA-discussion-question-answering.md` for the set of its thread. **Open the request** opens the request tab (per `RQT-request-tab.md`).
+27. **DCC-FR-WDHZ** Where the source answers the set first, the card of a request question folds to `Closed` with `Answered by <name>`.
+27. **DCC-FR-OGOR** The card of a go shows the fact **From** where its item has `from`.
 28. **DCC-FR-PVGX** A question set of the agent (per `DQA-discussion-question-answering.md`) for a topic that was open before (per `../core/TPL-conversation-topics.md` TPL-FR-QHKG) adds the line `From` with the day of the topic, and the action **Not needed any more**, which invokes `"drop conversation topic (topic_id)"` and closes the set.
 29. **DCC-FR-DHZH** Each decision on a card logs its kind and its outcome through `LOG-logs.md`, with no name and no text.
 

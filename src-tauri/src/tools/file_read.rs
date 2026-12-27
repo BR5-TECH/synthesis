@@ -3,7 +3,8 @@
 //! The tool an agent reaches for once it knows which file it wants and needs
 //! what is actually written in it. It takes a project-relative path and returns
 //! that file's text — the whole of it by default, or a range of lines when the
-//! agent asks for one.
+//! agent asks for one. It reads the artifacts of the project and no source code
+//! (`readable.rs`, RFT-FR-KVTB).
 //!
 //! ## Why two containment gates, neither redundant
 //!
@@ -47,9 +48,9 @@ mod tests;
 pub const NAME: &str = "read_file";
 
 /// RFT-FR-02: the fixed text the model reads, compiled into the binary.
-pub const DESCRIPTION: &str = "Read a file from this project and get its text back. Use this when you already know which file you want — because a search named it, or because another file referred to it — and you need what is actually written in it. Give the path relative to the project root, exactly as it was reported to you. Returns the file's full text by default; pass `offset` and `limit` to read a range of lines instead, which is what you want for a file too large to be worth reading whole. This tool reads one file and returns it as written — it does not search for a file, does not summarise or interpret what it returns, and can neither reach outside this project nor change anything anywhere.";
+pub const DESCRIPTION: &str = "Read a document of this project and get its text back: a specification, a prompt, a skill, a flow, a design document, or another file that has a type in the project. Source code and each other file with no type cannot be read. Use this when you already know which file you want — because a search named it, or because another file referred to it — and you need what is actually written in it. Give the path relative to the project root, exactly as it was reported to you. Returns the file's full text by default; pass `offset` and `limit` to read a range of lines instead, which is what you want for a file too large to be worth reading whole. This tool reads one file and returns it as written — it does not search for a file, does not summarise or interpret what it returns, and can neither reach outside this project nor change anything anywhere.";
 
-const PATH_DESCRIPTION: &str = "The file to read, as a path relative to the project root. For example: 'src/main.ts'. A path outside the project cannot be read.";
+const PATH_DESCRIPTION: &str = "The file to read, as a path relative to the project root. For example: 'specifications/checkout.md'. A path outside the project cannot be read.";
 
 const OFFSET_DESCRIPTION: &str = "The first line to return, counting from 0. Defaults to 0, the start of the file. Use it with `limit` to read part of a large file; an offset past the end of the file returns nothing.";
 
@@ -280,6 +281,10 @@ fn logged_path(path: &str) -> String {
 
 /// RFT-FR-05: the read, performed through the agent session's `FsAccess`.
 ///
+/// `root` is the application's own root and answers one question: whether the
+/// file is a readable one (RFT-FR-KVTB). `input_files`
+/// are the files whose text the input of the turn holds.
+///
 /// `file_info` runs first because it is the only way to tell RFT-FR-14's folder
 /// from RFT-FR-13's absent path and RFT-FR-16's link from either — it describes
 /// the entry itself and resolves nothing (FSA-FR-23), so a symbolic link reports
@@ -287,22 +292,31 @@ fn logged_path(path: &str) -> String {
 /// which leaves the spec's "one whole-file read and no more" intact.
 pub fn read(
     access: &FsAccess,
-    root: &std::path::Path,
+    root: &crate::fs::RootFs,
+    input_files: &[String],
     args: &ReadFileArgs,
 ) -> Result<String, ToolRefusal> {
-    let absolute = resolve(root, &args.path)?;
+    let absolute = resolve(root.path(), &args.path)?;
 
     // A folder is the one kind the read cannot tell apart usefully: it fails
     // with an I/O error indistinguishable from any other, and RFT-FR-14 wants
     // the model told which mistake it made. A link needs no arm here — the
     // helper refuses one before opening anything (FSA-FR-17), which is
     // RFT-FR-16 already served by the gate RFT-FR-05 says owns it.
-    match access.file_info(&absolute).map_err(refusal_for)?.kind {
+    let kind = access.file_info(&absolute).map_err(refusal_for)?.kind;
+    match kind {
         EntryKind::Dir => return Err(ToolRefusal::PathIsFolder),
         // RFT-FR-UDBH: refused before anything opens it. The bounded read
         // checks the opened entry again, for an entry swapped after this check.
         EntryKind::Other => return Err(not_regular_refusal()),
         EntryKind::File | EntryKind::Symlink => {}
+    }
+
+    // RFT-FR-WJXE: after the checks above, so that a wrong path is refused as
+    // one, and before the read, so that no byte of source code is taken. A link
+    // goes on to the read, which refuses it (RFT-FR-16).
+    if kind == EntryKind::File {
+        super::readable::require_readable(root, &absolute, input_files)?;
     }
 
     let text = read_regular_text(access, &absolute).map_err(refusal_for)?;
@@ -325,6 +339,7 @@ pub fn read(
 pub struct FileReadTool<R: tauri::Runtime> {
     app: tauri::AppHandle<R>,
     session: String,
+    input_files: Vec<String>,
     buffer: &'static LogBuffer,
 }
 
@@ -332,7 +347,13 @@ impl<R: tauri::Runtime> FileReadTool<R> {
     /// TLC-FR-19: this tool's own constructor. A caller attaches it by name,
     /// naming the agent session whose reach this tool is to have.
     pub fn new(app: tauri::AppHandle<R>, session: impl Into<String>) -> Self {
-        FileReadTool { app, session: session.into(), buffer: &BUFFER }
+        FileReadTool { app, session: session.into(), input_files: Vec::new(), buffer: &BUFFER }
+    }
+
+    /// RFT-FR-GPAX: the same tool in a turn with these input files.
+    pub(crate) fn with_input_files(mut self, input_files: Vec<String>) -> Self {
+        self.input_files = input_files;
+        self
     }
 
     /// The same tool, reporting into `buffer`.
@@ -342,7 +363,7 @@ impl<R: tauri::Runtime> FileReadTool<R> {
         session: impl Into<String>,
         buffer: &'static LogBuffer,
     ) -> Self {
-        FileReadTool { app, session: session.into(), buffer }
+        FileReadTool { app, session: session.into(), input_files: Vec::new(), buffer }
     }
 
     /// This session's instance, as it stands right now (FSA-FR-29).
@@ -367,9 +388,9 @@ impl<R: tauri::Runtime> FileReadTool<R> {
         // RFT-FR-17: no project, no root to resolve against, so the shared
         // refusal rather than an attempt against nothing.
         let outcome = require_open_project(&self.app).and_then(|indexer| {
-            let root = indexer.root().ok_or(ToolRefusal::NoProjectOpen)?;
+            let root = indexer.root_fs().ok_or(ToolRefusal::NoProjectOpen)?;
             let access = self.access()?;
-            read(&access, &root, &args)
+            read(&access, &root, &self.input_files, &args)
         });
         match &outcome {
             // RFT-FR-20: the path asked for and the byte count. The path is the

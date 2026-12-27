@@ -11,7 +11,7 @@ use tempfile::TempDir;
 use super::*;
 use crate::bm25_index::Bm25Indexer;
 use crate::logging::{Domain, LogBuffer, LogFilter, LogLevel};
-use crate::tools::tests::{block_on, closed_project, mounted, Fixture};
+use crate::tools::tests::{block_on, closed_project, mounted, type_every_file, Fixture};
 use crate::tools::ToolRefusal;
 
 mod binary_links;
@@ -19,6 +19,7 @@ mod identity;
 mod log_records;
 mod paging;
 mod posture;
+mod readable;
 mod refusals;
 mod resolution;
 mod slicing;
@@ -102,7 +103,7 @@ impl Project {
     }
 
     fn read(&self, args: ReadFileArgs) -> Result<String, ToolRefusal> {
-        read(&self.access, &self.root, &args)
+        read(&self.access, &crate::fs::RootFs::for_root(&self.root), &[], &args)
     }
 
     fn at(&self, path: &str) -> Result<String, ToolRefusal> {
@@ -110,10 +111,13 @@ impl Project {
     }
 }
 
-/// A mounted project whose reads run on an agent-profile instance.
+/// A mounted project whose reads run on an agent-profile instance. Every file has
+/// a type, so these tests see how the tool reads. `readable.rs` tests which files
+/// it reads.
 fn project() -> Project {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
+    type_every_file(root);
     write(root, "src/a.ts", "export const a = 1;\n");
     write(root, "src/nested/deep.ts", "// deep\n");
     write(root, "long.txt", &hundred_lines());

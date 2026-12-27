@@ -50,6 +50,8 @@ fn the_split_routes_each_section_to_its_own_part() {
 
 // MDT-FR-EEFA, MDT-FR-CTKN, TLC-FR-15: the tool a turn holds is bound to that
 // turn's window and to the stored percent, which no argument can change.
+// MDT-FR-UYKC, RFT-FR-GPAX: and to the file of its discussion, which has no type
+// here.
 #[test]
 fn the_measure_tool_holds_the_turns_window_and_percent() {
     let h = window_harness(

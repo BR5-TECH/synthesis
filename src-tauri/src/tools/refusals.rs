@@ -59,7 +59,7 @@ pub const SKILL_AMBIGUOUS: &str =
 pub const SKILL_NAME_NOT_UNIQUE: &str = "Two skills in the same place declare that name, so it does not identify one of them. No further call can resolve this; read the skill's file directly instead.";
 
 /// RFT-FR-12: the model sent no path to read.
-pub const PATH_BLANK: &str = "The path must name a file to read. Give it relative to the project root, for example 'src/main.ts'.";
+pub const PATH_BLANK: &str = "The path must name a file to read. Give it relative to the project root, for example 'specifications/checkout.md'.";
 
 /// RFT-FR-04: the path resolved outside the project root.
 ///

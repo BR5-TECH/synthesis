@@ -14,6 +14,7 @@ use crate::agent_conversations::scripted::SCRIPTED_STRUCTURED;
 pub(super) fn big_file(h: &Harness, name: &str, chars: usize, mark: &str) {
     let fill = chars - 2 * mark.len();
     let text = format!("{mark}{}{mark}", "x".repeat(fill));
+    crate::tools::tests::type_every_file(h.root().path());
     std::fs::write(h.root().join(name), text).expect("write the file");
 }
 

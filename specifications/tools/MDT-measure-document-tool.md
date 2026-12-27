@@ -13,6 +13,7 @@ The tool an agent reaches for before it decides to read a whole document. It tak
     - *Why:* The limit depends on the model that serves the turn, and a model must not be able to state a larger limit for itself.
  4. **MDT-FR-OTUZ** A call carries exactly one of `path` and `draft_id`. A call carrying both, or neither, is the retryable **not one target** refusal of the contract surface.
  5. **MDT-FR-TWVZ** `path` is project-relative and is resolved against the project's active worktree on the terms `RFT-read-file-tool.md` resolves its own `path`. A path that names no regular file (a directory, a FIFO, a socket, or a device), is absolute, or escapes the project root is the retryable `NotFound` refusal of the contract surface. The tool never blocks on the entry it opens.
+ 5. **MDT-FR-UYKC** A `path` that names a regular file that is not a readable file (per `RFT-read-file-tool.md` RFT-FR-KVTB) is the retryable **not an artifact** refusal of the contract surface. The type is resolved on the terms of RFT-FR-ZHQN.
  6. **MDT-FR-TVWI** `draft_id` is resolved, and the draft's live prompt is read, on the terms of `RDT-read-draft-tool.md` (RDT-FR-03, RDT-FR-04). An unknown draft is the retryable unknown-draft refusal, and a draft without its single live prompt is the retryable inconsistent-draft refusal.
  7. **MDT-FR-LWAK** `lines` counts the lines of the text with the line rule of `RFT-read-file-tool.md`: a line ends at a line feed, a last line without one still counts, and an empty text has 0 lines. The count agrees with the `offset` and `limit` ranges of `read_file` and `read_change`.
  8. **MDT-FR-MYNF** `characters` counts the Unicode scalar values of the text as it decodes, with no line-ending normalisation.
@@ -68,6 +69,7 @@ MeasureDocumentOutput {
 - **no open project** — the shared refusal of `TLC-tool-conventions.md`: kind `NotFound`, not retryable.
 - **not one target** — kind `InvalidArgs`, retryable: *"Pass exactly one of `path`, for a project file, or `change_id`, for a change."*
 - **no such file** — kind `NotFound`, retryable: *"The project holds no file at that path. Check the path, or search for the file again."*
+- **not an artifact** — kind `InvalidArgs`, retryable: the text of the same refusal of `RFT-read-file-tool.md`.
 - **unknown change ID** — kind `NotFound`, retryable: *"No change exists with that ID in the open project. Check the ID or search for the change again."*
 - **inconsistent change** — kind `Other`, retryable: *"That change does not contain its required single live prompt, so it cannot be measured. It must be resolved outside this tool before a later call can succeed."*
 - **unreadable** — kind `Other`, retryable: *"That document could not be read. It may not be text, or it may have changed since it was found."*
@@ -79,4 +81,4 @@ None. The tool is read-only (MDT-FR-CGXO).
 ## Non-functional requirements
 - A call costs one resolution and one whole-text read, the same as a whole read by `read_file` or `read_change`, and returns a few numbers in place of the text.
 - The estimate is deliberately simple. It is the same rule the conversation loop uses for its own budget, so the size an agent reads here and the size the discussion surface shows to the author agree.
-- The description is written so that a model reading every tool description in this group can tell them apart on their first sentences: this one measures a document, `RFT-read-file-tool.md`'s reads a project file, and `RDT-read-draft-tool.md`'s reads a draft.
+- The description is written so that a model reading every tool description in this group can tell them apart on their first sentences: this one measures a document, `RFT-read-file-tool.md`'s reads a document of the project, and `RDT-read-draft-tool.md`'s reads a draft.

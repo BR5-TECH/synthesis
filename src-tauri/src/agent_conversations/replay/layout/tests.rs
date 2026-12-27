@@ -197,6 +197,11 @@ fn one_entry_gives_one_block_and_a_short_input() {
     assert!(!history.contains("A1-ANSWER") && !history.contains("first?"), "{history}");
     assert!(section(&input, TAG_CURRENT_COMMENT).body.contains("and now?"));
     assert!(plan.tokens > 0);
+    // ERP-FR-NCEH: the use of an entry keeps it in the memory.
+    let used = |memory: &ReplayMemory| memory.entries_of(&memory_key(&thread))[0].last_used;
+    let before = used(&memory);
+    plan_replay(&memory, &inputs(&f, &thread, &t2), &mut f.input(&t2));
+    assert!(used(&memory) > before);
 }
 
 // ERP-FR-IVGL: the opening of an entry is the bytes of the input that its
@@ -339,6 +344,49 @@ fn a_changed_stamp_gives_the_outdated_line() {
     assert!(compaction::message_text(&stored.rounds[1]).contains("[Outdated:"));
 }
 
+// ERP-FR-RVYX, ERP-FR-STKL: each file is read one time, and the files of the newest entries
+// are read before the limit. A result past the limit is left out, so a long conversation
+// never shows an old text as the current one.
+#[test]
+fn the_newest_files_are_checked_before_the_limit() {
+    let f = Fixture::new();
+    let t1 = f.first_id();
+    let a1 = f.add(&agent("arch"), "A1");
+    let t2 = f.add(&human(), "T2 @arch and now?");
+    let a2 = f.add(&agent("arch"), "A2");
+    let t3 = f.add(&human(), "T3 @arch and then?");
+    let thread = f.thread();
+    let memory = ReplayMemory::default();
+    let stamp = |call: String, file: &str, sha256: &str| super::super::sources::SourceStamp {
+        call_id: call,
+        source: Source::Worktree(file.into()),
+        sha256: sha256.into(),
+    };
+    // The old entry read as many files as a turn checks, and none of them is there now.
+    let last = format!("c-{}", MAX_FILE_CHECKS - 1);
+    let mut old = entry(&t1, Some(&a1), read_round(&last, "OLD"));
+    old.stamps = (0..MAX_FILE_CHECKS)
+        .map(|n| stamp(format!("c-{n}"), &format!("gone-{n}.md"), "x"))
+        .collect();
+    // The new one read one file two times.
+    let mut new = entry(&t2, Some(&a2), Vec::new());
+    for call in ["c-new-1", "c-new-2"] {
+        new.rounds.extend(read_round(call, "NOTES"));
+        new.stamps.push(stamp(call.into(), "notes.md", "of-the-old-text"));
+    }
+    memory.capture(memory_key(&thread), old);
+    memory.capture(memory_key(&thread), new);
+    let plan = plan_replay(&memory, &inputs(&f, &thread, &t3), &mut f.input(&t3));
+    let newest: String = plan.blocks[1].rounds.iter().map(compaction::message_text).collect();
+    assert_eq!(newest.matches("[Outdated: notes.md changed").count(), 2, "{newest}");
+    // Each file counts one time: two results of `notes.md`, and 149 files that are gone.
+    assert_eq!(plan.outdated, 2 + FILES_AFTER_CUT - 1);
+    let old = &memory.entries_of(&memory_key(&thread))[0];
+    assert!(old.stamps.is_empty(), "the result does not come back on the next turn");
+    let text = compaction::message_text(&old.rounds[1]);
+    assert!(text.contains("[Result omitted to save room."), "{text}");
+}
+
 // ERP-FR-UUAD: the room is the lesser of 15% of the window and 60% of the
 // window less the estimate.
 #[test]
@@ -459,7 +507,7 @@ fn a_newest_comment_above_the_bound_selects_nothing() {
 
 // ERP-FR-IICX: over the bound, the start keeps the rest within three quarters
 // of the bound, the memory keeps it, and a later turn keeps the same start
-// while the rest fits.
+// while the rest fits. ERP-FR-JEEY: an entry that the history left out goes.
 #[test]
 fn the_history_start_is_kept_while_the_rest_fits() {
     let f = Fixture::new();
@@ -469,10 +517,15 @@ fn the_history_start_is_kept_while_the_rest_fits() {
     let t2 = f.add(&human(), "T2 @arch now?");
     let thread = f.thread();
     let memory = ReplayMemory::default();
+    memory.capture(memory_key(&thread), entry(&f.first_id(), None, Vec::new()));
     let bounded = ReplayInputs { history_bound: 800, ..inputs(&f, &thread, &t2) };
+    let dry = ReplayInputs { history_bound: 800, update_memory: false, ..inputs(&f, &thread, &t2) };
+    plan_replay(&memory, &dry, &mut f.input(&t2));
+    assert_eq!(memory.entries_of(&memory_key(&thread)).len(), 1, "a dry run changes nothing");
     let mut input = f.input(&t2);
     plan_replay(&memory, &bounded, &mut input);
     let start = memory.history_start(&memory_key(&thread)).expect("a start");
+    assert!(memory.entries_of(&memory_key(&thread)).is_empty());
     let history = section(&input, TAG_DISCUSSION_HISTORY);
     assert!(history.truncated);
     assert!(history.body.starts_with("[Earlier comments omitted:"), "{}", history.body);

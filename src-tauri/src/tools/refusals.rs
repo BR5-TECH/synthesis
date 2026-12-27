@@ -579,9 +579,10 @@ pub enum ToolRefusal {
         property: Option<String>,
         expected: String,
     },
-    /// AUC-FR-NYTB: a comment with a diagram that does not draw. The lines name
-    /// each such diagram with the reason of its check.
-    BrokenDiagram { lines: String },
+    /// AUC-FR-NYTB, CDT-FR-WWNK: a text with a diagram that does not draw. `place` is the
+    /// word for the text, and the lines name each such diagram with the reason of
+    /// its check.
+    BrokenDiagram { place: &'static str, lines: String },
 }
 
 /// The kinds a [`ToolRefusal::Fixed`] refusal may name (TLC-FR-10).
@@ -842,8 +843,8 @@ impl ToolRefusal {
             | ToolRefusal::NotValidMermaid { .. }
             | ToolRefusal::NotValidCalm { .. }
             | ToolRefusal::InvalidSurface { .. }
-            | ToolRefusal::BrokenDiagram { .. }
             | ToolRefusal::InvalidUpdateAt { .. } => "invalid_arguments",
+            ToolRefusal::BrokenDiagram { .. } => "broken_diagram",
             ToolRefusal::InvalidQuestion(..) => "invalid_arguments",
             ToolRefusal::SkillNotFound => "skill_not_found",
             ToolRefusal::SkillAmbiguous(_) => "skill_ambiguous",

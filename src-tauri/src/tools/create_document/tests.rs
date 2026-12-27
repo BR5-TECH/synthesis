@@ -75,3 +75,39 @@ fn a_refused_call_changes_nothing() {
     assert_eq!(h.root().read_text("README.md").unwrap(), "# Shop\n");
     assert!(hld_files(&h.handle()).is_empty());
 }
+
+// CDT-FR-WWNK: a document with a diagram that does not draw makes no file, and the
+// agent gets the error. A text that is no diagram of the file is not checked.
+#[test]
+fn a_document_with_a_broken_diagram_is_not_made() {
+    let h = project();
+    let calm = r#"{"nodes": [{"unique-id": "a", "node-type": "service", "name": "A", "description": "A."}]}"#;
+    let broken = "# Flow\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\n```mermaid\nflowchart TD\n  A[ --> B\n```\n";
+    for (path, content, error) in [
+        (
+            "docs/new/flow.md",
+            broken,
+            Some("- Diagram 2 of 2 (`mermaid`, first line `flowchart TD`): "),
+        ),
+        (
+            "docs/new/shop.calm.json",
+            r#"{"nodes": [{}]}"#,
+            Some("does not match the CALM 1.3 schema"),
+        ),
+        ("docs/new/good.calm.json", calm, None),
+        ("docs/new/empty.calm.json", "", None),
+        ("docs/new/notes.txt", broken, None),
+    ] {
+        let made = create(&h, serde_json::json!({ "path": path, "content": content }));
+        assert_eq!(h.root().read_text(path).is_ok(), error.is_none(), "{path}");
+        let Some(error) = error else {
+            assert!(made.is_ok(), "{path}: {made:?}");
+            continue;
+        };
+        let refusal = made.expect_err(path);
+        assert!(refusal.retryable(), "{path}");
+        let message = refusal.to_string();
+        assert!(message.starts_with("A diagram in the document does not draw.\n"), "{message}");
+        assert!(message.contains(error), "{path}: {message}");
+    }
+}

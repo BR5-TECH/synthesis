@@ -122,6 +122,7 @@ fn every_refusal_message_is_plain_and_carries_no_implementation_detail() {
         // PDM-FR-KLQK, PDM-FR-NSGU, PDM-FR-GOEY: the CALM refusals join the
         // group too.
         ToolRefusal::BrokenDiagram {
+            place: "question",
             lines: "- Diagram 1 of 1 (`mermaid`, first line `x`): No".to_string(),
         },
         ToolRefusal::NotValidCalm {

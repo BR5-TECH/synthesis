@@ -120,21 +120,32 @@ impl Machines for Hosts {
     }
 }
 
-/// The package that a build makes.
+/// The package that a build makes. The debug program has hundreds of megabytes, and each
+/// test packs and installs it: so it goes without its symbols, as in a release, and with
+/// the fastest compression.
 pub fn package(at: &Path) {
-    let program = Path::new(env!("CARGO_BIN_EXE_synthesis-host"));
+    let whole = tempfile::tempdir().unwrap();
+    let program = whole.path().join("synthesis-host");
+    std::fs::copy(env!("CARGO_BIN_EXE_synthesis-host"), &program).unwrap();
     std::fs::create_dir_all(at).unwrap();
+    let stripped = std::process::Command::new("strip").arg(&program).status().unwrap();
+    assert!(stripped.success());
     let system = if cfg!(target_os = "macos") { "macos" } else { "linux" };
     let name = format!("synthesis-host-{system}-{}.tar.gz", std::env::consts::ARCH);
-    let packed = std::process::Command::new("tar")
-        .arg("czf")
-        .arg(at.join(name))
-        .arg("-C")
-        .arg(program.parent().unwrap())
+    let mut tar = std::process::Command::new("tar")
+        .args(["cf", "-", "-C"])
+        .arg(whole.path())
         .arg("synthesis-host")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let packed = std::process::Command::new("gzip")
+        .arg("-1")
+        .stdin(tar.stdout.take().unwrap())
+        .stdout(std::fs::File::create(at.join(name)).unwrap())
         .status()
         .unwrap();
-    assert!(packed.success());
+    assert!(tar.wait().unwrap().success() && packed.success());
 }
 
 pub fn repository(at: &Path) -> String {

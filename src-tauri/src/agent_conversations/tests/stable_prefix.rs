@@ -303,3 +303,43 @@ fn a_short_comment_recalls_the_subject_that_it_goes_on_with() {
     let used: Vec<_> = held.comments.iter().map(|c| c.facts.used_memory.clone()).collect();
     assert_eq!(used, [vec![], vec![], vec![], vec![limit]]);
 }
+
+/// The turns of a talk in the Dashboard conversation that do not open with all that the
+/// turn before them presented. Each second turn reads a skill, and an event of the
+/// application comes in after each tenth.
+fn turns_that_start_again(turns: usize) -> Vec<usize> {
+    let mut script = Vec::new();
+    // The first and the last call of each turn.
+    let mut calls = Vec::new();
+    for at in 0..turns {
+        let first = script.len();
+        if at % 2 == 0 {
+            script.push(reads_skills(&format!("t{at}-")));
+        }
+        script.push(Ok(ScriptedReply::answer(format!("Answer {at}."))));
+        calls.push((first, script.len() - 1));
+    }
+    let (h, _author) = with_memory(Harness::scripted(script).with_default_agent());
+    h.mount();
+    h.create_agent("arch", "");
+    let thread = floor_thread(&h, "Question 0");
+    turn(&h, &thread);
+    for at in 1..turns {
+        if at % 10 == 0 {
+            application_says(&h, &thread, "An event with nothing to do.");
+        }
+        turn(&h, &author_says(&h, &thread, &format!("Question {at}")));
+    }
+    let (requests, exchanges) = (h.seam.requests(), h.seam.exchanges());
+    let of = |at: usize| CallPrefix::of(&requests[at].0, &exchanges[at]);
+    let again = |pair: &[(usize, usize)]| first_difference(&of(pair[0].1), &of(pair[1].0));
+    let turns = calls.windows(2).enumerate();
+    turns.filter_map(|(at, pair)| again(pair).map(|_| at + 2)).collect()
+}
+
+// ERP-FR-NCEH, ERP-FR-IVGL: the number of turns alone never makes the request new, so
+// the provider cache serves a long conversation.
+#[test]
+fn a_long_conversation_keeps_its_start() {
+    assert_eq!(turns_that_start_again(30), Vec::<usize>::new());
+}

@@ -10,9 +10,6 @@ use super::sources::SourceStamp;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
 
-/// ERP-FR-NCEH: the most entries one discussion and agent hold.
-pub(in crate::agent_conversations) const MAX_ENTRIES_PER_KEY: usize = 20;
-
 /// ERP-FR-NCEH: the most characters of entries one memory holds.
 pub(in crate::agent_conversations) const MAX_MEMORY_CHARS: usize = 32_000_000;
 
@@ -51,10 +48,26 @@ impl ReplayEntry {
     }
 }
 
-/// The characters of text of `rounds`, as the estimate counts them
-/// (CVL-FR-PGII).
+/// ERP-FR-UUAD: the characters of text of `rounds`, as the estimate counts them
+/// (CVL-FR-PGII), with the thinking, which is sent again too.
 pub(in crate::agent_conversations) fn rounds_chars(rounds: &[rig::completion::Message]) -> usize {
-    rounds.iter().map(|m| compaction::message_text(m).chars().count()).sum()
+    use rig::completion::message::AssistantContent;
+    let thinking = |message: &rig::completion::Message| -> usize {
+        let rig::completion::Message::Assistant(assistant) = message else { return 0 };
+        let parts = assistant.content.iter().filter_map(|part| match part {
+            AssistantContent::Reasoning(thought) => Some(thought),
+            _ => None,
+        });
+        // A provider can hide the text and give a sealed item in its place.
+        parts
+            .map(|thought| match (thought.text.is_empty(), &thought.native) {
+                (true, Some(native)) => serde_json::to_string(native).map_or(0, |s| s.len()),
+                _ => thought.text.chars().count(),
+            })
+            .sum()
+    };
+    let text = |message| compaction::message_text(message).chars().count();
+    rounds.iter().map(|m| text(m) + thinking(m)).sum()
 }
 
 /// ERP-FR-IICX, AGC-FR-ALCD: the first comment that a history kept, and the digest of
@@ -122,9 +135,10 @@ impl ReplayMemory {
         self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// ERP-FR-FEAD, ERP-FR-NCEH: store `entry` for `key`. A capture beyond
-    /// the cap of the key drops its oldest entry, and one beyond the cap of the
-    /// memory drops the entries used least recently first. An entry for the
+    /// ERP-FR-FEAD, ERP-FR-NCEH: store `entry` for `key`. A capture beyond the
+    /// cap of the memory drops the entries used least recently first. A key has
+    /// no cap of its own: its oldest entry opens the request, so to drop one on
+    /// each turn would make the whole request new each time. An entry for the
     /// same trigger replaces the older one. Returns the seq of the entry.
     pub(in crate::agent_conversations) fn capture(
         &self,
@@ -141,9 +155,6 @@ impl ReplayMemory {
         let list = inner.entries.entry(key).or_default();
         list.retain(|e| e.trigger_comment_id != entry.trigger_comment_id);
         list.push(entry);
-        while list.len() > MAX_ENTRIES_PER_KEY {
-            list.remove(0);
-        }
         inner.prune_sizes();
         inner.evict_to_cap();
         seq
@@ -178,7 +189,7 @@ impl ReplayMemory {
         }
     }
 
-    /// ERP-FR-BBXA, ERP-FR-GBOK: remove the entry `seq` of `key`.
+    /// ERP-FR-BBXA, ERP-FR-GBOK, ERP-FR-JEEY: remove the entry `seq` of `key`.
     pub(in crate::agent_conversations) fn remove(&self, key: &ReplayKey, seq: u64) {
         let mut inner = self.lock();
         if let Some(list) = inner.entries.get_mut(key) {
@@ -264,16 +275,25 @@ mod tests {
         assert!(memory.entries_of(&key("c")).is_empty());
     }
 
-    // ERP-FR-NCEH: a key holds at most 20 entries, and the oldest goes.
+    // ERP-FR-UUAD: the thinking of a reply is a part of its size, also where the
+    // provider hides its text.
     #[test]
-    fn a_key_holds_at_most_twenty_entries() {
-        let memory = ReplayMemory::default();
-        for i in 0..25 {
-            memory.capture(key("a"), entry(&format!("t{i}"), "x"));
+    fn the_size_of_an_entry_has_its_thinking() {
+        use rig::completion::message::{AssistantContent, AssistantMessage, Reasoning};
+        let sealed: Reasoning = serde_json::from_value(serde_json::json!({
+            "text": "", "redacted": true,
+            "native": { "item": { "data": "x".repeat(500) }, "fingerprint": "0123456789abcdef" },
+        }))
+        .expect("a sealed thought");
+        assert!(sealed.native.is_some(), "the row tests the sealed item");
+        for (name, thought) in [("shown", Reasoning::new("x".repeat(500))), ("sealed", sealed)] {
+            let mut thinks = entry("t1", "");
+            let plain = thinks.chars();
+            thinks.rounds.push(rig::completion::Message::Assistant(AssistantMessage::new(vec![
+                AssistantContent::Reasoning(thought),
+            ])));
+            assert!(thinks.chars() - plain >= 500, "{name}");
         }
-        let a = memory.entries_of(&key("a"));
-        assert_eq!(a.len(), MAX_ENTRIES_PER_KEY);
-        assert_eq!(a[0].trigger_comment_id, "t5");
     }
 
     // ERP-FR-NCEH: above the cap of the memory, the entries used least

@@ -7,7 +7,7 @@ use std::time::Instant;
 use serde_json::json;
 
 use super::*;
-use crate::agent_conversations::dreaming::{look, stop_dream};
+use crate::agent_conversations::dreaming::{dream_now, look, stop_dream};
 use crate::agent_memory::model::{DreamOutcome, DreamRecord, Episode, Kind, Scope};
 use crate::agent_memory::{default_identity, memory_of, AgentMemory, MemoryHost, StoreChoice};
 use crate::conversation::decisions::{self, Decided, DecisionKind, DecisionSubject, Place};
@@ -15,9 +15,9 @@ use crate::tools::memory_tools::{FORGET, RECALL, REMEMBER, WRITING};
 
 const ASKED: &str = "Give me one option, not three.";
 
-struct World {
-    h: Harness,
-    thread: Discussion,
+pub(super) struct World {
+    pub h: Harness,
+    pub thread: Discussion,
     _dirs: [tempfile::TempDir; 2],
 }
 
@@ -53,7 +53,7 @@ fn world_of(h: Harness) -> World {
     w
 }
 
-fn world(script: Vec<Result<ScriptedReply, &'static str>>) -> World {
+pub(super) fn world(script: Vec<Result<ScriptedReply, &'static str>>) -> World {
     world_of(Harness::scripted(script))
 }
 
@@ -64,6 +64,10 @@ fn floor_ref() -> crate::comments::ThreadRef<'static> {
 impl World {
     /// A comment of the author in the Dashboard conversation.
     fn asks(&self, text: &str) {
+        self.asks_at(text, &now_rfc3339());
+    }
+
+    pub(super) fn asks_at(&self, text: &str, at: &str) {
         crate::comments::add_comment_to(
             &self.h.root(),
             floor_ref(),
@@ -71,7 +75,7 @@ impl World {
             text.into(),
             Vec::new(),
             Vec::new(),
-            crate::comments::Stamp { by: &human("ada"), at: &now_rfc3339() },
+            crate::comments::Stamp { by: &human("ada"), at },
         )
         .unwrap();
     }
@@ -80,7 +84,7 @@ impl World {
         self.answers_at(id, text, tag, &now_rfc3339());
     }
 
-    fn answers_at(&self, id: &str, text: &str, tag: &str, at: &str) {
+    pub(super) fn answers_at(&self, id: &str, text: &str, tag: &str, at: &str) {
         let gerald = Participant::Agent {
             agent_id: agents::DEFAULT_AGENT_ID.into(),
             handle: "Gerald".into(),
@@ -102,7 +106,7 @@ impl World {
         .unwrap();
     }
 
-    fn memory(&self) -> AgentMemory {
+    pub(super) fn memory(&self) -> AgentMemory {
         let app = self.h.app.handle();
         let owner = default_identity(app).unwrap();
         memory_of(app, &owner, Some(&OwnedRoots::new(self.h.root(), self.h.root())))
@@ -115,7 +119,7 @@ impl World {
         dream.map(|dream| dream.join().unwrap()).is_some()
     }
 
-    fn saved(&self) -> Vec<String> {
+    pub(super) fn saved(&self) -> Vec<String> {
         let mut saved = Vec::new();
         for scope in [Scope::Author, Scope::Project] {
             let entries = self.memory().list(scope, None, None).unwrap();
@@ -125,7 +129,7 @@ impl World {
     }
 
     /// The practice that the comment of the author carries.
-    fn practice(&self, words: &str) -> serde_json::Value {
+    pub(super) fn practice(&self, words: &str) -> serde_json::Value {
         json!({
             "scope": "author", "kind": "practice", "title": "One option",
             "body": "Propose one option and say why.", "reason": "The author asked for it.",
@@ -152,7 +156,8 @@ fn helped() -> crate::factory::maintainer::model::MaintainerAction {
     }
 }
 
-// DRM-FR-YPGU, DRM-FR-LDDW, DRM-FR-KAYU: which discussion with no topic is material.
+// DRM-FR-YPGU, DRM-FR-LDDW, DRM-FR-KAYU, DRM-FR-SUQD: which discussion with no topic is
+// material. For a dream that was asked for, a fresh one is too.
 #[test]
 fn a_discussion_at_rest_with_words_of_the_author_is_material_one_time() {
     let old = "2020-01-01T00:00:00Z";
@@ -162,6 +167,7 @@ fn a_discussion_at_rest_with_words_of_the_author_is_material_one_time() {
         crate::notes::format_rfc3339_utc(now.as_secs() as i64 - days * 24 * 60 * 60)
     };
     for (name, by_author, at, resolved, read, expected) in [
+        ("asked for", true, now_rfc3339(), false, None, true),
         ("quiet for a day", true, days_ago(2), false, None, true),
         ("fresh", true, now_rfc3339(), false, None, false),
         ("fresh and resolved", true, now_rfc3339(), true, None, true),
@@ -211,7 +217,12 @@ fn a_discussion_at_rest_with_words_of_the_author_is_material_one_time() {
             let stop = AtomicBool::default();
             w.memory().end_dream(&ended(0), &read, &Default::default(), &stop).unwrap();
         }
-        assert!(w.look(), "the topic of the Dashboard is there");
+        if name == "asked for" {
+            let nobody: crate::agent_conversations::DreamObserver = Box::new(|_| {});
+            assert!(dream_now(w.h.app.handle(), &nobody).unwrap().is_some());
+        } else {
+            assert!(w.look(), "the topic of the Dashboard is there");
+        }
         let given = render_sections(&w.h.seam.requests()[0].0.input);
         assert_eq!(given.contains("The queue is long."), expected, "{name}: {given}");
     }

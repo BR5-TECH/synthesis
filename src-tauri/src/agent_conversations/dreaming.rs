@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use super::*;
-use crate::agent_memory::model::{DreamPlan, MemoryError};
+use crate::agent_memory::model::{Dream, DreamPlan, MemoryError};
 use crate::agent_memory::AgentMemory;
 use crate::project_scope::ProjectStores;
 
@@ -164,46 +164,101 @@ fn warn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, message: &'static str, err
     );
 }
 
-/// DRM-FR-YWPE: start the next dream of the project, where one is due. Answers the
-/// thread that runs it.
-pub(crate) fn look<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    now: Instant,
-) -> Option<std::thread::JoinHandle<()>> {
-    let turns = app.try_project_store::<TurnRegistry>()?;
+/// What starts a dream.
+#[derive(Clone, Copy)]
+enum Start {
+    /// DRM-FR-YWPE: the look of the timer at this instant.
+    Timer(Instant),
+    /// DRM-FR-SUQD: a test asked for it, so it waits for nothing.
+    Asked,
+}
+
+/// DRM-FR-JPQZ: why no dream starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NoDream {
+    MemoryOff,
+    Busy,
+    /// The time of the next dream did not come.
+    TooEarly,
+    DayLimit,
+    NothingNew,
+    /// The reason is in the log.
+    Unreadable,
+}
+
+impl NoDream {
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            NoDream::MemoryOff => "memory_off",
+            NoDream::Busy => "busy",
+            NoDream::TooEarly => "too_early",
+            NoDream::DayLimit => "day_limit",
+            NoDream::NothingNew => "nothing_new",
+            NoDream::Unreadable => "memory_unavailable",
+        }
+    }
+}
+
+/// DRM-FR-LRRR: one tool call of a dream that started or ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DreamCall {
+    pub id: String,
+    pub tool: String,
+    pub key_input: Option<String>,
+    pub state: ToolCallState,
+}
+
+/// Who follows a dream.
+pub type DreamObserver = Box<dyn Fn(DreamCall) + Send + Sync>;
+
+/// A dream that can start.
+struct Ready<R: tauri::Runtime> {
+    app: tauri::AppHandle<R>,
+    roots: OwnedRoots,
+    memory: AgentMemory,
+    due: Due,
+    stop: Arc<AtomicBool>,
+}
+
+fn ready<R: tauri::Runtime>(app: &tauri::AppHandle<R>, start: Start) -> Result<Ready<R>, NoDream> {
+    let turns = app.try_project_store::<TurnRegistry>().ok_or(NoDream::Unreadable)?;
     // Before each check, so nothing moves between a check and the start unseen.
     let seen = turns.dreams.moves();
-    if !crate::agent_memory::dreams_are_on(app)
-        || crate::project_move::moves_now(app)
-        || turns.any_runs()
-        || !turns.dreams.may_look(now)
-    {
-        return None;
+    if !crate::agent_memory::dreams_are_on(app) {
+        return Err(NoDream::MemoryOff);
     }
-    let roots = crate::conversation::notices::roots_of(app)?;
-    let owner = crate::agent_memory::default_identity(app).ok()?;
+    if crate::project_move::moves_now(app) || turns.any_runs() {
+        return Err(NoDream::Busy);
+    }
+    if matches!(start, Start::Timer(now) if !turns.dreams.may_look(now)) {
+        return Err(NoDream::TooEarly);
+    }
+    let roots = crate::conversation::notices::roots_of(app).ok_or(NoDream::Unreadable)?;
+    let owner = crate::agent_memory::default_identity(app).map_err(|_| NoDream::Unreadable)?;
     let proof = Arc::new(evidence::ProjectEvidence { app: app.clone(), roots: roots.clone() });
     let memory = crate::agent_memory::memory_for_dream(app, &owner, &roots, proof);
-    let due = match due(app, &roots, &memory) {
-        Ok(due) => due,
-        Err(error) => {
+    let due = due(app, &roots, &memory, start).unwrap_or_else(|error| {
+        warn(app, "the material of a dream could not be read", &error);
+        Err(NoDream::Unreadable)
+    });
+    let due = due.inspect_err(|_| {
+        if matches!(start, Start::Timer(_)) {
             turns.dreams.found_nothing();
-            warn(app, "the material of a dream could not be read", &error);
-            return None;
         }
-    };
-    let Some(due) = due else {
-        turns.dreams.found_nothing();
-        return None;
-    };
-    let stop = turns.dreams.begin(seen)?;
-    let app = app.clone();
-    let started_at = now_rfc3339();
-    let plan = due.plan.clone();
-    Some(crate::project_scope::context::thread_spawn(move || {
+    })?;
+    let stop = turns.dreams.begin(seen).ok_or(NoDream::Busy)?;
+    Ok(Ready { app: app.clone(), roots, memory, due, stop })
+}
+
+impl<R: tauri::Runtime> Ready<R> {
+    /// The dream, on the calling thread. `None` where it panicked.
+    fn run(self, observer: Option<&DreamObserver>) -> Option<Dream> {
+        let Ready { app, roots, memory, due, stop } = self;
+        let started_at = now_rfc3339();
+        let plan = due.plan.clone();
         // A panic must not leave a dream that never ends.
         let run = std::panic::AssertUnwindSafe(|| {
-            cycle::dream(&app, &roots, &memory, due, &stop);
+            cycle::dream(&app, &roots, &memory, due, &stop, observer)
         });
         let ended = std::panic::catch_unwind(run);
         let turns = app.project_store::<TurnRegistry>();
@@ -219,7 +274,38 @@ pub(crate) fn look<R: tauri::Runtime>(
                 log_fields! {},
             );
         }
+        ended.ok()
+    }
+}
+
+/// DRM-FR-YWPE: start the next dream of the project, where one is due. Answers the
+/// thread that runs it.
+pub(crate) fn look<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    now: Instant,
+) -> Option<std::thread::JoinHandle<()>> {
+    let ready = ready(app, Start::Timer(now)).ok()?;
+    Some(crate::project_scope::context::thread_spawn(move || {
+        ready.run(None);
     }))
+}
+
+/// DRM-FR-SUQD, DRM-FR-LRRR: a dream at once, on the calling thread. `None` where it
+/// panicked.
+pub(crate) fn dream_now<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    observer: &DreamObserver,
+) -> Result<Option<Dream>, NoDream> {
+    let ready = ready(app, Start::Asked).inspect_err(|refused| {
+        logging::log_info(
+            app,
+            &logging::BUFFER,
+            &[Domain::Ai],
+            "a dream that was asked for did not start",
+            log_fields! { "code" => refused.code() },
+        );
+    })?;
+    Ok(ready.run(Some(observer)))
 }
 
 /// What the next dream works with.
@@ -234,20 +320,24 @@ fn due<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: &OwnedRoots,
     memory: &AgentMemory,
-) -> Result<Option<Due>, MemoryError> {
+    start: Start,
+) -> Result<Result<Due, NoDream>, MemoryError> {
     let plan = memory.dream_plan()?;
-    if plan.next_at.as_ref().is_some_and(|at| *at > now_rfc3339()) {
-        return Ok(None);
-    }
+    let waits = plan.next_at.as_ref().is_some_and(|at| *at > now_rfc3339());
+    let quiet_hours = match start {
+        Start::Timer(_) if waits => return Ok(Err(NoDream::TooEarly)),
+        Start::Timer(_) => material::QUIET_HOURS,
+        Start::Asked => 0,
+    };
     let tokens = DAY_TOKENS.saturating_sub(memory.dreamed_today()?);
     if tokens < cycle::LAST_CALL_TOKENS {
-        return Ok(None);
+        return Ok(Err(NoDream::DayLimit));
     }
-    let material = material::unread(app, roots, memory)?;
+    let material = material::unread(app, roots, memory, quiet_hours)?;
     if material.is_empty() && plan.agenda.trim().is_empty() {
-        return Ok(None);
+        return Ok(Err(NoDream::NothingNew));
     }
-    Ok(Some(Due { plan, material, tokens }))
+    Ok(Ok(Due { plan, material, tokens }))
 }
 
 /// DRM-FR-YWPE: start the timer of the looks. Called once at application setup.

@@ -1,0 +1,7 @@
+name = "an event with nothing to do starts no turn"
+protocol = "agui"
+
+[[step]]
+call = { method = "run", params = { threadId = "gerald", runId = "event-1", messages = [], forwardedProps = { synthesis = { start = "event", text = "Item t-4 merged. The next item started by itself." } } } }
+timeout = "3m"
+expect = [{ message = { at = "/name", equals = "synthesis.quiet" } }]

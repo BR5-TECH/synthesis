@@ -7,13 +7,12 @@ use std::time::Instant;
 use super::*;
 use crate::project_scope::events::EmitToProject as _;
 
-mod events;
 pub(super) mod one_piece;
 pub(super) mod openrouter;
 pub(super) mod stream;
 mod visible;
 
-use events::{Event, LiveBatch, Outcome, PROTOCOL_VERSION};
+use crate::agui_events::{Event, LiveBatch, Outcome, Role, PROTOCOL_VERSION};
 
 /// LVT contract surface: `"agent live text"`.
 pub const LIVE_TEXT: &str = "agent-live-text";
@@ -73,7 +72,7 @@ impl Shared {
             let started = Event::RunStarted {
                 thread_id: self.thread_id(),
                 run_id: self.turn_id.clone(),
-                protocol_version: PROTOCOL_VERSION,
+                protocol_version: PROTOCOL_VERSION.to_string(),
             };
             events.insert(0, started);
         }
@@ -105,7 +104,7 @@ impl Shared {
             state.messages += 1;
             state.open = true;
             let message_id = self.message_id(state);
-            events.push(Event::TextMessageStart { message_id, role: "assistant" });
+            events.push(Event::TextMessageStart { message_id, role: Role::Assistant, name: None });
         }
         let delta = now[sent..].to_string();
         state.chars += delta.chars().count();
@@ -125,7 +124,7 @@ impl Shared {
         let result = |tool_call_id: String| Event::ToolCallResult {
             message_id: format!("{tool_call_id}-r"),
             tool_call_id,
-            content: "",
+            content: String::new(),
         };
         calls.into_iter().map(result).collect()
     }
@@ -134,7 +133,7 @@ impl Shared {
     fn take_away(&self, state: &mut State) -> Vec<Event> {
         let mut events: Vec<Event> = self.close(state).into_iter().collect();
         if state.sent.take().is_some() {
-            events.push(Event::MessagesSnapshot { messages: [] });
+            events.push(Event::MessagesSnapshot { messages: Vec::new() });
         }
         events
     }
@@ -250,6 +249,7 @@ impl LiveRun {
             thread_id: shared.thread_id(),
             run_id: shared.turn_id.clone(),
             outcome,
+            usage: Vec::new(),
         };
         let mut events = shared.results(&mut state);
         events.extend(shared.close(&mut state));

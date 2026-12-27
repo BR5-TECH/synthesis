@@ -156,11 +156,15 @@ fn a_refresh_changes_no_checkout_and_re_roots_nothing() {
     // A fetch is *supposed* to write remote-tracking refs, so the comparison
     // is over everything else: the working-tree content of both worktrees,
     // and each one's `HEAD` and index — which is what "changes no checkout"
-    // actually means.
+    // actually means. The project of this test keeps its discussions in the
+    // worktree too, and an open project makes the Dashboard conversation in the
+    // background (FDS-FR-ZIGT), so that folder can change at any time.
     let checkout_state = |root: PathBuf| {
         crate::changes::tests_support::snapshot(root)
             .into_iter()
-            .filter(|(path, _)| !path.starts_with(".git/refs/") && !path.starts_with(".git/logs/"))
+            .filter(|(path, _)| {
+                [".git/refs/", ".git/logs/", "comments/"].iter().all(|p| !path.starts_with(p))
+            })
             .collect::<std::collections::BTreeMap<String, String>>()
     };
     let before_primary = checkout_state(f.root());

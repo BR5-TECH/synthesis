@@ -48,7 +48,6 @@ export interface CardHost {
 /** The decisions that take an inbox item of each kind away. */
 const DECIDES: Partial<Record<string, readonly DecisionEntry["kind"][]>> = {
   run_question: ["answer", "discard"],
-  request_question: ["answer"],
   failed_run: ["restart", "send_back", "discard"],
   cost_gate: ["limit", "resume"],
   go: ["go", "approve"],
@@ -116,7 +115,9 @@ export function DecisionCard({
   if (!item) {
     if (host.inbox === null) return <FoldedCard word="Reading" tone="quiet" text={title} />;
     if (entry) return <DecidedCard entry={entry} onOpen={onOpenEntry} />;
-    return <FoldedCard word="Closed" tone="quiet" text={`${title}. It does not wait for you any more.`} testId="card-closed" />;
+    // DCC-FR-WDHZ: no entry says who answered, and the thread of the request does.
+    const reason = inboxId.startsWith("request_question:") ? "The questions are answered or closed." : "It does not wait for you any more.";
+    return <FoldedCard word="Closed" tone="quiet" text={`${title}. ${reason}`} testId="card-closed" />;
   }
   const props: WorkCardProps = {
     item,

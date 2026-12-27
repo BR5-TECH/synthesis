@@ -50,7 +50,10 @@ beforeEach(() => {
     onChanged: vi.fn(),
   };
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  configureFactoryShell(null);
+});
 
 /** Render the card of one item as the comment of the agent holds it. */
 function show(shown: InboxItem, extra: Partial<CardHost> = {}, onClose?: () => void) {
@@ -161,14 +164,24 @@ describe("the card of a request from outside", () => {
     );
     await press("Open the request");
     expect(openTab).toHaveBeenCalledWith({ kind: "request", requestId: "r1" }, "Send one alert");
-    configureFactoryShell(null);
+  });
+
+  it("DCC-FR-XHZO: an accepted answer reads the decisions again", async () => {
+    backend.answers.submit_discussion_question_answers = {
+      discussion: { ...backend.thread(), id: "rq-1", target: { kind: "factory", surface: "intake", subject: "r1" } },
+      finalAnswerCommentId: "s1:1",
+    };
+    show(asks);
+    await userEvent.click(await screen.findByRole("radio", { name: /Yes/ }));
+    await press(/^Submit/);
+    await waitFor(() => expect(host.onChanged).toHaveBeenCalled());
   });
 
   it("DCC-FR-WDHZ: when the sender answers first, the card folds", () => {
     const { rerender } = show(asks);
     host = { ...host, inbox: [] };
     rerender(<DecisionCard inboxId={asks.id} title={asks.title} commentId={COMMENT} host={host} />);
-    expect(screen.getByTestId("card-closed")).toHaveTextContent("Send one alert");
+    expect(screen.getByTestId("card-closed")).toHaveTextContent("Send one alert. The questions are answered or closed.");
   });
 });
 
@@ -269,6 +282,16 @@ describe("the card of a Go", () => {
     await press("Go");
     expect(backend.calls("go_factory")[0]).toMatchObject({ scope: { kind: "feature", itemId: "f2" }, planRevision: "rev-1", order: [], hold: [], mergeRule: null, ...at("i5") });
     await waitFor(() => expect(host.onChanged).toHaveBeenCalled());
+  });
+
+  it("DCC-FR-OGOR, FOR-FR-DITV: the card of a defect that has no item yet names it, with no way to open it", async () => {
+    const scope = { kind: "package" as const, discussionId: "rq-1", proposalId: "p1", rowKey: "f", edits: [] };
+    backend.answers.preview_factory_go = preview({ scope, makes: "defect", seen: [{ id: "f", fingerprint: "1" }], approves: ["f"], startsNow: ["f"] });
+    show({ ...go, title: "Alerts come twice", itemId: null, go: { scope, makes: "defect", approves: ["f"], starts: ["f"], withoutTask: 0 } as never });
+    const card = await screen.findByTestId("card-go");
+    expect(card).toHaveTextContent("new defect");
+    expect(within(card).getByRole("listitem")).toHaveTextContent("Alerts come twice");
+    expect(within(card).queryByRole("button", { name: "Alerts come twice" })).toBeNull();
   });
 
   it("DCC-FR-GZUK: with an overlap only Choose… stands, and it opens the window", async () => {

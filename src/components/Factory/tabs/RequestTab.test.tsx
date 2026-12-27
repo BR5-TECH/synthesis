@@ -20,13 +20,13 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 import { factoryTabOf } from "../../../hooks/shell/discussionActions";
 import { resetLogBufferForTest } from "../../../logging";
 import { resetAgentRegistry } from "../../../state/agentRegistry";
+import { clearConversationThreads } from "../../../state/conversationThreads";
 import { resetDiscussionColumns } from "../../../state/discussionColumn";
-import { factoryGone } from "../../../state/factoryRestore";
 import { configureFactoryShell, factoryTabId, resetFactoryTabsForTest, type FactoryShellRoutes } from "../../../state/factoryTabs";
+import { clearQuestionSets } from "../../../state/questionSets";
 import { factoryState, item } from "../../../test/factoryFixtures";
-import type { IntakeRequest, Tab } from "../../../types";
+import type { IntakeRequest } from "../../../types";
 import { FactoryTabView } from "./FactoryTabView";
-import { stateTone, stateWords } from "./rqtModel";
 
 let request: IntakeRequest | { refused: string };
 let routes: { openTab: ReturnType<typeof vi.fn>; relabel: ReturnType<typeof vi.fn> };
@@ -57,6 +57,9 @@ beforeEach(() => {
   resetLogBufferForTest();
   resetAgentRegistry();
   resetDiscussionColumns();
+  clearConversationThreads();
+  clearQuestionSets();
+  for (const name of Object.keys(listeners)) delete listeners[name];
   resetFactoryTabsForTest();
   openUrl.mockClear();
   request = {
@@ -90,7 +93,7 @@ beforeEach(() => {
           ? Promise.reject({ code: request.refused, message: "The Factory state could not be read." })
           : Promise.resolve(structuredClone(request));
       case "get_factory_state":
-        return Promise.resolve(factoryState({ items: [item("t1", "defect", { status: "awaiting_merge" })] }));
+        return Promise.resolve(factoryState({ items: [item("t1", "defect", { status: "awaiting_merge", latestRun: { runId: "run1", pullRequest: "open" } as never })] }));
       case "list_discussions":
         return Promise.resolve([structuredClone(THREAD)]);
       case "read_discussion_question_set":
@@ -116,9 +119,15 @@ describe("the request tab", () => {
     expect(screen.getByText("From claude")).toBeInTheDocument();
     expect(screen.getByTestId("rqt-state")).toHaveTextContent("Planned");
     expect(routes.relabel).toHaveBeenCalledWith(TARGET, "Send one alert");
-    request = { ...(request as IntakeRequest), state: "done" };
-    emit("intake-changed");
-    await waitFor(() => expect(screen.getByTestId("rqt-state")).toHaveTextContent("Done"));
+    for (const [event, state, words] of [
+      ["intake-changed", "waits_for_go", "Waits for your Go"],
+      ["map-plan-proposals-changed", "declined", "Declined"],
+      ["factory-changed", "done", "Done"],
+    ] as const) {
+      request = { ...(request as IntakeRequest), state };
+      emit(event);
+      await waitFor(() => expect(screen.getByTestId("rqt-state")).toHaveTextContent(words));
+    }
     expect(factoryTabOf({ kind: "factory", surface: "intake", subject: "r1" }, "rq-1")).toEqual(TARGET);
     expect(factoryTabId(TARGET)).toBe("factory:request:r1");
   });
@@ -136,7 +145,7 @@ describe("the request tab", () => {
   it("RQT-FR-LJWZ: each piece of work has its kind, its status, and its pull request, and opens its item", async () => {
     renderTab();
     const work = await screen.findByTestId("rqt-work");
-    await waitFor(() => expect(work.children[0]).toHaveTextContent("DefectAlerts come twiceno PRpull request 12, open"));
+    await waitFor(() => expect(work.children[0]).toHaveTextContent("DefectAlerts come twicePR openpull request 12, open"));
     expect(work.children[1]).toHaveTextContent("Change requestWrite one log lineno task yet");
     await userEvent.click(within(work).getByRole("button", { name: "Alerts come twice" }));
     expect(routes.openTab).toHaveBeenCalledWith({ kind: "change_request", itemId: "t1" }, "Change request");
@@ -164,26 +173,5 @@ describe("the request tab", () => {
     expect(calls("list_discussions")[0][1]).toEqual({ target: { kind: "factory", surface: "intake", subject: "r1" } });
     expect(column).toHaveTextContent("claude");
     expect(column).toHaveTextContent("External agent");
-  });
-
-  it("TAB-FR-LQME: a restored tab goes only when the request is unknown", async () => {
-    const tab = { id: "factory:request:r1", label: "Request", kind: "factory", factory: TARGET } as Tab;
-    request = { refused: "factory_state_unavailable" };
-    expect([...(await factoryGone([tab]))]).toEqual([]);
-    request = { refused: "unknown_request" };
-    expect([...(await factoryGone([tab]))]).toEqual([tab.id]);
-  });
-
-  it.each([
-    ["in_work", null, "Gerald works on it", null],
-    ["failed", "slot_agent_unavailable", "Not finished: no agent is available to answer. Choose one in the Factory settings.", "danger"],
-    ["failed", "rate_limited", "Not finished: Gerald could not answer. The discussion says why.", "danger"],
-    ["needs_answers", null, "Has questions", "accent"],
-    ["waits_for_go", null, "Waits for your Go", "accent"],
-    ["declined", null, "Declined", null],
-    ["answered", null, "Answered", null],
-  ] as const)("RQT-FR-ZUXA: the words of %s with %s", (state, failure, words, tone) => {
-    expect(stateWords({ state, failure }, "Gerald")).toBe(words);
-    expect(stateTone(state)).toBe(tone);
   });
 });

@@ -54,6 +54,10 @@ pub struct Input {
     /// Its turn started and did not end.
     #[serde(default)]
     pub started: bool,
+    /// The turn that answers it: the one that it started, or a running one that
+    /// took it as a message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_id: Option<String>,
     /// FIN-FR-DIMN: how many turns of it a restart lost.
     #[serde(default)]
     pub losses: u32,

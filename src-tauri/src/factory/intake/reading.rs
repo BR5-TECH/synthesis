@@ -49,7 +49,7 @@ impl<'a, R: Runtime> Reader<'a, R> {
 
     fn know(&self, request: &StoredRequest) -> Known {
         let thread = thread_of(&self.store, request);
-        let questions = comments::factory_question_set(&self.store, &request.discussion_id);
+        let questions = comments::intake_question_set(&self.store, &request.discussion_id);
         let proposals = crate::map_plan::proposals_in(&self.store, &request.discussion_id);
         let rows = || proposals.iter().flat_map(|p| p.rows.iter().map(move |row| (p, row)));
         let count = |state: RowState| rows().filter(|(_, row)| row.state == state).count();
@@ -317,7 +317,7 @@ pub fn waiting_requests<R: Runtime>(
     let (_, file) = load_open(app)?;
     let store = store_of(app).ok_or_else(FactoryError::no_project)?;
     let waiting = file.requests.into_iter().filter_map(|request| {
-        let set = comments::factory_question_set(&store, &request.discussion_id)?;
+        let set = comments::intake_question_set(&store, &request.discussion_id)?;
         thread_of(&store, &request).filter(|t| !t.resolved)?;
         Some(WaitingRequest {
             from: request.source.name().to_string(),

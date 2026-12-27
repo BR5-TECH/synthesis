@@ -140,6 +140,27 @@ fn next_of_view(view: &RequestView) -> String {
     text
 }
 
+/// The names of the answer in the form of the arguments, `created_at` and not
+/// `createdAt`: the window of the application reads the same shapes.
+fn snake_keys(value: Value) -> Value {
+    let snake = |key: &str| {
+        key.chars().fold(String::new(), |mut out, c| {
+            if c.is_ascii_uppercase() {
+                out.push('_');
+            }
+            out.push(c.to_ascii_lowercase());
+            out
+        })
+    };
+    match value {
+        Value::Object(fields) => {
+            fields.into_iter().map(|(key, value)| (snake(&key), snake_keys(value))).collect()
+        }
+        Value::Array(items) => items.into_iter().map(snake_keys).collect(),
+        other => other,
+    }
+}
+
 fn accepted(of: Accepted) -> Value {
     json!({
         "request_id": of.request_id, "state": of.state.as_str(), "next": next_of(of.state),
@@ -239,7 +260,7 @@ where
         let Some(id) = named else {
             let listed =
                 with_turns(app, |turns| reading::list_impl(app, turns)).map_err(refused)?;
-            return Ok(json!({ "requests": listed }));
+            return Ok(snake_keys(json!({ "requests": listed })));
         };
         let seconds = args.wait_seconds.unwrap_or_default().min(MAX_WAIT_SECONDS);
         let until = tokio::time::Instant::now() + Duration::from_secs(seconds);
@@ -249,7 +270,7 @@ where
             tokio::time::sleep(LOOK_EVERY).await;
         }
         let view = with_turns(app, |turns| reading::read_impl(app, turns, id)).map_err(refused)?;
-        Ok(json!({ "next": next_of_view(&view), "request": view }))
+        Ok(snake_keys(json!({ "next": next_of_view(&view), "request": view })))
     }
 
     /// ITL-FR-WATH.
@@ -401,3 +422,6 @@ where
         erase_tool(ReplyToRequestTool(base)),
     ]
 }
+
+#[cfg(test)]
+mod tests;

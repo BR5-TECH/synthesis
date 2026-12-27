@@ -29,6 +29,8 @@ mod tests;
 pub(crate) use code::{submodules, uses_lfs};
 pub use destination::{find as copy_here, Manifest};
 pub(crate) use hold::moves_now;
+#[cfg(test)]
+pub(crate) use hold::MoveHold;
 pub use runner::{copies_here, Moves};
 
 use std::path::{Path, PathBuf};

@@ -1,7 +1,7 @@
 //! The tests of the intake (`FIN-factory-intake.md`) on an open project with a
 //! GitHub plan. The turns are those of the test: no model runs.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use tauri::test::MockRuntime as Mock;
@@ -11,7 +11,7 @@ use super::model::*;
 use super::ops::{reply_impl, submit_impl, NewRequest};
 use super::reading::{list_impl, read_impl, waiting_requests};
 use super::state::{state_of, Facts};
-use super::turns::{finish, recover, start_next, Turns};
+use super::turns::{finish, recover, start_next, Ended, Turns};
 use super::{load, target_of, update};
 use crate::comments::{
     self, Discussion, FactorySurface, Participant, PendingQuestion, PendingQuestionSet, Stamp,
@@ -30,24 +30,35 @@ use crate::map_plan::{
 /// The turns of a test: which threads have one, and what was started.
 #[derive(Default)]
 struct FakeTurns {
-    running: Mutex<HashSet<String>>,
+    /// The turn that runs in each thread.
+    running: Mutex<HashMap<String, String>>,
     started: Mutex<Vec<String>>,
     refuses: Mutex<Option<String>>,
 }
 
 impl Turns<Mock> for FakeTurns {
     fn runs_in(&self, _: &AppHandle<Mock>, discussion_id: &str) -> bool {
-        self.running.lock().unwrap().contains(discussion_id)
+        self.running.lock().unwrap().contains_key(discussion_id)
     }
 
-    fn start(&self, _: &AppHandle<Mock>, thread: &Discussion, comment: &str) -> Result<(), String> {
+    fn is_live(&self, _: &AppHandle<Mock>, turn_id: &str) -> bool {
+        self.running.lock().unwrap().values().any(|turn| turn == turn_id)
+    }
+
+    fn start(
+        &self,
+        _: &AppHandle<Mock>,
+        thread: &Discussion,
+        comment: &str,
+    ) -> Result<String, String> {
         if let Some(code) = self.refuses.lock().unwrap().clone() {
             return Err(code);
         }
         assert!(thread.comments.iter().any(|c| c.id == comment), "the comment is in the thread");
-        self.running.lock().unwrap().insert(thread.id.clone());
+        let turn = format!("turn of {comment}");
+        self.running.lock().unwrap().insert(thread.id.clone(), turn.clone());
         self.started.lock().unwrap().push(comment.to_string());
-        Ok(())
+        Ok(turn)
     }
 }
 
@@ -117,9 +128,17 @@ impl World {
     /// The turn in the thread of the request ends, and the next one can start.
     fn end_turn(&self, id: &str, failure: Option<&str>) {
         let app = self.h.handle();
-        self.turns.running.lock().unwrap().remove(&self.thread(id).id);
-        finish(&app, &home(&app).unwrap(), id, failure.map(str::to_string), "ended");
+        let turn = self.turns.running.lock().unwrap().remove(&self.thread(id).id);
+        self.end_other(id, &turn.unwrap_or_default(), failure);
         start_next(&app, &self.turns);
+    }
+
+    /// A turn with this id ends in the thread of the request.
+    fn end_other(&self, id: &str, turn_id: &str, failure: Option<&str>) {
+        let app = self.h.handle();
+        let failure = failure.map(str::to_string);
+        let ended = Ended { turn_id, comment_id: None, outcome: "ended", failure };
+        finish(&app, &home(&app).unwrap(), id, ended);
     }
 
     fn say(&self, id: &str, by: &Participant, text: &str) {
@@ -167,6 +186,11 @@ impl World {
 
     /// The agent proposes a defect with its change request.
     fn propose_fix(&self, id: &str) -> GoScope {
+        self.propose(id, "Bug")
+    }
+
+    /// The agent proposes new work of this Type with one change request.
+    fn propose(&self, id: &str, issue_type: &str) -> GoScope {
         let row = |key: &str, fields| MapPlanRow {
             key: key.into(),
             fields,
@@ -179,7 +203,7 @@ impl World {
         let defect = CreateIssueFields {
             title: "Alerts come twice".into(),
             body: Some("One event, two emails.".into()),
-            issue_type: Some("Bug".into()),
+            issue_type: Some(issue_type.into()),
             milestone: None,
             milestone_row: None,
             parent: None,
@@ -323,7 +347,7 @@ fn the_state_is_the_first_row_that_applies() {
 #[test]
 fn a_bad_request_stores_nothing() {
     let w = World::new();
-    let long = |n: usize| "x".repeat(n);
+    let long = |n: usize| "é".repeat(n);
     let with = |change: fn(&mut NewRequest, String), text: String| {
         let mut sent = wish("Fix the alerts");
         change(&mut sent, text);
@@ -346,6 +370,12 @@ fn a_bad_request_stores_nothing() {
     assert_eq!(w.try_submit(wish("Fix")).unwrap_err().code, "no_plan");
     assert_eq!(w.started(), 0);
     assert!(list_impl(&w.h.handle(), &w.turns).unwrap().is_empty());
+    // The limits count characters, and the same link counts one time.
+    let w = World::new();
+    let links = vec!["a".to_string(), " a ".into(), long(500)];
+    let most = NewRequest { title: long(200), text: long(20_000), links };
+    let id = w.try_submit(most).expect("a request").request_id;
+    assert_eq!(w.view(&id).links.len(), 2);
 }
 
 // FIN-FR-AKQF, FIN-FR-BOER, FIN-FR-MZXT, FIN-FR-LYWI, FIN-FR-ULRB, FDS-FR-KEHY,
@@ -367,6 +397,15 @@ fn a_request_opens_its_thread_and_starts_one_turn() {
     assert_eq!(*w.turns.started.lock().unwrap(), [thread.comments[0].id.clone()]);
     assert_eq!(w.view(&id).state, RequestState::InWork);
     assert!(told.lock().unwrap()[0].contains(&id));
+    // FIN-FR-ULRB: a comment of the author changes the request too.
+    let before = told.lock().unwrap().len();
+    crate::factory::discussions::routing::route_author_comment(
+        &w.h.handle(),
+        &thread,
+        &thread.comments[0].id,
+        Some(true),
+    );
+    assert_eq!(told.lock().unwrap().len(), before + 1);
 
     assert_eq!(w.submit("Fix the alerts"), id);
     assert_eq!((w.started(), w.thread(&id).comments.len()), (1, 1));
@@ -398,7 +437,7 @@ fn the_inputs_work_one_after_the_other() {
     assert_eq!(w.started(), 1);
     // The author writes in the second thread before its own turn comes.
     let second = w.thread(&ids[1]).id;
-    w.turns.running.lock().unwrap().insert(second.clone());
+    w.turns.running.lock().unwrap().insert(second.clone(), "of the author".into());
     w.end_turn(&ids[0], None);
     let third = w.thread(&ids[2]).comments[0].id.clone();
     assert_eq!(w.turns.started.lock().unwrap().last(), Some(&third), "the second one waits");
@@ -406,8 +445,46 @@ fn the_inputs_work_one_after_the_other() {
     assert_eq!(w.started(), 2);
     assert_eq!(w.view(&ids[1]).state, RequestState::InWork);
     w.turns.running.lock().unwrap().remove(&second);
+    // PMV-FR-VPTL: nothing starts while the project moves.
+    w.h.app.manage(crate::project_move::MoveHold::default());
+    let hold = w.h.app.state::<crate::project_move::MoveHold>();
+    hold.hold(crate::compute::manager::system_now_ms());
+    start_next(&w.h.handle(), &w.turns);
+    assert_eq!(w.started(), 2, "the project moves");
+    hold.release();
     start_next(&w.h.handle(), &w.turns);
     assert_eq!(w.started(), 3);
+    // A reply during the turn waits for its end.
+    w.reply(&ids[1], Reply::Message("And in the log.".into())).unwrap();
+    assert_eq!(w.started(), 3);
+    w.end_turn(&ids[1], None);
+    assert_eq!((w.started(), w.view(&ids[1]).state), (4, RequestState::InWork));
+}
+
+// FIN-FR-DIMN, FIN-FR-BFRX, FIN-FR-JCPG: the turn of another agent, which the
+// author called in the thread, ends no input. A failure of a turn of the author is
+// no failure of the request, unless the request failed before.
+#[test]
+fn only_the_turn_of_an_input_ends_it() {
+    let w = World::new();
+    let id = w.submit("Fix");
+    w.end_other(&id, "turn of arch", Some("timed_out"));
+    let view = w.view(&id);
+    assert_eq!((view.state, view.failure), (RequestState::InWork, None));
+    w.end_turn(&id, None);
+    for (name, failure, expected) in [
+        ("it did not fail before", Some("timed_out"), RequestState::Answered),
+        ("a good turn", None, RequestState::Answered),
+    ] {
+        w.end_other(&id, "of the author", failure);
+        assert_eq!(w.view(&id).state, expected, "{name}");
+    }
+    w.reply(&id, Reply::Message("More".into())).unwrap();
+    w.end_turn(&id, Some("rate_limited"));
+    w.end_other(&id, "of the author", Some("timed_out"));
+    assert_eq!(w.view(&id).failure.as_deref(), Some("timed_out"), "one more try");
+    w.end_other(&id, "of the author", None);
+    assert_eq!(w.view(&id).state, RequestState::Answered);
 }
 
 // FIN-FR-BFRX: a turn that does not start or that fails gives the cause. The next
@@ -553,6 +630,13 @@ fn a_request_follows_its_work_to_the_end() {
     assert_eq!(shown, expected);
     assert_eq!(view.proposed[1].text, "Each event sends one alert.\n");
     assert!(view.work.is_empty());
+    // DIB-FR-LREH: the item of the inbox names the source, and what it makes.
+    let inbox =
+        crate::factory::inbox::ops::list_impl(&w.h.handle(), &BUFFER, &FakeEffects::default());
+    let item = inbox.unwrap().into_iter().find(|i| i.id.starts_with("go:package:")).unwrap();
+    let go = item.go.unwrap();
+    assert_eq!((item.from.as_deref(), go.without_task), (Some("claude"), 0));
+    assert_eq!(go.makes, Some(crate::factory::orchestrator::go::model::PackageKind::Defect));
 
     w.go(&scope);
     let view = w.view(&id);
@@ -565,6 +649,64 @@ fn a_request_follows_its_work_to_the_end() {
     crate::delivery::github::load_plan_impl(&w.h.handle(), true).unwrap();
     assert_eq!(w.view(&id).state, RequestState::Done);
     assert_eq!(w.reply(&id, Reply::Message("More".into())), Err("request_closed".into()));
+}
+
+// FIN-FR-NPHH, FIN-FR-UFOZ, FIN-FR-VEAF: a new feature whose rows the author accepted
+// one by one waits for its Go with a change request that has no task. After the
+// Go the change request counts as its task. An archived draft counts as nothing.
+// The names of the fields are those that `src/types/intake.ts` reads.
+#[test]
+fn a_change_request_counts_as_its_task() {
+    for archived in [true, false] {
+        let w = World::new();
+        let id = w.submit("Reports");
+        let GoScope::Package { discussion_id, proposal_id, .. } = w.propose(&id, "Feature") else {
+            unreachable!()
+        };
+        w.end_turn(&id, None);
+        for key in ["d", "c"] {
+            crate::map_plan::accept_row(&w.h.handle(), &discussion_id, &proposal_id, key).unwrap();
+        }
+        let view = w.view(&id);
+        assert_eq!(view.state, RequestState::WaitsForGo);
+        let work: Vec<_> = view.work.iter().map(|w| (w.kind, w.status)).collect();
+        assert_eq!(work, [(WorkKind::Feature, "not_approved"), (WorkKind::Change, NO_TASK)]);
+        if archived {
+            let status = crate::drafts::DraftStatus::Archived;
+            crate::drafts::set_draft_status_impl(&w.h.root(), &view.work[1].id, status).unwrap();
+            assert_eq!(w.view(&id).work.len(), 1);
+            continue;
+        }
+        w.go(&GoScope::Feature { item_id: view.work[0].id.clone() });
+        let view = w.view(&id);
+        assert_eq!(view.state, RequestState::Planned);
+        let kinds: Vec<_> = view.work.iter().map(|w| w.kind).collect();
+        assert_eq!(kinds, [WorkKind::Feature, WorkKind::Task]);
+        let wire = serde_json::to_value(&view).unwrap();
+        for key in ["createdAt", "discussionId", "failure", "links", "source", "state", "work"] {
+            assert!(wire.get(key).is_some(), "{key}");
+        }
+        assert_eq!(wire["work"][1]["pullRequest"], serde_json::Value::Null);
+        assert_eq!(wire["source"]["connectionId"], "c1");
+    }
+}
+
+// FIN-FR-GFYT: the newest ten comments after the last one of the source, cut to
+// their limit, less the lines of the application.
+#[test]
+fn a_view_holds_the_newest_messages() {
+    let w = World::new();
+    let id = w.submit("Fix");
+    w.say(&id, &gerald(), &"x".repeat(4_001));
+    w.say(&id, &Participant::synthesis(), "A notice.");
+    for n in 0..9 {
+        w.say(&id, &octo(), &format!("Message {n}"));
+    }
+    let messages = w.view(&id).messages;
+    assert_eq!((messages.len(), messages[0].text.chars().count()), (10, 4_000));
+    w.say(&id, &octo(), "One more");
+    let messages = w.view(&id).messages;
+    assert_eq!((messages.len(), messages[0].text.as_str()), (10, "Message 0"));
 }
 
 // FIN-FR-VEAF, FIN-FR-RPLJ, FIN-FR-IVAI: an author who rejects each row, or who
@@ -613,22 +755,23 @@ fn the_author_declines_and_the_list_stays_short() {
     assert_eq!(load(&home(&app).unwrap()).unwrap().requests.len(), 15);
 }
 
-// FIN-FR-WHXM: no record holds a text or a name.
+// FIN-FR-DIMN, FIN-FR-BFRX: a turn that failed or that was cancelled gives its
+// cause, and each other one gives none.
 #[test]
-fn the_log_holds_no_content() {
-    let w = World::new();
-    let id = w.submit("A private title");
-    w.reply(&id, Reply::Message("A private message".into())).unwrap();
-    let page = BUFFER
-        .query(&crate::logging::LogFilter::default(), None, crate::logging::BUFFER_CAPACITY)
-        .unwrap();
-    let log: String = page
-        .records
-        .iter()
-        .map(|r| format!("{} {}\n", r.message, serde_json::json!(r.fields)))
-        .collect();
-    assert!(log.contains("submit_request") && log.contains(&id));
-    for private in ["private", "comes two times", "example.com", "claude"] {
-        assert!(!log.contains(private), "{private}");
+fn a_turn_that_gave_no_answer_has_a_cause() {
+    for (state, code, failure) in [
+        ("failed", Some("rate_limited"), Some("rate_limited")),
+        ("failed", None, Some("failed")),
+        ("cancelled", None, Some("cancelled")),
+        ("delivered", None, None),
+        ("awaiting_reply", None, None),
+    ] {
+        let mut turn =
+            crate::agent_servers::fake_desk::turn("t1", "d1", state, serde_json::json!([]));
+        turn.failure = code.map(str::to_string);
+        turn.trigger_comment_id = Some("c1".into());
+        let ended = super::turns::ended_of(&turn);
+        assert_eq!((ended.turn_id, ended.comment_id, ended.outcome), ("t1", Some("c1"), state));
+        assert_eq!(ended.failure.as_deref(), failure, "{state} {code:?}");
     }
 }

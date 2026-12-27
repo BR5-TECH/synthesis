@@ -320,7 +320,7 @@ fn unreadable<R: tauri::Runtime>(
 }
 
 /// MRT-FR-YTMG: the two tools that read. `recall` is absent for an agent with no
-/// memory, an external agent included (MEM-FR-EZGH), and while memory is off.
+/// memory (MEM-FR-EZGH), and while memory is off.
 pub(super) fn reading_tools<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: Roots<'_>,

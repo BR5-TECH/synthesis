@@ -24,13 +24,17 @@ impl Turns<tauri::test::MockRuntime> for NoAgent {
         false
     }
 
+    fn is_live(&self, _: &tauri::AppHandle<tauri::test::MockRuntime>, _: &str) -> bool {
+        true
+    }
+
     fn start(
         &self,
         _: &tauri::AppHandle<tauri::test::MockRuntime>,
         _: &crate::comments::Discussion,
         _: &str,
-    ) -> Result<(), String> {
-        Ok(())
+    ) -> Result<String, String> {
+        Ok("t1".into())
     }
 }
 
@@ -142,7 +146,7 @@ fn an_external_agent_sends_a_request_and_reads_it() {
     assert_eq!(listed["requests"][0]["id"], id);
     assert_eq!(listed["requests"][0]["from"], "claude");
     let read = w.call("read_requests", json!({ "request_id": id, "wait_seconds": 0 })).unwrap();
-    assert_eq!(read["request"]["source"]["connectionId"], w.connection);
+    assert_eq!(read["request"]["source"]["connection_id"], w.connection);
     assert_eq!(read["request"]["text"], "An alert comes two times.");
 
     let answers = json!([{ "question": 1, "option": 1 }]);
@@ -189,7 +193,11 @@ fn a_closed_project_keeps_its_tools_and_refuses_their_calls() {
     assert!(capabilities["resources"].is_object(), "AME-FR-OLKK");
     let instructions = reply["result"]["instructions"].as_str().unwrap();
     assert!(instructions.contains("`synthesis-intake`"));
-    assert!(instructions.contains("do not build it yourself"));
+    for says in
+        ["do not build it yourself", "do not answer for your user", "waits for the Go, stop"]
+    {
+        assert!(instructions.contains(says), "{says}");
+    }
     let name = w.h.dir.path().file_name().unwrap().to_str().unwrap();
     assert!(refused.contains(name) && instructions.contains(name));
 }
@@ -288,7 +296,7 @@ fn the_endpoint_starts_with_the_application_where_a_connection_exists() {
     panic!("the endpoint did not start");
 }
 
-// EXA-FR-WCES, EXA-FR-FBSF, ITL-FR-UTPQ: the use of a connection is announced,
+// EXA-FR-WCES, EXA-FR-FBSF, ITL-FR-UTPQ, FIN-FR-WHXM: the use of a connection is announced,
 // and no record holds a token, its hash, a name, or a text.
 #[test]
 fn the_window_is_told_and_the_log_holds_no_content() {
@@ -298,8 +306,16 @@ fn the_window_is_told_and_the_log_holds_no_content() {
     w.h.app.listen_any(super::commands::CHANGED, move |_| {
         let _ = tell.send(());
     });
-    w.call("submit_request", json!({ "title": "a private title", "text": "a private sentence" }))
-        .expect("a request");
+    w.call(
+        "submit_request",
+        json!({
+            "title": "zq-title-7", "text": "zq-text-7", "links": ["https://zq-link-7.example"],
+        }),
+    )
+    .expect("a request");
+    w.refused("submit_request", json!({ "title": " ", "text": "zq-refused-7" }));
+    let id = w.call("read_requests", json!({})).unwrap()["requests"][0]["id"].clone();
+    w.call("reply_to_request", json!({ "request_id": id, "message": "zq-reply-7" })).unwrap();
     told.recv_timeout(std::time::Duration::from_secs(20)).expect("the use is announced");
     let everything = crate::logging::LogFilter::default();
     let page =
@@ -310,9 +326,7 @@ fn the_window_is_told_and_the_log_holds_no_content() {
     let log = log.join("\n");
     assert!(log.contains("submit_request"), "the call is in the log");
     let hash = w.store().load_external_connections().unwrap().connections[0].token_sha256.clone();
-    for private in
-        [w.token.as_str(), hash.as_str(), "a private sentence", "\"claude\"", "a private title"]
-    {
+    for private in [w.token.as_str(), hash.as_str(), "\"claude\"", "zq-"] {
         assert!(!log.contains(private), "{private}");
     }
 }

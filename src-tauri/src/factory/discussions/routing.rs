@@ -58,6 +58,8 @@ pub fn route_author_comment<R: Runtime>(
     if no_answer != Some(true) {
         route_comment(app, discussion, comment_id);
     }
+    // FIN-FR-ULRB: after the start of the turn, which is a part of the state.
+    crate::factory::intake::note_thread(app, &discussion.target);
 }
 
 /// FDS-FR-IWBN: route the comment `comment_id` that the author added to a
@@ -91,7 +93,6 @@ pub fn route_answers<R: Runtime>(
     if discussion.target.factory_owner().is_none() {
         return;
     }
-    crate::factory::intake::note_thread(app, &discussion.target);
     let names = nicknames(app);
     let by_author = |c: &&comments::Comment| matches!(c.author, Participant::Human { .. });
     let mut said = discussion.comments.iter().filter(by_author);
@@ -112,6 +113,7 @@ pub fn route_answers<R: Runtime>(
         // The outcome is logged by the dispatch.
         let _ = dispatch_slot_turn(app, discussion, comment_id);
     }
+    crate::factory::intake::note_thread(app, &discussion.target);
 }
 
 /// FDS-FR-IWBN, PCR-FR-14: route the comment of a decision on edits of a file, on the

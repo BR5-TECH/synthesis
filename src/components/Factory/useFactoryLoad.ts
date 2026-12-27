@@ -11,13 +11,13 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { onGraduationRunChanged } from "../../events";
+import { onGraduationRunChanged, onMapPlanProposalsChanged } from "../../events";
 import * as factoryEvents from "../../factoryEvents";
 import { logWarn } from "../../logging";
 import { factoryErrorCode, factoryErrorMessage } from "../../state/factoryErrors";
 
 /** The events that a loader can follow. */
-export type FactoryLoadEvent = "factory" | "hld" | "run" | "maintainer" | "intake";
+export type FactoryLoadEvent = "factory" | "hld" | "run" | "maintainer" | "intake" | "proposals";
 
 export interface FactoryLoad<T> {
   data: T | null;
@@ -83,6 +83,7 @@ export function useFactoryLoad<T>(
     if (eventKey.includes("hld")) pending.push(factoryEvents.onHldIndexChanged(() => refresh()));
     if (eventKey.includes("maintainer")) pending.push(factoryEvents.onMaintainerActionsChanged(() => refresh()));
     if (eventKey.includes("intake")) pending.push(factoryEvents.onIntakeChanged(() => refresh()));
+    if (eventKey.includes("proposals")) pending.push(onMapPlanProposalsChanged(() => refresh()));
     // MGD-FR-IACG: `"graduation run changed"`.
     if (eventKey.includes("run")) pending.push(onGraduationRunChanged(() => refresh()));
     return () => {

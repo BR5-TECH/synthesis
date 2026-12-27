@@ -20,13 +20,15 @@ const MAX_LOSSES: u32 = 2;
 pub trait Turns<R: Runtime> {
     /// Whether a turn runs in the thread.
     fn runs_in(&self, app: &AppHandle<R>, discussion_id: &str) -> bool;
-    /// Start the turn of the slot agent for one comment.
+    /// Whether the turn still runs.
+    fn is_live(&self, app: &AppHandle<R>, turn_id: &str) -> bool;
+    /// Start the turn of the slot agent for one comment. Answers the turn id.
     fn start(
         &self,
         app: &AppHandle<R>,
         thread: &Discussion,
         comment_id: &str,
-    ) -> Result<(), String>;
+    ) -> Result<String, String>;
 }
 
 pub struct LiveTurns;
@@ -36,14 +38,17 @@ impl<R: Runtime> Turns<R> for LiveTurns {
         crate::agent_conversations::turn_runs_in(app, discussion_id)
     }
 
+    fn is_live(&self, app: &AppHandle<R>, turn_id: &str) -> bool {
+        crate::agent_conversations::turn_is_live(app, turn_id)
+    }
+
     fn start(
         &self,
         app: &AppHandle<R>,
         thread: &Discussion,
         comment_id: &str,
-    ) -> Result<(), String> {
+    ) -> Result<String, String> {
         crate::factory::discussions::routing::dispatch_slot_turn(app, thread, comment_id)
-            .map(|_| ())
     }
 }
 
@@ -105,8 +110,16 @@ pub fn start_next<R: Runtime>(app: &AppHandle<R>, turns: &dyn Turns<R>) {
             None => Err(comments::ERR_DISCUSSION_NOT_FOUND.to_string()),
         };
         match started {
-            Ok(()) => {
-                op.done(crate::log_fields! { "request" => &request_id });
+            Ok(turn_id) => {
+                let named = mark(&home, &request_id, &comment_id, |input| {
+                    input.turn_id = Some(turn_id.clone());
+                });
+                // A turn that took the comment as a message can be over before
+                // its id is stored. Its end did not find the input then.
+                if named.is_ok() && !turns.is_live(app, &turn_id) {
+                    let _ = end(&home, &request_id, None, |i| i.turn_id.as_ref() == Some(&turn_id));
+                }
+                op.done(crate::log_fields! { "request" => &request_id, "turn" => &turn_id });
                 emit_changed(app, &request_id);
                 return;
             }
@@ -117,7 +130,7 @@ pub fn start_next<R: Runtime>(app: &AppHandle<R>, turns: &dyn Turns<R>) {
                     "intake turn not started",
                     crate::log_fields! { "request" => &request_id, "code" => &code },
                 );
-                if end(&home, &request_id, Some(code)).is_err() {
+                if end(&home, &request_id, Some(code), |i| i.comment_id == comment_id).is_err() {
                     return;
                 }
                 emit_changed(app, &request_id);
@@ -142,18 +155,19 @@ fn mark(
     })
 }
 
-/// FIN-FR-DIMN, FIN-FR-BFRX: a turn in the thread ended, or did not start. It ends
-/// the input that started: an input starts only where no turn runs in its
-/// thread, and a turn that took it as a message answers it too.
+/// FIN-FR-DIMN, FIN-FR-BFRX: a turn in the thread ended, or did not start.
+/// `answers` names the inputs that it answers. The turn of another agent, which
+/// the author called in the thread, answers none.
 fn end(
     home: &FactoryHome,
     request_id: &str,
     failure: Option<String>,
+    answers: impl Fn(&Input) -> bool,
 ) -> Result<(), crate::factory::FactoryError> {
     update(home, |file| {
         let Some(request) = file.get_mut(request_id) else { return Ok(()) };
         let before = request.inputs.len();
-        request.inputs.retain(|i| !i.started);
+        request.inputs.retain(|i| !(i.started && answers(i)));
         // A failure in a turn of the author shows in the thread alone, unless
         // it is one more try of an input that failed.
         let counts = request.inputs.len() != before || request.failure.is_some();
@@ -162,19 +176,33 @@ fn end(
     })
 }
 
+/// The turn that ended, as the intake reads it.
+pub(super) struct Ended<'a> {
+    pub turn_id: &'a str,
+    pub comment_id: Option<&'a str>,
+    pub outcome: &'static str,
+    /// The cause, where it gave no answer.
+    pub failure: Option<String>,
+}
+
+/// FIN-FR-BFRX: a turn that failed or that was cancelled has a cause.
+pub(super) fn ended_of(turn: &AgentTurn) -> Ended<'_> {
+    let outcome = turn.state.as_str();
+    let failure = match turn.state {
+        AgentTurnState::Failed => Some(turn.failure.clone().unwrap_or_else(|| outcome.into())),
+        AgentTurnState::Cancelled => Some(outcome.to_string()),
+        AgentTurnState::Running | AgentTurnState::Delivered | AgentTurnState::AwaitingReply => None,
+    };
+    let comment_id = turn.trigger_comment_id.as_deref();
+    Ended { turn_id: &turn.id, comment_id, outcome, failure }
+}
+
 /// FIN-FR-DIMN: the end of a turn on the surface `intake`. The next input can
 /// start then.
 pub fn on_turn_ended<R: Runtime>(app: &AppHandle<R>, turn: &AgentTurn) {
     let Some(request_id) = request_of(&turn.origin.target) else { return };
     let Ok(home) = home(app) else { return };
-    let failure = match turn.state {
-        AgentTurnState::Failed => {
-            Some(turn.failure.clone().unwrap_or_else(|| turn.state.as_str().to_string()))
-        }
-        AgentTurnState::Cancelled => Some(turn.state.as_str().to_string()),
-        _ => None,
-    };
-    finish(app, &home, request_id, failure, turn.state.as_str());
+    finish(app, &home, request_id, ended_of(turn));
     // This runs before the end of the turn is published, so the next one starts
     // on a thread of its own.
     let app = app.clone();
@@ -188,12 +216,17 @@ pub(super) fn finish<R: Runtime>(
     app: &AppHandle<R>,
     home: &FactoryHome,
     request_id: &str,
-    failure: Option<String>,
-    outcome: &str,
+    ended: Ended<'_>,
 ) {
     let op = Op::start(app, &BUFFER, "end_intake_turn");
-    match end(home, request_id, failure) {
-        Ok(()) => op.done(crate::log_fields! { "request" => request_id, "outcome" => outcome }),
+    let answers = |input: &Input| {
+        ended.comment_id == Some(input.comment_id.as_str())
+            || input.turn_id.as_deref() == Some(ended.turn_id)
+    };
+    match end(home, request_id, ended.failure.clone(), answers) {
+        Ok(()) => {
+            op.done(crate::log_fields! { "request" => request_id, "outcome" => ended.outcome })
+        }
         Err(e) => {
             let _ = op.refuse(e);
         }
@@ -204,7 +237,11 @@ pub(super) fn finish<R: Runtime>(
 /// FIN-FR-DIMN: a restart of the application lost the turns that ran. Each of
 /// their inputs starts again, one time.
 pub fn recover<R: Runtime>(app: &AppHandle<R>, turns: &dyn Turns<R>) {
-    let Ok((home, file)) = load_open(app) else { return };
+    let Ok(home) = home(app) else { return };
+    // No input starts between the look at the turns and the change of the file.
+    let turn = lock(&home, "turns");
+    let held = turn.lock().unwrap_or_else(|p| p.into_inner());
+    let Ok(file) = super::load(&home) else { return };
     let lost = |r: &&StoredRequest| {
         r.inputs.iter().any(|i| i.started) && !turns.runs_in(app, &r.discussion_id)
     };
@@ -214,6 +251,7 @@ pub fn recover<R: Runtime>(app: &AppHandle<R>, turns: &dyn Turns<R>) {
             let Some(request) = file.get_mut(id) else { return Ok(()) };
             for input in request.inputs.iter_mut().filter(|i| i.started) {
                 input.started = false;
+                input.turn_id = None;
                 input.losses += 1;
             }
             let before = request.inputs.len();
@@ -225,6 +263,7 @@ pub fn recover<R: Runtime>(app: &AppHandle<R>, turns: &dyn Turns<R>) {
         });
         emit_changed(app, id);
     }
+    drop(held);
     start_next(app, turns);
 }
 

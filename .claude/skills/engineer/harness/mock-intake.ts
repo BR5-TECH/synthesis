@@ -4,7 +4,10 @@
  *
  * `?intake` puts the request in the decision inbox with two questions that wait.
  * After the answers, Gerald proposes one fix as a package. `?intake=go` starts
- * there. `?intake=work` shows the approved work. With no flag nothing changes.
+ * there, and the Go makes the work. `?intake=work` shows the approved work.
+ * `&intakeLong` gives the request a long title, long links, and long names.
+ * `window.__intakeSourceAnswers()` answers the questions as `claude`. With no
+ * flag nothing changes.
  */
 import { NOT_HANDLED } from "./mock-github-polling";
 
@@ -20,6 +23,16 @@ const ME = { kind: "human", login: "you", displayName: "You" };
 const mode = new URLSearchParams(location.search).get("intake");
 let state = mode === null ? "off" : mode === "go" ? "waits_for_go" : mode === "work" ? "planned" : "needs_answers";
 const now = () => new Date().toISOString();
+const long = new URLSearchParams(location.search).has("intakeLong");
+const TITLE = long
+  ? "Send one chargeback alert for each channel to each merchant, also when the retry job of the payment provider runs again after a failed_delivery_of_the_first_message_in_the_night_window"
+  : "Send one chargeback alert";
+const DEFECT = long
+  ? "A chargeback sends two alerts to the merchant when the retry job runs again after the_first_message_was_delivered_but_not_recorded_by_the_provider"
+  : "A chargeback sends two alerts";
+const LINKS = long
+  ? [`https://tickets.example.com/projects/payments/boards/12/tickets/${"chargeback-alert-".repeat(12)}412?view=full&filter=${"x".repeat(80)}`, `docs/${"deep/".repeat(30)}alerts.md`]
+  : ["https://example.com/tickets/412", "docs/alerts.md"];
 
 const TEXT = [
   "A merchant gets **two emails** for one chargeback. It started after the retry job was added.",
@@ -30,6 +43,9 @@ const TEXT = [
   "",
   "- `alerts/send.ts` keeps no record of what it sent.",
   "- I did not check the push channel.",
+  ...(long
+    ? ["", "```", `const key = ${"merchantId + chargebackId + channel + ".repeat(8)}day;`, "```", "", "| file | what it does |", "| --- | --- |", `| ${"alerts/providers/".repeat(8)}send.ts | sends |`, "", ...Array.from({ length: 12 }, (_, i) => `Paragraph ${i + 1}. The retry job reads each alert that has no answer of the provider and sends it again.\n`)]
+    : []),
 ].join("\n");
 
 const thread: Item = {
@@ -37,7 +53,7 @@ const thread: Item = {
   target: { kind: "factory", surface: "intake", subject: REQUEST_ID },
   fragmentTarget: null,
   comments: [
-    { id: "in-1", author: CLAUDE, body: `**Send one chargeback alert**\n\n${TEXT}\n\nLinks:\n\n- https://example.com/tickets/412`, quotes: [], attachments: [], createdAt: AT },
+    { id: "in-1", author: CLAUDE, body: `**${TITLE}**\n\n${TEXT}\n\nLinks:\n\n${LINKS.map((l) => `- ${l}`).join("\n")}`, quotes: [], attachments: [], createdAt: AT },
   ],
   resolved: false,
   createdAt: AT,
@@ -83,10 +99,39 @@ const proposal: Item = {
   commentId: "",
   createdAt: AT,
   rows: [
-    row("bug", "create_issue", { title: "A chargeback sends two alerts", type: "Defect", milestone: { number: "m1", title: "Beta" }, labels: [], body: "One chargeback gives two emails.", hld: ["PAY-6"] }),
+    row("bug", "create_issue", { title: DEFECT, type: "Defect", milestone: { number: "m1", title: "Beta" }, labels: [], body: "One chargeback gives two emails.", hld: ["PAY-6"] }),
     row("fix", "new_draft", { name: "Send each alert one time", body: "Each chargeback sends one alert for each channel.\n\nA failed alert is tried again for one day.", parentRow: "bug" }),
   ],
 };
+
+const decisions: Item[] = [];
+/** CTL-FR-JIAA: the answers of the author are one decision, about no item. */
+export const intakeDecisions = (): Item[] => decisions;
+/** The row of the thread in the Comments panel. */
+export const intakeDiscussions = (): Item[] => (state === "off" ? [] : [{ discussion: structuredClone(thread), ownerUnavailable: false }]);
+
+const setGone = () => (window as any).__fireBusEvent?.("discussion-question-set-changed", { discussionId: THREAD_ID, threadId: THREAD_ID, set: null });
+
+/** The answers of the author, or of the source where it was the first one. */
+function takeAnswers(by: Item, answers: Item[]) {
+  SET.questions.forEach((q, i) => {
+    say(GERALD, `${q.text}\n\n${q.options.map((o) => `${o.position}. ${o.value}`).join("\n")}`);
+    say(by, answers[i].ownAnswer ? `**Own answer:** ${answers[i].ownAnswer}` : `**Selected option:** ${answers[i].optionValue}`);
+  });
+  state = "in_work";
+  if (by === ME) {
+    const words = `You answered: ${answers.map((a) => a.ownAnswer ?? a.optionValue).join("; ")}`;
+    decisions.push({ id: "in-dec-1", at: now(), kind: "answer", outcome: "done", subject: { kind: "project", ref: null, name: "" }, words, discussionId: THREAD_ID, commentId: "in-2" });
+    queueMicrotask(() => (window as any).__fireBusEvent?.("conversation-timeline-changed", {}));
+  }
+  fire();
+  queueMicrotask(setGone);
+  setTimeout(() => {
+    propose();
+    fire();
+  }, 1500);
+}
+(window as any).__intakeSourceAnswers = () => takeAnswers(CLAUDE, SET.questions.map((q) => ({ optionValue: q.options[1].value })));
 
 function propose() {
   state = "waits_for_go";
@@ -107,9 +152,9 @@ function fire() {
 
 const view = () => ({
   id: REQUEST_ID,
-  title: "Send one chargeback alert",
+  title: TITLE,
   text: TEXT,
-  links: ["https://example.com/tickets/412", "docs/alerts.md"],
+  links: LINKS,
   source: { kind: "external_agent", connectionId: "c1", name: "claude" },
   createdAt: AT,
   discussionId: THREAD_ID,
@@ -120,7 +165,7 @@ const view = () => ({
   work:
     state === "planned"
       ? [
-          { kind: "defect", id: "t1", title: "A chargeback sends two alerts", status: "awaiting_merge", pullRequest: { url: "https://github.com/acme/payments/pull/88", state: "open" } },
+          { kind: "defect", id: "t1", title: DEFECT, status: "awaiting_merge", pullRequest: { url: "https://github.com/acme/payments/pull/88", state: "open" } },
           { kind: "change", id: "d-9", title: "Write one log line for each alert", status: "no_task", pullRequest: null },
         ]
       : [],
@@ -140,7 +185,7 @@ export function intakeInbox(): Item[] {
       ...base,
       id: `go:package:${proposal.id}:bug`,
       kind: "go",
-      title: "A chargeback sends two alerts",
+      title: DEFECT,
       featureIds: ["PAY-6"],
       proposalRef: { kind: "plan", id: proposal.id },
       go: { scope, approves: [], starts: [], withoutTask: 0, makes: "defect" },
@@ -171,18 +216,8 @@ export function intakeInvoke(cmd: string, a: Item): unknown {
       return state === "needs_answers" ? structuredClone(SET) : null;
     case "submit_discussion_question_answers": {
       if (!ours) return NOT_HANDLED;
-      SET.questions.forEach((q, i) => {
-        const answer = a.answers[i];
-        say(GERALD, `${q.text}\n\n${q.options.map((o) => `${o.position}. ${o.value}`).join("\n")}`);
-        say(ME, answer.ownAnswer ? `**Own answer:** ${answer.ownAnswer}` : `**Selected option:** ${answer.optionValue}`);
-      });
+      takeAnswers(ME, a.answers);
       const finalAnswerCommentId = thread.comments[thread.comments.length - 1].id;
-      state = "in_work";
-      fire();
-      setTimeout(() => {
-        propose();
-        fire();
-      }, 1500);
       return { discussion: structuredClone(thread), finalAnswerCommentId };
     }
     case "list_map_plan_proposals":
@@ -203,6 +238,15 @@ export function intakeInvoke(cmd: string, a: Item): unknown {
         mergeRule: "ask",
         levelBefore: "step",
       };
+    case "go_factory":
+      if (a.scope?.kind !== "package" || a.scope.discussionId !== THREAD_ID) return NOT_HANDLED;
+      state = "planned";
+      decisions.push({ id: "in-dec-2", at: now(), kind: "go", outcome: "done", subject: { kind: "item", ref: "t1", name: DEFECT }, words: `You gave the Go for ${DEFECT}`, inboxId: a.decidedAt?.inboxId ?? null, discussionId: a.decidedAt?.discussionId ?? null, commentId: null });
+      queueMicrotask(() => (window as any).__fireBusEvent?.("conversation-timeline-changed", {}));
+      proposal.rows.forEach((r: Item) => (r.state = "accepted"));
+      fire();
+      queueMicrotask(() => (window as any).__fireBusEvent?.("map-plan-proposals-changed", { discussionId: THREAD_ID, proposal: structuredClone(proposal) }));
+      return { complete: true, step: null, error: null, statusError: null, state: null };
     default:
       return NOT_HANDLED;
   }

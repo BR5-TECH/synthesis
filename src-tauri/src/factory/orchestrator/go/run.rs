@@ -134,10 +134,11 @@ impl<R: Runtime> Action<'_, R> {
                 return Err(about(&key)(error.unwrap_or_else(FactoryError::unknown_item)));
             }
             if !milestone && self.made(&key).is_none() {
-                self.keep_made(&after, &done).map_err(about(&key))?;
+                // First, so that a Go that stops here does it again.
                 if of_defect && key != row_key {
                     self.keep_linked(row_key).map_err(about(&key))?;
                 }
+                self.keep_made(&after, &done).map_err(about(&key))?;
             }
         }
         Ok(())

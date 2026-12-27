@@ -49,7 +49,7 @@ export function RequestTab({ target }: { target: RequestTarget }) {
       }),
     [requestId],
   );
-  const read = useFactoryLoad("intake_request", load, { enabled: true, key: requestId, events: ["intake", "factory"] });
+  const read = useFactoryLoad("intake_request", load, { enabled: true, key: requestId, events: ["intake", "factory", "proposals"] });
   const state = useFactoryLoad("factory_state", api.getFactoryState, { enabled: true, events: ["factory"] });
   const plan = useFactoryLoad("factory_plan", loadFactoryPlan, { enabled: true, events: ["factory"] });
   const agents = useProjectAgents();

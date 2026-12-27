@@ -21,7 +21,7 @@ The way in for work that starts outside the application. A **request** is a wish
 ### The turns
 7. **FIN-FR-LYWI** An **input** is the first comment of a request, or a reply of its source. Each input starts one turn of the agent of the `planning` slot in the thread.
 8. **FIN-FR-QNVK** One turn of an input runs at a time in a project, the oldest input first. An input also waits while another turn runs in its thread, and while the project moves (per `PMV-project-move.md` PMV-FR-VPTL). The module looks for the next input at each end of a turn and after each computation of `FOR-factory-orchestrator.md` FOR-FR-MDXF.
-9. **FIN-FR-DIMN** An input waits until its turn ended. A turn that a restart of the application lost starts again one time when the project opens. A second loss makes the request `failed` with `turn_lost`.
+9. **FIN-FR-DIMN** An input waits until its turn ended. The turn of another agent that the author calls in the thread does not end it. A turn that a restart of the application lost starts again one time when the project opens. A second loss makes the request `failed` with `turn_lost`.
 10. **FIN-FR-BFRX** A turn of an input that fails, that is cancelled, or that has no available agent makes the request `failed`, with the cause. The next input and the next comment of the author end that state.
 11. **FIN-FR-JCPG** The author can write in the thread at any time. Such a comment starts a turn on the terms of FDS-FR-IWBN, and it is no input.
 
@@ -39,7 +39,7 @@ The way in for work that starts outside the application. A **request** is a wish
 19. **FIN-FR-IVAI** `list_requests` returns the open requests and the newest 10 of the others, the newest first, each with its id, its title, its source, its instant, and its state.
 20. **FIN-FR-GFYT** `read_request` returns the request with its state, the cause of a failure, the waiting questions, the proposed rows, the work, and the **messages**: the newest 10 comments after the last comment of the source, each at most 4,000 characters. A comment that the conversation does not show is not returned.
 21. **FIN-FR-JKBY** The **proposed rows** are the rows of the newest plan proposal of the thread that is not rejected, each with its kind, its title, its text, and its state.
-22. **FIN-FR-ULRB** The module emits `"intake changed"` with the id of the request after each new request, each input, and each end of a turn in its thread.
+22. **FIN-FR-ULRB** The module emits `"intake changed"` with the id of the request after each new request, each input, and each end of a turn in its thread. It also emits it after the author comments, answers, resolves, or reopens in the thread.
 23. **FIN-FR-WHXM** Each operation logs the id of the request, the kind of the source, its outcome, and each error through `LGC-logging.md`. No record holds a title, a text, a link, or the name of a connection.
 
 ## Contract surface

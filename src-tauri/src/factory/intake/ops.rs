@@ -36,17 +36,20 @@ pub struct NewRequest {
 impl NewRequest {
     fn checked(self) -> Result<NewRequest, FactoryError> {
         let within = |text: &str, most: usize| !text.is_empty() && text.chars().count() <= most;
-        let sent = NewRequest {
-            title: self.title.trim().to_string(),
-            text: self.text.trim().to_string(),
-            links: self.links.iter().map(|l| l.trim().to_string()).collect(),
-        };
+        let mut links: Vec<String> = Vec::new();
+        for link in self.links.iter().map(|link| link.trim()) {
+            if !links.iter().any(|known| known == link) {
+                links.push(link.to_string());
+            }
+        }
+        let (title, text) = (self.title.trim().to_string(), self.text.trim().to_string());
+        let sent = NewRequest { title, text, links };
         // A line break in a title or a link would write lines of its own.
         let one_line = |text: &str| !text.chars().any(char::is_control);
         let valid = within(&sent.title, MAX_TITLE)
             && one_line(&sent.title)
             && within(&sent.text, MAX_TEXT)
-            && sent.links.len() <= MAX_LINKS
+            && self.links.len() <= MAX_LINKS
             && sent.links.iter().all(|link| within(link, MAX_LINK) && one_line(link));
         match valid {
             true => Ok(sent),
@@ -78,6 +81,7 @@ fn input(comment_id: &str) -> Input {
         comment_id: comment_id.to_string(),
         at: crate::notes::now_rfc3339_millis(),
         started: false,
+        turn_id: None,
         losses: 0,
     }
 }
@@ -175,7 +179,7 @@ pub fn reply_impl<R: Runtime>(
                 "The request is done or declined, so it takes no reply.",
             ));
         };
-        let set = comments::factory_question_set(&store, &thread.id);
+        let set = comments::intake_question_set(&store, &thread.id);
         let comment_id = match (reply, set) {
             (Reply::Answers(answers), Some(set)) => {
                 answer(app, source, &store, &thread, &set, &answers)?

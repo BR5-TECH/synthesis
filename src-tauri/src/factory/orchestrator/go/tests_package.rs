@@ -79,7 +79,8 @@ fn propose_defect(h: &Harness, parent: Option<u64>) -> GoScope {
 #[test]
 fn one_go_carries_a_defect_to_the_queue() {
     let fx = FakeEffects::default();
-    for fails_after in [None, Some(0), Some(1)] {
+    let mut points = std::collections::VecDeque::from([None]);
+    while let Some(fails_after) = points.pop_front() {
         let h = github();
         let mut scope = propose_defect(&h, None);
         let shown = seen_now(&h, &fx, &scope);
@@ -104,8 +105,13 @@ fn one_go_carries_a_defect_to_the_queue() {
             fake.writes_before_failure = Some(fake.writes + count);
             fake.failure_code = Some("github_unreachable".into());
             drop(fake);
-            assert!(!go(&h, &fx, request.clone()).unwrap().complete, "{fails_after:?}");
+            let stopped = go(&h, &fx, request.clone()).unwrap();
             h.fake.lock().writes_before_failure = None;
+            // The last write shows the status on GitHub: it stops no Go.
+            if stopped.complete {
+                assert!(stopped.status_error.is_some(), "{fails_after:?}");
+                continue;
+            }
         }
         let done = go(&h, &fx, request).unwrap();
         assert!(done.complete, "{fails_after:?}: {:?} at {:?}", done.error, done.step);
@@ -119,7 +125,32 @@ fn one_go_carries_a_defect_to_the_queue() {
         assert_eq!(item.approval, ApprovalState::Approved, "{fails_after:?}");
         assert_eq!(item.status, ItemStatus::Ready, "{fails_after:?}");
         assert!(done.state.unpublished.is_empty());
+        if fails_after.is_none() {
+            // Each write of the good Go is a point where the next one stops.
+            points.extend((0..h.fake.writes().len()).map(Some));
+            assert!(points.len() >= 2, "it makes the issue and approves it");
+        }
     }
+}
+
+// FOR-FR-DITV, FOR-FR-LPUN: a defect under a feature that is not approved starts
+// only with the feature, so the author sees the feature too, and the Go approves
+// both.
+#[test]
+fn a_defect_of_a_feature_goes_with_its_feature() {
+    let (h, fx) = (github(), FakeEffects::default());
+    let scope = propose_defect(&h, Some(2));
+    let shown = seen_now(&h, &fx, &scope);
+    let seen: Vec<&str> = shown.seen.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!((seen.as_slice(), &shown.approves), (&["issue-2", "f"][..], &seen_ids(&shown)));
+    let done = go(&h, &fx, go_of(&scope, &shown)).unwrap();
+    assert!(done.complete, "{:?} at {:?}", done.error, done.step);
+    let ready = done.state.items.iter().filter(|i| i.status == ItemStatus::Ready).count();
+    assert_eq!(ready, 1, "the defect");
+}
+
+fn seen_ids(shown: &super::model::GoPreview) -> Vec<String> {
+    shown.seen.iter().map(|s| s.id.clone()).collect()
 }
 
 /// A proposal with the package `f`, `a`, `b`, and the scope of it.

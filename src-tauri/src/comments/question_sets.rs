@@ -300,13 +300,14 @@ pub fn read_question_set_checked(
     serde_json::from_slice::<PendingQuestionSet>(&bytes).map(Some).map_err(|_| "malformed")
 }
 
-/// The question set of one Factory thread. It reads that one record, so a caller
-/// that looks at many threads folds no log. A record that cannot be read is no
-/// set.
-pub fn factory_question_set(
+/// The question set of the thread of one request from outside. It reads that one
+/// record, so a caller that looks at many threads folds no log. A record that
+/// cannot be read is no set, and `read_discussion_question_set` logs it.
+pub fn intake_question_set(
     root: &crate::fs::RootFs,
     thread_id: &str,
 ) -> Option<PendingQuestionSet> {
+    // Each surface keeps its sets in the one folder of the Factory owner.
     let scope = LogScope::FactoryDiscussion { surface: FactorySurface::Intake, subject: None };
     let path = scope.question_set_path(root, thread_id).ok()?;
     serde_json::from_slice(&root.read_bytes(&path).ok()?).ok()

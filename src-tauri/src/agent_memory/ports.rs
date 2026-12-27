@@ -136,10 +136,18 @@ pub trait MemoryStore: Send + Sync {
     fn dreams(&self, owner: &AgentIdentity) -> StoreResult<Vec<DreamRecord>>;
 }
 
-/// MEM-FR-SKXA: says if the basis of a change holds. It answers for `author_words`,
-/// `decision`, and `outcome`; the core checks the two others itself.
+/// When and where the evidence of a basis stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Said {
+    pub at: String,
+    pub discussion_id: Option<String>,
+}
+
+/// MEM-FR-SKXA: finds the evidence of a change, the newest where there is more, or `None`
+/// where the basis does not hold. It answers for `author_words`, `decision`, and
+/// `outcome`; the core checks the two others itself.
 pub trait Evidence: Send + Sync {
-    fn holds(&self, basis: &Basis) -> bool;
+    fn said(&self, basis: &Basis) -> Option<Said>;
 }
 
 /// What a source is now.

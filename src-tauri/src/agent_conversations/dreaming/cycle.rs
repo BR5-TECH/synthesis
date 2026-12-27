@@ -314,6 +314,7 @@ pub(super) fn keep_panicked<R: tauri::Runtime>(
     };
     if let Err(error) = memory.end_dream(&record, &[], &after_failure(plan), &AtomicBool::new(true))
     {
+        app.project_store::<TurnRegistry>().dreams.end_was_lost();
         warn(app, "the end of a dream could not be kept", &error);
     }
 }
@@ -366,7 +367,7 @@ pub(super) fn dream<R: tauri::Runtime>(
     };
     let plan = plan_after(&due, &calls);
     if let Err(error) = memory.end_dream(&record, &read, &plan, stop) {
-        turns.dreams.found_nothing();
+        turns.dreams.end_was_lost();
         warn(app, "the end of a dream could not be kept", &error);
     }
     let changes = memory.changes_of_dream(&dream_id).unwrap_or_default().len();

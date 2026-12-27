@@ -62,7 +62,10 @@ fn rests(key: &str) -> bool {
 fn is_of_the_stream(failure: &CallFailure) -> bool {
     match failure.status {
         Some(status) => (400..500).contains(&status) && ![401, 403, 408, 429].contains(&status),
-        None => [class::DECODE, class::REQUEST, class::RESET].contains(&failure.class),
+        // `TRANSPORT_OTHER` is also an answer that is no stream: a gateway that does not
+        // know `stream` answers in one piece.
+        None => [class::DECODE, class::REQUEST, class::RESET, class::TRANSPORT_OTHER]
+            .contains(&failure.class),
     }
 }
 
@@ -128,6 +131,8 @@ mod tests {
             ("refused", status(400), true),
             ("cut", CallFailure::unreachable(class::RESET), true),
             ("not read", CallFailure::new(FAIL_INVALID_RESPONSE, class::DECODE), true),
+            ("no stream at all", CallFailure::unreachable(class::TRANSPORT_OTHER), true),
+            ("no connection", CallFailure::unreachable(class::CONNECT), false),
             ("a refused key", status(401), false),
             ("a limit", status(429), false),
             ("the server", status(503), false),

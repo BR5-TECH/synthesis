@@ -77,6 +77,10 @@ impl World {
     }
 
     fn answers(&self, id: &str, text: &str, tag: &str) {
+        self.answers_at(id, text, tag, &now_rfc3339());
+    }
+
+    fn answers_at(&self, id: &str, text: &str, tag: &str, at: &str) {
         let gerald = Participant::Agent {
             agent_id: agents::DEFAULT_AGENT_ID.into(),
             handle: "Gerald".into(),
@@ -93,7 +97,7 @@ impl World {
                 attachments: Vec::new(),
                 tool_calls: Vec::new(),
             },
-            crate::comments::Stamp { by: &gerald, at: &now_rfc3339() },
+            crate::comments::Stamp { by: &gerald, at },
         )
         .unwrap();
     }
@@ -598,4 +602,47 @@ fn a_turn_reads_its_practices() {
     let memory = &section_of(&request.input, "memory").body;
     assert!(memory.contains("Your practices:\n- ["), "{memory}");
     assert!(memory.contains(" - One option: Propose one option."), "{memory}");
+}
+
+// DRM-FR-ZHFK: a dream does not read what was said before an erase, and reads what comes
+// after it.
+#[test]
+fn a_dream_does_not_read_a_talk_from_before_an_erase() {
+    let w = world(vec![Ok(ScriptedReply::answer("Nothing to save."))]);
+    let place = Place { discussion_id: Some(w.thread.id.clone()), ..Place::default() };
+    let words = "You decided: 60 days";
+    let decided = Decided::new(DecisionKind::Answer, DecisionSubject::project(), words, place);
+    decisions::record_author_decision(w.h.app.handle(), decided).unwrap();
+    let draft = crate::agent_memory::model::Draft {
+        kind: Kind::Practice,
+        title: "One option".into(),
+        body: "Propose one option.".into(),
+        sources: Vec::new(),
+        expires_at: None,
+    };
+    use crate::agent_memory::core::{Remembered, Writer};
+    let turn = Writer::turn(Some("t1".into()), Some(w.thread.id.clone()), true);
+    let saved = w.memory().remember(Scope::Author, draft, &[], &[], &turn).unwrap();
+    let Remembered::Added(entry) = saved else { panic!("{saved:?}") };
+    w.memory().erase(&entry.id, &Writer::author()).unwrap();
+    assert!(!w.look(), "nothing is left to read");
+    assert_eq!(w.h.seam.call_count(), 0);
+    let later = "2999-01-01T00:00:00Z";
+    crate::comments::add_comment_to(
+        &w.h.root(),
+        floor_ref(),
+        &w.thread.id,
+        "Keep the queue short.".into(),
+        Vec::new(),
+        Vec::new(),
+        crate::comments::Stamp { by: &human("ada"), at: later },
+    )
+    .unwrap();
+    let answered = "2999-01-01T00:00:01Z";
+    w.answers_at("c2", "Noted.", r#"{"title":"Queue","state":"decided"}"#, answered);
+    let again = Instant::now() + Duration::from_secs(22 * 60);
+    look(w.h.app.handle(), again).expect("new words").join().unwrap();
+    let given = render_sections(&w.h.seam.requests()[0].0.input);
+    assert!(given.contains("Keep the queue short."), "{given}");
+    assert!(!given.contains(ASKED) && !given.contains(words) && !given.contains("Options"));
 }

@@ -138,24 +138,29 @@ fn a_reader_sees_the_answer_grow_and_the_text_of_the_work_go() {
     assert_eq!(names[end + 1], "TOOL_CALL_RESULT", "{names:?}");
 }
 
+/// The JSON body of the request that comes on `stream`.
+fn read_body(stream: &mut std::net::TcpStream) -> Value {
+    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let (mut received, mut buffer) = (Vec::new(), [0u8; 4096]);
+    loop {
+        let n = stream.read(&mut buffer).unwrap_or(0);
+        received.extend_from_slice(&buffer[..n]);
+        let end = received.windows(4).position(|w| w == b"\r\n\r\n");
+        let whole = end.and_then(|end| serde_json::from_slice(&received[end + 4..]).ok());
+        if let Some(whole) = whole {
+            return whole;
+        }
+        assert!(n > 0, "the request ended early");
+    }
+}
+
 /// Serve one request with `body` as a stream of events. Answers the body that came.
 fn stream_once(body: String) -> (String, std::thread::JoinHandle<Value>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let served = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-        let (mut received, mut buffer) = (Vec::new(), [0u8; 4096]);
-        let sent = loop {
-            let n = stream.read(&mut buffer).unwrap_or(0);
-            received.extend_from_slice(&buffer[..n]);
-            let end = received.windows(4).position(|w| w == b"\r\n\r\n");
-            let whole = end.and_then(|end| serde_json::from_slice(&received[end + 4..]).ok());
-            if let Some(whole) = whole {
-                break whole;
-            }
-            assert!(n > 0, "the request ended early");
-        };
+        let sent = read_body(&mut stream);
         let head =
             "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
         stream.write_all(head.as_bytes()).unwrap();
@@ -163,6 +168,57 @@ fn stream_once(body: String) -> (String, std::thread::JoinHandle<Value>) {
         sent
     });
     (address, served)
+}
+
+// LVT-FR-PLBB: a gateway that does not know `stream` answers in one piece. The turn gets
+// that answer, and the next call asks for no stream.
+// Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
+#[allow(clippy::result_large_err)]
+#[test]
+fn a_gateway_that_does_not_stream_still_answers() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    let whole = json!({
+        "id": "c1", "object": "chat.completion", "created": 1, "model": "m",
+        "choices": [{ "index": 0, "finish_reason": "stop",
+            "message": { "role": "assistant", "content": "Sixty days." } }],
+        "usage": { "prompt_tokens": 10, "completion_tokens": 3, "total_tokens": 13 },
+    })
+    .to_string();
+    let served = std::thread::spawn(move || {
+        let mut streams = Vec::new();
+        for _ in 0..3 {
+            let (mut stream, _) = listener.accept().unwrap();
+            let sent = read_body(&mut stream);
+            streams.push(sent["stream"] == true);
+            let head = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nconnection: close";
+            write!(stream, "{head}\r\ncontent-length: {}\r\n\r\n{whole}", whole.len()).unwrap();
+        }
+        streams
+    });
+    let endpoint = AiApiCall {
+        max_output_tokens: None,
+        context_size: crate::ai_api::DEFAULT_CONTEXT_SIZE,
+        turn_timeout_ms: None,
+        provider: "custom".into(),
+        base_url,
+        api_key: None,
+        model_id: Some("m".into()),
+        reasoning: None,
+        accepts_image_input: false,
+        model_mode: Some(crate::ai_shared::ModelMode::Chat),
+    };
+    let request = wire_request();
+    let exchange = opening_exchange(&request, false);
+    let sink: TextSink = Arc::new(|_| {});
+    with_text_sink(Some(sink), || {
+        for _ in 0..2 {
+            let limit = Duration::from_secs(20);
+            let reply = RigCompletion.complete(&request, &exchange, &endpoint, limit);
+            assert_eq!(reply.expect("an answer").text, "Sixty days.");
+        }
+    });
+    assert_eq!(served.join().unwrap(), [true, false, false]);
 }
 
 fn anthropic_events() -> String {

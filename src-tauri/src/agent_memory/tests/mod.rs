@@ -32,9 +32,16 @@ impl SourceProbe for FakeSources {
 struct FakeEvidence(Mutex<Vec<String>>);
 
 impl Evidence for FakeEvidence {
-    fn holds(&self, basis: &Basis) -> bool {
+    fn said(&self, basis: &Basis) -> Option<Said> {
         let wanted = format!("{:?} {} {}", basis.kind, basis.reference, basis.words);
-        self.0.lock().unwrap().contains(&wanted.trim().to_string())
+        let known = self.0.lock().unwrap().contains(&wanted.trim().to_string());
+        let place = matches!(basis.kind, BasisKind::AuthorWords | BasisKind::Decision);
+        // The words with `later` were said after each erase of a test.
+        let later = basis.words.contains("later");
+        known.then(|| Said {
+            at: if later { "2999-01-01T00:00:00Z" } else { "2026-01-01T00:00:00Z" }.into(),
+            discussion_id: place.then(|| "d1".to_string()),
+        })
     }
 }
 

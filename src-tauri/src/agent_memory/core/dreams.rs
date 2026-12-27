@@ -48,9 +48,15 @@ impl AgentMemory {
     /// MEM-FR-SKXA: the words, the decision, or the result that a basis names.
     fn proves(&self, basis: &Basis) -> MemoryResult<()> {
         let evidence = self.parts()?.evidence.as_ref();
-        match evidence.is_some_and(|evidence| evidence.holds(basis)) {
-            true => Ok(()),
-            false => Err(MemoryError::NoEvidence(FALSE_BASIS)),
+        let Some(said) = evidence.and_then(|evidence| evidence.said(basis)) else {
+            return Err(MemoryError::NoEvidence(FALSE_BASIS));
+        };
+        // DRM-FR-ZHFK.
+        let mut from = vec![basis.reference.trim()];
+        from.extend(said.discussion_id.as_deref());
+        match self.erased_at(&from)?.is_some_and(|erased| said.at <= erased) {
+            true => Err(MemoryError::Kept),
+            false => Ok(()),
         }
     }
 
@@ -213,6 +219,17 @@ impl AgentMemory {
         let taken = store.taken_back(&self.owner).map_err(failed)?;
         self.drop_taken_back(store, taken)?;
         self.clear_agenda()
+    }
+
+    /// MEM-FR-OJAL: the author wants this entry again.
+    pub(super) fn end_taken_back(
+        &self,
+        store: &Arc<dyn MemoryStore>,
+        entry: &MemoryEntry,
+    ) -> MemoryResult<()> {
+        let mut taken = store.taken_back(&self.owner).map_err(failed)?;
+        taken.retain(|t| (&t.title, &t.body) == (&entry.title, &entry.body));
+        self.drop_taken_back(store, taken)
     }
 
     fn drop_taken_back(

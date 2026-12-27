@@ -108,6 +108,11 @@ fn by_author(said: &[&comments::Comment]) -> bool {
     said.iter().any(|c| matches!(c.author, Participant::Human { .. }))
 }
 
+/// DRM-FR-ZHFK: whether this was said after the erase of what the talk had taught.
+fn is_after(at: &str, erased: &Option<String>) -> bool {
+    erased.as_deref().is_none_or(|erased| at > erased)
+}
+
 /// The unread topics.
 fn of_topics(
     roots: &OwnedRoots,
@@ -128,7 +133,9 @@ fn of_topics(
         if topic.is_open() && topic.last_at > quiet && !discussion.resolved {
             continue;
         }
-        let said = labels::comments_of(discussion, &topic.id);
+        let mut said = labels::comments_of(discussion, &topic.id);
+        let erased = memory.erased_at(&[&topic.discussion_id])?;
+        said.retain(|c| is_after(&c.created_at, &erased));
         if !by_author(&said) {
             continue;
         }
@@ -136,13 +143,18 @@ fn of_topics(
             Some(outcome) => format!("{}: {outcome}", topic.state.as_str()),
             None => topic.state.as_str().to_string(),
         };
-        out.push(Piece {
-            mark: topic.last_at.clone(),
-            at: topic.last_at.clone(),
-            about: format!(
+        // DRM-FR-ZHFK: the title and the outcome can tell what was erased.
+        let about = match erased {
+            Some(_) => format!("a topic of the discussion {}", topic.discussion_id),
+            None => format!(
                 "the topic \"{}\" of the discussion {} ({state})",
                 topic.title, topic.discussion_id
             ),
+        };
+        out.push(Piece {
+            mark: topic.last_at.clone(),
+            at: topic.last_at.clone(),
+            about,
             text: text_of(&said),
             more: false,
             key,
@@ -174,10 +186,12 @@ fn of_discussions(
         }
         let found = comments::read_discussion_by_id(&roots.store, &roots.worktree, &key);
         let Some(discussion) = found else { continue };
+        let erased = memory.erased_at(&[&key])?;
         let said: Vec<&comments::Comment> = discussion
             .comments
             .iter()
             .filter(|c| labels::topic_of(&discussion, &c.id).is_none())
+            .filter(|c| is_after(&c.created_at, &erased))
             .collect();
         let Some(last) = said.last().map(|c| c.created_at.clone()) else { continue };
         let ready = discussion.resolved || last <= quiet;
@@ -237,8 +251,14 @@ fn of_decisions(roots: &OwnedRoots, memory: &AgentMemory) -> Result<Option<Piece
             place.unwrap_or_default(),
         )
     };
-    let new = all[from..].iter().filter(|d| d.at >= oldest);
-    let lines = new.map(|d| (d.id.clone(), d.at.clone(), line(d))).collect();
+    let mut lines = Vec::new();
+    for d in all[from..].iter().filter(|d| d.at >= oldest) {
+        let mut places = vec![d.id.as_str()];
+        places.extend(d.discussion_id.as_deref());
+        if is_after(&d.at, &memory.erased_at(&places)?) {
+            lines.push((d.id.clone(), d.at.clone(), line(d)));
+        }
+    }
     Ok(piece_of_lines(DECISIONS, "what the author decided with a click or in words", lines))
 }
 

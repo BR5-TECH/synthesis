@@ -31,6 +31,8 @@ const DAY_TOKENS: u64 = 300_000;
 /// The time between two looks, and between two looks where nothing was new.
 const TICK: Duration = Duration::from_secs(60);
 const REST_AFTER_NOTHING: Duration = Duration::from_secs(10 * 60);
+/// DRM-FR-YAPJ.
+const REST_AFTER_LOSS: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// DRM-FR-TBZW to DRM-FR-HJKT: what a project knows of its turns and of its dream.
 pub(super) struct DreamWatch(Mutex<Watch>);
@@ -42,6 +44,8 @@ struct Watch {
     last_turn: Option<Instant>,
     /// The last look that found nothing.
     nothing_at: Option<Instant>,
+    /// DRM-FR-YAPJ: the end of a dream whose record could not be kept.
+    lost_at: Option<Instant>,
     /// How many times something moved that a dream must not run beside.
     moves: u64,
     /// Set to stop the dream that runs.
@@ -54,6 +58,7 @@ impl Default for DreamWatch {
             opened: Instant::now(),
             last_turn: None,
             nothing_at: None,
+            lost_at: None,
             moves: 0,
             stop: None,
         }))
@@ -96,7 +101,14 @@ impl DreamWatch {
         let rests = watch
             .nothing_at
             .is_some_and(|at| now.saturating_duration_since(at) < REST_AFTER_NOTHING);
-        quiet && !rests && watch.stop.is_none()
+        let lost =
+            watch.lost_at.is_some_and(|at| now.saturating_duration_since(at) < REST_AFTER_LOSS);
+        quiet && !rests && !lost && watch.stop.is_none()
+    }
+
+    /// DRM-FR-YAPJ: no store knows what this dream cost and when the next one is due.
+    fn end_was_lost(&self) {
+        self.held().lost_at = Some(Instant::now());
     }
 
     fn found_nothing(&self) {
@@ -272,6 +284,10 @@ mod tests {
         assert!(!watch.may_look(after(9)) && watch.may_look(after(11)), "after a turn");
         watch.found_nothing();
         assert!(!watch.may_look(after(9)) && watch.may_look(after(11)), "nothing was new");
+        watch.end_was_lost();
+        watch.turn_moved();
+        assert!(!watch.may_look(after(23 * 60)) && watch.may_look(after(24 * 60 + 1)), "lost");
+        watch.held().lost_at = None;
         let stop = watch.begin(watch.moves()).expect("the first dream");
         assert!(watch.begin(watch.moves()).is_none(), "one at a time");
         assert!(!watch.may_look(after(11)), "one at a time");

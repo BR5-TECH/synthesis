@@ -343,3 +343,61 @@ fn an_erase_reaches_the_agenda_and_what_was_taken_back() {
         assert_eq!(end(outcome, stopped), agenda, "{name}");
     }
 }
+
+// MEM-FR-OJAL, DRM-FR-EFKR: what the author forgets, a dream does not save again. An undo
+// of that ends it, and an entry that the agent retired itself can come again.
+#[test]
+fn what_the_author_forgets_does_not_come_back() {
+    let new = || draft(Kind::Practice, "One option", "Propose one option.");
+    for (name, writer, undone, expected) in [
+        ("the author", Writer::author(), false, "memory_kept"),
+        ("the author, and undone", Writer::author(), true, "ok"),
+        ("the agent", agent(), false, "ok"),
+    ] {
+        let w = dreaming();
+        let kept = w.add_kind(Kind::Practice, "One option", "Propose one option.");
+        w.memory.retire(&kept.id, RetireReason::Wrong, &writer).unwrap();
+        if undone {
+            let events = w.project.events(&me(), EventsOf::Entry(&kept.id)).unwrap();
+            w.memory.undo(&events.last().unwrap().id).unwrap();
+        }
+        let done = w.memory.remember(Scope::Project, new(), &[], &[], &said());
+        assert_eq!(code(done), expected, "{name}");
+        assert_eq!(w.memory.taken_back().unwrap().len(), usize::from(expected != "ok"), "{name}");
+    }
+}
+
+// DRM-FR-ZHFK: after an erase, the words and the decisions of that talk from before it are
+// no basis. Later words are, and so is another talk.
+#[test]
+fn what_was_said_before_an_erase_is_no_basis_after_it() {
+    let words = |words: &str| dreams(basis(BasisKind::AuthorWords, "d1", words));
+    let by_decision = || dreams(basis(BasisKind::Decision, "c1", ""));
+    for (name, from, whole, writer, expected) in [
+        ("the talk that saved it", Some(agent()), false, said(), "memory_kept"),
+        ("the talk of its basis", Some(said()), false, said(), "memory_kept"),
+        ("a decision of that talk", Some(said()), false, by_decision(), "memory_kept"),
+        ("later words", Some(said()), false, words("propose one option later"), "ok"),
+        ("a whole scope", None, true, said(), "memory_kept"),
+        ("no erase of that talk", None, false, said(), "ok"),
+    ] {
+        let w = dreaming();
+        let known = "AuthorWords d1 propose one option later".to_string();
+        w.evidence.0.lock().unwrap().push(known);
+        if let Some(from) = from {
+            let new = draft(Kind::Practice, "Home town", "The author lives in Gdynia.");
+            let Remembered::Added(entry) =
+                w.memory.remember(Scope::Project, new, &[], &[], &from).unwrap()
+            else {
+                panic!("{name}")
+            };
+            w.memory.erase(&entry.id, &Writer::author()).unwrap();
+        }
+        if whole {
+            w.memory.erase_scope(Scope::Author, &Writer::author()).unwrap();
+        }
+        let new = draft(Kind::Practice, "Home", "Gdynia is where the author lives.");
+        let done = w.memory.remember(Scope::Project, new, &[], &[], &writer);
+        assert_eq!(code(done), expected, "{name}");
+    }
+}

@@ -25,6 +25,9 @@ The Maintainer is not a separate agent. It is the work that the agent of the `fl
 11. **MNT-FR-DSGE** One event turn runs at a time in a project. An event turn starts at least 2 minutes after the end of the one before. While a turn of the slot agent runs in a discussion about the subject, no event turn starts for it, and its signals stay pending.
     - *Why:* the running turn would take the comment of the event as a message, and act on it with the cause of its own start.
 12. **MNT-FR-RXLH** An event turn posts one comment of the Synthesis participant that states each signal in words with its facts, and starts one turn of the slot agent for that comment. The signals of a run go to the discussion of the surface `failure` where the run is stopped, else `run`. The signals of the floor go to the Dashboard conversation.
+12. **MNT-FR-XHNT** In-process `send_test_event(text)` sends one event of the floor with that text through MNT-FR-YOAL, MNT-FR-OLPG, MNT-FR-MLLC, and MNT-FR-RXLH, for a test alone. It works also while `maintainerActs` is false. It is refused with `busy` while a turn of the slot agent runs in the Dashboard conversation, and with `slot_agent_unavailable` where MNT-FR-AFGG applies.
+12. **MNT-FR-QUKN** A test event is no signal: it has no key, and the Factory state does not keep it. Its turn has no cause of MNT-FR-CKVS, so each action of that turn is refused.
+    - *Why:* a test text must not send a message to a real run or restart it.
 13. **MNT-FR-MJXL** Before the start, the module checks each pending signal again and drops one that does not stand any more, such as a stall of a turn that ended. A dropped signal keeps no key, so it can come again. Where none is left, it starts no turn.
 14. **MNT-FR-AFGG** Where the slot has no available agent, the module posts nothing and keeps the signals pending. The next look tries again.
 15. **MNT-FR-EBMO** A turn that fails with a recoverable failure (per `../ai/CVL-conversation-loop.md` CVL-FR-18), and a turn or a triage that an end of the application stopped, gives its signals back as pending one time. Each other turn that fails or is cancelled, and a second failure for the same signals, drops them. One `WARN` record names the failure code.
@@ -69,6 +72,7 @@ A signal of the kinds `no_progress` to `run_stopped` has the run as its subject.
 ### In-process
 - `message_factory_run(run_id, text, mode, cause)`, `restart_factory_run_turn(run_id, text, cause)`, and `hold_factory_item(item_id, until, cause)` → `MaintainerAction`. Called by `../tools/FTL-factory-tools.md` only.
 - `record_maintainer_pause(cause, reason)` → `MaintainerAction`. Called by `../tools/FTL-factory-tools.md` only.
+- `send_test_event(text)` → the reason of an event with nothing to do, or the turn. Called by `AGS-agui-server.md` only.
 - `look_for_signals()` → nothing. Called by `FOR-factory-orchestrator.md` (MNT-FR-CDWI).
 
 ### Events

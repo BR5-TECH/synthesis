@@ -5,7 +5,9 @@ use std::sync::Mutex;
 
 use super::model::{MaintainerFile, Signal, SignalKind, SignalSubject};
 use super::triage::Triage;
-use super::wake::{look_with, next_turn, on_turn_ended, take_in, Waker};
+use super::wake::{
+    look_with, next_turn, on_turn_ended, quiet_reason, send_test_event, take_in, Waker,
+};
 use super::{load, update};
 use crate::agent_conversations::AgentTurnState;
 use crate::comments::{DiscussionTarget, FactorySurface};
@@ -432,4 +434,31 @@ fn a_turn_of_an_earlier_process_gives_its_signals_back() {
     assert!(stored(&h).turn.is_none());
     look(&h, &fx, &waker);
     assert_eq!(stored(&h).turn.unwrap().turn_id.as_deref(), Some("turn-1"));
+}
+
+// MNT-FR-XHNT, MNT-FR-QUKN, AGS-FR-RQZE: a test event takes the way of a real one, also
+// where the setting is off, and the Factory state stays as it was.
+#[test]
+fn a_test_event_goes_the_real_way_and_leaves_no_trace() {
+    let waker = FakeWaker::default;
+    for (name, waker, expected, noted) in [
+        ("a turn", waker(), Ok(Some("turn-1")), 0),
+        ("nothing to do", FakeWaker { quiet: Some("It goes on."), ..waker() }, Ok(None), 1),
+        ("no agent", FakeWaker { no_agent: true, ..waker() }, Err("slot_agent_unavailable"), 0),
+        ("the agent works", FakeWaker { busy: true, ..waker() }, Err("busy"), 0),
+        ("the author writes", FakeWaker { author_writes: true, ..waker() }, Err("busy"), 0),
+    ] {
+        let (h, _, _) = project(false);
+        let before = stored(&h);
+        let started = send_test_event(&h.handle(), &waker, "Item t-1 merged.");
+        let started = started.as_ref().map(Option::as_deref).map_err(String::as_str);
+        assert_eq!(started, expected, "{name}");
+        let notes = waker.noted.lock().unwrap();
+        assert_eq!(notes.len(), noted, "{name}");
+        assert!(notes.iter().all(|n| quiet_reason(n) == Some("It goes on.")), "{name}: {notes:?}");
+        let woken = waker.woken.lock().unwrap();
+        assert!(woken.iter().all(|w| w.0 == DiscussionTarget::floor()), "{name}");
+        assert!(woken.iter().all(|w| w.2.ends_with("- Item t-1 merged.")), "{name}: {woken:?}");
+        assert_eq!(stored(&h), before, "{name}");
+    }
 }

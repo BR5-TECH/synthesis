@@ -708,6 +708,7 @@ mod advisors_tool;
 mod agent_cards;
 mod agent_group_delivery;
 mod agent_groups;
+mod agui_desk;
 mod anthropic_carrier;
 mod artifact_hunk_input;
 mod asking_author;

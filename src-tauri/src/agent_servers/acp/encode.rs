@@ -4,8 +4,8 @@
 
 use serde_json::{json, Value};
 
-use super::session::Session;
-use super::{Outcome, Place, SessionEvent, ToolState};
+use super::super::session::Session;
+use super::super::{Outcome, Place, SessionEvent, ToolState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Version {
@@ -75,13 +75,21 @@ impl Version {
             (Version::V1, SessionEvent::UserMessage { id, text: body }) => vec![json!({
                 "sessionUpdate": "user_message_chunk", "messageId": id, "content": text(body),
             })],
-            (Version::V1, SessionEvent::AgentMessage { id, text: body }) => vec![json!({
+            (
+                Version::V1,
+                SessionEvent::AgentMessage { id, text: body, .. }
+                | SessionEvent::Waiting { id, text: body },
+            ) => vec![json!({
                 "sessionUpdate": "agent_message_chunk", "messageId": id, "content": text(body),
             })],
             (Version::V2, SessionEvent::UserMessage { id, text: body }) => vec![json!({
                 "sessionUpdate": "user_message", "messageId": id, "content": [text(body)],
             })],
-            (Version::V2, SessionEvent::AgentMessage { id, text: body }) => vec![json!({
+            (
+                Version::V2,
+                SessionEvent::AgentMessage { id, text: body, .. }
+                | SessionEvent::Waiting { id, text: body },
+            ) => vec![json!({
                 "sessionUpdate": "agent_message", "messageId": id, "content": [text(body)],
             })],
             (_, SessionEvent::ToolCall { id, name, input, state, new }) => {

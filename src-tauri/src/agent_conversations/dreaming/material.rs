@@ -9,7 +9,7 @@ use crate::conversation::{decisions, labels, topics};
 use crate::factory::maintainer::model::{ActionCause, MaintainerAction};
 
 /// DRM-FR-YPGU, DRM-FR-KSBI.
-const QUIET_HOURS: i64 = 24;
+pub(super) const QUIET_HOURS: i64 = 24;
 const OLDEST_DAYS: i64 = 30;
 const MAX_PIECES: usize = 20;
 const MAX_CHARS: usize = 60_000;
@@ -117,9 +117,10 @@ fn is_after(at: &str, erased: &Option<String>) -> bool {
 fn of_topics(
     roots: &OwnedRoots,
     memory: &AgentMemory,
+    quiet_hours: i64,
     out: &mut Vec<Piece>,
 ) -> Result<(), MemoryError> {
-    let (oldest, quiet) = (hours_ago(24 * OLDEST_DAYS), hours_ago(QUIET_HOURS));
+    let (oldest, quiet) = (hours_ago(24 * OLDEST_DAYS), hours_ago(quiet_hours));
     let mut read: HashMap<String, Option<Discussion>> = HashMap::new();
     for topic in topics::read(&roots.store) {
         let key = format!("topic:{}", topic.id);
@@ -167,9 +168,10 @@ fn of_topics(
 fn of_discussions(
     roots: &OwnedRoots,
     memory: &AgentMemory,
+    quiet_hours: i64,
     out: &mut Vec<Piece>,
 ) -> Result<(), MemoryError> {
-    let (oldest, quiet) = (hours_ago(24 * OLDEST_DAYS), hours_ago(QUIET_HOURS));
+    let (oldest, quiet) = (hours_ago(24 * OLDEST_DAYS), hours_ago(quiet_hours));
     let mut seen = HashSet::new();
     for episode in memory.episodes()? {
         if episode.at < oldest {
@@ -291,15 +293,17 @@ fn of_results<R: tauri::Runtime>(
     Ok(piece_of_lines(RESULTS, "how the work went on after your own actions", lines))
 }
 
-/// DRM-FR-YPGU, DRM-FR-KSBI.
+/// DRM-FR-YPGU, DRM-FR-KSBI. A topic or a discussion that had no comment for
+/// `quiet_hours` is at rest (DRM-FR-SUQD).
 pub(super) fn unread<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: &OwnedRoots,
     memory: &AgentMemory,
+    quiet_hours: i64,
 ) -> Result<Material, MemoryError> {
     let mut pieces = Vec::new();
-    of_topics(roots, memory, &mut pieces)?;
-    of_discussions(roots, memory, &mut pieces)?;
+    of_topics(roots, memory, quiet_hours, &mut pieces)?;
+    of_discussions(roots, memory, quiet_hours, &mut pieces)?;
     pieces.extend(of_decisions(roots, memory)?);
     pieces.extend(of_results(app, memory)?);
     Ok(chosen(pieces))

@@ -1,0 +1,6 @@
+name = "the agent answers"
+protocol = "agui"
+
+[[step]]
+prompt = "Reply with the word ok, and call no tool."
+expect = [{ outcome = "completed" }, { text_matches = "(?i)\\bok\\b" }]

@@ -1,31 +1,40 @@
-//! `APS-acp-server.md`: a server of the Agent Client Protocol with which a
-//! program outside the application talks to the default agent. It exists to test
-//! the agent, and only a start option turns it on (APS-FR-AFDS).
+//! The servers with which a program outside the application talks to its agents,
+//! to test them: the Agent Client Protocol (`APS-acp-server.md`) in `acp`, and
+//! AG-UI (`AGS-agui-server.md`) in `agui`. Only a start option turns one on.
 //!
-//! `listener` takes the connections, `connection` speaks JSON-RPC, `session`
-//! turns what the application does into [`SessionEvent`]s, and `encode` writes
-//! those for one version of the protocol. [`Desk`] is all that the server needs
-//! of the application, and `desk` is its production form.
+//! [`Desk`] is all that a server needs of the application, and `desk` is its
+//! production form. `session` turns what the application does into
+//! [`SessionEvent`]s, which each protocol writes in its own way. `access` holds
+//! the token, the checks of a request, and the address file.
 
-mod connection;
+mod access;
+pub(crate) mod acp;
+pub(crate) mod agui;
 mod desk;
-mod encode;
-mod listener;
-pub mod options;
-mod session;
 #[cfg(test)]
-pub(crate) mod tests;
+pub(crate) mod fake_desk;
+pub mod options;
+#[cfg(test)]
+mod options_tests;
+mod session;
+
+use std::sync::Arc;
 
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::agent_conversations::AgentTurn;
-use crate::comments::Discussion;
+use crate::agent_conversations::{AgentTurn, DreamObserver};
+use crate::agent_memory::model::Dream;
+use crate::agui_events::LiveBatch;
+use crate::comments::{AnswerUsage, Discussion};
 
+pub use access::Running;
 pub use desk::{AppDesk, OpenProject};
-pub use listener::start;
 
-/// APS-FR-AFDS: the options of this process. A wrong option is the sentence that
-/// ends the start.
+/// The servers that run, until the application ends.
+struct Servers(Vec<Running>);
+
+/// APS-FR-AFDS, AGS-FR-AQXY: the options of this process. A wrong option is the
+/// sentence that ends the start.
 pub fn from_arguments() -> Result<Option<options::Options>, String> {
     let options = options::parse(&std::env::args().skip(1).collect::<Vec<_>>())?;
     if let Some(options) = &options {
@@ -34,8 +43,7 @@ pub fn from_arguments() -> Result<Option<options::Options>, String> {
     Ok(options)
 }
 
-/// Start the server where `options` ask for it. It runs until the application
-/// ends.
+/// Start the servers that `options` ask for. They run until the application ends.
 pub fn launch<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     options: Option<options::Options>,
@@ -44,16 +52,23 @@ pub fn launch<R: tauri::Runtime>(
     use tauri::Manager;
     let Some(options) = options else { return Ok(()) };
     let folder = crate::fs::app_data_dir().map_err(|e| e.to_string())?;
-    let desk = std::sync::Arc::new(AppDesk::new(app.clone(), open));
-    app.manage(start(options.address, desk, Some(&folder))?);
+    let desk = Arc::new(AppDesk::new(app.clone(), open));
+    let mut servers = Vec::new();
+    if let Some(address) = options.acp {
+        servers.push(acp::start(address, desk.clone(), Some(&folder))?);
+    }
+    if let Some(address) = options.agui {
+        servers.push(agui::start(address, desk, Some(&folder))?);
+    }
+    app.manage(Servers(servers));
     Ok(())
 }
 
-/// APS-FR-ALWO: the application ends, and its address file goes.
+/// APS-FR-ALWO, AGS-FR-NLTB: the application ends, and the address files go.
 pub fn on_exit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     use tauri::Manager;
-    if let Some(running) = app.try_state::<listener::Running>() {
-        running.remove_file();
+    if let Some(servers) = app.try_state::<Servers>() {
+        servers.0.iter().for_each(Running::remove_file);
     }
 }
 
@@ -88,6 +103,17 @@ impl Place {
 pub enum DeskEvent {
     Turn(Box<AgentTurn>),
     Discussion(Box<Discussion>),
+    /// AGS-FR-WKKJ: a part of the preview of a turn.
+    Live(Box<LiveBatch>),
+}
+
+/// AGS-FR-NDVT: what a test event started.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Woken {
+    /// The agent has nothing to do.
+    Nobody,
+    /// The id of the turn.
+    Turn(String),
 }
 
 /// A prompt that became a comment.
@@ -104,6 +130,10 @@ pub trait Desk: Send + Sync + 'static {
     /// APS-FR-LIDD: the id of the project at `path`, opened where the program
     /// can open it.
     fn open_project(&self, path: &str) -> Result<String, String>;
+    /// AGS-FR-NFDQ: the id of the one project that is open.
+    fn only_project(&self) -> Result<String, String>;
+    /// AGS-FR-AUJY: the Dashboard conversation of `project`.
+    fn dashboard(&self, project: &str) -> Result<Discussion, String>;
     /// APS-FR-URSX: the places of `project`, each with its name.
     fn places(&self, project: &str) -> Vec<(Place, String)>;
     /// APS-FR-YYHD: append `text` as a comment of the author, and start the
@@ -126,9 +156,15 @@ pub trait Desk: Send + Sync + 'static {
     fn subscribe(&self) -> UnboundedReceiver<DeskEvent>;
     /// Ask for the events that the application still holds back.
     fn nudge(&self);
+    /// MNT-FR-XHNT. The error is a code. It returns when the triage ended, which
+    /// can take a minute.
+    fn send_event(&self, project: &str, text: &str) -> Result<Woken, String>;
+    /// DRM-FR-SUQD. The error is a code. It returns when the dream ended.
+    fn dream(&self, project: &str, observer: DreamObserver) -> Result<Dream, String>;
+    fn stop_dream(&self, project: &str);
 }
 
-/// APS-FR-WFGW: what both versions of the protocol tell a client.
+/// APS-FR-WFGW: what each protocol tells a client.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SessionEvent {
     UserMessage {
@@ -136,6 +172,15 @@ pub enum SessionEvent {
         text: String,
     },
     AgentMessage {
+        id: String,
+        /// The name of the agent.
+        agent: String,
+        model: Option<String>,
+        text: String,
+        usage: Option<AnswerUsage>,
+    },
+    /// APS-FR-QVWX: what a turn left for the author to answer.
+    Waiting {
         id: String,
         text: String,
     },

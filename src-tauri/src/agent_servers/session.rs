@@ -1,5 +1,5 @@
 //! One session: what it shows of the discussions that its prompts went to
-//! (APS-FR-LKLX, APS-FR-URSX, APS-FR-WFGW). It holds no socket and no version.
+//! (APS-FR-LKLX, APS-FR-URSX, APS-FR-WFGW). It holds no socket and no protocol.
 
 use std::collections::{HashMap, HashSet};
 
@@ -49,6 +49,16 @@ impl Session {
         (session, history)
     }
 
+    /// A session on the discussion as it stands, whose comments the client does
+    /// not get.
+    pub fn joined(project: String, place: Place, discussion: &Discussion) -> Self {
+        let mut session = Self::new(project);
+        session.threads.insert(place.clone(), discussion.id.clone());
+        session.place = place;
+        session.comments_of(discussion);
+        session
+    }
+
     /// The discussion of the place where the prompts go now.
     pub fn thread(&self) -> Option<&str> {
         self.threads.get(&self.place).map(String::as_str)
@@ -70,7 +80,13 @@ impl Session {
             let text = visible_body(&comment.body).trim().to_string();
             out.push(match &comment.author {
                 Participant::Human { .. } => SessionEvent::UserMessage { id, text },
-                Participant::Agent { .. } => SessionEvent::AgentMessage { id, text },
+                Participant::Agent { handle, model, .. } => SessionEvent::AgentMessage {
+                    id,
+                    agent: handle.clone(),
+                    model: model.clone(),
+                    text,
+                    usage: comment.facts.usage,
+                },
             });
         }
         out
@@ -148,7 +164,7 @@ impl Session {
                 let text = waiting(&discussion);
                 if !text.trim().is_empty() {
                     let id = format!("{}:waiting", turn.id);
-                    out.push(SessionEvent::AgentMessage { id, text });
+                    out.push(SessionEvent::Waiting { id, text });
                 }
             }
         }
@@ -168,6 +184,11 @@ impl Session {
             out.push(SessionEvent::Idle(self.outcome.clone()));
         }
         out
+    }
+
+    /// Whether the turn ran here and ended.
+    pub fn has_ended(&self, turn_id: &str) -> bool {
+        self.ended.contains(turn_id)
     }
 
     pub fn live_turns(&self) -> Vec<String> {

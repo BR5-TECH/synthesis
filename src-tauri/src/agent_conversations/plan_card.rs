@@ -13,9 +13,9 @@ use super::*;
 /// an export request, is told after the turn posted its card.
 pub(super) const CARD_POSTED_ASK_IN_REPLY: &str = "This turn already posted a plan proposal, so nothing was asked or recorded. Ask in your reply instead, and end the turn with it.";
 
-/// CVL-FR-LQDW: what an edit of a document is told in a reply that also asks for
-/// a plan proposal.
-pub(super) const PLAN_FIRST: &str = "The plan proposal of the same reply went first, so this change was not recorded. Send this call again now, in a reply of its own.";
+/// CVL-FR-LQDW: what a call that would end the turn is told in a reply where the
+/// plan proposal went before an edit of a document.
+pub(super) const PLAN_FIRST: &str = "The plan proposal of the same reply went first, so this call recorded nothing. Send this call again now, in a reply of its own.";
 
 /// CVL-FR-LQDW: whether the tool proposes an edit of a document.
 pub(super) fn edits_document(tool: &str) -> bool {

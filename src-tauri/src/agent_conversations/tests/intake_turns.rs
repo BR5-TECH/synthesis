@@ -69,7 +69,9 @@ fn the_text_of_the_hld_follows_the_package() {
     let package = serde_json::json!({ "rationale": rationale, "rows": [row] });
     let h = plan_project(vec![
         Ok(ScriptedReply::calls(EDIT, edit.clone())),
-        Ok(ScriptedReply::calls(EDIT, edit.clone()).and_calls(PLAN, package)),
+        Ok(ScriptedReply::calls(EDIT, edit.clone())
+            .and_calls(PLAN, package)
+            .and_calls(crate::tools::ask_discussion_questions::NAME, serde_json::json!({}))),
         Ok(ScriptedReply::calls(EDIT, edit)),
     ])
     .with_default_agent();
@@ -94,7 +96,10 @@ fn the_text_of_the_hld_follows_the_package() {
     let told =
         |n: usize, words: &str| tool_results(&exchanges[n]).iter().any(|r| r.contains(words));
     assert!(told(1, "has no plan proposal yet"), "{:?}", tool_results(&exchanges[1]));
-    assert!(told(2, crate::agent_conversations::plan_card::PLAN_FIRST));
+    // No other call of that reply ends the turn either.
+    let first = crate::agent_conversations::plan_card::PLAN_FIRST;
+    let refused = tool_results(&exchanges[2]).iter().filter(|r| r.contains(first)).count();
+    assert_eq!(refused, 2);
 }
 
 // CVL-FR-15, CVL-FR-WJKS, CVL-FR-LQDW: which call of a reply goes first.
@@ -119,4 +124,40 @@ fn the_call_that_ends_the_turn_goes_first() {
         let got = crate::agent_conversations::plan_card::ending_first(tools, card);
         assert_eq!(got, first, "{tools:?} {card}");
     }
+}
+
+// FIN-FR-BFRX, FIN-FR-QNVK, FIN-FR-DIMN, AGC-FR-20: when the author stops the turn
+// of a request, the request says so and the next request starts. The close of the
+// project stops a turn too, and that request keeps its work for the next open.
+#[test]
+fn a_stopped_turn_lets_the_next_request_start() {
+    use super::prompt_cancel::{hanging_tool, HANGING_TOOL};
+    let hangs = || Ok(ScriptedReply::calls(HANGING_TOOL, serde_json::json!({})));
+    let h = plan_project(vec![hangs(), hangs()]).with_default_agent();
+    let entered = Arc::new(Entered::default());
+    let (tx, _rx) = std::sync::mpsc::channel();
+    h.app.manage(TestTools(vec![hanging_tool(Arc::clone(&entered), tx)]));
+    let app = h.app.handle().clone();
+    let submit = |title: &str| {
+        let source =
+            RequestSource::ExternalAgent { connection_id: "c1".into(), name: "claude".into() };
+        let sent = ops::NewRequest { title: title.into(), text: "T".into(), links: Vec::new() };
+        ops::submit_impl(&app, &LiveTurns, source, sent).expect("sent").request_id
+    };
+    let state = |id: &str| {
+        let view = reading::read_impl(&app, &LiveTurns, id).expect("the request");
+        (view.state, view.failure)
+    };
+    let (first, second) = (submit("One"), submit("Two"));
+    entered.wait_for(1);
+
+    let running = h.turns().in_flight(None).remove(0);
+    cancel_impl(&app, &h.turns(), &h.progress(), &running.id).expect("cancel");
+    assert_eq!(state(&first), (RequestState::Failed, Some("cancelled".into())));
+    entered.wait_for(2);
+    assert_eq!(state(&second), (RequestState::InWork, None));
+
+    cancel_all_turns(&app, &h.turns(), &h.progress());
+    assert!(h.turns().in_flight(None).is_empty());
+    assert_eq!(state(&second), (RequestState::InWork, None));
 }

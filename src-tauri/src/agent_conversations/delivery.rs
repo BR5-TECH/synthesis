@@ -413,21 +413,7 @@ pub(super) fn finish<R: tauri::Runtime>(
     // refused dispatch, a context the builder could not read, a cancellation
     // before the first call.
     record_refinement_lifecycle(app, &turn, reached_model);
-    // RCN-FR-SSRC: the end of the turn of a reconcile pass ends the pass.
-    if turn.origin.is_factory() {
-        let reconcile = turn
-            .origin
-            .factory_target()
-            .is_some_and(|(s, _)| s == comments::FactorySurface::Reconcile);
-        crate::factory::reconcile::on_turn_ended(app, &turn.id, turn.state, reconcile);
-        crate::factory::intake::turns::on_turn_ended(app, &turn);
-        // MNT-FR-DSGE: the end of an event turn lets the next one start.
-        let trigger = turn.trigger_comment_id.as_deref();
-        let failure = turn.failure.as_deref();
-        crate::factory::maintainer::wake::on_turn_ended(
-            app, &turn.id, trigger, turn.state, failure,
-        );
-    }
+    tell_factory(app, &turn);
     if let Some(operation) = operation {
         progress::terminate_and_publish(
             app,
@@ -485,4 +471,19 @@ pub(super) fn register_tool_source<R: tauri::Runtime>(app: &tauri::AppHandle<R>,
         &plan.turn_id,
         source,
     );
+}
+
+/// The end of a turn on a Factory surface, for the parts of the Factory that wait
+/// for it. A turn that the close of the project cancels tells nothing: it starts
+/// again when the project opens.
+pub(super) fn tell_factory<R: tauri::Runtime>(app: &tauri::AppHandle<R>, turn: &AgentTurn) {
+    let Some((surface, _)) = turn.origin.factory_target() else { return };
+    // RCN-FR-SSRC: the end of the turn of a reconcile pass ends the pass.
+    let reconcile = surface == comments::FactorySurface::Reconcile;
+    crate::factory::reconcile::on_turn_ended(app, &turn.id, turn.state, reconcile);
+    crate::factory::intake::turns::on_turn_ended(app, turn);
+    // MNT-FR-DSGE: the end of an event turn lets the next one start.
+    let trigger = turn.trigger_comment_id.as_deref();
+    let failure = turn.failure.as_deref();
+    crate::factory::maintainer::wake::on_turn_ended(app, &turn.id, trigger, turn.state, failure);
 }

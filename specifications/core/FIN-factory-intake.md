@@ -21,8 +21,8 @@ The way in for work that starts outside the application. A **request** is a wish
 ### The turns
 7. **FIN-FR-LYWI** An **input** is the first comment of a request, or a reply of its source. Each input starts one turn of the agent of the `planning` slot in the thread.
 8. **FIN-FR-QNVK** One turn of an input runs at a time in a project, the oldest input first. An input also waits while another turn runs in its thread, and while the project moves (per `PMV-project-move.md` PMV-FR-VPTL). The module looks for the next input at each end of a turn and after each computation of `FOR-factory-orchestrator.md` FOR-FR-MDXF.
-9. **FIN-FR-DIMN** An input waits until its turn ended. The turn of another agent that the author calls in the thread does not end it. A turn that a restart of the application lost starts again one time when the project opens. A second loss makes the request `failed` with `turn_lost`.
-10. **FIN-FR-BFRX** A turn of an input that fails, that is cancelled, or that has no available agent makes the request `failed`, with the cause. The next input and the next comment of the author end that state.
+9. **FIN-FR-DIMN** An input waits until its turn ended. The turn of another agent that the author calls in the thread does not end it. A turn that a close of the project or a restart of the application ended starts again one time when the project opens. A second loss makes the request `failed` with `turn_lost`.
+10. **FIN-FR-BFRX** A turn of an input that fails, that the author cancels, or that has no available agent makes the request `failed`, with the cause. The next input and the next comment of the author end that state.
 11. **FIN-FR-JCPG** The author can write in the thread at any time. Such a comment starts a turn on the terms of FDS-FR-IWBN, and it is no input.
 
 ### The reply

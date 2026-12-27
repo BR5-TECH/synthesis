@@ -44,8 +44,7 @@ The one MCP server of the application. Each agent that uses a tool of the applic
 15. **AME-FR-VFTI** The one served skill is the built-in skill of `EXA-external-agent-connections.md` EXA-FR-UGCT.
 16. **AME-FR-VHJG** The URI of a skill file is `skill://builtin/<skill name>/<path in the folder of the skill>`. The skill name is the `name` of the frontmatter.
 17. **AME-FR-AQXQ** A skill entry holds its URI, its whole frontmatter, and each file of its folder with its URI, its SHA-256 digest, and its size.
-18. **AME-FR-VQOU** A skill with no `name` in its frontmatter, with more than 512 files, or with more than 16 MiB of files is not served. The endpoint logs one `WARN` record with the folder name of the skill and the reason.
-19. **AME-FR-QADE** `resources/read` returns a file of a served skill only. It never follows a symbolic link and never reads outside the folder of the skill. An unknown URI gets a JSON-RPC `-32602` error.
+18. **AME-FR-QADE** `resources/read` returns a file of a served skill only. An unknown URI gets a JSON-RPC `-32602` error.
 
 ## Contract surface
 

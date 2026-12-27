@@ -489,6 +489,9 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         let names: Vec<&str> = reply.tool_calls.iter().map(|c| c.function.name.as_str()).collect();
         let ending_first =
             plan_card::ending_first(&names, card_posted).filter(|_| !synthesis_needs_text);
+        // CVL-FR-LQDW: then no call of this reply ends the turn, so that the turn
+        // has no contribution beside its plan card.
+        let plan_went_first = !card_posted && ending_first.is_none();
         if let Some(index) = ending_first {
             // CVL-FR-33: a call abandoned by cancellation is reported finished
             // like any other, so the turn holds none of this round's calls
@@ -575,8 +578,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             } else if synthesis_needs_text && ends_turn(&call.function.name) {
                 // AGC-FR-WZUL: the call waits for the text of the Synthesis.
                 Some(SYNTHESIS_NEEDS_TEXT)
-            } else if edits && ending_first.is_none() {
-                // CVL-FR-LQDW: the plan proposal of this reply went first.
+            } else if plan_went_first && ends_turn(&call.function.name) {
                 Some(PLAN_FIRST)
             } else if call.function.name == crate::tools::ask_user_comment::NAME {
                 Some(crate::tools::ask_user_comment::ONE_AT_A_TIME)

@@ -4,7 +4,7 @@
 **HLD:** FA-14, DR-3
 
 ## Intent
-The author sees an answer while the model writes it. A turn can work for a minute, and an answer that appears only at its end looks the same as a turn that hangs. The text that is shown is only a view of the work: the answer of record stays the comment that the turn stores at its end, with the same rules as before. The stream follows AG-UI, an open protocol for agents and their user interfaces, so that no private format has to be invented. The work of the loop itself stands in `CVL-conversation-loop.md`. Out of scope: an AG-UI endpoint over HTTP, and speech that starts before the answer ends.
+The author sees an answer while the model writes it. A turn can work for a minute, and an answer that appears only at its end looks the same as a turn that hangs. The text that is shown is only a view of the work: the answer of record stays the comment that the turn stores at its end, with the same rules as before. The stream follows AG-UI, an open protocol for agents and their user interfaces, so that no private format has to be invented. The work of the loop itself stands in `CVL-conversation-loop.md`. Out of scope: the AG-UI endpoint over HTTP (`../core/AGS-agui-server.md`), and speech that starts before the answer ends.
 
 ## Functional requirements
 
@@ -39,7 +39,7 @@ The author sees an answer while the model writes it. A turn can work for a minut
 
 ## Contract surface
 ### Events
-- `"agent live text"` — payload `LiveBatch`. Read by `../ui/CTA-comment-agent-turns.md`.
+- `"agent live text"` — payload `LiveBatch`. Read by `../ui/CTA-comment-agent-turns.md` and `../core/AGS-agui-server.md`.
 
 ```
 LiveBatch {

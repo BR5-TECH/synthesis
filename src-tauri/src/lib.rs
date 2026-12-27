@@ -10,16 +10,17 @@
 #[cfg(feature = "desktop")]
 use tauri::Manager;
 
-pub mod acp_server;
 pub mod agent_activity;
 pub mod agent_conversations;
 pub mod agent_groups;
 pub mod agent_mcp;
 pub mod agent_memory;
 pub mod agent_protocols;
+pub mod agent_servers;
 pub mod agent_surfaces;
 pub mod agentic;
 pub mod agents;
+pub mod agui_events;
 pub mod ai_api;
 pub mod ai_openrouter;
 pub mod ai_shared;
@@ -830,7 +831,7 @@ fn refuse_start(reason: &str) -> ! {
 #[cfg(feature = "desktop")]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let acp = acp_server::from_arguments().unwrap_or_else(|reason| refuse_start(&reason));
+    let servers = agent_servers::from_arguments().unwrap_or_else(|reason| refuse_start(&reason));
     // EMB-FR-KUFM: before any other thread starts.
     embeddings::pin_model_cache_environment();
     let builder = tauri::Builder::default()
@@ -848,7 +849,7 @@ pub fn run() {
             voice_ai::linux_media::install(app.handle());
             assembly::start_services(app.handle());
             environment::laptop::install(app.handle());
-            if let Err(reason) = acp_server::launch(app.handle(), acp, None) {
+            if let Err(reason) = agent_servers::launch(app.handle(), servers, None) {
                 refuse_start(&reason);
             }
             // PPK-FR-12: center the picker window on the active display BEFORE it
@@ -922,7 +923,7 @@ pub fn run() {
                 let _ = app.state::<voice_ai::VoiceAi>().end_activity();
                 // MCS-FR-QTSW: every MCP session ends, and every stdio server stops.
                 mcp::on_exit(app);
-                acp_server::on_exit(app);
+                agent_servers::on_exit(app);
             }
         });
 }

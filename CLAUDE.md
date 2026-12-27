@@ -11,6 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Always use `engineer` skill when implementing specifications or in any other way adjusting the code.
 - Always use `frontend-design` skill when working on UI/UX components.
 - Always use `maintainer` skill when creating or updating a pull request. The skill also covers the steps after the PR: watch the checks, keep the PR mergeable, and, after the merge, clean the build output of the worktree and update the local `main`.
+- Use `test-agent` skill to test a change of a conversation agent (prompt, tool, surface skill, memory, dream, event) with a real model and no window.
 
 ## Development process
 

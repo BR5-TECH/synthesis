@@ -4,7 +4,7 @@
 **HLD:** none
 
 ## Intent
-A server that lets a program outside the application talk to the default agent over the Agent Client Protocol (ACP). It exists to **test the agent**: a developer or a coding agent sends a prompt from a command line, reads the tool calls and the answer, and compares the behaviour of two builds. The server adds no new way to work with the agent. A session is a discussion, a prompt is a comment of the author, and the answer is the comment that a turn delivers. It is off unless a start option turns it on. Out of scope: a server for an editor of the author, access from another computer, and the ACP client that runs implementation agents (`../tools/EAP-execute-acp-agent.md`).
+A server that lets a program outside the application talk to the default agent over the Agent Client Protocol (ACP). It exists to **test the agent**: a developer or a coding agent sends a prompt from a command line, reads the tool calls and the answer, and compares the behaviour of two builds. The server adds no new way to work with the agent. A session is a discussion, a prompt is a comment of the author, and the answer is the comment that a turn delivers. It is off unless a start option turns it on. Out of scope: a server for an editor of the author, access from another computer, the text while the model writes it (`AGS-agui-server.md`), and the ACP client that runs implementation agents (`../tools/EAP-execute-acp-agent.md`).
 
 ## Functional requirements
 
@@ -15,7 +15,7 @@ A server that lets a program outside the application talk to the default agent o
 4. **APS-FR-SHMP** An upgrade with an `Origin` header is answered 403.
     - *Why:* a web page in a browser can open a WebSocket to a loopback address, and a browser always sends this header.
 5. **APS-FR-ALWO** The server writes its URL and its token to `acp-server.json` in `app_data_dir()`, which only the user can read, and removes the file when it ends or the application exits. No log record holds the token.
-6. **APS-FR-HDHT** The option `--acp-memory <sqlite|in_memory|off>` selects the memory adapter of the process (per `MEM-agent-memory.md` MEM-FR-BHBA). It is refused where `--acp-server` is absent. The default is `sqlite`.
+6. **APS-FR-HDHT** The option `--acp-memory <sqlite|in_memory|off>` selects the memory adapter of the process (per `MEM-agent-memory.md` MEM-FR-BHBA). It is refused where both `--acp-server` and `--agui-server` (per `AGS-agui-server.md` AGS-FR-AQXY) are absent. The default is `sqlite`.
 
 ### Transport
 7. **APS-FR-SLCJ** The server takes a WebSocket upgrade on the path `/acp`. Each other request is answered 404. The answer to the upgrade has an `Acp-Connection-Id` header with a new id.

@@ -88,7 +88,7 @@ fn end(app: &AppHandle) {
     ENDING.call_once(|| {
         crate::menu::end_work(app, crate::compute::quit::Busy::Keep);
         crate::mcp::on_exit(app);
-        crate::acp_server::on_exit(app);
+        crate::agent_servers::on_exit(app);
         app.exit(0);
     });
 }
@@ -107,15 +107,15 @@ fn serve_forever(home: Home) -> i32 {
         Ok(hub) => hub,
         Err(error) => return say(&format!("The service cannot start: {error}")),
     };
-    let acp = match crate::acp_server::from_arguments() {
+    let servers = match crate::agent_servers::from_arguments() {
         Ok(options) => options,
         Err(reason) => return say(&reason),
     };
     let app = backend(&hub);
     // APS-FR-LIDD: this program opens the project of a session itself.
     let opener = hub.clone();
-    let open: crate::acp_server::OpenProject = Box::new(move |path| opener.open_for_acp(path));
-    if let Err(reason) = crate::acp_server::launch(app.handle(), acp, Some(open)) {
+    let open: crate::agent_servers::OpenProject = Box::new(move |path| opener.open_for_acp(path));
+    if let Err(reason) = crate::agent_servers::launch(app.handle(), servers, Some(open)) {
         return say(&reason);
     }
     journal::keep(app.handle(), &hub.home);
@@ -131,7 +131,7 @@ fn serve_forever(home: Home) -> i32 {
                 Err(error) => {
                     say(&format!("The service cannot listen: {error}"));
                     if let Some(app) = hub.app() {
-                        crate::acp_server::on_exit(app);
+                        crate::agent_servers::on_exit(app);
                     }
                     std::process::exit(FAILED);
                 }
@@ -346,8 +346,9 @@ const STOPPED: &str = "The service ends. A laptop that is connected starts it ag
 
 const HELP: &str = "synthesis-host: the service of a remote environment
 
-  serve    Run the service in this terminal. With --acp-server 127.0.0.1:0, a
-           program on this computer can test the agent over ACP.
+  serve    Run the service in this terminal. With --agui-server 127.0.0.1:0 or
+           --acp-server 127.0.0.1:0, a program on this computer can test the
+           agent over AG-UI or ACP.
   install  Put the files of this folder in ~/.synthesis-host and start the
            service. An older service ends first. `install now` does not wait
            for a run or a terminal.

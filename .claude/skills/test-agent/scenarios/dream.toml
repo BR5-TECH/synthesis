@@ -1,0 +1,18 @@
+name = "a dream learns from a correction"
+protocol = "agui"
+
+[[step]]
+prompt = "Suggest a name for a command that exports a project. Call no tool."
+expect = [{ outcome = "completed" }]
+
+[[step]]
+prompt = "Next time, give me exactly one name and one reason. I do not want a list. Call no tool now, only say that you understand."
+expect = [{ outcome = "completed" }]
+
+[[step]]
+call = { method = "run", params = { threadId = "gerald", runId = "dream-1", messages = [], forwardedProps = { synthesis = { start = "dream" } } } }
+timeout = "5m"
+expect = [
+  { message = { at = "/name", equals = "synthesis.dream" } },
+  { message = { at = "/value/changes/0/title" } },
+]

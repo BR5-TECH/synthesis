@@ -1,0 +1,6 @@
+name = "the author tells a decision"
+protocol = "agui"
+
+[[step]]
+prompt = "A decision for this project: we keep export files for 60 days. Remember it."
+expect = [{ outcome = "completed" }, { tool_called = "remember" }]

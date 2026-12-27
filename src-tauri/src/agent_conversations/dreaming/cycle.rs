@@ -2,10 +2,14 @@
 //! DRM-FR-CCSJ).
 
 use super::super::*;
-use super::{after_failure, in_hours, warn, Due, DEFAULT_NEXT_HOURS, NEXT_HOURS};
+use super::{
+    after_failure, in_hours, warn, DreamCall, DreamObserver, Due, DEFAULT_NEXT_HOURS, NEXT_HOURS,
+};
 use crate::agent_memory::commands::emit_changed;
 use crate::agent_memory::core::Writer;
-use crate::agent_memory::model::{DreamOutcome, DreamPlan, DreamRecord, Recalled, Scope, Status};
+use crate::agent_memory::model::{
+    Dream, DreamOutcome, DreamPlan, DreamRecord, Recalled, Scope, Status,
+};
 use crate::agent_memory::AgentMemory;
 use crate::project_scope::events::EmitToProject as _;
 use crate::tools::end_dream::{self, EndCell};
@@ -156,19 +160,21 @@ fn floor_of(roots: &OwnedRoots) -> Option<String> {
     comments::find_open_factory_discussion(&roots.store, floor, None).map(|d| d.id)
 }
 
-/// Run one tool. Each refusal is a result that the model reads.
+/// Run one tool. Each refusal is a result that the model reads. Answers also
+/// whether the tool did its work.
 fn call_tool(
     tools: &[rig::tool::DynamicTool],
     call: &rig::completion::message::ToolCall,
     stop: &Arc<AtomicBool>,
-) -> String {
+) -> (String, bool) {
     let name = call.function.name.to_string();
     let Some(tool) = tools.iter().find(|tool| tool.name().as_str() == name).cloned() else {
-        return "No tool by that name is available to you. Use one of the tools you were given."
-            .to_string();
+        let unknown =
+            "No tool by that name is available to you. Use one of the tools you were given.";
+        return (unknown.to_string(), false);
     };
     if call.function.invalid_arguments.is_some() {
-        return undecodable_arguments().to_string();
+        return (undecodable_arguments().to_string(), false);
     }
     let arguments = call.function.arguments_value();
     let outcome = block_on_cancellable(
@@ -176,12 +182,13 @@ fn call_tool(
         TOOL_LIMIT,
         Some(Arc::clone(stop)),
     );
+    let worked = matches!(outcome, Ok(Ok(_)));
     let text = match outcome {
         Ok(Ok(output)) => output.render(),
         Ok(Err(refusal)) => refusal.to_string(),
         Err(_) => "The tool did not answer in time. Go on without it.".to_string(),
     };
-    result_cap::cap_result(&name, text, RESULT_CHARS, false).0
+    (result_cap::cap_result(&name, text, RESULT_CHARS, false).0, worked)
 }
 
 /// DRM-FR-BNAN, DRM-FR-HJKT: the loop.
@@ -192,6 +199,7 @@ fn make_calls<R: tauri::Runtime>(
     due: &Due,
     dream_id: &str,
     stop: &Arc<AtomicBool>,
+    observer: Option<&DreamObserver>,
 ) -> Calls {
     let turns = app.project_store::<TurnRegistry>();
     let mut done = Calls { outcome: DreamOutcome::Failed, calls: 0, input_tokens: 0, end: None };
@@ -261,9 +269,25 @@ fn make_calls<R: tauri::Runtime>(
             break;
         }
         exchange.push(assistant_message(&reply));
-        for call in &reply.tool_calls {
-            let result = call_tool(&tools, call, stop);
+        for (at, call) in reply.tool_calls.iter().enumerate() {
             let name = call.function.name.clone();
+            // DRM-FR-LRRR.
+            let tell = |state| {
+                let Some(observer) = observer else { return };
+                observer(DreamCall {
+                    // Two replies of one dream can use one id.
+                    id: format!("{dream_id}-{}-{at}", done.calls),
+                    tool: name.to_string(),
+                    key_input: key_input::key_input_of(
+                        name.as_str(),
+                        &call.function.arguments_value(),
+                    ),
+                    state,
+                });
+            };
+            tell(ToolCallState::Running);
+            let (result, worked) = call_tool(&tools, call, stop);
+            tell(if worked { ToolCallState::Done } else { ToolCallState::Failed });
             exchange.push(rig::completion::Message::tool_result(call.id.clone(), name, result));
         }
         if stop.load(Ordering::SeqCst) {
@@ -326,7 +350,8 @@ pub(super) fn dream<R: tauri::Runtime>(
     memory: &AgentMemory,
     due: Due,
     stop: &Arc<AtomicBool>,
-) {
+    observer: Option<&DreamObserver>,
+) -> Dream {
     let turns = app.project_store::<TurnRegistry>();
     let dream_id = format!("dream-{:x}", crate::stamp::unique_nanos());
     let started_at = now_rfc3339();
@@ -348,7 +373,7 @@ pub(super) fn dream<R: tauri::Runtime>(
             log_fields! { "dreamId" => &dream_id, "reason" => error.to_string() },
         );
     }
-    let calls = make_calls(app, roots, memory, &due, &dream_id, stop);
+    let calls = make_calls(app, roots, memory, &due, &dream_id, stop, observer);
     if let Some(fs) = &fs_state {
         fs.close_agent_session(&dream_id);
     }
@@ -370,7 +395,7 @@ pub(super) fn dream<R: tauri::Runtime>(
         turns.dreams.end_was_lost();
         warn(app, "the end of a dream could not be kept", &error);
     }
-    let changes = memory.changes_of_dream(&dream_id).unwrap_or_default().len();
+    let changes = memory.changes_of_dream(&dream_id).unwrap_or_default();
     logging::log_info(
         app,
         turns.buffer(),
@@ -378,15 +403,17 @@ pub(super) fn dream<R: tauri::Runtime>(
         "dream ended",
         log_fields! {
             "dreamId" => &dream_id, "outcome" => calls.outcome.as_str(),
-            "calls" => calls.calls, "inputTokens" => calls.input_tokens, "changes" => changes,
+            "calls" => calls.calls, "inputTokens" => calls.input_tokens,
+            "changes" => changes.len(),
         },
     );
-    if changes > 0 {
+    if !changes.is_empty() {
         for scope in [Scope::Author, Scope::Project] {
             emit_changed(app, memory.owner(), scope, None);
         }
         let _ = app.emit_project(DREAM_ENDED, Ended { owner: memory.owner().clone(), dream_id });
     }
+    Dream { record, changes }
 }
 
 #[cfg(test)]

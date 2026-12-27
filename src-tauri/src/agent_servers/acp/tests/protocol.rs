@@ -1,135 +1,9 @@
 //! The protocol over a real socket, with a desk that a test drives.
 
 use super::*;
+use crate::agent_servers::fake_desk::{discussion, from_agent, from_author, turn, FakeDesk};
 
-/// A desk with one project. A test sets what a post answers, and sends the
-/// events of the application itself.
-struct FakeDesk {
-    held: Mutex<Vec<Discussion>>,
-    posts: Mutex<Vec<(Place, Option<String>, String)>>,
-    cancelled: Mutex<Vec<String>>,
-    turns: Mutex<Result<Vec<String>, String>>,
-    listeners: Mutex<Vec<UnboundedSender<DeskEvent>>>,
-}
-
-const AT: &str = "2026-01-01T00:00:00Z";
-
-fn comment(id: &str, author: Value, body: &str) -> Value {
-    json!({ "id": id, "author": author, "body": body, "createdAt": AT })
-}
-
-fn from_author(id: &str, body: &str) -> Value {
-    comment(id, json!({ "kind": "human", "login": "ada" }), body)
-}
-
-fn from_agent(id: &str, body: &str) -> Value {
-    comment(id, json!({ "kind": "agent", "agentId": "gerald", "handle": "Gerald" }), body)
-}
-
-fn discussion(id: &str, comments: Vec<Value>) -> Discussion {
-    serde_json::from_value(json!({
-        "id": id, "target": { "kind": "project" }, "comments": comments,
-        "resolved": false, "createdAt": AT, "updatedAt": AT,
-    }))
-    .expect("discussion")
-}
-
-fn turn(id: &str, discussion: &str, state: &str, calls: Value) -> AgentTurn {
-    serde_json::from_value(json!({
-        "id": id, "agentId": "gerald", "nickname": "Gerald",
-        "origin": { "discussionId": discussion, "target": { "kind": "project" } },
-        "state": state, "failure": (state == "failed").then_some("unreachable"),
-        "retryPermitted": false, "startedAt": AT, "activeToolCalls": [], "toolCalls": calls,
-    }))
-    .expect("turn")
-}
-
-impl FakeDesk {
-    fn new() -> Arc<Self> {
-        Arc::new(Self {
-            held: Mutex::default(),
-            posts: Mutex::default(),
-            cancelled: Mutex::default(),
-            turns: Mutex::new(Ok(vec!["t1".into()])),
-            listeners: Mutex::default(),
-        })
-    }
-
-    fn hold(&self, discussion: Discussion) {
-        let mut held = self.held.lock().unwrap();
-        held.retain(|d| d.id != discussion.id);
-        held.push(discussion);
-    }
-
-    fn emit(&self, event: DeskEvent) {
-        self.listeners.lock().unwrap().iter().for_each(|l| {
-            let _ = l.send(event.clone());
-        });
-    }
-
-    fn turn(&self, turn: AgentTurn) {
-        self.emit(DeskEvent::Turn(Box::new(turn)));
-    }
-}
-
-impl Desk for FakeDesk {
-    fn open_project(&self, path: &str) -> Result<String, String> {
-        if path == "/work/demo" {
-            Ok("demo".into())
-        } else {
-            Err("No project is open here.".into())
-        }
-    }
-    fn places(&self, _project: &str) -> Vec<(Place, String)> {
-        vec![(Place::Project, "The project".into()), (Place::Draft("d1".into()), "Export".into())]
-    }
-    fn post(
-        &self,
-        _project: &str,
-        place: &Place,
-        discussion: Option<&str>,
-        session: &str,
-        text: &str,
-    ) -> Result<Posted, String> {
-        let mut posts = self.posts.lock().unwrap();
-        posts.push((place.clone(), discussion.map(str::to_string), text.into()));
-        let comment_id = format!("c{}", posts.len());
-        let id = match place {
-            Place::Project => session.to_string(),
-            other => other.value(),
-        };
-        let mut stands: Vec<Value> =
-            self.held.lock().unwrap().iter().find(|d| d.id == id).map_or(Vec::new(), |d| {
-                d.comments.iter().map(|c| serde_json::to_value(c).unwrap()).collect()
-            });
-        stands.push(from_author(&comment_id, text));
-        let discussion = super::protocol::discussion(&id, stands);
-        self.hold(discussion.clone());
-        Ok(Posted { discussion, comment_id, turns: self.turns.lock().unwrap().clone() })
-    }
-    fn cancel(&self, _project: &str, turn_id: &str) {
-        self.cancelled.lock().unwrap().push(turn_id.into());
-        let held = self.held.lock().unwrap().last().map(|d| d.id.clone()).unwrap_or_default();
-        self.turn(turn(turn_id, &held, "cancelled", json!([])));
-    }
-    fn discussion(&self, _project: &str, id: &str) -> Option<Discussion> {
-        self.held.lock().unwrap().iter().find(|d| d.id == id).cloned()
-    }
-    fn sessions(&self) -> Vec<(String, Discussion)> {
-        self.held.lock().unwrap().iter().map(|d| ("/work/demo".into(), d.clone())).collect()
-    }
-    fn waiting(&self, _project: &str, _discussion: &Discussion) -> String {
-        "1. Which format?".into()
-    }
-    fn subscribe(&self) -> UnboundedReceiver<DeskEvent> {
-        let (sender, receiver) = unbounded_channel();
-        self.listeners.lock().unwrap().push(sender);
-        receiver
-    }
-    fn nudge(&self) {}
-}
-
-fn server(desk: &Arc<FakeDesk>) -> super::super::listener::Running {
+fn server(desk: &Arc<FakeDesk>) -> Running {
     start("127.0.0.1:0".parse().unwrap(), desk.clone(), None).expect("server")
 }
 
@@ -156,7 +30,6 @@ fn an_upgrade_needs_the_token_and_no_origin() {
     run(async {
         for (name, path, headers, expected) in [
             ("no token", "/acp", vec![], 401),
-            ("wrong token", "/acp", vec![("authorization", "Bearer x".to_string())], 401),
             ("origin", "/acp", vec![bearer(), ("origin", "http://a.example".to_string())], 403),
             ("path", "/other", vec![bearer()], 404),
         ] {
@@ -166,26 +39,6 @@ fn an_upgrade_needs_the_token_and_no_origin() {
         let (_, id) = Client::upgrade(&running, "/acp", &[bearer()]).await.expect("upgrade");
         assert!(id.is_some_and(|id| !id.is_empty()));
     });
-}
-
-// APS-FR-ALWO: the address file is for the user alone, and it goes with the
-// server.
-#[test]
-fn the_address_file_goes_with_the_server() {
-    let folder = tempfile::tempdir().unwrap();
-    let desk = FakeDesk::new();
-    let running = start("127.0.0.1:0".parse().unwrap(), desk, Some(folder.path())).unwrap();
-    let path = folder.path().join("acp-server.json");
-    let written: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(written["token"], running.token);
-    assert_eq!(written["url"], format!("ws://{}/acp", running.address));
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
-    }
-    drop(running);
-    assert!(!path.exists());
 }
 
 // APS-FR-XUSG, APS-FR-XYZX, APS-FR-UXES, APS-FR-DAHR: the version is
@@ -430,20 +283,14 @@ fn a_prompt_takes_text_and_links() {
     assert_eq!(posts[0].2, "Read this\n\nfile:///a.md");
 }
 
-// APS-FR-MFJU, APS-FR-ZVJY: a session that closes ends its prompt, and the ninth
-// connection waits for no place.
+// APS-FR-MFJU: a session that closes ends its prompt.
 #[test]
-fn a_closed_session_ends_its_prompt_and_the_ninth_connection_is_not_served() {
+fn a_closed_session_ends_its_prompt() {
     let desk = FakeDesk::new();
     let running = server(&desk);
     run(async {
-        let mut clients = Vec::new();
-        for _ in 0..8 {
-            clients.push(Client::connect(&running, 1).await);
-        }
-        let ninth = format!("ws://{}/acp", running.address);
-        assert!(tokio_tungstenite::connect_async(ninth).await.is_err());
-        let client = &mut clients[0];
+        let mut client = Client::connect(&running, 1).await;
+        let client = &mut client;
         let id = session(client).await;
         let asked = client.send("session/prompt", prompt(&id, "a")).await;
         assert_eq!(client.read().await["params"]["update"]["sessionUpdate"], "user_message_chunk");

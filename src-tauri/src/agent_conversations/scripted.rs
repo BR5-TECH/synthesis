@@ -735,6 +735,11 @@ impl CompletionSeam for ScriptedCompletion {
                 // names one stands in for a provider that does. Applied to what
                 // `run_model` returned rather than replacing it, so the rest of
                 // the reply still travels the production extraction.
+                // LVT-FR-NVWR: a reader of the text gets it in parts, as from a stream.
+                if let Some(sink) = super::live_text::stream::text_sink() {
+                    let chars: Vec<char> = reply.text.chars().collect();
+                    chars.chunks(7).for_each(|part| sink(&part.iter().collect::<String>()));
+                }
                 let scripted_usage = reply.usage;
                 let scripted_native_usage = reply.native_usage;
                 // CVL-FR-40 / CVL-FR-28: what a routing provider reports of the

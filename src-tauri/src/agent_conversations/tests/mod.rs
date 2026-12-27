@@ -738,6 +738,7 @@ mod image_checks;
 mod image_probe;
 mod images;
 mod invalid_arguments;
+mod live_text;
 mod map_focus_units;
 mod map_turns;
 mod mcp_tools;

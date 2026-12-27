@@ -196,6 +196,37 @@ pub(super) mod rig_seam {
         }
     }
 
+    /// LVT-FR-NVWR: [`run_model`], with each text of the reply given to `sink` when it
+    /// comes.
+    pub async fn stream_model(
+        model: impl Into<DynModel<Completion>>,
+        request: CompletionRequest,
+        sink: &live_text::stream::TextSink,
+    ) -> Result<ModelReply, CallFailure> {
+        use futures_util::StreamExt as _;
+        use rig::streaming::{Item, StreamEvent};
+        let failed = |e: ProviderError| classify_completion_error(&e);
+        let mut reply = model.into().stream(request).map_err(failed)?;
+        while let Some(item) = reply.next().await {
+            if let Item::Event(StreamEvent::Text { text, .. }) = item.map_err(failed)? {
+                sink(&text);
+            }
+        }
+        Ok(reply_of(&reply.finish().await.map_err(failed)?))
+    }
+
+    /// [`run_model`], or [`stream_model`] where a reader waits for the text.
+    pub async fn run_or_stream(
+        model: impl Into<DynModel<Completion>>,
+        request: CompletionRequest,
+        sink: Option<live_text::stream::TextSink>,
+    ) -> Result<ModelReply, CallFailure> {
+        match sink {
+            Some(sink) => stream_model(model, request, &sink).await,
+            None => run_model(model, request).await,
+        }
+    }
+
     /// One reply, read out of what the framework returned.
     fn reply_of(response: &CompletionResponse) -> ModelReply {
         // CVL-FR-UALC: a reply the framework reports as failed — a refusal,
@@ -500,6 +531,8 @@ where
 pub struct RigCompletion;
 
 impl CompletionSeam for RigCompletion {
+    // Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
+    #[allow(clippy::result_large_err)]
     fn complete(
         &self,
         request: &AgentRequest,
@@ -523,18 +556,26 @@ impl CompletionSeam for RigCompletion {
                 let marks = (!request.one_off).then(|| {
                     live_part::cache_marks(request, exchange, live_part::BlockText::Apart)
                 });
-                let endpoint = endpoint.clone();
-                block_on_with_timeout(
-                    async move { carry_anthropic(built, endpoint, marks).await },
-                    timeout,
-                )
+                live_text::stream::streamed_or_whole(endpoint, timeout, |sink, timeout| {
+                    let (built, endpoint) = (built.clone(), endpoint.clone());
+                    let marks = marks.clone();
+                    block_on_with_timeout(
+                        async move { carry_anthropic(built, endpoint, marks, sink).await },
+                        timeout,
+                    )
+                })
             }
             // OpenAI, and a custom endpoint, which is an OpenAI-compatible one by
             // construction (AAP-FR-01).
             _ => {
                 let built = build_completion_request(request, exchange, endpoint);
-                let endpoint = endpoint.clone();
-                block_on_with_timeout(async move { carry_openai(built, endpoint).await }, timeout)
+                live_text::stream::streamed_or_whole(endpoint, timeout, |sink, timeout| {
+                    let (built, endpoint) = (built.clone(), endpoint.clone());
+                    block_on_with_timeout(
+                        async move { carry_openai(built, endpoint, sink).await },
+                        timeout,
+                    )
+                })
             }
         }
     }
@@ -544,6 +585,7 @@ async fn carry_anthropic(
     request: rig::completion::CompletionRequest,
     endpoint: AiApiCall,
     marks: Option<live_part::CacheMarks>,
+    sink: Option<live_text::stream::TextSink>,
 ) -> Result<ModelReply, CallFailure> {
     // AAP-FR-WMCX: the client is given the shared HTTP client, so it keeps no
     // trust setup of its own.
@@ -566,7 +608,7 @@ async fn carry_anthropic(
             request
         }
     };
-    rig_seam::run_model(model, request)
+    rig_seam::run_or_stream(model, request, sink)
         .await
         .map_err(|failure| with_recorded_tls(failure, &tls_record))
 }
@@ -714,6 +756,7 @@ pub(super) fn openai_request(
 async fn carry_openai(
     request: rig::completion::CompletionRequest,
     endpoint: AiApiCall,
+    sink: Option<live_text::stream::TextSink>,
 ) -> Result<ModelReply, CallFailure> {
     let config = openai_adapter_config(&endpoint);
     let request = openai_request(request, &config);
@@ -733,13 +776,18 @@ async fn carry_openai(
             .with_base_url(&config.base_url)
             .connect(http_client);
     let model_id = endpoint.model_id.clone().unwrap_or_default();
+    // LVT-FR-TMRC: the repair reads whole replies alone.
+    let of_responses = config.route != OpenAiRoute::ChatCompletions;
+    let sink = sink.filter(|_| !(config.repair_replies && of_responses));
     let result = match config.route {
         // The client's own route is Responses, which is also the only route a
         // `responses` model permits, so one arm serves both.
         OpenAiRoute::Unrestricted | OpenAiRoute::Responses => {
-            rig_seam::run_model(client.responses(model_id), request).await
+            rig_seam::run_or_stream(client.responses(model_id), request, sink).await
         }
-        OpenAiRoute::ChatCompletions => rig_seam::run_model(client.chat(model_id), request).await,
+        OpenAiRoute::ChatCompletions => {
+            rig_seam::run_or_stream(client.chat(model_id), request, sink).await
+        }
     };
     result
         .map(|mut reply| {
@@ -790,10 +838,13 @@ fn carry_openrouter_narrowing(
         narrowed.native_tools =
             request.native_tools[..request.native_tools.len() - dropped].to_vec();
         let built = openrouter_request(&narrowed, exchange, endpoint)?;
-        let carried = {
-            let endpoint = endpoint.clone();
-            block_on_with_timeout(async move { carry_openrouter(built, endpoint).await }, timeout)
-        };
+        let carried = live_text::stream::streamed_or_whole(endpoint, timeout, |sink, timeout| {
+            let (built, endpoint) = (built.clone(), endpoint.clone());
+            block_on_with_timeout(
+                async move { carry_openrouter(built, endpoint, sink).await },
+                timeout,
+            )
+        });
         let refusal = match &carried {
             Err(failure) if refuses_a_server_tool(failure) => failure,
             _ => {

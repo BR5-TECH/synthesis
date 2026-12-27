@@ -110,6 +110,7 @@ mod groups;
 mod image_probe;
 mod key_input;
 mod live_part;
+mod live_text;
 pub(crate) mod map_context;
 mod map_focus;
 mod material;

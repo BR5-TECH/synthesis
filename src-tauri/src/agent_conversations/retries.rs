@@ -117,13 +117,19 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
             },
         );
         let started = std::time::Instant::now();
+        // LVT-FR-ZHLL: a compaction is no answer, and the turn holds or discards these.
+        let shows = !compaction && !speech_open && !answer_is_discarded(plan);
+        let sink = plan.live.begin_call(shows);
         // AGC-FR-KXTB: the call ends when the turn is cancelled.
         // Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
         #[allow(clippy::result_large_err)]
         let outcome = with_call_cancel(&plan.cancelled, || {
-            turns.seam.complete(request, exchange, endpoint, call_timeout)
+            live_text::stream::with_text_sink(sink, || {
+                turns.seam.complete(request, exchange, endpoint, call_timeout)
+            })
         })
         .map(|mut reply| {
+            plan.live.end_call();
             // CVL-FR-VSSU: the markers go before anything reads the reply,
             // so a reply that held markers alone is empty (CVL-FR-POAR).
             let removed = strip_reply_citation_markers(&mut reply);

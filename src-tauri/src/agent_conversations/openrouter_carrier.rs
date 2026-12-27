@@ -132,6 +132,7 @@ pub(super) fn openrouter_failure(error: &openrouter_rs::error::OpenRouterError) 
 pub(super) async fn carry_openrouter(
     built: openrouter_rs::api::chat::ChatCompletionRequest,
     endpoint: AiApiCall,
+    sink: Option<live_text::stream::TextSink>,
 ) -> Result<ModelReply, CallFailure> {
     // AAP-FR-WMCX: the SDK is given the shared HTTP client, so it keeps no trust
     // setup of its own.
@@ -151,11 +152,16 @@ pub(super) async fn carry_openrouter(
     // is what ties a record to the provider's own trace, so two calls sharing
     // one would make two records nobody can tell apart.
     let round = built.messages().len();
-    let response = client
-        .chat()
-        .create(&built)
-        .await
-        .map_err(|e| with_recorded_tls(openrouter_failure(&e), &tls_record))?;
+    let failed = |e: openrouter_rs::error::OpenRouterError| {
+        with_recorded_tls(openrouter_failure(&e), &tls_record)
+    };
+    let response = match &sink {
+        Some(sink) => {
+            let parts = client.chat().stream(&built).await.map_err(failed)?;
+            live_text::openrouter::whole_of(parts, sink).await?
+        }
+        None => client.chat().create(&built).await.map_err(failed)?,
+    };
     Ok(reply_from_openrouter(&response, endpoint.model_id.as_deref().unwrap_or_default(), round))
 }
 

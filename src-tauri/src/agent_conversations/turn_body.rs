@@ -437,6 +437,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         // rather than arriving as a set, and the status a card reads is the one
         // the agent turned to last (CTA-FR-IWOJ).
         let mut activity = ToolActivity::begin(app, turns, &plan.turn_id, &reply.tool_calls);
+        plan.live.tool_calls(&reply.tool_calls);
 
         // CVL-FR-15: a reply asking for either turn-ending tool ends the turn on
         // that call. Whichever comes first is dispatched first — before anything

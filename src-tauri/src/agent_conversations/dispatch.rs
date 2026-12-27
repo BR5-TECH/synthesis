@@ -102,6 +102,8 @@ pub(super) struct TurnPlan {
     pub(super) trigger_comment_id: Option<String>,
     /// DLG-FR-BWUU: the delegated task that a sub-agent turn serves.
     pub(super) sub_agent: Option<sub_agent::SubAgentBinding>,
+    /// LVT-FR-QDEJ.
+    pub(super) live: live_text::LiveRun,
 }
 
 /// AGC-FR-02: register the turn and return it `running` without waiting for the
@@ -696,6 +698,11 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         &mut input,
     );
     turn_memory::follow_history_start(app, roots, &origin, &agent, replay.start, &mut input);
+    // LVT-FR-ZHLL: the advice of an advisor is no comment.
+    let live = match setup.as_ref().is_some_and(|s| s.role == GroupRole::Advisor) {
+        true => live_text::LiveRun::none(),
+        false => live_text::LiveRun::of(app, &turn.id, origin.discussion_id()),
+    };
     let plan = TurnPlan {
         turn_id: turn.id.clone(),
         project_key: project_key.to_string(),
@@ -754,6 +761,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         plan_fingerprints,
         trigger_comment_id,
         sub_agent: None,
+        live,
     };
 
     let app = app.clone();
@@ -936,6 +944,7 @@ pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnP
             (AgentTurnState::Failed, Some(FAIL_TLS_UNTRUSTED), true)
         }
     };
+    plan.live.finish(app, state, failure);
     clear_marks(&plan);
     comments::clear_turn_tool_source(&plan.turn_id);
     topic_reply::forget(&plan);

@@ -42,7 +42,7 @@ export function diagramComments(id: string, author: unknown, at?: string): any[]
 
 export const DIAGRAM_COMPONENTS = [
   { id: "root", component: "Column", children: ["direct", "queued", "more", "pick"] },
-  { id: "direct", component: "Diagram", kind: "mermaid", source: DIRECT, caption: "A: the API writes the order itself" },
+  { id: "direct", component: "Diagram", kind: "mermaid", source: DIRECT, caption: "**A:** the API writes the order itself" },
   { id: "queued", component: "Diagram", kind: "mermaid", source: QUEUED, caption: "B: a worker writes the order from a queue" },
   { id: "more", component: "Modal", trigger: "more_btn", content: "more_body" },
   { id: "more_btn", component: "Button", child: "more_label", action: { event: { name: "noop" } } },

@@ -253,7 +253,7 @@ const Diagram = createComponentImplementation(DiagramApi, ({ props }) => {
       <MessageDiagram
         kind={props.kind === "calm" ? "calm" : "mermaid"}
         source={typeof props.source === "string" ? props.source : ""}
-        caption={typeof props.caption === "string" ? props.caption : undefined}
+        caption={typeof props.caption === "string" && props.caption ? <SurfaceMarkdown markdown={props.caption} /> : undefined}
         viewable={!inDialog}
       />
     </div>

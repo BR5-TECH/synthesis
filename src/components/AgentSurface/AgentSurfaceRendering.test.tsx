@@ -247,14 +247,14 @@ describe("the surface panel, further parts", () => {
           { id: "flow", component: "Diagram", kind: "mermaid", source, caption: { "@path": "/name" } },
           { id: "model", component: "Diagram", kind: "calm", source: CALM_TEMPLATES[0].source },
         ] as SurfaceComponent[],
-        { name: "Direct write" },
+        { name: "**Direct** write" },
         {
           state: "submitted",
           submission: {
             name: "choose",
             sourceComponentId: "root",
             context: {},
-            dataModel: { name: "Direct write" },
+            dataModel: { name: "**Direct** write" },
             by: { kind: "human", login: "ada" },
             at: "2026-01-01T00:01:00Z",
             commentId: "c-2",

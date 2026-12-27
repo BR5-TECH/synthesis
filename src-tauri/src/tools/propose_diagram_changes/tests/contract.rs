@@ -127,7 +127,7 @@ fn the_description_states_the_rules_the_model_must_keep() {
     assert!(DESCRIPTION.contains("An edit to a diagram never goes in a text edit"));
     assert!(DESCRIPTION.contains("leave out the fence markers"));
     assert!(DESCRIPTION.contains(
-        "The new source must be valid Mermaid for a Mermaid diagram, and a JSON object with a `nodes` array for a CALM diagram."
+        "The new source must be valid Mermaid for a Mermaid diagram, and a CALM 1.3 document with a `nodes` array for a CALM diagram."
     ));
     // PDM-FR-GOEY, PDM-FR-NSGU: an addition names its kind, and an
     // architecture file is changed in whole.

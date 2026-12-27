@@ -321,7 +321,7 @@ impl<R: tauri::Runtime> AskUserCommentTool<R> {
         let broken = crate::diagram_source::broken_diagrams(&args.question);
         if !broken.is_empty() {
             let lines = crate::diagram_source::broken_lines(&broken);
-            return Err(ToolRefusal::BrokenDiagram { lines });
+            return Err(ToolRefusal::BrokenDiagram { place: "question", lines });
         }
         let body = compose_body(&args.question, args.options.as_ref());
         let at = crate::notes::now_rfc3339();

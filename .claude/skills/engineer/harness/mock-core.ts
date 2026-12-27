@@ -4,6 +4,7 @@ import { computeCommand, executorsFull, remoteRunView, stoppedRun } from "./mock
 import { environmentsCommand, REMOTE_PROJECT } from "./mock-environments";
 import { movesCommand } from "./mock-moves";
 import { externalAgentsCommand } from "./mock-external-agents";
+import { intakeInvoke } from "./mock-intake";
 import { MEMORY_OWNER, memoryCommand } from "./mock-agent-memory";
 import { cardOf, delegationCommand } from "./mock-delegation";
 import { toUnifiedEvent, unifiedInvoke } from "./mock-unified-discussions";
@@ -9440,6 +9441,9 @@ async function answer(cmd: string, args?: Record<string, any>): Promise<any> {
   if (moves) return moves.value;
   const change = openspecDiscussionInvoke(cmd, args ?? {});
   if (change !== NOT_HANDLED) return change;
+  // FIN / RQT: a request from outside (see mock-intake.ts).
+  const intake = intakeInvoke(cmd, args ?? {});
+  if (intake !== NOT_HANDLED) return intake;
   // DSH / TPL / CTL: the Dashboard conversation (see mock-conversation.ts).
   const conversation = conversationInvoke(cmd, args ?? {});
   if (conversation !== NOT_HANDLED) return conversation;

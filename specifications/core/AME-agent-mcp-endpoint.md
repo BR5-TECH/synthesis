@@ -15,7 +15,7 @@ The one MCP server of the application. Each agent that uses a tool of the applic
 4. **AME-FR-DTWY** The endpoint serves the MCP Streamable HTTP transport at the path `/mcp`. It answers a `POST` of one JSON-RPC message with one JSON response, and a notification with `202 Accepted` and no body. It answers a `GET` at `/mcp` with `405`, and any other path with `404`. It sends no server-sent event stream.
 4. **AME-FR-PHOG** A request whose `Host` header names no known address of the endpoint gets `403` and reaches no tool. The known addresses are the loopback names, the `docker0` address, and the host aliases of `../tools/EAC-execute-agent-cli.md` EAC-FR-PSOV. A request with an `Origin` header gets `403`.
    - *Why:* A web page in the browser of the author must not reach the endpoint through a changed DNS name.
-4. **AME-FR-JNOZ** A grant has one of three kinds. A **launch grant** serves the tools of one CLI launch. A **turn grant** serves the tools of one conversation turn (per `../ai/CVL-conversation-loop.md` CVL-FR-IULT). A **connection grant** serves the external tools of one project (per `EXA-external-agent-connections.md`).
+4. **AME-FR-JNOZ** A grant has one of three kinds. A **launch grant** serves the tools of one CLI launch. A **turn grant** serves the tools of one conversation turn (per `../ai/CVL-conversation-loop.md` CVL-FR-IULT). A **connection grant** serves the intake tools of one project (per `EXA-external-agent-connections.md`).
 5. **AME-FR-XLJK** Each launch that attaches served tools gets a **launch grant**: a new token of 32 random bytes, bound to the served tools of that launch and their state. Requests of one launch grant are applied one at a time, in the order of arrival. Requests of different grants do not wait for each other.
 5. **AME-FR-TLTT** Each call of a turn grant or a connection grant runs on a thread of its own, so a slow tool holds no other request.
 6. **AME-FR-HYVI** A request is served only where its `Authorization` header is `Bearer <token>` of a live grant. Every other request gets `401` with no body before its body is read, changes nothing, and reaches no tool.
@@ -41,12 +41,10 @@ The one MCP server of the application. Each agent that uses a tool of the applic
 
 ### Skills
 14. **AME-FR-OLKK** For a connection grant, the endpoint declares the extension `io.modelcontextprotocol/skills` and the `resources` capability. It answers `skills/list`, `skills/get`, `resources/list`, and `resources/read`. For the other grants it declares neither.
-15. **AME-FR-VFTI** The skills are the built-in skills and the synthesis skills of the project of the grant (per `DSL-dynamic-skills-loading.md`). A project skill of an ecosystem folder is not served.
-    - *Why:* An external harness reads the skills of those folders from the disk of the project.
-16. **AME-FR-VHJG** The URI of a skill file is `skill://<source>/<skill name>/<path in the folder of the skill>`. The source is `builtin` or `synthesis`. The skill name is the `name` of the frontmatter.
+15. **AME-FR-VFTI** The one served skill is the built-in skill of `EXA-external-agent-connections.md` EXA-FR-UGCT.
+16. **AME-FR-VHJG** The URI of a skill file is `skill://builtin/<skill name>/<path in the folder of the skill>`. The skill name is the `name` of the frontmatter.
 17. **AME-FR-AQXQ** A skill entry holds its URI, its whole frontmatter, and each file of its folder with its URI, its SHA-256 digest, and its size.
-18. **AME-FR-VQOU** A skill with no `name` in its frontmatter, with more than 512 files, or with more than 16 MiB of files is not served. The endpoint logs one `WARN` record with the folder name of the skill and the reason.
-19. **AME-FR-QADE** `resources/read` returns a file of a served skill only. It never follows a symbolic link and never reads outside the folder of the skill. An unknown URI gets a JSON-RPC `-32602` error.
+18. **AME-FR-QADE** `resources/read` returns a file of a served skill only. An unknown URI gets a JSON-RPC `-32602` error.
 
 ## Contract surface
 

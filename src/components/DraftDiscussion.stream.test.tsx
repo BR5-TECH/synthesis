@@ -251,6 +251,15 @@ describe("a submitted exchange is one card (DQA-FR-KYWR, DQA-FR-ZPGM, DQA-FR-BHX
     expect(screen.queryByText(/Own answer/)).toBeNull();
   });
 
+  it("DQA-FR-SHTI: an answer that came through an external agent names it, and is not called yours", async () => {
+    const claude = { kind: "agent" as const, agentId: "external:c1", handle: "claude", title: "External agent" };
+    renderColumn([question, message("c2", claude, "**Own answer:** delete them")]);
+    const card = await screen.findByTestId("dds-question-card");
+    expect(card).toHaveTextContent("their answer");
+    expect(card).toHaveTextContent("Answered by claude");
+    expect(screen.queryByTestId("dds-message")).toBeNull();
+  });
+
   it("DQA-FR-BHXT: an answered card offers no control that changes the answer", async () => {
     renderColumn([
       question,

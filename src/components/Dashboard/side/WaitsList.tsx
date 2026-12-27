@@ -25,6 +25,7 @@ import {
   mergeFacts,
   recommended,
   recommendedWords,
+  requestFacts,
   sections,
   type RecommendedItem,
 } from "./waitsModel";
@@ -60,6 +61,7 @@ function metaLine(item: InboxItem, plan: FactoryPlan | null, now: Date): string 
     item.askedBy,
     // INB-FR-PJWW / INB-FR-OYWQ: what the row waits for.
     ...goFacts(item),
+    ...requestFacts(item),
     ...mergeFacts(item),
     item.waitingCount > 0 ? `${item.waitingCount} ${item.waitingCount === 1 ? "task waits" : "tasks wait"}` : null,
     // DIB-FR-FSBB: a go with no instant of its own waits since the call.

@@ -105,6 +105,11 @@ export function participantTitle(p: Participant): string | null {
   return title === "" ? null : title;
 }
 
+/** CMS-FR-TGAL: an agent outside the application, which writes through its connection. */
+export function isExternalAgent(p: Participant): boolean {
+  return p.kind === "agent" && p.agentId.startsWith("external:");
+}
+
 /**
  * The range part of a fragment target: a range in the source text together with
  * the exact substring it covered.

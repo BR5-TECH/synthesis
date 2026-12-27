@@ -26,11 +26,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../api";
 import { AGENT_TURN_STATE_CHANGED, onAgentTurnStateChanged } from "../events";
-import { onExternalConnectionsChanged } from "../externalAgentEvents";
 import { logError } from "../logging";
 import { useAgentsChanged } from "../hooks/useAgentsChanged";
 import {
-  publishExternalAgentNames,
   publishProjectAgents,
   useAgentRegistryRevision,
 } from "../state/agentRegistry";
@@ -321,27 +319,6 @@ export function AgentsChromeControl({
       cancelled = true;
     };
   }, [revision]);
-
-  // CTA-FR-KSSR: a comment that names an external agent reaches no agent of the
-  // roster, so the names are kept beside it.
-  useEffect(() => {
-    let live = true;
-    const read = () =>
-      api
-        .listExternalConnections()
-        .then((found) => {
-          if (live) publishExternalAgentNames((found?.connections ?? []).map((c) => c.name));
-        })
-        .catch(() => {
-          if (live) publishExternalAgentNames([]);
-        });
-    void read();
-    const stop = onExternalConnectionsChanged(() => void read()).catch(() => undefined);
-    return () => {
-      live = false;
-      void stop.then((unlisten) => unlisten?.());
-    };
-  }, []);
 
   // AGT-FR-03: dismisses on Escape and on an outside pointer-down, exactly as
   // every other chrome dropdown does.

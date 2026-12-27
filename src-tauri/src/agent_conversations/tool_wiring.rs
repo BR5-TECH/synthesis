@@ -370,8 +370,23 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
     tools.extend(plan_work_tools(app, roots, origin, author, proposed));
     // MRT-FR-YTMG, CVL-FR-BGZC: as in every other turn.
     tools.extend(turn_memory::reading_tools(app, roots, author));
+    if surface == Some(comments::FactorySurface::Intake) {
+        tools.retain(|tool| !WITHHELD_FROM_INTAKE.contains(&tool.name().as_str()));
+    }
     tools
 }
+
+/// FDS-FR-OLLE: the tools that a turn on a request from outside does not get. A
+/// source outside the application must cause no write, and it sees a question
+/// only in a question set.
+pub(crate) const WITHHELD_FROM_INTAKE: [&str; 6] = [
+    crate::tools::ask_user_comment::NAME,
+    crate::tools::factory_tools::PROPOSE_QUEUE_CHANGE,
+    crate::tools::propose_new_draft::NAME,
+    crate::tools::factory_tools::REPORT_TASK_COVERAGE,
+    crate::tools::create_document::NAME,
+    crate::tools::propose_diagram_changes::NAME,
+];
 
 /// Erase a `PortableTool` into the form the loop can dispatch by name.
 ///

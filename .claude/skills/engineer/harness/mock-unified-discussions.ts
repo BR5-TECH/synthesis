@@ -12,6 +12,7 @@
  * names to the legacy ones, and it converts each discussion the legacy code
  * returns (or fires on the bus) to the unified shape.
  */
+import { intakeDiscussions } from "./mock-intake";
 
 type Legacy = (cmd: string, args?: Record<string, any>) => Promise<any>;
 
@@ -95,10 +96,11 @@ export async function unifiedInvoke(
     }
     case "list_all_discussions": {
       const rows = (await legacy("list_all_comment_threads", {})) ?? [];
-      return rows.map((r: any) => ({
+      const others = rows.map((r: any) => ({
         discussion: toUnified(r.thread),
         ownerUnavailable: false,
       }));
+      return [...intakeDiscussions(), ...others];
     }
     case "read_discussion":
       return convert(await legacy("read_comment_thread", a));

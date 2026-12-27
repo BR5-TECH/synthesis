@@ -14,7 +14,12 @@ fn an_agent_reads_reports_and_gets_the_computed_status() {
     let h = flow_harness();
     h.write("stories/f1.md", "### S1 Ask\n\n```gherkin\nScenario: one\n```\n");
     let read = ReadTaskCoverageTool::new(h.handle());
-    let author = crate::external_agents::participant("agent-1", "planner");
+    let author = crate::comments::Participant::Agent {
+        agent_id: "agent-1".into(),
+        handle: "planner".into(),
+        model: None,
+        title: None,
+    };
     let tool = ReportTaskCoverageTool::new(h.handle(), author);
     let input = || {
         let args = serde_json::from_value(json!({ "feature_id": " f1 " })).unwrap();

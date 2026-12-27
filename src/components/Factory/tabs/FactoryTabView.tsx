@@ -3,7 +3,8 @@
  * proposal tab and the feature tab (`RMP-roadmap-proposal.md`), the change
  * request tab (`CRA-change-request-approval.md`), the run tab
  * (`FRT-factory-run-tab.md`), the merge decision tab (`MGD-merge-decision.md`),
- * and the Reconcile tab (`RCT-reconcile-tab.md`). A kind that this build does
+ * the Reconcile tab (`RCT-reconcile-tab.md`), and the request tab
+ * (`RQT-request-tab.md`). A kind that this build does
  * not know shows a placeholder that names the subject.
  */
 import type { FactoryTabTarget } from "../../../types";
@@ -14,6 +15,7 @@ import { FocusOnOpen } from "./FocusOnOpen";
 import { FactoryRunTab } from "./FactoryRunTab";
 import { MergeTab } from "./MergeTab";
 import { ReconcileTab } from "./ReconcileTab";
+import { RequestTab } from "./RequestTab";
 
 /** The words of the placeholder of a later surface. */
 export function placeholderText(target: FactoryTabTarget): { title: string; subject: string | null } {
@@ -26,6 +28,8 @@ export function placeholderText(target: FactoryTabTarget): { title: string; subj
       return { title: "Merge decision", subject: target.itemId };
     case "reconcile":
       return { title: "Reconcile", subject: null };
+    case "request":
+      return { title: "Request", subject: target.requestId };
     default:
       return { title: "Factory", subject: null };
   }
@@ -57,6 +61,8 @@ export function FactoryTabSurface({ target }: { target: FactoryTabTarget }) {
       return <MergeTab key={target.itemId} target={target} />;
     case "reconcile":
       return <ReconcileTab />;
+    case "request":
+      return <RequestTab key={target.requestId} target={target} />;
     default: {
       const { title, subject } = placeholderText(target);
       return (

@@ -37,10 +37,12 @@ pub enum FactorySurface {
     Failure,
     Merge,
     Reconcile,
+    /// One request from outside (`FIN-factory-intake.md`).
+    Intake,
 }
 
 impl FactorySurface {
-    pub const ALL: [FactorySurface; 9] = [
+    pub const ALL: [FactorySurface; 10] = [
         Self::Floor,
         Self::Roadmap,
         Self::Feature,
@@ -50,6 +52,7 @@ impl FactorySurface {
         Self::Failure,
         Self::Merge,
         Self::Reconcile,
+        Self::Intake,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -63,6 +66,7 @@ impl FactorySurface {
             Self::Failure => "failure",
             Self::Merge => "merge",
             Self::Reconcile => "reconcile",
+            Self::Intake => "intake",
         }
     }
 
@@ -104,7 +108,9 @@ impl FactorySurface {
             Self::Floor | Self::Batch | Self::Run | Self::Failure | Self::Merge => {
                 FactorySlot::Floor
             }
-            Self::Roadmap | Self::Feature | Self::ChangeRequest => FactorySlot::Planning,
+            Self::Roadmap | Self::Feature | Self::ChangeRequest | Self::Intake => {
+                FactorySlot::Planning
+            }
             Self::Reconcile => FactorySlot::Reconcile,
         }
     }

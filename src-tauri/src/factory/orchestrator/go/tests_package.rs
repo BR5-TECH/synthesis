@@ -8,13 +8,13 @@ use tauri::Manager as _;
 use super::super::model::{ApprovalState, ItemStatus};
 use super::super::tests_create_tasks::{github, waits};
 use super::super::tests_fake::FakeEffects;
-use super::model::{GoScope, GoStep, PackageEdits};
+use super::model::{GoScope, GoStep, PackageEdits, PackageKind};
 use super::tests::{go, go_of, seen_now, state};
 use crate::comments::{DiscussionTarget, FactorySurface, Participant};
 use crate::delivery::github::tests::fake::Harness;
 use crate::map_plan::{
     ChangeItem, CreateIssueFields, MapPlanRow, ModifyDraftFields, NewDraftFields, OrderRef,
-    ProposalComment, RowEdits, RowFields, RowState,
+    ParentRef, ProposalComment, RowEdits, RowFields, RowState,
 };
 use crate::project_settings::factory_settings::{AutonomyLevel, MergeRule};
 
@@ -60,6 +60,97 @@ fn feature(title: &str) -> RowFields {
         priority: None,
         hld: None,
     })
+}
+
+/// A proposal with the defect `f` and its change request, and the scope of it.
+fn propose_defect(h: &Harness, parent: Option<u64>) -> GoScope {
+    let RowFields::CreateIssue(mut fields) = feature("Alerts come twice") else { unreachable!() };
+    fields.issue_type = Some("Bug".into());
+    fields.parent = parent.map(|number| ParentRef::Issue(number.into()));
+    let fix = change_of("f", "a", "Send one alert", &[]);
+    propose_rows(h, vec![row("f", RowFields::CreateIssue(fields)), fix])
+}
+
+// MPR-FR-SDHR, FOR-FR-DITV, FOR-FR-GNME: one Go makes a defect with its change
+// request, approves it, and starts it. The author sees one line. Another text of
+// the change request is another thing than the author saw. The same Go continues
+// after each write that fails, and makes nothing twice. FOR-FR-RJSG: a defect
+// takes no merge rule.
+#[test]
+fn one_go_carries_a_defect_to_the_queue() {
+    let fx = FakeEffects::default();
+    let mut points = std::collections::VecDeque::from([None]);
+    while let Some(fails_after) = points.pop_front() {
+        let h = github();
+        let mut scope = propose_defect(&h, None);
+        let shown = seen_now(&h, &fx, &scope);
+        assert_eq!(shown.makes, Some(PackageKind::Defect));
+        assert_eq!(shown.seen.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["f"]);
+        assert_eq!((shown.approves.as_slice(), shown.creates.len()), (&["f".to_string()][..], 0));
+        assert_eq!(shown.starts_now, ["f"]);
+
+        let mut with_rule = go_of(&scope, &shown);
+        with_rule.merge_rule = Some(MergeRule::WhenGreen);
+        assert_eq!(go(&h, &fx, with_rule).unwrap_err().code, "not_a_feature");
+        let text = RowEdits { prompt: Some("Another fix.".into()), ..RowEdits::default() };
+        let GoScope::Package { edits, .. } = &mut scope else { unreachable!() };
+        edits.push(PackageEdits { row_key: "a".into(), edits: text });
+        let refused = go(&h, &fx, go_of(&scope, &shown)).unwrap_err();
+        assert_eq!((refused.code.as_str(), refused.key.as_deref()), ("scope_changed", Some("f")));
+        assert!(h.fake.writes().is_empty());
+
+        let request = go_of(&scope, &seen_now(&h, &fx, &scope));
+        if let Some(count) = fails_after {
+            let mut fake = h.fake.lock();
+            fake.writes_before_failure = Some(fake.writes + count);
+            fake.failure_code = Some("github_unreachable".into());
+            drop(fake);
+            let stopped = go(&h, &fx, request.clone()).unwrap();
+            h.fake.lock().writes_before_failure = None;
+            // The last write shows the status on GitHub: it stops no Go.
+            if stopped.complete {
+                assert!(stopped.status_error.is_some(), "{fails_after:?}");
+                continue;
+            }
+        }
+        let done = go(&h, &fx, request).unwrap();
+        assert!(done.complete, "{fails_after:?}: {:?} at {:?}", done.error, done.step);
+        let made: Vec<_> = {
+            let fake = h.fake.lock();
+            let new = fake.issues.iter().filter(|i| i.title == "Alerts come twice");
+            new.map(|i| format!("issue-{}", i.number)).collect()
+        };
+        assert_eq!(made.len(), 1, "{fails_after:?}");
+        let item = done.state.items.iter().find(|i| i.item_id == made[0]).unwrap();
+        assert_eq!(item.approval, ApprovalState::Approved, "{fails_after:?}");
+        assert_eq!(item.status, ItemStatus::Ready, "{fails_after:?}");
+        assert!(done.state.unpublished.is_empty());
+        if fails_after.is_none() {
+            // Each write of the good Go is a point where the next one stops.
+            points.extend((0..h.fake.writes().len()).map(Some));
+            assert!(points.len() >= 2, "it makes the issue and approves it");
+        }
+    }
+}
+
+// FOR-FR-DITV, FOR-FR-LPUN: a defect under a feature that is not approved starts
+// only with the feature, so the author sees the feature too, and the Go approves
+// both.
+#[test]
+fn a_defect_of_a_feature_goes_with_its_feature() {
+    let (h, fx) = (github(), FakeEffects::default());
+    let scope = propose_defect(&h, Some(2));
+    let shown = seen_now(&h, &fx, &scope);
+    let seen: Vec<&str> = shown.seen.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!((seen.as_slice(), &shown.approves), (&["issue-2", "f"][..], &seen_ids(&shown)));
+    let done = go(&h, &fx, go_of(&scope, &shown)).unwrap();
+    assert!(done.complete, "{:?} at {:?}", done.error, done.step);
+    let ready = done.state.items.iter().filter(|i| i.status == ItemStatus::Ready).count();
+    assert_eq!(ready, 1, "the defect");
+}
+
+fn seen_ids(shown: &super::model::GoPreview) -> Vec<String> {
+    shown.seen.iter().map(|s| s.id.clone()).collect()
 }
 
 /// A proposal with the package `f`, `a`, `b`, and the scope of it.

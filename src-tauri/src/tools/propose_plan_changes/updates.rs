@@ -12,6 +12,7 @@ use std::collections::HashSet;
 use serde::Deserialize;
 
 use super::basis::Basis;
+use super::changes::RowFacts;
 use super::rows::{
     self, bad_rows, invalid, Earlier, Needs, Refused, OPS, OP_CREATE, OP_CREATE_MILESTONE,
     OP_DRAFT, OP_DROP_CHANGE, OP_MODIFY, OP_MODIFY_CHANGE, OP_MODIFY_MILESTONE,
@@ -269,12 +270,17 @@ fn check_rows_left(
     }
     let mut needs = Needs::default();
     for (key, update, op) in &left {
-        let issue_type = match (update.and_then(|u| u.row.as_ref()), kept(key)) {
-            (Some(row), _) => row.type_name.as_deref(),
-            (None, Some(RowFields::CreateIssue(f))) => f.issue_type.as_deref(),
-            _ => None,
-        };
-        rows::note_facts(key, op, issue_type, &mut needs);
+        let mut facts = RowFacts { key, op, issue_type: None, parent_row: None };
+        match (update.and_then(|u| u.row.as_ref()), kept(key)) {
+            (Some(row), _) => facts = RowFacts { key, op, ..row.facts() },
+            (None, Some(RowFields::CreateIssue(f))) => facts.issue_type = f.issue_type.as_deref(),
+            // PPT-FR-XVUJ: a change that the author rejected leaves its place.
+            (None, Some(RowFields::NewDraft(f))) if !is_rejected(open, key) => {
+                facts.parent_row = f.parent_row.as_deref();
+            }
+            _ => {}
+        }
+        super::changes::note_row(&facts, &mut needs);
     }
     let mut refused = Refused::new();
     // PPT-FR-DNJA: the rows of a Flow proposal are Flow rows.
@@ -300,6 +306,10 @@ fn check_rows_left(
         }
     }
     Ok((needs, refused))
+}
+
+fn is_rejected(open: &MapPlanProposal, key: &str) -> bool {
+    open.rows.iter().any(|r| r.key == key && r.state == RowState::Rejected)
 }
 
 /// MPR-FR-HQXX, MPR-FR-MWDR: a row that the update keeps must still find its

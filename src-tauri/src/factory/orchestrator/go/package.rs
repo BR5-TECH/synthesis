@@ -8,7 +8,8 @@ use crate::factory::FactoryError;
 use crate::flow_validation::model::Kind;
 use crate::map_plan::{MapPlanError, MapPlanProposal, MapPlanRow, RowFields, RowState};
 
-use super::model::{GoScope, PackageEdits};
+use super::super::snapshot::Snapshot;
+use super::model::{GoScope, PackageEdits, PackageKind};
 
 pub fn from_map(error: MapPlanError) -> FactoryError {
     FactoryError::new(&error.code, error.message)
@@ -21,7 +22,9 @@ pub struct Package {
     /// The keys of the rows, in proposal order, less the rejected changes. The
     /// milestone row that the feature row names is one of them.
     pub rows: Vec<String>,
-    pub feature_row: String,
+    /// The row of the feature, or of the defect.
+    pub head_row: String,
+    pub makes: PackageKind,
 }
 
 impl Package {
@@ -29,23 +32,24 @@ impl Package {
         self.proposal.rows.iter().find(|r| r.key == key)
     }
 
-    pub fn feature(&self) -> &MapPlanRow {
-        self.row(&self.feature_row).expect("a package has its feature row")
+    pub fn head(&self) -> &MapPlanRow {
+        self.row(&self.head_row).expect("a package has its first row")
     }
 
-    /// FOR-FR-LPUN: the fingerprint of the feature row. A new milestone that the
-    /// Go also creates is part of it.
-    pub fn feature_fingerprint(&self) -> String {
-        let own = row_fingerprint(self.feature());
-        let milestone = self.rows.iter().filter_map(|key| self.row(key));
-        let mut milestone = milestone.filter(|r| matches!(r.fields, RowFields::CreateMilestone(_)));
-        match milestone.next() {
-            None => own,
-            Some(row) => {
-                let both = format!("{own}:{}", row_fingerprint(row));
-                crate::fs::sha256_bytes(both.as_bytes())
-            }
-        }
+    /// FOR-FR-LPUN, FOR-FR-GNME: the fingerprint of the first row. A new
+    /// milestone that the Go also creates is part of it, and so is the change
+    /// request of a defect, which has no line of its own.
+    pub fn head_fingerprint(&self) -> String {
+        let of_head = |r: &&MapPlanRow| match r.fields {
+            RowFields::CreateMilestone(_) => true,
+            RowFields::NewDraft(_) => self.makes == PackageKind::Defect,
+            _ => false,
+        };
+        let own = row_fingerprint(self.head());
+        let rows = self.rows.iter().filter_map(|key| self.row(key));
+        rows.filter(of_head).fold(own, |all, row| {
+            crate::fs::sha256_bytes(format!("{all}:{}", row_fingerprint(row)).as_bytes())
+        })
     }
 
     /// The change rows of the package, in proposal order.
@@ -70,7 +74,7 @@ pub fn proposal_of<R: Runtime>(
         .ok_or_else(|| FactoryError::new("proposal_not_found", "The proposal does not exist."))
 }
 
-/// MPR-FR-SDHR: the package whose feature is the row `row_key`.
+/// MPR-FR-SDHR: the package whose feature or defect is the row `row_key`.
 pub fn package_of(
     mut proposal: MapPlanProposal,
     row_key: &str,
@@ -85,18 +89,17 @@ pub fn package_of(
                     .map_err(from_map)?;
         }
     }
-    let feature = proposal.rows.iter().find(|r| r.key == row_key).filter(|r| {
-        r.state != RowState::Rejected
-            && matches!(&r.fields, RowFields::CreateIssue(f) if is_feature(f.issue_type.as_deref(), settings))
-    });
-    let Some(feature) = feature else {
-        return Err(FactoryError::new(ERR_UNKNOWN_ITEM, "The proposal holds no such feature."));
+    let head = proposal.rows.iter().find(|r| r.key == row_key);
+    let head = head.filter(|r| r.state != RowState::Rejected);
+    let makes = head.and_then(|r| kind_of_row(r, settings));
+    let (Some(head), Some(makes)) = (head, makes) else {
+        return Err(FactoryError::new(ERR_UNKNOWN_ITEM, "The proposal holds no such work."));
     };
-    let milestone = match &feature.fields {
+    let milestone = match &head.fields {
         RowFields::CreateIssue(f) => f.milestone_row.clone(),
         _ => None,
     };
-    let rows = proposal
+    let rows: Vec<String> = proposal
         .rows
         .iter()
         .filter(|r| {
@@ -107,11 +110,38 @@ pub fn package_of(
         })
         .map(|r| r.key.clone())
         .collect();
-    Ok(Package { rows, feature_row: row_key.to_string(), proposal })
+    let package = Package { rows, head_row: row_key.to_string(), makes, proposal };
+    // A defect with no change request has nothing to start.
+    if makes == PackageKind::Defect && package.changes().next().is_none() {
+        return Err(FactoryError::new(ERR_UNKNOWN_ITEM, "The proposal holds no such work."));
+    }
+    Ok(package)
 }
 
-fn is_feature(issue_type: Option<&str>, settings: &DeliverySettings) -> bool {
-    issue_type.and_then(|name| crate::map_plan::kind_of_type(settings, name)) == Some(Kind::Feature)
+/// MPR-FR-SDHR: what a package makes that has this row first, or `None` where
+/// the row starts no package.
+pub fn kind_of_row(row: &MapPlanRow, settings: &DeliverySettings) -> Option<PackageKind> {
+    let RowFields::CreateIssue(fields) = &row.fields else { return None };
+    let kind = fields.issue_type.as_deref();
+    match kind.and_then(|name| crate::map_plan::kind_of_type(settings, name))? {
+        Kind::Feature => Some(PackageKind::Feature),
+        Kind::Defect => Some(PackageKind::Defect),
+        _ => None,
+    }
+}
+
+/// What the package of a scope makes, or `None` for another scope.
+pub fn made_by<R: Runtime>(
+    app: &AppHandle<R>,
+    snapshot: &Snapshot,
+    scope: &GoScope,
+) -> Result<Option<PackageKind>, FactoryError> {
+    let Some((discussion, proposal, row, _)) = parts(scope) else { return Ok(None) };
+    let settings = crate::delivery::source::load_settings(&snapshot.root)
+        .map_err(FactoryError::from_delivery)?;
+    let proposal = proposal_of(app, discussion, proposal)?;
+    let row = proposal.rows.iter().find(|r| r.key == row);
+    Ok(row.and_then(|r| kind_of_row(r, &settings)))
 }
 
 /// The draft that an accepted change row made, or `None`.

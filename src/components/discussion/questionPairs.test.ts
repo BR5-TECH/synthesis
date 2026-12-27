@@ -91,6 +91,13 @@ describe("pairing a submitted question with its answer", () => {
     expect(isQuestionAnswerPair(question("q1"), question("q2"))).toBe(false);
   });
 
+  it("DQA-FR-SHTI: the answer of an external agent is a pair, and what it asks is none", () => {
+    const external: Participant = { kind: "agent", agentId: "external:c1", handle: "claude" };
+    const body = `${ANSWER_PREFIX} two`;
+    expect(isQuestionAnswerPair(question("q1"), comment("a1", external, body))).toBe(true);
+    expect(isQuestionAnswerPair(comment("q1", external, "One or two?"), comment("a1", external, body))).toBe(false);
+  });
+
   it("DQA-FR-GRUV: two human comments are not a pair", () => {
     expect(isQuestionAnswerPair(answer("a1"), answer("a2"))).toBe(false);
   });

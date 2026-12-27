@@ -810,7 +810,7 @@ pub(super) const PLAN_WORK_TAIL: [&str; 7] = [
     crate::tools::create_document::NAME,
     crate::tools::propose_new_draft::NAME,
     // MRT-FR-YTMG: while memory is off, the one tool of the memory set.
-    crate::tools::external_discussions::READ_DISCUSSION,
+    crate::tools::read_discussion::READ_DISCUSSION,
     // DLG-FR-DJSK: each of these turns can delegate.
     super::super::delegate_tool::DELEGATE_TOOL_NAME,
 ];

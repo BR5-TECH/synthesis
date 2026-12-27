@@ -446,6 +446,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("set_factory_limit", ENVIRONMENT),
     ("open_factory_discussion", ENVIRONMENT),
     ("start_reconcile", ENVIRONMENT),
+    ("get_intake_request", ENVIRONMENT),
     ("list_reconcile_findings", ENVIRONMENT),
     ("dismiss_reconcile_finding", ENVIRONMENT),
     ("open_tracker_link", ENVIRONMENT),

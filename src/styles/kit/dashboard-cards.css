@@ -17,6 +17,7 @@
 .dash-card__stops { margin: 10px 0 0; padding: 0 0 0 18px; color: var(--fg-1); }
 .dash-card__rows { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .dash-card__rows li { display: flex; align-items: baseline; gap: 10px; }
+.dash-card__rows li > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .dash-card__rows small { margin-left: auto; flex: none; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .dash-card__block { margin-top: 8px; }
 .dash-card__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 9px 14px; border-top: 1px solid var(--border-1); background: var(--bg-panel); }

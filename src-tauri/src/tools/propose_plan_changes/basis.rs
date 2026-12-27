@@ -42,6 +42,8 @@ pub struct Basis {
     pub change_keys: HashSet<String>,
     /// PPT-FR-IOEE: the Type of each `create_issue` row of the proposal.
     pub create_types: HashMap<String, Option<String>>,
+    /// PPT-FR-XVUJ: the key of the first new change of each parent row.
+    pub first_changes: HashMap<String, String>,
     /// MPR-FR-HNNV: the feature of the discussion, where it is about one.
     pub subject: Option<String>,
 }
@@ -126,6 +128,7 @@ impl Basis {
             open_changes: HashMap::new(),
             change_keys: HashSet::new(),
             create_types: HashMap::new(),
+            first_changes: HashMap::new(),
             subject: None,
         }
     }

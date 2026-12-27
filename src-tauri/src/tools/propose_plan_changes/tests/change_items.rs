@@ -40,11 +40,12 @@ fn a_new_change_names_the_item_that_it_belongs_to() {
     assert_eq!(refused(f.rows(json!([named(json!(3))]))).code, "no_change_request_here");
 }
 
-// PPT-FR-WFCQ, MPR-FR-SDHR: a package is the row of a new feature with the
-// changes that name it. A change that names a later row, a row that makes no
-// feature, or a plan item beside the row is refused.
+// PPT-FR-WFCQ, PPT-FR-XVUJ, MPR-FR-SDHR: a package is the row of a new feature
+// with the changes that name it, or the row of a new defect with its one change.
+// A change that names a later row, a row that makes neither, or a plan item
+// beside the row is refused, and so is a second change or an order of a defect.
 #[test]
-fn a_new_change_names_the_row_of_a_new_feature() {
+fn a_new_change_names_the_row_of_new_work() {
     let f = Fixture::new();
     let feature = || {
         let mut row = create("f", "New feature");
@@ -57,11 +58,22 @@ fn a_new_change_names_the_row_of_a_new_feature() {
         row.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         row
     };
-    let mut defect = create("f", "A defect");
-    defect["type"] = json!("Bug");
+    let of_type = |name: &str| {
+        let mut row = create("f", "Other work");
+        row["type"] = json!(name);
+        row
+    };
+    let defect = || of_type("Bug");
+    let second = json!([defect(), change("a", json!({})), change("b", json!({}))]);
     for (name, rows, code) in [
         ("a later row", json!([change("a", json!({})), feature()]), "bad_parent_row"),
-        ("no feature", json!([defect, change("a", json!({}))]), "bad_parent_row"),
+        ("a task", json!([of_type("Task"), change("a", json!({}))]), "bad_parent_row"),
+        ("a second change", second, "one_change_for_a_defect"),
+        (
+            "an order",
+            json!([defect(), change("a", json!({ "after": [3] }))]),
+            "one_change_for_a_defect",
+        ),
         ("both", json!([feature(), change("a", json!({ "parent_issue": 2 }))]), "bad_rows"),
     ] {
         assert_eq!(refused(f.rows(rows)).code, code, "{name}");
@@ -74,6 +86,14 @@ fn a_new_change_names_the_row_of_a_new_feature() {
         assert_eq!((fields.parent_row.as_deref(), &fields.item), (Some("f"), &None));
         assert_eq!(row.blocked_by.as_ref().map(|b| b.row_key.as_str()), Some("f"));
     }
+    // The change of a defect that the author rejected leaves its place.
+    let f = Fixture::new();
+    f.rows(json!([defect(), change("a", json!({}))])).unwrap();
+    let thread = f.proposals().pop().unwrap();
+    let add = || json!([{ "action": "add", "key": "b", "row": change("b", json!({})) }]);
+    assert_eq!(refused(f.updates(add())).code, "one_change_for_a_defect");
+    crate::map_plan::reject_row(&f.plan.app(), &thread.discussion_id, &thread.id, "a").unwrap();
+    f.updates(add()).unwrap();
 }
 
 /// An unpublished change request of the feature `issue-2`.

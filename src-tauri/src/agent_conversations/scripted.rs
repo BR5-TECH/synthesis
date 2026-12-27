@@ -488,7 +488,7 @@ impl CompletionSeam for ScriptedCompletion {
         // MRT-FR-YTMG: a turn always reads an earlier discussion, and the tools
         // of the memory stand beside that one, before the MCP tools.
         if !request.tools.is_empty() {
-            let reads = crate::tools::external_discussions::READ_DISCUSSION;
+            let reads = crate::tools::read_discussion::READ_DISCUSSION;
             assert!(offered.contains(&reads), "{offered:?}");
             offered.retain(|name| {
                 *name != reads
@@ -674,8 +674,12 @@ impl CompletionSeam for ScriptedCompletion {
             let mut set = set;
             set.extend(tail);
             with_plan.extend(tail);
-            permitted.push(set);
-            permitted.push(with_plan);
+            for set in [set, with_plan] {
+                // FDS-FR-OLLE: a turn on a request from outside has fewer.
+                let mut intake = set.clone();
+                intake.retain(|name| !tool_wiring::WITHHELD_FROM_INTAKE.contains(name));
+                permitted.extend([set, intake]);
+            }
         }
         assert!(
             is_compaction || is_sub_agent || is_dream || permitted.contains(&offered),

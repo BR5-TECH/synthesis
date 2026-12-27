@@ -320,7 +320,7 @@ fn unreadable<R: tauri::Runtime>(
 }
 
 /// MRT-FR-YTMG: the two tools that read. `recall` is absent for an agent with no
-/// memory, an external agent included (MEM-FR-EZGH), and while memory is off.
+/// memory (MEM-FR-EZGH), and while memory is off.
 pub(super) fn reading_tools<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     roots: Roots<'_>,
@@ -334,7 +334,7 @@ pub(super) fn reading_tools<R: tauri::Runtime>(
     if let Some(owner) = owner.filter(|_| crate::agent_memory::is_on(app)) {
         tools.push(recall_tool(app, roots, owner));
     }
-    tools.push(crate::tools::external_discussions::read_tool(app, &roots.owned(), author));
+    tools.push(crate::tools::read_discussion::read_tool(app, &roots.owned()));
     tools
 }
 

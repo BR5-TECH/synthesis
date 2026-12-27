@@ -273,6 +273,9 @@ pub fn place_of(synthesis: &RootFs, target: &DiscussionTarget) -> Option<String>
         DiscussionTarget::Map => "the Map".to_string(),
         DiscussionTarget::Project => "the project".to_string(),
         DiscussionTarget::Factory { surface: comments::FactorySurface::Floor, .. } => return None,
+        DiscussionTarget::Factory { surface: comments::FactorySurface::Intake, .. } => {
+            "a request".to_string()
+        }
         DiscussionTarget::Factory { surface, subject } => {
             let words = surface.as_str().replace('_', " ");
             match subject {

@@ -90,7 +90,14 @@ fn schedule_live<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     crate::project_scope::context::thread_spawn(move || loop {
         // A pass that panics ends, and the passes of the project go on.
-        let pass = std::panic::AssertUnwindSafe(|| recompute_impl(&app, &BUFFER, &LiveEffects));
+        let pass = std::panic::AssertUnwindSafe(|| {
+            recompute_impl(&app, &BUFFER, &LiveEffects);
+            // FIN-FR-QNVK: an input that had to wait, for example for a move that
+            // failed, starts now.
+            crate::factory::intake::turns::with_turns(&app, |turns| {
+                crate::factory::intake::turns::start_next(&app, turns);
+            });
+        });
         if std::panic::catch_unwind(pass).is_err() {
             log_warn(
                 &app,
@@ -216,6 +223,8 @@ pub fn on_project_opened<R: Runtime>(app: &AppHandle<R>) {
     }
     // FDS-FR-ZIGT.
     crate::factory::discussions::on_project_opened(app);
+    // FIN-FR-DIMN.
+    crate::factory::intake::turns::on_project_opened(app);
     schedule(app);
 }
 

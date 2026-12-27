@@ -7,14 +7,16 @@
 use std::collections::HashMap;
 
 use super::model::{
-    GoEntry, InboxInputs, InboxKind, ProposalRef, Recommendation, RecommendedAnswer,
+    GoEntry, InboxInputs, InboxKind, ProposalRef, Recommendation, RecommendedAnswer, RequestEntry,
 };
+use crate::factory::intake::model::WaitingRequest;
 use crate::factory::merge_rule::model::MergeState;
 
 mod cost_gate;
 mod focus_proposals;
 mod go;
 mod hld;
+mod intake;
 mod queue_proposals;
 mod run_entries;
 mod runs;
@@ -26,6 +28,7 @@ pub use runs::live_question_of;
 pub const RUN_QUESTIONS: &str = "run_questions";
 pub const FAILED_RUNS: &str = "failed_runs";
 pub const COST_GATE: &str = "cost_gate";
+pub const INTAKE: &str = "intake";
 pub const APPROVALS: &str = "approvals";
 pub const HLD: &str = "hld";
 pub const QUEUE_PROPOSALS: &str = "queue_proposals";
@@ -42,12 +45,13 @@ pub struct LiveQuestion {
 }
 
 /// What the adapters read: the facts of the snapshot, the open tool-form
-/// escalations by run id, and the notes and follow-ups of the run records by
-/// run id.
+/// escalations by run id, the notes and follow-ups of the run records by run id,
+/// and the requests from outside whose questions wait.
 pub struct AdapterInputs<'a> {
     pub base: &'a InboxInputs<'a>,
     pub live_questions: &'a HashMap<String, LiveQuestion>,
     pub run_entries: &'a HashMap<String, RunEntries>,
+    pub waiting_requests: &'a [WaitingRequest],
 }
 
 /// DIB-FR-YAIQ: one inbound adapter.
@@ -60,10 +64,11 @@ pub struct Adapter {
 }
 
 /// DIB-FR-YAIQ: the registry. A new source of decisions adds one entry.
-pub const ADAPTERS: [Adapter; 9] = [
+pub const ADAPTERS: [Adapter; 10] = [
     Adapter { name: RUN_QUESTIONS, kinds: &[InboxKind::RunQuestion], items: runs::run_questions },
     Adapter { name: FAILED_RUNS, kinds: &[InboxKind::FailedRun], items: runs::failed_runs },
     Adapter { name: COST_GATE, kinds: &[InboxKind::CostGate], items: cost_gate::items },
+    Adapter { name: INTAKE, kinds: &[InboxKind::RequestQuestion], items: intake::items },
     Adapter { name: APPROVALS, kinds: &[InboxKind::Go], items: go::items },
     Adapter { name: HLD, kinds: &[InboxKind::HldHunk], items: hld::items },
     Adapter {
@@ -94,6 +99,8 @@ pub struct InboundItem {
     pub feature_ids: Vec<String>,
     pub run_id: Option<String>,
     pub proposal_ref: Option<ProposalRef>,
+    pub from: Option<String>,
+    pub request: Option<RequestEntry>,
     pub asked_by: Option<String>,
     pub waiting_count: usize,
     pub live_until: Option<String>,
@@ -118,6 +125,8 @@ impl InboundItem {
             feature_ids: Vec::new(),
             run_id: None,
             proposal_ref: None,
+            from: None,
+            request: None,
             asked_by: None,
             waiting_count: 0,
             live_until: None,

@@ -3,7 +3,7 @@
  * the badges, and the actions.
  */
 import { minutesLeft, minutesLeftWords } from "../../../state/graduation/liveEscalation";
-import type { HldIndex, InboxGroup, InboxItem, InboxKind, InboxRecommendation, MergeState } from "../../../types";
+import type { HldIndex, InboxGroup, InboxItem, InboxKind, InboxRecommendation, MergeState, PackageKind } from "../../../types";
 import { mergeReasonWords } from "../../Factory/tabs/mgdModel";
 
 /** INB-FR-OGRH: the group headings, in order. */
@@ -20,6 +20,7 @@ export const KIND_LOOK: Readonly<Record<InboxKind, { badge: string; tone: Tone; 
   run_question: { badge: "question", tone: "danger", action: "Answer" },
   failed_run: { badge: "failed", tone: "danger", action: "Decide" },
   cost_gate: { badge: "cost limit", tone: "warn", action: "Decide" },
+  request_question: { badge: "request", tone: "accent", action: "Answer" },
   go: { badge: "go", tone: "accent", action: "Review and go" },
   hld_hunk: { badge: "edits", tone: null, action: "Review" },
   queue_proposal: { badge: "queue", tone: null, action: "Review" },
@@ -95,6 +96,18 @@ export function agentWaitsFact(item: InboxItem, nowMs: number): string | null {
   return minutes !== null && minutes > 0 ? `agent waits · ${minutesLeftWords(minutes)}` : null;
 }
 
+/** INB-FR-PJWW, BTD-FR-UKLN: what a package makes. An older backend knows the feature alone. */
+export const newWorkWords = (makes: PackageKind | null | undefined): string => (makes === "defect" ? "new defect" : "new feature");
+
+/** INB-FR-YBGZ: who sent the request, and how many questions wait. */
+export function requestFacts(item: InboxItem): string[] {
+  if (!item.request) return [];
+  const { questions } = item.request;
+  return [item.from ? `From ${item.from}` : null, `${questions} ${questions === 1 ? "question" : "questions"}`].filter(
+    (part): part is string => part !== null,
+  );
+}
+
 /** INB-FR-PJWW: what a go row waits for, in counts that are not zero. */
 export function goFacts(item: InboxItem): string[] {
   const go = item.go;
@@ -102,7 +115,8 @@ export function goFacts(item: InboxItem): string[] {
   // The feature itself is approved with its work, so it is not counted.
   const requests = go.approves.filter((id) => go.scope.kind !== "feature" || id !== go.scope.itemId).length;
   return [
-    go.scope.kind === "package" ? "new feature" : null,
+    go.scope.kind === "package" ? newWorkWords(go.makes) : null,
+    item.from ? `From ${item.from}` : null,
     requests > 0 ? `${requests} ${requests === 1 ? "change request" : "change requests"} to approve` : null,
     go.withoutTask > 0 ? `${go.withoutTask} with no task yet` : null,
     go.starts.length > 0 ? `${go.starts.length} can start` : null,

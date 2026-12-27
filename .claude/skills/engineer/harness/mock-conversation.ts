@@ -21,6 +21,7 @@
  */
 import { diagramComments } from "./mock-diagrams";
 import { NOT_HANDLED } from "./mock-github-polling";
+import { intakeDecisions } from "./mock-intake";
 
 const flag = (name: string) => new URLSearchParams(location.search).has(name);
 const MIN = 60_000;
@@ -400,7 +401,7 @@ export function conversationInvoke(cmd: string, a: Record<string, any>): unknown
     case "load_conversation_timeline":
       return timeline();
     case "list_decisions":
-      return structuredClone(decisions.filter((d) => d.at >= String(a.from) && (!a.to || d.at <= a.to)));
+      return structuredClone([...decisions, ...intakeDecisions()].filter((d) => d.at >= String(a.from) && (!a.to || d.at <= a.to)));
     case "list_due_reminders":
       return flag("talkEmpty") ? [] : [{ noteId: "n-1", text: "Ask legal about the refund window", entity: null, at: before(2 * 60 * MIN) }];
     case "get_run_change_facts":

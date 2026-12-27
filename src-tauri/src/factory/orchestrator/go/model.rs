@@ -16,6 +16,15 @@ pub struct PackageEdits {
     pub edits: RowEdits,
 }
 
+/// MPR-FR-SDHR: what a package makes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PackageKind {
+    Feature,
+    /// A defect with its one change request.
+    Defect,
+}
+
 /// FOR-FR-UBZD: what a Go covers.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
@@ -23,7 +32,7 @@ pub enum GoScope {
     Package {
         discussion_id: String,
         proposal_id: String,
-        /// The row of the feature.
+        /// The row of the feature, or of the defect.
         row_key: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         edits: Vec<PackageEdits>,
@@ -130,6 +139,8 @@ pub struct LeftOut {
 pub struct GoPreview {
     pub scope: GoScope,
     pub plan_revision: String,
+    /// What a package makes. `None` for another scope.
+    pub makes: Option<PackageKind>,
     pub seen: Vec<Seen>,
     pub approves: Vec<String>,
     pub creates: Vec<Creates>,

@@ -326,6 +326,7 @@ function StreamRow({
         <QuestionCard
           card={card}
           question={item.question}
+          answer={item.answer}
           roster={props.roster}
           onQuote={props.onQuote}
           index={positions.get(item.question.id) ?? 0}

@@ -13,6 +13,7 @@ import type {
   FactoryInboxChangedPayload,
   FactorySpendChangedPayload,
 } from "./types/factory";
+import type { IntakeChangedPayload } from "./types/intake";
 import type { ReconcileFindingsChangedPayload } from "./types/reconcile";
 
 /** FOR-FR-MDXF: a status or the plan revision changed. */
@@ -21,6 +22,8 @@ export const FACTORY_CHANGED = "factory-changed";
 export const HLD_INDEX_CHANGED = "hld-index-changed";
 /** DIB-FR-YWOK: the derived inbox differs from the last emission. */
 export const FACTORY_INBOX_CHANGED = "factory-inbox-changed";
+/** FIN-FR-ULRB: a request from outside changed. */
+export const INTAKE_CHANGED = "intake-changed";
 /** FBR-FR-MUUW: the focus or a focus proposal changed. */
 export const FACTORY_BRIEF_CHANGED = "factory-brief-changed";
 /** MNT contract surface: the Maintainer acted. */
@@ -53,6 +56,9 @@ export const onFactorySpendChanged = (
   handler: (payload: FactorySpendChangedPayload) => void,
 ): Promise<UnlistenFn> =>
   listenProject<FactorySpendChangedPayload>(FACTORY_SPEND_CHANGED, (e) => handler(e.payload));
+
+export const onIntakeChanged = (handler: (payload: IntakeChangedPayload) => void): Promise<UnlistenFn> =>
+  listenProject<IntakeChangedPayload>(INTAKE_CHANGED, (e) => handler(e.payload));
 
 export const onReconcileFindingsChanged = (
   handler: (payload: ReconcileFindingsChangedPayload) => void,

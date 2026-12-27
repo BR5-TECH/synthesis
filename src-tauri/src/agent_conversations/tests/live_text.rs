@@ -61,6 +61,9 @@ fn a_reader_sees_the_answer_grow_and_the_text_of_the_work_go() {
     assert_eq!((place("RUN_STARTED"), place("RUN_FINISHED")), (0, names.len() - 1));
     assert!(place("MESSAGES_SNAPSHOT") < place("TOOL_CALL_START"), "{names:?}");
     assert_eq!(names.iter().filter(|n| *n == "MESSAGES_SNAPSHOT").count(), 1, "{names:?}");
+    // LVT-FR-XXBK
+    let end = place("TOOL_CALL_END");
+    assert_eq!(names[end + 1], "TOOL_CALL_RESULT", "{names:?}");
 }
 
 /// Serve one request with `body` as a stream of events. Answers the body that came.

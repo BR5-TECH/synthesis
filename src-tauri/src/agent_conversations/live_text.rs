@@ -41,6 +41,8 @@ struct State {
     messages: usize,
     /// The text of the call that runs now, as the model wrote it.
     raw: String,
+    /// The tool calls that have no result yet.
+    calls: Vec<String>,
     /// What was sent of the message that is shown, or `None` where none is.
     sent: Option<String>,
     open: bool,
@@ -114,6 +116,17 @@ impl Shared {
     fn close(&self, state: &mut State) -> Option<Event> {
         let open = std::mem::replace(&mut state.open, false);
         open.then(|| Event::TextMessageEnd { message_id: self.message_id(state) })
+    }
+
+    /// LVT-FR-XXBK: the tools of the reply before ended.
+    fn results(&self, state: &mut State) -> Vec<Event> {
+        let calls = std::mem::take(&mut state.calls);
+        let result = |tool_call_id: String| Event::ToolCallResult {
+            message_id: format!("{tool_call_id}-r"),
+            tool_call_id,
+            content: "",
+        };
+        calls.into_iter().map(result).collect()
     }
 
     /// LVT-FR-EYUC, LVT-FR-EBJJ.
@@ -194,7 +207,8 @@ impl LiveRun {
     pub(super) fn set_aside(&self) {
         let Some(shared) = &self.0 else { return };
         let mut state = shared.state();
-        let events = shared.take_away(&mut state);
+        let mut events = shared.results(&mut state);
+        events.extend(shared.take_away(&mut state));
         shared.batch(&mut state, events);
     }
 
@@ -208,7 +222,8 @@ impl LiveRun {
             let id = format!("{}-b{}-{at}", shared.turn_id, state.number);
             let tool_call_name = call.function.name.to_string();
             events.push(Event::ToolCallStart { tool_call_id: id.clone(), tool_call_name });
-            events.push(Event::ToolCallEnd { tool_call_id: id });
+            events.push(Event::ToolCallEnd { tool_call_id: id.clone() });
+            state.calls.push(id);
         }
         shared.batch(&mut state, events);
     }
@@ -230,7 +245,8 @@ impl LiveRun {
             run_id: shared.turn_id.clone(),
             outcome,
         };
-        let mut events: Vec<Event> = shared.close(&mut state).into_iter().collect();
+        let mut events = shared.results(&mut state);
+        events.extend(shared.close(&mut state));
         events.push(match ended {
             AgentTurnState::Cancelled => finished(Outcome::Cancelled),
             AgentTurnState::Failed => Event::RunError {

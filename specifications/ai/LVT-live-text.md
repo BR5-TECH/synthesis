@@ -18,10 +18,12 @@ The author sees an answer while the model writes it. A turn can work for a minut
     - *Why:* a remote environment sends each event through the same connection as its commands.
 
 ### The protocol
-6. **LVT-FR-QTHD** The preview is a stream of AG-UI 1.0 events. One turn is one **run** with a thread of its own. The events are `RUN_STARTED` with `protocolVersion` 1.0, `TEXT_MESSAGE_START`, `TEXT_MESSAGE_CONTENT`, `TEXT_MESSAGE_END`, `TOOL_CALL_START`, `TOOL_CALL_END`, `MESSAGES_SNAPSHOT`, `RUN_FINISHED`, and `RUN_ERROR`.
+6. **LVT-FR-QTHD** The preview is a stream of AG-UI 1.0 events. One turn is one **run** with a thread of its own. The events are `RUN_STARTED` with `protocolVersion` 1.0, `TEXT_MESSAGE_START`, `TEXT_MESSAGE_CONTENT`, `TEXT_MESSAGE_END`, `TOOL_CALL_START`, `TOOL_CALL_END`, `TOOL_CALL_RESULT`, `MESSAGES_SNAPSHOT`, `RUN_FINISHED`, and `RUN_ERROR`.
     - *Why:* a known protocol makes the stream readable for another client later.
 7. **LVT-FR-NTMI** Each event is valid against the JSON schema of AG-UI 1.0. A copy of that schema is in the tests.
 8. **LVT-FR-EBJJ** Each model call that gives text is one message with an id of its own. When its text is set aside, the message is closed first, and then a `MESSAGES_SNAPSHOT` with no message follows.
+8. **LVT-FR-XXBK** Each tool call of the turn gets its `TOOL_CALL_RESULT` when the tools of that reply ended. Its content is empty. No arguments and no result of a tool are in the stream.
+    - *Why:* AG-UI reads a tool call with no result as one that the reader must run.
 9. **LVT-FR-ORKF** A turn that ends well sends `RUN_FINISHED`, and a turn that was stopped sends it with the outcome `cancelled`. A turn that failed sends `RUN_ERROR` with the failure as its `code`. No text of a provider is in it.
 10. **LVT-FR-STNQ** The transport is the event channel of the application. Each batch carries the turn, the discussion, and a **number** that starts at 0 and grows by 1. A reader that misses a number, or that starts after 0, shows no preview for the rest of that run.
     - *Why:* AG-UI asks a transport for a complete order, and a preview with a hole in it is wrong text.

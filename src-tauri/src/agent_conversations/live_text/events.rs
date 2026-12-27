@@ -31,6 +31,11 @@ pub(super) enum Event {
     ToolCallEnd {
         tool_call_id: String,
     },
+    ToolCallResult {
+        message_id: String,
+        tool_call_id: String,
+        content: &'static str,
+    },
     /// LVT-FR-EBJJ: always empty, because nothing that is set aside stays.
     MessagesSnapshot {
         messages: [(); 0],
@@ -82,6 +87,7 @@ mod tests {
             Event::TextMessageEnd { message_id: id() },
             Event::ToolCallStart { tool_call_id: id(), tool_call_name: "recall".into() },
             Event::ToolCallEnd { tool_call_id: id() },
+            Event::ToolCallResult { message_id: id(), tool_call_id: id(), content: "" },
             Event::MessagesSnapshot { messages: [] },
             Event::RunFinished { thread_id: id(), run_id: id(), outcome: Outcome::Success },
             Event::RunFinished { thread_id: id(), run_id: id(), outcome: Outcome::Cancelled },

@@ -1,10 +1,11 @@
 //! The desk of the ACP server on the application, with a scripted model
-//! (`APS-acp-server.md`). The protocol is tested in `crate::acp_server::tests`.
+//! (`APS-acp-server.md`). The protocol is tested in `crate::agent_servers::acp::tests`.
 
 use super::*;
-use crate::acp_server::tests::{prompt, Client};
-use crate::acp_server::{start, AppDesk};
 use crate::agent_groups::AgentGroupSettings;
+use crate::agent_servers::acp::start;
+use crate::agent_servers::acp::tests::{prompt, Client};
+use crate::agent_servers::AppDesk;
 use crate::external_agents::connections::{ConnectionRecord, SavedConnections};
 
 fn with_project(replies: Vec<Result<ScriptedReply, &'static str>>) -> Harness {

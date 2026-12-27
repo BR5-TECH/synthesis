@@ -1,20 +1,19 @@
-//! The tests of the ACP server. `protocol` uses a real socket and a desk of its
-//! own. The desk of the application is tested with a scripted model in
+//! The tests of the ACP server. `protocol` uses a real socket and the desk of
+//! `fake_desk`. The desk of the application is tested with a scripted model in
 //! `agent_conversations::tests::acp_desk`.
 
-mod options;
 mod protocol;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
-use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::{Error, Message};
 
-use super::*;
+use super::start;
+use crate::agent_servers::{Place, Running};
 
 type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
@@ -27,7 +26,7 @@ pub(crate) struct Client {
 
 impl Client {
     pub(crate) async fn upgrade(
-        running: &super::listener::Running,
+        running: &Running,
         path: &str,
         headers: &[(&'static str, String)],
     ) -> Result<(Socket, Option<String>), StatusCode> {
@@ -47,7 +46,7 @@ impl Client {
     }
 
     /// A client that is connected and initialized.
-    pub(crate) async fn connect(running: &super::listener::Running, version: i64) -> Self {
+    pub(crate) async fn connect(running: &Running, version: i64) -> Self {
         let bearer = [("authorization", format!("Bearer {}", running.token))];
         let (socket, _) = Self::upgrade(running, "/acp", &bearer).await.expect("upgrade");
         let mut client = Client { socket, next: 0 };

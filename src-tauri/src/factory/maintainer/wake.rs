@@ -116,6 +116,16 @@ pub(super) fn request_body(signals: &[Signal]) -> String {
 /// the row by it (FFL-FR-DWCR).
 pub const QUIET_LEAD: &str = "Nothing to do: ";
 
+fn quiet_body(body: &str, reason: &str) -> String {
+    format!("{body}\n\n{QUIET_LEAD}{reason}")
+}
+
+/// AGS-FR-RQZE: the reason in a comment of an event with nothing to do.
+pub fn quiet_reason(body: &str) -> Option<&str> {
+    let (_, reason) = body.strip_prefix(EVENT_LEAD)?.rsplit_once(QUIET_LEAD)?;
+    Some(reason.trim())
+}
+
 /// MNT-FR-DSGE: the discussions about one subject.
 fn targets_of(subject: &SignalSubject) -> Vec<DiscussionTarget> {
     let on = |surface, subject: Option<&String>| DiscussionTarget::Factory {
@@ -343,8 +353,7 @@ fn carry_out<R: Runtime>(
     // The turn that is ours, which the end of the application or of the turn can take.
     let ours = |turn: &mut EventTurn| turn.comment_id == comment_id;
     if let Triage::Nothing(reason) = waker.triage(app, &target, signals) {
-        let noted =
-            waker.note(app, &target, comment_id, &format!("{body}\n\n{QUIET_LEAD}{reason}"));
+        let noted = waker.note(app, &target, comment_id, &quiet_body(&body, &reason));
         update(home, |state| Ok(state.turn.take_if(ours).is_some()))?;
         return Ok(if noted.is_ok() { "nothing_to_do" } else { "not_noted" });
     }
@@ -375,6 +384,55 @@ fn carry_out<R: Runtime>(
         Ok(())
     })?;
     Ok(if started.is_ok() { "started" } else { "refused" })
+}
+
+/// MNT-FR-XHNT, MNT-FR-QUKN: a test event of the floor, on the calling thread. It
+/// touches no Factory state, so its turn has no cause and each of its actions is
+/// refused. Answers the turn, or `None` where nothing is to do. The error is a code.
+pub fn send_test_event<R: Runtime>(
+    app: &AppHandle<R>,
+    waker: &dyn Waker<R>,
+    text: &str,
+) -> Result<Option<String>, String> {
+    let op = Op::start(app, &BUFFER, "send_test_event");
+    let target = DiscussionTarget::floor();
+    let run = || {
+        if !waker.has_agent(app) {
+            return Err(crate::factory::discussions::routing::FAIL_SLOT_AGENT_UNAVAILABLE.into());
+        }
+        let is_free = || match waker.is_busy(app, &target) {
+            true => Err("busy".to_string()),
+            false => Ok(()),
+        };
+        is_free()?;
+        // Only the text of it is read. The kind and the key go nowhere.
+        let event = [Signal {
+            kind: super::model::SignalKind::ItemStuck,
+            subject: SignalSubject::Floor,
+            key: "test".into(),
+            text: text.into(),
+            retried: false,
+        }];
+        let (body, comment_id) = (request_body(&event), crate::notes::new_note_id());
+        if let Triage::Nothing(reason) = waker.triage(app, &target, &event) {
+            return waker
+                .note(app, &target, &comment_id, &quiet_body(&body, &reason))
+                .map(|()| None);
+        }
+        // The author can have written during the triage.
+        is_free()?;
+        waker.wake(app, &target, &comment_id, &body).map(Some)
+    };
+    match run() {
+        Ok(started) => {
+            op.done(crate::log_fields! { "started" => started.is_some() });
+            Ok(started)
+        }
+        Err(code) => {
+            let _ = op.refuse(FactoryError::passed_on(&code));
+            Err(code)
+        }
+    }
 }
 
 /// MNT-FR-CDWI: one look for signals on the calling thread, with the snapshot

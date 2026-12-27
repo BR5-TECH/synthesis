@@ -21,6 +21,11 @@ How the default agent learns when nobody talks to it. In a talk the agent saves 
 8. **DRM-FR-YAPJ** Where the end of a dream can not be kept, no dream starts in the project for 24 hours or until the application starts again.
     - *Why:* the limit of the day and the pause after a failure stand in that record.
 
+8. **DRM-FR-SUQD** In-process `dream_now` starts a dream at once, for a test alone. It does not wait for the quiet time of DRM-FR-TXCE or for the time of the next dream. A topic and a discussion of DRM-FR-YPGU are then material with no wait of 24 hours. Each other rule of this specification applies.
+    - *Why:* a test cannot wait for a day.
+8. **DRM-FR-JPQZ** `dream_now` refuses with `memory_off` where memory or `memoryReview` is off, with `busy` where a turn or a dream runs or the project moves, with `day_limit` where the tokens of the day are used, and with `nothing_new` where there is no material and no agenda.
+8. **DRM-FR-LRRR** The caller of `dream_now` gets the start and the end of each tool call with its name and its key input, and at the end the dream with its changes.
+
 ### Material
 9. **DRM-FR-YPGU** The **material** is what the agent did not go over yet: topics that are not `open` or had no comment for 24 hours, discussions with no topic in which the agent answered and that are resolved or had no comment for 24 hours, decisions of `CTL-conversation-timeline.md`, and results of actions (per `MNT-maintainer.md` MNT-FR-GIMW).
     - *Why:* a topic that closes in its first answer, and a click on a card, teach as much as a long talk.
@@ -64,6 +69,9 @@ The tool `end_dream(next_in_hours?, agenda?)` ends the dream. It takes no other 
 
 ### Tauri commands
 - `"list agent dreams"` → `list_agent_dreams(owner, limit?)` → `Dream[]`, newest first. Invoked by `../ui/MMU-memory-ui.md`. Refuses with `no_project_open` and `memory_unknown_owner`.
+
+### In-process
+- `dream_now(observer)` → `Dream`. Called by `AGS-agui-server.md` only. Refuses with `memory_off`, `busy`, `day_limit`, and `nothing_new`.
 
 ### Events
 - `"agent dream ended"` — payload `{ owner, dream_id }`, for a dream that changed something.

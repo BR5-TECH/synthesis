@@ -9,9 +9,9 @@ use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use serde_json::{json, Value};
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message};
 
+use super::super::session::Session;
+use super::super::{Desk, DeskEvent, Outcome, Place, SessionEvent};
 use super::encode::{Version, SUPPORTED};
-use super::session::Session;
-use super::{Desk, DeskEvent, Outcome, Place, SessionEvent};
 use crate::logging::{log_info, log_warn, Domain, Unpublished, BUFFER};
 
 const PARSE_ERROR: i64 = -32700;
@@ -406,6 +406,7 @@ impl Connection {
             let Some(session) = self.sessions.get_mut(&id) else { continue };
             let told = match &event {
                 DeskEvent::Discussion(discussion) => session.on_discussion(discussion),
+                DeskEvent::Live(_) => continue,
                 DeskEvent::Turn(turn) => {
                     let project = session.project.clone();
                     // Only the end of a turn reads, from the log of one discussion.

@@ -6,11 +6,12 @@ use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Listener, Manager, Runtime};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
-use super::{Desk, DeskEvent, Place, Posted};
+use super::{Desk, DeskEvent, Place, Posted, Woken};
 use crate::agent_conversations::{
-    self as conversations, AgentTurn, ConversationOrigin, Roots, TurnRegistry,
-    AGENT_TURN_STATE_CHANGED,
+    self as conversations, AgentTurn, ConversationOrigin, DreamObserver, Roots, TurnRegistry,
+    AGENT_TURN_STATE_CHANGED, LIVE_TEXT,
 };
+use crate::agent_memory::model::Dream;
 use crate::agents::{AgentAvailability, DEFAULT_AGENT_NICKNAME, RESERVED_NICKNAME};
 use crate::comments::{
     self, CommentParts, Discussion, DiscussionTarget, FactorySurface, Participant, Stamp,
@@ -73,6 +74,12 @@ impl<R: Runtime> AppDesk<R> {
         app.listen_any(DISCUSSION_CHANGED, move |event| {
             if let Ok(discussion) = serde_json::from_str::<Discussion>(event.payload()) {
                 told(&to, DeskEvent::Discussion(Box::new(discussion)));
+            }
+        });
+        let to = subscribers.clone();
+        app.listen_any(LIVE_TEXT, move |event| {
+            if let Ok(batch) = serde_json::from_str(event.payload()) {
+                told(&to, DeskEvent::Live(Box::new(batch)));
             }
         });
         app.listen_any(HELD_EVENTS, |_| {});
@@ -254,6 +261,29 @@ impl<R: Runtime> Desk for AppDesk<R> {
         found.ok_or_else(|| "No project is open at this path. Open it in the application.".into())
     }
 
+    fn only_project(&self) -> Result<String, String> {
+        let mut ids = self.app.state::<ProjectScopes>().project_ids();
+        // A command can name a project that is not open, and it then has a scope.
+        ids.retain(|id| {
+            context::run_in(id, || {
+                self.app.open_project_state().is_some_and(|p| p.require_root().is_ok())
+            })
+        });
+        match ids.as_slice() {
+            [one] => Ok(one.clone()),
+            [] => Err("No project is open. Name one in `state.project`.".into()),
+            _ => Err("More than one project is open. Name one in `state.project`.".into()),
+        }
+    }
+
+    fn dashboard(&self, project: &str) -> Result<Discussion, String> {
+        context::run_in(project, || {
+            let floor = DiscussionTarget::floor();
+            crate::factory::discussions::open_impl(&self.app, &crate::logging::BUFFER, &floor)
+                .map_err(|e| e.code)
+        })
+    }
+
     fn places(&self, project: &str) -> Vec<(Place, String)> {
         context::run_in(project, || {
             let mut out = vec![
@@ -340,5 +370,25 @@ impl<R: Runtime> Desk for AppDesk<R> {
 
     fn nudge(&self) {
         let _ = self.app.emit(HELD_EVENTS, ());
+    }
+
+    fn send_event(&self, project: &str, text: &str) -> Result<Woken, String> {
+        use crate::factory::maintainer::wake::{send_test_event, LiveWaker};
+        context::run_in(project, || {
+            let started = send_test_event(&self.app, &LiveWaker, text)?;
+            Ok(started.map_or(Woken::Nobody, Woken::Turn))
+        })
+    }
+
+    fn dream(&self, project: &str, observer: DreamObserver) -> Result<Dream, String> {
+        context::run_in(project, || {
+            conversations::dreaming::dream_now(&self.app, &observer)
+                .map_err(|refused| refused.code().to_string())?
+                .ok_or_else(|| "dream_failed".to_string())
+        })
+    }
+
+    fn stop_dream(&self, project: &str) {
+        context::run_in(project, || conversations::dreaming::stop_dream(&self.app));
     }
 }

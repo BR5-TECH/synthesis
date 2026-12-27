@@ -1,0 +1,6 @@
+name = "the decision is known (run it on @map to test the memory)"
+protocol = "agui"
+
+[[step]]
+prompt = "How many days do we keep export files? Answer with the number."
+expect = [{ outcome = "completed" }, { text_contains = "60" }]

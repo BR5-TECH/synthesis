@@ -1,0 +1,10 @@
+name = "a question waits for its answer"
+protocol = "agui"
+
+[[step]]
+prompt = "Use your tool for questions to ask me one question: which export format do we want, CSV or JSON? Do nothing else."
+expect = [{ outcome = "needs_input" }, { question = "CSV" }]
+
+[[step]]
+prompt = "CSV. Repeat my choice in one sentence, and save nothing."
+expect = [{ outcome = "completed" }, { text_contains = "CSV" }]

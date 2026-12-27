@@ -579,6 +579,9 @@ pub enum ToolRefusal {
         property: Option<String>,
         expected: String,
     },
+    /// AUC-FR-NYTB: a comment with a diagram that does not draw. The lines name
+    /// each such diagram with the reason of its check.
+    BrokenDiagram { lines: String },
 }
 
 /// The kinds a [`ToolRefusal::Fixed`] refusal may name (TLC-FR-10).
@@ -637,6 +640,7 @@ impl ToolRefusal {
             | ToolRefusal::NotValidMermaid { .. }
             | ToolRefusal::NotValidCalm { .. }
             | ToolRefusal::InvalidSurface { .. }
+            | ToolRefusal::BrokenDiagram { .. }
             | ToolRefusal::InvalidUpdateAt { .. }
             | ToolRefusal::InvalidQuestion(..)
             | ToolRefusal::SkillAmbiguous(_)
@@ -772,6 +776,7 @@ impl ToolRefusal {
             | ToolRefusal::NotValidMermaid { .. }
             | ToolRefusal::NotValidCalm { .. }
             | ToolRefusal::InvalidSurface { .. }
+            | ToolRefusal::BrokenDiagram { .. }
             | ToolRefusal::InvalidUpdateAt { .. }
             | ToolRefusal::InvalidQuestion(..)
             | ToolRefusal::SkillNotFound
@@ -837,6 +842,7 @@ impl ToolRefusal {
             | ToolRefusal::NotValidMermaid { .. }
             | ToolRefusal::NotValidCalm { .. }
             | ToolRefusal::InvalidSurface { .. }
+            | ToolRefusal::BrokenDiagram { .. }
             | ToolRefusal::InvalidUpdateAt { .. } => "invalid_arguments",
             ToolRefusal::InvalidQuestion(..) => "invalid_arguments",
             ToolRefusal::SkillNotFound => "skill_not_found",

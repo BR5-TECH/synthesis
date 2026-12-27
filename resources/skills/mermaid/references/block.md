@@ -153,7 +153,7 @@ block
   title["Memory map"]:4
   a["0x0000 Boot"] b["0x1000 Kernel"]:2 c["0x3000 Heap"]
   d("Stack") space:2 e{{"MMIO"}}
-  start(("Reset")) step<["jump"]>(right) f["Init"] g{"OK?"}
+  start(("Reset")) step<["jump"]>(right) f["Init"] g{{"OK?"}}
   start --> f
   f --> g
   style title fill:#eee,stroke:#999
@@ -166,6 +166,7 @@ block
 - Markdown strings (`` "`text`" ``) fail in block diagrams. Use plain quoted text.
 - Every `block` needs its own `end`.
 - `end` is a keyword. Do not use it as a block ID.
+- An edge to or from a diamond (`g{"OK?"}`) does not draw. Use a hexagon (`g{{"OK?"}}`) for a block that has edges.
 - `%%` comments must be on their own line. A comment after a statement on the same line is parsed as part of it.
 - A row that is wider than `columns` wraps to the next row. Count the widths per row.
 - Edges do not place blocks. Use `columns`, widths, and `space` for layout.

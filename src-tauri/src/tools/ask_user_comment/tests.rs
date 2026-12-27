@@ -752,6 +752,23 @@ fn a_question_with_no_spoken_part_is_refused_and_appends_nothing() {
     assert_eq!(fixture.thread().comments.len(), before);
 }
 
+// AUC-FR-NYTB: the agent gets the error of the diagram, and nothing is appended.
+#[test]
+fn a_question_with_a_broken_diagram_is_refused_with_its_error() {
+    let fixture = Fixture::new();
+    let before = fixture.thread().comments.len();
+    let question =
+        "This one?\n\n```mermaid\nflowchart TD\n  A[ --> B\n```\n\n<spoken>This one?</spoken>";
+
+    let refusal = fixture.call(raw_args(question, None)).expect_err("refused");
+
+    assert!(refusal.retryable());
+    let message = refusal.to_string();
+    assert!(message.starts_with("A diagram in the question does not draw.\n- Diagram 1 of 1 "));
+    assert!(message.contains("Diagram parse error"), "{message}");
+    assert_eq!(fixture.thread().comments.len(), before);
+}
+
 // AUC-FR-IEVY, AUC-FR-17: the refusal is found by its code, with no text in it.
 #[test]
 fn a_refusal_for_no_spoken_part_logs_its_code_and_no_text() {

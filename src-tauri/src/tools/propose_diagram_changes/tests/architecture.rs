@@ -8,10 +8,10 @@ use crate::diagram_source::CALM_NOT_AN_OBJECT;
 use crate::draft_proposals::anchors::HunkKind;
 
 /// The text of the Architecture file.
-const ARCH: &str = "{\n  \"nodes\": [\n    {\"unique-id\": \"api\"}\n  ]\n}\n";
+const ARCH: &str = "{\n  \"nodes\": [\n    {\"unique-id\": \"api\", \"node-type\": \"service\", \"name\": \"api\", \"description\": \"D.\"}\n  ]\n}\n";
 /// A new whole text for it, with no line break at the end.
 const ARCH_B: &str =
-    "{\n  \"nodes\": [\n    {\"unique-id\": \"api\"},\n    {\"unique-id\": \"db\"}\n  ]\n}";
+    "{\n  \"nodes\": [\n    {\"unique-id\": \"api\", \"node-type\": \"service\", \"name\": \"api\", \"description\": \"D.\"},\n    {\"unique-id\": \"db\", \"node-type\": \"service\", \"name\": \"db\", \"description\": \"D.\"}\n  ]\n}";
 
 // PDM-FR-NSGU: a change of an Architecture file is one diagram hunk whose
 // `before` is the whole file and whose `after` is the whole new file, with no
@@ -51,7 +51,7 @@ fn the_before_of_an_architecture_change_may_lose_its_trailing_white_space() {
 #[test]
 fn a_change_of_less_than_the_whole_architecture_file_is_refused() {
     let f = Fixture::architecture(ARCH);
-    let partial = change("{\"unique-id\": \"api\"}", ARCH_B);
+    let partial = change("{\"unique-id\": \"api\", \"node-type\": \"service\", \"name\": \"api\", \"description\": \"D.\"}", ARCH_B);
     for (name, item, message) in [
         ("an addition", addition(ARCH_B, "\"nodes\": ["), ARCHITECTURE_ONE_DIAGRAM),
         ("a removal", removal(ARCH), ARCHITECTURE_ONE_DIAGRAM),

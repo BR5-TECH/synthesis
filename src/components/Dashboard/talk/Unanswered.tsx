@@ -25,7 +25,8 @@ export function Unanswered({ thread, agent, whole }: { thread: Discussion; agent
     show((n) => n + 1);
   }, [turnsLoaded, last]);
   if (!whole || !last || last.author.kind !== "human" || last.id !== found.current) return null;
-  if (turns.length > 0 || failedResponse || asks || state === "asking") return null;
+  // A lost connection empties the turns until they are read again.
+  if (!turnsLoaded || turns.length > 0 || failedResponse || asks || state === "asking") return null;
   const ask = () => {
     setState("asking");
     dispatchAgentTurn({ nickname: agent, origin: originFor(thread), triggerCommentId: last.id }).then(

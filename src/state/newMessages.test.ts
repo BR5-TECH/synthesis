@@ -14,6 +14,7 @@ it.each<[string, Comment[], string | null, string | null, number]>([
   ["the messages after the last one that was shown", [by("agent", "a", 1), by("agent", "b", 3), by("agent", "c", 4)], seen, "b", 2],
   ["a message of the author is not new, and it reads what stands before it", [by("agent", "a", 3), by("human", "b", 4)], seen, null, 0],
   ["the message after an own one", [by("human", "a", 3), by("agent", "b", 4)], seen, "b", 1],
+  ["a line for the agent alone is not new", [by("agent", "a", 3, "The author decided on a card of this conversation. It is done.", "synthesis")], seen, null, 0],
   ["an event is not new", [by("agent", "a", 3, EVENT, "synthesis"), by("agent", "b", 4)], seen, "b", 1],
 ])("DSH-FR-LKHX: %s", (_name, comments, readAt, from, count) => {
   expect(newMessages(comments, readAt)).toEqual(from === null ? null : { from, count });

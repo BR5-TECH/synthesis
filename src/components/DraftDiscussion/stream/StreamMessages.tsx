@@ -223,6 +223,8 @@ function StreamRow({
   positions: ReadonlyMap<string, number>;
 }) {
   const changeCard = useChangeCard();
+  const quoteNames = (comments: readonly Comment[]) =>
+    comments.flatMap((c) => c.quotes ?? []).map((quote) => props.authorOf(quote.commentId)).join("\u0000");
   // CMT-FR-15 / CMT-FR-HQNV: the thread's actions belong to the comment the
   // thread opens with, whichever form that comment took.
   const opens =
@@ -300,6 +302,7 @@ function StreamRow({
             onQuote={props.onQuote}
             firstIndex={positions.get(item.question.id) ?? 0}
             authorOf={props.authorOf}
+            quoteNames={quoteNames([item.question])}
           />
           {item.answer && (
             <MessageBlock
@@ -312,6 +315,7 @@ function StreamRow({
               onQuote={props.onQuote}
               firstIndex={positions.get(item.answer.id) ?? 0}
               authorOf={props.authorOf}
+              quoteNames={quoteNames([item.answer])}
             />
           )}
         </>
@@ -348,6 +352,7 @@ function StreamRow({
       onQuote={props.onQuote}
       firstIndex={positions.get(item.comments[0].id) ?? 0}
       authorOf={props.authorOf}
+      quoteNames={quoteNames(item.comments)}
       actions={opens ? props.threadActions : undefined}
     />
   );

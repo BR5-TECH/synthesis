@@ -78,6 +78,7 @@ export function resetDashboardViewForTest(): void {
   loading.clear();
   listeners.clear();
   shown = NO_PROJECT;
+  early.clear();
 }
 
 const text = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
@@ -147,10 +148,18 @@ function publish(project: string, next: DashboardView): void {
 /** The project whose view was asked for last: the one of this window. */
 let shown = NO_PROJECT;
 
+/** What was seen before the stored view arrived. */
+const early = new Map<string, string>();
+
 /** DSH-FR-LKHX: the author saw the messages up to `at`. It never goes back. */
 export function noteConversationRead(at: string): void {
   const held = views.get(shown);
-  if (!held?.ready || (held.conversationReadAt !== null && held.conversationReadAt >= at)) return;
+  if (!held?.ready) {
+    // The conversation can be read before the stored view.
+    early.set(shown, at);
+    return;
+  }
+  if (held.conversationReadAt !== null && held.conversationReadAt >= at) return;
   change(shown, { conversationReadAt: at }, { conversationRead: at });
 }
 
@@ -166,6 +175,9 @@ function load(project: string): void {
       const held = views.get(project) ?? EMPTY;
       const own = Object.fromEntries([...(touched.get(project) ?? [])].map((key) => [key, held[key]]));
       publish(project, { ...stored, ...own, ready: true });
+      const seen = early.get(project);
+      early.delete(project);
+      if (seen !== undefined && project === shown) noteConversationRead(seen);
     });
 }
 

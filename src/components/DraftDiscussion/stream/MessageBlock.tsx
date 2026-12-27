@@ -58,6 +58,11 @@ export interface MessageBlockProps {
   /** CMT-FR-13: who an earlier quoted message was by. */
   authorOf: (commentId: string) => string;
   /**
+   * The names that `authorOf` gives for the quotes of this block. The quoted message can be
+   * loaded after the block, and the block is then drawn again.
+   */
+  quoteNames?: string;
+  /**
    * CMT-FR-15 / CMT-FR-16: the thread's own menu, which the message the thread
    * opens with carries. Absent on every other block.
    */

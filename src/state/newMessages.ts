@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { listDiscussions } from "../api";
 import { onDiscussionChanged, onWorktreeContextChanged } from "../events";
 import { logDebug } from "../logging";
-import { factoryEventLines, quietEventReason } from "../text/factoryEvent";
+import { factoryEventLines, isForAgentAlone, quietEventReason } from "../text/factoryEvent";
 import type { Comment, Discussion } from "../types";
 import { noteConversationRead, useDashboardView } from "./dashboardView";
 
@@ -25,7 +25,7 @@ export function newMessages(comments: readonly Comment[], readAt: string | null)
   const answered = comments.map((c) => c.author.kind).lastIndexOf("human");
   const fresh = comments
     .slice(answered + 1)
-    .filter((c) => factoryEventLines(c) === null && Date.parse(c.createdAt) > at);
+    .filter((c) => factoryEventLines(c) === null && !isForAgentAlone(c) && Date.parse(c.createdAt) > at);
   return fresh.length > 0 ? { from: fresh[0].id, count: fresh.length } : null;
 }
 
@@ -37,7 +37,7 @@ export const isWatched = (): boolean => document.visibilityState !== "hidden" &&
 
 /**
  * DSH-FR-LKHX: keep the instant of the newest message that a window with the focus
- * showed. A surface that shows the conversation calls it with what it shows.
+ * showed. A surface of the conversation other than the Dashboard calls it with what it shows.
  */
 export function useReadMark(last: Pick<Comment, "createdAt"> | null): void {
   const at = last?.createdAt ?? null;

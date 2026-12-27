@@ -14,7 +14,7 @@ import * as api from "../../api";
 import { listenProject } from "../../projectEvents";
 import { logDebug, logInfo, logWarn } from "../../logging";
 import { subscribeDashboardRequests, takeDashboardRequest, useConversationSearch } from "../../state/dashboardRequests";
-import { useDashboardView, type SideThing } from "../../state/dashboardView";
+import { noteConversationRead, useDashboardView, type SideThing } from "../../state/dashboardView";
 import { useDefaultAgentName } from "../../state/defaultAgentName";
 import { focusDiscussion } from "../../state/discussionFocus";
 import { getDiscussionSession, setComposerBody, useDiscussionSessionPart } from "../../state/discussionSession";
@@ -23,7 +23,7 @@ import { factoryErrorCode } from "../../state/factoryErrors";
 import { routeFactory, type FactoryRoute, type FactoryRouteTargets } from "../../state/factoryRoutes";
 import { factoryTabRoutes, openFactoryTab } from "../../state/factoryTabs";
 import { setMessageSubject, type MessageSubject } from "../../state/messageSubject";
-import { newMessages, useReadMark, type NewMessages } from "../../state/newMessages";
+import { isWatched, newMessages, type NewMessages } from "../../state/newMessages";
 import { useQuestionSet } from "../../state/questionSets";
 import { requestProjectView } from "../../state/editorViews";
 import type { FactoryItem, InboxItem } from "../../types";
@@ -154,12 +154,14 @@ export function Dashboard({
       logInfo(["frontend"], "new messages of the agent are shown", { count: found.count });
       setArrived(found);
     }
+    // DSH-FR-LKHX: the look comes first, because it reads what was seen before.
+    if (last && isWatched()) noteConversationRead(last.createdAt);
     const next = cutAfterPause(cut, comments, at.getTime(), answering, found?.from ?? null);
     if (!next) return;
     logInfo(["frontend"], "dashboard conversation cut", { cause: "pause" });
     setCurrent(null);
     setCut(cutValue(next));
-  }, [clock, ready, conversation.later, conversationReadAt, cut, comments, answering, setCut]);
+  }, [clock, ready, conversation.later, conversationReadAt, cut, comments, last, answering, setCut]);
   const look = useRef(lookAtPause);
   look.current = lookAtPause;
   // DSH-FR-HELS: when the page shows, and when the window gets the focus.
@@ -167,8 +169,10 @@ export function Dashboard({
   useEffect(() => {
     if (known) look.current();
   }, [known]);
-  // After the look, which reads what was seen before.
-  useReadMark(known ? last : null);
+  const lastAt = known ? (last?.createdAt ?? null) : null;
+  useEffect(() => {
+    if (lastAt !== null && isWatched()) noteConversationRead(lastAt);
+  }, [lastAt]);
   useEffect(() => {
     const onFocus = () => look.current();
     window.addEventListener("focus", onFocus);

@@ -26,6 +26,7 @@ vi.mock("./side/DocumentView", () => ({ DocumentView: ({ path }: { path: string 
 
 import { requestDashboardAsk, requestDashboardAttention, requestDashboardComment } from "../../state/dashboardRequests";
 import { getDiscussionSession } from "../../state/discussionSession";
+import { foldLiveBatch } from "../../state/liveText";
 import { EditSessionStore } from "../../state/editSessions";
 import { editorViewOf } from "../../state/editorViews";
 import { resetLayoutPreferencesCache } from "../../state/layoutPreferences";
@@ -679,7 +680,39 @@ describe("what the agent did while the author was away", () => {
     await waitFor(() => expect(screen.queryByTestId("new-messages")).toBeNull());
   });
 
-  it("DSH-FR-LKHX: on the first visit nothing is new, and a message that comes while the page has the focus is not new", async () => {
+  it("DSH-FR-LKHX, DSH-FR-NLRW: a message that comes while the window has no focus is new when the author comes back", async () => {
+    const saved = () => JSON.stringify(backend.calls("save_layout_preferences"));
+    backend.comments = [said("me", "Good night.", 9), said("gerald", "Sleep well.", 8)];
+    backend.layout = seenAt(backend.comments[1].createdAt);
+    renderPage();
+    await screen.findByText("Sleep well.");
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    backend.comments = [...backend.comments, said("gerald", "The run stopped.", 1)];
+    backend.emit("discussion-changed", backend.thread());
+    await screen.findByText("The run stopped.");
+    expect(screen.queryByTestId("new-messages")).toBeNull();
+    expect(saved()).not.toContain(backend.comments[2].createdAt);
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect(await screen.findByTestId("new-messages")).toHaveTextContent("1 new message");
+    await waitFor(() => expect(saved()).toContain(backend.comments[2].createdAt));
+  });
+
+  it("CTA-FR-YSNS: the row of a running turn shows its text as it comes", async () => {
+    backend.comments = [said("gerald", "Hello.", 9), said("me", "What is next?", 8)];
+    const turn = { id: "t7", agentId: "g", nickname: "Gerald", state: "running", startedAt: ago(1), activeToolCalls: [], toolCalls: [], origin: { discussionId: THREAD_ID, target: { kind: "factory", surface: "floor", subject: null } } };
+    backend.answers = { list_agent_turns: () => [turn] };
+    renderPage();
+    const row = await screen.findByTestId("dds-transient");
+    expect(row).toHaveTextContent("thinking");
+    act(() =>
+      foldLiveBatch({ turnId: "t7", discussionId: THREAD_ID, number: 0, events: [{ type: "TEXT_MESSAGE_START", messageId: "m" }, { type: "TEXT_MESSAGE_CONTENT", messageId: "m", delta: "Card form." }] }),
+    );
+    expect(within(row).getByTestId("live-answer")).toHaveTextContent("Card form.");
+    expect(within(row).getByTestId("dds-transient-status")).toHaveTextContent("writing");
+  });
+
+  it("DSH-FR-LKHX: a message that comes while the page has the focus is not new", async () => {
     backend.comments = [said("me", "Hello.", 9), said("gerald", "Hello.", 8)];
     renderPage();
     await screen.findAllByText("Hello.");
@@ -710,6 +743,7 @@ describe("what the agent did while the author was away", () => {
     backend.comments = [said("me", "Hi.", 9), said("gerald", "Hello.", 8)];
     renderPage();
     await screen.findByText("Hello.");
+    await waitFor(() => expect(getDiscussionSession(THREAD_ID).turnsLoaded).toBe(true));
     backend.comments = [...backend.comments, said("me", "What is next?", 0)];
     backend.emit("discussion-changed", backend.thread());
     await screen.findByText("What is next?");

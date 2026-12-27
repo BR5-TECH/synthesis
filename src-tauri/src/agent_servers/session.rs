@@ -92,10 +92,17 @@ impl Session {
         out
     }
 
-    /// The prompt became a comment.
+    /// The prompt became a comment. Where the session comes to a discussion that
+    /// existed before, the client gets none of its earlier comments (APS-FR-DECV,
+    /// AGS-FR-PDUM).
     pub fn posted(&mut self, posted: &Posted) -> Vec<SessionEvent> {
         if self.live.is_empty() {
             self.outcome = Outcome::EndTurn;
+        }
+        if !self.holds(&posted.discussion.id) {
+            let comments = posted.discussion.comments.iter();
+            let earlier = comments.take_while(|c| c.id != posted.comment_id);
+            self.seen.extend(earlier.map(|c| c.id.clone()));
         }
         self.threads.insert(self.place.clone(), posted.discussion.id.clone());
         let mut out = self.comments_of(&posted.discussion);
@@ -201,7 +208,39 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent_servers::fake_desk::{discussion, from_agent, turn};
+    use crate::agent_servers::fake_desk::{discussion, from_agent, from_author, turn};
+
+    // APS-FR-DECV, AGS-FR-PDUM: the first prompt to a discussion that existed before tells
+    // no comment from before its own. What comes in after it is told, also where it is there
+    // already, and so is what comes in before a later prompt of the same session.
+    #[test]
+    fn a_session_gets_no_comment_from_before_it() {
+        let old = [from_author("a1", "Before"), from_agent("a2", "Yes")];
+        let ids = |events: &[SessionEvent]| -> Vec<String> {
+            let id = |event: &SessionEvent| match event {
+                SessionEvent::UserMessage { id, .. } | SessionEvent::AgentMessage { id, .. } => {
+                    Some(id.clone())
+                }
+                _ => None,
+            };
+            events.iter().filter_map(id).collect()
+        };
+        let mut session = Session::new("p".into());
+        session.place = Place::Floor;
+        let with = |more: &[serde_json::Value]| discussion("floor", [&old[..], more].concat());
+        let prompt = from_author("c1", "And now?");
+        let posted = |thread: Discussion, id: &str| Posted {
+            discussion: thread,
+            comment_id: id.into(),
+            turns: Ok(vec!["t1".into()]),
+        };
+        let quick = from_agent("b0", "I look.");
+        let told = session.posted(&posted(with(&[prompt.clone(), quick.clone()]), "c1"));
+        assert_eq!(ids(&told), ["c1", "b0"]);
+        // Another client writes before the second prompt of this session.
+        let later = [prompt, quick, from_agent("b1", "One waits."), from_author("c2", "Go on")];
+        assert_eq!(ids(&session.posted(&posted(with(&later), "c2"))), ["b1", "c2"]);
+    }
 
     // APS-FR-JVSG, AGS-FR-OKNG: one turn that failed is the outcome of all of them, in
     // each order, and it stands before a cancel.

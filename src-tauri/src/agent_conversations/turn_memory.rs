@@ -3,7 +3,7 @@
 //! (AGC-FR-VSKB), and the review of a resolved discussion (MEM-FR-EJJB).
 
 use super::*;
-use crate::agent_memory::core::{RecentOf, TurnMemory, Writer};
+use crate::agent_memory::core::{Question, RecentOf, TurnMemory, Writer};
 use crate::agent_memory::model::{
     AgentIdentity, ChangeKind, Episode, MemoryEvent, NeedsCheck, Recalled, SourceState,
 };
@@ -93,15 +93,16 @@ fn entry_line(recalled: &Recalled) -> String {
 }
 
 fn memory_text(memory: &TurnMemory) -> String {
-    let part = |title: &str, entries: &[Recalled]| {
-        let lines: Vec<String> = entries.iter().map(entry_line).collect();
+    let part = |title: &str, entries: &[Recalled], left_out: usize| {
+        let mut lines: Vec<String> = entries.iter().map(entry_line).collect();
+        if left_out > 0 {
+            lines.push(format!("- and {left_out} more that do not fit: `recall` finds them."));
+        }
         (!lines.is_empty()).then(|| format!("{title}\n{}", lines.join("\n")))
     };
-    [part("About the author:", &memory.author), part("About this project:", &memory.project)]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join("\n\n")
+    let author = part("About the author:", &memory.author, memory.left_out);
+    let project = part("About this project:", &memory.project, 0);
+    [author, project].into_iter().flatten().collect::<Vec<_>>().join("\n\n")
 }
 
 fn recent_text(episodes: &[Episode]) -> String {
@@ -207,6 +208,36 @@ pub(super) fn add_topics_section(
     }
 }
 
+/// MEM-FR-HFNG: how many comments of the author before this one a question holds.
+const COMMENTS_BEFORE: usize = 2;
+
+/// MEM-FR-HFNG: the title and the wait of the current topic, and the last comments of
+/// the author before the trigger. A turn with no trigger comes after each comment.
+fn words_before(
+    roots: Roots<'_>,
+    origin: &ConversationOrigin,
+    trigger: Option<&str>,
+) -> (String, Vec<String>) {
+    let Some(discussion) = resolve_origin(roots, origin) else { return Default::default() };
+    let end = trigger
+        .and_then(|id| discussion.comments.iter().position(|c| c.id == id))
+        .unwrap_or(discussion.comments.len());
+    let earlier = &discussion.comments[..end];
+    let before = earlier
+        .iter()
+        .rev()
+        .filter(|c| matches!(c.author, Participant::Human { .. }))
+        .take(COMMENTS_BEFORE)
+        .map(|c| c.body.clone())
+        .collect();
+    let topic = earlier.iter().rev().find_map(|c| c.topic_id.as_deref());
+    let topic = topic.and_then(|id| {
+        crate::conversation::topics::read(roots.store).into_iter().find(|t| t.id == id)
+    });
+    let words = topic.map(|t| format!("{} {}", t.title, t.waits_for.unwrap_or_default()));
+    (words.unwrap_or_default(), before)
+}
+
 /// AGC-FR-WULS: put the two sections in the live part. A memory that can not be
 /// read gives none, and the turn goes on (MEM-FR-YULJ).
 pub(super) fn add_memory_sections<R: tauri::Runtime>(
@@ -214,6 +245,7 @@ pub(super) fn add_memory_sections<R: tauri::Runtime>(
     roots: Roots<'_>,
     origin: &ConversationOrigin,
     agent: &Agent,
+    trigger: Option<&str>,
     input: &mut Vec<InputSection>,
 ) {
     use tauri::Manager;
@@ -228,8 +260,19 @@ pub(super) fn add_memory_sections<R: tauri::Runtime>(
         Err(reason) => return unreadable(app, origin, "memory_unavailable", &reason),
     };
     let memory = memory_of(app, &owner, Some(&roots.owned()));
-    let subject = subject_text(roots, origin);
-    let (known, error) = memory.recall_for_turn(&input[at].body, &subject);
+    let (topic, before) = words_before(roots, origin, trigger);
+    // The name of the Dashboard is no subject of a talk there.
+    let subject = match origin.target.is_floor() {
+        true => String::new(),
+        false => subject_text(roots, origin),
+    };
+    let comment = without_writer(&input[at].body);
+    let (known, error) = memory.recall_for_turn(Question {
+        comment: &comment,
+        subject: &subject,
+        topic: &topic,
+        before: &before,
+    });
     let history_from = oldest_kept(roots, origin, input);
     let recent = recent_work(&memory, roots, origin, history_from.as_deref());
     let buffer = app.project_store::<TurnRegistry>().buffer();
@@ -408,6 +451,8 @@ pub(super) fn note_episode<R: tauri::Runtime, E>(
     let Some(discussion) = resolve_origin(roots, &plan.origin) else { return };
     let mine = |c: &&comments::Comment| matches!(&c.author, Participant::Agent { agent_id, .. } if *agent_id == plan.agent.id);
     let Some(answer) = discussion.comments.iter().rev().find(mine) else { return };
+    // MEM-FR-DFCS.
+    let _ = memory.mark_used(&answer.facts.used_memory);
     let Some(spoken) = comments::spoken_part(&answer.body) else { return };
     // MEM-FR-RDYM: a turn that erased an entry tells what it erased.
     let changes = memory.events(&discussion.id).unwrap_or_default();

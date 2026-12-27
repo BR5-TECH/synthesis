@@ -79,6 +79,10 @@ INSERT INTO default_owner VALUES ('');
 /// MEM-FR-YZAK: how near two vectors must be for one subject, and for a match.
 const SAME_SUBJECT: f32 = 0.86;
 const RELATED: f32 = 0.55;
+/// MEM-FR-DUSQ: the similarity from which an entry is about a question. On the set of
+/// `tests/recall_set.json`, BGE-small-en-v1.5 gives at most 0.57 to an entry that does
+/// not belong to the question.
+const SURE: f32 = 0.65;
 
 /// MEM-FR-YZAK: the vectors of a text. `None` while embeddings do not work.
 pub trait Embedder: Send + Sync {
@@ -521,6 +525,7 @@ impl MemoryStore for SqliteStore {
         owner: &AgentIdentity,
         query: &str,
         limit: usize,
+        how: Match,
     ) -> StoreResult<Vec<MemoryEntry>> {
         let by_words: Vec<String> = match any_word(query) {
             None => Vec::new(),
@@ -541,6 +546,8 @@ impl MemoryStore for SqliteStore {
         };
         // A failure of the vectors leaves the ranks of the words (MEM-FR-YZAK).
         let near = self.nearest(owner, query, false).unwrap_or_default();
+        let sure: Vec<String> =
+            near.iter().take_while(|(_, near)| *near >= SURE).map(|n| n.0.clone()).collect();
         let near: Vec<String> = near
             .into_iter()
             .take(50)
@@ -548,8 +555,16 @@ impl MemoryStore for SqliteStore {
             .map(|n| n.0)
             .collect();
         let ids: Vec<String> =
-            rrf::fuse(&by_words, &near).into_iter().take(limit).map(|f| f.chunk_id).collect();
-        self.entries_by_id(owner, &ids)
+            rrf::fuse(&by_words, &near).into_iter().map(|f| f.chunk_id).collect();
+        let mut found = self.entries_by_id(owner, &ids)?;
+        if how == Match::Sure {
+            // MEM-FR-DUSQ.
+            let active = self.list(owner, Some(Status::Active))?;
+            let about = text::About::new(query, active.iter().map(|e| (&*e.title, &*e.body)));
+            found.retain(|e| sure.contains(&e.id) || about.holds(&e.title, &e.body));
+        }
+        found.truncate(limit);
+        Ok(found)
     }
 
     fn similar(

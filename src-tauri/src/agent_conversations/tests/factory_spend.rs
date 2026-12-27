@@ -93,6 +93,11 @@ fn a_factory_turn_records_its_usage_as_discussion_spend() {
     let project_spend = crate::factory::spend::model::spend_of(&records, &scope, &[]);
     assert_eq!((project_spend.tokens.input, project_spend.tokens.output), (120, 30));
     assert!(!h.root().is_dir(crate::statistics::STATISTICS_REL), "no draft statistics");
+    // CMS-FR-HBDL: the answer keeps the tokens of its turn, and the question has none.
+    let held = crate::comments::locate_discussion_of(&h.root(), &thread.target, &thread.id);
+    let usage: Vec<_> = held.unwrap().comments.into_iter().map(|c| c.facts.usage).collect();
+    let told = crate::comments::AnswerUsage { input: 120, cached_input: 0, output: 30 };
+    assert_eq!(usage, [None, Some(told)]);
 }
 
 // FDS-FR-KBFS, SPL-FR-MKSC: where the provider reports the cost of the call,

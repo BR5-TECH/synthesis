@@ -2,6 +2,7 @@
 //! adapter does with its file.
 
 mod owner;
+mod recall_set;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
@@ -343,7 +344,7 @@ fn a_turn_gets_the_preferences_first_and_the_project_entries_that_match() {
     }
     let fair = w.add("Fair", "The fair is in May.");
     w.pass(1);
-    let (given, error) = w.memory.recall_for_turn("Is the importer ready?", "the Map");
+    let (given, error) = w.memory.recall_for_turn("Is the importer ready?");
     assert_eq!(error, None);
     let kinds: Vec<Kind> = given.author.iter().map(|r| r.entry.kind).collect();
     assert_eq!(kinds[..2], [Kind::Preference, Kind::Preference]);
@@ -352,8 +353,26 @@ fn a_turn_gets_the_preferences_first_and_the_project_entries_that_match() {
     assert!(given.author.iter().map(size).sum::<usize>() <= 4_000);
     assert_eq!(given.project.len(), 8);
     assert!(given.project.iter().all(|r| r.entry.title.starts_with("Importer")));
+    assert_eq!(given.left_out, 1);
+    // MEM-FR-DFCS: a recall alone is no use, and an id that names none changes nothing.
     let used = |id: &str| w.project.get(&me(), id).unwrap().unwrap().used_at;
-    assert!(used(&given.project[0].entry.id) > used(&fair.id));
+    let first = given.project[0].entry.id.clone();
+    assert_eq!(used(&first), used(&fair.id));
+    w.memory.mark_used(&[first.clone(), "gone".into()]).unwrap();
+    assert!(used(&first) > used(&fair.id));
+    // MEM-FR-HHEY: a pin stands before a preference.
+    let laptop = given
+        .author
+        .iter()
+        .chain(&w.memory.list(Scope::Author, None, None).unwrap())
+        .find(|r| r.entry.title == "Laptop")
+        .unwrap()
+        .entry
+        .id
+        .clone();
+    w.memory.pin(&laptop, true).unwrap();
+    let (given, _) = w.memory.recall_for_turn("Is the importer ready?");
+    assert_eq!(given.author[0].entry.title, "Laptop");
 }
 
 // MEM-FR-BMYZ, MEM-FR-HDVS.
@@ -439,7 +458,7 @@ fn a_turn_that_may_not_write_and_a_memory_that_is_off_change_nothing() {
     }
     assert_eq!(w.active(), ["Editor"]);
     assert_eq!(off.recall("editor", None), Ok(Found::default()));
-    assert_eq!(off.recall_for_turn("editor", ""), (TurnMemory::default(), None));
+    assert_eq!(off.recall_for_turn("editor"), (TurnMemory::default(), None));
     assert_eq!(off.recent_work("d"), Ok(Vec::new()));
     assert_eq!(off.list(Scope::Author, None, None), Ok(Vec::new()));
 }
@@ -460,7 +479,7 @@ fn a_store_that_is_not_available_leaves_the_other_scope() {
             writes: Arc::default(),
         },
     );
-    let (given, error) = broken.recall_for_turn("Which editor?", "");
+    let (given, error) = broken.recall_for_turn("Which editor?");
     assert_eq!((given.author.len(), given.project.len()), (0, 1));
     assert_eq!(error.unwrap().code(), "memory_unavailable");
     assert_eq!(broken.recall("editor", None).unwrap().entries.len(), 1);
@@ -663,9 +682,11 @@ fn vectors_find_what_words_do_not_and_their_failure_leaves_the_words() {
         store.apply(&someone_else(), &batch).unwrap();
         let ids = |found: Vec<MemoryEntry>| found.into_iter().map(|e| e.id).collect::<Vec<_>>();
         let expected: &[&str] = if works { &["pay"] } else { &[] };
-        assert_eq!(ids(store.search(&me(), "billing", 1).unwrap()), expected);
+        assert_eq!(ids(store.search(&me(), "billing", 1, Match::Any).unwrap()), expected);
+        // MEM-FR-DUSQ: a near meaning is a sure match with no word in common.
+        assert_eq!(ids(store.search(&me(), "billing", 5, Match::Sure).unwrap()), expected);
         assert_eq!(ids(store.similar(&me(), "Billing", "Adyen.", 5).unwrap()), expected);
-        assert_eq!(ids(store.search(&me(), "release", 5).unwrap())[0], "day");
+        assert_eq!(ids(store.search(&me(), "release", 5, Match::Any).unwrap())[0], "day");
     }
 }
 
@@ -739,7 +760,7 @@ fn a_recall_keeps_its_limits() {
         let draft = draft(Kind::Fact, &format!("Mine{i}"), &format!("importer {i}{i}{i}"));
         w.memory.remember(Scope::Author, draft, &[], &[], &agent()).unwrap();
     }
-    let (given, _) = w.memory.recall_for_turn("importer", "");
+    let (given, _) = w.memory.recall_for_turn("importer");
     assert_eq!(given.project.len(), 6, "990 characters and a title, up to 6,000");
     let found = w.memory.recall("importer", None).unwrap().entries;
     let scopes = |scope| found.iter().filter(|r| r.entry.scope == scope).count();

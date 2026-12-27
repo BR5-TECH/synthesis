@@ -59,10 +59,14 @@ What an agent remembers. Each discussion is a thread of its own, so an agent tha
 27. **MEM-FR-PIPK** `confirm(id)` sets the last confirmation of an active entry and takes the present fingerprint of its sources, so the mark goes. A source that is gone is removed from the entry.
 
 ### Recall
-28. **MEM-FR-HHEY** `recall_for_turn(comment, subject)` returns the active `author` entries, preferences first, up to 4,000 characters, and at most 8 active `project` entries that match the comment and the subject, up to 6,000 characters. An entry is given whole or not at all.
+28. **MEM-FR-HHEY** `recall_for_turn(question)` returns the active `author` entries, first the ones with a pin and then the preferences, up to 4,000 characters, and at most 8 active `project` entries that match the question, up to 6,000 characters. An entry is given whole or not at all.
+28. **MEM-FR-HFNG** The question of a turn holds the comment, the subject of the discussion, the title and the wait of its current topic (per `TPL-conversation-topics.md`), and the last two comments of the author before it. The Dashboard conversation gives no subject. A turn that a speech registered gives the words that it has.
+    - *Why:* a short comment such as "OK, do it" names nothing, and its subject stands in the words before it.
+28. **MEM-FR-DUSQ** A `project` entry matches a question where its meaning is near, or where both hold two words that say something, or one such word. One word is enough where at most two entries hold it, or where no other word of the question is in an entry. An entry with no such match is not given to a turn. The tool `recall` also gives weaker matches, best first.
+28. **MEM-FR-RTAC** Where `author` entries do not fit, the memory of the turn gives the count of the ones that were left out.
 29. **MEM-FR-YULJ** A recall that fails gives an empty memory, and the turn continues. One `WARN` record names the failure.
 30. **MEM-FR-PLMB** `recall(query, scope)` returns the best active entries and the best episodes for a query, at most 10 of each, with the discussion id of each one.
-31. **MEM-FR-DFCS** Each entry that a recall gives to a turn gets a new last use.
+31. **MEM-FR-DFCS** An entry gets a new last use when a delivered answer names it (per `TPL-conversation-topics.md` TPL-FR-PIQL). A recall alone changes no last use.
 
 ### Episodes
 32. **MEM-FR-HDVS** When a turn of an agent with a memory delivers a comment, the module stores one **episode**: the discussion, the subject, the agent, the instant, the first 300 characters of the comment that started the turn, and the spoken part of the answer. It makes no model call for this.
@@ -102,7 +106,8 @@ What an agent remembers. Each discussion is a thread of its own, so an agent tha
 
 ```
 AgentMemory of one owner {            // driving port
-  recall_for_turn(comment, subject) -> { author: Recalled[], project: Recalled[] }
+  recall_for_turn(question)         -> { author: Recalled[], project: Recalled[], left_out }
+  mark_used(ids)                    -> ()
   recall(query, scope?)             -> { entries: Recalled[], episodes: Episode[] }
   recent_work(discussion_id)        -> Episode[]
   remember(draft, writer)           -> Remembered | similar_exists
@@ -118,7 +123,7 @@ AgentMemory of one owner {            // driving port
 MemoryStore {                         // driven port
   apply(owner, changes)             // one transaction; writes the events too
   get(owner, id), list(owner, filter)
-  search(owner, query, limit)       // best first
+  search(owner, query, limit, match)  // best first; match: "any" | "sure"
   search_episodes(owner, query, limit), recent_episodes(owner, limit)
   mark_used(owner, ids, at)
   owners()                          // identity[]
@@ -171,5 +176,6 @@ Errors are typed: `memory_invalid`, `memory_secret`, `memory_not_found`, `memory
 
 ## Non-functional requirements
 - A recall for a turn takes no time that the author sees, and it uses no network.
+- One fixed set of conversations tests the recall: for each question, the entries that must come and the entries that must not. A change of the ranking runs it on each adapter.
 - The rules of the core are tested against the `in_memory` adapter, with no file.
 - A new store is one adapter and its registration. No other module changes.

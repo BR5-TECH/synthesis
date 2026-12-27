@@ -148,6 +148,7 @@ pub fn append_agent_answer_with(
         by,
         at,
     };
+    let facts = turn_marks::answer_facts(thread_id, by, &read);
     crate::conversation::labels::with_label(root, labelled, read, |topic_id| {
         append_as_scoped(
             root,
@@ -166,6 +167,7 @@ pub fn append_agent_answer_with(
                     spoken_original: None,
                     tool_calls,
                     topic_id,
+                    facts,
                 },
             )],
         )

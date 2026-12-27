@@ -20,6 +20,8 @@ pub const MAX_TITLE_CHARS: usize = 80;
 pub const MAX_LINE_CHARS: usize = 200;
 /// TPL-FR-KSGE: how many other topics one tag settles.
 const MAX_SETTLES: usize = 5;
+/// TPL-FR-SFUZ.
+const MAX_USED: usize = 10;
 
 /// TPL-FR-PIQL: what one valid tag says.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,6 +34,8 @@ pub struct TopicTag {
     pub raised_for: Option<String>,
     /// TPL-FR-KSGE: the other topics that the author decided, by id, each with its outcome.
     pub settles: Vec<(String, String)>,
+    /// TPL-FR-SFUZ: the memory entries that the answer rests on.
+    pub used: Vec<String>,
 }
 
 /// TPL-FR-ZJQX: why a tag gives no label. The name of the fault is all that a log
@@ -90,6 +94,8 @@ struct Written {
     /// Any JSON, so that a wrong value costs the label nothing.
     #[serde(default)]
     settles: serde_json::Value,
+    #[serde(default)]
+    used: serde_json::Value,
 }
 
 /// TPL-FR-KSGE: the entries that hold an id and an outcome. Another one is left out.
@@ -105,6 +111,18 @@ fn read_settles(written: &serde_json::Value) -> Vec<(String, String)> {
         .filter(|(id, outcome)| !id.is_empty() && !outcome.is_empty())
         .take(MAX_SETTLES)
         .collect()
+}
+
+/// TPL-FR-SFUZ: the ids, each one time.
+fn read_used(written: &serde_json::Value) -> Vec<String> {
+    let mut used: Vec<String> = Vec::new();
+    for id in written.as_array().into_iter().flatten().filter_map(|id| id.as_str()) {
+        let id = one_line(id, MAX_TITLE_CHARS);
+        if !id.is_empty() && !used.contains(&id) && used.len() < MAX_USED {
+            used.push(id);
+        }
+    }
+    used
 }
 
 /// `text` on one line, cut at `most` characters.
@@ -141,6 +159,7 @@ fn read_tag(inner: &str) -> TopicRead {
         outcome: line(written.outcome, MAX_LINE_CHARS),
         raised_for: line(written.raised_for, MAX_LINE_CHARS),
         settles: read_settles(&written.settles),
+        used: read_used(&written.used),
     })
 }
 
@@ -211,6 +230,7 @@ mod tests {
             outcome: None,
             raised_for: None,
             settles: Vec::new(),
+            used: Vec::new(),
         })
     }
 
@@ -309,5 +329,24 @@ mod tests {
         let pair = |id: &str, outcome: &str| (id.to_string(), outcome.to_string());
         assert_eq!(settles(two), [pair("tp-1", "The buyer"), pair("tp-3", "No")]);
         assert!(settles("\"tp-1\"").is_empty());
+    }
+
+    // TPL-FR-SFUZ: the ids of `used`, each one time and at most ten. Another value is no
+    // fault of the tag.
+    #[test]
+    fn the_used_entries_are_read_from_the_tag() {
+        let used = |value: &str| {
+            let body = format!(
+                "Yes.<topic>{{\"title\":\"A\",\"state\":\"open\",\"used\":{value}}}</topic>"
+            );
+            match take_topic_tag(&body).read {
+                TopicRead::Tag(tag) => tag.used,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(used(r#"["m1", " m2 ", "m1", 3, ""]"#), ["m1", "m2"]);
+        assert!(used(r#""m1""#).is_empty() && used("null").is_empty());
+        let many: Vec<String> = (0..15).map(|at| format!("m{at}")).collect();
+        assert_eq!(used(&serde_json::to_string(&many).unwrap()).len(), 10);
     }
 }

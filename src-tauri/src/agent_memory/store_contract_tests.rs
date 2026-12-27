@@ -151,17 +151,23 @@ fn a_search_gives_the_active_entries_that_match_best_first(f: Fixture) {
             gone,
         ],
     );
-    let found = f.store.search(&me(), "Which provider do payments use in a region?", 10).unwrap();
+    let found = f
+        .store
+        .search(&me(), "Which provider do payments use in a region?", 10, Match::Any)
+        .unwrap();
     assert_eq!(ids(&found), ["pay", "region"]);
-    assert_eq!(ids(&f.store.search(&me(), "payments in a region", 1).unwrap()), ["pay"]);
-    assert_eq!(ids(&f.store.search(&me(), "released", 10).unwrap()), ["release"]);
+    assert_eq!(
+        ids(&f.store.search(&me(), "payments in a region", 1, Match::Any).unwrap()),
+        ["pay"]
+    );
+    assert_eq!(ids(&f.store.search(&me(), "released", 10, Match::Any).unwrap()), ["release"]);
     for nothing in ["weather", "", "the and for", "\" OR * NEAR(", "title:"] {
-        assert!(f.store.search(&me(), nothing, 10).unwrap().is_empty(), "{nothing:?}");
+        assert!(f.store.search(&me(), nothing, 10, Match::Any).unwrap().is_empty(), "{nothing:?}");
     }
     // An entry with a new text is found by that text alone.
     put(&*f.store, &[entry("release", "Release day", "Deploys go out on Friday.")]);
-    assert!(f.store.search(&me(), "tuesday", 10).unwrap().is_empty());
-    assert_eq!(ids(&f.store.search(&me(), "friday deploys", 10).unwrap()), ["release"]);
+    assert!(f.store.search(&me(), "tuesday", 10, Match::Any).unwrap().is_empty());
+    assert_eq!(ids(&f.store.search(&me(), "friday deploys", 10, Match::Any).unwrap()), ["release"]);
 }
 
 // MEM-FR-BMZB.
@@ -194,7 +200,7 @@ fn an_erase_takes_the_text_out_of_everything(f: Fixture) {
         .apply(&me(), &Batch { writes: vec![Write::Erase("a".into())], events: Vec::new() })
         .unwrap();
     assert_eq!(f.store.get(&me(), "a").unwrap(), None);
-    assert!(f.store.search(&me(), "holiday august", 10).unwrap().is_empty());
+    assert!(f.store.search(&me(), "holiday august", 10, Match::Any).unwrap().is_empty());
     let bare = f.store.event(&me(), "e1").unwrap().expect("the event stays");
     assert_eq!((bare.title.as_str(), bare.before), ("", None));
     assert_eq!(f.store.event(&me(), "e2").unwrap().unwrap().before, Some(other));
@@ -285,10 +291,10 @@ fn all_of(store: &dyn MemoryStore, owner: &AgentIdentity) -> Vec<String> {
     for found in [
         store.list(owner, None).unwrap(),
         store.list(owner, Some(Status::Active)).unwrap(),
-        store.search(owner, "payment provider", 10).unwrap(),
+        store.search(owner, "payment provider", 10, Match::Any).unwrap(),
         store.similar(owner, "Payment provider", "x", 10).unwrap(),
         // A record of another owner takes no place in a short answer.
-        store.search(owner, "payment provider", 1).unwrap(),
+        store.search(owner, "payment provider", 1, Match::Any).unwrap(),
         store.similar(owner, "Payment provider", "x", 1).unwrap(),
     ] {
         out.push(found.iter().map(|e| e.id.as_str()).collect::<Vec<_>>().join(" "));

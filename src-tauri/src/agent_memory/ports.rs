@@ -40,6 +40,15 @@ pub enum EventsOf<'a> {
     Discussion(&'a str),
 }
 
+/// MEM-FR-DUSQ: how well an entry must match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Match {
+    /// Each entry that has something to do with the query.
+    Any,
+    /// Only an entry that is about the query.
+    Sure,
+}
+
 /// MEM-FR-XSQR: keeps the entries, the episodes, and the events of one scope,
 /// and searches them. How it ranks is its own affair.
 ///
@@ -66,6 +75,7 @@ pub trait MemoryStore: Send + Sync {
         owner: &AgentIdentity,
         query: &str,
         limit: usize,
+        how: Match,
     ) -> StoreResult<Vec<MemoryEntry>>;
     /// MEM-FR-BMZB: the active entries about the same subject as this text.
     fn similar(

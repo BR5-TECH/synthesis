@@ -371,6 +371,7 @@ pub fn open_factory_thread_in(
                 spoken_original: spoken_original.filter(|t| !t.trim().is_empty()),
                 tool_calls: Vec::new(),
                 topic_id: None,
+                facts: Default::default(),
             },
         ),
     ];

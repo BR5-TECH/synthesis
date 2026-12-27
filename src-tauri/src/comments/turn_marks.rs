@@ -142,3 +142,45 @@ pub fn take_turn_topic(thread_id: &str, by: &Participant) -> TopicRead {
     let at = all.iter().position(|(thread, owner, _)| thread == thread_id && owner == agent);
     at.map(|at| all.remove(at).2).unwrap_or_default()
 }
+
+/// The tokens of each running turn: conversation, agent, turn, usage.
+static USAGE: Mutex<Vec<(String, String, String, AnswerUsage)>> = Mutex::new(Vec::new());
+
+fn usages() -> std::sync::MutexGuard<'static, Vec<(String, String, String, AnswerUsage)>> {
+    USAGE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// CMS-FR-HBDL: add the tokens of one call of the turn. The first call of a later turn of
+/// the same agent there takes the place of an earlier turn.
+pub fn add_turn_usage(thread_id: &str, author: &Participant, turn_id: &str, more: AnswerUsage) {
+    let Some(agent) = key_of(author) else { return };
+    let mut all = usages();
+    let held = all.iter().position(|(_, _, turn, _)| turn == turn_id).map(|at| all.remove(at).3);
+    let held = held.unwrap_or_default();
+    all.retain(|(thread, owner, _, _)| !(thread == thread_id && owner == agent));
+    let usage = AnswerUsage {
+        input: held.input + more.input,
+        cached_input: held.cached_input + more.cached_input,
+        output: held.output + more.output,
+    };
+    all.push((thread_id.to_string(), agent.to_string(), turn_id.to_string(), usage));
+}
+
+/// The end of the turn.
+pub fn clear_turn_usage(turn_id: &str) {
+    usages().retain(|(_, _, turn, _)| turn != turn_id);
+}
+
+/// CMS-FR-HBDL: the facts of the comment that `by` appends in `thread_id` now.
+pub(super) fn answer_facts(thread_id: &str, by: &Participant, read: &TopicRead) -> AnswerFacts {
+    let Some(agent) = key_of(by) else { return AnswerFacts::default() };
+    let used_memory = match read {
+        TopicRead::Tag(tag) if crate::conversation::labels::labels_comments(by) => tag.used.clone(),
+        _ => Vec::new(),
+    };
+    let usage = usages()
+        .iter()
+        .find(|(thread, owner, _, _)| thread == thread_id && owner == agent)
+        .map(|(_, _, _, usage)| *usage);
+    AnswerFacts { used_memory, usage }
+}

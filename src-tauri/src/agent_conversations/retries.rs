@@ -675,6 +675,15 @@ fn count_answered_call<R: tauri::Runtime>(
         plan.uncached_input_tokens.fetch_add(tokens.uncached, Ordering::SeqCst);
         plan.tokens_reported.store(true, Ordering::SeqCst);
     }
+    // CMS-FR-HBDL. A sub-agent answers in no comment, and an advisor counts for its own turn.
+    if let (Some(input), None) = (reply.prompt_tokens, &plan.sub_agent) {
+        let usage = comments::AnswerUsage {
+            input,
+            cached_input: reply.input_tokens.map_or(0, |tokens| tokens.cached),
+            output: reply.output_tokens.unwrap_or(0),
+        };
+        comments::add_turn_usage(plan.origin.discussion_id(), &plan.author, &plan.turn_id, usage);
+    }
     // CVL-FR-WQZD / AGC-FR-BVNT: the record this answered round reported leaves
     // the loop here, once per distinct record. A successful retry reports its
     // own record, which is a distinct reliable record of the same logical

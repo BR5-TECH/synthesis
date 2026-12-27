@@ -4,7 +4,7 @@
 
 use super::speech_turns::{end, gated, speak_to};
 use super::*;
-use crate::agent_memory::core::Writer;
+use crate::agent_memory::core::{Remembered, Writer};
 use crate::agent_memory::model::{Draft, Kind, Scope};
 use crate::agent_memory::{memory_identity, memory_of, MemoryHost, StoreChoice};
 use crate::comments::{FactorySurface, Stamp, ThreadRef};
@@ -75,6 +75,11 @@ fn turn(h: &Harness, thread: &Discussion) {
 }
 
 fn remember(h: &Harness, title: &str) {
+    keep(h, Scope::Author, title);
+}
+
+/// Save an entry, and give its id.
+fn keep(h: &Harness, scope: Scope, title: &str) -> String {
     let app = h.app.handle();
     let owner = memory_identity(app, agents::DEFAULT_AGENT_ID).expect("the owner");
     let draft = Draft {
@@ -84,9 +89,13 @@ fn remember(h: &Harness, title: &str) {
         sources: Vec::new(),
         expires_at: None,
     };
-    memory_of(app, &owner, Some(&OwnedRoots::new(h.root(), h.root())))
-        .remember(Scope::Author, draft, &[], &[], &Writer::author())
+    let saved = memory_of(app, &owner, Some(&OwnedRoots::new(h.root(), h.root())))
+        .remember(scope, draft, &[], &[], &Writer::author())
         .expect("saved");
+    match saved {
+        Remembered::Added(entry) => entry.id,
+        other => panic!("{other:?}"),
+    }
 }
 
 /// The prefix of the call `at`, as the record of CVL-FR-MOTF compares it.
@@ -261,4 +270,36 @@ fn an_event_turn_can_save_only_after_the_author_speaks_in_it() {
     let kept = memory.list(Scope::Author, None, None).expect("the entries");
     let titles: Vec<&str> = kept.iter().map(|r| r.entry.title.as_str()).collect();
     assert_eq!(titles, ["Said by the author"]);
+}
+
+// MEM-FR-HFNG, MEM-FR-DFCS, TPL-FR-SFUZ, CMS-FR-FIVN: a short comment recalls the entry
+// about the topic that it goes on with. The answer names the entry that it rests on,
+// which the comment keeps and which is the last use of the entry.
+#[test]
+fn a_short_comment_recalls_the_subject_that_it_goes_on_with() {
+    let (h, _author) = with_memory(Harness::scripted(Vec::new()).with_default_agent());
+    h.mount();
+    h.create_agent("arch", "");
+    let limit = keep(&h, Scope::Project, "The refund has a limit");
+    keep(&h, Scope::Project, "Green buttons");
+    let tagged = |text: &str, used: &str| {
+        let tag = format!(
+            r#"<topic>{{"title":"Refunds","state":"open","waits_for":"A limit","used":[{used}]}}</topic>"#
+        );
+        Ok(ScriptedReply::answer(format!("{text} <spoken>{text}</spoken> {tag}")))
+    };
+    h.seam.push(tagged("Sixty days?", ""));
+    h.seam.push(tagged("Done.", &format!("\"{limit}\"")));
+    let thread = floor_thread(&h, "Hello there.");
+    turn(&h, &thread);
+    turn(&h, &author_says(&h, &thread, "OK, do it"));
+
+    let requests = h.seam.requests();
+    let first = &requests[0].0.input;
+    assert!(!first.iter().any(|s| s.tag == "memory"), "nothing belongs to a greeting");
+    let given = section_of(&requests[1].0.input, "memory").body.clone();
+    assert!(given.contains(&limit) && !given.contains("Green"), "{given}");
+    let held = crate::comments::locate_discussion_of(&h.root(), &FLOOR, &thread.id).unwrap();
+    let used: Vec<_> = held.comments.iter().map(|c| c.facts.used_memory.clone()).collect();
+    assert_eq!(used, [vec![], vec![], vec![], vec![limit]]);
 }

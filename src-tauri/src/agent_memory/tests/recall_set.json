@@ -1,0 +1,29 @@
+{
+  "entries": [
+    { "id": "refund-limit", "title": "Refunds until 48 hours before the start", "body": "The author decided that a buyer gets the money back until 48 hours before the concert, because the seat can still be sold." },
+    { "id": "refund-card", "title": "Refund to the card of the payment", "body": "The money of a refund goes to the card that paid, and never to a voucher." },
+    { "id": "receipt-mail", "title": "Receipts as plain email", "body": "The buyer gets the receipt as plain email with no attachment. The author does not want PDF files." },
+    { "id": "seat-map", "title": "Seat map with two zoom levels", "body": "The map of the hall has two zoom levels. More levels confused the testers." },
+    { "id": "provider", "title": "Adyen takes the payments", "body": "The project uses Adyen, because Stripe does not work in two of the countries." },
+    { "id": "button", "title": "Buttons that pay are green", "body": "Each button that starts a payment is green, and each other button is grey." },
+    { "id": "release-day", "title": "Releases go out on Tuesday", "body": "A release goes out on Tuesday morning, so that the week is there for a correction." },
+    { "id": "test-database", "title": "A restart helps when the test database is not reachable", "body": "Two runs stopped because the test database was not reachable, and a restart helped both times." },
+    { "id": "one-screen", "title": "One screen in each change request", "body": "The author splits a change request that holds more than one screen." },
+    { "id": "importer", "title": "The importer reads CSV files alone", "body": "The venues send their halls as CSV. Excel files are converted by hand." },
+    { "id": "languages", "title": "Polish and English texts", "body": "Each text of the shop exists in Polish and in English." },
+    { "id": "hosting", "title": "The shop runs on Hetzner", "body": "The servers stand at Hetzner in Finland." }
+  ],
+  "questions": [
+    { "name": "a direct question", "comment": "Until when can a buyer get a refund?", "gives": ["refund-limit"], "not": ["seat-map", "hosting", "languages"] },
+    { "name": "a yes to the subject before it", "comment": "OK, do it", "topic": "Receipt by email", "gives": ["receipt-mail"], "not": ["seat-map", "hosting", "release-day", "one-screen"] },
+    { "name": "a yes with no subject", "comment": "Yes, please go on", "gives": [], "not": ["refund-limit", "receipt-mail", "button", "release-day", "one-screen", "hosting"] },
+    { "name": "a word of the comment before", "comment": "And how many should it have?", "before": ["Let us talk about the zoom of the hall map."], "gives": ["seat-map"], "not": ["hosting", "provider", "receipt-mail"] },
+    { "name": "one rare word", "comment": "Why not Stripe?", "gives": ["provider"], "not": ["button", "refund-card", "hosting"] },
+    { "name": "a failed run", "comment": "The run stopped again, the database was not reachable.", "gives": ["test-database"], "not": ["receipt-mail", "languages"] },
+    { "name": "the subject of a document", "comment": "What do you think?", "subject": "file specifications/IMP-importer.md", "gives": ["importer"], "not": ["hosting", "button", "release-day"] },
+    { "name": "a new change request", "comment": "Write the change request for the seat map.", "gives": ["one-screen", "seat-map"], "not": ["hosting", "languages", "release-day"] },
+    { "name": "one word that many entries hold", "comment": "The payment page needs a photo of the hall.", "gives": ["seat-map"], "not": ["provider", "refund-card", "button", "hosting"] },
+    { "name": "small talk", "comment": "Good morning! What is new today, and what should we look at first?", "gives": [], "not": ["refund-limit", "refund-card", "receipt-mail", "seat-map", "provider", "button", "release-day", "one-screen", "importer", "languages", "hosting"] },
+    { "name": "another subject", "comment": "Can we add a dark theme to the shop?", "gives": [], "not": ["refund-limit", "receipt-mail", "provider", "test-database", "importer"] }
+  ]
+}

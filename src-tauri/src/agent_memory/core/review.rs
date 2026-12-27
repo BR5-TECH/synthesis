@@ -125,7 +125,8 @@ impl AgentMemory {
         for scope in [Scope::Author, Scope::Project] {
             let Ok(store) = self.store(scope) else { continue };
             self.tidy(store);
-            let found = store.search(&self.owner, &said.join("\n"), MAX_REVIEW_RELATED / 2);
+            let found =
+                store.search(&self.owner, &said.join("\n"), MAX_REVIEW_RELATED / 2, Match::Any);
             related.extend(found.map_err(failed)?);
         }
         let changes = reviewer.review(comments, &related).map_err(failed)?;

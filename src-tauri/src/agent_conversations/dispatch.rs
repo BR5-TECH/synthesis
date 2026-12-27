@@ -487,7 +487,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     // AGC-FR-GSZL: the topics, before the memory.
     turn_memory::add_topics_section(roots, &origin, &agent, &mut input);
     // AGC-FR-WULS: what the agent knows from other discussions.
-    turn_memory::add_memory_sections(app, roots, &origin, &agent, &mut input);
+    turn_memory::add_memory_sections(app, roots, &origin, &agent, trigger.comment_id(), &mut input);
     // DLG-FR-DJSK, DLG-FR-TBQN: a delegating turn with another ready agent
     // reads who can take a task, and is attached the tool below.
     let delegates = attach_delegation(app, roots, project_key, &agent, &setup, &turn, &mut input);
@@ -927,6 +927,7 @@ pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnP
     clear_marks(&plan);
     comments::clear_turn_tool_source(&plan.turn_id);
     topic_reply::forget(&plan);
+    comments::clear_turn_usage(&plan.turn_id);
     // CVL-FR-SUIZ.
     log_card_left_changed(app, &turns, &plan, state);
     // AGC-FR-EFCL, MPR-FR-VGCX: a Map turn that delivered or asked replaces the

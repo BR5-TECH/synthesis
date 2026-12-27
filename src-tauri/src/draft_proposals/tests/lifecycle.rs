@@ -113,6 +113,7 @@ fn a_proposal_reaches_an_anchored_draft_thread_too() {
                     spoken_original: None,
                     tool_calls: Vec::new(),
                     topic_id: None,
+                    facts: Default::default(),
                 },
             ),
         ],

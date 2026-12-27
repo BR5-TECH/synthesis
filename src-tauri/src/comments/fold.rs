@@ -267,6 +267,7 @@ pub fn fold_events_for(target: FoldTarget<'_>, events: Vec<Event>) -> Vec<Discus
                         spoken_original,
                         tool_calls,
                         topic_id,
+                        facts,
                     } => {
                         let held = comment_ids.entry(event.thread_id.clone()).or_default();
                         if !held.insert(comment_id.clone()) {
@@ -283,6 +284,7 @@ pub fn fold_events_for(target: FoldTarget<'_>, events: Vec<Event>) -> Vec<Discus
                             tool_calls,
                             selection: None,
                             topic_id,
+                            facts,
                             created_at: event.at.clone(),
                         });
                     }

@@ -281,6 +281,7 @@ fn a_quote_that_resolves_to_nobody_keeps_its_excerpt_and_loses_only_the_handle()
         selection: None,
         tool_calls: Vec::new(),
         topic_id: None,
+        facts: Default::default(),
     };
     let rendered = comment_text(&orphaned, &handles);
     assert!(
@@ -612,6 +613,7 @@ fn the_draft_builder_names_attachments_on_the_same_terms() {
                 spoken_original: None,
                 tool_calls: Vec::new(),
                 topic_id: None,
+                facts: Default::default(),
             },
         )],
     )

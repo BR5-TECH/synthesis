@@ -130,9 +130,14 @@ impl MemoryStore for InMemoryStore {
         owner: &AgentIdentity,
         query: &str,
         limit: usize,
+        how: Match,
     ) -> StoreResult<Vec<MemoryEntry>> {
         let active = self.list(owner, Some(Status::Active))?;
         let mut found = ranked(&active, query, |e| format!("{} {}", e.title, e.body));
+        if how == Match::Sure {
+            let about = text::About::new(query, active.iter().map(|e| (&*e.title, &*e.body)));
+            found.retain(|e| about.holds(&e.title, &e.body));
+        }
         found.truncate(limit);
         Ok(found)
     }

@@ -120,6 +120,7 @@ pub fn open_map_discussion_in(
                     spoken_original: spoken_original.filter(|t| !t.trim().is_empty()),
                     tool_calls: Vec::new(),
                     topic_id: None,
+                    facts: Default::default(),
                 },
             ),
         ],
@@ -181,6 +182,7 @@ pub fn append_map_proposal_comment(
         by,
         at,
     };
+    let facts = turn_marks::answer_facts(thread_id, by, &read);
     crate::conversation::labels::with_label(root, labelled, read, |topic_id| {
         append_as_scoped(
             root,
@@ -203,6 +205,7 @@ pub fn append_map_proposal_comment(
                         thread_id, by,
                     )),
                     topic_id,
+                    facts,
                 },
             )],
         )

@@ -86,6 +86,25 @@ pub enum RetireReason {
 pub struct TurnMemory {
     pub author: Vec<Recalled>,
     pub project: Vec<Recalled>,
+    /// MEM-FR-RTAC: how many author entries did not fit.
+    pub left_out: usize,
+}
+
+/// MEM-FR-HFNG: what a turn asks its memory.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Question<'a> {
+    pub comment: &'a str,
+    pub subject: &'a str,
+    /// The title and the wait of the current topic.
+    pub topic: &'a str,
+    /// The last comments of the author before this one.
+    pub before: &'a [String],
+}
+
+impl<'a> From<&'a str> for Question<'a> {
+    fn from(comment: &'a str) -> Self {
+        Question { comment, ..Question::default() }
+    }
 }
 
 /// MEM-FR-BMYZ, MEM-FR-HYEC: the turn that asks for the recent work.
@@ -311,43 +330,49 @@ impl AgentMemory {
         out
     }
 
-    /// MEM-FR-DFCS. What was read stays read where this fails.
-    fn mark_used(&self, store: &Arc<dyn MemoryStore>, given: &[Recalled]) {
-        let ids: Vec<String> = given.iter().map(|r| r.entry.id.clone()).collect();
-        if !ids.is_empty() {
-            let _ = store.mark_used(&self.owner, &ids, &self.now());
+    /// MEM-FR-DFCS: the entries that a delivered answer rests on. An id that names none
+    /// changes nothing.
+    pub fn mark_used(&self, ids: &[String]) -> MemoryResult<()> {
+        if !self.is_on() || ids.is_empty() {
+            return Ok(());
         }
+        let now = self.now();
+        for scope in [Scope::Author, Scope::Project] {
+            if let Ok(store) = self.store(scope) {
+                store.mark_used(&self.owner, ids, &now).map_err(failed)?;
+            }
+        }
+        Ok(())
     }
 
     /// MEM-FR-HHEY. A scope that can not be read is empty; the caller logs the
     /// first error (MEM-FR-YULJ).
-    pub fn recall_for_turn(
+    pub fn recall_for_turn<'a>(
         &self,
-        comment: &str,
-        subject: &str,
+        question: impl Into<Question<'a>>,
     ) -> (TurnMemory, Option<MemoryError>) {
+        let Question { comment, subject, topic, before } = question.into();
         if !self.is_on() {
             return (TurnMemory::default(), None);
         }
         let author = self.store(Scope::Author).and_then(|store| {
             self.tidy(store);
             let mut entries = store.list(&self.owner, Some(Status::Active)).map_err(failed)?;
-            entries.sort_by_key(|e| (e.kind != Kind::Preference, !e.pinned));
+            entries.sort_by_key(|e| (!e.pinned, e.kind != Kind::Preference));
+            let count = entries.len();
             let given = self.fitting(entries, AUTHOR_CHARS, usize::MAX);
-            self.mark_used(store, &given);
-            Ok(given)
+            Ok((count - given.len(), given))
         });
         let project = self.store(Scope::Project).and_then(|store| {
             self.tidy(store);
-            let query = format!("{comment}\n{subject}");
-            let entries = store.search(&self.owner, &query, 2 * PROJECT_ENTRIES).map_err(failed)?;
-            let given = self.fitting(entries, PROJECT_CHARS, PROJECT_ENTRIES);
-            self.mark_used(store, &given);
-            Ok(given)
+            let query = format!("{comment}\n{subject}\n{topic}\n{}", before.join("\n"));
+            let limit = 2 * PROJECT_ENTRIES;
+            let entries = store.search(&self.owner, &query, limit, Match::Sure).map_err(failed)?;
+            Ok(self.fitting(entries, PROJECT_CHARS, PROJECT_ENTRIES))
         });
         let error = author.as_ref().err().or(project.as_ref().err()).cloned();
-        let memory =
-            TurnMemory { author: author.unwrap_or_default(), project: project.unwrap_or_default() };
+        let (left_out, author) = author.unwrap_or_default();
+        let memory = TurnMemory { author, project: project.unwrap_or_default(), left_out };
         (memory, error)
     }
 
@@ -367,9 +392,9 @@ impl AgentMemory {
         for scope in scopes {
             let read = self.store(*scope).and_then(|store| {
                 self.tidy(store);
-                let entries = store.search(&self.owner, query, MAX_RECALLED).map_err(failed)?;
+                let entries =
+                    store.search(&self.owner, query, MAX_RECALLED, Match::Any).map_err(failed)?;
                 let given: Vec<_> = entries.into_iter().map(|e| self.recalled(e)).collect();
-                self.mark_used(store, &given);
                 if *scope == Scope::Project {
                     found.episodes =
                         store.search_episodes(&self.owner, query, MAX_RECALLED).map_err(failed)?;

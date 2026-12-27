@@ -55,7 +55,7 @@ fn two_agents_on_one_store_know_nothing_of_each_other() {
     let other = add(&theirs, "Payments use Adyen.");
     let Remembered::Added(other) = other else { panic!("no similar entry: {other:?}") };
     let recalled = |memory: &AgentMemory| {
-        let (turn, _) = memory.recall_for_turn("Which payment provider?", "");
+        let (turn, _) = memory.recall_for_turn("Which payment provider?");
         turn.project.into_iter().map(|r| r.entry.id).collect::<Vec<_>>()
     };
     assert_eq!((recalled(&mine), recalled(&theirs)), (vec![own.id.clone()], vec![other.id]));
@@ -138,7 +138,7 @@ fn a_file_with_no_owners_goes_to_the_default_agent() {
     assert!(!store.claim_default(&me()).unwrap(), "the claim stays");
     assert_eq!(store.owners().unwrap(), [me()]);
     assert_eq!(store.review_mark(&me(), "d1").unwrap().as_deref(), Some("7"));
-    assert_eq!(store.search(&me(), "adyen", 5).unwrap().len(), 1);
+    assert_eq!(store.search(&me(), "adyen", 5, Match::Any).unwrap().len(), 1);
     let agents = |found: Vec<Episode>| found.into_iter().map(|e| e.agent).collect::<Vec<_>>();
     assert_eq!(agents(store.recent_episodes(&me(), 9).unwrap()), ["Gerald"]);
     assert_eq!(agents(store.search_episodes(&me(), "adyen", 9).unwrap()), ["Gerald"]);

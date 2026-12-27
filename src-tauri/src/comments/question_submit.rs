@@ -226,6 +226,7 @@ fn submission_events(
                 tool_calls,
                 // TPL-FR-WSFI: the topic that the set got when it was recorded.
                 topic_id: set.topic_id.clone(),
+                facts: Default::default(),
             },
         ));
         events.push((
@@ -241,6 +242,7 @@ fn submission_events(
                 spoken_original: None,
                 tool_calls: Vec::new(),
                 topic_id: None,
+                facts: Default::default(),
             },
         ));
     }

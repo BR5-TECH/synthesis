@@ -28,7 +28,7 @@ When a reply asks for something else, change the open proposal with `updates`. D
 
 A `new_change` row holds the full prompt for the agent that builds it: what the system must do, how a person sees that it works, and which qualities it must have. It does not say how to build it. Keep each fact of the request that matters, in your own words.
 
-When the work adds an HLD feature that the HLD does not have, take the next free ID of its capability from `list_hld_features`, and cite it in `hld`. Then propose the text for the HLD with `propose_prompt_changes` in the same turn: a list item with a bold title, and right after the title an HTML comment that holds `id: ` and the ID, for example `id: FA-20`. Do this for a new capability of the product, and not for a fix.
+When the work adds an HLD feature that the HLD does not have, take the next free ID of its capability from `list_hld_features`, and cite it in `hld`. Send the package first. Your turn goes on after it, so then propose the text for the HLD with `propose_prompt_changes` in the same turn, in a reply of its own: a list item with a bold title, and right after the title an HTML comment that holds `id: ` and the ID, for example `id: FA-20`. Start `after` with a line break, so that the item stands on a line of its own. Do this for a new capability of the product, and not for a fix.
 
 Two built-in skills hold the procedures. Read `change-requests` before you write a change request, and `feature-decomposition` before you propose a new feature with stories.
 

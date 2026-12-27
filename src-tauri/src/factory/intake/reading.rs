@@ -207,7 +207,8 @@ fn messages_of(thread: Option<&Discussion>, source: &RequestSource) -> Vec<Messa
             author,
             author_kind,
             created_at: c.created_at.clone(),
-            text: c.body.chars().take(MAX_MESSAGE_CHARS).collect(),
+            // As a person reads it, with no part for the voice mode.
+            text: comments::visible_body(&c.body).trim().chars().take(MAX_MESSAGE_CHARS).collect(),
         }
     };
     newest.iter().map(view).collect()

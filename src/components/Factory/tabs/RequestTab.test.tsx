@@ -26,6 +26,7 @@ import { configureFactoryShell, factoryTabId, resetFactoryTabsForTest, type Fact
 import { clearQuestionSets } from "../../../state/questionSets";
 import { factoryState, item } from "../../../test/factoryFixtures";
 import type { IntakeRequest } from "../../../types";
+import { InPlaceReviewScope } from "../../MapPlanProposal";
 import { FactoryTabView } from "./FactoryTabView";
 
 let request: IntakeRequest | { refused: string };
@@ -110,7 +111,12 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const renderTab = () => render(<FactoryTabView target={TARGET} />);
+const renderTab = () =>
+  render(
+    <InPlaceReviewScope>
+      <FactoryTabView target={TARGET} />
+    </InPlaceReviewScope>,
+  );
 
 describe("the request tab", () => {
   it("RQT-FR-GJYX, RQT-FR-IMEU, RQT-FR-ZUXA: it names the sender and the state, takes the title, and reads again on a change", async () => {
@@ -173,5 +179,7 @@ describe("the request tab", () => {
     expect(calls("list_discussions")[0][1]).toEqual({ target: { kind: "factory", surface: "intake", subject: "r1" } });
     expect(column).toHaveTextContent("claude");
     expect(column).toHaveTextContent("External agent");
+    // The review sheet of a plan proposal, with its Go, shows over the request.
+    expect(within(screen.getByTestId("rqt-doc")).getByTestId("map-plan-announcement")).toBeInTheDocument();
   });
 });

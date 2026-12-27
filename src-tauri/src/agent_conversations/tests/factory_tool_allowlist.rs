@@ -70,12 +70,13 @@ const PAUSE: [&str; 7] = [
 const CARDS: [&str; 1] = ["show_decisions"];
 
 /// FDS-FR-OLLE: what a turn on a request from outside does not get.
-const WITHHELD_FROM_INTAKE: [&str; 5] = [
+const WITHHELD_FROM_INTAKE: [&str; 6] = [
     "ask_user_comment",
     "propose_queue_change",
     "propose_new_change",
     "report_task_coverage",
     "create_document",
+    "propose_diagram_changes",
 ];
 
 /// CVL-FR-PWEK: the document edits of each surface.

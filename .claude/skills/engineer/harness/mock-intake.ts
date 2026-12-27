@@ -139,7 +139,10 @@ function propose() {
   proposal.commentId = thread.comments[thread.comments.length - 1].id;
 }
 if (state === "waits_for_go" || state === "planned") propose();
-if (mode === "work") state = "planned";
+if (mode === "work") {
+  state = "planned";
+  proposal.rows.forEach((r: Item) => (r.state = "accepted"));
+}
 
 function fire() {
   queueMicrotask(() => {
@@ -241,8 +244,6 @@ export function intakeInvoke(cmd: string, a: Item): unknown {
     case "go_factory":
       if (a.scope?.kind !== "package" || a.scope.discussionId !== THREAD_ID) return NOT_HANDLED;
       state = "planned";
-      decisions.push({ id: "in-dec-2", at: now(), kind: "go", outcome: "done", subject: { kind: "item", ref: "t1", name: DEFECT }, words: `You gave the Go for ${DEFECT}`, inboxId: a.decidedAt?.inboxId ?? null, discussionId: a.decidedAt?.discussionId ?? null, commentId: null });
-      queueMicrotask(() => (window as any).__fireBusEvent?.("conversation-timeline-changed", {}));
       proposal.rows.forEach((r: Item) => (r.state = "accepted"));
       fire();
       queueMicrotask(() => (window as any).__fireBusEvent?.("map-plan-proposals-changed", { discussionId: THREAD_ID, proposal: structuredClone(proposal) }));

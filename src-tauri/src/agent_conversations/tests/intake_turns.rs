@@ -17,7 +17,7 @@ fn view(h: &Harness, id: &str) -> RequestView {
 
 // FIN-FR-LYWI, FIN-FR-DIMN, FDS-FR-KEHY, FDS-FR-FEAD: the request starts a turn of
 // the slot agent, whose question set ends it. The answers start the next turn,
-// and its end ends the work. A turn that the author cancels gives the cause.
+// and its end ends the work. A turn that fails gives its cause.
 #[test]
 fn a_request_goes_through_the_turns_of_the_slot_agent() {
     let h = plan_project(vec![
@@ -49,4 +49,74 @@ fn a_request_goes_through_the_turns_of_the_slot_agent() {
     reply(Reply::Message("Look again.".into()));
     let failed = view(&h, &id);
     assert_eq!((failed.state, failed.failure.as_deref()), (RequestState::Failed, Some("rejected")));
+}
+
+// CVL-FR-LQDW, FDS-FR-ZKHB, FDS-FR-VUAD: a request gets its package first. The
+// text of the HLD follows in the same turn, which then ends. An edit in the reply
+// of the package waits for a reply of its own.
+#[test]
+fn the_text_of_the_hld_follows_the_package() {
+    const PLAN: &str = crate::tools::propose_plan_changes::NAME;
+    const EDIT: &str = crate::tools::propose_prompt_changes::NAME;
+    let rationale = said("A new capability.");
+    let edit = serde_json::json!({
+        "path": "docs/HLD.md", "rationale": rationale,
+        "hunks": [{ "after": "\n- **Reports.** <!-- id: A-2 --> A report.\n", "after_text": "One alert." }],
+    });
+    let row = serde_json::json!({
+        "key": "f", "op": "create_issue", "title": "Reports", "body": "A report.", "type": "Feature",
+    });
+    let package = serde_json::json!({ "rationale": rationale, "rows": [row] });
+    let h = plan_project(vec![
+        Ok(ScriptedReply::calls(EDIT, edit.clone())),
+        Ok(ScriptedReply::calls(EDIT, edit.clone()).and_calls(PLAN, package)),
+        Ok(ScriptedReply::calls(EDIT, edit)),
+    ])
+    .with_default_agent();
+    let file = h.root().path().join("docs/HLD.md");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, "# Alerts\n\n- **Alert.** <!-- id: A-1 --> One alert.\n").unwrap();
+    let settings = crate::project_settings::factory_settings::FactorySettingsRecord {
+        hld_paths: Some(vec!["docs/HLD.md".into()]),
+        ..Default::default()
+    };
+    crate::project_settings::factory_settings::save_factory_settings_to(&h.root(), &settings)
+        .unwrap();
+    let source = RequestSource::ExternalAgent { connection_id: "c1".into(), name: "claude".into() };
+    let sent = ops::NewRequest { title: "Reports".into(), text: "R".into(), links: Vec::new() };
+    let id = ops::submit_impl(h.app.handle(), &LiveTurns, source, sent).expect("sent").request_id;
+    let view = view(&h, &id);
+
+    assert_eq!((view.state, view.proposed.len()), (RequestState::WaitsForGo, 1));
+    assert!(crate::prompt_proposals::pending_for(&h.root(), "docs/HLD.md").is_some());
+    let exchanges = h.seam.exchanges();
+    assert_eq!(exchanges.len(), 3, "the turn ends on the text of the HLD");
+    let told =
+        |n: usize, words: &str| tool_results(&exchanges[n]).iter().any(|r| r.contains(words));
+    assert!(told(1, "has no plan proposal yet"), "{:?}", tool_results(&exchanges[1]));
+    assert!(told(2, crate::agent_conversations::plan_card::PLAN_FIRST));
+}
+
+// CVL-FR-15, CVL-FR-WJKS, CVL-FR-LQDW: which call of a reply goes first.
+#[test]
+fn the_call_that_ends_the_turn_goes_first() {
+    use crate::tools::*;
+    let (plan, edit, ask, read) = (
+        propose_plan_changes::NAME,
+        propose_prompt_changes::NAME,
+        ask_discussion_questions::NAME,
+        plan_issue_read::READ_NAME,
+    );
+    for (tools, card, first) in [
+        (&[read, edit][..], false, Some(1)),
+        (&[edit, plan], false, None),
+        (&[plan, propose_diagram_changes::NAME], false, None),
+        (&[ask, plan], false, Some(0)),
+        (&[read, plan], false, None),
+        (&[ask, edit], true, Some(1)),
+        (&[ask], true, None),
+    ] {
+        let got = crate::agent_conversations::plan_card::ending_first(tools, card);
+        assert_eq!(got, first, "{tools:?} {card}");
+    }
 }

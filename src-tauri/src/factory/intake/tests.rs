@@ -704,9 +704,10 @@ fn a_view_holds_the_newest_messages() {
     }
     let messages = w.view(&id).messages;
     assert_eq!((messages.len(), messages[0].text.chars().count()), (10, 4_000));
-    w.say(&id, &octo(), "One more");
+    w.say(&id, &octo(), "One more <spoken>For the voice.</spoken>");
     let messages = w.view(&id).messages;
     assert_eq!((messages.len(), messages[0].text.as_str()), (10, "Message 0"));
+    assert_eq!(messages[9].text, "One more");
 }
 
 // FIN-FR-VEAF, FIN-FR-RPLJ, FIN-FR-IVAI: an author who rejects each row, or who

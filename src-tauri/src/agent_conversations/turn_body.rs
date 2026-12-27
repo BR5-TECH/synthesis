@@ -457,13 +457,12 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         // next model call carries it.
         let synthesis_needs_text = needs_synthesis_text(plan, &reply.text);
         // CVL-FR-WJKS: after the turn posted its plan card, a call that would
-        // end the turn is refused, and the loop goes on.
+        // end the turn is refused, and the loop goes on. CVL-FR-LQDW: an edit of
+        // a document is not.
         let card_posted = plan.plan_card.has_card();
-        let ending_first = if synthesis_needs_text || card_posted {
-            None
-        } else {
-            reply.tool_calls.iter().position(|call| ends_turn(&call.function.name))
-        };
+        let names: Vec<&str> = reply.tool_calls.iter().map(|c| c.function.name.as_str()).collect();
+        let ending_first =
+            plan_card::ending_first(&names, card_posted).filter(|_| !synthesis_needs_text);
         if let Some(index) = ending_first {
             // CVL-FR-33: a call abandoned by cancellation is reported finished
             // like any other, so the turn holds none of this round's calls
@@ -544,11 +543,15 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             // two contributions (AGC-FR-01). The model is told so rather than
             // left with an unanswered call. This is also what a reply asking for
             // one of each reaches, the first having been dispatched above.
-            let one_at_a_time = if card_posted && ends_turn(&call.function.name) {
+            let edits = plan_card::edits_document(&call.function.name);
+            let one_at_a_time = if card_posted && ends_turn(&call.function.name) && !edits {
                 Some(CARD_POSTED_ASK_IN_REPLY)
             } else if synthesis_needs_text && ends_turn(&call.function.name) {
                 // AGC-FR-WZUL: the call waits for the text of the Synthesis.
                 Some(SYNTHESIS_NEEDS_TEXT)
+            } else if edits && ending_first.is_none() {
+                // CVL-FR-LQDW: the plan proposal of this reply went first.
+                Some(PLAN_FIRST)
             } else if call.function.name == crate::tools::ask_user_comment::NAME {
                 Some(crate::tools::ask_user_comment::ONE_AT_A_TIME)
             } else if call.function.name == crate::tools::ask_discussion_questions::NAME {

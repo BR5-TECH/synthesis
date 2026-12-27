@@ -379,12 +379,13 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
 /// FDS-FR-OLLE: the tools that a turn on a request from outside does not get. A
 /// source outside the application must cause no write, and it sees a question
 /// only in a question set.
-pub(crate) const WITHHELD_FROM_INTAKE: [&str; 5] = [
+pub(crate) const WITHHELD_FROM_INTAKE: [&str; 6] = [
     crate::tools::ask_user_comment::NAME,
     crate::tools::factory_tools::PROPOSE_QUEUE_CHANGE,
     crate::tools::propose_new_draft::NAME,
     crate::tools::factory_tools::REPORT_TASK_COVERAGE,
     crate::tools::create_document::NAME,
+    crate::tools::propose_diagram_changes::NAME,
 ];
 
 /// Erase a `PortableTool` into the form the loop can dispatch by name.

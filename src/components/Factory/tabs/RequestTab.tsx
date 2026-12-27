@@ -18,6 +18,7 @@ import { DocumentMarkdown } from "../../DocumentViewer/DocumentMarkdown";
 import { Splitter, useDiscussionSplit } from "../../DraftDiscussion";
 import { SplitControls } from "../../DraftDiscussion/SplitControls";
 import { gridTemplate } from "../../DraftDiscussion/ratio";
+import { MapPlanReviewLayer } from "../../MapPlanProposal";
 import { nicknameOf } from "../../Editor/hld/useHldEditor";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
 import { useFactoryLoad } from "../useFactoryLoad";
@@ -91,81 +92,85 @@ export function RequestTab({ target }: { target: RequestTarget }) {
         style={{ gridTemplateColumns: split.view.hidden ? "1fr" : gridTemplate(split.view.ratio) }}
         data-discussion={split.view.hidden ? "hidden" : "shown"}
       >
-        <div className="rmp-tab__doc fac-rqt__doc" tabIndex={-1} data-testid="rqt-doc">
-          {request ? (
-            <article className="fac-rqt__page">
-              <h2 className="fac-rqt__title">{request.title}</h2>
-              <p className="fac-rqt__from">
-                <span>From {request.source.name}</span>
-                <time dateTime={request.createdAt}>{new Date(request.createdAt).toLocaleDateString()}</time>
-                <span className={`badge${tone ? ` badge--${tone}` : ""}`} data-testid="rqt-state">
-                  {stateWords(request, agent)}
-                </span>
-              </p>
-              <div className="doc fac-rqt__text">
-                <DocumentMarkdown text={request.text} />
+        <div className="rmp-tab__doc" data-testid="rqt-doc">
+          <div className="fac-rqt__doc" tabIndex={0} role="region" aria-label="Request">
+            {request ? (
+              <article className="fac-rqt__page">
+                <h2 className="fac-rqt__title">{request.title}</h2>
+                <p className="fac-rqt__from">
+                  <span>From {request.source.name}</span>
+                  <time dateTime={request.createdAt}>{new Date(request.createdAt).toLocaleDateString()}</time>
+                  <span className={`badge${tone ? ` badge--${tone}` : ""}`} data-testid="rqt-state">
+                    {stateWords(request, agent)}
+                  </span>
+                </p>
+                <div className="doc fac-rqt__text">
+                  <DocumentMarkdown text={request.text} />
+                </div>
+                {request.links.length > 0 && (
+                  <section className="fac-rqt__part" aria-labelledby="rqt-links">
+                    <h3 id="rqt-links" className="fac-rqt__heading">
+                      Links
+                    </h3>
+                    <ul className="fac-rqt__list">
+                      {request.links.map((link) => (
+                        <li key={link}>
+                          {isAddress(link) ? (
+                            <button type="button" className="dash-link" onClick={() => open(link)}>
+                              {link}
+                            </button>
+                          ) : (
+                            link
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {request.work.length > 0 && (
+                  <section className="fac-rqt__part" aria-labelledby="rqt-work">
+                    <h3 id="rqt-work" className="fac-rqt__heading">
+                      Work
+                    </h3>
+                    <ul className="fac-rqt__list" data-testid="rqt-work">
+                      {request.work.map((work) => (
+                        <li key={work.id} className="fac-rqt__row">
+                          <span className="fac-rqt__kind">{WORK_KIND[work.kind]}</span>
+                          {/* A change request with no task has no tab of its own. */}
+                          {work.status === "no_task" ? (
+                            <span>{work.title}</span>
+                          ) : (
+                            <button type="button" className="dash-link" onClick={() => openWork(work)}>
+                              {work.title}
+                            </button>
+                          )}
+                          <span className="fac-rqt__status">{workWords(work, itemOf(work.id), labelOf)}</span>
+                          {work.pullRequest && (
+                            <button type="button" className="dash-link" onClick={() => open(work.pullRequest!.url)}>
+                              {pullRequestWords(work.pullRequest)}
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </article>
+            ) : (
+              <div className="fac-rqt__page">
+                <p className="rmp-note" role={read.error ? "alert" : undefined}>
+                  {read.data === "unknown" ? UNKNOWN : (read.error ?? "Reading the request…")}
+                </p>
+                {read.error && (
+                  <button type="button" className="btn btn--default btn--sm" onClick={read.refresh}>
+                    Try again
+                  </button>
+                )}
               </div>
-              {request.links.length > 0 && (
-                <section className="fac-rqt__part" aria-labelledby="rqt-links">
-                  <h3 id="rqt-links" className="fac-rqt__heading">
-                    Links
-                  </h3>
-                  <ul className="fac-rqt__list">
-                    {request.links.map((link) => (
-                      <li key={link}>
-                        {isAddress(link) ? (
-                          <button type="button" className="dash-link" onClick={() => open(link)}>
-                            {link}
-                          </button>
-                        ) : (
-                          link
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              {request.work.length > 0 && (
-                <section className="fac-rqt__part" aria-labelledby="rqt-work">
-                  <h3 id="rqt-work" className="fac-rqt__heading">
-                    Work
-                  </h3>
-                  <ul className="fac-rqt__list" data-testid="rqt-work">
-                    {request.work.map((work) => (
-                      <li key={work.id} className="fac-rqt__row">
-                        <span className="fac-rqt__kind">{WORK_KIND[work.kind]}</span>
-                        {/* A change request with no task has no tab of its own. */}
-                        {work.status === "no_task" ? (
-                          <span>{work.title}</span>
-                        ) : (
-                          <button type="button" className="dash-link" onClick={() => openWork(work)}>
-                            {work.title}
-                          </button>
-                        )}
-                        <span className="fac-rqt__status">{workWords(work, itemOf(work.id), labelOf)}</span>
-                        {work.pullRequest && (
-                          <button type="button" className="dash-link" onClick={() => open(work.pullRequest!.url)}>
-                            {pullRequestWords(work.pullRequest)}
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </article>
-          ) : (
-            <div className="fac-rqt__page">
-              <p className="rmp-note" role={read.error ? "alert" : undefined}>
-                {read.data === "unknown" ? UNKNOWN : (read.error ?? "Reading the request…")}
-              </p>
-              {read.error && (
-                <button type="button" className="btn btn--default btn--sm" onClick={read.refresh}>
-                  Try again
-                </button>
-              )}
-            </div>
-          )}
+            )}
+          </div>
+          {/* RQT-FR-MLWZ: the review sheet of a plan proposal, with its Go, over the request. */}
+          <MapPlanReviewLayer placement="tab" />
         </div>
         <Splitter ratio={split.view.ratio} onChange={split.setRatio} boundsRef={split.splitRef} hidden={split.view.hidden} />
         {request && (

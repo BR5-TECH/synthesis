@@ -56,7 +56,8 @@ fn meta_can_answer_with_no_call_and_no_advisor_starts() {
 fn the_advisors_receive_the_message_and_the_brief_of_meta() {
     let seam = RoutedSeam::replying(|r, exchange| {
         if r.instructions.contains(ADVISOR_MARK) {
-            Ok(text_reply(said(ADVICE)))
+            // CVL-FR-HMDG: advice is not checked for diagrams.
+            Ok(text_reply(said(format!("{ADVICE}\n\n```mermaid\nflowchart TD\n  A[ --> B\n```"))))
         } else {
             Ok(meta_asks_advisors(r, exchange, "Is the scope too wide?", text_reply(said("Done."))))
         }

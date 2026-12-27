@@ -88,7 +88,10 @@ fn sub_agents_get_a_clean_context_and_the_coordinator_merges_their_results() {
     let seam = coordinating(TWO, |r, exchange| {
         Ok(match (persona_of(r), exchange) {
             ("SEC", 1) => tool_reply("search_notes", json!({ "query": "secret" })),
-            (persona, _) => text_reply(format!("Summary: {persona} done")),
+            // CVL-FR-HMDG: the result of a sub-agent is not checked for diagrams.
+            (persona, _) => text_reply(format!(
+                "Summary: {persona} done\n\n```mermaid\nflowchart TD\n  A[ --> B\n```"
+            )),
         })
     });
     let (h, thread) = group_harness(seam.clone());
@@ -115,7 +118,8 @@ fn sub_agents_get_a_clean_context_and_the_coordinator_merges_their_results() {
     let delegation = &records(&h, &thread)[0];
     assert_eq!(delegation.coordinator, "arch");
     assert!(delegation.tasks.iter().all(|t| t.state == TaskState::Done));
-    assert_eq!(delegation.tasks[0].result.as_deref(), Some("Summary: SEC done"));
+    let result = delegation.tasks[0].result.as_deref().unwrap_or_default();
+    assert!(result.starts_with("Summary: SEC done"), "{result}");
     let call = &delegation.tasks[0].tool_calls[0];
     assert_eq!((call.tool.as_str(), call.state.as_str()), ("search_notes", "done"));
     assert_eq!(call.key_input.as_deref(), Some("secret"));

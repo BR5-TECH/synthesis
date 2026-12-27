@@ -78,6 +78,8 @@ impl DiagramCorrections {
         if !again {
             return false;
         }
+        // LVT-FR-EYUC.
+        plan.live.set_aside();
         self.sent += 1;
         self.kept = Some(reply.clone());
         conversation.exchange.push(assistant_message(reply));
@@ -91,11 +93,52 @@ impl DiagramCorrections {
     }
 
     /// CVL-FR-PFIN: the reply that the turn delivers in place of `end`. A
-    /// cancelled turn delivers nothing.
-    pub(super) fn answer_for(&mut self, end: &TurnEnd) -> Option<ModelReply> {
+    /// cancelled turn delivers nothing, and neither does one with a steering
+    /// message that it did not read: that message then gets a turn of its own.
+    pub(super) fn answer_for(
+        &mut self,
+        turns: &TurnRegistry,
+        plan: &TurnPlan,
+        end: &TurnEnd,
+    ) -> Option<ModelReply> {
+        if turns.has_steering(&plan.turn_id) {
+            return None;
+        }
+        self.kept_for(end)
+    }
+
+    fn kept_for(&mut self, end: &TurnEnd) -> Option<ModelReply> {
         match end {
             TurnEnd::Failed(_) | TurnEnd::TimedOut | TurnEnd::TlsUntrusted(_) => self.kept.take(),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // CVL-FR-PFIN: a turn that fails or runs out of time delivers the reply that
+    // it kept, one time. A cancelled turn, and one that read a later message of
+    // the author, deliver nothing.
+    #[test]
+    fn a_kept_reply_answers_for_a_failure_alone() {
+        let keeping = || DiagramCorrections {
+            sent: 1,
+            kept: Some(ModelReply { text: "kept".into(), ..Default::default() }),
+        };
+        for (name, end, delivers) in [
+            ("failed", TurnEnd::Failed(FAIL_UNREACHABLE), true),
+            ("timed out", TurnEnd::TimedOut, true),
+            ("cancelled", TurnEnd::Cancelled, false),
+            ("panicked", TurnEnd::Panicked, false),
+        ] {
+            let mut corrections = keeping();
+            assert_eq!(corrections.kept_for(&end).is_some(), delivers, "{name}");
+        }
+        let mut read = keeping();
+        read.forget();
+        assert!(read.kept_for(&TurnEnd::TimedOut).is_none());
     }
 }

@@ -58,12 +58,25 @@ static VALIDATOR: LazyLock<jsonschema::Validator> = LazyLock::new(|| {
     jsonschema::options()
         .with_draft(jsonschema::Draft::Draft202012)
         .with_registry(&registry)
-        // The frontend checks the form of a date and of no other format.
+        // The frontend checks the digits of a date and the form of nothing else.
+        // The other formats are those of the JSON Schema that CALM builds on.
         .should_validate_formats(true)
+        .with_format("date", is_date)
         .with_format("uri", |_: &str| true)
+        .with_format("uri-reference", |_: &str| true)
+        .with_format("regex", |_: &str| true)
         .build(&schemas[0])
         .expect("the CALM schema compiles")
 });
+
+/// Four digits, two, and two, as `src/calm/engine.ts` reads a date.
+fn is_date(text: &str) -> bool {
+    text.len() == 10
+        && text.bytes().enumerate().all(|(at, byte)| match at {
+            4 | 7 => byte == b'-',
+            _ => byte.is_ascii_digit(),
+        })
+}
 
 /// CLM-FR-IOJT: `Ok` for a document that a read of the frontend draws.
 pub fn check_document(document: &Value) -> Result<(), CalmFault> {
@@ -74,19 +87,19 @@ pub fn check_document(document: &Value) -> Result<(), CalmFault> {
 
 /// CLM-FR-BWGJ, CLM-FR-OIGM.
 fn check_schema(document: &Value) -> Result<(), CalmFault> {
+    let mut seen: HashSet<String> = HashSet::new();
     let mut lines: Vec<String> = Vec::new();
     for error in VALIDATOR.iter_errors(document) {
-        let at = error.instance_path().to_string();
-        let line = format!("{}: {error}", if at.is_empty() { "/" } else { &at });
-        if !lines.contains(&line) {
-            lines.push(line);
+        for line in problem_lines(&error) {
+            if seen.insert(line.clone()) && lines.len() < SHOWN_PROBLEMS {
+                lines.push(line);
+            }
         }
     }
     if lines.is_empty() {
         return Ok(());
     }
-    let more = lines.len().saturating_sub(SHOWN_PROBLEMS);
-    lines.truncate(SHOWN_PROBLEMS);
+    let more = seen.len() - lines.len();
     if more > 0 {
         lines
             .push(format!("… and {more} more {}.", if more == 1 { "problem" } else { "problems" }));
@@ -96,6 +109,20 @@ fn check_schema(document: &Value) -> Result<(), CalmFault> {
         statement: "The CALM source does not match the CALM 1.3 schema.",
         reason: lines.join("\n"),
     })
+}
+
+/// The lines of one error. The error of a combining keyword prints the whole
+/// value and no cause, so the errors of its parts stand in for it.
+fn problem_lines(error: &jsonschema::ValidationError<'_>) -> Vec<String> {
+    use jsonschema::error::ValidationErrorKind::{AnyOf, OneOfNotValid};
+    if let AnyOf { context } | OneOfNotValid { context } = error.kind() {
+        let parts: Vec<String> = context.iter().flatten().flat_map(problem_lines).collect();
+        if !parts.is_empty() {
+            return parts;
+        }
+    }
+    let at = error.instance_path().to_string();
+    vec![format!("{}: {}", if at.is_empty() { "/" } else { &at }, error.masked())]
 }
 
 /// The objects of the array at `key`.
@@ -178,8 +205,13 @@ fn check_references(document: &Value) -> Result<(), CalmFault> {
         })
         .collect();
     let mut missing = Missing {
-        nodes: interfaces.keys().copied().collect(),
-        relationships: relationships.iter().filter_map(|r| text(r, "unique-id")).collect(),
+        // An empty id names nothing.
+        nodes: interfaces.keys().copied().filter(|id| !id.is_empty()).collect(),
+        relationships: relationships
+            .iter()
+            .filter_map(|r| text(r, "unique-id"))
+            .filter(|id| !id.is_empty())
+            .collect(),
         lines: Vec::new(),
     };
     for (r, relationship) in relationships.iter().enumerate() {
@@ -312,11 +344,23 @@ mod tests {
                 CalmStep::Graph => "graph",
             });
             assert_eq!(step, case["step"].as_str(), "{name}: {fault:?}");
+            if let Some(statement) = text(case, "statement") {
+                assert_eq!(fault.as_ref().unwrap().statement, statement, "{name}");
+            }
             for part in list(case, "reason") {
                 let reason = &fault.as_ref().unwrap().reason;
                 assert!(reason.contains(part.as_str().unwrap()), "{name}: {reason}");
             }
         }
+    }
+
+    // CLM-FR-OIGM: a hostile document ends the check with a short reason.
+    #[test]
+    fn a_document_with_many_faults_gives_a_short_reason() {
+        let nodes = vec![serde_json::json!({}); 20_000];
+        let fault = check_document(&serde_json::json!({ "nodes": nodes })).unwrap_err();
+        assert_eq!(fault.reason.lines().count(), SHOWN_PROBLEMS + 1);
+        assert!(fault.reason.ends_with(" more problems."), "{}", fault.reason);
     }
 
     // CLM-FR-EKSX: a long chain of groups ends the check and not the thread.

@@ -20,6 +20,7 @@ interface Case {
   name: string;
   document: unknown;
   step: string | null;
+  statement?: string;
   reason?: string[];
 }
 
@@ -28,9 +29,10 @@ beforeEach(() => resetCalmForTest());
 describe("the checks that both sides run", () => {
   it.each((cases as Case[]).map((c) => [c.name, c] as const))(
     "CLM-FR-IOJT, CLM-FR-BWGJ, CLM-FR-ODQZ, CLM-FR-DFFG, CLM-FR-DHXO, CLM-FR-EKSX: %s",
-    async (_name, { document, step, reason }) => {
+    async (_name, { document, step, statement, reason }) => {
       const result = await readCalm(JSON.stringify(document));
       expect(result.state === "error" ? result.step : null).toBe(step);
+      if (statement) expect(result).toMatchObject({ summary: statement });
       for (const part of reason ?? []) {
         expect(result.state === "error" && result.detail).toContain(part);
       }

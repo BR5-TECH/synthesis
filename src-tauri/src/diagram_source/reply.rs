@@ -1,7 +1,9 @@
 //! The broken diagrams of a comment that an agent wrote
 //! (`CVL-conversation-loop.md` CVL-FR-KGDP, CVL-FR-EFYJ).
 
-use super::{check_calm, check_source, SourceFault};
+use std::time::Instant;
+
+use super::{check_calm, check_source_within, SourceFault, PARSE_DEADLINE};
 use crate::text_hunks::fences::{find_fences, DiagramKind};
 
 /// The most characters of the first line of a source in a correction.
@@ -19,16 +21,19 @@ pub struct BrokenDiagram {
     reason: String,
 }
 
-/// CVL-FR-KGDP: the diagrams of `body` that fail the check of their kind.
+/// CVL-FR-KGDP: the diagrams of `body` that fail the check of their kind. The
+/// checks of one comment share one deadline, and a diagram after it passes.
 pub fn broken_diagrams(body: &str) -> Vec<BrokenDiagram> {
     let fences = find_fences(body);
     let of = fences.len();
+    let started = Instant::now();
     fences
         .into_iter()
         .enumerate()
         .filter_map(|(index, fence)| {
+            let left = PARSE_DEADLINE.checked_sub(started.elapsed())?;
             let fault = match fence.kind {
-                DiagramKind::Mermaid => check_source(&fence.source),
+                DiagramKind::Mermaid => check_source_within(&fence.source, left),
                 DiagramKind::Calm => check_calm(&fence.source, true),
             }
             .err()?;

@@ -49,11 +49,32 @@
   },
   {
     "name": "a node with no description",
+    "statement": "The CALM source does not match the CALM 1.3 schema.",
     "document": { "nodes": [{ "unique-id": "a", "node-type": "service", "name": "A" }] },
     "step": "schema",
     "reason": ["/nodes/0: ", "description"]
   },
   { "name": "a $schema that is no address", "document": { "$schema": "calm", "nodes": [] }, "step": null },
+  { "name": "an $id that is no address", "document": { "$id": "my architecture", "nodes": [] }, "step": null },
+  {
+    "name": "an empty id names nothing",
+    "document": {
+      "nodes": [{ "unique-id": "", "node-type": "service", "name": "A", "description": "A." }],
+      "relationships": [
+        { "unique-id": "r", "relationship-type": { "interacts": { "actor": "", "nodes": [""] } } }
+      ]
+    },
+    "step": "references"
+  },
+  {
+    "name": "a relationship of a type that does not exist",
+    "document": {
+      "nodes": [{ "unique-id": "a", "node-type": "service", "name": "A", "description": "A." }],
+      "relationships": [{ "unique-id": "r", "relationship-type": { "uses": { "actor": "a", "nodes": ["a"] } } }]
+    },
+    "step": "schema",
+    "reason": ["/relationships/0/relationship-type: "]
+  },
   { "name": "nodes that are no list", "document": { "nodes": {} }, "step": "schema", "reason": ["/nodes: "] },
   {
     "name": "a relationship with no type",
@@ -79,6 +100,7 @@
   },
   {
     "name": "a relationship to a node that does not exist",
+    "statement": "The architecture refers to an item that does not exist.",
     "document": {
       "nodes": [{ "unique-id": "a", "node-type": "service", "name": "A", "description": "A." }],
       "relationships": [
@@ -158,6 +180,7 @@
   },
   {
     "name": "two nodes with one id",
+    "statement": "The architecture uses one unique-id more than once.",
     "document": {
       "nodes": [
         { "unique-id": "a", "node-type": "service", "name": "A", "description": "A." },
@@ -206,6 +229,7 @@
   },
   {
     "name": "two groups that hold each other, behind a group that is fine",
+    "statement": "The architecture holds a containment loop.",
     "document": {
       "nodes": [
         { "unique-id": "top", "node-type": "system", "name": "Top", "description": "T." },

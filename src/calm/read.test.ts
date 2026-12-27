@@ -73,15 +73,6 @@ describe("CALM read: parse", () => {
 });
 
 describe("CALM read: schema", () => {
-  it("CLM-FR-BWGJ, CLM-FR-KDTA: a node with no description fails at the schema step", async () => {
-    const result = failed(
-      await readCalm(source({ nodes: [{ "unique-id": "a", "node-type": "service", name: "A" }] })),
-    );
-    expect(result.step).toBe("schema");
-    expect(result.summary).toBe("The CALM source does not match the CALM 1.3 schema.");
-    expect(result.detail).toContain("/nodes/0: must have required property 'description'");
-  });
-
   it("CLM-FR-BWGJ: a document that declares another version is validated against CALM 1.3", async () => {
     const declared = JSON.stringify({
       $schema: "https://calm.finos.org/release/1.1/meta/calm.json",
@@ -116,26 +107,6 @@ describe("CALM read: schema", () => {
     const six = failed(await readCalm(source({ nodes: nodes(6) })));
     const lines = six.detail!.split("\n");
     expect(lines[lines.length - 1]).toBe("… and 1 more problem.");
-  });
-});
-
-describe("CALM read: references", () => {
-  it("CLM-FR-DFFG: a relationship to a node that does not exist fails with its pointer", async () => {
-    const result = failed(
-      await readCalm(source({ nodes: [node("a")], relationships: [connects("r", "a", "ghost")] })),
-    );
-    expect(result.step).toBe("references");
-    expect(result.summary).toBe("The architecture refers to an item that does not exist.");
-    expect(result.detail).toBe(
-      '"ghost" does not exist (named at /relationships/0/relationship-type/connects/destination/node).',
-    );
-  });
-
-  it("CLM-FR-DHXO: two nodes with the same unique-id fail the references step", async () => {
-    const result = failed(await readCalm(source({ nodes: [node("a"), node("a")] })));
-    expect(result.step).toBe("references");
-    expect(result.summary).toBe("The architecture uses one unique-id more than once.");
-    expect(result.detail).toBe('"a" is used more than once.');
   });
 });
 
@@ -197,23 +168,6 @@ describe("CALM read: graph", () => {
     const svc = layout.graph.nodes.find((n) => n.id === "svc")!;
     expect(svc.parent).toBe("east");
     expect(svc.alsoIn).toEqual(["WEST"]);
-  });
-
-  it("CLM-FR-EKSX: a containment loop fails the graph step and names the loop", async () => {
-    const result = failed(
-      await readCalm(
-        source({
-          nodes: [node("a", "system"), node("b", "system")],
-          relationships: [
-            { "unique-id": "r1", "relationship-type": { "composed-of": { container: "a", nodes: ["b"] } } },
-            { "unique-id": "r2", "relationship-type": { "composed-of": { container: "b", nodes: ["a"] } } },
-          ],
-        }),
-      ),
-    );
-    expect(result.step).toBe("graph");
-    expect(result.summary).toBe("The architecture holds a containment loop.");
-    expect(result.detail).toBe('"A" holds "B" holds "A"');
   });
 
   it("CLM-FR-ERXV: a connects relationship makes one edge with its label, protocol, and interfaces", async () => {

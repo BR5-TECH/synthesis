@@ -263,16 +263,16 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         if deadline.saturating_duration_since(std::time::Instant::now()).is_zero() {
             log_turn_out_of_time(app, turns, plan, model_calls);
             // CVL-FR-PFIN: a reply that waits for its correction is the answer.
-            if let Some(kept) = corrections.answer_for(&TurnEnd::TimedOut) {
-                break final_text(app, turns, plan, kept);
+            match corrections.answer_for(turns, plan, &TurnEnd::TimedOut) {
+                Some(kept) => break final_text(app, turns, plan, kept),
+                None => return Err(TurnEnd::TimedOut),
             }
-            return Err(TurnEnd::TimedOut);
         }
 
         // CVL-FR-LCXM .. CVL-FR-HFRL: a turn whose next call is over its
         // budget compacts its older history first. Never between two attempts
         // of one invocation, so a retry still presents its exchange unchanged.
-        compaction::compact_if_over_budget(
+        let compacted = compaction::compact_if_over_budget(
             app,
             turns,
             plan,
@@ -287,7 +287,14 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
                 speech_open: false,
                 recovery: false,
             },
-        )?;
+        );
+        if let Err(end) = compacted {
+            // CVL-FR-PFIN.
+            match corrections.answer_for(turns, plan, &end) {
+                Some(kept) => break final_text(app, turns, plan, kept),
+                None => return Err(end),
+            }
+        }
 
         // CVL-FR-FSAY: the last invocation under the bound is told so, after the
         // steering messages and after any compaction, so the line stays in the
@@ -332,28 +339,32 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             Err(TurnEnd::Failed(failure)) if overflowed && !recovered => {
                 recovered = true;
                 conversation.replayable = false;
-                if !overflow::recover(app, turns, plan, &endpoint, &mut conversation, model_call)? {
-                    return Err(TurnEnd::Failed(failure));
+                match overflow::recover(app, turns, plan, &endpoint, &mut conversation, model_call)
+                {
+                    Ok(true) => {
+                        let once = RetryPolicy { max_attempts: 1, ..model_call.policy };
+                        let outcome = complete_with_retries(
+                            app,
+                            turns,
+                            plan,
+                            &endpoint,
+                            conversation.request(plan),
+                            &conversation.exchange,
+                            ModelCall { policy: once, ..model_call },
+                        );
+                        plan.overflowed.store(false, Ordering::SeqCst);
+                        outcome
+                    }
+                    Ok(false) => Err(TurnEnd::Failed(failure)),
+                    Err(end) => Err(end),
                 }
-                let once = RetryPolicy { max_attempts: 1, ..model_call.policy };
-                let outcome = complete_with_retries(
-                    app,
-                    turns,
-                    plan,
-                    &endpoint,
-                    conversation.request(plan),
-                    &conversation.exchange,
-                    ModelCall { policy: once, ..model_call },
-                );
-                plan.overflowed.store(false, Ordering::SeqCst);
-                outcome
             }
             outcome => outcome,
         };
         let reply = match outcome {
             Ok(reply) => reply,
             // CVL-FR-PFIN: a correction that fails does not cost the answer.
-            Err(end) => match corrections.answer_for(&end) {
+            Err(end) => match corrections.answer_for(turns, plan, &end) {
                 Some(kept) => break final_text(app, turns, plan, kept),
                 None => return Err(end),
             },

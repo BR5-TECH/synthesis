@@ -17,6 +17,7 @@ use super::*;
 use crate::docker::{DockerBackendConfig, DockerBackendMode, DockerBackendSeams, DockerEndpoint};
 use crate::isolation::{IsolationMode, IsolationRecord};
 use crate::tools::author_tools::AuthorDesk;
+use crate::tools::pull_request_tools::{tests::a_desk, Access};
 
 const API_KEY: &str = "mistral-FAKE-TEST-KEY-0000";
 const IMAGE: &str = "synthesis-uat-mistral-vibe:local";
@@ -124,7 +125,10 @@ fn mistral_vibe_uat() {
     let executor = AgentCliExecutor::default().with_session_state_root(harness.sessions_root());
     let context = LaunchContext { images: &OneImage, ..harness.context() };
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("runtime");
+    let access = std::cell::Cell::new(Access::Read);
     let launch = |script: serde_json::Value, resume: Option<SessionRef>, holds: bool| {
+        let mut pull_requests = a_desk();
+        pull_requests.binding.access = access.get();
         std::fs::write(uat.join("script.json"), script.to_string()).unwrap();
         let _ = std::fs::remove_file(uat.join("seen.jsonl"));
         let mut task = task("Do the work.");
@@ -139,7 +143,7 @@ fn mistral_vibe_uat() {
                 &context,
                 AgentExecutionRequest {
                     author_desk: Some(desk.clone()),
-                    pull_request_desk: None,
+                    pull_request_desk: Some(pull_requests),
                     exchange: None,
                     sandbox_scope: None,
                     turn_kind: TurnKind::Work,
@@ -209,6 +213,19 @@ fn mistral_vibe_uat() {
     assert!(!resumed.resume_unavailable);
     assert!(seen[0]["messages"].to_string().contains("echo made > made.txt"), "it still knows");
     assert_eq!(seen[0]["model"], "mistral-5-flash", "the session keeps its model");
+
+    // MVC-FR-EIOZ, MVC-FR-MZOK: a turn with more tools sees them, although the folder of the CLI
+    // knows the list of the turns before it, and the text says how to call them.
+    access.set(Access::Full);
+    let more = json!([
+        { "calls": [{ "name": "search_tool_functions",
+            "args": { "mode": "details", "functions": ["mcp_synthesis.create_pull_request"] } }] },
+        answer,
+    ]);
+    let (_, _, _, seen) = turn(more, None, false);
+    let told = seen.last().unwrap()["messages"].as_array().unwrap().last().unwrap().to_string();
+    assert!(told.contains("function create_pull_request"), "{told}");
+    assert!(seen[0]["messages"].to_string().contains("How to call the tools of Synthesis"));
 
     // MVC-FR-IDBL, EAC-FR-PAFB: a call that the application holds gets its answer before the CLI
     // cancels it.

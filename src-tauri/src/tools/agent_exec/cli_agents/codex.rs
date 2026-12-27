@@ -138,7 +138,12 @@ impl CliAgent for Codex {
         reported_session(stdout)
     }
 
-    fn reported_failure(&self, stdout: &str, _report: Option<&str>) -> Option<String> {
+    fn reported_failure(
+        &self,
+        stdout: &str,
+        _stderr: &str,
+        _report: Option<&str>,
+    ) -> Option<String> {
         reported_failure(stdout)
     }
 

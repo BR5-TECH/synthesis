@@ -32,8 +32,9 @@ An implementation agent is the agent that does one turn of a graduation run: the
 22. **IMA-FR-DVMR** A CLI that cannot resume a session answers a resume with `resume_unavailable` before launch. A CLI that cannot attach MCP tools gets no served tools, and its turn is not steerable.
 23. **IMA-FR-AGIC** A CLI that reads no activity from its output gives one `unrecognized` activity for each line. A CLI that reports no usage gives a null `usage`.
 24. **IMA-FR-YIDD** A `CliAgent` can give variables that depend on the turn, such as a configuration that its CLI takes from its environment alone. None of them holds a secret, and a record can carry each one.
-24. **IMA-FR-QKRJ** A `CliAgent` can name a report file that its CLI writes below the session directory. The adapter reads the usage and the failure message from the output of the CLI, from that report, or from both. The answer of a turn never comes from a report.
+24. **IMA-FR-QKRJ** A `CliAgent` can name a report file that its CLI writes below the session directory. The adapter reads the usage and the failure message from the output of the CLI, from that report, or from both, and the failure message also from stderr. The answer of a turn never comes from a report.
 24. **IMA-FR-OMUW** A `CliAgent` can declare the longest served tool call that its CLI holds open. A CLI that declares none holds a call for the time that the launch asks for.
+24. **IMA-FR-KQKY** A `CliAgent` can give a fixed text that tells its agent how to call the served tools. The prompts of the application name each tool by its plain name, and only this text knows the call form of the CLI.
 24. **IMA-FR-ULSJ** The launch credential of a CLI is an environment or a mount, and its form names no vendor.
 
 ## Contract surface
@@ -95,6 +96,7 @@ trait CliAgent {
   request_environment(request)  → variables of one turn, none a secret
   report_file(request)          → a path below the session directory | null
   longest_served_call()         → milliseconds | null
+  served_tools_text()           → text for the agent | null
   session_state(is_mount)       → { env, target } | null
   credential_mount_env()        → string | null
   resume_conflict(token, mode)  → { recorded, current } | null
@@ -104,7 +106,8 @@ trait CliAgent {
   activity_filtered(line)       → activity
   call_parts(line)              → call parts | null
   reported_session(output)
-  reported_failure(output, report), reported_usage(output, report)
+  reported_failure(output, stderr, report)
+  reported_usage(output, report)
 }
 ```
 

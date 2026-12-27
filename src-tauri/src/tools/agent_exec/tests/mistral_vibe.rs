@@ -160,6 +160,7 @@ fn the_variables_are_exactly_those_of_the_protocol() {
     for (resume, timeout_ms) in [(None, Some(165_001)), (Some("earlier"), None)] {
         let served = MISTRAL_VIBE.request_environment(&ArgvRequest {
             served_tools_url: Some(SERVED_URL),
+            served_tools_digest: Some("0123abcd"),
             served_tool_timeout_ms: timeout_ms,
             ..request(resume)
         });
@@ -168,11 +169,11 @@ fn the_variables_are_exactly_those_of_the_protocol() {
         let mut server = json!({
             "name": "synthesis",
             "transport": "http",
-            "url": SERVED_URL,
+            "url": format!("{SERVED_URL}?tools=0123abcd"),
             "api_key_env": "SYNTHESIS_MCP_TOKEN",
             "api_key_header": "Authorization",
             "api_key_format": "Bearer {token}",
-            "prompt": "Tools of Synthesis, the application that runs this turn: milestones, messages and questions to the author, decisions, skills, and pull requests.",
+            "prompt": "Tools of Synthesis, the application that runs this turn: milestones, messages and questions to the author, decisions, and pull requests.",
         });
         if timeout_ms.is_some() {
             server["tool_timeout_sec"] = json!(166);
@@ -278,11 +279,13 @@ fn the_report_gives_the_usage_and_the_failure() {
     assert_eq!(usage("cut {"), None);
     assert_eq!(MISTRAL_VIBE.reported_usage(TURN, None), None);
 
-    let failure = |report: Option<&str>| MISTRAL_VIBE.reported_failure(TURN, report);
+    let stderr = "Warning: x\nError: old\nError: Session not found\n";
+    let failure = |report: Option<&str>| MISTRAL_VIBE.reported_failure(TURN, stderr, report);
     let message = failure(Some(REPORT_REFUSED_KEY)).expect("a message");
     assert!(message.starts_with("Invalid API key"), "{message}");
     assert_eq!(failure(Some(REPORT_WITH_SUBAGENT)), None);
-    assert_eq!(failure(None), None);
+    assert_eq!(failure(None).as_deref(), Some("Session not found"));
+    assert_eq!(MISTRAL_VIBE.reported_failure(TURN, "Warning: x", None), None);
 }
 
 /// Where the CLI writes the report of the launch that `argv` starts, below the
@@ -398,6 +401,11 @@ fn the_limit_of_the_cli_reaches_the_desk_and_the_timeout() {
         let servers: serde_json::Value =
             serde_json::from_str(servers.expect("the served tools")).expect("JSON");
         assert_eq!(servers[0]["tool_timeout_sec"], 165, "{resume:?}");
+        // EAC-FR-ALXY, MVC-FR-MZOK: the turn says how to call them, after the task.
+        let (sent, _) = split_task_document(&runtime.only_run().stdin);
+        let text = MISTRAL_VIBE.served_tools_text().expect("a text");
+        assert!(text.contains("tools.mcp_synthesis."));
+        assert_eq!(sent.instruction, format!("go\n\n{text}"), "{resume:?}");
         assert_eq!(argv.iter().any(|arg| arg == "--resume"), resume.is_some());
     }
 }

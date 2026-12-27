@@ -57,7 +57,22 @@ const MCP_SERVERS_ENV: &str = "VIBE_MCP_SERVERS";
 /// MVC-FR-SNIN: what the CLI tells the model when a tool search finds the server.
 const SERVER_PURPOSE: &str =
     "Tools of Synthesis, the application that runs this turn: milestones, \
-messages and questions to the author, decisions, skills, and pull requests.";
+messages and questions to the author, decisions, and pull requests.";
+
+/// MVC-FR-MZOK: the served tools are in no list that the model gets, so the turn says
+/// that they are there and how to call them.
+const SERVED_TOOLS_TEXT: &str = "\
+## How to call the tools of Synthesis
+
+The tools of the `synthesis` server are in your tool set, although the list of your direct tools \
+does not show them. Call each one from `run_typescript`, as `tools.mcp_synthesis.<name>`. For \
+example:
+
+async function main() { return await tools.mcp_synthesis.read_milestones({}); }
+
+`search_tool_functions` with the mode `details` and the function `mcp_synthesis.<name>` gives the \
+arguments of a tool. Report your milestones with `update_milestones`, not with your own `todo` \
+tool. The author sees only the first one.";
 
 /// MVC-FR-IDBL: the CLI cancels a tool call after this time, and no setting changes it.
 const LONGEST_SERVED_CALL_MS: u64 = 60_000;
@@ -121,12 +136,7 @@ impl CliAgent for MistralVibe {
     fn request_environment(&self, request: &ArgvRequest<'_>) -> Vec<(String, String)> {
         request
             .served_tools_url
-            .map(|url| {
-                (
-                    MCP_SERVERS_ENV.to_string(),
-                    served_tools_document(url, request.served_tool_timeout_ms),
-                )
-            })
+            .map(|url| (MCP_SERVERS_ENV.to_string(), served_tools_document(url, request)))
             .into_iter()
             .collect()
     }
@@ -139,6 +149,11 @@ impl CliAgent for MistralVibe {
     /// MVC-FR-IDBL.
     fn longest_served_call(&self) -> Option<u64> {
         Some(LONGEST_SERVED_CALL_MS)
+    }
+
+    /// MVC-FR-MZOK.
+    fn served_tools_text(&self) -> Option<&'static str> {
+        Some(SERVED_TOOLS_TEXT)
     }
 
     fn session_state(&self, _credential_is_mount: bool) -> Option<SessionStateDir> {
@@ -162,8 +177,20 @@ impl CliAgent for MistralVibe {
     }
 
     /// MVC-FR-VPPY: the stream holds no failure message.
-    fn reported_failure(&self, _stdout: &str, report: Option<&str>) -> Option<String> {
-        report::failure(report?)
+    fn reported_failure(
+        &self,
+        _stdout: &str,
+        stderr: &str,
+        report: Option<&str>,
+    ) -> Option<String> {
+        match report {
+            Some(report) => report::failure(report),
+            None => stderr
+                .lines()
+                .rev()
+                .find_map(|line| line.strip_prefix("Error: "))
+                .map(str::to_string),
+        }
     }
 
     /// MVC-FR-PKER: the stream holds no usage.
@@ -211,7 +238,13 @@ fn models_document() -> String {
 
 /// MVC-FR-SNIN: the served tools, with the name of the token variable and never the
 /// token.
-fn served_tools_document(url: &str, timeout_ms: Option<u64>) -> String {
+fn served_tools_document(url: &str, request: &ArgvRequest<'_>) -> String {
+    // MVC-FR-EIOZ: the CLI keeps the tool list of a URL for hours, and two turns of a
+    // project can have different tools.
+    let url = match request.served_tools_digest {
+        Some(digest) => format!("{url}?tools={digest}"),
+        None => url.to_string(),
+    };
     let mut server = json!({
         "name": "synthesis",
         "transport": "http",
@@ -221,7 +254,7 @@ fn served_tools_document(url: &str, timeout_ms: Option<u64>) -> String {
         "api_key_format": "Bearer {token}",
         "prompt": SERVER_PURPOSE,
     });
-    if let Some(timeout_ms) = timeout_ms {
+    if let Some(timeout_ms) = request.served_tool_timeout_ms {
         server["tool_timeout_sec"] = json!(timeout_ms.div_ceil(1000));
     }
     Value::Array(vec![server]).to_string()

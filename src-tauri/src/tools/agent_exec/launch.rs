@@ -33,7 +33,7 @@ impl AgentCliExecutor {
     {
         // --- 1. The task document, before anything external is touched ------
         request.task.validate().map_err(AgentExecutionError::TaskInvalid)?;
-        let stdin_bytes =
+        let mut stdin_bytes =
             request.task.to_stdin_bytes().map_err(AgentExecutionError::RequestTooLarge)?;
 
         // --- 2. The CLI that the dispatch resolved (EAC-FR-03) ---------------
@@ -173,6 +173,16 @@ impl AgentCliExecutor {
             mut dind,
         } = self.compose_turn(sink, context, &request, &basis, &place, credential)?;
 
+        // EAC-FR-ALXY: how this CLI calls the served tools, which only it knows.
+        let mut instruction = request.task.instruction.clone();
+        if let Some(text) = cli.served_tools_text().filter(|_| served.is_some()) {
+            instruction = format!("{instruction}\n\n{text}");
+            let task =
+                AgentTaskRequest { instruction: instruction.clone(), ..request.task.clone() };
+            task.validate().map_err(AgentExecutionError::TaskInvalid)?;
+            stdin_bytes = task.to_stdin_bytes().map_err(AgentExecutionError::RequestTooLarge)?;
+        }
+
         // --- 6. The runtime --------------------------------------------------
         //
         // EAC-FR-SNMS: only a launch in Docker reaches a Docker runtime here.
@@ -306,6 +316,7 @@ impl AgentCliExecutor {
             // (CCP-FR-WZJS, CDX-FR-OQVA).
             milestone_reminder,
             served_tools_url: served_url.as_deref(),
+            served_tools_digest: served.as_ref().map(|served| served.digest.as_str()),
             // EAC-FR-QFQT: the question wait plus 120 seconds, where the
             // launch attaches the author tools.
             served_tool_timeout_ms: served.as_ref().and_then(super::served::Served::tool_timeout),
@@ -460,7 +471,7 @@ impl AgentCliExecutor {
             &format!("{program} "),
             &argv.join(" "),
             &stdin_bytes,
-            &request.task.instruction,
+            &instruction,
         );
 
         // EAC-FR-HZIE / EAC-FR-QHAY: the vendor's final event, where it declares
@@ -552,8 +563,9 @@ impl AgentCliExecutor {
             || execution.process_outcome == ProcessOutcome::NonZeroExit;
         if failed_run && observer.logs_activity {
             let stdout = execution.stdout.as_utf8().unwrap_or_default();
+            let stderr = String::from_utf8_lossy(&execution.stderr.bytes);
             execution.vendor_failure =
-                cli.reported_failure(stdout, report.as_deref()).and_then(|message| {
+                cli.reported_failure(stdout, &stderr, report.as_deref()).and_then(|message| {
                     protocol::vendor_failure_line(&message, &observer.secret_refs())
                 });
         }

@@ -32,6 +32,9 @@ The wire contract for driving the Mistral Vibe CLI non-interactively: the argume
 18. **MVC-FR-IFLN** The CLI writes the API key to no file and to no stream (observed).
 19. **MVC-FR-SNIN** A launch that attaches the served tools (`../tools/EAC-execute-agent-cli.md` EAC-FR-HRTK) sets `VIBE_MCP_SERVERS` to the one-server document of the contract surface, in a fresh turn and in a resumed turn. The document names the variable of the token and never holds the token. A launch without served tools does not set it.
 20. **MVC-FR-GVII** The agent calls a served tool from the tool `run_typescript`, as `tools.mcp_synthesis.<tool>`. The entry of the call names the tool `mcp_synthesis.<tool>` (observed).
+20. **MVC-FR-EIOZ** The URL of `VIBE_MCP_SERVERS` carries the query `tools=<digest>`, where `<digest>` is the digest of the served tool set (`../tools/EAC-execute-agent-cli.md` EAC-FR-ELDP).
+    - *Why:* The CLI keeps the tool list of a server on disk in `VIBE_HOME`, by its URL and not by its token, and it reads the server again only after hours (observed). Turns of one project share that folder and do not all have the same tools.
+20. **MVC-FR-MZOK** The list of tools that the CLI gives to the model does not name a served tool (observed). The launch therefore adds the fixed text of the contract surface to the instruction of a turn that attaches the served tools (`../tools/EAC-execute-agent-cli.md` EAC-FR-ALXY).
 21. **MVC-FR-IDBL** The CLI cancels a call of an MCP tool after 60 seconds, whatever `tool_timeout_sec` says (observed). The limit is fixed in the CLI. The longest served call of this vendor is therefore 60 seconds (per `../tools/EAC-execute-agent-cli.md` EAC-FR-OPPF).
 22. **MVC-FR-ZGCL** This vendor has no milestone reminder.
     - *Why:* The CLI reads a hook only from a file in its home, in the project, or in a system directory, and no argument and no variable carries one.
@@ -45,10 +48,10 @@ The wire contract for driving the Mistral Vibe CLI non-interactively: the argume
     - *Why:* `usage` does not include the tokens of a subagent (observed).
 30. **MVC-FR-CIRT** The money of a turn is the sum of `cost_usd` and of each `subagents[].cost_usd`. A sum of zero gives null.
     - *Why:* The CLI reports `0.0` for a model whose price it does not know.
-31. **MVC-FR-VPPY** The failure message of a run is `error.message` of its report. Where the report holds no error, it is null.
+31. **MVC-FR-VPPY** The failure message of a run is `error.message` of its report. Where no report was read, it is the text after `Error: ` in the last line of stderr that starts so. Where neither is there, it is null.
 32. **MVC-FR-FSXY** The exit statuses are those of the contract surface. The executor classifies a non-zero status no more finely.
 33. **MVC-FR-PRUU** This vendor declares no final event. The CLI ends by itself, also while a background process of the agent still runs (observed).
-34. **MVC-FR-STWR** stderr holds warnings and the error line of a failed run. Nothing on it is read for an answer.
+34. **MVC-FR-STWR** stderr holds warnings and the error line of a failed run, which starts with `Error: `. Nothing on it is read for an answer.
 35. **MVC-FR-BFCD** Each line is readable as one thing the agent did, with the activity vocabulary of the contract surface. The CLI writes an entry one time, when it is complete. Nothing in this reading decides an outcome, and an entry outside the vocabulary is reported as unread.
 36. **MVC-FR-FIUS** An entry of `type` `effect` is one call that starts and ends at once. Its id is the entry `id`.
 37. **MVC-FR-IRSG** A call of `detail.kind` `shell` is marked `shell`. Its command is `detail.input.command`, and its title is `detail.input.description` where the agent gave one. The stream holds no exit status. The call failed where `state.status` is `failed` or `state.display.success` is false (observed for a non-zero status).
@@ -140,7 +143,19 @@ The serialized `AgentTaskRequest` as UTF-8 JSON, and nothing else. stdin is clos
 }]
 ```
 
-`<endpoint-url>` is the URL of `../tools/EAC-execute-agent-cli.md` EAC-FR-PSOV. `<server-purpose>` is this fixed text, which the CLI shows to the model when a tool search finds the server: *"Tools of Synthesis, the application that runs this turn: milestones, messages and questions to the author, decisions, skills, and pull requests."*
+`<endpoint-url>` is the URL of `../tools/EAC-execute-agent-cli.md` EAC-FR-PSOV with the query of MVC-FR-EIOZ. `<server-purpose>` is this fixed text, which the CLI shows to the model when a tool search finds the server: *"Tools of Synthesis, the application that runs this turn: milestones, messages and questions to the author, decisions, and pull requests."*
+
+### The text about the served tools
+
+```
+## How to call the tools of Synthesis
+
+The tools of the `synthesis` server are in your tool set, although the list of your direct tools does not show them. Call each one from `run_typescript`, as `tools.mcp_synthesis.<name>`. For example:
+
+async function main() { return await tools.mcp_synthesis.read_milestones({}); }
+
+`search_tool_functions` with the mode `details` and the function `mcp_synthesis.<name>` gives the arguments of a tool. Report your milestones with `update_milestones`, not with your own `todo` tool. The author sees only the first one.
+```
 
 ### The stdout stream
 

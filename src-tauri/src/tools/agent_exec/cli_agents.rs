@@ -155,6 +155,12 @@ pub trait CliAgent: Send + Sync {
         None
     }
 
+    /// IMA-FR-KQKY: how the agent of this CLI calls the served tools, where the
+    /// CLI does not show them as its other tools.
+    fn served_tools_text(&self) -> Option<&'static str> {
+        None
+    }
+
     /// EAC-FR-31, EAC-FR-QHIU: the dedicated session directory of the CLI, for
     /// a credential that is a mount or one in the environment. `None` where
     /// the CLI keeps no session, or keeps it in the credential mount.
@@ -225,8 +231,8 @@ pub trait CliAgent: Send + Sync {
     /// EAC-FR-KBVA: the failure message of a failed run, as the CLI wrote it.
     /// `report` is the text of [`Self::report_file`]. The caller masks the
     /// message before it goes anywhere.
-    fn reported_failure(&self, stdout: &str, report: Option<&str>) -> Option<String> {
-        let _ = (stdout, report);
+    fn reported_failure(&self, stdout: &str, stderr: &str, report: Option<&str>) -> Option<String> {
+        let _ = (stdout, stderr, report);
         None
     }
 
@@ -364,6 +370,8 @@ pub struct ArgvRequest<'a> {
     /// EAC-FR-PSOV: the endpoint URL of the served tools, where the launch
     /// attaches them.
     pub served_tools_url: Option<&'a str>,
+    /// EAC-FR-ELDP: the digest of the served tool set, with the URL.
+    pub served_tools_digest: Option<&'a str>,
     /// EAC-FR-QFQT: the MCP tool timeout of the served tools, in milliseconds,
     /// where the launch attaches the author tools.
     pub served_tool_timeout_ms: Option<u64>,

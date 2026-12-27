@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use crate::agent_mcp::{self, LaunchGrant};
+use crate::agent_mcp::{self, LaunchGrant, ServedTools};
 use crate::log_fields;
 use crate::logging::{self, Domain, LogSink, BUFFER};
 use crate::tools::author_tools::{AuthorDesk, LaunchTools};
@@ -36,6 +36,8 @@ pub(super) struct Served {
     pub(super) desk: Option<Arc<dyn AuthorDesk>>,
     /// EAC-FR-RUZC: whether the launch has the pull request tools.
     pull_requests: bool,
+    /// EAC-FR-ELDP: the digest of the tool set.
+    pub(super) digest: String,
     pub(super) port: u16,
 }
 
@@ -154,12 +156,20 @@ where
             pull_requests: pull_requests.map(PullRequestTools::new),
             longest_call,
         });
+        let digest = digest_of(&launch.definitions());
         let grant = endpoint.grant(launch)?;
         // RST-FR-PPUU: the desk learns that its tools reach the agent.
         if let Some(desk) = desk.as_ref() {
             desk.tools_attached();
         }
-        Ok(Served { grant, tools, desk, pull_requests: has_pull_requests, port: endpoint.port() })
+        Ok(Served {
+            grant,
+            tools,
+            desk,
+            pull_requests: has_pull_requests,
+            digest,
+            port: endpoint.port(),
+        })
     });
     match started {
         Ok(served) => Some(served),
@@ -184,6 +194,13 @@ fn timeout_of(question_wait: Option<std::time::Duration>, pull_requests: bool) -
         true => Some(asks.unwrap_or_default().max(PULL_REQUEST_TIMEOUT_MS)),
         false => asks,
     }
+}
+
+/// EAC-FR-ELDP: the first 16 hexadecimal characters of the SHA-256 of a tool set.
+fn digest_of(definitions: &[serde_json::Value]) -> String {
+    use sha2::{Digest, Sha256};
+    let text = serde_json::to_vec(definitions).unwrap_or_default();
+    Sha256::digest(text).iter().take(8).map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// EAC-FR-OPPF: how much earlier than the longest call of the CLI a wait ends.
@@ -271,6 +288,25 @@ mod tests {
         use std::time::Duration;
         assert_eq!(tool_timeout_ms(Duration::from_secs(1800)), 1_920_000);
         assert_eq!(tool_timeout_ms(Duration::ZERO), 120_000);
+    }
+
+    // EAC-FR-ELDP: the digest follows the tools of the launch and nothing else.
+    #[test]
+    fn the_digest_names_the_tool_set() {
+        use crate::tools::pull_request_tools::{tests::a_desk, Access};
+        let digest = |access: Option<Access>| {
+            let pull_requests = access.map(|access| {
+                let mut desk = a_desk();
+                desk.binding.access = access;
+                desk
+            });
+            let desks = Desks { pull_requests, ..Default::default() };
+            start(&Unpublished, true, None, Vec::new(), desks).expect("it runs").digest
+        };
+        let all = [None, Some(Access::Read), Some(Access::Full)].map(digest);
+        assert_eq!(all[2], digest(Some(Access::Full)), "the same tools, another launch");
+        assert_eq!(all[2].len(), 16);
+        assert!(all[0] != all[1] && all[1] != all[2] && all[0] != all[2]);
     }
 
     // EAC-FR-OPPF: the wait ends 15 seconds before the CLI cancels its call.

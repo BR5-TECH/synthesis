@@ -9,6 +9,9 @@ const SYNTHESIS_AGENT_ID = "synthesis";
 /** The start of the comment. The backend holds the same words in `EVENT_LEAD`. */
 const EVENT_LEAD = "An event of the Factory started this turn.";
 
+/** The start of the line of an event with nothing to do. The backend holds the same words in `QUIET_LEAD`. */
+const QUIET_LEAD = "Nothing to do: ";
+
 /** The start of the first line of a Factory discussion. The backend holds the same words in `OPENING_LEAD`. */
 const OPENING_LEAD = "This is the discussion of";
 
@@ -24,6 +27,16 @@ export const isForAgentAlone = ({ author, body }: Comment): boolean =>
   author.kind === "agent" &&
   author.agentId === SYNTHESIS_AGENT_ID &&
   (body.startsWith(OPENING_LEAD) || body.startsWith(DECIDED_LEAD));
+
+/**
+ * FFL-FR-DWCR: why an event needed no turn of the agent, or null where it started one or
+ * the comment is no event.
+ */
+export function quietEventReason(comment: Comment): string | null {
+  if (factoryEventLines(comment) === null) return null;
+  const line = comment.body.split("\n").find((text) => text.startsWith(QUIET_LEAD));
+  return line ? line.slice(QUIET_LEAD.length) : null;
+}
 
 /** The facts of the event, one for each line, or null where the comment is no event. */
 export function factoryEventLines(comment: Comment): string[] | null {

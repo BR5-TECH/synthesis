@@ -22,7 +22,8 @@ const PROMPTS: &[(&str, &str)] = &[
     ("group-classifier.md", include_str!("../../../resources/prompts/group-classifier.md")),
     ("group-meta.md", include_str!("../../../resources/prompts/group-meta.md")),
     ("group-synthesis.md", include_str!("../../../resources/prompts/group-synthesis.md")),
-    ("memory-review.md", include_str!("../../../resources/prompts/memory-review.md")),
+    ("event-triage.md", include_str!("../../../resources/prompts/event-triage.md")),
+    ("dream.md", include_str!("../../../resources/prompts/dream.md")),
     ("sub-agent.md", include_str!("../../../resources/prompts/sub-agent.md")),
     ("translate-transcript.md", include_str!("../../../resources/prompts/translate-transcript.md")),
     (

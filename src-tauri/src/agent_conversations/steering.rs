@@ -306,8 +306,19 @@ pub(super) fn append_steering<R: tauri::Runtime>(
     if appended == 0 {
         return 0;
     }
-    // ERP-FR-CRJL: a turn that took a steering message is not captured.
-    conversation.replayable = false;
+    // ERP-FR-CRJL: a turn that took a typed message is not captured. ERP-FR-SOOU: the
+    // words of the speech that registered the turn are its own trigger.
+    let trigger = turns.trigger_of(&plan.turn_id);
+    let of_own_speech = |item: &SteeringItem| match item {
+        SteeringItem::Comment(_) => false,
+        SteeringItem::Chunk(_) => plan.trigger_comment_id.is_none(),
+        SteeringItem::SpeechEnd(id) => {
+            plan.trigger_comment_id.is_none() && trigger.as_ref() == Some(id)
+        }
+    };
+    if !items.iter().all(of_own_speech) {
+        conversation.replayable = false;
+    }
     // CVL-FR-ASBR: the ids and the count, never a body. A chunk has no id, so
     // the record counts chunks and never carries their text.
     logging::log_debug(

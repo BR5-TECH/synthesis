@@ -125,7 +125,7 @@ pub(crate) fn agent_turn_runs<R: tauri::Runtime>(
     discussion_id: &str,
     nickname: &str,
 ) -> bool {
-    let Some(turns) = tauri::Manager::try_state::<TurnRegistry>(app) else { return false };
+    let Some(turns) = app.try_project_store::<TurnRegistry>() else { return false };
     turns.in_flight(None).iter().any(|turn| {
         turn.state == AgentTurnState::Running
             && turn.nickname == nickname

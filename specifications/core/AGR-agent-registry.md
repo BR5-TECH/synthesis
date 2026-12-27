@@ -78,7 +78,8 @@ Reads:
 ```
 DefaultAgent {
   agent: Agent,                            // the stored record, with no project model applied
-  project_model: { model_id, reasoning } | null   // of the open project (AGR-FR-HTPR)
+  project_model: { model_id, reasoning } | null,  // of the open project (AGR-FR-HTPR)
+  background_model: { model_id, reasoning } | null   // of the machine (AGR-FR-DRVN)
 }
 ```
 
@@ -89,6 +90,7 @@ Writes (the scope names the store the write goes to):
 - `"regenerate agent card"` → `regenerate_agent_card(scope, id)` → `Agent`, or a typed `agent_not_found` or `card_generation_failed` (AGR-FR-NBRZ).
 
 - `"save project default model"` → `save_project_default_model(choice | null)` → `DefaultAgent`, or a typed `no_project_open` alongside the model and reasoning errors of `create_agent`.
+- `"save default background model"` → `save_default_background_model(choice | null)` → `DefaultAgent`, or the model and reasoning errors of `create_agent`. Answers with no project open.
 
 `create_agent` and `update_agent` also return `card_invalid` (AGR-FR-HXCD). `create_agent` and `delete_agent` refuse the scope `builtin` with `agent_is_builtin`.
 
@@ -151,6 +153,8 @@ Writes (the scope names the store the write goes to):
 50. **AGR-FR-IEGK** A default agent whose record holds no model uses the model and the reasoning of the first `ready` agent of the roster, or else of the active AI API provider's selection. With neither, its model is empty and its availability is the matching provider state or `model_unavailable`.
 51. **AGR-FR-HTPR** A project can set another model and reasoning for the default agent. They are kept on this machine for that project, are validated as AGR-FR-06 states, and take effect from the next turn. A null choice removes them.
     - *Why:* two projects can use two providers, and one model is seldom on both.
+51. **AGR-FR-DRVN** The default agent can have a **background model** with its own reasoning, for all projects of the machine. It is validated as AGR-FR-06 states, and a null choice removes it. The work that no author waits for uses it: the memory work of `MEM-agent-memory.md`, and the triage of `MNT-maintainer.md`.
+51. **AGR-FR-IAMA** Where there is no background model, or the provider of the project does not serve it, that work uses the model of the default agent in the project. One log record names the reason of the second case.
 52. **AGR-FR-UQOX** An agent id that a stored setting holds and that equals `former_id` names the default agent.
 53. **AGR-FR-RUPU** The default agent has every project skill and every synthesis skill, except the ones that its `disabled_skills` names. Its `skills` list is empty and has no effect.
 

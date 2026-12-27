@@ -4,11 +4,13 @@
  * leaves the session store at once.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
 
 import App from "./App";
+import { AGENT_LIVE_TEXT } from "./events";
 import { resetAppPreferencesCache } from "./state/appPreferences";
 import { resetLayoutPreferencesCache } from "./state/layoutPreferences";
+import { useLiveText } from "./state/liveText";
 import { resetPanelReveals } from "./state/panelReveal";
 import {
   getDiscussionSession,
@@ -117,6 +119,22 @@ describe("CVP-FR-HWTN: the shell follows agent turns", () => {
     await waitFor(() => expect(eventHandlers[EVENT]?.length ?? 0).toBeGreaterThan(0));
     fire(turn("t9", "failed", "d9"));
     expect(hasTurnEnded("t9")).toBe(true);
+  });
+
+  it("CTA-FR-YSNS: the shell follows the live text of each turn", async () => {
+    render(<App />);
+    await waitFor(() => expect(eventHandlers[AGENT_LIVE_TEXT]?.length ?? 0).toBeGreaterThan(0));
+    const { result } = renderHook(() => useLiveText("t7"));
+    const events = [
+      { type: "TEXT_MESSAGE_START", messageId: "m" },
+      { type: "TEXT_MESSAGE_CONTENT", messageId: "m", delta: "Yes." },
+    ];
+    act(() => {
+      for (const h of eventHandlers[AGENT_LIVE_TEXT] ?? []) {
+        h({ payload: { turnId: "t7", discussionId: "d1", number: 0, events } });
+      }
+    });
+    expect(result.current).toBe("Yes.");
   });
 
   it("the shell stops following when it unmounts", async () => {

@@ -117,13 +117,19 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
             },
         );
         let started = std::time::Instant::now();
+        // LVT-FR-ZHLL: a compaction is no answer, and the turn holds or discards these.
+        let shows = !compaction && !speech_open && !answer_is_discarded(plan);
+        let sink = plan.live.begin_call(shows);
         // AGC-FR-KXTB: the call ends when the turn is cancelled.
         // Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
         #[allow(clippy::result_large_err)]
         let outcome = with_call_cancel(&plan.cancelled, || {
-            turns.seam.complete(request, exchange, endpoint, call_timeout)
+            live_text::stream::with_text_sink(sink, || {
+                turns.seam.complete(request, exchange, endpoint, call_timeout)
+            })
         })
         .map(|mut reply| {
+            plan.live.end_call();
             // CVL-FR-VSSU: the markers go before anything reads the reply,
             // so a reply that held markers alone is empty (CVL-FR-POAR).
             let removed = strip_reply_citation_markers(&mut reply);
@@ -674,6 +680,15 @@ fn count_answered_call<R: tauri::Runtime>(
         plan.cached_input_tokens.fetch_add(tokens.cached, Ordering::SeqCst);
         plan.uncached_input_tokens.fetch_add(tokens.uncached, Ordering::SeqCst);
         plan.tokens_reported.store(true, Ordering::SeqCst);
+    }
+    // CMS-FR-HBDL. A sub-agent answers in no comment, and an advisor counts for its own turn.
+    if let (Some(input), None) = (reply.prompt_tokens, &plan.sub_agent) {
+        let usage = comments::AnswerUsage {
+            input,
+            cached_input: reply.input_tokens.map_or(0, |tokens| tokens.cached),
+            output: reply.output_tokens.unwrap_or(0),
+        };
+        comments::add_turn_usage(plan.origin.discussion_id(), &plan.author, &plan.turn_id, usage);
     }
     // CVL-FR-WQZD / AGC-FR-BVNT: the record this answered round reported leaves
     // the loop here, once per distinct record. A successful retry reports its

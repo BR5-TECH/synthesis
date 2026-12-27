@@ -511,6 +511,7 @@ fn a_retry_with_the_set_still_standing_appends_no_duplicate() {
                         spoken_original: None,
                         tool_calls: Vec::new(),
                         topic_id: None,
+                        facts: Default::default(),
                     },
                 ),
                 (
@@ -526,6 +527,7 @@ fn a_retry_with_the_set_still_standing_appends_no_duplicate() {
                         spoken_original: None,
                         tool_calls: Vec::new(),
                         topic_id: None,
+                        facts: Default::default(),
                     },
                 ),
             ]

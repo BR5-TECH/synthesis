@@ -15,6 +15,7 @@ import { useDefaultAgentName } from "../../state/defaultAgentName";
 import type { EditSessionStore } from "../../state/editSessions";
 import { fileColumn, setColumnHidden } from "../../state/discussionColumn";
 import { requestProjectView } from "../../state/editorViews";
+import { useHasNewMessage } from "../../state/newMessages";
 import type { AgentTurn, InboxItem, Tab } from "../../types";
 import { useAgentTurns } from "../Agents";
 import { useWidget } from "../dashboardWidget";
@@ -30,8 +31,13 @@ export const isConversationTurn = ({ origin: { target } }: AgentTurn): boolean =
   target.kind === "factory" && target.surface === "floor";
 
 /** GPR-FR-KTBU: the state of the control in words. */
-export function presenceWords(name: string, works: boolean, waits: number): string {
-  const parts = [works ? "works" : null, waits > 0 ? `${waits} ${waits === 1 ? "waits" : "wait"} for you` : null];
+export function presenceWords(name: string, works: boolean, waits: number, fresh = false): string {
+  const parts = [
+    works ? "works" : null,
+    // GPR-FR-NVWM
+    fresh ? "new message" : null,
+    waits > 0 ? `${waits} ${waits === 1 ? "waits" : "wait"} for you` : null,
+  ];
   return [name, ...parts.filter((part) => part !== null)].join(", ");
 }
 
@@ -53,6 +59,7 @@ function useWaitCount(): number {
 }
 
 export function AgentPresence({
+  projectKey,
   tab,
   sessions,
   open,
@@ -60,6 +67,7 @@ export function AgentPresence({
   onOverlayOpening,
   onGoHome,
 }: {
+  projectKey?: string;
   /** The active tab. */
   tab: Tab | undefined;
   sessions: EditSessionStore;
@@ -72,6 +80,7 @@ export function AgentPresence({
   const name = useDefaultAgentName();
   const waits = useWaitCount();
   const works = useAgentTurns(true).some(isConversationTurn);
+  const fresh = useHasNewMessage(projectKey);
   const root = useRef<HTMLDivElement>(null);
   const control = useRef<HTMLButtonElement>(null);
   const subject = useMemo(() => subjectOfTab(tab), [tab]);
@@ -133,13 +142,14 @@ export function AgentPresence({
         className="gerald__control"
         data-testid="agent-presence"
         data-state={waits > 0 ? "needs" : works ? "works" : "quiet"}
-        aria-label={presenceWords(name, works, waits)}
+        aria-label={presenceWords(name, works, waits, fresh)}
         aria-haspopup={home || hasColumn ? undefined : "dialog"}
         aria-expanded={home || hasColumn ? undefined : open}
         onClick={activate}
       >
         <AgentMark size={14} quiet={!works && waits === 0} works={works} />
         {name}
+        {fresh && <span className="gerald__dot" aria-hidden="true" data-testid="agent-presence-new" />}
         {waits > 0 && <span className="gerald__count">{waits > 99 ? "99+" : waits}</span>}
       </button>
       {open && !home && !hasColumn && (

@@ -1,7 +1,7 @@
 //! Rules on plain text: the words of a text, if two entries are about one
 //! subject, and if a text looks like a credential.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Words that say nothing about the subject of an entry.
 const COMMON: [&str; 54] = [
@@ -10,6 +10,17 @@ const COMMON: [&str; 54] = [
     "may", "our", "your", "their", "they", "them", "you", "who", "what", "when", "where", "which",
     "how", "why", "than", "then", "there", "here", "also", "only", "one", "use", "uses", "used",
     "wants", "want", "author", "project", "does",
+];
+
+/// Words of a talk that name no subject, as `stem` leaves them. A question about
+/// something holds another word too.
+const SMALL_TALK: [&str; 65] = [
+    "about", "again", "agree", "answer", "ask", "back", "because", "been", "before", "better",
+    "change", "check", "come", "could", "decid", "did", "didn", "don", "done", "even", "evening",
+    "first", "get", "give", "good", "great", "hello", "just", "know", "let", "like", "look",
+    "make", "more", "morn", "much", "need", "new", "next", "nice", "now", "okay", "open", "other",
+    "please", "right", "said", "same", "say", "see", "show", "some", "start", "still", "tell",
+    "thank", "thing", "think", "today", "too", "very", "work", "write", "yes", "yet",
 ];
 
 /// The words of a text that carry its subject, in lower case, with a plural or
@@ -46,6 +57,40 @@ fn overlap(a: &BTreeSet<String>, b: &BTreeSet<String>) -> (usize, f64) {
     (shared, if smaller == 0 { 0.0 } else { shared as f64 / smaller as f64 })
 }
 
+/// MEM-FR-DUSQ: which entries are about a question, from their words.
+pub struct About {
+    asked: BTreeSet<String>,
+    /// How many entries hold a word of the question.
+    held_by: BTreeMap<String, usize>,
+}
+
+/// MEM-FR-DUSQ: a word that at most this many entries hold says enough alone.
+const RARE: usize = 2;
+
+impl About {
+    /// `entries` are the titles and the bodies of all entries that can match.
+    pub fn new<'a>(question: &str, entries: impl Iterator<Item = (&'a str, &'a str)>) -> About {
+        let asked: BTreeSet<String> = words(question)
+            .into_iter()
+            .filter(|word| !SMALL_TALK.contains(&word.as_str()))
+            .collect();
+        let mut held_by = BTreeMap::new();
+        for (title, body) in entries {
+            for word in words(&format!("{title} {body}")).intersection(&asked) {
+                *held_by.entry(word.clone()).or_default() += 1;
+            }
+        }
+        About { asked, held_by }
+    }
+
+    pub fn holds(&self, title: &str, body: &str) -> bool {
+        let entry = words(&format!("{title} {body}"));
+        let shared: Vec<&String> = entry.intersection(&self.asked).collect();
+        let alone = self.held_by.len() == 1;
+        shared.len() >= 2 || shared.iter().any(|word| alone || self.held_by[*word] <= RARE)
+    }
+}
+
 /// MEM-FR-BMZB: whether two entries are about one subject, from their words.
 /// A store that knows the meaning of a text can add to this rule.
 pub fn same_subject((title, body): (&str, &str), (other, other_body): (&str, &str)) -> bool {
@@ -56,6 +101,14 @@ pub fn same_subject((title, body): (&str, &str), (other, other_body): (&str, &st
     let whole = |title: &str, body: &str| words(&format!("{title} {body}"));
     let (shared, part) = overlap(&whole(title, body), &whole(other, other_body));
     shared >= 3 && part >= 0.5
+}
+
+/// DRM-FR-EFKR: whether a new entry says again what the author took back. It is wider than
+/// [`same_subject`], because a refused save costs less than a rule that comes back.
+pub fn says_again((title, body): (&str, &str), (old, old_body): (&str, &str)) -> bool {
+    let (shared, part) =
+        overlap(&words(&format!("{title} {body}")), &words(&format!("{old} {old_body}")));
+    same_text(body, old_body) || (shared >= 2 && part >= 0.5)
 }
 
 /// Whether a comment holds these words, whatever their case and their spaces.

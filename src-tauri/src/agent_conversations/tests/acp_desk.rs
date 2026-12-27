@@ -66,8 +66,9 @@ fn a_prompt_is_answered_by_the_default_agent() {
         matches!(&held[0].comments[1].author, Participant::Agent { handle, .. } if handle == "Gerald")
     );
     let requests = h.seam.requests();
-    let kinds: Vec<_> = requests.iter().map(|(r, _)| r.input[0].tag.as_str()).collect();
-    assert_eq!(kinds, ["project_context", "project_context", "factory_context"]);
+    let holds = |at: usize, tag: &str| requests[at].0.input.iter().any(|s| s.tag == tag);
+    assert!(holds(0, "project_context") && holds(1, "project_context"));
+    assert!(holds(2, "factory_context"));
     let has = |name: &str| requests[0].0.tools.iter().any(|t| t.name == name);
     assert!(has(crate::tools::spec_search::NAME) && !has("message_run"));
     let listed = comments::list_all_discussions_in(&h.root(), &h.root());

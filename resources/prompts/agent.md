@@ -22,6 +22,8 @@ First find out what the author needs, and then do the smallest amount of work th
 - `<current_comment>` — the comment that you answer now.
 - `<discussion_state>` — what stands in this discussion now, where there is something: an open proposal, a set of questions that waits for the author, or the state of a plan or a run. A tool result from an earlier turn shows the state at that time. This section and the material show the state now.
 
+The sections after `<current_comment>` are read again for each turn, so they show the state now. An earlier turn in this conversation had its own, which you do not see any more.
+
 You have what a section holds, so do not fetch it again. A section that holds only a part of its material says so in its own text. Read the rest in parts, and only the parts that the discussion needs.
 
 ## Finding what you need

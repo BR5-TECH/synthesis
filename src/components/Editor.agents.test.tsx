@@ -486,7 +486,7 @@ describe("CTA-FR-ZOLW, CTA-FR-XMCQ / CTA-FR-VHOY: what the placeholder says whil
     ).not.toBeInTheDocument();
     // It carries the control that abandons the turn.
     expect(
-      within(pending).getByRole("button", { name: /Cancel .*'s reply/ }),
+      within(pending).getByRole("button", { name: /^Stop / }),
     ).toBeInTheDocument();
   });
 
@@ -583,7 +583,7 @@ describe("CTA-FR-FBJR, CTA-FR-IHOB … CTA-FR-IVNG, CTA-FR-JQUU: the activity st
     expect(status()).toBe("reading a project file");
 
     await userEvent.click(
-      screen.getByRole("button", { name: /Cancel .*'s reply/ }),
+      screen.getByRole("button", { name: /^Stop / }),
     );
     await waitFor(() =>
       expect(calls(b, "cancel_agent_turn")).toHaveLength(1),

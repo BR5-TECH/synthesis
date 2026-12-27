@@ -377,6 +377,7 @@ export function AppShell(props: AppShellProps) {
           // GPR-FR-PJDT: the control of the default agent, before the roster.
           agentPresence={(onOverlayOpening) => (
             <AgentPresence
+              projectKey={s.projectPath}
               tab={s.activeT}
               sessions={s.sessions}
               open={agentWindowOpen}

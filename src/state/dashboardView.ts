@@ -34,6 +34,8 @@ export interface DashboardView {
   ready: boolean;
   /** DSH-FR-HELS: messages up to this instant are hidden, or null with no cut. */
   cutAt: string | null;
+  /** DSH-FR-LKHX: the author saw the messages up to this instant, or null before the first visit. */
+  conversationReadAt: string | null;
   /** PRL-FR-YHJH: the selected component, or null for Program. */
   component: string | null;
   queueView: QueueView;
@@ -54,6 +56,7 @@ export const MAX_SIDE_SHARE = 0.62;
 const EMPTY: DashboardView = {
   ready: false,
   cutAt: null,
+  conversationReadAt: null,
   component: null,
   queueView: "who",
   showDelivered: false,
@@ -74,6 +77,8 @@ export function resetDashboardViewForTest(): void {
   touched.clear();
   loading.clear();
   listeners.clear();
+  shown = NO_PROJECT;
+  early.clear();
 }
 
 const text = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
@@ -126,6 +131,7 @@ export function readDashboardView(saved: FactoryViewPreferences | null | undefin
     ...EMPTY,
     ready: true,
     cutAt: text(saved?.conversationCut),
+    conversationReadAt: text(saved?.conversationRead),
     component: text(saved?.component),
     queueView: saved?.queueView === "order" ? "order" : "who",
     showDelivered: saved?.showDeliveredOutside === true,
@@ -139,7 +145,26 @@ function publish(project: string, next: DashboardView): void {
   listeners.forEach((listener) => listener());
 }
 
+/** The project whose view was asked for last: the one of this window. */
+let shown = NO_PROJECT;
+
+/** What was seen before the stored view arrived. */
+const early = new Map<string, string>();
+
+/** DSH-FR-LKHX: the author saw the messages up to `at`. It never goes back. */
+export function noteConversationRead(at: string): void {
+  const held = views.get(shown);
+  if (!held?.ready) {
+    // The conversation can be read before the stored view.
+    early.set(shown, at);
+    return;
+  }
+  if (held.conversationReadAt !== null && held.conversationReadAt >= at) return;
+  change(shown, { conversationReadAt: at }, { conversationRead: at });
+}
+
 function load(project: string): void {
+  shown = project;
   if (project === NO_PROJECT || loading.has(project) || views.get(project)?.ready) return;
   loading.add(project);
   void loadLayoutPreferences(project)
@@ -150,6 +175,9 @@ function load(project: string): void {
       const held = views.get(project) ?? EMPTY;
       const own = Object.fromEntries([...(touched.get(project) ?? [])].map((key) => [key, held[key]]));
       publish(project, { ...stored, ...own, ready: true });
+      const seen = early.get(project);
+      early.delete(project);
+      if (seen !== undefined && project === shown) noteConversationRead(seen);
     });
 }
 

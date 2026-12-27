@@ -16,6 +16,10 @@ struct Kept {
     /// Oldest first.
     episodes: Vec<Episode>,
     marks: HashMap<String, String>,
+    /// Oldest first, and so are the dreams.
+    taken_back: Vec<TakenBack>,
+    dreams: Vec<DreamRecord>,
+    plan: DreamPlan,
 }
 
 #[derive(Default)]
@@ -77,6 +81,9 @@ impl MemoryStore for InMemoryStore {
             own.events.extend(moved.events);
             own.episodes.extend(moved.episodes);
             own.marks.extend(moved.marks);
+            own.taken_back.extend(moved.taken_back);
+            own.dreams.extend(moved.dreams);
+            own.plan = moved.plan;
         }
         Ok(true)
     }
@@ -104,8 +111,18 @@ impl MemoryStore for InMemoryStore {
                         for event in kept.events.iter_mut().filter(|e| e.entry_id == *id) {
                             event.title.clear();
                             event.before = None;
+                            event.reason = None;
+                            event.basis = None;
                         }
                     }
+                    Write::TakeBack(entry) => {
+                        kept.taken_back.push(entry.clone());
+                        let over = kept.taken_back.len().saturating_sub(KEPT_TAKEN_BACK);
+                        kept.taken_back.drain(..over);
+                    }
+                    Write::ForgetTakenBack(entry) => kept
+                        .taken_back
+                        .retain(|t| (&t.title, &t.body) != (&entry.title, &entry.body)),
                 }
             }
             kept.events.extend(batch.events.iter().cloned());
@@ -130,9 +147,14 @@ impl MemoryStore for InMemoryStore {
         owner: &AgentIdentity,
         query: &str,
         limit: usize,
+        how: Match,
     ) -> StoreResult<Vec<MemoryEntry>> {
         let active = self.list(owner, Some(Status::Active))?;
         let mut found = ranked(&active, query, |e| format!("{} {}", e.title, e.body));
+        if how == Match::Sure {
+            let about = text::About::new(query, active.iter().map(|e| (&*e.title, &*e.body)));
+            found.retain(|e| about.holds(&e.title, &e.body));
+        }
         found.truncate(limit);
         Ok(found)
     }
@@ -213,25 +235,48 @@ impl MemoryStore for InMemoryStore {
         let wanted = |e: &&Event| match of {
             EventsOf::Entry(id) => e.entry_id == id,
             EventsOf::Discussion(id) => e.discussion_id.as_deref() == Some(id),
+            EventsOf::Dream(id) => e.dream_id.as_deref() == Some(id),
         };
         Ok(self.of(owner, |kept| kept.events.iter().filter(wanted).cloned().collect()))
     }
 
-    fn review_mark(
-        &self,
-        owner: &AgentIdentity,
-        discussion_id: &str,
-    ) -> StoreResult<Option<String>> {
-        Ok(self.of(owner, |kept| kept.marks.get(discussion_id).cloned()))
+    fn taken_back(&self, owner: &AgentIdentity) -> StoreResult<Vec<TakenBack>> {
+        Ok(self.of(owner, |kept| kept.taken_back.iter().rev().cloned().collect()))
     }
 
-    fn set_review_mark(
+    fn read_mark(&self, owner: &AgentIdentity, key: &str) -> StoreResult<Option<String>> {
+        Ok(self.of(owner, |kept| kept.marks.get(key).cloned()))
+    }
+
+    fn set_read_marks(&self, owner: &AgentIdentity, marks: &[(String, String)]) -> StoreResult<()> {
+        self.of(owner, |kept| kept.marks.extend(marks.iter().cloned()));
+        Ok(())
+    }
+
+    fn dream_plan(&self, owner: &AgentIdentity) -> StoreResult<DreamPlan> {
+        Ok(self.of(owner, |kept| kept.plan.clone()))
+    }
+
+    fn set_dream_plan(&self, owner: &AgentIdentity, plan: &DreamPlan) -> StoreResult<()> {
+        self.of(owner, |kept| kept.plan = plan.clone());
+        Ok(())
+    }
+
+    fn add_dream(
         &self,
         owner: &AgentIdentity,
-        discussion_id: &str,
-        mark: &str,
+        dream: &DreamRecord,
+        keep: usize,
     ) -> StoreResult<()> {
-        self.of(owner, |kept| kept.marks.insert(discussion_id.to_string(), mark.to_string()));
+        self.of(owner, |kept| {
+            kept.dreams.push(dream.clone());
+            let over = kept.dreams.len().saturating_sub(keep);
+            kept.dreams.drain(..over);
+        });
         Ok(())
+    }
+
+    fn dreams(&self, owner: &AgentIdentity) -> StoreResult<Vec<DreamRecord>> {
+        Ok(self.of(owner, |kept| kept.dreams.iter().rev().cloned().collect()))
     }
 }

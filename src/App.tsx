@@ -61,11 +61,14 @@ import type { DraftSummary, PanelRevealRequest } from "./types";
 import {
   AGENT_TURN_STATE_CHANGED,
   onAgentTurnStateChanged,
+  AGENT_LIVE_TEXT,
+  onAgentLiveText,
   onDiscussionChanged,
   onDiscussionQuestionSetChanged,
 } from "./events";
 import { logError } from "./logging";
 import { followAgentTurn } from "./state/discussionSession";
+import { foldLiveBatch } from "./state/liveText";
 import { useAgentGroupSwitch } from "./state/agentGroupSwitch";
 import { publishThread } from "./state/conversationThreads";
 import { publishSet } from "./state/questionSets";
@@ -444,6 +447,16 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
       cancelled = true;
       unlisten?.();
     };
+  }, []);
+
+  // LVT-FR-STNQ: a run that is not followed from its start shows no text, so the
+  // shell follows every run, whatever surface is mounted.
+  useEffect(() => {
+    const listening = onAgentLiveText(foldLiveBatch);
+    listening.catch((error) =>
+      logError(["frontend"], "event subscription failed", { event: AGENT_LIVE_TEXT, error: String(error) }),
+    );
+    return () => void listening.then((stop) => stop()).catch(() => {});
   }, []);
 
   /**

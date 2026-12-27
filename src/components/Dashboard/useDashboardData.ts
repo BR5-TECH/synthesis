@@ -79,15 +79,15 @@ export function useDashboardData(): DashboardData {
   const brief = useWidget<FactoryBrief>("factory_brief", loadBrief, FACTORY_ERROR_TEXT);
   const reminders = useWidget<DueReminder[]>("due_reminders", api.listDueReminders, FACTORY_ERROR_TEXT);
 
-  const { refresh: rState, reset: xState } = state;
-  const { refresh: rIndex, reset: xIndex } = index;
-  const { refresh: rGaps, reset: xGaps } = gaps;
-  const { refresh: rInbox, reset: xInbox } = inbox;
-  const { refresh: rPlan, reset: xPlan } = plan;
-  const { refresh: rSettings, reset: xSettings } = settings;
-  const { refresh: rCoverage, reset: xCoverage } = coverage;
-  const { refresh: rMilestones, reset: xMilestones } = milestones;
-  const { refresh: rBrief, reset: xBrief } = brief;
+  const { refresh: rState, refreshSoon: sState, reset: xState } = state;
+  const { refresh: rIndex, refreshSoon: sIndex, reset: xIndex } = index;
+  const { refresh: rGaps, refreshSoon: sGaps, reset: xGaps } = gaps;
+  const { refresh: rInbox, refreshSoon: sInbox, reset: xInbox } = inbox;
+  const { refresh: rPlan, refreshSoon: sPlan, reset: xPlan } = plan;
+  const { refresh: rSettings, refreshSoon: sSettings, reset: xSettings } = settings;
+  const { refresh: rCoverage, refreshSoon: sCoverage, reset: xCoverage } = coverage;
+  const { refresh: rMilestones, refreshSoon: sMilestones, reset: xMilestones } = milestones;
+  const { refresh: rBrief, refreshSoon: sBrief, reset: xBrief } = brief;
   const { refresh: rReminders, reset: xReminders } = reminders;
 
   const refreshAll = useCallback(() => {
@@ -109,40 +109,40 @@ export function useDashboardData(): DashboardData {
   useListeners(
     () => [
       factoryEvents.onFactoryChanged(() => {
-        rState();
-        rGaps();
-        rInbox();
-        rBrief();
+        sState();
+        sGaps();
+        sInbox();
+        sBrief();
         // FOR-FR-MDXF: a change of the plan's Flow file changes the revision.
-        rPlan();
-        rMilestones();
+        sPlan();
+        sMilestones();
         // TCC-FR-CAHA.
-        rCoverage();
+        sCoverage();
       }),
       factoryEvents.onHldIndexChanged(() => {
-        rIndex();
-        rGaps();
+        sIndex();
+        sGaps();
         // HLI-FR-LDDU: the event also follows a change of the HLD files of the settings.
-        rSettings();
+        sSettings();
       }),
       factoryEvents.onFactoryInboxChanged(() => {
-        rInbox();
-        rBrief();
+        sInbox();
+        sBrief();
       }),
-      factoryEvents.onFactoryBriefChanged(() => rBrief()),
+      factoryEvents.onFactoryBriefChanged(() => sBrief()),
       events.onProjectTreeChanged(() => {
-        rPlan();
-        rMilestones();
+        sPlan();
+        sMilestones();
       }),
       listenProject(events.DELIVERY_SOURCE_CHANGED, () => refreshAll()),
       listenProject(events.GITHUB_DELIVERY_PLAN_CHANGED, () => {
-        rPlan();
-        rMilestones();
+        sPlan();
+        sMilestones();
       }),
       // PRL-FR-UVZK: a finished poll of GitHub reads the source again.
       listenProject(events.GITHUB_POLLING_CHANGED, () => rMilestones(readMilestones)),
     ],
-    [refreshAll, rState, rGaps, rInbox, rBrief, rPlan, rMilestones, rCoverage, rIndex, rSettings],
+    [refreshAll, sState, sGaps, sInbox, sBrief, sPlan, sMilestones, sCoverage, sIndex, sSettings, rMilestones],
   );
 
   // DSH-FR-19: a change of the active worktree discards each outstanding

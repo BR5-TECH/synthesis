@@ -6,7 +6,7 @@
 //! Its input then holds only what follows the last replayed trigger.
 
 use super::super::*;
-use super::memory::{ReplayEntry, ReplayKey, ReplayMemory};
+use super::memory::{HistoryStart, ReplayEntry, ReplayKey, ReplayMemory};
 use super::rounds::{call_ids, omit_results, replace_result, rounds_for_turn, Identity};
 use super::sources::outdated_line;
 use crate::tools::legacy_names::CallTarget;
@@ -19,8 +19,9 @@ pub(in crate::agent_conversations) const MAX_STAMP_CHECKS: usize = 200;
 pub(in crate::agent_conversations) struct ReplayInputs<'a> {
     pub roots: Roots<'a>,
     pub thread: &'a comments::Discussion,
-    /// The trigger comment. Empty for the estimate, whose history holds every
-    /// comment (AGC-FR-JFBZ).
+    /// The trigger comment. Empty where every comment of the discussion stands
+    /// before the turn: in the estimate (AGC-FR-JFBZ), and in a turn that a speech
+    /// registered (ERP-FR-AYVR).
     pub trigger_comment_id: &'a str,
     pub key: ReplayKey,
     /// The names of the tools the turn is offered.
@@ -55,7 +56,7 @@ pub(in crate::agent_conversations) fn replay_room(window: u64, estimate_without:
     (window * 15 / 100).min((window * 60 / 100).saturating_sub(estimate_without))
 }
 
-/// ERP-FR-UUAD: the estimated tokens of the rounds and states of `entries`.
+/// ERP-FR-UUAD: the estimated tokens of the rounds of `entries`.
 fn entries_tokens(entries: &[ReplayEntry]) -> u64 {
     estimate_tokens(entries.iter().map(ReplayEntry::chars).sum::<usize>() as u64)
 }
@@ -64,35 +65,52 @@ fn entries_tokens(entries: &[ReplayEntry]) -> u64 {
 /// dropped, the history section of `input` is built again from that start, and
 /// the memory keeps it. `None` where the history is left as the builder made
 /// it: the newest comment alone does not fit, or the anchor does not.
+/// AGC-FR-NHKW: the second value is the digest of what the Dashboard conversation
+/// dropped.
 fn history_start(
     memory: &ReplayMemory,
     inputs: &ReplayInputs<'_>,
     comments: &ThreadComments,
     input: &mut [InputSection],
-) -> Option<usize> {
+) -> Option<(usize, String)> {
     let state_chars: usize = input
         .iter()
         .filter(|s| s.tag == TAG_DISCUSSION_STATE)
         .map(|s| s.body.chars().count())
         .sum();
-    let room = inputs.history_bound.saturating_sub(state_chars);
+    let on_floor = inputs.thread.is_floor();
+    let digest_chars = if on_floor { crate::conversation::digest::DIGEST_CHARS } else { 0 };
+    let room = inputs.history_bound.saturating_sub(state_chars + digest_chars);
     let anchor_chars = comments.anchor.chars().count();
     if anchor_chars > room {
         return None;
     }
     let sizes: Vec<usize> = comments.comments.iter().map(|(_, parts)| text_chars(parts)).collect();
-    let hint = memory
-        .history_start(&inputs.key)
-        .and_then(|id| comments.comments.iter().position(|(c, _)| *c == id));
+    let held = memory.history_start(&inputs.key);
+    let hint = held
+        .as_ref()
+        .and_then(|held| comments.comments.iter().position(|(c, _)| *c == held.comment_id));
     let start = first_kept_comment(anchor_chars, &sizes, room, hint)?;
+    // AGC-FR-ALCD: the digest of the same start is the same text.
+    let digest = match held {
+        Some(held) if start > 0 && hint == Some(start) => held.digest,
+        _ if start > 0 && on_floor => {
+            crate::conversation::digest::of_dropped(inputs.roots, inputs.thread, start)
+        }
+        _ => String::new(),
+    };
     if inputs.update_memory {
-        let kept = (start > 0).then(|| comments.comments[start].0.clone());
+        let kept = (start > 0).then(|| HistoryStart {
+            comment_id: comments.comments[start].0.clone(),
+            digest: digest.clone(),
+        });
         memory.set_history_start(&inputs.key, kept);
     }
     if start > 0 {
         let section = compose_history(
             &comments.anchor,
             start,
+            &digest,
             comments.comments[start..].iter().map(|(_, parts)| parts.clone()),
             true,
         );
@@ -100,7 +118,7 @@ fn history_start(
             *history = section;
         }
     }
-    Some(start)
+    Some((start, digest))
 }
 
 /// ERP-FR-CMMA, ERP-FR-BBXA: the entries of the key that the turn selects, in
@@ -230,7 +248,9 @@ pub(in crate::agent_conversations) fn plan_replay(
         }
     };
     let comments = thread_comments(inputs.roots, thread, inputs.trigger_comment_id);
-    let Some(start) = history_start(memory, inputs, &comments, input) else { return plan };
+    let Some((start, digest)) = history_start(memory, inputs, &comments, input) else {
+        return plan;
+    };
     plan.start = start;
     let position: HashMap<&str, usize> =
         thread.comments.iter().enumerate().map(|(i, c)| (c.id.as_str(), i)).collect();
@@ -284,13 +304,13 @@ pub(in crate::agent_conversations) fn plan_replay(
         if index == 0 {
             // ERP-FR-ISTB: the material, and the history from its start.
             opening.extend(material.iter().cloned());
-            opening.push(compose_history(&comments.anchor, start, range(from, trigger), start > 0));
+            let kept = range(from, trigger);
+            opening.push(compose_history(&comments.anchor, start, &digest, kept, start > 0));
         } else {
             // ERP-FR-VMRY: the comments after the trigger before it.
-            opening.push(compose_history("", 0, range(from, trigger), false));
+            opening.push(compose_history("", 0, "", range(from, trigger), false));
         }
         opening.push(current_comment_section(inputs.roots, thread, &entry.trigger_comment_id));
-        opening.extend(entry.state.iter().cloned());
         let answer = entry.answer_comment_id.as_deref().and_then(|id| {
             thread
                 .comments
@@ -318,7 +338,7 @@ pub(in crate::agent_conversations) fn plan_replay(
     plan.head = head;
     // ERP-FR-LKUP: the current input holds the comments after the last
     // replayed trigger, and no material section.
-    let history = compose_history("", 0, range(from, trigger_at), false);
+    let history = compose_history("", 0, "", range(from, trigger_at), false);
     input.drain(..head);
     match input.iter_mut().find(|s| s.tag == TAG_DISCUSSION_HISTORY) {
         Some(section) => *section = history,

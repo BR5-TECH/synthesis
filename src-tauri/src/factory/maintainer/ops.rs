@@ -105,6 +105,7 @@ fn action(kind: ActionKind, cause: ActionCause, reason: &str) -> MaintainerActio
         reason: reason.to_string(),
         until: Vec::new(),
         outcome: ActionOutcome::Done,
+        result: None,
     }
 }
 

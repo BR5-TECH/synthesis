@@ -245,6 +245,7 @@ pub(super) fn older_history_text(request: &AgentRequest, exchange: &[Message]) -
 pub(super) fn compaction_request() -> AgentRequest {
     AgentRequest {
         instructions: crate::prompts::instruction_text(COMPACT_PROMPT_TEMPLATE),
+        one_off: true,
         ..Default::default()
     }
 }
@@ -341,8 +342,8 @@ pub(super) struct Conversation {
     pub(super) with_images: bool,
     /// ERP-FR-NKLF: the source stamps of the results this turn appended.
     pub(super) stamps: Vec<SourceStamp>,
-    /// ERP-FR-CRJL: false once the turn took a steering message, held a
-    /// placeholder, or recovered from a context overflow.
+    /// ERP-FR-CRJL: false once the turn took a typed steering message, or recovered
+    /// from a context overflow.
     pub(super) replayable: bool,
 }
 
@@ -413,8 +414,11 @@ pub(super) fn compact<R: tauri::Runtime>(
     let compacted_messages = older_messages + usize::from(discussion_history(request).is_some());
     match result {
         Ok(reply) if !reply.text.trim().is_empty() => {
-            let compacted =
-                compacted_request(request, &reply.text, plan.document_budget.history_bound_chars());
+            let compacted = compacted_request(
+                request,
+                &reply.text,
+                plan.document_budget.history_bound_of(&plan.origin.target),
+            );
             conversation.exchange = compacted_exchange_after(
                 &compacted,
                 conversation.with_images,

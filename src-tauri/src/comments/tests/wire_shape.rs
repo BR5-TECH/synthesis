@@ -43,6 +43,7 @@ fn the_wire_shape_is_the_one_the_contract_surface_declares() {
             selection: None,
             tool_calls: Vec::new(),
             topic_id: None,
+            facts: Default::default(),
         }],
         resolved: true,
         created_at: "2026-01-01T00:00:00Z".into(),

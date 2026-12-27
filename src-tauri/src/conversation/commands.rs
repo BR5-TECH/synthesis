@@ -87,7 +87,6 @@ pub fn drop_topic_impl<R: Runtime>(app: &AppHandle<R>, topic_id: &str) -> Result
     notices::put(Notice {
         changed: true,
         on_floor: topic.target.is_floor(),
-        closed: Some(topic.id.clone()),
         ..Notice::of(&topic.discussion_id)
     });
     notices::pay(app, &topic.discussion_id);

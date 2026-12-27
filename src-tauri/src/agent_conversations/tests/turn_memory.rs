@@ -1,5 +1,5 @@
 //! The memory in a turn (`AGC-agent-conversations.md` AGC-FR-WULS, AGC-FR-ZSLS,
-//! AGC-FR-VSKB; `MRT-memory-tools.md`; `MEM-agent-memory.md` MEM-FR-EJJB).
+//! AGC-FR-VSKB; `MRT-memory-tools.md`).
 //!
 //! One part of `../tests/mod.rs`, which holds the harness.
 
@@ -83,8 +83,7 @@ fn offers(request: &AgentRequest, name: &str) -> bool {
 }
 
 // AGC-FR-WULS, AGC-FR-ZSLS, AGC-FR-VSKB, MEM-FR-HDVS: a turn reads the entries
-// and what other discussions held, after the history and before the comment, and
-// outside the part that a provider keeps.
+// and what other discussions held, in the live part, which no provider keeps.
 #[test]
 fn a_turn_reads_the_memory_and_the_recent_work_of_other_discussions() {
     let w = world(vec![
@@ -99,12 +98,13 @@ fn a_turn_reads_the_memory_and_the_recent_work_of_other_discussions() {
 
     let alone = w.request(0);
     let tags = |request: &AgentRequest| tags_of(&request.input);
-    let before = [TAG_ARTIFACT, "available_skills", TAG_DISCUSSION_HISTORY, "memory"];
-    assert_eq!(tags(&alone)[..4], before);
+    let durable = [TAG_ARTIFACT, "available_skills", TAG_DISCUSSION_HISTORY, TAG_CURRENT_COMMENT];
+    assert_eq!(tags(&alone)[..4], durable);
+    assert_eq!(tags(&alone)[4], "memory");
     assert!(!tags(&alone).contains(&"recent_work".to_string()));
 
     let request = w.request(1);
-    assert_eq!(tags(&request)[3..6], ["memory", "recent_work", TAG_CURRENT_COMMENT]);
+    assert_eq!(tags(&request)[4..6], ["memory", "recent_work"]);
     assert_eq!(request.stable_head_sections, 2);
     let body = |tag: &str| section_of(&request.input, tag).body.clone();
     let line = format!("- [{id}] preference, confirmed ");
@@ -285,11 +285,11 @@ fn an_erase_needs_the_words_of_the_author() {
 }
 
 // MRT-FR-YTMG, MEM-FR-GNEB, MEM-FR-YXGU, AGC-FR-WULS, AGC-FR-VSKB,
-// CVL-FR-YXLR: the default agent reads its memory in each turn, and changes it on
-// a comment of the author. Another agent has no memory: no section, no tool, no
+// CVL-FR-YXLR: the default agent has the tools of its memory in each turn, whatever
+// started it. Another agent has no memory: no section, no tool, no
 // words about it in the prompt, and no episode.
 #[test]
-fn only_the_default_agent_has_a_memory_and_changes_it_on_a_comment_of_the_author() {
+fn only_the_default_agent_has_a_memory() {
     let w = world(vec![
         Ok(ScriptedReply::answer("ok")),
         Ok(ScriptedReply::answer("ok")),
@@ -307,14 +307,12 @@ fn only_the_default_agent_has_a_memory_and_changes_it_on_a_comment_of_the_author
     let other = w.thread("b.md", "What is next?");
     w.turn("arch", &other);
     w.turn(GERALD, &other);
-    for (at, reads, writes) in
-        [(0, true, true), (1, false, false), (2, true, false), (3, false, false), (4, true, true)]
-    {
+    for (at, reads) in [(0, true), (1, false), (2, true), (3, false), (4, true)] {
         let request = w.request(at);
         assert!(offers(&request, "read_discussion"), "{at}");
         assert_eq!(offers(&request, RECALL), reads, "{at}");
         for name in WRITING {
-            assert_eq!(offers(&request, name), writes, "{at} {name}");
+            assert_eq!(offers(&request, name), reads, "{at} {name}");
         }
         assert_eq!(request.input.iter().any(|s| s.tag == "memory"), reads, "{at}");
         assert_eq!(request.instructions.contains("<memory>"), reads, "{at}");
@@ -377,54 +375,6 @@ fn a_recall_gives_entries_and_earlier_turns_as_a_record() {
     assert_eq!(found["earlier_turns"][0]["discussion_id"], first.id.as_str());
 }
 
-// MEM-FR-EJJB, MEM-FR-MQNA: the review reads the comments of the discussion with
-// no spoken part, and its changes come from the reply.
-#[test]
-fn a_resolved_discussion_is_reviewed_from_its_comments() {
-    let w = world(vec![Ok(ScriptedReply::answer("Noted. <spoken>I noted it.</spoken>"))]);
-    let thread = w.thread("a.md", "We moved the payments to Adyen.");
-    w.turn(GERALD, &thread);
-    let reply = json!({ "changes": [{
-        "action": "add", "scope": "project", "kind": "decision",
-        "title": "Payment provider", "body": "Payments use Adyen.",
-        "author_words": "moved the payments to Adyen",
-    }] });
-    w.h.seam.push(Ok(ScriptedReply::unspoken(reply.to_string())));
-    let handle = w.h.app.handle().clone();
-    // The start of the review, and the wait for its end.
-    let review = |discussion: Discussion| {
-        let roots = OwnedRoots::new(w.h.root(), w.h.root());
-        let started = crate::agent_conversations::review_in_background(&handle, roots, discussion);
-        started.map(|review| review.join().expect("the review"))
-    };
-    open_the_project(&w);
-    // MEM-FR-EJJB: only where an agent with a memory answered, and while it is on.
-    let mut other = w.thread("b.md", "Another agent answered here.");
-    let mut answer = other.comments[0].clone();
-    answer.author = Participant::Agent {
-        agent_id: super::delegation::agent_id_of(&w.h, "arch"),
-        handle: "arch".into(),
-        model: None,
-        title: None,
-    };
-    other.comments.push(answer);
-    assert!(review(other).is_none());
-    let switch = |review| crate::global_settings::MemorySettings { enabled: true, review };
-    w.h.store().save_memory_settings(switch(false)).unwrap();
-    assert!(review(folded_thread(&w, &thread.id)).is_some());
-    assert_eq!(w.h.seam.call_count(), 1, "MEM-FR-HXJH: no model call");
-    w.h.store().save_memory_settings(switch(true)).unwrap();
-    assert!(review(folded_thread(&w, &thread.id)).is_some());
-    let saved = w.memory().list(Scope::Project, None, None).unwrap();
-    assert_eq!(saved.len(), 1);
-    assert_eq!(saved[0].entry.discussion_id.as_deref(), Some(thread.id.as_str()));
-    let request = w.request(1);
-    assert!(request.tools.is_empty());
-    let said = &section_of(&request.input, "comments").body;
-    assert!(said.contains("(the author):\nWe moved the payments to Adyen."), "{said}");
-    assert!(said.contains("Gerald (an agent):\nNoted.") && !said.contains("I noted it"), "{said}");
-}
-
 // MEM-FR-LWOS: the episodes of a discussion go with a deleted note, whoever owns
 // them, and the ones about another subject stay.
 #[test]
@@ -448,6 +398,7 @@ fn the_episodes_of_a_deleted_note_are_erased() {
     let other = memory_of(app, &crate::agents::AgentIdentity::random(), Some(&roots));
     let episode = crate::agent_memory::model::Episode {
         discussion_id: origin.discussion_id().to_string(),
+        topic_id: None,
         subject: "note".into(),
         agent: "Helga".into(),
         at: String::new(),
@@ -498,6 +449,10 @@ fn an_erase_belongs_to_the_turn_that_the_comment_started() {
         entry_id: "m".into(),
         title: String::new(),
         cause: Cause::Agent,
+        dream_id: None,
+        reason: None,
+        kind: None,
+        merged: false,
         turn_id: Some(turn.into()),
         undoable: false,
         undone: false,

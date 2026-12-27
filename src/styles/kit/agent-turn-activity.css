@@ -215,3 +215,35 @@
 .memory-line__title:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
 .memory-line .btn { height: auto; padding: 1px var(--sp-1-5); }
 .memory-line__error { flex-basis: 100%; color: var(--danger); }
+
+/* CTA-FR-YSNS: the answer that a model writes now, with a mark at its end. */
+.live-answer > .doc > :last-child::after {
+  content: ""; display: inline-block; width: 7px; height: 1.1em; margin-inline-start: 2px;
+  background: var(--accent); vertical-align: text-bottom;
+}
+.dds-pending-foot { display: flex; align-items: flex-start; gap: var(--sp-3); }
+.dds-pending-foot > .dds-transient { flex: 1; min-width: 0; min-height: 26px; }
+.dds-pending-foot__stop { flex: none; }
+
+/* DDS-FR-CPHW, MMU-FR-XWVQ: what is known of an answer. The pointer and the focus show it. */
+.answer-facts { display: flex; align-items: center; gap: var(--sp-1); opacity: 0; }
+.comment:hover .answer-facts, .answer-facts:focus-within, .answer-facts:has([aria-expanded="true"]) { opacity: 1; }
+.dds-message__actions:has([aria-expanded="true"]) { opacity: 1; }
+.answer-more { position: relative; display: inline-flex; }
+.answer-more__box { padding: var(--sp-2) var(--sp-3); width: max-content; max-width: 320px; font-size: var(--fs-ui-sm); font-weight: 400; color: var(--fg-2); }
+.used-memories__control { height: 22px; padding: 0 var(--sp-1-5); color: var(--accent-text); white-space: nowrap; }
+.used-memories {
+  margin: var(--sp-1) 0; padding: 0; list-style: none;
+  border: 1px solid var(--border-2); border-radius: var(--r-md); background: var(--bg-elevated);
+  font-size: var(--fs-ui-sm); color: var(--fg-2);
+}
+.used-memories li { display: flex; align-items: baseline; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); }
+.used-memories li + li { border-top: 1px solid var(--border-1); }
+.used-memories__kind { flex: none; width: 76px; color: var(--fg-3); }
+.used-memories__text { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.used-memories__text strong { font-size: var(--fs-ui-md); font-weight: var(--fw-medium); color: var(--fg-1); }
+.used-memories__text [role="alert"], .used-memories__note { color: var(--danger); }
+.used-memories__note { margin: 0; font-size: var(--fs-ui-sm); }
+.used-memories__actions { flex: none; display: inline-flex; }
+.used-memories__actions .btn { color: var(--accent-text); }
+@media (hover: none) { .answer-facts, .dds-message__actions { opacity: 1; } }

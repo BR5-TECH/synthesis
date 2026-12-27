@@ -129,6 +129,29 @@ pub fn save_project_default_model<R: tauri::Runtime>(
     default_agent::load_default_agent_impl(&store, &key, open_worktree(&project).as_ref())
 }
 
+/// `"save default background model"` (AGR-FR-DRVN).
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn save_default_background_model<R: tauri::Runtime>(
+    choice: Option<default_agent::ProjectModel>,
+    app: tauri::AppHandle<R>,
+    store: State<'_, GlobalSettingsStore>,
+    project: crate::project_scope::Scoped<'_, ProjectState>,
+) -> Result<default_agent::DefaultAgent, String> {
+    let key = project.slot_key();
+    let result = default_agent::save_background_model_impl(&store, &key, choice);
+    log_write(
+        &app,
+        "choose_background_model",
+        AgentScope::Builtin,
+        DEFAULT_AGENT_ID,
+        &result.as_ref().map(|_| ()).map_err(String::as_str),
+    );
+    result?;
+    let _ = app.emit_project(AGENTS_CHANGED, ());
+    default_agent::load_default_agent_impl(&store, &key, open_worktree(&project).as_ref())
+}
+
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn create_agent<R: tauri::Runtime>(

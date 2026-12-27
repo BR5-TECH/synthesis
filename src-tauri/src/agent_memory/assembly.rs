@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use super::core::{Adapters, AgentMemory};
 use super::in_memory::InMemoryStore;
 use super::model::AgentIdentity;
-use super::ports::{MemoryReviewer, MemoryStore};
+use super::ports::{Evidence, MemoryStore};
 use super::sources::{NoSources, ProjectSources};
 use super::sqlite::{Embedder, SqliteStore, FILE};
 use super::StoreChoice;
@@ -237,29 +237,33 @@ where
     assembled(app, owner, roots, None)
 }
 
-/// [`memory_of`] for the review of one discussion. `factory_discussion` is its
-/// id where the review counts in the spend of the project (MEM-FR-KWVT).
-pub fn memory_for_review<R: Runtime>(
+/// [`memory_of`] for a dream, which needs evidence for each change (DRM-FR-RHLV).
+/// Off where the author turned the dreams off (MEM-FR-HXJH).
+pub fn memory_for_dream<R: Runtime>(
     app: &AppHandle<R>,
     owner: &AgentIdentity,
     roots: &OwnedRoots,
-    factory_discussion: Option<String>,
+    evidence: Arc<dyn Evidence>,
 ) -> AgentMemory
 where
     AppHandle<R>: LogSink + Clone + Send + Sync + 'static,
 {
-    if !is_on(app) {
-        return AgentMemory::off(owner.clone());
+    match dreams_are_on(app) {
+        true => assembled(app, owner, Some(roots), Some(evidence)),
+        false => AgentMemory::off(owner.clone()),
     }
-    let reviewer = || crate::agent_conversations::memory_reviewer(app.clone(), factory_discussion);
-    assembled(app, owner, Some(roots), settings_of(app).review.then(reviewer))
+}
+
+/// MEM-FR-HXJH.
+pub fn dreams_are_on<R: Runtime>(app: &AppHandle<R>) -> bool {
+    is_on(app) && settings_of(app).review
 }
 
 fn assembled<R: Runtime>(
     app: &AppHandle<R>,
     owner: &AgentIdentity,
     roots: Option<&OwnedRoots>,
-    reviewer: Option<Arc<dyn MemoryReviewer>>,
+    evidence: Option<Arc<dyn Evidence>>,
 ) -> AgentMemory
 where
     AppHandle<R>: LogSink + Clone + Send + Sync + 'static,
@@ -287,7 +291,7 @@ where
                 Some(roots) => Arc::new(ProjectSources { app: app.clone(), roots: roots.clone() }),
                 None => Arc::new(NoSources),
             },
-            reviewer,
+            evidence,
             clock: Arc::new(now_seconds),
             writes: Arc::clone(&host.writes),
         },

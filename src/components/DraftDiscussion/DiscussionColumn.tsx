@@ -41,7 +41,7 @@ import {
   useDiscussionRail,
   type ColumnKey,
 } from "../../state/discussionColumn";
-import { setDiscussionScroll, useDiscussionSession } from "../../state/discussionSession";
+import { setDiscussionScroll, useDiscussionSessionPart } from "../../state/discussionSession";
 import type { DiscussionSurfaceProps } from "../discussion";
 import {
   discussionFragment,
@@ -367,8 +367,7 @@ export function DiscussionColumn(props: DiscussionColumnProps) {
         : undefined;
   // The surface keeps the reading position in the session store; the column
   // only says what it holds.
-  const session = useDiscussionSession(thread?.id ?? "");
-  const atTail = session.atTail;
+  const { atTail } = useDiscussionSessionPart(thread?.id ?? "", "atTail");
   // DDS-FR-KXWQ / DDS-FR-TSPL: the context use of the discussion on screen.
   const context = useDiscussionContext({
     target: props.target,

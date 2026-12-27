@@ -10,15 +10,19 @@ mod awake;
 mod facts;
 pub mod model;
 pub mod ops;
+pub mod results;
 pub mod signals;
 #[cfg(test)]
 mod tests_facts;
 #[cfg(test)]
 mod tests_ops;
 #[cfg(test)]
+mod tests_results;
+#[cfg(test)]
 mod tests_signals;
 #[cfg(test)]
 mod tests_wake;
+pub mod triage;
 pub mod wake;
 
 use tauri::{AppHandle, Runtime};

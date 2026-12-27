@@ -70,6 +70,19 @@ describe("the control", () => {
     expect(presenceWords("Gerald", false, 120)).toBe("Gerald, 120 wait for you");
   });
 
+  it("GPR-FR-NVWM: a dot shows a message that no window with the focus showed", async () => {
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    backend.layout = { factoryView: { conversationRead: backend.comments[1].createdAt } };
+    render(<AgentPresence projectKey="/dot" tab={HOME} sessions={new EditSessionStore()} open={false} onOpenChange={vi.fn()} onOverlayOpening={onOverlayOpening} onGoHome={onGoHome} />);
+    await waitFor(() => expect(backend.calls("load_layout_preferences")).not.toHaveLength(0));
+    await waitFor(() => expect(control()).toHaveAccessibleName("Gerald"));
+    backend.comments = [...backend.comments, said("gerald", "The run stopped.", 0)];
+    backend.emit("discussion-changed", backend.thread());
+    expect(await screen.findByTestId("agent-presence-new")).toBeInTheDocument();
+    expect(control()).toHaveAccessibleName("Gerald, new message");
+    focus.mockRestore();
+  });
+
   it("GPR-FR-EQEN, GPR-FR-WEHX: on the Dashboard it asks the page, and in a document it shows the Project view", async () => {
     backend.inbox = [inboxItem("i1", "merge")];
     const { rerender } = render(<Host tab={HOME} />);

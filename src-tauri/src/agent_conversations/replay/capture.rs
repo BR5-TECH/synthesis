@@ -7,13 +7,6 @@ use super::layout::{plan_replay, ReplayInputs, ReplayPlan};
 use super::memory::{ReplayEntry, ReplayKey, ReplayMemory};
 use super::rounds::ending_results;
 
-/// ERP-FR-UFBV: the most characters of a stored state.
-pub(in crate::agent_conversations) const STATE_MAX_CHARS: usize = 4_000;
-
-/// ERP-FR-UFBV: the stored state of a state above [`STATE_MAX_CHARS`].
-pub(in crate::agent_conversations) const STATE_OMITTED_LINE: &str =
-    "[The discussion state of this turn is omitted.]";
-
 /// What the dispatch of a turn hands its replay.
 pub(in crate::agent_conversations) struct DispatchReplay<'a> {
     pub turn_id: &'a str,
@@ -21,8 +14,8 @@ pub(in crate::agent_conversations) struct DispatchReplay<'a> {
     pub origin: &'a ConversationOrigin,
     pub agent: &'a Agent,
     pub provider: &'a str,
-    /// The trigger comment. `None` for a turn that a speech registered, which
-    /// selects nothing (ERP-FR-CMMA).
+    /// The trigger comment. `None` for a turn that a speech registered: every
+    /// comment of the discussion stands before it (ERP-FR-AYVR).
     pub trigger_comment_id: Option<&'a str>,
     pub tools: &'a [rig::completion::ToolDefinition],
     pub instructions: &'a str,
@@ -39,9 +32,9 @@ pub(in crate::agent_conversations) fn replay_for_dispatch<R: tauri::Runtime>(
     turn: DispatchReplay<'_>,
     input: &mut Vec<InputSection>,
 ) -> ReplayPlan {
-    let Some(trigger) = turn.trigger_comment_id.filter(|_| !turn.advisor) else {
+    if turn.advisor {
         return ReplayPlan::default();
-    };
+    }
     let Some(thread) = resolve_origin(turn.roots, turn.origin) else {
         return ReplayPlan::default();
     };
@@ -52,7 +45,7 @@ pub(in crate::agent_conversations) fn replay_for_dispatch<R: tauri::Runtime>(
     let inputs = ReplayInputs {
         roots: turn.roots,
         thread: &thread,
-        trigger_comment_id: trigger,
+        trigger_comment_id: turn.trigger_comment_id.unwrap_or_default(),
         key: ReplayKey {
             discussion_id: turn.origin.discussion_id().to_string(),
             agent_id: turn.agent.id.clone(),
@@ -61,7 +54,7 @@ pub(in crate::agent_conversations) fn replay_for_dispatch<R: tauri::Runtime>(
         provider: turn.provider,
         model_id: &turn.agent.model_id,
         window: turn.budget.window,
-        history_bound: turn.budget.history_bound_chars(),
+        history_bound: turn.budget.history_bound_of(&turn.origin.target),
         instruction_tokens: instruction_tokens(turn.instructions, turn.tools),
         update_memory: true,
     };
@@ -104,14 +97,15 @@ pub(in crate::agent_conversations) enum CaptureEnd<'a> {
 pub(in crate::agent_conversations) fn not_captured_because(
     plan: &TurnPlan,
     conversation: &compaction::Conversation,
+    trigger: Option<&str>,
 ) -> Option<&'static str> {
     match role_of(plan) {
         Some(GroupRole::Advisor) => return Some("advisor"),
         Some(GroupRole::Synthesis) => return Some("synthesis"),
         _ => {}
     }
-    if plan.trigger_comment_id.is_none() {
-        return Some("speech");
+    if trigger.is_none() {
+        return Some("speech_with_no_comment");
     }
     if conversation.compacted.is_some() {
         return Some("compacted");
@@ -136,22 +130,23 @@ pub(in crate::agent_conversations) fn answer_comment_of(
         .map(|c| c.id.clone())
 }
 
-/// ERP-FR-UFBV: the stored state of an input.
-fn stored_state(input: &[InputSection]) -> Vec<InputSection> {
-    input
-        .iter()
-        .filter(|s| s.tag == TAG_DISCUSSION_STATE)
-        .map(|s| {
-            if s.body.chars().count() <= STATE_MAX_CHARS {
-                s.clone()
-            } else {
-                state_section(STATE_OMITTED_LINE.to_string(), false)
-            }
-        })
-        .collect()
+/// ERP-FR-SOOU: whether a message is a reply that asked for tools, or their results.
+/// The other messages of a speech turn are the words that its comment holds now, and
+/// replies that were set aside.
+fn is_tool_round(message: &rig::completion::Message) -> bool {
+    use rig::completion::message::{AssistantContent, UserContent};
+    match message {
+        rig::completion::Message::Assistant(reply) => {
+            reply.content.iter().any(|part| matches!(part, AssistantContent::ToolCall(_)))
+        }
+        rig::completion::Message::User { content } => {
+            content.iter().any(|part| matches!(part, UserContent::ToolResult(_)))
+        }
+        rig::completion::Message::System { .. } => false,
+    }
 }
 
-/// ERP-FR-GWPG, ERP-FR-QZNV: the rounds of a turn: its messages after its
+/// ERP-FR-GWPG, ERP-FR-QZNV, ERP-FR-SOOU: the rounds of a turn: its messages after its
 /// input, less the line of CVL-FR-FSAY, with the results of an ending reply.
 pub(in crate::agent_conversations) fn rounds_of(
     plan: &TurnPlan,
@@ -160,11 +155,13 @@ pub(in crate::agent_conversations) fn rounds_of(
 ) -> Vec<rig::completion::Message> {
     let opening = opening_of(&plan.request);
     let last_call = rig::completion::Message::user(LAST_CALL_LINE);
+    let of_speech = plan.trigger_comment_id.is_none();
     let mut rounds: Vec<rig::completion::Message> = conversation
         .exchange
         .iter()
         .skip(opening + 1)
         .filter(|m| **m != last_call)
+        .filter(|m| !of_speech || is_tool_round(m))
         .cloned()
         .collect();
     if let CaptureEnd::Contribution { calls, ending, result } = end {
@@ -182,7 +179,11 @@ pub(in crate::agent_conversations) fn capture_exchange<R: tauri::Runtime>(
     conversation: &compaction::Conversation,
     end: CaptureEnd<'_>,
 ) {
-    if let Some(reason) = not_captured_because(plan, conversation) {
+    // ERP-FR-SOOU: the comment of the speech that registered the turn, which the turn
+    // holds since the speech ended.
+    let registered = || app.project_store::<TurnRegistry>().trigger_of(&plan.turn_id);
+    let trigger = plan.trigger_comment_id.clone().or_else(registered);
+    if let Some(reason) = not_captured_because(plan, conversation, trigger.as_deref()) {
         logging::log_debug(
             app,
             buffer,
@@ -192,7 +193,7 @@ pub(in crate::agent_conversations) fn capture_exchange<R: tauri::Runtime>(
         );
         return;
     }
-    let Some(trigger) = plan.trigger_comment_id.clone() else { return };
+    let Some(trigger) = trigger else { return };
     let rounds = rounds_of(plan, conversation, &end);
     let entry = ReplayEntry {
         seq: 0,
@@ -205,7 +206,6 @@ pub(in crate::agent_conversations) fn capture_exchange<R: tauri::Runtime>(
         model_id: plan.agent.model_id.clone(),
         tool_names: plan.request.tools.iter().map(|t| t.name.to_string()).collect(),
         rounds,
-        state: stored_state(&plan.request.input),
         stamps: conversation.stamps.clone(),
         last_used: 0,
     };
@@ -230,28 +230,4 @@ pub(in crate::agent_conversations) fn capture_exchange<R: tauri::Runtime>(
             "chars" => chars,
         },
     );
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn state(body: &str) -> InputSection {
-        state_section(body.to_string(), false)
-    }
-
-    // ERP-FR-UFBV: a state of 4,000 characters is kept, multibyte ones
-    // counted as characters; a longer one is the stub; no state is none.
-    #[test]
-    fn the_stored_state_is_kept_or_stubbed() {
-        let at_cap = "é".repeat(STATE_MAX_CHARS);
-        let input = vec![
-            InputSection { tag: TAG_CURRENT_COMMENT.into(), ..Default::default() },
-            state(&at_cap),
-        ];
-        assert_eq!(stored_state(&input), vec![state(&at_cap)]);
-        let over = vec![state(&"é".repeat(STATE_MAX_CHARS + 1))];
-        assert_eq!(stored_state(&over), vec![state(STATE_OMITTED_LINE)]);
-        assert!(stored_state(&input[..1]).is_empty());
-    }
 }

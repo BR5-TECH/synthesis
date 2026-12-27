@@ -141,6 +141,7 @@ fn without_topic_tags(by: &Participant, event: EventBody) -> EventBody {
             spoken_original,
             tool_calls,
             topic_id,
+            facts,
         } if matches!(by, Participant::Agent { .. }) => EventBody::CommentAdded {
             comment_id,
             body: take_topic_tag(&body).body,
@@ -150,6 +151,7 @@ fn without_topic_tags(by: &Participant, event: EventBody) -> EventBody {
             spoken_original,
             tool_calls,
             topic_id,
+            facts,
         },
         event => event,
     }
@@ -376,6 +378,7 @@ fn open_discussion_unchecked_spoken(
                     spoken_original,
                     tool_calls: Vec::new(),
                     topic_id: None,
+                    facts: Default::default(),
                 },
             ),
         ],
@@ -535,6 +538,7 @@ pub fn get_or_create_note_discussion_spoken_in(
                     spoken_original,
                     tool_calls: Vec::new(),
                     topic_id: None,
+                    facts: Default::default(),
                 },
             ),
         ],

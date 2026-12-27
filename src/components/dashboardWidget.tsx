@@ -42,6 +42,9 @@ export interface WidgetState<T> {
   stale: boolean;
 }
 
+/** One change of the Factory sends several events. */
+const GROUPED_MS = 150;
+
 const INITIAL: WidgetState<never> = {
   data: null,
   error: null,
@@ -83,6 +86,8 @@ export function useWidget<T>(
 ): {
   state: WidgetState<T>;
   refresh: (other?: () => Promise<T>) => void;
+  /** The refresh of an event: events that come together make one read, and one read runs at a time. */
+  refreshSoon: () => void;
   reset: () => void;
 } {
   const [state, setState] = useState<WidgetState<T>>(INITIAL);
@@ -107,7 +112,11 @@ export function useWidget<T>(
           ? { ...previous, loading: true }
           : { ...previous, stale: true },
       );
-      (other ?? load)().then(
+      running.current += 1;
+      const read = (other ?? load)();
+      const ended = () => void (running.current -= 1);
+      read.then(ended, ended);
+      read.then(
         (data) => {
           if (!live.current || mine !== seq.current) return;
           setState({ data, error: null, loading: false, stale: false });
@@ -136,6 +145,25 @@ export function useWidget<T>(
     [load, widget, describe, code],
   );
 
+  const soon = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const running = useRef(0);
+  const refreshSoon = useCallback(() => {
+    if (soon.current !== null) return;
+    const run = () => {
+      // The read that runs now can hold the state from before the event.
+      soon.current = running.current > 0 ? setTimeout(run, GROUPED_MS) : null;
+      if (soon.current === null && live.current) refresh();
+    };
+    soon.current = setTimeout(run, GROUPED_MS);
+  }, [refresh]);
+  useEffect(
+    () => () => {
+      if (soon.current !== null) clearTimeout(soon.current);
+      soon.current = null;
+    },
+    [refreshSoon],
+  );
+
   const reset = useCallback(() => {
     // Bumping the sequence is what discards every outstanding result; the state
     // goes back to loading because what it holds describes the outgoing root.
@@ -143,7 +171,7 @@ export function useWidget<T>(
     setState(INITIAL);
   }, []);
 
-  return { state, refresh, reset };
+  return { state, refresh, refreshSoon, reset };
 }
 
 /**

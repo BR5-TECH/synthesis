@@ -91,6 +91,26 @@ fn a_store_of_one_project_does_not_show_in_the_other() {
     assert!(std::sync::Arc::ptr_eq(&in_one, &again_one));
 }
 
+// MPR-FR-BCKW: the running turn that a follow-up waits for is found in the store of its
+// project, where the application keeps it, and not in another project.
+#[test]
+fn a_running_turn_is_found_in_the_store_of_its_project() {
+    use crate::agent_conversations::{agent_turn_runs, authority_for_test, ConversationOrigin};
+    let (app, _one, _two) = app_with_two_projects();
+    let handle = app.handle();
+    let origin = ConversationOrigin {
+        discussion_id: "d1".into(),
+        target: crate::comments::DiscussionTarget::Map,
+        fragment_target: None,
+    };
+    context::run_in("one", || {
+        authority_for_test::register_turn(handle, origin, None, None);
+    });
+    let nickname = crate::agents::Agent::default().nickname;
+    assert!(context::run_in("one", || agent_turn_runs(handle, "d1", &nickname)));
+    assert!(!context::run_in("two", || agent_turn_runs(handle, "d1", &nickname)));
+}
+
 #[test]
 fn every_project_store_is_separate_per_project() {
     let (app, _one, _two) = app_with_two_projects();

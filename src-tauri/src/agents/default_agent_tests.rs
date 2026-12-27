@@ -199,3 +199,41 @@ fn the_default_agent_has_every_skill_it_does_not_turn_off() {
         assert_eq!((filter.admits(&skill), other.admits(&skill)), (default, another), "{path}");
     }
 }
+
+// AGR-FR-DRVN, AGR-FR-IAMA, GSS-FR-MFNJ: the background model is one choice for each
+// project, an edit of the agent keeps it, and a provider that does not serve it leaves
+// the model of the agent with a reason.
+#[test]
+fn the_background_model_is_used_where_the_provider_serves_it() {
+    let store = store();
+    let (_dir, root) = worktree();
+    with_openrouter(&store);
+    let effort = |effort: &str| Some(ReasoningChoice::Effort { effort: effort.into() });
+    let builtin = AgentScope::Builtin;
+    let mut own = draft("Gerald");
+    own.reasoning = effort("high");
+    update_agent_impl(&store, "proj", None, builtin, "gerald", &own).unwrap();
+    let used = |key: &str| {
+        let (agent, reason) = background_agent(&store, key, &root).unwrap();
+        (agent.reasoning, reason)
+    };
+    assert_eq!(used("proj"), (effort("high"), None), "no choice");
+    let choice =
+        |model: &str| Some(ProjectModel { model_id: model.into(), reasoning: effort("low") });
+    let refused = save_background_model_impl(&store, "proj", choice("gone"));
+    assert_eq!(refused.unwrap_err(), ai_api::ERR_UNKNOWN_MODEL);
+    save_background_model_impl(&store, "proj", choice("m")).unwrap();
+    update_agent_impl(&store, "proj", None, builtin, "gerald", &own).unwrap();
+    assert_eq!(used("proj"), (effort("low"), None));
+    assert_eq!(used("other"), (effort("low"), None));
+    let loaded = load_default_agent_impl(&store, "proj", Some(&root)).unwrap();
+    assert_eq!((loaded.agent.reasoning, loaded.background_model), (effort("high"), choice("m")));
+    let gone = DefaultAgentRecord {
+        background_model: choice("gone"),
+        ..store.load_default_agent_record().unwrap().unwrap()
+    };
+    store.save_default_agent_record(gone).unwrap();
+    assert_eq!(used("proj"), (effort("high"), Some(ai_api::ERR_UNKNOWN_MODEL.to_string())));
+    save_background_model_impl(&store, "proj", None).unwrap();
+    assert_eq!(used("proj").0, effort("high"));
+}

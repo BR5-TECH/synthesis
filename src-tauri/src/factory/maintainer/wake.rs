@@ -22,7 +22,8 @@ use super::awake;
 use super::facts::read_facts;
 use super::model::{EventTurn, MaintainerFile, SeenKey, Signal, SignalSubject};
 use super::signals::{find, quiet_keys};
-use super::{load, update};
+use super::triage::{self, Triage};
+use super::{load, results, update};
 
 /// MNT-FR-CDWI: the time between two looks while a turn is live.
 const TICK: Duration = Duration::from_secs(60);
@@ -111,6 +112,10 @@ pub(super) fn request_body(signals: &[Signal]) -> String {
     format!("{EVENT_LEAD}\n\n{}", lines.join("\n"))
 }
 
+/// MNT-FR-OLPG: the start of the line of an event with nothing to do. The frontend finds
+/// the row by it (FFL-FR-DWCR).
+pub const QUIET_LEAD: &str = "Nothing to do: ";
+
 /// MNT-FR-DSGE: the discussions about one subject.
 fn targets_of(subject: &SignalSubject) -> Vec<DiscussionTarget> {
     let on = |surface, subject: Option<&String>| DiscussionTarget::Factory {
@@ -139,6 +144,9 @@ fn target_of(signals: &[Signal]) -> DiscussionTarget {
     DiscussionTarget::Factory { surface, subject }
 }
 
+/// What is done beside a look.
+pub type Beside<R> = Box<dyn FnOnce(&dyn Waker<R>) + Send>;
+
 /// What starts the turn of the slot agent. A test gives its own.
 pub trait Waker<R: Runtime> {
     /// MNT-FR-AFGG: whether the slot has an available agent.
@@ -154,6 +162,58 @@ pub trait Waker<R: Runtime> {
         comment_id: &str,
         body: &str,
     ) -> Result<String, String>;
+    /// MNT-FR-YOAL: ask if the agent must act.
+    fn triage(&self, app: &AppHandle<R>, target: &DiscussionTarget, signals: &[Signal]) -> Triage;
+    /// MNT-FR-OLPG: post the comment of an event with nothing to do.
+    fn note(
+        &self,
+        app: &AppHandle<R>,
+        target: &DiscussionTarget,
+        comment_id: &str,
+        body: &str,
+    ) -> Result<(), String>;
+    /// Do the work beside the look, which must not wait for a model.
+    fn beside(&self, work: Beside<R>);
+}
+
+/// The discussion of the target, which is made where there is none.
+fn thread_of<R: Runtime>(
+    app: &AppHandle<R>,
+    target: &DiscussionTarget,
+) -> Result<(crate::fs::RootFs, comments::Discussion), String> {
+    let store = app
+        .open_project_state()
+        .and_then(|p| p.require_store().ok())
+        .ok_or_else(|| "no_project_open".to_string())?;
+    let (surface, subject) =
+        target.factory_owner().ok_or(comments::ERR_INVALID_FACTORY_TARGET.to_string())?;
+    let line = crate::factory::discussions::opening_line(surface, subject);
+    let (by, at) = (Participant::synthesis(), crate::notes::now_rfc3339());
+    let stamp = comments::Stamp { by: &by, at: &at };
+    let (thread, _) = comments::open_factory_discussion_in(&store, target, &line, stamp)?;
+    Ok((store, thread))
+}
+
+/// MNT-FR-RXLH: post a comment of the application.
+fn post<R: Runtime>(
+    app: &AppHandle<R>,
+    target: &DiscussionTarget,
+    comment_id: &str,
+    body: &str,
+) -> Result<comments::Discussion, String> {
+    let (store, thread) = thread_of(app, target)?;
+    let (by, at) = (Participant::synthesis(), crate::notes::now_rfc3339());
+    let thread = comments::append_agent_comment_with(
+        &store,
+        thread.log_ref(),
+        &thread.id,
+        comment_id.to_string(),
+        body.to_string(),
+        Vec::new(),
+        comments::Stamp { by: &by, at: &at },
+    )?;
+    comments::emit_discussion_changed(app, &thread);
+    Ok(thread)
 }
 
 pub struct LiveWaker;
@@ -180,34 +240,32 @@ impl<R: Runtime> Waker<R> for LiveWaker {
         comment_id: &str,
         body: &str,
     ) -> Result<String, String> {
-        let store = app
-            .open_project_state()
-            .and_then(|p| p.require_store().ok())
-            .ok_or_else(|| "no_project_open".to_string())?;
-        let by = Participant::synthesis();
-        let at = crate::notes::now_rfc3339();
-        let stamp = || comments::Stamp { by: &by, at: &at };
-        let line = match target.factory_owner() {
-            Some((surface, subject)) => crate::factory::discussions::opening_line(surface, subject),
-            None => return Err(comments::ERR_INVALID_FACTORY_TARGET.to_string()),
-        };
-        let (thread, _) = comments::open_factory_discussion_in(&store, target, &line, stamp())?;
-        let thread = comments::append_agent_comment_with(
-            &store,
-            thread.log_ref(),
-            &thread.id,
-            comment_id.to_string(),
-            body.to_string(),
-            Vec::new(),
-            stamp(),
-        )?;
-        comments::emit_discussion_changed(app, &thread);
+        let thread = post(app, target, comment_id, body)?;
         crate::factory::discussions::routing::dispatch_slot_turn(app, &thread, comment_id)
+    }
+
+    fn triage(&self, app: &AppHandle<R>, target: &DiscussionTarget, signals: &[Signal]) -> Triage {
+        let thread = thread_of(app, target).ok().map(|(_, thread)| thread.id);
+        triage::ask(app, target, signals, thread.as_deref())
+    }
+
+    fn note(
+        &self,
+        app: &AppHandle<R>,
+        target: &DiscussionTarget,
+        comment_id: &str,
+        body: &str,
+    ) -> Result<(), String> {
+        post(app, target, comment_id, body).map(|_| ())
+    }
+
+    fn beside(&self, work: Beside<R>) {
+        drop(crate::project_scope::context::thread_spawn(move || work(&LiveWaker)));
     }
 }
 
-/// MNT-FR-EBMO: a turn that gave nothing drops its signals.
-fn warn_dropped<R: Runtime>(app: &AppHandle<R>, turn: &EventTurn, code: &str) {
+/// MNT-FR-EBMO: a turn that gave nothing. `back` of its signals wait again.
+fn warn_lost<R: Runtime>(app: &AppHandle<R>, turn: &EventTurn, code: &str, back: usize) {
     // MNT-FR-CHEN: a refusal that is no code is free text, so it is not logged.
     let code = FactoryError::passed_on(code).code;
     log_warn(
@@ -215,7 +273,7 @@ fn warn_dropped<R: Runtime>(app: &AppHandle<R>, turn: &EventTurn, code: &str) {
         &BUFFER,
         &[Domain::Ai, Domain::Backend],
         "maintainer event turn gave no answer",
-        crate::log_fields! { "code" => &code, "signals" => turn.signals.len() },
+        crate::log_fields! { "code" => &code, "signals" => turn.signals.len(), "back" => back },
     );
 }
 
@@ -246,6 +304,7 @@ fn start_turn<R: Runtime>(
                 comment_id: comment_id.clone(),
                 started_at: now.to_string(),
                 signals: signals.iter().map(|s| s.key.clone()).collect(),
+                taken: signals.clone(),
             });
         }
         Ok(signals)
@@ -253,7 +312,53 @@ fn start_turn<R: Runtime>(
     if signals.is_empty() {
         return Ok(None);
     }
-    let started = waker.wake(app, &target_of(&signals), &comment_id, &request_body(&signals));
+    let count = signals.len();
+    let (app, home, now) = (app.clone(), home.clone(), now.to_string());
+    waker.beside(Box::new(move |waker| {
+        let op = Op::start(&app, &BUFFER, "start_event_turn");
+        match carry_out(&app, &home, waker, &signals, &comment_id, &now) {
+            Ok(outcome) => op.done(crate::log_fields! {
+                "outcome" => outcome, "signals" => signals.len()
+            }),
+            Err(e) => {
+                let _ = op.refuse(e);
+            }
+        }
+    }));
+    Ok(Some(count))
+}
+
+/// MNT-FR-YOAL to MNT-FR-MLLC, MNT-FR-RXLH: the triage of the signals that a turn took,
+/// and the turn where the agent must act.
+fn carry_out<R: Runtime>(
+    app: &AppHandle<R>,
+    home: &FactoryHome,
+    waker: &dyn Waker<R>,
+    signals: &[Signal],
+    comment_id: &str,
+    now: &str,
+) -> Result<&'static str, FactoryError> {
+    let target = target_of(signals);
+    let body = request_body(signals);
+    // The turn that is ours, which the end of the application or of the turn can take.
+    let ours = |turn: &mut EventTurn| turn.comment_id == comment_id;
+    if let Triage::Nothing(reason) = waker.triage(app, &target, signals) {
+        let noted =
+            waker.note(app, &target, comment_id, &format!("{body}\n\n{QUIET_LEAD}{reason}"));
+        update(home, |state| Ok(state.turn.take_if(ours).is_some()))?;
+        return Ok(if noted.is_ok() { "nothing_to_do" } else { "not_noted" });
+    }
+    // MNT-FR-DSGE: the author can have written during the triage.
+    if targets_of(&signals[0].subject).iter().any(|target| waker.is_busy(app, target)) {
+        update(home, |state| {
+            if state.turn.take_if(ours).is_some() {
+                state.pending.splice(0..0, signals.iter().cloned());
+            }
+            Ok(())
+        })?;
+        return Ok("waits");
+    }
+    let started = waker.wake(app, &target, comment_id, &body);
     update(home, |state| {
         // The turn can end before its id is stored; `on_turn_ended` then took it.
         let Some(turn) = state.turn.as_mut().filter(|t| t.comment_id == comment_id) else {
@@ -262,14 +367,14 @@ fn start_turn<R: Runtime>(
         match &started {
             Ok(turn_id) => turn.turn_id = Some(turn_id.clone()),
             Err(code) => {
-                warn_dropped(app, turn, code);
+                warn_lost(app, turn, code, 0);
                 state.turn = None;
                 state.turn_ended_at = Some(now.to_string());
             }
         }
         Ok(())
     })?;
-    Ok(started.is_ok().then_some(signals.len()))
+    Ok(if started.is_ok() { "started" } else { "refused" })
 }
 
 /// MNT-FR-CDWI: one look for signals on the calling thread, with the snapshot
@@ -301,12 +406,18 @@ pub fn look_with<R: Runtime>(
         let standing = find(&facts);
         let quiet = quiet_keys(&facts);
         let open_runs: Vec<String> = facts.runs.iter().map(|r| r.run_id.clone()).collect();
-        let added = update(home, |state| {
+        let (added, settled) = update(home, |state| {
             if let Some(turn) = state.turn.take_if(|t| t.started_at.as_str() < began) {
-                warn_dropped(app, &turn, "application_stopped");
+                let back = state.give_back(&turn);
+                warn_lost(app, &turn, "application_stopped", back);
             }
-            Ok(take_in(state, &standing, &quiet, &open_runs))
+            let settled = results::settle(&mut state.actions, &facts, now);
+            Ok((take_in(state, &standing, &quiet, &open_runs), settled))
         })?;
+        if !settled.is_empty() {
+            super::emit_changed(app);
+            results::remember(app, &settled);
+        }
         Ok((added, start_turn(app, home, waker, now)?))
     };
     match run() {
@@ -335,6 +446,7 @@ pub fn on_turn_ended<R: Runtime>(
     turn_id: &str,
     comment_id: Option<&str>,
     ended: AgentTurnState,
+    failure: Option<&str>,
 ) {
     let Ok(home) = home(app) else { return };
     let ours = |turn: &EventTurn| {
@@ -347,14 +459,17 @@ pub fn on_turn_ended<R: Runtime>(
     let result = update(&home, |state| {
         let turn = state.turn.take_if(|t| ours(t));
         state.turn_ended_at = Some(crate::notes::now_rfc3339_millis());
-        Ok(turn)
+        // MNT-FR-EBMO: a lost connection says nothing about the signals.
+        let lost = ended == AgentTurnState::Failed
+            && failure.is_some_and(crate::agent_conversations::is_recoverable);
+        let back = turn.as_ref().filter(|_| lost).map_or(0, |turn| state.give_back(turn));
+        Ok(turn.map(|turn| (turn, back)))
     });
     match result {
         Ok(turn) => {
-            if let Some(turn) =
-                turn.filter(|_| matches!(ended, AgentTurnState::Failed | AgentTurnState::Cancelled))
-            {
-                warn_dropped(app, &turn, ended.as_str());
+            let gave_nothing = matches!(ended, AgentTurnState::Failed | AgentTurnState::Cancelled);
+            if let Some((turn, back)) = turn.filter(|_| gave_nothing) {
+                warn_lost(app, &turn, failure.unwrap_or(ended.as_str()), back);
             }
             op.done(crate::log_fields! { "outcome" => ended.as_str() });
         }
@@ -365,14 +480,17 @@ pub fn on_turn_ended<R: Runtime>(
 }
 
 /// MNT-FR-CDWI: whether the open project needs a look with no event: a turn
-/// works, or a signal waits.
+/// works, a signal waits, or an action has no result yet.
 fn needs_look<R: Runtime>(app: &AppHandle<R>) -> bool {
     let Ok(root) = crate::factory::settings::project_root(app) else { return false };
     if !crate::factory::settings::read_record(&root).is_ok_and(|r| r.maintainer_acts) {
         return false;
     }
     crate::graduation::any_run_in_a_turn(app)
-        || home(app).and_then(|h| load(&h)).is_ok_and(|s| !s.pending.is_empty())
+        || home(app).and_then(|h| load(&h)).is_ok_and(|s| {
+            let now = crate::notes::now_rfc3339_millis();
+            !s.pending.is_empty() || s.actions.iter().any(|a| results::waits(a, &now))
+        })
 }
 
 /// MNT-FR-CDWI: start the timer of the looks. Called once at application setup.

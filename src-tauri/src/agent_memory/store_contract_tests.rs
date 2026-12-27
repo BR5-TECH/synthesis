@@ -37,7 +37,9 @@ contract!(
     an_erase_takes_the_text_out_of_everything,
     an_event_is_found_by_its_entry_and_by_its_discussion,
     episodes_are_kept_searched_and_erased,
-    a_review_mark_is_kept,
+    a_read_mark_is_kept,
+    the_records_of_the_dreams_are_kept,
+    what_the_author_took_back_is_kept,
     each_operation_works_on_the_records_of_its_owner_alone,
     the_records_of_the_default_agent_go_to_the_one_that_claims_them,
 );
@@ -84,6 +86,10 @@ fn event(id: &str, change: ChangeKind, of: &MemoryEntry, discussion: Option<&str
         discussion_id: discussion.map(str::to_string),
         before: Some(of.clone()),
         undoes: None,
+        dream_id: None,
+        reason: None,
+        basis: None,
+        kind: None,
     }
 }
 
@@ -151,17 +157,23 @@ fn a_search_gives_the_active_entries_that_match_best_first(f: Fixture) {
             gone,
         ],
     );
-    let found = f.store.search(&me(), "Which provider do payments use in a region?", 10).unwrap();
+    let found = f
+        .store
+        .search(&me(), "Which provider do payments use in a region?", 10, Match::Any)
+        .unwrap();
     assert_eq!(ids(&found), ["pay", "region"]);
-    assert_eq!(ids(&f.store.search(&me(), "payments in a region", 1).unwrap()), ["pay"]);
-    assert_eq!(ids(&f.store.search(&me(), "released", 10).unwrap()), ["release"]);
+    assert_eq!(
+        ids(&f.store.search(&me(), "payments in a region", 1, Match::Any).unwrap()),
+        ["pay"]
+    );
+    assert_eq!(ids(&f.store.search(&me(), "released", 10, Match::Any).unwrap()), ["release"]);
     for nothing in ["weather", "", "the and for", "\" OR * NEAR(", "title:"] {
-        assert!(f.store.search(&me(), nothing, 10).unwrap().is_empty(), "{nothing:?}");
+        assert!(f.store.search(&me(), nothing, 10, Match::Any).unwrap().is_empty(), "{nothing:?}");
     }
     // An entry with a new text is found by that text alone.
     put(&*f.store, &[entry("release", "Release day", "Deploys go out on Friday.")]);
-    assert!(f.store.search(&me(), "tuesday", 10).unwrap().is_empty());
-    assert_eq!(ids(&f.store.search(&me(), "friday deploys", 10).unwrap()), ["release"]);
+    assert!(f.store.search(&me(), "tuesday", 10, Match::Any).unwrap().is_empty());
+    assert_eq!(ids(&f.store.search(&me(), "friday deploys", 10, Match::Any).unwrap()), ["release"]);
 }
 
 // MEM-FR-BMZB.
@@ -194,7 +206,7 @@ fn an_erase_takes_the_text_out_of_everything(f: Fixture) {
         .apply(&me(), &Batch { writes: vec![Write::Erase("a".into())], events: Vec::new() })
         .unwrap();
     assert_eq!(f.store.get(&me(), "a").unwrap(), None);
-    assert!(f.store.search(&me(), "holiday august", 10).unwrap().is_empty());
+    assert!(f.store.search(&me(), "holiday august", 10, Match::Any).unwrap().is_empty());
     let bare = f.store.event(&me(), "e1").unwrap().expect("the event stays");
     assert_eq!((bare.title.as_str(), bare.before), ("", None));
     assert_eq!(f.store.event(&me(), "e2").unwrap().unwrap().before, Some(other));
@@ -222,6 +234,7 @@ fn an_event_is_found_by_its_entry_and_by_its_discussion(f: Fixture) {
 fn episodes_are_kept_searched_and_erased(f: Fixture) {
     let episode = |at: usize, discussion: &str, answer: &str| Episode {
         discussion_id: discussion.into(),
+        topic_id: None,
         subject: "the Map".into(),
         agent: "Gerald".into(),
         at: format!("2026-01-01T00:00:{at:02}Z"),
@@ -251,17 +264,71 @@ fn episodes_are_kept_searched_and_erased(f: Fixture) {
     assert!(f.store.owners().unwrap().is_empty());
 }
 
-// MEM-FR-MCQZ.
-fn a_review_mark_is_kept(f: Fixture) {
-    assert_eq!(f.store.review_mark(&me(), "d1").unwrap(), None);
-    f.store.set_review_mark(&me(), "d1", "1").unwrap();
-    f.store.set_review_mark(&me(), "d1", "2").unwrap();
-    assert_eq!(f.store.review_mark(&me(), "d1").unwrap().as_deref(), Some("2"));
+// DRM-FR-KAYU.
+fn a_read_mark_is_kept(f: Fixture) {
+    assert_eq!(f.store.read_mark(&me(), "d1").unwrap(), None);
+    f.store.set_read_marks(&me(), &[("d1".into(), "1".into())]).unwrap();
+    f.store.set_read_marks(&me(), &[("d1".into(), "2".into())]).unwrap();
+    assert_eq!(f.store.read_mark(&me(), "d1").unwrap().as_deref(), Some("2"));
+}
+
+// DRM-FR-WKEQ, DRM-FR-CCSJ, DRM-FR-SMYA.
+fn the_records_of_the_dreams_are_kept(f: Fixture) {
+    assert_eq!(f.store.dream_plan(&me()).unwrap(), DreamPlan::default());
+    let plan = DreamPlan { next_at: Some("x".into()), agenda: "Look.".into(), failures: 2 };
+    f.store.set_dream_plan(&me(), &DreamPlan::default()).unwrap();
+    f.store.set_dream_plan(&me(), &plan).unwrap();
+    assert_eq!(f.store.dream_plan(&me()).unwrap(), plan);
+    assert_eq!(f.store.dream_plan(&someone_else()).unwrap(), DreamPlan::default());
+    let dream = |id: &str| DreamRecord {
+        id: id.into(),
+        started_at: "2026-01-01T00:00:00Z".into(),
+        ended_at: "2026-01-01T00:01:00Z".into(),
+        outcome: DreamOutcome::Done,
+        calls: 3,
+        input_tokens: 9,
+    };
+    for id in ["1", "2", "3"] {
+        f.store.add_dream(&me(), &dream(id), 2).unwrap();
+    }
+    assert_eq!(f.store.dreams(&me()).unwrap(), [dream("3"), dream("2")]);
+    assert!(f.store.dreams(&someone_else()).unwrap().is_empty());
+    let entry = entry("a", "Payment provider", "Payments use Stripe.");
+    let of = |id: &str, dream: Option<&str>| Event {
+        dream_id: dream.map(str::to_string),
+        reason: Some("The author said it.".into()),
+        ..event(id, ChangeKind::Added, &entry, None)
+    };
+    let events = vec![of("e1", Some("3")), of("e2", None)];
+    f.store.apply(&me(), &Batch { writes: Vec::new(), events }).unwrap();
+    let of_dream = f.store.events(&me(), EventsOf::Dream("3")).unwrap();
+    assert_eq!(of_dream, [of("e1", Some("3"))]);
+    // MEM-FR-AVKD: the reason tells the text of the entry, so it goes with it.
+    let writes = vec![Write::Erase("a".into())];
+    f.store.apply(&me(), &Batch { writes, events: Vec::new() }).unwrap();
+    assert_eq!(f.store.event(&me(), "e1").unwrap().unwrap().reason, None);
+}
+
+// MEM-FR-YAFS.
+fn what_the_author_took_back_is_kept(f: Fixture) {
+    let taken = |title: &str| TakenBack { at: "1".into(), title: title.into(), body: "x".into() };
+    let apply = |owner: &AgentIdentity, writes: Vec<Write>| {
+        f.store.apply(owner, &Batch { writes, events: Vec::new() }).unwrap();
+    };
+    apply(&me(), (0..202).map(|i| Write::TakeBack(taken(&i.to_string()))).collect());
+    let kept = f.store.taken_back(&me()).unwrap();
+    assert_eq!((kept.len(), &kept[0], &kept[199]), (200, &taken("201"), &taken("2")));
+    assert!(f.store.taken_back(&someone_else()).unwrap().is_empty());
+    apply(&someone_else(), vec![Write::ForgetTakenBack(taken("5"))]);
+    assert_eq!(f.store.taken_back(&me()).unwrap().len(), 200);
+    apply(&me(), vec![Write::ForgetTakenBack(taken("5"))]);
+    assert!(!f.store.taken_back(&me()).unwrap().contains(&taken("5")));
 }
 
 fn episode(answer: &str) -> Episode {
     Episode {
         discussion_id: "d1".into(),
+        topic_id: None,
         subject: "the Map".into(),
         agent: "Gerald".into(),
         at: "2026-01-01T00:00:00Z".into(),
@@ -276,7 +343,7 @@ fn fill(store: &dyn MemoryStore, owner: &AgentIdentity, name: &str) {
     let events = vec![event(&format!("event-{name}"), ChangeKind::Revised, &entry, Some("d1"))];
     store.apply(owner, &Batch { writes: vec![Write::put(entry)], events }).unwrap();
     store.add_episode(owner, &episode(&format!("Payments use {name}.")), 10).unwrap();
-    store.set_review_mark(owner, "d1", name).unwrap();
+    store.set_read_marks(owner, &[("d1".into(), name.into())]).unwrap();
 }
 
 /// Everything that `owner` can read, by each operation that reads.
@@ -285,10 +352,10 @@ fn all_of(store: &dyn MemoryStore, owner: &AgentIdentity) -> Vec<String> {
     for found in [
         store.list(owner, None).unwrap(),
         store.list(owner, Some(Status::Active)).unwrap(),
-        store.search(owner, "payment provider", 10).unwrap(),
+        store.search(owner, "payment provider", 10, Match::Any).unwrap(),
         store.similar(owner, "Payment provider", "x", 10).unwrap(),
         // A record of another owner takes no place in a short answer.
-        store.search(owner, "payment provider", 1).unwrap(),
+        store.search(owner, "payment provider", 1, Match::Any).unwrap(),
         store.similar(owner, "Payment provider", "x", 1).unwrap(),
     ] {
         out.push(found.iter().map(|e| e.id.as_str()).collect::<Vec<_>>().join(" "));
@@ -300,7 +367,7 @@ fn all_of(store: &dyn MemoryStore, owner: &AgentIdentity) -> Vec<String> {
     ] {
         out.push(found.iter().map(|e| e.answer.as_str()).collect::<Vec<_>>().join(" "));
     }
-    out.push(store.review_mark(owner, "d1").unwrap().unwrap_or_default());
+    out.push(store.read_mark(owner, "d1").unwrap().unwrap_or_default());
     for id in ["a", "b"] {
         let entry = store.get(owner, id).unwrap();
         out.push(entry.map(|e| format!("{} {}", e.body, e.used_at)).unwrap_or_default());
@@ -338,7 +405,7 @@ fn each_operation_works_on_the_records_of_its_owner_alone(f: Fixture) {
     assert_eq!(store.recent_episodes(&theirs, 10).unwrap().len(), 1);
     store.erase_episodes(&theirs, Some("d1")).unwrap();
     store.erase_episodes(&theirs, None).unwrap();
-    store.set_review_mark(&theirs, "d1", "9").unwrap();
+    store.set_read_marks(&theirs, &[("d1".into(), "9".into())]).unwrap();
     assert_eq!(all_of(store, &mine), before);
     assert_eq!(store.get(&theirs, "b").unwrap().unwrap().body, "Payments use b.");
 }

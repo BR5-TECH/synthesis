@@ -102,6 +102,8 @@ pub(super) struct TurnPlan {
     pub(super) trigger_comment_id: Option<String>,
     /// DLG-FR-BWUU: the delegated task that a sub-agent turn serves.
     pub(super) sub_agent: Option<sub_agent::SubAgentBinding>,
+    /// LVT-FR-QDEJ.
+    pub(super) live: live_text::LiveRun,
 }
 
 /// AGC-FR-02: register the turn and return it `running` without waiting for the
@@ -245,6 +247,18 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         return Err(FAIL_DISCUSSION_RESOLVED.to_string());
     }
     let resolution_baseline = at_dispatch.as_ref().map(|d| d.resolving_events());
+
+    // DRM-FR-HJKT: a comment of the author, and a speech, stop the dream.
+    let by_author = match trigger {
+        Trigger::Speech { .. } => true,
+        Trigger::Comment(id) => at_dispatch.as_ref().is_some_and(|d| {
+            let mut own = d.comments.iter().filter(|c| c.id == id);
+            own.any(|c| matches!(c.author, Participant::Human { .. }))
+        }),
+    };
+    if by_author {
+        turns.dreams.stop();
+    }
 
     // PMV-FR-VPTL.
     if crate::project_move::moves_now(app) {
@@ -487,7 +501,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     // AGC-FR-GSZL: the topics, before the memory.
     turn_memory::add_topics_section(roots, &origin, &agent, &mut input);
     // AGC-FR-WULS: what the agent knows from other discussions.
-    turn_memory::add_memory_sections(app, roots, &origin, &agent, &mut input);
+    turn_memory::add_memory_sections(app, roots, &origin, &agent, trigger.comment_id(), &mut input);
     // DLG-FR-DJSK, DLG-FR-TBQN: a delegating turn with another ready agent
     // reads who can take a task, and is attached the tool below.
     let delegates = attach_delegation(app, roots, project_key, &agent, &setup, &turn, &mut input);
@@ -684,6 +698,11 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         &mut input,
     );
     turn_memory::follow_history_start(app, roots, &origin, &agent, replay.start, &mut input);
+    // LVT-FR-ZHLL: the advice of an advisor is no comment.
+    let live = match setup.as_ref().is_some_and(|s| s.role == GroupRole::Advisor) {
+        true => live_text::LiveRun::none(),
+        false => live_text::LiveRun::of(app, &turn.id, origin.discussion_id()),
+    };
     let plan = TurnPlan {
         turn_id: turn.id.clone(),
         project_key: project_key.to_string(),
@@ -703,6 +722,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             // CVL-FR-39: the material under discussion leads, and the discussion
             // itself follows it (CVL-FR-06), so the head is the run of sections
             // before the first one the conversation grows.
+            one_off: false,
             stable_head_sections: if replay.blocks.is_empty() {
                 stable_head_of(&input)
             } else {
@@ -741,6 +761,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         plan_fingerprints,
         trigger_comment_id,
         sub_agent: None,
+        live,
     };
 
     let app = app.clone();
@@ -923,9 +944,11 @@ pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnP
             (AgentTurnState::Failed, Some(FAIL_TLS_UNTRUSTED), true)
         }
     };
+    plan.live.finish(app, state, failure);
     clear_marks(&plan);
     comments::clear_turn_tool_source(&plan.turn_id);
     topic_reply::forget(&plan);
+    comments::clear_turn_usage(&plan.turn_id);
     // CVL-FR-SUIZ.
     log_card_left_changed(app, &turns, &plan, state);
     // AGC-FR-EFCL, MPR-FR-VGCX: a Map turn that delivered or asked replaces the

@@ -68,15 +68,9 @@ pub fn build_input_within(
             sections.push(map_context::map_context_section(&discussion));
             None
         }
-        DiscussionTarget::Project => {
-            sections.push(super::project_context::project_section(roots));
-            None
-        }
-        // AGC-FR-HFLM: the Sees list of the target, filled at dispatch.
-        DiscussionTarget::Factory { .. } => {
-            sections.push(super::factory_context::factory_context_section(&discussion));
-            None
-        }
+        // AGC-FR-FRAZ: their material changes on each turn, so it is in the live
+        // part (below).
+        DiscussionTarget::Project | DiscussionTarget::Factory { .. } => None,
         target => {
             let material = material_of(roots, target, discussion.fragment_target.as_ref(), budget);
             sections.extend(material.section);
@@ -87,7 +81,7 @@ pub fn build_input_within(
         roots,
         &discussion,
         trigger_comment_id,
-        budget.history_bound_chars(),
+        budget.history_bound_of(&discussion.target),
     );
     sections.push(parts.history);
     sections.push(current_comment_section(roots, &discussion, trigger_comment_id));
@@ -99,6 +93,16 @@ pub fn build_input_within(
     } else if let Some(rows) = map_context::proposal_state_text(roots, &discussion) {
         // MPR-FR-VYPE: the rows of the plan proposals of any other discussion.
         append_state_text(&mut sections, &rows);
+    }
+    match &discussion.target {
+        DiscussionTarget::Project => {
+            place_live(&mut sections, super::project_context::project_section(roots));
+        }
+        // AGC-FR-HFLM: the Sees list of the target, filled at dispatch.
+        DiscussionTarget::Factory { .. } => {
+            place_live(&mut sections, super::factory_context::factory_context_section(&discussion));
+        }
+        _ => {}
     }
     BuiltInput { sections, document, question_set_unreadable: parts.unreadable }
 }

@@ -1,10 +1,16 @@
-//! The driven ports of the memory (MEM-FR-XSQR, MEM-FR-WIKJ, MEM-FR-LHNP).
+//! The driven ports of the memory (MEM-FR-XSQR, MEM-FR-SKXA, MEM-FR-LHNP).
 //! `core.rs` calls them and names no adapter.
 
-use super::model::{AgentIdentity, Draft, Episode, Event, MemoryEntry, Source, Status};
+use super::model::{
+    AgentIdentity, Basis, DreamPlan, DreamRecord, Episode, Event, MemoryEntry, Source, Status,
+    TakenBack,
+};
 
 /// Why a store did not answer. The text goes to the log and holds no entry.
 pub type StoreResult<T> = Result<T, String>;
+
+/// MEM-FR-YAFS: how many entries stay as taken back.
+pub const KEPT_TAKEN_BACK: usize = 200;
 
 /// MEM-FR-WLAX: why a write to the id of another owner fails.
 pub const FOREIGN: &str = "the id belongs to another owner";
@@ -17,6 +23,10 @@ pub enum Write {
     /// MEM-FR-RDYM: remove an entry for good, with its place in each index and
     /// its text in every event.
     Erase(String),
+    /// MEM-FR-YAFS: keep an entry as taken back, and only the newest of them.
+    TakeBack(TakenBack),
+    /// MEM-FR-YAFS: remove it from the ones that were taken back.
+    ForgetTakenBack(TakenBack),
 }
 
 impl Write {
@@ -38,6 +48,16 @@ pub struct Batch {
 pub enum EventsOf<'a> {
     Entry(&'a str),
     Discussion(&'a str),
+    Dream(&'a str),
+}
+
+/// MEM-FR-DUSQ: how well an entry must match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Match {
+    /// Each entry that has something to do with the query.
+    Any,
+    /// Only an entry that is about the query.
+    Sure,
 }
 
 /// MEM-FR-XSQR: keeps the entries, the episodes, and the events of one scope,
@@ -66,6 +86,7 @@ pub trait MemoryStore: Send + Sync {
         owner: &AgentIdentity,
         query: &str,
         limit: usize,
+        how: Match,
     ) -> StoreResult<Vec<MemoryEntry>>;
     /// MEM-FR-BMZB: the active entries about the same subject as this text.
     fn similar(
@@ -98,51 +119,35 @@ pub trait MemoryStore: Send + Sync {
     fn event(&self, owner: &AgentIdentity, id: &str) -> StoreResult<Option<Event>>;
     fn events(&self, owner: &AgentIdentity, of: EventsOf<'_>) -> StoreResult<Vec<Event>>;
 
-    /// MEM-FR-MCQZ: what the last review of a discussion had read.
-    fn review_mark(
-        &self,
-        owner: &AgentIdentity,
-        discussion_id: &str,
-    ) -> StoreResult<Option<String>>;
-    fn set_review_mark(
-        &self,
-        owner: &AgentIdentity,
-        discussion_id: &str,
-        mark: &str,
-    ) -> StoreResult<()>;
+    /// MEM-FR-YAFS: the entries that the author took back, the newest first.
+    fn taken_back(&self, owner: &AgentIdentity) -> StoreResult<Vec<TakenBack>>;
+
+    /// DRM-FR-KAYU: up to where the agent went over the material `key`.
+    fn read_mark(&self, owner: &AgentIdentity, key: &str) -> StoreResult<Option<String>>;
+    /// Set each mark, a key with its value, or none of them.
+    fn set_read_marks(&self, owner: &AgentIdentity, marks: &[(String, String)]) -> StoreResult<()>;
+    /// DRM-FR-WKEQ.
+    fn dream_plan(&self, owner: &AgentIdentity) -> StoreResult<DreamPlan>;
+    fn set_dream_plan(&self, owner: &AgentIdentity, plan: &DreamPlan) -> StoreResult<()>;
+    /// DRM-FR-CCSJ: keep the record of a dream, and only the newest `keep` of them.
+    fn add_dream(&self, owner: &AgentIdentity, dream: &DreamRecord, keep: usize)
+        -> StoreResult<()>;
+    /// The newest first.
+    fn dreams(&self, owner: &AgentIdentity) -> StoreResult<Vec<DreamRecord>>;
 }
 
-/// One comment of a discussion that is reviewed.
+/// When and where the evidence of a basis stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReviewComment {
-    pub author: String,
-    pub by_author: bool,
+pub struct Said {
     pub at: String,
-    pub text: String,
+    pub discussion_id: Option<String>,
 }
 
-/// MEM-FR-WIKJ: one change that a review asks for.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ReviewChange {
-    Add { scope: super::model::Scope, draft: Draft, replaces: Vec<String> },
-    Revise { id: String, title: Option<String>, body: Option<String> },
-    Retire { id: String },
-}
-
-/// MEM-FR-WIKJ: a change, with the words of the author that it rests on.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Reviewed {
-    pub change: ReviewChange,
-    pub author_words: String,
-}
-
-/// MEM-FR-WIKJ: reads one finished discussion with the related entries.
-pub trait MemoryReviewer: Send + Sync {
-    fn review(
-        &self,
-        comments: &[ReviewComment],
-        related: &[MemoryEntry],
-    ) -> Result<Vec<Reviewed>, String>;
+/// MEM-FR-SKXA: finds the evidence of a change, the newest where there is more, or `None`
+/// where the basis does not hold. It answers for `author_words`, `decision`, and
+/// `outcome`; the core checks the two others itself.
+pub trait Evidence: Send + Sync {
+    fn said(&self, basis: &Basis) -> Option<Said>;
 }
 
 /// What a source is now.

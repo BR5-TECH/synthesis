@@ -18,6 +18,7 @@ A decision in the Dashboard conversation is a card: the question, the facts that
 8. **DCC-FR-XMTY** An item that left the inbox with no decision on this card folds to `Closed` and the reason in words where it is known, such as `The run stopped before the answer`. An item that was decided on another surface folds as a decided one.
 9. **DCC-FR-JRZT** Each decision passes the discussion and the comment of the card to its operation, so that the decision record can name them (per `../core/CTL-conversation-timeline.md` CTL-FR-FCTC). The current card passes the discussion alone.
 10. **DCC-FR-BFIX** The decision of a card that a comment of the agent holds starts one turn of the agent, which gets the words of the decision. A **Go** that also accepts the rows of a proposal starts one turn, and not a second one for the rows (per `../core/MPR-map-plan-proposals.md` MPR-FR-GOKE). The decision of a current card starts none.
+10. **DCC-FR-OURQ** The decisions of DCC-FR-BFIX that the author makes in one conversation within 3 seconds after the first one start one turn together, which gets the words of each. A decision while a turn of the agent runs there goes to that turn.
 11. **DCC-FR-UYDF** The names of an item, a run, and a file on a card are links that open them in the side.
 12. **DCC-FR-BRCY** A card is operable by keyboard alone. When it appears, the focus stays where it is. After a decision the focus goes to the composer.
 13. **DCC-FR-TBHD** The agent has no tool that activates an action of a card. No action of a card runs from a spoken word alone.

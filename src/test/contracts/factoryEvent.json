@@ -1,5 +1,6 @@
 {
   "lead": "An event of the Factory started this turn. The author did not write, and does not wait for an answer.",
+  "quiet": "Nothing to do: ",
   "opening": "This is the discussion of",
   "decided": "The author decided on a card of this conversation."
 }

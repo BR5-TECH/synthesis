@@ -717,6 +717,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("regenerate_agent_card", ENVIRONMENT),
     ("update_agent", ENVIRONMENT),
     ("load_default_agent", ENVIRONMENT),
+    ("save_default_background_model", ENVIRONMENT),
     ("save_project_default_model", ENVIRONMENT),
     // The memory of the default agent (MEM-agent-memory.md).
     ("list_agent_memory", ENVIRONMENT),
@@ -725,6 +726,8 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("erase_agent_memory", ENVIRONMENT),
     ("list_agent_memory_events", ENVIRONMENT),
     ("undo_agent_memory_change", ENVIRONMENT),
+    ("list_agent_dreams", ENVIRONMENT),
+    ("retire_agent_memory_entry", ENVIRONMENT),
     ("load_agent_memory_settings", ENVIRONMENT),
     ("save_agent_memory_settings", ENVIRONMENT),
     ("delete_agent", ENVIRONMENT),

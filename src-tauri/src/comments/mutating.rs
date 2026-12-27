@@ -63,6 +63,7 @@ pub fn add_comment_with_id(
                 spoken_original: None,
                 tool_calls: Vec::new(),
                 topic_id: None,
+                facts: Default::default(),
             },
         )],
     )?;
@@ -119,6 +120,7 @@ pub fn append_decision_comment_event(
             spoken_original: None,
             tool_calls: Vec::new(),
             topic_id: None,
+            facts: Default::default(),
         },
     };
     let line = serde_json::to_string(&event).map_err(|e| format!("could not encode event: {e}"))?;
@@ -217,6 +219,7 @@ pub fn add_comment_with_selection(
                 spoken_original: spoken_original.filter(|t| !t.trim().is_empty()),
                 tool_calls: Vec::new(),
                 topic_id: None,
+                facts: Default::default(),
             },
         )]
         .into_iter()

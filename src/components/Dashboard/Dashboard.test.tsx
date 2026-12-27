@@ -26,6 +26,7 @@ vi.mock("./side/DocumentView", () => ({ DocumentView: ({ path }: { path: string 
 
 import { requestDashboardAsk, requestDashboardAttention, requestDashboardComment } from "../../state/dashboardRequests";
 import { getDiscussionSession } from "../../state/discussionSession";
+import { foldLiveBatch } from "../../state/liveText";
 import { EditSessionStore } from "../../state/editSessions";
 import { editorViewOf } from "../../state/editorViews";
 import { resetLayoutPreferencesCache } from "../../state/layoutPreferences";
@@ -647,5 +648,142 @@ describe("the side", () => {
     backend.emit("factory-changed");
     expect(await screen.findByText("GA is no longer in the plan.")).toBeInTheDocument();
     expect(screen.queryByTestId("dashboard-side")).toBeNull();
+  });
+});
+
+describe("what the agent did while the author was away", () => {
+  const seenAt = (at: string) => ({ factoryView: { conversationRead: at } });
+  const gerald = { load_default_agent: () => ({ agent: { nickname: "Gerald", identity: "o1" } }) };
+  beforeEach(() => void vi.spyOn(document, "hasFocus").mockReturnValue(true));
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("DSH-FR-NLRW, DSH-FR-JIEE, DSH-FR-LKHX: new messages stand below a line, the cut stands before them, and the page keeps that it showed them", async () => {
+    backend.comments = [
+      said("me", "Good night.", 60 * 14),
+      said("gerald", "Good night.", 60 * 14),
+      said("gerald", "The run stopped, so I started it again.", 60 * 7),
+      said("gerald", "Refund API waits for you.", 60 * 5),
+    ];
+    backend.layout = seenAt(backend.comments[1].createdAt);
+    renderPage();
+    const line = await screen.findByTestId("new-messages");
+    expect(line).toHaveTextContent("2 new messages");
+    expect(screen.getByTestId("cut-line")).toBeInTheDocument();
+    expect(screen.queryByText("Good night.")).toBeNull();
+    expect(line.compareDocumentPosition(screen.getByText(/started it again/))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await waitFor(() =>
+      expect(JSON.stringify(backend.calls("save_layout_preferences").pop())).toContain(`"conversationRead":"${backend.comments[3].createdAt}"`),
+    );
+    // DSH-FR-NLRW: the answer of the author ends it.
+    backend.comments = [...backend.comments, said("me", "Thanks.", 0)];
+    backend.emit("discussion-changed", backend.thread());
+    await waitFor(() => expect(screen.queryByTestId("new-messages")).toBeNull());
+  });
+
+  it("DSH-FR-LKHX, DSH-FR-NLRW: a message that comes while the window has no focus is new when the author comes back", async () => {
+    const saved = () => JSON.stringify(backend.calls("save_layout_preferences"));
+    backend.comments = [said("me", "Good night.", 9), said("gerald", "Sleep well.", 8)];
+    backend.layout = seenAt(backend.comments[1].createdAt);
+    renderPage();
+    await screen.findByText("Sleep well.");
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    backend.comments = [...backend.comments, said("gerald", "The run stopped.", 1)];
+    backend.emit("discussion-changed", backend.thread());
+    await screen.findByText("The run stopped.");
+    expect(screen.queryByTestId("new-messages")).toBeNull();
+    expect(saved()).not.toContain(backend.comments[2].createdAt);
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect(await screen.findByTestId("new-messages")).toHaveTextContent("1 new message");
+    await waitFor(() => expect(saved()).toContain(backend.comments[2].createdAt));
+  });
+
+  it("CTA-FR-YSNS: the row of a running turn shows its text as it comes", async () => {
+    backend.comments = [said("gerald", "Hello.", 9), said("me", "What is next?", 8)];
+    const turn = { id: "t7", agentId: "g", nickname: "Gerald", state: "running", startedAt: ago(1), activeToolCalls: [], toolCalls: [], origin: { discussionId: THREAD_ID, target: { kind: "factory", surface: "floor", subject: null } } };
+    backend.answers = { list_agent_turns: () => [turn] };
+    renderPage();
+    const row = await screen.findByTestId("dds-transient");
+    expect(row).toHaveTextContent("thinking");
+    act(() =>
+      foldLiveBatch({ turnId: "t7", discussionId: THREAD_ID, number: 0, events: [{ type: "TEXT_MESSAGE_START", messageId: "m" }, { type: "TEXT_MESSAGE_CONTENT", messageId: "m", delta: "Card form." }] }),
+    );
+    expect(within(row).getByTestId("live-answer")).toHaveTextContent("Card form.");
+    expect(within(row).getByTestId("dds-transient-status")).toHaveTextContent("writing");
+  });
+
+  it("DSH-FR-LKHX: a message that comes while the page has the focus is not new", async () => {
+    backend.comments = [said("me", "Hello.", 9), said("gerald", "Hello.", 8)];
+    renderPage();
+    await screen.findAllByText("Hello.");
+    backend.comments = [...backend.comments, said("gerald", "One more thing.", 0)];
+    backend.emit("discussion-changed", backend.thread());
+    await screen.findByText("One more thing.");
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect(screen.queryByTestId("new-messages")).toBeNull();
+  });
+
+  it("DSH-FR-BSZP: a message that lost its answer can be asked again, one time", async () => {
+    backend.comments = [said("gerald", "Hello.", 9), said("me", "What is next?", 8)];
+    let answer: (turn: unknown) => void = () => {};
+    backend.answers = { dispatch_agent_turn: () => new Promise((resolve) => (answer = resolve)) };
+    renderPage();
+    const line = await screen.findByTestId("unanswered");
+    expect(line).toHaveTextContent("Gerald did not answer this.");
+    await userEvent.click(within(line).getByRole("button", { name: "Ask again" }));
+    expect(screen.queryByTestId("unanswered")).toBeNull();
+    expect(backend.calls("dispatch_agent_turn")).toEqual([
+      expect.objectContaining({ nickname: "Gerald", triggerCommentId: backend.comments[1].id }),
+    ]);
+    await act(async () => answer({ id: "t9", agentId: "g", nickname: "Gerald", state: "running", origin: { discussionId: THREAD_ID, target: { kind: "factory", surface: "floor", subject: null } } }));
+    expect(await screen.findByTestId("dds-transient")).toBeInTheDocument();
+  });
+
+  it("DSH-FR-BSZP: a message that was just posted is not lost", async () => {
+    backend.comments = [said("me", "Hi.", 9), said("gerald", "Hello.", 8)];
+    renderPage();
+    await screen.findByText("Hello.");
+    await waitFor(() => expect(getDiscussionSession(THREAD_ID).turnsLoaded).toBe(true));
+    backend.comments = [...backend.comments, said("me", "What is next?", 0)];
+    backend.emit("discussion-changed", backend.thread());
+    await screen.findByText("What is next?");
+    expect(screen.queryByTestId("unanswered")).toBeNull();
+  });
+
+  it("MMU-FR-EFSO, DSH-FR-IMDF: a dream is one row at its time, with its changes, their reasons, and Undo", async () => {
+    const change = (id: string, over: object) => ({
+      id, owner: "o1", scope: "project", at: ago(5), change: "added", entryId: `e-${id}`, title: `Title ${id}`, cause: "dream",
+      turnId: null, dreamId: "n1", reason: `Reason ${id}.`, kind: "fact", merged: false, undoable: true, undone: false, ...over,
+    });
+    const changes = [
+      change("a", {}),
+      change("m", { merged: true }),
+      change("p", { kind: "practice" }),
+      change("s", { change: "superseded" }),
+    ];
+    const dream = { id: "n1", startedAt: ago(6), endedAt: ago(5), outcome: "done", calls: 3, inputTokens: 10, changes };
+    backend.comments = [said("me", "Before.", 9), said("gerald", "After.", 1)];
+    backend.answers = {
+      ...gerald,
+      list_agent_dreams: () => [dream],
+      undo_agent_memory_change: () => {
+        dream.changes = changes.map((c) => (c.id === "a" ? { ...c, undone: true, undoable: false } : c));
+        return null;
+      },
+    };
+    renderPage();
+    const row = await screen.findByTestId("dream");
+    expect(row).toHaveTextContent("Gerald went over the memory: 1 added, 1 merged, 1 new practice");
+    expect(row.compareDocumentPosition(screen.getByText("After."))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.click(within(row).getByRole("button", { expanded: false }));
+    expect(within(row).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "AddedTitle aReason a.Undo",
+      "MergedTitle mReason m.Undo",
+      "New practiceTitle pReason p.Undo",
+    ]);
+    await userEvent.click(within(row).getByRole("button", { name: "Undo: Added Title a" }));
+    await waitFor(() => expect(row).toHaveTextContent("Gerald went over the memory: 1 merged, 1 new practice"));
+    expect(backend.calls("undo_agent_memory_change")).toEqual([{ owner: "o1", eventId: "a" }]);
+    expect(within(row).getAllByRole("listitem")[0]).toHaveTextContent("Undone");
   });
 });

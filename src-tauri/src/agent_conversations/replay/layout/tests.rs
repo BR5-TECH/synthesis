@@ -113,7 +113,6 @@ fn entry(trigger: &str, answer: Option<&str>, rounds: Vec<Message>) -> ReplayEnt
         model_id: "m".into(),
         tool_names: BTreeSet::new(),
         rounds,
-        state: Vec::new(),
         stamps: Vec::new(),
         last_used: 0,
     }

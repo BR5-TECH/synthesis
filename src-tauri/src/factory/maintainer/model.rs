@@ -77,6 +77,9 @@ pub struct Signal {
     pub subject: SignalSubject,
     pub key: String,
     pub text: String,
+    /// MNT-FR-EBMO: a turn for this signal was lost before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retried: bool,
 }
 
 /// MNT contract surface: the kind of an action.
@@ -136,6 +139,22 @@ pub enum ActionOutcome {
     StoppedOnly,
 }
 
+/// MNT-FR-GIMW: how a run went on after an action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResultKind {
+    Merged,
+    StoppedAgain,
+    WentOn,
+    Ended,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActionResult {
+    pub kind: ResultKind,
+    pub at: String,
+}
+
 /// MNT contract surface: `MaintainerAction`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -155,6 +174,9 @@ pub struct MaintainerAction {
     pub until: Vec<String>,
     #[serde(default)]
     pub outcome: ActionOutcome,
+    /// MNT-FR-GIMW: `None` until it is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<ActionResult>,
 }
 
 /// MNT-FR-DSGE: the event turn that runs now.
@@ -168,6 +190,9 @@ pub struct EventTurn {
     pub comment_id: String,
     pub started_at: String,
     pub signals: Vec<String>,
+    /// MNT-FR-EBMO: the signals themselves, which a lost turn gives back.
+    #[serde(default)]
+    pub taken: Vec<Signal>,
 }
 
 /// MNT-FR-JDKX: a key that woke the agent already.
@@ -206,6 +231,20 @@ pub struct MaintainerFile {
 impl MaintainerFile {
     pub fn has_seen(&self, key: &str) -> bool {
         self.seen.iter().any(|s| s.key == key)
+    }
+
+    /// MNT-FR-EBMO: put the signals of a lost turn back as pending, each one time.
+    /// Answers how many are back.
+    pub fn give_back(&mut self, turn: &EventTurn) -> usize {
+        let again: Vec<Signal> = turn
+            .taken
+            .iter()
+            .filter(|s| !s.retried && !self.pending.iter().any(|p| p.key == s.key))
+            .map(|s| Signal { retried: true, ..s.clone() })
+            .collect();
+        let count = again.len();
+        self.pending.splice(0..0, again);
+        count
     }
 
     /// MNT-FR-NAIU: how many limited actions the run has left.

@@ -694,6 +694,7 @@ fn a_crafted_stored_digest_cannot_climb_out_of_the_attachments_folder() {
                 spoken_original: None,
                 tool_calls: Vec::new(),
                 topic_id: None,
+                facts: Default::default(),
             },
         )],
     )

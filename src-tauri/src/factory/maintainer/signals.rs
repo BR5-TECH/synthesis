@@ -174,7 +174,13 @@ fn of_run(run: &RunFacts, median: Option<u64>) -> Vec<Signal> {
     let subject = SignalSubject::Run { run_id: run.run_id.clone(), stopped: run.stopped.is_some() };
     found
         .into_iter()
-        .map(|(kind, key, text)| Signal { kind, subject: subject.clone(), key, text })
+        .map(|(kind, key, text)| Signal {
+            kind,
+            subject: subject.clone(),
+            key,
+            text,
+            retried: false,
+        })
         .collect()
 }
 
@@ -199,7 +205,7 @@ pub fn find(facts: &Facts) -> Vec<Signal> {
     let median = median(&facts.finished_tokens);
     let mut out: Vec<Signal> = facts.runs.iter().flat_map(|run| of_run(run, median)).collect();
     let mut floor = |kind, key: String, text: String| {
-        out.push(Signal { kind, subject: SignalSubject::Floor, key, text });
+        out.push(Signal { kind, subject: SignalSubject::Floor, key, text, retried: false });
     };
     let mut causes: BTreeMap<&str, Vec<&RunFacts>> = BTreeMap::new();
     for run in &facts.runs {

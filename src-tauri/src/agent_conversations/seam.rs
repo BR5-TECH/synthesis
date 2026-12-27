@@ -50,6 +50,9 @@ pub struct AgentRequest {
     /// the assembled request of CVL-FR-01 is the same either way.
     #[serde(default)]
     pub stable_head_sections: usize,
+    /// CVL-FR-23: whether no later call presents this request again. It then holds no
+    /// cache mark, because a provider asks more for a prefix that it keeps.
+    pub one_off: bool,
     /// CVL-FR-DNCX: the `prompt_cache_key` of an `openai` call — the first 32
     /// hexadecimal characters of the SHA-256 of the agent id and the
     /// discussion id. `None` where the request belongs to no conversation.

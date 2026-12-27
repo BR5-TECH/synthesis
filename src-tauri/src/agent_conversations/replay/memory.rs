@@ -38,8 +38,6 @@ pub(in crate::agent_conversations) struct ReplayEntry {
     pub tool_names: BTreeSet<String>,
     /// ERP-FR-GWPG: the messages after the opening, without the answer.
     pub rounds: Vec<rig::completion::Message>,
-    /// ERP-FR-UFBV: the `discussion_state` of the turn's input, or the stub.
-    pub state: Vec<InputSection>,
     /// ERP-FR-NKLF: the stamps of the results in `rounds`.
     pub stamps: Vec<SourceStamp>,
     /// When the entry was last selected, on the clock of the memory.
@@ -47,10 +45,9 @@ pub(in crate::agent_conversations) struct ReplayEntry {
 }
 
 impl ReplayEntry {
-    /// The characters the entry holds: its rounds and its state.
+    /// The characters that the entry holds.
     pub(in crate::agent_conversations) fn chars(&self) -> usize {
         rounds_chars(&self.rounds)
-            + self.state.iter().map(|s| s.body.chars().count()).sum::<usize>()
     }
 }
 
@@ -60,11 +57,19 @@ pub(in crate::agent_conversations) fn rounds_chars(rounds: &[rig::completion::Me
     rounds.iter().map(|m| compaction::message_text(m).chars().count()).sum()
 }
 
+/// ERP-FR-IICX, AGC-FR-ALCD: the first comment that a history kept, and the digest of
+/// what it dropped, which stays the same until the start moves.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::agent_conversations) struct HistoryStart {
+    pub comment_id: String,
+    pub digest: String,
+}
+
 #[derive(Default)]
 struct Inner {
     entries: HashMap<ReplayKey, Vec<ReplayEntry>>,
-    /// ERP-FR-IICX: the first comment that the history of a key kept.
-    history_start: HashMap<ReplayKey, String>,
+    /// ERP-FR-IICX: where the history of a key starts.
+    history_start: HashMap<ReplayKey, HistoryStart>,
     /// The characters of each stored entry, by its seq, counted once when the
     /// entry is stored, so a capture does not count the whole memory again.
     sizes: HashMap<u64, usize>,
@@ -183,22 +188,25 @@ impl ReplayMemory {
         inner.sizes.remove(&seq);
     }
 
-    /// ERP-FR-IICX: the first comment that the history of `key` kept.
-    pub(in crate::agent_conversations) fn history_start(&self, key: &ReplayKey) -> Option<String> {
+    /// ERP-FR-IICX: where the history of `key` starts.
+    pub(in crate::agent_conversations) fn history_start(
+        &self,
+        key: &ReplayKey,
+    ) -> Option<HistoryStart> {
         self.lock().history_start.get(key).cloned()
     }
 
-    /// ERP-FR-IICX: keep `start` as the first comment of the history of `key`,
-    /// or forget it where `start` is `None`.
+    /// ERP-FR-IICX: keep `start` as the start of the history of `key`, or forget it
+    /// where `start` is `None`.
     pub(in crate::agent_conversations) fn set_history_start(
         &self,
         key: &ReplayKey,
-        start: Option<String>,
+        start: Option<HistoryStart>,
     ) {
         let mut inner = self.lock();
         match start {
-            Some(id) => {
-                inner.history_start.insert(key.clone(), id);
+            Some(start) => {
+                inner.history_start.insert(key.clone(), start);
             }
             None => {
                 inner.history_start.remove(key);
@@ -230,7 +238,6 @@ mod tests {
             model_id: "m".into(),
             tool_names: BTreeSet::new(),
             rounds: vec![rig::completion::Message::assistant(text)],
-            state: Vec::new(),
             stamps: Vec::new(),
             last_used: 0,
         }
@@ -310,8 +317,9 @@ mod tests {
     fn the_history_start_is_kept_per_key() {
         let memory = ReplayMemory::default();
         assert_eq!(memory.history_start(&key("a")), None);
-        memory.set_history_start(&key("a"), Some("c5".into()));
-        assert_eq!(memory.history_start(&key("a")).as_deref(), Some("c5"));
+        let start = HistoryStart { comment_id: "c5".into(), digest: String::new() };
+        memory.set_history_start(&key("a"), Some(start.clone()));
+        assert_eq!(memory.history_start(&key("a")), Some(start));
         assert_eq!(memory.history_start(&key("b")), None);
         memory.set_history_start(&key("a"), None);
         assert_eq!(memory.history_start(&key("a")), None);

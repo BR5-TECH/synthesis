@@ -13,9 +13,10 @@
  */
 import { SynthesisLabel } from "../../discussion/GroupMarks";
 import { SavedActivityRow } from "../../discussion/ToolActivity";
-import { useState } from "react";
+import { memo, useState } from "react";
 
 import { CommentMarkdown } from "../../CommentMarkdown";
+import { useAnswerFacts } from "../../discussion/AnswerFacts";
 import { SpokenOriginal } from "../../discussion/SpokenOriginal";
 import {
   DescriptionsToggle,
@@ -28,7 +29,7 @@ import { formatRelative } from "../../ProjectPicker";
 import { Icon } from "../../icons";
 import type { AgentRoster } from "../../agentTags";
 import { stripCitationMarkers } from "../../../text/citationMarkers";
-import { factoryEventLines } from "../../../text/factoryEvent";
+import { factoryEventLines, quietEventReason } from "../../../text/factoryEvent";
 import { visibleBody } from "../../../text/spokenPart";
 import { participantTitle, type Comment, type DiscussionTarget } from "../../../types";
 import { useParticipantLabel } from "../../../state/projectIdentity";
@@ -56,6 +57,11 @@ export interface MessageBlockProps {
   firstIndex: number;
   /** CMT-FR-13: who an earlier quoted message was by. */
   authorOf: (commentId: string) => string;
+  /**
+   * The names that `authorOf` gives for the quotes of this block. The quoted message can be
+   * loaded after the block, and the block is then drawn again.
+   */
+  quoteNames?: string;
   /**
    * CMT-FR-15 / CMT-FR-16: the thread's own menu, which the message the thread
    * opens with carries. Absent on every other block.
@@ -86,7 +92,22 @@ function partOfSelection(block: Element | null): HTMLElement | null {
   return part && block.contains(part) ? part : null;
 }
 
-export function MessageBlock({
+/** One function for a new one of each render, so a block that is memoised stays. */
+const sameProps = (before: MessageBlockProps, after: MessageBlockProps): boolean =>
+  (Object.keys({ ...before, ...after }) as (keyof MessageBlockProps)[]).every((name) => {
+    if (name === "comments") {
+      return before.comments.length === after.comments.length && before.comments.every((c, at) => c === after.comments[at]);
+    }
+    return before[name] === after[name];
+  });
+
+/**
+ * A long conversation renders again with each event of a turn. A block whose comments
+ * did not change is left alone.
+ */
+export const MessageBlock = memo(MessageBlockView, sameProps);
+
+function MessageBlockView({
   comments,
   own,
   roster,
@@ -103,6 +124,7 @@ export function MessageBlock({
   const timeOf = names?.timeOf ?? formatRelative;
   const head = comments[0];
   const title = participantTitle(head.author);
+  const facts = useAnswerFacts(comments);
   // FFL-FR-LJHT: an event of the Factory is no message of a person.
   const events = comments.map(factoryEventLines);
   if (events.every((lines) => lines !== null)) {
@@ -111,7 +133,11 @@ export function MessageBlock({
         {comments.map((comment, at) => (
           <div key={comment.id} className="dds-event" data-comment-id={comment.id} data-testid="dds-event">
             <span className="dds-event__word">Event</span>
-            <span className="dds-event__text">{events[at]?.join(" ")}</span>
+            <span className="dds-event__text">
+              {events[at]?.join(" ")}
+              {/* FFL-FR-DWCR */}
+              {quietEventReason(comment) && ` Nothing to do: ${quietEventReason(comment)}`}
+            </span>
             <span className="dds-stream__time" title={comment.createdAt}>
               {timeOf(comment.createdAt)}
             </span>
@@ -148,6 +174,7 @@ export function MessageBlock({
             pointer reveals them; the keyboard reaches them at all times, which
             is why they are in the document rather than mounted on hover. */}
         <span className="dds-message__actions">
+          {facts.controls}
           {onQuote && (
             <button
               type="button"
@@ -177,6 +204,8 @@ export function MessageBlock({
           {actions}
         </span>
       </div>
+
+      {facts.panel}
 
       {/* DDS-FR-QJFE: the run's bodies, stacked under the one author line. */}
       {comments.map((comment) => (

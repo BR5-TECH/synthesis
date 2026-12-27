@@ -11,7 +11,9 @@ import { useCallback, useMemo, type ReactNode } from "react";
 import { logInfo } from "../../../logging";
 import { setMessageSubject, readMessageSubject, useMessageSubject, withQuote } from "../../../state/messageSubject";
 import { useQuestionSet } from "../../../state/questionSets";
-import type { AttachmentInput, Comment, CommentQuote } from "../../../types";
+import type { NewMessages } from "../../../state/newMessages";
+import { useDefaultAgentName } from "../../../state/defaultAgentName";
+import type { AgentDream, AttachmentInput, Comment, CommentQuote } from "../../../types";
 import type { DecisionEntry, Topic } from "../../../types/conversation";
 import { identityBlockFor } from "../../../hooks/useComments";
 import { DiscussionSurface } from "../../discussion";
@@ -24,6 +26,7 @@ import { clockOf, DecidedCard } from "../cards/CardParts";
 import { DecisionCard, type CardHost } from "../cards/DecisionCard";
 import { EditsCard, type EditReference } from "../cards/EditsCard";
 import type { Conversation } from "./useConversation";
+import { DreamRow, useDreams } from "./DreamRow";
 import { topicOfSet } from "./RestParts";
 import { createdDocuments, dayWords, looseEntries, placeEntries } from "./talkModel";
 
@@ -61,6 +64,20 @@ const NAMES: Pick<StreamNames, "own" | "timeOf" | "agentMark"> = {
   ),
 };
 
+/** What stands between two messages at its time. */
+type Row = { at: string } & ({ entry: DecisionEntry } | { dream: AgentDream });
+
+/** DSH-FR-NLRW: where the messages start that the author did not see before. */
+function NewLine({ count }: { count: number }) {
+  return (
+    <div className="dash-new" role="separator" aria-label={count === 1 ? "1 new message" : `${count} new messages`} data-testid="new-messages">
+      <span aria-hidden="true" />
+      {count === 1 ? "1 new message" : `${count} new messages`}
+      <span aria-hidden="true" />
+    </div>
+  );
+}
+
 export interface ConversationViewProps {
   conversation: Conversation;
   host: CardHost;
@@ -87,6 +104,10 @@ export interface ConversationViewProps {
   onOpenEntry: (entry: DecisionEntry) => void;
   /** Called after a message of the author was taken. */
   onPosted?: () => void;
+  /** DSH-FR-NLRW: the messages that the author did not see before. */
+  fresh?: NewMessages | null;
+  /** DSH-FR-IMDF: the page shows the dreams of the agent. */
+  withDreams?: boolean;
 }
 
 export function ConversationView({
@@ -105,7 +126,11 @@ export function ConversationView({
   now,
   onOpenEntry,
   onPosted,
+  fresh = null,
+  withDreams = false,
 }: ConversationViewProps) {
+  const agent = useDefaultAgentName();
+  const { dreams, read: readDreams } = useDreams(withDreams);
   const { thread, discussions, entries } = conversation;
   const subject = useMessageSubject();
   const comments = useMemo(() => thread?.comments ?? [], [thread]);
@@ -115,9 +140,19 @@ export function ConversationView({
 
   const threadId = thread?.id ?? null;
   const placed = useMemo(() => {
-    const loose = looseEntries(entries, comments, threadId).filter((e) => cutTime === null || Date.parse(e.at) > cutTime);
-    return placeEntries(loose, shown);
-  }, [entries, comments, shown, cutTime, threadId]);
+    const rows: Row[] = [
+      ...looseEntries(entries, comments, threadId).map((entry) => ({ at: entry.at, entry })),
+      ...dreams.map((dream) => ({ at: dream.endedAt, dream })),
+    ];
+    const visible = rows.filter((row) => cutTime === null || Date.parse(row.at) > cutTime);
+    // A dream before the first loaded message has no place yet.
+    const first = (thread?.earlierComments ?? 0) > 0 && comments[0] ? Date.parse(comments[0].createdAt) : null;
+    const placeable = visible.filter((row) => "entry" in row || first === null || Date.parse(row.at) >= first);
+    placeable.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    return placeEntries(placeable, shown);
+  }, [entries, dreams, comments, shown, cutTime, threadId, thread?.earlierComments]);
+  const rowNode = (row: Row) =>
+    "dream" in row ? <DreamRow key={row.dream.id} dream={row.dream} agent={agent} onUndone={readDreams} /> : entryNode(row.entry);
   /** A decision on a card that the author opened here shows as its card, and another one as a line. */
   const entryNode = (entry: DecisionEntry) =>
     entry.discussionId === thread?.id && entry.inboxId ? (
@@ -229,7 +264,14 @@ export function ConversationView({
   if (!thread) return null;
   const beforeComment = (commentId: string) => {
     const before = placed.before.get(commentId) ?? [];
-    return before.length === 0 ? null : <>{before.map(entryNode)}</>;
+    const isNew = fresh?.from === commentId;
+    if (before.length === 0 && !isNew) return null;
+    return (
+      <>
+        {before.map(rowNode)}
+        {isNew && <NewLine count={fresh.count} />}
+      </>
+    );
   };
   return (
     <ComposerPlaceholderContext.Provider value={placeholder}>
@@ -251,7 +293,7 @@ export function ConversationView({
             messagesTail={
               <>
                 {firstShownId === null && head}
-                {placed.tail.map(entryNode)}
+                {placed.tail.map(rowNode)}
                 {current && (
                   <div className="dash-cards" data-testid="current-card">
                     <DecisionCard

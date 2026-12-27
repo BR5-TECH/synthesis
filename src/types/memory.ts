@@ -2,7 +2,7 @@
 
 /** MEM-FR-ZSZR: about the author, or about the open project. */
 export type MemoryScope = "author" | "project";
-export type MemoryKind = "preference" | "decision" | "fact";
+export type MemoryKind = "preference" | "decision" | "fact" | "practice" | "observation";
 export type MemoryStatus = "active" | "superseded" | "retired";
 
 export interface MemorySource {
@@ -52,11 +52,29 @@ export interface MemoryEvent {
   change: "added" | "revised" | "superseded" | "retired" | "confirmed" | "erased";
   entryId: string;
   title: string;
-  cause: "agent" | "review" | "author" | "expired";
+  cause: "agent" | "review" | "dream" | "application" | "author" | "expired";
   turnId: string | null;
+  /** DRM-FR-CCSJ: the dream that made the change, and why. */
+  dreamId: string | null;
+  reason: string | null;
+  /** The kind of the entry then. An event of an earlier build has none. */
+  kind: MemoryKind | null;
+  /** DRM-FR-QRWE: the entry took the place of two or more that said one thing. */
+  merged: boolean;
   undoable: boolean;
   /** The author took this change back. */
   undone: boolean;
+}
+
+/** DRM contract surface `Dream`: one time that the agent went over its memory. */
+export interface AgentDream {
+  id: string;
+  startedAt: string;
+  endedAt: string;
+  outcome: "done" | "stopped" | "failed";
+  calls: number;
+  inputTokens: number;
+  changes: MemoryEvent[];
 }
 
 /** GSS-FR-ISEW. */

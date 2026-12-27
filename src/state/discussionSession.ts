@@ -20,12 +20,13 @@
  * every surface, so this module does not copy it. It only discards it together
  * with the rest.
  */
-import { useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
 
 import type { PendingAttachment } from "../components/CommentAttachments";
 import { logDebug } from "../logging";
 import { forgetEveryDraft } from "./questionAnswerDrafts";
 import { mergeKnownTurn } from "./activeAgents";
+import { clearLiveText } from "./liveText";
 import { clearTurnContexts, noteTurnContext } from "./turnContexts";
 import { withEndedTurn, type ActivityRow } from "./turnActivity";
 import type { AgentTurn, CommentQuote } from "../types";
@@ -485,6 +486,7 @@ export function clearDiscussionSession(key: string): void {
 export function clearAllDiscussionSessions(): void {
   forgetEveryDraft();
   clearTurnContexts();
+  clearLiveText();
   endedTurnIds = new Set();
   terminalTurnIds = new Set();
   startedTurnIds = new Set();
@@ -501,4 +503,24 @@ export function useDiscussionSession(key: string): DiscussionSession {
     () => getDiscussionSession(key),
     () => getDiscussionSession(key),
   );
+}
+
+/**
+ * Some fields of one discussion's session, in React. The component renders again when
+ * one of them changes, and not for each key press in the composer or each move of the
+ * list, which change other fields.
+ */
+export function useDiscussionSessionPart<K extends keyof DiscussionSession>(
+  key: string,
+  ...fields: K[]
+): Pick<DiscussionSession, K> {
+  const held = useRef<Pick<DiscussionSession, K> | null>(null);
+  const read = () => {
+    const session = getDiscussionSession(key);
+    const before = held.current;
+    if (before && fields.every((field) => before[field] === session[field])) return before;
+    held.current = Object.fromEntries(fields.map((field) => [field, session[field]])) as Pick<DiscussionSession, K>;
+    return held.current;
+  };
+  return useSyncExternalStore(subscribeDiscussionSessions, read, read);
 }

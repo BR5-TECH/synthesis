@@ -9,6 +9,7 @@ import type { FactoryBrief } from "../../../types/factoryBrief";
 import type { MaintainerAction } from "../../../types/maintainer";
 import type { Comment, FactoryState, InboxItem } from "../../../types";
 import type { DecisionEntry, DueReminder } from "../../../types/conversation";
+import { isQuiet } from "../../../state/newMessages";
 
 /** DSH-FR-HELS. */
 export const PAUSE_MS = 4 * 60 * 60 * 1000;
@@ -29,13 +30,36 @@ export interface Newest {
   earlier: number;
 }
 
+/** The text of each comment that was compared, so it is made one time. */
+const texts = new WeakMap<Comment, string>();
+const textOf = (comment: Comment): string => {
+  const known = texts.get(comment);
+  if (known !== undefined) return known;
+  const text = JSON.stringify(comment);
+  texts.set(comment, text);
+  return text;
+};
+
+/**
+ * Each event of the core brings new objects for all comments. A comment that did not
+ * change keeps its object, so that its block is not drawn again.
+ */
+export function keepSame(held: readonly Comment[], newest: readonly Comment[]): Comment[] {
+  const known = new Map(held.map((c) => [c.id, c]));
+  return newest.map((c) => {
+    const before = known.get(c.id);
+    return before && textOf(before) === textOf(c) ? before : c;
+  });
+}
+
 /**
  * DSH-FR-QJEY: what is held after a new newest part arrives. The held comments
  * stay, and the new ones join after them. With no comment in common there is a
  * gap, so the newest part replaces what was held. After a jump (`later` is not
  * zero) the page stays where the author reads.
  */
-export function mergeNewest(held: Held | null, newest: Newest): Held {
+export function mergeNewest(held: Held | null, incoming: Newest): Held {
+  const newest = { ...incoming, comments: keepSame(held?.comments ?? [], incoming.comments) };
   const fresh: Held = { comments: [...newest.comments], earlier: newest.earlier, later: 0 };
   if (!held || held.comments.length === 0 || newest.comments.length === 0) return fresh;
   if (held.later > 0) {
@@ -83,22 +107,34 @@ export function readCut(value: string | null): Cut {
 
 export const cutValue = (cut: Cut): string | null => (!cut ? null : "at" in cut ? cut.at : `${SHOWN}${cut.shownUpTo}`);
 
-/** DSH-FR-HELS: the cut that a pause makes now, or null where nothing changes. */
-export function cutAfterPause(cut: Cut, last: Pick<Comment, "id" | "createdAt"> | null, now: number, answering: boolean): Cut | null {
-  if (!last || answering) return null;
-  const at = Date.parse(last.createdAt);
+/**
+ * DSH-FR-HELS: the cut that a pause makes now, or null where nothing changes. An event
+ * with nothing to do ends no pause (DSH-FR-PXVV), and the cut stands before the first
+ * new message `newFrom` (DSH-FR-JIEE).
+ */
+export function cutAfterPause(cut: Cut, comments: readonly Comment[], now: number, answering: boolean, newFrom: string | null = null): Cut | null {
+  const spoken = comments.reduce((found, c, at) => (isQuiet(c) ? found : at), -1);
+  if (spoken < 0 || answering) return null;
+  const at = Date.parse(comments[spoken].createdAt);
   if (Number.isNaN(at) || now - at < PAUSE_MS) return null;
-  if (cut && "shownUpTo" in cut && cut.shownUpTo === last.id) return null;
-  if (cut && "at" in cut && Date.parse(cut.at) >= at) return null;
+  if (cut && "shownUpTo" in cut) {
+    // The author opened the messages of this pause.
+    const opened = comments.findIndex((c) => c.id === cut.shownUpTo);
+    if (opened >= spoken) return null;
+  }
+  const end = newFrom === null ? comments.length : comments.findIndex((c) => c.id === newFrom);
+  const last = comments[end - 1];
+  if (!last || (cut && "at" in cut && Date.parse(cut.at) >= Date.parse(last.createdAt))) return null;
   return { at: last.createdAt };
 }
 
 /** The index of the first comment that shows. */
-export function firstShown(comments: readonly Pick<Comment, "createdAt">[], cut: Cut): number {
+export function firstShown(comments: readonly Comment[], cut: Cut): number {
   if (!cut || !("at" in cut)) return 0;
   const at = Date.parse(cut.at);
   const index = comments.findIndex((c) => Date.parse(c.createdAt) > at);
-  return index < 0 ? comments.length : index;
+  // DSH-FR-PXVV: events with nothing to do do not end the rest of the page.
+  return index < 0 || comments.slice(index).every(isQuiet) ? comments.length : index;
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -268,12 +304,12 @@ export function looseEntries(entries: readonly DecisionEntry[], comments: readon
 }
 
 /** The entries that stand before each comment, by its id, and those after the last one. */
-export function placeEntries(
-  entries: readonly DecisionEntry[],
+export function placeEntries<E extends { at: string }>(
+  entries: readonly E[],
   comments: readonly Pick<Comment, "id" | "createdAt">[],
-): { before: Map<string, DecisionEntry[]>; tail: DecisionEntry[] } {
-  const before = new Map<string, DecisionEntry[]>();
-  const tail: DecisionEntry[] = [];
+): { before: Map<string, E[]>; tail: E[] } {
+  const before = new Map<string, E[]>();
+  const tail: E[] = [];
   for (const entry of entries) {
     const next = comments.find((c) => Date.parse(c.createdAt) > Date.parse(entry.at));
     if (!next) tail.push(entry);

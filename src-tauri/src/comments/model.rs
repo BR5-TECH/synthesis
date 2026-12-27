@@ -614,7 +614,36 @@ pub struct Comment {
     /// `None` on every other comment and on a line written without the field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub topic_id: Option<String>,
+    /// CMS-FR-HBDL.
+    #[serde(default, skip_serializing_if = "AnswerFacts::is_empty")]
+    pub facts: AnswerFacts,
     pub created_at: String,
+}
+
+/// CMS-FR-HBDL: the tokens of the calls of one turn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AnswerUsage {
+    pub input: u64,
+    pub cached_input: u64,
+    pub output: u64,
+}
+
+/// CMS-FR-HBDL: what an answer rests on and what it took. It is no part of the body.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AnswerFacts {
+    /// The ids of memory entries.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub used_memory: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<AnswerUsage>,
+}
+
+impl AnswerFacts {
+    pub fn is_empty(&self) -> bool {
+        self.used_memory.is_empty() && self.usage.is_none()
+    }
 }
 
 /// CMS-FR-HRDN: how a saved tool call ended. A call is never saved as running.
@@ -883,6 +912,9 @@ pub enum EventBody {
         /// of the default agent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         topic_id: Option<String>,
+        /// CMS-FR-HBDL: written only where it is not empty.
+        #[serde(default, skip_serializing_if = "AnswerFacts::is_empty")]
+        facts: AnswerFacts,
     },
     /// CMS-FR-JDDO: the selection of one comment of a `factory` discussion,
     /// appended in the same write as the comment.

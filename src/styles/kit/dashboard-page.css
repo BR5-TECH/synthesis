@@ -40,6 +40,29 @@
 .dash-event { margin: 0; display: block; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .dash-event::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 2px; background: var(--border-3); transform: translateY(-1px); }
 
+/* DSH-FR-NLRW: where the messages start that the author did not see before. */
+.dash-new { display: flex; align-items: center; gap: 10px; font-size: var(--fs-ui-sm); font-weight: 600; color: var(--accent-text); white-space: nowrap; }
+.dash-new > span { flex: 1; height: 1px; background: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* MMU-FR-EFSO: the agent went over its memory. The list stands under the text of the line. */
+.dash-dream { font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.dash-dream__line {
+  display: flex; align-items: center; gap: 6px; width: 100%; box-sizing: border-box; padding: 2px 0; border: 0; border-radius: var(--r-sm); background: none;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.dash-dream__line > span:not(.dds-stream__time) { flex: 1; min-width: 0; }
+.dash-dream__line svg { flex: none; transform: rotate(-90deg); }
+.dash-dream__line[aria-expanded="true"] svg { transform: none; }
+.dash-dream__line:hover { color: var(--fg-1); }
+.dash-dream__line:focus-visible, .dash-dream ul:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+.dash-dream ul { margin: 6px 0 0 18px; padding: 0; list-style: none; border-radius: var(--r-sm); outline: none; }
+.dash-dream li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border-1); }
+.dash-dream__word { flex: none; align-self: baseline; width: 88px; }
+.dash-dream__text { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; font-size: var(--fs-ui-md); color: var(--fg-1); }
+.dash-dream__reason { font-size: var(--fs-ui-sm); color: var(--fg-3); }
+.dash-dream__text [role="alert"] { font-size: var(--fs-ui-sm); color: var(--danger); }
+.dash-dream li .btn { flex: none; color: var(--accent-text); }
+
 /* DSH-FR-IIZX: the message that was asked for. */
 .dash-talk [data-found] { animation: dash-found 1600ms var(--ease-out); border-radius: var(--r-sm); }
 @keyframes dash-found { from { background: var(--accent-soft); box-shadow: 0 0 0 6px var(--accent-soft); } to { background: transparent; box-shadow: 0 0 0 6px transparent; } }
@@ -156,6 +179,7 @@
 .gerald__control:hover { background: var(--bg-hover); }
 .gerald__control:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
 .gerald__count { min-width: 18px; height: 18px; display: inline-grid; place-items: center; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--accent-fg); font-size: var(--fs-ui-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+.gerald__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .gerald__window { position: absolute; z-index: var(--z-overlay); right: 0; top: calc(100% + 6px); width: 420px; height: min(70vh, 640px); display: flex; flex-direction: column; border: 1px solid var(--border-2); border-radius: var(--r-md); background: var(--bg-panel); box-shadow: var(--shadow-3); overflow: hidden; text-align: left; }
 .gerald__head { flex: none; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--border-1); font-weight: 600; }
 .gerald__head span { flex: 1; }

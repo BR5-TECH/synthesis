@@ -56,6 +56,7 @@ pub mod document_get;
 pub mod document_search;
 pub mod draft_read;
 pub mod draft_search;
+pub mod end_dream;
 pub mod escalate_to_user;
 pub mod external_discussions;
 pub mod factory_tools;

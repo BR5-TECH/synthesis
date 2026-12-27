@@ -42,9 +42,13 @@ pub struct DefaultAgentRecord {
     pub updated_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<ReasoningChoice>,
+    /// AGR-FR-DRVN.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_model: Option<ProjectModel>,
 }
 
-/// AGR-FR-HTPR: the model that the default agent uses in one project.
+/// AGR-FR-HTPR, AGR-FR-DRVN: the model that the default agent uses in one project, or
+/// for the work that no author waits for.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ProjectModel {
@@ -59,6 +63,7 @@ pub struct ProjectModel {
 pub struct DefaultAgent {
     pub agent: Agent,
     pub project_model: Option<ProjectModel>,
+    pub background_model: Option<ProjectModel>,
 }
 
 /// AGR-FR-GALU.
@@ -84,6 +89,7 @@ pub fn take_from_personal(agents: &mut Vec<Agent>) -> Option<DefaultAgentRecord>
         created_at: agent.created_at,
         updated_at: agent.updated_at,
         reasoning: agent.reasoning,
+        background_model: None,
     })
 }
 
@@ -174,7 +180,12 @@ pub fn load_default_agent_impl(
         Some(_) => store.load_default_agent_model(project_key)?,
         None => None,
     };
-    Ok(DefaultAgent { agent: stored(store, project_key, &others)?, project_model })
+    let background_model = store.load_default_agent_record()?.and_then(|r| r.background_model);
+    Ok(DefaultAgent {
+        agent: stored(store, project_key, &others)?,
+        project_model,
+        background_model,
+    })
 }
 
 /// AGR-FR-EVUC: write what the author chose. The nickname can not change.
@@ -202,6 +213,7 @@ pub(super) fn update_default_impl(
         created_at: if old.created_at.is_empty() { now.clone() } else { old.created_at },
         updated_at: now,
         reasoning: draft.reasoning.clone(),
+        background_model: old.background_model,
     };
     store.save_default_agent_record(record.clone())?;
     Ok(agent_of(record))
@@ -217,6 +229,41 @@ pub fn save_project_model_impl(
         validate_model(store, project_key, &choice.model_id, choice.reasoning.as_ref())?;
     }
     store.save_default_agent_model(project_key, choice)
+}
+
+/// AGR-FR-DRVN: choose the background model, or take the choice away.
+pub fn save_background_model_impl(
+    store: &GlobalSettingsStore,
+    project_key: &str,
+    choice: Option<ProjectModel>,
+) -> Result<(), String> {
+    if let Some(choice) = &choice {
+        validate_model(store, project_key, &choice.model_id, choice.reasoning.as_ref())?;
+    }
+    let old = store.load_default_agent_record()?.unwrap_or_default();
+    store.save_default_agent_record(DefaultAgentRecord { background_model: choice, ..old })
+}
+
+/// AGR-FR-DRVN, AGR-FR-IAMA: the default agent with the model of its background work in
+/// the project. The second value is the reason why a chosen model is not used.
+pub fn background_agent(
+    store: &GlobalSettingsStore,
+    project_key: &str,
+    worktree: &RootFs,
+) -> Result<(Agent, Option<String>), String> {
+    let mut agent = list_project_agents_impl(store, project_key, worktree)?
+        .into_iter()
+        .find(|p| p.agent.id == DEFAULT_AGENT_ID)
+        .ok_or("the default agent could not be read")?
+        .agent;
+    let chosen = store.load_default_agent_record()?.and_then(|r| r.background_model);
+    let Some(chosen) = chosen else { return Ok((agent, None)) };
+    let served = validate_model(store, project_key, &chosen.model_id, chosen.reasoning.as_ref());
+    if let Err(reason) = served {
+        return Ok((agent, Some(reason)));
+    }
+    (agent.model_id, agent.reasoning) = (chosen.model_id, chosen.reasoning);
+    Ok((agent, None))
 }
 
 /// AGR-FR-UQOX: whether the stored agent id `id` names the default agent.

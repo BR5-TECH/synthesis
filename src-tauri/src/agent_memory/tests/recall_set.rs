@@ -45,7 +45,7 @@ fn faults(store: Arc<dyn MemoryStore>) -> Vec<String> {
             author: Err("not in this set".into()),
             project: Ok(store),
             sources: Arc::<FakeSources>::default(),
-            reviewer: None,
+            evidence: None,
             clock: Arc::new(|| 1_800_000_000),
             writes: Arc::default(),
         },

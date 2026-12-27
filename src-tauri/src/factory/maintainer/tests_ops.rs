@@ -47,6 +47,7 @@ fn acted(kind: ActionKind, run_id: &str, cause: ActionCause) -> MaintainerAction
         reason: "R".into(),
         until: vec![],
         outcome: ActionOutcome::Done,
+        result: None,
     }
 }
 

@@ -726,6 +726,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("erase_agent_memory", ENVIRONMENT),
     ("list_agent_memory_events", ENVIRONMENT),
     ("undo_agent_memory_change", ENVIRONMENT),
+    ("list_agent_dreams", ENVIRONMENT),
     ("load_agent_memory_settings", ENVIRONMENT),
     ("save_agent_memory_settings", ENVIRONMENT),
     ("delete_agent", ENVIRONMENT),

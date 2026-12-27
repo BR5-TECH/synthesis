@@ -5,9 +5,10 @@ use tauri::{AppHandle, Runtime, State};
 
 use super::core::{AgentMemory, MemoryResult, Remembered, Revision, Writer};
 use super::model::{
-    AgentIdentity, Draft, MemoryEntry, MemoryError, MemoryEvent, Recalled, Scope, Status,
+    AgentIdentity, Draft, Dream, MemoryEntry, MemoryError, MemoryEvent, Recalled, Scope, Status,
 };
 use super::{authors_memory, default_identity};
+use crate::agent_conversations::dreaming::stop_dream;
 use crate::agent_conversations::{OwnedRoots, ERR_NO_PROJECT_OPEN};
 use crate::global_settings::{GlobalSettingsStore, MemorySettings};
 use crate::log_fields;
@@ -148,6 +149,7 @@ pub fn save_agent_memory_entry<R: Runtime>(
     app: AppHandle<R>,
     project: Scoped<'_, ProjectState>,
 ) -> Result<MemoryEntry, String> {
+    stop_dream(&app);
     let memory = memory(&app, &project, &owner, Some(scope))?;
     let saved = match id {
         Some(id) => memory.revise(
@@ -188,6 +190,7 @@ pub fn pin_agent_memory_entry<R: Runtime>(
     app: AppHandle<R>,
     project: Scoped<'_, ProjectState>,
 ) -> Result<MemoryEntry, String> {
+    stop_dream(&app);
     let memory = memory(&app, &project, &owner, Some(scope))?;
     let entry = done(&app, "pin", Some(scope), memory.pin(&id, pinned))?;
     emit_changed(&app, memory.owner(), scope, None);
@@ -204,6 +207,7 @@ pub fn erase_agent_memory<R: Runtime>(
     app: AppHandle<R>,
     project: Scoped<'_, ProjectState>,
 ) -> Result<(), String> {
+    stop_dream(&app);
     let memory = memory(&app, &project, &owner, Some(scope))?;
     let erased = match id {
         Some(id) => memory.erase(&id, &Writer::author()),
@@ -239,10 +243,29 @@ pub fn undo_agent_memory_change<R: Runtime>(
     app: AppHandle<R>,
     project: Scoped<'_, ProjectState>,
 ) -> Result<(), String> {
+    stop_dream(&app);
     let memory = memory(&app, &project, &owner, None)?;
     let scope = done(&app, "undo", None, memory.undo(&event_id))?;
     emit_changed(&app, memory.owner(), scope, None);
     Ok(())
+}
+
+/// DRM contract surface.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn list_agent_dreams<R: Runtime>(
+    owner: String,
+    limit: Option<usize>,
+    app: AppHandle<R>,
+    project: Scoped<'_, ProjectState>,
+) -> Result<Vec<Dream>, String> {
+    const USUAL: usize = 20;
+    let memory = memory(&app, &project, &owner, Some(Scope::Project))?;
+    match memory.dreams(limit.unwrap_or(USUAL)) {
+        // As for the lines of a discussion: the reason is in the log already.
+        Err(MemoryError::Unavailable(_)) => Ok(Vec::new()),
+        dreams => dreams.map_err(|error| error.code().to_string()),
+    }
 }
 
 #[project_scope_macros::blocking_command]

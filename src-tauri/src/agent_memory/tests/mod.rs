@@ -1,11 +1,12 @@
 //! The rules of the memory over the `in_memory` adapter, and what the `sqlite`
 //! adapter does with its file.
 
+mod dreams;
 mod owner;
 mod recall_set;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::core::*;
@@ -26,53 +27,42 @@ impl SourceProbe for FakeSources {
     }
 }
 
+/// What the author said, decided, and what an action gave: each as `kind ref words`.
 #[derive(Default)]
-struct FakeReviewer {
-    calls: AtomicUsize,
-    changes: Mutex<Vec<Reviewed>>,
-    fails: bool,
-}
+struct FakeEvidence(Mutex<Vec<String>>);
 
-impl MemoryReviewer for FakeReviewer {
-    fn review(&self, _: &[ReviewComment], _: &[MemoryEntry]) -> Result<Vec<Reviewed>, String> {
-        self.calls.fetch_add(1, Ordering::SeqCst);
-        match self.fails {
-            true => Err("refused".into()),
-            false => Ok(self.changes.lock().unwrap().clone()),
-        }
+impl Evidence for FakeEvidence {
+    fn holds(&self, basis: &Basis) -> bool {
+        let wanted = format!("{:?} {} {}", basis.kind, basis.reference, basis.words);
+        self.0.lock().unwrap().contains(&wanted.trim().to_string())
     }
 }
 
 struct World {
     memory: AgentMemory,
-    author: Arc<InMemoryStore>,
     project: Arc<InMemoryStore>,
     now: Arc<AtomicI64>,
     sources: Arc<FakeSources>,
-    reviewer: Arc<FakeReviewer>,
+    evidence: Arc<FakeEvidence>,
 }
 
-fn world_with(reviewer: FakeReviewer) -> World {
+fn world() -> World {
     let (author, project) = (Arc::<InMemoryStore>::default(), Arc::<InMemoryStore>::default());
     let now = Arc::new(AtomicI64::new(1_800_000_000));
-    let (sources, reviewer) = (Arc::<FakeSources>::default(), Arc::new(reviewer));
+    let (sources, evidence) = (Arc::<FakeSources>::default(), Arc::<FakeEvidence>::default());
     let clock = Arc::clone(&now);
     let memory = AgentMemory::new(
         me(),
         Adapters {
-            author: Ok(author.clone()),
+            author: Ok(author),
             project: Ok(project.clone()),
             sources: sources.clone(),
-            reviewer: Some(reviewer.clone()),
+            evidence: Some(evidence.clone()),
             clock: Arc::new(move || clock.load(Ordering::SeqCst)),
             writes: Arc::default(),
         },
     );
-    World { memory, author, project, now, sources, reviewer }
-}
-
-fn world() -> World {
-    world_with(FakeReviewer::default())
+    World { memory, project, now, sources, evidence }
 }
 
 fn draft(kind: Kind, title: &str, body: &str) -> Draft {
@@ -94,6 +84,13 @@ impl World {
 
     fn add(&self, title: &str, body: &str) -> MemoryEntry {
         match self.save(draft(Kind::Fact, title, body), &[], &[]) {
+            Remembered::Added(entry) => entry,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn add_kind(&self, kind: Kind, title: &str, body: &str) -> MemoryEntry {
+        match self.save(draft(kind, title, body), &[], &[]) {
             Remembered::Added(entry) => entry,
             other => panic!("{other:?}"),
         }
@@ -382,6 +379,7 @@ fn recent_work_comes_from_other_discussions_and_at_most_two_of_one() {
     let turn = |discussion: &str, answer: String| {
         let episode = Episode {
             discussion_id: discussion.into(),
+            topic_id: None,
             subject: "the Map".into(),
             agent: "Gerald".into(),
             at: String::new(),
@@ -414,6 +412,7 @@ fn the_main_conversation_counts_for_more_and_reads_its_own_dropped_work() {
     for (round, discussion) in ["main", "a"].iter().cycle().take(24).enumerate() {
         let episode = Episode {
             discussion_id: discussion.to_string(),
+            topic_id: None,
             subject: "the Map".into(),
             agent: "Gerald".into(),
             at: String::new(),
@@ -474,7 +473,7 @@ fn a_store_that_is_not_available_leaves_the_other_scope() {
             author: Err("the file is damaged".into()),
             project: Ok(w.project.clone()),
             sources: w.sources.clone(),
-            reviewer: None,
+            evidence: None,
             clock: Arc::new(|| 1_800_000_000),
             writes: Arc::default(),
         },
@@ -487,78 +486,6 @@ fn a_store_that_is_not_available_leaves_the_other_scope() {
         broken.recall("editor", Some(Scope::Author)).unwrap_err().code(),
         "memory_unavailable"
     );
-}
-
-fn said(by_author: bool, at: &str, text: &str) -> ReviewComment {
-    ReviewComment { author: "x".into(), by_author, at: at.into(), text: text.into() }
-}
-
-// MEM-FR-EJJB, MEM-FR-HHZI, MEM-FR-MCQZ.
-#[test]
-fn a_review_applies_its_changes_under_the_rules_and_reads_a_comment_one_time() {
-    let w = world();
-    let old = w.add("Payment provider", "Payments use Stripe.");
-    let add = |title: &str, body: &str| ReviewChange::Add {
-        scope: Scope::Author,
-        draft: draft(Kind::Preference, title, body),
-        replaces: Vec::new(),
-    };
-    let mut changes = vec![
-        add("Key", "It is ghp_abcdefghijklmnop0123"),
-        ReviewChange::Retire { id: "unknown".into() },
-        ReviewChange::Retire { id: old.id.clone() },
-    ];
-    changes.extend((0..6).map(|i| add(&format!("Subject{i}"), &format!("Body{i}"))));
-    let quoted = |change, words: &str| Reviewed { change, author_words: words.into() };
-    let mut changes: Vec<Reviewed> = changes.into_iter().map(|c| quoted(c, "We moved.")).collect();
-    // What rests on the words of an agent, or on none, is left out.
-    changes.insert(0, quoted(add("From an agent", "x"), "Noted by the agent."));
-    changes.insert(0, quoted(add("From nobody", "x"), ""));
-    *w.reviewer.changes.lock().unwrap() = changes;
-    let comments = [said(true, "1", "We moved."), said(false, "2", "Noted by the agent.")];
-    assert_eq!(w.memory.review("d9", &comments), Ok(Some(5)));
-    assert_eq!(w.status(&old.id), Some(Status::Retired));
-    assert_eq!(w.author.list(&me(), None).unwrap().len(), 4);
-    let events = w.memory.events("d9").unwrap();
-    assert!(events.iter().all(|e| e.cause == Cause::Review && e.undoable), "{events:?}");
-
-    assert_eq!(w.memory.review("d9", &comments), Ok(None), "nothing new from the author");
-    let later = [comments[0].clone(), said(true, "3", "We moved.")];
-    assert!(matches!(w.memory.review("d9", &later), Ok(Some(_))));
-    assert_eq!(w.reviewer.calls.load(Ordering::SeqCst), 2);
-    assert_eq!(w.memory.review("d8", &[said(false, "1", "x")]), Ok(None));
-}
-
-// MEM-FR-DYDB: one topic is reviewed one time in one day, and again only with a new
-// comment of the author.
-#[test]
-fn a_topic_is_reviewed_one_time_in_one_day() {
-    let w = world();
-    let now = || crate::notes::format_rfc3339_utc(w.now.load(Ordering::SeqCst));
-    let day = 24 * 60 * 60;
-    let mut comments = vec![said(true, &now(), "We moved.")];
-    let review = |topic: &str, comments: &[ReviewComment]| {
-        w.memory.review_topic("d9", topic, comments).unwrap().is_some()
-    };
-    assert!(review("tp-1", &comments));
-    w.now.fetch_add(1, Ordering::SeqCst);
-    comments.push(said(true, &now(), "And again."));
-    assert!(!review("tp-1", &comments), "the same day");
-    assert!(review("tp-2", &comments), "another topic");
-    w.now.fetch_add(day, Ordering::SeqCst);
-    assert!(!review("tp-2", &comments), "nothing new from the author");
-    comments.push(said(true, &now(), "One more."));
-    assert!(review("tp-2", &comments), "a new day with a new comment");
-}
-
-// MEM-FR-EJJB.
-#[test]
-fn a_review_that_fails_changes_nothing_and_is_not_repeated() {
-    let w = world_with(FakeReviewer { fails: true, ..FakeReviewer::default() });
-    let comments = [said(true, "1", "We moved.")];
-    assert_eq!(w.memory.review("d9", &comments).unwrap_err().code(), "memory_unavailable");
-    assert_eq!(w.memory.review("d9", &comments), Ok(None));
-    assert!(w.active().is_empty());
 }
 
 // -- The file of the `sqlite` adapter ----------------------------------------
@@ -591,10 +518,14 @@ fn an_erased_text_is_not_in_the_file() {
         discussion_id: None,
         before: Some(held),
         undoes: None,
+        dream_id: None,
+        reason: None,
+        basis: None,
     };
     store.apply(&me(), &Batch { writes: Vec::new(), events: vec![event] }).unwrap();
     let episode = Episode {
         discussion_id: "d1".into(),
+        topic_id: None,
         subject: "note".into(),
         agent: "Gerald".into(),
         at: "2026-01-01T00:00:00Z".into(),
@@ -698,6 +629,7 @@ fn the_record_of_recent_work_keeps_no_erased_text_and_no_credential() {
     let turn = |request: &str, answer: &str| {
         let episode = Episode {
             discussion_id: "d2".into(),
+            topic_id: None,
             subject: "note".into(),
             agent: "Gerald".into(),
             at: String::new(),
@@ -734,6 +666,7 @@ fn the_author_finds_pins_and_erases_the_entries_of_a_scope() {
     assert_eq!(w.memory.pin(&old.id, true).unwrap_err(), MemoryError::NotFound);
     let episode = Episode {
         discussion_id: "d2".into(),
+        topic_id: None,
         subject: "note".into(),
         agent: "Gerald".into(),
         at: String::new(),

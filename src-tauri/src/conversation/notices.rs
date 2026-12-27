@@ -25,8 +25,6 @@ pub struct Notice {
     pub changed: bool,
     /// The topic is one of the Dashboard conversation.
     pub on_floor: bool,
-    /// The topic that left the state `open`.
-    pub closed: Option<String>,
     pub fault: Option<TagFault>,
     pub unwritten: bool,
 }
@@ -93,32 +91,16 @@ pub fn pay<R: tauri::Runtime>(app: &tauri::AppHandle<R>, discussion_id: &str) {
     if changed == 0 {
         return;
     }
-    let closed: Vec<&String> = owed.iter().filter_map(|n| n.closed.as_ref()).collect();
     log_info(
         app,
         &BUFFER,
         &[Domain::Backend],
         "conversation topics changed",
-        crate::log_fields! {
-            "discussionId" => discussion_id, "changes" => changed, "closed" => closed.len(),
-        },
+        crate::log_fields! { "discussionId" => discussion_id, "changes" => changed },
     );
     emit(app, TOPICS_CHANGED);
     if owed.iter().any(|n| n.on_floor) {
         emit(app, TIMELINE_CHANGED);
-    }
-    for topic_id in closed {
-        review(app, topic_id);
-    }
-}
-
-/// TPL-FR-POYV: give the comments of a topic that closed to the review of the
-/// memory, in the background.
-fn review<R: tauri::Runtime>(app: &tauri::AppHandle<R>, topic_id: &str) {
-    let Some(roots) = roots_of(app) else { return };
-    let topic = super::topics::read(&roots.store).into_iter().find(|t| t.id == topic_id);
-    if let Some(topic) = topic {
-        crate::agent_conversations::review_topic_in_background(app, roots, topic);
     }
 }
 

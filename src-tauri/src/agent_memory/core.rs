@@ -9,7 +9,8 @@ use super::ports::*;
 use super::text;
 use crate::notes::format_rfc3339_utc;
 
-mod review;
+mod dreams;
+mod episodes;
 
 pub type MemoryResult<T> = Result<T, MemoryError>;
 
@@ -20,6 +21,9 @@ const KEPT_DAYS: i64 = 90;
 const AUTHOR_CHARS: usize = 4_000;
 const PROJECT_CHARS: usize = 6_000;
 const PROJECT_ENTRIES: usize = 8;
+/// MEM-FR-KXZN.
+const PRACTICE_CHARS: usize = 2_000;
+const OBSERVATIONS: usize = 3;
 /// MEM-FR-PLMB.
 const MAX_RECALLED: usize = 10;
 /// MEM-FR-BMZB: how many similar entries an answer names.
@@ -37,17 +41,44 @@ pub struct Writer {
     pub allowed: bool,
     /// The event that this write reverses, for an undo.
     undoes: Option<String>,
+    /// MEM-FR-AVKD.
+    dream_id: Option<String>,
+    reason: Option<String>,
+    basis: Option<Basis>,
 }
 
 impl Writer {
     /// The writer of one turn (MEM-FR-GNEB).
     pub fn turn(turn_id: Option<String>, discussion_id: Option<String>, allowed: bool) -> Writer {
-        Writer { cause: Cause::Agent, turn_id, discussion_id, allowed, undoes: None }
+        Writer {
+            cause: Cause::Agent,
+            turn_id,
+            discussion_id,
+            allowed,
+            undoes: None,
+            dream_id: None,
+            reason: None,
+            basis: None,
+        }
     }
 
     /// This writer, in a turn that may change memory now, or may not.
     pub fn allowed(self, allowed: bool) -> Writer {
         Writer { allowed, ..self }
+    }
+
+    /// The writer of a dream. Each of its changes also needs [`Self::because`].
+    pub fn dream(dream_id: &str) -> Writer {
+        Writer {
+            cause: Cause::Dream,
+            dream_id: Some(dream_id.to_string()),
+            ..Writer::turn(None, None, true)
+        }
+    }
+
+    /// DRM-FR-RHLV: why this writer makes one change, and on what basis.
+    pub fn because(self, reason: Option<String>, basis: Option<Basis>) -> Writer {
+        Writer { reason, basis, ..self }
     }
 
     pub fn author() -> Writer {
@@ -86,7 +117,10 @@ pub enum RetireReason {
 pub struct TurnMemory {
     pub author: Vec<Recalled>,
     pub project: Vec<Recalled>,
-    /// MEM-FR-RTAC: how many author entries did not fit.
+    /// MEM-FR-KXZN.
+    pub practices: Vec<Recalled>,
+    pub observations: Vec<Recalled>,
+    /// MEM-FR-RTAC: how many author entries and practices did not fit.
     pub left_out: usize,
 }
 
@@ -137,7 +171,8 @@ pub struct Adapters {
     pub author: Result<Arc<dyn MemoryStore>, String>,
     pub project: Result<Arc<dyn MemoryStore>, String>,
     pub sources: Arc<dyn SourceProbe>,
-    pub reviewer: Option<Arc<dyn MemoryReviewer>>,
+    /// MEM-FR-SKXA: `None` where no dream writes, and then no basis holds.
+    pub evidence: Option<Arc<dyn Evidence>>,
     pub clock: Clock,
     /// One change at a time: a change reads an entry and then writes it, and an
     /// erase between the two must not be lost.
@@ -241,6 +276,9 @@ impl AgentMemory {
             discussion_id: writer.discussion_id.clone(),
             before: Some(entry.clone()),
             undoes: writer.undoes.clone(),
+            dream_id: writer.dream_id.clone(),
+            reason: writer.reason.clone(),
+            basis: writer.basis.clone(),
         }
     }
 
@@ -358,21 +396,35 @@ impl AgentMemory {
         let author = self.store(Scope::Author).and_then(|store| {
             self.tidy(store);
             let mut entries = store.list(&self.owner, Some(Status::Active)).map_err(failed)?;
+            let practices = take_kind(&mut entries, Kind::Practice);
             entries.sort_by_key(|e| (!e.pinned, e.kind != Kind::Preference));
             let count = entries.len();
             let given = self.fitting(entries, AUTHOR_CHARS, usize::MAX);
-            Ok((count - given.len(), given))
+            Ok((count - given.len(), given, practices))
         });
         let project = self.store(Scope::Project).and_then(|store| {
             self.tidy(store);
             let query = format!("{comment}\n{subject}\n{topic}\n{}", before.join("\n"));
-            let limit = 2 * PROJECT_ENTRIES;
-            let entries = store.search(&self.owner, &query, limit, Match::Sure).map_err(failed)?;
-            Ok(self.fitting(entries, PROJECT_CHARS, PROJECT_ENTRIES))
+            let limit = 4 * PROJECT_ENTRIES;
+            let mut entries =
+                store.search(&self.owner, &query, limit, Match::Sure).map_err(failed)?;
+            take_kind(&mut entries, Kind::Practice);
+            let seen = take_kind(&mut entries, Kind::Observation);
+            let mut active = store.list(&self.owner, Some(Status::Active)).map_err(failed)?;
+            let practices = take_kind(&mut active, Kind::Practice);
+            let given = self.fitting(entries, PROJECT_CHARS, PROJECT_ENTRIES);
+            Ok((given, self.fitting(seen, PROJECT_CHARS, OBSERVATIONS), practices))
         });
         let error = author.as_ref().err().or(project.as_ref().err()).cloned();
-        let (left_out, author) = author.unwrap_or_default();
-        let memory = TurnMemory { author, project: project.unwrap_or_default(), left_out };
+        let (author_left, author, mut practices) = author.unwrap_or_default();
+        let (project, observations, of_project) = project.unwrap_or_default();
+        practices.extend(of_project);
+        practices
+            .sort_by(|a, b| b.pinned.cmp(&a.pinned).then_with(|| b.updated_at.cmp(&a.updated_at)));
+        let count = practices.len();
+        let practices = self.fitting(practices, PRACTICE_CHARS, usize::MAX);
+        let left_out = author_left + count - practices.len();
+        let memory = TurnMemory { author, project, practices, observations, left_out };
         (memory, error)
     }
 
@@ -486,6 +538,10 @@ impl AgentMemory {
                 replaced.push(entry.clone());
             }
         }
+        self.check_new(scope, &draft, &replaced, writer)?;
+        if writer.cause == Cause::Dream {
+            self.check_not_taken_back(store, &draft, &replaced)?;
+        }
         let equal = active.iter().find(|e| {
             text::same_text(&e.title, &draft.title) && text::same_text(&e.body, &draft.body)
         });
@@ -510,7 +566,7 @@ impl AgentMemory {
             superseded_by: None,
             sources: self.kept(scope, draft.sources)?,
             discussion_id: writer.discussion_id.clone(),
-            expires_at: draft.expires_at,
+            expires_at: self.end_of_kind(draft.kind, draft.expires_at),
             pinned: false,
             created_at: now.clone(),
             updated_at: now.clone(),
@@ -521,7 +577,10 @@ impl AgentMemory {
         if active.len() - replaced.len() >= MAX_ACTIVE {
             let oldest = active
                 .iter()
-                .filter(|e| !e.pinned && e.kind != Kind::Preference && !replaced.contains(e))
+                .filter(|e| {
+                    let stays = matches!(e.kind, Kind::Preference | Kind::Practice);
+                    !e.pinned && !stays && !replaced.contains(e)
+                })
                 .min_by(|a, b| a.used_at.cmp(&b.used_at))
                 .ok_or(MemoryError::Full)?;
             self.leave(&mut batch, oldest, Status::Retired, None, writer);
@@ -585,6 +644,7 @@ impl AgentMemory {
             sources: change.sources.unwrap_or_else(keep),
             expires_at: change.expires_at.unwrap_or_else(|| before.expires_at.clone()),
         })?;
+        check_scope(draft.kind, before.scope)?;
         let now = self.now();
         let after = MemoryEntry {
             kind: draft.kind,
@@ -603,6 +663,9 @@ impl AgentMemory {
     pub fn confirm(&self, id: &str, writer: &Writer) -> MemoryResult<MemoryEntry> {
         self.may_write(writer)?;
         let _one = self.one_writer()?;
+        if writer.cause == Cause::Dream {
+            self.check_known(&self.active(id)?.1, writer)?;
+        }
         self.confirm_held(id, writer)
     }
 
@@ -620,7 +683,8 @@ impl AgentMemory {
                 }
             })
             .collect();
-        let after = MemoryEntry { sources, confirmed_at: self.now(), ..before.clone() };
+        let expires_at = self.end_of_kind(before.kind, before.expires_at.clone());
+        let after = MemoryEntry { sources, expires_at, confirmed_at: self.now(), ..before.clone() };
         self.put(store, ChangeKind::Confirmed, &before, after, writer)
     }
 
@@ -647,6 +711,10 @@ impl AgentMemory {
         self.may_write(writer)?;
         let _one = self.one_writer()?;
         let (store, before) = self.active(id)?;
+        if writer.cause == Cause::Dream {
+            self.check_kept(store, &before)?;
+            self.check_known(&before, writer)?;
+        }
         let after =
             MemoryEntry { status: Status::Retired, updated_at: self.now(), ..before.clone() };
         self.put(store, ChangeKind::Retired, &before, after, writer)
@@ -668,6 +736,7 @@ impl AgentMemory {
         }
         let gone: Vec<&MemoryEntry> = every.iter().filter(|e| ids.contains(&e.id)).collect();
         self.erase_episodes_about(&gone)?;
+        self.forget_taken_back(&gone)?;
         self.erase_all(store, ids, writer)?;
         Ok(entry.scope)
     }
@@ -704,6 +773,9 @@ impl AgentMemory {
             discussion_id: writer.discussion_id.clone(),
             before: None,
             undoes: writer.undoes.clone(),
+            dream_id: writer.dream_id.clone(),
+            reason: None,
+            basis: None,
         };
         let events = ids.iter().map(event).collect();
         let writes = ids.into_iter().map(Write::Erase).collect();
@@ -718,6 +790,7 @@ impl AgentMemory {
         let ids =
             store.list(&self.owner, None).map_err(failed)?.into_iter().map(|e| e.id).collect();
         self.erase_all(store, ids, writer)?;
+        self.forget_all_taken_back(store)?;
         store.erase_episodes(&self.owner, None).map_err(failed)
     }
 
@@ -733,6 +806,7 @@ impl AgentMemory {
             let writer = Writer {
                 discussion_id: event.discussion_id.clone(),
                 undoes: Some(event.id.clone()),
+                dream_id: event.dream_id.clone(),
                 ..Writer::author()
             };
             match event.before {
@@ -764,6 +838,11 @@ impl AgentMemory {
     ) -> MemoryResult<()> {
         let every = store.list(&self.owner, Some(Status::Superseded)).map_err(failed)?;
         let mut batch = Batch::default();
+        // MEM-FR-YAFS.
+        if let Some(entry) = store.get(&self.owner, id).map_err(failed)? {
+            let (title, body) = (entry.title, entry.body);
+            batch.writes.push(Write::TakeBack(TakenBack { at: self.now(), title, body }));
+        }
         for old in every.into_iter().filter(|e| e.superseded_by.as_deref() == Some(id)) {
             batch.events.push(self.event(ChangeKind::Revised, &old, writer));
             batch.writes.push(Write::put(MemoryEntry {
@@ -795,17 +874,19 @@ impl AgentMemory {
         Ok(last.is_some_and(|last| last.id == event.id))
     }
 
-    /// The changes that the turns and the reviews of a discussion made, oldest
-    /// first (MMU-FR-AXXS).
+    /// The changes that the turns of a discussion made, oldest first (MMU-FR-AXXS).
     pub fn events(&self, discussion_id: &str) -> MemoryResult<Vec<MemoryEvent>> {
+        self.changes(EventsOf::Discussion(discussion_id))
+    }
+
+    fn changes(&self, of: EventsOf<'_>) -> MemoryResult<Vec<MemoryEvent>> {
         let mut out = Vec::new();
         if !self.is_on() {
             return Ok(out);
         }
         for scope in [Scope::Author, Scope::Project] {
             let Ok(store) = self.store(scope) else { continue };
-            let events =
-                store.events(&self.owner, EventsOf::Discussion(discussion_id)).map_err(failed)?;
+            let events = store.events(&self.owner, of).map_err(failed)?;
             let undone: Vec<String> = events.iter().filter_map(|e| e.undoes.clone()).collect();
             // An undo is no change of its own to the author: it marks the one
             // that it reversed.
@@ -823,11 +904,28 @@ impl AgentMemory {
                     title: event.title,
                     cause: event.cause,
                     turn_id: event.turn_id,
+                    dream_id: event.dream_id,
+                    reason: event.reason,
                 });
             }
         }
         out.sort_by(|a, b| a.at.cmp(&b.at));
         Ok(out)
+    }
+}
+
+/// The entries of one kind, taken out of `entries`.
+fn take_kind(entries: &mut Vec<MemoryEntry>, kind: Kind) -> Vec<MemoryEntry> {
+    let (of_kind, others) = std::mem::take(entries).into_iter().partition(|e| e.kind == kind);
+    *entries = others;
+    of_kind
+}
+
+/// MEM-FR-TNXU.
+fn check_scope(kind: Kind, scope: Scope) -> MemoryResult<()> {
+    match kind == Kind::Observation && scope == Scope::Author {
+        true => Err(MemoryError::Invalid("An observation has the scope `project`.")),
+        false => Ok(()),
     }
 }
 

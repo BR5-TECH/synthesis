@@ -344,8 +344,8 @@ fn the_prompt_is_compiled_in_and_nothing_can_reach_it() {
     // TPL-FR-NCRT: the part of the base prompt for the default agent alone.
     expected.push("agent-memory.md".to_string());
     expected.push("agent-topics.md".to_string());
-    // MEM-FR-WIKJ: the prompt of a memory review.
-    expected.push("memory-review.md".to_string());
+    // DRM-FR-POFR: the prompt of a dream.
+    expected.push("dream.md".to_string());
     // MNT-FR-YOAL: the check of an event.
     expected.push("event-triage.md".to_string());
     // AGR-FR-CMVS: the prompt of an agent card, and DLG-FR-TIRL, DLG-FR-DKCH:

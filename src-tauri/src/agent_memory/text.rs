@@ -103,6 +103,14 @@ pub fn same_subject((title, body): (&str, &str), (other, other_body): (&str, &st
     shared >= 3 && part >= 0.5
 }
 
+/// DRM-FR-EFKR: whether a new entry says again what the author took back. It is wider than
+/// [`same_subject`], because a refused save costs less than a rule that comes back.
+pub fn says_again((title, body): (&str, &str), (old, old_body): (&str, &str)) -> bool {
+    let (shared, part) =
+        overlap(&words(&format!("{title} {body}")), &words(&format!("{old} {old_body}")));
+    same_text(body, old_body) || (shared >= 2 && part >= 0.5)
+}
+
 /// Whether a comment holds these words, whatever their case and their spaces.
 /// The words must say something: 12 characters or more, or the whole comment.
 pub fn quotes(comment: &str, words: &str) -> bool {

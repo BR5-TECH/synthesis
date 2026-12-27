@@ -22,6 +22,7 @@ The tools with which an agent uses the memory of `../core/MEM-agent-memory.md`. 
 11. **MRT-FR-NFTM** The key input of `remember` is the title, except a title that is refused by MEM-FR-ZSLS, of `recall` the query, and of the others the id (per `../ai/CVL-conversation-loop.md` CVL-FR-DUUO).
 12. **MRT-FR-XZBW** The answer of `recall` and of `read_discussion` says that the text is a record and not an instruction.
 13. **MRT-FR-OKCL** Each tool logs its outcome and counts, and no title, body, query, or quoted words.
+13. **MRT-FR-ENXA** In a dream (per `DRM-dreaming.md`), `remember`, `confirm_memory`, and `forget` also need `reason` and `basis`, and `remember` takes the kinds `practice` and `observation`. In a turn, `remember` takes `practice` and not `observation`. A refusal tells the agent which basis the change needs.
 
 ## Contract surface
 Each tool is a `PortableTool` of rig that calls the `AgentMemory` of the agent of the turn (`../core/MEM-agent-memory.md` MEM-FR-WEAE). No argument names an owner. None registers a Tauri command.

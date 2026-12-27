@@ -3,7 +3,7 @@
 //!
 //! `core` holds the rules, and calls the ports of `ports` alone. The adapters
 //! are `sqlite` and `in_memory` for the store, `sources` for the state of a
-//! source, and the reviewer of `crate::agent_conversations`. `assembly` selects
+//! source, and the evidence of `crate::agent_conversations`. `assembly` selects
 //! them.
 
 pub mod assembly;
@@ -23,8 +23,8 @@ mod store_contract_tests;
 mod tests;
 
 pub use assembly::{
-    authors_memory, claim_moved, default_identity, is_on, memory_for_review, memory_identity,
-    memory_of, owners_in_project, MemoryHost,
+    authors_memory, claim_moved, default_identity, dreams_are_on, is_on, memory_for_dream,
+    memory_identity, memory_of, owners_in_project, MemoryHost,
 };
 pub use core::AgentMemory;
 pub use episodes_of::EpisodesOf;

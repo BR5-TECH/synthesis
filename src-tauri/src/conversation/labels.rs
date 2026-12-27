@@ -103,14 +103,14 @@ pub fn with_label<T>(
                 outcome: tag.outcome,
                 raised_for: tag.raised_for,
             };
-            Some((id, change, Some(state)))
+            Some((id, change))
         }
         None => carried_topic(discussion, at)
-            .map(|id| (id, TopicChange::Carried { discussion_id, comment_id }, None)),
+            .map(|id| (id, TopicChange::Carried { discussion_id, comment_id })),
     };
     let done = append(label.as_ref().map(|(id, ..)| id.clone()))?;
     let mut notice = Notice { fault, ..Notice::of(&discussion.id) };
-    if let Some((id, change, state)) = label {
+    if let Some((id, change)) = label {
         let before = known.iter().find(|t| t.id == id);
         let written = {
             let _one = topics::one_writer();
@@ -118,10 +118,6 @@ pub fn with_label<T>(
         };
         notice.unwritten = written.is_err();
         notice.changed = written.is_ok();
-        // TPL-FR-POYV.
-        let closes = before.is_some_and(Topic::is_open)
-            && state.is_some_and(|state| state != topics::TopicState::Open);
-        notice.closed = (written.is_ok() && closes).then_some(id);
         notice.on_floor = before.map_or(&discussion.target, |t| &t.target).is_floor();
     }
     notices::put(notice);
@@ -162,7 +158,6 @@ fn settle_other(
         changed: written,
         unwritten: !written,
         on_floor: topic.target.is_floor(),
-        closed: written.then(|| id.to_string()),
         ..Notice::of(&discussion.id)
     });
 }

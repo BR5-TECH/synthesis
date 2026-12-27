@@ -24,7 +24,7 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(2);
 /// MEM-FR-RHGJ: the steps that bring a file to the version of this build. The
 /// version of a file is the count of its steps. A step never changes; a new
 /// form of the schema is a new step.
-pub(super) const STEPS: [&str; 2] = ["
+pub(super) const STEPS: [&str; 3] = ["
 CREATE TABLE entries (
     id TEXT PRIMARY KEY, scope TEXT NOT NULL, kind TEXT NOT NULL,
     title TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL,
@@ -74,6 +74,21 @@ DELETE FROM episode_words
 DELETE FROM episodes WHERE lower(agent) <> 'gerald';
 CREATE TABLE default_owner (identity TEXT NOT NULL);
 INSERT INTO default_owner VALUES ('');
+", "
+-- DRM-FR-CCSJ, MEM-FR-YAFS: the dreams, and what the author took back.
+ALTER TABLE episodes ADD COLUMN topic_id TEXT;
+ALTER TABLE events ADD COLUMN dream_id TEXT;
+CREATE INDEX events_dream ON events (owner, dream_id);
+CREATE TABLE dreams (
+    seq INTEGER PRIMARY KEY, owner TEXT NOT NULL, id TEXT NOT NULL, record TEXT NOT NULL
+);
+CREATE INDEX dreams_owner ON dreams (owner);
+CREATE TABLE dream_plans (owner TEXT PRIMARY KEY, plan TEXT NOT NULL);
+CREATE TABLE taken_back (
+    seq INTEGER PRIMARY KEY, owner TEXT NOT NULL, at TEXT NOT NULL,
+    title TEXT NOT NULL, body TEXT NOT NULL
+);
+CREATE INDEX taken_back_owner ON taken_back (owner);
 "];
 
 /// MEM-FR-YZAK: how near two vectors must be for one subject, and for a match.
@@ -141,6 +156,7 @@ fn episode_of(row: &Row<'_>) -> rusqlite::Result<Episode> {
         at: row.get(3)?,
         request: row.get(4)?,
         answer: row.get(5)?,
+        topic_id: row.get(6)?,
     })
 }
 
@@ -380,9 +396,39 @@ fn erase(tx: &Transaction<'_>, owner: &AgentIdentity, id: &str) -> rusqlite::Res
             tx.execute("DELETE FROM events WHERE seq = ?1", [seq])?;
             continue;
         };
-        let bare = Event { title: String::new(), before: None, ..event };
+        let bare = Event { title: String::new(), before: None, reason: None, basis: None, ..event };
         tx.execute("UPDATE events SET event = ?2 WHERE seq = ?1", params![seq, event_json(&bare)])?;
     }
+    Ok(())
+}
+
+/// MEM-FR-YAFS.
+fn take_back(
+    tx: &Transaction<'_>,
+    owner: &AgentIdentity,
+    entry: &TakenBack,
+) -> rusqlite::Result<()> {
+    tx.execute(
+        "INSERT INTO taken_back (owner, at, title, body) VALUES (?1, ?2, ?3, ?4)",
+        params![owner.as_str(), entry.at, entry.title, entry.body],
+    )?;
+    tx.execute(
+        "DELETE FROM taken_back WHERE seq IN
+         (SELECT seq FROM taken_back WHERE owner = ?1 ORDER BY seq DESC LIMIT -1 OFFSET ?2)",
+        params![owner.as_str(), KEPT_TAKEN_BACK as i64],
+    )?;
+    Ok(())
+}
+
+fn forget_taken_back(
+    tx: &Transaction<'_>,
+    owner: &AgentIdentity,
+    entry: &TakenBack,
+) -> rusqlite::Result<()> {
+    tx.execute(
+        "DELETE FROM taken_back WHERE owner = ?1 AND title = ?2 AND body = ?3",
+        params![owner.as_str(), entry.title, entry.body],
+    )?;
     Ok(())
 }
 
@@ -407,8 +453,10 @@ fn give_default(tx: &Transaction<'_>, owner: &AgentIdentity) -> rusqlite::Result
         .query_row("SELECT identity FROM default_owner", [], |row| row.get(0))
         .optional()?
         .unwrap_or_default();
-    for table in ["entries", "events", "episodes", "reviews"] {
-        // Two marks of one discussion can not both stay.
+    let tables =
+        ["entries", "events", "episodes", "reviews", "dreams", "dream_plans", "taken_back"];
+    for table in tables {
+        // Two marks of one discussion can not both stay, and no two plans.
         let sql = format!("UPDATE OR REPLACE {table} SET owner = ?2 WHERE owner = ?1");
         tx.execute(&sql, [old.as_str(), owner.as_str()])?;
     }
@@ -474,20 +522,23 @@ impl MemoryStore for SqliteStore {
                 }
                 Write::Put(entry) => put(&tx, owner, entry),
                 Write::Erase(id) => erase(&tx, owner, id),
+                Write::TakeBack(entry) => take_back(&tx, owner, entry),
+                Write::ForgetTakenBack(entry) => forget_taken_back(&tx, owner, entry),
             }
             .map_err(says("write"))?;
         }
         for event in &batch.events {
             tx.execute(
-                "INSERT INTO events (id, at, entry_id, discussion_id, event, owner)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO events (id, at, entry_id, discussion_id, event, owner, dream_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     event.id,
                     event.at,
                     event.entry_id,
                     event.discussion_id,
                     event_json(event),
-                    owner.as_str()
+                    owner.as_str(),
+                    event.dream_id
                 ],
             )
             .map_err(says("write an event"))?;
@@ -608,8 +659,9 @@ impl MemoryStore for SqliteStore {
         let tx = conn.transaction_with_behavior(WRITES).map_err(says("write an episode"))?;
         let write = || -> rusqlite::Result<()> {
             tx.execute(
-                "INSERT INTO episodes (discussion_id, subject, agent, at, request, answer, owner)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO episodes
+                     (discussion_id, subject, agent, at, request, answer, owner, topic_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 params![
                     episode.discussion_id,
                     episode.subject,
@@ -617,7 +669,8 @@ impl MemoryStore for SqliteStore {
                     episode.at,
                     episode.request,
                     episode.answer,
-                    owner.as_str()
+                    owner.as_str(),
+                    episode.topic_id
                 ],
             )?;
             let seq = tx.last_insert_rowid();
@@ -640,7 +693,7 @@ impl MemoryStore for SqliteStore {
         let conn = self.conn();
         let mut read = conn
             .prepare(
-                "SELECT discussion_id, subject, agent, at, request, answer FROM episodes
+                "SELECT discussion_id, subject, agent, at, request, answer, topic_id FROM episodes
                  WHERE owner = ?2 ORDER BY seq DESC LIMIT ?1",
             )
             .map_err(says("read episodes"))?;
@@ -660,7 +713,7 @@ impl MemoryStore for SqliteStore {
         let conn = self.conn();
         let mut read = conn
             .prepare(
-                "SELECT e.discussion_id, e.subject, e.agent, e.at, e.request, e.answer
+                "SELECT e.discussion_id, e.subject, e.agent, e.at, e.request, e.answer, e.topic_id
                  FROM episode_words w JOIN episodes e ON e.seq = w.rowid
                  WHERE episode_words MATCH ?1 AND e.owner = ?3 ORDER BY bm25(episode_words), e.seq DESC LIMIT ?2",
             )
@@ -726,6 +779,7 @@ impl MemoryStore for SqliteStore {
         let (column, id) = match of {
             EventsOf::Entry(id) => ("entry_id", id),
             EventsOf::Discussion(id) => ("discussion_id", id),
+            EventsOf::Dream(id) => ("dream_id", id),
         };
         let conn = self.conn();
         let mut read = conn
@@ -740,33 +794,98 @@ impl MemoryStore for SqliteStore {
         Ok(texts.iter().filter_map(|text| serde_json::from_str(text).ok()).collect())
     }
 
-    fn review_mark(
-        &self,
-        owner: &AgentIdentity,
-        discussion_id: &str,
-    ) -> StoreResult<Option<String>> {
+    fn taken_back(&self, owner: &AgentIdentity) -> StoreResult<Vec<TakenBack>> {
+        let conn = self.conn();
+        let mut read = conn
+            .prepare("SELECT at, title, body FROM taken_back WHERE owner = ?1 ORDER BY seq DESC")
+            .map_err(says("read what was taken back"))?;
+        let rows = read
+            .query_map([owner.as_str()], |row| {
+                Ok(TakenBack { at: row.get(0)?, title: row.get(1)?, body: row.get(2)? })
+            })
+            .map_err(says("read what was taken back"))?;
+        rows.collect::<Result<_, _>>().map_err(says("read what was taken back"))
+    }
+
+    fn read_mark(&self, owner: &AgentIdentity, key: &str) -> StoreResult<Option<String>> {
         self.conn()
             .query_row(
                 "SELECT mark FROM reviews WHERE owner = ?2 AND discussion_id = ?1",
-                [discussion_id, owner.as_str()],
+                [key, owner.as_str()],
                 |row| row.get(0),
             )
             .optional()
-            .map_err(says("read a review"))
+            .map_err(says("read a mark"))
     }
 
-    fn set_review_mark(
-        &self,
-        owner: &AgentIdentity,
-        discussion_id: &str,
-        mark: &str,
-    ) -> StoreResult<()> {
+    fn set_read_marks(&self, owner: &AgentIdentity, marks: &[(String, String)]) -> StoreResult<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction_with_behavior(WRITES).map_err(says("write the marks"))?;
+        for (key, mark) in marks {
+            tx.execute(
+                "INSERT OR REPLACE INTO reviews (discussion_id, mark, owner) VALUES (?1, ?2, ?3)",
+                params![key, mark, owner.as_str()],
+            )
+            .map_err(says("write the marks"))?;
+        }
+        tx.commit().map_err(says("write the marks"))
+    }
+
+    fn dream_plan(&self, owner: &AgentIdentity) -> StoreResult<DreamPlan> {
+        let text: Option<String> = self
+            .conn()
+            .query_row("SELECT plan FROM dream_plans WHERE owner = ?1", [owner.as_str()], |row| {
+                row.get(0)
+            })
+            .optional()
+            .map_err(says("read the plan of the dreams"))?;
+        Ok(text.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default())
+    }
+
+    fn set_dream_plan(&self, owner: &AgentIdentity, plan: &DreamPlan) -> StoreResult<()> {
+        let text = serde_json::to_string(plan).unwrap_or_default();
         self.conn()
             .execute(
-                "INSERT OR REPLACE INTO reviews (discussion_id, mark, owner) VALUES (?1, ?2, ?3)",
-                params![discussion_id, mark, owner.as_str()],
+                "INSERT OR REPLACE INTO dream_plans (owner, plan) VALUES (?1, ?2)",
+                params![owner.as_str(), text],
             )
             .map(|_| ())
-            .map_err(says("write a review"))
+            .map_err(says("write the plan of the dreams"))
+    }
+
+    fn add_dream(
+        &self,
+        owner: &AgentIdentity,
+        dream: &DreamRecord,
+        keep: usize,
+    ) -> StoreResult<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction_with_behavior(WRITES).map_err(says("write a dream"))?;
+        let write = || -> rusqlite::Result<()> {
+            tx.execute(
+                "INSERT INTO dreams (owner, id, record) VALUES (?1, ?2, ?3)",
+                params![owner.as_str(), dream.id, serde_json::to_string(dream).unwrap_or_default()],
+            )?;
+            tx.execute(
+                "DELETE FROM dreams WHERE seq IN
+                 (SELECT seq FROM dreams WHERE owner = ?1 ORDER BY seq DESC LIMIT -1 OFFSET ?2)",
+                params![owner.as_str(), keep as i64],
+            )?;
+            Ok(())
+        };
+        write().map_err(says("write a dream"))?;
+        tx.commit().map_err(says("write a dream"))
+    }
+
+    fn dreams(&self, owner: &AgentIdentity) -> StoreResult<Vec<DreamRecord>> {
+        let conn = self.conn();
+        let mut read = conn
+            .prepare("SELECT record FROM dreams WHERE owner = ?1 ORDER BY seq DESC")
+            .map_err(says("read the dreams"))?;
+        let rows = read
+            .query_map([owner.as_str()], |row| row.get::<_, String>(0))
+            .map_err(says("read the dreams"))?;
+        let texts: Vec<String> = rows.collect::<Result<_, _>>().map_err(says("read the dreams"))?;
+        Ok(texts.iter().filter_map(|text| serde_json::from_str(text).ok()).collect())
     }
 }

@@ -1,6 +1,6 @@
 //! The memory in a turn: the two sections of its input (AGC-FR-WULS,
-//! AGC-FR-ZSLS), the tools (MRT-FR-YTMG), the episode of its answer
-//! (AGC-FR-VSKB), and the review of a resolved discussion (MEM-FR-EJJB).
+//! AGC-FR-ZSLS), the tools (MRT-FR-YTMG), and the episode of its answer
+//! (AGC-FR-VSKB).
 
 use super::*;
 use crate::agent_memory::core::{Question, RecentOf, TurnMemory, Writer};
@@ -101,8 +101,10 @@ fn memory_text(memory: &TurnMemory) -> String {
         (!lines.is_empty()).then(|| format!("{title}\n{}", lines.join("\n")))
     };
     let author = part("About the author:", &memory.author, memory.left_out);
+    let practices = part("Your practices:", &memory.practices, 0);
     let project = part("About this project:", &memory.project, 0);
-    [author, project].into_iter().flatten().collect::<Vec<_>>().join("\n\n")
+    let observed = part("What you saw in earlier work:", &memory.observations, 0);
+    [author, practices, project, observed].into_iter().flatten().collect::<Vec<_>>().join("\n\n")
 }
 
 fn recent_text(episodes: &[Episode]) -> String {
@@ -350,6 +352,7 @@ fn recall_tool<R: tauri::Runtime>(
         writer,
         may_write: Box::new(|| false),
         author_words: Box::new(Vec::new),
+        dream: None,
     };
     memory_tools::tools(binding, &[memory_tools::RECALL]).remove(0)
 }
@@ -413,6 +416,7 @@ pub(super) fn insert_writing_tools<R: tauri::Runtime>(
         writer,
         may_write,
         author_words: Box::new(move || author_words()),
+        dream: None,
     };
     let at = tools
         .iter()
@@ -464,6 +468,7 @@ pub(super) fn note_episode<R: tauri::Runtime, E>(
     let request = plan.request.input.iter().find(|s| s.tag == TAG_CURRENT_COMMENT);
     let episode = Episode {
         discussion_id: discussion.id.clone(),
+        topic_id: answer.topic_id.clone(),
         subject: subject_text(roots, &plan.origin),
         agent: plan.agent.nickname.clone(),
         at: String::new(),
@@ -496,122 +501,4 @@ pub(super) fn erased_something(
             && e.turn_id.as_deref() == Some(turn_id)
             && asked_at.is_none_or(|asked| e.at.as_str() >= asked)
     })
-}
-
-/// MEM-FR-EJJB: review a discussion that the author resolved, in the
-/// background, where an agent with a memory answered in it.
-pub(crate) fn review_in_background<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    roots: OwnedRoots,
-    discussion: comments::Discussion,
-) -> Option<std::thread::JoinHandle<()>> {
-    use tauri::Manager;
-    if !crate::agent_memory::is_on(app) {
-        return None;
-    }
-    let store = app.try_state::<GlobalSettingsStore>()?;
-    let answered = discussion.comments.iter().any(|c| {
-        matches!(&c.author, Participant::Agent { agent_id, .. }
-            if agents::default_agent::has_memory(&store, agent_id))
-    });
-    if !answered {
-        return None;
-    }
-    let app = app.clone();
-    let review = move || review_now(&app, &roots, &discussion, &discussion.comments, None);
-    Some(crate::project_scope::context::thread_spawn(review))
-}
-
-/// MEM-FR-DYDB: review the comments of a topic that was settled or dropped, in the
-/// background.
-pub(crate) fn review_topic_in_background<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    roots: OwnedRoots,
-    topic: crate::conversation::topics::Topic,
-) -> Option<std::thread::JoinHandle<()>> {
-    if !crate::agent_memory::is_on(app) {
-        return None;
-    }
-    let app = app.clone();
-    let review = move || {
-        use crate::conversation::{labels, topics};
-        let Some(discussion) = topics::discussion_of(roots.borrowed(), &topic) else { return };
-        let of_topic: Vec<comments::Comment> =
-            labels::comments_of(&discussion, &topic.id).into_iter().cloned().collect();
-        review_now(&app, &roots, &discussion, &of_topic, Some(&topic.id));
-    };
-    Some(crate::project_scope::context::thread_spawn(review))
-}
-
-/// [`review_in_background`] on the calling thread.
-fn review_now<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    roots: &OwnedRoots,
-    discussion: &comments::Discussion,
-    of: &[comments::Comment],
-    topic_id: Option<&str>,
-) {
-    use crate::agent_memory::{commands::emit_changed, model::Scope, ports::ReviewComment};
-    let discussion_id = discussion.id.as_str();
-    let is_factory = matches!(discussion.target, comments::DiscussionTarget::Factory { .. });
-    let spent_on = is_factory.then(|| discussion.id.clone());
-    // The default agent is the one with a memory, and the one that names topics.
-    let owner = match default_identity(app) {
-        Ok(owner) => owner,
-        Err(reason) => return review_failed(app, discussion_id, "memory_unavailable", &reason),
-    };
-    let memory = crate::agent_memory::memory_for_review(app, &owner, roots, spent_on);
-    // MEM-FR-MQNA: the comments alone, with no attachment and no material.
-    let said: Vec<ReviewComment> = of
-        .iter()
-        .map(|c| ReviewComment {
-            author: match &c.author {
-                Participant::Agent { handle, .. } => handle.clone(),
-                Participant::Human { login, .. } => login.clone(),
-            },
-            by_author: matches!(c.author, Participant::Human { .. }),
-            at: c.created_at.clone(),
-            text: comments::visible_body(&c.body).into_owned(),
-        })
-        .collect();
-    let buffer = app.project_store::<TurnRegistry>().buffer();
-    let reviewed = match topic_id {
-        Some(topic_id) => memory.review_topic(discussion_id, topic_id, &said),
-        None => memory.review(discussion_id, &said),
-    };
-    match reviewed {
-        Ok(None) => {}
-        Ok(Some(changes)) => {
-            logging::log_info(
-                app,
-                buffer,
-                &[Domain::Ai],
-                "a discussion was reviewed for the agent memory",
-                log_fields! { "discussionId" => discussion_id, "changes" => changes,
-                "topic" => topic_id.is_some() },
-            );
-            if changes > 0 {
-                // A review can change entries of both scopes.
-                for scope in [Scope::Author, Scope::Project] {
-                    emit_changed(app, &owner, scope, Some(discussion_id));
-                }
-            }
-        }
-        Err(error) => review_failed(app, discussion_id, error.code(), error.reason()),
-    }
-}
-
-fn review_failed<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    discussion_id: &str,
-    code: &str,
-    reason: &str,
-) {
-    logging::log_warn(
-        app,
-        app.project_store::<TurnRegistry>().buffer(),
-        &[Domain::Ai],
-        "the review of a discussion for the agent memory failed",
-        log_fields! { "discussionId" => discussion_id, "code" => code, "reason" => reason },
-    );
 }

@@ -1,0 +1,310 @@
+//! DRM-FR-YPGU to DRM-FR-KAYU: what the agent did not go over yet.
+
+use std::collections::{HashMap, HashSet};
+
+use super::super::*;
+use crate::agent_memory::model::MemoryError;
+use crate::agent_memory::AgentMemory;
+use crate::conversation::{decisions, labels, topics};
+use crate::factory::maintainer::model::{ActionCause, MaintainerAction};
+
+/// DRM-FR-YPGU, DRM-FR-KSBI.
+const QUIET_HOURS: i64 = 24;
+const OLDEST_DAYS: i64 = 30;
+const MAX_PIECES: usize = 20;
+const MAX_CHARS: usize = 60_000;
+/// One long talk leaves room for the others.
+const PIECE_CHARS: usize = 15_000;
+
+/// The mark of the decisions, and the one of the results of actions.
+const DECISIONS: &str = "decisions";
+const RESULTS: &str = "results";
+
+/// One piece of material.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Piece {
+    /// DRM-FR-KAYU: the mark that is set when the piece was read.
+    pub key: String,
+    pub mark: String,
+    /// The instant that sorts it.
+    pub at: String,
+    /// What it is, for the agent.
+    pub about: String,
+    pub text: String,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Material {
+    pub pieces: Vec<Piece>,
+    /// DRM-FR-UEQG: whether a part was left over.
+    pub more: bool,
+}
+
+impl Material {
+    pub(super) fn is_empty(&self) -> bool {
+        self.pieces.is_empty()
+    }
+
+    pub(super) fn marks(&self) -> Vec<(String, String)> {
+        self.pieces.iter().map(|p| (p.key.clone(), p.mark.clone())).collect()
+    }
+}
+
+/// DRM-FR-KSBI: the oldest pieces that fit. The first one always goes, so one long
+/// piece never stops the rest.
+fn chosen(mut pieces: Vec<Piece>) -> Material {
+    pieces.sort_by(|a, b| a.at.cmp(&b.at));
+    let count = pieces.len();
+    let mut left = MAX_CHARS;
+    let fits = |piece: &Piece| {
+        let size = piece.text.chars().count();
+        let fits = size <= left || left == MAX_CHARS;
+        left = left.saturating_sub(size);
+        fits
+    };
+    let pieces: Vec<Piece> = pieces.into_iter().take(MAX_PIECES).take_while(fits).collect();
+    Material { more: pieces.len() < count, pieces }
+}
+
+fn hours_ago(hours: i64) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64);
+    crate::notes::format_rfc3339_utc(now - hours * 60 * 60)
+}
+
+/// DRM-FR-LDDW: the comments alone. Where they are too long, the newest stay.
+fn text_of(said: &[&comments::Comment]) -> String {
+    let line = |c: &comments::Comment| {
+        let writer = match &c.author {
+            Participant::Agent { handle, .. } => format!("{handle} (an agent)"),
+            Participant::Human { login, .. } => format!("{login} (the author)"),
+        };
+        format!("[{}] {writer}:\n{}", c.created_at, comments::visible_body(&c.body).trim())
+    };
+    let mut left = PIECE_CHARS;
+    let mut lines = Vec::new();
+    for comment in said.iter().rev() {
+        let mut text = line(comment);
+        let size = text.chars().count();
+        if size > left && !lines.is_empty() {
+            lines.push("[Earlier comments are left out.]".to_string());
+            break;
+        }
+        if size > left {
+            text = text.chars().take(left).collect();
+        }
+        left = left.saturating_sub(size);
+        lines.push(text);
+    }
+    lines.reverse();
+    lines.join("\n\n")
+}
+
+fn by_author(said: &[&comments::Comment]) -> bool {
+    said.iter().any(|c| matches!(c.author, Participant::Human { .. }))
+}
+
+/// The unread topics.
+fn of_topics(
+    roots: &OwnedRoots,
+    memory: &AgentMemory,
+    out: &mut Vec<Piece>,
+) -> Result<(), MemoryError> {
+    let (oldest, quiet) = (hours_ago(24 * OLDEST_DAYS), hours_ago(QUIET_HOURS));
+    let mut read: HashMap<String, Option<Discussion>> = HashMap::new();
+    for topic in topics::read(&roots.store) {
+        let key = format!("topic:{}", topic.id);
+        if topic.last_at < oldest || memory.read_mark(&key)?.is_some_and(|m| m >= topic.last_at) {
+            continue;
+        }
+        let discussion = read
+            .entry(topic.discussion_id.clone())
+            .or_insert_with(|| topics::discussion_of(roots.borrowed(), &topic));
+        let Some(discussion) = discussion else { continue };
+        if topic.is_open() && topic.last_at > quiet && !discussion.resolved {
+            continue;
+        }
+        let said = labels::comments_of(discussion, &topic.id);
+        if !by_author(&said) {
+            continue;
+        }
+        let state = match &topic.outcome {
+            Some(outcome) => format!("{}: {outcome}", topic.state.as_str()),
+            None => topic.state.as_str().to_string(),
+        };
+        out.push(Piece {
+            mark: topic.last_at.clone(),
+            at: topic.last_at.clone(),
+            about: format!(
+                "the topic \"{}\" of the discussion {} ({state})",
+                topic.title, topic.discussion_id
+            ),
+            text: text_of(&said),
+            key,
+        });
+    }
+    Ok(())
+}
+
+/// The unread discussions in which the agent answered outside each topic.
+fn of_discussions(
+    roots: &OwnedRoots,
+    memory: &AgentMemory,
+    out: &mut Vec<Piece>,
+) -> Result<(), MemoryError> {
+    let (oldest, quiet) = (hours_ago(24 * OLDEST_DAYS), hours_ago(QUIET_HOURS));
+    let mut seen = HashSet::new();
+    for episode in memory.episodes()? {
+        if episode.at < oldest {
+            break;
+        }
+        // The newest episode of the discussion comes first.
+        if episode.topic_id.is_some() || !seen.insert(episode.discussion_id.clone()) {
+            continue;
+        }
+        let key = episode.discussion_id;
+        let mark = memory.read_mark(&key)?;
+        if mark.as_ref().is_some_and(|mark| *mark >= episode.at) {
+            continue;
+        }
+        let found = comments::read_discussion_by_id(&roots.store, &roots.worktree, &key);
+        let Some(discussion) = found else { continue };
+        let said: Vec<&comments::Comment> = discussion
+            .comments
+            .iter()
+            .filter(|c| labels::topic_of(&discussion, &c.id).is_none())
+            .collect();
+        let Some(last) = said.last().map(|c| c.created_at.clone()) else { continue };
+        let ready = discussion.resolved || last <= quiet;
+        if !ready || !by_author(&said) || mark.is_some_and(|mark| mark >= last) {
+            continue;
+        }
+        out.push(Piece {
+            // The episode of an answer is a moment younger than its comment.
+            mark: last.clone().max(episode.at),
+            at: last,
+            about: format!("the discussion {key} about {}", episode.subject),
+            text: text_of(&said),
+            key,
+        });
+    }
+    Ok(())
+}
+
+/// The lines of one list of short things, the oldest first. `None` where it is empty.
+fn piece_of_lines(key: &str, about: &str, lines: Vec<(String, String, String)>) -> Option<Piece> {
+    let mut left = PIECE_CHARS;
+    let mut text = Vec::new();
+    let mut end = None;
+    for (mark, at, line) in lines {
+        let size = line.chars().count();
+        if size > left && end.is_some() {
+            break;
+        }
+        left = left.saturating_sub(size);
+        text.push(line);
+        end = Some((mark, at));
+    }
+    let (mark, at) = end?;
+    let (key, about) = (key.to_string(), about.to_string());
+    Some(Piece { key, mark, at, about, text: text.join("\n") })
+}
+
+/// The decisions after the last one that was read.
+fn of_decisions(roots: &OwnedRoots, memory: &AgentMemory) -> Result<Option<Piece>, MemoryError> {
+    let all = decisions::read(&roots.store);
+    let read = memory.read_mark(DECISIONS)?;
+    let from = read.and_then(|id| all.iter().position(|d| d.id == id)).map_or(0, |at| at + 1);
+    let oldest = hours_ago(24 * OLDEST_DAYS);
+    let line = |d: &decisions::DecisionEntry| {
+        let place = d.discussion_id.as_ref().map(|id| format!(" (discussion {id})"));
+        let outcome = serde_json::to_value(d.outcome).unwrap_or_default();
+        format!(
+            "- decision {}, {}, {}, about {}: {}{}",
+            d.id,
+            d.at,
+            outcome.as_str().unwrap_or_default(),
+            d.subject.name,
+            d.words,
+            place.unwrap_or_default(),
+        )
+    };
+    let new = all[from..].iter().filter(|d| d.at >= oldest);
+    let lines = new.map(|d| (d.id.clone(), d.at.clone(), line(d))).collect();
+    Ok(piece_of_lines(DECISIONS, "what the author decided with a click or in words", lines))
+}
+
+/// MNT-FR-GIMW: the actions of the agent that have a result, in the order of the
+/// results.
+pub(super) fn results<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<MaintainerAction> {
+    let Ok(home) = crate::factory::orchestrator::store::home(app) else { return Vec::new() };
+    let file = crate::factory::maintainer::load(&home).unwrap_or_default();
+    let own = |a: &MaintainerAction| a.result.is_some() && a.cause != ActionCause::External;
+    let mut actions: Vec<MaintainerAction> = file.actions.into_iter().filter(own).collect();
+    actions.sort_by(|a, b| {
+        let at = |a: &MaintainerAction| a.result.as_ref().map(|r| r.at.clone());
+        at(a).cmp(&at(b))
+    });
+    actions
+}
+
+fn of_results<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    memory: &AgentMemory,
+) -> Result<Option<Piece>, MemoryError> {
+    let read = memory.read_mark(RESULTS)?.unwrap_or_else(|| hours_ago(24 * OLDEST_DAYS));
+    let line = |action: MaintainerAction| {
+        let at = action.result.as_ref().map(|r| r.at.clone()).filter(|at| *at > read)?;
+        let seen = crate::factory::maintainer::results::observation(&action)?;
+        let line = format!("- outcome {}, {at}: {}. {}", action.id, seen.title, seen.body);
+        Some((at.clone(), at, line))
+    };
+    let lines = results(app).into_iter().filter_map(line).collect();
+    Ok(piece_of_lines(RESULTS, "how the work went on after your own actions", lines))
+}
+
+/// DRM-FR-YPGU, DRM-FR-KSBI.
+pub(super) fn unread<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    roots: &OwnedRoots,
+    memory: &AgentMemory,
+) -> Result<Material, MemoryError> {
+    let mut pieces = Vec::new();
+    of_topics(roots, memory, &mut pieces)?;
+    of_discussions(roots, memory, &mut pieces)?;
+    pieces.extend(of_decisions(roots, memory)?);
+    pieces.extend(of_results(app, memory)?);
+    Ok(chosen(pieces))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn piece(at: usize, size: usize) -> Piece {
+        Piece {
+            key: format!("k{at}"),
+            mark: "m".into(),
+            at: format!("{at:03}"),
+            about: String::new(),
+            text: "x".repeat(size),
+        }
+    }
+
+    // DRM-FR-KSBI, DRM-FR-UEQG.
+    #[test]
+    fn a_dream_gets_the_oldest_pieces_that_fit_and_the_rest_waits() {
+        for (name, pieces, count, more) in [
+            ("nothing", vec![], 0, false),
+            ("all fit", vec![piece(2, 10), piece(1, 10)], 2, false),
+            ("too many", (0..25).map(|i| piece(i, 1)).collect(), 20, true),
+            ("too long", (0..5).map(|i| piece(i, 25_000)).collect(), 2, true),
+            ("one long piece goes", vec![piece(1, 70_000), piece(2, 1)], 1, true),
+        ] {
+            let material = chosen(pieces);
+            assert_eq!((material.pieces.len(), material.more), (count, more), "{name}");
+            assert!(material.pieces.is_sorted_by_key(|p| p.at.clone()), "{name}");
+        }
+    }
+}

@@ -36,6 +36,10 @@ pub enum Kind {
     Preference,
     Decision,
     Fact,
+    /// MEM-FR-BEZT: a rule that the agent gives itself for its own work.
+    Practice,
+    /// MEM-FR-TNXU: what happened in the work. It is never an instruction.
+    Observation,
 }
 
 impl Kind {
@@ -44,6 +48,8 @@ impl Kind {
             Kind::Preference => "preference",
             Kind::Decision => "decision",
             Kind::Fact => "fact",
+            Kind::Practice => "practice",
+            Kind::Observation => "observation",
         }
     }
 }
@@ -162,6 +168,8 @@ pub struct Recalled {
 #[serde(rename_all = "camelCase")]
 pub struct Episode {
     pub discussion_id: String,
+    #[serde(default)]
+    pub topic_id: Option<String>,
     pub subject: String,
     pub agent: String,
     pub at: String,
@@ -186,9 +194,93 @@ pub enum ChangeKind {
 #[serde(rename_all = "snake_case")]
 pub enum Cause {
     Agent,
+    /// An event of an earlier build (MEM-FR-AVKD).
     Review,
+    Dream,
+    /// MEM-FR-POCI.
+    Application,
     Author,
     Expired,
+}
+
+/// DRM-FR-RHLV: what a change of a dream rests on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BasisKind {
+    AuthorWords,
+    Decision,
+    Outcome,
+    Source,
+    Entries,
+}
+
+/// DRM contract surface `Basis`. `reference` is the id of the discussion, of the
+/// decision, or of the action, or the `ref` of the source.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Basis {
+    pub kind: BasisKind,
+    #[serde(rename = "ref", default)]
+    pub reference: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub words: String,
+}
+
+/// DRM-FR-EFKR, MEM-FR-YAFS: an entry that the author took back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TakenBack {
+    pub at: String,
+    pub title: String,
+    pub body: String,
+}
+
+/// DRM-FR-CCSJ.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DreamOutcome {
+    Done,
+    Stopped,
+    Failed,
+}
+
+impl DreamOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DreamOutcome::Done => "done",
+            DreamOutcome::Stopped => "stopped",
+            DreamOutcome::Failed => "failed",
+        }
+    }
+}
+
+/// DRM-FR-CCSJ: the record of one dream.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DreamRecord {
+    pub id: String,
+    pub started_at: String,
+    pub ended_at: String,
+    pub outcome: DreamOutcome,
+    pub calls: usize,
+    /// DRM-FR-BNAN: the ones that no provider cache served.
+    pub input_tokens: u64,
+}
+
+/// DRM contract surface `Dream`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Dream {
+    #[serde(flatten)]
+    pub record: DreamRecord,
+    pub changes: Vec<MemoryEvent>,
+}
+
+/// DRM-FR-WKEQ, DRM-FR-UEQG: what the last dream left for the next one.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DreamPlan {
+    pub next_at: Option<String>,
+    pub agenda: String,
+    /// How many dreams in a row failed.
+    pub failures: u32,
 }
 
 /// MEM-FR-HKGQ: the record of one change, with the state before it.
@@ -206,6 +298,13 @@ pub struct Event {
     /// The event that this one reverses, for an undo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undoes: Option<String>,
+    /// MEM-FR-AVKD: the dream that made the change, why, and on what basis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dream_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub basis: Option<Basis>,
 }
 
 /// MEM contract surface `MemoryEvent`: an event without the state before it.
@@ -221,6 +320,8 @@ pub struct MemoryEvent {
     pub title: String,
     pub cause: Cause,
     pub turn_id: Option<String>,
+    pub dream_id: Option<String>,
+    pub reason: Option<String>,
     pub undoable: bool,
     /// MMU-FR-PTPH: the author took this change back.
     pub undone: bool,
@@ -234,6 +335,11 @@ pub enum MemoryError {
     NotFound,
     Full,
     NotAllowed,
+    /// DRM-FR-RHLV, DRM-FR-RNKW, DRM-FR-QRWE: the basis of a change does not hold, and
+    /// what it needs.
+    NoEvidence(&'static str),
+    /// DRM-FR-EFKR: the entry has a pin, or the author took this change back.
+    Kept,
     Off,
     Unavailable(String),
     /// The owner that a command names is no agent with a memory.
@@ -249,6 +355,8 @@ impl MemoryError {
             MemoryError::NotFound => "memory_not_found",
             MemoryError::Full => "memory_full",
             MemoryError::NotAllowed => "memory_not_allowed",
+            MemoryError::NoEvidence(_) => "memory_no_evidence",
+            MemoryError::Kept => "memory_kept",
             MemoryError::Off => "memory_off",
             MemoryError::Unavailable(_) => "memory_unavailable",
             MemoryError::UnknownOwner => "memory_unknown_owner",

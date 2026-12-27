@@ -102,11 +102,6 @@ fn an_answer_settles_the_other_topics_that_the_author_decided() {
         (first.last_comment_id.as_str(), first.last_at.as_str()),
         ("c1", "2026-01-03T09:00:00Z")
     );
-    let closed: Vec<String> = crate::conversation::notices::take(&w.id)
-        .into_iter()
-        .filter_map(|notice| notice.closed)
-        .collect();
-    assert_eq!(closed, [id]);
 }
 
 // TPL-FR-APXU: a line that can not be read costs the others nothing.
@@ -278,29 +273,6 @@ fn a_turn_gets_the_topics_of_its_conversation() {
     assert_eq!(of(&w.conversation()), expected.join("\n"));
     let own = of(&hld);
     assert!(own.starts_with("Topics of this discussion:\n") && !own.contains("Refunds"), "{own}");
-}
-
-// TPL-FR-POYV: only the change from open to a closed state gives the comments of a
-// topic to the review of the memory.
-#[test]
-fn a_topic_is_reviewed_when_it_closes() {
-    let w = world();
-    let rows = [
-        (r#"{"title":"Refunds","state":"open"}"#, false),
-        (r#"{"title":"Refunds","state":"no_decision"}"#, true),
-        // A new topic that is closed from the start was never tracked.
-        (r#"{"title":"Name","state":"decided"}"#, false),
-        (r#"{"title":"Days","state":"open"}"#, false),
-        (r#"{"title":"Days","state":"decided","outcome":"60"}"#, true),
-    ];
-    for (at, (tag, closes)) in rows.into_iter().enumerate() {
-        w.say(&format!("c{at}"), &gerald(), "2026-01-01T09:00:00Z", &tagged(tag));
-        let closed = crate::conversation::notices::take(&w.id)
-            .into_iter()
-            .filter_map(|notice| notice.closed)
-            .count();
-        assert_eq!(closed, usize::from(closes), "{tag}");
-    }
 }
 
 // TPL-FR-PIBR: a turn gets at most 20 open and 8 settled topics, the newest first.

@@ -418,12 +418,7 @@ impl CompletionSeam for ScriptedCompletion {
             || request.instructions == card_instructions
             // MNT-FR-YOAL: nor is the triage of an event.
             || request.instructions
-                == crate::prompts::instruction_text(crate::factory::maintainer::triage::PROMPT)
-            // MEM-FR-WIKJ: nor is a memory review.
-            || request.instructions
-                == crate::prompts::instruction_text(
-                    super::memory_review::MEMORY_REVIEW_PROMPT_TEMPLATE,
-                );
+                == crate::prompts::instruction_text(crate::factory::maintainer::triage::PROMPT);
         if is_compaction {
             assert!(
                 request.tools.is_empty() && request.native_tools.is_empty(),
@@ -443,6 +438,17 @@ impl CompletionSeam for ScriptedCompletion {
         let instructions = compiled.unwrap_or(&request.instructions);
         // DLG-FR-WRDE, DLG-FR-BUIU: the turn of a sub-agent has its own prompt
         // and no tool outside the list.
+        // DRM-FR-EHLG, DRM-FR-POFR: a dream has its own prompt, and no tool that acts.
+        let is_dream = carries_template(instructions, super::dreaming::DREAM_PROMPT_TEMPLATE);
+        if is_dream {
+            let own = [crate::tools::end_dream::NAME];
+            let allowed = |name: &str| {
+                super::is_read_only_tool(name)
+                    || own.contains(&name)
+                    || crate::tools::memory_tools::WRITING.contains(&name)
+            };
+            assert!(request.tools.iter().all(|t| allowed(&t.name)), "a dream only reads");
+        }
         let is_sub_agent =
             carries_template(instructions, super::sub_agent::SUB_AGENT_PROMPT_TEMPLATE);
         if is_sub_agent {
@@ -457,7 +463,7 @@ impl CompletionSeam for ScriptedCompletion {
         let carries_a_compiled_prompt =
             SURFACES.iter().any(|surface| carries_template(instructions, surface_prompt(surface)));
         assert!(
-            is_compaction || is_sub_agent || carries_a_compiled_prompt,
+            is_compaction || is_sub_agent || is_dream || carries_a_compiled_prompt,
             "every request reaching a model carries the compiled prompt",
         );
         // CVL-FR-08: every request reaching a model offers the eight, in order, so
@@ -672,7 +678,7 @@ impl CompletionSeam for ScriptedCompletion {
             permitted.push(with_plan);
         }
         assert!(
-            is_compaction || is_sub_agent || permitted.contains(&offered),
+            is_compaction || is_sub_agent || is_dream || permitted.contains(&offered),
             "every request offers the twelve, then `ask_discussion_questions` on a discussion, then at most one proposal tool, and nothing else: {offered:?}",
         );
         // CVL-FR-30: asserted on every dispatch the suite makes rather than in
@@ -684,12 +690,14 @@ impl CompletionSeam for ScriptedCompletion {
         // CVL-FR-30: the search alone on OpenRouter, and nothing anywhere else.
         // `web_fetch` is withheld (WFT-FR-16), so a request that carried it
         // would be one nobody decided to send.
-        let expected: Vec<&str> =
-            if !is_compaction && endpoint.provider == crate::tools::web_search::PROVIDER {
-                vec![crate::tools::web_search::ENTRY_TYPE]
-            } else {
-                Vec::new()
-            };
+        let expected: Vec<&str> = if !is_compaction
+            && !is_dream
+            && endpoint.provider == crate::tools::web_search::PROVIDER
+        {
+            vec![crate::tools::web_search::ENTRY_TYPE]
+        } else {
+            Vec::new()
+        };
         assert_eq!(
             native, expected,
             "a conversational request carries both provider-native entries on OpenRouter and neither anywhere else",

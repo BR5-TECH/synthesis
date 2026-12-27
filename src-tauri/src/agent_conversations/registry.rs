@@ -187,6 +187,8 @@ pub struct TurnRegistry {
     /// when a project closes or a worktree changes (LGC-FR-15) and the tests of
     /// those paths run alongside these.
     pub(super) buffer: &'static LogBuffer,
+    /// DRM-FR-TBZW: the dream of the project, and the turns that it waits for.
+    pub(super) dreams: dreaming::DreamWatch,
     /// The threads of the turns this registry ran. Test-only: a test joins them
     /// to know that every turn has fully ended, including the release of its
     /// progress operation, without a wait on time. The application keeps no
@@ -225,6 +227,7 @@ impl TurnRegistry {
             jitter: Box::new(SystemJitter),
             retry: RetryPolicy::default(),
             buffer: &logging::BUFFER,
+            dreams: dreaming::DreamWatch::default(),
             #[cfg(test)]
             turn_threads: Mutex::new(Vec::new()),
         }
@@ -358,6 +361,7 @@ impl TurnRegistry {
             advisor_rounds: Vec::new(),
             hidden: parent.is_some(),
         };
+        self.dreams.turn_moved();
         let cancelled = Arc::new(AtomicBool::new(false));
         inner.live.insert(
             turn.id.clone(),
@@ -517,6 +521,7 @@ impl TurnRegistry {
             return None;
         }
         let mut live = inner.live.remove(turn_id)?;
+        self.dreams.turn_moved();
         // CVL-FR-SZKK: a turn that holds its reply stops waiting.
         self.speech_changed.notify_all();
         let project_key = live.project_key.clone();
@@ -669,6 +674,11 @@ impl TurnRegistry {
         // would tie for turns dispatched together by one post.
         turns.sort_by_key(|turn| std::cmp::Reverse(ordinal(&turn.id)));
         turns
+    }
+
+    /// DRM-FR-YWPE: whether a turn runs, a hidden one included.
+    pub(super) fn any_runs(&self) -> bool {
+        !self.lock().live.is_empty()
     }
 
     /// AGC-FR-30: the live turns belonging to one note's conversation.

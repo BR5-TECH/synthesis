@@ -15,19 +15,18 @@ pub(crate) struct BackgroundCall<'a> {
     pub spent_on: Option<&'a str>,
 }
 
-/// Make the call and give its text. The error is a class of failure and no text of the
-/// provider.
-pub(crate) fn ask_background<R: tauri::Runtime>(
+/// The default agent with its background model here, and how to reach the model.
+pub(super) struct BackgroundModel {
+    pub agent: Agent,
+    pub endpoint: AiApiCall,
+}
+
+pub(super) fn background_model<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    call: BackgroundCall<'_>,
-) -> Result<String, String>
-where
-    tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
-{
+) -> Result<BackgroundModel, String> {
     use tauri::Manager;
     let store = app.state::<GlobalSettingsStore>();
     let ai = app.state::<AiApiIntegrations>();
-    let turns = app.project_store::<TurnRegistry>();
     let project = app.open_project_state().ok_or("no project is open")?;
     let key = project.anchor().ok_or("no project is open")?;
     let worktree = project.require_root()?;
@@ -35,7 +34,7 @@ where
     if let Some(reason) = not_used {
         logging::log_info(
             app,
-            turns.buffer(),
+            app.project_store::<TurnRegistry>().buffer(),
             &[Domain::Ai],
             "the background model is not served here, so the model of the agent is used",
             log_fields! { "reason" => reason },
@@ -48,8 +47,22 @@ where
         Some(&worktree),
         &provider,
         &agent.model_id,
-        agent.reasoning,
+        agent.reasoning.clone(),
     )?;
+    Ok(BackgroundModel { agent, endpoint })
+}
+
+/// Make the call and give its text. The error is a class of failure and no text of the
+/// provider.
+pub(crate) fn ask_background<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    call: BackgroundCall<'_>,
+) -> Result<String, String>
+where
+    tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
+{
+    let turns = app.project_store::<TurnRegistry>();
+    let BackgroundModel { endpoint, .. } = background_model(app)?;
     let request = AgentRequest {
         instructions: crate::prompts::instruction_text(call.prompt),
         input: call.input,

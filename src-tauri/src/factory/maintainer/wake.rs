@@ -23,7 +23,7 @@ use super::facts::read_facts;
 use super::model::{EventTurn, MaintainerFile, SeenKey, Signal, SignalSubject};
 use super::signals::{find, quiet_keys};
 use super::triage::{self, Triage};
-use super::{load, update};
+use super::{load, results, update};
 
 /// MNT-FR-CDWI: the time between two looks while a turn is live.
 const TICK: Duration = Duration::from_secs(60);
@@ -406,13 +406,18 @@ pub fn look_with<R: Runtime>(
         let standing = find(&facts);
         let quiet = quiet_keys(&facts);
         let open_runs: Vec<String> = facts.runs.iter().map(|r| r.run_id.clone()).collect();
-        let added = update(home, |state| {
+        let (added, settled) = update(home, |state| {
             if let Some(turn) = state.turn.take_if(|t| t.started_at.as_str() < began) {
                 let back = state.give_back(&turn);
                 warn_lost(app, &turn, "application_stopped", back);
             }
-            Ok(take_in(state, &standing, &quiet, &open_runs))
+            let settled = results::settle(&mut state.actions, &facts, now);
+            Ok((take_in(state, &standing, &quiet, &open_runs), settled))
         })?;
+        if !settled.is_empty() {
+            super::emit_changed(app);
+            results::remember(app, &settled);
+        }
         Ok((added, start_turn(app, home, waker, now)?))
     };
     match run() {
@@ -475,14 +480,17 @@ pub fn on_turn_ended<R: Runtime>(
 }
 
 /// MNT-FR-CDWI: whether the open project needs a look with no event: a turn
-/// works, or a signal waits.
+/// works, a signal waits, or an action has no result yet.
 fn needs_look<R: Runtime>(app: &AppHandle<R>) -> bool {
     let Ok(root) = crate::factory::settings::project_root(app) else { return false };
     if !crate::factory::settings::read_record(&root).is_ok_and(|r| r.maintainer_acts) {
         return false;
     }
     crate::graduation::any_run_in_a_turn(app)
-        || home(app).and_then(|h| load(&h)).is_ok_and(|s| !s.pending.is_empty())
+        || home(app).and_then(|h| load(&h)).is_ok_and(|s| {
+            let now = crate::notes::now_rfc3339_millis();
+            !s.pending.is_empty() || s.actions.iter().any(|a| results::waits(a, &now))
+        })
 }
 
 /// MNT-FR-CDWI: start the timer of the looks. Called once at application setup.

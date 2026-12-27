@@ -1,0 +1,331 @@
+//! A dream of the default agent on an open project (`DRM-dreaming.md`).
+//!
+//! One part of `../tests/mod.rs`, which holds the harness.
+
+use std::time::Instant;
+
+use serde_json::json;
+
+use super::*;
+use crate::agent_conversations::dreaming::{look, stop_dream};
+use crate::agent_memory::model::{Kind, Scope};
+use crate::agent_memory::{default_identity, memory_of, AgentMemory, MemoryHost, StoreChoice};
+use crate::conversation::decisions::{self, Decided, DecisionKind, DecisionSubject, Place};
+use crate::tools::memory_tools::{FORGET, RECALL, REMEMBER, WRITING};
+
+const ASKED: &str = "Give me one option, not three.";
+
+struct World {
+    h: Harness,
+    thread: Discussion,
+    _dirs: [tempfile::TempDir; 2],
+}
+
+/// A project with one settled topic of the Dashboard conversation.
+fn world_of(h: Harness) -> World {
+    let h = h.with_default_agent();
+    h.mount();
+    h.create_agent("arch", "");
+    let author = tempfile::tempdir().unwrap();
+    h.app.manage(MemoryHost::for_test(StoreChoice::InMemory, author.path()));
+    let store = tempfile::tempdir().unwrap();
+    let store_root = std::fs::canonicalize(store.path()).unwrap();
+    h.app.manage(crate::graduation::GraduationState::rooted_at(store_root.clone()));
+    let root = h.root().path().to_path_buf();
+    let access_state = h.app.state::<crate::fs::FsAccessState>();
+    access_state.install_for_worktree_and(&root, &store_root).unwrap();
+    let project = h.app.state::<ProjectState>();
+    project.set_root_with_access(root.clone(), access_state.get());
+    project.set_anchor(root.to_string_lossy().into_owned());
+    project.set_store(root);
+    let thread = crate::comments::open_discussion_unchecked(
+        &h.root(),
+        &DiscussionTarget::floor(),
+        None,
+        ASKED.into(),
+        Vec::new(),
+        &human("ada"),
+        &now_rfc3339(),
+    )
+    .unwrap();
+    let w = World { h, thread, _dirs: [author, store] };
+    w.answers("c1", "Noted. Here is one.", r#"{"title":"Options","state":"decided"}"#);
+    w
+}
+
+fn world(script: Vec<Result<ScriptedReply, &'static str>>) -> World {
+    world_of(Harness::scripted(script))
+}
+
+impl World {
+    fn answers(&self, id: &str, text: &str, tag: &str) {
+        let gerald = Participant::Agent {
+            agent_id: agents::DEFAULT_AGENT_ID.into(),
+            handle: "Gerald".into(),
+            model: None,
+            title: None,
+        };
+        crate::comments::append_agent_answer_with(
+            &self.h.root(),
+            crate::comments::ThreadRef::factory_discussion(
+                crate::comments::FactorySurface::Floor,
+                None,
+            ),
+            &self.thread.id,
+            id.into(),
+            crate::comments::AnswerContent {
+                body: format!("{text} <topic>{tag}</topic>"),
+                attachments: Vec::new(),
+                tool_calls: Vec::new(),
+            },
+            crate::comments::Stamp { by: &gerald, at: &now_rfc3339() },
+        )
+        .unwrap();
+    }
+
+    fn memory(&self) -> AgentMemory {
+        let app = self.h.app.handle();
+        let owner = default_identity(app).unwrap();
+        memory_of(app, &owner, Some(&OwnedRoots::new(self.h.root(), self.h.root())))
+    }
+
+    /// One look when the project is quiet. Answers whether a dream ran.
+    fn look(&self) -> bool {
+        let quiet = Instant::now() + Duration::from_secs(11 * 60);
+        let dream = look(self.h.app.handle(), quiet);
+        dream.map(|dream| dream.join().unwrap()).is_some()
+    }
+
+    fn saved(&self) -> Vec<String> {
+        let mut saved = Vec::new();
+        for scope in [Scope::Author, Scope::Project] {
+            let entries = self.memory().list(scope, None, None).unwrap();
+            saved.extend(entries.into_iter().map(|r| r.entry.title));
+        }
+        saved
+    }
+
+    /// The practice that the comment of the author carries.
+    fn practice(&self, words: &str) -> serde_json::Value {
+        json!({
+            "scope": "author", "kind": "practice", "title": "One option",
+            "body": "Propose one option and say why.", "reason": "The author asked for it.",
+            "basis": { "kind": "author_words", "ref": self.thread.id, "words": words },
+        })
+    }
+}
+
+// DRM-FR-YPGU, DRM-FR-NUDI, DRM-FR-EHLG, DRM-FR-KAYU, DRM-FR-WKEQ, DRM-FR-AMOT,
+// DRM-FR-SMYA: a dream reads what is new, changes the memory on evidence alone, and
+// goes over nothing two times.
+#[test]
+fn a_dream_goes_over_what_is_new_one_time() {
+    let w = world(vec![]);
+    let words = "You decided: 60 days";
+    let place = Place { discussion_id: Some(w.thread.id.clone()), ..Place::default() };
+    let decided = Decided::new(DecisionKind::Answer, DecisionSubject::project(), words, place);
+    decisions::record_author_decision(w.h.app.handle(), decided).unwrap();
+    let decision = decisions::read(&w.h.root()).pop().unwrap().id;
+    let script = [
+        ScriptedReply::calls(REMEMBER, w.practice("one option, not three"))
+            // The words of an agent are no words of the author.
+            .and_calls(REMEMBER, w.practice("Noted. Here is one."))
+            .and_calls(
+                REMEMBER,
+                json!({
+                    "scope": "project", "kind": "decision", "title": "Days", "body": "60 days.",
+                    "reason": "The author clicked it.",
+                    "basis": { "kind": "decision", "ref": decision },
+                }),
+            )
+            .routed_by("x", 500),
+        ScriptedReply::calls("end_dream", json!({ "next_in_hours": 2, "agenda": "Look at t-1." }))
+            .routed_by("x", 700),
+    ];
+    script.into_iter().for_each(|reply| w.h.seam.push(Ok(reply)));
+    assert!(w.look());
+    assert_eq!(w.saved(), ["One option", "Days"]);
+
+    let (request, _) = &w.h.seam.requests()[0];
+    let material: Vec<_> = request.input.iter().filter(|s| s.tag == "material").collect();
+    assert_eq!(material.len(), 2, "{material:?}");
+    let all = render_sections(&request.input);
+    for part in [
+        "the topic &quot;Options&quot;",
+        &format!("ada (the author):\n{ASKED}"),
+        "Gerald (an agent):\nNoted. Here is one.",
+        &format!("- decision {decision}"),
+        words,
+    ] {
+        assert!(all.contains(part), "{part}: {all}");
+    }
+    let offers = |name: &str| request.tools.iter().any(|t| t.name == name);
+    assert!(WRITING.iter().all(|name| offers(name)) && offers(RECALL) && offers("read_discussion"));
+    assert!(!offers("propose_plan_changes") && !offers("message_run") && !offers("show_surface"));
+    let forget = request.tools.iter().find(|t| t.name == FORGET).unwrap();
+    assert!(!forget.parameters.to_string().contains("author_request"));
+    let results = serde_json::to_string(w.h.seam.exchanges().last().unwrap()).unwrap();
+    assert!(results.contains("The basis does not hold"), "{results}");
+
+    let plan = w.memory().dream_plan().unwrap();
+    assert_eq!((plan.agenda.as_str(), plan.failures), ("Look at t-1.", 0));
+    let dreams = w.memory().dreams(9).unwrap();
+    assert_eq!((dreams.len(), dreams[0].changes.len()), (1, 2));
+    assert_eq!((dreams[0].record.calls, dreams[0].record.input_tokens), (2, 1200));
+    let home = crate::factory::orchestrator::store::home(w.h.app.handle()).unwrap();
+    let spent = crate::factory::spend::ledger::read_records(&home);
+    assert_eq!(spent.len(), 2);
+    assert!(spent.iter().all(|r| r.conversation_id.as_ref() == Some(&w.thread.id)));
+
+    assert!(!w.look(), "its time did not come");
+    w.memory().end_dream(&dreams[0].record, &[], &Default::default()).unwrap();
+    assert!(!w.look(), "nothing is new");
+    w.answers("c2", "And one more.", r#"{"title":"Options","state":"open"}"#);
+    let again = Instant::now() + Duration::from_secs(22 * 60);
+    assert!(look(w.h.app.handle(), again).is_none(), "an open topic is not at rest");
+    assert_eq!(w.h.seam.call_count(), 2);
+}
+
+/// A model that is stopped by the author while it works.
+struct Stopped(Arc<std::sync::OnceLock<tauri::AppHandle<tauri::test::MockRuntime>>>);
+
+impl CompletionSeam for Stopped {
+    fn complete(
+        &self,
+        request: &AgentRequest,
+        exchange: &[rig::completion::Message],
+        endpoint: &AiApiCall,
+        timeout: Duration,
+    ) -> Result<ModelReply, CallFailure> {
+        stop_dream(self.0.get().unwrap());
+        let call = json!({
+            "scope": "project", "kind": "fact", "title": "Late", "body": "Too late.",
+            "reason": "x", "basis": { "kind": "source", "ref": "a.md" },
+            "sources": [{ "kind": "file", "ref": "a.md" }],
+        });
+        let script = ScriptedCompletion::scripted(vec![Ok(ScriptedReply::calls(REMEMBER, call))]);
+        script.complete(request, exchange, endpoint, timeout)
+    }
+}
+
+// DRM-FR-HJKT, DRM-FR-KAYU: a dream that is stopped changes nothing more, and its
+// material comes again.
+#[test]
+fn a_stopped_dream_changes_nothing_and_loses_nothing() {
+    let handle = Arc::new(std::sync::OnceLock::new());
+    let w = world_of(Harness::with_patient_seam(Box::new(Stopped(Arc::clone(&handle)))));
+    std::fs::write(w.h.root().path().join("a.md"), "# Text").unwrap();
+    handle.set(w.h.app.handle().clone()).unwrap();
+    for _ in 0..2 {
+        assert!(w.look(), "it is due again");
+        assert!(w.saved().is_empty());
+        assert_eq!(w.memory().dream_plan().unwrap().next_at, None);
+    }
+    assert!(w.memory().dreams(9).unwrap().is_empty(), "no change, no line");
+}
+
+// DRM-FR-HJKT: a comment of the author that starts a turn stops the dream, and an event
+// of the application does not.
+#[test]
+fn only_the_author_stops_a_dream() {
+    let w = world(vec![Ok(ScriptedReply::answer("ok")), Ok(ScriptedReply::answer("ok"))]);
+    let synthesis = Participant::synthesis();
+    let by = crate::comments::Stamp { by: &synthesis, at: &now_rfc3339() };
+    crate::comments::append_agent_comment_with(
+        &w.h.root(),
+        w.thread.log_ref(),
+        &w.thread.id,
+        "event".into(),
+        "An event.".into(),
+        Vec::new(),
+        by,
+    )
+    .unwrap();
+    for (comment, stops) in [("event", false), (w.thread.comments[0].id.as_str(), true)] {
+        let turns = w.h.turns();
+        let stop = turns.dreams.begin().unwrap();
+        let turn = w.h.dispatch("Gerald", ConversationOrigin::of(&w.thread), comment).unwrap();
+        assert_eq!(stop.load(Ordering::SeqCst), stops, "{comment}");
+        wait_for_terminal(&w.h, &turn.id);
+        w.h.settle();
+        turns.dreams.over();
+    }
+}
+
+// DRM-FR-UEQG, DRM-FR-YWPE, MEM-FR-HXJH: a dream that fails waits, and with the
+// setting off, or while a turn runs, none starts.
+#[test]
+fn a_failed_dream_waits_and_the_setting_turns_dreams_off() {
+    let w = world(vec![Err(FAIL_REJECTED)]);
+    let switch = |review| {
+        let settings = crate::global_settings::MemorySettings { enabled: true, review };
+        w.h.store().save_memory_settings(settings).unwrap();
+    };
+    switch(false);
+    assert!(!w.look());
+    switch(true);
+    let mut agent = w.h.create_agent("other", "");
+    agent.nickname = "Gerald".into();
+    let origin = ConversationOrigin::of(&w.thread);
+    let (turn, _) = w.h.turns().register(&agent, origin, None, PROJECT_KEY, None, None);
+    assert!(!w.look(), "a turn runs");
+    w.h.turns().terminate(&turn.id, AgentTurnState::Delivered, None);
+    assert_eq!(w.h.seam.call_count(), 0);
+    assert!(w.look());
+    assert_eq!(w.h.seam.call_count(), 1, "a refused key is not tried again");
+    let plan = w.memory().dream_plan().unwrap();
+    assert_eq!(plan.failures, 1);
+    assert!(!w.look(), "it waits an hour");
+}
+
+// DRM-FR-BNAN: the last call is told to end, and a dream that never ends itself stops
+// there with its material read.
+#[test]
+fn a_dream_ends_at_its_last_call() {
+    let ask = || Ok(ScriptedReply::calls(RECALL, json!({ "query": "option" })));
+    for (name, first, calls) in [
+        ("the count of calls", ask(), 24),
+        (
+            "the tokens",
+            Ok(ScriptedReply::calls(RECALL, json!({ "query": "x" })).routed_by("x", 270_000)),
+            2,
+        ),
+    ] {
+        let mut script = vec![first];
+        script.extend((0..30).map(|_| ask()));
+        let w = world(script);
+        assert!(w.look());
+        assert_eq!(w.h.seam.call_count(), calls, "{name}");
+        let last = |exchange: &Vec<rig::completion::Message>| {
+            serde_json::to_string(exchange).unwrap().contains("This is your last call")
+        };
+        let told: Vec<bool> = w.h.seam.exchanges().iter().map(last).collect();
+        assert_eq!(told.iter().filter(|told| **told).count(), 1, "{name}");
+        assert!(told.last().unwrap(), "{name}");
+        let plan = w.memory().dream_plan().unwrap();
+        assert!(plan.next_at.is_some() && plan.failures == 0, "{name}");
+    }
+}
+
+// MEM-FR-KXZN, AGC-FR-ZSLS: a turn reads the practices in a part of their own.
+#[test]
+fn a_turn_reads_its_practices() {
+    let w = world(vec![Ok(ScriptedReply::answer("ok"))]);
+    let draft = crate::agent_memory::model::Draft {
+        kind: Kind::Practice,
+        title: "One option".into(),
+        body: "Propose one option.".into(),
+        sources: Vec::new(),
+        expires_at: None,
+    };
+    let writer = crate::agent_memory::core::Writer::author();
+    w.memory().remember(Scope::Project, draft, &[], &[], &writer).unwrap();
+    let origin = ConversationOrigin::of(&w.thread);
+    let turn = w.h.dispatch("Gerald", origin, &w.thread.comments[0].id).unwrap();
+    wait_for_terminal(&w.h, &turn.id);
+    w.h.settle();
+    let request = w.h.seam.requests()[0].0.clone();
+    let memory = &section_of(&request.input, "memory").body;
+    assert!(memory.contains("Your practices:\n- ["), "{memory}");
+    assert!(memory.contains(" - One option: Propose one option."), "{memory}");
+}

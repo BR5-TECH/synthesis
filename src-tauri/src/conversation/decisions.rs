@@ -387,7 +387,6 @@ fn settle_topic<R: Runtime>(
     notices::put(Notice {
         changed: true,
         on_floor: before.target.is_floor(),
-        closed: before.is_open().then(|| topic_id.to_string()),
         ..Notice::of(&discussion.id)
     });
     notices::pay(app, &discussion.id);

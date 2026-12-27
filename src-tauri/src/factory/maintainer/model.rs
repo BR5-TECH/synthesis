@@ -139,6 +139,22 @@ pub enum ActionOutcome {
     StoppedOnly,
 }
 
+/// MNT-FR-GIMW: how a run went on after an action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResultKind {
+    Merged,
+    StoppedAgain,
+    WentOn,
+    Ended,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActionResult {
+    pub kind: ResultKind,
+    pub at: String,
+}
+
 /// MNT contract surface: `MaintainerAction`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -158,6 +174,9 @@ pub struct MaintainerAction {
     pub until: Vec<String>,
     #[serde(default)]
     pub outcome: ActionOutcome,
+    /// MNT-FR-GIMW: `None` until it is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<ActionResult>,
 }
 
 /// MNT-FR-DSGE: the event turn that runs now.

@@ -23,7 +23,7 @@ fn memory_over(owner: AgentIdentity, project: Arc<dyn MemoryStore>) -> AgentMemo
             author: Ok(Arc::<InMemoryStore>::default()),
             project: Ok(project),
             sources: Arc::new(NoSources),
-            reviewer: None,
+            evidence: None,
             clock: Arc::new(|| 1_800_000_000),
             writes: Arc::default(),
         },
@@ -95,6 +95,9 @@ fn first_version(path: &std::path::Path) {
         discussion_id: Some("d1".into()),
         before: Some(before),
         undoes: None,
+        dream_id: None,
+        reason: None,
+        basis: None,
     };
     let event = serde_json::to_string(&event).unwrap();
     conn.execute(
@@ -137,7 +140,7 @@ fn a_file_with_no_owners_goes_to_the_default_agent() {
     let store = SqliteStore::open(&path, None).unwrap();
     assert!(!store.claim_default(&me()).unwrap(), "the claim stays");
     assert_eq!(store.owners().unwrap(), [me()]);
-    assert_eq!(store.review_mark(&me(), "d1").unwrap().as_deref(), Some("7"));
+    assert_eq!(store.read_mark(&me(), "d1").unwrap().as_deref(), Some("7"));
     assert_eq!(store.search(&me(), "adyen", 5, Match::Any).unwrap().len(), 1);
     let agents = |found: Vec<Episode>| found.into_iter().map(|e| e.agent).collect::<Vec<_>>();
     assert_eq!(agents(store.recent_episodes(&me(), 9).unwrap()), ["Gerald"]);

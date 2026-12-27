@@ -1,6 +1,7 @@
 //! The tools of the agent memory (`MRT-memory-tools.md`): `remember`, `recall`,
 //! `confirm_memory`, and `forget`. They hold no rule of the memory: each one
-//! calls `AgentMemory` and tells the model what to do next.
+//! calls `AgentMemory` and tells the model what to do next. In a dream, a change
+//! also says why, and on what basis (MRT-FR-ENXA).
 
 use std::sync::Arc;
 
@@ -33,6 +34,9 @@ const RECALL_DESCRIPTION: &str = "Search your memory: the entries that you saved
 const CONFIRM_DESCRIPTION: &str = "Say that an entry of your memory is still true. Read the source of a marked entry first. The mark `needs_check` then goes. When the entry is not true any more, use `remember` with `replaces`, or `forget`.";
 const FORGET_DESCRIPTION: &str = "Remove an entry from your memory. Use `outdated` when it was true and is not true any more, and `wrong` when it never was: the author can take these back. Use `author_request` only when the author asks you to forget it. That erases the entry for good, and it needs the words of the author in `author_words`.";
 
+const DREAM_REMEMBER_DESCRIPTION: &str = "Save one thing that must be known in later work, or put your memory in order. Save one subject in each call, in words that make sense without the material, with the reason of a decision. Give the ids of the entries that the new one makes untrue in `replaces`. To merge entries that say one thing, name them all in `replaces`, use the basis `entries`, and keep their words. When similar entries exist, nothing is saved, and the answer names them. Do not save text that a specification, the HLD, the plan, a change, or a note already holds, or a guess. Never save a password, a key, or a token.";
+const DREAM_FORGET_DESCRIPTION: &str = "Retire an entry of your memory: `outdated` when it was true and is not true any more, and `wrong` when it never was. Use it also for a practice that does not help. The author can take it back.";
+
 /// What the tools of one turn are bound to.
 pub struct Binding<R: Runtime> {
     pub app: AppHandle<R>,
@@ -45,6 +49,8 @@ pub struct Binding<R: Runtime> {
     pub may_write: Box<dyn Fn() -> bool + Send + Sync>,
     /// MRT-FR-CWBM: the comments of the author that this turn received.
     pub author_words: Box<dyn Fn() -> Vec<String> + Send + Sync>,
+    /// MRT-FR-ENXA: the memory of a dream, which checks what a change rests on.
+    pub dream: Option<AgentMemory>,
 }
 
 /// A refusal: its stable code for the log, and the text that the model reads.
@@ -73,6 +79,11 @@ impl From<MemoryError> for Refusal {
             MemoryError::NotAllowed => {
                 (ToolErrorKind::PermissionDenied, "This turn answers no comment of the author, so it can read memory and not change it. Do not try again in this turn.")
             }
+            MemoryError::NoEvidence(needs) => (ToolErrorKind::PermissionDenied, *needs),
+            MemoryError::Kept => (
+                ToolErrorKind::PermissionDenied,
+                "The author keeps this as it is: the entry has a pin, or the author took back a change like this one. Do not try it again.",
+            ),
             MemoryError::Off
             | MemoryError::Unavailable(_)
             | MemoryError::UnknownOwner
@@ -97,6 +108,15 @@ fn bad_arguments(error: serde_json::Error) -> Refusal {
 
 type Answer = Result<Value, Refusal>;
 
+/// MRT-FR-ENXA: why a dream makes a change.
+#[derive(Default, Deserialize)]
+struct Why {
+    #[serde(default)]
+    reason: Option<String>,
+    #[serde(default)]
+    basis: Option<Basis>,
+}
+
 #[derive(Deserialize)]
 struct RememberArgs {
     scope: Scope,
@@ -111,6 +131,8 @@ struct RememberArgs {
     replaces: Vec<String>,
     #[serde(default)]
     keeps: Vec<String>,
+    #[serde(flatten)]
+    why: Why,
 }
 
 #[derive(Deserialize)]
@@ -123,6 +145,8 @@ struct RecallArgs {
 #[derive(Deserialize)]
 struct ConfirmArgs {
     id: String,
+    #[serde(flatten)]
+    why: Why,
 }
 
 #[derive(Clone, Copy, PartialEq, Deserialize)]
@@ -137,6 +161,11 @@ enum ForgetReason {
 struct ForgetArgs {
     id: String,
     reason: ForgetReason,
+    /// The reason of the change in a dream. `reason` says how the entry ended.
+    #[serde(default)]
+    why: Option<String>,
+    #[serde(default)]
+    basis: Option<Basis>,
     #[serde(default)]
     author_words: Option<String>,
 }
@@ -172,11 +201,18 @@ where
     AppHandle<R>: LogSink + Clone + Send + Sync + 'static,
 {
     fn memory(&self) -> AgentMemory {
-        memory_of(&self.app, &self.owner, Some(&self.roots))
+        match &self.dream {
+            Some(memory) => memory.clone(),
+            None => memory_of(&self.app, &self.owner, Some(&self.roots)),
+        }
     }
 
-    fn writer(&self) -> Writer {
-        self.writer.clone().allowed((self.may_write)())
+    fn writer(&self, why: Why) -> Writer {
+        let writer = self.writer.clone().allowed((self.may_write)());
+        match self.dream.is_some() {
+            true => writer.because(why.reason, why.basis),
+            false => writer,
+        }
     }
 
     fn changed(&self, scope: Scope) {
@@ -193,8 +229,13 @@ where
             expires_at: args.expires_at,
         };
         let memory = self.memory();
-        let done =
-            memory.remember(args.scope, draft, &args.replaces, &args.keeps, &self.writer())?;
+        let done = memory.remember(
+            args.scope,
+            draft,
+            &args.replaces,
+            &args.keeps,
+            &self.writer(args.why),
+        )?;
         if !matches!(done, Remembered::SimilarExists(_)) {
             self.changed(args.scope);
         }
@@ -229,7 +270,7 @@ where
     }
 
     fn confirm(&self, args: ConfirmArgs) -> Answer {
-        let entry = self.memory().confirm(&args.id, &self.writer())?;
+        let entry = self.memory().confirm(&args.id, &self.writer(args.why))?;
         self.changed(entry.scope);
         Ok(json!({ "confirmed": true, "id": entry.id }))
     }
@@ -241,6 +282,9 @@ where
             ForgetReason::Outdated => RetireReason::Outdated,
             ForgetReason::Wrong => RetireReason::Wrong,
             ForgetReason::AuthorRequest => {
+                if self.dream.is_some() {
+                    return Err(MemoryError::NotAllowed.into());
+                }
                 if !self.author_said(args.author_words.as_deref().unwrap_or_default()) {
                     return Err(Refusal {
                         code: "author_request_missing",
@@ -248,12 +292,13 @@ where
                         kind: ToolErrorKind::PermissionDenied,
                     });
                 }
-                let scope = memory.erase(&args.id, &self.writer())?;
+                let scope = memory.erase(&args.id, &self.writer(Why::default()))?;
                 self.changed(scope);
                 return Ok(json!({ "erased": true, "id": args.id }));
             }
         };
-        let entry = memory.retire(&args.id, reason, &self.writer())?;
+        let why = Why { reason: args.why, basis: args.basis };
+        let entry = memory.retire(&args.id, reason, &self.writer(why))?;
         self.changed(entry.scope);
         Ok(json!({ "retired": true, "id": entry.id }))
     }
@@ -268,6 +313,50 @@ fn id_schema() -> Value {
     json!({ "type": "string", "description": "The id of the entry." })
 }
 
+/// MRT-FR-ENXA: the fields that a dream adds to the change of `name`.
+fn dream_definition(name: &str) -> (&'static str, Value) {
+    let (description, mut parameters) = definition(name);
+    let (description, reason) = match name {
+        REMEMBER => (DREAM_REMEMBER_DESCRIPTION, "reason"),
+        FORGET => (DREAM_FORGET_DESCRIPTION, "why"),
+        CONFIRM => (description, "reason"),
+        _ => return (description, parameters),
+    };
+    let fields = &mut parameters["properties"];
+    fields[reason] = json!({ "type": "string", "description": "Why you make this change, in one sentence of at most 300 characters. The author reads it." });
+    fields["basis"] = json!({
+        "type": "object",
+        "description": "What the change rests on. A preference, a decision, and a practice need `author_words`, `decision`, or `outcome`.",
+        "properties": {
+            "kind": {
+                "type": "string", "enum": ["author_words", "decision", "outcome", "source", "entries"],
+                "description": "`author_words`: a comment of the author. `decision`: an entry of the decisions. `outcome`: the result of an action. `source`: a document that the entry names in `sources`. `entries`: a merge of the entries in `replaces`.",
+            },
+            "ref": { "type": "string", "description": "The id of the discussion, of the decision, or of the outcome, or the `ref` of the source. Leave it out for `entries`." },
+            "words": { "type": "string", "description": "For `author_words`: a part of a comment of the author in that discussion, copied character for character, with at least 12 characters." },
+        },
+        "required": ["kind"],
+    });
+    if name == REMEMBER {
+        fields["kind"]["enum"] =
+            json!(["preference", "decision", "fact", "practice", "observation"]);
+        fields["kind"]["description"] = json!(format!("{KINDS} `observation`: what happened in the work, for later. It is no rule, and it ends after 60 days."));
+    }
+    if name == FORGET {
+        fields["reason"]["enum"] = json!(["outdated", "wrong"]);
+        if let Some(fields) = fields.as_object_mut() {
+            fields.remove("author_words");
+        }
+    }
+    if let Some(required) = parameters["required"].as_array_mut() {
+        required.extend([json!(reason), json!("basis")]);
+    }
+    (description, parameters)
+}
+
+/// What each kind of an entry is.
+const KINDS: &str = "`preference`: how the author wants to work. `decision`: what the author decided, and why. `fact`: something true that no document states. `practice`: a rule that you give yourself for your own work, from what the author said or from what happened.";
+
 fn definition(name: &str) -> (&'static str, Value) {
     let scope = "`author`: about the author, used in each project. `project`: about this project.";
     let ids =
@@ -280,8 +369,8 @@ fn definition(name: &str) -> (&'static str, Value) {
                 "properties": {
                     "scope": { "type": "string", "enum": ["author", "project"], "description": scope },
                     "kind": {
-                        "type": "string", "enum": ["preference", "decision", "fact"],
-                        "description": "`preference`: how the author wants to work. `decision`: what the author decided, and why. `fact`: something true that no document states.",
+                        "type": "string", "enum": ["preference", "decision", "fact", "practice"],
+                        "description": KINDS,
                     },
                     "title": { "type": "string", "description": "The subject in a few words, at most 120 characters." },
                     "body": { "type": "string", "description": "What to know, in at most 1000 characters." },
@@ -381,7 +470,10 @@ where
     let binding = Arc::new(binding);
     let tool = |name: &'static str| {
         let binding = Arc::clone(&binding);
-        let (description, parameters) = definition(name);
+        let (description, parameters) = match binding.dream.is_some() {
+            true => dream_definition(name),
+            false => definition(name),
+        };
         let known = rig::completion::message::ToolName::new(name).expect("a tool name");
         DynamicTool::new(known, description, parameters, move |arguments: Value| {
             let binding = Arc::clone(&binding);

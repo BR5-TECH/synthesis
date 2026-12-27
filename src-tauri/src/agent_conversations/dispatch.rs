@@ -246,6 +246,18 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
     }
     let resolution_baseline = at_dispatch.as_ref().map(|d| d.resolving_events());
 
+    // DRM-FR-HJKT: a comment of the author, and a speech, stop the dream.
+    let by_author = match trigger {
+        Trigger::Speech { .. } => true,
+        Trigger::Comment(id) => at_dispatch.as_ref().is_some_and(|d| {
+            let mut own = d.comments.iter().filter(|c| c.id == id);
+            own.any(|c| matches!(c.author, Participant::Human { .. }))
+        }),
+    };
+    if by_author {
+        turns.dreams.stop();
+    }
+
     // PMV-FR-VPTL.
     if crate::project_move::moves_now(app) {
         log_refusal(app, turns.buffer(), nickname, &origin, crate::project_move::ERR_RUNNING);

@@ -33,6 +33,9 @@ The Maintainer is not a separate agent. It is the work that the agent of the `fl
 18. **MNT-FR-NAIU** The **budget** of a run is 2 actions of the causes `event` and `external` together, counted over the kept `message_run` and `restart_run_turn` together. An action past it is refused with `budget_spent`, and the agent then tells the author. An action of the cause `author` does not count.
     - *Why:* two agents can go in circles together, and each message and each restart costs a part of a run.
 19. **MNT-FR-AZLW** The Factory state keeps each action: its id, the instant, the kind, the run or the item, the cause, the keys of the signals, the reason, and the outcome, which is `done` or `stopped_only`. It keeps the newest 200. A refused call is no action and is logged.
+19. **MNT-FR-GIMW** A `message_run` or a `restart_run_turn` that was carried out gets one **result**, with its instant: `merged` when the item merged, `stopped_again` when the run is stopped 10 minutes or more after the action, `went_on` when it is not stopped 60 minutes after it, or `ended` when the run ended in another way. A look of MNT-FR-CDWI finds it.
+    - *Why:* without a result nobody knows if the help of the agent helps.
+19. **MNT-FR-LRLD** Each new result goes to the memory of the agent as one observation (per `MEM-agent-memory.md` MEM-FR-POCI). It is material of the next dream.
 20. **MNT-FR-HXMV** `list_maintainer_actions(run_id?, since?)` returns the kept actions, newest first, for one run or since one instant where the argument is present.
 21. **MNT-FR-BBBF** `message_factory_run(run_id, text, mode, cause)` adds one steering entry with the sender `maintainer` (per `RST-run-steering.md` RST-FR-GQSE). It is refused with `not_a_work_turn` for a turn that is not `work` or `merge_work`.
     - *Why:* a message to a reviewer could change a verdict, and the Maintainer is no gate.

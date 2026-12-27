@@ -147,6 +147,7 @@ mod tests {
             reason: "SECRET".into(),
             until: Vec::new(),
             outcome: ActionOutcome::Done,
+            result: None,
         };
         let actions: Vec<_> =
             (0..8).map(|at| action(at, if at < 6 { "g1" } else { "g2" })).collect();

@@ -29,7 +29,7 @@ The author has one conversation with the default agent for the full life of a pr
 17. **TPL-FR-ENQO** The agent raises an open topic where the work needs its decision or where the author returns to its subject. The answer then carries `raised_for` with one short reason. The prompt tells the agent not to raise a topic two times for one reason.
 18. **TPL-FR-NCRT** The base prompt describes the topic tag in one short part, for the default agent alone. It tells the agent that a new day is no new topic, that another question is a new topic, that `settles` closes the other topics that the author decided, that a talk that needs no decision has the state `no_decision`, and that the author must not read about labels.
 19. **TPL-FR-HMRZ** Each change of a topic emits `"conversation topics changed"`.
-20. **TPL-FR-POYV** A topic that leaves the state `open` gives its comments to the review of the memory, one time, on the terms of `MEM-agent-memory.md` MEM-FR-DYDB.
+20. **TPL-FR-POYV** A topic that leaves the state `open`, and a topic with no comment for 24 hours, is material of the next dream of the agent (per `DRM-dreaming.md` DRM-FR-YPGU).
 21. **TPL-FR-ZJQX** Each operation logs its outcome and its counts through `LGC-logging.md`. A tag that cannot be read logs one `WARN` record with the kind of the fault. No record holds a title, a wait, an outcome, or a reason.
 22. **TPL-FR-TAVS** Each operation refuses with `no_project_open` when no project is open, and logs the refusal.
 

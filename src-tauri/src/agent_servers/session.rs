@@ -211,7 +211,8 @@ mod tests {
     use crate::agent_servers::fake_desk::{discussion, from_agent, from_author, turn};
 
     // APS-FR-DECV, AGS-FR-PDUM: the first prompt to a discussion that existed before tells
-    // its own comment alone. What comes in later is told.
+    // no comment from before its own. What comes in after it is told, also where it is there
+    // already, and so is what comes in before a later prompt of the same session.
     #[test]
     fn a_session_gets_no_comment_from_before_it() {
         let old = [from_author("a1", "Before"), from_agent("a2", "Yes")];
@@ -233,10 +234,11 @@ mod tests {
             comment_id: id.into(),
             turns: Ok(vec!["t1".into()]),
         };
-        let told = session.posted(&posted(with(&[prompt.clone()]), "c1"));
-        assert_eq!(ids(&told), ["c1"]);
+        let quick = from_agent("b0", "I look.");
+        let told = session.posted(&posted(with(&[prompt.clone(), quick.clone()]), "c1"));
+        assert_eq!(ids(&told), ["c1", "b0"]);
         // Another client writes before the second prompt of this session.
-        let later = [prompt, from_agent("b1", "One waits."), from_author("c2", "Go on")];
+        let later = [prompt, quick, from_agent("b1", "One waits."), from_author("c2", "Go on")];
         assert_eq!(ids(&session.posted(&posted(with(&later), "c2"))), ["b1", "c2"]);
     }
 

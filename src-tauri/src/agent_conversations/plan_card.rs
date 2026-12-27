@@ -149,6 +149,18 @@ pub(crate) fn agent_turn_runs_on<R: tauri::Runtime>(
     })
 }
 
+/// FIN-FR-QNVK: whether a turn of any agent runs in the discussion.
+pub(crate) fn turn_runs_in<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    discussion_id: &str,
+) -> bool {
+    let Some(turns) = app.try_project_store::<TurnRegistry>() else { return false };
+    let running = turns.in_flight(None);
+    running.iter().any(|turn| {
+        turn.state == AgentTurnState::Running && turn.origin.discussion_id == discussion_id
+    })
+}
+
 /// CVL-FR-SUIZ: a turn that failed or was cancelled after a later call changed
 /// its card leaves the changes on the card. The record carries the counts and
 /// no row text.

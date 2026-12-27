@@ -171,6 +171,8 @@ pub struct Needs {
     pub change_keys: HashSet<String>,
     /// PPT-FR-IOEE: the Type of each `create_issue` row.
     pub create_types: HashMap<String, Option<String>>,
+    /// PPT-FR-XVUJ: the key of the first new change of each parent row.
+    pub first_changes: HashMap<String, String>,
 }
 
 /// What the rows before a row hold: the keys of the `create_issue` rows, which
@@ -274,7 +276,7 @@ pub fn check_shape_for(rows: &[PlanRowArg], flow: bool) -> Result<(Needs, Refuse
     let mut refused = Refused::new();
     let mut earlier = Earlier { flow, ..Earlier::default() };
     for row in rows {
-        note_facts(&row.key, &row.op, row.type_name.as_deref(), &mut needs);
+        changes::note_row(&row.facts(), &mut needs);
     }
     for (index, row) in rows.iter().enumerate() {
         let at = index + 1;
@@ -284,11 +286,6 @@ pub fn check_shape_for(rows: &[PlanRowArg], flow: bool) -> Result<(Needs, Refuse
         note_earlier(row, &mut earlier);
     }
     Ok((needs, refused))
-}
-
-/// What a row of the proposal says about the rows that name it.
-pub fn note_facts(key: &str, op: &str, issue_type: Option<&str>, needs: &mut Needs) {
-    changes::note_row(key, op, issue_type, &mut needs.change_keys, &mut needs.create_types);
 }
 
 /// The keys that a row makes available to the rows after it.

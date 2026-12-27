@@ -420,6 +420,7 @@ pub(super) fn finish<R: tauri::Runtime>(
             .factory_target()
             .is_some_and(|(s, _)| s == comments::FactorySurface::Reconcile);
         crate::factory::reconcile::on_turn_ended(app, &turn.id, turn.state, reconcile);
+        crate::factory::intake::turns::on_turn_ended(app, &turn);
         // MNT-FR-DSGE: the end of an event turn lets the next one start.
         let trigger = turn.trigger_comment_id.as_deref();
         let failure = turn.failure.as_deref();

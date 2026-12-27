@@ -3,7 +3,7 @@
 //! new change, a change to a change request that has no task yet, and the drop
 //! of one. Every function here is pure.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use rig::tool::ToolErrorKind;
 use serde_json::json;
@@ -56,11 +56,19 @@ fn bad_order(at: usize) -> PlanRefusal {
     )
 }
 
-/// PPT-FR-WFCQ: the row that a new change names makes no feature.
-fn not_a_feature_row(at: usize) -> PlanRefusal {
+/// PPT-FR-XVUJ: a second change row of a defect, or one with an order.
+fn one_for_a_defect(at: usize) -> PlanRefusal {
+    invalid(
+        "one_change_for_a_defect",
+        format!("Row {at}: a new defect takes one `new_change` row, with no `after`. Put all of the fix in that one change. Propose the order of the defect with a queue change after the author accepted it."),
+    )
+}
+
+/// PPT-FR-WFCQ: the row that a new change names makes no feature and no defect.
+fn not_a_package_row(at: usize) -> PlanRefusal {
     invalid(
         "bad_parent_row",
-        format!("`parent_row` of row {at} must name an earlier `create_issue` row whose Type is a feature."),
+        format!("`parent_row` of row {at} must name an earlier `create_issue` row whose Type is a feature or a defect."),
     )
 }
 
@@ -131,8 +139,16 @@ fn new_change(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<NewDraftFiel
     let parent_row = given(&row.parent_row).map(str::to_string);
     if let Some(key) = &parent_row {
         let made = basis.create_types.get(key).map(|name| kind_of(basis, name.as_deref()));
-        if made != Some(Some(IssueKind::Feature)) {
-            return Err(not_a_feature_row(at));
+        match made.flatten() {
+            Some(IssueKind::Feature) => {}
+            Some(IssueKind::Defect) => {
+                let first = basis.first_changes.get(key).map(String::as_str);
+                let ordered = row.after.as_ref().is_some_and(|a| !a.is_empty());
+                if ordered || first != Some(row.key.trim()) {
+                    return Err(one_for_a_defect(at));
+                }
+            }
+            _ => return Err(not_a_package_row(at)),
         }
     }
     let item = match &row.parent_issue {
@@ -301,21 +317,29 @@ fn kind_of(basis: &Basis, issue_type: Option<&str>) -> Option<IssueKind> {
     }
 }
 
+/// What a row says to the other rows of its proposal.
+pub struct RowFacts<'a> {
+    pub key: &'a str,
+    pub op: &'a str,
+    pub issue_type: Option<&'a str>,
+    /// The row that a new change names as its item.
+    pub parent_row: Option<&'a str>,
+}
+
 /// What the rows of a proposal say about each other: the keys of the new and
-/// the changed change rows, which `after` can name, and the Type of each
-/// `create_issue` row, which tells whether it is a feature.
-pub fn note_row(
-    key: &str,
-    op: &str,
-    issue_type: Option<&str>,
-    keys: &mut HashSet<String>,
-    types: &mut HashMap<String, Option<String>>,
-) {
-    if matches!(op, OP_DRAFT | OP_MODIFY_CHANGE) {
-        keys.insert(key.trim().to_string());
+/// the changed change rows, which `after` can name, the Type of each
+/// `create_issue` row, which tells what it makes, and the first new change of
+/// each one.
+pub fn note_row(row: &RowFacts<'_>, needs: &mut Needs) {
+    let key = row.key.trim().to_string();
+    if matches!(row.op, OP_DRAFT | OP_MODIFY_CHANGE) {
+        needs.change_keys.insert(key.clone());
     }
-    if op == OP_CREATE {
-        types.insert(key.trim().to_string(), issue_type.map(|t| t.trim().to_string()));
+    if let (OP_DRAFT, Some(parent)) = (row.op, row.parent_row) {
+        needs.first_changes.entry(parent.trim().to_string()).or_insert_with(|| key.clone());
+    }
+    if row.op == OP_CREATE {
+        needs.create_types.insert(key, row.issue_type.map(|t| t.trim().to_string()));
     }
 }
 

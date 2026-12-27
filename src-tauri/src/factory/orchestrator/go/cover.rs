@@ -24,7 +24,9 @@ use super::super::ops_create_tasks::ordered;
 use super::super::plan::Plan;
 use super::super::snapshot::{view_of, Snapshot};
 use super::super::store::{Approval, UnpublishedChangeRequest};
-use super::model::{Creates, GoScope, LeftOut, LeftOutReason, Seen, WaitKind, WaitOn, Waits};
+use super::model::{
+    Creates, GoScope, LeftOut, LeftOutReason, PackageKind, Seen, WaitKind, WaitOn, Waits,
+};
 use super::package::{self, Package};
 
 /// What a Go covers now.
@@ -261,11 +263,16 @@ impl<'a> Work<'a> {
     /// MPR-FR-SDHR: the rows of a package. A row that is accepted already
     /// stands for the item or the draft that it made.
     fn add_package(&mut self, package: &Package, order: &[ChangeRequestOrder]) {
-        let feature_row = package.feature();
+        let feature_row = package.head();
         let made = crate::map_plan::made_item(&package.proposal, &feature_row.key)
             .filter(|id| self.snapshot.plan.item(id).is_some());
         let feature_at = made.clone().unwrap_or_else(|| at_row(&feature_row.key));
         self.targets = vec![feature_at.clone()];
+        let kind = match package.makes {
+            PackageKind::Feature => Kind::Feature,
+            PackageKind::Defect => Kind::Defect,
+        };
+        let mut holder = None;
         if made.is_none() {
             if let RowFields::CreateIssue(f) = &feature_row.fields {
                 let parent = match (&f.parent, &f.milestone) {
@@ -274,18 +281,23 @@ impl<'a> Work<'a> {
                     _ => None,
                 }
                 .filter(|id| self.snapshot.plan.item(id).is_some());
-                let item = new_item(&feature_at, Kind::Feature, &f.title, parent.as_deref());
+                holder.clone_from(&parent);
+                let item = new_item(&feature_at, kind, &f.title, parent.as_deref());
                 self.plan.document.items.push(item);
                 self.plan.states.push(state_of(&feature_at, &f.title));
                 self.fingerprints.insert(feature_at.clone(), String::new());
             }
+        }
+        if package.makes == PackageKind::Defect {
+            self.add_defect(package, made, &feature_at, holder);
+            return;
         }
         self.features.push(Unit {
             id: feature_row.key.clone(),
             at: feature_at.clone(),
             fingerprint: match &made {
                 Some(id) => self.fingerprint(id),
-                None => package.feature_fingerprint(),
+                None => package.head_fingerprint(),
             },
             feature: None,
             creates: None,
@@ -351,6 +363,48 @@ impl<'a> Work<'a> {
                 }),
             });
         }
+    }
+
+    /// FOR-FR-DITV: the one line of a package of a defect: the defect at `at` in
+    /// the copy of the plan, with its change request. `holder` is the item above
+    /// a defect that is not made yet.
+    fn add_defect(
+        &mut self,
+        package: &Package,
+        made: Option<String>,
+        at: &str,
+        holder: Option<String>,
+    ) {
+        let waits = package.changes().any(|row| row.state != RowState::Accepted);
+        let fingerprint = match &made {
+            Some(id) if !waits => self.fingerprint(id),
+            _ => package.head_fingerprint(),
+        };
+        // The defect is there and its change request is not, so the copy of the
+        // plan gives it one.
+        if waits && made.is_some() {
+            self.plan.states.retain(|s| s.item_id != at);
+            self.plan.states.push(state_of(at, package.head().title()));
+        }
+        // Nothing of a feature that is not approved starts, so the Go names it.
+        let feature = match (&made, holder) {
+            (Some(id), _) => self.feature_of(id),
+            (None, Some(above)) => match self.snapshot.plan.item(&above).map(|i| i.kind) {
+                Some(Kind::Feature) => Some(above),
+                _ => self.feature_of(&above),
+            },
+            (None, None) => None,
+        };
+        if let Some(feature) = &feature {
+            self.add_feature(feature);
+        }
+        self.units.push(Unit {
+            id: package.head_row.clone(),
+            at: at.to_string(),
+            fingerprint,
+            feature,
+            creates: None,
+        });
     }
 
     /// FOR-FR-VGKX, FOR-FR-WKUE: what `id` of an order names outside the package:

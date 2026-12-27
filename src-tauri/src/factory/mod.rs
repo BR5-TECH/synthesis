@@ -9,7 +9,8 @@
 //! [`hld::FactoryFacts`]. The Factory discussions (`FDS-factory-discussions.md`)
 //! are in [`discussions`], Reconcile (`RCN-reconcile.md`) in [`reconcile`], and
 //! the task coverage check (`TCV-task-coverage.md`) in [`coverage`]. The brief
-//! (`FBR-factory-brief.md`) is in [`brief`].
+//! (`FBR-factory-brief.md`) is in [`brief`], and the way in for work from
+//! outside (`FIN-factory-intake.md`) in [`intake`].
 
 pub mod brief;
 pub mod commands;
@@ -22,6 +23,7 @@ pub mod error;
 pub mod hld;
 pub mod hld_text;
 pub mod inbox;
+pub mod intake;
 pub mod maintainer;
 pub mod merge_rule;
 pub mod orchestrator;

@@ -216,6 +216,8 @@ pub fn on_project_opened<R: Runtime>(app: &AppHandle<R>) {
     }
     // FDS-FR-ZIGT.
     crate::factory::discussions::on_project_opened(app);
+    // FIN-FR-DIMN.
+    crate::factory::intake::turns::on_project_opened(app);
     schedule(app);
 }
 

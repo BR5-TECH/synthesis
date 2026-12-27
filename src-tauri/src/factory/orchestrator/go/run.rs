@@ -31,7 +31,7 @@ use super::super::start::start_factory_runs_impl;
 use super::super::store::UnpublishedChangeRequest;
 use super::super::store::{go_lock_for, home, update, FactoryHome};
 use super::cover::{cover, draft_fingerprint};
-use super::model::{Creates, Go, GoAnswer, GoError, GoRecord, GoStep, Made, Seen};
+use super::model::{Creates, Go, GoAnswer, GoError, GoRecord, GoStep, Made, PackageKind, Seen};
 use super::package::{self, from_map};
 use super::preview::level_targets;
 
@@ -109,7 +109,9 @@ impl<R: Runtime> Action<'_, R> {
             let row =
                 package.row(&key).cloned().ok_or_else(|| plain(FactoryError::unknown_item()))?;
             let milestone = matches!(row.fields, RowFields::CreateMilestone(_));
-            if !milestone && self.saw(&key).is_none() {
+            // FOR-FR-DITV: the change request of a defect has no line of its own.
+            let of_defect = package.makes == PackageKind::Defect;
+            if !milestone && !of_defect && self.saw(&key).is_none() {
                 continue;
             }
             let own = edits.iter().find(|e| e.row_key == key).map(|e| &e.edits);
@@ -133,6 +135,9 @@ impl<R: Runtime> Action<'_, R> {
             }
             if !milestone && self.made(&key).is_none() {
                 self.keep_made(&after, &done).map_err(about(&key))?;
+                if of_defect && key != row_key {
+                    self.keep_linked(row_key).map_err(about(&key))?;
+                }
             }
         }
         Ok(())
@@ -160,8 +165,27 @@ impl<R: Runtime> Action<'_, R> {
         self.store()
     }
 
-    /// The feature of a package scope, once it exists.
-    fn made_feature(&self) -> Option<String> {
+    /// FOR-FR-GNME: the defect of a package has its change request now, which is
+    /// a part of its fingerprint. The author saw both.
+    fn keep_linked(&mut self, row_key: &str) -> Result<(), FactoryError> {
+        let snapshot = self.snapshot()?;
+        let Some(made) = self.record.made.iter_mut().find(|m| m.row_key == row_key) else {
+            return Err(FactoryError::unknown_item());
+        };
+        // MPR-FR-FKSW: a draft that was not linked leaves the defect with none.
+        let linked = snapshot.view.item(&made.id).is_some_and(|i| i.change_request.is_some());
+        if !linked {
+            return Err(FactoryError::new(
+                crate::factory::error::ERR_NO_CHANGE_REQUEST,
+                "The change request was not linked to the defect.",
+            ));
+        }
+        made.fingerprint = snapshot.fingerprints.get(&made.id).cloned().unwrap_or_default();
+        self.store()
+    }
+
+    /// The feature or the defect of a package scope, once it exists.
+    fn made_head(&self) -> Option<String> {
         let (_, _, row_key, _) = package::parts(&self.go.scope)?;
         self.made(row_key).map(|m| m.id.clone())
     }
@@ -302,7 +326,7 @@ impl<R: Runtime> Action<'_, R> {
         let Some(rule) = self.go.merge_rule else { return Ok(()) };
         let feature = match &self.go.scope {
             super::model::GoScope::Feature { item_id } => Some(item_id.clone()),
-            _ => self.made_feature(),
+            _ => self.made_head(),
         };
         let Some(feature) = feature else { return Ok(()) };
         let snapshot = self.snapshot().map_err(plain)?;
@@ -351,7 +375,7 @@ impl<R: Runtime> Action<'_, R> {
     /// FOR-FR-FVUV: the level of the scope, last.
     fn set_level(&mut self) -> Result<(), StepError> {
         let snapshot = self.snapshot().map_err(plain)?;
-        let targets = level_targets(&snapshot, &self.go.scope, self.made_feature().as_deref());
+        let targets = level_targets(&snapshot, &self.go.scope, self.made_head().as_deref());
         change_record(&snapshot.root, |record| {
             record.item_autonomy.retain(|m| !targets.contains(&m.item_id));
             let next = |id: String| ItemAutonomy { item_id: id, level: AutonomyLevel::NextGate };
@@ -516,6 +540,16 @@ fn check_seen<R: Runtime>(
     orphan.or(headless).map_or(Ok(()), |found| Err(waits_for_left_out(&found.id)))
 }
 
+/// FOR-FR-RJSG: whether the scope is one feature, which can have a merge rule.
+fn takes_merge_rule<R: Runtime>(
+    app: &AppHandle<R>,
+    snapshot: &Snapshot,
+    scope: &super::model::GoScope,
+) -> Result<bool, FactoryError> {
+    Ok(matches!(scope, super::model::GoScope::Feature { .. })
+        || package::made_by(app, snapshot, scope)? == Some(PackageKind::Feature))
+}
+
 /// FOR-FR-MPXG: `go_factory(scope, plan_revision, seen, order, hold,
 /// merge_rule)`. `answered` says that the agent answers this decision.
 pub fn go_impl<R: Runtime>(
@@ -546,13 +580,7 @@ pub fn go_impl<R: Runtime>(
             Some(same) => same.clone(),
             None => {
                 snapshot.plan.require_revision(&go.plan_revision)?;
-                if go.merge_rule.is_some()
-                    && !matches!(
-                        go.scope,
-                        super::model::GoScope::Feature { .. }
-                            | super::model::GoScope::Package { .. }
-                    )
-                {
+                if go.merge_rule.is_some() && !takes_merge_rule(app, &snapshot, &go.scope)? {
                     return Err(FactoryError::new(
                         ERR_NOT_A_FEATURE,
                         "Only a feature has a merge rule of its own.",

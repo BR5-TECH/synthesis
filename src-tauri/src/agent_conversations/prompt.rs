@@ -46,12 +46,13 @@ impl OriginKind {
                 comments::FactorySlot::Planning => "factory-planning",
                 comments::FactorySlot::Reconcile => "factory-reconcile",
             },
+            OriginKind::FactoryIntake => "factory-intake",
         }
     }
 }
 
 /// Every surface that has a skill (DSL-FR-LQTT).
-pub const SURFACES: [&str; 11] = [
+pub const SURFACES: [&str; 12] = [
     "comment",
     "artifact",
     "draft",
@@ -63,6 +64,7 @@ pub const SURFACES: [&str; 11] = [
     "factory-floor",
     "factory-planning",
     "factory-reconcile",
+    "factory-intake",
 ];
 
 /// The text of a skill as a part of the section "This discussion": its headings

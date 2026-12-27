@@ -1,10 +1,10 @@
 //! External agent connections (`EXA-external-agent-connections.md`).
 //!
 //! An agent outside the application, such as Claude Code in a terminal of the
-//! author, reaches the tools and the skills of one project through the MCP
-//! server of the application. The author creates the connection and can remove
-//! it. The agent has the limits of each agent of the application: it reads, it
-//! proposes, and it can pause new runs.
+//! author, brings work into one project through the MCP server of the
+//! application (`FIN-factory-intake.md`). The author creates the connection and
+//! can remove it. The agent sends requests, passes on answers, and reads the
+//! state. It has no other tool of the application.
 
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -15,8 +15,6 @@ use crate::logging::{self, Domain, LogSink, BUFFER};
 pub mod commands;
 pub mod connections;
 pub mod grant;
-pub mod proposal_states;
-pub mod tool_set;
 
 #[cfg(test)]
 mod tests;
@@ -41,19 +39,6 @@ pub fn participant(connection_id: &str, name: &str) -> Participant {
 /// operation starts a turn.
 pub fn is_external(participant: &Participant) -> bool {
     matches!(participant, Participant::Agent { agent_id, .. } if agent_id.starts_with(AGENT_ID_PREFIX))
-}
-
-/// FDS-FR-FZIK: the names of the external agents of the open project.
-pub fn connection_names<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
-    use crate::project::OpenProject as _;
-    let (Some(project), Some(store)) =
-        (app.open_project_state(), app.try_state::<GlobalSettingsStore>())
-    else {
-        return Vec::new();
-    };
-    let id = project.slot_key();
-    let saved = store.load_external_connections().unwrap_or_default();
-    saved.connections.iter().filter(|c| c.project_id == id).map(|c| c.name.clone()).collect()
 }
 
 /// EXA-FR-GSGW, EXA-FR-DRNT: tell the MCP server which port to use and how to

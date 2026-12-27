@@ -16,16 +16,16 @@ use super::cover::{cover, of_release};
 use super::model::{GoPreview, GoScope};
 use super::package;
 
-/// FOR-FR-FVUV: the plan items that take the level of a Go. The feature of a
-/// package has no plan item before the Go makes it.
+/// FOR-FR-FVUV: the plan items that take the level of a Go. The feature or
+/// the defect of a package has no plan item before the Go makes it.
 pub fn level_targets(
     snapshot: &Snapshot,
     scope: &GoScope,
-    made_feature: Option<&str>,
+    made: Option<&str>,
 ) -> Vec<String> {
     let plan = &snapshot.plan;
     match scope {
-        GoScope::Package { .. } => made_feature.map(str::to_string).into_iter().collect(),
+        GoScope::Package { .. } => made.map(str::to_string).into_iter().collect(),
         GoScope::Feature { item_id } | GoScope::Milestone { item_id } => vec![item_id.clone()],
         GoScope::Release { name } => {
             let mut out = of_release(plan, name, Kind::Milestone);
@@ -74,6 +74,7 @@ pub fn preview<R: Runtime>(
     Ok(GoPreview {
         scope: scope.stored(),
         plan_revision: snapshot.plan.revision.clone(),
+        makes: package::made_by(app, snapshot, scope)?,
         seen: found.seen,
         approves: found.approves,
         creates: found.creates,

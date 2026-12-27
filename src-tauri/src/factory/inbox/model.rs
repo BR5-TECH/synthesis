@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::factory::brief::model::FocusProposal;
 use crate::factory::merge_rule::model::MergeState;
-use crate::factory::orchestrator::go::model::GoScope;
+use crate::factory::orchestrator::go::model::{GoScope, PackageKind};
 use crate::factory::orchestrator::model::{FactoryItem, FactoryPause, QueueProposal};
 use crate::factory::orchestrator::status::RunFact;
 use crate::factory::orchestrator::store::{StateFile, UnpublishedChangeRequest};
@@ -26,6 +26,7 @@ pub enum InboxKind {
     RunQuestion,
     FailedRun,
     CostGate,
+    RequestQuestion,
     Go,
     HldHunk,
     QueueProposal,
@@ -36,10 +37,11 @@ pub enum InboxKind {
 
 impl InboxKind {
     /// Each kind, in the order of DIB-FR-WQQN.
-    pub const ALL: [InboxKind; 9] = [
+    pub const ALL: [InboxKind; 10] = [
         Self::RunQuestion,
         Self::FailedRun,
         Self::CostGate,
+        Self::RequestQuestion,
         Self::Go,
         Self::HldHunk,
         Self::QueueProposal,
@@ -53,6 +55,7 @@ impl InboxKind {
             Self::RunQuestion => "run_question",
             Self::FailedRun => "failed_run",
             Self::CostGate => "cost_gate",
+            Self::RequestQuestion => "request_question",
             Self::Go => "go",
             Self::HldHunk => "hld_hunk",
             Self::QueueProposal => "queue_proposal",
@@ -66,7 +69,8 @@ impl InboxKind {
     pub fn group(self) -> InboxGroup {
         match self {
             Self::RunQuestion | Self::FailedRun | Self::CostGate => InboxGroup::BlocksWork,
-            Self::Go
+            Self::RequestQuestion
+            | Self::Go
             | Self::HldHunk
             | Self::QueueProposal
             | Self::FocusProposal
@@ -96,6 +100,18 @@ pub struct GoEntry {
     pub starts: Vec<String>,
     /// The count of the change requests with no task.
     pub without_task: usize,
+    /// DIB-FR-LREH: what a package makes. `None` for work of the plan.
+    pub makes: Option<PackageKind>,
+}
+
+/// DIB-FR-HYGC: the request that a request question item is about.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RequestEntry {
+    pub id: String,
+    pub discussion_id: String,
+    /// The count of the questions that wait.
+    pub questions: usize,
 }
 
 /// DIB-FR-ZAAZ: the recommended answer.
@@ -136,6 +152,11 @@ pub struct InboxItem {
     pub feature_ids: Vec<String>,
     pub run_id: Option<String>,
     pub proposal_ref: Option<ProposalRef>,
+    /// DIB-FR-HYGC, DIB-FR-LREH: the name of the source of a request.
+    pub from: Option<String>,
+    /// DIB-FR-HYGC: on a request question item alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request: Option<RequestEntry>,
     pub asked_by: Option<String>,
     pub waiting_count: usize,
     /// DIB-FR-VRDP: RFC 3339 UTC while the agent of a run question waits for
@@ -176,6 +197,7 @@ pub struct PackageFact {
     pub feature_ids: Vec<String>,
     /// The count of its change requests with no task.
     pub changes: usize,
+    pub makes: Option<PackageKind>,
 }
 
 /// DIB-FR-OSKZ, DIB-FR-UJNE: a plan proposal of `MPR-map-plan-proposals.md`
@@ -188,6 +210,8 @@ pub struct PlanProposalFact {
     pub packages: Vec<PackageFact>,
     /// The title of the first waiting row outside each package, where one is.
     pub loose: Option<String>,
+    /// DIB-FR-LREH: the name of the source of the request that it answers.
+    pub from: Option<String>,
 }
 
 /// DIB-FR-EIXK: a proposal to an HLD file that holds hunks that wait.
@@ -237,6 +261,11 @@ pub struct InboxInputs<'a> {
 pub fn derive(inputs: &InboxInputs<'_>) -> Vec<InboxItem> {
     let live = HashMap::new();
     let entries = HashMap::new();
-    let sources = AdapterInputs { base: inputs, live_questions: &live, run_entries: &entries };
+    let sources = AdapterInputs {
+        base: inputs,
+        live_questions: &live,
+        run_entries: &entries,
+        waiting_requests: &[],
+    };
     assemble(&sources, &Reads::default()).items
 }

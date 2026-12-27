@@ -149,19 +149,16 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     // CVL-FR-HDQY: a turn on an OpenSpec change has `propose_new_openspec_change`
     // in place of `propose_new_change`.
     let change = target.origin.is_change();
+    // FDS-FR-OLLE: a turn on a request from outside causes no write.
+    let intake = target.origin.factory_target().is_some_and(|(s, _)| s == FactorySurface::Intake);
     let draft_tool = "propose_new_change";
-    for name in [
-        "read_file",
-        "read_hld_feature",
-        "list_hld_features",
-        "list_specifications",
-        "create_document",
-    ] {
+    for name in ["read_file", "read_hld_feature", "list_hld_features", "list_specifications"] {
         assert!(names.iter().any(|n| n == name), "{what}: {name} is missing from {names:?}");
     }
+    assert_eq!(names.iter().any(|n| n == "create_document"), !intake, "{what}: {names:?}");
     assert_eq!(
         names.iter().any(|n| n == draft_tool),
-        !change,
+        !change && !intake,
         "{what}: {draft_tool} is offered or withheld against the target: {names:?}",
     );
     assert_eq!(
@@ -186,13 +183,11 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     if target.factory {
         tail.push("read_file");
     }
-    tail.extend([
-        "read_hld_feature",
-        "list_hld_features",
-        "list_specifications",
-        "create_document",
-    ]);
-    if !change {
+    tail.extend(["read_hld_feature", "list_hld_features", "list_specifications"]);
+    if !intake {
+        tail.push("create_document");
+    }
+    if !change && !intake {
         tail.push(draft_tool);
     }
     // MRT-FR-YTMG, DLG-FR-DJSK: after the set, the tool that reads an earlier

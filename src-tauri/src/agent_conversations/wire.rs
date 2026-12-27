@@ -68,6 +68,9 @@ pub enum OriginKind {
     /// AGC-FR-05, CVL-FR-HIBK: a discussion of a Factory surface, with the
     /// role slot of its surface (FDS-FR-LRPH). It has no fragment.
     FactoryDiscussion(comments::FactorySlot),
+    /// A request from outside (`FIN-factory-intake.md`), which has a surface
+    /// skill of its own.
+    FactoryIntake,
 }
 
 impl ConversationOrigin {
@@ -98,7 +101,10 @@ impl ConversationOrigin {
             (DiscussionTarget::Document { .. }, true) => OriginKind::DocumentComment,
             (DiscussionTarget::Document { .. }, false) => OriginKind::DocumentDiscussion,
             (DiscussionTarget::Factory { surface, .. }, _) => {
-                OriginKind::FactoryDiscussion(surface.slot())
+                match surface {
+                    comments::FactorySurface::Intake => OriginKind::FactoryIntake,
+                    other => OriginKind::FactoryDiscussion(other.slot()),
+                }
             }
         }
     }
@@ -265,7 +271,7 @@ impl OriginKind {
             OriginKind::ChangeDiscussion => "change_discussion",
             OriginKind::DocumentComment => "document_comment",
             OriginKind::DocumentDiscussion => "document_discussion",
-            OriginKind::FactoryDiscussion(_) => "factory_discussion",
+            OriginKind::FactoryDiscussion(_) | OriginKind::FactoryIntake => "factory_discussion",
         }
     }
 }
@@ -606,7 +612,9 @@ fn input_tags_of(kind: OriginKind) -> &'static [&'static str] {
         OriginKind::MapDiscussion => &MAP_INPUT_TAGS,
         OriginKind::ChangeComment | OriginKind::ChangeDiscussion => &CHANGE_INPUT_TAGS,
         OriginKind::DocumentComment | OriginKind::DocumentDiscussion => &DOCUMENT_INPUT_TAGS,
-        OriginKind::FactoryDiscussion(_) => &super::factory_context::FACTORY_INPUT_TAGS,
+        OriginKind::FactoryDiscussion(_) | OriginKind::FactoryIntake => {
+            &super::factory_context::FACTORY_INPUT_TAGS
+        }
         _ => &INPUT_TAGS,
     }
 }

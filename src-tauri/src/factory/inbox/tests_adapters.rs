@@ -12,6 +12,8 @@ use super::assemble::{assemble, assemble_with, Assembled, Reads};
 use super::model::{InboxGroup, InboxInputs, InboxKind};
 use super::ops::{emit_if_changed, list_impl, ADAPTER_FAILED, ADAPTER_MS_PREFIX};
 use super::tests::Fx;
+use crate::factory::intake::model::WaitingRequest;
+use crate::factory::orchestrator::go::model::PackageKind;
 use crate::factory::orchestrator::model::{ApprovalState, FactoryPause, ItemStatus, PauseReason};
 use crate::factory::orchestrator::status::RunFact;
 use crate::factory::orchestrator::store::TaskRecord;
@@ -29,7 +31,12 @@ impl Fx {
         let inputs = self.inputs();
         let entries = HashMap::new();
         assemble(
-            &AdapterInputs { base: &inputs, live_questions: live, run_entries: &entries },
+            &AdapterInputs {
+                base: &inputs,
+                live_questions: live,
+                run_entries: &entries,
+                waiting_requests: &[],
+            },
             reads,
         )
     }
@@ -60,7 +67,7 @@ fn live(run_id: &str, until: Option<&str>) -> HashMap<String, LiveQuestion> {
     HashMap::from([(run_id.to_string(), LiveQuestion { live_until: until.map(str::to_string) })])
 }
 
-// DIB-FR-YAIQ, DIB-FR-BWMG: the registry holds the nine adapters of the
+// DIB-FR-YAIQ, DIB-FR-BWMG: the registry holds the ten adapters of the
 // spec, and each kind has exactly one adapter.
 #[test]
 fn each_kind_has_exactly_one_adapter() {
@@ -71,6 +78,7 @@ fn each_kind_has_exactly_one_adapter() {
             "run_questions",
             "failed_runs",
             "cost_gate",
+            "intake",
             "approvals",
             "hld",
             "queue_proposals",
@@ -114,7 +122,12 @@ fn the_core_gives_ids_groups_and_order() {
     }];
     let none = HashMap::new();
     let no_entries = HashMap::new();
-    let sources = AdapterInputs { base: &inputs, live_questions: &none, run_entries: &no_entries };
+    let sources = AdapterInputs {
+        base: &inputs,
+        live_questions: &none,
+        run_entries: &no_entries,
+        waiting_requests: &[],
+    };
     let out = assemble_with(&registry, &sources, &Reads::default());
     let shape: Vec<(&str, InboxKind, InboxGroup)> =
         out.items.iter().map(|i| (i.id.as_str(), i.kind, i.group)).collect();
@@ -128,6 +141,47 @@ fn the_core_gives_ids_groups_and_order() {
     );
     assert_eq!(out.reports.len(), 1);
     assert_eq!((out.reports[0].name, out.reports[0].fault), ("rogue", None));
+}
+
+// DIB-FR-HYGC, DIB-FR-LREH, DIB-FR-JBAS, DIB-FR-WQQN, DIB-FR-DWWK: a request whose
+// questions wait is an item before each go, with its source and with no
+// recommendation. The package that answers a request names its source, and says
+// what it makes.
+#[test]
+fn a_request_from_outside_asks_and_its_package_names_the_source() {
+    let mut fx = Fx::new();
+    let mut answer = super::tests::proposal("p9", &["Alerts"], None);
+    answer.from = Some("claude".into());
+    answer.packages[0].makes = Some(PackageKind::Defect);
+    fx.proposals = vec![answer];
+    let inputs = fx.inputs();
+    let waiting = [WaitingRequest {
+        id: "q1".into(),
+        title: "Fix the alerts".into(),
+        from: "claude".into(),
+        discussion_id: "d1".into(),
+        questions: 2,
+        asked_at: "2026-01-02T00:00:00Z".into(),
+    }];
+    let sources = AdapterInputs {
+        base: &inputs,
+        live_questions: &HashMap::new(),
+        run_entries: &HashMap::new(),
+        waiting_requests: &waiting,
+    };
+    let items = assemble(&sources, &Reads::default()).items;
+    let at = items.iter().position(|i| i.id == "request_question:q1").expect("the request");
+    let asks = serde_json::to_value(&items[at]).unwrap();
+    assert_eq!((&asks["group"], &asks["title"]), (&"approvals".into(), &"Fix the alerts".into()));
+    assert_eq!((&asks["from"], &asks["since"]), (&"claude".into(), &waiting[0].asked_at.clone().into()));
+    let request = serde_json::json!({ "id": "q1", "discussionId": "d1", "questions": 2 });
+    assert_eq!(asks["request"], request);
+    assert!(items[at].recommendation.is_none());
+    let package = items.iter().position(|i| i.id.starts_with("go:package:p9")).expect("the go");
+    let first_go = items.iter().position(|i| i.kind == InboxKind::Go).unwrap();
+    assert!(at < first_go);
+    let go = serde_json::to_value(&items[package]).unwrap();
+    assert_eq!((&go["from"], &go["go"]["makes"]), (&"claude".into(), &"defect".into()));
 }
 
 // DIB-FR-VUWC: an adapter whose source did not read contributes no item, and
@@ -391,16 +445,16 @@ fn an_unreadable_source_logs_one_warning_and_the_list_still_answers() {
 fn the_plan_proposals_read_tells_a_fault_from_an_empty_source() {
     let h = crate::delivery::github::tests::fake::Harness::new();
     let root = h.root();
-    assert_eq!(super::reads::proposals_in(&root), Ok(Vec::new()));
+    assert_eq!(super::reads::proposals_in(&root, None), Ok(Vec::new()));
     let dir = crate::comments::map_proposals_dir(&root).unwrap();
     let rel = dir.strip_prefix(root.path()).unwrap().to_string_lossy().into_owned();
     h.make_dir(&rel);
     h.write(&format!("{rel}/bad.json"), "{");
-    assert_eq!(super::reads::proposals_in(&root), Ok(Vec::new()));
+    assert_eq!(super::reads::proposals_in(&root, None), Ok(Vec::new()));
     let h = crate::delivery::github::tests::fake::Harness::new();
     let root = h.root();
     let dir = crate::comments::map_proposals_dir(&root).unwrap();
     let rel = dir.strip_prefix(root.path()).unwrap().to_string_lossy().into_owned();
     h.write(&rel, "not a folder");
-    assert_eq!(super::reads::proposals_in(&root), Err("not_a_directory"));
+    assert_eq!(super::reads::proposals_in(&root, None), Err("not_a_directory"));
 }

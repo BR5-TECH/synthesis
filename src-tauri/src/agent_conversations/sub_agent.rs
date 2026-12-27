@@ -23,7 +23,7 @@ const CUT_LINE: &str = "\n[The result was cut at 6000 characters.]";
 pub(super) const SUB_AGENT_TOOLS: [&str; 30] = [
     // MEM-FR-EZGH.
     crate::tools::memory_tools::RECALL,
-    crate::tools::external_discussions::READ_DISCUSSION,
+    crate::tools::read_discussion::READ_DISCUSSION,
     crate::tools::spec_search::NAME,
     crate::tools::file_read::NAME,
     crate::tools::draft_search::NAME,

@@ -184,6 +184,16 @@ pub fn assemble<R: Runtime>(
             // FDS-FR-SOHD.
             out.extend(super::super::reconcile::sees_entries(reader, selection));
         }
+        FactorySurface::Intake => {
+            // FDS-FR-EDZY.
+            let request = subject.and_then(|id| {
+                let (title, text) = super::super::intake::reading::request_text(reader.app, id)?;
+                Some(entry("request", title, Some(id.to_string()), text))
+            });
+            out.extend(request);
+            out.extend(coverage_entry(reader));
+            out.extend(plan_entry(reader, current_release(reader).as_deref()));
+        }
     }
     if surface != FactorySurface::Floor {
         // FDS-FR-MIIP: the brief of the Floor holds the focus already.

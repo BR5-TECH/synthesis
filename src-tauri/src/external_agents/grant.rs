@@ -1,18 +1,18 @@
 //! The connection grant: what the MCP server serves for the token of one
-//! connection (AME-FR-JNOZ, EXA-FR-TXIH, EXA-FR-KDUH, EXA-FR-VFGQ).
+//! connection (AME-FR-JNOZ, EXA-FR-TXIH, EXA-FR-KDUH, EXA-FR-VFGQ,
+//! EXA-FR-UGCT).
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use rig::completion::ToolDefinition;
-use rig::tool::{ToolErrorKind, ToolExecutionError};
+use rig::tool::{DynamicTool, ToolErrorKind, ToolExecutionError};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::connections::{self, ConnectionRecord};
-use super::tool_set::{self, Caller};
-use crate::agent_conversations::OwnedRoots;
-use crate::agent_mcp::skills::{ProjectSkills, SkillSource};
+use crate::agent_mcp::skills::{IntakeSkill, SkillSource};
 use crate::agent_mcp::{AgentCall, AgentTools};
+use crate::factory::intake::model::RequestSource;
 use crate::global_settings::GlobalSettingsStore;
 use crate::logging::LogSink;
 use crate::project::OpenProject as _;
@@ -73,39 +73,23 @@ where
         .with_code(connections::ERR_NO_PROJECT_OPEN)
     }
 
-    /// The roots of the project, while it is open.
-    fn roots(&self) -> Option<OwnedRoots> {
-        let project = self.app.open_project_state()?;
-        let synthesis = project.require_synthesis_root().ok()?;
-        Some(
-            OwnedRoots::new(project.require_root().ok()?, project.require_store().ok()?)
-                .with_synthesis(synthesis),
-        )
+    /// EXA-FR-KDUH: whether the project of the connection is open. A call runs in
+    /// its context.
+    fn is_open(&self) -> bool {
+        self.app.open_project_state().is_some_and(|p| p.require_synthesis_root().is_ok())
     }
-}
 
-/// EXA-FR-VEGB: the file session of one call. It ends with the call.
-struct FileSession<R: Runtime> {
-    app: AppHandle<R>,
-    id: String,
-}
-
-impl<R: Runtime> FileSession<R> {
-    fn open(app: &AppHandle<R>) -> FileSession<R> {
-        let id = format!("external-{}", crate::notes::new_note_id());
-        if let Some(state) = crate::fs::project_fs_state(app) {
-            // A tool that reads a file refuses where its session is not open.
-            let _ = state.open_agent_session(&id);
-        }
-        FileSession { app: app.clone(), id }
-    }
-}
-
-impl<R: Runtime> Drop for FileSession<R> {
-    fn drop(&mut self) {
-        if let Some(state) = crate::fs::project_fs_state(&self.app) {
-            state.close_agent_session(&self.id);
-        }
+    /// EXA-FR-TXIH: each tool of the contract surface, in its order. No other
+    /// tool of the application comes into this list.
+    fn tools(&self) -> Vec<DynamicTool> {
+        let source = RequestSource::ExternalAgent {
+            connection_id: self.record.id.clone(),
+            name: self.record.name.clone(),
+        };
+        let mut tools = crate::tools::intake::tools(&self.app, &source);
+        let brief = crate::tools::factory_tools::ReadFactoryBriefTool::new(self.app.clone());
+        tools.push(crate::agent_conversations::tool_wiring::erase_tool(brief));
+        tools
     }
 }
 
@@ -121,35 +105,18 @@ where
         &self.record.project_id
     }
 
-    /// EXA-FR-TXIH: fixed text, so it is made one time.
     fn definitions(&self) -> Vec<ToolDefinition> {
-        static DEFINITIONS: OnceLock<Vec<ToolDefinition>> = OnceLock::new();
-        if let Some(made) = DEFINITIONS.get() {
-            return made.clone();
-        }
-        let Some(access) = crate::fs::ide_instance(&self.app) else { return Vec::new() };
-        let anywhere = crate::fs::RootFs::new(std::env::temp_dir(), access);
-        DEFINITIONS.get_or_init(|| tool_set::definitions(&self.app, &anywhere)).clone()
+        self.tools().iter().map(DynamicTool::definition).collect()
     }
 
     fn call(&self, name: &str, arguments: Value) -> Option<AgentCall> {
-        if !tool_set::serves(name) {
-            return None;
-        }
+        let tool = self.tools().into_iter().find(|tool| tool.name().as_str() == name)?;
         let tools = ConnectionTools { app: self.app.clone(), record: self.record.clone() };
-        let name = name.to_string();
-        // The call runs in the context of the project, where the roots are read.
+        // The call runs in the context of the project, where the project is read.
         Some(Box::pin(async move {
-            let roots = tools.roots().ok_or_else(|| tools.closed())?;
-            let session = FileSession::open(&tools.app);
-            let caller = Caller {
-                app: &tools.app,
-                roots,
-                author: super::participant(&tools.record.id, &tools.record.name),
-                session: &session.id,
-            };
-            let found = caller.tool(&name, arguments);
-            let (tool, arguments) = found.unwrap_or_else(|| Err(tools.closed()))?;
+            if !tools.is_open() {
+                return Err(tools.closed());
+            }
             tool.execute(arguments).await
         }))
     }
@@ -157,12 +124,12 @@ where
     /// EXA-FR-VFGQ.
     fn instructions(&self) -> Option<String> {
         Some(format!(
-            "These tools work on the project {} in Synthesis. You can read the project, propose changes, and pause new runs. The author decides each proposal in Synthesis, and you cannot approve, start, resume, or merge anything. Propose in a discussion: open one with `open_discussion`, and read what the author decided with `read_discussion`. Load the skill `synthesis-factory` before you change the plan, a change, or the Factory, and before you compare the HLD with the specifications.",
+            "These tools bring work into the Factory of the project {} in Synthesis. When your user wants a feature, a fix, or another change to go through the Factory, send it with `submit_request` and do not build it yourself. Then read it with `read_requests`. Ask your user each question that the planning agent asks, and send the answers with `reply_to_request`: do not answer for your user. When the request waits for the Go, stop. The author gives the Go in Synthesis, and you cannot approve, start, or merge anything. The skill `synthesis-intake` says more.",
             self.project_name()
         ))
     }
 
     fn skills(&self) -> Option<Arc<dyn SkillSource>> {
-        Some(Arc::new(ProjectSkills { app: self.app.clone() }))
+        Some(Arc::new(IntakeSkill))
     }
 }

@@ -1,5 +1,5 @@
-//! The Tauri commands of the Factory discussions (`FDS-factory-discussions.md`)
-//! and of Reconcile (`RCN-reconcile.md`). Each one is a thin shell over its
+//! The Tauri commands of the Factory discussions (`FDS-factory-discussions.md`),
+//! of the intake (`FIN-factory-intake.md`), and of Reconcile (`RCN-reconcile.md`). Each one is a thin shell over its
 //! `_impl` function.
 
 use crate::runtime::AppHandle;
@@ -20,6 +20,16 @@ pub fn open_factory_discussion(
     target: DiscussionTarget,
 ) -> Result<Discussion, FactoryError> {
     open_impl(&app, &BUFFER, &target).map(crate::conversation::pages::served)
+}
+
+/// FIN-FR-GFYT: `"get intake request (request_id)"`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn get_intake_request(
+    app: AppHandle,
+    request_id: String,
+) -> Result<super::intake::model::RequestView, FactoryError> {
+    super::intake::reading::read_impl(&app, &super::intake::turns::LiveTurns, &request_id)
 }
 
 /// RCN-FR-EEIF: `"start reconcile"`.

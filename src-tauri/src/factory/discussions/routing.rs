@@ -71,10 +71,7 @@ pub fn route_comment<R: Runtime>(app: &AppHandle<R>, discussion: &Discussion, co
     if !matches!(comment.author, Participant::Human { .. }) {
         return;
     }
-    // FDS-FR-FZIK: an external agent is addressed by the name of its connection.
-    let mut names = nicknames(app);
-    names.extend(crate::external_agents::connection_names(app));
-    if addresses_agent(&comment.body, &names) {
+    if addresses_agent(&comment.body, &nicknames(app)) {
         return;
     }
     // The outcome is logged by the dispatch.
@@ -84,8 +81,7 @@ pub fn route_comment<R: Runtime>(app: &AppHandle<R>, discussion: &Discussion, co
 /// FDS-FR-IWBN: route the answers to the question set `set_id`, of which
 /// `comment_id` is the last one. They continue with the agents that the author
 /// named in the thread, whom the surface dispatches, and go to the slot where
-/// there are none. Answers that name an external agent are for that agent alone
-/// (FDS-FR-FZIK).
+/// there are none.
 pub fn route_answers<R: Runtime>(
     app: &AppHandle<R>,
     discussion: &Discussion,
@@ -95,15 +91,12 @@ pub fn route_answers<R: Runtime>(
     if discussion.target.factory_owner().is_none() {
         return;
     }
+    crate::factory::intake::note_thread(app, &discussion.target);
     let names = nicknames(app);
     let by_author = |c: &&comments::Comment| matches!(c.author, Participant::Human { .. });
     let mut said = discussion.comments.iter().filter(by_author);
-    let external = crate::external_agents::connection_names(app);
     let answers = format!("{set_id}:");
-    let elsewhere = |c: &comments::Comment| {
-        addresses_agent(&c.body, &names)
-            || (c.id.starts_with(&answers) && addresses_agent(&c.body, &external))
-    };
+    let elsewhere = |c: &comments::Comment| addresses_agent(&c.body, &names);
     // FDS-FR-IWBN: the Dashboard conversation never ends, so an agent that was named
     // in it one time does not take each later answer. A name in the answers counts,
     // and else the agent that asked.

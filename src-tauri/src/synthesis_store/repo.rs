@@ -248,22 +248,28 @@ pub fn git_code(error: &git2::Error) -> String {
 ///
 /// While the author's index holds the ignore file, a write to it would show as
 /// a change, and nothing would ignore the marker. So the ignore file stays as
-/// it is and the marker goes. Else both files are written. The error is a fixed
-/// code.
+/// it is and the marker goes. A marker that the index holds too stays, or comes
+/// back, because without it Git shows a deleted file. Else both files are
+/// written. The error is a fixed code.
 pub fn settle_local_files(
     root: &fsa::RootFs,
     author: &Repository,
     offset: &Path,
     settle: Settle,
 ) -> Result<(), String> {
+    let _alone = fsa::ignore_file_guard();
     let mut index = author.index().map_err(|e| git_code(&e))?;
     index.read(false).map_err(|e| git_code(&e))?;
     if index_holds(&index, &offset.join(IGNORE_FILE)) {
-        if root.exists(MARKER_FILE) {
-            let marker = root.path().join(MARKER_FILE);
-            root.access().delete_path(&marker, false).map_err(|e| e.kind_name().to_string())?;
-        }
-        return Ok(());
+        let tracked = index_holds(&index, &offset.join(MARKER_FILE));
+        return match (tracked, root.exists(MARKER_FILE)) {
+            (true, false) => write_marker(root),
+            (false, true) => {
+                let marker = root.path().join(MARKER_FILE);
+                root.access().delete_path(&marker, false).map_err(|e| e.kind_name().to_string())
+            }
+            _ => Ok(()),
+        };
     }
     match root.read_text(IGNORE_FILE) {
         Ok(text) if text == LOCAL_IGNORE => {}
@@ -277,6 +283,10 @@ pub fn settle_local_files(
     if root.exists(MARKER_FILE) {
         return Ok(());
     }
+    write_marker(root)
+}
+
+fn write_marker(root: &fsa::RootFs) -> Result<(), String> {
     root.write_text_atomic(MARKER_FILE, "branch = \"synthesis\"\n")
         .map_err(|e| e.kind_name().to_string())
 }

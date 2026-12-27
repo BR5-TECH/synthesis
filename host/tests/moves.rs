@@ -273,7 +273,8 @@ async fn a_project_moves_to_a_host_and_back() {
     std::fs::write(Path::new(&path).join("wip.txt"), "mine").unwrap();
     let ended = moved(&laptop, &own, &id, None).await;
     let failure = &ended["failure"];
-    assert_eq!((&failure["code"], &failure["copy"]), (&json!("move_blocked"), &json!(there)));
+    let named = (&failure["code"], &failure["copy"]);
+    assert_eq!(named, (&json!("move_blocked"), &json!(there)), "{ended}");
     assert_eq!(failure["blockers"][0]["kind"], json!("uncommitted"), "{ended}");
     std::fs::remove_file(Path::new(&path).join("wip.txt")).unwrap();
 

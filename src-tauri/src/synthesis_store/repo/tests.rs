@@ -64,6 +64,47 @@ fn a_tracked_ignore_file_is_not_changed_and_leaves_no_marker() {
     assert_eq!(read(&world, MARKER_FILE).as_deref(), Some("branch = \"synthesis\"\n"));
 }
 
+// SBS-FR-QEZD: a marker that the author committed is no change, whether it stands
+// or an earlier version of the application deleted it.
+#[test]
+fn a_tracked_marker_stays_and_comes_back() {
+    let world = World::new();
+    world.write(".synthesis/.gitignore", "/cache/\n");
+    world.write(MARKER_FILE, "branch = \"synthesis\"\n");
+    world.commit_all("both files");
+
+    settle(&world, Settle::Replace);
+    assert!(read(&world, MARKER_FILE).is_some());
+    std::fs::remove_file(world.repo_path.join(MARKER_FILE)).unwrap();
+    settle(&world, Settle::KeepOther);
+
+    assert_eq!(world.repo().statuses(None).unwrap().len(), 0, "Git shows no change");
+}
+
+// SBS-FR-XOXS: the open of a project and the mount of its store write the ignore
+// file at one time, and the marker is hidden in each order. Two threads that start
+// together find a missing lock in some of the rounds.
+#[test]
+fn the_open_and_the_mount_leave_the_marker_hidden_in_each_order() {
+    let world = World::new();
+    let folder = world.repo_path.join(".synthesis");
+    for round in 0..200 {
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                start.wait();
+                world.content.ensure_gitignored(".synthesis").unwrap();
+            });
+            start.wait();
+            settle(&world, Settle::Replace);
+        });
+        let hidden = read(&world, ".synthesis/.gitignore");
+        assert_eq!(hidden.as_deref(), Some(LOCAL_IGNORE), "round {round}");
+    }
+}
+
 // SBS-FR-LXOM: a checkout writes the file before the index names it.
 #[test]
 fn an_ignore_file_with_other_rules_is_replaced_by_a_mount_only() {

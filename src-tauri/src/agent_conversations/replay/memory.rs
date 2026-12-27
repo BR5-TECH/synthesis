@@ -10,9 +10,6 @@ use super::sources::SourceStamp;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
 
-/// ERP-FR-NCEH: the most entries one discussion and agent hold.
-pub(in crate::agent_conversations) const MAX_ENTRIES_PER_KEY: usize = 20;
-
 /// ERP-FR-NCEH: the most characters of entries one memory holds.
 pub(in crate::agent_conversations) const MAX_MEMORY_CHARS: usize = 32_000_000;
 
@@ -122,9 +119,10 @@ impl ReplayMemory {
         self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// ERP-FR-FEAD, ERP-FR-NCEH: store `entry` for `key`. A capture beyond
-    /// the cap of the key drops its oldest entry, and one beyond the cap of the
-    /// memory drops the entries used least recently first. An entry for the
+    /// ERP-FR-FEAD, ERP-FR-NCEH: store `entry` for `key`. A capture beyond the
+    /// cap of the memory drops the entries used least recently first. A key has
+    /// no cap of its own: its oldest entry opens the request, so to drop one on
+    /// each turn would make the whole request new each time. An entry for the
     /// same trigger replaces the older one. Returns the seq of the entry.
     pub(in crate::agent_conversations) fn capture(
         &self,
@@ -141,9 +139,6 @@ impl ReplayMemory {
         let list = inner.entries.entry(key).or_default();
         list.retain(|e| e.trigger_comment_id != entry.trigger_comment_id);
         list.push(entry);
-        while list.len() > MAX_ENTRIES_PER_KEY {
-            list.remove(0);
-        }
         inner.prune_sizes();
         inner.evict_to_cap();
         seq
@@ -178,7 +173,7 @@ impl ReplayMemory {
         }
     }
 
-    /// ERP-FR-BBXA, ERP-FR-GBOK: remove the entry `seq` of `key`.
+    /// ERP-FR-BBXA, ERP-FR-GBOK, ERP-FR-JEEY: remove the entry `seq` of `key`.
     pub(in crate::agent_conversations) fn remove(&self, key: &ReplayKey, seq: u64) {
         let mut inner = self.lock();
         if let Some(list) = inner.entries.get_mut(key) {
@@ -262,18 +257,6 @@ mod tests {
         assert_eq!(a.len(), 2);
         assert_eq!(a[1].trigger_comment_id, "t1");
         assert!(memory.entries_of(&key("c")).is_empty());
-    }
-
-    // ERP-FR-NCEH: a key holds at most 20 entries, and the oldest goes.
-    #[test]
-    fn a_key_holds_at_most_twenty_entries() {
-        let memory = ReplayMemory::default();
-        for i in 0..25 {
-            memory.capture(key("a"), entry(&format!("t{i}"), "x"));
-        }
-        let a = memory.entries_of(&key("a"));
-        assert_eq!(a.len(), MAX_ENTRIES_PER_KEY);
-        assert_eq!(a[0].trigger_comment_id, "t5");
     }
 
     // ERP-FR-NCEH: above the cap of the memory, the entries used least

@@ -8,12 +8,12 @@
 use super::super::*;
 use super::memory::{HistoryStart, ReplayEntry, ReplayKey, ReplayMemory};
 use super::rounds::{call_ids, omit_results, replace_result, rounds_for_turn, Identity};
-use super::sources::outdated_line;
+use super::sources::{outdated_line, Source};
 use crate::tools::legacy_names::CallTarget;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-/// ERP-FR-RVYX: the most stamps a turn reads again.
-pub(in crate::agent_conversations) const MAX_STAMP_CHECKS: usize = 200;
+/// ERP-FR-RVYX: the most files a turn reads again.
+pub(in crate::agent_conversations) const MAX_FILE_CHECKS: usize = 200;
 
 /// What a replay is planned against.
 pub(in crate::agent_conversations) struct ReplayInputs<'a> {
@@ -121,9 +121,9 @@ fn history_start(
     Some((start, digest))
 }
 
-/// ERP-FR-CMMA, ERP-FR-BBXA: the entries of the key that the turn selects, in
-/// the order of their triggers. An entry whose comments are gone is dropped
-/// from the memory.
+/// ERP-FR-CMMA, ERP-FR-BBXA, ERP-FR-JEEY: the entries of the key that the turn
+/// selects, in the order of their triggers. An entry whose comments are gone, or
+/// whose trigger the history left out, is dropped from the memory.
 fn select_entries(
     memory: &ReplayMemory,
     inputs: &ReplayInputs<'_>,
@@ -141,8 +141,14 @@ fn select_entries(
             }
             continue;
         };
+        if trigger < start {
+            if inputs.update_memory {
+                memory.remove(&inputs.key, entry.seq);
+            }
+            continue;
+        }
         let answer_before = answer == usize::MAX || (answer > trigger && answer < trigger_at);
-        if trigger >= start && trigger < trigger_at && answer_before {
+        if trigger < trigger_at && answer_before {
             selected.push((trigger, entry));
         }
     }
@@ -150,25 +156,28 @@ fn select_entries(
     selected.into_iter().map(|(_, entry)| entry).collect()
 }
 
-/// ERP-FR-RVYX: read the stamps again, at most [`MAX_STAMP_CHECKS`], and
-/// replace each result whose file changed. Returns how many were replaced.
+/// ERP-FR-RVYX: check the stamps, the newest entry first, and replace each result
+/// whose file changed. Each file is read one time, and at most [`MAX_FILE_CHECKS`]
+/// files. Returns how many results were replaced.
 fn check_stamps(
     memory: &ReplayMemory,
     inputs: &ReplayInputs<'_>,
     entries: &mut [ReplayEntry],
 ) -> usize {
-    let mut checks = 0usize;
+    let mut digests: HashMap<Source, Option<String>> = HashMap::new();
     let mut outdated = 0usize;
-    for entry in entries.iter_mut() {
+    for entry in entries.iter_mut().rev() {
         let mut changed = false;
         let mut kept = Vec::new();
         for stamp in std::mem::take(&mut entry.stamps) {
-            if checks >= MAX_STAMP_CHECKS {
-                kept.push(stamp);
-                continue;
+            if !digests.contains_key(&stamp.source) {
+                if digests.len() >= MAX_FILE_CHECKS {
+                    kept.push(stamp);
+                    continue;
+                }
+                digests.insert(stamp.source.clone(), stamp.source.digest(inputs.roots));
             }
-            checks += 1;
-            if stamp.source.digest(inputs.roots).as_deref() == Some(stamp.sha256.as_str()) {
+            if digests[&stamp.source].as_deref() == Some(stamp.sha256.as_str()) {
                 kept.push(stamp);
             } else {
                 replace_result(

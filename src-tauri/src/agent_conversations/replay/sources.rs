@@ -24,7 +24,7 @@ pub(in crate::agent_conversations) struct SourceStamp {
 }
 
 /// ERP-FR-NKLF: the file a stamp reads.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub(in crate::agent_conversations) enum Source {
     /// A path relative to the worktree root.
     Worktree(String),

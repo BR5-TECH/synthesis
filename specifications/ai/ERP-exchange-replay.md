@@ -37,7 +37,7 @@ An agent in a conversation often needs, in a later turn, the material it already
     - *Why:* An OpenAI-compatible server can give ids by position, such as `call_0`, and the same id twice in one exchange is ambiguous.
 22. **ERP-FR-PBCM** No replayed message holds a provider-native search or fetch transcript (per `CVL-conversation-loop.md` CVL-FR-31) or a provider citation marker (per `CVL-conversation-loop.md` CVL-FR-VSSU).
 23. **ERP-FR-NKLF** A result of `read_file`, `read_change`, `read_openspec_spec`, or `measure_document` whose call names a file that resolves records a **source stamp**: the call id, the root, the path, and the SHA-256 of the bytes of the file, read through `../core/FSA-filesystem-access.md`. Other results record no stamp.
-24. **ERP-FR-RVYX** Before a turn builds its exchange, it reads again at most 200 stamps of its selected entries. A result whose file changed or is gone becomes `[Outdated: <path> changed after this result was read. Read it again if you need it.]`. The new text is written into the entry, and the stamp is removed.
+24. **ERP-FR-RVYX** Before a turn builds its exchange, it checks the stamps of its selected entries, the newest entry first. It reads each file one time, at most 200 files. Where a file changed or is gone, `[Outdated: <path> changed after this result was read. Read it again if you need it.]` replaces the result in the entry, and the stamp goes.
 25. **ERP-FR-FVVU** A result with no stamp is replayed as it was made. The prompt tells the agent that an earlier result shows the state at the time it was made (per `CVL-conversation-loop.md` CVL-FR-GWTI).
 26. **ERP-FR-UUAD** A turn has a **replay room** of `min(15% of window, 60% of window − E)` tokens, where `E` is the estimate of its request with no entry selected (per `CVL-conversation-loop.md` CVL-FR-PGII). The rounds of the selected entries count against the room. The openings and the answers count against the bound of `../core/AGC-agent-conversations.md` AGC-FR-HOND.
 27. **ERP-FR-GVHU** Where the rounds are above the room, the turn replaces the results of the oldest entries first with `[Result omitted to save room. Read it again if you need it.]` until they fit three quarters of the room. The new text is written into the entry.
@@ -45,7 +45,9 @@ An agent in a conversation often needs, in a later turn, the material it already
 28. **ERP-FR-GBOK** Where the rounds are still above three quarters of the room with every result replaced, the turn **demotes** the oldest entries first until they fit. A demoted entry is removed from the memory, and its answer comment stands as text in `discussion_history`.
 29. **ERP-FR-IICX** Where `discussion_history` must drop comments (per `../core/AGC-agent-conversations.md` AGC-FR-XOZQ), it drops them until the rest fits three quarters of its bound. The memory keeps the first comment kept for the discussion and agent. A later turn starts its history at that comment while the rest fits the bound.
 29. **ERP-FR-QJEM** Where the anchor, or the newest comment alone, does not fit the bound of `../core/AGC-agent-conversations.md` AGC-FR-HOND, the turn keeps the history section that its builder made and selects no entry.
-30. **ERP-FR-NCEH** A selected entry is marked as used by its turn. Each discussion and agent holds at most 20 entries, and a capture beyond that drops the oldest. Each memory holds at most 32,000,000 characters of entries, and a capture beyond that drops the entries used least recently first.
+29. **ERP-FR-JEEY** An entry whose trigger comment stands before the history start of ERP-FR-IICX is dropped from the memory.
+30. **ERP-FR-NCEH** A selected entry is marked as used by its turn. The number of entries of a discussion and agent has no limit. Each memory holds at most 32,000,000 characters of entries, and a capture beyond that drops the entries used least recently first.
+    - *Why:* the oldest entry opens the request, so a drop on each turn makes the whole conversation new for the provider cache; the replay room and the history bound limit the size.
 31. **ERP-FR-DSAP** The older history of a turn (per `CVL-conversation-loop.md` CVL-FR-XCOY) includes every replayed message and the openings less their material sections. A compaction gives a request with no replay, whose input holds the material sections first again (per `CVL-conversation-loop.md` CVL-FR-BSMY).
 32. **ERP-FR-WZAV** No result bound cuts a replayed result again (per `CVL-conversation-loop.md` CVL-FR-XMGI). A recovery from a context overflow cuts the results of the latest round of the current turn alone (per `CVL-conversation-loop.md` CVL-FR-QJLU).
 33. **ERP-FR-GDLV** `estimate_discussion_context` selects the entries of its agent and discussion on the same terms as a turn and counts them (per `../core/AGC-agent-conversations.md` AGC-FR-JFBZ). It changes no entry.
@@ -83,6 +85,6 @@ ReplayBlock {
 
 ## Non-functional requirements
 
-- The replay memory is the largest in-memory store of a conversation. Its caps bound it to tens of megabytes per project.
+- The replay memory is the largest in-memory store of a conversation. Its cap bounds it to tens of megabytes per project.
 - A relaunch, a project close, and an eviction cost the agent one rediscovery, and never a wrong answer.
 - A change to a section renderer changes the prefix of every replayed turn once and costs one cache write. It changes no answer.

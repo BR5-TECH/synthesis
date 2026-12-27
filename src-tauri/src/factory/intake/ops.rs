@@ -243,10 +243,8 @@ fn submission(
                 own_answer: answer.own_words.clone(),
                 note: None,
             }),
-            (Some(None), _) => bad.push(format!(
-                "Question {} has no option with this position.",
-                question.position
-            )),
+            (Some(None), _) => bad
+                .push(format!("Question {} has no option with this position.", question.position)),
             (None, false) => {
                 bad.push(format!("Question {}: a note goes with an option.", question.position));
             }

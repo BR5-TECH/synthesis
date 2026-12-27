@@ -18,11 +18,7 @@ use super::package;
 
 /// FOR-FR-FVUV: the plan items that take the level of a Go. The feature or
 /// the defect of a package has no plan item before the Go makes it.
-pub fn level_targets(
-    snapshot: &Snapshot,
-    scope: &GoScope,
-    made: Option<&str>,
-) -> Vec<String> {
+pub fn level_targets(snapshot: &Snapshot, scope: &GoScope, made: Option<&str>) -> Vec<String> {
     let plan = &snapshot.plan;
     match scope {
         GoScope::Package { .. } => made.map(str::to_string).into_iter().collect(),

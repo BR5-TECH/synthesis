@@ -194,7 +194,8 @@ impl World {
             parent_row: Some("d".into()),
             ..Default::default()
         };
-        let rows = vec![row("d", RowFields::CreateIssue(defect)), row("c", RowFields::NewDraft(fix))];
+        let rows =
+            vec![row("d", RowFields::CreateIssue(defect)), row("c", RowFields::NewDraft(fix))];
         let thread = self.thread(id);
         let origin = crate::agent_conversations::ConversationOrigin::of(&thread);
         let comment =
@@ -287,13 +288,23 @@ fn the_state_is_the_first_row_that_applies() {
             RequestState::WaitsForGo,
         ),
         ("work", Facts { accepted: 1, work: Some(&going), ..base.clone() }, RequestState::Planned),
-        ("no plan to read", Facts { accepted: 1, work: None, ..base.clone() }, RequestState::Planned),
+        (
+            "no plan to read",
+            Facts { accepted: 1, work: None, ..base.clone() },
+            RequestState::Planned,
+        ),
         ("finished", Facts { accepted: 1, work: Some(&done), ..base.clone() }, RequestState::Done),
         ("an edit alone", Facts { accepted: 1, ..base.clone() }, RequestState::Done),
         ("rejected", Facts { rejected: 2, ..base.clone() }, RequestState::Declined),
         (
             "resolved with a row and a question",
-            Facts { open_rows: true, questions: true, failed: true, resolved: true, ..base.clone() },
+            Facts {
+                open_rows: true,
+                questions: true,
+                failed: true,
+                resolved: true,
+                ..base.clone()
+            },
             RequestState::Declined,
         ),
         (
@@ -475,8 +486,8 @@ fn a_source_answers_the_questions_of_the_agent() {
         ("a note on own words", vec![with_note(own(1, "x")), choose(2, 1)], "a note goes with"),
         ("unknown question", vec![choose(1, 1), choose(2, 1), choose(3, 1)], "Question 3 does not"),
     ] {
-        let refused =
-            reply_impl(&w.h.handle(), &w.turns, &source(), &id, Reply::Answers(answers)).unwrap_err();
+        let refused = reply_impl(&w.h.handle(), &w.turns, &source(), &id, Reply::Answers(answers))
+            .unwrap_err();
         assert_eq!(refused.code, "answers_incomplete", "{name}");
         assert!(refused.message.contains(says), "{name}: {}", refused.message);
     }

@@ -28,6 +28,7 @@ import type { QuestionCardModel } from "./questionParse";
 import type { AgentRoster } from "../../agentTags";
 import { stripCitationMarkers } from "../../../text/citationMarkers";
 import {
+  isExternalAgent,
   participantName,
   participantTitle,
   type Comment,
@@ -37,6 +38,8 @@ export interface QuestionCardProps {
   card: QuestionCardModel;
   /** The agent-authored half, which the card is headed by and timed from. */
   question: Comment;
+  /** The answer, where there is one. */
+  answer?: Comment | null;
   roster: AgentRoster;
   /**
    * CMT-FR-12: **Quote**, on the terms every other message in the column offers
@@ -59,11 +62,14 @@ export interface QuestionCardProps {
 export function QuestionCard({
   card,
   question,
+  answer = null,
   roster,
   onQuote,
   index,
   actions,
 }: QuestionCardProps) {
+  // DQA-FR-SHTI: the author did not give this answer, so the card says who did.
+  const sender = answer && isExternalAgent(answer.author) ? participantName(answer.author) : null;
   // DQA-FR-MDMU, DQA-FR-XRLK, DQA-FR-UHXW: the card's descriptions, hidden
   // until the reader asks, and held for this card alone.
   const descriptions = descriptionsOf(question);
@@ -181,11 +187,12 @@ export function QuestionCard({
       {card.footer && (
         <div className="dds-question__footer" data-kind={card.footer.kind}>
           <span className="dds-question__footer-label t-eyebrow">
-            {card.footer.kind === "note" ? "your note" : "your answer"}
+            {`${sender === null ? "your" : "their"} ${card.footer.kind === "note" ? "note" : "answer"}`}
           </span>
           <span className="dds-question__footer-text">{card.footer.text}</span>
         </div>
       )}
+      {sender !== null && <p className="dds-question__sender">Answered by {sender}</p>}
     </article>
   );
 }

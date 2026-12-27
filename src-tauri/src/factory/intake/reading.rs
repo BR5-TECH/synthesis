@@ -3,10 +3,10 @@
 
 use tauri::{AppHandle, Runtime};
 
+use super::load_open;
 use super::model::*;
 use super::state::{state_of, Facts};
 use super::turns::{store_of, thread_of, Turns};
-use super::load_open;
 use crate::comments::{self, Comment, Discussion, Participant, PendingQuestionSet};
 use crate::factory::orchestrator::effects::LiveEffects;
 use crate::factory::orchestrator::go::model::PackageKind;
@@ -77,10 +77,12 @@ fn work_of<'a>(
     let unpublished = snapshot.unpublished();
     let mut out: Vec<Work> = Vec::new();
     for (proposal, row) in rows.filter(|(_, row)| row.state == RowState::Accepted) {
-        let made = |draft: Option<String>| draft.and_then(|id| of_draft(snapshot, &unpublished, &id));
+        let made =
+            |draft: Option<String>| draft.and_then(|id| of_draft(snapshot, &unpublished, &id));
         let work = match &row.fields {
-            RowFields::CreateIssue(_) => crate::map_plan::made_item(proposal, &row.key)
-                .and_then(|id| of_item(snapshot, &id)),
+            RowFields::CreateIssue(_) => {
+                crate::map_plan::made_item(proposal, &row.key).and_then(|id| of_item(snapshot, &id))
+            }
             RowFields::ModifyIssue(f) => of_item(snapshot, &f.number.item_id()),
             RowFields::NewDraft(_) => made(row.result.as_ref().and_then(|r| r.draft_id.clone())),
             RowFields::ModifyDraft(f) => made(Some(f.draft_id.clone())),
@@ -356,4 +358,3 @@ pub fn request_text<R: Runtime>(app: &AppHandle<R>, request_id: &str) -> Option<
     }
     Some((request.title.clone(), text))
 }
-

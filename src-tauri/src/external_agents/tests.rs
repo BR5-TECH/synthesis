@@ -98,7 +98,6 @@ impl World {
         let text = result["content"][0]["text"].as_str();
         Err(text.map_or_else(|| reply["error"].to_string(), str::to_string))
     }
-
 }
 
 // EXA-FR-TXIH, EXA-FR-MDRH, FTL-FR-VLYJ, ITL-FR-ELJJ, AME-FR-ZOQN, TLC-FR-UBBX: the
@@ -111,7 +110,10 @@ fn a_connection_has_the_intake_tools_and_the_brief() {
     let (_, reply) = w.rpc("tools/list", json!({}));
     let tools = reply["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["submit_request", "read_requests", "reply_to_request", "read_factory_brief"]);
+    assert_eq!(
+        names,
+        ["submit_request", "read_requests", "reply_to_request", "read_factory_brief"]
+    );
     for tool in tools {
         let name = tool["name"].as_str().unwrap();
         assert_eq!(tool["annotations"]["readOnlyHint"], name.starts_with("read_"), "{name}");

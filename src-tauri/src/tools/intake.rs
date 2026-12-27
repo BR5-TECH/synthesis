@@ -147,11 +147,8 @@ fn accepted(of: Accepted) -> Value {
 }
 
 /// ITL-FR-UTPQ: no record holds a text.
-fn log_outcome<R: Runtime>(
-    app: &AppHandle<R>,
-    tool: &'static str,
-    outcome: &Result<Value, Refusal>,
-) where
+fn log_outcome<R: Runtime>(app: &AppHandle<R>, tool: &'static str, outcome: &Result<Value, Refusal>)
+where
     AppHandle<R>: LogSink + Clone + Send + 'static,
 {
     match outcome {
@@ -251,8 +248,7 @@ where
         {
             tokio::time::sleep(LOOK_EVERY).await;
         }
-        let view =
-            with_turns(app, |turns| reading::read_impl(app, turns, id)).map_err(refused)?;
+        let view = with_turns(app, |turns| reading::read_impl(app, turns, id)).map_err(refused)?;
         Ok(json!({ "next": next_of_view(&view), "request": view }))
     }
 

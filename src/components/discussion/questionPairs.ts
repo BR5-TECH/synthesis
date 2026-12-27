@@ -33,7 +33,7 @@
  * submission is a conversation rather than a form, and joining halves that are
  * not actually adjacent would put words in the wrong exchange.
  */
-import type { Comment } from "../../types";
+import { isExternalAgent, type Comment } from "../../types";
 
 /**
  * ADQ-FR-RECR: the fixed line an answer comment opens with where the author
@@ -101,7 +101,9 @@ export function pairedHalves(
 export function isQuestionAnswerPair(question: Comment, answer: Comment): boolean {
   return (
     question.author.kind === "agent" &&
-    answer.author.kind === "human" &&
+    !isExternalAgent(question.author) &&
+    // DQA-FR-SHTI: the sender of a request answers through its external agent.
+    (answer.author.kind === "human" || isExternalAgent(answer.author)) &&
     isAnswerBody(answer.body)
   );
 }

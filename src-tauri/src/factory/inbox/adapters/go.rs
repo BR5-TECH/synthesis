@@ -4,7 +4,7 @@
 //! statuses of the Factory items, and the unpublished change requests.
 
 use crate::factory::hld::ChangeRequestRef;
-use crate::factory::orchestrator::go::model::GoScope;
+use crate::factory::orchestrator::go::model::{GoScope, PackageKind};
 use crate::factory::orchestrator::model::{
     ApprovalState, FactoryItem, FactoryItemKind, ItemStatus,
 };
@@ -155,7 +155,11 @@ fn of_proposals(base: &InboxInputs<'_>) -> Vec<InboundItem> {
                 },
                 approves: Vec::new(),
                 starts: Vec::new(),
-                without_task: package.changes,
+                // FOR-FR-DITV: the change request of a defect gets no task.
+                without_task: match package.makes {
+                    Some(PackageKind::Defect) => 0,
+                    _ => package.changes,
+                },
                 makes: package.makes,
             });
             out.push(item);

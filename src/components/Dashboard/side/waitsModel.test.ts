@@ -70,8 +70,8 @@ describe("waitsModel", () => {
     expect(requestFacts(request(3))).toEqual(["From claude", "3 questions"]);
     expect(KIND_LOOK.request_question).toEqual({ badge: "request", tone: "accent", action: "Answer" });
     const scope = { kind: "package" as const, discussionId: "d", proposalId: "p", rowKey: "f" };
-    const go: InboxGo = { scope, approves: [], starts: [], withoutTask: 1, makes: "defect" };
-    expect(goFacts(inboxItem("g", "go", { go, from: "claude" }))).toEqual(["new defect", "From claude", "1 with no task yet"]);
+    const go: InboxGo = { scope, approves: [], starts: [], withoutTask: 0, makes: "defect" };
+    expect(goFacts(inboxItem("g", "go", { go, from: "claude" }))).toEqual(["new defect", "From claude"]);
     expect(requestFacts(inboxItem("g", "go", { go }))).toEqual([]);
   });
 

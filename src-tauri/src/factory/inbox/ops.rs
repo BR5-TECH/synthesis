@@ -37,16 +37,16 @@ struct InboxChanged {
 pub fn assembled_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Assembled {
     let mut read = Reads::default();
     let hunks = read.timed(adapters::HLD, || reads::hld(snapshot)).unwrap_or_default();
-    let proposals =
-        read.timed(adapters::APPROVALS, || reads::plan_proposals(app, snapshot)).unwrap_or_default();
+    let proposals = read
+        .timed(adapters::APPROVALS, || reads::plan_proposals(app, snapshot))
+        .unwrap_or_default();
     let live = read
         .timed(adapters::RUN_QUESTIONS, || reads::live_questions(app, snapshot))
         .unwrap_or_default();
     let entries =
         read.timed(adapters::FOLLOW_UPS, || reads::run_entries(app, snapshot)).unwrap_or_default();
-    let requests = read
-        .timed(adapters::INTAKE, || reads::waiting_requests(app))
-        .unwrap_or_default();
+    let requests =
+        read.timed(adapters::INTAKE, || reads::waiting_requests(app)).unwrap_or_default();
     let (draft_instants, open_titles) = reads::drafts_and_titles(snapshot);
     let now = crate::notes::now_rfc3339();
     let unpublished = snapshot.unpublished();

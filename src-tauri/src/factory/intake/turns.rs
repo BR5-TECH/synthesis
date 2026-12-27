@@ -47,25 +47,6 @@ impl<R: Runtime> Turns<R> for LiveTurns {
     }
 }
 
-/// The seam of a test that calls the tools over the real server.
-#[cfg(test)]
-pub struct TurnsSeam<R: Runtime>(pub std::sync::Arc<dyn Turns<R> + Send + Sync>);
-
-/// Work with the turns of the application, or with those of a test.
-pub fn with_turns<R: Runtime, T>(
-    #[cfg_attr(not(test), allow(unused_variables))] app: &AppHandle<R>,
-    work: impl FnOnce(&dyn Turns<R>) -> T,
-) -> T {
-    #[cfg(test)]
-    {
-        use tauri::Manager as _;
-        if let Some(seam) = app.try_state::<TurnsSeam<R>>() {
-            return work(seam.0.as_ref());
-        }
-    }
-    work(&LiveTurns)
-}
-
 /// The store of the threads of the open project.
 pub(super) fn store_of<R: Runtime>(app: &AppHandle<R>) -> Option<RootFs> {
     app.open_project_state()?.require_store().ok()
@@ -101,7 +82,6 @@ pub fn start_next<R: Runtime>(app: &AppHandle<R>, turns: &dyn Turns<R>) {
     if file.requests.iter().all(|r| r.inputs.is_empty()) {
         return;
     }
-    let op = Op::start(app, &BUFFER, "start_intake_turn");
     let turn = lock(&home, "turns");
     let _held = turn.lock().unwrap_or_else(|p| p.into_inner());
     loop {
@@ -111,6 +91,7 @@ pub fn start_next<R: Runtime>(app: &AppHandle<R>, turns: &dyn Turns<R>) {
         }
         let Ok(file) = super::load(&home) else { return };
         let Some((request_id, comment_id)) = next(app, turns, &file.requests) else { return };
+        let op = Op::start(app, &BUFFER, "start_intake_turn");
         let thread = file
             .get(&request_id)
             .and_then(|request| thread_of(&store_of(app)?, request))
@@ -130,7 +111,7 @@ pub fn start_next<R: Runtime>(app: &AppHandle<R>, turns: &dyn Turns<R>) {
                 return;
             }
             Err(cause) => {
-                // MNT-FR-CHEN: a refusal that is no code is free text.
+                // FIN-FR-WHXM: a refusal that is no code is free text.
                 let code = crate::factory::FactoryError::passed_on(&cause).code;
                 op.note(
                     "intake turn not started",
@@ -253,4 +234,24 @@ pub fn on_project_opened<R: Runtime>(app: &AppHandle<R>) {
     crate::project_scope::context::thread_spawn(move || {
         with_turns(&app, |turns| recover(&app, turns));
     });
+}
+
+/// Work with the turns of the application.
+#[cfg(not(test))]
+pub fn with_turns<R: Runtime, T>(_: &AppHandle<R>, work: impl FnOnce(&dyn Turns<R>) -> T) -> T {
+    work(&LiveTurns)
+}
+
+/// The seam of a test that calls the tools over the real server.
+#[cfg(test)]
+pub struct TurnsSeam<R: Runtime>(pub std::sync::Arc<dyn Turns<R> + Send + Sync>);
+
+/// [`with_turns`] through the seam of the test, where the test set one.
+#[cfg(test)]
+pub fn with_turns<R: Runtime, T>(app: &AppHandle<R>, work: impl FnOnce(&dyn Turns<R>) -> T) -> T {
+    use tauri::Manager as _;
+    match app.try_state::<TurnsSeam<R>>() {
+        Some(seam) => work(seam.0.as_ref()),
+        None => work(&LiveTurns),
+    }
 }

@@ -173,7 +173,10 @@ fn a_request_from_outside_asks_and_its_package_names_the_source() {
     let at = items.iter().position(|i| i.id == "request_question:q1").expect("the request");
     let asks = serde_json::to_value(&items[at]).unwrap();
     assert_eq!((&asks["group"], &asks["title"]), (&"approvals".into(), &"Fix the alerts".into()));
-    assert_eq!((&asks["from"], &asks["since"]), (&"claude".into(), &waiting[0].asked_at.clone().into()));
+    assert_eq!(
+        (&asks["from"], &asks["since"]),
+        (&"claude".into(), &waiting[0].asked_at.clone().into())
+    );
     let request = serde_json::json!({ "id": "q1", "discussionId": "d1", "questions": 2 });
     assert_eq!(asks["request"], request);
     assert!(items[at].recommendation.is_none());
@@ -182,6 +185,7 @@ fn a_request_from_outside_asks_and_its_package_names_the_source() {
     assert!(at < first_go);
     let go = serde_json::to_value(&items[package]).unwrap();
     assert_eq!((&go["from"], &go["go"]["makes"]), (&"claude".into(), &"defect".into()));
+    assert_eq!(go["go"]["withoutTask"], 0, "the change request of a defect gets no task");
 }
 
 // DIB-FR-VUWC: an adapter whose source did not read contributes no item, and

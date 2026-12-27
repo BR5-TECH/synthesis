@@ -3,9 +3,6 @@
 
 pub mod proposal_states;
 
-#[cfg(test)]
-mod tests;
-
 use rig::tool::{ToolErrorKind, ToolExecutionError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -86,11 +83,8 @@ const fn refusal(code: &'static str, kind: ToolErrorKind, message: &'static str)
     Refusal { code, message, kind }
 }
 
-const UNKNOWN_DISCUSSION: Refusal = refusal(
-    "unknown_discussion",
-    ToolErrorKind::NotFound,
-    "No discussion has this id.",
-);
+const UNKNOWN_DISCUSSION: Refusal =
+    refusal("unknown_discussion", ToolErrorKind::NotFound, "No discussion has this id.");
 const UNKNOWN_COMMENT: Refusal = refusal(
     "unknown_comment",
     ToolErrorKind::NotFound,
@@ -234,3 +228,6 @@ where
     let tool = ReadDiscussionTool { app: app.clone(), roots: roots.clone() };
     crate::agent_conversations::tool_wiring::erase_tool(tool)
 }
+
+#[cfg(test)]
+mod tests;

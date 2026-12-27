@@ -354,6 +354,14 @@
   background: var(--bg-sunken);
   border-top: 1px solid var(--border-1);
 }
+/* DQA-FR-SHTI: who answered, where it was not the author. */
+.dds-question__sender {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  border-top: 1px solid var(--border-1);
+  font-size: var(--fs-ui-sm);
+  color: var(--fg-2);
+}
 .dds-question__footer-label {
   white-space: nowrap;
   padding-top: 1px;

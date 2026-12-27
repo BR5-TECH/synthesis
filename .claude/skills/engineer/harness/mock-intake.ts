@@ -99,7 +99,7 @@ if (mode === "work") state = "planned";
 function fire() {
   queueMicrotask(() => {
     const bus = (window as any).__fireBusEvent;
-    bus?.("discussion-changed", { thread: structuredClone(thread), discussion: structuredClone(thread) });
+    bus?.("discussion-changed", structuredClone(thread));
     bus?.("intake-changed", { requestId: REQUEST_ID });
     bus?.("factory-inbox-changed", { count: 0 });
   });
@@ -143,7 +143,7 @@ export function intakeInbox(): Item[] {
       title: "A chargeback sends two alerts",
       featureIds: ["PAY-6"],
       proposalRef: { kind: "plan", id: proposal.id },
-      go: { scope, approves: [], starts: [], withoutTask: 1, makes: "defect" },
+      go: { scope, approves: [], starts: [], withoutTask: 0, makes: "defect" },
     },
   ];
 }

@@ -100,12 +100,10 @@ impl ConversationOrigin {
             (DiscussionTarget::Change { .. }, false) => OriginKind::ChangeDiscussion,
             (DiscussionTarget::Document { .. }, true) => OriginKind::DocumentComment,
             (DiscussionTarget::Document { .. }, false) => OriginKind::DocumentDiscussion,
-            (DiscussionTarget::Factory { surface, .. }, _) => {
-                match surface {
-                    comments::FactorySurface::Intake => OriginKind::FactoryIntake,
-                    other => OriginKind::FactoryDiscussion(other.slot()),
-                }
-            }
+            (DiscussionTarget::Factory { surface, .. }, _) => match surface {
+                comments::FactorySurface::Intake => OriginKind::FactoryIntake,
+                other => OriginKind::FactoryDiscussion(other.slot()),
+            },
         }
     }
 

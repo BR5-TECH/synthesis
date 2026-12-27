@@ -523,8 +523,11 @@ fn the_end_of_a_stream_flushes_what_an_observer_was_holding() {
     #[derive(Default)]
     struct Pieces(StdMutex<Vec<(usize, bool)>>);
     impl StreamObserver for Pieces {
-        fn line(&self, _channel: StreamChannel, bytes: &[u8], whole: bool) {
-            self.0.lock().unwrap().push((bytes.len(), whole));
+        fn line(&self, channel: StreamChannel, bytes: &[u8], whole: bool) {
+            // The empty error stream can end before the output comes.
+            if channel == StreamChannel::Stdout {
+                self.0.lock().unwrap().push((bytes.len(), whole));
+            }
         }
     }
 

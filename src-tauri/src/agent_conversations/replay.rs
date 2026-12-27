@@ -10,7 +10,7 @@ mod sources;
 mod trace;
 pub(super) use capture::*;
 pub(super) use layout::{plan_replay, ReplayInputs, ReplayPlan};
-pub(super) use memory::ReplayKey;
 pub use memory::ReplayMemory;
+pub(super) use memory::{rounds_chars, ReplayKey};
 pub(super) use sources::*;
 pub(super) use trace::*;

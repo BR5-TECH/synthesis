@@ -282,9 +282,7 @@ pub(super) fn add_replay(split: &mut ContextSplit, request: &AgentRequest) {
                 split.history += tokens;
             }
         }
-        let rounds_chars: usize =
-            block.rounds.iter().map(|m| compaction::message_text(m).chars().count()).sum();
-        split.replayed += estimate_tokens(rounds_chars as u64);
+        split.replayed += estimate_tokens(replay::rounds_chars(&block.rounds) as u64);
         if let Some(answer) = &block.answer {
             split.history += estimate_tokens(answer.chars().count() as u64);
         }

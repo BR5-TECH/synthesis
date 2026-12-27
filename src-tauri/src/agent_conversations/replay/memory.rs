@@ -48,10 +48,26 @@ impl ReplayEntry {
     }
 }
 
-/// The characters of text of `rounds`, as the estimate counts them
-/// (CVL-FR-PGII).
+/// ERP-FR-UUAD: the characters of text of `rounds`, as the estimate counts them
+/// (CVL-FR-PGII), with the thinking, which is sent again too.
 pub(in crate::agent_conversations) fn rounds_chars(rounds: &[rig::completion::Message]) -> usize {
-    rounds.iter().map(|m| compaction::message_text(m).chars().count()).sum()
+    use rig::completion::message::AssistantContent;
+    let thinking = |message: &rig::completion::Message| -> usize {
+        let rig::completion::Message::Assistant(assistant) = message else { return 0 };
+        let parts = assistant.content.iter().filter_map(|part| match part {
+            AssistantContent::Reasoning(thought) => Some(thought),
+            _ => None,
+        });
+        // A provider can hide the text and give a sealed item in its place.
+        parts
+            .map(|thought| match (thought.text.is_empty(), &thought.native) {
+                (true, Some(native)) => serde_json::to_string(native).map_or(0, |s| s.len()),
+                _ => thought.text.chars().count(),
+            })
+            .sum()
+    };
+    let text = |message| compaction::message_text(message).chars().count();
+    rounds.iter().map(|m| text(m) + thinking(m)).sum()
 }
 
 /// ERP-FR-IICX, AGC-FR-ALCD: the first comment that a history kept, and the digest of
@@ -257,6 +273,18 @@ mod tests {
         assert_eq!(a.len(), 2);
         assert_eq!(a[1].trigger_comment_id, "t1");
         assert!(memory.entries_of(&key("c")).is_empty());
+    }
+
+    // ERP-FR-UUAD: the thinking of a reply is a part of its size.
+    #[test]
+    fn the_size_of_an_entry_has_its_thinking() {
+        use rig::completion::message::{AssistantContent, AssistantMessage, Reasoning};
+        let mut thinks = entry("t1", "");
+        let plain = thinks.chars();
+        thinks.rounds.push(rig::completion::Message::Assistant(AssistantMessage::new(vec![
+            AssistantContent::Reasoning(Reasoning::new("x".repeat(500))),
+        ])));
+        assert_eq!(thinks.chars() - plain, 500);
     }
 
     // ERP-FR-NCEH: above the cap of the memory, the entries used least

@@ -339,8 +339,9 @@ fn a_changed_stamp_gives_the_outdated_line() {
     assert!(compaction::message_text(&stored.rounds[1]).contains("[Outdated:"));
 }
 
-// ERP-FR-RVYX: each file is read one time, and the files of the newest entries are read
-// before the limit. So a long conversation never shows a new result that is stale.
+// ERP-FR-RVYX, ERP-FR-STKL: each file is read one time, and the files of the newest entries
+// are read before the limit. A result past the limit is left out, so a long conversation
+// never shows an old text as the current one.
 #[test]
 fn the_newest_files_are_checked_before_the_limit() {
     let f = Fixture::new();
@@ -357,7 +358,8 @@ fn the_newest_files_are_checked_before_the_limit() {
         sha256: sha256.into(),
     };
     // The old entry read as many files as a turn checks, and none of them is there now.
-    let mut old = entry(&t1, Some(&a1), read_round("c-old", "OLD"));
+    let last = format!("c-{}", MAX_FILE_CHECKS - 1);
+    let mut old = entry(&t1, Some(&a1), read_round(&last, "OLD"));
     old.stamps = (0..MAX_FILE_CHECKS)
         .map(|n| stamp(format!("c-{n}"), &format!("gone-{n}.md"), "x"))
         .collect();
@@ -372,8 +374,10 @@ fn the_newest_files_are_checked_before_the_limit() {
     let plan = plan_replay(&memory, &inputs(&f, &thread, &t3), &mut f.input(&t3));
     let newest: String = plan.blocks[1].rounds.iter().map(compaction::message_text).collect();
     assert_eq!(newest.matches("[Outdated: notes.md changed").count(), 2, "{newest}");
-    let left = memory.entries_of(&memory_key(&thread))[0].stamps.len();
-    assert_eq!(left, 1, "one file for the new entry, and the rest for the old one");
+    let old = &memory.entries_of(&memory_key(&thread))[0];
+    assert!(old.stamps.is_empty(), "the result does not come back on the next turn");
+    let text = compaction::message_text(&old.rounds[1]);
+    assert!(text.contains("[Result omitted to save room."), "{text}");
 }
 
 // ERP-FR-UUAD: the room is the lesser of 15% of the window and 60% of the

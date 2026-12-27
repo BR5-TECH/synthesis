@@ -7,7 +7,9 @@
 
 use super::super::*;
 use super::memory::{HistoryStart, ReplayEntry, ReplayKey, ReplayMemory};
-use super::rounds::{call_ids, omit_results, replace_result, rounds_for_turn, Identity};
+use super::rounds::{
+    call_ids, omit_results, replace_result, rounds_for_turn, Identity, RESULT_OMITTED_LINE,
+};
 use super::sources::{outdated_line, Source};
 use crate::tools::legacy_names::CallTarget;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -158,7 +160,8 @@ fn select_entries(
 
 /// ERP-FR-RVYX: check the stamps, the newest entry first, and replace each result
 /// whose file changed. Each file is read one time, and at most [`MAX_FILE_CHECKS`]
-/// files. Returns how many results were replaced.
+/// files. A result past that limit is left out, because nobody checked it
+/// (ERP-FR-STKL). Returns how many results are outdated.
 fn check_stamps(
     memory: &ReplayMemory,
     inputs: &ReplayInputs<'_>,
@@ -172,7 +175,8 @@ fn check_stamps(
         for stamp in std::mem::take(&mut entry.stamps) {
             if !digests.contains_key(&stamp.source) {
                 if digests.len() >= MAX_FILE_CHECKS {
-                    kept.push(stamp);
+                    replace_result(&mut entry.rounds, &stamp.call_id, RESULT_OMITTED_LINE);
+                    changed = true;
                     continue;
                 }
                 digests.insert(stamp.source.clone(), stamp.source.digest(inputs.roots));

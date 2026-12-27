@@ -5,7 +5,7 @@
  */
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const invokeMock = vi.fn();
@@ -18,6 +18,8 @@ vi.mock("@tauri-apps/api/event", () => ({
   }),
 }));
 
+vi.mock("mermaid", async () => (await import("../../test/mermaidMock")).mermaidModule);
+
 import { takeDashboardRequest } from "../../state/dashboardRequests";
 import { EditSessionStore } from "../../state/editSessions";
 import { editorViewOf, requestProjectView, setEditorView } from "../../state/editorViews";
@@ -25,6 +27,10 @@ import { getDiscussionSession } from "../../state/discussionSession";
 import { dashboardBackend, said, THREAD_ID, type DashboardBackend } from "../../test/dashboardFixtures";
 import { inboxItem } from "../../test/factoryFixtures";
 import type { AgentTurn, Discussion, Tab } from "../../types";
+import { resetMermaidMock } from "../../test/mermaidMock";
+import { DiagramSourceHost } from "../DiagramEditor";
+import { resetDiagramEditorForTest, setDiagramEditorOpening } from "../DiagramEditor/store";
+import { resetMermaidForTest } from "../markdownMermaidRender";
 import { AgentPresence, presenceWords } from "./AgentPresence";
 import { ColumnViews } from "./ProjectView";
 import { subjectOfTab } from "./tabSubject";
@@ -43,6 +49,9 @@ beforeEach(() => {
   backend.comments = [said("me", "What is next?", 5), said("gerald", "Card form is next.", 4)];
   onGoHome.mockClear();
   onOverlayOpening.mockClear();
+  resetMermaidForTest();
+  resetMermaidMock();
+  resetDiagramEditorForTest();
 });
 afterEach(cleanup);
 
@@ -122,6 +131,27 @@ describe("the small window", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Open the Dashboard" }));
     expect(onGoHome).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("GPR-FR-ILUL, EDT-FR-VKHL: the viewer of a diagram takes the place of the window, which opens again after it", async () => {
+    backend.comments = [said("gerald", "The flow:\n\n```mermaid\nflowchart TD\n  A --> B\n```", 4)];
+    // The shell closes its floating overlays when a diagram overlay opens.
+    setDiagramEditorOpening(() => fireEvent.mouseDown(document));
+    render(
+      <>
+        <Host tab={FEATURE} />
+        <DiagramSourceHost />
+      </>,
+    );
+    await userEvent.click(control());
+    await userEvent.click(await screen.findByRole("button", { name: "View diagram" }));
+    expect(screen.queryByRole("dialog", { name: "Gerald" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "View Mermaid diagram" })).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "View Mermaid diagram" })).toBeNull();
+    const again = await screen.findByRole("dialog", { name: "Gerald" });
+    await waitFor(() => expect(within(again).getByRole("textbox")).toHaveFocus());
   });
 
   it("GPR-FR-AAVO: the subject of each kind of tab", () => {

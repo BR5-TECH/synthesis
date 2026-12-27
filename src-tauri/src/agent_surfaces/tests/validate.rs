@@ -55,7 +55,7 @@ fn the_example_of_the_instructions_is_valid() {
 fn every_component_of_the_catalog_can_be_used() {
     let components: Vec<Value> = serde_json::from_value(json!([
         {"id":"root","component":"Tabs","tabs":[{"title":"One","child":"col"},{"title":"Two","child":"card"}]},
-        {"id":"col","component":"Column","justify":"start","align":"stretch","children":["row","list","table"]},
+        {"id":"col","component":"Column","justify":"start","align":"stretch","children":["row","list","table","diagram"]},
         {"id":"row","component":"Row","children":["icon","div","slider"]},
         {"id":"icon","component":"Icon","name":"info"},
         {"id":"div","component":"Divider","axis":"vertical"},
@@ -63,6 +63,7 @@ fn every_component_of_the_catalog_can_be_used() {
         {"id":"list","component":"List","direction":"vertical","children":{"componentId":"item","path":"/items"}},
         {"id":"item","component":"Text","text":{"@path":"name"},"variant":"caption"},
         {"id":"table","component":"Table","columns":[{"key":"a","title":"A"}],"rows":[{"a":"1"}],"caption":"T"},
+        {"id":"diagram","component":"Diagram","kind":"mermaid","source":"flowchart TD\n  A --> B","caption":{"@path":"/when"}},
         {"id":"card","component":"Card","child":"inner"},
         {"id":"inner","component":"Column","children":["check","date","btn"]},
         {"id":"check","component":"CheckBox","label":"Ok","value":{"@path":"/ok"}},
@@ -618,4 +619,46 @@ fn the_children_of_a_modal_are_checked() {
     validate_surface(&modal("body"), &json!({})).expect("a modal");
     let violation = validate_surface(&modal("ghost"), &json!({})).unwrap_err();
     assert_eq!((violation.rule, violation.property.as_deref()), ("missing_child", Some("content")));
+}
+
+// AUI-FR-XOVH / AUI-FR-TWKD: the source of a diagram is a literal that is
+// valid for its kind. A fault names the component, the source, and the reason.
+#[test]
+fn the_source_of_a_diagram_is_checked_by_its_kind() {
+    let mermaid = "sequenceDiagram\n  A->>B: Hello";
+    let calm = r#"{"nodes": [{"unique-id": "api"}]}"#;
+    for (name, kind, source, reason) in [
+        ("calm", "calm", calm, None),
+        ("calm as mermaid", "mermaid", calm, Some("The parser says: ")),
+        ("mermaid as calm", "calm", mermaid, Some("The JSON does not parse")),
+        ("only space", "mermaid", " ", Some("The parser says: The source is empty")),
+        ("a fenced calm", "calm", "```calm\n{\"nodes\": []}\n```", Some("no code fence")),
+        ("a fence", "mermaid", "```mermaid\nflowchart TD\n  A --> B\n```", Some("no code fence")),
+    ] {
+        let components: Vec<Value> = serde_json::from_value(json!([
+            {"id":"root","component":"Column","children":["good","tried"]},
+            {"id":"good","component":"Diagram","kind":"mermaid","source":mermaid},
+            {"id":"tried","component":"Diagram","kind":kind,"source":source}
+        ]))
+        .unwrap();
+        let checked = validate_surface(&components, &json!({}));
+        let Some(reason) = reason else {
+            assert_eq!(checked, Ok(()), "{name}");
+            continue;
+        };
+        let violation = checked.expect_err(name);
+        assert_eq!(violation.rule, "bad_diagram", "{name}");
+        assert_eq!(violation.component_id.as_deref(), Some("tried"), "{name}");
+        assert_eq!(violation.property.as_deref(), Some("source"), "{name}");
+        assert!(violation.expected.contains(reason), "{name}: {}", violation.expected);
+    }
+    for (name, diagram, rule) in [
+        ("a bound source", json!({"kind":"mermaid","source":{"@path":"/d"}}), "invalid_value"),
+        ("another kind", json!({"kind":"dot","source":"digraph {}"}), "invalid_value"),
+        ("no source", json!({"kind":"mermaid"}), "missing_property"),
+    ] {
+        let mut component = json!({"id":"root","component":"Diagram"});
+        component.as_object_mut().unwrap().extend(diagram.as_object().unwrap().clone());
+        assert_eq!(rule_of(&card(component), &json!({"d": mermaid})), rule, "{name}");
+    }
 }

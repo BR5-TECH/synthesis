@@ -42,6 +42,7 @@ pub mod delegation;
 pub mod delivery;
 pub mod devcontainer;
 pub mod diagnostics;
+pub mod diagram_source;
 pub mod dialog;
 pub mod doc_extraction;
 pub mod docker;

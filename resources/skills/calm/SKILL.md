@@ -1,6 +1,6 @@
 ---
 name: calm
-description: Write, fix, or explain a FINOS CALM 1.3 (Common Architecture Language Model) architecture as code in JSON. Use it for a software or system architecture model with nodes, relationships, interfaces, controls, business processes, metadata, and ADR links, in a calm fenced block of a Markdown document or in a whole .calm.json Architecture file.
+description: Write, fix, or explain a FINOS CALM 1.3 (Common Architecture Language Model) architecture as code in JSON. Use it for a software or system architecture model with nodes, relationships, interfaces, controls, business processes, metadata, and ADR links, in a calm fenced block of a Markdown document or of a reply in a conversation, in a panel, or in a whole .calm.json Architecture file.
 ---
 
 # FINOS CALM architectures
@@ -13,6 +13,10 @@ The application validates each document against the CALM 1.3 schema. It shows no
 
 - **In a Markdown document**: put one CALM document in a fenced code block with the info string `calm`. The block holds the JSON and nothing else. Put one document in one block.
 - **As a file**: write the whole document to a file whose name ends with `.calm.json`, for example `architecture/payments.calm.json`. The application opens this file as an Architecture artifact. The file holds the JSON and nothing else.
+- **In a reply of a conversation**: the same `calm` fenced code block, in the text of the reply. The author sees the drawing, and can open it to read the flows and the details. Keep it to the nodes that the discussion is about.
+- **In a panel**: the `source` of a `Diagram` component with `kind` `calm`, with no code fence. The `a2ui` skill tells you when to use a panel.
+
+For a quick sketch in a conversation, a small Mermaid flowchart is often enough, and shorter to write. Use CALM when the author wants a model: interfaces, controls, business flows, or an architecture that goes into a file later.
 
 ## Procedure
 

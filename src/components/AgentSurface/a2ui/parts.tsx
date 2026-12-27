@@ -1,10 +1,11 @@
 /**
  * The application's own parts of the discussion catalog
  * (`ASF-agent-surfaces.md` ASF-FR-NOBK, ASF-FR-IKTX, ASF-FR-NEPE,
- * ASF-FR-QXYW, ASF-FR-GZFO): media from the sources the application allows,
- * the dialog of the one-overlay rule, the table, and the Markdown of `Text`.
+ * ASF-FR-QXYW, ASF-FR-GZFO, ASF-FR-UZOH): media from the sources the
+ * application allows, the dialog of the one-overlay rule, the table, the
+ * diagram, and the Markdown of `Text`.
  */
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useContext, useEffect, useRef, useState, type MouseEvent } from "react";
 import { createComponentImplementation } from "@a2ui/react";
 import {
   AudioPlayerApi,
@@ -21,7 +22,8 @@ import { readSurfaceMedia } from "../../../api";
 import { logWarn } from "../../../logging";
 import { CommentMarkdown } from "../../CommentMarkdown";
 import { Modal as AppModal } from "../../DraftsPanelParts";
-import { useSurfaceHost } from "./host";
+import { MessageDiagram } from "../../discussion/MessageDiagram";
+import { InDialogContext, useSurfaceHost } from "./host";
 import { openLink } from "./links";
 
 /** AUI-FR-GUUJ: whether a source reads through the backend. */
@@ -167,7 +169,9 @@ const Modal = createComponentImplementation(ModalApi, ({ props, buildChild }) =>
       {open && (
         <AppModal label="Panel" onClose={() => setOpen(false)} returnFocus={returnFocus()}>
           <div className="agent-surface agent-surface__modal-content" data-testid="agent-surface-modal">
-            {typeof props.content === "string" ? buildChild(props.content) : null}
+            <InDialogContext.Provider value>
+              {typeof props.content === "string" ? buildChild(props.content) : null}
+            </InDialogContext.Provider>
             <div className="agent-surface__modal-actions">
               <button type="button" className="btn btn--sm" onClick={() => setOpen(false)}>
                 Close
@@ -230,6 +234,32 @@ const Table = createComponentImplementation(TableApi, ({ props }) => {
   );
 });
 
+/** AUI contract surface: the `Diagram` extension. */
+export const DiagramApi = {
+  name: "Diagram",
+  schema: z.object({
+    kind: z.enum(["mermaid", "calm"]),
+    source: z.string(),
+    caption: CommonSchemas.DynamicString.optional(),
+    weight: z.number().optional(),
+  }),
+};
+
+/** ASF-FR-UZOH / ASF-FR-PDOK: a diagram, drawn as one of a comment is. */
+const Diagram = createComponentImplementation(DiagramApi, ({ props }) => {
+  const inDialog = useContext(InDialogContext);
+  return (
+    <div className="agent-surface__diagram doc doc--ui">
+      <MessageDiagram
+        kind={props.kind === "calm" ? "calm" : "mermaid"}
+        source={typeof props.source === "string" ? props.source : ""}
+        caption={typeof props.caption === "string" ? props.caption : undefined}
+        viewable={!inDialog}
+      />
+    </div>
+  );
+});
+
 /**
  * ASF-FR-QXYW: the Markdown of `Text`, drawn by the application's Markdown
  * renderer with no raw HTML. A link opens through the application's opener.
@@ -251,7 +281,7 @@ export function SurfaceMarkdown({ markdown }: { markdown: string }) {
   );
 }
 
-export const APP_PARTS = [Button, Image, Video, AudioPlayer, Modal, Table];
+export const APP_PARTS = [Button, Image, Video, AudioPlayer, Modal, Table, Diagram];
 
 /** For tests: the names the application draws itself. */
 export const APP_PART_NAMES = APP_PARTS.map((part) => part.name);

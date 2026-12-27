@@ -26,7 +26,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it("CTA-FR-YSNS, LVT-FR-EYUC: the text grows, goes when it is set aside, and is not read aloud", () => {
+it("CTA-FR-YSNS, CTA-FR-DSAU, LVT-FR-EYUC: the text grows, goes when it is set aside, and is not read aloud", () => {
   render(<Host />);
   send([{ type: "RUN_STARTED", threadId: "live:t1", runId: "t1" }, start, text("I look ")]);
   send([text("it **up**.")]);
@@ -36,6 +36,9 @@ it("CTA-FR-YSNS, LVT-FR-EYUC: the text grows, goes when it is set aside, and is 
   expect(shown()).toBeNull();
   send([start, text("Yes.")]);
   expect(shown()).toBe("Yes.");
+  send([text("\n\n```mermaid\nflowchart TD\n```\n")]);
+  expect(shown()).toContain("flowchart TD");
+  expect(document.querySelector(".message-diagram")).toBeNull();
   send([{ type: "RUN_FINISHED", threadId: "live:t1", runId: "t1", outcome: { type: "success" } }]);
   expect(shown()).toBeNull();
 });

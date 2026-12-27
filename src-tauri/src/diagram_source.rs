@@ -1,5 +1,7 @@
-//! The check of a new diagram source (`PDM-propose-diagram-changes-tool.md`
-//! PDM-FR-HOQI, PDM-FR-KLQK, PDM-FR-CEZB).
+//! The check of a diagram source that an agent wrote: a proposal
+//! (`PDM-propose-diagram-changes-tool.md` PDM-FR-HOQI, PDM-FR-KLQK,
+//! PDM-FR-CEZB) and a `Diagram` of an agent surface
+//! (`AUI-agent-ui-surfaces.md` AUI-FR-XOVH).
 //!
 //! A CALM source is valid when it is JSON whose top level is an object that
 //! holds a `nodes` array. The tool checks no more than that: the read of the

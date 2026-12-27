@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Map, Value};
 
 use super::catalog::{catalog, SchemaFailure};
+use crate::diagram_source::{check_calm, check_source, SourceFault};
 
 /// AUI-FR-ZEXT: the most components a surface holds.
 pub const MAX_COMPONENTS: usize = 100;
@@ -108,6 +109,10 @@ pub fn validate_surface(components: &[Value], data_model: &Value) -> Result<(), 
             "inputs_without_button",
             "a surface with an input also has a Button that sends the values",
         ));
+    }
+    // The parse of a diagram costs the most, so it comes last.
+    for (id, object) in &objects {
+        check_diagram(id, object)?;
     }
     Ok(())
 }
@@ -431,6 +436,33 @@ fn check_media_url(id: &str, object: &Map<String, Value>) -> Result<(), SurfaceV
         .on("url")),
         _ => Ok(()),
     }
+}
+
+/// AUI-FR-XOVH / AUI-FR-TWKD: the source of a `Diagram` is valid for its kind.
+fn check_diagram(id: &str, object: &Map<String, Value>) -> Result<(), SurfaceViolation> {
+    if kind_of(object) != Some("Diagram") {
+        return Ok(());
+    }
+    // The schema of the catalog holds both as literal strings.
+    let text = |key: &str| object.get(key).and_then(Value::as_str).unwrap_or_default();
+    let source = text("source");
+    let checked = match text("kind") {
+        "calm" => check_calm(source, true),
+        _ => check_source(source),
+    };
+    let expected = match checked {
+        Ok(()) => return Ok(()),
+        Err(SourceFault::NotMermaid(reason)) => {
+            format!("a valid Mermaid source. The parser says: {}", reason.trim_end_matches('.'))
+        }
+        Err(SourceFault::NotCalm(reason)) => {
+            format!("a CALM document. {}", reason.trim_end_matches('.'))
+        }
+        Err(SourceFault::FenceInSource) => {
+            "the diagram source alone, with no code fence".to_string()
+        }
+    };
+    Err(SurfaceViolation::new("bad_diagram", expected).at(id).on("source"))
 }
 
 /// AUI-FR-JLHW: a context key is an identifier.

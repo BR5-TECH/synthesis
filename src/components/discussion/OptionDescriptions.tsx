@@ -90,6 +90,7 @@ export function QuestionWithDescriptions({
         body={readable ? split.text : body}
         agentRoster={roster}
         className={bodyClassName}
+        diagrams
       />
       <ol className="comment__options" data-testid="option-descriptions">
         {descriptions.map((description, index) => (

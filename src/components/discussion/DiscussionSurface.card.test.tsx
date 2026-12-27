@@ -25,6 +25,10 @@ vi.mock("@tauri-apps/api/event", () => ({
   emit: vi.fn(async () => {}),
 }));
 
+vi.mock("mermaid", async () => (await import("../../test/mermaidMock")).mermaidModule);
+
+import { resetMermaidMock } from "../../test/mermaidMock";
+import { resetMermaidForTest } from "../markdownMermaidRender";
 import { DiscussionSurface, type DiscussionSurfaceProps } from "./DiscussionSurface";
 import { resetDiscussionFocus } from "../../state/discussionFocus";
 import { clearAllDiscussionSessions } from "../../state/discussionSession";
@@ -50,6 +54,8 @@ beforeEach(() => {
   resetDiscussionFocus();
   // The surface logs on mount, and that flush must not reach the next test.
   resetLogBufferForTest();
+  resetMermaidForTest();
+  resetMermaidMock();
 });
 afterEach(cleanup);
 
@@ -507,6 +513,18 @@ describe("a discussion holding a question set (DQA-discussion-question-answering
     expect(toggle.closest("[data-pair]")).toBeNull();
     fireEvent.click(toggle);
     expect(screen.getByText("Each stays small.")).toBeInTheDocument();
+  });
+
+  it("CMT-FR-QRFJ: a diagram fence of the author and of a described question draws as a diagram", () => {
+    const fence = "```mermaid\nflowchart TD\n  A --> B\n```";
+    const question = describedQuestion("q1");
+    draw([
+      opening(),
+      comment("c8", `I mean this:\n\n${fence}`),
+      { ...question, body: `${fence}\n\n${question.body}` },
+    ]);
+    fireEvent.click(screen.getByTestId("option-descriptions-toggle"));
+    expect(document.querySelectorAll(".message-diagram")).toHaveLength(2);
   });
 
   it("DQA-FR-MDMU, DQA-FR-EWUG: a question comment with no descriptions, or an empty list, carries no control", () => {

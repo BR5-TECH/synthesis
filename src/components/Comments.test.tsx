@@ -193,12 +193,12 @@ describe("CMP-FR-06 … CMP-FR-09: what a row shows", () => {
     ).toBe("specs/onboarding.md");
   });
 
-  it("CMT-FR-BMCI: a row shows the written text, and no spoken part", async () => {
+  it("CMT-FR-BMCI, CMP-FR-06: a row shows the written text with a diagram as its source, and no spoken part", async () => {
     listReturns([
       thread({
         id: "t1",
         artifactId: "specs/onboarding.md",
-        comments: [comment("c1", "<spoken>Hidden words.</spoken>\n\nThe written text.")],
+        comments: [comment("c1", "<spoken>Hidden words.</spoken>\n\nThe written text.\n\n```mermaid\nflowchart TD\n```")],
       }),
     ]);
     render(<Harness />);
@@ -207,6 +207,8 @@ describe("CMP-FR-06 … CMP-FR-09: what a row shows", () => {
       .find((b) => b.className.includes("comment-row"))!;
     expect(within(row).getByText("The written text.")).toBeInTheDocument();
     expect(row.textContent).not.toContain("Hidden words");
+    expect(within(row).getByText("flowchart TD")).toBeInTheDocument();
+    expect(row.querySelector(".message-diagram")).toBeNull();
   });
 
   it("shows no reply count on a thread of one comment", async () => {

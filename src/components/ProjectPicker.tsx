@@ -12,6 +12,7 @@ import { environmentNameOf, useEnvironments } from "../state/environments";
 import { EnvironmentDialog } from "./environments/EnvironmentDialog";
 import { Icon } from "./icons";
 import { AppIcon } from "./AppIcon";
+import type { OpenProjectChoice } from "./OpenProjectDialog";
 import {
   RecentProjectMenu,
   type RecentMenuAction,
@@ -23,8 +24,11 @@ import type {
   RecentProject,
 } from "../types";
 
+/** Where a project opens. `usual`: as each project that the user selects. */
+export type ProjectPlace = OpenProjectChoice | "usual";
+
 interface ProjectPickerProps {
-  onOpen: (handle: ProjectHandle) => void;
+  onOpen: (handle: ProjectHandle, place?: ProjectPlace) => void;
   /**
    * PJT-FR-IOEV: resolve the chosen project without mounting it. The host asks
    * where it opens (This tab or New tab) and mounts it itself.
@@ -35,6 +39,13 @@ interface ProjectPickerProps {
    * window as it is: no fixed size, no centring.
    */
   presentation?: "window" | "modal";
+  /**
+   * PPK-FR-BNXD: asks where a clone or a new project opens, before anything is
+   * made. `null` means that the user went back.
+   */
+  onBeforeMake?: (name: string) => Promise<ProjectPlace | null>;
+  /** PPK-FR-BNXD: whether a clone or a new project is being made now. */
+  onMaking?: (making: boolean) => void;
 }
 
 export { PICKER_WINDOW_HEIGHT, PICKER_WINDOW_WIDTH } from "./pickerWindowChrome";
@@ -56,6 +67,21 @@ export function formatRelative(iso: string, now: Date = new Date()): string {
   if (mo < 12) return `${mo}mo ago`;
   const y = Math.floor(d / 365);
   return `${y}y ago`;
+}
+
+/** PPK-FR-08: `https://`, `http://`, `ssh://`, and `user@host:path`. */
+const GIT_URL = /^((https?|ssh):\/\/[^\s/]+\/\S+|[^\s@/:]+@[^\s:/]+:\S+)$/i;
+
+/** The name that a Git URL shows while its clone is not there. */
+function repositoryName(url: string): string {
+  const last = url.replace(/\/+$/, "").split(/[/:]/).pop() ?? "";
+  return last.replace(/\.git$/, "") || "the repository";
+}
+
+/** PPK-FR-05: the folder that a standalone project gets. */
+function newFolderOf(parent: string, name: string): string {
+  const separator = parent.includes("\\") ? "\\" : "/";
+  return `${parent.replace(/[\\/]+$/, "")}${separator}${name.trim() || "…"}`;
 }
 
 function errorMessage(e: unknown): string {
@@ -85,6 +111,8 @@ export function ProjectPicker({
   onOpen,
   resolveOnly = false,
   presentation = "window",
+  onBeforeMake,
+  onMaking,
 }: ProjectPickerProps) {
   const [recents, setRecents] = useState<RecentProject[] | null>(null);
   const [recentsError, setRecentsError] = useState("");
@@ -106,6 +134,8 @@ export function ProjectPicker({
   const [createError, setCreateError] = useState("");
 
   const [busy, setBusy] = useState(false);
+  /** PPK-FR-BNXD: what the picker makes now, in words; empty when nothing. */
+  const [making, setMaking] = useState("");
   // RNU-FR-ENTR
   const [remoteOpen, setRemoteOpen] = useState(false);
   const environments = useEnvironments();
@@ -259,6 +289,7 @@ export function ProjectPicker({
   const runOpen = async (
     op: () => Promise<ProjectHandle>,
     setErr: (s: string) => void,
+    place: ProjectPlace = "usual",
   ): Promise<ProjectHandle | null> => {
     setErr("");
     setBusy(true);
@@ -270,7 +301,10 @@ export function ProjectPicker({
     } finally {
       setBusy(false);
     }
-    if (handle) onOpen(handle);
+    if (handle) {
+      if (place === "usual") onOpen(handle);
+      else onOpen(handle, place);
+    }
     return handle;
   };
 
@@ -293,18 +327,52 @@ export function ProjectPicker({
     }
   };
 
-  const onGitOpen = () => {
-    if (!/^(git@|https?:\/\/)/.test(git.trim())) {
-      setGitError("URL is not parsable");
+  /** PPK-FR-BNXD: ask where it opens, then make it, then open it. */
+  const make = async (
+    label: string,
+    projectName: string,
+    op: () => Promise<ProjectHandle>,
+    setErr: (s: string) => void,
+  ) => {
+    setErr("");
+    const place = onBeforeMake ? await onBeforeMake(projectName) : "usual";
+    if (!place) return;
+    setMaking(label);
+    onMaking?.(true);
+    try {
+      await runOpen(op, setErr, place);
+    } finally {
+      setMaking("");
+      onMaking?.(false);
+    }
+  };
+
+  const onGitOpen = async () => {
+    const url = git.trim();
+    if (!GIT_URL.test(url)) {
+      setGitError("Enter a Git URL, such as git@github.com:org/repo.git.");
       return;
     }
-    runOpen(
-      () =>
-        resolveOnly
-          ? api.resolveProjectFromGitUrl(git.trim())
-          : api.openProjectFromGitUrl(git.trim()),
-      setGitError,
-    );
+    setGitError("");
+    try {
+      const folder = await openDialog({
+        directory: true,
+        multiple: false,
+        title: "Select the folder that gets the clone",
+      });
+      if (typeof folder !== "string") return;
+      await make(
+        `Cloning ${repositoryName(url)}…`,
+        repositoryName(url),
+        () =>
+          resolveOnly
+            ? api.resolveProjectFromGitUrl(url, folder)
+            : api.openProjectFromGitUrl(url, folder),
+        setGitError,
+      );
+    } catch (e) {
+      setGitError(errorMessage(e));
+    }
   };
 
   const onCreateBrowse = async () => {
@@ -318,7 +386,9 @@ export function ProjectPicker({
   };
 
   const onCreate = () => {
-    if (!name.trim()) {
+    // PPK-FR-05: a co-located project has the name of its folder.
+    const wanted = mode === "standalone" ? name.trim() : "";
+    if (mode === "standalone" && !wanted) {
       setCreateError("Name is required");
       return;
     }
@@ -326,11 +396,13 @@ export function ProjectPicker({
       setCreateError("Target folder is required");
       return;
     }
-    runOpen(
+    void make(
+      "Creating the project…",
+      wanted || repositoryName(createTarget.replace(/\\/g, "/")),
       () =>
         resolveOnly
-          ? api.resolveNewProject(name.trim(), mode, createTarget)
-          : api.createProject(name.trim(), mode, createTarget),
+          ? api.resolveNewProject(wanted, mode, createTarget)
+          : api.createProject(wanted, mode, createTarget),
       setCreateError,
     );
   };
@@ -509,32 +581,25 @@ export function ProjectPicker({
                 {gitError && (
                   <span className="picker-error">✗ {gitError}</span>
                 )}
+                {making && (
+                  <span className="t-ui-sm t-muted" role="status">
+                    {making}
+                  </span>
+                )}
               </div>
               <div style={{ display: "flex", justifyContent: "flex-end" }}>
                 <button
                   className="btn btn--primary btn--sm"
                   disabled={busy || !git.trim()}
-                  onClick={onGitOpen}
+                  onClick={() => void onGitOpen()}
                 >
-                  Open
+                  Clone…
                 </button>
               </div>
             </div>
 
             <div className="picker-card">
               <h3 className="picker-card__title">Create new project</h3>
-              <div className="picker-field">
-                <label className="picker-field__label" htmlFor={`${fieldId}-name`}>
-                  Name
-                </label>
-                <input
-                  id={`${fieldId}-name`}
-                  className="input"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="my-project"
-                />
-              </div>
               <div className="picker-field">
                 {/* PPK-FR-05: the two modes are one group, so the arrow keys move
                     between them and one is chosen at a time. */}
@@ -566,8 +631,24 @@ export function ProjectPicker({
                   </label>
                 </div>
               </div>
+              {mode === "standalone" && (
+                <div className="picker-field">
+                  <label className="picker-field__label" htmlFor={`${fieldId}-name`}>
+                    Name
+                  </label>
+                  <input
+                    id={`${fieldId}-name`}
+                    className="input"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="my-project"
+                  />
+                </div>
+              )}
               <div className="picker-field">
-                <label className="picker-field__label">Target folder</label>
+                <span className="picker-field__label">
+                  {mode === "standalone" ? "Folder that gets the project" : "Folder of the project"}
+                </span>
                 <button
                   className="btn btn--default btn--sm"
                   style={{ width: "fit-content" }}
@@ -581,7 +662,7 @@ export function ProjectPicker({
                     className="picker-recent-row__path"
                     style={{ marginTop: 4 }}
                   >
-                    {createTarget}
+                    {mode === "standalone" ? newFolderOf(createTarget, name) : createTarget}
                   </span>
                 )}
               </div>
@@ -591,7 +672,7 @@ export function ProjectPicker({
               <div style={{ display: "flex", justifyContent: "flex-end" }}>
                 <button
                   className="btn btn--primary btn--sm"
-                  disabled={busy || !name.trim() || !createTarget}
+                  disabled={busy || (mode === "standalone" && !name.trim()) || !createTarget}
                   onClick={onCreate}
                 >
                   Create

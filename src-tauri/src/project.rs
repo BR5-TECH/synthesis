@@ -739,16 +739,19 @@ pub fn resolve_project_at_path(
     open_project_at_path_impl(&store, path)
 }
 
-/// PJT-FR-IOEV: [`resolve_project_at_path`] for a Git URL.
+/// PJT-FR-IOEV: [`resolve_project_at_path`] for a Git URL. It makes the clone.
 #[project_scope_macros::blocking_command]
 pub fn resolve_project_from_git_url(
     url: String,
+    folder: String,
+    app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
 ) -> Result<ProjectHandle, String> {
-    open_project_from_git_url_impl(&store, url)
+    clone_project(&app, &store, &url, &folder)
 }
 
-/// PJT-FR-IOEV: [`resolve_project_at_path`] for a new project.
+/// PJT-FR-IOEV: [`resolve_project_at_path`] for a new project. It makes the
+/// folder.
 #[project_scope_macros::blocking_command]
 pub fn resolve_new_project(
     name: String,
@@ -796,33 +799,34 @@ pub(crate) fn open_resolved<R: tauri::Runtime>(
     Ok(handle)
 }
 
-fn open_project_from_git_url_impl(
-    store: &GlobalSettingsStore,
-    url: String,
-) -> Result<ProjectHandle, String> {
-    let trimmed = url.trim();
-    if trimmed.is_empty() {
-        return Err("url is empty".into());
-    }
-    let tail = trimmed.rsplit(['/', ':']).next().unwrap_or(trimmed);
-    let name = tail.strip_suffix(".git").unwrap_or(tail).to_string();
-    if name.is_empty() {
-        return Err("could not derive project name from url".into());
-    }
-    Ok(resolve_handle(store, &format!("~/dev/{}", name)))
-}
-
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn open_project_from_git_url(
     url: String,
+    folder: String,
     app: crate::runtime::AppHandle,
     store: State<'_, GlobalSettingsStore>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
     watcher: crate::project_scope::Scoped<'_, ProjectWatcher>,
 ) -> Result<ProjectHandle, String> {
-    let handle = open_project_from_git_url_impl(&store, url)?;
+    let handle = clone_project(&app, &store, &url, &folder)?;
     open_resolved(&app, &store, &project, &watcher, handle)
+}
+
+/// PST-FR-XTVE: clone `url` into a new folder of `folder`. The caller runs on a
+/// thread that can wait.
+fn clone_project<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    store: &GlobalSettingsStore,
+    url: &str,
+    folder: &str,
+) -> Result<ProjectHandle, String> {
+    let url = url.trim();
+    let name = crate::environment::repository::name_of(url)
+        .ok_or("Enter the URL of a Git repository.".to_string())?;
+    let clone = crate::git::clone::clone_into(app, url, Path::new(folder.trim()), &name);
+    let path = tauri::async_runtime::block_on(clone)?;
+    Ok(resolve_handle(store, &path.to_string_lossy()))
 }
 
 fn create_project_impl(
@@ -831,17 +835,15 @@ fn create_project_impl(
     mode: CreateMode,
     target_path: String,
 ) -> Result<ProjectHandle, String> {
-    let _ = mode;
-    let name = name.trim().to_string();
-    if name.is_empty() {
-        return Err("name is empty".into());
-    }
-    if target_path.trim().is_empty() {
-        return Err("target folder is required".into());
-    }
-    // A created project keeps the name the user chose; only its identity anchor
-    // and content root come from the worktree resolution.
-    Ok(ProjectHandle { name, ..resolve_handle(store, &target_path) })
+    let made = create::make(&name, mode, &target_path);
+    crate::logging::log_info(
+        &crate::logging::Unpublished,
+        &crate::logging::BUFFER,
+        &[crate::logging::Domain::Backend],
+        "a new project was asked for",
+        crate::log_fields! { "ok" => made.is_ok() },
+    );
+    Ok(resolve_handle(store, &made?.to_string_lossy()))
 }
 
 #[project_scope_macros::project_scoped]
@@ -873,6 +875,8 @@ pub(crate) fn create_project_routed<R: tauri::Runtime>(
 }
 
 pub mod close;
+pub(crate) mod create;
+
 mod in_use;
 pub use close::close_project;
 

@@ -300,40 +300,72 @@ describe("ProjectPicker — git url (PPK-FR-04, PPK-FR-08)", () => {
     await waitFor(() => screen.getByText("acme-platform"));
 
     const input = screen.getByPlaceholderText(/git@github.com/);
-    await userEvent.type(input, "not-a-url");
-    await userEvent.click(screen.getByRole("button", { name: /^open$/i }));
-
-    expect(screen.getByText(/✗ URL is not parsable/)).toBeInTheDocument();
+    for (const url of ["not-a-url", "https://h.test", "git@h.test"]) {
+      await userEvent.clear(input);
+      await userEvent.type(input, url);
+      await userEvent.click(screen.getByRole("button", { name: "Clone…" }));
+      expect(screen.getByText(/✗ Enter a Git URL/)).toBeInTheDocument();
+    }
+    expect(openDialogMock).not.toHaveBeenCalled();
     expect(
       invokeMock.mock.calls.filter((c) => c[0] === "open_project_from_git_url"),
     ).toHaveLength(0);
   });
 
-  it("invokes open_project_from_git_url for a valid URL", async () => {
+  it.each([
+    "https://github.com/org/repo.git",
+    "ssh://git@github.com:22/org/repo.git",
+    "git@github.com:org/repo",
+  ])("clones %s into the selected folder and shows that it works", async (url) => {
     const onOpen = vi.fn();
     const handle: ProjectHandle = {
       name: "repo",
       path: "~/dev/repo",
       activeWorktreePath: "~/dev/repo",
     };
+    let finish = () => {};
+    openDialogMock.mockResolvedValue("/tmp/code");
     setupInvoke((cmd, args) => {
       if (cmd === "list_recent_projects") return RECENTS;
       if (cmd === "open_project_from_git_url") {
-        expect(args).toEqual({ url: "https://github.com/org/repo.git" });
-        return handle;
+        expect(args).toEqual({ url, folder: "/tmp/code" });
+        return new Promise((resolve) => {
+          finish = () => resolve(handle);
+        });
       }
       throw new Error(`unexpected ${cmd}`);
     });
     render(<ProjectPicker onOpen={onOpen} />);
     await waitFor(() => screen.getByText("acme-platform"));
 
-    await userEvent.type(
-      screen.getByPlaceholderText(/git@github.com/),
-      "https://github.com/org/repo.git",
-    );
-    await userEvent.click(screen.getByRole("button", { name: /^open$/i }));
+    await userEvent.type(screen.getByPlaceholderText(/git@github.com/), url);
+    await userEvent.click(screen.getByRole("button", { name: "Clone…" }));
 
+    expect(await screen.findByRole("status")).toHaveTextContent("Cloning repo…");
+    finish();
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith(handle));
+  });
+
+  it("PPK-FR-BNXD: clones nothing when the user selects no folder or goes back", async () => {
+    setupInvoke((cmd) => {
+      if (cmd === "list_recent_projects") return RECENTS;
+      throw new Error(`should not reach ${cmd}`);
+    });
+    const onBeforeMake = vi.fn().mockResolvedValue(null);
+    render(<ProjectPicker onOpen={vi.fn()} onBeforeMake={onBeforeMake} resolveOnly />);
+    await waitFor(() => screen.getByText("acme-platform"));
+    await userEvent.type(screen.getByPlaceholderText(/git@github.com/), "git@h.test:org/repo.git");
+
+    openDialogMock.mockResolvedValue(null);
+    await userEvent.click(screen.getByRole("button", { name: "Clone…" }));
+    expect(onBeforeMake).not.toHaveBeenCalled();
+
+    openDialogMock.mockResolvedValue("/tmp/code");
+    await userEvent.click(screen.getByRole("button", { name: "Clone…" }));
+    await waitFor(() => expect(onBeforeMake).toHaveBeenCalledWith("repo"));
+    expect(
+      invokeMock.mock.calls.filter((c) => c[0] === "resolve_project_from_git_url"),
+    ).toHaveLength(0);
   });
 
   it("surfaces backend error inline when git open rejects", async () => {
@@ -343,15 +375,16 @@ describe("ProjectPicker — git url (PPK-FR-04, PPK-FR-08)", () => {
         throw "could not derive project name from url";
       throw new Error(`unexpected ${cmd}`);
     });
+    openDialogMock.mockResolvedValue("/tmp/code");
     const onOpen = vi.fn();
     render(<ProjectPicker onOpen={onOpen} />);
     await waitFor(() => screen.getByText("acme-platform"));
 
     await userEvent.type(
       screen.getByPlaceholderText(/git@github.com/),
-      "https://x.com/",
+      "https://x.com/org/repo",
     );
-    await userEvent.click(screen.getByRole("button", { name: /^open$/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Clone…" }));
 
     await waitFor(() =>
       expect(
@@ -426,7 +459,7 @@ describe("ProjectPicker — create (PPK-FR-05)", () => {
     expect(screen.getByRole("button", { name: /create/i })).toBeDisabled();
   });
 
-  it("invokes create_project with mode=colocated and target path", async () => {
+  it("PPK-FR-05: a co-located project asks for no name", async () => {
     const handle: ProjectHandle = {
       name: "new-proj",
       path: "/tmp/new",
@@ -436,7 +469,7 @@ describe("ProjectPicker — create (PPK-FR-05)", () => {
       if (cmd === "list_recent_projects") return RECENTS;
       if (cmd === "create_project") {
         expect(args).toEqual({
-          name: "new-proj",
+          name: "",
           mode: "colocated",
           targetPath: "/tmp/new",
         });
@@ -451,6 +484,7 @@ describe("ProjectPicker — create (PPK-FR-05)", () => {
 
     await userEvent.type(screen.getByPlaceholderText("my-project"), "new-proj");
     await userEvent.click(screen.getByLabelText(/Co-located/));
+    expect(screen.queryByPlaceholderText("my-project")).not.toBeInTheDocument();
 
     // Second "Browse folder…" button (inside Create card)
     const browseButtons = screen.getAllByRole("button", {
@@ -482,6 +516,8 @@ describe("ProjectPicker — create (PPK-FR-05)", () => {
       name: /browse folder/i,
     });
     await userEvent.click(browseButtons[1]);
+    // The new folder is in the selected one.
+    expect(await screen.findByText("/tmp/new/x")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /create/i }));
 
     await waitFor(() =>
@@ -634,6 +670,7 @@ describe("ProjectPicker — error isolation", () => {
       if (cmd === "open_project_from_git_url") throw "git failed";
       throw new Error(`unexpected ${cmd}`);
     });
+    openDialogMock.mockResolvedValue("/tmp/code");
     render(<ProjectPicker onOpen={vi.fn()} />);
     await waitFor(() => screen.getByText("acme-platform"));
 
@@ -641,7 +678,7 @@ describe("ProjectPicker — error isolation", () => {
       screen.getByPlaceholderText(/git@github.com/),
       "https://x/y.git",
     );
-    await userEvent.click(screen.getByRole("button", { name: /^open$/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Clone…" }));
 
     await waitFor(() =>
       expect(screen.getByText(/✗ git failed/)).toBeInTheDocument(),

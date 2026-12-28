@@ -30,23 +30,24 @@ The pre-project entry surface, shown before any project is open. The only surfac
 │  │    ~/dev/design-skills     │  │  ┌──────────────────────┐  │  │
 │  │    last opened 5d ago      │  │  │ git@github.com:…     │  │  │
 │  │                            │  │  └──────────────────────┘  │  │
-│  │  ▸ flow-prototypes         │  │            [ Open ]        │  │
+│  │  ▸ flow-prototypes         │  │            [ Clone… ]      │  │
 │  │    last opened 3w ago      │  │                            │  │
 │  │                            │  └────────────────────────────┘  │
 │  │                            │                                  │
 │  │                            │  ┌────────────────────────────┐  │
 │  │                            │  │ Create new project         │  │
 │  │                            │  │                            │  │
+│  │                            │  │  Mode                      │  │
+│  │                            │  │  ( ) Standalone            │  │
+│  │                            │  │  ( ) Co-located            │  │
+│  │                            │  │                            │  │
 │  │                            │  │  Name                      │  │
 │  │                            │  │  ┌──────────────────────┐  │  │
 │  │                            │  │  │                      │  │  │
 │  │                            │  │  └──────────────────────┘  │  │
 │  │                            │  │                            │  │
-│  │                            │  │  Mode                      │  │
-│  │                            │  │  ( ) Standalone            │  │
-│  │                            │  │  ( ) Co-located            │  │
-│  │                            │  │                            │  │
-│  │                            │  │  Target folder             │  │
+│  │                            │  │  Folder that gets the      │  │
+│  │                            │  │  project                   │  │
 │  │                            │  │  [ Browse folder... ]      │  │
 │  │                            │  │                            │  │
 │  │                            │  │           [ Create ]       │  │
@@ -94,14 +95,15 @@ The menu on `design-skills`, opened with a right-click:
   ┌──────────────────────┐
   │ not-a-url            │
   └──────────────────────┘
-            [ Open ]
-  ✗ URL is not parsable                ← inline error, scoped to the action
+            [ Clone… ]
+  ✗ Enter a Git URL, such as …          ← inline error, scoped to the action
 ```
 
 Layout notes for the generator:
 - Two-column split: left column hosts the recent list, right column stacks Open and Create new project panels.
 - Recent list rows are clickable; each row shows project name, full path, last-opened timestamp.
 - A right-click on a row opens its context menu (PPK-FR-SDXU). `[i]` marks a leading icon on each menu entry (per `LCM-library-context-menu.md` LCM-FR-07); the glyphs are illustrative. The menu is a floating overlay: neither the list's scroll region nor the window clips it (PPK-FR-VEID).
+- The Name field shows for Standalone only (PPK-FR-05).
 - Mode selector is a single radio group (exactly one of Standalone / Co-located).
 - Errors render inline directly below the action that produced them; they never replace the panel. A failed context-menu action attaches its error to the recent list (PPK-FR-LJNO).
 - Window is the only surface visible — no main shell, no activity bar, no tabs. The Settings child window may be opened over it from the application menu, showing its Global group only, in which case the picker is blocked behind it until it closes (PPK-FR-15). The About panel may be opened over it from the application menu, in which case the picker is blocked behind the panel until it closes (PPK-FR-EWQH).
@@ -119,12 +121,13 @@ Layout notes for the generator:
 2. **PPK-FR-02** The picker shows a Recent projects list. A primary click on an entry invokes "open project at path" with that entry. A right-click on an entry does not open the project; it opens the entry's context menu (PPK-FR-SDXU).
 3. **PPK-FR-RQZV** When the recent-projects list is empty, the picker shows an empty-state message in place of the list, and the Browse, Git URL, and Create actions stay usable.
 4. **PPK-FR-03** The picker provides a "Browse for folder" action that invokes "browse for folder" and then "open project at path".
-5. **PPK-FR-04** The picker provides a "Open from Git URL" input; submitting a non-empty URL invokes "open project from git url".
-6. **PPK-FR-05** The picker provides a "Create new project" flow with two creation modes: standalone and co-located. Mode is chosen at creation time and cannot be changed from the picker afterward.
+5. **PPK-FR-04** The picker provides an "Open from Git URL" input with the action **Clone…**. It opens the folder dialog of the system for the folder that gets the clone, and then invokes "open project from git url" with the URL and that folder. A cancelled dialog does nothing.
+6. **PPK-FR-05** The picker provides a "Create new project" flow with two creation modes: **Standalone** and **Co-located**. Standalone asks for a name and for the folder that gets the project, and shows the path of the new folder. Co-located asks for the folder alone, because the project has the name of that folder (per `../core/PST-project-storage.md` PST-FR-GJTW).
+6. **PPK-FR-BNXD** A clone or a new project is made only after the choice of where it opens. So where the open project dialog shows (`PJT-project-tabs.md` PJT-FR-GASB), it shows first, and **Cancel** makes nothing. While the project is made, the picker says what it makes, takes no other action, and does not close as a modal.
 7. **PPK-FR-06** When the user successfully opens or creates a project in the picker window, the picker invokes "open project window" with the path of that project, that window closes, and the project window of the project is shown (per `OVW-overview.md` OVW-FR-02 / OVW-FR-04 / OVW-FR-05). No open project dialog shows, because no project tab exists. In the modal presentation, PPK-FR-GMYH applies.
 8. **PPK-FR-07** When an open or create operation fails, the picker remains visible and renders an error message attached to the action that failed; no main window is shown.
 8. **PPK-FR-RENV** The Open card has the entry to remote environments of `RNU-remote-environments-ui.md` RNU-FR-ENTR, and recent projects follow RNU-FR-RCNT.
-9. **PPK-FR-08** Inputs are validated client-side for shape (non-empty path, parsable URL) before the corresponding backend operation is invoked.
+9. **PPK-FR-08** Inputs are validated client-side for shape (non-empty path; an `https`, `http`, or `ssh` URL, or `user@host:path`) before the corresponding backend operation is invoked.
 10. **PPK-FR-09** The Project picker window has fixed outer dimensions and is not user-resizable (no drag-to-resize, no maximize, no OS full-screen). It never joins a native tab group.
 11. **PPK-FR-10** The right column (Open panel + Create new project panel) is sized to fit its content at natural dimensions and renders no scrollbars — neither vertical nor horizontal — at any window state.
 12. **PPK-FR-11** The left column (Recent projects) occupies all width that the fixed window leaves after the right column; when the recent list contains more entries than fit the available height, the list scrolls vertically within the left column. No other region of the picker scrolls.
@@ -150,7 +153,7 @@ Layout notes for the generator:
 26. **PPK-FR-ZVRY** While the picker is the only window, the application menu also offers the **Help** menu with **Diagnostics…**. The Diagnostics panel opens modal over the picker, blocks it, and leaves it unchanged (per `DGN-diagnostics.md` DGN-FR-LJMU, DGN-FR-VFQL).
 27. **PPK-FR-DYKZ** The picker header shows the application mark followed by the name "Synthesis". The mark is the same image as the top chrome's app brand (per `SNV-shell-navigation.md` SNV-FR-EZQB).
 28. **PPK-FR-GMYH** The Project picker is also presented as a **modal over a project window**, from Open Another Project… and from New Tab (`PJT-project-tabs.md` PJT-FR-IOEV). The modal reuses the picker implementation: the same recent list, Open, and Create panels, and the same actions. No second picker exists. Every open project tab stays open. The modal is a floating overlay (`SNV-shell-navigation.md` SNV-FR-56).
-29. **PPK-FR-KRPD** In the modal of Open Another Project…, a successful open, clone, or create goes on as `PJT-project-tabs.md` PJT-FR-GASB and PJT-FR-RMBR state. In the modal of New Tab, the project opens in a new tab (PJT-FR-NWTD). Then the modal closes. A failure shows the inline error of PPK-FR-07 and the modal stays open. Cancel in the dialog returns to the modal.
+29. **PPK-FR-KRPD** In the modal of Open Another Project…, an open goes on as `PJT-project-tabs.md` PJT-FR-GASB and PJT-FR-RMBR state. In the modal of New Tab, the project opens in a new tab (PJT-FR-NWTD). Then the modal closes. A failure shows the inline error of PPK-FR-07 and the modal stays open. Cancel in the dialog returns to the modal.
 30. **PPK-FR-IHWN** The user dismisses the modal with the close control or Escape. Dismissal changes nothing: no project opens, closes, or changes, and the project window is as it was. Focus returns to the control that opened the modal. The modal has `role="dialog"` and an accessible name "Project picker".
 
 ## Non-functional requirements

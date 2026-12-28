@@ -688,7 +688,8 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
       {/* PPK-FR-GMYH: the Project picker over this project window. */}
       {tabs.pickerOpen && (
         <ProjectPickerModal
-          onChoose={(handle) => void tabs.chooseProject(handle)}
+          onChoose={(handle, place) => void tabs.chooseProject(handle, place)}
+          onBeforeMake={tabs.askPlace}
           onDismiss={tabs.closePicker}
           error={tabs.error}
           opening={tabs.opening}

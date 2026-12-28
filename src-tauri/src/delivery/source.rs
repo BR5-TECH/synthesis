@@ -475,8 +475,7 @@ pub async fn set_delivery_settings(
 }
 
 /// DSR contract surface: `"take delivery plan notice"` (DSR-FR-AKUD).
-#[project_scope_macros::project_scoped]
-#[tauri::command]
+#[project_scope_macros::blocking_command]
 pub fn take_delivery_plan_notice(app: AppHandle) -> Option<plan_file::PlanMoved> {
     app.try_project_store::<super::plan_watch::PlanWatcher>()?.take_notice()
 }
@@ -490,8 +489,6 @@ pub async fn get_delivery_source(app: AppHandle) -> Result<DeliverySource, Deliv
 
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod tests_plan;
 #[cfg(test)]
 mod tests_publish;
 #[cfg(test)]

@@ -18,6 +18,8 @@ use crate::delivery::settings::{CreateTypes, MappedKind};
 use crate::flow_validation::model::parse_valid;
 use crate::logging::{LogBuffer, LogFilter};
 
+mod plan;
+
 const FLOW: &str = ".synthesis/plan.flow";
 
 /// A Flow of a milestone, an epic in it, a task in the epic, a second task,

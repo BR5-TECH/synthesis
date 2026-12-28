@@ -189,7 +189,7 @@ fn two_changes_of_the_plan_join_by_item() {
         (
             "two items",
             Common::Plan,
-            line(&[a.clone()]),
+            line(std::slice::from_ref(&a)),
             line(&[a.clone(), task("t-ours", "Mine")]),
             line(&[a.clone(), task("t-theirs", "Yours")]),
             Some(vec!["t1", "t-theirs", "t-ours"]),
@@ -197,7 +197,7 @@ fn two_changes_of_the_plan_join_by_item() {
         (
             "one field",
             Common::Plan,
-            line(&[a.clone()]),
+            line(std::slice::from_ref(&a)),
             line(&[task("t1", "Mine")]),
             line(&[task("t1", "Yours")]),
             None,

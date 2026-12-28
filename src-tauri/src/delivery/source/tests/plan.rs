@@ -5,7 +5,7 @@
 use serde_json::json;
 use tauri::Manager as _;
 
-use super::*;
+use super::super::*;
 use crate::artifacts::SaveResult;
 use crate::delivery::github::tests::fake::*;
 use crate::delivery::machine_state::{load_layout, save_layout, DeliveryLayout, LayoutEntry};

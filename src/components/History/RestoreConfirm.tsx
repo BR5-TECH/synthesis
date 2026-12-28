@@ -1,4 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+
+import { FocusTrapDialog } from "../FocusTrapDialog";
 
 /**
  * HVW-FR-06: the confirmation of a restore. A restore makes a commit on the
@@ -15,32 +17,20 @@ export function RestoreConfirm({
   branch: string;
   onSettle: (confirmed: boolean) => void;
 }) {
-  const surfaceRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => cancelRef.current?.focus(), []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      onSettle(false);
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
-  }, [onSettle]);
   return (
     <div
       className="scrim"
       onMouseDown={(e) => {
-        if (!surfaceRef.current?.contains(e.target as Node)) onSettle(false);
+        if (e.target === e.currentTarget) onSettle(false);
       }}
     >
-      <div
+      <FocusTrapDialog
         className="modal"
-        role="dialog"
-        aria-modal="true"
         aria-labelledby="restore-confirm-title"
         aria-describedby="restore-confirm-text"
-        ref={surfaceRef}
+        initialFocus={() => cancelRef.current}
+        onClose={() => onSettle(false)}
       >
         <div className="modal__head">
           <h2 id="restore-confirm-title" className="modal__title">
@@ -62,7 +52,7 @@ export function RestoreConfirm({
             Restore
           </button>
         </div>
-      </div>
+      </FocusTrapDialog>
     </div>
   );
 }

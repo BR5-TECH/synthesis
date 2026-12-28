@@ -130,13 +130,25 @@ describe("a text names a settings section by its place in the window (SWN-FR-WAD
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/^\s*\/\/.*$/gm, "")
         .replace(/log(Debug|Info|Warn|Error)\([^;]*;/g, "");
-      return [...code.matchAll(/Settings\s→\s([^→\n"`]+?)\s→\s|\b(?:Global|Project) settings\b(?! section was requested)|\b[Ii]n Settings, |\bOpen Settings, /g)]
-        .filter((found) => !/GitHub $/.test(code.slice(0, found.index)))
-        .filter((found) => found[1] === undefined || !topics.has(found[1]))
+      const addresses = [...code.matchAll(/Settings\s→\s([^→\n"`.,;:]+)(?:\s→\s([^→\n"`.,;:]+))?/g)].filter(
+        ([, topic, section]) => {
+          const labels = sections.get(topic.trim());
+          // `{…}` names the section at run time, and words can follow a section.
+          return !labels || (section && !/^[{$]/.test(section) && !labels.some((label) => section.startsWith(label)));
+        },
+      );
+      const groups = [
+        ...code.matchAll(
+          /\b(?:Global|Project) settings\b(?! section was requested)|\b[Ii]n Settings, |\bOpen Settings, /g,
+        ),
+      ].filter((found) => !/GitHub $/.test(code.slice(0, found.index)));
+      return [...addresses, ...groups]
         .map((found) => `${path}: ${found[0]}`);
     });
   };
-  const topics = new Set(SETTINGS_TOPICS.map((topic) => topic.label));
+  const sections = new Map(
+    SETTINGS_TOPICS.map((topic) => [topic.label, topic.sections.map((section) => section.label)]),
+  );
 
   it("SWN-FR-WADR: no text names a group of the window or a topic that is not there", () => {
     expect([...textOf("src", /\.tsx?$/), ...textOf("src-tauri/src", /\.rs$/)]).toEqual([]);

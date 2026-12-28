@@ -58,6 +58,16 @@ describe("the shortcut of the bottom panel (SNV-FR-KQWD)", () => {
     expect(onToggle).not.toHaveBeenCalled();
   });
 
+  it.each(["action-control__panel", "draft-composer", "miv-sheet"])("SNV-FR-KQWD: %s is a part of its tab, so the shortcut works", (name) => {
+    mount();
+    const part = document.createElement("div");
+    part.setAttribute("role", "dialog");
+    part.className = name;
+    document.body.append(part);
+    press({ metaKey: true });
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
   it("SNV-FR-KQWD: with no project the window binds nothing", () => {
     mount({ active: false });
     press({ metaKey: true });

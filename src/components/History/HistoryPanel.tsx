@@ -109,6 +109,11 @@ function Versions({ entity, onOpenVersion }: HistoryPanelProps & { entity: Histo
           }. Older versions are not shown.`}
         </p>
       )}
+      {list.unread && (
+        <p className="history__note">
+          Synthesis read only the newest commits of this branch. Older versions can exist.
+        </p>
+      )}
     </>
   );
 }

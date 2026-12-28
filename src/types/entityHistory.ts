@@ -15,12 +15,17 @@ export interface EntityVersion {
   /** The project-relative path of the file in this version. */
   path: string;
   status: EntityVersionStatus;
+  /** Whether the branch holds this content now. */
+  isCurrent: boolean;
 }
 
 export interface EntityVersions {
   versions: EntityVersion[];
   /** HIS-FR-BXJM: a limit cut the list. */
+  /** More versions exist than the list holds. */
   truncated: boolean;
+  /** Older commits were not read, so older versions can exist. */
+  unread: boolean;
   /** Absent on a detached `HEAD`. */
   branch?: string;
 }

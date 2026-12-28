@@ -162,6 +162,10 @@ export function SpecificationsLens({
   // once.
   useEffect(() => {
     void store.load();
+    // The Settings window gives the focus back when it closes.
+    const again = () => void store.load();
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
   }, [store]);
 
   // SMP-FR-MNZW: an OpenSpec index has no dependency.

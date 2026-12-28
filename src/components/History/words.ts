@@ -42,7 +42,9 @@ export function restoreBlock(
   unsaved: boolean,
 ): string | null {
   if (version.status === "deleted") return historyErrorText("version_has_no_file");
-  if (list?.versions[0]?.hash === version.hash) return historyErrorText("nothing_to_restore");
+  // The list is read again when the branch moves, and the version of the tab is not.
+  const now = list?.versions.find((known) => known.hash === version.hash) ?? version;
+  if (now.isCurrent) return historyErrorText("nothing_to_restore");
   if (list && !list.branch) return historyErrorText("detached_head");
   if (unsaved) return historyErrorText(ERR_UNSAVED_EDIT);
   return null;

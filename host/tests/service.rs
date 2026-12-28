@@ -117,7 +117,7 @@ impl Environment {
 
     fn program(&self, command: &str) -> std::process::Output {
         std::process::Command::new(PROGRAM)
-            .arg(command)
+            .args(command.split(' '))
             .env("SYNTHESIS_HOST_HOME", self.home())
             .output()
             .unwrap()
@@ -250,6 +250,39 @@ async fn a_laptop_works_in_a_project_and_comes_back_to_it() {
         !alive.unwrap().status.success()
     })
     .await;
+}
+
+// RNV-FR-UNST: an open terminal holds up the removal, and `now` ends it. The
+// data of the author stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_uninstall_waits_for_work_and_keeps_the_data() {
+    let environment = Environment(tempfile::tempdir().unwrap());
+    let project = repository(&environment.0.path().join("widgets"));
+    let one = Computer::new("one");
+    let (_, _tunnel) = one.connect(&environment.home()).await;
+    one.ask("w", "open_project_at_path", json!({ "path": project })).await.unwrap();
+    let create = json!({
+        "projectId": project,
+        "target": { "kind": "worktree", "path": project },
+        "kind": "host_shell",
+    });
+    one.ask("w", "create_terminal", create).await.unwrap();
+    let programs = environment.home().join("bin/some-build");
+    std::fs::create_dir_all(&programs).unwrap();
+
+    let refused = environment.program("uninstall");
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(programs.exists());
+    let status = one.ask("w", "environment_status", json!({})).await.unwrap();
+    assert_eq!(status["openProjects"].as_array().map(Vec::len), Some(1), "{status}");
+
+    let done = environment.program("uninstall now");
+    let said = String::from_utf8_lossy(&done.stdout).into_owned();
+    assert!(done.status.success(), "{said}");
+    assert!(said.contains(&*environment.home().to_string_lossy()), "{said}");
+    assert!(!environment.home().join("bin").exists());
+    assert!(environment.home().join("identity.json").exists());
+    assert!(std::path::Path::new(&project).join(".git").exists());
 }
 
 // RNV-FR-ONLY, RNV-FR-LCKD, RNV-FR-OPNS, RNV-FR-STRT, RNC-FR-ONCE: a restart

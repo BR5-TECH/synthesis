@@ -148,7 +148,7 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
     case "load_artifact_contents_by_id":
       return { body: "# a\n", checksum: "ck1" };
     case "list_versions_for_entity":
-      return { versions: [VERSION], truncated: false, branch: "main" };
+      return { versions: [VERSION], truncated: false, unread: false, branch: "main" };
     case "load_version_detail":
       return {
         kind: "text",
@@ -385,6 +385,23 @@ describe("the bottom panel's splitter (SNV-FR-50 / SNV-FR-53)", () => {
     });
     await waitFor(() => expect(savedLayouts).toHaveLength(1));
     expect(lastSaved()).toMatchObject({ bottomPanelHeight: 400 });
+  });
+});
+
+describe("the shortcut of the bottom panel (SNV-FR-KQWD)", () => {
+  it("SNV-FR-KQWD, SNV-FR-08: opens the panel from a text field, and the layout keeps it", async () => {
+    render(<App />);
+    await enterIde();
+    expect(bottomPanel()).toBeNull();
+    const field = await screen.findByPlaceholderText(/Filter tree/);
+    field.focus();
+    savedLayouts = [];
+    // The platform of jsdom is not macOS.
+    await userEvent.keyboard("{Control>}j{/Control}");
+    expect(bottomPanel()).not.toBeNull();
+    await waitFor(() => expect(lastSaved()).toMatchObject({ bottomPanelHidden: false }));
+    await userEvent.keyboard("{Control>}j{/Control}");
+    expect(bottomPanel()).toBeNull();
   });
 });
 

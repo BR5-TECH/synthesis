@@ -21,6 +21,7 @@ import {
   changeRunPhase,
   continueRefusalMessage,
   discardStatement,
+  graduationErrorMessage,
   isChangeRun,
   isResume,
   isTerminalRun,
@@ -30,6 +31,7 @@ import {
   runsRemovedByDiscard,
   runTitle,
 } from "../../state/graduation";
+import { refusalWords } from "../Factory/tabs/btdModel";
 import type { RunAction } from "../../state/graduation/runState";
 import {
   isWorkDone,
@@ -143,8 +145,9 @@ export function RunActionRow({
   const removedByRevert = isTerminalRun(run.state) ? [] : removed;
   useEffect(() => {
     setConfirming(null);
-    setSendingBack(false);
   }, [run.id, run.state]);
+  // A run goes to `waiting` by itself, and the text of the author must stay.
+  useEffect(() => setSendingBack(false), [run.id]);
 
   // GRU-FR-ZMHB / GRU-FR-PVXD: the row's controls were disabled while the act
   // ran, which drops focus to the page body. Once it settles, focus comes back
@@ -451,6 +454,12 @@ export function RunActionRow({
                 created = await api.sendBackGraduationRun(run.id, instruction);
               },
               from("send-back"),
+              undefined,
+              (raw) => {
+                const words = graduationErrorMessage(raw);
+                // GRU-FR-YRSQ: a run of the Factory is refused with the state of its item.
+                return words === raw ? refusalWords(raw) : words;
+              },
             );
             if (started) setSendingBack(false);
             if (created) onRestarted(created);

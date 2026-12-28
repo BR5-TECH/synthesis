@@ -123,10 +123,32 @@ fn a_colocated_project_changes_nothing_in_its_folder() {
         names.sort();
         names
     };
-    let before = names();
+    let git = || {
+        let repository = git2::Repository::open(&root).unwrap();
+        let references: Vec<_> = repository
+            .references()
+            .unwrap()
+            .map(|reference| reference.unwrap())
+            .map(|reference| (reference.name().unwrap().to_string(), reference.target()))
+            .collect();
+        let changed = repository.statuses(None).unwrap().len();
+        (references, changed)
+    };
+    let before = (names(), git());
     let handle = create("", CreateMode::Colocated, &root).unwrap();
     assert_eq!((handle.name.as_str(), Path::new(&handle.path)), ("repo", root.as_path()));
-    assert_eq!(names(), before);
+    assert_eq!((names(), git()), before);
+}
+
+// PST-FR-RLQO: only the new folder goes, with its repository.
+#[test]
+fn the_removal_of_a_new_folder_keeps_its_neighbours() {
+    let (container, root) = repo_fixture();
+    std::fs::write(container.path().join("mine.md"), "mine").unwrap();
+    create::remove_new_folder(&root);
+    let left: Vec<_> =
+        std::fs::read_dir(container.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(left, ["mine.md"]);
 }
 
 #[test]
@@ -159,7 +181,19 @@ fn a_folder_that_is_a_project_is_not_created_again() {
     let repository = git2::Repository::open(&root).unwrap();
     crate::synthesis_store::repo::create_orphan_branch(&repository).unwrap();
 
+    let stored = parent.path().join("stored");
+    std::fs::create_dir_all(stored.join(".synthesis")).unwrap();
+    std::fs::write(stored.join(".synthesis/store.toml"), "").unwrap();
+    // The usual state of a clone: the branch is only on the remote.
+    let (_cloned_container, cloned) = repo_fixture();
+    let clone = git2::Repository::open(&cloned).unwrap();
+    clone.remote("origin", "https://h.test/a.git").unwrap();
+    let tip = clone.head().unwrap().target().unwrap();
+    clone.reference("refs/remotes/origin/synthesis", tip, false, "").unwrap();
+
     for refused in [
+        create("", CreateMode::Colocated, &stored),
+        create("", CreateMode::Colocated, &cloned),
         create("marked", CreateMode::Standalone, parent.path()),
         create("", CreateMode::Colocated, &marked),
         create("", CreateMode::Colocated, &root),

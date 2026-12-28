@@ -75,6 +75,11 @@ export function VersionView({
   const isBinary = detail?.revisions.isBinary ?? false;
   const richApplies = (isMarkdownPath(entityId) || isFlow) && !isBinary;
   const rendering = richApplies && modes.rendering === "rich" ? "rich" : "source";
+  const payload = useMemo(() => {
+    if (detail === null) return null;
+    const { old, new: now, isBinary } = detail.revisions;
+    return isBinary ? { hunks: [], isBinary: true } : hunksBetween(old, now);
+  }, [detail]);
 
   return (
     <div className="diff-view history-view" data-testid="history-view">
@@ -158,13 +163,7 @@ export function VersionView({
           />
           <div className="diff-view__body editor-zoom" data-zoom-scroller="" data-page="off">
             <DiffComparisonBody
-              payload={
-                detail === null
-                  ? null
-                  : isBinary
-                    ? { hunks: [], isBinary: true }
-                    : hunksBetween(detail.revisions.old, detail.revisions.new)
-              }
+              payload={payload}
               revisions={detail?.revisions ?? null}
               visualization={modes.visualization}
               rendering={rendering}
@@ -219,10 +218,12 @@ function useVersionDetail(entityId: string, hash: string, compareTo: string) {
         setRead({ detail: null, comparedTo: compareTo, error: historyErrorText(e) });
     }
   }, [entityId, hash, compareTo]);
+  useEffect(() => void load(), [load]);
+  // A version never changes. The current file does, and a branch that is checked
+  // out now can hold a version that was not there.
+  const follows = compareTo === "current" || read.error !== null;
   useEffect(() => {
-    void load();
-    // A version never changes. Only the current file does.
-    if (compareTo !== "current") return;
+    if (!follows) return;
     const runner = coalescedRun(load);
     let unlisten: (() => void) | undefined;
     let gone = false;
@@ -235,7 +236,7 @@ function useVersionDetail(entityId: string, hash: string, compareTo: string) {
       runner.dispose();
       unlisten?.();
     };
-  }, [load, compareTo]);
+  }, [load, follows]);
   return read;
 }
 
@@ -278,23 +279,22 @@ function Restore({
   const disabled = block !== null || busy;
   return (
     <div className="history-view__restore">
-      {result ? (
+      {result && (
         <span className="t-meta" role={result.ok ? "status" : "alert"} data-ok={result.ok}>
           {result.text}
         </span>
-      ) : (
-        block !== null && (
-          <span className="t-meta" id="history-restore-block">
-            {block}
-          </span>
-        )
+      )}
+      {block !== null && (
+        <span className="t-meta" id="history-restore-block">
+          {block}
+        </span>
       )}
       <button
         type="button"
         className="btn btn--sm btn--default"
         ref={openerRef}
         aria-disabled={disabled || undefined}
-        aria-describedby={block !== null && !result ? "history-restore-block" : undefined}
+        aria-describedby={block !== null ? "history-restore-block" : undefined}
         onClick={() => {
           if (disabled) return;
           onOverlayOpening?.();

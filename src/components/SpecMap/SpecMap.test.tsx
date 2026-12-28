@@ -20,6 +20,11 @@ import {
 const levelRadios = () =>
   within(screen.getByRole("radiogroup", { name: "Detail level" })).getAllByRole("radio");
 
+const openOpenSpecSettings = vi.hoisted(() => vi.fn());
+vi.mock("../../state/openspec/settingsRoutes", async (original) => ({
+  ...(await original<object>()),
+  openOpenSpecSettings,
+}));
 vi.mock("../../logging", () => ({
   logDebug: vi.fn(),
   logInfo: vi.fn(),
@@ -70,7 +75,10 @@ describe("the tab frame (SMP)", () => {
     const { store } = await renderMap({ index: { levels: [], roots: [], dependencies: [], source: "none" } });
     act(() => store.setLens("specifications"));
     expect(screen.getByText(/OpenSpec is off in this\s+project/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open OpenSpec settings" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Dependencies" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Gaps only" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Open OpenSpec settings" }));
+    expect(openOpenSpecSettings).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("spec-map-canvas")).toBeNull();
     expect(screen.queryByRole("complementary")).toBeNull();
   });

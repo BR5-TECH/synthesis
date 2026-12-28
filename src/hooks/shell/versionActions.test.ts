@@ -6,7 +6,7 @@ import type { EditSessionStore } from "../../state/editSessions";
 import type { FlowSessionStore } from "../../state/flowSessions";
 import { WRITE_CANCELLED } from "../../state/mainBranchWrite";
 import type { Tab } from "../../types";
-import { createVersionActions } from "./versionActions";
+import { createVersionActions, historyEntityOf } from "./versionActions";
 
 const mocks = vi.hoisted(() => ({ restore: vi.fn(), run: vi.fn() }));
 vi.mock("../../api", () => ({ restoreVersion: mocks.restore }));
@@ -21,16 +21,18 @@ const MADE = { commitId: "f".repeat(40), shortId: "fffffff" };
 let steps: string[];
 let tabs: Tab[];
 let dirty: boolean;
+/** The open Flow of the file, or none. */
+let flow: { dirty: boolean } | undefined;
 
 function actions() {
   const sessions = {
-    has: () => true,
+    has: () => flow === undefined,
     get: () => ({ dirty }),
     quiesce: async () => void steps.push("quiesce"),
     unquiesce: () => void steps.push("unquiesce"),
     resetRestored: async () => void steps.push("reset"),
   };
-  const flows = { get: () => undefined };
+  const flows = { get: () => flow, load: async (id: string) => void steps.push(`load ${id}`) };
   return createVersionActions({
     setTabs: (update) => void (tabs = update(tabs)),
     activateTab: (id) => void steps.push(`activate ${id}`),
@@ -44,6 +46,7 @@ beforeEach(() => {
   steps = [];
   tabs = [];
   dirty = false;
+  flow = undefined;
   mocks.restore.mockReset().mockImplementation(async () => {
     steps.push("restore");
     return MADE;
@@ -80,4 +83,24 @@ it("HVW-FR-XOFN: an edit that is not saved stops the restore before it starts", 
   dirty = true;
   await expect(actions().restoreVersion(TARGET)).rejects.toThrow("unsaved_edit");
   expect(steps).toEqual([]);
+});
+
+it("HVW-FR-XOFN, HVW-FR-HCRA: a Flow with unsaved work stops the restore, and an open one loads again after it", async () => {
+  flow = { dirty: true };
+  await expect(actions().restoreVersion(TARGET)).rejects.toThrow();
+  expect(mocks.restore).not.toHaveBeenCalled();
+  flow = { dirty: false };
+  await expect(actions().restoreVersion(TARGET)).resolves.toEqual(MADE);
+  expect(steps).toEqual(["restore", "load docs/a.md"]);
+});
+
+it.each([
+  ["an Editor", { kind: "editor", artifactId: "a.md" }, { id: "a.md", name: "a.md", inStream: false }],
+  ["a Flow", { kind: "flow", artifactId: "a.md" }, { id: "a.md", name: "a.md", inStream: false }],
+  ["a copy of a work stream", { kind: "editor", artifactId: "s:a.md", streamId: "s-1" }, { id: "s:a.md", name: "a.md", inStream: true }],
+  ["a version", { kind: "history", history: TARGET }, { id: "docs/a.md", name: "a.md", shownHash: TARGET.hash }],
+  ["a Diff", { kind: "diff", artifactId: "a.md" }, null],
+  ["the Dashboard", {}, null],
+] as [string, Partial<Tab>, unknown][])("HVW-FR-UKSE: %s tab gives its file to the list", (_name, tab, entity) => {
+  expect(historyEntityOf({ id: "t", label: "a.md", ...tab })).toEqual(entity);
 });

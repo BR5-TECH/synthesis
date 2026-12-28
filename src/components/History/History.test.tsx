@@ -36,14 +36,16 @@ const version = (n: number, over: Partial<EntityVersion> = {}): EntityVersion =>
   timestamp: 1_700_000_000 + n * 60,
   path: "docs/a.md",
   status: "modified",
+  isCurrent: false,
   ...over,
 });
 const versions = (...list: EntityVersion[]): EntityVersions => ({
   versions: list,
   truncated: false,
+  unread: false,
   branch: "feature",
 });
-const THREE = versions(version(3), version(2), version(1, { status: "added", path: "a.md" }));
+const THREE = versions(version(3, { isCurrent: true }), version(2), version(1, { status: "added", path: "a.md" }));
 const text = (over: Partial<VersionDetail> = {}): VersionDetail => ({
   kind: "text",
   version: version(2),
@@ -66,7 +68,7 @@ beforeEach(() => {
   invoke.mockReset();
   invoke.mockImplementation((cmd: string, args: { compareTo: string }) => {
     if (cmd === "list_versions_for_entity") return list();
-    if (cmd === "load_version_detail") return Promise.resolve(detail(args.compareTo));
+    if (cmd === "load_version_detail") return (async () => detail(args.compareTo))();
     if (cmd === "load_app_preferences") return Promise.resolve({});
     if (cmd === "load_delivery_layout") return Promise.resolve({ items: {} });
     return otherCommand(cmd);
@@ -105,6 +107,7 @@ describe("the version list", () => {
     ["a stream copy (HVW-FR-UKSE)", { ...FILE, inStream: true }, THREE, /copy of a work stream/],
     ["no version", FILE, versions(), /No version yet/],
     ["a cut list (HVW-FR-TGLP)", FILE, { ...THREE, truncated: true }, /newest 3 versions\. Older versions are not shown/],
+    ["a walk with a limit (HVW-FR-TGLP)", FILE, { ...THREE, unread: true }, /only the newest commits of this branch/],
   ])("HVW-FR-01, HVW-FR-QWNB: says what it shows for %s", async (_name, entity, answer, words) => {
     list = async () => answer;
     render(<HistoryPanel entity={entity} />);
@@ -159,6 +162,8 @@ describe("the History detail tab", () => {
     expect(document.querySelector("[contenteditable=true]")).toBeNull();
 
     const compare = screen.getByRole("combobox", { name: "Compare with" });
+    // The list of versions is a read of its own.
+    await within(compare).findByRole("option", { name: "3333333 Change 3" });
     expect(within(compare).getAllByRole("option").map((o) => o.textContent)).toEqual([
       "Previous version",
       "Current file",
@@ -212,6 +217,18 @@ describe("the History detail tab", () => {
     expect(screen.getByRole("combobox", { name: "Compare with" })).toBeInTheDocument();
   });
 
+  it("HVW-FR-QWNB: a version that the branch does not hold is read again when the branch moves", async () => {
+    detail = () => {
+      throw "unknown_version";
+    };
+    renderView();
+    expect(await screen.findByText("The present branch does not hold this version.")).toBeInTheDocument();
+    detail = () => text();
+    await waitFor(() => expect(listeners.has(CHANGES_UPDATED)).toBe(true));
+    act(() => listeners.get(CHANGES_UPDATED)!({ payload: {} }));
+    expect(await screen.findByText("1111111 → 2222222")).toBeInTheDocument();
+  });
+
   const restoreButton = () => screen.findByRole("button", { name: "Restore this version…" });
 
   it("HVW-FR-06, HVW-FR-HCRA: only Restore in the confirmation restores, and the tab names the commit", async () => {
@@ -256,7 +273,7 @@ describe("the History detail tab", () => {
 
 it.each([
   ["a deletion", version(2, { status: "deleted" }), THREE, false, /deleted the file/],
-  ["the newest version", version(3), THREE, false, /holds this content now/],
+  ["the content of the branch", version(3), THREE, false, /holds this content now/],
   ["no branch", version(2), { ...THREE, branch: undefined }, false, /No branch/],
   ["an edit that is not saved", version(2), THREE, true, /not saved/],
 ])("HVW-FR-XOFN: %s blocks the restore", (_name, own, all, unsaved, words) => {

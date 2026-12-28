@@ -58,7 +58,7 @@ pub async fn clone(
 /// A text of Git with no user and no password in its URLs.
 fn without_credentials(text: &str) -> String {
     static USER: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r"(?i)(https?://)[^/\s'@]*@").expect("the pattern is fixed")
+        regex::Regex::new(r"(?i)([a-z][a-z0-9+.-]*://)[^/\s']*@").expect("the pattern is fixed")
     });
     USER.replace_all(text, "$1").into_owned()
 }
@@ -76,8 +76,13 @@ pub async fn clone_into<R: tauri::Runtime>(
         return Err("Select a folder that is there.".into());
     }
     let target = parent.join(name);
-    if crate::fs::probe_exists(&target) {
-        return Err(format!("{} is there already. Open it.", target.display()));
+    // Only a folder that is made here can be removed after a failure.
+    match crate::fs::make_folder(&target) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(format!("{} is there already. Open it.", target.display()));
+        }
+        Err(error) => return Err(format!("The folder was not made. {error}")),
     }
     let token = (|| {
         let store = app.try_state::<crate::global_settings::GlobalSettingsStore>()?;
@@ -125,6 +130,8 @@ mod tests {
                 "unable to access 'https://h.test/a.git/': 403",
             ),
             ("https://token@h.test/a", "https://h.test/a"),
+            ("ssh://me:s3cret@h.test/a", "ssh://h.test/a"),
+            ("https://me:p@ss@h.test/a", "https://h.test/a"),
             ("git@h.test: Permission denied", "git@h.test: Permission denied"),
         ] {
             assert_eq!(without_credentials(said), shown);

@@ -5,6 +5,7 @@
  *
  *   ?noVersions        the artifact has no version (HVW-FR-QWNB)
  *   ?cutVersions       the list is truncated (HVW-FR-TGLP)
+ *   ?unreadVersions    the walk read only the newest commits (HVW-FR-TGLP)
  *   ?historyFails=X    every read rejects with X, for example
  *                      `not a git repository`
  *   ?restoreFails=X    the restore rejects with X, for example
@@ -34,6 +35,7 @@ export function historyInvoke(
     timestamp: 1_798_000_000 - n * 40_000,
     path,
     status,
+    isCurrent: n === 1,
   });
   const versions = [
     version(1, "Reserve the amount before a refund, so that two people cannot refund the same payment at the same time", "Kira", "modified"),
@@ -45,8 +47,8 @@ export function historyInvoke(
   switch (cmd) {
     case "list_versions_for_entity":
       if (fail) throw fail;
-      if (flag("noVersions") !== null) return { versions: [], truncated: false, branch: "feature/partial-refunds" };
-      return { versions, truncated: flag("cutVersions") !== null, branch: "feature/partial-refunds" };
+      if (flag("noVersions") !== null) return { versions: [], truncated: false, unread: false, branch: "feature/partial-refunds" };
+      return { versions, truncated: flag("cutVersions") !== null, unread: flag("unreadVersions") !== null, branch: "feature/partial-refunds" };
     case "load_version_detail": {
       if (fail) throw fail;
       const at = versions.findIndex((v) => v.hash === args.versionHash);

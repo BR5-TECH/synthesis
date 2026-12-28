@@ -69,6 +69,9 @@ export function formatRelative(iso: string, now: Date = new Date()): string {
   return `${y}y ago`;
 }
 
+/** What the Create card says while its action runs. */
+const CREATING = "Creating the project…";
+
 /** PPK-FR-08: `https://`, `http://`, `ssh://`, and `user@host:path`. */
 const GIT_URL = /^((https?|ssh):\/\/[^\s/]+\/\S+|[^\s@/:]+@[^\s:/]+:\S+)$/i;
 
@@ -397,7 +400,7 @@ export function ProjectPicker({
       return;
     }
     void make(
-      "Creating the project…",
+      CREATING,
       wanted || repositoryName(createTarget.replace(/\\/g, "/")),
       () =>
         resolveOnly
@@ -581,7 +584,7 @@ export function ProjectPicker({
                 {gitError && (
                   <span className="picker-error">✗ {gitError}</span>
                 )}
-                {making && (
+                {making && making !== CREATING && (
                   <span className="t-ui-sm t-muted" role="status">
                     {making}
                   </span>
@@ -668,6 +671,11 @@ export function ProjectPicker({
               </div>
               {createError && (
                 <span className="picker-error">✗ {createError}</span>
+              )}
+              {making === CREATING && (
+                <span className="t-ui-sm t-muted" role="status">
+                  {making}
+                </span>
               )}
               <div style={{ display: "flex", justifyContent: "flex-end" }}>
                 <button

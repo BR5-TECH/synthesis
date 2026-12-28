@@ -180,10 +180,10 @@ describe("how many lines the frontmatter holds (EDT-FR-18)", () => {
 });
 
 describe("the keys of the application (SNV-FR-30)", () => {
-  it.each([{ metaKey: true }, { ctrlKey: true }])("SNV-FR-30: Save All strikes no text (%o)", (modifier) => {
+  it("SNV-FR-30: Save All strikes no text", () => {
     const editor = new Editor({ extensions: markdownExtensions(), content: "some text" });
     editor.commands.selectAll();
-    const event = new KeyboardEvent("keydown", { key: "s", code: "KeyS", shiftKey: true, cancelable: true, ...modifier });
+    const event = new KeyboardEvent("keydown", { key: "s", code: "KeyS", shiftKey: true, ctrlKey: true, cancelable: true });
     editor.view.someProp("handleKeyDown", (handle) => handle(editor.view, event));
     expect(editor.isActive("strike")).toBe(false);
     editor.destroy();

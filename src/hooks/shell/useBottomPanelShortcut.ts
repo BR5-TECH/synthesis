@@ -7,8 +7,12 @@ import { useEffect, useRef } from "react";
 
 import { isMacPlatform } from "../../platform";
 
-/** SNV-FR-56: what a mounted floating overlay is, whichever component owns it. */
-const OVERLAY = '[role="dialog"], [role="alertdialog"], [role="menu"]';
+/**
+ * SNV-FR-56: what a mounted floating overlay is, whichever component owns it. The
+ * discussion panel, its composer, and an issue of the Map are parts of their tab.
+ */
+const OVERLAY =
+  '[role="dialog"]:not(.action-control__panel, .draft-composer, .miv-sheet), [role="alertdialog"], [role="menu"]';
 
 export function useBottomPanelShortcut({
   active,

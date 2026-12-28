@@ -141,6 +141,42 @@ fn a_merge_adds_no_version_of_its_own() {
     );
 }
 
+// HIS-FR-KFYR, HIS-FR-MRTD: a merge can drop the newest version, so the version
+// that the branch holds is not always the first one. The dropped one comes back.
+#[test]
+fn a_version_that_a_merge_dropped_is_not_the_present_one() {
+    let p = Project::new();
+    p.commit("add", &[("a.md", Some("0\n"))]);
+    let base = p.head();
+    p.commit("main", &[("a.md", Some("main\n"))]);
+    let main = p.head();
+    let repo = p.repo();
+    repo.reset(&repo.find_object(base, None).unwrap(), git2::ResetType::Hard, None).unwrap();
+    let side = p.commit("side", &[("a.md", Some("side\n"))]);
+    repo.reset(&repo.find_object(main, None).unwrap(), git2::ResetType::Hard, None).unwrap();
+    p.commit_with("merge", &[], &[side.parse().unwrap()]);
+
+    let list = list_versions_in(&p.root, "a.md").unwrap().versions;
+
+    let shown: Vec<_> = list.iter().map(|v| (v.commit_message.as_str(), v.is_current)).collect();
+    assert_eq!(shown, [("side", false), ("main", true), ("add", false)]);
+    restore_in(&p.root, "a.md", &side).unwrap();
+    assert_eq!(p.read("a.md"), "side\n");
+}
+
+// HIS-FR-NQTE: a symbolic link is no version of the file.
+#[test]
+#[cfg(unix)]
+fn a_link_is_no_version() {
+    let p = Project::new();
+    std::os::unix::fs::symlink("other.md", p.dir.path().join("a.md")).unwrap();
+    p.stage("a.md");
+    p.commit("link", &[("other.md", Some("o\n"))]);
+    std::fs::remove_file(p.dir.path().join("a.md")).unwrap();
+    p.commit("file", &[("a.md", Some("a\n"))]);
+    assert_eq!(p.rows("a.md"), [row("file", "a.md", VersionStatus::Added)]);
+}
+
 // HIS-FR-OAZH, HIS-FR-02, HIS-FR-08: what a file with no history answers.
 #[test]
 fn a_file_with_no_history_gives_an_empty_list_or_its_refusal() {
@@ -176,11 +212,12 @@ fn a_limit_cuts_the_list_and_says_so() {
         p.commit(&format!("c{n}"), &[("a.md", Some(&format!("{n}\n")))]);
     }
     let entity = Entity::open(&p.root, "a.md").unwrap();
-    for (limits, versions, truncated) in
-        [((4, 4), 4, false), ((3, 100), 3, true), ((100, 2), 2, true)]
+    for (limits, versions, truncated, unread) in
+        [((4, 4), 4, false, false), ((3, 100), 3, true, false), ((100, 2), 2, false, true)]
     {
         let walk = walk_from(&entity, p.head(), limits).unwrap();
-        assert_eq!((walk.versions.len(), walk.truncated), (versions, truncated), "{limits:?}");
+        let cut = (walk.versions.len(), walk.truncated, walk.unread);
+        assert_eq!(cut, (versions, truncated, unread), "{limits:?}");
     }
 }
 
@@ -270,15 +307,20 @@ fn a_refused_restore_changes_nothing() {
     let head = p.head();
     let refused = |path: &str, hash: &str, code: &str| {
         let reason = restore_in(&p.root, path, hash).unwrap_err();
-        assert!(code.is_empty() || reason == code, "{path} {hash}: {reason}");
+        assert!(reason == code, "{path} {hash}: {reason}");
         assert_eq!(p.head(), head, "{code}");
     };
     refused("a.md", "nonsense", ERR_UNKNOWN_VERSION);
     refused("a.md", &gone, ERR_VERSION_HAS_NO_FILE);
     refused("a.md", &last, ERR_NOTHING_TO_RESTORE);
     // PST-FR-28: the reason of an invalid Flow is the report of its check.
-    refused("plan.flow", &first, "");
+    let report = crate::artifacts::check_flow_body(&p.root, "plan.flow", "no plan").unwrap_err();
+    refused("plan.flow", &first, &report);
     assert!(!p.dir.path().join("plan.flow").exists());
+    // Git does not hold this file, so nothing could bring it back.
+    p.write("plan.flow", "mine");
+    refused("plan.flow", &first, ERR_UNCOMMITTED_CHANGES);
+    assert_eq!(p.read("plan.flow"), "mine");
 
     p.write("a.md", "edited\n");
     refused("a.md", &first, ERR_UNCOMMITTED_CHANGES);
@@ -292,17 +334,63 @@ fn a_refused_restore_changes_nothing() {
     refused("a.md", &first, ERR_DETACHED_HEAD);
 }
 
-// HIS-FR-YHPA: a commit that fails leaves the file as it was.
+// HIS-FR-06, HIS-FR-KFYR: a version from before a rename comes back at the path
+// that the file has now.
+#[test]
+fn a_restore_of_a_version_with_another_path_writes_the_present_path() {
+    let p = Project::new();
+    let first = p.commit("add", &[("a.md", Some(LONG))]);
+    p.commit("move", &[("a.md", None), ("docs/a.md", Some(LONG))]);
+    p.commit("edit", &[("docs/a.md", Some("other\n"))]);
+
+    let made = restore_in(&p.root, "docs/a.md", &first).unwrap();
+
+    assert_eq!(p.read("docs/a.md"), LONG);
+    assert!(!p.dir.path().join("a.md").exists());
+    let files = crate::git::commit_files_for(p.dir.path(), &made.commit_id).unwrap();
+    assert_eq!(files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), vec!["docs/a.md"]);
+}
+
+// HIS-FR-08, HIS-FR-MRTD: a file of a submodule has the versions of its own
+// repository, and no restore.
+#[test]
+fn a_file_of_a_submodule_is_listed_and_not_restored() {
+    use crate::changes::repo_set::tests::fixture::{commit_all, write, Superproject};
+    let project = Superproject::new(&[("main.md", "m\n")]);
+    let sub = project.add_submodule("", "libs/one", &[("a.md", "1\n")]);
+    write(&sub, "a.md", "2\n");
+    commit_all(&sub, "in the submodule");
+    let root = RootFs::for_root(project.root());
+
+    let list = list_versions_in(&root, "libs/one/a.md").unwrap().versions;
+
+    let shown: Vec<_> = list.iter().map(|v| v.commit_message.as_str()).collect();
+    assert_eq!(shown, ["in the submodule", "origin init"]);
+    let reason = restore_in(&root, "libs/one/a.md", &list[1].hash).unwrap_err();
+    assert_eq!(reason, ERR_IN_SUBMODULE);
+}
+
+// HIS-FR-YHPA, GTC-FR-PNWE: a commit that fails leaves the file and the index as
+// they were, so the restore works when the cause is gone. One lock stops the
+// commit before the index is written, and the other one after it.
 #[test]
 fn a_failed_commit_puts_the_file_back() {
     let p = Project::new();
-    let first = p.commit("1", &[("a.md", Some("1\n"))]);
-    p.commit("2", &[("a.md", Some("2\n"))]);
-    // Git makes no commit while another process holds the lock of the index.
-    let lock = p.dir.path().join(".git/index.lock");
-    std::fs::write(&lock, "").unwrap();
+    let first = p.commit("1", &[("a.md", Some("1\n")), ("gone.md", Some("g\n"))]);
+    p.commit("2", &[("a.md", Some("2\n")), ("gone.md", None)]);
+    let branch = p.repo().head().unwrap().name().unwrap().to_string();
+    for lock in ["index".to_string(), branch] {
+        let lock = p.dir.path().join(format!(".git/{lock}.lock"));
+        std::fs::write(&lock, "").unwrap();
+        for path in ["a.md", "gone.md"] {
+            restore_in(&p.root, path, &first).unwrap_err();
+        }
+        std::fs::remove_file(&lock).unwrap();
 
-    restore_in(&p.root, "a.md", &first).unwrap_err();
-
-    assert_eq!(p.read("a.md"), "2\n");
+        assert_eq!(p.read("a.md"), "2\n");
+        assert!(!p.dir.path().join("gone.md").exists());
+        assert!(p.repo().statuses(None).unwrap().is_empty(), "{}", lock.display());
+    }
+    restore_in(&p.root, "a.md", &first).unwrap();
+    restore_in(&p.root, "gone.md", &first).unwrap();
 }

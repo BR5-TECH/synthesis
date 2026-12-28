@@ -121,6 +121,8 @@ describe("ProjectPicker — git url (PPK-FR-04, PPK-FR-08)", () => {
     openDialogMock.mockResolvedValue("/tmp/code");
     await userEvent.click(screen.getByRole("button", { name: "Clone…" }));
     await waitFor(() => expect(onBeforeMake).toHaveBeenCalledWith("repo"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Clone…" })).toBeEnabled());
+    expect(onBeforeMake).toHaveBeenCalledTimes(1);
     expect(
       invokeMock.mock.calls.filter((c) => c[0] === "resolve_project_from_git_url"),
     ).toHaveLength(0);
@@ -231,6 +233,7 @@ describe("ProjectPicker — create (PPK-FR-05)", () => {
     await waitFor(() =>
       expect(screen.getByText(/✗ name is empty/)).toBeInTheDocument(),
     );
+    expect(invokeMock).toHaveBeenCalledWith("create_project", { name: "x", mode: "standalone", targetPath: "/tmp/new" });
     expect(onOpen).not.toHaveBeenCalled();
   });
 });

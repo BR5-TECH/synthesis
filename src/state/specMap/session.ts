@@ -193,6 +193,7 @@ export class SpecMapSessionStore {
   private generation = 0;
   private treeCache: TreeIndex | null = null;
   /** SMP-FR-TKUS: true while the default lens is asked for. */
+  private loadingAgain = false;
   private decidingLens = false;
   /** MDL-FR-YTAP: a source read in flight, and whether another is due after it. */
   private resolving: Promise<void> | null = null;
@@ -525,16 +526,21 @@ export class SpecMapSessionStore {
 
   /**
    * SMP-FR-PMCX: load the index once; a session that holds one loads nothing.
+   * An answer with no index is read again, because the author can turn OpenSpec
+   * on meanwhile. The view stays until the new answer is there.
    * SMP-FR-RNLH / SMP-FR-ONSD: a failed load stays failed, through a lens
    * switch or a remount, until Retry (`retry`).
    */
   load = async (): Promise<void> => {
-    if (this.state.status !== "idle") return;
+    const again = this.state.status === "ready" && this.state.index?.source === "none";
+    if ((this.state.status !== "idle" && !again) || this.loadingAgain) return;
     const generation = this.generation;
-    this.set({ status: "loading" });
+    if (again) this.loadingAgain = true;
+    else this.set({ status: "loading" });
     try {
-      const index = await this.ops.load();
+      const index = await this.ops.load().finally(() => (this.loadingAgain = false));
       if (generation !== this.generation) return;
+      if (again && index.source === "none") return;
       this.set({ status: "ready", errorCode: null, errorFailure: null, index });
       const tree = this.tree()!;
       // SMI-FR-WDAB: a selection the new index holds no node of clears.

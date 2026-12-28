@@ -276,7 +276,9 @@ fn wait_for_end(home: &Path) -> Result<(), String> {
 fn uninstall(home: &Home, now: bool) -> Result<String, String> {
     let path = home.path();
     if runs(path) {
-        if works(&ask(path, "environment_status", json!({}))?) && !now {
+        // This ends each project, so a run that waits and a persistent terminal count too.
+        let status = ask(path, "environment_status", json!({}))?;
+        if status["work"].as_array().is_some_and(|work| !work.is_empty()) && !now {
             return Err("A run or a terminal works on this host. Try again when it ends, or run `synthesis-host uninstall now`, which ends it.".to_string());
         }
         ask(path, "stop_environment", json!({}))?;

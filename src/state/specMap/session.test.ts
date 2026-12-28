@@ -150,17 +150,27 @@ describe("the lens (SMP-FR-TKUS, SMP-FR-RNLH)", () => {
     });
   }
 
-  it("SMP-FR-TKUS: with no plan, a project with no OpenSpec index opens the Delivery lens, and a failed index opens Specifications", async () => {
+  it.each([
+    ["no index", async () => ({ levels: [], roots: [], dependencies: [], source: "none" as const }), "delivery"],
+    ["an index that failed", () => Promise.reject({ code: "cli_timed_out", diagnostics: [] }), "specifications"],
+  ] as const)("SMP-FR-TKUS: with no plan and %s", async (_name, load, lens) => {
+    const store = new SpecMapSessionStore(makeOps({ getDeliverySource: vi.fn(async () => NONE), load: vi.fn(load) }));
+    await store.decideLens();
+    expect(store.snapshot().lens).toBe(lens);
+  });
+
+  it("SMP-FR-PMCX: an answer with no index is read again, and an index is not", async () => {
     const none = { levels: [], roots: [], dependencies: [], source: "none" as const };
-    const cases = [
-      [vi.fn(async () => none), "delivery"],
-      [vi.fn(() => Promise.reject({ code: "cli_timed_out", diagnostics: [] })), "specifications"],
-    ] as const;
-    for (const [load, lens] of cases) {
-      const store = new SpecMapSessionStore(makeOps({ getDeliverySource: vi.fn(async () => NONE), load }));
-      await store.decideLens();
-      expect(store.snapshot().lens).toBe(lens);
-    }
+    const load = vi.fn<SpecMapOps["load"]>(async () => none);
+    const store = new SpecMapSessionStore(makeOps({ load }));
+    await store.load();
+    await store.load();
+    expect(store.snapshot().index?.source).toBe("none");
+    load.mockResolvedValue({ ...none, source: "openspec" });
+    await store.load();
+    await store.load();
+    expect(store.snapshot().index?.source).toBe("openspec");
+    expect(load).toHaveBeenCalledTimes(3);
   });
 
   it("SMP-FR-TKUS: the source is asked for once per session, also by two renders at the same time", async () => {

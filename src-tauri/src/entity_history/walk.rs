@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use git2::{Commit, Delta, Oid, Repository, Sort, Tree};
+use git2::{Commit, Delta, Oid, Repository, Tree};
 use serde::Serialize;
 
 use super::Entity;
@@ -41,6 +41,8 @@ pub struct EntityVersion {
     /// The project-relative path of the file in this version.
     pub path: String,
     pub status: VersionStatus,
+    /// Whether `HEAD` holds this content at the present path.
+    pub is_current: bool,
 }
 
 /// What `list_versions_for_entity` returns.
@@ -48,7 +50,10 @@ pub struct EntityVersion {
 #[serde(rename_all = "camelCase")]
 pub struct EntityVersions {
     pub versions: Vec<EntityVersion>,
+    /// More versions exist than the list holds.
     pub truncated: bool,
+    /// Older commits were not read, so older versions can exist.
+    pub unread: bool,
     /// Absent when `HEAD` is detached or the branch has no commit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
@@ -73,6 +78,7 @@ pub(super) struct Version {
 pub(super) struct Walk {
     pub versions: Vec<Version>,
     pub truncated: bool,
+    pub unread: bool,
 }
 
 type Key = (std::path::PathBuf, Oid, String);
@@ -85,6 +91,7 @@ pub fn list_versions_in(root: &RootFs, entity_id: &str) -> Result<EntityVersions
     Ok(EntityVersions {
         versions: walk.versions.iter().map(|version| version.shown.clone()).collect(),
         truncated: walk.truncated,
+        unread: walk.unread,
         branch: entity.member().branch(),
     })
 }
@@ -117,9 +124,11 @@ fn failed(error: git2::Error) -> String {
 }
 
 /// The content of `spec` in `tree`, or `None` where the tree holds no file there.
+/// A symbolic link is no file: its content is only the name of another one.
 pub(super) fn file_in(tree: &Tree<'_>, spec: &str) -> Option<Oid> {
     let entry = tree.get_path(Path::new(spec)).ok()?;
-    (entry.kind() == Some(git2::ObjectType::Blob)).then(|| entry.id())
+    let is_link = entry.filemode() == i32::from(git2::FileMode::Link);
+    (entry.kind() == Some(git2::ObjectType::Blob) && !is_link).then(|| entry.id())
 }
 
 /// The path that a commit has to look for, and whether the commit holds it.
@@ -141,14 +150,15 @@ pub(super) fn walk_from(
     let member = entity.member();
     let repo = &member.repo;
     let mut walk = repo.revwalk().map_err(failed)?;
-    walk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME).map_err(failed)?;
+    // No sorting: libgit2 then reads by commit time and only as far as this loop
+    // goes. Each sorted walk reads the whole history before its first commit.
     walk.push(head).map_err(failed)?;
     let mut wanted: HashMap<Oid, Wanted> =
         HashMap::from([(head, Wanted { spec: entity.spec.clone(), held: true })]);
     let mut out = Walk::default();
     for (read, oid) in walk.enumerate() {
         if read == limits.1 {
-            out.truncated = true;
+            out.unread = true;
             break;
         }
         let oid = oid.map_err(failed)?;
@@ -200,6 +210,11 @@ pub(super) fn walk_from(
             }
         }
     }
+    let head = repo.find_commit(head).and_then(|commit| commit.tree()).map_err(failed)?;
+    let current = file_in(&head, &entity.spec);
+    for version in &mut out.versions {
+        version.shown.is_current = current.is_some() && version.blob == current;
+    }
     Ok(out)
 }
 
@@ -232,6 +247,7 @@ fn shown(commit: &Commit<'_>, path: String, status: VersionStatus) -> EntityVers
         timestamp: commit.time().seconds(),
         path,
         status,
+        is_current: false,
     }
 }
 

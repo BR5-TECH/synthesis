@@ -323,6 +323,44 @@ describe("the selected run's action row", () => {
       expect(within(region).getByRole("button", { name: "Send back" })).toHaveFocus();
     });
 
+    it("GRU-FR-YRSQ: the text stays when the run goes to another state by itself, and a Factory refusal has words", async () => {
+      queue = makeQueue([withPullRequest()]);
+      refusals = { send_back_graduation_run: "failed" };
+      await openAll();
+      const region = await screen.findByRole("region", { name: "The selected run" });
+      await userEvent.click(within(region).getByRole("button", { name: "Send back" }));
+      const field = within(region).getByLabelText("What is wrong?");
+      await userEvent.type(field, "The label is wrong.");
+      queue = makeQueue([withPullRequest({ state: "waiting" })]);
+      const form = within(region).getByRole("form", { name: "Send back" });
+      // The refusal reads the queue again, which brings the new state.
+      await userEvent.click(within(form).getByRole("button", { name: "Send back" }));
+      expect(await within(region).findByTestId("graduation-action-refusal")).toHaveTextContent(
+        "The last run of the task failed.",
+      );
+      expect(within(region).getByLabelText("What is wrong?")).toHaveValue("The label is wrong.");
+    });
+
+    it("GRU-FR-ZKBO: a started run closes the form and is the selected one", async () => {
+      queue = makeQueue([withPullRequest()]);
+      const correction = makeRun("r2", "queued", { streamId: "s1" } as never);
+      const answer = invoked.getMockImplementation()!;
+      invoked.mockImplementation(async (command, args) => {
+        if (command !== "send_back_graduation_run") return answer(command, args);
+        queue = makeQueue([withPullRequest(), correction]);
+        return correction;
+      });
+      await openAll();
+      const region = () => screen.getByRole("region", { name: "The selected run" });
+      await userEvent.click(within(await screen.findByRole("region", { name: "The selected run" })).getByRole("button", { name: "Send back" }));
+      await userEvent.type(within(region()).getByLabelText("What is wrong?"), "x");
+      await userEvent.click(within(within(region()).getByRole("form", { name: "Send back" })).getByRole("button", { name: "Send back" }));
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Run r2" })).toHaveAttribute("aria-current", "true"),
+      );
+      expect(within(region()).queryByRole("form", { name: "Send back" })).toBeNull();
+    });
+
     it("is offered only where the backend takes it", () => {
       const offers = (over = {}) => actionsFor(withPullRequest(over)).includes("send-back");
       expect(offers()).toBe(true);
@@ -363,6 +401,23 @@ describe("the selected run's action row", () => {
       // At the end of the queue, the other control takes the focus.
       await waitFor(() => expect(mover("r2", "earlier")).toHaveFocus());
       expect(mover("r2", "later")).toBeDisabled();
+    });
+
+    it("GRU-FR-FLGH: a position counts in the queue of its own stream, and the control keeps the focus", async () => {
+      const other = makeRun("x1", "queued", { streamId: "s-2" } as never);
+      const [r1, r2, r3] = ["r1", "r2", "r3"].map((id) => makeRun(id, "queued"));
+      queue = makeQueue([other, r1, r2, r3]);
+      await open();
+      await screen.findByRole("button", { name: "Run r1" });
+      mover("r1", "later").focus();
+      queue = makeQueue([other, r2, r1, r3]);
+      await userEvent.keyboard("{Enter}");
+      expect(invoked).toHaveBeenCalledWith("reorder_graduation_run", {
+        runId: "r1",
+        expectedPosition: 0,
+        newPosition: 1,
+      });
+      await waitFor(() => expect(mover("r1", "later")).toHaveFocus());
     });
 
     it("GRU-FR-YDCK: reads the queue again when it moved meanwhile, and says so", async () => {

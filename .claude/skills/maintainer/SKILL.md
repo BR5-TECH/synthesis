@@ -146,6 +146,7 @@ Read the state with `gh pr view <number> --json state`. When it is `MERGED`, do 
 cargo clean --manifest-path src-tauri/Cargo.toml
 cargo clean --manifest-path tools/agentic-cli-mock/Cargo.toml
 cargo clean --manifest-path server/Cargo.toml
+cargo clean --manifest-path host/Cargo.toml
 ```
 
 - Run them from the root of the worktree of the merged branch. Remove nothing else: the worktree, the branch, and `node_modules` stay.

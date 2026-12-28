@@ -22,6 +22,15 @@ pub(crate) struct Opened {
     pub app: tauri::App<tauri::test::MockRuntime>,
 }
 
+/// Wait for a state of the background thread. The limit only ends a broken test.
+pub(crate) fn wait_until(is_so: impl Fn() -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !is_so() {
+        assert!(std::time::Instant::now() < deadline, "the state did not come");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
 pub(crate) fn open(world: &World) -> Opened {
     let app = tauri::test::mock_app();
     let access = crate::fs::FsAccess::builder()

@@ -50,6 +50,35 @@ pub fn waiting_requests<R: Runtime>(
     crate::factory::intake::reading::waiting_requests(app).map_err(|_| "unreadable")
 }
 
+/// DIB-FR-QWEN. A project with no `synthesis` branch has none.
+pub fn conflicts<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<Option<super::model::WaitingConflicts>, &'static str> {
+    use crate::synthesis_store::conflicts::desk::{Desk, ERR_NO_STORE};
+    let desk = match Desk::open(app) {
+        Ok(desk) => desk,
+        Err(reason) if reason == ERR_NO_STORE => return Ok(None),
+        Err(_) => return Err("unreadable"),
+    };
+    let ledger = desk.book.read().map_err(|_| "unreadable")?;
+    let open: Vec<_> =
+        ledger.conflicts.iter().filter(|c| c.is_open() && c.is_in(&desk.offset)).collect();
+    let Some(since) = open.iter().map(|c| c.waiting.at.clone()).min() else { return Ok(None) };
+    let others = open.iter().flat_map(|c| [&c.in_use, &c.waiting]).filter(|v| !v.you);
+    let names: std::collections::BTreeSet<String> = others.map(|v| v.by.clone()).collect();
+    let answered = |c: &&&crate::synthesis_store::conflicts::ledger::Conflict| {
+        c.suggestion.as_ref().is_some_and(|s| s.answer.is_some())
+    };
+    Ok(Some(super::model::WaitingConflicts {
+        entry: super::model::ConflictEntry {
+            open: open.len(),
+            suggested: open.iter().filter(answered).count(),
+        },
+        names: names.into_iter().filter(|name| !name.is_empty()).collect(),
+        since,
+    }))
+}
+
 pub(super) fn proposals_in(
     store: &RootFs,
     settings: Option<&DeliverySettings>,

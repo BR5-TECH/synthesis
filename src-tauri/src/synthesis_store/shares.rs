@@ -11,11 +11,13 @@
 //! moment.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use git2::{IndexEntry, ObjectType, Oid, Repository, RepositoryState, Status};
 
-use super::sync::{CommitOutcome, REASON_CONFLICT, REASON_NO_IDENTITY};
+use super::conflicts::arrive::Mark;
+use super::sync::{CommitOutcome, REASON_MERGE, REASON_NO_IDENTITY};
 use crate::tasks::is_task_event_rel;
 use crate::tasks::proof::{PROOF_PAGE_FILE, PROOF_RECORD_FILE};
 
@@ -32,9 +34,67 @@ pub struct Shares {
     /// The tasks roots of the projects whose every task is shared.
     roots: BTreeSet<String>,
     all: bool,
+    /// The tasks that cannot be shared now.
+    except: BTreeSet<String>,
+}
+
+/// What decisions wait for, until a commit has it. The join can make that commit before
+/// the background thread hears of the decision, so it is no part of a message.
+#[derive(Default)]
+struct Pending {
+    /// The files of such a task differ from the branch for a moment, and the task is not
+    /// held (CFR-FR-SEBT).
+    tasks: BTreeSet<String>,
+    /// The lines for the message of the commit (CFR-FR-CNTL), by hidden worktree.
+    marks: BTreeSet<(PathBuf, Mark)>,
+}
+
+static PENDING: Mutex<Pending> =
+    Mutex::new(Pending { tasks: BTreeSet::new(), marks: BTreeSet::new() });
+
+fn pending() -> MutexGuard<'static, Pending> {
+    PENDING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn place_of(repo: &Repository) -> PathBuf {
+    repo.workdir().unwrap_or(repo.path()).to_path_buf()
+}
+
+/// A decision goes into the next commit: its task, and its mark. Answers whether the task
+/// is new there.
+pub fn begin_share(repo: &Repository, task: Option<&str>, mark: Option<&Mark>) -> bool {
+    let mut pending = pending();
+    pending.marks.extend(mark.map(|mark| (place_of(repo), mark.clone())));
+    task.is_some_and(|task| pending.tasks.insert(task.to_string()))
+}
+
+/// The decision was not written, so its task is shared by nobody.
+pub fn forget_share(task: &str) {
+    pending().tasks.remove(task);
+}
+
+/// The decision was not written, or the author took it back before its commit.
+pub fn forget_mark(repo: &Repository, mark: &Mark) {
+    pending().marks.remove(&(place_of(repo), mark.clone()));
+}
+
+/// Whether a decision shares the task with the next commit.
+pub fn is_sharing(id: &str) -> bool {
+    pending().tasks.contains(id)
 }
 
 impl Shares {
+    /// Leave these tasks out of the share.
+    pub fn without(mut self, ids: BTreeSet<String>) -> Shares {
+        self.except.extend(ids);
+        self
+    }
+
+    /// Whether a task is shared.
+    pub fn any_task(&self) -> bool {
+        self.all || !self.ids.is_empty() || !self.roots.is_empty()
+    }
+
     /// Share one task.
     pub fn add(&mut self, id: String) {
         self.ids.insert(id);
@@ -51,8 +111,11 @@ impl Shares {
         Shares { roots: BTreeSet::from([root]), ..Shares::default() }
     }
 
-    fn holds(&self, id: &str, dir: &str) -> bool {
-        self.all || self.ids.contains(id) || self.roots.iter().any(|root| dir.starts_with(root))
+    pub fn holds(&self, id: &str, dir: &str) -> bool {
+        !self.except.contains(id)
+            && (self.all
+                || self.ids.contains(id)
+                || self.roots.iter().any(|root| dir.starts_with(root)))
     }
 }
 
@@ -66,7 +129,7 @@ pub struct Pass {
 
 /// What a repository-relative path of the hidden worktree is.
 #[derive(Debug, PartialEq, Eq)]
-enum Place<'a> {
+pub(in crate::synthesis_store) enum Place<'a> {
     /// A file inside the folder of a task: the id, the folder, and the path
     /// inside it.
     Task { id: &'a str, dir: &'a str, rel: &'a str },
@@ -78,7 +141,7 @@ enum Place<'a> {
 
 /// Read a path. The project can stand in a folder of the repository, so the
 /// tasks root is looked for at each segment.
-fn place(path: &str) -> Place<'_> {
+pub(in crate::synthesis_store) fn place(path: &str) -> Place<'_> {
     let start = if path.starts_with(TASKS_ROOT) {
         TASKS_ROOT.len()
     } else {
@@ -127,7 +190,7 @@ fn add_present(index: &mut git2::Index, path: &str) -> Result<(), git2::Error> {
 }
 
 /// Whether a file inside a task's folder is committed task storage.
-fn is_public(id: &str, rel: &str) -> bool {
+pub(in crate::synthesis_store) fn is_public(id: &str, rel: &str) -> bool {
     is_task_event_rel(&format!("{id}/{rel}"), id, false)
 }
 
@@ -154,7 +217,7 @@ type Changes = BTreeMap<String, Vec<(String, bool)>>;
 /// nothing staged for the next one.
 pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String> {
     if repo.state() != RepositoryState::Clean {
-        return Err(REASON_CONFLICT.to_string());
+        return Err(REASON_MERGE.to_string());
     }
     let text = |step: &'static str| move |e: git2::Error| format!("{step}: {:?}", e.code());
     let signature = repo.signature().map_err(|_| REASON_NO_IDENTITY.to_string())?;
@@ -236,17 +299,48 @@ pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String>
 
     index.write().map_err(text("index"))?;
     let tree_id = index.write_tree().map_err(text("tree"))?;
+    let is_done = |id: &String| shares.all || shares.ids.contains(id);
+    // The author put a file back before its commit, so no decision about it is left.
+    let settle_marks = |done: &[Mark]| {
+        let here = place_of(repo);
+        let waits = |mark: &Mark| {
+            matches!(place(&format!("{}/", mark.path)), Place::Task { .. }) && !done.contains(mark)
+        };
+        pending().marks.retain(|(place, mark)| *place != here || waits(mark));
+    };
     if tree_id == parent_tree.id() {
+        pending().tasks.retain(|id| !is_done(id));
+        settle_marks(&[]);
         return Ok(Pass { outcome: CommitOutcome::Nothing, held });
     }
     let tree = repo.find_tree(tree_id).map_err(text("tree"))?;
-    let count = repo
+    let paths: Vec<PathBuf> = repo
         .diff_tree_to_tree(Some(&parent_tree), Some(&tree), None)
-        .map(|diff| diff.deltas().len())
-        .unwrap_or(0);
-    let message = format!("synthesis: update {count} files");
+        .map(|diff| {
+            let of = |delta: git2::DiffDelta<'_>| {
+                delta.new_file().path().or(delta.old_file().path()).map(Path::to_path_buf)
+            };
+            diff.deltas().filter_map(of).collect()
+        })
+        .unwrap_or_default();
+    let count = paths.len();
+    let here = place_of(repo);
+    let is_in = |mark: &Mark| paths.iter().any(|path| path.starts_with(&mark.path));
+    let marks: Vec<Mark> = pending()
+        .marks
+        .iter()
+        .filter(|(place, mark)| *place == here && is_in(mark))
+        .map(|(_, mark)| mark.clone())
+        .collect();
+    let mut message = format!("synthesis: update {count} files");
+    if !marks.is_empty() {
+        let lines: Vec<String> = marks.iter().map(Mark::line).collect();
+        message = format!("{message}\n\n{}", lines.join("\n"));
+    }
     repo.commit(Some("HEAD"), &signature, &signature, &message, &tree, &[&parent])
         .map_err(text("commit"))?;
+    pending().tasks.retain(|id| !is_done(id));
+    settle_marks(&marks);
     Ok(Pass { outcome: CommitOutcome::Committed, held })
 }
 
@@ -434,30 +528,22 @@ fn copy_of(entry: &IndexEntry) -> IndexEntry {
     }
 }
 
-/// Whether `theirs` changes a task of `held` since it left the local tip
-/// (SBY-FR-LEGR).
-pub fn changes_held(
-    repo: &Repository,
-    theirs: Oid,
-    held: &BTreeSet<String>,
-) -> Result<bool, git2::Error> {
-    if held.is_empty() {
-        return Ok(false);
-    }
-    let ours = repo.head()?.peel_to_commit()?.id();
-    let base = match repo.merge_base(ours, theirs) {
-        Ok(base) => Some(repo.find_commit(base)?.tree()?),
-        Err(e) if e.code() == git2::ErrorCode::NotFound => None,
-        Err(e) => return Err(e),
+/// Whether a file of the hidden worktree belongs to a task of `held`.
+pub fn is_held(path: &Path, held: &BTreeSet<String>) -> bool {
+    let id = |path: &str| match place(path) {
+        Place::Task { id, .. } => Some(id.to_string()),
+        _ => None,
     };
-    let target = repo.find_commit(theirs)?.tree()?;
-    let diff = repo.diff_tree_to_tree(base.as_ref(), Some(&target), None)?;
-    let touches = |file: git2::DiffFile<'_>| {
-        file.path()
-            .and_then(Path::to_str)
-            .is_some_and(|path| matches!(place(path), Place::Task { id, .. } if held.contains(id)))
+    path.to_str().and_then(|path| id(&path.replace('\\', "/"))).is_some_and(|id| held.contains(&id))
+}
+
+/// The tasks of `held` that a join changes (SBY-FR-LEGR).
+pub fn touched(changed: &git2::Diff<'_>, held: &BTreeSet<String>) -> BTreeSet<String> {
+    let of = |file: git2::DiffFile<'_>| match place(file.path()?.to_str()?) {
+        Place::Task { id, .. } => held.get(id).cloned(),
+        _ => None,
     };
-    Ok(diff.deltas().any(|delta| touches(delta.old_file()) || touches(delta.new_file())))
+    changed.deltas().flat_map(|d| [of(d.old_file()), of(d.new_file())]).flatten().collect()
 }
 
 #[cfg(test)]

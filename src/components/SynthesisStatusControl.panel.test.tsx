@@ -12,6 +12,10 @@ import {
   withOldCopies,
   withSync,
 } from "../test/synthesisStatusHarness";
+import { questionOf } from "./Conflicts/model";
+import { resetConflictsForTest } from "../state/conflicts";
+import { subscribeDashboardRequests, takeDashboardRequest } from "../state/dashboardRequests";
+import { conflictOf, listOf } from "../test/conflicts";
 import type { SynthesisStatus } from "../types";
 
 const bus = createBus();
@@ -30,6 +34,7 @@ import { SynthesisStatusControl } from "./SynthesisStatusControl";
 beforeEach(() => {
   resetLogBufferForTest();
   resetToasts();
+  resetConflictsForTest();
   bus.reset();
 });
 afterEach(cleanup);
@@ -199,20 +204,36 @@ describe("SynthesisStatusControl actions (SSC-FR-TUEC, SSC-FR-BOHS, SSC-FR-NMZV)
     expect(within(panel).getByRole("button", { name: "Retry now" })).toBeDisabled();
   });
 
-  it("SSC-FR-BOHS: no Retry now while sync is conflict, and Try again only while blocked", async () => {
-    const { panel } = await renderOpen(withSync({ state: "conflict" }));
-    expect(within(panel).queryByRole("button", { name: "Retry now" })).not.toBeInTheDocument();
-    expect(within(panel).queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
-  });
-
-  it("SSC-FR-NMZV: conflict says how to resolve it and offers no button", async () => {
-    const { panel } = await renderOpen(withSync({ state: "conflict" }));
-    expect(
-      within(panel).getByText(
-        "Resolve the merge in the worktree named synthesis-store with Git. Sync resumes when the merge ends.",
-      ),
-    ).toBeInTheDocument();
-    expect(within(panel).queryByRole("button")).not.toBeInTheDocument();
+  it("SSC-FR-NMZV: conflicts stand first, a row and Decide now open the panel, and Later closes the details", async () => {
+    const one = conflictOf({ id: "a" });
+    const many = ["a", "b", "c", "d", "e"].map((id) => conflictOf({ id }));
+    backend = createInvoke(withSync({ state: "synced", conflicts: 5 }));
+    backend.answer("list_synthesis_conflicts", () => Promise.resolve(listOf(many)));
+    const asked: string[] = [];
+    const stop = subscribeDashboardRequests(() => asked.push(takeDashboardRequest()?.kind ?? ""));
+    render(<SynthesisStatusControl />);
+    const button = await screen.findByRole("button", { name: "5 conflicts" });
+    await userEvent.click(button);
+    const panel = screen.getByTestId("synthesis-status-panel");
+    expect(await within(panel).findByText("You and Anna changed the same 5 things")).toBeInTheDocument();
+    const rows = within(panel).getAllByRole("button", { name: new RegExp(questionOf(one)) });
+    expect(rows).toHaveLength(4);
+    expect(within(panel).getByText("1 more")).toBeInTheDocument();
+    await userEvent.click(within(panel).getByRole("button", { name: "Later" }));
+    expect(screen.queryByTestId("synthesis-status-panel")).not.toBeInTheDocument();
+    expect(asked).toEqual([]);
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole("button", { name: "Decide now" }));
+    expect(asked).toEqual(["conflicts"]);
+    // A notice alone has the same way, with no decision.
+    cleanup();
+    resetConflictsForTest();
+    backend = createInvoke(withSync({ state: "synced", conflicts: 0, notices: 1 }));
+    render(<SynthesisStatusControl />);
+    await userEvent.click(await screen.findByRole("button", { name: "Your version was replaced" }));
+    await userEvent.click(screen.getByRole("button", { name: "See what changed" }));
+    expect(asked).toEqual(["conflicts", "conflicts"]);
+    stop();
   });
 });
 
@@ -292,7 +313,7 @@ describe("SynthesisStatusControl old copies (SSC-FR-MJKT, SSC-FR-YVOA, SSC-FR-KE
   });
 });
 
-describe("SynthesisStatusControl held tasks (SSC-FR-BDZN, SSC-FR-OQXL)", () => {
+describe("SynthesisStatusControl held tasks (SSC-FR-BDZN)", () => {
   it("SSC-FR-BDZN: Share tasks shares them, and the control goes when none is held", async () => {
     backend = createInvoke(withSync({ state: "synced", heldTasks: 2 }));
     backend.answer("share_tasks", () =>
@@ -320,16 +341,6 @@ describe("SynthesisStatusControl held tasks (SSC-FR-BDZN, SSC-FR-OQXL)", () => {
     await waitFor(() => expect(visibleToasts()).toHaveLength(1));
     expect(visibleToasts()[0].level).toBe("Error");
   });
-
-  it("SSC-FR-OQXL: waiting says why and offers the share", async () => {
-    const { panel } = await renderOpen(withSync({ state: "waiting", heldTasks: 1 }));
-    expect(
-      within(panel).getByText(
-        "A teammate changed a task that you also changed. Your text stays as it is. Share your tasks to receive theirs.",
-      ),
-    ).toBeInTheDocument();
-    expect(within(panel).getByRole("button", { name: "Share tasks" })).toBeEnabled();
-  });
 });
 
 describe("SynthesisStatusControl answers and events (SSC-FR-HYVR, SSC-FR-BDZN)", () => {
@@ -355,11 +366,5 @@ describe("SynthesisStatusControl answers and events (SSC-FR-HYVR, SSC-FR-BDZN)",
 
     expect(screen.getByRole("status")).toHaveTextContent("Pushing tasks");
     expect(screen.queryByRole("button", { name: "Share tasks" })).not.toBeInTheDocument();
-  });
-
-  it("SSC-FR-BOHS: waiting offers a retry", async () => {
-    const { panel } = await renderOpen(withSync({ state: "waiting", heldTasks: 0 }));
-    expect(within(panel).getByRole("button", { name: "Retry now" })).toBeEnabled();
-    expect(within(panel).queryByRole("button", { name: "Share tasks" })).not.toBeInTheDocument();
   });
 });

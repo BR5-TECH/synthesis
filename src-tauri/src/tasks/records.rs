@@ -374,4 +374,8 @@ pub struct TaskContents {
 #[serde(rename_all = "camelCase")]
 pub struct TaskSaveResult {
     pub checksum: String,
+    /// DRS-FR-VWNK: the file holds the text of the caller, and a change that something
+    /// else made since the caller read it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub joined: bool,
 }

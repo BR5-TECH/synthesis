@@ -1,0 +1,81 @@
+---
+title: Decide between two versions
+description: When you and a teammate change the same thing at the same time, Synthesis keeps both versions. You decide which one counts, and nothing else waits.
+specs: [CFP, SSC, DCC, INB, CFR, CFT, SBY]
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+Your team shares the tasks, the notes, the plan, and the settings of a project. Two people can change the same date or the same passage, for example while one of them is offline. Synthesis joins everything that fits together. It asks you only about a thing that has two versions.
+
+Until you decide, everybody uses the version that was shared first. Yours waits on your computer. All other changes go on as usual.
+
+## Decide
+
+The top bar shows how many things wait, for example **4 conflicts**.
+
+<Steps>
+
+1. Select that text, and then **Decide now**. The conflicts open beside the conversation on the Dashboard.
+2. Read the question and both versions. The name of the thing opens it in its own place.
+3. Select the button of the version that you want, for example **Use 15 March 2027**.
+
+</Steps>
+
+<Shot
+  name="conflicts"
+  alt="The Dashboard with a list of four conflicts at the right. The first one asks when a milestone is due, and shows both dates on a line."
+  caption="One question for each thing. The next one opens after your answer."
+/>
+
+Each answer is saved and shared at once. The row then shows your answer and **Undo**. After the last one, **Close** clears the list. **Undo** is not available after that.
+
+### Use a third version
+
+For a text, a date, or a number, select **Edit the text…**, **Another date…**, or **Another number…**. Enter your value, and select **Use this**.
+
+### Decide later
+
+Select **Decide later**, or close the list. Your version stays on this computer. The conflicts are also in **Waits for you**, and you can keep them open in a tab with **Open in a tab**.
+
+## Let Gerald help
+
+Gerald reads each new conflict. Where the plan, the documents, or your conversation give a reason for one version, he suggests it and says why. For two texts that are both true, he can write one text from both.
+
+- To take one suggestion, select its button.
+- To take all of them, select the button below the list, for example **Use the 3 answers of Gerald**.
+- To talk about a conflict, select **Discuss** and write your question.
+- To decide several at once, tell Gerald what you want, for example "take the dates of Anna, and keep my texts". He changes his suggestions, and you confirm them.
+
+Gerald never decides. Where he finds no reason, he asks you for the fact that would decide it.
+
+## What can have two versions
+
+| Thing | What counts as one thing |
+| --- | --- |
+| The plan in the project | One field of an item, its place in the plan, a link, or if the item stays with all that is below it |
+| A task | One passage of its text, its name, its folder, or one picture |
+| A note, a project agent | One field. The text of a note is one field |
+| A project setting | One setting. A list, such as the components, is one setting |
+| The type of a file | The type of one file |
+
+For the plan on GitHub, GitHub keeps the last change. For your code, see [Review and merge](/synthesis/work/review-and-merge/#if-there-is-a-conflict).
+
+### A task that is only on your computer
+
+A teammate can change a task while your own edits of it are not shared. Your text stays as you wrote it, and the conflict shows both. Your answer changes only your text. To share it, see [Share your tasks](/synthesis/work/write-a-task/#share-your-tasks).
+
+### A task that was implemented
+
+When a teammate implements a task while you edit it, the text that was implemented stays. **Make a new task** puts your version into a task of its own. **Remove the edits** removes them.
+
+## When a teammate decides over your change
+
+The top bar shows **Your version was replaced**. Select it, and then **See what changed**. The list names the person, the thing, and the value now. To change it again, select **Open** and edit it as usual.
+
+## If it does not work
+
+- **The value in use changed in the meantime.** Somebody shared another value after you opened the list. Nothing was saved. Read both versions again, and decide.
+- **This value does not fit here.** The plan or the setting does not accept your value, for example a number above the limit of the setting. Enter another one.
+- **There are no suggestions.** Gerald needs a model. See [AI providers](/synthesis/setup/ai-providers/). You can decide without him.

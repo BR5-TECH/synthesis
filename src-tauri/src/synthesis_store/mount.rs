@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 use tauri::Manager;
 
+use super::conflicts::ledger::Book;
 use super::live_work::{live_work, LiveWork};
 use super::migration::{self, Input};
 use super::repo::{self, Readiness};
@@ -234,7 +235,10 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
             let token = self.token(store, remote_name, &project.slot_key());
             let tip = repo::fetch_branch(store, remote_name, token.as_deref()).ok().flatten();
             let clean = store.state() == git2::RepositoryState::Clean;
-            let joined = tip.filter(|_| clean).map(|_| sync::join_remote(store, remote_name));
+            let joined = tip.filter(|_| clean).map(|_| {
+                let book = Book::new(project.require_store().ok());
+                sync::join_remote(store, remote_name, &book)
+            });
             self.record(
                 logging::LogLevel::Info,
                 "the remote branch was asked for the plan",
@@ -248,7 +252,7 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
                 crate::delivery::source::announce(self.app);
                 return;
             }
-            // A join that waits for the author leaves the plan of the remote unused.
+            // A join that failed leaves the plan of the remote unused.
             there = tip.and_then(|tip| {
                 let tree = store.find_commit(tip).ok()?.tree().ok()?;
                 let entry = tree.get_path(&offset.join(PLAN_FLOW_ID)).ok()?;
@@ -576,6 +580,8 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
                 store_dir: store_dir.to_path_buf(),
                 remote_name: remote.clone(),
                 timing: Timing::default(),
+                book: Book::new(project.require_store().ok()),
+                offset: offset_text(offset),
             },
             host,
         );
@@ -622,6 +628,10 @@ impl<R: tauri::Runtime> Host for AppHost<R> {
         state.set(&self.app, |status| status.sync = sync_state);
     }
 
+    fn conflicts_changed(&self, new: usize) {
+        super::conflicts::desk::on_join(&self.app, new);
+    }
+
     fn record(&self, level: logging::LogLevel, message: &str, fields: logging::Fields) {
         logging::log(
             &self.app,
@@ -631,6 +641,16 @@ impl<R: tauri::Runtime> Host for AppHost<R> {
             message,
             fields,
         );
+    }
+}
+
+/// The folder of a project in its repository, as the start of a path of the branch.
+pub fn offset_text(offset: &std::path::Path) -> String {
+    let text = offset.to_string_lossy().replace('\\', "/");
+    if text.is_empty() {
+        text
+    } else {
+        format!("{}/", text.trim_end_matches('/'))
     }
 }
 

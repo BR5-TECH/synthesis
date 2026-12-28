@@ -16,7 +16,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 
-import { readDashboardView, resetDashboardViewForTest, useDashboardView, type SideThing } from "./dashboardView";
+import { readDashboardView, readSide, resetDashboardViewForTest, savedSide, useDashboardView, type SideThing } from "./dashboardView";
 import { resetLayoutPreferencesCache } from "./layoutPreferences";
 
 const open = () => renderHook(() => useDashboardView("/p")).result;
@@ -72,6 +72,12 @@ describe("the view of the Dashboard", () => {
     act(() => view.current.closeSide());
     expect(view.current).toMatchObject({ side: null, back: [] });
     await waitFor(() => expect(view.current.ready).toBe(true));
+  });
+
+  it("DSD-FR-ZBAK, CFP-FR-OJZC: the conflicts in the side are stored with no id, and read back", () => {
+    const stored = savedSide({ kind: "conflicts" });
+    expect(stored).toEqual({ kind: "conflicts", id: null });
+    expect(readSide(stored)).toEqual({ kind: "conflicts" });
   });
 
   it("DSD-FR-ZBAK: a stored value that this build does not know reads as unset", () => {

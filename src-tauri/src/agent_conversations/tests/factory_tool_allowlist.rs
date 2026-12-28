@@ -66,8 +66,8 @@ const PAUSE: [&str; 7] = [
     "hold_item",
 ];
 
-/// FTL-FR-CWDG: the tool that only the surface `floor` takes.
-const CARDS: [&str; 1] = ["show_decisions"];
+/// FTL-FR-CWDG, CFT-FR-YXYG: the tools that only the surface `floor` takes.
+const CARDS: [&str; 3] = ["show_decisions", "read_conflicts", "suggest_conflict_answers"];
 
 /// FDS-FR-OLLE: what a turn on a request from outside does not get.
 const WITHHELD_FROM_INTAKE: [&str; 6] = [

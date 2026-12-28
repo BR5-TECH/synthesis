@@ -24,7 +24,8 @@ export type SideThing =
   | { kind: "run"; runId: string; view: "question" | "failure" | "cost_gate" | "run" }
   | { kind: "merge"; itemId: string }
   | { kind: "milestone"; itemId: string }
-  | { kind: "waits" };
+  | { kind: "waits" }
+  | { kind: "conflicts" };
 
 /** WQU-FR-PBWO. */
 export type QueueView = "who" | "order";
@@ -91,6 +92,8 @@ export function readSide(value: unknown): SideThing | null {
   switch (saved.kind) {
     case "waits":
       return { kind: "waits" };
+    case "conflicts":
+      return { kind: "conflicts" };
     case "document":
       return id ? { kind: "document", path: id } : null;
     case "run":
@@ -109,7 +112,7 @@ export function readSide(value: unknown): SideThing | null {
 export function savedSide(side: SideThing | null): { kind: string; id: string | null } | null {
   if (!side) return null;
   const id =
-    side.kind === "document" ? side.path : side.kind === "run" ? side.runId : side.kind === "waits" ? null : side.itemId;
+    side.kind === "document" ? side.path : side.kind === "run" ? side.runId : side.kind === "waits" || side.kind === "conflicts" ? null : side.itemId;
   return { kind: side.kind, id };
 }
 

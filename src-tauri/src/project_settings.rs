@@ -414,6 +414,33 @@ pub(crate) const GRADUATION_CONCURRENCY_KEY: &str = "graduationConcurrencyLimit"
 /// limit.
 pub(crate) const LEGACY_STREAM_CONCURRENCY_KEY: &str = "streamConcurrencyLimit";
 
+/// Whether a number is one that `project.toml` keeps for a key. Each other one reads as
+/// unset, so nobody could see why a setting has no effect (CFP-FR-SQJW).
+pub fn accepts_number(key: &[String], value: i64) -> bool {
+    let key: Vec<&str> = key.iter().map(String::as_str).collect();
+    let in_bounds = |bounds: std::ops::RangeInclusive<u64>| {
+        u64::try_from(value).is_ok_and(|value| bounds.contains(&value))
+    };
+    match key[..] {
+        ["graduationConcurrencyLimit"] => (1..=i64::from(u32::MAX)).contains(&value),
+        ["executionTimeoutMs"] => in_bounds(loop_settings::EXECUTION_TIMEOUT_BOUNDS),
+        ["providerCallDeadlineMs"] => in_bounds(loop_settings::PROVIDER_CALL_DEADLINE_BOUNDS),
+        ["retryBudget"] => in_bounds(loop_settings::RETRY_BUDGET_BOUNDS),
+        ["assistAttempts"] => assisted_work::accepts(value),
+        ["githubPolling", "intervalMinutes"] => u32::try_from(value)
+            .is_ok_and(|n| github_polling::GITHUB_POLLING_INTERVALS.contains(&n)),
+        [key] => [
+            graduation_loop::PASS_BUDGET,
+            graduation_loop::STAGE_TIME_LIMIT,
+            graduation_loop::TOTAL_TIME_LIMIT,
+            graduation_loop::QUESTION_WAIT,
+        ]
+        .iter()
+        .any(|setting| setting.key == key && setting.accepts(value)),
+        _ => false,
+    }
+}
+
 /// `<project_root>/.synthesis`.
 fn synthesis_dir(root: &Path) -> PathBuf {
     root.join(".synthesis")

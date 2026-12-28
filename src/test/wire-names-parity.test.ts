@@ -82,6 +82,12 @@ const TYPES: Array<[string, string, string, string]> = [
   ["TaskHistoryEntry", "tasks", "TaskHistoryEntry", "task_history.rs"],
   ["TaskMatch", "tasks", "TaskMatch", "tasks/records.rs"],
   ["TaskChangeProposal", "comments", "TaskChangeProposal", "task_proposals/record.rs"],
+  ["Conflict", "conflicts", "Conflict", "synthesis_store/conflicts/ledger.rs"],
+  ["ConflictVersion", "conflicts", "Version", "synthesis_store/conflicts/ledger.rs"],
+  ["ConflictSuggestion", "conflicts", "Suggestion", "synthesis_store/conflicts/ledger.rs"],
+  ["ConflictUnit", "conflicts", "Unit", "synthesis_store/conflicts/tree.rs"],
+  ["ConflictPlanEntry", "conflicts", "PlanEntry", "synthesis_store/conflicts/desk.rs"],
+  ["SynthesisSyncState", "synthesisStatus", "SyncState", "synthesis_store/status.rs"],
 ];
 
 describe("PVC-FR-ODXM: a record has one name for each field on both sides", () => {

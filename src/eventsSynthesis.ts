@@ -28,3 +28,8 @@ export const onEditRedirectChanged = (
   listenProject<EditRedirectChangedPayload>(EDIT_REDIRECT_CHANGED, (event) =>
     handler(event.payload),
   );
+
+/** CFR-FR-NZAS: the list of the conflicts of the project changed. */
+export const SYNTHESIS_CONFLICTS_CHANGED = "synthesis-conflicts-changed";
+export const onSynthesisConflictsChanged = (handler: () => void): Promise<UnlistenFn> =>
+  listenProject<{ open: number }>(SYNTHESIS_CONFLICTS_CHANGED, () => handler());

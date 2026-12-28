@@ -10,6 +10,7 @@ export function newSession(artifactId: string): EditSession {
     history: createHistory(""),
     buffer: "",
     baseline: null,
+    base: null,
     pending: null,
     dirty: false,
     conflict: false,

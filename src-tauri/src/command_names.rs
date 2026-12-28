@@ -282,6 +282,12 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("start_synthesis_migration", ENVIRONMENT),
     ("remove_old_synthesis_copies", ENVIRONMENT),
     ("share_tasks", ENVIRONMENT),
+    // CFR-synthesis-conflicts.md.
+    ("list_synthesis_conflicts", ENVIRONMENT),
+    ("decide_synthesis_conflicts", ENVIRONMENT),
+    ("undo_synthesis_conflict", ENVIRONMENT),
+    ("close_synthesis_conflicts", ENVIRONMENT),
+    ("read_synthesis_conflict_image", ENVIRONMENT),
     ("get_work_stream_uncommitted_paths", ENVIRONMENT),
     ("start_graduation", ENVIRONMENT),
     ("start_direct_graduation", ENVIRONMENT),

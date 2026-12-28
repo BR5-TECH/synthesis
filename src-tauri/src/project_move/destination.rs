@@ -618,7 +618,9 @@ fn join_tasks(
     hidden.checkout_head(Some(&mut checkout))?;
     let source = format!("refs/remotes/{SOURCE}/{STORE_BRANCH}");
     hidden.reference(&source, tip, true, "move of the project")?;
-    let joined = tasks::sync::join_remote(&hidden, SOURCE);
+    let shelf = crate::fs::RootFs::new(Shelves::folder_of(ground), ground.fs.clone());
+    let book = tasks::conflicts::ledger::Book::new(Some(shelf));
+    let joined = tasks::sync::join_remote(&hidden, SOURCE, &book);
     if let Ok(mut reference) = hidden.find_reference(&source) {
         let _ = reference.delete();
     }

@@ -10,6 +10,7 @@
 import type { FactoryTabTarget } from "../../../types";
 import { PlanFeatureTab, RowFeatureTab } from "../../Roadmap/FeatureTab";
 import { RoadmapProposalTab } from "../../Roadmap/RoadmapProposalTab";
+import { ConflictsHere } from "../../Conflicts/ConflictsHere";
 import { FeatureTasksTab } from "./FeatureTasksTab";
 import { FocusOnOpen } from "./FocusOnOpen";
 import { FactoryRunTab } from "./FactoryRunTab";
@@ -30,6 +31,8 @@ export function placeholderText(target: FactoryTabTarget): { title: string; subj
       return { title: "Reconcile", subject: null };
     case "request":
       return { title: "Request", subject: target.requestId };
+    case "conflicts":
+      return { title: "Conflicts", subject: null };
     default:
       return { title: "Factory", subject: null };
   }
@@ -63,6 +66,8 @@ export function FactoryTabSurface({ target }: { target: FactoryTabTarget }) {
       return <ReconcileTab />;
     case "request":
       return <RequestTab key={target.requestId} target={target} />;
+    case "conflicts":
+      return <ConflictsHere />;
     default: {
       const { title, subject } = placeholderText(target);
       return (

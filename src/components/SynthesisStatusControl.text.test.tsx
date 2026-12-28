@@ -67,7 +67,6 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
   });
 
   it.each([
-    ["conflict", "Tasks conflict with the remote"],
     ["failed", "Tasks not pushed, will retry"],
     ["pushing", "Pushing tasks"],
   ] as const)("SSC-FR-NBVE: sync %s reads %s", async (state, words) => {
@@ -85,11 +84,20 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
     );
   });
 
-  it("SSC-FR-NBVE: a conflict wins over a failed push count", async () => {
-    await renderWith(withSync({ state: "conflict", pendingCommits: 4 }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Tasks conflict with the remote",
-    );
+  it.each([
+    [1, "1 conflict"],
+    [4, "4 conflicts"],
+  ])("SSC-FR-NBVE: %i conflicts win over a failed push", async (conflicts, words) => {
+    await renderWith(withSync({ state: "failed", pendingCommits: 4, conflicts }));
+    expect((await screen.findByRole("status")).textContent).toBe(words);
+  });
+
+  it.each([
+    [1, "Your version was replaced"],
+    [2, "2 of your versions were replaced"],
+  ])("SSC-FR-NBVE: %i notices show after the push of the author", async (notices, words) => {
+    await renderWith(withSync({ state: "synced", pendingCommits: 0, notices, heldTasks: 1 }));
+    expect((await screen.findByRole("status")).textContent).toBe(words);
   });
 
   it("SSC-FR-RJHO: pending shows the count of changes", async () => {
@@ -119,11 +127,6 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
     expect((await screen.findByRole("status")).textContent).toBe("1 task only on this machine");
   });
 
-  it("SSC-FR-NBVE: waiting wins over held tasks", async () => {
-    await renderWith(withSync({ state: "waiting", heldTasks: 1 }));
-    expect((await screen.findByRole("status")).textContent).toBe("A newer task waits");
-  });
-
   it("SSC-FR-NBVE: old copies name the branch that tracks them", async () => {
     await renderWith(withOldCopies());
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -132,11 +135,9 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
   });
 
   it.each([
-    ["conflict", "Tasks conflict with the remote"],
     ["failed", "Tasks not pushed, will retry"],
     ["pushing", "Pushing tasks"],
     ["pending", "2 commits not pushed"],
-    ["waiting", "A newer task waits"],
     ["local_only", "Old task copies on origin/main"],
   ] as const)("SSC-FR-NBVE: with old copies, sync %s reads %s", async (state, words) => {
     await renderWith({ ...withOldCopies(), sync: { state, pendingCommits: 2, heldTasks: 1 } });

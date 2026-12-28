@@ -135,6 +135,8 @@ export function useShellSession(stores: ShellSessionStores = {}) {
   // FLO-FR-31: the same channel for Flows, which answer it differently — a clean
   // Flow tab reloads its graph, a dirty one keeps its edits.
   useExternalChanges(flows);
+  // NAW-FR-RZHC: a join or an answer about a conflict can write a task that is open.
+  useEffect(() => tasks.watchFiles(), [tasks]);
   // Both stores live outside React, and the File menu's Save enablement is a
   // function of what they hold (SNV-FR-28 / SNV-FR-30) — so the shell re-renders
   // when either changes. Only observable transitions notify (a dirty flag

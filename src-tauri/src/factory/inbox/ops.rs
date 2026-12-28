@@ -47,6 +47,7 @@ pub fn assembled_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Asse
         read.timed(adapters::FOLLOW_UPS, || reads::run_entries(app, snapshot)).unwrap_or_default();
     let requests =
         read.timed(adapters::INTAKE, || reads::waiting_requests(app)).unwrap_or_default();
+    let conflicts = read.timed(adapters::CONFLICTS, || reads::conflicts(app)).unwrap_or_default();
     let (task_instants, open_titles) = reads::tasks_and_titles(snapshot);
     let now = crate::notes::now_rfc3339();
     let unpublished = snapshot.unpublished();
@@ -72,6 +73,7 @@ pub fn assembled_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Asse
         live_questions: &live,
         run_entries: &entries,
         waiting_requests: &requests,
+        conflicts: conflicts.as_ref(),
     };
     assemble(&sources, &read)
 }

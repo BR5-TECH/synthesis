@@ -7,10 +7,10 @@ import {
 } from "../api";
 import { useSynthesisStatus } from "../hooks/useSynthesisStatus";
 import { logError } from "../logging";
+import { showConflicts } from "../state/conflictRoutes";
 import { showToast } from "../state/toasts";
+import { ConflictsSummary } from "./Conflicts/ConflictsSummary";
 import {
-  SYNTHESIS_CONFLICT_ACTION,
-  SYNTHESIS_WAITING_ACTION,
   synthesisAttemptTime,
   synthesisHeldTasksWords,
   synthesisMigrationWords,
@@ -87,6 +87,11 @@ export function SynthesisStatusControl({
 
   if (status === null || text === "") return null;
 
+  /** Close by a button of the panel, which goes with it. */
+  const close = () => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  };
   const toggle = () => {
     if (!open) onOverlayOpening?.();
     setOpen(!open);
@@ -120,12 +125,13 @@ export function SynthesisStatusControl({
   const blocked = migration.state === "blocked" && migration.blocker !== undefined;
   const oldCopies = migration.oldCopies;
   const held = sync.heldTasks ?? 0;
+  const conflicts = migration.state === "running" || blocked ? 0 : (sync.conflicts ?? 0);
+  const notices = conflicts > 0 || migration.state === "running" || blocked ? 0 : (sync.notices ?? 0);
   const attempt = synthesisAttemptTime(sync.lastAttemptAt);
   const canRetry =
     sync.state === "failed" ||
     sync.state === "pending" ||
-    sync.state === "pushing" ||
-    sync.state === "waiting";
+    sync.state === "pushing";
 
   return (
     <div ref={rootRef} className="synthesis-status" data-testid="chrome-synthesis-status">
@@ -139,6 +145,7 @@ export function SynthesisStatusControl({
           aria-haspopup="dialog"
           aria-expanded={open}
           title={text}
+          data-conflicts={conflicts > 0 || undefined}
           onClick={toggle}
         >
           <span className="synthesis-status__text">{text}</span>
@@ -153,7 +160,28 @@ export function SynthesisStatusControl({
           data-testid="synthesis-status-panel"
           data-floating-overlay=""
         >
-          <p className="t-ui-sm synthesis-status__line">{text}</p>
+          {conflicts > 0 ? (
+            <ConflictsSummary onDone={close} />
+          ) : (
+            <p className="t-ui-sm synthesis-status__line">{text}</p>
+          )}
+          {notices > 0 && (
+            <>
+              <p className="t-ui-sm synthesis-status__line">Somebody else decided about something that you shared.</p>
+              <div className="synthesis-status__actions">
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  onClick={() => {
+                    close();
+                    showConflicts();
+                  }}
+                >
+                  See what changed
+                </button>
+              </div>
+            </>
+          )}
 
           <p className="t-ui-sm t-muted synthesis-status__line">
             {synthesisMigrationWords(migration.state)}
@@ -199,9 +227,6 @@ export function SynthesisStatusControl({
               {attempt !== null ? `Last attempt ${attempt}` : ""}
             </p>
           )}
-          {sync.state === "conflict" && (
-            <p className="t-ui-sm synthesis-status__line">{SYNTHESIS_CONFLICT_ACTION}</p>
-          )}
           {canRetry && (
             <div className="synthesis-status__actions">
               <button
@@ -217,9 +242,6 @@ export function SynthesisStatusControl({
             </div>
           )}
 
-          {sync.state === "waiting" && (
-            <p className="t-ui-sm synthesis-status__line">{SYNTHESIS_WAITING_ACTION}</p>
-          )}
           {held > 0 && (
             <>
               <p className="t-ui-sm synthesis-status__line">

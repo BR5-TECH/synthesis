@@ -2,7 +2,9 @@
 
 use super::*;
 use crate::synthesis_store::repo::{fetch_branch, open_store};
-use crate::synthesis_store::sync::tests::{colleague_does, colleague_pushes, with_store, write_in};
+use crate::synthesis_store::sync::tests::{
+    book_of, colleague_does, colleague_pushes, with_store, write_in,
+};
 use crate::synthesis_store::sync::{commit_all, join_remote, push_step, JoinOutcome, PushEnd};
 use crate::synthesis_store::tests::{add_bare_remote, World};
 use std::path::PathBuf;
@@ -22,7 +24,7 @@ impl Store {
     }
 
     /// A store whose tip holds the task `ID` in the folder `Core`.
-    fn with_draft() -> Store {
+    fn with_task() -> Store {
         let store = Store::new();
         store.write(&format!("Core/{ID}"), "base\n");
         store.pass(&all());
@@ -92,7 +94,7 @@ fn ids(pass: &Pass) -> Vec<&str> {
 // an edit of a shared task are held.
 #[test]
 fn notes_and_settings_are_committed_and_tasks_are_held() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     store.write(&format!("Core/{ID}"), "unfinished\n");
     store.write(OTHER, "new\n");
     store.file(".synthesis/notes/n.toml", "note\n");
@@ -112,7 +114,7 @@ fn notes_and_settings_are_committed_and_tasks_are_held() {
 // SBY-FR-XOMT, SBY-FR-VNAE, DRS-FR-VECL: a share takes the named task alone.
 #[test]
 fn a_share_commits_the_named_task_and_no_other() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     store.write(&format!("Core/{ID}"), "finished\n");
     store.write(OTHER, "unfinished\n");
 
@@ -129,7 +131,7 @@ fn a_share_commits_the_named_task_and_no_other() {
 // never shared leaves no trace.
 #[test]
 fn a_deleted_task_leaves_the_branch_at_once() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     store.write(OTHER, "never shared\n");
     std::fs::remove_dir_all(store.path(&format!("Core/{ID}"))).unwrap();
     std::fs::remove_dir_all(store.path(OTHER)).unwrap();
@@ -145,7 +147,7 @@ fn a_deleted_task_leaves_the_branch_at_once() {
 // text stays on the machine.
 #[test]
 fn a_moved_task_with_an_edit_moves_with_its_old_text() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     std::fs::create_dir_all(store.path("Server")).unwrap();
     std::fs::rename(store.path(&format!("Core/{ID}")), store.path(&format!("Server/{ID}")))
         .unwrap();
@@ -167,7 +169,7 @@ fn a_moved_task_with_an_edit_moves_with_its_old_text() {
 // edit is held.
 #[test]
 fn a_rename_is_shared_and_a_rename_with_an_edit_is_held() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     let dir = format!("Core/{ID}");
     let rename = |from: &str, to: &str| {
         let files = store.path(&format!("{dir}/files"));
@@ -190,7 +192,7 @@ fn a_rename_is_shared_and_a_rename_with_an_edit_is_held() {
 // SBY-FR-KDUW: a new image is content of the task.
 #[test]
 fn a_new_image_holds_the_task() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     store.file(&format!(".synthesis/drafts/Core/{ID}/assets/a.png"), "image\n");
     assert_eq!(ids(&store.pass(&Shares::default())), [ID]);
     store.pass(&only(ID));
@@ -201,7 +203,7 @@ fn a_new_image_holds_the_task() {
 // leaves it, stays on disk, and does not come back with a share.
 #[test]
 fn a_tracked_history_file_leaves_the_branch_and_stays_on_disk() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     let entry = format!("Core/{ID}/history/1.snapshot");
     store.file(&format!(".synthesis/drafts/{entry}"), "old\n");
     commit_all(&store.repo()).unwrap();
@@ -242,16 +244,19 @@ fn a_co_located_project_holds_its_tasks_too() {
 // and the held task stays held with its text.
 #[test]
 fn a_held_task_does_not_stop_a_merge_of_other_work() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     let bare = add_bare_remote(&store.world.repo(), store.world.dir.path());
-    assert_eq!(push_step(&store.dir, "origin", None), PushEnd::Synced);
+    assert_eq!(push_step(&store.dir, "origin", None, &book_of(&store.dir)), PushEnd::Synced);
     let theirs = format!(".synthesis/drafts/{OTHER}/draft.toml");
     colleague_pushes(&bare, store.world.dir.path(), &theirs, "theirs\n");
     store.write(&format!("Core/{ID}"), "unfinished\n");
     store.file(".synthesis/notes/n.toml", "note\n");
     fetch_branch(&store.repo(), "origin", None).unwrap();
 
-    assert_eq!(join_remote(&store.repo(), "origin").unwrap(), JoinOutcome::Merged);
+    assert_eq!(
+        join_remote(&store.repo(), "origin", &book_of(&store.dir)).unwrap(),
+        JoinOutcome::Merged
+    );
 
     assert!(store.dir.join(&theirs).exists());
     assert_eq!(ids(&store.pass(&Shares::default())), [ID]);
@@ -259,36 +264,49 @@ fn a_held_task_does_not_stop_a_merge_of_other_work() {
     assert_eq!(std::fs::read_to_string(prompt).unwrap(), "unfinished\n");
 }
 
-// SBY-FR-LEGR: the remote changes the held task. No branch and no file moves.
+// SBY-FR-LEGR: the remote changes the held task. The branch takes it, and the text of
+// the author stays on the disk.
 #[test]
-fn a_remote_change_of_a_held_task_moves_nothing() {
-    let store = Store::with_draft();
+fn a_remote_change_of_a_held_task_keeps_the_text_of_the_author() {
+    let store = Store::with_task();
     let bare = add_bare_remote(&store.world.repo(), store.world.dir.path());
-    assert_eq!(push_step(&store.dir, "origin", None), PushEnd::Synced);
+    assert_eq!(push_step(&store.dir, "origin", None, &book_of(&store.dir)), PushEnd::Synced);
     let prompt = format!(".synthesis/drafts/Core/{ID}/files/Prompt.md");
     colleague_pushes(&bare, store.world.dir.path(), &prompt, "theirs\n");
     store.write(&format!("Core/{ID}"), "mine\n");
     fetch_branch(&store.repo(), "origin", None).unwrap();
-    let before = store.repo().head().unwrap().target();
 
-    assert_eq!(join_remote(&store.repo(), "origin").unwrap(), JoinOutcome::Waiting);
+    assert_eq!(
+        join_remote(&store.repo(), "origin", &book_of(&store.dir)).unwrap(),
+        JoinOutcome::FastForwarded
+    );
 
-    assert_eq!(store.repo().head().unwrap().target(), before);
+    assert_eq!(
+        store.text(&format!("Core/{ID}/files/Prompt.md")).as_deref(),
+        Some(
+            "theirs
+"
+        )
+    );
+    assert_eq!(ids(&store.pass(&Shares::default())), [ID]);
     assert_eq!(std::fs::read_to_string(store.dir.join(&prompt)).unwrap(), "mine\n");
 }
 
 // SBY-FR-EAIK: a fast-forward brings the work of others and keeps the held text.
 #[test]
 fn a_fast_forward_keeps_the_text_of_a_held_task() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     let bare = add_bare_remote(&store.world.repo(), store.world.dir.path());
-    assert_eq!(push_step(&store.dir, "origin", None), PushEnd::Synced);
+    assert_eq!(push_step(&store.dir, "origin", None, &book_of(&store.dir)), PushEnd::Synced);
     let theirs = format!(".synthesis/drafts/{OTHER}/draft.toml");
     colleague_pushes(&bare, store.world.dir.path(), &theirs, "theirs\n");
     store.write(&format!("Core/{ID}"), "unfinished\n");
     fetch_branch(&store.repo(), "origin", None).unwrap();
 
-    assert_eq!(join_remote(&store.repo(), "origin").unwrap(), JoinOutcome::FastForwarded);
+    assert_eq!(
+        join_remote(&store.repo(), "origin", &book_of(&store.dir)).unwrap(),
+        JoinOutcome::FastForwarded
+    );
 
     assert!(store.dir.join(&theirs).exists());
     let prompt = format!("Core/{ID}/files/Prompt.md");
@@ -297,13 +315,14 @@ fn a_fast_forward_keeps_the_text_of_a_held_task() {
     assert_eq!(ids(&store.pass(&Shares::default())), [ID]);
 }
 
-// SBY-FR-LEGR: a deletion and a move by the remote are changes of the task too.
+// SBY-FR-LEGR, CFR-FR-HESI: a move by the remote takes the text of the author along. A
+// deletion waits for a decision.
 #[test]
-fn a_remote_deletion_or_move_of_a_held_task_moves_nothing() {
+fn a_remote_move_or_deletion_of_a_held_task_loses_no_text() {
     for moved in [false, true] {
-        let store = Store::with_draft();
+        let store = Store::with_task();
         let bare = add_bare_remote(&store.world.repo(), store.world.dir.path());
-        assert_eq!(push_step(&store.dir, "origin", None), PushEnd::Synced);
+        assert_eq!(push_step(&store.dir, "origin", None, &book_of(&store.dir)), PushEnd::Synced);
         colleague_does(&bare, store.world.dir.path(), |clone| {
             let tasks = clone.join(".synthesis/drafts");
             if moved {
@@ -317,10 +336,14 @@ fn a_remote_deletion_or_move_of_a_held_task_moves_nothing() {
         store.write(&format!("Core/{ID}"), "mine\n");
         fetch_branch(&store.repo(), "origin", None).unwrap();
 
-        assert_eq!(join_remote(&store.repo(), "origin").unwrap(), JoinOutcome::Waiting);
+        join_remote(&store.repo(), "origin", &book_of(&store.dir)).unwrap();
 
-        let prompt = store.path(&format!("Core/{ID}/files/Prompt.md"));
+        let folder = if moved { "Server" } else { "Core" };
+        let prompt = store.path(&format!("{folder}/{ID}/files/Prompt.md"));
         assert_eq!(std::fs::read_to_string(prompt).unwrap(), "mine\n");
+        assert_eq!(ids(&store.pass(&Shares::default())), [ID]);
+        let conflicts = book_of(&store.dir).read().unwrap().conflicts;
+        assert_eq!(conflicts.len(), usize::from(!moved));
     }
 }
 
@@ -328,18 +351,18 @@ fn a_remote_deletion_or_move_of_a_held_task_moves_nothing() {
 // history files of this machine.
 #[test]
 fn a_remote_that_stops_tracking_the_history_does_not_delete_it_here() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     let entry = format!("Core/{ID}/history/1.snapshot");
     store.file(&format!(".synthesis/drafts/{entry}"), "old\n");
     commit_all(&store.repo()).unwrap();
     let bare = add_bare_remote(&store.world.repo(), store.world.dir.path());
-    assert_eq!(push_step(&store.dir, "origin", None), PushEnd::Synced);
+    assert_eq!(push_step(&store.dir, "origin", None, &book_of(&store.dir)), PushEnd::Synced);
     colleague_does(&bare, store.world.dir.path(), |clone| {
         std::fs::remove_file(clone.join(".synthesis/drafts").join(&entry)).unwrap();
     });
     fetch_branch(&store.repo(), "origin", None).unwrap();
 
-    assert_ne!(join_remote(&store.repo(), "origin").unwrap(), JoinOutcome::Conflict);
+    join_remote(&store.repo(), "origin", &book_of(&store.dir)).unwrap();
 
     assert!(store.path(&entry).exists());
     assert_eq!(store.text(&entry), None);
@@ -348,7 +371,7 @@ fn a_remote_that_stops_tracking_the_history_does_not_delete_it_here() {
 // SBY-FR-PJNA: a move with no edit is shared, and so is the deletion of an image.
 #[test]
 fn a_plain_move_and_the_deletion_of_an_image_need_no_share() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     store.file(&format!(".synthesis/drafts/Core/{ID}/assets/a.png"), "image\n");
     store.pass(&all());
     std::fs::remove_file(store.path(&format!("Core/{ID}/assets/a.png"))).unwrap();
@@ -367,7 +390,7 @@ fn a_plain_move_and_the_deletion_of_an_image_need_no_share() {
 // does not go in with a change that needs no share.
 #[test]
 fn text_that_lands_while_the_pass_runs_is_held() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     let repo = store.repo();
     let mut index = repo.index().unwrap();
     let dir = format!(".synthesis/drafts/Core/{ID}");
@@ -403,7 +426,7 @@ fn a_temporary_file_of_a_save_is_not_committed() {
 // with it, and the proof of a task that the tip never held stays on the machine.
 #[test]
 fn a_stored_proof_needs_no_share_and_takes_no_text_with_it() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     let proof = |folder: &str, page: &str| {
         store.file(&format!(".synthesis/drafts/{folder}/proof.html"), page);
         store.file(&format!(".synthesis/drafts/{folder}/proof.toml"), "run_id = 'r'\n");

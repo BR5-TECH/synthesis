@@ -19,6 +19,8 @@ import {
   KIND_LOOK,
   actionOf,
   agentWaitsFact,
+  conflictFacts,
+  conflictTitle,
   groupToOpen,
   keepSelection,
   goFacts,
@@ -62,6 +64,7 @@ function metaLine(item: InboxItem, plan: FactoryPlan | null, now: Date): string 
     // INB-FR-PJWW / INB-FR-OYWQ: what the row waits for.
     ...goFacts(item),
     ...requestFacts(item),
+    ...conflictFacts(item),
     ...mergeFacts(item),
     item.waitingCount > 0 ? `${item.waitingCount} ${item.waitingCount === 1 ? "task waits" : "tasks wait"}` : null,
     // DIB-FR-FSBB: a go with no instant of its own waits since the call.
@@ -233,7 +236,7 @@ export function WaitsList({ inbox, plan, keep, component, onOpen, now }: Props) 
                       >
                         <span className={look.tone ? `badge badge--${look.tone}` : "badge"}>{look.badge}</span>
                         <span className="fac-inbox__text">
-                          <span className="dash-row__name">{item.title}</span>
+                          <span className="dash-row__name">{item.kind === "conflict" ? conflictTitle(item) : item.title}</span>
                           {(meta || waits) && (
                             <span className="fac-inbox__meta">
                               {meta}

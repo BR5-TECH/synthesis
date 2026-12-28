@@ -15,6 +15,7 @@ export const SECTIONS = [
       "work/review-and-merge",
       "work/editor-and-diagrams",
       "work/notes-and-documents",
+      "work/two-versions",
       "work/terminals",
     ],
   ],

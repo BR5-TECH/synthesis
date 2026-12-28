@@ -497,12 +497,14 @@ export class FlowSessionStore {
       this.notify();
       // PST-FR-HQXB: the canvas shows the joined plan.
       if (res.others === "joined") void this.load(flowId);
-      if (res.others === "replaced") {
+      // PST-FR-XJVD: a colleague changed the same thing. Both versions wait in the panel.
+      if (res.conflicts) {
+        const count = res.conflicts;
         showToast({
-          key: "delivery-plan-replaced",
-          level: "Warn",
-          title: "Your plan replaced another change",
-          body: "Somebody else changed the plan at the same time, and the two do not fit together. The plan now has your version. Look for the other one in the history of the synthesis branch.",
+          key: "delivery-plan-conflicts",
+          level: "Info",
+          title: count === 1 ? "Somebody else changed the same thing" : `Somebody else changed the same ${count} things`,
+          body: "The shared version stays on the Map. Yours waits until you decide in the conflicts.",
           address: null,
         });
       }

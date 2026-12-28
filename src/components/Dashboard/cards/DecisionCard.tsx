@@ -16,6 +16,7 @@ import { FocusProposalCard } from "../../Factory/floor/FocusProposalCard";
 import { QueueProposalCard } from "../../Factory/floor/QueueProposalCard";
 import { hldFileOf } from "../side/waitsModel";
 import { DecidedCard, FoldedCard } from "./CardParts";
+import { ConflictsCard } from "./ConflictsCard";
 import { RequestCard } from "./RequestCard";
 import { EditsCard } from "./EditsCard";
 import { FailedCard, FollowUpCard, GoCard, LimitCard, MergeCard, QuestionCard, type WorkCardProps } from "./FactoryCards";
@@ -140,6 +141,8 @@ export function DecisionCard({
       return item.go ? <GoCard {...props} /> : <FoldedCard word="Waits" tone="quiet" text={item.title} />;
     case "request_question":
       return <RequestCard {...props} />;
+    case "conflict":
+      return <ConflictsCard {...props} />;
     case "merge":
       return <MergeCard {...props} />;
     case "follow_up":

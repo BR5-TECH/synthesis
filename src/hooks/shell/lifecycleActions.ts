@@ -34,6 +34,7 @@ import { resetPromptProposals } from "../../state/promptProposals";
 import { resetSharedCommentIdentity } from "../useSharedCommentIdentity";
 import { resetEditorViews } from "../../state/editorViews";
 import { setMessageSubject } from "../../state/messageSubject";
+import { forgetConflicts } from "../../state/conflicts";
 import { resetProjectIdentity } from "../../state/projectIdentity";
 import { showWorktreeFallback } from "../../state/shellToasts";
 import { clearActiveRootState, rootIsGoneNow } from "../../state/activeRootHealth";
@@ -272,6 +273,7 @@ export function createLifecycleActions(deps: LifecycleDeps): LifecycleActions {
     clearQuestionSets();
     resetSharedCommentIdentity();
     resetProjectIdentity();
+    forgetConflicts();
     /**
      * DCR-FR-33: the proposals every surface reads a task's pending change
      * from, and the readings they were taken by, name tasks of the outgoing

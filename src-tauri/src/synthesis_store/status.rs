@@ -85,12 +85,6 @@ pub enum SyncPhase {
     Pushing,
     /// The last commit or push failed. The application retries.
     Failed,
-    /// The remote changed a task that has unshared changes here. Nothing was
-    /// merged. A share of the task lets the merge run.
-    Waiting,
-    /// The remote branch diverged and Git could not merge it. The conflict
-    /// stays in the hidden worktree for ordinary Git handling.
-    Conflict,
 }
 
 /// The push part of the status.
@@ -100,6 +94,12 @@ pub struct SyncState {
     pub state: SyncPhase,
     /// How many commits of the branch are not on the remote.
     pub pending_commits: u32,
+    /// How many things of the project wait for a decision about two versions
+    /// (CFR-FR-YDQW).
+    pub conflicts: u32,
+    /// How many shared values of this person a colleague replaced with a decision, and
+    /// the author did not close yet (CFR-FR-CNTL).
+    pub notices: u32,
     /// How many tasks have content that is only on this machine.
     pub held_tasks: u32,
     /// A fixed code of the last failure.
@@ -128,8 +128,6 @@ impl SynthesisStatus {
             SyncPhase::Pending => "Tasks wait to be pushed.",
             SyncPhase::Pushing => "Tasks are being pushed.",
             SyncPhase::Failed => "The push of tasks failed. It will be tried again.",
-            SyncPhase::Waiting => "The remote has a newer version of a task that you changed.",
-            SyncPhase::Conflict => "The synthesis branch has a conflict that Git must settle.",
         }
     }
 }

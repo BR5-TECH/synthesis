@@ -346,6 +346,11 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
             author.clone(),
             Arc::clone(proposed),
         )));
+        // CFT-FR-YXYG: two versions of one thing are a talk of this conversation.
+        tools.push(erase_tool(crate::tools::conflict_tools::ReadConflictsTool::new(app.clone())));
+        tools.push(erase_tool(crate::tools::conflict_tools::SuggestConflictAnswersTool::new(
+            app.clone(),
+        )));
     }
     // CVL-FR-PWEK: a turn of each surface proposes edits of documents and of
     // their diagrams.

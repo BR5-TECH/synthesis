@@ -228,7 +228,7 @@ fn a_save_of_the_canvas_joins_the_plan_on_the_disk() {
         { "id": "f1", "kind": "feature", "name": "F" }
     ] })
     .to_string();
-    let (joined, replaced) = (Some(OthersChange::Joined), Some(OthersChange::Replaced));
+    let joined = Some(OthersChange::Joined);
     for (case, base, there, body, others, after) in [
         ("nobody", &base, base.clone(), plan(&[("t1", "Mine")]), None, vec!["Mine"]),
         (
@@ -252,8 +252,8 @@ fn a_save_of_the_canvas_joins_the_plan_on_the_disk() {
             &feature,
             plan(&[("t2", "Yours")]),
             child,
-            replaced,
-            vec!["F", "Mine"],
+            joined,
+            vec!["F", "Mine", "Yours"],
         ),
     ] {
         let h = Harness::new();

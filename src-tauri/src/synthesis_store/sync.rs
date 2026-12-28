@@ -4,20 +4,26 @@
 //! worktree and then pushed. Both steps wait for a quiet moment, run on one
 //! thread of their own, and fail without any effect on the author's action: a
 //! failure shows in the status and the step is tried again with a growing wait.
-//! The steps never touch the author's index or working tree, never force a push
-//! and never choose a side of a conflict.
+//! The steps never touch the author's index or working tree and never force a push.
+//! Two versions of one thing stop nothing: the shared one stays in use, and the other
+//! one waits in the ledger (`CFR-synthesis-conflicts.md`).
 //!
 //! The steps are plain functions over a repository so a test runs them without
 //! a thread. [`Worker`] adds the waiting.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use git2::{BranchType, IndexAddOption, Oid, Repository, RepositoryState};
 
+use super::conflicts::arrive::{self, Line};
+use super::conflicts::disk::Disk;
+use super::conflicts::ledger::{kinds_of, Book, Ledger};
+use super::conflicts::tree::{join_trees, TreeJoin};
 use super::repo::{open_store, signature_of};
-use super::shares::{changes_held, commit_shared, Shares};
+use super::shares::{commit_shared, touched, Shares};
 use super::status::{SyncPhase, SyncState};
 use super::BRANCH;
 use crate::log_fields;
@@ -65,8 +71,9 @@ pub enum CommitOutcome {
     Committed,
 }
 
-/// The code of a commit step that cannot run because Git holds a merge.
-pub const REASON_CONFLICT: &str = "conflict";
+/// The code of a commit step that cannot run because a person merges in the hidden
+/// worktree with Git (SBY-FR-NDLS).
+pub const REASON_MERGE: &str = "merge_open";
 
 /// The reason code of a commit step that cannot run: no authoring identity.
 pub const REASON_NO_IDENTITY: &str = "no_identity";
@@ -79,7 +86,7 @@ pub const REASON_NO_IDENTITY: &str = "no_identity";
 /// stays on disk for a later commit.
 pub fn commit_all(repo: &Repository) -> Result<CommitOutcome, String> {
     if repo.state() != RepositoryState::Clean {
-        return Err(REASON_CONFLICT.to_string());
+        return Err(REASON_MERGE.to_string());
     }
     let signature = repo.signature().map_err(|_| REASON_NO_IDENTITY.to_string())?;
     let mut index = repo.index().map_err(|e| format!("index: {e}"))?;
@@ -196,10 +203,6 @@ pub enum JoinOutcome {
     FastForwarded,
     /// A merge commit joined the two.
     Merged,
-    /// Git could not merge. The merge state stays in the hidden worktree.
-    Conflict,
-    /// The remote changes a task that is held here. Nothing moved.
-    Waiting,
 }
 
 /// Join `refs/remotes/<remote>/synthesis` into the local branch, in the hidden
@@ -207,137 +210,165 @@ pub enum JoinOutcome {
 ///
 /// A write can land in the worktree while the caller waited for the network.
 /// The join commits it first, so it is part of the branch and no checkout
-/// reaches it. The fast-forward then uses a safe checkout: where a file is
-/// dirty and the remote changes it, the join fails, and the next tick commits
-/// the file and tries again.
-pub fn join_remote(repo: &Repository, remote_name: &str) -> Result<JoinOutcome, String> {
+/// reaches it. The checkout is a safe one: where a file is dirty and the join
+/// changes it, the join fails, and the next tick commits the file and tries again.
+///
+/// CFR-FR-FLBQ: a join always ends. The conflicts are in the ledger before the branch
+/// moves, so none is lost where the application stops in between. A second run finds
+/// the same ones again and adds nothing.
+pub fn join_remote(
+    repo: &Repository,
+    remote_name: &str,
+    book: &Book,
+) -> Result<JoinOutcome, String> {
     // The checkout of a joined file and a save of it follow one another.
     let _sequence = crate::git::write_guard::off_main::in_sequence();
     let pass = commit_shared(repo, &Shares::default())?;
-    let theirs = repo
+    settle_last(repo, book);
+    let failed = |step: &'static str| move |e: git2::Error| format!("{step}: {e}");
+    let reference = repo
         .find_reference(&format!("refs/remotes/{remote_name}/{BRANCH}"))
-        .map_err(|e| format!("remote branch: {e}"))?;
-    let annotated =
-        repo.reference_to_annotated_commit(&theirs).map_err(|e| format!("remote commit: {e}"))?;
-    let (analysis, _) = repo.merge_analysis(&[&annotated]).map_err(|e| format!("analysis: {e}"))?;
+        .map_err(failed("remote branch"))?;
+    let annotated = repo.reference_to_annotated_commit(&reference).map_err(failed("remote"))?;
+    let (analysis, _) = repo.merge_analysis(&[&annotated]).map_err(failed("analysis"))?;
     if analysis.is_up_to_date() {
         return Ok(JoinOutcome::UpToDate);
     }
-    if changes_held(repo, annotated.id(), &pass.held).map_err(|e| format!("held tasks: {e}"))? {
-        return Ok(JoinOutcome::Waiting);
-    }
-    if analysis.is_fast_forward() {
-        fast_forward_safely(repo, annotated.id())?;
-        return Ok(JoinOutcome::FastForwarded);
-    }
-    let mut merge_options = git2::MergeOptions::new();
-    let mut checkout = git2::build::CheckoutBuilder::new();
-    checkout.safe();
-    repo.merge(&[&annotated], Some(&mut merge_options), Some(&mut checkout))
-        .map_err(|e| format!("merge: {e}"))?;
-    merge_plans(repo, annotated.id()).map_err(|e| format!("plan: {e}"))?;
-    let mut index = repo.index().map_err(|e| format!("index: {e}"))?;
-    if index.has_conflicts() {
-        return Ok(JoinOutcome::Conflict);
-    }
-    let tree_id = index.write_tree().map_err(|e| format!("tree: {e}"))?;
-    let tree = repo.find_tree(tree_id).map_err(|e| format!("tree: {e}"))?;
-    let signature = signature_of(repo)?;
-    let ours = repo
-        .head()
-        .and_then(|head| head.peel_to_commit())
-        .map_err(|e| format!("local commit: {e}"))?;
-    let other = repo.find_commit(annotated.id()).map_err(|e| format!("remote commit: {e}"))?;
-    repo.commit(
-        Some("HEAD"),
-        &signature,
-        &signature,
-        "synthesis: join the remote branch",
-        &tree,
-        &[&ours, &other],
-    )
-    .map_err(|e| format!("merge commit: {e}"))?;
-    repo.cleanup_state().map_err(|e| format!("cleanup: {e}"))?;
-    Ok(JoinOutcome::Merged)
-}
-
-/// SBY-FR-HVQI: merge each plan file that both sides changed by its items, in
-/// place of what the merge of its text gave. SBY-FR-UVHN: a plan with a conflict
-/// keeps the text of this computer on the disk, and the conflict in the index.
-fn merge_plans(repo: &Repository, theirs: Oid) -> Result<(), git2::Error> {
-    let ours = repo.head()?.peel_to_commit()?;
+    let theirs = repo.find_commit(annotated.id()).map_err(failed("remote commit"))?;
+    let ours = repo.head().and_then(|h| h.peel_to_commit()).map_err(failed("local commit"))?;
     // Two computers can each start the branch, and then no commit is common.
-    let common = match repo.merge_base(ours.id(), theirs) {
+    let common = match repo.merge_base(ours.id(), theirs.id()) {
         Ok(id) => Some(id),
         Err(e) if e.code() == git2::ErrorCode::NotFound => None,
-        Err(e) => return Err(e),
+        Err(e) => return Err(failed("common commit")(e)),
     };
-    let base = common.map(|id| repo.find_commit(id)?.tree()).transpose()?;
-    let (our_tree, their_tree) = (ours.tree()?, repo.find_commit(theirs)?.tree()?);
-    let changed = repo.diff_tree_to_tree(base.as_ref(), Some(&their_tree), None)?;
-    let paths = changed.deltas().filter_map(|d| d.new_file().path().map(Path::to_path_buf));
-    for path in paths.filter(|p| p.ends_with(crate::delivery::plan_file::PLAN_FLOW_ID)) {
-        let entry = |tree: &git2::Tree<'_>| tree.get_path(&path).ok().map(|e| e.id());
-        let (was, here, there) =
-            (base.as_ref().and_then(entry), entry(&our_tree), entry(&their_tree));
-        let (Some(here), Some(there)) = (here, there) else { continue };
-        if was == Some(here) || here == there {
-            continue;
-        }
-        let was = match was {
-            Some(was) => Some(was),
-            None => common_text(repo, &path, common, ours.id(), theirs)?,
-        };
-        let text = |id: Option<Oid>| match id {
-            None => Ok(String::new()),
-            Some(id) => {
-                repo.find_blob(id).map(|blob| String::from_utf8_lossy(blob.content()).into_owned())
+    let (here, there) = (Line { tip: ours.id(), common }, Line { tip: theirs.id(), common });
+    let (our_tree, their_tree) =
+        (ours.tree().map_err(failed("tree"))?, theirs.tree().map_err(failed("tree"))?);
+    let fast = analysis.is_fast_forward();
+    let joined = if fast {
+        TreeJoin { tree: their_tree.id(), found: Vec::new(), fitted: 0 }
+    } else {
+        let base =
+            common.map(|id| repo.find_commit(id)?.tree()).transpose().map_err(failed("tree"))?;
+        let older = |path: &str| common_text(repo, Path::new(path), common, ours.id(), theirs.id());
+        join_trees(repo, base.as_ref(), &our_tree, &their_tree, &older).map_err(failed("join"))?
+    };
+    let tree = repo.find_tree(joined.tree).map_err(failed("tree"))?;
+    let changed =
+        repo.diff_tree_to_tree(Some(&our_tree), Some(&tree), None).map_err(failed("difference"))?;
+    let root = repo.workdir().ok_or("no worktree")?;
+    // A computer whose machine store is not available still joins what fits.
+    let disk = || Ok::<_, String>(Disk { repo, root: book.reach(root)? });
+    let mut arrived = arrive::records(repo, here, there, joined.found);
+    // An error of the file system can name a path, so the step alone is told.
+    let held_failed = |_| "held task: files".to_string();
+    let mut takes = Vec::new();
+    for id in touched(&changed, &pass.held) {
+        let mut held =
+            arrive::into_held(&disk()?, &id, &our_tree, &tree, there).map_err(held_failed)?;
+        arrived.append(&mut held.conflicts);
+        takes.push(held);
+    }
+    let notices = match common {
+        Some(_) => arrive::notices(repo, there).map_err(failed("notices"))?,
+        // Everything is new here, so nothing of this computer was replaced.
+        None => Vec::new(),
+    };
+    let fresh = arrived.len();
+    let kinds = kinds_of(arrived.iter());
+    if fresh > 0 || !notices.is_empty() {
+        let fitted = joined.fitted;
+        book.change(|ledger| {
+            if fresh > 0 {
+                ledger.joined = fitted;
             }
-        };
-        let merged = super::plan_merge::merge(&text(was)?, &text(Some(here))?, &text(Some(there))?);
-        let mut index = repo.index()?;
-        // A clean text merge has no conflict to remove.
-        let _ = index.conflict_remove(&path);
-        let mut checkout = git2::build::CheckoutBuilder::new();
-        checkout.force().path(&path);
-        match merged {
-            Ok(text) => {
-                index.add(&index_entry(&path, repo.blob(text.as_bytes())?, 0))?;
-                index.write()?;
-                repo.checkout_index(Some(&mut index), Some(&mut checkout))?;
-                logging::log_info(
-                    &logging::Unpublished,
-                    &logging::BUFFER,
-                    DOMAINS,
-                    "the plan of two computers was merged",
-                    log_fields! { "bytes" => text.len(), "common" => was.is_some() },
-                );
-            }
-            Err(conflicts) => {
-                index.add(&index_entry(&path, here, 0))?;
-                repo.checkout_index(Some(&mut index), Some(&mut checkout))?;
-                // The three sides stand in the index as Git leaves a conflict.
-                index.remove(&path, 0)?;
-                for (id, stage) in [(was, 1), (Some(here), 2), (Some(there), 3)] {
-                    if let Some(id) = id {
-                        index.add(&index_entry(&path, id, stage))?;
-                    }
-                }
-                index.write()?;
-                logging::log_warn(
-                    &logging::Unpublished,
-                    &logging::BUFFER,
-                    DOMAINS,
-                    "the plan has a conflict",
-                    log_fields! { "conflicts" => conflicts },
-                );
+            arrived.into_iter().for_each(|conflict| ledger.arrive(conflict));
+            notices.into_iter().for_each(|notice| ledger.tell(notice));
+            Ok(())
+        })?;
+    }
+    // The ledger has each waiting version now, so no file loses one.
+    for held in &takes {
+        held.write(&disk()?).map_err(held_failed)?;
+    }
+    checkout_joined(repo, &changed, &tree, &pass.held)?;
+    if fast {
+        let mut local =
+            repo.find_reference(&format!("refs/heads/{BRANCH}")).map_err(failed("local branch"))?;
+        local.set_target(theirs.id(), "synthesis: fast-forward").map_err(failed("local branch"))?;
+    } else {
+        let signature = signature_of(repo)?;
+        repo.commit(
+            Some("HEAD"),
+            &signature,
+            &signature,
+            "synthesis: join the remote branch",
+            &tree,
+            &[&ours, &theirs],
+        )
+        .map_err(failed("join commit"))?;
+    }
+    let mut index = repo.index().map_err(failed("index"))?;
+    index.read_tree(&tree).and_then(|()| index.write()).map_err(failed("index"))?;
+    // The join can change the value in use of a conflict that waited before.
+    let _ = book.change(|ledger| {
+        let disk = disk()?;
+        arrive::settle(&disk, ledger);
+        arrive::refresh(&disk, ledger, Some(there));
+        Ok(())
+    });
+    if fresh > 0 {
+        logging::log_info(
+            &logging::Unpublished,
+            &logging::BUFFER,
+            DOMAINS,
+            "a join of the synthesis branch found conflicts",
+            log_fields! { "conflicts" => fresh, "kinds" => kinds, "fitted" => joined.fitted },
+        );
+    }
+    Ok(if fast { JoinOutcome::FastForwarded } else { JoinOutcome::Merged })
+}
+
+/// End what an earlier join left open: the application stopped, or a step failed.
+fn settle_last(repo: &Repository, book: &Book) {
+    let Some(root) = repo.workdir() else { return };
+    let waits = book.read().is_ok_and(|ledger| ledger.conflicts.iter().any(|c| c.settling));
+    if waits {
+        // A ledger that cannot be written now is settled by the next join.
+        let _ = book.change(|ledger| {
+            arrive::settle(&Disk { repo, root: book.reach(root)? }, ledger);
+            Ok(())
+        });
+    }
+}
+
+/// Bring the files that the join changed to the disk, before the branch moves. The
+/// files of a held task are done already.
+fn checkout_joined(
+    repo: &Repository,
+    changed: &git2::Diff<'_>,
+    tree: &git2::Tree<'_>,
+    held: &BTreeSet<String>,
+) -> Result<(), String> {
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.safe().disable_pathspec_match(true);
+    let mut any = false;
+    for delta in changed.deltas() {
+        for path in [delta.old_file().path(), delta.new_file().path()].into_iter().flatten() {
+            if !super::shares::is_held(path, held) {
+                checkout.path(path);
+                any = true;
             }
         }
     }
-    Ok(())
+    if !any {
+        return Ok(());
+    }
+    repo.checkout_tree(tree.as_object(), Some(&mut checkout)).map_err(|e| format!("checkout: {e}"))
 }
 
-/// SBY-FR-HVQI: the newest text of `path` that both sides had since `common`. Two
+/// CFR-FR-ADDC: the newest version of `path` that both sides had since `common`. Two
 /// computers that each took over one old plan have it, and no common commit has.
 fn common_text(
     repo: &Repository,
@@ -364,41 +395,6 @@ fn common_text(
     Ok(texts(ours)?.into_iter().find(|text| there.contains(text)))
 }
 
-/// An index entry of a file, with the stage of its side.
-fn index_entry(path: &Path, id: Oid, stage: u16) -> git2::IndexEntry {
-    git2::IndexEntry {
-        ctime: git2::IndexTime::new(0, 0),
-        mtime: git2::IndexTime::new(0, 0),
-        dev: 0,
-        ino: 0,
-        mode: 0o100_644,
-        uid: 0,
-        gid: 0,
-        file_size: 0,
-        id,
-        flags: stage << 12,
-        flags_extended: 0,
-        path: path.to_string_lossy().replace('\\', "/").into_bytes(),
-    }
-}
-
-/// Move the local branch and the worktree to `target`, which holds the local
-/// tip. A file that differs from the local tip and that the move would change
-/// stops it with an error, and nothing is overwritten. The files are updated
-/// before the branch moves, so a failed checkout leaves the branch where it was.
-fn fast_forward_safely(repo: &Repository, target: git2::Oid) -> Result<(), String> {
-    let commit = repo.find_commit(target).map_err(|e| format!("remote commit: {e}"))?;
-    let mut checkout = git2::build::CheckoutBuilder::new();
-    checkout.safe();
-    repo.checkout_tree(commit.as_object(), Some(&mut checkout))
-        .map_err(|e| format!("checkout: {e}"))?;
-    let mut local = repo
-        .find_reference(&format!("refs/heads/{BRANCH}"))
-        .map_err(|e| format!("local branch: {e}"))?;
-    local.set_target(target, "synthesis: fast-forward").map_err(|e| e.to_string())?;
-    Ok(())
-}
-
 /// What one push step ended in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PushEnd {
@@ -406,16 +402,12 @@ pub enum PushEnd {
     Synced,
     /// The step failed and is tried again.
     Failed(String),
-    /// Git could not merge the remote branch. The step waits for the author.
-    Conflict,
-    /// The remote changes a held task. The step waits for a share.
-    Waiting,
 }
 
 /// One push step: push, and when the remote refused for a diverged branch, fetch,
 /// join and push once more.
-pub fn push_step(store_dir: &Path, remote_name: &str, token: Option<&str>) -> PushEnd {
-    let end = push_attempt(store_dir, remote_name, token);
+pub fn push_step(store_dir: &Path, remote_name: &str, token: Option<&str>, book: &Book) -> PushEnd {
+    let end = push_attempt(store_dir, remote_name, token, book);
     match end {
         PushEnd::Failed(reason) if reason == "remote_rejected" || reason == "other" => {
             let ref_conflict = open_store(store_dir)
@@ -441,13 +433,13 @@ fn transfer_reason(code: &str) -> String {
     }
 }
 
-fn push_attempt(store_dir: &Path, remote_name: &str, token: Option<&str>) -> PushEnd {
+fn push_attempt(store_dir: &Path, remote_name: &str, token: Option<&str>, book: &Book) -> PushEnd {
     let repo = match open_store(store_dir) {
         Ok(repo) => repo,
         Err(_) => return PushEnd::Failed("other".to_string()),
     };
     if repo.state() != RepositoryState::Clean {
-        return PushEnd::Conflict;
+        return PushEnd::Failed("other".to_string());
     }
     match push_branch(&repo, remote_name, token) {
         Ok(()) => return PushEnd::Synced,
@@ -457,11 +449,15 @@ fn push_attempt(store_dir: &Path, remote_name: &str, token: Option<&str>) -> Pus
     if let Err(code) = super::repo::fetch_branch(&repo, remote_name, token) {
         return PushEnd::Failed(transfer_reason(&code));
     }
-    match join_remote(&repo, remote_name) {
-        Ok(JoinOutcome::Conflict) => return PushEnd::Conflict,
-        Ok(JoinOutcome::Waiting) => return PushEnd::Waiting,
-        Ok(_) => {}
-        Err(_) => return PushEnd::Failed("other".to_string()),
+    if let Err(reason) = join_remote(&repo, remote_name, book) {
+        logging::log_warn(
+            &logging::Unpublished,
+            &logging::BUFFER,
+            DOMAINS,
+            "the remote synthesis branch was not joined",
+            log_fields! { "step" => reason.split(':').next().unwrap_or_default().to_string() },
+        );
+        return PushEnd::Failed("other".to_string());
     }
     match push_branch(&repo, remote_name, token) {
         Ok(()) => PushEnd::Synced,
@@ -479,6 +475,8 @@ pub enum Msg {
     Share(String),
     /// Share every held task now.
     ShareAll,
+    /// Push what the author decided about conflicts (CFR-FR-QECI). It is in a commit.
+    Decided,
     /// Try the push now.
     Retry,
     /// Commit what waits now, and tell when it is done.
@@ -510,6 +508,11 @@ impl Worker {
     /// Commit every held task now, then push.
     pub fn share_all(&self) {
         let _ = self.sender.send(Msg::ShareAll);
+    }
+
+    /// Push the decisions of the author now. Never blocks and never fails.
+    pub fn decided(&self) {
+        let _ = self.sender.send(Msg::Decided);
     }
 
     /// Ask for a push now.
@@ -545,6 +548,10 @@ pub struct WorkerConfig {
     pub store_dir: PathBuf,
     pub remote_name: Option<String>,
     pub timing: Timing,
+    /// Where the conflicts of the repository wait.
+    pub book: Book,
+    /// The folder of the project in the repository, empty or with `/` at its end.
+    pub offset: String,
 }
 
 /// What the thread asks of its owner.
@@ -553,6 +560,8 @@ pub trait Host: Send + 'static {
     fn token(&self) -> Option<String>;
     /// Publish a new sync state.
     fn publish(&self, state: SyncState);
+    /// The list of the conflicts changed. `new` counts those that a join brought.
+    fn conflicts_changed(&self, new: usize);
     /// Write a record.
     fn record(&self, level: logging::LogLevel, message: &str, fields: logging::Fields);
 }
@@ -579,17 +588,38 @@ struct Board<H: Host> {
     host: H,
     last: SyncState,
     held: u32,
+    book: Book,
+    offset: String,
+    ledger: Ledger,
 }
 
 impl<H: Host> Board<H> {
     fn publish(&mut self, state: SyncState) {
-        self.last = SyncState { held_tasks: self.held, ..state };
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let conflicts = count(self.ledger.open_in(&self.offset));
+        let notices = count(self.ledger.notices_in(&self.offset));
+        self.last = SyncState { held_tasks: self.held, conflicts, notices, ..state };
         self.host.publish(self.last.clone());
+    }
+
+    /// CFR-FR-NZAS: read the ledger again after a step that can change it.
+    fn look_at_conflicts(&mut self) {
+        let Ok(ledger) = self.book.read() else { return };
+        if ledger == self.ledger {
+            return;
+        }
+        let known = |id: &str| self.ledger.conflicts.iter().any(|c| c.id == id && !c.settling);
+        let is_new = |c: &&super::conflicts::ledger::Conflict| {
+            c.is_open() && c.is_in(&self.offset) && !known(&c.id)
+        };
+        let new = ledger.conflicts.iter().filter(is_new).count();
+        self.ledger = ledger;
+        self.host.conflicts_changed(new);
     }
 
     /// Whether the last state stands until an attempt succeeds (SBY-FR-FBSE).
     fn waits(&self) -> bool {
-        matches!(self.last.state, SyncPhase::Failed | SyncPhase::Conflict | SyncPhase::Waiting)
+        self.last.state == SyncPhase::Failed
     }
 
     /// Publish after a pass that owes no push. A state that waits for something
@@ -609,13 +639,15 @@ fn state_of(state: SyncPhase, last_attempt_at: Option<String>) -> SyncState {
 }
 
 fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
-    let WorkerConfig { store_dir, remote_name, timing } = config;
-    let mut board = Board { host, last: SyncState::default(), held: 0 };
+    let WorkerConfig { store_dir, remote_name, timing, book, offset } = config;
+    // CFR-FR-DCEB. The ledger of an earlier session is known already.
+    let _ = open_store(&store_dir).and_then(|repo| end_open_merge(&repo, &book));
+    let ledger = book.read().unwrap_or_default();
+    let mut board = Board { host, last: SyncState::default(), held: 0, book, offset, ledger };
     let mut shares = Shares::default();
     let mut commit_at: Option<Instant> = None;
     let mut push_at: Option<Instant> = None;
     let mut failures: u32 = 0;
-    let mut halted_by_conflict = false;
     // The first pass always pushes: that step also fetches what the remote
     // holds (SBY-FR-BGEY).
     let mut first = true;
@@ -630,14 +662,16 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
             // next open. The push is tried again then.
             Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => {
                 if commit_at.is_some() {
-                    let _ = open_store(&store_dir).and_then(|repo| commit_shared(&repo, &shares));
+                    let _ = open_store(&store_dir)
+                        .and_then(|repo| commit_pass(&repo, &shares, &board.book));
                 }
                 return;
             }
             // PMV-FR-VPTL.
             Ok(Msg::Flush(done)) => {
                 // The next pass sees the commit and owes its push, as for each other one.
-                let pass = open_store(&store_dir).and_then(|repo| commit_shared(&repo, &shares));
+                let pass = open_store(&store_dir)
+                    .and_then(|repo| commit_pass(&repo, &shares, &board.book));
                 if let Ok(pass) = pass {
                     shares = Shares::default();
                     if pass.outcome == CommitOutcome::Committed {
@@ -657,8 +691,12 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
                 shares.add_all();
                 commit_at = Some(Instant::now());
             }
+            Ok(Msg::Decided) => {
+                commit_at = Some(Instant::now());
+                // An answer goes out at once, also while a failed push waits.
+                push_at = Some(Instant::now());
+            }
             Ok(Msg::Retry) => {
-                halted_by_conflict = false;
                 failures = 0;
                 push_at = Some(Instant::now());
             }
@@ -667,16 +705,11 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
         let now = Instant::now();
         if commit_at.is_some_and(|at| at <= now) {
             commit_at = None;
-            match open_store(&store_dir).and_then(|repo| commit_shared(&repo, &shares)) {
+            match open_store(&store_dir).and_then(|repo| commit_pass(&repo, &shares, &board.book)) {
                 Ok(pass) => {
                     shares = Shares::default();
-                    // A pass that commits shows that the merge state ended
-                    // (SBY-FR-NDLS), so the push that it stopped is owed.
-                    if std::mem::take(&mut halted_by_conflict) {
-                        first = true;
-                        board.last = SyncState::default();
-                    }
                     board.held = u32::try_from(pass.held.len()).unwrap_or(u32::MAX);
+                    board.look_at_conflicts();
                     let committed = pass.outcome == CommitOutcome::Committed;
                     if committed {
                         board.host.record(
@@ -685,7 +718,7 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
                             log_fields! { "held_tasks" => board.held },
                         );
                     }
-                    if let Some(remote) = remote_name.as_deref().filter(|_| !halted_by_conflict) {
+                    if let Some(remote) = remote_name.as_deref() {
                         let owed =
                             push_at.is_none() && (first || pending_of(&store_dir, remote) > 0);
                         if committed || owed {
@@ -696,11 +729,6 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
                             board.publish_idle();
                         }
                     }
-                }
-                Err(reason) if reason == REASON_CONFLICT => {
-                    halted_by_conflict = true;
-                    board.publish(conflict_state(&store_dir, remote_name.as_deref()));
-                    continue;
                 }
                 Err(reason) if reason == REASON_NO_IDENTITY => {
                     board.publish(SyncState {
@@ -730,10 +758,6 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
             push_at = None;
             continue;
         };
-        if halted_by_conflict {
-            push_at = None;
-            continue;
-        }
         if push_at.is_some_and(|at| at <= Instant::now()) {
             push_at = None;
             board.publish(SyncState {
@@ -741,32 +765,12 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
                 ..state_of(SyncPhase::Pushing, Some(now_rfc3339()))
             });
             let token = board.host.token();
-            match push_step(&store_dir, remote, token.as_deref()) {
+            let end = push_step(&store_dir, remote, token.as_deref(), &board.book);
+            board.look_at_conflicts();
+            match end {
                 PushEnd::Synced => {
                     failures = 0;
                     board.publish(state_of(SyncPhase::Synced, Some(now_rfc3339())));
-                }
-                PushEnd::Conflict => {
-                    halted_by_conflict = true;
-                    board.publish(conflict_state(&store_dir, Some(remote)));
-                    board.host.record(
-                        logging::LogLevel::Warn,
-                        "synthesis branch has a conflict",
-                        log_fields! {},
-                    );
-                }
-                PushEnd::Waiting => {
-                    failures = 0;
-                    push_at = Some(Instant::now() + timing.retry_max);
-                    board.publish(SyncState {
-                        pending_commits: pending_of(&store_dir, remote),
-                        ..state_of(SyncPhase::Waiting, Some(now_rfc3339()))
-                    });
-                    board.host.record(
-                        logging::LogLevel::Info,
-                        "synthesis branch waits for a share of a held task",
-                        log_fields! {},
-                    );
                 }
                 PushEnd::Failed(reason) => {
                     failures += 1;
@@ -800,12 +804,90 @@ fn failed_state(store_dir: &Path, remote: Option<&str>, reason: &str) -> SyncSta
     }
 }
 
-fn conflict_state(store_dir: &Path, remote: Option<&str>) -> SyncState {
-    SyncState {
-        pending_commits: remote.map(|name| pending_of(store_dir, name)).unwrap_or(0),
-        reason: Some(REASON_CONFLICT.to_string()),
-        ..state_of(SyncPhase::Conflict, Some(now_rfc3339()))
+/// Commit what is due. CFR-FR-DZHJ: a task that the author shares gives way to the
+/// remote in each piece that waits for a decision.
+pub fn commit_pass(
+    repo: &Repository,
+    shares: &Shares,
+    book: &Book,
+) -> Result<super::shares::Pass, String> {
+    // No answer and no save writes between the look at the files and the commit.
+    let _sequence = crate::git::write_guard::off_main::in_sequence();
+    // A list that cannot be read stops the share: the version of the remote could be lost.
+    let waits = || match book.is_there() {
+        true => book.read().map(|mut ledger| ledger.unshared().next().is_some()),
+        false => Ok(false),
+    };
+    // A task whose conflict cannot give way stays here, and stops no other work.
+    let mut stuck = BTreeSet::new();
+    if shares.any_task() && waits()? {
+        let disk = Disk { repo, root: book.reach(repo.workdir().ok_or("no worktree")?)? };
+        book.change(|ledger| {
+            ledger.conflicts.retain(|c| c.shared || !c.is_open() || !disk.is_gone(c));
+            for conflict in ledger.unshared() {
+                let id = conflict.unit.id.clone().unwrap_or_default();
+                if shares.holds(&id, &conflict.unit.path)
+                    && arrive::give_way(&disk, conflict).is_err()
+                {
+                    stuck.insert(id);
+                }
+            }
+            Ok(())
+        })?;
     }
+    if !stuck.is_empty() {
+        logging::log_warn(
+            &logging::Unpublished,
+            &logging::BUFFER,
+            DOMAINS,
+            "a task with a conflict could not be shared",
+            log_fields! { "tasks" => stuck.len() },
+        );
+    }
+    commit_shared(repo, &shares.clone().without(stuck))
+}
+
+/// CFR-FR-DCEB: end the merge that an older build left open. A file with conflict
+/// markers takes the version of this computer. A file that the author repaired stays
+/// as it is, and the next join takes it as the version of this computer.
+pub fn end_open_merge(repo: &Repository, book: &Book) -> Result<(), String> {
+    if repo.state() != RepositoryState::Merge {
+        return Ok(());
+    }
+    let failed = |e: git2::Error| format!("open merge: {e}");
+    let mut index = repo.index().map_err(failed)?;
+    let root = book.reach(repo.workdir().ok_or("no worktree")?)?;
+    let mut marked = Vec::new();
+    for conflict in index.conflicts().map_err(failed)? {
+        let conflict = conflict.map_err(failed)?;
+        let side = conflict.our.as_ref().or(conflict.their.as_ref());
+        let Some(path) = side.and_then(|entry| String::from_utf8(entry.path.clone()).ok()) else {
+            continue;
+        };
+        let text = root.read_text(&path).unwrap_or_default();
+        if text.contains("<<<<<<< ") && text.contains(">>>>>>> ") {
+            marked.push(path);
+        }
+    }
+    let head = repo.head().and_then(|head| head.peel_to_tree()).map_err(failed)?;
+    repo.cleanup_state().map_err(failed)?;
+    index.read_tree(&head).and_then(|()| index.write()).map_err(failed)?;
+    if !marked.is_empty() {
+        let mut checkout = git2::build::CheckoutBuilder::new();
+        checkout.force().disable_pathspec_match(true);
+        marked.iter().for_each(|path| {
+            checkout.path(path);
+        });
+        repo.checkout_tree(head.as_object(), Some(&mut checkout)).map_err(failed)?;
+    }
+    logging::log_info(
+        &logging::Unpublished,
+        &logging::BUFFER,
+        DOMAINS,
+        "an open merge of the synthesis branch was ended",
+        log_fields! { "files" => marked.len() },
+    );
+    Ok(())
 }
 
 /// The domain a record of this module carries.

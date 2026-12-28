@@ -29,12 +29,12 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 pub mod commands;
+pub mod conflicts;
 pub mod consumers;
 pub mod live_work;
 pub mod migration;
 pub mod mount;
 pub mod old_copies;
-pub(crate) mod plan_merge;
 pub mod repo;
 pub mod shares;
 pub mod state;

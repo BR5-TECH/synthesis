@@ -117,10 +117,8 @@ The state is in the top bar. Select the text to see the reason and the actions.
 | `1 task only on this machine` | This is normal for a task that you still write. **Share tasks** pushes it |
 | `Tasks not pushed, will retry` | Read the reason in the panel. For `The remote refused the sign-in`, correct the GitHub token. Then select **Retry now** |
 | `Git has no author name or email` | Set `git config --global user.name` and `user.email` |
-| `A newer task waits` | A teammate changed the same task. Your text stays. Share your tasks to get theirs |
-| `Tasks conflict with the remote` | Run `git worktree list` in the repository and go to the folder on the branch `synthesis`. Resolve the merge there with Git, and commit |
-
-If `git status` in that folder names `.synthesis/plan.flow`, two people changed the same field of the plan. The file has your version. To keep it, run `git add .synthesis/plan.flow` and `git commit --no-edit`. To take the version of the other person, first run `git checkout --theirs .synthesis/plan.flow`.
+| `4 conflicts` | You and a teammate changed the same things. Select **Decide now**. See [Decide between two versions](/synthesis/work/two-versions/). All other work is pushed as usual |
+| `Your version was replaced` | A teammate decided over something that you shared. Select **See what changed** |
 
 ## Get the logs
 

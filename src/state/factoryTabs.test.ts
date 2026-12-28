@@ -43,6 +43,7 @@ const ALL: FactoryTabTarget[] = [
   { kind: "merge", itemId: "t1" },
   { kind: "reconcile" },
   { kind: "request", requestId: "q1" },
+  { kind: "conflicts" },
 ];
 
 let routes: { [K in keyof FactoryShellRoutes]: ReturnType<typeof vi.fn> };
@@ -137,6 +138,7 @@ describe("Factory tabs", () => {
       factoryTabRecord({ kind: "roadmap", discussionId: "flaky", subject: null }, "f"),
       factoryTabRecord({ kind: "feature", discussionId: "d1", rowKey: "pp:F" }, "g"),
       factoryTabRecord({ kind: "request", requestId: "gone" }, "h"),
+      factoryTabRecord({ kind: "conflicts" }, "j"),
       factoryTabRecord({ kind: "request", requestId: "flaky" }, "i"),
     ];
     const gone = await factoryGone(tabs);

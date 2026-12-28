@@ -57,6 +57,7 @@ export * from "./voice";
 export * from "./terminals";
 export * from "./diagnostics";
 export * from "./synthesisStore";
+export * from "./conflicts";
 export * from "./compute";
 export * from "./environments";
 export * from "./moves";

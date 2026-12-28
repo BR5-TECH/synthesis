@@ -21,6 +21,10 @@ import { EditSessionStore } from "../../../state/editSessions";
 import { configureFactoryShell, type FactoryShellRoutes } from "../../../state/factoryTabs";
 import { clearQuestionSets } from "../../../state/questionSets";
 import { dashboardBackend, refuse, THREAD_ID, type DashboardBackend } from "../../../test/dashboardFixtures";
+import { publishProjectAgents } from "../../../state/agentRegistry";
+import { projectAgent } from "../../../test/editorAgentsFixtures";
+import { takeDashboardRequest } from "../../../state/dashboardRequests";
+import { EACH_KIND, conflictOf, listOf } from "../../../test/conflicts";
 import { factoryState, hldIndex, inboxItem, item, plan, spend } from "../../../test/factoryFixtures";
 import type { GoPreview, InboxItem, MergeState } from "../../../types";
 import type { DecisionEntry } from "../../../types/conversation";
@@ -62,6 +66,28 @@ function show(shown: InboxItem, extra: Partial<CardHost> = {}, onClose?: () => v
 }
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
 const at = (inboxId: string) => ({ decidedAt: { ...DECIDED_AT, inboxId } });
+
+describe("the card of the conflicts", () => {
+  it("DCC-FR-NLUZ: it lists each conflict with the answer of the agent, takes the answers in one act, and opens the panel", async () => {
+    publishProjectAgents([{ ...projectAgent("Gerald", "g"), scope: "builtin" }]);
+    const suggested = conflictOf({ id: "a", suggestion: { use: "in_use", reason: "r" } });
+    const list = listOf([suggested, { ...EACH_KIND.agent, id: "b" }]);
+    backend.answers.list_synthesis_conflicts = list;
+    backend.answers.decide_synthesis_conflicts = { list: { ...list, conflicts: [EACH_KIND.agent] }, renewed: [], refused: [] };
+    show(inboxItem("c", "conflict", { title: "Anna Weber", conflict: { open: 2, suggested: 1 } }));
+    const card = await screen.findByTestId("card-conflicts");
+    await waitFor(() =>
+      expect(within(card).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+        "Which value has “Concurrent implementation runs”?2",
+        "Which title does Helga have?needs your answer",
+      ]),
+    );
+    await userEvent.click(await within(card).findByRole("button", { name: "Use the answer" }));
+    expect(backend.calls("decide_synthesis_conflicts")).toMatchObject([{ decisions: [{ id: "a", use: "in_use", seen: 2 }] }]);
+    await press("Open the conflicts");
+    expect(takeDashboardRequest()).toEqual({ kind: "conflicts" });
+  });
+});
 
 describe("the merge card", () => {
   const GREEN: MergeState = { state: "green", head: "h1", reasons: [], rule: "ask" };

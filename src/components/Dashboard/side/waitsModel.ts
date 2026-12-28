@@ -26,6 +26,7 @@ export const KIND_LOOK: Readonly<Record<InboxKind, { badge: string; tone: Tone; 
   queue_proposal: { badge: "queue", tone: null, action: "Review" },
   focus_proposal: { badge: "goal", tone: null, action: "Review" },
   follow_up: { badge: "follow-up", tone: null, action: "Review" },
+  conflict: { badge: "conflict", tone: "warn", action: "Decide now" },
   merge: { badge: "merge", tone: "accent", action: "Review" },
 };
 
@@ -45,6 +46,19 @@ export function hldFileOf(item: InboxItem, index: HldIndex | null): string | nul
 
 /** INB-FR-LFYP: an item with no card of its own: the rows of a plan proposal that are in no package. */
 export const hasNoCard = (item: InboxItem): boolean => item.kind === "go" && !item.go;
+
+/** INB-FR-HOTX: the title of the row of the conflicts. */
+export function conflictTitle(item: InboxItem): string {
+  const open = item.conflict?.open ?? 0;
+  const count = open === 1 ? "1 conflict" : `${open} conflicts`;
+  return item.title !== "" && !item.title.includes(",") ? `${count} with ${item.title}` : count;
+}
+
+/** INB-FR-HOTX: how many answers of the agent the row has. */
+export function conflictFacts(item: InboxItem): string[] {
+  const suggested = item.conflict?.suggested ?? 0;
+  return suggested === 0 ? [] : [suggested === 1 ? "1 answer of the agent" : `${suggested} answers of the agent`];
+}
 
 /** INB-FR-OYWQ: why the merge needs the author: `green, ready to merge`, or its first reason with `+N`. */
 function mergeNeed(merge: MergeState): string | null {

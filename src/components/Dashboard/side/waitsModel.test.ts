@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { hldIndex, inboxItem } from "../../../test/factoryFixtures";
 import type { InboxGo, InboxItem, MergeState } from "../../../types";
-import { goFacts, hasNoCard, hldFileOf, keepSelection, KIND_LOOK, mergeFacts, requestFacts, sections } from "./waitsModel";
+import { conflictFacts, conflictTitle, goFacts, hasNoCard, hldFileOf, keepSelection, KIND_LOOK, mergeFacts, requestFacts, sections } from "./waitsModel";
 
 describe("waitsModel", () => {
   it("INB-FR-OGRH: groups in order, an empty group left out, the order inside a group kept", () => {
@@ -73,6 +73,17 @@ describe("waitsModel", () => {
     const go: InboxGo = { scope, approves: [], starts: [], withoutTask: 0, makes: "defect" };
     expect(goFacts(inboxItem("g", "go", { go, from: "claude" }))).toEqual(["new defect", "From claude"]);
     expect(requestFacts(inboxItem("g", "go", { go }))).toEqual([]);
+  });
+
+  it.each([
+    ["Anna Weber", 1, 0, "1 conflict with Anna Weber", []],
+    ["Anna Weber", 3, 1, "3 conflicts with Anna Weber", ["1 answer of the agent"]],
+    ["Anna Weber, Ben Ott", 3, 2, "3 conflicts", ["2 answers of the agent"]],
+    ["", 2, 0, "2 conflicts", []],
+  ])("INB-FR-HOTX: the row of the conflicts with %j counts %i, with %i answers", (title, open, suggested, name, facts) => {
+    const row = inboxItem("c", "conflict", { title, conflict: { open, suggested } });
+    expect(conflictTitle(row)).toBe(name);
+    expect(conflictFacts(row)).toEqual(facts);
   });
 
   it("INB-FR-LFYP: only a go item of the rows outside each package has no card", () => {

@@ -43,6 +43,7 @@ A decision in the Dashboard conversation is a card: the question, the facts that
 27. **DCC-FR-XHZO** The card of a **request question** has the title `Questions about <request>`, the fact **From** with the name of the source, and the question block of `DQA-discussion-question-answering.md` for the set of its thread. **Open the request** opens the request tab (per `RQT-request-tab.md`).
 27. **DCC-FR-WDHZ** The card of a request question whose set does not wait any more folds to `Closed` with `The questions are answered or closed.` The thread of the request says who answered.
 27. **DCC-FR-OGOR** The card of a go shows the fact **From** where its item has `from`.
+27. **DCC-FR-NLUZ** The card of a **conflict** has the title `N conflicts with <name>` and one row for each conflict with its question and the answer of the agent. Its actions are **Use the N answers** (per `CFP-conflict-panel.md` CFP-FR-PUSD) and **Open the conflicts**, which is the primary one where no answer exists. A row opens the panel at its conflict.
 28. **DCC-FR-PVGX** A question set of the agent (per `DQA-discussion-question-answering.md`) for a topic that was open before (per `../core/TPL-conversation-topics.md` TPL-FR-QHKG) adds the line `From` with the day of the topic, and the action **Not needed any more**, which invokes `"drop conversation topic (topic_id)"` and closes the set.
 29. **DCC-FR-DHZH** Each decision on a card logs its kind and its outcome through `LOG-logs.md`, with no name and no text.
 

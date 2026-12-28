@@ -16,11 +16,9 @@ export function synthesisStatusText(status: SynthesisStatus | null): string {
   if (migration.state === "blocked" && migration.blocker) {
     return migration.blocker.message;
   }
+  const conflicts = sync.conflicts ?? 0;
+  if (conflicts > 0) return conflicts === 1 ? "1 conflict" : `${conflicts} conflicts`;
   switch (sync.state) {
-    case "conflict":
-      return "Tasks conflict with the remote";
-    case "waiting":
-      return "A newer task waits";
     case "failed":
       return "Tasks not pushed, will retry";
     case "pushing":
@@ -31,6 +29,8 @@ export function synthesisStatusText(status: SynthesisStatus | null): string {
         ? "1 commit not pushed"
         : `${sync.pendingCommits} commits not pushed`;
   }
+  const notices = sync.notices ?? 0;
+  if (notices > 0) return synthesisNoticeWords(notices);
   if (migration.oldCopies) return `Old task copies on ${migration.oldCopies.base}`;
   const held = sync.heldTasks ?? 0;
   if (held === 0) return "";
@@ -39,6 +39,10 @@ export function synthesisStatusText(status: SynthesisStatus | null): string {
     ? "1 task only on this machine"
     : `${held} tasks only on this machine`;
 }
+
+/** SSC-FR-NMZV: a colleague decided over a shared change of this person. */
+export const synthesisNoticeWords = (count: number): string =>
+  count === 1 ? "Your version was replaced" : `${count} of your versions were replaced`;
 
 /** SSC-FR-PGLB: the reason of a failed push, in words. */
 export function synthesisReasonWords(reason: string): string {
@@ -58,20 +62,12 @@ export function synthesisReasonWords(reason: string): string {
   }
 }
 
-/** SSC-FR-NMZV: the sentence of the conflict state. */
-export const SYNTHESIS_CONFLICT_ACTION =
-  "Resolve the merge in the worktree named synthesis-store with Git. Sync resumes when the merge ends.";
-
 /** SSC-FR-BDZN: what the held tasks are. */
 export function synthesisHeldTasksWords(held: number): string {
   return held === 1
     ? "1 task has changes that are only on this machine."
     : `${held} tasks have changes that are only on this machine.`;
 }
-
-/** SSC-FR-OQXL: the sentence of the waiting state. */
-export const SYNTHESIS_WAITING_ACTION =
-  "A teammate changed a task that you also changed. Your text stays as it is. Share your tasks to receive theirs.";
 
 /** SSC-FR-MJKT: where the tasks are, and what the code branch still tracks. */
 export function synthesisOldCopiesWords({ base, count }: SynthesisOldCopies): string {
@@ -120,10 +116,6 @@ export function synthesisSyncWords(
       return "Pushing tasks";
     case "failed":
       return "Tasks are not pushed";
-    case "waiting":
-      return "The remote has a newer task";
-    case "conflict":
-      return "The remote branch conflicts";
     default:
       return "The synthesis branch is not in use";
   }

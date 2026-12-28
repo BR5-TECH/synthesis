@@ -66,7 +66,7 @@ pub struct Pass {
 
 /// What a repository-relative path of the hidden worktree is.
 #[derive(Debug, PartialEq, Eq)]
-enum Place<'a> {
+pub(in crate::synthesis_store) enum Place<'a> {
     /// A file inside the folder of a draft: the id, the folder, and the path
     /// inside it.
     Draft { id: &'a str, dir: &'a str, rel: &'a str },
@@ -78,7 +78,7 @@ enum Place<'a> {
 
 /// Read a path. The project can stand in a folder of the repository, so the
 /// drafts root is looked for at each segment.
-fn place(path: &str) -> Place<'_> {
+pub(in crate::synthesis_store) fn place(path: &str) -> Place<'_> {
     let start = if path.starts_with(DRAFTS_ROOT) {
         DRAFTS_ROOT.len()
     } else {

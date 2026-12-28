@@ -7,4 +7,6 @@
 pub mod pieces;
 pub mod plan;
 pub mod table;
+pub mod task;
 pub mod text;
+pub mod tree;

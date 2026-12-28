@@ -40,6 +40,11 @@ impl Side {
         text_of(repo, self.files.get(RECORD_FILE)?.0)
     }
 
+    /// The path of the text from the root of the repository.
+    pub fn text_path(&self, repo: &Repository) -> Option<String> {
+        Some(format!("{}/{}", self.dir, self.prompt(&self.record(repo)?)?))
+    }
+
     /// The path of the text in the folder of the task. A record of an older build does
     /// not name it, and then it is the one text that the task has.
     fn prompt(&self, record: &str) -> Option<String> {

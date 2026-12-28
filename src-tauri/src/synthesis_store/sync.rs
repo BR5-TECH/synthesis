@@ -695,6 +695,8 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
             Ok(Msg::Decided(tasks)) => {
                 tasks.into_iter().for_each(|id| shares.add(id));
                 commit_at = Some(Instant::now());
+                // An answer goes out at once, also while a failed push waits.
+                push_at = Some(Instant::now());
             }
             Ok(Msg::Retry) => {
                 failures = 0;

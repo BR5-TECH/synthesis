@@ -178,16 +178,22 @@ impl Desk {
                 outcome.list = self.view(&disk, ledger);
                 Ok((outcome, written))
             })
-            .inspect(|(_, written)| self.commit(written))
+            .map(|(outcome, written)| (outcome, self.commit(written)))
     }
 
     /// CFR-FR-SEBT: commit what an answer wrote before anybody can write more into its
     /// task. The background thread pushes it. Where the commit fails, it tries again.
-    fn commit(&self, written: &Written) {
+    fn commit(&self, mut written: Written) -> Written {
         let mut tasks = shares::Shares::default();
         written.tasks.iter().for_each(|id| tasks.add(id.clone()));
-        if !written.any || shares::commit_shared(&self.repo, &tasks).is_ok() {
-            return;
+        if !written.any {
+            return written;
+        }
+        if shares::commit_shared(&self.repo, &tasks).is_ok() {
+            // The background thread pushes alone. It shares no task again, because the
+            // author can type in it before the thread gets there.
+            written.tasks.clear();
+            return written;
         }
         logging::log_warn(
             &logging::Unpublished,
@@ -196,6 +202,7 @@ impl Desk {
             "an answer about a conflict was written and is not committed yet",
             log_fields! { "tasks" => written.tasks.len() },
         );
+        written
     }
 
     /// CFR-FR-YCUT: put back what a decision replaced.
@@ -230,7 +237,7 @@ impl Desk {
                 outcome.list = self.view(&disk, ledger);
                 Ok((outcome, written))
             })
-            .inspect(|(_, written)| self.commit(written))
+            .map(|(outcome, written)| (outcome, self.commit(written)))
     }
 
     /// CFR-FR-CNKG: remove what is done.

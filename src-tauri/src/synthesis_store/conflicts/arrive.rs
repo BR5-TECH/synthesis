@@ -74,6 +74,20 @@ pub fn piece_in(repo: &Repository, tree: &Tree<'_>, unit: &Unit, piece: &Piece) 
     }
 }
 
+/// A version with the person and the time of a commit.
+pub fn version_at(repo: &Repository, id: Oid, value: Option<Value>) -> Option<Version> {
+    let commit = repo.find_commit(id).ok()?;
+    let author = commit.author();
+    let (name, email) = (author.name().ok()?.to_string(), author.email().ok()?.to_string());
+    Some(Version {
+        value,
+        by: name,
+        you: email_of_this_computer(repo).as_deref() == Some(email.as_str()),
+        at: format_rfc3339_utc(commit.time().seconds()),
+        commit: Some(id.to_string()),
+    })
+}
+
 /// CFR-FR-TDYW: the newest commit of a side that changed the piece, or its unit.
 pub fn version(
     repo: &Repository,
@@ -82,19 +96,6 @@ pub fn version(
     piece: &Piece,
     value: Option<Value>,
 ) -> Version {
-    let me = email_of_this_computer(repo);
-    let of = |id: Oid| -> Option<Version> {
-        let commit = repo.find_commit(id).ok()?;
-        let author = commit.author();
-        let (name, email) = (author.name().ok()?.to_string(), author.email().ok()?.to_string());
-        Some(Version {
-            value: value.clone(),
-            by: name,
-            you: me.as_deref() == Some(email.as_str()),
-            at: format_rfc3339_utc(commit.time().seconds()),
-            commit: Some(id.to_string()),
-        })
-    };
     let changed = || -> Result<Option<Oid>, git2::Error> {
         let mut walk = repo.revwalk()?;
         walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)?;
@@ -121,7 +122,11 @@ pub fn version(
         Ok(None)
     };
     let id = changed().ok().flatten().unwrap_or(line.tip);
-    of(id).unwrap_or_else(|| Version { value, at: now_rfc3339(), ..Version::default() })
+    version_at(repo, id, value.clone()).unwrap_or_else(|| Version {
+        value,
+        at: now_rfc3339(),
+        ..Version::default()
+    })
 }
 
 /// The records of the conflicts of a join.

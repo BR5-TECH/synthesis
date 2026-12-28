@@ -833,7 +833,8 @@ export class EditSessionStore {
       s.baseline = res.checksum;
       s.base = sent;
       s.pending = null;
-      s.dirty = false;
+      // What the author typed while the write ran is in no file yet.
+      s.dirty = s.buffer !== sent;
       s.conflict = false;
       s.error = null;
       s.heldWrite = false;
@@ -841,8 +842,7 @@ export class EditSessionStore {
       if (res.joined) {
         // DRS-FR-VWNK: the file has more than the buffer. Where the author types on,
         // the buffer stays, and the next write joins again.
-        if (s.buffer !== sent) this.noteEdit(artifactId);
-        else await this.takeFile(artifactId, true);
+        await this.takeFile(artifactId, true);
       }
       return { ok: true };
     } catch (e) {

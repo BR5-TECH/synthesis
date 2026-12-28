@@ -643,6 +643,7 @@ where
     let there = load_task_file_impl(root, id, path).ok()?.body;
     let endings = crate::project_settings::line_endings_for(root);
     let (base, body) = (endings.normalize(base), endings.normalize(body));
+    let there = endings.normalize(&there);
     // A project with no branch has one writer: this computer.
     let desk = Desk::open(app).ok().filter(|_| there != base && there != body)?;
     let joined = saved::join_task(&desk, id, &base, &body, &there);

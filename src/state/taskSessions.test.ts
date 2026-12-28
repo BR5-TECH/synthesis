@@ -637,4 +637,24 @@ describe("NAW-FR-RZHC, DRS-FR-VWNK: something else writes a task while its tab i
     expect(saves[1]).toEqual({ body: "Mine, more\n\nB\n", base: "Mine\n\nB\n" });
     expect(buffer()).toBe("Mine, more\n\nB of Anna\n");
   });
+
+  it("text that comes while a write runs stays unsaved, and no change of the file takes it away", async () => {
+    const { store, key, buffer } = await opened();
+    const stop = store.watchFiles();
+    edit(store, "d1", "a.md", "One\n\nB\n");
+    const usual = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (cmd: string, args: never) => {
+      if (cmd === "save_task_file_contents") edit(store, "d1", "a.md", "One two\n\nB\n");
+      return usual(cmd, args);
+    });
+    await store.docs.flush(key);
+    invokeMock.mockImplementation(usual);
+    expect(store.docs.get(key)?.dirty).toBe(true);
+    file = "One\n\nB of Anna\n";
+    tell({ payload: { taskId: "d1", promptActivityAt: "3" } });
+    await Promise.resolve();
+    await store.docs.flush(key);
+    expect([file, buffer()]).toEqual(["One two\n\nB of Anna\n", "One two\n\nB of Anna\n"]);
+    stop();
+  });
 });

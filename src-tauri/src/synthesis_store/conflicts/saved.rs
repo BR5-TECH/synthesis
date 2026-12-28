@@ -128,20 +128,25 @@ pub fn join_task(desk: &Desk, id: &str, base: &str, body: &str, there: &str) -> 
         .ok()
         .and_then(|head| head.tree().ok())
         .and_then(|tree| tree::Side::of(Some(&tree)).ok()?.tasks.remove(id));
-    let (Ok(head), Some(side)) = (head, side) else {
+    let path = side.as_ref().and_then(|side| side.text_path(&desk.repo));
+    let (Ok(head), Some(side), Some(path)) = (head, side, path) else {
         return Saved { text: joined.text, conflicts: 0 };
     };
     let unit = super::task::unit(&desk.repo, id, Some(&side));
-    let whole = Piece::new(PieceKind::Text, &[super::task::TEXT_KEY]);
-    let theirs = version(&desk.repo, Line { tip: head.id(), common: None }, &unit, &whole, None);
-    if theirs.you {
-        // An answer of this person, or an edit of an agent that this person accepted.
-        return Saved { text: joined.text, conflicts: 0 };
+    let mut found = Vec::new();
+    for passage in joined.passages {
+        if let Some(theirs) = wrote_passage(&desk.repo, head.id(), &path, &passage.here) {
+            found.push((passage, theirs));
+        }
     }
-    let conflicts = joined.passages.len();
+    let conflicts = found.len();
+    if conflicts == 0 {
+        return Saved { text: joined.text, conflicts };
+    }
     let text = |text: String| Some(Value::from(text));
+    let whole = Piece::new(PieceKind::Text, &[super::task::TEXT_KEY]);
     let kept = desk.book.change(|ledger| {
-        for passage in joined.passages {
+        for (passage, theirs) in found {
             let place = super::pieces::Place { text: joined.text.clone(), span: passage.place };
             ledger.arrive(Conflict {
                 id: new_note_id(),
@@ -155,7 +160,7 @@ pub fn join_task(desk: &Desk, id: &str, base: &str, body: &str, there: &str) -> 
                     at: now_rfc3339(),
                     commit: None,
                 },
-                waiting: Version { value: text(passage.here), ..theirs.clone() },
+                waiting: Version { value: text(passage.here), ..theirs },
                 shared: false,
                 settling: false,
                 held: false,
@@ -166,6 +171,46 @@ pub fn join_task(desk: &Desk, id: &str, base: &str, body: &str, there: &str) -> 
         Ok(())
     });
     Saved { text: joined.text, conflicts: kept.map_or(0, |()| conflicts) }
+}
+
+/// The other person who wrote a passage of a file. `None` is this person: the passage is in
+/// no commit, or a commit of this person brought it. Where no commit says who it was, the
+/// newest other person who changed the file counts, so no text goes without a question.
+fn wrote_passage(repo: &Repository, tip: Oid, path: &str, passage: &str) -> Option<Version> {
+    let path = std::path::Path::new(path);
+    let text_in = |commit: &git2::Commit<'_>| -> Option<String> {
+        tree::text_of(repo, commit.tree().ok()?.get_path(path).ok()?.id())
+    };
+    let count = |text: &Option<String>| match passage {
+        "" => 0,
+        passage => text.as_ref().map_or(0, |text| text.matches(passage).count()),
+    };
+    let head = text_in(&repo.find_commit(tip).ok()?);
+    if !passage.is_empty() && count(&head) == 0 {
+        return None;
+    }
+    let mut walk = repo.revwalk().ok()?;
+    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME).ok()?;
+    walk.push(tip).ok()?;
+    let mut other = None;
+    for id in walk.flatten() {
+        let commit = repo.find_commit(id).ok()?;
+        if commit.parent_count() > 1 {
+            continue;
+        }
+        let (now, was) = (text_in(&commit), commit.parent(0).ok().and_then(|c| text_in(&c)));
+        if now == was {
+            continue;
+        }
+        let author = super::arrive::version_at(repo, id, None)?;
+        if count(&now) > count(&was) {
+            return Some(author).filter(|author| !author.you);
+        }
+        if !author.you && other.is_none() {
+            other = Some(author);
+        }
+    }
+    other
 }
 
 fn name_of_me(desk: &Desk) -> String {

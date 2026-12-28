@@ -468,7 +468,7 @@ fn a_decision_never_shares_the_other_edits_of_a_task() {
         let conflict = two.desk().list().unwrap().conflicts.remove(0);
         assert_eq!((conflict.shared, conflict.held), (true, has_edits));
         let (_, written) = two.desk().decide(vec![answer(&conflict, Use::Waiting, None)]).unwrap();
-        assert_eq!((written.any, written.tasks.len()), (!has_edits, usize::from(!has_edits)));
+        assert_eq!((written.any, written.tasks.len()), (!has_edits, 0), "it is in a commit");
         two.send(written);
         let record = two.there(&base[0].0).unwrap();
         assert_eq!(record.contains("Refunds in parts"), !has_edits);
@@ -969,6 +969,29 @@ fn a_save_from_an_open_tab_keeps_what_the_join_wrote() {
     assert_eq!(two.values(), [(Some(json!("B2\n")), Some(json!("B1\n")))]);
     let conflict = two.desk().list().unwrap().conflicts.remove(0);
     assert_eq!((conflict.shared, conflict.waiting.by.as_str()), (false, "Colleague"));
+
+    // A newer commit of this person about another part of the task changes nothing in it.
+    let two = Two::new(&borrowed(&base), &borrowed(&theirs), &[]);
+    two.share();
+    let renamed = task_files("Refunds in parts", "active", &text("A", "B1"));
+    put(&two.dir, &borrowed(&renamed));
+    let mut all = Shares::default();
+    all.add_all();
+    commit_shared(&repo::open_store(&two.dir).unwrap(), &all).unwrap();
+    let (old, there) = (text("A", "B"), text("A", "B1"));
+    let desk = two.desk();
+    let saved = super::super::saved::join_task(&desk, ID, &old, &text("A", "B2"), &there);
+    assert_eq!((saved.text, saved.conflicts), (text("A", "B2"), 1));
+    // A passage of this person, and one that is in no commit, gives way to the newer text.
+    for own in ["B1 and mine", "B3"] {
+        let own = text("A", own);
+        put(&two.dir, &borrowed(&task(&own)));
+        if own.contains("B3") {
+            commit_shared(&repo::open_store(&two.dir).unwrap(), &all).unwrap();
+        }
+        let saved = super::super::saved::join_task(&desk, ID, &there, &text("A", "B4"), &own);
+        assert_eq!((saved.text, saved.conflicts), (text("A", "B4"), 0));
+    }
 }
 
 // CFR-FR-SEBT: an answer is in a commit before it returns. What the author types after it
@@ -980,13 +1003,12 @@ fn an_edit_after_an_answer_is_not_shared_with_it() {
     let mine = task_files("Refunds in parts", "active", "# T\n\nA\n");
     let two = Two::shared(&borrowed(&base), &borrowed(&theirs), &borrowed(&mine));
     let conflict = two.desk().list().unwrap().conflicts.remove(0);
-    let desk = two.desk();
-    desk.decide(vec![answer(&conflict, Use::Waiting, None)]).unwrap();
+    let (_, written) = two.desk().decide(vec![answer(&conflict, Use::Waiting, None)]).unwrap();
     let text = format!("{TASK}/files/Refunds in parts.md");
     let text = if two.here(&text).is_some() { text } else { base[1].0.clone() };
     write_in(&two.dir, &text, "# T\n\nNot ready\n");
-    commit_shared(&repo::open_store(&two.dir).unwrap(), &Shares::default()).unwrap();
-    two.push();
+    // The background thread gets the message of the answer after the edit.
+    two.send(written);
     assert!(two.there(&base[0].0).unwrap().contains("Refunds in parts"));
     assert_eq!(two.there(&text).as_deref(), Some("# T\n\nA\n"));
 }

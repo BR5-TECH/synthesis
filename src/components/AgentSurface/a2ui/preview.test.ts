@@ -10,7 +10,8 @@ describe("the preview of a document card", () => {
   // ASF-FR-CXJD: whole blocks, up to the one that reaches the size.
   it.each([
     ["a short text", "One.\n\nTwo.", "T", 2, false],
-    ["a text that ends at the size", words(400), "T", 1, false],
+    ["one block longer than the size", words(400), "T", 1, false],
+    ["short blocks count together", Array.from({ length: 5 }, () => words(101)).join("\n\n"), "T", 3, true],
     ["blocks after the size", `${words(400)}\n\nMore.`, "T", 1, true],
     ["a long list stays whole", `Intro.\n\n${"- item of the list\n".repeat(200)}\nMore.`, "T", 2, true],
     ["a long table stays whole", `Intro.\n\n${table}\nMore.`, "T", 2, true],

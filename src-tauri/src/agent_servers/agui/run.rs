@@ -84,6 +84,18 @@ pub fn start(
     stream
 }
 
+/// AGS-FR-ZXCG: the client gets the comment and not its panel.
+fn warn_unread_panel(surface_id: &str) {
+    let fields = crate::log_fields! { "surfaceId" => surface_id };
+    log_warn(
+        &Unpublished,
+        &BUFFER,
+        DOMAINS,
+        "agui panel left out: its record does not read",
+        fields,
+    );
+}
+
 /// Run a blocking call of the desk off the task.
 async fn blocking<T: Send + 'static>(
     desk: &Arc<dyn Desk>,
@@ -185,7 +197,13 @@ impl Run {
                     _ => None,
                 });
                 Ok(ids
-                    .filter_map(|id| desk.surface(&project, id))
+                    .filter_map(|id| {
+                        let surface = desk.surface(&project, id);
+                        if surface.is_none() {
+                            warn_unread_panel(id);
+                        }
+                        surface
+                    })
                     .map(|surface| (surface.id.clone(), surface))
                     .collect::<HashMap<_, _>>())
             });
@@ -228,6 +246,9 @@ impl Run {
                     let (project, id) = (self.ground.project.clone(), surface_id.clone());
                     let read = blocking(&self.desk, move |desk| Ok(desk.surface(&project, &id)));
                     let surface = read.await.ok().flatten();
+                    if surface.is_none() {
+                        warn_unread_panel(surface_id);
+                    }
                     surface.map(|surface| self.encoder.panel(&surface)).into_iter().collect()
                 }
                 SessionEvent::Waiting { id, text, .. } => {

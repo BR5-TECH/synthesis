@@ -81,6 +81,38 @@ fn a_shown_report_ends_the_turn_delivered() {
     assert_eq!(recorded_surfaces(&h), 1);
 }
 
+// FDS-FR-IWBN, SSF-FR-DNZK, CVL-FR-ETSC: in the Dashboard conversation the button of
+// a panel brings the default agent back, as each other answer there does.
+#[test]
+fn a_pressed_panel_on_the_dashboard_starts_the_answer() {
+    let confirm = serde_json::json!([{
+        "id": "root", "component": "ConfirmCard", "title": "Go?",
+        "confirm": { "label": "Go", "name": "go" },
+    }]);
+    let w = super::dreaming::world(vec![Ok(shows(confirm)), Ok(ScriptedReply::answer("Good."))]);
+    let floor = ConversationOrigin::of(&w.thread);
+    let turn = w.h.dispatch("Gerald", floor, &w.thread.comments[0].id).expect("dispatch");
+    assert_eq!(wait_for_terminal(&w.h, &turn.id).state, AgentTurnState::AwaitingReply);
+    let folder = std::fs::read_dir(w.h.root.path().join(SURFACES_DIR)).unwrap();
+    let file = folder.map(|f| f.unwrap().path()).next().expect("the panel");
+    let id = file.file_stem().unwrap().to_str().unwrap();
+    crate::agent_surfaces::commands::submit_and_route(
+        w.h.app.handle(),
+        &w.h.root(),
+        id,
+        SurfaceAction {
+            name: "go".into(),
+            source_component_id: "root".into(),
+            context: serde_json::json!({}),
+            data_model: serde_json::json!({}),
+        },
+        &human("ada"),
+    )
+    .expect("accepted");
+    w.h.join_turns();
+    assert_eq!(w.h.seam.call_count(), 2, "the default agent answers one time");
+}
+
 // SSF-FR-YIXE / CVL-FR-15: where the first call refused, the second call in
 // the reply gets the one at a time refusal, and the loop goes on.
 #[test]

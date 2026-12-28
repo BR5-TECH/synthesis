@@ -61,6 +61,12 @@ let current: SurfaceDocumentRequest | null = null;
 let nextId = 1;
 let opening: (() => void) | null = null;
 let focusReturn: HTMLElement | null = null;
+/**
+ * SDV-FR-XSVC: the opening whose save goes on after the confirmation of a write
+ * took the place of its dialog. Each later close request ends it, because
+ * another overlay or another project then has the window.
+ */
+let displaced: number | null = null;
 const listeners = new Set<() => void>();
 
 /** The key of the one session that the view reads. Its ending makes it Markdown. */
@@ -112,6 +118,7 @@ export function setSurfaceDocumentOpening(next: (() => void) | null): void {
 function show(request: Omit<SurfaceDocumentRequest, "id">): void {
   opening?.();
   focusReturn = null;
+  displaced = null;
   current = { ...request, id: nextId++ };
   emit();
 }
@@ -132,6 +139,7 @@ export function openSurfaceDocument(
 
 export function closeSurfaceDocument(reason: SurfaceDocumentClose): void {
   const request = current;
+  displaced = null;
   if (request === null) return;
   const byAuthor = reason === "close" || reason === "escape";
   current = null;
@@ -245,7 +253,7 @@ export async function saveSurfaceDocument(onSaved: (node: TreeNode) => void): Pr
     if (isOpen()) {
       current = { ...mine, save };
       emit();
-    } else if (error !== null) {
+    } else if (error !== null && displaced === mine.id) {
       show({ ...mine, save });
     }
   };
@@ -253,16 +261,21 @@ export async function saveSurfaceDocument(onSaved: (node: TreeNode) => void): Pr
     // The confirmation of a write to a main branch takes the place of the
     // dialog (SNV-FR-56), so the save goes on without it. A failure brings the
     // dialog back.
-    const node = await runMainBranchWrite("create_artifact", () =>
-      saveInProject({ surfaceId, componentId, location, name }),
-    );
+    const node = await runMainBranchWrite("create_artifact", () => {
+      if (!isOpen()) displaced = mine.id;
+      return saveInProject({ surfaceId, componentId, location, name });
+    });
     if (node === WRITE_CANCELLED) {
       back(null);
       return;
     }
     logInfo(["frontend"], "document saved in the project", { surfaceId });
+    // The window can show another overlay or another project now. The file is
+    // there, and nothing of it opens over what the author does.
+    const here = isOpen() || displaced === mine.id;
     if (isOpen()) closeSurfaceDocument("saved");
-    onSaved(node);
+    displaced = null;
+    if (here) onSaved(node);
   } catch (e) {
     const code = e instanceof Error ? e.message : String(e);
     logWarn(["frontend"], "document was not saved in the project", {
@@ -280,6 +293,8 @@ export function exportSurfaceDocument(): void {
   const { surfaceId, componentId, title } = mine.document;
   void openExportDialog(fileNameOf(title), {
     surface: { surfaceId, componentId },
+    // The author can close the view while the dialog gets its defaults.
+    stillWanted: () => current?.id === mine.id,
     // SDV-FR-GKMM: the session of the view stays, with its mode and its place.
     onClosed: () => show({ ...mine, save: null }),
   });
@@ -290,6 +305,7 @@ export function resetSurfaceDocumentForTest(): void {
   current = null;
   opening = null;
   focusReturn = null;
+  displaced = null;
   nextId = 1;
   surfaceDocumentSessions.forget(SURFACE_DOCUMENT_KEY);
   forgetTabScroll(SURFACE_DOCUMENT_KEY);

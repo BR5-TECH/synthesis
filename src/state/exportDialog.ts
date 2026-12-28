@@ -149,6 +149,8 @@ export async function openExportDialog(
     /** EXD-FR-ANGI: a document of an agent surface, which has no buffer to write. */
     surface?: SurfaceDocumentName;
     onClosed?: () => void;
+    /** Read before the dialog opens. False opens nothing. */
+    stillWanted?: () => boolean;
   } = {},
 ): Promise<boolean> {
   const projectId = getWindowProjectId();
@@ -182,7 +184,11 @@ export async function openExportDialog(
   const preference = await preferenceFor(projectId, path);
   // The window can show another project now, or the author can have asked for
   // another document. The dialog then belongs to that project or that call.
-  if (call !== latestCall || getWindowProjectId() !== projectId) {
+  if (
+    call !== latestCall ||
+    getWindowProjectId() !== projectId ||
+    options.stillWanted?.() === false
+  ) {
     logInfo(["frontend"], "export dialog did not open: a later action replaced it");
     return false;
   }

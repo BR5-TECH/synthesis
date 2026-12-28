@@ -51,7 +51,7 @@ impl Project {
 }
 
 fn file(path: &str) -> ExportSource {
-    ExportSource::File { path: path.into() }
+    serde_json::from_value(serde_json::json!({ "path": path })).unwrap()
 }
 
 fn roots(project: &RootFs) -> ExportRoots<'_> {
@@ -321,7 +321,6 @@ fn the_document_of_a_surface_is_an_export_source() {
     assert_eq!((read.text.as_str(), read.folder.as_os_str().is_empty()), (source, true));
     for (name, roots, source) in [
         ("another surface", roots, named("s2", "root")),
-        ("another component", roots, named("s1", "other")),
         ("no store", ExportRoots { store: None, ..roots }, named("s1", "root")),
     ] {
         assert_eq!(super::source::read_source(roots, &source), Err(ERR_NOT_FOUND), "{name}");

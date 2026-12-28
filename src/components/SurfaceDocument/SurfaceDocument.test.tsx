@@ -25,7 +25,7 @@ import { MainBranchWriteHost } from "../MainBranchWrite";
 import { resetMermaidForTest } from "../markdownMermaidRender";
 import { flushLogs, resetLogBufferForTest } from "../../logging";
 import { clearConversationThreads } from "../../state/conversationThreads";
-import { resetExportDialogForTest, setExportDialogOpening } from "../../state/exportDialog";
+import { closeExportDialog, resetExportDialogForTest, setExportDialogOpening } from "../../state/exportDialog";
 import {
   backendReads,
   dismissMainBranchWrite,
@@ -39,12 +39,13 @@ import {
   setSurfaceDocumentOpening,
   toggleSurfaceDocumentFind,
 } from "../../state/surfaceDocument";
+import { installFakeScroll } from "../../test/fakeScroll";
 import { resetMermaidMock } from "../../test/mermaidMock";
 import { THREAD, loadedPanel, routeInvoke, surfaceOf, type Handler } from "../../test/agentSurfaceSupport";
 import type { AgentSurface, TreeNode } from "../../types";
 
 const SOURCE = [
-  "Coverage is good. See [the design](/docs/HLD.md) and [the site](https://example.com).",
+  "Coverage is good. See [the design](docs/HLD.md) and [the site](https://example.com).",
   "```mermaid\nflowchart TD\n  A --> B\n```",
   "## Findings\n\n| Area | State |\n| --- | --- |\n| Merge | At risk |",
 ].join("\n\n");
@@ -52,6 +53,7 @@ const SOURCE = [
 const NODE = { id: "docs/coverage.md", name: "coverage.md", path: "docs/coverage.md" } as TreeNode;
 
 let handlers: Record<string, Handler> = {};
+let restoreScroll = () => {};
 const onSaved = vi.fn();
 const openFile = vi.fn();
 const folders = { folders: [{ path: "docs", label: "docs" }], ensureFresh: vi.fn() };
@@ -66,6 +68,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  restoreScroll = installFakeScroll();
   resetLogBufferForTest();
   resetSurfaceModelsForTest();
   resetSurfaceRenderersForTest();
@@ -99,6 +102,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  restoreScroll();
   setWindowLinkOpener(null);
 });
 
@@ -188,7 +192,10 @@ describe("the document view", () => {
     const pixel = "data:image/png;base64,iVBORw0KGgo=";
     const source = `![mine](${pixel})\n\n![web](https://example.com/a.png)\n\n![file](docs/a.png)`;
     fireEvent.click((await mount(report({}, source))).view);
+    // All three images are there: the one of the text, and two placeholders.
+    // The editor can add empty ones of its own.
     await waitFor(() => expect(theView()!.querySelector(`img[src="${pixel}"]`)).not.toBeNull());
+    await waitFor(() => expect(theView()!.querySelectorAll("img").length).toBeGreaterThanOrEqual(3));
     const sources = [...document.querySelectorAll("img")].map((img) => img.getAttribute("src") ?? "");
     // The placeholder of the other two draws from its own bytes.
     expect(sources.filter((src) => src !== "" && !src.startsWith("data:image/"))).toEqual([]);
@@ -218,9 +225,11 @@ describe("the document view", () => {
   it("SDV-FR-OTNY, GPR-FR-QOLQ: only a close by the author opens the host again", async () => {
     const reopen = vi.fn();
     const { view } = await mount(report(), reopen);
-    fireEvent.click(view);
-    act(() => closeSurfaceDocument("other-overlay"));
-    expect(reopen).not.toHaveBeenCalled();
+    for (const reason of ["other-overlay", "link", "saved", "window"] as const) {
+      fireEvent.click(view);
+      act(() => closeSurfaceDocument(reason));
+      expect(reopen, reason).not.toHaveBeenCalled();
+    }
     fireEvent.click(view);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(reopen).toHaveBeenCalledTimes(1);
@@ -246,9 +255,13 @@ describe("Save to project", () => {
     expect(theView()).toBeNull();
   });
 
-  it("SDV-FR-XSVC, SDV-FR-SYSU: a failure keeps the values, and Cancel goes back to the view", async () => {
+  it("SDV-FR-XSVC, SDV-FR-SYSU, SDV-FR-GKMM: a failure keeps the values, and Cancel goes back to the view", async () => {
     handlers.save_surface_document = () => Promise.reject("already_exists");
-    await openSave();
+    fireEvent.click((await mount()).view);
+    const read = await within(theView()!).findByRole("region", { name: "Document text" });
+    read.scrollTop = 240;
+    fireEvent.scroll(read);
+    fireEvent.click(screen.getByRole("button", { name: "Save to project" }));
     fireEvent.change(nameField(), { target: { value: "mine.md" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).toContain("a file with this name already");
@@ -256,25 +269,74 @@ describe("Save to project", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(saveDialog()).toBeNull();
     expect(theView()).not.toBeNull();
+    // SDV-FR-GKMM: at the place where the author left it.
+    const text = await within(theView()!).findByRole("region", { name: "Document text" });
+    await waitFor(() => expect(text.scrollTop).toBe(240));
     expect(onSaved).not.toHaveBeenCalled();
   });
 
-  it("SDV-FR-ORCD, SDV-FR-XSVC: asks before a write to a main branch, and a failure after it brings the dialog back", async () => {
+  /** A save on a main branch, up to its confirmation. */
+  async function saveOnMain() {
     const guard = { branch: "main", isDefault: true, protection: "unprotected", isMain: true, confirmed: false };
     setBranchWriteGuardReadsForTest(backendReads);
     handlers.get_branch_write_guard = () => guard;
     handlers.confirm_main_branch_write = () => ({ ...guard, confirmed: true });
-    handlers.save_surface_document = () => Promise.reject("already_exists");
     await openSave();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     const confirm = await screen.findByRole("button", { name: /Confirm write/ });
     // SNV-FR-56: one overlay at a time.
     expect(saveDialog()).toBeNull();
-    expect(invokeMock.mock.calls.some(([cmd]) => cmd === "save_surface_document")).toBe(false);
-    fireEvent.click(confirm);
+    expect(saves()).toHaveLength(0);
+    return confirm;
+  }
+  const saves = () => invokeMock.mock.calls.filter(([cmd]) => cmd === "save_surface_document");
+
+  it("SDV-FR-ORCD: a save that the author confirms opens the file", async () => {
+    handlers.save_surface_document = () => NODE;
+    fireEvent.click(await saveOnMain());
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(NODE));
+    expect(saveDialog()).toBeNull();
+  });
+
+  it("SDV-FR-XSVC: a failure after the confirmation brings the dialog back", async () => {
+    handlers.save_surface_document = () => Promise.reject("already_exists");
+    fireEvent.click(await saveOnMain());
     expect((await screen.findByRole("alert")).textContent).toContain("a file with this name already");
     expect(nameField().value).toBe("coverage.md");
   });
+
+  it("SDV-FR-XSVC: a cancel of the confirmation writes nothing and leaves the dialog closed", async () => {
+    await saveOnMain();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Confirm write/ })).toBeNull());
+    expect(saves()).toHaveLength(0);
+    expect(saveDialog()).toBeNull();
+    expect(theView()).toBeNull();
+  });
+
+  it.each([
+    ["fails", (end: { reject: (e: unknown) => void }) => end.reject("already_exists")],
+    ["succeeds", (end: { resolve: (n: TreeNode) => void }) => end.resolve(NODE)],
+  ])(
+    "SDV-FR-ORCD, SNV-FR-56: a save that %s after the window moved on opens nothing, and one press saves once",
+    async (_name, settle) => {
+      let end!: { resolve: (n: TreeNode) => void; reject: (e: unknown) => void };
+      const pending = new Promise<TreeNode>((resolve, reject) => (end = { resolve, reject }));
+      handlers.save_surface_document = () => pending;
+      await openSave();
+      fireEvent.keyDown(nameField(), { key: "Enter" });
+      fireEvent.keyDown(nameField(), { key: "Enter" });
+      await waitFor(() => expect(saves()).toHaveLength(1));
+      act(() => closeSurfaceDocument("window"));
+      await act(async () => {
+        settle(end);
+        await pending.catch(() => {});
+      });
+      expect(saves()).toHaveLength(1);
+      expect(saveDialog()).toBeNull();
+      expect(onSaved).not.toHaveBeenCalled();
+    },
+  );
 
   it("SDV-FR-LKEN: no record holds a title, a name, a location, or a text", async () => {
     handlers.save_surface_document = () => Promise.reject("already_exists");
@@ -294,6 +356,34 @@ describe("Save to project", () => {
 });
 
 describe("Export", () => {
+  it.each([
+    ["cancel", true],
+    ["done", true],
+    ["other-overlay", false],
+    ["window", false],
+  ] as const)("SDV-FR-SBAF, SNV-FR-56: a dialog that closes by %s opens the view again: %s", async (reason, again) => {
+    fireEvent.click((await mount()).view);
+    fireEvent.click(screen.getByRole("button", { name: "Export…" }));
+    await screen.findByTestId("export-dialog-file");
+    act(() => closeExportDialog(reason));
+    expect(theView() !== null).toBe(again);
+  });
+
+  it("SDV-FR-SBAF: a view that the author closes while the dialog gets its defaults opens no dialog", async () => {
+    let answer!: (preference: null) => void;
+    const asked = new Promise<null>((resolve) => (answer = resolve));
+    handlers.load_export_preference = () => asked;
+    fireEvent.click((await mount()).view);
+    fireEvent.click(screen.getByRole("button", { name: "Export…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await act(async () => {
+      answer(null);
+      await asked;
+    });
+    expect(screen.queryByTestId("export-dialog-file")).toBeNull();
+    expect(theView()).toBeNull();
+  });
+
   it("SDV-FR-SBAF, EXD-FR-ANGI, SDV-FR-GKMM: exports the document and goes back to the view in its mode", async () => {
     handlers.list_export_calm_sources = () => [];
     handlers.browse_for_save_path = () => ({ selected: { path: "/out/coverage.pdf" } });

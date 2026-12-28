@@ -201,12 +201,20 @@ describe("the document view", () => {
     expect(sources.filter((src) => src !== "" && !src.startsWith("data:image/"))).toEqual([]);
   });
 
-  it("SDV-FR-CWGF: Escape closes Find first, and then the view", async () => {
-    fireEvent.click((await mount()).view);
-    act(() => toggleSurfaceDocumentFind());
-    const find = await screen.findByTestId("find-panel");
-    fireEvent.keyDown(find, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByTestId("find-panel")).toBeNull());
+  it("SDV-FR-CWGF, SDV-FR-HBNH: Escape closes Find first, and then the view, and the text gets the focus back", async () => {
+    // The frontmatter has a field of its own, which is not the text.
+    fireEvent.click((await mount(report({}, `---\na: 1\n---\n${SOURCE}`))).view);
+    const text = await within(theView()!).findByRole("region", { name: "Document text" });
+    for (const close of [
+      () => act(() => toggleSurfaceDocumentFind()),
+      () => fireEvent.keyDown(screen.getByTestId("find-panel"), { key: "Escape" }),
+    ]) {
+      act(() => toggleSurfaceDocumentFind());
+      await screen.findByTestId("find-panel");
+      close();
+      await waitFor(() => expect(screen.queryByTestId("find-panel")).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(text));
+    }
     expect(theView()).not.toBeNull();
     fireEvent.keyDown(theView()!, { key: "Escape" });
     expect(theView()).toBeNull();
@@ -403,6 +411,8 @@ describe("Export", () => {
     const source = { surfaceId: "s-1", componentId: "root" };
     expect(invokeMock).toHaveBeenCalledWith("export_document", expect.objectContaining({ source }));
     expect(invokeMock).toHaveBeenCalledWith("list_export_calm_sources", { source });
-    expect(theView()!.querySelector("textarea")).not.toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(theView()!.querySelector("textarea.editor__source")),
+    );
   });
 });

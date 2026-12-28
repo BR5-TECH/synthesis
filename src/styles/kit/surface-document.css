@@ -75,7 +75,7 @@
   background: linear-gradient(to bottom, transparent, var(--bg-canvas));
   pointer-events: none;
 }
-.surface-document-card__text { padding: var(--sp-3); }
+.surface-document-card__text { padding: var(--sp-3); overflow-wrap: anywhere; }
 .surface-document-card__text.doc table { font-size: inherit; }
 .surface-document-card__text.doc :is(th, td) { padding: var(--sp-1) var(--sp-2); }
 .surface-document-card__text > :first-child { margin-top: 0; }
@@ -105,6 +105,9 @@
   flex: 1 1 auto;
   min-height: 0;
 }
+
+/* No control floats over the text of the view, so it keeps no room for one. */
+.surface-document__body .editor__document { padding-bottom: 0; }
 
 .surface-document__error {
   font-size: var(--fs-ui-sm);

@@ -248,7 +248,9 @@ export function OverlayFrame({
           className={`modal__head diagram-overlay__head ${className}__head`}
           onPointerDown={onTitlePointerDown}
         >
-          <div className="modal__title">{label}</div>
+          <div className="modal__title" title={label}>
+            {label}
+          </div>
           <div className="diagram-overlay__controls">
             {controls}
             <button

@@ -3,7 +3,7 @@
  * SDV-FR-MFPS): a report of a conversation on the Editor's own surface in
  * read-only mode, in the frame of the diagram viewer.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
 import { TabScrollScope } from "../../hooks/useRememberedScroll";
 import {
@@ -24,16 +24,55 @@ import { windowLinkOpener, type LinkHost } from "../linkFollow";
 /** The parts of the view that answer Escape themselves while they are open. */
 const OWN_ESCAPE = '.toc:has([aria-expanded="true"])';
 
+/**
+ * The part of the view that scrolls: the rich text, or the source. The rich text
+ * stays in the page, hidden, while the source shows.
+ */
+function textOf(body: HTMLElement | null): HTMLElement | null {
+  const source = surfaceDocumentSessions.get(SURFACE_DOCUMENT_KEY)?.mode === "text";
+  return body?.querySelector<HTMLElement>(source ? ".editor__source" : '[role="region"]') ?? null;
+}
+
 export function SurfaceDocumentView({ document: shown }: { document: SurfaceDocument }) {
   const bodyRef = useRef<HTMLDivElement>(null);
 
   // SDV-FR-HBNH: the text takes the focus, so the keyboard scrolls it at once.
-  const focusText = () => {
+  // The source field comes a moment after the view.
+  const focusText = () => textOf(bodyRef.current)?.focus({ preventScroll: true });
+  useEffect(() => {
     const body = bodyRef.current;
-    const text = body?.querySelector<HTMLElement>('[role="region"], textarea');
-    (text ?? body)?.focus({ preventScroll: true });
-  };
-  useEffect(focusText, []);
+    if (!body) return;
+    if (textOf(body)) return focusText();
+    body.focus({ preventScroll: true });
+    const observer = new MutationObserver(() => {
+      if (!textOf(body)) return;
+      observer.disconnect();
+      if (document.activeElement === body) focusText();
+    });
+    observer.observe(body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+
+  // SDV-FR-CWGF: each way to close the Find panel gives the focus back to the text.
+  const finding = useSyncExternalStore(
+    surfaceDocumentSessions.subscribe,
+    isSurfaceDocumentFindOpen,
+  );
+  const wasFinding = useRef(finding);
+  useEffect(() => {
+    if (wasFinding.current && !finding) focusText();
+    wasFinding.current = finding;
+  }, [finding]);
+
+  /** Where the frame puts a focus that went out of the view. */
+  const home = useMemo(
+    () => ({
+      get current() {
+        return textOf(bodyRef.current) ?? bodyRef.current;
+      },
+    }),
+    [],
+  );
 
   // SDV-FR-SCQM: a report stands at the root of the project.
   const linkHost = useMemo<LinkHost>(() => {
@@ -52,14 +91,13 @@ export function SurfaceDocumentView({ document: shown }: { document: SurfaceDocu
       label={shown.title}
       className="surface-document"
       scrimTestId="surface-document-scrim"
-      home={bodyRef}
+      home={home}
       selectable=".surface-document__body"
       keepsEscape={(target) => target.closest(OWN_ESCAPE) !== null}
       onClose={(reason) => {
         // SDV-FR-CWGF: Escape closes an open Find panel first.
         if (reason === "escape" && isSurfaceDocumentFindOpen()) {
           toggleSurfaceDocumentFind();
-          focusText();
           return;
         }
         closeSurfaceDocument(reason);

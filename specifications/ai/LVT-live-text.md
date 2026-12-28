@@ -12,7 +12,7 @@ The author sees an answer while the model writes it. A turn can work for a minut
 1. **LVT-FR-QDEJ** While the model writes the answer of a turn, the backend sends the text as it comes. The text is a **preview**: the stored comment replaces it, and only that comment is kept, quoted, spoken, or searched.
 2. **LVT-FR-ZHLL** A turn that answers with a comment has a preview, on every surface. A sub-agent, an advisor, a compaction, a call of the background model, and a call that is bound to an open speech have none.
     - *Why:* their text goes to no reader, or the turn holds it back.
-3. **LVT-FR-CFLE** The preview holds what the stored comment will show: no `<spoken>` part, no topic tag, and no citation marker. A piece of text that can be the start of a tag waits until the next text shows what it is.
+3. **LVT-FR-CFLE** The preview holds what the stored comment will show: no `<spoken>` part, no topic tag, no field of one that stands as a tag of its own (per `../core/TPL-conversation-topics.md` TPL-FR-FQML), and no citation marker. A piece of text that can be the start of a tag waits until the next text shows what it is.
 4. **LVT-FR-EYUC** Text that the turn sets aside leaves the preview: the text of a call that is tried again, the text beside a tool call, the text before a steering message, and a reply with a broken diagram (per `CVL-conversation-loop.md` CVL-FR-KGDP).
 5. **LVT-FR-URRF** The backend sends text at most one time in 80 ms for each turn. The rest goes at the end of the call.
     - *Why:* a remote environment sends each event through the same connection as its commands.

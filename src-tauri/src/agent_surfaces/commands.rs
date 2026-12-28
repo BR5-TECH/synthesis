@@ -66,10 +66,11 @@ where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
     let result = store::submit_impl(app, &BUFFER, store, surface_id, action, by)?;
-    crate::factory::discussions::routing::route_decision(
+    crate::factory::discussions::routing::route_surface_action(
         app,
         &result.surface.discussion_id,
         &result.comment_id,
+        &result.surface.authored_by,
     );
     Ok(result)
 }

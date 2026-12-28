@@ -88,6 +88,20 @@ beforeEach(() => {
 });
 
 describe("telling the conversation what was decided (DCR-FR-15)", () => {
+  it("FDS-FR-IWBN: an act on a panel of the Factory reaches its agent, and nobody where the thread did not read", async () => {
+    const target = { kind: "factory", surface: "floor", subject: null } as const;
+    const panel = { id: "s1", threadId: "t1", target, askedBy: "arch" };
+    readDiscussion.mockRejectedValueOnce(new Error("no link"));
+    const old = thread({ target, comments: [comment("c0", "@arch thoughts?")] });
+    await dispatchDecision(panel, outcome, old, roster, "");
+    // The backend can answer this act already.
+    expect(dispatchAgentTurn).not.toHaveBeenCalled();
+    readDiscussion.mockResolvedValue(thread({ target }));
+    await dispatchDecision(panel, outcome, old, roster, "");
+    expect(dispatchAgentTurn).toHaveBeenCalledTimes(1);
+    expect(dispatchAgentTurn.mock.calls[0][0]).toMatchObject({ nickname: "arch" });
+  });
+
   it("CTA-FR-UGBA, DCR-FR-15: with the agent group switch on, a decision is one group dispatch", async () => {
     loadAgentGroupSettings.mockResolvedValue({ enabled: true, joinTimeoutSecs: 60 });
     await refreshAgentGroupSwitch();

@@ -12,7 +12,7 @@ const BASE_PROMPT: &str = include_str!("../../../resources/prompts/agent.md");
 
 /// TPL-FR-NCRT, CVL-FR-GDFE: the part on the topic tag, for the default agent
 /// alone.
-const TOPICS_PART: &str = include_str!("../../../resources/prompts/agent-topics.md");
+pub(crate) const TOPICS_PART: &str = include_str!("../../../resources/prompts/agent-topics.md");
 /// CVL-FR-YXLR: the part of the base prompt for an agent with a memory.
 pub(crate) const MEMORY_PART: &str = include_str!("../../../resources/prompts/agent-memory.md");
 /// CVL-FR-YXLR: what stands there for each other agent.

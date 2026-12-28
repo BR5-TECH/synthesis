@@ -4,7 +4,12 @@ use crate::agent_conversations::strip_citation_markers;
 use crate::comments;
 
 /// The tags that no surface shows, with their ends.
-const TAGS: [(&str, &str); 2] = [("<spoken>", "</spoken>"), ("<topic>", "</topic>")];
+const TAGS: [(&str, &str); 4] = [
+    ("<spoken>", "</spoken>"),
+    ("<topic>", "</topic>"),
+    ("<settles>", "</settles>"),
+    ("<used>", "</used>"),
+];
 /// The character that opens a citation marker, and the one that closes it.
 const MARKER: (char, char) = ('\u{E200}', '\u{E201}');
 
@@ -14,7 +19,11 @@ fn settled(raw: &str) -> &str {
     for (open, close) in TAGS {
         // A tag that is open now.
         if let Some(at) = raw.rfind(open) {
-            if !raw[at..].contains(close) {
+            // TPL-FR-FQML: a field tag in front of prose stays, so it holds nothing back.
+            let field = open == "<settles>" || open == "<used>";
+            let inside = raw[at + open.len()..].trim_start();
+            let prose = field && !inside.is_empty() && !inside.starts_with(['[', '{']);
+            if !prose && !raw[at..].contains(close) {
                 end = end.min(at);
             }
         }
@@ -59,6 +68,8 @@ mod tests {
                 "Yes, **do** it.",
             ),
             ("a tag in the middle", "One. <spoken>x</spoken>Two.", "One. Two."),
+            // TPL-FR-FQML
+            ("a field as a tag", "Yes.\n\n<settles>[{\"id\":\"title\"}]</settles>\n<used>[\"cite\"]</used>", "Yes."),
             ("a marker", "Rust is old \u{E200}cite\u{E202}turn0\u{E201}.", "Rust is old."),
             ("the spoken part alone", "<spoken>Yes.</spoken>", ""),
             ("no tag", "a <b> c </b>", "a <b> c </b>"),
@@ -67,13 +78,14 @@ mod tests {
             for end in text.char_indices().map(|(at, _)| at).skip(1).chain([text.len()]) {
                 let now = visible(&text[..end], false);
                 assert!(now.starts_with(&before), "{name}: {before:?} then {now:?}");
-                for hidden in ["<sp", "<top", "</s", "Three", "title", "cite"] {
+                for hidden in ["<sp", "<top", "<set", "<us", "</s", "Three", "title", "cite"] {
                     assert!(!now.contains(hidden), "{name}: {now:?}");
                 }
                 before = now;
             }
             assert_eq!(visible(text, true), seen, "{name}");
         }
+        assert_eq!(visible("The <used> field names", false), "The <used> field names");
         // The answer was cut inside the text of a sample.
         assert_eq!(visible("Write `<spoken>` there", true), "Write `<spoken>` there");
         assert_eq!(visible("Write `<spoken>` there", false), "Write `");

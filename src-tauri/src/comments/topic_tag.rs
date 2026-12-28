@@ -13,6 +13,8 @@ use crate::conversation::topics::TopicState;
 
 const OPEN: &str = "<topic>";
 const CLOSE: &str = "</topic>";
+/// TPL-FR-FQML: fields of the tag that a model can write as tags of their own.
+const FIELD_TAGS: [(&str, &str); 2] = [("<settles>", "</settles>"), ("<used>", "</used>")];
 
 /// TPL-FR-TQOE: the longest title of a topic.
 pub const MAX_TITLE_CHARS: usize = 80;
@@ -171,7 +173,7 @@ fn read_tag(inner: &str) -> TopicRead {
 /// itself, so no word of the answer goes with it.
 pub fn take_topic_tag(body: &str) -> TakenTopic {
     if !body.contains(OPEN) && !body.contains(CLOSE) {
-        return TakenTopic { body: body.to_string(), read: TopicRead::None };
+        return TakenTopic { body: without_field_tags(body), read: TopicRead::None };
     }
     let code = code_ranges(body);
     let mut read = TopicRead::None;
@@ -214,7 +216,30 @@ pub fn take_topic_tag(body: &str) -> TakenTopic {
         at = close + CLOSE.len();
     }
     text.push_str(&kept[at..]);
-    TakenTopic { body: text, read }
+    TakenTopic { body: without_field_tags(&text), read }
+}
+
+/// TPL-FR-FQML: cut each field of the topic tag that stands as a tag of its own, outside
+/// code, with a JSON list or object in it. One with no end runs to the end of the text.
+/// The same words in prose stay.
+fn without_field_tags(body: &str) -> String {
+    let mut text = body.to_string();
+    for (open, close) in FIELD_TAGS {
+        let mut at = 0;
+        while let Some(start) = find_outside(&text, open, at, &code_ranges(&text)) {
+            let inner = start + open.len();
+            let rest = &text[inner..];
+            if !rest.trim_start().starts_with(['[', '{']) {
+                at = inner;
+                continue;
+            }
+            let end = rest.find(close).map_or(text.len(), |found| inner + found + close.len());
+            text.replace_range(start..end, "");
+            text.truncate(text.trim_end().len());
+            at = start.min(text.len());
+        }
+    }
+    text
 }
 
 #[cfg(test)]
@@ -232,6 +257,34 @@ mod tests {
             settles: Vec::new(),
             used: Vec::new(),
         })
+    }
+
+    // TPL-FR-FQML: a field that the model wrote as a tag goes, with and without a real tag
+    // beside it, and gives no label. The words in prose and in code stay.
+    #[test]
+    fn a_field_written_as_a_tag_leaves_the_body() {
+        let settles = "<settles>[{\"id\": \"tp-1\", \"outcome\": \"No voice\"}]</settles>";
+        for (name, body, kept) in [
+            ("alone", format!("Yes.\n\n{settles}"), "Yes."),
+            ("no end", "Yes.\n\n<settles>[{\"id\": \"tp".to_string(), "Yes."),
+            ("two fields", format!("Yes.\n{settles}\n<used>[\"m-1\"]</used>"), "Yes."),
+            ("in the middle", format!("One. {settles}Two."), "One. Two."),
+            ("in code", format!("Write `{settles}` here"), &format!("Write `{settles}` here")),
+            (
+                "in prose",
+                "The <settles> field closes it.".to_string(),
+                "The <settles> field closes it.",
+            ),
+        ] {
+            let taken = take_topic_tag(&body);
+            assert_eq!(taken.body, kept, "{name}");
+            assert_eq!(taken.read, TopicRead::None, "{name}");
+        }
+        let tag_and_field =
+            format!("Yes.\n<topic>{{\"title\":\"One\",\"state\":\"open\"}}</topic>\n{settles}");
+        let taken = take_topic_tag(&tag_and_field);
+        assert_eq!(taken.body, "Yes.");
+        assert_eq!(taken.read, tag(None, Some("One"), TopicState::Open));
     }
 
     // TPL-FR-PIQL, TPL-FR-EUOU, CMS-FR-FIVN

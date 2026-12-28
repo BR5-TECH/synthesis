@@ -240,7 +240,7 @@ describe("AgentSurfacePanel with the official renderer", () => {
     await act(async () => release({ surface: submitted(), commentId: "c-2" }));
     await waitFor(() => expect(dispatchMock).toHaveBeenCalledTimes(1));
     expect(dispatchMock.mock.calls[0]).toEqual([
-      { id: "s-1", threadId: THREAD, target: { kind: "draft", draftId: "task-1" } },
+      { id: "s-1", threadId: THREAD, target: { kind: "draft", draftId: "task-1" }, askedBy: "arch" },
       { commentId: "c-2" },
       expect.objectContaining({ id: THREAD }),
       [],

@@ -218,6 +218,8 @@ pub const PROVIDERS: &[AiApiProvider] = &[
         models_format: ModelsFormat::Lenient,
         key_required: true,
         model_catalog: &[
+            ("claude-opus-5-6", "Claude Opus 5.6", true),
+            ("claude-sonnet-5-6", "Claude Sonnet 5.6", true),
             ("claude-opus-5-5", "Claude Opus 5.5", true),
             ("claude-sonnet-5-5", "Claude Sonnet 5.5", true),
             ("claude-haiku-5-5", "Claude Haiku 5.5", true),

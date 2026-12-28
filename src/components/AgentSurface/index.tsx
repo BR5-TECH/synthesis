@@ -236,7 +236,12 @@ function LoadedPanel({
           onSurface(result.surface);
           // ASF-FR-DHGO: the agents come back as they do after a decision.
           void dispatchDecision(
-            { id: surface.id, threadId: surface.discussionId, target: surface.target },
+            {
+              id: surface.id,
+              threadId: surface.discussionId,
+              target: surface.target,
+              askedBy: surface.authoredBy.kind === "agent" ? surface.authoredBy.handle : undefined,
+            },
             { commentId: result.commentId },
             thread,
             [],

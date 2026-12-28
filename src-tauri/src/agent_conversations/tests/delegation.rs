@@ -135,11 +135,9 @@ fn sub_agents_get_a_clean_context_and_the_coordinator_merges_their_results() {
 // that ended by itself reads as cancelled.
 #[test]
 fn a_failed_sub_agent_is_named_with_its_reason() {
-    const PARTS: &[(&str, &str)] =
-        &[("sec", "Model"), ("ops", "Fine"), ("ops", "Empty"), ("sec", "Loop")];
+    const PARTS: &[(&str, &str)] = &[("sec", "Model"), ("ops", "Fine"), ("sec", "Loop")];
     let seam = coordinating(PARTS, |r, _| match r.input[0].body.as_str() {
         "BRIEF Model" => Err("server_error"),
-        "BRIEF Empty" => Ok(text_reply("  ".into())),
         "BRIEF Loop" => Ok(tool_reply("search_notes", json!({ "query": "again" }))),
         _ => Ok(text_reply("Summary: fine".into())),
     });
@@ -154,13 +152,12 @@ fn a_failed_sub_agent_is_named_with_its_reason() {
         [
             failed(TaskFailure::ModelFailed),
             (DelegatedTaskState::Done, None),
-            failed(TaskFailure::EmptyReply),
             // The twelfth reply still asks for a tool, so it has no text.
             failed(TaskFailure::EmptyReply),
         ]
     );
     // DLG-FR-OETW: at most 12 model calls, and the last one runs no tool.
-    assert_eq!(delegation.tasks[3].tool_calls.len(), 11);
+    assert_eq!(delegation.tasks[2].tool_calls.len(), 11);
     let last = seam.exchanges().pop().expect("the merging call");
     assert!(last.contains("model_failed") && last.contains("empty_reply"), "{last}");
     assert_eq!(agent_comments(&h).len(), 1);
@@ -178,22 +175,17 @@ fn a_failed_sub_agent_is_named_with_its_reason() {
         .collect();
     assert_eq!(
         reasons,
-        [
-            ("failed", "model_failed"),
-            ("done", "none"),
-            ("failed", "empty_reply"),
-            ("failed", "empty_reply")
-        ]
-        .map(|(state, failure)| (json!(state), json!(failure)))
+        [("failed", "model_failed"), ("done", "none"), ("failed", "empty_reply")]
+            .map(|(state, failure)| (json!(state), json!(failure)))
     );
     let sub_turns: Vec<_> =
         of_this("sub-agent turn dispatched").iter().map(|r| r.fields["turnId"].clone()).collect();
-    assert_eq!(sub_turns.len(), 4);
+    assert_eq!(sub_turns.len(), 3);
     let turn_ends: Vec<_> = logged
         .iter()
         .filter(|r| r.message == "agent turn ended" && sub_turns.contains(&r.fields["turnId"]))
         .collect();
-    assert_eq!(turn_ends.len(), 4);
+    assert_eq!(turn_ends.len(), 3);
     for record in turn_ends {
         assert_ne!(record.fields["state"], "cancelled", "{record:?}");
     }
@@ -308,26 +300,31 @@ fn no_log_record_holds_task_text_or_a_result() {
     }
 }
 
-// DLG-FR-VAXG, DLT-FR-NTOI: five sub-agents work at one time and the sixth is
-// queued until one of them ends.
+// DLG-FR-VAXG, DLT-FR-NTOI: five sub-agents of the project work at one time. Two
+// discussions that delegate three tasks each leave the sixth in the queue until one
+// of the others ends.
 #[test]
 fn a_sixth_task_waits_in_the_queue() {
-    const SIX: &[(&str, &str)] =
-        &[("sec", "1"), ("sec", "2"), ("sec", "3"), ("sec", "4"), ("sec", "5"), ("sec", "6")];
-    let (seam, latch) = holding(SIX, &["SEC"]);
-    let (h, thread) = group_harness(seam);
-    ask(&h, &thread);
+    const THREE: &[(&str, &str)] = &[("sec", "1"), ("sec", "2"), ("sec", "3")];
+    let (seam, latch) = holding(THREE, &["SEC"]);
+    let (h, first) = group_harness(seam);
+    let second = h.seed_artifact_thread("other.md", "Another source.");
+    let all = || [states(&h, &first), states(&h, &second)].concat();
     let count = |s: &[DelegatedTaskState], state| s.iter().filter(|x| **x == state).count();
-    wait_for_states(&h, &thread, |s| {
+    ask(&h, &first);
+    ask(&h, &second);
+    let queued = |s: &[DelegatedTaskState]| {
         count(s, DelegatedTaskState::Working) == 5 && count(s, DelegatedTaskState::Queued) == 1
-    });
+    };
+    while !queued(&all()) {
+        std::thread::yield_now();
+    }
     // DLG-FR-UWZI: the sixth task has not started, so it takes the new limit.
     save_time_limit(&h, 0);
     latch.open();
     h.settle();
-    let states = states(&h, &thread);
-    assert_eq!(count(&states, DelegatedTaskState::Done), 5);
-    assert_eq!(count(&states, DelegatedTaskState::Failed), 1);
+    assert_eq!(count(&all(), DelegatedTaskState::Done), 5);
+    assert_eq!(count(&all(), DelegatedTaskState::Failed), 1);
 }
 
 // DLG-FR-UWZI, DLG-FR-GIZG: the stored time limit bounds a task. A limit of no

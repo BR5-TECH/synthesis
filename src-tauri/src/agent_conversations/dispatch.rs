@@ -71,6 +71,8 @@ pub(super) struct TurnPlan {
     pub(super) cached_input_tokens: AtomicU64,
     pub(super) uncached_input_tokens: AtomicU64,
     pub(super) tokens_reported: AtomicBool,
+    /// LWK-FR-GVQV.
+    pub(super) work: Arc<crate::conversation::work::Tally>,
     pub(super) cancelled: Arc<AtomicBool>,
     /// AGC-FR-24: the label of the turn's progress operation, supplied here and
     /// displayed as it is.
@@ -627,6 +629,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
             calls: Arc::clone(calls),
         }));
     }
+    let work = Arc::default();
     if delegates {
         insert_delegate_tool(
             &mut tools,
@@ -639,6 +642,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
                 coordinator: agent.nickname.clone(),
                 skills: skill_filter.clone(),
                 cancelled: Arc::clone(&cancelled),
+                work: Arc::clone(&work),
             },
         );
     }
@@ -748,6 +752,7 @@ pub(super) fn dispatch_grouped<R: tauri::Runtime>(
         cached_input_tokens: AtomicU64::new(0),
         uncached_input_tokens: AtomicU64::new(0),
         tokens_reported: AtomicBool::new(false),
+        work,
         agent,
         provider,
         cancelled,
@@ -870,6 +875,7 @@ pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnP
     let unread = turns.close_steering(&plan.turn_id);
 
     turn_memory::note_episode(app, &plan, &outcome);
+    turn_memory::note_large_work(app, &plan, &outcome, started.elapsed());
 
     let outcome = match outcome {
         Ok(outcome) => outcome,

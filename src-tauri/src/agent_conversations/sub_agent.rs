@@ -450,6 +450,8 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
                 "tools" => definitions.len(),
             },
         );
+        // LWK-FR-GVQV: what this turn uses counts for the turn that waits for it.
+        let work = self.run.tally_of(task_id);
         let plan = TurnPlan {
             turn_id: turn.id.clone(),
             project_key: self.project_key.clone(),
@@ -478,6 +480,7 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
             cached_input_tokens: AtomicU64::new(0),
             uncached_input_tokens: AtomicU64::new(0),
             tokens_reported: AtomicBool::new(false),
+            work,
             agent,
             provider,
             cancelled,

@@ -437,16 +437,68 @@ fn without_writer(body: &str) -> String {
     }
 }
 
+/// Whether the turn answered for itself: it posted, and it is no advisor and no
+/// sub-agent.
+fn contributed<E>(
+    plan: &TurnPlan,
+    outcome: &Result<Result<comments::Discussion, TurnEnd>, E>,
+) -> bool {
+    let posted = matches!(outcome, Ok(Ok(_) | Err(TurnEnd::Asked | TurnEnd::Proposed)));
+    let advises = matches!(role_of(plan), Some(GroupRole::Advisor));
+    posted && !advises && plan.sub_agent.is_none()
+}
+
+/// LWK-FR-VVFS, LWK-FR-QACL: keep what the turn took, where its work was large.
+pub(super) fn note_large_work<R: tauri::Runtime, E>(
+    app: &tauri::AppHandle<R>,
+    plan: &TurnPlan,
+    outcome: &Result<Result<comments::Discussion, TurnEnd>, E>,
+    took: Duration,
+) {
+    let learns = contributed(plan, outcome)
+        && crate::agent_memory::is_on(app)
+        && memory_identity(app, &plan.agent.id).is_some();
+    if !learns {
+        return;
+    }
+    let registry = app.project_store::<TurnRegistry>();
+    // The turn of a speech gets its comment when the speech ends (AGC-FR-TCDQ).
+    let live = registry.in_flight(None).into_iter().find(|turn| turn.id == plan.turn_id);
+    let Some(asked) = live.and_then(|turn| turn.trigger_comment_id) else { return };
+    let place = (plan.origin.discussion_id(), asked.as_str());
+    let record = plan.work.record_of(place, &plan.agent.model_id, took.as_secs());
+    let Some(record) = record else { return };
+    let kept = crate::conversation::work::note_work(&plan.roots.store, &record);
+    let fields = log_fields! {
+        "turnId" => &plan.turn_id,
+        "workId" => &record.id,
+        "seconds" => record.seconds,
+        "modelCalls" => record.model_calls,
+        "delegations" => record.delegations.len(),
+    };
+    match kept {
+        Ok(()) => logging::log_info(
+            app,
+            registry.buffer(),
+            &[Domain::Ai],
+            "large work of the agent measured",
+            fields,
+        ),
+        // LWK-FR-QACL: the reason can hold a path, so the log does not get it.
+        Err(_) => {
+            let message = "the measure of large work could not be kept";
+            logging::log_warn(app, registry.buffer(), &[Domain::Ai], message, fields);
+        }
+    }
+}
+
 /// AGC-FR-VSKB: keep what the turn answered, where it posted a comment.
 pub(super) fn note_episode<R: tauri::Runtime, E>(
     app: &tauri::AppHandle<R>,
     plan: &TurnPlan,
     outcome: &Result<Result<comments::Discussion, TurnEnd>, E>,
 ) {
-    let posted = matches!(outcome, Ok(Ok(_) | Err(TurnEnd::Asked | TurnEnd::Proposed)));
-    let advises = matches!(role_of(plan), Some(GroupRole::Advisor));
-    let notes = posted && !advises && plan.sub_agent.is_none();
-    if !notes || !crate::agent_memory::is_on(app) {
+    if !contributed(plan, outcome) || !crate::agent_memory::is_on(app) {
         return;
     }
     let Some(owner) = memory_identity(app, &plan.agent.id) else { return };

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use super::super::*;
 use crate::agent_memory::model::MemoryError;
 use crate::agent_memory::AgentMemory;
-use crate::conversation::{decisions, labels, topics};
+use crate::conversation::{decisions, labels, topics, work};
 use crate::factory::maintainer::model::{ActionCause, MaintainerAction};
 
 /// DRM-FR-YPGU, DRM-FR-KSBI.
@@ -19,6 +19,13 @@ const PIECE_CHARS: usize = 15_000;
 /// The mark of the decisions, and the one of the results of actions.
 const DECISIONS: &str = "decisions";
 const RESULTS: &str = "results";
+/// The mark of the records of large work.
+const WORK: &str = "work";
+
+/// LWK-FR-GFKW.
+const WORK_FROM_UNREAD: usize = 3;
+const WORK_COMPARED: usize = 20;
+const ASKED_CHARS: usize = 200;
 
 /// One piece of material.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -293,6 +300,50 @@ fn of_results<R: tauri::Runtime>(
     Ok(piece_of_lines(RESULTS, "how the work went on after your own actions", lines))
 }
 
+/// LWK-FR-GFKW: the newest lines that fit in one piece, so that its mark is always the
+/// last record.
+fn newest(mut lines: Vec<(String, String, String)>) -> Vec<(String, String, String)> {
+    let mut left = PIECE_CHARS;
+    let fits = |(_, _, line): &&(String, String, String)| {
+        let size = line.chars().count();
+        let fits = size <= left;
+        left = left.saturating_sub(size);
+        fits
+    };
+    let count = lines.iter().rev().take(WORK_COMPARED).take_while(fits).count();
+    lines.split_off(lines.len() - count)
+}
+
+/// LWK-FR-GFKW: the newest records of large work, read or not, so that they can be
+/// compared.
+fn of_work(roots: &OwnedRoots, memory: &AgentMemory) -> Result<Option<Piece>, MemoryError> {
+    let all = work::work_records(&roots.store);
+    let read = memory.read_mark(WORK)?;
+    let from = read.and_then(|id| all.iter().position(|w| w.id == id)).map_or(0, |at| at + 1);
+    let oldest = hours_ago(24 * OLDEST_DAYS);
+    let mut discussions: HashMap<&str, Option<Discussion>> = HashMap::new();
+    let mut lines = Vec::new();
+    let mut unread = 0;
+    for (at, record) in all.iter().enumerate().filter(|(_, record)| record.at >= oldest) {
+        let id = record.discussion_id.as_str();
+        let discussion = discussions
+            .entry(id)
+            .or_insert_with(|| comments::read_discussion_by_id(&roots.store, &roots.worktree, id));
+        let asked = discussion.iter().flat_map(|d| &d.comments).find(|c| c.id == record.comment_id);
+        let Some(asked) = asked else { continue };
+        if !is_after(&asked.created_at, &memory.erased_at(&[id])?) {
+            continue;
+        }
+        unread += usize::from(at >= from);
+        let text = comments::one_line(&comments::visible_body(&asked.body), ASKED_CHARS);
+        lines.push((record.id.clone(), record.at.clone(), work::line_of(record, &text)));
+    }
+    if unread < WORK_FROM_UNREAD {
+        return Ok(None);
+    }
+    Ok(piece_of_lines(WORK, "how your large pieces of work went, divided and alone", newest(lines)))
+}
+
 /// DRM-FR-YPGU, DRM-FR-KSBI. A topic or a discussion that had no comment for
 /// `quiet_hours` is at rest (DRM-FR-SUQD).
 pub(super) fn unread<R: tauri::Runtime>(
@@ -306,6 +357,7 @@ pub(super) fn unread<R: tauri::Runtime>(
     of_discussions(roots, memory, quiet_hours, &mut pieces)?;
     pieces.extend(of_decisions(roots, memory)?);
     pieces.extend(of_results(app, memory)?);
+    pieces.extend(of_work(roots, memory)?);
     Ok(chosen(pieces))
 }
 
@@ -357,5 +409,21 @@ mod tests {
             assert_eq!(chosen(vec![piece]).more, more, "{name}");
         }
         assert!(piece_of_lines(DECISIONS, "decisions", Vec::new()).is_none());
+    }
+
+    // LWK-FR-GFKW
+    #[test]
+    fn the_newest_records_of_large_work_go_together() {
+        for (name, sizes, first, count) in [
+            ("all fit", vec![10; 3], "m0", 3),
+            ("more than twenty", vec![10; 25], "m5", 20),
+            ("too long together", vec![8_000, 6_000, 6_000], "m1", 2),
+        ] {
+            let line = |(at, size): (usize, usize)| {
+                (format!("m{at}"), format!("{at:03}"), "x".repeat(size))
+            };
+            let given = newest(sizes.into_iter().enumerate().map(line).collect());
+            assert_eq!((given[0].0.as_str(), given.len()), (first, count), "{name}");
+        }
     }
 }

@@ -30,8 +30,14 @@ impl<R: tauri::Runtime> Evidence for ProjectEvidence<R> {
                 .map(|entry| Said { at: entry.at, discussion_id: entry.discussion_id }),
             BasisKind::Outcome => {
                 let mut results = super::material::results(&self.app).into_iter();
-                let result = results.find(|action| action.id == id)?.result?;
-                Some(Said { at: result.at, discussion_id: None })
+                if let Some(action) = results.find(|action| action.id == id) {
+                    return action.result.map(|r| Said { at: r.at, discussion_id: None });
+                }
+                // LWK-FR-VNRM.
+                let mut work =
+                    crate::conversation::work::work_records(&self.roots.store).into_iter();
+                let work = work.find(|record| record.id == id)?;
+                Some(Said { at: work.at, discussion_id: Some(work.discussion_id) })
             }
             BasisKind::Source | BasisKind::Entries => None,
         }

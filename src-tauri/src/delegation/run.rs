@@ -3,12 +3,13 @@
 //! newer one.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use super::record::{
     self, DelegatedTask, DelegatedTaskState, DelegatedToolCall, Delegation, TaskFailure,
 };
+use crate::conversation::work::Tally;
 use crate::fs::RootFs;
 use crate::notes::now_rfc3339;
 
@@ -43,6 +44,8 @@ struct Inner {
     durations: HashMap<String, Duration>,
     /// The tasks whose own turn reported the end.
     ended_by_turn: HashSet<String>,
+    /// LWK-FR-CPQH: what the turn of each task used.
+    tallies: HashMap<String, Arc<Tally>>,
 }
 
 impl DelegationRun {
@@ -61,6 +64,7 @@ impl DelegationRun {
             turns: HashMap::new(),
             durations: HashMap::new(),
             ended_by_turn: HashSet::new(),
+            tallies: HashMap::new(),
         };
         Ok(Self {
             inner: Mutex::new(inner),
@@ -176,6 +180,11 @@ impl DelegationRun {
         let inner = self.lock();
         inner.record.task(task_id).is_some_and(|t| t.state.is_terminal())
             && !inner.ended_by_turn.contains(task_id)
+    }
+
+    /// LWK-FR-CPQH: the counts of the turn of a task, which that turn fills.
+    pub fn tally_of(&self, task_id: &str) -> Arc<Tally> {
+        Arc::clone(self.lock().tallies.entry(task_id.to_string()).or_default())
     }
 
     /// How long the task worked, where it did and has ended.

@@ -38,7 +38,7 @@ export function charCount(text: string): number {
 
 /** The note-publication codes, in words. */
 const NOTE_ERROR_TEXT: Record<string, string> = {
-  github_project_not_selected: "No GitHub Project is selected in Project settings.",
+  github_project_not_selected: "No GitHub Project is selected in Settings → GitHub and delivery → GitHub Project settings.",
   note_not_found: "The note does not exist any more.",
   invalid_note_publication:
     "The title must not be empty and must hold at most 256 characters, and the description at most 65,536 characters.",

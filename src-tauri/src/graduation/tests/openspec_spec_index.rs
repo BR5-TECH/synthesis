@@ -149,16 +149,16 @@ fn chips(load: &SpecificationMapLoad, capability: &str) -> Vec<ChipLocation> {
     found
 }
 
-// OSI-FR-OSWD: a project that is not in OpenSpec mode answers `demo` and
+// OSI-FR-OSWD: a project that is not in OpenSpec mode answers `none` and
 // starts no process.
 #[test]
-fn a_project_outside_the_mode_loads_the_demo_index() {
+fn a_project_outside_the_mode_has_no_index() {
     let fx = Fixture::new();
     let runner = Arc::new(FakeRunner::default().json("--version", "1.17.0\n"));
     let seam =
         OpenSpec::new(runner.clone(), Arc::new(FakeProbe::default().with_executable(CLI)), env());
     fx.app.manage(seam);
-    assert_eq!(load_specification_map_now(&fx.app), Ok(SpecificationMapLoad::Demo));
+    assert_eq!(load_specification_map_now(&fx.app), Ok(SpecificationMapLoad::None));
     assert!(runner.calls().is_empty());
 }
 

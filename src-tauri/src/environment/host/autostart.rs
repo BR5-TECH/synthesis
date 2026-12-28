@@ -81,7 +81,17 @@ impl Autostart {
     }
 }
 
-/// Bring the unit of the user in line with what the settings want.
+/// RNV-FR-UNST: a unit that stays would name a program that can be gone.
+fn remove_unit(unit: &Path, systemctl: impl Fn(&[&str]) -> bool) {
+    if crate::fs::probe_exists(unit) {
+        systemctl(&["disable", UNIT]);
+        let _ = crate::fs::remove_private_file(unit);
+        systemctl(&["daemon-reload"]);
+    }
+}
+
+/// Bring the unit of the user in line with what the settings want. With no
+/// start wanted, no unit stays (RNV-FR-UNST).
 pub fn follow(home: &Home, wanted: bool) -> Autostart {
     // Another folder is a test, or a second environment that the user starts.
     if !cfg!(target_os = "linux") || !home.is_usual() {
@@ -90,9 +100,7 @@ pub fn follow(home: &Home, wanted: bool) -> Autostart {
     let Some(folder) = unit_folder() else { return Autostart::NotAvailable };
     let unit = folder.join(UNIT);
     if !wanted {
-        if crate::fs::probe_exists(&unit) {
-            systemctl(&["disable", UNIT]);
-        }
+        remove_unit(&unit, systemctl);
         return Autostart::Off;
     }
     if !systemctl(&["show-environment"]) {
@@ -122,6 +130,29 @@ pub fn follow(home: &Home, wanted: bool) -> Autostart {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // RNV-FR-UNST: systemd forgets the unit before the file goes, and a computer
+    // with no unit is not asked.
+    #[test]
+    fn a_start_that_is_not_wanted_leaves_no_unit() {
+        let folder = tempfile::tempdir().unwrap();
+        let unit = folder.path().join(UNIT);
+        crate::fs::write_user_unit(&unit, &unit_text(Path::new("/gone"))).unwrap();
+        let asked = std::cell::RefCell::new(Vec::new());
+        let systemctl = |args: &[&str]| {
+            asked.borrow_mut().push((args.join(" "), crate::fs::probe_exists(&unit)));
+            true
+        };
+        remove_unit(&unit, systemctl);
+        remove_unit(&unit, systemctl);
+        assert_eq!(
+            *asked.borrow(),
+            [
+                ("disable synthesis-host.service".to_string(), true),
+                ("daemon-reload".to_string(), false)
+            ]
+        );
+    }
 
     // RNV-FR-HLOG: the last value of the option counts, and a comment is none.
     #[test]

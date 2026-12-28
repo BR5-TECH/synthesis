@@ -43,7 +43,7 @@ export interface SpecNode {
   /** SMN-FR-PMZM: the text of the code badge, where it is not the code. */
   badge?: string;
   /**
-   * Relative to `specifications/` in the demo index, for example
+   * Relative to `specifications/` in an index with no source, for example
    * `ui/STB-status-bar.md`, and to the project root in an OpenSpec index.
    */
   path: string;
@@ -87,8 +87,11 @@ export interface Dependency {
   unresolved?: boolean;
 }
 
-/** SMP-FR-HWIC: where the index came from. Absent means the demo index. */
-export type MapSource = "demo" | "openspec";
+/**
+ * SMP-FR-HWIC: where the index came from. `none` is a project with no OpenSpec
+ * index, and its index is empty.
+ */
+export type MapSource = "none" | "openspec";
 
 export interface SpecificationIndex {
   levels: LevelName[];

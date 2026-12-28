@@ -158,12 +158,12 @@ export function StillOpen({
 export function FirstText({
   agent,
   hasHld,
-  onReadRepository,
+  onReadDocuments,
   onStartFromDocument,
 }: {
   agent: string;
   hasHld: boolean;
-  onReadRepository: () => void;
+  onReadDocuments: () => void;
   onStartFromDocument: () => void;
 }): ReactNode {
   return (
@@ -175,11 +175,11 @@ export function FirstText({
         <>
           <p>
             This project has no high-level design yet. Tell me what you want to build, in your own words. I can also read
-            the repository first, or start from a document that you have.
+            your documents first, or start from a document that you have.
           </p>
           <div className="dash-first__acts">
-            <button type="button" className="btn btn--default btn--sm" onClick={onReadRepository}>
-              Read the repository
+            <button type="button" className="btn btn--default btn--sm" onClick={onReadDocuments}>
+              Read the documents
             </button>
             <button type="button" className="btn btn--default btn--sm" onClick={onStartFromDocument}>
               Start from a document…

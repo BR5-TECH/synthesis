@@ -39,7 +39,7 @@ function errorText(e: unknown): string {
 function notWorkingReason(globalEnabled: boolean, mode: ProjectEmbeddingsMode): string | null {
   if (mode === "off") return "Embeddings are off for this project.";
   if (!globalEnabled) {
-    return "Embeddings are off in Global settings. On does nothing until you turn them on there.";
+    return "Embeddings are off in Settings → Search index → Indexing. On does nothing until you turn them on there.";
   }
   return null;
 }

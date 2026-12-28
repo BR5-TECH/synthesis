@@ -33,12 +33,12 @@ Recent projects (per `../ui/GLS-global-settings.md` Recent projects section and 
 - `"pin recent project"` → `pin_recent_project(path)`
 - `"unpin recent project"` → `unpin_recent_project(path)`
 
-Plugin registry (per `../ui/GLS-global-settings.md` Installed plugins section; see `PLG-plugins-system.md`):
+Plugin registry (no UI consumer yet; see `PLG-plugins-system.md`):
 - `"list installed plugins"` → `list_installed_plugins` (registry is user-global; per-project enablement annotation is project-public, owned by `PSS-project-settings-storage.md`)
 - `"install plugin (source)"` → `install_plugin`
 - `"uninstall plugin"` → `uninstall_plugin` (writes user-global registry; cascades a disable into project-public)
 
-Adapter registry (per `../ui/GLS-global-settings.md` Installed adapters section):
+Adapter registry (no UI consumer yet; see `ADP-adapters.md`):
 - `"list agent adapters"` → `list_agent_adapters`
 - `"install adapter (source)"` → `install_adapter`
 

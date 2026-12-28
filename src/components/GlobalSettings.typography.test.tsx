@@ -14,8 +14,6 @@ import {
 import type {
   AppPreferences,
   FontFamily,
-  InstalledAdapter,
-  InstalledPlugin,
   RecentProject,
 } from "../types";
 
@@ -52,8 +50,6 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: async () => null }));
 interface Backend {
   prefs?: AppPreferences;
   recents?: RecentProject[];
-  plugins?: InstalledPlugin[];
-  adapters?: InstalledAdapter[];
   /** FNT-FR-02: the installed families the Appearance controls offer. */
   fonts?: FontFamily[];
   overrides?: Record<string, (args?: Record<string, unknown>) => unknown>;
@@ -63,8 +59,6 @@ function wireBackend(b: Backend) {
   const state: Backend = {
     prefs: b.prefs ?? { theme: "system" },
     recents: b.recents ?? [],
-    plugins: b.plugins ?? [],
-    adapters: b.adapters ?? [],
     fonts: b.fonts ?? [],
   };
   invokeMock.mockImplementation(
@@ -88,15 +82,6 @@ function wireBackend(b: Backend) {
         case "pin_recent_project":
         case "unpin_recent_project":
           return undefined;
-        case "list_installed_plugins":
-          return state.plugins;
-        case "install_plugin":
-        case "uninstall_plugin":
-          return { id: "x", name: "x", source: "s" };
-        case "list_agent_adapters":
-          return state.adapters;
-        case "install_adapter":
-          return { id: "x", name: "x", source: "s" };
         default:
           return undefined;
       }

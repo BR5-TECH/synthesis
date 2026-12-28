@@ -8,8 +8,9 @@
  */
 
 import type { GraduationQueue, GraduationRun } from "../../types/graduation";
-import { runTitle } from "./merge";
-import { holdsQueue, runQueueKey } from "./runState";
+import { isMergeRun, runTitle } from "./merge";
+import { isPrSummaryRun } from "./prSummary";
+import { holdsQueue, isAgentWork, runQueueKey } from "./runState";
 
 /**
  * GRD-FR-BNTC: whether this run holds its queue, at rest or at work.
@@ -41,6 +42,17 @@ export function runsRemovedByDiscard(
       (entry) =>
         runQueueKey(entry) === key && entry.state === "queued" && !holdsItsQueue(entry),
     );
+}
+
+/** GRU-FR-CLFA: what a discard ends, in the words of its confirmation. */
+export function discardStatement(run: GraduationRun): string {
+  if (run.state === "queued") return "The run does not start.";
+  if (isPrSummaryRun(run)) return "The run ends with no result.";
+  if (isMergeRun(run)) return "The run ends, and its branch stays as it is.";
+  const ends = isAgentWork(run.state)
+    ? "The turn that works now stops, and the run cannot continue."
+    : "The run cannot continue.";
+  return `${ends} Its commits stay on the branch. Work that is not committed stays in the working copy.`;
 }
 
 /** GRU-FR-CLFA: what the confirmation states about the runs it removes. */

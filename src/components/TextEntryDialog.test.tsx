@@ -1,6 +1,6 @@
 /**
  * The application's own one-field text dialog (`GHA-github-authentication.md`
- * GHA-FR-12, `GLS-global-settings.md` GLS-FR-FAEZ) and the IME rule
+ * GHA-FR-12) and the IME rule
  * (`SNV-shell-navigation.md` SNV-FR-PZJJ).
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -35,7 +35,7 @@ describe("TextEntryDialog Enter", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("GLS-FR-FAEZ: a plain Enter submits the trimmed value", () => {
+  it("GHA-FR-12: a plain Enter submits the trimmed value", () => {
     const { field, onSubmit } = renderDialog();
     fireEvent.keyDown(field, { key: "Enter" });
     expect(onSubmit).toHaveBeenCalledWith("新しい");

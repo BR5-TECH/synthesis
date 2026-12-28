@@ -16,7 +16,7 @@ fn a_missing_docker_socket_rests_launch_failed_with_a_detail_naming_the_path() {
     let stop = failure_of(&error);
     assert_eq!(stop.cause, FailureCause::NotStarted);
     assert!(stop.detail.contains("/run/x/docker.sock"), "{}", stop.detail);
-    assert!(stop.detail.contains("Project settings"), "{}", stop.detail);
+    assert!(stop.detail.contains("Settings → Machines → Docker"), "{}", stop.detail);
     assert!(stop.detail.contains("Continue"), "{}", stop.detail);
     assert_eq!(failure_of(&error).code, "docker_socket_unavailable");
 }
@@ -36,7 +36,7 @@ fn a_sandbox_detail_names_the_cause_and_the_runtime_message() {
     assert_eq!(catalog.cause, FailureCause::NotStarted);
     assert_eq!(
         catalog.detail,
-        "The Microsandbox VM could not start: the sandbox runtime could not read its own catalog. Correct the cause, or choose None in Global settings, in the Isolation section. Then use Continue. The sandbox runtime reported: image error: database error: file is not a database"
+        "The Microsandbox VM could not start: the sandbox runtime could not read its own catalog. Correct the cause, or choose None in Settings → Runs → Isolation. Then use Continue. The sandbox runtime reported: image error: database error: file is not a database"
     );
     let load = failure_of(&sandbox_failure(SandboxFailureCause::ImageLoadFailed, "layer missing"));
     assert!(
@@ -58,7 +58,7 @@ fn a_docker_cause_names_its_own_correction() {
         (
             SandboxFailureCause::DockerDaemonUnavailable,
             "dockerd is not in the image (exit 127)",
-            "The Microsandbox VM could not start: the Docker daemon in the VM is not available. Add dockerd to the project's image, or select No isolation for Docker-in-Docker in Project settings, in the Docker section. Then use Continue. The sandbox runtime reported: dockerd is not in the image (exit 127)",
+            "The Microsandbox VM could not start: the Docker daemon in the VM is not available. Add dockerd to the project's image, or select No isolation for Docker-in-Docker in Settings → Machines → Docker. Then use Continue. The sandbox runtime reported: dockerd is not in the image (exit 127)",
         ),
         (
             SandboxFailureCause::DockerBackendUnavailable,
@@ -124,7 +124,7 @@ fn a_credential_stop_names_its_cause_and_the_correction() {
     };
     let missing = detail(crate::agentic::ERR_TOKEN_MISSING);
     assert!(missing.contains("no stored token"), "{missing}");
-    assert!(missing.contains("Global settings"), "{missing}");
+    assert!(missing.contains("Settings → AI providers → Agentic AI"), "{missing}");
     let keychain = detail(crate::agentic::ERR_KEYCHAIN_UNAVAILABLE);
     assert!(keychain.contains("system keychain is not available"), "{keychain}");
     let registry = detail(crate::agentic::ERR_REGISTRY_UNAVAILABLE);
@@ -180,6 +180,6 @@ fn a_missing_agent_cli_names_the_cli_and_the_correction() {
     let stop = failure_of(&error);
     assert_eq!(stop.cause, FailureCause::NotStarted);
     assert!(stop.detail.contains("`claude`"), "{}", stop.detail);
-    assert!(stop.detail.contains("Project settings, in the Docker section"), "{}", stop.detail);
+    assert!(stop.detail.contains("Settings → Machines → Docker"), "{}", stop.detail);
     assert!(stop.detail.contains("Continue"), "{}", stop.detail);
 }

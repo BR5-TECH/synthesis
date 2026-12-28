@@ -18,7 +18,7 @@ const setSizeMock = vi.fn(async (_s: unknown) => {});
 const setResizableMock = vi.fn(async (_v: boolean) => {});
 const isFullscreenMock = vi.fn(async () => false);
 const setFullscreenMock = vi.fn(async (_v: boolean) => {});
-const innerSizeMock = vi.fn(async (): Promise<Size> => ({ width: 800, height: 600 }));
+const innerSizeMock = vi.fn(async (): Promise<Size> => ({ width: 800, height: 660 }));
 function subscribe(cb: () => void): Promise<() => void> {
   handlers.add(cb);
   return Promise.resolve(() => {
@@ -95,7 +95,7 @@ beforeEach(() => {
   isFullscreenMock.mockResolvedValue(false);
   setFullscreenMock.mockClear();
   innerSizeMock.mockReset();
-  innerSizeMock.mockResolvedValue({ width: 800, height: 600 });
+  innerSizeMock.mockResolvedValue({ width: 800, height: 660 });
   onResizedMock.mockReset();
   onResizedMock.mockImplementation(subscribe);
 });
@@ -120,7 +120,7 @@ describe("ProjectPicker — keeps its fixed size", () => {
     await waitFor(() => expect(setSizeMock).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(centerCalls()).toBe(2));
     const size = setSizeMock.mock.calls[1][0] as Size;
-    expect(size).toMatchObject({ width: 800, height: 600 });
+    expect(size).toMatchObject({ width: 800, height: 660 });
   });
 
   it("PPK-FR-TBNQ: the guard starts only after the window chrome is applied", async () => {
@@ -210,7 +210,7 @@ describe("ProjectPicker — keeps its fixed size", () => {
     fire();
     held.resolve();
     await waitFor(() => expect(setSizeMock).toHaveBeenCalledTimes(2));
-    expect(setSizeMock.mock.calls[1][0]).toMatchObject({ width: 800, height: 600 });
+    expect(setSizeMock.mock.calls[1][0]).toMatchObject({ width: 800, height: 660 });
     await waitFor(() => expect(centerCalls()).toBe(2));
   });
 });

@@ -291,7 +291,7 @@ describe("a push that fails (CPR-FR-ODTB, CPR-FR-SQEP, CPR-FR-VZUZ, CPR-FR-FGGU,
     await waitFor(() => expect(submit()).toBeEnabled());
     await userEvent.click(submit());
     expect(await screen.findByTestId("create-pr-failure")).toHaveTextContent(
-      "No GitHub token is stored. Add one in Global settings → GitHub.",
+      "No GitHub token is stored. Add one in Settings → GitHub and delivery → GitHub.",
     );
     await userEvent.click(screen.getByTestId("create-pr-global-settings"));
     expect(h.onOpenGlobalSettings).toHaveBeenCalledTimes(1);

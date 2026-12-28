@@ -49,7 +49,7 @@ export const HUNKS = [
     kind: "add",
     revision: 0,
     note: "A refund that fails must not hold the amount.",
-    after: " When the bank rejects a refund, its amount is free again.",
+    after: "\n- When the bank rejects a refund, its amount is free again.",
     anchor: { lead: TOO_LARGE, trail: "", hint_start: place(TOO_LARGE).hint_end, hint_end: place(TOO_LARGE).hint_end },
   },
 ];

@@ -122,7 +122,7 @@ export function ReadyTasks({ polling, onOpenProjectSettings, onOpenDraft }: Read
       className="btn btn--default btn--sm"
       onClick={onOpenProjectSettings}
     >
-      Open Project settings
+      Open GitHub Project settings
     </button>
   );
 

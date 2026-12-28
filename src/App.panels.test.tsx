@@ -90,6 +90,17 @@ const TREE: TreeNode = {
   ],
 };
 
+/** HVW-FR-01: the one version of `a.md`. */
+const VERSION = {
+  hash: "abc1234".padEnd(40, "0"),
+  shortHash: "abc1234",
+  commitMessage: "Add the document",
+  author: "Ada",
+  timestamp: 1_700_000_000,
+  path: "a.md",
+  status: "added",
+};
+
 function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
   const read = treeCommand(cmd, args, TREE);
   if (read) return read;
@@ -136,6 +147,15 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
       return { valid: true, violations: [] };
     case "load_artifact_contents_by_id":
       return { body: "# a\n", checksum: "ck1" };
+    case "list_versions_for_entity":
+      return { versions: [VERSION], truncated: false, unread: false, branch: "main" };
+    case "load_version_detail":
+      return {
+        kind: "text",
+        version: VERSION,
+        otherIsNewer: false,
+        revisions: { old: null, new: "# A\n", isBinary: false },
+      };
     case "load_changes_panel_state":
       return { mode: "uncommitted" };
     case "get_default_branch":
@@ -368,11 +388,28 @@ describe("the bottom panel's splitter (SNV-FR-50 / SNV-FR-53)", () => {
   });
 });
 
+describe("the shortcut of the bottom panel (SNV-FR-KQWD)", () => {
+  it("SNV-FR-KQWD, SNV-FR-08: opens the panel from a text field, and the layout keeps it", async () => {
+    render(<App />);
+    await enterIde();
+    expect(bottomPanel()).toBeNull();
+    const field = await screen.findByPlaceholderText(/Filter tree/);
+    field.focus();
+    savedLayouts = [];
+    // The platform of jsdom is not macOS.
+    await userEvent.keyboard("{Control>}j{/Control}");
+    expect(bottomPanel()).not.toBeNull();
+    await waitFor(() => expect(lastSaved()).toMatchObject({ bottomPanelHidden: false }));
+    await userEvent.keyboard("{Control>}j{/Control}");
+    expect(bottomPanel()).toBeNull();
+  });
+});
+
 describe("the History toggle against the active tab (SNV-FR-48)", () => {
   it("SNV-FR-48, HVW-FR-01: is disabled on the Dashboard and enabled on an Editor tab, and the panel stays on History when the tab changes", async () => {
     render(<App />);
     await enterIde();
-    expect(toggle("History — requires an open artifact")).toBeDisabled();
+    expect(toggle("History: open a document or a Flow first")).toBeDisabled();
     expect(bottomPanel()).toBeNull();
 
     // Open an artifact: the toggle comes alive.
@@ -385,13 +422,23 @@ describe("the History toggle against the active tab (SNV-FR-48)", () => {
       ),
     );
 
-    // Back to the Dashboard: the panel does not move out from under the user.
+    // HVW-FR-02: a version opens its own tab, and the list stays for its file.
     const strip = screen.getByTestId("tabstrip");
+    await userEvent.click(await screen.findByText("Add the document"));
+    expect(await screen.findByTestId("history-view")).toBeInTheDocument();
+    expect(within(strip).getByText("abc1234: a.md")).toBeInTheDocument();
+    expect(toggle("History")).toBeEnabled();
+    expect(within(screen.getByTestId("history-panel")).getByRole("button")).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+
+    // Back to the Dashboard: the panel does not move out from under the user.
     await userEvent.click(within(strip).getByText("Dashboard"));
     await waitFor(() =>
-      expect(toggle("History — requires an open artifact")).toBeDisabled(),
+      expect(toggle("History: open a document or a Flow first")).toBeDisabled(),
     );
-    const greyed = toggle("History — requires an open artifact");
+    const greyed = toggle("History: open a document or a Flow first");
     expect(greyed).toBeDisabled();
     expect(greyed).toHaveAttribute("data-active", "true");
     expect(screen.getByTestId("bottom-panel-title")).toHaveTextContent(
@@ -448,12 +495,12 @@ describe("every activity-bar toggle carries a tooltip (SNV-FR-49)", () => {
       await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
     }
 
-    const greyed = toggle("History — requires an open artifact");
+    const greyed = toggle("History: open a document or a Flow first");
     greyed.focus();
     // A disabled button does not take focus, so hover is the route the user has.
     await userEvent.hover(greyed);
     const tip = await screen.findByRole("tooltip", {}, { timeout: 2000 });
-    expect(tip).toHaveTextContent("requires an open artifact");
+    expect(tip).toHaveTextContent("open a document or a Flow first");
   });
 });
 

@@ -96,7 +96,7 @@ describe("the rail (GRH-FR-NWBA)", () => {
 describe("the actions (GRU-FR-QHZO, GRU-FR-DSAJ, GRU-FR-UFPW)", () => {
   it("GRU-FR-DSAJ, GRU-FR-HNQE, GRU-FR-KTBD: a held pull request offers Refresh, and Create only where it closed", () => {
     const waiting = makeRun("r1", "waiting", { pullRequest: pr() });
-    expect(actionsFor(waiting)).toEqual(["open-draft", "refresh-pr", "stop-assistance"]);
+    expect(actionsFor(waiting)).toEqual(["open-draft", "refresh-pr", "send-back", "stop-assistance"]);
     expect(actionsFor(makeRun("r1", "completed", { pullRequest: pr({ state: "closed" }) }))).toEqual([
       "open-draft",
       "create-pr",

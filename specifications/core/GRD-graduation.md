@@ -76,6 +76,7 @@ The backend module that turns a finished draft prompt into committed work. A dra
 24. **GRD-FR-JYQT** A send-back run of an apply run has no draft. Its draft name is the title of the apply run (per `OCR-openspec-change-runs.md` OCR-FR-FZVF). Its captured prompt starts with the statement that the OpenSpec change is implemented on the branch, in place of the prompt of the apply run.
 24. **GRD-FR-WCPH** The subject of the commit of a send-back run is `Correct` and the name of the run. The author's text is not part of the message.
 24. **GRD-FR-BWZO** `start_send_back_run(run_id, instruction)` takes the checks of `start_graduation` for the stream, the target branch, the write, and the image. A blank text is refused with `blank_instruction`. A run that is not a `completed` draft run or apply run on a stream is refused with `run_state_not_permitted`. A refusal creates no run.
+24. **GRD-FR-MXTR** `send_back_graduation_run(run_id, instruction)` sends back a run on a surface that shows runs. Where a task record of the Factory holds the run, it acts as `send_back_factory_item` for that item (per `FOR-factory-orchestrator.md` FOR-FR-KDSM). For every other run it acts as `start_send_back_run`. It returns the new run.
 24. **GRD-FR-RHXD** A non-terminal run that holds the draft refuses a send-back run with `draft_locked_by_graduation`. The `graduated` status of the draft does not refuse it, because the run it corrects holds that status.
 24. **GRD-FR-UPGC** A restart of a discarded send-back run is a send-back run over the same captured input, on the stream of the discarded run, on the terms of GRD-FR-RHXD. It keeps `sent_back_from_run_id`. It reads none of the `stream_id`, `standing_work`, and `standing_work_message` that it is given.
 25. **GRD-FR-XVUD** On the first read of a project's queue after launch, a run the store holds in `working`, `reviewing`, or `proving` with no loop behind it moves to `interrupted` with the reason `execution_abandoned`, and keeps the stream it held (per `WKS-work-streams.md` WKS-FR-LWEI). A run moved out of `reviewing` resumes at the review (per `GXD-graduation-execution.md` GXD-FR-ELUF), and a run moved out of `proving` resumes at the proof step (per `POD-proof-of-delivery.md` POD-FR-HERX). A run that a loop of this process is still inside is not moved, and a later read of the queue moves no run.
@@ -208,6 +209,7 @@ A pull run also owns, in the repository, the scratch branch `synthesis-work/merg
 - `steer_graduation_turn(run_id, text, mode)` → `SteeringEntry` and `withdraw_graduation_steering(run_id, steering_id)` → `SteeringEntry` (per `RST-run-steering.md`)
 - `revert_graduation_run(run_id)` → `GraduationRun`
 - `discard_graduation_run(run_id)` → `GraduationRun`
+- `"send back graduation run (run_id, instruction)"` → `send_back_graduation_run(run_id, instruction)` → `GraduationRun` (GRD-FR-MXTR)
 - `restart_graduation_run(run_id, stream_id, standing_work, standing_work_message)` → `GraduationRun`
 - `archive_graduation_run(run_id)` / `unarchive_graduation_run(run_id)` → `GraduationRun`
 - `start_pull_request_summary(head, base, mode)` → `GraduationRun` (GRD-FR-HMDW)

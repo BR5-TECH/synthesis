@@ -272,7 +272,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     const composer = await openComposer();
     await waitFor(() => expect(composer).toBeEnabled());
     expect(screen.queryByText(/GitHub account/i)).toBeNull();
-    expect(screen.queryByText(/Global settings → GitHub/)).toBeNull();
+    expect(screen.queryByText(/Settings → GitHub and delivery → GitHub/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Choose a token…" })).toBeNull();
   });
 

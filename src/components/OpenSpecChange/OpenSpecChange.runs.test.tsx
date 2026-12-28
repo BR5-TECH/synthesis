@@ -319,7 +319,7 @@ describe("Apply (OCW-FR-DTJD, OCW-FR-NNRY, OCW-FR-EKYF)", () => {
     await opened();
     await userEvent.click(apply());
     expect(await screen.findByTestId("openspec-apply-refusal")).toHaveTextContent(
-      "Configure an agent image for the active agent in Project settings",
+      "Configure an agent image for the active agent in Settings → Machines → Docker",
     );
   });
 

@@ -2,8 +2,8 @@
  * The specification map stand-in (OSI-openspec-spec-index.md OSI-FR-OSWD,
  * SMP-specification-map.md SMP-FR-HWIC, SMP-FR-MNZW), for UI auditing only.
  *
- * With no flag, `load_specification_map` answers `{ source: "demo" }`, so the
- * Map tab shows its built-in demo index. Flags:
+ * With no flag, `load_specification_map` answers `{ source: "none" }`, so the
+ * Specifications view says that OpenSpec is off. Flags:
  *
  *   ?openspecMap               the OpenSpec index below: the root group
  *                              `specs` and the group `billing`, a planned
@@ -171,7 +171,7 @@ export function specMapInvoke(cmd: string): unknown {
   if (cmd !== "load_specification_map") return NOT_HANDLED;
   const params = typeof location === "undefined" ? null : new URLSearchParams(location.search);
   const fail = failureFlag("openspecMap");
-  if (!params?.has("openspecMap") && !fail) return { source: "demo" };
+  if (!params?.has("openspecMap") && !fail) return { source: "none" };
   const mode = params?.get("openspecMap") ?? fail ?? "";
   if (mode === "" || mode === "unavailable") {
     return { source: "openspec", index: openspecIndex(mode === "unavailable") };

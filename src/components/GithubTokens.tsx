@@ -63,12 +63,12 @@ export function tokenErrorMessage(e: unknown): string {
     case GITHUB_TOKEN_ERRORS.selectionRequired:
       return "Choose which GitHub token this project should use.";
     case GITHUB_TOKEN_ERRORS.tokenMissing:
-      return "No GitHub token is stored. Add one in Global settings → GitHub.";
+      return "No GitHub token is stored. Add one in Settings → GitHub and delivery → GitHub.";
     // GTS-FR-16: the token is there but names no account, so there is nobody to
     // attribute a comment to (CMT-FR-24). Verifying resolves it, which is a
     // different action from adding a token — hence a message of its own.
     case GITHUB_TOKEN_ERRORS.identityUnresolved:
-      return "That token has not been checked against GitHub yet, so it names no account. Verify it in Global settings → GitHub.";
+      return "That token has not been checked against GitHub yet, so it names no account. Verify it in Settings → GitHub and delivery → GitHub.";
     default:
       return raw || "operation failed";
   }

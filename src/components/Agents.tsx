@@ -63,9 +63,9 @@ import type {
 export function availabilityNote(availability: AgentAvailability): string {
   switch (availability) {
     case "provider_unconfigured":
-      return "No AI API provider is configured. Configure one in Global settings → AI API.";
+      return "No AI API provider is configured. Configure one in Settings → AI providers → AI API.";
     case "provider_unverified":
-      return "No AI API provider is active for this project. Verify and activate one in Global settings → AI API.";
+      return "No AI API provider is active for this project. Verify and activate one in Settings → AI providers → AI API.";
     case "model_unavailable":
       return "The active AI API provider does not offer this model. Choose another model for the agent.";
     case "shadowed":
@@ -508,9 +508,9 @@ export function AgentsChromeControl({
                     onOpenProjectSettings();
                   }}
                 >
-                  Project settings → Project Agents
+                  Settings → Agents and tools → Project Agents
                 </button>
-                , or your own in Global settings → Personal Agents.
+                , or your own in Settings → Agents and tools → Personal Agents.
               </div>
             )}
           </div>
@@ -560,9 +560,9 @@ export function agentErrorMessage(e: unknown): string {
     case AGENT_ERRORS.nicknameTaken:
       return "Another agent of this kind already answers to that nickname.";
     case AGENT_ERRORS.providerUnconfigured:
-      return "No AI API provider is configured. Configure one in Global settings → AI API.";
+      return "No AI API provider is configured. Configure one in Settings → AI providers → AI API.";
     case AGENT_ERRORS.providerNotVerified:
-      return "No AI API provider is active for this project. Verify and activate one in Global settings → AI API.";
+      return "No AI API provider is active for this project. Verify and activate one in Settings → AI providers → AI API.";
     case AGENT_ERRORS.cardInvalid:
       return "The agent card breaks a limit. Check its fields.";
     case AGENT_ERRORS.cardGenerationFailed:

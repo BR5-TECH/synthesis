@@ -184,14 +184,14 @@ export function parseBackendStartRefusal(raw: unknown): BackendStartRefusal | nu
 export function backendStartRefusalMessage(refusal: BackendStartRefusal): string {
   switch (refusal.code) {
     case "backend_not_verified":
-      return "This backend is not verified. Verify it in Global settings → Agentic AI.";
+      return "This backend is not verified. Verify it in Settings → AI providers → Agentic AI.";
     case "stage_not_served":
-      return "This backend does not serve this stage. Bind it to the stage in Global settings → Agentic AI.";
+      return "This backend does not serve this stage. Bind it to the stage in Settings → AI providers → Agentic AI.";
     case "exchange_no_remote":
       return "This backend exchanges code through Git. Add a GitHub origin remote to the project.";
     case "exchange_no_token":
-      return "This backend exchanges code through Git. Add a GitHub token for the origin remote in Global settings → GitHub.";
+      return "This backend exchanges code through Git. Add a GitHub token for the origin remote in Settings → GitHub and delivery → GitHub.";
     case "image_empty":
-      return "This backend has no container image. Set the container image in Global settings → Agentic AI.";
+      return "This backend has no container image. Set the container image in Settings → AI providers → Agentic AI.";
   }
 }

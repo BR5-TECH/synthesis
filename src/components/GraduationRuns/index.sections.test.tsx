@@ -175,6 +175,8 @@ describe("the rail and the region together", () => {
     await userEvent.click(
       within(region).getByRole("button", { name: "Discard run" }),
     );
+    const confirm = await within(region).findByTestId("graduation-removal-confirm");
+    await userEvent.click(within(confirm).getByRole("button", { name: "Discard run" }));
     await waitFor(() => expect(commands()).toContain("discard_graduation_run"));
     expect(screen.getByTestId("graduation-row-announcement")).toHaveTextContent(
       "Discarded the run.",

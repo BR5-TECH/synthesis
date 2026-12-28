@@ -49,7 +49,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("Global settings → Docker → Dev container CLI (GLS-FR-AGPG, GLS-FR-RQSP)", () => {
+describe("Settings → Machines → Docker → Dev container CLI (GLS-FR-AGPG, GLS-FR-RQSP)", () => {
   it("GLS-FR-AGPG: an empty path is filled from detection and marked, and the scope is stated", async () => {
     render(<DevcontainerCliSettings />);
     const field = await screen.findByLabelText("Dev container CLI path");

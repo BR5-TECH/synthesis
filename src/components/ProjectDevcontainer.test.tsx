@@ -130,7 +130,7 @@ afterEach(cleanup);
 
 const emit = (name: string, payload: unknown) => act(() => listeners.get(name)?.(payload));
 
-describe("Project settings → Docker → Agent environment (SET-FR-SVBS)", () => {
+describe("Settings → Machines → Docker → Agent environment (SET-FR-SVBS)", () => {
   it("SET-FR-SVBS: the selector reads the stored choice, and a change persists at once", async () => {
     stored = environment({ environment: { source: "vendor_images", devcontainerConfig: CONFIG } });
     render(<ProjectAgentEnvironment />);
@@ -159,7 +159,7 @@ describe("Project settings → Docker → Agent environment (SET-FR-SVBS)", () =
   });
 });
 
-describe("Project settings → Docker → dev container panel (SET-FR-FVIZ)", () => {
+describe("Settings → Machines → Docker → dev container panel (SET-FR-FVIZ)", () => {
   it("SET-FR-FVIZ: the select lists the configs and a selection persists", async () => {
     configs = [CONFIG, ".devcontainer/other/devcontainer.json"];
     render(<ProjectAgentEnvironment />);
@@ -235,8 +235,8 @@ describe("Project settings → Docker → dev container panel (SET-FR-FVIZ)", ()
     render(<ProjectAgentEnvironment />);
     expect(await screen.findByText("The dev container CLI is not verified")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Build" })).toBeDisabled();
-    expect(screen.getByText("Verify the dev container CLI in Global settings first.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Global settings → Docker" }));
+    expect(screen.getByText("Verify the dev container CLI in Settings → Machines → Docker first.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Settings → Machines → Docker" }));
     await waitFor(() => expect(calls("open_settings_window")).toHaveLength(1));
     expect(calls("open_settings_window")[0][1]).toEqual({ section: "global/docker" });
   });
@@ -364,8 +364,8 @@ describe("a failed read of the dev container CLI (SET-FR-FTQV)", () => {
     const line = await screen.findByTestId("devcontainer-cli-failed");
     expect(line).toHaveTextContent("The dev container CLI could not be read.");
     expect(screen.queryByText("Reading the dev container CLI…")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Global settings → Docker" })).toBeInTheDocument();
-    expect(screen.getByText("Verify the dev container CLI in Global settings first.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Settings → Machines → Docker" })).toBeInTheDocument();
+    expect(screen.getByText("Verify the dev container CLI in Settings → Machines → Docker first.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Build" })).toBeDisabled();
   });
 

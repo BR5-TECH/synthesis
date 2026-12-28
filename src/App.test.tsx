@@ -75,7 +75,8 @@ vi.mock("@tauri-apps/api/event", () => ({
     },
   ),
 }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: async () => null }));
+const pickFolder = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: pickFolder }));
 vi.mock("@tauri-apps/api/window", () => {
   class LogicalSize {
     constructor(
@@ -558,6 +559,26 @@ describe("In-window project switch (OVW-FR-11 / SNV-FR-19 / SNV-FR-22)", () => {
       expect(screen.queryByRole("dialog", { name: "Project picker" })).not.toBeInTheDocument(),
     );
     expect(screen.getByTestId("project-switcher")).toHaveTextContent("acme");
+  });
+
+  it("PPK-FR-BNXD, PJT-FR-GASB: a clone from the modal asks where it opens first, and Cancel clones nothing", async () => {
+    invokeMock.mockImplementation(async (cmd: string, args?: { path?: string }) =>
+      twoRecentInvoke(cmd, args),
+    );
+    pickFolder.mockResolvedValueOnce("/tmp/code");
+    render(<App />);
+    await enterIde();
+    await userEvent.click(screen.getByTestId("project-switcher"));
+    await userEvent.click(await screen.findByTestId("project-switcher-open-another"));
+    const modal = await screen.findByRole("dialog", { name: "Project picker" });
+    await userEvent.type(within(modal).getByLabelText("Open from Git URL"), "git@h.test:org/repo.git");
+    await userEvent.click(within(modal).getByRole("button", { name: "Clone…" }));
+
+    const asked = await screen.findByRole("dialog", { name: "Open repo" });
+    await userEvent.click(within(asked).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(within(modal).getByRole("button", { name: "Clone…" })).toBeEnabled());
+    const cloned = invokeMock.mock.calls.filter(([cmd]) => /_from_git_url$/.test(String(cmd)));
+    expect(cloned).toEqual([]);
   });
 
   it("PJT-FR-GASB: Cancel in the dialog changes nothing, and New tab opens a project window and leaves this project as it is", async () => {

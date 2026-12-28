@@ -185,7 +185,7 @@ export function ProtocolBackends() {
         </button>
       </div>
       <p className="t-ui-sm t-muted protocol-backends__intro">
-        Bind one to the Work or Review stage of a project in Project settings → Implementation.
+        Bind one to the Work or Review stage of a project in Settings → Runs → Implementation.
       </p>
 
       {backends === null && !loadFailed && (

@@ -66,7 +66,9 @@ export function SpecMap({
   // SMP-FR-WNLR: the Discussion column, shared by both lenses.
   const plan = useDeliveryPlan(store, host.flows, false);
   const planDoc = plan.doc;
-  const planTool = githubSourceOf(plan.source) !== null;
+  const github = githubSourceOf(plan.source);
+  // MPR-FR-ZCAM: the agent has the plan tools for a GitHub Project and for a Flow file.
+  const planTool = plan.source !== null && plan.source.kind !== "none";
   const state = store.snapshot();
   // SMP-FR-DUUU: the node selected on the canvas of the active lens.
   const tree = store.tree();
@@ -78,8 +80,9 @@ export function SpecMap({
   useEffect(() => reviewStore.retain(), [reviewStore]);
   // MPV-FR-SNCR: the Type mapping gives the kind chip of a new issue.
   const [settings, setSettings] = useState<DeliverySettings | null>(null);
+  const onGithub = github !== null;
   useEffect(() => {
-    if (!planTool) return;
+    if (!onGithub) return;
     let live = true;
     getDeliverySettings().then(
       (read) => {
@@ -90,8 +93,7 @@ export function SpecMap({
     return () => {
       live = false;
     };
-  }, [planTool]);
-  const github = githubSourceOf(plan.source);
+  }, [onGithub]);
   const repository = github ? `${github.repository.owner}/${github.repository.name}` : null;
   const planSession = plan.github;
   const planHost = useMemo<MapPlanHost>(() => {
@@ -126,7 +128,7 @@ export function SpecMap({
     () => ({ store: reviewStore, host: planHost }),
     [reviewStore, planHost],
   );
-  const discussion = <DiscussionPane store={store} selected={selected} planTool={planTool || plan.source?.kind === "file"} />;
+  const discussion = <DiscussionPane store={store} selected={selected} planTool={planTool} />;
 
   // SMP-FR-JVCU / SMP-FR-TKUS: the first render of a map session reads the
   // saved view, and asks for the default lens where none is saved.

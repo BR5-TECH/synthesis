@@ -7,7 +7,7 @@
 Protocol agent settings is where the author adds, verifies, and shapes the protocol agent backends that implementation runs can hand turns to: a remote A2A agent found by its URL, or an ACP agent reached over a WebSocket, over streamable HTTP, or through a container this application starts. It is a part of the Global settings **Agentic AI** section, below the CLI tabs (per `AII-ai-integrations.md`), because a backend is one more answer to "which agent does this work". The author sees what a backend can do before they depend on it: the Agent Card's skills, or the ACP agent's own description. They say which stage each backend serves, how code reaches it, and whether its permission requests come to them. Out of scope: binding a backend to a project's stage, which `SET-project-settings.md` owns; and what a running turn shows, which `RSG-run-steering.md` owns.
 
 ## Functional requirements
-1. **PAS-FR-QHEN** The Agentic AI section renders a **Protocol backends** part below the CLI tab strip. Its heading has an **Add backend** button, and one line under the heading says that a backend is bound to the Work or the Review stage of a project in Project settings → Implementation.
+1. **PAS-FR-QHEN** The Agentic AI section renders a **Protocol backends** part below the CLI tab strip. Its heading has an **Add backend** button, and one line under the heading says that a backend is bound to the Work or the Review stage of a project in Settings → Runs → Implementation.
 2. **PAS-FR-WTCV** The part reads "list protocol backends" when the section mounts. While the read is outstanding it renders one loading line, and a failed read renders one line that says the backends could not be read, with a **Try again** action.
 3. **PAS-FR-BNSI** With no backend, the part renders one empty-state line that says what to add: an A2A agent by its URL, or an ACP agent by its endpoint or its container image.
 4. **PAS-FR-FDPK** Each backend is one row: its name, a protocol chip (`A2A` or `ACP`), the transport for ACP (`WebSocket`, `HTTP`, or `Container`), a state chip, and one mark per stage that says whether the backend serves it. Rows are in the order the backend returns.
@@ -42,7 +42,7 @@ Protocol agent settings is where the author adds, verifies, and shapes the proto
 │                     │                                                      │
 │                     │  Protocol backends                    [ Add backend ]│
 │                     │  Bind one to the Work or Review stage of a project   │
-│                     │  in Project settings → Implementation.               │
+│                     │  in Settings → Runs → Implementation.               │
 │                     │  ┌───────────────────────────────────────────────┐   │
 │                     │  │ Gemini coder   ACP·WebSocket  Verified  W✓ R✓ │   │
 │                     │  │ Acme reviewer  A2A            Verified  W– R✓ │   │

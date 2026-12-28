@@ -26,6 +26,10 @@ import { loadAppPreferences, patchAppPreferences } from "../../state/appPreferen
 import { forgetRunsExcept } from "../../state/escalationDrafts";
 import {
   aheadOf,
+  positionOf as queuePositionOf,
+  queueOf,
+  reorderAnnouncement,
+  runQueueKey,
   coalesce,
   graduationErrorMessage,
   continueRefusalMessage,
@@ -649,6 +653,16 @@ export function GraduationRuns({
     [queue, capacity],
   );
 
+  /** GRU-FR-FLGH: where a queued run stands among the queued runs of its queue. */
+  const placeOf = useCallback(
+    (entry: GraduationRun) => {
+      const position = queue && queuePositionOf(queue, entry.id);
+      if (!queue || position === null) return null;
+      return { position, count: queueOf(queue, runQueueKey(entry)).length };
+    },
+    [queue],
+  );
+
   return (
     <div
       className="graduation"
@@ -695,6 +709,18 @@ export function GraduationRuns({
             enabled ? "The run may start." : "The run will not start on its own.",
             () => api.setGraduationAutoStart(entry.id, enabled),
           )
+        }
+        placeOf={placeOf}
+        onMove={(entry, from, to) =>
+          void act(reorderAnnouncement(entry, from, to), async () => {
+            try {
+              await api.reorderGraduationRun(entry.id, from, to);
+            } catch (reason) {
+              // GRU-FR-YDCK: the queue moved meanwhile, so it is read again.
+              if (String(reason).includes("queue_position_stale")) await reload();
+              throw reason;
+            }
+          })
         }
         onArchive={(entry, archived) =>
           void act(archived ? "Filed the run away." : "Restored the run.", () =>

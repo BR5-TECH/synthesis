@@ -121,7 +121,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("Project settings → Docker → Build context (SET-FR-KDRP, SET-FR-FPCX, SET-FR-HYTR)", () => {
+describe("Settings → Machines → Docker → Build context (SET-FR-KDRP, SET-FR-FPCX, SET-FR-HYTR)", () => {
   it("SET-FR-21, SET-FR-KDRP: the empty field shows the project-root placeholder", async () => {
     backend();
     render(<ProjectDockerImages contentRoot={ROOT} />);

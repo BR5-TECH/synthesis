@@ -30,7 +30,7 @@ import {
   type GraduationView,
 } from "../../state/graduationRail";
 import type { GraduationRun } from "../../types";
-import { RowActions } from "./rowActions";
+import { RowActions, type QueuePlace } from "./rowActions";
 
 export interface GraduationRailProps {
   /** Every run the project has made, before the view and the text narrow it. */
@@ -50,6 +50,9 @@ export interface GraduationRailProps {
   onPause: (run: GraduationRun) => void;
   onContinue: (run: GraduationRun) => void;
   onAutoStart: (run: GraduationRun, enabled: boolean) => void;
+  /** GRU-FR-FLGH: the place of a queued run, and its move to another one. */
+  placeOf: (run: GraduationRun) => QueuePlace | null;
+  onMove: (run: GraduationRun, from: number, to: number) => void;
   onArchive: (run: GraduationRun, archived: boolean) => void;
   /** GRT-FR-AMHS: open the restart confirmation for a discarded run. */
   onRestart: (run: GraduationRun) => void;
@@ -69,6 +72,8 @@ export function GraduationRail({
   onPause,
   onContinue,
   onAutoStart,
+  placeOf,
+  onMove,
   onArchive,
   onRestart,
 }: GraduationRailProps) {
@@ -128,6 +133,8 @@ export function GraduationRail({
               onPause={() => onPause(entry)}
               onContinue={() => onContinue(entry)}
               onAutoStart={(enabled) => onAutoStart(entry, enabled)}
+              place={placeOf(entry)}
+              onMove={(from, to) => onMove(entry, from, to)}
               onArchive={(archived) => onArchive(entry, archived)}
               onRestart={() => onRestart(entry)}
             />
@@ -147,6 +154,8 @@ interface RailRowProps {
   onPause: () => void;
   onContinue: () => void;
   onAutoStart: (enabled: boolean) => void;
+  place: QueuePlace | null;
+  onMove: (from: number, to: number) => void;
   onArchive: (archived: boolean) => void;
   onRestart: () => void;
 }
@@ -164,6 +173,8 @@ function RailRow({
   onPause,
   onContinue,
   onAutoStart,
+  place,
+  onMove,
   onArchive,
   onRestart,
 }: RailRowProps) {
@@ -224,6 +235,8 @@ function RailRow({
         onPause={onPause}
         onContinue={onContinue}
         onAutoStart={onAutoStart}
+        place={place}
+        onMove={(to) => place && onMove(place.position, to)}
         onArchive={onArchive}
         onRestart={onRestart}
       />

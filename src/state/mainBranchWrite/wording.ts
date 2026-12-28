@@ -28,6 +28,8 @@ export function writeSentence(write: MainBranchWriteKind, branch: string): strin
       return `You asked to start a direct run. The run commits to ${branch}.`;
     case "publish_proof":
       return `You asked to publish a proof of delivery. The page is committed to ${branch}.`;
+    case "restore_version":
+      return `You asked to restore a version of a file. The new commit goes to ${branch}.`;
   }
 }
 

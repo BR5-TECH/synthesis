@@ -294,28 +294,11 @@ fn with_titles(hub: &Hub, mut rows: Vec<Ended>) -> Vec<Ended> {
     rows
 }
 
-/// RNV-FR-FLDR: a new folder for a new project.
+/// RNV-FR-NFLD: a new folder for a new project, with its Git repository.
 fn make_folder(folder: &str, name: &str) -> Result<String, Value> {
-    let name = name.trim();
-    let plain = !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\', '\0']);
-    let folder = Path::new(folder);
-    if !plain || !folder.is_absolute() || !crate::fs::probe_is_dir(folder) {
-        return Err(refused("Enter a name for the folder.".to_string()));
-    }
-    // A project is the repository around its folder, so it would not be the new one.
-    if folder.ancestors().any(|above| crate::fs::probe_exists(&above.join(".git"))) {
-        return Err(refused("Choose a folder outside a Git repository.".to_string()));
-    }
-    let path = folder.join(name);
-    if crate::fs::probe_exists(&path) {
-        return Err(refused(format!(
-            "{} is there already. Open it, or use another name.",
-            path.display()
-        )));
-    }
-    crate::fs::make_folder(&path)
-        .map_err(|error| refused(format!("The folder was not made. {error}")))?;
-    Ok(path.to_string_lossy().into_owned())
+    crate::project::create::standalone(Path::new(folder), name)
+        .map(|path| path.to_string_lossy().into_owned())
+        .map_err(refused)
 }
 
 /// RNV-FR-FLDR: the folders in one folder of the host. An empty path is the home

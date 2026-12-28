@@ -81,7 +81,7 @@ Add a machine   [Amazon]   [A computer that you have…] [Hetzner…] [AWS…]
 Add a machine  ·  Hetzner
 API token  [••••••••••••••••••••••]   [Open the Hetzner console]
 ┌──────────────────────────────────────────────────────────┐
-│ cx43 · 8 processors · 16 GB · Falkenstein                │
+│ cx33 · 4 processors · 8 GB · Falkenstein                 │
 │ EUR 0.0120/h for each VM, at most 2 VMs                  │
 │ Ends when the pull request is merged, after 30 min with  │
 │ no turn, and after 8 h at most                           │

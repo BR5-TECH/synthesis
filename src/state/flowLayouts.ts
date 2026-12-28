@@ -93,11 +93,7 @@ export class FlowLayoutStore {
    * in the log.
    */
   save(scope: string, layout: StoredLayout): Promise<void> {
-    const record = this.scopes.get(scope) ?? { layout: null, saved: false };
-    record.layout = layout;
-    record.saved = true;
-    this.scopes.set(scope, record);
-    this.notify();
+    this.keep(scope, layout);
     return call(() => api.saveDeliveryLayout(scope, layout)).catch((e) => {
       logWarn(["frontend"], "delivery layout not saved", {
         scope_kind: scope.split(":")[0] ?? "",
@@ -105,6 +101,15 @@ export class FlowLayoutStore {
         code: errorLogCode(e),
       });
     });
+  }
+
+  /** Show `layout` for `scope` in this session, with no store of it. */
+  protected keep(scope: string, layout: StoredLayout): void {
+    const record = this.scopes.get(scope) ?? { layout: null, saved: false };
+    record.layout = layout;
+    record.saved = true;
+    this.scopes.set(scope, record);
+    this.notify();
   }
 
   /** MDL-FR-QAJN: store the empty layout, so the plan is laid out again. */

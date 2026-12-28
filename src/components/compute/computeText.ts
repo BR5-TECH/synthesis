@@ -147,7 +147,7 @@ export function ownMachineReason(
   if (pool.devcontainer)
     return `This project runs its agents in a dev container, which cannot run on another machine. So its runs stay ${host ? `on ${host}` : "on this machine"}.`;
   if (pool.codexLoginFolder)
-    return "Codex in login folder mode cannot run on another machine. Change it to an access token in Global settings, in the Agentic AI section.";
+    return "Codex in login folder mode cannot run on another machine. Change it to an access token in Settings → AI providers → Agentic AI.";
   return null;
 }
 

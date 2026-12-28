@@ -73,7 +73,7 @@ const statusLine = () => screen.getByRole("status");
 beforeEach(() => invokeMock.mockReset());
 afterEach(cleanup);
 
-describe("Global settings → Docker (GLS-FR-29..GLS-FR-31)", () => {
+describe("Settings → Machines → Docker (GLS-FR-29..GLS-FR-31)", () => {
   it("GLS-FR-03, GLS-FR-29: a machine that has configured nothing reads Bollard, automatic, unverified", async () => {
     backend({});
     render(<DockerSettings />);

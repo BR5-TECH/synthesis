@@ -51,20 +51,20 @@ pub fn exchange_detail(code: &str, message: Option<&str>) -> String {
 pub fn protocol_launch_detail(failure: &ProtocolLaunchFailure) -> String {
     let code = failure.code.as_str();
     let cause = if code.starts_with(crate::tls::ERR_TLS_UNTRUSTED) {
-        "The protocol agent has a certificate that this machine does not trust. Trust the certificate in Global settings, in the Protocol backends part of the Agentic AI section, or correct the backend's address."
+        "The protocol agent has a certificate that this machine does not trust. Trust the certificate in Settings → AI providers → Agentic AI → Protocol backends, or correct the backend's address."
     } else {
         match code {
             "unreachable" | "timed_out" => {
-                "The protocol agent could not be reached. Start the agent, or correct the backend's address in Global settings, in the Protocol backends part of the Agentic AI section."
+                "The protocol agent could not be reached. Start the agent, or correct the backend's address in Settings → AI providers → Agentic AI → Protocol backends."
             }
             "rejected" => {
-                "The protocol agent refused the credential. Replace the backend's token in Global settings, in the Protocol backends part of the Agentic AI section."
+                "The protocol agent refused the credential. Replace the backend's token in Settings → AI providers → Agentic AI → Protocol backends."
             }
             "protocol_version_unsupported" => {
                 "The protocol agent speaks an unsupported protocol version. Update the agent, or choose another backend for this stage."
             }
             "image_unavailable" => {
-                "The container image of the protocol agent cannot start. Correct the image of the backend in Global settings, in the Protocol backends part of the Agentic AI section."
+                "The container image of the protocol agent cannot start. Correct the image of the backend in Settings → AI providers → Agentic AI → Protocol backends."
             }
             "protocol_error" => {
                 "The protocol agent sent a message that does not follow the protocol. Check the agent, or choose another backend for this stage."
@@ -76,7 +76,7 @@ pub fn protocol_launch_detail(failure: &ProtocolLaunchFailure) -> String {
                 "The project has no GitHub remote named origin for the exchange branch (exchange_no_remote). Add the remote, or choose a backend that does not use the git branch exchange."
             }
             crate::git_exchange::ERR_NO_TOKEN => {
-                "No GitHub token resolves for the host of the project's origin remote (exchange_no_token). Select a token for the project in Project settings."
+                "No GitHub token resolves for the host of the project's origin remote (exchange_no_token). Select a token for the project in Settings → Project basics → Project."
             }
             crate::git_exchange::ERR_PUSH_REJECTED => {
                 "The project remote refused the push of the exchange branch (exchange_push_rejected). Check that the GitHub token of the project can write to the repository."
@@ -91,7 +91,7 @@ pub fn protocol_launch_detail(failure: &ProtocolLaunchFailure) -> String {
                 "The protocol agent refused the task with an error. Check the agent, or choose another backend for this stage."
             }
             _ => {
-                "The protocol agent backend cannot be used. Verify the backend in Global settings, in the Protocol backends part of the Agentic AI section."
+                "The protocol agent backend cannot be used. Verify the backend in Settings → AI providers → Agentic AI → Protocol backends."
             }
         }
     };

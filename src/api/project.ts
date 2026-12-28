@@ -13,8 +13,6 @@ import type {
   BrowseResult,
   CreateMode,
   FontFamily,
-  InstalledAdapter,
-  InstalledPlugin,
   LayoutPreferences,
   WorkspaceState,
   ProjectHandle,
@@ -26,8 +24,9 @@ import type {
 export const openProjectAtPath = (path: string) =>
   invoke<ProjectHandle>("open_project_at_path", { path });
 
-export const openProjectFromGitUrl = (url: string) =>
-  invoke<ProjectHandle>("open_project_from_git_url", { url });
+/** PST-FR-XTVE: clones into a new folder of `folder`, then opens the clone. */
+export const openProjectFromGitUrl = (url: string, folder: string) =>
+  invoke<ProjectHandle>("open_project_from_git_url", { url, folder });
 
 // SNV-FR-25 / PST-FR-14 / ASC-FR-14: drop the open project's in-memory state and
 // stop its watcher. Invoked by the frontend *after* pending Editor changes have
@@ -109,21 +108,6 @@ export const saveAppPreferences = (preferences: AppPreferences) =>
  */
 export const listSystemFonts = () =>
   invoke<FontFamily[]>("list_system_fonts");
-
-export const listInstalledPlugins = () =>
-  invoke<InstalledPlugin[]>("list_installed_plugins");
-
-export const installPlugin = (source: string) =>
-  invoke<InstalledPlugin>("install_plugin", { source });
-
-export const uninstallPlugin = (id: string) =>
-  invoke<void>("uninstall_plugin", { id });
-
-export const listAgentAdapters = () =>
-  invoke<InstalledAdapter[]>("list_agent_adapters");
-
-export const installAdapter = (source: string) =>
-  invoke<InstalledAdapter>("install_adapter", { source });
 
 // --- Layout preferences (layout.rs) ---------------------------------------
 

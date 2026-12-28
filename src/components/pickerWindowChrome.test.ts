@@ -27,7 +27,7 @@ const handlers = new Set<() => void>();
 const unlistenMock = vi.fn();
 const setSizeMock = vi.fn(async (_s: unknown) => {});
 const isFullscreenMock = vi.fn(async () => false);
-const innerSizeMock = vi.fn(async (): Promise<Size> => ({ width: 800, height: 600 }));
+const innerSizeMock = vi.fn(async (): Promise<Size> => ({ width: 800, height: 660 }));
 const scaleFactorMock = vi.fn(async (): Promise<number> => 1);
 let onResizedImpl: (cb: () => void) => Promise<() => void>;
 let hasInnerSize = true;
@@ -134,7 +134,7 @@ beforeEach(() => {
   isFullscreenMock.mockReset();
   isFullscreenMock.mockResolvedValue(false);
   innerSizeMock.mockReset();
-  physical(800, 600);
+  physical(800, 660);
   scaleFactorMock.mockReset();
   scaleFactorMock.mockResolvedValue(1);
   onResizedImpl = defaultOnResized;
@@ -177,7 +177,7 @@ describe("keepPickerWindowSize", () => {
   it("PPK-FR-TBNQ: the fixed size is compared in logical pixels", async () => {
     await start();
     scaleFactorMock.mockResolvedValue(2);
-    physical(1600, 1200);
+    physical(1600, 1320);
     fire();
     await vi.waitFor(() => expect(scaleFactorMock).toHaveBeenCalledTimes(1));
     await flush();
@@ -189,12 +189,12 @@ describe("keepPickerWindowSize", () => {
   });
 
   it.each([
-    [799, 600, false],
-    [801, 600, false],
-    [800, 599, false],
-    [801, 601, false],
-    [798, 600, true],
-    [802, 600, true],
+    [799, 660, false],
+    [801, 660, false],
+    [800, 659, false],
+    [801, 661, false],
+    [798, 660, true],
+    [802, 660, true],
     [800, 598, true],
     [800, 602, true],
   ])("PPK-FR-TBNQ: logical %dx%d is corrected: %s", async (w, h, corrected) => {
@@ -254,7 +254,7 @@ describe("keepPickerWindowSize", () => {
     };
     await resizeTo(1024, 768, 1);
     await resizeTo(1024, 768, 2);
-    await resizeTo(800, 600, 3);
+    await resizeTo(800, 660, 3);
     await resizeTo(1024, 768, 4);
     expect(correctionsLogged()).toEqual([1, 2, 1]);
 
@@ -264,7 +264,7 @@ describe("keepPickerWindowSize", () => {
     await resizeTo(1024, 768, 7);
     expect(log.warn).toHaveBeenCalledTimes(1);
 
-    await resizeTo(800, 600, 8);
+    await resizeTo(800, 660, 8);
     for (let i = 9; i <= 12; i += 1) await resizeTo(1024, 768, i);
     expect(log.warn).toHaveBeenCalledTimes(2);
   });
@@ -300,7 +300,7 @@ describe("keepPickerWindowSize", () => {
     fire();
     fire();
     fire();
-    first.resolve({ width: 800, height: 600 });
+    first.resolve({ width: 800, height: 660 });
     await vi.waitFor(() => expect(scaleFactorMock).toHaveBeenCalledTimes(2));
     await flush();
     expect(innerSizeMock).toHaveBeenCalledTimes(2);

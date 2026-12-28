@@ -316,13 +316,13 @@ fn the_changes_give_chips_and_planned_nodes() {
     assert_eq!((counts.groups, counts.capabilities, counts.chips), (3, 6, 6));
 }
 
-// OSI contract surface: the load answers `{ source: "demo" }` or
+// OSI contract surface: the load answers `{ source: "none" }` or
 // `{ source: "openspec", index }`, camelCase on the wire.
 #[test]
 fn the_load_answers_its_source() {
     assert_eq!(
-        serde_json::to_value(SpecificationMapLoad::Demo).unwrap(),
-        json!({ "source": "demo" })
+        serde_json::to_value(SpecificationMapLoad::None).unwrap(),
+        json!({ "source": "none" })
     );
     let index = build_index(&[], None, &[]);
     assert_eq!(

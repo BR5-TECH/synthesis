@@ -1,7 +1,8 @@
 import type { AttachmentInput } from "../types";
 import type { FlushResult } from "./editSessions";
 import { EditSessionStore } from "./editSessions";
-import { taskDocKey, taskTransport } from "./documentTransport";
+import { onTaskPromptChanged } from "../events";
+import { parseTaskDocKey, taskDocKey, taskTransport } from "./documentTransport";
 import { rekeyDocumentScroll } from "./tabScroll";
 
 /**
@@ -127,6 +128,19 @@ export class TaskSessionStore {
     // means a consumer subscribes to one store rather than remembering to
     // subscribe to two.
     this.docs.subscribe(() => this.notify());
+  }
+
+  /**
+   * NAW-FR-RZHC: follow the files of the tasks. A join of the `synthesis` branch and an
+   * answer about a conflict write into them, also while their tab is open.
+   */
+  watchFiles(): () => void {
+    const pending = onTaskPromptChanged(({ taskId }) => {
+      for (const key of this.docs.allIds()) {
+        if (parseTaskDocKey(key).taskId === taskId) void this.docs.takeFile(key);
+      }
+    });
+    return () => void pending.then((stop) => stop()).catch(() => undefined);
   }
 
   subscribe = (listener: () => void): (() => void) => {

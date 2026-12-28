@@ -263,7 +263,7 @@ describe("ConflictPanel", () => {
     await waitFor(() => expect(decided()).toHaveLength(1));
     expect(calls.filter((c) => /task/.test(c.cmd)).map((c) => c.args)).toEqual([
       { name: "Refunds, part 2", folder: "Pay/In", followsRunId: undefined },
-      { id: "new", path: "Refunds, part 2.md", body: "A\nB\n" },
+      { id: "new", path: "Refunds, part 2.md", body: "A\nB\n", base: null },
     ]);
     expect(decided()[0]).toMatchObject([{ use: "in_use" }]);
   });

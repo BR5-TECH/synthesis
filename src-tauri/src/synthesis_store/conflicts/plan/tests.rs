@@ -324,10 +324,7 @@ fn random_edits_of_two_people_join_and_can_be_decided() {
             disputed += 1;
             let key = &clash.piece.key;
             let is_presence = clash.piece.kind == PieceKind::Presence;
-            assert_eq!(
-                &clash.here,
-                &if is_presence { clash.here.clone() } else { get(&here, key) }
-            );
+            assert!(super::super::disk::same(clash.here.as_ref(), get(&here, key).as_ref()));
             if is_presence && clash.here.is_none() {
                 let below = |text: &str| -> BTreeSet<String> {
                     let whole = get(text, key).unwrap();

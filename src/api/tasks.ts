@@ -534,8 +534,10 @@ export const loadTaskFileContents = (id: string, path: string) =>
   invoke<TaskContents>("load_task_file_contents", { id, path });
 
 /** NAW-FR-13: write a task file; returns the checksum of the bytes written. */
-export const saveTaskFileContents = (id: string, path: string, body: string) =>
-  invoke<SaveResult>("save_task_file_contents", { id, path, body });
+/** DRS-FR-VWNK: `base` is the text that `body` comes from. The save keeps what something
+ * else wrote into the file since then, and says so with `joined`. */
+export const saveTaskFileContents = (id: string, path: string, body: string, base: string | null = null) =>
+  invoke<SaveResult>("save_task_file_contents", { id, path, body, base });
 
 /**
  * NAW-FR-40 / DHS-FR-10: the task's version history — every settled version

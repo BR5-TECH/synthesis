@@ -429,6 +429,7 @@ export class EditSessionStore {
     this.cancelWrite(artifactId);
     s.heldWrite = false;
     s.buffer = body;
+    s.base = body;
     s.baseline = checksum;
     s.pending = null;
     s.dirty = false;
@@ -623,6 +624,25 @@ export class EditSessionStore {
   }
 
   /**
+   * NAW-FR-RZHC: something else than this tab wrote the document. A record with no edit
+   * takes the file. One with an edit keeps its buffer, and its next write joins both.
+   */
+  async takeFile(artifactId: string, isOther = false): Promise<void> {
+    const s = this.sessions.get(artifactId);
+    const isFree = () => s !== undefined && this.sessions.get(artifactId) === s && !s.dirty && !s.quiesced && !s.pendingLoad;
+    if (!s || neverRead(s) || !isFree()) return;
+    const { buffer } = s;
+    try {
+      const { body, checksum } = await this.transport.load(artifactId);
+      if (!isFree() || s.buffer !== buffer || (checksum === s.baseline && !isOther)) return;
+      if (body === buffer) s.baseline = checksum;
+      else this.adoptLoad(artifactId, body, checksum);
+    } catch {
+      // A file that is gone is the tab strip's to handle.
+    }
+  }
+
+  /**
    * Move a record to a new id, keeping its buffer, dirty flag, mode and history.
    *
    * A task file renamed within its task is the same document under a new name
@@ -799,7 +819,8 @@ export class EditSessionStore {
       // save so the commit below can tell whether the bytes it wrote are still
       // the bytes this record holds.
       const seed = s.seedToken;
-      const res = await this.transport.save(artifactId, s.buffer);
+      const sent = s.buffer;
+      const res = await this.transport.save(artifactId, sent, s.base);
       // A load committed while the save was outstanding — a proposal accepted
       // against this file (DCR-FR-12), or "Load from filesystem" — so the write
       // is the older story. Its checksum describes bytes the record no longer
@@ -810,12 +831,19 @@ export class EditSessionStore {
       // EXC-FR-HKKG/EXC-FR-NMXQ: the written checksum is the new baseline, so the
       // watcher's echo of our own write raises no modal.
       s.baseline = res.checksum;
+      s.base = sent;
       s.pending = null;
       s.dirty = false;
       s.conflict = false;
       s.error = null;
       s.heldWrite = false;
       this.notify();
+      if (res.joined) {
+        // DRS-FR-VWNK: the file has more than the buffer. Where the author types on,
+        // the buffer stays, and the next write joins again.
+        if (s.buffer !== sent) this.noteEdit(artifactId);
+        else await this.takeFile(artifactId, true);
+      }
       return { ok: true };
     } catch (e) {
       // EDT-FR-71: the buffer, the history, and the dirty indicator are left

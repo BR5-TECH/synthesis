@@ -17,8 +17,12 @@ import { parseStreamDocKey } from "./streamDocKey";
 export interface DocumentTransport {
   /** Read a document's current bytes and the checksum of them. */
   load(id: string): Promise<{ body: string; checksum: string }>;
-  /** Overwrite a document; returns the checksum of the bytes written. */
-  save(id: string, body: string): Promise<{ checksum: string }>;
+  /**
+   * Overwrite a document; returns the checksum of the bytes written. `base` is the
+   * text that the body comes from. With `joined`, the file holds the body and a change
+   * that something else made since then (DRS-FR-VWNK).
+   */
+  save(id: string, body: string, base?: string | null): Promise<{ checksum: string; joined?: boolean }>;
   /**
    * Whether `"artifact changed externally"` describes documents in this store.
    *
@@ -101,9 +105,9 @@ export const taskTransport: DocumentTransport = {
     const { taskId, path } = parseTaskDocKey(key);
     return api.loadTaskFileContents(taskId, path);
   },
-  save: (key, body) => {
+  save: (key, body, base) => {
     const { taskId, path } = parseTaskDocKey(key);
-    return api.saveTaskFileContents(taskId, path, body);
+    return api.saveTaskFileContents(taskId, path, body, base);
   },
   watchesExternalChanges: false,
   writesSynthesis: true,

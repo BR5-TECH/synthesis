@@ -811,6 +811,8 @@ pub fn commit_pass(
     shares: &Shares,
     book: &Book,
 ) -> Result<super::shares::Pass, String> {
+    // No answer and no save writes between the look at the files and the commit.
+    let _sequence = crate::git::write_guard::off_main::in_sequence();
     // A list that cannot be read stops the share: the version of the remote could be lost.
     let waits = || match book.is_there() {
         true => book.read().map(|mut ledger| ledger.unshared().next().is_some()),
@@ -819,7 +821,6 @@ pub fn commit_pass(
     // A task whose conflict cannot give way stays here, and stops no other work.
     let mut stuck = BTreeSet::new();
     if shares.any_task() && waits()? {
-        let _sequence = crate::git::write_guard::off_main::in_sequence();
         let disk = Disk { repo, root: book.reach(repo.workdir().ok_or("no worktree")?)? };
         book.change(|ledger| {
             ledger.conflicts.retain(|c| c.shared || !c.is_open() || !disk.is_gone(c));

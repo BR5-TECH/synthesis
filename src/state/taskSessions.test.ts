@@ -82,6 +82,7 @@ describe("task document keys (documentTransport)", () => {
       id: "d1",
       path: "ui/NAW.md",
       body: "body",
+      base: null,
     });
   });
 
@@ -118,6 +119,7 @@ describe("EditSessionStore over a non-watching transport", () => {
       id: "d1",
       path: "spec.md",
       body: "written",
+      base: null,
     });
   });
 });
@@ -277,6 +279,7 @@ describe("TaskSessionStore", () => {
       id: "d1",
       path: "a.md",
       body: "",
+      base: "had content",
     });
   });
 
@@ -555,5 +558,83 @@ describe("the find surface of a task (NAW-FR-57, NAW-FR-59, NAW-FR-LUYC)", () =>
     store.setFindSurface("d2", "edit");
     store.clear();
     expect(store.searchTarget("d2")).toBeNull();
+  });
+});
+
+describe("NAW-FR-RZHC, DRS-FR-VWNK: something else writes a task while its tab is open", () => {
+  /** The file of the backend, which joins a save as the real one does for these texts. */
+  let file: string;
+  let tell: (event: { payload: unknown }) => void = () => undefined;
+  const saves: unknown[] = [];
+  const opened = async () => {
+    const store = new TaskSessionStore();
+    const key = store.key("d1", "a.md");
+    await store.docs.reload(key);
+    return { store, key, buffer: () => store.docs.get(key)?.buffer };
+  };
+  beforeEach(() => {
+    file = "A\n\nB\n";
+    saves.length = 0;
+    listenMock.mockImplementation((async (name: string, handler: typeof tell) => {
+      if (name === "task-prompt-changed") tell = handler;
+      return () => undefined;
+    }) as never);
+    invokeMock.mockImplementation(async (cmd: string, args: { body: string; base: string | null }) => {
+      if (cmd === "load_task_file_contents") return { body: file, checksum: file };
+      if (cmd !== "save_task_file_contents") return undefined;
+      saves.push({ body: args.body, base: args.base });
+      const isJoined = args.base !== file && args.body !== file;
+      file = isJoined ? args.body.replace("B\n", "B of Anna\n") : args.body;
+      return { checksum: file, ...(isJoined ? { joined: true } : {}) };
+    });
+  });
+
+  it("a tab with no unsaved edit shows the new text, and the echo of an own write changes nothing", async () => {
+    const { store, key, buffer } = await opened();
+    const stop = store.watchFiles();
+    const seed = store.docs.get(key)?.seedToken;
+    tell({ payload: { taskId: "d1", promptActivityAt: "1" } });
+    await vi.waitFor(() => expect(invokeMock.mock.calls.filter(([cmd]) => cmd === "load_task_file_contents")).toHaveLength(2));
+    expect(store.docs.get(key)?.seedToken).toBe(seed);
+    file = "A\n\nB of Anna\n";
+    tell({ payload: { taskId: "d2", promptActivityAt: "2" } });
+    tell({ payload: { taskId: "d1", promptActivityAt: "2" } });
+    await vi.waitFor(() => expect(buffer()).toBe(file));
+    stop();
+  });
+
+  it("a tab with an unsaved edit keeps it, and its write brings both texts", async () => {
+    const { store, key, buffer } = await opened();
+    const stop = store.watchFiles();
+    edit(store, "d1", "a.md", "Mine\n\nB\n");
+    file = "A\n\nB of Anna\n";
+    tell({ payload: { taskId: "d1", promptActivityAt: "2" } });
+    await Promise.resolve();
+    expect(buffer()).toBe("Mine\n\nB\n");
+    expect(await store.docs.flush(key)).toEqual({ ok: true });
+    expect(saves).toEqual([{ body: "Mine\n\nB\n", base: "A\n\nB\n" }]);
+    expect([file, buffer()]).toEqual(["Mine\n\nB of Anna\n", "Mine\n\nB of Anna\n"]);
+    // The next write comes from the joined text.
+    edit(store, "d1", "a.md", "Mine 2\n\nB of Anna\n");
+    await store.docs.flush(key);
+    expect(saves[1]).toEqual({ body: "Mine 2\n\nB of Anna\n", base: "Mine\n\nB of Anna\n" });
+    stop();
+  });
+
+  it("an edit that comes while the joined text is read is not lost", async () => {
+    const { store, key, buffer } = await opened();
+    edit(store, "d1", "a.md", "Mine\n\nB\n");
+    file = "A\n\nB of Anna\n";
+    const usual = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (cmd: string, args: never) => {
+      if (cmd === "load_task_file_contents") edit(store, "d1", "a.md", "Mine, more\n\nB\n");
+      return usual(cmd, args);
+    });
+    await store.docs.flush(key);
+    expect(buffer()).toBe("Mine, more\n\nB\n");
+    invokeMock.mockImplementation(usual);
+    await store.docs.flush(key);
+    expect(saves[1]).toEqual({ body: "Mine, more\n\nB\n", base: "Mine\n\nB\n" });
+    expect(buffer()).toBe("Mine, more\n\nB of Anna\n");
   });
 });

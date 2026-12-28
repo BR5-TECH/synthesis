@@ -113,3 +113,62 @@ pub fn join_plan(desk: &Desk, base: &str, body: &str, there: &str) -> Saved {
         Err(_) => Saved { text: body.to_string(), conflicts: 0 },
     }
 }
+
+/// DRS-FR-VWNK: the text of a task that something else than its tab changed since `base`: a
+/// join, or an answer. The text of the author stays where both changed one passage, and
+/// the version of another person waits then (CFR-FR-GNVQ).
+pub fn join_task(desk: &Desk, id: &str, base: &str, body: &str, there: &str) -> Saved {
+    let joined = super::text::join(base, there, body);
+    if joined.passages.is_empty() {
+        return Saved { text: joined.text, conflicts: 0 };
+    }
+    let head = desk.repo.head().and_then(|head| head.peel_to_commit());
+    let side = head
+        .as_ref()
+        .ok()
+        .and_then(|head| head.tree().ok())
+        .and_then(|tree| tree::Side::of(Some(&tree)).ok()?.tasks.remove(id));
+    let (Ok(head), Some(side)) = (head, side) else {
+        return Saved { text: joined.text, conflicts: 0 };
+    };
+    let unit = super::task::unit(&desk.repo, id, Some(&side));
+    let whole = Piece::new(PieceKind::Text, &[super::task::TEXT_KEY]);
+    let theirs = version(&desk.repo, Line { tip: head.id(), common: None }, &unit, &whole, None);
+    if theirs.you {
+        // An answer of this person, or an edit of an agent that this person accepted.
+        return Saved { text: joined.text, conflicts: 0 };
+    }
+    let conflicts = joined.passages.len();
+    let text = |text: String| Some(Value::from(text));
+    let kept = desk.book.change(|ledger| {
+        for passage in joined.passages {
+            let place = super::pieces::Place { text: joined.text.clone(), span: passage.place };
+            ledger.arrive(Conflict {
+                id: new_note_id(),
+                unit: unit.clone(),
+                piece: Piece { passage: Some(place), ..whole.clone() },
+                before: text(passage.before),
+                in_use: Version {
+                    value: text(passage.there),
+                    by: name_of_me(desk),
+                    you: true,
+                    at: now_rfc3339(),
+                    commit: None,
+                },
+                waiting: Version { value: text(passage.here), ..theirs.clone() },
+                shared: false,
+                settling: false,
+                held: false,
+                suggestion: None,
+                decision: None,
+            });
+        }
+        Ok(())
+    });
+    Saved { text: joined.text, conflicts: kept.map_or(0, |()| conflicts) }
+}
+
+fn name_of_me(desk: &Desk) -> String {
+    let name = desk.repo.signature().ok().and_then(|s| s.name().ok().map(str::to_string));
+    name.unwrap_or_default()
+}

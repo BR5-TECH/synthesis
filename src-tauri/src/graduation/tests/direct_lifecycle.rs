@@ -221,9 +221,16 @@ fn a_status_change_shares_the_task_and_a_save_does_not() {
     let (app, id) = (fx.app.clone(), task.clone());
     tauri::async_runtime::block_on(async move {
         let text = "typed\n".to_string();
-        tasks::save_task_file_contents(id.clone(), file, text, app.clone(), Default::default())
-            .await
-            .expect("saved");
+        tasks::save_task_file_contents(
+            id.clone(),
+            file,
+            text,
+            None,
+            app.clone(),
+            Default::default(),
+        )
+        .await
+        .expect("saved");
         tasks::rename_task(id, "renamed".into(), app.clone(), Default::default())
             .await
             .expect("renamed");

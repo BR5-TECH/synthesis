@@ -32,6 +32,8 @@ export interface EditSession {
   buffer: string;
   /** EXC-FR-WCOM: the divergence baseline. */
   baseline: string | null;
+  /** The last text that the buffer and the file had in common (DRS-FR-VWNK). */
+  base: string | null;
   /** Checksum carried by an unresolved external change, adopted on resolve. */
   pending: string | null;
   dirty: boolean;

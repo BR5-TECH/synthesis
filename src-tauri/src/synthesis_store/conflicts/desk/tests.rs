@@ -688,7 +688,7 @@ fn a_deletion_is_about_the_text_that_the_author_saw() {
     let old = two.desk().list().unwrap().conflicts.remove(0);
     two.colleague_again("again", &borrowed(&third));
     let (outcome, _) = two.desk().decide(vec![answer(&old, Use::Waiting, None)]).unwrap();
-    assert_eq!(outcome.renewed, [old.id.clone()]);
+    assert_eq!(outcome.renewed, std::slice::from_ref(&old.id));
     let now = two.desk().list().unwrap().conflicts.remove(0);
     let (outcome, written) = two.desk().decide(vec![answer(&now, Use::Waiting, None)]).unwrap();
     assert_eq!(outcome.renewed, [] as [String; 0]);
@@ -941,4 +941,52 @@ fn a_moved_task_comes_back_in_its_new_folder() {
     assert_eq!((two.there(&base[1].0), two.there(&new)), (None, None));
     two.send(two.desk().undo(&conflict.id).unwrap().1);
     assert_eq!((two.there(&base[1].0), two.there(&new).as_deref()), (None, Some("# T\n\nA2\n")));
+}
+
+// DRS-FR-VWNK, CFR-FR-GNVQ: a join wrote the task while its tab was open. The save from the
+// tab keeps the change of the colleague. Where both changed one passage, the text of the
+// author stays, and the other one waits.
+#[test]
+fn a_save_from_an_open_tab_keeps_what_the_join_wrote() {
+    let text = |a: &str, b: &str| format!("# T\n\n{a}\n\nM\n\n{b}\n");
+    let task = |text: &str| task_files("Refunds", "active", text);
+    let (base, theirs) = (task(&text("A", "B")), task(&text("A", "B1")));
+    let mine = text("Mine", "B");
+    let two = Two::new(&borrowed(&base), &borrowed(&theirs), &borrowed(&task(&mine)));
+    commit_shared(&repo::open_store(&two.dir).unwrap(), &Shares::default()).unwrap();
+    two.push();
+    let there = two.here(&base[1].0).unwrap();
+    assert_eq!(there, text("Mine", "B1"));
+    let desk = two.desk();
+    let more = text("Mine, and more", "B");
+    let saved = super::super::saved::join_task(&desk, ID, &mine, &more, &there);
+    assert_eq!((saved.text, saved.conflicts), (text("Mine, and more", "B1"), 0));
+
+    let same = text("Mine", "B2");
+    let saved = super::super::saved::join_task(&desk, ID, &mine, &same, &there);
+    assert_eq!((saved.text.as_str(), saved.conflicts), (same.as_str(), 1));
+    write_in(&two.dir, &base[1].0, &saved.text);
+    assert_eq!(two.values(), [(Some(json!("B2\n")), Some(json!("B1\n")))]);
+    let conflict = two.desk().list().unwrap().conflicts.remove(0);
+    assert_eq!((conflict.shared, conflict.waiting.by.as_str()), (false, "Colleague"));
+}
+
+// CFR-FR-SEBT: an answer is in a commit before it returns. What the author types after it
+// stays here.
+#[test]
+fn an_edit_after_an_answer_is_not_shared_with_it() {
+    let base = task_files("Refunds", "active", "# T\n\nA\n");
+    let theirs = task_files("Partial refunds", "active", "# T\n\nA\n");
+    let mine = task_files("Refunds in parts", "active", "# T\n\nA\n");
+    let two = Two::shared(&borrowed(&base), &borrowed(&theirs), &borrowed(&mine));
+    let conflict = two.desk().list().unwrap().conflicts.remove(0);
+    let desk = two.desk();
+    desk.decide(vec![answer(&conflict, Use::Waiting, None)]).unwrap();
+    let text = format!("{TASK}/files/Refunds in parts.md");
+    let text = if two.here(&text).is_some() { text } else { base[1].0.clone() };
+    write_in(&two.dir, &text, "# T\n\nNot ready\n");
+    commit_shared(&repo::open_store(&two.dir).unwrap(), &Shares::default()).unwrap();
+    two.push();
+    assert!(two.there(&base[0].0).unwrap().contains("Refunds in parts"));
+    assert_eq!(two.there(&text).as_deref(), Some("# T\n\nA\n"));
 }

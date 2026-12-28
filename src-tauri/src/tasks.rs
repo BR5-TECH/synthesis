@@ -570,7 +570,7 @@ fn save_task_file_impl_locked(
     // PST-FR-DQZT: a save is no task event, so nothing is committed here.
     // The next task event of this task, or the author, commits it.
     touch_at(root, &dir, id);
-    Ok(TaskSaveResult { checksum: fs::sha256_bytes(normalised.as_bytes()) })
+    Ok(TaskSaveResult { checksum: fs::sha256_bytes(normalised.as_bytes()), joined: false })
 }
 
 /// [`save_task_file_impl`] for the acceptance transaction, which has already
@@ -601,7 +601,7 @@ fn save_prompt_at_locked(
     // PST-FR-DQZT: a save is no task event, so nothing is committed here.
     // The next task event of this task, or the author, commits it.
     touch_at(root, dir, id);
-    Ok(TaskSaveResult { checksum: fs::sha256_bytes(normalised.as_bytes()) })
+    Ok(TaskSaveResult { checksum: fs::sha256_bytes(normalised.as_bytes()), joined: false })
 }
 
 /// The line-ending convention a task write applies (DRS-FR-12), for a caller

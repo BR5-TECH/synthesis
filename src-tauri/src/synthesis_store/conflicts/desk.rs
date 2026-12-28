@@ -142,71 +142,95 @@ impl Desk {
     pub fn decide(&self, decisions: Vec<Decision>) -> Result<(Outcome, Written), String> {
         let _sequence = crate::git::write_guard::off_main::in_sequence();
         let disk = self.disk()?;
-        self.book.change(|ledger| {
-            let (mut outcome, mut written) = (Outcome::default(), Written::default());
-            // Before the first answer changes a file.
-            let asked = |c: &&Conflict| decisions.iter().any(|decision| decision.id == c.id);
-            let held: BTreeSet<String> = ledger
-                .conflicts
-                .iter()
-                .filter(asked)
-                .filter(|conflict| is_held(&disk, conflict))
-                .filter_map(|conflict| conflict.unit.id.clone())
-                .collect();
-            for decision in decisions {
-                let id = decision.id.clone();
-                let conflict = ledger.find(&id).filter(|c| c.is_open() && c.is_in(&self.offset));
-                let result = match conflict {
-                    Some(conflict) => {
-                        let is_held = conflict.unit.id.as_ref().is_some_and(|id| held.contains(id));
-                        decide_one(&disk, conflict, decision, is_held)
+        self.book
+            .change(|ledger| {
+                let (mut outcome, mut written) = (Outcome::default(), Written::default());
+                // Before the first answer changes a file.
+                let asked = |c: &&Conflict| decisions.iter().any(|decision| decision.id == c.id);
+                let held: BTreeSet<String> = ledger
+                    .conflicts
+                    .iter()
+                    .filter(asked)
+                    .filter(|conflict| is_held(&disk, conflict))
+                    .filter_map(|conflict| conflict.unit.id.clone())
+                    .collect();
+                for decision in decisions {
+                    let id = decision.id.clone();
+                    let conflict =
+                        ledger.find(&id).filter(|c| c.is_open() && c.is_in(&self.offset));
+                    let result = match conflict {
+                        Some(conflict) => {
+                            let is_held =
+                                conflict.unit.id.as_ref().is_some_and(|id| held.contains(id));
+                            decide_one(&disk, conflict, decision, is_held)
+                        }
+                        None => Err(ERR_UNKNOWN.to_string()),
+                    };
+                    match result {
+                        Ok(Some(done)) => {
+                            written.any |= done.any;
+                            written.tasks.extend(done.tasks);
+                        }
+                        Ok(None) => outcome.renewed.push(id),
+                        Err(reason) => outcome.refused.push(Refused { id, reason }),
                     }
-                    None => Err(ERR_UNKNOWN.to_string()),
-                };
-                match result {
-                    Ok(Some(done)) => {
-                        written.any |= done.any;
-                        written.tasks.extend(done.tasks);
-                    }
-                    Ok(None) => outcome.renewed.push(id),
-                    Err(reason) => outcome.refused.push(Refused { id, reason }),
                 }
-            }
-            outcome.list = self.view(&disk, ledger);
-            Ok((outcome, written))
-        })
+                outcome.list = self.view(&disk, ledger);
+                Ok((outcome, written))
+            })
+            .inspect(|(_, written)| self.commit(written))
+    }
+
+    /// CFR-FR-SEBT: commit what an answer wrote before anybody can write more into its
+    /// task. The background thread pushes it. Where the commit fails, it tries again.
+    fn commit(&self, written: &Written) {
+        let mut tasks = shares::Shares::default();
+        written.tasks.iter().for_each(|id| tasks.add(id.clone()));
+        if !written.any || shares::commit_shared(&self.repo, &tasks).is_ok() {
+            return;
+        }
+        logging::log_warn(
+            &logging::Unpublished,
+            &logging::BUFFER,
+            &[Domain::Backend],
+            "an answer about a conflict was written and is not committed yet",
+            log_fields! { "tasks" => written.tasks.len() },
+        );
     }
 
     /// CFR-FR-YCUT: put back what a decision replaced.
     pub fn undo(&self, id: &str) -> Result<(Outcome, Written), String> {
         let _sequence = crate::git::write_guard::off_main::in_sequence();
         let disk = self.disk()?;
-        self.book.change(|ledger| {
-            let (mut outcome, mut written) = (Outcome::default(), Written::default());
-            let offset = &self.offset;
-            let conflict = ledger.find(id).filter(|c| !c.is_open() && c.is_in(offset));
-            let conflict = conflict.ok_or(ERR_UNKNOWN)?;
-            let is_held = is_held(&disk, conflict);
-            let (piece, now) = disk.now(conflict);
-            let decided = conflict.decision.clone().ok_or(ERR_UNKNOWN)?;
-            if !same(now.as_ref(), decided.value.as_ref()) {
-                conflict.in_use.value = now;
-                conflict.in_use.at = now_rfc3339();
-                conflict.piece = piece;
-                outcome.renewed.push(id.to_string());
-            } else if decided.answer != Use::InUse {
-                conflict.piece = disk.write(conflict, &piece, conflict.in_use.value.as_ref())?;
-                if let Some(mark) = Mark::of(conflict) {
-                    shares::forget_mark(&self.repo, &mark);
+        self.book
+            .change(|ledger| {
+                let (mut outcome, mut written) = (Outcome::default(), Written::default());
+                let offset = &self.offset;
+                let conflict = ledger.find(id).filter(|c| !c.is_open() && c.is_in(offset));
+                let conflict = conflict.ok_or(ERR_UNKNOWN)?;
+                let is_held = is_held(&disk, conflict);
+                let (piece, now) = disk.now(conflict);
+                let decided = conflict.decision.clone().ok_or(ERR_UNKNOWN)?;
+                if !same(now.as_ref(), decided.value.as_ref()) {
+                    conflict.in_use.value = now;
+                    conflict.in_use.at = now_rfc3339();
+                    conflict.piece = piece;
+                    outcome.renewed.push(id.to_string());
+                } else if decided.answer != Use::InUse {
+                    conflict.piece =
+                        disk.write(conflict, &piece, conflict.in_use.value.as_ref())?;
+                    if let Some(mark) = Mark::of(conflict) {
+                        shares::forget_mark(&self.repo, &mark);
+                    }
+                    written = written_of(&disk, conflict, false, is_held);
+                } else {
+                    conflict.piece = piece;
                 }
-                written = written_of(&disk, conflict, false, is_held);
-            } else {
-                conflict.piece = piece;
-            }
-            conflict.decision = None;
-            outcome.list = self.view(&disk, ledger);
-            Ok((outcome, written))
-        })
+                conflict.decision = None;
+                outcome.list = self.view(&disk, ledger);
+                Ok((outcome, written))
+            })
+            .inspect(|(_, written)| self.commit(written))
     }
 
     /// CFR-FR-CNKG: remove what is done.

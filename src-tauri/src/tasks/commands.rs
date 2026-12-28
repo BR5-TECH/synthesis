@@ -626,12 +626,43 @@ pub fn load_task_file_contents(
     load_task_file_impl(&root, &id, &path)
 }
 
+/// DRS-FR-VWNK: the text of the caller with what something else wrote into the file since
+/// the caller read `base`. `None` where nothing did.
+fn join_others<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    root: &fs::RootFs,
+    id: &str,
+    path: &str,
+    base: &str,
+    body: &str,
+) -> Option<crate::synthesis_store::conflicts::saved::Saved>
+where
+    tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
+{
+    use crate::synthesis_store::conflicts::{desk::Desk, saved};
+    let there = load_task_file_impl(root, id, path).ok()?.body;
+    let endings = crate::project_settings::line_endings_for(root);
+    let (base, body) = (endings.normalize(base), endings.normalize(body));
+    // A project with no branch has one writer: this computer.
+    let desk = Desk::open(app).ok().filter(|_| there != base && there != body)?;
+    let joined = saved::join_task(&desk, id, &base, &body, &there);
+    crate::logging::log_info(
+        app,
+        &crate::logging::BUFFER,
+        &[crate::logging::Domain::Backend],
+        "a task was saved over a change of its file",
+        crate::log_fields! { "conflicts" => joined.conflicts },
+    );
+    Some(joined)
+}
+
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn save_task_file_contents<R: tauri::Runtime>(
     id: String,
     path: String,
     body: String,
+    base: Option<String>,
     app: tauri::AppHandle<R>,
 ) -> Result<TaskSaveResult, String>
 where
@@ -647,7 +678,13 @@ where
         // graduated, changes in no way — not the record, not the prompt, not a byte
         // under its folder — and nothing is emitted for a call that landed nowhere.
         crate::graduation::require_unlocked_task(&app, &id)?;
-        let saved = save_task_file_impl(&root, &id, &path, &body)?;
+        let joined = base.and_then(|base| join_others(&app, &root, &id, &path, &base, &body));
+        let text = joined.as_ref().map_or(&body, |joined| &joined.text);
+        let saved = save_task_file_impl(&root, &id, &path, text)?;
+        let saved = TaskSaveResult { joined: joined.is_some(), ..saved };
+        if let Some(joined) = &joined {
+            crate::synthesis_store::conflicts::desk::on_saved(&app, joined.conflicts);
+        }
         // PST-FR-DQZT: a save is no task event, so it commits nothing.
         // `DAS-task-assets.md` DAS-FR-14: an asset this session stored is held
         // until the insertion that asked for it settles, and a write of the prompt

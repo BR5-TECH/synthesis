@@ -6,7 +6,7 @@ A request of the author names an outcome. Find the rows that make that outcome t
 
 | The author says | The rows |
 | --- | --- |
-| "Add X", "we also need X", "do not forget X" | `create_issue` for X. A large X is an epic with its features, with `parent_row` from each child to its parent. The tasks of a feature come later, as `new_task` rows. |
+| "Add X", "we also need X", "do not forget X" | `create_issue` for X. A large X is an epic with its features, with `parent_row` from each child to its parent. The tasks of a feature come later, as `new_task` rows. Where the author plans the work of one feature with you now, they go with it in one package (see the `feature-decomposition` skill). |
 | "Break down X", "split X", "plan X in detail", where X is an epic or a milestone | `create_issue` rows for its features, with `parent_issue` set to X. Change the body of X where it must say what moved to the children. |
 | "Break down X", "plan X", "what tasks does X need", where X is a feature | `new_task` rows with `parent_issue` set to X, as few as the work allows, usually one or two. Read the `task-planning` skill first. Never `create_issue` rows for tasks. |
 | "Merge these two tasks", "move this to the other task", where they are not in the plan yet | `modify_task` and `drop_task` rows with the ids of the tasks. |

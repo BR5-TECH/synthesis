@@ -374,7 +374,7 @@ fn each_slot_prompt_states_the_limits() {
         // FDS-FR-HSXM, FDS-FR-VUAD: the two slots that plan know the package
         // and the hidden ID of a new HLD feature.
         for needle in [
-            "one **package**",
+            "or to make a feature of what you discussed, answer with one **package**",
             "names the feature in `parent_row`",
             "an HTML comment that holds `id: `",
         ] {

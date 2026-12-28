@@ -53,6 +53,9 @@ pub(super) fn records_of(turn_id: &str, message: &str) -> Vec<LogRecord> {
         .collect()
 }
 
+/// The window of the test of the free room, with room for a longer prompt.
+const SMALL_WINDOW: u64 = 80_000;
+
 /// The free room the result `drop` messages from the end of `exchange` met:
 /// the room of the call as it stood before that result was appended.
 fn bound_before(
@@ -62,7 +65,7 @@ fn bound_before(
 ) -> usize {
     let before = &exchange[..exchange.len() - drop];
     let estimate = crate::agent_conversations::compaction::estimate_input_tokens(request, before);
-    crate::agent_conversations::result_cap::result_bound(60_000, estimate)
+    crate::agent_conversations::result_cap::result_bound(SMALL_WINDOW, estimate)
 }
 
 // CVL-FR-XMGI, CVL-FR-ZJLK, CVL-FR-AXQN: each result meets the free room of
@@ -71,14 +74,14 @@ fn bound_before(
 // with the line that names the range arguments, and one record says so.
 #[test]
 fn each_result_meets_the_free_room_of_the_call() {
-    // A 60,000-token window: the mark is 45,000 tokens.
+    // The mark is 60,000 tokens.
     let h = sized_harness(
         vec![
             Ok(reads("first.md")
                 .and_calls("read_file", serde_json::json!({ "path": "second.md" }))),
             Ok(ScriptedReply::answer("Done.")),
         ],
-        Some(60_000),
+        Some(SMALL_WINDOW),
         None,
     );
     big_file(&h, "first.md", 100_000, "MARK-FIRST");

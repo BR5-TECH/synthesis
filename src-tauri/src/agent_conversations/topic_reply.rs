@@ -14,9 +14,6 @@ const COMMENT_ARGUMENTS: [&str; 5] = ["rationale", "message", "question", "reaso
 
 /// Cut the tags of `text`, and keep what the first one of the reply said.
 fn cut(text: &mut String, read: &mut comments::TopicRead) {
-    if !text.contains("<topic>") && !text.contains("</topic>") {
-        return;
-    }
     let taken = comments::take_topic_tag(text);
     *text = taken.body;
     if *read == comments::TopicRead::None {

@@ -95,10 +95,12 @@ fn aap_ts36_the_shipped_catalog_settles_what_the_probe_left_unsaid() {
 
 // AAP-FR-35: the Anthropic probe declares no input modalities, so the shipped
 // catalog settles them. It names the current generation and also the earlier
-// one, which a probe still lists and a stored selection can still name.
+// ones, which a probe still lists and a stored selection can still name.
 #[test]
-fn the_anthropic_catalog_settles_image_input_for_both_generations() {
+fn the_anthropic_catalog_settles_image_input_for_each_generation() {
     let ids = [
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
         "claude-opus-5-5",
         "claude-sonnet-5-5",
         "claude-haiku-5-5",

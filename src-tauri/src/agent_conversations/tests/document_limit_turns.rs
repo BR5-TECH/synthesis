@@ -94,7 +94,7 @@ fn a_compaction_call_reports_no_context() {
         // The window holds the prompt, the index of the skills (CVL-FR-USRS),
         // and the plan-work tools (CVL-FR-HDQY), so the compaction point stays
         // where it is described.
-        Some(26_200),
+        Some(30_000),
         1,
     );
     // A fragment discussion opens its history with the fragment, which is the

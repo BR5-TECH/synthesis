@@ -230,7 +230,7 @@ describe("claims (MDL-FR-QEXS, MDL-FR-UKGH)", () => {
   it("MDL-FR-UKGH: an item whose task is a GitHub-shadow task that no run holds offers Graduate, which opens the start dialog for that task", async () => {
     b.plan = () =>
       answerOf(doc, {
-        states: [leafState("t2", "drafting", { task: { id: "d-53", name: "card-form", status: "github_shadow" } })],
+        states: [leafState("t2", "written", { task: { id: "d-53", name: "card-form", status: "github_shadow" } })],
       });
     const claims = claimsOf();
     await openPlan({ claims });
@@ -274,7 +274,7 @@ describe("claims (MDL-FR-QEXS, MDL-FR-UKGH)", () => {
   it("MDL-FR-UKGH: an item whose task is not a GitHub-shadow task offers no Graduate", async () => {
     b.plan = () =>
       answerOf(doc, {
-        states: [leafState("t3", "drafting", { task: { id: "d-54", name: "refunds", status: "drafting" } })],
+        states: [leafState("t3", "written", { task: { id: "d-54", name: "refunds", status: "written" } })],
       });
     const claims = claimsOf();
     await openPlan({ claims });

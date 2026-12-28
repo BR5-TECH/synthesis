@@ -95,11 +95,11 @@ fn leaf_states_follow_task_and_run() {
         got,
         vec![
             ItemState::NotStarted,
-            ItemState::Drafting,
+            ItemState::Written,
             ItemState::InProgress,
             ItemState::Done,
             ItemState::Dropped,
-            ItemState::Drafting,
+            ItemState::Written,
         ]
     );
     let t2 = state_of(&s, "t2");
@@ -176,7 +176,7 @@ fn container_states_and_counts() {
 }
 
 /// FDL-FR-JYKC: a container with no done leaf is `in_progress` when a leaf is
-/// `drafting` or `in_progress`: a `drafting` leaf with an `in_progress` leaf,
+/// `written` or `in_progress`: a `written` leaf with an `in_progress` leaf,
 /// each of them with a `not_started` leaf, and each of them alone.
 #[test]
 fn a_container_with_work_but_no_done_leaf_is_in_progress() {
@@ -185,14 +185,14 @@ fn a_container_with_work_but_no_done_leaf_is_in_progress() {
     type Leaves = Vec<(&'static str, Option<TaskSummary>)>;
     let cases: Vec<(&str, Leaves)> = vec![
         (
-            "drafting and in_progress",
+            "written and in_progress",
             vec![
                 ("a", Some(task("a", TaskStatus::Active, None))),
                 ("b", Some(task("b", TaskStatus::Active, running))),
             ],
         ),
         (
-            "drafting and not_started",
+            "written and not_started",
             vec![("a", Some(task("a", TaskStatus::Active, None))), ("b", None)],
         ),
         (
@@ -206,7 +206,7 @@ fn a_container_with_work_but_no_done_leaf_is_in_progress() {
                 ("b", Some(task("b", TaskStatus::Archived, None))),
             ],
         ),
-        ("drafting alone", vec![("a", Some(task("a", TaskStatus::Active, None)))]),
+        ("written alone", vec![("a", Some(task("a", TaskStatus::Active, None)))]),
         ("in_progress alone", vec![("a", Some(task("a", TaskStatus::Active, running)))]),
     ];
     for (name, leaves) in cases {

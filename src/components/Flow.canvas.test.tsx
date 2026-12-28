@@ -386,7 +386,7 @@ describe("containers (FLO-FR-38, FLO-FR-44, FLO-FR-45, FLO-FR-ZASL)", () => {
     const b = flowBackend(samplePlan(), sampleLayout());
     b.delivery = {
       items: [
-        itemState("f1", "in_progress", { leafCounts: { notStarted: 1, drafting: 0, inProgress: 1, done: 0, dropped: 0 } }),
+        itemState("f1", "in_progress", { leafCounts: { notStarted: 1, written: 0, inProgress: 1, done: 0, dropped: 0 } }),
       ],
     };
     const { flows } = await renderFlow(b);

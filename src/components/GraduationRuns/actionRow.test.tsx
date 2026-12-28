@@ -312,7 +312,7 @@ describe("the selected run's action row", () => {
       await userEvent.type(field, "The label is wrong.");
       await userEvent.click(within(form).getByRole("button", { name: "Send back" }));
       expect(await within(region).findByTestId("graduation-action-refusal")).toHaveTextContent(
-        "A run already holds this change.",
+        "A run already holds this task.",
       );
       expect(field).toHaveValue("The label is wrong.");
       expect(invoked).toHaveBeenCalledWith("send_back_graduation_run", {

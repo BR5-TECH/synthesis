@@ -47,7 +47,7 @@ describe("the status dot of a GitHub plan (DBR-FR-TCPE)", () => {
 
 describe("the status dot of a Flow file (DBR-FR-GHDZ)", () => {
   it("DBR-FR-GHDZ: each delivery state gives its dot, and no state gives no dot", () => {
-    expect(boardDot({ state: "drafting" }, NO_STATUS_NAMES)).toBe("ready");
+    expect(boardDot({ state: "written" }, NO_STATUS_NAMES)).toBe("ready");
     expect(boardDot({ state: "in_progress" }, NO_STATUS_NAMES)).toBe("in progress");
     expect(boardDot({ state: "done" }, NO_STATUS_NAMES)).toBe("done");
     expect(boardDot({ state: "not_started" }, NO_STATUS_NAMES)).toBe("backlog");

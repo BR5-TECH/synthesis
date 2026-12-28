@@ -52,7 +52,7 @@ describe("leafRollup (MDL-FR-GDUP, FDL-FR-KWMT)", () => {
       [
         state("a", "in_progress", true),
         state("b", "in_progress"),
-        state("c", "drafting", true),
+        state("c", "written", true),
         state("d", "done"),
         state("e", "not_started"),
       ].map((s) => [s.itemId, s]),

@@ -70,8 +70,8 @@ async function open(doc: FlowDocument = DOC, layout: StoredLayout = { items: {} 
   const b = flowBackend(doc, layout);
   b.delivery = {
     items: [
-      itemState("t1", "in_progress", { task: { id: "d-1", name: "tokenize-cards", status: "drafting" } }),
-      itemState("t2", "drafting", { blocked: true, blockedBy: ["t1"] }),
+      itemState("t1", "in_progress", { task: { id: "d-1", name: "tokenize-cards", status: "written" } }),
+      itemState("t2", "written", { blocked: true, blockedBy: ["t1"] }),
       itemState("t3", "not_started"),
       itemState("t4", "done"),
       itemState("x1", "not_started", { taskMissing: true }),
@@ -229,7 +229,7 @@ describe("the board in the canvas (DBR-FR-ERHW, DBR-FR-LNZI .. DBR-FR-ZRBD)", ()
     const face = epic.querySelector(".dm-group__head")!;
     expect(within(face as HTMLElement).getByTestId("flow-kind-chip")).toHaveTextContent("EPC");
     expect(within(face as HTMLElement).getByTestId("flow-item-name-e1")).toHaveTextContent("E1");
-    // The leaves under e1 are t1 (in progress) and t2 (drafting): none is done.
+    // The leaves under e1 are t1 (in progress) and t2 (written): none is done.
     expect(within(face as HTMLElement).getByTestId("flow-leaf-counts-e1")).toHaveTextContent("0/2");
     expect(within(face as HTMLElement).getByRole("button", { name: "Collapse E1" })).toBeInTheDocument();
     expect(epic.querySelector(".dm-group__body")).not.toBeNull();
@@ -457,7 +457,7 @@ describe("the card in detail (DBR-FR-QZPA, DBR-FR-GFGG, DBR-FR-SBTR)", () => {
       ...(["a", "b", "c", "d", "e", "z"] as const).map((id) => item(id, "task", { parentId: "m1" })),
     ]);
     const b = flowBackend(doc, { items: {} });
-    const states = ["not_started", "drafting", "in_progress", "done", "dropped"] as const;
+    const states = ["not_started", "written", "in_progress", "done", "dropped"] as const;
     b.delivery = { items: states.map((st, k) => itemState("abcde"[k], st)) } as never;
     await renderFlow(b, { board: true });
     await waitFor(() => expect(within(itemEl("a")).queryByTestId("flow-status-dot")).not.toBeNull());
@@ -474,7 +474,7 @@ describe("the card in detail (DBR-FR-QZPA, DBR-FR-GFGG, DBR-FR-SBTR)", () => {
   it("DBR-FR-GFGG: the bottom line ends with Blocked, Overlap, and the task badge, in that order", async () => {
     const b = flowBackend(DOC, { items: {} });
     b.delivery = {
-      items: [itemState("t1", "in_progress", { blocked: true, blockedBy: ["t3"], task: { id: "d-1", name: "tokenize-cards", status: "drafting" } })],
+      items: [itemState("t1", "in_progress", { blocked: true, blockedBy: ["t3"], task: { id: "d-1", name: "tokenize-cards", status: "written" } })],
     } as never;
     b.overlaps = { overlaps: [{ items: ["t1", "t3"], paths: ["src/pay.rs"] }] };
     await renderFlow(b, { board: true });

@@ -188,7 +188,7 @@ describe("the task row (FLO-FR-QZUR)", () => {
   it("FLO-FR-QZUR: a task with a task shows the task's name, and activating it opens the task through \"open task (id)\"", async () => {
     const b = flowBackend(twoTasks(true));
     b.delivery = {
-      items: [itemState("t1", "drafting", { task: { id: "d-1", name: "tokenize-cards", status: "active" } })],
+      items: [itemState("t1", "written", { task: { id: "d-1", name: "tokenize-cards", status: "active" } })],
     };
     b.on.open_task = (args) => ({ id: args.id, name: "tokenize-cards" });
     await renderFlow(b);
@@ -206,7 +206,7 @@ describe("the task row (FLO-FR-QZUR)", () => {
       ]),
     );
     b.delivery = {
-      items: [itemState("x1", "drafting", { task: { id: "d-4", name: "decline-message", status: "active" } })],
+      items: [itemState("x1", "written", { task: { id: "d-4", name: "decline-message", status: "active" } })],
     };
     b.on.open_task = () => Promise.reject({ code: "task_not_found", message: "The task d-4 is not in this worktree." });
     const { flows } = await renderFlow(b);

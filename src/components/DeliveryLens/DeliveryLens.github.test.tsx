@@ -63,7 +63,7 @@ const STATES = [
   leafState("f1", "in_progress"),
   leafState("t1", "done"),
   leafState("t2", "not_started", { blocked: true, blockedBy: [] }),
-  leafState("x1", "drafting", { blocked: true, blockedBy: ["t1"] }),
+  leafState("x1", "written", { blocked: true, blockedBy: ["t1"] }),
 ];
 
 const answerOf = (extra: Partial<GithubDeliveryPlan> = {}) =>

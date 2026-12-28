@@ -10,13 +10,13 @@ The backend that tells the architect how far along a delivery plan is. It reads 
 1. **FDL-FR-AZQM** `load_flow_delivery_state(body)` first validates the body (per `FGV-flow-graph-validation.md` FGV-FR-02). A body with violations returns `flow_invalid` with the report and no state. An empty body returns an empty list.
 2. **FDL-FR-TTZZ** A leaf item's **task** is the task its `draftId` names. A leaf of a GitHub plan with no `draftId` takes the GitHub-shadow task whose issue link has the host, owner, repository, and number of the leaf's issue (per `DRS-task-storage.md` DRS-FR-XDWS). Otherwise it has no task.
 3. **FDL-FR-BRAQ** A `draftId` that names no task in the project gives the item no task and sets its `task_missing` flag. The state of FDL-FR-VGZI is then taken as if the item had no `draftId`.
-4. **FDL-FR-VGZI** A leaf item's state is: `not_started` with no task; `dropped` when the task is `archived`; `done` when the task is `graduated`; `in_progress` when the task's most recent run is not `completed`, `discarded`, or `failed`; and `drafting` in every other case.
+4. **FDL-FR-VGZI** A leaf item's state is: `not_started` with no task; `dropped` when the task is `archived`; `done` when the task is `graduated`; `in_progress` when the task's most recent run is not `completed`, `discarded`, or `failed`; and `written` in every other case.
 5. **FDL-FR-RMYL** A leaf item with a task reports the task's id, name, and status, and the id and state of the task's most recent graduation run, or no run (per `DRS-task-storage.md` DRS-FR-18).
 6. **FDL-FR-KWMT** A **work item** is a leaf item, or a container item that holds no item. A container that holds no item takes its state by the rules of a leaf with no task (FDL-FR-VGZI, FDL-FR-YIAZ, FDL-FR-WPSZ).
    - *Why:* a Feature or an Epic that nobody split into tasks is still work, and a milestone that holds it is not done.
-6. **FDL-FR-JYKC** A container item with a work item under it takes its state from the work items under it at any depth: `dropped` when every work item is `dropped`; `done` when every work item is `done` or `dropped`; `in_progress` when any work item is `drafting`, `in_progress`, or `done`; and `not_started` otherwise.
+6. **FDL-FR-JYKC** A container item with a work item under it takes its state from the work items under it at any depth: `dropped` when every work item is `dropped`; `done` when every work item is `done` or `dropped`; `in_progress` when any work item is `written`, `in_progress`, or `done`; and `not_started` otherwise.
 6. **FDL-FR-YIAZ** An item of a GitHub plan that is closed is `dropped` where its close reason is `not_planned`, and `done` otherwise (per `GDP-github-delivery-plan.md` GDP-FR-QGFO). This rule takes the place of FDL-FR-VGZI and FDL-FR-JYKC for that item, except for a container with a work item under it that is neither `done` nor `dropped`: that container takes its state by FDL-FR-JYKC.
-6. **FDL-FR-WPSZ** An open work item of a GitHub plan whose state by FDL-FR-VGZI is `not_started` or `drafting` is `in_progress` where its `Status` is the option that the In Progress status resolves to (per `GPP-github-polling.md` GPP-FR-VXSB).
+6. **FDL-FR-WPSZ** An open work item of a GitHub plan whose state by FDL-FR-VGZI is `not_started` or `written` is `in_progress` where its `Status` is the option that the In Progress status resolves to (per `GPP-github-polling.md` GPP-FR-VXSB).
 7. **FDL-FR-IJXW** A container item also reports the count of the work items under it (FDL-FR-KWMT) in each state.
 8. **FDL-FR-PXHL** An item is **blocked** when its state is not `done` or `dropped`, and a `blocks` edge whose `to` is the item or one of its ancestors has a `from` whose state is not `done` or `dropped`. Its `blocked_by` lists each such `from` once, in the document order of the edges.
    - *Why:* A dropped item will never be delivered, so work that waited for it waits for nothing.
@@ -41,13 +41,13 @@ The backend that tells the architect how far along a delivery plan is. It reads 
 ```
 ItemDeliveryState {
   item_id,
-  state,            // "not_started" | "drafting" | "in_progress" | "done" | "dropped"
+  state,            // "not_started" | "written" | "in_progress" | "done" | "dropped"
   task,            // { id, name, status } | null — leaf items alone
   task_missing,    // true where draftId names no task (FDL-FR-BRAQ)
   run,              // { run_id, state } | null — the task's most recent run
   blocked,          // FDL-FR-PXHL
   blocked_by,       // item ids, in edge document order
-  leaf_counts,      // { not_started, drafting, in_progress, done, dropped } | null —
+  leaf_counts,      // { not_started, written, in_progress, done, dropped } | null —
                     //   container items alone, counts of work items (FDL-FR-IJXW)
   release,          // release name, or null (FDL-FR-GYWL)
   priority,         // "high" | "normal" | "low" (FDL-FR-SWOI)

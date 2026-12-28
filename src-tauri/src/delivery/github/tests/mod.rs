@@ -224,8 +224,8 @@ fn cached_loads_take_the_current_tasks() {
         serde_json::to_value(s.state).unwrap()
     };
     let before = h.fake.calls().len();
-    let drafting = load(&h, false).unwrap();
-    assert_eq!(state(&drafting, "issue-3"), json!("drafting"));
+    let written = load(&h, false).unwrap();
+    assert_eq!(state(&written, "issue-3"), json!("written"));
     crate::tasks::set_task_status_impl(&h.root(), &id, crate::tasks::TaskStatus::Archived).unwrap();
     let dropped = load(&h, false).unwrap();
     assert_eq!(state(&dropped, "issue-3"), json!("dropped"));

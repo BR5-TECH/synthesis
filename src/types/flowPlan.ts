@@ -8,14 +8,14 @@ import type { FlowValidationReport } from "./core";
 /** FDL-FR-VGZI, FDL-FR-JYKC. */
 export type FlowItemState =
   | "not_started"
-  | "drafting"
+  | "written"
   | "in_progress"
   | "done"
   | "dropped";
 
 export interface FlowLeafCounts {
   notStarted: number;
-  drafting: number;
+  written: number;
   inProgress: number;
   done: number;
   dropped: number;

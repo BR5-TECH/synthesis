@@ -54,7 +54,7 @@ impl FlowReadError {
 #[serde(rename_all = "snake_case")]
 pub enum ItemState {
     NotStarted,
-    Drafting,
+    Written,
     InProgress,
     Done,
     Dropped,
@@ -79,7 +79,7 @@ pub struct RunRef {
 #[serde(rename_all = "camelCase")]
 pub struct LeafCounts {
     pub not_started: usize,
-    pub drafting: usize,
+    pub written: usize,
     pub in_progress: usize,
     pub done: usize,
     pub dropped: usize,
@@ -89,7 +89,7 @@ impl LeafCounts {
     fn add(&mut self, state: ItemState) {
         match state {
             ItemState::NotStarted => self.not_started += 1,
-            ItemState::Drafting => self.drafting += 1,
+            ItemState::Written => self.written += 1,
             ItemState::InProgress => self.in_progress += 1,
             ItemState::Done => self.done += 1,
             ItemState::Dropped => self.dropped += 1,
@@ -241,7 +241,7 @@ fn leaf_state(facts: Option<&ItemTrackerFacts>, task: Option<&TaskSummary>) -> I
     let by_work = work_state(task);
     // FDL-FR-WPSZ: an open leaf on the In Progress option of the board is in
     // progress, when its work says no more than that it is drafted.
-    if matches!(by_work, ItemState::NotStarted | ItemState::Drafting)
+    if matches!(by_work, ItemState::NotStarted | ItemState::Written)
         && facts.is_some_and(|f| f.status_is_in_progress)
     {
         return ItemState::InProgress;
@@ -256,7 +256,7 @@ fn work_state(task: Option<&TaskSummary>) -> ItemState {
         TaskStatus::Archived => ItemState::Dropped,
         TaskStatus::Graduated => ItemState::Done,
         _ if d.graduation.as_ref().is_some_and(|g| run_is_open(g.state)) => ItemState::InProgress,
-        _ => ItemState::Drafting,
+        _ => ItemState::Written,
     }
 }
 
@@ -280,7 +280,7 @@ fn container_state(facts: Option<&ItemTrackerFacts>, leaves: &[ItemState]) -> It
     }
     if leaves
         .iter()
-        .any(|s| matches!(s, ItemState::Drafting | ItemState::InProgress | ItemState::Done))
+        .any(|s| matches!(s, ItemState::Written | ItemState::InProgress | ItemState::Done))
     {
         return ItemState::InProgress;
     }

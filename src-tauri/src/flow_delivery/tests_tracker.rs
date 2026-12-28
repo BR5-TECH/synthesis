@@ -55,7 +55,7 @@ fn a_github_leaf_takes_the_shadow_task_of_its_issue() {
     let tasks = vec![shadow_task("s", 51), task("a", TaskStatus::Active, None)];
     let s = delivery_state_with_tracker(&d, &tracker, &tasks);
     assert_eq!(state_of(&s, "t1").task.as_ref().unwrap().id, "s");
-    assert_eq!(state_of(&s, "t1").state, ItemState::Drafting);
+    assert_eq!(state_of(&s, "t1").state, ItemState::Written);
     assert!(state_of(&s, "t2").task.is_none());
     assert_eq!(state_of(&s, "t2").state, ItemState::NotStarted);
     assert_eq!(state_of(&s, "t3").task.as_ref().unwrap().id, "a");
@@ -114,7 +114,7 @@ fn a_closed_item_is_done_or_dropped_by_its_close_reason() {
     );
 }
 
-/// FDL-FR-WPSZ: an open leaf that is `not_started` or `drafting` is
+/// FDL-FR-WPSZ: an open leaf that is `not_started` or `written` is
 /// `in_progress` where its Status is the In Progress option. A leaf that is
 /// already `done` or `dropped` by its task, a closed leaf, and a leaf on
 /// another Status keep their state.

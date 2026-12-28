@@ -15,7 +15,7 @@ use crate::flow_validation::model::{parse_valid, FlowDocument};
 fn state_word(state: ItemState) -> &'static str {
     match state {
         ItemState::NotStarted => "not started",
-        ItemState::Drafting => "drafting",
+        ItemState::Written => "written",
         ItemState::InProgress => "in progress",
         ItemState::Done => "done",
         ItemState::Dropped => "dropped",

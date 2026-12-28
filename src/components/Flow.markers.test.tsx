@@ -57,7 +57,7 @@ describe("the status chip (FLO-FR-KQCE)", () => {
     b.delivery = {
       items: [
         itemState("t1", "not_started"),
-        itemState("t2", "drafting"),
+        itemState("t2", "written"),
         itemState("t3", "in_progress"),
         itemState("x1", "done"),
         itemState("f2", "dropped"),
@@ -68,7 +68,7 @@ describe("the status chip (FLO-FR-KQCE)", () => {
     await waitFor(() => expect(chipOf("t1")).not.toBeNull());
     const expected: Array<[string, keyof typeof STATE_LOOK]> = [
       ["t1", "not_started"],
-      ["t2", "drafting"],
+      ["t2", "written"],
       ["t3", "in_progress"],
       ["x1", "done"],
       ["f2", "dropped"],
@@ -98,7 +98,7 @@ describe("the Blocked marker (FLO-FR-IKMM)", () => {
   it("FLO-FR-IKMM: a blocked item carries a Blocked marker whose tooltip names its blockers", async () => {
     const b = flowBackend(samplePlan([blocks("e1", "t1", "t2"), blocks("e2", "x1", "t2")]), sampleLayout());
     b.delivery = {
-      items: [itemState("t2", "drafting", { blocked: true, blockedBy: ["t1", "x1"] })],
+      items: [itemState("t2", "written", { blocked: true, blockedBy: ["t1", "x1"] })],
     };
     await renderFlow(b);
 
@@ -111,7 +111,7 @@ describe("the Blocked marker (FLO-FR-IKMM)", () => {
   it("FLO-FR-IKMM: activating the marker selects the blocking items and changes nothing", async () => {
     const b = flowBackend(samplePlan([blocks("e1", "t1", "t2"), blocks("e2", "x1", "t2")]), sampleLayout());
     b.delivery = {
-      items: [itemState("t2", "drafting", { blocked: true, blockedBy: ["t1", "x1"] })],
+      items: [itemState("t2", "written", { blocked: true, blockedBy: ["t1", "x1"] })],
     };
     const { flows } = await renderFlow(b);
 
@@ -273,8 +273,8 @@ describe("when the canvas asks for the state (FLO-FR-STUN)", () => {
     await advance(DELIVERY_REST_MS);
     expect(pending).toHaveLength(2);
     expect(callsOf(b, "load_flow_delivery_state")[1]).toEqual({ body: serializeFlowDocument(planOf(flows)) });
-    await act(async () => pending[1]({ items: [itemState("t1", "drafting")] }));
-    expect(chipOf("t1")).toHaveAttribute("data-state", "drafting");
+    await act(async () => pending[1]({ items: [itemState("t1", "written")] }));
+    expect(chipOf("t1")).toHaveAttribute("data-state", "written");
     await advance(AUTOSAVE_DELAY_MS);
     expect(flows.hasPendingWrite(ID)).toBe(false);
   });

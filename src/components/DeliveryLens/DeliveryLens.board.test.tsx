@@ -45,7 +45,7 @@ const TRACKER = [
   issueFacts("t1", 51, { status: "Ready" }),
   issueFacts("x1", 47, { status: null }),
 ];
-const STATES = [leafState("f1", "in_progress"), leafState("t1", "drafting"), leafState("x1", "not_started")];
+const STATES = [leafState("f1", "in_progress"), leafState("t1", "written"), leafState("x1", "not_started")];
 
 const answerOf = (doc: FlowDocument = DOC) => githubAnswer(doc, { tracker: TRACKER, states: STATES });
 

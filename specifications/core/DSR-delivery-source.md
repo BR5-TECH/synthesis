@@ -78,7 +78,7 @@ DeliveryMilestones {
     item_id, name,
     due,             // "YYYY-MM-DD" | null
     state,           // ItemDeliveryState.state (FDL-flow-delivery.md)
-    leaf_counts,     // { not_started, drafting, in_progress, done, dropped }
+    leaf_counts,     // { not_started, written, in_progress, done, dropped }
     blocked_leaves,  // count of blocked work items under the milestone (DSR-FR-FQZD)
     current,         // true on one milestone at most (DSR-FR-FQZD)
     release          // release name, or null (DSR-FR-RRDA)

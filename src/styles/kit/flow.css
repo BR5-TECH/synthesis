@@ -350,7 +350,7 @@ span.flow-card__name {
 }
 .flow-chip__shape { font-size: var(--fs-ui-2xs); }
 .flow-chip[data-state="not_started"] { color: var(--fg-3); }
-.flow-chip[data-state="drafting"] { color: var(--accent); }
+.flow-chip[data-state="written"] { color: var(--accent); }
 .flow-chip[data-state="in_progress"] { color: var(--warn); }
 .flow-chip[data-state="done"] { color: var(--ok); }
 .flow-chip[data-state="dropped"] { color: var(--fg-4); text-decoration: line-through; }

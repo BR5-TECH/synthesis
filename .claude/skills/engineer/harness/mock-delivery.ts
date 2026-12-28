@@ -87,9 +87,9 @@ export function deliveryIsGithub(): boolean {
   return resolvedSource().kind === "github";
 }
 
-const counts = (notStarted: number, drafting: number, inProgress: number, done: number, dropped = 0) => ({
+const counts = (notStarted: number, written: number, inProgress: number, done: number, dropped = 0) => ({
   notStarted,
-  drafting,
+  written,
   inProgress,
   done,
   dropped,

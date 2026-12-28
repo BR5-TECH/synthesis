@@ -1,7 +1,89 @@
 ---
-title: Agents
-description: Stub.
-specs: []
+title: Your own agents
+description: Set up Gerald, and make agents of your own with a role, a model, and instructions.
+specs: [AGT, AGR, AGC, DLG, DLC, CTA, CVP]
 ---
 
-Stub.
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+An agent is a partner in a discussion. **Gerald** is always there and answers a comment that names nobody. Make another agent when you want a second view with its own role, such as a security reviewer or a designer.
+
+These agents talk, search, and propose. They do not write code: a [coding agent](/synthesis/setup/coding-agents/) does that in a run.
+
+**What you need**: an active provider in **Settings**, **AI providers**, **AI API**. See [AI providers](/synthesis/setup/ai-providers/).
+
+## Set up Gerald
+
+Open **Settings**, **Agents and tools**, **Gerald**. You can change his title, model, reasoning, instructions, voice, and skills. You cannot change his name or delete him. Select **Save** when you are done.
+
+Two more settings decide what Gerald costs:
+
+- **Model for background work**, below the form: the model for work that nobody waits for, such as his memory. A smaller model costs less.
+- **Gerald in this project**, in **Project Agents**: another model for the open project. The choice stays on this computer.
+
+## Make an agent
+
+<Steps>
+
+1. Open **Settings**, **Agents and tools**. Select **Personal Agents** or **Project Agents**.
+2. Select **New agent**.
+3. Enter a **Nickname**. You type it after `@` to ask this agent. It has no spaces.
+4. Enter a **Title**, if you want one. It is the role of the agent, such as `Security reviewer`.
+5. Select a **Model**. If the model can reason, select how much in **Reasoning**.
+6. Write the **Instructions**: what the agent looks for, and how it answers.
+7. Select **Create**.
+
+</Steps>
+
+The voice, the speed, and the speaking style are for [voice conversations](/synthesis/setup/voice/). For the skills, see [Skills](/synthesis/extend/skills/).
+
+<Shot
+  name="agents"
+  alt="The Settings window with the list of agents and the New agent button"
+/>
+
+### Personal or project
+
+| | Personal agent | Project agent |
+| --- | --- | --- |
+| Who can use it | You, in each project | Everybody who works on the project |
+| Where it is stored | On this computer | In the project, on the `synthesis` branch |
+| Skills of other tools, such as `.claude/skills` | No | The ones that you select |
+
+If a project agent has the nickname of a personal agent, the project agent answers in that project.
+
+An agent names a model, but no provider. If your provider does not have the model of a project agent, the agent is not available to you, and its row says why.
+
+## Ask an agent
+
+Type `@` in a comment and select a name. `@all` asks each agent that can answer. The agents control at the top of the window lists the agents of the project, and shows who answers now.
+
+The agents that you named last also answer your next comments in that discussion when you name nobody. To go back to Gerald, type `@Gerald`.
+
+## Let agents advise each other
+
+**Multi-persona conversations** is on by default. It is in **Settings**, **Agents and tools**, **Project Agents**, and the choice is only for you.
+
+- **You ask one agent.** It can ask the other agents for advice before it answers. **Advisors** below the answer shows what each one said.
+- **You ask several agents, or `@all`.** Each one answers. Then one of them writes a **Synthesis** of the answers.
+
+If an agent is slow, the others do not wait for it without end. **Join timeout** sets the limit, 60 seconds by default.
+
+<Aside title="More agents cost more">
+Each agent makes its own calls to your provider. Turn **Multi-persona conversations** off to get one answer from each agent that you name, and no advice.
+</Aside>
+
+## Let an agent divide its work
+
+For a large question, an agent can give parts of the work to other agents, or to copies of itself. At most five work at the same time in a project. They only read and search. The agent that you asked writes the answer.
+
+A card in the discussion shows each task and its state. Open a task to read its result, or select **Cancel** to stop it. **Time limit per task** in **Project Agents** is 300 seconds by default.
+
+An agent uses the **Agent card** of the others to select one for a task. Synthesis writes the card when you save an agent. To change it, select **Edit** on the agent.
+
+## If it does not work
+
+- **Gerald can not answer yet**, or a warning on an agent: the text beside it names the cause. Most of the time, no provider is active, or the provider does not have the model.
+- **An agent is not in the list after `@`**: it is a personal agent with the nickname of a project agent. Rename one of them.
+- **The name is bold only for some agents**: a bold name reaches an agent. A name in normal text reaches nobody, because no agent of this project has it.

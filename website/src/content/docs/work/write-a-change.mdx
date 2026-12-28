@@ -1,7 +1,116 @@
 ---
 title: Write a change
-description: Stub.
-specs: []
+description: Describe the work that you want in one text, keep your changes in order, and publish them as GitHub issues.
+specs: [DRP, NAW, DRS, DAS, DCR, DCP, SBY, SSC, DFI, GHP, NIP, SET]
 ---
 
-Stub.
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+A change is one text in Markdown that says what you want: a new feature, a repair, or a new document. You write it, discuss it with agents, and then an agent does the work. The text is the instruction that the agent gets, so say what the result must be.
+
+## Make a change
+
+<Steps>
+
+1. In the activity bar, select **Changes**.
+2. Select **+ Change** at the foot of the panel. In an empty project, the button is **New change**.
+3. Enter a name and press <kbd>Enter</kbd>.
+4. Write the text in the tab. Synthesis saves it as you write, and the tab says **Saved**.
+
+</Steps>
+
+You do not need a complete text. Two sentences are enough to [discuss the change](/synthesis/work/discuss-a-change/) with an agent, which then proposes the rest.
+
+The button with angle brackets above the text shows the Markdown source. [Editor and diagrams](/synthesis/work/editor-and-diagrams/) explains the editor.
+
+### Add an image
+
+Paste an image into the text, or drop it there. An image can have at most 10 MB. An agent in the discussion sees the image. An implementation run gets the text only, so say in words what the image shows.
+
+### Start each change with the same text
+
+Open **Settings**, **Project basics**, **Change template**, and write the headings that each new change of this project must have. The template does not alter a change that exists.
+
+## Keep the changes in order
+
+<Shot
+  name="changes-panel"
+  width={420}
+  alt="The Changes panel with folders, changes, and the buttons that filter them by status"
+/>
+
+- **Folders**: select **⋯** at the top of the panel, then **New Folder**. Drag a change or a folder to move it, or right-click it and select **Move to Folder…**.
+- **Find a change**: the field at the top looks in the names and in the texts.
+- **The menu of a change**: right-click its row to rename, archive, or delete it. **Information** shows what the change cost: time, tokens, and accepted edits.
+
+When you delete a folder, its contents move to the folder above. When you delete a change, its text, versions, and discussions go too.
+
+The buttons above the list filter it by status:
+
+| Status | What it means |
+| --- | --- |
+| **Active** | You work on it. A published change stays here |
+| **Archived** | You put it away. **Restore** in its menu brings it back |
+| **Implemented** | A run did the work. The text stays as a record, and you cannot edit it |
+| **Published** | It has a GitHub issue. Such a change also has one of the other statuses |
+
+While a run holds a change, you cannot edit its text.
+
+## Read an earlier version
+
+Select the button at the left end of the bar above the text to show **History**. The list has the text before and after each edit of an agent that you accepted. Your own typing makes no version.
+
+Select a version to read it. Press <kbd>Esc</kbd> to return to your text. A version cannot be restored: copy what you need from it.
+
+## Share your changes
+
+Synthesis keeps changes in Git, on a branch with the name `synthesis`. They never go into your code branch.
+
+An unfinished text stays on your computer. The top bar then shows a message such as **1 draft only on this machine**. A *draft* in this message is a change. Synthesis commits and pushes a change when one of these things happens:
+
+- You accept an edit of an agent.
+- You publish the change to GitHub, or update its issue.
+- You start a run.
+- You archive or restore it.
+
+To share everything now, select the message, then **Share drafts**.
+
+## Split a large change
+
+A change that is too large for one run can become several.
+
+<Steps>
+
+1. In the discussion of the change, ask the agent to split it.
+2. The agent proposes one new change at a time, as a card that says **Part 1 of 3**. Select **Preview ↗** to read it.
+3. Select **Accept** or **Reject**. You can enter feedback for the agent first.
+4. Below **What next?**, select **Ask for next change**.
+5. After the last part, select **Confirm decomposition done**.
+
+</Steps>
+
+Each part that you accept is a new change. After you confirm, the first change goes to **Archived** and has the mark **Superseded**.
+
+## Publish a change as a GitHub issue
+
+**What you need**: a remote on GitHub, and a token that can write issues. See [GitHub](/synthesis/setup/github/).
+
+<Steps>
+
+1. Open the change. Select the round button in the lower right corner, then **Publish to GitHub**.
+2. If the project has several remotes, select one, then **Publish**.
+3. Select **Publish as a sub-issue of** and a parent issue, or **Publish as a root issue**.
+4. Select **Publish**.
+
+</Steps>
+
+The name of the change becomes the title of the issue, and the text becomes its body. The number of the issue then shows above the text and opens the issue. If you edit the change later, select **Update on GitHub** in the same menu.
+
+If **Publish to GitHub** is not available, hold the pointer over it to read the reason. A frequent reason is an image in the text: only an image with a web address can be published.
+
+A note can become an issue too. See [Notes and documents](/synthesis/work/notes-and-documents/).
+
+<Aside title="Changes that come from GitHub">
+  A change with the mark **GitHub task** is a copy of an issue. You can implement it, but you edit it on GitHub.
+</Aside>

@@ -1,7 +1,117 @@
 ---
-title: Roadmap
-description: Stub.
-specs: []
+title: From the design to a roadmap
+description: Write a high-level design with Gerald, turn its features into milestones, and see what the plan does not cover yet.
+specs: [HLE, HLI, RMP, RCT, RCN]
 ---
 
-Stub.
+import { Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+**What you need**: an [AI provider](/synthesis/setup/ai-providers/), and for the roadmap a [source of the plan](/synthesis/plan/map/#select-the-source-of-the-plan).
+
+## Write the design
+
+The high-level design (HLD) is one or more Markdown files in your repository. It says what the product must be when it is done, feature by feature.
+
+<Steps>
+
+1. On the **Dashboard**, tell Gerald what you want to build, and ask for a high-level design. Gerald asks you what is not clear.
+
+2. When Gerald makes the document, it opens beside the conversation.
+
+3. Ask for changes. Each one comes as an edit in the text.
+
+4. Select **Accept** or **Reject** on each edit. To take all of them, select **Accept the rest** below the text. To talk about one edit first, select **Discuss**.
+
+</Steps>
+
+You can also write the file yourself. Where the settings name no file, Synthesis uses `docs/HLD.md`.
+
+### Give each feature an ID
+
+The plan refers to a feature of the design by its ID. A feature is one of these, with an ID that you select:
+
+- A list item that starts with bold text: `- **PAY-3 Refunds.** A shop can refund a payment in parts.`
+- A heading of level 3 to 6: `#### PAY-3 Refunds`
+
+An ID has a hyphen, a number, and no space. Use each ID one time in all HLD files. A feature with no ID can get one from Synthesis when you plan it: the ID then stands in an HTML comment that readers do not see.
+
+### Use more than one file
+
+Open **Settings**, **Runs**, **Factory**, and select **Add HLD file…** at **HLD files**. The files can be anywhere in the project. When Gerald makes an HLD file, it joins this list.
+
+For a product with several parts, add each part at **Components** with its name and folder. **Show component** in **Project controls** on the Dashboard then shows the work of one part.
+
+## See what is planned
+
+Select **HLD** on the project line, then **Open in a tab**. The **HLD outline** beside the text lists each feature.
+
+| In the outline | Meaning |
+| --- | --- |
+| A dot | The feature is in the plan, or runs work on it |
+| `no plan` | No item of the plan refers to the feature |
+| `specified` | No item of the plan refers to it, but a specification in the project does |
+| `changed` | The text changed after the feature was planned |
+| `on the shelf` | You set it aside |
+
+**Gaps** shows only the features with `no plan` or `changed`. A gap is a fact and blocks nothing.
+
+For a deeper check, select **Analyze gaps with @Gerald…**. A request is then ready in the discussion, and you send it.
+
+## Make a roadmap
+
+<Steps>
+
+1. In the **HLD outline**, select **Decompose with @Gerald…**. The **Roadmap proposal** tab opens, with a request to Gerald in its discussion. Send it with <kbd>⌘ Enter</kbd>, or <kbd>Ctrl Enter</kbd> on Linux and Windows.
+
+2. Read the proposal. The features are in milestones, and the milestones can be in releases.
+
+3. Select **Open full feature** to read the stories and scenarios of a feature. **Edit stories** lets you change them.
+
+4. Decide each feature: **Accept feature**, **Reject**, **Discuss**, or **Move to…** another milestone.
+
+5. Select **Coverage**, the tab beside **Discussion**. It lists each feature of the design that is not in the plan. The mark `no card cites it` shows a feature that the proposal leaves out.
+
+</Steps>
+
+**Accept feature** adds the feature to the plan and approves it. No run starts: the feature has no change requests yet. A feature that you do not accept gets no tasks and no runs.
+
+To plan one feature alone, open the **…** menu of its row in the outline, and select **Plan this with @Gerald**. Gerald proposes the feature together with its [change requests](/synthesis/plan/change-requests/).
+
+<Shot name="factory-feature" alt="A feature of the plan, open beside the conversation of the Dashboard" />
+
+### Milestones, releases, and features
+
+| Item | What it is |
+| --- | --- |
+| Release | A group of milestones that you ship together. It is a name on each milestone |
+| Milestone | A step of the product, with features and an optional due date |
+| Feature | What a user gets, with stories and scenarios. It refers to the features of the design that it delivers |
+
+When you change the text of an approved feature, the approval ends, and you approve the feature again. A new order, milestone, or priority keeps the approval.
+
+### Set a feature aside
+
+Open the feature and select **Put on the shelf…**. You can add a note and a date for a reminder. Nothing of the feature starts, and it does not wait for you. **Take off the shelf** brings it back. The date only reminds you.
+
+## Keep the design true after a merge
+
+After each merge of a Factory pull request, Gerald compares the work with the design. This does not read the source code: it uses the summary, the reviews, and the answers of the run.
+
+<Steps>
+
+1. On the Dashboard, open **Project controls** (the **…** button) and select **Reconcile**.
+
+2. Select a finding at the left.
+
+3. Decide it.
+
+</Steps>
+
+| Finding | What it means | What you can do |
+| --- | --- | --- |
+| `HLD hunk` | Gerald proposes an edit of the design | **Accept hunk**, **Reject**, or **Discuss** |
+| `off-HLD` | Work was built that no feature of the design describes | **Add to HLD…** or **Keep off-HLD** |
+| `stale` | The design changed after the work was planned | **Open** the change request, or **Dismiss** |
+
+A finding stops no run and no merge. If a comparison failed, **Reconcile now** starts it again.

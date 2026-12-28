@@ -1,7 +1,114 @@
 ---
 title: Notes and documents
-description: Stub.
-specs: []
+description: Keep short notes beside your work, and give agents the PDF, Markdown, and text files that they must know.
+specs: [NTS, NTC, NIP, DPN, DCL, DTV, PDV, LCM, RFT, SDT, DSH]
 ---
 
-Stub.
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+A **note** is a short text of the project: an idea, a gap, a thing to do later. A **document** is a file that you and the agents read, such as a design, a guide, or a standard.
+
+## Write a note
+
+<Steps>
+
+1. Open the **Notes** panel in the activity bar.
+2. To attach the note to a file, open that file and select **This file**. For a note about the whole project, select **Project**.
+3. Select **Note** below the list.
+4. Write the text. You can use Markdown.
+5. Select the check mark, **Save**.
+
+</Steps>
+
+<Shot
+  name="notes"
+  width={400}
+  alt="The Notes panel with the notes of the project"
+  caption="The three buttons select the notes of this file, of the project, or all of them."
+/>
+
+Notes are shared: Synthesis commits them to the `synthesis` branch and pushes that branch. Agents can search them.
+
+### Find a note
+
+**This file**, **Project**, and **All** select which notes the list shows. The filter field finds text in them. In **All**, the notes stand in groups, one for each file. A note whose file is gone is in **Unresolved**.
+
+### What you can do with a note
+
+Select **⋯** on the note:
+
+| Entry | What it does |
+| --- | --- |
+| **Discuss** | Opens a conversation about the note |
+| **Edit** | Changes the text |
+| **Move…** | Attaches the note to another file, or to the project |
+| **Set Reminder…** | Takes a date and a time. When it comes, the note shows on the Dashboard. Synthesis sends no notification |
+| **Plan this with** and the name of an agent | Sends the text to the planning conversation. See [From the design to a roadmap](/synthesis/plan/roadmap/) |
+| **Publish to GitHub** | Makes a GitHub issue from the note |
+| **Delete** | Deletes the note and its conversation |
+
+### Publish a note as an issue
+
+**Publish to GitHub** needs a selected GitHub Project. See [The Map and GitHub Projects](/synthesis/plan/map/). Enter a title, and select a parent issue, a type, a milestone, and labels where you want them.
+
+<Aside type="caution" title="The note moves">
+After you publish a note, it is in GitHub and no longer in Synthesis. Its conversation is deleted with it.
+</Aside>
+
+## Add documents
+
+The **Documents** panel holds files from any folder of your computer. The files stay where they are, and Synthesis does not copy or change them.
+
+<Steps>
+
+1. Open the **Documents** panel in the activity bar.
+2. Select **Add documents**, and then **Files** or **Folder**.
+3. Select the files or the folder. A folder brings each supported file in it, and each one that you add to it later.
+
+</Steps>
+
+<Shot
+  name="documents"
+  width={400}
+  alt="The Documents panel with a tree of documents and the selected sources below it"
+/>
+
+The panel takes PDF (`.pdf`), Markdown (`.md`, `.markdown`), and text (`.txt`) files of at most 64 MiB. It follows no symbolic link. The list belongs to this repository on this computer, and is not shared with your team.
+
+To take a file or a folder off the list, select **Remove** in **Selected sources**. The files are not deleted.
+
+### What agents do with documents
+
+An agent searches the documents when your question needs them, and reads the ones that match. You do not have to attach them. An agent cannot change a document from outside the project.
+
+An agent finds a PDF only by its text. It finds nothing in a scan with no text, and nothing in a PDF of more than 32 MiB.
+
+### Read a document
+
+Select a document to open it. A PDF opens in a viewer with pages, zoom, and search. A Markdown or text document from outside the project opens for reading. Select a part of its text to comment on it.
+
+## Let agents read and change a project file
+
+Agents in a discussion read the files of the project that have a type, such as a specification, a prompt, or a skill. They do not read source code or other files with no type. If an agent must read a guide, a decision record, or a design in the repository, give the file the type **Document**.
+
+<Steps>
+
+1. Open the **Project** panel and select **Files** above the tree. The tree then also shows files with no type.
+2. Right-click the file or the folder.
+3. Select **Artifact Type**, and then **Document**.
+
+</Steps>
+
+The file gets the tag **DOC** and also shows in the **Documents** panel. On a folder, the type applies to each file in it that has no type of its own. The type is saved with the project, so your team has it too.
+
+An agent can then read the file and propose edits to it. You accept or reject each edit in the editor. A Markdown file of this type can also be [exported to PDF or DOCX](/synthesis/work/editor-and-diagrams/#export-to-pdf-or-docx).
+
+To take the type away, select **Artifact Type**, **Clear Type**.
+
+## If it does not work
+
+- **An agent says that a file has no type**: give the file the type **Document**, and ask again.
+- **Unavailable** in the Documents panel: the file was moved or deleted, it cannot be read, or it is a symbolic link. The reason stands in **Selected sources**.
+- **Some files were ignored**: only PDF, Markdown, and text files can be documents.
+- **This PDF is protected by a password and cannot be displayed.** Add a copy without a password.

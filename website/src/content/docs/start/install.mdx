@@ -1,7 +1,151 @@
 ---
 title: Install
-description: Stub.
-specs: []
+description: Build Synthesis from its source and start it on macOS, Linux, or Windows. At the end, you see the window where you open a project.
+specs: [TSK, NLL, TRM, NTD, GLS, PPK]
 ---
 
-Stub.
+import { Aside, Steps, Tabs, TabItem } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+There are no releases to download. You build the application on your computer, and it stays there.
+
+## What you need
+
+- **Git**
+- **Node.js** 22.13 or later
+- **pnpm** 10 or later
+- **Rust**, through [rustup](https://rustup.rs). The source names the exact version, 1.95.0, and rustup installs it at the first build.
+- The compiler and the libraries of your system:
+
+<Tabs syncKey="os">
+<TabItem label="macOS">
+
+The Xcode command line tools:
+
+```bash
+xcode-select --install
+```
+
+</TabItem>
+<TabItem label="Linux">
+
+A distribution with glibc 2.38 or later, for example Ubuntu 24.04 or Debian 13. On these two, install the packages:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y \
+  libwebkit2gtk-4.1-dev \
+  libayatana-appindicator3-dev \
+  librsvg2-dev \
+  libxdo-dev \
+  libssl-dev \
+  build-essential \
+  curl wget file tmux
+```
+
+</TabItem>
+<TabItem label="Windows">
+
+- The Microsoft C++ Build Tools, with the Windows SDK
+- The WebView2 runtime
+
+</TabItem>
+</Tabs>
+
+You need Docker later, for the first implementation run. It is not necessary for the build.
+
+## Build and start
+
+<Steps>
+
+1. Get the source.
+
+   ```bash
+   git clone https://github.com/BR5-TECH/synthesis.git
+   cd synthesis
+   ```
+
+2. Install the packages of the project.
+
+   ```bash
+   pnpm install
+   ```
+
+3. Start the application.
+
+   ```bash
+   pnpm tauri dev
+   ```
+
+   The first start compiles the whole application, so it takes much longer than the next ones.
+
+</Steps>
+
+A window with **Recent projects**, **Open**, and **Create new project** shows. The application is ready.
+
+<Shot name="project-picker" alt="The first window of Synthesis, with the recent projects and the ways to open or create a project" />
+
+## Make an application bundle
+
+`pnpm tauri dev` needs an open terminal. For daily use, build an application that starts like each other one.
+
+<Tabs syncKey="os">
+<TabItem label="macOS">
+
+```bash
+pnpm tauri build --bundles app
+```
+
+The result is `src-tauri/target/release/bundle/macos/synthesis.app`. Move it to your **Applications** folder.
+
+</TabItem>
+<TabItem label="Linux">
+
+```bash
+pnpm tauri build
+```
+
+The results are a Debian package, an RPM package, and an AppImage, in folders below `src-tauri/target/release/bundle/`. Install the one that your distribution uses.
+
+</TabItem>
+<TabItem label="Windows">
+
+```powershell
+pnpm tauri build
+```
+
+The results are an MSI installer and an NSIS installer, in folders below `src-tauri/target/release/bundle/`. They are not signed.
+
+</TabItem>
+</Tabs>
+
+<Aside title="Notifications need the bundle">
+Synthesis cannot show notifications of the operating system when you start it with `pnpm tauri dev` on macOS. Use the application bundle for them.
+</Aside>
+
+## Update
+
+In the folder of the source, get the changes and the packages:
+
+```bash
+git pull
+pnpm install
+```
+
+Then start the application again, or make the bundle again and replace the old one. Your settings and projects stay.
+
+## Differences between the systems
+
+| | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| [Terminals](/synthesis/work/terminals/) in the application | Yes | Yes | No |
+| Isolation with [Microsandbox](/synthesis/setup/agent-image/#isolate-the-agent-in-a-virtual-machine) | On Apple silicon | With KVM | No |
+| [Docker-in-Docker](/synthesis/setup/agent-image/#let-the-agent-use-docker) | Yes | Yes | No |
+
+## If it does not work
+
+- **The build says that `pkg-config` or a library is missing.** On Linux, install the packages above again. A distribution other than Ubuntu or Debian has other names for them.
+- **On Linux, the link step reports undefined symbols of the C library.** The C library of your distribution is older than glibc 2.38. Use a newer distribution.
+- **The start says that port 1420 is in use.** Another copy of `pnpm tauri dev` runs. Stop it.
+
+Next, connect an [AI provider](/synthesis/setup/ai-providers/) and make [your first change](/synthesis/start/first-change/).

@@ -1,7 +1,146 @@
 ---
 title: Executors
-description: Stub.
-specs: []
+description: Send the implementation runs of a project to other computers, or to cloud machines that Synthesis makes for a run and then deletes.
+specs: [RXU, EXP, REX, CPV, MSZ, AWP, TSC]
 ---
 
-Stub.
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+An executor is a machine that takes [implementation runs](/synthesis/work/implement-a-change/). The first one is the computer that holds the project: **This machine**, or **The host itself** in a remote environment. Add others when that computer is too slow, or when you want more runs at the same time.
+
+The project stays where it is. A machine gets the source code for a turn, and sends the result back. A turn is one step of a run in which an agent works.
+
+## Select an executor or a remote environment
+
+| | Executor | Remote environment |
+| --- | --- | --- |
+| Where the project is | On your computer | On the other computer |
+| What the other computer does | Turns of implementation runs | All work: files, Git, agents, runs, terminals |
+| You close the laptop | A turn on another machine finishes there. The next step waits for you | All runs continue to their end |
+| Where you set it up | **Settings**, **Runs**, **Execution** | **Settings**, **Machines**, **Environments** |
+
+To let runs work through the night, use a [remote environment](/synthesis/computers/remote-environments/). A project in a remote environment can use executors too.
+
+## What you need
+
+- A project with a GitHub remote named `origin`, and a token for it. Set it up in [GitHub](/synthesis/setup/github/).
+- Agents that do not run in a dev container. A dev container cannot run on another machine.
+- For Codex, an access token. Codex with a login folder cannot run on another machine.
+
+## Add a machine
+
+<Steps>
+
+1. Open the project. In **Settings**, select **Runs**, **Execution**.
+2. Below **Add a machine**, select **A computer that you have…**, **Hetzner…**, or **AWS…**.
+3. Do the steps for that kind, below.
+
+</Steps>
+
+The machine is then in the **Executors** list of this project. For another project, open the same section there. The machine is below **Set up before**, and one button adds it.
+
+To set up a machine for no project yet, use **Settings**, **Machines**, **Compute**.
+
+<Shot name="executors" alt="The Execution section of the settings, with the ordered list of executors of a project and the buttons that add a machine." caption="A run goes to the first executor in the list that has room." />
+
+### A computer that you have
+
+The computer needs Linux, an SSH server, `git`, `tmux`, and Docker.
+
+1. Select a host from the list, or select **Another host…** and enter `user@host:port`.
+2. Select the button **Use**, which has the name of the host. Synthesis tests the connection.
+3. Answer what the test asks: a host key, a user, a passphrase, or an approval.
+4. If tools are missing, select **Install on** the host. It needs Ubuntu or Debian. Otherwise Synthesis shows a command that you run there.
+
+The sign-in and the installation of Docker are the same as for a [remote environment](/synthesis/computers/remote-environments/#answer-the-questions-of-the-connection). For Tailscale, a proxy command, or a jump host, see [Tailscale and other networks](/synthesis/computers/networks/).
+
+### Virtual machines at Hetzner or AWS
+
+Synthesis makes a virtual machine (VM) for the runs of a work stream, and [deletes it later](#when-a-vm-ends).
+
+1. For Hetzner, paste an API token. For AWS, select **Sign in to AWS**. [Cloud machines](/synthesis/computers/cloud-machines/#connect-hetzner-or-aws) has both ways in detail.
+2. Read the card: the size, the location, the price, and when a VM ends. **Options** changes each of these values.
+3. Select the button with the price, such as **Use Hetzner at** the price for each hour. This confirms the cost.
+
+No VM starts before a run needs one.
+
+## Set the order
+
+A run goes to the first executor in the list that has room. The runs of one work stream stay on one executor.
+
+- **Order:** use **Up** and **Down**. To keep your own computer free, put it last.
+- **Number of runs:** enter **Runs at one time** for **This machine**. For an SSH host, select **Edit** in **Settings**, **Machines**, **Compute**. For VMs, it is **Maximum VMs**.
+- **Remove:** a run that is on the removed executor stays there. The last executor cannot be removed.
+
+The project has a limit of its own too: **Concurrent implementation runs** in **Settings**, **Runs**, **Implementation**.
+
+If an executor does not answer, new runs go to the next one. Synthesis tries an SSH host again each minute, and a VM provider after 5 minutes.
+
+To send a stopped run to another machine, open it in **Runs** and select **Move to another executor**. Edits on the first machine come back first. If that machine does not answer, those edits are lost.
+
+## Change the size of the VMs
+
+A provider has one size for all projects. A project can have its own size:
+
+<Steps>
+
+1. In **Settings**, select **Runs**, **Execution**.
+2. Below **VM size of** the provider, select **Use another size for this project**.
+3. Select a server type. For AWS, you can also set the disk.
+4. Select **Check the price**, and then **Confirm and use this size**.
+
+</Steps>
+
+A VM that exists keeps its size. The next one has the new size.
+
+If you change the location, the account, or the limits of the provider later, the price is open again. No VM of this size starts until you confirm it.
+
+## Select how the image gets there
+
+The agents run in the [Docker image of the project](/synthesis/setup/agent-image/). **Vendor image on other machines** says how a machine gets it:
+
+| Choice | What happens |
+| --- | --- |
+| **Automatic** | The machine builds the Dockerfile. If the project has none, Synthesis sends the image |
+| **Ship** | Synthesis sends the image of your computer |
+| **Build** | The machine builds the Dockerfile of the project |
+
+A machine keeps the image for the next turn. An image that you ship must be for the processor of the machine. If it is not, select **Build**, or a server type with the same architecture.
+
+## What leaves your computer
+
+- The source code goes to the machine through your GitHub remote. You see a branch `synthesis-work/exchange/…` there until the run ends.
+- The prompts of each turn go to the machine.
+- The credential of the agent and the GitHub token go to the machine for the turn only, over SSH. They are not written to its disk.
+
+Agents on another machine run in Docker there. The settings in **Isolation** do not apply to them.
+
+## When a VM ends
+
+**Destroy the VM** in the options of the provider has three values: **When the pull request is merged** (the default), **When the work of the run is done**, and **Only at the time limits**. The time limits apply with each value:
+
+| Limit | Default |
+| --- | --- |
+| **Idle timeout (minutes)** | 30 minutes with no turn |
+| **Maximum lifetime (minutes)** | 8 hours. The most is 24 hours |
+| **Maximum VMs** | 2 at one time |
+
+A VM with edits that are not back in your project is not idle. It stays until the edits are back, or until its maximum lifetime.
+
+When you quit Synthesis, it deletes idle VMs. If a VM still has work, a question asks if you want to keep it or destroy it.
+
+<Aside type="caution" title="Only Synthesis or you can end the cost">
+A VM that you keep costs money until Synthesis runs again. Hetzner bills a VM that is powered off in full, and AWS bills its disk. If you stop using Synthesis, delete the VMs in the console of the provider.
+</Aside>
+
+**Settings**, **Machines**, **Compute** lists each VM with its price, its cost so far, and its end. **Destroy** ends it at once, and says first what is lost. **VMs with no record** are VMs that Synthesis made and does not know any more, or that another computer of yours made. They can still cost money.
+
+## If it does not work
+
+A row in the list says what is wrong, and has the button that corrects it. The runs that stopped there then continue by themselves.
+
+- **Does not answer:** the machine is off, or the network does not reach it. The run waits, and continues when the machine answers.
+- **Needs a correction:** for example, **Sign in again** for AWS, **Confirm the price**, or **Install the tools**.
+- **"Every executor of the project is in use or does not answer":** the run waits for room. To add one from the same dialog, select **Add a machine…**.
+- **AWS names a missing permission:** see [the permissions of the AWS role](/synthesis/computers/cloud-machines/#give-the-aws-role-its-permissions).

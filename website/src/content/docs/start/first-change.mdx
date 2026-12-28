@@ -1,7 +1,110 @@
 ---
-title: First change
-description: Stub.
-specs: []
+title: Your first change
+description: Follow one small change from an open project to a merged pull request. You write what you want, an agent improves the text, and a coding agent does the work.
+specs: [PPK, DRP, NAW, DDS, DCR, GSD, GRU, RPR, GEA]
 ---
 
-Stub.
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+The example adds a `--version` option to a small command line program. Use a repository of yours, and a change of the same size.
+
+## Before you start
+
+- Synthesis is [installed](/synthesis/start/install/), and it runs.
+- Your repository is on your computer. It has at least one commit and a remote on GitHub.
+- You are on the branch that gets the result, for example `main`, and this branch is pushed.
+- An [AI provider](/synthesis/setup/ai-providers/) is active, and you selected a model. Gerald needs it.
+- A [coding agent](/synthesis/setup/coding-agents/) is verified. It does the work.
+- [Docker](/synthesis/setup/agent-image/) runs and is verified, and you have an image for the agent. You enter its name in the project below.
+- A [GitHub token](/synthesis/setup/github/) is stored. The work ends in a pull request.
+
+## 1. Open your project
+
+<Steps>
+
+1. In the first window, below **Open**, select **Browse folder…**.
+2. Choose the folder of your repository.
+
+</Steps>
+
+The project opens on the **Dashboard**. Synthesis adds a folder `.synthesis`, which Git ignores, and a branch `synthesis` for its own data. It pushes this branch to your remote, and it changes no other file. The next time, select the project in **Recent projects**.
+
+Then [give the project its image](/synthesis/setup/agent-image/#give-the-project-an-image). You do this one time for each project.
+
+## 2. Write the change
+
+<Steps>
+
+1. Select **Changes** in the bar of icons at the left edge of the window.
+2. Select **New change**. When the project has changes already, the button is **+ Change**.
+3. The list has a field for the name. Enter `Version option` and press <kbd>Enter</kbd>.
+4. In the page beside the list, write what you want:
+
+   ```md
+   Add a `--version` option to the command line program.
+
+   It prints the version of the package and exits with code 0.
+   ```
+
+</Steps>
+
+The text is saved while you write.
+
+## 3. Discuss it
+
+In the discussion beside the text, write a comment and post it with <kbd>⌘ Enter</kbd>, or <kbd>Ctrl Enter</kbd> on Linux and Windows:
+
+> What is not clear in this change? Propose the missing parts.
+
+Gerald answers in the discussion. Gerald can ask a question with answers to select, and can propose edits. The edits show in the text of the change.
+
+<Shot name="edits" alt="A change with the proposed edits of an agent in its text, and the controls to accept or reject each edit" />
+
+For each edit, select **Accept** or **Reject**. Here, a good edit says where the version comes from, or asks for a test. Continue until the text says what you want.
+
+## 4. Implement it
+
+<Steps>
+
+1. Select the round button in the lower right corner of the change, and then **Implement**.
+2. Keep **New stream**, and leave **Name** empty. The dialog names the branch that the run starts from. The pull request goes to the same branch.
+3. Select **Create stream and implement**.
+
+</Steps>
+
+A **stream** is a branch and a working folder that Synthesis makes for this work. Your own files do not change.
+
+## 5. Watch the run
+
+Select **Runs** in the lower part of the bar of icons. The run is in the list below **Implementation**. Select it to see its steps.
+
+<Shot name="run" alt="The Runs panel with an implementation run that works, its passes, and its steps" />
+
+The state goes from **Working** to **In review**. The review is a new session of the agent that did not write the code. If the review asks for a correction, the run starts one more pass.
+
+If the state is **Waiting on you**, the run needs you. If it shows a question, select an answer and then **Submit**, and the work continues. For the other cases, see [Implement a change](/synthesis/work/implement-a-change/).
+
+## 6. Merge it
+
+After a good review, Synthesis commits the work, pushes the branch, and creates the pull request. The run shows **Waiting**, and a line such as `Pull request #12 is open`, with its address.
+
+<Steps>
+
+1. Open the pull request on GitHub and read the changed files.
+2. Merge it on GitHub.
+3. In the run, select **Refresh pull request**.
+
+</Steps>
+
+The line says that the pull request is merged, the run is **Completed**, and Synthesis removes the stream.
+
+To get the result in your own files, select the arrow that points down, beside the name of your branch at the top of the window. It pulls the branch.
+
+<Aside title="No pull request?">
+If the project has no GitHub remote or no token, the run says `No pull request was made` and gives the reason. The work stays on the branch of the stream. Correct the cause, and select **Create pull request**.
+</Aside>
+
+## Where to go from here
+
+[Discuss a change](/synthesis/work/discuss-a-change/) and [Implement a change](/synthesis/work/implement-a-change/) explain each choice that this page left out. [Key concepts](/synthesis/start/concepts/) has the words.

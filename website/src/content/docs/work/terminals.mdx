@@ -1,7 +1,97 @@
 ---
 title: Terminals
-description: Stub.
-specs: []
+description: Open a shell or a coding agent in a worktree or a work stream, beside your changes.
+specs: [TRM, TRS]
 ---
 
-Stub.
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+Use a terminal to look at the code of a work stream, to run a command there, or to work with a coding agent yourself. Terminals are available on macOS and Linux.
+
+## Open a terminal
+
+<Steps>
+
+1. Open the **Terminals** panel in the activity bar.
+2. Select **New terminal**.
+3. Select a kind. The kinds at the top open in the active worktree. For another worktree or a work stream, point at its name first.
+
+</Steps>
+
+The terminal opens in a tab. The panel lists each terminal of the project, in groups by worktree and work stream.
+
+<Shot
+  name="terminals"
+  alt="A terminal in a tab, and the Terminals panel with the list of terminals"
+/>
+
+There are two other ways:
+
+- In the Project panel, right-click a file or a folder and select **Open In**, **Terminal Tab**.
+- In the Runs panel, select **Open terminal** on a run that does not work now. The terminal opens in the files of that run.
+
+### The kinds
+
+| Kind | Where it runs |
+| --- | --- |
+| **Host shell** | Your login shell on this computer |
+| **Container shell** | A new container of the image that runs use, or of the dev container of the project. The container is removed when the terminal ends |
+| **Microsandbox shell** | The virtual machine of a run. It must run already, and the terminal ends when it stops |
+| A coding agent, such as **Claude Code** | A new session of that agent. It runs in a container when the project has an image for the agent, or uses a dev container. If not, it runs on this computer with your own login |
+
+A kind that you cannot use is gray and shows the reason. To set up an agent or an image, see [Coding agents](/synthesis/setup/coding-agents/) and [Docker and the agent image](/synthesis/setup/agent-image/).
+
+A coding agent in a terminal does not continue the session of a run. A warning shows when a run works in the same files. You can still type, but you and the run then change the same files.
+
+## Use the terminal
+
+| To do this | macOS | Linux |
+| --- | --- | --- |
+| Copy | <kbd>⌘ C</kbd> | <kbd>Ctrl ⇧ C</kbd> |
+| Paste | <kbd>⌘ V</kbd> | <kbd>Ctrl ⇧ V</kbd> |
+| Open a link | <kbd>⌘</kbd> and select it | <kbd>Ctrl</kbd> and select it |
+| Scroll by page | <kbd>⇧ Page Up</kbd>, <kbd>⇧ Page Down</kbd> | <kbd>⇧ Page Up</kbd>, <kbd>⇧ Page Down</kbd> |
+
+In a terminal on this computer, you can also paste an image. Synthesis saves it as a file and pastes the path.
+
+When you close a tab, the terminal continues. Select its row in the panel to see it again.
+
+## Name, color, pin, and close
+
+Right-click a terminal in the panel:
+
+- **Rename terminal** gives it a name of your own.
+- **Theme** gives it colors of its own. The theme of all terminals is in **Settings**, **Look and behavior**, **Appearance**.
+- **Pin terminal** puts it first in its group, and protects it from the two entries below.
+- **Close terminal** ends this terminal.
+- **Close other terminals** and **Close all terminals** end the terminals that are not pinned.
+
+Synthesis asks before it ends a terminal that runs. When the shell ends by itself, for example after `exit`, its row and its tab close.
+
+## Keep terminals after a restart
+
+A **Host shell**, and a coding agent that runs on this computer, continue when you close the project or quit Synthesis. They are there again when you open the project. For this, install [tmux](https://github.com/tmux/tmux) 3.2 or later before you open the terminal:
+
+- macOS: `brew install tmux`
+- Debian and Ubuntu: `sudo apt install tmux`
+
+There is nothing to turn on. A terminal that continues has a mark with the tooltip **Survives IDE restart**. Terminals in a container or a virtual machine always end with Synthesis.
+
+On macOS, Synthesis needs your permission to work in the background. If the panel shows **Terminals end when Synthesis quits**, select **Open Login Items** and allow Synthesis.
+
+<Aside title="After a restart of the computer">
+Terminals do not survive a restart of the computer itself.
+</Aside>
+
+## Limits
+
+- A project can have 16 terminals at the same time.
+- A tab keeps 10,000 lines.
+- Synthesis does not write the text of a terminal to disk, and agents of Synthesis cannot read or use your terminals.
+
+## If it does not work
+
+- **Target gone**: the worktree or the work stream was removed, so the terminal ended. The tab shows its text until you close it.
+- **No mark after you installed tmux**: only terminals that you open after the installation continue. Open a new one.
+- **The terminal did not start**: read the line below it. For a container, make sure that Docker runs.

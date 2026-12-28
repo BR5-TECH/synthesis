@@ -2,6 +2,12 @@
  * DOC-FR-SUGC, DOC-FR-PLMX: the topics, the sections, and the settings of the
  * catalog, each setting with its text. Pure. It throws for a setting with no
  * text, and for a text that no setting needs.
+ *
+ * @typedef {{ label: string, text: string, words: string }} Setting
+ * @typedef {{ id: string, label: string, scope: string, sentence: string, words: string, settings: Setting[] }} Section
+ * @param {readonly import("../../../src/settingsCatalog.ts").TopicDef[]} topics
+ * @param {Record<string, string>} texts
+ * @returns {{ id: string, label: string, sections: Section[] }[]}
  */
 export function settingsModel(topics, texts) {
   const unused = new Set(Object.keys(texts));

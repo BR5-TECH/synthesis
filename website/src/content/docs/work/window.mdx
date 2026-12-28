@@ -1,7 +1,123 @@
 ---
-title: Window
-description: Stub.
-specs: []
+title: The window
+description: What each part of the Synthesis window is for, how to search, and how to move between branches, worktrees, and projects.
+specs: [SNV, OVW, TAB, STB, SCH, WTS, WSS, PJT, PPK, LIB, GPR, SSC, SWN, PWN]
 ---
 
-Stub.
+import { Aside } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+One project fills one window. The tabs in the middle hold what you read and write. The panels at the side and at the bottom hold lists. Select something in a list to open it in a tab.
+
+<Shot
+  name="change"
+  alt="The Synthesis window with the list of changes at the side, one change in a tab, and its discussion beside the text"
+  caption="A change in a tab, with the Changes panel at the side."
+/>
+
+## The top bar
+
+From the left:
+
+- **The project name** opens your recent projects, **Open Another Project…**, and **Move Project…**.
+- **The branch name** opens the [worktrees and branches](#change-the-branch-or-the-worktree). The buttons beside it pull and push the branch. A button such as `main +3` shows when the default branch has commits that your branch does not have.
+- **The streams button**, for example **2 streams**, opens the work streams of the project. A work stream is a branch with its own folder, where a run does its work.
+- [**The search**](#search) finds text and files.
+- **The agent**, Gerald if you chose no other, opens the project conversation in a small window. A number shows how many things wait for you. On the Dashboard, the button opens the list of these things.
+- **Agents**, a small robot with a number, lists the agents that you can address in this project.
+- **The theme button** selects light, dark, or the theme of your system.
+
+A message such as **1 draft only on this machine** is about your changes. See [Share your changes](/synthesis/work/write-a-change/#share-your-changes).
+
+A project that is not a Git repository has no buttons for the branch, pull, push, and streams.
+
+## The activity bar and the panels
+
+The activity bar is the column of buttons at the left edge. Select a button to open its panel. Select it again to hide the panel.
+
+The upper group opens the side panel:
+
+| Panel | What it is for |
+| --- | --- |
+| **Project** | The files of the project. The row of filters selects a type of file. At the start, it shows only files with a type, such as a specification. Select **Files** to see every file |
+| **Documents** | Reference documents, which can also be outside the project |
+| **Notes** | Short notes of your own, with reminders |
+| **Comments** | Every discussion of the project, active and resolved |
+| **Changes** | The changes that you write and discuss |
+| **Commits** | The changed files, to read, commit, and push |
+| **Terminals** | Your terminals, on macOS and Linux |
+
+The lower group opens the bottom panel:
+
+| Panel | What it is for |
+| --- | --- |
+| **Runs** | The implementation runs, and what their agents do |
+| **Logs** | The messages of Synthesis itself |
+| **History** | Example rows only. For the real history, open **Git**, **Commits** |
+| **Git** | Commits, branches, pull requests, ready tasks of a GitHub Project, and the output of push and pull |
+
+To change the size of a panel, drag its edge. To show or hide the bottom panel, press <kbd>⌘ J</kbd>, or <kbd>Ctrl J</kbd> on Linux and Windows.
+
+## Tabs
+
+The **Dashboard** is the first tab. If you close it, a home button takes its place. A file or a change has one tab: if you open it again, Synthesis goes to that tab.
+
+- Synthesis saves your text by itself, a short time after you stop. <kbd>⌘ S</kbd>, or <kbd>Ctrl S</kbd>, saves it at once.
+- Drag a tab to move it.
+- Right-click a tab for **Pin tab**, **Close tabs to the left**, **Close tabs to the right**, **Close other tabs**, and **Close tab**. The commands that close several tabs keep a pinned tab open.
+
+The tabs of a project come back when you open the project again.
+
+## The status bar
+
+- **Left**: where the project is, for example **This computer**, and the **Settings** button.
+- **Middle**: the work in progress. Select it to see all of it.
+- **Right**: the line endings of the project (LF or CRLF), the indentation of the open file, the zoom of the text, and the lines that you added and removed since the last commit.
+
+## Search
+
+1. Press <kbd>⌘ K</kbd>, or <kbd>Ctrl K</kbd> on Linux and Windows.
+2. Enter what you look for. The results show while you type.
+3. Select a result, or move to it with the arrow keys and press <kbd>Enter</kbd>.
+
+To keep the results in a tab, select **View all results**. To ask the agent in place of a search, press <kbd>⌘ Enter</kbd>, or <kbd>Ctrl Enter</kbd>.
+
+The four buttons in the search field select how Synthesis reads your text:
+
+| Button | Mode | What it finds |
+| --- | --- | --- |
+| `≈` | **Semantic** | Specifications, documents, changes, and messages of the project conversation that fit your words |
+| `Aa` | **Case-insensitive** | The exact text in every file, in small or capital letters |
+| `aA` | **Smart case** | The same, but a capital letter in your text must match |
+| `.*` | **Regular expression** | A pattern in every file |
+
+<Aside title="To find source code, change the mode">
+  Semantic is the mode at the start, and it does not search source code. Use one of the other three.
+</Aside>
+
+At the start, Semantic compares words. To find specifications and documents also by their meaning, open **Settings**, **Search index**, and turn on **Use embeddings**. Synthesis then downloads a model once, and the model runs on your computer.
+
+## Change the branch or the worktree
+
+All panels read one folder of your repository at a time: the active worktree. Select the branch name in the top bar to change it.
+
+- **To go to another worktree**, select it below **Worktrees**.
+- **To check out a branch**, select it below **Branches**, then **Check out here**. This list shows only in the main worktree of the repository.
+- **To make a worktree**, select **New worktree…**. Enter the branch, check the folder, then select **Create**. A branch name that does not exist makes a new branch.
+
+Synthesis then saves your text and closes your tabs. Your changes, notes, and discussions stay the same, because they belong to the project and not to a branch.
+
+To work in the folder of a work stream, select the streams button, then the stream. You cannot open a stream while a run holds it. To make a stream for your own work, select **New stream…** in the same list.
+
+## Work on several projects
+
+1. Press <kbd>⌘ T</kbd>, or <kbd>Ctrl T</kbd> on Linux and Windows.
+2. Select a recent project, or open one from a folder or a Git URL.
+
+Agents and runs in a project that you do not look at continue. A dot on its tab shows that something there needs you. On macOS, the projects are tabs of the system. On Linux and Windows, they show in the top bar.
+
+When you select a project from the project name in the top bar, Synthesis asks where to open it: **This tab** or **New tab**.
+
+To close a project, press <kbd>⌘ W</kbd>, or <kbd>Ctrl W</kbd>. If an agent or a run works there, Synthesis asks first, because closing stops it. To go to the next project, press <kbd>Ctrl Tab</kbd>.
+
+[Keyboard shortcuts](/synthesis/reference/shortcuts/) has the full list.

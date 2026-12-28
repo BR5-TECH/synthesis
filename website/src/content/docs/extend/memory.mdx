@@ -1,7 +1,81 @@
 ---
 title: Memory
-description: Stub.
-specs: []
+description: See what Gerald remembers about you and your project, correct it, delete it, or turn it off.
+specs: [MMU, MEM, DRM]
 ---
 
-Stub.
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+Gerald remembers what matters after a discussion ends, and uses it in the next one. Other agents have no memory.
+
+## What Gerald remembers
+
+| Kind | Example |
+| --- | --- |
+| **Preference** | You want short answers with one option |
+| **Decision** | An export keeps the page width of the editor |
+| **Fact** | The staging system has test data only |
+| **Practice** | A rule that Gerald sets for his own work, such as to name the risk first |
+| **Observation** | What happened in the work, such as a restart that did not help. It ends after 60 days |
+
+What he knows about **you** counts in each project on this computer. What he knows about **the project** counts only there.
+
+To make him remember something, tell him in a discussion: "Remember that we release on Mondays." Gerald also saves preferences, corrections, and decisions without a request. He does not save a text that looks like a password or a key.
+
+## See each change
+
+When Gerald changes his memory in a discussion, a line shows it below his answer, such as **Remembered** or **Forgot** with the title. Select **Undo** to take the change back. Select the title to open the entry.
+
+When an answer uses the memory, point at it and select **Used 2 memories** below it. You see the entries, with **Edit** and **Forget**.
+
+## Correct or delete an entry
+
+<Steps>
+
+1. Open **Settings**, **Agents and tools**. Select **Memory** for what Gerald knows about you, or **Project memory** for the project.
+2. Find the entry with **Search**. The list shows the active entries. The filter also shows the replaced and the forgotten ones.
+3. Select **Edit**, **Pin**, or **Erase**. To write an entry yourself, select **Add**.
+
+</Steps>
+
+<Shot
+  name="memory"
+  alt="The Memory section of the Settings window with its switches and the list of entries"
+/>
+
+- **Pin** keeps an entry. Gerald does not remove a pinned entry when the memory is full, or when he puts the memory in order.
+- **Erase** deletes the text for good. **Erase all** does it for the whole list.
+- **Forget**, in a discussion, stops the use of an entry. The text stays in the list of forgotten entries for 90 days.
+
+**Source changed** means that the file or the plan item behind an entry is different now. Read the entry and correct it if it is wrong.
+
+<Aside type="caution" title="The discussion keeps its text">
+**Erase** deletes the entry from the memory, not the comment that it came from.
+</Aside>
+
+## How Gerald learns by himself
+
+When nobody works with Gerald for about ten minutes, he can go over the recent discussions, your decisions, and the results of his work. He merges entries, removes old ones, and sets practices for himself. He changes only his memory, and no file of the project.
+
+A row in the Dashboard conversation then says that he **went over the memory**. Open it to read each change with its reason. **Undo** takes a change back, and Gerald does not make it again.
+
+### What it costs
+
+This work makes calls to your AI provider:
+
+- At most 24 calls at a time.
+- At most 300,000 new input tokens a day in a project.
+
+It uses the **Model for background work** of Gerald. To pay less, select a smaller model in **Settings**, **Agents and tools**, **Gerald**. The cost counts in the spend of the project. See [Decisions and limits](/synthesis/plan/decisions-and-limits/).
+
+## Turn it off
+
+Both switches are on by default. They are in **Settings**, **Agents and tools**, **Memory**:
+
+- **Gerald learns while nobody works with him**: when it is off, Gerald remembers only what comes up in a discussion.
+- **Gerald remembers**: when it is off, Gerald reads and saves nothing. The entries stay until you erase them.
+
+## Where the memory is
+
+The memory is on this computer, outside the project, and is not in Git. Nobody else sees it. The entries that Gerald uses for an answer go to your AI provider with your question. When you [move a project](/synthesis/computers/move-a-project/), its project memory goes with it. What Gerald knows about you stays on this computer.

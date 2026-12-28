@@ -6,7 +6,7 @@
 Write a change  →  Discuss it with agents  →  Implement it  →  Review and merge
 ```
 
-You describe what you want in plain words. Agents ask questions and propose edits until the change is clear. Then a coding agent, such as Claude Code, Codex, or Mistral Vibe, does the work in a container on its own Git branch, and a second session reviews it. You read the result and merge it.
+You describe what you want in plain words. Agents ask questions and propose edits until the change is clear. Then a coding agent, such as Claude Code, Codex, or Mistral Vibe, does the work in a container on its own Git branch, and a second session reviews it. Synthesis opens a pull request, and you read the result and merge it.
 
 Synthesis does not decide for you, and it does not replace your coding agent. It is one place to plan the work, watch it, and review it. You bring your own AI keys and subscriptions.
 

@@ -32,7 +32,7 @@ export function RunRail({
     capacity === null
       ? null
       : capacity.limit === "unlimited"
-        ? `${capacity.inUse} slots in use`
+        ? `${capacity.inUse} ${capacity.inUse === 1 ? "slot" : "slots"} in use`
         : `${capacity.inUse} of ${capacity.limit} slots`;
   return (
     <aside className="fac-run__rail" aria-label="Runs of the milestone" data-testid="frt-rail">

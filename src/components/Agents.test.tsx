@@ -395,7 +395,7 @@ describe("AGT-FR-02 … AGT-FR-08: the chrome control and its roster", () => {
     await userEvent.click(control);
 
     const empty = await screen.findByTestId("agents-roster-empty");
-    expect(empty).toHaveTextContent(/Project settings/);
+    expect(empty).toHaveTextContent(/Project Agents/);
     expect(screen.getByTestId("agents-roster-add")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
@@ -423,7 +423,7 @@ describe("AGT-FR-02 … AGT-FR-08: the chrome control and its roster", () => {
     // above while telling the author nothing, and the whole point here is that
     // the empty state's advice was the wrong thing to say.
     expect(shown.textContent?.trim()).not.toBe("");
-    expect(shown).not.toHaveTextContent(/Project settings/);
+    expect(shown).not.toHaveTextContent(/Project Agents/);
   });
 
   it("replaces a failed read's error with the roster once it succeeds", async () => {
@@ -575,7 +575,7 @@ describe("the rules the surfaces share", () => {
   it("AGT-FR-10, AGT-FR-22, AGT-FR-26: names each degraded state and where it is corrected", () => {
     expect(availabilityNote("ready")).toBe("");
     for (const state of ["provider_unconfigured", "provider_unverified"] as const) {
-      expect(availabilityNote(state)).toMatch(/in Global settings → AI API\./);
+      expect(availabilityNote(state)).toMatch(/in Settings → AI providers → AI API\./);
     }
     // The model is chosen in the editor, and no note speaks of "this provider".
     expect(availabilityNote("model_unavailable")).toBe(

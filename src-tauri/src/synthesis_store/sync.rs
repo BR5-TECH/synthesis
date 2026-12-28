@@ -211,6 +211,8 @@ pub enum JoinOutcome {
 /// dirty and the remote changes it, the join fails, and the next tick commits
 /// the file and tries again.
 pub fn join_remote(repo: &Repository, remote_name: &str) -> Result<JoinOutcome, String> {
+    // The checkout of a joined file and a save of it follow one another.
+    let _sequence = crate::git::write_guard::off_main::in_sequence();
     let pass = commit_shared(repo, &Shares::default())?;
     let theirs = repo
         .find_reference(&format!("refs/remotes/{remote_name}/{BRANCH}"))
@@ -233,6 +235,7 @@ pub fn join_remote(repo: &Repository, remote_name: &str) -> Result<JoinOutcome, 
     checkout.safe();
     repo.merge(&[&annotated], Some(&mut merge_options), Some(&mut checkout))
         .map_err(|e| format!("merge: {e}"))?;
+    merge_plans(repo, annotated.id()).map_err(|e| format!("plan: {e}"))?;
     let mut index = repo.index().map_err(|e| format!("index: {e}"))?;
     if index.has_conflicts() {
         return Ok(JoinOutcome::Conflict);
@@ -256,6 +259,127 @@ pub fn join_remote(repo: &Repository, remote_name: &str) -> Result<JoinOutcome, 
     .map_err(|e| format!("merge commit: {e}"))?;
     repo.cleanup_state().map_err(|e| format!("cleanup: {e}"))?;
     Ok(JoinOutcome::Merged)
+}
+
+/// SBY-FR-HVQI: merge each plan file that both sides changed by its items, in
+/// place of what the merge of its text gave. SBY-FR-UVHN: a plan with a conflict
+/// keeps the text of this computer on the disk, and the conflict in the index.
+fn merge_plans(repo: &Repository, theirs: Oid) -> Result<(), git2::Error> {
+    let ours = repo.head()?.peel_to_commit()?;
+    // Two computers can each start the branch, and then no commit is common.
+    let common = match repo.merge_base(ours.id(), theirs) {
+        Ok(id) => Some(id),
+        Err(e) if e.code() == git2::ErrorCode::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    let base = common.map(|id| repo.find_commit(id)?.tree()).transpose()?;
+    let (our_tree, their_tree) = (ours.tree()?, repo.find_commit(theirs)?.tree()?);
+    let changed = repo.diff_tree_to_tree(base.as_ref(), Some(&their_tree), None)?;
+    let paths = changed.deltas().filter_map(|d| d.new_file().path().map(Path::to_path_buf));
+    for path in paths.filter(|p| p.ends_with(crate::delivery::plan_file::PLAN_FLOW_ID)) {
+        let entry = |tree: &git2::Tree<'_>| tree.get_path(&path).ok().map(|e| e.id());
+        let (was, here, there) =
+            (base.as_ref().and_then(entry), entry(&our_tree), entry(&their_tree));
+        let (Some(here), Some(there)) = (here, there) else { continue };
+        if was == Some(here) || here == there {
+            continue;
+        }
+        let was = match was {
+            Some(was) => Some(was),
+            None => common_text(repo, &path, common, ours.id(), theirs)?,
+        };
+        let text = |id: Option<Oid>| match id {
+            None => Ok(String::new()),
+            Some(id) => {
+                repo.find_blob(id).map(|blob| String::from_utf8_lossy(blob.content()).into_owned())
+            }
+        };
+        let merged = super::plan_merge::merge(&text(was)?, &text(Some(here))?, &text(Some(there))?);
+        let mut index = repo.index()?;
+        // A clean text merge has no conflict to remove.
+        let _ = index.conflict_remove(&path);
+        let mut checkout = git2::build::CheckoutBuilder::new();
+        checkout.force().path(&path);
+        match merged {
+            Ok(text) => {
+                index.add(&index_entry(&path, repo.blob(text.as_bytes())?, 0))?;
+                index.write()?;
+                repo.checkout_index(Some(&mut index), Some(&mut checkout))?;
+                logging::log_info(
+                    &logging::Unpublished,
+                    &logging::BUFFER,
+                    DOMAINS,
+                    "the plan of two computers was merged",
+                    log_fields! { "bytes" => text.len(), "common" => was.is_some() },
+                );
+            }
+            Err(conflicts) => {
+                index.add(&index_entry(&path, here, 0))?;
+                repo.checkout_index(Some(&mut index), Some(&mut checkout))?;
+                // The three sides stand in the index as Git leaves a conflict.
+                index.remove(&path, 0)?;
+                for (id, stage) in [(was, 1), (Some(here), 2), (Some(there), 3)] {
+                    if let Some(id) = id {
+                        index.add(&index_entry(&path, id, stage))?;
+                    }
+                }
+                index.write()?;
+                logging::log_warn(
+                    &logging::Unpublished,
+                    &logging::BUFFER,
+                    DOMAINS,
+                    "the plan has a conflict",
+                    log_fields! { "conflicts" => conflicts },
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// SBY-FR-HVQI: the newest text of `path` that both sides had since `common`. Two
+/// computers that each took over one old plan have it, and no common commit has.
+fn common_text(
+    repo: &Repository,
+    path: &Path,
+    common: Option<Oid>,
+    ours: Oid,
+    theirs: Oid,
+) -> Result<Option<Oid>, git2::Error> {
+    let texts = |tip: Oid| -> Result<Vec<Oid>, git2::Error> {
+        let mut walk = repo.revwalk()?;
+        walk.set_sorting(git2::Sort::TOPOLOGICAL)?;
+        walk.push(tip)?;
+        if let Some(common) = common {
+            walk.hide(common)?;
+        }
+        let mut found = Vec::new();
+        for id in walk {
+            let tree = repo.find_commit(id?)?.tree()?;
+            found.extend(tree.get_path(path).ok().map(|entry| entry.id()));
+        }
+        Ok(found)
+    };
+    let there = texts(theirs)?;
+    Ok(texts(ours)?.into_iter().find(|text| there.contains(text)))
+}
+
+/// An index entry of a file, with the stage of its side.
+fn index_entry(path: &Path, id: Oid, stage: u16) -> git2::IndexEntry {
+    git2::IndexEntry {
+        ctime: git2::IndexTime::new(0, 0),
+        mtime: git2::IndexTime::new(0, 0),
+        dev: 0,
+        ino: 0,
+        mode: 0o100_644,
+        uid: 0,
+        gid: 0,
+        file_size: 0,
+        id,
+        flags: stage << 12,
+        flags_extended: 0,
+        path: path.to_string_lossy().replace('\\', "/").into_bytes(),
+    }
 }
 
 /// Move the local branch and the worktree to `target`, which holds the local

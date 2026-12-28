@@ -220,11 +220,9 @@ fn a_turn_on_a_task_is_sent_its_feature() {
     project.set_anchor(root.path().to_string_lossy().into_owned());
     project.set_store(root.path().to_path_buf());
     let plan = crate::factory::orchestrator::tests_fake::plan_body().to_string();
-    root.write_text_atomic("plan.flow", &plan).unwrap();
+    root.write_text_atomic(".synthesis/plan.flow", &plan).unwrap();
     let settings = crate::delivery::settings::DeliverySettings {
-        source: crate::delivery::settings::DeliverySourceChoice::File {
-            flow_id: "plan.flow".into(),
-        },
+        source: crate::delivery::settings::DeliverySourceChoice::plan(),
         ..Default::default()
     };
     crate::project_settings::save_delivery_settings_to(&root, &settings).unwrap();

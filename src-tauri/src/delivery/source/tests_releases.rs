@@ -36,14 +36,14 @@ fn milestones_carry_their_release_and_the_releases_are_listed_once() {
 fn each_source_answers_the_releases() {
     let h = Harness::new();
     h.write(
-        "plans/delivery.flow",
+        ".synthesis/plan.flow",
         &json!({ "version": 3, "name": "Delivery", "items": [
             { "id": "m1", "kind": "milestone", "name": "Beta", "release": "R1" }
         ] })
         .to_string(),
     );
     h.save_delivery_settings(&DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: "plans/delivery.flow".into() },
+        source: DeliverySourceChoice::plan(),
         ..DeliverySettings::default()
     });
     let file = milestones_impl(&h.handle(), false).unwrap();

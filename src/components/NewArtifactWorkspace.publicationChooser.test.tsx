@@ -309,7 +309,7 @@ describe("Publication chooser — sub-issue publication", () => {
     await loaded(dialog);
 
     await chooseParent(dialog, 412);
-    expect(dialog).toHaveTextContent("Type: Task (set in Project settings)");
+    expect(dialog).toHaveTextContent("Type: Task (set in Settings → GitHub and delivery → GitHub Project settings)");
     expect(dialog).toHaveTextContent("Milestone: inherited from the parent, v1.2");
     // The author cannot override the configured Type.
     expect(within(dialog).queryByLabelText("Type")).toBeNull();
@@ -344,7 +344,7 @@ describe("Publication chooser — sub-issue publication", () => {
     await loaded(dialog);
 
     await chooseParent(dialog, 412);
-    expect(dialog).toHaveTextContent("Milestone: none (set in Project settings)");
+    expect(dialog).toHaveTextContent("Milestone: none (set in Settings → GitHub and delivery → GitHub Project settings)");
     expect(within(dialog).queryByLabelText("Milestone")).toBeNull();
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
     await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
@@ -393,7 +393,7 @@ describe("Publication chooser — sub-issue publication", () => {
 
     await chooseParent(dialog, 412);
     await userEvent.click(within(dialog).getByRole("radio", { name: /Publish as a root issue/ }));
-    expect(dialog).not.toHaveTextContent("set in Project settings");
+    expect(dialog).not.toHaveTextContent("set in Settings → GitHub and delivery → GitHub Project settings");
     expect(within(dialog).getByLabelText("Type")).toBeInTheDocument();
   });
 });

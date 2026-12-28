@@ -30,6 +30,7 @@ import {
   protocolStageChoices,
 } from "./mock-protocol-backends";
 import { gitPanelInvoke } from "./mock-git-panel";
+import { historyInvoke } from "./mock-history";
 import { recentsInvoke } from "./mock-recents";
 import {
   OPENSPEC_DEMO_TASK,
@@ -52,7 +53,7 @@ import {
   planQuestionSet,
 } from "./mock-openspec-plan";
 import { FLOW_PLAN_BODY, flowPlanInvoke, validateFlowPlan } from "./mock-flow-plan";
-import { deliveryInvoke } from "./mock-delivery";
+import { deliveryInvoke, PLAN_ID } from "./mock-delivery";
 import { factoryInvoke } from "./mock-factory";
 import { factoryRunInvoke, factoryRunSeeds } from "./mock-factory-runs";
 import { assistedWorkSeeds, setAssistanceStopped } from "./mock-assisted-work";
@@ -9563,6 +9564,14 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   // GIT-git.md: the Git panel's history, branch and pull request commands.
   const gitPanel = gitPanelInvoke(cmd, a);
   if (gitPanel !== NOT_HANDLED) return gitPanel;
+  // HIS-history.md: the versions of an artifact.
+  const versions = historyInvoke(
+    cmd,
+    a,
+    (name) => new URLSearchParams(window.location.search).get(name),
+    FLOW_PLAN_BODY,
+  );
+  if (versions !== undefined) return versions;
   // PPK-project-picker.md: the recent list, with Pin, Unpin, and Hide state.
   const recents = recentsInvoke(cmd, a);
   if (recents !== NOT_HANDLED) return recents;
@@ -9704,6 +9713,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     case "open_project_at_path":
     case "resolve_project_at_path":
     case "open_project_from_git_url":
+    case "resolve_project_from_git_url":
+    case "resolve_new_project":
     case "create_project":
       openProjectPath = "/Users/demo/dev/acme";
       return {
@@ -9922,21 +9933,6 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       );
       return delay > 0 ? new Promise((done) => setTimeout(() => done(status), delay)) : status;
     }
-
-    // ---- plugins ---------------------------------------------------------
-    case "list_installed_plugins":
-      return [
-        { id: "p-1", name: "Markdown lint", source: "github:acme/md-lint" },
-        { id: "p-2", name: "Spec numbering", source: "/Users/demo/plugins/specnum" },
-      ];
-    case "list_agent_adapters":
-      return [{ id: "a-1", name: "Claude adapter", source: "builtin" }];
-    case "install_plugin":
-      return { id: "p-3", name: "New plugin", source: a.source };
-    case "install_adapter":
-      return { id: "a-2", name: "New adapter", source: a.source };
-    case "uninstall_plugin":
-      return undefined;
 
     // ---- filesystem ------------------------------------------------------
     case "browse_for_folder":
@@ -10177,7 +10173,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         return { body: longDiffRevisions().new, checksum: "sha-1" };
       // EDT-FR-73: a file whose name is not `.md` is a source file, and serving
       // it Markdown would hide the whole of what its surface does.
-      return { body: seededArtifactBody(String(a.id)), checksum: "sha-1" };
+      // DSR-FR-KKTH: the plan has the text of the seeded Flow file.
+      return { body: seededArtifactBody(a.id === PLAN_ID ? "flows/release.flow.md" : String(a.id)), checksum: "sha-1" };
     }
     case "open_artifact_by_id": {
       // PST-FR-QQAE: the answer carries the resolved type of the file, which
@@ -10922,6 +10919,16 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       await new Promise((resolve) => setTimeout(resolve, 1200));
       return { unread: harnessFlag("streamRefreshUnread") ? 2 : 0 };
     case "list_graduation_queue":
+      // GRU-FR-FLGH: three runs that wait in one queue: ?queuedRuns
+      if (harnessFlag("queuedRuns") && !graduationRuns.some((r) => r.id === "g-queued-2")) {
+        const first = findRun("g-2");
+        for (const [id, taskName] of [
+          ["g-queued-2", "Second queued run"],
+          ["g-queued-3", "Third queued run"],
+        ]) {
+          graduationRuns.push({ ...first, id, input: { ...first.input, taskName } });
+        }
+      }
       return {
         projectKey: "/Users/demo/dev/acme",
         // GRU-FR-HKBD: a project with an empty queue, which the seeded one is
@@ -11353,6 +11360,34 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      * GRH-FR-DYNU: filing a run away, and bringing it back. A filing act and
      * nothing else: the run's state and the stream it holds do not change.
      */
+    // GRD-FR-MXTR: a correction of the run on its own stream.
+    case "send_back_graduation_run": {
+      await graduationActDelay();
+      const source = findRun(String(a.runId ?? ""));
+      const created = makeStreamRun({
+        id: `g-${graduationRuns.length + 20}`,
+        taskId: source.taskId,
+        state: "queued",
+        streamId: source.streamId,
+        streamName: source.streamName,
+        input: { ...source.input },
+      });
+      graduationRuns.push(created);
+      return graduationChanged(created);
+    }
+    // GRD-FR-RHNP: one run changes its place among the queued runs of its stream.
+    case "reorder_graduation_run": {
+      await graduationActDelay();
+      const run = findRun(String(a.runId ?? ""));
+      const places = graduationRuns.flatMap((r, at) =>
+        r.streamId === run.streamId && r.state === "queued" ? [at] : [],
+      );
+      const members = places.map((at) => graduationRuns[at]);
+      members.splice(members.indexOf(run), 1);
+      members.splice(Number(a.newPosition ?? 0), 0, run);
+      places.forEach((at, i) => (graduationRuns[at] = members[i]));
+      return graduationChanged(run);
+    }
     case "archive_graduation_run":
     case "unarchive_graduation_run": {
       await graduationActDelay();

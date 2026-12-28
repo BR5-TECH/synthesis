@@ -489,16 +489,14 @@ fn the_plan_tools_need_a_valid_github_source_and_reach_every_discussion() {
 #[test]
 fn another_source_attaches_no_plan_tool() {
     let f = PlanFixture::new();
-    f.h.write("plans/a.flow", "{ \"version\": 3, \"items\": [{ \"id\": \"t1\" }] }");
+    f.h.write(".synthesis/plan.flow", "{ \"version\": 3, \"items\": [{ \"id\": \"t1\" }] }");
     f.h.save_delivery_settings(&crate::delivery::settings::DeliverySettings {
-        source: crate::delivery::settings::DeliverySourceChoice::File {
-            flow_id: "plans/a.flow".into(),
-        },
+        source: crate::delivery::settings::DeliverySourceChoice::plan(),
         ..crate::delivery::settings::DeliverySettings::default()
     });
     assert!(!crate::agent_conversations::tool_wiring::map_plan_tools_enabled(&f.app()));
     assert!(plan_tool_names(&f, &f.origin()).is_empty());
-    f.h.write("plans/a.flow", "");
+    f.h.write(".synthesis/plan.flow", "");
     assert!(crate::agent_conversations::tool_wiring::map_plan_tools_enabled(&f.app()));
     assert_eq!(plan_tool_names(&f, &f.origin()).len(), 5);
 

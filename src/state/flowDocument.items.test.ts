@@ -3,7 +3,7 @@
  * FLO-FR-13, FLO-FR-25, FLO-FR-YDWT, FLO-FR-45, FLO-FR-HGIY, FLO-FR-NRBV,
  * FLO-FR-RMVR, FLO-FR-ZEJU, FLO-FR-XAPK, FLO-FR-OAOZ).
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   addFlowReference,
@@ -11,6 +11,7 @@ import {
   addItem,
   addItemArtifact,
   allowedKinds,
+  docOrUnchanged,
   emptyFlow,
   findItem,
   isCalendarDate,
@@ -62,14 +63,13 @@ function refusal(r: FlowEditResult) {
 describe("addItem (FLO-FR-07, FLO-FR-42, FLO-FR-OAOZ)", () => {
   it("FLO-FR-07: a new milestone gets its default name and no layout field", () => {
     const { doc, itemId } = added(addItem(emptyFlow(), "milestone"));
-    expect(itemId).toBe("m1");
-    expect(doc.items).toEqual([{ id: "m1", kind: "milestone", name: "New milestone" }]);
+    expect(doc.items).toEqual([{ id: itemId, kind: "milestone", name: "New milestone" }]);
   });
 
   it("FLO-FR-07, FLO-FR-42: a task added in a feature joins it", () => {
     const { doc, itemId } = added(addItem(samplePlan(), "task", "f1"));
     expect(findItem(doc, itemId)).toEqual({
-      id: "t4",
+      id: itemId,
       kind: "task",
       name: "New task",
       parentId: "f1",
@@ -114,12 +114,27 @@ describe("addItem (FLO-FR-07, FLO-FR-42, FLO-FR-OAOZ)", () => {
     expect(refusal(addItem(samplePlan(), "task", "nope")).code).toBe("unknown_parent");
   });
 
-  it("FLO-FR-06: a new id never repeats one in use, also after a removal", () => {
-    const after = removeItem(samplePlan(), "t2");
-    const { doc, itemId } = added(addItem(after, "task", "f1"));
-    // Two tasks are left (t1, t3), so the search starts at t3, which is taken.
-    expect(itemId).toBe("t4");
-    expect(new Set(ids(doc)).size).toBe(doc.items.length);
+  it("FGV-FR-ZOTK, FLO-FR-06: a new id has the prefix of its kind and random characters, so two people never make the same one", () => {
+    const base = samplePlan();
+    for (const [kind, prefix] of [["milestone", "m"], ["epic", "ep"], ["feature", "f"], ["task", "t"], ["defect", "x"]] as const) {
+      const [here, there] = [added(addItem(base, kind)).itemId, added(addItem(base, kind)).itemId];
+      expect(here).toMatch(new RegExp(`^${prefix}-[a-km-np-z2-9]{6}$`));
+      expect(there).not.toBe(here);
+    }
+    // An id that the document holds is drawn again.
+    let draws = 0;
+    const random = vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
+      (array as Uint8Array).fill(draws < 2 ? 0 : 1);
+      draws += 1;
+      return array;
+    });
+    try {
+      const first = addItem(base, "task");
+      expect(added(first).itemId).toBe("t-aaaaaa");
+      expect(added(addItem(docOrUnchanged(base, first), "task")).itemId).toBe("t-bbbbbb");
+    } finally {
+      random.mockRestore();
+    }
   });
 
   it("FLO-FR-07: the input document does not change", () => {

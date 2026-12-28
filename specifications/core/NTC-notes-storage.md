@@ -63,7 +63,7 @@ Every command errors with a typed "no project open" when no project is open. `cr
 - the deletion transaction of NTC-FR-21 — what a note publication runs after the issue exists (NTC-FR-VPJZ).
 
 ## Functional requirements
-1. **NTC-FR-01** Every note is persisted as exactly one TOML file at `.synthesis/notes/<note-id>.toml` inside the synthesis root. The folder is part of the project scaffold (`PST-project-storage.md` PST-FR-02) and is committed to the `synthesis` branch by `SBY-synthesis-branch-sync.md`, so notes are shared with everyone who fetches that branch rather than being per-machine state.
+1. **NTC-FR-01** Every note is persisted as exactly one TOML file at `.synthesis/notes/<note-id>.toml` inside the synthesis root. The first note makes the folder. It is committed to the `synthesis` branch by `SBY-synthesis-branch-sync.md`, so notes are shared with everyone who fetches that branch rather than being per-machine state.
 2. **NTC-FR-02** A note's `id` is opaque, generated at creation, and stable for the note's lifetime. It is derived from neither the note's body nor its scope, so editing a note or moving it between entities changes neither its id nor its filename.
 3. **NTC-FR-03** A persisted note carries the `Note` record of the Contract surface: `id`, `scope`, `body`, an optional `reminder`, an optional `revision`, `created_at`, and `updated_at`. `created_at` and `updated_at` are RFC 3339 instants in UTC.
 4. **NTC-FR-04** `create_note(scope, body, reminder?)` writes a new note whose `created_at` and `updated_at` are the same instant. `scope` is either `{ kind: "entity", entity_id }` — the module records `entity_path` from the entity's current project-relative path — or `{ kind: "project" }`.

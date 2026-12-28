@@ -43,7 +43,7 @@ describe("the typed rejections of the Git panel (GIT-FR-UDKY, GIT-FR-GAMV, GIT-F
     ["github_host_mismatch", {}, "The project token belongs to another GitHub host than this remote. Pick or add a token for the host of the remote."],
     ["github_token_rejected", {}, "GitHub rejected the token"],
     ["github_unreachable", {}, "Could not reach GitHub."],
-    ["github_token_missing", {}, "Add one in Global settings → GitHub."],
+    ["github_token_missing", {}, "Add one in Settings → GitHub and delivery → GitHub."],
     ["stream_busy", {}, "A run holds this work stream"],
     ["stream_has_runs", {}, "Runs of this work stream are still working."],
     ["stream_active", {}, "the active one"],

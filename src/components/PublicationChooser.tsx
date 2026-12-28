@@ -459,7 +459,7 @@ function SubIssueDetail({
     <>
       {type.resolved ? (
         <p className="t-ui-sm task-publication-chooser__fixed">
-          {`Type: ${type.resolved} (set in Project settings)`}
+          {`Type: ${type.resolved} (set in Settings → GitHub and delivery → GitHub Project settings)`}
         </p>
       ) : (
         <Notice>
@@ -477,7 +477,7 @@ function SubIssueDetail({
       )}
       {policy === "no_milestone" && (
         <p className="t-ui-sm task-publication-chooser__fixed">
-          Milestone: none (set in Project settings)
+          Milestone: none (set in Settings → GitHub and delivery → GitHub Project settings)
         </p>
       )}
       {policy === "author_selected" && (

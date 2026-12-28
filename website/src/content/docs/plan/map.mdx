@@ -1,6 +1,6 @@
 ---
 title: The Map and GitHub Projects
-description: See and edit the delivery plan on one board. Keep it in a GitHub Project or in a file of your repository.
+description: See and edit the delivery plan on one board. Keep it in a GitHub Project or in the project itself.
 specs: [MDL, DSR, GDP, GPP, MIV, MPV, FOA, SMP, DBR]
 ---
 
@@ -9,7 +9,7 @@ import Shot from "../../../components/Shot.astro";
 
 The **Map** shows the delivery plan as a board, with one column for each milestone. To open it, select **View map** at the foot of the Project panel, or **Open the plan in the Map** in **Project controls** on the Dashboard.
 
-Before a project has a plan, the Map opens its other view, [**Specifications**](/synthesis/plan/map/#show-the-specifications). In most projects, that view shows sample data. Select a source of the plan first.
+Before a project has a plan, the Map says so and shows **Configure delivery**. Select a source of the plan first. A project in [OpenSpec mode](/synthesis/plan/openspec/) with no plan opens on its [specifications](/synthesis/plan/map/#show-the-specifications).
 
 <Shot name="map" alt="The Map with the delivery plan: a column for each milestone, with its features and tasks" />
 
@@ -35,17 +35,17 @@ Use this when your team works with issues. Your repository must be on GitHub, an
 </Steps>
 
 </TabItem>
-<TabItem label="Flow file">
+<TabItem label="In this project">
 
-Use this when you want the plan in your repository, with no issues. The file can be empty: Gerald fills it when you accept a roadmap.
+Use this when you want the plan with no issues. Synthesis keeps it on [the branch `synthesis`](/synthesis/start/concepts/#the-synthesis-branch) and commits and pushes each change. Your own branches stay as they are.
 
 <Steps>
 
-1. Right-click a folder in the Project panel and select **New Artifact**. Enter a name, such as `plan.flow`, and select the type **Flow**. Then select **Create**.
+1. Open **Settings**, **GitHub and delivery**, **Delivery**.
 
-2. Open **Settings**, **GitHub and delivery**, **Delivery**.
+2. At **Source**, select **In this project**. The plan is empty, and Gerald fills it when you accept a roadmap.
 
-3. At **Source**, select **Flow file**, and select your file.
+3. If you have a plan in a file of the type **Flow**, select the file at **Import a Flow file**. The file is copied into the plan and stays as it is. If the project has a plan, select **Replace the plan** to confirm.
 
 </Steps>
 
@@ -54,7 +54,7 @@ Use this when you want the plan in your repository, with no issues. The file can
 
 At **Source**, **Automatic** uses the GitHub Project that you selected.
 
-You can move a plan. The **…** menu above the board has **Publish to GitHub** for a Flow file, and **Export to file** for a GitHub Project. The new place becomes the source of the plan, and the old one stays as it is. To publish, first select the GitHub Project in **GitHub Project settings**.
+You can move a plan. The **…** menu above the board has **Publish to GitHub** for a plan in the project, and **Move the plan into the project** for a GitHub Project. The new place becomes the source of the plan, and the old one stays as it is. To publish, first select the GitHub Project in **GitHub Project settings**.
 
 ### Connect issue Types to the plan
 
@@ -83,7 +83,9 @@ Synthesis finds an overlap from the **Footprint** of a task, which is the list o
 - Drag a card to another milestone or feature, or to another place in its column.
 - To add a milestone, a feature, a task, or a defect, select the **+** button at the top right of the board.
 
-With a Flow file, Synthesis saves each edit in the file. With a GitHub Project, the edits go to GitHub at once. Footprints, references, and the links to task texts stay on your computer. If somebody changed the issue at the same time, the card says so, and your edit is not applied.
+With a GitHub Project, the edits go to GitHub at once. Footprints, references, and the links to task texts stay on your computer. If somebody changed the issue at the same time, the card says so, and your edit is not applied.
+
+With a plan in the project, Synthesis saves each edit and shares it with your team. Two people can change the plan at the same time: changes of different items, or of different fields of one item, are joined. See [what to do when both changed the same field](/synthesis/plan/map/#if-it-does-not-work).
 
 <Aside type="caution" title="Ready means approved">
 When you set an issue to the Ready status in Synthesis, you approve it in the Factory. At the level **Run to next gate**, its run can start at once. The status menu shows `approves` beside it. A change of the status on GitHub itself approves nothing.
@@ -117,11 +119,12 @@ You can also open a ready issue in the Map and select **Claim and implement** th
 
 **Specifications** in the toolbar of the Map shows the specifications of the project in place of the plan. It works for a project in [OpenSpec mode](/synthesis/plan/openspec/): you see each capability with its requirements, the OpenSpec changes that touch it, and the requirements with a fault.
 
-In a project without OpenSpec mode, this view shows sample data and not your project.
+In a project without OpenSpec mode, this view is empty and has the button **Open OpenSpec settings**.
 
 ## If it does not work
 
 - **"This project has no delivery."** Select **Configure delivery**, and select a source.
 - **The configuration is not valid.** Select **Open GitHub Project settings**. The message names the status or the field that the board does not have.
 - **The plan is from the last read.** GitHub did not answer. Select **Retry**. Until then, you see the plan of that read.
+- **The top bar shows `Drafts conflict with the remote`.** You and somebody else changed the same field of the plan on two computers. Your version stays on your computer, but Synthesis does not push the plan, the changes, and the notes until you resolve it. See [Changes and notes are not pushed](/synthesis/reference/troubleshooting/#changes-and-notes-are-not-pushed).
 - **An issue is not on the board.** It must be an issue of this repository, on the selected GitHub Project, with a Type that has a kind. Pull requests and issues of other repositories do not show.

@@ -227,7 +227,7 @@
 
 /* MIV-FR-DDAF: a fenced code block on the sunken ground, with its language
    label at the trailing edge. The token colours are the .hl roles. */
-.code-fence-box { position: relative; margin: 0 0 var(--sp-3); }
+.code-fence-box { position: relative; margin: 0 0 var(--sp-3); container-type: inline-size; }
 .code-fence-box > pre.code-fence { margin: 0; }
 .doc pre.code-fence {
   white-space: pre;
@@ -236,6 +236,13 @@
   padding: var(--sp-3) var(--sp-4);
 }
 .doc pre.code-fence[data-language] { padding-right: calc(var(--sp-4) + 7ch); }
+/* In a narrow column the label has a line of its own, so it covers no code. */
+@container (max-width: 360px) {
+  .doc pre.code-fence[data-language] {
+    padding-top: calc(var(--fs-ui-xs) * 1.35 + 10px);
+    padding-right: var(--sp-4);
+  }
+}
 /* The text between the tokens reads in the main ink; each token takes its .hl role. */
 .doc pre.code-fence--highlighted code { color: var(--fg-1); }
 .code-fence__lang {

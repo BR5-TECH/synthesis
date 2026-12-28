@@ -10,7 +10,6 @@ import {
 import { useDefaultAgentDraft } from "../hooks/useDefaultAgentDraft";
 import { registerSettingsSection } from "../state/settingsSweep";
 import { logWarn } from "../logging";
-import { errorLogCode } from "../errorLogCode";
 import type { GlobalSectionKey } from "../settingsWindow";
 import { Icon } from "./icons";
 import {
@@ -29,8 +28,6 @@ import { RemoteConnectivitySettings } from "./RemoteConnectivitySettings";
 import { FontRoleControls } from "./FontRoleControls";
 import { GithubApps } from "./GithubApps";
 import { GithubTokens } from "./GithubTokens";
-import { TextEntryDialog } from "./TextEntryDialog";
-import { UninstallPluginConfirm } from "./UninstallPluginConfirm";
 import {
   AgenticAiIntegrations,
   AiApiIntegrations,
@@ -49,8 +46,6 @@ import { formatRelative } from "./ProjectPicker";
 import type {
   FontFamily,
   FontSettings,
-  InstalledAdapter,
-  InstalledPlugin,
   RecentProject,
   ThemePreference,
 } from "../types";
@@ -180,21 +175,6 @@ export function GlobalSettings({
   const [recents, setRecents] = useState<RecentProject[] | null>(null);
   const [recentsError, setRecentsError] = useState("");
 
-  // Installed plugins (GLS-FR-08).
-  const [plugins, setPlugins] = useState<InstalledPlugin[] | null>(null);
-  const [pluginsError, setPluginsError] = useState("");
-
-  // Installed adapters (GLS-FR-09).
-  const [adapters, setAdapters] = useState<InstalledAdapter[] | null>(null);
-  const [adaptersError, setAdaptersError] = useState("");
-
-  // GLS-FR-FAEZ: which Install dialog is open.
-  const [installing, setInstalling] = useState<"plugin" | "adapter" | null>(null);
-  // GLS-FR-LTWF: the plugin whose Uninstall is being confirmed, and the one
-  // whose request runs.
-  const [confirmUninstall, setConfirmUninstall] = useState<InstalledPlugin | null>(null);
-  const [uninstallingId, setUninstallingId] = useState<string | null>(null);
-
   // GLS-FR-10 / GLS-FR-13: the window's pending changes. Appearance can strand
   // one — a selection applied to the root whose persistence failed — and the
   // default agent holds the edits of its form (AGT-FR-ONKO). Every other
@@ -312,33 +292,8 @@ export function GlobalSettings({
         setRecentsError(errorMessage(e));
       });
   };
-  const loadPlugins = () => {
-    api.listInstalledPlugins()
-      .then((list) => {
-        setPlugins(list);
-        setPluginsError("");
-      })
-      .catch((e) => {
-        setPlugins([]);
-        setPluginsError(errorMessage(e));
-      });
-  };
-  const loadAdapters = () => {
-    api.listAgentAdapters()
-      .then((list) => {
-        setAdapters(list);
-        setAdaptersError("");
-      })
-      .catch((e) => {
-        setAdapters([]);
-        setAdaptersError(errorMessage(e));
-      });
-  };
-
   useEffect(() => {
     loadRecents();
-    loadPlugins();
-    loadAdapters();
   }, []);
 
   // GLS-FR-05: selecting a theme applies it to the root immediately and
@@ -410,41 +365,6 @@ export function GlobalSettings({
       loadRecents();
     } catch (e) {
       setRecentsError(errorMessage(e));
-    }
-  };
-
-  // GLS-FR-FAEZ: the dialog sends the trimmed source. A refusal goes back to
-  // the dialog, which stays open with what the author typed. The source is a
-  // path or a URL the author typed, so the log carries only the kind of error.
-  const onInstall = async (target: "plugin" | "adapter", source: string) => {
-    try {
-      if (target === "plugin") {
-        await api.installPlugin(source);
-        loadPlugins();
-      } else {
-        await api.installAdapter(source);
-        loadAdapters();
-      }
-      setInstalling(null);
-    } catch (e) {
-      logWarn(["frontend"], `${target} install refused`, { kind: errorLogCode(e) });
-      throw errorMessage(e);
-    }
-  };
-  // GLS-FR-LTWF: one request per row at a time.
-  const onUninstallPlugin = async (plugin: InstalledPlugin) => {
-    if (uninstallingId !== null) return;
-    setUninstallingId(plugin.id);
-    setPluginsError("");
-    try {
-      await api.uninstallPlugin(plugin.id);
-      loadPlugins();
-    } catch (e) {
-      logWarn(["frontend"], "plugin uninstall refused", { plugin: plugin.id, kind: errorLogCode(e) });
-      setPluginsError(errorMessage(e));
-    } finally {
-      setUninstallingId(null);
-      setConfirmUninstall(null);
     }
   };
 
@@ -559,112 +479,6 @@ export function GlobalSettings({
         </div>
       )}
 
-      {section === "plugins" && (
-        <div>
-          {plugins === null && <div className="t-muted">Loading…</div>}
-          {plugins !== null && plugins.length === 0 && (
-            <div
-              className="card"
-              style={{ padding: "32px 20px", textAlign: "center", color: "var(--fg-3)" }}
-            >
-              No plugins installed.
-            </div>
-          )}
-          {plugins !== null && plugins.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {plugins.map((p) => (
-                <div
-                  key={p.id}
-                  className="card"
-                  data-testid="plugin-row"
-                  style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px" }}
-                >
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: "var(--fs-ui-md)", fontWeight: 600, color: "var(--fg-1)" }}>
-                      {p.name}
-                    </div>
-                    <div className="t-ui-sm t-muted">{p.source}</div>
-                  </div>
-                  <button
-                    className="btn btn--ghost btn--sm"
-                    aria-label={`Uninstall ${p.name}`}
-                    disabled={uninstallingId === p.id}
-                    onClick={() => setConfirmUninstall(p)}
-                  >
-                    Uninstall
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          <button
-            className="btn btn--default btn--sm"
-            style={{ alignSelf: "flex-start", marginTop: 12 }}
-            onClick={() => setInstalling("plugin")}
-          >
-            <Icon.Plus size={12} /> Install plugin…
-          </button>
-          {pluginsError && (
-            <span className="picker-error" style={{ display: "block", marginTop: 8 }}>
-              ✗ {pluginsError}
-            </span>
-          )}
-          {confirmUninstall && (
-            <UninstallPluginConfirm
-              name={confirmUninstall.name}
-              busy={uninstallingId !== null}
-              onCancel={() => setConfirmUninstall(null)}
-              onConfirm={() => void onUninstallPlugin(confirmUninstall)}
-            />
-          )}
-        </div>
-      )}
-
-      {section === "adapters" && (
-        <div>
-          {adapters === null && <div className="t-muted">Loading…</div>}
-          {adapters !== null && adapters.length === 0 && (
-            <div
-              className="card"
-              style={{ padding: "32px 20px", textAlign: "center", color: "var(--fg-3)" }}
-            >
-              No adapters installed.
-            </div>
-          )}
-          {adapters !== null && adapters.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {adapters.map((a) => (
-                <div
-                  key={a.id}
-                  className="card"
-                  data-testid="adapter-row"
-                  style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px" }}
-                >
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: "var(--fs-ui-md)", fontWeight: 600, color: "var(--fg-1)" }}>
-                      {a.name}
-                    </div>
-                    <div className="t-ui-sm t-muted">{a.source}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-          <button
-            className="btn btn--default btn--sm"
-            style={{ alignSelf: "flex-start", marginTop: 12 }}
-            onClick={() => setInstalling("adapter")}
-          >
-            <Icon.Plus size={12} /> Install adapter…
-          </button>
-          {adaptersError && (
-            <span className="picker-error" style={{ display: "block", marginTop: 8 }}>
-              ✗ {adaptersError}
-            </span>
-          )}
-        </div>
-      )}
-
       {/* GLS-FR-15: every action in this section applies immediately, so it
           reports no dirty state and never contributes to the window's
           save-before-close sweep (GLS-FR-13, SWN-FR-08). */}
@@ -735,19 +549,6 @@ export function GlobalSettings({
           {body(section)}
         </SettingsSection>
       ))}
-      {/* GLS-FR-FAEZ: the application's own dialog, not the browser prompt,
-          which the macOS webview does not show. */}
-      {installing && (
-        <TextEntryDialog
-          title={installing === "plugin" ? "Install plugin" : "Install adapter"}
-          label="Source (path or git URL)"
-          confirmLabel="Install"
-          mono
-          testId="install-source-dialog"
-          onCancel={() => setInstalling(null)}
-          onSubmit={(source) => onInstall(installing, source)}
-        />
-      )}
     </div>
   );
 }

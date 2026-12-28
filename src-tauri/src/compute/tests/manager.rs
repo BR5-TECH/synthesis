@@ -117,10 +117,10 @@ async fn a_failed_or_refused_provisioning_leaves_no_vm() {
     provider.max_machines = 5;
     let unconfirmed = acquire(&world, &provider, "s3").await.err().unwrap();
     assert_eq!(unconfirmed.code, ERR_SPEND);
-    assert!(unconfirmed.message.contains("Global settings"), "{unconfirmed}");
+    assert!(unconfirmed.message.contains("Settings → Machines → Compute"), "{unconfirmed}");
     provider.sized_by_project = true;
     let unconfirmed = acquire(&world, &provider, "s3").await.err().unwrap();
-    assert!(unconfirmed.message.contains("Project settings, in the Execution"), "{unconfirmed}");
+    assert!(unconfirmed.message.contains("Settings → Runs → Execution"), "{unconfirmed}");
 }
 
 // CPV-FR-WAKE, CPV-FR-MNHZ, AWP-FR-SKVD, REX-FR-REAT: a powered-off VM that holds an unread result starts

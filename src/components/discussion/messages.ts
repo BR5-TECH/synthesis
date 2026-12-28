@@ -58,7 +58,7 @@ export function turnFailureMessage(raw: string): string {
     case AGENT_TURN_FAILURES.unreachable:
       return "The agent's provider could not be reached.";
     case AGENT_TURN_FAILURES.rejected:
-      return "The agent's provider refused the credentials. Re-verify it in Global settings → AI API.";
+      return "The agent's provider refused the credentials. Re-verify it in Settings → AI providers → AI API.";
     case AGENT_TURN_FAILURES.timedOut:
       return "The agent did not answer in time.";
     case AGENT_TURN_FAILURES.emptyReply:

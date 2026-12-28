@@ -5,8 +5,8 @@
 //! capabilities and requirements, in groups by the first segment of the
 //! capability id, with a chip for each active change in the active worktree
 //! and on every live stream, and with one strict validation as the
-//! completeness of each requirement. Outside the mode it answers `demo`, and
-//! the UI shows its demo index. The load reads through the seam of this
+//! completeness of each requirement. Outside the mode it answers `none`. The
+//! load reads through the seam of this
 //! module, writes nothing, and keeps no result between two loads.
 
 use crate::project::OpenProject as _;
@@ -34,8 +34,8 @@ pub const ERR_NO_PROJECT_OPEN: &str = "no_project_open";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "source", rename_all = "snake_case")]
 pub enum SpecificationMapLoad {
-    /// OSI-FR-OSWD: the UI shows its demo index.
-    Demo,
+    /// OSI-FR-OSWD: the project is not in OpenSpec mode, so it has no index.
+    None,
     Openspec {
         index: Box<OpenSpecMapIndex>,
     },
@@ -250,7 +250,7 @@ pub fn load_specification_map_now<R: tauri::Runtime>(
     let active = app.open_project_state().and_then(|p| p.require_root().ok());
     let outcome = match active {
         None => Err(Box::new(super::OpenSpecFailure::new(ERR_NO_PROJECT_OPEN))),
-        Some(active) if !OpenSpec::mode_active(Some(&active)) => Ok(SpecificationMapLoad::Demo),
+        Some(active) if !OpenSpec::mode_active(Some(&active)) => Ok(SpecificationMapLoad::None),
         Some(active) => {
             let locations = index_locations(app, &active);
             match app.try_state::<OpenSpec>() {
@@ -265,12 +265,12 @@ pub fn load_specification_map_now<R: tauri::Runtime>(
     };
     let millis = started.elapsed().as_millis() as u64;
     match &outcome {
-        Ok(SpecificationMapLoad::Demo) => logging::log_info(
+        Ok(SpecificationMapLoad::None) => logging::log_info(
             app,
             &logging::BUFFER,
             &[Domain::Backend],
-            "specification map load answered the demo index",
-            log_fields! { "source" => "demo", "durationMs" => millis },
+            "specification map load answered no index",
+            log_fields! { "source" => "none", "durationMs" => millis },
         ),
         Ok(SpecificationMapLoad::Openspec { index }) => {
             let counts = index.counts();

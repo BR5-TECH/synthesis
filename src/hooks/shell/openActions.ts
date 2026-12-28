@@ -90,7 +90,7 @@ export function createOpenActions(deps: OpenActionDeps): OpenActions {
   const openRuns = () => showBottom("runs");
 
   const openArtifact = (item: OpenableArtifact) => {
-    // LIB-FR-JTXR / MDL-FR-YSMB: the delivery's Flow file opens the Map tab on
+    // MDL-FR-YSMB: the delivery's Flow file opens the Map tab on
     // its Delivery lens, and no Flow tab, whichever surface asks.
     if (item.id && item.id === deliveryFlowId(specMap.snapshot().deliverySource)) {
       logDebug(["frontend"], "delivery flow routed to the map", { rule: "MDL-FR-YSMB" });
@@ -249,12 +249,10 @@ export function createOpenActions(deps: OpenActionDeps): OpenActions {
         openRuns();
         return;
       case "history":
-        // SCH-FR-09 asks for a History viewer scoped to the entity, which needs
-        // a History detail tab this build does not have yet — so this reveals
-        // the History surface without a scope. Unreachable in v1 either way:
-        // the engine matches only files under the content root, and never
-        // populates the `history` group at all (`../../specifications/core/
-        // SCC-search.md` SCC-FR-09). Scoping lands with the History viewer.
+        // Unreachable: the engine matches only files under the content root and
+        // never fills the `history` group (`../../specifications/core/
+        // SCC-search.md` SCC-FR-09). The surface follows the active tab
+        // (HVW-FR-01), so this gives it no scope of its own.
         showBottom("history");
         return;
       case "document":

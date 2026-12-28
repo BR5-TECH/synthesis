@@ -139,6 +139,9 @@ fn close_project_in_scope<R: tauri::Runtime>(
     // alone (PST-FR-14); the close itself completes at its ordinary speed
     // whatever the pass is doing.
     crate::task_assets::sweep_project_task_assets(&app);
+    if let Some(watch) = app.try_project_store::<crate::delivery::plan_watch::PlanWatcher>() {
+        watch.stop();
+    }
     deactivate_project(
         &project,
         watcher.inner(),

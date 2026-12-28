@@ -13,7 +13,7 @@ Synthesis works on your computer. It has no account and no server of its own. It
 | Data | Where it is | In Git |
 | --- | --- | --- |
 | Code, specifications, and documents | Your repository, on your branches | Yes, when you commit it |
-| Tasks, notes, project agents, project settings, and the types of your files | The branch `synthesis` of your repository | Yes, Synthesis commits it |
+| Tasks, notes, the plan that you keep in the project, project agents, project settings, and the types of your files | The branch `synthesis` of your repository | Yes, Synthesis commits it |
 | Choices for one project on this computer, for example the agent environment | `.synthesis/local.toml` in the repository | No |
 | Discussions, attachments, and the memory of Gerald about the project | The application data folder | No |
 | Settings for all projects, the list of projects, and the memory of Gerald about you | The application data folder | No |
@@ -45,14 +45,14 @@ A discussion is only on the computer where you had it. A teammate who opens the 
 This branch has no commit in common with your code. Synthesis works on it in a hidden folder below `~/.synthesis/`. So each worktree and each branch of the project shows the same tasks and notes. Synthesis does not show the branch in its lists. Your Git tools and your remote do show it.
 
 <Aside title="Everyone with access to the repository can read it">
-Tasks and notes go to your remote. In a public repository, they are public.
+Tasks, notes, and the plan go to your remote. In a public repository, they are public.
 </Aside>
 
 ## What Synthesis commits and pushes
 
 | What | When |
 | --- | --- |
-| Notes, project agents, and project settings | A commit on `synthesis` some seconds after you save, and then a push |
+| Notes, the plan in the project, project agents, and project settings | A commit on `synthesis` some seconds after you save, and then a push |
 | The text and the pictures of a task | Only when you share it. These acts share it: you accept an edit of an agent, publish it on GitHub, start an implementation, change its status, or select **Share tasks** |
 | The work of an implementation run | A commit on the branch of the work stream, after the review. Then Synthesis pushes that branch and opens a pull request |
 | The work of a run directly in your worktree | A commit on the branch that is checked out there |

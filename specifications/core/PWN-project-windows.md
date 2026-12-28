@@ -55,7 +55,7 @@ All operations below are Tauri commands. The quoted name is the canonical operat
 - `"current project window"` → `current_project_window()` → the entry of the calling window, or nothing.
 - `"attach project to window"` → `attach_project_to_window(project_id)` → nothing, or `project_already_open`.
 - `"detach project from window"` → `detach_project_from_window()` → nothing.
-- `"resolve project at path"` → `resolve_project_at_path(path)`, `"resolve project from git url"` → `resolve_project_from_git_url(url)`, and `"resolve new project"` → `resolve_new_project(name, mode, target_path)` → the project handle. They mount nothing, so the choice of **This tab** or **New tab** comes before any mount.
+- `"resolve project at path"` → `resolve_project_at_path(path)`, `"resolve project from git url"` → `resolve_project_from_git_url(url, folder)`, and `"resolve new project"` → `resolve_new_project(name, mode, target_path)` → the project handle. They mount nothing. The second makes the clone (`PST-project-storage.md` PST-FR-XTVE), and the third makes the folder of a standalone project (PST-FR-02). So the choice of **This tab** or **New tab** comes before any mount.
 - `"activate project window"` → `activate_project_window(project_id)` → nothing, or `project_not_open`.
 - `"request project window close"` → `request_project_window_close(project_id)` → nothing, or `project_not_open`.
 - `"close project window"` → `close_project_window(project_id)` → nothing, or `project_not_open`.

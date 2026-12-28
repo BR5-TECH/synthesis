@@ -125,7 +125,7 @@ export function useHldHunk(finding: ReconcileFinding | null, agents: readonly Pr
       const written = await runMainBranchWrite("accept_change", () => api.acceptPromptChangeHunk(proposalId, hunkId));
       if (written === WRITE_CANCELLED) return;
       settle(written, "accepted");
-      showFactoryDone("HLD hunk accepted");
+      showFactoryDone("HLD edit accepted");
     } catch (e) {
       if (String(e).includes(PROMPT_PROPOSAL_ERRORS.acceptanceIncomplete)) {
         // PCR-FR-15: not a refusal. The change is applied and the conversation is owed.
@@ -133,7 +133,7 @@ export function useHldHunk(finding: ReconcileFinding | null, agents: readonly Pr
         read();
       } else {
         logWarn(["frontend"], "reconcile hunk accept refused", { proposalId });
-        showFactoryRefusal("HLD hunk not accepted", e);
+        showFactoryRefusal("HLD edit not accepted", e);
       }
     } finally {
       setBusy(false);
@@ -145,10 +145,10 @@ export function useHldHunk(finding: ReconcileFinding | null, agents: readonly Pr
     setBusy(true);
     try {
       settle(await api.rejectPromptChangeHunk(proposalId, hunkId), "rejected");
-      showFactoryDone("HLD hunk rejected");
+      showFactoryDone("HLD edit rejected");
     } catch (e) {
       logWarn(["frontend"], "reconcile hunk reject refused", { proposalId });
-      showFactoryRefusal("HLD hunk not rejected", e);
+      showFactoryRefusal("HLD edit not rejected", e);
     } finally {
       setBusy(false);
     }

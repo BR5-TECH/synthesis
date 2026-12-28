@@ -92,7 +92,7 @@ beforeEach(() => {
       case "load_factory_spend":
         return Promise.resolve(milestoneSpend);
       case "open_task":
-        return Promise.resolve({ id: "x", name: "Run to the next gate", promptPath: "p.md", status: "active", createdAt: "", updatedAt: "" });
+        return Promise.resolve({ id: "x", name: "Run to next gate", promptPath: "p.md", status: "active", createdAt: "", updatedAt: "" });
       case "load_task_file_contents":
         return Promise.resolve({ body: "", checksum: "c" });
       case "start_factory_runs":
@@ -130,7 +130,7 @@ describe("the batch decision", () => {
     expect(screen.getByTestId("btd-spend")).toHaveTextContent("1 run counts in tokens alone");
     expect(screen.getByTestId("btd-limit")).toHaveTextContent("$120.00");
     await waitFor(() => expect(screen.getByTestId("btd-concurrency")).toHaveTextContent("2 parallel"));
-    expect(screen.getByTestId("btd-concurrency")).toHaveTextContent("1 slots in use");
+    expect(screen.getByTestId("btd-concurrency")).toHaveTextContent("1 slot in use");
     await waitFor(() => expect(screen.getByTestId("btd-pass-budget")).toHaveTextContent("3 each"));
     expect(calls("load_factory_spend")).toContainEqual({ scope: { kind: "milestone", itemId: "m1" } });
   });
@@ -233,7 +233,7 @@ describe("the batch decision", () => {
 
   it("BTD-FR-UKLN, BTD-FR-YIZK: one task is named in the title and starts with Start", async () => {
     await openModal(["t1"]);
-    await waitFor(() => expect(screen.getByRole("heading")).toHaveTextContent("Start Run to the next gate?"));
+    await waitFor(() => expect(screen.getByRole("heading")).toHaveTextContent("Start Run to next gate?"));
     expect(screen.getByTestId("btd-start")).toHaveTextContent(/^Start$/);
   });
 });

@@ -448,6 +448,10 @@ export const restartGraduationRun = (
     standingWorkMessage,
   });
 
+/** GRD-FR-MXTR: a new run that corrects this run's work with the author's text. */
+export const sendBackGraduationRun = (runId: string, instruction: string) =>
+  invoke<GraduationRun>("send_back_graduation_run", { runId, instruction });
+
 /** GRD-FR-JOFE: where the author filed a run. Independent of its lifecycle. */
 export const archiveGraduationRun = (runId: string) =>
   invoke<GraduationRun>("archive_graduation_run", { runId });

@@ -62,8 +62,7 @@ pub const MAX_NOTE_BODY_BYTES: usize = 1024;
 /// tells the author what it was.
 pub const ERR_NOTE_BODY_TOO_LARGE: &str = "note_body_too_large";
 
-/// The notes folder, project-relative. Part of the project scaffold
-/// (`PST-project-storage.md` PST-FR-02) and committed — it carries no gitignore
+/// The notes folder, project-relative. It is committed — it carries no gitignore
 /// rule, unlike `.synthesis/cache/` and `.synthesis/drafts/`.
 const NOTES_REL: &str = ".synthesis/notes";
 

@@ -22,8 +22,8 @@ The GitHub section of the Settings window:
 ┌─ Global settings ──────────────────────────────────────────────────┐
 │ Appearance          │  GitHub                                      │
 │ Recent projects     │  ┌─────────────────────────────────────────┐ │
-│ Installed plugins   │  │ work laptop                      valid  │ │
-│ Installed adapters  │  │ @raver119 · repo, workflow · ••••a3f9   │ │
+│ Notifications       │  │ work laptop                      valid  │ │
+│ Documents           │  │ @raver119 · repo, workflow · ••••a3f9   │ │
 │ GitHub            ◂ │  │ added 12 Mar 2026   Verify Rename Remove│ │
 │                     │  ├─────────────────────────────────────────┤ │
 │                     │  │ ci bot                         invalid  │ │

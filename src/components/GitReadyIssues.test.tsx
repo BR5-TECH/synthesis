@@ -235,7 +235,7 @@ describe("states (GIT-FR-HNGQ, GIT-FR-RUAH, GIT-FR-EZFL)", () => {
     );
     const state = screen.getByTestId("ready-issues-not-configured");
     expect(state).toHaveTextContent(/Not configured/);
-    await userEvent.click(within(state).getByRole("button", { name: "Open Project settings" }));
+    await userEvent.click(within(state).getByRole("button", { name: "Open GitHub Project settings" }));
     expect(onOpenProjectSettings).toHaveBeenCalled();
     expect(screen.queryByTestId("ready-issues-empty")).toBeNull();
   });
@@ -258,7 +258,7 @@ describe("states (GIT-FR-HNGQ, GIT-FR-RUAH, GIT-FR-EZFL)", () => {
     expect(state).toHaveTextContent("The Project has no Status field.");
     expect(state).toHaveTextContent(/Polling is disabled/);
     expect(screen.queryByTestId("ready-issue-42")).toBeNull();
-    await userEvent.click(within(state).getByRole("button", { name: "Open Project settings" }));
+    await userEvent.click(within(state).getByRole("button", { name: "Open GitHub Project settings" }));
     expect(onOpenProjectSettings).toHaveBeenCalled();
     // GIT-FR-EZFL: Refresh is unavailable while the configuration is invalid.
     expect(screen.getByRole("button", { name: /Refresh ready issues/ })).toBeDisabled();

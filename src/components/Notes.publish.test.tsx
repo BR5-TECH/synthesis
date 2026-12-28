@@ -208,7 +208,7 @@ describe("the Publish to GitHub entry (NTS-FR-FYUJ, NTS-FR-EZEA)", () => {
       ...AVAILABLE,
       available: false,
       reasonCode: "github_project_not_selected",
-      reason: "No GitHub Project is selected in Project settings.",
+      reason: "No GitHub Project is selected in Settings → GitHub and delivery → GitHub Project settings.",
       remoteName: null,
     };
     render(<Harness entity={null} />);
@@ -216,10 +216,10 @@ describe("the Publish to GitHub entry (NTS-FR-FYUJ, NTS-FR-EZEA)", () => {
     const menu = await openMenu("numbering");
     const entry = within(menu).getByText("Publish to GitHub");
     await waitFor(() =>
-      expect(entry).toHaveAttribute("title", "No GitHub Project is selected in Project settings."),
+      expect(entry).toHaveAttribute("title", "No GitHub Project is selected in Settings → GitHub and delivery → GitHub Project settings."),
     );
     expect(entry).toHaveAttribute("aria-disabled", "true");
-    expect(entry).toHaveAccessibleDescription("No GitHub Project is selected in Project settings.");
+    expect(entry).toHaveAccessibleDescription("No GitHub Project is selected in Settings → GitHub and delivery → GitHub Project settings.");
     await userEvent.click(entry);
     expect(screen.queryByRole("dialog")).toBeNull();
   });

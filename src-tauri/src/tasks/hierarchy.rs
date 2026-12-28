@@ -411,7 +411,7 @@ pub(super) fn resolve_folder_path(root: &fs::RootFs, folder: &str) -> Result<Pat
 pub(super) fn resolve_tasks_folder(root: &fs::RootFs, folder: &str) -> Result<PathBuf, String> {
     let abs = resolve_folder_path(root, folder)?;
     if folder.is_empty() {
-        // The implicit root always exists (PST-FR-02 scaffolds it), and a
+        // The implicit root always exists (DRS-FR-29), and a
         // worktree whose tasks folder has simply never been written has no
         // tasks rather than a missing root.
         return Ok(abs);

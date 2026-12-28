@@ -43,4 +43,6 @@ export type MainBranchWriteKind =
   | "push"
   | "start_direct_run"
   /** MGD-FR-MSOM: the publish of a proof of delivery. */
-  | "publish_proof";
+  | "publish_proof"
+  /** HVW-FR-SPVG: the restore of a version of a file. */
+  | "restore_version";

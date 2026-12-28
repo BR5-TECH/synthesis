@@ -178,7 +178,7 @@ impl<R: Runtime> Action<'_, R> {
         Snapshot::take(self.app, self.effects).map_err(step)
     }
 
-    /// FOR-FR-EWIO, FOR-FR-JWAH: the task of the task at `at` on
+    /// FOR-FR-EWIO, FOR-FR-JWAH: the plan item of the task at `at` on
     /// GitHub, and then its task link.
     fn create_on_github(&mut self, at: usize, hld: &[String]) -> Result<(), StepError> {
         let task_id = self.set[at].task_id.clone();
@@ -275,7 +275,7 @@ impl<R: Runtime> Action<'_, R> {
 
     /// FOR-FR-YVYL: all tasks and all edges of a Flow plan in one validated
     /// write. A refusal writes nothing.
-    fn create_in_flow(&mut self, flow_id: &str, hld: &[String]) -> Result<(), StepError> {
+    fn create_in_flow(&mut self, hld: &[String]) -> Result<(), StepError> {
         let snapshot = self.snapshot()?;
         let mut plan = snapshot.plan.clone();
         let mut set = self.set.clone();
@@ -305,7 +305,7 @@ impl<R: Runtime> Action<'_, R> {
         if after == snapshot.plan.document {
             return Ok(());
         }
-        write_flow(self.app, flow_id, &after).map_err(step)?;
+        write_flow(self.app, &after).map_err(step)?;
         let ids: Vec<(String, Option<String>)> =
             set.iter().map(|u| (u.task_id.clone(), u.item_id.clone())).collect();
         update(self.home, |state| {
@@ -330,9 +330,8 @@ impl<R: Runtime> Action<'_, R> {
         let first = self.snapshot()?;
         let hld = first.plan.state(self.feature_id).map(|s| s.hld.clone()).unwrap_or_default();
         match &first.plan.source {
-            PlanSource::File { flow_id } => {
-                let flow_id = flow_id.clone();
-                self.create_in_flow(&flow_id, &hld)?;
+            PlanSource::File { .. } => {
+                self.create_in_flow(&hld)?;
             }
             PlanSource::Github => {
                 for at in 0..self.set.len() {

@@ -425,6 +425,11 @@
   color: var(--fg-3);
   white-space: nowrap;
 }
+/* In a narrow column the facts of the row go below the name of the file. */
+@container (max-width: 320px) {
+  .dds-change { flex-wrap: wrap; row-gap: var(--sp-1); }
+  .dds-change__path { flex: 1 0 calc(100% - 52px); }
+}
 /* DDS-FR-YSNB: one lowercase word beside a six-pixel dot, in that state's own
    tone. The word carries the state, and the dot agrees with it — so the row is
    legible without colour discrimination. */

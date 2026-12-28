@@ -11,7 +11,6 @@ use std::sync::{Mutex, OnceLock};
 
 use tauri::{AppHandle, Runtime};
 
-use crate::fs::RootFs;
 use crate::logging::{log_warn, Domain, LogBuffer, BUFFER};
 
 use super::effects::{FactoryEffects, LiveEffects};
@@ -228,24 +227,12 @@ pub fn on_project_opened<R: Runtime>(app: &AppHandle<R>) {
     schedule(app);
 }
 
-/// FOR-FR-MDXF, TCV-FR-EPRR: a pass on a change of the plan's Flow file, and of a
-/// file that a coverage result rests on. Called from the
+/// TCV-FR-EPRR: a pass on a change of a file that a coverage result rests on. The
+/// plan file has a watch of its own (`crate::delivery::plan_watch`). Called from the
 /// project watcher with the changed project-relative paths.
-pub fn note_changed_paths<R: Runtime>(app: &AppHandle<R>, root: &RootFs, changed: &[String]) {
-    if touches_plan(root, changed) || crate::factory::coverage::rests_on_any(app, changed) {
+pub fn note_changed_paths<R: Runtime>(app: &AppHandle<R>, changed: &[String]) {
+    if crate::factory::coverage::rests_on_any(app, changed) {
         schedule(app);
-    }
-}
-
-/// Whether a batch of changed paths holds the Flow file of the delivery
-/// source.
-pub fn touches_plan(root: &RootFs, changed: &[String]) -> bool {
-    if changed.is_empty() {
-        return false;
-    }
-    match crate::delivery::source::resolve_local(root) {
-        Ok((_, crate::delivery::source::Resolved::File { flow_id })) => changed.contains(&flow_id),
-        _ => false,
     }
 }
 

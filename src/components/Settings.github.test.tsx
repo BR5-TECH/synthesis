@@ -154,7 +154,7 @@ describe("Project settings — GitHub token (SET-FR-12)", () => {
 
     await waitFor(() =>
       expect(screen.getByTestId("github-token-none")).toHaveTextContent(
-        /Global settings → GitHub/,
+        /Settings → GitHub and delivery → GitHub/,
       ),
     );
     expect(screen.queryByRole("button", { name: "Change…" })).not.toBeInTheDocument();

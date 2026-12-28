@@ -9,6 +9,7 @@ import { DiffTarget } from "./diff";
 import { SearchMode } from "./search";
 import type { ChangeLocation } from "./openspec";
 import type { FactoryTabTarget } from "./factory";
+import type { HistoryVersionTarget } from "./entityHistory";
 
 export type ArtifactType =
   | "skill"
@@ -136,6 +137,11 @@ export interface ArtifactContents {
 
 export interface SaveResult {
   checksum: string;
+  /**
+   * PST-FR-HQXB: what a save of the plan did with a change of somebody else: the
+   * file holds both (`joined`), or the body alone (`replaced`).
+   */
+  others?: "joined" | "replaced";
 }
 
 /**
@@ -223,7 +229,8 @@ export interface Tab {
     | "taskPreview"
     | "openspecChange"
     | "terminal"
-    | "factory";
+    | "factory"
+    | "history";
   dirty?: boolean;
   /**
    * TAB-FR-VKPS: the terminal session a Terminal tab shows. The tab is
@@ -290,6 +297,8 @@ export interface Tab {
   openspecChange?: OpenSpecChangeTabTarget;
   /** TAB-FR-RHHY: the subject of a Factory tab. It holds no editing session. */
   factory?: FactoryTabTarget;
+  /** HVW-FR-03: the version that a History detail tab shows. It holds no editing session. */
+  history?: HistoryVersionTarget;
 }
 
 /**

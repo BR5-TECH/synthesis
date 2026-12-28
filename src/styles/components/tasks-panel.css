@@ -15,13 +15,14 @@
 .task-row:hover { background: var(--bg-hover); }
 .task-row[aria-selected="true"] { background: var(--bg-active); }
 .task-row:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
-.task-row__head { display: flex; align-items: center; gap: 4px; }
+/* The labels wrap below the name, so a row with many of them stays in the panel. */
+.task-row__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .task-row__name {
   display: flex;
   align-items: center;
   gap: 6px;
   flex: 1;
-  min-width: 0;
+  min-width: min(10ch, 100%);
   color: var(--fg-1);
   text-align: left;
 }

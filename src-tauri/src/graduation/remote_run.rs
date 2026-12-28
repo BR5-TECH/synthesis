@@ -393,7 +393,7 @@ pub(crate) fn end_stream<R: Runtime>(app: &AppHandle<R>, project_key: &str, stre
 fn provider_missing() -> AgentExecutionError {
     AgentExecutionError::RemoteFailed(ComputeError::new(
         ERR_PROVIDER_MISSING,
-        "The compute provider of this project is not in Global settings. Choose another one.",
+        "The compute provider of this project is not in Settings → Machines → Compute. Choose another one.",
     ))
 }
 

@@ -94,7 +94,7 @@ pub use service_files::{
     write_user_unit, Lock,
 };
 #[cfg(all(unix, not(feature = "desktop")))]
-pub use service_files::{install_program, remove_other_programs};
+pub use service_files::{install_program, remove_other_programs, remove_programs};
 pub use socket_probe::{probe_unix_socket, SocketProbeError};
 pub use volume_probe::{probe_free_space, probe_volume_size, probe_volume_used};
 

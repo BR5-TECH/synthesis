@@ -204,7 +204,7 @@ export function GithubTokenPicker({
 
           <p className="t-ui-xs t-muted" style={{ marginTop: 10 }}>
             Synthesis remembers this choice for this project.
-            {inProjectSettings ? "" : " Change it in Project settings."}
+            {inProjectSettings ? "" : " Change it in Settings → Project basics → Project."}
           </p>
 
           {error && (

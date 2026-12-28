@@ -323,6 +323,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("set_graduation_auto_start", ENVIRONMENT),
     ("reorder_graduation_run", ENVIRONMENT),
     ("discard_graduation_run", ENVIRONMENT),
+    ("send_back_graduation_run", ENVIRONMENT),
     ("restart_graduation_run", ENVIRONMENT),
     ("revert_graduation_run", ENVIRONMENT),
     ("restart_proof_step", ENVIRONMENT),
@@ -393,6 +394,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("get_delivery_settings", ENVIRONMENT),
     ("set_delivery_settings", ENVIRONMENT),
     ("get_delivery_source", ENVIRONMENT),
+    ("take_delivery_plan_notice", ENVIRONMENT),
     ("publish_delivery_to_github", ENVIRONMENT),
     ("export_delivery_to_file", ENVIRONMENT),
     ("load_delivery_milestones", ENVIRONMENT),
@@ -555,6 +557,10 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("list_commit_history", ENVIRONMENT),
     ("list_commit_files", ENVIRONMENT),
     ("get_commit_file_diff", ENVIRONMENT),
+    // HIS-history.md.
+    ("list_versions_for_entity", ENVIRONMENT),
+    ("load_version_detail", ENVIRONMENT),
+    ("restore_version", ENVIRONMENT),
     // GTC-git.md GTC-FR-YQVD / GTC-FR-PYVV.
     ("list_branch_compare_files", ENVIRONMENT),
     ("get_branch_compare_file_diff", ENVIRONMENT),

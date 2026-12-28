@@ -24,7 +24,8 @@ export type IssueKind = "epic" | "feature" | "task" | "defect";
 export type DeliverySourceChoice =
   | { kind: "automatic" }
   | { kind: "github" }
-  | { kind: "file"; flowId: string };
+  /** DSR-FR-KKTH, DSR-FR-ORCL: the plan in the project, and the Flow file to copy into it. */
+  | { kind: "file"; importFrom?: string; oldFile?: string };
 
 /** DSR-FR-ZJMC: one read entry of the Type mapping. */
 export interface DeliveryReadEntry {
@@ -45,6 +46,9 @@ export type DeliveryNoneReason =
   | "no_source"
   | "github_project_unset"
   | "delivery_file_missing";
+
+/** DSR-FR-KKTH: the plan file, on the branch `synthesis` and in no tree of the project. */
+export const PLAN_FLOW_ID = ".synthesis/plan.flow";
 
 /** DSR-FR-AECK, DSR-FR-EDHP, DSR-FR-RHUM, DSR-FR-ZKGG: the resolved source. */
 export type DeliverySource =

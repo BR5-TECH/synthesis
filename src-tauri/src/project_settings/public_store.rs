@@ -25,12 +25,9 @@ use super::{
 /// "written and damaged".
 ///
 /// A file that exists but does not parse is the typed error of PSS-FR-10. An
-/// **absent** file is treated as defaults and created on first save: PSS-FR-02
-/// has `PST-project-storage.md::create_project` (PST-FR-02) write it at creation
-/// time, which this walking-skeleton build does not yet do, so erroring here
-/// would make every existing project unreadable rather than surfacing a real
-/// defect. The malformed case — the one that actually signals damage — keeps its
-/// typed error.
+/// **absent** file is treated as defaults and created on first save (PSS-FR-02).
+/// The malformed case — the one that actually signals damage — keeps its typed
+/// error.
 ///
 /// `project.toml` is in the synthesis root (SBS-FR-NDTZ): a content root that
 /// names a store root is read through that store root.

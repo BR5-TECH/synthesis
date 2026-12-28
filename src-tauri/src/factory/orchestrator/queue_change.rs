@@ -22,14 +22,6 @@ fn has_item(doc: &FlowDocument, id: &str) -> Result<(), FactoryError> {
     doc.items.iter().any(|i| i.id == id).then_some(()).ok_or_else(FactoryError::unknown_item)
 }
 
-/// An edge id that the document does not use yet.
-fn new_edge_id(doc: &FlowDocument) -> String {
-    (1..)
-        .map(|n| format!("e-factory-{n}"))
-        .find(|id| !doc.edges.iter().any(|e| e.id == *id))
-        .expect("an unused id exists")
-}
-
 /// FOR-FR-BBHQ: apply one step to the document.
 fn apply_step(doc: &mut FlowDocument, step: &QueueStep) -> Result<(), FactoryError> {
     for id in step.item_ids() {
@@ -41,7 +33,7 @@ fn apply_step(doc: &mut FlowDocument, step: &QueueStep) -> Result<(), FactoryErr
     match step {
         QueueStep::AddEdge { from, to } => {
             if !doc.edges.iter().any(|e| is_blocks(e, from, to)) {
-                let id = new_edge_id(doc);
+                let id = crate::map_plan::flow_rows::new_edge_id(doc);
                 doc.edges.push(Edge {
                     id,
                     from: from.clone(),
@@ -129,17 +121,15 @@ pub fn preview(snapshot: &Snapshot, change: &QueueChange) -> Result<QueuePreview
     })
 }
 
-/// PST-FR-09: write a Flow file through the save of `PST-project-storage.md`,
-/// with its main branch write check.
+/// DSR-FR-KKTH: write the plan of a `file` source. The write is validated
+/// (PST-FR-28).
 pub fn write_flow<R: Runtime>(
     app: &AppHandle<R>,
-    flow_id: &str,
     document: &FlowDocument,
 ) -> Result<(), FactoryError> {
     let body =
         serde_json::to_string_pretty(document).map_err(|_| FactoryError::state_unavailable())?;
-    crate::artifacts::save_artifact_contents_blocking(app, flow_id, &format!("{body}\n"))
-        .map(|_| ())
+    crate::delivery::plan_file::save(app, &format!("{body}\n"))
         .map_err(|e| FactoryError::passed_on(&e))
 }
 
@@ -204,7 +194,7 @@ pub fn write_change<R: Runtime>(
                 "Only a plan in a GitHub Project can wait for another project.",
             ))
         }
-        PlanSource::File { flow_id } => write_flow(app, flow_id, &after),
+        PlanSource::File { .. } => write_flow(app, &after),
         PlanSource::Github => {
             let mut updated_at: HashMap<String, String> = plan.updated_at.iter().cloned().collect();
             for step in change {

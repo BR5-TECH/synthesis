@@ -230,12 +230,8 @@ describe("describeTarget (NTF-FR-20)", () => {
   it("names every other target in prose rather than as a URI", () => {
     expect(describeTarget({ kind: "dashboard" })).toBe("the Dashboard");
     expect(describeTarget({ kind: "task", taskId: "d1" })).toBe("that task");
-    expect(describeTarget({ kind: "settings", scope: "global", section: null })).toBe(
-      "Global settings",
-    );
-    expect(describeTarget({ kind: "settings", scope: "project", section: null })).toBe(
-      "Project settings",
-    );
+    expect(describeTarget({ kind: "settings", scope: "global", section: null })).toBe("the Settings window");
+    expect(describeTarget({ kind: "settings", scope: "project", section: null })).toBe("the Settings window");
     // Whatever it says, it never leaks the address itself into the statement.
     for (const target of [
       { kind: "panel", surface: "comments" } as const,

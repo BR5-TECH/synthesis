@@ -153,7 +153,7 @@ describe("the findings rail", () => {
   it("RCT-FR-NDQZ, RCT-FR-IUFN, RCT-FR-UKBL: the chip is HLD; the rail reads the findings and lists each with its badge, its reference, and a summary", async () => {
     renderTab();
     expect(screen.getByTestId("rct-chip")).toHaveTextContent("HLD");
-    expect(await row("h1")).toHaveTextContent("HLD hunkFA-16");
+    expect(await row("h1")).toHaveTextContent("HLD editFA-16");
     expect(await row("o1")).toHaveTextContent("off-HLD");
     expect(await row("s1")).toHaveTextContent("staleFA-7");
     expect(calls("list_reconcile_findings")).toHaveLength(1);
@@ -205,11 +205,11 @@ describe("an HLD hunk", () => {
     expect(lines[1]).toHaveTextContent("6+new line");
   });
 
-  it("RCT-FR-CLEH, RCT-FR-VAAP: Accept hunk and the A key accept through the prompt change review; R rejects", async () => {
+  it("RCT-FR-CLEH, RCT-FR-VAAP: Accept edit and the A key accept through the prompt change review; R rejects", async () => {
     renderTab();
     const detail = await screen.findByTestId("rct-detail");
-    await waitFor(() => expect(within(detail).getByRole("button", { name: "Accept hunk" })).toBeEnabled());
-    await userEvent.click(within(detail).getByRole("button", { name: "Accept hunk" }));
+    await waitFor(() => expect(within(detail).getByRole("button", { name: "Accept edit" })).toBeEnabled());
+    await userEvent.click(within(detail).getByRole("button", { name: "Accept edit" }));
     await waitFor(() => expect(calls("accept_prompt_change_hunk")).toEqual([{ proposalId: "pp1", hunkId: "hk1", feedback: null }]));
     fireEvent.keyDown(screen.getByTestId("rct-list"), { key: "r" });
     await waitFor(() => expect(calls("reject_prompt_change_hunk")).toEqual([{ proposalId: "pp1", hunkId: "hk1", feedback: null }]));
@@ -285,7 +285,7 @@ describe("the keys and the guards", () => {
     renderTab();
     await hunkShown();
     const detail = screen.getByTestId("rct-detail");
-    await waitFor(() => expect(within(detail).getByRole("button", { name: "Accept hunk" })).toBeDisabled());
+    await waitFor(() => expect(within(detail).getByRole("button", { name: "Accept edit" })).toBeDisabled());
     expect(within(detail).getByRole("button", { name: "Reject" })).toBeDisabled();
     fireEvent.keyDown(screen.getByTestId("rct-list"), { key: "a" });
     fireEvent.keyDown(screen.getByTestId("rct-doc"), { key: "r" });
@@ -298,8 +298,8 @@ describe("the keys and the guards", () => {
     renderTab();
     await hunkShown();
     const detail = screen.getByTestId("rct-detail");
-    await waitFor(() => expect(within(detail).getByRole("button", { name: "Accept hunk" })).toBeEnabled());
-    await userEvent.click(within(detail).getByRole("button", { name: "Accept hunk" }));
+    await waitFor(() => expect(within(detail).getByRole("button", { name: "Accept edit" })).toBeEnabled());
+    await userEvent.click(within(detail).getByRole("button", { name: "Accept edit" }));
     expect(await within(detail).findByRole("button", { name: "Retry" })).toBeInTheDocument();
     fireEvent.keyDown(screen.getByTestId("rct-list"), { key: "a" });
     fireEvent.keyDown(screen.getByTestId("rct-list"), { key: "r" });

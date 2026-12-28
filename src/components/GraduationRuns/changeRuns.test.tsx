@@ -497,6 +497,8 @@ describe("the rail row of an OpenSpec change run", () => {
       onPause: vi.fn(),
       onContinue: vi.fn(),
       onAutoStart: vi.fn(),
+      placeOf: () => null,
+      onMove: vi.fn(),
       onArchive: vi.fn(),
       onRestart: vi.fn(),
     };

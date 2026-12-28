@@ -133,6 +133,68 @@ fn library_toml_is_read_and_written_in_the_store_root() {
     assert_eq!(crate::scanning::load_assignments(&content).assignments.len(), 1);
 }
 
+// SBS-FR-NDTZ, DSR-FR-KKTH, PST-FR-BTJK: the plan is in the store root, and each
+// other Flow file is in the content root.
+#[test]
+fn the_plan_is_in_the_store_root_alone() {
+    use crate::delivery::plan_file::{exists, put, read, root_of, PLAN_FLOW_ID};
+    let fx = Fixture::new();
+    let content = fx.project.require_root().unwrap();
+    assert!(!exists(&content));
+    put(&content, "{}\n").unwrap();
+    assert!(fx.store_has(PLAN_FLOW_ID) && !fx.content_has(PLAN_FLOW_ID));
+    assert_eq!(read(&content).as_deref(), Some("{}\n"));
+    assert_eq!(root_of(&content, PLAN_FLOW_ID).path(), fx.store.path());
+    assert_eq!(root_of(&content, "plans/a.flow").path(), fx.content.path());
+}
+
+// PST-FR-BTJK, CMS-FR-57, DSR-FR-WTTJ: a discussion of the plan finds its file and its
+// text in the store root, and so does one that began on the plan of an older version.
+#[test]
+fn a_discussion_of_the_plan_reads_the_store_root() {
+    use crate::comments::{self, DiscussionTarget, Stamp};
+    use crate::delivery::plan_file::{put, PLAN_FLOW_ID};
+    let fx = Fixture::new();
+    let content = fx.project.require_root().unwrap();
+    let store = tempfile::tempdir().unwrap();
+    let logs = RootFs::for_root(store.path());
+    let target = |id: &str| DiscussionTarget::Artifact { artifact_id: id.into() };
+    let by = comments::Participant::local_human();
+    let begin = |id: &str, at: &str| {
+        let stamp = Stamp { by: &by, at };
+        comments::open_discussion_in(
+            &logs,
+            &content,
+            &target(id),
+            None,
+            "Why?".into(),
+            Vec::new(),
+            stamp,
+        )
+    };
+    let plan = r#"{ "version": 3, "items": [], "edges": [] }"#;
+    content.write_text_atomic(content.join("plans/a.flow"), plan).unwrap();
+    begin("plans/a.flow", "2026-01-01T00:00:00Z").unwrap();
+    assert!(begin(PLAN_FLOW_ID, "2026-01-02T00:00:00Z").is_err(), "there is no plan");
+
+    put(&content, plan).unwrap();
+    let plan_root = content.synthesis_root();
+    comments::follow_rename(&logs, &plan_root, "plans/a.flow", PLAN_FLOW_ID);
+    begin(PLAN_FLOW_ID, "2026-01-03T00:00:00Z").unwrap();
+    let listed = comments::list_all_artifact_discussions_in(&logs, &content);
+    let of_plan =
+        listed.iter().filter(|d| d.discussion.artifact_id() == Some(PLAN_FLOW_ID)).count();
+    assert_eq!((listed.len(), of_plan), (2, 2));
+    assert!(listed.iter().all(|d| !d.owner_unavailable));
+    let roots = crate::agent_conversations::Roots {
+        worktree: &content,
+        synthesis: &plan_root,
+        store: &logs,
+    };
+    let text = crate::agent_conversations::artifact_text_for_test(roots, &target(PLAN_FLOW_ID));
+    assert!(text.contains(r#""version": 3"#), "{text}");
+}
+
 // SBS-FR-HQEU: with no store, the content root keeps everything, as before.
 #[test]
 fn without_a_store_the_content_root_holds_the_moved_set() {

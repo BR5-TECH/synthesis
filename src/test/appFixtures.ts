@@ -129,11 +129,14 @@ export function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
     // nothing to do with what it is testing.
     case "post_notification":
       return { id: `n${(postCounter += 1)}` };
-    // SMP-FR-HWIC / OSI-FR-OSWD: a project not in OpenSpec mode gets the demo index.
+    // SMP-FR-HWIC / OSI-FR-OSWD: a project not in OpenSpec mode has no index.
     case "load_specification_map":
-      return { source: "demo" };
+      return { source: "none" };
+    // DSR-FR-AKUD: no plan of an older version moved.
+    case "take_delivery_plan_notice":
+      return null;
     // DSR-FR-ZKGG / SMP-FR-TKUS: no delivery source, so the Map tab opens on
-    // the Specifications lens.
+    // the Delivery lens.
     case "get_delivery_source":
       return { kind: "none", reason: "no_source" };
     // PRL-FR-FZXI: the project line reads no milestones.
@@ -192,9 +195,6 @@ export function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
       return { theme: "dark" };
     case "save_app_preferences":
       return saveAppPrefsImpl();
-    case "list_installed_plugins":
-    case "list_agent_adapters":
-      return [];
     case "validate_flow_document":
       // FGV-FR-02 / FLO-FR-46: the backend judges a Flow body before the canvas
       // renders it. The rules themselves are covered by the Rust suite.

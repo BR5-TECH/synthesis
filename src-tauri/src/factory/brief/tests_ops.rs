@@ -227,7 +227,7 @@ fn a_brief_logs_counts_and_no_text() {
     let h = Harness::with_buffer(&LOG);
     h.write(FLOW, &plan_body().to_string());
     h.save_delivery_settings(&crate::delivery::settings::DeliverySettings {
-        source: crate::delivery::settings::DeliverySourceChoice::File { flow_id: FLOW.into() },
+        source: crate::delivery::settings::DeliverySourceChoice::plan(),
         ..Default::default()
     });
     let (app, fx) = (h.handle(), FakeEffects::default());

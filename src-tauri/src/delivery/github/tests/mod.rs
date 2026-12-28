@@ -90,9 +90,9 @@ fn another_source_is_refused() {
     let h = Harness::new();
     assert_eq!(load(&h, true).unwrap_err().code, ERR_NOT_GITHUB_SOURCE, "no Project");
     let h = Harness::github_plan();
-    h.write("plans/a.flow", "");
+    h.write(".synthesis/plan.flow", "");
     h.save_delivery_settings(&DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: "plans/a.flow".into() },
+        source: DeliverySourceChoice::plan(),
         ..DeliverySettings::default()
     });
     assert_eq!(load(&h, true).unwrap_err().code, ERR_NOT_GITHUB_SOURCE);

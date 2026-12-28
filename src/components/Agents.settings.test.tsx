@@ -458,7 +458,7 @@ describe("AGT-FR-09 … AGT-FR-21: the Personal Agents section", () => {
     // configured*. Anchored on that clause rather than on "AI API" alone, which
     // the sentence's own opening words would satisfy without it.
     expect(await screen.findByTestId("agents-no-provider")).toHaveTextContent(
-      /Configure one in Global settings → AI API/,
+      /Configure one in Settings → AI providers → AI API/,
     );
     expect(screen.getByTestId("agent-create")).toBeDisabled();
   });

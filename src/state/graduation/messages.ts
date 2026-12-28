@@ -15,7 +15,7 @@ import { shortForm, toOpenSpecFailure } from "../openspec/failureNotice";
  */
 export function dockerSocketUnavailableMessage(path: string | null): string {
   const where = path ? `at ${path}` : "at the configured path";
-  return `The Docker socket is not available ${where}. Start Docker or restore the socket at that path, or correct the Docker-in-Docker socket path in Project settings, in the Docker section. Then start the run again.`;
+  return `The Docker socket is not available ${where}. Start Docker or restore the socket at that path, or correct the Docker-in-Docker socket path in Settings → Machines → Docker. Then start the run again.`;
 }
 
 /**
@@ -60,6 +60,15 @@ export function graduationErrorMessage(error: string): string {
       return detail
         ? `That is not something a run in “${detail}” can do.`
         : "That is not something this run can do now.";
+    case "blank_instruction":
+      return "Write what is wrong.";
+    // FOR-FR-KDSM: the refusals of the Factory for a run of its own.
+    case "running":
+      return "A run already works on this task.";
+    case "paused":
+      return "The Factory is paused. Resume it, then send the work back.";
+    case "cost_gate":
+      return "The cost limit of the Factory is reached. Answer it on the Dashboard, then send the work back.";
     case "unknown_run":
       return "That run is not there any more.";
     case "queue_position_stale":
@@ -89,20 +98,20 @@ export function graduationErrorMessage(error: string): string {
     case "vendor_execution_unsupported":
       return "The active agent cannot be executed in a container.";
     case "docker_backend_unverified":
-      return "Docker is not ready for the agents. Open Settings, Docker section, and select Verify. Then start again.";
+      return "Docker is not ready for the agents. Open Settings → Machines → Docker, and select Verify. Then start again.";
     case "docker_socket_unavailable":
       return dockerSocketUnavailableMessage(detail);
     // GSU-FR-SQRC / DVC-FR-ETQN: the five refusals of a dev container.
     case "devcontainer_config_missing":
-      return "This project selects no devcontainer.json. Choose one in Project settings, in the Docker section.";
+      return "This project selects no devcontainer.json. Choose one in Settings → Machines → Docker.";
     case "devcontainer_config_invalid":
       return "This project's devcontainer.json is not valid JSON with comments. Correct the file, then start again.";
     case "devcontainer_cli_missing":
-      return "The dev container CLI is not verified. Verify it in Global settings, in the Docker section.";
+      return "The dev container CLI is not verified. Verify it in Settings → Machines → Docker.";
     case "docker_cli_required":
-      return "No Docker CLI was found. The dev container CLI needs one. Set it in Global settings, in the Docker section.";
+      return "No Docker CLI was found. The dev container CLI needs one. Set it in Settings → Machines → Docker.";
     case "devcontainer_agent_cli_missing":
-      return "The dev container does not hold the active agent's CLI. Add it in Project settings, in the Docker section, and build again.";
+      return "The dev container does not hold the active agent's CLI. Add it in Settings → Machines → Docker, and build again.";
     case "stream_busy":
       return "A run holds that work stream.";
     case "stream_dirty":

@@ -32,13 +32,16 @@ export const setDeliverySettings = (settings: DeliverySettings) =>
 /** DSR-FR-AECK: `"get delivery source"`. */
 export const getDeliverySource = () => invoke<DeliverySource>("get_delivery_source");
 
+/** DSR-FR-AKUD: `"take delivery plan notice"`. It answers a notice one time. */
+export const takeDeliveryPlanNotice = () =>
+  invoke<{ from: string; differs: boolean } | null>("take_delivery_plan_notice");
+
 /** DSR-FR-RCLA: `"publish delivery to github"`. */
 export const publishDeliveryToGithub = () =>
   invoke<PublishResult>("publish_delivery_to_github");
 
-/** DSR-FR-OIAS: `"export delivery to file (path)"`. */
-export const exportDeliveryToFile = (path: string) =>
-  invoke<DeliveryExportResult>("export_delivery_to_file", { path });
+/** DSR-FR-OIAS: `"export delivery to file"`. */
+export const exportDeliveryToFile = () => invoke<DeliveryExportResult>("export_delivery_to_file");
 
 /** DSR-FR-OJLB: `"load delivery milestones (refresh)"`. */
 export const loadDeliveryMilestones = (refresh: boolean) =>

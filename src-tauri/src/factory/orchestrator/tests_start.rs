@@ -5,11 +5,11 @@
 use super::model::{Hold, ItemStatus, QueueStep, Refused};
 use super::ops_control::{apply_impl, get_state_impl, pause_impl, preview_impl, set_autonomy_impl};
 use super::ops_items::{approve_impl, link_task_text_impl};
-use super::recompute::{end_pass, recompute_impl, request_pass, touches_plan, PassState};
+use super::recompute::{end_pass, recompute_impl, request_pass, PassState};
 use super::start::{restart_item_impl, send_back_item_impl, start_due, start_factory_runs_impl};
 use super::store::{home, load};
 use super::tests_fake::{flow_harness, FakeEffects, FLOW};
-use crate::delivery::github::tests::fake::Harness;
+use crate::delivery::github::tests::fake::{listen, Harness};
 use crate::factory::hld::TaskText;
 use crate::factory::orchestrator::model::{AutonomyScope, PauseReason};
 use crate::graduation::GraduationRunState as S;
@@ -173,6 +173,25 @@ fn a_send_back_corrects_the_completed_run_and_restarts_as_a_correction() {
     let refused = restart_item_impl(&app, &BUFFER, &fx, "t1").unwrap_err();
     assert_eq!(refused.code, "image_unavailable");
     assert_eq!(status(&h, &fx, "t1"), ItemStatus::AwaitingMerge);
+}
+
+// GRD-FR-MXTR: a run of an item goes back through the Factory, with its limits
+// and its record. A run of no item is left to the caller.
+#[test]
+fn a_send_back_of_a_run_reaches_the_item_that_holds_it() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
+    let send =
+        |run: &str| crate::factory::decided::send_back_run_of_item(&app, &fx, run, "Wrong label");
+    assert_eq!(send("run-x"), None);
+    assert_eq!(send("run-1"), Some(Err("running".into())));
+    fx.set_run("run-1", S::Completed);
+    assert_eq!(send("run-1"), Some(Ok("run-2".into())));
+    let store = load(&home(&app).unwrap()).unwrap();
+    assert_eq!(store.task("t1").unwrap().runs, ["run-1", "run-2"]);
 }
 
 // FOR-FR-OEMA, FOR-FR-QJMR: while paused, each item is refused with `paused`.
@@ -433,18 +452,19 @@ fn apply_writes_the_change_to_the_flow_file() {
     assert!(state.items.iter().all(|i| i.approval == super::model::ApprovalState::Approved));
 }
 
-// FOR-FR-MDXF: a change of the plan's Flow file makes a pass; another file
-// does not.
+// FOR-FR-MDXF, PST-FR-JIVM: a change of the plan file makes a pass. A text that this
+// application did not write also goes to the surfaces that show the plan.
 #[test]
-fn a_change_of_the_flow_file_makes_a_pass() {
+fn a_change_of_the_plan_file_makes_a_pass() {
     let h = flow_harness();
-    let root = h.root();
-    assert!(touches_plan(&root, &[FLOW.to_string()]));
-    assert!(!touches_plan(&root, &["src/a.rs".to_string()]));
-    assert!(!touches_plan(&root, &[]));
+    let told = listen(&h.handle(), crate::watcher::ARTIFACT_CHANGED_EXTERNALLY);
+    let count = || told.lock().unwrap().len();
     let before = super::recompute::scheduled_for_test();
-    super::recompute::note_changed_paths(&h.handle(), &root, &[FLOW.to_string()]);
-    assert_eq!(super::recompute::scheduled_for_test(), before + 1);
+    crate::delivery::plan_watch::changed(&h.handle(), Some("theirs"));
+    assert_eq!((super::recompute::scheduled_for_test(), count()), (before + 1, 1));
+    // The same text again is the one that the surfaces have.
+    crate::delivery::plan_watch::changed(&h.handle(), Some("theirs"));
+    assert_eq!((super::recompute::scheduled_for_test(), count()), (before + 2, 1));
 }
 
 // FOR-FR-MDXF: events that come while a pass runs make one more pass, not

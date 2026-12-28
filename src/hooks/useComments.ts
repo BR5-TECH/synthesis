@@ -895,7 +895,7 @@ export function identityBlockFor(error: string | null): {
     case COMMENT_IDENTITY_ERRORS.unresolved:
       return {
         message: "That GitHub token names no account yet.",
-        route: "Verify it in Global settings → GitHub.",
+        route: "Verify it in Settings → GitHub and delivery → GitHub.",
         opensPicker: false,
       };
     case COMMENT_IDENTITY_ERRORS.githubUnreachable:

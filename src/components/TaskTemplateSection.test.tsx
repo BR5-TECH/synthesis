@@ -168,7 +168,7 @@ describe("Task template section (SET-FR-16 … SET-FR-20)", () => {
     expect(screen.queryByRole("button", { name: /discard/i })).toBeNull();
 
     // Leaving the section inside the tab writes at once.
-    await openSettingsSection("Plugins");
+    await openSettingsSection("External agents");
     await waitFor(() => expect(saves()).toHaveLength(1));
     expect(state.current.draftTemplate).toBe("# Context");
     // No confirmation was raised on the way out.

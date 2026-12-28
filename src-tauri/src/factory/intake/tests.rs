@@ -378,7 +378,7 @@ fn a_bad_request_stores_nothing() {
     ] {
         assert_eq!(w.try_submit(sent).unwrap_err().code, "invalid_request", "{name}");
     }
-    let nowhere = DeliverySourceChoice::File { flow_id: "plans/none.flow.json".into() };
+    let nowhere = DeliverySourceChoice::old("none.flow");
     let settings = DeliverySettings { source: nowhere, ..DeliverySettings::default() };
     w.h.save_delivery_settings(&settings);
     assert_eq!(w.try_submit(wish("Fix")).unwrap_err().code, "no_plan");

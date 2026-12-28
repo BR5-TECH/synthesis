@@ -830,15 +830,14 @@ describe("the AI API level's explanation (AII-FR-54, AII-FR-12, AII-FR-45)", () 
 
     // What it configures, and — the part an author cannot work out from the
     // fields — who its model and reasoning selections serve.
-    // AII-FR-ALMT: the driver classifier is the second reader.
+    // AII-FR-ALMT: each reader.
     expect(explanation).toHaveTextContent(
-      /model and reasoning here are used only by the implementation loop and by the driver classifier/i,
+      /Gerald uses the model and reasoning here while he has none of his own\. The application also uses them to choose who answers in a group, and for the progress updates of voice mode/,
     );
     // And where an agent's own model is chosen instead.
     expect(explanation).toHaveTextContent(
-      /agent uses its own model and reasoning/i,
+      /Every other agent uses its own model and reasoning, set in its description/,
     );
-    expect(explanation).toHaveTextContent(/Agents section/i);
 
     // Above the tab strip and before any field: an explanation an author meets
     // after choosing a model has already failed to do its job.
@@ -867,9 +866,10 @@ describe("the AI API level's explanation (AII-FR-54, AII-FR-12, AII-FR-45)", () 
     // the model selector would mislead exactly as badly, and only an equality
     // turns red when one appears.
     expect(textBlocks(level).filter((t) => /\bagent/i.test(t))).toEqual([
-      "The model and reasoning here are used only by the implementation loop and " +
-        "by the driver classifier of multi-persona conversations. An agent " +
-        "uses its own model and reasoning, set in the Agents section.",
+      "Gerald uses the model and reasoning here while he has none of his own. " +
+        "The application also uses them to choose who answers in a group, and " +
+        "for the progress updates of voice mode. Every other agent uses its " +
+        "own model and reasoning, set in its description.",
       // The line of the disclosure that holds the next explanation.
       "Which provider agents use, and where your key is kept",
       "Agents are served by the provider that is active for the project, so " +

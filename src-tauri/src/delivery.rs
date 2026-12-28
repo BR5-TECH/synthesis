@@ -21,6 +21,8 @@ use crate::flow_validation::ValidationReport;
 
 pub mod github;
 pub mod machine_state;
+pub mod plan_file;
+pub mod plan_watch;
 pub mod settings;
 pub mod source;
 

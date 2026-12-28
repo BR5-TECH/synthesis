@@ -150,7 +150,7 @@ pub use runs::{
     validate_escalation_request,
 };
 pub use scheduler::*;
-pub use send_back::start_send_back_run;
+pub use send_back::*;
 pub use state::GraduationState;
 pub(crate) use steering::undeliver_queued;
 pub use steering::*;

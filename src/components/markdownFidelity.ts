@@ -123,13 +123,17 @@ export const TightTaskList = Extension.create({
  * of a paragraph, and inserts a space to do it. `LiteralBacktick` closes the
  * open span in place, wherever it ends, so the two must not both act on the
  * same key press.
+ *
+ * The Strike mark binds no key: its own one is Save All (SNV-FR-30).
  */
 const MarkdownStarterKit = StarterKit.extend({
   addExtensions() {
     return (this.parent?.() ?? []).map((extension) =>
       extension.name === "code"
         ? (extension as Mark).extend({ exitable: false })
-        : extension,
+        : extension.name === "strike"
+          ? (extension as Mark).extend({ addKeyboardShortcuts: () => ({}) })
+          : extension,
     );
   },
 });

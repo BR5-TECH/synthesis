@@ -39,7 +39,7 @@ export interface MapColumnProps {
   store: SpecMapSessionStore;
   /** SMP-FR-DUUU: the node selected on the canvas of the active lens, or null. */
   selected: MapNodeRef | null;
-  /** SMP-FR-XGBI: whether the delivery source is a GitHub Project, so the agent has the plan tools. */
+  /** SMP-FR-XGBI: whether the project has a plan, so the agent has the plan tools. */
   planTool: boolean;
 }
 
@@ -53,9 +53,8 @@ export function mapTabLabel(thread: Discussion): string {
 /** SMP-FR-XGBI: what the opening composer of a whole-map thread says of the plan tools. */
 function planToolNote(planTool: boolean): string {
   return planTool
-    ? "The agent reads the plan and proposes changes only while a GitHub Project is the delivery source."
-    : "The agent reads the plan and proposes changes only while a GitHub Project is the delivery source. " +
-        "The delivery source is not a GitHub Project now, so the agent has no plan tool.";
+    ? "The agent reads the plan and proposes changes to it."
+    : "The project has no plan now, so the agent has no plan tool. Choose the place of the plan in Settings → GitHub and delivery → Delivery.";
 }
 
 /** SMP-FR-XGBI / SMP-FR-IHFM: the words of the opening composer. */

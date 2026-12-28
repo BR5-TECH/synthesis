@@ -63,7 +63,7 @@ fn way(cmd: &str, args: &Value, shown: Option<&str>) -> Way {
         | "resolve_project_from_git_url"
         | "create_project"
         | "resolve_new_project" => {
-            let fields = ["path", "targetPath"];
+            let fields = ["path", "targetPath", "folder"];
             here_or(fields.iter().find_map(|field| environment_of(args, field)))
         }
         // A window can end a call of the project that it showed before.
@@ -339,6 +339,7 @@ mod tests {
             ("open_project_at_path", &json!({ "path": "remote://cd/x" }), Some("ab"), to("cd")),
             ("open_project_at_path", &json!({ "path": "/x" }), Some("ab"), Way::Here),
             ("create_project", &json!({ "targetPath": "remote://ab/x" }), None, to("ab")),
+            ("resolve_project_from_git_url", &json!({ "folder": "remote://ab/x" }), None, to("ab")),
             ("close_project", &remote, Some("ab"), to("ab")),
             ("close_project", &local, None, Way::Here),
             // The commands of the service name their environment.

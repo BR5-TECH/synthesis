@@ -288,10 +288,9 @@ pub fn place_of(synthesis: &RootFs, target: &DiscussionTarget) -> Option<String>
 /// or a change stays readable after its file is gone.
 fn target_stands(roots: Roots<'_>, target: &DiscussionTarget) -> bool {
     match target {
-        DiscussionTarget::Artifact { artifact_id } => roots
-            .worktree
-            .file_info(artifact_id)
-            .is_ok_and(|info| info.kind == crate::fs::EntryKind::File),
+        DiscussionTarget::Artifact { artifact_id } => {
+            comments::artifact_stands(roots.worktree, artifact_id)
+        }
         DiscussionTarget::Task { task_id } => {
             crate::tasks::read_task_record(roots.synthesis, task_id).is_ok()
         }

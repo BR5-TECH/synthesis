@@ -5,7 +5,7 @@ description: Work on the delivery plan and compare it with the high-level design
 
 # Plan work and the HLD
 
-The tools `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, `list_plan_milestones`, and `propose_plan_changes` are present only when the delivery source of the project is a GitHub Project with a valid configuration, or a Flow file that passes validation. Look at your tools. When they are not there, you cannot read the issues of the plan and you cannot record a plan proposal. When the author asks for one, say that you could not read or change the plan.
+The tools `list_plan_issues`, `search_plan_issues`, `read_plan_issue`, `list_plan_milestones`, and `propose_plan_changes` are present only when the delivery source of the project is a GitHub Project with a valid configuration, or a valid plan in the project. Look at your tools. When they are not there, you cannot read the issues of the plan and you cannot record a plan proposal. When the author asks for one, say that you could not read or change the plan.
 
 - `list_plan_issues`, `search_plan_issues`, and `read_plan_issue` read the issues of the delivery plan. They change nothing.
 - `list_plan_milestones` reads the milestones of the plan repository, open and closed, with the count of open and closed issues of each. It changes nothing.

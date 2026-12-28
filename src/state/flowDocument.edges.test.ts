@@ -39,8 +39,8 @@ describe("connect (FLO-FR-15 to FLO-FR-17, FLO-FR-CEVI, FLO-FR-ZEPI)", () => {
     const before = samplePlan();
     const r = connect(before, "t1", "t2");
     if (!r.ok) throw new Error(r.refusal.code);
-    expect(r.edgeId).toBe("e1");
-    expect(r.doc.edges).toEqual([{ id: "e1", from: "t1", to: "t2", type: "blocks" }]);
+    expect(r.edgeId).toMatch(/^e-[a-km-np-z2-9]{6}$/);
+    expect(r.doc.edges).toEqual([{ id: r.edgeId, from: "t1", to: "t2", type: "blocks" }]);
     expect(before.edges).toEqual([]);
     expect(connectRefusal(before, "t1", "t2")).toBeNull();
   });
@@ -75,13 +75,6 @@ describe("connect (FLO-FR-15 to FLO-FR-17, FLO-FR-CEVI, FLO-FR-ZEPI)", () => {
   it("FLO-FR-15: a connection to an item that is not there is refused", () => {
     expect(refusal(connect(samplePlan(), "t1", "nope")).code).toBe("unknown_item");
     expect(refusal(connect(samplePlan(), "nope", "t1")).code).toBe("unknown_item");
-  });
-
-  it("FLO-FR-CEVI: a new edge id never repeats one in use", () => {
-    const doc = samplePlan([blocks("e2", "t1", "t2")]);
-    const r = connect(doc, "t3", "x1");
-    if (!r.ok) throw new Error(r.refusal.code);
-    expect(r.edgeId).toBe("e3");
   });
 });
 

@@ -172,11 +172,15 @@ export function resolveReferences(
   ids: readonly string[] | undefined,
   byId: Map<string, ArtifactOption>,
   treeLoaded: boolean,
+  held?: ReadonlySet<string>,
 ): Reference[] {
   return (ids ?? []).map((id) => {
+    // HVW-FR-LBQI: a past version decides what resolves. The project of today
+    // decides only what opens.
+    if (held && !held.has(id)) return { state: "unresolved", id };
     const artifact = byId.get(id);
     if (artifact) return { state: "resolved", id, artifact };
-    return treeLoaded ? { state: "unresolved", id } : { state: "pending", id };
+    return treeLoaded && !held ? { state: "unresolved", id } : { state: "pending", id };
   });
 }
 

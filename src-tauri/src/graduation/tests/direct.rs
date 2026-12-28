@@ -741,8 +741,8 @@ fn every_switching_route_refuses_while_a_direct_run_stands() {
         &store,
         &project,
         &watcher,
-        "renamed".into(),
-        crate::project::CreateMode::Standalone,
+        String::new(),
+        crate::project::CreateMode::Colocated,
         alt.to_string_lossy().into_owned(),
     )
     .unwrap_err();

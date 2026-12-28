@@ -643,7 +643,7 @@ describe("CMT-FR-24 / CMT-FR-25 / CMT-FR-26: identity gating", () => {
       expect(screen.getByLabelText("Reply to thread t1")).toBeEnabled(),
     );
     expect(column).not.toHaveTextContent(/GitHub account/i);
-    expect(column).not.toHaveTextContent("Global settings → GitHub");
+    expect(column).not.toHaveTextContent("Settings → GitHub and delivery → GitHub");
   });
 
   it("gives a token that needs picking a different reason from one that needs adding", async () => {
@@ -654,7 +654,7 @@ describe("CMT-FR-24 / CMT-FR-25 / CMT-FR-26: identity gating", () => {
     });
     const column = await openColumn();
     expect(column).toHaveTextContent(/Choose which GitHub token/i);
-    expect(column).not.toHaveTextContent("Global settings → GitHub");
+    expect(column).not.toHaveTextContent("Settings → GitHub and delivery → GitHub");
   });
 
   it("distinguishes an unreachable GitHub from a missing token", async () => {
@@ -978,6 +978,6 @@ describe("CMT-FR-25: the token picker", () => {
       expect(screen.getByLabelText("Reply to thread t1")).toBeEnabled(),
     );
     expect(screen.queryByRole("button", { name: "Choose a token…" })).toBeNull();
-    expect(within(column).queryByText(/Global settings → GitHub/)).toBeNull();
+    expect(within(column).queryByText(/Settings → GitHub and delivery → GitHub/)).toBeNull();
   });
 });

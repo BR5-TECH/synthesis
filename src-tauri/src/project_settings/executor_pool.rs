@@ -210,7 +210,7 @@ pub fn provider_refusal(devcontainer: bool, codex_login_folder: bool) -> Option<
     codex_login_folder.then(|| {
         ComputeError::new(
             ERR_CODEX_LOGIN,
-            "Codex in login folder mode cannot run on another machine. Change it to an access token in Global settings, in the Agentic AI section.",
+            "Codex in login folder mode cannot run on another machine. Change it to an access token in Settings → AI providers → Agentic AI.",
         )
     })
 }
@@ -233,7 +233,7 @@ pub fn check_pool(
     if !pool.executors.iter().filter_map(|member| member.provider_id.as_ref()).all(known) {
         return Err(ComputeError::new(
             ERR_PROVIDER_MISSING,
-            "This executor is not in Global settings. Add it there, in the Compute section.",
+            "This executor is not in Settings → Machines → Compute. Add it there.",
         ));
     }
     Ok(())

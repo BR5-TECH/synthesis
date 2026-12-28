@@ -406,3 +406,83 @@ fn a_share_reaches_the_thread_of_the_store() {
     wait_for("two\n");
     opened.stop();
 }
+
+// DSR-FR-WTTJ, DSR-FR-AKUD, DSR-FR-KKTH: the open of a project whose plan is a file on
+// the branch of the author copies it to the storage root, and changes nothing there.
+#[test]
+fn an_open_takes_the_plan_of_an_older_version() {
+    const PLAN: &str = crate::delivery::plan_file::PLAN_FLOW_ID;
+    let world = legacy_world();
+    let text = r#"{ "version": 3, "items": [], "edges": [] }"#;
+    world.write("plans/a.flow", text);
+    world.write(
+        ".synthesis/project.toml",
+        "[delivery.source]\nkind = 'file'\nflowId = 'plans/a.flow'\n",
+    );
+    world.commit_all("a plan in the project");
+    let head = || world.repo().head().unwrap().peel_to_commit().unwrap().id();
+    let before = head();
+    let opened = open(&world);
+
+    opened.mount(&world);
+    opened.stop();
+
+    let store = opened.project().store_root().expect("the storage root is the worktree");
+    assert_eq!(std::fs::read_to_string(store.join(PLAN)).unwrap(), text);
+    let root = opened.project().require_root().unwrap();
+    let settings = crate::project_settings::load_delivery_settings_from(&root).unwrap();
+    assert_eq!(settings.source, crate::delivery::settings::DeliverySourceChoice::plan());
+    assert_eq!(head(), before);
+    assert_eq!(std::fs::read_to_string(world.repo_path.join("plans/a.flow")).unwrap(), text);
+    assert!(!world.repo_path.join(PLAN).exists());
+}
+
+// DSR-FR-WTTJ, DSR-FR-AKUD, SBY-FR-HVQI: another computer took over the old plan and
+// changed it, or then moved the plan to GitHub. The open here joins that first, so the
+// two have no conflict, and only a plan in the project makes a notice.
+#[test]
+fn an_open_joins_what_another_computer_did_with_the_plan() {
+    use crate::synthesis_store::sync::tests::{colleague_does, write_in};
+    const PLAN: &str = crate::delivery::plan_file::PLAN_FLOW_ID;
+    const SETTINGS: &str = ".synthesis/project.toml";
+    let task = |name: &str| {
+        let item = serde_json::json!({ "id": "t1", "kind": "task", "name": name });
+        serde_json::json!({ "version": 3, "edges": [], "items": [item] }).to_string()
+    };
+    let old = "[delivery.source]\nkind = 'file'\nflowId = 'plans/a.flow'\n";
+    for (kind, theirs) in [
+        ("file", "[delivery.source]\nkind = 'file'\nflowId = '.synthesis/plan.flow'\n"),
+        ("github", "[delivery.source]\nkind = 'github'\n"),
+    ] {
+        let world = World::new();
+        world.write("plans/a.flow", &task("Old"));
+        world.commit_all("a plan in the project");
+        let (repo, dir) = (world.repo(), world.store_dir());
+        create_orphan_branch(&repo).unwrap();
+        ensure_worktree(world.content.access(), &repo, &dir).unwrap();
+        write_in(&dir, SETTINGS, old);
+        let store = crate::synthesis_store::repo::open_store(&dir).unwrap();
+        crate::synthesis_store::sync::commit_all(&store).unwrap();
+        let bare = add_bare_remote(&repo, world.dir.path());
+        crate::synthesis_store::sync::push_branch(&store, "origin", None).unwrap();
+        colleague_does(&bare, world.dir.path(), |clone| {
+            write_in(clone, PLAN, &task("Theirs"));
+            write_in(clone, SETTINGS, theirs);
+        });
+
+        let opened = open(&world);
+        opened.app.manage(crate::delivery::plan_watch::PlanWatcher::default());
+        opened.mount(&world);
+        opened.stop();
+
+        assert_eq!(std::fs::read_to_string(dir.join(PLAN)).unwrap(), task("Theirs"), "{kind}");
+        let root = opened.project().require_root().unwrap();
+        let settings = crate::project_settings::load_delivery_settings_from(&root).unwrap();
+        assert_eq!(settings.source.as_str(), kind);
+        assert_eq!(store.state(), git2::RepositoryState::Clean, "{kind}");
+        let watch = opened.app.state::<crate::delivery::plan_watch::PlanWatcher>();
+        let told = watch.take_notice().map(|notice| notice.differs);
+        assert_eq!(told, (kind == "file").then_some(true), "{kind}");
+        watch.stop();
+    }
+}

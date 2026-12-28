@@ -62,23 +62,23 @@ pub fn error_text(code: &str) -> String {
              another Project, or give the token access to it."
         }
         ERR_STATUS_FIELD_MISSING => {
-            "The selected GitHub Project has no single-select field named \"Status\". Add it in \
-             the Project settings."
+            "The selected GitHub Project has no single-select field named \"Status\". Add it to \
+             the GitHub Project."
         }
         ERR_READY_OPTION_MISSING => {
             "The Ready status is not an option of the \"Status\" field of the selected GitHub \
-             Project. Choose an option in the GitHub Project settings."
+             Project. Choose an option in Settings → GitHub and delivery → GitHub Project settings."
         }
         ERR_IN_PROGRESS_OPTION_MISSING => {
             "The In Progress status is not an option of the \"Status\" field of the selected \
-             GitHub Project. Choose an option in the GitHub Project settings."
+             GitHub Project. Choose an option in Settings → GitHub and delivery → GitHub Project settings."
         }
         ERR_DUPLICATE_STATUS_OPTION => {
             "The Ready status and the In Progress status must be different options."
         }
         ERR_UNCONFIGURED => "No GitHub Project is selected for polling.",
         ERR_CONFIGURATION_INVALID => {
-            "The GitHub Project configuration is not valid. Correct it in Project settings."
+            "The GitHub Project configuration is not valid. Correct it in Settings → GitHub and delivery → GitHub Project settings."
         }
         ERR_INVALID_INTERVAL => "The polling interval must be 1, 5, 15, 30, or 60 minutes.",
         ERR_GITHUB_UNREACHABLE => "GitHub cannot be reached.",
@@ -131,7 +131,7 @@ pub fn configuration_error_text(
         project_title.map(|t| format!("\"{t}\"")).unwrap_or("the selected Project".into());
     format!(
         "The {label} status \"{status}\" is not an option of the \"Status\" field of the GitHub \
-         Project {project}. Choose an option in the GitHub Project settings."
+         Project {project}. Choose an option in Settings → GitHub and delivery → GitHub Project settings."
     )
 }
 

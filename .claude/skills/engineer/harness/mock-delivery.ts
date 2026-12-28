@@ -1,8 +1,9 @@
 /*
  * Delivery source stand-in (DSR-delivery-source.md), for UI auditing only.
  *
- * The delivery is the seeded `flows/release.flow.md` plan ("Payments v2") until
- * the Delivery section of Project settings changes the source. The milestones
+ * The delivery is the plan of the project (DSR-FR-KKTH), which has the text of the
+ * seeded `flows/release.flow.md` ("Payments v2"), until the Delivery section of
+ * Project settings changes the source. The milestones
  * are the plan's two milestones, Beta (2027-03-31) and GA (2027-06-30), with
  * the leaf counts the fixed leaf states of `mock-flow-plan.ts` give, and one
  * undated milestone so the No date group of the Dashboard can be seen.
@@ -15,19 +16,21 @@
  * removes the due date of every milestone, and `?deliveryPastDue` moves the
  * due date of Beta before today.
  *
- * Publish to GitHub makes GitHub the source; Export to file writes the GitHub
- * plan to the chosen path and makes that file the source.
+ * `?deliveryPlanMissing` starts with no plan file. `?deliveryPlanMoved` tells the
+ * move of the plan of an older version. Publish to GitHub makes GitHub the source;
+ * Move the plan into the project makes the plan file the source.
  */
 
 import { NOT_HANDLED } from "./mock-github-polling";
 import { GITHUB_PROJECT, applyGithubEdit, githubIssueRead, githubPlanAnswer, githubPlanBody } from "./mock-github-plan";
 
 const FLOW_ID = "flows/release.flow.md";
+export const PLAN_ID = ".synthesis/plan.flow";
 
 const flag = (name: string) => new URLSearchParams(location.search).has(name);
 
 type Settings = {
-  source: { kind: "automatic" } | { kind: "github" } | { kind: "file"; flowId: string };
+  source: { kind: "automatic" } | { kind: "github" } | { kind: "file"; importFrom?: string; oldFile?: string };
   createTypes: { epic: string; feature: string; task: string; defect: string };
   readEntries: { type: string; kind: string }[];
   untyped: string | null;
@@ -38,14 +41,15 @@ let settings: Settings = {
     ? { kind: "automatic" }
     : flag("deliveryGithub")
       ? { kind: "github" }
-      : { kind: "file", flowId: FLOW_ID },
+      : { kind: "file" },
   createTypes: { epic: "Epic", feature: "Feature", task: "Task", defect: "Bug" },
   readEntries: [{ type: "Spike", kind: "task" }],
   untyped: null,
 };
 
-/** The Flow files the harness can serve as the delivery: the seeded one and each export. */
-const knownFlows = new Set([FLOW_ID]);
+/** Whether the project has a plan file. */
+let hasPlan = !flag("deliveryPlanMissing");
+let planNotice = flag("deliveryPlanMoved") ? { from: "plans/delivery.flow", differs: false } : null;
 /** A GitHub Project is selected once `?deliveryGithub` or a publish chose one. */
 let githubSelected = flag("deliveryGithub");
 let publishAttempts = 0;
@@ -68,9 +72,9 @@ const githubSource = () => ({
 function resolvedSource(): any {
   switch (settings.source.kind) {
     case "file":
-      return knownFlows.has(settings.source.flowId)
-        ? { kind: "file", flowId: settings.source.flowId, path: settings.source.flowId }
-        : { kind: "none", reason: "delivery_file_missing", flowId: settings.source.flowId };
+      return hasPlan
+        ? { kind: "file", flowId: PLAN_ID, path: PLAN_ID }
+        : { kind: "none", reason: "delivery_file_missing", flowId: PLAN_ID };
     case "github":
       return githubSelected ? githubSource() : { kind: "none", reason: "github_project_unset", flowId: null };
     default:
@@ -127,7 +131,7 @@ const MILESTONES = [
 
 /** DSR-FR-NFFP / DSR-FR-CPYM: the checks the backend makes on a write. */
 function refusal(next: Settings): { code: string; message: string } | null {
-  if (next.source.kind === "file" && next.source.flowId !== FLOW_ID) {
+  if (next.source.kind === "file" && (next.source.importFrom ?? FLOW_ID) !== FLOW_ID) {
     return { code: "not_a_flow", message: "The chosen file is not a Flow file of this project." };
   }
   const creates = Object.values(next.createTypes);
@@ -196,16 +200,14 @@ export function deliveryInvoke(
       return { milestones: 2, issues: 14, relations: 4, createdUrls: [] };
     }
     case "export_delivery_to_file": {
-      const path = String(a.path ?? "");
       if (resolvedSource().kind !== "github") {
         return Promise.reject({ code: "not_github_source", message: "The delivery source is not GitHub." });
       }
-      if (knownFlows.has(path)) return Promise.reject({ code: "path_exists", message: `A file is at ${path}.` });
-      knownFlows.add(path);
-      writeBody?.(path, githubPlanBody());
-      settings = { ...settings, source: { kind: "file", flowId: path } };
+      hasPlan = true;
+      writeBody?.(PLAN_ID, githubPlanBody());
+      settings = { ...settings, source: { kind: "file" } };
       fire("delivery-source-changed", resolvedSource());
-      return { flowId: path, path };
+      return { flowId: PLAN_ID, path: PLAN_ID };
     }
     case "get_delivery_settings":
       return structuredClone(settings);
@@ -214,9 +216,18 @@ export function deliveryInvoke(
       const refused = refusal(next);
       if (refused) return Promise.reject(refused);
       settings = structuredClone(next);
+      if (settings.source.kind === "file") {
+        hasPlan = true;
+        settings.source = { kind: "file" };
+      }
       // DSR-FR-EGFF: each stored change emits the resolved source.
       fire("delivery-source-changed", resolvedSource());
       return structuredClone(settings);
+    }
+    case "take_delivery_plan_notice": {
+      const notice = planNotice;
+      planNotice = null;
+      return notice;
     }
     case "get_delivery_source":
       return resolvedSource();

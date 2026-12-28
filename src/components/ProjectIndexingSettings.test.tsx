@@ -104,7 +104,7 @@ describe("Project Indexing section", () => {
     mode = "on";
     render(<ProjectIndexingSettings />);
     const line = await screen.findByTestId("project-indexing-working");
-    await waitFor(() => expect(line).toHaveTextContent(/off in Global settings/));
+    await waitFor(() => expect(line).toHaveTextContent(/off in Settings → Search index → Indexing/));
     expect(line).toHaveTextContent(/On does nothing/);
     await user.click(within(line).getByRole("button", { name: "Open Global Indexing" }));
     await waitFor(() => expect(calls("open_settings_window")).toHaveLength(1));

@@ -53,7 +53,7 @@ The lower group opens the bottom panel:
 | --- | --- |
 | **Runs** | The implementation runs, and what their agents do |
 | **Logs** | The messages of Synthesis itself |
-| **History** | Example rows only. For the real history, open **Git**, **Commits** |
+| **History** | [The versions of the open file](/synthesis/work/editor-and-diagrams/#see-and-restore-an-earlier-version). The button works while a file or one of its versions is open |
 | **Git** | Commits, branches, pull requests, ready issues of a GitHub Project, and the output of push and pull |
 
 To change the size of a panel, drag its edge. To show or hide the bottom panel, press <kbd>⌘ J</kbd>, or <kbd>Ctrl J</kbd> on Linux and Windows.
@@ -114,10 +114,19 @@ Synthesis then saves your text and closes your tabs. Your tasks, notes, and disc
 
 To work in the folder of a work stream, select the streams button, then the stream. You cannot open a stream while a run holds it. To make a stream for your own work, select **New stream…** in the same list.
 
+## Open or create a project
+
+The first window has each way to open a project. To see it while a project is open, select the project name in the top bar, then **Open Another Project…**.
+
+- **A folder on your computer:** select **Browse folder…**.
+- **A repository that you do not have yet:** enter its address below **Open from Git URL** and select **Clone…**. Then select the folder that gets the clone. Synthesis uses your [GitHub token](/synthesis/setup/github/) for an `https` address, and your SSH setup for an SSH address. A large repository takes some minutes, and you cannot cancel the clone.
+- **A new project:** below **Create new project**, select **Standalone**, enter a name, and select the folder that gets the project. Synthesis makes a folder with this name and a Git repository in it. Before you implement a change, add a remote on GitHub.
+- **A folder of a repository, as a new project:** select **Co-located**, then the folder. The project has the name of the folder, and Synthesis changes no file in it.
+
 ## Work on several projects
 
 1. Press <kbd>⌘ T</kbd>, or <kbd>Ctrl T</kbd> on Linux and Windows.
-2. Select a recent project, or open one from a folder or a Git URL.
+2. Select a recent project, or [open or create one](#open-or-create-a-project).
 
 Agents and runs in a project that you do not look at continue. A dot on its tab shows that something there needs you. On macOS, the projects are tabs of the system. On Linux and Windows, they show in the top bar.
 

@@ -4,7 +4,7 @@
 **HLD:** DR-1, DR-8
 
 ## Intent
-Owns where the project's own data lives. Shared tasks, notes, and the committed project configuration live on one orphan Git branch named `synthesis`, used as `gh-pages` is used. The application reads and writes that branch through one hidden worktree that it owns. The author never sees or enters that worktree, and the author's branch carries no `.synthesis/` content of this kind. There is one hierarchy of tasks for the whole project, the same from every worktree and stream. Out of scope: the commit and push of the branch (`SBY-synthesis-branch-sync.md`), the move of existing content and the rename of branch names (`SBM-synthesis-migration.md`), and the format of each stored record, which stays with the module that owns it.
+Owns where the project's own data lives. Shared tasks, notes, the plan file, and the committed project configuration live on one orphan Git branch named `synthesis`, used as `gh-pages` is used. The application reads and writes that branch through one hidden worktree that it owns. The author never sees or enters that worktree, and the author's branch carries no `.synthesis/` content of this kind. There is one hierarchy of tasks for the whole project, the same from every worktree and stream. Out of scope: the commit and push of the branch (`SBY-synthesis-branch-sync.md`), the move of existing content and the rename of branch names (`SBM-synthesis-migration.md`), and the format of each stored record, which stays with the module that owns it.
 
 ## Contract surface
 No Tauri command is defined here. The commands for status, retry, and migration are defined by `SBY-synthesis-branch-sync.md` and `SBM-synthesis-migration.md`. The store is reached through internal Rust calls.
@@ -19,7 +19,7 @@ No Tauri command is defined here. The commands for status, retry, and migration 
 
 ## Functional requirements
 1. **SBS-FR-KPQW** `synthesis` is an orphan branch. Its first commit has an empty tree and no parent. No commit of the author's branches is an ancestor of it.
-2. **SBS-FR-NDTZ** The **moved set** is these paths of the project's `.synthesis/` folder: `drafts/`, `notes/`, `agents/`, `project.toml`, and `library.toml`. The moved set lives on `synthesis`, and a stored copy of it has no other home.
+2. **SBS-FR-NDTZ** The **moved set** is these paths of the project's `.synthesis/` folder: `drafts/`, `notes/`, `agents/`, `project.toml`, `library.toml`, and `plan.flow`, the plan file of `DSR-delivery-source.md` (DSR-FR-KKTH). The moved set lives on `synthesis`, and a stored copy of it has no other home.
 3. **SBS-FR-RMVH** The **machine-local set** is `cache/`, `local.toml`, `proposals/`, `statistics/`, `comments/`, and `tmp/` of the project's `.synthesis/` folder. It stays in the content root, is never committed, and is ignored.
 4. **SBS-FR-XCJL** `.synthesis/proofs/`, `.synthesis/skills/`, the OpenSpec changes, and the live specifications stay on the author's branch. This module stores none of them on `synthesis`.
 5. **SBS-FR-TFAB** The application keeps one hidden worktree for each repository on the machine. It stands at `short_data_dir()/sy/<h>/`, where `<h>` is the first 12 hexadecimal characters of the SHA-256 of the normalised repository identity (per `RMS-repository-machine-storage.md` RMS-FR-QJVT, RMS-FR-BNKD). It is registered against the primary repository with the name `synthesis-store` and has the local branch `synthesis` checked out.

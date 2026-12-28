@@ -300,7 +300,7 @@ export function FeatureView({
               <section key={s.id} id={anchor(prefix, s.id)} className="rmp-fv__story">
                 <h3>
                   <span className="rmp-fv__story-id">{s.id}</span> {s.title}{" "}
-                  <span className="badge">{s.scenarios} scenarios</span>
+                  <span className="badge">{s.scenarios} {s.scenarios === 1 ? "scenario" : "scenarios"}</span>
                 </h3>
                 <Parts parts={s.parts} story={s.id} selected={selectedScenario} onSelect={onSelectScenario} />
               </section>

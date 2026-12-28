@@ -92,6 +92,14 @@ describe("the whole line", () => {
     expect(line.milestones.map((m) => m.name)).toEqual(["GA"]);
   });
 
+  it("PRL-FR-NWRC: a task that is not in the plan has its own name, and a number until the name is read", () => {
+    const state = factoryState({
+      unpublished: ["d-8", "d-9"].map((taskId) => ({ taskId, featureId: "f2", itemId: null })) as unknown as FactoryState["unpublished"],
+    });
+    const refunds = projectLine(input({ state, taskNames: new Map([["d-9", "Refund emails"]]) })).milestones[0].features[1];
+    expect(refunds.marks.slice(-2).map((m) => m.name)).toEqual(["Task 1, not in the plan", "Refund emails"]);
+  });
+
   it("PRL-FR-SMRG, PRL-FR-AOUG: a task that is not in the plan has a mark, and a feature that is delivered outside has one mark", () => {
     const state = factoryState({
       unpublished: [{ taskId: "d-9", featureId: "f2", itemId: null }] as unknown as FactoryState["unpublished"],

@@ -98,7 +98,7 @@ fn prepare_failed(step: &str, reason: &str) -> ComputeError {
 pub(super) fn not_built_here() -> ComputeError {
     ComputeError::new(
         ERR_IMAGE_MISSING,
-        "The image is not built on this computer. Build it here, or choose the Build way in Project settings.",
+        "The image is not built on this computer. Build it here, or choose the Build way in Settings → Runs → Execution.",
     )
 }
 
@@ -121,13 +121,15 @@ pub(super) fn check_architecture(
     }
     let image = &local.architecture;
     let other = match provisioned {
-        true => format!(", or a server type with the architecture {image} in Global settings"),
+        true => format!(
+            ", or a server type with the architecture {image} in Settings → Machines → Compute"
+        ),
         false => String::new(),
     };
     Err(ComputeError::new(
         ERR_IMAGE_ARCH,
         format!(
-            "The image is built for {image}, and the machine is {machine}. Choose the Build way in Project settings{other}."
+            "The image is built for {image}, and the machine is {machine}. Choose the Build way in Settings → Runs → Execution{other}."
         ),
     ))
 }
@@ -135,7 +137,7 @@ pub(super) fn check_architecture(
 fn no_local_docker() -> ComputeError {
     ComputeError::new(
         ERR_IMAGE_MISSING,
-        "Docker on this computer did not answer. Start it, or choose the Build way in Project settings.",
+        "Docker on this computer did not answer. Start it, or choose the Build way in Settings → Runs → Execution.",
     )
 }
 

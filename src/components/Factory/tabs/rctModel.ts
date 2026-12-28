@@ -8,7 +8,7 @@ import type { FactoryItem, ProposalHunk, ReconcileFinding, ReconcileFindingKind 
 
 /** RCT-FR-UKBL: the badge words and tones of a finding kind. */
 export const BADGES: Readonly<Record<ReconcileFindingKind, { words: string; tone: "accent" | "warn" }>> = {
-  hld_hunk: { words: "HLD hunk", tone: "accent" },
+  hld_hunk: { words: "HLD edit", tone: "accent" },
   off_hld: { words: "off-HLD", tone: "warn" },
   changed_since_planned: { words: "stale", tone: "warn" },
 };

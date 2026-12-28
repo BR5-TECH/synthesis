@@ -128,7 +128,10 @@ pub fn list_all_artifact_discussions_in(
     }
 
     let index: HashMap<String, String> = if needs_path_index(&logs) {
-        scanning::file_rel_paths(worktree).into_iter().map(|rel| (log_id(&rel), rel)).collect()
+        // DSR-FR-WTTJ: the plan has the log of the old file, and is no file of the scan.
+        let plan = crate::delivery::plan_file::PLAN_FLOW_ID.to_string();
+        let files = scanning::file_rel_paths(worktree).into_iter().chain([plan]);
+        files.map(|rel| (log_id(&rel), rel)).collect()
     } else {
         HashMap::new()
     };
@@ -150,10 +153,7 @@ pub fn list_all_artifact_discussions_in(
         // Through `file_info`, not `Path::is_file`: the latter follows a
         // symlink, so a link at the id's path would report as a resolved
         // artifact while every guarded read of it is refused (FSA-FR-17).
-        let unresolved = !fsa::resolve_under(worktree.path(), artifact_id)
-            .ok()
-            .and_then(|p| worktree.file_info(p).ok())
-            .is_some_and(|i| i.kind == fsa::EntryKind::File);
+        let unresolved = !artifact_stands(worktree, artifact_id);
         // CMS-FR-40: the scope decides what reaches the panel and not the kind, so
         // an artifact's discussions are listed beside the remarks pinned inside it.
         let threads = if is_discussion {
@@ -236,6 +236,16 @@ pub fn list_task_fragment_discussions_in(
         return Vec::new();
     };
     fold_events_for(FoldTarget::TaskFile { task_id, file_rel }, parse_events(&text))
+}
+
+/// CMS-FR-57: whether the file of a discussion is in the project. The plan file is in
+/// the synthesis root (PST-FR-BTJK).
+pub(crate) fn artifact_stands(worktree: &fsa::RootFs, artifact_id: &str) -> bool {
+    let root = crate::delivery::plan_file::root_of(worktree, artifact_id);
+    fsa::resolve_under(root.path(), artifact_id)
+        .ok()
+        .and_then(|p| root.file_info(p).ok())
+        .is_some_and(|i| i.kind == fsa::EntryKind::File)
 }
 
 /// CMS-FR-55: where an artifact's reserved discussion log lives — beside the

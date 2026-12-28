@@ -159,7 +159,13 @@ export interface ProjectLineInput {
   gaps: HldGaps | null;
   coverage: readonly TaskCoverage[] | null;
   component: string | null;
+  /** PRL-FR-NWRC: the names of the tasks that are not in the plan, by task id. */
+  taskNames?: ReadonlyMap<string, string>;
 }
+
+/** PRL-FR-NWRC: the tasks whose names the line needs. */
+export const unnamedRequests = (state: FactoryState | null): string[] =>
+  (state?.unpublished ?? []).filter((u) => u.itemId === null).map((u) => u.taskId);
 
 /** PRL-FR-FZXI to PRL-FR-DSEZ: the whole line. */
 export function projectLine(input: ProjectLineInput): ProjectLineModel {
@@ -211,7 +217,7 @@ export function projectLine(input: ProjectLineInput): ProjectLineModel {
             (u, n): TaskMark => ({
               id: u.taskId,
               itemId: null,
-              name: `Task ${n + 1}, not in the plan`,
+              name: input.taskNames?.get(u.taskId) ?? `Task ${n + 1}, not in the plan`,
               kind: "you",
               next: "approve it",
             }),

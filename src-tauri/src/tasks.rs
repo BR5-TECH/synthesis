@@ -5,8 +5,7 @@
 //! A **task** is a single Markdown **prompt** being developed before the
 //! specification it produces exists in the project: a name, a status, and
 //! exactly one file, all held under `.synthesis/drafts/<task-id>/` — which is
-//! **committed** to the project's repository (DRS-FR-04, FSA-FR-08), scaffolded
-//! by `create_project` (PST-FR-02), skipped by the scan (ASC-FR-09) and
+//! **committed** to the project's repository (DRS-FR-04, FSA-FR-08), skipped by the scan (ASC-FR-09) and
 //! therefore invisible to the Library and to search (SCC-FR-03). A task and the
 //! whole collaboration around it reach every checkout of the project through
 //! Git. Nothing a task holds reaches the project tree itself until it is
@@ -73,8 +72,7 @@ pub mod proof;
 
 pub use git_storage::is_task_event_rel;
 
-/// Project-relative home of every task (PST-FR-02 scaffolds it; DRS-FR-04
-/// commits it, and FSA-FR-08 keeps every ignore rule off it).
+/// Project-relative home of every task (DRS-FR-04 commits it, and FSA-FR-08 keeps every ignore rule off it).
 const TASKS_REL: &str = crate::storage_floor::TASKS_REL;
 /// The subfolder holding a task's files, kept apart from its record so a task
 /// can hold a file called `draft.toml` of its own.

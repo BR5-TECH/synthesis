@@ -48,23 +48,23 @@ const IMAGE_PREFLIGHT: ReadonlySet<string> = new Set([
 /** What the author configures for each refusal of the image preflight. */
 const IMAGE_CONFIGURE: Record<string, string> = {
   [CHANGE_RUN_ERRORS.imageUnconfigured]:
-    "Configure an agent image for the active agent in Project settings, then start again.",
+    "Configure an agent image for the active agent in Settings → Machines → Docker, then start again.",
   [CHANGE_RUN_ERRORS.imageInvalid]:
-    "Choose an agent image that can carry a run in Project settings, then start again.",
+    "Choose an agent image that can carry a run in Settings → Machines → Docker, then start again.",
   [CHANGE_RUN_ERRORS.executionUnsupported]:
-    "Choose an agent that can run in a container in Project settings, then start again.",
+    "Choose an agent that can run in a container in Settings → Project basics → Project, then start again.",
   [CHANGE_RUN_ERRORS.dockerUnverified]:
-    "Verify the Docker backend of this machine in Settings, then start again.",
+    "Verify the Docker backend of this machine in Settings → Machines → Docker, then start again.",
   [CHANGE_RUN_ERRORS.devcontainerConfigMissing]:
-    "Choose a devcontainer.json in Project settings, in the Docker section, then start again.",
+    "Choose a devcontainer.json in Settings → Machines → Docker, then start again.",
   [CHANGE_RUN_ERRORS.devcontainerConfigInvalid]:
     "Correct the project's devcontainer.json, then start again.",
   [CHANGE_RUN_ERRORS.devcontainerCliMissing]:
-    "Verify the dev container CLI in Global settings, in the Docker section, then start again.",
+    "Verify the dev container CLI in Settings → Machines → Docker, then start again.",
   [CHANGE_RUN_ERRORS.dockerCliRequired]:
-    "Set the Docker CLI in Global settings, in the Docker section, then start again.",
+    "Set the Docker CLI in Settings → Machines → Docker, then start again.",
   [CHANGE_RUN_ERRORS.devcontainerAgentCliMissing]:
-    "Add the active agent's CLI to the dev container in Project settings, then start again.",
+    "Add the active agent's CLI to the dev container in Settings → Machines → Docker, then start again.",
 };
 
 /**

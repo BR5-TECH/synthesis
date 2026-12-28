@@ -68,7 +68,7 @@ mod tests {
     // AGC-FR-HCCN: long stories are cut and say so, and the tasks stay.
     #[test]
     fn the_stories_are_cut_and_the_tasks_stay() {
-        let siblings = vec!["- change d-2 \"Other\", no task yet".to_string()];
+        let siblings = vec!["- task d-2 \"Other\", not in the plan".to_string()];
         let (text, cut) = text_of(("f1", "F"), &"x".repeat(FEATURE_MAX_CHARS), &siblings);
         assert!(cut && text.contains(STORIES_PARTIAL_LINE) && text.contains("d-2"));
         assert!(text.chars().count() <= FEATURE_MAX_CHARS, "{}", text.chars().count());

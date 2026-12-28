@@ -20,6 +20,7 @@ One line on top of the Dashboard answers "where is the project?" with no word of
 11. **PRL-FR-VIAO** The details of a feature whose task coverage is old add the line of `TCC-task-coverage-card.md` TCC-FR-PNFF.
 12. **PRL-FR-IZUO** Activating a feature opens it in the side, a milestone opens its milestone view, and **HLD** opens the HLD file, each on the terms of `DSD-dashboard-side.md`. With several HLD files, **HLD** opens a menu of them.
 13. **PRL-FR-CFOE** The stop that the side shows is marked and carries `aria-current`. Activating it again closes the side.
+14. **PRL-FR-NWRC** The mark of a task that is not in the plan has the name of the task. Until that name is read, it has its number in the feature and the words "not in the plan".
 14. **PRL-FR-AOUG** A feature that is delivered outside the Factory (per `../core/FOR-factory-orchestrator.md` FOR-FR-DQWM) shows as merged with one mark, and its details say so. Its tasks have no marks.
 15. **PRL-FR-HKVW** The **goal** is the focus of `../core/FBR-factory-brief.md`, in one centred line above the full form. Activating it makes it editable in place with its items, and **Save** invokes `"set factory focus (focus)"`. With no goal, the line reads `Set a goal` in a muted tone. An empty text removes it.
 16. **PRL-FR-DSEZ** With no HLD file and no plan, the line shows **HLD** and **Plan** with the word of what comes next, such as `write it with Gerald` and `comes after the HLD`. With an HLD and no plan, it shows the features of the HLD after **HLD** with empty marks.

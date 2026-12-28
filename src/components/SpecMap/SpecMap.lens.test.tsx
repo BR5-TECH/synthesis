@@ -8,7 +8,20 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { DeliveryLensProps } from "../DeliveryLens";
 import type { DeliverySource } from "../../types/delivery";
 
-const captured = vi.hoisted(() => ({ props: null as DeliveryLensProps | null }));
+const captured = vi.hoisted(() => ({
+  props: null as DeliveryLensProps | null,
+  planTool: null as boolean | null,
+}));
+vi.mock("../MapDiscussion", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../MapDiscussion")>();
+  return {
+    ...actual,
+    DiscussionPane: (props: Parameters<typeof actual.DiscussionPane>[0]) => {
+      captured.planTool = props.planTool;
+      return actual.DiscussionPane(props);
+    },
+  };
+});
 vi.mock("../DeliveryLens", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../DeliveryLens")>();
   return {
@@ -70,7 +83,7 @@ afterEach(() => {
 });
 
 describe("the default lens (SMP-FR-TKUS)", () => {
-  it("SMP-FR-TKUS, SDL-FR-VYIF: a delivery source opens the Delivery lens, which loads the index once its plan shows", async () => {
+  it("SMP-FR-TKUS, SDL-FR-VYIF, SMP-FR-XGBI: a delivery source opens the Delivery lens, which loads the index once its plan shows", async () => {
     const { ops } = renderFrame(FILE);
     const lens = await screen.findByTestId("delivery-lens");
     expect(lens).toHaveTextContent("Delivery");
@@ -81,6 +94,8 @@ describe("the default lens (SMP-FR-TKUS)", () => {
     await screen.findByTestId("flow-item-t1");
     await waitFor(() => expect(ops.load).toHaveBeenCalledTimes(1));
     expect(screen.queryByTestId("spec-map-canvas")).toBeNull();
+    // SMP-FR-XGBI: the agent of a whole-map thread has the plan tool.
+    await waitFor(() => expect(captured.planTool).toBe(true));
   });
 
   it("SMP-FR-TKUS: while the source is asked for, the switch checks no lens and nothing loads; a none source then opens Specifications", async () => {
@@ -96,13 +111,6 @@ describe("the default lens (SMP-FR-TKUS)", () => {
     expect(ops.load).toHaveBeenCalledTimes(1);
   });
 
-  it("SMP-FR-TKUS: a source that cannot be read shows the Specifications lens, which loads the index", async () => {
-    const { ops } = renderFrame(Promise.reject(new TypeError("no backend")));
-    await screen.findByTestId("spec-map-canvas");
-    expect(lensRadio("Specifications")).toHaveAttribute("aria-checked", "true");
-    expect(ops.load).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId("delivery-lens")).toBeNull();
-  });
 
   it("SMP-FR-TKUS: a click on a lens before the source answers chooses that lens", async () => {
     let answer!: (s: DeliverySource) => void;

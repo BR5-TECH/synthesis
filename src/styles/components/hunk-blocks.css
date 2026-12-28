@@ -118,6 +118,11 @@
 }
 .hunk__doc > :first-child { margin-top: 0; }
 .hunk__doc > :last-child { margin-bottom: 0; }
+/* A new item of a list carries its own marker, and the block stands inside the
+   item before it. The list goes back to the level of its neighbours, or it reads
+   as an item below that one. */
+.hunk__doc > :is(ul, ol) { margin-inline-start: calc(-1 * min(var(--hunk-lists), 1) * var(--hunk-list-indent)); }
+.hunk__doc > ul { list-style-type: disc; }
 /* A proposed text the Editor could not render is shown as written, line breaks
    and all. */
 .hunk__plain { white-space: pre-wrap; }

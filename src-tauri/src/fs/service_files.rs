@@ -80,6 +80,15 @@ pub fn remove_other_programs(bin: &Path, build: &str) {
     }
 }
 
+/// RNV-FR-UNST: remove the programs of every build.
+#[cfg(all(unix, not(feature = "desktop")))]
+pub fn remove_programs(bin: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(bin) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
 /// Make one folder. Its parent must be there.
 pub fn make_folder(path: &Path) -> io::Result<()> {
     fs::create_dir(path)

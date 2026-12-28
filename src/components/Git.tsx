@@ -237,7 +237,7 @@ export function Git({
     }
     if (binding.resolution === "none_stored") {
       setAuthNote(
-        `${label} needs a GitHub token. Add one in Global settings → GitHub.`,
+        `${label} needs a GitHub token. Add one in Settings → GitHub and delivery → GitHub.`,
       );
       return;
     }
@@ -302,7 +302,7 @@ export function Git({
     // GIT-FR-10 / GHA-FR-19: no token stored at all, so the note names where
     // one is added, as the panel's Push says it.
     if (outcome.error === GITHUB_TOKEN_ERRORS.tokenMissing) {
-      setAuthNote("Pull needs a GitHub token. Add one in Global settings → GitHub.");
+      setAuthNote("Pull needs a GitHub token. Add one in Settings → GitHub and delivery → GitHub.");
       return;
     }
     const note = pullNote(outcome) ?? "";

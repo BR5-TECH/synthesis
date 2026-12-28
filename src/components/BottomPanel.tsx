@@ -17,11 +17,13 @@ import {
 import type {
   BottomSurface,
   GraduationRun,
+  HistoryEntity,
   PullOutcome,
   WorkStreamUpdateProgress,
   WorktreeContext,
 } from "../types";
 import type { SwitchOutcome } from "./WorktreeSelector";
+import { HistoryPanel, type HistoryPanelProps } from "./History/HistoryPanel";
 import { Icon } from "./icons";
 import { GraduationRuns, type GraduationRunsProps } from "./GraduationRuns";
 import { Runs } from "./Runs";
@@ -35,8 +37,10 @@ interface BottomPanelProps {
   onHide: () => void;
   /** SNV-FR-50: the drag handle on the panel's top edge. */
   resizer?: React.ReactNode;
-  // The active artifact entity the History surface scopes to, if any.
-  activeEntity: string | null;
+  /** HVW-FR-01: the artifact whose versions the History surface lists, if any. */
+  activeEntity: HistoryEntity | null;
+  /** HVW-FR-02: open the History detail tab of a version. */
+  onOpenVersion?: HistoryPanelProps["onOpenVersion"];
   // GIT-FR-06 / OVW-FR-12: run a checkout requested from the Git panel's
   // branches section through the worktree-switch transition — the same one the
   // top-chrome selector uses.
@@ -134,47 +138,6 @@ interface BottomPanelProps {
  */
 type RunsSection = "graduation" | "output";
 const RUNS_SECTIONS: readonly RunsSection[] = ["graduation", "output"];
-
-// Canned commit rows for the History surface (the real history loader is a
-// separate feature). Lifted out of the JSX so the panel body stays readable.
-const HISTORY_SAMPLE = [
-  { h: "7e3f1a2", m: "tighten editor toolbar token usage", a: "kira", t: "2h ago" },
-  { h: "a91bc04", m: "spec: flow editor rules", a: "kira", t: "5h ago" },
-  { h: "14b7d92", m: "add settings sections placeholder", a: "mara", t: "yesterday" },
-];
-
-function HistoryPanel({ activeEntity }: { activeEntity: string | null }) {
-  return (
-    <div style={{ padding: "12px 16px" }}>
-      {/* SNV-FR-57 / HVW-FR-01: "HISTORY" is a label and keeps the eyebrow
-          treatment; the artifact beside it is a file name and keeps its
-          on-disk case, so the same file is not spelled two ways across the
-          window. The em dash and the no-scope wording are label text too. */}
-      <div className="t-eyebrow" style={{ marginBottom: 8 }}>
-        HISTORY —{" "}
-        {activeEntity ? (
-          <span className="t-eyebrow__literal">{activeEntity}</span>
-        ) : (
-          "no entity scope"
-        )}
-      </div>
-      {HISTORY_SAMPLE.map((c) => (
-        <div key={c.h} className="git__file">
-          <span className="t-hash">{c.h}</span>
-          <span
-            className="git__file-name"
-            style={{ color: "var(--fg-1)", fontFamily: "var(--font-sans)" }}
-          >
-            {c.m}
-          </span>
-          <span className="t-meta">
-            {c.a} · {c.t}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 /**
  * How each surface titles the panel's header. The header names where the panel
@@ -337,6 +300,7 @@ export function BottomPanel({
   onHide,
   resizer,
   activeEntity,
+  onOpenVersion,
   onSwitchWorktree,
   canCheckOutBranches,
   onRequestGithubToken,
@@ -612,7 +576,9 @@ export function BottomPanel({
             projectKey={projectKey}
           />
         )}
-        {surface === "history" && <HistoryPanel activeEntity={activeEntity} />}
+        {surface === "history" && (
+          <HistoryPanel entity={activeEntity} onOpenVersion={onOpenVersion} />
+        )}
       </div>
     </div>
   );

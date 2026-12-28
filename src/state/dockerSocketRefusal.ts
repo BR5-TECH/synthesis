@@ -46,8 +46,8 @@ export function dockerSocketRaise(
     level: "Error",
     title: "Docker socket not available",
     body: path
-      ? `Start Docker or restore the socket at ${path}, or correct the path in Project settings.`
-      : "Start Docker or restore the socket, or correct the path in Project settings.",
+      ? `Start Docker or restore the socket at ${path}, or correct the path in Settings → Machines → Docker.`
+      : "Start Docker or restore the socket, or correct the path in Settings → Machines → Docker.",
     address: mintAddress(projectKey, worktree, {
       kind: "settings",
       scope: "project",

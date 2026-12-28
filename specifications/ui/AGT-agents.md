@@ -42,8 +42,8 @@ The Personal Agents section of the Global group, where a persona that follows th
 ┌─ Settings · Global ──────────────────────────────────────────────────────┐
 │ Appearance          │  Personal Agents                                   │
 │ Recent projects     │  Your AI collaborators, in every project.          │
-│ Installed plugins   │                                                    │
-│ Installed adapters  │  ┌──────────────────────────────────────────────┐  │
+│ Notifications       │                                                    │
+│ Documents           │  ┌──────────────────────────────────────────────┐  │
 │ GitHub              │  │ @arch    Claude Opus 5 · high                │  │
 │ AI API              │  │                            [ Edit ] [ ✕ ]    │  │
 │ Agentic AI          │  ├──────────────────────────────────────────────┤  │
@@ -103,10 +103,10 @@ The Project Agents section of the Project group, where a persona shared by the p
 ```
 ┌─ Settings · Project ────────────────────────────────────────────┐
 │ Project             │  Project Agents                           │
-│ Target repo bindings│  Saved in .synthesis/agents/ and shared   │
-│ Agent adapters      │  through the synthesis branch.            │
+│ OpenSpec            │  Saved in .synthesis/agents/ and shared   │
+│ Factory             │  through the synthesis branch.            │
 │ MCP servers         │                                           │
-│ Plugins             │  @arch    Claude Opus 5 · high            │
+│ External agents     │  @arch    Claude Opus 5 · high            │
 │ Project Agents    ◂ │                         [ Edit ] [ ✕ ]    │
 │                     │  @sec     Claude Opus 5                   │
 │                     │                         [ Edit ] [ ✕ ]    │
@@ -169,7 +169,7 @@ The same picker on a fragment the `@all` handle matches, where it leads every ni
 12. **AGT-FR-HXVQ** For the `custom` provider, the voice selector is the **Voice** and **Voice language** selectors of `VAI-voice-ai-settings.md` VAI-FR-KWSN, with the names of VAI-FR-PMDX. **Voice** offers `Provider default` in place of `Server default`, and `Provider default` is the empty value of AGT-FR-DIVM. A change of a selector changes the editor value as each other field does.
 12. **AGT-FR-MWOF** Beside the voice selector, the persona editor holds a speed selector (Provider default, then 50% to 200% in steps of 10%) and a speaking style field. The empty choice means the provider's value. With no active Voice AI provider, both are disabled and keep their values.
 13. **AGT-FR-13** The nickname field is validated client-side as non-empty, free of whitespace and of `@`, and not the reserved handle `all` in any case (AGT-FR-41), and states that the nickname is what is typed to address the agent. The confirm action is disabled while it is invalid, so no call is made with a nickname the backend would refuse — against the reserved one the field states that `all` addresses every agent on the project's roster, so an author reads why the name is unavailable rather than only that it is; a nickname already taken is knowable only to the backend and renders as its typed error inline against the field (per `../core/AGR-agent-registry.md` AGR-FR-05).
-14. **AGT-FR-14** The editor and each section read the provider that is active for the open project from `"get active ai api catalog"`. When none resolves, the section renders a first-class empty state naming Global settings → AI API as where one is configured, and the create action is disabled, because an agent that could not be spoken to is not worth describing. The confirm action of an existing agent's editor is likewise disabled while no provider resolves.
+14. **AGT-FR-14** The editor and each section read the provider that is active for the open project from `"get active ai api catalog"`. When none resolves, the section renders a first-class empty state naming Settings → AI providers → AI API as where one is configured, and the create action is disabled, because an agent that could not be spoken to is not worth describing. The confirm action of an existing agent's editor is likewise disabled while no provider resolves.
 15. **AGT-FR-15** The model selector is the filterable selector of `AII-ai-integrations.md` (AII-FR-36 through AII-FR-40) — a filter box that takes focus on open, matching on label or model identifier without regard to case, a count of how many of the record's models are showing, a first-class row when nothing matches, and full keyboard operation. It offers the models the active provider's catalog carries and nothing else, so choosing a model is the same act here as in Global settings. Where the active provider is Custom, the selector states that the list came from the Custom gateway.
 16. **AGT-FR-16** The reasoning selector renders only while a model is selected whose record declares reasoning, which every Custom, Anthropic, and OpenAI model does (AGT-FR-SOIO, `../core/AAP-ai-api-integrations.md` AAP-FR-HTRQ), and it offers exactly what that model declares, on the terms `AII-ai-integrations.md` sets: a model declaring its own levels offers those levels and no others (AII-FR-42), one declaring reasoning but no levels offers off and on (AII-FR-43), one whose reasoning is mandatory offers no off entry and says the model always reasons, and every shape is preceded by an entry meaning the model's own default (AII-FR-44). A model declaring no reasoning renders no reasoning row at all.
 17. **AGT-FR-17** Changing the selected model re-renders the reasoning selector against what the new model declares and returns it to the model-default entry when the new model cannot honour the previous choice, so the editor never holds a combination the backend would reject. An editor opened for an agent whose stored model the active provider does not offer shows no model selected and states that the stored model is unavailable, and its confirm action stays disabled until the author selects an available model. The stored model is not rewritten until the author confirms.

@@ -71,7 +71,7 @@ fn refused(error: FactoryError) -> Refusal {
         ERR_NO_PLAN => (
             PermissionDenied,
             false,
-            "This project has no delivery plan that can take new work. Tell your user to choose a GitHub Project or a Flow file for it in Synthesis: Settings, Delivery.".to_string(),
+            "This project has no delivery plan that can take new work. Tell your user to choose a GitHub Project or a Flow file for it in Synthesis: Settings → GitHub and delivery → Delivery.".to_string(),
         ),
         ERR_UNKNOWN_REQUEST => (
             NotFound,

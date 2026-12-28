@@ -70,7 +70,7 @@ export function GoFactCells({ facts }: { facts: GoFacts }) {
       <div className="dash-widget fac-btd__fact" data-testid="btd-concurrency">
         <span className="t-eyebrow">Concurrency</span>
         <span className="fac-btd__value">{limit === null ? "not read" : limit === "unlimited" ? "unlimited" : `${limit} parallel`}</span>
-        <span className="fac-btd__sub">{capacity ? `${capacity.inUse} slots in use` : ""}</span>
+        <span className="fac-btd__sub">{capacity ? `${capacity.inUse} ${capacity.inUse === 1 ? "slot" : "slots"} in use` : ""}</span>
       </div>
       <div className="dash-widget fac-btd__fact" data-testid="btd-pass-budget">
         <span className="t-eyebrow">Pass budget</span>

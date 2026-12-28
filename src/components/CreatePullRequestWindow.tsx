@@ -638,7 +638,7 @@ export function CreatePullRequestWindow({
                   data-testid="create-pr-global-settings"
                   onClick={onOpenGlobalSettings}
                 >
-                  Global settings
+                  Open GitHub settings
                 </button>
               )}
             </div>

@@ -69,14 +69,10 @@ export const TIMESTAMP_REFRESH_MS = 60_000;
 /**
  * What a note created from `position` attaches to.
  *
- * NTS-FR-04 has a new note follow the active tab's entity in every position.
- * That holds here for the entity and all-notes positions, but **not** for the
- * project-wide one: a note is now written before the user types into it, so a
- * note the current list cannot show is a note the user cannot then edit. In the
- * project-wide position the note is project-wide — the scope the panel is
- * showing — so the row it lands in is the row the caret goes to. This is a
- * deliberate divergence from NTS-FR-04's "in every scope position"; the
- * all-notes position keeps that rule because it shows both kinds.
+ * NTS-FR-04: a new note follows the entity of the active tab in the entity and
+ * all-notes positions. In the project-wide position it is a note of the
+ * project: a note is written before the user types into it, so a note that the
+ * current list cannot show is a note that the user cannot then edit.
  */
 export function newNoteScope(
   position: NotesScopePosition,

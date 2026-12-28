@@ -260,7 +260,7 @@ async fn connect_once(
             let error = match (&found, &target.fingerprint) {
                 (Some(_), None) => ComputeError::new(
                     ERR_HOST_KEY_UNCONFIRMED,
-                    "Confirm the host key fingerprint in Global settings, in the Compute section.",
+                    "Confirm the host key fingerprint in Settings → Machines → Compute.",
                 ),
                 (Some(found), Some(expected)) if &found.fingerprint != expected => ComputeError::new(
                     ERR_HOST_KEY_MISMATCH,

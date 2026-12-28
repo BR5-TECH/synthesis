@@ -37,7 +37,7 @@ export function showVmStays(name: string, price: string): void {
       key: "vm-stays",
       level: "Warn",
       title: `${name} is ready, and the project did not move`,
-      body: `The VM costs ${price}. Move the project again, or delete the VM in Settings, Environments.`,
+      body: `The VM costs ${price}. Move the project again, or delete the VM in Settings → Machines → Environments.`,
       address: null,
     },
     { priority: true },

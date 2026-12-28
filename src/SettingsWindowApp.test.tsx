@@ -16,6 +16,7 @@ import { computeKinds, hetznerProvider } from "./test/computeFixtures";
 import { openSettingsSection } from "./test/settingsHarness";
 import { resetAppPreferencesCache } from "./state/appPreferences";
 import { resetSettingsSections } from "./state/settingsSweep";
+import { SETTINGS_TOPICS } from "./settingsCatalog";
 
 /**
  * The Settings **child window** end to end
@@ -324,7 +325,7 @@ describe("the topics and their sections (SWN-FR-QXTV / SWN-FR-CQRQ / SWN-FR-MRNB
     expect(topic("Project basics")).toHaveFocus();
     expect(topic("Project basics")).toHaveAttribute("aria-current", "page");
     await userEvent.keyboard("{ArrowUp}{ArrowUp}");
-    expect(topic("Plugins and adapters")).toHaveFocus();
+    expect(topic(SETTINGS_TOPICS[SETTINGS_TOPICS.length - 1].label)).toHaveFocus();
     await userEvent.keyboard("{Home}");
     expect(topic("Look and behavior")).toHaveFocus();
 
@@ -432,8 +433,8 @@ describe("the save-before-close sweep (SWN-FR-08 / SWN-FR-10)", () => {
 
     // Away to another section, so the one holding the change is no longer the
     // one on screen — which is the whole of what SWN-FR-08 is about.
-    await openSettingsSection("Plugins", "project");
-    await screen.findByRole("heading", { name: "Plugins" });
+    await openSettingsSection("External agents", "project");
+    await screen.findByRole("heading", { name: "External agents" });
     expect(screen.queryByLabelText("Markdown source")).toBeNull();
 
     await requestSaveAndClose();
@@ -498,8 +499,8 @@ describe("a failed save cancels the close (SWN-FR-11)", () => {
     );
 
     // The backend routes the window to the failed section (SWN-FR-11); the
-    // author had navigated to Plugins in the meantime.
-    await openSettingsSection("Plugins", "project");
+    // author had navigated to External agents in the meantime.
+    await openSettingsSection("External agents", "project");
     act(() => {
       fireBusEvent("settings-window:present-failure", { section: "project/template" });
     });

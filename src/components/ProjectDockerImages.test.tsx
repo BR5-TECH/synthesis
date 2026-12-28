@@ -174,7 +174,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("Project settings → Docker (SET-FR-21..SET-FR-27)", () => {
+describe("Settings → Machines → Docker (SET-FR-21..SET-FR-27)", () => {
   it("SET-FR-03, SET-FR-21, SET-FR-25: three tabs, Claude Code selected, empty fields, Build disabled", async () => {
     backend({});
     render(<ProjectDockerImages />);
@@ -471,7 +471,7 @@ describe("Project settings → Docker (SET-FR-21..SET-FR-27)", () => {
     render(<ProjectDockerImages />);
     await waitFor(() => expect(buildButton()).toBeDisabled());
     expect(screen.getByRole("tabpanel")).toHaveTextContent(
-      /Verify the Docker backend in Global settings first/,
+      /Verify the Docker backend in Settings → Machines → Docker first/,
     );
   });
 
@@ -632,7 +632,7 @@ describe("Project settings → Docker (SET-FR-21..SET-FR-27)", () => {
     // The pointer is followable rather than only readable, and it names the
     // section it opens.
     await user.click(
-      screen.getByRole("button", { name: "Global settings → Docker" }),
+      screen.getByRole("button", { name: "Settings → Machines → Docker" }),
     );
     await waitFor(() => expect(calls("open_settings_window")).toHaveLength(1));
     expect(calls("open_settings_window")[0][1]).toEqual({
@@ -695,7 +695,7 @@ describe("Project settings → Docker (SET-FR-21..SET-FR-27)", () => {
   });
 });
 
-describe("Project settings → Docker, a vendor that is not implemented (SET-FR-GVED)", () => {
+describe("Settings → Machines → Docker, a vendor that is not implemented (SET-FR-GVED)", () => {
   it("SET-FR-GVED, SET-FR-23, SET-FR-24: a gated tab states it, keeps its entry and mark, and is read-only", async () => {
     const user = userEvent.setup();
     backend({

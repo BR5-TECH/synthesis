@@ -5,6 +5,8 @@ import { logError, logWarn } from "../logging";
 import type { ArtifactChangedPayload, FlowValidationReport, FlowViolation } from "../types";
 import type { FlushResult } from "./editSessions";
 import { WriteSchedule } from "./writeSchedule";
+import { PLAN_FLOW_ID } from "../types/delivery";
+import { showToast } from "./toasts";
 import { holdEdit, mainBranchSaveRefusal } from "./mainBranchWrite";
 import { FlowLayoutStore } from "./flowLayouts";
 import {
@@ -76,6 +78,11 @@ export interface FlowSession {
    * rather than a real divergence (FLO-FR-31).
    */
   baseline: string | null;
+  /**
+   * PST-FR-HQXB: the text that the graph started from. A save of the plan sends
+   * it, so that the change of somebody else in the file is joined and not lost.
+   */
+  base: string | null;
   /** Whether a Flow tab is currently open on this Flow. */
   tabOpen: boolean;
   /**
@@ -101,6 +108,7 @@ function newSession(flowId: string): FlowSession {
     dirty: false,
     loaded: false,
     baseline: null,
+    base: null,
     tabOpen: false,
     pendingLoad: null,
     writeChain: Promise.resolve(),
@@ -212,7 +220,8 @@ export class FlowSessionStore {
   /**
    * FLO-FR-31: a Flow tab holding no unsaved changes reloads its graph; one
    * holding unsaved changes keeps them and stays on its in-memory graph, and
-   * its next write replaces the file's contents.
+   * its next write replaces the file's contents. A write of the plan joins the
+   * two instead (PST-FR-HQXB).
    *
    * Deliberately no modal and no prompt: the Editor's blocking external-change
    * flow (EXC-FR-VTUH) is Editor-scoped, and FLO-FR-31 asks for exactly these two
@@ -253,6 +262,7 @@ export class FlowSessionStore {
       // too, so it keeps naming the content this store last served or wrote.
       if (s.dirty) return;
       s.baseline = checksum;
+      s.base = body;
       s.error = null;
       if (!report.valid) {
         // FLO-FR-05: the tab's error state, listing what the report named. No
@@ -381,8 +391,9 @@ export class FlowSessionStore {
     const s = this.ensure(flowId);
     if (!s.doc) return false;
     // EDT-FR-UPNU: the canvas saves through "save artifact contents", so its
-    // first change on an unconfirmed main branch is held too.
-    if (holdEdit()) return false;
+    // first change on an unconfirmed main branch is held too. The plan is on the
+    // branch `synthesis`, so it waits for nothing (MBW-FR-QWNS).
+    if (flowId !== PLAN_FLOW_ID && holdEdit()) return false;
     const next = edit(s.doc);
     // An edit that produced the very same document changed nothing, and every
     // mutator returns a new object when it changes anything — so this is a
@@ -453,7 +464,8 @@ export class FlowSessionStore {
     if (!s.doc) return { ok: true };
     if (!s.dirty && !opts.force) return { ok: true };
 
-    const body = serializeFlowDocument(s.doc);
+    const written = s.doc;
+    const body = serializeFlowDocument(written);
     try {
       // FLO-FR-47: the same validation that gates the write inside
       // `save_artifact_contents` (PST-FR-28), run here so the tab can name every
@@ -472,14 +484,28 @@ export class FlowSessionStore {
         this.notify();
         return { ok: false, blocked: "error", artifactId: flowId };
       }
-      const res = await api.saveArtifactContents(flowId, body);
+      const base = flowId === PLAN_FLOW_ID ? (s.base ?? undefined) : undefined;
+      const res = await api.saveArtifactContents(flowId, body, undefined, base);
       // PST-FR-16: the written checksum is the new baseline, so the watcher's
       // echo of our own write is not read as an external change (FLO-FR-31).
       s.baseline = res.checksum;
-      s.dirty = false;
+      s.base = body;
+      // An edit made while the write ran is not in the file. Its own write follows.
+      if (s.doc === written) s.dirty = false;
       s.error = null;
       s.violations = [];
       this.notify();
+      // PST-FR-HQXB: the canvas shows the joined plan.
+      if (res.others === "joined") void this.load(flowId);
+      if (res.others === "replaced") {
+        showToast({
+          key: "delivery-plan-replaced",
+          level: "Warn",
+          title: "Your plan replaced another change",
+          body: "Somebody else changed the plan at the same time, and the two do not fit together. The plan now has your version. Look for the other one in the history of the synthesis branch.",
+          address: null,
+        });
+      }
       return { ok: true };
     } catch (e) {
       // MBW-FR-YSMC: a refusal of the main branch write check reads as words,

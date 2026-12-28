@@ -157,6 +157,7 @@ pub struct DraftHistoryEntry {
     /// lifetime, and derived from neither the draft, nor the path, nor the
     /// content — so two entries holding identical bytes are two entries.
     pub id: String,
+    #[serde(rename = "draftId")]
     pub draft_id: String,
     /// DHS-FR-05: `1` for the `Original` the first acceptance writes and one
     /// greater than the highest the draft holds for every entry after it. The
@@ -257,6 +258,7 @@ fn resolves_default() -> bool {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Journal {
     operation_id: String,
+    #[serde(rename = "draftId")]
     draft_id: String,
     proposal_id: String,
     /// DHS-FR-13: the change being accepted. Absent on a journal an older build

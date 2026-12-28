@@ -294,6 +294,7 @@ pub struct ProjectConfig {
     ///   and leaves whatever is stored exactly as it stands; `Some("")` clears
     ///   it back to unset (PSS-FR-21: an empty template is never persisted);
     ///   `Some(text)` records it.
+    #[serde(rename = "draftTemplate")]
     pub draft_template: Option<String>,
     /// PSS-FR-JRWC: how many graduation runs, stream runs and direct runs
     /// together, may hold a project slot at the same time (`GRD-graduation.md`

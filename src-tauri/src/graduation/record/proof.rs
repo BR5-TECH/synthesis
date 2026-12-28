@@ -55,6 +55,7 @@ pub struct ProofRecord {
     pub state: ProofState,
     /// POD-FR-WMGJ: the source draft; every state but `off`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "draftId")]
     pub draft_id: Option<String>,
     /// Bytes; saved alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]

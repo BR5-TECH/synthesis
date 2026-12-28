@@ -62,6 +62,7 @@ where
 #[serde(rename_all = "camelCase")]
 pub struct DraftChangeProposal {
     pub id: String,
+    #[serde(rename = "draftId")]
     pub draft_id: String,
     /// Draft-relative path of the file this would replace.
     pub path: String,

@@ -107,6 +107,7 @@ pub struct RowResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub milestone_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "draftId")]
     pub draft_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub applied_changes: Option<Vec<String>>,
@@ -289,9 +290,18 @@ pub struct ChangeItem {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum OrderRef {
-    Row { row: String },
-    Draft { draft: String, name: String },
-    Item { item: String, name: String },
+    Row {
+        row: String,
+    },
+    Draft {
+        #[serde(rename = "draft")]
+        draft: String,
+        name: String,
+    },
+    Item {
+        item: String,
+        name: String,
+    },
 }
 
 /// MPR-FR-GVOD: a change to one unpublished change request. A change has the
@@ -299,6 +309,7 @@ pub enum OrderRef {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModifyDraftFields {
+    #[serde(rename = "draftId")]
     pub draft_id: String,
     pub name: String,
     pub item: ChangeItem,
@@ -309,6 +320,7 @@ pub struct ModifyDraftFields {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DropDraftFields {
+    #[serde(rename = "draftId")]
     pub draft_id: String,
     pub name: String,
     pub item: ChangeItem,
@@ -323,8 +335,11 @@ pub enum RowFields {
     ModifyIssue(ModifyIssueFields),
     CreateMilestone(CreateMilestoneFields),
     ModifyMilestone(ModifyMilestoneFields),
+    #[serde(rename = "new_draft")]
     NewDraft(NewDraftFields),
+    #[serde(rename = "modify_draft")]
     ModifyDraft(ModifyDraftFields),
+    #[serde(rename = "drop_draft")]
     DropDraft(DropDraftFields),
 }
 

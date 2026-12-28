@@ -209,6 +209,7 @@ pub enum EventBody {
     },
     /// DHS-FR-ZQNM: one settled draft-history entry.
     #[serde(rename_all = "camelCase")]
+    #[serde(rename = "draft_history_entry")]
     DraftHistoryEntry { entry_id: String, seq: u32, source_kind: HistorySourceKind },
     /// DCP-FR-WTKA: one final draft change-proposal decision.
     #[serde(rename_all = "camelCase")]
@@ -251,6 +252,7 @@ impl EventBody {
 pub struct StatisticsEvent {
     pub v: u32,
     pub event_id: String,
+    #[serde(rename = "draftId")]
     pub draft_id: String,
     pub at: String,
     #[serde(flatten)]

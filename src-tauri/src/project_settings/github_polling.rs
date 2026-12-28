@@ -63,6 +63,7 @@ pub struct GithubPendingClaim {
     /// `None` until the shadow draft exists (GPP-FR-CWGH). Serialised as
     /// `null` on the wire; the TOML encoder omits an absent value.
     #[serde(default)]
+    #[serde(rename = "draftId")]
     pub draft_id: Option<String>,
     /// RFC 3339 UTC.
     pub claimed_at: String,

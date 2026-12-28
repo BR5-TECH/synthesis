@@ -168,6 +168,7 @@ pub enum Attachment {
     #[serde(rename_all = "camelCase")]
     Proposal {
         proposal_id: String,
+        #[serde(rename = "draftId")]
         draft_id: String,
         /// Draft-relative path the proposal would replace.
         path: String,
@@ -231,6 +232,7 @@ pub enum Attachment {
         proposal_id: String,
         hunk_id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(rename = "draftId")]
         draft_id: Option<String>,
         /// CMS-FR-TQVB: the artifact of a prompt change proposal.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -249,8 +251,10 @@ pub enum Attachment {
     /// during a decomposition (`DCP-draft-change-proposals.md` DCP-FR-TGRN).
     /// Identity alone, appended through `append_as` alone.
     #[serde(rename_all = "camelCase")]
+    #[serde(rename = "newDraftProposal")]
     NewDraftProposal {
         proposal_id: String,
+        #[serde(rename = "draftId")]
         draft_id: String,
         /// CMS-FR-YKGI: the action of the update that appended it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -258,7 +262,12 @@ pub enum Attachment {
     },
     /// CMS-FR-KAXQ: the comment is about one new-draft proposal.
     #[serde(rename_all = "camelCase")]
-    NewDraftSubject { proposal_id: String, draft_id: String },
+    #[serde(rename = "newDraftSubject")]
+    NewDraftSubject {
+        proposal_id: String,
+        #[serde(rename = "draftId")]
+        draft_id: String,
+    },
     /// CMS-FR-QYGP: a reference to a new OpenSpec change an agent proposed
     /// during a split. Identity alone, appended through `append_as` alone.
     #[serde(rename_all = "camelCase")]
@@ -490,6 +499,7 @@ pub enum AttachmentInput {
         proposal_id: String,
         hunk_id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(rename = "draftId")]
         draft_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         artifact_id: Option<String>,
@@ -506,7 +516,12 @@ pub enum AttachmentInput {
     DecisionCards {},
     /// CMS-FR-KAXQ: stored verbatim as an [`Attachment::NewDraftSubject`].
     #[serde(rename_all = "camelCase")]
-    NewDraftSubject { proposal_id: String, draft_id: String },
+    #[serde(rename = "newDraftSubject")]
+    NewDraftSubject {
+        proposal_id: String,
+        #[serde(rename = "draftId")]
+        draft_id: String,
+    },
     /// CMS-FR-MTUL: stored verbatim as an [`Attachment::NewChangeSubject`].
     #[serde(rename_all = "camelCase")]
     NewChangeSubject { proposal_id: String, stream_id: String, change: String },
@@ -877,6 +892,7 @@ pub enum EventBody {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         target: Option<DiscussionTarget>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(rename = "draftId")]
         draft_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fragment_target: Option<FragmentTarget>,

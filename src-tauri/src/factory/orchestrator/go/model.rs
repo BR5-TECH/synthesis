@@ -122,6 +122,7 @@ pub struct Waits {
 #[serde(rename_all = "snake_case")]
 pub enum LeftOutReason {
     Shelved,
+    #[serde(rename = "no_change_request")]
     NoChangeRequest,
     DeliveredOutside,
     Finished,

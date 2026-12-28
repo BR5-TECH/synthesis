@@ -126,6 +126,7 @@ pub struct DraftSequence {
     pub position: u32,
     /// M, as the agent gave it.
     pub total: u32,
+    #[serde(rename = "originalDraftId")]
     pub original_draft_id: String,
     /// The original draft's name when this draft was created.
     pub original_name: String,
@@ -150,6 +151,7 @@ pub struct SupersededMarker {
     /// The accepted drafts, oldest first (DCP-FR-FAQQ). Last: an array of
     /// tables follows every plain value.
     #[serde(default)]
+    #[serde(rename = "drafts")]
     pub drafts: Vec<SupersedingDraft>,
 }
 

@@ -25,6 +25,7 @@ pub enum ApprovalState {
 #[serde(rename_all = "snake_case")]
 pub enum ItemStatus {
     NotApproved,
+    #[serde(rename = "no_change_request")]
     NoChangeRequest,
     /// FOR-FR-RUMU: the item, or a container of it, is on the shelf.
     Shelved,

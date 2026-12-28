@@ -31,6 +31,7 @@ pub enum FactorySurface {
     Floor,
     Roadmap,
     Feature,
+    #[serde(rename = "change_request")]
     ChangeRequest,
     Batch,
     Run,
@@ -125,6 +126,7 @@ pub struct FactorySelection {
     pub item_id: Option<String>,
     /// An unpublished change request of the feature of the surface.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "draftId")]
     pub draft_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feature_id: Option<String>,

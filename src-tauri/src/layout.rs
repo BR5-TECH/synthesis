@@ -83,6 +83,7 @@ pub struct LayoutPreferences {
     /// arranged their columns is a view preference rather than part of what the
     /// draft says. The value is a preset name or a fraction; this module stores
     /// whatever it is given and the shell decides what is valid.
+    #[serde(rename = "draftDiscussionRatios")]
     pub draft_discussion_ratios: std::collections::BTreeMap<String, String>,
     /// SNV-FR-08: whether each draft's discussion column is hidden
     /// (`DDS-draft-discussion.md` DDS-FR-XQMF), keyed by draft id.
@@ -91,6 +92,7 @@ pub struct LayoutPreferences {
     /// narrowing it: the narrowest either column is dragged to is one that can
     /// still be read, and a draft that is read rather than discussed takes the
     /// whole tab. A draft with no entry has never been hidden.
+    #[serde(rename = "draftDiscussionHidden")]
     pub draft_discussion_hidden: std::collections::BTreeMap<String, bool>,
     /// SNV-FR-08: the split of each file's Editor tab between its document
     /// column and its discussion column (`DDS-draft-discussion.md`

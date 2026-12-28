@@ -217,7 +217,11 @@ impl LogScope<'_> {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum DiscussionTarget {
     #[serde(rename_all = "camelCase")]
-    Draft { draft_id: String },
+    #[serde(rename = "draft")]
+    Draft {
+        #[serde(rename = "draftId")]
+        draft_id: String,
+    },
     #[serde(rename_all = "camelCase")]
     Artifact { artifact_id: String },
     /// CMS-FR-53: one note of the project, itself — rather than whatever entity

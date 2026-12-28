@@ -47,9 +47,11 @@ pub struct AgentNote {
     pub acknowledged_at: Option<String>,
     /// RNF-FR-YTJE: the draft the author made from the note.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "draftId")]
     pub draft_id: Option<String>,
     /// RNF-FR-VCXB: the feature the draft is a change request of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "changeRequestFeatureId")]
     pub change_request_feature_id: Option<String>,
 }
 
@@ -100,9 +102,11 @@ pub struct FollowUp {
     pub decided_at: Option<String>,
     /// RNF-FR-OBWT: the draft an accept created.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "draftId")]
     pub draft_id: Option<String>,
     /// RNF-FR-GWOJ: the feature the draft is a change request of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "changeRequestFeatureId")]
     pub change_request_feature_id: Option<String>,
 }
 

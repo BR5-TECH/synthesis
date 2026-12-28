@@ -42,6 +42,7 @@ pub struct QueueIndexEntry {
     pub run_id: String,
     /// The stream the run names, or empty (GRD-FR-PZAK).
     pub stream_id: String,
+    #[serde(rename = "draftId")]
     pub draft_id: String,
     pub state: GraduationRunState,
     /// GRD-FR-OYPY: the pinned worktree of a direct run, or empty.

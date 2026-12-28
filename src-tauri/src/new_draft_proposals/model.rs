@@ -34,6 +34,7 @@ pub struct NewDraftProposal {
     /// DCP-FR-CKWC: the decomposition this proposal belongs to.
     pub set_id: String,
     /// The original draft.
+    #[serde(rename = "draftId")]
     pub draft_id: String,
     pub name: String,
     pub position: u32,
@@ -46,6 +47,7 @@ pub struct NewDraftProposal {
     pub revision: u32,
     /// DCP-FR-AQDM: the draft an acceptance created.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "createdDraftId")]
     pub created_draft_id: Option<String>,
     pub created_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

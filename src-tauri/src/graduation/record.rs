@@ -144,8 +144,10 @@ impl GraduationRunState {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CapturedGraduationInput {
+    #[serde(rename = "draftId")]
     pub draft_id: String,
     /// The draft's name at capture.
+    #[serde(rename = "draftName")]
     pub draft_name: String,
     /// The whole text of the draft's one prompt at capture.
     pub prompt: String,

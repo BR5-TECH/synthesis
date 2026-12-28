@@ -67,6 +67,7 @@ pub struct ChangeLink {
 #[serde(rename_all = "camelCase")]
 pub struct UnpublishedChangeRequest {
     pub feature_id: String,
+    #[serde(rename = "draftId")]
     pub draft_id: String,
     /// FOR-FR-HJIP: the ids of the drafts and the plan items that must merge
     /// first.
@@ -149,6 +150,7 @@ pub struct TaskRecord {
 pub struct AdhocRecord {
     pub id: String,
     pub name: String,
+    #[serde(rename = "draftId")]
     pub draft_id: String,
     #[serde(default)]
     pub openspec_change: Option<String>,

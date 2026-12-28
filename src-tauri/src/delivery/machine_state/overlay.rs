@@ -28,6 +28,7 @@ pub struct OverlayEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub footprint: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "draftId")]
     pub draft_id: Option<String>,
 }
 

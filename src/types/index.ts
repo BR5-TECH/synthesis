@@ -16,6 +16,7 @@ export * from "./changes";
 export * from "./diff";
 export * from "./search";
 export * from "./embeddings";
+export * from "./conflicts";
 export * from "./drafts";
 export * from "./editRedirect";
 export * from "./newDraftProposals";

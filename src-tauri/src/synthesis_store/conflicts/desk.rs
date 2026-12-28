@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::arrive::{refresh, Mark};
 use super::disk::{same, Disk};
-use super::ledger::{is_in, Book, Conflict, Decided, Ledger, Notice, Use};
+use super::ledger::{is_in, kinds_of, Book, Conflict, Decided, Ledger, Notice, Use};
 use super::tree::UnitKind;
 use crate::log_fields;
 use crate::logging::{self, Domain};
@@ -326,9 +326,11 @@ pub fn on_join<R: tauri::Runtime>(app: &tauri::AppHandle<R>, new: usize) {
     }
 }
 
+/// CFR-FR-FZVO: the watchers of the branch folder report the files that the call wrote.
 fn finish<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     act: &str,
+    ids: &[String],
     (outcome, written): (Outcome, Written),
 ) -> Outcome {
     let state = app.project_store::<SynthesisState>();
@@ -343,6 +345,8 @@ fn finish<R: tauri::Runtime>(
         "conflicts of the synthesis branch were answered",
         log_fields! {
             "act" => act.to_string(),
+            "count" => ids.len(),
+            "kinds" => kinds_of(outcome.list.conflicts.iter().filter(|c| ids.contains(&c.id))),
             "renewed" => outcome.renewed.len(),
             "refused" => outcome.refused.len(),
         },
@@ -371,8 +375,9 @@ pub fn decide_synthesis_conflicts<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     decisions: Vec<Decision>,
 ) -> Result<Outcome, String> {
+    let ids: Vec<String> = decisions.iter().map(|decision| decision.id.clone()).collect();
     let done = Desk::open(&app)?.decide(decisions)?;
-    Ok(finish(&app, "decide", done))
+    Ok(finish(&app, "decide", &ids, done))
 }
 
 /// Put back what one decision replaced.
@@ -383,7 +388,7 @@ pub fn undo_synthesis_conflict<R: tauri::Runtime>(
     id: String,
 ) -> Result<Outcome, String> {
     let done = Desk::open(&app)?.undo(&id)?;
-    Ok(finish(&app, "undo", done))
+    Ok(finish(&app, "undo", &[id], done))
 }
 
 /// Remove the decided conflicts and the notices.

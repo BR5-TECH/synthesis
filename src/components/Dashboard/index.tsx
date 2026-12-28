@@ -33,6 +33,11 @@ import { useWidget } from "../dashboardWidget";
 import { ProjectLine, type LimitAsked } from "./line/ProjectLine";
 import { projectLine } from "./line/projectLineModel";
 import type { TaskMark } from "./line/projectLineModel";
+import { ConflictPanel } from "../Conflicts/ConflictPanel";
+import { headOf } from "../Conflicts/model";
+import { useConflictAgent } from "../Conflicts/useConflictAgent";
+import { conflictOpener } from "../../state/conflictRoutes";
+import { useConflicts } from "../../state/conflicts";
 import { DocumentPager, documentsWith } from "./side/DocumentPager";
 import { DocumentView } from "./side/DocumentView";
 import { goneFromPlan, useFileGone } from "./side/useGone";
@@ -313,6 +318,7 @@ export function Dashboard({
         focusComposer();
       }
       else if (request?.kind === "waits") openSide({ kind: "waits" });
+      else if (request?.kind === "conflicts") openSide({ kind: "conflicts" });
       else if (request?.kind === "composer") focusComposer();
     };
     take();
@@ -394,6 +400,8 @@ export function Dashboard({
   const inbox = data.inbox.state.data;
   const openCard = useCallback(
     (item: InboxItem) => {
+      // INB-FR-HOTX: the panel is the place of the decision, and not a card.
+      if (item.kind === "conflict") return openSide({ kind: "conflicts" });
       if (hasNoCard(item)) {
         routeFactory({ kind: "roadmap_proposal", itemId: null }, targets);
         return;
@@ -505,6 +513,8 @@ export function Dashboard({
   })();
 
   // ---- the side ----
+  const conflicts = useConflicts();
+  const conflictAgent = useConflictAgent();
   const line = useMemo(
     () =>
       projectLine({
@@ -526,6 +536,8 @@ export function Dashboard({
     ? ""
     : side.kind === "document"
       ? (side.path.split("/").pop() ?? side.path)
+      : side.kind === "conflicts"
+        ? headOf(conflicts.list)
       : side.kind === "waits"
         ? "Waits for you"
         : side.kind === "run"
@@ -741,6 +753,15 @@ export function Dashboard({
               agent={agent}
               decidedAt={decidedAt}
               onSubject={focusComposer}
+            />
+          )}
+          {side.kind === "conflicts" && (
+            <ConflictPanel
+              agent={conflictAgent}
+              isReading={answering}
+              openerOf={conflictOpener}
+              onDiscuss={focusComposer}
+              onClose={view.closeSide}
             />
           )}
           {side.kind === "waits" && (

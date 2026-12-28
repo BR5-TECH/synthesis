@@ -313,6 +313,7 @@ export type InboxKind =
   | "failed_run"
   | "cost_gate"
   | "request_question"
+  | "conflict"
   | "go"
   | "hld_hunk"
   | "queue_proposal"
@@ -370,6 +371,8 @@ export interface InboxItem {
   from?: string | null;
   /** DIB-FR-HYGC: on a request question alone. */
   request?: { id: string; discussionId: string; questions: number };
+  /** DIB-FR-QWEN: on a conflict alone. */
+  conflict?: { open: number; suggested: number };
   askedBy: string | null;
   waitingCount: number;
   since: string;
@@ -573,7 +576,9 @@ export type FactoryTabTarget =
   /** RCT-reconcile-tab.md: the one Reconcile tab. */
   | { kind: "reconcile" }
   /** RQT-request-tab.md: one request from outside. */
-  | { kind: "request"; requestId: string };
+  | { kind: "request"; requestId: string }
+  /** CFP-conflict-panel.md: the one tab of the conflicts. */
+  | { kind: "conflicts" };
 
 /** CMS-FR-WRGQ: the `run_start_proposal` attachment of an agent's comment. */
 /** CMS-FR-LHGM: the inbox items that the agent shows as decision cards. */

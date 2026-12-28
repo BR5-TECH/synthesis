@@ -59,6 +59,8 @@ export function factoryTabId(target: FactoryTabTarget): string {
       return "factory:reconcile";
     case "request":
       return `factory:request:${target.requestId}`;
+    case "conflicts":
+      return "factory:conflicts";
   }
 }
 
@@ -80,6 +82,8 @@ export function factoryTabLabel(target: FactoryTabTarget): string {
       return "Reconcile";
     case "request":
       return "Request";
+    case "conflicts":
+      return "Conflicts";
   }
 }
 

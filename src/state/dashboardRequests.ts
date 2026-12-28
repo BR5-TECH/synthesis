@@ -21,6 +21,8 @@ export type DashboardRequest =
   /** GPR-FR-EQEN: show what waits for the author, or focus the composer. */
   | { kind: "waits" }
   | { kind: "composer" }
+  /** CFP-FR-OJZC: show the conflicts in the side. */
+  | { kind: "conflicts" }
   | { kind: "ask"; text: string };
 
 let request: DashboardRequest | null = null;
@@ -47,6 +49,11 @@ export function requestDashboardAsk(text: string): void {
 /** GPR-FR-EQEN: the control of the agent was activated on the Dashboard. */
 export function requestDashboardAttention(waiting: boolean): void {
   publish({ kind: waiting ? "waits" : "composer" });
+}
+
+/** CFP-FR-OJZC: a surface outside the Dashboard asks for the conflicts. */
+export function requestDashboardConflicts(): void {
+  publish({ kind: "conflicts" });
 }
 
 /** The request that waits, taken. Null where there is none. */

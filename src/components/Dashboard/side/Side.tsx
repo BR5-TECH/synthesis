@@ -24,6 +24,8 @@ export function tabOf(thing: SideThing): FactoryTabTarget | null {
       return { kind: "run", runId: thing.runId };
     case "merge":
       return { kind: "merge", itemId: thing.itemId };
+    case "conflicts":
+      return { kind: "conflicts" };
     default:
       return null;
   }
@@ -156,7 +158,8 @@ export function Side({
         </button>
       </header>
       <div className="dash-side__body">
-        {thing.kind === "document" ? (
+        {/* The conflicts get the composer of this conversation, so they are no copy of the tab. */}
+        {thing.kind === "document" || thing.kind === "conflicts" ? (
           children
         ) : (
           <AskSelection agent={agent} onAsk={onAsk}>

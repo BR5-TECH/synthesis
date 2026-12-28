@@ -54,6 +54,7 @@ import {
 import { FLOW_PLAN_BODY, flowPlanInvoke, validateFlowPlan } from "./mock-flow-plan";
 import { deliveryInvoke, PLAN_ID } from "./mock-delivery";
 import { factoryInvoke } from "./mock-factory";
+import { conflictsCommand, openConflicts } from "./mock-conflicts";
 import { factoryRunInvoke, factoryRunSeeds } from "./mock-factory-runs";
 import { assistedWorkSeeds, setAssistanceStopped } from "./mock-assisted-work";
 import { installRunLogHooks, readCallDetail, readOutline, readRows, runLogRun, runLogSeeds } from "./mock-run-log";
@@ -191,7 +192,7 @@ function mockSynthesisStatus() {
     : undefined;
   return {
     migration: { state: "done", oldCopies },
-    sync: { state: "synced", pendingCommits: 0, heldDrafts: heldDrafts() },
+    sync: { state: "synced", pendingCommits: 0, conflicts: openConflicts(), heldDrafts: heldDrafts() },
   };
 }
 
@@ -9642,6 +9643,12 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   if (external) return external.value;
   const environments = environmentsCommand(cmd, a);
   if (environments) return environments.value;
+  const conflict = conflictsCommand(cmd, a, () => {
+    fireBus("synthesis-status-changed", mockSynthesisStatus());
+    fireBus("synthesis-conflicts-changed", { open: openConflicts() });
+    fireBus("factory-inbox-changed", {});
+  });
+  if (conflict) return conflict.value;
   const compute = computeCommand(cmd, a);
   if (compute) return compute.value;
   switch (cmd) {

@@ -19,7 +19,7 @@ use git2::{BranchType, IndexAddOption, Oid, Repository, RepositoryState};
 
 use super::conflicts::arrive::{self, Line};
 use super::conflicts::disk::Disk;
-use super::conflicts::ledger::{Book, Ledger};
+use super::conflicts::ledger::{kinds_of, Book, Ledger};
 use super::conflicts::tree::{join_trees, TreeJoin};
 use super::repo::{open_store, signature_of};
 use super::shares::{commit_shared, touched, Shares};
@@ -268,6 +268,7 @@ pub fn join_remote(
         None => Vec::new(),
     };
     let fresh = arrived.len();
+    let kinds = kinds_of(arrived.iter());
     if fresh > 0 || !notices.is_empty() {
         let fitted = joined.fitted;
         book.change(|ledger| {
@@ -309,7 +310,7 @@ pub fn join_remote(
             &logging::BUFFER,
             DOMAINS,
             "a join of the synthesis branch found conflicts",
-            log_fields! { "conflicts" => fresh, "fitted" => joined.fitted },
+            log_fields! { "conflicts" => fresh, "kinds" => kinds, "fitted" => joined.fitted },
         );
     }
     Ok(if fast { JoinOutcome::FastForwarded } else { JoinOutcome::Merged })

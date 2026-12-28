@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef } from "react";
 
+import { configureConflictShell } from "../state/conflictRoutes";
 import { configureFactoryShell } from "../state/factoryTabs";
 import type { useShellSession } from "./useShellSession";
 
@@ -33,6 +34,18 @@ export function useFactoryShell(
       // MGD-FR-LNQZ: the Changes panel.
       openChanges: () => latest.current.s.setPanelSurface("changes"),
     });
-    return () => configureFactoryShell(null);
+    // CFP-FR-STJB: where each thing with two versions is.
+    configureConflictShell({
+      showPlanItem: (itemId) => latest.current.s.showDeliveryItem(itemId),
+      openTask: (id, name) => latest.current.s.openDraft({ id, name }),
+      openFile: (path) =>
+        latest.current.s.openArtifact({ id: path, name: path.split("/").pop() ?? path }),
+      openSettings: (section) => latest.current.s.openProjectSettings(section),
+      showNotes: () => latest.current.s.setPanelSurface("notes"),
+    });
+    return () => {
+      configureFactoryShell(null);
+      configureConflictShell(null);
+    };
   }, []);
 }

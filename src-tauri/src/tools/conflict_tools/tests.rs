@@ -1,6 +1,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::logging;
 use crate::synthesis_store::conflicts::desk::{
     decide_synthesis_conflicts, list_synthesis_conflicts, undo_synthesis_conflict, Decision,
     CHANGED,
@@ -9,6 +10,8 @@ use crate::synthesis_store::mount::tests::{open, wait_until};
 use crate::synthesis_store::repo::create_orphan_branch;
 use crate::synthesis_store::sync::tests::{colleague_does, write_in};
 use crate::synthesis_store::tests::{add_bare_remote, World};
+use crate::tools::tests::block_on;
+use rig::prelude::PortableTool as _;
 
 const SETTINGS: &str = ".synthesis/project.toml";
 const NOTE: &str = ".synthesis/notes/n1.toml";
@@ -17,8 +20,8 @@ fn note(body: &str) -> String {
     format!("id = \"n1\"\nbody = \"\"\"\n{body}\n\"\"\"\n")
 }
 
-// CFT-FR-EZUA, CFT-FR-ENQX, CFT-FR-NNQK, CFT-FR-IDBM, CFT-FR-FBVT, CFR-FR-NZAS, CFR-FR-QECI,
-// DIB-FR-QWEN: from the change of a colleague to the answer of the author, through the
+// CFT-FR-EZUA, CFT-FR-ENQX, CFT-FR-NNQK, CFT-FR-IDBM, CFT-FR-FBVT, CFT-FR-VCPN, CFR-FR-NZAS,
+// CFR-FR-QECI, CFR-FR-GROJ, DIB-FR-QWEN: from the change of a colleague to the answer of the author, through the
 // thread, the tools, and the commands of the open project.
 #[test]
 fn the_agent_suggests_and_the_author_decides() {
@@ -71,7 +74,7 @@ fn the_agent_suggests_and_the_author_decides() {
     assert_eq!(waiting.names, ["Colleague"]);
 
     let read = ReadConflictsTool::new(app.clone());
-    let all = read.read(&ReadConflictsArgs::default()).unwrap().conflicts;
+    let all = block_on(read.call(ReadConflictsArgs::default())).unwrap().conflicts;
     let of = |thing: &str| all.iter().find(|c| c["thing"] == json!(thing)).unwrap();
     let (setting, text) = (of("setting"), of("note"));
     assert_eq!((&setting["in_use"]["value"], &setting["waiting"]["value"]), (&json!(2), &json!(6)));
@@ -89,21 +92,20 @@ fn the_agent_suggests_and_the_author_decides() {
         text: text.map(str::to_string),
         question: Some("Who is asked?".into()),
     };
-    let output = suggest
-        .suggest(&SuggestArgs {
-            answers: vec![
-                entry(
-                    id(text),
-                    "Both are to be asked.",
-                    Some(Use::Text),
-                    Some("ask Ben and the bank\n"),
-                ),
-                entry(id(setting), "I know no reason.", None, None),
-                entry("no".into(), "x", None, None),
-                entry(id(setting), " ", None, None),
-            ],
-        })
-        .unwrap();
+    let output = block_on(suggest.call(SuggestArgs {
+        answers: vec![
+            entry(
+                id(text),
+                "Both are to be asked.",
+                Some(Use::Text),
+                Some("ask Ben and the bank\n"),
+            ),
+            entry(id(setting), "I know no reason.", None, None),
+            entry("no".into(), "x", None, None),
+            entry(id(setting), " ", None, None),
+        ],
+    }))
+    .unwrap();
     assert_eq!(output.recorded, 2);
     assert_eq!(
         output.refused.iter().map(|r| r.reason).collect::<Vec<_>>(),
@@ -131,6 +133,26 @@ fn the_agent_suggests_and_the_author_decides() {
     undo_synthesis_conflict(app.clone(), id(text), Default::default()).unwrap();
     assert!(here().contains("ask Ben\n"));
     assert_eq!(CHANGED, "synthesis-conflicts-changed");
+
+    // The records have kinds and counts, and no value, name, or path.
+    let filter = serde_json::from_value(json!({})).unwrap();
+    let records = logging::BUFFER.query(&filter, None, 5000).unwrap().records;
+    let of = |message: &str| {
+        let found = records.iter().filter(|r| r.message.contains(message)).collect::<Vec<_>>();
+        assert!(!found.is_empty(), "{message}");
+        serde_json::to_string(&found).unwrap()
+    };
+    let join = of("a join of the synthesis branch found conflicts");
+    let act = of("conflicts of the synthesis branch were answered");
+    let tools = of("tool call completed");
+    assert!(join.contains("note setting"), "{join}");
+    assert!(act.contains("\"kinds\":\"note\""), "{act}");
+    assert!(tools.contains(SUGGEST_CONFLICT_ANSWERS) && tools.contains(READ_CONFLICTS), "{tools}");
+    for text in [join, act, tools] {
+        for word in ["Ben", "bank", "n1", "Colleague", "project.toml", "no reason"] {
+            assert!(!text.contains(word), "{word}: {text}");
+        }
+    }
 }
 
 // CFT-FR-EZUA: a long value is cut in the list and whole for one conflict.

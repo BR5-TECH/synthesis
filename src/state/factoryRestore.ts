@@ -24,7 +24,7 @@ export async function factoryGone(tabs: Tab[]): Promise<Set<string>> {
     (pair): pair is readonly [string, FactoryTabTarget] => pair[1] !== undefined,
   );
   const gone = new Set<string>();
-  const needsState = targets.some(([, t]) => !["roadmap", "feature", "reconcile", "request"].includes(t.kind));
+  const needsState = targets.some(([, t]) => !["roadmap", "feature", "reconcile", "request", "conflicts"].includes(t.kind));
   if (needsState) {
     const state = await api.getFactoryState();
     const items = new Set(state.items.map((i) => i.itemId));

@@ -16,11 +16,9 @@ export function synthesisStatusText(status: SynthesisStatus | null): string {
   if (migration.state === "blocked" && migration.blocker) {
     return migration.blocker.message;
   }
+  const conflicts = sync.conflicts ?? 0;
+  if (conflicts > 0) return conflicts === 1 ? "1 conflict" : `${conflicts} conflicts`;
   switch (sync.state) {
-    case "conflict":
-      return "Drafts conflict with the remote";
-    case "waiting":
-      return "A newer draft waits";
     case "failed":
       return "Drafts not pushed, will retry";
     case "pushing":
@@ -58,20 +56,12 @@ export function synthesisReasonWords(reason: string): string {
   }
 }
 
-/** SSC-FR-NMZV: the sentence of the conflict state. */
-export const SYNTHESIS_CONFLICT_ACTION =
-  "Resolve the merge in the worktree named synthesis-store with Git. Sync resumes when the merge ends.";
-
 /** SSC-FR-BDZN: what the held drafts are. */
 export function synthesisHeldDraftsWords(held: number): string {
   return held === 1
     ? "1 draft has changes that are only on this machine."
     : `${held} drafts have changes that are only on this machine.`;
 }
-
-/** SSC-FR-OQXL: the sentence of the waiting state. */
-export const SYNTHESIS_WAITING_ACTION =
-  "A teammate changed a draft that you also changed. Your text stays as it is. Share your drafts to receive theirs.";
 
 /** SSC-FR-MJKT: where the drafts are, and what the code branch still tracks. */
 export function synthesisOldCopiesWords({ base, count }: SynthesisOldCopies): string {
@@ -120,10 +110,6 @@ export function synthesisSyncWords(
       return "Pushing drafts";
     case "failed":
       return "Drafts are not pushed";
-    case "waiting":
-      return "The remote has a newer draft";
-    case "conflict":
-      return "The remote branch conflicts";
     default:
       return "The synthesis branch is not in use";
   }

@@ -67,7 +67,6 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
   });
 
   it.each([
-    ["conflict", "Drafts conflict with the remote"],
     ["failed", "Drafts not pushed, will retry"],
     ["pushing", "Pushing drafts"],
   ] as const)("SSC-FR-NBVE: sync %s reads %s", async (state, words) => {
@@ -85,11 +84,12 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
     );
   });
 
-  it("SSC-FR-NBVE: a conflict wins over a failed push count", async () => {
-    await renderWith(withSync({ state: "conflict", pendingCommits: 4 }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Drafts conflict with the remote",
-    );
+  it.each([
+    [1, "1 conflict"],
+    [4, "4 conflicts"],
+  ])("SSC-FR-NBVE: %i conflicts win over a failed push", async (conflicts, words) => {
+    await renderWith(withSync({ state: "failed", pendingCommits: 4, conflicts }));
+    expect((await screen.findByRole("status")).textContent).toBe(words);
   });
 
   it("SSC-FR-RJHO: pending shows the count of changes", async () => {
@@ -119,11 +119,6 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
     expect((await screen.findByRole("status")).textContent).toBe("1 draft only on this machine");
   });
 
-  it("SSC-FR-NBVE: waiting wins over held drafts", async () => {
-    await renderWith(withSync({ state: "waiting", heldDrafts: 1 }));
-    expect((await screen.findByRole("status")).textContent).toBe("A newer draft waits");
-  });
-
   it("SSC-FR-NBVE: old copies name the branch that tracks them", async () => {
     await renderWith(withOldCopies());
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -132,11 +127,9 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
   });
 
   it.each([
-    ["conflict", "Drafts conflict with the remote"],
     ["failed", "Drafts not pushed, will retry"],
     ["pushing", "Pushing drafts"],
     ["pending", "2 changes not pushed"],
-    ["waiting", "A newer draft waits"],
     ["local_only", "Old draft copies on origin/main"],
   ] as const)("SSC-FR-NBVE: with old copies, sync %s reads %s", async (state, words) => {
     await renderWith({ ...withOldCopies(), sync: { state, pendingCommits: 2, heldDrafts: 1 } });

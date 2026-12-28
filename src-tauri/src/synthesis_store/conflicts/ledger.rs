@@ -87,6 +87,14 @@ pub struct Conflict {
     pub decision: Option<Decided>,
 }
 
+/// CFR-FR-GROJ: what a record says about conflicts: the kinds of their units alone.
+pub fn kinds_of<'a>(conflicts: impl Iterator<Item = &'a Conflict>) -> String {
+    let kinds: std::collections::BTreeSet<String> = conflicts
+        .filter_map(|c| serde_json::to_value(c.unit.kind).ok()?.as_str().map(str::to_string))
+        .collect();
+    kinds.into_iter().collect::<Vec<_>>().join(" ")
+}
+
 impl Conflict {
     pub fn is_open(&self) -> bool {
         self.decision.is_none()

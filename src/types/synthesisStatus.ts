@@ -48,14 +48,14 @@ export type SynthesisSyncPhase =
   | "synced"
   | "pending"
   | "pushing"
-  | "failed"
-  | "waiting"
-  | "conflict";
+  | "failed";
 
 export interface SynthesisSyncState {
   state: SynthesisSyncPhase;
   /** How many commits of the branch are not on the remote. */
   pendingCommits: number;
+  /** CFR-FR-YDQW: how many things of the project have two versions. */
+  conflicts?: number;
   /** SBY-FR-KDUW: how many drafts have content that is only on this machine. */
   heldDrafts?: number;
   /** A fixed code of the last failure. */

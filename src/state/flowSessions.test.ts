@@ -89,7 +89,7 @@ beforeEach(() => {
         writes.push({ id: args.id, body: args.body, ...(args.base === undefined ? {} : { base: args.base }) });
         const checksum = `ck-${writes.length}`;
         disk[args.id] = { body: joinedInto ?? args.body, checksum };
-        if (replaces) return { checksum, others: "replaced" };
+        if (replaces) return { checksum, others: "joined", conflicts: 1 };
         return joinedInto === null ? { checksum } : { checksum, others: "joined" };
       }
       // An async function: this is a rejected promise, not a synchronous throw.
@@ -484,11 +484,11 @@ describe("external changes (FLO-FR-31)", () => {
     await store.flush(plan);
     expect(writes[2].base).toBe(writes[1].body);
 
-    // Two changes that do not fit together: the author hears it.
+    // PST-FR-XJVD: a value with two versions: the author hears it.
     expect(visibleToasts()).toEqual([]);
     replaces = true;
     await store.flush(plan, { force: true });
-    expect(visibleToasts().map((t) => t.title)).toEqual(["Your plan replaced another change"]);
+    expect(visibleToasts().map((t) => t.title)).toEqual(["Somebody else changed the same thing"]);
   });
 
   it("ignores the echo of its own write and events for Flows it holds nothing for", async () => {

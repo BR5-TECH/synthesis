@@ -84,7 +84,7 @@ function checkOf(tab: Tab): keyof typeof checks | null {
     case "conversation":
       return tab.noteId ? "note" : null;
     case "factory":
-      return tab.factory?.kind === "reconcile" ? null : "factory";
+      return tab.factory?.kind === "reconcile" || tab.factory?.kind === "conflicts" ? null : "factory";
     default:
       return null;
   }

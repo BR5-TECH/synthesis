@@ -211,9 +211,12 @@ export async function closeConflicts(): Promise<void> {
   }
 }
 
-/** CFP-FR-PUSD: the open conflicts that have an answer of the agent. */
+/** CFP-FR-PUSD: the open conflicts that have an answer of the agent which one click can
+ * save. The edits of an implemented task become a task of their own, by their own button. */
 export const answered = (list: ConflictList | null): Conflict[] =>
-  (list?.conflicts ?? []).filter((c) => isOpen(c) && c.suggestion?.use !== undefined);
+  (list?.conflicts ?? []).filter(
+    (c) => isOpen(c) && c.suggestion?.use !== undefined && (c.piece.kind !== "edits" || c.suggestion.use === "in_use"),
+  );
 
 /** Save every answer of the agent. */
 export function takeAnswersOfAgent(): Promise<boolean> {

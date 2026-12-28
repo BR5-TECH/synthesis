@@ -38,7 +38,7 @@ export const EACH_KIND: Record<string, Conflict> = {
   tree: conflictOf({ unit: plan, piece: { kind: "place", key: ["items", "t2", "parentId"] }, before: null, inUse: anna("f2"), waiting: mine("f1") }),
   folder: conflictOf({ unit: task, piece: { kind: "place", key: ["folder"] }, before: "Pay", inUse: anna("Pay/In"), waiting: mine("") }),
   links: conflictOf({ unit: plan, piece: { kind: "links", key: ["edges", "e2"] }, before: null, inUse: anna({ id: "e1", from: "t1", to: "t2", type: "blocks" }), waiting: mine({ id: "e2", from: "t2", to: "t1", type: "blocks" }) }),
-  presence: conflictOf({ unit: plan, piece: { kind: "presence", key: ["items", "t9"] }, before: { id: "t9", kind: "task", name: "Receipt" }, inUse: anna(null), waiting: mine({ id: "t9", kind: "task", name: "Receipt", description: "The buyer gets a mail." }) }),
+  presence: conflictOf({ unit: plan, piece: { kind: "presence", key: ["items", "t9"] }, before: { id: "t9", kind: "task", name: "Receipt" }, inUse: anna(null), waiting: mine({ id: "t9", kind: "task", name: "Receipt", description: "The buyer gets a mail.", below: [{ id: "a" }, { id: "b" }] }) }),
   passage: conflictOf({ unit: task, piece: { kind: "text", key: ["text"], passage: { text: "# Refunds\n\n## Rules\n\nAbove.\n\nTheirs is **new**.\n\nBelow.\n", span: { start: 6, len: 1 } } }, before: "The old text is here.\n", inUse: anna("The old text is there.\n"), waiting: mine("The old text is gone.\n") }),
   image: conflictOf({ unit: task, piece: { kind: "image", key: ["files/images/a.png"] }, before: null, inUse: anna({ blob: "a", size: 1 }), waiting: mine({ blob: "b", size: 2 }) }),
   edits: conflictOf({ unit: task, piece: { kind: "edits", key: ["text"] }, before: "A\n", inUse: anna("A\n"), waiting: mine("A\nB\n") }),

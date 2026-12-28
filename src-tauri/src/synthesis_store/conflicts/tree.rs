@@ -229,7 +229,7 @@ pub fn join_trees(
             Outcome::Here => all.fits(h.cloned()),
             Outcome::There => all.fits(t.cloned()),
             Outcome::Clash => {
-                let mut joined = task::join(repo, b, h, t)?;
+                let mut joined = task::join(repo, id, b, h, t)?;
                 all.fitted += joined.fitted;
                 let unit = task::unit(repo, id, t.or(h).or(b));
                 all.found.extend(joined.found.drain(..).map(|(clash, kept_here)| Found {

@@ -84,7 +84,6 @@ pub struct Outcome {
 /// What the commit of the decisions needs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Written {
-    pub marks: Vec<Mark>,
     pub tasks: Vec<String>,
     pub any: bool,
 }
@@ -167,7 +166,6 @@ impl Desk {
                 match result {
                     Ok(Some(done)) => {
                         written.any |= done.any;
-                        written.marks.extend(done.marks);
                         written.tasks.extend(done.tasks);
                     }
                     Ok(None) => outcome.renewed.push(id),
@@ -198,7 +196,10 @@ impl Desk {
                 outcome.renewed.push(id.to_string());
             } else if decided.answer != Use::InUse {
                 conflict.piece = disk.write(conflict, &piece, conflict.in_use.value.as_ref())?;
-                written = written_of(conflict, false, is_held);
+                if let Some(mark) = Mark::of(conflict) {
+                    shares::forget_mark(&self.repo, &mark);
+                }
+                written = written_of(&disk, conflict, false, is_held);
             } else {
                 conflict.piece = piece;
             }
@@ -241,14 +242,25 @@ fn decide_one(
         Use::Waiting => conflict.waiting.value.clone(),
         Use::Text => Some(typed(decision.text.as_deref(), conflict)?),
     };
+    // CFR-FR-GLLW: nothing goes into the text of a task that is implemented.
+    if conflict.piece.kind == PieceKind::Edits && decision.answer != Use::InUse {
+        return Err(super::disk::ERR_INVALID.to_string());
+    }
     if decision.answer != Use::InUse {
         check_file(disk, conflict, value.as_ref())?;
     }
     let mut written = Written::default();
     let mut stands = piece;
     if decision.answer != Use::InUse {
-        stands = disk.write(conflict, &stands, value.as_ref())?;
-        written = written_of(conflict, true, is_held);
+        // An undo needs the version that goes, also where no commit has it.
+        super::arrive::keep(disk.repo, conflict.in_use.value.as_ref(), true);
+        // A join can commit the file at once, so the mark comes first.
+        written = written_of(disk, conflict, true, is_held);
+        stands = disk.write(conflict, &stands, value.as_ref()).inspect_err(|_| {
+            if let Some(mark) = Mark::of(conflict) {
+                shares::forget_mark(disk.repo, &mark);
+            }
+        })?;
     }
     conflict.decision = Some(Decided {
         answer: decision.answer,
@@ -275,19 +287,14 @@ fn is_held(disk: &Disk<'_>, conflict: &Conflict) -> bool {
 
 /// CFR-FR-SEBT: a task that is not shared stays so, also where only another part of it has
 /// edits of the author.
-fn written_of(conflict: &Conflict, mark: bool, is_held: bool) -> Written {
+fn written_of(disk: &Disk<'_>, conflict: &Conflict, mark: bool, is_held: bool) -> Written {
     if !conflict.shared || is_held {
         return Written::default();
     }
     let id = conflict.unit.id.clone().filter(|_| conflict.unit.kind == UnitKind::Task);
-    if let Some(id) = &id {
-        shares::begin_share(id);
-    }
-    Written {
-        marks: Mark::of(conflict).filter(|_| mark).into_iter().collect(),
-        tasks: id.into_iter().collect(),
-        any: true,
-    }
+    let mark = Mark::of(conflict).filter(|_| mark);
+    shares::begin_share(disk.repo, id.as_deref(), mark.as_ref());
+    Written { tasks: id.into_iter().collect(), any: true }
 }
 
 /// CFR-FR-UMFR: a whole file that the author selects is one that the application can read.
@@ -326,8 +333,9 @@ pub fn typed(text: Option<&str>, conflict: &Conflict) -> Result<Value, String> {
     let values = [&conflict.in_use.value, &conflict.waiting.value];
     if values.iter().any(|value| value.as_ref().is_some_and(Value::is_number)) {
         let number: Value = serde_json::from_str(text.trim()).map_err(|_| refused())?;
-        // Each number of the branch is a count or a time.
-        let is_usable = number.as_u64().is_some_and(|number| number > 0);
+        let is_usable = number.as_i64().is_some_and(|number| {
+            crate::project_settings::accepts_number(&conflict.piece.key, number)
+        });
         return is_usable.then_some(number).ok_or_else(refused);
     }
     let is_own = conflict.piece.key.last().is_some_and(|key| OWN_WORDS.contains(&key.as_str()));
@@ -406,7 +414,7 @@ fn finish<R: tauri::Runtime>(
 ) -> Outcome {
     let state = app.project_store::<SynthesisState>();
     if let Some(worker) = state.worker().filter(|_| written.any) {
-        worker.decided(written.marks, written.tasks);
+        worker.decided(written.tasks);
     }
     announce(app, &outcome.list);
     logging::log_info(

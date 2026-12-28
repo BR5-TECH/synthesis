@@ -206,8 +206,10 @@ fn a_piece_with_two_versions_is_a_conflict() {
             let put = put(&joined.text, &clash.piece.key, clash.here.clone()).unwrap();
             assert_eq!(get(&put, &clash.piece.key), clash.here, "{case}");
         } else {
-            // CFR-FR-UMFR: a child would lose its parent.
-            assert_eq!(put(&joined.text, &clash.piece.key, None), None);
+            // CFR-FR-HESI: the item goes with the one below it, which the value names.
+            assert!(clash.there.as_ref().unwrap()["below"].is_array());
+            let put = put(&joined.text, &clash.piece.key, None).unwrap();
+            assert_eq!(serde_json::from_str::<Value>(&put).unwrap()["items"], json!([]));
         }
     }
     assert_eq!(join("", "no plan", ""), None);

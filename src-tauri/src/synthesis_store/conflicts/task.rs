@@ -87,6 +87,7 @@ pub struct Joined {
 /// Join a task that both sides changed.
 pub fn join(
     repo: &Repository,
+    id: &str,
     before: Option<&Side>,
     here: Option<&Side>,
     there: Option<&Side>,
@@ -95,9 +96,9 @@ pub fn join(
         // CFR-FR-HESI: one side deleted what the other one changed.
         let clash = Clash {
             piece: Piece::new(PieceKind::Presence, &[]),
-            before: before.map(|side| task_value(repo, side)),
-            here: here.map(|side| task_value(repo, side)),
-            there: there.map(|side| task_value(repo, side)),
+            before: before.map(|side| task_value(repo, id, side)),
+            here: here.map(|side| task_value(repo, id, side)),
+            there: there.map(|side| task_value(repo, id, side)),
         };
         return Ok(Joined { side: there.cloned(), found: vec![(clash, false)], fitted: 0 });
     };
@@ -117,11 +118,16 @@ pub fn join(
 
 /// A whole task as a value: its name, its folder, its text, and its files, from
 /// which a decision can put it back.
-fn task_value(repo: &Repository, side: &Side) -> Value {
+pub fn task_value(repo: &Repository, id: &str, side: &Side) -> Value {
     let record = side.record(repo).unwrap_or_default();
     let prompt = side.prompt(&record).and_then(|path| text_of(repo, side.files[&path].0));
-    let files: BTreeMap<&String, String> =
-        side.files.iter().map(|(rel, (id, _))| (rel, id.to_string())).collect();
+    let is_public = |rel: &str| crate::synthesis_store::shares::is_public(id, rel);
+    let files: BTreeMap<&String, String> = side
+        .files
+        .iter()
+        .filter(|(rel, _)| is_public(rel))
+        .map(|(rel, (id, _))| (rel, id.to_string()))
+        .collect();
     json!({
         "name": word(&record, NAME), "folder": folder_of(&side.dir), "dir": side.dir,
         "text": prompt, "files": files,

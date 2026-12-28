@@ -30,9 +30,19 @@ pub fn join(before: &str, here: &str, there: &str) -> Option<Joined> {
         );
         plan.insert(list.into(), Value::Array(joined.into_iter().map(Value::Object).collect()));
     }
+    for id in found.presences() {
+        plan = with_rest_of(plan, &there, &id);
+    }
     drop_repeats(&mut plan);
     if !is_valid(&plan) {
         plan = take_back(plan, &before, &here, &there, &mut found)?;
+    }
+    // The presence of an item is that of all that goes with it.
+    for clash in found.clashes.iter_mut().filter(|c| c.piece.kind == PieceKind::Presence) {
+        let id = &clash.piece.key[1];
+        clash.before = whole(&before, id);
+        clash.here = whole(&here, id);
+        clash.there = whole(&plan, id);
     }
     Some(Joined { text: write(&plan)?, clashes: found.clashes, fitted: found.fitted })
 }
@@ -44,6 +54,12 @@ struct Found {
 }
 
 impl Found {
+    /// The items whose presence is a conflict.
+    fn presences(&self) -> Vec<String> {
+        let presence = |c: &&Clash| c.piece.kind == PieceKind::Presence;
+        self.clashes.iter().filter(presence).map(|c| c.piece.key[1].clone()).collect()
+    }
+
     /// The fields of one object, but the lists of entries.
     fn fields(&mut self, at: &[&str], before: &Entry, here: &Entry, there: &Entry) -> Entry {
         let mut keys: Vec<&String> = here.keys().collect();
@@ -166,6 +182,96 @@ impl Found {
             joined.extend(entry);
         }
         joined
+    }
+}
+
+/// In the value of an item that is there or not: its links, and the items below it.
+const LINKS: &str = "links";
+const BELOW: &str = "below";
+
+/// The items below an item, the nearest first.
+fn below(plan: &Entry, id: &str) -> Vec<Entry> {
+    let all = entries(plan, ITEMS);
+    let mut found: Vec<Entry> = Vec::new();
+    let mut parents = vec![id.to_string()];
+    while let Some(parent) = parents.pop() {
+        for item in &all {
+            let is_child = item.get(PARENT).and_then(Value::as_str) == Some(&parent);
+            let new = id_of(item).filter(|id| find(&found, id).is_none());
+            if let (true, Some(id)) = (is_child, new) {
+                parents.push(id.to_string());
+                found.push(item.clone());
+            }
+        }
+    }
+    found
+}
+
+/// CFR-FR-HESI: an item with its links and all items below it. They go and come back
+/// together, so nobody loses a link or a task without a question.
+fn whole(plan: &Entry, id: &str) -> Option<Value> {
+    let mut item = find(&entries(plan, ITEMS), id)?.clone();
+    let below = below(plan, id);
+    let ids: Vec<&str> = std::iter::once(id).chain(below.iter().filter_map(id_of)).collect();
+    let touches = |edge: &Entry| {
+        ["from", "to"]
+            .iter()
+            .any(|end| edge.get(*end).and_then(Value::as_str).is_some_and(|id| ids.contains(&id)))
+    };
+    let list = |all: Vec<Entry>| Value::Array(all.into_iter().map(Value::Object).collect());
+    let links: Vec<Entry> = entries(plan, EDGES).into_iter().filter(touches).collect();
+    if !links.is_empty() {
+        item.insert(LINKS.into(), list(links));
+    }
+    if !below.is_empty() {
+        item.insert(BELOW.into(), list(below));
+    }
+    Some(Value::Object(item))
+}
+
+/// The plan with an item of [`whole`], or without it and all that goes with it.
+fn put_whole(plan: &Entry, id: &str, value: Option<Value>) -> Entry {
+    let key = |list: &str, id: &str| vec![list.to_string(), id.to_string()];
+    let Some(Value::Object(mut item)) = value else {
+        let mut plan = plan.clone();
+        let Some(Value::Object(gone)) = whole(&plan, id) else { return plan };
+        for (part, list) in [(LINKS, EDGES), (BELOW, ITEMS)] {
+            for entry in entries(&gone, part).iter().filter_map(id_of) {
+                plan = with(&plan, &key(list, entry), None);
+            }
+        }
+        return with(&plan, &key(ITEMS, id), None);
+    };
+    let (links, below) = (entries(&item, LINKS), entries(&item, BELOW));
+    item.remove(LINKS);
+    item.remove(BELOW);
+    let mut plan = with(plan, &key(ITEMS, id), Some(Value::Object(item)));
+    for (list, all) in [(ITEMS, below), (EDGES, links)] {
+        for entry in all {
+            let Some(id) = id_of(&entry).map(str::to_string) else { continue };
+            let is_here = find(&entries(&plan, list), &id).is_some();
+            // A link needs both of its items.
+            let fits = ["from", "to"].iter().all(|end| match entry.get(*end) {
+                Some(Value::String(item)) if list == EDGES => {
+                    find(&entries(&plan, ITEMS), item).is_some()
+                }
+                _ => true,
+            });
+            if !is_here && fits {
+                plan = with(&plan, &key(list, &id), Some(Value::Object(entry)));
+            }
+        }
+    }
+    drop_repeats(&mut plan);
+    plan
+}
+
+/// This computer removed an item that the remote changed. It stays until the author
+/// decides, so its links and the items below it stay too.
+fn with_rest_of(plan: Entry, there: &Entry, id: &str) -> Entry {
+    match (find(&entries(&plan, ITEMS), id), whole(there, id)) {
+        (Some(_), Some(value)) => put_whole(&plan, id, Some(value)),
+        _ => plan,
     }
 }
 
@@ -348,21 +454,21 @@ fn with(plan: &Entry, key: &[String], value: Option<Value>) -> Entry {
 
 /// The value of a piece now.
 pub fn get(text: &str, key: &[String]) -> Option<Value> {
-    value_at(&read(text)?, key)
+    let plan = read(text)?;
+    match key {
+        [list, id] if list == ITEMS => whole(&plan, id),
+        _ => value_at(&plan, key),
+    }
 }
 
-/// CFR-FR-QECI: the plan with another value of a piece. An item that goes takes
-/// its edges with it. `None` where the result is no valid plan (CFR-FR-UMFR).
+/// CFR-FR-QECI: the plan with another value of a piece. An item goes and comes with its
+/// links and the items below it. `None` where the result is no valid plan (CFR-FR-UMFR).
 pub fn put(text: &str, key: &[String], value: Option<Value>) -> Option<String> {
-    let removed = value.is_none() && key.len() == 2 && key[0] == ITEMS;
-    let mut plan = with(&read(text)?, key, value);
-    if removed {
-        if let Some(Value::Array(edges)) = plan.get_mut(EDGES) {
-            let is =
-                |edge: &Value, end: &str| edge.get(end).and_then(Value::as_str) == Some(&key[1]);
-            edges.retain(|edge| !is(edge, "from") && !is(edge, "to"));
-        }
-    }
+    let plan = read(text)?;
+    let plan = match key {
+        [list, id] if list == ITEMS => put_whole(&plan, id, value),
+        _ => with(&plan, key, value),
+    };
     write(&plan)
 }
 

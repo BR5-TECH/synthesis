@@ -315,16 +315,24 @@ function PresenceView(props: ViewProps) {
       {...props}
       render={(version) => {
         const { line, more } = presenceWords(props.conflict, version);
+        const count = belowOf(version.value);
         return (
           <>
             {line}
             {more && <small>{more}</small>}
+            {count > 0 && <small>{count === 1 ? "With 1 item below it" : `With ${count} items below it`}</small>}
           </>
         );
       }}
     />
   );
 }
+
+/** CFP-FR-PIPB: how many items of the plan go and come with this one. */
+const belowOf = (value: unknown): number => {
+  const below = (value as { below?: unknown } | null)?.below;
+  return Array.isArray(below) ? below.length : 0;
+};
 
 /** CFP-FR-VFJH: a text with the words that differ from the version before. */
 function MarkedText({ text, before }: { text: string; before: string | null }) {

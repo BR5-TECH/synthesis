@@ -11,6 +11,7 @@
 //! The steps are plain functions over a repository so a test runs them without
 //! a thread. [`Worker`] adds the waiting.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
@@ -348,7 +349,7 @@ fn checkout_joined(
     repo: &Repository,
     changed: &git2::Diff<'_>,
     tree: &git2::Tree<'_>,
-    held: &std::collections::BTreeSet<String>,
+    held: &BTreeSet<String>,
 ) -> Result<(), String> {
     let mut checkout = git2::build::CheckoutBuilder::new();
     checkout.safe().disable_pathspec_match(true);
@@ -475,7 +476,7 @@ pub enum Msg {
     /// Share every held task now.
     ShareAll,
     /// Commit and push what the author decided about conflicts (CFR-FR-QECI).
-    Decided(Vec<arrive::Mark>, Vec<String>),
+    Decided(Vec<String>),
     /// Try the push now.
     Retry,
     /// Commit what waits now, and tell when it is done.
@@ -511,8 +512,8 @@ impl Worker {
 
     /// Commit the decisions of the author now, with the tasks that they changed, then
     /// push. Never blocks and never fails.
-    pub fn decided(&self, marks: Vec<arrive::Mark>, tasks: Vec<String>) {
-        let _ = self.sender.send(Msg::Decided(marks, tasks));
+    pub fn decided(&self, tasks: Vec<String>) {
+        let _ = self.sender.send(Msg::Decided(tasks));
     }
 
     /// Ask for a push now.
@@ -691,8 +692,7 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
                 shares.add_all();
                 commit_at = Some(Instant::now());
             }
-            Ok(Msg::Decided(marks, tasks)) => {
-                shares.decide(marks);
+            Ok(Msg::Decided(tasks)) => {
                 tasks.into_iter().for_each(|id| shares.add(id));
                 commit_at = Some(Instant::now());
             }
@@ -806,7 +806,7 @@ fn failed_state(store_dir: &Path, remote: Option<&str>, reason: &str) -> SyncSta
 
 /// Commit what is due. CFR-FR-DZHJ: a task that the author shares gives way to the
 /// remote in each piece that waits for a decision.
-fn commit_pass(
+pub fn commit_pass(
     repo: &Repository,
     shares: &Shares,
     book: &Book,
@@ -816,20 +816,34 @@ fn commit_pass(
         true => book.read().map(|mut ledger| ledger.unshared().next().is_some()),
         false => Ok(false),
     };
+    // A task whose conflict cannot give way stays here, and stops no other work.
+    let mut stuck = BTreeSet::new();
     if shares.any_task() && waits()? {
         let _sequence = crate::git::write_guard::off_main::in_sequence();
         let disk = Disk { repo, root: book.reach(repo.workdir().ok_or("no worktree")?)? };
         book.change(|ledger| {
+            ledger.conflicts.retain(|c| c.shared || !c.is_open() || !disk.is_gone(c));
             for conflict in ledger.unshared() {
                 let id = conflict.unit.id.clone().unwrap_or_default();
-                if shares.holds(&id, &conflict.unit.path) {
-                    arrive::give_way(&disk, conflict)?;
+                if shares.holds(&id, &conflict.unit.path)
+                    && arrive::give_way(&disk, conflict).is_err()
+                {
+                    stuck.insert(id);
                 }
             }
             Ok(())
         })?;
     }
-    commit_shared(repo, shares)
+    if !stuck.is_empty() {
+        logging::log_warn(
+            &logging::Unpublished,
+            &logging::BUFFER,
+            DOMAINS,
+            "a task with a conflict could not be shared",
+            log_fields! { "tasks" => stuck.len() },
+        );
+    }
+    commit_shared(repo, &shares.clone().without(stuck))
 }
 
 /// CFR-FR-DCEB: end the merge that an older build left open. A file with conflict

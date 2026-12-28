@@ -202,6 +202,14 @@ fn item_of(value: &Value) -> Option<Item> {
         }
         return Some(Item::Table(table));
     }
+    // A list of records, for example `[[factory.components]]`.
+    if let Value::Array(all) = value {
+        let records: Option<Vec<Table>> =
+            all.iter().map(|v| item_of(v)?.into_table().ok()).collect();
+        if let Some(records) = records.filter(|records| !records.is_empty()) {
+            return Some(Item::ArrayOfTables(records.into_iter().collect()));
+        }
+    }
     fn plain(value: &Value) -> Option<toml_edit::Value> {
         Some(match value {
             Value::String(s) => s.as_str().into(),
@@ -214,7 +222,14 @@ fn item_of(value: &Value) -> Option<Item> {
                 let entries: Option<Vec<toml_edit::Value>> = all.iter().map(plain).collect();
                 toml_edit::Value::Array(entries?.into_iter().collect())
             }
-            Value::Object(_) | Value::Null => return None,
+            Value::Object(entries) => {
+                let mut table = toml_edit::InlineTable::new();
+                for (key, value) in entries {
+                    table.insert(key, plain(value)?);
+                }
+                toml_edit::Value::InlineTable(table)
+            }
+            Value::Null => return None,
         })
     }
     plain(value).map(toml_edit::value)

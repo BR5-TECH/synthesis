@@ -67,7 +67,6 @@ impl Two {
     /// Commit and push what a call wrote, as the background thread does.
     fn send(&self, written: Written) {
         let mut shares = Shares::default();
-        shares.decide(written.marks);
         written.tasks.into_iter().for_each(|id| shares.add(id));
         commit_shared(&repo::open_store(&self.dir).unwrap(), &shares).unwrap();
         self.push();
@@ -246,7 +245,7 @@ fn a_removed_thing_can_stay_or_go() {
 // fit, a value that changed in the meantime, and an answer to nothing.
 #[test]
 fn an_answer_that_cannot_be_written_changes_nothing() {
-    let settings = |runs: &str| format!("runs = {runs}\n");
+    let settings = |runs: &str| format!("retryBudget = {runs}\n");
     let (s0, s1, s2) = (settings("4"), settings("6"), settings("2"));
     let (p0, p1, p2) = (plan(None), plan(Some("2027-02-28")), plan(Some("2027-03-15")));
     let two = Two::shared(
@@ -274,18 +273,18 @@ fn an_answer_that_cannot_be_written_changes_nothing() {
     assert_eq!(two.here(SETTINGS), Some(s2.clone()));
 
     // One of two answers is about a value that is not there any more.
-    write_in(&two.dir, SETTINGS, "runs = 3\n");
+    write_in(&two.dir, SETTINGS, "retryBudget = 3\n");
     let (outcome, _) = desk
         .decide(vec![answer(runs, Use::Waiting, None), answer(due, Use::Text, Some("2027-03-01"))])
         .unwrap();
     assert_eq!(outcome.renewed, std::slice::from_ref(&runs.id));
-    assert_eq!(two.here(SETTINGS).as_deref(), Some("runs = 3\n"));
+    assert_eq!(two.here(SETTINGS).as_deref(), Some("retryBudget = 3\n"));
     assert!(two.here(PLAN).unwrap().contains("2027-03-01"));
     let now = outcome.list.conflicts.iter().find(|c| c.id == runs.id).unwrap();
     assert_eq!((now.is_open(), &now.in_use.value), (true, &Some(json!(3))));
     let (_, written) = desk.decide(vec![answer(now, Use::Text, Some("5"))]).unwrap();
     assert!(written.any);
-    assert_eq!(two.here(SETTINGS).as_deref(), Some("runs = 5\n"));
+    assert_eq!(two.here(SETTINGS).as_deref(), Some("retryBudget = 5\n"));
 
     // CFR-FR-CNKG.
     assert_eq!(desk.close().unwrap().conflicts, []);
@@ -590,9 +589,11 @@ fn a_typed_value_has_the_form_of_the_two_versions() {
     let conflict = two.desk().list().unwrap().conflicts.remove(0);
     let bad = Err(super::super::disk::ERR_INVALID.to_string());
     for (kind, key, value, text, result) in [
-        (PieceKind::Value, "runs", json!(2), " 5 ", Ok(json!(5))),
-        (PieceKind::Value, "runs", json!(2), "-1", bad.clone()),
-        (PieceKind::Value, "runs", json!(2), "5.5", bad.clone()),
+        (PieceKind::Value, "retryBudget", json!(2), " 5 ", Ok(json!(5))),
+        (PieceKind::Value, "retryBudget", json!(2), "50", bad.clone()),
+        (PieceKind::Value, "retryBudget", json!(2), "5.5", bad.clone()),
+        (PieceKind::Value, "graduationTotalTimeLimitMs", json!(2), "1800001", bad.clone()),
+        (PieceKind::Value, "aKeyThatNobodyKnows", json!(2), "5", bad.clone()),
         (PieceKind::Value, "on", json!(true), "true", bad.clone()),
         (PieceKind::Value, "status", json!("active"), "done", bad.clone()),
         (PieceKind::Value, "name", json!("A"), "B ", Ok(json!("B"))),
@@ -645,4 +646,161 @@ fn a_save_of_the_map_reads_the_author_of_each_value() {
     assert_eq!(saved.conflicts, 1);
     assert!(saved.text.contains("Release") && saved.text.contains("2027-03-03"), "{}", saved.text);
     assert_eq!(two.values(), [(Some(json!("Release")), Some(json!("Beta 1")))]);
+}
+
+// CFR-FR-DZHJ, SBY-FR-OBYW: the author deleted a task that has a conflict. The share of
+// other work goes on, and the conflict goes with the task.
+#[test]
+fn a_deleted_task_with_a_conflict_stops_no_share() {
+    let base = task_files("Refunds", "active", "# T\n\nA\n");
+    let theirs = task_files("Refunds", "active", "# T\n\nTheirs\n");
+    let mine = task_files("Refunds", "active", "# T\n\nMine\n");
+    let two = Two::new(&borrowed(&base), &borrowed(&theirs), &borrowed(&mine));
+    commit_shared(&repo::open_store(&two.dir).unwrap(), &Shares::default()).unwrap();
+    two.push();
+    assert_eq!(two.values().len(), 1);
+    std::fs::remove_dir_all(two.dir.join(TASK)).unwrap();
+    let other = TASK.replace("0001-00c0ffee", "0002-00c0ffee");
+    write_in(&two.dir, &format!("{other}/draft.toml"), "name = 'x'\n");
+    let note = ".synthesis/notes/n1.toml";
+    write_in(&two.dir, note, "body = \"x\"\n");
+    let mut shares = Shares::default();
+    shares.add_all();
+    crate::synthesis_store::sync::commit_pass(
+        &repo::open_store(&two.dir).unwrap(),
+        &shares,
+        &book_of(&two.dir),
+    )
+    .unwrap();
+    two.push();
+    assert!(two.there(&format!("{other}/draft.toml")).is_some() && two.there(note).is_some());
+    assert_eq!((two.there(&base[0].0), two.values().len()), (None, 0));
+}
+
+// CFR-FR-IERM, CFR-FR-YCUT: the presence of a task is that of its text. An answer about an
+// older text is refused, and an undo brings back the newest one.
+#[test]
+fn a_deletion_is_about_the_text_that_the_author_saw() {
+    let text = |text: &str| task_files("Refunds", "active", &format!("# T\n\n{text}\n"));
+    let (base, second, third) = (text("A"), text("A2"), text("A3"));
+    let gone: Vec<(&str, &str)> = base.iter().map(|(path, _)| (path.as_str(), "")).collect();
+    let two = Two::shared(&borrowed(&base), &borrowed(&second), &gone);
+    let old = two.desk().list().unwrap().conflicts.remove(0);
+    two.colleague_again("again", &borrowed(&third));
+    let (outcome, _) = two.desk().decide(vec![answer(&old, Use::Waiting, None)]).unwrap();
+    assert_eq!(outcome.renewed, [old.id.clone()]);
+    let now = two.desk().list().unwrap().conflicts.remove(0);
+    let (outcome, written) = two.desk().decide(vec![answer(&now, Use::Waiting, None)]).unwrap();
+    assert_eq!(outcome.renewed, [] as [String; 0]);
+    two.send(written);
+    assert_eq!(two.there(&base[1].0), None);
+    two.send(two.desk().undo(&now.id).unwrap().1);
+    assert_eq!(two.there(&base[1].0).as_deref(), Some("# T\n\nA3\n"));
+}
+
+// CFR-FR-HESI, CFR-FR-YCUT: this person removed an item with a link and an item below it,
+// and the colleague renamed it. All of it stays until the answer, and goes and comes
+// back together.
+#[test]
+fn an_item_of_the_plan_goes_and_comes_with_its_links_and_its_items() {
+    let plan = |name: &str, all: bool| {
+        let mut items = vec![json!({ "id": "f1", "kind": "feature", "name": "F1" })];
+        let mut edges = Vec::new();
+        if all {
+            items.push(json!({ "id": "f2", "kind": "feature", "name": name }));
+            items.push(json!({ "id": "t1", "kind": "task", "name": "T", "parentId": "f2" }));
+            edges.push(json!({ "id": "e1", "from": "f1", "to": "f2", "type": "blocks" }));
+        }
+        json!({ "version": 3, "items": items, "edges": edges }).to_string()
+    };
+    let has_all = |text: Option<String>| {
+        let text = text.unwrap();
+        (text.contains("Renamed"), text.contains("\"t1\""), text.contains("\"e1\""))
+    };
+    let (base, theirs, mine) = (plan("F2", true), plan("Renamed", true), plan("", false));
+    let two = Two::shared(&[(PLAN, &base)], &[(PLAN, &theirs)], &[(PLAN, &mine)]);
+    assert_eq!(has_all(two.there(PLAN)), (true, true, true));
+    let list = two.desk().list().unwrap().conflicts;
+    assert_eq!((list.len(), list[0].piece.kind), (1, PieceKind::Presence));
+    let (outcome, written) = two.desk().decide(vec![answer(&list[0], Use::Waiting, None)]).unwrap();
+    assert_eq!((outcome.refused.len(), outcome.renewed.len()), (0, 0));
+    two.send(written);
+    assert_eq!(has_all(two.there(PLAN)), (false, false, false));
+    two.send(two.desk().undo(&list[0].id).unwrap().1);
+    assert_eq!(has_all(two.there(PLAN)), (true, true, true));
+}
+
+// CFR-FR-QECI, CFR-FR-IFHX: a list of records is one value, and each side of it can be taken.
+#[test]
+fn a_list_of_records_can_be_taken() {
+    let of = |name: &str| {
+        format!("[[factory.components]]\nid = \"a\"\nname = \"{name}\"\npaths = [\"x\"]\n")
+    };
+    let two =
+        Two::shared(&[(SETTINGS, &of("A"))], &[(SETTINGS, &of("B"))], &[(SETTINGS, &of("C"))]);
+    let conflict = two.desk().list().unwrap().conflicts.remove(0);
+    let (outcome, written) =
+        two.desk().decide(vec![answer(&conflict, Use::Waiting, None)]).unwrap();
+    assert_eq!(outcome.refused.len(), 0);
+    two.send(written);
+    let now: toml::Table = toml::from_str(&two.there(SETTINGS).unwrap()).unwrap();
+    assert_eq!(now, toml::from_str::<toml::Table>(&of("C")).unwrap());
+}
+
+// CFR-FR-GLLW: no answer puts the edits into the text of an implemented task.
+#[test]
+fn the_edits_of_an_implemented_task_never_go_into_it() {
+    let base = task_files("Refunds", "active", "# T\n\nA\n");
+    let built = task_files("Refunds", "graduated", "# T\n\nA\n");
+    let edited = task_files("Refunds", "active", "# T\n\nMine\n");
+    let two = Two::shared(&borrowed(&base), &borrowed(&built), &borrowed(&edited));
+    let conflict = two.desk().list().unwrap().conflicts.remove(0);
+    assert_eq!(conflict.piece.kind, PieceKind::Edits);
+    let (outcome, _) = two.desk().decide(vec![answer(&conflict, Use::Waiting, None)]).unwrap();
+    assert_eq!(outcome.refused.len(), 1);
+    assert_eq!(two.here(&base[1].0).as_deref(), Some("# T\n\nA\n"));
+}
+
+// CFR-FR-CNTL: a join can commit the decision before the background thread hears of it.
+// The commit has the mark also then.
+#[test]
+fn the_commit_of_a_join_names_the_decision() {
+    let two = Two::shared(
+        &[(SETTINGS, "runs = 4\n")],
+        &[(SETTINGS, "runs = 2\n")],
+        &[(SETTINGS, "runs = 6\n")],
+    );
+    let conflict = two.desk().list().unwrap().conflicts.remove(0);
+    two.desk().decide(vec![answer(&conflict, Use::Waiting, None)]).unwrap();
+    let store = repo::open_store(&two.dir).unwrap();
+    commit_shared(&store, &Shares::default()).unwrap();
+    let message = || {
+        let head = store.head().unwrap().peel_to_commit().unwrap();
+        head.message().unwrap_or_default().to_string()
+    };
+    assert!(message().contains("Decided: "), "{}", message());
+    write_in(&two.dir, SETTINGS, "runs = 7\n");
+    commit_shared(&store, &Shares::default()).unwrap();
+    assert!(!message().contains("Decided: "));
+}
+
+// CFR-FR-HJGR: the remote changes the passage two times, and another part too. The held
+// task has one row for the passage, with the newest text.
+#[test]
+fn a_passage_that_changes_again_has_one_row() {
+    let text =
+        |a: &str, b: &str| task_files("Refunds", "active", &format!("# T\n\n{b}\n\nM\n\n{a}\n"));
+    let (base, theirs, mine) = (text("A", "B"), text("A1", "B"), text("Mine", "B"));
+    let two = Two::new(&borrowed(&base), &borrowed(&theirs), &borrowed(&mine));
+    let store = repo::open_store(&two.dir).unwrap();
+    commit_shared(&store, &Shares::default()).unwrap();
+    two.push();
+    let again = text("A2", "B, and more\nlines");
+    colleague_does(&two.bare, &two.world.dir.path().join("again"), |clone| {
+        put(clone, &borrowed(&again));
+    });
+    write_in(&two.dir, ".synthesis/notes/n1.toml", "body = \"x\"\n");
+    commit_shared(&store, &Shares::default()).unwrap();
+    two.push();
+    assert_eq!(two.values(), [(Some(json!("Mine\n")), Some(json!("A2\n")))]);
 }

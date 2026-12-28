@@ -16,7 +16,7 @@ pub const DEFAULT_ATTEMPTS: i64 = 3;
 /// PSS-FR-WQKD: the refusal of a limit outside its bounds.
 pub const ERR_ASSIST_ATTEMPTS_INVALID: &str = "assist_attempts_invalid";
 
-fn accepts(attempts: i64) -> bool {
+pub(super) fn accepts(attempts: i64) -> bool {
     (MIN_ATTEMPTS..=MAX_ATTEMPTS).contains(&attempts)
 }
 

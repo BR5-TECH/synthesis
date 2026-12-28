@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { readFileSync } from "node:fs";
+
 import { settingName } from "../../state/settingNames";
 import { EACH_KIND, PLAN, anna, conflictOf, listOf } from "../../test/conflicts";
 import {
@@ -42,6 +44,32 @@ describe("the words of each kind of conflict", () => {
     const unknown = { ...conflictOf(), piece: { kind: "hologram", key: ["x"] } } as unknown as ReturnType<typeof conflictOf>;
     expect(viewOf(unknown)).toBe("fallback");
     expect(questionOf(unknown)).not.toBe("");
+  });
+
+  /** The variants of an enum of the backend, as serde writes them. */
+  const variants = (file: string, name: string): string[] => {
+    const text = readFileSync(`src-tauri/src/synthesis_store/conflicts/${file}`, "utf8");
+    const body = new RegExp(`pub enum ${name} \\{([^}]*)\\}`).exec(text)?.[1] ?? "";
+    return [...body.matchAll(/^\s*([A-Z]\w*),/gm)].map(([, word]) => word.replace(/(?!^)[A-Z]/g, "_$&").toLowerCase());
+  };
+
+  it("CFP-FR-YKPU, CFR-FR-APGI: each kind of the backend has a case here, a view of its own, and a place", () => {
+    const cases = Object.values(EACH_KIND);
+    const pieces = variants("pieces.rs", "PieceKind");
+    expect(pieces).toContain("presence");
+    for (const kind of pieces) {
+      const shown = cases.find((c) => c.piece.kind === kind);
+      expect(shown, `no case for the piece ${kind}`).toBeDefined();
+      // A whole file is the one piece that the general view is for.
+      if (shown && kind !== "file") expect(viewOf(shown), kind).not.toBe("fallback");
+    }
+    const units = variants("tree.rs", "UnitKind");
+    expect(units).toContain("file_type");
+    for (const kind of units) {
+      const shown = cases.find((c) => c.unit.kind === kind);
+      expect(shown, `no case for the thing ${kind}`).toBeDefined();
+      if (shown) expect(placeOf(shown, itemOf(shown, PLAN)).chip, kind).not.toBe("");
+    }
   });
 
   it("CFP-FR-FNXT, CFP-FR-RXVD: a text takes the question and the answer of the agent", () => {

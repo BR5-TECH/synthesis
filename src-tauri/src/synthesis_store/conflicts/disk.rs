@@ -26,11 +26,11 @@ pub struct Disk<'a> {
     pub root: RootFs,
 }
 
-/// Whether two values are one. A file is its content, and a whole task is there or it
-/// is not.
+/// Whether two values are one. A file is its content, and a whole task is that of its
+/// files.
 pub fn same(a: Option<&Value>, b: Option<&Value>) -> bool {
     let content = |value: Option<&Value>| match value? {
-        Value::Object(entries) if entries.contains_key("dir") => Some(Value::Bool(true)),
+        Value::Object(entries) if entries.contains_key("dir") => entries.get("files").cloned(),
         value => value.get("blob").cloned(),
     };
     match (content(a), content(b)) {
@@ -54,6 +54,13 @@ impl Disk<'_> {
     pub fn blob(&self, value: &Value) -> Option<Vec<u8>> {
         let id = Oid::from_str(value.get("blob").unwrap_or(value).as_str()?).ok()?;
         Some(self.repo.find_blob(id).ok()?.content().to_vec())
+    }
+
+    /// Whether the author deleted the task of a conflict about a part of it.
+    pub fn is_gone(&self, conflict: &Conflict) -> bool {
+        let is_part =
+            conflict.unit.kind == UnitKind::Task && conflict.piece.kind != PieceKind::Presence;
+        is_part && self.task_dir(conflict).is_none()
     }
 
     /// The folder of a task now. It can have moved since the conflict was found.
@@ -111,7 +118,11 @@ impl Disk<'_> {
         let key = piece.key.first().map(String::as_str);
         match (piece.kind, key) {
             (PieceKind::Presence, None) => {
-                Some(json!({ "dir": dir.strip_prefix(self.root.path()).unwrap_or(&dir) }))
+                let id = conflict.unit.id.as_deref()?;
+                let like =
+                    super::task::Side { dir: conflict.unit.path.clone(), ..Default::default() };
+                let side = super::arrive::held_side(self, Some(&like), id).ok()??;
+                Some(super::task::task_value(self.repo, id, &side))
             }
             (PieceKind::Place, Some(FOLDER_KEY)) => {
                 Some(Value::from(folder_of(&dir.to_string_lossy().replace('\\', "/"))))

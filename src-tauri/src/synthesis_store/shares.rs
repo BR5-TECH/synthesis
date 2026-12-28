@@ -11,7 +11,7 @@
 //! moment.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use git2::{IndexEntry, ObjectType, Oid, Repository, RepositoryState, Status};
@@ -34,32 +34,54 @@ pub struct Shares {
     /// The tasks roots of the projects whose every task is shared.
     roots: BTreeSet<String>,
     all: bool,
-    /// The decisions about conflicts that the commit holds.
-    decided: BTreeSet<Mark>,
+    /// The tasks that cannot be shared now.
+    except: BTreeSet<String>,
 }
 
-/// The tasks that a decision shares, until their commit. The file of such a task differs
-/// from the branch for a moment, and it is not held (CFR-FR-SEBT).
-static SHARING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
-
-fn sharing() -> MutexGuard<'static, BTreeSet<String>> {
-    SHARING.lock().unwrap_or_else(PoisonError::into_inner)
+/// What decisions wait for, until a commit has it. The join can make that commit before
+/// the background thread hears of the decision, so it is no part of a message.
+#[derive(Default)]
+struct Pending {
+    /// The files of such a task differ from the branch for a moment, and the task is not
+    /// held (CFR-FR-SEBT).
+    tasks: BTreeSet<String>,
+    /// The lines for the message of the commit (CFR-FR-CNTL), by hidden worktree.
+    marks: BTreeSet<(PathBuf, Mark)>,
 }
 
-/// A decision shares the task with the next commit.
-pub fn begin_share(id: &str) {
-    sharing().insert(id.to_string());
+static PENDING: Mutex<Pending> =
+    Mutex::new(Pending { tasks: BTreeSet::new(), marks: BTreeSet::new() });
+
+fn pending() -> MutexGuard<'static, Pending> {
+    PENDING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn place_of(repo: &Repository) -> PathBuf {
+    repo.workdir().unwrap_or(repo.path()).to_path_buf()
+}
+
+/// A decision goes into the next commit: its task, and its mark.
+pub fn begin_share(repo: &Repository, task: Option<&str>, mark: Option<&Mark>) {
+    let mut pending = pending();
+    pending.tasks.extend(task.map(str::to_string));
+    pending.marks.extend(mark.map(|mark| (place_of(repo), mark.clone())));
+}
+
+/// The decision was not written, or the author took it back before its commit.
+pub fn forget_mark(repo: &Repository, mark: &Mark) {
+    pending().marks.remove(&(place_of(repo), mark.clone()));
 }
 
 /// Whether a decision shares the task with the next commit.
 pub fn is_sharing(id: &str) -> bool {
-    sharing().contains(id)
+    pending().tasks.contains(id)
 }
 
 impl Shares {
-    /// Name the decisions of the author in the next commit.
-    pub fn decide(&mut self, marks: Vec<Mark>) {
-        self.decided.extend(marks);
+    /// Leave these tasks out of the share.
+    pub fn without(mut self, ids: BTreeSet<String>) -> Shares {
+        self.except.extend(ids);
+        self
     }
 
     /// Whether a task is shared.
@@ -84,7 +106,10 @@ impl Shares {
     }
 
     pub fn holds(&self, id: &str, dir: &str) -> bool {
-        self.all || self.ids.contains(id) || self.roots.iter().any(|root| dir.starts_with(root))
+        !self.except.contains(id)
+            && (self.all
+                || self.ids.contains(id)
+                || self.roots.iter().any(|root| dir.starts_with(root)))
     }
 }
 
@@ -270,22 +295,37 @@ pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String>
     let tree_id = index.write_tree().map_err(text("tree"))?;
     let is_done = |id: &String| shares.all || shares.ids.contains(id);
     if tree_id == parent_tree.id() {
-        sharing().retain(|id| !is_done(id));
+        pending().tasks.retain(|id| !is_done(id));
         return Ok(Pass { outcome: CommitOutcome::Nothing, held });
     }
     let tree = repo.find_tree(tree_id).map_err(text("tree"))?;
-    let count = repo
+    let paths: Vec<PathBuf> = repo
         .diff_tree_to_tree(Some(&parent_tree), Some(&tree), None)
-        .map(|diff| diff.deltas().len())
-        .unwrap_or(0);
+        .map(|diff| {
+            let of = |delta: git2::DiffDelta<'_>| {
+                delta.new_file().path().or(delta.old_file().path()).map(Path::to_path_buf)
+            };
+            diff.deltas().filter_map(of).collect()
+        })
+        .unwrap_or_default();
+    let count = paths.len();
+    let here = place_of(repo);
+    let is_in = |mark: &Mark| paths.iter().any(|path| path.starts_with(&mark.path));
+    let marks: Vec<Mark> = pending()
+        .marks
+        .iter()
+        .filter(|(place, mark)| *place == here && is_in(mark))
+        .map(|(_, mark)| mark.clone())
+        .collect();
     let mut message = format!("synthesis: update {count} files");
-    if !shares.decided.is_empty() {
-        let lines: Vec<String> = shares.decided.iter().map(Mark::line).collect();
+    if !marks.is_empty() {
+        let lines: Vec<String> = marks.iter().map(Mark::line).collect();
         message = format!("{message}\n\n{}", lines.join("\n"));
     }
     repo.commit(Some("HEAD"), &signature, &signature, &message, &tree, &[&parent])
         .map_err(text("commit"))?;
-    sharing().retain(|id| !is_done(id));
+    pending().tasks.retain(|id| !is_done(id));
+    pending().marks.retain(|(place, mark)| *place != here || !marks.contains(mark));
     Ok(Pass { outcome: CommitOutcome::Committed, held })
 }
 

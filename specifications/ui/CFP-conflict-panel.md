@@ -35,7 +35,7 @@ The one place where the author decides about two versions of the same thing on t
 18. **CFP-FR-DNUX** Dates stand on one line in their order: the date before, both versions, and the due date of the milestone or the release that holds the item.
 19. **CFP-FR-CMQD** The place of an item shows two small trees with the parents and the nearest neighbors, one for each version, with the item marked.
 20. **CFP-FR-UDKF** Links that cannot stay together show each side as the two items and the direction, and the question asks which one comes first.
-21. **CFP-FR-PIPB** A thing that one side removed shows what the other side changed in it, and offers **Keep it** and **Remove it**.
+21. **CFP-FR-PIPB** A thing that one side removed shows what the other side changed in it and how many items of the plan are below it, and offers **Keep it** and **Remove it**.
 22. **CFP-FR-VFJH** A text shows each version as rendered text with the changed words marked against the version before. The mark is not colour alone for a screen reader. The surrounding text stands above and below it in a muted tone.
 23. **CFP-FR-HWOK** Two images stand side by side at one scale, each with its button.
 24. **CFP-FR-USVT** Edits of a task that is implemented already offer **Make a new task**, which creates a task with the edited text, and **Remove the edits**.

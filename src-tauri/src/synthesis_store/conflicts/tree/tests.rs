@@ -321,6 +321,68 @@ fn each_path_of_the_branch_has_a_rule() {
     assert_eq!(rule_of("README.md"), (UnitKind::Other, Join::Whole));
 }
 
+/// What stands below `.synthesis/` and never goes on the branch.
+const LOCAL: &[&str] = &[
+    "local.toml",
+    ".gitignore",
+    "statistics",
+    "comments",
+    "tmp",
+    "images",
+    "streams",
+    "w",
+    "workstreams",
+    "store.toml",
+    "skills",
+    "roles",
+    "proposals",
+    "proofs",
+    "playbooks",
+    "locks",
+    "cache",
+];
+
+// CFR-FR-APGI: each path below `.synthesis/` that the code names has a rule, or it is known
+// as local. A new file of the project fails here until somebody decides which one it is.
+#[test]
+fn each_path_that_the_code_names_has_a_rule_or_is_local() {
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut folders = vec![source];
+    let named = regex::Regex::new(
+        r#"\.synthesis(?:/|"\)\s*\.join\("|/?"\)\.join\(")([A-Za-z.][A-Za-z0-9_.-]*)|synthesis_dir\([a-z]+\)\.join\("([^"]+)"\)"#,
+    )
+    .unwrap();
+    let mut unknown = std::collections::BTreeSet::new();
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap().map(Result::unwrap) {
+            let (path, name) = (entry.path(), entry.file_name().to_string_lossy().to_string());
+            if path.is_dir() {
+                folders.extend((name != "tests").then_some(path));
+                continue;
+            }
+            if !name.ends_with(".rs") || name.contains("test") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let code = text.split("#[cfg(test)]").next().unwrap();
+            let lines = code.lines().filter(|line| !line.trim_start().starts_with("//"));
+            let code = lines.collect::<Vec<_>>().join("\n");
+            for found in named.captures_iter(&code) {
+                let first = found.get(1).or(found.get(2)).unwrap().as_str().to_string();
+                let has_rule =
+                    JOINS.iter().any(|(rule, ..)| rule.split('/').next() == Some(&first));
+                seen.insert(first.clone());
+                if !has_rule && !LOCAL.contains(&first.as_str()) {
+                    unknown.insert((first, name.clone()));
+                }
+            }
+        }
+    }
+    assert!(unknown.is_empty(), "no rule in JOINS, and not in LOCAL: {unknown:?}");
+    assert!(seen.contains("project.toml") && seen.contains("local.toml"), "{seen:?}");
+}
+
 // CFR-FR-ADDC: two computers took over one old task, and no common commit has it. The
 // newest version that both had is the one before.
 #[test]

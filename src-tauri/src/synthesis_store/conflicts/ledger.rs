@@ -117,7 +117,16 @@ impl Conflict {
             (Some(a), Some(b)) => a == b && self.unit.kind == unit.kind,
             _ => self.unit.path == unit.path,
         };
-        same_unit && self.piece.key == piece.key && self.piece.passage == piece.passage
+        let same_passage = match (&self.piece.passage, &piece.passage) {
+            // The text around a passage can be another one now.
+            (Some(old), Some(new)) => {
+                let at = super::text::find(&old.text, old.span, &new.text);
+                let end = |span: super::text::Span| span.start + span.len;
+                at == new.span || (at.start < end(new.span) && new.span.start < end(at))
+            }
+            (old, new) => old == new,
+        };
+        same_unit && self.piece.key == piece.key && same_passage
     }
 
     /// Whether the thing is one of the project at `offset` of the repository.

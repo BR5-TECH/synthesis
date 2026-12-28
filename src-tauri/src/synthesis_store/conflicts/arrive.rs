@@ -169,7 +169,7 @@ pub fn into_held(
     }
     let mine = held_side(disk, before.as_ref().or(theirs.as_ref()), id)?;
     let joined =
-        task::join(repo, before.as_ref(), theirs.as_ref(), mine.as_ref()).map_err(failed)?;
+        task::join(repo, id, before.as_ref(), theirs.as_ref(), mine.as_ref()).map_err(failed)?;
     let unit = task::unit(repo, id, mine.as_ref().or(theirs.as_ref()));
     let me =
         repo.signature().ok().and_then(|s| s.name().ok().map(str::to_string)).unwrap_or_default();
@@ -241,7 +241,7 @@ pub fn is_held(disk: &Disk<'_>, id: &str, dir: &str) -> bool {
 }
 
 /// The files of a task on the disk that the branch can hold.
-fn held_side(
+pub fn held_side(
     disk: &Disk<'_>,
     like: Option<&task::Side>,
     id: &str,
@@ -297,6 +297,11 @@ fn write_side(disk: &Disk<'_>, was: &task::Side, now: &task::Side) -> Result<(),
 /// Where a file that is in no commit is kept until its conflict is closed. Git
 /// removes an object that nothing names. The push sends no such reference.
 pub fn keep(repo: &Repository, value: Option<&Value>, on: bool) {
+    // A whole task has many files.
+    let files = value.and_then(|v| v.get("files")).and_then(Value::as_object);
+    for id in files.into_iter().flat_map(|files| files.values()).filter_map(Value::as_str) {
+        keep(repo, Some(&json!({ "blob": id })), on);
+    }
     let Some(id) = value.and_then(|v| v.get("blob")).and_then(Value::as_str) else { return };
     let name = format!("refs/synthesis-kept/{id}");
     let _ = match (Oid::from_str(id), on) {
@@ -315,8 +320,8 @@ pub fn let_go(repo: &Repository, conflict: &Conflict) {
 /// deleted stays: the author shares it as it is.
 pub fn give_way(disk: &Disk<'_>, conflict: &mut Conflict) -> Result<(), String> {
     let (piece, now) = disk.now(conflict);
-    conflict.shared = true;
     if conflict.piece.kind == PieceKind::Presence {
+        conflict.shared = true;
         conflict.decision =
             Some(Decided { answer: Use::InUse, text: None, at: now_rfc3339(), value: now, piece });
         return Ok(());
@@ -330,6 +335,7 @@ pub fn give_way(disk: &Disk<'_>, conflict: &mut Conflict) -> Result<(), String> 
     let mine = Version { value: mine, at: now_rfc3339(), ..conflict.in_use.clone() };
     conflict.in_use = std::mem::replace(&mut conflict.waiting, mine);
     conflict.piece = piece;
+    conflict.shared = true;
     Ok(())
 }
 
@@ -340,6 +346,10 @@ pub fn refresh(disk: &Disk<'_>, ledger: &mut Ledger, tip: Option<Line>) {
     ledger.conflicts.retain_mut(|conflict| {
         if !conflict.is_open() {
             return true;
+        }
+        // The author deleted the task, and the other version is in the branch.
+        if !conflict.shared && disk.is_gone(conflict) {
+            return false;
         }
         let (piece, now) = disk.now(conflict);
         if same(now.as_ref(), conflict.waiting.value.as_ref()) {

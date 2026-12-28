@@ -138,6 +138,14 @@ describe("ConflictPanel", () => {
     expect(text).not.toMatch(/Helga|Engineer|Designer/);
   });
 
+  it("CFP-FR-USVT, CFP-FR-PUSD: the one button for all answers leaves the edits of an implemented task to their own button", async () => {
+    const suggestion = { use: "waiting" as const, reason: "They are good." };
+    await show([{ ...EACH_KIND.edits, id: "e", suggestion }, setting("a", { suggestion })]);
+    expect(screen.getByRole("button", { name: "Make a new task" })).toHaveClass("btn--primary");
+    await userEvent.click(screen.getByRole("button", { name: "Use the answer of Gerald" }));
+    expect(decided()).toEqual([[{ id: "a", use: "waiting", text: undefined, seen: 2 }]]);
+  });
+
   it("CFP-FR-UFXZ, CFP-FR-JMXC: a renewed row and a refused answer stay open and say why", async () => {
     await show([setting("a")]);
     next = { renewed: ["a"], refused: [] };
@@ -270,7 +278,7 @@ describe("ConflictPanel", () => {
       date: (el) => expect(within(el).getByRole("img").getAttribute("aria-label")).toContain("You 28 February 2027, Anna 15 March 2027"),
       tree: (el) => expect(within(el).getByRole("list", { name: "In Card capture" })).toHaveTextContent("BetaCard captureCard formSecure challenge"),
       links: (el) => expect(el).toHaveTextContent(/Card form.*comes before.*Secure challenge/),
-      presence: (el) => expect(el).toHaveTextContent(/Anna removed it.*You wrote its text“The buyer gets a mail\.”/),
+      presence: (el) => expect(el).toHaveTextContent(/Anna removed it.*You wrote its text“The buyer gets a mail\.”With 2 items below it/),
       image: (el) => expect(within(el).getByRole("img", { name: "The picture of you" })).toBeInTheDocument(),
       other: (el) => expect(el).toHaveTextContent(/a = 1.*a = 2/),
       binary: (el) => expect(el).toHaveTextContent("A file of 1,200 bytes"),

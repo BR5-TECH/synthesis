@@ -174,7 +174,7 @@ async fn a_project_moves_to_a_host_and_back() {
     git(&own, "commit -qm New");
     let check = laptop.ask("main", "check_project_move", json!({ "project": own })).await;
     assert_eq!(check["blockers"], json!([]), "{check}");
-    assert_eq!(check["goes"], json!({ "branches": 1, "drafts": 1, "streams": 1, "runs": 0 }));
+    assert_eq!(check["goes"], json!({ "branches": 1, "tasks": 1, "streams": 1, "runs": 0 }));
 
     let head = git(&own, "rev-parse HEAD");
     // The link breaks after the first part, and the host is away until the move says so.

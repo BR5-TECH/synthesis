@@ -196,12 +196,12 @@ impl Author {
     async fn start_run(&self, name: &str) -> (String, String) {
         let stream = self.ask("create_work_stream", json!({ "name": name })).await;
         let made = self.ask("create_task", json!({ "name": name })).await;
-        let task = made["draft"]["id"].as_str().unwrap_or_else(|| panic!("{made}")).to_string();
-        let file = made["draft"]["promptPath"].as_str().unwrap_or("prompt.md").to_string();
+        let task = made["task"]["id"].as_str().unwrap_or_else(|| panic!("{made}")).to_string();
+        let file = made["task"]["promptPath"].as_str().unwrap_or("prompt.md").to_string();
         let write = json!({ "id": task, "path": file, "body": "Write the panel." });
         self.ask("save_task_file_contents", write).await;
         let start = json!({
-            "draftId": task,
+            "taskId": task,
             "streamId": stream["id"],
             "standingWork": "keep",
             "standingWorkMessage": null,
@@ -384,7 +384,7 @@ async fn a_run_goes_on_while_the_laptop_is_closed() {
     };
     let text: String = (0..60_000).map(|_| format!("{:x}{:x}\n", word(), word())).collect();
     let made = author.ask("create_task", json!({ "name": "large" })).await;
-    let task = &made["draft"];
+    let task = &made["task"];
     let file =
         json!({ "id": task["id"], "path": task["promptPath"].as_str().unwrap_or("prompt.md") });
     let mut save = file.clone();

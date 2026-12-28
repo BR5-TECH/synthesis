@@ -244,6 +244,8 @@
 .graduation__marker { color: var(--fg-3); }
 .graduation__name { font-weight: 600; font-size: var(--fs-ui-sm); }
 .graduation__tag { font-size: var(--fs-ui-xs); }
+/* The state is short and is what the author looks for, so the stream gives way. */
+.graduation__row-meta > .graduation__tag { flex: none; }
 /* GRU-FR-58 / DRP-FR-17: why a row whose name says nothing about the text is in
    the list. */
 .graduation__matched { color: var(--fg-3); font-size: var(--fs-ui-xs); }

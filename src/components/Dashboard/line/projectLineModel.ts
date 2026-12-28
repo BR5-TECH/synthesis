@@ -159,7 +159,13 @@ export interface ProjectLineInput {
   gaps: HldGaps | null;
   coverage: readonly TaskCoverage[] | null;
   component: string | null;
+  /** PRL-FR-NWRC: the names of the change requests with no task, by draft id. */
+  requestNames?: ReadonlyMap<string, string>;
 }
+
+/** PRL-FR-NWRC: the change requests whose names the line needs. */
+export const unnamedRequests = (state: FactoryState | null): string[] =>
+  (state?.unpublished ?? []).filter((u) => u.itemId === null).map((u) => u.draftId);
 
 /** PRL-FR-FZXI to PRL-FR-DSEZ: the whole line. */
 export function projectLine(input: ProjectLineInput): ProjectLineModel {
@@ -211,7 +217,7 @@ export function projectLine(input: ProjectLineInput): ProjectLineModel {
             (u, n): TaskMark => ({
               id: u.draftId,
               itemId: null,
-              name: `Change request ${n + 1} with no task`,
+              name: input.requestNames?.get(u.draftId) ?? `Change request ${n + 1}`,
               kind: "you",
               next: "approve it",
             }),

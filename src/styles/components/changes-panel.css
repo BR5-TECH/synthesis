@@ -11,6 +11,14 @@
   font-size: var(--fs-ui-xs);
   font-variant-numeric: tabular-nums;
 }
+/* At the default width of the panel, the name of a nested file is what the row
+   must show, so its type chip and the reserved space of the counts give way. */
+.changes-tree { container-type: inline-size; }
+@container (max-width: 320px) {
+  .changes-tree .tree-row { gap: var(--sp-1); }
+  .changes-tree .chip-type { display: none; }
+  .changes-tree .change-row__stat { min-width: 0; gap: var(--sp-1); }
+}
 .change-row__added   { color: var(--diff-add-fg); }
 .change-row__removed { color: var(--diff-del-fg); }
 .change-row__binary  { color: var(--fg-3); font-style: italic; }
@@ -145,6 +153,8 @@
 .changes-actions {
   flex: none;
   display: flex;
+  /* A long action goes to a second line before it passes the panel's edge. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
@@ -193,6 +203,7 @@
    renders no button, had nothing pushing and the split slid to the leading
    edge. */
 .changes-actions .split-action { margin-inline-start: auto; }
+.changes-actions .split-action__control > .btn:first-child { min-width: 72px; }
 /* CHG-FR-60: the preparation waits on somebody else's in-flight save, which is
    otherwise indistinguishable from nothing happening. The button widens to say
    so rather than swapping the icon out, so the control does not appear to

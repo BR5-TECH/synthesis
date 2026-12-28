@@ -222,7 +222,7 @@ fn wrote_passage(
         let Some(author) = super::arrive::version_at(repo, commit.id(), None) else { continue };
         let brought = |line: &&String| count(&is, line) > count(&was, line);
         if !author.you {
-            if open.iter().any(|line| brought(line)) {
+            if open.iter().any(&brought) {
                 return Some(author);
             }
             other = other.or(Some(author));

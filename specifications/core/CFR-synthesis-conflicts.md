@@ -23,7 +23,7 @@ Joins the `synthesis` branch of several computers, and keeps each question that 
 9. **CFR-FR-REXU** Where the joined plan is not valid (per `FGV-flow-graph-validation.md` FGV-FR-02), the join takes back changes of this computer until it is valid: first edges, then parents, then items. Each change that it takes back is a conflict. A plan that stays invalid takes CFR-FR-LTQC.
 10. **CFR-FR-GHSF** A relation that both sides drew is in the joined plan one time.
 11. **CFR-FR-DIPG** The pieces of a task are its folder, each key of its record, each passage of its text, each image, and its presence. A task that both sides moved is one task.
-12. **CFR-FR-GLYD** The passages of a text come from a comparison of lines with the version before. Passages that do not touch each other join. Passages that touch are one conflict with both texts.
+12. **CFR-FR-GLYD** The passages of a text come from a comparison of lines with the version before. Passages that do not overlap join. Passages that overlap, and two insertions at one place, are one conflict with both texts.
 13. **CFR-FR-KNXU** A long text inside a record or a plan item joins by CFR-FR-GLYD. Where that gives a conflict, the whole text of the field is one conflict.
 14. **CFR-FR-IFHX** The pieces of `project.toml`, `library.toml`, an agent, a note, and the record of a task are its keys, with the path of tables. A key that no build knows joins as each other key. The joined file keeps the layout and the keys of the remote file.
 15. **CFR-FR-GKRP** The later value of a save time stays. The key `updatedAt` or `updated_at` is never a conflict.

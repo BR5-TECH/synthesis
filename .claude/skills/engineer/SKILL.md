@@ -117,6 +117,10 @@ Its value is orthogonal to the Vitest suite, and the prompt should say so: the u
 
 When the agents return, apply the must-fix findings yourself, re-run the narrow checks for what the fixes touched, then the full checks once and update the results file. Weigh UI findings the same as the others, but discount any the agent itself flags as possibly caused by a gap in the harness mock — those are harness problems, not feature problems. Cap this at **2 remediation loops** — if real findings still stand after the second pass, stop and surface them to the user; the spec or the implementation is fighting back and the user should weigh in.
 
+## Step 4 — The user documentation
+
+When the change alters what a user sees or does — a screen, a label, a setting, a shortcut, an install step, a limit, a message — invoke the `documentarian` skill after the review fixes. The pages in `website/` are part of the change and go in the same pull request. A change with no effect for the user needs no page: say so in one clause of the final message.
+
 ## Final message
 
 Close with a short summary:
@@ -124,5 +128,6 @@ Close with a short summary:
 - Specs implemented and mode, and whether the handoff came from the user or from `analyst` in this session.
 - The checks that passed (test/build/typecheck or cargo).
 - Review findings by severity and the fixes applied (and how many remediation loops it took). If the UI was verified in the browser, say which user-visible FRs were confirmed working there; if nothing rendered changed and you skipped that verification, say so in one clause.
+- The pages of the user documentation that changed, or that none needed a change.
 - Any spec amended mid-implementation, which requirement changed, and why.
 - Anything surfaced to the user — a spec contradiction, a blocker, or a deliberate deviation.

@@ -44,6 +44,7 @@ Then find what each change does:
 
 - **Intent changes.** `.synthesis/drafts/<category>/<id>/files/*.md` on the `synthesis` branch hold the intent of each feature. Read one with `git show origin/synthesis:<path>`. A commit `change: implement "<name>"` (or `draft: graduate "<name>"` from an older build) shows that the feature went through implementation. A change with an empty intent has no implementation.
 - **Specifications.** A changed or new file in `specifications/` helps you to find how the behavior changed. Use it only as a source. Do not refer to it in the PR.
+- **The user documentation.** When the branch changes what a user sees or does and no file in `website/` changed, the documentation is probably out of date. Run the `documentarian` skill before you create the PR. A PR that changes only pages says so in one bullet.
 - **Commits without a change.** Commit subjects such as "fix linker" or "Rig update" are often short. Read `git show --stat <sha>` to find the real change.
 
 Read only enough to describe each change correctly. Do not read each changed file.

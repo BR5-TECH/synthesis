@@ -423,11 +423,42 @@ jobs:
       - name: Check specification consistency
         run: python3 tools/spec-check/spec_check.py
 
+  # Verifies website/** — the pages, the links, and the settings of the
+  # documentation site (CIP-FR-DCSL). The site is a project of its own, so its
+  # install and its cache use its own lock file.
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: website/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check the pages
+        run: pnpm check
+
+      - name: Build the site and check the links
+        run: pnpm build
+
   # The single required check. Adding a lane means defining its job and adding
   # its id to `needs` — the condition below is generic over every dependency,
   # so it needs no edit and branch protection needs no change.
   gate:
-    needs: [ui, ui-tests, backend, mock, server, host, specs]
+    needs: [ui, ui-tests, backend, mock, server, host, specs, docs]
     # Without always(), a failing lane would skip this job, and a skipped
     # required check blocks a pull request as pending rather than failing it.
     if: always()

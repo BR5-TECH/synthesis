@@ -281,6 +281,17 @@ tasks:
       - python3 -m unittest discover -s tools/spec-check
       - python3 tools/spec-check/spec_check.py
 
+  docs:
+    desc: 'Check the pages of the documentation site and build it, from website/.'
+    dir: '{{.ROOT_DIR}}/website'
+    preconditions:
+      - sh: test -d node_modules
+        msg: 'task docs: the dependencies of the site are missing. Run "pnpm install" in website/. Nothing was checked.'
+    cmds:
+      # The commands of the docs lane (TSK-FR-WDSX, CIP-FR-DCSL).
+      - pnpm check
+      - pnpm build
+
   tests:
     desc: Run every verification lane the pull-request pipeline runs, in the pipeline's order.
     dir: '{{.ROOT_DIR}}'
@@ -295,6 +306,8 @@ tasks:
       # The specification lane. It is reached through specs and its command is
       # not restated here, on the same terms as the backend lane (TSK-FR-25).
       - task: specs
+      # The documentation lane, reached through docs (TSK-FR-25).
+      - task: docs
       # The frontend lanes, from the repository root. `pnpm test` runs here in
       # one command the suite that the three CI areas run (CIP-FR-VRPM,
       # CIP-FR-07).

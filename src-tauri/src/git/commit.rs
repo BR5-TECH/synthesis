@@ -419,11 +419,6 @@ fn commit_in_member(
             .add(&gitlink_entry(spec, *commit))
             .map_err(|e| format!("failed to stage {spec}: {e}"))?;
     }
-    index.write().map_err(|e| format!("failed to write the index: {e}"))?;
-
-    // The tree is HEAD's, updated at the named paths only.
-    let base = base_tree_or_empty(repo)?;
-    let mut update = git2::build::TreeUpdateBuilder::new();
     let mut touched: Vec<String> = changed.to_vec();
     touched.extend(
         previous_of
@@ -436,7 +431,51 @@ fn commit_in_member(
     touched.extend(pointers.iter().map(|(spec, _)| spec.clone()));
     touched.sort();
     touched.dedup();
-    for spec in &touched {
+    let staged_before = staged(repo, &touched)?;
+    index.write().map_err(|e| format!("failed to write the index: {e}"))?;
+    let oid = commit_index(repo, &index, &touched, message).inspect_err(|_| {
+        // GTC-FR-PNWE: no commit, so nothing stays staged for it.
+        unstage(&mut index, &staged_before);
+    })?;
+    let committed_paths = touched.iter().filter_map(|spec| member.to_project(spec)).collect();
+    Ok(RepositoryCommit {
+        repository: member.path.clone(),
+        commit_id: oid.to_string(),
+        committed_paths,
+    })
+}
+
+/// The entries that the index on the disk holds for `paths`.
+fn staged(
+    repo: &git2::Repository,
+    paths: &[String],
+) -> Result<Vec<(String, Option<git2::IndexEntry>)>, String> {
+    let path = repo.path().join("index");
+    let index = git2::Index::open(&path).map_err(|e| format!("failed to open the index: {e}"))?;
+    Ok(paths.iter().map(|spec| (spec.clone(), index.get_path(Path::new(spec), 0))).collect())
+}
+
+fn unstage(index: &mut git2::Index, before: &[(String, Option<git2::IndexEntry>)]) {
+    for (spec, entry) in before {
+        let _ = match entry {
+            Some(entry) => index.add(entry),
+            None => index.remove_path(Path::new(spec)),
+        };
+    }
+    let _ = index.write();
+}
+
+/// One commit on `HEAD` whose tree is the one of `HEAD`, updated at the named
+/// paths only.
+fn commit_index(
+    repo: &git2::Repository,
+    index: &git2::Index,
+    touched: &[String],
+    message: &str,
+) -> Result<git2::Oid, String> {
+    let base = base_tree_or_empty(repo)?;
+    let mut update = git2::build::TreeUpdateBuilder::new();
+    for spec in touched {
         match index.get_path(Path::new(spec), 0) {
             Some(entry) => {
                 update.upsert(spec.as_str(), entry.id, tree_mode(entry.mode));
@@ -466,15 +505,8 @@ fn commit_in_member(
         None => Vec::new(),
     };
     let parent_refs: Vec<&git2::Commit> = parents.iter().collect();
-    let oid = repo
-        .commit(Some("HEAD"), &signature, &signature, message, &tree, &parent_refs)
-        .map_err(|e| format!("failed to create the commit: {e}"))?;
-    let committed_paths = touched.iter().filter_map(|spec| member.to_project(spec)).collect();
-    Ok(RepositoryCommit {
-        repository: member.path.clone(),
-        commit_id: oid.to_string(),
-        committed_paths,
-    })
+    repo.commit(Some("HEAD"), &signature, &signature, message, &tree, &parent_refs)
+        .map_err(|e| format!("failed to create the commit: {e}"))
 }
 
 /// The index entry of a submodule pointer at `spec`.

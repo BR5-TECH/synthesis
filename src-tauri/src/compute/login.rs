@@ -175,7 +175,7 @@ async fn with_approval(
         Err(_) => Err(ComputeError::new(
             ERR_SSH_APPROVAL,
             format!(
-                "{host} asks you to approve the connection in the browser. Test this SSH host in Global settings, in the Compute section, and approve it there. Or change the rule for Tailscale SSH in your tailnet from \"check\" to \"accept\"."
+                "{host} asks you to approve the connection in the browser. Test this SSH host in Settings → Machines → Compute, and approve it there. Or change the rule for Tailscale SSH in your tailnet from \"check\" to \"accept\"."
             ),
         )),
     }

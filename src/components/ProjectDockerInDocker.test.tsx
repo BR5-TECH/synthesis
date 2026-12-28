@@ -75,7 +75,7 @@ afterEach(cleanup);
 
 const checkbox = () => screen.findByRole("checkbox", { name: "Docker-in-Docker" });
 
-describe("Project settings → Docker → Docker-in-Docker (SET-FR-NXDV, SET-FR-JMHE, SET-FR-PQLA)", () => {
+describe("Settings → Machines → Docker → Docker-in-Docker (SET-FR-NXDV, SET-FR-JMHE, SET-FR-PQLA)", () => {
   it("SET-FR-PMHB: under Microsandbox with the checkbox off, no selector shows, and the checkbox stays editable", async () => {
     isolationMode = "microsandbox";
     render(<ProjectDockerInDocker />);

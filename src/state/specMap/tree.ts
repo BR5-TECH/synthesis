@@ -202,8 +202,3 @@ export function isWithin(
   if (depth === undefined) return false;
   return ancestorAtDepth(tree, ref, depth) === ancestorId;
 }
-
-/** A deep copy of an index, so a served index never shares state with its source. */
-export function cloneIndex(index: SpecificationIndex): SpecificationIndex {
-  return JSON.parse(JSON.stringify(index)) as SpecificationIndex;
-}

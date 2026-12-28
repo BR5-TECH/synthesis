@@ -56,10 +56,10 @@ export function devcontainerBuildRefusalMessage(error: unknown): string {
   const raw = String(error instanceof Error ? error.message : (error ?? ""));
   if (raw.includes("build_in_flight")) return "A build of this dev container already runs.";
   if (raw.includes("devcontainer_cli_missing")) {
-    return "The dev container CLI is not verified. Verify it in Global settings, in the Docker section.";
+    return "The dev container CLI is not verified. Verify it in Settings → Machines → Docker.";
   }
   if (raw.includes("docker_cli_required")) {
-    return "No Docker CLI was found. The dev container CLI needs one. Set it in Global settings, in the Docker section.";
+    return "No Docker CLI was found. The dev container CLI needs one. Set it in Settings → Machines → Docker.";
   }
   if (raw.includes("devcontainer_config_missing")) return "Select a devcontainer.json first.";
   return raw || "The build could not start.";
@@ -328,7 +328,7 @@ export function ProjectDevcontainer({ state, onState }: ProjectDevcontainerProps
   const buildDisabledReason = !selected
     ? "Select a devcontainer.json to build it."
     : !cliVerified
-      ? "Verify the dev container CLI in Global settings first."
+      ? "Verify the dev container CLI in Settings → Machines → Docker first."
       : null;
 
   return (
@@ -355,7 +355,7 @@ export function ProjectDevcontainer({ state, onState }: ProjectDevcontainerProps
           </span>
         )}
         <button type="button" className="docker-backend__link" onClick={openGlobalDocker}>
-          Global settings → Docker
+          Settings → Machines → Docker
         </button>
       </div>
 

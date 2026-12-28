@@ -61,3 +61,4 @@ export * from "./compute";
 export * from "./environments";
 export * from "./moves";
 export * from "./cloudHosts";
+export * from "./entityHistory";

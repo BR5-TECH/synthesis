@@ -931,20 +931,22 @@ export function Changes({
             no flattened form in which changed files sit at the top level — and
             CHG-FR-16 hides a group entirely when nothing inside it is
             currently visible. */}
-        <ChangeTreeBody
-          models={groupModels}
-          multi={multi}
-          ctx={{
-            collapsed,
-            selectedKey,
-            showChecks,
-            checked,
-            impliedPointers,
-            onCheck,
-            onToggle: toggleFolder,
-            onOpen: openDiff,
-          }}
-        />
+        <div className="changes-tree">
+          <ChangeTreeBody
+            models={groupModels}
+            multi={multi}
+            ctx={{
+              collapsed,
+              selectedKey,
+              showChecks,
+              checked,
+              impliedPointers,
+              onCheck,
+              onToggle: toggleFolder,
+              onOpen: openDiff,
+            }}
+          />
+        </div>
       </div>
 
       <ChangesNotes

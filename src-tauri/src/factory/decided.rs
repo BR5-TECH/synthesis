@@ -49,6 +49,31 @@ pub struct Author<'a, R: Runtime> {
     pub place: Place,
 }
 
+/// GRD-FR-MXTR: send back the item that the run `run_id` belongs to, and answer
+/// the new run id. `None` for a run of no item. A refusal starts with its code.
+pub fn send_back_run_of_item<R: Runtime>(
+    app: &AppHandle<R>,
+    effects: &dyn FactoryEffects<R>,
+    run_id: &str,
+    instruction: &str,
+) -> Option<Result<String, String>> {
+    let home = super::orchestrator::store::home(app).ok()?;
+    let store = match super::orchestrator::store::load(&home) {
+        Ok(store) => store,
+        Err(error) => return Some(Err(refusal_text(error))),
+    };
+    let item_id = store.item_of_run(run_id)?;
+    let author = Author { app, buffer: &crate::logging::BUFFER, effects, place: Place::default() };
+    Some(author.send_back(item_id, instruction).map_err(refusal_text))
+}
+
+fn refusal_text(error: FactoryError) -> String {
+    match error.message.starts_with(&error.code) {
+        true => error.message,
+        false => format!("{}: {}", error.code, error.message),
+    }
+}
+
 /// The accepted text of a focus or of an instruction, as a part of the words.
 fn quoted(text: &str) -> String {
     one_line(text, MAX_ANSWER_CHARS)

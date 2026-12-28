@@ -53,7 +53,7 @@ export const VISUALIZATION_MODES: ReadonlyArray<{
   {
     value: "final",
     label: "Final",
-    hint: "The new revision alone, with no change marking.",
+    hint: "The whole new revision, with what changed marked in place.",
   },
 ];
 

@@ -104,6 +104,11 @@ export interface FlowPlanBinding {
   layouts?: FlowLayoutStore;
   /** DBR-FR-AGIN .. DBR-FR-PMGS: what the open plan proposals show on the board. */
   proposal?: FlowProposalView;
+  /**
+   * HVW-FR-LBQI: the references that the shown version of the plan holds. With
+   * it, a reference outside the set does not resolve.
+   */
+  heldReferences?: ReadonlySet<string>;
   /** MDL-FR-XJBV / MDL-FR-XWGP: each edit, in the order the author made it. */
   onEdit: (change: FlowPlanChange) => Promise<FlowPlanAnswer>;
   /** MDL-FR-XQGD: a removal, which the host asks about and applies. */

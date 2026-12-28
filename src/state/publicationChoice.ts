@@ -75,7 +75,7 @@ const PUBLICATION_ERROR_TEXT: Record<string, string> = {
   issue_type_unavailable: "GitHub does not offer the selected issue Type.",
   milestone_unavailable: "The selected milestone is not open any more.",
   invalid_publication_choice:
-    "That combination of parent, Type, and milestone is not allowed by Project settings.",
+    "That combination of parent, Type, and milestone is not allowed by Settings → GitHub and delivery → GitHub Project settings.",
   sub_issue_link_failed:
     "The issue was created, but GitHub did not link it to its parent. Use Retry, then choose Update existing issue.",
   parent_issues_unreadable: "The open issues of this repository could not be read.",

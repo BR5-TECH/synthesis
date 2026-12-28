@@ -8,7 +8,7 @@ The two lenses of the Map tab (`SMP-specification-map.md`) show two sides of one
 
 ## Functional requirements
 1. **SDL-FR-TWOV** A delivery item's **spec links** are the spec nodes of the loaded specification index whose file is one of the item's references, or is covered by one of its footprint entries on the terms of `../core/FOA-flow-overlap-analysis.md` FOA-FR-XRBA.
-2. **SDL-FR-OCPB** A spec node's file is compared as a project-relative path: `specifications/<path>` in the demo index and `<path>` in the `openspec` index (per `SMI-specification-map-inspector.md` SMI-FR-CEVL). A reference is compared as the path of its artifact id.
+2. **SDL-FR-OCPB** A spec node's file is compared as a project-relative path: `<path>` in the `openspec` index and `specifications/<path>` in an index with no source (per `SMI-specification-map-inspector.md` SMI-FR-CEVL). A reference is compared as the path of its artifact id.
 3. **SDL-FR-QUUA** A container item's spec links are its own spec links and those of every item under it.
 4. **SDL-FR-KNOP** The selected-item panel of a delivery item (per `FLO-flow.md` FLO-FR-38), and the properties column of its issue view (per `MIV-map-issue-view.md` MIV-FR-VHDP), show a **Specs** list. Each row is one linked spec node with its code badge, its label, and its completeness dot (per `SMN-specification-map-nodes.md` SMN-FR-CMLN). The list is absent where the item has no spec link.
 5. **SDL-FR-BVNS** Activating a row of the **Specs** list switches the Map tab to the Specifications lens, selects that spec node, shows the last level, and centres the node on the terms of `SMI-specification-map-inspector.md` SMI-FR-PRSL.

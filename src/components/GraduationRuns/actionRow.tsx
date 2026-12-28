@@ -2,7 +2,7 @@
  * The selected run's action row
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-XQVG,
  * GRU-FR-DVWY, GRU-FR-WDWB, GRU-FR-KQPE, GRU-FR-ZMHB, GRU-FR-PVXD,
- * GRU-FR-CLFA).
+ * GRU-FR-CLFA, GRU-FR-WPZN).
  *
  * The row also holds **Follow-up task** and **Open terminal** of a run at rest
  * (GRU-FR-FITU).
@@ -20,6 +20,8 @@ import {
   canRestart,
   changeRunPhase,
   continueRefusalMessage,
+  discardStatement,
+  graduationErrorMessage,
   isChangeRun,
   isResume,
   isTerminalRun,
@@ -29,6 +31,7 @@ import {
   runsRemovedByDiscard,
   runTitle,
 } from "../../state/graduation";
+import { refusalWords } from "../Factory/tabs/btdModel";
 import type { RunAction } from "../../state/graduation/runState";
 import {
   isWorkDone,
@@ -39,6 +42,7 @@ import {
 } from "../../types";
 import { OpenSpecFailureNotice } from "../OpenSpecFailureNotice";
 import { RunPlaceActions, type RunPlaceHandlers } from "./placeActions";
+import { SendBackForm } from "../Factory/tabs/SendBackForm";
 import { RestartRegionControl } from "./restart";
 import { openOpenSpecChange } from "../../state/openspec/changeRoutes";
 
@@ -115,15 +119,35 @@ export function RunActionRow({
 }: RunActionRowProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const refusalRef = useRef<HTMLDivElement & HTMLParagraphElement>(null);
-  // GRU-FR-CLFA: the act that waits for the author's confirmation, where it
-  // would remove runs queued behind this one.
+  // GRU-FR-CLFA: the act that waits for the author's confirmation.
   const [confirming, setConfirming] = useState<"discard" | "revert" | null>(null);
+  // GRU-FR-WPZN: the question of Send back is open.
+  const [sendingBack, setSendingBack] = useState(false);
+  const [cancelledSendBack, setCancelledSendBack] = useState(0);
+  useEffect(() => {
+    if (cancelledSendBack === 0) return;
+    rowRef.current?.querySelector<HTMLElement>('[data-action="send-back"]')?.focus();
+  }, [cancelledSendBack]);
+  // GRU-FR-NHQE: the focus goes to the answer that changes nothing.
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirming) cancelRef.current?.focus();
+  }, [confirming]);
+  const confirmingRef = useRef(confirming);
+  confirmingRef.current = confirming;
+  const cancelConfirm = () => {
+    const action = confirmingRef.current;
+    setConfirming(null);
+    rowRef.current?.querySelector<HTMLElement>(`[data-action="${action}"]`)?.focus();
+  };
   const removed = runsRemovedByDiscard(queue, run);
   // A revert of a run that has ended ends nothing, so it removes nothing.
   const removedByRevert = isTerminalRun(run.state) ? [] : removed;
   useEffect(() => {
     setConfirming(null);
   }, [run.id, run.state]);
+  // A run goes to `waiting` by itself, and the text of the author must stay.
+  useEffect(() => setSendingBack(false), [run.id]);
 
   // GRU-FR-ZMHB / GRU-FR-PVXD: the row's controls were disabled while the act
   // ran, which drops focus to the page body. Once it settles, focus comes back
@@ -164,6 +188,8 @@ export function RunActionRow({
   // The first control that ends the run or starts it again.
   const found = actions.findIndex((a) => a === "revert" || a === "restart" || a === "discard");
   const endings = found < 0 ? actions.length : found;
+
+  const asksWhatIsWrong = sendingBack && actions.includes("send-back");
 
   const control = (action: RunAction) => {
     switch (action) {
@@ -258,6 +284,20 @@ export function RunActionRow({
             Refresh pull request
           </button>
         );
+      case "send-back":
+        // GRU-FR-WPZN: the text comes first, and then a new run corrects the work.
+        return (
+          <button
+            key={action}
+            type="button"
+            className="btn btn--sm btn--default"
+            data-action={action}
+            disabled={busy}
+            onClick={() => setSendingBack(true)}
+          >
+            Send back
+          </button>
+        );
       case "stop-assistance":
         // GRU-FR-KTBD: a current attempt ends with it.
         return (
@@ -326,15 +366,7 @@ export function RunActionRow({
             className="btn btn--sm btn--danger"
             data-action={action}
             disabled={busy}
-            onClick={() =>
-              removed.length > 0
-                ? setConfirming("discard")
-                : act(
-                    "Discarded the run.",
-                    () => api.discardGraduationRun(run.id),
-                    from(action),
-                  )
-            }
+            onClick={() => setConfirming("discard")}
           >
             Discard run
           </button>
@@ -365,47 +397,81 @@ export function RunActionRow({
 
   return (
     <>
-      <div className="graduation__actions" ref={rowRef}>
-        {actions.slice(0, endings).map(control)}
-        {/* GRU-FR-FITU: after the pull request controls. */}
-        {places && offersPlaceActions(run) && (
-          <RunPlaceActions key={run.id} run={run} places={places} />
-        )}
-        {actions.slice(endings).map(control)}
-        {/* GRU-FR-LTWN: a completed propose run opens the change it wrote, on
-            its stream, and an apply run or a rework run opens its change in
-            every state. It only navigates, so it stays enabled. GRU-FR-IKEQ:
-            a rework run opens it with its request thread selected, and a run
-            at rest on a plan rest with its plan thread (GRU-FR-TCSM). */}
-        {run.openspec &&
-          (isWorkDone(run) || isChangeRun(run)) &&
-          run.streamId && (
-          <button
-            type="button"
-            className="btn btn--sm btn--default"
-            data-action="open-change"
-            onClick={() =>
-              openOpenSpecChange(
-                { kind: "stream", streamId: run.streamId },
-                run.openspec!.change,
-                {
-                  streamName: run.streamName || undefined,
-                  ...(changeRunPhase(run) === "rework"
-                    ? { thread: run.openspec!.threadId ?? null }
-                    : // GRU-FR-TCSM / GRU-FR-TVDF: a plan rest opens it with
-                      // the plan thread selected (OCW-FR-QSZP).
-                      planThreadOf(run)
-                      ? { thread: planThreadOf(run) }
-                      : {}),
-                },
-              )
-            }
-          >
-            Open OpenSpec change
-          </button>
-        )}
-      </div>
-      {/* GRU-FR-CLFA: the runs the act removes are named before it is invoked,
+      {/* GRU-FR-WPZN: the question takes the place of the row, so its buttons
+          stay in view in a low panel. */}
+      {!asksWhatIsWrong && (
+        <div className="graduation__actions" ref={rowRef}>
+          {actions.slice(0, endings).map(control)}
+          {/* GRU-FR-FITU: after the pull request controls. */}
+          {places && offersPlaceActions(run) && (
+            <RunPlaceActions key={run.id} run={run} places={places} />
+          )}
+          {actions.slice(endings).map(control)}
+          {/* GRU-FR-LTWN: a completed propose run opens the change it wrote, on
+              its stream, and an apply run or a rework run opens its change in
+              every state. It only navigates, so it stays enabled. GRU-FR-IKEQ:
+              a rework run opens it with its request thread selected, and a run
+              at rest on a plan rest with its plan thread (GRU-FR-TCSM). */}
+          {run.openspec &&
+            (isWorkDone(run) || isChangeRun(run)) &&
+            run.streamId && (
+            <button
+              type="button"
+              className="btn btn--sm btn--default"
+              data-action="open-change"
+              onClick={() =>
+                openOpenSpecChange(
+                  { kind: "stream", streamId: run.streamId },
+                  run.openspec!.change,
+                  {
+                    streamName: run.streamName || undefined,
+                    ...(changeRunPhase(run) === "rework"
+                      ? { thread: run.openspec!.threadId ?? null }
+                      : // GRU-FR-TCSM / GRU-FR-TVDF: a plan rest opens it with
+                        // the plan thread selected (OCW-FR-QSZP).
+                        planThreadOf(run)
+                        ? { thread: planThreadOf(run) }
+                        : {}),
+                  },
+                )
+              }
+            >
+              Open OpenSpec change
+            </button>
+          )}
+        </div>
+      )}
+      {asksWhatIsWrong && (
+        <SendBackForm
+          busy={busy}
+          rows={2}
+          line="The branch and its pull request stay. A new run corrects the work on the same branch with this text."
+          onSend={async (instruction) => {
+            let created: GraduationRun | null = null;
+            const started = await act(
+              "Sent the work back.",
+              async () => {
+                created = await api.sendBackGraduationRun(run.id, instruction);
+              },
+              from("send-back"),
+              undefined,
+              (raw) => {
+                const words = graduationErrorMessage(raw);
+                // GRU-FR-YRSQ: a run of the Factory is refused with the state of its item.
+                return words === raw ? refusalWords(raw) : words;
+              },
+            );
+            if (started) setSendingBack(false);
+            if (created) onRestarted(created);
+            return started;
+          }}
+          onCancel={() => {
+            setSendingBack(false);
+            setCancelledSendBack((n) => n + 1);
+          }}
+        />
+      )}
+      {/* GRU-FR-CLFA, GRU-FR-NHQE: the runs the act removes are named before it is invoked,
           and their drafts are said to return to the active drafts. */}
       {confirming && (
         <div
@@ -416,15 +482,17 @@ export function RunActionRow({
         >
           <p className="graduation-restart__ask">
             {confirming === "discard"
-              ? `Discard “${runTitle(run)}”? `
-              : `Revert “${runTitle(run)}” and end it? `}
-            {removalStatement(confirming === "discard" ? removed : removedByRevert)}
+              ? `Discard “${runTitle(run)}”? ${discardStatement(run)}`
+              : `Revert “${runTitle(run)}” and end it?`}
+            {(confirming === "discard" ? removed : removedByRevert).length > 0 &&
+              ` ${removalStatement(confirming === "discard" ? removed : removedByRevert)}`}
           </p>
           <div className="graduation-restart__actions">
             <button
               type="button"
               className="btn btn--sm btn--ghost"
-              onClick={() => setConfirming(null)}
+              ref={cancelRef}
+              onClick={cancelConfirm}
               disabled={busy}
             >
               Cancel

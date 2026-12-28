@@ -1,6 +1,6 @@
 /**
  * The application's own one-field text dialog (`GHA-github-authentication.md`
- * GHA-FR-12, `GLS-global-settings.md` GLS-FR-FAEZ).
+ * GHA-FR-12).
  *
  * It takes the place of the browser's own prompt, which the macOS webview does
  * not show: there `window.prompt` returns nothing at once, so an action built

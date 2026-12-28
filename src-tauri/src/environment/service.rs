@@ -255,6 +255,44 @@ fn runs(home: &Path) -> bool {
     std::os::unix::net::UnixStream::connect(home.join("service.sock")).is_ok()
 }
 
+/// Whether a run or a terminal that is not persistent works on the host.
+fn works(status: &serde_json::Value) -> bool {
+    status["turns"].as_array().is_some_and(|turns| !turns.is_empty())
+}
+
+fn wait_for_end(home: &Path) -> Result<(), String> {
+    let started = std::time::Instant::now();
+    while runs(home) {
+        if started.elapsed() > START_LIMIT {
+            return Err("The older service did not end.".to_string());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok(())
+}
+
+/// RNV-FR-UNST: end the service, and take its start with the computer and its
+/// programs away. The data of the author stays.
+fn uninstall(home: &Home, now: bool) -> Result<String, String> {
+    let path = home.path();
+    if runs(path) {
+        // This ends each project, so a run that waits and a persistent terminal count too.
+        let status = ask(path, "environment_status", json!({}))?;
+        if status["work"].as_array().is_some_and(|work| !work.is_empty()) && !now {
+            return Err("A run or a terminal works on this host. Try again when it ends, or run `synthesis-host uninstall now`, which ends it.".to_string());
+        }
+        ask(path, "stop_environment", json!({}))?;
+        wait_for_end(path)?;
+    }
+    autostart::follow(home, false);
+    crate::fs::remove_programs(&path.join("bin"))
+        .map_err(|error| format!("The programs were not removed. {error}"))?;
+    Ok(format!(
+        "The service is removed. {} still holds its settings, its run history, and its working copies. Delete this folder when you need none of them.",
+        path.display()
+    ))
+}
+
 /// RNV-FR-INST: put the files beside this program where a laptop puts them, and
 /// start the service of this build. An older one ends first. Its projects stay
 /// open, and its runs continue.
@@ -268,18 +306,11 @@ fn install(home: &Path, now: bool) -> Result<String, String> {
         if status["host"]["build"] == json!(super::build::BUILD_ID) {
             return Ok("The service of this build runs already.".to_string());
         }
-        let turns = status["turns"].as_array().is_some_and(|turns| !turns.is_empty());
-        if turns && !now {
+        if works(&status) && !now {
             return Err("A run or a terminal works on this host. Try again when it ends, or run `synthesis-host install now`. That ends the terminal, and the run then continues by itself.".to_string());
         }
         ask(home, "stop_environment", json!({ "keepProjects": true }))?;
-        let started = std::time::Instant::now();
-        while runs(home) {
-            if started.elapsed() > START_LIMIT {
-                return Err("The older service did not end.".to_string());
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
+        wait_for_end(home)?;
     }
     start_apart(home)?;
     crate::fs::remove_other_programs(&home.join("bin"), super::build::BUILD_ID);
@@ -358,6 +389,10 @@ const HELP: &str = "synthesis-host: the service of a remote environment
            `tailscale` in place of the address is the tailnet alone.
   status   Show what the service does.
   stop     End the work of each project and the service.
+  uninstall
+           End the service, and remove its programs and its start with the
+           computer. Your data stays. `uninstall now` does not wait for a run
+           or a terminal.
   version  Show the build.
   check    Load each library of the package, and show which ones work.
 ";
@@ -377,6 +412,7 @@ pub fn main() -> i32 {
         return check();
     }
     let Some(home) = Home::default_path() else { return say("The home folder is not known.") };
+    let now = || std::env::args().nth(2).as_deref() == Some("now");
     match command.as_str() {
         "serve" => match Home::open(&home) {
             Ok(home) => serve_forever(home),
@@ -391,13 +427,15 @@ pub fn main() -> i32 {
             Err(error) => say(&error),
         },
         "install" => match Home::open(&home) {
-            Ok(_) => match install(&home, std::env::args().nth(2).as_deref() == Some("now")) {
-                Ok(done) => {
-                    let _ = writeln!(std::io::stdout(), "{done}");
-                    0
-                }
-                Err(error) => say(&error),
-            },
+            Ok(_) => show(install(&home, now()).map(|done| json!({ "done": done })), "done"),
+            Err(error) => say(&error),
+        },
+        // A folder that is not there is not made only to remove it.
+        "uninstall" if !crate::fs::probe_is_dir(&home) => {
+            say(&format!("No service is installed in {}.", home.display()))
+        }
+        "uninstall" => match Home::open(&home) {
+            Ok(home) => show(uninstall(&home, now()).map(|done| json!({ "done": done })), "done"),
             Err(error) => say(&error),
         },
         "status" => show(ask(&home, "environment_status", json!({})), ""),

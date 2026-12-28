@@ -154,7 +154,7 @@ export function ComputeSettings({ editRequest, onEditRequestHandled }: ComputeSe
   return (
     <div className="compute">
       <p className="t-p">
-        Each project chooses its own machines in Project settings, in the Execution section.
+        Each project chooses its own machines in Settings → Runs → Execution.
       </p>
       <p className="t-ui-xs">{NO_LOCAL_ISOLATION}</p>
       {error && (

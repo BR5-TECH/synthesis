@@ -8,7 +8,7 @@ describe("a merge refused for a missing Docker socket", () => {
     const text = refusalText(`${STREAM_ERRORS.dockerSocketUnavailable}: /run/x/docker.sock`);
     expect(text).toContain("/run/x/docker.sock");
     expect(text).toContain("Start Docker or restore the socket");
-    expect(text).toContain("Project settings");
+    expect(text).toContain("Settings → Machines → Docker");
     expect(text).toContain("Nothing was written.");
     expect(text).not.toContain(STREAM_ERRORS.dockerSocketUnavailable);
   });

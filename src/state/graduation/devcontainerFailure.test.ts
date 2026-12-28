@@ -10,9 +10,9 @@ import { devcontainerFailureCause, raiseLevel, raiseStatement, sandboxFailureCau
 import { graduationErrorMessage } from "./messages";
 
 const START_DETAIL =
-  "The dev container could not start. Correct the cause, or choose Vendor images in Project settings, in the Docker section. Then use Continue. The dev container CLI reported: Error: image not found";
+  "The dev container could not start. Correct the cause, or choose Vendor images in Settings → Machines → Docker. Then use Continue. The dev container CLI reported: Error: image not found";
 const CLI_DETAIL =
-  "The dev container does not hold the agent CLI `claude`. Add it in Project settings, in the Docker section, and build the dev container again. Then use Continue.";
+  "The dev container does not hold the agent CLI `claude`. Add it in Settings → Machines → Docker, and build the dev container again. Then use Continue.";
 
 const stopped = (detail: string) =>
   makeRun("r1", "interrupted", {
@@ -52,7 +52,7 @@ describe("the start refusals of a dev container (GSU-FR-SQRC)", () => {
   it("GSU-FR-SQRC: each of the five refusals names what to configure", () => {
     expect(graduationErrorMessage("devcontainer_config_missing")).toMatch(/selects no devcontainer.json/);
     expect(graduationErrorMessage("devcontainer_config_invalid")).toMatch(/not valid JSON with comments/);
-    expect(graduationErrorMessage("devcontainer_cli_missing")).toMatch(/Global settings, in the Docker section/);
+    expect(graduationErrorMessage("devcontainer_cli_missing")).toMatch(/Settings → Machines → Docker/);
     expect(graduationErrorMessage("docker_cli_required")).toMatch(/No Docker CLI was found/);
     expect(graduationErrorMessage("Error: devcontainer_agent_cli_missing")).toMatch(/does not hold the active agent's CLI/);
   });

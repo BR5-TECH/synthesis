@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 const api = vi.hoisted(() => ({
   listRecentProjects: vi.fn(),
   resolveProjectAtPath: vi.fn(),
+  resolveProjectFromGitUrl: vi.fn(),
   openProjectAtPath: vi.fn(),
   centerPicker: vi.fn(),
   appendLogRecords: vi.fn(),
@@ -15,7 +16,7 @@ vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => window_,
   LogicalSize: class {},
 }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn().mockResolvedValue("/tmp") }));
 
 import { ProjectPickerModal } from "./ProjectPickerModal";
 import { resetLogBufferForTest } from "../logging";
@@ -50,6 +51,35 @@ describe("the Project picker modal (PPK-FR-GMYH)", () => {
     render(<ProjectPickerModal onChoose={vi.fn()} onDismiss={vi.fn()} />);
     expect(screen.getByRole("dialog", { name: "Project picker" })).toBeInTheDocument();
     await screen.findByText("design");
+  });
+
+  it("PPK-FR-BNXD: stays open while a clone runs, and gives the clone with the answer", async () => {
+    let finish = () => {};
+    api.resolveProjectFromGitUrl.mockReturnValue(
+      new Promise((resolve) => {
+        finish = () => resolve(handle);
+      }),
+    );
+    const onChoose = vi.fn();
+    const onDismiss = vi.fn();
+    render(
+      <ProjectPickerModal
+        onChoose={onChoose}
+        onBeforeMake={async () => "this-tab"}
+        onDismiss={onDismiss}
+      />,
+    );
+    await screen.findByText("design");
+    fireEvent.change(screen.getByPlaceholderText(/git@github.com/), {
+      target: { value: "git@h.test:org/design.git" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Clone…" }));
+    await screen.findByText("Cloning design…");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.getByRole("button", { name: "Close project picker" })).toBeDisabled();
+    expect(onDismiss).not.toHaveBeenCalled();
+    finish();
+    await waitFor(() => expect(onChoose).toHaveBeenCalledWith(handle, "this-tab"));
   });
 
   it("leaves the size of the window alone", async () => {

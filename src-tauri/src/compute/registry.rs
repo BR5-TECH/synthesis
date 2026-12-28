@@ -346,7 +346,7 @@ impl Registry {
         self.list(settings)?.into_iter().find(|record| record.id == id).ok_or_else(|| {
             ComputeError::new(
                 ERR_PROVIDER_MISSING,
-                "The compute provider of this project is not in Global settings. Choose another one.",
+                "The compute provider of this project is not in Settings → Machines → Compute. Choose another one.",
             )
         })
     }

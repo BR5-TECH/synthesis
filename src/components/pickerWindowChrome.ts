@@ -11,7 +11,7 @@ import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 // remaining width. The picker CSS (kit.css) is tuned so both columns fit
 // inside these dimensions with no scrolling other than the recent list.
 export const PICKER_WINDOW_WIDTH = 800;
-export const PICKER_WINDOW_HEIGHT = 600;
+export const PICKER_WINDOW_HEIGHT = 660;
 
 /**
  * PPK-FR-TBNQ: the number of corrections in a row after which the picker stops

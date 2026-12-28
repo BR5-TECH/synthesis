@@ -91,7 +91,7 @@ describe("a start refused for a missing Docker socket (GSD-FR-BXKR)", () => {
     expect(alert).toHaveAttribute("role", "alert");
     expect(alert).toHaveTextContent(SOCKET);
     expect(alert).toHaveTextContent(/Start Docker or restore the socket/);
-    expect(alert).toHaveTextContent(/Project settings/);
+    expect(alert).toHaveTextContent(/Settings → Machines → Docker/);
     expect(alert.textContent).not.toContain("docker_socket_unavailable");
     expect(onStarted).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();

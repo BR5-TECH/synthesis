@@ -377,7 +377,7 @@ pub(crate) fn save_validated_artifact(
 
 /// PST-FR-28: the Flow schema check of `body` where `id` is a `flow`-typed
 /// artifact, and nothing for any other artifact.
-fn check_flow_body(root: &fs::RootFs, id: &str, body: &str) -> Result<(), String> {
+pub(crate) fn check_flow_body(root: &fs::RootFs, id: &str, body: &str) -> Result<(), String> {
     if resolved_type(root, id) == Some(scanning::ArtifactType::Flow) {
         let report = crate::flow_validation::validate(body);
         if !report.valid {

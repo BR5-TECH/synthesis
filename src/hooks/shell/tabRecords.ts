@@ -95,7 +95,7 @@ export function fragmentSurfaceFor(artifactId: string): { mode?: EditMode } {
  * state in the tab it is already in rather than being taken off the strip.
  */
 export const tabPath = (t: Tab): string | null =>
-  t.artifactId ?? t.diff?.path ?? null;
+  t.artifactId ?? t.diff?.path ?? t.history?.entityId ?? null;
 
 /**
  * TAB-FR-15 / DSH-FR-10: the strip never empties, however it emptied. Closing

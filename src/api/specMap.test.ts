@@ -18,7 +18,6 @@ vi.mock("../logging", () => ({
 }));
 
 import { loadSpecificationMap, type OpenSpecMapIndex } from "./specMap";
-import { DEMO_SPECIFICATION_INDEX } from "../state/specMap/fixture";
 
 function answer(value: unknown) {
   invokeMock.mockImplementation(async (cmd: string) => {
@@ -77,15 +76,10 @@ beforeEach(() => {
 });
 
 describe('"load specification map"', () => {
-  it("SMP-FR-HWIC: the source demo gives a fresh copy of the built-in demo index, so an edit to one load never reaches the next", async () => {
-    answer({ source: "demo" });
-    const first = await loadSpecificationMap();
+  it("SMP-FR-HWIC: the source none gives an empty index that names its source", async () => {
+    answer({ source: "none" });
+    expect(await loadSpecificationMap()).toEqual({ levels: [], roots: [], dependencies: [], source: "none" });
     expect(invokeMock).toHaveBeenCalledWith("load_specification_map");
-    expect(first.source).toBe("demo");
-    expect(first.roots.length).toBe(DEMO_SPECIFICATION_INDEX.roots.length);
-    first.roots[0].label = "changed";
-    const second = await loadSpecificationMap();
-    expect(second.roots[0].label).toBe(DEMO_SPECIFICATION_INDEX.roots[0].label);
   });
 
   it("SMP-FR-MNZW: the source openspec gives its index with the badge, the issues, the chips and the validation fields", async () => {

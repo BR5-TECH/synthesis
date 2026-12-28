@@ -141,7 +141,7 @@ export function OpenProjectDialog({
               </span>
               <span id={`${id}-remember-hint`} className="open-project-dialog__desc">
                 From now on, projects open this way with no question. You can change this in
-                Settings → Navigation.
+                Settings → Look and behavior → Navigation.
               </span>
             </span>
           </label>

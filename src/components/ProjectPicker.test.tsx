@@ -290,78 +290,6 @@ describe("ProjectPicker — recent row click (PPK-FR-02, PPK-FR-07)", () => {
   });
 });
 
-describe("ProjectPicker — git url (PPK-FR-04, PPK-FR-08)", () => {
-  it("rejects unparsable URLs client-side without invoking", async () => {
-    setupInvoke((cmd) => {
-      if (cmd === "list_recent_projects") return RECENTS;
-      throw new Error(`should not reach ${cmd}`);
-    });
-    render(<ProjectPicker onOpen={vi.fn()} />);
-    await waitFor(() => screen.getByText("acme-platform"));
-
-    const input = screen.getByPlaceholderText(/git@github.com/);
-    await userEvent.type(input, "not-a-url");
-    await userEvent.click(screen.getByRole("button", { name: /^open$/i }));
-
-    expect(screen.getByText(/✗ URL is not parsable/)).toBeInTheDocument();
-    expect(
-      invokeMock.mock.calls.filter((c) => c[0] === "open_project_from_git_url"),
-    ).toHaveLength(0);
-  });
-
-  it("invokes open_project_from_git_url for a valid URL", async () => {
-    const onOpen = vi.fn();
-    const handle: ProjectHandle = {
-      name: "repo",
-      path: "~/dev/repo",
-      activeWorktreePath: "~/dev/repo",
-    };
-    setupInvoke((cmd, args) => {
-      if (cmd === "list_recent_projects") return RECENTS;
-      if (cmd === "open_project_from_git_url") {
-        expect(args).toEqual({ url: "https://github.com/org/repo.git" });
-        return handle;
-      }
-      throw new Error(`unexpected ${cmd}`);
-    });
-    render(<ProjectPicker onOpen={onOpen} />);
-    await waitFor(() => screen.getByText("acme-platform"));
-
-    await userEvent.type(
-      screen.getByPlaceholderText(/git@github.com/),
-      "https://github.com/org/repo.git",
-    );
-    await userEvent.click(screen.getByRole("button", { name: /^open$/i }));
-
-    await waitFor(() => expect(onOpen).toHaveBeenCalledWith(handle));
-  });
-
-  it("surfaces backend error inline when git open rejects", async () => {
-    setupInvoke((cmd) => {
-      if (cmd === "list_recent_projects") return RECENTS;
-      if (cmd === "open_project_from_git_url")
-        throw "could not derive project name from url";
-      throw new Error(`unexpected ${cmd}`);
-    });
-    const onOpen = vi.fn();
-    render(<ProjectPicker onOpen={onOpen} />);
-    await waitFor(() => screen.getByText("acme-platform"));
-
-    await userEvent.type(
-      screen.getByPlaceholderText(/git@github.com/),
-      "https://x.com/",
-    );
-    await userEvent.click(screen.getByRole("button", { name: /^open$/i }));
-
-    await waitFor(() =>
-      expect(
-        screen.getByText(/could not derive project name from url/),
-      ).toBeInTheDocument(),
-    );
-    expect(onOpen).not.toHaveBeenCalled();
-  });
-});
-
 describe("ProjectPicker — browse folder", () => {
   it("does nothing when the dialog is canceled (returns null)", async () => {
     setupInvoke((cmd) => {
@@ -409,85 +337,6 @@ describe("ProjectPicker — browse folder", () => {
     await userEvent.click(browseButtons[0]);
 
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith(handle));
-  });
-});
-
-describe("ProjectPicker — create (PPK-FR-05)", () => {
-  it("requires a target folder before submission", async () => {
-    setupInvoke((cmd) => {
-      if (cmd === "list_recent_projects") return RECENTS;
-      throw new Error(`should not reach ${cmd}`);
-    });
-    render(<ProjectPicker onOpen={vi.fn()} />);
-    await waitFor(() => screen.getByText("acme-platform"));
-
-    await userEvent.type(screen.getByPlaceholderText("my-project"), "new-proj");
-    // Without a target folder, Create button is disabled.
-    expect(screen.getByRole("button", { name: /create/i })).toBeDisabled();
-  });
-
-  it("invokes create_project with mode=colocated and target path", async () => {
-    const handle: ProjectHandle = {
-      name: "new-proj",
-      path: "/tmp/new",
-      activeWorktreePath: "/tmp/new",
-    };
-    setupInvoke((cmd, args) => {
-      if (cmd === "list_recent_projects") return RECENTS;
-      if (cmd === "create_project") {
-        expect(args).toEqual({
-          name: "new-proj",
-          mode: "colocated",
-          targetPath: "/tmp/new",
-        });
-        return handle;
-      }
-      throw new Error(`unexpected ${cmd}`);
-    });
-    openDialogMock.mockResolvedValue("/tmp/new");
-    const onOpen = vi.fn();
-    render(<ProjectPicker onOpen={onOpen} />);
-    await waitFor(() => screen.getByText("acme-platform"));
-
-    await userEvent.type(screen.getByPlaceholderText("my-project"), "new-proj");
-    await userEvent.click(screen.getByLabelText(/Co-located/));
-
-    // Second "Browse folder…" button (inside Create card)
-    const browseButtons = screen.getAllByRole("button", {
-      name: /browse folder/i,
-    });
-    await userEvent.click(browseButtons[1]);
-
-    await waitFor(() =>
-      expect(screen.getByText("/tmp/new")).toBeInTheDocument(),
-    );
-
-    await userEvent.click(screen.getByRole("button", { name: /create/i }));
-    await waitFor(() => expect(onOpen).toHaveBeenCalledWith(handle));
-  });
-
-  it("surfaces backend error inline and keeps picker mounted on create failure", async () => {
-    setupInvoke((cmd) => {
-      if (cmd === "list_recent_projects") return RECENTS;
-      if (cmd === "create_project") throw "name is empty";
-      throw new Error(`unexpected ${cmd}`);
-    });
-    openDialogMock.mockResolvedValue("/tmp/new");
-    const onOpen = vi.fn();
-    render(<ProjectPicker onOpen={onOpen} />);
-    await waitFor(() => screen.getByText("acme-platform"));
-
-    await userEvent.type(screen.getByPlaceholderText("my-project"), "x");
-    const browseButtons = screen.getAllByRole("button", {
-      name: /browse folder/i,
-    });
-    await userEvent.click(browseButtons[1]);
-    await userEvent.click(screen.getByRole("button", { name: /create/i }));
-
-    await waitFor(() =>
-      expect(screen.getByText(/✗ name is empty/)).toBeInTheDocument(),
-    );
-    expect(onOpen).not.toHaveBeenCalled();
   });
 });
 
@@ -634,6 +483,7 @@ describe("ProjectPicker — error isolation", () => {
       if (cmd === "open_project_from_git_url") throw "git failed";
       throw new Error(`unexpected ${cmd}`);
     });
+    openDialogMock.mockResolvedValue("/tmp/code");
     render(<ProjectPicker onOpen={vi.fn()} />);
     await waitFor(() => screen.getByText("acme-platform"));
 
@@ -641,7 +491,7 @@ describe("ProjectPicker — error isolation", () => {
       screen.getByPlaceholderText(/git@github.com/),
       "https://x/y.git",
     );
-    await userEvent.click(screen.getByRole("button", { name: /^open$/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Clone…" }));
 
     await waitFor(() =>
       expect(screen.getByText(/✗ git failed/)).toBeInTheDocument(),

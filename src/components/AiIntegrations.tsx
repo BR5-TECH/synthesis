@@ -32,6 +32,7 @@ import {
 import { useAiImageChecks } from "./useAiImageChecks";
 import { notifyAgentRegistryChanged } from "../state/agentRegistry";
 import { keptWhere, useWindowHost } from "../state/windowHost";
+import { formatRelative } from "./ProjectPicker";
 import {
   FilterableSelect,
   type FilterableOption,
@@ -250,7 +251,7 @@ export function apiStatus(
     };
   }
 
-  const when = integration.verifiedAt ? ` · ${integration.verifiedAt}` : "";
+  const when = integration.verifiedAt ? ` · ${formatRelative(integration.verifiedAt)}` : "";
   return { text: `verified${when}`, tone: "ok" };
 }
 
@@ -512,9 +513,9 @@ export function AiApiIntegrations() {
           on. The selectors below behave exactly as they otherwise would. */}
       <div className="set-section" data-testid="ai-api-explanation">
         <p className="set-section__sentence">
-          The model and reasoning here are used only by the implementation loop and by the driver
-          classifier of multi-persona conversations. An agent uses its own model and reasoning, set
-          in the Agents section.
+          Gerald uses the model and reasoning here while he has none of his own. The application also
+          uses them to choose who answers in a group, and for the progress updates of voice mode.
+          Every other agent uses its own model and reasoning, set in its description.
         </p>
         <SettingsCard>
           <SettingsMore summary="Which provider agents use, and where your key is kept">
@@ -611,7 +612,7 @@ export function AiApiIntegrations() {
               autoComplete="off"
               placeholder={
                 defaultBaseUrl(current.provider) ||
-                "https://your-endpoint.example/v1"
+                "https://your-endpoint.example"
               }
               value={urlDrafts[current.provider] ?? ""}
               onChange={(e) => onEditUrl(current.provider, e.target.value)}

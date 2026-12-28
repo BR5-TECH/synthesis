@@ -54,7 +54,7 @@ export function mapTabLabel(thread: Discussion): string {
 function planToolNote(planTool: boolean): string {
   return planTool
     ? "The agent reads the plan and proposes changes to it."
-    : "The project has no plan now, so the agent has no plan tool. Choose the place of the plan in Settings, Delivery.";
+    : "The project has no plan now, so the agent has no plan tool. Choose the place of the plan in Settings → GitHub and delivery → Delivery.";
 }
 
 /** SMP-FR-XGBI / SMP-FR-IHFM: the words of the opening composer. */

@@ -232,10 +232,10 @@ describe("the Project section's AI integration controls (SET-FR-13 / SET-FR-14)"
     // cannot follow is worse than none.
     expect(
       await screen.findByTestId("settings-agentic-integration-none"),
-    ).toHaveTextContent(/Global settings . Agentic AI/i);
+    ).toHaveTextContent(/Settings → AI providers → Agentic AI/);
     expect(
       await screen.findByTestId("settings-ai-api-integration-none"),
-    ).toHaveTextContent(/Global settings . AI API/i);
+    ).toHaveTextContent(/Settings → AI providers → AI API/);
 
     // Nothing to choose between, so neither control offers an action.
     expect(

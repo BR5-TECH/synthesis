@@ -84,7 +84,7 @@ function holdSaves(): (() => void)[] {
   return pending;
 }
 
-describe("Global settings → Isolation (GLS-FR-YAEA through GLS-FR-GHYV)", () => {
+describe("Settings → Runs → Isolation (GLS-FR-YAEA through GLS-FR-GHYV)", () => {
   it("GLS-FR-YAEA: the mode offers None and Microsandbox, read on mount, None by default, and states its scope", async () => {
     render(<IsolationSettings />);
     expect(await microsandbox()).not.toBeChecked();

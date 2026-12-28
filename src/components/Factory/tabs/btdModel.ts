@@ -25,7 +25,7 @@ export function batchTitle(count: number, oneTitle: string | null): string {
 const LEVEL_WORDS: Readonly<Record<FactoryLevel, string>> = {
   step: "Step by step",
   batch: "Batch",
-  next_gate: "Run to the next gate",
+  next_gate: "Run to next gate",
 };
 
 /** BTD-FR-UXFX: the autonomy line. */
@@ -146,6 +146,10 @@ export function refusalWords(reason: string): string {
       return "The work of the task is done.";
     case "dropped":
       return "The task was dropped from the plan.";
+    case "shelved":
+      return "The task is on the shelf.";
+    case "unknown_item":
+      return "The task is not in the plan any more.";
     case "base_diverged":
       return "Your branch and its remote branch both have new commits. Pull, then start again.";
     default: {

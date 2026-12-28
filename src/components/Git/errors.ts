@@ -144,7 +144,7 @@ export function rejectionMessage(
     case GIT_ERRORS.pullRequestNotFound:
       return "That pull request does not exist any more.";
     case GIT_ERRORS.tokenRejected:
-      return "GitHub rejected the token of this project. Check it in Global settings → GitHub.";
+      return "GitHub rejected the token of this project. Check it in Settings → GitHub and delivery → GitHub.";
     case GIT_ERRORS.githubUnreachable:
       return "Could not reach GitHub. Check the network and try again.";
     case GIT_ERRORS.hostMismatch:
@@ -154,7 +154,7 @@ export function rejectionMessage(
     case GIT_ERRORS.tokenSelectionCancelled:
       return "No GitHub token was selected, so nothing was read from GitHub.";
     case GIT_ERRORS.tokenMissing:
-      return "No GitHub token is stored. Add one in Global settings → GitHub.";
+      return "No GitHub token is stored. Add one in Settings → GitHub and delivery → GitHub.";
     case GIT_ERRORS.streamBusy:
       return "A run holds this work stream or waits in its queue.";
     case GIT_ERRORS.streamHasRuns:

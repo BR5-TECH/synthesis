@@ -20,7 +20,7 @@
  * find the same text (CVP-FR-47).
  *
  * Moved from the composer block of `../CommentRail/ThreadCard.tsx` and from
- * `../DraftDiscussion/OpenDiscussion.tsx`, which post, attach, and clear on the
+ * `../TaskDiscussion/OpenDiscussion.tsx`, which post, attach, and clear on the
  * same terms.
  */
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -133,8 +133,8 @@ interface ComposerCommon {
   attachDismissSignal?: number;
   /**
    * CVP-FR-55: render the discard control even when the field is empty. For the
-   * draft card that opens a new fragment-targeted discussion, where it abandons
-   * the draft itself (CMT-FR-07).
+   * task card that opens a new fragment-targeted discussion, where it abandons
+   * the task itself (CMT-FR-07).
    */
   alwaysShowCancel?: boolean;
   /**

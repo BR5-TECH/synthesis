@@ -27,8 +27,8 @@ fn notes_state(position: NotesScopePosition, text: &str) -> NotesPanelState {
     NotesPanelState { scope_position: position, text_filter: text.to_string() }
 }
 
-fn drafts_state(status: DraftsStatusFilter, text: &str, expanded: &[&str]) -> DraftsPanelState {
-    DraftsPanelState {
+fn tasks_state(status: TasksStatusFilter, text: &str, expanded: &[&str]) -> TasksPanelState {
+    TasksPanelState {
         status_filter: status,
         text_filter: text.to_string(),
         expanded_folders: expanded.iter().map(|s| s.to_string()).collect(),
@@ -65,8 +65,6 @@ mod changes_panel;
 mod delivery_settings;
 mod docker_images;
 mod docker_in_docker;
-mod draft_template;
-mod drafts_panel;
 mod factory_settings;
 mod github_polling;
 mod graduation_concurrency;
@@ -79,3 +77,5 @@ mod notes_panel;
 mod openspec_mode_setting;
 mod publication_settings;
 mod shared_loop_settings;
+mod task_template;
+mod tasks_panel;

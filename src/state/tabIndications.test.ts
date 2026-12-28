@@ -61,8 +61,8 @@ const permissionRequests = () =>
 
 const fileAddress = (path: string, worktree = WORKTREE) =>
   mintAddress(PROJECT, worktree, { kind: "file", path });
-const draftAddress = (draftId: string) =>
-  mintAddress(PROJECT, WORKTREE, { kind: "draft", draftId });
+const taskAddress = (taskId: string) =>
+  mintAddress(PROJECT, WORKTREE, { kind: "task", taskId });
 
 /** The tabs a test says are open, in the shape the strip holds them. */
 const editorTab = (path: string): Tab => ({
@@ -71,11 +71,11 @@ const editorTab = (path: string): Tab => ({
   kind: "editor",
   artifactId: path,
 });
-const draftTab = (draftId: string): Tab => ({
-  id: `draft:${draftId}`,
-  label: draftId,
+const taskTab = (taskId: string): Tab => ({
+  id: `draft:${taskId}`,
+  label: taskId,
   kind: "draft",
-  draftId,
+  draftId: taskId,
 });
 const diffTab = (path: string): Tab => ({
   id: `diff:${path}`,
@@ -327,7 +327,7 @@ describe("what is eligible for an indication (NTF-FR-26 / NTF-FR-27 / NTF-FR-28)
     for (const tab of [
       editorTab("docs/a b.md"),
       editorTab("docs/100% done.md"),
-      draftTab("d/1"),
+      taskTab("d/1"),
       dashboardTab,
     ]) {
       const target = targetForTab(tab)!;
@@ -560,13 +560,13 @@ describe("aggregation and per-key clearing (NTF-FR-31 / NTF-FR-32)", () => {
   });
 
   it("replaces rather than stacks for a repeated key", async () => {
-    openStrip([editorTab("a.md"), draftTab("d1")], "art:a.md");
+    openStrip([editorTab("a.md"), taskTab("d1")], "art:a.md");
 
-    await raiseNotification(raise("draft-proposal:d1", draftAddress("d1")));
-    await raiseNotification(raise("draft-proposal:d1", draftAddress("d1")));
-    await raiseNotification(raise("draft-proposal:d1", draftAddress("d1")));
+    await raiseNotification(raise("task-proposal:d1", taskAddress("d1")));
+    await raiseNotification(raise("task-proposal:d1", taskAddress("d1")));
+    await raiseNotification(raise("task-proposal:d1", taskAddress("d1")));
 
-    expect(indicatedAddresses()).toEqual([draftAddress("d1")]);
+    expect(indicatedAddresses()).toEqual([taskAddress("d1")]);
   });
 });
 
@@ -933,7 +933,7 @@ describe("what a tab is a view onto (NTF-FR-27)", () => {
     expect(
       targetForTab({ id: "flow:f", label: "f", kind: "flow", artifactId: "f.flow" }),
     ).toEqual({ kind: "file", path: "f.flow" });
-    expect(targetForTab(draftTab("d1"))).toEqual({
+    expect(targetForTab(taskTab("d1"))).toEqual({
       kind: "draft",
       draftId: "d1",
     });
@@ -966,7 +966,7 @@ describe("what a tab is a view onto (NTF-FR-27)", () => {
     ).toBe(false);
     expect(sameTarget({ kind: "dashboard" }, { kind: "dashboard" })).toBe(true);
     expect(
-      sameTarget({ kind: "draft", draftId: "d" }, { kind: "file", path: "d" }),
+      sameTarget({ kind: "task", taskId: "d" }, { kind: "file", path: "d" }),
     ).toBe(false);
     expect(sameTarget(null, { kind: "dashboard" })).toBe(false);
     expect(

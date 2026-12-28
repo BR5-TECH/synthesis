@@ -201,8 +201,8 @@ export type GithubDeliveryEdit =
   | { kind: "set_milestone"; itemId: string; milestoneId: string | null; updatedAt: string }
   | { kind: "set_references"; itemId: string; artifactIds: string[] }
   | { kind: "set_footprint"; itemId: string; footprint: string[] }
-  | { kind: "link_draft"; itemId: string; draftId: string }
-  | { kind: "unlink_draft"; itemId: string }
+  | { kind: "link_task"; itemId: string; taskId: string }
+  | { kind: "unlink_task"; itemId: string }
   | { kind: "set_plan_references"; references: string[] }
   /** FLO-FR-OGPF / GDP-FR-YBHD: the milestone order, first to last. */
   | { kind: "set_milestone_order"; milestoneIds: string[] }

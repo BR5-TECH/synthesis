@@ -82,7 +82,7 @@ function readItem(entry: unknown, i: number): FlowItem {
   const description = optString(entry.description, `${place} description`);
   const artifactIds = optStrings(entry.artifactIds, `${place} artifactIds`);
   const parentId = optString(entry.parentId, `${place} parentId`);
-  const draftId = optString(entry.draftId, `${place} draftId`);
+  const taskId = optString(entry.draftId, `${place} draftId`);
   const footprint = optStrings(entry.footprint, `${place} footprint`);
   const due = optString(entry.due, `${place} due`);
   // FGV-FR-ZUMC / FGV-FR-HBTA / FGV-FR-PHDV: the Factory fields of the item.
@@ -96,7 +96,7 @@ function readItem(entry: unknown, i: number): FlowItem {
     ...(description !== undefined ? { description } : {}),
     ...(artifactIds !== undefined ? { artifactIds } : {}),
     ...(parentId !== undefined ? { parentId } : {}),
-    ...(draftId !== undefined ? { draftId } : {}),
+    ...(taskId !== undefined ? { draftId: taskId } : {}),
     ...(footprint !== undefined ? { footprint } : {}),
     ...(due !== undefined ? { due } : {}),
     ...(release !== undefined ? { release } : {}),

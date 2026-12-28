@@ -53,7 +53,7 @@ The surfaces with which the author moves a project to another computer and back,
 │ (•) Hetzner  16 CPUs, 32 GB  EUR 0.0360/h   │
 │ ( ) AWS       8 CPUs, 32 GB  USD 0.3910/h   │
 │ All matches (14)   Add a provider…          │
-│ Goes along  4 branches, 12 drafts, …        │
+│ Goes along  4 branches, 12 tasks, …        │
 │ Stays here  Files that Git ignores, …       │
 │        [Cancel] [Create VM and move, …/h]   │
 └─────────────────────────────────────────────┘

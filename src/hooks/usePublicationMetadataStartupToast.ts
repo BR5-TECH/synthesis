@@ -16,7 +16,7 @@
  * until the window shows the project, and a worktree change listens again.
  */
 import { useEffect } from "react";
-import { takePublicationMetadataStartupFailure } from "../api/drafts";
+import { takePublicationMetadataStartupFailure } from "../api/tasks";
 import { onPublicationMetadataStartupFailed } from "../events";
 import { logDebug, logWarn } from "../logging";
 import { showToast } from "../state/toasts";

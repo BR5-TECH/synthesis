@@ -31,8 +31,8 @@ export interface StreamRowProps {
   surface: RowSurface;
   busy: boolean;
   error: string | null;
-  /** WSS-FR-PSXK: the name of the draft the run holding the stream works on. */
-  busyDraftName: string | null;
+  /** WSS-FR-PSXK: the name of the task the run holding the stream works on. */
+  busyTaskName: string | null;
   /** WSS-FR-BDMU: the update running in this stream, if one is. */
   update: RunningUpdate | null;
   /** WSS-FR-QSAF: which worktree an update of this stream was refused for. */
@@ -69,7 +69,7 @@ export function StreamRow({
   surface,
   busy,
   error,
-  busyDraftName,
+  busyTaskName,
   update,
   updateDirty,
   updateStale,
@@ -222,7 +222,7 @@ export function StreamRow({
           runs that wait behind it. */}
       {held ? (
         <RowLine>
-          {busyDraftName ? `“${busyDraftName}”` : "A run"} is working in it
+          {busyTaskName ? `“${busyTaskName}”` : "A run"} is working in it
           {waiting > 0 && ` · ${waiting} queued`}
         </RowLine>
       ) : (

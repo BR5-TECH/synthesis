@@ -85,7 +85,7 @@ fn open_step_discussion(
             change: None,
             proposal_id: proposal_id.into(),
             hunk_id: hunk_id.into(),
-            draft_id: None,
+            task_id: None,
             artifact_id: Some(PROMPT_PATH.into()),
             path: PROMPT_PATH.into(),
             step,
@@ -97,7 +97,7 @@ fn open_step_discussion(
 
 // AGC-FR-DKHT / CMS-FR-AHDQ: a hunk discussion's opening comment names its
 // hunk in the turn's input — id, kind, state, and bounded excerpts — read from
-// the prompt proposal store, exactly as a draft's does.
+// the prompt proposal store, exactly as a task's does.
 #[test]
 fn an_artifact_proposal_hunk_names_its_change_on_the_current_comment() {
     let h = Harness::new(vec![]);
@@ -182,7 +182,7 @@ fn the_dashboard_conversation_holds_the_open_proposals_of_its_comments() {
         change: None,
         proposal_id: proposal.id.clone(),
         hunk_id: hunk_id.clone(),
-        draft_id: None,
+        task_id: None,
         artifact_id: Some(PROMPT_PATH.into()),
         path: PROMPT_PATH.into(),
         step: None,

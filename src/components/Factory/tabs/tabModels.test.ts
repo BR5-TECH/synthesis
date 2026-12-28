@@ -1,5 +1,5 @@
 /**
- * The pure parts of the change request tab (CRA), the batch decision (BTD),
+ * The pure parts of the task tab (CRA), the batch decision (BTD),
  * and the run tab (FRT).
  */
 import { describe, expect, it } from "vitest";
@@ -23,16 +23,16 @@ import {
 import {
   approvalRefusal,
   countLine,
-  crBadge,
-  crKind,
-  crPath,
-  draftOfRowId,
+  taskBadge,
+  taskKind,
+  taskPath,
+  taskOfRowId,
   linkRefusal,
   nextToApprove,
   createRefusal,
   createTasksLabel,
   unpublishedRowId,
-} from "./craModel";
+} from "./featureTasksModel";
 import {
   budgetSpent,
   costGateLine,
@@ -142,27 +142,27 @@ describe("the shared model", () => {
   });
 });
 
-describe("the change request model", () => {
+describe("the task model", () => {
   it("CRA-FR-OHWR, CRA-FR-DICC: badges and the count line", () => {
-    expect(crBadge(item("a", "task"))).toBe("approved");
-    expect(crBadge(item("a", "task", { approval: "proposed" }))).toBe("to approve");
-    expect(crBadge(item("a", "task", { approval: "scope_changed" }))).toBe("scope changed");
-    expect(crBadge(item("a", "task", { changeRequest: null }))).toBe("no change request");
-    expect(countLine([item("a", "task"), item("b", "task", { approval: "proposed" })])).toBe("2 change requests · 1 approved");
+    expect(taskBadge(item("a", "task"))).toBe("approved");
+    expect(taskBadge(item("a", "task", { approval: "proposed" }))).toBe("to approve");
+    expect(taskBadge(item("a", "task", { approval: "scope_changed" }))).toBe("scope changed");
+    expect(taskBadge(item("a", "task", { taskText: null }))).toBe("no task");
+    expect(countLine([item("a", "task"), item("b", "task", { approval: "proposed" })])).toBe("2 tasks · 1 approved");
   });
 
-  it("CRA-FR-DICC, CRA-FR-RCBB: the count line names the change requests with no task where any, and their rows have ids of their own", () => {
+  it("CRA-FR-DICC, CRA-FR-RCBB: the count line names the tasks with no task where any, and their rows have ids of their own", () => {
     const items = [item("a", "task"), item("b", "task", { approval: "proposed" })];
-    expect(countLine(items, 2)).toBe("2 change requests · 1 approved · 2 with no task yet");
-    expect(unpublishedRowId("d-1")).toBe("draft:d-1");
-    expect(draftOfRowId("draft:d-1")).toBe("d-1");
-    expect(draftOfRowId("t1")).toBeNull();
-    expect(draftOfRowId(null)).toBeNull();
+    expect(countLine(items, 2)).toBe("2 tasks · 1 approved · 2 with no task yet");
+    expect(unpublishedRowId("d-1")).toBe("task:d-1");
+    expect(taskOfRowId("task:d-1")).toBe("d-1");
+    expect(taskOfRowId("t1")).toBeNull();
+    expect(taskOfRowId(null)).toBeNull();
   });
 
   it("CRA-FR-IVNM, CRA-FR-DKZS: each refusal of the creation in words, and the words of the backend for another", () => {
-    expect(createRefusal({ code: "order_cycle" })).toBe("These change requests wait for each other.");
-    expect(createRefusal({ code: "nothing_to_create" })).toBe("This feature has no change request without a task.");
+    expect(createRefusal({ code: "order_cycle" })).toBe("These tasks wait for each other.");
+    expect(createRefusal({ code: "nothing_to_create" })).toBe("This feature has no task without a task.");
     expect(createRefusal({ code: "delivered_outside" })).toBe("GitHub reports this feature as done.");
     expect(createRefusal({ code: "stale_plan" })).toMatch(/^The plan changed since you read it/);
     expect(createRefusal({ code: "x", message: "Why." })).toBe("Why.");
@@ -196,25 +196,25 @@ describe("the change request model", () => {
   });
 
   it("CRA-FR-BMKK, CRA-FR-BMYQ, CRA-FR-XXEZ: place, kind, and refusal words", () => {
-    expect(crPath({ kind: "draft", draftId: "d1" })).toBe(".synthesis/drafts/d1");
-    expect(crPath({ kind: "openspec", change: "add-x" })).toBe("openspec/changes/add-x");
-    expect(crKind({ kind: "openspec", change: "add-x" })).toBe("OpenSpec change");
+    expect(taskPath({ kind: "task", taskId: "d1" })).toBe(".synthesis/drafts/d1");
+    expect(taskPath({ kind: "openspec", change: "add-x" })).toBe("openspec/changes/add-x");
+    expect(taskKind({ kind: "openspec", change: "add-x" })).toBe("OpenSpec change");
     expect(approvalRefusal({ code: "stale_plan" })).toContain("The plan changed since you read it");
-    expect(approvalRefusal("no_change_request")).toBe("This task has no change request yet");
+    expect(approvalRefusal("no_change_request")).toBe("This task has no task yet");
     expect(approvalRefusal({ code: "not_approvable" })).toBe("This item cannot be approved");
   });
 
   it("CRA-FR-GIPY: each refusal of a link in words", () => {
-    expect(linkRefusal({ code: "unknown_draft", message: "x" })).toBe("This draft is not in the project. Choose another draft.");
+    expect(linkRefusal({ code: "unknown_task", message: "x" })).toBe("This task is not in the project. Choose another task.");
     expect(linkRefusal({ code: "unknown_change", message: "x" })).toBe("No OpenSpec change of this name is in openspec/changes/.");
-    expect(linkRefusal("not_approvable")).toBe("This item cannot take a change request.");
+    expect(linkRefusal("not_approvable")).toBe("This item cannot take a task.");
     expect(linkRefusal(new Error("boom"))).toBe("The link was refused.");
   });
 });
 
 describe("the batch decision model", () => {
   it("BTD-FR-UKLN, BTD-FR-UXFX: the title and the autonomy line", () => {
-    expect(batchTitle(4, "x")).toBe("Start 4 approved change requests?");
+    expect(batchTitle(4, "x")).toBe("Start 4 approved tasks?");
     expect(batchTitle(1, "Card form")).toBe("Start Card form?");
     expect(autonomyLine("step", 3)).toContain("Batch for this decision only. The project stays at Step by step.");
     expect(autonomyLine("batch", 3)).toBe("Autonomy: Batch.");

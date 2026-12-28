@@ -158,16 +158,16 @@ title: Release notes agent
 agentflow-beta TB
   changes["Merged pull requests"]@{ shape: input }
   style_guide["Style guide"]@{ shape: refdoc }
-  draft["Draft the notes"]@{ shape: task }
+  task["Task the notes"]@{ shape: task }
   search["changelog_search"]@{ shape: tool, description: "Finds older entries" }
   ok["Accurate?"]@{ shape: decision }
   publish["Publish the notes"]@{ shape: action }
-  changes --> draft
-  draft -.- style_guide
-  draft --> search --> ok
+  changes --> task
+  task -.- style_guide
+  task --> search --> ok
   ok -- yes --> publish
-  ok -- no --> draft
-  publish -- rejected --x draft
+  ok -- no --> task
+  publish -- rejected --x task
 ```
 
 ```mermaid

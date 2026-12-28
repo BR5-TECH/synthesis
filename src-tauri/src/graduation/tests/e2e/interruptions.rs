@@ -329,7 +329,7 @@ fn a_timeout_that_wrote_nothing_says_nothing_was_committed() {
 // GTE-FR-HWQM / GRD-FR-TWMA, GRD-FR-SWOJ, GRD-FR-DXWL, GLG-FR-RLQZ: an
 // application shutdown stops the running turn, and the run records the
 // shutdown as its reason. It
-// is not terminal, so its draft stays locked.
+// is not terminal, so its task stays locked.
 #[test]
 fn an_application_shutdown_stops_the_turn_and_names_itself() {
     Scenario::named("application shutdown")
@@ -346,7 +346,7 @@ fn an_application_shutdown_stops_the_turn_and_names_itself() {
         .expect_commit_message_contains(0, "Abandoned implementation turn")
         .expect_committed_paths(&["src/panel.ts"])
         .expect_stream_held()
-        .expect_draft_locked(true);
+        .expect_task_locked(true);
 }
 
 // GTE-FR-HWQM / GRD-FR-TWMA, GXD-FR-TJRV, GLG-FR-RLQZ: a project change during

@@ -1,7 +1,7 @@
 /**
  * What a Factory tab is asked to show when an open focuses it
- * (`CRA-change-request-approval.md` CRA-FR-TSGD, `FRT-factory-run-tab.md`
- * FRT-FR-RMCU): the change request to select, or the view of a run.
+ * (`CRA-task-approval.md` CRA-FR-TSGD, `FRT-factory-run-tab.md`
+ * FRT-FR-RMCU): the task to select, or the view of a run.
  *
  * An open records the request before it opens or focuses the tab, and the
  * tab takes it when it mounts or, where it is open, at once. Each request is

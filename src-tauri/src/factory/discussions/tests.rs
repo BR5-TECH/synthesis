@@ -7,7 +7,7 @@ use super::*;
 use crate::agent_conversations::{prompt_template, OriginKind};
 use crate::comments::{FactorySurface as S, Opening, Participant, Stamp};
 use crate::delivery::github::tests::fake::Harness;
-use crate::factory::orchestrator::ops_items::link_change_request_impl;
+use crate::factory::orchestrator::ops_items::link_task_text_impl;
 use crate::factory::orchestrator::tests_fake::{flow_harness, FakeEffects, FLOW};
 use crate::logging::{LogBuffer, LogFilter, LogLevel, BUFFER};
 
@@ -159,39 +159,37 @@ fn a_feature_sees_its_stories_its_hld_and_its_release() {
     assert!(text.contains("Specifications with no HLD line: not known"), "{text}");
 }
 
-// FDS-FR-YUXW, FDS-FR-ZAOO, FDS-FR-ORXA: the change request surface of a
-// feature sees the feature with its stories, each change request with no task
+// FDS-FR-YUXW, FDS-FR-ZAOO, FDS-FR-ORXA: the task surface of a
+// feature sees the feature with its stories, each task with no task
 // and its id, the one of each task, the edges, and the HLD. The selected one
 // comes first after the stories.
 #[test]
-fn the_change_request_surface_sees_the_feature_and_its_change_requests() {
-    use crate::factory::orchestrator::ops_publish::record_unpublished_change_request;
+fn the_task_surface_sees_the_feature_and_its_tasks() {
+    use crate::factory::orchestrator::ops_publish::record_unpublished_task;
     let h = harness();
     let fx = FakeEffects::default();
     let app = h.handle();
     h.write("openspec/changes/c-t1/proposal.md", "Add the login form.\n");
-    let cr = crate::factory::hld::ChangeRequestRef::Openspec { change: "c-t1".into() };
-    link_change_request_impl(&app, &BUFFER, &fx, "t1", cr).unwrap();
+    let cr = crate::factory::hld::TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&app, &BUFFER, &fx, "t1", cr).unwrap();
     let ids: Vec<String> = ["One", "Two"]
         .into_iter()
         .map(|name| {
-            let made = crate::drafts::create_draft_impl(&h.root(), Some(name), None).unwrap();
-            let id = made.draft.id;
+            let made = crate::tasks::create_task_impl(&h.root(), Some(name), None).unwrap();
+            let id = made.task.id;
             let text = format!("Prompt of {name}.\n");
-            crate::drafts::save_draft_file_impl(&h.root(), &id, &made.file, &text).unwrap();
-            record_unpublished_change_request(&app, &BUFFER, &fx, "f1", &id).unwrap();
+            crate::tasks::save_task_file_impl(&h.root(), &id, &made.file, &text).unwrap();
+            record_unpublished_task(&app, &BUFFER, &fx, "f1", &id).unwrap();
             id
         })
         .collect();
     // An id that names nothing any more is no part of the order that the agent reads.
     let first = vec!["d-dropped".to_string(), ids[0].clone()];
-    crate::factory::orchestrator::ops_publish::set_change_request_order(
-        &app, &BUFFER, &fx, &ids[1], first,
-    )
-    .unwrap();
-    let sel = FactorySelection { draft_id: Some(ids[1].clone()), ..FactorySelection::default() };
+    crate::factory::orchestrator::ops_publish::set_task_order(&app, &BUFFER, &fx, &ids[1], first)
+        .unwrap();
+    let sel = FactorySelection { task_id: Some(ids[1].clone()), ..FactorySelection::default() };
     let reader = Reader::new(&app, &fx);
-    let entries = assemble(&reader, S::ChangeRequest, Some("f1"), &sel);
+    let entries = assemble(&reader, S::FeatureTasks, Some("f1"), &sel);
     let shown: Vec<(&str, Option<&str>)> =
         entries.iter().map(|e| (e.entry.kind, e.entry.reference.as_deref())).collect();
     assert_eq!(
@@ -221,28 +219,24 @@ fn the_change_request_surface_sees_the_feature_and_its_change_requests() {
     }
 }
 
-// FDS-FR-YUXW: a change request sees its text, its feature, its edges, its
+// FDS-FR-YUXW: a task sees its text, its feature, its edges, its
 // overlaps, and the HLD features of its item.
 #[test]
-fn a_change_request_sees_its_text_feature_edges_and_overlaps() {
+fn a_task_sees_its_text_feature_edges_and_overlaps() {
     let h = harness();
     let fx = FakeEffects::default();
     h.write("openspec/changes/c-t1/proposal.md", "Add the login form.\n");
-    let cr = crate::factory::hld::ChangeRequestRef::Openspec { change: "c-t1".into() };
-    link_change_request_impl(&h.handle(), &BUFFER, &fx, "t1", cr).unwrap();
-    let t = target(S::ChangeRequest, Some("t1"));
+    let cr = crate::factory::hld::TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&h.handle(), &BUFFER, &fx, "t1", cr).unwrap();
+    let t = target(S::FeatureTasks, Some("t1"));
     assert_eq!(
         kinds(&h, &fx, &t, &FactorySelection::default()),
         ["change_request", "feature", "edges", "overlap", "hld", "isolation"]
     );
     let app = h.handle();
     let reader = Reader::new(&app, &fx);
-    let text = section_text(&assemble(
-        &reader,
-        S::ChangeRequest,
-        Some("t1"),
-        &FactorySelection::default(),
-    ));
+    let text =
+        section_text(&assemble(&reader, S::FeatureTasks, Some("t1"), &FactorySelection::default()));
     assert!(text.contains("Add the login form."), "{text}");
     assert!(text.contains("t1 blocks t2"), "{text}");
 }
@@ -306,7 +300,7 @@ fn no_surface_shows_source_text() {
     for (surface, subject) in [
         (S::Floor, None),
         (S::Feature, Some("f1")),
-        (S::ChangeRequest, Some("t1")),
+        (S::FeatureTasks, Some("t1")),
         (S::Merge, Some("t1")),
     ] {
         let text = section_text(&assemble(&reader, surface, subject, &sel));
@@ -406,15 +400,15 @@ fn each_slot_prompt_states_the_limits() {
     }
 }
 
-// FDS-FR-ZGXD: only the `planning` prompt says how the change requests of a
+// FDS-FR-ZGXD: only the `planning` prompt says how the tasks of a
 // feature are proposed and reworked, and that the author creates the tasks.
 #[test]
-fn the_planning_prompt_says_how_a_change_request_is_written() {
+fn the_planning_prompt_says_how_a_task_is_written() {
     const REWORK: &str = "the author creates the tasks with **Create tasks**";
     let planning = prompt_template(OriginKind::FactoryDiscussion(FactorySlot::Planning));
     for needle in [
         "`new_change` row",
-        "as few change requests as",
+        "as few tasks as",
         "`modify_change` to change",
         "`drop_change` to remove",
         REWORK,
@@ -433,7 +427,7 @@ fn the_slot_prompts_name_the_factory_skills() {
     let planning = prompt_template(OriginKind::FactoryDiscussion(FactorySlot::Planning));
     for needle in [
         "Read `feature-decomposition` before you propose",
-        "Read `change-requests` before you propose",
+        "Read `task-planning` before you propose",
         "Read `gap-analysis` when the author asks",
     ] {
         assert!(planning.contains(needle), "the planning prompt lacks {needle}");
@@ -442,7 +436,7 @@ fn the_slot_prompts_name_the_factory_skills() {
     for needle in [
         "`hld-design` for a new HLD feature",
         "`feature-decomposition` for a new feature",
-        "`change-requests` for a new task",
+        "`task-planning` for a new task",
         "use `gap-analysis`",
         "Read the skill before you propose",
     ] {

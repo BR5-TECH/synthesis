@@ -56,8 +56,8 @@ export interface SynthesisSyncState {
   state: SynthesisSyncPhase;
   /** How many commits of the branch are not on the remote. */
   pendingCommits: number;
-  /** SBY-FR-KDUW: how many drafts have content that is only on this machine. */
-  heldDrafts?: number;
+  /** SBY-FR-KDUW: how many tasks have content that is only on this machine. */
+  heldTasks?: number;
   /** A fixed code of the last failure. */
   reason?: string;
   /** When the last commit or push was tried, as RFC 3339. */

@@ -12,8 +12,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { renderCodeFence } from "../CodeFence";
-import { Splitter } from "../DraftDiscussion/Splitter";
-import { gridTemplate, type SplitRatio } from "../DraftDiscussion/ratio";
+import { Splitter } from "../TaskDiscussion/Splitter";
+import { gridTemplate, type SplitRatio } from "../TaskDiscussion/ratio";
 import { OutlineSeparator } from "./OutlineSeparator";
 import { DocumentCodeContext, DocumentMarkdown } from "../DocumentViewer/DocumentMarkdown";
 import { BodyDiffView } from "../MapPlanProposal/BodyDiff";
@@ -48,8 +48,8 @@ export interface FeatureTabLayout {
   layer?: ReactNode;
 }
 
-/** RMP-FR-NTCR: one entry of the **Change requests** group of the outline. */
-export interface ChangeRequestEntry {
+/** RMP-FR-NTCR: one entry of the **Tasks** group of the outline. */
+export interface TaskEntry {
   key: string;
   title: string;
   /** The mark of the entry, such as `no task yet`. */
@@ -127,7 +127,7 @@ export function FeatureView({
   editing,
   discussion,
   layout,
-  changeRequests,
+  tasks,
   coverage,
   packaged,
 }: {
@@ -149,11 +149,11 @@ export function FeatureView({
   discussion: ReactNode;
   /** RMP-FR-OZFI / RMP-FR-DTUN: the columns of a feature tab. Absent, the columns are fixed. */
   layout?: FeatureTabLayout;
-  /** RMP-FR-NTCR: the change requests of a feature in the plan, and the open of one. */
-  changeRequests?: { entries: readonly ChangeRequestEntry[]; onOpen: (key: string) => void };
+  /** RMP-FR-NTCR: the tasks of a feature in the plan, and the open of one. */
+  tasks?: { entries: readonly TaskEntry[]; onOpen: (key: string) => void };
   /** RMP-FR-JKKN: the coverage card of a feature in the plan. */
   coverage?: ReactNode;
-  /** RMP-FR-KLYF: the change requests of a package. */
+  /** RMP-FR-KLYF: the tasks of a package. */
   packaged?: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -260,15 +260,15 @@ export function FeatureView({
           {name === "Open questions" && questions && <span className="rmp-fv__count">{questions.items}</span>}
         </button>
       ))}
-      {changeRequests && (
+      {tasks && (
         <>
-          <p className="rmp-fv__group">Change requests · {changeRequests.entries.length}</p>
-          {changeRequests.entries.map((entry) => (
+          <p className="rmp-fv__group">Tasks · {tasks.entries.length}</p>
+          {tasks.entries.map((entry) => (
             <button
               key={entry.key}
               type="button"
               className="rmp-fv__entry rmp-fv__entry--story"
-              onClick={() => changeRequests.onOpen(entry.key)}
+              onClick={() => tasks.onOpen(entry.key)}
               data-testid={`rmp-cr-${entry.key}`}
               title={entry.title}
             >

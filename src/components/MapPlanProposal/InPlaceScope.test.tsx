@@ -30,7 +30,7 @@ import { clearAllDiscussionSessions } from "../../state/discussionSession";
 import { MapPlanReviewStore } from "../../state/mapPlan/reviewStore";
 import { resetToasts } from "../../state/toasts";
 import { CONTEXT_ESTIMATE, otherCommand } from "../../test/invokeMocks";
-import { AGENT, createRow, draftRow, mapComment, modifyRow, proposal, withRow } from "../../test/mapPlanFixtures";
+import { AGENT, createRow, taskRow, mapComment, modifyRow, proposal, withRow } from "../../test/mapPlanFixtures";
 import { emit, fakeHost } from "../../test/mapPlanReviewHarness";
 import type { DeliverySettings, DeliverySource, Discussion, MapPlanProposal } from "../../types";
 import { InPlaceReviewScope, MapPlanContext, MapPlanEntry, MapPlanReviewLayer } from "./index";
@@ -86,7 +86,7 @@ function wire(): Backend {
   return b;
 }
 
-/** A draft discussion, with an agent comment that carries proposal `p1` where `withProposal`. */
+/** A task discussion, with an agent comment that carries proposal `p1` where `withProposal`. */
 function thread(id = "t1", withProposal = true, proposalId = "p1", more: string[] = []): Discussion {
   const comments = [mapComment(`${id}-c0`, AGENT, "Let us plan.")];
   for (const pid of withProposal ? [proposalId, ...more] : more) {
@@ -107,9 +107,9 @@ function thread(id = "t1", withProposal = true, proposalId = "p1", more: string[
   };
 }
 
-function Tab({ discussion, name = "tab", openDraft }: { discussion: Discussion; name?: string; openDraft?: (id: string) => void }) {
+function Tab({ discussion, name = "tab", openTask }: { discussion: Discussion; name?: string; openTask?: (id: string) => void }) {
   return (
-    <InPlaceReviewScope openDraft={openDraft}>
+    <InPlaceReviewScope openTask={openTask}>
       <div data-testid={`${name}-content`}>
         <MapPlanReviewLayer placement="tab" />
       </div>
@@ -149,7 +149,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the review in a tab other than the Map tab (MPV-FR-HGLN, MPV-FR-ZQRE)", () => {
-  it("MPV-FR-HGLN, MPV-FR-ZQRE: a draft discussion shows Review and opens the sheet over the content pane, not over the column", async () => {
+  it("MPV-FR-HGLN, MPV-FR-ZQRE: a task discussion shows Review and opens the sheet over the content pane, not over the column", async () => {
     const b = wire();
     b.proposals.set("t1", [proposal([createRow("n1", "New issue")])]);
     render(<Tab discussion={thread()} />);
@@ -220,19 +220,19 @@ describe("the review in a tab other than the Map tab (MPV-FR-HGLN, MPV-FR-ZQRE)"
     expect(await within(detail()).findByRole("link", { name: /acme\/payments#12/ })).toBeInTheDocument();
   });
 
-  it("MPV-FR-CUWB, MPV-FR-PIQU: Open change of an accepted draft row opens the draft", async () => {
+  it("MPV-FR-CUWB, MPV-FR-PIQU: Open change of an accepted task row opens the task", async () => {
     const b = wire();
-    const p = withRow(proposal([draftRow("d", "Idea", "Body."), createRow("n1", "Next")]), "d", {
+    const p = withRow(proposal([taskRow("d", "Idea", "Body."), createRow("n1", "Next")]), "d", {
       state: "accepted",
-      result: { draftId: "draft-9" },
+      result: { draftId: "task-9" },
     });
     b.proposals.set("t1", [p]);
-    const openDraft = vi.fn();
-    render(<Tab discussion={thread()} openDraft={openDraft} />);
+    const openTask = vi.fn();
+    render(<Tab discussion={thread()} openTask={openTask} />);
     const { user, sheet } = await openFromRow();
     await user.click(within(sheet).getAllByTestId("pp-nav")[0]);
     await user.click(within(detail()).getByRole("button", { name: "Open change" }));
-    expect(openDraft).toHaveBeenCalledWith("draft-9");
+    expect(openTask).toHaveBeenCalledWith("task-9");
   });
 
   it("MPV-FR-CUWB: a tab whose discussion shows no proposal reads no delivery source", async () => {
@@ -370,12 +370,12 @@ describe("arrivals, the delivery source, and the routes of the scope (MPV-FR-UWQ
     expect(sourceReads()).toBe(1);
   });
 
-  it("MPV-FR-CUWB: a tab with no draft route offers no Open change", async () => {
+  it("MPV-FR-CUWB: a tab with no task route offers no Open change", async () => {
     const b = wire();
     b.proposals.set("t1", [
-      withRow(proposal([draftRow("d", "Idea", "Body."), createRow("n1", "Next")]), "d", {
+      withRow(proposal([taskRow("d", "Idea", "Body."), createRow("n1", "Next")]), "d", {
         state: "accepted",
-        result: { draftId: "draft-9" },
+        result: { draftId: "task-9" },
       }),
     ]);
     render(<Tab discussion={thread()} />);
@@ -388,19 +388,19 @@ describe("arrivals, the delivery source, and the routes of the scope (MPV-FR-UWQ
   it("MPV-FR-CUWB: Open change takes the newest route that the shell gave", async () => {
     const b = wire();
     b.proposals.set("t1", [
-      withRow(proposal([draftRow("d", "Idea", "Body."), createRow("n1", "Next")]), "d", {
+      withRow(proposal([taskRow("d", "Idea", "Body."), createRow("n1", "Next")]), "d", {
         state: "accepted",
-        result: { draftId: "draft-9" },
+        result: { draftId: "task-9" },
       }),
     ]);
     const first = vi.fn();
     const second = vi.fn();
-    const view = render(<Tab discussion={thread()} openDraft={first} />);
+    const view = render(<Tab discussion={thread()} openTask={first} />);
     const { user, sheet } = await openFromRow();
-    view.rerender(<Tab discussion={thread()} openDraft={second} />);
+    view.rerender(<Tab discussion={thread()} openTask={second} />);
     await user.click(within(sheet).getAllByTestId("pp-nav")[0]);
     await user.click(within(detail()).getByRole("button", { name: "Open change" }));
-    expect(second).toHaveBeenCalledWith("draft-9");
+    expect(second).toHaveBeenCalledWith("task-9");
     expect(first).not.toHaveBeenCalled();
   });
 

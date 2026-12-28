@@ -60,7 +60,7 @@ fn a_claim_and_a_link_stored_without_a_host_read_as_github_com() {
         .unwrap();
     assert_eq!(claim.repository_host, "github.com");
 
-    let link: crate::drafts::GithubIssueLink = serde_json::from_value(serde_json::json!({
+    let link: crate::tasks::GithubIssueLink = serde_json::from_value(serde_json::json!({
         "repositoryOwner": "acme",
         "repositoryName": "widgets",
         "issueNumber": 7,
@@ -89,17 +89,17 @@ fn a_claim_on_an_enterprise_host_keeps_the_host_in_the_claim_and_the_shadow_link
     )
     .unwrap();
     assert_eq!(outcome.claim.repository_host, "company.ghe.com");
-    let link = crate::drafts::github_issue_link(&root, &outcome.result.draft_id).unwrap();
+    let link = crate::tasks::github_issue_link(&root, &outcome.result.task_id).unwrap();
     assert_eq!(link.repository_host, "company.ghe.com");
 }
 
-fn ghe_task(number: u64) -> GithubReadyTask {
+fn ghe_task(number: u64) -> GithubReadyIssue {
     eligible_tasks(&[ready(number)], &ghe_repo(), READY).remove(0)
 }
 
 fn on_ghe<T>(
-    mut link: crate::drafts::GithubIssueLink,
-    then: impl FnOnce(&mut crate::drafts::GithubIssueLink) -> T,
+    mut link: crate::tasks::GithubIssueLink,
+    then: impl FnOnce(&mut crate::tasks::GithubIssueLink) -> T,
 ) -> T {
     link.repository_host = "company.ghe.com".into();
     then(&mut link)
@@ -168,11 +168,11 @@ fn the_same_issue_of_two_hosts_has_two_identities_and_two_claim_locks() {
 fn a_claim_does_not_reuse_a_shadow_or_meet_a_pending_claim_of_another_host() {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let github_shadow = crate::drafts::create_github_shadow_draft(&root, "t", "b", link(7))
-        .expect("the github.com shadow draft is created");
+    let github_shadow = crate::tasks::create_github_shadow_task(&root, "t", "b", link(7))
+        .expect("the github.com shadow task is created");
     crate::project_settings::save_github_pending_claims_to(
         &root,
-        &[pending(7, Some(github_shadow.draft.id.as_str()))],
+        &[pending(7, Some(github_shadow.task.id.as_str()))],
     )
     .unwrap();
 
@@ -187,19 +187,19 @@ fn a_claim_does_not_reuse_a_shadow_or_meet_a_pending_claim_of_another_host() {
         &[],
     )
     .expect("the github.com claim of the same number does not block the enterprise claim");
-    assert!(outcome.created, "a new shadow draft is made");
-    assert_ne!(outcome.result.draft_id, github_shadow.draft.id);
-    let created = crate::drafts::github_issue_link(&root, &outcome.result.draft_id).unwrap();
+    assert!(outcome.created, "a new shadow task is made");
+    assert_ne!(outcome.result.task_id, github_shadow.task.id);
+    let created = crate::tasks::github_issue_link(&root, &outcome.result.task_id).unwrap();
     assert_eq!(created.repository_host, "company.ghe.com");
     assert_eq!(
-        crate::drafts::find_github_shadow(&root, "github.com", "acme", "widgets", 7).unwrap().id,
-        github_shadow.draft.id
+        crate::tasks::find_github_shadow(&root, "github.com", "acme", "widgets", 7).unwrap().id,
+        github_shadow.task.id
     );
     assert_eq!(
-        crate::drafts::find_github_shadow(&root, "company.ghe.com", "acme", "widgets", 7)
+        crate::tasks::find_github_shadow(&root, "company.ghe.com", "acme", "widgets", 7)
             .unwrap()
             .id,
-        outcome.result.draft_id
+        outcome.result.task_id
     );
 
     // Acknowledging the enterprise claim leaves the github.com claim.

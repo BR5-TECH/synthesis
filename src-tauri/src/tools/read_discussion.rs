@@ -49,7 +49,7 @@ pub enum Target {
 impl From<&DiscussionTarget> for Target {
     fn from(target: &DiscussionTarget) -> Self {
         match target.clone() {
-            DiscussionTarget::Draft { draft_id } => Target::Change { change_id: draft_id },
+            DiscussionTarget::Task { task_id } => Target::Change { change_id: task_id },
             DiscussionTarget::Artifact { artifact_id } => Target::Artifact { path: artifact_id },
             DiscussionTarget::Change { stream_id, change } => {
                 Target::OpenspecChange { stream_id, change }

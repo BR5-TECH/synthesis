@@ -247,7 +247,7 @@
 /* GRU-FR-58 / DRP-FR-17: why a row whose name says nothing about the text is in
    the list. */
 .graduation__matched { color: var(--fg-3); font-size: var(--fs-ui-xs); }
-/* GRH-FR-FYTH: the row says three things about its run — the draft it is about,
+/* GRH-FR-FYTH: the row says three things about its run — the task it is about,
    the state it stands in, and the stream it runs in — and the name is what the
    author reads it by. The name takes the first line and the rest stand under it
    on one meta line, so a rail at its narrowest still shows a whole name rather

@@ -118,13 +118,13 @@ describe("the unreachable-address toast", () => {
     );
   });
 
-  it("NTF-FR-20: an address for a draft that is gone shows the toast, and a click on it only dismisses it", async () => {
+  it("NTF-FR-20: an address for a task that is gone shows the toast, and a click on it only dismisses it", async () => {
     render(<App />);
     await enterIde();
     activate(
       mintAddress("~/dev/acme", activeWorktreePath, {
-        kind: "draft",
-        draftId: "gone",
+        kind: "task",
+        taskId: "gone",
       }),
     );
     const toast = await screen.findByTestId("notification-toast");

@@ -14,16 +14,15 @@ use super::brief::model::FactoryBrief;
 use super::brief::ops as brief;
 use super::coverage::model::TaskCoverage;
 use super::decided::Author;
-use super::hld::ChangeRequestRef;
+use super::hld::TaskText;
 use super::inbox::accept::{AcceptedItem, Chosen};
 use super::inbox::model::InboxItem;
 use super::merge_rule::model::MergeReason;
 use super::orchestrator::effects::LiveEffects;
 use super::orchestrator::go::model::{Go, GoAnswer, GoPreview, GoScope, Seen};
 use super::orchestrator::model::{
-    AutonomyScope, ChangeRequestOrder, FactoryItem, FactoryState, FeatureStories,
-    FeatureTasksAnswer, Hold, PauseReason, ProfileRole, ProposalDecision, QueueChange,
-    QueuePreview, StartResult,
+    AutonomyScope, FactoryItem, FactoryState, FeatureStories, FeatureTasksAnswer, Hold,
+    PauseReason, ProfileRole, ProposalDecision, QueueChange, QueuePreview, StartResult, TaskOrder,
 };
 use super::orchestrator::ops_create_tasks::CreateTasks;
 use super::orchestrator::ops_shelf::ShelfNote;
@@ -76,15 +75,15 @@ pub fn get_ready_effect(app: AppHandle, item_id: String) -> Result<ReadyEffect, 
     ready::effect_impl(&app, &BUFFER, &LiveEffects, &item_id)
 }
 
-/// FOR-FR-SDXP: `"link change request (item_id, change_request)"`.
+/// FOR-FR-SDXP: `"link task (item_id, task_text)"`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn link_change_request(
+pub fn link_task_text(
     app: AppHandle,
     item_id: String,
-    change_request: ChangeRequestRef,
+    task_text: TaskText,
 ) -> Result<FactoryItem, FactoryError> {
-    ops_items::link_change_request_impl(&app, &BUFFER, &LiveEffects, &item_id, change_request)
+    ops_items::link_task_text_impl(&app, &BUFFER, &LiveEffects, &item_id, task_text)
 }
 
 /// FOR-FR-NVRM to FOR-FR-YVYL: `"create feature tasks (feature_id,
@@ -96,7 +95,7 @@ pub fn create_feature_tasks(
     app: AppHandle,
     feature_id: String,
     plan_revision: String,
-    order: Vec<ChangeRequestOrder>,
+    order: Vec<TaskOrder>,
     approve: bool,
 ) -> Result<FeatureTasksAnswer, FactoryError> {
     author(&app, None).create_tasks(CreateTasks {
@@ -114,7 +113,7 @@ pub fn create_feature_tasks(
 pub fn preview_factory_go(
     app: AppHandle,
     scope: GoScope,
-    order: Vec<ChangeRequestOrder>,
+    order: Vec<TaskOrder>,
 ) -> Result<GoPreview, FactoryError> {
     super::orchestrator::go::preview::preview_impl(&app, &BUFFER, &LiveEffects, &scope, &order)
 }
@@ -129,7 +128,7 @@ pub fn go_factory(
     scope: GoScope,
     plan_revision: String,
     seen: Vec<Seen>,
-    order: Vec<ChangeRequestOrder>,
+    order: Vec<TaskOrder>,
     hold: Vec<Hold>,
     merge_rule: Option<MergeRule>,
     decided_at: Option<DecisionContext>,
@@ -176,17 +175,17 @@ pub fn set_factory_shelf(
     ops_shelf::set_shelf_impl(&app, &BUFFER, &LiveEffects, target, entry)
 }
 
-/// FOR-FR-DQKL: `"add factory adhoc item (draft id, name, openspec change)"`.
+/// FOR-FR-DQKL: `"add factory adhoc item (task id, name, openspec change)"`.
 /// Only the author's surface calls it (FOR-FR-XWNB): no agent tool reaches it.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn add_factory_adhoc_item(
     app: AppHandle,
-    draft_id: String,
+    task_id: String,
     name: String,
     openspec_change: Option<String>,
 ) -> Result<FactoryItem, FactoryError> {
-    ops_adhoc::add_adhoc_impl(&app, &BUFFER, &LiveEffects, &draft_id, &name, openspec_change)
+    ops_adhoc::add_adhoc_impl(&app, &BUFFER, &LiveEffects, &task_id, &name, openspec_change)
 }
 
 /// FOR-FR-MSQP: `"set factory autonomy (scope, level)"`.

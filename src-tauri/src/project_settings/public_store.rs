@@ -2,7 +2,7 @@
 //!
 //! `.synthesis/project.toml` inside the active worktree, committed to the
 //! project's Git repository, read as a whole and written as a whole. Every
-//! section of it — the line-ending convention, the draft template, the graduation
+//! section of it — the line-ending convention, the task template, the graduation
 //! concurrency limit, the shared loop bounds of [`super::loop_settings`], the
 //! Docker image entries — travels through the two functions here, which is what
 //! makes PSS-FR-17's "carries every other section through unchanged" one rule
@@ -13,9 +13,8 @@
 
 use super::{
     assisted_work, graduation_loop, loop_settings, openspec_mode, project_toml_path,
-    GraduationConcurrency, LineEndings, ProjectConfig, ProjectState, DRAFT_TEMPLATE_KEY,
-    ERR_MALFORMED_PROJECT_CONFIG, GRADUATION_CONCURRENCY_KEY, LEGACY_STREAM_CONCURRENCY_KEY,
-    LINE_ENDINGS_KEY,
+    GraduationConcurrency, LineEndings, ProjectConfig, ProjectState, ERR_MALFORMED_PROJECT_CONFIG,
+    GRADUATION_CONCURRENCY_KEY, LEGACY_STREAM_CONCURRENCY_KEY, LINE_ENDINGS_KEY, TASK_TEMPLATE_KEY,
 };
 
 // ---------------------------------------------------------------------------
@@ -82,12 +81,12 @@ pub fn load_project_config_from(root: &crate::fs::RootFs) -> Result<ProjectConfi
         .and_then(|v| v.try_into::<LineEndings>().ok())
         .unwrap_or_default();
     // PSS-FR-21: an absent key is the *unset* state rather than empty text, so
-    // the two stay distinct all the way up to the Draft template section
+    // the two stay distinct all the way up to the Task template section
     // (`../ui/SET-project-settings.md` SET-FR-19). A key holding something that
     // is not a string reads as unset for the same reason the convention above
     // falls back: a malformed *file* is the typed error of PSS-FR-10, and one
     // odd value is not a damaged store.
-    let draft_template = table.get(DRAFT_TEMPLATE_KEY).and_then(|v| v.as_str()).map(str::to_string);
+    let task_template = table.get(TASK_TEMPLATE_KEY).and_then(|v| v.as_str()).map(str::to_string);
     // PSS-FR-KMBT: a value below one, or one that is neither an integer nor
     // `unlimited`, is repaired to one on read. A limit of zero would stop every
     // run from ever starting, which no author can have meant.
@@ -98,7 +97,7 @@ pub fn load_project_config_from(root: &crate::fs::RootFs) -> Result<ProjectConfi
     ));
     Ok(ProjectConfig {
         line_endings,
-        draft_template,
+        task_template,
         graduation_concurrency_limit,
         // PSS-FR-ZLCF: unset and stored are distinct, and a value outside its
         // bounds is repaired to unset rather than clamped. A clamped value
@@ -151,7 +150,7 @@ pub fn save_project_config_to(
     // PSS-FR-21, the three ways a write can speak about the template. The
     // absent case is what lets the status bar persist a line-ending convention
     // without disturbing a configured template, and the empty case is what
-    // makes deleting every character in the Draft template section return the
+    // makes deleting every character in the Task template section return the
     // project to the state it had before a template was ever written — rather
     // than recording a configured empty one, which nothing would ever read as
     // "no template".
@@ -161,13 +160,13 @@ pub fn save_project_config_to(
     graduation_loop::write_into(&mut table, &config);
     assisted_work::write_into(&mut table, &config);
     openspec_mode::write_into(&mut table, &config);
-    match config.draft_template {
+    match config.task_template {
         None => {}
         Some(text) if text.is_empty() => {
-            table.remove(DRAFT_TEMPLATE_KEY);
+            table.remove(TASK_TEMPLATE_KEY);
         }
         Some(text) => {
-            table.insert(DRAFT_TEMPLATE_KEY.to_string(), toml::Value::String(text));
+            table.insert(TASK_TEMPLATE_KEY.to_string(), toml::Value::String(text));
         }
     }
     // PSS-FR-ZVSD: a payload that names no limit leaves the stored one alone.

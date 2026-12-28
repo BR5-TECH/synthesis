@@ -178,9 +178,9 @@ async fn no_frame_type_names_an_application_operation() {
     let handle = accepted_handle(&relay, &mut worker_socket, "reg-1").await;
 
     for operation in [
-        "create_draft",
-        "archive_draft",
-        "move_draft",
+        "create_task",
+        "archive_task",
+        "move_task",
         "create_folder",
         "start_graduation",
         "answer_escalation",

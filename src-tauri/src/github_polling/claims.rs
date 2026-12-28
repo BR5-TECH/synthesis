@@ -1,9 +1,9 @@
-//! Claiming a ready task (GPP-FR-IFVC, GPP-FR-ILGG, GPP-FR-DHQM,
+//! Claiming a ready issue (GPP-FR-IFVC, GPP-FR-ILGG, GPP-FR-DHQM,
 //! GPP-FR-XPUO, GPP-FR-CWGH, GPP-FR-BSLI, GPP-FR-IGER, GPP-FR-TOED,
 //! GPP-FR-KSMZ, GPP-FR-RAQP, GPP-FR-CRWY).
 //!
 //! The order is the whole guarantee: re-fetch, then move the issue to the
-//! In Progress status of the polling settings, then record the pending claim, then create the shadow draft.
+//! In Progress status of the polling settings, then record the pending claim, then create the shadow task.
 //! A claim that fails before the status update has written nothing; one that
 //! fails after it leaves a pending claim — on disk, or held in memory where the
 //! disk refused it — that a retry completes without ever touching GitHub's
@@ -12,9 +12,9 @@
 use super::client::{FetchedIssue, GithubProjects};
 use super::eligibility::{self, PollFailure, StatusNames};
 use super::records::*;
-use crate::drafts::{GithubClaimState, GithubIssueLink};
 use crate::fs::RootFs;
 use crate::project_settings::{load_github_pending_claims_from, update_github_pending_claims};
+use crate::tasks::{GithubClaimState, GithubIssueLink};
 
 /// What a claim runs against.
 pub struct ClaimContext<'a> {
@@ -80,7 +80,7 @@ fn ready_item<'a>(
     .then_some(item)
 }
 
-/// GPP-FR-XPUO: the shadow draft that names the claim's issue, or a new one
+/// GPP-FR-XPUO: the shadow task that names the claim's issue, or a new one
 /// linked to the Project the claim names.
 fn shadow_for(
     root: &RootFs,
@@ -89,25 +89,25 @@ fn shadow_for(
 ) -> Result<(GithubClaimResult, bool), String> {
     let (host, owner, name) =
         (&claim.repository_host, &claim.repository_owner, &claim.repository_name);
-    // A draft the pending claim already names, where it still exists.
-    if let Some(id) = claim.draft_id.as_deref() {
-        if let Ok(record) = crate::drafts::read_draft_record(root, id) {
+    // A task the pending claim already names, where it still exists.
+    if let Some(id) = claim.task_id.as_deref() {
+        if let Ok(record) = crate::tasks::read_task_record(root, id) {
             if record
                 .github_issue
                 .as_ref()
                 .is_some_and(|l| l.names(host, owner, name, claim.issue_number))
             {
                 return Ok((
-                    GithubClaimResult { draft_id: record.id, draft_name: record.name },
+                    GithubClaimResult { task_id: record.id, task_name: record.name },
                     false,
                 ));
             }
         }
     }
     if let Some(existing) =
-        crate::drafts::find_github_shadow(root, host, owner, name, claim.issue_number)
+        crate::tasks::find_github_shadow(root, host, owner, name, claim.issue_number)
     {
-        return Ok((GithubClaimResult { draft_id: existing.id, draft_name: existing.name }, false));
+        return Ok((GithubClaimResult { task_id: existing.id, task_name: existing.name }, false));
     }
     let link = GithubIssueLink {
         repository_host: host.clone(),
@@ -118,18 +118,18 @@ fn shadow_for(
         project_node_id: claim.project_node_id.clone(),
         claim_state: GithubClaimState::Claimed,
     };
-    let created = crate::drafts::create_github_shadow_draft(root, &issue.title, &issue.body, link)
+    let created = crate::tasks::create_github_shadow_task(root, &issue.title, &issue.body, link)
         .map_err(|_| ERR_SHADOW_CREATE_FAILED.to_string())?;
-    Ok((GithubClaimResult { draft_id: created.draft.id, draft_name: created.draft.name }, true))
+    Ok((GithubClaimResult { task_id: created.task.id, task_name: created.task.name }, true))
 }
 
 /// What a successful claim or retry did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClaimOutcome {
     pub result: GithubClaimResult,
-    /// Whether this call created the shadow draft, rather than reused one.
+    /// Whether this call created the shadow task, rather than reused one.
     pub created: bool,
-    /// The pending claim as it stands now, the draft id included.
+    /// The pending claim as it stands now, the task id included.
     pub claim: GithubPendingClaim,
     /// Whether that claim is on disk. Where it is not, the caller holds it in
     /// memory so the retry stays offered.
@@ -165,7 +165,7 @@ impl ClaimFailure {
     }
 }
 
-/// GPP-FR-IFVC through GPP-FR-CWGH: claim one ready task.
+/// GPP-FR-IFVC through GPP-FR-CWGH: claim one ready issue.
 pub fn claim(
     ctx: &ClaimContext<'_>,
     client: &dyn GithubProjects,
@@ -199,7 +199,7 @@ pub fn claim(
             &configuration.in_progress_option_id,
         )
         .map_err(|e| ClaimFailure::code(crate::tls::keep_tls(e, ERR_STATUS_UPDATE_FAILED)))?;
-    // GPP-FR-DHQM: the pending claim comes before the draft. Where the disk
+    // GPP-FR-DHQM: the pending claim comes before the task. Where the disk
     // refuses it, the claim goes back to the caller to hold in memory.
     let mut pending = GithubPendingClaim {
         repository_host: ctx.repository.host.clone(),
@@ -208,7 +208,7 @@ pub fn claim(
         issue_number: issue.number,
         issue_url: issue.url.clone(),
         project_node_id: ctx.project_id.to_string(),
-        draft_id: None,
+        task_id: None,
         claimed_at: now.to_string(),
     };
     if let Err(code) = put_claim(ctx.root, &pending) {
@@ -217,9 +217,9 @@ pub fn claim(
             ..ClaimFailure::code(code)
         });
     }
-    // GPP-FR-XPUO / GPP-FR-CWGH: the shadow draft, then its id in the claim.
+    // GPP-FR-XPUO / GPP-FR-CWGH: the shadow task, then its id in the claim.
     let (result, created) = shadow_for(ctx.root, &pending, &issue).map_err(ClaimFailure::code)?;
-    pending.draft_id = Some(result.draft_id.clone());
+    pending.task_id = Some(result.task_id.clone());
     let saved = put_claim(ctx.root, &pending).is_ok();
     Ok(ClaimOutcome { result, created, claim: pending, saved })
 }
@@ -251,8 +251,8 @@ pub fn retry(
         .fetch_issue(secret, &repository.owner, &repository.name, number)?
         .ok_or_else(|| ERR_REQUEST_FAILED.to_string())?;
     let (result, created) = shadow_for(root, &pending, &issue)?;
-    let changed = pending.draft_id.as_deref() != Some(result.draft_id.as_str());
-    pending.draft_id = Some(result.draft_id.clone());
+    let changed = pending.task_id.as_deref() != Some(result.task_id.as_str());
+    pending.task_id = Some(result.task_id.clone());
     // A claim held in memory is written now; one on disk only where it moved.
     let saved = match (from_disk, changed) {
         (true, false) => true,

@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo } from "react";
 
-import { artifactReviewKey, revealHunk } from "../../../state/draftDiscussion";
+import { artifactReviewKey, revealHunk } from "../../../state/taskDiscussion";
 import type { EditSessionStore } from "../../../state/editSessions";
 import type { DecisionContext } from "../../../types/conversation";
 import { Editor } from "../../Editor";

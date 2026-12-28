@@ -164,16 +164,16 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
 
   /**
    * GSD-FR-QMTF / GIT-FR-NQTZ / DRP-FR-YYZU: the graduation start dialog the
-   * shell mounts for a draft whose tab is not the opener — a GitHub-shadow
-   * row of the Drafts panel, and the Ready tasks section of the Git panel.
+   * shell mounts for a task whose tab is not the opener — a GitHub-shadow
+   * row of the Tasks panel, and the Ready issues section of the Git panel.
    *
    * `settle` answers the opener once: `true` when the dialog has mounted, which
    * is the moment a claim may be acknowledged (GPP-FR-BSLI), and `false` where
    * another overlay took its place before it ever opened.
    */
   interface PendingGraduationStart {
-    draftId: string;
-    draftName: string;
+    taskId: string;
+    taskName: string;
     nonce: number;
     settle: (opened: boolean) => void;
   }
@@ -194,8 +194,8 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
   /**
    * SNV-FR-56: the other half of the graduation overlays' mutual exclusion.
    *
-   * The draft's tab mounts its own start dialog; the one the shell mounts for
-   * the Drafts panel and the Git panel is taken down here.
+   * The task's tab mounts its own start dialog; the one the shell mounts for
+   * the Tasks panel and the Git panel is taken down here.
    */
   const dismissGraduationOverlays = () => {
     if (graduationStartRef.current) closeGraduationStart();
@@ -582,10 +582,10 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
   });
 
   /**
-   * GSD-FR-QMTF: open the start dialog for a draft. Opening it closes every
+   * GSD-FR-QMTF: open the start dialog for a task. Opening it closes every
    * other overlay of the shell, as every opener here does (SNV-FR-56).
    */
-  const openGraduationStart = (draftId: string, draftName: string) =>
+  const openGraduationStart = (taskId: string, taskName: string) =>
     new Promise<boolean>((resolve) => {
       closeSiblingOverlays();
       dismissCommitWindow();
@@ -593,8 +593,8 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
       closeChromeDropdowns();
       let answered = false;
       const pending: PendingGraduationStart = {
-        draftId,
-        draftName,
+        taskId,
+        taskName,
         nonce: ++graduationStartSeq.current,
         settle: (opened) => {
           if (answered) return;

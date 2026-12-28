@@ -103,7 +103,7 @@ fn availability_names_the_remote_refusal() {
 #[test]
 fn a_root_publication_creates_one_issue_and_deletes_the_note() {
     let (s, id) = note_session();
-    let drafts_changed = record(&s, DRAFT_PUBLICATION_CHANGED);
+    let tasks_changed = record(&s, TASK_PUBLICATION_CHANGED);
     let outcome = publish(&s, &id, "  Check numbering  ", root_choice()).unwrap();
     let NotePublicationOutcome::Published { issue_number, issue_url } = outcome else {
         panic!("expected published, got {outcome:?}");
@@ -116,7 +116,7 @@ fn a_root_publication_creates_one_issue_and_deletes_the_note() {
     assert_eq!(creates(&s), 1);
     assert!(!note_exists(&s, &id), "the note and its reminder are gone");
     assert!(crate::notes::reminder_notes(&s.root()).is_empty());
-    assert!(drafts_changed.lock().unwrap().is_empty());
+    assert!(tasks_changed.lock().unwrap().is_empty());
 }
 
 fn record(s: &Session, name: &'static str) -> std::sync::Arc<std::sync::Mutex<Vec<String>>> {
@@ -386,9 +386,9 @@ fn only_an_issue_address_of_the_repository_opens() {
 }
 
 // GHP-FR-MAMB: the command check resolves the publication repository and
-// needs no draft.
+// needs no task.
 #[test]
-fn the_open_check_resolves_the_repository_without_a_draft() {
+fn the_open_check_resolves_the_repository_without_a_task() {
     let (s, _) = note_session();
     assert_eq!(
         note::require_repository_issue_url(&s.handle(), "https://github.com/acme/widgets/issues/3"),

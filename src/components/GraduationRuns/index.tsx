@@ -8,7 +8,7 @@
  * The two are divided by a boundary the author moves, the rail taking the
  * fraction of the section they set (GRH-FR-MCHQ).
  *
- * It starts no graduation. That begins from a draft's own **Graduate** action
+ * It starts no graduation. That begins from a task's own **Graduate** action
  * (GRU-FR-GLSO).
  */
 
@@ -81,12 +81,12 @@ import type { RunPlaceHandlers } from "./placeActions";
 import { GraduationRail } from "./rail";
 
 export interface GraduationRunsProps {
-  /** GRU-FR-RZDI: the route to a run's source draft. */
-  onOpenDraft?: (draftId: string) => void;
+  /** GRU-FR-RZDI: the route to a run's source task. */
+  onOpenTask?: (taskId: string) => void;
   /** GRU-FR-FITU: the routes of **Follow-up task** and **Open terminal**. */
   places?: RunPlaceHandlers;
   /**
-   * A run the shell asked to be shown, from a notification or a draft row.
+   * A run the shell asked to be shown, from a notification or a task row.
    *
    * `nonce` identifies the request, so one the section has already answered is
    * told from a fresh one and is not replayed when the section is mounted
@@ -110,7 +110,7 @@ export interface GraduationRunsProps {
 }
 
 export function GraduationRuns({
-  onOpenDraft,
+  onOpenTask,
   places,
   selectRun,
   onSelectionChange,
@@ -188,7 +188,7 @@ export function GraduationRuns({
       setQueue(next);
       setCapacity(await capacityRead);
       // GEA-FR-KTME: an unsent answer belongs to a run that is still in the
-      // project's listing. A run that has left it takes its draft with it.
+      // project's listing. A run that has left it takes its task with it.
       forgetRunsExcept(next.runs.map((entry) => entry.id));
       setError(null);
     } catch (reason) {
@@ -275,7 +275,7 @@ export function GraduationRuns({
     };
     // A relaxation moves a control the author set, without them touching it, so
     // a rail that "changed its own filter" is readable afterwards. The run's id
-    // and the two positions only — a draft name and a prompt are the author's
+    // and the two positions only — a task name and a prompt are the author's
     // own words, and the entered text is theirs too, so its length stands for
     // it.
     if (next.view !== base.view || next.text !== base.text) {
@@ -343,7 +343,7 @@ export function GraduationRuns({
     if (next === selected) return;
     // The selection moves without the author asking, and a rail that admits
     // nothing leaves them with no run at all — the most surprising thing this
-    // rail does, so it is on the record. Ids and counts alone: a draft name is
+    // rail does, so it is on the record. Ids and counts alone: a task name is
     // the author's own words.
     logDebug(["frontend"], "the run history fell back to another selection", {
       from: selected ?? "",
@@ -800,7 +800,7 @@ export function GraduationRuns({
             capacity={capacity}
             busy={busy}
             act={act}
-            onOpenDraft={onOpenDraft}
+            onOpenTask={onOpenTask}
             places={places}
             onOpenSettings={onOpenSettings}
             onActivateStage={(stageId, pass = null) => {
@@ -821,7 +821,7 @@ export function GraduationRuns({
             // new run is relaxed (GRH-FR-XBWU); otherwise GRH-FR-WDSH would take
             // the selection back before the row stands.
             onRestarted={(created) => {
-              pressedRef.current = { runId: created.id, action: "open-draft" };
+              pressedRef.current = { runId: created.id, action: "open-task" };
               setSelected(created.id);
               reveal(created, { view: viewRef.current, text: filterRef.current });
             }}

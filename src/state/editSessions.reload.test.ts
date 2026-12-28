@@ -102,7 +102,7 @@ describe("EditSessionStore.reload", () => {
     const store = new EditSessionStore(artifactTransport);
     // An unsaved edit resting on its write timer when the acceptance lands.
     store.adoptLoad("a.md", "v1", "ck1");
-    store.ensure("a.md").buffer = "the author's private draft";
+    store.ensure("a.md").buffer = "the author's private task";
     store.noteEdit("a.md");
     invokeMock.mockImplementation(async () => {
       throw new Error("read denied");
@@ -114,7 +114,7 @@ describe("EditSessionStore.reload", () => {
     // the dirty flag or the scheduled write here would strand an unsaved edit
     // with no write coming for it.
     const s = store.get("a.md")!;
-    expect(s.buffer).toBe("the author's private draft");
+    expect(s.buffer).toBe("the author's private task");
     expect(s.dirty).toBe(true);
     expect(store.hasPendingWrite("a.md")).toBe(true);
     expect(s.error).toContain("read denied");
@@ -128,7 +128,7 @@ describe("EditSessionStore.reload", () => {
     expect(fields.artifact).toBe("a.md");
     // Nothing downstream redacts anything, so the body must never be a field —
     // and the retained buffer is still the author's text at this point.
-    expect(JSON.stringify(fields)).not.toContain("private draft");
+    expect(JSON.stringify(fields)).not.toContain("private task");
   });
 
   it("drops the write the superseded buffer had scheduled", async () => {

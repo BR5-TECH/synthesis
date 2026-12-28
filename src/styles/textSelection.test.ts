@@ -56,7 +56,7 @@ const CONTENT = [
   ".create-pr__preview-body",
   ".picker-error",
   ".graduation__error",
-  ".draft-info__failure",
+  ".task-info__failure",
   ".flow-error",
   ".mermaid-error__detail",
   ".ntf-toast__text",

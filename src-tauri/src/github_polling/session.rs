@@ -30,7 +30,7 @@ pub struct PollingSession {
     pub repository: Option<RepositoryRef>,
     /// The token of the poll in flight, if one runs (GPP-FR-XZTP).
     pub in_flight: Option<u64>,
-    pub ready_issues: Vec<GithubReadyTask>,
+    pub ready_issues: Vec<GithubReadyIssue>,
     pub stale: bool,
     pub last_error_code: Option<String>,
     pub last_error: Option<String>,

@@ -1,7 +1,7 @@
 /**
  * Test helpers for the toggle-button selector rows of `SNV-shell-navigation.md`
  * SNV-FR-62 — the Project panel's artifact-type lens, the Changes panel's mode
- * toggle and lens, the Notes panel's scope selector, and the Drafts panel's
+ * toggle and lens, the Notes panel's scope selector, and the Tasks panel's
  * status filter.
  *
  * A row is addressed by the same accessible name the panel gives it, so a test

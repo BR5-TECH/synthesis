@@ -17,7 +17,7 @@ import {
   setDue,
   setEdgeType,
   setItemDescription,
-  setItemDraft,
+  setItemTask,
   setItemKind,
   touchedItems,
   type FlowDocument,
@@ -81,18 +81,18 @@ describe("planEditsBetween (MDL-FR-XJBV)", () => {
     ]);
   });
 
-  it("MDL-FR-XJBV: a kind change to a container unlinks the draft and clears the footprint first", () => {
-    const linked = ok(setItemDraft(samplePlan(), "x1", "dr_1"));
+  it("MDL-FR-XJBV: a kind change to a container unlinks the task and clears the footprint first", () => {
+    const linked = ok(setItemTask(samplePlan(), "x1", "dr_1"));
     const before = ok(addFootprintEntry(linked, "x1", "src/"));
     const after = ok(setItemKind(before, "x1", "feature"));
     expect(edits(before, after)).toEqual([
-      { kind: "unlink_draft", itemId: "x1" },
+      { kind: "unlink_task", itemId: "x1" },
       { kind: "set_footprint", itemId: "x1", footprint: [] },
       { kind: "set_kind", itemId: "x1", itemKind: "feature", updatedAt: "at-x1" },
     ]);
   });
 
-  it("MDL-FR-XJBV: references, a footprint, and a draft link are overlay edits with the whole list", () => {
+  it("MDL-FR-XJBV: references, a footprint, and a task link are overlay edits with the whole list", () => {
     const before = addItemArtifact(samplePlan(), "t1", "docs/a.md");
     expect(edits(before, addItemArtifact(before, "t1", "docs/b.md"))).toEqual([
       { kind: "set_references", itemId: "t1", artifactIds: ["docs/a.md", "docs/b.md"] },
@@ -100,10 +100,10 @@ describe("planEditsBetween (MDL-FR-XJBV)", () => {
     expect(edits(before, ok(addFootprintEntry(before, "t1", "src/")))).toEqual([
       { kind: "set_footprint", itemId: "t1", footprint: ["src/"] },
     ]);
-    const linked = ok(setItemDraft(before, "t1", "dr_7"));
-    expect(edits(before, linked)).toEqual([{ kind: "link_draft", itemId: "t1", draftId: "dr_7" }]);
-    expect(edits(linked, ok(setItemDraft(linked, "t1", null)))).toEqual([
-      { kind: "unlink_draft", itemId: "t1" },
+    const linked = ok(setItemTask(before, "t1", "dr_7"));
+    expect(edits(before, linked)).toEqual([{ kind: "link_task", itemId: "t1", taskId: "dr_7" }]);
+    expect(edits(linked, ok(setItemTask(linked, "t1", null)))).toEqual([
+      { kind: "unlink_task", itemId: "t1" },
     ]);
   });
 

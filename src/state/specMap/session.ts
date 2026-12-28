@@ -17,7 +17,7 @@ import type { OpenSpecFailure } from "../../types";
 import type { DeliverySource } from "../../types/delivery";
 import type { Discussion, MapNodeRef } from "../../types";
 import { hasNotice, toOpenSpecFailure } from "../openspec/failureNotice";
-import { cycleRatio, type SplitRatio } from "../../components/DraftDiscussion/ratio";
+import { cycleRatio, type SplitRatio } from "../../components/TaskDiscussion/ratio";
 import {
   initialDiscussionState,
   latestWholeMapThread,

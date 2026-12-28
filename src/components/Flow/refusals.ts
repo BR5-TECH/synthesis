@@ -122,7 +122,7 @@ export function refusalMessage(
     case "not_empty":
       text = "A container that holds items cannot become a task or a defect.";
       break;
-    case "draft_already_linked":
+    case "task_already_linked":
       text = `${joinWords(ids.map(nameOf), "and")} already links that change.`;
       break;
     default:

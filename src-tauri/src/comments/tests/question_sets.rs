@@ -80,8 +80,8 @@ pub(super) fn answer_body_of(value: &str, note: Option<&str>) -> String {
 
 /// The path a discussion's set is written to, for a test that reads or corrupts
 /// it directly.
-pub(super) fn set_path(root: &crate::fs::RootFs, draft_id: &str, thread_id: &str) -> PathBuf {
-    ThreadRef::discussion(draft_id).scope.question_set_path(root, thread_id).unwrap()
+pub(super) fn set_path(root: &crate::fs::RootFs, task_id: &str, thread_id: &str) -> PathBuf {
+    ThreadRef::discussion(task_id).scope.question_set_path(root, thread_id).unwrap()
 }
 
 // -- Recording (CMS-FR-XWDA, CMS-FR-QLDW, CMS-FR-JWVH) --------------------
@@ -92,11 +92,11 @@ pub(super) fn set_path(root: &crate::fs::RootFs, draft_id: &str, thread_id: &str
 fn a_recorded_set_reads_back_with_its_questions_in_order() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     let set = set_for(&thread.id, "s1", &["one spec or two?", "where does the diagram go?"]);
-    let path = set_path(&root, &draft_id, &thread.id);
+    let path = set_path(&root, &task_id, &thread.id);
     root.create_file(&path, crate::fs::CreateMode::Exclusive).unwrap();
     root.write_bytes_atomic(&path, &serde_json::to_vec(&set).unwrap()).unwrap();
 
@@ -111,16 +111,16 @@ fn a_recorded_set_reads_back_with_its_questions_in_order() {
 fn a_standing_set_adds_no_comment_to_the_discussion() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
-    let before = ThreadRef::discussion(&draft_id).find(&root, &thread.id).unwrap();
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
+    let before = ThreadRef::discussion(&task_id).find(&root, &thread.id).unwrap();
 
     let set = set_for(&thread.id, "s1", &["one spec or two?"]);
-    let path = set_path(&root, &draft_id, &thread.id);
+    let path = set_path(&root, &task_id, &thread.id);
     root.create_file(&path, crate::fs::CreateMode::Exclusive).unwrap();
     root.write_bytes_atomic(&path, &serde_json::to_vec(&set).unwrap()).unwrap();
 
-    let after = ThreadRef::discussion(&draft_id).find(&root, &thread.id).unwrap();
+    let after = ThreadRef::discussion(&task_id).find(&root, &thread.id).unwrap();
     assert_eq!(before, after);
 }
 
@@ -129,8 +129,8 @@ fn a_standing_set_adds_no_comment_to_the_discussion() {
 fn a_discussion_holding_no_set_reads_as_none() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     assert!(read_question_set(&root, &root, &thread.id).is_none());
 }
@@ -141,10 +141,10 @@ fn a_discussion_holding_no_set_reads_as_none() {
 fn an_unreadable_record_reads_as_no_set() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
-    let path = set_path(&root, &draft_id, &thread.id);
+    let path = set_path(&root, &task_id, &thread.id);
     root.create_file(&path, crate::fs::CreateMode::Exclusive).unwrap();
     root.write_bytes_atomic(&path, b"not json at all").unwrap();
 
@@ -156,17 +156,17 @@ fn an_unreadable_record_reads_as_no_set() {
     ));
 }
 
-/// CMS-FR-XWDA, CMS-FR-EKUP: the set sits inside the draft's own comments
-/// folder, which is what a draft deletion already removes whole.
+/// CMS-FR-XWDA, CMS-FR-EKUP: the set sits inside the task's own comments
+/// folder, which is what a task deletion already removes whole.
 #[test]
-fn the_set_is_written_inside_the_drafts_own_comments_folder() {
+fn the_set_is_written_inside_the_tasks_own_comments_folder() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
-    let path = set_path(&root, &draft_id, &thread.id);
-    let folder = draft_comments_dir(&root, &draft_id).unwrap();
+    let path = set_path(&root, &task_id, &thread.id);
+    let folder = task_comments_dir(&root, &task_id).unwrap();
     assert!(path.starts_with(&folder), "{path:?} is outside {folder:?}");
     assert!(path.ends_with(format!("{}.json", thread.id)));
 }
@@ -177,9 +177,9 @@ fn the_set_is_written_inside_the_drafts_own_comments_folder() {
 fn a_thread_id_that_is_not_a_bare_token_resolves_to_no_path() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
+    let task_id = make_task(&root, "Ontology");
 
-    let refused = ThreadRef::discussion(&draft_id).scope.question_set_path(&root, "../discussion");
+    let refused = ThreadRef::discussion(&task_id).scope.question_set_path(&root, "../discussion");
     assert_eq!(refused, Err(ERR_DISCUSSION_NOT_FOUND.to_string()));
 }
 
@@ -348,8 +348,8 @@ fn no_note_paragraph_follows_own_words() {
 fn a_submission_carries_an_own_answer_into_the_committed_comment() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     let set = set_for(&thread.id, "s1", &["first?", "second?"]);
     reserve_question_set_record(&root, &root, &thread.id, &set).unwrap();

@@ -25,8 +25,8 @@ export interface FlowLeafCounts {
 export interface ItemDeliveryState {
   itemId: string;
   state: FlowItemState;
-  draft: { id: string; name: string; status: string } | null;
-  draftMissing: boolean;
+  task: { id: string; name: string; status: string } | null;
+  taskMissing: boolean;
   run: { runId: string; state: string } | null;
   blocked: boolean;
   blockedBy: string[];
@@ -50,7 +50,7 @@ export interface FlowDeliveryState {
 }
 
 /**
- * FDL-FR-JLXF: one plan item a draft is worked for. A result of a GitHub plan
+ * FDL-FR-JLXF: one plan item a task is worked for. A result of a GitHub plan
  * carries no `flowId`, and the Project's title as `flowName`.
  */
 export interface FlowItemMatch {

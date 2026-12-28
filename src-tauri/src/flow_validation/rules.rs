@@ -70,8 +70,8 @@ pub fn item_rules(items: &[RawItem], out: &mut Vec<FlowViolation>) {
         }
     }
 
-    super::field_rules::check_draft_links(
-        items.iter().filter_map(|i| i.draft_id.as_deref().map(|d| (i.id.as_str(), d))),
+    super::field_rules::check_task_links(
+        items.iter().filter_map(|i| i.task_id.as_deref().map(|d| (i.id.as_str(), d))),
         out,
     );
 }

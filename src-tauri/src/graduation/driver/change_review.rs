@@ -348,7 +348,7 @@ mod tests {
     }
 
     // GRL-FR-EQDL, GRL-FR-UQNV: a revise that does not end the loop is kept,
-    // and a draft run and a propose run are not gated here.
+    // and a task run and a propose run are not gated here.
     #[test]
     fn a_real_revise_and_other_runs_keep_their_verdict() {
         let run = run_of("apply");

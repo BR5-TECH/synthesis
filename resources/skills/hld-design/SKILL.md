@@ -5,7 +5,7 @@ description: Write and change the high-level design (HLD) of a project - turn a 
 
 # HLD design
 
-The HLD states the target state of the system. It is the first stage of the Factory: plan features cite HLD features, change requests cite them too, and the Factory traces each HLD feature to its runs and commits. Thus an HLD feature that is vague, that has no value, or that has no stable ID breaks the chain for every later stage.
+The HLD states the target state of the system. It is the first stage of the Factory: plan features cite HLD features, tasks cite them too, and the Factory traces each HLD feature to its runs and commits. Thus an HLD feature that is vague, that has no value, or that has no stable ID breaks the chain for every later stage.
 
 This skill tells you how to go from what the business wants to an HLD that a planning agent can decompose.
 
@@ -42,7 +42,7 @@ A request of the author can start at any level. "Customers wait too long for ref
 
 ## Rules that keep the chain intact
 
-- **Never change an existing ID.** Plan items, change requests, specifications, and commits cite it. A new ID makes all of them point to nothing.
+- **Never change an existing ID.** Plan items, tasks, specifications, and commits cite it. A new ID makes all of them point to nothing.
 - **State the what, not the how.** An HLD feature says what the system does and which qualities it has. The class names, the files, and the algorithms belong to the specifications and to the implementation.
 - **Keep the HLD a target state.** Write in the present tense, as if the system already exists. Do not write a history of the design or a log of changes.
 - **An HLD change never stops the work.** A changed feature shows as "changed since planned" in the gap analysis. The author decides what to plan again.
@@ -50,7 +50,7 @@ A request of the author can start at any level. "Customers wait too long for ref
 
 ## Common mistakes
 
-- An HLD feature that is a task, for example "Add a refunds table". That is a technical feature or a change request.
+- An HLD feature that is a task, for example "Add a refunds table". That is a technical feature or a task.
 - An HLD feature with no value above it. Ask what it gives the user.
 - Two decisions in one feature. Split them into two features with two IDs.
 - A feature ID that another HLD file already holds. The index keeps only the first one.

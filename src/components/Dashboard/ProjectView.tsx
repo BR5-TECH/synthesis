@@ -1,6 +1,6 @@
 /**
  * The two views of the discussion column of an Editor tab
- * (`DDS-draft-discussion.md` DDS-FR-BYRP to DDS-FR-XAKA): **Project**, the
+ * (`DDS-task-discussion.md` DDS-FR-BYRP to DDS-FR-XAKA): **Project**, the
  * Dashboard conversation, and **This document**, the threads of the file.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";

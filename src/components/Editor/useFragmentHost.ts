@@ -1,6 +1,6 @@
 /**
  * The fragment discussions a host lends the Editor
- * (`../../../specifications/ui/DDS-draft-discussion.md` DDS-FR-QMBC).
+ * (`../../../specifications/ui/DDS-task-discussion.md` DDS-FR-QMBC).
  *
  * An embedded Editor that has no comment rail of its own — the New Artifact tab,
  * whose discussions render in its own column — still marks the passages its

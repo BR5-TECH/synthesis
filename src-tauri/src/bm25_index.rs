@@ -1,7 +1,7 @@
 //! BM25 indexing (`BMI-bm25-indexing.md`).
 //!
 //! Thirteen in-memory BM25 indexes — one per built-in artifact type (BMI-FR-02),
-//! one for drafts, one for notes, one for skills, and one for the user's
+//! one for tasks, one for notes, one for skills, and one for the user's
 //! reference documents — kept in agreement with
 //! what is on disk, and a ranked multi-index [`search`] for the AI integrations
 //! that retrieve against them. Nothing here is a `#[tauri::command]`: this
@@ -26,7 +26,7 @@
 //!
 //! Every trigger this module has — the watcher's structural events (BMI-FR-15),
 //! its content-modification channel (BMI-FR-16), a type reassignment
-//! (BMI-FR-17), a Git pull (BMI-FR-18), a draft mutation (BMI-FR-19), a
+//! (BMI-FR-17), a Git pull (BMI-FR-18), a task mutation (BMI-FR-19), a
 //! graduation (BMI-FR-20) — says only *that* something changed. A pass therefore
 //! enumerates the set of files that ought to be indexed, fingerprints each, and
 //! applies the difference against what is indexed now. One code path serves
@@ -73,7 +73,7 @@ pub const MAX_CHUNK_CHARS: usize = 4_000;
 pub const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 
 /// BMI-FR-21: the window over which triggers collapse into one pass. A pull
-/// that rewrites three hundred files, or a burst of keystroke-driven draft
+/// that rewrites three hundred files, or a burst of keystroke-driven task
 /// saves, is one pass rather than one per file.
 pub const COALESCE_WINDOW: Duration = Duration::from_millis(250);
 
@@ -82,7 +82,7 @@ pub const COALESCE_WINDOW: Duration = Duration::from_millis(250);
 // ---------------------------------------------------------------------------
 
 /// The thirteen indexes of BMI-FR-02: one per built-in artifact type of
-/// ASC-FR-02, plus drafts, plus notes, plus skills, plus documents.
+/// ASC-FR-02, plus tasks, plus notes, plus skills, plus documents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum IndexId {
@@ -95,7 +95,7 @@ pub enum IndexId {
     Instructions,
     Scenario,
     Scratchpad,
-    Drafts,
+    Tasks,
     /// BMI-FR-28: one document per persisted note of the active worktree, and
     /// that document is the note's `body` and nothing else
     /// (`NTC-notes-storage.md` NTC-FR-03). A note's own TOML file reaches no
@@ -129,7 +129,7 @@ impl IndexId {
         IndexId::Instructions,
         IndexId::Scenario,
         IndexId::Scratchpad,
-        IndexId::Drafts,
+        IndexId::Tasks,
         IndexId::Notes,
         IndexId::Skills,
         IndexId::Documents,
@@ -166,7 +166,7 @@ impl IndexId {
             IndexId::Instructions => "instructions",
             IndexId::Scenario => "scenario",
             IndexId::Scratchpad => "scratchpad",
-            IndexId::Drafts => "drafts",
+            IndexId::Tasks => "tasks",
             IndexId::Notes => "notes",
             IndexId::Skills => "skills",
             IndexId::Documents => "documents",
@@ -174,16 +174,16 @@ impl IndexId {
     }
 
     /// Whether this index is fed by the project scan (BMI-FR-03) rather than by
-    /// the draft channel (BMI-FR-04), the note channel (BMI-FR-29), or the
+    /// the task channel (BMI-FR-04), the note channel (BMI-FR-29), or the
     /// skill enumeration (DSL-FR-13).
     ///
     /// This is also what decides whether a hit carries a `node_id`: the scan is
-    /// the only thing that mints one, so a draft chunk has none, a note has
+    /// the only thing that mints one, so a task chunk has none, a note has
     /// none — its file is not surfaced by the scan at all (ASC-FR-09) — and
     /// neither does a skill descriptor, a skill being eligible whether or not
     /// the scan surfaced its file (DSL-FR-06).
     fn is_artifact_index(self) -> bool {
-        !matches!(self, IndexId::Drafts | IndexId::Notes | IndexId::Skills | IndexId::Documents)
+        !matches!(self, IndexId::Tasks | IndexId::Notes | IndexId::Skills | IndexId::Documents)
     }
 
     /// BMI-FR-05: whether a document in this index is a chunk of a file.
@@ -202,9 +202,9 @@ impl IndexId {
 /// is what makes removing a file a range scan rather than a full walk.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ChunkKey {
-    /// The draft this chunk belongs to, or `None` for a project file.
-    pub draft_id: Option<String>,
-    /// Project-relative for an artifact index, draft-relative for the drafts
+    /// The task this chunk belongs to, or `None` for a project file.
+    pub task_id: Option<String>,
+    /// Project-relative for an artifact index, task-relative for the tasks
     /// index.
     pub path: String,
     /// 0-based position of this chunk within its own file, in file order.
@@ -250,17 +250,17 @@ pub fn chunk_file_text(text: &str, plain_text: bool) -> Vec<String> {
 /// The file a chunk belongs to — a [`ChunkKey`] without its ordinal.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FileRef {
-    pub draft_id: Option<String>,
+    pub task_id: Option<String>,
     pub path: String,
 }
 
 impl FileRef {
     fn artifact(path: impl Into<String>) -> FileRef {
-        FileRef { draft_id: None, path: path.into() }
+        FileRef { task_id: None, path: path.into() }
     }
 
-    fn draft(draft_id: impl Into<String>, path: impl Into<String>) -> FileRef {
-        FileRef { draft_id: Some(draft_id.into()), path: path.into() }
+    fn task(task_id: impl Into<String>, path: impl Into<String>) -> FileRef {
+        FileRef { task_id: Some(task_id.into()), path: path.into() }
     }
 
     /// BMI-FR-28: a note is identified by its id and by nothing else.
@@ -272,17 +272,17 @@ impl FileRef {
     /// index**, and a note's identity is its id — which is why a hit from this
     /// index reports it as `note_id` rather than as a path (see [`ChunkHit`]).
     fn note(note_id: impl Into<String>) -> FileRef {
-        FileRef { draft_id: None, path: note_id.into() }
+        FileRef { task_id: None, path: note_id.into() }
     }
 
     /// BMI-FR-FGGU: a document is identified by its id and by nothing else, for
     /// the reason a note is: no index holds a document's filesystem path.
     fn document(document_id: impl Into<String>) -> FileRef {
-        FileRef { draft_id: None, path: document_id.into() }
+        FileRef { task_id: None, path: document_id.into() }
     }
 
     fn chunk(&self, ordinal: u32) -> ChunkKey {
-        ChunkKey { draft_id: self.draft_id.clone(), path: self.path.clone(), ordinal }
+        ChunkKey { task_id: self.task_id.clone(), path: self.path.clone(), ordinal }
     }
 }
 
@@ -292,7 +292,7 @@ impl FileRef {
 pub struct ChunkHit {
     /// The index this chunk was found in.
     pub index: IndexId,
-    /// Project-relative for an artifact index, draft-relative for drafts, and
+    /// Project-relative for an artifact index, task-relative for tasks, and
     /// the note's own id for the `notes` index — which has no path to give
     /// (BMI-FR-28) — and the document id for the `documents` index, which holds
     /// no filesystem path either (BMI-FR-FGGU).
@@ -301,9 +301,9 @@ pub struct ChunkHit {
     /// is the project-relative path.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub node_id: Option<String>,
-    /// Drafts index only: the draft's id (DRS-FR-02).
+    /// Tasks index only: the task's id (DRS-FR-02).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub draft_id: Option<String>,
+    pub task_id: Option<String>,
     /// Notes index only: the note's id (`NTC-notes-storage.md` NTC-FR-02),
     /// which is the whole of what a consumer needs to resolve the note's
     /// current record through NTC-FR-25.
@@ -585,10 +585,10 @@ pub struct Bm25Indexer {
     /// number when it starts, before it reads a file, so a consumer can tell a
     /// pass that started after a moment from one that started before it.
     passes_started: std::sync::atomic::AtomicU64,
-    /// Draft changes seen on the DRS-FR-28 channel, for the tests that assert
+    /// Task changes seen on the DRS-FR-28 channel, for the tests that assert
     /// what each command reports. Not compiled into the shipped binary.
     #[cfg(test)]
-    draft_changes: Mutex<Vec<crate::drafts::DraftChange>>,
+    task_changes: Mutex<Vec<crate::tasks::TaskChange>>,
     /// Note changes seen on the NTC-FR-24 channel, on the same terms and for
     /// the same reason: the channel is internal by construction, so what a
     /// command surfaced on it has no other observable.
@@ -652,7 +652,7 @@ impl Bm25Indexer {
         let mut published = self.published();
         published.generation += 1;
         let (sources, skills) = sources::builtin_skill_sources();
-        let scope = PassScope { artifacts: false, drafts: false, notes: false, documents: false };
+        let scope = PassScope { artifacts: false, tasks: false, notes: false, documents: false };
         let (mut next, _) = reconcile::reconcile(
             &published.set.only_documents(),
             sources,
@@ -720,11 +720,11 @@ impl Bm25Indexer {
         self.schedule().root.clone()
     }
 
-    /// Record a draft change for the tests that assert what each command
+    /// Record a task change for the tests that assert what each command
     /// reports on the DRS-FR-28 channel. A no-op in the shipped binary.
-    fn record_draft_change(&self, change: &crate::drafts::DraftChange) {
+    fn record_task_change(&self, change: &crate::tasks::TaskChange) {
         #[cfg(test)]
-        match self.draft_changes.lock() {
+        match self.task_changes.lock() {
             Ok(mut log) => log.push(change.clone()),
             Err(poisoned) => poisoned.into_inner().push(change.clone()),
         }
@@ -732,11 +732,11 @@ impl Bm25Indexer {
         let _ = change;
     }
 
-    /// Every draft change reported since the last drain. Test-facing: DRS-FR-28
+    /// Every task change reported since the last drain. Test-facing: DRS-FR-28
     /// has no other observable, the channel being internal by construction.
     #[cfg(test)]
-    pub fn take_draft_changes(&self) -> Vec<crate::drafts::DraftChange> {
-        match self.draft_changes.lock() {
+    pub fn take_task_changes(&self) -> Vec<crate::tasks::TaskChange> {
+        match self.task_changes.lock() {
             Ok(mut log) => std::mem::take(&mut *log),
             Err(poisoned) => std::mem::take(&mut *poisoned.into_inner()),
         }
@@ -793,7 +793,7 @@ impl Bm25Indexer {
             "index pass started",
             crate::log_fields! {
                 "artifacts" => scope.artifacts,
-                "drafts" => scope.drafts,
+                "tasks" => scope.tasks,
                 "notes" => scope.notes,
                 "documents" => scope.documents,
             },
@@ -840,7 +840,7 @@ impl Bm25Indexer {
                         fields.insert("document".to_string(), serde_json::json!(file.path));
                     } else {
                         fields.insert("path".to_string(), serde_json::json!(file.path));
-                        fields.insert("draft".to_string(), serde_json::json!(file.draft_id));
+                        fields.insert("task".to_string(), serde_json::json!(file.task_id));
                     }
                     log_warn(app, &BUFFER, &[Domain::Backend], "index skipped a file", fields);
                 },
@@ -871,7 +871,7 @@ impl Bm25Indexer {
                     "index pass failed",
                     crate::log_fields! {
                         "artifacts" => scope.artifacts,
-                        "drafts" => scope.drafts,
+                        "tasks" => scope.tasks,
                         "notes" => scope.notes,
                         "documents" => scope.documents,
                     },
@@ -923,8 +923,8 @@ pub use chunking::{chunk_text, detect_file_language};
 pub use reconcile::reconcile;
 pub use retrieval::{search, search_snapshot};
 pub use scheduling::{
-    note_draft_change, note_notes_change, request_pass, scope_for_draft_change,
-    scope_for_note_change, PassScope,
+    note_notes_change, note_task_change, request_pass, scope_for_note_change,
+    scope_for_task_change, PassScope,
 };
 
 #[cfg(test)]

@@ -4,13 +4,13 @@
 
 use super::model::{Hold, ItemStatus, QueueStep, Refused};
 use super::ops_control::{apply_impl, get_state_impl, pause_impl, preview_impl, set_autonomy_impl};
-use super::ops_items::{approve_impl, link_change_request_impl};
+use super::ops_items::{approve_impl, link_task_text_impl};
 use super::recompute::{end_pass, recompute_impl, request_pass, touches_plan, PassState};
 use super::start::{restart_item_impl, send_back_item_impl, start_due, start_factory_runs_impl};
 use super::store::{home, load};
 use super::tests_fake::{flow_harness, FakeEffects, FLOW};
 use crate::delivery::github::tests::fake::Harness;
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::orchestrator::model::{AutonomyScope, PauseReason};
 use crate::graduation::GraduationRunState as S;
 use crate::logging::BUFFER;
@@ -24,8 +24,8 @@ fn rev(h: &Harness, fx: &FakeEffects) -> String {
 fn ready(h: &Harness, fx: &FakeEffects) {
     let app = h.handle();
     for id in ["t1", "t2", "d1"] {
-        let cr = ChangeRequestRef::Openspec { change: format!("c-{id}") };
-        link_change_request_impl(&app, &BUFFER, fx, id, cr).unwrap();
+        let cr = TaskText::Openspec { change: format!("c-{id}") };
+        link_task_text_impl(&app, &BUFFER, fx, id, cr).unwrap();
     }
     for id in ["f1", "t1", "t2", "d1"] {
         approve_impl(&app, &BUFFER, fx, id, &rev(h, fx)).unwrap();
@@ -42,7 +42,7 @@ fn refused(id: &str, reason: &str) -> Refused {
 }
 
 // FOR-FR-OEMA, FOR-FR-EHHU, FOR-FR-GKWB, FOR-FR-XJBO, FOR-FR-BIPY: a start makes a task
-// branch, starts the apply run of the change request on it, and records
+// branch, starts the apply run of the task on it, and records
 // both; an item that is not `ready` is refused with its status.
 #[test]
 fn start_starts_ready_items_on_a_task_branch() {
@@ -131,8 +131,8 @@ fn a_restart_replaces_the_latest_run_on_the_same_branch() {
     assert_eq!(code("t1"), "paused");
     assert_eq!(fx.calls().len(), count, "a refusal discards nothing");
     crate::factory::orchestrator::ops_control::resume_impl(&app, &BUFFER, &fx).unwrap();
-    *fx.refuse_start.lock().unwrap() = Some("draft_locked".into());
-    assert_eq!(code("t1"), "draft_locked");
+    *fx.refuse_start.lock().unwrap() = Some("task_locked".into());
+    assert_eq!(code("t1"), "task_locked");
     assert_eq!(status(&h, &fx, "t1"), ItemStatus::Ready, "the old run stays discarded");
 }
 
@@ -482,12 +482,12 @@ fn a_refused_run_keeps_the_task_branch_for_the_next_start() {
     assert_eq!(status(&h, &fx, "t1"), ItemStatus::Running);
 }
 
-// FOR-FR-XJBO, FOR-FR-VZGN: a draft change request starts the draft run; a
-// draft link that the plan holds and that names no draft is no change
-// request. The plan is edited by hand, because `link_change_request`
+// FOR-FR-XJBO, FOR-FR-VZGN: a task task starts the task run; a
+// task link that the plan holds and that names no task is no change
+// request. The plan is edited by hand, because `link_task_text`
 // refuses such a link (FOR-FR-HUXS).
 #[test]
-fn a_draft_link_that_names_no_draft_is_no_change_request() {
+fn a_task_link_that_names_no_task_is_no_task() {
     let h = flow_harness();
     let fx = FakeEffects::default();
     let app = h.handle();
@@ -496,7 +496,7 @@ fn a_draft_link_that_names_no_draft_is_no_change_request() {
     h.write(FLOW, &body.to_string());
     let state = get_state_impl(&app, &BUFFER, &fx).unwrap();
     let item = state.items.iter().find(|i| i.item_id == "d1").unwrap();
-    assert_eq!(item.change_request, None);
+    assert_eq!(item.task_text, None);
     assert_eq!(
         approve_impl(&app, &BUFFER, &fx, "d1", &rev(&h, &fx)).unwrap_err().code,
         "no_change_request"

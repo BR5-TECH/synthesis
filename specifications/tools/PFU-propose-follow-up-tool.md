@@ -3,7 +3,7 @@
 **Spec code:** `PFU`
 
 ## Intent
-The propose follow-up tool lets a run agent propose work that is out of the scope of its task: a task the change makes necessary, or a defect it found. The agent does not do that work in its turn, and it does not stop for it. The application keeps the proposal on the run (per `../core/RNF-run-notes-and-follow-ups.md`), and the author accepts it as a draft, or dismisses it.
+The propose follow-up tool lets a run agent propose work that is out of the scope of its task: a task the change makes necessary, or a defect it found. The agent does not do that work in its turn, and it does not stop for it. The application keeps the proposal on the run (per `../core/RNF-run-notes-and-follow-ups.md`), and the author accepts it as a task, or dismisses it.
 
 ## Functional requirements
 1. **PFU-FR-WDYB** The tool is `propose_follow_up` of the server `synthesis`, a served tool in the sense of `TLC-tool-conventions.md` TLC-FR-OEYJ. Its name, its description, and its input schema are the fixed text of the contract surface. The executor attaches it with the author tools (per `EAC-execute-agent-cli.md` EAC-FR-KQQR).

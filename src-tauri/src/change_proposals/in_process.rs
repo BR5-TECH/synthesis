@@ -5,7 +5,7 @@
 
 use super::*;
 
-/// One hunk decision by `decide_change_edits`.
+/// One hunk decision by `decide_task_edits`.
 pub(crate) struct ChangeHunkByTool<'a> {
     pub(crate) proposal_id: &'a str,
     pub(crate) hunk_id: &'a str,

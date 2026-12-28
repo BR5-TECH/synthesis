@@ -13,8 +13,8 @@ import { factoryColumn } from "../../state/discussionColumn";
 import { factoryErrorCode, factoryErrorMessage } from "../../state/factoryErrors";
 import { loadFactoryPlan, milestoneOf, type FactoryPlan } from "../../state/factoryPlan";
 import { showFactoryDone, showFactoryRefusal } from "../../state/factoryToasts";
-import type { ChangeRequestOrder, ChangeRequestRef, FactoryHold, GoAnswer, GoPreview, GoSeen, MergeRule } from "../../types";
-import { Modal } from "../DraftsPanelParts";
+import type { TaskOrder, TaskText, FactoryHold, GoAnswer, GoPreview, GoSeen, MergeRule } from "../../types";
+import { Modal } from "../TasksPanelParts";
 import { DocumentMarkdown } from "../DocumentViewer/DocumentMarkdown";
 import { newWorkWords } from "../Dashboard/side/waitsModel";
 import { FactoryFloorColumn } from "./floor/FactoryFloorColumn";
@@ -22,7 +22,7 @@ import { GoFactCells, useGoFacts } from "./GoFacts";
 import { GoOverlaps } from "./GoOverlaps";
 import { freeSlots, holdList, limitLine, pausedLine, refusalWords, startedWords, type HoldChoice } from "./tabs/btdModel";
 import { needsStart } from "./queueModel";
-import { editChangeRequest, useCrText } from "./tabs/CrDocument";
+import { editTaskText, useCrText } from "./tabs/FeatureTaskDocument";
 import { changedIds, goFeatures, goRows, goStarts, leftOutLines, seenOf, summaryLine, toggleRow, type GoRow } from "./tabs/goModel";
 import { itemName, overlapsAmong, profileOf } from "./tabs/tabModel";
 import { useFactoryLoad } from "./useFactoryLoad";
@@ -31,11 +31,11 @@ const RULE_WORDS: Readonly<Record<MergeRule, string>> = { ask: "Ask me", when_gr
 /** BTD-FR-PFYA: `project` takes the rule of the project. */
 type RuleChoice = MergeRule | "project";
 
-/** BTD-FR-KNVT: the text of a change request, read-only. It is read when the row opens. */
-function RowText({ changeRequest }: { changeRequest: ChangeRequestRef }) {
-  const { text, error } = useCrText(changeRequest);
+/** BTD-FR-KNVT: the text of a task, read-only. It is read when the row opens. */
+function RowText({ taskText }: { taskText: TaskText }) {
+  const { text, error } = useCrText(taskText);
   if (error) return <p className="fac-go__note">{error}</p>;
-  if (!text) return <p className="fac-go__note">Reading the change request…</p>;
+  if (!text) return <p className="fac-go__note">Reading the task…</p>;
   return (
     <>
       <button
@@ -43,7 +43,7 @@ function RowText({ changeRequest }: { changeRequest: ChangeRequestRef }) {
         className="btn btn--sm fac-go__edit"
         onClick={() => {
           closeBatchDecision();
-          editChangeRequest(changeRequest);
+          editTaskText(taskText);
         }}
       >
         Edit
@@ -92,7 +92,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
   const plan = useFactoryLoad("factory_plan", loadFactoryPlan, { enabled: true, events: ["factory"] });
   const integrations = useFactoryLoad("stage_integrations", api.getProjectAgenticStageIntegrations, { enabled: true });
 
-  const [order, setOrder] = useState<ChangeRequestOrder[]>([]);
+  const [order, setOrder] = useState<TaskOrder[]>([]);
   const [cleared, setCleared] = useState<ReadonlySet<string>>(new Set());
   const [choices, setChoices] = useState(new Map<string, HoldChoice>());
   const [rule, setRule] = useState<RuleChoice | null>(null);
@@ -104,7 +104,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
   const [pending, setPending] = useState<{ args: Parameters<typeof api.goFactory>[0]; answer: GoAnswer } | null>(null);
 
   /** The last preview that the core answered, with the order that it has. */
-  const good = useRef<{ preview: GoPreview; order: ChangeRequestOrder[] } | null>(null);
+  const good = useRef<{ preview: GoPreview; order: TaskOrder[] } | null>(null);
   const load = useCallback(
     () =>
       api.previewFactoryGo(scope, order).then(
@@ -176,7 +176,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
     return pending.answer.state.items.some(
       (i) =>
         i.approval === "approved" &&
-        (i.itemId === id || (i.changeRequest?.kind === "draft" && i.changeRequest.draftId === id)),
+        (i.itemId === id || (i.taskText?.kind === "task" && i.taskText.taskId === id)),
     );
   };
 
@@ -278,7 +278,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
   const setAfter = (id: string, after: string[]) => {
     setPending(null);
     setRefusal(null);
-    setOrder((o) => [...o.filter((x) => x.draftId !== id), { draftId: id, after }]);
+    setOrder((o) => [...o.filter((x) => x.taskId !== id), { taskId: id, after }]);
   };
 
   /** A changed text is read again, so the open text is the one that the Go approves. */
@@ -287,10 +287,10 @@ export function GoWindow({ go }: { go: GoRequest }) {
   const renderRow = (row: GoRow) => {
     const item = state.data?.items.find((i) => i.itemId === row.id) ?? null;
     const off = cleared.has(row.id);
-    // BTD-FR-NBJL: the row of a defect opens the text of its one change request.
+    // BTD-FR-NBJL: the row of a defect opens the text of its one task.
     const own = now?.makes === "defect" ? [...(texts ?? [])].find(([key]) => key !== row.id)?.[1] : texts?.get(row.id);
-    const changeRequest: ChangeRequestRef | null =
-      item?.changeRequest ?? (row.creates?.draftId ? { kind: "draft", draftId: row.creates.draftId } : null);
+    const taskText: TaskText | null =
+      item?.taskText ?? (row.creates?.taskId ? { kind: "task", taskId: row.creates.taskId } : null);
     const others = (now?.creates ?? []).filter((c) => c.featureId === row.featureId && c.id !== row.id);
     const areas = plan.data?.byId.get(row.id)?.footprint ?? [];
     const when = off ? "not in this Go" : starts.get(row.id) ?? "";
@@ -319,7 +319,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
             </>
           }
         >
-          {() => (own ? <DocumentMarkdown text={own.text} /> : changeRequest && <RowText key={fingerprintOf(row.id)} changeRequest={changeRequest} />)}
+          {() => (own ? <DocumentMarkdown text={own.text} /> : taskText && <RowText key={fingerprintOf(row.id)} taskText={taskText} />)}
         </Opens>
         <span className={when === "now" ? "fac-go__when fac-go__when--now" : "fac-go__when"}>{when}</span>
         <span className="fac-go__facts">
@@ -332,8 +332,8 @@ export function GoWindow({ go }: { go: GoRequest }) {
           )}
           {areas.length > 0 && <span className="fac-go__areas">{areas.join(", ")}</span>}
         </span>
-        {/* BTD-FR-GKVX: only a change request with no task has an order that is still open. */}
-        {row.creates && !off && others.length > 0 && !(isPackage && row.creates.draftId === null) && (
+        {/* BTD-FR-GKVX: only a task with no task has an order that is still open. */}
+        {row.creates && !off && others.length > 0 && !(isPackage && row.creates.taskId === null) && (
           <details className="fac-go__waits">
             <summary>Waits for</summary>
             {others.map((other) => {

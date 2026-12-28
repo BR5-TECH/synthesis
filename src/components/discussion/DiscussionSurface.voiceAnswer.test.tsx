@@ -395,7 +395,7 @@ describe("a spoken answer", () => {
       typed: "newer",
       note: "a note",
     });
-    // What goes out is the own answer alone, whatever the draft keeps.
+    // What goes out is the own answer alone, whatever the task keeps.
     fireEvent.click(screen.getByTestId("discussion-questions-previous"));
     await pass();
     expect(screen.getByLabelText(/Your own answer to question 1/)).toHaveValue("newer");

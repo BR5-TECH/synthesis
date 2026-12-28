@@ -169,7 +169,7 @@ export function VersionView({
   return (
     <div className="openspec-version" data-testid="openspec-version-view">
       {/* OCW-FR-DRQD: the banner names the version and leads back. */}
-      <div className="draft-reading openspec-version__banner" role="status" data-testid="openspec-version-banner">
+      <div className="task-reading openspec-version__banner" role="status" data-testid="openspec-version-banner">
         <button type="button" className="btn btn--sm" onClick={onBack}>
           ← Back to current
         </button>

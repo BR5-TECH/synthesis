@@ -34,7 +34,7 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
   /** The size of the project. `undefined` before it is read. */
   const [stored, setStored] = useState<ProjectSize | null | undefined>(undefined);
   /** The size on screen. `null` is the size of the provider. */
-  const [draft, setDraft] = useState<MachineSize | null>(null);
+  const [task, setTask] = useState<MachineSize | null>(null);
   const [rules, setRules] = useState<DiskRules | null>(null);
   const [quoted, setQuoted] = useState<{ key: string; quote: SizeQuote } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,7 +58,7 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
       .then(([size, kinds]) => {
         if (turn !== latest.current) return;
         setStored(size);
-        setDraft(size && (size.size ?? sizeOf(provider)));
+        setTask(size && (size.size ?? sizeOf(provider)));
         setRules(kinds.find(({ kind }) => kind === provider.kind)?.diskRules ?? null);
       })
       .catch((reason) => {
@@ -88,7 +88,7 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
     providerId: id,
     location: provider.location,
     aws: provider.aws,
-    listKey: draft && !provider.loginRequired ? testedSettings(provider) : "",
+    listKey: task && !provider.loginRequired ? testedSettings(provider) : "",
   });
 
   // The button goes away with the answer. The focus goes to the price and not to
@@ -106,7 +106,7 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
   }
 
   // RXU-FR-TXHM: a price of another size, or of earlier settings, is not shown.
-  const key = `${draft && sizeText(draft)} ${testedSettings(provider)}`;
+  const key = `${task && sizeText(task)} ${testedSettings(provider)}`;
   const quote = quoted?.key === key ? quoted.quote : null;
 
   const save = async (size: MachineSize | null, price: SizeQuote | null) => {
@@ -116,7 +116,7 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
     try {
       const saved = await api.saveMachineSize(id, size, price);
       setStored(saved);
-      setDraft(saved?.size ?? null);
+      setTask(saved?.size ?? null);
       setQuoted(null);
       if (saved) ownChoice.current?.focus();
       logInfo(["frontend", "remote"], "machine size of the project chosen", {
@@ -124,7 +124,7 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
       });
     } catch (reason) {
       // The project still has the stored size.
-      if (!size) setDraft(stored?.size ?? sizeOf(provider));
+      if (!size) setTask(stored?.size ?? sizeOf(provider));
       refused("save", reason);
     } finally {
       setBusy(false);
@@ -132,11 +132,11 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
   };
 
   const check = async () => {
-    if (!draft || busy) return;
+    if (!task || busy) return;
     setError(null);
     setBusy(true);
     try {
-      setQuoted({ key, quote: await api.quoteMachineSize(id, draft) });
+      setQuoted({ key, quote: await api.quoteMachineSize(id, task) });
     } catch (reason) {
       refused("quote", reason);
     } finally {
@@ -145,7 +145,7 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
   };
 
   const used = stored ? stored.size && sizeText(stored.size) : sizeText(sizeOf(provider));
-  const isUsed = Boolean(draft && stored?.size && sameSize(draft, stored.size));
+  const isUsed = Boolean(task && stored?.size && sameSize(task, stored.size));
   // RXU-FR-ZLNN.
   const blocked = !stored
     ? null
@@ -159,13 +159,13 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
     <fieldset className="agent-env compute-size">
       <legend className="agent-env__legend">VM size of {provider.label}</legend>
       <div className="agent-env__choices" role="radiogroup" aria-label={`VM size of ${provider.label} for this project`}>
-        <label className="agent-env__choice" data-selected={!draft}>
+        <label className="agent-env__choice" data-selected={!task}>
           <input
             type="radio"
             name={`machine-size-${id}`}
-            checked={!draft}
+            checked={!task}
             onChange={() => {
-              setDraft(null);
+              setTask(null);
               if (stored) void save(null, null);
             }}
           />
@@ -174,13 +174,13 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
             <span className="agent-env__choice-note">{sizeText(sizeOf(provider))}</span>
           </span>
         </label>
-        <label className="agent-env__choice" data-selected={Boolean(draft)}>
+        <label className="agent-env__choice" data-selected={Boolean(task)}>
           <input
             ref={ownChoice}
             type="radio"
             name={`machine-size-${id}`}
-            checked={Boolean(draft)}
-            onChange={() => setDraft(stored?.size ?? sizeOf(provider))}
+            checked={Boolean(task)}
+            onChange={() => setTask(stored?.size ?? sizeOf(provider))}
           />
           <span className="agent-env__choice-text">
             <span className="agent-env__choice-label">Use another size for this project</span>
@@ -195,11 +195,11 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
           {blocked}
         </p>
       )}
-      {draft && (
+      {task && (
         <>
           <SizePicker
-            size={draft}
-            onChange={setDraft}
+            size={task}
+            onChange={setTask}
             location={provider.location}
             list={list}
             rules={rules}
@@ -233,7 +233,7 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
                 className="btn btn--primary btn--sm"
                 aria-disabled={busy}
                 onClick={() => {
-                  if (!busy) void save(draft, quote);
+                  if (!busy) void save(task, quote);
                 }}
               >
                 Confirm and use this size
@@ -244,9 +244,9 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
                   key="check"
                   type="button"
                   className="btn btn--default btn--sm"
-                  aria-disabled={busy || !draft.serverType.trim()}
+                  aria-disabled={busy || !task.serverType.trim()}
                   onClick={() => {
-                    if (draft.serverType.trim()) void check();
+                    if (task.serverType.trim()) void check();
                   }}
                 >
                   {busy ? "Checking the price…" : "Check the price"}

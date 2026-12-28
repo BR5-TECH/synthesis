@@ -1,15 +1,15 @@
 /**
  * SMP-FR-WNLR / SMP-FR-SWCL: the splitter and the Discussion column, at the
  * right edge of the body of a lens. The split is the session's (SMP-FR-AUFA):
- * the presets, the accelerator, and the dragged splitter of the draft column
- * (`DDS-draft-discussion.md` DDS-FR-PNXR), with the canvas side as the
+ * the presets, the accelerator, and the dragged splitter of the task column
+ * (`DDS-task-discussion.md` DDS-FR-PNXR), with the canvas side as the
  * document column.
  */
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
 import { columnFraction } from "../../state/specMap/discussion";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
-import { Splitter } from "../DraftDiscussion/Splitter";
+import { Splitter } from "../TaskDiscussion/Splitter";
 import { MapDiscussionColumn, type MapColumnProps } from "./Column";
 
 /** SMP-FR-SWCL: the width of the column, as a share of the body of the lens. */

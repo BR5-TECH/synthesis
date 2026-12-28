@@ -257,9 +257,9 @@ fn a_note_turn_is_offered_the_nine_and_delivers_into_the_note_s_conversation() {
     assert_eq!(settled.state, AgentTurnState::Delivered, "{settled:?}");
 
     // CVL-FR-08, CVL-FR-HDQY: the nine, `ask_discussion_questions`, and the two
-    // HLD read tools and `propose_new_change` last, both proposal tools of the
-    // draft and the artifact absent — observed on the request the seam was actually given rather than
-    // inferred. A note is neither a draft nor a file of the project, so there is
+    // HLD read tools and `propose_new_task` last, both proposal tools of the
+    // task and the artifact absent — observed on the request the seam was actually given rather than
+    // inferred. A note is neither a task nor a file of the project, so there is
     // nothing about it to rewrite; it is a discussion, so its agent may put
     // several questions at once (ADQ-FR-LFDX).
     let (request, _) = h.seam.requests().into_iter().next().expect("one request");
@@ -268,8 +268,8 @@ fn a_note_turn_is_offered_the_nine_and_delivers_into_the_note_s_conversation() {
     expected.extend(PLAN_WORK_TAIL);
     assert_eq!(request.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), expected,);
     assert!(
-        !request.tools.iter().any(|t| t.name == DRAFT_ONLY_TOOL),
-        "a note is not a draft, so there is nothing to propose against",
+        !request.tools.iter().any(|t| t.name == TASK_ONLY_TOOL),
+        "a note is not a task, so there is nothing to propose against",
     );
     assert!(!request.tools.iter().any(|t| t.name == ARTIFACT_ONLY_TOOL), "nor is it an artifact",);
     // CVL-FR-30, CVL-FR-08 / NST-FR-01: the definitions are byte-identical to the ones an

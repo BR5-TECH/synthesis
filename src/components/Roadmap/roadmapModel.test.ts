@@ -44,7 +44,7 @@ const proposal = (rows: MapPlanRow[], extra: Partial<MapPlanProposal> = {}): Map
 });
 
 describe("feature cards", () => {
-  it("RMP-FR-KLYF, MPR-FR-SDHR: a card lists the change requests of its package in their order, less the rejected ones", () => {
+  it("RMP-FR-KLYF, MPR-FR-SDHR: a card lists the tasks of its package in their order, less the rejected ones", () => {
     const change = (key: string, after: OrderRef[], over: Partial<MapPlanRow> = {}): MapPlanRow =>
       ({ key, kind: "new_draft", state: "waiting", blockedBy: null, error: null, result: null, fields: { name: `Change ${key}`, body: "", parentRow: "F-1", after }, ...over }) as MapPlanRow;
     const [card, other] = featureCards([

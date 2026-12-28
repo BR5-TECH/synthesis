@@ -91,7 +91,7 @@ describe("a PR summary run (GRU-FR-WEBM, GRU-FR-AQKZ, GRU-FR-DQSA, GRU-FR-LJUY)"
     const behind = makePrSummaryRun("p2", "queued");
     expect(holdsItsQueue(failed)).toBe(false);
     expect(runsRemovedByDiscard(makeQueue([failed, behind]), failed)).toEqual([]);
-    // A failed draft run still holds its queue.
+    // A failed task run still holds its queue.
     expect(holdsItsQueue(makeRun("r1", "failed"))).toBe(true);
   });
 

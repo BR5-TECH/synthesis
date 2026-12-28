@@ -15,7 +15,7 @@ import {
   findItem,
   isCalendarDate,
   isFootprintPath,
-  itemLinkingDraft,
+  itemLinkingTask,
   kindChangeDrops,
   removalScope,
   removeFlowReference,
@@ -27,7 +27,7 @@ import {
   setFlowDescription,
   setFlowName,
   setItemDescription,
-  setItemDraft,
+  setItemTask,
   setItemKind,
   type FlowDocument,
   type FlowEditResult,
@@ -227,14 +227,14 @@ describe("names, descriptions and references (FLO-FR-09, FLO-FR-10, FLO-FR-13, F
 });
 
 describe("setItemKind (FLO-FR-HGIY, FGV-FR-MZIA)", () => {
-  it("FLO-FR-HGIY: a task becomes a defect and keeps its draft and footprint", () => {
+  it("FLO-FR-HGIY: a task becomes a defect and keeps its task and footprint", () => {
     const doc = samplePlan();
     doc.items[2] = { ...doc.items[2], draftId: "dr1", footprint: ["src/"] };
     const next = ok(setItemKind(doc, "t1", "defect"));
     expect(findItem(next, "t1")).toMatchObject({ kind: "defect", draftId: "dr1", footprint: ["src/"] });
   });
 
-  it("FLO-FR-HGIY, FGV-FR-MZIA: a leaf that becomes a container loses its draft and its footprint", () => {
+  it("FLO-FR-HGIY, FGV-FR-MZIA: a leaf that becomes a container loses its task and its footprint", () => {
     const doc = samplePlan();
     doc.items[7] = { ...doc.items[7], draftId: "dr1", footprint: ["src/"] };
     expect(kindChangeDrops(doc, "x1", "feature")).toEqual(["draftId", "footprint"]);
@@ -306,45 +306,45 @@ describe("setItemKind (FLO-FR-HGIY, FGV-FR-MZIA)", () => {
   });
 });
 
-describe("draft links (FLO-FR-NRBV, FLO-FR-RMVR, FGV-FR-CTFX)", () => {
-  it("FLO-FR-NRBV: a task stores the draft id it is linked to", () => {
-    const doc = ok(setItemDraft(samplePlan(), "t1", "dr_7f3a"));
+describe("task links (FLO-FR-NRBV, FLO-FR-RMVR, FGV-FR-CTFX)", () => {
+  it("FLO-FR-NRBV: a task stores the task id it is linked to", () => {
+    const doc = ok(setItemTask(samplePlan(), "t1", "dr_7f3a"));
     expect(findItem(doc, "t1")?.draftId).toBe("dr_7f3a");
-    expect(itemLinkingDraft(doc, "dr_7f3a")).toBe("t1");
-    expect(itemLinkingDraft(doc, "dr_other")).toBeUndefined();
+    expect(itemLinkingTask(doc, "dr_7f3a")).toBe("t1");
+    expect(itemLinkingTask(doc, "dr_other")).toBeUndefined();
   });
 
-  it("FLO-FR-RMVR, FGV-FR-CTFX: a draft that another item links is refused and names that item", () => {
-    const doc = ok(setItemDraft(samplePlan(), "t1", "dr1"));
-    expect(refusal(setItemDraft(doc, "x1", "dr1"))).toEqual({
-      code: "draft_already_linked",
+  it("FLO-FR-RMVR, FGV-FR-CTFX: a task that another item links is refused and names that item", () => {
+    const doc = ok(setItemTask(samplePlan(), "t1", "dr1"));
+    expect(refusal(setItemTask(doc, "x1", "dr1"))).toEqual({
+      code: "task_already_linked",
       itemIds: ["t1"],
     });
-    expect(ok(setItemDraft(doc, "t1", "dr1"))).toBe(doc);
+    expect(ok(setItemTask(doc, "t1", "dr1"))).toBe(doc);
   });
 
-  it("FLO-FR-RMVR: linking another draft replaces the link", () => {
-    const doc = ok(setItemDraft(ok(setItemDraft(samplePlan(), "t1", "dr1")), "t1", "dr2"));
+  it("FLO-FR-RMVR: linking another task replaces the link", () => {
+    const doc = ok(setItemTask(ok(setItemTask(samplePlan(), "t1", "dr1")), "t1", "dr2"));
     expect(findItem(doc, "t1")?.draftId).toBe("dr2");
-    expect(itemLinkingDraft(doc, "dr1")).toBeUndefined();
+    expect(itemLinkingTask(doc, "dr1")).toBeUndefined();
   });
 
-  it("FLO-FR-RMVR: unlinking an item with no draft, or a container, changes nothing", () => {
+  it("FLO-FR-RMVR: unlinking an item with no task, or a container, changes nothing", () => {
     const doc = samplePlan();
-    expect(ok(setItemDraft(doc, "f1", null))).toBe(doc);
+    expect(ok(setItemTask(doc, "f1", null))).toBe(doc);
   });
 
     it("FLO-FR-RMVR: unlinking removes the field and changes nothing else", () => {
-    const doc = ok(setItemDraft(samplePlan(), "t1", "dr1"));
-    const unlinked = ok(setItemDraft(doc, "t1", null));
+    const doc = ok(setItemTask(samplePlan(), "t1", "dr1"));
+    const unlinked = ok(setItemTask(doc, "t1", null));
     expect("draftId" in findItem(unlinked, "t1")!).toBe(false);
-    expect(ok(setItemDraft(unlinked, "t1", null))).toBe(unlinked);
-    expect("draftId" in findItem(ok(setItemDraft(doc, "t1", "")), "t1")!).toBe(false);
+    expect(ok(setItemTask(unlinked, "t1", null))).toBe(unlinked);
+    expect("draftId" in findItem(ok(setItemTask(doc, "t1", "")), "t1")!).toBe(false);
   });
 
-  it("FGV-FR-MZIA: a container cannot link a draft, and an unknown item is refused", () => {
-    expect(refusal(setItemDraft(samplePlan(), "f1", "dr1")).code).toBe("not_leaf");
-    expect(refusal(setItemDraft(samplePlan(), "nope", "dr1")).code).toBe("unknown_item");
+  it("FGV-FR-MZIA: a container cannot link a task, and an unknown item is refused", () => {
+    expect(refusal(setItemTask(samplePlan(), "f1", "dr1")).code).toBe("not_leaf");
+    expect(refusal(setItemTask(samplePlan(), "nope", "dr1")).code).toBe("unknown_item");
   });
 });
 

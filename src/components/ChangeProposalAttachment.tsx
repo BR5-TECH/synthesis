@@ -9,7 +9,7 @@
  */
 import { Icon } from "./icons";
 import { ProposalCount, proposalControlLabel } from "./CommentAttachments";
-import { reviewedHunkTotal } from "../state/draftProposals";
+import { reviewedHunkTotal } from "../state/taskProposals";
 import {
   asReviewable,
   showChangeProposal,

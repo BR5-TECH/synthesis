@@ -7,8 +7,8 @@
  * Two lists of the run region, read from the run record
  * (`../../../specifications/core/RNF-run-notes-and-follow-ups.md`). A note
  * offers **Acknowledge**, **Create follow-up** and a copy control
- * (`agentNotesList.tsx`). A follow-up offers **Create draft** and **Dismiss**,
- * and an accepted one offers **Open draft**. The text of each entry is text of
+ * (`agentNotesList.tsx`). A follow-up offers **Create task** and **Dismiss**,
+ * and an accepted one offers **Open task**. The text of each entry is text of
  * an agent, so it renders as escaped text. A refusal renders on its row, and
  * the row keeps its state.
  */
@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import * as api from "../../api";
 import { errorLogCode } from "../../errorLogCode";
 import { logInfo, logWarn } from "../../logging";
-import { openDraftTab } from "../../state/decompositionRoutes";
+import { openTaskTab } from "../../state/decompositionRoutes";
 import { graduationErrorMessage, splitTyped } from "../../state/graduation/messages";
 import { followUpEntryId, noteEntryId } from "../../state/graduation/runEntries";
 import { showToast } from "../../state/toasts";
@@ -40,8 +40,8 @@ export function notesRefusal(reason: unknown): string {
   switch (splitTyped(raw)[0]) {
     case "unknown_note":
       return "The run does not hold this note now.";
-    case "note_has_draft":
-      return "This note has a draft already.";
+    case "note_has_task":
+      return "This note has a task already.";
     case "unknown_follow_up":
       return "The run does not hold this follow-up now.";
     case "follow_up_decided":
@@ -49,7 +49,7 @@ export function notesRefusal(reason: unknown): string {
     case "run_not_found":
       return "The run was not found.";
     default:
-      // RNF-FR-ALUP: a typed error of the draft storage.
+      // RNF-FR-ALUP: a typed error of the task storage.
       return graduationErrorMessage(raw);
   }
 }
@@ -71,7 +71,7 @@ function withAnswers<T extends { id: string }>(
   });
 }
 
-/** GRU-FR-QOTB: an acknowledged note still moves forward when it gets a draft. */
+/** GRU-FR-QOTB: an acknowledged note still moves forward when it gets a task. */
 const noteBehind = (entry: AgentNote, answer: AgentNote) =>
   entry.state === "new" || (!entry.draftId && Boolean(answer.draftId));
 
@@ -81,13 +81,13 @@ export interface RunNotesProps {
   run: GraduationRun;
   /** The backend accepted a command, so the run is read again. */
   onChanged: () => void;
-  /** GRU-FR-JVPU: opens a draft. The shell route opens it where a host gives none. */
-  onOpenDraft?: (draftId: string) => void;
+  /** GRU-FR-JVPU: opens a task. The shell route opens it where a host gives none. */
+  onOpenTask?: (taskId: string) => void;
   /** The time the ages count from. */
   nowMs?: number;
 }
 
-export function RunNotes({ run, onChanged, onOpenDraft, nowMs = Date.now() }: RunNotesProps) {
+export function RunNotes({ run, onChanged, onOpenTask, nowMs = Date.now() }: RunNotesProps) {
   // One entry id in flight at a time for each row, and the refusal of a row.
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   // The calls in flight now, read at the click, so two quick clicks send one.
@@ -109,7 +109,7 @@ export function RunNotes({ run, onChanged, onOpenDraft, nowMs = Date.now() }: Ru
   const followUps = withAnswers(run.followUps ?? [], followUpAnswers, followUpBehind);
   if (notes.length === 0 && followUps.length === 0) return null;
 
-  const openDraft = (draftId: string) => (onOpenDraft ? onOpenDraft(draftId) : openDraftTab(draftId));
+  const openTask = (taskId: string) => (onOpenTask ? onOpenTask(taskId) : openTaskTab(taskId));
 
   /** Runs one command for the row of `key`, and keeps its refusal on the row. */
   const perform = async (key: string, command: () => Promise<GraduationRun>, after: (run: GraduationRun) => void) => {
@@ -163,26 +163,26 @@ export function RunNotes({ run, onChanged, onOpenDraft, nowMs = Date.now() }: Ru
     });
   };
 
-  // GRU-FR-WKJD: the draft of a note opens as soon as it is made.
-  const createDraft = (note: AgentNote) => {
-    logInfo(["frontend"], "agent note draft asked", { runId: run.id, noteId: note.id });
+  // GRU-FR-WKJD: the task of a note opens as soon as it is made.
+  const createTask = (note: AgentNote) => {
+    logInfo(["frontend"], "agent note task asked", { runId: run.id, noteId: note.id });
     perform(
       noteEntryId(note.id),
-      () => api.createNoteDraft(run.id, note.id),
+      () => api.createNoteTask(run.id, note.id),
       (answered) => {
         const held = answered.agentNotes?.find((n) => n.id === note.id);
         if (held) setNoteAnswers((all) => ({ ...all, [note.id]: held }));
         const feature = held?.changeRequestFeatureId ?? null;
-        logInfo(["frontend"], "agent note draft created", {
+        logInfo(["frontend"], "agent note task created", {
           runId: run.id,
           noteId: note.id,
-          changeRequest: Boolean(feature),
+          inFeature: Boolean(feature),
         });
-        if (feature) announceChangeRequest(run.id, note.id, feature);
-        if (held?.draftId) openDraft(held.draftId);
+        if (feature) announceFeatureTask(run.id, note.id, feature);
+        if (held?.draftId) openTask(held.draftId);
       },
     ).catch((reason) => {
-      logWarn(["frontend"], "agent note draft refused", {
+      logWarn(["frontend"], "agent note task refused", {
         runId: run.id,
         noteId: note.id,
         code: errorLogCode(reason),
@@ -203,10 +203,10 @@ export function RunNotes({ run, onChanged, onOpenDraft, nowMs = Date.now() }: Ru
           runId: run.id,
           followUpId: followUp.id,
           decision,
-          changeRequest: Boolean(held?.changeRequestFeatureId),
+          inFeature: Boolean(held?.changeRequestFeatureId),
         });
-        // GRU-FR-VNOS: an accepted follow-up names its draft in an Info toast.
-        if (decision === "accept") announceDraft(held ?? followUp, openDraft);
+        // GRU-FR-VNOS: an accepted follow-up names its task in an Info toast.
+        if (decision === "accept") announceTask(held ?? followUp, openTask);
       },
     ).catch((reason) => {
       logWarn(["frontend"], "follow-up decision refused", {
@@ -228,8 +228,8 @@ export function RunNotes({ run, onChanged, onOpenDraft, nowMs = Date.now() }: Ru
           pending={pending}
           refusals={refusals}
           onAcknowledge={acknowledge}
-          onCreateDraft={createDraft}
-          onOpenDraft={openDraft}
+          onCreateTask={createTask}
+          onOpenTask={openTask}
         />
       )}
       {followUps.length > 0 && (
@@ -240,7 +240,7 @@ export function RunNotes({ run, onChanged, onOpenDraft, nowMs = Date.now() }: Ru
           pending={pending}
           refusals={refusals}
           onDecide={decide}
-          onOpenDraft={openDraft}
+          onOpenTask={openTask}
         />
       )}
     </>
@@ -248,32 +248,32 @@ export function RunNotes({ run, onChanged, onOpenDraft, nowMs = Date.now() }: Ru
 }
 
 /** GRU-FR-VNOS: the Info toast of an accepted follow-up. */
-function announceDraft(followUp: FollowUp, openDraft: (draftId: string) => void): void {
+function announceTask(followUp: FollowUp, openTask: (taskId: string) => void): void {
   const feature = followUp.changeRequestFeatureId ?? null;
-  const draftId = followUp.draftId ?? null;
+  const taskId = followUp.draftId ?? null;
   showToast(
     {
-      key: `follow-up-accepted:${followUp.id}:${draftId ?? ""}`,
+      key: `follow-up-accepted:${followUp.id}:${taskId ?? ""}`,
       level: "Info",
-      title: "Draft created",
+      title: "Task created",
       body: feature
-        ? `The draft "${followUp.title}" is created. The draft is also a change request of the feature ${feature}.`
-        : `The draft "${followUp.title}" is created.`,
+        ? `The task "${followUp.title}" is created. The task is also a task of the feature ${feature}.`
+        : `The task "${followUp.title}" is created.`,
       address: null,
-      link: draftId ? { label: "Open draft", onActivate: () => openDraft(draftId) } : null,
+      link: taskId ? { label: "Open task", onActivate: () => openTask(taskId) } : null,
     },
     { priority: true },
   );
 }
 
-/** GRU-FR-NXBE: the draft of a note is open, so the toast names the feature alone. */
-function announceChangeRequest(runId: string, noteId: string, feature: string): void {
+/** GRU-FR-NXBE: the task of a note is open, so the toast names the feature alone. */
+function announceFeatureTask(runId: string, noteId: string, feature: string): void {
   showToast(
     {
-      key: `note-draft:${runId}:${noteId}`,
+      key: `note-task:${runId}:${noteId}`,
       level: "Info",
-      title: "Draft created",
-      body: `The draft of the note is also a change request of the feature ${feature}.`,
+      title: "Task created",
+      body: `The task of the note is also a task of the feature ${feature}.`,
       address: null,
       link: null,
     },
@@ -289,7 +289,7 @@ function FollowUpsList({
   pending,
   refusals,
   onDecide,
-  onOpenDraft,
+  onOpenTask,
 }: {
   runId: string;
   followUps: FollowUp[];
@@ -297,7 +297,7 @@ function FollowUpsList({
   pending: ReadonlySet<string>;
   refusals: Readonly<Record<string, string>>;
   onDecide: (followUp: FollowUp, decision: FollowUpDecision) => void;
-  onOpenDraft: (draftId: string) => void;
+  onOpenTask: (taskId: string) => void;
 }) {
   const proposed = followUps.filter((f) => f.state === "proposed").length;
   return (
@@ -319,7 +319,7 @@ function FollowUpsList({
             busy={pending.has(followUpEntryId(followUp.id))}
             refusal={refusals[followUpEntryId(followUp.id)]}
             onDecide={onDecide}
-            onOpenDraft={onOpenDraft}
+            onOpenTask={onOpenTask}
           />
         ))}
       </ul>
@@ -334,7 +334,7 @@ function FollowUpRow({
   busy,
   refusal,
   onDecide,
-  onOpenDraft,
+  onOpenTask,
 }: {
   runId: string;
   followUp: FollowUp;
@@ -342,11 +342,11 @@ function FollowUpRow({
   busy: boolean;
   refusal: string | undefined;
   onDecide: (followUp: FollowUp, decision: FollowUpDecision) => void;
-  onOpenDraft: (draftId: string) => void;
+  onOpenTask: (taskId: string) => void;
 }) {
   // GRU-FR-HFOJ: the description is closed by default.
   const [open, setOpen] = useState(false);
-  const draftId = followUp.draftId ?? null;
+  const taskId = followUp.draftId ?? null;
   return (
     <li
       className="run-entry"
@@ -393,7 +393,7 @@ function FollowUpRow({
               aria-disabled={busy || undefined}
               onClick={() => onDecide(followUp, "accept")}
             >
-              Create draft
+              Create task
             </button>
             <button
               type="button"
@@ -407,17 +407,17 @@ function FollowUpRow({
         )}
         {followUp.state === "accepted" && (
           <>
-            <span className="run-entry__state t-meta">draft created</span>
-            {draftId && (
+            <span className="run-entry__state t-meta">task created</span>
+            {taskId && (
               <button
                 type="button"
                 className="btn btn--sm btn--ghost"
                 onClick={() => {
-                  logInfo(["frontend"], "follow-up draft opened", { runId, followUpId: followUp.id });
-                  onOpenDraft(draftId);
+                  logInfo(["frontend"], "follow-up task opened", { runId, followUpId: followUp.id });
+                  onOpenTask(taskId);
                 }}
               >
-                Open draft
+                Open task
               </button>
             )}
           </>

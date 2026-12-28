@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { logWarn } from "../logging";
 import { useTurnContext, type HeldTurnContext } from "../state/turnContexts";
-import { shownContext, type ShownContext } from "../components/DraftDiscussion/contextFigures";
+import { shownContext, type ShownContext } from "../components/TaskDiscussion/contextFigures";
 import {
   discussionTargetKey,
   type DiscussionContext,

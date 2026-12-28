@@ -45,7 +45,7 @@ export function TrackerStatusChip({ tracker }: { tracker: TrackerFacts | undefin
 
 /**
  * FLO-FR-IKMM: the Blocked marker. Its tooltip names each blocking item that is
- * not done, and activating it selects them. It changes nothing in the drafts or
+ * not done, and activating it selects them. It changes nothing in the tasks or
  * the runs.
  */
 export function BlockedMarker({

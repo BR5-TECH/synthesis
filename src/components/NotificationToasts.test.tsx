@@ -318,16 +318,16 @@ describe("a click and the dismissal (NTF-FR-FNXO, NTF-FR-QEHM)", () => {
     ).toEqual(["b"]);
   });
 
-  it("NTF-FR-FNXO: a click routes the address of a draft proposal and of a prompt artifact proposal as they are", () => {
+  it("NTF-FR-FNXO: a click routes the address of a task proposal and of a prompt artifact proposal as they are", () => {
     const onActivate = renderStack();
-    const draft = "synthesis://%2Fp/%2Fp/draft/d1";
+    const task = "synthesis://%2Fp/%2Fp/draft/d1";
     const file = "synthesis://%2Fp/%2Fp/file/a.md";
-    show(input("d", { address: draft }), input("f", { address: file }));
+    show(input("d", { address: task }), input("f", { address: file }));
     for (const el of screen.getAllByTestId("notification-toast-target")) {
       fireEvent.click(el);
     }
     expect(onActivate.mock.calls.map((c) => c[0]).sort()).toEqual(
-      [draft, file].sort(),
+      [task, file].sort(),
     );
   });
 

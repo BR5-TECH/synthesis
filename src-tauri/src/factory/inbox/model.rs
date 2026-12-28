@@ -11,7 +11,7 @@ use crate::factory::merge_rule::model::MergeState;
 use crate::factory::orchestrator::go::model::{GoScope, PackageKind};
 use crate::factory::orchestrator::model::{FactoryItem, FactoryPause, QueueProposal};
 use crate::factory::orchestrator::status::RunFact;
-use crate::factory::orchestrator::store::{StateFile, UnpublishedChangeRequest};
+use crate::factory::orchestrator::store::{StateFile, UnpublishedTask};
 use crate::factory::spend::model::SpendScope;
 use crate::flow_validation::model::FlowDocument;
 
@@ -98,7 +98,7 @@ pub struct GoEntry {
     pub approves: Vec<String>,
     /// The items that can start.
     pub starts: Vec<String>,
-    /// The count of the change requests with no task.
+    /// The count of the tasks with no task.
     pub without_task: usize,
     /// DIB-FR-LREH: what a package makes. `None` for work of the plan.
     pub makes: Option<PackageKind>,
@@ -195,7 +195,7 @@ pub struct PackageFact {
     /// DIB-FR-FSBB: the title of the feature row.
     pub title: String,
     pub feature_ids: Vec<String>,
-    /// The count of its change requests with no task.
+    /// The count of its tasks with no task.
     pub changes: usize,
     pub makes: Option<PackageKind>,
 }
@@ -244,11 +244,11 @@ pub struct InboxInputs<'a> {
     pub focus_proposal: Option<&'a FocusProposal>,
     /// DIB-FR-WQQN: the items of the focus.
     pub focus_items: &'a [String],
-    /// DIB-FR-OSKZ: the unpublished change requests (FOR-FR-OBVS).
-    pub unpublished: &'a [UnpublishedChangeRequest],
-    /// DIB-FR-FSBB: the instant of each draft, by its id.
-    pub draft_instants: &'a HashMap<String, String>,
-    /// DIB-FR-ZAAZ: the titles of the open plan items and of the active drafts.
+    /// DIB-FR-OSKZ: the unpublished tasks (FOR-FR-OBVS).
+    pub unpublished: &'a [UnpublishedTask],
+    /// DIB-FR-FSBB: the instant of each task, by its id.
+    pub task_instants: &'a HashMap<String, String>,
+    /// DIB-FR-ZAAZ: the titles of the open plan items and of the active tasks.
     pub open_titles: &'a [String],
     /// The instant of the call, for an item that has no instant of its own.
     pub now: &'a str,

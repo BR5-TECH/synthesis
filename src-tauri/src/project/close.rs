@@ -20,7 +20,7 @@ pub fn close_project<R: tauri::Runtime>(
     project: crate::project_scope::Scoped<'_, ProjectState>,
     watcher: crate::project_scope::Scoped<'_, ProjectWatcher>,
     tracker: crate::project_scope::Scoped<'_, ContentTracker>,
-    drafts_watcher: crate::project_scope::Scoped<'_, crate::draft_watcher::DraftsWatcher>,
+    tasks_watcher: crate::project_scope::Scoped<'_, crate::task_watcher::TasksWatcher>,
     progress_registry: crate::project_scope::Scoped<'_, progress::ProgressRegistry>,
     candidates: crate::project_scope::Scoped<'_, crate::scanning::CandidateStore>,
     searches: crate::project_scope::Scoped<'_, crate::search::SearchRegistry>,
@@ -37,7 +37,7 @@ pub fn close_project<R: tauri::Runtime>(
             project,
             watcher,
             tracker,
-            drafts_watcher,
+            tasks_watcher,
             progress_registry,
             candidates,
             searches,
@@ -54,7 +54,7 @@ fn close_project_in_scope<R: tauri::Runtime>(
     project: crate::project_scope::Scoped<'_, ProjectState>,
     watcher: crate::project_scope::Scoped<'_, ProjectWatcher>,
     tracker: crate::project_scope::Scoped<'_, ContentTracker>,
-    drafts_watcher: crate::project_scope::Scoped<'_, crate::draft_watcher::DraftsWatcher>,
+    tasks_watcher: crate::project_scope::Scoped<'_, crate::task_watcher::TasksWatcher>,
     progress_registry: crate::project_scope::Scoped<'_, progress::ProgressRegistry>,
     candidates: crate::project_scope::Scoped<'_, crate::scanning::CandidateStore>,
     searches: crate::project_scope::Scoped<'_, crate::search::SearchRegistry>,
@@ -129,21 +129,21 @@ fn close_project_in_scope<R: tauri::Runtime>(
     crate::embeddings::on_project_closed(&app);
     // MCS-FR-QTSW: every MCP session of the project ends.
     crate::mcp::on_project_closed(&app);
-    // PST-FR-30: closing a project schedules the draft-asset housekeeping pass
-    // of `DAS-draft-assets.md` (DAS-FR-19), **before** the unmount below
-    // releases the project's storage context — so it addresses drafts that
-    // still resolve rather than drafts that have already gone. Each scheduled
+    // PST-FR-30: closing a project schedules the task-asset housekeeping pass
+    // of `DAS-task-assets.md` (DAS-FR-19), **before** the unmount below
+    // releases the project's storage context — so it addresses tasks that
+    // still resolve rather than tasks that have already gone. Each scheduled
     // pass owns the filesystem handle it was scheduled with, so the unmount
     // that follows cannot take the material out from under it. It is the one
-    // write a close may perform, and it reaches draft-owned material
+    // write a close may perform, and it reaches task-owned material
     // alone (PST-FR-14); the close itself completes at its ordinary speed
     // whatever the pass is doing.
-    crate::draft_assets::sweep_project_draft_assets(&app);
+    crate::task_assets::sweep_project_task_assets(&app);
     deactivate_project(
         &project,
         watcher.inner(),
         tracker.inner(),
-        drafts_watcher.inner(),
+        tasks_watcher.inner(),
         candidates.inner(),
         &app.project_store::<crate::scanning::AttributionBaseline>(),
     );

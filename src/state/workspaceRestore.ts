@@ -37,8 +37,8 @@ const checks: Record<string, Check> = {
     const exists = await api.checkPathsExist(paths);
     return new Set(tabs.filter((_, i) => exists[i] === false).map((t) => t.id));
   },
-  draft: async (tabs) => {
-    const listed = new Set((await api.listDrafts()).drafts.map((d) => d.id));
+  task: async (tabs) => {
+    const listed = new Set((await api.listTasks()).tasks.map((d) => d.id));
     return new Set(tabs.filter((t) => !listed.has(t.draftId ?? "")).map((t) => t.id));
   },
   document: async (tabs) => {

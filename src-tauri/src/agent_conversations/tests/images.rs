@@ -22,33 +22,33 @@ pub(super) fn encoded(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-/// A draft whose prompt reads a paragraph, an embedded image, a second
+/// A task whose prompt reads a paragraph, an embedded image, a second
 /// paragraph, and a second embedded image — the shape AGC-FR-06, AGC-FR-35 names.
-pub(super) fn draft_with_two_embedded_images(h: &Harness) -> (String, Vec<u8>, Vec<u8>) {
+pub(super) fn task_with_two_embedded_images(h: &Harness) -> (String, Vec<u8>, Vec<u8>) {
     let root = h.root();
-    let created = crate::drafts::create_draft_at_root(&root, Some("pictures")).expect("draft");
-    let draft_id = created.draft.id.clone();
-    let first = crate::draft_assets::store_image_impl(
+    let created = crate::tasks::create_task_at_root(&root, Some("pictures")).expect("draft");
+    let task_id = created.task.id.clone();
+    let first = crate::task_assets::store_image_impl(
         &root,
-        &draft_id,
+        &task_id,
         "image/png",
         Some("flow.png"),
         &encoded(&png_bytes("first")),
         &|_: &str| {},
     )
     .expect("stored");
-    let second = crate::draft_assets::store_image_impl(
+    let second = crate::task_assets::store_image_impl(
         &root,
-        &draft_id,
+        &task_id,
         "image/png",
         Some("second.png"),
         &encoded(&png_bytes("second")),
         &|_: &str| {},
     )
     .expect("stored");
-    crate::drafts::save_draft_file_impl(
+    crate::tasks::save_task_file_impl(
         &root,
-        &draft_id,
+        &task_id,
         &created.file,
         &format!(
             "A first paragraph.\n\n![flow diagram]({})\n\nA second paragraph.\n\n![the other]({})\n",
@@ -56,14 +56,14 @@ pub(super) fn draft_with_two_embedded_images(h: &Harness) -> (String, Vec<u8>, V
         ),
     )
     .expect("write");
-    (draft_id, png_bytes("first"), png_bytes("second"))
+    (task_id, png_bytes("first"), png_bytes("second"))
 }
 
-pub(super) fn open_draft_discussion(h: &Harness, draft_id: &str, body: &str) -> Discussion {
+pub(super) fn open_task_discussion(h: &Harness, task_id: &str, body: &str) -> Discussion {
     crate::comments::open_discussion_in(
         &h.root(),
         &h.root(),
-        &crate::comments::DiscussionTarget::Draft { draft_id: draft_id.to_string() },
+        &crate::comments::DiscussionTarget::Task { task_id: task_id.to_string() },
         None,
         body.into(),
         Vec::new(),
@@ -83,15 +83,15 @@ pub(super) fn image_parts(section: &InputSection) -> Vec<&InputImage> {
         .collect()
 }
 
-/// AGC-FR-06, AGC-FR-35: the `artifact` section of a draft turn carries four ordered
+/// AGC-FR-06, AGC-FR-35: the `artifact` section of a task turn carries four ordered
 /// parts, each image carrying its bytes, its media type, its Markdown
 /// reference, and its alt text — and the sections, their tags, and their order
 /// are the three of AGC-FR-06.
 #[test]
-fn agc_ts53_a_drafts_prompt_interleaves_its_text_with_the_images_it_embeds() {
+fn agc_ts53_a_tasks_prompt_interleaves_its_text_with_the_images_it_embeds() {
     let h = Harness::new(vec![]);
-    let (draft_id, first, second) = draft_with_two_embedded_images(&h);
-    let discussion = open_draft_discussion(&h, &draft_id, "@arch what does this say?");
+    let (task_id, first, second) = task_with_two_embedded_images(&h);
+    let discussion = open_task_discussion(&h, &task_id, "@arch what does this say?");
 
     let sections = build_input(
         Roots::same(&h.root()),
@@ -147,10 +147,10 @@ fn agc_ts53_a_drafts_prompt_interleaves_its_text_with_the_images_it_embeds() {
 fn agc_ts54_a_comments_image_attachments_reach_the_section_holding_them() {
     let h = Harness::new(vec![]);
     let root = h.root();
-    let created = crate::drafts::create_draft_at_root(&root, Some("attachments")).expect("draft");
-    let draft_id = created.draft.id.clone();
+    let created = crate::tasks::create_task_at_root(&root, Some("attachments")).expect("draft");
+    let task_id = created.task.id.clone();
 
-    let target = crate::comments::DiscussionTarget::Draft { draft_id: draft_id.clone() };
+    let target = crate::comments::DiscussionTarget::Task { task_id: task_id.clone() };
     let thread = crate::comments::open_discussion_in(
         &root,
         &root,
@@ -167,7 +167,7 @@ fn agc_ts54_a_comments_image_attachments_reach_the_section_holding_them() {
     .expect("discussion");
     crate::comments::add_comment_to(
         &root,
-        crate::comments::ThreadRef::discussion(&draft_id),
+        crate::comments::ThreadRef::discussion(&task_id),
         &thread.id,
         "and a document".into(),
         Vec::new(),
@@ -181,7 +181,7 @@ fn agc_ts54_a_comments_image_attachments_reach_the_section_holding_them() {
     .expect("pdf");
     crate::comments::add_comment_to(
         &root,
-        crate::comments::ThreadRef::discussion(&draft_id),
+        crate::comments::ThreadRef::discussion(&task_id),
         &thread.id,
         "and a link".into(),
         Vec::new(),
@@ -195,7 +195,7 @@ fn agc_ts54_a_comments_image_attachments_reach_the_section_holding_them() {
     .expect("link");
     let asking = crate::comments::add_comment_to(
         &root,
-        crate::comments::ThreadRef::discussion(&draft_id),
+        crate::comments::ThreadRef::discussion(&task_id),
         &thread.id,
         "@arch and this one?".into(),
         Vec::new(),
@@ -241,8 +241,8 @@ fn cvl_ts65_the_first_user_message_carries_ordered_content_parts() {
     use rig::completion::message::{DocumentSourceKind, UserContent};
 
     let h = Harness::new(vec![]);
-    let (draft_id, first, second) = draft_with_two_embedded_images(&h);
-    let discussion = open_draft_discussion(&h, &draft_id, "@arch what does this say?");
+    let (task_id, first, second) = task_with_two_embedded_images(&h);
+    let discussion = open_task_discussion(&h, &task_id, "@arch what does this say?");
     let input = build_input(
         Roots::same(&h.root()),
         &ConversationOrigin::of(&discussion),
@@ -319,8 +319,8 @@ fn cvl_ts66_a_text_only_request_carries_metadata_where_the_pictures_were() {
     use rig::completion::message::UserContent;
 
     let h = Harness::new(vec![]);
-    let (draft_id, first, second) = draft_with_two_embedded_images(&h);
-    let discussion = open_draft_discussion(&h, &draft_id, "@arch what does this say?");
+    let (task_id, first, second) = task_with_two_embedded_images(&h);
+    let discussion = open_task_discussion(&h, &task_id, "@arch what does this say?");
     let input = build_input(
         Roots::same(&h.root()),
         &ConversationOrigin::of(&discussion),
@@ -381,10 +381,10 @@ fn cvl_ts66_a_text_only_request_carries_metadata_where_the_pictures_were() {
 #[test]
 fn cvl_ts66_a_retry_presents_the_identical_content_parts() {
     let h = Harness::new(vec![Err("unreachable"), Ok("Answered.".into())]);
-    let (draft_id, _, _) = draft_with_two_embedded_images(&h);
+    let (task_id, _, _) = task_with_two_embedded_images(&h);
     h.seed_verified_provider();
     h.create_agent("arch", "Argue about structure.");
-    let discussion = open_draft_discussion(&h, &draft_id, "@arch what does this say?");
+    let discussion = open_task_discussion(&h, &task_id, "@arch what does this say?");
 
     h.dispatch("arch", ConversationOrigin::of(&discussion), &discussion.comments[0].id)
         .expect("dispatched");
@@ -410,15 +410,15 @@ fn cvl_ts66_a_retry_presents_the_identical_content_parts() {
 #[test]
 fn agc_ts55_a_text_only_model_answers_and_the_turn_records_that_it_omitted_images() {
     let h = Harness::new(vec![Ok("Answered.".into())]);
-    let (draft_id, first, _) = draft_with_two_embedded_images(&h);
+    let (task_id, first, _) = task_with_two_embedded_images(&h);
     h.seed_verified_provider();
     h.create_agent("arch", "Argue about structure.");
-    let discussion = open_draft_discussion(&h, &draft_id, "@arch what does this say?");
+    let discussion = open_task_discussion(&h, &task_id, "@arch what does this say?");
     let prompt_before = std::fs::read(
-        crate::drafts::draft_file_abs_path(
+        crate::tasks::task_file_abs_path(
             &h.root(),
-            &draft_id,
-            &crate::drafts::require_prompt(&h.root(), &draft_id).unwrap(),
+            &task_id,
+            &crate::tasks::require_prompt(&h.root(), &task_id).unwrap(),
         )
         .unwrap(),
     )
@@ -456,15 +456,15 @@ fn agc_ts55_a_text_only_model_answers_and_the_turn_records_that_it_omitted_image
     // AGC-FR-38: nothing about the fallback altered the author's prompt, and the
     // instructions carry no word about images.
     let prompt_after = std::fs::read(
-        crate::drafts::draft_file_abs_path(
+        crate::tasks::task_file_abs_path(
             &h.root(),
-            &draft_id,
-            &crate::drafts::require_prompt(&h.root(), &draft_id).unwrap(),
+            &task_id,
+            &crate::tasks::require_prompt(&h.root(), &task_id).unwrap(),
         )
         .unwrap(),
     )
     .unwrap();
-    assert_eq!(prompt_before, prompt_after, "the draft's Markdown is byte-for-byte unchanged");
+    assert_eq!(prompt_before, prompt_after, "the task's Markdown is byte-for-byte unchanged");
     let (request, _) = seen.first().expect("one call");
     assert!(
         !request.instructions.to_lowercase().contains("image"),
@@ -473,7 +473,7 @@ fn agc_ts55_a_text_only_model_answers_and_the_turn_records_that_it_omitted_image
     // The delivered comment carries no marker of any kind.
     let thread = crate::comments::locate_discussion_of(
         &h.root(),
-        &crate::comments::DiscussionTarget::Draft { draft_id: draft_id.clone() },
+        &crate::comments::DiscussionTarget::Task { task_id: task_id.clone() },
         &discussion.id,
     )
     .expect("thread");
@@ -488,8 +488,8 @@ fn agc_ts55_a_text_only_model_answers_and_the_turn_records_that_it_omitted_image
 fn agc_ts58_the_notice_registry_replaces_and_retires_its_entry() {
     let h = Harness::new(vec![]);
     let turns = h.turns();
-    let origin = ConversationOrigin::stub_draft("thread-1", "draft-1", false);
-    let other = ConversationOrigin::stub_draft("thread-2", "draft-1", false);
+    let origin = ConversationOrigin::stub_task("thread-1", "task-1", false);
+    let other = ConversationOrigin::stub_task("thread-2", "task-1", false);
     let entry = |id: &str, origin: &ConversationOrigin, omitted: bool| AgentTurn {
         id: id.into(),
         agent_id: "a".into(),
@@ -545,10 +545,10 @@ fn agc_ts58_the_notice_registry_replaces_and_retires_its_entry() {
 #[test]
 fn agc_ts59_no_image_reaches_any_record_event_or_comment() {
     let h = Harness::new(vec![Ok("Answered.".into())]);
-    let (draft_id, first, second) = draft_with_two_embedded_images(&h);
+    let (task_id, first, second) = task_with_two_embedded_images(&h);
     h.seed_verified_provider();
     h.create_agent("arch", "Argue about structure.");
-    let discussion = open_draft_discussion(&h, &draft_id, "@arch what does this say?");
+    let discussion = open_task_discussion(&h, &task_id, "@arch what does this say?");
 
     h.dispatch("arch", ConversationOrigin::of(&discussion), &discussion.comments[0].id)
         .expect("dispatched");
@@ -562,7 +562,7 @@ fn agc_ts59_no_image_reaches_any_record_event_or_comment() {
     let log = format!("{:?}", all_records());
     let thread = crate::comments::locate_discussion_of(
         &h.root(),
-        &crate::comments::DiscussionTarget::Draft { draft_id: draft_id.clone() },
+        &crate::comments::DiscussionTarget::Task { task_id: task_id.clone() },
         &discussion.id,
     )
     .expect("thread");
@@ -596,10 +596,10 @@ fn agc_ts53_a_turn_against_an_image_capable_model_carries_its_pictures() {
     use rig::completion::message::{DocumentSourceKind, UserContent};
 
     let h = Harness::new(vec![Ok("Answered.".into())]);
-    let (draft_id, first, second) = draft_with_two_embedded_images(&h);
+    let (task_id, first, second) = task_with_two_embedded_images(&h);
     h.seed_image_capable_provider();
     h.create_agent("arch", "Argue about structure.");
-    let discussion = open_draft_discussion(&h, &draft_id, "@arch what does this say?");
+    let discussion = open_task_discussion(&h, &task_id, "@arch what does this say?");
 
     let dispatched = h
         .dispatch("arch", ConversationOrigin::of(&discussion), &discussion.comments[0].id)
@@ -651,10 +651,10 @@ fn cvl_ts66_a_retry_of_a_multimodal_turn_repeats_it_byte_for_byte() {
     use rig::completion::message::UserContent;
 
     let h = Harness::new(vec![Err("unreachable"), Ok("Answered.".into())]);
-    let (draft_id, first, _) = draft_with_two_embedded_images(&h);
+    let (task_id, first, _) = task_with_two_embedded_images(&h);
     h.seed_image_capable_provider();
     h.create_agent("arch", "Argue about structure.");
-    let discussion = open_draft_discussion(&h, &draft_id, "@arch what does this say?");
+    let discussion = open_task_discussion(&h, &task_id, "@arch what does this say?");
 
     h.dispatch("arch", ConversationOrigin::of(&discussion), &discussion.comments[0].id)
         .expect("dispatched");
@@ -686,12 +686,12 @@ fn cvl_ts66_a_retry_of_a_multimodal_turn_repeats_it_byte_for_byte() {
 #[test]
 fn agc_ts56_an_undeclared_capability_gets_the_fallback() {
     let h = Harness::new(vec![Ok("Answered.".into())]);
-    let (draft_id, first, _) = draft_with_two_embedded_images(&h);
+    let (task_id, first, _) = task_with_two_embedded_images(&h);
     // The ordinary harness provider: model `m` declares no input modalities at
     // all, and the shipped catalog for `openrouter` names no model.
     h.seed_verified_provider();
     h.create_agent("arch", "Argue about structure.");
-    let discussion = open_draft_discussion(&h, &draft_id, "@arch what does this say?");
+    let discussion = open_task_discussion(&h, &task_id, "@arch what does this say?");
 
     let dispatched = h
         .dispatch("arch", ConversationOrigin::of(&discussion), &discussion.comments[0].id)
@@ -719,10 +719,10 @@ fn agc_ts56_an_undeclared_capability_gets_the_fallback() {
 #[test]
 fn agc_ts58_the_registry_follows_a_real_turn_and_its_successor() {
     let h = Harness::new(vec![Ok("First.".into()), Ok("Second.".into())]);
-    let (draft_id, _, _) = draft_with_two_embedded_images(&h);
+    let (task_id, _, _) = task_with_two_embedded_images(&h);
     h.seed_verified_provider();
     h.create_agent("arch", "Argue about structure.");
-    let discussion = open_draft_discussion(&h, &draft_id, "@arch what does this say?");
+    let discussion = open_task_discussion(&h, &task_id, "@arch what does this say?");
     let origin = ConversationOrigin::of(&discussion);
 
     h.dispatch("arch", origin.clone(), &discussion.comments[0].id).expect("dispatched");

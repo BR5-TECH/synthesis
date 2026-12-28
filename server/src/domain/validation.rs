@@ -9,7 +9,7 @@ use crate::domain::error::DomainError;
 pub const NAME_LIMIT: usize = 200;
 /// The longest email address a record holds.
 pub const EMAIL_LIMIT: usize = 320;
-/// The longest draft content or message body a record holds.
+/// The longest task content or message body a record holds.
 pub const CONTENT_LIMIT: usize = 1_000_000;
 /// The page size a list route uses when the request names none.
 pub const DEFAULT_PAGE_SIZE: usize = 100;

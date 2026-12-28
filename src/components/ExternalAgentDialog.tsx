@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import * as api from "../api";
 import { logInfo, logWarn } from "../logging";
 import type { CreatedConnection } from "../types";
-import { Modal } from "./DraftsPanelParts";
+import { Modal } from "./TasksPanelParts";
 import { claudeCommand, errorCode, failureText, freeName, stdioConfig } from "./externalAgentsText";
 
 function CopyRow({ label, value, first }: { label: string; value: string; first?: boolean }) {

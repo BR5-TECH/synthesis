@@ -82,7 +82,7 @@ describe("the product vocabulary of the toggles (PVC-FR-KTWB, PVC-FR-HMJD, SNV-F
     expect(props.onSelectPanelSurface).toHaveBeenCalledWith("changes");
   });
 
-  it("PVC-FR-HMJD, SNV-FR-49: the toggle of the drafts surface is named Changes, in its tooltip and its accessible name", async () => {
+  it("PVC-FR-HMJD, SNV-FR-49: the toggle of the tasks surface is named Changes, in its tooltip and its accessible name", async () => {
     const props = renderBar();
     const toggle = screen.getByRole("button", { name: "Changes" });
     expect(toggle).toHaveAttribute("aria-label", "Changes");
@@ -92,9 +92,9 @@ describe("the product vocabulary of the toggles (PVC-FR-KTWB, PVC-FR-HMJD, SNV-F
     expect(props.onSelectPanelSurface).toHaveBeenCalledWith("drafts");
   });
 
-  it("PVC-FR-KTWB, PVC-FR-HMJD: no toggle is named Drafts, and exactly one is named Changes", () => {
+  it("PVC-FR-KTWB, PVC-FR-HMJD: no toggle is named Tasks, and exactly one is named Changes", () => {
     renderBar();
-    expect(screen.queryByRole("button", { name: "Drafts" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tasks" })).toBeNull();
     expect(screen.getAllByRole("button", { name: "Changes" })).toHaveLength(1);
   });
 });
@@ -205,7 +205,7 @@ describe("which toggle reads as active (SNV-FR-45 / SNV-FR-46)", () => {
     expect(activeNames()).toEqual(["Comments"]);
   });
 
-  it("marks Changes when the panel is showing the drafts surface (SNV-FR-44, SNV-FR-49, SNV-FR-45, DRP-FR-01, PVC-FR-HMJD)", () => {
+  it("marks Changes when the panel is showing the tasks surface (SNV-FR-44, SNV-FR-49, SNV-FR-45, DRP-FR-01, PVC-FR-HMJD)", () => {
     renderBar({ panelSurface: "drafts" });
     expect(activeNames()).toEqual(["Changes"]);
   });

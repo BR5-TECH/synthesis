@@ -27,7 +27,7 @@ pub const ERR_STALE_PLAN: &str = "stale_plan";
 pub const ERR_SCOPE_CHANGED: &str = "scope_changed";
 /// FOR-FR-TNRU: another Go runs.
 pub const ERR_GO_IN_PROGRESS: &str = "go_in_progress";
-/// FOR-FR-LPUN: a change request waits for one that the Go leaves out.
+/// FOR-FR-LPUN: a task waits for one that the Go leaves out.
 pub const ERR_WAITS_FOR_LEFT_OUT: &str = "waits_for_left_out";
 /// DIB-FR-EEKX.
 pub const ERR_NOT_RECOMMENDED: &str = "not_recommended";
@@ -42,7 +42,7 @@ pub const ERR_NOT_APPROVABLE: &str = "not_approvable";
 /// FOR-FR-RBYU.
 pub const ERR_DELIVERED_OUTSIDE: &str = "delivered_outside";
 /// FOR-FR-QIHM.
-pub const ERR_NO_CHANGE_REQUEST: &str = "no_change_request";
+pub const ERR_NO_TASK_TEXT: &str = "no_change_request";
 /// The item is not in the plan.
 pub const ERR_UNKNOWN_ITEM: &str = "unknown_item";
 /// FOR-FR-OEMA.
@@ -65,18 +65,18 @@ pub const ERR_FOCUS_TOO_LONG: &str = "focus_too_long";
 pub const ERR_NOT_A_FEATURE: &str = "not_a_feature";
 /// FOR-FR-HUXS: the OpenSpec change of a link is not in the project.
 pub const ERR_UNKNOWN_CHANGE: &str = "unknown_change";
-/// FOR-FR-HUXS, FOR-FR-YOFQ: the draft of a link is not in the project.
-pub const ERR_UNKNOWN_DRAFT: &str = "unknown_draft";
-/// FOR-FR-NVRM: the feature has no unpublished change request.
+/// FOR-FR-HUXS, FOR-FR-YOFQ: the task of a link is not in the project.
+pub const ERR_UNKNOWN_TASK: &str = "unknown_task";
+/// FOR-FR-NVRM: the feature has no unpublished task.
 pub const ERR_NOTHING_TO_CREATE: &str = "nothing_to_create";
-/// FOR-FR-NVRM: the change requests wait for each other.
+/// FOR-FR-NVRM: the tasks wait for each other.
 pub const ERR_ORDER_CYCLE: &str = "order_cycle";
 /// FOR-FR-YOFQ: the name of an ad-hoc item is blank.
 pub const ERR_BLANK_NAME: &str = "blank_name";
 /// FOR-FR-YOFQ: the OpenSpec change name of an ad-hoc item is not valid.
 pub const ERR_INVALID_CHANGE_NAME: &str = "invalid_change_name";
-/// FOR-FR-VSBY: the draft is already the change request of an ad-hoc item.
-pub const ERR_DRAFT_ALREADY_ADHOC: &str = "draft_already_adhoc";
+/// FOR-FR-VSBY: the task is already the task of an ad-hoc item.
+pub const ERR_TASK_ALREADY_ADHOC: &str = "task_already_adhoc";
 /// A refusal of another module whose reason holds no code.
 pub const ERR_REFUSED: &str = "refused";
 /// FOR-FR-NBWQ, SPL-FR-NCAH: the Factory state or the spend records could not

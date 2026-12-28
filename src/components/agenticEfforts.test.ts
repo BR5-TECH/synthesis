@@ -150,32 +150,32 @@ describe("the access token rules (AII-FR-NXAV)", () => {
   });
 
   it("AII-FR-RNSO, AII-FR-NXAV, AII-FR-LOYM: the payload carries the open sub-tab's fields and no other's", () => {
-    const draft = { ...emptyDraft(), path: "/c", accessToken: " tok ", oauthToken: "x" };
-    expect(cliConfigFor(codex(), draft)).toEqual({ path: "/c", authMode: "login_folder" });
-    expect(cliConfigFor(codex(), { ...draft, codexAuthMode: "access_token" })).toEqual({
+    const task = { ...emptyDraft(), path: "/c", accessToken: " tok ", oauthToken: "x" };
+    expect(cliConfigFor(codex(), task)).toEqual({ path: "/c", authMode: "login_folder" });
+    expect(cliConfigFor(codex(), { ...task, codexAuthMode: "access_token" })).toEqual({
       path: "/c",
       authMode: "access_token",
       accessToken: "tok",
     });
     expect(
-      cliConfigFor(codex(), { ...draft, codexAuthMode: "access_token", accessToken: "" }),
+      cliConfigFor(codex(), { ...task, codexAuthMode: "access_token", accessToken: "" }),
     ).toEqual({ path: "/c", authMode: "access_token" });
   });
 
-  it("AII-FR-LOYM, AII-FR-22: the draft opens on the record's mode, and a change of mode or a typed token is an edit", () => {
+  it("AII-FR-LOYM, AII-FR-22: the task opens on the record's mode, and a change of mode or a typed token is an edit", () => {
     const stored = cliVerified("codex", "/c", {
       codexAuthMode: "access_token",
       keyState: "set",
       maskedHint: "Q7xk",
     });
-    const draft = draftForIntegration(stored);
-    expect(draft.codexAuthMode).toBe("access_token");
-    expect(draft.accessToken).toBe("");
-    expect(agenticStatus(stored, draft, "idle", "", false).tone).toBe("ok");
+    const task = draftForIntegration(stored);
+    expect(task.codexAuthMode).toBe("access_token");
+    expect(task.accessToken).toBe("");
+    expect(agenticStatus(stored, task, "idle", "", false).tone).toBe("ok");
     expect(
-      agenticStatus(stored, { ...draft, codexAuthMode: "login_folder" }, "idle", "", false).text,
+      agenticStatus(stored, { ...task, codexAuthMode: "login_folder" }, "idle", "", false).text,
     ).toMatch(/Not verified/);
-    expect(agenticStatus(stored, { ...draft, accessToken: "t" }, "idle", "", false).text).toMatch(
+    expect(agenticStatus(stored, { ...task, accessToken: "t" }, "idle", "", false).text).toMatch(
       /Not verified/,
     );
     // AIC-FR-UFYH: a record with no stored mode reads as login_folder.

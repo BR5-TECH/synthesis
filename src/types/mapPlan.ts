@@ -144,11 +144,11 @@ export interface ModifyMilestoneFields {
   changes: RowChange[];
 }
 
-/** MPR-FR-XPXP: the fields of a new draft. */
-export interface NewDraftFields {
+/** MPR-FR-XPXP: the fields of a new task. */
+export interface NewTaskFields {
   name: string;
   body: string;
-  /** PPT-FR-JCPZ: the plan item that the change is a change request of. */
+  /** PPT-FR-JCPZ: the plan item that the change is a task of. */
   item?: ChangeItem;
   /** MPR-FR-SDHR: the key of the row of the same proposal that makes the feature. */
   parentRow?: string;
@@ -156,26 +156,26 @@ export interface NewDraftFields {
   after?: OrderRef[];
 }
 
-/** PPT-FR-JCPZ: the plan item of a change request. An older row carries no `kind`. */
+/** PPT-FR-JCPZ: the plan item of a task. An older row carries no `kind`. */
 export interface ChangeItem {
   id: string;
   name: string;
   kind?: "feature" | "task" | "defect";
 }
 
-/** MPR-FR-YQBK: a row of the proposal, a change request with no task, or a task or a defect of the plan. */
-export type OrderRef = { row: string } | { draft: string; name: string } | { item: string; name: string };
+/** MPR-FR-YQBK: a row of the proposal, a task with no task, or a task or a defect of the plan. */
+export type OrderRef = { row: string } | { task: string; name: string } | { item: string; name: string };
 
-/** MPR-FR-GVOD: a change to a change request that has no task yet: `name`, `body`, and `after`. */
-export interface ModifyDraftFields {
+/** MPR-FR-GVOD: a change to a task that has no task yet: `name`, `body`, and `after`. */
+export interface ModifyTaskFields {
   draftId: string;
   name: string;
   item: ChangeItem;
   changes: RowChange[];
 }
 
-/** MPR-FR-GVOD: the drop of a change request that has no task yet. */
-export interface DropDraftFields {
+/** MPR-FR-GVOD: the drop of a task that has no task yet. */
+export interface DropTaskFields {
   draftId: string;
   name: string;
   item: ChangeItem;
@@ -197,9 +197,9 @@ export type MapPlanRow =
   | (MapPlanRowBase & { kind: "modify_issue"; fields: ModifyIssueFields })
   | (MapPlanRowBase & { kind: "create_milestone"; fields: CreateMilestoneFields })
   | (MapPlanRowBase & { kind: "modify_milestone"; fields: ModifyMilestoneFields })
-  | (MapPlanRowBase & { kind: "new_draft"; fields: NewDraftFields })
-  | (MapPlanRowBase & { kind: "modify_draft"; fields: ModifyDraftFields })
-  | (MapPlanRowBase & { kind: "drop_draft"; fields: DropDraftFields });
+  | (MapPlanRowBase & { kind: "new_draft"; fields: NewTaskFields })
+  | (MapPlanRowBase & { kind: "modify_draft"; fields: ModifyTaskFields })
+  | (MapPlanRowBase & { kind: "drop_draft"; fields: DropTaskFields });
 
 /** MPR-FR-TQVZ: one batch of rows that belongs to one comment. */
 export interface MapPlanProposal {
@@ -251,7 +251,7 @@ export interface RowEdits {
   labelsRemove?: string[];
   status?: string;
   close?: "none" | "completed" | "not_planned";
-  /** A new draft. */
+  /** A new task. */
   name?: string;
   prompt?: string;
 }

@@ -108,7 +108,7 @@ pub fn follow_ups(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
     out
 }
 
-/// DIB-FR-ZAAZ: a follow-up that the plan or a draft has already is dismissed.
+/// DIB-FR-ZAAZ: a follow-up that the plan or a task has already is dismissed.
 fn recommended(inputs: &AdapterInputs<'_>, follow_up: &FollowUp) -> Option<Recommendation> {
     let title = follow_up.title.trim();
     if inputs.base.open_titles.iter().any(|t| t.trim().eq_ignore_ascii_case(title)) {

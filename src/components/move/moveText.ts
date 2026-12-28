@@ -27,7 +27,7 @@ export const placeTitle = (place: string): string =>
 export function goesText({ goes }: MoveCheck): string {
   return joined([
     count(goes.branches, "branch", "branches"),
-    count(goes.drafts, "draft"),
+    count(goes.tasks, "task"),
     "discussions",
     ...(goes.streams > 0 ? [count(goes.streams, "work stream")] : []),
     ...(goes.runs > 0 ? ["the run history"] : []),
@@ -107,15 +107,15 @@ export function blockerText({ kind, count: n = 1, title }: MoveBlocker): Blocker
       };
     case "git_operation":
       return { title: "A merge or a rebase is not complete", note: at, ...PLAIN };
-    case "drafts_conflict":
+    case "tasks_conflict":
       return {
-        title: "The drafts have a merge conflict",
+        title: "The tasks have a merge conflict",
         note: "Solve it on the branch synthesis first.",
         ...PLAIN,
       };
-    case "drafts_migration":
+    case "tasks_migration":
       return {
-        title: "The drafts are not on their branch yet",
+        title: "The tasks are not on their branch yet",
         note: "This usually takes some seconds.",
         ...PLAIN,
       };
@@ -138,7 +138,7 @@ export const stepText = (step: MoveStep, place: string): string =>
     connect: "Connect",
     check: "Check the project",
     code: "Copy the code",
-    records: "Copy drafts, discussions, and run history",
+    records: "Copy tasks, discussions, and run history",
     open: `Open the project on ${place}`,
   })[step];
 
@@ -167,7 +167,7 @@ export function differsText(one: MoveDiverged): { name: string; source: string; 
     const news = (n?: number) => count(n ?? 0, "new commit");
     return { name: `Branch ${one.name}`, source: news(one.source), target: news(one.destination) };
   }
-  const name = one.kind === "draft" ? `Draft ${one.name}` : one.name;
+  const name = one.kind === "task" ? `Task ${one.name}` : one.name;
   return { name: capital(name), source: "Changed", target: "Changed" };
 }
 

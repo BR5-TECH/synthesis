@@ -57,7 +57,7 @@
 //! It also decides nothing on its own (PCP-FR-20). There is no timer, no queue,
 //! and no threshold anywhere in it.
 //!
-//! It shares nothing with `crate::draft_proposals` (PCP-FR-29): different
+//! It shares nothing with `crate::task_proposals` (PCP-FR-29): different
 //! folder, different commands, different event, different attachment kind, and a
 //! different acceptance. It copies that module's ledger patterns and calls only
 //! the neutral text module, `crate::text_hunks`.

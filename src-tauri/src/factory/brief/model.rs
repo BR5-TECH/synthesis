@@ -88,7 +88,7 @@ pub struct OutsideMerge {
     pub feature_ids: Vec<String>,
 }
 
-/// FBR-FR-HWAJ: a feature with change requests that have no task.
+/// FBR-FR-HWAJ: a feature with tasks that have no task.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeSet {

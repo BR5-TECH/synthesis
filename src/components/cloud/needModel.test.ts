@@ -70,7 +70,7 @@ describe("what a cloud host says", () => {
 
   it("RNU-FR-EVGR: names what is only on the VM", () => {
     expect(lostText({ name: "a", path: "/a", commits: 1, uncommitted: 0, records: 2, stashes: 1 })).toBe(
-      "1 commit that is not pushed, 1 stash, 2 new or changed records of drafts, discussions, and runs",
+      "1 commit that is not pushed, 1 stash, 2 new or changed records of tasks, discussions, and runs",
     );
     expect(lostText({ name: "a", path: "/a", commits: 0, uncommitted: 3, records: 0, stashes: 0 })).toBe("3 files not committed");
   });

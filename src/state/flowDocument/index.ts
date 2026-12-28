@@ -51,7 +51,7 @@ export {
   allowedKinds,
   isCalendarDate,
   isFootprintPath,
-  itemLinkingDraft,
+  itemLinkingTask,
   kindChangeDrops,
   removalScope,
   removeFlowReference,
@@ -63,7 +63,7 @@ export {
   setFlowDescription,
   setFlowName,
   setItemDescription,
-  setItemDraft,
+  setItemTask,
   setItemKind,
   type KindDroppedField,
 } from "./items";

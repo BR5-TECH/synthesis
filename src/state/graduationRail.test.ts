@@ -166,7 +166,7 @@ describe("the rail's text filter", () => {
     expect(admitted([filed], "archived", "editor", word)).toEqual([filed]);
   });
 
-  it("GRH-FR-BDMB: it matches the draft name, the stream name and the state word", () => {
+  it("GRH-FR-BDMB: it matches the task name, the stream name and the state word", () => {
     const run = makeRun("r1", "completed", {
       streamName: "editor-work",
       input: { ...makeRun("r1").input, draftName: "Scroll position" },

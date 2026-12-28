@@ -9,7 +9,7 @@ import { logDebug } from "../../../logging";
 import { MAX_SIDE_SHARE, MIN_SIDE_SHARE, type SideThing } from "../../../state/dashboardView";
 import { Icon } from "../../icons";
 import { AskSelection } from "./AskSelection";
-import { EmbeddedSurface } from "../../DraftDiscussion/embeddedSurface";
+import { EmbeddedSurface } from "../../TaskDiscussion/embeddedSurface";
 import { FactoryTabSurface } from "../../Factory/tabs/FactoryTabView";
 import type { FactoryTabTarget } from "../../../types";
 

@@ -6,11 +6,11 @@
 //! what it refuses, and what it logs.
 //!
 //! The storage consequences of a recorded proposal belong to
-//! `DCP-draft-change-proposals.md` and `PCP-prompt-change-proposals.md`. The
+//! `DCP-task-change-proposals.md` and `PCP-prompt-change-proposals.md`. The
 //! turn-level consequences (the loop ending, the tool set of each origin) are
 //! tested in `agent_conversations/tests/`.
 //!
-//! Each scenario runs for a draft origin and for an artifact origin where the
+//! Each scenario runs for a task origin and for an artifact origin where the
 //! rule applies to both. The fixture below builds either one.
 
 use rig::tool::{PortableTool, ToolErrorKind};
@@ -39,8 +39,8 @@ mod updates;
 // Fixtures
 // ---------------------------------------------------------------------------
 
-/// The path of the draft's prompt.
-pub(super) const DRAFT_FILE: &str = "spec.md";
+/// The path of the task's prompt.
+pub(super) const TASK_FILE: &str = "spec.md";
 /// The path of the prompt artifact.
 pub(super) const PROMPT: &str = "prompts/review.md";
 /// The path of an Architecture file, one CALM diagram with no fence.
@@ -96,11 +96,11 @@ pub(super) fn other_agent() -> Participant {
 /// The origin kinds the tool is attached to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Subject {
-    Draft,
+    Task,
     Artifact,
 }
 
-pub(super) const SUBJECTS: [Subject; 2] = [Subject::Draft, Subject::Artifact];
+pub(super) const SUBJECTS: [Subject; 2] = [Subject::Task, Subject::Artifact];
 
 /// One proposal of the file, as the stores hold it. The state of a hunk is its
 /// name, so the two stores compare in one type.
@@ -126,7 +126,7 @@ pub(super) struct Fixture {
     pub subject: Subject,
     /// The artifact of an artifact origin: `PROMPT`, or an Architecture file.
     pub artifact: &'static str,
-    pub draft_id: String,
+    pub task_id: String,
     pub thread_id: String,
     pub proposed: Arc<AtomicBool>,
 }
@@ -150,15 +150,15 @@ impl Fixture {
         let dir = TempDir::new().expect("tempdir");
         let path = crate::changes::canonicalize_lenient(dir.path());
         let root = crate::fs::RootFs::for_root(&path);
-        let (draft_id, target) = match subject {
-            Subject::Draft => {
+        let (task_id, target) = match subject {
+            Subject::Task => {
                 let created =
-                    crate::drafts::create_draft_at_root(&root, Some("spec")).expect("draft");
-                crate::drafts::save_draft_file_impl(&root, &created.draft.id, &created.file, body)
+                    crate::tasks::create_task_at_root(&root, Some("spec")).expect("draft");
+                crate::tasks::save_task_file_impl(&root, &created.task.id, &created.file, body)
                     .expect("seed");
-                assert_eq!(created.file, DRAFT_FILE);
-                let target = DiscussionTarget::Draft { draft_id: created.draft.id.clone() };
-                (created.draft.id, target)
+                assert_eq!(created.file, TASK_FILE);
+                let target = DiscussionTarget::Task { task_id: created.task.id.clone() };
+                (created.task.id, target)
             }
             Subject::Artifact => {
                 write_file(&root, artifact, body);
@@ -184,7 +184,7 @@ impl Fixture {
             path,
             subject,
             artifact,
-            draft_id,
+            task_id,
             thread_id: thread.id,
             proposed: Arc::new(AtomicBool::new(false)),
         }
@@ -204,18 +204,18 @@ impl Fixture {
         crate::agent_conversations::OwnedRoots::new(self.root(), self.root())
     }
 
-    /// The path a call names: the draft's prompt, or the artifact.
+    /// The path a call names: the task's prompt, or the artifact.
     pub fn file(&self) -> &'static str {
         match self.subject {
-            Subject::Draft => DRAFT_FILE,
+            Subject::Task => TASK_FILE,
             Subject::Artifact => self.artifact,
         }
     }
 
     pub fn origin(&self) -> ConversationOrigin {
         match self.subject {
-            Subject::Draft => {
-                ConversationOrigin::stub_draft(self.thread_id.clone(), self.draft_id.clone(), false)
+            Subject::Task => {
+                ConversationOrigin::stub_task(self.thread_id.clone(), self.task_id.clone(), false)
             }
             Subject::Artifact => {
                 ConversationOrigin::stub_artifact(self.thread_id.clone(), self.artifact, false)
@@ -277,7 +277,7 @@ impl Fixture {
 
     pub fn discussion(&self) -> crate::comments::Discussion {
         let folded = match self.subject {
-            Subject::Draft => crate::comments::fold_discussion(&self.root(), &self.draft_id),
+            Subject::Task => crate::comments::fold_discussion(&self.root(), &self.task_id),
             Subject::Artifact => {
                 crate::comments::fold_artifact_discussion(&self.root(), self.artifact)
             }
@@ -293,11 +293,11 @@ impl Fixture {
     pub fn proposals(&self) -> Vec<Standing> {
         let root = self.root();
         match self.subject {
-            Subject::Draft => crate::draft_proposals::list_proposals_impl(&root, &self.draft_id)
+            Subject::Task => crate::task_proposals::list_proposals_impl(&root, &self.task_id)
                 .expect("list")
                 .into_iter()
                 .map(|p| Standing {
-                    hunks: crate::draft_proposals::load_hunks_impl(&root, &p.id)
+                    hunks: crate::task_proposals::load_hunks_impl(&root, &p.id)
                         .expect("hunks")
                         .hunks,
                     rows: p
@@ -334,8 +334,8 @@ impl Fixture {
 
     pub fn body(&self) -> String {
         match self.subject {
-            Subject::Draft => {
-                crate::drafts::load_draft_file_impl(&self.root(), &self.draft_id, DRAFT_FILE)
+            Subject::Task => {
+                crate::tasks::load_task_file_impl(&self.root(), &self.task_id, TASK_FILE)
                     .expect("file")
                     .body
             }
@@ -359,13 +359,13 @@ impl Fixture {
     /// Hold one hunk for discussion, which leaves it undecided and not pending.
     pub fn hold(&self, proposal_id: &str, hunk_id: &str) {
         match self.subject {
-            Subject::Draft => {
-                crate::draft_proposals::set_hunk_state(
+            Subject::Task => {
+                crate::task_proposals::set_hunk_state(
                     &self.root(),
-                    &self.draft_id,
+                    &self.task_id,
                     proposal_id,
                     hunk_id,
-                    crate::draft_proposals::hunks::HunkState::Discussing,
+                    crate::task_proposals::hunks::HunkState::Discussing,
                 )
                 .expect("held");
             }
@@ -378,7 +378,7 @@ impl Fixture {
 
     pub fn resolve_conversation(&self) {
         let thread = match self.subject {
-            Subject::Draft => crate::comments::ThreadRef::discussion(&self.draft_id),
+            Subject::Task => crate::comments::ThreadRef::discussion(&self.task_id),
             Subject::Artifact => crate::comments::ThreadRef::artifact_discussion(self.artifact),
         };
         crate::comments::set_resolution_to(
@@ -400,9 +400,9 @@ impl Fixture {
         let comment = thread.comments.last().expect("a comment");
         assert_eq!(comment.attachments.len(), 1, "exactly one attachment");
         match &comment.attachments[0] {
-            Attachment::Proposal { proposal_id, update, path, draft_id } => {
-                assert_eq!(path, DRAFT_FILE);
-                assert_eq!(draft_id, &self.draft_id);
+            Attachment::Proposal { proposal_id, update, path, task_id } => {
+                assert_eq!(path, TASK_FILE);
+                assert_eq!(task_id, &self.task_id);
                 ("proposal", proposal_id.clone(), *update)
             }
             Attachment::PromptProposal { proposal_id, update, path, artifact_id } => {
@@ -417,7 +417,7 @@ impl Fixture {
     /// The attachment kind that this origin must carry (CMS-FR-60, CMS-FR-66).
     pub fn attachment_kind(&self) -> &'static str {
         match self.subject {
-            Subject::Draft => "proposal",
+            Subject::Task => "proposal",
             Subject::Artifact => "prompt_proposal",
         }
     }
@@ -466,13 +466,13 @@ impl Fixture {
         // A text tool of its own turn, whose flag no test reads.
         let flag = Arc::new(AtomicBool::new(false));
         match self.subject {
-            Subject::Draft => {
-                use crate::tools::propose_draft_changes::{
-                    ProposeDraftChangesArgs, ProposeDraftChangesTool,
+            Subject::Task => {
+                use crate::tools::propose_task_changes::{
+                    ProposeTaskChangesArgs, ProposeTaskChangesTool,
                 };
-                let args: ProposeDraftChangesArgs =
+                let args: ProposeTaskChangesArgs =
                     serde_json::from_value(value).expect("arguments");
-                let tool = ProposeDraftChangesTool::new(
+                let tool = ProposeTaskChangesTool::new(
                     self.handle(),
                     self.roots(),
                     self.origin(),

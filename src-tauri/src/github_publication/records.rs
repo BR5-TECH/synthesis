@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 /// HTTP client's own error can carry an embedded credential, and GHP-FR-DHXK
 /// keeps one out of everything this module returns.
 pub const ERR_NO_PROJECT: &str = "no_project_open";
-pub const ERR_DRAFT_NOT_FOUND: &str = "draft_not_found";
-pub const ERR_DRAFT_ARCHIVED: &str = "draft_archived";
-pub const ERR_DRAFT_LOCKED: &str = "draft_locked_by_graduation";
+pub const ERR_TASK_NOT_FOUND: &str = "task_not_found";
+pub const ERR_TASK_ARCHIVED: &str = "task_archived";
+pub const ERR_TASK_LOCKED: &str = "task_locked_by_graduation";
 pub const ERR_LOCAL_ASSETS: &str = "local_assets_unsupported";
 pub const ERR_NO_REMOTE: &str = "no_remote_configured";
 pub const ERR_NO_GITHUB_REMOTE: &str = "no_github_remote";
@@ -30,7 +30,7 @@ pub const ERR_NO_ATTEMPT: &str = "no_attempt";
 pub const ERR_GITHUB_UNREACHABLE: &str = "github_unreachable";
 pub const ERR_ISSUE_CREATE_FAILED: &str = "issue_create_failed";
 pub const ERR_ISSUE_UPDATE_FAILED: &str = "issue_update_failed";
-/// GHP-FR-MZMW: the draft holds no record to update.
+/// GHP-FR-MZMW: the task holds no record to update.
 pub const ERR_NO_PUBLICATION_RECORD: &str = "no_publication_record";
 /// GHP-FR-SVXP: the issue of the current record is gone, has moved, or the
 /// token may not read it.
@@ -38,8 +38,8 @@ pub const ERR_ISSUE_NOT_FOUND: &str = "issue_not_found";
 pub const ERR_ISSUE_MOVED: &str = "issue_moved";
 pub const ERR_ISSUE_UPDATE_FORBIDDEN: &str = "issue_update_forbidden";
 pub const ERR_STORE_WRITE_FAILED: &str = "publication_store_write_failed";
-/// GHP-FR-BKLT: a GitHub-shadow draft takes no publication.
-pub const ERR_DRAFT_GITHUB_SHADOW: &str = crate::drafts::ERR_GITHUB_SHADOW;
+/// GHP-FR-BKLT: a GitHub-shadow task takes no publication.
+pub const ERR_TASK_GITHUB_SHADOW: &str = crate::tasks::ERR_GITHUB_SHADOW;
 /// GHP-FR-GHEA / GHP-FR-YSPJ: a metadata list that could not be read.
 pub const ERR_PARENT_ISSUES_UNREADABLE: &str = "parent_issues_unreadable";
 pub const ERR_ISSUE_TYPES_UNREADABLE: &str = "issue_types_unreadable";
@@ -232,7 +232,7 @@ pub struct PublicationMetadata {
     pub parents: MetadataList<PublicationParentIssue>,
     pub issue_types: MetadataList<PublicationIssueType>,
     pub milestones: MetadataList<PublicationMilestone>,
-    /// GHP-FR-XLXU: the label list. The draft chooser does not show it.
+    /// GHP-FR-XLXU: the label list. The task chooser does not show it.
     pub labels: MetadataList<PublicationLabel>,
     pub sub_issue_type: IssueTypeResolution,
     /// GHP-FR-AFEX: `None` where no root issue Type is stored.
@@ -245,7 +245,7 @@ pub struct PublicationMetadata {
 ///
 /// Append-only (GHP-FR-UZMX): nothing rewrites, reorders, or removes a record
 /// once it is in the store, so an issue an earlier record names stays a valid
-/// reference however many later publications the draft has.
+/// reference however many later publications the task has.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicationRecord {
@@ -315,7 +315,7 @@ impl PublicationAttempt {
     }
 }
 
-/// DRS-FR-EJBM: the draft-owned publication store, held in `publication.toml`.
+/// DRS-FR-EJBM: the task-owned publication store, held in `publication.toml`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct PublicationStore {
@@ -489,10 +489,10 @@ impl PublicationEligibility {
     }
 }
 
-/// GHP-FR-CWTG: everything a surface renders about one draft's publication.
+/// GHP-FR-CWTG: everything a surface renders about one task's publication.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DraftPublicationView {
+pub struct TaskPublicationView {
     /// The newest record, or `None`.
     pub current: Option<PublicationRecord>,
     /// Every record, **newest first** — the order both surfaces render.

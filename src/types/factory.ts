@@ -37,9 +37,9 @@ export type FactoryItemStatus =
 /** FOR-FR-VSBY: `adhoc` is an item that the author adds with no plan item. Its id is `AH-<n>`. */
 export type FactoryItemKind = "feature" | "task" | "defect" | "adhoc";
 
-/** FOR-FR-VZGN: the change request of a task or a defect. */
-export type ChangeRequestRef =
-  | { kind: "draft"; draftId: string }
+/** FOR-FR-VZGN: the task of a task or a defect. */
+export type TaskText =
+  | { kind: "task"; taskId: string }
   | { kind: "openspec"; change: string };
 
 /** FOR-FR-KNKB: the roles whose agent profile an item can override. */
@@ -74,7 +74,7 @@ export interface FactoryItem {
   name?: string | null;
   approval: FactoryApproval;
   approvedAt: string | null;
-  changeRequest: ChangeRequestRef | null;
+  taskText: TaskText | null;
   taskBranch: string | null;
   /** Run ids in start order. */
   runs: string[];
@@ -222,33 +222,33 @@ export interface FactoryState {
   /** FOR-FR-TXHL: task and defect ids in queue order. */
   order: string[];
   queueProposals: QueueProposal[];
-  /** FOR-FR-OBVS: the change requests of features whose tasks are not all created. */
-  unpublished: UnpublishedChangeRequest[];
+  /** FOR-FR-OBVS: the tasks of features whose tasks are not all created. */
+  unpublished: UnpublishedTask[];
   roles: FactoryRoles;
 }
 
-/** FOR-FR-KZHC: a draft that is a change request of a feature and is not a task yet. */
-export interface UnpublishedChangeRequest {
+/** FOR-FR-KZHC: a task that is a task of a feature and is not a task yet. */
+export interface UnpublishedTask {
   featureId: string;
-  draftId: string;
-  /** FOR-FR-HJIP: the drafts and the plan items that must merge first. */
+  taskId: string;
+  /** FOR-FR-HJIP: the tasks and the plan items that must merge first. */
   after: string[];
   /** FOR-FR-JWAH: the task, where it exists and the action that made it did not end. */
   itemId: string | null;
 }
 
-/** FOR contract surface: `ChangeRequestOrder`. */
-export interface ChangeRequestOrder {
-  draftId: string;
+/** FOR contract surface: `TaskOrder`. */
+export interface TaskOrder {
+  taskId: string;
   after: string[];
 }
 
 /** FOR contract surface: `FeatureTasksAnswer`. */
 export interface FeatureTasksAnswer {
-  tasks: { draftId: string; itemId: string | null }[];
+  tasks: { taskId: string; itemId: string | null }[];
   complete: boolean;
   /** FOR-FR-JWAH: the failure that stopped the action. */
-  error: { code: string; message: string; draftId: string | null } | null;
+  error: { code: string; message: string; taskId: string | null } | null;
   /** FOR-FR-AXWL: the first status that GitHub did not take. */
   statusError: { code: string; message: string } | null;
 }
@@ -338,7 +338,7 @@ export interface InboxGo {
   approves: string[];
   /** The items that can start. */
   starts: string[];
-  /** The count of the change requests with no task. */
+  /** The count of the tasks with no task. */
   withoutTask: number;
   /** DIB-FR-LREH: what a package makes. Null for work of the plan, and absent from an older backend. */
   makes?: PackageKind | null;
@@ -444,7 +444,7 @@ export interface HldTrace {
   feature: { id: string; title: string; path: string; line: number; textHash: string };
   /** HLI contract surface: the status of FOR, or null where the Factory holds no status for the item. */
   items: { itemId: string; kind: string; name: string; status: FactoryItemStatus | null }[];
-  changeRequests: { itemId: string; changeRequest: ChangeRequestRef }[];
+  tasks: { itemId: string; taskText: TaskText }[];
   runs: { itemId: string; runId: string; state: string }[];
   commits: { itemId: string; commit: string }[];
 }
@@ -467,7 +467,7 @@ export interface HldGaps {
 /** TCV-FR-UNQH: the status of a coverage check, which the backend computes. */
 export type CoverageStatus = "enough" | "gaps" | "cut";
 
-/** TCV-FR-GRJP, TCV-FR-KGXZ: one answer. `sources` holds change request ids and specification paths. */
+/** TCV-FR-GRJP, TCV-FR-KGXZ: one answer. `sources` holds task ids and specification paths. */
 export interface CoverageAnswer {
   state: "covered" | "partial" | "not_covered" | "asks_nothing";
   sources: string[];
@@ -479,15 +479,15 @@ export interface CoverageAnswer {
 export interface TaskCoverage {
   featureId: string;
   status: CoverageStatus;
-  /** TCV-FR-YRVD: the ticket or a change request changed after the check. */
+  /** TCV-FR-YRVD: the ticket or a task changed after the check. */
   old: boolean;
   at: string;
   agent: string;
   requirements: (CoverageAnswer & { id: string; kind: "scenario" | "criterion" | "quality" | "story" | "part"; title: string })[];
   other: (CoverageAnswer & { text: string })[];
-  /** TCV-FR-TNLP: the change requests that serve no requirement. */
+  /** TCV-FR-TNLP: the tasks that serve no requirement. */
   unused: string[];
-  changeRequests: { id: string; kind: "draft" | "openspec"; itemId: string | null; name: string }[];
+  tasks: { id: string; kind: "task" | "openspec"; itemId: string | null; name: string }[];
   notJudged: { itemId: string; name: string }[];
 }
 
@@ -544,7 +544,7 @@ export interface FactoryDiscussionTarget {
 /** FDS-FR-ZAOO: what the author selected on the surface when a comment was posted. */
 export interface FactorySelection {
   itemId?: string;
-  /** An unpublished change request of the feature of the surface. */
+  /** An unpublished task of the feature of the surface. */
   draftId?: string;
   featureId?: string;
   runId?: string;
@@ -564,7 +564,7 @@ export type FactoryTabTarget =
   | { kind: "feature"; discussionId: string; rowKey: string }
   /** RMP-FR-VHAE: the feature tab of a feature that is in the plan. */
   | { kind: "plan_feature"; itemId: string }
-  /** CRA-change-request-approval.md: the change request of one item. */
+  /** CRA-task-approval.md: the task of one item. */
   | { kind: "change_request"; itemId: string }
   /** FRT-factory-run-tab.md: one run. */
   | { kind: "run"; runId: string }

@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { blocksFor, decl, sheet } from "./cssRules";
 
 /**
- * Stylesheet invariants of the draft discussion surface that no rendering test
- * can see (`../../specifications/ui/DDS-draft-discussion.md`,
- * `../../specifications/ui/DCR-draft-change-review.md`).
+ * Stylesheet invariants of the task discussion surface that no rendering test
+ * can see (`../../specifications/ui/DDS-task-discussion.md`,
+ * `../../specifications/ui/DCR-task-change-review.md`).
  *
  * One part of the group `./cssRules.ts` heads, which carries the whole rule
  * these are written under. Everything here is a fact about the stylesheet that
@@ -14,7 +14,7 @@ import { blocksFor, decl, sheet } from "./cssRules";
  * while the surface is wrong on screen.
  */
 
-const style = () => sheet("components/draft-discussion.css");
+const style = () => sheet("components/task-discussion.css");
 const hunks = () => sheet("components/hunk-blocks.css");
 
 describe("what a proposed change looks like in the prose (DCR-FR-07)", () => {
@@ -265,7 +265,7 @@ describe("each column is its own scroll region (DDS-FR-KTVW)", () => {
     // A grid row defaults to `auto`, which is the height of its tallest child.
     // With a column longer than the window that makes the grid taller than the
     // tab, the workspace grows past its own bounds, and the tab's action row —
-    // the ratio control, the proposal marker, the draft's name — is pushed off
+    // the ratio control, the proposal marker, the task's name — is pushed off
     // the top of the window. It happens at 1280×800, which is the minimum size
     // the shell supports, and it is invisible to jsdom and to a tall window
     // alike: `auto` instead of `minmax(0, 1fr)` IS the defect.
@@ -273,7 +273,7 @@ describe("each column is its own scroll region (DDS-FR-KTVW)", () => {
     expect(decl(split[0], "grid-template-rows")).toBe("minmax(0, 1fr)");
     // And the other half of it: a grid item's automatic minimum is its content,
     // so each column needs a floor of its own.
-    const doc = blocksFor(style(), ".dds-split > .draft-editor");
+    const doc = blocksFor(style(), ".dds-split > .task-editor");
     expect(doc, "no floor for the document column").toHaveLength(1);
     expect(decl(doc[0], "min-height")).toBe("0");
     const chat = blocksFor(style(), ".dds-discussion");
@@ -312,7 +312,7 @@ describe("each column is its own scroll region (DDS-FR-KTVW)", () => {
 });
 
 describe("the review bar at the foot of the document column (DCR-FR-11, ACT-FR-09)", () => {
-  const css = sheet("components/draft-discussion.css");
+  const css = sheet("components/task-discussion.css");
 
   it("DCR-FR-11: the bar is stuck to the foot, not the head", () => {
     // At the head it stood between the formatting toolbar and the first line of
@@ -339,12 +339,12 @@ describe("the review bar at the foot of the document column (DCR-FR-11, ACT-FR-0
     )[0];
     expect(row).toBeDefined();
     expect(decl(row, "padding-right")).toBe(
-      "var(--draft-actions-clear, var(--sp-6))",
+      "var(--task-actions-clear, var(--sp-6))",
     );
     // With the column shown the corner is over the composer instead, and the
     // bar takes the whole width of its own column back.
     expect(
-      blocksFor(css, '.draft-editor .dds-review__row'),
+      blocksFor(css, '.task-editor .dds-review__row'),
       "the bar still reserves the clearance whatever the split holds",
     ).toHaveLength(0);
   });
@@ -380,7 +380,7 @@ describe("the review bar at the foot of the document column (DCR-FR-11, ACT-FR-0
     )[0];
     expect(reply, "the composer reserves nothing for the control").toBeDefined();
     expect(decl(reply, "padding-right")?.replace(/\s+/g, " ")).toBe(
-      "calc( var(--draft-actions-clear, var(--sp-6)) - var(--sp-4) )",
+      "calc( var(--task-actions-clear, var(--sp-6)) - var(--sp-4) )",
     );
   });
 
@@ -415,8 +415,8 @@ describe("the review bar at the foot of the document column (DCR-FR-11, ACT-FR-0
     // moved the control and left the composer where it was, which is exactly
     // the misalignment the requirement is about.
     const toggle = blocksFor(
-      sheet("components/the-drafts-tree.css"),
-      ".draft-actions__toggle",
+      sheet("components/the-tasks-tree.css"),
+      ".task-actions__toggle",
     )[0];
     const gutter = decl(toggle, "bottom");
     expect(gutter, "the control states no gutter to align on").toBeDefined();
@@ -426,7 +426,7 @@ describe("the review bar at the foot of the document column (DCR-FR-11, ACT-FR-0
 });
 
 describe("the discussion column with nothing in it yet (DDS-FR-ZMXQ, DDS-FR-XQMF)", () => {
-  const css = sheet("components/draft-discussion.css");
+  const css = sheet("components/task-discussion.css");
 
   it("DDS-FR-ZMXQ: the empty column stands on the measure a message stands on", () => {
     // What stands in the empty column is where the first message will come, so

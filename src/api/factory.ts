@@ -15,8 +15,8 @@ import type { GoAnswer, GoPreview, GoScope, GoSeen } from "../types/factoryGo";
 import type {
   ApprovalAnswer,
   ReadyEffect,
-  ChangeRequestOrder,
-  ChangeRequestRef,
+  TaskOrder,
+  TaskText,
   FactoryAutonomyScope,
   FactoryDiscussionTarget,
   FactoryHold,
@@ -79,20 +79,20 @@ export const revokeFactoryApproval = (itemId: string) =>
 /** FOR-FR-MNAD: `"get ready effect (item_id)"`. */
 export const getReadyEffect = (itemId: string) => invoke<ReadyEffect>("get_ready_effect", { itemId });
 
-/** FOR-FR-SDXP: `"link change request (item_id, change_request)"`. */
-export const linkChangeRequest = (itemId: string, changeRequest: ChangeRequestRef) =>
-  invoke<FactoryItem>("link_change_request", { itemId, changeRequest });
+/** FOR-FR-SDXP: `"link task (item_id, change_request)"`. */
+export const linkTaskText = (itemId: string, taskText: TaskText) =>
+  invoke<FactoryItem>("link_task_text", { itemId, taskText });
 
 /** FOR-FR-NVRM to FOR-FR-YVYL: `"create feature tasks (feature_id, plan_revision, order, approve)"`. */
 export const createFeatureTasks = (
   featureId: string,
   planRevision: string,
-  order: ChangeRequestOrder[],
+  order: TaskOrder[],
   approve: boolean,
 ) => invoke<FeatureTasksAnswer>("create_feature_tasks", { featureId, planRevision, order, approve });
 
 /** FOR-FR-UBZD: `"preview factory go (scope, order)"`. It writes nothing. */
-export const previewFactoryGo = (scope: GoScope, order: ChangeRequestOrder[]) =>
+export const previewFactoryGo = (scope: GoScope, order: TaskOrder[]) =>
   invoke<GoPreview>("preview_factory_go", { scope, order });
 
 /** FOR-FR-MPXG: `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"`. */
@@ -100,7 +100,7 @@ export const goFactory = (go: {
   scope: GoScope;
   planRevision: string;
   seen: GoSeen[];
-  order: ChangeRequestOrder[];
+  order: TaskOrder[];
   hold: FactoryHold[];
   mergeRule: MergeRule | null;
 }, at?: DecisionContext) => invoke<GoAnswer>("go_factory", { ...go, ...decidedOn(at) });
@@ -214,12 +214,12 @@ export const openFactoryDiscussion = (target: FactoryDiscussionTarget) =>
   invoke<Discussion>("open_factory_discussion", { target });
 
 /**
- * GSD-FR-UQZH: `"add factory adhoc item (draft id, name, openspec change)"`. The
- * draft start dialog adds the change as ad-hoc work for the factory and starts
+ * GSD-FR-UQZH: `"add factory adhoc item (task id, name, openspec change)"`. The
+ * task start dialog adds the change as ad-hoc work for the factory and starts
  * no run. `openspecChange` is the change name of a propose choice, or null.
  */
 export const addFactoryAdhocItem = (
-  draftId: string,
+  taskId: string,
   name: string,
   openspecChange: string | null = null,
-) => invoke<FactoryItem>("add_factory_adhoc_item", { draftId, name, openspecChange });
+) => invoke<FactoryItem>("add_factory_adhoc_item", { taskId, name, openspecChange });

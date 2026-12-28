@@ -14,7 +14,7 @@ import { KIND_GLYPHS, kindLabel } from "./kindGlyphs";
 import { CommentMarkdown } from "../CommentMarkdown";
 import {
   DescriptionSection,
-  DraftSection,
+  TaskSection,
   FLOW_LOOK,
   FootprintSection,
   ReferencesSection,
@@ -36,7 +36,7 @@ export interface SelectionPanelProps extends ItemEditHandlers {
   onRename: () => void;
   /** FLO-FR-NRBV: the error the host shows on the item, at the top of the panel. */
   error?: string;
-  /** FLO-FR-NRBV: a draft creation for the item is in flight. */
+  /** FLO-FR-NRBV: a task creation for the item is in flight. */
   creating?: boolean;
   /**
    * MDL-FR-XJBV: a description is one edit when the field loses focus, not one
@@ -156,7 +156,7 @@ export function SelectionPanel(props: SelectionPanelProps) {
 
           {leaf && (
             <>
-              <DraftSection
+              <TaskSection
                 doc={doc}
                 item={item}
                 state={state}

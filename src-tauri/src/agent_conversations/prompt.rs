@@ -31,11 +31,11 @@ impl OriginKind {
         match self {
             // A remark on a passage is answered in one way, whichever file the
             // passage is in.
-            OriginKind::ArtifactComment | OriginKind::DraftComment | OriginKind::ChangeComment => {
+            OriginKind::ArtifactComment | OriginKind::TaskComment | OriginKind::ChangeComment => {
                 "comment"
             }
             OriginKind::ArtifactDiscussion => "artifact",
-            OriginKind::DraftDiscussion => "draft",
+            OriginKind::TaskDiscussion => "task",
             OriginKind::NoteDiscussion => "note",
             OriginKind::ChangeDiscussion => "change",
             OriginKind::MapDiscussion => "map",
@@ -55,7 +55,7 @@ impl OriginKind {
 pub const SURFACES: [&str; 12] = [
     "comment",
     "artifact",
-    "draft",
+    "task",
     "note",
     "change",
     "map",

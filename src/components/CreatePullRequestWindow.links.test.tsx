@@ -164,8 +164,8 @@ beforeEach(() => {
         return READY;
       case "list_branch_completed_runs":
         return completed;
-      case "get_draft_publication":
-        return publications[args.draftId as string] ?? Promise.reject("draft_not_found");
+      case "get_task_publication":
+        return publications[args.taskId as string] ?? Promise.reject("task_not_found");
       case "list_pull_requests":
         return openPulls();
       case "get_note_publication_availability":
@@ -230,12 +230,12 @@ async function pickFeature(name: RegExp) {
 }
 
 describe("Tasks (CPR-FR-IDRP)", () => {
-  it("CPR-FR-IDRP: names the issue of each published draft of the branch's completed runs, each draft read once", async () => {
+  it("CPR-FR-IDRP: names the issue of each published task of the branch's completed runs, each task read once", async () => {
     completed = [
-      branchRun("r1", { draftId: "d1", draftName: "PR summary run" }),
-      branchRun("r2", { draftId: "d1", draftName: "PR summary run" }),
-      branchRun("r3", { draftId: "d2", draftName: "Issue links" }),
-      branchRun("r4", { draftId: "d3", draftName: "Not published" }),
+      branchRun("r1", { taskId: "d1", taskName: "PR summary run" }),
+      branchRun("r2", { taskId: "d1", taskName: "PR summary run" }),
+      branchRun("r3", { taskId: "d2", taskName: "Issue links" }),
+      branchRun("r4", { taskId: "d3", taskName: "Not published" }),
     ];
     publications = {
       d1: publication("acme", "platform", 31),
@@ -245,17 +245,17 @@ describe("Tasks (CPR-FR-IDRP)", () => {
     mount();
     await ready();
     expect(calls("list_branch_completed_runs")[0][1]).toEqual({ branch: HEAD });
-    expect(calls("get_draft_publication").map((c) => c[1])).toEqual([
-      { draftId: "d1" },
-      { draftId: "d2" },
-      { draftId: "d3" },
+    expect(calls("get_task_publication").map((c) => c[1])).toEqual([
+      { taskId: "d1" },
+      { taskId: "d2" },
+      { taskId: "d3" },
     ]);
     const items = within(tasks()).getAllByRole("listitem").map((li) => li.textContent);
     expect(items).toEqual(["#31 PR summary run", "#32 Issue links"]);
   });
 
-  it("CPR-FR-IDRP: a branch with no published draft says that no task is linked", async () => {
-    completed = [branchRun("r1", { draftId: "d9" })];
+  it("CPR-FR-IDRP: a branch with no published task says that no task is linked", async () => {
+    completed = [branchRun("r1", { taskId: "d9" })];
     mount();
     await ready();
     expect(screen.getByTestId("create-pr-tasks-empty")).toHaveTextContent("No task is linked.");
@@ -325,7 +325,7 @@ describe("Features (CPR-FR-GDDO, CPR-FR-PXQN)", () => {
 
 describe("linking on submit (CPR-FR-BLEN, CPR-FR-XMRL, CPR-FR-ESXZ, CPR-FR-FFQD)", () => {
   beforeEach(() => {
-    completed = [branchRun("r1", { draftId: "d1", draftName: "Task one" })];
+    completed = [branchRun("r1", { taskId: "d1", taskName: "Task one" })];
     publications = { d1: publication("acme", "platform", 31) };
   });
 
@@ -389,7 +389,7 @@ describe("linking on submit (CPR-FR-BLEN, CPR-FR-XMRL, CPR-FR-ESXZ, CPR-FR-FFQD)
     publications = {};
     const pending = new Promise((resolve) => (release = resolve));
     invokeMock.mockImplementation(async (cmd: string, args: Record<string, unknown>) => {
-      if (cmd === "get_draft_publication") {
+      if (cmd === "get_task_publication") {
         await pending;
         return publication("acme", "platform", 31);
       }
@@ -467,12 +467,12 @@ describe("linking on submit (CPR-FR-BLEN, CPR-FR-XMRL, CPR-FR-ESXZ, CPR-FR-FFQD)
     mount();
     await ready();
     await userEvent.type(screen.getByLabelText("Description"), "Body");
-    await userEvent.click(screen.getByLabelText("Draft"));
+    await userEvent.click(screen.getByLabelText("Task"));
     await pickFeature(/#14 Voice/);
     await userEvent.click(submit());
     expect(await screen.findByTestId("create-pr-failure")).toBeInTheDocument();
     expect(screen.getByLabelText("Description")).toHaveValue("Body");
-    expect(screen.getByLabelText("Draft")).toBeChecked();
+    expect(screen.getByLabelText("Task")).toBeChecked();
     expect(within(screen.getByTestId("create-pr-features")).getByText("#14 Voice")).toBeInTheDocument();
     expect(getPullRequestSession(HEAD)).toMatchObject({ body: "Body", draft: true });
     expect(calls("link_pull_request_issues")).toHaveLength(0);
@@ -480,14 +480,14 @@ describe("linking on submit (CPR-FR-BLEN, CPR-FR-XMRL, CPR-FR-ESXZ, CPR-FR-FFQD)
 });
 
 describe("the saved state (CPR-FR-SSQI)", () => {
-  it("CPR-FR-SSQI: Cancel closes the window and keeps the title, description, base, draft and features for the next opening", async () => {
+  it("CPR-FR-SSQI: Cancel closes the window and keeps the title, description, base, task and features for the next opening", async () => {
     const first = mount();
     await ready();
     await userEvent.clear(screen.getByLabelText("Title"));
     await userEvent.type(screen.getByLabelText("Title"), "Kept title");
     await userEvent.type(screen.getByLabelText("Description"), "Kept body");
     await userEvent.selectOptions(screen.getByLabelText("Base branch"), "feature/pr-tools");
-    await userEvent.click(screen.getByLabelText("Draft"));
+    await userEvent.click(screen.getByLabelText("Task"));
     await pickFeature(/#12 Git flow/);
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(first.onClose).toHaveBeenCalledTimes(1);
@@ -498,7 +498,7 @@ describe("the saved state (CPR-FR-SSQI)", () => {
     expect(screen.getByLabelText("Title")).toHaveValue("Kept title");
     expect(screen.getByLabelText("Description")).toHaveValue("Kept body");
     expect(screen.getByLabelText("Base branch")).toHaveValue("feature/pr-tools");
-    expect(screen.getByLabelText("Draft")).toBeChecked();
+    expect(screen.getByLabelText("Task")).toBeChecked();
     expect(within(screen.getByTestId("create-pr-features")).getByText("#12 Git flow")).toBeInTheDocument();
   });
 });

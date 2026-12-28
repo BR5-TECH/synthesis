@@ -13,13 +13,13 @@ import { blocksFor, decl, layersOf, sheet } from "./cssRules";
 
 describe("the kit's optional field is one quiet rule", () => {
   // The field the graduation escalation and the discussion questions write
-  // their optional text in (`.draft-review__feedback`). jsdom loads no
+  // their optional text in (`.task-review__feedback`). jsdom loads no
   // stylesheet, so only these rules can see it go back to a box.
 
   it("writes the feedback field on one rule, not in a box", () => {
     const css = sheet("kit.css");
-    const blocks = blocksFor(css, ".draft-review__feedback");
-    expect(blocks, "no rule for .draft-review__feedback").toHaveLength(1);
+    const blocks = blocksFor(css, ".task-review__feedback");
+    expect(blocks, "no rule for .task-review__feedback").toHaveLength(1);
     const field = blocks[0];
     // Order matters in the declaration itself — the shorthand reset has to come
     // first — but what this guards is the outcome: three edges gone, one left.
@@ -39,7 +39,7 @@ describe("the kit's optional field is one quiet rule", () => {
     // one edge — an inset shadow doubling the rule. Asserted as a shape, not as
     // the word `inset`: `inset 0 0 0 1px` carries that word and draws all four
     // sides. Zero x-offset, a vertical offset, zero blur, no spread.
-    const focused = blocksFor(css, ".draft-review__feedback:focus");
+    const focused = blocksFor(css, ".task-review__feedback:focus");
     expect(focused, "the field never asserts itself on focus").toHaveLength(1);
     const ring = decl(focused[0], "box-shadow");
     expect(ring, "no focus indicator at all").not.toBeNull();
@@ -50,23 +50,23 @@ describe("the kit's optional field is one quiet rule", () => {
     expect(decl(focused[0], "outline")).toBe("none");
 
     // Closed world: the five rules above are all of them. A later
-    // `[data-theme="dark"] .draft-review__feedback` or a `:focus-visible`
+    // `[data-theme="dark"] .task-review__feedback` or a `:focus-visible`
     // re-adding the ring matches none of the selectors asserted here and would
     // otherwise pass every one of them.
     const owned = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)]
       .flatMap((m) => m[1].split(","))
       .map((s) => s.trim().replace(/\s+/g, " "))
-      .filter((s) => s.includes("draft-review__feedback"));
+      .filter((s) => s.includes("task-review__feedback"));
     expect(owned.sort()).toEqual([
-      ".draft-review__feedback",
-      ".draft-review__feedback::placeholder",
-      ".draft-review__feedback:disabled",
-      ".draft-review__feedback:focus",
-      ".draft-review__feedback:hover",
+      ".task-review__feedback",
+      ".task-review__feedback::placeholder",
+      ".task-review__feedback:disabled",
+      ".task-review__feedback:focus",
+      ".task-review__feedback:hover",
     ]);
     // The hover state is the field's only other affordance, and nothing else
     // covers it.
-    const hovered = blocksFor(css, ".draft-review__feedback:hover")[0];
+    const hovered = blocksFor(css, ".task-review__feedback:hover")[0];
     expect(decl(hovered, "border-bottom-color")).toBe("var(--border-3)");
   });
 
@@ -75,7 +75,7 @@ describe("the kit's optional field is one quiet rule", () => {
     // that term IS the padding and the rule — it is not a fudge factor. Changing
     // the padding without it leaves the field capped at four lines plus a sliver
     // of a fifth, which is the cap failing in the one form nobody eyeballs.
-    const field = blocksFor(sheet("kit.css"), ".draft-review__feedback")[0];
+    const field = blocksFor(sheet("kit.css"), ".task-review__feedback")[0];
     const sum = (value: string | null) =>
       (value?.match(/-?[\d.]+px/g) ?? []).reduce(
         (total, term) => total + Number.parseFloat(term),
@@ -93,7 +93,7 @@ describe("the kit's optional field is one quiet rule", () => {
     // keystroke, so the bound has to live here — without it a pasted essay
     // grows the foot until it has eaten the comparison. `resize` is off for the
     // same reason: a dragged height is overwritten on the next keystroke.
-    const field = blocksFor(sheet("kit.css"), ".draft-review__feedback")[0];
+    const field = blocksFor(sheet("kit.css"), ".task-review__feedback")[0];
     const cap = decl(field, "max-height");
     expect(cap, "the field grows without bound").not.toBeNull();
     expect(cap).toMatch(/\b4em\b/);

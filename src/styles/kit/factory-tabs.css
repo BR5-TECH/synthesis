@@ -1,20 +1,20 @@
-/* ---------- Factory tabs: change request, batch decision, run tab, proof ----------
-   CRA-change-request-approval.md, BTD-batch-decision.md, FRT-factory-run-tab.md,
+/* ---------- Factory tabs: task, batch decision, run tab, proof ----------
+   CRA-task-approval.md, BTD-batch-decision.md, FRT-factory-run-tab.md,
    GRU-graduation-runs.md GRU-FR-GEAT, on the Synthesis design system. Tokens
    only: no literal colour, 1px borders, no shadow at rest. A state is said in
    words as well as in colour.
-   Prefixes: fac-cr (change request), fac-edges (edge diagram), fac-profile
+   Prefixes: fac-cr (task), fac-edges (edge diagram), fac-profile
    (profile block), fac-btd (batch decision), fac-run (run tab), fac-gate (cost
    gate), proof-viewer (restricted proof viewer). */
 
-/* The change request tab and the run tab: a column of the tab's height. */
+/* The task tab and the run tab: a column of the tab's height. */
 .fac-cr, .fac-run { min-width: 0; }
 
 /* The three columns of a Factory tab: a fixed rail, then the split. */
 .fac-cr__body { flex: 1; min-height: 0; display: flex; }
 .fac-cr__body > .dds-split { flex: 1; min-width: 0; }
 
-/* ---------- Change request tab ---------- */
+/* ---------- Task tab ---------- */
 
 /* CRA-FR-OHWR: the list column at the rail width. */
 .fac-cr__list {
@@ -154,7 +154,7 @@
 .fac-btd__stop { margin: 0; font-size: var(--fs-ui-sm); color: var(--warn); }
 .fac-btd__actions { align-items: center; }
 
-/* The Go window (BTD): one column of features and their change requests. The
+/* The Go window (BTD): one column of features and their tasks. The
    summary line is the largest text, because it says what one click does. */
 .fac-go__new { color: var(--fg-3); font-weight: 400; }
 .fac-go__lead { display: grid; gap: 2px; }

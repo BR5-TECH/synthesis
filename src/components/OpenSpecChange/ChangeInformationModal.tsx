@@ -2,8 +2,8 @@
  * Change information
  * (`../../../specifications/ui/OCW-openspec-change-workspace.md` OCW-FR-ZZCS).
  *
- * A centred modal of one change's statistics, on the terms of the draft
- * Information modal (`../DraftInformationModal.tsx`): every figure comes from
+ * A centred modal of one change's statistics, on the terms of the task
+ * Information modal (`../TaskInformationModal.tsx`): every figure comes from
  * the one read, an unavailable figure is stated as not captured, an incomplete
  * one carries the partial marker (DFI-FR-HSYB), a failed read is stated with a
  * retry and keeps the figures before it (DFI-FR-CVAX), the footer states where
@@ -17,8 +17,8 @@ import * as api from "../../api";
 import { onChangeStatisticsChanged } from "../../events";
 import { logWarn } from "../../logging";
 import type { ChangeStatistics } from "../../types";
-import { formatBoundary, formatCount, formatDuration, Row } from "../DraftInformationModal";
-import { Modal } from "../DraftsPanelParts";
+import { formatBoundary, formatCount, formatDuration, Row } from "../TaskInformationModal";
+import { Modal } from "../TasksPanelParts";
 import { Icon } from "../icons";
 import { refusalCode } from "./decisions";
 
@@ -90,16 +90,16 @@ export function ChangeInformationModal({
   }, [streamId, change, read]);
 
   return (
-    <Modal label={`Information for ${change}`} returnFocus={returnFocus} onClose={onClose} className="draft-info">
+    <Modal label={`Information for ${change}`} returnFocus={returnFocus} onClose={onClose} className="task-info">
       <div className="modal__head">
         <div className="modal__title">{change}</div>
         <button className="btn btn--icon" aria-label="Close" onClick={onClose}>
           <Icon.X size={12} />
         </button>
       </div>
-      <div className="modal__body draft-info__body" data-testid="change-information">
+      <div className="modal__body task-info__body" data-testid="change-information">
         {failure && (
-          <div className="draft-info__failure" role="alert">
+          <div className="task-info__failure" role="alert">
             <span className="t-ui-sm">This change's statistics could not be read.</span>
             <button className="btn btn--ghost btn--sm" onClick={() => void read()}>
               Retry
@@ -113,21 +113,21 @@ export function ChangeInformationModal({
             <Row label="Versions" measure={statistics.versions} format={formatCount} />
             <Row label="Accepted proposals" measure={statistics.acceptedProposals} format={formatCount} />
             <Row label="Rejected proposals" measure={statistics.rejectedProposals} format={formatCount} />
-            <div className="draft-info__group t-ui-sm">Conversation tokens</div>
+            <div className="task-info__group t-ui-sm">Conversation tokens</div>
             <Row label="Input" measure={statistics.conversationTokens.input} format={formatCount} indent />
             <Row label="Output" measure={statistics.conversationTokens.output} format={formatCount} indent />
             {/* OCW-FR-ZZCS / CST-FR-HJGG / CST-FR-CGRU: the agent time and the
                 tokens of the apply and rework runs on the change. A record
                 from before these figures reads as not captured. The run
                 figures stand apart from the conversation tokens above them. */}
-            <div className="draft-info__section" data-testid="change-information-runs">
+            <div className="task-info__section" data-testid="change-information-runs">
               <Row label="Run time" measure={statistics.runTimeMs ?? NOT_CAPTURED} format={formatDuration} />
             </div>
-            <div className="draft-info__group t-ui-sm">Run tokens</div>
+            <div className="task-info__group t-ui-sm">Run tokens</div>
             <Row label="Input" measure={statistics.runTokens?.input ?? NOT_CAPTURED} format={formatCount} indent />
             <Row label="Output" measure={statistics.runTokens?.output ?? NOT_CAPTURED} format={formatCount} indent />
             {/* DFI-FR-NTPG: where the captured record begins, or that it is empty. */}
-            <div className="draft-info__footer t-ui-xs">
+            <div className="task-info__footer t-ui-xs">
               {statistics.boundaryAt
                 ? `Statistics cover activity captured since ${formatBoundary(statistics.boundaryAt)}.`
                 : "Nothing has been captured for this change yet."}

@@ -314,12 +314,12 @@ if (flag("manyMapDiscussions")) {
 
 /*
  * MPV-FR-HGLN: with `?planProposal` (use it with `?deliveryGithub`), the
- * discussions of other tabs hold one plan proposal each: the draft discussion
+ * discussions of other tabs hold one plan proposal each: the task discussion
  * `disc-1` (New Artifact tab), the file discussion `disc-edt-1` (Editor tab of
  * EDT-editor.md), `disc-flow-1` (Flow tab of release.flow.md), and the
  * note conversation `disc-note-2`. Each has a
- * new issue with a Type, a change of #42, a new draft, and a new draft that is
- * a change request of an item. `mock-core.ts` adds
+ * new issue with a Type, a change of #42, a new task, and a new task that is
+ * a task of an item. `mock-core.ts` adds
  * the agent comment of each (`planProposalComments`), and
  * `window.__planProposalArrive(discussionId)` appends one more (MPV-FR-UWQL).
  */
@@ -339,7 +339,7 @@ const planRows = (at: string) => [
     changes: [{ field: "status", before: "Todo", after: "In Progress" }],
   }),
   row("pdraft", "new_draft", { name: "Cleanup dry run", body: "Show what the cleanup would remove, and remove nothing." }),
-  // MPV-FR-LOYY: a change request of an item with a long name.
+  // MPV-FR-LOYY: a task of an item with a long name.
   row("pcr", "new_draft", {
     name: "Cleanup report",
     body: "Write what the cleanup removed to a report.",
@@ -460,7 +460,7 @@ function decide(cmd: string, a: Record<string, any>): unknown {
     const number = r.kind === "modify_issue" ? r.fields.number : 90;
     r.result =
       r.kind === "new_draft"
-        ? { draftId: "d-1" }
+        ? { taskId: "d-1" }
         : { issueNumber: number, issueUrl: `https://github.com/acme/platform/issues/${number}` };
   }
   fireChanged(p.discussionId);

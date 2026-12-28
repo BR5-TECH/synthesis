@@ -1,9 +1,9 @@
-//! Draft statistics storage
-//! (`../../specifications/core/DSS-draft-statistics-storage.md`).
+//! Task statistics storage
+//! (`../../specifications/core/DSS-task-statistics-storage.md`).
 //!
-//! The durable per-machine record of what a draft cost to make. One append-only
-//! event log per draft, one JSON object per line, at
-//! `statistics/<draft-id>.jsonl` inside the repository machine store
+//! The durable per-machine record of what a task cost to make. One append-only
+//! event log per task, one JSON object per line, at
+//! `statistics/<task-id>.jsonl` inside the repository machine store
 //! (DSS-FR-KQVN, `RMS-repository-machine-storage.md` RMS-FR-ZXHM). The store
 //! stands outside every worktree, so a log modifies no checkout and reaches Git
 //! by no route (DSS-FR-MVTK).
@@ -15,9 +15,9 @@
 //! (DSS-FR-RBQH) therefore all fold to the totals one write folds to.
 //!
 //! Statistics describe **captured** activity alone (DSS-FR-VCTQ, DSS-FR-GAWO): a
-//! draft's telemetry begins at the moment its first event is recorded, that
-//! instant is persisted as the draft's activation boundary, and nothing before
-//! it is read, reconstructed, or inferred from the comment logs, the draft
+//! task's telemetry begins at the moment its first event is recorded, that
+//! instant is persisted as the task's activation boundary, and nothing before
+//! it is read, reconstructed, or inferred from the comment logs, the task
 //! history, the graduation records, the run logs, or any session state. This
 //! module reads its own log and nothing else.
 //!
@@ -51,36 +51,36 @@ pub use model::*;
 #[cfg(test)]
 mod tests;
 
-/// DSS-FR-KQVN: the folder the per-draft logs live in, relative to the
+/// DSS-FR-KQVN: the folder the per-task logs live in, relative to the
 /// repository machine store.
 ///
 /// The store is keyed by the repository rather than by the worktree
-/// (`RMS-repository-machine-storage.md` RMS-FR-QJVT), so a draft's account reads
+/// (`RMS-repository-machine-storage.md` RMS-FR-QJVT), so a task's account reads
 /// the same from every worktree of one repository (DSS-FR-PWXG).
 pub const STATISTICS_REL: &str = crate::repository_store::STATISTICS_DIRNAME;
 
-/// DSS-FR-TWNA: events for a draft have been appended.
+/// DSS-FR-TWNA: events for a task have been appended.
 ///
 /// Kebab-case for the reason every event in this application is: Tauri rejects
 /// the rest of the character set at `emit`, leaving a channel that is silently
 /// dead in production. Matches `src/events.ts`'s constant byte-for-byte.
-pub const DRAFT_STATISTICS_CHANGED: &str = "draft-statistics-changed";
+pub const TASK_STATISTICS_CHANGED: &str = "task-statistics-changed";
 
 /// DSS-FR-QLXV: no project is open.
 pub const ERR_NO_PROJECT_OPEN: &str = "no_project_open";
-/// DSS-FR-QLXV: a `draft_id` naming no draft in the active worktree.
-pub const ERR_DRAFT_NOT_FOUND: &str = "draft_not_found";
+/// DSS-FR-QLXV: a `task_id` naming no task in the active worktree.
+pub const ERR_TASK_NOT_FOUND: &str = "task_not_found";
 /// DSS-FR-RIDW: an interval whose `ended_at` precedes its `started_at`.
 pub const ERR_INVALID_INTERVAL: &str = "invalid_interval";
 /// DSS-FR-QLXV: the statistics folder itself could not be read, which is
 /// distinct from a log that is absent.
 pub const ERR_READ_FAILED: &str = "read_failed";
 
-/// DSS-FR-TWNA: what the change event carries — the draft's id, and no totals.
+/// DSS-FR-TWNA: what the change event carries — the task's id, and no totals.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DraftStatisticsChanged {
-    pub draft_id: String,
+pub struct TaskStatisticsChanged {
+    pub task_id: String,
 }
 
 // ---------------------------------------------------------------------------
@@ -92,23 +92,22 @@ pub fn statistics_dir(root: &Path) -> PathBuf {
     root.join(STATISTICS_REL)
 }
 
-/// The log path for a draft, behind the FSA-FR-10 escape gate.
+/// The log path for a task, behind the FSA-FR-10 escape gate.
 ///
-/// The id is checked against `DRS-draft-storage.md`'s own vocabulary before it
-/// reaches a path at all, so a `draft_id` crafted to resolve outside the folder
+/// The id is checked against `DRS-task-storage.md`'s own vocabulary before it
+/// reaches a path at all, so a `task_id` crafted to resolve outside the folder
 /// is refused having written and read nothing (DSS-FR-WGUP). The gate stays in
 /// the way regardless, because a primitive that is only safe by virtue of its
 /// caller is one refactor from not being.
-pub fn log_path(root: &fsa::RootFs, draft_id: &str) -> Result<PathBuf, String> {
-    if !crate::drafts::is_valid_draft_id(draft_id) {
+pub fn log_path(root: &fsa::RootFs, task_id: &str) -> Result<PathBuf, String> {
+    if !crate::tasks::is_valid_task_id(task_id) {
         return Err(fsa::FsError::PathEscape {
             root: root.path().to_path_buf(),
-            rel: PathBuf::from(draft_id),
+            rel: PathBuf::from(task_id),
         }
         .to_string());
     }
-    fsa::resolve_under(root, format!("{STATISTICS_REL}/{draft_id}.jsonl"))
-        .map_err(|e| e.to_string())
+    fsa::resolve_under(root, format!("{STATISTICS_REL}/{task_id}.jsonl")).map_err(|e| e.to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -139,73 +138,69 @@ impl Pending {
     }
 }
 
-/// DRS-FR-ZLBK: whether the draft an event names is still in the worktree.
+/// DRS-FR-ZLBK: whether the task an event names is still in the worktree.
 ///
 /// The one thing that stands between an asynchronous append and a log for a
-/// draft nobody kept. A draft is found by the walk rather than by composing its
-/// path, because a draft's folder is where it is filed rather than where its id
-/// would put it (per `DRS-draft-storage.md` DRS-FR-36).
-fn draft_still_exists(worktree: &fsa::RootFs, draft_id: &str) -> bool {
-    crate::drafts::draft_dir(worktree, draft_id).is_ok()
+/// task nobody kept. A task is found by the walk rather than by composing its
+/// path, because a task's folder is where it is filed rather than where its id
+/// would put it (per `DRS-task-storage.md` DRS-FR-36).
+fn task_still_exists(worktree: &fsa::RootFs, task_id: &str) -> bool {
+    crate::tasks::task_dir(worktree, task_id).is_ok()
 }
 
-/// [`append_events`] behind the deleted-draft guard the writer applies.
+/// [`append_events`] behind the deleted-task guard the writer applies.
 ///
 /// The seam a test drives a late event through: production reaches it from the
 /// writer's own task, and nothing else may append without the guard, because an
-/// append that recreates a deleted draft's log is one nothing cleans up.
-pub fn append_for_existing_draft(
+/// append that recreates a deleted task's log is one nothing cleans up.
+pub fn append_for_existing_task(
     root: &fsa::RootFs,
     worktree: &fsa::RootFs,
-    draft_id: &str,
+    task_id: &str,
     pending: &[Pending],
 ) {
-    if !draft_still_exists(worktree, draft_id) {
+    if !task_still_exists(worktree, task_id) {
         return;
     }
-    let _ = append_events(root, draft_id, pending);
+    let _ = append_events(root, task_id, pending);
 }
 
 /// DSS-FR-EKZI: the synchronous half of the one recording path.
 ///
-/// Stamps `event_id`, `v`, and `draft_id` on each event, creates the draft's
+/// Stamps `event_id`, `v`, and `task_id` on each event, creates the task's
 /// activation boundary where the log does not exist yet, and appends the whole
 /// batch as a single `append_lines` call — which is what makes DSS-FR-VCTQ's
 /// "before or in the same append as that event" true by construction rather than
 /// by ordering two writes.
-pub fn append_events(
-    root: &fsa::RootFs,
-    draft_id: &str,
-    pending: &[Pending],
-) -> Result<(), String> {
+pub fn append_events(root: &fsa::RootFs, task_id: &str, pending: &[Pending]) -> Result<(), String> {
     if pending.is_empty() {
         return Ok(());
     }
-    let path = log_path(root, draft_id)?;
+    let path = log_path(root, task_id)?;
 
     let mut lines: Vec<String> = Vec::with_capacity(pending.len() + 1);
     // DSS-FR-VCTQ: the boundary is created when the **first** event for the
-    // draft is about to be recorded, and by no other path. A log that is already
+    // task is about to be recorded, and by no other path. A log that is already
     // there already has one; a race between two first attempts writes two, and
     // the fold converges them on the earlier (DSS-FR-JRSY).
     if root.file_info(&path).is_err() {
         let boundary_at =
             pending.iter().map(|event| event.at.as_str()).min().unwrap_or_default().to_string();
-        lines.push(line_of(draft_id, &boundary_at, &EventBody::TelemetryActivated)?);
+        lines.push(line_of(task_id, &boundary_at, &EventBody::TelemetryActivated)?);
     }
     for event in pending {
-        lines.push(line_of(draft_id, &event.at, &event.body)?);
+        lines.push(line_of(task_id, &event.at, &event.body)?);
     }
     root.append_lines(&path, &lines).map_err(|e| e.to_string())
 }
 
 /// DSS-FR-EKZI: the module stamps the envelope itself, so no caller can forge an
-/// identity or attribute an event to another draft.
-fn line_of(draft_id: &str, at: &str, body: &EventBody) -> Result<String, String> {
+/// identity or attribute an event to another task.
+fn line_of(task_id: &str, at: &str, body: &EventBody) -> Result<String, String> {
     let event = StatisticsEvent {
         v: SCHEMA_VERSION,
         event_id: new_note_id(),
-        draft_id: draft_id.to_string(),
+        task_id: task_id.to_string(),
         at: at.to_string(),
         body: body.clone(),
     };
@@ -216,13 +211,13 @@ fn line_of(draft_id: &str, at: &str, body: &EventBody) -> Result<String, String>
 // Reading (DSS-FR-YOVS, DSS-FR-GAWO)
 // ---------------------------------------------------------------------------
 
-/// DSS-FR-YOVS: fold a draft's log into its totals.
+/// DSS-FR-YOVS: fold a task's log into its totals.
 ///
-/// A draft with no log answers with `boundary_at` null and every statistic
+/// A task with no log answers with `boundary_at` null and every statistic
 /// unavailable, which is an answer rather than an error — and reading writes
 /// nothing anywhere and creates no boundary (DSS-FR-JRSY).
-pub fn read_statistics_impl(root: &fsa::RootFs, draft_id: &str) -> Result<DraftStatistics, String> {
-    let path = log_path(root, draft_id)?;
+pub fn read_statistics_impl(root: &fsa::RootFs, task_id: &str) -> Result<TaskStatistics, String> {
+    let path = log_path(root, task_id)?;
     let text = match root.read_text(&path) {
         Ok(text) => text,
         Err(fsa::FsError::NotFound { .. }) => String::new(),
@@ -230,24 +225,24 @@ pub fn read_statistics_impl(root: &fsa::RootFs, draft_id: &str) -> Result<DraftS
         // which is a different thing from a log that is simply absent.
         Err(_) => return Err(ERR_READ_FAILED.to_string()),
     };
-    Ok(fold::fold_log(draft_id, &text))
+    Ok(fold::fold_log(task_id, &text))
 }
 
 // ---------------------------------------------------------------------------
 // Deletion (DSS-FR-VPBS)
 // ---------------------------------------------------------------------------
 
-/// DSS-FR-VPBS: remove `statistics/<draft-id>.jsonl` in the repository machine
+/// DSS-FR-VPBS: remove `statistics/<task-id>.jsonl` in the repository machine
 /// store, and nothing else.
 ///
-/// Scoped to that one stable draft id, idempotent against a log that is already
+/// Scoped to that one stable task id, idempotent against a log that is already
 /// absent, and retryable — a failure leaves the log exactly as it was and
 /// returns the typed error the caller repeats.
-pub fn delete_draft_statistics(root: &fsa::RootFs, draft_id: &str) -> Result<(), String> {
+pub fn delete_task_statistics(root: &fsa::RootFs, task_id: &str) -> Result<(), String> {
     // Resolved first, so a crafted id is refused as the path escape it is
     // having deleted nothing (DSS-FR-WGUP).
-    log_path(root, draft_id)?;
-    match root.delete_under(statistics_dir(root.path()), format!("{draft_id}.jsonl"), false) {
+    log_path(root, task_id)?;
+    match root.delete_under(statistics_dir(root.path()), format!("{task_id}.jsonl"), false) {
         Ok(()) => Ok(()),
         // DSS-FR-VPBS: a log that is already absent is an already completed
         // deletion rather than an error.
@@ -302,9 +297,8 @@ fn writer() -> &'static Writer {
 fn ensure_thread() {
     static STARTED: OnceLock<()> = OnceLock::new();
     STARTED.get_or_init(|| {
-        let spawned = std::thread::Builder::new()
-            .name("draft-statistics-writer".to_string())
-            .spawn(|| loop {
+        let spawned =
+            std::thread::Builder::new().name("task-statistics-writer".to_string()).spawn(|| loop {
                 let writer = writer();
                 let job = {
                     let mut queue = writer.queue.lock().unwrap_or_else(|e| e.into_inner());
@@ -324,12 +318,12 @@ fn ensure_thread() {
                     // rest of the session.
                     // The panic is logged, so a lost batch can be explained.
                     if std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).is_err() {
-                        log_writer_failure("a draft statistics batch panicked and was lost");
+                        log_writer_failure("a task statistics batch panicked and was lost");
                     }
                 }
             });
         if spawned.is_err() {
-            log_writer_failure("the draft statistics writer thread could not start");
+            log_writer_failure("the task statistics writer thread could not start");
         }
     });
 }
@@ -388,7 +382,7 @@ pub fn wait_for_writer() {
 /// caller anywhere is given a statistics failure to handle.
 pub fn record_statistics_events<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: &str,
+    task_id: &str,
     pending: Vec<Pending>,
 ) where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
@@ -396,7 +390,7 @@ pub fn record_statistics_events<R: tauri::Runtime>(
     if pending.is_empty() {
         return;
     }
-    // DSS-FR-KQVN: the log is in the repository machine store; the draft whose
+    // DSS-FR-KQVN: the log is in the repository machine store; the task whose
     // existence the writer checks is in the active worktree.
     let roots = app.open_project_state().and_then(|state| {
         state
@@ -405,12 +399,12 @@ pub fn record_statistics_events<R: tauri::Runtime>(
                 // DSS-FR-TUMX / DSS-FR-ZMHT: an append that cannot be performed
                 // — the store unresolvable among them — is named at `WARN` and
                 // dropped, and handed to nobody. The reason and the shape of
-                // what was lost; no event field and no draft content.
+                // what was lost; no event field and no task content.
                 logging::log_warn(
                     app,
                     &BUFFER,
                     &[Domain::Backend],
-                    "draft statistics append dropped: no store to write into",
+                    "task statistics append dropped: no store to write into",
                     log_fields! { "events" => pending.len(), "reason" => reason.clone() },
                 );
             })
@@ -423,54 +417,54 @@ pub fn record_statistics_events<R: tauri::Runtime>(
         return;
     };
     let sink = app.clone();
-    let draft_id = draft_id.to_string();
-    let queued_for = draft_id.clone();
+    let task_id = task_id.to_string();
+    let queued_for = task_id.clone();
     let dropped = enqueue(Box::new(move || {
         let types =
             pending.iter().map(|event| event.body.type_name()).collect::<Vec<_>>().join(",");
-        // DRS-FR-ZLBK: a draft that has been deleted takes its log with it, and
+        // DRS-FR-ZLBK: a task that has been deleted takes its log with it, and
         // an event queued before that deletion must not bring the log back.
         // Checked **here**, on the writer, rather than where the event was
         // handed over: the whole point of DSS-FR-TUMX is that the two are far
         // apart in time, and a graduation operation or a conversational turn
-        // that settles while its draft is being deleted is exactly the case
+        // that settles while its task is being deleted is exactly the case
         // that would otherwise recreate the file — with a fresh boundary, for a
-        // draft nothing will ever read again.
-        if !draft_still_exists(&worktree, &draft_id) {
+        // task nothing will ever read again.
+        if !task_still_exists(&worktree, &task_id) {
             logging::log_debug(
                 &sink,
                 &BUFFER,
                 &[Domain::Backend],
-                "draft statistics events dropped for a draft that is gone",
+                "task statistics events dropped for a task that is gone",
                 log_fields! {
-                    "draftId" => &draft_id,
+                    "draftId" => &task_id,
                     "events" => pending.len(),
                     "types" => &types,
                 },
             );
             return;
         }
-        match append_events(&root, &draft_id, &pending) {
+        match append_events(&root, &task_id, &pending) {
             Ok(()) => {
                 // DSS-FR-ZMHT: a `DEBUG` record when events are appended, naming
-                // the draft and the event types and counts — and never a value
+                // the task and the event types and counts — and never a value
                 // DSS-FR-XRDM keeps out of an event.
                 logging::log_debug(
                     &sink,
                     &BUFFER,
                     &[Domain::Backend],
-                    "draft statistics events appended",
+                    "task statistics events appended",
                     log_fields! {
-                        "draftId" => &draft_id,
+                        "draftId" => &task_id,
                         "events" => pending.len(),
                         "types" => &types,
                     },
                 );
                 // DSS-FR-TWNA: emitted after the append has landed and never
-                // before, carrying the draft's id and no totals.
+                // before, carrying the task's id and no totals.
                 let _ = sink.emit_project(
-                    DRAFT_STATISTICS_CHANGED,
-                    DraftStatisticsChanged { draft_id: draft_id.clone() },
+                    TASK_STATISTICS_CHANGED,
+                    TaskStatisticsChanged { task_id: task_id.clone() },
                 );
             }
             Err(reason) => {
@@ -481,9 +475,9 @@ pub fn record_statistics_events<R: tauri::Runtime>(
                     &sink,
                     &BUFFER,
                     &[Domain::Backend],
-                    "draft statistics append dropped",
+                    "task statistics append dropped",
                     log_fields! {
-                        "draftId" => &draft_id,
+                        "draftId" => &task_id,
                         "events" => pending.len(),
                         "types" => &types,
                         "reason" => reason,
@@ -497,7 +491,7 @@ pub fn record_statistics_events<R: tauri::Runtime>(
             app,
             &BUFFER,
             &[Domain::Backend],
-            "draft statistics writer queue is at its bound",
+            "task statistics writer queue is at its bound",
             log_fields! { "draftId" => &queued_for, "droppedBatches" => dropped },
         );
     }
@@ -506,12 +500,12 @@ pub fn record_statistics_events<R: tauri::Runtime>(
 /// [`record_statistics_events`] for one event.
 pub fn record_statistics_event<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: &str,
+    task_id: &str,
     body: EventBody,
 ) where
     tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
 {
-    record_statistics_events(app, draft_id, vec![Pending::now(body)]);
+    record_statistics_events(app, task_id, vec![Pending::now(body)]);
 }
 
 /// The `token_usage` events one operation's reliable provider-reported usage
@@ -562,49 +556,47 @@ fn require_root(
     project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())
 }
 
-/// DSS-FR-QLXV: a draft the active worktree does not hold is `draft_not_found`.
-fn require_draft(root: &fsa::RootFs, draft_id: &str) -> Result<(), String> {
-    if !crate::drafts::is_valid_draft_id(draft_id) {
+/// DSS-FR-QLXV: a task the active worktree does not hold is `task_not_found`.
+fn require_task(root: &fsa::RootFs, task_id: &str) -> Result<(), String> {
+    if !crate::tasks::is_valid_task_id(task_id) {
         // A crafted id is refused as the path escape it is, having read nothing
         // (DSS-FR-WGUP).
-        log_path(root, draft_id)?;
+        log_path(root, task_id)?;
     }
-    crate::drafts::draft_dir(root, draft_id)
-        .map(|_| ())
-        .map_err(|_| ERR_DRAFT_NOT_FOUND.to_string())
+    crate::tasks::task_dir(root, task_id).map(|_| ()).map_err(|_| ERR_TASK_NOT_FOUND.to_string())
 }
 
-/// DSS-FR-YOVS: the draft's captured lifetime aggregate totals.
+/// DSS-FR-YOVS: the task's captured lifetime aggregate totals.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn read_draft_statistics(
-    draft_id: String,
+pub fn read_task_statistics(
+    task_id: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
-) -> Result<DraftStatistics, String> {
+) -> Result<TaskStatistics, String> {
     let root = require_root(&project)?;
-    require_draft(&root, &draft_id)?;
-    // DSS-FR-PWXG: the totals are folded from the store, and the draft they
+    require_task(&root, &task_id)?;
+    // DSS-FR-PWXG: the totals are folded from the store, and the task they
     // belong to is checked against the active worktree.
     let store = project.require_store()?;
-    read_statistics_impl(&store, &draft_id)
+    read_statistics_impl(&store, &task_id)
 }
 
 /// DSS-FR-RIDW: record one settled foreground editing interval.
 ///
 /// The one recording command the frontend reaches, and it composes the event
-/// itself — no frontend call can forge an event, attribute one to another draft,
+/// itself — no frontend call can forge an event, attribute one to another task,
 /// or write a line of a log directly (DSS-FR-EKZI).
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn record_draft_editing_interval(
-    draft_id: String,
+pub fn record_task_editing_interval(
+    task_id: String,
     started_at: String,
     ended_at: String,
     app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<(), String> {
     let root = require_root(&project)?;
-    require_draft(&root, &draft_id)?;
+    require_task(&root, &task_id)?;
     let (Some(started), Some(ended)) =
         (time::parse_instant_ms(&started_at), time::parse_instant_ms(&ended_at))
     else {
@@ -615,7 +607,7 @@ pub fn record_draft_editing_interval(
     }
     record_statistics_event(
         &app,
-        &draft_id,
+        &task_id,
         EventBody::EditingInterval { interval_id: new_note_id(), started_at, ended_at },
     );
     Ok(())

@@ -40,14 +40,14 @@ function worktreeEntry(path: string) {
 let postCounter = 0;
 
 /**
- * The drafts this test has created, in creation order.
+ * The tasks this test has created, in creation order.
  *
- * `list_drafts` is served from here so a created draft actually appears in the
- * Drafts panel — DRP-FR-36's inline name field opens on the new draft's ROW, so
+ * `list_tasks` is served from here so a created task actually appears in the
+ * Tasks panel — DRP-FR-36's inline name field opens on the new task's ROW, so
  * a fixture that always listed nothing would make every assertion about that
  * field pass whether the feature worked or not. Reset per test.
  */
-let createdDrafts: {
+let createdTasks: {
   id: string;
   name: string;
   status: string;
@@ -275,18 +275,18 @@ export function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
         isBinary: false,
       };
     // DRP-FR-05 / DRP-FR-36: the listing reflects what this session created, so
-    // a draft created from the panel has a ROW — which is what the inline name
+    // a task created from the panel has a ROW — which is what the inline name
     // field of DRP-FR-36 opens on. A listing frozen at empty would make every
     // assertion about that field vacuously true.
-    case "list_drafts":
-      return { folders: [], drafts: createdDrafts.map((d) => ({ ...d })) };
-    // DRS-FR-06: `create_draft` hands back the record *and* the one Markdown
-    // file the draft was created holding, which the tab opens on.
-    case "create_draft": {
-      // DRS-FR-27: an unnamed draft is `Untitled`, or the first `Untitled N`
+    case "list_tasks":
+      return { folders: [], tasks: createdTasks.map((d) => ({ ...d })) };
+    // DRS-FR-06: `create_task` hands back the record *and* the one Markdown
+    // file the task was created holding, which the tab opens on.
+    case "create_task": {
+      // DRS-FR-27: an unnamed task is `Untitled`, or the first `Untitled N`
       // free in the worktree — which is what DRP-FR-06, DRP-FR-36, NAW-FR-03, NAW-FR-04's second creation turns
       // on.
-      const ordinal = createdDrafts.length + 1;
+      const ordinal = createdTasks.length + 1;
       const name = ordinal === 1 ? "Untitled" : `Untitled ${ordinal}`;
       const record = {
         id: `d${ordinal}`,
@@ -296,18 +296,18 @@ export function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
         createdAt: "2026-07-31T10:00:00Z",
         updatedAt: "2026-07-31T10:00:00Z",
       };
-      createdDrafts.push({
+      createdTasks.push({
         id: record.id,
         name,
         status: "active",
         folder: String((args as Record<string, unknown>)?.folder ?? ""),
         updatedAt: record.updatedAt,
       });
-      return { draft: record, file: record.promptPath };
+      return { task: record, file: record.promptPath };
     }
-    case "open_draft":
-    case "rename_draft":
-    case "set_draft_status":
+    case "open_task":
+    case "rename_task":
+    case "set_task_status":
       return {
         id: "d1",
         name: "Untitled",
@@ -316,13 +316,13 @@ export function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
         createdAt: "2026-07-31T10:00:00Z",
         updatedAt: "2026-07-31T10:00:00Z",
       };
-    case "list_draft_files":
+    case "list_task_files":
       return [{ path: "Untitled.md", name: "Untitled.md", nodeKind: "file" }];
-    case "load_draft_file_contents":
+    case "load_task_file_contents":
       return { body: "", checksum: "c0" };
-    case "save_draft_file_contents":
+    case "save_task_file_contents":
       return { checksum: "c1" };
-    case "search_drafts":
+    case "search_tasks":
       return [];
     // AGT-FR-03 / AGT-FR-22: one Project agent in the open project, so the
     // chrome roster has a row to activate (AGT-FR-06, AGT-FR-07).
@@ -361,7 +361,7 @@ export function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
 }
 /** Put the fixture back to the state a fresh test finds it in. */
 export function resetAppFixture() {
-  createdDrafts = [];
+  createdTasks = [];
   saveAppPrefsImpl = () => undefined;
   activeWorktreePath = "~/dev/acme";
   postCounter = 0;
@@ -383,16 +383,16 @@ export async function enterIde() {
 }
 
 /**
- * DRP-FR-06 / NAW-FR-03: create a draft the one way a draft can be created —
- * from the Drafts panel's create affordance — and wait for its New Artifact tab.
+ * DRP-FR-06 / NAW-FR-03: create a task the one way a task can be created —
+ * from the Tasks panel's create affordance — and wait for its New Artifact tab.
  *
  * The File menu's **New Artifact** no longer reaches this: it opens the
- * typed-artifact window instead, which creates a project file and no draft
+ * typed-artifact window instead, which creates a project file and no task
  * (NTA-FR-14 / SNV-FR-24).
  */
-export async function createDraftFromPanel(
-  // False for the two tests whose backend deliberately lists no drafts at all,
-  // so the created draft has no row for the field of DRP-FR-36 to open on.
+export async function createTaskFromPanel(
+  // False for the two tests whose backend deliberately lists no tasks at all,
+  // so the created task has no row for the field of DRP-FR-36 to open on.
   opts: { listed?: boolean } = {},
 ) {
   const listed = opts.listed ?? true;
@@ -406,7 +406,7 @@ export async function createDraftFromPanel(
   await screen.findByRole("button", { name: "Change actions" });
   // DRP-FR-36: the new row opens in rename mode with focus in its name field.
   // Asserted rather than assumed — without it the Escape below would pass on a
-  // field that never opened. These tests are about what happens after the draft
+  // field that never opened. These tests are about what happens after the task
   // exists, so the field is abandoned with Escape, which leaves the created name
   // standing and the row in its ordinary form (DRP-FR-36, DRP-FR-11, DRP-FR-16).
   if (!listed) return;

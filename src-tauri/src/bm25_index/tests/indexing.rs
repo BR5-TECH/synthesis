@@ -1,4 +1,4 @@
-//! Module surface, index membership, drafts, chunking, language, and skipped files.
+//! Module surface, index membership, tasks, chunking, language, and skipped files.
 
 use super::*;
 
@@ -90,7 +90,7 @@ fn an_index_holds_only_the_files_of_its_own_type_and_a_query_can_select_it() {
             Some(hit.path.as_str()),
             "an artifact chunk carries the ASC node id, which is its path"
         );
-        assert!(hit.draft_id.is_none());
+        assert!(hit.task_id.is_none());
     }
 }
 
@@ -118,39 +118,39 @@ fn a_file_with_no_resolved_type_is_indexed_nowhere() {
 }
 
 // ---------------------------------------------------------------------------
-// DRS-FR-11, BMI-FR-04 — drafts, both statuses, and never in an artifact index
+// DRS-FR-11, BMI-FR-04 — tasks, both statuses, and never in an artifact index
 // ---------------------------------------------------------------------------
 
 #[test]
-fn drafts_of_either_status_are_indexed_and_only_in_the_drafts_index() {
+fn tasks_of_either_status_are_indexed_and_only_in_the_tasks_index() {
     // BMI-FR-04's status clause, at the layer below prompt selection. Status is
-    // invisible here by construction: a draft's prompt is a source on identical
+    // invisible here by construction: a task's prompt is a source on identical
     // terms whatever its record says, which is the whole of the claim that an
-    // archived draft indexes like an active one.
+    // archived task indexes like an active one.
     //
-    // Which file of a draft is its prompt is decided a layer up, in
-    // `collect_sources` via `drafts::require_prompt` — covered by
-    // `an_inconsistent_draft_contributes_nothing_to_the_drafts_index`. These
+    // Which file of a task is its prompt is decided a layer up, in
+    // `collect_sources` via `tasks::require_prompt` — covered by
+    // `an_inconsistent_task_contributes_nothing_to_the_tasks_index`. These
     // fixtures are synthetic sources and are not prompt paths.
     let set = pass(
         &IndexSet::default(),
         vec![
-            draft("d-active", "spec.md", "worktree teardown notes"),
-            draft("d-archived", "old.md", "worktree teardown notes"),
+            task("d-active", "spec.md", "worktree teardown notes"),
+            task("d-archived", "old.md", "worktree teardown notes"),
         ],
         PassScope::ALL,
     );
-    let hits = search_snapshot(&set, &[IndexId::Drafts], "teardown", 10);
+    let hits = search_snapshot(&set, &[IndexId::Tasks], "teardown", 10);
     assert_eq!(hits.len(), 2);
-    let mut ids: Vec<Option<String>> = hits.iter().map(|h| h.draft_id.clone()).collect();
+    let mut ids: Vec<Option<String>> = hits.iter().map(|h| h.task_id.clone()).collect();
     ids.sort();
     assert_eq!(ids, vec![Some("d-active".to_string()), Some("d-archived".to_string())],);
     for hit in &hits {
-        assert!(hit.node_id.is_none(), "a draft chunk has no scan node, so it carries no node id");
+        assert!(hit.node_id.is_none(), "a task chunk has no scan node, so it carries no node id");
     }
     for index in IndexId::ALL {
-        if index != IndexId::Drafts {
-            assert_eq!(set.file_count(index), 0, "no draft reaches {index:?}");
+        if index != IndexId::Tasks {
+            assert_eq!(set.file_count(index), 0, "no task reaches {index:?}");
         }
     }
 }

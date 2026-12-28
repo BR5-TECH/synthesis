@@ -1,7 +1,7 @@
 /**
  * The trace band of the selected HLD feature (`HLE-hld-editor.md`
  * HLE-FR-ZQZR, HLE-FR-JAHM, HLE-FR-FJSB): the breadcrumb, the feature, and the
- * counts of its plan items, change requests, runs, merged items, and off-HLD
+ * counts of its plan items, tasks, runs, merged items, and off-HLD
  * items. A count expands its rows in a list that floats over the text, so the
  * text below never moves.
  */

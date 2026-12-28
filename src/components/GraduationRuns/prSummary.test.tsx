@@ -4,7 +4,7 @@
  * GRU-FR-AQKZ, GRU-FR-DQSA, GRU-FR-LJUY).
  *
  * A PR summary run is a graduation run that carries `prSummary` data and has no
- * draft and no stream. These tests render the whole section against a mocked
+ * task and no stream. These tests render the whole section against a mocked
  * backend, so what is asserted is what an author reads and can press.
  */
 

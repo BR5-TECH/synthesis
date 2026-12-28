@@ -458,7 +458,7 @@ impl Outcome {
 
     /// GRD-FR-EPWW: a run the scenario enqueued beside its own was removed. Its
     /// record, its place in the run order and its listing are gone, and its
-    /// draft is unlocked and carries no run-state tag (DRS-FR-CFJJ).
+    /// task is unlocked and carries no run-state tag (DRS-FR-CFJJ).
     pub(crate) fn expect_run_removed(self, label: &'static str) -> Self {
         let other = self.ctx.others.get(label);
         assert!(
@@ -482,15 +482,15 @@ impl Outcome {
             "[{}] the run labelled {label} left the run order",
             self.name
         );
-        let draft = format!("d-{label}");
+        let task = format!("d-{label}");
         assert!(
-            crate::graduation::draft_graduation(&queue, &draft).is_none(),
-            "[{}] the draft of the run labelled {label} carries no run-state tag",
+            crate::graduation::task_graduation(&queue, &task).is_none(),
+            "[{}] the task of the run labelled {label} carries no run-state tag",
             self.name
         );
         assert!(
-            crate::graduation::require_unlocked_draft(&self.fx.app, &draft).is_ok(),
-            "[{}] the draft of the run labelled {label} is unlocked",
+            crate::graduation::require_unlocked_task(&self.fx.app, &task).is_ok(),
+            "[{}] the task of the run labelled {label} is unlocked",
             self.name
         );
         self
@@ -515,7 +515,7 @@ impl Outcome {
         self.fx.reload(id)
     }
 
-    // -- logs and the draft ----------------------------------------------------
+    // -- logs and the task ----------------------------------------------------
 
     /// GRD-FR-IKVE: the run's log persistence failed on the named stream.
     pub(crate) fn expect_logs_failed(self, stream: GraduationLogStream) -> Self {
@@ -539,12 +539,12 @@ impl Outcome {
         self
     }
 
-    /// GRD-FR-DXWL: whether draft storage refuses a write to the run's draft.
-    pub(crate) fn expect_draft_locked(self, locked: bool) -> Self {
+    /// GRD-FR-DXWL: whether task storage refuses a write to the run's task.
+    pub(crate) fn expect_task_locked(self, locked: bool) -> Self {
         let refused =
-            crate::graduation::require_unlocked_draft(&self.fx.app, &self.run.input.draft_id)
+            crate::graduation::require_unlocked_task(&self.fx.app, &self.run.input.task_id)
                 .is_err();
-        assert_eq!(refused, locked, "[{}] whether the draft is locked", self.name);
+        assert_eq!(refused, locked, "[{}] whether the task is locked", self.name);
         self
     }
 

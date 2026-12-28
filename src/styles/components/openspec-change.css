@@ -282,7 +282,7 @@
   color: var(--fg-3);
 }
 
-/* GRU-FR-YHFQ: the change a propose run writes, beside its draft name. */
+/* GRU-FR-YHFQ: the change a propose run writes, beside its task name. */
 .graduation__change {
   margin-inline-start: var(--sp-2);
   font-family: var(--font-mono);
@@ -399,7 +399,7 @@
   flex: 0 0 var(--ocw-rail-w);
   background: var(--bg-panel);
 }
-.openspec-history .draft-rail__header { border-top: 0; }
+.openspec-history .task-rail__header { border-top: 0; }
 /* OCW-FR-GCME: where the reading pane beside the rail would be narrower than
    360 px, the rail moves above the document and takes the whole width. Its
    versions scroll inside a capped height, so the reading pane keeps the rest.
@@ -413,7 +413,7 @@
   border-bottom: 1px solid var(--border-1);
 }
 .openspec-change__stage[data-rail="above"] .openspec-history__legend { display: none; }
-.openspec-change__stage[data-rail="above"] .draft-rail__versions { min-height: 3.5rem; }
+.openspec-change__stage[data-rail="above"] .task-rail__versions { min-height: 3.5rem; }
 
 /* OCW-FR-EJGH / OCW-FR-ANKT: the review bar and the split bar above the
    reading pane. */
@@ -535,7 +535,7 @@
 .openspec-image__link { overflow-wrap: anywhere; font-family: var(--font-mono); font-size: var(--fs-ui-xs); }
 
 /* OCW-FR-BGDN: the paths and the files of a proposed new change. */
-/* OCW-FR-BGDN: the new-change card takes the draft card's frame. */
+/* OCW-FR-BGDN: the new-change card takes the task card's frame. */
 .openspec-newchange { max-width: 100%; }
 /* OCW-FR-FMDZ: an image read from the working copy fits the pane. */
 .openspec-image__img { display: block; max-width: 100%; height: auto; margin: 8px 0; }

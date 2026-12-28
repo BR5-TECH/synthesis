@@ -11,16 +11,16 @@ use super::*;
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// AGC-FR-01, AGC-FR-17, AGC-FR-21 … AGC-FR-13, AGC-FR-07 — proposing a change to a draft file (CVL-FR-15, AGC-FR-29)
+// AGC-FR-01, AGC-FR-17, AGC-FR-21 … AGC-FR-13, AGC-FR-07 — proposing a change to a task file (CVL-FR-15, AGC-FR-29)
 // ---------------------------------------------------------------------------
 
-/// A reply that proposes one change to the draft's prompt.
+/// A reply that proposes one change to the task's prompt.
 ///
 /// The change names the text it replaces, which is what the tool now takes
 /// (PDC-FR-04); the seeded prompt holds `Loose notes.`.
 pub(super) fn proposes(path: &str, content: &str, rationale: &str) -> ScriptedReply {
     ScriptedReply::calls(
-        crate::tools::propose_draft_changes::NAME,
+        crate::tools::propose_task_changes::NAME,
         serde_json::json!({
             "path": path,
             "rationale": said(rationale),
@@ -33,19 +33,19 @@ pub(super) fn proposes(path: &str, content: &str, rationale: &str) -> ScriptedRe
     )
 }
 
-/// A draft with a discussion on it, and a turn dispatched into that discussion.
-pub(super) fn run_draft_turn(h: &Harness, nickname: &str) -> (AgentTurn, String, Discussion) {
-    let (draft_id, thread) = seed_discussion(h, &[&format!("@{nickname} what would you change?")]);
+/// A task with a discussion on it, and a turn dispatched into that discussion.
+pub(super) fn run_task_turn(h: &Harness, nickname: &str) -> (AgentTurn, String, Discussion) {
+    let (task_id, thread) = seed_discussion(h, &[&format!("@{nickname} what would you change?")]);
     let turn = h
         .dispatch(nickname, ConversationOrigin::of(&thread), &thread.comments[0].id)
         .expect("dispatch");
     let terminal = wait_for_terminal(h, &turn.id);
-    (terminal, draft_id, thread)
+    (terminal, task_id, thread)
 }
 
-/// The draft's discussion as it now stands on disk.
-pub(super) fn folded_discussion(h: &Harness, draft_id: &str, thread_id: &str) -> Discussion {
-    crate::comments::fold_discussion(&h.root(), draft_id)
+/// The task's discussion as it now stands on disk.
+pub(super) fn folded_discussion(h: &Harness, task_id: &str, thread_id: &str) -> Discussion {
+    crate::comments::fold_discussion(&h.root(), task_id)
         .into_iter()
         .find(|t| t.id == thread_id)
         .expect("thread")
@@ -62,7 +62,7 @@ fn a_turn_that_proposes_a_change_ends_on_that_call() {
     ]);
     h.mount();
     h.create_agent("arch", "");
-    let (turn, draft_id, thread) = run_draft_turn(&h, "arch");
+    let (turn, task_id, thread) = run_task_turn(&h, "arch");
 
     assert_eq!(
         turn.state,
@@ -77,7 +77,7 @@ fn a_turn_that_proposes_a_change_ends_on_that_call() {
     );
 
     // AGC-FR-01: exactly one contribution, and it is the proposal.
-    let thread = folded_discussion(&h, &draft_id, &thread.id);
+    let thread = folded_discussion(&h, &task_id, &thread.id);
     assert_eq!(thread.comments.len(), 2);
     let posted = &thread.comments[1];
     assert_eq!(posted.body, said("The half buries its point."));
@@ -87,17 +87,16 @@ fn a_turn_that_proposes_a_change_ends_on_that_call() {
     assert_eq!(posted.attachments.len(), 1);
     assert!(matches!(posted.attachments[0], crate::comments::Attachment::Proposal { .. }));
 
-    // The candidate is beside the draft and the draft's own file is untouched.
-    let proposals =
-        crate::draft_proposals::list_proposals_impl(&h.root(), &draft_id).expect("list");
+    // The candidate is beside the task and the task's own file is untouched.
+    let proposals = crate::task_proposals::list_proposals_impl(&h.root(), &task_id).expect("list");
     assert_eq!(proposals.len(), 1);
-    assert_eq!(proposals[0].state, crate::draft_proposals::ProposalState::Pending);
+    assert_eq!(proposals[0].state, crate::task_proposals::ProposalState::Pending);
     assert_eq!(
-        crate::drafts::load_draft_file_impl(&h.root(), &draft_id, "artifact-window.md")
+        crate::tasks::load_task_file_impl(&h.root(), &task_id, "artifact-window.md")
             .expect("file")
             .body,
         "Loose notes.",
-        "CVL-FR-09: a turn writes no file of the draft",
+        "CVL-FR-09: a turn writes no file of the task",
     );
 }
 
@@ -195,7 +194,7 @@ fn a_turn_that_proposes_a_prompt_change_ends_on_that_call() {
     assert_eq!(posted.body, said("The instructions bury the important step."));
     assert!(matches!(posted.author, Participant::Agent { .. }));
     // AGC-FR-17: one reference attachment and nothing beside it, and it is the
-    // `prompt_proposal` kind rather than the draft's.
+    // `prompt_proposal` kind rather than the task's.
     assert_eq!(posted.attachments.len(), 1);
     assert!(matches!(posted.attachments[0], crate::comments::Attachment::PromptProposal { .. }));
 
@@ -284,12 +283,12 @@ fn a_reply_asking_for_both_ending_tools_makes_one_contribution() {
     let h = Harness::scripted(vec![Ok(reply), Ok(ScriptedReply::answer("unreachable"))]);
     h.mount();
     h.create_agent("arch", "");
-    let (turn, draft_id, thread) = run_draft_turn(&h, "arch");
+    let (turn, task_id, thread) = run_task_turn(&h, "arch");
 
     assert_eq!(turn.state, AgentTurnState::AwaitingReply);
     assert_eq!(h.seam.requests().len(), 1, "the turn ended on its first reply");
 
-    let thread = folded_discussion(&h, &draft_id, &thread.id);
+    let thread = folded_discussion(&h, &task_id, &thread.id);
     assert_eq!(thread.comments.len(), 2, "one contribution and not two (AGC-FR-01)",);
     assert_eq!(
         thread.comments[1].body,
@@ -315,7 +314,7 @@ fn a_refused_proposal_ends_nothing_and_the_turn_answers_with_what_it_has() {
     h.create_agent("arch", "");
 
     // The first turn proposes and ends awaiting a decision.
-    let (first, draft_id, thread) = run_draft_turn(&h, "arch");
+    let (first, task_id, thread) = run_task_turn(&h, "arch");
     assert_eq!(first.state, AgentTurnState::AwaitingReply);
 
     // A second turn in the same conversation finds the slot taken.
@@ -330,11 +329,11 @@ fn a_refused_proposal_ends_nothing_and_the_turn_answers_with_what_it_has() {
         "CVL-FR-14: a tool refusal is not a turn's failure and ends nothing",
     );
     assert_eq!(
-        crate::draft_proposals::list_proposals_impl(&h.root(), &draft_id).expect("list").len(),
+        crate::task_proposals::list_proposals_impl(&h.root(), &task_id).expect("list").len(),
         1,
         "and no second candidate was recorded",
     );
-    let thread = folded_discussion(&h, &draft_id, &thread.id);
+    let thread = folded_discussion(&h, &task_id, &thread.id);
     assert_eq!(
         thread.comments.last().expect("last").body,
         said("I will leave the second for later."),
@@ -345,7 +344,7 @@ fn a_refused_proposal_ends_nothing_and_the_turn_answers_with_what_it_has() {
 #[test]
 fn a_decision_dispatches_a_fresh_turn_reading_the_changed_file() {
     // AGC-FR-21 / AGC-FR-29, AGC-FR-13, AGC-FR-07. The awaiting turn retires, and the
-    // new turn's input is assembled from the conversation and the draft as they
+    // new turn's input is assembled from the conversation and the task as they
     // now stand — so the agent reads what its rewrite became rather than being
     // told.
     let h = Harness::scripted(vec![
@@ -354,7 +353,7 @@ fn a_decision_dispatches_a_fresh_turn_reading_the_changed_file() {
     ]);
     h.mount();
     h.create_agent("arch", "");
-    let (first, draft_id, thread) = run_draft_turn(&h, "arch");
+    let (first, task_id, thread) = run_task_turn(&h, "arch");
     assert_eq!(first.state, AgentTurnState::AwaitingReply);
     assert!(
         h.turns().in_flight(None).iter().any(|t| t.id == first.id),
@@ -363,8 +362,8 @@ fn a_decision_dispatches_a_fresh_turn_reading_the_changed_file() {
 
     // The author accepts, which writes the file and appends the decision.
     let proposal =
-        crate::draft_proposals::list_proposals_impl(&h.root(), &draft_id).expect("list").remove(0);
-    let decided = crate::draft_proposals::accept_for_test(
+        crate::task_proposals::list_proposals_impl(&h.root(), &task_id).expect("list").remove(0);
+    let decided = crate::task_proposals::accept_for_test(
         &h.app.handle().clone(),
         &h.root(),
         &h.root(),
@@ -373,10 +372,10 @@ fn a_decision_dispatches_a_fresh_turn_reading_the_changed_file() {
         &human("ada"),
     )
     .expect("accepted");
-    assert_eq!(decided.proposal.state, crate::draft_proposals::ProposalState::Accepted,);
+    assert_eq!(decided.proposal.state, crate::task_proposals::ProposalState::Accepted,);
 
     // The decision comment is what dispatches the fresh turn (DCR-FR-15).
-    let thread_now = folded_discussion(&h, &draft_id, &thread.id);
+    let thread_now = folded_discussion(&h, &task_id, &thread.id);
     let decision = thread_now.comments.last().expect("decision");
     let second =
         h.dispatch("arch", ConversationOrigin::of(&thread), &decision.id).expect("dispatch");
@@ -405,7 +404,7 @@ fn a_decision_dispatches_a_fresh_turn_reading_the_changed_file() {
     let artifact = section_of(&request.input, TAG_ARTIFACT).body.clone();
     assert!(
         artifact.contains("The accepted UI half."),
-        "AGC-FR-07: the artifact section carries the draft as it now stands: {artifact}",
+        "AGC-FR-07: the artifact section carries the task as it now stands: {artifact}",
     );
     assert!(
         !artifact.contains("The UI half.\n") || artifact.contains("The accepted UI half."),

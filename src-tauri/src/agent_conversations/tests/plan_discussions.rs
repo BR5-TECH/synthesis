@@ -31,7 +31,7 @@ fn thread_now(h: &Harness, thread: &Discussion) -> Discussion {
     crate::comments::locate_discussion_of(&h.root(), &thread.target, &thread.id).expect("thread")
 }
 
-fn draft_row(key: &str) -> serde_json::Value {
+fn task_row(key: &str) -> serde_json::Value {
     serde_json::json!({ "key": key, "op": "new_draft", "name": key, "body": "Build it." })
 }
 
@@ -52,15 +52,15 @@ fn a_file_discussion_turn_posts_a_plan_card_in_its_own_discussion() {
         Ok(ScriptedReply::calls(
             PLAN_TOOL,
             serde_json::json!({
-                "rationale": said("One draft for the payments work."),
-                "rows": [draft_row("a")],
+                "rationale": said("One task for the payments work."),
+                "rows": [task_row("a")],
             }),
         )),
         Ok(ScriptedReply::calls(
             PLAN_TOOL,
-            serde_json::json!({ "updates": [{ "action": "add", "key": "b", "row": draft_row("b") }] }),
+            serde_json::json!({ "updates": [{ "action": "add", "key": "b", "row": task_row("b") }] }),
         )),
-        Ok(ScriptedReply::answer(said("I added a second draft."))),
+        Ok(ScriptedReply::answer(said("I added a second task."))),
     ]);
     let thread = file_discussion(&h);
     let turn = h
@@ -95,7 +95,7 @@ fn a_file_discussion_turn_posts_a_plan_card_in_its_own_discussion() {
 // MPR-FR-VYPE, MPR-FR-CPGZ, AGC-FR-UOPJ: the state of a turn of a file
 // discussion says nothing about proposals while it holds none, and holds each
 // row with its key and state once it holds one, with no focus and no plan
-// summary. An accepted draft row says that its draft was created.
+// summary. An accepted task row says that its task was created.
 #[test]
 fn the_state_of_a_file_discussion_holds_the_rows_of_its_proposals() {
     let h = plan_project(Vec::new());
@@ -112,7 +112,7 @@ fn the_state_of_a_file_discussion_holds_the_rows_of_its_proposals() {
 
     let row = crate::map_plan::MapPlanRow {
         key: "a".into(),
-        fields: crate::map_plan::RowFields::NewDraft(crate::map_plan::NewDraftFields {
+        fields: crate::map_plan::RowFields::NewTask(crate::map_plan::NewTaskFields {
             name: "Payments".into(),
             body: "Build it.".into(),
             ..Default::default()
@@ -124,7 +124,7 @@ fn the_state_of_a_file_discussion_holds_the_rows_of_its_proposals() {
         progress: None,
     };
     let comment = crate::map_plan::ProposalComment {
-        body: said("One draft."),
+        body: said("One task."),
         author: Participant::Agent {
             agent_id: "a1".into(),
             handle: "arch".into(),
@@ -171,7 +171,7 @@ fn the_estimate_of_a_file_discussion_counts_the_rows_of_its_proposals() {
     let before = estimate();
     let origin = ConversationOrigin::of(&thread);
     let comment = crate::map_plan::ProposalComment {
-        body: said("One draft."),
+        body: said("One task."),
         author: Participant::Agent {
             agent_id: "a1".into(),
             handle: "arch".into(),
@@ -182,7 +182,7 @@ fn the_estimate_of_a_file_discussion_counts_the_rows_of_its_proposals() {
     };
     let row = crate::map_plan::MapPlanRow {
         key: "a".into(),
-        fields: crate::map_plan::RowFields::NewDraft(crate::map_plan::NewDraftFields {
+        fields: crate::map_plan::RowFields::NewTask(crate::map_plan::NewTaskFields {
             name: "Payments for every region of the plan".into(),
             body: "Build it.".into(),
             ..Default::default()

@@ -14,8 +14,8 @@ beforeEach(() => resetLogBufferForTest());
 afterEach(cleanup);
 
 const onCheck = vi.fn();
-const show = (result: TaskCoverage | null | undefined, hasChangeRequests = true) =>
-  render(<CoverageCard featureId="f1" result={result} hasChangeRequests={hasChangeRequests} agent="planner" onCheck={onCheck} />);
+const show = (result: TaskCoverage | null | undefined, hasTasks = true) =>
+  render(<CoverageCard featureId="f1" result={result} hasTasks={hasTasks} agent="planner" onCheck={onCheck} />);
 const card = () => screen.getByTestId("coverage-card");
 
 describe("coverage card", () => {
@@ -41,7 +41,7 @@ describe("coverage card", () => {
       " Works offlinenot covered",
     ]);
     expect(card()).toHaveTextContent("Serves no requirement: Rename the panel");
-    expect(card()).toHaveTextContent("No change request to check: Tidy up");
+    expect(card()).toHaveTextContent("No task to check: Tidy up");
     await userEvent.click(screen.getByRole("button", { name: "Show all" }));
     expect(within(card()).getAllByRole("listitem")[0]).toHaveTextContent("S1.1 a refund below the limitcoveredRefund API: “completes at once”");
     await userEvent.click(screen.getByRole("button", { name: "Show gaps only" }));
@@ -71,7 +71,7 @@ describe("coverage card", () => {
     const nothing = { id: "P1", kind: "part" as const, title: "Qualities", state: "asks_nothing" as const, sources: [], evidence: "", missing: "" };
     show(coverageResult({ old: true, requirements: [nothing] }));
     expect(within(card()).getByText("old")).toBeInTheDocument();
-    expect(card()).toHaveTextContent("The ticket or a change request changed after this check.");
+    expect(card()).toHaveTextContent("The ticket or a task changed after this check.");
     expect(card()).toHaveTextContent("1 requirement found by the agent in the text.");
     expect(card()).toHaveTextContent("1 entry asks for nothing, as the agent read it.");
     expect(card()).toHaveTextContent("0 of 1 requirements covered");

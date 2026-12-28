@@ -53,7 +53,7 @@ fn the_last_decision_starts_one_follow_up_turn() {
         vec![
             create_row("a", typed_issue("Card capture")),
             create_row("b", typed_issue("Refunds")),
-            draft_row("c", "Relay", "x"),
+            task_row("c", "Relay", "x"),
         ],
     );
     accept(&plan, &proposal, "a").unwrap();
@@ -104,7 +104,7 @@ fn the_body_names_urls_and_error_codes() {
     proposal.rows[0].result = Some(RowResult {
         issue_number: Some(57.into()),
         issue_url: Some("https://github.com/acme/widgets/issues/57".into()),
-        draft_id: None,
+        task_id: None,
         applied_changes: None,
         ..RowResult::default()
     });
@@ -122,7 +122,7 @@ fn the_body_names_urls_and_error_codes() {
 fn an_all_rejected_proposal_gets_no_follow_up() {
     reset_deferred_for_test();
     let plan = setup();
-    let proposal = record(&plan, vec![draft_row("a", "A", "x"), draft_row("b", "B", "y")]);
+    let proposal = record(&plan, vec![task_row("a", "A", "x"), task_row("b", "B", "y")]);
     reject(&plan, &proposal, "a").unwrap();
     reject(&plan, &proposal, "b").unwrap();
     assert!(turns(&plan).is_empty());
@@ -135,7 +135,7 @@ fn an_all_rejected_proposal_gets_no_follow_up() {
 fn a_changed_on_tracker_failure_leaves_the_turn_to_the_re_prepare() {
     reset_deferred_for_test();
     let plan = setup();
-    let proposal = record(&plan, vec![draft_row("a", "A", "x"), stale_row("s", 2)]);
+    let proposal = record(&plan, vec![task_row("a", "A", "x"), stale_row("s", 2)]);
     accept(&plan, &proposal, "a").unwrap();
     let decided = accept(&plan, &proposal, "s").unwrap();
     assert_eq!(state_of(&decided, "s"), RowState::Failed);
@@ -150,7 +150,7 @@ fn a_changed_on_tracker_failure_leaves_the_turn_to_the_re_prepare() {
 fn a_proposal_has_one_follow_up() {
     reset_deferred_for_test();
     let plan = setup();
-    let proposal = record(&plan, vec![draft_row("a", "A", "x"), draft_row("b", "B", "y")]);
+    let proposal = record(&plan, vec![task_row("a", "A", "x"), task_row("b", "B", "y")]);
     accept(&plan, &proposal, "a").unwrap();
     reject(&plan, &proposal, "b").unwrap();
     assert_eq!(turns(&plan).len(), 1);
@@ -167,7 +167,7 @@ fn a_failed_dispatch_records_no_request() {
     reset_deferred_for_test();
     let plan = setup();
     *plan.dispatch_failure.lock().unwrap() = Some("agent_not_found".into());
-    let proposal = record(&plan, vec![draft_row("a", "A", "x")]);
+    let proposal = record(&plan, vec![task_row("a", "A", "x")]);
     let decided = accept(&plan, &proposal, "a").unwrap();
     assert_eq!(state_of(&decided, "a"), RowState::Accepted, "the decision stands");
     assert!(decided.follow_up_requested_at.is_none());
@@ -179,7 +179,7 @@ fn a_failed_dispatch_records_no_request() {
 fn a_resolved_discussion_gets_no_follow_up() {
     reset_deferred_for_test();
     let plan = setup();
-    let proposal = record(&plan, vec![draft_row("a", "A", "x")]);
+    let proposal = record(&plan, vec![task_row("a", "A", "x")]);
     crate::comments::set_resolution_to(
         &plan.store(),
         crate::comments::ThreadRef::map_discussion(),
@@ -206,7 +206,7 @@ fn a_follow_up_wants_a_decided_proposal_with_an_accepted_row() {
         created_at: AT.into(),
         reprepare_requested_at: None,
         follow_up_requested_at: None,
-        rows: vec![draft_row("a", "A", "x")],
+        rows: vec![task_row("a", "A", "x")],
     };
     assert!(!wants_follow_up(&proposal), "a row waits");
     proposal.rows[0].state = RowState::Accepted;
@@ -233,7 +233,7 @@ fn a_running_turn_defers_the_follow_up_to_its_end() {
     reset_deferred_for_test();
     let plan = setup();
     let running = turn_running(&plan);
-    let proposal = record(&plan, vec![draft_row("a", "A", "x")]);
+    let proposal = record(&plan, vec![task_row("a", "A", "x")]);
     let decided = accept(&plan, &proposal, "a").unwrap();
     assert!(decided.follow_up_requested_at.is_none(), "deferred");
     assert!(turns(&plan).is_empty());
@@ -257,7 +257,7 @@ fn a_turn_that_still_runs_defers_again() {
     reset_deferred_for_test();
     let plan = setup();
     let running = turn_running(&plan);
-    let proposal = record(&plan, vec![draft_row("a", "A", "x")]);
+    let proposal = record(&plan, vec![task_row("a", "A", "x")]);
     accept(&plan, &proposal, "a").unwrap();
     request_deferred(&plan.app(), &plan.discussion);
     assert!(turns(&plan).is_empty(), "still deferred");
@@ -272,7 +272,7 @@ fn a_turn_that_still_runs_defers_again() {
 fn an_update_by_the_agent_requests_no_follow_up() {
     reset_deferred_for_test();
     let plan = setup();
-    let proposal = record(&plan, vec![draft_row("a", "A", "x"), draft_row("b", "B", "y")]);
+    let proposal = record(&plan, vec![task_row("a", "A", "x"), task_row("b", "B", "y")]);
     accept(&plan, &proposal, "a").unwrap();
     let updated = update_map_plan_proposal(
         &plan.app(),
@@ -291,7 +291,7 @@ fn an_update_by_the_agent_requests_no_follow_up() {
 fn a_follow_up_logs_its_outcome_and_counts() {
     reset_deferred_for_test();
     let plan = setup();
-    let proposal = record(&plan, vec![draft_row("a", "ZEBRA-NAME", "x")]);
+    let proposal = record(&plan, vec![task_row("a", "ZEBRA-NAME", "x")]);
     accept(&plan, &proposal, "a").unwrap();
     let records = crate::logging::BUFFER
         .query(&crate::logging::LogFilter::default(), None, 1000)

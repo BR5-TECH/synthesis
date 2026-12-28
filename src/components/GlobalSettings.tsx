@@ -201,7 +201,7 @@ export function GlobalSettings({
   // section persists its mutations immediately and contributes nothing to the
   // save-before-close sweep (SWN-FR-08).
   const appearanceDirty = theme !== null && theme !== savedTheme;
-  const defaultAgentDraft = useDefaultAgentDraft();
+  const defaultAgentTask = useDefaultAgentDraft();
 
   /**
    * SWN-FR-08 / SWN-FR-09: publish Appearance's pending change to the window's
@@ -717,7 +717,7 @@ export function GlobalSettings({
       )}
       {/* GLS-FR-GNIA: the memory writes at once. The edits of the default
           agent are held above, for the sweep (SWN-FR-08). */}
-      {section === "gerald" && <DefaultAgentSettings draft={defaultAgentDraft} />}
+      {section === "gerald" && <DefaultAgentSettings draft={defaultAgentTask} />}
       {section === "memory" && <MemorySettings scope="author" request={memoryEntryRequest} />}
       {section === "agents" && (
         <PersonalAgents

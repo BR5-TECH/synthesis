@@ -8,7 +8,7 @@
 import { useState } from "react";
 
 import * as api from "../api";
-import { Modal } from "./DraftsPanelParts";
+import { Modal } from "./TasksPanelParts";
 import { logInfo, logWarn } from "../logging";
 import type { EmbeddingsProjectStatus, ReindexScope } from "../types";
 

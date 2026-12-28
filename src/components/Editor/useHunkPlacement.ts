@@ -1,6 +1,6 @@
 /**
  * Placing a proposal's changes in the document the author is looking at
- * (`../../../specifications/ui/DCR-draft-change-review.md` DCR-FR-05,
+ * (`../../../specifications/ui/DCR-task-change-review.md` DCR-FR-05,
  * DCR-FR-06).
  *
  * A change names the text it alters rather than a position (DCP-FR-HRQN), so it
@@ -24,7 +24,7 @@ import {
   hunkDecorationKey,
   HUNK_ATTR,
   type DecoratedHunk,
-} from "../DraftDiscussion";
+} from "../TaskDiscussion";
 import type { EditorReview, ReviewHunk } from "./props";
 
 /** DCR-FR-05: a change of the review, placed at `range`. */
@@ -40,7 +40,7 @@ function decorated(hunk: ReviewHunk, range: PosRange): DecoratedHunk {
     position: hunk.position,
     total: hunk.total,
     agent: hunk.agent,
-    draft: hunk.draft,
+    task: hunk.task,
     editable: hunk.editable,
     diagram: hunk.diagram,
     side: hunk.side,

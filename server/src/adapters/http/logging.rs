@@ -15,7 +15,7 @@
 //!   the request created reaches the record.
 //!
 //! No header, no request body, and no other member of the answer is read, so
-//! the token of SAS-FR-LFCA, an email address, Draft content, and a
+//! the token of SAS-FR-LFCA, an email address, Task content, and a
 //! Conversation message body cannot reach a record.
 
 use std::collections::BTreeMap;

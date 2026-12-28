@@ -166,7 +166,7 @@ fn a_tool_call_is_told_one_time_and_stays() {
         let events = p.encoder.tool("k1", "recall", Some("export"), state);
         p.read(events);
     }
-    let events = p.encoder.tool("k2", "list_drafts", None, ToolState::Running);
+    let events = p.encoder.tool("k2", "list_tasks", None, ToolState::Running);
     p.read(events);
     p.live(0, text("m1", "Hm"));
     p.live(1, end("m1"));

@@ -12,7 +12,7 @@ use super::*;
 mod document;
 pub(super) use document::*;
 
-/// The material section of a file or a draft, and the size of the whole
+/// The material section of a file or a task, and the size of the whole
 /// document it was built from. Both are `None` where the document could not be
 /// read (AGC-FR-12).
 #[derive(Default)]
@@ -151,7 +151,7 @@ fn fitted_section(attributes: Vec<(String, String)>, parts: Vec<InputPart>) -> I
 }
 
 /// How a section of `text` is made into its ordered parts: plain text for a
-/// file, the prompt with its images for a draft (AGC-FR-35, AGC-FR-JCPO).
+/// file, the prompt with its images for a task (AGC-FR-35, AGC-FR-JCPO).
 type PartsOf<'a> = &'a dyn Fn(&str, &str, &str) -> Vec<InputPart>;
 
 /// AGC-FR-NEQL, AGC-FR-BORR, AGC-FR-VAIY: the `artifact` section of `text`.
@@ -196,7 +196,7 @@ fn text_parts(text: &str, prefix: &str, suffix: &str) -> Vec<InputPart> {
     vec![InputPart::Text(format!("{prefix}{text}{suffix}"))]
 }
 
-/// AGC-FR-07: the material of a file or a draft. A note has none: its
+/// AGC-FR-07: the material of a file or a task. A note has none: its
 /// `note_context` is built by its own builder.
 pub(super) fn material_of(
     roots: Roots<'_>,
@@ -222,11 +222,9 @@ pub(super) fn material_of(
             )));
             fitted(&text, span, budget, attributes, &text_parts, ("", ""))
         }
-        DiscussionTarget::Draft { draft_id } => match fragment {
-            Some(fragment) => {
-                draft_fragment_material(roots, draft_id, &fragment.path, span, budget)
-            }
-            None => draft_material(roots, draft_id, budget),
+        DiscussionTarget::Task { task_id } => match fragment {
+            Some(fragment) => task_fragment_material(roots, task_id, &fragment.path, span, budget),
+            None => task_material(roots, task_id, budget),
         },
         // AGC-FR-HFLM: a Factory target has no `artifact` section.
         DiscussionTarget::Note { .. }
@@ -242,44 +240,43 @@ pub(super) fn material_of(
     }
 }
 
-/// AGC-FR-07: the draft file a fragment discussion is anchored in, carrying the
-/// draft's name and the file's draft-relative path.
-fn draft_fragment_material(
+/// AGC-FR-07: the task file a fragment discussion is anchored in, carrying the
+/// task's name and the file's task-relative path.
+fn task_fragment_material(
     roots: Roots<'_>,
-    draft_id: &str,
+    task_id: &str,
     file_rel: &str,
     span: Option<(usize, usize)>,
     budget: &DocumentBudget,
 ) -> Material {
     // AGC-FR-12: a file that does not decode as UTF-8 is omitted.
-    let Ok(contents) = crate::drafts::load_draft_file_impl(roots.synthesis, draft_id, file_rel)
-    else {
+    let Ok(contents) = crate::tasks::load_task_file_impl(roots.synthesis, task_id, file_rel) else {
         return Material::default();
     };
     let mut attributes = Vec::new();
-    if let Ok(record) = crate::drafts::read_draft_record(roots.synthesis, draft_id) {
-        attributes.push(("draft".to_string(), record.name.clone()));
+    if let Ok(record) = crate::tasks::read_task_record(roots.synthesis, task_id) {
+        attributes.push(("task".to_string(), record.name.clone()));
     }
     attributes.push(("path".to_string(), file_rel.to_string()));
-    // AGC-FR-07: the type this file will carry once the draft graduates.
-    attributes.extend(type_attribute(draft_file_type(roots.synthesis, draft_id, file_rel)));
+    // AGC-FR-07: the type this file will carry once the task graduates.
+    attributes.extend(type_attribute(task_file_type(roots.synthesis, task_id, file_rel)));
     // AGC-FR-35: the prompt's text interleaved with the images it embeds.
     let parts = |text: &str, prefix: &str, suffix: &str| {
-        prompt_parts(roots.synthesis, draft_id, text, prefix, suffix)
+        prompt_parts(roots.synthesis, task_id, text, prefix, suffix)
     };
     fitted(&contents.body, span, budget, attributes, &parts, ("", ""))
 }
 
-/// AGC-FR-07: the draft's one prompt, for a discussion of the whole draft.
-fn draft_material(roots: Roots<'_>, draft_id: &str, budget: &DocumentBudget) -> Material {
+/// AGC-FR-07: the task's one prompt, for a discussion of the whole task.
+fn task_material(roots: Roots<'_>, task_id: &str, budget: &DocumentBudget) -> Material {
     let mut attributes = Vec::new();
     let mut prompt_path = None;
-    if let Ok(record) = crate::drafts::read_draft_record(roots.synthesis, draft_id) {
-        attributes.push(("draft".to_string(), record.name.clone()));
-        // AGC-FR-07: the type the draft's one prompt would classify as. A draft
+    if let Ok(record) = crate::tasks::read_task_record(roots.synthesis, task_id) {
+        attributes.push(("task".to_string(), record.name.clone()));
+        // AGC-FR-07: the type the task's one prompt would classify as. A task
         // is one prompt (DRS-FR-11), so one type describes it.
         if let Some(prompt) = record.prompt_path.as_deref() {
-            attributes.extend(type_attribute(draft_file_type(roots.synthesis, draft_id, prompt)));
+            attributes.extend(type_attribute(task_file_type(roots.synthesis, task_id, prompt)));
             prompt_path = Some(prompt.to_string());
         }
     }
@@ -288,7 +285,7 @@ fn draft_material(roots: Roots<'_>, draft_id: &str, budget: &DocumentBudget) -> 
     let Some(path) = prompt_path else {
         return Material::default();
     };
-    let Ok(contents) = crate::drafts::load_draft_file_impl(roots.synthesis, draft_id, &path) else {
+    let Ok(contents) = crate::tasks::load_task_file_impl(roots.synthesis, task_id, &path) else {
         return Material::default();
     };
     let fits = fit(&contents.body, None, budget.bound_chars()) == Fit::Whole;
@@ -297,10 +294,10 @@ fn draft_material(roots: Roots<'_>, draft_id: &str, budget: &DocumentBudget) -> 
         attributes.push(("path".to_string(), path.clone()));
     }
     let parts = |text: &str, prefix: &str, suffix: &str| {
-        prompt_parts(roots.synthesis, draft_id, text, prefix, suffix)
+        prompt_parts(roots.synthesis, task_id, text, prefix, suffix)
     };
-    // Named by its own draft-relative path, so an agent asked to change it can
-    // say which file it means in a `propose_draft_changes` call.
+    // Named by its own task-relative path, so an agent asked to change it can
+    // say which file it means in a `propose_task_changes` call.
     let prefix = format!("--- {path} ---\n");
     fitted(&contents.body, None, budget, attributes, &parts, (&prefix, "\n\n"))
 }

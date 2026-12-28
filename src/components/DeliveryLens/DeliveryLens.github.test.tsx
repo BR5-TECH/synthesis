@@ -105,13 +105,13 @@ describe("the plan of a GitHub source (MDL-FR-XJBV, MDL-FR-LZIE, MDL-FR-NRJM)", 
     expect(callsOf(b, "load_flow_delivery_state")).toHaveLength(0);
   });
 
-  it("MDL-FR-LZIE: github polling changed loads with refresh true; drafts changed and graduation run changed with refresh false", async () => {
+  it("MDL-FR-LZIE: github polling changed loads with refresh true; tasks changed and graduation run changed with refresh false", async () => {
     await openPlan();
     const before = callsOf(b, "load_github_delivery_plan").length;
     act(() => emitEvent("github-polling-changed", { newIssues: [] }));
     await waitFor(() => expect(callsOf(b, "load_github_delivery_plan").length).toBe(before + 1));
     expect(last(callsOf(b, "load_github_delivery_plan"))).toEqual({ refresh: true });
-    act(() => emitEvent("drafts-changed"));
+    act(() => emitEvent("tasks-changed"));
     await waitFor(() => expect(callsOf(b, "load_github_delivery_plan").length).toBe(before + 2));
     expect(last(callsOf(b, "load_github_delivery_plan"))).toEqual({ refresh: false });
     act(() => emitEvent("graduation-run-changed", { runId: "r1" }));
@@ -140,7 +140,7 @@ describe("the plan of a GitHub source (MDL-FR-XJBV, MDL-FR-LZIE, MDL-FR-NRJM)", 
       emitEvent("delivery-source-changed", githubSource());
       emitEvent("project-tree-changed", { paths: [] });
       emitEvent("github-polling-changed", { newIssues: [] });
-      emitEvent("drafts-changed");
+      emitEvent("tasks-changed");
       emitEvent("graduation-run-changed", { runId: "r1" });
     });
     await act(async () => {});

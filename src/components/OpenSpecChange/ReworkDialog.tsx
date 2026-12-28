@@ -13,7 +13,7 @@ import { useRef, useState } from "react";
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
 import { noteStartedRun, rereadChangeRunQueue } from "../../state/openspec/changeRunQueue";
-import { Modal } from "../DraftsPanelParts";
+import { Modal } from "../TasksPanelParts";
 import { startRefusal, type StartRefusal } from "./changeRunStart";
 import { knownRunTitle } from "./useChangeRuns";
 import { RefusalStatement } from "./ChangeRunActions";

@@ -76,7 +76,7 @@ pub fn fuse_hits(
         let Some((path, ordinal)) = bm25_index::parse_chunk_id(chunk_id) else {
             continue;
         };
-        let key = ChunkKey { draft_id: None, path: path.to_string(), ordinal };
+        let key = ChunkKey { task_id: None, path: path.to_string(), ordinal };
         let current = match hits.get(chunk_id) {
             Some(hit) => Some(hit.text.clone()),
             None => snapshot.hit(index, &key, 0.0).map(|hit| {
@@ -113,7 +113,7 @@ mod tests {
             .iter()
             .map(|(path, text)| SourceFile {
                 index: IndexId::Spec,
-                file: FileRef { draft_id: None, path: path.to_string() },
+                file: FileRef { task_id: None, path: path.to_string() },
                 text: Ok(text.to_string()),
                 plain_text: false,
                 revision: None,
@@ -183,7 +183,7 @@ mod tests {
         assert!(fuse_hits(&set, IndexId::Spec, Vec::new(), &gone, 10).is_empty());
     }
 
-    // EMB-FR-BWTI: the drafts index, an empty query, and a zero limit never
+    // EMB-FR-BWTI: the tasks index, an empty query, and a zero limit never
     // reach the vector part.
     #[test]
     fn indexes_without_vectors_never_ask_the_ranker() {
@@ -200,7 +200,7 @@ mod tests {
             fn report_failure(&self, _: &str) {}
         }
         let indexer = Bm25Indexer::default();
-        assert!(hybrid_search(&indexer, Some(&Panics), IndexId::Drafts, "x", 5).is_empty());
+        assert!(hybrid_search(&indexer, Some(&Panics), IndexId::Tasks, "x", 5).is_empty());
         assert!(hybrid_search(&indexer, Some(&Panics), IndexId::Spec, "  ", 5).is_empty());
         assert!(hybrid_search(&indexer, Some(&Panics), IndexId::Spec, "x", 0).is_empty());
     }

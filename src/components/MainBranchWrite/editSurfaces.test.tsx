@@ -42,10 +42,10 @@ import {
 import { makeStubs, PROMPT, renderWorkspace } from "../../test/newArtifactFixtures";
 import {
   artifactTransport,
-  draftDocKey,
+  taskDocKey,
   type DocumentTransport,
 } from "../../state/documentTransport";
-import { draftTemplateTransport } from "../../state/draftTemplate";
+import { taskTemplateTransport } from "../../state/taskTemplate";
 import { setEditRedirectForTest } from "../../state/editRedirect";
 
 const invokeMock = vi.fn();
@@ -147,13 +147,13 @@ describe("each editing surface holds its first change (EDT-FR-QXEK, EDT-FR-UPNU)
 });
 
 describe("an editing surface of the synthesis root holds no change (EDT-FR-UPNU)", () => {
-  it("EDT-FR-UPNU, MBW-FR-QWNS: the draft prompt editor takes the first change and reads no guard, also while the gate of a file on main holds", async () => {
+  it("EDT-FR-UPNU, MBW-FR-QWNS: the task prompt editor takes the first change and reads no guard, also while the gate of a file on main holds", async () => {
     const reads = scriptedReads(mainGuard());
     // A project file was open before, so the one gate of the window holds.
     primeEditGate();
     await gateRead();
     makeStubs(invokeMock).stub();
-    const { drafts } = renderWorkspace();
+    const { tasks } = renderWorkspace();
     render(<MainBranchWriteHost />);
     fireEvent.click(await screen.findByRole("button", { name: "Edit as Markdown source" }));
     const source = screen.getByLabelText("Markdown source") as HTMLTextAreaElement;
@@ -161,13 +161,13 @@ describe("an editing surface of the synthesis root holds no change (EDT-FR-UPNU)
 
     fireEvent.change(source, { target: { value: next } });
     expect(source.value).toBe(next);
-    expect(drafts.docs.get(draftDocKey("d1", PROMPT))?.buffer).toBe(next);
+    expect(tasks.docs.get(taskDocKey("d1", PROMPT))?.buffer).toBe(next);
     source.setSelectionRange(next.length, next.length);
     fireEvent.keyDown(source, { key: "Tab" });
     expect(source.value.length).toBeGreaterThan(next.length);
     expect(currentMainBranchWrite()).toBeNull();
     expect(reads.reads).toHaveLength(1);
-    // The draft did not open the gate for the project's files.
+    // The task did not open the gate for the project's files.
     expect(isEditHeld()).toBe(true);
   });
 
@@ -193,7 +193,7 @@ describe("an editing surface of the synthesis root holds no change (EDT-FR-UPNU)
       return text;
     };
 
-    expect(await typed(draftTemplateTransport)).toContain("typed");
+    expect(await typed(taskTemplateTransport)).toContain("typed");
     // The one read is the prime above.
     expect(reads.reads).toHaveLength(1);
     expect(await typed(artifactTransport)).not.toContain("typed");

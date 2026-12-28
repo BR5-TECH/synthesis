@@ -21,7 +21,7 @@ import type { PanelSurface, Tab } from "../types";
  * The item a tab is a view onto, and the panel it lives in (SNV-FR-66).
  *
  * `id` is whatever that panel reveals by: the Project panel's path-derived
- * stable key (ASC-FR-13), the Drafts panel's draft id, the Changes panel's
+ * stable key (ASC-FR-13), the Tasks panel's task id, the Changes panel's
  * project-relative path.
  */
 export interface FollowTarget {
@@ -43,9 +43,9 @@ export interface FollowTarget {
 export function followTargetForTab(tab: Tab | undefined): FollowTarget | null {
   if (!tab) return null;
 
-  // A New Artifact tab selects by the id of the draft it is bound to
-  // (TAB-FR-17) rather than by the draft's display name or the path of its
-  // prompt, so a draft renamed or moved since is still the row that is reached.
+  // A New Artifact tab selects by the id of the task it is bound to
+  // (TAB-FR-17) rather than by the task's display name or the path of its
+  // prompt, so a task renamed or moved since is still the row that is reached.
   if (tab.kind === "draft") {
     return tab.draftId ? { panel: "drafts", id: tab.draftId } : null;
   }

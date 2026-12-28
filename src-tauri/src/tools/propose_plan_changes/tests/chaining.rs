@@ -14,8 +14,8 @@ fn later_updates(updates: Value) -> Value {
 fn a_turn_posts_one_card() {
     let f = Fixture::new();
     f.in_one_turn();
-    f.rows(json!([draft("a")])).unwrap();
-    let refusal = refused(f.rows(json!([draft("b")])));
+    f.rows(json!([task("a")])).unwrap();
+    let refusal = refused(f.rows(json!([task("b")])));
     assert_eq!(refusal.code, "one_card_a_turn");
     assert_eq!(refusal.message, ONE_CARD_A_TURN);
     assert!(refusal.retryable);
@@ -28,11 +28,11 @@ fn a_turn_posts_one_card() {
 fn later_calls_update_the_card_silently() {
     let f = Fixture::new();
     f.in_one_turn();
-    f.rows(json!([draft("a"), draft("b")])).unwrap();
+    f.rows(json!([task("a"), task("b")])).unwrap();
     let comments = f.plan.comments();
     let out = f
         .call(later_updates(json!([
-            { "action": "add", "key": "c", "row": draft("c") },
+            { "action": "add", "key": "c", "row": task("c") },
             { "action": "withdraw", "key": "b" },
         ])))
         .unwrap();
@@ -56,7 +56,7 @@ fn later_calls_update_the_card_silently() {
 #[test]
 fn a_first_update_of_a_turn_posts_its_rationale() {
     let f = Fixture::new();
-    f.rows(json!([draft("a")])).unwrap();
+    f.rows(json!([task("a")])).unwrap();
     let proposal = f.proposals().remove(0);
     let comments = f.plan.comments();
     f.in_one_turn();
@@ -64,7 +64,7 @@ fn a_first_update_of_a_turn_posts_its_rationale() {
     assert_eq!(blank.code, "rationale_blank");
     f.call(json!({
         "rationale": RATIONALE,
-        "updates": [{ "action": "add", "key": "b", "row": draft("b") }],
+        "updates": [{ "action": "add", "key": "b", "row": task("b") }],
     }))
     .unwrap();
     assert_eq!(f.plan.comments(), comments + 1);
@@ -78,10 +78,10 @@ fn a_first_update_of_a_turn_posts_its_rationale() {
 fn a_decided_card_takes_no_later_update() {
     let f = Fixture::new();
     f.in_one_turn();
-    f.rows(json!([draft("a")])).unwrap();
+    f.rows(json!([task("a")])).unwrap();
     f.decide_all();
     let refusal =
-        refused(f.call(later_updates(json!([{ "action": "add", "key": "b", "row": draft("b") }]))));
+        refused(f.call(later_updates(json!([{ "action": "add", "key": "b", "row": task("b") }]))));
     assert_eq!(refusal.message, crate::tools::propose_plan_changes::updates::NO_OPEN_PROPOSAL);
 }
 

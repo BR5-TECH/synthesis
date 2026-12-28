@@ -73,7 +73,7 @@ fn a_manifest_names_nothing_outside_the_project() {
     assert!(!manifest(&|m| m.code.clear()));
 }
 
-/// A commit on the branch of the drafts.
+/// A commit on the branch of the tasks.
 fn share(computer: &Computer, name: &str, text: &str) {
     let path = Shelves::new(&computer.ground).path(name).unwrap();
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -81,7 +81,7 @@ fn share(computer: &Computer, name: &str, text: &str) {
     commit(computer, name);
 }
 
-/// Commit a draft as it is now, or its removal.
+/// Commit a task as it is now, or its removal.
 fn commit(computer: &Computer, name: &str) {
     let path = Shelves::new(&computer.ground).path(name).unwrap();
     let hidden = Repository::open(Shelves::new(&computer.ground).store()).unwrap();
@@ -100,7 +100,7 @@ fn commit(computer: &Computer, name: &str) {
     hidden.commit(Some("HEAD"), &by, &by, "x", &tree, &[&parent]).unwrap();
 }
 
-/// A second computer whose drafts have the same first commit.
+/// A second computer whose tasks have the same first commit.
 fn pair() -> (Computer, Computer) {
     let (source, target) = (computer("shop"), computer("shop"));
     share(&source, ONE, "name = \"One\"\n");
@@ -108,7 +108,7 @@ fn pair() -> (Computer, Computer) {
     (source, target)
 }
 
-/// Bring the branch of the drafts, as a move does. Gives what differs.
+/// Bring the branch of the tasks, as a move does. Gives what differs.
 fn bring(source: &Computer, target: &Computer) -> Result<(), Diverged> {
     bring_with(source, target, &[])
 }
@@ -123,15 +123,15 @@ fn bring_with(source: &Computer, target: &Computer, names: &[String]) -> Result<
     if code::pack(&from, &project, &code::haves(&to).unwrap(), fs, &pack).unwrap() {
         code::receive(&to, fs, &pack).unwrap();
     }
-    if let Some(differs) = drafts_differ(&to, &target.ground, &project, "other").unwrap() {
+    if let Some(differs) = tasks_differ(&to, &target.ground, &project, "other").unwrap() {
         return Err(differs);
     }
-    join_drafts(&to, &target.ground, &project, "other", names).unwrap();
+    join_tasks(&to, &target.ground, &project, "other", names).unwrap();
     Ok(())
 }
 
 /// Bring the branch and the archive, in the order of a move.
-fn move_drafts(source: &Computer, target: &Computer) {
+fn move_tasks(source: &Computer, target: &Computer) {
     let contents = records::contents(&source.ground).unwrap();
     let archive = target.ground.short.join("records");
     let _ = std::fs::remove_file(&archive);
@@ -143,7 +143,7 @@ fn move_drafts(source: &Computer, target: &Computer) {
     let ground = &target.ground;
     let names = records::open(ground, &contents, &archive, &unpacked).unwrap();
     let from = Repository::open(&source.ground.anchor).unwrap();
-    let tip = drafts::repo::local_tip(&from);
+    let tip = tasks::repo::local_tip(&from);
     let sent = records::sent(&source.ground).unwrap();
     for is_joined in [false, true] {
         if is_joined {
@@ -160,26 +160,26 @@ fn move_drafts(source: &Computer, target: &Computer) {
     }
 }
 
-// CLH-FR-CDLH: the laptop went on after a move back, with a commit and a shared draft.
+// CLH-FR-CDLH: the laptop went on after a move back, with a commit and a shared task.
 // The host still has the versions from before, and these are not only there.
 #[test]
 fn a_laptop_that_went_on_still_has_the_older_work() {
     let (laptop, host) = (computer("shop"), computer("shop"));
     share(&laptop, TWO, "x");
     laptop.put(ONE, "One");
-    move_drafts(&laptop, &host);
+    move_tasks(&laptop, &host);
     let before = Repository::open(&laptop.ground.anchor).unwrap();
-    let before = drafts::repo::local_tip(&before).unwrap().to_string();
+    let before = tasks::repo::local_tip(&before).unwrap().to_string();
     share(&laptop, ONE, "Two");
     let copy = records::copy_of(&laptop.ground, vec!["other".to_string()]).unwrap();
     assert!(copy.commits.contains(&before));
     assert_eq!(records::only_here(&host.ground, &[copy]).unwrap(), 0);
 }
 
-// PMV-FR-HYBO, PMV-FR-MUGP: a draft that went to a host and was shared there comes
+// PMV-FR-HYBO, PMV-FR-MUGP: a task that went to a host and was shared there comes
 // back with the branch. No move takes that for a removal.
 #[test]
-fn a_draft_that_was_shared_after_a_move_stays() {
+fn a_task_that_was_shared_after_a_move_stays() {
     type Work = fn(&Computer);
     let cases: [(&str, Work, Option<&str>); 6] = [
         ("shared as it was", |host| commit(host, ONE), Some("One")),
@@ -205,18 +205,18 @@ fn a_draft_that_was_shared_after_a_move_stays() {
         ),
     ];
     for (name, work, expected) in cases {
-        // The drafts of both sides have no common draft yet.
+        // The tasks of both sides have no common task yet.
         let (laptop, host) = (computer("shop"), computer("shop"));
         share(&laptop, TWO, "x");
         laptop.put(ONE, "One");
-        move_drafts(&laptop, &host);
+        move_tasks(&laptop, &host);
         assert_eq!(host.get(ONE).as_deref(), Some("One"), "{name}");
         work(&host);
-        move_drafts(&host, &laptop);
+        move_tasks(&host, &laptop);
         assert_eq!(laptop.get(ONE).as_deref(), expected, "{name}");
         assert_eq!(laptop.get(TWO).as_deref(), Some("x"), "{name}");
         // The next move to the host changes nothing more.
-        move_drafts(&laptop, &host);
+        move_tasks(&laptop, &host);
         assert_eq!(host.get(ONE).as_deref(), expected, "{name}");
     }
 }
@@ -224,11 +224,11 @@ fn a_draft_that_was_shared_after_a_move_stays() {
 const ONE: &str = "drafts/18a2a2a221a-0000-2adf9355/draft.toml";
 const TWO: &str = "drafts/28a2a2a221a-0000-2adf9355/draft.toml";
 
-// PMV-FR-MUGP, PMV-FR-CFOI: the shared drafts of both sides join. The same draft with
+// PMV-FR-MUGP, PMV-FR-CFOI: the shared tasks of both sides join. The same task with
 // two texts stops the move, also where one text is not shared yet, and changes
 // nothing.
 #[test]
-fn shared_drafts_join_or_stop_the_move() {
+fn shared_tasks_join_or_stop_the_move() {
     let (source, target) = pair();
     share(&source, TWO, "name = \"Two\"\n");
     share(&target, "drafts/38a2a2a221a-0000-2adf9355/draft.toml", "name = \"Three\"\n");
@@ -245,10 +245,10 @@ fn shared_drafts_join_or_stop_the_move() {
             false => target.put(ONE, "name = \"Here\"\n"),
         }
         let repo = Repository::open(&target.ground.anchor).unwrap();
-        let tip = drafts::repo::local_tip(&repo);
+        let tip = tasks::repo::local_tip(&repo);
         assert_eq!(bring(&source, &target).unwrap_err().kind, "drafts", "{is_shared}");
         assert_eq!(target.get(ONE).as_deref(), Some("name = \"Here\"\n"));
-        assert_eq!(drafts::repo::local_tip(&repo), tip);
+        assert_eq!(tasks::repo::local_tip(&repo), tip);
     }
 }
 

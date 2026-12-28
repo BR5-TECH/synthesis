@@ -96,9 +96,9 @@ fn no_tool_of_a_conversation_turn_describes_itself_with_an_internal_word() {
 
     let names: Vec<&str> = offered.iter().map(|t| t.name.as_str()).collect();
     for expected in [
-        crate::tools::propose_draft_changes::NAME,
-        crate::tools::propose_new_draft::NAME,
-        crate::tools::decide_draft_changes::NAME,
+        crate::tools::propose_task_changes::NAME,
+        crate::tools::propose_new_task::NAME,
+        crate::tools::decide_task_changes::NAME,
         crate::tools::propose_prompt_changes::NAME,
         crate::tools::propose_diagram_changes::NAME,
         crate::tools::propose_change_edits::NAME,
@@ -106,7 +106,7 @@ fn no_tool_of_a_conversation_turn_describes_itself_with_an_internal_word() {
         crate::tools::decide_change_edits::NAME,
         crate::tools::request_change_action::NAME,
         crate::tools::propose_plan_changes::NAME,
-        crate::tools::draft_read::NAME,
+        crate::tools::task_read::NAME,
         crate::tools::measure_document::NAME,
     ] {
         assert!(names.contains(&expected), "{expected} is not among {names:?}");

@@ -77,7 +77,7 @@ export interface RunActionRowProps {
   queue?: GraduationQueue | null;
   busy: boolean;
   act: RunAct;
-  onOpenDraft?: (draftId: string) => void;
+  onOpenTask?: (taskId: string) => void;
   /** GRT-FR-XHLN: the run an accepted restart created. */
   onRestarted: (created: GraduationRun) => void;
   /** The refusal of this run's last row act, where it was refused. */
@@ -103,7 +103,7 @@ export function RunActionRow({
   queue = null,
   busy,
   act,
-  onOpenDraft,
+  onOpenTask,
   onRestarted,
   refusal,
   refusalFailure = null,
@@ -167,7 +167,7 @@ export function RunActionRow({
 
   const control = (action: RunAction) => {
     switch (action) {
-      case "open-draft":
+      case "open-task":
         // GRU-FR-ZMHB: it only navigates, so it stays enabled.
         return (
           <button
@@ -175,7 +175,7 @@ export function RunActionRow({
             type="button"
             className="btn btn--sm btn--default"
             data-action={action}
-            onClick={() => onOpenDraft?.(run.input.draftId)}
+            onClick={() => onOpenTask?.(run.input.draftId)}
           >
             Open change
           </button>
@@ -406,7 +406,7 @@ export function RunActionRow({
         )}
       </div>
       {/* GRU-FR-CLFA: the runs the act removes are named before it is invoked,
-          and their drafts are said to return to the active drafts. */}
+          and their tasks are said to return to the active tasks. */}
       {confirming && (
         <div
           className="graduation-restart"

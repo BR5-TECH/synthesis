@@ -70,7 +70,7 @@ function fireExternalChange(artifactId: string, checksum: string) {
  * A minimal editing surface over the hook — it stands in for the WYSIWYG editor
  * so the surface-agnostic lifecycle (`EXC-editor-external-change.md`) can be driven and
  * asserted without Tiptap's jsdom quirks. It does exactly what `LiveEditor`
- * does: seed its draft from the session buffer on each `seedToken`, write edits
+ * does: seed its task from the session buffer on each `seedToken`, write edits
  * back to that buffer and mark dirty, save through the store's guarded write
  * path, and surface the conflict modal.
  */
@@ -80,19 +80,19 @@ function Harness({ id, sessions }: { id: string; sessions: EditSessionStore }) {
   // real app does.
   useExternalChanges(sessions);
   const doc = useArtifactDocument(id, sessions);
-  const [draft, setDraft] = useState("");
+  const [task, setTask] = useState("");
   useEffect(() => {
-    setDraft(doc.session.buffer);
+    setTask(doc.session.buffer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc.session, doc.session.seedToken]);
   return (
     <div>
       <textarea
         aria-label="body"
-        value={draft}
+        value={task}
         disabled={doc.conflict}
         onChange={(e) => {
-          setDraft(e.target.value);
+          setTask(e.target.value);
           doc.session.buffer = e.target.value;
           doc.markDirty();
         }}
@@ -458,10 +458,10 @@ describe("a load racing an unmount", () => {
 // A document rewritten under a mounted Editor (DCR-FR-13, NAW-FR-09)
 // ---------------------------------------------------------------------------
 
-// An accepted draft-change proposal replaces a file's bytes while the tab
+// An accepted task-change proposal replaces a file's bytes while the tab
 // showing that file stays mounted. `reload` is what the acceptance calls, and
 // it has to reach the surface without the Editor doing anything: nothing
-// watches a draft file, and the mounted Editor has no reason to load again.
+// watches a task file, and the mounted Editor has no reason to load again.
 describe("a document rewritten while its Editor is mounted", () => {
   it("shows the new text without the tab being reopened (DCR-FR-13)", async () => {
     const backend: Backend = {
@@ -493,7 +493,7 @@ describe("a document rewritten while its Editor is mounted", () => {
 
   it("leaves a discarded document discarded (NAW-FR-09)", async () => {
     // `forget` is the other half of the pair and means the file is GONE — a
-    // deleted draft file. Reading it again would ask the backend for a path the
+    // deleted task file. Reading it again would ask the backend for a path the
     // author just removed, so the reload must not be folded into `forget`.
     wireBackend({ load: { body: "v1", checksum: "ck1" }, saveChecksum: "ck-x" });
     const sessions = renderHarness();

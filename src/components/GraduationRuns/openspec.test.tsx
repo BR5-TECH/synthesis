@@ -114,7 +114,7 @@ describe("a propose run", () => {
     },
   );
 
-  it("GRU-FR-LTWN: a completed draft run offers no Open OpenSpec change", () => {
+  it("GRU-FR-LTWN: a completed task run offers no Open OpenSpec change", () => {
     row(makeRun("r2", "completed"));
     expect(screen.queryByRole("button", { name: "Open OpenSpec change" })).toBeNull();
   });
@@ -130,7 +130,7 @@ describe("a propose run", () => {
     "failed",
     "discarded",
   ])(
-    "GRU-FR-YHFQ: the region of a propose run in %s names the change beside its source draft",
+    "GRU-FR-YHFQ: the region of a propose run in %s names the change beside its source task",
     (state) => {
       region(propose(state));
       expect(screen.getByText("Run r1")).toBeInTheDocument();
@@ -140,7 +140,7 @@ describe("a propose run", () => {
     },
   );
 
-  it("GRU-FR-YHFQ: the region of a draft run names no change", () => {
+  it("GRU-FR-YHFQ: the region of a task run names no change", () => {
     region(makeRun("r2", "working"));
     expect(screen.queryByTestId("graduation-openspec-change")).toBeNull();
   });

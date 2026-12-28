@@ -118,13 +118,11 @@ fn an_agent_reads_what_the_author_decided() {
 #[test]
 fn a_start_proposal_waits_while_its_items_are_ready() {
     use crate::factory::orchestrator::ops_control::get_state_impl;
-    use crate::factory::orchestrator::ops_items::{
-        approve_impl, link_change_request_impl, revoke_impl,
-    };
+    use crate::factory::orchestrator::ops_items::{approve_impl, link_task_text_impl, revoke_impl};
     let w = World::new();
     let (app, log, fx) = (w.h.handle(), &crate::logging::BUFFER, FakeEffects::default());
-    let change = crate::factory::hld::ChangeRequestRef::Openspec { change: "c-d1".into() };
-    link_change_request_impl(&app, log, &fx, "d1", change).unwrap();
+    let change = crate::factory::hld::TaskText::Openspec { change: "c-d1".into() };
+    link_task_text_impl(&app, log, &fx, "d1", change).unwrap();
     let revision = get_state_impl(&app, log, &fx).unwrap().plan_revision;
     approve_impl(&app, log, &fx, "d1", &revision).unwrap();
     propose!(w, ProposeRunStartTool, json!({ "reason": "It is ready.", "item_ids": ["d1"] }));

@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::merge_rule::model::{MergeState, MergedBy};
 use crate::flow_overlap::Overlap;
 use crate::flow_validation::model::Priority;
@@ -26,7 +26,7 @@ pub enum ApprovalState {
 pub enum ItemStatus {
     NotApproved,
     #[serde(rename = "no_change_request")]
-    NoChangeRequest,
+    NoTaskText,
     /// FOR-FR-RUMU: the item, or a container of it, is on the shelf.
     Shelved,
     Waiting,
@@ -44,7 +44,7 @@ impl ItemStatus {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::NotApproved => "not_approved",
-            Self::NoChangeRequest => "no_change_request",
+            Self::NoTaskText => "no_change_request",
             Self::Shelved => "shelved",
             Self::Waiting => "waiting",
             Self::Ready => "ready",
@@ -148,7 +148,7 @@ pub struct FactoryItem {
     pub name: Option<String>,
     pub approval: ApprovalState,
     pub approved_at: Option<String>,
-    pub change_request: Option<ChangeRequestRef>,
+    pub task_text: Option<TaskText>,
     pub task_branch: Option<String>,
     pub runs: Vec<String>,
     pub status: ItemStatus,
@@ -340,34 +340,34 @@ pub struct FactoryState {
     pub roles: ResolvedRoles,
 }
 
-/// FOR-FR-OBVS: one unpublished change request, as a surface reads it.
+/// FOR-FR-OBVS: one unpublished task, as a surface reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UnpublishedView {
     pub feature_id: String,
-    pub draft_id: String,
+    pub task_id: String,
     pub after: Vec<String>,
     /// The task, where it exists already (FOR-FR-JWAH).
     pub item_id: Option<String>,
 }
 
 impl UnpublishedView {
-    pub fn of(record: &super::store::UnpublishedChangeRequest) -> Self {
+    pub fn of(record: &super::store::UnpublishedTask) -> Self {
         UnpublishedView {
             feature_id: record.feature_id.clone(),
-            draft_id: record.draft_id.clone(),
+            task_id: record.task_id.clone(),
             after: record.after.clone(),
             item_id: record.item_id.clone(),
         }
     }
 }
 
-/// FOR contract surface `ChangeRequestOrder`: the order that the author
-/// confirmed for one change request.
+/// FOR contract surface `TaskOrder`: the order that the author
+/// confirmed for one task.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ChangeRequestOrder {
-    pub draft_id: String,
+pub struct TaskOrder {
+    pub task_id: String,
     #[serde(default)]
     pub after: Vec<String>,
 }
@@ -386,18 +386,18 @@ pub struct FeatureTasksAnswer {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeatureTask {
-    pub draft_id: String,
+    pub task_id: String,
     pub item_id: Option<String>,
 }
 
-/// FOR-FR-JWAH: the failure that stopped the action. `draft_id` names the
-/// change request where the failure is about one.
+/// FOR-FR-JWAH: the failure that stopped the action. `task_id` names the
+/// task where the failure is about one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeatureTasksError {
     pub code: String,
     pub message: String,
-    pub draft_id: Option<String>,
+    pub task_id: Option<String>,
 }
 
 /// FOR-FR-MSQP: the scope of an autonomy level.

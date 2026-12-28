@@ -64,11 +64,11 @@ fn the_end_archives_then_pushes_then_creates_one_pull_request() {
     assert_eq!(tip(&fx, &stream.base_branch), base_before, "the target branch did not move");
 }
 
-// RPR-FR-SOHA, RPR-FR-MILL: a draft run driven to its end makes the pull request
+// RPR-FR-SOHA, RPR-FR-MILL: a task run driven to its end makes the pull request
 // in the same way. Its body is the run summary of the run where no PR summary
 // exists, and its title is the run's name.
 #[test]
-fn a_draft_run_that_completes_ends_in_a_pull_request_with_its_run_summary() {
+fn a_task_run_that_completes_ends_in_a_pull_request_with_its_run_summary() {
     let fx = Fixture::new();
     let remote = bind(&fx);
     let stream = fx.stream("editor");
@@ -84,7 +84,7 @@ fn a_draft_run_that_completes_ends_in_a_pull_request_with_its_run_summary() {
     assert_eq!(
         remote.created(),
         [(
-            "editor draft".to_string(),
+            "editor task".to_string(),
             "Shows it.".to_string(),
             stream.base_branch.clone(),
             stream.branch.clone()

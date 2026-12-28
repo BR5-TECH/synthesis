@@ -101,8 +101,8 @@ export function leafState(itemId: string, state: ItemDeliveryState["state"], ext
   return {
     itemId,
     state,
-    draft: null,
-    draftMissing: false,
+    task: null,
+    taskMissing: false,
     run: null,
     blocked: false,
     blockedBy: [],
@@ -195,7 +195,7 @@ export function deliveryBackend(doc: FlowDocument | string = "", answer?: Github
     return structuredClone(b.settings);
   };
   b.on.open_tracker_link = () => undefined;
-  b.on.find_flow_items_for_draft = () => [];
+  b.on.find_flow_items_for_task = () => [];
   b.view = { hidden: [], blockedOnly: false };
   b.viewWrites = [];
   b.on.load_delivery_view = () => structuredClone(b.view);
@@ -301,9 +301,9 @@ export async function renderLens(options: {
   const host = {
     flows,
     onOpenProjectSettings: vi.fn(),
-    onCreateDraft: vi.fn(async () => ({ ok: false as const, error: null })),
-    onOpenDraft: vi.fn(),
-    onOpenDraftById: vi.fn(),
+    onCreateTask: vi.fn(async () => ({ ok: false as const, error: null })),
+    onOpenTask: vi.fn(),
+    onOpenTaskById: vi.fn(),
     ...options.host,
   } as LensRender["host"];
   const onOpenArtifact = vi.fn();

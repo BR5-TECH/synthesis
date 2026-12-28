@@ -171,10 +171,10 @@ pub(super) fn record_factory_usage<R: tauri::Runtime>(
 }
 
 /// AGC-FR-BVNT: one reliable provider-reported usage record, recorded against
-/// the draft this turn belongs to.
+/// the task this turn belongs to.
 ///
 /// A turn whose origin kind is `artifact_comment`, `artifact_discussion`, or
-/// `note_discussion` records nothing anywhere: it has no draft to record
+/// `note_discussion` records nothing anywhere: it has no task to record
 /// against, so no statistics log gains a line because of it (AGC-FR-LHRC).
 ///
 /// The record's identity is the turn, the logical round, and the physical
@@ -193,7 +193,7 @@ pub(super) fn record_refinement_usage<R: tauri::Runtime>(
 ) where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
-    // AGC-FR-YFPY, SPL-FR-QAOP: a Factory turn records no draft statistics.
+    // AGC-FR-YFPY, SPL-FR-QAOP: a Factory turn records no task statistics.
     // Its usage goes to the spend ledger as the spend of a Factory discussion.
     if plan.origin.is_factory() {
         record_factory_usage(app, plan.origin.discussion_id(), reply);
@@ -236,8 +236,8 @@ pub(super) fn record_refinement_usage<R: tauri::Runtime>(
         std::slice::from_ref(&record),
     );
     match owner {
-        Some(StatisticsOwner::Draft(draft_id)) => {
-            crate::statistics::record_statistics_events(app, draft_id, events)
+        Some(StatisticsOwner::Task(task_id)) => {
+            crate::statistics::record_statistics_events(app, task_id, events)
         }
         // AGC-FR-YFLJ: a change turn's usage goes to the change's own log.
         Some(StatisticsOwner::Change(stream_id, change)) => {
@@ -249,17 +249,17 @@ pub(super) fn record_refinement_usage<R: tauri::Runtime>(
     }
 }
 
-/// Whose statistics log a turn's events go to: a draft's (AGC-FR-YQMD) or a
+/// Whose statistics log a turn's events go to: a task's (AGC-FR-YQMD) or a
 /// change's (AGC-FR-YFLJ). A turn of any other target records none.
 enum StatisticsOwner<'a> {
-    Draft(&'a str),
+    Task(&'a str),
     Change(&'a str, &'a str),
 }
 
 impl<'a> StatisticsOwner<'a> {
     fn of(origin: &'a ConversationOrigin) -> Option<StatisticsOwner<'a>> {
-        if let Some(draft_id) = origin.draft_id() {
-            return Some(StatisticsOwner::Draft(draft_id));
+        if let Some(task_id) = origin.task_id() {
+            return Some(StatisticsOwner::Task(task_id));
         }
         origin
             .target
@@ -268,11 +268,11 @@ impl<'a> StatisticsOwner<'a> {
     }
 }
 
-/// AGC-FR-YQMD: the one durable line a draft-scoped turn leaves behind.
+/// AGC-FR-YQMD: the one durable line a task-scoped turn leaves behind.
 ///
 /// Composed when the turn reaches a terminal state and appended once, keyed by
-/// the origin's draft id. It carries the turn's own id as its stable identity,
-/// the draft, the thread, the origin kind, the instants execution began and
+/// the origin's task id. It carries the turn's own id as its stable identity,
+/// the task, the thread, the origin kind, the instants execution began and
 /// ended, the terminal outcome, and whether the turn ever reached the model —
 /// and nothing else: no request, no context, no exchange, no active tool call,
 /// no failure diagnostic, no comment body, and no word the agent wrote
@@ -282,7 +282,7 @@ impl<'a> StatisticsOwner<'a> {
 /// `awaiting_reply` ends it at the question or the proposal it asked with and
 /// the wait for the author's reply is outside the record entirely. The whole
 /// interval is reported and no telemetry boundary is applied here: the clip is
-/// the fold's (per `DSS-draft-statistics-storage.md` DSS-FR-KYTB), so one rule
+/// the fold's (per `DSS-task-statistics-storage.md` DSS-FR-KYTB), so one rule
 /// decides it for every producer.
 pub(super) fn record_refinement_lifecycle<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -308,8 +308,8 @@ pub(super) fn record_refinement_lifecycle<R: tauri::Runtime>(
         outcome: turn.state.as_str().to_string(),
     };
     match owner {
-        StatisticsOwner::Draft(draft_id) => {
-            crate::statistics::record_statistics_event(app, draft_id, event)
+        StatisticsOwner::Task(task_id) => {
+            crate::statistics::record_statistics_event(app, task_id, event)
         }
         // AGC-FR-YFLJ: keyed by the stream id and the change name of the target.
         StatisticsOwner::Change(stream_id, change) => {

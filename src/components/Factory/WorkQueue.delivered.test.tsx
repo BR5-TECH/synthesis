@@ -175,7 +175,7 @@ describe("WorkQueue: features delivered outside the Factory", () => {
 
   it("WQU-FR-JGTA, WQU-FR-QVED: a task of a done feature is no candidate of a batch start", () => {
     const base = stateWithDeliveredRefunds();
-    // A ready task under the done feature would be a candidate if the queue let it through.
+    // A ready issue under the done feature would be a candidate if the queue let it through.
     const state: FactoryState = {
       ...base,
       items: base.items.map((i) => (i.itemId === "t3" ? item("t3", "task", { deliveredOutside: true, status: "ready" }) : i)),

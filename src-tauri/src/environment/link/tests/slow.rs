@@ -267,11 +267,11 @@ async fn a_transfer_goes_on_when_the_network_changes() {
         let service = Service::new(Box::new(|_, _| b"1".to_vec()));
         let laptop = Laptop::new(&service);
         let (path, _serves) = laptop.connect(FOUR_G).await;
-        let upload = laptop.ask("store_draft_image", image(3 * MB));
+        let upload = laptop.ask("store_task_image", image(3 * MB));
         tokio::time::sleep(Duration::from_millis(after_ms)).await;
         path.set_rate(WEAK_CELLULAR.rate);
         let limit = Duration::from_secs(60);
-        let other = tokio::time::timeout(limit, laptop.ask("list_drafts", b"{}".to_vec())).await;
+        let other = tokio::time::timeout(limit, laptop.ask("list_tasks", b"{}".to_vec())).await;
         assert!(other.is_ok(), "slow after {after_ms} ms: another request waits for ever");
         path.set_rate(FOUR_G.rate);
         let ends = tokio::time::timeout(limit, upload).await;
@@ -341,7 +341,7 @@ async fn a_key_press_does_not_wait_for_a_large_transfer() {
     let laptop = Laptop::new(&service);
     let (_path, _serves) = laptop.connect(WEAK_CELLULAR).await;
     let transfers =
-        [laptop.ask("read", b"{}".to_vec()), laptop.ask("store_draft_image", image(10 * MB))];
+        [laptop.ask("read", b"{}".to_vec()), laptop.ask("store_task_image", image(10 * MB))];
     let most = WEAK_CELLULAR.delay * 2 + Duration::from_millis(300);
     for key in 0..40usize {
         tokio::time::sleep(Duration::from_millis(1_700)).await;

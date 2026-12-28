@@ -63,7 +63,7 @@ export interface LayoutBox {
 
 export interface LayoutChip {
   kind: "spec" | "change";
-  /** The spec code, the draft id, or the change chip key. */
+  /** The spec code, the task id, or the change chip key. */
   key: string;
   parentId: string;
   x: number;

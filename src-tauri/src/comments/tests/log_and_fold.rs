@@ -497,7 +497,7 @@ fn an_id_that_would_escape_its_own_folder_is_refused_having_written_nothing() {
     let before = std::fs::read_dir(dir.path()).map(|e| e.count()).unwrap_or(0);
 
     for crafted in ["..", "../..", "a/b", ""] {
-        assert!(draft_comments_dir(root, crafted).is_err(), "{crafted} named a draft's folder",);
+        assert!(task_comments_dir(root, crafted).is_err(), "{crafted} named a task's folder",);
         assert!(note_comments_dir(root, crafted).is_err(), "{crafted} named a note's folder",);
     }
     assert_eq!(

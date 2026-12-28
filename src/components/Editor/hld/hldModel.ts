@@ -287,14 +287,14 @@ export function fileName(path: string): string {
   return path.split("/").pop() ?? path;
 }
 
-/** HLE-FR-RKBB: the draft text that names the selected features. */
-export function decomposeDraft(featureIds: readonly string[], path: string): string {
+/** HLE-FR-RKBB: the task text that names the selected features. */
+export function decomposeTask(featureIds: readonly string[], path: string): string {
   if (featureIds.length === 0) return `Propose the roadmap items for the features of ${fileName(path)} that are not planned.`;
   return `Propose the roadmap items for ${featureIds.join(", ")} of ${fileName(path)}.`;
 }
 
-/** HLE-FR-UDGS: the draft text that asks for a gap analysis of the selected feature, or of the file. */
-export function analyzeDraft(featureId: string | null, path: string): string {
+/** HLE-FR-UDGS: the task text that asks for a gap analysis of the selected feature, or of the file. */
+export function analyzeTask(featureId: string | null, path: string): string {
   const scope = featureId ? `${featureId} of ${fileName(path)}` : fileName(path);
   return `Make a gap analysis of ${scope} against the specifications and the plan.`;
 }

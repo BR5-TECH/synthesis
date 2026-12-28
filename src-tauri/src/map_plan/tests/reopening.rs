@@ -20,7 +20,7 @@ fn a_rejected_row_is_reopened() {
     let seen = listen(&plan.app(), MAP_PLAN_PROPOSALS_CHANGED);
     let proposal = record(
         &plan,
-        vec![modify_row("m", 2, vec![change("title", json!("T"))]), draft_row("d", "One", "x")],
+        vec![modify_row("m", 2, vec![change("title", json!("T"))]), task_row("d", "One", "x")],
     );
     reject(&plan, &proposal, "m").unwrap();
     plan.h.fake.lock().calls.clear();
@@ -43,8 +43,8 @@ fn only_a_rejected_row_is_reopened() {
     let proposal = record(
         &plan,
         vec![
-            draft_row("w", "Waits", "x"),
-            draft_row("a", "Accepted", "y"),
+            task_row("w", "Waits", "x"),
+            task_row("a", "Accepted", "y"),
             modify_row("f", 2, vec![change("status", json!("Limbo"))]),
         ],
     );
@@ -62,9 +62,9 @@ fn only_a_rejected_row_is_reopened() {
 #[test]
 fn another_open_proposal_refuses_a_reopen() {
     let plan = setup();
-    let first = record(&plan, vec![draft_row("a", "One", "x")]);
+    let first = record(&plan, vec![task_row("a", "One", "x")]);
     reject(&plan, &first, "a").unwrap();
-    let second = record(&plan, vec![draft_row("b", "Two", "y")]);
+    let second = record(&plan, vec![task_row("b", "Two", "y")]);
     assert_eq!(reopen(&plan, &first, "a").unwrap_err().code, "proposal_open");
     assert_eq!(state_of(&listed(&plan)[0], "a"), RowState::Rejected);
     reject(&plan, &second, "b").unwrap();
@@ -76,7 +76,7 @@ fn another_open_proposal_refuses_a_reopen() {
 #[test]
 fn a_row_that_waits_in_the_same_proposal_allows_a_reopen() {
     let plan = setup();
-    let proposal = record(&plan, vec![draft_row("a", "One", "x"), draft_row("b", "Two", "y")]);
+    let proposal = record(&plan, vec![task_row("a", "One", "x"), task_row("b", "Two", "y")]);
     reject(&plan, &proposal, "a").unwrap();
     assert_eq!(state_of(&reopen(&plan, &proposal, "a").unwrap(), "a"), RowState::Waiting);
 }
@@ -86,7 +86,7 @@ fn a_row_that_waits_in_the_same_proposal_allows_a_reopen() {
 #[test]
 fn a_reopen_of_an_unknown_target_is_refused() {
     let plan = setup();
-    let proposal = record(&plan, vec![draft_row("a", "One", "x")]);
+    let proposal = record(&plan, vec![task_row("a", "One", "x")]);
     reject(&plan, &proposal, "a").unwrap();
     let app = plan.app();
     assert_eq!(

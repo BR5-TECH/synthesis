@@ -119,7 +119,7 @@ fn mock_app_on(root: &Path, anchor: &Path) -> tauri::App<tauri::test::MockRuntim
     app.manage(ProjectState::default());
     app.manage(ProjectWatcher::default());
     app.manage(crate::artifacts::ContentTracker::default());
-    app.manage(crate::draft_watcher::DraftsWatcher::default());
+    app.manage(crate::task_watcher::TasksWatcher::default());
     // PRG-FR-13: a reroot terminates the operations scoped to the outgoing
     // content root, so the registry is part of the app's state.
     app.manage(crate::progress::ProgressRegistry::default());

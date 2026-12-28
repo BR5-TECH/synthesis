@@ -32,8 +32,8 @@ import {
 import { gitPanelInvoke } from "./mock-git-panel";
 import { recentsInvoke } from "./mock-recents";
 import {
-  OPENSPEC_DEMO_DRAFT,
-  OPENSPEC_DEMO_DRAFT_ID,
+  OPENSPEC_DEMO_TASK,
+  OPENSPEC_DEMO_TASK_ID,
   OPENSPEC_DEMO_RECORD,
   OPENSPEC_DEMO_RUN_FIELDS,
   changeDiscussionList,
@@ -69,7 +69,7 @@ import {
   DECOMPOSITION_ORIGINAL,
   decompositionDiscussion,
   decompositionInvoke,
-  hasPendingNewDraft,
+  hasPendingNewTask,
   sequenceOf,
 } from "./mock-decomposition";
 
@@ -178,11 +178,11 @@ function mockVoiceRecord(provider: string) {
 }
 
 let oldCopiesBranch: string | undefined;
-let draftsShared = false;
+let tasksShared = false;
 
-/** `?held` starts with three drafts that are only on this machine. */
-function heldDrafts() {
-  return !draftsShared && new URLSearchParams(window.location.search).has("held") ? 3 : 0;
+/** `?held` starts with three tasks that are only on this machine. */
+function heldTasks() {
+  return !tasksShared && new URLSearchParams(window.location.search).has("held") ? 3 : 0;
 }
 
 function mockSynthesisStatus() {
@@ -191,7 +191,7 @@ function mockSynthesisStatus() {
     : undefined;
   return {
     migration: { state: "done", oldCopies },
-    sync: { state: "synced", pendingCommits: 0, heldDrafts: heldDrafts() },
+    sync: { state: "synced", pendingCommits: 0, heldTasks: heldTasks() },
   };
 }
 
@@ -669,9 +669,9 @@ function seededTree(): any {
             hasArtifacts: false,
             children: [
               {
-                id: "src/state/draftSessions.ts",
-                name: "draftSessions.ts",
-                path: "src/state/draftSessions.ts",
+                id: "src/state/taskSessions.ts",
+                name: "taskSessions.ts",
+                path: "src/state/taskSessions.ts",
                 nodeKind: "file",
               },
             ],
@@ -1013,7 +1013,7 @@ it, and the last line of prose should clear the page's own padding.
 const MD_BODY_FM = `---
 title: Editor
 spec: EDT
-status: draft # not yet reviewed
+status: task # not yet reviewed
 tags:
   - ui
   - editing
@@ -1473,9 +1473,9 @@ const changeEntries = [
     typeSource: "inferred",
   },
   {
-    id: "specifications/ui/DRP-drafts-panel.md",
-    path: "specifications/ui/DRP-drafts-panel.md",
-    name: "DRP-drafts-panel.md",
+    id: "specifications/ui/DRP-tasks-panel.md",
+    path: "specifications/ui/DRP-tasks-panel.md",
+    name: "DRP-tasks-panel.md",
     changeStatus: "added",
     addedLines: 180,
     removedLines: 0,
@@ -1502,9 +1502,9 @@ const changeEntries = [
     isBinary: true,
   },
   {
-    id: "src/state/draftSessions.ts",
-    path: "src/state/draftSessions.ts",
-    name: "draftSessions.ts",
+    id: "src/state/taskSessions.ts",
+    path: "src/state/taskSessions.ts",
+    name: "taskSessions.ts",
     changeStatus: "untracked",
     addedLines: 96,
     removedLines: 0,
@@ -1835,7 +1835,7 @@ function spokenComments(id: string): any[] {
 
 /**
  * CMT-FR-DBQC / ASF-FR-ASQV: one agent comment with a surface panel, on the
- * draft discussion `disc-1` (stream variant) and the Flow discussion
+ * task discussion `disc-1` (stream variant) and the Flow discussion
  * `disc-flow-1` (card variant). The record is `seededSurface` below.
  */
 function surfaceComments(id: string): any[] {
@@ -1987,19 +1987,19 @@ function thread(id: string, over: Record<string, unknown> = {}) {
 }
 
 /**
- * CMS-FR-53 / CMS-FR-57: a discussion — a thread about a draft as a whole.
+ * CMS-FR-53 / CMS-FR-57: a discussion — a thread about a task as a whole.
  *
  * Deliberately *not* built on `thread()`: a discussion carries no `artifactId`
  * and a null anchor, and spreading the anchored fixture and then deleting them
  * would let a stray anchor leak back in and make CMT-FR-55 (no quote line on the
  * card) look satisfied when it is not.
  */
-function discussion(id: string, draftId: string, over: Record<string, unknown> = {}) {
+function discussion(id: string, taskId: string, over: Record<string, unknown> = {}) {
   return {
     id,
     scope: "draft",
     kind: "discussion",
-    draftId,
+    taskId,
     anchor: null,
     comments: [
       // CVP-FR-CUKV: `?longDiscussion` makes `disc-1` longer than its column, so
@@ -2031,8 +2031,8 @@ function discussion(id: string, draftId: string, over: Record<string, unknown> =
           {
             kind: "proposal",
             proposalId: "prop-0",
-            draftId,
-            // DRS-FR-11: the draft's one prompt, which is what a proposal is over.
+            taskId,
+            // DRS-FR-11: the task's one prompt, which is what a proposal is over.
             path: "Worktree cleanup command.md",
           },
         ],
@@ -2041,7 +2041,7 @@ function discussion(id: string, draftId: string, over: Record<string, unknown> =
       {
         id: `${id}-c1`,
         author: human,
-        body: "Does this draft need a `--force` escape hatch, or is the confirm prompt enough?",
+        body: "Does this task need a `--force` escape hatch, or is the confirm prompt enough?",
         quotes: [],
         attachments: [],
         createdAt: "2026-07-28T10:02:00Z",
@@ -2066,15 +2066,15 @@ function discussion(id: string, draftId: string, over: Record<string, unknown> =
           {
             kind: "proposal",
             proposalId: "prop-1",
-            draftId,
+            taskId,
             path: "Worktree cleanup command.md",
           },
         ],
         createdAt: "2026-07-28T10:14:00Z",
       },
       // CMT-FR-71: `?goneProposal` adds a comment referencing a proposal no
-      // reading of this draft will ever return — the log line read from outside
-      // the draft it belonged to, or a draft since deleted. It is the only way
+      // reading of this task will ever return — the log line read from outside
+      // the task it belonged to, or a task since deleted. It is the only way
       // to reach the control's **missing** rendering, since nothing the author
       // can do in the window removes a proposal record while leaving the comment
       // that announced it behind.
@@ -2094,7 +2094,7 @@ function discussion(id: string, draftId: string, over: Record<string, unknown> =
                 {
                   kind: "proposal",
                   proposalId: "prop-gone",
-                  draftId,
+                  taskId,
                   path: "Worktree cleanup command.md",
                 },
               ],
@@ -2112,7 +2112,7 @@ function discussion(id: string, draftId: string, over: Record<string, unknown> =
 }
 
 /**
- * CMS-FR-58: the discussions of each draft, in the order they were opened.
+ * CMS-FR-58: the discussions of each task, in the order they were opened.
  *
  * Mutable and per-session, because unlike the anchored fixtures these are
  * actually written to in the browser: opening one, replying, resolving. A static
@@ -2120,14 +2120,14 @@ function discussion(id: string, draftId: string, over: Record<string, unknown> =
  * margin) and CMT-FR-56 (a resolved one moves to the foot) untestable.
  */
 /**
- * ACT-FR-02 / CMS-FR-53: a discussion over a project file rather than a draft.
+ * ACT-FR-02 / CMS-FR-53: a discussion over a project file rather than a task.
  *
- * The same record with the draft's scope swapped for the artifact's, which is
+ * The same record with the task's scope swapped for the artifact's, which is
  * what the Editor's raw-Markdown mode, the Flow tab and the Diff tab read
  * through the floating panel (ACT-FR-20).
  */
 function artifactDiscussion(id: string, artifactId: string, over: Record<string, unknown> = {}) {
-  const { draftId: _draftId, ...rest } = discussion(id, "", over) as Record<string, unknown>;
+  const { taskId: _taskId, ...rest } = discussion(id, "", over) as Record<string, unknown>;
   return { ...rest, scope: "artifact", artifactId, ...over };
 }
 
@@ -2136,14 +2136,14 @@ function artifactDiscussion(id: string, artifactId: string, over: Record<string,
  *
  * The wire shape the backend's `get_or_create_note_discussion` returns —
  * `scope: "note"`, `kind: "discussion"`, `noteId` set, **no** `artifactId` and
- * no `draftId`, `anchor: null`. Built from the draft discussion's comment set so
+ * no `taskId`, `anchor: null`. Built from the task discussion's comment set so
  * a reopened note conversation has something to render, with both locators
  * stripped: an `artifactId` leaking in would make the overlay believe it has an
  * artifact owner to attach to, which is exactly what CVP-FR-59 forbids.
  */
 function noteDiscussion(id: string, noteId: string, over: Record<string, unknown> = {}) {
   const {
-    draftId: _draftId,
+    taskId: _taskId,
     artifactId: _artifactId,
     ...rest
   } = discussion(id, "", over) as Record<string, unknown>;
@@ -2153,8 +2153,8 @@ function noteDiscussion(id: string, noteId: string, over: Record<string, unknown
     kind: "discussion",
     noteId,
     anchor: null,
-    // The draft fixture's comments carry proposal attachments, which belong to a
-    // draft and not to a note. Two plain messages instead.
+    // The task fixture's comments carry proposal attachments, which belong to a
+    // task and not to a note. Two plain messages instead.
     comments: [
       {
         id: `${id}-c1`,
@@ -2184,29 +2184,29 @@ function noteDiscussion(id: string, noteId: string, over: Record<string, unknown
 }
 
 /**
- * ACT-FR-22: the discussions of one *target* — a draft or a project file —
+ * ACT-FR-22: the discussions of one *target* — a task or a project file —
  * keyed exactly as `discussionTargetKey` keys them in `src/types.ts`, because
  * `list_discussion_threads` and `open_discussion_thread` now take a target
- * rather than a `draftId`.
+ * rather than a `taskId`.
  *
  * Seeded so both routes into the panel are reachable without writing anything:
  * a Flow with one discussion, and a spec whose Editor/Diff tabs read the same
  * conversation (ACT-FR-02, ACT-FR-16, ACT-FR-19).
  */
 /**
- * DCP contract surface: the changes agents have proposed to a draft.
+ * DCP contract surface: the changes agents have proposed to a task.
  *
  * `d-1` carries one **pending** proposal, so the New Artifact tab's marker
  * (NAW-FR-35), the comment rail's control (CMT-FR-48) and the review modal
  * (DCR-FR-02) are all reachable without an agent turn — and one already
  * **accepted**, so the decided-for-reading state (DCR-FR-17) is too.
  */
-const proposalsByDraft: Record<string, any[]> = {
+const proposalsByTask: Record<string, any[]> = {
   "d-1": [
     {
       id: "prop-1",
-      draftId: "d-1",
-      // DRS-FR-11: a draft is one prompt, so every proposal targets that prompt.
+      taskId: "d-1",
+      // DRS-FR-11: a task is one prompt, so every proposal targets that prompt.
       path: "Worktree cleanup command.md",
       agent,
       rationale:
@@ -2228,7 +2228,7 @@ const proposalsByDraft: Record<string, any[]> = {
     },
     {
       id: "prop-0",
-      draftId: "d-1",
+      taskId: "d-1",
       path: "Worktree cleanup command.md",
       agent,
       rationale: "Folded the two stray bullets into the paragraph above them.",
@@ -2252,7 +2252,7 @@ const proposalsByDraft: Record<string, any[]> = {
   "d-41": [
     {
       id: "prop-mahj",
-      draftId: "d-41",
+      taskId: "d-41",
       path: "Empty bullets.md",
       agent,
       rationale: "Filled the two empty bullets of the template.",
@@ -2276,7 +2276,7 @@ const proposalsByDraft: Record<string, any[]> = {
   "d-18": [
     {
       id: "prop-3",
-      draftId: "d-18",
+      taskId: "d-18",
       path: "Mirror selection.md",
       agent,
       rationale: "Each section now says what happens when a mirror does not answer.",
@@ -2297,9 +2297,9 @@ const proposalsByDraft: Record<string, any[]> = {
   ],
 };
 
-/** The proposal row with this id, whichever draft holds it. */
+/** The proposal row with this id, whichever task holds it. */
 function findProposalRow(id: string): any {
-  return Object.values(proposalsByDraft)
+  return Object.values(proposalsByTask)
     .flat()
     .find((p) => p.id === id);
 }
@@ -2327,15 +2327,15 @@ function mirrorInsertion(id: string, lead: string, after: string): any {
 /**
  * DCP-FR-08: the proposed text, keyed by proposal.
  *
- * `prop-2` is here without a matching row in `proposalsByDraft`, deliberately.
+ * `prop-2` is here without a matching row in `proposalsByTask`, deliberately.
  * DCR-FR-03 opens the review on a proposal that *arrives* and not on one that
  * was already standing when the tab opened, so the arrival path can only be
  * reached by firing the event for a proposal the store has never seen:
  *
  * ```js
- * window.__fireBusEvent("draft-change-proposals-changed", {
- *   draftId: "d-1",
- *   proposal: { id: "prop-2", draftId: "d-1", path: "Worktree cleanup command.md",
+ * window.__fireBusEvent("task-change-proposals-changed", {
+ *   taskId: "d-1",
+ *   proposal: { id: "prop-2", taskId: "d-1", path: "Worktree cleanup command.md",
  *     agent: { kind: "agent", agentId: "ag-1", handle: "arch", model: "…" },
  *     rationale: "…", threadId: "disc-1", commentId: "disc-1-c9",
  *     state: "pending", createdAt: new Date().toISOString() },
@@ -2450,7 +2450,7 @@ const proposalHunks: Record<string, any[]> = {
       kind: "replace",
       revision: 0,
       before: "- ",
-      after: "- The author opens the draft and reads its intent first.",
+      after: "- The author opens the task and reads its intent first.",
       anchor: {
         lead: "\n\n",
         trail: "\n\n## Requirements\n\n",
@@ -2515,7 +2515,7 @@ function candidateChecksum(proposalId: string): string {
 // ---- prompt change proposals (PCP-prompt-change-proposals.md) -------------
 /**
  * PCP contract surface: the changes agents have proposed to a **prompt artifact
- * the project already holds** — the published-file counterpart of the draft
+ * the project already holds** — the published-file counterpart of the task
  * proposals above, and a different store with different commands (PCP-FR-29).
  *
  * `prompts/review.md` is the seeded target, exactly the file
@@ -2592,7 +2592,7 @@ const promptProposalsByArtifact: Record<string, any[]> = {
  * PCP-FR-CNVT: the candidate's text, keyed by proposal, converted into changes
  * at first read.
  *
- * `pp-2` is here without a matching row, deliberately — the same shape the draft
+ * `pp-2` is here without a matching row, deliberately — the same shape the task
  * fixture uses. The arrival path of PCR-FR-16 is reachable by firing the event
  * for a proposal the store has never seen (its ledger is built on first read):
  *
@@ -2813,7 +2813,7 @@ The project keeps its state in plain files under the worktree. Nothing is held i
 
 Each artifact lives at the path the author gave it. The app adds no wrapper folder and renames nothing on save, so the tree on disk is the tree in the Library.
 
-Drafts live under \`.synthesis/drafts\`, one folder per draft. A draft folder holds the draft's files, its discussion log, and the proposals that agents made against it.
+Tasks live under \`.synthesis/drafts\`, one folder per task. A task folder holds the task's files, its discussion log, and the proposals that agents made against it.
 
 Proposals stay private to the author until a graduation publishes them. Nothing in a proposal reaches the main branch before the author accepts it.
 
@@ -2892,7 +2892,7 @@ function seedHunkBlockProposals(): void {
   const para1 =
     "The project keeps its state in plain files under the worktree. Nothing is held in a database, so a reader can inspect every byte of it with ordinary tools and compare two revisions with ordinary diff.";
   const removed =
-    "Drafts live under `.synthesis/drafts`, one folder per draft. A draft folder holds the draft's files, its discussion log, and the proposals that agents made against it.\n\n" +
+    "Tasks live under `.synthesis/drafts`, one folder per task. A task folder holds the task's files, its discussion log, and the proposals that agents made against it.\n\n" +
     "Proposals stay private to the author until a graduation publishes them. Nothing in a proposal reaches the main branch before the author accepts it.\n\n";
   const insertAfter = "is reported to the author rather than overwritten.\n\n";
   const insertAt = doc.indexOf(insertAfter) + insertAfter.length;
@@ -2928,7 +2928,7 @@ function seedHunkBlockProposals(): void {
   promptProposalContent["hb-mermaid"] = diaDoc;
   // PCP-FR-XDXJ: what changes, in the words of the agent.
   promptHunks["hb-doc"][0].title = "State is plain text";
-  promptHunks["hb-doc"][2].title = "No folder detail of the drafts";
+  promptHunks["hb-doc"][2].title = "No folder detail of the tasks";
   promptHunks["hb-mermaid"][0].title = "The no branch goes through a retry";
 
   // The whole Architecture file.
@@ -2941,7 +2941,7 @@ function seedHunkBlockProposals(): void {
   promptProposalContent["hb-arch"] = CALM_ARCHITECTURE_BODY;
 
   promptProposalsByArtifact[HUNK_BLOCKS_DOC] = [
-    rowFor("hb-doc", HUNK_BLOCKS_DOC, "The opening reads better as two short claims, and the draft folder detail belongs in the drafts spec."),
+    rowFor("hb-doc", HUNK_BLOCKS_DOC, "The opening reads better as two short claims, and the task folder detail belongs in the tasks spec."),
   ];
   promptProposalsByArtifact["specifications/ui/CLM-calm-fence.md"] = [
     rowFor("hb-calm", "specifications/ui/CLM-calm-fence.md", "The architecture is a three-tier web application now."),
@@ -3006,7 +3006,7 @@ function promptProposalThread() {
 }
 
 const discussionsByTarget: Record<string, any[]> = {
-  "draft:d-1": [discussion("disc-1", "d-1")],
+  "task:d-1": [discussion("disc-1", "d-1")],
   "artifact:flows/release.flow.md": [
     artifactDiscussion("disc-flow-1", "flows/release.flow.md"),
   ],
@@ -3020,18 +3020,18 @@ const discussionsByTarget: Record<string, any[]> = {
    * reachable without writing anything, which is why only one is seeded.
    */
   "note:n-2": [noteDiscussion("disc-note-2", "n-2")],
-  // DCR-FR-RDLK: the discussion of the original draft of a decomposition.
-  "draft:d-19": [decompositionDiscussion(human, agent)],
+  // DCR-FR-RDLK: the discussion of the original task of a decomposition.
+  "task:d-19": [decompositionDiscussion(human, agent)],
 };
 
 /**
- * DDS-FR-WTNQ: `?railDiscussions` gives the draft `d-1` and the spec
+ * DDS-FR-WTNQ: `?railDiscussions` gives the task `d-1` and the spec
  * `EDT-editor.md` a second open discussion and a resolved one, so a browser
  * check can select a discussion other than the first and expand the resolved
  * disclosure, then switch tabs and come back.
  */
 if (harnessFlag("railDiscussions")) {
-  discussionsByTarget["draft:d-1"].push(
+  discussionsByTarget["task:d-1"].push(
     discussion("disc-1b", "d-1", { createdAt: "2026-07-29T09:00:00Z", updatedAt: "2026-07-29T09:00:00Z" }),
     discussion("disc-1r", "d-1", { resolved: true, createdAt: "2026-07-27T09:00:00Z" }),
   );
@@ -3045,20 +3045,20 @@ if (harnessFlag("railDiscussions")) {
 }
 
 /**
- * CMT-FR-DOWZ: `?manyDiscussions` gives the draft `d-1` and the spec
+ * CMT-FR-DOWZ: `?manyDiscussions` gives the task `d-1` and the spec
  * `EDT-editor.md` 14 open discussions and 4 resolved ones, so a browser check
  * sees the chooser in pages when the column is narrow.
  */
 if (harnessFlag("manyDiscussions")) {
   for (let i = 2; i <= 14; i++) {
     const at = `2026-07-${String(10 + i).padStart(2, "0")}T09:00:00Z`;
-    discussionsByTarget["draft:d-1"].push(discussion(`disc-1m${i}`, "d-1", { createdAt: at, updatedAt: at }));
+    discussionsByTarget["task:d-1"].push(discussion(`disc-1m${i}`, "d-1", { createdAt: at, updatedAt: at }));
     discussionsByTarget["artifact:specifications/ui/EDT-editor.md"].push(
       artifactDiscussion(`disc-edt-1m${i}`, "specifications/ui/EDT-editor.md", { createdAt: at, updatedAt: at }),
     );
   }
   for (let i = 1; i <= 4; i++) {
-    discussionsByTarget["draft:d-1"].push(discussion(`disc-1mr${i}`, "d-1", { resolved: true }));
+    discussionsByTarget["task:d-1"].push(discussion(`disc-1mr${i}`, "d-1", { resolved: true }));
     discussionsByTarget["artifact:specifications/ui/EDT-editor.md"].push(
       artifactDiscussion(`disc-edt-1mr${i}`, "specifications/ui/EDT-editor.md", { resolved: true }),
     );
@@ -3068,7 +3068,7 @@ if (harnessFlag("manyDiscussions")) {
 /**
  * CMS-FR-XWDA: the pending question sets the discussions hold, by thread id.
  *
- * `disc-1` — the draft discussion — is seeded with a three-question set, so the
+ * `disc-1` — the task discussion — is seeded with a three-question set, so the
  * answering block (`DQA-discussion-question-answering.md`) is reachable in every
  * presentation that renders that discussion without an agent turn having to
  * record one. The other discussions hold none, so the ordinary composer is
@@ -3132,7 +3132,7 @@ const SEEDED_QUESTION_SET: any = {
         {
           position: 1,
           value: "Rename it now",
-          description: "One clean term from today. Old notes and drafts keep the old word.",
+          description: "One clean term from today. Old notes and tasks keep the old word.",
         },
         {
           position: 2,
@@ -3186,7 +3186,7 @@ function discussionTargetKey(target: any): string {
   if (!target || typeof target !== "object") return "";
   if (target.kind === "note") return `note:${target.noteId}`;
   return target.kind === "draft"
-    ? `draft:${target.draftId}`
+    ? `task:${target.taskId}`
     : `artifact:${target.artifactId}`;
 }
 
@@ -3216,15 +3216,15 @@ function note(id: string, body: string, over: Record<string, unknown> = {}) {
 }
 
 /**
- * DRS-FR-29 / DRP-FR-20: the author's organising directories under the drafts
+ * DRS-FR-29 / DRP-FR-20: the author's organising directories under the tasks
  * root. A folder's identity is its path, so `parent` is derivable from `path`
- * and is carried anyway because that is the wire shape (`DraftFolder`).
+ * and is carried anyway because that is the wire shape (`TaskFolder`).
  *
  * The seed is deliberately awkward so the panel's layout has something to bite
  * on: it runs three levels deep, holds one folder with a name far wider than
  * the panel, and holds `research`, which is empty and stays empty (DRP-FR-29).
  */
-const draftFolders: { path: string; parent: string }[] = [
+const taskFolders: { path: string; parent: string }[] = [
   { path: "UI", parent: "" },
   { path: "UI/Components", parent: "UI" },
   {
@@ -3238,12 +3238,12 @@ const draftFolders: { path: string; parent: string }[] = [
 
 /**
  * Rewrite the path of `from` and of everything beneath it to `to`, and re-file
- * every draft that sat under it. A folder's identity being its path, a rename
+ * every task that sat under it. A folder's identity being its path, a rename
  * and a move are the same operation on the mock's side, which is why both go
  * through here.
  */
-function reparentDraftsSubtree(from: string, to: string) {
-  for (const f of draftFolders) {
+function reparentTasksSubtree(from: string, to: string) {
+  for (const f of taskFolders) {
     if (f.path === from) {
       f.path = to;
       f.parent = to.includes("/") ? to.slice(0, to.lastIndexOf("/")) : "";
@@ -3252,7 +3252,7 @@ function reparentDraftsSubtree(from: string, to: string) {
       f.parent = f.path.slice(0, f.path.lastIndexOf("/"));
     }
   }
-  for (const row of drafts as any[]) {
+  for (const row of tasks as any[]) {
     if (row.folder === from) row.folder = to;
     else if (String(row.folder ?? "").startsWith(`${from}/`))
       row.folder = `${to}${String(row.folder).slice(from.length)}`;
@@ -3262,7 +3262,7 @@ function reparentDraftsSubtree(from: string, to: string) {
 const SUPERSEDED_21 = {
   setId: "set-21",
   confirmedAt: "2026-09-08T16:00:00Z",
-  drafts: [
+  tasks: [
     { id: "d-22", name: "Invoice line rounding rules for multi-currency accounts" },
     { id: "d-23", name: "Invoice PDF layout" },
   ],
@@ -3303,14 +3303,14 @@ const DECOMPOSITION_ROWS: any[] = [
   },
 ];
 
-const drafts = [
+const tasks = [
   {
     id: "d-1",
     name: "Worktree cleanup command",
     status: "active",
     folder: "UI/Components",
     updatedAt: "2026-07-28T09:41:00Z",
-    // DRP-FR-19: this draft carries the seeded pending proposal.
+    // DRP-FR-19: this task carries the seeded pending proposal.
     hasPendingProposal: true,
   },
   {
@@ -3332,7 +3332,7 @@ const drafts = [
     updatedAt: "2026-07-30T08:05:00Z",
   },
   /**
-   * DRS-FR-15 / NAW-FR-41: a draft whose storage is NOT the single prompt
+   * DRS-FR-15 / NAW-FR-41: a task whose storage is NOT the single prompt
    * DRS-FR-11 requires. It still lists (dropping the row would read as data
    * loss), it offers Delete alone in the panel (DRP-FR-33), and opening its tab
    * reaches the blocked state rather than an editing surface — which is the one
@@ -3349,7 +3349,7 @@ const drafts = [
     updatedAt: "2026-07-29T11:15:00Z",
   },
   /**
-   * GRD-FR-VLFO / DRP-FR-35: the draft whose graduation run is waiting on a
+   * GRD-FR-VLFO / DRP-FR-35: the task whose graduation run is waiting on a
    * publication choice, so a row's graduation marker is on screen.
    */
   {
@@ -3360,7 +3360,7 @@ const drafts = [
     updatedAt: "2026-08-12T11:30:00Z",
   },
   /**
-   * DRP-FR-07: a draft a graduation has already turned into specifications.
+   * DRP-FR-07: a task a graduation has already turned into specifications.
    * Without one, the panel's `Graduated` filter position has nothing to show.
    */
   {
@@ -3371,7 +3371,7 @@ const drafts = [
     updatedAt: "2026-08-10T08:00:00Z",
   },
   /**
-   * GRU-FR-13 / GRU-FR-37: the draft whose graduation run rests on a
+   * GRU-FR-13 / GRU-FR-37: the task whose graduation run rests on a
    * multi-question escalation, so the paginated question area is reachable.
    */
   {
@@ -3382,9 +3382,9 @@ const drafts = [
     updatedAt: "2026-08-15T12:20:00Z",
   },
   /**
-   * GRD-FR-69 … GRD-FR-87: the four drafts whose runs stand in the
+   * GRD-FR-69 … GRD-FR-87: the four tasks whose runs stand in the
    * **implementation** part. Each one crossed the specification publication
-   * boundary, so each is `graduated` and read-only, and each is the draft one
+   * boundary, so each is `graduated` and read-only, and each is the task one
    * of the seeded implementation runs names.
    */
   {
@@ -3415,7 +3415,7 @@ const drafts = [
     folder: "backend",
     updatedAt: "2026-08-21T08:00:00Z",
   },
-  /** The draft `g-11` graduated — the run whose iteration history is whole. */
+  /** The task `g-11` graduated — the run whose iteration history is whole. */
   {
     id: "d-12",
     name: "Attachment thumbnails",
@@ -3423,7 +3423,7 @@ const drafts = [
     folder: "UI",
     updatedAt: "2026-08-22T15:30:00Z",
   },
-  /** The draft `g-12` is blocked on — the run no turn could run the checks for. */
+  /** The task `g-12` is blocked on — the run no turn could run the checks for. */
   {
     id: "d-13",
     name: "Log rotation",
@@ -3431,7 +3431,7 @@ const drafts = [
     folder: "backend",
     updatedAt: "2026-08-23T11:00:00Z",
   },
-  /** The draft `g-13` graduated — the run whose Review let it through with remarks. */
+  /** The task `g-13` graduated — the run whose Review let it through with remarks. */
   {
     id: "d-14",
     name: "Search result grouping",
@@ -3439,7 +3439,7 @@ const drafts = [
     folder: "UI",
     updatedAt: "2026-08-24T11:30:00Z",
   },
-  /** The drafts of `g-14`, `g-15` and `g-16`, the runs of the hidden-path set. */
+  /** The tasks of `g-14`, `g-15` and `g-16`, the runs of the hidden-path set. */
   {
     id: "d-15",
     name: "Session log capture",
@@ -3461,7 +3461,7 @@ const drafts = [
     folder: "backend",
     updatedAt: "2026-08-26T11:00:00Z",
   },
-  /** DCR-FR-LGHZ: the draft whose pending proposal quotes Markdown links. */
+  /** DCR-FR-LGHZ: the task whose pending proposal quotes Markdown links. */
   {
     id: "d-18",
     name: "Mirror selection",
@@ -3470,7 +3470,7 @@ const drafts = [
     updatedAt: "2026-08-27T10:00:00Z",
     hasPendingProposal: true,
   },
-  /** DCR-FR-MAHJ: the template draft whose proposal fills two empty bullets. */
+  /** DCR-FR-MAHJ: the template task whose proposal fills two empty bullets. */
   {
     id: "d-41",
     name: "Empty bullets",
@@ -3480,8 +3480,8 @@ const drafts = [
     hasPendingProposal: true,
   },
   /**
-   * GPP-FR-XPUO / DRP-FR-ZRJJ: a draft a claim of a GitHub Task created. It sits
-   * at the drafts root and is read-only for its whole life.
+   * GPP-FR-XPUO / DRP-FR-ZRJJ: a task a claim of a GitHub Task created. It sits
+   * at the tasks root and is read-only for its whole life.
    */
   {
     id: "gh-1",
@@ -3500,7 +3500,7 @@ const drafts = [
   ...DECOMPOSITION_ROWS.map((r) => ({ ...r })),
 ];
 
-const draftRecords: Record<string, Record<string, unknown>> = {
+const taskRecords: Record<string, Record<string, unknown>> = {
   ...Object.fromEntries(
     DECOMPOSITION_ROWS.map(({ folder: _folder, ...r }) => [
       r.id,
@@ -3510,7 +3510,7 @@ const draftRecords: Record<string, Record<string, unknown>> = {
   "d-1": {
     id: "d-1",
     name: "Worktree cleanup command",
-    // NAW-FR-25 / DRS-FR-25: the ONE prompt the draft's name is bound to.
+    // NAW-FR-25 / DRS-FR-25: the ONE prompt the task's name is bound to.
     promptPath: "Worktree cleanup command.md",
     status: "active",
     createdAt: "2026-07-26T10:00:00Z",
@@ -3663,7 +3663,7 @@ const draftRecords: Record<string, Record<string, unknown>> = {
     createdAt: "2026-08-28T09:00:00Z",
     updatedAt: "2026-08-28T10:00:00Z",
   },
-  /** GPP-FR-XPUO / DRS-FR-XDWS: the seeded GitHub-shadow draft. */
+  /** GPP-FR-XPUO / DRS-FR-XDWS: the seeded GitHub-shadow task. */
   "gh-1": {
     id: "gh-1",
     name: "Cache invalidation",
@@ -3676,9 +3676,9 @@ const draftRecords: Record<string, Record<string, unknown>> = {
 };
 
 /**
- * DRS-FR-25: the filename a draft's name derives to — separators and characters
+ * DRS-FR-25: the filename a task's name derives to — separators and characters
  * illegal in a filename become `-`, then `.md`. Mirrors `primary_file_name` in
- * `src-tauri/src/drafts.rs`, so the rail shows what the real backend would.
+ * `src-tauri/src/tasks.rs`, so the rail shows what the real backend would.
  */
 const primaryFileName = (name: string) =>
   `${name.trim().replace(/[/\\:*?"<>|\u0000-\u001f]/g, "-")}.md`;
@@ -3687,25 +3687,25 @@ const primaryFileName = (name: string) =>
  * DRS-FR-26 on the filesystems this application actually runs on: APFS and NTFS
  * are case-insensitive, so `Spec.md` is already taken when `spec.md` exists.
  * A collision is therefore another file matching case-insensitively — never the
- * file being renamed itself, which `rename_entry` in `src-tauri/src/drafts.rs`
+ * file being renamed itself, which `rename_entry` in `src-tauri/src/tasks.rs`
  * recapitalises through a staging name.
  */
 const takenBySomeoneElse = (files: string[], target: string, self: string | null) =>
   files.some((f) => f !== self && f.toLowerCase() === target.toLowerCase());
 
-/* --- Draft image assets (DAS-draft-assets.md / NAW-FR-50 … NAW-FR-56) ----
+/* --- Task image assets (DAS-task-assets.md / NAW-FR-50 … NAW-FR-56) ----
  *
- * An image is NOT a file of the draft (NAW-FR-56): it sits in the draft's own
+ * An image is NOT a file of the task (NAW-FR-56): it sits in the task's own
  * `assets/` folder beside the one prompt, so it is held here rather than in
- * `draftFiles`. The prompt names it `../assets/<id>.<ext>`, because the prompt
+ * `taskFiles`. The prompt names it `../assets/<id>.<ext>`, because the prompt
  * itself sits in `files/`.
  */
 
 /** A 120x60 checkerboard PNG — the bytes every seeded asset is served as. */
-const DRAFT_ASSET_PNG =
+const TASK_ASSET_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAHgAAAA8CAIAAAAiz+n/AAAAj0lEQVR42u3asQ0AMAgDMA7jkl7MWV07MiGkWsqcwWOUqMx+8lQ/mt8EDtCgQYMGDRoHaNCgQYMGjQM0aNCgt0Kzm2kGDRo0aNCgQeMADRo0aNCgcYAGDRr0Wmh2hn/QoEGDBo0DNGjQoEGDxgEaNGjQoL1J2Rn+QYMGDRo0DtCgQYMGDRoHaNCgQYP+uPkCDxPP/Vd0+zsAAAAASUVORK5CYII=";
 
-type MockDraftAsset = {
+type MockTaskAsset = {
   mediaType: string;
   filename: string | null;
   data: string;
@@ -3713,8 +3713,8 @@ type MockDraftAsset = {
 };
 
 /**
- * DAS-FR-02: what each draft's `assets/` folder holds, keyed by the
- * draft-relative path `read_draft_image` and `discard_draft_image` name.
+ * DAS-FR-02: what each task's `assets/` folder holds, keyed by the
+ * task-relative path `read_task_image` and `discard_task_image` name.
  *
  * `d-4` is seeded with one asset the prompt below references twice — once
  * inline and once through a reference-style label — so NAW-FR-52's "every
@@ -3722,12 +3722,12 @@ type MockDraftAsset = {
  * several references to a shared image leaves every other reference drawing"
  * are both reachable without pasting anything.
  */
-const draftAssets: Record<string, Record<string, MockDraftAsset>> = {
+const taskAssets: Record<string, Record<string, MockTaskAsset>> = {
   "d-4": {
     "assets/8f3a91c2.png": {
       mediaType: "image/png",
       filename: "button-sizes.png",
-      data: DRAFT_ASSET_PNG,
+      data: TASK_ASSET_PNG,
       bytes: 327,
     },
   },
@@ -3736,12 +3736,12 @@ const draftAssets: Record<string, Record<string, MockDraftAsset>> = {
 let nextAssetOrdinal = 1;
 
 /**
- * NAW-FR-51: the refusal `store_draft_image` answers with, so each of the five
+ * NAW-FR-51: the refusal `store_task_image` answers with, so each of the five
  * typed refusals is reachable in the browser. Off by default — every run would
  * otherwise be unable to paste at all.
  *
  *   http://localhost:5199/?imageRefused=image_too_large
- *   window.__mockImageStoreRefusal = "draft_locked_by_graduation"
+ *   window.__mockImageStoreRefusal = "task_locked_by_graduation"
  */
 let imageStoreRefusal: string | null = harnessValue("imageRefused");
 Object.defineProperty(globalThis, "__mockImageStoreRefusal", {
@@ -3753,7 +3753,7 @@ Object.defineProperty(globalThis, "__mockImageStoreRefusal", {
 });
 
 /**
- * NAW-FR-51: how long `store_draft_image` holds before it answers. Zero by
+ * NAW-FR-51: how long `store_task_image` holds before it answers. Zero by
  * default, which makes the pending state a single microtask and so impossible
  * to see; raise it to watch (and screenshot) the marker at the cursor.
  *
@@ -3798,14 +3798,14 @@ async function dashboardAnswer<T>(widget: string, seeded: T): Promise<T> {
 }
 
 /**
- * DAS-FR-08: the draft-relative path a Markdown destination resolves to, or
- * `null` where it resolves to no draft-owned asset.
+ * DAS-FR-08: the task-relative path a Markdown destination resolves to, or
+ * `null` where it resolves to no task-owned asset.
  *
  * Mirrors what the backend refuses: an external address, an absolute path, and
- * a path leaving the draft all resolve to nothing, and the surface renders its
+ * a path leaving the task all resolve to nothing, and the surface renders its
  * placeholder for each (NAW-FR-52).
  */
-function draftAssetPath(destination: string): string | null {
+function taskAssetPath(destination: string): string | null {
   const d = destination.trim();
   if (d === "" || /^[a-z][a-z0-9+.-]*:/i.test(d) || d.startsWith("//")) return null;
   if (d.startsWith("/")) return null;
@@ -3816,18 +3816,18 @@ function draftAssetPath(destination: string): string | null {
 }
 
 /**
- * Draft file bodies an accepted proposal has rewritten (DCP-FR-11), keyed by
- * draft-relative path.
+ * Task file bodies an accepted proposal has rewritten (DCP-FR-11), keyed by
+ * task-relative path.
  *
  * `d-4`'s prompt is seeded here so the New Artifact tab opens on a prompt that
  * already embeds pictures: one drawn inline, the same one drawn again through a
  * reference-style label defined at the foot, and three destinations that resolve
- * to no draft-owned asset — a missing file, an external address, and a path
- * leaving the draft. That is exactly the fixture NAW-FR-52 describes, so the
+ * to no task-owned asset — a missing file, an external address, and a path
+ * leaving the task. That is exactly the fixture NAW-FR-52 describes, so the
  * drawn image and all three placeholders are on screen the moment the tab opens
  * (NAW-FR-52, EDT-FR-85).
  */
-const draftBodies: Record<string, string> = {
+const taskBodies: Record<string, string> = {
   // DCR-FR-05: the prompt the seeded proposal's changes are anchored in, so a
   // review in the browser resolves them and draws them in the prose.
   //
@@ -3858,10 +3858,10 @@ The same table again, through a reference-style label: ![the sizing table][sizes
 A destination naming a file that is not there:
 ![a lost diagram](../assets/does-not-exist.png)
 
-An external address, which the draft does not own:
+An external address, which the task does not own:
 ![a picture on the web](https://example.invalid/sizes.png)
 
-A path leaving the draft: ![somewhere else](../../elsewhere/sizes.png)
+A path leaving the task: ![somewhere else](../../elsewhere/sizes.png)
 
 The author must still be able to type anywhere in this prompt while those
 placeholders are showing.
@@ -3871,14 +3871,14 @@ placeholders are showing.
 };
 
 /**
- * DRS-FR-11: what each draft's storage actually holds. A consistent draft holds
+ * DRS-FR-11: what each task's storage actually holds. A consistent task holds
  * exactly its one prompt; `d-3` holds two files and no prompt, which is what
  * makes it the inconsistent one.
  *
  * Kept as a list rather than collapsed to the record's `promptPath` because the
- * rename refusal (DRS-FR-26) and the drafts search both read it.
+ * rename refusal (DRS-FR-26) and the tasks search both read it.
  */
-const draftFiles: Record<string, string[]> = {
+const taskFiles: Record<string, string[]> = {
   "d-1": ["Worktree cleanup command.md"],
   "d-2": ["Comments export.md"],
   // DRS-FR-15: two Markdown files and no way to tell which is the prompt.
@@ -3895,34 +3895,34 @@ const draftFiles: Record<string, string[]> = {
   "d-13": ["Log rotation.md"],
   "d-18": ["Mirror selection.md"],
   "d-41": ["Empty bullets.md"],
-  // GPP-FR-XPUO / DRS-FR-XDWS: the seeded GitHub-shadow draft.
+  // GPP-FR-XPUO / DRS-FR-XDWS: the seeded GitHub-shadow task.
   "gh-1": ["Cache invalidation.md"],
   ...Object.fromEntries(DECOMPOSITION_ROWS.map((r) => [r.id, [`${r.name}.md`]])),
 };
 
-// ---- the draft's own version history (DHS-draft-history.md) --------------
+// ---- the task's own version history (DHS-task-history.md) --------------
 
 /**
- * DHS-FR-05 … DHS-FR-11: the settled versions of each draft's prompt, oldest
+ * DHS-FR-05 … DHS-FR-11: the settled versions of each task's prompt, oldest
  * first, and the text each one holds.
  *
  * The rail records **settled versions and nothing else** (NAW-FR-36): an
  * accepted proposal puts one here, the first of them settling the prompt it
  * superseded as `Original` beside it (DHS-FR-07). Author typing puts nothing
  * here — it is simply the live prompt — which is why
- * `save_draft_file_contents` below appends no entry and only moves the live
+ * `save_task_file_contents` below appends no entry and only moves the live
  * digest.
  *
  * `d-1` carries three versions so the rail's three standings (`Original`,
  * `Superseded`, `Latest accepted`) are all visible at once; `d-2` carries the
- * two a first acceptance leaves. `d-4` carries **none**, which is what a draft
+ * two a first acceptance leaves. `d-4` carries **none**, which is what a task
  * nobody has proposed anything to looks like — its live prompt is its
- * `Original`. `d-3` carries none either, being the inconsistent draft that does
+ * `Original`. `d-3` carries none either, being the inconsistent task that does
  * not open at all.
  */
 interface MockHistoryEntry {
   id: string;
-  draftId: string;
+  taskId: string;
   seq: number;
   path: string;
   createdAt: string;
@@ -3951,14 +3951,14 @@ function recordAcceptedVersion(
   prior: string,
   next: string,
 ): void {
-  const list = (draftHistories[row.draftId] ??= []);
+  const list = (taskHistories[row.taskId] ??= []);
   // DHS-FR-07: the first acceptance settles the prompt it supersedes as the
-  // `Original`, which is what a draft holds instead of a version recorded
+  // `Original`, which is what a task holds instead of a version recorded
   // before there was anything to record.
   if (list.length === 0) {
     const original: MockHistoryEntry = {
       id: `dh-${nextHistoryId++}`,
-      draftId: row.draftId,
+      taskId: row.taskId,
       seq: 1,
       path: row.path,
       createdAt: new Date().toISOString(),
@@ -3969,11 +3969,11 @@ function recordAcceptedVersion(
     };
     list.push(original);
     const { content: _prior, ...wire } = original;
-    fireBus("draft-history-changed", { draftId: row.draftId, entry: wire });
+    fireBus("task-history-changed", { taskId: row.taskId, entry: wire });
   }
   const entry: MockHistoryEntry = {
     id: `dh-${nextHistoryId++}`,
-    draftId: row.draftId,
+    taskId: row.taskId,
     seq: (list[list.length - 1]?.seq ?? 0) + 1,
     path: row.path,
     createdAt: new Date().toISOString(),
@@ -3988,16 +3988,16 @@ function recordAcceptedVersion(
     content: next,
   };
   list.push(entry);
-  delete liveDigests[row.draftId];
+  delete liveDigests[row.taskId];
   const { content: _content, ...wire } = entry;
-  fireBus("draft-history-changed", { draftId: row.draftId, entry: wire });
+  fireBus("task-history-changed", { taskId: row.taskId, entry: wire });
 }
 
-const draftHistories: Record<string, MockHistoryEntry[]> = {
+const taskHistories: Record<string, MockHistoryEntry[]> = {
   "d-1": [
     {
       id: "dh-1",
-      draftId: "d-1",
+      taskId: "d-1",
       seq: 1,
       path: "Worktree cleanup command.md",
       createdAt: "2026-07-26T10:00:00Z",
@@ -4008,7 +4008,7 @@ const draftHistories: Record<string, MockHistoryEntry[]> = {
     },
     {
       id: "dh-2",
-      draftId: "d-1",
+      taskId: "d-1",
       seq: 2,
       path: "Worktree cleanup command.md",
       createdAt: "2026-07-27T14:22:00Z",
@@ -4020,7 +4020,7 @@ const draftHistories: Record<string, MockHistoryEntry[]> = {
     },
     {
       id: "dh-3",
-      draftId: "d-1",
+      taskId: "d-1",
       seq: 3,
       path: "Worktree cleanup command.md",
       createdAt: "2026-07-28T09:41:00Z",
@@ -4033,7 +4033,7 @@ const draftHistories: Record<string, MockHistoryEntry[]> = {
   "d-2": [
     {
       id: "dh-4",
-      draftId: "d-2",
+      taskId: "d-2",
       seq: 1,
       path: "Comments export.md",
       createdAt: "2026-07-25T10:00:00Z",
@@ -4044,7 +4044,7 @@ const draftHistories: Record<string, MockHistoryEntry[]> = {
     },
     {
       id: "dh-5",
-      draftId: "d-2",
+      taskId: "d-2",
       seq: 2,
       path: "Comments export.md",
       createdAt: "2026-07-25T16:12:00Z",
@@ -4067,18 +4067,18 @@ let nextHistoryId = 6;
  * rail can say whether the author has typed since the newest version
  * (NAW-FR-37) without reading a snapshot.
  *
- * Tracked per draft and moved by every write the tab makes, so the modified
+ * Tracked per task and moved by every write the tab makes, so the modified
  * marker appears after typing and clears again when an acceptance lands — which
  * is the whole of what the marker is for.
  */
 const liveDigests: Record<string, { sha256: string; byteLen: number }> = {};
 let nextLiveDigest = 1;
 
-function liveOf(draftId: string) {
-  const record: any = draftRecords[draftId];
-  const entries = draftHistories[draftId] ?? [];
+function liveOf(taskId: string) {
+  const record: any = taskRecords[taskId];
+  const entries = taskHistories[taskId] ?? [];
   const newest = entries[entries.length - 1];
-  const moved = liveDigests[draftId];
+  const moved = liveDigests[taskId];
   return {
     path: String(record?.promptPath ?? newest?.path ?? ""),
     byteLen: moved?.byteLen ?? newest?.byteLen ?? 0,
@@ -4088,15 +4088,15 @@ function liveOf(draftId: string) {
   };
 }
 
-// Above every seeded draft id (the highest is `d-40`), so a created draft
+// Above every seeded task id (the highest is `d-40`), so a created task
 // never takes the id of a seeded one.
-let nextDraftId = 100;
+let nextTaskId = 100;
 
 /**
  * DRP-FR-14: the panel state the store hands back, mutated by every save so a
  * reload in the same session restores what was last left rather than the seed.
  */
-const draftsPanelState: {
+const tasksPanelState: {
   statusFilter: string;
   textFilter: string;
   expandedFolders: string[];
@@ -4575,7 +4575,7 @@ function availabilityOf(agent: MockAgent): string {
   return "ready";
 }
 
-/** AGR-FR-06: the refusals a create or update gives, with no provider in the draft. */
+/** AGR-FR-06: the refusals a create or update gives, with no provider in the task. */
 function checkAgentModel(modelId: string): void {
   const { resolution, catalog } = activeAiApiResolution();
   if (!catalog) {
@@ -4748,7 +4748,7 @@ function seededSurface(id: string): any {
     target:
       discussionId === "disc-flow-1"
         ? { kind: "artifact", artifactId: "flows/release.flow.md" }
-        : { kind: "draft", draftId: "d-1" },
+        : { kind: "draft", taskId: "d-1" },
     commentId: `${discussionId}-surf`,
     catalogId: "synthesis:a2ui/v1",
     messages: [{ version: "1.0", createSurface: { surfaceId: id, catalogId: "synthesis:a2ui/v1", dataModel: { choice: [], note: "" }, components: diagrams ? DIAGRAM_COMPONENTS : [
@@ -4890,9 +4890,9 @@ let imageNoticeTurns: any[] = harnessFlag("imageNotice")
         nickname: "arch",
         // CMT-FR-82: the notice sits with the agent's own contribution, so it
         // hangs off the conversation the contribution is in. The origin carries
-        // the draft as well as the thread, because that is what a surface
+        // the task as well as the thread, because that is what a surface
         // matches its own conversations on.
-        origin: { discussionId: "disc-1", target: { kind: "draft", draftId: "d-1" }, fragmentTarget: null },
+        origin: { discussionId: "disc-1", target: { kind: "draft", taskId: "d-1" }, fragmentTarget: null },
         triggerCommentId: "disc-1-c1",
         state: "succeeded",
         failure: null,
@@ -4930,7 +4930,7 @@ let imageNoticeTurns: any[] = harnessFlag("imageNotice")
  */
 (globalThis as Record<string, unknown>).__mockTurnOmitsImages = (
   threadId: string,
-  target: Record<string, unknown> = { kind: "draft", draftId: "d-1" },
+  target: Record<string, unknown> = { kind: "draft", taskId: "d-1" },
 ): any => {
   const turn = {
     id: `turn-images-${Math.random().toString(36).slice(2, 8)}`,
@@ -5455,8 +5455,8 @@ let openProjectPath = "/Users/demo/dev/acme";
 (globalThis as Record<string, unknown>).__workspaceStates = workspaceStates;
 // CHG-FR-07: the Changes panel state the harness project holds.
 let changesPanelState: Record<string, unknown> = { mode: "uncommitted" };
-// PSS-FR-21: the project-public store, including the optional draft template.
-// `draftTemplate: null` is the UNSET state, which is what `create_draft` reads
+// PSS-FR-21: the project-public store, including the optional task template.
+// `draftTemplate: null` is the UNSET state, which is what `create_task` reads
 // as "create the prompt empty" (DRS-FR-06 / DRS-FR-39).
 // PSS-FR-JRWC / PSS-FR-TQMV: the graduation concurrency limit and the
 // execution time limit, which the Graduation settings section reads and writes.
@@ -5592,7 +5592,7 @@ const searchHits = [
  * `g-1` is working with a two-path manifest, `g-2` is an **in-place** run
  * waiting behind it (so GRU-FR-06's bordered warning renders), `g-3` holds a
  * validated change set to review, and `g-4` is approved and waiting
- * on a publication choice. One draft — `d-4` — is deliberately left
+ * on a publication choice. One task — `d-4` — is deliberately left
  * out of the queue, so the New Artifact tab's **Graduate** action is reachable
  * on it (NAW-FR-17).
  *
@@ -5691,14 +5691,14 @@ const graduationRuns: any[] = [
   {
     id: "g-1",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-1",
+    taskId: "d-1",
     mode: "git",
     state: "running",
     // GRD-FR-69: the one queue this run is assigned to now.
     queue: "graduation",
     input: {
-      draftId: "d-1",
-      draftName: "Worktree cleanup command",
+      taskId: "d-1",
+      taskName: "Worktree cleanup command",
       prompt: "A command that removes worktrees whose branch is gone.",
       promptChecksum: "sha-p1",
       capturedAt: "2026-08-14T09:00:00Z",
@@ -5737,7 +5737,7 @@ const graduationRuns: any[] = [
   {
     id: "g-2",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-3",
+    taskId: "d-3",
     mode: "in_place",
     state: "queued",
     // GSD-FR-WQPD: the run that makes `docs-refresh` occupied while no run
@@ -5747,8 +5747,8 @@ const graduationRuns: any[] = [
     // GRD-FR-69: the one queue this run is assigned to now.
     queue: "graduation",
     input: {
-      draftId: "d-3",
-      draftName: "Registry migration sketch",
+      taskId: "d-3",
+      taskName: "Registry migration sketch",
       prompt: "How the registry moves off the flat file.",
       promptChecksum: "sha-p3",
       capturedAt: "2026-08-14T09:05:00Z",
@@ -5767,14 +5767,14 @@ const graduationRuns: any[] = [
   {
     id: "g-3",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-2",
+    taskId: "d-2",
     mode: "git",
     state: "awaiting_review",
     // GRD-FR-69: the one queue this run is assigned to now.
     queue: "graduation",
     input: {
-      draftId: "d-2",
-      draftName: "Comments export",
+      taskId: "d-2",
+      taskName: "Comments export",
       prompt: "Exporting a comment thread as Markdown.",
       promptChecksum: "sha-p2",
       capturedAt: "2026-08-13T16:00:00Z",
@@ -5828,14 +5828,14 @@ const graduationRuns: any[] = [
   {
     id: "g-4",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-5",
+    taskId: "d-5",
     mode: "git",
     state: "awaiting_publication_choice",
     // GRD-FR-69: the one queue this run is assigned to now.
     queue: "graduation",
     input: {
-      draftId: "d-5",
-      draftName: "Search ranking rules",
+      taskId: "d-5",
+      taskName: "Search ranking rules",
       prompt: "How search results are ranked and grouped.",
       promptChecksum: "sha-p5",
       capturedAt: "2026-08-12T11:00:00Z",
@@ -5863,9 +5863,9 @@ const graduationRuns: any[] = [
     updatedAt: "2026-08-12T11:30:00Z",
   },
   /**
-   *: the run that graduated `d-6`, whose draft status is `graduated`.
-   * A terminal run is what `get_draft_graduation` must answer with for the
-   * draft's tab to carry the hand-off affordance at all, and the record is kept
+   *: the run that graduated `d-6`, whose task status is `graduated`.
+   * A terminal run is what `get_task_graduation` must answer with for the
+   * task's tab to carry the hand-off affordance at all, and the record is kept
    * for the project's life however long ago the run finished.
    *
    * The prompt is long on purpose: NAW-FR-47 makes the surface scroll the text
@@ -5875,11 +5875,11 @@ const graduationRuns: any[] = [
   {
     id: "g-5",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-6",
+    taskId: "d-6",
     mode: "git",
     input: {
-      draftId: "d-6",
-      draftName: "Notification address rules",
+      taskId: "d-6",
+      taskName: "Notification address rules",
       prompt: "Which address a notification is sent to, and when.",
       promptChecksum: "sha-p6",
       capturedAt: "2026-08-09T10:00:00Z",
@@ -5973,14 +5973,14 @@ const graduationRuns: any[] = [
   {
     id: "g-6",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-7",
+    taskId: "d-7",
     mode: "git",
     state: "awaiting_user_decision",
     // GRD-FR-69: the one queue this run is assigned to now.
     queue: "graduation",
     input: {
-      draftId: "d-7",
-      draftName: "Stale branch pruning",
+      taskId: "d-7",
+      taskName: "Stale branch pruning",
       prompt: "A command that prunes branches whose upstream is gone.",
       promptChecksum: "sha-p7",
       capturedAt: "2026-08-15T09:00:00Z",
@@ -6071,13 +6071,13 @@ const graduationRuns: any[] = [
   {
     id: "g-7",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-8",
+    taskId: "d-8",
     mode: "git",
     state: "implementing",
     queue: "implementation",
     input: {
-      draftId: "d-8",
-      draftName: "Panel row virtualization",
+      taskId: "d-8",
+      taskName: "Panel row virtualization",
       prompt: "Only the rows in view are rendered, and the rail keeps its place.",
       promptChecksum: "sha-p8",
       capturedAt: "2026-08-17T10:00:00Z",
@@ -6109,7 +6109,7 @@ const graduationRuns: any[] = [
       baseline: { kind: "git_revision", revision: SPECIFICATION_REVISION },
       entries: [
         implementationEntry("src/components/VirtualRows.tsx", "created"),
-        implementationEntry("src/components/DraftsPanel.tsx", "updated"),
+        implementationEntry("src/components/TasksPanel.tsx", "updated"),
         implementationEntry("src/state/rowWindow.ts", "created"),
         implementationEntry("src/styles/panels.css", "updated"),
       ],
@@ -6143,7 +6143,7 @@ const graduationRuns: any[] = [
               severity: "major",
               description:
                 "The rail's selected row is not kept in view when the window moves, which PRV-FR-09 requires.",
-              affectedFiles: ["src/components/DraftsPanel.tsx"],
+              affectedFiles: ["src/components/TasksPanel.tsx"],
               correction:
                 "Scroll the selected row into view whenever the window changes, and cover it with a test.",
             },
@@ -6188,7 +6188,7 @@ const graduationRuns: any[] = [
               severity: "minor",
               description:
                 "The selected row is scrolled into view with the default alignment, so a selection just below the window jumps it to the top rather than bringing the row to the nearest edge.",
-              affectedFiles: ["src/components/DraftsPanel.tsx"],
+              affectedFiles: ["src/components/TasksPanel.tsx"],
               correction:
                 "Scroll the selected row to the nearest edge rather than to the top.",
             },
@@ -6215,13 +6215,13 @@ const graduationRuns: any[] = [
   {
     id: "g-8",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-9",
+    taskId: "d-9",
     mode: "git",
     state: "implementation_blocked",
     queue: "implementation",
     input: {
-      draftId: "d-9",
-      draftName: "Token rotation",
+      taskId: "d-9",
+      taskName: "Token rotation",
       prompt: "A stored token is rotated before it expires, and never twice at once.",
       promptChecksum: "sha-p9",
       capturedAt: "2026-08-18T09:00:00Z",
@@ -6300,13 +6300,13 @@ const graduationRuns: any[] = [
   {
     id: "g-12",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-13",
+    taskId: "d-13",
     mode: "git",
     state: "implementation_blocked",
     queue: "implementation",
     input: {
-      draftId: "d-13",
-      draftName: "Log rotation",
+      taskId: "d-13",
+      taskName: "Log rotation",
       prompt:
         "A log file is rotated once it passes its size, and the oldest is dropped.",
       promptChecksum: "sha-p13",
@@ -6394,13 +6394,13 @@ const graduationRuns: any[] = [
   {
     id: "g-9",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-10",
+    taskId: "d-10",
     mode: "git",
     state: "awaiting_implementation_publication_choice",
     queue: "implementation",
     input: {
-      draftId: "d-10",
-      draftName: "Diff gutter marks",
+      taskId: "d-10",
+      taskName: "Diff gutter marks",
       prompt: "The gutter marks which lines changed, and says so in words too.",
       promptChecksum: "sha-p10",
       capturedAt: "2026-08-19T14:00:00Z",
@@ -6518,13 +6518,13 @@ const graduationRuns: any[] = [
   {
     id: "g-11",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-12",
+    taskId: "d-12",
     mode: "git",
     state: "awaiting_implementation_publication_choice",
     queue: "implementation",
     input: {
-      draftId: "d-12",
-      draftName: "Attachment thumbnails",
+      taskId: "d-12",
+      taskName: "Attachment thumbnails",
       prompt:
         "A comment attachment shows a thumbnail, and the thumbnail is built once and kept.",
       promptChecksum: "sha-p12",
@@ -6717,13 +6717,13 @@ const graduationRuns: any[] = [
   {
     id: "g-13",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-14",
+    taskId: "d-14",
     mode: "git",
     state: "awaiting_implementation_publication_choice",
     queue: "implementation",
     input: {
-      draftId: "d-14",
-      draftName: "Search result grouping",
+      taskId: "d-14",
+      taskName: "Search result grouping",
       prompt:
         "Search results group by the file they came from, and a group says how many it holds.",
       promptChecksum: "sha-p14",
@@ -6844,14 +6844,14 @@ const graduationRuns: any[] = [
   {
     id: "g-10",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-11",
+    taskId: "d-11",
     mode: "git",
     state: "implemented",
     // GRD-FR-69: a terminal run holds neither queue.
     queue: null,
     input: {
-      draftId: "d-11",
-      draftName: "Session restore",
+      taskId: "d-11",
+      taskName: "Session restore",
       prompt: "The tabs that were open come back with the window.",
       promptChecksum: "sha-p11",
       capturedAt: "2026-08-20T08:00:00Z",
@@ -6934,13 +6934,13 @@ const graduationRuns: any[] = [
   {
     id: "g-14",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-15",
+    taskId: "d-15",
     mode: "git",
     state: "implementing",
     queue: "implementation",
     input: {
-      draftId: "d-15",
-      draftName: "Session log capture",
+      taskId: "d-15",
+      taskName: "Session log capture",
       prompt: "Each session writes its own log, and the oldest are dropped.",
       promptChecksum: "sha-p15",
       capturedAt: "2026-08-25T09:00:00Z",
@@ -7001,13 +7001,13 @@ const graduationRuns: any[] = [
   {
     id: "g-16",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-17",
+    taskId: "d-17",
     mode: "git",
     state: "implementing",
     queue: "implementation",
     input: {
-      draftId: "d-17",
-      draftName: "Coverage report bundling",
+      taskId: "d-17",
+      taskName: "Coverage report bundling",
       prompt: "The coverage report is bundled with the build it came from.",
       promptChecksum: "sha-p17",
       capturedAt: "2026-08-26T09:00:00Z",
@@ -7070,13 +7070,13 @@ const graduationRuns: any[] = [
   {
     id: "g-15",
     projectKey: "/Users/demo/dev/acme",
-    draftId: "d-16",
+    taskId: "d-16",
     mode: "git",
     state: "implementation_blocked",
     queue: "implementation",
     input: {
-      draftId: "d-16",
-      draftName: "Reviewer transcript parsing",
+      taskId: "d-16",
+      taskName: "Reviewer transcript parsing",
       prompt: "The reviewer's answer is read back as a verdict and its findings.",
       promptChecksum: "sha-p16",
       capturedAt: "2026-08-25T12:00:00Z",
@@ -7581,7 +7581,7 @@ function makeStreamRun(over: any) {
   };
 }
 
-// GRD-FR-LKGC / GRU-FR-LTWN: a completed propose run, and the graduated draft
+// GRD-FR-LKGC / GRU-FR-LTWN: a completed propose run, and the graduated task
 // it was made from (DRP-FR-YGOU, NAW-FR-XDDQ). See mock-openspec.ts.
 graduationRuns.push(makeStreamRun(OPENSPEC_DEMO_RUN_FIELDS));
 // OCR-FR-VHQW / OCW-FR-JHAB: a completed rework run and a working apply run of
@@ -7613,19 +7613,19 @@ graduationRuns.push(...assistedWorkSeeds(makeStreamRun));
   graduationChanged(run, { keepObservability: true });
   return true;
 };
-(drafts as any[]).push({ ...OPENSPEC_DEMO_DRAFT });
-draftRecords[OPENSPEC_DEMO_DRAFT_ID] = { ...OPENSPEC_DEMO_RECORD };
-draftFiles[OPENSPEC_DEMO_DRAFT_ID] = [String(OPENSPEC_DEMO_RECORD.promptPath)];
+(tasks as any[]).push({ ...OPENSPEC_DEMO_TASK });
+taskRecords[OPENSPEC_DEMO_TASK_ID] = { ...OPENSPEC_DEMO_RECORD };
+taskFiles[OPENSPEC_DEMO_TASK_ID] = [String(OPENSPEC_DEMO_RECORD.promptPath)];
 
 graduationRuns.push(
   // GRT-FR-CTNO: the one state Restart is offered for.
   makeStreamRun({
     id: "g-20",
-    draftId: "d-6",
+    taskId: "d-6",
     state: "discarded",
     input: {
-      draftId: "d-6",
-      draftName: "Scroll position on reopen",
+      taskId: "d-6",
+      taskName: "Scroll position on reopen",
       prompt: "Keep the editor's scroll position when a tab is reopened.",
       promptChecksum: "sha-p20",
       capturedAt: "2026-09-05T09:00:00Z",
@@ -7635,7 +7635,7 @@ graduationRuns.push(
   // not stopped by it, so it is working rather than blocked.
   makeStreamRun({
     id: "g-21",
-    draftId: "d-7",
+    taskId: "d-7",
     state: "working",
     standingWork: "commit_and_push",
     standingWorkOutcome: {
@@ -7723,8 +7723,8 @@ graduationRuns.push(
       },
     ],
     input: {
-      draftId: "d-7",
-      draftName: "Gutter marks for review",
+      taskId: "d-7",
+      taskName: "Gutter marks for review",
       prompt: "Mark reviewed hunks in the diff gutter.",
       promptChecksum: "sha-p21",
       capturedAt: "2026-09-05T10:00:00Z",
@@ -7734,12 +7734,12 @@ graduationRuns.push(
   // it offers Revert beside Continue and Discard run.
   makeStreamRun({
     id: "g-22",
-    draftId: "d-8",
+    taskId: "d-8",
     state: "interrupted",
     commits: ["c41e7a2", "9d03b6f"],
     input: {
-      draftId: "d-8",
-      draftName: "Row virtualization rework",
+      taskId: "d-8",
+      taskName: "Row virtualization rework",
       prompt: "Virtualize the rows of long panels.",
       promptChecksum: "sha-p22",
       capturedAt: "2026-09-05T11:00:00Z",
@@ -7749,12 +7749,12 @@ graduationRuns.push(
   // Revert beside Restart.
   makeStreamRun({
     id: "g-23",
-    draftId: "d-9",
+    taskId: "d-9",
     state: "discarded",
     commits: ["e28f5c1"],
     input: {
-      draftId: "d-9",
-      draftName: "Token rotation rework",
+      taskId: "d-9",
+      taskName: "Token rotation rework",
       prompt: "Rotate provider tokens before they expire.",
       promptChecksum: "sha-p23",
       capturedAt: "2026-09-05T12:00:00Z",
@@ -7791,11 +7791,11 @@ const LONG_ACCOUNT_FINDINGS = Array.from({ length: 8 }, (_, i) => ({
 graduationRuns.push(
   makeStreamRun({
     id: "g-24",
-    draftId: "d-24",
+    taskId: "d-24",
     state: "working",
     input: {
-      draftId: "d-24",
-      draftName: "Large change set",
+      taskId: "d-24",
+      taskName: "Large change set",
       prompt: "Rework every panel to one tree row.",
       promptChecksum: "sha-p24",
       capturedAt: "2026-09-05T13:00:00Z",
@@ -7850,7 +7850,7 @@ graduationRuns.push(
 graduationRuns.push(
   makeStreamRun({
     id: "g-25",
-    draftId: "d-25",
+    taskId: "d-25",
     state: "interrupted",
     interruption: {
       reason: "execution_timeout",
@@ -7858,8 +7858,8 @@ graduationRuns.push(
       detail: "The agent turn ran for 120 minutes and was stopped.",
     },
     input: {
-      draftId: "d-25",
-      draftName: "Slow migration turn",
+      taskId: "d-25",
+      taskName: "Slow migration turn",
       prompt: "Migrate every settings row to the new store.",
       promptChecksum: "sha-p25",
       capturedAt: "2026-09-05T14:00:00Z",
@@ -7867,7 +7867,7 @@ graduationRuns.push(
   }),
   makeStreamRun({
     id: "g-26",
-    draftId: "d-26",
+    taskId: "d-26",
     state: "interrupted",
     interruption: {
       reason: "agent_exited",
@@ -7875,8 +7875,8 @@ graduationRuns.push(
       detail: "The agent process exited with status 1.",
     },
     input: {
-      draftId: "d-26",
-      draftName: "Agent crash turn",
+      taskId: "d-26",
+      taskName: "Agent crash turn",
       prompt: "Rename the stream fields.",
       promptChecksum: "sha-p26",
       capturedAt: "2026-09-05T15:00:00Z",
@@ -7886,7 +7886,7 @@ graduationRuns.push(
   // offers Continue and routes to the Total time per run slider.
   makeStreamRun({
     id: "g-27",
-    draftId: "d-27",
+    taskId: "d-27",
     state: "awaiting_author",
     turnTimeUsedMs: 18_000_000,
     rest: {
@@ -7896,8 +7896,8 @@ graduationRuns.push(
       usedMs: 18_000_000,
     },
     input: {
-      draftId: "d-27",
-      draftName: "Long refactor run",
+      taskId: "d-27",
+      taskName: "Long refactor run",
       prompt: "Split the settings store into modules.",
       promptChecksum: "sha-p27",
       capturedAt: "2026-09-05T16:00:00Z",
@@ -7908,7 +7908,7 @@ graduationRuns.push(
   // the list must wrap in a narrow region. It offers Continue and Discard run.
   makeStreamRun({
     id: "g-29",
-    draftId: "d-29",
+    taskId: "d-29",
     state: "awaiting_author",
     rest: {
       reason: "checks_not_passed",
@@ -7926,8 +7926,8 @@ graduationRuns.push(
       ],
     },
     input: {
-      draftId: "d-29",
-      draftName: "Checks did not pass",
+      taskId: "d-29",
+      taskName: "Checks did not pass",
       prompt: "Move the settings parser into its own module.",
       promptChecksum: "sha-p29",
       capturedAt: "2026-09-05T16:30:00Z",
@@ -7939,11 +7939,11 @@ graduationRuns.push(
   // has no options, so the text field stands alone.
   makeStreamRun({
     id: "g-28",
-    draftId: "d-28",
+    taskId: "d-28",
     state: "awaiting_author",
     input: {
-      draftId: "d-28",
-      draftName: "Branch pruning rule",
+      taskId: "d-28",
+      taskName: "Branch pruning rule",
       prompt: "A command that prunes branches whose upstream is gone.",
       promptChecksum: "sha-p28",
       capturedAt: "2026-09-05T17:00:00Z",
@@ -8009,7 +8009,7 @@ graduationRuns.push(
 /**
  * GRD-FR-MRNQ / GRD-FR-VCTH: the merge runs the harness queue holds.
  *
- * A merge run carries `merge` data, has no draft, and is titled `Merge <stream>`.
+ * A merge run carries `merge` data, has no task, and is titled `Merge <stream>`.
  * `g-30` is reconciling in `spec-split`, so that stream is busy; `g-31` rests
  * `awaiting_author` in `bounds-work` with two questions, so the escalation of a
  * merge run (GEA-FR-MRDK, GEA-FR-WQZH) is reachable; `g-32` is a merge that
@@ -8054,8 +8054,8 @@ function makeMergeRunSeed(over: any) {
     standingWork: "keep",
     baseCommit: "d".repeat(40),
     input: {
-      draftId: "",
-      draftName: "",
+      taskId: "",
+      taskName: "",
       prompt: "Merge the work stream into its base branch.",
       promptChecksum: "sha-merge",
       capturedAt: "2026-09-06T09:00:00Z",
@@ -8219,7 +8219,7 @@ graduationRuns.push(
 );
 
 /**
- * GRD-FR-KAKU: a PR summary run. It has no draft and no stream, and its title
+ * GRD-FR-KAKU: a PR summary run. It has no task and no stream, and its title
  * is `prSummary.name`.
  */
 function makePrSummarySeed(id: string, state: string, head: string, base: string, mode: string) {
@@ -8232,8 +8232,8 @@ function makePrSummarySeed(id: string, state: string, head: string, base: string
     state,
     workTurns: state === "queued" ? 0 : 1,
     input: {
-      draftId: "",
-      draftName: "",
+      taskId: "",
+      taskName: "",
       prompt: "",
       promptChecksum: "",
       capturedAt: "2026-09-06T09:00:00Z",
@@ -8416,7 +8416,7 @@ was left on.
 
 ### What an export never holds
 
-An export holds no draft, no proposal, and no comment its author withdrew: what
+An export holds no task, no proposal, and no comment its author withdrew: what
 it writes is the thread as it stands, and a reader of the file is reading what a
 reader of the thread reads.
 `;
@@ -8431,7 +8431,7 @@ const GRADUATION_TERMINAL = [
 ];
 
 /**
- * DRS-FR-18 / GRD-FR-LGDV: what a draft's own surface reads, from the queue.
+ * DRS-FR-18 / GRD-FR-LGDV: what a task's own surface reads, from the queue.
  *
  * `graduated` is carried beside the state because the five terminal states are
  * reached from either side of the specification publication boundary, so a
@@ -8440,8 +8440,8 @@ const GRADUATION_TERMINAL = [
  * exactly when a specification publication was recorded, or the in-place
  * acceptance that stands for one moved the run into the implementation part.
  */
-function draftGraduation(draftId: string): any {
-  const run = graduationRuns.find((r) => r.draftId === draftId);
+function taskGraduation(taskId: string): any {
+  const run = graduationRuns.find((r) => r.taskId === taskId);
   if (!run) return null;
   return {
     runId: run.id,
@@ -8552,13 +8552,13 @@ function graduationActivityIndex(runId: string) {
 graduationRuns.push(
   makeStreamRun({
     id: "g-40",
-    draftId: "d-40",
+    taskId: "d-40",
     state: "working",
     workTurns: 2,
     reviewTurns: 1,
     input: {
-      draftId: "d-40",
-      draftName: "Keep scroll position",
+      taskId: "d-40",
+      taskName: "Keep scroll position",
       prompt: "Keep the editor's scroll position when a tab is reopened.",
       promptChecksum: "sha-p40",
       capturedAt: "2026-09-06T09:00:00Z",
@@ -8641,12 +8641,12 @@ graduationRuns.push(
 graduationRuns.push(
   makeStreamRun({
     id: "g-41",
-    draftId: "d-13",
+    taskId: "d-13",
     state: "queued",
     workTurns: 0,
     input: {
-      draftId: "d-13",
-      draftName: "Rotate logs by size",
+      taskId: "d-13",
+      taskName: "Rotate logs by size",
       prompt: "Rotate the app log by size.",
       promptChecksum: "sha-p41",
       capturedAt: "2026-09-06T09:10:00Z",
@@ -9073,11 +9073,11 @@ const invokeLog: Array<{ cmd: string; args: Record<string, any> }> = [];
 /* --- GitHub publication (GHP-github-publication.md, surfaced by
    `NAW-new-artifact.md` NAW-FR-CBUJ … NAW-FR-HZSW) -------------------------
 
-   The New Artifact tab reads ONE view per draft — the record that stands, the
+   The New Artifact tab reads ONE view per task — the record that stands, the
    attempt that stands, and whether the action is offered — and the publication
    tag states whichever condition holds. The four conditions are seeded on
-   different drafts so each is reachable without a mutation, and any of them can
-   be forced onto whichever draft is open:
+   different tasks so each is reachable without a mutation, and any of them can
+   be forced onto whichever task is open:
 
      ?publication=published|publishing|choice|none
      ?publicationRetryFails — the retry answers a typed error, which is what
@@ -9121,7 +9121,7 @@ const publicationRecord = (
   issueNumber,
   issueUrl: `https://github.com/acme/acme-app/issues/${issueNumber}`,
   publishedAt,
-  marker: `synthesis-draft:${issueNumber}`,
+  marker: `synthesis-task:${issueNumber}`,
 });
 
 const publicationAttempt = (
@@ -9138,7 +9138,7 @@ const publicationAttempt = (
 });
 
 /**
- * GHP-FR-JAWD / GHP-FR-RUYT: what each seeded draft's publication stands at.
+ * GHP-FR-JAWD / GHP-FR-RUYT: what each seeded task's publication stands at.
  * `d-1` is published, `d-4` holds an attempt in flight, and `d-7` holds one
  * waiting on a recovery choice — so the tag's three unforced conditions are all
  * on screen somewhere in the seeded project.
@@ -9161,11 +9161,11 @@ const publications: Record<string, MockPublicationState> = {
 };
 
 /**
- * The state a draft starts at, which a `?publication=` flag overrides for every
- * draft. Applied ONCE per draft: the store is mutable, so a flag that rebuilt
+ * The state a task starts at, which a `?publication=` flag overrides for every
+ * task. Applied ONCE per task: the store is mutable, so a flag that rebuilt
  * it on every read would throw away the attempt a publish had just written.
  */
-const publicationSeed = (draftId: string): MockPublicationState => {
+const publicationSeed = (taskId: string): MockPublicationState => {
   switch (harnessValue("publication")) {
     case "published":
       return {
@@ -9185,29 +9185,29 @@ const publicationSeed = (draftId: string): MockPublicationState => {
       return { current: null, history: [], attempt: null };
     default:
       return (
-        publications[draftId] ?? { current: null, history: [], attempt: null }
+        publications[taskId] ?? { current: null, history: [], attempt: null }
       );
   }
 };
 
 const publicationSeeded = new Set<string>();
 
-const publicationState = (draftId: string): MockPublicationState => {
-  if (!publicationSeeded.has(draftId)) {
-    publicationSeeded.add(draftId);
-    publications[draftId] = publicationSeed(draftId);
+const publicationState = (taskId: string): MockPublicationState => {
+  if (!publicationSeeded.has(taskId)) {
+    publicationSeeded.add(taskId);
+    publications[taskId] = publicationSeed(taskId);
   }
-  return publications[draftId];
+  return publications[taskId];
 };
 
 /**
  * GHP-FR-CWTG: whether the action is offered, and the exact reason where it is
- * not. An archived draft is the one refusal the seeded project reaches; the
- * graduation lock is the tab's own, read from `get_draft_graduation`.
+ * not. An archived task is the one refusal the seeded project reaches; the
+ * graduation lock is the tab's own, read from `get_task_graduation`.
  */
-function publicationView(draftId: string): any {
-  const state = publicationState(draftId);
-  const row: any = (drafts as any[]).find((d) => d.id === draftId);
+function publicationView(taskId: string): any {
+  const state = publicationState(taskId);
+  const row: any = (tasks as any[]).find((d) => d.id === taskId);
   const archived = row?.status === "archived";
   return {
     current: state.current,
@@ -9216,7 +9216,7 @@ function publicationView(draftId: string): any {
     eligibility: archived
       ? {
           publishable: false,
-          reasonCode: "draft_archived",
+          reasonCode: "task_archived",
           reason: "Restore this change before you publish it.",
           localAssets: [],
         }
@@ -9268,12 +9268,12 @@ const publicationRemotes = {
 };
 
 /** NAW-FR-TSQE: the tab follows this event rather than polling. */
-function publicationChanged(draftId: string): void {
+function publicationChanged(taskId: string): void {
   queueMicrotask(() => {
     const fire = (globalThis as Record<string, unknown>).__fireBusEvent as
       | ((name: string, payload?: unknown) => void)
       | undefined;
-    fire?.("draft-publication-changed", { draftId });
+    fire?.("task-publication-changed", { taskId });
   });
 }
 
@@ -9291,8 +9291,8 @@ const PUBLICATION_RECOVERY_ISSUE = 431;
  * created — which is what an ordinary publication and a `publish_new` recovery
  * both do; given, the found issue is updated and keeps its number.
  */
-function publicationSettle(draftId: string, issueNumber?: number): any {
-  const state = publicationState(draftId);
+function publicationSettle(taskId: string, issueNumber?: number): any {
+  const state = publicationState(taskId);
   const record = publicationRecord(
     issueNumber ?? 500 + Math.floor(Math.random() * 400),
     new Date().toISOString(),
@@ -9301,7 +9301,7 @@ function publicationSettle(draftId: string, issueNumber?: number): any {
   state.current = record;
   state.history = [record, ...state.history];
   state.attempt = null;
-  publicationChanged(draftId);
+  publicationChanged(taskId);
   return { kind: "published", record };
 }
 
@@ -9508,8 +9508,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   // GPP-github-polling.md: the polling commands live in their own module.
   const polled = githubPollingInvoke(cmd, a, (id, name, issue) => {
     const at = new Date().toISOString();
-    (drafts as any[]).push({ id, name, status: "github_shadow", folder: "", githubIssue: issue, updatedAt: at });
-    draftRecords[id] = {
+    (tasks as any[]).push({ id, name, status: "github_shadow", folder: "", githubIssue: issue, updatedAt: at });
+    taskRecords[id] = {
       id,
       name,
       promptPath: `${name}.md`,
@@ -9518,12 +9518,12 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       createdAt: at,
       updatedAt: at,
     };
-    draftFiles[id] = [`${name}.md`];
+    taskFiles[id] = [`${name}.md`];
     queueMicrotask(() => {
       const fire = (globalThis as Record<string, unknown>).__fireBusEvent as
         | ((name: string, payload?: unknown) => void)
         | undefined;
-      fire?.("drafts-changed", {});
+      fire?.("tasks-changed", {});
     });
   });
   if (polled !== NOT_HANDLED) return polled;
@@ -9592,17 +9592,17 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   // POD-proof-of-delivery.md: the proof commands of the seeded Factory runs.
   // RNF-run-notes-and-follow-ups.md: the agent note and follow-up commands.
   const factoryRun = factoryRunInvoke(cmd, a, graduationRuns, {
-    createDraft: (name, prompt) => {
-      const id = `d-fu-${nextDraftId++}`;
+    createTask: (name, prompt) => {
+      const id = `d-fu-${nextTaskId++}`;
       const at = new Date().toISOString();
       const file = primaryFileName(name);
       const record = { id, name, promptPath: file, status: "active", createdAt: at, updatedAt: at };
-      draftRecords[id] = record;
-      draftFiles[id] = [file];
-      draftBodies[file] = prompt;
-      draftHistories[id] = [];
-      drafts.unshift({ id, name, status: "active", folder: "", updatedAt: at } as any);
-      fireBus("drafts-changed", { draftId: id });
+      taskRecords[id] = record;
+      taskFiles[id] = [file];
+      taskBodies[file] = prompt;
+      taskHistories[id] = [];
+      tasks.unshift({ id, name, status: "active", folder: "", updatedAt: at } as any);
+      fireBus("tasks-changed", { taskId: id });
       return record;
     },
     changed: (run) => graduationChanged(run, { keepObservability: true }),
@@ -9612,22 +9612,22 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   // its overlaps, and the per-machine layout of each scope.
   const flowPlan = flowPlanInvoke(cmd, a);
   if (flowPlan !== NOT_HANDLED) return flowPlan;
-  // DCP "New-draft proposals": the decomposition commands.
+  // DCP "New-task proposals": the decomposition commands.
   const decomposition = decompositionInvoke(cmd, a, {
-    createDraft: (name, sequence) => {
-      const id = `d-np-${nextDraftId++}`;
+    createTask: (name, sequence) => {
+      const id = `d-np-${nextTaskId++}`;
       const at = new Date().toISOString();
       const record = { id, name, promptPath: `${name}.md`, status: "active", sequence, createdAt: at, updatedAt: at };
-      draftRecords[id] = record;
-      draftFiles[id] = [`${name}.md`];
-      draftHistories[id] = [];
-      drafts.unshift({ id, name, status: "active", folder: "backend", updatedAt: at, sequence } as any);
+      taskRecords[id] = record;
+      taskFiles[id] = [`${name}.md`];
+      taskHistories[id] = [];
+      tasks.unshift({ id, name, status: "active", folder: "backend", updatedAt: at, sequence } as any);
       return record;
     },
-    supersede: (draftId, marker) => {
-      const record: any = draftRecords[draftId];
+    supersede: (taskId, marker) => {
+      const record: any = taskRecords[taskId];
       record.superseded = marker;
-      const row: any = drafts.find((d: any) => d.id === draftId);
+      const row: any = tasks.find((d: any) => d.id === taskId);
       if (row) row.superseded = marker;
       return record;
     },
@@ -9649,8 +9649,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     // code branch still tracks old copies, so that the top chrome shows them.
     case "get_synthesis_status":
       return mockSynthesisStatus();
-    case "share_drafts":
-      draftsShared = true;
+    case "share_tasks":
+      tasksShared = true;
       return mockSynthesisStatus();
     case "remove_old_synthesis_copies":
       oldCopiesBranch = "remove-old-synthesis-copies";
@@ -9836,7 +9836,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     // PSS-FR-17: a whole-store write that carries every section the payload
     // does not name through unchanged — which is what lets the status bar
     // persist a convention without disturbing a configured template, and the
-    // Draft template section persist a template without disturbing the
+    // Task template section persist a template without disturbing the
     // convention. PSS-FR-21: an empty template CLEARS the key rather than
     // storing `""`, so unset and configured stay distinct.
     case "save_project_config": {
@@ -10211,10 +10211,10 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      * prompt and puts NO row in the History rail. It does move the live digest,
      * which is what makes the live row report "Modified since …" (NAW-FR-37).
      */
-    case "save_draft_file_contents": {
+    case "save_task_file_contents": {
       const id = String(a.id ?? "d-1");
       const body = String(a.body ?? "");
-      draftBodies[String(a.path ?? "")] = body;
+      taskBodies[String(a.path ?? "")] = body;
       liveDigests[id] = {
         sha256: `sha-live-${nextLiveDigest++}`,
         byteLen: body.length,
@@ -10258,17 +10258,17 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           modifiedAt: "2026-05-14T16:41:00.000Z",
         },
       ]);
-    // DSH-FR-11: the project's `active` drafts, ordered by prompt-file
-    // activity. Served from the seeded drafts so activating a row opens the
-    // draft that actually exists here (DSH-FR-12).
-    case "list_active_drafts":
+    // DSH-FR-11: the project's `active` tasks, ordered by prompt-file
+    // activity. Served from the seeded tasks so activating a row opens the
+    // task that actually exists here (DSH-FR-12).
+    case "list_active_tasks":
       return dashboardAnswer(
-        "active_drafts",
-        (drafts as any[])
+        "active_tasks",
+        (tasks as any[])
           .filter((d) => d.status === "active")
           .slice(0, 5)
           .map((d, i) => ({
-            draftId: d.id,
+            taskId: d.id,
             name: d.name,
             status: "active",
             activityAt: `2026-05-15T1${9 - i}:00:00.000Z`,
@@ -10280,8 +10280,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return dashboardAnswer("agent_activity", [
         {
           runId: "run-7e3",
-          draftId: (drafts as any[])[0]?.id ?? "d1",
-          draftName: (drafts as any[])[0]?.name ?? "checkout-v2",
+          taskId: (tasks as any[])[0]?.id ?? "d1",
+          taskName: (tasks as any[])[0]?.name ?? "checkout-v2",
           state: "running",
           stage: "authoring",
           stageCondition: "active",
@@ -10289,8 +10289,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         },
         {
           runId: "run-4a1",
-          draftId: (drafts as any[])[1]?.id ?? "d2",
-          draftName: (drafts as any[])[1]?.name ?? "onboarding",
+          taskId: (tasks as any[])[1]?.id ?? "d2",
+          taskName: (tasks as any[])[1]?.name ?? "onboarding",
           state: "queued",
           stage: "queued",
           stageCondition: "waiting",
@@ -10299,17 +10299,17 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         },
         {
           runId: "run-2c9",
-          draftId: "d-gone",
-          draftName: undefined,
+          taskId: "d-gone",
+          taskName: undefined,
           state: "failed",
           stage: "validation",
           stageCondition: "stopped",
           updatedAt: "2026-05-14T09:12:00.000Z",
         },
-        // PST-FR-QHUA: a PR summary run has no draft and carries its own title.
+        // PST-FR-QHUA: a PR summary run has no task and carries its own title.
         {
           runId: "run-1b8",
-          draftId: "",
+          taskId: "",
           title: "Summarize docs/hld-update",
           state: "failed",
           stage: "done",
@@ -10331,21 +10331,21 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     case "list_project_health_signals":
       return [];
 
-    // ---- drafts ----------------------------------------------------------
+    // ---- tasks ----------------------------------------------------------
     // DRS-FR-08 / DRP-FR-20: one call carries the whole organisation — every
-    // folder at every depth, empty ones included, and every draft with the
+    // folder at every depth, empty ones included, and every task with the
     // folder it is filed in. The panel renders the tree from this alone.
-    case "list_drafts":
+    case "list_tasks":
       // DRP-FR-19: the flag follows what the proposals actually say, so
       // deciding one clears the row's marker.
-      for (const d of drafts as any[]) {
+      for (const d of tasks as any[]) {
         d.hasPendingProposal =
-          (proposalsByDraft[d.id] ?? []).some((p) => p.state === "pending") ||
-          hasPendingNewDraft(d.id);
+          (proposalsByTask[d.id] ?? []).some((p) => p.state === "pending") ||
+          hasPendingNewTask(d.id);
         // DRS-FR-18 / DRP-FR-35: the row's graduation comes from the queue and
-        // is never cached on the draft, so a row shows what the queue holds.
-        d.graduation = draftGraduation(d.id);
-        // DRS-FR-08 / DRP-FR-TQUB: the row carries the draft's current
+        // is never cached on the task, so a row shows what the queue holds.
+        d.graduation = taskGraduation(d.id);
+        // DRS-FR-08 / DRP-FR-TQUB: the row carries the task's current
         // publication record (or null) from the same store the Publish action
         // reads, so the row's `Published` marker follows `?publication=`.
         d.publication = publicationState(d.id).current;
@@ -10354,126 +10354,126 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         // DRP-FR-21 orders folders in the panel, not here; the backend returns
         // them in whatever order the directory walk found, so the seed is
         // deliberately not pre-sorted.
-        folders: draftFolders.map((f) => ({ ...f })),
+        folders: taskFolders.map((f) => ({ ...f })),
         // DRS-FR-08: most-recent-activity first.
-        drafts: [...(drafts as any[])].sort((a, b) =>
+        tasks: [...(tasks as any[])].sort((a, b) =>
           String(b.updatedAt).localeCompare(String(a.updatedAt)),
         ),
       };
 
-    // ---- the organisation of the drafts root (DRS-FR-29 … DRS-FR-33) -----
+    // ---- the organisation of the tasks root (DRS-FR-29 … DRS-FR-33) -----
     //
     // A folder's identity is its path, so every one of these rewrites the paths
-    // of the moved subtree and of the drafts filed beneath it, exactly as
+    // of the moved subtree and of the tasks filed beneath it, exactly as
     // moving a directory on disk would.
-    case "create_drafts_folder": {
+    case "create_tasks_folder": {
       const parent = String(a.parent ?? "");
       const name = String(a.name ?? "");
       const path = parent === "" ? name : `${parent}/${name}`;
-      if (draftFolders.some((f) => f.path.toLowerCase() === path.toLowerCase()))
+      if (taskFolders.some((f) => f.path.toLowerCase() === path.toLowerCase()))
         // eslint-disable-next-line no-throw-literal
         throw `a folder called “${name}” is already here`;
       const folder = { path, parent };
-      draftFolders.push(folder);
+      taskFolders.push(folder);
       return folder;
     }
-    case "rename_drafts_folder": {
+    case "rename_tasks_folder": {
       const path = String(a.path ?? "");
       const name = String(a.name ?? "");
-      const folder = draftFolders.find((f) => f.path === path);
+      const folder = taskFolders.find((f) => f.path === path);
       if (!folder)
         // eslint-disable-next-line no-throw-literal
         throw `no such folder: ${path}`;
       const renamed = folder.parent === "" ? name : `${folder.parent}/${name}`;
       if (
         renamed.toLowerCase() !== path.toLowerCase() &&
-        draftFolders.some((f) => f.path.toLowerCase() === renamed.toLowerCase())
+        taskFolders.some((f) => f.path.toLowerCase() === renamed.toLowerCase())
       )
         // eslint-disable-next-line no-throw-literal
         throw `a folder called “${name}” is already here`;
-      reparentDraftsSubtree(path, renamed);
+      reparentTasksSubtree(path, renamed);
       return { path: renamed, parent: folder.parent };
     }
     // DRS-FR-31: the direct children move up into the deleted folder's own
     // parent, subtrees whole; nothing is deleted but the emptied folder itself.
-    case "delete_drafts_folder": {
+    case "delete_tasks_folder": {
       const path = String(a.path ?? "");
-      const folder = draftFolders.find((f) => f.path === path);
+      const folder = taskFolders.find((f) => f.path === path);
       if (!folder)
         // eslint-disable-next-line no-throw-literal
         throw `no such folder: ${path}`;
       const parent = folder.parent;
-      for (const child of draftFolders.filter((f) => f.parent === path)) {
+      for (const child of taskFolders.filter((f) => f.parent === path)) {
         const name = child.path.slice(path.length + 1);
-        reparentDraftsSubtree(child.path, parent === "" ? name : `${parent}/${name}`);
+        reparentTasksSubtree(child.path, parent === "" ? name : `${parent}/${name}`);
       }
-      for (const row of drafts as any[]) if (row.folder === path) row.folder = parent;
-      draftFolders.splice(
-        draftFolders.findIndex((f) => f.path === path),
+      for (const row of tasks as any[]) if (row.folder === path) row.folder = parent;
+      taskFolders.splice(
+        taskFolders.findIndex((f) => f.path === path),
         1,
       );
       return undefined;
     }
-    // DRS-FR-32: changes exactly one thing about the draft — where it sits.
-    case "move_draft_to_folder": {
-      const row: any = (drafts as any[]).find((d) => d.id === a.draftId);
+    // DRS-FR-32: changes exactly one thing about the task — where it sits.
+    case "move_task_to_folder": {
+      const row: any = (tasks as any[]).find((d) => d.id === a.taskId);
       if (!row)
         // eslint-disable-next-line no-throw-literal
-        throw `no such draft: ${a.draftId}`;
+        throw `no such task: ${a.taskId}`;
       row.folder = String(a.folder ?? "");
-      const record: any = draftRecords[String(a.draftId)];
+      const record: any = taskRecords[String(a.taskId)];
       return record ?? row;
     }
-    // DRS-FR-33: the folder moves with its whole subtree, and the drafts
+    // DRS-FR-33: the folder moves with its whole subtree, and the tasks
     // beneath it keep their ids and their files.
-    case "move_drafts_folder": {
+    case "move_tasks_folder": {
       const path = String(a.path ?? "");
       const destination = String(a.destination ?? "");
-      const folder = draftFolders.find((f) => f.path === path);
+      const folder = taskFolders.find((f) => f.path === path);
       if (!folder)
         // eslint-disable-next-line no-throw-literal
         throw `no such folder: ${path}`;
       const name = path.slice(path.lastIndexOf("/") + 1);
       const moved = destination === "" ? name : `${destination}/${name}`;
-      if (draftFolders.some((f) => f.path.toLowerCase() === moved.toLowerCase()))
+      if (taskFolders.some((f) => f.path.toLowerCase() === moved.toLowerCase()))
         // eslint-disable-next-line no-throw-literal
         throw `a folder called “${name}” is already there`;
-      reparentDraftsSubtree(path, moved);
+      reparentTasksSubtree(path, moved);
       return { path: moved, parent: destination };
     }
-    // DRP-FR-13 / DRP-FR-17: the query is matched against each draft's name and
+    // DRP-FR-13 / DRP-FR-17: the query is matched against each task's name and
     // its files, and reports which of the two it was found in — so a query that
     // matches nothing narrows the list to nothing (SNV-FR-61) rather than
     // returning a standing hit whatever was typed.
-    case "search_drafts": {
+    case "search_tasks": {
       const query = String(a.query ?? a.text ?? "").toLowerCase();
       if (query === "") return [];
-      const hits: { draftId: string; matchedIn: string }[] = [];
-      for (const row of drafts as any[]) {
+      const hits: { taskId: string; matchedIn: string }[] = [];
+      for (const row of tasks as any[]) {
         if (row.name.toLowerCase().includes(query)) {
-          hits.push({ draftId: row.id, matchedIn: "name" });
+          hits.push({ taskId: row.id, matchedIn: "name" });
           continue;
         }
-        // The seeded drafts share one body (`MD_BODY`), so a draft's files stand
+        // The seeded tasks share one body (`MD_BODY`), so a task's files stand
         // in for its contents here: a query found in a file's path is reported
         // as a contents hit, which is the annotation DRP-FR-17 renders.
-        const inFiles = (draftFiles[row.id] ?? []).some((f) =>
+        const inFiles = (taskFiles[row.id] ?? []).some((f) =>
           f.toLowerCase().includes(query),
         );
-        if (inFiles) hits.push({ draftId: row.id, matchedIn: "contents" });
+        if (inFiles) hits.push({ taskId: row.id, matchedIn: "contents" });
       }
       return hits;
     }
-    // DRS-FR-06 / DRS-FR-27: an unnamed draft is `Untitled`, or the first
+    // DRS-FR-06 / DRS-FR-27: an unnamed task is `Untitled`, or the first
     // `Untitled N` free in the worktree, and it is created holding the one file
     // of that name.
-    case "create_draft": {
-      const taken = new Set(Object.values(draftRecords).map((r: any) => r.name));
+    case "create_task": {
+      const taken = new Set(Object.values(taskRecords).map((r: any) => r.name));
       let name = a.name?.trim() || "Untitled";
       if (!a.name?.trim()) {
         for (let n = 2; taken.has(name); n += 1) name = `Untitled ${n}`;
       }
-      const id = `d-${nextDraftId++}`;
+      const id = `d-${nextTaskId++}`;
       const file = primaryFileName(name);
       const now = new Date().toISOString();
       const record = {
@@ -10484,46 +10484,46 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         destinationRoot: a.destinationRoot,
         createdAt: now,
         updatedAt: now,
-        // DRS-FR-MUWV: the run a follow-up draft remembers.
+        // DRS-FR-MUWV: the run a follow-up task remembers.
         ...(a.followsRunId ? { followsRunId: a.followsRunId } : {}),
       };
-      draftRecords[id] = record;
-      draftFiles[id] = [file];
-      // DRS-FR-39: the draft is created holding the project's template where
+      taskRecords[id] = record;
+      taskFiles[id] = [file];
+      // DRS-FR-39: the task is created holding the project's template where
       // one is configured, and nothing at all where the store reports it unset.
-      // A snapshot, taken once here: a template later changed reaches no draft
+      // A snapshot, taken once here: a template later changed reaches no task
       // that already exists.
       if (projectConfig.draftTemplate !== null)
-        draftBodies[file] = projectConfig.draftTemplate;
-      // DHS-FR-07 / NAW-FR-36: creating a draft settles NO version. The live
+        taskBodies[file] = projectConfig.draftTemplate;
+      // DHS-FR-07 / NAW-FR-36: creating a task settles NO version. The live
       // prompt is the `Original` until a change is accepted against it, so a
-      // freshly created draft opens on an empty history.
-      draftHistories[id] = [];
-      // DRP-FR-26 / DRS-FR-07: `folder` files the draft; `destinationRoot` is a
+      // freshly created task opens on an empty history.
+      taskHistories[id] = [];
+      // DRP-FR-26 / DRS-FR-07: `folder` files the task; `destinationRoot` is a
       // different question and neither is derived from the other.
-      drafts.unshift({
+      tasks.unshift({
         id,
         name,
         status: "active",
         folder: String(a.folder ?? ""),
         updatedAt: now,
       } as any);
-      return { draft: record, file };
+      return { task: record, file };
     }
-    // DRS-FR-15 / NAW-FR-41: a draft whose storage is not the single prompt is
+    // DRS-FR-15 / NAW-FR-41: a task whose storage is not the single prompt is
     // refused rather than opened on a guess, and the tab renders its blocked
     // state from exactly this rejection.
-    case "open_draft": {
-      const record: any = draftRecords[a.id] ?? draftRecords["d-1"];
+    case "open_task": {
+      const record: any = taskRecords[a.id] ?? taskRecords["d-1"];
       // eslint-disable-next-line no-throw-literal
-      if (record.inconsistent) throw "draft_not_single_file";
+      if (record.inconsistent) throw "task_not_single_file";
       return record;
     }
     // DRS-FR-09 / DRS-FR-25: the rename carries the primary file with it, and a
     // name whose file is taken is refused whole (DRS-FR-26).
-    case "rename_draft": {
-      const record: any = draftRecords[a.id] ?? draftRecords["d-1"];
-      const files = draftFiles[record.id] ?? [];
+    case "rename_task": {
+      const record: any = taskRecords[a.id] ?? taskRecords["d-1"];
+      const files = taskFiles[record.id] ?? [];
       const primary: string | null = record.promptPath ?? null;
       if (primary) {
         const cut = primary.lastIndexOf("/");
@@ -10535,57 +10535,57 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           // it does in the shipped app rather than carrying an `Error:` prefix.
           if (takenBySomeoneElse(files, target, primary))
             // eslint-disable-next-line no-throw-literal
-            throw `already exists in this draft: ${target}`;
-          draftFiles[record.id] = files.map((f) => (f === primary ? target : f));
+            throw `already exists in this task: ${target}`;
+          taskFiles[record.id] = files.map((f) => (f === primary ? target : f));
           record.promptPath = target;
         }
       }
       record.name = a.name;
-      const row: any = drafts.find((d: any) => d.id === record.id);
+      const row: any = tasks.find((d: any) => d.id === record.id);
       if (row) row.name = a.name;
       return record;
     }
-    // DRS-FR-10: the status is stored on the record, so a later `open_draft` or
-    // `rename_draft` reports the status the draft actually carries rather than
+    // DRS-FR-10: the status is stored on the record, so a later `open_task` or
+    // `rename_task` reports the status the task actually carries rather than
     // resetting the tab's chrome to `active`.
-    case "set_draft_status": {
-      const record: any = draftRecords[a.id] ?? draftRecords["d-1"];
+    case "set_task_status": {
+      const record: any = taskRecords[a.id] ?? taskRecords["d-1"];
       record.status = a.status;
-      const row: any = drafts.find((d: any) => d.id === record.id);
+      const row: any = tasks.find((d: any) => d.id === record.id);
       if (row) row.status = a.status;
       return record;
     }
-    // DRP-FR-12: the draft and its record go, so a worktree whose drafts are
+    // DRP-FR-12: the task and its record go, so a worktree whose tasks are
     // all deleted reaches the empty state (DRP-FR-15 / SNV-FR-60) rather than
     // re-listing rows the backend no longer holds.
-    case "delete_draft": {
-      const at = drafts.findIndex((d: any) => d.id === a.id);
-      if (at >= 0) drafts.splice(at, 1);
-      delete draftRecords[a.id as string];
-      delete draftFiles[a.id as string];
-      delete draftHistories[a.id as string];
+    case "delete_task": {
+      const at = tasks.findIndex((d: any) => d.id === a.id);
+      if (at >= 0) tasks.splice(at, 1);
+      delete taskRecords[a.id as string];
+      delete taskFiles[a.id as string];
+      delete taskHistories[a.id as string];
       delete liveDigests[a.id as string];
       return undefined;
     }
     /**
      * NAW-FR-40 / DHS-FR-10: the rail's list — every settled version oldest
      * first, plus the live prompt's own digest. It reads NO snapshot payload, so
-     * a draft carrying fifty versions costs the tab what one carrying a single
+     * a task carrying fifty versions costs the tab what one carrying a single
      * version costs; that is why `content` is stripped here and served only by
-     * `load_draft_history_entry`.
+     * `load_task_history_entry`.
      */
-    case "list_draft_history": {
-      const id = String(a.draftId ?? a.id ?? "d-1");
+    case "list_task_history": {
+      const id = String(a.taskId ?? a.id ?? "d-1");
       // DHS-FR-21 / NAW-FR-41: a history that could not be reconciled, so the
       // rail's recoverable state and its retry are reachable:
       //   http://localhost:5199/?historyRecoveryFails
       // eslint-disable-next-line no-throw-literal
       if (harnessFlag("historyRecoveryFails")) throw "history_recovery_failed";
-      // NAW-FR-39: a draft with more versions than the rail is tall, so whether
+      // NAW-FR-39: a task with more versions than the rail is tall, so whether
       // the live-prompt row is really pinned at the rail's head is measurable
       // rather than assumed:
       //   http://localhost:5199/?manyVersions
-      const list = (draftHistories[id] ??= []);
+      const list = (taskHistories[id] ??= []);
       if (harnessFlag("manyVersions") && list.length > 0 && list.length < 24) {
         const last = list[list.length - 1];
         while (list.length < 24) {
@@ -10600,7 +10600,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           });
         }
       }
-      const entries = (draftHistories[id] ?? []).map(
+      const entries = (taskHistories[id] ?? []).map(
         ({ content: _content, ...row }) => row,
       );
       return { entries, live: liveOf(id) };
@@ -10610,39 +10610,39 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      * verified against. Invoked when a version is actually selected and at no
      * other moment.
      */
-    case "load_draft_history_entry": {
+    case "load_task_history_entry": {
       const wanted = String(a.entryId ?? "");
       // DHS-FR-12 / NAW-FR-41: a snapshot whose bytes do not match its recorded
       // checksum, so the per-version failure state is reachable:
       //   http://localhost:5199/?snapshotCorrupt
       // eslint-disable-next-line no-throw-literal
       if (harnessFlag("snapshotCorrupt")) throw "snapshot_corrupt";
-      for (const list of Object.values(draftHistories)) {
+      for (const list of Object.values(taskHistories)) {
         const found = list.find((e) => e.id === wanted);
         if (found) return { content: found.content, sha256: found.sha256 };
       }
       // eslint-disable-next-line no-throw-literal
       throw `no such history entry: ${wanted}`;
     }
-    case "load_draft_file_contents": {
+    case "load_task_file_contents": {
       // DCP-FR-11: a file an accepted proposal rewrote reads as the accepted
       // text from then on, which is what lets the tab show the change land.
-      const rewritten = draftBodies[String(a.path ?? "")];
+      const rewritten = taskBodies[String(a.path ?? "")];
       if (rewritten !== undefined) return { body: rewritten, checksum: "sha-d2" };
-      // DRS-FR-06: a draft created here holds one empty Markdown file named for
-      // the draft, so a freshly created draft opens on an empty buffer the way
-      // the real backend serves it. Existing seeded drafts keep a body, so both
+      // DRS-FR-06: a task created here holds one empty Markdown file named for
+      // the task, so a freshly created task opens on an empty buffer the way
+      // the real backend serves it. Existing seeded tasks keep a body, so both
       // shapes are reachable.
       return String(a.path ?? "").startsWith("Untitled")
         ? { body: "", checksum: "sha-d0" }
         : { body: MD_BODY, checksum: "sha-d1" };
     }
-    /* --- draft image assets (DAS-draft-assets.md) ---------------------- */
-    /* DAS-FR-05: store one pasted or dropped image under the draft's own
+    /* --- task image assets (DAS-task-assets.md) ---------------------- */
+    /* DAS-FR-05: store one pasted or dropped image under the task's own
        `assets/` folder and answer with the Markdown destination to insert. A
        refusal answers with nothing at all, so no reference reaches the prompt
        (NAW-FR-51). */
-    case "store_draft_image": {
+    case "store_task_image": {
       if (imageStoreDelayMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, imageStoreDelayMs));
       }
@@ -10654,11 +10654,11 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         // eslint-disable-next-line no-throw-literal
         throw "unsupported_media_type";
       }
-      const draftId = String(a.id ?? a.draftId ?? "d-1");
+      const taskId = String(a.id ?? a.taskId ?? "d-1");
       const ext = mediaType === "image/jpeg" ? "jpg" : mediaType.slice(6);
       const path = `assets/mock${nextAssetOrdinal++}.${ext}`;
-      const data = String(a.data ?? DRAFT_ASSET_PNG);
-      (draftAssets[draftId] ??= {})[path] = {
+      const data = String(a.data ?? TASK_ASSET_PNG);
+      (taskAssets[taskId] ??= {})[path] = {
         mediaType,
         filename: (a.filename ?? null) as string | null,
         // The pasted bytes are kept, so what is drawn back is the picture that
@@ -10674,13 +10674,13 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         bytes: Math.floor((data.length * 3) / 4),
       };
     }
-    /* DAS-FR-08: the bytes of one asset this draft owns, base64-encoded. A
-       destination the draft does not own is refused, and the surface renders
+    /* DAS-FR-08: the bytes of one asset this task owns, base64-encoded. A
+       destination the task does not own is refused, and the surface renders
        its non-blocking placeholder for it (NAW-FR-52). */
-    case "read_draft_image": {
-      const draftId = String(a.id ?? a.draftId ?? "d-1");
-      const path = draftAssetPath(String(a.path ?? ""));
-      const asset = path ? draftAssets[draftId]?.[path] : undefined;
+    case "read_task_image": {
+      const taskId = String(a.id ?? a.taskId ?? "d-1");
+      const path = taskAssetPath(String(a.path ?? ""));
+      const asset = path ? taskAssets[taskId]?.[path] : undefined;
       // eslint-disable-next-line no-throw-literal
       if (!asset) throw "asset_not_found";
       return {
@@ -10691,26 +10691,26 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     }
     /* DAS-FR-09: take back a store whose reference never reached the saved
        prompt. Idempotent, and it retains an asset a saved reference names. */
-    case "discard_draft_image": {
-      const draftId = String(a.id ?? a.draftId ?? "d-1");
-      const path = draftAssetPath(String(a.path ?? "")) ?? String(a.path ?? "");
-      const promptPath = (draftRecords[draftId] as any)?.promptPath ?? "";
-      const saved = draftBodies[promptPath] ?? "";
+    case "discard_task_image": {
+      const taskId = String(a.id ?? a.taskId ?? "d-1");
+      const path = taskAssetPath(String(a.path ?? "")) ?? String(a.path ?? "");
+      const promptPath = (taskRecords[taskId] as any)?.promptPath ?? "";
+      const saved = taskBodies[promptPath] ?? "";
       if (saved.includes(`../${path}`)) return { discarded: false, retained: true };
-      if (draftAssets[draftId]) delete draftAssets[draftId][path];
+      if (taskAssets[taskId]) delete taskAssets[taskId][path];
       return { discarded: true, retained: false };
     }
     /* DAS-FR-15 / NAW-FR-55: a **trigger and not a query** — it says a pass was
        scheduled and carries no account of what any pass found. Nothing in the
        tab reads it, so the harness answers the acknowledgement and no more. */
-    case "sweep_draft_assets":
+    case "sweep_task_assets":
       return { scheduled: true, coalesced: false };
     /* DSS-FR-RIDW / DFI-FR-XKRM: one settled foreground editing interval, sent
-       by the draft observer rather than by a surface. Fire and forget — nothing
+       by the task observer rather than by a surface. Fire and forget — nothing
        reads what it answers — so the harness records nothing and acknowledges. */
-    case "record_draft_editing_interval":
+    case "record_task_editing_interval":
       return undefined;
-    case "graduate_draft":
+    case "graduate_task":
       return { written: (a.destinations ?? []).map((d: any) => d.destination) };
 
     // ---- graduation (GRD-graduation.md / GRU / GRV) ----------------------
@@ -10973,12 +10973,12 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           : [],
       };
     }
-    case "get_draft_graduation":
+    case "get_task_graduation":
       // NAW-FR-XDDQ: the tab reads the run itself (GraduationRun).
-      if (a.draftId === OPENSPEC_DEMO_DRAFT_ID) {
-        return graduationRuns.find((r) => r.draftId === OPENSPEC_DEMO_DRAFT_ID) ?? null;
+      if (a.taskId === OPENSPEC_DEMO_TASK_ID) {
+        return graduationRuns.find((r) => r.taskId === OPENSPEC_DEMO_TASK_ID) ?? null;
       }
-      return draftGraduation(String(a.draftId ?? ""));
+      return taskGraduation(String(a.taskId ?? ""));
     /**
      * GRV-FR-04: a project outside Git refuses the first attempt with the typed
      * `in_place_acknowledgement_required` and queues nothing — the start
@@ -10986,10 +10986,10 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      * a repository: http://localhost:5199/?graduationInPlace
      */
     case "start_graduation": {
-      const draftId = String(a.draftId ?? "");
-      const record: any = draftRecords[draftId];
+      const taskId = String(a.taskId ?? "");
+      const record: any = taskRecords[taskId];
       // eslint-disable-next-line no-throw-literal
-      if (!record) throw "draft_not_found";
+      if (!record) throw "task_not_found";
       if (harnessFlag("graduationStartFails")) {
         // eslint-disable-next-line no-throw-literal
         throw "graduation_worktree_creation_failed";
@@ -11028,9 +11028,9 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           paths: UNCOMMITTED_PATHS,
         })}`;
       }
-      if (graduationRuns.some((r) => r.draftId === draftId)) {
+      if (graduationRuns.some((r) => r.taskId === taskId)) {
         // eslint-disable-next-line no-throw-literal
-        throw "draft_already_graduating";
+        throw "task_already_graduating";
       }
       // GSU-FR-CZEP / GSU-FR-UIDE: the refusals of a propose start.
       const openspecChange = a.openspecChange == null ? null : String(a.openspecChange);
@@ -11057,7 +11057,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       const run = {
         id,
         projectKey: "/Users/demo/dev/acme",
-        draftId,
+        taskId,
         mode: inPlace ? "in_place" : "git",
         state: "queued",
         streamId: startStream?.id ?? null,
@@ -11067,8 +11067,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         // GRD-FR-LKGC: a propose run carries the change it writes.
         openspec: openspecChange ? { phase: "propose", change: openspecChange } : null,
         input: {
-          draftId,
-          draftName: String(record.name ?? draftId),
+          taskId,
+          taskName: String(record.name ?? taskId),
           prompt: MD_BODY,
           promptChecksum: "sha-d1",
           capturedAt: new Date().toISOString(),
@@ -11105,16 +11105,16 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     }
     /** GSU-FR-PVFP: a direct run pinned to the worktree and branch confirmed. */
     case "start_direct_graduation": {
-      const draftId = String(a.draftId ?? "");
-      const record: any = draftRecords[draftId];
+      const taskId = String(a.taskId ?? "");
+      const record: any = taskRecords[taskId];
       // eslint-disable-next-line no-throw-literal
-      if (!record) throw "draft_not_found";
+      if (!record) throw "task_not_found";
       const active: any = worktrees[0];
       const id = `g-${graduationRuns.length + 1}`;
       const run = {
         id,
         projectKey: "/Users/demo/dev/acme",
-        draftId,
+        taskId,
         state: "queued",
         streamId: "",
         streamName: "",
@@ -11126,8 +11126,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         standingWork: "keep",
         standingWorkMessage: null,
         input: {
-          draftId,
-          draftName: String(record.name ?? draftId),
+          taskId,
+          taskName: String(record.name ?? taskId),
           prompt: MD_BODY,
           promptChecksum: "sha-d1",
           capturedAt: new Date().toISOString(),
@@ -11196,7 +11196,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      * with it rather than against one that accepts anything.
      *
      * Refuses the whole set when asked to on the URL, so the inline refusal of
-     * GRU-FR-XQVG and the surviving answer draft of GRU-FR-42 are both reachable:
+     * GRU-FR-XQVG and the surviving answer task of GRU-FR-42 are both reachable:
      * http://localhost:5199/?graduationAnswerRefused
      */
     case "answer_graduation_escalation": {
@@ -11429,7 +11429,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       if (!stream) throw "unknown_stream";
       const created = makeStreamRun({
         id: `g-${graduationRuns.length + 20}`,
-        draftId: source.draftId,
+        taskId: source.taskId,
         state: "queued",
         streamId: stream.id,
         streamName: stream.name,
@@ -11556,8 +11556,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return graduationChanged(run);
     }
 
-    // ---- draft change proposals (DCP-draft-change-proposals.md) ----------
-    case "list_draft_change_proposals":
+    // ---- task change proposals (DCP-task-change-proposals.md) ----------
+    case "list_task_change_proposals":
       // DCR-FR-32 / CMT-FR-71: a reading that never answers, asked for on the
       // URL. `?proposalsUnreadable` refuses every read, which is what leaves a
       // rail's controls **unresolved** for long enough to look at — a state the
@@ -11568,7 +11568,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       if (harnessFlag("proposalsSlow")) {
         await new Promise(() => {});
       }
-      return proposalsByDraft[String(a.draftId ?? "")] ?? [];
+      return proposalsByTask[String(a.taskId ?? "")] ?? [];
     /**
      * DCP-FR-10 / DCR-FR-05: the proposal's changes in proposal order, each with
      * where it lands in the prompt **as it stands**.
@@ -11578,12 +11578,12 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      * since rewritten comes back `lost` (DCP-FR-BMLX) and the surface's
      * disabled Accept is actually reachable in a browser.
      */
-    case "load_draft_change_proposal_hunks": {
+    case "load_task_change_proposal_hunks": {
       const id = String(a.proposalId ?? "");
       const hunks = proposalHunks[id];
       if (hunks === undefined) throw "proposal_not_found";
       const row = findProposalRow(id);
-      const prompt = draftBodies[row?.path ?? ""] ?? ORIGINAL_PROMPT;
+      const prompt = taskBodies[row?.path ?? ""] ?? ORIGINAL_PROMPT;
       const resolutions = hunks.map((h) => {
         const before = String(h.before ?? "");
         if (before === "") {
@@ -11607,12 +11607,12 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     }
     /**
      * DCP-FR-25 / DCR-FR-26: the author's rewrite of ONE change, written into
-     * proposal storage alone. It deliberately touches nothing under the draft's
+     * proposal storage alone. It deliberately touches nothing under the task's
      * `files/` and refreshes no `updated_at`, so a verification can prove the
-     * draft did not move — and it enforces the `candidate_stale` baseline check
+     * task did not move — and it enforces the `candidate_stale` baseline check
      * (DCP-FR-27) so the surface's checksum handoff is actually exercised.
      */
-    case "edit_draft_change_hunk": {
+    case "edit_task_change_hunk": {
       const id = String(a.proposalId ?? "");
       const hunks = proposalHunks[id];
       if (hunks === undefined) throw "proposal_not_found";
@@ -11637,9 +11637,9 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     }
     /**
      * DCP-FR-PWSF: hold one change for discussion, or release it. Undecided
-     * either way, so it goes on holding the draft's one pending slot.
+     * either way, so it goes on holding the task's one pending slot.
      */
-    case "set_draft_change_hunk_discussing": {
+    case "set_task_change_hunk_discussing": {
       const id = String(a.proposalId ?? "");
       const row = findProposalRow(id);
       if (!row) throw "proposal_not_found";
@@ -11652,8 +11652,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       }
       ledgerRow.state = a.discussing ? "discussing" : "pending";
       recountProposal(row);
-      fireBus("draft-change-proposals-changed", {
-        draftId: row.draftId,
+      fireBus("task-change-proposals-changed", {
+        taskId: row.taskId,
         proposal: { ...row },
         cause: "held",
       });
@@ -11663,14 +11663,14 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      * DCP-FR-11 / DCP-FR-14 / DCR-FR-20: one decision about ONE change.
      *
      * An acceptance splices only the text that change names, through the
-     * draft's own save path, so the seeded body follows it — which is what makes
+     * task's own save path, so the seeded body follows it — which is what makes
      * the tab's editing surface show the change land with no external-change
      * dialog. Every other change of the proposal is left undecided.
      */
-    case "accept_draft_change_hunk":
-    case "reject_draft_change_hunk": {
+    case "accept_task_change_hunk":
+    case "reject_task_change_hunk": {
       const id = String(a.proposalId ?? "");
-      const accepted = cmd === "accept_draft_change_hunk";
+      const accepted = cmd === "accept_task_change_hunk";
       const row = findProposalRow(id);
       if (!row) throw "proposal_not_found";
       const hunkId = String(a.hunkId ?? "");
@@ -11689,7 +11689,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         throw "hunk_already_decided";
       }
       if (accepted) {
-        const prior = draftBodies[row.path] ?? ORIGINAL_PROMPT;
+        const prior = taskBodies[row.path] ?? ORIGINAL_PROMPT;
         const before = String(hunk.before ?? "");
         let next: string;
         if (before === "") {
@@ -11706,18 +11706,18 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           next =
             prior.slice(0, at) + String(hunk.after ?? "") + prior.slice(at + before.length);
         }
-        draftBodies[row.path] = next;
+        taskBodies[row.path] = next;
         recordAcceptedVersion(row, id, hunkId, prior, next);
       }
       ledgerRow.state = accepted ? "accepted" : "rejected";
       ledgerRow.decidedAt = new Date().toISOString();
       recountProposal(row);
-      fireBus("draft-change-proposals-changed", {
-        draftId: row.draftId,
+      fireBus("task-change-proposals-changed", {
+        taskId: row.taskId,
         proposal: { ...row },
         cause: "decided",
       });
-      if (accepted) fireBus("drafts-changed", null);
+      if (accepted) fireBus("tasks-changed", null);
       // DCP-FR-15: the comment that answers the agent is appended by the
       // decision that leaves nothing undecided, and by no other.
       const resolving = row.state !== "pending";
@@ -11730,10 +11730,10 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     /**
      * DCP-FR-14: reject every change of the proposal that is still undecided.
      *
-     * The escape hatch the draft needs: a change held for discussion still holds
-     * the draft's one pending slot, and this is what releases it (DCP-FR-04).
+     * The escape hatch the task needs: a change held for discussion still holds
+     * the task's one pending slot, and this is what releases it (DCP-FR-04).
      */
-    case "decline_draft_change_proposal": {
+    case "decline_task_change_proposal": {
       const id = String(a.proposalId ?? "");
       const row = findProposalRow(id);
       if (!row) throw "proposal_not_found";
@@ -11745,8 +11745,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         }
       }
       recountProposal(row);
-      fireBus("draft-change-proposals-changed", {
-        draftId: row.draftId,
+      fireBus("task-change-proposals-changed", {
+        taskId: row.taskId,
         proposal: { ...row },
         cause: "decided",
       });
@@ -12264,8 +12264,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return titles.map((title, i) => ({
         runId: `g-done-${i + 1}`,
         title,
-        draftId: i === 0 ? "d-1" : i === 1 ? "d-2" : "",
-        draftName: i === 0 ? "Editor scroll" : i === 1 ? "Tab strip" : "",
+        taskId: i === 0 ? "d-1" : i === 1 ? "d-2" : "",
+        taskName: i === 0 ? "Editor scroll" : i === 1 ? "Tab strip" : "",
         kind: i < 2 ? "draft" : "direct",
         landing: {
           branch: String(a.branch ?? "main"),
@@ -12423,20 +12423,20 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      * PSS-FR-20 / DRP-FR-14: expansion is recorded rather than collapse, and a
      * path naming a folder that is not present is retained rather than pruned —
      * `archive/old` is seeded exactly to exercise that, being nowhere in
-     * `draftFolders`. `research` is deliberately absent so an empty folder is
+     * `taskFolders`. `research` is deliberately absent so an empty folder is
      * first seen collapsed.
      */
-    case "load_drafts_panel_state":
+    case "load_tasks_panel_state":
       return {
-        statusFilter: draftsPanelState.statusFilter,
-        textFilter: draftsPanelState.textFilter,
-        expandedFolders: [...draftsPanelState.expandedFolders],
+        statusFilter: tasksPanelState.statusFilter,
+        textFilter: tasksPanelState.textFilter,
+        expandedFolders: [...tasksPanelState.expandedFolders],
       };
-    case "save_drafts_panel_state": {
+    case "save_tasks_panel_state": {
       const next: any = a.state ?? {};
-      draftsPanelState.statusFilter = next.statusFilter ?? draftsPanelState.statusFilter;
-      draftsPanelState.textFilter = next.textFilter ?? "";
-      draftsPanelState.expandedFolders = [...(next.expandedFolders ?? [])];
+      tasksPanelState.statusFilter = next.statusFilter ?? tasksPanelState.statusFilter;
+      tasksPanelState.textFilter = next.textFilter ?? "";
+      tasksPanelState.expandedFolders = [...(next.expandedFolders ?? [])];
       return undefined;
     }
 
@@ -12451,7 +12451,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
           unresolved: false,
         },
         {
-          note: note("n-2", "Ship the **drafts panel** before the editor rework.", {
+          note: note("n-2", "Ship the **tasks panel** before the editor rework.", {
             reminder: "2026-08-04T09:00:00Z",
             scope: { kind: "project" },
           }),
@@ -12601,7 +12601,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      * exactly as it was, which reads as a bug and is not one.
      */
     /**
-     * CMS-FR-58: a draft's discussions, oldest first. The *only* route to one —
+     * CMS-FR-58: a task's discussions, oldest first. The *only* route to one —
      * `list_comment_threads` and `list_all_comment_threads` above deliberately
      * return none, so the New Artifact tab's margin is the one place they show.
      */
@@ -12712,20 +12712,20 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return { thread: folded, finalAnswerCommentId };
     }
     case "list_discussion_threads":
-      // ACT-FR-22 / CMS-FR-58: keyed by target now, not by draft — a Flow tab, a
+      // ACT-FR-22 / CMS-FR-58: keyed by target now, not by task — a Flow tab, a
       // Diff tab and an Editor in raw-Markdown mode all read through here.
       return discussionsByTarget[discussionTargetKey(a.target)] ?? [];
     /**
-     * CMS-FR-57: open a discussion over a draft as a whole and post its opening
-     * message in one append. Appended to the draft's list so the margin's head
+     * CMS-FR-57: open a discussion over a task as a whole and post its opening
+     * message in one append. Appended to the task's list so the margin's head
      * section grows as it would against the real backend (NAW-FR-32).
      */
     case "open_discussion_thread": {
       const target = a.target as any;
       const key = discussionTargetKey(target);
       if (!key) throw "target_required";
-      if (target.kind === "draft" && !drafts.some((d) => d.id === target.draftId))
-        throw "draft_not_found";
+      if (target.kind === "draft" && !tasks.some((d) => d.id === target.taskId))
+        throw "task_not_found";
       const id = `disc-new-${++appendSeq}`;
       const opening = {
         comments: [
@@ -12743,7 +12743,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       };
       const created =
         target.kind === "draft"
-          ? discussion(id, String(target.draftId), opening)
+          ? discussion(id, String(target.taskId), opening)
           : artifactDiscussion(id, String(target.artifactId), opening);
       discussionsByTarget[key] = [...(discussionsByTarget[key] ?? []), created];
       return created;
@@ -12783,11 +12783,11 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     }
     case "open_comment_thread":
     case "add_comment": {
-      // CMS-FR-36: `draftId` alone names a discussion, so the append lands in
-      // the draft's log rather than in the anchored fixtures.
+      // CMS-FR-36: `taskId` alone names a discussion, so the append lands in
+      // the task's log rather than in the anchored fixtures.
       // ACT-FR-21: a reply in the floating panel lands in the *stored*
       // discussion whatever kind of target it hangs off, so the lookup is by
-      // thread id across every target rather than by `draftId` alone.
+      // thread id across every target rather than by `taskId` alone.
       if (cmd === "add_comment") {
         const target = allDiscussions().find((t) => t.id === a.threadId);
         if (target) {
@@ -12844,7 +12844,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     case "set_comment_thread_lock":
     case "set_comment_thread_resolution":
     case "reanchor_comment_thread": {
-      // CMS-FR-36: a `draftId` without an `artifactId` names a discussion, whose
+      // CMS-FR-36: a `taskId` without an `artifactId` names a discussion, whose
       // stored record has to actually change — CMT-FR-56 is the resolved one
       // leaving the head section for the disclosure at the foot, and a returned
       // fixture would leave it where it was.
@@ -13427,8 +13427,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     case "list_personal_agents":
       return agentsOfScope("personal");
     case "create_agent": {
-      const draft = a.draft ?? {};
-      const nickname = String(draft.nickname ?? "");
+      const task = a.task ?? {};
+      const nickname = String(task.nickname ?? "");
       if (
         agentsRegistry.some(
           (x) => x.nickname.toLowerCase() === nickname.toLowerCase(),
@@ -13438,19 +13438,19 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         // refusal rather than being caught client-side.
         throw "nickname_taken";
       }
-      checkAgentModel(String(draft.modelId ?? ""));
+      checkAgentModel(String(task.modelId ?? ""));
       const created: MockAgent = {
         id: `agt-${Math.random().toString(36).slice(2, 8)}`,
         nickname,
         // AGR-FR-23: the backend trims; an absent field stores as "".
-        title: String(draft.title ?? "").trim(),
-        modelId: draft.modelId,
-        instructions: draft.instructions ?? "",
+        title: String(task.title ?? "").trim(),
+        modelId: task.modelId,
+        instructions: task.instructions ?? "",
         // AGR-FR-QKOV: a Personal agent stores no selection.
-        skills: a.scope === "project" ? (draft.skills ?? []) : [],
+        skills: a.scope === "project" ? (task.skills ?? []) : [],
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        reasoning: draft.reasoning ?? null,
+        reasoning: task.reasoning ?? null,
       };
       agentsRegistry = [...agentsRegistry, created];
       if (a.scope === "project") projectScopeIds = [...projectScopeIds, created.id];
@@ -13465,13 +13465,13 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       defaultAgentModel = a.choice ?? null;
       return { agent: defaultAgent, projectModel: defaultAgentModel, backgroundModel: defaultAgentBackground };
     case "update_agent": {
-      const draft = a.draft ?? {};
+      const task = a.task ?? {};
       if (a.scope === "builtin") {
-        checkAgentModel(String(draft.modelId ?? ""));
-        defaultAgent = { ...defaultAgent, ...draft, updatedAt: new Date().toISOString() };
+        checkAgentModel(String(task.modelId ?? ""));
+        defaultAgent = { ...defaultAgent, ...task, updatedAt: new Date().toISOString() };
         return defaultAgent;
       }
-      const nickname = String(draft.nickname ?? "");
+      const nickname = String(task.nickname ?? "");
       if (
         agentsRegistry.some(
           (x) =>
@@ -13481,21 +13481,21 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       ) {
         throw "nickname_taken";
       }
-      checkAgentModel(String(draft.modelId ?? ""));
+      checkAgentModel(String(task.modelId ?? ""));
       let updated: MockAgent | undefined;
       agentsRegistry = agentsRegistry.map((x) => {
         if (x.id !== a.id) return x;
         updated = {
           ...x,
           nickname,
-          title: String(draft.title ?? "").trim(),
-          modelId: draft.modelId,
-          instructions: draft.instructions ?? "",
-          skills: a.scope === "project" ? (draft.skills ?? []) : [],
-          reasoning: draft.reasoning ?? null,
+          title: String(task.title ?? "").trim(),
+          modelId: task.modelId,
+          instructions: task.instructions ?? "",
+          skills: a.scope === "project" ? (task.skills ?? []) : [],
+          reasoning: task.reasoning ?? null,
           updatedAt: new Date().toISOString(),
-          // AGR-FR-JBEY: a draft with a card stores it as the author's card.
-          card: draft.card ? { ...draft.card, edited: true } : x.card,
+          // AGR-FR-JBEY: a task with a card stores it as the author's card.
+          card: task.card ? { ...task.card, edited: true } : x.card,
         };
         return updated;
       });
@@ -13654,7 +13654,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       // an origin in another shape fails the call with an argument error.
       const o = a.origin as Record<string, any> | undefined;
       // OCW-FR-GDZT: a change discussion names its change (CMS-FR-UEXD).
-      const idField = { draft: "draftId", artifact: "artifactId", note: "noteId", change: "change" }[
+      const idField = { task: "draftId", artifact: "artifactId", note: "noteId", change: "change" }[
         String(o?.target?.kind) as "draft" | "artifact" | "note" | "change"
       ];
       if (typeof o?.discussionId !== "string" || !idField || typeof o.target[idField] !== "string") {
@@ -13743,19 +13743,19 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     /* GitHub publication (GHP-github-publication.md) — the commands the New
        Artifact tab's publication tag and band read and act through. See the
        seed above for the URL flags that force a condition. */
-    case "get_draft_publication":
-      return publicationView(String(a.draftId ?? a.id ?? "d-1"));
-    /* DFI-draft-information.md: the statistics of the Information modal,
-       the same figures for every draft (copied from its test fixture). */
-    case "read_draft_statistics": {
+    case "get_task_publication":
+      return publicationView(String(a.taskId ?? a.id ?? "d-1"));
+    /* DFI-task-information.md: the statistics of the Information modal,
+       the same figures for every task (copied from its test fixture). */
+    case "read_task_statistics": {
       const m = (value: number) => ({ value, availability: "available" });
       const p = (input: number, output: number) => ({ input: m(input), output: m(output) });
       return {
-        draftId: String(a.draftId ?? "d-1"),
+        taskId: String(a.taskId ?? "d-1"),
         boundaryAt: "2026-03-14T09:12:00.000Z",
         editingTimeMs: m(15_120_000),
         aiInteractions: m(37),
-        draftEdits: m(6),
+        taskEdits: m(6),
         acceptedProposals: m(5),
         rejectedProposals: m(2),
         conversationTokens: p(412_908, 12_880),
@@ -13849,8 +13849,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
             errorCode: null,
             error: null,
           };
-    case "publish_draft_to_github": {
-      const id = String(a.draftId ?? a.id ?? "d-1");
+    case "publish_task_to_github": {
+      const id = String(a.taskId ?? a.id ?? "d-1");
       // GHP-FR-RUYT: the attempt is on disk BEFORE the first GitHub request, so
       // a request that fails leaves an attempt standing — which is what keeps
       // the band's retry affordance in place (NAW-FR-HZSW).
@@ -13864,8 +13864,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     /* GHP-FR-HRUN: a retry over an attempt that is waiting on a choice searches
        for the marker again and answers `recoveryRequired`, which is what opens
        the recovery dialog. */
-    case "retry_draft_publication": {
-      const id = String(a.draftId ?? a.id ?? "d-1");
+    case "retry_task_publication": {
+      const id = String(a.taskId ?? a.id ?? "d-1");
       if (harnessFlag("publicationRetryFails")) {
         // eslint-disable-next-line no-throw-literal
         throw "github_unreachable";
@@ -13889,17 +13889,17 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      * A harness that settled both the same way would make the choice
      * unverifiable, the two buttons being the only thing that differs.
      */
-    case "resolve_draft_publication_conflict":
+    case "resolve_task_publication_conflict":
       return publicationSettle(
-        String(a.draftId ?? a.id ?? "d-1"),
+        String(a.taskId ?? a.id ?? "d-1"),
         a.choice === "update_existing" ? PUBLICATION_RECOVERY_ISSUE : undefined,
       );
     /* GHP-FR-EBSA: cancelling the choice leaves the attempt recoverable and
        adds no history entry. */
-    case "cancel_draft_publication_conflict":
+    case "cancel_task_publication_conflict":
       return undefined;
-    case "cancel_draft_publication_attempt": {
-      const id = String(a.draftId ?? a.id ?? "d-1");
+    case "cancel_task_publication_attempt": {
+      const id = String(a.taskId ?? a.id ?? "d-1");
       publicationState(id).attempt = null;
       publicationChanged(id);
       return undefined;

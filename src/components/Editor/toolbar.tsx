@@ -1,5 +1,5 @@
 import { Icon } from "../icons";
-import { SplitControls, type SplitRatio } from "../DraftDiscussion";
+import { SplitControls, type SplitRatio } from "../TaskDiscussion";
 import type { EditMode } from "../../state/editHistory";
 import { TocControl } from "./TocControl";
 import { SHOW_API_VIEW, SHOW_OPENAPI_SOURCE } from "./OpenApiView";
@@ -32,7 +32,7 @@ interface ActionClusterProps {
   readerMode?: boolean;
   /**
    * CMT-FR-29 / DDS-FR-XQMF: the discussion column's presets, accelerator hint,
-   * and hide control. Omitted on surfaces with no column (a draft's embedded
+   * and hide control. Omitted on surfaces with no column (a task's embedded
    * Editor, the mock). Present in **both** editing modes, so switching to raw
    * text never hides the way to the discussions.
    */
@@ -52,7 +52,7 @@ interface ActionClusterProps {
    */
   proposal?: { onOpen: () => void };
   /**
-   * NAW-FR-13: a surface whose writes are its own to report — a draft, whose
+   * NAW-FR-13: a surface whose writes are its own to report — a task, whose
    * prompt writes itself and which therefore reports whether the pending edit
    * has landed rather than offering a Save (`NAW-new-artifact.md`).
    *

@@ -18,7 +18,7 @@
 //!
 //! ## Why `limit` needs no overfetch
 //!
-//! `search_drafts` asks the index for more chunks than it needs, because one
+//! `search_tasks` asks the index for more chunks than it needs, because one
 //! prompt occupies several of the top slots on its own. A note is **one whole
 //! document** in the index rather than a set of chunks (BMI-FR-05, BMI-FR-28),
 //! so the underlying call already counts notes and one call asking for exactly
@@ -65,7 +65,7 @@ const LIMIT_DESCRIPTION: &str = "How many notes to return, best match first. Def
 
 /// NST-FR-06. Stated in [`LIMIT_DESCRIPTION`] as TLC-FR-06 requires.
 ///
-/// Half `search_drafts`' default and the same ceiling, and both are chosen
+/// Half `search_tasks`' default and the same ceiling, and both are chosen
 /// against the model's context: a match here carries a whole note rather than
 /// one chunk of a longer document, and a note is bounded at 1 KiB, so twenty of
 /// them is a bounded read whose worst case is known from the bound alone.
@@ -88,7 +88,7 @@ pub struct NoteSearchArgs {
 /// TLC-FR-07: accept every spelling of a number a model plausibly emits.
 ///
 /// The same forgiveness `SPS-specification-search-tool.md` and
-/// `DST-draft-search-tool.md` apply, and for the same reason: losing a
+/// `DST-task-search-tool.md` apply, and for the same reason: losing a
 /// perfectly good `query` over the shape of an optional parameter is the
 /// opposite of what TLC-FR-07 asks for. Text no number can be made of leaves
 /// `limit` absent, which is also what its log record then says (NST-FR-20).
@@ -184,7 +184,7 @@ pub fn search(
     Ok(NoteSearchOutput {
         notes: resolve_matches(
             // NST-FR-05: the `notes` index alone. Every other index — specs,
-            // drafts, skills, flows, and the rest — is unreachable through this
+            // tasks, skills, flows, and the rest — is unreachable through this
             // tool however well its text matches.
             //
             // NST-FR-08: one call, asking for the applied limit and nothing

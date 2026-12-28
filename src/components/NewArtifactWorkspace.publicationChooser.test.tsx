@@ -41,11 +41,11 @@ import {
   publicationRecord,
   renderWorkspace,
 } from "../test/newArtifactFixtures";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
 import type {
-  DraftPublicationView,
+  TaskPublicationView,
   PublicationChoice,
   PublicationMetadata,
   PublicationOutcome,
@@ -113,7 +113,7 @@ function withMetadata(overrides: Partial<PublicationMetadata>) {
 beforeEach(() => {
   invokeMock.mockReset();
   listeners.clear();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
   stub();
@@ -127,7 +127,7 @@ describe("Publication chooser — opening and root publication", () => {
     await loaded(dialog);
 
     expect(calls("load_publication_metadata")).toHaveLength(1);
-    expect(calls("publish_draft_to_github")).toHaveLength(0);
+    expect(calls("publish_task_to_github")).toHaveLength(0);
     expect(dialog).toHaveTextContent("acme/widgets");
     const radios = within(dialog).getAllByRole("radio");
     expect(radios.map((r) => (r as HTMLInputElement).value)).toEqual(["sub", "root"]);
@@ -160,9 +160,9 @@ describe("Publication chooser — opening and root publication", () => {
     await userEvent.selectOptions(within(dialog).getByLabelText("Milestone"), "v1.3");
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
 
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toEqual({
-      draftId: "d1",
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toEqual({
+      taskId: "d1",
       remoteName: "origin",
       persistRemote: false,
       publicationChoice: { parentIssueNumber: null, issueType: "Bug", milestoneNumber: 8 },
@@ -188,8 +188,8 @@ describe("Publication chooser — opening and root publication", () => {
 
     expect(within(dialog).getByLabelText("Type")).toHaveValue("Bug");
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toMatchObject({
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toMatchObject({
       publicationChoice: { parentIssueNumber: null, issueType: "Bug" },
     });
   });
@@ -202,8 +202,8 @@ describe("Publication chooser — opening and root publication", () => {
 
     await userEvent.selectOptions(within(dialog).getByLabelText("Type"), "No Type");
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toMatchObject({
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toMatchObject({
       publicationChoice: { parentIssueNumber: null, issueType: null },
     });
   });
@@ -216,8 +216,8 @@ describe("Publication chooser — opening and root publication", () => {
 
     expect(within(dialog).getByLabelText("Type")).toHaveValue("");
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toMatchObject({
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toMatchObject({
       publicationChoice: { parentIssueNumber: null, issueType: null },
     });
   });
@@ -273,14 +273,14 @@ describe("Publication chooser — opening and root publication", () => {
     });
     const base = invokeMock.getMockImplementation() as (c: string, a?: unknown) => Promise<unknown>;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "publish_draft_to_github") return held;
+      if (cmd === "publish_task_to_github") return held;
       return base(cmd, args);
     });
     const dialog = await openChooser();
     await loaded(dialog);
     await selectRoot(dialog);
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
 
     await act(async () =>
       release({ kind: "published", record: publicationRecord(418, "pub-1") }),
@@ -299,7 +299,7 @@ describe("Publication chooser — opening and root publication", () => {
       publish.click();
     });
 
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
   });
 });
 
@@ -316,8 +316,8 @@ describe("Publication chooser — sub-issue publication", () => {
     expect(within(dialog).queryByLabelText("Milestone")).toBeNull();
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toMatchObject({
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toMatchObject({
       publicationChoice: { parentIssueNumber: 412, issueType: null, milestoneNumber: null },
     });
   });
@@ -347,8 +347,8 @@ describe("Publication chooser — sub-issue publication", () => {
     expect(dialog).toHaveTextContent("Milestone: none (set in Project settings)");
     expect(within(dialog).queryByLabelText("Milestone")).toBeNull();
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toMatchObject({
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toMatchObject({
       publicationChoice: { parentIssueNumber: 412, milestoneNumber: null },
     });
   });
@@ -370,8 +370,8 @@ describe("Publication chooser — sub-issue publication", () => {
     await userEvent.selectOptions(within(dialog).getByLabelText("Milestone"), "v1.3");
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
 
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toMatchObject({
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toMatchObject({
       publicationChoice: { parentIssueNumber: 412, issueType: null, milestoneNumber: 8 },
     });
   });
@@ -415,8 +415,8 @@ describe("Publication chooser — loading, empty, unavailable, and failed states
     expect(within(dialog).getByLabelText("Type")).toBeInTheDocument();
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toMatchObject({
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toMatchObject({
       publicationChoice: { parentIssueNumber: null },
     });
   });
@@ -442,9 +442,9 @@ describe("Publication chooser — loading, empty, unavailable, and failed states
     expect(within(dialog).queryByText("bug")).toBeNull();
     await userEvent.click(within(dialog).getByRole("radio", { name: /Publish as a root issue/ }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
     expect(
-      (calls("publish_draft_to_github")[0][1] as { publicationChoice: object }).publicationChoice,
+      (calls("publish_task_to_github")[0][1] as { publicationChoice: object }).publicationChoice,
     ).not.toHaveProperty("labels");
   });
 
@@ -457,8 +457,8 @@ describe("Publication chooser — loading, empty, unavailable, and failed states
     expect(within(dialog).queryByLabelText("Type")).toBeNull();
     expect(dialog).toHaveTextContent("No issue Type is available. The issue publishes without a Type.");
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toMatchObject({
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toMatchObject({
       publicationChoice: { issueType: null },
     });
   });
@@ -515,8 +515,8 @@ describe("Publication chooser — loading, empty, unavailable, and failed states
     expect(dialog).toHaveTextContent("Milestones are unavailable");
     expect(within(dialog).getByRole("button", { name: "Publish" })).toBeEnabled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toMatchObject({
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toMatchObject({
       publicationChoice: { parentIssueNumber: null, issueType: null, milestoneNumber: null },
     });
   });
@@ -530,8 +530,8 @@ describe("Publication chooser — cancellation, focus, and accessibility", () =>
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Publish to GitHub" })).toBeNull());
-    expect(calls("publish_draft_to_github")).toHaveLength(0);
-    expect(calls("retry_draft_publication")).toHaveLength(0);
+    expect(calls("publish_task_to_github")).toHaveLength(0);
+    expect(calls("retry_task_publication")).toHaveLength(0);
     expect(screen.getByRole("button", { name: "Change actions" })).toHaveFocus();
   });
 
@@ -542,7 +542,7 @@ describe("Publication chooser — cancellation, focus, and accessibility", () =>
     await userEvent.keyboard("{Escape}");
 
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Publish to GitHub" })).toBeNull());
-    expect(calls("publish_draft_to_github")).toHaveLength(0);
+    expect(calls("publish_task_to_github")).toHaveLength(0);
     expect(dialog.isConnected).toBe(false);
   });
 
@@ -559,7 +559,7 @@ describe("Publication chooser — cancellation, focus, and accessibility", () =>
     await act(async () => release(publicationMetadata()));
 
     expect(screen.queryByRole("dialog", { name: "Publish to GitHub" })).toBeNull();
-    expect(calls("publish_draft_to_github")).toHaveLength(0);
+    expect(calls("publish_task_to_github")).toHaveLength(0);
   });
 
   it("NAW-FR-PSMO: the chooser is a named modal dialog, focus starts on the first enabled option, and its choices form one labelled radio group", async () => {
@@ -626,22 +626,22 @@ describe("Publication chooser — remotes", () => {
     const dialog = await publicationChooser();
     await loaded(dialog);
 
-    expect(calls("load_publication_metadata")[0][1]).toEqual({ draftId: "d1", remoteName: "origin" });
-    expect(calls("publish_draft_to_github")).toHaveLength(0);
+    expect(calls("load_publication_metadata")[0][1]).toEqual({ taskId: "d1", remoteName: "origin" });
+    expect(calls("publish_task_to_github")).toHaveLength(0);
   });
 });
 
 describe("Publication chooser — retry, failure, and recovery keep the saved choice", () => {
-  /** A draft whose attempt stands with `choice`; `outcomes` answers each call. */
+  /** A task whose attempt stands with `choice`; `outcomes` answers each call. */
   function standing(
     state: "open" | "awaiting_choice",
     choice: PublicationChoice | undefined,
     answers: Record<string, () => unknown> = {},
   ) {
-    const view: DraftPublicationView = {
+    const view: TaskPublicationView = {
       ...noPublication(),
       attempt: attempt(state, choice),
-      eligibility: { ...noPublication().eligibility, publishable: false, reasonCode: "attempt_in_progress", reason: "A publication attempt for this draft is already in progress." },
+      eligibility: { ...noPublication().eligibility, publishable: false, reasonCode: "attempt_in_progress", reason: "A publication attempt for this task is already in progress." },
     };
     stub({ publication: view });
     const base = invokeMock.getMockImplementation() as (c: string, a?: unknown) => Promise<unknown>;
@@ -655,8 +655,8 @@ describe("Publication chooser — retry, failure, and recovery keep the saved ch
     standing("open", SUB_ISSUE_CHOICE);
     renderWorkspace();
 
-    const band = await screen.findByTestId("draft-publication-band");
-    expect(within(band).getByTestId("draft-publication-choice")).toHaveTextContent(
+    const band = await screen.findByTestId("task-publication-band");
+    expect(within(band).getByTestId("task-publication-choice")).toHaveTextContent(
       "Sub-issue of #412 in acme/widgets · Type Task · Milestone v1.2.",
     );
   });
@@ -665,35 +665,35 @@ describe("Publication chooser — retry, failure, and recovery keep the saved ch
     standing("open", undefined);
     renderWorkspace();
 
-    const band = await screen.findByTestId("draft-publication-band");
-    expect(within(band).getByTestId("draft-publication-choice")).toHaveTextContent("Root issue.");
+    const band = await screen.findByTestId("task-publication-band");
+    expect(within(band).getByTestId("task-publication-choice")).toHaveTextContent("Root issue.");
   });
 
   it("NAW-FR-LQAF, NAW-FR-NHAY: Retry invokes the retry alone and never reopens the chooser or reads the metadata", async () => {
     standing("open", SUB_ISSUE_CHOICE, {
-      retry_draft_publication: () =>
+      retry_task_publication: () =>
         ({ kind: "published", record: publicationRecord(418, "pub-1") }) satisfies PublicationOutcome,
     });
     renderWorkspace();
-    const band = await screen.findByTestId("draft-publication-band");
+    const band = await screen.findByTestId("task-publication-band");
 
     await userEvent.click(within(band).getByRole("button", { name: "Retry" }));
 
-    await waitFor(() => expect(calls("retry_draft_publication")).toHaveLength(1));
-    expect(calls("retry_draft_publication")[0][1]).toEqual({ draftId: "d1" });
+    await waitFor(() => expect(calls("retry_task_publication")).toHaveLength(1));
+    expect(calls("retry_task_publication")[0][1]).toEqual({ taskId: "d1" });
     expect(calls("load_publication_metadata")).toHaveLength(0);
-    expect(calls("publish_draft_to_github")).toHaveLength(0);
+    expect(calls("publish_task_to_github")).toHaveLength(0);
     expect(screen.queryByRole("radio", { name: /Publish as a root issue/ })).toBeNull();
   });
 
   it("NAW-FR-HZSW, NAW-FR-NHAY: parent_issue_unavailable is stated in the band with Retry and Abandon in place", async () => {
     standing("open", SUB_ISSUE_CHOICE, {
-      retry_draft_publication: () => {
+      retry_task_publication: () => {
         throw new Error("parent_issue_unavailable");
       },
     });
     renderWorkspace();
-    const band = await screen.findByTestId("draft-publication-band");
+    const band = await screen.findByTestId("task-publication-band");
 
     await userEvent.click(within(band).getByRole("button", { name: "Retry" }));
 
@@ -704,14 +704,14 @@ describe("Publication chooser — retry, failure, and recovery keep the saved ch
     expect(within(band).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(within(band).getByRole("button", { name: "Abandon" })).toBeInTheDocument();
     // No root issue was offered in its place.
-    expect(calls("publish_draft_to_github")).toHaveLength(0);
+    expect(calls("publish_task_to_github")).toHaveLength(0);
   });
 
   it("NAW-FR-HZSW: a sub-issue publication that fails on the link says so", async () => {
     stub();
     const base = invokeMock.getMockImplementation() as (c: string, a?: unknown) => Promise<unknown>;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "publish_draft_to_github") throw new Error("sub_issue_link_failed");
+      if (cmd === "publish_task_to_github") throw new Error("sub_issue_link_failed");
       return base(cmd, args);
     });
     const dialog = await openChooser();
@@ -719,14 +719,14 @@ describe("Publication chooser — retry, failure, and recovery keep the saved ch
     await chooseParent(dialog, 412);
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
 
-    const band = await screen.findByTestId("draft-publication-band");
+    const band = await screen.findByTestId("task-publication-band");
     expect(within(band).getByRole("alert")).toHaveTextContent("sub_issue_link_failed");
     expect(within(band).getByRole("alert")).toHaveTextContent("did not link it to its parent");
   });
 
   it("NAW-FR-EOTB: the recovery choice names what differs, including the parent, Type, and milestone", async () => {
     standing("awaiting_choice", SUB_ISSUE_CHOICE, {
-      retry_draft_publication: () =>
+      retry_task_publication: () =>
         ({
           kind: "recoveryRequired",
           issueNumber: 418,
@@ -736,7 +736,7 @@ describe("Publication chooser — retry, failure, and recovery keep the saved ch
         }) satisfies PublicationOutcome,
     });
     renderWorkspace();
-    const band = await screen.findByTestId("draft-publication-band");
+    const band = await screen.findByTestId("task-publication-band");
 
     await userEvent.click(within(band).getByRole("button", { name: "Recover" }));
 
@@ -748,7 +748,7 @@ describe("Publication chooser — retry, failure, and recovery keep the saved ch
 
   it("NAW-FR-ZGDM, NAW-FR-EOTB, NAW-FR-HZSW: a recovery answer that fails states its error inside the dialog and leaves it open", async () => {
     standing("awaiting_choice", SUB_ISSUE_CHOICE, {
-      retry_draft_publication: () =>
+      retry_task_publication: () =>
         ({
           kind: "recoveryRequired",
           issueNumber: 418,
@@ -756,12 +756,12 @@ describe("Publication chooser — retry, failure, and recovery keep the saved ch
           marker: "pub-1",
           mismatches: ["parent"],
         }) satisfies PublicationOutcome,
-      resolve_draft_publication_conflict: () => {
+      resolve_task_publication_conflict: () => {
         throw new Error("sub_issue_link_failed");
       },
     });
     renderWorkspace();
-    const band = await screen.findByTestId("draft-publication-band");
+    const band = await screen.findByTestId("task-publication-band");
     await userEvent.click(within(band).getByRole("button", { name: "Recover" }));
     const dialog = await screen.findByRole("dialog", { name: "Recover publication" });
 
@@ -775,7 +775,7 @@ describe("Publication chooser — retry, failure, and recovery keep the saved ch
 
   it("NAW-FR-EOTB, NAW-FR-NHAY: Publish as a new issue sends no choice, the saved one being kept by the backend", async () => {
     standing("awaiting_choice", SUB_ISSUE_CHOICE, {
-      retry_draft_publication: () =>
+      retry_task_publication: () =>
         ({
           kind: "recoveryRequired",
           issueNumber: 418,
@@ -783,19 +783,19 @@ describe("Publication chooser — retry, failure, and recovery keep the saved ch
           marker: "pub-1",
           mismatches: ["parent"],
         }) satisfies PublicationOutcome,
-      resolve_draft_publication_conflict: () =>
+      resolve_task_publication_conflict: () =>
         ({ kind: "published", record: publicationRecord(419, "pub-2") }) satisfies PublicationOutcome,
     });
     renderWorkspace();
-    const band = await screen.findByTestId("draft-publication-band");
+    const band = await screen.findByTestId("task-publication-band");
     await userEvent.click(within(band).getByRole("button", { name: "Recover" }));
     const dialog = await screen.findByRole("dialog", { name: "Recover publication" });
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish as a new issue" }));
 
-    await waitFor(() => expect(calls("resolve_draft_publication_conflict")).toHaveLength(1));
-    expect(calls("resolve_draft_publication_conflict")[0][1]).toEqual({
-      draftId: "d1",
+    await waitFor(() => expect(calls("resolve_task_publication_conflict")).toHaveLength(1));
+    expect(calls("resolve_task_publication_conflict")[0][1]).toEqual({
+      taskId: "d1",
       choice: "publish_new",
     });
     expect(calls("load_publication_metadata")).toHaveLength(0);

@@ -20,9 +20,9 @@ export type MarkKind = "merged" | "you" | "agent" | "waits" | "failed" | "none";
 
 /** PRL-FR-SMRG: one mark, which is one task. */
 export interface TaskMark {
-  /** The plan item or the ad-hoc item. A change request with no task has the id of its draft. */
+  /** The plan item or the ad-hoc item. A task with no task has the id of its task. */
   id: string;
-  /** The item of the Factory, or null for a change request with no task. */
+  /** The item of the Factory, or null for a task with no task. */
   itemId: string | null;
   name: string;
   kind: MarkKind;
@@ -104,9 +104,9 @@ export function markOf(item: FactoryItem, nameOf: (id: string) => string): { kin
     case "running":
       return { kind: "agent", next: item.latestRun ? `pass ${item.latestRun.pass}` : "runs" };
     case "not_approved":
-      return item.changeRequest ? { kind: "you", next: "approve it" } : { kind: "none", next: "no change request yet" };
+      return item.taskText ? { kind: "you", next: "approve it" } : { kind: "none", next: "no task yet" };
     case "no_change_request":
-      return { kind: "none", next: "no change request yet" };
+      return { kind: "none", next: "no task yet" };
     case "ready":
       if (item.waitsForSlot) return { kind: "waits", next: "waits for a free slot" };
       return item.startAccepted || item.level === "next_gate"
@@ -209,9 +209,9 @@ export function projectLine(input: ProjectLineInput): ProjectLineModel {
           ...leaves.map(leafMark),
           ...requests.map(
             (u, n): TaskMark => ({
-              id: u.draftId,
+              id: u.taskId,
               itemId: null,
-              name: `Change request ${n + 1} with no task`,
+              name: `Task ${n + 1} with no task`,
               kind: "you",
               next: "approve it",
             }),

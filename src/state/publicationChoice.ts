@@ -1,9 +1,9 @@
 /**
  * The words that state a saved publication choice
  * (`../../specifications/ui/NAW-new-artifact.md` NAW-FR-NHAY, NAW-FR-QEZG;
- * `DFI-draft-information.md` DFI-FR-BZQN).
+ * `DFI-task-information.md` DFI-FR-BZQN).
  *
- * One function, so the band of a standing attempt and a record of Draft
+ * One function, so the band of a standing attempt and a record of Task
  * Information say the same thing about the same choice.
  */
 import { rateLimitMessage } from "../rateLimitError";

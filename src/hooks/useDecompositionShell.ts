@@ -1,42 +1,42 @@
 /**
- * The shell's half of the decomposition surfaces (`DCR-draft-change-review.md`
- * DCR-FR-QQLE, DCR-FR-HWLA, DCR-FR-RJZP; `DRP-drafts-panel.md` DRP-FR-TCRW;
+ * The shell's half of the decomposition surfaces (`DCR-task-change-review.md`
+ * DCR-FR-QQLE, DCR-FR-HWLA, DCR-FR-RJZP; `DRP-tasks-panel.md` DRP-FR-TCRW;
  * `CMT-comments.md` CMT-FR-MPKL).
  *
- * It subscribes to `"new draft proposals changed"` once, at the shell, and it
- * wires the routes that open a draft's tab and the draft preview tab.
+ * It subscribes to `"new task proposals changed"` once, at the shell, and it
+ * wires the routes that open a task's tab and the task preview tab.
  */
 import { useEffect, type MutableRefObject } from "react";
 
-import { onNewDraftProposalsChanged } from "../events";
-import { closeDraftPreview, configureDecompositionRoutes } from "../state/decompositionRoutes";
-import { noteNewDraftChanged } from "../state/newDraftProposals";
+import { onNewTaskProposalsChanged } from "../events";
+import { closeTaskPreview, configureDecompositionRoutes } from "../state/decompositionRoutes";
+import { noteNewTaskChanged } from "../state/newTaskProposals";
 import type { Raise } from "../state/notifications";
-import { newDraftProposalRaise, type OpenRoot } from "../state/proposalRaises";
-import type { DraftSummary } from "../types";
+import { newTaskProposalRaise, type OpenRoot } from "../state/proposalRaises";
+import type { TaskSummary } from "../types";
 import type { useShellSession } from "./useShellSession";
 
 export function useDecompositionShell(
   s: ReturnType<typeof useShellSession>,
-  knownDrafts: DraftSummary[],
+  knownTasks: TaskSummary[],
   rootRef: MutableRefObject<OpenRoot>,
   /** NTF-FR-24: the raise is made by `useAppNotifications` alone. */
   raise: (raise: Raise) => void,
 ): void {
-  // DCR-FR-QQLE / DRP-FR-TCRW: the store follows the event, the Drafts panel
+  // DCR-FR-QQLE / DRP-FR-TCRW: the store follows the event, the Tasks panel
   // re-lists, and a recording or an update that leaves the proposal pending
   // raises. Subscribed once, so no event is lost to a re-subscription.
   useEffect(() => {
     let cancelled = false;
     let unlisten: (() => void) | undefined;
-    void onNewDraftProposalsChanged((payload) => {
-      noteNewDraftChanged(payload);
+    void onNewTaskProposalsChanged((payload) => {
+      noteNewTaskChanged(payload);
       // DCR-FR-RJZP / TAB-FR-OMWY: the preview closes with its proposal.
       if (payload.proposal && payload.proposal.state !== "pending") {
-        closeDraftPreview(payload.proposal.id);
+        closeTaskPreview(payload.proposal.id);
       }
-      s.bumpDrafts();
-      const next = newDraftProposalRaise(payload, rootRef.current);
+      s.bumpTasks();
+      const next = newTaskProposalRaise(payload, rootRef.current);
       if (next !== null) raise(next);
     }).then((fn) => {
       if (cancelled) fn();
@@ -52,17 +52,17 @@ export function useDecompositionShell(
   // DCR-FR-HWLA / CMT-FR-MPKL: the routes the cards and controls take.
   useEffect(() => {
     configureDecompositionRoutes({
-      openDraft: (draftId) => {
-        const draft = knownDrafts.find((d) => d.id === draftId);
-        if (draft) s.openDraft({ id: draft.id, name: draft.name });
-        // GRU-FR-WKJD: a draft that was just made is not in the list yet, so
-        // its record is read. A draft that is gone says so.
-        else void s.openDraftById(draftId);
+      openTask: (taskId) => {
+        const task = knownTasks.find((d) => d.id === taskId);
+        if (task) s.openTask({ id: task.id, name: task.name });
+        // GRU-FR-WKJD: a task that was just made is not in the list yet, so
+        // its record is read. A task that is gone says so.
+        else void s.openTaskById(taskId);
       },
-      draftOf: (draftId) => knownDrafts.find((d) => d.id === draftId),
-      openPreview: s.openDraftPreview,
-      closePreview: s.closeDraftPreview,
+      taskOf: (taskId) => knownTasks.find((d) => d.id === taskId),
+      openPreview: s.openTaskPreview,
+      closePreview: s.closeTaskPreview,
     });
     return () => configureDecompositionRoutes(null);
-  }, [knownDrafts, s]);
+  }, [knownTasks, s]);
 }

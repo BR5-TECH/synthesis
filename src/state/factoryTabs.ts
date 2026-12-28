@@ -71,7 +71,7 @@ export function factoryTabLabel(target: FactoryTabTarget): string {
     case "plan_feature":
       return "Feature";
     case "change_request":
-      return "Change request";
+      return "Task";
     case "run":
       return "Run";
     case "merge":
@@ -134,7 +134,7 @@ export function factoryTabRoutes(): Pick<
   | "addPlanItem"
   | "openRoadmap"
   | "openPlanFeature"
-  | "openChangeRequest"
+  | "openTaskText"
   | "openRunTab"
   | "openBatch"
   | "openMerge"
@@ -147,7 +147,7 @@ export function factoryTabRoutes(): Pick<
     },
     openRoadmap: (itemId) => void openRoadmapProposal(itemId),
     openPlanFeature: (itemId) => openFactoryTab({ kind: "plan_feature", itemId }),
-    openChangeRequest: (itemId) => void openChangeRequestTab(itemId),
+    openTaskText: (itemId) => void openFeatureTasksTab(itemId),
     openRunTab: (runId, view) => openRunTab(runId, view),
     openBatch: (itemIds) => openBatchDecision(itemIds),
     openMerge: (itemId) => openFactoryTab({ kind: "merge", itemId }),
@@ -155,18 +155,18 @@ export function factoryTabRoutes(): Pick<
 }
 
 /**
- * CRA-FR-TSGD: open the change request tab of the feature of `itemId`, or
- * focus the open one, and select the change request of `itemId` where it is
+ * CRA-FR-TSGD: open the task tab of the feature of `itemId`, or
+ * focus the open one, and select the task of `itemId` where it is
  * a task. An item with no feature is its own subject.
  */
-export async function openChangeRequestTab(itemId: string): Promise<void> {
+export async function openFeatureTasksTab(itemId: string): Promise<void> {
   let subject = itemId;
   try {
     const plan = await loadFactoryPlan();
     const item = plan?.byId.get(itemId);
     if (plan && item && item.kind !== "feature") subject = featureOf(plan, itemId) ?? itemId;
   } catch {
-    logDebug(["frontend"], "change request tab opened without the plan", {});
+    logDebug(["frontend"], "task tab opened without the plan", {});
   }
   const target: FactoryTabTarget = { kind: "change_request", itemId: subject };
   if (subject !== itemId) requestTabView(factoryTabId(target), itemId);
@@ -174,17 +174,17 @@ export async function openChangeRequestTab(itemId: string): Promise<void> {
 }
 
 /**
- * RMP-FR-NTCR / RMP-FR-YVXU: open the change request tab of a feature, or
+ * RMP-FR-NTCR / RMP-FR-YVXU: open the task tab of a feature, or
  * focus the open one, with the row `rowId` selected where one is named.
  */
-export function openFeatureChangeRequests(featureId: string, rowId: string | null = null): void {
+export function openFeatureTasks(featureId: string, rowId: string | null = null): void {
   const target: FactoryTabTarget = { kind: "change_request", itemId: featureId };
   if (rowId) requestTabView(factoryTabId(target), rowId);
   openFactoryTab(target);
 }
 
 /**
- * CRA-FR-JPVI / RMP-FR-ECNC: open or focus the change request tab of a feature
+ * CRA-FR-JPVI / RMP-FR-ECNC: open or focus the task tab of a feature
  * with `text` in the composer of its discussion, which takes the focus. A text
  * that the author already wrote there stays. Nothing is sent.
  */
@@ -194,7 +194,7 @@ export async function openFeaturePlanning(featureId: string, text: string): Prom
     const target: FactoryDiscussionTarget = { kind: "factory", surface: "change_request", subject: featureId };
     const discussion = await api.openFactoryDiscussion(target);
     if (getDiscussionSession(discussion.id).body.trim() === "") setComposerBody(discussion.id, text);
-    openFeatureChangeRequests(featureId);
+    openFeatureTasks(featureId);
     if (focusDiscussion(discussion.id, "composer") === "closed") requestPendingFocus(discussion.id, "composer");
     return true;
   } catch (e) {
@@ -232,13 +232,13 @@ export function roadmapTarget(subject: string | null): FactoryDiscussionTarget {
  */
 export async function openRoadmapProposal(
   subject: string | null,
-  draft?: string,
+  task?: string,
 ): Promise<boolean> {
-  logInfo(["frontend"], "roadmap proposal open started", { subject: subject !== null, draft: !!draft });
+  logInfo(["frontend"], "roadmap proposal open started", { subject: subject !== null, task: !!task });
   try {
     const discussion = await api.openFactoryDiscussion(roadmapTarget(subject));
-    if (draft !== undefined) {
-      setComposerBody(discussion.id, draft);
+    if (task !== undefined) {
+      setComposerBody(discussion.id, task);
       requestPendingFocus(discussion.id, "composer");
     }
     openFactoryTab({ kind: "roadmap", discussionId: discussion.id, subject });

@@ -16,7 +16,7 @@ The decision inbox is the one list of everything that waits for a decision of th
 5. **INB-FR-AFJU** The action button reads **Answer** for a run question, **Decide** for a failed run and for the cost limit, **Review and go** for a go, and **Review** for each other kind.
 6. **INB-FR-MMGR** A row or its button opens the card of its item as the current card of the conversation (per `DCC-decision-cards.md` DCC-FR-UOJW). The row stays selected while its card is open.
 7. **INB-FR-LFYP** An item with no card of its own opens its surface: a go item of the rows outside each package opens the roadmap proposal tab (per `RMP-roadmap-proposal.md`), and HLD hunks also open their file in the side at the first hunk.
-7. **INB-FR-PJWW** A go row shows the name of the feature, and a muted line with its counts that are not zero: `N change requests to approve`, `N with no task yet`, and `N can start`. A row of a package also shows `new feature` or `new defect`, and `From <name>` where a request from outside made it.
+7. **INB-FR-PJWW** A go row shows the name of the feature, and a muted line with its counts that are not zero: `N tasks to approve`, `N with no task yet`, and `N can start`. A row of a package also shows `new feature` or `new defect`, and `From <name>` where a request from outside made it.
 7. **INB-FR-YBGZ** A request question row shows the title of the request, `From <name>`, and `N questions`.
 8. **INB-FR-NGPZ** While the inbox has focus, `J` selects the next row and `K` the previous one, across groups, and `A` or `Enter` activates the selected row. The selected row shows the hover ground and a focus ring. The keys do nothing while a text field has focus.
 9. **INB-FR-XWKE** A group of more than five items shows its first five and a line `N more`, which shows the rest in place when activated.
@@ -39,7 +39,7 @@ The decision inbox is the one list of everything that waits for a decision of th
 │ [failed]   <run title>: review did not end in N passes   [Open]    │
 │ APPROVALS                             [Accept 3 recommendations…]  │
 │ [go]       <feature name>                         [Review and go]  │
-│            FA-n · 2 change requests to approve · 1 can start       │
+│            FA-n · 2 tasks to approve · 1 can start       │
 │ [follow-up] <title>                                      [Review]  │
 │            Recommended: accept · <reason>                          │
 │ MERGES                                                              │

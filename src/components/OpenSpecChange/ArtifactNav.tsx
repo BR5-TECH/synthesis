@@ -23,7 +23,7 @@ export function collapsesAt(bodyWidth: number): boolean {
   return bodyWidth > 0 && bodyWidth - ARTIFACT_LIST_WIDTH < READING_MIN_WIDTH;
 }
 
-/** OCW-FR-GCME: the width of the History rail, as `the-drafts-tree.css` sets it. */
+/** OCW-FR-GCME: the width of the History rail, as `the-tasks-tree.css` sets it. */
 export const HISTORY_RAIL_WIDTH = 220;
 
 /**

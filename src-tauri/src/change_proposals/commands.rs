@@ -344,7 +344,7 @@ where
     hold_in_process(&app, &store, &proposal_id, &hunk_id, discussing)
 }
 
-/// CEP-FR-UCVO: the hold a command and `decide_change_edits` share.
+/// CEP-FR-UCVO: the hold a command and `decide_task_edits` share.
 pub(crate) fn hold_in_process<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     store: &fs::RootFs,

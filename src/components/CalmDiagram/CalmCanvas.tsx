@@ -10,7 +10,7 @@ import { useMemo } from "react";
 import { MarkerType, ReactFlow, type EdgeMarker } from "@xyflow/react";
 
 import type { CalmLayout } from "../../calm/types";
-import { stepAttributes, type FigureSteps } from "../DraftDiscussion/diagramStepMarks";
+import { stepAttributes, type FigureSteps } from "../TaskDiscussion/diagramStepMarks";
 import { CALM_EDGE_TYPES, type CalmFlowEdge } from "./edges";
 import { absoluteBoxes, type CalmSelection, type FlowHighlight } from "./model";
 import { CALM_NODE_TYPES, type CalmFlowNode } from "./nodes";

@@ -54,7 +54,7 @@ describe("the change name the start dialog derives", () => {
     expect(deriveChangeName("Ünïcödé", "9f8e")).toBe("n-c-d-9f8e");
   });
 
-  it("GSD-FR-CKSV / OSM-FR-IHUO: every derived name of a draft with a usable id is valid", () => {
+  it("GSD-FR-CKSV / OSM-FR-IHUO: every derived name of a task with a usable id is valid", () => {
     for (const name of ["Archive", "x", "Ω", "a b c", "  ", "Release 2.0 — final!"]) {
       expect(isValidChangeName(deriveChangeName(name, "a1b2c3"))).toBe(true);
     }

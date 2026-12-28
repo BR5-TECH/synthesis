@@ -1,6 +1,6 @@
 /**
  * The proof button of a tab (`GRU-graduation-runs.md` GRU-FR-RVPW, GRU-FR-PVLA,
- * GRU-FR-LRAK): the draft tab and the OpenSpec change tab open the stored proof
+ * GRU-FR-LRAK): the task tab and the OpenSpec change tab open the stored proof
  * of delivery from it.
  */
 import { useEffect, useId, useRef, useState } from "react";
@@ -52,7 +52,7 @@ function ProofControl({ target }: { target: ProofTarget }) {
     setAlign(anchor.getBoundingClientRect().left + BUBBLE_WIDTH > window.innerWidth ? "end" : "start");
   const reading = useRef(false);
   // A new state, or a new run of the stored proof, drops the refusal of the last one.
-  const version = status ? `${status.state}|${status.draftId ?? ""}|${status.runId ?? ""}` : null;
+  const version = status ? `${status.state}|${status.taskId ?? ""}|${status.runId ?? ""}` : null;
 
   // GRU-FR-LRAK: a change after the first read is announced once. The first read is not.
   const announced = useRef<string | null>(null);
@@ -67,20 +67,20 @@ function ProofControl({ target }: { target: ProofTarget }) {
   }, [version, status?.error]);
 
   // GRU-FR-PVLA.
-  const open = async (draftId: string, opener: HTMLElement) => {
+  const open = async (taskId: string, opener: HTMLElement) => {
     if (reading.current) return;
     reading.current = true;
     setRefusal(null);
     try {
-      const page = await api.readDraftProof(draftId);
+      const page = await api.readTaskProof(taskId);
       // GRU-FR-ROBY: the control that asked is gone.
       if (!opener.isConnected) {
-        logDebug(["frontend"], "proof read after its button was gone", { draftId });
+        logDebug(["frontend"], "proof read after its button was gone", { taskId });
         return;
       }
       openProofOverlay({ runId: page.runId, runName: page.runName, html: page.html, size: page.size, opener });
     } catch (e) {
-      logWarn(["frontend"], "proof read refused", { draftId, code: proofCode(e) });
+      logWarn(["frontend"], "proof read refused", { taskId, code: proofCode(e) });
       setRefusal(proofRefusal(e));
     } finally {
       reading.current = false;
@@ -88,7 +88,7 @@ function ProofControl({ target }: { target: ProofTarget }) {
   };
 
   const reason = status ? reasonOf(status) : null;
-  const draftId = status?.state === "saved" ? status.draftId : undefined;
+  const taskId = status?.state === "saved" ? status.taskId : undefined;
   return (
     <>
       {/* The region stays in the tree, so a change of its text is announced. */}
@@ -108,12 +108,12 @@ function ProofControl({ target }: { target: ProofTarget }) {
             aria-label="Proof of delivery"
             aria-haspopup="dialog"
             // Not `disabled`, so the button keeps the focus and states its reason.
-            aria-disabled={draftId === undefined || undefined}
+            aria-disabled={taskId === undefined || undefined}
             aria-describedby={reason ? descriptionId : undefined}
             data-testid="proof-button"
             // WebKit does not focus a clicked button, so the opener is the target.
             onClick={(e) => {
-              if (draftId !== undefined) void open(draftId, e.currentTarget);
+              if (taskId !== undefined) void open(taskId, e.currentTarget);
             }}
           >
             {status.state === "making" ? "Making the proof" : "Proof"}

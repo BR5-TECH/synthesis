@@ -1,6 +1,6 @@
 //! Tests for `DPC-decide-prompt-changes-tool.md`.
 //!
-//! The entry loop is shared with `decide_draft_changes` and is tested in
+//! The entry loop is shared with `decide_task_changes` and is tested in
 //! `tools/decide_changes/tests.rs`. What is tested here is the prompt proposal
 //! store as the tool reaches it.
 //!
@@ -220,7 +220,7 @@ fn it_is_a_portable_tool_with_the_fixed_description_and_the_shared_schema() {
     assert!(DESCRIPTION.contains("Do not read the decision back and wait for a confirmation"));
     assert!(DESCRIPTION.contains("count the changes in their order and skip the withdrawn ones"));
     // DPC-FR-RJBJ: the schema of DDC, with this tool's text for `action`.
-    let mut draft = crate::tools::decide_draft_changes::parameters();
+    let mut task = crate::tools::decide_task_changes::parameters();
     let mut prompt = definition.parameters.clone();
     let action = |schema: &mut serde_json::Value| {
         schema["properties"]["decisions"]["items"]["properties"]["action"]
@@ -230,8 +230,8 @@ fn it_is_a_portable_tool_with_the_fixed_description_and_the_shared_schema() {
             .expect("described")
     };
     assert!(action(&mut prompt).as_str().is_some_and(|d| d.contains("into the file")));
-    action(&mut draft);
-    // DDC-FR-GGWO: DDC's `id` text names a proposed draft too, so the two
+    action(&mut task);
+    // DDC-FR-GGWO: DDC's `id` text names a proposed task too, so the two
     // schemas share their structure and each keeps its own descriptions.
     let id = |schema: &mut serde_json::Value| {
         schema["properties"]["decisions"]["items"]["properties"]["id"]
@@ -240,7 +240,7 @@ fn it_is_a_portable_tool_with_the_fixed_description_and_the_shared_schema() {
             .remove("description");
     };
     id(&mut prompt);
-    id(&mut draft);
+    id(&mut task);
     // PVC-FR-VBPY: the `decisions` text of DDC names an "edit", and this tool
     // keeps "change" (DPC contract surface).
     let decisions = |schema: &mut serde_json::Value| {
@@ -251,7 +251,7 @@ fn it_is_a_portable_tool_with_the_fixed_description_and_the_shared_schema() {
             .expect("described")
     };
     assert!(decisions(&mut prompt).as_str().is_some_and(|d| d.contains("names one change")));
-    assert!(decisions(&mut draft).as_str().is_some_and(|d| d.contains("names one edit")));
+    assert!(decisions(&mut task).as_str().is_some_and(|d| d.contains("names one edit")));
     // DPC-FR-RJBJ: `confirm` is left out of this tool's enum.
     let actions = |schema: &mut serde_json::Value| {
         schema["properties"]["decisions"]["items"]["properties"]["action"]
@@ -261,8 +261,8 @@ fn it_is_a_portable_tool_with_the_fixed_description_and_the_shared_schema() {
             .expect("enum")
     };
     assert_eq!(actions(&mut prompt), serde_json::json!(["accept", "reject", "discuss"]));
-    assert_eq!(actions(&mut draft), serde_json::json!(["accept", "reject", "discuss", "confirm"]));
-    assert_eq!(prompt, draft);
+    assert_eq!(actions(&mut task), serde_json::json!(["accept", "reject", "discuss", "confirm"]));
+    assert_eq!(prompt, task);
     // DPC-FR-HWOT: the description asks for the author's words.
     assert!(
         DESCRIPTION.contains("Copy into `instruction` the words of the author's latest comment")
@@ -284,7 +284,7 @@ fn it_is_a_portable_tool_with_the_fixed_description_and_the_shared_schema() {
 fn a_turn_that_is_not_about_an_artifact_is_refused() {
     let f = Fixture::new();
     for origin in
-        [ConversationOrigin::stub_draft("t", "d1", false), ConversationOrigin::stub_note("t", "n1")]
+        [ConversationOrigin::stub_task("t", "d1", false), ConversationOrigin::stub_note("t", "n1")]
     {
         let refused = block_on(f.tool_for(origin, &QUIET).call(args(&[(f.hunk(1), "accept")])))
             .expect_err("refused");
@@ -401,7 +401,7 @@ fn discuss_opens_a_new_artifact_discussion_and_holds_a_pending_hunk() {
             change: None,
             proposal_id: f.proposal_id.clone(),
             hunk_id: f.hunk(2).to_string(),
-            draft_id: None,
+            task_id: None,
             artifact_id: Some(PROMPT.into()),
             path: PROMPT.into(),
             step: None,

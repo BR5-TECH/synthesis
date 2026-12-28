@@ -1,6 +1,6 @@
 /**
  * A `proposal_hunk` reference renders as a control naming one change
- * (`CMT-comments.md` CMT-FR-48; `DCR-draft-change-review.md` DCR-FR-17;
+ * (`CMT-comments.md` CMT-FR-48; `DCR-task-change-review.md` DCR-FR-17;
  * `CMS-comments-storage.md` CMS-FR-TQVB).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,12 +14,12 @@ vi.mock("@tauri-apps/api/core", () => ({
 import { CommentAttachmentList } from "./CommentAttachments";
 import {
   noteProposalChanged,
-  resetDraftProposals,
+  resetTaskProposals,
   reviewingProposal,
-} from "../state/draftProposals";
-import { draftDiscussionState, resetDraftDiscussions } from "../state/draftDiscussion";
+} from "../state/taskProposals";
+import { taskDiscussionState, resetTaskDiscussions } from "../state/taskDiscussion";
 import { resetLogBufferForTest } from "../logging";
-import type { DraftChangeProposal, HunkState, ProposalHunkReference } from "../types";
+import type { TaskChangeProposal, HunkState, ProposalHunkReference } from "../types";
 
 const reference: ProposalHunkReference = {
   kind: "proposalHunk",
@@ -31,8 +31,8 @@ const reference: ProposalHunkReference = {
 
 function proposal(
   states: HunkState[],
-  state: DraftChangeProposal["state"] = "pending",
-): DraftChangeProposal {
+  state: TaskChangeProposal["state"] = "pending",
+): TaskChangeProposal {
   return {
     id: "p1",
     draftId: "d1",
@@ -63,21 +63,21 @@ beforeEach(() => {
   invokeMock.mockImplementation((cmd: string) =>
     cmd === "append_log_records" ? Promise.resolve() : Promise.reject(new Error(cmd)),
   );
-  resetDraftProposals();
-  resetDraftDiscussions();
+  resetTaskProposals();
+  resetTaskDiscussions();
   resetLogBufferForTest();
 });
 
 afterEach(cleanup);
 
 function mount() {
-  render(<CommentAttachmentList threadId="disc-1" draftId="d1" attachments={[reference]} />);
+  render(<CommentAttachmentList threadId="disc-1" taskId="d1" attachments={[reference]} />);
   return screen.getByTestId("comment-attachment-proposal-hunk");
 }
 
 describe("CMT-FR-48: the control a change reference renders", () => {
   it("CMT-FR-48, CMS-FR-TQVB: names the change by its place and says how it stands", () => {
-    act(() => noteProposalChanged({ draftId: "d1", proposal: proposal(["pending", "rejected", "pending"]) }));
+    act(() => noteProposalChanged({ taskId: "d1", proposal: proposal(["pending", "rejected", "pending"]) }));
     const control = mount();
     expect(control).toHaveTextContent("Edit 2 of 3");
     expect(control).toHaveTextContent("rejected");
@@ -85,19 +85,19 @@ describe("CMT-FR-48: the control a change reference renders", () => {
   });
 
   it("CMT-FR-48: activating it puts the review on that change and asks the document to show it, each time", () => {
-    act(() => noteProposalChanged({ draftId: "d1", proposal: proposal(["pending", "pending"]) }));
+    act(() => noteProposalChanged({ taskId: "d1", proposal: proposal(["pending", "pending"]) }));
     const control = mount();
     fireEvent.click(control);
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h2");
-    expect(draftDiscussionState("d1").hunkReveal).toBe(1);
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h2");
+    expect(taskDiscussionState("d1").hunkReveal).toBe(1);
     expect(reviewingProposal()).toBe("p1");
     // The review is on the change already, and the document is asked again.
     fireEvent.click(control);
-    expect(draftDiscussionState("d1").hunkReveal).toBe(2);
+    expect(taskDiscussionState("d1").hunkReveal).toBe(2);
   });
 
   it("CMT-FR-48, DCR-FR-07: an accepted change of an open proposal has no decoration to go to", () => {
-    act(() => noteProposalChanged({ draftId: "d1", proposal: proposal(["pending", "accepted"]) }));
+    act(() => noteProposalChanged({ taskId: "d1", proposal: proposal(["pending", "accepted"]) }));
     const control = mount();
     expect(control).toHaveTextContent("accepted");
     expect(control).toBeDisabled();
@@ -106,7 +106,7 @@ describe("CMT-FR-48: the control a change reference renders", () => {
   it("DCR-FR-17: once the proposal closes there is nothing to go to, so the control only says how the change went", () => {
     act(() =>
       noteProposalChanged({
-        draftId: "d1",
+        taskId: "d1",
         proposal: proposal(["accepted", "accepted"], "accepted"),
       }),
     );
@@ -117,7 +117,7 @@ describe("CMT-FR-48: the control a change reference renders", () => {
 
   it("DCR-FR-OZVU, DCR-FR-NYDA: a withdrawn change says so, is not counted, and has no route to the document", () => {
     act(() =>
-      noteProposalChanged({ draftId: "d1", proposal: proposal(["pending", "withdrawn", "pending"]) }),
+      noteProposalChanged({ taskId: "d1", proposal: proposal(["pending", "withdrawn", "pending"]) }),
     );
     const control = mount();
     // Its discussion stays readable: the control names it by its path and its state.
@@ -129,7 +129,7 @@ describe("CMT-FR-48: the control a change reference renders", () => {
 
   it("DCR-FR-OZVU, DCR-FR-11: the changes after a withdrawn one are counted among the rest", () => {
     act(() =>
-      noteProposalChanged({ draftId: "d1", proposal: proposal(["withdrawn", "pending", "pending"]) }),
+      noteProposalChanged({ taskId: "d1", proposal: proposal(["withdrawn", "pending", "pending"]) }),
     );
     expect(mount()).toHaveTextContent("Edit 1 of 2");
   });

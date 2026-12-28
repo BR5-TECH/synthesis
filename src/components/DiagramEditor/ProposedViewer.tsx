@@ -1,6 +1,6 @@
 /**
  * The viewer of the new diagram of a diagram hunk (`EDT-editor.md` EDT-FR-QWNB;
- * `DCR-draft-change-review.md` DCR-FR-TLXH).
+ * `DCR-task-change-review.md` DCR-FR-TLXH).
  *
  * The viewer overlay of a fence, drawn for a source that a review gives it. It
  * has no fence to follow, so the review closes it and gives it the new source

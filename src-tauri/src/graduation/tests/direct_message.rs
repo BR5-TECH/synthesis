@@ -38,8 +38,8 @@ fn head_message(root: &Path) -> String {
 #[test]
 fn a_completed_direct_run_commits_under_its_own_name() {
     let fx = fixture();
-    let draft = fx.committed_draft("direct");
-    let run = fx.direct("# Add the empty state\n\nMore detail.", &draft);
+    let task = fx.committed_task("direct");
+    let run = fx.direct("# Add the empty state\n\nMore detail.", &task);
 
     let run = fx.drive(
         &run,
@@ -49,8 +49,8 @@ fn a_completed_direct_run_commits_under_its_own_name() {
     assert_eq!(run.state, GraduationRunState::Completed);
     assert_eq!(run.commits.len(), 1);
     assert_eq!(head_id(&fx.root()), run.commits[0], "the head is the run's commit");
-    assert_eq!(head_message(&fx.root()), run.input.draft_name);
-    assert_eq!(run.input.draft_name, "editor draft");
+    assert_eq!(head_message(&fx.root()), run.input.task_name);
+    assert_eq!(run.input.task_name, "editor task");
 }
 
 // GRD-FR-PQMX, GRD-FR-WQTN, GRD-FR-SWOJ: a direct run whose work stands in its
@@ -59,8 +59,8 @@ fn a_completed_direct_run_commits_under_its_own_name() {
 #[test]
 fn a_direct_runs_abandoned_turn_is_retitled_to_its_own_name() {
     let fx = fixture();
-    let draft = fx.committed_draft("direct");
-    let run = fx.direct("Add the empty state.", &draft);
+    let task = fx.committed_task("direct");
+    let run = fx.direct("Add the empty state.", &task);
 
     let interrupted = fx.drive(
         &run,
@@ -79,7 +79,7 @@ fn a_direct_runs_abandoned_turn_is_retitled_to_its_own_name() {
     assert_eq!(completed.commits.len(), 1, "no second commit was made");
     assert_ne!(completed.commits[0], abandoned, "the rewrite is a revision of its own");
     assert_eq!(head_id(&fx.root()), completed.commits[0], "the head is the rewrite");
-    assert_eq!(head_message(&fx.root()), "editor draft");
+    assert_eq!(head_message(&fx.root()), "editor task");
 }
 
 // GRD-FR-WQTN, PVC-FR-ODXM: an older build titled an abandoned turn
@@ -89,8 +89,8 @@ fn a_direct_runs_abandoned_turn_is_retitled_to_its_own_name() {
 #[test]
 fn a_runs_abandoned_turn_with_the_legacy_title_is_retitled() {
     let fx = fixture();
-    let draft = fx.committed_draft("direct");
-    let run = fx.direct("Add the empty state.", &draft);
+    let task = fx.committed_task("direct");
+    let run = fx.direct("Add the empty state.", &task);
 
     let mut interrupted = fx.drive(
         &run,
@@ -125,7 +125,7 @@ fn a_runs_abandoned_turn_with_the_legacy_title_is_retitled() {
     assert_eq!(completed.commits.len(), 1, "no second commit was made");
     assert_ne!(completed.commits[0], legacy, "the rewrite is a revision of its own");
     assert_eq!(head_id(&fx.root()), completed.commits[0], "the head is the rewrite");
-    assert_eq!(head_message(&fx.root()), "editor draft");
+    assert_eq!(head_message(&fx.root()), "editor task");
 }
 
 // GRD-FR-PQMX: a direct run's name is one line in its commit message. A line
@@ -136,9 +136,9 @@ fn a_direct_runs_name_is_one_line_in_its_commit_message() {
     for (name, expected) in [("  two\nlines\t ", "two lines"), ("\n\u{7}\n", "Implementation run")]
     {
         let fx = fixture();
-        let draft = fx.committed_draft("direct");
-        let mut run = fx.direct("Add the empty state.", &draft);
-        run.input.draft_name = name.to_string();
+        let task = fx.committed_task("direct");
+        let mut run = fx.direct("Add the empty state.", &task);
+        run.input.task_name = name.to_string();
         crate::graduation::save_run(&fx.app, &mut run).expect("a saved run");
 
         let run = fx.drive(
@@ -156,7 +156,7 @@ fn a_direct_runs_name_is_one_line_in_its_commit_message() {
 // prompt with no usable line falls back to `Implementation run`. GRD-FR-WCPH: a
 // send-back run commits under `Correct` and its name, on one line.
 #[test]
-fn a_stream_runs_message_is_its_prompt_line_and_its_draft() {
+fn a_stream_runs_message_is_its_prompt_line_and_its_task() {
     for (prompt, sent_back, title) in [
         ("\n\n# Add the empty state\n\nMore detail.", false, "Add the empty state"),
         ("###\n\nbody", false, "Implementation run"),
@@ -176,7 +176,7 @@ fn a_stream_runs_message_is_its_prompt_line_and_its_draft() {
         assert_eq!(run.state, GraduationRunState::Completed, "{prompt:?}");
         let worktree = stream.worktree();
         assert_eq!(head_id(&worktree), run.commits[0], "{prompt:?}");
-        let name = &run.input.draft_name;
+        let name = &run.input.task_name;
         let expected = if sent_back {
             format!("Correct {name}")
         } else {
@@ -191,8 +191,8 @@ fn a_stream_runs_message_is_its_prompt_line_and_its_draft() {
 #[test]
 fn a_direct_run_names_its_worktree_queue_as_its_sandbox_scope() {
     let fx = fixture();
-    let draft = fx.committed_draft("direct");
-    let run = fx.direct("# Add the empty state", &draft);
+    let task = fx.committed_task("direct");
+    let run = fx.direct("# Add the empty state", &task);
     let dispatch =
         ScriptedDispatch::new(vec![Turn::work().writing("src/panel.ts", "1\n"), Turn::ready()]);
     fx.drive(&run, dispatch.clone());

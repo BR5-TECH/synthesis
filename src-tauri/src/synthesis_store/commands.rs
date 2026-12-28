@@ -53,13 +53,11 @@ pub fn remove_old_synthesis_copies<R: tauri::Runtime>(
     Ok(app.project_store::<SynthesisState>().status())
 }
 
-/// Share every draft that is only on this machine (SBY-FR-VNAE). Returns the
+/// Share every task that is only on this machine (SBY-FR-VNAE). Returns the
 /// status as it stands; the background thread reports the result.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn share_drafts<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-) -> Result<SynthesisStatus, String> {
+pub fn share_tasks<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<SynthesisStatus, String> {
     let state = app.project_store::<SynthesisState>();
     let worker = state.worker().ok_or(super::old_copies::ERR_NO_STORE)?;
     worker.share_all();

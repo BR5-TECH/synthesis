@@ -4,7 +4,7 @@
 **HLD:** FA-1, FA-9
 
 ## Intent
-The backend that reads the HLD of a project and links it to the delivered work. The HLD is one or more Markdown files in the repository that state the target state of the system. Each feature of the HLD has a stable ID that the author chooses. This module finds the features in the HLD files, traces each feature to the plan items that cite it and to their change requests, runs, and commits, and keeps a **gap analysis** up to date: the features with no plan item and no specification, the features whose text changed after their plan items were approved, and the specifications that name no HLD feature. The HLD changes often, so the gap analysis is a reminder for the author. It never pauses the work and never blocks an item. Out of scope: the editing of the HLD, which is an ordinary discussion with hunks (`../tools/PPC-propose-prompt-changes-tool.md`), and the plan, which `DSR-delivery-source.md` owns.
+The backend that reads the HLD of a project and links it to the delivered work. The HLD is one or more Markdown files in the repository that state the target state of the system. Each feature of the HLD has a stable ID that the author chooses. This module finds the features in the HLD files, traces each feature to the plan items that cite it and to their tasks, runs, and commits, and keeps a **gap analysis** up to date: the features with no plan item and no specification, the features whose text changed after their plan items were approved, and the specifications that name no HLD feature. The HLD changes often, so the gap analysis is a reminder for the author. It never pauses the work and never blocks an item. Out of scope: the editing of the HLD, which is an ordinary discussion with hunks (`../tools/PPC-propose-prompt-changes-tool.md`), and the plan, which `DSR-delivery-source.md` owns.
 
 ## Functional requirements
 1. **HLI-FR-MNWL** The **HLD files** of a project are the paths of the Factory settings (per `PSS-project-settings-storage.md` PSS-FR-MOQI). Where the setting is unset, the HLD files are `docs/HLD.md` where that file exists, and none otherwise. The author decides how many files there are and how they divide the work.
@@ -25,7 +25,7 @@ The backend that reads the HLD of a project and links it to the delivered work. 
 7. **HLI-FR-KXUJ** A feature ID is unique across all the HLD files of a project. Where an ID occurs more than once, the first occurrence in the order of the HLD files, then in line order, is the feature. Each other occurrence is listed in `duplicates` with its path and line.
 8. **HLI-FR-WQSZ** `load_hld_index()` returns each HLD file in the order of the settings with its path, its component, and its features in line order. A file that does not exist is returned with `missing` true and no feature. The call writes nothing.
 9. **HLI-FR-RIGY** A plan item **cites** the HLD features of its HLD citation (per `FGV-flow-graph-validation.md` FGV-FR-PHDV and `GDP-github-delivery-plan.md` GDP-FR-YFYS). A task or a defect with no citation of its own cites what its nearest feature ancestor cites.
-10. **HLI-FR-YBBI** `load_hld_trace(feature_id)` returns the feature, each plan item that cites it in plan order, the change request of each task and defect, their runs in start order with their states, and the pull request of each merged task (per `FOR-factory-orchestrator.md` FOR-FR-BIPY). It refuses an ID that is in no HLD file with `unknown_feature`.
+10. **HLI-FR-YBBI** `load_hld_trace(feature_id)` returns the feature, each plan item that cites it in plan order, the task of each task and defect, their runs in start order with their states, and the pull request of each merged task (per `FOR-factory-orchestrator.md` FOR-FR-BIPY). It refuses an ID that is in no HLD file with `unknown_feature`.
 11. **HLI-FR-KMWT** `load_hld_gaps()` returns the gap analysis: `unplanned`, `specified`, `shelved`, and `changed_since_planned`. A feature has no plan item where no item cites it, or where each item that cites it is `dropped`. Such a feature is `shelved` where it is on the shelf, else `specified` where a specification cites it (HLI-FR-WWII), and `unplanned` otherwise.
 11. **HLI-FR-MCKV** `changed_since_planned` holds each feature whose text hash differs from the latest hash recorded for an item that cites it, by approval or by review (per `FOR-factory-orchestrator.md` FOR-FR-NYEM, FOR-FR-ZNDW), with those items.
 11. **HLI-FR-AZCB** A feature on the shelf (per `FOR-factory-orchestrator.md` FOR-FR-YVJQ) is in neither `unplanned` nor `changed_since_planned`.
@@ -67,7 +67,7 @@ HldIndex {
 HldTrace {
   feature: { id, title, path, line, text_hash },
   items: { item_id, kind, name, status }[],          // status of FOR-factory-orchestrator.md
-  change_requests: { item_id, change_request }[],
+  tasks: { item_id, task_text }[],
   runs: { item_id, run_id, state }[],
   commits: { item_id, commit }[]
 }

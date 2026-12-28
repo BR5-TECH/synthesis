@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use super::*;
 use crate::agent_groups::is_ready;
 use crate::delegation::a2a::{self, Client};
-use crate::delegation::record::{DelegatedTask, Delegation, TaskFailure, TaskState};
+use crate::delegation::record::{DelegatedTask, DelegatedTaskState, Delegation, TaskFailure};
 use crate::delegation::{record, DelegationRun, Delegations};
 use crate::project_scope::events::EmitToProject;
 use crate::project_scope::ProjectStores;
@@ -407,7 +407,7 @@ fn run_call<R: tauri::Runtime>(
                 "a task could not be sent",
                 log_fields! { "taskId" => task_id, "code" => error.code },
             );
-            run.end(task_id, TaskState::Failed, Some(TaskFailure::AgentUnavailable), None);
+            run.end(task_id, DelegatedTaskState::Failed, Some(TaskFailure::AgentUnavailable), None);
         }
     }
 
@@ -417,7 +417,7 @@ fn run_call<R: tauri::Runtime>(
     // DLG-FR-PIGN: only a close of the project interrupts a task, and it wakes
     // this wait before it cancels this turn. The turn stops here, so it makes no
     // further model call and appends no comment.
-    if ended.tasks.iter().any(|t| t.state == TaskState::Interrupted) {
+    if ended.tasks.iter().any(|t| t.state == DelegatedTaskState::Interrupted) {
         context.cancelled.store(true, Ordering::SeqCst);
     }
     let results: Vec<Value> = ended
@@ -466,7 +466,7 @@ fn run_call<R: tauri::Runtime>(
         log_fields! {
             "turnId" => &context.turn_id,
             "delegationId" => &id,
-            "done" => ended.tasks.iter().filter(|t| t.state == TaskState::Done).count(),
+            "done" => ended.tasks.iter().filter(|t| t.state == DelegatedTaskState::Done).count(),
             "tasks" => ended.tasks.len(),
         },
     );
@@ -524,7 +524,7 @@ fn wait_for_tasks<R: tauri::Runtime>(
             }
         }
         for task_id in run.overdue() {
-            run.end(&task_id, TaskState::Failed, Some(TaskFailure::TimedOut), None);
+            run.end(&task_id, DelegatedTaskState::Failed, Some(TaskFailure::TimedOut), None);
         }
         for task in run.snapshot().tasks {
             let Some(turn_id) = run.turn_of(&task.id) else { continue };

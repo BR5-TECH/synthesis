@@ -18,7 +18,7 @@ use crate::comments::{DiscussionTarget, FactorySurface, Participant};
 use crate::delivery::github::tests::fake::Harness;
 use crate::factory::orchestrator::model::{AutonomyScope, PauseReason};
 use crate::factory::orchestrator::ops_control::{get_state_impl, set_autonomy_impl};
-use crate::factory::orchestrator::ops_items::{approve_impl, link_change_request_impl};
+use crate::factory::orchestrator::ops_items::{approve_impl, link_task_text_impl};
 use crate::factory::orchestrator::store::{home, load, update, StateFile};
 use crate::factory::orchestrator::tests_fake::{flow_harness, FakeEffects, FLOW};
 use crate::factory::spend::model::{SpendLimit, SpendScope};
@@ -217,8 +217,8 @@ fn propose_run_start_names_ready_items_and_starts_nothing() {
     let app = h.handle();
     let fx = FakeEffects::default();
     for id in ["t1", "d1"] {
-        let change = crate::factory::hld::ChangeRequestRef::Openspec { change: format!("c-{id}") };
-        link_change_request_impl(&app, &BUFFER, &fx, id, change).unwrap();
+        let change = crate::factory::hld::TaskText::Openspec { change: format!("c-{id}") };
+        link_task_text_impl(&app, &BUFFER, &fx, id, change).unwrap();
         let revision = get_state_impl(&app, &BUFFER, &fx).unwrap().plan_revision;
         approve_impl(&app, &BUFFER, &fx, id, &revision).unwrap();
     }
@@ -324,8 +324,8 @@ fn show_decisions_shows_inbox_items_and_decides_nothing() {
     let app = h.handle();
     let fx = FakeEffects::default();
     for id in ["t1", "d1"] {
-        let change = crate::factory::hld::ChangeRequestRef::Openspec { change: format!("c-{id}") };
-        link_change_request_impl(&app, &BUFFER, &fx, id, change).unwrap();
+        let change = crate::factory::hld::TaskText::Openspec { change: format!("c-{id}") };
+        link_task_text_impl(&app, &BUFFER, &fx, id, change).unwrap();
     }
     let inbox = crate::factory::inbox::ops::list_impl(&app, &BUFFER, &fx).unwrap();
     let [first, second, ..] = &inbox[..] else { panic!("two items wait: {inbox:?}") };

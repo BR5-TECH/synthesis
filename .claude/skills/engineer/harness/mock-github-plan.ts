@@ -4,7 +4,7 @@
  *
  * With `?deliveryGithub` the delivery source is the GitHub Project "Roadmap"
  * (acme/platform), and its plan is the release plan of `mock-flow-plan.ts`
- * with tracker facts: milestones #3 and #4, issues from #40, a Ready task
+ * with tracker facts: milestones #3 and #4, issues from #40, a Ready issue
  * (Card form, #44) that can be claimed, a Status on each issue, and an
  * external blocker on Payout schedule. The notices hold two unmapped Types
  * until Map Types writes them, one misplaced item, and one omitted relation.
@@ -27,7 +27,7 @@ type Item = {
   parentId?: string;
   description?: string;
   due?: string;
-  draftId?: string;
+  taskId?: string;
   footprint?: string[];
   artifactIds?: string[];
 };
@@ -159,7 +159,7 @@ function tracker() {
       closeReason: null,
       updatedAt: updated.get(item.id) ?? "2026-11-01T09:00:00Z",
       status: milestone ? null : (STATUS[item.id] ?? "Todo"),
-      claimEligible: item.kind === "task" && (STATUS[item.id] ?? "Todo") === "Ready" && !item.draftId,
+      claimEligible: item.kind === "task" && (STATUS[item.id] ?? "Todo") === "Ready" && !item.taskId,
       externalBlockers:
         item.id === "t8" ? [{ number: 88, title: "Payout provider contract", url: "https://github.com/acme/legal/issues/88" }] : [],
       assignees: milestone ? [] : (ASSIGNEES[item.id] ?? []),
@@ -349,11 +349,11 @@ export function applyGithubEdit(
     case "set_footprint":
       at!.footprint = edit.footprint.length > 0 ? [...edit.footprint] : undefined;
       break;
-    case "link_draft":
-      at!.draftId = edit.draftId;
+    case "link_task":
+      at!.taskId = edit.taskId;
       break;
-    case "unlink_draft":
-      delete at!.draftId;
+    case "unlink_task":
+      delete at!.taskId;
       break;
     case "set_plan_references":
       doc.references = [...edit.references];
@@ -375,13 +375,13 @@ export function applyGithubEdit(
 }
 
 /**
- * FOR-FR-EWIO: create a task in a container of the plan, with its draft
+ * FOR-FR-EWIO: create a task in a container of the plan, with its task
  * linked, as `create_feature_tasks` does. Answers the id of the task.
  */
-export function createGithubTask(name: string, containerId: string, description: string, draftId: string): string {
+export function createGithubTask(name: string, containerId: string, description: string, taskId: string): string {
   applyGithubEdit({ kind: "create_item", itemKind: "task", name, containerId, description });
   const id = doc.items[doc.items.length - 1].id;
-  applyGithubEdit({ kind: "link_draft", itemId: id, draftId });
+  applyGithubEdit({ kind: "link_task", itemId: id, taskId });
   return id;
 }
 

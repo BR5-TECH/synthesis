@@ -1,9 +1,9 @@
 /**
  * Open a thing of a card in its tab, for a surface that has no side
- * (`DDS-draft-discussion.md` DDS-FR-DKNF, `GPR-gerald-presence.md` GPR-FR-GEPV).
+ * (`DDS-task-discussion.md` DDS-FR-DKNF, `GPR-gerald-presence.md` GPR-FR-GEPV).
  */
 import { requestDashboardAttention } from "../../state/dashboardRequests";
-import { artifactReviewKey, revealHunk } from "../../state/draftDiscussion";
+import { artifactReviewKey, revealHunk } from "../../state/taskDiscussion";
 import type { SideThing } from "../../state/dashboardView";
 import { requestProjectView } from "../../state/editorViews";
 import { openFactoryTab, openProjectFile, routeFactoryFromTab } from "../../state/factoryTabs";

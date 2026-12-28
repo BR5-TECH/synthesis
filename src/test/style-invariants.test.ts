@@ -12,13 +12,13 @@ import { blocksFor, decl, layersOf, sheet } from "./cssRules";
  */
 
 describe("an empty vertical panel centres its block (SNV-FR-60)", () => {
-  // This is the whole of the requirement. SNV-FR-60 exists because the Drafts
+  // This is the whole of the requirement. SNV-FR-60 exists because the Tasks
   // panel's empty state rendered flush to its body's top-left corner, three
   // elements at three insets with the sentence running the panel's full width
   // — the defect that motivated the rule. Every property that fixes it lives in
   // CSS, so with `css: false` the component tests cannot tell a centred block
   // from the broken one: delete these declarations and every assertion in
-  // DraftsPanel/Comments/Changes still passes, and the defect ships again.
+  // TasksPanel/Comments/Changes still passes, and the defect ships again.
 
   it("centres the block in the region the list would have occupied", () => {
     const css = sheet("kit.css");
@@ -96,10 +96,10 @@ describe("a vertical panel's pinned footer centres its button (LIB-FR-VMAQ / DRP
   // gives a second rule for the class and fails the count.
   const css = sheet("components.css");
 
-  it("LIB-FR-VMAQ, DRP-FR-06: View map and + Draft share one footer rule, pinned below the tree", () => {
+  it("LIB-FR-VMAQ, DRP-FR-06: View map and + Task share one footer rule, pinned below the tree", () => {
     const [block] = blocksFor(css, ".library__footer");
     expect(blocksFor(css, ".library__footer")).toEqual([block]);
-    expect(blocksFor(css, ".drafts__footer")).toEqual([block]);
+    expect(blocksFor(css, ".tasks__footer")).toEqual([block]);
     expect(decl(block, "border-top")).toBe("1px solid var(--border-1)");
   });
 
@@ -474,7 +474,7 @@ describe("the Flow add menu's anchoring wins over the treatment it borrows", () 
   });
 
   it("overrides every side the borrowed treatment anchors from", () => {
-    const borrowed = blocksFor(sheet("components.css"), ".draft-actions__menu");
+    const borrowed = blocksFor(sheet("components.css"), ".task-actions__menu");
     expect(borrowed).toHaveLength(1);
     const own = blocksFor(sheet("kit.css"), ".flow-addmenu__list");
     expect(own).toHaveLength(1);

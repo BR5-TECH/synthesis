@@ -68,7 +68,7 @@ describe("New Artifact modal (NTA-new-typed-artifact.md)", () => {
     expect(type()).toBeInTheDocument();
 
     // NTA-FR-03: no Markdown editor, no initial-content editor, no AI-prompt
-    // block, no draft control and no draft-template control.
+    // block, no draft control and no task-template control.
     expect(screen.queryByLabelText("Content")).not.toBeInTheDocument();
     expect(screen.queryByText("AI prompt")).not.toBeInTheDocument();
     expect(screen.queryByText(/template/i)).not.toBeInTheDocument();

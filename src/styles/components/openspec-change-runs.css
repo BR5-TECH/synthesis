@@ -139,7 +139,7 @@
 }
 .openspec-action { max-width: 100%; }
 /* OCW-FR-QCPB / OCW-FR-CTWP: the rows of the card take the 12 px side inset
-   and the bottom space of the sibling `.dds-newdraft__*` rows. */
+   and the bottom space of the sibling `.dds-newtask__*` rows. */
 .openspec-action__instruction {
   margin: 0 12px 8px;
   padding: var(--sp-1-5) var(--sp-2);
@@ -157,7 +157,7 @@
   padding: 0 12px 8px;
   font-size: var(--fs-ui-sm);
 }
-.openspec-action .dds-newdraft__error {
+.openspec-action .dds-newtask__error {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

@@ -445,7 +445,7 @@ function otherFields(row: MapPlanRow): EditField[] {
   return editableFields(row).filter((f) => !shown.includes(f) && !["title", "name", "body", "prompt"].includes(f));
 }
 
-/** MPV-FR-FLED: the **Edit** control of the title, or of the name of a draft, beside the heading. */
+/** MPV-FR-FLED: the **Edit** control of the title, or of the name of a task, beside the heading. */
 export function HeadingEdit({ row }: { row: MapPlanRow }) {
   const ctx = useEdit();
   const [editing, setEditing] = useState(false);

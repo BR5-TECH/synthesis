@@ -2,7 +2,7 @@
 //!
 //! The tool a discussion agent reaches for when several things are unsettled at
 //! once. A discussion is where material is decided rather than corrected, and an
-//! agent that has read a draft usually finds two or three open points instead of
+//! agent that has read a task usually finds two or three open points instead of
 //! one; asking them one at a time costs the author a round trip each and costs
 //! the agent the answers it needed together. This puts the whole set at once.
 //!

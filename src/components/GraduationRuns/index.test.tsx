@@ -517,14 +517,14 @@ describe("the run region", () => {
     );
   });
 
-  it("GRU-FR-RZDI: every run routes to its source draft, by id", async () => {
-    const onOpenDraft = vi.fn();
-    await open({ onOpenDraft });
+  it("GRU-FR-RZDI: every run routes to its source task, by id", async () => {
+    const onOpenTask = vi.fn();
+    await open({ onOpenTask });
     await userEvent.click(await screen.findByRole("button", { name: "Open change" }));
-    expect(onOpenDraft).toHaveBeenCalledWith("draft-r1");
+    expect(onOpenTask).toHaveBeenCalledWith("task-r1");
   });
 
-  it("GRU-FR-GLSO: the section offers no way to graduate a draft", async () => {
+  it("GRU-FR-GLSO: the section offers no way to graduate a task", async () => {
     await open();
     const region = await screen.findByRole("region", { name: "The selected run" });
     // The region is rendering a run, and what it offers on it is what the run's

@@ -12,11 +12,11 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::domain::clock::Clock;
-use crate::domain::content::{Conversation, Draft};
+use crate::domain::content::{Conversation, Task};
 use crate::domain::error::DomainError;
 use crate::domain::identity::{Device, Invitation, Membership, Organization, Team, User};
 use crate::domain::ids::{
-    ConversationId, DeviceId, DraftId, GrantId, IdSource, InvitationId, MembershipId,
+    ConversationId, DeviceId, TaskId, GrantId, IdSource, InvitationId, MembershipId,
     OrganizationId, ProjectId, TeamId, UserId,
 };
 use crate::domain::project::{Grant, Project};
@@ -72,7 +72,7 @@ pub struct Ports {
     pub devices: Arc<dyn Repository<DeviceId, Device>>,
     pub projects: Arc<dyn Repository<ProjectId, Project>>,
     pub grants: Arc<dyn Repository<GrantId, Grant>>,
-    pub drafts: Arc<dyn Repository<DraftId, Draft>>,
+    pub tasks: Arc<dyn Repository<TaskId, Task>>,
     pub conversations: Arc<dyn Repository<ConversationId, Conversation>>,
     pub clock: Arc<dyn Clock>,
     pub ids: Arc<dyn IdSource>,

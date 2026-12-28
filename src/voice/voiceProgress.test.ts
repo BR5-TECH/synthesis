@@ -145,13 +145,13 @@ describe("when an update is due", () => {
     noteAgentTurn(
       turn({
         language: "German",
-        tools: [{ tool: "search_specifications" }, { tool: "search_drafts", advisor: "sec" }],
+        tools: [{ tool: "search_specifications" }, { tool: "search_tasks", advisor: "sec" }],
       }),
     );
     await spokeAndPosted();
     await tick(PROGRESS_INTERVAL_MS);
     expect(api.writeVoiceProgressUpdate).toHaveBeenCalledWith(
-      [{ tool: "search_specifications" }, { tool: "search_drafts", advisor: "sec" }],
+      [{ tool: "search_specifications" }, { tool: "search_tasks", advisor: "sec" }],
       "German",
     );
   });

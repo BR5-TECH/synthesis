@@ -21,9 +21,9 @@ import {
   pendingOf,
   proposalsOf,
   readingStatusOf,
-  resetDraftProposals,
+  resetTaskProposals,
   reviewingProposal,
-} from "../state/draftProposals";
+} from "../state/taskProposals";
 import {
   FLOW_BODY,
   FLOW_ID,
@@ -97,7 +97,7 @@ beforeEach(() => {
   resetPanelReveals();
   // Module-level for the same reason, and holding what the shell's teardown is
   // asserted to discard (DCR-FR-33).
-  resetDraftProposals();
+  resetTaskProposals();
   eventHandlers = [];
   failWrites = new Set();
   invokeMock.mockReset();
@@ -262,11 +262,11 @@ describe("useShellSession.switchWorktree (OVW-FR-12 / TAB-FR-14)", () => {
 
   // OVW-FR-12, EDT-FR-32 / TAB-FR-14 / WTS-FR-23: a blocked write cancels the whole switch
   // *before anything else happens*.
-  // DCR-FR-22 / DCR-FR-33: the proposals every surface reads a draft's pending
-  // change from name drafts of the outgoing content root and do not survive it
+  // DCR-FR-22 / DCR-FR-33: the proposals every surface reads a task's pending
+  // change from name tasks of the outgoing content root and do not survive it
   // (DCP-FR-02), so the switch takes them — and the review standing over one —
   // with the rest of the session state.
-  it("discards the draft proposals and any open review, so the incoming tree is read afresh", async () => {
+  it("discards the task proposals and any open review, so the incoming tree is read afresh", async () => {
     const result = await openWithTabs();
     invokeMock.mockImplementationOnce(async () => [pendingProposal]);
     ensureLoaded("d-out");
@@ -343,7 +343,7 @@ describe("useShellSession.switchWorktree (OVW-FR-12 / TAB-FR-14)", () => {
       const flushed = [
         vi.spyOn(result.current.sessions, "flushAll"),
         vi.spyOn(result.current.flows, "flushAll"),
-        vi.spyOn(result.current.drafts, "flushAll"),
+        vi.spyOn(result.current.tasks, "flushAll"),
       ];
       rootGone();
 

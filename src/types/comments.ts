@@ -4,7 +4,7 @@
 // Every name is re-exported from `./index`, so `from "../types"` still
 // resolves to the same set and no import site moved.
 
-import type { NewDraftProposalReference, NewDraftSubjectReference } from "./newDraftProposals";
+import type { NewTaskProposalReference, NewTaskSubjectReference } from "./newTaskProposals";
 import type { NewChangeProposalReference, NewChangeSubjectReference } from "./newChangeProposals";
 import type { ExportRequestReference } from "./documentExport";
 import type { AgentSurfaceReference } from "./agentSurfaces";
@@ -90,7 +90,7 @@ export function participantName(p: Participant): string {
  * `null` where it renders none.
  *
  * The single place the rule lives, so the rail, the Comments panel, every
- * conversation presentation, and the draft-change review cannot disagree about
+ * conversation presentation, and the task-change review cannot disagree about
  * it. Three states collapse to one outcome: a human participant, an agent whose
  * snapshot is absent, and an agent whose snapshot is empty all render no line
  * and no placeholder — never `Not defined`, which belongs to a prompt's
@@ -157,12 +157,12 @@ export type Attachment =
       bytes: number;
     }
   /**
-   * CMS-FR-60: a reference to a change an agent proposed to a draft file.
+   * CMS-FR-60: a reference to a change an agent proposed to a task file.
    *
    * Carries the proposal's **identity** and nothing else, which is what makes it
    * immutable on the same terms as the other two even though the proposal it
    * names gets accepted or declined afterwards: the state lives in
-   * `DCP-draft-change-proposals.md` and is read from there (CMT-FR-67).
+   * `DCP-task-change-proposals.md` and is read from there (CMT-FR-67).
    *
    * The rail renders it as a **control** rather than a preview (CMT-FR-48) and
    * fetches nothing for it (CMT-FR-49). No composer can produce one — there is
@@ -172,7 +172,7 @@ export type Attachment =
       kind: "proposal";
       proposalId: string;
       draftId: string;
-      /** Draft-relative path the proposal would replace. */
+      /** Task-relative path the proposal would replace. */
       path: string;
       /**
        * CMS-FR-BSQB: present only on the comment an update of the proposal
@@ -185,7 +185,7 @@ export type Attachment =
    * the project already holds**.
    *
    * Separate from `proposal` rather than one kind carrying a target, because the
-   * two name two stores with two lifetimes: a `proposal` dies with the draft
+   * two name two stores with two lifetimes: a `proposal` dies with the task
    * folder it points into, while this one names a file of the project that
    * outlives every conversation about it.
    *
@@ -207,15 +207,15 @@ export type Attachment =
   /** CMS-FR-QLMV: the edits an agent proposed to an OpenSpec change. */
   | ChangeProposalReference
   /**
-   * CMS-FR-TQVB: a reference to **one change** of a draft change proposal. It
+   * CMS-FR-TQVB: a reference to **one change** of a task change proposal. It
    * marks the comment as being about that change alone, and the opening comment
    * of a hunk discussion carries one (DCP-FR-FHWN, DCR-FR-VBQN). It holds no
    * content, and the rail renders it as a control (CMT-FR-48).
    */
   | ProposalHunkReference
-  /** CMS-FR-YKGI / CMS-FR-KAXQ: the two new-draft references. */
-  | NewDraftProposalReference
-  | NewDraftSubjectReference
+  /** CMS-FR-YKGI / CMS-FR-KAXQ: the two new-task references. */
+  | NewTaskProposalReference
+  | NewTaskSubjectReference
   /** CMS-FR-QYGP / CMS-FR-MTUL: the two new-change references. */
   | NewChangeProposalReference
   | NewChangeSubjectReference
@@ -254,8 +254,8 @@ export type AttachmentInput =
     }
   /** CMS-FR-43: both append paths take a reference to one change. */
   | ProposalHunkReference
-  /** CMS-FR-KAXQ / CMS-FR-MTUL: and a reference to one new-draft or new-change proposal. */
-  | NewDraftSubjectReference
+  /** CMS-FR-KAXQ / CMS-FR-MTUL: and a reference to one new-task or new-change proposal. */
+  | NewTaskSubjectReference
   | NewChangeSubjectReference
   /** CMS-FR-OIUO / MPR-FR-PMLX: the focus node of a Map comment. */
   | MapNodeAttachment;
@@ -331,7 +331,7 @@ export function isProposalAttachment(
 
 /**
  * DCP-FR-04: where a proposed change stands. `pending` is the only state that
- * occupies the draft's one undecided slot.
+ * occupies the task's one undecided slot.
  */
 export type ProposalState = "pending" | "accepted" | "rejected";
 
@@ -346,7 +346,7 @@ export type HunkKind = "add" | "del" | "replace";
 /**
  * DCP-FR-PWSF: where one proposed change stands.
  *
- * `pending` and `discussing` are both undecided, so either holds the draft's
+ * `pending` and `discussing` are both undecided, so either holds the task's
  * one pending slot. They differ only in what the surface says about them: a
  * change held for discussion is one the author has answered without settling.
  *
@@ -467,16 +467,16 @@ export function undecidedCount(counts: HunkCounts | undefined): number {
 }
 
 /**
- * DCP contract surface: a change an agent proposed to one file of one draft.
+ * DCP contract surface: a change an agent proposed to one file of one task.
  *
  * `rationale` is what the agent wrote, and is also the body of the comment that
  * announced it — the modal shows the same text the rail does rather than a
  * second explanation (DCR-FR-04).
  */
-export interface DraftChangeProposal {
+export interface TaskChangeProposal {
   id: string;
   draftId: string;
-  /** Draft-relative path of the file this would replace. */
+  /** Task-relative path of the file this would replace. */
   path: string;
   agent: Participant;
   rationale: string;
@@ -531,7 +531,7 @@ export interface DraftChangeProposal {
  * and the origin kind of the conversation it landed in.
  */
 export interface DecisionOutcome {
-  proposal: DraftChangeProposal;
+  proposal: TaskChangeProposal;
   /**
    * Absent when the conversation would not take the comment — the decision
    * still stands, and there is then nothing for a turn to answer.
@@ -572,10 +572,10 @@ export interface CandidateSaved {
  */
 export type ProposalChangeCause = "recorded" | "updated" | "decided" | "held";
 
-/** DCP-FR-16: what `draft-change-proposals-changed` carries. */
+/** DCP-FR-16: what `task-change-proposals-changed` carries. */
 export interface ProposalsChangedPayload {
-  draftId: string;
-  proposal: DraftChangeProposal;
+  taskId: string;
+  proposal: TaskChangeProposal;
   /**
    * DCP-FR-16: optional on this side, because an event from an older backend
    * does not carry it. A reader treats absent as before causes existed.
@@ -587,15 +587,15 @@ export interface ProposalsChangedPayload {
 export const PROPOSAL_ERRORS = {
   notFound: "proposal_not_found",
   /**
-   * DCP-FR-22: `draftId` names no draft of the active worktree.
+   * DCP-FR-22: `taskId` names no task of the active worktree.
    *
    * A **completed answer** rather than a failed read, and the difference is
-   * load-bearing for CTA-FR-SACG: a draft that has been graduated or deleted took
+   * load-bearing for CTA-FR-SACG: a task that has been graduated or deleted took
    * its proposals with it (DCP-FR-02), so a reference to one of them is a
    * reference to something that is gone rather than to something nobody has
    * looked for yet.
    */
-  draftNotFound: "draft_not_found",
+  taskNotFound: "task_not_found",
   alreadyDecided: "already_decided",
   /** DCP-FR-27: the stored candidate moved on since this surface read it. */
   candidateStale: "candidate_stale",
@@ -610,12 +610,12 @@ export const PROPOSAL_ERRORS = {
    */
   acceptanceIncomplete: "acceptance_incomplete",
   /**
-   * DHS-FR-21: the draft's acceptance journal could not be reconciled, so
+   * DHS-FR-21: the task's acceptance journal could not be reconciled, so
    * nothing about it can be decided until it is.
    */
   historyRecoveryFailed: "history_recovery_failed",
   /**
-   * DHS-FR-23: another acceptance stands over this draft's prompt, so a second
+   * DHS-FR-23: another acceptance stands over this task's prompt, so a second
    * one is refused rather than interleaved with it.
    */
   acceptanceInProgress: "acceptance_in_progress",
@@ -629,7 +629,7 @@ export const PROPOSAL_ERRORS = {
   /**
    * DCP-FR-BMLX: the text this change names is no longer in the prompt, so
    * there is nowhere to put it. Rejection still clears it, which is how a lost
-   * change stops holding the draft's pending slot.
+   * change stops holding the task's pending slot.
    */
   anchorLost: "anchor_lost",
   /**
@@ -804,7 +804,7 @@ export interface DiscussionListItem {
 }
 
 /**
- * The owner of a discussion: one file of the project, one draft, or one note.
+ * The owner of a discussion: one file of the project, one task, or one note.
  * Which of the three it is decides where the log lives, whether it is
  * committed, and how long it lives.
  */
@@ -846,7 +846,7 @@ export type DiscussionTarget =
 export function discussionTargetKey(target: DiscussionTarget): string {
   switch (target.kind) {
     case "draft":
-      return `draft:${target.draftId}`;
+      return `task:${target.draftId}`;
     case "artifact":
       return `artifact:${target.artifactId}`;
     case "note":
@@ -868,10 +868,10 @@ export function discussionTargetKey(target: DiscussionTarget): string {
 
 /**
  * The passage of an owner a discussion is about. Only an `artifact` owner (a
- * text artifact) or a `draft` owner (a draft prompt) can hold one.
+ * text artifact) or a `draft` owner (a task prompt) can hold one.
  *
- * `path` is the project-relative path of the artifact, or the draft-relative
- * path of the draft file. Offsets count UTF-16 code units of the source.
+ * `path` is the project-relative path of the artifact, or the task-relative
+ * path of the task file. Offsets count UTF-16 code units of the source.
  */
 export interface FragmentTarget {
   owner: DiscussionTarget;
@@ -921,15 +921,15 @@ export function discussionFragment(d: Discussion): FragmentTarget | null {
 
 /**
  * The artifact path the discussion belongs to: the artifact id of an artifact
- * target, or the fragment path of a draft fragment. `undefined` otherwise.
+ * target, or the fragment path of a task fragment. `undefined` otherwise.
  */
 export function discussionArtifactPath(d: Discussion): string | undefined {
   if (d.target.kind === "artifact") return d.target.artifactId;
   return d.fragmentTarget?.path;
 }
 
-/** The draft id of a draft target, or `undefined`. */
-export function discussionDraftId(d: Discussion): string | undefined {
+/** The task id of a task target, or `undefined`. */
+export function discussionTaskId(d: Discussion): string | undefined {
   return d.target.kind === "draft" ? d.target.draftId : undefined;
 }
 

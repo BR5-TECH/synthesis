@@ -34,7 +34,7 @@ import {
  * these tests exercise it through the Editor, the Flow canvas, and the Diff tab
  * rather than mounting it in isolation — a control that only works when rendered
  * by hand is not the thing the spec describes. What each host contributes (the
- * draft's Graduate and Archive) is covered where that host is covered.
+ * task's Graduate and Archive) is covered where that host is covered.
  */
 const invokeMock = vi.fn();
 

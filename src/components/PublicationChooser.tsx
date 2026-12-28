@@ -1,5 +1,5 @@
 /**
- * The publication chooser — the modal that decides whether a draft is published
+ * The publication chooser — the modal that decides whether a task is published
  * as a root issue or as a sub-issue, and with which Type and milestone
  * (`NAW-new-artifact.md` NAW-FR-HNVR … NAW-FR-PDXJ, served by
  * `../../specifications/core/GHP-github-publication.md` GHP-FR-MDLD).
@@ -23,9 +23,9 @@
  * and every other choice stays (NAW-FR-VOTL, NAW-FR-LETN).
  */
 import { useEffect, useMemo, useState } from "react";
-import { Modal } from "./DraftsPanelParts";
+import { Modal } from "./TasksPanelParts";
 import { FilterableSelect, type FilterableOption } from "./FilterableSelect";
-import type { PublicationChooserState } from "../hooks/useDraftPublication";
+import type { PublicationChooserState } from "../hooks/useTaskPublication";
 import type {
   MetadataList,
   PublicationChoiceInput,
@@ -95,7 +95,7 @@ function actionTrigger(): HTMLElement | null {
 
 export function Notice({ children }: { children: React.ReactNode }) {
   return (
-    <p className="t-ui-xs draft-publication-chooser__notice" role="status">
+    <p className="t-ui-xs task-publication-chooser__notice" role="status">
       {children}
     </p>
   );
@@ -128,7 +128,7 @@ function MilestoneField({
       );
     default:
       return (
-        <div className="draft-publication-chooser__field">
+        <div className="task-publication-chooser__field">
           <label className="t-ui-sm" htmlFor={id}>
             Milestone
           </label>
@@ -173,7 +173,7 @@ function TypeField({
       return <Notice>No issue Type is available. The issue publishes without a Type.</Notice>;
     default:
       return (
-        <div className="draft-publication-chooser__field">
+        <div className="task-publication-chooser__field">
           <label className="t-ui-sm" htmlFor="publication-root-type">
             Type
           </label>
@@ -321,14 +321,14 @@ export function PublicationChooser({
         </div>
         <div className="modal__body">
           <p className="t-ui-sm">
-            Repository: <span className="draft-publication-picker__name">{repository}</span>
+            Repository: <span className="task-publication-picker__name">{repository}</span>
           </p>
           <div
             role="radiogroup"
             aria-label="Publish as"
-            className="draft-publication-chooser__options"
+            className="task-publication-chooser__options"
           >
-            <label className="t-ui-sm draft-publication-chooser__option">
+            <label className="t-ui-sm task-publication-chooser__option">
               <input
                 type="radio"
                 name="publication-parent"
@@ -338,9 +338,9 @@ export function PublicationChooser({
                 disabled={parents.kind !== "loaded"}
                 onChange={() => setSelected(SUB)}
               />
-              <span className="draft-publication-picker__name">Publish as a sub-issue of</span>
+              <span className="task-publication-picker__name">Publish as a sub-issue of</span>
             </label>
-            <div className="draft-publication-chooser__detail">
+            <div className="task-publication-chooser__detail">
               {/* NAW-FR-WMEP: a notice stands in place of the combobox. */}
               {parents.kind === "loading" && <Notice>Loading parent issues…</Notice>}
               {parents.kind === "unavailable" && (
@@ -387,7 +387,7 @@ export function PublicationChooser({
             </div>
 
             {/* NAW-FR-TCQB: the root option follows the sub-issue option. */}
-            <label className="t-ui-sm draft-publication-chooser__option">
+            <label className="t-ui-sm task-publication-chooser__option">
               <input
                 type="radio"
                 name="publication-parent"
@@ -399,10 +399,10 @@ export function PublicationChooser({
                 // selected once the parent list loads.
                 onClick={() => setSelected(ROOT)}
               />
-              <span className="draft-publication-picker__name">Publish as a root issue</span>
+              <span className="task-publication-picker__name">Publish as a root issue</span>
             </label>
             {selected === ROOT && (
-              <div className="draft-publication-chooser__detail">
+              <div className="task-publication-chooser__detail">
                 <TypeField view={types} value={rootType} onChange={setRootType} />
                 <MilestoneField
                   view={milestones}
@@ -458,7 +458,7 @@ function SubIssueDetail({
   return (
     <>
       {type.resolved ? (
-        <p className="t-ui-sm draft-publication-chooser__fixed">
+        <p className="t-ui-sm task-publication-chooser__fixed">
           {`Type: ${type.resolved} (set in Project settings)`}
         </p>
       ) : (
@@ -467,7 +467,7 @@ function SubIssueDetail({
         </Notice>
       )}
       {policy === "inherit_parent" && (
-        <p className="t-ui-sm draft-publication-chooser__fixed">
+        <p className="t-ui-sm task-publication-chooser__fixed">
           {parent === null
             ? "Milestone: inherited from the parent issue you choose."
             : parent.milestone
@@ -476,7 +476,7 @@ function SubIssueDetail({
         </p>
       )}
       {policy === "no_milestone" && (
-        <p className="t-ui-sm draft-publication-chooser__fixed">
+        <p className="t-ui-sm task-publication-chooser__fixed">
           Milestone: none (set in Project settings)
         </p>
       )}

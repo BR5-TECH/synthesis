@@ -82,11 +82,11 @@ impl HldIndex {
     }
 }
 
-/// FOR-FR-VZGN: the change request of a task or a defect.
+/// FOR-FR-VZGN: the task of a task or a defect.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
-pub enum ChangeRequestRef {
-    Draft { draft_id: String },
+pub enum TaskText {
+    Task { task_id: String },
     Openspec { change: String },
 }
 
@@ -106,8 +106,8 @@ pub trait FactoryFacts {
     /// no status for it.
     fn status(&self, item_id: &str) -> Option<String>;
 
-    /// FOR-FR-VZGN: the change request of a task or a defect.
-    fn change_request(&self, item: &ItemDeliveryState) -> Option<ChangeRequestRef>;
+    /// FOR-FR-VZGN: the task of a task or a defect.
+    fn task_text(&self, item: &ItemDeliveryState) -> Option<TaskText>;
 
     /// FOR-FR-BIPY: each run of the item, in start order, with its state.
     fn runs(&self, item: &ItemDeliveryState) -> Vec<ItemRun>;
@@ -120,9 +120,9 @@ pub trait FactoryFacts {
     fn recorded_hash(&self, item_id: &str, feature_id: &str) -> Option<String>;
 }
 
-/// The facts of a project with no Factory state: the change request is the
-/// draft link of the plan (FDL-FR-TTZZ), the runs are the most recent run of
-/// that draft, and no status, commit, or recorded hash exists.
+/// The facts of a project with no Factory state: the task is the
+/// task link of the plan (FDL-FR-TTZZ), the runs are the most recent run of
+/// that task, and no status, commit, or recorded hash exists.
 pub struct PlanFacts;
 
 impl FactoryFacts for PlanFacts {
@@ -130,8 +130,8 @@ impl FactoryFacts for PlanFacts {
         None
     }
 
-    fn change_request(&self, item: &ItemDeliveryState) -> Option<ChangeRequestRef> {
-        item.draft.as_ref().map(|d| ChangeRequestRef::Draft { draft_id: d.id.clone() })
+    fn task_text(&self, item: &ItemDeliveryState) -> Option<TaskText> {
+        item.task.as_ref().map(|d| TaskText::Task { task_id: d.id.clone() })
     }
 
     fn runs(&self, item: &ItemDeliveryState) -> Vec<ItemRun> {

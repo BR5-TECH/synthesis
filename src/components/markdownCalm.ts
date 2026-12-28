@@ -19,7 +19,7 @@ import {
 import type { CalmLayout, CalmResult } from "../calm/types";
 import { CalmInline } from "./CalmDiagram/CalmInline";
 import type { DiagramKind } from "./diagramKind";
-import type { FigureSteps } from "./DraftDiscussion/diagramStepMarks";
+import type { FigureSteps } from "./TaskDiscussion/diagramStepMarks";
 import {
   cachedDiagram,
   forgetTransientFailures,

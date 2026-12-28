@@ -10,7 +10,7 @@ import type { GoCreates, GoLeftOutReason, GoPreview, GoSeen } from "../../../typ
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** One row of the change request table, under the feature that holds it. */
+/** One row of the task table, under the feature that holds it. */
 export interface GoRow {
   id: string;
   featureId: string | null;
@@ -37,7 +37,7 @@ export function goFeatures(preview: GoPreview, plan: FactoryPlan | null): Set<st
 }
 
 /**
- * BTD-FR-SKQS: clear or select a row. A change request with no task that waits
+ * BTD-FR-SKQS: clear or select a row. A task with no task that waits
  * for a cleared one has no order without it, so it is cleared too. A selected
  * one selects what it waits for.
  */
@@ -81,7 +81,7 @@ export function summaryLine(
   const ofRows = approves.length - ofFeatures;
   const approved = [
     ofFeatures > 0 ? count(ofFeatures, "feature") : null,
-    ofRows > 0 ? count(ofRows, "change request") : null,
+    ofRows > 0 ? count(ofRows, "task") : null,
   ].filter((p) => p !== null);
   const creates = preview.creates.filter((c) => ids.has(c.id)).length;
   const cells = [...starts].filter(([id]) => ids.has(id)).map(([, cell]) => cell);
@@ -127,7 +127,7 @@ export function goStarts(
 
 const LEFT_OUT: Readonly<Record<GoLeftOutReason, (n: number) => string>> = {
   shelved: (n) => `${n} on the shelf`,
-  no_change_request: (n) => `${n} ${n === 1 ? "has" : "have"} no change request yet`,
+  no_change_request: (n) => `${n} ${n === 1 ? "has" : "have"} no task yet`,
   delivered_outside: (n) => `${n} done outside the Factory`,
   finished: (n) => `${n} finished`,
 };

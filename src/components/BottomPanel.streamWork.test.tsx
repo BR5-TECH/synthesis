@@ -87,7 +87,7 @@ describe("a merge run in the agent output section (RUN-FR-02, RUN-FR-LQDT, RUN-F
     ).toBe(true);
   });
 
-  it("RUN-FR-02, RUN-FR-LQDT: where a merge run and a draft run both work, the more recently updated is shown", async () => {
+  it("RUN-FR-02, RUN-FR-LQDT: where a merge run and a task run both work, the more recently updated is shown", async () => {
     queueOf([
       makeRun("g-1", "working", { updatedAt: "2026-09-06T09:00:00Z" }),
       makeMergeRun("m-1", "working", { updatedAt: "2026-09-06T10:00:00Z" }),
@@ -263,7 +263,7 @@ describe("a work stream update in the agent output section (RUN-FR-02, RUN-FR-VK
               id: "g1",
               state: "working",
               updatedAt: new Date(Date.now() + 60_000).toISOString(),
-              input: { draftName: "run logs" },
+              input: { taskName: "run logs" },
             },
           ],
         };
@@ -302,7 +302,7 @@ describe("a work stream update in the agent output section (RUN-FR-02, RUN-FR-VK
               // so only the "running work first" rule can decide this. An
               // ordering that read the times alone would show the update.
               updatedAt: new Date(Date.now() - 3_600_000).toISOString(),
-              input: { draftName: "run logs" },
+              input: { taskName: "run logs" },
             },
           ],
         };

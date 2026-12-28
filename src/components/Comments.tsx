@@ -140,7 +140,7 @@ function errorText(e: unknown): string {
 
 export function Comments({ panel, onReveal }: CommentsProps) {
   const participantLabel = useParticipantLabel();
-  // CMP-FR-06: draft names and note labels arrive after the list, so a row
+  // CMP-FR-06: task names and note labels arrive after the list, so a row
   // redraws when they do.
   useOwnerFacts();
   const [items, setItems] = useState<DiscussionListItem[] | null>(null);
@@ -278,7 +278,7 @@ export function Comments({ panel, onReveal }: CommentsProps) {
     const opener = firstComment(item);
     const replies = replyCount(item);
     const attachments = attachmentCount(item);
-    // CMP-FR-06: the owner's name — an artifact's path, a draft's name, or a
+    // CMP-FR-06: the owner's name — an artifact's path, a task's name, or a
     // note's label.
     // CMP-FR-27: a Map thread is labelled Map, and a node thread by its node.
     const path = item.discussion.mapNode?.label ?? ownerLabelOf(item.discussion.target);

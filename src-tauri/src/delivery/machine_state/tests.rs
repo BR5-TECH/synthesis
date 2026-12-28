@@ -311,7 +311,7 @@ fn entries_of_unknown_items_are_kept() {
     let mut overlay = DeliveryOverlay::default();
     overlay.items.insert(
         "gone-item".into(),
-        OverlayEntry { draft_id: Some("d1".into()), ..Default::default() },
+        OverlayEntry { task_id: Some("d1".into()), ..Default::default() },
     );
     write_delivery_overlay(&Silent, LogBuffer::for_one_test(), &store, "PVT_1", &overlay).unwrap();
     let read = read_delivery_overlay(&Silent, LogBuffer::for_one_test(), &store, "PVT_1").unwrap();

@@ -2,10 +2,10 @@
  * The dialog a graduation starts from
  * (`../../specifications/ui/GSD-graduation-start-dialog.md`).
  *
- * It opens from a draft's own **Implement** action, from the **Implement**
- * entry of a GitHub-shadow row in the Changes panel, and from the Ready tasks
+ * It opens from a task's own **Implement** action, from the **Implement**
+ * entry of a GitHub-shadow row in the Changes panel, and from the Ready issues
  * section of the Git panel, and from nowhere else (GSD-FR-QMTF). A GitHub-shadow
- * draft gets the same dialog with the same questions (GSD-FR-LXAF). It asks
+ * task gets the same dialog with the same questions (GSD-FR-LXAF). It asks
  * where the run is assigned (GSD-FR-BZHW): a new stream that it creates from
  * the branch checked out now, a running stream, the factory work queue, or the
  * worktree that is active when the author confirms. It opens on the new stream.
@@ -91,17 +91,17 @@ const DIRECT_REFUSALS = [
 ];
 
 export interface GraduationStartProps {
-  draftId: string;
-  draftName: string;
-  /** DRS-FR-MUWV: the run the draft follows, where it follows one. */
+  taskId: string;
+  taskName: string;
+  /** DRS-FR-MUWV: the run the task follows, where it follows one. */
   followsRunId?: string | null;
   onClose: () => void;
   onStarted: (run: GraduationRun) => void;
 }
 
 export function GraduationStart({
-  draftId,
-  draftName,
+  taskId,
+  taskName,
   followsRunId,
   onClose,
   onStarted,
@@ -144,7 +144,7 @@ export function GraduationStart({
     useState<StandingWork>(DEFAULT_STANDING_WORK);
   const [message, setMessage] = useState("");
   /** GSD-FR-HVDN: the runs the default of the message is read from. */
-  const { runs: queueRuns, failed: queueFailed } = useGraduationQueueRuns(draftId);
+  const { runs: queueRuns, failed: queueFailed } = useGraduationQueueRuns(taskId);
   /** The stream the message was last defaulted for, and whether the author typed since. */
   const defaultedFor = useRef<string | null>(null);
   const messageEdited = useRef(false);
@@ -166,13 +166,13 @@ export function GraduationStart({
   /** GSD-FR-WMTD, GSD-FR-DCLQ: the selected Graduate as segment. */
   const graduateAsRef = useRef<HTMLButtonElement | null>(null);
   /** GSD-FR-LHQY: the project-wide limit of graduation runs. */
-  const [capacityRead, readCapacity] = useGraduationCapacity(draftId);
+  const [capacityRead, readCapacity] = useGraduationCapacity(taskId);
   const errorRef = useRef<HTMLParagraphElement & HTMLDivElement>(null);
   /** GSD-FR-DCLQ: whether OpenSpec mode is active, read when the dialog opens. */
-  const openspecMode = useOpenspecMode(draftId);
+  const openspecMode = useOpenspecMode(taskId);
   const [graduateAs, setGraduateAs] = useState<GraduateAs>("propose");
-  /** GSD-FR-CKSV: the change name, prefilled from the draft. */
-  const [changeName, setChangeName] = useState(() => deriveChangeName(draftName, draftId));
+  /** GSD-FR-CKSV: the change name, prefilled from the task. */
+  const [changeName, setChangeName] = useState(() => deriveChangeName(taskName, taskId));
   /** GSD-FR-DCBH: a refusal of the change name, against the field. */
   const [changeError, setChangeError] = useState<string | null>(null);
   /** GSD-FR-DCLQ: a propose run is made only while the mode is active. */
@@ -263,7 +263,7 @@ export function GraduationStart({
         // nothing downstream redacts what reaches the Logs panel.
         const [code] = splitTyped(String(reason));
         logError(["frontend"], "the project's work streams could not be read", {
-          draftId,
+          taskId,
           code,
         });
         setError(graduationErrorMessage(String(reason)));
@@ -274,7 +274,7 @@ export function GraduationStart({
   }, []);
 
   /**
-   * GSD-FR-FQQP / GSD-FR-YBLC: read the active worktree. Held on the draft's id
+   * GSD-FR-FQQP / GSD-FR-YBLC: read the active worktree. Held on the task's id
    * alone so a read made on an event does not restart the dialog.
    */
   const readPreflight = useCallback(async () => {
@@ -285,13 +285,13 @@ export function GraduationStart({
     } catch (reason) {
       const [code] = splitTyped(String(reason));
       logError(["frontend"], "the active worktree could not be read for a direct start", {
-        draftId,
+        taskId,
         code,
       });
       setPreflight(null);
       setPreflightError(graduationErrorMessage(String(reason)));
     }
-  }, [draftId]);
+  }, [taskId]);
 
   // GSD-FR-FQQP: the preflight is read when Work directly is chosen, and again
   // whenever the worktree or its branch changes under the open dialog.
@@ -330,7 +330,7 @@ export function GraduationStart({
         // GSD-FR-YCOM: the failure is said under the branch line, and New
         // stream cannot start while no branch is known.
         logWarn(["frontend"], "the active branch could not be read for a graduation", {
-          draftId,
+          taskId,
           code: splitTyped(String(reason))[0],
         });
         if (!live) return;
@@ -341,7 +341,7 @@ export function GraduationStart({
     return () => {
       live = false;
     };
-  }, [draftId]);
+  }, [taskId]);
 
   // GSD-FR-WMTD: the name field takes focus when a choice that asks it is made.
   useEffect(() => {
@@ -472,11 +472,11 @@ export function GraduationStart({
       let run: GraduationRun;
       if (destination === "factory") {
         // GSD-FR-UQZH: the change is added as ad-hoc work, and no run starts.
-        const name = newName.trim() || draftName;
-        await api.addFactoryAdhocItem(draftId, name, openspecChange);
-        logInfo(["frontend"], "a draft was added to the factory work queue", { draftId });
+        const name = newName.trim() || taskName;
+        await api.addFactoryAdhocItem(taskId, name, openspecChange);
+        logInfo(["frontend"], "a task was added to the factory work queue", { taskId });
         showToast({
-          key: `factory-adhoc-${draftId}`,
+          key: `factory-adhoc-${taskId}`,
           level: "Info",
           title: "Added to the factory work queue.",
           body: name,
@@ -490,17 +490,17 @@ export function GraduationStart({
         // GSD-FR-USOH: the start is bound to the worktree and branch the
         // author was shown; the backend refuses where either has moved.
         run = await api.startDirectGraduation(
-          draftId,
+          taskId,
           preflight.worktreePath,
           preflight.branch ?? "",
         );
       } else if (makesStream) {
         // GSD-FR-QGTC: the stream is made first, free, from the branch checked
         // out now, and the run starts on it. GSD-FR-WJHN: an empty name takes
-        // the draft's name.
+        // the task's name.
         try {
           const created = await api.createWorkStream(
-            newName.trim() || draftName,
+            newName.trim() || taskName,
             activeBranch ?? undefined,
           );
           createdStream = created.id;
@@ -508,7 +508,7 @@ export function GraduationStart({
           // A name refusal renders against the name field; the dialog stays.
           const [code] = splitRefusal(String(reason));
           logError(["frontend"], "a work stream could not be created for a graduation", {
-            draftId,
+            taskId,
             code,
           });
           setNameError(refusalText(String(reason)));
@@ -517,7 +517,7 @@ export function GraduationStart({
         // GSD-FR-QGTC: a new stream asks no choice, so the run carries the
         // resting position and no message.
         run = await api.startGraduation(
-          draftId,
+          taskId,
           createdStream,
           DEFAULT_STANDING_WORK,
           null,
@@ -525,7 +525,7 @@ export function GraduationStart({
         );
       } else {
         run = await api.startGraduation(
-          draftId,
+          taskId,
           streamId,
           asksStandingWork ? standingWork : DEFAULT_STANDING_WORK,
           // GSD-FR-MZTB: the message belongs to a commit, so a choice that makes
@@ -539,7 +539,7 @@ export function GraduationStart({
       onStarted(run);
     } catch (reason) {
       // GSD-FR-JYRP: the refusal is rendered here, every answer is left as the
-      // author set it, and nothing about the draft changed.
+      // author set it, and nothing about the task changed.
       // GSD-FR-YSMC: a direct start's refusal of the main branch write check
       // shows the section with the guard it carries, and a confirm starts once
       // more. A stream start writes no main branch.
@@ -559,7 +559,7 @@ export function GraduationStart({
       if (CHANGE_NAME_REFUSALS.includes(code)) setChangeError(changeNameRefusalText(code));
       else if (backend) setBackendRefusal(backend);
       else setError(failure ?? graduationErrorMessage(text));
-      logError(["frontend"], "graduation could not be started", { draftId, code });
+      logError(["frontend"], "graduation could not be started", { taskId, code });
       // GSD-FR-BXKR: a missing Docker socket is also raised as an Error toast,
       // addressed to the place where the path is corrected.
       if (code === "docker_socket_unavailable") reportDockerSocketRefusal(detail);
@@ -567,7 +567,7 @@ export function GraduationStart({
         // GSD-FR-TZGT: the stream the dialog made stays, and a retry starts on
         // it instead of making a second.
         logInfo(["frontend"], "a refused start kept the work stream the dialog created", {
-          draftId,
+          taskId,
         });
         await adoptStream(createdStream);
       }
@@ -645,7 +645,7 @@ export function GraduationStart({
         <div className="modal__head">
           <Icon.Graduate size={14} />
           <h2 className="modal__title" id="graduation-start-title">
-            Implement “{draftName}”
+            Implement “{taskName}”
           </h2>
           <button
             type="button"
@@ -819,7 +819,7 @@ export function GraduationStart({
                   onChange={setStandingWork}
                   message={message}
                   onMessage={editMessage}
-                  messageDefault={draftName}
+                  messageDefault={taskName}
                 />
               )}
             </>
@@ -861,7 +861,7 @@ export function GraduationStart({
                 setNewName(value);
                 setNameError(null);
               }}
-              placeholder={draftName}
+              placeholder={taskName}
               branch={activeBranch}
               branchesFailed={branchesFailed}
               nameError={nameError}
@@ -875,7 +875,7 @@ export function GraduationStart({
             <FactoryFields
               name={newName}
               onName={setNewName}
-              placeholder={draftName}
+              placeholder={taskName}
               nameError={null}
               disabled={busy}
               nameRef={nameRef}

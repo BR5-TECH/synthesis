@@ -394,7 +394,7 @@ impl Harness {
             crate::agent_activity::AGENT_ACTIVITY_APPENDED,
             crate::comments::DISCUSSION_CHANGED,
             crate::comments::DISCUSSION_QUESTION_SET_CHANGED,
-            crate::statistics::DRAFT_STATISTICS_CHANGED,
+            crate::statistics::TASK_STATISTICS_CHANGED,
         ] {
             app.listen(event, |_| {});
         }
@@ -747,7 +747,7 @@ mod map_turns;
 mod mcp_tools;
 mod model_downgrades;
 mod new_change_turns;
-mod new_draft_turns;
+mod new_task_turns;
 mod note_discussions;
 mod openrouter;
 mod openspec_tools;

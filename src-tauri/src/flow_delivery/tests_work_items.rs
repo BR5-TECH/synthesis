@@ -5,7 +5,7 @@
 
 use serde_json::json;
 
-use super::tests::{container, doc, draft, plan_item, skeleton, state_of};
+use super::tests::{container, doc, plan_item, skeleton, state_of, task};
 use super::*;
 
 fn closed(reason: Option<CloseReason>) -> ItemTrackerFacts {
@@ -61,7 +61,7 @@ fn a_container_that_holds_an_item_is_not_a_work_item() {
 }
 
 /// FDL-FR-KWMT, FDL-FR-YIAZ, FDL-FR-WPSZ: an empty container takes the state
-/// of a leaf with no draft: closed is done or dropped by its close reason, and
+/// of a leaf with no task: closed is done or dropped by its close reason, and
 /// open on the In Progress option is in progress.
 #[test]
 fn an_empty_container_takes_the_leaf_rules() {
@@ -97,13 +97,13 @@ fn a_closed_container_with_unfinished_work_takes_the_state_of_its_work() {
         skeleton(vec![plan_item("t1", "f1", Some("a")), plan_item("t2", "f2", None)]),
         json!([]),
     );
-    let drafts = vec![draft("a", DraftStatus::Graduated, None)];
+    let tasks = vec![task("a", TaskStatus::Graduated, None)];
     let open_work = facts(vec![("m1", closed(None))]);
-    let s = delivery_state_with_tracker(&d, &open_work, &drafts);
+    let s = delivery_state_with_tracker(&d, &open_work, &tasks);
     assert_eq!(state_of(&s, "m1").state, ItemState::InProgress);
 
     let finished = facts(vec![("m1", closed(Some(CloseReason::NotPlanned))), ("t2", closed(None))]);
-    let s = delivery_state_with_tracker(&d, &finished, &drafts);
+    let s = delivery_state_with_tracker(&d, &finished, &tasks);
     assert_eq!(state_of(&s, "m1").state, ItemState::Dropped, "the close reason decides");
 
     let empty = doc(vec![container("m9", "milestone", None)], json!([]));

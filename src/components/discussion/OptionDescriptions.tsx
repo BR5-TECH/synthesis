@@ -16,7 +16,7 @@ import type { AgentRoster } from "../agentTags";
 import {
   splitQuestion,
   unescapeMarkdown,
-} from "../DraftDiscussion/stream/questionParse";
+} from "../TaskDiscussion/stream/questionParse";
 import { stripCitationMarkers } from "../../text/citationMarkers";
 import type { Comment } from "../../types";
 

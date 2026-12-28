@@ -271,7 +271,7 @@ export function makeRun(
     // GRD-FR-HQPD: the choice every run carries, at its resting position.
     standingWork: "commit",
     input: {
-      draftId: `draft-${id}`,
+      draftId: `task-${id}`,
       draftName: `Run ${id}`,
       prompt: "Fix the thing that is broken.",
       promptChecksum: "sha-1",
@@ -341,7 +341,7 @@ export function makeMergeData(
 }
 
 /**
- * GRD-FR-VCTH: one merge run, whole. It has no draft: its draft id and draft
+ * GRD-FR-VCTH: one merge run, whole. It has no task: its task id and task
  * name are empty, and its title is `merge.name`.
  */
 export function makeMergeRun(
@@ -366,8 +366,8 @@ export function makeMergeRun(
 }
 
 /**
- * GRD-FR-KAKU: one PR summary run, whole. It has no draft and no stream: its
- * draft id, draft name and stream are empty, and its title is
+ * GRD-FR-KAKU: one PR summary run, whole. It has no task and no stream: its
+ * task id, task name and stream are empty, and its title is
  * `prSummary.name`.
  */
 export function makePrSummaryRun(

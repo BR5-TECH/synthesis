@@ -7,7 +7,7 @@ import { factoryErrorCode } from "../../../state/factoryErrors";
 import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
 import type { FocusProposal } from "../../../types/factoryBrief";
 import type { DecisionContext } from "../../../types/conversation";
-import { TypeChip } from "../../DraftDiscussion/stream/TypeChip";
+import { TypeChip } from "../../TaskDiscussion/stream/TypeChip";
 
 export function FocusProposalCard({ proposal, label, decidedAt, onDecided }: {
   proposal: FocusProposal;

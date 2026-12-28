@@ -59,7 +59,7 @@ const SENTINEL: &str = "2001-02-03T04:05:06Z";
 fn a_load_answers_the_plan_in_the_frontend_shape() {
     let h = Harness::github_plan();
     h.fake.lock().board.push(("PR".into(), None, Board::PullRequest));
-    h.fake.lock().board.push(("DRAFT".into(), None, Board::Draft));
+    h.fake.lock().board.push(("TASK".into(), None, Board::Draft));
     let plan = load(&h, true).expect("a plan");
     let value = serde_json::to_value(&plan).unwrap();
     for key in ["document", "tracker", "states", "overlaps", "notices", "readAt", "stale", "error"]
@@ -152,7 +152,7 @@ fn no_project_is_refused() {
     let h = Harness::with_buffer(&LOG);
     h.close();
     assert_eq!(load(&h, false).unwrap_err().code, "no_project_open");
-    let edit = edits::GithubDeliveryEdit::UnlinkDraft { item_id: "issue-1".into() };
+    let edit = edits::GithubDeliveryEdit::UnlinkTask { item_id: "issue-1".into() };
     assert_eq!(edits::apply_edit_impl(&h.handle(), edit).unwrap_err().code, "no_project_open");
     let url = "https://github.com/acme/widgets/issues/1";
     assert_eq!(checked_tracker_url(&h.handle(), url).unwrap_err().code, "no_project_open");
@@ -190,7 +190,7 @@ fn a_read_stores_the_read_cache_and_announces_it() {
 }
 
 /// GDP-FR-LKXA, GDP-FR-WEFV: with `refresh` false a load answers from the
-/// cache without a request, with the states of the current drafts; with no
+/// cache without a request, with the states of the current tasks; with no
 /// cache it reads; with `refresh` true it reads. `readAt` is the read's.
 #[test]
 fn refresh_false_answers_from_the_cache() {
@@ -208,16 +208,16 @@ fn refresh_false_answers_from_the_cache() {
 }
 
 /// GDP-FR-LKXA: an answer from the cache computes the states from the
-/// drafts as they are now, so a change of a draft between two cached loads
+/// tasks as they are now, so a change of a task between two cached loads
 /// changes the state, with no request.
 #[test]
-fn cached_loads_take_the_current_drafts() {
+fn cached_loads_take_the_current_tasks() {
     let h = Harness::github_plan();
     load(&h, true).unwrap();
-    let draft = crate::drafts::create_draft_impl(&h.root(), Some("Work"), None).unwrap();
-    let id = draft.draft.id.clone();
+    let task = crate::tasks::create_task_impl(&h.root(), Some("Work"), None).unwrap();
+    let id = task.task.id.clone();
     let link =
-        edits::GithubDeliveryEdit::LinkDraft { item_id: "issue-3".into(), draft_id: id.clone() };
+        edits::GithubDeliveryEdit::LinkTask { item_id: "issue-3".into(), task_id: id.clone() };
     edits::apply_edit_impl(&h.handle(), link).unwrap();
     let state = |p: &GithubDeliveryPlan, item: &str| {
         let s = p.states.iter().find(|s| s.item_id == item).unwrap();
@@ -226,8 +226,7 @@ fn cached_loads_take_the_current_drafts() {
     let before = h.fake.calls().len();
     let drafting = load(&h, false).unwrap();
     assert_eq!(state(&drafting, "issue-3"), json!("drafting"));
-    crate::drafts::set_draft_status_impl(&h.root(), &id, crate::drafts::DraftStatus::Archived)
-        .unwrap();
+    crate::tasks::set_task_status_impl(&h.root(), &id, crate::tasks::TaskStatus::Archived).unwrap();
     let dropped = load(&h, false).unwrap();
     assert_eq!(state(&dropped, "issue-3"), json!("dropped"));
     assert_eq!(state(&dropped, "issue-2"), json!("dropped"), "its container follows");

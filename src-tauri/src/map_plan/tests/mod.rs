@@ -13,7 +13,6 @@ use crate::delivery::github::tests::fake::{Harness, PROJECT};
 
 mod change_sets;
 mod decisions;
-mod drafts;
 mod edits;
 mod flow_rows;
 mod follow_up;
@@ -28,6 +27,7 @@ mod refusals;
 mod reopening;
 mod reprepare;
 mod retrying;
+mod tasks;
 mod updating;
 
 const AT: &str = "2026-03-01T10:00:00Z";
@@ -132,10 +132,10 @@ pub(super) fn create_row(key: &str, fields: CreateIssueFields) -> MapPlanRow {
     row(key, RowFields::CreateIssue(fields))
 }
 
-pub(super) fn draft_row(key: &str, name: &str, body: &str) -> MapPlanRow {
+pub(super) fn task_row(key: &str, name: &str, body: &str) -> MapPlanRow {
     row(
         key,
-        RowFields::NewDraft(NewDraftFields {
+        RowFields::NewTask(NewTaskFields {
             name: name.into(),
             body: body.into(),
             ..Default::default()

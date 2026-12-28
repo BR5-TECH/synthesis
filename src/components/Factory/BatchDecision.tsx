@@ -1,8 +1,8 @@
 /**
  * The batch decision (`BTD-batch-decision.md`): the modal where the author
- * starts approved change requests. It shows known facts alone: the spend so
+ * starts approved tasks. It shows known facts alone: the spend so
  * far against the limit, the concurrency, the pass budget, the agents and the
- * start of each change request, and the overlaps between them. Only its
+ * start of each task, and the overlaps between them. Only its
  * primary action starts runs.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -15,7 +15,7 @@ import { factoryErrorCode } from "../../state/factoryErrors";
 import { loadFactoryPlan, milestoneOf } from "../../state/factoryPlan";
 import { showFactoryDone, showFactoryRefusal } from "../../state/factoryToasts";
 import type { FactoryDiscussionTarget, FactoryItem } from "../../types";
-import { Modal } from "../DraftsPanelParts";
+import { Modal } from "../TasksPanelParts";
 import { isMacPlatform } from "../../platform";
 import { GoFactCells, useGoFacts } from "./GoFacts";
 import { GoOverlaps } from "./GoOverlaps";
@@ -144,7 +144,7 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
             <table className="fac-btd__table" data-testid="btd-table">
               <thead>
                 <tr>
-                  <th scope="col">Change request</th>
+                  <th scope="col">Task</th>
                   <th scope="col">Implementation</th>
                   <th scope="col">Review</th>
                   <th scope="col">Starts</th>

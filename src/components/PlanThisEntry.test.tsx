@@ -1,4 +1,4 @@
-/** The entry **Plan this** of the menus of notes and drafts (NTS-FR-CERX, DRP-FR-DFGI). */
+/** The entry **Plan this** of the menus of notes and tasks (NTS-FR-CERX, DRP-FR-DFGI). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -16,7 +16,7 @@ import { factoryState } from "../test/factoryFixtures";
 import { PlanThisEntry } from "./PlanThisEntry";
 
 let source: unknown;
-let unpublished: { draftId: string }[];
+let unpublished: { taskId: string }[];
 
 beforeEach(() => {
   resetLogBufferForTest();
@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const DRAFT: PlanSource = { kind: "draft", draftId: "d-1", name: "Alerts" };
+const TASK: PlanSource = { kind: "task", taskId: "d-1", name: "Alerts" };
 const show = (about: PlanSource, refusal: string | null = null) =>
   render(
     <PlanThisEntry source={about} refusal={refusal} onDone={onDone}>
@@ -52,7 +52,7 @@ const entry = () => screen.getByRole("button", { name: /^Plan this with @/ });
 describe("PlanThisEntry", () => {
   it.each([
     ["NTS-FR-CERX: a note posts its text", { kind: "note", text: "Send alerts." } as PlanSource, "> Send alerts."],
-    ["DRP-FR-DFGI: a draft posts its name and id", DRAFT, 'the change "Alerts" (id d-1)'],
+    ["DRP-FR-DFGI: a task posts its name and id", TASK, 'the change "Alerts" (id d-1)'],
   ])("%s to the roadmap discussion", async (_name, about, text) => {
     show(about);
     await waitFor(() => expect(entry()).toBeEnabled());
@@ -63,15 +63,15 @@ describe("PlanThisEntry", () => {
 
   it("NTS-FR-CERX, DRP-FR-DFGI: it is disabled with its reason", async () => {
     source = { kind: "none", reason: "no_source" };
-    show(DRAFT);
+    show(TASK);
     await waitFor(() => expect(entry()).toHaveAttribute("title", "The project has no delivery source"));
     cleanup();
     source = { kind: "file", flowId: "p", path: "p" };
-    unpublished = [{ draftId: "d-1" }];
-    show(DRAFT);
-    await waitFor(() => expect(entry()).toHaveAttribute("title", "This change is a change request already"));
+    unpublished = [{ taskId: "d-1" }];
+    show(TASK);
+    await waitFor(() => expect(entry()).toHaveAttribute("title", "This change is a task already"));
     cleanup();
-    show(DRAFT, "This note has no text");
+    show(TASK, "This note has no text");
     expect(entry()).toBeDisabled();
   });
 });

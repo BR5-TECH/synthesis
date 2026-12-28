@@ -81,7 +81,7 @@ describe("SynthesisStatusControl events (SSC-FR-HYVR)", () => {
       }),
     );
     await act(async () => release(QUIET));
-    expect(await screen.findByRole("status")).toHaveTextContent("Pushing drafts");
+    expect(await screen.findByRole("status")).toHaveTextContent("Pushing tasks");
   });
 
   it("SSC-FR-XSEK: an answer that is not a status leaves the control silent", async () => {

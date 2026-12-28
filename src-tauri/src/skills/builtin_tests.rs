@@ -59,7 +59,7 @@ fn a_builtin_descriptor_has_the_builtin_ecosystem_and_a_virtual_path() {
     assert_eq!(serde_json::to_value(Ecosystem::Builtin).unwrap(), "builtin");
 }
 
-// DSL-FR-HNSD, DSL-FR-UOFO: the `roadmap` skill says that a change request is
+// DSL-FR-HNSD, DSL-FR-UOFO: the `roadmap` skill says that a task is
 // a proposal, every reference file that it names is embedded, and its
 // description names no chart and no diagram.
 #[test]

@@ -45,7 +45,7 @@ pub fn read_change_image_in(
         return Err(ERR_PATH_OUTSIDE_CHANGE.to_string());
     }
     let extension = path.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
-    let media_type = crate::draft_assets::image_media_type_for_extension(extension)
+    let media_type = crate::task_assets::image_media_type_for_extension(extension)
         .ok_or_else(|| ERR_NOT_AN_IMAGE.to_string())?;
     let at = fsa::resolve_under(working_copy.path(), format!("openspec/changes/{change}/{path}"))
         .map_err(|_| ERR_PATH_OUTSIDE_CHANGE.to_string())?;

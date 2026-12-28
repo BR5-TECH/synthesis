@@ -36,7 +36,7 @@ const REFRESH_EVENTS = [onGraduationRunChanged, onGraduationQueueChanged, onChan
  * `draft` (PVC-FR-ODXM) is a run of a change, so the row reads `change`.
  */
 function kindLabel(kind: BranchCompletedRun["kind"]): string {
-  return kind === "draft" ? "change" : kind;
+  return kind === "task" ? "change" : kind;
 }
 
 export function CompletedRuns() {

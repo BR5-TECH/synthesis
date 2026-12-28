@@ -16,10 +16,10 @@ import {
   resetProposalHunks,
   useProposalHunks,
 } from "./proposalHunks";
-import { hunkReading, proposalHunk } from "../test/draftDiscussionFixtures";
+import { hunkReading, proposalHunk } from "../test/taskDiscussionFixtures";
 import type { ProposalHunks } from "../types";
 
-const LOAD = "load_draft_change_proposal_hunks";
+const LOAD = "load_task_change_proposal_hunks";
 
 /** One pending read of the loader, settled by the test. */
 interface Pending {

@@ -1,4 +1,4 @@
-//! PST-FR-14 — the draft-asset housekeeping of PST-FR-30, and
+//! PST-FR-14 — the task-asset housekeeping of PST-FR-30, and
 //! the one write PST-FR-14 was amended to permit.
 
 /// This file's production half — everything above the test modules, which
@@ -24,12 +24,12 @@ fn pst_ts34_a_close_schedules_housekeeping_before_it_unmounts() {
     let close = CLOSE.find("fn close_project_in_scope").expect("the close command");
     let body = &CLOSE[close..];
     let scheduled =
-        body.find("sweep_project_draft_assets").expect("PST-FR-30: a close schedules the pass");
+        body.find("sweep_project_task_assets").expect("PST-FR-30: a close schedules the pass");
     let unmounted = body.find("deactivate_project(").expect("the unmount");
     assert!(
         scheduled < unmounted,
         "PST-FR-30: the pass is scheduled before the unmount releases the \
-         project's storage context, so it addresses drafts that still resolve",
+         project's storage context, so it addresses tasks that still resolve",
     );
 
     // PST-FR-30 / DAS-FR-19: and an open schedules one too, together with
@@ -38,7 +38,7 @@ fn pst_ts34_a_close_schedules_housekeeping_before_it_unmounts() {
     let activate = source.find("fn activate_project").expect("the activation");
     let after = &source[activate..];
     assert!(
-        after.contains("sweep_project_draft_assets"),
+        after.contains("sweep_project_task_assets"),
         "PST-FR-30: opening a project schedules the pass",
     );
     assert!(
@@ -82,7 +82,7 @@ fn pst_ts34_neither_lifecycle_step_waits_on_the_pass_or_reads_its_answer() {
     // The production half alone: the tests below name the same function and
     // would otherwise be scanned as though they were call sites.
     let source = production_half(FILE);
-    for call in source.match_indices("sweep_project_draft_assets") {
+    for call in source.match_indices("sweep_project_task_assets") {
         let line_start = source[..call.0].rfind('\n').map(|i| i + 1).unwrap_or(0);
         let line_end = source[call.0..].find('\n').map(|i| call.0 + i).unwrap_or(source.len());
         let line = source[line_start..line_end].trim();
@@ -90,7 +90,7 @@ fn pst_ts34_neither_lifecycle_step_waits_on_the_pass_or_reads_its_answer() {
         // is an acknowledgement and this path neither reads it nor waits on
         // it (DAS-FR-15).
         assert!(
-            line.starts_with("crate::draft_assets::sweep_project_draft_assets("),
+            line.starts_with("crate::task_assets::sweep_project_task_assets("),
             "the pass is scheduled and nothing is taken from it: {line:?}",
         );
         assert!(line.ends_with(");"), "and nothing is bound from it: {line:?}",);

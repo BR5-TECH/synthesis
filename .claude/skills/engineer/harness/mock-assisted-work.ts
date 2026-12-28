@@ -29,12 +29,12 @@ function pullRequest(number: number, head: string) {
 function seed(makeStreamRun: (over: any) => any, id: string, name: string, over: any) {
   return makeStreamRun({
     id,
-    draftId: `d-${id}`,
+    taskId: `d-${id}`,
     state: "waiting",
     targetBranch: "main",
     input: {
-      draftId: `d-${id}`,
-      draftName: name,
+      taskId: `d-${id}`,
+      taskName: name,
       prompt: `${name}.`,
       promptChecksum: `sha-${id}`,
       capturedAt: AT,

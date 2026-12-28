@@ -4,7 +4,7 @@
 
 use super::model::{ApprovalState, FactoryItem, ItemStatus, QueueStep, StoriesSource};
 use super::ops_control::{apply_impl, get_state_impl};
-use super::ops_items::{approve_impl, link_change_request_impl, load_stories_impl};
+use super::ops_items::{approve_impl, link_task_text_impl, load_stories_impl};
 use super::plan::revision_of;
 use super::store::{home, load};
 use super::tests_fake::FakeEffects;
@@ -12,7 +12,7 @@ use crate::delivery::github::adapter::{StatusChoice, StatusFieldRead};
 use crate::delivery::github::load_plan_impl;
 use crate::delivery::github::tests::fake::{issue, Harness, PROJECT};
 use crate::delivery::settings::{DeliverySettings, DeliverySourceChoice};
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::flow_validation::model::Priority;
 use crate::logging::BUFFER;
 
@@ -59,8 +59,8 @@ fn approval(h: &Harness, fx: &FakeEffects, id: &str) -> ApprovalState {
 
 fn link_openspec(h: &Harness, fx: &FakeEffects, id: &str) {
     super::tests_fake::openspec_changes(h, &[&format!("c-{id}")]);
-    let cr = ChangeRequestRef::Openspec { change: format!("c-{id}") };
-    link_change_request_impl(&h.handle(), &BUFFER, fx, id, cr).unwrap();
+    let cr = TaskText::Openspec { change: format!("c-{id}") };
+    link_task_text_impl(&h.handle(), &BUFFER, fx, id, cr).unwrap();
 }
 
 fn approve(h: &Harness, fx: &FakeEffects, id: &str) {
@@ -131,30 +131,29 @@ fn an_edit_of_the_issue_body_changes_the_scope_of_a_feature() {
     assert_eq!(approval(&h, &fx, "issue-2"), ApprovalState::ScopeChanged);
 }
 
-// FOR-FR-SDXP, FOR-FR-VZGN: on a GitHub plan a draft is linked by the
-// `link_draft` edit of GDP-FR-YBHD. It writes the overlay alone, so no write
-// reaches GitHub; the plan shows the draft, and the OpenSpec link ends. A
+// FOR-FR-SDXP, FOR-FR-VZGN: on a GitHub plan a task is linked by the
+// `link_task` edit of GDP-FR-YBHD. It writes the overlay alone, so no write
+// reaches GitHub; the plan shows the task, and the OpenSpec link ends. A
 // container is refused.
 #[test]
-fn link_change_request_links_a_draft_by_the_link_draft_edit() {
+fn link_task_links_a_task_by_the_link_task_edit() {
     let h = github();
     let fx = FakeEffects::default();
     let app = h.handle();
     link_openspec(&h, &fx, "issue-3");
     assert_eq!(load(&home(&app).unwrap()).unwrap().change_links.len(), 1);
     assert!(h.fake.writes().is_empty(), "{:?}", h.fake.writes());
-    let draft_id =
-        crate::drafts::create_draft_impl(&h.root(), Some("Work"), None).unwrap().draft.id;
-    let draft = ChangeRequestRef::Draft { draft_id: draft_id.clone() };
-    link_change_request_impl(&app, &BUFFER, &fx, "issue-3", draft).unwrap();
+    let task_id = crate::tasks::create_task_impl(&h.root(), Some("Work"), None).unwrap().task.id;
+    let task = TaskText::Task { task_id: task_id.clone() };
+    link_task_text_impl(&app, &BUFFER, &fx, "issue-3", task).unwrap();
     assert!(h.fake.writes().is_empty(), "an overlay edit: {:?}", h.fake.writes());
     let plan = load_plan_impl(&app, false).unwrap();
     let plan_item = plan.document.items.iter().find(|i| i.id == "issue-3").unwrap();
-    assert_eq!(plan_item.draft_id.as_deref(), Some(draft_id.as_str()));
+    assert_eq!(plan_item.task_id.as_deref(), Some(task_id.as_str()));
     assert!(load(&home(&app).unwrap()).unwrap().change_links.is_empty());
     for container in ["issue-2", "issue-1", "milestone-1"] {
-        let cr = ChangeRequestRef::Openspec { change: "c".into() };
-        let err = link_change_request_impl(&app, &BUFFER, &fx, container, cr).unwrap_err();
+        let cr = TaskText::Openspec { change: "c".into() };
+        let err = link_task_text_impl(&app, &BUFFER, &fx, container, cr).unwrap_err();
         assert_eq!(err.code, "not_approvable", "{container}");
     }
     assert!(h.fake.writes().is_empty(), "{:?}", h.fake.writes());
@@ -290,10 +289,10 @@ fn a_queue_change_makes_an_item_wait_for_another_project() {
     // FOR-FR-XMOT, FOR-FR-URID: the Go says what the task waits for, and the wait
     // ends when the other project closes its issue.
     let app = h.handle();
-    let cr = crate::factory::hld::ChangeRequestRef::Draft {
-        draft_id: super::tests_create_tasks::draft(&h, "Work", "Do it."),
+    let cr = crate::factory::hld::TaskText::Task {
+        task_id: super::tests_create_tasks::task(&h, "Work", "Do it."),
     };
-    super::ops_items::link_change_request_impl(&app, &BUFFER, &fx, "issue-3", cr).unwrap();
+    super::ops_items::link_task_text_impl(&app, &BUFFER, &fx, "issue-3", cr).unwrap();
     let on = || {
         use super::go::model::{GoScope, WaitKind};
         let scope = GoScope::Items { item_ids: vec!["issue-3".into()] };

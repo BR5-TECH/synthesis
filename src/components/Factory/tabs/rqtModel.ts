@@ -54,7 +54,7 @@ export const WORK_KIND: Readonly<Record<RequestWork["kind"], string>> = {
   feature: "Feature",
   task: "Task",
   defect: "Defect",
-  change: "Change request",
+  change: "Task",
 };
 
 /** RQT-FR-LJWZ: `pull request 12, merged`, from its address. */

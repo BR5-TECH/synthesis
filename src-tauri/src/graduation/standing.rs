@@ -93,7 +93,7 @@ pub fn apply<R: tauri::Runtime>(
 /// GRD-FR-RJFC: the message the standing-work commit takes.
 ///
 /// A run that carries none commits under its own name, which is the name of the
-/// draft its captured input holds. A message of spaces alone is none: it says
+/// task its captured input holds. A message of spaces alone is none: it says
 /// no more than an empty one does.
 fn commit_message(run: &GraduationRun) -> String {
     run.standing_work_message
@@ -101,7 +101,7 @@ fn commit_message(run: &GraduationRun) -> String {
         .map(str::trim)
         .filter(|message| !message.is_empty())
         .map(str::to_string)
-        .unwrap_or_else(|| run.input.draft_name.clone())
+        .unwrap_or_else(|| run.input.task_name.clone())
 }
 
 /// GRD-FR-PXVJ / GTC-FR-YHDU: push the branch the stream's checkout holds.

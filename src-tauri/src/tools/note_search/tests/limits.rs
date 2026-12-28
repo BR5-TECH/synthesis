@@ -46,7 +46,7 @@ fn a_result_names_each_note_once_and_never_widens_its_one_call() {
 
     // NST-FR-08: one call asking for the applied limit and nothing more. Ten
     // notes match and five were asked for, so a tool that overfetched — as
-    // `search_drafts` legitimately does — or that repeated the call to fill the
+    // `search_tasks` legitimately does — or that repeated the call to fill the
     // result would return a different five from the index's own top five.
     let top_five: Vec<Option<String>> = {
         let indexer = fixture.fixture.app.state::<crate::bm25_index::Bm25Indexer>();

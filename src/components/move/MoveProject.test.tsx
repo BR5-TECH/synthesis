@@ -56,7 +56,7 @@ import { MoveProject, resetKeptDestinationForTest } from "./MoveProject";
 const PROJECT = "/Users/me/acme";
 const CHECK: MoveCheck = {
   blockers: [],
-  goes: { branches: 4, drafts: 12, streams: 0, runs: 0 },
+  goes: { branches: 4, tasks: 12, streams: 0, runs: 0 },
   stays: [{ kind: "ignored", names: [".env"] }],
 };
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
@@ -132,7 +132,7 @@ afterEach(() => {
 describe("a move to a computer that is there", () => {
   it("MPU-FR-GMOC, MPU-FR-CQCS, MPU-FR-HLRZ, MPU-FR-HKZR, MPU-FR-QAXE, MPU-FR-NLYY, MPU-FR-RTHN: one press moves the project to the connected environment", async () => {
     const props = await show();
-    expect(await screen.findByText("4 branches, 12 drafts, and discussions")).toBeVisible();
+    expect(await screen.findByText("4 branches, 12 tasks, and discussions")).toBeVisible();
     expect(screen.getByText(/The copy on this computer stays as it is\. Nothing is pushed/)).toBeVisible();
     expect(screen.getByRole("radio", { name: /^Build box/ })).toBeChecked();
     // The edits are written before the check, and again before the move.

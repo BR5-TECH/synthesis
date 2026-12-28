@@ -1,6 +1,6 @@
 /**
- * The draft edits of the rows of a plan proposal (`MPV-map-proposal-review.md`
- * MPV-FR-LCDR): pure functions. A draft edit is a `RowEdits` value that the
+ * The task edits of the rows of a plan proposal (`MPV-map-proposal-review.md`
+ * MPV-FR-LCDR): pure functions. A task edit is a `RowEdits` value that the
  * tab holds until the accept. These functions tell which fields really differ
  * from the agent's values (MPV-FR-EDMK), and give the row as it would be after
  * the edits (MPV-FR-EDDV): the field changes, the blocked state, and the
@@ -155,14 +155,14 @@ function sameValue(key: keyof RowEdits, a: unknown, b: unknown): boolean {
   return sameJson(a, b);
 }
 
-/** MPV-FR-EDMK: the draft without the keys whose value equals the agent's value. An unknown agent value never matches. */
+/** MPV-FR-EDMK: the task without the keys whose value equals the agent's value. An unknown agent value never matches. */
 export function normalizeDraft(
   row: MapPlanRow,
-  draft: RowEdits | undefined,
+  task: RowEdits | undefined,
   base: GithubPlanIssueDetail | null,
 ): RowEdits {
   const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(draft ?? {}) as [keyof RowEdits, unknown][]) {
+  for (const [key, value] of Object.entries(task ?? {}) as [keyof RowEdits, unknown][]) {
     if (value === undefined) continue;
     const held = agentValue(row, key, base);
     // A label list of a changed issue that the agent did not touch has no value to equal but the empty list.
@@ -172,9 +172,9 @@ export function normalizeDraft(
   return out as RowEdits;
 }
 
-/** MPV-FR-EDMK: the fields that the draft really edits, in the order the grid shows them. */
-export function editedFieldsOf(row: MapPlanRow, draft: RowEdits | undefined, base: GithubPlanIssueDetail | null): EditField[] {
-  const edits = normalizeDraft(row, draft, base);
+/** MPV-FR-EDMK: the fields that the task really edits, in the order the grid shows them. */
+export function editedFieldsOf(row: MapPlanRow, task: RowEdits | undefined, base: GithubPlanIssueDetail | null): EditField[] {
+  const edits = normalizeDraft(row, task, base);
   return editableFields(row).filter((field) => KEYS[field].some((key) => edits[key] !== undefined));
 }
 
@@ -203,12 +203,12 @@ function setChange(changes: RowChange[], next: RowChange, base: GithubPlanIssueD
 }
 
 /**
- * MPV-FR-EDDV: the row as it would be after the draft: the field changes,
+ * MPV-FR-EDDV: the row as it would be after the task: the field changes,
  * and the operation, the badge, and the blocked state that follow from them.
  * `base` is the issue as it is now, read for a changed issue.
  */
-export function effectiveRow(row: MapPlanRow, draft: RowEdits | undefined, base: GithubPlanIssueDetail | null): MapPlanRow {
-  const edits = normalizeDraft(row, draft, base);
+export function effectiveRow(row: MapPlanRow, task: RowEdits | undefined, base: GithubPlanIssueDetail | null): MapPlanRow {
+  const edits = normalizeDraft(row, task, base);
   if (Object.keys(edits).length === 0) return row;
   if (row.kind === "new_draft") {
     return {
@@ -291,20 +291,20 @@ export function recomputeBlocks(rows: MapPlanRow[]): MapPlanRow[] {
   });
 }
 
-/** MPV-FR-EDDV: the proposal as it would be after the draft edits of its rows. */
+/** MPV-FR-EDDV: the proposal as it would be after the task edits of its rows. */
 export function effectiveProposal(
   proposal: MapPlanProposal,
-  draftOf: (rowKey: string) => RowEdits | undefined,
+  taskOf: (rowKey: string) => RowEdits | undefined,
   baseOf: (rowKey: string) => GithubPlanIssueDetail | null,
 ): MapPlanProposal {
-  const rows = proposal.rows.map((row) => effectiveRow(row, draftOf(row.key), baseOf(row.key)));
+  const rows = proposal.rows.map((row) => effectiveRow(row, taskOf(row.key), baseOf(row.key)));
   if (rows.every((row, i) => row === proposal.rows[i])) return proposal;
   return { ...proposal, rows: recomputeBlocks(rows) };
 }
 
-/** MPV-FR-EDAC: the edits that go with an accept, or null where the draft holds no edit. */
-export function acceptEdits(row: MapPlanRow, draft: RowEdits | undefined, base: GithubPlanIssueDetail | null): RowEdits | null {
-  const edits = normalizeDraft(row, draft, base);
+/** MPV-FR-EDAC: the edits that go with an accept, or null where the task holds no edit. */
+export function acceptEdits(row: MapPlanRow, task: RowEdits | undefined, base: GithubPlanIssueDetail | null): RowEdits | null {
+  const edits = normalizeDraft(row, task, base);
   return Object.keys(edits).length > 0 ? edits : null;
 }
 

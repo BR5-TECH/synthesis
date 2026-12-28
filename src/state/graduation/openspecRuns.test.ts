@@ -17,7 +17,7 @@ const run = (phase: "propose" | "apply" | "rework", over: Partial<GraduationRun>
   makeRun("r1", "working", { openspec: { phase, change: "add-logout" }, ...over });
 
 describe("OpenSpec change run words", () => {
-  it("GOB-FR-CAXV: the labels are selected by the phase of the openspec data, and a propose run keeps a draft run's", () => {
+  it("GOB-FR-CAXV: the labels are selected by the phase of the openspec data, and a propose run keeps a task run's", () => {
     expect(stageDescriptorsFor(run("apply")).map((s) => s.label)).toEqual(["Queued", "Tasks", "Verify", "Landed"]);
     expect(stageDescriptorsFor(run("rework")).map((s) => s.label)).toEqual([
       "Queued",
@@ -51,7 +51,7 @@ describe("OpenSpec change run words", () => {
     expect(conditionSentence(run("apply", { state: "reviewing" }))).toMatch(/^Verify · pass 1 of/);
   });
 
-  it("GRU-FR-HABG, OCR-FR-FZVF: the title is Apply or Rework and the change, where a draft run names its draft", () => {
+  it("GRU-FR-HABG, OCR-FR-FZVF: the title is Apply or Rework and the change, where a task run names its task", () => {
     expect(runTitle(run("apply"))).toBe("Apply add-logout");
     expect(runTitle(run("rework"))).toBe("Rework add-logout");
     expect(changeRunTitle(run("propose"))).toBeNull();
@@ -59,7 +59,7 @@ describe("OpenSpec change run words", () => {
   });
 
   it("GRU-FR-HABG, GRU-FR-WDWB: an OpenSpec change run offers no Open change, and Restart once discarded", () => {
-    expect(actionsFor(run("apply"))).not.toContain("open-draft");
+    expect(actionsFor(run("apply"))).not.toContain("open-task");
     expect(actionsFor(run("rework", { state: "discarded" }))).toEqual(["restart"]);
   });
 

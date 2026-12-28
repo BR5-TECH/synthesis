@@ -1,4 +1,4 @@
-//! Where a proposed change belongs in the prompt (`DCP-draft-change-proposals.md`).
+//! Where a proposed change belongs in the prompt (`DCP-task-change-proposals.md`).
 //!
 //! A hunk names **the text it changes** rather than a position in the file
 //! (DCP-FR-HRQN). That is what lets the author keep typing while a proposal

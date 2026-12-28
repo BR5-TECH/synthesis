@@ -671,13 +671,13 @@ fn an_advisor_tool_call_is_recorded_on_the_meta_turn_with_its_name() {
 
     let handle = h.app.handle().clone();
     let (call, _) = turns
-        .begin_tool_call(&handle, &advisor.id, "search_changes", Some("q".into()))
+        .begin_tool_call(&handle, &advisor.id, "search_tasks", Some("q".into()))
         .expect("call");
     let on_meta = turns.in_flight(None).into_iter().find(|t| t.id == meta.id).expect("meta");
     assert_eq!(on_meta.active_tool_calls.len(), 1);
     assert_eq!(on_meta.active_tool_calls[0].advisor.as_deref(), Some("sec"));
     assert_eq!(on_meta.tool_calls[0].advisor.as_deref(), Some("sec"));
-    assert_eq!(on_meta.tool_calls[0].tool, "search_changes");
+    assert_eq!(on_meta.tool_calls[0].tool, "search_tasks");
     // The advisor's own record names no advisor.
     let own = turns.in_flight(None).into_iter().find(|t| t.id == advisor.id).expect("advisor");
     assert_eq!(own.tool_calls[0].advisor, None);
@@ -734,7 +734,7 @@ fn the_questions_of_the_agents_are_merged_into_one_set_by_the_driver() {
     h.mount();
     h.create_agent("arch", "ARCH-PERSONA");
     h.create_agent("sec", "SEC-PERSONA");
-    let (draft_id, thread) = seed_discussion(&h, &["@arch @sec what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch @sec what now?"]);
     switch(&h, true, 60);
     let group = dispatch_group_impl(
         &h.app.handle().clone(),
@@ -760,7 +760,7 @@ fn the_questions_of_the_agents_are_merged_into_one_set_by_the_driver() {
         Participant::Agent { handle, .. } => assert_eq!(handle, "sec"),
         other => panic!("the set is the driver's: {other:?}"),
     }
-    let folded = folded_discussion(&h, &draft_id, &thread.id);
+    let folded = folded_discussion(&h, &task_id, &thread.id);
     assert!(folded
         .comments
         .iter()
@@ -797,12 +797,12 @@ fn the_proposals_of_the_agents_are_merged_into_one_proposal_by_the_driver() {
             // tool of a change.
             let held = r.input.iter().any(|s| {
                 s.tag == "group_proposals"
-                    && s.body.starts_with("Propose the merged edits with `propose_change_edits`.")
+                    && s.body.starts_with("Propose the merged edits with `propose_task_edits`.")
                     && s.body.contains("Arch rewrite.")
             });
             if first_call && held {
                 Ok(tool_reply_with_text(
-                    crate::tools::propose_draft_changes::NAME,
+                    crate::tools::propose_task_changes::NAME,
                     proposal_args("Merged rewrite."),
                     said("The synthesis."),
                 ))
@@ -810,10 +810,7 @@ fn the_proposals_of_the_agents_are_merged_into_one_proposal_by_the_driver() {
                 Ok(text_reply(said("The synthesis.")))
             }
         } else if persona_of(r) == "ARCH" && first_call {
-            Ok(tool_reply(
-                crate::tools::propose_draft_changes::NAME,
-                proposal_args("Arch rewrite."),
-            ))
+            Ok(tool_reply(crate::tools::propose_task_changes::NAME, proposal_args("Arch rewrite.")))
         } else {
             Ok(text_reply(said(format!("reply of {}", persona_of(r)))))
         }
@@ -822,7 +819,7 @@ fn the_proposals_of_the_agents_are_merged_into_one_proposal_by_the_driver() {
     h.mount();
     h.create_agent("arch", "ARCH-PERSONA");
     h.create_agent("sec", "SEC-PERSONA");
-    let (draft_id, thread) = seed_discussion(&h, &["@arch @sec what would you change?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch @sec what would you change?"]);
     switch(&h, true, 60);
     dispatch_group_impl(
         &h.app.handle().clone(),
@@ -837,7 +834,7 @@ fn the_proposals_of_the_agents_are_merged_into_one_proposal_by_the_driver() {
 
     let arch = h.terminal.lock().unwrap().iter().find(|t| t.nickname == "arch").cloned().unwrap();
     assert_eq!(arch.state, AgentTurnState::AwaitingReply);
-    let folded = folded_discussion(&h, &draft_id, &thread.id);
+    let folded = folded_discussion(&h, &task_id, &thread.id);
     let proposers: Vec<String> = folded
         .comments
         .iter()

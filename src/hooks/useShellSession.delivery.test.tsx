@@ -15,7 +15,7 @@ import { resetPanelReveals } from "../state/panelReveal";
 import { SearchSessionStore } from "../state/searchSessions";
 import { EditSessionStore } from "../state/editSessions";
 import { FlowSessionStore } from "../state/flowSessions";
-import { DraftSessionStore } from "../state/draftSessions";
+import { TaskSessionStore } from "../state/taskSessions";
 import { makeStore } from "../test/specMapRender";
 import { githubSource } from "../test/deliveryLensHarness";
 import { handle } from "../test/shellSessionFixtures";
@@ -352,7 +352,7 @@ describe("a project or worktree switch (SMP-FR-MEZK)", () => {
       searches: new SearchSessionStore(),
       sessions: new EditSessionStore(),
       flows: new FlowSessionStore(),
-      drafts: new DraftSessionStore(),
+      tasks: new TaskSessionStore(),
     };
     const deps = new Proxy(real, {
       get: (target, key: string) => (key in target ? target[key] : vi.fn()),

@@ -635,7 +635,7 @@ describe("CMT-FR-05, CMT-FR-45 … CMT-FR-47: the column's opening composer for 
     await within(column).findByText(
       "This begins a discussion about the passage you selected.",
     );
-    return within(column).getByTestId("draft-open-discussion");
+    return within(column).getByTestId("task-open-discussion");
   }
 
   it("CMT-FR-05, CMT-FR-45, CMT-FR-47: carries an attachment into the discussion it opens", async () => {
@@ -713,7 +713,7 @@ describe("CMT-FR-04: a new discussion arriving twice is still one discussion", (
     fireEvent.click(
       await screen.findByRole("button", { name: "Comment on selection" }),
     );
-    const opening = await within(column).findByTestId("draft-open-discussion");
+    const opening = await within(column).findByTestId("task-open-discussion");
     fireEvent.change(within(opening).getByLabelText("Discuss this file"), {
       target: { value: "needs tightening" },
     });
@@ -724,7 +724,7 @@ describe("CMT-FR-04: a new discussion arriving twice is still one discussion", (
     await waitFor(() =>
       expect(screen.getByLabelText("Reply to thread t-new")).toHaveFocus(),
     );
-    expect(screen.queryByTestId("draft-open-discussion")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("task-open-discussion")).not.toBeInTheDocument();
     expect(screen.getAllByTestId("comment-thread-t-new")).toHaveLength(1);
     expect(within(column).getAllByRole("tab")).toHaveLength(1);
 

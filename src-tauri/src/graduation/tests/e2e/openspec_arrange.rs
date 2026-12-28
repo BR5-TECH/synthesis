@@ -6,7 +6,7 @@
 //! is the recorded wait seam of `OFP-openspec-failure-policy.md`
 //! OFP-FR-MJZU, so no scenario waits. An apply run and a rework run start
 //! through their production commands. A propose run is enqueued on the
-//! production record shape, as every draft run of the suite is.
+//! production record shape, as every task run of the suite is.
 
 use std::sync::Arc;
 
@@ -27,7 +27,7 @@ use crate::openspec::tests::{buffer, FakeProbe, Silent, CLI};
 /// The live spec every OpenSpec project of the suite holds.
 const LIVE_SPEC: &str = "openspec/specs/auth/spec.md";
 
-/// GTE-FR-QPMA: the OpenSpec run a scenario starts in place of a draft run.
+/// GTE-FR-QPMA: the OpenSpec run a scenario starts in place of a task run.
 pub(crate) enum ChangeStart {
     /// GRD-FR-LKGC: a propose run that writes the named change.
     Propose(String),

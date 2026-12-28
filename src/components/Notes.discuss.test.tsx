@@ -126,7 +126,7 @@ describe("Discuss (NTS-FR-26 … NTS-FR-31)", () => {
 
   it("CVP-FR-57: hands the route the note's label with its Markdown read as text", async () => {
     served.project = [
-      projectNote("1", "Ship the **drafts panel** before the handoff", "2026-05-01T09:00:00Z"),
+      projectNote("1", "Ship the **tasks panel** before the handoff", "2026-05-01T09:00:00Z"),
     ];
     const onReveal = vi.fn();
     render(<Harness entity={null} onReveal={onReveal} />);
@@ -139,7 +139,7 @@ describe("Discuss (NTS-FR-26 … NTS-FR-31)", () => {
     // cannot render marks.
     expect(onReveal).toHaveBeenCalledTimes(1);
     const reveal: DiscussionReveal = onReveal.mock.calls[0][0];
-    expect(reveal.ownerLabel).toContain("Ship the drafts panel");
+    expect(reveal.ownerLabel).toContain("Ship the tasks panel");
     expect(reveal.ownerLabel).not.toContain("**");
     expect(reveal.target).toEqual({ kind: "note", noteId: "1" });
   });

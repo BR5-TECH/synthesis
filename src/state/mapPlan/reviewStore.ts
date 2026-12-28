@@ -72,9 +72,9 @@ export interface ReviewSnapshot {
   proposers: ReadonlyMap<string, string>;
   /** DBR-FR-AGIN: the active Map thread, whose proposals mark the board. */
   activeDiscussionId: string | null;
-  /** MPV-FR-LCDR: the draft edit of each row, by `rowId`. It lives in the tab alone. */
-  drafts: ReadonlyMap<string, RowEdits>;
-  /** MPV-FR-UPDS: the notice of each row whose draft edit an update of the agent discarded. */
+  /** MPV-FR-LCDR: the task edit of each row, by `rowId`. It lives in the tab alone. */
+  tasks: ReadonlyMap<string, RowEdits>;
+  /** MPV-FR-UPDS: the notice of each row whose task edit an update of the agent discarded. */
   discarded: ReadonlyMap<string, string>;
   /** MPV-FR-EDDV: the issue as it is now, for each changed issue that was read, by `rowId`. */
   bases: ReadonlyMap<string, GithubPlanIssueDetail | null>;
@@ -131,7 +131,7 @@ export class MapPlanReviewStore {
     announcement: "",
     proposers: new Map(),
     activeDiscussionId: null,
-    drafts: new Map(),
+    tasks: new Map(),
     discarded: new Map(),
     bases: new Map(),
     catalog: undefined,
@@ -264,25 +264,25 @@ export class MapPlanReviewStore {
   }
 
   /**
-   * MPV-FR-UPDS / MPV-FR-EDAC: after a read, a draft edit of a row that left the
+   * MPV-FR-UPDS / MPV-FR-EDAC: after a read, a task edit of a row that left the
    * `waiting` state is dropped, and one of a row that the agent changed or
-   * withdrew is discarded with a notice. A draft edit of another row stays.
+   * withdrew is discarded with a notice. A task edit of another row stays.
    * Returns the announcements.
    */
   private reconcileDrafts(before: MapPlanProposal[] | null, list: MapPlanProposal[]): string[] {
-    if (this.state.drafts.size === 0) return [];
-    const drafts = new Map(this.state.drafts);
+    if (this.state.tasks.size === 0) return [];
+    const tasks = new Map(this.state.tasks);
     const discarded = new Map(this.state.discarded);
     const said: string[] = [];
     for (const proposal of list) {
       for (const row of proposal.rows) {
         const id = rowId(proposal.id, row.key);
-        if (!drafts.has(id)) continue;
+        if (!tasks.has(id)) continue;
         const was = before?.find((p) => p.id === proposal.id)?.rows.find((r) => r.key === row.key);
         if (row.state !== "waiting") {
-          drafts.delete(id);
+          tasks.delete(id);
         } else if (was && JSON.stringify(was.fields) !== JSON.stringify(row.fields)) {
-          drafts.delete(id);
+          tasks.delete(id);
           const text = "The agent changed this row, so your edit was discarded.";
           discarded.set(id, text);
           said.push(`${rowTitle(row)}: ${text}`);
@@ -290,12 +290,12 @@ export class MapPlanReviewStore {
         }
       }
     }
-    // A row that left the proposal takes its draft with it.
-    for (const id of [...drafts.keys()]) {
+    // A row that left the proposal takes its task with it.
+    for (const id of [...tasks.keys()]) {
       const [proposalId, key] = id.split("\u0000");
       const proposal = list.find((p) => p.id === proposalId);
       if (proposal && !proposal.rows.some((r) => r.key === key)) {
-        drafts.delete(id);
+        tasks.delete(id);
         // MPV-FR-EDAC: the agent withdrew the row, so the discard is announced too.
         const gone = before?.find((p) => p.id === proposalId)?.rows.find((r) => r.key === key);
         if (gone) {
@@ -304,8 +304,8 @@ export class MapPlanReviewStore {
         }
       }
     }
-    if (drafts.size !== this.state.drafts.size || discarded.size !== this.state.discarded.size) {
-      this.state = { ...this.state, drafts, discarded };
+    if (tasks.size !== this.state.tasks.size || discarded.size !== this.state.discarded.size) {
+      this.state = { ...this.state, tasks, discarded };
     }
     return said;
   }
@@ -456,7 +456,7 @@ export class MapPlanReviewStore {
     this.setRefusal(id, null);
     // MPV-FR-EDAC: an accept carries the edits of the row. Reject and Undo carry none.
     const edits =
-      action === "accept" ? acceptEdits(row, this.state.drafts.get(id), this.state.bases.get(id) ?? null) : null;
+      action === "accept" ? acceptEdits(row, this.state.tasks.get(id), this.state.bases.get(id) ?? null) : null;
     logInfo(["frontend"], "map plan row decision started", {
       action,
       rowKind: row.kind,
@@ -471,7 +471,7 @@ export class MapPlanReviewStore {
             : action === "retry"
               ? await api.retryMapPlanRow(discussionId, proposalId, rowKey)
               : await api.reopenMapPlanRow(discussionId, proposalId, rowKey);
-      this.dropDraft(id);
+      this.dropTask(id);
       this.replace(answered);
       const decided = answered.rows.find((r) => r.key === rowKey);
       logInfo(["frontend"], "map plan row decided", {
@@ -546,55 +546,55 @@ export class MapPlanReviewStore {
     return [...sent];
   };
 
-  /** MPV-FR-LCDR: the draft edit of a row, or undefined. */
-  draftOf = (proposalId: string, rowKey: string): RowEdits | undefined =>
-    this.state.drafts.get(rowId(proposalId, rowKey));
+  /** MPV-FR-LCDR: the task edit of a row, or undefined. */
+  taskOf = (proposalId: string, rowKey: string): RowEdits | undefined =>
+    this.state.tasks.get(rowId(proposalId, rowKey));
 
   /** MPV-FR-EDDV: the issue of a changed row as it is now, or null where it was not read. */
   baseOf = (proposalId: string, rowKey: string): GithubPlanIssueDetail | null =>
     this.state.bases.get(rowId(proposalId, rowKey)) ?? null;
 
   /**
-   * MPV-FR-EDDV: the proposal as it would be after the draft edits of its rows.
+   * MPV-FR-EDDV: the proposal as it would be after the task edits of its rows.
    * The operation, the field changes, the blocked state, and the summary read it.
    */
   viewOf = (proposal: MapPlanProposal): MapPlanProposal =>
     effectiveProposal(
       proposal,
-      (key) => this.draftOf(proposal.id, key),
+      (key) => this.taskOf(proposal.id, key),
       (key) => this.baseOf(proposal.id, key),
     );
 
-  /** MPV-FR-EDMK: the fields of a row that its draft really edits. */
+  /** MPV-FR-EDMK: the fields of a row that its task really edits. */
   editedFields = (proposal: MapPlanProposal, rowKey: string): EditField[] => {
     const row = proposal.rows.find((r) => r.key === rowKey);
-    return row ? editedFieldsOf(row, this.draftOf(proposal.id, rowKey), this.baseOf(proposal.id, rowKey)) : [];
+    return row ? editedFieldsOf(row, this.taskOf(proposal.id, rowKey), this.baseOf(proposal.id, rowKey)) : [];
   };
 
-  private dropDraft(id: string) {
-    if (!this.state.drafts.has(id) && !this.state.discarded.has(id)) return;
-    const drafts = new Map(this.state.drafts);
+  private dropTask(id: string) {
+    if (!this.state.tasks.has(id) && !this.state.discarded.has(id)) return;
+    const tasks = new Map(this.state.tasks);
     const discarded = new Map(this.state.discarded);
-    drafts.delete(id);
+    tasks.delete(id);
     discarded.delete(id);
-    this.set({ drafts, discarded });
+    this.set({ tasks, discarded });
   }
 
-  /** MPV-FR-LCDR: put a new draft in place. An empty draft leaves no entry. */
-  private putDraft(proposal: MapPlanProposal, row: MapPlanRow, draft: RowEdits) {
+  /** MPV-FR-LCDR: put a new task in place. An empty task leaves no entry. */
+  private putDraft(proposal: MapPlanProposal, row: MapPlanRow, task: RowEdits) {
     const id = rowId(proposal.id, row.key);
     const base = this.baseOf(proposal.id, row.key);
-    const drafts = new Map(this.state.drafts);
-    const clean = normalizeDraft(row, draft, base);
-    const keep = Object.keys(draft).length > 0 && Object.keys(clean).length > 0;
-    if (keep) drafts.set(id, draft);
-    else drafts.delete(id);
+    const tasks = new Map(this.state.tasks);
+    const clean = normalizeDraft(row, task, base);
+    const keep = Object.keys(task).length > 0 && Object.keys(clean).length > 0;
+    if (keep) tasks.set(id, task);
+    else tasks.delete(id);
     const discarded = new Map(this.state.discarded);
     discarded.delete(id);
-    const was = editedFieldsOf(row, this.state.drafts.get(id), base).length > 0;
-    const now = editedFieldsOf(row, draft, base).length > 0;
+    const was = editedFieldsOf(row, this.state.tasks.get(id), base).length > 0;
+    const now = editedFieldsOf(row, task, base).length > 0;
     this.set({
-      drafts,
+      tasks,
       discarded,
       ...(was !== now ? { announcement: `${rowTitle(row)}: ${now ? "edited" : "edit reverted"}` } : {}),
     });
@@ -608,13 +608,13 @@ export class MapPlanReviewStore {
   }
 
   /**
-   * MPV-FR-FLED / MPV-FR-LCDR: set the edit of one field. It changes the draft
+   * MPV-FR-FLED / MPV-FR-LCDR: set the edit of one field. It changes the task
    * in the tab and nothing else: no call, no comment, no agent turn.
    */
   setEdit = (discussionId: string, proposalId: string, rowKey: string, field: EditField, patch: RowEdits): void => {
     const found = this.editableRow(discussionId, proposalId, rowKey);
     if (!found || !editableFields(found.row).includes(field)) return;
-    const held = this.draftOf(proposalId, rowKey) ?? {};
+    const held = this.taskOf(proposalId, rowKey) ?? {};
     const next: RowEdits = { ...held };
     for (const key of keysOfField(field)) delete next[key];
     Object.assign(next, patch);
@@ -625,7 +625,7 @@ export class MapPlanReviewStore {
   /** MPV-FR-EDMK: bring back the agent's value of one field. */
   revertField = (discussionId: string, proposalId: string, rowKey: string, field: EditField): void => {
     const found = this.editableRow(discussionId, proposalId, rowKey);
-    const held = this.draftOf(proposalId, rowKey);
+    const held = this.taskOf(proposalId, rowKey);
     if (!found || !held) return;
     const next: RowEdits = { ...held };
     for (const key of keysOfField(field)) delete next[key];
@@ -636,7 +636,7 @@ export class MapPlanReviewStore {
   /** MPV-FR-EDMK: bring back every value of the agent for a row. */
   revertRow = (discussionId: string, proposalId: string, rowKey: string): void => {
     const found = this.editableRow(discussionId, proposalId, rowKey);
-    if (!found || !this.draftOf(proposalId, rowKey)) return;
+    if (!found || !this.taskOf(proposalId, rowKey)) return;
     logInfo(["frontend"], "map plan row edit reverted", { rowKind: found.row.kind, field: "row" });
     this.putDraft(found.proposal, found.row, {});
   };

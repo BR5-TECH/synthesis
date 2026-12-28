@@ -55,20 +55,20 @@ fn the_git_writes_run_the_check() {
 }
 
 // DRS-FR-TMZX, DCP-FR-WGBN, RNF-FR-OBWT: a write into the synthesis root runs no
-// main branch write check, in any command of the drafts or of the draft
+// main branch write check, in any command of the tasks or of the task
 // proposals, or in the accept of a follow-up of a run.
 #[test]
-fn no_draft_write_runs_the_check() {
+fn no_task_write_runs_the_check() {
     for source in [
-        include_str!("../../drafts/commands.rs"),
-        include_str!("../../draft_proposals/commands.rs"),
-        include_str!("../../new_draft_proposals/commands.rs"),
+        include_str!("../../tasks/commands.rs"),
+        include_str!("../../task_proposals/commands.rs"),
+        include_str!("../../new_task_proposals/commands.rs"),
         include_str!("../../graduation/run_notes_commands.rs"),
     ] {
         for check in
-            ["require_active_branch_write", "require_project_branch_write", "require_draft_write"]
+            ["require_active_branch_write", "require_project_branch_write", "require_task_write"]
         {
-            assert!(!source.contains(check), "a draft command runs the write check");
+            assert!(!source.contains(check), "a task command runs the write check");
         }
     }
 }
@@ -115,7 +115,7 @@ fn no_command_that_runs_the_check_runs_on_the_main_thread() {
 
 // PST-FR-XLFK, PCP-FR-RDSM: the artifact creation, rename, and deletion, and
 // the accept of a prompt change proposal, run the check before they write, off
-// the main thread. The accepts of a draft change run none (DCP-FR-WGBN).
+// the main thread. The accepts of a task change run none (DCP-FR-WGBN).
 #[test]
 fn the_library_writes_and_the_accepts_run_the_check() {
     let library = include_str!("../../library.rs");

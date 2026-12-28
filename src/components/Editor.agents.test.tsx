@@ -401,7 +401,7 @@ describe("CTA-FR-EACI / CTA-FR-ZVKL: appending first, then dispatching", () => {
     // CMT-FR-61: a reply goes into the discussion the column shows. The column
     // shows that discussion and not its opening composer, and nothing began a
     // new discussion (ACT-FR-13).
-    expect(screen.queryByTestId("draft-open-discussion")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("task-open-discussion")).not.toBeInTheDocument();
     expect(b.calls.some((c) => c.cmd === "open_discussion")).toBe(false);
   });
 

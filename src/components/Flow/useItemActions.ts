@@ -26,7 +26,7 @@ import {
   setFlowDescription,
   setFlowName,
   setItemDescription,
-  setItemDraft,
+  setItemTask,
   setItemKind,
   type FlowEdgeType,
   type FlowItemKind,
@@ -35,7 +35,7 @@ import {
 import { refusalMessage } from "./refusals";
 import { showToast } from "../../state/toasts";
 import { errorText } from "./geometry";
-import type { CreatedDraftOutcome, FlowCanvasProps, FlowCanvasState } from "./useFlowCanvas";
+import type { CreatedTaskOutcome, FlowCanvasProps, FlowCanvasState } from "./useFlowCanvas";
 
 /** FLO-FR-45: a removal that waits for the author's answer. */
 export interface PendingRemoval {
@@ -45,14 +45,14 @@ export interface PendingRemoval {
 }
 
 /**
- * FLO-FR-NRBV: the error of a draft that was created while the plan could not
+ * FLO-FR-NRBV: the error of a task that was created while the plan could not
  * take its link, for example because the write of the plan is held.
  */
-export function unlinkedDraftText(name: string): string {
+export function unlinkedTaskText(name: string): string {
   return `The change ${name} was created, but this item does not link it: the plan could not be edited. Use Link change to link it.`;
 }
 
-/** FLO-FR-HGIY: a kind change that would remove a draft link or a footprint. */
+/** FLO-FR-HGIY: a kind change that would remove a task link or a footprint. */
 export interface PendingKind {
   itemId: string;
   name: string;
@@ -62,17 +62,17 @@ export interface PendingKind {
 
 /**
  * The edits and the backend calls of the canvas's controls: names, kinds,
- * descriptions, references, drafts, footprints, due dates, edges, removal, and
+ * descriptions, references, tasks, footprints, due dates, edges, removal, and
  * the tracker link. Every rule is the document module's.
  */
 export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
-  const { onOpenArtifact, onCreateDraft, onOpenDraft, onOpenDraftById } = props;
+  const { onOpenArtifact, onCreateTask, onOpenTask, onOpenTaskById } = props;
   const { doc, edit, tryEdit, inert } = c;
   const flowId = c.source.flowId;
   const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval | null>(null);
   const [pendingKind, setPendingKind] = useState<PendingKind | null>(null);
-  /** FLO-FR-NRBV: the error of a refused draft creation, by item. */
-  const [draftErrors, setDraftErrors] = useState<Record<string, string>>({});
+  /** FLO-FR-NRBV: the error of a refused task creation, by item. */
+  const [taskErrors, setTaskErrors] = useState<Record<string, string>>({});
   const [creating, setCreating] = useState<string | null>(null);
 
   const rename = (id: string, name: string) => edit((d) => renameItem(d, id, name));
@@ -92,7 +92,7 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
     edit((d) => removeFootprintEntry(d, id, path));
 
   /**
-   * FLO-FR-HGIY: change an item's kind. A change that removes a draft link or a
+   * FLO-FR-HGIY: change an item's kind. A change that removes a task link or a
    * footprint asks first.
    */
   const requestKind = (id: string, kind: FlowItemKind) => {
@@ -210,24 +210,24 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
   };
 
   /**
-   * FLO-FR-NRBV: create a draft named after the item, store its id, and open
+   * FLO-FR-NRBV: create a task named after the item, store its id, and open
    * it in a New Artifact tab. A refused creation stores nothing and shows its
    * error on the item.
    */
-  const createDraftFor = async (id: string) => {
+  const createTaskFor = async (id: string) => {
     const item = doc ? findItem(doc, id) : undefined;
     if (!item || inert || creating) return;
     setCreating(id);
-    setDraftErrors(({ [id]: _drop, ...rest }) => rest);
-    let outcome: CreatedDraftOutcome;
+    setTaskErrors(({ [id]: _drop, ...rest }) => rest);
+    let outcome: CreatedTaskOutcome;
     try {
-      outcome = onCreateDraft
-        ? await onCreateDraft(item.name)
+      outcome = onCreateTask
+        ? await onCreateTask(item.name)
         : await api
-            .createDraft({ name: item.name })
+            .createTask({ name: item.name })
             .then((created) => ({
               ok: true as const,
-              draft: { id: created.draft.id, name: created.draft.name },
+              task: { id: created.task.id, name: created.task.name },
             }));
     } catch (e) {
       outcome = { ok: false, error: errorText(e) };
@@ -235,41 +235,41 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
     setCreating(null);
     if (!outcome.ok) {
       const error = `The change was not created. ${outcome.error}`;
-      setDraftErrors((prev) => ({ ...prev, [id]: error }));
-      logWarn(["frontend"], "flow task draft not created", { flow: flowId ?? "", item: id });
+      setTaskErrors((prev) => ({ ...prev, [id]: error }));
+      logWarn(["frontend"], "flow task task not created", { flow: flowId ?? "", item: id });
       return;
     }
-    const draft = outcome.draft;
-    // EDT-FR-UPNU: a write held while the draft was created drops the link.
-    // The item then shows why, and no draft opens that no item links.
-    if (!edit((d) => docOrUnchanged(d, setItemDraft(d, id, draft.id)))) {
-      setDraftErrors((prev) => ({ ...prev, [id]: unlinkedDraftText(draft.name) }));
-      logWarn(["frontend"], "flow task draft created but not linked", {
+    const task = outcome.task;
+    // EDT-FR-UPNU: a write held while the task was created drops the link.
+    // The item then shows why, and no task opens that no item links.
+    if (!edit((d) => docOrUnchanged(d, setItemTask(d, id, task.id)))) {
+      setTaskErrors((prev) => ({ ...prev, [id]: unlinkedTaskText(task.name) }));
+      logWarn(["frontend"], "flow task task created but not linked", {
         flow: flowId ?? "",
         item: id,
       });
       return;
     }
-    logInfo(["frontend"], "flow task draft created", { flow: flowId ?? "", item: id });
-    onOpenDraft?.(draft);
+    logInfo(["frontend"], "flow task task created", { flow: flowId ?? "", item: id });
+    onOpenTask?.(task);
   };
 
-  /** FLO-FR-QZUR: open a linked draft through `"open draft (id)"`. */
-  const openDraft = (draftId: string) => {
-    if (onOpenDraftById) {
-      onOpenDraftById(draftId);
+  /** FLO-FR-QZUR: open a linked task through `"open task (id)"`. */
+  const openTask = (taskId: string) => {
+    if (onOpenTaskById) {
+      onOpenTaskById(taskId);
       return;
     }
     void Promise.resolve()
-      .then(() => api.openDraft(draftId))
+      .then(() => api.openTask(taskId))
       .catch((e) => {
-        logWarn(["frontend"], "flow draft did not open", {
-          draft: draftId,
+        logWarn(["frontend"], "flow task did not open", {
+          task: taskId,
           code: (e as { code?: string })?.code ?? "",
         });
-        // A draft that does not open says why (NTF-FR-TSRL).
+        // A task that does not open says why (NTF-FR-TSRL).
         showToast({
-          key: `flow-draft:${draftId}`,
+          key: `flow-task:${taskId}`,
           level: "Error",
           title: "Change not opened",
           body: errorText(e),
@@ -278,9 +278,9 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
       });
   };
 
-  /** FLO-FR-RMVR: link a draft, or unlink with null. The draft is not changed. */
-  const linkDraft = (id: string, draftId: string | null) =>
-    tryEdit((d) => setItemDraft(d, id, draftId), "link");
+  /** FLO-FR-RMVR: link a task, or unlink with null. The task is not changed. */
+  const linkTask = (id: string, taskId: string | null) =>
+    tryEdit((d) => setItemTask(d, id, taskId), "link");
 
   return {
     rename,
@@ -308,11 +308,11 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
     setBlocker,
     openReferenced,
     openTracker,
-    createDraftFor,
+    createTaskFor,
     creating,
-    draftErrors,
-    openDraft,
-    linkDraft,
+    taskErrors,
+    openTask,
+    linkTask,
   };
 }
 

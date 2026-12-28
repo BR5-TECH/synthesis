@@ -141,7 +141,7 @@ export function commentErrorMessage(raw: string): string {
       return "That selection could not be anchored. Select the passage again.";
     case COMMENT_ERRORS.artifactNotFound:
       return "This file is no longer in the project, so it cannot be discussed.";
-    case COMMENT_ERRORS.draftNotFound:
+    case COMMENT_ERRORS.taskNotFound:
       return "This change is no longer in the project.";
     case COMMENT_ERRORS.noteNotFound:
       return "This note is no longer in the project, so it cannot be discussed.";

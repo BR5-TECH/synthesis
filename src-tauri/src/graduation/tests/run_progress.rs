@@ -65,7 +65,7 @@ fn an_executing_run_is_one_operation_with_the_run_as_its_destination() {
             during[0].activation,
             Some(Activation::GraduationRun { run_id: run.id.clone() })
         );
-        assert_eq!(during[0].label, "Implementing editor draft…");
+        assert_eq!(during[0].label, "Implementing editor task…");
         assert_eq!(during[0].scope, None);
     }
     assert_eq!(seen[0][0].id, seen[1][0].id, "working and reviewing share one");
@@ -260,9 +260,9 @@ fn a_change_overtaken_by_a_pause_does_not_report_a_resting_run() {
 }
 
 /// GRD-FR-ZHNV: a merge run's label is its title, `Merge <stream>`, and names
-/// no draft.
+/// no task.
 #[test]
-fn a_merge_runs_label_names_its_title_and_no_draft() {
+fn a_merge_runs_label_names_its_title_and_no_task() {
     let fx = Fixture::new();
     let stream = fx.stream("editor");
     let mut run = fx.enqueue(&stream, "Prompt.");
@@ -288,5 +288,5 @@ fn a_merge_runs_label_names_its_title_and_no_draft() {
     let operations = graduation_operations(&fx);
     assert_eq!(operations.len(), 1);
     assert_eq!(operations[0].label, "Merge editor…");
-    assert!(!operations[0].label.contains("editor draft"));
+    assert!(!operations[0].label.contains("editor task"));
 }

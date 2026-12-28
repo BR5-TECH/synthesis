@@ -162,13 +162,13 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
     case "list_installed_plugins":
     case "list_agent_adapters":
       return [];
-    case "list_drafts":
-      return { folders: [], drafts: [] };
-    // DRS-FR-06: `create_draft` hands back the record *and* the one Markdown
-    // file the draft was created holding, which the tab opens on.
-    case "create_draft":
+    case "list_tasks":
+      return { folders: [], tasks: [] };
+    // DRS-FR-06: `create_task` hands back the record *and* the one Markdown
+    // file the task was created holding, which the tab opens on.
+    case "create_task":
       return {
-        draft: {
+        task: {
           id: "d1",
           name: "Untitled",
           promptPath: "Untitled.md",
@@ -178,9 +178,9 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
         },
         file: "Untitled.md",
       };
-    case "open_draft":
-    case "rename_draft":
-    case "set_draft_status":
+    case "open_task":
+    case "rename_task":
+    case "set_task_status":
       return {
         id: "d1",
         name: "Untitled",
@@ -189,13 +189,13 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
         createdAt: "2026-07-31T10:00:00Z",
         updatedAt: "2026-07-31T10:00:00Z",
       };
-    case "list_draft_files":
+    case "list_task_files":
       return [{ path: "Untitled.md", name: "Untitled.md", nodeKind: "file" }];
-    case "load_draft_file_contents":
+    case "load_task_file_contents":
       return { body: "", checksum: "c0" };
-    case "save_draft_file_contents":
+    case "save_task_file_contents":
       return { checksum: "c1" };
-    case "search_drafts":
+    case "search_tasks":
       return [];
     case "open_factory_discussion":
       return emptyConversation();
@@ -450,15 +450,15 @@ describe("Edit menu find wiring (SNV-FR-43)", () => {
   /**
    * NAW-FR-57 / SNV-FR-43: the same two items over a New Artifact tab.
    *
-   * A draft's prompt is edited in the Editor's own surface (NAW-FR-11), so the
+   * A task's prompt is edited in the Editor's own surface (NAW-FR-11), so the
    * menu drives the panels that surface already carries rather than a
-   * draft-only command path — which is what these exercise from the menu event
+   * task-only command path — which is what these exercise from the menu event
    * down to the panel in the tab.
    */
-  /** DRP-FR-06 / NAW-FR-03: a draft tab, opened from the Drafts panel. */
-  async function openDraftTab() {
+  /** DRP-FR-06 / NAW-FR-03: a task tab, opened from the Tasks panel. */
+  async function openTaskTab() {
     await userEvent.click(screen.getByRole("button", { name: "Changes" }));
-    // DRP-FR-15: this worktree lists no drafts, so the create affordance is the
+    // DRP-FR-15: this worktree lists no tasks, so the create affordance is the
     // empty state's single button.
     await userEvent.click(
       await screen.findByRole("button", { name: "New change" }),
@@ -467,10 +467,10 @@ describe("Edit menu find wiring (SNV-FR-43)", () => {
     await screen.findByRole("button", { name: "Edit as Markdown source" });
   }
 
-  it("NAW-FR-57, EFR-FR-BBKS, EFR-FR-BSST / SNV-FR-43, EFR-FR-AYNZ, EFR-FR-BJUY: the two items open, switch and close the panels in a draft tab", async () => {
+  it("NAW-FR-57, EFR-FR-BBKS, EFR-FR-BSST / SNV-FR-43, EFR-FR-AYNZ, EFR-FR-BJUY: the two items open, switch and close the panels in a task tab", async () => {
     render(<App />);
     await enterIde();
-    await openDraftTab();
+    await openTaskTab();
     await waitFor(() => expect(lastFindEnabled()).toBe(true));
 
     // NAW-FR-57: Find opens with focus in the query input.
@@ -500,15 +500,15 @@ describe("Edit menu find wiring (SNV-FR-43)", () => {
     expect(screen.queryByTestId("find-panel")).not.toBeInTheDocument();
   });
 
-  it("NAW-FR-59, NAW-FR-LUYC, SNV-FR-DXPS, EFR-FR-SROU, EFR-FR-SOQM: a draft reading a past version offers the view Find panel and no Find & Replace", async () => {
+  it("NAW-FR-59, NAW-FR-LUYC, SNV-FR-DXPS, EFR-FR-SROU, EFR-FR-SOQM: a task reading a past version offers the view Find panel and no Find & Replace", async () => {
     // NAW-FR-40 / DHS-FR-10: the rail's list, and the one version it holds.
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "list_draft_history") {
+      if (cmd === "list_task_history") {
         return {
           entries: [
             {
               id: "e1",
-              draftId: "d1",
+              taskId: "d1",
               seq: 1,
               path: "Untitled.md",
               createdAt: "2026-07-31T09:00:00Z",
@@ -525,7 +525,7 @@ describe("Edit menu find wiring (SNV-FR-43)", () => {
           },
         };
       }
-      if (cmd === "load_draft_history_entry") {
+      if (cmd === "load_task_history_entry") {
         return { content: "the prompt as it was", sha256: "sha-1" };
       }
       return defaultInvoke(cmd, args);
@@ -533,7 +533,7 @@ describe("Edit menu find wiring (SNV-FR-43)", () => {
 
     render(<App />);
     await enterIde();
-    await openDraftTab();
+    await openTaskTab();
     await waitFor(() => expect(lastFindEnabled()).toBe(true));
 
     // NAW-FR-09: read the version, which is read-only.
@@ -542,10 +542,10 @@ describe("Edit menu find wiring (SNV-FR-43)", () => {
     );
     await userEvent.click(
       document.querySelector(
-        ".draft-rail__versions .draft-version",
+        ".task-rail__versions .task-version",
       ) as HTMLElement,
     );
-    await screen.findByTestId("draft-version-reading");
+    await screen.findByTestId("task-version-reading");
 
     // NAW-FR-LUYC / SNV-FR-DXPS: Find stays enabled, Find & Replace is greyed
     // out, and ⌘R that arrived anyway opens nothing (EFR-FR-SOQM).
@@ -564,7 +564,7 @@ describe("Edit menu find wiring (SNV-FR-43)", () => {
     expect(within(band).queryByLabelText("Replace with")).not.toBeInTheDocument();
     await userEvent.type(within(band).getByLabelText("Find"), "as it");
     expect(within(band).getByTestId("find-count")).toHaveTextContent("1/1");
-    expect(screen.getByTestId("draft-version-reading")).toBeInTheDocument();
+    expect(screen.getByTestId("task-version-reading")).toBeInTheDocument();
 
     // EFR-FR-SOQM: a second ⌘F closes it.
     await fireMenu("menu:find");
@@ -582,11 +582,11 @@ describe("Edit menu find wiring (SNV-FR-43)", () => {
     expect(screen.queryByTestId("view-find-band")).not.toBeInTheDocument();
   });
 
-  it("NAW-FR-59, NAW-FR-LUYC, EFR-FR-VSHV, SNV-FR-DXPS: a draft its graduation holds offers Find and no Find & Replace", async () => {
+  it("NAW-FR-59, NAW-FR-LUYC, EFR-FR-VSHV, SNV-FR-DXPS: a task its graduation holds offers Find and no Find & Replace", async () => {
     // NAW-FR-44: a non-terminal run holds the prompt, so it takes no edit.
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "get_draft_graduation") {
-        // `get draft graduation` answers with the run itself (GRD contract).
+      if (cmd === "get_task_graduation") {
+        // `get task graduation` answers with the run itself (GRD contract).
         return {
           id: "run-9",
           streamId: "w1",
@@ -622,7 +622,7 @@ describe("Edit menu find wiring (SNV-FR-43)", () => {
 
     render(<App />);
     await enterIde();
-    await openDraftTab();
+    await openTaskTab();
 
     await waitFor(() =>
       expect(lastFindState()).toEqual({ find: true, findReplace: false }),

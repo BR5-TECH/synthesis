@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { createRow, draftRow, modifyRow, proposal } from "../../test/mapPlanFixtures";
+import { createRow, taskRow, modifyRow, proposal } from "../../test/mapPlanFixtures";
 import type { MapPlanRow, RowChange } from "../../types";
 import {
   decidedCount,
@@ -36,7 +36,7 @@ const NONE: ReadonlySet<string> = new Set();
 describe("rowOp (MPV-FR-UXHR)", () => {
   it("MPV-FR-UXHR: maps each kind of row to its operation", () => {
     expect(rowOp(createRow("a", "New issue"))).toBe("added");
-    expect(rowOp(draftRow("d", "Draft", "body"))).toBe("draft");
+    expect(rowOp(taskRow("d", "Task", "body"))).toBe("task");
     expect(rowOp(modifyRow("m", 18, "Issue", [title]))).toBe("changed");
   });
 
@@ -103,8 +103,8 @@ describe("summary and counts (MPV-FR-WKNB, MPV-FR-GYLV)", () => {
     expect(summaryOf(p)).toBe("2 changed, 1 added, 1 withdrawn");
   });
 
-  it("MPV-FR-WKNB: a draft row is counted as draft, after the other operations", () => {
-    expect(summaryOf(proposal([draftRow("d", "D", "x"), createRow("a", "A")]))).toBe("1 added, 1 change");
+  it("MPV-FR-WKNB: a task row is counted as task, after the other operations", () => {
+    expect(summaryOf(proposal([taskRow("d", "D", "x"), createRow("a", "A")]))).toBe("1 added, 1 change");
   });
 
   it("MPV-FR-WKNB: a proposal of one issue row starts with its reference", () => {
@@ -149,10 +149,10 @@ describe("selection (MPV-FR-CAQL)", () => {
 });
 
 describe("references (MPV-FR-ENVX)", () => {
-  it("MPV-FR-ENVX: an issue row shows its number, an added row `new`, a draft nothing", () => {
+  it("MPV-FR-ENVX: an issue row shows its number, an added row `new`, a task nothing", () => {
     expect(rowRef(modifyRow("m", 18, "M", [title]))).toBe("#18");
     expect(rowRef(createRow("a", "A"))).toBe("new");
-    expect(rowRef(draftRow("d", "D", ""))).toBeNull();
+    expect(rowRef(taskRow("d", "D", ""))).toBeNull();
   });
 
   it("MPV-FR-ENVX: an applied added row shows the number it created", () => {
@@ -170,7 +170,7 @@ describe("board marks (DBR-FR-AGIN, DBR-FR-WKNI, DBR-FR-PMGS)", () => {
     createRow("a", "Added", {}, { milestone: { number: 2, title: "M2" }, type: "Feature" }),
     createRow("b", "Loose"),
     createRow("gone", "Gone", { state: "rejected" }),
-    draftRow("d", "Draft", "x"),
+    taskRow("d", "Task", "x"),
   ]);
 
   it("DBR-FR-AGIN: a pending changed row marks `proposed` and a withdrawn row marks `withdrawn`", () => {
@@ -214,6 +214,6 @@ describe("board marks (DBR-FR-AGIN, DBR-FR-WKNI, DBR-FR-PMGS)", () => {
     expect(rowItemId("p1", modifyRow("m", 18, "M", [title]))).toBe("issue-18");
     expect(rowItemId("p1", createRow("a", "A"))).toBe(ghostItemId("p1", "a"));
     expect(rowItemId("p1", createRow("a", "A", { state: "accepted", result: { issueNumber: 40 } }))).toBe("issue-40");
-    expect(rowItemId("p1", draftRow("d", "D", ""))).toBeNull();
+    expect(rowItemId("p1", taskRow("d", "D", ""))).toBeNull();
   });
 });

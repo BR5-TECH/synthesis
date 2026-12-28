@@ -16,7 +16,7 @@ import { factoryErrorCode } from "../../../state/factoryErrors";
 import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToasts";
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import type { FactorySurface, QueuePreview, QueueProposal } from "../../../types";
-import { TypeChip } from "../../DraftDiscussion/stream/TypeChip";
+import { TypeChip } from "../../TaskDiscussion/stream/TypeChip";
 import type { DecisionContext } from "../../../types/conversation";
 import { changeFacts, changeTitle, previewLines, STALE_CARD } from "./floorModel";
 

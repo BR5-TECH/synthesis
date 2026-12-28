@@ -228,7 +228,7 @@ fn list_all_reads_document_availability_from_the_collection() {
     assert!(unavailable(&opened[2]), "left the collection");
 }
 
-// CMS-FR-32: a list that mixes document owners with artifact and draft owners
+// CMS-FR-32: a list that mixes document owners with artifact and task owners
 // is ordered by `updated_at` descending, the id breaking a tie.
 #[test]
 fn list_all_orders_document_owners_with_the_others() {
@@ -242,7 +242,7 @@ fn list_all_orders_document_owners_with_the_others() {
     let oldest_doc = open_at(doc(1), "2026-01-01T00:00:01Z");
     let artifact =
         open_at(DiscussionTarget::Artifact { artifact_id: "a.md".into() }, "2026-01-01T00:00:02Z");
-    let draft = open_at(DiscussionTarget::Draft { draft_id: "d1".into() }, "2026-01-01T00:00:03Z");
+    let task = open_at(DiscussionTarget::Task { task_id: "d1".into() }, "2026-01-01T00:00:03Z");
     let tied_doc = open_at(doc(2), "2026-01-01T00:00:04Z");
     let tied_artifact =
         open_at(DiscussionTarget::Artifact { artifact_id: "b.md".into() }, "2026-01-01T00:00:04Z");
@@ -252,7 +252,7 @@ fn list_all_orders_document_owners_with_the_others() {
     } else {
         (&tied_artifact, &tied_doc)
     };
-    let expected: Vec<&str> = [&newest_doc, tie_first, tie_second, &draft, &artifact, &oldest_doc]
+    let expected: Vec<&str> = [&newest_doc, tie_first, tie_second, &task, &artifact, &oldest_doc]
         .iter()
         .map(|d| d.id.as_str())
         .collect();

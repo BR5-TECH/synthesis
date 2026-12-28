@@ -1,7 +1,7 @@
 //! Measure document tool (`MDT-measure-document-tool.md`).
 //!
 //! The tool an agent reaches for before it decides to read a whole document.
-//! It returns the size of a project file or of a draft's prompt — lines,
+//! It returns the size of a project file or of a task's prompt — lines,
 //! characters, and an estimate of tokens — with the size limit for documents in
 //! this conversation and whether the document is above it. It returns no text.
 //!
@@ -44,7 +44,7 @@ const CHANGE_ID_DESCRIPTION: &str =
 pub struct MeasureDocumentArgs {
     #[serde(default)]
     pub path: Option<String>,
-    /// `change_id` in the schema (PVC-FR-SQAF). `draft_id` is the earlier
+    /// `change_id` in the schema (PVC-FR-SQAF). `task_id` is the earlier
     /// name, which a stored call of an earlier turn carries, and the schema
     /// does not show it. The Rust field keeps its internal name (PVC-FR-ODXM).
     #[serde(
@@ -54,7 +54,7 @@ pub struct MeasureDocumentArgs {
         alias = "changeId",
         alias = "draftId"
     )]
-    pub draft_id: Option<String>,
+    pub task_id: Option<String>,
 }
 
 /// TLC-FR-06: the JSON Schema for [`MeasureDocumentArgs`].
@@ -91,7 +91,7 @@ pub struct MeasureDocumentOutput {
 /// The one target a call names (MDT-FR-OTUZ).
 enum Target<'a> {
     Path(&'a str),
-    Draft(&'a str),
+    Task(&'a str),
 }
 
 fn present(value: &Option<String>) -> Option<&str> {
@@ -99,9 +99,9 @@ fn present(value: &Option<String>) -> Option<&str> {
 }
 
 fn target_of(args: &MeasureDocumentArgs) -> Result<Target<'_>, ToolRefusal> {
-    match (present(&args.path), present(&args.draft_id)) {
+    match (present(&args.path), present(&args.task_id)) {
         (Some(path), None) => Ok(Target::Path(path)),
-        (None, Some(id)) => Ok(Target::Draft(id)),
+        (None, Some(id)) => Ok(Target::Task(id)),
         _ => Err(ToolRefusal::InvalidArguments(MEASURE_NOT_ONE_TARGET)),
     }
 }
@@ -148,14 +148,14 @@ fn file_text(
     super::file_read::read_regular_text(root.access(), &absolute).map_err(file_refusal)
 }
 
-/// MDT-FR-TVWI: the live prompt of a draft, on the terms of `read_change`.
-fn draft_text(root: &crate::fs::RootFs, draft_id: &str) -> Result<String, ToolRefusal> {
-    crate::drafts::read_draft_prompt(root, draft_id).map(|d| d.content).map_err(|error| match error
-        .as_str()
-    {
-        crate::drafts::ERR_NOT_SINGLE_FILE => ToolRefusal::MeasureDraftInconsistent,
-        crate::drafts::ERR_PROMPT_UNREADABLE => ToolRefusal::MeasureUnreadable,
-        _ => ToolRefusal::DraftNotFound,
+/// MDT-FR-TVWI: the live prompt of a task, on the terms of `read_task`.
+fn task_text(root: &crate::fs::RootFs, task_id: &str) -> Result<String, ToolRefusal> {
+    crate::tasks::read_task_prompt(root, task_id).map(|d| d.content).map_err(|error| {
+        match error.as_str() {
+            crate::tasks::ERR_NOT_SINGLE_FILE => ToolRefusal::MeasureTaskInconsistent,
+            crate::tasks::ERR_PROMPT_UNREADABLE => ToolRefusal::MeasureUnreadable,
+            _ => ToolRefusal::TaskNotFound,
+        }
     })
 }
 
@@ -174,7 +174,7 @@ pub fn measure(
     let text = match target_of(args)? {
         Target::Path(path) => file_text(root, stored, input_files, path)?,
         // SBS-FR-VOTB: a change is not in the reach of the session.
-        Target::Draft(id) => draft_text(stored, id)?,
+        Target::Task(id) => task_text(stored, id)?,
     };
     let size = DocumentSize::of(&text);
     let limit_tokens = budget.limit_tokens();
@@ -201,7 +201,7 @@ fn logged_target(args: &MeasureDocumentArgs) -> crate::logging::Fields {
     let bound = |value: &Option<String>| {
         value.as_deref().map(|v| bounded_argument(v, LOGGED_TARGET_LIMIT)).unwrap_or_default()
     };
-    log_fields! { "path" => bound(&args.path), "draft_id" => bound(&args.draft_id) }
+    log_fields! { "path" => bound(&args.path), "task_id" => bound(&args.task_id) }
 }
 
 // ---------------------------------------------------------------------------

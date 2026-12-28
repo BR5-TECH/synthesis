@@ -1,6 +1,6 @@
 /**
- * A diagram hunk in the draft's document, and its comparison pop-up
- * (`../../specifications/ui/DCR-draft-change-review.md` DCR-FR-JKVA to
+ * A diagram hunk in the task's document, and its comparison pop-up
+ * (`../../specifications/ui/DCR-task-change-review.md` DCR-FR-JKVA to
  * DCR-FR-BYSX; `EDT-editor.md` EDT-FR-BRVQ to EDT-FR-PQAS).
  *
  * Driven through the whole tab with the real overlay and the real pop-up, so the
@@ -22,7 +22,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import {
   PROMPT,
-  draft,
+  task,
   freshHistory,
   makeStubs,
   renderWorkspace,
@@ -34,8 +34,8 @@ import { DiagramComparisonHost } from "./DiagramEditor";
 import { resetDiagramEditorForTest } from "./DiagramEditor/store";
 import { resetMermaidForTest } from "./markdownMermaidRender";
 import { hunkCandidateBuffers } from "../state/candidateBuffers";
-import { noteProposalChanged, resetDraftProposals } from "../state/draftProposals";
-import { resetDraftDiscussions, setFocusedHunk } from "../state/draftDiscussion";
+import { noteProposalChanged, resetTaskProposals } from "../state/taskProposals";
+import { resetTaskDiscussions, setFocusedHunk } from "../state/taskDiscussion";
 import { resetProposalHunks } from "../state/proposalHunks";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
@@ -96,7 +96,7 @@ function proposal(hunks: Hunk[], state: HunkState = "pending") {
   counts[state] += hunks.length;
   return {
     id: "p1",
-    draftId: "d1",
+    taskId: "d1",
     path: PROMPT,
     agent: AGENT,
     rationale: "A diagram changes.",
@@ -125,26 +125,26 @@ function backend(hunks: Hunk[], state: HunkState = "pending") {
   const record = proposal(hunks, state);
   invokeMock.mockImplementation(async (cmd: string) => {
     switch (cmd) {
-      case "open_draft":
-        return draft();
-      case "list_draft_history":
+      case "open_task":
+        return task();
+      case "list_task_history":
         return freshHistory();
-      case "load_draft_file_contents":
+      case "load_task_file_contents":
         return { body: BODY, checksum: "c1" };
-      case "save_draft_file_contents":
+      case "save_task_file_contents":
         return { checksum: "c2" };
-      case "list_draft_change_proposals":
+      case "list_task_change_proposals":
         return [record];
-      case "load_draft_change_proposal_hunks":
+      case "load_task_change_proposal_hunks":
         return {
           hunks,
           resolutions: hunks.map((_, i) => ({ kind: "resolved", start: i, end: i })),
           checksum: "hc-1",
           legacy: false,
         };
-      case "accept_draft_change_hunk":
-      case "accept_draft_change_hunks":
-      case "reject_draft_change_hunk": {
+      case "accept_task_change_hunk":
+      case "accept_task_change_hunks":
+      case "reject_task_change_hunk": {
         const failure = refuse?.(cmd) ?? null;
         if (failure !== null) throw failure;
         return { proposal: record, commentId: undefined, originKind: "draft_discussion" };
@@ -162,8 +162,8 @@ beforeEach(() => {
   hunkCandidateBuffers.clear();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
-  resetDraftProposals();
-  resetDraftDiscussions();
+  resetTaskProposals();
+  resetTaskDiscussions();
   resetProposalHunks();
   resetLogBufferForTest();
   resetMermaidForTest();
@@ -225,8 +225,8 @@ describe("a diagram hunk that changes a diagram (DCR-FR-JKVA, DCR-FR-XNPE)", () 
     // DCR-FR-BYSX: counted as any hunk is.
     expect(screen.getByTestId("review-counter")).toHaveTextContent("reviewing edit 1 of 1");
     await letWriteLand();
-    expect(callsTo("save_draft_file_contents")).toEqual([]);
-    expect(callsTo("edit_draft_change_hunk")).toEqual([]);
+    expect(callsTo("save_task_file_contents")).toEqual([]);
+    expect(callsTo("edit_task_change_hunk")).toEqual([]);
   });
 
   it("DCR-FR-XNPE: a new source that does not render shows its source and the message, as text", async () => {
@@ -394,10 +394,10 @@ describe("the Compare button and the comparison pop-up (DCR-FR-HBTM, DCR-FR-ESIY
     expect(compare).toHaveFocus();
 
     await letWriteLand();
-    expect(callsTo("accept_draft_change_hunk")).toEqual([]);
-    expect(callsTo("reject_draft_change_hunk")).toEqual([]);
-    // DCR-FR-UKMP: view state alone. No write of the draft.
-    expect(callsTo("save_draft_file_contents")).toEqual([]);
+    expect(callsTo("accept_task_change_hunk")).toEqual([]);
+    expect(callsTo("reject_task_change_hunk")).toEqual([]);
+    // DCR-FR-UKMP: view state alone. No write of the task.
+    expect(callsTo("save_task_file_contents")).toEqual([]);
   });
 
   it("DCR-FR-OLDZ, DCR-FR-13: Accept in the pop-up accepts that hunk and closes the pop-up", async () => {
@@ -407,10 +407,10 @@ describe("the Compare button and the comparison pop-up (DCR-FR-HBTM, DCR-FR-ESIY
     fireEvent.click(await screen.findByRole("button", { name: "Compare diagrams" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(callsTo("accept_draft_change_hunk")).toEqual([
+    expect(callsTo("accept_task_change_hunk")).toEqual([
       { proposalId: "p1", hunkId: "h1", feedback: null },
     ]);
-    expect(callsTo("reject_draft_change_hunk")).toEqual([]);
+    expect(callsTo("reject_task_change_hunk")).toEqual([]);
   });
 
   it("DCR-FR-OLDZ, DCR-FR-14: Reject in the pop-up rejects that hunk and closes the pop-up", async () => {
@@ -420,15 +420,15 @@ describe("the Compare button and the comparison pop-up (DCR-FR-HBTM, DCR-FR-ESIY
     fireEvent.click(await screen.findByRole("button", { name: "Compare diagrams" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reject" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(callsTo("reject_draft_change_hunk")).toEqual([
+    expect(callsTo("reject_task_change_hunk")).toEqual([
       { proposalId: "p1", hunkId: "h1", feedback: null },
     ]);
-    expect(callsTo("accept_draft_change_hunk")).toEqual([]);
+    expect(callsTo("accept_task_change_hunk")).toEqual([]);
   });
 
   it("DCR-FR-OLDZ, DCR-FR-16: a refused decision shows the typed error in the pop-up and keeps it open", async () => {
     backend([CHANGE]);
-    refuse = (cmd) => (cmd === "accept_draft_change_hunk" ? "write_failed" : null);
+    refuse = (cmd) => (cmd === "accept_task_change_hunk" ? "write_failed" : null);
     mount();
     await block();
     fireEvent.click(await screen.findByRole("button", { name: "Compare diagrams" }));
@@ -449,13 +449,13 @@ describe("the Compare button and the comparison pop-up (DCR-FR-HBTM, DCR-FR-ESIY
 
     act(() =>
       noteProposalChanged({
-        draftId: "d1",
+        taskId: "d1",
         proposal: { ...proposal([CHANGE], "accepted"), id: record.id },
         cause: "decided",
       } as never),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(callsTo("accept_draft_change_hunk")).toEqual([]);
+    expect(callsTo("accept_task_change_hunk")).toEqual([]);
   });
 
   it("DCR-FR-GAFN: an update that changes the hunk draws the new source in the open pop-up", async () => {
@@ -475,7 +475,7 @@ describe("the Compare button and the comparison pop-up (DCR-FR-HBTM, DCR-FR-ESIY
     backend([revised]);
     act(() =>
       noteProposalChanged({
-        draftId: "d1",
+        taskId: "d1",
         proposal: proposal([revised]),
         cause: "updated",
       } as never),
@@ -546,9 +546,9 @@ describe("the Zoom button and the viewer of the proposed diagram (DCR-FR-TLXH)",
     expect(zoom).toHaveFocus();
 
     await letWriteLand();
-    expect(callsTo("accept_draft_change_hunk")).toEqual([]);
-    expect(callsTo("reject_draft_change_hunk")).toEqual([]);
-    expect(callsTo("save_draft_file_contents")).toEqual([]);
+    expect(callsTo("accept_task_change_hunk")).toEqual([]);
+    expect(callsTo("reject_task_change_hunk")).toEqual([]);
+    expect(callsTo("save_task_file_contents")).toEqual([]);
   });
 
   it("DCR-FR-TLXH, DCR-FR-GAFN: a hunk decided elsewhere closes the viewer", async () => {
@@ -560,13 +560,13 @@ describe("the Zoom button and the viewer of the proposed diagram (DCR-FR-TLXH)",
 
     act(() =>
       noteProposalChanged({
-        draftId: "d1",
+        taskId: "d1",
         proposal: { ...proposal([CHANGE], "accepted"), id: record.id },
         cause: "decided",
       } as never),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(callsTo("accept_draft_change_hunk")).toEqual([]);
+    expect(callsTo("accept_task_change_hunk")).toEqual([]);
   });
 
   it("DCR-FR-TLXH, DCR-FR-GAFN: an update that changes the hunk draws the new source in the open viewer", async () => {
@@ -584,7 +584,7 @@ describe("the Zoom button and the viewer of the proposed diagram (DCR-FR-TLXH)",
     backend([revised]);
     act(() =>
       noteProposalChanged({
-        draftId: "d1",
+        taskId: "d1",
         proposal: proposal([revised]),
         cause: "updated",
       } as never),
@@ -608,7 +608,7 @@ describe("the Zoom button and the viewer of the proposed diagram (DCR-FR-TLXH)",
     backend([removal]);
     act(() =>
       noteProposalChanged({
-        draftId: "d1",
+        taskId: "d1",
         proposal: proposal([removal]),
         cause: "updated",
       } as never),
@@ -624,7 +624,7 @@ describe("the Zoom button and the viewer of the proposed diagram (DCR-FR-TLXH)",
     viewerDialog();
     act(() =>
       noteProposalChanged({
-        draftId: "d1",
+        taskId: "d1",
         proposal: { ...proposal([CHANGE], "accepted"), id: record.id },
         cause: "decided",
       } as never),
@@ -669,10 +669,10 @@ describe("a diagram hunk among the hunks of a proposal (DCR-FR-BYSX)", () => {
     mount();
     await block("h1");
     fireEvent.click(await screen.findByRole("button", { name: "Accept the rest" }));
-    await waitFor(() => expect(callsTo("accept_draft_change_hunks")).toHaveLength(1));
-    expect(callsTo("accept_draft_change_hunks")).toEqual([
+    await waitFor(() => expect(callsTo("accept_task_change_hunks")).toHaveLength(1));
+    expect(callsTo("accept_task_change_hunks")).toEqual([
       { proposalId: "p1", hunkIds: ["h1", "h2"], feedback: null },
     ]);
-    expect(callsTo("accept_draft_change_hunk")).toEqual([]);
+    expect(callsTo("accept_task_change_hunk")).toEqual([]);
   });
 });

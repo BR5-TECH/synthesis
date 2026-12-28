@@ -211,12 +211,12 @@ describe("when the canvas asks for the state (FLO-FR-STUN)", () => {
     expect(flows.hasPendingWrite(ID)).toBe(false);
   });
 
-  it("FLO-FR-STUN: a \"drafts changed\" or a \"graduation run changed\" event asks again", async () => {
+  it("FLO-FR-STUN: a \"tasks changed\" or a \"graduation run changed\" event asks again", async () => {
     const b = flowBackend(samplePlan(), sampleLayout());
     await renderFlow(b);
     await waitFor(() => expect(callsOf(b, "load_flow_delivery_state")).toHaveLength(1));
 
-    act(() => emitEvent("drafts-changed"));
+    act(() => emitEvent("tasks-changed"));
     await waitFor(() => expect(callsOf(b, "load_flow_delivery_state")).toHaveLength(2));
     act(() => emitEvent("graduation-run-changed", { runId: "r1" }));
     await waitFor(() => expect(callsOf(b, "load_flow_delivery_state")).toHaveLength(3));
@@ -229,7 +229,7 @@ describe("when the canvas asks for the state (FLO-FR-STUN)", () => {
     b.on.load_flow_delivery_state = () => new Promise((res) => pending.push(res));
     await renderFlow(b);
     await waitFor(() => expect(pending).toHaveLength(1));
-    act(() => emitEvent("drafts-changed"));
+    act(() => emitEvent("tasks-changed"));
     await waitFor(() => expect(pending).toHaveLength(2));
 
     await act(async () => pending[1]({ items: [itemState("t1", "done")] }));
@@ -244,7 +244,7 @@ describe("when the canvas asks for the state (FLO-FR-STUN)", () => {
     b.on.analyze_flow_overlap = () => new Promise((res) => pending.push(res));
     await renderFlow(b);
     await waitFor(() => expect(pending).toHaveLength(1));
-    act(() => emitEvent("drafts-changed"));
+    act(() => emitEvent("tasks-changed"));
     await waitFor(() => expect(pending).toHaveLength(2));
 
     await act(async () => pending[1]({ overlaps: [{ items: ["t1", "t3"], paths: ["src/a"] }] }));

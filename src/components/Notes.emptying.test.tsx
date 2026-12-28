@@ -591,7 +591,7 @@ describe("emptying a note (NTS-FR-16)", () => {
     expect(calls("delete_note")).toHaveLength(0);
     expect(screen.getByText("still here")).toBeInTheDocument();
 
-    // Reopening shows the stored body, not the emptied draft.
+    // Reopening shows the stored body, not the emptied task.
     await userEvent.click(within(await openMenu("still here")).getByText("Edit"));
     expect(screen.getByLabelText("Edit note")).toHaveValue("still here");
   });

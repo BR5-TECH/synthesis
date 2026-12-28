@@ -9,10 +9,10 @@ use super::ledger::{append, read_records};
 use super::model::{SpendLimit, SpendRecord, SpendScope, TurnKind};
 use super::ops::{load_impl, record_spend, set_limit_impl};
 use crate::delivery::github::tests::fake::Harness;
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::orchestrator::model::{AutonomyScope, PauseReason, Refused, StartResult};
 use crate::factory::orchestrator::ops_control::{get_state_impl, set_autonomy_impl};
-use crate::factory::orchestrator::ops_items::{approve_impl, link_change_request_impl};
+use crate::factory::orchestrator::ops_items::{approve_impl, link_task_text_impl};
 use crate::factory::orchestrator::start::{start_due, start_factory_runs_impl};
 use crate::factory::orchestrator::store::{home, load, update};
 use crate::factory::orchestrator::tests_fake::{flow_harness, plan_body, FakeEffects, FLOW};
@@ -60,8 +60,8 @@ fn ready(h: &Harness, fx: &FakeEffects) {
     let app = h.handle();
     let rev = || get_state_impl(&app, &BUFFER, fx).unwrap().plan_revision;
     for id in ["t1", "t2", "d1"] {
-        let cr = ChangeRequestRef::Openspec { change: format!("c-{id}") };
-        link_change_request_impl(&app, &BUFFER, fx, id, cr).unwrap();
+        let cr = TaskText::Openspec { change: format!("c-{id}") };
+        link_task_text_impl(&app, &BUFFER, fx, id, cr).unwrap();
     }
     for id in ["f1", "t1", "t2", "d1"] {
         approve_impl(&app, &BUFFER, fx, id, &rev()).unwrap();

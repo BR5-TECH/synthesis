@@ -340,7 +340,7 @@ fn a_publish_moves_the_plan_to_github() {
 
     let overlay =
         read_delivery_overlay(&h.handle(), &crate::logging::BUFFER, &store, PROJECT).unwrap();
-    assert_eq!(overlay.items["issue-103"].draft_id.as_deref(), Some("draft-1"));
+    assert_eq!(overlay.items["issue-103"].task_id.as_deref(), Some("task-1"));
     assert_eq!(
         overlay.items["issue-103"].artifact_ids.as_deref(),
         Some(&["specs/a.md".to_string()][..])
@@ -515,9 +515,9 @@ fn an_export_moves_the_plan_to_a_file() {
         .items
         .insert("issue-3".into(), LayoutEntry { collapsed: Some(true), ..Default::default() });
     save_layout(&store, &format!("github:{PROJECT}"), &layout).unwrap();
-    let edit = crate::delivery::github::edits::GithubDeliveryEdit::LinkDraft {
+    let edit = crate::delivery::github::edits::GithubDeliveryEdit::LinkTask {
         item_id: "issue-4".into(),
-        draft_id: "d".into(),
+        task_id: "d".into(),
     };
     crate::delivery::github::load_plan_impl(&h.handle(), true).unwrap();
     crate::delivery::github::edits::apply_edit_impl(&h.handle(), edit).unwrap();
@@ -536,10 +536,7 @@ fn an_export_moves_the_plan_to_a_file() {
     assert_eq!((doc.version, doc.name.as_deref()), (3, Some("Roadmap")));
     assert_eq!(doc.items.len(), 5);
     assert_eq!(doc.edges.len(), 1, "issue-3 blocks issue-4");
-    assert_eq!(
-        doc.items.iter().find(|i| i.id == "issue-4").unwrap().draft_id.as_deref(),
-        Some("d")
-    );
+    assert_eq!(doc.items.iter().find(|i| i.id == "issue-4").unwrap().task_id.as_deref(), Some("d"));
     assert!(!body.contains("https://"), "no tracker reference");
     let copied =
         load_layout(&h.handle(), &crate::logging::BUFFER, &store, "flow:plans/out.flow").unwrap();
@@ -763,33 +760,33 @@ fn operations_log_without_content() {
 }
 
 /// FDL-FR-JLUJ, FDL-FR-JLXF, FDL-FR-BDOD: with a GitHub source,
-/// `find_flow_items_for_draft` also searches the plan of the read cache,
+/// `find_flow_items_for_task` also searches the plan of the read cache,
 /// without a request, and its results come after those of the Flow files. A
-/// leaf matches through its draft link, or through its issue where the draft
-/// is the shadow draft of that issue. A GitHub result has no artifact id, the
+/// leaf matches through its task link, or through its issue where the task
+/// is the shadow task of that issue. A GitHub result has no artifact id, the
 /// Project title, and `delivery` true.
 #[test]
-fn the_github_cache_is_searched_for_a_draft() {
+fn the_github_cache_is_searched_for_a_task() {
     let h = Harness::github_plan();
     h.fake.board_issue(issue(4, Some("Task")), None);
     let root = h.root();
-    let linked = crate::drafts::create_draft_impl(&root, Some("Linked"), None).unwrap().draft.id;
-    let shadow = crate::drafts::create_github_shadow_draft(
+    let linked = crate::tasks::create_task_impl(&root, Some("Linked"), None).unwrap().task.id;
+    let shadow = crate::tasks::create_github_shadow_task(
         &root,
         "Shadow",
         "",
-        crate::drafts::GithubIssueLink {
+        crate::tasks::GithubIssueLink {
             repository_host: "github.com".into(),
             repository_owner: "acme".into(),
             repository_name: "widgets".into(),
             issue_number: 3,
             issue_url: "https://github.com/acme/widgets/issues/3".into(),
             project_node_id: PROJECT.into(),
-            claim_state: crate::drafts::GithubClaimState::Claimed,
+            claim_state: crate::tasks::GithubClaimState::Claimed,
         },
     )
     .unwrap()
-    .draft
+    .task
     .id;
     h.write(
         "plans/side.flow",
@@ -799,7 +796,7 @@ fn the_github_cache_is_searched_for_a_draft() {
         .to_string(),
     );
     let find = |id: &str| {
-        serde_json::to_value(crate::flow_delivery::find_items_for_draft_in(&h.handle(), &root, id))
+        serde_json::to_value(crate::flow_delivery::find_items_for_task_in(&h.handle(), &root, id))
             .unwrap()
     };
     assert_eq!(
@@ -809,9 +806,9 @@ fn the_github_cache_is_searched_for_a_draft() {
         "no cache: the Flow files alone"
     );
     crate::delivery::github::load_plan_impl(&h.handle(), true).unwrap();
-    let edit = crate::delivery::github::edits::GithubDeliveryEdit::LinkDraft {
+    let edit = crate::delivery::github::edits::GithubDeliveryEdit::LinkTask {
         item_id: "issue-4".into(),
-        draft_id: linked.clone(),
+        task_id: linked.clone(),
     };
     crate::delivery::github::edits::apply_edit_impl(&h.handle(), edit).unwrap();
     h.fake.lock().calls.clear();
@@ -851,9 +848,9 @@ fn the_github_cache_is_searched_for_a_draft() {
 fn a_source_change_moves_no_plan_data() {
     let h = Harness::github_plan();
     crate::delivery::github::load_plan_impl(&h.handle(), true).unwrap();
-    let link = crate::delivery::github::edits::GithubDeliveryEdit::LinkDraft {
+    let link = crate::delivery::github::edits::GithubDeliveryEdit::LinkTask {
         item_id: "issue-3".into(),
-        draft_id: "d-1".into(),
+        task_id: "d-1".into(),
     };
     crate::delivery::github::edits::apply_edit_impl(&h.handle(), link).unwrap();
     h.write(FLOW, &flow_body());

@@ -194,7 +194,7 @@ fn the_shared_edge_cases_hold() {
 
 /// FGV-FR-CTFX.
 #[test]
-fn duplicate_draft_links() {
+fn duplicate_task_links() {
     let mut items = skeleton();
     items[4]["draftId"] = json!("dr1");
     items[5]["draftId"] = json!("dr1");
@@ -202,9 +202,9 @@ fn duplicate_draft_links() {
     let report = validate(&doc(Value::Array(items), json!([])));
     let got: Vec<_> =
         report.violations.iter().map(|v| (v.code, v.element_id.clone().unwrap())).collect();
-    assert_eq!(got, vec![("duplicate_draft_link", "t2".to_string())]);
+    assert_eq!(got, vec![("duplicate_task_link", "t2".to_string())]);
     // PVC-FR-CUAT, PVC-FR-ODXM: the code keeps its internal name, and the
-    // message that a model reads calls the draft a change.
+    // message that a model reads calls the task a change.
     let message = &report.violations[0].message;
     assert!(message.contains("links the change `dr1`"), "{message}");
 }

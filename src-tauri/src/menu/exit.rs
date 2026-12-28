@@ -213,12 +213,12 @@ pub(super) fn shut_down_projects<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
             crate::graduation::GraduationInterruptionReason::ApplicationShutdown,
         );
     });
-    // `../core/DAS-draft-assets.md` DAS-FR-20: a housekeeping pass still
+    // `../core/DAS-task-assets.md` DAS-FR-20: a housekeeping pass still
     // running is given the chance to finish and is then abandoned where it
     // stands. Nothing reports a completed sweep for it: the pass leaves
     // every asset it had not yet decided untouched and records itself
     // incomplete, and the next trigger simply runs it again.
-    crate::project_scope::for_each_project(app, || crate::draft_assets::begin_shutdown(app));
+    crate::project_scope::for_each_project(app, || crate::task_assets::begin_shutdown(app));
 }
 
 /// Everything that ends before the process goes. The service of a remote

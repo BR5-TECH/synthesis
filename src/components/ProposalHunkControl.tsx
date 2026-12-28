@@ -1,11 +1,11 @@
 /**
  * CMT-FR-48: a `proposal_hunk` reference renders as a **control** naming one
- * change of a draft change proposal, or of a prompt or DOC proposal
+ * change of a task change proposal, or of a prompt or DOC proposal
  * (CMS-FR-TQVB, PCR-FR-RFJC).
  *
  * The opening comment of a hunk discussion carries one (DCP-FR-FHWN,
- * DCR-FR-VBQN). Activating it scrolls the draft's document column to that
- * change. The state comes from `DCP-draft-change-proposals.md` by way of the
+ * DCR-FR-VBQN). Activating it scrolls the task's document column to that
+ * change. The state comes from `DCP-task-change-proposals.md` by way of the
  * store, never from the attachment, which carries the identity alone
  * (CMT-FR-67). It fetches nothing of its own (CMT-FR-49).
  *
@@ -14,12 +14,12 @@
  * discussion stays readable around it.
  */
 import { Icon } from "./icons";
-import { hunkPosition, hunkStateOf, reviewedHunkTotal } from "../state/draftProposals";
+import { hunkPosition, hunkStateOf, reviewedHunkTotal } from "../state/taskProposals";
 import {
   isShownInDocument,
   showHunkInDocument,
   useHunkProposal,
-} from "./DraftDiscussion/hunkDiscussion";
+} from "./TaskDiscussion/hunkDiscussion";
 import { isUndecided, type HunkState, type ProposalHunkReference } from "../types";
 
 /** The one word the control says about where the change stands. */
@@ -38,7 +38,7 @@ export function ProposalHunkControl({
   attachment: ProposalHunkReference;
 }) {
   // CTA-FR-LOOE: asking for the reading it needs is part of rendering it.
-  // PCR-FR-RFJC / CMS-FR-TQVB: a change of a draft proposal or of a prompt or
+  // PCR-FR-RFJC / CMS-FR-TQVB: a change of a task proposal or of a prompt or
   // DOC proposal, read from the store its target names.
   const reference = useHunkProposal(attachment);
   const proposal = reference.kind === "known" ? reference.proposal : null;

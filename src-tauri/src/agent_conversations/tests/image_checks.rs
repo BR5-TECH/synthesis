@@ -2,7 +2,7 @@
 //! (`AGC-agent-conversations.md` AGC-FR-14, `AAP-ai-api-integrations.md`
 //! AAP-FR-VKMX, AAP-FR-HNRT).
 
-use super::images::{draft_with_two_embedded_images, encoded, open_draft_discussion};
+use super::images::{encoded, open_task_discussion, task_with_two_embedded_images};
 use super::*;
 use crate::project_settings::ai_image_checks::{
     save_ai_image_check, ImageCheckResult, ModelImageCheck,
@@ -16,7 +16,7 @@ fn custom_turn(stored: Option<bool>) -> (bool, usize, bool) {
 
     let h = Harness::new(vec![Ok("Answered.".into())]);
     h.mount();
-    let (draft_id, first, _) = draft_with_two_embedded_images(&h);
+    let (task_id, first, _) = task_with_two_embedded_images(&h);
     h.seed_second_provider("custom");
     if let Some(images_enabled) = stored {
         save_ai_image_check(
@@ -33,7 +33,7 @@ fn custom_turn(stored: Option<bool>) -> (bool, usize, bool) {
         .expect("stored");
     }
     h.create_plain_agent("arch");
-    let discussion = open_draft_discussion(&h, &draft_id, "@arch what does this say?");
+    let discussion = open_task_discussion(&h, &task_id, "@arch what does this say?");
     let dispatched = h
         .dispatch("arch", ConversationOrigin::of(&discussion), &discussion.comments[0].id)
         .expect("dispatched");

@@ -28,7 +28,7 @@ const firePollingChanged = (newIssues: unknown[] = []) =>
 
 /** What `get_github_polling_state` answers; a test may change it. */
 let state: GithubPollingView;
-/** What `poll_github_ready_tasks` does; a test may replace it. */
+/** What `poll_github_ready_issues` does; a test may replace it. */
 let pollImpl: () => Promise<GithubPollingView>;
 let claimImpl: (n: number) => Promise<unknown>;
 let retryImpl: (n: number) => Promise<unknown>;
@@ -45,8 +45,8 @@ beforeEach(() => {
   order = [];
   state = pollingView();
   pollImpl = async () => state;
-  claimImpl = async () => ({ draftId: "gh-42", draftName: "Add retry" });
-  retryImpl = async () => ({ draftId: "gh-17", draftName: "Old claim" });
+  claimImpl = async () => ({ taskId: "gh-42", taskName: "Add retry" });
+  retryImpl = async () => ({ taskId: "gh-17", taskName: "Old claim" });
   runState = "completed";
   invokeMock.mockReset();
   invokeMock.mockImplementation(async (cmd: string, args?: { issueNumber?: number }) => {
@@ -54,7 +54,7 @@ beforeEach(() => {
     switch (cmd) {
       case "get_github_polling_state":
         return state;
-      case "poll_github_ready_tasks":
+      case "poll_github_ready_issues":
         return pollImpl();
       case "claim_github_task":
         return claimImpl(args!.issueNumber!);
@@ -89,7 +89,7 @@ function mount(over: Partial<GithubPollingOptions> = {}) {
     active: true,
     projectKey: "~/dev/acme",
     contentRootEpoch: 0,
-    draftsRevision: 0,
+    tasksRevision: 0,
     openGraduationStart,
     ...over,
   };
@@ -103,15 +103,15 @@ describe("the polling schedule (GIT-FR-CVSB, GIT-FR-SLRD)", () => {
   it("GIT-FR-CVSB: polls once when the project opens, then once per interval", async () => {
     const { result } = mount();
     await flush();
-    expect(calls("poll_github_ready_tasks")).toHaveLength(1);
+    expect(calls("poll_github_ready_issues")).toHaveLength(1);
     expect(result.current.view?.tasks).toHaveLength(1);
 
     await advance(5 * 60_000 - 1);
-    expect(calls("poll_github_ready_tasks")).toHaveLength(1);
+    expect(calls("poll_github_ready_issues")).toHaveLength(1);
     await advance(1);
-    expect(calls("poll_github_ready_tasks")).toHaveLength(2);
+    expect(calls("poll_github_ready_issues")).toHaveLength(2);
     await advance(5 * 60_000);
-    expect(calls("poll_github_ready_tasks")).toHaveLength(3);
+    expect(calls("poll_github_ready_issues")).toHaveLength(3);
   });
 
   it("GIT-FR-CVSB / SET-FR-NLIX: no interval starts no launch poll and no timed poll", async () => {
@@ -119,7 +119,7 @@ describe("the polling schedule (GIT-FR-CVSB, GIT-FR-SLRD)", () => {
     mount();
     await flush();
     await advance(60 * 60_000);
-    expect(calls("poll_github_ready_tasks")).toHaveLength(0);
+    expect(calls("poll_github_ready_issues")).toHaveLength(0);
     expect(calls("get_github_polling_state").length).toBeGreaterThan(0);
   });
 
@@ -139,7 +139,7 @@ describe("the polling schedule (GIT-FR-CVSB, GIT-FR-SLRD)", () => {
       await flush();
       await advance(5 * 60_000);
       expect(calls("watch_run_pull_requests"), row).toHaveLength(reads);
-      expect(calls("poll_github_ready_tasks"), row).toHaveLength(polls);
+      expect(calls("poll_github_ready_issues"), row).toHaveLength(polls);
       cleanup();
     }
   });
@@ -149,7 +149,7 @@ describe("the polling schedule (GIT-FR-CVSB, GIT-FR-SLRD)", () => {
     mount();
     await flush();
     await advance(10 * 60_000);
-    expect(calls("poll_github_ready_tasks")).toHaveLength(0);
+    expect(calls("poll_github_ready_issues")).toHaveLength(0);
   });
 
   it("GIT-FR-CVSB: an invalid configuration starts no poll, and one found by a poll stops the timer", async () => {
@@ -165,7 +165,7 @@ describe("the polling schedule (GIT-FR-CVSB, GIT-FR-SLRD)", () => {
     mount();
     await flush();
     await advance(10 * 60_000);
-    expect(calls("poll_github_ready_tasks")).toHaveLength(0);
+    expect(calls("poll_github_ready_issues")).toHaveLength(0);
   });
 
   it("GIT-FR-CVSB: a configuration error found by the launch poll stops the timed polls", async () => {
@@ -181,24 +181,24 @@ describe("the polling schedule (GIT-FR-CVSB, GIT-FR-SLRD)", () => {
       });
     mount();
     await flush();
-    expect(calls("poll_github_ready_tasks")).toHaveLength(1);
+    expect(calls("poll_github_ready_issues")).toHaveLength(1);
     await advance(20 * 60_000);
-    expect(calls("poll_github_ready_tasks")).toHaveLength(1);
+    expect(calls("poll_github_ready_issues")).toHaveLength(1);
   });
 
   it("GIT-FR-SLRD: a settings change reported by the event reschedules from that moment", async () => {
     mount();
     await flush();
-    expect(calls("poll_github_ready_tasks")).toHaveLength(1);
+    expect(calls("poll_github_ready_issues")).toHaveLength(1);
     await advance(3 * 60_000);
 
     state = pollingView({ settings: { projectNodeId: "P1", intervalMinutes: 1, readyStatus: null, inProgressStatus: null, blockedStatus: null } });
     firePollingChanged();
     await flush();
     await advance(60_000);
-    expect(calls("poll_github_ready_tasks")).toHaveLength(2);
+    expect(calls("poll_github_ready_issues")).toHaveLength(2);
     await advance(60_000);
-    expect(calls("poll_github_ready_tasks")).toHaveLength(3);
+    expect(calls("poll_github_ready_issues")).toHaveLength(3);
   });
 
   it("GIT-FR-SLRD: setting the interval Off through Project settings stops the timer", async () => {
@@ -208,17 +208,17 @@ describe("the polling schedule (GIT-FR-CVSB, GIT-FR-SLRD)", () => {
     firePollingChanged();
     await flush();
     await advance(30 * 60_000);
-    expect(calls("poll_github_ready_tasks")).toHaveLength(1);
+    expect(calls("poll_github_ready_issues")).toHaveLength(1);
   });
 
   it("GIT-FR-SLRD: closing the project stops its schedule", async () => {
     const { rerender, props } = mount();
     await flush();
-    expect(calls("poll_github_ready_tasks")).toHaveLength(1);
+    expect(calls("poll_github_ready_issues")).toHaveLength(1);
     rerender({ ...props, active: false, projectKey: null });
     await flush();
     await advance(30 * 60_000);
-    expect(calls("poll_github_ready_tasks")).toHaveLength(1);
+    expect(calls("poll_github_ready_issues")).toHaveLength(1);
   });
 
   it("GIT-FR-SLRD: switching the project starts a fresh session and drops the old one's result", async () => {
@@ -226,7 +226,7 @@ describe("the polling schedule (GIT-FR-CVSB, GIT-FR-SLRD)", () => {
     pollImpl = () => new Promise((resolve) => (release = resolve));
     const { result, rerender, props } = mount();
     await flush();
-    expect(calls("poll_github_ready_tasks")).toHaveLength(1);
+    expect(calls("poll_github_ready_issues")).toHaveLength(1);
 
     rerender({ ...props, projectKey: "~/dev/other" });
     // The previous project's poll settles late; its rows must not appear.
@@ -235,7 +235,7 @@ describe("the polling schedule (GIT-FR-CVSB, GIT-FR-SLRD)", () => {
     await flush();
     expect(result.current.view?.tasks).toHaveLength(1);
     // The new project ran its own launch poll.
-    expect(calls("poll_github_ready_tasks").length).toBe(2);
+    expect(calls("poll_github_ready_issues").length).toBe(2);
   });
 
   it("GIT-FR-CVSB: a timer tick while a poll is in flight starts no second poll", async () => {
@@ -246,11 +246,11 @@ describe("the polling schedule (GIT-FR-CVSB, GIT-FR-SLRD)", () => {
     expect(result.current.pollInFlight).toBe(true);
     await advance(5 * 60_000);
     await advance(5 * 60_000);
-    expect(calls("poll_github_ready_tasks")).toHaveLength(1);
+    expect(calls("poll_github_ready_issues")).toHaveLength(1);
     await act(async () => {
       await result.current.refresh();
     });
-    expect(calls("poll_github_ready_tasks")).toHaveLength(1);
+    expect(calls("poll_github_ready_issues")).toHaveLength(1);
     release(state);
     await flush();
     expect(result.current.pollInFlight).toBe(false);
@@ -274,7 +274,7 @@ describe("the polling schedule (GIT-FR-CVSB, GIT-FR-SLRD)", () => {
     await act(async () => {
       await result.current.refresh();
     });
-    expect(calls("poll_github_ready_tasks")).toHaveLength(1);
+    expect(calls("poll_github_ready_issues")).toHaveLength(1);
 
     pollImpl = async () => Promise.reject("polling_configuration_invalid");
     await act(async () => {
@@ -378,7 +378,7 @@ describe("the claim flow (GIT-FR-NQTZ, GIT-FR-FTHT, GIT-FR-TZUI)", () => {
     claimImpl = (n) =>
       n === 42
         ? new Promise((resolve) => (release = resolve))
-        : Promise.resolve({ draftId: "gh-7", draftName: "Other" });
+        : Promise.resolve({ taskId: "gh-7", taskName: "Other" });
     const { result } = mount();
     await flush();
     let first: Promise<void> = Promise.resolve();
@@ -401,9 +401,9 @@ describe("the claim flow (GIT-FR-NQTZ, GIT-FR-FTHT, GIT-FR-TZUI)", () => {
     await act(async () => {
       await result.current.refresh();
     });
-    expect(calls("poll_github_ready_tasks").length).toBe(2);
+    expect(calls("poll_github_ready_issues").length).toBe(2);
     await act(async () => {
-      release({ draftId: "gh-42", draftName: "Add retry" });
+      release({ taskId: "gh-42", taskName: "Add retry" });
       await first;
     });
     expect(result.current.rowBusy.size).toBe(0);
@@ -432,16 +432,16 @@ describe("the claim flow (GIT-FR-NQTZ, GIT-FR-FTHT, GIT-FR-TZUI)", () => {
     await flush();
     expect(calls("open_github_task_issue")[0][1]).toEqual({ issueNumber: 42 });
     expect(calls("open_publication_issue")[0][1]).toEqual({
-      draftId: "gh-1",
+      taskId: "gh-1",
       url: "https://github.com/acme/platform/issues/9",
     });
   });
 
-  it("GPP-FR-UBDE: a drafts revision re-reads the shadow rows", async () => {
+  it("GPP-FR-UBDE: a tasks revision re-reads the shadow rows", async () => {
     const { rerender, props } = mount();
     await flush();
     const before = calls("get_github_polling_state").length;
-    rerender({ ...props, draftsRevision: 1 });
+    rerender({ ...props, tasksRevision: 1 });
     await flush();
     expect(calls("get_github_polling_state").length).toBe(before + 1);
   });
@@ -453,14 +453,14 @@ describe("the polling session (GIT-FR-SLRD, GPP-FR-DATH)", () => {
     pollImpl = () => new Promise((resolve) => (release = resolve));
     const { result, rerender, props } = mount();
     await flush();
-    expect(calls("poll_github_ready_tasks")).toHaveLength(1);
+    expect(calls("poll_github_ready_issues")).toHaveLength(1);
     const lateRelease = release;
 
     pollImpl = async () => state;
     rerender({ ...props, contentRootEpoch: 1 });
     await flush();
     // The new session ran its own launch poll at once, not blocked by the old one.
-    expect(calls("poll_github_ready_tasks")).toHaveLength(2);
+    expect(calls("poll_github_ready_issues")).toHaveLength(2);
     expect(result.current.view?.tasks).toHaveLength(1);
 
     // The previous worktree's poll settles late and changes nothing.
@@ -470,7 +470,7 @@ describe("the polling session (GIT-FR-SLRD, GPP-FR-DATH)", () => {
 
     // The schedule runs from the switch.
     await advance(5 * 60_000);
-    expect(calls("poll_github_ready_tasks")).toHaveLength(3);
+    expect(calls("poll_github_ready_issues")).toHaveLength(3);
   });
 
   it("GIT-FR-NQTZ / GPP-FR-ELWS: a switch while the claim runs opens no dialog and acknowledges nothing", async () => {
@@ -485,7 +485,7 @@ describe("the polling session (GIT-FR-SLRD, GPP-FR-DATH)", () => {
     await flush();
     rerender({ ...props, contentRootEpoch: 1 });
     await act(async () => {
-      release({ draftId: "gh-42", draftName: "Add retry" });
+      release({ taskId: "gh-42", taskName: "Add retry" });
       await done;
     });
     expect(openGraduationStart).not.toHaveBeenCalled();

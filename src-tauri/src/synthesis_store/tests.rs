@@ -123,7 +123,7 @@ fn a_co_located_project_has_its_own_folder_inside_the_store() {
     assert_eq!(store_root_in(store, Path::new("apps/web")), store.join("apps/web"));
 }
 
-/// The drafts that the code under test shares, in place of a store thread.
+/// The tasks that the code under test shares, in place of a store thread.
 pub(crate) struct ShareLog(std::sync::mpsc::Receiver<sync::Msg>);
 
 impl ShareLog {
@@ -139,7 +139,7 @@ impl ShareLog {
     }
 
     /// The ids that were shared since the last call, with `*` for a share of
-    /// every draft.
+    /// every task.
     pub(crate) fn take(&self) -> Vec<String> {
         let ids = self.0.try_iter().filter_map(|message| match message {
             sync::Msg::Share(id) => Some(id),

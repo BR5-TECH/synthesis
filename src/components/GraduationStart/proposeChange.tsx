@@ -39,7 +39,7 @@ export interface OpenspecModeRead {
 }
 
 /** GSD-FR-DCLQ: read the OpenSpec status once, when the dialog opens. */
-export function useOpenspecMode(draftId: string): OpenspecModeRead {
+export function useOpenspecMode(taskId: string): OpenspecModeRead {
   const [read, setRead] = useState<OpenspecModeRead>({ settled: false, active: false });
   useEffect(() => {
     let live = true;
@@ -49,20 +49,20 @@ export function useOpenspecMode(draftId: string): OpenspecModeRead {
         if (!live) return;
         const active = status?.active === true;
         setRead({ settled: true, active });
-        logInfo(["frontend"], "graduation start read the openspec status", { draftId, active });
+        logInfo(["frontend"], "graduation start read the openspec status", { taskId, active });
       })
       .catch((e) => {
         if (!live) return;
         setRead({ settled: true, active: false });
         logWarn(["frontend"], "graduation start could not read the openspec status", {
-          draftId,
+          taskId,
           error: e instanceof Error ? e.message : String(e),
         });
       });
     return () => {
       live = false;
     };
-  }, [draftId]);
+  }, [taskId]);
   return read;
 }
 

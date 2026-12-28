@@ -1,6 +1,6 @@
 //! Tests for the author's authority over a decision by tool
 //! (`AGC-agent-conversations.md` AGC-FR-TFEN, AGC-FR-DTCL, AGC-FR-QZVW;
-//! `DDC-decide-draft-changes-tool.md` DDC-FR-PZBH, DDC-FR-ELAE, DDC-FR-ZYOL,
+//! `DDC-decide-task-changes-tool.md` DDC-FR-PZBH, DDC-FR-ELAE, DDC-FR-ZYOL,
 //! DDC-FR-NKAB, DDC-FR-VONX, DDC-FR-CMRE, DDC-FR-VYLJ).
 
 use std::sync::{Arc, Barrier};
@@ -25,12 +25,12 @@ fn agent() -> Participant {
     }
 }
 
-/// A draft with one discussion, in an app that manages a turn registry.
+/// A task with one discussion, in an app that manages a turn registry.
 struct Fixture {
     app: tauri::App<tauri::test::MockRuntime>,
     _dir: TempDir,
     root: crate::fs::RootFs,
-    draft_id: String,
+    task_id: String,
     thread_id: String,
     /// The opening comment: "@arch accept the second change, please".
     opening: String,
@@ -41,11 +41,11 @@ impl Fixture {
         let dir = TempDir::new().unwrap();
         let path = crate::changes::canonicalize_lenient(dir.path());
         let root = crate::fs::RootFs::for_root(&path);
-        let draft_id = crate::drafts::create_draft_at_root(&root, Some("d")).unwrap().draft.id;
+        let task_id = crate::tasks::create_task_at_root(&root, Some("d")).unwrap().task.id;
         let thread = comments::open_discussion_in(
             &root,
             &root,
-            &DiscussionTarget::Draft { draft_id: draft_id.clone() },
+            &DiscussionTarget::Task { task_id: task_id.clone() },
             None,
             "@arch Accept the second change, please!".into(),
             Vec::new(),
@@ -55,7 +55,7 @@ impl Fixture {
         let app = tauri::test::mock_app();
         app.manage(TurnRegistry::default());
         let opening = thread.comments[0].id.clone();
-        Fixture { app, _dir: dir, root, draft_id, thread_id: thread.id, opening }
+        Fixture { app, _dir: dir, root, task_id, thread_id: thread.id, opening }
     }
 
     fn handle(&self) -> tauri::AppHandle<tauri::test::MockRuntime> {
@@ -63,7 +63,7 @@ impl Fixture {
     }
 
     fn origin(&self) -> ConversationOrigin {
-        ConversationOrigin::stub_draft(self.thread_id.clone(), self.draft_id.clone(), false)
+        ConversationOrigin::stub_task(self.thread_id.clone(), self.task_id.clone(), false)
     }
 
     /// Append one comment by `by`, and answer its id.
@@ -71,7 +71,7 @@ impl Fixture {
         let id = crate::notes::new_note_id();
         comments::add_comment_with_id(
             &self.root,
-            ThreadRef::discussion(&self.draft_id),
+            ThreadRef::discussion(&self.task_id),
             &self.thread_id,
             id.clone(),
             body.to_string(),
@@ -166,11 +166,11 @@ fn a_speech_turn_has_no_received_comment_until_its_speech_ends_with_one() {
     assert_eq!(turns.received_by(&turn), Some((None, true)));
     assert_eq!(f.authorize(&turn, "accept").err(), Some(AuthorityRefusal::SpeechNotPosted));
 
-    let spoken = f.append(&human(), "Accept that draft.");
+    let spoken = f.append(&human(), "Accept that task.");
     note_author_comment(&f.handle(), &spoken);
     end_speech(&f.handle(), &turn, &spoken);
     assert_eq!(turns.received_by(&turn), Some((Some(spoken.clone()), false)));
-    let grant = f.authorize(&turn, "accept that draft").expect("authorized");
+    let grant = f.authorize(&turn, "accept that task").expect("authorized");
     assert_eq!(grant.comment_id(), spoken);
 }
 
@@ -221,7 +221,7 @@ fn an_agent_comment_received_last_takes_the_authority_away() {
 fn a_decision_comment_received_last_takes_the_authority_away() {
     let f = Fixture::new();
     let turn = f.authored_turn();
-    let record = f.append(&human(), "Accepted the proposed draft “A”, part 1 of 2.");
+    let record = f.append(&human(), "Accepted the proposed task “A”, part 1 of 2.");
     steer_comment(&f.handle(), &turn, &record);
     assert_eq!(f.authorize(&turn, "accepted").err(), Some(AuthorityRefusal::NotAuthorized));
 }
@@ -331,7 +331,7 @@ fn the_words_of_a_quoted_comment_do_not_authorize() {
     let quoted = f.append(&agent(), "Shall I accept the second change?");
     let (thread, asking) = comments::add_comment_reporting_id(
         &f.root,
-        ThreadRef::discussion(&f.draft_id),
+        ThreadRef::discussion(&f.task_id),
         &f.thread_id,
         "What about this?".into(),
         vec![comments::CommentQuote {

@@ -28,7 +28,7 @@
  * The set binds **every** conversation this application holds and distinguishes
  * none of them (CTA-FR-DGOC): a thread anchored in a passage and a discussion
  * about the whole derive it from their own comments on identical terms and
- * dispatch by the same rules, in the artifact, draft, and note scopes alike.
+ * dispatch by the same rules, in the artifact, task, and note scopes alike.
  *
  * Pure and separate from the hooks so every rule is testable without a backend:
  * who is active is a fact about the comments a surface already holds, and costs

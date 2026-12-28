@@ -65,9 +65,9 @@ export const listAgentMemory = async (
 /** With an id, it changes that entry. */
 export const saveAgentMemoryEntry = async (
   scope: MemoryScope,
-  draft: MemoryDraft,
+  task: MemoryDraft,
   id: string | null,
-) => invoke<MemoryEntry>("save_agent_memory_entry", { owner: await memoryOwner(), scope, draft, id });
+) => invoke<MemoryEntry>("save_agent_memory_entry", { owner: await memoryOwner(), scope, task, id });
 
 export const pinAgentMemoryEntry = async (scope: MemoryScope, id: string, pinned: boolean) =>
   invoke<MemoryEntry>("pin_agent_memory_entry", { owner: await memoryOwner(), scope, id, pinned });

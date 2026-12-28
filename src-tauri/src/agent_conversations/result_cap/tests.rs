@@ -72,7 +72,7 @@ fn the_cut_line_names_the_range_arguments_of_the_tool() {
     let whole = "z".repeat(1_000);
     for (tool, hint) in [
         (crate::tools::file_read::NAME, FILE_HINT),
-        (crate::tools::draft_read::NAME, FILE_HINT),
+        (crate::tools::task_read::NAME, FILE_HINT),
         (
             crate::tools::document_get::NAME,
             " Read the rest in parts with line_offset and line_limit.",

@@ -19,8 +19,8 @@ fn order_path(fx: &Fixture) -> PathBuf {
 /// A new run on `stream` that is not saved yet.
 fn unsaved_run(fx: &Fixture, stream: &crate::streams::WorkStream, prompt: &str) -> GraduationRun {
     let input = CapturedGraduationInput {
-        draft_id: "d1".to_string(),
-        draft_name: "editor draft".to_string(),
+        task_id: "d1".to_string(),
+        task_name: "editor task".to_string(),
         prompt: prompt.to_string(),
         prompt_checksum: crate::fs::sha256_bytes(prompt.as_bytes()),
         captured_at: crate::notes::now_rfc3339(),

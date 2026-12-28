@@ -240,12 +240,12 @@ fn a_posted_question_carries_no_marker() {
     assert!(!body.chars().any(|c| ('\u{E200}'..='\u{E2FF}').contains(&c)), "{body:?}");
 }
 
-// PDC-FR-12, CVL-FR-VSSU: a draft proposal's comment is its rationale less its
+// PDC-FR-12, CVL-FR-VSSU: a task proposal's comment is its rationale less its
 // citation markers, exactly.
 #[test]
-fn a_draft_proposal_rationale_carries_no_marker() {
+fn a_task_proposal_rationale_carries_no_marker() {
     let h = Harness::scripted(vec![Ok(ScriptedReply::calls(
-        crate::tools::propose_draft_changes::NAME,
+        crate::tools::propose_task_changes::NAME,
         serde_json::json!({
             "path": "artifact-window.md",
             "rationale": said(format!("The half buries its point {SPAN}.")),
@@ -254,13 +254,13 @@ fn a_draft_proposal_rationale_carries_no_marker() {
     ))]);
     h.mount();
     h.create_agent("arch", "");
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what would you change?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what would you change?"]);
     let turn = h
         .dispatch("arch", ConversationOrigin::of(&thread), &thread.comments[0].id)
         .expect("dispatch");
     assert_eq!(wait_for_terminal(&h, &turn.id).state, AgentTurnState::AwaitingReply);
 
-    let stored = crate::comments::fold_discussion(&h.root(), &draft_id)
+    let stored = crate::comments::fold_discussion(&h.root(), &task_id)
         .into_iter()
         .find(|t| t.id == thread.id)
         .expect("thread");
@@ -347,7 +347,7 @@ fn bodies_sent_back_to_the_model_lose_their_markers_and_the_store_keeps_them() {
     h.create_agent("arch", "");
     let earlier = format!("An earlier remark {SPAN}.");
     let current = format!("@arch and now? {SPAN}");
-    let (draft_id, thread) = seed_discussion(&h, &[&earlier, &current]);
+    let (task_id, thread) = seed_discussion(&h, &[&earlier, &current]);
 
     let turn = h
         .dispatch("arch", ConversationOrigin::of(&thread), &thread.comments[1].id)
@@ -364,7 +364,7 @@ fn bodies_sent_back_to_the_model_lose_their_markers_and_the_store_keeps_them() {
         assert!(!text.chars().any(|c| ('\u{E200}'..='\u{E2FF}').contains(&c)), "{text}");
     }
 
-    let stored = crate::comments::fold_discussion(&h.root(), &draft_id)
+    let stored = crate::comments::fold_discussion(&h.root(), &task_id)
         .into_iter()
         .find(|t| t.id == thread.id)
         .expect("thread");

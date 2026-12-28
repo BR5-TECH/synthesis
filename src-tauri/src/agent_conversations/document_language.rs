@@ -147,8 +147,8 @@ fn read_prefix(root: &crate::fs::RootFs, path: &std::path::Path) -> Option<Strin
     }
 }
 
-/// AGC-FR-LDTX: the text of a target. A draft is one prompt (DRS-FR-11), so
-/// the file of a fragment of a draft is that prompt.
+/// AGC-FR-LDTX: the text of a target. A task is one prompt (DRS-FR-11), so
+/// the file of a fragment of a task is that prompt.
 pub(crate) fn target_text(
     roots: Roots<'_>,
     target: &DiscussionTarget,
@@ -159,14 +159,14 @@ pub(crate) fn target_text(
             let path = crate::fs::resolve_under(roots.worktree, artifact_id).ok()?;
             read_prefix(roots.worktree, &path)
         }
-        DiscussionTarget::Draft { draft_id } => {
+        DiscussionTarget::Task { task_id } => {
             let file = match fragment {
                 Some(fragment) => fragment.path.clone(),
                 None => {
-                    crate::drafts::read_draft_record(roots.synthesis, draft_id).ok()?.prompt_path?
+                    crate::tasks::read_task_record(roots.synthesis, task_id).ok()?.prompt_path?
                 }
             };
-            crate::drafts::load_draft_file_impl(roots.synthesis, draft_id, &file)
+            crate::tasks::load_task_file_impl(roots.synthesis, task_id, &file)
                 .ok()
                 .map(|contents| contents.body)
         }
@@ -209,7 +209,7 @@ pub(crate) fn log_document_language<R: tauri::Runtime>(
 ) {
     let kind = match target {
         DiscussionTarget::Artifact { .. } => "artifact",
-        DiscussionTarget::Draft { .. } => "draft",
+        DiscussionTarget::Task { .. } => "task",
         DiscussionTarget::Note { .. } => "note",
         DiscussionTarget::Change { .. } => "change",
         DiscussionTarget::Map => "map",

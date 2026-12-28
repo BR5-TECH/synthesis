@@ -1,5 +1,5 @@
 //! Tests for the text hunks that touch a diagram
-//! (`PDC-propose-draft-changes-tool.md` PDC-FR-JJTZ,
+//! (`PDC-propose-task-changes-tool.md` PDC-FR-JJTZ,
 //! `PPC-propose-prompt-changes-tool.md` PPC-FR-NHUB).
 
 use super::guard::{first_in_document, first_in_update};

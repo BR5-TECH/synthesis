@@ -2,7 +2,7 @@
  * The Editor as the document of the Dashboard side, and the undo of an
  * acceptance (`DSD-dashboard-side.md` DSD-FR-POHR, DSD-FR-UUQS, DSD-FR-OWCO,
  * DSD-FR-NELW; `PCR-prompt-change-review.md` PCR-FR-LKWR, PCR-FR-BJGC,
- * PCR-FR-DMKE; `DCR-draft-change-review.md` DCR-FR-APBE, DCR-FR-JGBZ).
+ * PCR-FR-DMKE; `DCR-task-change-review.md` DCR-FR-APBE, DCR-FR-JGBZ).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -13,7 +13,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
-vi.mock("./DraftDiscussion/decisionDispatch", () => ({ dispatchDecision: vi.fn(async () => {}) }));
+vi.mock("./TaskDiscussion/decisionDispatch", () => ({ dispatchDecision: vi.fn(async () => {}) }));
 
 import { Editor } from "./Editor";
 import type { EmbeddedEditor } from "./Editor/hunkHost";
@@ -22,7 +22,7 @@ import { fakeSvg, mermaidApi, resetMermaidMock } from "../test/mermaidMock";
 import { EditSessionStore } from "../state/editSessions";
 import { resetAgentRegistry } from "../state/agentRegistry";
 import { promptHunkCandidateBuffers } from "../state/candidateBuffers";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { notePromptProposalChanged, proposalsOf, resetPromptProposals } from "../state/promptProposals";
 import { resetProposalHunks } from "../state/proposalHunks";
 import { resetLogBufferForTest } from "../logging";
@@ -75,7 +75,7 @@ beforeEach(() => {
   resetLogBufferForTest();
   resetPromptProposals();
   resetProposalHunks();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   resetAgentRegistry();
   resetMermaidForTest();
   resetMermaidMock();

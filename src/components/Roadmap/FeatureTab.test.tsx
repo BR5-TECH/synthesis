@@ -1,7 +1,7 @@
 /**
  * The feature tab (`RMP-roadmap-proposal.md` RMP-FR-AEOG, RMP-FR-OZFI,
  * RMP-FR-DTUN, RMP-FR-YUBK, RMP-FR-NTCR, RMP-FR-YVXU): its label, its
- * resizable columns, its review sheet, and the change requests of a feature
+ * resizable columns, its review sheet, and the tasks of a feature
  * in the plan.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,13 +45,13 @@ beforeEach(() => {
   resetFeatureOutlineForTest();
   state = factoryState({
     items: [
-      item("f1", "feature", { hld: ["FA-1"], changeRequest: null, status: "waiting" }),
+      item("f1", "feature", { hld: ["FA-1"], taskText: null, status: "waiting" }),
       item("t1", "task", { hld: ["FA-1"] }),
     ],
     order: ["t1"],
     unpublished: [
-      { featureId: "f1", draftId: "d-cov", after: [], itemId: null },
-      { featureId: "f2", draftId: "d-other", after: [], itemId: null },
+      { featureId: "f1", taskId: "d-cov", after: [], itemId: null },
+      { featureId: "f2", taskId: "d-other", after: [], itemId: null },
     ],
   });
   proposals = [];
@@ -69,7 +69,7 @@ beforeEach(() => {
         return Promise.resolve({ body: JSON.stringify(PLAN_DOC), checksum: "c" });
       case "get_delivery_source":
         return Promise.resolve({ kind: "file", flowId: "plan.flow.md", path: "plan.flow.md" });
-      case "open_draft":
+      case "open_task":
         return Promise.resolve({ id: args.id, name: args.id === "d-cov" ? "Coverage check" : "Tokenize the card", promptPath: null });
       case "load_task_coverage":
         return Promise.resolve([coverageResult(), coverageResult({ featureId: "f2", status: "cut" })]);
@@ -209,23 +209,23 @@ describe("feature tab", () => {
     expect(discussionColumnState(factoryKindColumn("feature")).ratio).not.toEqual(before);
   });
 
-  it("RMP-FR-NTCR: the outline lists the tasks of the feature and its change requests with no task, and an entry opens the change request tab on it", async () => {
+  it("RMP-FR-NTCR: the outline lists the tasks of the feature and its tasks with no task, and an entry opens the task tab on it", async () => {
     renderTab();
     const outline = await screen.findByRole("navigation", { name: "Feature outline" });
-    expect(await within(outline).findByText("Change requests · 2")).toBeInTheDocument();
-    const task = await within(outline).findByTestId("rmp-cr-t1");
-    await waitFor(() => expect(task).toHaveTextContent("Tokenize the card"));
-    const draft = within(outline).getByTestId("rmp-cr-draft:d-cov");
-    await waitFor(() => expect(draft).toHaveTextContent("Coverage check"));
-    expect(draft).toHaveTextContent("no task yet");
-    expect(within(outline).queryByTestId("rmp-cr-draft:d-other")).toBeNull();
-    await userEvent.click(draft);
+    expect(await within(outline).findByText("Tasks · 2")).toBeInTheDocument();
+    const planned = await within(outline).findByTestId("rmp-cr-t1");
+    await waitFor(() => expect(planned).toHaveTextContent("Tokenize the card"));
+    const task = within(outline).getByTestId("rmp-cr-task:d-cov");
+    await waitFor(() => expect(task).toHaveTextContent("Coverage check"));
+    expect(task).toHaveTextContent("no task yet");
+    expect(within(outline).queryByTestId("rmp-cr-task:d-other")).toBeNull();
+    await userEvent.click(task);
     const target: FactoryTabTarget = { kind: "change_request", itemId: "f1" };
-    expect(routes.openTab).toHaveBeenCalledWith(target, "Change request");
-    expect(takeTabView(factoryTabId(target))).toBe("draft:d-cov");
+    expect(routes.openTab).toHaveBeenCalledWith(target, "Task");
+    expect(takeTabView(factoryTabId(target))).toBe("task:d-cov");
   });
 
-  it("RMP-FR-NTCR: a task entry opens the change request tab on that task", async () => {
+  it("RMP-FR-NTCR: a task entry opens the task tab on that task", async () => {
     renderTab();
     const outline = await screen.findByRole("navigation", { name: "Feature outline" });
     await userEvent.click(await within(outline).findByTestId("rmp-cr-t1"));
@@ -242,21 +242,21 @@ describe("feature tab", () => {
     const card = await within(outline).findByTestId("coverage-card");
     await within(card).findByText("3 gaps");
     await userEvent.click(within(card).getByRole("button", { name: /^Check again with @/ }));
-    await waitFor(() => expect(routes.openTab).toHaveBeenCalledWith({ kind: "change_request", itemId: "f1" }, "Change request"));
-    expect(getDiscussionSession("fd-cov").body).toBe('Check if the change requests of "Card capture" are enough for its whole ticket.');
+    await waitFor(() => expect(routes.openTab).toHaveBeenCalledWith({ kind: "change_request", itemId: "f1" }, "Task"));
+    expect(getDiscussionSession("fd-cov").body).toBe('Check if the tasks of "Card capture" are enough for its whole ticket.');
     expect(invokeMock.mock.calls.some(([cmd]) => cmd === "add_comment")).toBe(false);
   });
 
-  it("RMP-FR-YVXU: Change requests in the decision bar opens the change request tab of the feature", async () => {
+  it("RMP-FR-YVXU: Tasks in the decision bar opens the task tab of the feature", async () => {
     renderTab();
     const view = await screen.findByTestId("rmp-feature-view");
-    await userEvent.click(within(view).getByRole("button", { name: "Change requests" }));
+    await userEvent.click(within(view).getByRole("button", { name: "Tasks" }));
     const target: FactoryTabTarget = { kind: "change_request", itemId: "f1" };
-    expect(routes.openTab).toHaveBeenCalledWith(target, "Change request");
+    expect(routes.openTab).toHaveBeenCalledWith(target, "Task");
     expect(takeTabView(factoryTabId(target))).toBeNull();
   });
 
-  it("RMP-FR-ECNC: a feature with nothing planned offers Plan with the agent, which opens the change request tab with a text in the composer", async () => {
+  it("RMP-FR-ECNC: a feature with nothing planned offers Plan with the agent, which opens the task tab with a text in the composer", async () => {
     state.unpublished = [];
     state.items = state.items.filter((i) => i.itemId === "f1");
     state.order = [];
@@ -267,13 +267,13 @@ describe("feature tab", () => {
     renderTab();
     const view = await screen.findByTestId("rmp-feature-view");
     const plan = await within(view).findByRole("button", { name: /^Plan with @/ });
-    expect(within(view).queryByRole("button", { name: "Change requests" })).toBeNull();
+    expect(within(view).queryByRole("button", { name: "Tasks" })).toBeNull();
     await userEvent.click(plan);
-    await waitFor(() => expect(routes.openTab).toHaveBeenCalledWith({ kind: "change_request", itemId: "f1" }, "Change request"));
+    await waitFor(() => expect(routes.openTab).toHaveBeenCalledWith({ kind: "change_request", itemId: "f1" }, "Task"));
     expect(invokeMock).toHaveBeenCalledWith("open_factory_discussion", {
       target: { kind: "factory", surface: "change_request", subject: "f1" },
     });
-    expect(getDiscussionSession("fd-f1").body).toMatch(/^Plan the change requests of "Card capture"/);
+    expect(getDiscussionSession("fd-f1").body).toMatch(/^Plan the tasks of "Card capture"/);
   });
 
   it("RMP-FR-YUBK: the review sheet of a plan proposal of the discussion shows over the text of the feature tab", async () => {
@@ -299,11 +299,11 @@ describe("feature tab", () => {
       target: { kind: "factory", surface: "feature", subject: "f1" },
       fragmentTarget: null,
       comments: [
-        { id: "c1", author: { kind: "human", login: "me" }, body: "@planner write a change request", quotes: [], attachments: [], createdAt: AT },
+        { id: "c1", author: { kind: "human", login: "me" }, body: "@planner write a task", quotes: [], attachments: [], createdAt: AT },
         {
           id: "c2",
           author: { kind: "agent", agentId: "a1", handle: "planner", title: "Planning" },
-          body: "One change request.",
+          body: "One task.",
           quotes: [],
           attachments: [{ kind: "mapPlanProposal", proposalId: "pp-cr" }],
           createdAt: AT,

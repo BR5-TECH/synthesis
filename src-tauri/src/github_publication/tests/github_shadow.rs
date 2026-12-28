@@ -1,57 +1,57 @@
-//! GitHub-shadow drafts and the publication repository without a draft
+//! GitHub-shadow tasks and the publication repository without a task
 //! (GHP-FR-BKLT, GHP-FR-YDAN, GHP-FR-MJTB, GHP-FR-PVOA, and
 //! `GPP-github-polling.md` GPP-FR-RGNM).
 
 use super::*;
-use crate::drafts::DraftStatus;
+use crate::tasks::TaskStatus;
 
-fn link(number: u64) -> crate::drafts::GithubIssueLink {
-    crate::drafts::GithubIssueLink {
+fn link(number: u64) -> crate::tasks::GithubIssueLink {
+    crate::tasks::GithubIssueLink {
         repository_host: "github.com".into(),
         repository_owner: "acme".into(),
         repository_name: "widgets".into(),
         issue_number: number,
         issue_url: format!("https://github.com/acme/widgets/issues/{number}"),
         project_node_id: "PVT_1".into(),
-        claim_state: crate::drafts::GithubClaimState::Claimed,
+        claim_state: crate::tasks::GithubClaimState::Claimed,
     }
 }
 
 fn shadow(root: &crate::fs::RootFs) -> String {
-    crate::drafts::create_github_shadow_draft(root, "Task", "body", link(4)).unwrap().draft.id
+    crate::tasks::create_github_shadow_task(root, "Task", "body", link(4)).unwrap().task.id
 }
 
-/// GHP-FR-BKLT / GHP-FR-PVOA: a shadow draft is not publishable, with the
-/// reason `draft_github_shadow`, whatever its status; every flow step that
+/// GHP-FR-BKLT / GHP-FR-PVOA: a shadow task is not publishable, with the
+/// reason `task_github_shadow`, whatever its status; every flow step that
 /// writes refuses it before anything is written.
 #[test]
-fn a_shadow_draft_is_refused_by_publication() {
+fn a_shadow_task_is_refused_by_publication() {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
     let id = shadow(&root);
-    for status in [DraftStatus::GithubShadow, DraftStatus::Graduated] {
+    for status in [TaskStatus::GithubShadow, TaskStatus::Graduated] {
         let refused = flow::local_eligibility(&root, &id, status, None);
         assert!(!refused.publishable);
-        assert_eq!(refused.reason_code.as_deref(), Some(ERR_DRAFT_GITHUB_SHADOW));
+        assert_eq!(refused.reason_code.as_deref(), Some(ERR_TASK_GITHUB_SHADOW));
         assert!(refused.reason.is_some());
     }
-    assert_eq!(flow::require_not_shadow(&root, &id), Err("draft_github_shadow".to_string()));
-    assert_eq!(ERR_DRAFT_GITHUB_SHADOW, "draft_github_shadow");
+    assert_eq!(flow::require_not_shadow(&root, &id), Err("task_github_shadow".to_string()));
+    assert_eq!(ERR_TASK_GITHUB_SHADOW, "task_github_shadow");
     // Nothing was written: no publication store exists for it.
     assert!(store::read_store(&root, &root, &id).unwrap().attempt.is_none());
     assert!(!machine_store_path(&root, &id).exists());
-    assert!(!crate::drafts::draft_publication_path(&root, &id).unwrap().exists());
+    assert!(!crate::tasks::task_publication_path(&root, &id).unwrap().exists());
 
-    // An ordinary draft passes.
-    let ordinary = draft(&root, "widget");
+    // An ordinary task passes.
+    let ordinary = task(&root, "widget");
     assert_eq!(flow::require_not_shadow(&root, &ordinary), Ok(()));
-    assert!(flow::local_eligibility(&root, &ordinary, DraftStatus::Active, None).publishable);
+    assert!(flow::local_eligibility(&root, &ordinary, TaskStatus::Active, None).publishable);
 }
 
-/// GHP-FR-MJTB: `open_publication_issue` accepts the URL a shadow draft's
-/// link holds, and still refuses any URL the draft does not hold.
+/// GHP-FR-MJTB: `open_publication_issue` accepts the URL a shadow task's
+/// link holds, and still refuses any URL the task does not hold.
 #[test]
-fn a_shadow_drafts_issue_link_is_an_openable_url() {
+fn a_shadow_tasks_issue_link_is_an_openable_url() {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
     let id = shadow(&root);
@@ -63,7 +63,7 @@ fn a_shadow_drafts_issue_link_is_an_openable_url() {
         flow::is_recorded_issue_url(&root, &root, &id, "https://github.com/acme/widgets/issues/5"),
         Ok(false)
     );
-    let ordinary = draft(&root, "widget");
+    let ordinary = task(&root, "widget");
     assert_eq!(
         flow::is_recorded_issue_url(
             &root,
@@ -76,10 +76,10 @@ fn a_shadow_drafts_issue_link_is_an_openable_url() {
 }
 
 /// GHP-FR-YDAN / GPP-FR-RGNM: the publication repository resolves without a
-/// draft to the remote name and the owner and name, or to the GHP-FR-ZRFP
+/// task to the remote name and the owner and name, or to the GHP-FR-ZRFP
 /// refusal, and nothing is created on GitHub.
 #[test]
-fn the_publication_repository_resolves_without_a_draft() {
+fn the_publication_repository_resolves_without_a_task() {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
     let fake = FakeGithub::publishable();
@@ -149,10 +149,10 @@ fn mock_app_for(
 }
 
 /// GHP-FR-BKLT: publishing, retrying, answering a recovery, and both cancels
-/// refuse a shadow draft with `draft_github_shadow`, make no GitHub call, and
+/// refuse a shadow task with `task_github_shadow`, make no GitHub call, and
 /// write no publication file.
 #[test]
-fn every_publication_command_refuses_a_shadow_draft() {
+fn every_publication_command_refuses_a_shadow_task() {
     let dir = project();
     let store = tempfile::TempDir::new().unwrap();
     let fake = std::sync::Arc::new(FakeGithub::publishable());
@@ -160,10 +160,10 @@ fn every_publication_command_refuses_a_shadow_draft() {
     let handle = app.handle().clone();
     let root = crate::fs::RootFs::for_root(dir.path());
     let id = shadow(&root);
-    let refusal = Err("draft_github_shadow".to_string());
+    let refusal = Err("task_github_shadow".to_string());
 
     assert_eq!(
-        crate::github_publication::publish_draft_to_github_impl(
+        crate::github_publication::publish_task_to_github_impl(
             &handle,
             id.clone(),
             "origin".into(),
@@ -174,11 +174,11 @@ fn every_publication_command_refuses_a_shadow_draft() {
         refusal
     );
     assert_eq!(
-        crate::github_publication::retry_draft_publication_impl(&handle, id.clone()).map(|_| ()),
+        crate::github_publication::retry_task_publication_impl(&handle, id.clone()).map(|_| ()),
         refusal
     );
     assert_eq!(
-        crate::github_publication::resolve_draft_publication_conflict_impl(
+        crate::github_publication::resolve_task_publication_conflict_impl(
             &handle,
             id.clone(),
             RecoveryChoice::PublishNew
@@ -187,22 +187,22 @@ fn every_publication_command_refuses_a_shadow_draft() {
         refusal
     );
     assert_eq!(
-        crate::github_publication::cancel_draft_publication_conflict_impl(&handle, id.clone()),
+        crate::github_publication::cancel_task_publication_conflict_impl(&handle, id.clone()),
         refusal
     );
     assert_eq!(
-        crate::github_publication::cancel_draft_publication_attempt_impl(&handle, id.clone()),
+        crate::github_publication::cancel_task_publication_attempt_impl(&handle, id.clone()),
         refusal
     );
     assert_eq!(
         crate::github_publication::list_publication_remotes_impl(&handle, id.clone()).map(|_| ()),
         refusal
     );
-    let view = crate::github_publication::get_draft_publication_impl(&handle, id.clone()).unwrap();
-    assert_eq!(view.eligibility.reason_code.as_deref(), Some("draft_github_shadow"));
+    let view = crate::github_publication::get_task_publication_impl(&handle, id.clone()).unwrap();
+    assert_eq!(view.eligibility.reason_code.as_deref(), Some("task_github_shadow"));
 
     assert!(fake.calls().is_empty(), "no GitHub call");
-    assert!(!crate::drafts::draft_publication_path(&root, &id).unwrap().exists());
+    assert!(!crate::tasks::task_publication_path(&root, &id).unwrap().exists());
     assert!(!machine_store_path(&root, &id).exists());
     assert!(crate::project_settings::load_publication_remote_selection_from(&root).is_none());
 }
@@ -221,10 +221,8 @@ fn a_shadow_link_that_is_not_a_github_issue_is_refused() {
     ] {
         let mut hostile = link(4);
         hostile.issue_url = url.into();
-        let id = crate::drafts::create_github_shadow_draft(&root, "Task", "b", hostile)
-            .unwrap()
-            .draft
-            .id;
+        let id =
+            crate::tasks::create_github_shadow_task(&root, "Task", "b", hostile).unwrap().task.id;
         assert_eq!(flow::is_recorded_issue_url(&root, &root, &id, url), Ok(false), "{url}");
     }
 }

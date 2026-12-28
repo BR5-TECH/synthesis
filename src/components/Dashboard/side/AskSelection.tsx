@@ -1,7 +1,7 @@
 /**
  * **Ask** for a selection of text in the side (`DSD-dashboard-side.md`
  * DSD-FR-NELW). A document has its own in the Editor; this one serves a
- * feature, a change request, a run, a merge, and a milestone.
+ * feature, a task, a run, a merge, and a milestone.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 

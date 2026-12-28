@@ -8,7 +8,7 @@ import type { MapPlanProposal, MapPlanRow, OrderRef, RowChange, TrackerFacts } f
 import { rowTitle } from "../../state/mapPlan/derive";
 import { boardDot, BoardStatusNamesContext } from "../Flow/boardStatus";
 import { Icon } from "../icons";
-import { closedWord, DRAFT_FIELD_ORDER, FIELD_ORDER, MILESTONE_FIELD_ORDER, milestoneCounts, plainValue } from "./words";
+import { closedWord, TASK_FIELD_ORDER, FIELD_ORDER, MILESTONE_FIELD_ORDER, milestoneCounts, plainValue } from "./words";
 
 type Tone = "old" | "new";
 
@@ -241,7 +241,7 @@ export function Fields({ proposal, row }: { proposal: MapPlanProposal; row: MapP
   } else if (row.kind === "create_issue") {
     entries = createdFields(proposal, row);
   } else if (row.kind === "modify_draft") {
-    entries = DRAFT_FIELD_ORDER.flatMap(({ field, label }) => {
+    entries = TASK_FIELD_ORDER.flatMap(({ field, label }) => {
       const change = row.fields.changes.find((c) => c.field === field);
       return change ? [{ label, value: <ChangeValue proposal={proposal} change={change} /> }] : [];
     });

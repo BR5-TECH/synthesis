@@ -4,7 +4,7 @@
 //!
 //! One part of `../tests/mod.rs`, which holds the harness.
 
-use super::asking_author::{folded_discussion, run_draft_turn};
+use super::asking_author::{folded_discussion, run_task_turn};
 use super::*;
 use crate::agent_surfaces::store::{self as surfaces, SurfaceInput};
 use crate::agent_surfaces::{SurfaceAction, SURFACES_DIR};
@@ -48,11 +48,11 @@ fn a_shown_surface_ends_the_turn_and_a_second_is_not_carried_out() {
     let h = Harness::scripted(vec![Ok(reply), Ok(ScriptedReply::answer("unreachable"))]);
     h.mount();
     h.create_agent("arch", "");
-    let (turn, draft_id, thread) = run_draft_turn(&h, "arch");
+    let (turn, task_id, thread) = run_task_turn(&h, "arch");
 
     assert_eq!(turn.state, AgentTurnState::AwaitingReply);
     assert_eq!(h.seam.requests().len(), 1, "the turn ended on its first reply");
-    let thread = folded_discussion(&h, &draft_id, &thread.id);
+    let thread = folded_discussion(&h, &task_id, &thread.id);
     assert_eq!(thread.comments.len(), 2, "one contribution");
     assert!(matches!(
         thread.comments[1].attachments.as_slice(),
@@ -75,7 +75,7 @@ fn a_second_call_after_a_refused_one_gets_the_one_at_a_time_refusal() {
     let h = Harness::scripted(vec![Ok(reply), Ok(ScriptedReply::answer("I could not."))]);
     h.mount();
     h.create_agent("arch", "");
-    let (turn, _draft_id, _thread) = run_draft_turn(&h, "arch");
+    let (turn, _task_id, _thread) = run_task_turn(&h, "arch");
 
     assert_eq!(turn.state, AgentTurnState::Delivered);
     assert_eq!(h.seam.requests().len(), 2, "the loop went on after the refusal");
@@ -97,11 +97,11 @@ fn the_surface_tool_ends_the_turn_and_advisors_lack_it() {
         .contains(&crate::tools::show_surface::NAME));
 }
 
-/// A draft discussion whose agent comment carries a recorded surface, and a
+/// A task discussion whose agent comment carries a recorded surface, and a
 /// later comment of the author. Returns the thread, the surface, and the
 /// author comment.
 fn seeded_surface(h: &Harness) -> (Discussion, crate::agent_surfaces::AgentSurface, String) {
-    let (_draft_id, thread) = seed_discussion(h, &["@arch which storage?"]);
+    let (_task_id, thread) = seed_discussion(h, &["@arch which storage?"]);
     let components: Vec<serde_json::Value> = serde_json::from_value(panel()).unwrap();
     let agent = crate::comments::Participant::Agent {
         agent_id: "agent-1".into(),
@@ -138,7 +138,7 @@ fn seeded_surface(h: &Harness) -> (Discussion, crate::agent_surfaces::AgentSurfa
 
 /// The thread of `surface` as it now stands on disk.
 fn refolded(h: &Harness, surface: &crate::agent_surfaces::AgentSurface) -> Discussion {
-    crate::comments::fold_discussion(&h.root(), &surface_draft(surface))
+    crate::comments::fold_discussion(&h.root(), &surface_task(surface))
         .into_iter()
         .find(|t| t.id == surface.discussion_id)
         .expect("thread")
@@ -195,10 +195,10 @@ fn a_submitted_surface_names_what_the_author_sent() {
     assert!(current.contains("Sent “Send”."), "{current}");
 }
 
-fn surface_draft(surface: &crate::agent_surfaces::AgentSurface) -> String {
+fn surface_task(surface: &crate::agent_surfaces::AgentSurface) -> String {
     match &surface.target {
-        crate::comments::DiscussionTarget::Draft { draft_id } => draft_id.clone(),
-        other => panic!("a draft target: {other:?}"),
+        crate::comments::DiscussionTarget::Task { task_id } => task_id.clone(),
+        other => panic!("a task target: {other:?}"),
     }
 }
 
@@ -245,8 +245,8 @@ fn the_message_of_a_surface_carries_no_citation_marker() {
     ))]);
     h.mount();
     h.create_agent("arch", "");
-    let (turn, draft_id, thread) = run_draft_turn(&h, "arch");
+    let (turn, task_id, thread) = run_task_turn(&h, "arch");
     assert_eq!(turn.state, AgentTurnState::AwaitingReply);
-    let thread = folded_discussion(&h, &draft_id, &thread.id);
+    let thread = folded_discussion(&h, &task_id, &thread.id);
     assert_eq!(thread.comments[1].body, said("Pick a storage."));
 }

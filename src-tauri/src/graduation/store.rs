@@ -24,7 +24,7 @@ const CHECKOUT_NONCE_LEN: usize = 8;
 /// The persisted index of a project's run order.
 ///
 /// It carries a summary of each run beside its id, so a reader that needs the
-/// order, a draft's lock, or a stream's queue depth opens one file rather than
+/// order, a task's lock, or a stream's queue depth opens one file rather than
 /// every run record (WKS-FR-YBST).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,7 +43,7 @@ pub struct QueueIndexEntry {
     /// The stream the run names, or empty (GRD-FR-PZAK).
     pub stream_id: String,
     #[serde(rename = "draftId")]
-    pub draft_id: String,
+    pub task_id: String,
     pub state: GraduationRunState,
     /// GRD-FR-OYPY: the pinned worktree of a direct run, or empty.
     #[serde(default)]

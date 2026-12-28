@@ -6,16 +6,16 @@ import { blockerText, differsText, goesText, leftRow, sizeText, staysText } from
 
 const check = (over: Partial<MoveCheck> = {}): MoveCheck => ({
   blockers: [],
-  goes: { branches: 1, drafts: 0, streams: 0, runs: 0 },
+  goes: { branches: 1, tasks: 0, streams: 0, runs: 0 },
   stays: [],
   ...over,
 });
 
 describe("what goes and what stays", () => {
   it("MPU-FR-HLRZ: counts what goes, and names what stays", () => {
-    expect(goesText(check())).toBe("1 branch, 0 drafts, and discussions");
-    expect(goesText(check({ goes: { branches: 4, drafts: 12, streams: 3, runs: 7 } }))).toBe(
-      "4 branches, 12 drafts, discussions, 3 work streams, and the run history",
+    expect(goesText(check())).toBe("1 branch, 0 tasks, and discussions");
+    expect(goesText(check({ goes: { branches: 4, tasks: 12, streams: 3, runs: 7 } }))).toBe(
+      "4 branches, 12 tasks, discussions, 3 work streams, and the run history",
     );
     expect(staysText(check())).toBe("Nothing");
     const stays: MoveCheck["stays"] = [
@@ -40,8 +40,8 @@ describe("what stops the move", () => {
     // The Commits panel shows the active worktree alone.
     ["uncommitted", { count: 1, title: "Login" }, "1 file is not committed", ""],
     ["git_operation", {}, "A merge or a rebase is not complete", ""],
-    ["drafts_conflict", {}, "The drafts have a merge conflict", ""],
-    ["drafts_migration", {}, "The drafts are not on their branch yet", ""],
+    ["tasks_conflict", {}, "The tasks have a merge conflict", ""],
+    ["tasks_migration", {}, "The tasks are not on their branch yet", ""],
     ["not_git", {}, "The project is in no Git repository", ""],
     ["no_commit", {}, "The repository has no commit", ""],
   ])("MPU-FR-IZDQ: %s %j", (kind, more, title, button) => {
@@ -137,6 +137,6 @@ describe("after the move", () => {
       source: "3 new commits",
       target: "1 new commit",
     });
-    expect(differsText({ kind: "draft", name: "Payments" }).name).toBe("Draft Payments");
+    expect(differsText({ kind: "task", name: "Payments" }).name).toBe("Task Payments");
   });
 });

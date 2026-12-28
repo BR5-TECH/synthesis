@@ -12,9 +12,9 @@ import type { BoardStatusNames } from "./boardStatus";
 import type { View } from "./geometry";
 import type { IssueViewHost } from "./issueView/host";
 
-/** FLO-FR-NRBV: what the shell answers to a request to create a task's draft. */
-export type CreatedDraftOutcome =
-  | { ok: true; draft: { id: string; name: string } }
+/** FLO-FR-NRBV: what the shell answers to a request to create a task's task. */
+export type CreatedTaskOutcome =
+  | { ok: true; task: { id: string; name: string } }
   | { ok: false; error: string };
 
 export interface FlowCanvasProps {
@@ -44,14 +44,14 @@ export interface FlowCanvasProps {
   /** FLO-FR-12: open a referenced artifact in its natural surface. */
   onOpenArtifact?: (item: OpenableArtifact) => void;
   /**
-   * FLO-FR-NRBV: create a draft with the given name through
-   * `"create draft (name)"`. Without it, the canvas calls the operation itself.
+   * FLO-FR-NRBV: create a task with the given name through
+   * `"create task (name)"`. Without it, the canvas calls the operation itself.
    */
-  onCreateDraft?: (name: string) => Promise<CreatedDraftOutcome>;
-  /** FLO-FR-NRBV: open a draft that was just created in a New Artifact tab. */
-  onOpenDraft?: (draft: { id: string; name: string }) => void;
-  /** FLO-FR-QZUR: open a linked draft through `"open draft (id)"`. */
-  onOpenDraftById?: (draftId: string) => void;
+  onCreateTask?: (name: string) => Promise<CreatedTaskOutcome>;
+  /** FLO-FR-NRBV: open a task that was just created in a New Artifact tab. */
+  onOpenTask?: (task: { id: string; name: string }) => void;
+  /** FLO-FR-QZUR: open a linked task through `"open task (id)"`. */
+  onOpenTaskById?: (taskId: string) => void;
   /**
    * SMP-FR-RNLH / SMP-FR-QNUH: the view and the selection the canvas starts
    * from. Without it, the canvas starts from the default view (FLO-FR-22).

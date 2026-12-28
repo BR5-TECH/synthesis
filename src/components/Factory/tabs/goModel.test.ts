@@ -5,7 +5,7 @@ import { plan } from "../../../test/factoryFixtures";
 import type { GoCreates, GoPreview } from "../../../types";
 import { changedIds, goFeatures, goRows, goStarts, leftOutLines, seenOf, summaryLine, toggleRow } from "./goModel";
 
-const creates = (id: string, after: string[] = []): GoCreates => ({ id, draftId: id, name: `Change ${id}`, featureId: "f1", after });
+const creates = (id: string, after: string[] = []): GoCreates => ({ id, taskId: id, name: `Change ${id}`, featureId: "f1", after });
 const PREVIEW: GoPreview = {
   scope: { kind: "feature", itemId: "f1" },
   planRevision: "r",
@@ -45,9 +45,9 @@ describe("a Go", () => {
   });
 
   it.each([
-    [none, none, null, "Approves 1 feature and 3 change requests, creates 3 tasks, starts 2 now."],
-    [none, none, 1, "Approves 1 feature and 3 change requests, creates 3 tasks, starts 1 now, starts 1 when a slot is free."],
-    [new Set(["b", "c"]), none, null, "Approves 1 feature and 1 change request, creates 1 task, starts 2 now."],
+    [none, none, null, "Approves 1 feature and 3 tasks, creates 3 tasks, starts 2 now."],
+    [none, none, 1, "Approves 1 feature and 3 tasks, creates 3 tasks, starts 1 now, starts 1 when a slot is free."],
+    [new Set(["b", "c"]), none, null, "Approves 1 feature and 1 task, creates 1 task, starts 2 now."],
     [new Set(["a", "b", "c"]), new Set(["t1"]), null, "Approves 1 feature."],
     [new Set(["t1", "a", "b", "c"]), none, null, "Nothing starts now."],
   ])("BTD-FR-UXFX, BTD-FR-MICJ, FOR-FR-LPUN: the summary counts what is not cleared, and says the same as the rows", (cleared, held, free, line) => {
@@ -70,7 +70,7 @@ describe("a Go", () => {
   });
 
   it("BTD-FR-HPYA: one line for each reason", () => {
-    expect(leftOutLines(PREVIEW).map((l) => l.line)).toEqual(["1 on the shelf", "2 have no change request yet"]);
+    expect(leftOutLines(PREVIEW).map((l) => l.line)).toEqual(["1 on the shelf", "2 have no task yet"]);
   });
 
   it("BTD-FR-FWGD: a new text and a new item are changes", () => {

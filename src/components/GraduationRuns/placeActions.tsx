@@ -3,7 +3,7 @@
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-FITU to
  * GRU-FR-TBXR).
  *
- * Neither acts on the run: one creates a draft that remembers it, and one opens
+ * Neither acts on the run: one creates a task that remembers it, and one opens
  * the author's own terminal where it worked.
  */
 
@@ -17,7 +17,7 @@ import { RunTerminalMenu } from "./terminalMenu";
 import { usePlaceFacts } from "./usePlaceFacts";
 
 export interface RunPlaceHandlers {
-  /** GRU-FR-WTWI: creates the follow-up draft and opens it. */
+  /** GRU-FR-WTWI: creates the follow-up task and opens it. */
   onFollowUp: (runId: string) => unknown;
   /** GRU-FR-DQCQ: opens and focuses the tab of a new terminal. */
   onOpenTerminal: (session: TerminalSummary) => void;

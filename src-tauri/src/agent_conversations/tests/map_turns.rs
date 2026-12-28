@@ -10,7 +10,7 @@ use crate::comments::{
     Attachment, AttachmentInput, MapLens, MapNodeKind, MapNodeRef, Opening, Stamp, ThreadRef,
 };
 use crate::map_plan::{
-    CreateIssueFields, MapPlanRow, ModifyIssueFields, NewDraftFields, ParentRef, ProposalComment,
+    CreateIssueFields, MapPlanRow, ModifyIssueFields, NewTaskFields, ParentRef, ProposalComment,
     RowChange, RowFields, RowState,
 };
 use crate::tools::tests::plan_fixture::PlanFixture;
@@ -94,7 +94,7 @@ fn first_request(h: &Harness, thread: &Discussion) -> AgentRequest {
 // Map turn is answered under `surface-map`, its prompt names the tags its
 // builder emits, it carries the gathering tools, `request_document_export`,
 // `ask_discussion_questions`, the two HLD read tools, and
-// `propose_new_change`, no other proposal tool, no decision tool, and no plan
+// `propose_new_task`, no other proposal tool, no decision tool, and no plan
 // tool where the delivery source is not a GitHub Project.
 #[test]
 fn a_map_turn_uses_the_map_prompt_and_the_gathering_tools() {
@@ -114,16 +114,16 @@ fn a_map_turn_uses_the_map_prompt_and_the_gathering_tools() {
         crate::tools::factory_tools::READ_HLD_FEATURE,
         crate::tools::factory_tools::LIST_HLD_FEATURES,
         crate::tools::factory_tools::LIST_SPECIFICATIONS,
-        crate::tools::propose_new_draft::NAME,
+        crate::tools::propose_new_task::NAME,
     ] {
         assert!(tools.iter().any(|t| t == name), "{name} missing from {tools:?}");
     }
     for name in [
         crate::tools::propose_prompt_changes::NAME,
-        crate::tools::propose_draft_changes::NAME,
+        crate::tools::propose_task_changes::NAME,
         crate::tools::propose_change_edits::NAME,
         crate::tools::decide_prompt_changes::NAME,
-        crate::tools::decide_draft_changes::NAME,
+        crate::tools::decide_task_changes::NAME,
         crate::tools::decide_change_edits::NAME,
     ]
     .into_iter()
@@ -209,7 +209,7 @@ fn rows() -> Vec<MapPlanRow> {
         row("a", create("Relay auth", None)),
         row(
             "b",
-            RowFields::NewDraft(NewDraftFields {
+            RowFields::NewTask(NewTaskFields {
                 name: "Finish relay".into(),
                 body: "x".into(),
                 ..Default::default()
@@ -446,7 +446,7 @@ fn plan_tool_names(f: &PlanFixture, origin: &ConversationOrigin) -> Vec<String> 
 // MPR-FR-ZCAM, CVL-FR-RWQB, CVL-FR-LCSN, PIR-FR-HRXN, PPT-FR-DDSX: while the
 // delivery source is a GitHub Project with a valid configuration, checked at
 // the start of the turn, the four plan tools are attached to a turn of every
-// discussion: a Map thread, a file, a draft, a note, and a change, with or
+// discussion: a Map thread, a file, a task, a note, and a change, with or
 // without a fragment target. While it is not valid, no turn gets them.
 #[test]
 fn the_plan_tools_need_a_valid_github_source_and_reach_every_discussion() {
@@ -456,8 +456,8 @@ fn the_plan_tools_need_a_valid_github_source_and_reach_every_discussion() {
     let others = [
         ConversationOrigin::stub_artifact("t", "spec.md", false),
         ConversationOrigin::stub_artifact("t", "spec.md", true),
-        ConversationOrigin::stub_draft("t", "d", false),
-        ConversationOrigin::stub_draft("t", "d", true),
+        ConversationOrigin::stub_task("t", "d", false),
+        ConversationOrigin::stub_task("t", "d", true),
         ConversationOrigin::stub_note("t", "n"),
         ConversationOrigin {
             discussion_id: "t".into(),
@@ -551,9 +551,9 @@ fn a_reprepare_request_dispatches_a_map_turn_on_its_comment() {
     h.create_agent("arch", "");
     let thread = open_map(&h.root(), None, "Plan the next step");
     let app = h.app.handle().clone();
-    let draft = MapPlanRow {
+    let task = MapPlanRow {
         key: "d".into(),
-        fields: RowFields::NewDraft(NewDraftFields {
+        fields: RowFields::NewTask(NewTaskFields {
             name: "Relay".into(),
             body: "x".into(),
             ..Default::default()
@@ -570,15 +570,15 @@ fn a_reprepare_request_dispatches_a_map_turn_on_its_comment() {
         spoken_original: None,
     };
     let proposal =
-        crate::map_plan::record_map_plan_proposal(&app, &thread.id, vec![draft], comment).unwrap();
-    // DRS-FR-39: a project settings file that cannot be read fails the draft.
+        crate::map_plan::record_map_plan_proposal(&app, &thread.id, vec![task], comment).unwrap();
+    // DRS-FR-39: a project settings file that cannot be read fails the task.
     let settings = root.join(".synthesis/project.toml");
     std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
     std::fs::write(&settings, "this is = not [ toml").unwrap();
     let decided = crate::map_plan::accept_row(&app, &thread.id, &proposal.id, "d").unwrap();
     std::fs::remove_file(&settings).unwrap();
     assert_eq!(decided.rows[0].state, RowState::Failed);
-    assert!(h.turns().all_turn_ids().is_empty(), "a failed draft asks nothing on its own");
+    assert!(h.turns().all_turn_ids().is_empty(), "a failed task asks nothing on its own");
 
     let asked = crate::map_plan::request_reprepare(&app, &thread.id, &proposal.id).unwrap();
     assert!(asked.reprepare_requested_at.is_some());

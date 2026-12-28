@@ -13,9 +13,9 @@ import { useMapPlan, type MapPlanHost } from "./host";
 import { EditedMark } from "./editContext";
 import { StatusWord } from "./parts";
 import { blockWord, closedWord, errorText, milestoneStateWord, orphanSentence } from "./words";
-import { openFeatureChangeRequests } from "../../state/factoryTabs";
-import { featureOfRow, isDraftRow, isRetryable, notApprovedText, rowTitle } from "../../state/mapPlan/derive";
-import { unpublishedRowId } from "../Factory/tabs/craModel";
+import { openFeatureTasks } from "../../state/factoryTabs";
+import { featureOfRow, isTaskRow, isRetryable, notApprovedText, rowTitle } from "../../state/mapPlan/derive";
+import { unpublishedRowId } from "../Factory/tabs/featureTasksModel";
 
 export interface FooterActions {
   accept: () => void;
@@ -35,8 +35,8 @@ function openLink(url: string) {
   });
 }
 
-/** MPV-FR-PIQU / MPV-FR-BRYT: what an applied draft row did. */
-const DRAFT_DONE = {
+/** MPV-FR-PIQU / MPV-FR-BRYT: what an applied task row did. */
+const TASK_DONE = {
   new_draft: "Created the change",
   modify_draft: "Updated the change",
   drop_draft: "Archived the change",
@@ -55,15 +55,15 @@ function Applied({ row, host }: { row: MapPlanRow; host: MapPlanHost | null }) {
     );
   }
   const edited = (row.result?.editedFields?.length ?? 0) > 0;
-  if (isDraftRow(row)) {
-    const draftId = row.kind === "drop_draft" ? undefined : row.result?.draftId;
+  if (isTaskRow(row)) {
+    const taskId = row.kind === "drop_draft" ? undefined : row.result?.draftId;
     const featureId = featureOfRow(row);
     return (
       <div className="pp-out">
-        <span>{DRAFT_DONE[row.kind]}</span>
+        <span>{TASK_DONE[row.kind]}</span>
         {edited && <EditedMark field="row" />}
-        {draftId && host?.openDraft && (
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => host.openDraft?.(draftId)}>
+        {taskId && host?.openTask && (
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => host.openTask?.(taskId)}>
             Open change
           </button>
         )}
@@ -73,12 +73,12 @@ function Applied({ row, host }: { row: MapPlanRow; host: MapPlanHost | null }) {
             type="button"
             className="btn btn--ghost btn--sm"
             onClick={() => {
-              // The sheet covers the document of the change request tab itself.
+              // The sheet covers the document of the task tab itself.
               store.closeReview(true);
-              openFeatureChangeRequests(featureId, draftId ? unpublishedRowId(draftId) : null);
+              openFeatureTasks(featureId, taskId ? unpublishedRowId(taskId) : null);
             }}
           >
-            Open change requests
+            Open tasks
           </button>
         )}
       </div>

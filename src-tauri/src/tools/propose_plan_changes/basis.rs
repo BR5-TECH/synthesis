@@ -36,7 +36,7 @@ pub struct Basis {
     /// PPT-FR-JCPZ: the features, tasks, and defects of the plan. Read only
     /// where a `new_change` row names one.
     pub change_items: HashMap<String, ChangeTarget>,
-    /// PPT-FR-PGIA: the unpublished change requests with no task, by draft id.
+    /// PPT-FR-PGIA: the unpublished tasks with no task, by task id.
     pub open_changes: HashMap<String, OpenChange>,
     /// PPT-FR-WSPA: the keys of the rows of the proposal that `after` can name.
     pub change_keys: HashSet<String>,
@@ -49,21 +49,21 @@ pub struct Basis {
 }
 
 /// PPT-FR-JCPZ: a feature, a task, or a defect, and whether it can take a new
-/// change request.
+/// task.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangeTarget {
     pub item: ChangeItem,
     pub open: bool,
 }
 
-/// The items of the plan and the change requests with no task.
+/// The items of the plan and the tasks with no task.
 pub type FactoryFacts = (HashMap<String, ChangeTarget>, HashMap<String, OpenChange>);
 
 /// PPT-FR-JCPZ, PPT-FR-PGIA: the items of the plan as the Factory reads them,
-/// and the change requests that wait for their task. A feature takes each new
+/// and the tasks that wait for their task. A feature takes each new
 /// change, and a task or a defect only while it has none.
 pub fn factory_facts<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> FactoryFacts {
-    use crate::factory::orchestrator::store::UnpublishedChangeRequest;
+    use crate::factory::orchestrator::store::UnpublishedTask;
     use crate::factory::orchestrator::{effects::LiveEffects, model::FactoryItemKind, snapshot};
     let Ok(snapshot) = snapshot::Snapshot::take(app, &LiveEffects) else {
         return FactoryFacts::default();
@@ -72,7 +72,7 @@ pub fn factory_facts<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> FactoryFac
     let targets: HashMap<String, ChangeTarget> = items
         .filter_map(|i| {
             let name = snapshot.plan.item(&i.item_id)?.name.clone();
-            let open = i.kind == FactoryItemKind::Feature || i.change_request.is_none();
+            let open = i.kind == FactoryItemKind::Feature || i.task_text.is_none();
             let kind = match i.kind {
                 FactoryItemKind::Feature => "feature",
                 FactoryItemKind::Defect => "defect",
@@ -83,19 +83,19 @@ pub fn factory_facts<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> FactoryFac
         })
         .collect();
     // MPR-FR-INZT: an accept refuses a rework once the task or its issue exists.
-    let open = |u: &UnpublishedChangeRequest| u.item_id.is_none() && u.issue.is_none();
+    let open = |u: &UnpublishedTask| u.item_id.is_none() && u.issue.is_none();
     let waiting: Vec<_> = snapshot.unpublished().into_iter().filter(open).collect();
-    let prompts: HashMap<String, crate::drafts::DraftPrompt> = waiting
+    let prompts: HashMap<String, crate::tasks::TaskPrompt> = waiting
         .iter()
         .filter_map(|u| {
-            let prompt = crate::drafts::read_draft_prompt(&snapshot.root, &u.draft_id).ok()?;
-            Some((u.draft_id.clone(), prompt))
+            let prompt = crate::tasks::read_task_prompt(&snapshot.root, &u.task_id).ok()?;
+            Some((u.task_id.clone(), prompt))
         })
         .collect();
     let named = |id: &String| {
         if let Some(prompt) = prompts.get(id) {
-            let name = prompt.draft.name.clone();
-            return Some(OrderRef::Draft { draft: id.clone(), name });
+            let name = prompt.task.name.clone();
+            return Some(OrderRef::Task { task: id.clone(), name });
         }
         let name = targets.get(id)?.item.name.clone();
         Some(OrderRef::Item { item: id.clone(), name })
@@ -103,14 +103,14 @@ pub fn factory_facts<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> FactoryFac
     let changes = waiting
         .iter()
         .filter_map(|u| {
-            let prompt = prompts.get(&u.draft_id)?;
+            let prompt = prompts.get(&u.task_id)?;
             let open = OpenChange {
                 item: targets.get(&u.feature_id)?.item.clone(),
-                name: prompt.draft.name.clone(),
+                name: prompt.task.name.clone(),
                 body: prompt.content.clone(),
                 after: u.after.iter().filter_map(named).collect(),
             };
-            Some((u.draft_id.clone(), open))
+            Some((u.task_id.clone(), open))
         })
         .collect();
     (targets, changes)

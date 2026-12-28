@@ -9,12 +9,12 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@t
 
 import { MainBranchWriteHost } from ".";
 import { CommitMessageModal } from "../CommitMessageModal";
-import { createDraftTabActions } from "../../hooks/shell/draftActions";
-import { createDraftActions, type DraftActionDeps } from "../draftsActions";
+import { createTaskTabActions } from "../../hooks/shell/taskActions";
+import { createTaskActions, type TaskActionDeps } from "../tasksActions";
 import { useGitTransferState } from "../../hooks/useGitTransfer";
 import { resetLogBufferForTest } from "../../logging";
 import { mainGuard, scriptedReads } from "../../test/mainBranchWriteFixtures";
-import type { DraftSummary } from "../../types";
+import type { TaskSummary } from "../../types";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -24,18 +24,18 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: () => Promise.resolve(() => {}),
 }));
 
-const DRAFT = { id: "d-1", name: "Untitled", promptPath: "Untitled.md" };
+const TASK = { id: "d-1", name: "Untitled", promptPath: "Untitled.md" };
 
 beforeEach(() => {
   resetLogBufferForTest();
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) => {
-    if (cmd === "create_draft") return Promise.resolve({ draft: DRAFT, file: "Untitled.md" });
-    if (cmd === "delete_draft" || cmd === "set_draft_status" || cmd === "rename_draft")
-      return Promise.resolve(DRAFT);
-    if (cmd === "create_drafts_folder" || cmd === "rename_drafts_folder")
+    if (cmd === "create_task") return Promise.resolve({ task: TASK, file: "Untitled.md" });
+    if (cmd === "delete_task" || cmd === "set_task_status" || cmd === "rename_task")
+      return Promise.resolve(TASK);
+    if (cmd === "create_tasks_folder" || cmd === "rename_tasks_folder")
       return Promise.resolve({ path: "Specs" });
-    if (cmd === "delete_drafts_folder") return Promise.resolve();
+    if (cmd === "delete_tasks_folder") return Promise.resolve();
     if (cmd === "push_current_branch") return Promise.resolve();
     if (cmd === "commit_paths")
       return Promise.resolve({ commitId: "abc1234", committedPaths: ["a.md"] });
@@ -49,23 +49,23 @@ afterEach(cleanup);
 
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd);
 
-function draftTabActions() {
-  return createDraftTabActions({
-    drafts: { select: vi.fn(), setPromptPath: vi.fn(), get: vi.fn() } as never,
+function taskTabActions() {
+  return createTaskTabActions({
+    tasks: { select: vi.fn(), setPromptPath: vi.fn(), get: vi.fn() } as never,
     tabsRef: { current: [] },
     setTabs: vi.fn(),
     setActiveTab: vi.fn(),
     activateTab: vi.fn(),
-    bumpDrafts: vi.fn(),
+    bumpTasks: vi.fn(),
   });
 }
 
-function draftActions(over: Partial<DraftActionDeps> = {}) {
+function taskActions(over: Partial<TaskActionDeps> = {}) {
   const deps = {
     panel: { expandAll: vi.fn(), reparentExpanded: vi.fn() },
     inlineCommitting: { current: false },
     setInlineCommitting: vi.fn(),
-    drafts: [],
+    tasks: [],
     childFolders: new Map(),
     inline: null,
     inlineText: "",
@@ -81,30 +81,30 @@ function draftActions(over: Partial<DraftActionDeps> = {}) {
       return true;
     },
     reload: async () => null,
-    onOpenDraft: vi.fn(),
-    onCreateDraft: vi.fn(),
-    onDraftDeleted: vi.fn(),
-    onDraftRenamed: vi.fn(),
-    onDraftChanged: vi.fn(),
+    onOpenTask: vi.fn(),
+    onCreateTask: vi.fn(),
+    onTaskDeleted: vi.fn(),
+    onTaskRenamed: vi.fn(),
+    onTaskChanged: vi.fn(),
     ...over,
-  } as unknown as DraftActionDeps;
-  return createDraftActions(deps);
+  } as unknown as TaskActionDeps;
+  return createTaskActions(deps);
 }
 
 describe("the Changes panel on an unconfirmed main branch (DRP-FR-MKCP)", () => {
-  const draft = { id: "d-1", name: "Untitled", status: "active" } as DraftSummary;
+  const task = { id: "d-1", name: "Untitled", status: "active" } as TaskSummary;
   const inline = (value: unknown) =>
-    draftActions({ drafts: [draft], inline: value, inlineText: "New" } as Partial<DraftActionDeps>);
+    taskActions({ tasks: [task], inline: value, inlineText: "New" } as Partial<TaskActionDeps>);
 
   it.each<[string, string, () => Promise<unknown>]>([
-    ["+ Change", "create_draft", () => draftTabActions().createDraft({ folder: "Specs" })],
-    ["Delete", "delete_draft", () => draftActions().doDeleteDraft(draft)],
-    ["Archive", "set_draft_status", () => draftActions().toggleArchived(draft)],
-    ["Restore", "set_draft_status", () => draftActions().toggleArchived({ ...draft, status: "archived" })],
-    ["Rename", "rename_draft", () => inline({ kind: "rename-draft", id: "d-1" }).commitInline()],
-    ["New Folder", "create_drafts_folder", () => inline({ kind: "new-folder", parent: "" }).commitInline()],
-    ["Rename a folder", "rename_drafts_folder", () => inline({ kind: "rename-folder", path: "Old" }).commitInline()],
-    ["Delete a folder", "delete_drafts_folder", () => draftActions().doDeleteFolder("Specs")],
+    ["+ Change", "create_task", () => taskTabActions().createTask({ folder: "Specs" })],
+    ["Delete", "delete_task", () => taskActions().doDeleteTask(task)],
+    ["Archive", "set_task_status", () => taskActions().toggleArchived(task)],
+    ["Restore", "set_task_status", () => taskActions().toggleArchived({ ...task, status: "archived" })],
+    ["Rename", "rename_task", () => inline({ kind: "rename-task", id: "d-1" }).commitInline()],
+    ["New Folder", "create_tasks_folder", () => inline({ kind: "new-folder", parent: "" }).commitInline()],
+    ["Rename a folder", "rename_tasks_folder", () => inline({ kind: "rename-folder", path: "Old" }).commitInline()],
+    ["Delete a folder", "delete_tasks_folder", () => taskActions().doDeleteFolder("Specs")],
   ])("DRP-FR-MKCP, MBW-FR-QWNS: %s runs at once, reads no guard, and asks nothing", async (_name, cmd, act_) => {
     const reads = scriptedReads(mainGuard());
     render(<MainBranchWriteHost />);

@@ -28,7 +28,7 @@ export const DASHBOARD_TAB: Tab = Object.freeze({
 
 /**
  * SMP-FR-KQTD / TAB-FR-KXMW: the Map tab record. Its id names no path and no
- * draft, so no path closure reaches it, and one fixed id is what keeps it to
+ * task, so no path closure reaches it, and one fixed id is what keeps it to
  * one per project.
  */
 export const SPEC_MAP_TAB: Tab = Object.freeze({
@@ -83,7 +83,7 @@ export function fragmentSurfaceFor(artifactId: string): { mode?: EditMode } {
 /**
  * TAB-FR-19: the project-relative path a tab's content lives at, or null for a
  * tab that is not about a file at all (Dashboard, Search, settings) or that is
- * identified by something other than a path (a draft, TAB-FR-17).
+ * identified by something other than a path (a task, TAB-FR-17).
  *
  * A Diff tab carries its path inside `diff` rather than as `artifactId` —
  * deliberately, since it owns no savable content — so it needs its own branch

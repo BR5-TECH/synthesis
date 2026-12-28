@@ -9,9 +9,9 @@
  * here, because a discussion aligns to nothing and is never orphaned and never
  * reanchored (CMT-FR-55).
  *
- * The **target** is what the hook is keyed on rather than a draft id, because a
+ * The **target** is what the hook is keyed on rather than a task id, because a
  * discussion is opened against a file of the project exactly as it is against a
- * draft (CMS-FR-56) and the two differ in nothing this hook does.
+ * task (CMS-FR-56) and the two differ in nothing this hook does.
  *
  * Routing is the same rule every conversation this application holds obeys
  * (CTA-FR-LCFU, CTA-FR-QUXJ, CTA-FR-DGOC): a message reaches the agents its own tags
@@ -65,7 +65,7 @@ import {
   locatorOf,
   originArtifactId,
   originChangeKey,
-  originDraftId,
+  originTaskId,
   originFor,
   originKind,
 } from "../state/discussionOrigin";
@@ -97,7 +97,7 @@ export interface UseDiscussionsResult {
   /** The owner target these discussions belong to, when there is one. */
   target?: DiscussionTarget;
   /**
-   * CMT-FR-53: the draft's discussions, in the order they were opened. Shaped as
+   * CMT-FR-53: the task's discussions, in the order they were opened. Shaped as
    * `AnchoredThread` so the rail renders them with the same card it renders an
    * anchored thread with — the anchor is always null, which is exactly what a
    * discussion has (CMT-FR-55).
@@ -105,7 +105,7 @@ export interface UseDiscussionsResult {
   discussions: AnchoredThread[];
   /** CTA-FR-VQFJ: the agents a composer's mention picker offers. */
   agents: ProjectAgent[];
-  /** CTA-FR-ZOLW: the turns outstanding in this draft's discussions. */
+  /** CTA-FR-ZOLW: the turns outstanding in this task's discussions. */
   pendingTurns: AgentTurn[];
   /** CTA-FR-QTNB: the typed failure of the last turn that failed, per thread. */
   turnFailures: Record<string, string>;
@@ -198,7 +198,7 @@ function selectionArgs(
 
 /**
  * Whether an owner lists its fragment discussions in the discussion column
- * beside its whole-target ones: a draft (DDS-FR-VHZN), a change (OCW-FR-TRLG),
+ * beside its whole-target ones: a task (DDS-FR-VHZN), a change (OCW-FR-TRLG),
  * and a document (DTV-FR-JPNW).
  */
 function holdsFragmentsInColumn(target: DiscussionTarget): boolean {
@@ -267,7 +267,7 @@ export function useDiscussions(
   /**
    * CMT-FR-54: one read when the tab opens, and the `"discussion changed"`
    * event thereafter — on exactly the terms the rail follows it for an anchored
-   * thread (CMT-FR-04). Selecting another file of the draft re-lists that file's
+   * thread (CMT-FR-04). Selecting another file of the task re-lists that file's
    * anchored threads and leaves these as they stand, which is why nothing here
    * is keyed on the selection.
    */
@@ -290,7 +290,7 @@ export function useDiscussions(
         if (cancelled) return;
         const list = Array.isArray(loaded)
           ? loaded.filter(
-              // DDS-FR-VHZN / OCW-FR-TRLG / DTV-FR-JPNW: a draft, a change, and a
+              // DDS-FR-VHZN / OCW-FR-TRLG / DTV-FR-JPNW: a task, a change, and a
               // document list the fragment discussions in the same column as the
               // whole-target ones.
               (d) => holdsFragmentsInColumn(current) || !isFragmentTargeted(d),
@@ -340,7 +340,7 @@ export function useDiscussions(
     let unlisten: (() => void) | undefined;
     let cancelled = false;
     void onDiscussionChanged((thread) => {
-      // Application-wide: another file's discussion, another draft's, and every
+      // Application-wide: another file's discussion, another task's, and every
       // anchored thread anywhere have nothing to do with this surface.
       if (isFragmentTargeted(thread) && !holdsFragmentsInColumn(thread.target)) return;
       if (discussionTargetKey(thread.target) !== targetKey) return;
@@ -427,7 +427,7 @@ export function useDiscussions(
     (turn: AgentTurn) => {
       const kind = originKind(turn.origin);
       if (kind === "draft_comment" || kind === "draft_discussion")
-        return `draft:${originDraftId(turn.origin)}` === targetKey;
+        return `task:${originTaskId(turn.origin)}` === targetKey;
       if (kind === "artifact_discussion")
         return `artifact:${originArtifactId(turn.origin)}` === targetKey;
       // CMS-FR-UEXD: a change owner holds both kinds in one column.
@@ -649,7 +649,7 @@ export function useDiscussions(
 
   /**
    * NAW-FR-32: the message stands whether or not any agent answers it, and one
-   * addressing nobody opens a discussion all the same — a draft is a thing to
+   * addressing nobody opens a discussion all the same — a task is a thing to
    * think aloud about before it is a thing to ask about.
    */
   const open = useCallback(

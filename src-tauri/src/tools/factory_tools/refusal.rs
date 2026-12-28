@@ -184,7 +184,7 @@ impl FactoryToolRefusal {
     pub fn stale_basis() -> Self {
         Self::invalid(
             "stale_basis",
-            "The ticket or a change request changed after you read them. Call `read_task_coverage` again, and judge what changed.",
+            "The ticket or a task changed after you read them. Call `read_task_coverage` again, and judge what changed.",
         )
     }
 

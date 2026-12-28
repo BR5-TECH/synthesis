@@ -143,7 +143,7 @@ fn chunk_hit(
         index,
         path: path.to_string(),
         node_id: None,
-        draft_id: None,
+        task_id: None,
         note_id: None,
         document_id: None,
         chunk_ordinal: 0,
@@ -191,24 +191,24 @@ fn document_hits_resolve_through_the_collection() {
     );
 }
 
-// SCC-FR-UDOH: a draft hit carries the draft id, its name, and its folder in
-// the drafts tree; a draft that no longer exists gives no hit.
+// SCC-FR-UDOH: a task hit carries the task id, its name, and its folder in
+// the tasks tree; a task that no longer exists gives no hit.
 #[test]
-fn draft_hits_name_the_draft_and_its_folder() {
+fn task_hits_name_the_task_and_its_folder() {
     let dir = tempfile::TempDir::new().unwrap();
     let root = crate::fs::RootFs::for_root(dir.path());
     std::fs::create_dir_all(dir.path().join(".synthesis/drafts/Core")).unwrap();
-    let created = crate::drafts::create_draft_impl(&root, Some("Search"), Some("Core")).unwrap();
-    let id = created.draft.id.clone();
-    let mut hit = chunk_hit(crate::bm25_index::IndexId::Drafts, &created.file, "the prompt");
-    hit.draft_id = Some(id.clone());
+    let created = crate::tasks::create_task_impl(&root, Some("Search"), Some("Core")).unwrap();
+    let id = created.task.id.clone();
+    let mut hit = chunk_hit(crate::bm25_index::IndexId::Tasks, &created.file, "the prompt");
+    hit.task_id = Some(id.clone());
     let mut gone = hit.clone();
-    gone.draft_id = Some("no-such-draft".to_string());
+    gone.task_id = Some("no-such-task".to_string());
 
-    let hits = super::super::semantic::draft_hits(vec![hit, gone], &root, 10);
+    let hits = super::super::semantic::task_hits(vec![hit, gone], &root, 10);
     assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].group, SearchGroup::Draft);
-    assert_eq!(hits[0].draft_id.as_deref(), Some(id.as_str()));
+    assert_eq!(hits[0].group, SearchGroup::Task);
+    assert_eq!(hits[0].task_id.as_deref(), Some(id.as_str()));
     assert_eq!(hits[0].name, "Search");
     assert_eq!(hits[0].path, "Core");
 }

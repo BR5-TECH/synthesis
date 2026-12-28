@@ -2,7 +2,7 @@
  * The GitHub polling section of Project settings (`SET-project-settings.md`
  * SET-FR-TTTB through SET-FR-GXJU).
  *
- * It selects the GitHub Project whose Ready tasks the main window polls, the
+ * It selects the GitHub Project whose Ready issues the main window polls, the
  * interval it polls at, and the two options of the Project's `Status` field
  * that polling reads as Ready and writes as In Progress (SET-FR-UGSP). Each
  * change persists at once, outside the section dirty state (SET-FR-VLQJ), so
@@ -59,7 +59,7 @@ function configurationText(view: GithubPollingView): {
         text:
           settings.intervalMinutes === null
             ? `Configured with “${title}”. The interval is Off, so tasks are read only when you use Refresh in the Git panel.`
-            : `Configured with “${title}”. Ready tasks are polled every ${settings.intervalMinutes} ${settings.intervalMinutes === 1 ? "minute" : "minutes"}.`,
+            : `Configured with “${title}”. Ready issues are polled every ${settings.intervalMinutes} ${settings.intervalMinutes === 1 ? "minute" : "minutes"}.`,
         error: false,
       };
     default:
@@ -284,7 +284,7 @@ export function GithubPollingSection() {
   const report = view ? configurationText(view) : null;
 
   return (
-    <SettingsCard title="Ready tasks from GitHub" testId="settings-github-polling">
+    <SettingsCard title="Ready issues from GitHub" testId="settings-github-polling">
       <SettingsMore summary="How the Git panel uses these settings">
         <p>
           The Git panel lists the open Tasks of this repository whose Status in the selected GitHub

@@ -36,7 +36,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 import {
   PROMPT,
   RENAMED,
-  draft,
+  task,
   freshHistory,
   threeVersions,
   makeStubs,
@@ -56,8 +56,8 @@ import {
   NewArtifactWorkspace,
 } from "./NewArtifactWorkspace";
 import { flushLogs } from "../logging";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
-import { DraftSessionStore } from "../state/draftSessions";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
+import { TaskSessionStore } from "../state/taskSessions";
 import { hunkCandidateBuffers } from "../state/candidateBuffers";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
@@ -66,7 +66,7 @@ const { stub } = makeStubs(invokeMock);
 
 const savedBodies = () =>
   invokeMock.mock.calls
-    .filter((c) => c[0] === "save_draft_file_contents")
+    .filter((c) => c[0] === "save_task_file_contents")
     .map((c) => {
       const { path, body } = c[1] as { path: string; body: string };
       return { path, body };
@@ -78,10 +78,10 @@ beforeEach(() => {
   // DCR-FR-25: a candidate buffer outlives every surface by design, so it
   // carries from one test into the next unless a suite drops it.
   hunkCandidateBuffers.clear();
-  // DDS-FR-XQMF / SNV-FR-08: whether a draft's discussion column is hidden is
-  // kept per draft and restored across sessions, so it outlives a surface the
+  // DDS-FR-XQMF / SNV-FR-08: whether a task's discussion column is hidden is
+  // kept per task and restored across sessions, so it outlives a surface the
   // same way and carries from one case into the next unless a suite drops it.
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
   stub();
@@ -92,7 +92,7 @@ afterEach(cleanup);
 describe("New Artifact workspace (NAW-new-artifact.md)", () => {
   // --- layout (NAW-FR-05 / NAW-FR-08) -------------------------------------
 
-  it("NAW-FR-01, NAW-FR-03, NAW-FR-04, NAW-FR-05, NAW-FR-06, NAW-FR-07, NAW-FR-08, NAW-FR-37, NTA-FR-14: opens on the draft's first file with the rail hidden", async () => {
+  it("NAW-FR-01, NAW-FR-03, NAW-FR-04, NAW-FR-05, NAW-FR-06, NAW-FR-07, NAW-FR-08, NAW-FR-37, NTA-FR-14: opens on the task's first file with the rail hidden", async () => {
     renderWorkspace();
 
     // NAW-FR-11: the Editor's own surface, not a lookalike — its mode toggle
@@ -102,17 +102,17 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     // stands in its place either. A gutter left behind to hold the toggle is
     // width the editing surface was promised, so the editor is the body's only
     // child rather than its last one.
-    expect(document.querySelector(".draft-rail")).toBeNull();
-    const body = document.querySelector(".draft-workspace__body")!;
+    expect(document.querySelector(".task-rail")).toBeNull();
+    const body = document.querySelector(".task-workspace__body")!;
     // ACT-FR-09: the split, and the one control whose corner is the tab's own
     // rather than either column's. Nothing else — a gutter left behind to hold
     // a toggle is width the editing surface was promised.
     expect(body.children).toHaveLength(2);
-    expect(body.lastElementChild!.querySelector(".draft-actions__toggle"))
+    expect(body.lastElementChild!.querySelector(".task-actions__toggle"))
       .not.toBeNull();
     // ACT-FR-09 / NAW-FR-27: and it keeps that place when the History rail
     // comes back beside the columns, the corner being the tab's own.
-    expect(document.querySelector(".draft-editor .draft-actions__toggle"))
+    expect(document.querySelector(".task-editor .task-actions__toggle"))
       .toBeNull();
     // DDS-FR-KTVW: what the body holds is the two-column split, and the split
     // holds the document column, the splitter, and the discussion column — both
@@ -120,21 +120,21 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     const split = body.firstElementChild!;
     expect(split).toHaveClass("dds-split");
     expect(split.children).toHaveLength(3);
-    expect(split.firstElementChild).toHaveClass("draft-editor");
-    expect(screen.getByTestId("draft-discussion-column")).toBeInTheDocument();
-    // NAW-FR-06: the draft's one prompt is what loaded — there is nothing to
+    expect(split.firstElementChild).toHaveClass("task-editor");
+    expect(screen.getByTestId("task-discussion-column")).toBeInTheDocument();
+    // NAW-FR-06: the task's one prompt is what loaded — there is nothing to
     // choose, and no file tree was read to find it.
     const load = invokeMock.mock.calls.find(
-      (c) => c[0] === "load_draft_file_contents",
+      (c) => c[0] === "load_task_file_contents",
     );
     expect((load![1] as { path: string }).path).toBe(PROMPT);
-    expect(invokeMock.mock.calls.some((c) => c[0] === "list_draft_files")).toBe(
+    expect(invokeMock.mock.calls.some((c) => c[0] === "list_task_files")).toBe(
       false,
     );
   });
 
   /**
-   * DRS-FR-39, SET-FR-19 / NAW-FR-06: a draft created from a configured template opens on
+   * DRS-FR-39, SET-FR-19 / NAW-FR-06: a task created from a configured template opens on
    * the template's text, and the tab offers no control that reapplies,
    * refreshes, or reveals it — the copy is starting content and nothing more,
    * taken once at creation by the creation operation itself (DRS-FR-39).
@@ -145,7 +145,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     // like any other prompt and knows nothing about where the bytes came from.
     const base = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) =>
-      cmd === "load_draft_file_contents"
+      cmd === "load_task_file_contents"
         ? { body: template, checksum: "c1" }
         : base(cmd, args),
     );
@@ -168,30 +168,30 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     ).toBe(false);
   });
 
-  it("NAW-FR-05, NAW-FR-07, NAW-FR-08, NAW-FR-27: the rail's toggle shows and hides it, and the state is per draft", async () => {
-    const drafts = new DraftSessionStore();
-    const { view } = renderWorkspace(drafts);
+  it("NAW-FR-05, NAW-FR-07, NAW-FR-08, NAW-FR-27: the rail's toggle shows and hides it, and the state is per task", async () => {
+    const tasks = new TaskSessionStore();
+    const { view } = renderWorkspace(tasks);
 
     const rail = await showRail();
     // "History" is the rail's own static heading; the rows under it come from
-    // `"list draft history"`, which arrives after the rail can be opened.
+    // `"list task history"`, which arrives after the rail can be opened.
     expect(within(rail).getByText("History")).toBeInTheDocument();
     expect(await within(rail).findByText("Live prompt")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Hide History" }));
-    expect(document.querySelector(".draft-rail")).toBeNull();
+    expect(document.querySelector(".task-rail")).toBeNull();
 
     // Shown again, then unmounted and remounted: the state belongs to the
-    // draft, not to this component (NAW-FR-08).
+    // task, not to this component (NAW-FR-08).
     await showRail();
     view.unmount();
     render(
       <NewArtifactWorkspace
-        draftId="d1"
-        drafts={drafts}
+        taskId="d1"
+        tasks={tasks}
         name="artifact-window"
-        onDraftChanged={vi.fn()}
-        draftsRevision={0}
+        onTaskChanged={vi.fn()}
+        tasksRevision={0}
         onGraduationStarted={vi.fn()}
         onOpenRun={vi.fn()}
         onArchived={vi.fn()}
@@ -199,11 +199,11 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
       />,
     );
     await waitFor(() =>
-      expect(document.querySelector(".draft-rail")).not.toBeNull(),
+      expect(document.querySelector(".task-rail")).not.toBeNull(),
     );
   });
 
-  it("NAW-FR-08, NAW-FR-38: the toggle carries the number of versions the draft holds", async () => {
+  it("NAW-FR-08, NAW-FR-38: the toggle carries the number of versions the task holds", async () => {
     stub({ history: threeVersions() });
     renderWorkspace();
     await screen.findByRole("button", { name: "Show History" });
@@ -220,15 +220,15 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
   });
 
   it("NAW-FR-05, NAW-FR-07, NAW-FR-08, NAW-FR-27: the toggle is at the head of the action row, not beside the surface", async () => {
-    // NAW-FR-08: it belongs to the row the draft's own actions are on. Rendered
+    // NAW-FR-08: it belongs to the row the task's own actions are on. Rendered
     // beside the editing surface instead, it reads as a control of the text, and
     // it leaves a gutter behind that a hidden rail is supposed to have given up.
     renderWorkspace();
     const toggle = await screen.findByRole("button", { name: "Show History" });
 
-    const chrome = document.querySelector(".draft-workspace__chrome");
+    const chrome = document.querySelector(".task-workspace__chrome");
     expect(chrome).toContainElement(toggle);
-    // At the head of it: nothing of the draft's own chrome precedes it.
+    // At the head of it: nothing of the task's own chrome precedes it.
     expect(chrome!.firstElementChild).toBe(toggle);
   });
 
@@ -238,7 +238,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     // The Editor's root carries `height: 100%` and states no minimum, so as a
     // flex item in this column its automatic minimum is the whole document's
     // height: it refuses to shrink and the dock beneath it is laid out past the
-    // foot of the column, off the bottom of the window, the moment a draft
+    // foot of the column, off the bottom of the window, the moment a task
     // grows beyond one screen. `min-height: 0` on the surface is what buys the
     // dock its space back. There is no layout here to measure — `auto` instead
     // of `0px` IS the defect, and it is the whole of it.
@@ -247,7 +247,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
       renderWorkspace();
       await screen.findByRole("button", { name: "Edit as Markdown source" });
 
-      const surface = document.querySelector(".draft-editor__surface");
+      const surface = document.querySelector(".task-editor__surface");
       expect(surface).not.toBeNull();
       expect(getComputedStyle(surface!).minHeight).toBe("0px");
       // NAW-FR-27: the strip of field held open for the collapsed control is a
@@ -257,7 +257,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
       // rather than less to occupy. The heights are pinned against the
       // stylesheet in `style-invariants.test.ts`; the hook they hang off is
       // what is asserted here, without which those rules select nothing.
-      const dock = document.querySelector(".draft-editor") as HTMLElement;
+      const dock = document.querySelector(".task-editor") as HTMLElement;
       expect(dock).toHaveAttribute("data-overlay", "off");
       await openActions();
       expect(dock).toHaveAttribute("data-overlay", "on");
@@ -280,10 +280,10 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
       // the tab's own body. Nested in the surface it would scroll away with the
       // text; nested in the column it would move every time the discussion
       // column was shown, hidden, or dragged.
-      expect(surface!.querySelector(".draft-actions__toggle")).toBeNull();
-      expect(dock.querySelector(".draft-actions__toggle")).toBeNull();
-      const body = document.querySelector(".draft-workspace__body")!;
-      expect(body.querySelector(".draft-actions__toggle")).not.toBeNull();
+      expect(surface!.querySelector(".task-actions__toggle")).toBeNull();
+      expect(dock.querySelector(".task-actions__toggle")).toBeNull();
+      const body = document.querySelector(".task-workspace__body")!;
+      expect(body.querySelector(".task-actions__toggle")).not.toBeNull();
     } finally {
       drop();
     }
@@ -292,7 +292,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
   it("ACT-FR-QWNP, ACT-FR-23, NAW-FR-34: Discuss is disabled while the column already stands, and says why", async () => {
     // The conversation is a column of this tab, so with that column shown the
     // action has nothing left to do. Disabled rather than absent (ACT-FR-06),
-    // so what a draft affords stays legible, and the reason is on the control
+    // so what a task affords stays legible, and the reason is on the control
     // rather than left for the author to work out from nothing happening.
     renderWorkspace();
     await screen.findByRole("button", { name: "Edit as Markdown source" });
@@ -305,7 +305,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     );
     // ACT-FR-05: disabled rather than absent, and the entries beside it are
     // untouched — only Discuss has nothing left to do. An entry that vanished
-    // would say the draft no longer affords it at all.
+    // would say the task no longer affords it at all.
     expect(
       screen.getAllByRole("menuitem").map((e) => e.textContent?.trim()),
     ).toEqual(["Discuss", "Implement", "Copy as Source", "Publish to GitHub", "Archive"]);
@@ -317,7 +317,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     // A disabled entry carrying the reason of an enabled one tells the author
     // nothing. Graduate opens a modal over the tab, which makes every operation
     // of the control inert (CMT-FR-33) — and that is a different reason from
-    // the conversation already standing beside the draft.
+    // the conversation already standing beside the task.
     renderWorkspace();
     await screen.findByRole("button", { name: "Edit as Markdown source" });
     await hideDiscussion();
@@ -338,12 +338,12 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     );
   });
 
-  it("GSD-FR-RAFP: the start dialog of a follow-up draft takes the run that the record holds", async () => {
+  it("GSD-FR-RAFP: the start dialog of a follow-up task takes the run that the record holds", async () => {
     stub();
     const base = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation((cmd: string, args?: unknown) =>
-      cmd === "open_draft"
-        ? Promise.resolve({ ...draft(), followsRunId: "r1" })
+      cmd === "open_task"
+        ? Promise.resolve({ ...task(), followsRunId: "r1" })
         : base(cmd, args),
     );
     renderWorkspace();
@@ -361,8 +361,8 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     await hideDiscussion();
     // DDS-FR-XQMF: hidden is out of the layout rather than merely narrow — the
     // document column takes the tab's whole width.
-    expect(screen.getByTestId("draft-discussion-column")).not.toBeVisible();
-    expect(screen.getByTestId("draft-discussion-split")).toHaveAttribute(
+    expect(screen.getByTestId("task-discussion-column")).not.toBeVisible();
+    expect(screen.getByTestId("task-discussion-split")).toHaveAttribute(
       "data-discussion",
       "hidden",
     );
@@ -374,7 +374,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
 
     // DDS-FR-JWNC: the column is back, and the caret is in its composer.
     await waitFor(() =>
-      expect(screen.getByTestId("draft-discussion-column")).toBeVisible(),
+      expect(screen.getByTestId("task-discussion-column")).toBeVisible(),
     );
     await waitFor(() =>
       expect(
@@ -383,7 +383,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     );
     // …and the action row's own control agrees, the two reaching one state
     // rather than each holding its own (DDS-FR-XQMF).
-    expect(screen.getByTestId("draft-discussion-toggle")).toHaveAttribute(
+    expect(screen.getByTestId("task-discussion-toggle")).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -403,17 +403,17 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Discuss" }));
 
     // NAW-FR-15 / DDS-FR-KTVW: the composer stands in the discussion column
-    // rather than opening over the draft. On a draft with nothing said about it
+    // rather than opening over the task. On a task with nothing said about it
     // yet, it is the composer that opens the first discussion.
     const composer = (await screen.findByRole("textbox", {
       name: "Discuss this change",
     })) as HTMLTextAreaElement;
 
-    // ACT-FR-QWNP: no second composer opened over the draft, and the control
+    // ACT-FR-QWNP: no second composer opened over the task, and the control
     // collapsed (NAW-FR-30). The caret is in the column, where the conversation
     // this message joins is already on screen.
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    expect(document.querySelector(".draft-composer")).toBeNull();
+    expect(document.querySelector(".task-composer")).toBeNull();
     expect(
       screen.getAllByRole("textbox", { name: "Discuss this change" }),
     ).toHaveLength(1);
@@ -436,7 +436,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
 
   it("NAW-FR-15, DDS-FR-KTVW, ACT-FR-QWNP: the column's composer keeps what is written in it, and no dismissal takes it away", async () => {
     // The composer is part of the column rather than a transient surface over
-    // the draft, so the things that used to dismiss it — Escape, and a press
+    // the task, so the things that used to dismiss it — Escape, and a press
     // elsewhere in the tab — leave it and everything in it exactly as it is.
     // That is the point of moving it: a half-written message is not something
     // an author should be able to lose by clicking on their own document.
@@ -452,7 +452,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     });
     expect(await screen.findByText("picked.png")).toBeInTheDocument();
 
-    fireEvent.mouseDown(document.querySelector(".draft-editor__surface")!);
+    fireEvent.mouseDown(document.querySelector(".task-editor__surface")!);
     fireEvent.keyDown(window, { key: "Escape" });
 
     expect(
@@ -463,7 +463,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
 
   it("NAW-FR-30, NAW-FR-18, ACT-FR-11, ACT-FR-12, ACT-FR-QWNP, SNV-FR-56: the control opens no composer of its own, and its own surfaces stay mutually exclusive", async () => {
     // ACT-FR-QWNP: on this tab the conversation is already rendered, so Discuss
-    // opens nothing over the draft — it collapses the control and puts the caret
+    // opens nothing over the task — it collapses the control and puts the caret
     // in the column. NAW-FR-30's mutual exclusion still governs the control's
     // own surfaces; there is simply one fewer of them here.
     renderWorkspace();
@@ -473,7 +473,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     await waitFor(() =>
       expect(screen.queryByRole("menu")).not.toBeInTheDocument(),
     );
-    expect(document.querySelector(".draft-composer")).toBeNull();
+    expect(document.querySelector(".task-composer")).toBeNull();
     await waitFor(() =>
       expect(
         screen.getByRole("textbox", { name: "Discuss this change" }),
@@ -488,11 +488,11 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     ).toBeInTheDocument();
 
     expect(
-      invokeMock.mock.calls.some((c) => c[0] === "set_draft_status"),
+      invokeMock.mock.calls.some((c) => c[0] === "set_task_status"),
     ).toBe(false);
   });
 
-  it("NAW-FR-15: the composer's text is not part of any draft file", async () => {
+  it("NAW-FR-15: the composer's text is not part of any task file", async () => {
     renderWorkspace();
     const composer = await screen.findByRole("textbox", {
       name: "Discuss this change",
@@ -536,17 +536,17 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
   });
 
   // NOT conformance with NAW-FR-14, which requires the margin to carry the
-  // draft file's review threads. This pins a deliberate, temporary scope
-  // reduction: the *anchored* threads of a draft file are served by the DRAFT
+  // task file's review threads. This pins a deliberate, temporary scope
+  // reduction: the *anchored* threads of a task file are served by the TASK
   // scope of the thread operations (`CMS-comments-storage.md` CMS-FR-36) and
   // this surface does not distinguish it yet, so the Editor's own rail stays off
-  // rather than reading and writing ARTIFACT-scoped threads against a draft's
+  // rather than reading and writing ARTIFACT-scoped threads against a task's
   // key. NAW-FR-14, NAW-FR-09 and CMT-FR-37, CMS-FR-36, NAW-FR-20, CMS-FR-39 are unimplemented until it does.
   //
-  // The draft's DISCUSSIONS are served (CMT-FR-53), which is a different
+  // The task's DISCUSSIONS are served (CMT-FR-53), which is a different
   // operation over a different log — hence the two assertions below rather than
   // "no comment operation at all".
-  it("NAW-FR-13, NAW-FR-36, NAW-FR-37: the draft writes itself once the typing stops, not mid-word", async () => {
+  it("NAW-FR-13, NAW-FR-36, NAW-FR-37: the task writes itself once the typing stops, not mid-word", async () => {
     vi.useFakeTimers();
     try {
       renderWorkspace();
@@ -620,10 +620,10 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
       await showRail();
       await waitFor(() => expect(versionRows()).toHaveLength(3));
       await userEvent.click(versionRows()[0]);
-      await screen.findByTestId("draft-version-reading");
+      await screen.findByTestId("task-version-reading");
 
       const inStrip = await screen.findByText(/^Sav/);
-      const strip = inStrip.closest(".draft-reading");
+      const strip = inStrip.closest(".task-reading");
       expect(strip).not.toBeNull();
       expect(getComputedStyle(inStrip).position).not.toBe("absolute");
       const readingToggle = within(strip as HTMLElement).getByRole("button", {
@@ -640,32 +640,32 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
 
   it("NAW-FR-13: a failed write keeps the content in front of the author", async () => {
     invokeMock.mockImplementation(async (cmd: string) => {
-      if (cmd === "open_draft") return draft();
-      if (cmd === "list_draft_history") return freshHistory();
-      if (cmd === "load_draft_file_contents")
+      if (cmd === "open_task") return task();
+      if (cmd === "list_task_history") return freshHistory();
+      if (cmd === "load_task_file_contents")
         return { body: "body text", checksum: "c1" };
-      if (cmd === "save_draft_file_contents") throw "disk full";
+      if (cmd === "save_task_file_contents") throw "disk full";
       return undefined;
     });
-    const { drafts } = renderWorkspace();
+    const { tasks } = renderWorkspace();
     await screen.findByRole("button", { name: "Edit as Markdown source" });
     await editSource("still here");
 
     await screen.findByText(/Could not write this change's prompt/);
-    expect(drafts.isDirty("d1")).toBe(true);
-    expect(drafts.docs.get(drafts.key("d1", PROMPT))?.buffer).toBe("still here");
+    expect(tasks.isDirty("d1")).toBe(true);
+    expect(tasks.docs.get(tasks.key("d1", PROMPT))?.buffer).toBe("still here");
   });
 
   it("NAW-FR-12 / NAW-FR-23: an unmount mid-edit leaves the buffer for the shell", async () => {
-    const { drafts, view } = renderWorkspace();
+    const { tasks, view } = renderWorkspace();
     await screen.findByRole("button", { name: "Edit as Markdown source" });
     await editSource("half a sentence");
 
     view.unmount();
 
     // The shell can still write it, because the state never lived in the tab.
-    expect(drafts.isDirty("d1")).toBe(true);
-    await drafts.flush("d1");
+    expect(tasks.isDirty("d1")).toBe(true);
+    await tasks.flush("d1");
     const writes = savedBodies();
     expect(writes[writes.length - 1]).toEqual({
       path: PROMPT,
@@ -673,7 +673,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     });
   });
 
-  // --- the empty draft (NAW-FR-10) -----------------------------------------
+  // --- the empty task (NAW-FR-10) -----------------------------------------
 
   it("NAW-FR-05, NAW-FR-17, NAW-FR-18, NAW-FR-27, NAW-FR-28, NAW-FR-34: the chrome carries no lifecycle control, and the three actions are behind one", async () => {
     renderWorkspace();
@@ -682,7 +682,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     // NAW-FR-05: no status control, no Graduate button, no readiness
     // declaration anywhere in the tab's chrome.
     const chrome = document.querySelector(
-      ".draft-workspace__chrome",
+      ".task-workspace__chrome",
     ) as HTMLElement;
     // Matched loosely: a button reading " Graduate " or carrying an icon is
     // the same lifecycle control this requirement takes out of the chrome.
@@ -731,20 +731,20 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     // NAW-FR-27: a pointer-down anywhere else in the tab collapses it, and the
     // press still reaches what it landed on.
     await openActions();
-    fireEvent.mouseDown(document.querySelector(".draft-editor__surface")!);
+    fireEvent.mouseDown(document.querySelector(".task-editor__surface")!);
     await waitFor(() =>
       expect(screen.queryByRole("menu")).not.toBeInTheDocument(),
     );
 
     // Nothing any of that did reached the backend.
     expect(
-      invokeMock.mock.calls.some((c) => c[0] === "set_draft_status"),
+      invokeMock.mock.calls.some((c) => c[0] === "set_task_status"),
     ).toBe(false);
   });
 
   it("NAW-FR-16, NAW-FR-28, NAW-FR-36: Archive writes the pending file, sets `archived`, and closes the tab", async () => {
     stub();
-    const { onArchived, onDraftChanged } = renderWorkspace();
+    const { onArchived, onTaskChanged } = renderWorkspace();
     // The action control renders before the file has loaded, so waiting on it
     // would leave the edit below racing the Editor's own mount.
     await screen.findByRole("button", { name: "Edit as Markdown source" });
@@ -766,27 +766,27 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     // marker (NAW-FR-37) — so the ordering asserted is of the two that matter.
     const order = invokeMock.mock.calls
       .map((c) => c[0])
-      .filter((c) => c === "save_draft_file_contents" || c === "set_draft_status");
+      .filter((c) => c === "save_task_file_contents" || c === "set_task_status");
     expect(order.slice(0, 2)).toEqual([
-      "save_draft_file_contents",
-      "set_draft_status",
+      "save_task_file_contents",
+      "set_task_status",
     ]);
     expect(savedBodies()[0].body).toBe("half a paragraph");
     expect(
-      invokeMock.mock.calls.find((c) => c[0] === "set_draft_status")?.[1],
+      invokeMock.mock.calls.find((c) => c[0] === "set_task_status")?.[1],
     ).toEqual({ id: "d1", status: "archived" });
     // NAW-FR-16 / NAW-FR-23: archiving removes nothing.
-    expect(order).not.toContain("delete_draft");
-    expect(order).not.toContain("delete_draft_path");
-    expect(onDraftChanged).toHaveBeenCalled();
+    expect(order).not.toContain("delete_task");
+    expect(order).not.toContain("delete_task_path");
+    expect(onTaskChanged).toHaveBeenCalled();
   });
 
-  it("NAW-FR-16, NAW-FR-17, NAW-FR-28: an archived draft opens marked, restores in place, and still graduates", async () => {
+  it("NAW-FR-16, NAW-FR-17, NAW-FR-28: an archived task opens marked, restores in place, and still graduates", async () => {
     stub({ status: "archived" });
     const { onArchived } = renderWorkspace();
 
     // NAW-FR-16: marked beside the label, and the surface behaves as it does
-    // for an active draft.
+    // for an active task.
     expect(await screen.findByText("Archived")).toBeInTheDocument();
     expect(await screen.findByLabelText("artifact body")).toBeInTheDocument();
 
@@ -806,7 +806,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
       expect(screen.queryByText("Archived")).not.toBeInTheDocument(),
     );
     expect(
-      invokeMock.mock.calls.find((c) => c[0] === "set_draft_status")?.[1],
+      invokeMock.mock.calls.find((c) => c[0] === "set_task_status")?.[1],
     ).toEqual({ id: "d1", status: "active" });
     expect(onArchived).not.toHaveBeenCalled();
   });
@@ -817,7 +817,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
 
 
 
-  it("NAW-FR-44, NAW-FR-13, NAW-FR-28: a graduated draft is read-only while that status stands", async () => {
+  it("NAW-FR-44, NAW-FR-13, NAW-FR-28: a graduated task is read-only while that status stands", async () => {
     // NAW-FR-44 / DRS-FR-20: not archiving and not deletion — the prompt is
     // still here and still readable, and it stays read-only for as long as a
     // run stands for the specification it published (DRS-FR-KQTW).
@@ -842,36 +842,36 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
 
 
 
-  it("NAW-FR-FEOG: the chrome row holds the proof button, enabled while a run locks the draft", async () => {
+  it("NAW-FR-FEOG: the chrome row holds the proof button, enabled while a run locks the task", async () => {
     stub({ graduation: null });
     const route = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "get_draft_graduation") return Promise.resolve({ id: "run-9", state: "working", commits: [] });
-      if (cmd === "get_draft_proof_status") return Promise.resolve({ state: "saved", draftId: "d1", runId: "run-8" });
+      if (cmd === "get_task_graduation") return Promise.resolve({ id: "run-9", state: "working", commits: [] });
+      if (cmd === "get_task_proof_status") return Promise.resolve({ state: "saved", taskId: "d1", runId: "run-8" });
       return route(cmd, args);
     });
     renderWorkspace();
-    // The tag says that the run holds the draft.
-    await screen.findByTestId("draft-graduation-state");
+    // The tag says that the run holds the task.
+    await screen.findByTestId("task-graduation-state");
     const proof = await screen.findByRole("button", { name: "Proof of delivery" });
-    expect(screen.getByTestId("draft-workspace-chrome")).toContainElement(proof);
+    expect(screen.getByTestId("task-workspace-chrome")).toContainElement(proof);
     expect(proof).not.toHaveAttribute("aria-disabled");
   });
 
-  it("NAW-FR-BJQX: a draft with no run at all carries no run-state tag", async () => {
+  it("NAW-FR-BJQX: a task with no run at all carries no run-state tag", async () => {
     stub({ graduation: null });
     renderWorkspace();
 
     await screen.findByRole("button", { name: /artifact-window/ });
-    // The tag is the one route this tab offers into a run, so a draft no run
+    // The tag is the one route this tab offers into a run, so a task no run
     // holds offers none. There is no second affordance beside it: one run does
     // the whole of the work, and the tag is how it is reached.
-    expect(screen.queryByTestId("draft-handoff-open")).toBeNull();
-    expect(screen.queryByTestId("draft-run-state")).toBeNull();
+    expect(screen.queryByTestId("task-handoff-open")).toBeNull();
+    expect(screen.queryByTestId("task-run-state")).toBeNull();
   });
 
 
-  it("NAW-FR-04, NAW-FR-25, NAW-FR-26, DRP-FR-11: renaming the draft reports the new name to the strip", async () => {
+  it("NAW-FR-04, NAW-FR-25, NAW-FR-26, DRP-FR-11: renaming the task reports the new name to the strip", async () => {
     const { onNameChanged } = renderWorkspace();
 
     await userEvent.click(
@@ -885,7 +885,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     await userEvent.type(field, "agent personas{Enter}");
 
     await waitFor(() => expect(onNameChanged).toHaveBeenCalledWith(RENAMED));
-    const call = invokeMock.mock.calls.find((c) => c[0] === "rename_draft");
+    const call = invokeMock.mock.calls.find((c) => c[0] === "rename_task");
     expect((call![1] as { name: string }).name).toBe("agent personas");
   });
 
@@ -901,7 +901,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     await userEvent.clear(field);
     await userEvent.type(field, "   {Enter}");
 
-    expect(invokeMock.mock.calls.some((c) => c[0] === "rename_draft")).toBe(false);
+    expect(invokeMock.mock.calls.some((c) => c[0] === "rename_task")).toBe(false);
     expect(onNameChanged).not.toHaveBeenCalled();
     // The field closes and the chrome reads the name it had.
     expect(screen.queryByLabelText("Change name")).not.toBeInTheDocument();
@@ -910,45 +910,45 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     // And a commit of the unchanged name is likewise not a rename.
     await userEvent.click(screen.getByRole("button", { name: /artifact-window/ }));
     await userEvent.type(screen.getByLabelText("Change name"), "{Enter}");
-    expect(invokeMock.mock.calls.some((c) => c[0] === "rename_draft")).toBe(false);
+    expect(invokeMock.mock.calls.some((c) => c[0] === "rename_task")).toBe(false);
   });
 
   it("NAW-FR-25: a rename made elsewhere moves this tab's prompt and its writes", async () => {
-    // The Drafts panel renames the draft — and with it the prompt. A tab told
+    // The Tasks panel renames the task — and with it the prompt. A tab told
     // only about the name would go on writing the author's typing to the old
-    // path, which recreates the file the rename moved away and leaves the draft
+    // path, which recreates the file the rename moved away and leaves the task
     // holding two (DRS-FR-11's own refusal).
     let promptPath = "Untitled.md";
     let name = "Untitled";
     invokeMock.mockImplementation(async (cmd: string) => {
       switch (cmd) {
-        case "open_draft":
-          return { ...draft(), name, promptPath };
-        case "list_draft_history":
+        case "open_task":
+          return { ...task(), name, promptPath };
+        case "list_task_history":
           return freshHistory();
-        case "load_draft_file_contents":
+        case "load_task_file_contents":
           return { body: "body text", checksum: "c1" };
-        case "save_draft_file_contents":
+        case "save_task_file_contents":
           return { checksum: "c2" };
         default:
           return undefined;
       }
     });
-    const { drafts, renameFromElsewhere } = renderNamed("Untitled");
+    const { tasks, renameFromElsewhere } = renderNamed("Untitled");
 
-    await waitFor(() => expect(drafts.get("d1")?.selected).toBe("Untitled.md"));
+    await waitFor(() => expect(tasks.get("d1")?.selected).toBe("Untitled.md"));
     await editSource("words typed before the rename");
 
     // The panel's rename has landed on disk; the shell reports the new name and
-    // bumps the revision, exactly as `drafts-changed` does.
+    // bumps the revision, exactly as `tasks-changed` does.
     promptPath = "overview.md";
     name = "overview";
     renameFromElsewhere("overview");
 
     // The selection and the unsaved buffer followed the file rather than being
     // stranded on a path that no longer exists.
-    await waitFor(() => expect(drafts.get("d1")?.selected).toBe("overview.md"));
-    expect(drafts.docs.get(drafts.key("d1", "overview.md"))?.buffer).toBe(
+    await waitFor(() => expect(tasks.get("d1")?.selected).toBe("overview.md"));
+    expect(tasks.docs.get(tasks.key("d1", "overview.md"))?.buffer).toBe(
       "words typed before the rename",
     );
 
@@ -958,7 +958,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_DELAY_MS + 50));
     await waitFor(() =>
       expect(
-        invokeMock.mock.calls.filter((c) => c[0] === "save_draft_file_contents"),
+        invokeMock.mock.calls.filter((c) => c[0] === "save_task_file_contents"),
       ).not.toHaveLength(0),
     );
     expect(savedBodies().map((s) => s.path)).not.toContain("Untitled.md");

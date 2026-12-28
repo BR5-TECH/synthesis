@@ -7,7 +7,7 @@
 use tauri::{AppHandle, Runtime};
 
 use crate::factory::error::{ERR_COST_GATE, ERR_PAUSED, ERR_UNKNOWN_ITEM};
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::FactoryError;
 use crate::graduation::GraduationRunState;
 use crate::logging::LogBuffer;
@@ -16,7 +16,7 @@ use super::effects::FactoryEffects;
 use super::model::{HeldBy, Hold, ItemStatus, Refused, StartResult};
 use super::oplog::Op;
 use super::snapshot::Snapshot;
-use super::status::{change_request_of, latest_run};
+use super::status::{latest_run, task_text_of};
 use super::store::{start_lock_for, update, StateFile};
 
 /// FOR-FR-BIPY: the task branch of the record of an item, where it still exists.
@@ -38,21 +38,18 @@ pub fn start_one<R: Runtime>(
     snapshot: &Snapshot,
     item_id: &str,
 ) -> Result<String, FactoryError> {
-    // FOR-FR-AIUJ: an ad-hoc item starts as a task does. Its change request is
-    // its draft, and its `openspec_change` is the change name of the run.
+    // FOR-FR-AIUJ: an ad-hoc item starts as a task does. Its task is
+    // its task, and its `openspec_change` is the change name of the run.
     let adhoc = snapshot.store.adhoc_item(item_id);
-    let change_request = match adhoc {
-        Some(a) => Some(ChangeRequestRef::Draft { draft_id: a.draft_id.clone() }),
+    let task_text = match adhoc {
+        Some(a) => Some(TaskText::Task { task_id: a.task_id.clone() }),
         None => {
             let item = snapshot.plan.item(item_id).ok_or_else(FactoryError::unknown_item)?;
-            change_request_of(item, snapshot.plan.state(item_id), &snapshot.store)
+            task_text_of(item, snapshot.plan.state(item_id), &snapshot.store)
         }
     }
     .ok_or_else(|| {
-        FactoryError::new(
-            crate::factory::error::ERR_NO_CHANGE_REQUEST,
-            "The item has no change request.",
-        )
+        FactoryError::new(crate::factory::error::ERR_NO_TASK_TEXT, "The item has no task.")
     })?;
     let adhoc_change = adhoc.and_then(|a| a.openspec_change.as_deref());
     let current = super::store::load(&snapshot.home)?;
@@ -72,13 +69,11 @@ pub fn start_one<R: Runtime>(
             branch.stream_id
         }
     };
-    let run_id = match &change_request {
-        ChangeRequestRef::Draft { draft_id } => {
-            effects.start_draft_run(app, draft_id, &stream_id, adhoc_change)?
+    let run_id = match &task_text {
+        TaskText::Task { task_id } => {
+            effects.start_task_run(app, task_id, &stream_id, adhoc_change)?
         }
-        ChangeRequestRef::Openspec { change } => {
-            effects.start_change_run(app, &stream_id, change)?
-        }
+        TaskText::Openspec { change } => effects.start_change_run(app, &stream_id, change)?,
     };
     record_run(snapshot, item_id, &run_id)?;
     Ok(run_id)
@@ -275,7 +270,7 @@ pub fn restart_item_impl<R: Runtime>(
             .map(|(id, run)| (id, run.sent_back.then(|| run.stream_id.clone())));
         if let Some((run_id, sent_back_on)) = &old {
             effects.discard_run(app, run_id)?;
-            // FOR-FR-NZEI: the same correction again, and not the change request.
+            // FOR-FR-NZEI: the same correction again, and not the task.
             if let Some(stream_id) = sent_back_on {
                 let fresh = effects.restart_sent_back_run(app, run_id, stream_id)?;
                 record_run(&snapshot, item_id, &fresh)?;

@@ -37,7 +37,7 @@ export function downgradeKey(requested: string, served: string): string {
 }
 
 /**
- * NTF-FR-CXWO: the place of the work — the draft, the artifact file, the
+ * NTF-FR-CXWO: the place of the work — the task, the artifact file, the
  * Notes panel, or the run. Null where the event names none.
  */
 export function downgradeTarget(payload: ModelDowngrade): NotificationTarget | null {
@@ -47,7 +47,7 @@ export function downgradeTarget(payload: ModelDowngrade): NotificationTarget | n
   const target = payload.origin?.target;
   switch (target?.kind) {
     case "draft":
-      return { kind: "draft", draftId: target.draftId };
+      return { kind: "task", taskId: target.draftId };
     // AGC-FR-07: the artifact id is its project-relative path.
     case "artifact":
       return { kind: "file", path: target.artifactId };

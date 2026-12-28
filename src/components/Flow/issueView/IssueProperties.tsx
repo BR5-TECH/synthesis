@@ -19,7 +19,7 @@ import { BoardStatus } from "../boardItems";
 import { boardStatusWord, BoardStatusNamesContext } from "../boardStatus";
 import { optionLabel, referenceLabel } from "../geometry";
 import { kindLabel } from "../kindGlyphs";
-import { DraftSection, FootprintSection, ISSUE_LOOK } from "../panelSections";
+import { TaskSection, FootprintSection, ISSUE_LOOK } from "../panelSections";
 import { usePlanProperties } from "../properties/context";
 import type { PropertyOption } from "../properties/PropertyPicker";
 import { PropertyRow } from "../properties/PropertyRow";
@@ -128,7 +128,7 @@ export function IssueProperties(props: IssueViewProps) {
         )}
         {leaf && (
           <>
-            <DraftSection
+            <TaskSection
               doc={doc}
               item={item}
               state={facts.state}

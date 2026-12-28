@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   removeOldSynthesisCopies,
   retrySynthesisSync,
-  shareDrafts,
+  shareTasks,
   startSynthesisMigration,
 } from "../api";
 import { useSynthesisStatus } from "../hooks/useSynthesisStatus";
@@ -12,7 +12,7 @@ import {
   SYNTHESIS_CONFLICT_ACTION,
   SYNTHESIS_WAITING_ACTION,
   synthesisAttemptTime,
-  synthesisHeldDraftsWords,
+  synthesisHeldTasksWords,
   synthesisMigrationWords,
   synthesisOldCopiesWords,
   synthesisReasonWords,
@@ -119,7 +119,7 @@ export function SynthesisStatusControl({
   const { migration, sync } = status;
   const blocked = migration.state === "blocked" && migration.blocker !== undefined;
   const oldCopies = migration.oldCopies;
-  const held = sync.heldDrafts ?? 0;
+  const held = sync.heldTasks ?? 0;
   const attempt = synthesisAttemptTime(sync.lastAttemptAt);
   const canRetry =
     sync.state === "failed" ||
@@ -209,7 +209,7 @@ export function SynthesisStatusControl({
                 className="btn btn--sm"
                 disabled={sync.state === "pushing" || busy === "sync"}
                 onClick={() =>
-                  void run("sync", retrySynthesisSync, "The push of drafts could not start")
+                  void run("sync", retrySynthesisSync, "The push of tasks could not start")
                 }
               >
                 Retry now
@@ -223,7 +223,7 @@ export function SynthesisStatusControl({
           {held > 0 && (
             <>
               <p className="t-ui-sm synthesis-status__line">
-                {synthesisHeldDraftsWords(held)}
+                {synthesisHeldTasksWords(held)}
               </p>
               <div className="synthesis-status__actions">
                 <button
@@ -231,10 +231,10 @@ export function SynthesisStatusControl({
                   className="btn btn--sm"
                   disabled={busy === "share"}
                   onClick={() =>
-                    void run("share", shareDrafts, "The drafts could not be shared")
+                    void run("share", shareTasks, "The tasks could not be shared")
                   }
                 >
-                  Share drafts
+                  Share tasks
                 </button>
               </div>
             </>

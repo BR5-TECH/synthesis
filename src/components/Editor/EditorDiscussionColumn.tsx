@@ -1,7 +1,7 @@
 /**
  * CMT-FR-01 / DDS-FR-KTVW: the Editor tab's discussion column — the splitter and
  * the column beside the document, rendered by the same components as the New
- * Artifact tab's, so a file's discussion looks and behaves as a draft's does.
+ * Artifact tab's, so a file's discussion looks and behaves as a task's does.
  *
  * Split out of `EditorView.tsx` to keep that file within the size rule. It
  * holds no state: the column's split is the shared column store's, and the
@@ -15,13 +15,13 @@ import {
   Splitter,
   discussionsLoadFailures,
   type ColumnLoadFailure,
-} from "../DraftDiscussion";
+} from "../TaskDiscussion";
 import { COMPOSER_KEY } from "../../hooks/useDiscussions";
 import { DRAFT_KEY } from "../../hooks/useComments";
 import { requestPendingFocus } from "../../state/discussionFocus";
 import { logDebug } from "../../logging";
 import type { Discussion, FragmentTarget } from "../../types";
-import type { HunkOpening } from "../DraftDiscussion/OpenDiscussion";
+import type { HunkOpening } from "../TaskDiscussion/OpenDiscussion";
 import type { CommentSelection } from "./selection";
 import type { useEditorDiscussions } from "./useEditorDiscussions";
 import { addressed, useHldSubject } from "./hld/HldLayout";
@@ -40,8 +40,8 @@ export function EditorDiscussionColumn({
   identityBlock,
   onChooseToken,
   blocked,
-  draft,
-  setDraft,
+  task,
+  setTask,
   focusedThread,
   setFocusedThread,
   onFocusFragment,
@@ -66,8 +66,8 @@ export function EditorDiscussionColumn({
   onChooseToken: () => void;
   blocked: boolean;
   /** CMT-FR-05: the passage a Comment affordance opened the composer for. */
-  draft: CommentSelection | null;
-  setDraft: (draft: CommentSelection | null) => void;
+  task: CommentSelection | null;
+  setTask: (task: CommentSelection | null) => void;
   focusedThread: string | null;
   setFocusedThread: (id: string | null) => void;
   /** CMT-FR-28: a discussion's fragment quote was activated. */
@@ -97,9 +97,9 @@ export function EditorDiscussionColumn({
   // the view of the file.
   const asked = useRef(focusSignal);
   useEffect(() => {
-    if (draft || hunkOpening || focusedThread || asked.current !== focusSignal) setEditorView(artifactId, "document");
+    if (task || hunkOpening || focusedThread || asked.current !== focusSignal) setEditorView(artifactId, "document");
     asked.current = focusSignal;
-  }, [draft, hunkOpening, focusedThread, focusSignal, artifactId]);
+  }, [task, hunkOpening, focusedThread, focusSignal, artifactId]);
 
   /**
    * DDS-FR-QMBC / CMT-FR-05: the passage the opening composer carries. Derived
@@ -108,16 +108,16 @@ export function EditorDiscussionColumn({
    */
   const openingFragment = useMemo<FragmentTarget | null>(
     () =>
-      draft
+      task
         ? {
             owner: { kind: "artifact", artifactId },
             path: artifactId,
-            start: draft.start,
-            end: draft.end,
-            quote: draft.quote,
+            start: task.start,
+            end: task.end,
+            quote: task.quote,
           }
         : null,
-    [draft, artifactId],
+    [task, artifactId],
   );
 
   /**
@@ -129,11 +129,11 @@ export function EditorDiscussionColumn({
   const errors = useMemo(
     () => ({
       ...group.railErrors,
-      [COMPOSER_KEY]: draft
+      [COMPOSER_KEY]: task
         ? comments.errors[DRAFT_KEY]
         : control.discussions.errors[COMPOSER_KEY],
     }),
-    [group.railErrors, draft, comments.errors, control.discussions.errors],
+    [group.railErrors, task, comments.errors, control.discussions.errors],
   );
 
   /**
@@ -221,9 +221,9 @@ export function EditorDiscussionColumn({
           // of the new discussion in the column.
           logDebug(["frontend"], "the discussion column opened a discussion", {
             discussionId: created.id,
-            fragment: draft !== null,
+            fragment: task !== null,
           });
-          setDraft(null);
+          setTask(null);
           requestPendingFocus(created.id, "composer");
           setFocusedThread(created.id);
           onHunkDiscussionOpened?.(created);
@@ -231,7 +231,7 @@ export function EditorDiscussionColumn({
         openingHunk={hunkOpening}
         onCancelHunk={onCancelHunk}
         openingFragment={openingFragment}
-        onCancelFragment={() => setDraft(null)}
+        onCancelFragment={() => setTask(null)}
         availabilityOf={group.availabilityOf}
         onFocusFragment={(_fragment, discussion) => onFocusFragment(discussion.id)}
         ownerLabel={artifactName ?? artifactId}

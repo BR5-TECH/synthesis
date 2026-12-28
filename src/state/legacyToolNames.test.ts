@@ -13,11 +13,19 @@ const KINDS: DiscussionTarget["kind"][] = ["draft", "artifact", "note", "change"
 const OTHER_KINDS = KINDS.filter((kind) => kind !== "change");
 
 const EVERY_KIND_ROWS: Array<[string, string]> = [
-  ["search_drafts", "search_changes"],
-  ["read_draft", "read_change"],
-  ["propose_draft_changes", "propose_change_edits"],
-  ["decide_draft_changes", "decide_change_edits"],
-  ["propose_new_draft", "propose_new_change"],
+  ["search_drafts", "search_tasks"],
+  ["read_draft", "read_task"],
+  ["propose_draft_changes", "propose_task_edits"],
+  ["decide_draft_changes", "decide_task_edits"],
+  ["propose_new_draft", "propose_new_task"],
+  ["search_changes", "search_tasks"],
+  ["read_change", "read_task"],
+];
+
+const NOT_OPENSPEC_ROWS: Array<[string, string]> = [
+  ["propose_change_edits", "propose_task_edits"],
+  ["decide_change_edits", "decide_task_edits"],
+  ["propose_new_change", "propose_new_task"],
 ];
 
 const OPENSPEC_ROWS: Array<[string, string]> = [
@@ -28,7 +36,7 @@ const OPENSPEC_ROWS: Array<[string, string]> = [
 ];
 
 describe("PVC-FR-LGYT, PVC-FR-PXOE: the current name of a saved call", () => {
-  it("PVC-FR-LGYT: each of the five draft-tool rows maps on every target kind", () => {
+  it("PVC-FR-LGYT: each row of a task tool alone maps on every target kind", () => {
     for (const [legacy, current] of EVERY_KIND_ROWS) {
       for (const kind of [...KINDS, undefined]) {
         expect(currentToolName(legacy, kind)).toBe(current);
@@ -36,31 +44,28 @@ describe("PVC-FR-LGYT, PVC-FR-PXOE: the current name of a saved call", () => {
     }
   });
 
-  it("PVC-FR-PXOE: the four OpenSpec rows map only on the target kind change", () => {
+  it("PVC-FR-PXOE: the target kind tells an OpenSpec tool from a task tool of the same old name", () => {
     for (const [legacy, current] of OPENSPEC_ROWS) {
       expect(currentToolName(legacy, "change")).toBe(current);
-      for (const kind of [...OTHER_KINDS, undefined]) {
-        expect(currentToolName(legacy, kind)).toBe(legacy);
-      }
+      expect(currentToolName(legacy, undefined)).toBe(legacy);
+    }
+    for (const [legacy, current] of NOT_OPENSPEC_ROWS) {
+      for (const kind of OTHER_KINDS) expect(currentToolName(legacy, kind)).toBe(current);
+    }
+    for (const kind of OTHER_KINDS) {
+      expect(currentToolName("request_change_action", kind)).toBe("request_change_action");
     }
   });
 
-  it("PVC-FR-PXOE: a draft-tool row maps once, not again through an OpenSpec row", () => {
-    // propose_draft_changes becomes propose_change_edits, which on the
-    // target kind change is an OpenSpec legacy name. It does not map twice.
-    expect(currentToolName("propose_draft_changes", "change")).toBe("propose_change_edits");
-    expect(currentToolName("propose_new_draft", "change")).toBe("propose_new_change");
-  });
-
   it("PVC-FR-PXOE: any other name keeps its name on every target kind", () => {
-    for (const tool of ["read_file", "search_changes", "propose_openspec_change_edits", "mcp__x__y", ""]) {
+    for (const tool of ["read_file", "search_tasks", "propose_openspec_change_edits", "mcp__x__y", ""]) {
       for (const kind of [...KINDS, undefined]) {
         expect(currentToolName(tool, kind)).toBe(tool);
       }
     }
   });
 
-  it("PVC-FR-JBPC: a mapped draft-tool name reads a named status", () => {
+  it("PVC-FR-JBPC: a mapped task-tool name reads a named status", () => {
     for (const [legacy, current] of EVERY_KIND_ROWS) {
       if (TOOL_ACTIVITY_STATUS[current] === undefined) continue;
       expect(toolActivityStatus(currentToolName(legacy, "draft"))).toBe(toolActivityStatus(legacy));

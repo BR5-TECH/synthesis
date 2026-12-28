@@ -16,52 +16,52 @@ fn each_origin_kind_is_offered_the_nine_and_at_most_one_proposal_tool() {
     // CVL-FR-30 / CVL-FR-08. Two agents across the four origin kinds: the set is
     // decided by the origin kind and by nothing else, and each tool's definition
     // is byte-identical everywhere it appears.
-    let mut draft_seen: Vec<Vec<rig::completion::ToolDefinition>> = Vec::new();
+    let mut task_seen: Vec<Vec<rig::completion::ToolDefinition>> = Vec::new();
     for nickname in ["arch", "sec"] {
         let h = Harness::new(vec![Ok("Answered.".into()), Ok("Answered.".into())]);
         h.mount();
         h.create_agent(nickname, "");
 
-        // A draft comment and a draft discussion, so both draft origin kinds.
-        let (draft_id, discussion) = seed_discussion(&h, &[&format!("@{nickname} thoughts?")]);
+        // A task comment and a task discussion, so both task origin kinds.
+        let (task_id, discussion) = seed_discussion(&h, &[&format!("@{nickname} thoughts?")]);
         let turn = h
             .dispatch(nickname, ConversationOrigin::of(&discussion), &discussion.comments[0].id)
             .expect("dispatch");
         wait_for_terminal(&h, &turn.id);
 
-        let anchored = seed_draft_thread(&h, &draft_id, "artifact-window.md");
+        let anchored = seed_task_thread(&h, &task_id, "artifact-window.md");
         let turn = h
             .dispatch(nickname, ConversationOrigin::of(&anchored), &anchored.comments[0].id)
             .expect("dispatch");
         wait_for_terminal(&h, &turn.id);
 
         for (request, _) in h.seam.requests() {
-            draft_seen.push(request.tools.clone());
+            task_seen.push(request.tools.clone());
         }
     }
 
-    assert_eq!(draft_seen.len(), 4, "two agents x two draft origin kinds");
-    // CVL-FR-08: the two draft origin kinds no longer get the same set. A
+    assert_eq!(task_seen.len(), 4, "two agents x two task origin kinds");
+    // CVL-FR-08: the two task origin kinds no longer get the same set. A
     // discussion is attached `ask_discussion_questions` and an anchored comment
     // is not, a passage under review being one remark rather than a set of open
     // points (ADQ-FR-LFDX). The dispatch order above is discussion then comment,
     // per agent.
-    let discussion_expected = expected_tools(true, Some(DRAFT_ONLY_TOOL));
-    let comment_expected = expected_tools(false, Some(DRAFT_ONLY_TOOL));
-    for (index, definitions) in draft_seen.iter().enumerate() {
+    let discussion_expected = expected_tools(true, Some(TASK_ONLY_TOOL));
+    let comment_expected = expected_tools(false, Some(TASK_ONLY_TOOL));
+    for (index, definitions) in task_seen.iter().enumerate() {
         let names: Vec<&str> = definitions.iter().map(|tool| tool.name.as_str()).collect();
         let (expected, what) = if index % 2 == 0 {
-            (&discussion_expected, "a draft discussion")
+            (&discussion_expected, "a task discussion")
         } else {
-            (&comment_expected, "a draft comment")
+            (&comment_expected, "a task comment")
         };
         assert_eq!(&names, expected, "{what} is offered the wrong set");
     }
     // And within one origin kind the set does not vary by agent.
-    assert_eq!(draft_seen[0], draft_seen[2], "a draft discussion varies by agent");
-    assert_eq!(draft_seen[1], draft_seen[3], "a draft comment varies by agent");
+    assert_eq!(task_seen[0], task_seen[2], "a task discussion varies by agent");
+    assert_eq!(task_seen[1], task_seen[3], "a task comment varies by agent");
 
-    every_artifact_turn_is_offered_the_nine_and_the_prompt_proposal_tool(&draft_seen[0]);
+    every_artifact_turn_is_offered_the_nine_and_the_prompt_proposal_tool(&task_seen[0]);
 }
 
 /// CVL-FR-08: the names one origin kind is offered, in the order
@@ -74,7 +74,7 @@ fn expected_tools(is_discussion: bool, proposal: Option<&'static str>) -> Vec<&'
         names.push(DISCUSSION_ONLY_TOOL);
     }
     names.extend(proposal);
-    // CVL-FR-08 / PDM-FR-ZXQE: a draft turn and an artifact turn are also
+    // CVL-FR-08 / PDM-FR-ZXQE: a task turn and an artifact turn are also
     // offered the diagram tool, after the proposal tool of their store.
     if proposal.is_some() {
         names.push(crate::tools::propose_diagram_changes::NAME);
@@ -82,22 +82,22 @@ fn expected_tools(is_discussion: bool, proposal: Option<&'static str>) -> Vec<&'
     // CVL-FR-08 / DDC-FR-UOLP / DPC-FR-RFEF: the decision tool of the same
     // store follows the proposal tool, and the other one is never offered.
     names.extend(proposal.map(|tool| {
-        if tool == DRAFT_ONLY_TOOL {
-            crate::tools::decide_draft_changes::NAME
+        if tool == TASK_ONLY_TOOL {
+            crate::tools::decide_task_changes::NAME
         } else {
             crate::tools::decide_prompt_changes::NAME
         }
     }));
     // CVL-FR-HDQY / PND-FR-YFES: every turn is offered the two HLD read tools
-    // and the new-draft tool, after the tools of its store.
+    // and the new-task tool, after the tools of its store.
     names.extend(PLAN_WORK_TAIL);
     names
 }
 
-/// The artifact half of CVL-FR-30, CVL-FR-08, taking the draft turn's definitions so the
+/// The artifact half of CVL-FR-30, CVL-FR-08, taking the task turn's definitions so the
 /// nine shared by both can be compared byte-for-byte across the two sets.
 fn every_artifact_turn_is_offered_the_nine_and_the_prompt_proposal_tool(
-    from_a_draft_turn: &[rig::completion::ToolDefinition],
+    from_a_task_turn: &[rig::completion::ToolDefinition],
 ) {
     let mut seen: Vec<Vec<rig::completion::ToolDefinition>> = Vec::new();
 
@@ -149,15 +149,15 @@ fn every_artifact_turn_is_offered_the_nine_and_the_prompt_proposal_tool(
         assert_eq!(&names, expected, "{what} is offered the wrong set");
         // CVL-FR-30, CVL-FR-08: no turn of any kind carries both proposal tools.
         assert!(
-            !names.contains(&DRAFT_ONLY_TOOL),
+            !names.contains(&TASK_ONLY_TOOL),
             "the two proposal tools are never attached together: {names:?}",
         );
         // CVL-FR-08: a tool's definition is the same wherever it appears, so the
         // nine an artifact turn gets are byte-identical to the nine inside the
-        // ten a draft turn gets.
+        // ten a task turn gets.
         assert_eq!(
             &definitions[..EXPECTED_TOOLS.len()],
-            &from_a_draft_turn[..EXPECTED_TOOLS.len()],
+            &from_a_task_turn[..EXPECTED_TOOLS.len()],
             "the shared nine are byte-identical across origin kinds",
         );
         for tool in definitions {
@@ -171,14 +171,14 @@ fn every_artifact_turn_is_offered_the_nine_and_the_prompt_proposal_tool(
     // CVL-FR-08: an agent's own definition carries nothing that names a tool,
     // which is what makes the set fixed rather than merely uniform today.
     const AGENTS_SOURCE: &str = include_str!("../../agents.rs");
-    let draft = AGENTS_SOURCE
+    let task = AGENTS_SOURCE
         .split_once("pub struct AgentDraft")
-        .expect("the stored draft")
+        .expect("the stored task")
         .1
         .split_once('}')
         .expect("its body")
         .0;
-    assert!(!draft.contains("tool"), "an agent's definition names no tool: {draft}",);
+    assert!(!task.contains("tool"), "an agent's definition names no tool: {task}",);
 }
 
 #[test]

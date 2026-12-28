@@ -1,5 +1,5 @@
 /**
- * The preselection of a draft that follows a run
+ * The preselection of a task that follows a run
  * (`../../../specifications/ui/GSD-graduation-start-dialog.md` GSD-FR-RAFP to
  * GSD-FR-HRBJ).
  */
@@ -25,7 +25,7 @@ export interface FollowedRunInput {
 export interface FollowedRun {
   /** GSD-FR-HRBJ: false while the confirm has to wait. */
   settled: boolean;
-  /** The words about the followed run, or null for a draft that follows none. */
+  /** The words about the followed run, or null for a task that follows none. */
   statement: string | null;
   /** GSD-FR-HRBJ: the author chose a destination or a stream, which stands. */
   chosePlace: () => void;

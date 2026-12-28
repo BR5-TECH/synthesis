@@ -66,7 +66,7 @@ fn child(number: u64, kind: &str, parent: u64) -> TrackerIssue {
 
 /// GDP-FR-BGIT, DSR-FR-MKIG, DSR-FR-TZDZ, GDP-FR-XWES: a plan issue is an
 /// issue of the polling repository whose kind is mapped. A pull request, a
-/// draft, an issue of another repository, an excluded issue, and an unmapped
+/// task, an issue of another repository, an excluded issue, and an unmapped
 /// issue are skipped, and each unmapped Type is counted.
 #[test]
 fn only_mapped_issues_of_the_repository_are_plan_issues() {
@@ -362,7 +362,7 @@ fn a_cached_issue_without_assignees_has_none() {
     assert!(back.assignees.is_empty());
 }
 
-/// GDP-FR-CRRO: the overlay adds each item's references, footprint, and draft
+/// GDP-FR-CRRO: the overlay adds each item's references, footprint, and task
 /// link, the `relates` edges, and the plan's references. An entry of no plan
 /// item is not part of the plan.
 #[test]
@@ -373,12 +373,12 @@ fn the_overlay_completes_the_plan() {
         OverlayEntry {
             artifact_ids: Some(vec!["specs/a.md".into()]),
             footprint: Some(vec!["src/".into()]),
-            draft_id: Some("draft-1".into()),
+            task_id: Some("task-1".into()),
         },
     );
     overlay.items.insert(
         "issue-77".into(),
-        OverlayEntry { draft_id: Some("d".into()), ..Default::default() },
+        OverlayEntry { task_id: Some("d".into()), ..Default::default() },
     );
     overlay.relates = vec![
         RelatesEdge { from: "issue-1".into(), to: "issue-2".into() },
@@ -399,7 +399,7 @@ fn the_overlay_completes_the_plan() {
     let i = item(&plan, "issue-1");
     assert_eq!(i.artifact_ids.as_deref(), Some(&["specs/a.md".to_string()][..]));
     assert_eq!(i.footprint.as_deref(), Some(&["src/".to_string()][..]));
-    assert_eq!(i.draft_id.as_deref(), Some("draft-1"));
+    assert_eq!(i.task_id.as_deref(), Some("task-1"));
     assert!(!ids(&plan).contains(&"issue-77"));
     let relates: Vec<(&str, &str)> = plan
         .document

@@ -41,7 +41,7 @@ tags:
   - name: Projects
   - name: Grants
     description: The project access-control grants of SAS-FR-CGTM.
-  - name: Drafts
+  - name: Tasks
   - name: Conversations
   - name: Relay
     description: The read-only routing state of SRB-FR-SEKN.
@@ -429,12 +429,12 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /v1/projects/{project_id}/drafts:
+  /v1/projects/{project_id}/tasks:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
     get:
-      tags: [Drafts]
-      summary: List the drafts of a project (draft.read).
+      tags: [Tasks]
+      summary: List the tasks of a project (task.read).
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
@@ -450,27 +450,27 @@ paths:
                   items:
                     type: array
                     items:
-                      $ref: '#/components/schemas/Draft'
+                      $ref: '#/components/schemas/Task'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
-      tags: [Drafts]
-      summary: Create a draft (draft.create).
+      tags: [Tasks]
+      summary: Create a task (task.create).
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateDraft'
+              $ref: '#/components/schemas/CreateTaskIssue'
       responses:
         '201':
           description: The record that was written.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Draft'
+                $ref: '#/components/schemas/Task'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -875,50 +875,50 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /v1/drafts/{draft_id}:
+  /v1/tasks/{task_id}:
     parameters:
-      - $ref: '#/components/parameters/DraftId'
+      - $ref: '#/components/parameters/TaskId'
     get:
-      tags: [Drafts]
-      summary: Read one draft.
-      description: Needs draft.read.
+      tags: [Tasks]
+      summary: Read one task.
+      description: Needs task.read.
       responses:
         '200':
           description: The record.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Draft'
+                $ref: '#/components/schemas/Task'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
-      tags: [Drafts]
-      summary: Update one draft.
-      description: Needs draft.update. The body carries the revision the caller holds; another revision is a stale_revision conflict.
+      tags: [Tasks]
+      summary: Update one task.
+      description: Needs task.update. The body carries the revision the caller holds; another revision is a stale_revision conflict.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/UpdateDraft'
+              $ref: '#/components/schemas/UpdateTask'
       responses:
         '200':
           description: The record as it now stands.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Draft'
+                $ref: '#/components/schemas/Task'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
     delete:
-      tags: [Drafts]
-      summary: Delete one draft.
-      description: Needs draft.delete.
+      tags: [Tasks]
+      summary: Delete one task.
+      description: Needs task.delete.
       responses:
         '204':
           description: The record was deleted.
@@ -1090,39 +1090,39 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /v1/drafts/{draft_id}/archive:
+  /v1/tasks/{task_id}/archive:
     parameters:
-      - $ref: '#/components/parameters/DraftId'
+      - $ref: '#/components/parameters/TaskId'
     post:
-      tags: [Drafts]
-      summary: Archive a draft.
-      description: Needs draft.archive.
+      tags: [Tasks]
+      summary: Archive a task.
+      description: Needs task.archive.
       responses:
         '200':
-          description: The draft as it now stands.
+          description: The task as it now stands.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Draft'
+                $ref: '#/components/schemas/Task'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /v1/drafts/{draft_id}/graduate:
+  /v1/tasks/{task_id}/graduate:
     parameters:
-      - $ref: '#/components/parameters/DraftId'
+      - $ref: '#/components/parameters/TaskId'
     post:
-      tags: [Drafts]
-      summary: Graduate a draft.
-      description: Needs draft.graduate.
+      tags: [Tasks]
+      summary: Graduate a task.
+      description: Needs task.graduate.
       responses:
         '200':
-          description: The draft as it now stands.
+          description: The task as it now stands.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Draft'
+                $ref: '#/components/schemas/Task'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1412,7 +1412,7 @@ components:
       name: cascade
       in: query
       required: false
-      description: Deletes the drafts, the conversations, and the grants of the project with it.
+      description: Deletes the tasks, the conversations, and the grants of the project with it.
       schema: { type: boolean, default: false }
     UserId:
       name: user_id
@@ -1454,8 +1454,8 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
-    DraftId:
-      name: draft_id
+    TaskId:
+      name: task_id
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -1560,12 +1560,12 @@ components:
         - project.read
         - project.update
         - project.manage_acl
-        - draft.read
-        - draft.create
-        - draft.update
-        - draft.archive
-        - draft.delete
-        - draft.graduate
+        - task.read
+        - task.create
+        - task.update
+        - task.archive
+        - task.delete
+        - task.graduate
         - conversation.read
         - conversation.create
         - conversation.append
@@ -1797,7 +1797,7 @@ components:
         role:
           type: string
           enum: [administrator, contributor, viewer]
-    Draft:
+    Task:
       type: object
       required: [id, project_id, owner_id, title, content, state, revision, created_at, updated_at]
       properties:
@@ -1810,7 +1810,7 @@ components:
         revision: { type: integer, minimum: 1 }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
-    CreateDraft:
+    CreateTaskIssue:
       type: object
       required: [title]
       properties:
@@ -1818,7 +1818,7 @@ components:
         title: { type: string, maxLength: 200 }
         content: { type: string, maxLength: 1000000 }
         owner_id: { type: string, format: uuid }
-    UpdateDraft:
+    UpdateTask:
       type: object
       required: [revision]
       properties:
@@ -1846,7 +1846,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         project_id: { type: string, format: uuid }
-        draft_id: { type: [string, 'null'], format: uuid }
+        task_id: { type: [string, 'null'], format: uuid }
         owner_id: { type: string, format: uuid }
         title: { type: string, maxLength: 200 }
         state: { type: string, enum: [open, resolved, locked] }
@@ -1862,7 +1862,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         title: { type: string, maxLength: 200 }
-        draft_id: { type: string, format: uuid }
+        task_id: { type: string, format: uuid }
         owner_id: { type: string, format: uuid }
     UpdateConversation:
       type: object

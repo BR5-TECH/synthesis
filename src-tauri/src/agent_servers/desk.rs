@@ -24,7 +24,7 @@ use crate::project_scope::{context, ProjectScopes, ProjectStores as _};
 
 /// The event that makes Tauri give the events that it holds back.
 const HELD_EVENTS: &str = "acp-held-events";
-/// How many drafts and notes a session can choose from.
+/// How many tasks and notes a session can choose from.
 const MAX_PLACES: usize = 50;
 
 /// Opens the project at a path and answers its id.
@@ -153,10 +153,10 @@ impl<R: Runtime> AppDesk<R> {
             Place::Project => comments::open_project_discussion_in(store, session, body, stamp()),
             Place::Map => comments::open_map_discussion_in(store, None, opening(body), stamp())
                 .map(|write| write.discussion),
-            Place::Draft(id) => comments::open_discussion_in(
+            Place::Task(id) => comments::open_discussion_in(
                 store,
                 &ground.synthesis,
-                &DiscussionTarget::Draft { draft_id: id.clone() },
+                &DiscussionTarget::Task { task_id: id.clone() },
                 None,
                 body,
                 Vec::new(),
@@ -289,10 +289,9 @@ impl<R: Runtime> Desk for AppDesk<R> {
                 (Place::Reconcile, "Reconcile".into()),
             ];
             let Ok(ground) = self.ground() else { return out };
-            let drafts = crate::drafts::list_drafts_impl(&ground.synthesis).drafts;
-            let open =
-                drafts.into_iter().filter(|d| d.status == crate::drafts::DraftStatus::Active);
-            out.extend(open.take(MAX_PLACES).map(|d| (Place::Draft(d.id), d.name)));
+            let tasks = crate::tasks::list_tasks_impl(&ground.synthesis).tasks;
+            let open = tasks.into_iter().filter(|d| d.status == crate::tasks::TaskStatus::Active);
+            out.extend(open.take(MAX_PLACES).map(|d| (Place::Task(d.id), d.name)));
             let notes = crate::notes::list_all_notes_in(&ground.synthesis, &ground.store);
             out.extend(notes.into_iter().take(MAX_PLACES).map(|item| {
                 let name = item.note.body.chars().take(60).collect();

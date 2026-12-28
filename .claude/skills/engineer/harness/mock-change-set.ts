@@ -1,13 +1,13 @@
 /*
- * The plan proposal of a change request set (MPV-FR-HSIW to MPV-FR-WKWS,
+ * The plan proposal of a task set (MPV-FR-HSIW to MPV-FR-WKWS,
  * MPV-FR-BRYT, MPV-FR-XNOL), for UI auditing only.
  *
- * With `?changeSetProposal`, the docked discussion of the change request tab of
- * Card capture (`f1`) holds one proposal that reworks its change requests: a
+ * With `?changeSetProposal`, the docked discussion of the task tab of
+ * Card capture (`f1`) holds one proposal that reworks its tasks: a
  * `modify_draft` of d-1 (name, order, prompt), a `drop_draft` of d-5, two
  * `new_draft` rows (one with an order), and one failed row of each reworking
- * kind. An accept changes the unpublished change requests of `mock-factory.ts`
- * and emits `map-plan-proposals-changed`. The name of a draft record does not
+ * kind. An accept changes the unpublished tasks of `mock-factory.ts`
+ * and emits `map-plan-proposals-changed`. The name of a task record does not
  * change, because the records are in `mock-core.ts`.
  */
 
@@ -55,7 +55,7 @@ const PROMPT_AFTER = [
 let discussionId = "";
 const rows: any[] = [
   row("cs-mod", "modify_draft", {
-    draftId: "d-1",
+    taskId: "d-1",
     name: "Worktree cleanup command",
     item: FEATURE,
     changes: [
@@ -64,16 +64,16 @@ const rows: any[] = [
         before: "Worktree cleanup command",
         after: "Card form with inline errors, keyboard entry, and no storage of the card number at any step of the checkout",
       },
-      { field: "after", before: [{ draft: "d-2", name: "Comments export" }], after: [{ row: "cs-new" }, T3] },
+      { field: "after", before: [{ task: "d-2", name: "Comments export" }], after: [{ row: "cs-new" }, T3] },
       { field: "body", before: PROMPT_BEFORE, after: PROMPT_AFTER },
     ],
   }),
-  row("cs-drop", "drop_draft", { draftId: "d-5", name: "Search ranking rules", item: FEATURE }),
+  row("cs-drop", "drop_draft", { taskId: "d-5", name: "Search ranking rules", item: FEATURE }),
   row("cs-new", "new_draft", {
     name: "Session restore",
     body: "Restore a checkout that the shopper left, without the card number.",
     item: FEATURE,
-    after: [{ draft: "d-2", name: "Comments export" }, T3],
+    after: [{ task: "d-2", name: "Comments export" }, T3],
   }),
   row("cs-new-2", "new_draft", {
     name: "Attachment thumbnails",
@@ -84,7 +84,7 @@ const rows: any[] = [
     "cs-mod-failed",
     "modify_draft",
     {
-      draftId: "d-2",
+      taskId: "d-2",
       name: "Comments export",
       item: FEATURE,
       changes: [{ field: "name", before: "Comments export", after: "Export of the comments" }],
@@ -97,7 +97,7 @@ const rows: any[] = [
   row(
     "cs-drop-failed",
     "drop_draft",
-    { draftId: "d-7", name: "Stale branch pruning", item: FEATURE },
+    { taskId: "d-7", name: "Stale branch pruning", item: FEATURE },
     { state: "failed", error: { code: "change_unavailable", message: "unavailable", retryable: false } },
   ),
 ];
@@ -108,7 +108,7 @@ export function changeSetComment(id: string, author: unknown) {
   return {
     id: "cs-1",
     author,
-    body: "The set has one change request too many. I propose to widen the card form, to drop the ranking rules, and to add two.",
+    body: "The set has one task too many. I propose to widen the card form, to drop the ranking rules, and to add two.",
     quotes: [],
     attachments: [{ kind: "mapPlanProposal", proposalId: PROPOSAL }],
     createdAt: AT,
@@ -128,20 +128,20 @@ const proposal = () =>
 
 function accept(r: any) {
   const ids = (refs: any[]) =>
-    (refs ?? []).map((o) => o.draft ?? o.item ?? rows.find((x) => x.key === o.row)?.result?.draftId).filter(Boolean);
+    (refs ?? []).map((o) => o.task ?? o.item ?? rows.find((x) => x.key === o.row)?.result?.taskId).filter(Boolean);
   if (r.kind === "drop_draft") {
     r.result = {};
-    reworkUnpublished("f1", r.fields.draftId, null);
+    reworkUnpublished("f1", r.fields.taskId, null);
   } else {
-    const draftId = r.fields.draftId ?? (r.key === "cs-new" ? "d-11" : "d-12");
+    const taskId = r.fields.taskId ?? (r.key === "cs-new" ? "d-11" : "d-12");
     const order = r.kind === "modify_draft" ? r.fields.changes.find((c: any) => c.field === "after")?.after : r.fields.after;
-    r.result = { draftId };
-    reworkUnpublished("f1", draftId, ids(order));
+    r.result = { taskId };
+    reworkUnpublished("f1", taskId, ids(order));
   }
   r.state = "accepted";
 }
 
-/** The proposal commands of the change request set, or NOT_HANDLED. */
+/** The proposal commands of the task set, or NOT_HANDLED. */
 export function changeSetInvoke(cmd: string, a: Record<string, any>): unknown {
   if (!discussionId || a.discussionId !== discussionId) return NOT_HANDLED;
   if (cmd === "list_map_plan_proposals") return [proposal()];

@@ -1,7 +1,7 @@
 //! The old copies of the moved set that the code branch still tracks.
 //!
 //! The migration makes no commit on an author branch (SBM-FR-CSNE), so the
-//! drafts, notes and settings that a branch tracked before stay there. The
+//! tasks, notes and settings that a branch tracked before stay there. The
 //! application does not read them. This module counts them for the status, and
 //! makes a branch that removes them when the author asks for it.
 //!
@@ -293,7 +293,7 @@ fn make_removal_branch(
             None,
             &signature,
             &signature,
-            "synthesis: remove the old copies of drafts, notes and settings",
+            "synthesis: remove the old copies of tasks, notes and settings",
             &new_tree,
             &[&base.commit],
         )

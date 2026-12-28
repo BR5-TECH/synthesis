@@ -13,7 +13,7 @@ use crate::domain::error::DomainError;
 /// Declares one identifier type.
 ///
 /// Each entity carries its own type, so a project identifier never reaches a
-/// draft repository by accident. Every one of them wraps a UUID, which is what
+/// task repository by accident. Every one of them wraps a UUID, which is what
 /// SAS-FR-NKBC accepts in a path.
 macro_rules! identifier {
     ($name:ident, $label:literal) => {
@@ -64,7 +64,7 @@ identifier!(InvitationId, "invitation_id");
 identifier!(DeviceId, "device_id");
 identifier!(ProjectId, "project_id");
 identifier!(GrantId, "grant_id");
-identifier!(DraftId, "draft_id");
+identifier!(TaskId, "task_id");
 identifier!(ConversationId, "conversation_id");
 identifier!(MessageId, "message_id");
 

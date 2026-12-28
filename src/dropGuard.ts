@@ -1,6 +1,6 @@
 /**
  * SNV-FR-UKER: a file or a link released in the main window over a place that
- * takes no drop changes nothing. DRP-FR-PXMK: a drag from a Drafts panel row is
+ * takes no drop changes nothing. DRP-FR-PXMK: a drag from a Tasks panel row is
  * a move within that panel and nothing else.
  *
  * The main window hands every drag to its web content (SNV-FR-RQLF). A web
@@ -15,11 +15,11 @@
  * is accepted here and its `drop` reaches the field first — the editor takes an
  * image there (EDT-FR-86), and a drop that nothing took is cancelled.
  *
- * A row drag of the Drafts panel is stopped before any surface sees it outside
+ * A row drag of the Tasks panel is stopped before any surface sees it outside
  * the panel's own region, so no editor or composer shows a drop affordance for
  * it.
  */
-import { DRAG_TYPE, DRAG_ZONE_ATTRIBUTE } from "./components/draftsTree";
+import { DRAG_TYPE, DRAG_ZONE_ATTRIBUTE } from "./components/tasksTree";
 import { inEditableRegion, isTextControl } from "./editableTarget";
 import { logDebug } from "./logging";
 
@@ -39,7 +39,7 @@ export function isTextField(target: EventTarget | null): boolean {
   return isTextControl(target) && !target.readOnly && !target.disabled;
 }
 
-/** DRP-FR-PXMK: a Drafts panel row drag over a place outside the panel. */
+/** DRP-FR-PXMK: a Tasks panel row drag over a place outside the panel. */
 function strayRowDrag(e: DragEvent): boolean {
   if (!hasType(e, DRAG_TYPE)) return false;
   const target = e.target;
@@ -90,7 +90,7 @@ export function installDropGuard(target: Window = window): () => void {
     const e = event as DragEvent;
     if (!strayRowDrag(e)) return;
     e.stopPropagation();
-    refuse(e, "drafts row outside the panel");
+    refuse(e, "tasks row outside the panel");
   };
   const onCaptureDrop = (event: Event) => {
     const e = event as DragEvent;

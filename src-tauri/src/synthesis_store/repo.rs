@@ -161,7 +161,7 @@ pub fn ensure_worktree(fs: &fsa::FsAccess, repo: &Repository, dir: &Path) -> Res
 }
 
 /// Copy each file of the old hidden worktree that the new one does not hold
-/// with the same bytes: the held drafts and the private files (SBS-FR-GMXC).
+/// with the same bytes: the held tasks and the private files (SBS-FR-GMXC).
 fn carry_over(fs: &fsa::FsAccess, old: &Path, new: &Path) -> Result<(), String> {
     let code = |e: fsa::FsError| e.kind_name().to_string();
     for entry in fs.list_dir(old).map_err(code)? {

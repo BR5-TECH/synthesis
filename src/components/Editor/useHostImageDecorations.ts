@@ -4,8 +4,8 @@
  * `../../../specifications/ui/NAW-new-artifact.md` NAW-FR-51).
  *
  * What a destination resolved to is not part of the document — the author
- * typed a path, and whether that path names a file the draft holds is a fact
- * about the draft rather than about the text. So it is pushed in as
+ * typed a path, and whether that path names a file the task holds is a fact
+ * about the task rather than about the text. So it is pushed in as
  * decorations, on a transaction carrying meta alone: no byte changes, nothing
  * is marked dirty, and no undo step is taken.
  */

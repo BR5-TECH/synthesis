@@ -69,7 +69,7 @@ export const BOARD_DRAG_THRESHOLD = 4;
 /** The layout before the stored layout is read: nothing is drawn yet. */
 const EMPTY_PLACEMENT: FlowLayout = {};
 
-export type { CreatedDraftOutcome, FlowCanvasProps, FlowViewState } from "./canvasProps";
+export type { CreatedTaskOutcome, FlowCanvasProps, FlowViewState } from "./canvasProps";
 
 /**
  * The view state, the gestures, and the selection of the canvas (FLO-FR-21,

@@ -61,9 +61,9 @@ function fire(name: string, payload: unknown) {
   });
 }
 
-const NO_DRAFT = (prompt: string) => ({
-  draftId: "",
-  draftName: "",
+const NO_TASK = (prompt: string) => ({
+  taskId: "",
+  taskName: "",
   prompt,
   promptChecksum: "sha-ocr",
   capturedAt: "2026-09-08T09:00:00Z",
@@ -74,7 +74,7 @@ export function applyRunFields(): Record<string, unknown> {
   const idle = query("openspecRuns") === "idle";
   return {
     id: "g-51",
-    draftId: "",
+    taskId: "",
     streamId: STREAM.id,
     streamName: STREAM.name,
     state: idle ? "completed" : "working",
@@ -83,7 +83,7 @@ export function applyRunFields(): Record<string, unknown> {
     reviewTurns: idle ? 1 : 0,
     commits: idle ? ["7a1b2c3d4e5f60718293a4b5c6d7e8f901234567"] : [],
     openspec: { phase: "apply", change: CHANGE },
-    input: NO_DRAFT(`Apply the OpenSpec change "${CHANGE}": implement its tasks.`),
+    input: NO_TASK(`Apply the OpenSpec change "${CHANGE}": implement its tasks.`),
     // GRU-FR-HZLV: a check gate, so the detail slot says "correcting checks".
     checkpoint: {
       pass: 1,
@@ -141,7 +141,7 @@ export function reworkRunFields(): Record<string, unknown> {
   const blocked = query("openspecReworkBlocked");
   return {
     id: "g-52",
-    draftId: "",
+    taskId: "",
     streamId: STREAM.id,
     streamName: STREAM.name,
     state: blocked ? "blocked" : "completed",
@@ -160,7 +160,7 @@ export function reworkRunFields(): Record<string, unknown> {
       requester: SYNTHESIS,
       proposalId: blocked ? null : "cep-1",
     },
-    input: NO_DRAFT(`Rework the OpenSpec change "${CHANGE}" on the instruction of the author.`),
+    input: NO_TASK(`Rework the OpenSpec change "${CHANGE}" on the instruction of the author.`),
     observability: {
       observabilityVersion: 1,
       currentStage: blocked ? "review" : "done",
@@ -283,12 +283,12 @@ function enqueue(ctx: OpenspecRunsContext, phase: "apply" | "rework", extra: Rec
   const now = new Date().toISOString();
   const run = ctx.makeRun({
     id: `g-${seq}`,
-    draftId: "",
+    taskId: "",
     state: "queued",
     standingWork: "keep",
     workTurns: 0,
     openspec: { phase, change: CHANGE, ...extra },
-    input: NO_DRAFT(
+    input: NO_TASK(
       phase === "apply"
         ? `Apply the OpenSpec change "${CHANGE}": implement its tasks.`
         : `Rework the OpenSpec change "${CHANGE}" on the instruction of the author.`,

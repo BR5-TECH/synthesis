@@ -1,8 +1,8 @@
 /**
  * A package of a plan proposal (`MPR-map-plan-proposals.md` MPR-FR-SDHR): one
- * new feature with the change requests that name it, or one new defect with its
- * change request. The surfaces give a Go on
- * it with the draft edits of the author (`MPV-map-proposal-review.md`
+ * new feature with the tasks that name it, or one new defect with its
+ * task. The surfaces give a Go on
+ * it with the task edits of the author (`MPV-map-proposal-review.md`
  * MPV-FR-DSCA, `RMP-roadmap-proposal.md` RMP-FR-DTPP).
  */
 import * as api from "../../api";
@@ -33,9 +33,9 @@ export function packageIsOpen(proposal: MapPlanProposal, feature: MapPlanRow): b
   return [feature, ...changesOf(proposal, feature.key)].some((r) => r.state === "waiting");
 }
 
-/** Open the Go window on a package, with the draft edits of its rows. */
+/** Open the Go window on a package, with the task edits of its rows. */
 export function openPackageGo(
-  store: Pick<MapPlanReviewStore, "proposalOf" | "viewOf" | "draftOf" | "baseOf">,
+  store: Pick<MapPlanReviewStore, "proposalOf" | "viewOf" | "taskOf" | "baseOf">,
   discussionId: string,
   proposalId: string,
   featureKey: string,
@@ -51,7 +51,7 @@ export function openPackageGo(
     const body = row.kind === "create_issue" ? row.fields.body : row.kind === "new_draft" ? row.fields.body : "";
     texts.set(row.key, { name: rowTitle(row), text: body ?? "" });
     const agentRow = held.rows.find((r) => r.key === row.key)!;
-    const own = acceptEdits(agentRow, store.draftOf(proposalId, row.key), store.baseOf(proposalId, row.key));
+    const own = acceptEdits(agentRow, store.taskOf(proposalId, row.key), store.baseOf(proposalId, row.key));
     if (own && row.state === "waiting") edits.push({ rowKey: row.key, edits: own });
   }
   const milestoneKey = feature.kind === "create_issue" ? feature.fields.milestoneRow : null;
@@ -75,7 +75,7 @@ export async function openProposedGo(scope: Extract<GoScope, { kind: "package" }
   const { discussionId, proposalId, rowKey } = scope;
   try {
     const held = (await api.listMapPlanProposals(discussionId)).find((p) => p.id === proposalId) ?? null;
-    const stored = { proposalOf: () => held, viewOf: (p: MapPlanProposal) => p, draftOf: () => undefined, baseOf: () => null };
+    const stored = { proposalOf: () => held, viewOf: (p: MapPlanProposal) => p, taskOf: () => undefined, baseOf: () => null };
     if (openPackageGo(stored, discussionId, proposalId, rowKey)) return;
     showFactoryRefusal("Go not opened", { code: "unknown_item", message: "The proposal holds this feature no more." });
   } catch (e) {

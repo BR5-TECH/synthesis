@@ -69,7 +69,7 @@
   color: var(--danger, var(--fg-2));
 }
 
-/* The draft column draws the status as a dot and one word in a row, so the
+/* The task column draws the status as a dot and one word in a row, so the
    list takes a line of its own under them. */
 .dds-transient {
   flex-wrap: wrap;

@@ -6,7 +6,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use super::record::{self, DelegatedTask, DelegatedToolCall, Delegation, TaskFailure, TaskState};
+use super::record::{
+    self, DelegatedTask, DelegatedTaskState, DelegatedToolCall, Delegation, TaskFailure,
+};
 use crate::fs::RootFs;
 use crate::notes::now_rfc3339;
 
@@ -102,10 +104,10 @@ impl DelegationRun {
         let Some(task) = inner.record.tasks.iter_mut().find(|t| t.id == task_id) else {
             return false;
         };
-        if task.state != TaskState::Queued {
+        if task.state != DelegatedTaskState::Queued {
             return false;
         }
-        task.state = TaskState::Working;
+        task.state = DelegatedTaskState::Working;
         task.started_at = Some(now_rfc3339());
         inner.deadlines.insert(task_id.to_string(), (Instant::now(), limit));
         self.publish(inner);
@@ -117,7 +119,7 @@ impl DelegationRun {
     pub fn end(
         &self,
         task_id: &str,
-        state: TaskState,
+        state: DelegatedTaskState,
         failure: Option<TaskFailure>,
         result: Option<String>,
     ) -> bool {
@@ -128,7 +130,7 @@ impl DelegationRun {
     pub fn end_by_turn(
         &self,
         task_id: &str,
-        state: TaskState,
+        state: DelegatedTaskState,
         failure: Option<TaskFailure>,
         result: Option<String>,
     ) -> bool {
@@ -138,7 +140,7 @@ impl DelegationRun {
     fn end_task(
         &self,
         task_id: &str,
-        state: TaskState,
+        state: DelegatedTaskState,
         failure: Option<TaskFailure>,
         result: Option<String>,
         by_turn: bool,
@@ -186,7 +188,7 @@ impl DelegationRun {
         }
         let ended = now_rfc3339();
         for task in inner.record.tasks.iter_mut().filter(|t| !t.state.is_terminal()) {
-            task.state = TaskState::Interrupted;
+            task.state = DelegatedTaskState::Interrupted;
             task.ended_at = Some(ended.clone());
             fail_running_calls(task);
         }
@@ -266,12 +268,12 @@ mod tests {
     fn the_first_end_of_a_task_stands() {
         let (_dir, run) = run();
         assert!(run.begin("a", Duration::from_secs(60)));
-        assert!(run.end("a", TaskState::Cancelled, None, None));
-        assert!(!run.end("a", TaskState::Done, None, Some("late".into())));
+        assert!(run.end("a", DelegatedTaskState::Cancelled, None, None));
+        assert!(!run.end("a", DelegatedTaskState::Done, None, Some("late".into())));
         assert!(!run.begin("a", Duration::from_secs(60)));
         run.interrupt();
         let states: Vec<_> = run.snapshot().tasks.iter().map(|t| t.state).collect();
-        assert_eq!(states, [TaskState::Cancelled, TaskState::Interrupted]);
+        assert_eq!(states, [DelegatedTaskState::Cancelled, DelegatedTaskState::Interrupted]);
     }
 
     // DLG-FR-PQVP, DLG-FR-KWYI: only a task that something other than its own
@@ -280,9 +282,14 @@ mod tests {
     fn only_a_task_ended_from_outside_has_a_turn_to_stop() {
         let (_dir, run) = run();
         assert!(!run.ended_from_outside("a"));
-        assert!(run.end_by_turn("a", TaskState::Failed, Some(TaskFailure::ModelFailed), None));
-        assert!(run.end("b", TaskState::Cancelled, None, None));
-        assert!(!run.end_by_turn("b", TaskState::Done, None, None));
+        assert!(run.end_by_turn(
+            "a",
+            DelegatedTaskState::Failed,
+            Some(TaskFailure::ModelFailed),
+            None
+        ));
+        assert!(run.end("b", DelegatedTaskState::Cancelled, None, None));
+        assert!(!run.end_by_turn("b", DelegatedTaskState::Done, None, None));
         assert_eq!(["a", "b"].map(|id| run.ended_from_outside(id)), [false, true]);
     }
 
@@ -310,7 +317,7 @@ mod tests {
         )
         .unwrap();
         record::remove_discussion(&store, "c").unwrap();
-        run.end("a", TaskState::Done, None, Some("result".into()));
+        run.end("a", DelegatedTaskState::Done, None, Some("result".into()));
         assert!(!dir.path().join("delegations/c").exists());
         assert_eq!(*errors.lock().unwrap(), [record::ERR_DISCUSSION_REMOVED]);
     }

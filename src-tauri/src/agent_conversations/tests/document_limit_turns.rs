@@ -109,7 +109,7 @@ fn a_compaction_call_reports_no_context() {
 }
 
 // CVL-FR-HLVG, AGC-FR-NUKP: the context reports add no usage record, so a
-// draft's statistics count each call's reported input once.
+// task's statistics count each call's reported input once.
 #[test]
 fn the_context_figures_add_no_usage_record() {
     let h = window_harness(
@@ -122,11 +122,11 @@ fn the_context_figures_add_no_usage_record() {
         30,
     );
     h.app.state::<ProjectState>().set_root(h.root.path().to_path_buf());
-    let created = crate::drafts::create_draft_at_root(&h.root(), Some("usage")).expect("draft");
+    let created = crate::tasks::create_task_at_root(&h.root(), Some("usage")).expect("draft");
     let discussion = crate::comments::open_discussion_in(
         &h.root(),
         &h.root(),
-        &DiscussionTarget::Draft { draft_id: created.draft.id.clone() },
+        &DiscussionTarget::Task { task_id: created.task.id.clone() },
         None,
         "@arch what now?".into(),
         Vec::new(),
@@ -142,7 +142,7 @@ fn the_context_figures_add_no_usage_record() {
     assert_eq!(reports, 2);
     crate::statistics::wait_for_writer();
     let stats =
-        crate::statistics::read_statistics_impl(&h.root(), &created.draft.id).expect("statistics");
+        crate::statistics::read_statistics_impl(&h.root(), &created.task.id).expect("statistics");
     assert_eq!(stats.totals.conversation_tokens.input.value, Some(333), "each call once");
 }
 

@@ -5,7 +5,7 @@
 //! keeps the open Tasks whose `Status` in one selected GitHub Project is the
 //! configured Ready status, and on a claim moves the issue to the configured
 //! In Progress status (GPP-FR-VXSB), records a
-//! pending claim on this machine, and creates an immutable GitHub-shadow draft
+//! pending claim on this machine, and creates an immutable GitHub-shadow task
 //! that the graduation-start dialog then graduates.
 //!
 //! The rules live in pure submodules — [`eligibility`], [`session`],
@@ -236,11 +236,11 @@ fn all_pending_claims(root: &RootFs, held: Vec<GithubPendingClaim>) -> Vec<Githu
 fn current_view<R: Runtime>(app: &AppHandle<R>) -> Result<GithubPollingView, String> {
     let ctx = context(app)?;
     let settings = load_github_polling_settings_from(&ctx.root)?;
-    // GPP-FR-UBDE: read from the drafts listing and never cached.
-    let mut drafts = crate::drafts::list_drafts_impl(&ctx.root).drafts;
-    drafts.retain(|d| d.github_issue.is_some());
-    crate::drafts::attach_graduation(app, &mut drafts);
-    let shadows = view::shadow_rows(&drafts);
+    // GPP-FR-UBDE: read from the tasks listing and never cached.
+    let mut tasks = crate::tasks::list_tasks_impl(&ctx.root).tasks;
+    tasks.retain(|d| d.github_issue.is_some());
+    crate::tasks::attach_graduation(app, &mut tasks);
+    let shadows = view::shadow_rows(&tasks);
     let state = state(app);
     let mut slot = state.slot();
     slot.enter(&ctx.key);
@@ -523,7 +523,7 @@ pub(crate) struct Begun<R: Runtime> {
 /// GPP-FR-XSKT / GPP-FR-XZTP: run one poll, or report the one in flight.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
-pub async fn poll_github_ready_tasks(
+pub async fn poll_github_ready_issues(
     app: crate::runtime::AppHandle,
 ) -> Result<GithubPollingView, String> {
     off_thread(move || poll_impl(&app)).await
@@ -618,7 +618,7 @@ pub(crate) fn finish_poll<R: Runtime>(
             log_to(
                 app,
                 logging::LogLevel::Info,
-                "github ready tasks polled",
+                "github ready issues polled",
                 log_fields! { "new_issues" => new_issues.len() },
             );
             announce(app, new_issues);
@@ -639,12 +639,12 @@ pub(crate) fn finish_poll<R: Runtime>(
 // Claims
 // ---------------------------------------------------------------------------
 
-/// After a claim or a retry: the new draft reaches the Drafts panel
+/// After a claim or a retry: the new task reaches the Tasks panel
 /// (DRS-FR-22). Its creation event was raised when it was scaffolded
 /// (PST-FR-DQZT), so the claim offers the committer its sink and nothing more.
 fn settle_claim<R: Runtime>(app: &AppHandle<R>, _root: &RootFs, outcome: &claims::ClaimOutcome) {
     if outcome.created {
-        crate::drafts::announce_drafts_changed(app, &outcome.result.draft_id);
+        crate::tasks::announce_tasks_changed(app, &outcome.result.task_id);
     }
 }
 
@@ -655,12 +655,12 @@ fn hold_unsaved<R: Runtime>(app: &AppHandle<R>, key: &SessionKey, claim: GithubP
         app,
         logging::LogLevel::Error,
         "github pending claim held in memory only",
-        log_fields! { "issue" => claim.issue_number, "has_draft" => claim.draft_id.is_some() },
+        log_fields! { "issue" => claim.issue_number, "has_task" => claim.task_id.is_some() },
     );
     state(app).slot().keep_unsaved(key, claim);
 }
 
-/// GPP-FR-IFVC through GPP-FR-DGWL: claim one ready task.
+/// GPP-FR-IFVC through GPP-FR-DGWL: claim one ready issue.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn claim_github_task(
@@ -714,7 +714,7 @@ pub(crate) fn claim_impl<R: Runtime>(
                 app,
                 logging::LogLevel::Info,
                 "github task claimed",
-                log_fields! { "issue" => number, "draft_id" => &outcome.result.draft_id },
+                log_fields! { "issue" => number, "task_id" => &outcome.result.task_id },
             );
             Ok(outcome.result)
         }
@@ -794,7 +794,7 @@ pub(crate) fn retry_impl<R: Runtime>(
                 app,
                 logging::LogLevel::Info,
                 "github claim retried",
-                log_fields! { "issue" => number, "draft_id" => &outcome.result.draft_id },
+                log_fields! { "issue" => number, "task_id" => &outcome.result.task_id },
             );
             Ok(outcome.result)
         }

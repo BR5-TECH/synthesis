@@ -25,8 +25,8 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { listPromptChangeProposals } from "../api";
 import { logDebug, logInfo, logWarn } from "../logging";
 import { promptHunkCandidateBuffers } from "./candidateBuffers";
-import { artifactReviewKey, revealHunk } from "./draftDiscussion";
-import { dropRevisedEdits, firstUndecidedHunk } from "./draftProposals";
+import { artifactReviewKey, revealHunk } from "./taskDiscussion";
+import { dropRevisedEdits, firstUndecidedHunk } from "./taskProposals";
 import { hunksOf, rereadHunks } from "./proposalHunks";
 import type {
   PromptChangeProposal,

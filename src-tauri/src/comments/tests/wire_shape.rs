@@ -166,7 +166,7 @@ fn a_proposal_hunk_attachment_has_the_declared_wire_shape() {
         change: None,
         proposal_id: "p1".into(),
         hunk_id: "h2".into(),
-        draft_id: Some("d3".into()),
+        task_id: Some("d3".into()),
         artifact_id: None,
         path: "prompt.md".into(),
         step: None,
@@ -189,7 +189,7 @@ fn a_proposal_hunk_attachment_has_the_declared_wire_shape() {
             change: None,
             proposal_id: "p1".into(),
             hunk_id: "h2".into(),
-            draft_id: Some("d3".into()),
+            task_id: Some("d3".into()),
             artifact_id: None,
             path: "prompt.md".into(),
             step: None,
@@ -198,15 +198,15 @@ fn a_proposal_hunk_attachment_has_the_declared_wire_shape() {
 }
 
 // CMS-FR-TQVB: a `proposal_hunk` naming an artifact carries `artifactId` and no
-// `draftId`, and a reference stored before artifact hunks existed — a draft one
+// `taskId`, and a reference stored before artifact hunks existed — a task one
 // with no `artifactId` — still parses unchanged.
 #[test]
-fn an_artifact_proposal_hunk_and_a_stored_draft_one_both_parse() {
+fn an_artifact_proposal_hunk_and_a_stored_task_one_both_parse() {
     let stored = Attachment::ProposalHunk {
         change: None,
         proposal_id: "p1".into(),
         hunk_id: "h2".into(),
-        draft_id: None,
+        task_id: None,
         artifact_id: Some("prompts/review.md".into()),
         path: "prompts/review.md".into(),
         step: None,
@@ -224,7 +224,7 @@ fn an_artifact_proposal_hunk_and_a_stored_draft_one_both_parse() {
     );
     assert_eq!(serde_json::from_value::<Attachment>(json).unwrap(), stored);
 
-    let older = r#"{"kind":"proposalHunk","proposalId":"p1","hunkId":"h2","draftId":"d3","path":"prompt.md"}"#;
+    let older = r#"{"kind":"proposalHunk","proposalId":"p1","hunkId":"h2","taskId":"d3","path":"prompt.md"}"#;
     let parsed: Attachment = serde_json::from_str(older).unwrap();
     assert_eq!(
         parsed,
@@ -232,7 +232,7 @@ fn an_artifact_proposal_hunk_and_a_stored_draft_one_both_parse() {
             change: None,
             proposal_id: "p1".into(),
             hunk_id: "h2".into(),
-            draft_id: Some("d3".into()),
+            task_id: Some("d3".into()),
             artifact_id: None,
             path: "prompt.md".into(),
             step: None,

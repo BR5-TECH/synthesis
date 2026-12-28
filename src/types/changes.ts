@@ -187,10 +187,10 @@ export interface NotesPanelState {
 }
 
 /**
- * Which of the Drafts panel's five status positions is selected (DRP-FR-07),
+ * Which of the Tasks panel's five status positions is selected (DRP-FR-07),
  * persisted project-local (PSS-FR-20).
  */
-export type DraftsStatusFilter =
+export type TasksStatusFilter =
   | "active"
   | "archived"
   | "graduated"
@@ -198,18 +198,18 @@ export type DraftsStatusFilter =
   | "published";
 
 /**
- * The Drafts panel state persisted per machine and per worktree in project-local
+ * The Tasks panel state persisted per machine and per worktree in project-local
  * scope (PSS-FR-20 / DRP-FR-14).
  *
  * `expandedFolders` records **expansion**, not collapse: a folder renders
- * expanded iff its drafts-root-relative path is in the set, so a newly created
+ * expanded iff its tasks-root-relative path is in the set, so a newly created
  * folder — and every folder on a first-ever open — is collapsed. The store never
  * validates that a path still names an existing folder; an absent one is
  * returned unchanged rather than pruned, so a folder that disappears and returns
  * comes back expanded.
  */
-export interface DraftsPanelStateRecord {
-  statusFilter: DraftsStatusFilter;
+export interface TasksPanelStateRecord {
+  statusFilter: TasksStatusFilter;
   textFilter: string;
   expandedFolders: string[];
 }

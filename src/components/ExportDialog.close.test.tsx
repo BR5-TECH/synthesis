@@ -20,7 +20,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 const dispatchMock = vi.fn(async () => {});
-vi.mock("./DraftDiscussion/decisionDispatch", () => ({
+vi.mock("./TaskDiscussion/decisionDispatch", () => ({
   dispatchDecision: (...args: unknown[]) => dispatchMock(...(args as [])),
 }));
 

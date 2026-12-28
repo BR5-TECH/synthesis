@@ -39,7 +39,7 @@ function shell() {
     setActiveTab: vi.fn(),
     activateTab: vi.fn(),
     openArtifact: vi.fn(),
-    openDraft: vi.fn(),
+    openTask: vi.fn(),
     openMap,
     specMap,
     sessions: { update: vi.fn() } as unknown as EditSessionStore,

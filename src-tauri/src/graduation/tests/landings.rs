@@ -61,7 +61,7 @@ fn store_files(fx: &Fixture) -> BTreeMap<String, String> {
 
 /// A completed run record with one landing, for the pure listing.
 fn landed(id: &str, branch: &str, commit: git2::Oid, at: &str) -> GraduationRun {
-    let mut run = GraduationRun::new_for_test(id, &format!("draft-{id}"), at);
+    let mut run = GraduationRun::new_for_test(id, &format!("task-{id}"), at);
     run.state = GraduationRunState::Completed;
     run.commits = vec![commit.to_string()];
     run.landings = vec![Landing {
@@ -77,8 +77,8 @@ fn landed(id: &str, branch: &str, commit: git2::Oid, at: &str) -> GraduationRun 
 #[test]
 fn a_completed_direct_run_records_a_landing_on_its_pinned_branch() {
     let fx = Fixture::new();
-    let draft = fx.committed_draft("direct");
-    let run = fx.direct("Add the empty state.", &draft);
+    let task = fx.committed_task("direct");
+    let run = fx.direct("Add the empty state.", &task);
     let done = fx.drive(
         &run,
         ScriptedDispatch::new(vec![Turn::work().writing("src/panel.ts", "1\n"), Turn::ready()]),
@@ -103,11 +103,11 @@ fn a_completed_direct_run_records_a_landing_on_its_pinned_branch() {
 fn a_run_with_no_commit_and_a_stream_run_record_no_landing_at_completion() {
     let fx = Fixture::new();
     let stream = fx.stream("editor");
-    let draft = fx.committed_draft("direct");
-    // On the stream's working copy, where the draft's own statistics are not
+    let task = fx.committed_task("direct");
+    // On the stream's working copy, where the task's own statistics are not
     // written, a turn that writes nothing makes no commit.
     let run =
-        fx.direct_in(&stream.worktree(), &stream.branch, Some(&stream), "Change nothing.", &draft);
+        fx.direct_in(&stream.worktree(), &stream.branch, Some(&stream), "Change nothing.", &task);
     let done = fx.drive(&run, ScriptedDispatch::new(vec![Turn::work(), Turn::ready()]));
     assert_eq!(done.state, GraduationRunState::Completed);
     assert!(done.commits.is_empty(), "{:?}", done.checkpoint.changed_paths);
@@ -120,7 +120,7 @@ fn a_run_with_no_commit_and_a_stream_run_record_no_landing_at_completion() {
 
 // GRD-FR-BHFP: the completed runs of a branch are the runs with a landing on it
 // whose commit the tip reaches, oldest landing first, with their kind, their
-// draft and their run summary. A landing on another branch, a landing the tip
+// task and their run summary. A landing on another branch, a landing the tip
 // does not reach, and a run that is not completed are not listed.
 #[test]
 fn the_listing_keeps_reached_landings_in_landing_order() {
@@ -145,7 +145,7 @@ fn the_listing_keeps_reached_landings_in_landing_order() {
     let not_reached = landed("g-unreached", "feature/x", unreached, "2026-11-06T10:00:00Z");
     let mut discarded = landed("g-discarded", "feature/x", first, "2026-11-06T10:00:00Z");
     discarded.state = GraduationRunState::Discarded;
-    // A run that is not a draft run is never listed, whatever it carries.
+    // A run that is not a task run is never listed, whatever it carries.
     let mut summary_run = landed("g-pr", "feature/x", first, "2026-11-06T10:00:00Z");
     summary_run.pr_summary = Some(PrSummaryData {
         name: "Summarize feature/x".to_string(),
@@ -182,9 +182,9 @@ fn the_listing_keeps_reached_landings_in_landing_order() {
 
     let ids: Vec<&str> = listed.iter().map(|run| run.run_id.as_str()).collect();
     assert_eq!(ids, vec!["g-early", "g-direct", "g-tie"], "oldest first, ties in run order");
-    assert_eq!(listed[0].kind, CompletedRunKind::Draft);
-    assert_eq!(listed[0].title, "draft-g-early");
-    assert_eq!(listed[0].draft_id, "draft-g-early");
+    assert_eq!(listed[0].kind, CompletedRunKind::Task);
+    assert_eq!(listed[0].title, "task-g-early");
+    assert_eq!(listed[0].task_id, "task-g-early");
     assert_eq!(listed[0].run_summary.as_ref().unwrap().title, "Early");
     assert_eq!(listed[1].kind, CompletedRunKind::Direct);
     assert!(listed[1].run_summary.is_none());
@@ -203,8 +203,8 @@ fn the_listing_keeps_reached_landings_in_landing_order() {
 #[test]
 fn the_command_follows_the_branch_tip_writes_nothing_and_refuses_an_unknown_branch() {
     let fx = Fixture::new();
-    let draft = fx.committed_draft("direct");
-    let run = fx.direct("Add the empty state.", &draft);
+    let task = fx.committed_task("direct");
+    let run = fx.direct("Add the empty state.", &task);
     let before_run = tip(&fx.repo(), &fx.branch());
     let done = fx.drive(
         &run,
@@ -218,7 +218,7 @@ fn the_command_follows_the_branch_tip_writes_nothing_and_refuses_an_unknown_bran
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].run_id, done.id);
     assert_eq!(listed[0].kind, CompletedRunKind::Direct);
-    assert_eq!(listed[0].title, "editor draft");
+    assert_eq!(listed[0].title, "editor task");
 
     // The branch is reset to before the run's commit: the tip reaches it no more.
     let repo = fx.repo();
@@ -273,8 +273,8 @@ fn a_reached_revert_takes_a_run_off_the_listing() {
 #[test]
 fn a_reverted_direct_run_records_its_revert_and_leaves_the_listing() {
     let fx = Fixture::new();
-    let draft = fx.committed_draft("direct");
-    let run = fx.direct("Add the empty state.", &draft);
+    let task = fx.committed_task("direct");
+    let run = fx.direct("Add the empty state.", &task);
     let done = fx.drive(
         &run,
         ScriptedDispatch::new(vec![Turn::work().writing("src/panel.ts", "1\n"), Turn::ready()]),

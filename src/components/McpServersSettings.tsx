@@ -25,7 +25,7 @@ import {
   TEAM_GROUP,
 } from "../state/mcpServerText";
 import type { McpScope, McpServer, McpServerEntry, McpServerStatus } from "../types";
-import { Modal } from "./DraftsPanelParts";
+import { Modal } from "./TasksPanelParts";
 import { McpServerDialog } from "./McpServerDialog";
 import { McpServerRow, type McpTestView } from "./McpServerRow";
 import { McpTrustDialog } from "./McpTrustDialog";

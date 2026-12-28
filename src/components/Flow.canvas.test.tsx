@@ -478,7 +478,7 @@ describe("kind changes (FLO-FR-HGIY)", () => {
     expect(kindsOf("ep1")).toEqual(["epic"]);
   });
 
-  it("FLO-FR-HGIY: Cancel on the question keeps the kind, the draft link, and the footprint", async () => {
+  it("FLO-FR-HGIY: Cancel on the question keeps the kind, the task link, and the footprint", async () => {
     const b = flowBackend(plan([
       item("m1", "milestone"),
       item("x1", "defect", { parentId: "m1", draftId: "d-1", footprint: ["src/"] }),
@@ -498,7 +498,7 @@ describe("kind changes (FLO-FR-HGIY)", () => {
     expect(flows.get(ID)!.dirty).toBe(false);
   });
 
-  it("FLO-FR-HGIY: a defect with a draft and a footprint asks before it becomes a feature; confirm removes them", async () => {
+  it("FLO-FR-HGIY: a defect with a task and a footprint asks before it becomes a feature; confirm removes them", async () => {
     const b = flowBackend(plan([
       item("m1", "milestone"),
       item("x1", "defect", { parentId: "m1", draftId: "d-1", footprint: ["src/"] }),

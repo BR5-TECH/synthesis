@@ -1,7 +1,7 @@
 /**
  * The surface of a Factory tab (`TAB-tabs.md` TAB-FR-RHHY): the roadmap
  * proposal tab and the feature tab (`RMP-roadmap-proposal.md`), the change
- * request tab (`CRA-change-request-approval.md`), the run tab
+ * request tab (`CRA-task-approval.md`), the run tab
  * (`FRT-factory-run-tab.md`), the merge decision tab (`MGD-merge-decision.md`),
  * the Reconcile tab (`RCT-reconcile-tab.md`), and the request tab
  * (`RQT-request-tab.md`). A kind that this build does
@@ -10,7 +10,7 @@
 import type { FactoryTabTarget } from "../../../types";
 import { PlanFeatureTab, RowFeatureTab } from "../../Roadmap/FeatureTab";
 import { RoadmapProposalTab } from "../../Roadmap/RoadmapProposalTab";
-import { ChangeRequestTab } from "./ChangeRequestTab";
+import { FeatureTasksTab } from "./FeatureTasksTab";
 import { FocusOnOpen } from "./FocusOnOpen";
 import { FactoryRunTab } from "./FactoryRunTab";
 import { MergeTab } from "./MergeTab";
@@ -21,7 +21,7 @@ import { RequestTab } from "./RequestTab";
 export function placeholderText(target: FactoryTabTarget): { title: string; subject: string | null } {
   switch (target.kind) {
     case "change_request":
-      return { title: "Change request", subject: target.itemId };
+      return { title: "Task", subject: target.itemId };
     case "run":
       return { title: "Run", subject: target.runId };
     case "merge":
@@ -54,7 +54,7 @@ export function FactoryTabSurface({ target }: { target: FactoryTabTarget }) {
     case "plan_feature":
       return <PlanFeatureTab target={target} />;
     case "change_request":
-      return <ChangeRequestTab key={target.itemId} target={target} />;
+      return <FeatureTasksTab key={target.itemId} target={target} />;
     case "run":
       return <FactoryRunTab key={target.runId} target={target} />;
     case "merge":

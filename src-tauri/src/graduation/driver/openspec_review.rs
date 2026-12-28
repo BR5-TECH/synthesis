@@ -196,11 +196,11 @@ mod tests {
     // GRL-FR-HSZD: a valid change, and a run that is not a propose run, keep
     // their verdict.
     #[test]
-    fn a_valid_change_and_a_draft_run_keep_their_verdict() {
+    fn a_valid_change_and_a_task_run_keep_their_verdict() {
         let valid = ChangeValidation { valid: true, issues: vec![] };
         assert_eq!(gate_verdict(&propose_run(), ready(), true, Some(&valid)), ready());
-        let draft = GraduationRun::new_for_test("g2", "d2", "2026-11-10T09:00:00Z");
-        assert_eq!(gate_verdict(&draft, ready(), true, Some(&invalid())), ready());
+        let task = GraduationRun::new_for_test("g2", "d2", "2026-11-10T09:00:00Z");
+        assert_eq!(gate_verdict(&task, ready(), true, Some(&invalid())), ready());
         assert_eq!(gate_verdict(&propose_run(), ready(), true, None), ready());
     }
 }

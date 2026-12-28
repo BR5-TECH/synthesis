@@ -110,7 +110,7 @@ export function isZoomableTab(tab: Tab | null | undefined): boolean {
     case "editor":
     case "draft":
     case "document":
-    case "draftPreview":
+    case "taskPreview":
     case "openspecChange":
     case "diff":
       return true;

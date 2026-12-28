@@ -4,7 +4,7 @@ import contract from "../test/contracts/conversationOrigin.json";
 import type { ConversationOrigin, Discussion } from "../types";
 import {
   originArtifactId,
-  originDraftId,
+  originTaskId,
   originFor,
   originKind,
   type OriginKind,
@@ -75,8 +75,8 @@ describe("the origin a turn is dispatched with", () => {
 
   it("AGC-FR-05: the owner's id reads from the target alone", () => {
     const byKind = Object.fromEntries(CASES.map((c) => [c.kind, c.origin]));
-    expect(originDraftId(byKind.draft_comment)).toBe("draft-1");
-    expect(originDraftId(byKind.artifact_comment)).toBeNull();
+    expect(originTaskId(byKind.draft_comment)).toBe("task-1");
+    expect(originTaskId(byKind.artifact_comment)).toBeNull();
     expect(originArtifactId(byKind.artifact_discussion)).toBe(
       "specifications/ui/a.md",
     );

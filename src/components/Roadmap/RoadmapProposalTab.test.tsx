@@ -378,7 +378,7 @@ describe("full feature view", () => {
 
   it("RMP-FR-IHMA: the decision bar, and J and K between the cards", async () => {
     const view = await openView();
-    expect(view).toHaveTextContent("Accept adds the feature and its stories to the plan. No tasks start until you approve its change requests.");
+    expect(view).toHaveTextContent("Accept adds the feature and its stories to the plan. No tasks start until you approve its tasks.");
     for (const name of ["Edit stories", "Discuss", "Reject", "Accept feature"]) {
       expect(within(view).getByRole("button", { name })).toBeInTheDocument();
     }

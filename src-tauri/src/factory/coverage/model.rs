@@ -110,10 +110,10 @@ pub struct OtherAnswer {
     pub checked: Checked,
 }
 
-/// TCV-FR-TKSR: a change request of the feature.
+/// TCV-FR-TKSR: a task of the feature.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ChangeRequestName {
+pub struct TaskName {
     pub id: String,
     /// `draft` or `openspec`.
     pub kind: &'static str,
@@ -121,7 +121,7 @@ pub struct ChangeRequestName {
     pub name: String,
 }
 
-/// TCV-FR-TKSR: a task or a defect with no change request.
+/// TCV-FR-TKSR: a task or a defect with no task.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NotJudged {
@@ -146,7 +146,7 @@ pub struct CoverageInput {
     pub basis: String,
     pub cut: bool,
     pub requirements: Vec<Requirement>,
-    pub change_requests: Vec<ChangeRequestName>,
+    pub tasks: Vec<TaskName>,
     pub not_judged: Vec<NotJudged>,
     pub last: Option<LastResult>,
 }
@@ -157,7 +157,7 @@ pub struct CoverageInput {
 pub struct Basis {
     /// The scope fingerprint of the feature.
     pub ticket: String,
-    /// `<kind>:<id>` of each change request with the hash of its text, and
+    /// `<kind>:<id>` of each task with the hash of its text, and
     /// `item:<id>` of each item that is not judged, with no hash.
     pub parts: BTreeMap<String, String>,
 }
@@ -211,7 +211,7 @@ pub struct TaskCoverage {
     pub requirements: Vec<Answer>,
     pub other: Vec<OtherAnswer>,
     pub unused: Vec<String>,
-    pub change_requests: Vec<ChangeRequestName>,
+    pub tasks: Vec<TaskName>,
     pub not_judged: Vec<NotJudged>,
 }
 

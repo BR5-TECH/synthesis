@@ -1,5 +1,5 @@
 //! The field rules of `FGV-flow-graph-validation.md` on typed values: a
-//! footprint (FGV-FR-RQEM), a list of references (FGV-FR-JDGO), draft links
+//! footprint (FGV-FR-RQEM), a list of references (FGV-FR-JDGO), task links
 //! (FGV-FR-CTFX), the ends of an edge (FGV-FR-11), a release (FGV-FR-ZUMC), and
 //! an HLD citation (FGV-FR-PHDV).
 //!
@@ -84,21 +84,21 @@ pub fn check_references(
     }
 }
 
-/// FGV-FR-CTFX: `duplicate_draft_link` on the second and each later item, in
-/// the order given, whose draft id an earlier item already holds. `links` are
-/// `(item id, draft id)` pairs.
-pub fn check_draft_links<'a>(
+/// FGV-FR-CTFX: `duplicate_task_link` on the second and each later item, in
+/// the order given, whose task id an earlier item already holds. `links` are
+/// `(item id, task id)` pairs.
+pub fn check_task_links<'a>(
     links: impl IntoIterator<Item = (&'a str, &'a str)>,
     out: &mut Vec<FlowViolation>,
 ) {
-    let mut drafts = HashSet::new();
-    for (item_id, draft_id) in links {
-        if !drafts.insert(draft_id) {
+    let mut tasks = HashSet::new();
+    for (item_id, task_id) in links {
+        if !tasks.insert(task_id) {
             out.push(FlowViolation::element(
-                "duplicate_draft_link",
+                "duplicate_task_link",
                 item_id,
                 format!(
-                    "`{item_id}` links the change `{draft_id}`, which another item already links"
+                    "`{item_id}` links the change `{task_id}`, which another item already links"
                 ),
             ));
         }

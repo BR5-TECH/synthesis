@@ -17,7 +17,7 @@ pub(in crate::agent_conversations) fn outdated_line(path: &str) -> String {
 pub(in crate::agent_conversations) struct SourceStamp {
     /// The id of the call whose result the stamp is for.
     pub call_id: String,
-    /// What the stamp reads again: a file of the worktree, or a draft prompt.
+    /// What the stamp reads again: a file of the worktree, or a task prompt.
     pub source: Source,
     /// The SHA-256 of the source when the result was made.
     pub sha256: String,
@@ -28,8 +28,8 @@ pub(in crate::agent_conversations) struct SourceStamp {
 pub(in crate::agent_conversations) enum Source {
     /// A path relative to the worktree root.
     Worktree(String),
-    /// The prompt of a draft, by the draft id.
-    DraftPrompt(String),
+    /// The prompt of a task, by the task id.
+    TaskPrompt(String),
 }
 
 impl Source {
@@ -37,8 +37,8 @@ impl Source {
     pub(in crate::agent_conversations) fn label(&self) -> String {
         match self {
             Source::Worktree(path) => path.clone(),
-            // PVC-FR-CUAT: a draft is a "change" in the text a model reads.
-            Source::DraftPrompt(id) => format!("the prompt of change {id}"),
+            // PVC-FR-CUAT: a task is a "change" in the text a model reads.
+            Source::TaskPrompt(id) => format!("the prompt of change {id}"),
         }
     }
 
@@ -46,8 +46,8 @@ impl Source {
     pub(in crate::agent_conversations) fn digest(&self, roots: Roots<'_>) -> Option<String> {
         match self {
             Source::Worktree(path) => roots.worktree.sha256_file(path).ok(),
-            Source::DraftPrompt(id) => {
-                let prompt = crate::drafts::read_draft_prompt(roots.synthesis, id).ok()?;
+            Source::TaskPrompt(id) => {
+                let prompt = crate::tasks::read_task_prompt(roots.synthesis, id).ok()?;
                 use sha2::{Digest, Sha256};
                 Some(format!("{:x}", Sha256::digest(prompt.content.as_bytes())))
             }
@@ -71,7 +71,7 @@ fn change_id(call: &rig::completion::message::ToolCall) -> Option<String> {
 /// call names a file. `load_skill` and `read_implementation_file` name a skill
 /// and a file of an implementation run, which this turn does not resolve, so
 /// they get no stamp. A change is named by `change_id`, or by its alias
-/// `draft_id` (PVC-FR-SQAF). Pure.
+/// `task_id` (PVC-FR-SQAF). Pure.
 pub(in crate::agent_conversations) fn source_of(
     call: &rig::completion::message::ToolCall,
 ) -> Option<Source> {
@@ -79,9 +79,9 @@ pub(in crate::agent_conversations) fn source_of(
         "read_file" => argument(call, "path").map(Source::Worktree),
         "measure_document" => match argument(call, "path") {
             Some(path) => Some(Source::Worktree(path)),
-            None => change_id(call).map(Source::DraftPrompt),
+            None => change_id(call).map(Source::TaskPrompt),
         },
-        "read_change" => change_id(call).map(Source::DraftPrompt),
+        "read_task" => change_id(call).map(Source::TaskPrompt),
         "read_openspec_spec" => argument(call, "capability")
             .filter(|c| !c.contains('/') && !c.contains(".."))
             .map(|c| Source::Worktree(format!("openspec/specs/{c}/spec.md"))),
@@ -128,25 +128,25 @@ mod tests {
             Some(Source::Worktree("docs/a.md".into()))
         );
         // PVC-FR-SQAF: a change is named by `change_id` or by its alias.
-        for draft in [
+        for task in [
             serde_json::json!({ "change_id": "d1" }),
-            serde_json::json!({ "draft_id": "d1" }),
+            serde_json::json!({ "task_id": "d1" }),
             serde_json::json!({ "draftId": "d1" }),
         ] {
             assert_eq!(
-                source_of(&call(crate::tools::draft_read::NAME, draft.clone())),
-                Some(Source::DraftPrompt("d1".into())),
-                "{draft}"
+                source_of(&call(crate::tools::task_read::NAME, task.clone())),
+                Some(Source::TaskPrompt("d1".into())),
+                "{task}"
             );
             assert_eq!(
-                source_of(&call(crate::tools::measure_document::NAME, draft.clone())),
-                Some(Source::DraftPrompt("d1".into())),
-                "{draft}"
+                source_of(&call(crate::tools::measure_document::NAME, task.clone())),
+                Some(Source::TaskPrompt("d1".into())),
+                "{task}"
             );
         }
         // PVC-FR-RWDM: the tool carries its current name, and a live call
         // never carries the legacy one.
-        assert_eq!(crate::tools::draft_read::NAME, "read_change");
+        assert_eq!(crate::tools::task_read::NAME, "read_task");
         assert_eq!(
             source_of(&call("read_implementation_file", serde_json::json!({ "path": "a.md" }))),
             None

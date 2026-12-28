@@ -80,11 +80,11 @@ afterEach(async () => {
   for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
 });
 
-const DRAFT = { kind: "draft", draftId: "x" } as const;
+const TASK = { kind: "draft", draftId: "x" } as const;
 
 describe("a device that is not connected", () => {
   it("VOM-FR-GIES: the note shows one time for each device kind and each entry", () => {
-    enterVoiceMode("d1", null, DRAFT);
+    enterVoiceMode("d1", null, TASK);
     reportDeviceFallback("microphone");
     expect(getVoiceState().note).toBe("microphone_fallback");
     patchVoiceState({ note: null });
@@ -94,22 +94,22 @@ describe("a device that is not connected", () => {
     expect(getVoiceState().note).toBe("speaker_fallback");
 
     leaveVoiceMode();
-    enterVoiceMode("d1", null, DRAFT);
+    enterVoiceMode("d1", null, TASK);
     reportDeviceFallback("microphone");
     expect(getVoiceState().note).toBe("microphone_fallback");
   });
 
   it("VOM-FR-GIES: with voice mode off, a fallback shows no note", () => {
-    enterVoiceMode("d1", null, DRAFT);
+    enterVoiceMode("d1", null, TASK);
     leaveVoiceMode();
     reportDeviceFallback("speaker");
     expect(getVoiceState().note).toBeNull();
   });
 
   it("VOM-FR-IQNQ: each entry asks playback to log the speaker again", () => {
-    enterVoiceMode("d1", null, DRAFT);
+    enterVoiceMode("d1", null, TASK);
     leaveVoiceMode();
-    enterVoiceMode("d1", null, DRAFT);
+    enterVoiceMode("d1", null, TASK);
     expect(playback.entry).toHaveBeenCalledTimes(2);
   });
 });
@@ -117,7 +117,7 @@ describe("a device that is not connected", () => {
 describe("the microphone in the playback log", () => {
   it("VOM-FR-EPBL: voice mode tells playback whether the microphone and a VAD session are open", async () => {
     prefs.cached = { voiceInputMode: "vad" };
-    enterVoiceMode("d1", null, DRAFT);
+    enterVoiceMode("d1", null, TASK);
     await vi.waitFor(() => expect(getVoiceState().vadOpen).toBe(true));
     const stats = new SegmentStats("reply");
     stats.inputDone = true;

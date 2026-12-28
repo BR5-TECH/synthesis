@@ -48,8 +48,8 @@ export interface OpenActionDeps {
   activeTab: string;
   /** SCH-FR-09: open a document hit in its viewer tab (DPN-FR-CDFO). */
   openDocumentHit: (hit: SearchHit) => void;
-  /** SCH-FR-09: open a draft hit as the Drafts panel opens it (DRP-FR-09). */
-  openDraftHit: (hit: SearchHit) => void;
+  /** SCH-FR-09: open a task hit as the Tasks panel opens it (DRP-FR-09). */
+  openTaskHit: (hit: SearchHit) => void;
   /** TAB-FR-GVOS: open the PDF Viewer tab of the document at a project path. */
   openDocumentByProjectPath: (path: string) => void;
   /** LIB-FR-OKIZ: open a change of the active worktree, with one file selected. */
@@ -83,7 +83,7 @@ export function createOpenActions(deps: OpenActionDeps): OpenActions {
     specMap,
     activeTab,
     openDocumentHit,
-    openDraftHit,
+    openTaskHit,
     openDocumentByProjectPath,
     openWorktreeChange,
   } = deps;
@@ -260,8 +260,8 @@ export function createOpenActions(deps: OpenActionDeps): OpenActions {
       case "document":
         openDocumentHit(hit);
         return;
-      case "draft":
-        openDraftHit(hit);
+      case "task":
+        openTaskHit(hit);
         return;
       default:
         openArtifact({

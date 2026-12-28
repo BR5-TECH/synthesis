@@ -51,7 +51,7 @@ interface NewTypedArtifactModalProps {
  * (reusing the shared `.scrim`/`.modal` chrome, NTA-FR-01 / NTA-FR-02)
  * presenting Location, Name, and Artifact Type and nothing else: no Markdown
  * editor, no initial-content editor, no AI-prompt block, no draft control, and
- * no draft-template control (NTA-FR-03). An artifact is named, placed, and
+ * no task-template control (NTA-FR-03). An artifact is named, placed, and
  * typed here and authored in the surface it opens in.
  *
  * It is the typed sibling of the New File window (`NFI-new-file.md`) and is

@@ -78,7 +78,7 @@ function resolvedSource(): any {
   }
 }
 
-/** FOR-FR-NVRM: whether the plan is on GitHub, the only source that takes a published change request. */
+/** FOR-FR-NVRM: whether the plan is on GitHub, the only source that takes a published task. */
 export function deliveryIsGithub(): boolean {
   return resolvedSource().kind === "github";
 }

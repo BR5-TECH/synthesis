@@ -14,7 +14,7 @@ import {
 import { resetLogBufferForTest } from "../logging";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import {
-  publishKnownDrafts,
+  publishKnownTasks,
   rememberNoteLabel,
   resetOwnerAvailability,
 } from "../state/ownerAvailability";
@@ -911,14 +911,14 @@ describe("CMP-FR-04 / CMP-FR-18 / CMP-FR-19: how the panel stays current", () =>
 describe("CMP-FR-02, CMP-FR-06, CMP-FR-27: every target kind is indexed", () => {
   const whole = (over: Parameters<typeof thread>[0]) => thread({ anchor: null, ...over });
 
-  it("lists artifact, draft, and note discussions, fragment and whole, each with its owner", async () => {
-    publishKnownDrafts([{ id: "d1", name: "Onboarding rewrite" }]);
+  it("lists artifact, task, and note discussions, fragment and whole, each with its owner", async () => {
+    publishKnownTasks([{ id: "d1", name: "Onboarding rewrite" }]);
     rememberNoteLabel("n1", "Ask legal");
     listReturns([
       thread({ id: "frag-art", artifactId: "specs/a.md" }),
       whole({ id: "whole-art", artifactId: "specs/b.md" }),
       thread({
-        id: "frag-draft",
+        id: "frag-task",
         target: { kind: "draft", draftId: "d1" },
         fragmentTarget: {
           owner: { kind: "draft", draftId: "d1" },
@@ -928,7 +928,7 @@ describe("CMP-FR-02, CMP-FR-06, CMP-FR-27: every target kind is indexed", () => 
           quote: "one",
         },
       }),
-      whole({ id: "whole-draft", target: { kind: "draft", draftId: "d1" } }),
+      whole({ id: "whole-task", target: { kind: "draft", draftId: "d1" } }),
       whole({ id: "note", target: { kind: "note", noteId: "n1" } }),
     ]);
     render(<Harness />);

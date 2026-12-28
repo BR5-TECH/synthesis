@@ -97,8 +97,8 @@ pub fn brief_text(brief: &FactoryBrief, name_of: &dyn Fn(&str) -> String) -> Str
             .map(|n| {
                 let what = match n.reason {
                     NextReason::Start => "is ready to start",
-                    NextReason::Go => "has change requests that wait for the author's Go",
-                    NextReason::Plan => "has no change request yet",
+                    NextReason::Go => "has tasks that wait for the author's Go",
+                    NextReason::Plan => "has no task yet",
                 };
                 let focus = if n.in_focus { " (in the focus)" } else { "" };
                 format!("{} {what}{focus}", named(&n.item_id))
@@ -131,9 +131,11 @@ pub fn brief_text(brief: &FactoryBrief, name_of: &dyn Fn(&str) -> String) -> Str
                 rows.push(format!("{count} {what}"));
             }
         }
-        rows.extend(r.change_sets.iter().map(|c| {
-            format!("{}: {} change requests have no task yet", named(&c.item_id), c.count)
-        }));
+        rows.extend(
+            r.change_sets
+                .iter()
+                .map(|c| format!("{}: {} tasks have no task yet", named(&c.item_id), c.count)),
+        );
         rows.extend(r.shelf_due.iter().map(|e| {
             format!(
                 "{} is on the shelf until {}",

@@ -1,6 +1,6 @@
 /**
  * The steps of a diagram, and what an edit changes in them
- * (`DCR-draft-change-review.md` DCR-FR-GNJA, DCR-FR-KDBG, DCR-FR-ICVH).
+ * (`DCR-task-change-review.md` DCR-FR-GNJA, DCR-FR-KDBG, DCR-FR-ICVH).
  *
  * A step of a Mermaid flowchart is a node, by its id. A step of a CALM diagram
  * is a node, by its `unique-id`. The review marks the steps in the drawing, and
@@ -10,7 +10,7 @@
 import { buildGraph } from "../calm/graph";
 import { parseCalm } from "../calm/parse";
 import { checkReferences } from "../calm/references";
-import { diagramChangeOf, type DiagramChange } from "../components/DraftDiscussion/diagramFence";
+import { diagramChangeOf, type DiagramChange } from "../components/TaskDiscussion/diagramFence";
 import type { DiagramKind } from "../components/diagramKind";
 import { readFlowchart } from "./flowchartSource";
 

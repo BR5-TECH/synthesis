@@ -8,14 +8,14 @@ use super::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogScope<'a> {
     Artifact,
-    Draft {
-        draft_id: &'a str,
+    Task {
+        task_id: &'a str,
     },
-    /// CMS-FR-55: the draft's reserved discussion log. Its *attachments* sit in
-    /// the same folder [`LogScope::Draft`]'s do — only the log's filename differs,
-    /// because a discussion is draft-scoped like any other draft thread.
-    DraftDiscussion {
-        draft_id: &'a str,
+    /// CMS-FR-55: the task's reserved discussion log. Its *attachments* sit in
+    /// the same folder [`LogScope::Task`]'s do — only the log's filename differs,
+    /// because a discussion is task-scoped like any other task thread.
+    TaskDiscussion {
+        task_id: &'a str,
     },
     /// CMS-FR-55: an artifact's reserved discussion log, beside its anchored one
     /// in the store's `comments/` folder. Its attachments share the same folder — only the
@@ -79,12 +79,12 @@ impl LogScope<'_> {
                 fsa::resolve_under(project_comments_dir(root)?, DISCUSSION_LOG_NAME)
                     .map_err(|e| e.to_string())
             }
-            LogScope::Draft { draft_id } => fsa::resolve_under(
-                draft_comments_dir(root, draft_id)?,
+            LogScope::Task { task_id } => fsa::resolve_under(
+                task_comments_dir(root, task_id)?,
                 format!("{}.jsonl", log_id(file_rel)),
             )
             .map_err(|e| e.to_string()),
-            LogScope::DraftDiscussion { draft_id } => discussion_log_path(root, draft_id),
+            LogScope::TaskDiscussion { task_id } => discussion_log_path(root, task_id),
             LogScope::ArtifactDiscussion { artifact_id } => {
                 fsa::resolve_under(root, artifact_discussion_log_rel(artifact_id))
                     .map_err(|e| e.to_string())
@@ -117,8 +117,8 @@ impl LogScope<'_> {
 
     /// CMS-FR-49: attachments follow their thread's scope exactly as its log
     /// does. The two scopes never share a folder, so identical bytes attached in
-    /// a draft and in the project are stored once in each — and deleting the
-    /// draft takes only its copy, the project's being somewhere else entirely.
+    /// a task and in the project are stored once in each — and deleting the
+    /// task takes only its copy, the project's being somewhere else entirely.
     ///
     /// The digest is checked before it becomes a path, and that check is
     /// load-bearing rather than belt-and-braces. The path is confined to the
@@ -139,7 +139,7 @@ impl LogScope<'_> {
         if !is_storage_digest(digest) {
             return Err(ERR_ATTACHMENT_NOT_FOUND.to_string());
         }
-        // A draft or a note that is gone holds no attachment, its folder having
+        // A task or a note that is gone holds no attachment, its folder having
         // been removed with it (CMS-FR-39, CMS-FR-64), which is what
         // `attachment_not_found` says (CMS-FR-48).
         let dir = self.comments_folder(root).map_err(|_| ERR_ATTACHMENT_NOT_FOUND.to_string())?;
@@ -151,15 +151,15 @@ impl LogScope<'_> {
     ///
     /// One match rather than one per thing stored there. That is what makes
     /// CMS-FR-EKUP true by construction: a set lives inside the very folder a
-    /// deleted draft or a deleted note already removes whole, so nothing
+    /// deleted task or a deleted note already removes whole, so nothing
     /// collects a set separately.
     pub(super) fn comments_folder(&self, root: &crate::fs::RootFs) -> Result<PathBuf, String> {
         Ok(match self {
             // CMS-FR-49: an artifact's discussion sits in the very folder its
             // anchored threads use.
             LogScope::Artifact | LogScope::ArtifactDiscussion { .. } => root.join(COMMENTS_REL),
-            LogScope::Draft { draft_id } | LogScope::DraftDiscussion { draft_id } => {
-                draft_comments_dir(root, draft_id)?
+            LogScope::Task { task_id } | LogScope::TaskDiscussion { task_id } => {
+                task_comments_dir(root, task_id)?
             }
             // CMS-FR-49: a note's folder is its own rather than one shared with
             // the notes beside it, so deleting one note's conversation takes
@@ -210,7 +210,7 @@ impl LogScope<'_> {
 /// CMS-FR-53: what a discussion is about.
 ///
 /// The whole thing rather than a passage of one — a file of the project taken
-/// entire, or a draft taken entire, files included. Which of the two it is
+/// entire, or a task taken entire, files included. Which of the two it is
 /// decides where the log lives and how long it lives (CMS-FR-56), and nothing
 /// else about the conversation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -218,9 +218,9 @@ impl LogScope<'_> {
 pub enum DiscussionTarget {
     #[serde(rename_all = "camelCase")]
     #[serde(rename = "draft")]
-    Draft {
+    Task {
         #[serde(rename = "draftId")]
-        draft_id: String,
+        task_id: String,
     },
     #[serde(rename_all = "camelCase")]
     Artifact { artifact_id: String },
@@ -306,25 +306,25 @@ impl<'a> ThreadRef<'a> {
         Self { scope: LogScope::Artifact, file_rel: artifact_id }
     }
 
-    pub fn draft_file(draft_id: &'a str, file_rel: &'a str) -> Self {
-        Self { scope: LogScope::Draft { draft_id }, file_rel }
+    pub fn task_file(task_id: &'a str, file_rel: &'a str) -> Self {
+        Self { scope: LogScope::Task { task_id }, file_rel }
     }
 
-    pub fn discussion(draft_id: &'a str) -> Self {
-        Self { scope: LogScope::DraftDiscussion { draft_id }, file_rel: "" }
+    pub fn discussion(task_id: &'a str) -> Self {
+        Self { scope: LogScope::TaskDiscussion { task_id }, file_rel: "" }
     }
 
     /// CMS-FR-56: a discussion about one file of the project, taken entire.
     ///
     /// `file_rel` carries the artifact so the thread folds with its path — unlike
-    /// a draft's discussion, which belongs to no one file and so carries none.
+    /// a task's discussion, which belongs to no one file and so carries none.
     pub fn artifact_discussion(artifact_id: &'a str) -> Self {
         Self { scope: LogScope::ArtifactDiscussion { artifact_id }, file_rel: artifact_id }
     }
 
     /// CMS-FR-62: the one discussion a note carries.
     ///
-    /// `file_rel` is empty like a draft discussion's: a note's conversation is
+    /// `file_rel` is empty like a task discussion's: a note's conversation is
     /// about the note and belongs to no file of the project, so nothing about
     /// the entity it is filed against reaches the thread.
     pub fn note_discussion(note_id: &'a str) -> Self {
@@ -372,10 +372,10 @@ impl<'a> ThreadRef<'a> {
     pub(super) fn list(&self, root: &fsa::RootFs) -> Vec<Discussion> {
         match self.scope {
             LogScope::Artifact => list_fragment_discussions_in(root, self.file_rel),
-            LogScope::Draft { draft_id } => {
-                list_draft_fragment_discussions_in(root, draft_id, self.file_rel)
+            LogScope::Task { task_id } => {
+                list_task_fragment_discussions_in(root, task_id, self.file_rel)
             }
-            LogScope::DraftDiscussion { draft_id } => fold_discussion(root, draft_id),
+            LogScope::TaskDiscussion { task_id } => fold_discussion(root, task_id),
             LogScope::ArtifactDiscussion { artifact_id } => {
                 fold_artifact_discussion(root, artifact_id)
             }

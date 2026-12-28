@@ -74,36 +74,36 @@ pub struct LayoutPreferences {
     pub main_window_outer_height: f64,
     /// Persisted main-window maximized state (SNV-FR-08/SNV-FR-12).
     pub main_window_maximized: bool,
-    /// SNV-FR-08: the split of each draft's New Artifact tab between its
+    /// SNV-FR-08: the split of each task's New Artifact tab between its
     /// document column and its discussion column
-    /// (`DDS-draft-discussion.md` DDS-FR-PNXR), keyed by draft id.
+    /// (`DDS-task-discussion.md` DDS-FR-PNXR), keyed by task id.
     ///
-    /// Here rather than on the draft's own record because `draft.toml` is
-    /// committed content that travels with the draft, and how one author has
+    /// Here rather than on the task's own record because `draft.toml` is
+    /// committed content that travels with the task, and how one author has
     /// arranged their columns is a view preference rather than part of what the
-    /// draft says. The value is a preset name or a fraction; this module stores
+    /// task says. The value is a preset name or a fraction; this module stores
     /// whatever it is given and the shell decides what is valid.
     #[serde(rename = "draftDiscussionRatios")]
-    pub draft_discussion_ratios: std::collections::BTreeMap<String, String>,
-    /// SNV-FR-08: whether each draft's discussion column is hidden
-    /// (`DDS-draft-discussion.md` DDS-FR-XQMF), keyed by draft id.
+    pub task_discussion_ratios: std::collections::BTreeMap<String, String>,
+    /// SNV-FR-08: whether each task's discussion column is hidden
+    /// (`DDS-task-discussion.md` DDS-FR-XQMF), keyed by task id.
     ///
     /// Beside the ratio rather than inside it, because hiding a column is not
     /// narrowing it: the narrowest either column is dragged to is one that can
-    /// still be read, and a draft that is read rather than discussed takes the
-    /// whole tab. A draft with no entry has never been hidden.
+    /// still be read, and a task that is read rather than discussed takes the
+    /// whole tab. A task with no entry has never been hidden.
     #[serde(rename = "draftDiscussionHidden")]
-    pub draft_discussion_hidden: std::collections::BTreeMap<String, bool>,
+    pub task_discussion_hidden: std::collections::BTreeMap<String, bool>,
     /// SNV-FR-08: the split of each file's Editor tab between its document
-    /// column and its discussion column (`DDS-draft-discussion.md`
+    /// column and its discussion column (`DDS-task-discussion.md`
     /// DDS-FR-PNXR, `CMT-comments.md` CMT-FR-30), keyed by the file's
     /// project-relative path.
     ///
-    /// Separate from the draft map because a draft id and a path are two kinds
-    /// of key. A value is stored as it is given, as for a draft.
+    /// Separate from the task map because a task id and a path are two kinds
+    /// of key. A value is stored as it is given, as for a task.
     pub file_discussion_ratios: std::collections::BTreeMap<String, String>,
     /// SNV-FR-08: whether each file's discussion column is hidden
-    /// (`DDS-draft-discussion.md` DDS-FR-XQMF, `CMT-comments.md` CMT-FR-30),
+    /// (`DDS-task-discussion.md` DDS-FR-XQMF, `CMT-comments.md` CMT-FR-30),
     /// keyed by the file's project-relative path. A file with no entry shows
     /// its column.
     pub file_discussion_hidden: std::collections::BTreeMap<String, bool>,
@@ -269,11 +269,11 @@ mod tests {
             main_window_outer_width: 1440.0,
             main_window_outer_height: 900.0,
             main_window_maximized: false,
-            draft_discussion_ratios: std::collections::BTreeMap::from([(
+            task_discussion_ratios: std::collections::BTreeMap::from([(
                 "d1".to_string(),
                 "chat70".to_string(),
             )]),
-            draft_discussion_hidden: std::collections::BTreeMap::from([("d1".to_string(), true)]),
+            task_discussion_hidden: std::collections::BTreeMap::from([("d1".to_string(), true)]),
             file_discussion_ratios: std::collections::BTreeMap::from([(
                 "docs/README.md".to_string(),
                 "doc70".to_string(),
@@ -337,12 +337,12 @@ mod tests {
         assert_eq!(p.main_window_outer_width, 0.0);
         assert_eq!(p.main_window_outer_height, 0.0);
         assert!(!p.main_window_maximized);
-        // SNV-FR-08 / DDS-FR-PNXR: a project nobody has split a draft in holds
-        // no ratio, and every draft opens on the default split.
-        assert!(p.draft_discussion_ratios.is_empty());
-        // SNV-FR-08 / DDS-FR-XQMF: and no draft has had its discussion column
-        // hidden, so every draft opens on two columns.
-        assert!(p.draft_discussion_hidden.is_empty());
+        // SNV-FR-08 / DDS-FR-PNXR: a project nobody has split a task in holds
+        // no ratio, and every task opens on the default split.
+        assert!(p.task_discussion_ratios.is_empty());
+        // SNV-FR-08 / DDS-FR-XQMF: and no task has had its discussion column
+        // hidden, so every task opens on two columns.
+        assert!(p.task_discussion_hidden.is_empty());
         // SNV-FR-08 / CMT-FR-30: no file holds a split or a hidden column, so
         // every file opens with its discussion column shown at the default.
         assert!(p.file_discussion_ratios.is_empty());
@@ -365,7 +365,7 @@ mod tests {
             "mainWindowOuterWidth",
             "mainWindowOuterHeight",
             "mainWindowMaximized",
-            // SNV-FR-08 / DDS-FR-PNXR / DDS-FR-XQMF: the two per-draft maps.
+            // SNV-FR-08 / DDS-FR-PNXR / DDS-FR-XQMF: the two per-task maps.
             // The names must match `src/types/worktree.ts` byte for byte — a
             // mismatch is dropped on save and absent on load, with no error.
             "draftDiscussionRatios",
@@ -420,12 +420,12 @@ mod tests {
         assert_eq!(p.main_window_outer_width, 1920.0);
         assert_eq!(p.main_window_outer_height, 1080.0);
         assert!(p.main_window_maximized);
-        // SNV-FR-08 / DDS-FR-XQMF: whether each draft's discussion column is
-        // hidden arrives keyed by draft id, beside the split ratio and not
+        // SNV-FR-08 / DDS-FR-XQMF: whether each task's discussion column is
+        // hidden arrives keyed by task id, beside the split ratio and not
         // inside it.
-        assert_eq!(p.draft_discussion_ratios.get("d-1").map(String::as_str), Some("doc70"));
-        assert_eq!(p.draft_discussion_hidden.get("d-1"), Some(&true));
-        assert_eq!(p.draft_discussion_hidden.get("d-4"), Some(&false));
+        assert_eq!(p.task_discussion_ratios.get("d-1").map(String::as_str), Some("doc70"));
+        assert_eq!(p.task_discussion_hidden.get("d-1"), Some(&true));
+        assert_eq!(p.task_discussion_hidden.get("d-4"), Some(&false));
         // SNV-FR-08 / CMT-FR-30: each file's split and hidden state arrive
         // keyed by the file's project-relative path.
         assert_eq!(
@@ -477,9 +477,9 @@ mod tests {
         assert_eq!(p.bottom_panel_surface, BottomSurface::Runs);
         assert_eq!(p.bottom_panel_hidden, None);
         // SNV-FR-08 / DDS-FR-XQMF: a record written before this field existed
-        // reads back clean, and every draft opens on two columns.
-        assert!(p.draft_discussion_hidden.is_empty());
-        assert!(p.draft_discussion_ratios.is_empty());
+        // reads back clean, and every task opens on two columns.
+        assert!(p.task_discussion_hidden.is_empty());
+        assert!(p.task_discussion_ratios.is_empty());
         // SNV-FR-08 / CMT-FR-30: and every file opens with its column shown.
         assert!(p.file_discussion_hidden.is_empty());
         assert!(p.file_discussion_ratios.is_empty());

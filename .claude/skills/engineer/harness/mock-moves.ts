@@ -222,7 +222,7 @@ export function movesCommand(cmd: string, a: any): { value: unknown } | null {
       return answer(
         wait(150).then(() => ({
           blockers,
-          goes: { branches: 4, drafts: 12, streams: 3, runs: 7 },
+          goes: { branches: 4, tasks: 12, streams: 3, runs: 7 },
           stays: [
             { kind: "ignored", names: [".env", "node_modules", "dist"] },
             { kind: "stash", count: 1 },

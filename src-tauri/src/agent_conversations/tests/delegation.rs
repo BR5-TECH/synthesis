@@ -13,7 +13,7 @@ use super::agent_groups::*;
 use super::plan_chaining::plan_project;
 use super::speech_turns::{end, speak_to};
 use super::*;
-use crate::delegation::record::{self, Delegation, TaskFailure, TaskState};
+use crate::delegation::record::{self, DelegatedTaskState, Delegation, TaskFailure};
 use crate::delegation::settings::DelegationSettings;
 use crate::delegation::{DelegationRun, Delegations};
 
@@ -61,12 +61,12 @@ fn records(h: &Harness, thread: &Discussion) -> Vec<Delegation> {
         .records
 }
 
-fn states(h: &Harness, thread: &Discussion) -> Vec<TaskState> {
+fn states(h: &Harness, thread: &Discussion) -> Vec<DelegatedTaskState> {
     records(h, thread).first().map_or_else(Vec::new, |d| d.tasks.iter().map(|t| t.state).collect())
 }
 
 /// Wait until the record shows `want`.
-fn wait_for_states(h: &Harness, thread: &Discussion, want: impl Fn(&[TaskState]) -> bool) {
+fn wait_for_states(h: &Harness, thread: &Discussion, want: impl Fn(&[DelegatedTaskState]) -> bool) {
     while !want(&states(h, thread)) {
         std::thread::yield_now();
     }
@@ -104,7 +104,7 @@ fn sub_agents_get_a_clean_context_and_the_coordinator_merges_their_results() {
         let tags: Vec<&str> = request.input.iter().map(|s| s.tag.as_str()).collect();
         assert_eq!(tags, ["task_brief"]);
         assert!(request.input[0].body.starts_with("BRIEF "));
-        for withheld in ["delegate_tasks", "ask_user_comment", "propose_new_change"] {
+        for withheld in ["delegate_tasks", "ask_user_comment", "propose_new_task"] {
             assert!(request.tools.iter().all(|t| t.name.as_str() != withheld), "{withheld}");
         }
     }
@@ -117,7 +117,7 @@ fn sub_agents_get_a_clean_context_and_the_coordinator_merges_their_results() {
 
     let delegation = &records(&h, &thread)[0];
     assert_eq!(delegation.coordinator, "arch");
-    assert!(delegation.tasks.iter().all(|t| t.state == TaskState::Done));
+    assert!(delegation.tasks.iter().all(|t| t.state == DelegatedTaskState::Done));
     let result = delegation.tasks[0].result.as_deref().unwrap_or_default();
     assert!(result.starts_with("Summary: SEC done"), "{result}");
     let call = &delegation.tasks[0].tool_calls[0];
@@ -148,12 +148,12 @@ fn a_failed_sub_agent_is_named_with_its_reason() {
     h.settle();
     let delegation = &records(&h, &thread)[0];
     let ends: Vec<_> = delegation.tasks.iter().map(|t| (t.state, t.failure)).collect();
-    let failed = |reason| (TaskState::Failed, Some(reason));
+    let failed = |reason| (DelegatedTaskState::Failed, Some(reason));
     assert_eq!(
         ends,
         [
             failed(TaskFailure::ModelFailed),
-            (TaskState::Done, None),
+            (DelegatedTaskState::Done, None),
             failed(TaskFailure::EmptyReply),
             // The twelfth reply still asks for a tool, so it has no text.
             failed(TaskFailure::EmptyReply),
@@ -241,14 +241,16 @@ fn a_cancelled_task_stays_cancelled_and_the_turn_goes_on() {
     let (seam, latch) = holding(TWO, &["SEC", "OPS"]);
     let (h, thread) = group_harness(seam.clone());
     ask(&h, &thread);
-    wait_for_states(&h, &thread, |s| s == [TaskState::Working, TaskState::Working]);
+    wait_for_states(&h, &thread, |s| {
+        s == [DelegatedTaskState::Working, DelegatedTaskState::Working]
+    });
     let (run, delegation) = live_run(&h, &thread);
-    run.end(&delegation.tasks[0].id, TaskState::Cancelled, None, None);
+    run.end(&delegation.tasks[0].id, DelegatedTaskState::Cancelled, None, None);
     wait_for_cancelled_turn(&h, &run, &delegation.tasks[0].id);
     assert_eq!(turn_end(&h, &run, &delegation.tasks[1].id), None);
     latch.open();
     h.settle();
-    assert_eq!(states(&h, &thread), [TaskState::Cancelled, TaskState::Done]);
+    assert_eq!(states(&h, &thread), [DelegatedTaskState::Cancelled, DelegatedTaskState::Done]);
     assert_eq!(records(&h, &thread)[0].tasks[0].result, None);
     assert_eq!(agent_comments(&h).len(), 1);
 }
@@ -257,11 +259,15 @@ fn a_cancelled_task_stays_cancelled_and_the_turn_goes_on() {
 // ended, and a close of the project interrupts it. Both stop the sub-agents.
 #[test]
 fn a_cancel_of_the_turn_and_a_project_close_stop_the_sub_agents() {
-    for (closes, want) in [(false, TaskState::Cancelled), (true, TaskState::Interrupted)] {
+    for (closes, want) in
+        [(false, DelegatedTaskState::Cancelled), (true, DelegatedTaskState::Interrupted)]
+    {
         let (seam, latch) = holding(TWO, &["SEC", "OPS"]);
         let (h, thread) = group_harness(seam);
         let turn = ask(&h, &thread);
-        wait_for_states(&h, &thread, |s| s == [TaskState::Working, TaskState::Working]);
+        wait_for_states(&h, &thread, |s| {
+            s == [DelegatedTaskState::Working, DelegatedTaskState::Working]
+        });
         let (run, delegation) = live_run(&h, &thread);
         let app = h.app.handle().clone();
         if closes {
@@ -294,7 +300,7 @@ fn no_log_record_holds_task_text_or_a_result() {
     let (h, thread) = group_harness(seam);
     ask(&h, &thread);
     h.settle();
-    assert_eq!(states(&h, &thread), [TaskState::Done; 2]);
+    assert_eq!(states(&h, &thread), [DelegatedTaskState::Done; 2]);
     let logged = serde_json::to_string(&all_records()).expect("records");
     assert!(logged.contains("delegated task ended"));
     for text in ["TITLE-ALPHA", "TITLE-BETA", "QUERY-GAMMA", "RESULT-DELTA"] {
@@ -311,17 +317,17 @@ fn a_sixth_task_waits_in_the_queue() {
     let (seam, latch) = holding(SIX, &["SEC"]);
     let (h, thread) = group_harness(seam);
     ask(&h, &thread);
-    let count = |s: &[TaskState], state| s.iter().filter(|x| **x == state).count();
+    let count = |s: &[DelegatedTaskState], state| s.iter().filter(|x| **x == state).count();
     wait_for_states(&h, &thread, |s| {
-        count(s, TaskState::Working) == 5 && count(s, TaskState::Queued) == 1
+        count(s, DelegatedTaskState::Working) == 5 && count(s, DelegatedTaskState::Queued) == 1
     });
     // DLG-FR-UWZI: the sixth task has not started, so it takes the new limit.
     save_time_limit(&h, 0);
     latch.open();
     h.settle();
     let states = states(&h, &thread);
-    assert_eq!(count(&states, TaskState::Done), 5);
-    assert_eq!(count(&states, TaskState::Failed), 1);
+    assert_eq!(count(&states, DelegatedTaskState::Done), 5);
+    assert_eq!(count(&states, DelegatedTaskState::Failed), 1);
 }
 
 // DLG-FR-UWZI, DLG-FR-GIZG: the stored time limit bounds a task. A limit of no
@@ -334,7 +340,10 @@ fn a_task_past_its_time_limit_fails_as_timed_out() {
     ask(&h, &thread);
     h.settle();
     for job in &records(&h, &thread)[0].tasks {
-        assert_eq!((job.state, job.failure), (TaskState::Failed, Some(TaskFailure::TimedOut)));
+        assert_eq!(
+            (job.state, job.failure),
+            (DelegatedTaskState::Failed, Some(TaskFailure::TimedOut))
+        );
     }
     let last = seam.exchanges().pop().expect("the merging call");
     assert!(last.contains("timed_out"), "{last}");
@@ -471,16 +480,16 @@ fn a_call_in_an_open_speech_waits_for_the_comment() {
     }
 }
 
-// DLG-FR-RWCA: the deletion of a note or of a draft removes the delegation
+// DLG-FR-RWCA: the deletion of a note or of a task removes the delegation
 // records of its discussions, and none is written again.
 #[test]
-fn the_deletion_of_a_note_or_a_draft_removes_its_delegation_records() {
+fn the_deletion_of_a_note_or_a_task_removes_its_delegation_records() {
     let h = Harness::new(Vec::new());
     let root = h.root();
     let (note_id, note) =
         seed_note_discussion(&h, crate::notes::NoteScope::Project, "a note", "opening");
-    let draft = crate::drafts::create_draft_at_root(&root, Some("Ontology")).expect("draft");
-    let draft_thread = seed_draft_thread(&h, &draft.draft.id, &draft.file);
+    let task = crate::tasks::create_task_at_root(&root, Some("Ontology")).expect("draft");
+    let task_thread = seed_task_thread(&h, &task.task.id, &task.file);
     let record_of = |discussion_id: &str| Delegation {
         id: format!("d-{discussion_id}"),
         discussion_id: discussion_id.to_string(),
@@ -489,23 +498,23 @@ fn the_deletion_of_a_note_or_a_draft_removes_its_delegation_records() {
         created_at: "2026-01-01T00:00:00Z".into(),
         tasks: Vec::new(),
     };
-    let whole_draft = crate::comments::open_discussion_unchecked(
+    let whole_task = crate::comments::open_discussion_unchecked(
         &root,
-        &DiscussionTarget::Draft { draft_id: draft.draft.id.clone() },
+        &DiscussionTarget::Task { task_id: task.task.id.clone() },
         None,
         "shall we?".into(),
         Vec::new(),
         &human("ada"),
         "2026-01-01T00:02:00Z",
     )
-    .expect("the draft discussion");
-    let records = [note.discussion_id(), &draft_thread.id, &whole_draft.id].map(record_of);
+    .expect("the task discussion");
+    let records = [note.discussion_id(), &task_thread.id, &whole_task.id].map(record_of);
     for delegation in &records {
         record::save(&root, delegation).expect("saved");
     }
 
     crate::notes::delete_note_in(&root, &root, &note_id).expect("the note");
-    crate::drafts::delete_draft_impl(&root, &root, &draft.draft.id).expect("the draft");
+    crate::tasks::delete_task_impl(&root, &root, &task.task.id).expect("the task");
     for delegation in &records {
         assert_eq!(record::load(&root, &delegation.id), Ok(None), "{}", delegation.id);
         assert!(record::save(&root, delegation).is_err(), "{}", delegation.id);
@@ -568,7 +577,7 @@ fn every_tool_of_a_delegating_turn_is_given_or_withheld() {
 
     let id = || "x".to_string();
     let mut targets = vec![
-        DiscussionTarget::Draft { draft_id: id() },
+        DiscussionTarget::Task { task_id: id() },
         DiscussionTarget::Artifact { artifact_id: "spec.md".into() },
         DiscussionTarget::Note { note_id: id() },
         DiscussionTarget::Map,

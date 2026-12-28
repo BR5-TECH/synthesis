@@ -4,7 +4,7 @@
 
 use serde_json::json;
 
-use super::merge_input::{bare_draft_run, bare_merge_run};
+use super::merge_input::{bare_merge_run, bare_task_run};
 use super::*;
 
 /// A merge run of the fixture's project, whose merge has been applied.
@@ -96,7 +96,7 @@ fn the_merge_data_is_camel_case_and_has_no_result_before_the_apply() {
 #[test]
 fn a_run_without_merge_data_is_stored_and_read_unchanged() {
     let fx = Fixture::new();
-    let mut run = bare_draft_run();
+    let mut run = bare_task_run();
     run.project_key = fx.project_key();
 
     let back = read_back(&fx, &run);
@@ -154,11 +154,11 @@ fn a_saved_merge_run_is_marked_in_the_run_order_index() {
     let fx = Fixture::new();
     let mut merge = bare_merge_run();
     merge.project_key = fx.project_key();
-    let mut draft = bare_draft_run();
-    draft.id = "gdraft1".into();
-    draft.project_key = fx.project_key();
+    let mut task = bare_task_run();
+    task.id = "gtask1".into();
+    task.project_key = fx.project_key();
     crate::graduation::save_run(&fx.app, &mut merge).expect("saved");
-    crate::graduation::save_run(&fx.app, &mut draft).expect("saved");
+    crate::graduation::save_run(&fx.app, &mut task).expect("saved");
 
     let fs = crate::graduation::store_fs(&fx.app).unwrap();
     let base = crate::graduation::store_base(&fx.app).unwrap();
@@ -170,7 +170,7 @@ fn a_saved_merge_run_is_marked_in_the_run_order_index() {
             .expect("an entry")
     };
     assert!(entry(&merge.id).merge);
-    assert!(!entry(&draft.id).merge);
+    assert!(!entry(&task.id).merge);
     assert!(!entry(&merge.id).archived);
 
     merge.archived = true;
@@ -193,5 +193,5 @@ fn the_title_of_a_pull_run_names_its_source_and_its_branch() {
         "Update feature from main"
     );
     let run = bare_merge_run();
-    assert_eq!(run.input.draft_name, "");
+    assert_eq!(run.input.task_name, "");
 }

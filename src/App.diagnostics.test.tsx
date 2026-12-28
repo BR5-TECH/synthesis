@@ -163,13 +163,13 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
     case "list_installed_plugins":
     case "list_agent_adapters":
       return [];
-    case "list_drafts":
-      return { folders: [], drafts: [] };
-    // DRS-FR-06: `create_draft` hands back the record *and* the one Markdown
-    // file the draft was created holding, which the tab opens on.
-    case "create_draft":
+    case "list_tasks":
+      return { folders: [], tasks: [] };
+    // DRS-FR-06: `create_task` hands back the record *and* the one Markdown
+    // file the task was created holding, which the tab opens on.
+    case "create_task":
       return {
-        draft: {
+        task: {
           id: "d1",
           name: "Untitled",
           promptPath: "Untitled.md",
@@ -179,9 +179,9 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
         },
         file: "Untitled.md",
       };
-    case "open_draft":
-    case "rename_draft":
-    case "set_draft_status":
+    case "open_task":
+    case "rename_task":
+    case "set_task_status":
       return {
         id: "d1",
         name: "Untitled",
@@ -190,13 +190,13 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
         createdAt: "2026-07-31T10:00:00Z",
         updatedAt: "2026-07-31T10:00:00Z",
       };
-    case "list_draft_files":
+    case "list_task_files":
       return [{ path: "Untitled.md", name: "Untitled.md", nodeKind: "file" }];
-    case "load_draft_file_contents":
+    case "load_task_file_contents":
       return { body: "", checksum: "c0" };
-    case "save_draft_file_contents":
+    case "save_task_file_contents":
       return { checksum: "c1" };
-    case "search_drafts":
+    case "search_tasks":
       return [];
     case "run_diagnostics":
       return [

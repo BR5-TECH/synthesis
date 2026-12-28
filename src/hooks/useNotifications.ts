@@ -29,8 +29,8 @@ export interface ActivationContext {
   worktree: string | null;
   /** Whether a project file still resolves — deleted files route nowhere. */
   fileExists: (path: string) => boolean;
-  /** Whether a draft still exists — an archived or deleted one routes nowhere. */
-  draftExists: (draftId: string) => boolean;
+  /** Whether a task still exists — an archived or deleted one routes nowhere. */
+  taskExists: (taskId: string) => boolean;
 }
 
 /** What the shell should do about an activation. */
@@ -87,7 +87,7 @@ export function resolveActivation(
       message: `${describeTarget(target)} is no longer in the project.`,
     };
   }
-  if (target.kind === "draft" && !context.draftExists(target.draftId)) {
+  if (target.kind === "task" && !context.taskExists(target.taskId)) {
     return { kind: "state", message: "That change no longer exists." };
   }
 
@@ -97,7 +97,7 @@ export function resolveActivation(
 /** What the hook needs in order to perform an outcome. */
 export interface ActivationHandlers {
   openFile: (path: string) => void;
-  openDraft: (draftId: string) => void;
+  openTask: (taskId: string) => void;
   openDashboard: () => void;
   openPanelSurface: (surface: string) => void;
   openBottomSurface: (surface: string) => void;
@@ -168,8 +168,8 @@ export function useNotifications(
       case "file":
         h.openFile(outcome.target.path);
         break;
-      case "draft":
-        h.openDraft(outcome.target.draftId);
+      case "task":
+        h.openTask(outcome.target.taskId);
         break;
       // NTF-FR-17 / GRU-FR-BLSS: a `run` address opens the bottom panel on the
       // Runs surface's graduation section with that run selected. It marks no

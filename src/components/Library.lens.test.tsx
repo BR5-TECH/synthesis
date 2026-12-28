@@ -118,9 +118,9 @@ describe("the lens's present-type rule (LIB-FR-19)", () => {
   it("offers only the types the tree holds, bounded by the two sentinels (LIB-FR-19, LIB-FR-04, LIB-FR-10, SNV-FR-62)", async () => {
     // Skills, Specs, and a folder carrying a `scenario` assignment — and no
     // Prompt, Agent, Flow, Instructions, or Scratchpad anywhere.
-    const drafts = folder("drafts", true, []);
-    drafts.artifactType = "scenario";
-    drafts.typeSource = "assigned";
+    const tasks = folder("drafts", true, []);
+    tasks.artifactType = "scenario";
+    tasks.typeSource = "assigned";
     const tree = folder("", true, [
       folder(".claude", true, [
         file(".claude/onboarding.md", "skill", "inferred"),
@@ -128,7 +128,7 @@ describe("the lens's present-type rule (LIB-FR-19)", () => {
       folder("specifications", true, [
         file("specifications/LIB-library.md", "spec", "inferred"),
       ]),
-      drafts,
+      tasks,
     ]);
     setTree(tree);
     renderLibrary();

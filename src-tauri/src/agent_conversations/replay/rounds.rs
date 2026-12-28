@@ -476,22 +476,22 @@ mod tests {
         (calls, results)
     }
 
-    // PVC-FR-LGYT, ERP-FR-UGII: a stored call of a legacy draft-tool name is
+    // PVC-FR-LGYT, ERP-FR-UGII: a stored call of a legacy task-tool name is
     // replayed as a native call of its current name, which the turn offers,
     // and its result names that tool too.
     #[test]
     fn a_legacy_call_is_replayed_as_a_call_of_its_current_name() {
-        let mut rounds = round("c1", "read_draft", "PROMPT");
-        rounds.extend(round("c2", "search_drafts", "HITS"));
-        let all = offered(&["read_change", "search_changes"]);
+        let mut rounds = round("c1", "read_task", "PROMPT");
+        rounds.extend(round("c2", "search_tasks", "HITS"));
+        let all = offered(&["read_task", "search_tasks"]);
         for identity in [Identity::Stored, Identity::Renamed, Identity::Canonical] {
             let out = rounds_for_turn(&rounds, &all, identity, 4, CallTarget::Other);
             let (calls, results) = names(&out);
-            assert_eq!(calls, vec!["read_change", "search_changes"], "{identity:?}");
-            assert_eq!(results, vec!["read_change", "search_changes"], "{identity:?}");
+            assert_eq!(calls, vec!["read_task", "search_tasks"], "{identity:?}");
+            assert_eq!(results, vec!["read_task", "search_tasks"], "{identity:?}");
             assert_eq!(calls_of(&out[0]).len(), 1, "the round stays native: {identity:?}");
         }
-        assert_eq!(names(&rounds).0, vec!["read_draft", "search_drafts"], "the entry is unchanged");
+        assert_eq!(names(&rounds).0, vec!["read_task", "search_tasks"], "the entry is unchanged");
     }
 
     // PVC-FR-PXOE: an old OpenSpec name maps on an OpenSpec change, and on any
@@ -499,14 +499,14 @@ mod tests {
     // tool.
     #[test]
     fn an_old_openspec_name_maps_on_an_openspec_change_alone() {
-        let rounds = round("c1", "propose_change_edits", "RECORDED");
-        let all = offered(&["propose_openspec_change_edits", "propose_change_edits"]);
+        let rounds = round("c1", "propose_task_edits", "RECORDED");
+        let all = offered(&["propose_openspec_change_edits", "propose_task_edits"]);
         let on_change =
             rounds_for_turn(&rounds, &all, Identity::Stored, 1, CallTarget::OpenSpecChange);
         assert_eq!(names(&on_change).0, vec!["propose_openspec_change_edits"]);
         assert_eq!(names(&on_change).1, vec!["propose_openspec_change_edits"]);
-        let on_draft = rounds_for_turn(&rounds, &all, Identity::Stored, 1, CallTarget::Other);
-        assert_eq!(on_draft, rounds, "the call keeps its name and stays as stored");
+        let on_task = rounds_for_turn(&rounds, &all, Identity::Stored, 1, CallTarget::Other);
+        assert_eq!(on_task, rounds, "the call keeps its name and stays as stored");
     }
 
     // PVC-FR-LGYT, ERP-FR-LXFF: in one round, the call of a legacy name loses
@@ -514,12 +514,12 @@ mod tests {
     // beside it keeps its item under `Identity::Stored`.
     #[test]
     fn a_legacy_call_loses_its_provider_item_and_its_neighbour_keeps_one() {
-        let legacy = call("c1", "read_draft");
+        let legacy = call("c1", "read_task");
         let current = call("c2", "read_file");
         let rounds = vec![
             Message::Assistant(AssistantMessage::new(vec![
                 AssistantContent::ToolCall(legacy.clone())
-                    .with_native(serde_json::json!({ "name": "read_draft" })),
+                    .with_native(serde_json::json!({ "name": "read_task" })),
                 AssistantContent::ToolCall(current.clone())
                     .with_native(serde_json::json!({ "name": "read_file" })),
             ])),
@@ -528,7 +528,7 @@ mod tests {
         ];
         let out = rounds_for_turn(
             &rounds,
-            &offered(&["read_change", "read_file"]),
+            &offered(&["read_task", "read_file"]),
             Identity::Stored,
             1,
             CallTarget::Other,
@@ -547,7 +547,7 @@ mod tests {
         assert_eq!(
             items,
             vec![
-                ("read_change".to_string(), None),
+                ("read_task".to_string(), None),
                 ("read_file".to_string(), Some(serde_json::json!({ "name": "read_file" }))),
             ],
         );

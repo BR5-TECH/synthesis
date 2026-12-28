@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::text_hunks::hunks::ContextSide;
-use crate::tools::propose_draft_changes::context_too_long;
+use crate::tools::propose_task_changes::context_too_long;
 
 /// The refusal of `args`, with the proof that the call wrote nothing.
 pub(super) fn refused(f: &Fixture, args: ProposeDiagramChangesArgs) -> ToolRefusal {
@@ -370,7 +370,7 @@ fn a_blank_rationale_and_a_missing_spoken_part_are_refused() {
         blank.rationale = "  \n ".into();
         let blank = refused(&f, blank);
         let message = match subject {
-            Subject::Draft => PROPOSAL_RATIONALE_BLANK,
+            Subject::Task => PROPOSAL_RATIONALE_BLANK,
             Subject::Artifact => PROMPT_PROPOSAL_RATIONALE_BLANK,
         };
         assert_eq!(blank, ToolRefusal::InvalidArguments(message));
@@ -390,7 +390,7 @@ fn a_blank_rationale_and_a_missing_spoken_part_are_refused() {
 // text tool of that origin, and nothing is recorded or created.
 #[test]
 fn a_path_that_names_no_file_is_refused() {
-    let f = Fixture::new(Subject::Draft);
+    let f = Fixture::new(Subject::Task);
     for path in ["missing.md", "../../etc/passwd", "/etc/passwd", "a/../../b"] {
         let mut args = f.args(vec![change(SRC_A, SRC_A2)]);
         args.path = path.into();
@@ -424,7 +424,7 @@ fn a_file_that_is_not_a_prompt_is_refused() {
     assert_correctable(&refusal);
 }
 
-// PDM-FR-TPYC: a turn whose origin is neither a draft conversation nor an
+// PDM-FR-TPYC: a turn whose origin is neither a task conversation nor an
 // artifact conversation is the refusal that no further call will succeed.
 #[test]
 fn a_conversation_that_is_not_about_a_document_refuses_for_good() {
@@ -482,7 +482,7 @@ fn with_no_project_open_it_gives_the_shared_refusal() {
     // exist panics, and what is under test is the refusal.
     let elsewhere = TempDir::new().expect("tempdir");
     for origin in [
-        ConversationOrigin::stub_draft("t", "d", false),
+        ConversationOrigin::stub_task("t", "d", false),
         ConversationOrigin::stub_artifact("t", PROMPT, false),
     ] {
         let tool = ProposeDiagramChangesTool::new(
@@ -496,7 +496,7 @@ fn with_no_project_open_it_gives_the_shared_refusal() {
             Arc::new(AtomicBool::new(false)),
         );
         let args = ProposeDiagramChangesArgs {
-            path: DRAFT_FILE.into(),
+            path: TASK_FILE.into(),
             rationale: RATIONALE.into(),
             updates: None,
             diagrams: vec![change(SRC_A, SRC_A2)],

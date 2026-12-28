@@ -1,10 +1,10 @@
 /**
  * The discussion column of a change workspace on a stream
  * (`../../../specifications/ui/OCW-openspec-change-workspace.md` OCW-FR-TRLG,
- * OCW-FR-JBFZ; `DDS-draft-discussion.md` DDS-FR-POJC; `CMT-comments.md`
+ * OCW-FR-JBFZ; `DDS-task-discussion.md` DDS-FR-POJC; `CMT-comments.md`
  * CMT-FR-AYSL).
  *
- * The column is the one every draft discussion has: the shared
+ * The column is the one every task discussion has: the shared
  * `DiscussionColumn` beside the reading pane, with the splitter. Its owner is
  * the change on its stream, and it holds the whole-change discussion and the
  * fragment discussions of the files of the change (CMS-FR-UEXD).
@@ -28,8 +28,8 @@ import {
   getDiscussionSession,
   setComposerBody,
 } from "../../state/discussionSession";
-import { setFocusedHunk } from "../../state/draftDiscussion";
-import { hunkPosition, hunkStateOf, reviewedHunkTotal } from "../../state/draftProposals";
+import { setFocusedHunk } from "../../state/taskDiscussion";
+import { hunkPosition, hunkStateOf, reviewedHunkTotal } from "../../state/taskProposals";
 import {
   asReviewable,
   changeReviewKey,
@@ -47,10 +47,10 @@ import {
   discussionsLoadFailures,
   Splitter,
   useDiscussionSplit,
-} from "../DraftDiscussion";
-import { documentFraction, type SplitRatio } from "../DraftDiscussion/ratio";
-import { hunkDiscussionOf, openingHunkOf } from "../DraftDiscussion/hunkDiscussion";
-import type { HunkOpening } from "../DraftDiscussion/OpenDiscussion";
+} from "../TaskDiscussion";
+import { documentFraction, type SplitRatio } from "../TaskDiscussion/ratio";
+import { hunkDiscussionOf, openingHunkOf } from "../TaskDiscussion/hunkDiscussion";
+import type { HunkOpening } from "../TaskDiscussion/OpenDiscussion";
 import { MapPlanReviewLayer } from "../MapPlanProposal";
 import { seededBody } from "../NewArtifactWorkspace/useHunkDiscussion";
 import {

@@ -40,10 +40,10 @@ fn a_page_starts_with_a_document_type_or_an_html_element() {
     }
 }
 
-// POD-FR-LWJV: the step applies to a draft run and an apply run, and not to a
+// POD-FR-LWJV: the step applies to a task run and an apply run, and not to a
 // direct run, a propose run, or a rework run.
 #[test]
-fn the_step_applies_to_draft_and_apply_runs() {
+fn the_step_applies_to_task_and_apply_runs() {
     let mut run = GraduationRun::new_for_test("g1", "d1", "2026-12-01T09:00:00Z");
     assert!(applies_to(&run));
     run.openspec = Some(RunOpenSpec::of_phase(PHASE_APPLY, "add-panel"));
@@ -201,5 +201,5 @@ fn the_step_does_not_apply_to_merge_pull_and_pr_summary_runs() {
         run.openspec = Some(RunOpenSpec::of_phase(PHASE_APPLY, "add-panel"));
         assert!(!applies_to(&run), "{:?}", run.merge.is_some());
     }
-    assert!(applies_to(&base), "a draft run");
+    assert!(applies_to(&base), "a task run");
 }

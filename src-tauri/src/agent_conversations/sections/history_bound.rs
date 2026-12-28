@@ -45,7 +45,7 @@ impl TailPieces {
 }
 
 /// AGC-FR-YQVB, AGC-FR-MATQ: the tail of `discussion_history` within half of
-/// `bound`, and whether a part of it was cut. Above half, the pending new-draft
+/// `bound`, and whether a part of it was cut. Above half, the pending new-task
 /// body is cut first, then the hunks of the open proposal. The question set is
 /// never cut, so a tail can stay above half.
 pub(in crate::agent_conversations) fn history_tail(
@@ -74,7 +74,7 @@ pub(in crate::agent_conversations) fn history_tail(
                 // The room that is left for the body once everything else of
                 // the tail and the partial line stand.
                 let others = pieces.chars() - body_chars;
-                let marker = DRAFT_BODY_PARTIAL_LINE.chars().count() + 1;
+                let marker = TASK_BODY_PARTIAL_LINE.chars().count() + 1;
                 let room = half.saturating_sub(others + marker);
                 if room < body_chars {
                     pieces.decomposition = decomposition_text_within(roots, target, room);

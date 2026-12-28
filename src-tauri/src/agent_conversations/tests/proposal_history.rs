@@ -9,27 +9,27 @@ use super::*;
 // A decided proposal in the history (AGC-FR-RVQP)
 // ---------------------------------------------------------------------------
 
-/// Record one change against the draft's discussion, and decide it.
+/// Record one change against the task's discussion, and decide it.
 ///
-/// Each proposal is decided before the next is recorded, because a draft holds
+/// Each proposal is decided before the next is recorded, because a task holds
 /// at most one undecided proposal at a time (DCP-FR-08).
 fn propose_and_decide(
     h: &Harness,
-    draft_id: &str,
+    task_id: &str,
     thread_id: &str,
     before: &str,
     after: &str,
     accept: bool,
 ) {
-    let proposal = crate::draft_proposals::record_proposal(
+    let proposal = crate::task_proposals::record_proposal(
         &h.app.handle().clone(),
         &h.root(),
         &h.root(),
-        crate::draft_proposals::NewProposal {
-            draft_id,
-            path: &crate::drafts::require_prompt(&h.root(), draft_id).expect("prompt"),
-            hunks: &[crate::draft_proposals::hunks::ProposedHunk {
-                kind: crate::draft_proposals::anchors::HunkKind::Replace,
+        crate::task_proposals::NewProposal {
+            task_id,
+            path: &crate::tasks::require_prompt(&h.root(), task_id).expect("prompt"),
+            hunks: &[crate::task_proposals::hunks::ProposedHunk {
+                kind: crate::task_proposals::anchors::HunkKind::Replace,
                 before: Some(before.into()),
                 after: Some(after.into()),
                 after_text: None,
@@ -47,13 +47,13 @@ fn propose_and_decide(
                 model: None,
                 title: None,
             },
-            target: crate::comments::ThreadRef::discussion(draft_id),
+            target: crate::comments::ThreadRef::discussion(task_id),
             thread_id,
         },
     )
     .expect("recorded");
     if accept {
-        crate::draft_proposals::accept_hunk_for_test(
+        crate::task_proposals::accept_hunk_for_test(
             &h.app.handle().clone(),
             &h.root(),
             &h.root(),
@@ -63,7 +63,7 @@ fn propose_and_decide(
         )
         .expect("accepted");
     } else {
-        crate::draft_proposals::decline_for_test(
+        crate::task_proposals::decline_for_test(
             &h.app.handle().clone(),
             &h.root(),
             &h.root(),
@@ -78,12 +78,12 @@ fn propose_and_decide(
 #[test]
 fn a_decided_proposal_names_its_changes_and_their_outcomes() {
     let h = Harness::new(vec![]);
-    let (draft_id, thread) = seed_discussion(&h, &["@arch shape this up", "@arch anything else?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch shape this up", "@arch anything else?"]);
     // The seeded prompt is `Loose notes.`, which both changes are placed against.
-    propose_and_decide(&h, &draft_id, &thread.id, "Loose", "Tidy", true);
-    propose_and_decide(&h, &draft_id, &thread.id, "notes", "records", false);
+    propose_and_decide(&h, &task_id, &thread.id, "Loose", "Tidy", true);
+    propose_and_decide(&h, &task_id, &thread.id, "notes", "records", false);
 
-    let thread = crate::comments::fold_discussion(&h.root(), &draft_id)
+    let thread = crate::comments::fold_discussion(&h.root(), &task_id)
         .into_iter()
         .find(|t| t.id == thread.id)
         .expect("thread");
@@ -102,7 +102,7 @@ fn a_decided_proposal_names_its_changes_and_their_outcomes() {
         history.body,
     );
     // The excerpt of the text a change touched is what tells a later turn which
-    // passage of the draft this conversation has already settled.
+    // passage of the task this conversation has already settled.
     assert!(history.body.contains("\"Loose\""), "the accepted change names its text");
     assert!(history.body.contains("\"notes\""), "the rejected change names its text");
     assert!(
@@ -117,11 +117,11 @@ fn a_decided_proposal_names_its_changes_and_their_outcomes() {
 #[test]
 fn only_a_refused_change_carries_the_text_it_offered() {
     let h = Harness::new(vec![]);
-    let (draft_id, thread) = seed_discussion(&h, &["@arch shape this up", "@arch anything else?"]);
-    propose_and_decide(&h, &draft_id, &thread.id, "Loose", "ACCEPTEDTEXT", true);
-    propose_and_decide(&h, &draft_id, &thread.id, "notes", "REFUSEDTEXT", false);
+    let (task_id, thread) = seed_discussion(&h, &["@arch shape this up", "@arch anything else?"]);
+    propose_and_decide(&h, &task_id, &thread.id, "Loose", "ACCEPTEDTEXT", true);
+    propose_and_decide(&h, &task_id, &thread.id, "notes", "REFUSEDTEXT", false);
 
-    let thread = crate::comments::fold_discussion(&h.root(), &draft_id)
+    let thread = crate::comments::fold_discussion(&h.root(), &task_id)
         .into_iter()
         .find(|t| t.id == thread.id)
         .expect("thread");
@@ -142,21 +142,21 @@ fn only_a_refused_change_carries_the_text_it_offered() {
 }
 
 /// AGC-FR-RVQP: the proposals rendered in full are bounded, and an older one
-/// contributes its counts alone — so a long conversation never carries the draft
+/// contributes its counts alone — so a long conversation never carries the task
 /// many times over.
 #[test]
 fn an_older_proposal_contributes_its_counts_alone() {
     let h = Harness::new(vec![]);
-    let (draft_id, thread) = seed_discussion(&h, &["@arch shape this up", "@arch anything else?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch shape this up", "@arch anything else?"]);
     // Five changes decided in turn, each placed against what the last one left.
     // The seeded prompt is `Loose notes.`.
-    propose_and_decide(&h, &draft_id, &thread.id, "Loose", "OLDESTMARK", true);
-    propose_and_decide(&h, &draft_id, &thread.id, "OLDESTMARK", "SECONDMARK", true);
-    propose_and_decide(&h, &draft_id, &thread.id, "SECONDMARK", "THIRDMARK", true);
-    propose_and_decide(&h, &draft_id, &thread.id, "THIRDMARK", "FOURTHMARK", false);
-    propose_and_decide(&h, &draft_id, &thread.id, "THIRDMARK", "FIFTHMARK", false);
+    propose_and_decide(&h, &task_id, &thread.id, "Loose", "OLDESTMARK", true);
+    propose_and_decide(&h, &task_id, &thread.id, "OLDESTMARK", "SECONDMARK", true);
+    propose_and_decide(&h, &task_id, &thread.id, "SECONDMARK", "THIRDMARK", true);
+    propose_and_decide(&h, &task_id, &thread.id, "THIRDMARK", "FOURTHMARK", false);
+    propose_and_decide(&h, &task_id, &thread.id, "THIRDMARK", "FIFTHMARK", false);
 
-    let thread = crate::comments::fold_discussion(&h.root(), &draft_id)
+    let thread = crate::comments::fold_discussion(&h.root(), &task_id)
         .into_iter()
         .find(|t| t.id == thread.id)
         .expect("thread");
@@ -185,14 +185,14 @@ fn an_older_proposal_contributes_its_counts_alone() {
     );
 }
 
-/// One change, for the rendering tests that do not need a draft on disk.
+/// One change, for the rendering tests that do not need a task on disk.
 fn change(
-    kind: crate::draft_proposals::anchors::HunkKind,
-    state: crate::draft_proposals::hunks::HunkState,
+    kind: crate::task_proposals::anchors::HunkKind,
+    state: crate::task_proposals::hunks::HunkState,
     before: &str,
     after: &str,
-) -> crate::draft_proposals::ProposalChange {
-    crate::draft_proposals::ProposalChange {
+) -> crate::task_proposals::ProposalChange {
+    crate::task_proposals::ProposalChange {
         id: "h-test".into(),
         kind,
         state,
@@ -203,17 +203,17 @@ fn change(
 }
 
 fn digest_of(
-    changes: Vec<crate::draft_proposals::ProposalChange>,
+    changes: Vec<crate::task_proposals::ProposalChange>,
 ) -> super::sections::ProposalDigest {
-    let counts = crate::draft_proposals::hunks::HunkCounts::of(changes.iter().map(|c| c.state));
+    let counts = crate::task_proposals::hunks::HunkCounts::of(changes.iter().map(|c| c.state));
     super::sections::ProposalDigest { counts, changes: Some(changes) }
 }
 
 /// AGC-FR-RVQP: every change names its kind, whichever kind it is.
 #[test]
 fn each_kind_of_change_is_named_by_its_own_word() {
-    use crate::draft_proposals::anchors::HunkKind;
-    use crate::draft_proposals::hunks::HunkState;
+    use crate::task_proposals::anchors::HunkKind;
+    use crate::task_proposals::hunks::HunkState;
     let line = super::sections::proposal_digest_line(
         "spec.md",
         &digest_of(vec![
@@ -234,8 +234,8 @@ fn each_kind_of_change_is_named_by_its_own_word() {
 /// one thing this rendering exists to do.
 #[test]
 fn an_accepted_insertion_still_names_a_passage() {
-    use crate::draft_proposals::anchors::HunkKind;
-    use crate::draft_proposals::hunks::HunkState;
+    use crate::task_proposals::anchors::HunkKind;
+    use crate::task_proposals::hunks::HunkState;
     let line = super::sections::proposal_digest_line(
         "spec.md",
         &digest_of(vec![
@@ -256,8 +256,8 @@ fn an_accepted_insertion_still_names_a_passage() {
 /// proposal cannot fill the section and truncate the comments after it.
 #[test]
 fn a_proposal_of_many_changes_names_only_the_bounded_number_of_them() {
-    use crate::draft_proposals::anchors::HunkKind;
-    use crate::draft_proposals::hunks::HunkState;
+    use crate::task_proposals::anchors::HunkKind;
+    use crate::task_proposals::hunks::HunkState;
     let many: Vec<_> = (0..40)
         .map(|i| change(HunkKind::Replace, HunkState::Rejected, &format!("text{i}"), "x"))
         .collect();
@@ -299,8 +299,8 @@ fn an_excerpt_is_bounded_and_folded_to_one_line() {
 /// withdrawn change is named as such and carries no offered text.
 #[test]
 fn each_change_names_its_id_and_a_withdrawn_one_offers_nothing() {
-    use crate::draft_proposals::anchors::HunkKind;
-    use crate::draft_proposals::hunks::HunkState;
+    use crate::task_proposals::anchors::HunkKind;
+    use crate::task_proposals::hunks::HunkState;
     let line = super::sections::proposal_digest_line(
         "spec.md",
         &digest_of(vec![

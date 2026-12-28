@@ -136,7 +136,7 @@ fn the_module_holds_no_timer_and_no_network() {
             "reqwest",
             "dispatch_agent_turn",
             "std::fs::",
-            "draft_proposals::",
+            "task_proposals::",
         ] {
             assert!(!source.contains(forbidden), "{forbidden}");
         }

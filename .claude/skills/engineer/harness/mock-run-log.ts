@@ -118,7 +118,7 @@ export function runLogSeeds(): LogSeed[] {
 export function runLogRun(merge: Fields): Fields {
   const run = structuredClone(merge);
   run.id = RUN;
-  run.input.draftName = "Merge Factory tweaks";
+  run.input.taskName = "Merge Factory tweaks";
   run.merge.name = "Merge Factory tweaks";
   run.checkpoint = { ...run.checkpoint, pass: 2, passLimit: 5 };
   run.liveTurn = { turnKind: "merge_work", steerable: false, backend: { kind: "cli", vendor: "claude_code" } };

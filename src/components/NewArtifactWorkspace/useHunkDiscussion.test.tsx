@@ -1,7 +1,7 @@
 /**
- * **Discuss** on one change of a proposal (`DCR-draft-change-review.md`
- * DCR-FR-MTFD, DCR-FR-JTXE, DCR-FR-VBQN; `DDS-draft-discussion.md` DDS-FR-RHKW;
- * `DCP-draft-change-proposals.md` DCP-FR-FHWN).
+ * **Discuss** on one change of a proposal (`DCR-task-change-review.md`
+ * DCR-FR-MTFD, DCR-FR-JTXE, DCR-FR-VBQN; `DDS-task-discussion.md` DDS-FR-RHKW;
+ * `DCP-task-change-proposals.md` DCP-FR-FHWN).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
@@ -15,12 +15,12 @@ import {
   seededBody,
   useHunkDiscussion,
 } from "./useHunkDiscussion";
-import { hunkDiscussionOf, openingHunkOf } from "../DraftDiscussion/hunkDiscussion";
+import { hunkDiscussionOf, openingHunkOf } from "../TaskDiscussion/hunkDiscussion";
 import {
-  draftDiscussionState,
-  resetDraftDiscussions,
-  setDraftDiscussionHidden,
-} from "../../state/draftDiscussion";
+  taskDiscussionState,
+  resetTaskDiscussions,
+  setTaskDiscussionHidden,
+} from "../../state/taskDiscussion";
 import {
   clearAllDiscussionSessions,
   getDiscussionSession,
@@ -31,14 +31,14 @@ import { resetLogBufferForTest } from "../../logging";
 import type {
   Attachment,
   Discussion,
-  DraftChangeProposal,
+  TaskChangeProposal,
   HunkState,
   ProposalHunkReference,
 } from "../../types";
 
-const KEY = "draft:d1";
+const KEY = "task:d1";
 
-function proposal(states: HunkState[] = ["pending", "rejected", "pending"]): DraftChangeProposal {
+function proposal(states: HunkState[] = ["pending", "rejected", "pending"]): TaskChangeProposal {
   return {
     id: "p1",
     draftId: "d1",
@@ -98,17 +98,17 @@ beforeEach(() => {
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string) => {
     if (cmd === "append_log_records") return Promise.resolve();
-    if (cmd === "set_draft_change_hunk_discussing") return Promise.resolve(proposal());
+    if (cmd === "set_task_change_hunk_discussing") return Promise.resolve(proposal());
     if (cmd === "set_prompt_change_hunk_discussing") return Promise.resolve(proposal());
     if (cmd === "load_prompt_change_proposal_hunks") {
       return Promise.resolve({ hunks: [], resolutions: [], checksum: "c", legacy: false });
     }
-    if (cmd === "load_draft_change_proposal_hunks") {
+    if (cmd === "load_task_change_proposal_hunks") {
       return Promise.resolve({ hunks: [], resolutions: [], checksum: "c", legacy: false });
     }
     return Promise.reject(new Error(`unexpected command ${cmd}`));
   });
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   clearAllDiscussionSessions();
   resetProposalHunks();
   resetLogBufferForTest();
@@ -118,11 +118,11 @@ afterEach(() => {
   resetLogBufferForTest();
 });
 
-function mount(discussions: Discussion[] = [], p: DraftChangeProposal = proposal()) {
+function mount(discussions: Discussion[] = [], p: TaskChangeProposal = proposal()) {
   const selectDiscussion = vi.fn();
   const focusComposer = vi.fn();
   const hook = renderHook(() =>
-    useHunkDiscussion({ draftId: "d1", proposal: p, discussions, selectDiscussion, focusComposer }),
+    useHunkDiscussion({ taskId: "d1", proposal: p, discussions, selectDiscussion, focusComposer }),
   );
   return { hook, selectDiscussion, focusComposer };
 }
@@ -159,7 +159,7 @@ describe("DCR-FR-MTFD: the opening text starts with the proposing agent's tag", 
 
 describe("DCR-FR-MTFD, DDS-FR-RHKW: Discuss on a change", () => {
   it("DCR-FR-MTFD, DDS-FR-RHKW: opens the composer of a new discussion about that change", () => {
-    act(() => setDraftDiscussionHidden("d1", true));
+    act(() => setTaskDiscussionHidden("d1", true));
     const { hook, selectDiscussion, focusComposer } = mount();
 
     act(() => hook.result.current.discuss("h2"));
@@ -170,14 +170,14 @@ describe("DCR-FR-MTFD, DDS-FR-RHKW: Discuss on a change", () => {
       total: 3,
     });
     // DDS-FR-RHKW: the column comes back and the caret goes into the composer.
-    expect(draftDiscussionState("d1").hidden).toBe(false);
+    expect(taskDiscussionState("d1").hidden).toBe(false);
     expect(focusComposer).toHaveBeenCalled();
     expect(selectDiscussion).not.toHaveBeenCalled();
     // DCR-FR-MTFD: the text starts with the proposing agent's tag.
     expect(getDiscussionSession(KEY).body).toBe("@arch ");
     // DCR-FR-JTXE: Discuss itself decides nothing and holds nothing.
-    expect(callsTo("set_draft_change_hunk_discussing")).toHaveLength(0);
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h2");
+    expect(callsTo("set_task_change_hunk_discussing")).toHaveLength(0);
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h2");
   });
 
   it("DCR-FR-MTFD: keeps what the author already typed in the opening composer", () => {
@@ -214,7 +214,7 @@ describe("DCR-FR-JTXE: once the discussion exists", () => {
 
     expect(hook.result.current.opening).toBeNull();
     await waitFor(() =>
-      expect(callsTo("set_draft_change_hunk_discussing")).toEqual([
+      expect(callsTo("set_task_change_hunk_discussing")).toEqual([
         { proposalId: "p1", hunkId: "h1", discussing: true },
       ]),
     );
@@ -226,14 +226,14 @@ describe("DCR-FR-JTXE: once the discussion exists", () => {
     act(() => hook.result.current.opened(discussion("d-new", [reference("h2")])));
     // Let anything the call might have started settle before asserting it never started.
     await act(async () => {});
-    expect(callsTo("set_draft_change_hunk_discussing")).toHaveLength(0);
+    expect(callsTo("set_task_change_hunk_discussing")).toHaveLength(0);
   });
 
   it("DCR-FR-JTXE: a discussion that is about no change holds nothing", async () => {
     const { hook } = mount();
     act(() => hook.result.current.opened(discussion("d-plain", [])));
     await act(async () => {});
-    expect(callsTo("set_draft_change_hunk_discussing")).toHaveLength(0);
+    expect(callsTo("set_task_change_hunk_discussing")).toHaveLength(0);
   });
 });
 
@@ -270,7 +270,7 @@ describe("PCR-FR-HDMC, DDS-FR-EHDK: Discuss on a change in a file's Editor tab",
       path: ARTIFACT,
     });
     expect(
-      (hook.result.current.opening?.reference as { draftId?: string } | undefined)?.draftId,
+      (hook.result.current.opening?.reference as { taskId?: string } | undefined)?.taskId,
     ).toBeUndefined();
     expect(getDiscussionSession(`artifact:${ARTIFACT}`).body).toBe("@arch ");
   });
@@ -285,7 +285,7 @@ describe("PCR-FR-HDMC, DDS-FR-EHDK: Discuss on a change in a file's Editor tab",
         { proposalId: "p1", hunkId: "h1", discussing: true },
       ]),
     );
-    expect(callsTo("set_draft_change_hunk_discussing")).toHaveLength(0);
+    expect(callsTo("set_task_change_hunk_discussing")).toHaveLength(0);
   });
 
   it("PCR-FR-HDMC: a change that has a discussion shows that one instead of opening a second", () => {

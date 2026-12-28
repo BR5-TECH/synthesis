@@ -1,5 +1,5 @@
 /**
- * What the New Artifact tab adds for a GitHub-shadow draft
+ * What the New Artifact tab adds for a GitHub-shadow task
  * (`NAW-new-artifact.md` NAW-FR-UEWC, NAW-FR-AXFQ, NAW-FR-BCHZ): the banner that
  * says why the prompt cannot be edited, the tag that names the issue and opens
  * it, and the reasons the disabled actions state.
@@ -27,9 +27,9 @@ const issueLabel = (issue: GithubIssueLink) =>
 export function GithubShadowBanner({ issue }: { issue: GithubIssueLink | null }) {
   return (
     <div
-      className="draft-workspace__locked t-ui-xs"
+      className="task-workspace__locked t-ui-xs"
       role="note"
-      data-testid="draft-github-shadow-banner"
+      data-testid="task-github-shadow-banner"
     >
       This change mirrors the GitHub issue
       {issue ? ` ${issueLabel(issue)}` : ""} and cannot be edited. Implement it
@@ -41,21 +41,21 @@ export function GithubShadowBanner({ issue }: { issue: GithubIssueLink | null })
 /**
  * NAW-FR-BCHZ: the tag naming the repository and the issue number. Activating
  * it opens the issue in the default browser through the publication
- * operation, which admits a shadow draft's issue URL.
+ * operation, which admits a shadow task's issue URL.
  */
 export function GithubShadowTag({
-  draftId,
+  taskId,
   issue,
 }: {
-  draftId: string;
+  taskId: string;
   issue: GithubIssueLink;
 }) {
   const [error, setError] = useState<string | null>(null);
   const open = () => {
     setError(null);
-    api.openPublicationIssue(draftId, issue.issueUrl).catch((e) => {
-      logWarn(["frontend"], "shadow draft issue could not be opened", {
-        draftId,
+    api.openPublicationIssue(taskId, issue.issueUrl).catch((e) => {
+      logWarn(["frontend"], "shadow task issue could not be opened", {
+        taskId,
         code: refusalCode(e),
       });
       setError(githubPollingErrorMessage(e));
@@ -65,8 +65,8 @@ export function GithubShadowTag({
     <>
       <button
         type="button"
-        className="draft-workspace__graduation t-ui-xs"
-        data-testid="draft-github-shadow-tag"
+        className="task-workspace__graduation t-ui-xs"
+        data-testid="task-github-shadow-tag"
         title={`Open GitHub issue ${issueLabel(issue)}`}
         aria-label={`Open GitHub issue ${issueLabel(issue)}`}
         onClick={open}
@@ -74,7 +74,7 @@ export function GithubShadowTag({
         <Icon.GitPull size={11} /> {issueLabel(issue)}
       </button>
       {error && (
-        <span className="t-ui-xs draft-workspace__name-error" role="alert">
+        <span className="t-ui-xs task-workspace__name-error" role="alert">
           {error}
         </span>
       )}

@@ -1,7 +1,7 @@
 /**
  * What a host of an Editor takes over from the Editor's own discussion column
  * (`PCR-prompt-change-review.md` PCR-FR-LKWR; `DSD-dashboard-side.md`
- * DSD-FR-OWCO, DSD-FR-NELW; `DDS-draft-discussion.md` DDS-FR-BYRP).
+ * DSD-FR-OWCO, DSD-FR-NELW; `DDS-task-discussion.md` DDS-FR-BYRP).
  *
  * The review stays in the document. A question about an edit, about a step of a
  * diagram, or about a passage goes out to the host, which puts it in the
@@ -12,8 +12,8 @@ import { useMemo } from "react";
 import * as api from "../../api";
 import type { DiagramStep } from "../../diagram/diagramSteps";
 import { logInfo, logWarn } from "../../logging";
-import { artifactReviewKey, setFocusedHunk } from "../../state/draftDiscussion";
-import { hunkPosition, hunkStateOf, reviewedHunkTotal } from "../../state/draftProposals";
+import { artifactReviewKey, setFocusedHunk } from "../../state/taskDiscussion";
+import { hunkPosition, hunkStateOf, reviewedHunkTotal } from "../../state/taskProposals";
 import { storedStep, type AskedDiagramStep, type DiscussedEdit } from "../../state/hunkSubject";
 import { hunksOf, rereadHunks } from "../../state/proposalHunks";
 import { isUndecided, type DecisionContext, type PromptChangeProposal } from "../../types";

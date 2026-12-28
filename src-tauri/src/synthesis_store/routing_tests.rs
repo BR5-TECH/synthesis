@@ -1,4 +1,4 @@
-//! The modules that keep drafts, notes and the project configuration read and
+//! The modules that keep tasks, notes and the project configuration read and
 //! write the synthesis root, and the content root stays free of them.
 
 use std::sync::Arc;
@@ -52,23 +52,23 @@ fn the_synthesis_root_follows_the_store_root() {
     assert_eq!(without.path(), fx.content.path());
 }
 
-// SBS-FR-HQEU, SBS-FR-LGYN, SBS-FR-NDTZ: a draft is created and listed in the
+// SBS-FR-HQEU, SBS-FR-LGYN, SBS-FR-NDTZ: a task is created and listed in the
 // store root, and the content root holds none.
 #[test]
-fn a_draft_is_created_and_listed_in_the_store_root_alone() {
+fn a_task_is_created_and_listed_in_the_store_root_alone() {
     let fx = Fixture::new();
     let root = fx.project.require_synthesis_root().unwrap();
-    let created = crate::drafts::create_draft_impl(&root, None, None).unwrap();
+    let created = crate::tasks::create_task_impl(&root, None, None).unwrap();
 
-    assert!(fx.store_has(".synthesis/drafts"), "the drafts are in the store root");
-    assert!(!fx.content_has(".synthesis/drafts"), "the content root holds no draft");
-    let listed = crate::drafts::list_drafts_impl(&root).drafts;
+    assert!(fx.store_has(".synthesis/drafts"), "the tasks are in the store root");
+    assert!(!fx.content_has(".synthesis/drafts"), "the content root holds no task");
+    let listed = crate::tasks::list_tasks_impl(&root).tasks;
     assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].id, created.draft.id);
+    assert_eq!(listed[0].id, created.task.id);
 
-    // A module that is handed the content root reaches the same draft.
+    // A module that is handed the content root reaches the same task.
     let content = fx.project.require_root().unwrap();
-    assert_eq!(crate::drafts::list_drafts_impl(&content).drafts.len(), 1);
+    assert_eq!(crate::tasks::list_tasks_impl(&content).tasks.len(), 1);
     assert!(!fx.content_has(".synthesis/drafts"));
 }
 
@@ -104,7 +104,7 @@ fn project_toml_is_read_and_written_in_the_store_root() {
     let fx = Fixture::new();
     let synthesis = fx.project.require_synthesis_root().unwrap();
     let config = crate::project_settings::ProjectConfig {
-        draft_template: Some("template text".to_string()),
+        task_template: Some("template text".to_string()),
         ..Default::default()
     };
     crate::project_settings::save_project_config_to(&synthesis, config).unwrap();
@@ -113,7 +113,7 @@ fn project_toml_is_read_and_written_in_the_store_root() {
     assert!(!fx.content_has(".synthesis/project.toml"), "the content root holds no project.toml");
     let content = fx.project.require_root().unwrap();
     let read = crate::project_settings::load_project_config_from(&content).unwrap();
-    assert_eq!(read.draft_template.as_deref(), Some("template text"));
+    assert_eq!(read.task_template.as_deref(), Some("template text"));
 }
 
 // SBS-FR-NDTZ: the assignments of library.toml are in the store root.
@@ -139,7 +139,7 @@ fn without_a_store_the_content_root_holds_the_moved_set() {
     let fx = Fixture::new();
     fx.project.set_store_root(None);
     let root = fx.project.require_synthesis_root().unwrap();
-    crate::drafts::create_draft_impl(&root, None, None).unwrap();
+    crate::tasks::create_task_impl(&root, None, None).unwrap();
     assert!(fx.content_has(".synthesis/drafts"));
     assert!(!fx.store_has(".synthesis/drafts"));
 }

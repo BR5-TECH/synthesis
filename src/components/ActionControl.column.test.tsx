@@ -17,7 +17,7 @@ import type { Discussion } from "../types";
 
 /**
  * `ACT-action-control.md` ACT-FR-BRZK and ACT-FR-19, with
- * `DDS-draft-discussion.md` DDS-FR-JWNC: on an Editor tab the discussions are
+ * `DDS-task-discussion.md` DDS-FR-JWNC: on an Editor tab the discussions are
  * read in the discussion column beside the document. Discuss opens no
  * composer of its own. While the column shows, Discuss is disabled and says
  * why. While the column is hidden, Discuss shows it and puts the caret in its
@@ -147,8 +147,8 @@ async function discuss() {
 
 const column = () => screen.getByTestId("editor-discussion-column");
 const columnToggle = () => screen.getByTestId("editor-discussion-toggle");
-const openingComposer = () => screen.queryByTestId("draft-open-discussion");
-const floatingComposer = () => document.querySelector(".draft-composer");
+const openingComposer = () => screen.queryByTestId("task-open-discussion");
+const floatingComposer = () => document.querySelector(".task-composer");
 
 /** DDS-FR-XQMF: hide the column with the toolbar's own control. */
 async function hideColumn() {
@@ -191,7 +191,7 @@ describe("ACT-FR-BRZK: Discuss acts on the discussion column", () => {
 
     // CMT-FR-30: the column of a file shows until the author hides it.
     expect(column()).toBeVisible();
-    const composer = within(column()).getByTestId("draft-open-discussion");
+    const composer = within(column()).getByTestId("task-open-discussion");
     expect(
       within(composer).getByRole("textbox", { name: "Discuss this file" }),
     ).toHaveAttribute("placeholder", "Ask @Gerald about this file…");
@@ -285,7 +285,7 @@ describe("ACT-FR-BRZK: Discuss acts on the discussion column", () => {
     const b: Backend = { discussions: [], calls: [] };
     await renderEditor(b, { artifactId: "build.sh" });
 
-    expect(within(column()).getByTestId("draft-open-discussion")).toBeInTheDocument();
+    expect(within(column()).getByTestId("task-open-discussion")).toBeInTheDocument();
     await openActions();
     expect(discussItem()).toBeDisabled();
     await userEvent.keyboard("{Escape}");
@@ -363,7 +363,7 @@ describe("ACT-FR-16, ACT-FR-17: posting the column's opening composer", () => {
   it("ACT-FR-16, ACT-FR-LXKD, ACT-FR-19: a post opens a whole-target discussion and shows it in the column, with focus in its reply composer", async () => {
     const b: Backend = { discussions: [], calls: [] };
     await renderEditor(b, { artifactType: "doc" });
-    const composer = within(column()).getByTestId("draft-open-discussion");
+    const composer = within(column()).getByTestId("task-open-discussion");
     await userEvent.type(within(composer).getByRole("textbox"), "what next?");
     await userEvent.click(within(composer).getByRole("button", { name: "Post" }));
 
@@ -399,7 +399,7 @@ describe("ACT-FR-16, ACT-FR-17: posting the column's opening composer", () => {
       }),
     };
     await renderEditor(b);
-    const composer = within(column()).getByTestId("draft-open-discussion");
+    const composer = within(column()).getByTestId("task-open-discussion");
     await userEvent.type(within(composer).getByRole("textbox"), "once only");
     const post = within(composer).getByRole("button", { name: "Post" });
     await userEvent.click(post);
@@ -422,7 +422,7 @@ describe("ACT-FR-16, ACT-FR-17: posting the column's opening composer", () => {
       }),
     };
     await renderEditor(b);
-    const composer = within(column()).getByTestId("draft-open-discussion");
+    const composer = within(column()).getByTestId("task-open-discussion");
     await userEvent.type(within(composer).getByRole("textbox"), "keep me");
     await userEvent.click(within(composer).getByRole("button", { name: "Post" }));
 
@@ -445,7 +445,7 @@ describe("ACT-FR-16, ACT-FR-17: posting the column's opening composer", () => {
       identityError: "github_token_selection_required",
     };
     await renderEditor(b);
-    const composer = within(column()).getByTestId("draft-open-discussion");
+    const composer = within(column()).getByTestId("task-open-discussion");
     await waitFor(() => expect(within(composer).getByRole("textbox")).toBeDisabled());
     expect(within(composer).getByRole("button", { name: "Post" })).toBeDisabled();
     fireEvent.keyDown(within(composer).getByRole("textbox"), { key: "Enter", ctrlKey: true });

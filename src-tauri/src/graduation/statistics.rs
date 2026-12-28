@@ -1,8 +1,8 @@
-//! What a run's agent work cost, recorded against its source draft
+//! What a run's agent work cost, recorded against its source task
 //! (`../../../specifications/core/GRD-graduation.md` GRD-FR-NHRY).
 //!
 //! Every agent or model operation a run performs appends one `agent_operation`
-//! line to the source draft's statistics log, carrying the operation's own
+//! line to the source task's statistics log, carrying the operation's own
 //! stable id, the run's id, the bucket the work it supports belongs to, and the
 //! instants its execution began and ended — together with one `token_usage`
 //! line of scope `graduation` for each reliable provider-reported usage record
@@ -17,7 +17,7 @@
 //!   is not agent time and is recorded in no line.
 //! * **The whole interval is recorded**, this module applying no telemetry
 //!   boundary of its own: the clip is the fold's (per
-//!   `DSS-draft-statistics-storage.md` DSS-FR-KYTB), so no producer has to know
+//!   `DSS-task-statistics-storage.md` DSS-FR-KYTB), so no producer has to know
 //!   where a boundary stands and two of them can never disagree about one.
 //! * **Nothing is estimated.** A token value is never derived from a task, an
 //!   instruction, a change set, a character count, a model limit, or a price,
@@ -50,7 +50,7 @@ pub fn bucket_for_part(part: &str) -> Bucket {
         crate::graduation::driver::PART_SEMANTIC_MERGE => Bucket::Reconciliation,
         // A work turn is Authoring. The Implementation and
         // Validation / hand-off / publication buckets stay readable, because a
-        // draft's committed statistics log holds events written under them, but
+        // task's committed statistics log holds events written under them, but
         // no operation of this build carries either (DSS-FR-QLEH).
         _ => Bucket::Authoring,
     }
@@ -113,18 +113,18 @@ impl OperationRecorder {
     }
 
     /// Close the interval and append the operation's lines to the run's source
-    /// draft (GRD-FR-NHRY), or to the log of an OpenSpec change run's change
+    /// task (GRD-FR-NHRY), or to the log of an OpenSpec change run's change
     /// (OCR-FR-XIBE, CST-FR-RJPT).
     pub fn finish<R: tauri::Runtime>(self, app: &tauri::AppHandle<R>, run: &GraduationRun)
     where
         tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
     {
         // OCR-FR-XIBE / GXD-FR-CYIW: an OpenSpec change run counts against its
-        // change, and writes no line to the log of a draft.
+        // change, and writes no line to the log of a task.
         let change = run.openspec.as_ref().filter(|_| run.is_change_run()).map(|d| &d.change);
-        // GRD-FR-VCTH: a merge run has no source draft, so no line is written
+        // GRD-FR-VCTH: a merge run has no source task, so no line is written
         // for what its turns cost.
-        if change.is_none() && run.input.draft_id.is_empty() {
+        if change.is_none() && run.input.task_id.is_empty() {
             return;
         }
         let ended_at = now_rfc3339_millis();
@@ -149,7 +149,7 @@ impl OperationRecorder {
                 change,
                 pending,
             ),
-            None => statistics::record_statistics_events(app, &run.input.draft_id, pending),
+            None => statistics::record_statistics_events(app, &run.input.task_id, pending),
         }
     }
 }

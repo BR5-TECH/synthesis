@@ -413,7 +413,7 @@ describe("tree rendering", () => {
   });
 
   it("collapses each group independently of the other (CHG-FR-17)", async () => {
-    const fresh = change("docs/draft.md", { changeStatus: "untracked" });
+    const fresh = change("docs/task.md", { changeStatus: "untracked" });
     backend({ uncommitted: changeSet([LIB, fresh]) });
     renderPanel();
     await showAllFiles();
@@ -422,7 +422,7 @@ describe("tree rendering", () => {
     await userEvent.click(row("Revisioned"));
     expect(rowNames()).not.toContain("Library.tsx");
     // The other group is untouched by that collapse.
-    expect(rowNames()).toContain("draft.md");
+    expect(rowNames()).toContain("task.md");
 
     await userEvent.click(row("Unrevisioned"));
     expect(rowNames()).toEqual(["Revisioned", "Unrevisioned"]);

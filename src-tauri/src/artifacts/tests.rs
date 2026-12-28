@@ -249,7 +249,7 @@ fn set_convention(root: &crate::fs::RootFs, endings: project_settings::LineEndin
         root,
         project_settings::ProjectConfig {
             line_endings: endings,
-            draft_template: None,
+            task_template: None,
             ..Default::default()
         },
     )

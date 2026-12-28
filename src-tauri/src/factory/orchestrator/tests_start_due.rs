@@ -1,17 +1,17 @@
 //! The tests of the holds (FOR-FR-RGWB, FOR-FR-OEMA), of the starts that the
-//! orchestrator makes by itself (FOR-FR-KOML), of a draft start
+//! orchestrator makes by itself (FOR-FR-KOML), of a task start
 //! (FOR-FR-XJBO), and of done work outside the Factory (FOR-FR-AZFH), with a
 //! fake seam (`FOR-factory-orchestrator.md`).
 
 use super::model::{AutonomyScope, Hold, ItemStatus, PauseReason, Refused};
 use super::ops_control::{get_state_impl, pause_impl, set_autonomy_impl};
-use super::ops_items::{approve_impl, link_change_request_impl};
+use super::ops_items::{approve_impl, link_task_text_impl};
 use super::recompute::recompute_impl;
 use super::start::{start_due, start_factory_runs_impl};
 use super::store::{home, load, update};
 use super::tests_fake::{flow_harness, FakeEffects};
 use crate::delivery::github::tests::fake::{issue, Harness};
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::spend::model::{SpendLimit, SpendScope};
 use crate::graduation::GraduationRunState as S;
 use crate::logging::BUFFER;
@@ -25,8 +25,8 @@ fn rev(h: &Harness, fx: &FakeEffects) -> String {
 pub(crate) fn ready(h: &Harness, fx: &FakeEffects) {
     let app = h.handle();
     for id in ["t1", "t2", "d1"] {
-        let cr = ChangeRequestRef::Openspec { change: format!("c-{id}") };
-        link_change_request_impl(&app, &BUFFER, fx, id, cr).unwrap();
+        let cr = TaskText::Openspec { change: format!("c-{id}") };
+        link_task_text_impl(&app, &BUFFER, fx, id, cr).unwrap();
     }
     for id in ["f1", "t1", "t2", "d1"] {
         approve_impl(&app, &BUFFER, fx, id, &rev(h, fx)).unwrap();
@@ -107,8 +107,8 @@ fn a_hold_of_an_item_that_cannot_be_held_is_refused_with_its_status() {
     let h = flow_harness();
     let fx = FakeEffects::default();
     let app = h.handle();
-    let cr = ChangeRequestRef::Openspec { change: "c-d1".into() };
-    link_change_request_impl(&app, &BUFFER, &fx, "d1", cr).unwrap();
+    let cr = TaskText::Openspec { change: "c-d1".into() };
+    link_task_text_impl(&app, &BUFFER, &fx, "d1", cr).unwrap();
     let result = start_factory_runs_impl(&app, &BUFFER, &fx, vec![], hold("d1", "t1")).unwrap();
     assert_eq!(result.refused, [refused("d1", "not_approved")]);
     ready(&h, &fx);
@@ -201,22 +201,22 @@ fn next_gate_stops_at_the_pull_request_and_goes_on_after_its_merge() {
     assert_eq!(status(&h, &fx, "t2"), ItemStatus::Running);
 }
 
-// FOR-FR-XJBO: an item whose change request is a draft starts the draft run
-// of that draft on the task branch.
+// FOR-FR-XJBO: an item whose task is a task starts the task run
+// of that task on the task branch.
 #[test]
-fn a_draft_change_request_starts_the_draft_run() {
+fn a_task_task_starts_the_task_run() {
     let h = flow_harness();
     let fx = FakeEffects::default();
     let app = h.handle();
-    let draft = crate::drafts::create_draft_impl(&h.root(), Some("Work"), None).unwrap();
-    let id = draft.draft.id.clone();
-    let cr = ChangeRequestRef::Draft { draft_id: id.clone() };
-    let item = link_change_request_impl(&app, &BUFFER, &fx, "d1", cr.clone()).unwrap();
-    assert_eq!(item.change_request, Some(cr));
+    let task = crate::tasks::create_task_impl(&h.root(), Some("Work"), None).unwrap();
+    let id = task.task.id.clone();
+    let cr = TaskText::Task { task_id: id.clone() };
+    let item = link_task_text_impl(&app, &BUFFER, &fx, "d1", cr.clone()).unwrap();
+    assert_eq!(item.task_text, Some(cr));
     approve_impl(&app, &BUFFER, &fx, "d1", &rev(&h, &fx)).unwrap();
     let result = start_factory_runs_impl(&app, &BUFFER, &fx, vec!["d1".into()], vec![]).unwrap();
     assert_eq!(result.started, ["d1"]);
-    assert_eq!(fx.calls(), ["branch d1".to_string(), format!("draft {id} on s-d1-1")]);
+    assert_eq!(fx.calls(), ["branch d1".to_string(), format!("task {id} on s-d1-1")]);
 }
 
 // FOR-FR-AZFH: a defect that the plan reports done and that has no task

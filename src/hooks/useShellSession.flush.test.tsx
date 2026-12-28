@@ -3,7 +3,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { useShellSession } from "./useShellSession";
 import { addItem, docOrUnchanged } from "../state/flowDocument";
 import { resetPanelReveals } from "../state/panelReveal";
-import { resetDraftProposals } from "../state/draftProposals";
+import { resetTaskProposals } from "../state/taskProposals";
 import {
   FLOW_BODY,
   FLOW_ID,
@@ -74,7 +74,7 @@ beforeEach(() => {
   resetPanelReveals();
   // Module-level for the same reason, and holding what the shell's teardown is
   // asserted to discard (DCR-FR-33).
-  resetDraftProposals();
+  resetTaskProposals();
   eventHandlers = [];
   failWrites = new Set();
   invokeMock.mockReset();

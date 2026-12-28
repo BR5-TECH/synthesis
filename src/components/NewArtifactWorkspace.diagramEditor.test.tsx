@@ -33,7 +33,7 @@ const PROMPT_BODY = "# Prompt\n\n```mermaid\ngraph TD\nA-->B\n```\n";
 
 const writes = () =>
   invokeMock.mock.calls
-    .filter((c) => c[0] === "save_draft_file_contents")
+    .filter((c) => c[0] === "save_task_file_contents")
     .map((c) => (c[1] as { body: string }).body);
 
 beforeEach(() => {
@@ -48,7 +48,7 @@ beforeEach(() => {
   stub();
   const base = invokeMock.getMockImplementation()!;
   invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-    if (cmd === "load_draft_file_contents") return { body: PROMPT_BODY, checksum: "c1" };
+    if (cmd === "load_task_file_contents") return { body: PROMPT_BODY, checksum: "c1" };
     if (cmd === "append_log_records") return undefined;
     return base(cmd, args);
   });
@@ -56,7 +56,7 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe("the diagram editor overlay on a draft prompt", () => {
+describe("the diagram editor overlay on a task prompt", () => {
   it("NAW-FR-11, EDT-FR-MOQW, EDT-FR-YARW: the prompt's diagram fence opens the overlay, and an edit there writes the prompt", async () => {
     renderWorkspace();
     render(<DiagramEditorHost />);

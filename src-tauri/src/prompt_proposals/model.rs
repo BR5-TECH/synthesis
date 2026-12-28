@@ -157,7 +157,7 @@ impl PromptProposalState {
 /// Read a record's state, taking anything this enum does not admit as
 /// `rejected`.
 ///
-/// The same reasoning `crate::draft_proposals` applies: a record whose state
+/// The same reasoning `crate::task_proposals` applies: a record whose state
 /// will not parse fails the whole record, and a proposal that silently read as
 /// `pending` would occupy the artifact's one slot forever (PCP-FR-04) with no
 /// way to clear it. `rejected` is the state that is safe to be wrong about — it

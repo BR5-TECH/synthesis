@@ -1,7 +1,7 @@
 /**
  * The edit sections of a selected item that the panel of a Flow tab
  * (`FLO-flow.md`) and the issue view of the Delivery lens
- * (`MIV-map-issue-view.md` MIV-FR-HHQR) share: the description, the draft, the
+ * (`MIV-map-issue-view.md` MIV-FR-HHQR) share: the description, the task, the
  * footprint, and the references. Each surface gives its own look: the classes
  * of its buttons and controls.
  */
@@ -14,8 +14,8 @@ import type { ArtifactOption } from "../../hooks/useProjectArtifacts";
 import { errorLogCode } from "../../errorLogCode";
 import { logWarn } from "../../logging";
 import { parseMarkdownBlocks } from "../../diff/markdown";
-import { itemLinkingDraft, type FlowDocument, type FlowItem, type FlowItemKind } from "../../state/flowDocument";
-import type { DraftSummary, ItemDeliveryState } from "../../types";
+import { itemLinkingTask, type FlowDocument, type FlowItem, type FlowItemKind } from "../../state/flowDocument";
+import type { TaskSummary, ItemDeliveryState } from "../../types";
 import type { Reference } from "./geometry";
 import { ArtifactPicker, ReferenceRows } from "./references";
 
@@ -25,7 +25,7 @@ export interface PanelLook {
   danger: string;
   plain: string;
   control: (base: string) => string;
-  /** The glyph of the draft row and of each kind option. */
+  /** The glyph of the task row and of each kind option. */
   glyphs: boolean;
 }
 
@@ -52,11 +52,11 @@ export interface ItemEditHandlers {
   onRemove: () => void;
   onDescribe: (text: string) => void;
   onKind: (kind: FlowItemKind) => void;
-  onLinkDraft: (draftId: string | null) => void;
-  /** DBR-FR-GFGG / FLO-FR-QZUR: open the linked draft. */
-  onOpenDraft?: (draftId: string) => void;
-  /** FLO-FR-NRBV: create a draft for a task or a defect with no draft link. */
-  onCreateDraft?: () => void;
+  onLinkTask: (taskId: string | null) => void;
+  /** DBR-FR-GFGG / FLO-FR-QZUR: open the linked task. */
+  onOpenTask?: (taskId: string) => void;
+  /** FLO-FR-NRBV: create a task for a task or a defect with no task link. */
+  onCreateTask?: () => void;
   onAddFootprint: (path: string) => void;
   onRemoveFootprint: (path: string) => void;
   onDue: (due: string) => void;
@@ -229,31 +229,31 @@ export function DescriptionSection({
   );
 }
 
-/** FLO-FR-RMVR: the worktree's drafts, read when a task or a defect is shown. */
-export function useLinkableDrafts(doc: FlowDocument, item: FlowItem, leaf: boolean) {
-  const [drafts, setDrafts] = useState<DraftSummary[] | null>(null);
+/** FLO-FR-RMVR: the worktree's tasks, read when a task or a defect is shown. */
+export function useLinkableTasks(doc: FlowDocument, item: FlowItem, leaf: boolean) {
+  const [tasks, setTasks] = useState<TaskSummary[] | null>(null);
   useEffect(() => {
     if (!leaf) return;
     let live = true;
     void Promise.resolve()
-      .then(() => api.listDrafts())
+      .then(() => api.listTasks())
       .then((h) => {
-        if (live) setDrafts(h?.drafts ?? []);
+        if (live) setTasks(h?.tasks ?? []);
       })
       .catch((e) => {
-        logWarn(["frontend"], "drafts not listed for the Flow", { code: errorLogCode(e) });
-        if (live) setDrafts([]);
+        logWarn(["frontend"], "tasks not listed for the Flow", { code: errorLogCode(e) });
+        if (live) setTasks([]);
       });
     return () => {
       live = false;
     };
   }, [leaf, item.id]);
-  const linkable = (drafts ?? []).filter((d) => itemLinkingDraft(doc, d.id) === undefined);
-  return { loading: drafts === null, linkable };
+  const linkable = (tasks ?? []).filter((d) => itemLinkingTask(doc, d.id) === undefined);
+  return { loading: tasks === null, linkable };
 }
 
-/** FLO-FR-RMVR / FLO-FR-NRBV / FLO-FR-QZUR: the draft of a task or a defect. */
-export function DraftSection({
+/** FLO-FR-RMVR / FLO-FR-NRBV / FLO-FR-QZUR: the task of a task or a defect. */
+export function TaskSection({
   doc,
   item,
   state,
@@ -269,38 +269,38 @@ export function DraftSection({
   inert: boolean;
   creating?: boolean;
   look: PanelLook;
-  handlers: Pick<ItemEditHandlers, "onLinkDraft" | "onOpenDraft" | "onCreateDraft">;
+  handlers: Pick<ItemEditHandlers, "onLinkTask" | "onOpenTask" | "onCreateTask">;
   className?: string;
 }) {
-  const { loading, linkable } = useLinkableDrafts(doc, item, true);
+  const { loading, linkable } = useLinkableTasks(doc, item, true);
   return (
     <div className={className}>
       <span className="flow-panel__label">Change</span>
-      {item.draftId === undefined && handlers.onCreateDraft && (
+      {item.draftId === undefined && handlers.onCreateTask && (
         <div className="flow-panel__row">
           <button
             type="button"
             className={look.plain}
             disabled={inert || creating}
-            onClick={handlers.onCreateDraft}
+            onClick={handlers.onCreateTask}
           >
             {creating ? "Creating change…" : "Create change"}
           </button>
         </div>
       )}
-      {item.draftId !== undefined && !state?.draftMissing && handlers.onOpenDraft && (
+      {item.draftId !== undefined && !state?.taskMissing && handlers.onOpenTask && (
         <div className="flow-panel__row">
           <button
             type="button"
-            className="flow-draft"
-            aria-label={`Open change ${state?.draft?.name ?? item.draftId}`}
-            data-testid="flow-panel-draft"
-            onClick={() => handlers.onOpenDraft!(item.draftId!)}
+            className="flow-task"
+            aria-label={`Open change ${state?.task?.name ?? item.draftId}`}
+            data-testid="flow-panel-task"
+            onClick={() => handlers.onOpenTask!(item.draftId!)}
           >
             {look.glyphs && <span aria-hidden="true">✎</span>}
-            <span className="flow-draft__name">{state?.draft?.name ?? item.draftId}</span>
+            <span className="flow-task__name">{state?.task?.name ?? item.draftId}</span>
             {state?.run && (
-              <span className="flow-draft__run">{state.run.state.replace(/_/g, " ")}</span>
+              <span className="flow-task__run">{state.run.state.replace(/_/g, " ")}</span>
             )}
           </button>
         </div>
@@ -312,7 +312,7 @@ export function DraftSection({
           disabled={inert}
           value=""
           onChange={(e) => {
-            if (e.target.value) handlers.onLinkDraft(e.target.value);
+            if (e.target.value) handlers.onLinkTask(e.target.value);
           }}
         >
           <option value="">{loading ? "Loading changes…" : "Link change…"}</option>
@@ -328,13 +328,13 @@ export function DraftSection({
             className={look.plain}
             aria-label="Unlink change"
             disabled={inert}
-            onClick={() => handlers.onLinkDraft(null)}
+            onClick={() => handlers.onLinkTask(null)}
           >
             Unlink
           </button>
         )}
       </div>
-      {state?.draftMissing && (
+      {state?.taskMissing && (
         <div className="flow-panel__note">The linked change {item.draftId} is missing.</div>
       )}
     </div>

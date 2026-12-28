@@ -28,7 +28,7 @@ import { Runs } from "./Runs";
 import { Logs } from "./Logs";
 import { Git } from "./Git";
 import type { PullRequestSource } from "./CreatePullRequest/types";
-import type { ReadyTasksBinding } from "./GitReadyTasks";
+import type { ReadyIssuesBinding } from "./GitReadyIssues";
 
 interface BottomPanelProps {
   surface: BottomSurface;
@@ -52,8 +52,8 @@ interface BottomPanelProps {
   onPullDiverged?: (outcome: PullOutcome) => void;
   /** GIT-FR-05: open the Create a PR window for the current branch. */
   onCreatePullRequest?: (source: PullRequestSource) => void;
-  /** GRU-FR-RZDI: open a run's source draft in a New Artifact tab. */
-  onOpenDraft?: (draftId: string) => void;
+  /** GRU-FR-RZDI: open a run's source task in a New Artifact tab. */
+  onOpenTask?: (taskId: string) => void;
   /** GRU-FR-FITU: the routes of a resting run's two buttons. */
   runPlaces?: GraduationRunsProps["places"];
   /** GRU-FR-QLRQ: open the Settings window on a named section address. */
@@ -80,7 +80,7 @@ interface BottomPanelProps {
     nonce: number;
     /**
      * GRU-FR-MYFA: whether this request may **override** a selection the author
-     * already has. An explicit route — a notification, a draft's Go to run —
+     * already has. An explicit route — a notification, a task's Go to run —
      * always may. A graduation start may only where the author was looking at
      * this section when they started it.
      */
@@ -114,8 +114,8 @@ interface BottomPanelProps {
    * from a hidden panel, or from agent output, moves nothing.
    */
   onGraduationSectionActive?: (active: boolean) => void;
-  /** GIT-FR-OGHO: the Git panel's Ready tasks section. */
-  readyTasks?: ReadyTasksBinding;
+  /** GIT-FR-OGHO: the Git panel's Ready issues section. */
+  readyIssues?: ReadyIssuesBinding;
   /**
    * RUN-FR-10 / GIT-FR-SLKV: the key of the project's layout record, which
    * holds the saved Runs and Git sections. Without it each panel opens on its
@@ -342,7 +342,7 @@ export function BottomPanel({
   onRequestGithubToken,
   onPullDiverged,
   onCreatePullRequest,
-  onOpenDraft,
+  onOpenTask,
   runPlaces,
   onOpenSettings,
   onOverlayOpening,
@@ -351,7 +351,7 @@ export function BottomPanel({
   onGitBranchSelected,
   onGraduationRunInView,
   onGraduationSectionActive,
-  readyTasks,
+  readyIssues,
   projectKey,
 }: BottomPanelProps) {
   const title = SURFACE_TITLES[surface];
@@ -576,7 +576,7 @@ export function BottomPanel({
                   section the panel is about to leave does not load. */}
               {!sectionReady ? null : section === "graduation" ? (
                 <GraduationRuns
-                  onOpenDraft={(draftId) => onOpenDraft?.(draftId)}
+                  onOpenTask={(taskId) => onOpenTask?.(taskId)}
                   places={runPlaces}
                   onOpenSettings={onOpenSettings}
                   selectRun={selectGraduationRun ?? null}
@@ -605,8 +605,8 @@ export function BottomPanel({
             onRequestGithubToken={onRequestGithubToken}
             onPullDiverged={onPullDiverged}
             onCreatePullRequest={onCreatePullRequest}
-            readyTasks={readyTasks}
-            onOpenDraft={onOpenDraft}
+            readyIssues={readyIssues}
+            onOpenTask={onOpenTask}
             selectBranch={selectGitBranch ?? null}
             onBranchSelected={onGitBranchSelected}
             projectKey={projectKey}

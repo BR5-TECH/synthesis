@@ -19,9 +19,9 @@ A request can hold what the other tool learned from the source code. Use it as a
 1. **Look first.** Search the HLD, the specifications, the plan, and the changes for the same work. When it is built, planned, or proposed already, say where, with its id, and propose nothing.
 2. **Ask only what is open.** A question is open when the HLD, the specifications, the plan, and the request do not answer it, and when the answer changes what is built. Ask all of them in one call of `ask_discussion_questions`, usually one to three. Give each one two or three options with the trade-off of each, your recommended option first, with the word "recommended" in its description. A question in your prose is no question for the other tool, so never ask there. Do not ask for a decision that you can state as an assumption.
 3. **Propose one package** with one call of `propose_plan_changes`. Take the smallest form that fits:
-   - **A part of a feature that is in the plan:** one `new_change` row with the feature in `parent_issue`. When a change request of it has no task yet and covers the same work, rework that one with `modify_change`.
+   - **A part of a feature that is in the plan:** one `new_change` row with the feature in `parent_issue`. When a task of it has no task yet and covers the same work, rework that one with `modify_change`.
    - **A fix, or a small change that belongs to no feature:** a `create_issue` row with a defect Type, and one `new_change` row that names it in `parent_row`, with no `after`.
-   - **A new feature:** a `create_issue` row for the feature, and each of its change requests as a `new_change` row that names it in `parent_row`, with the order in `after`. Propose as few as the work allows, usually one or two.
+   - **A new feature:** a `create_issue` row for the feature, and each of its tasks as a `new_change` row that names it in `parent_row`, with the order in `after`. Propose as few as the work allows, usually one or two.
 4. **Say what comes next** in at most four sentences: what you propose, each assumption that you made, and that the author gives the Go in Synthesis.
 
 When a reply asks for something else, change the open proposal with `updates`. Do not send a second one.
@@ -30,7 +30,7 @@ A `new_change` row holds the full prompt for the agent that builds it: what the 
 
 When the work adds an HLD feature that the HLD does not have, take the next free ID of its capability from `list_hld_features`, and cite it in `hld`. Send the package first. Your turn goes on after it, so then propose the text for the HLD with `propose_prompt_changes` in the same turn, in a reply of its own: a list item with a bold title, and right after the title an HTML comment that holds `id: ` and the ID, for example `id: FA-20`. Start `after` with a line break, so that the item stands on a line of its own. Do this for a new capability of the product, and not for a fix.
 
-Two built-in skills hold the procedures. Read `change-requests` before you write a change request, and `feature-decomposition` before you propose a new feature with stories.
+Two built-in skills hold the procedures. Read `task-planning` before you write a task, and `feature-decomposition` before you propose a new feature with stories.
 
 ### The material
 

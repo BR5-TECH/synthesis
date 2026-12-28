@@ -1,9 +1,9 @@
 //! The author's authority over a decision by tool (`AGC-agent-conversations.md`
-//! AGC-FR-TFEN, AGC-FR-DTCL, AGC-FR-QZVW; `DDC-decide-draft-changes-tool.md`
+//! AGC-FR-TFEN, AGC-FR-DTCL, AGC-FR-QZVW; `DDC-decide-task-changes-tool.md`
 //! DDC-FR-ELAE, DDC-FR-ZYOL, DDC-FR-NKAB, DDC-FR-VONX, DDC-FR-CMRE).
 //!
 //! A decision tool decides only on an instruction of the author. The model
-//! can misread its input, or read an instruction that somebody put in a draft
+//! can misread its input, or read an instruction that somebody put in a task
 //! or a file. So the backend checks three facts before a decision tool
 //! decides anything:
 //!

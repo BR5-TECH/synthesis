@@ -1,9 +1,9 @@
 /**
  * **Discuss** on one change of a proposal
- * (`../../../specifications/ui/DCR-draft-change-review.md` DCR-FR-MTFD,
- * DCR-FR-JTXE, DCR-FR-VBQN; `DDS-draft-discussion.md` DDS-FR-RHKW).
+ * (`../../../specifications/ui/DCR-task-change-review.md` DCR-FR-MTFD,
+ * DCR-FR-JTXE, DCR-FR-VBQN; `DDS-task-discussion.md` DDS-FR-RHKW).
  *
- * Discuss opens a **new** discussion of the draft about that one change, rather
+ * Discuss opens a **new** discussion of the task about that one change, rather
  * than a reply in the discussion on screen. The opening comment carries one
  * `proposal_hunk` attachment, which is the whole of the link between the change
  * and its discussion (DCP-FR-FHWN). A change that already has a discussion
@@ -22,26 +22,26 @@ import * as api from "../../api";
 import { logDebug, logInfo, logWarn } from "../../logging";
 import {
   artifactReviewKey,
-  setDraftDiscussionHidden,
+  setTaskDiscussionHidden,
   setFocusedHunk,
-} from "../../state/draftDiscussion";
+} from "../../state/taskDiscussion";
 import {
   getDiscussionSession,
   setComposerBody,
 } from "../../state/discussionSession";
-import { hunkPosition, hunkStateOf, reviewedHunkTotal } from "../../state/draftProposals";
+import { hunkPosition, hunkStateOf, reviewedHunkTotal } from "../../state/taskProposals";
 import { rereadHunks } from "../../state/proposalHunks";
 import { putHunkSubject, stepSubjectName, storedStep, type AskedStep } from "../../state/hunkSubject";
 import type { DiagramStep } from "../../diagram/diagramSteps";
-import { hunkDiscussionOf, openingHunkOf } from "../DraftDiscussion/hunkDiscussion";
-import type { HunkOpening } from "../DraftDiscussion/OpenDiscussion";
+import { hunkDiscussionOf, openingHunkOf } from "../TaskDiscussion/hunkDiscussion";
+import type { HunkOpening } from "../TaskDiscussion/OpenDiscussion";
 import {
   discussionTargetKey,
   isUndecided,
   type Discussion,
   type DiscussionTarget,
   type HunkLedgerRow,
-  type NewDraftProposal,
+  type NewTaskProposal,
   type Participant,
   type ProposalHunkReference,
 } from "../../types";
@@ -67,8 +67,8 @@ export function seededBody(handle: string, typed: string): string {
 }
 
 export function useHunkDiscussion(input: {
-  /** The draft whose tab this is; absent for a file's Editor tab. */
-  draftId?: string;
+  /** The task whose tab this is; absent for a file's Editor tab. */
+  taskId?: string;
   /** PCR-FR-HDMC: the prompt or DOC file whose Editor tab this is. */
   artifactId?: string;
   proposal: DiscussableProposal | undefined;
@@ -77,17 +77,17 @@ export function useHunkDiscussion(input: {
   selectDiscussion: (discussionId: string) => void;
   /** Put the caret in the column's composer. */
   focusComposer: () => void;
-  /** Show the discussion column where it is hidden. Defaults to the draft's. */
+  /** Show the discussion column where it is hidden. Defaults to the task's. */
   showColumn?: () => void;
 }) {
-  const { draftId, artifactId, proposal, discussions, selectDiscussion, focusComposer } = input;
+  const { taskId, artifactId, proposal, discussions, selectDiscussion, focusComposer } = input;
   const showColumnInput = input.showColumn;
   const [opening, setOpening] = useState<HunkOpening | null>(null);
   /** The key of the review state, and the target a new discussion is of. */
-  const reviewKey = artifactId ? artifactReviewKey(artifactId) : (draftId ?? "");
+  const reviewKey = artifactId ? artifactReviewKey(artifactId) : (taskId ?? "");
   const target: DiscussionTarget = artifactId
     ? { kind: "artifact", artifactId }
-    : { kind: "draft", draftId: draftId ?? "" };
+    : { kind: "draft", draftId: taskId ?? "" };
   const targetKey = discussionTargetKey(target);
 
   /**
@@ -101,21 +101,21 @@ export function useHunkDiscussion(input: {
       // DDS-FR-RHKW: the column comes back where it is hidden, by the route the
       // action row's own control takes (DDS-FR-XQMF).
       if (showColumnInput) showColumnInput();
-      else if (draftId) setDraftDiscussionHidden(draftId, false);
+      else if (taskId) setTaskDiscussionHidden(taskId, false);
       const existing = hunkDiscussionOf(discussions, proposal.id, hunkId);
       // CMS-FR-TQVB: exactly one of `draftId` and `artifactId`.
       const reference: ProposalHunkReference = {
         kind: "proposalHunk",
         proposalId: proposal.id,
         hunkId,
-        ...(artifactId ? { artifactId } : { draftId }),
+        ...(artifactId ? { artifactId } : { draftId: taskId }),
         path: proposal.path,
         ...(about ? { step: storedStep(about.step) } : {}),
       };
       if (existing) {
         if (about) putHunkSubject(existing.id, reference, stepSubjectName(about));
         logInfo(["frontend"], "a change's discussion was shown", {
-          draftId,
+          taskId,
           artifactId,
           proposalId: proposal.id,
           discussionId: existing.id,
@@ -135,14 +135,14 @@ export function useHunkDiscussion(input: {
         total: reviewedHunkTotal(proposal),
       });
       logInfo(["frontend"], "a discussion of a change is being opened", {
-        draftId,
+        taskId,
         artifactId,
         proposalId: proposal.id,
       });
       focusComposer();
     },
     [
-      draftId,
+      taskId,
       artifactId,
       reviewKey,
       targetKey,
@@ -155,16 +155,16 @@ export function useHunkDiscussion(input: {
   );
 
   /**
-   * DCR-FR-AMLR: Discuss on a proposed draft. It opens the composer of a new
-   * discussion of the draft, seeded with the proposing agent's tag, whose
-   * opening comment carries one `new_draft_subject`. A discussion that exists
+   * DCR-FR-AMLR: Discuss on a proposed task. It opens the composer of a new
+   * discussion of the task, seeded with the proposing agent's tag, whose
+   * opening comment carries one `new_task_subject`. A discussion that exists
    * is shown instead.
    */
-  const discussNewDraft = useCallback(
-    (proposal: NewDraftProposal) => {
-      if (!draftId) return;
+  const discussNewTask = useCallback(
+    (proposal: NewTaskProposal) => {
+      if (!taskId) return;
       if (showColumnInput) showColumnInput();
-      else setDraftDiscussionHidden(draftId, false);
+      else setTaskDiscussionHidden(taskId, false);
       const existing = discussions.find((d) =>
         (d.comments[0]?.attachments ?? []).some(
           (a) => a.kind === "newDraftSubject" && a.proposalId === proposal.id,
@@ -179,27 +179,27 @@ export function useHunkDiscussion(input: {
       const handle = proposal.agent.kind === "agent" ? proposal.agent.handle : "";
       setComposerBody(targetKey, seededBody(handle, getDiscussionSession(targetKey).body));
       setOpening({
-        reference: { kind: "newDraftSubject", proposalId: proposal.id, draftId },
+        reference: { kind: "newDraftSubject", proposalId: proposal.id, draftId: taskId },
         position: proposal.position,
         total: proposal.total,
       });
-      logInfo(["frontend"], "a discussion of a proposed draft is being opened", {
-        draftId,
+      logInfo(["frontend"], "a discussion of a proposed task is being opened", {
+        taskId,
         proposalId: proposal.id,
       });
       focusComposer();
     },
-    [draftId, discussions, selectDiscussion, focusComposer, showColumnInput, targetKey],
+    [taskId, discussions, selectDiscussion, focusComposer, showColumnInput, targetKey],
   );
 
   /** DDS-FR-RHKW / DDS-FR-YLRM: the author discarded or left the composer. */
   const cancel = useCallback(() => {
     setOpening(null);
     logDebug(["frontend"], "the composer of a change's discussion was left", {
-      draftId,
+      taskId,
       artifactId,
     });
-  }, [draftId, artifactId]);
+  }, [taskId, artifactId]);
 
   /**
    * DCR-FR-JTXE: the discussion exists, so an undecided change is held for it.
@@ -217,19 +217,19 @@ export function useHunkDiscussion(input: {
       // module's own command.
       const hold = artifactId
         ? api.setPromptChangeHunkDiscussing(proposal.id, reference.hunkId, true)
-        : api.setDraftChangeHunkDiscussing(proposal.id, reference.hunkId, true);
+        : api.setTaskChangeHunkDiscussing(proposal.id, reference.hunkId, true);
       void hold
-        .then(() => rereadHunks(proposal.id, artifactId ? "prompt" : "draft"))
+        .then(() => rereadHunks(proposal.id, artifactId ? "prompt" : "task"))
         .catch((e: unknown) => {
           logWarn(["frontend"], "a change could not be held for its discussion", {
-            draftId,
+            taskId,
             artifactId,
             proposalId: proposal.id,
             error: String(e),
           });
         });
     },
-    [draftId, artifactId, proposal],
+    [taskId, artifactId, proposal],
   );
 
   /** DCR-FR-JGBZ: Ask on one step of the diagram of a change. */
@@ -238,5 +238,5 @@ export function useHunkDiscussion(input: {
     [discuss],
   );
 
-  return { opening, discuss, askStep, discussNewDraft, cancel, opened };
+  return { opening, discuss, askStep, discussNewTask, cancel, opened };
 }

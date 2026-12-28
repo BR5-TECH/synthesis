@@ -131,10 +131,10 @@ fn a_request_and_a_factory_proposal_end_the_turn_and_advisors_lack_them() {
     }
 }
 
-// RCA-FR-KZIJ / CVL-FR-XHKB: a turn whose target is not a change, a draft
+// RCA-FR-KZIJ / CVL-FR-XHKB: a turn whose target is not a change, a task
 // turn and an artifact turn, does not carry `request_change_action`.
 #[test]
-fn a_draft_turn_and_an_artifact_turn_lack_the_request_tool() {
+fn a_task_turn_and_an_artifact_turn_lack_the_request_tool() {
     for kind in ["draft", "artifact"] {
         let h = Harness::new(vec![Ok("ok".into())]);
         h.mount();

@@ -138,8 +138,8 @@ function defaultInvoke(cmd: string) {
       };
     case "get_upstream_sync_state":
       return { hasRemote: true, hasUpstream: true, ahead: 1, behind: 1 };
-    case "list_drafts":
-      return { folders: [], drafts: [] };
+    case "list_tasks":
+      return { folders: [], tasks: [] };
     case "append_log_records":
       return undefined;
     case "open_factory_discussion":

@@ -14,7 +14,7 @@ fn surface_of(card: Value) -> AgentSurface {
     AgentSurface {
         id: "s-1".into(),
         discussion_id: "t-1".into(),
-        target: DiscussionTarget::Draft { draft_id: "d-1".into() },
+        target: DiscussionTarget::Task { task_id: "d-1".into() },
         comment_id: "c-1".into(),
         catalog_id: CATALOG_ID.into(),
         messages: vec![crate::agent_surfaces::log::create_surface("s-1", &[card], &json!({}))],

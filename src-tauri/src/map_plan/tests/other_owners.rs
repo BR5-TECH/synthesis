@@ -47,7 +47,7 @@ fn a_passage_thread_records_a_proposal_in_its_own_log() {
     let origin = open_file_discussion(&plan, true);
     let before = map_comments(&plan);
     let proposal =
-        record_map_plan_proposal(&plan.app(), &origin, vec![draft_row("a", "One", "x")], comment())
+        record_map_plan_proposal(&plan.app(), &origin, vec![task_row("a", "One", "x")], comment())
             .unwrap();
     let owner = proposal.owner.clone().expect("an owner");
     assert_eq!(owner.target, DiscussionTarget::Artifact { artifact_id: FILE.into() });
@@ -65,7 +65,7 @@ fn a_passage_thread_records_a_proposal_in_its_own_log() {
     assert_eq!(map_comments(&plan), before, "no Map thread gets the comment");
     assert!(open_row_exists(&plan.app(), origin.discussion_id()));
     let refused =
-        record_map_plan_proposal(&plan.app(), &origin, vec![draft_row("b", "Two", "y")], comment())
+        record_map_plan_proposal(&plan.app(), &origin, vec![task_row("b", "Two", "y")], comment())
             .unwrap_err();
     assert_eq!(refused.code, "proposal_open");
 }
@@ -76,13 +76,13 @@ fn a_passage_thread_records_a_proposal_in_its_own_log() {
 fn an_update_appends_its_comment_to_the_discussion_of_the_proposal() {
     let plan = setup();
     let origin = open_file_discussion(&plan, false);
-    record_map_plan_proposal(&plan.app(), &origin, vec![draft_row("a", "One", "x")], comment())
+    record_map_plan_proposal(&plan.app(), &origin, vec![task_row("a", "One", "x")], comment())
         .unwrap();
     let comments = thread_of(&plan, &origin).comments.len();
     let updated = update_map_plan_proposal(
         &plan.app(),
         &origin,
-        vec![MapPlanUpdate::Add(draft_row("b", "Two", "y"))],
+        vec![MapPlanUpdate::Add(task_row("b", "Two", "y"))],
         Some(comment()),
     )
     .unwrap();
@@ -103,7 +103,7 @@ fn the_follow_up_goes_to_the_discussion_of_the_proposal() {
     let plan = setup();
     let origin = open_file_discussion(&plan, false);
     let proposal =
-        record_map_plan_proposal(&plan.app(), &origin, vec![draft_row("a", "One", "x")], comment())
+        record_map_plan_proposal(&plan.app(), &origin, vec![task_row("a", "One", "x")], comment())
             .unwrap();
     let before = map_comments(&plan);
     accept_row(&plan.app(), origin.discussion_id(), &proposal.id, "a").unwrap();
@@ -180,7 +180,7 @@ fn a_resolved_file_discussion_records_nothing() {
     )
     .unwrap();
     let refused =
-        record_map_plan_proposal(&plan.app(), &origin, vec![draft_row("a", "One", "x")], comment())
+        record_map_plan_proposal(&plan.app(), &origin, vec![task_row("a", "One", "x")], comment())
             .unwrap_err();
     assert_eq!(refused.code, crate::comments::ERR_DISCUSSION_RESOLVED);
     assert!(crate::map_plan::proposals_in(&plan.store(), origin.discussion_id()).is_empty());
@@ -194,13 +194,13 @@ fn an_open_row_blocks_only_its_own_discussion() {
     record_map_plan_proposal(
         &plan.app(),
         &plan.discussion,
-        vec![draft_row("a", "One", "x")],
+        vec![task_row("a", "One", "x")],
         comment(),
     )
     .unwrap();
     let origin = open_file_discussion(&plan, false);
     assert!(!open_row_exists(&plan.app(), origin.discussion_id()));
-    record_map_plan_proposal(&plan.app(), &origin, vec![draft_row("b", "Two", "y")], comment())
+    record_map_plan_proposal(&plan.app(), &origin, vec![task_row("b", "Two", "y")], comment())
         .expect("the file discussion records");
     assert!(open_row_exists(&plan.app(), &plan.discussion));
     assert!(open_row_exists(&plan.app(), origin.discussion_id()));

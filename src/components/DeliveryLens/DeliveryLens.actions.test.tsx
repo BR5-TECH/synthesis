@@ -168,7 +168,7 @@ describe("removing an item of a GitHub plan (MDL-FR-XQGD)", () => {
 });
 
 describe("claims (MDL-FR-QEXS, MDL-FR-UKGH)", () => {
-  it("MDL-FR-QEXS: a selected task that is eligible and that no shadow draft or pending claim names offers Claim and implement", async () => {
+  it("MDL-FR-QEXS: a selected task that is eligible and that no shadow task or pending claim names offers Claim and implement", async () => {
     const claims = claimsOf();
     await openPlan({ claims });
     selectItem("t1");
@@ -176,11 +176,11 @@ describe("claims (MDL-FR-QEXS, MDL-FR-UKGH)", () => {
     expect(claims.claim).toHaveBeenCalledWith(51);
   });
 
-  it("MDL-FR-QEXS: a task that is not eligible, or that a shadow draft names, offers no claim", async () => {
+  it("MDL-FR-QEXS: a task that is not eligible, or that a shadow task names, offers no claim", async () => {
     const view = pollingView({
       shadows: [
         {
-          draftId: "d-53",
+          taskId: "d-53",
           name: "card-form",
           status: "graduated",
           repositoryHost: "github.com",
@@ -227,10 +227,10 @@ describe("claims (MDL-FR-QEXS, MDL-FR-UKGH)", () => {
     expect(within(panel()).getByRole("alert")).toHaveTextContent("The claim could not be made.");
   });
 
-  it("MDL-FR-UKGH: an item whose draft is a GitHub-shadow draft that no run holds offers Graduate, which opens the start dialog for that draft", async () => {
+  it("MDL-FR-UKGH: an item whose task is a GitHub-shadow task that no run holds offers Graduate, which opens the start dialog for that task", async () => {
     b.plan = () =>
       answerOf(doc, {
-        states: [leafState("t2", "drafting", { draft: { id: "d-53", name: "card-form", status: "github_shadow" } })],
+        states: [leafState("t2", "drafting", { task: { id: "d-53", name: "card-form", status: "github_shadow" } })],
       });
     const claims = claimsOf();
     await openPlan({ claims });
@@ -239,12 +239,12 @@ describe("claims (MDL-FR-QEXS, MDL-FR-UKGH)", () => {
     expect(claims.graduateShadow).toHaveBeenCalledWith("d-53", "card-form");
   });
 
-  it("MDL-FR-UKGH: with no draft in the delivery state, an unlocked shadow row of the issue offers Graduate; a locked one does not", async () => {
+  it("MDL-FR-UKGH: with no task in the delivery state, an unlocked shadow row of the issue offers Graduate; a locked one does not", async () => {
     const shadow = (locked: boolean) =>
       pollingView({
         shadows: [
           {
-            draftId: "d-53",
+            taskId: "d-53",
             name: "card-form",
             status: "github_shadow",
             repositoryHost: "github.com",
@@ -271,10 +271,10 @@ describe("claims (MDL-FR-QEXS, MDL-FR-UKGH)", () => {
     expect(lockedClaims.graduateShadow).not.toHaveBeenCalled();
   });
 
-  it("MDL-FR-UKGH: an item whose draft is not a GitHub-shadow draft offers no Graduate", async () => {
+  it("MDL-FR-UKGH: an item whose task is not a GitHub-shadow task offers no Graduate", async () => {
     b.plan = () =>
       answerOf(doc, {
-        states: [leafState("t3", "drafting", { draft: { id: "d-54", name: "refunds", status: "drafting" } })],
+        states: [leafState("t3", "drafting", { task: { id: "d-54", name: "refunds", status: "drafting" } })],
       });
     const claims = claimsOf();
     await openPlan({ claims });
@@ -283,12 +283,12 @@ describe("claims (MDL-FR-QEXS, MDL-FR-UKGH)", () => {
     expect(claims.graduateShadow).not.toHaveBeenCalled();
   });
 
-  it("MDL-FR-UKGH: a shadow draft that a graduation run holds offers no Graduate", async () => {
+  it("MDL-FR-UKGH: a shadow task that a graduation run holds offers no Graduate", async () => {
     b.plan = () =>
       answerOf(doc, {
         states: [
           leafState("t2", "in_progress", {
-            draft: { id: "d-53", name: "card-form", status: "github_shadow" },
+            task: { id: "d-53", name: "card-form", status: "github_shadow" },
             run: { runId: "r1", state: "working" },
           }),
         ],
@@ -475,13 +475,13 @@ describe("requests of the map (MDL-FR-EEDO, MDL-FR-JIKK)", () => {
     expect(itemEl("t1")).toBeInTheDocument();
   });
 
-  it("NAW-FR-03: Create draft of a plan task goes through the shell's creation, which opens the New Artifact tab", async () => {
-    const onCreateDraft = vi.fn(async () => ({ ok: true as const, draft: { id: "d-new", name: "T3" } }));
-    const onOpenDraft = vi.fn();
-    await openPlan({ onCreateDraft, onOpenDraft });
+  it("NAW-FR-03: Create task of a plan task goes through the shell's creation, which opens the New Artifact tab", async () => {
+    const onCreateTask = vi.fn(async () => ({ ok: true as const, task: { id: "d-new", name: "T3" } }));
+    const onOpenTask = vi.fn();
+    await openPlan({ onCreateTask, onOpenTask });
     selectItem("t3");
     fireEvent.click(within(panel()).getByRole("button", { name: "Create change" }));
-    await waitFor(() => expect(onCreateDraft).toHaveBeenCalledWith("T3"));
-    await waitFor(() => expect(onOpenDraft).toHaveBeenCalledWith({ id: "d-new", name: "T3" }));
+    await waitFor(() => expect(onCreateTask).toHaveBeenCalledWith("T3"));
+    await waitFor(() => expect(onOpenTask).toHaveBeenCalledWith({ id: "d-new", name: "T3" }));
   });
 });

@@ -39,7 +39,7 @@ function draw(over: Partial<GraduationRailProps> = {}) {
   return props;
 }
 
-/** The row of one run, addressed by the draft it is about. */
+/** The row of one run, addressed by the task it is about. */
 function rowOf(name: string): HTMLElement {
   const row = screen
     .getAllByTestId("graduation-row")
@@ -87,7 +87,7 @@ describe("the rail's rows", () => {
     ).toBeDisabled();
   });
 
-  it("GRH-FR-FYTH: the row names the draft, the stream it runs in and its state", () => {
+  it("GRH-FR-FYTH: the row names the task, the stream it runs in and its state", () => {
     draw({ runs: [run()] });
     const row = rowOf("editor-scroll");
     expect(within(row).getByText("editor-scroll")).toBeInTheDocument();
@@ -100,7 +100,7 @@ describe("the rail's rows", () => {
     expect(within(rowOf("editor-scroll")).getByText("2 ahead")).toBeInTheDocument();
   });
 
-  it("GRH-FR-ODLT: the row is named by its draft, and activating it selects that run", async () => {
+  it("GRH-FR-ODLT: the row is named by its task, and activating it selects that run", async () => {
     const props = draw({ runs: [run()] });
     // The state and the stream are about the run rather than what to call it,
     // so a name that swept them in would read back as "editor-scroll Working

@@ -275,7 +275,7 @@ describe("the card of a Go", () => {
     await screen.findByTestId("card-go");
     const card = screen.getByTestId("card-go");
     expect(card).toHaveTextContent("Fromclaude");
-    expect(card).toHaveTextContent("Approves 1 change request, starts 1 now.");
+    expect(card).toHaveTextContent("Approves 1 task, starts 1 now.");
     expect(card).toHaveTextContent("Beta spent $41.20 of $50.00, which is near its limit.");
     await press("Refund API");
     expect(host.onShow).toHaveBeenCalledWith({ kind: "change_request", itemId: "t3" });

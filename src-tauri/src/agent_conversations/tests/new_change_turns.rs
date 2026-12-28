@@ -73,7 +73,7 @@ fn a_recorded_new_change_ends_the_turn_and_a_second_is_not_carried_out() {
     assert!(!wc.path().join("openspec/changes/part-one").exists(), "nothing is created");
 }
 
-// CVL-FR-15 / CVL-FR-PEFM / AGC-FR-WPAP: `propose_new_change` ends the turn,
+// CVL-FR-15 / CVL-FR-PEFM / AGC-FR-WPAP: `propose_new_task` ends the turn,
 // an advisor does not carry it, and a call of it counts as the proposal of a
 // group turn.
 #[test]

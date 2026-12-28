@@ -459,7 +459,7 @@ fn a_vm_ends_with_its_run_as_the_provider_says() {
         id: id.to_string(),
         stream_id: stream.to_string(),
         state,
-        ..super::merge_input::bare_draft_run()
+        ..super::merge_input::bare_task_run()
     };
     let with_open = |state| GraduationRun {
         pull_request: Some(RunPullRequest {

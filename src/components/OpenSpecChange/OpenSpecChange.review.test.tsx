@@ -329,9 +329,9 @@ describe("decisions", () => {
   it("OCW-FR-DTRX: stream_busy is stated at the hunk with the name of the run that holds the stream", async () => {
     backend.decide = () => ({ reject: "stream_busy" });
     backend.runs = [
-      { id: "g-1", streamId: "other", state: "working", input: { draftName: "Elsewhere" } },
-      { id: "g-2", streamId: STREAM_ID, state: "completed", input: { draftName: "Done before" } },
-      { id: "g-3", streamId: STREAM_ID, state: "reviewing", input: { draftName: "Tighten auth" } },
+      { id: "g-1", streamId: "other", state: "working", input: { taskName: "Elsewhere" } },
+      { id: "g-2", streamId: STREAM_ID, state: "completed", input: { taskName: "Done before" } },
+      { id: "g-3", streamId: STREAM_ID, state: "reviewing", input: { taskName: "Tighten auth" } },
     ] as unknown as GraduationRun[];
     const chip = await openAtProposal();
     const reads = calls("read_openspec_change").length;

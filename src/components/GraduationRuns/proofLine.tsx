@@ -17,13 +17,13 @@ import { isDoneState } from "../../types/graduation";
 
 /**
  * GRU-FR-GEAT: why a saved proof of the run `runId` cannot be opened, or `null`
- * where its draft holds it.
+ * where its task holds it.
  */
 function unavailableReason(status: ProofStatus, runId: string): string | null {
   if (status.runId === runId) return null;
   if (status.runId) return "A later run replaced the proof.";
   if (status.state === "not_here") return "The proof is not yet on this machine.";
-  return "The draft of this run holds no proof.";
+  return "The task of this run holds no proof.";
 }
 
 export function ProofLine({ run, onChanged }: { run: GraduationRun; onChanged: () => void }) {
@@ -89,10 +89,10 @@ export function ProofLine({ run, onChanged }: { run: GraduationRun; onChanged: (
     );
   }
 
-  // GRU-FR-GEAT: a saved record that names no source draft renders no line.
+  // GRU-FR-GEAT: a saved record that names no source task renders no line.
   if (!proof.draftId) return null;
 
-  // GRU-FR-GEAT: Open proof, where the draft holds the stored proof of this run.
+  // GRU-FR-GEAT: Open proof, where the task holds the stored proof of this run.
   const open = async (opener: HTMLElement) => {
     setBusy(true);
     setRefusal(null);
@@ -118,7 +118,7 @@ export function ProofLine({ run, onChanged }: { run: GraduationRun; onChanged: (
     }
   };
   return (
-    <SavedProofLine draftId={proof.draftId} runId={run.id} size={proof.size} refusal={refusal}>
+    <SavedProofLine taskId={proof.draftId} runId={run.id} size={proof.size} refusal={refusal}>
       <button
         type="button"
         className="btn btn--sm btn--ghost"
@@ -133,21 +133,21 @@ export function ProofLine({ run, onChanged }: { run: GraduationRun; onChanged: (
   );
 }
 
-/** GRU-FR-GEAT: the line of a saved proof, with `action` where the draft holds it. */
+/** GRU-FR-GEAT: the line of a saved proof, with `action` where the task holds it. */
 function SavedProofLine({
-  draftId,
+  taskId,
   runId,
   size,
   refusal,
   children: action,
 }: {
-  draftId: string;
+  taskId: string;
   runId: string;
   size: number | null | undefined;
   refusal: string | null;
   children: ReactNode;
 }) {
-  const status = useProofStatus({ draftId });
+  const status = useProofStatus({ taskId });
   const reason = status ? unavailableReason(status, runId) : null;
   return (
     <div className="graduation__proof-block" data-testid="graduation-proof">

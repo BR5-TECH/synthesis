@@ -11,7 +11,7 @@ import type {
   WorktreeContext,
 } from "../types";
 import { resetPanelReveals } from "../state/panelReveal";
-import { resetDraftProposals } from "../state/draftProposals";
+import { resetTaskProposals } from "../state/taskProposals";
 import {
   requestDashboardAsk,
   resetDashboardRequestsForTest,
@@ -89,7 +89,7 @@ beforeEach(() => {
   resetPanelReveals();
   // Module-level for the same reason, and holding what the shell's teardown is
   // asserted to discard (DCR-FR-33).
-  resetDraftProposals();
+  resetTaskProposals();
   eventHandlers = [];
   failWrites = new Set();
   invokeMock.mockReset();
@@ -541,10 +541,10 @@ describe("selection follows tab (SNV-FR-64 … SNV-FR-69)", () => {
     });
   });
 
-  it("SNV-FR-66: a draft tab asks Drafts and a Diff tab asks Changes", () => {
+  it("SNV-FR-66: a task tab asks Tasks and a Diff tab asks Changes", () => {
     const { result } = renderHook(() => useShellSession());
 
-    act(() => result.current.openDraft({ id: "d1", name: "Untitled" }));
+    act(() => result.current.openTask({ id: "d1", name: "Untitled" }));
     expect(result.current.panelReveal).toMatchObject({
       panel: "drafts",
       id: "d1",
@@ -749,7 +749,7 @@ describe("selection follows tab (SNV-FR-64 … SNV-FR-69)", () => {
     const { result } = renderHook(() => useShellSession());
 
     act(() => result.current.openArtifact({ id: "a/x.md", name: "x.md" }));
-    act(() => result.current.openDraft({ id: "d1", name: "Untitled" }));
+    act(() => result.current.openTask({ id: "d1", name: "Untitled" }));
     act(() => result.current.openDiff(uncommittedDiff("src/App.tsx")));
 
     expect(result.current.panelReveal).toBeNull();

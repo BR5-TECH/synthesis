@@ -1,6 +1,6 @@
 //! The overlay of a GitHub plan (`DMS-delivery-machine-state.md`
 //! DMS-FR-WAUS, DMS-FR-QFEA, DMS-FR-VEHN): what GitHub has no field for. For
-//! each item, its references, its footprint, and its draft link; and the
+//! each item, its references, its footprint, and its task link; and the
 //! `relates` edges, the plan's references, and the milestone order.
 //!
 //! Read and written in-process only, by `GDP-github-delivery-plan.md` and
@@ -29,7 +29,7 @@ pub struct OverlayEntry {
     pub footprint: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(rename = "draftId")]
-    pub draft_id: Option<String>,
+    pub task_id: Option<String>,
 }
 
 /// DMS-FR-WAUS: one `relates` edge, by its two item ids.
@@ -68,7 +68,7 @@ fn node_id_ok(project_node_id: &str) -> bool {
 
 /// DMS-FR-QFEA: the violations of `overlay` against the field rules of
 /// `FGV-flow-graph-validation.md`: FGV-FR-RQEM for a footprint, FGV-FR-JDGO
-/// for references, FGV-FR-CTFX for draft links, and FGV-FR-11 for `relates`
+/// for references, FGV-FR-CTFX for task links, and FGV-FR-11 for `relates`
 /// edges. Pure. The violations come in the order of FGV-FR-04: the plan's
 /// references first, then the items in id order, then the edges.
 pub fn validate_overlay(overlay: &DeliveryOverlay) -> ValidationReport {
@@ -84,8 +84,8 @@ pub fn validate_overlay(overlay: &DeliveryOverlay) -> ValidationReport {
             field_rules::check_footprint(id, footprint, &mut items);
         }
     }
-    field_rules::check_draft_links(
-        overlay.items.iter().filter_map(|(id, e)| e.draft_id.as_deref().map(|d| (id.as_str(), d))),
+    field_rules::check_task_links(
+        overlay.items.iter().filter_map(|(id, e)| e.task_id.as_deref().map(|d| (id.as_str(), d))),
         &mut items,
     );
     // FGV-FR-04: within the item group, the order of the items.

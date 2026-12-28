@@ -56,7 +56,7 @@ describe("a waiting run and its assisted work", () => {
       ],
     ] as const;
     for (const [run, actions] of cases) {
-      const offered = actionsFor(run).filter((action) => action !== "open-draft");
+      const offered = actionsFor(run).filter((action) => action !== "open-task");
       expect(offered, `${run.state} ${run.assist?.stopped}`).toEqual(actions);
     }
   });

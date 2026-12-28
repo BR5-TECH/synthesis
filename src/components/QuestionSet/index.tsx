@@ -328,7 +328,7 @@ export function QuestionSetBlock<Answer>({
    * Both fields are one line until there is more than one line in them, and
    * grow to the cap the stylesheet sets before they start to scroll.
    *
-   * The kit's optional field (`.draft-review__feedback`) is drawn as a rule to
+   * The kit's optional field (`.task-review__feedback`) is drawn as a rule to
    * write on rather than as a box, and its height is the writer's to set from
    * the content. It runs when what is written changes and when a field arrives,
    * rather than on every render: each pass forces two reflows per field.
@@ -550,7 +550,7 @@ export function QuestionSetBlock<Answer>({
   const ownField = (
     <textarea
       ref={ownFieldRef}
-      className="draft-review__feedback discussion-questions__typed"
+      className="task-review__feedback discussion-questions__typed"
       data-testid="discussion-questions-own-field"
       // One line until there is more than one line in it.
       rows={1}
@@ -633,7 +633,7 @@ export function QuestionSetBlock<Answer>({
       {noteOffered && (
         <textarea
           ref={noteFieldRef}
-          className="draft-review__feedback discussion-questions__note-field"
+          className="task-review__feedback discussion-questions__note-field"
           data-testid="discussion-questions-note"
           rows={1}
           placeholder="Add a note…"

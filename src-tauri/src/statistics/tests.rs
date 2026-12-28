@@ -1,4 +1,4 @@
-//! Tests for `DSS-draft-statistics-storage.md`.
+//! Tests for `DSS-task-statistics-storage.md`.
 //!
 //! Everything here is pure over a `RootFs`: appending, folding, and deleting a
 //! log need no Tauri handle, and the one command that does — the editing
@@ -9,8 +9,8 @@ use tempfile::TempDir;
 
 use super::*;
 
-const DRAFT: &str = "draft-abc";
-const OTHER: &str = "draft-xyz";
+const TASK: &str = "task-abc";
+const OTHER: &str = "task-xyz";
 
 /// `T`, `T ± n`, as this module writes an instant.
 const T: &str = "2026-03-14T12:00:00.000Z";
@@ -36,21 +36,21 @@ impl Fixture {
         Fixture { _dir: dir, root }
     }
 
-    fn append(&self, draft_id: &str, pending: Vec<Pending>) {
-        append_events(&self.root, draft_id, &pending).expect("append");
+    fn append(&self, task_id: &str, pending: Vec<Pending>) {
+        append_events(&self.root, task_id, &pending).expect("append");
     }
 
-    fn read(&self, draft_id: &str) -> DraftStatistics {
-        read_statistics_impl(&self.root, draft_id).expect("read")
+    fn read(&self, task_id: &str) -> TaskStatistics {
+        read_statistics_impl(&self.root, task_id).expect("read")
     }
 
-    fn log_text(&self, draft_id: &str) -> String {
-        self.root.read_text(log_path(&self.root, draft_id).expect("path")).expect("log")
+    fn log_text(&self, task_id: &str) -> String {
+        self.root.read_text(log_path(&self.root, task_id).expect("path")).expect("log")
     }
 
-    /// Put a raw line into a draft's log, for the damaged-line cases.
-    fn append_raw(&self, draft_id: &str, line: &str) {
-        let path = log_path(&self.root, draft_id).expect("path");
+    /// Put a raw line into a task's log, for the damaged-line cases.
+    fn append_raw(&self, task_id: &str, line: &str) {
+        let path = log_path(&self.root, task_id).expect("path");
         self.root.append_lines(&path, &[line.to_string()]).expect("raw append");
     }
 }
@@ -116,7 +116,7 @@ fn usage(
 }
 
 fn history(entry_id: &str, seq: u32, kind: HistorySourceKind) -> Pending {
-    Pending::now(EventBody::DraftHistoryEntry {
+    Pending::now(EventBody::TaskHistoryEntry {
         entry_id: entry_id.to_string(),
         seq,
         source_kind: kind,
@@ -128,17 +128,17 @@ fn decision(proposal_id: &str, decision: Decision) -> Pending {
 }
 
 // ---------------------------------------------------------------------------
-// DSS-FR-VCTQ, DSS-FR-JRSY, DSS-FR-YOVS, DSS-FR-NCLP — a draft that has recorded nothing
+// DSS-FR-VCTQ, DSS-FR-JRSY, DSS-FR-YOVS, DSS-FR-NCLP — a task that has recorded nothing
 // ---------------------------------------------------------------------------
 
 #[test]
-fn ts_kzwb_a_draft_with_no_log_answers_unavailable_and_creates_nothing() {
+fn ts_kzwb_a_task_with_no_log_answers_unavailable_and_creates_nothing() {
     let f = Fixture::new();
-    let stats = f.read(DRAFT);
+    let stats = f.read(TASK);
     assert_eq!(stats.boundary_at, None);
     assert_eq!(stats.totals.editing_time_ms, Measure::unavailable());
     assert_eq!(stats.totals.ai_interactions, Measure::unavailable());
-    assert_eq!(stats.totals.draft_edits, Measure::unavailable());
+    assert_eq!(stats.totals.task_edits, Measure::unavailable());
     assert_eq!(stats.totals.accepted_proposals, Measure::unavailable());
     assert_eq!(stats.totals.rejected_proposals, Measure::unavailable());
     assert_eq!(stats.totals.conversation_tokens, TokenPair::unavailable());
@@ -157,9 +157,9 @@ fn ts_kzwb_a_draft_with_no_log_answers_unavailable_and_creates_nothing() {
 #[test]
 fn ts_plgt_the_first_event_creates_the_boundary_and_writes_no_git_artifact() {
     let f = Fixture::new();
-    f.append(DRAFT, vec![history("entry-1", 1, HistorySourceKind::Original)]);
+    f.append(TASK, vec![history("entry-1", 1, HistorySourceKind::Original)]);
 
-    let text = f.log_text(DRAFT);
+    let text = f.log_text(TASK);
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines.len(), 2, "the boundary and the event");
     // DSS-FR-VCTQ: the boundary is written before the event it stands for, in
@@ -167,17 +167,17 @@ fn ts_plgt_the_first_event_creates_the_boundary_and_writes_no_git_artifact() {
     assert!(lines[0].contains("telemetry_activated"));
     assert!(lines[1].contains("draft_history_entry"));
 
-    let stats = f.read(DRAFT);
+    let stats = f.read(TASK);
     let boundary = stats.boundary_at.clone().expect("a boundary");
     // The boundary is that first event's own capture instant, and that event is
     // therefore post-boundary activity that counts.
-    assert_eq!(stats.totals.draft_edits, Measure::of(1, Availability::Available));
+    assert_eq!(stats.totals.task_edits, Measure::of(1, Availability::Available));
     assert!(time::parse_instant_ms(&boundary).is_some());
 
     // DSS-FR-MVTK / DSS-FR-KQVN: the log stands in the store's own folder, and
     // no Git artifact is written beside it — the store is outside every
     // worktree, so there is nothing for Git to carry.
-    assert!(statistics_dir(f.root.path()).join(format!("{DRAFT}.jsonl")).is_file());
+    assert!(statistics_dir(f.root.path()).join(format!("{TASK}.jsonl")).is_file());
     for entry in std::fs::read_dir(statistics_dir(f.root.path())).expect("read the folder") {
         let name = entry.expect("entry").file_name().to_string_lossy().into_owned();
         assert!(!name.starts_with(".git"), "{name} is a Git artifact");
@@ -190,8 +190,8 @@ fn ts_plgt_the_first_event_creates_the_boundary_and_writes_no_git_artifact() {
 #[test]
 fn ts_plgt_no_append_ever_writes_a_gitattributes() {
     let f = Fixture::new();
-    f.append(DRAFT, vec![decision("p1", Decision::Accepted)]);
-    f.append(DRAFT, vec![decision("p2", Decision::Rejected)]);
+    f.append(TASK, vec![decision("p1", Decision::Accepted)]);
+    f.append(TASK, vec![decision("p2", Decision::Rejected)]);
 
     assert!(!statistics_dir(f.root.path()).join(".gitattributes").exists());
 }
@@ -205,28 +205,28 @@ fn ts_hmdr_racing_boundaries_converge_on_the_earlier() {
     let f = Fixture::new();
     // Two first-event attempts, each having written its own boundary.
     f.append_raw(
-        DRAFT,
+        TASK,
         &format!(
-            r#"{{"v":1,"eventId":"b-late","draftId":"{DRAFT}","at":"{}","type":"telemetry_activated"}}"#,
+            r#"{{"v":1,"eventId":"b-late","taskId":"{TASK}","at":"{}","type":"telemetry_activated"}}"#,
             at(minutes(10))
         ),
     );
     f.append_raw(
-        DRAFT,
+        TASK,
         &format!(
-            r#"{{"v":1,"eventId":"b-early","draftId":"{DRAFT}","at":"{}","type":"telemetry_activated"}}"#,
+            r#"{{"v":1,"eventId":"b-early","taskId":"{TASK}","at":"{}","type":"telemetry_activated"}}"#,
             at(0)
         ),
     );
     f.append_raw(
-        DRAFT,
+        TASK,
         &format!(
-            r#"{{"v":1,"eventId":"e1","draftId":"{DRAFT}","at":"{}","type":"proposal_decision","proposalId":"p1","decision":"accepted"}}"#,
+            r#"{{"v":1,"eventId":"e1","taskId":"{TASK}","at":"{}","type":"proposal_decision","proposalId":"p1","decision":"accepted"}}"#,
             at(minutes(1))
         ),
     );
 
-    let stats = f.read(DRAFT);
+    let stats = f.read(TASK);
     assert_eq!(stats.boundary_at.as_deref(), Some(at(0).as_str()));
     // A decision between the two boundaries counts, the earlier being the one.
     assert_eq!(stats.totals.accepted_proposals, Measure::of(1, Availability::Available));
@@ -240,8 +240,8 @@ fn ts_hmdr_racing_boundaries_converge_on_the_earlier() {
 fn ts_ujcf_an_interval_straddling_the_boundary_contributes_its_captured_part() {
     let f = Fixture::new();
     // The boundary is created by the first append, at `T`.
-    f.append(DRAFT, vec![decision("p1", Decision::Rejected)]);
-    let boundary = f.read(DRAFT).boundary_at.expect("boundary");
+    f.append(TASK, vec![decision("p1", Decision::Rejected)]);
+    let boundary = f.read(TASK).boundary_at.expect("boundary");
 
     // Every interval is expressed relative to that boundary rather than to `T`,
     // so the test does not depend on the clock the append ran under.
@@ -249,7 +249,7 @@ fn ts_ujcf_an_interval_straddling_the_boundary_contributes_its_captured_part() {
     let stamp = |offset: i64| crate::notes::format_rfc3339_millis_utc(base + offset);
 
     f.append(
-        DRAFT,
+        TASK,
         vec![
             Pending::now(EventBody::EditingInterval {
                 interval_id: "i1".into(),
@@ -282,7 +282,7 @@ fn ts_ujcf_an_interval_straddling_the_boundary_contributes_its_captured_part() {
         ],
     );
 
-    let stats = f.read(DRAFT);
+    let stats = f.read(TASK);
     assert_eq!(
         stats.totals.editing_time_ms,
         Measure::of(minutes(5) as u64, Availability::Available)
@@ -308,34 +308,34 @@ fn ts_ujcf_an_interval_straddling_the_boundary_contributes_its_captured_part() {
 #[test]
 fn ts_qeip_a_damaged_line_is_skipped_counted_and_left_in_place() {
     let f = Fixture::new();
-    f.append(DRAFT, vec![history("entry-1", 1, HistorySourceKind::Original)]);
-    let before = f.log_text(DRAFT);
+    f.append(TASK, vec![history("entry-1", 1, HistorySourceKind::Original)]);
+    let before = f.log_text(TASK);
 
-    f.append_raw(DRAFT, "not json at all");
+    f.append_raw(TASK, "not json at all");
     f.append_raw(
-        DRAFT,
-        &format!(r#"{{"v":1,"eventId":"x1","draftId":"{DRAFT}","at":"{T}","type":"invented"}}"#),
+        TASK,
+        &format!(r#"{{"v":1,"eventId":"x1","taskId":"{TASK}","at":"{T}","type":"invented"}}"#),
     );
     f.append_raw(
-        DRAFT,
-        &format!(r#"{{"v":2,"eventId":"x2","draftId":"{DRAFT}","at":"{T}","type":"proposal_decision","proposalId":"p","decision":"accepted"}}"#),
+        TASK,
+        &format!(r#"{{"v":2,"eventId":"x2","taskId":"{TASK}","at":"{T}","type":"proposal_decision","proposalId":"p","decision":"accepted"}}"#),
     );
     f.append_raw(
-        DRAFT,
-        &format!(r#"{{"v":1,"eventId":"x3","draftId":"{DRAFT}","at":"{T}","type":"draft_history_entry","seq":2}}"#),
+        TASK,
+        &format!(r#"{{"v":1,"eventId":"x3","taskId":"{TASK}","at":"{T}","type":"draft_history_entry","seq":2}}"#),
     );
 
-    let stats = f.read(DRAFT);
+    let stats = f.read(TASK);
     assert_eq!(stats.unreadable_lines, 4);
     // The valid events still fold to their totals.
-    assert_eq!(stats.totals.draft_edits.value, Some(1));
+    assert_eq!(stats.totals.task_edits.value, Some(1));
     // DSS-FR-NCLP: a family the fold saw a valid event of, beside a line it
     // could not read, is `incomplete` rather than `unavailable` or zero.
-    assert_eq!(stats.totals.draft_edits.availability, Availability::Incomplete);
+    assert_eq!(stats.totals.task_edits.availability, Availability::Incomplete);
     // A family with no valid event at all stays unavailable.
     assert_eq!(stats.totals.editing_time_ms, Measure::unavailable());
     // DSS-FR-WRPD: no line is ever rewritten or removed.
-    let after = f.log_text(DRAFT);
+    let after = f.log_text(TASK);
     assert!(after.starts_with(&before));
     assert!(after.contains("not json at all"));
 }
@@ -348,7 +348,7 @@ fn ts_qeip_damage_reaches_the_family_the_unreadable_line_belongs_to_and_no_other
     // proposals were recorded.
     let f = Fixture::new();
     f.append(
-        DRAFT,
+        TASK,
         vec![
             history("h1", 1, HistorySourceKind::Original),
             decision("p1", Decision::Accepted),
@@ -358,14 +358,14 @@ fn ts_qeip_damage_reaches_the_family_the_unreadable_line_belongs_to_and_no_other
     );
     // Readable as a family, unreadable as an event: no `entryId`.
     f.append_raw(
-        DRAFT,
-        &format!(r#"{{"v":1,"eventId":"x1","draftId":"{DRAFT}","at":"{T}","type":"draft_history_entry","seq":9}}"#),
+        TASK,
+        &format!(r#"{{"v":1,"eventId":"x1","taskId":"{TASK}","at":"{T}","type":"draft_history_entry","seq":9}}"#),
     );
 
-    let stats = f.read(DRAFT);
+    let stats = f.read(TASK);
     assert_eq!(stats.unreadable_lines, 1);
     assert_eq!(
-        stats.totals.draft_edits.availability,
+        stats.totals.task_edits.availability,
         Availability::Incomplete,
         "the family the damaged line belongs to",
     );
@@ -389,18 +389,18 @@ fn ts_qeip_damage_naming_one_bucket_leaves_the_other_five_alone() {
     // even when the rest of it cannot be read, so the damage is that bucket's.
     let f = Fixture::new();
     f.append(
-        DRAFT,
+        TASK,
         vec![
             operation("o1", Bucket::Authoring, 0, minutes(2)),
             operation("o2", Bucket::Reviews, 0, minutes(3)),
         ],
     );
     f.append_raw(
-        DRAFT,
-        &format!(r#"{{"v":1,"eventId":"x1","draftId":"{DRAFT}","at":"{T}","type":"agent_operation","bucket":"reviews"}}"#),
+        TASK,
+        &format!(r#"{{"v":1,"eventId":"x1","taskId":"{TASK}","at":"{T}","type":"agent_operation","bucket":"reviews"}}"#),
     );
 
-    let times = f.read(DRAFT).totals.agent_time_ms;
+    let times = f.read(TASK).totals.agent_time_ms;
     assert_eq!(times.reviews.availability, Availability::Incomplete);
     assert_eq!(times.authoring.availability, Availability::Available);
     assert_eq!(times.authoring.value, Some(minutes(2) as u64));
@@ -413,14 +413,14 @@ fn ts_qeip_a_line_naming_no_family_reaches_every_one_of_them() {
     // complete over it.
     let f = Fixture::new();
     f.append(
-        DRAFT,
+        TASK,
         vec![history("h1", 1, HistorySourceKind::Original), decision("p1", Decision::Accepted)],
     );
-    f.append_raw(DRAFT, "not json at all");
+    f.append_raw(TASK, "not json at all");
 
-    let stats = f.read(DRAFT);
+    let stats = f.read(TASK);
     assert_eq!(stats.unreadable_lines, 1);
-    assert_eq!(stats.totals.draft_edits.availability, Availability::Incomplete);
+    assert_eq!(stats.totals.task_edits.availability, Availability::Incomplete);
     assert_eq!(stats.totals.accepted_proposals.availability, Availability::Incomplete,);
     // And a family with no valid event of its own is still unavailable rather
     // than incomplete: there is nothing for the damage to be partial about.
@@ -450,17 +450,17 @@ fn ts_ysol_every_subject_identity_contributes_at_most_once() {
         history("h1", 1, HistorySourceKind::Original),
         decision("p1", Decision::Accepted),
     ];
-    f.append(DRAFT, events.clone());
-    let once = f.read(DRAFT);
+    f.append(TASK, events.clone());
+    let once = f.read(TASK);
 
     // A union merge, a replay, and a concurrent append recovery each duplicating
     // the same lines.
-    f.append(DRAFT, events.clone());
-    f.append(DRAFT, events);
-    let thrice = f.read(DRAFT);
+    f.append(TASK, events.clone());
+    f.append(TASK, events);
+    let thrice = f.read(TASK);
 
     assert_eq!(thrice.totals, once.totals);
-    assert_eq!(thrice.totals.draft_edits.value, Some(1));
+    assert_eq!(thrice.totals.task_edits.value, Some(1));
     assert_eq!(thrice.totals.accepted_proposals.value, Some(1));
     assert_eq!(thrice.totals.agent_tokens.reviews.input.value, Some(100));
 }
@@ -473,7 +473,7 @@ fn ts_ysol_every_subject_identity_contributes_at_most_once() {
 fn ts_tbrk_editing_time_is_the_sum_of_the_settled_intervals() {
     let f = Fixture::new();
     f.append(
-        DRAFT,
+        TASK,
         vec![
             interval("i1", 0, minutes(5)),
             interval("i2", minutes(10), minutes(20)),
@@ -481,7 +481,7 @@ fn ts_tbrk_editing_time_is_the_sum_of_the_settled_intervals() {
         ],
     );
     assert_eq!(
-        f.read(DRAFT).totals.editing_time_ms,
+        f.read(TASK).totals.editing_time_ms,
         Measure::of(minutes(18) as u64, Availability::Available)
     );
 }
@@ -502,8 +502,8 @@ fn ts_tbrk_an_inverted_interval_is_refused_and_appends_nothing() {
 #[test]
 fn ts_gxnu_a_turn_that_reached_no_model_contributes_nothing_but_is_available() {
     let f = Fixture::new();
-    f.append(DRAFT, vec![turn("t1", false, 0, minutes(4))]);
-    let stats = f.read(DRAFT);
+    f.append(TASK, vec![turn("t1", false, 0, minutes(4))]);
+    let stats = f.read(TASK);
     assert_eq!(stats.totals.ai_interactions, Measure::of(0, Availability::Available));
     // DSS-FR-IYRG: none of those four minutes reaches Refinement time, and the
     // figure is `available` at zero rather than `unavailable` — a turn was
@@ -515,7 +515,7 @@ fn ts_gxnu_a_turn_that_reached_no_model_contributes_nothing_but_is_available() {
 fn ts_dwma_one_turn_is_one_interaction_however_many_records_it_reported() {
     let f = Fixture::new();
     f.append(
-        DRAFT,
+        TASK,
         vec![
             turn("t1", true, 0, minutes(6)),
             usage(
@@ -549,7 +549,7 @@ fn ts_dwma_one_turn_is_one_interaction_however_many_records_it_reported() {
             ),
         ],
     );
-    let stats = f.read(DRAFT);
+    let stats = f.read(TASK);
     assert_eq!(stats.totals.ai_interactions.value, Some(1));
     assert_eq!(stats.totals.agent_time_ms.refinement.value, Some(minutes(6) as u64));
     assert_eq!(stats.totals.conversation_tokens.input.value, Some(60));
@@ -559,29 +559,29 @@ fn ts_dwma_one_turn_is_one_interaction_however_many_records_it_reported() {
 }
 
 // ---------------------------------------------------------------------------
-// DSS-FR-HGNT — draft edits
+// DSS-FR-HGNT — task edits
 // ---------------------------------------------------------------------------
 
 #[test]
 fn ts_nfqt_the_first_acceptance_contributes_two_and_each_later_one_contributes_one() {
     let f = Fixture::new();
     f.append(
-        DRAFT,
+        TASK,
         vec![
             history("h-original", 1, HistorySourceKind::Original),
             history("h-1", 2, HistorySourceKind::ProposalAccepted),
         ],
     );
-    assert_eq!(f.read(DRAFT).totals.draft_edits.value, Some(2));
+    assert_eq!(f.read(TASK).totals.task_edits.value, Some(2));
 
-    f.append(DRAFT, vec![history("h-2", 3, HistorySourceKind::ProposalAccepted)]);
-    assert_eq!(f.read(DRAFT).totals.draft_edits.value, Some(3));
+    f.append(TASK, vec![history("h-2", 3, HistorySourceKind::ProposalAccepted)]);
+    assert_eq!(f.read(TASK).totals.task_edits.value, Some(3));
 
     // An acceptance that changes no prompt byte settles no entry, so it appends
-    // no history event and Draft edits does not move.
-    f.append(DRAFT, vec![decision("p-nochange", Decision::Accepted)]);
-    let stats = f.read(DRAFT);
-    assert_eq!(stats.totals.draft_edits.value, Some(3));
+    // no history event and Task edits does not move.
+    f.append(TASK, vec![decision("p-nochange", Decision::Accepted)]);
+    let stats = f.read(TASK);
+    assert_eq!(stats.totals.task_edits.value, Some(3));
     assert_eq!(stats.totals.accepted_proposals.value, Some(1));
 }
 
@@ -593,7 +593,7 @@ fn ts_nfqt_the_first_acceptance_contributes_two_and_each_later_one_contributes_o
 fn ts_egym_accepted_and_rejected_count_once_each_and_a_pending_one_counts_nowhere() {
     let f = Fixture::new();
     f.append(
-        DRAFT,
+        TASK,
         vec![
             decision("p-yes", Decision::Accepted),
             decision("p-no", Decision::Rejected),
@@ -601,7 +601,7 @@ fn ts_egym_accepted_and_rejected_count_once_each_and_a_pending_one_counts_nowher
             decision("p-yes", Decision::Accepted),
         ],
     );
-    let stats = f.read(DRAFT);
+    let stats = f.read(TASK);
     assert_eq!(stats.totals.accepted_proposals.value, Some(1));
     assert_eq!(stats.totals.rejected_proposals.value, Some(1));
 }
@@ -610,28 +610,28 @@ fn ts_egym_accepted_and_rejected_count_once_each_and_a_pending_one_counts_nowher
 fn ts_ruap_a_pre_boundary_decision_contributes_nothing_and_marks_nothing_incomplete() {
     let f = Fixture::new();
     f.append_raw(
-        DRAFT,
+        TASK,
         &format!(
-            r#"{{"v":1,"eventId":"b","draftId":"{DRAFT}","at":"{}","type":"telemetry_activated"}}"#,
+            r#"{{"v":1,"eventId":"b","taskId":"{TASK}","at":"{}","type":"telemetry_activated"}}"#,
             at(0)
         ),
     );
     f.append_raw(
-        DRAFT,
+        TASK,
         &format!(
-            r#"{{"v":1,"eventId":"old","draftId":"{DRAFT}","at":"{}","type":"proposal_decision","proposalId":"p-old","decision":"accepted"}}"#,
+            r#"{{"v":1,"eventId":"old","taskId":"{TASK}","at":"{}","type":"proposal_decision","proposalId":"p-old","decision":"accepted"}}"#,
             at(-minutes(5))
         ),
     );
     f.append_raw(
-        DRAFT,
+        TASK,
         &format!(
-            r#"{{"v":1,"eventId":"new","draftId":"{DRAFT}","at":"{}","type":"proposal_decision","proposalId":"p-new","decision":"accepted"}}"#,
+            r#"{{"v":1,"eventId":"new","taskId":"{TASK}","at":"{}","type":"proposal_decision","proposalId":"p-new","decision":"accepted"}}"#,
             at(minutes(5))
         ),
     );
 
-    let stats = f.read(DRAFT);
+    let stats = f.read(TASK);
     assert_eq!(stats.totals.accepted_proposals, Measure::of(1, Availability::Available));
     assert_eq!(stats.unreadable_lines, 0);
 }
@@ -663,7 +663,7 @@ fn ts_sqob_components_are_combined_and_a_reported_total_is_never_added_to_them()
 fn ts_bthx_per_call_records_win_over_a_turn_aggregate_and_are_never_combined() {
     let f = Fixture::new();
     f.append(
-        DRAFT,
+        TASK,
         vec![
             turn("t1", true, 0, minutes(1)),
             usage(
@@ -695,7 +695,7 @@ fn ts_bthx_per_call_records_win_over_a_turn_aggregate_and_are_never_combined() {
             ),
         ],
     );
-    let stats = f.read(DRAFT);
+    let stats = f.read(TASK);
     assert_eq!(stats.totals.conversation_tokens.input.value, Some(30));
     assert_eq!(stats.totals.conversation_tokens.output.value, Some(3));
 }
@@ -704,7 +704,7 @@ fn ts_bthx_per_call_records_win_over_a_turn_aggregate_and_are_never_combined() {
 fn ts_bthx_an_aggregate_alone_is_used_once_and_a_missing_direction_is_incomplete() {
     let f = Fixture::new();
     f.append(
-        DRAFT,
+        TASK,
         vec![
             turn("t1", true, 0, minutes(1)),
             usage(
@@ -718,7 +718,7 @@ fn ts_bthx_an_aggregate_alone_is_used_once_and_a_missing_direction_is_incomplete
             ),
         ],
     );
-    let stats = f.read(DRAFT);
+    let stats = f.read(TASK);
     assert_eq!(stats.totals.conversation_tokens.input, Measure::of(500, Availability::Available));
     // DSS-FR-DZQF: an unreported direction is never filled with a zero.
     assert_eq!(stats.totals.conversation_tokens.output, Measure::unavailable());
@@ -728,7 +728,7 @@ fn ts_bthx_an_aggregate_alone_is_used_once_and_a_missing_direction_is_incomplete
 fn ts_mjew_a_direction_some_records_report_and_some_do_not_is_incomplete() {
     let f = Fixture::new();
     f.append(
-        DRAFT,
+        TASK,
         vec![
             turn("t1", true, 0, minutes(1)),
             usage(
@@ -751,7 +751,7 @@ fn ts_mjew_a_direction_some_records_report_and_some_do_not_is_incomplete() {
             ),
         ],
     );
-    let stats = f.read(DRAFT);
+    let stats = f.read(TASK);
     assert_eq!(stats.totals.conversation_tokens.input, Measure::of(30, Availability::Available));
     assert_eq!(stats.totals.conversation_tokens.output, Measure::of(4, Availability::Incomplete));
 }
@@ -787,9 +787,9 @@ fn ts_tarq_the_token_total_takes_its_availability_from_the_six_buckets() {
             output,
         ));
     }
-    f.append(DRAFT, events);
+    f.append(TASK, events);
 
-    let tokens = f.read(DRAFT).totals.agent_tokens;
+    let tokens = f.read(TASK).totals.agent_tokens;
     // Reconciliation reported nothing at all and stays unavailable, contributing
     // nothing to either direction.
     assert_eq!(tokens.reconciliation, TokenPair::unavailable());
@@ -806,7 +806,7 @@ fn ts_tarq_the_token_total_takes_its_availability_from_the_six_buckets() {
 fn ts_xafr_the_total_is_the_sum_of_the_six_and_an_absent_bucket_is_not_a_zero() {
     let f = Fixture::new();
     f.append(
-        DRAFT,
+        TASK,
         vec![
             turn("t1", true, 0, minutes(1)),
             operation("o1", Bucket::Authoring, 0, minutes(2)),
@@ -816,7 +816,7 @@ fn ts_xafr_the_total_is_the_sum_of_the_six_and_an_absent_bucket_is_not_a_zero() 
             operation("o5", Bucket::Reconciliation, 0, minutes(6)),
         ],
     );
-    let times = f.read(DRAFT).totals.agent_time_ms;
+    let times = f.read(TASK).totals.agent_time_ms;
     assert_eq!(times.total, Measure::of(minutes(21) as u64, Availability::Available));
 
     // With one bucket absent the total is the partial sum, marked incomplete,
@@ -832,8 +832,8 @@ fn ts_xafr_the_total_is_the_sum_of_the_six_and_an_absent_bucket_is_not_a_zero() 
 
     // With nothing recorded at all every bucket and the total are unavailable.
     let h = Fixture::new();
-    h.append(DRAFT, vec![decision("p", Decision::Rejected)]);
-    let none = h.read(DRAFT).totals.agent_time_ms;
+    h.append(TASK, vec![decision("p", Decision::Rejected)]);
+    let none = h.read(TASK).totals.agent_time_ms;
     assert_eq!(none.refinement, Measure::unavailable());
     assert_eq!(none.total, Measure::unavailable());
 }
@@ -843,10 +843,10 @@ fn ts_xafr_the_total_is_the_sum_of_the_six_and_an_absent_bucket_is_not_a_zero() 
 // ---------------------------------------------------------------------------
 
 #[test]
-fn ts_holv_the_log_is_named_for_the_stable_draft_id_under_the_committed_folder() {
+fn ts_holv_the_log_is_named_for_the_stable_task_id_under_the_committed_folder() {
     let f = Fixture::new();
-    f.append(DRAFT, vec![decision("p1", Decision::Accepted)]);
-    let expected = f.root.path().join(STATISTICS_REL).join(format!("{DRAFT}.jsonl"));
+    f.append(TASK, vec![decision("p1", Decision::Accepted)]);
+    let expected = f.root.path().join(STATISTICS_REL).join(format!("{TASK}.jsonl"));
     assert!(expected.exists());
     assert!(!f.root.path().join(".synthesis/drafts").exists());
 }
@@ -854,16 +854,16 @@ fn ts_holv_the_log_is_named_for_the_stable_draft_id_under_the_committed_folder()
 #[test]
 fn ts_ungk_deletion_is_scoped_idempotent_and_leaves_every_other_log_alone() {
     let f = Fixture::new();
-    f.append(DRAFT, vec![decision("p1", Decision::Accepted)]);
+    f.append(TASK, vec![decision("p1", Decision::Accepted)]);
     f.append(OTHER, vec![decision("p2", Decision::Rejected)]);
     let other_before = f.log_text(OTHER);
 
-    delete_draft_statistics(&f.root, DRAFT).expect("delete");
-    assert!(!f.root.path().join(STATISTICS_REL).join(format!("{DRAFT}.jsonl")).exists());
+    delete_task_statistics(&f.root, TASK).expect("delete");
+    assert!(!f.root.path().join(STATISTICS_REL).join(format!("{TASK}.jsonl")).exists());
     assert_eq!(f.log_text(OTHER), other_before);
 
     // A second call is an already completed deletion rather than an error.
-    delete_draft_statistics(&f.root, DRAFT).expect("second delete");
+    delete_task_statistics(&f.root, TASK).expect("second delete");
 }
 
 // ---------------------------------------------------------------------------
@@ -874,7 +874,7 @@ fn ts_ungk_deletion_is_scoped_idempotent_and_leaves_every_other_log_alone() {
 fn ts_fyta_no_line_carries_content_and_a_replay_folds_to_the_same_totals() {
     let f = Fixture::new();
     f.append(
-        DRAFT,
+        TASK,
         vec![
             interval("i1", 0, minutes(5)),
             turn("t1", true, 0, minutes(2)),
@@ -892,7 +892,7 @@ fn ts_fyta_no_line_carries_content_and_a_replay_folds_to_the_same_totals() {
             decision("p1", Decision::Accepted),
         ],
     );
-    let text = f.log_text(DRAFT);
+    let text = f.log_text(TASK);
     // DSS-FR-XRDM: an event carries instants, identities, counts, a bucket, a
     // decision, and reported token numbers, and nothing else. The vocabulary is
     // closed, so the check is that no key outside it ever appears.
@@ -914,8 +914,8 @@ fn ts_fyta_no_line_carries_content_and_a_replay_folds_to_the_same_totals() {
     }
 
     // A relaunch replays the same file and folds to the same totals.
-    let before = f.read(DRAFT);
-    let after = fold::fold_log(DRAFT, &text);
+    let before = f.read(TASK);
+    let after = fold::fold_log(TASK, &text);
     assert_eq!(before, after);
 }
 
@@ -924,13 +924,13 @@ fn ts_fyta_no_line_carries_content_and_a_replay_folds_to_the_same_totals() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn ts_jbwd_a_crafted_draft_id_is_refused_having_written_and_read_nothing() {
+fn ts_jbwd_a_crafted_task_id_is_refused_having_written_and_read_nothing() {
     let f = Fixture::new();
     for crafted in ["../escape", "a/b", ".."] {
         assert!(log_path(&f.root, crafted).is_err());
         assert!(append_events(&f.root, crafted, &[decision("p", Decision::Accepted)]).is_err());
         assert!(read_statistics_impl(&f.root, crafted).is_err());
-        assert!(delete_draft_statistics(&f.root, crafted).is_err());
+        assert!(delete_task_statistics(&f.root, crafted).is_err());
     }
     assert!(!statistics_dir(f.root.path()).exists());
 }

@@ -140,7 +140,7 @@ fn a_transient_probe_runs_once_more() {
     assert_eq!(blocked.blocker.as_ref().unwrap().detail.as_deref(), Some("failed"));
 }
 
-// OFP-FR-BZDP: a draft run is no OpenSpec run and runs no probe.
+// OFP-FR-BZDP: a task run is no OpenSpec run and runs no probe.
 #[test]
 fn only_an_openspec_run_runs_the_probe() {
     let fx = Fixture::new();

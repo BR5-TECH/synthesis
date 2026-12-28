@@ -1,8 +1,8 @@
 /**
- * A failed read of the discussions of a draft, as the discussion column of
+ * A failed read of the discussions of a task, as the discussion column of
  * the New Artifact tab shows it (`CMT-comments.md` CMT-FR-ESNG): the line
  * "Discussions could not be loaded." with Retry, never the statement of a
- * draft nobody spoke about, and the opening composer stays.
+ * task nobody spoke about, and the opening composer stays.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -57,7 +57,7 @@ const failureLine = () =>
   screen.queryAllByRole("alert").find((el) => el.textContent?.includes("Discussions could not be loaded.")) ??
   null;
 
-describe("the draft discussion column when the discussions cannot be read (CMT-FR-ESNG)", () => {
+describe("the task discussion column when the discussions cannot be read (CMT-FR-ESNG)", () => {
   it("CMT-FR-ESNG: the column says the discussions could not be loaded, never that nothing was said, and the composer stays", async () => {
     renderWorkspace();
 

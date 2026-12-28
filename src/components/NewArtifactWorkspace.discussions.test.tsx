@@ -43,13 +43,13 @@ import {
 } from "../test/newArtifactFixtures";
 import type { AgentTurn, ConversationOrigin, Participant } from "../types";
 import { hunkCandidateBuffers } from "../state/candidateBuffers";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { restoreDiscussionColumns } from "../state/discussionColumn";
 import { resetLayoutPreferencesCache } from "../state/layoutPreferences";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
 import {
-  draftDiscussionOrigin,
+  taskDiscussionOrigin,
 } from "../test/origins";
 
 const { stub, stubDiscussions } = makeStubs(invokeMock);
@@ -82,11 +82,11 @@ beforeEach(() => {
   // DCR-FR-25: a candidate buffer outlives every surface by design, so it
   // carries from one test into the next unless a suite drops it.
   hunkCandidateBuffers.clear();
-  // The per-draft view state is a module singleton keyed by draft id, and every
-  // test in this file renders the same draft. A test that hid the discussion
+  // The per-task view state is a module singleton keyed by task id, and every
+  // test in this file renders the same task. A test that hid the discussion
   // column and failed before showing it again would otherwise leave every later
   // test looking at a column that is not there.
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   resetLayoutPreferencesCache();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
@@ -98,7 +98,7 @@ afterEach(cleanup);
 // ---------------------------------------------------------------------------
 // Discussions (NAW-FR-31, NAW-FR-32, ACT-FR-16, ACT-FR-19, CVP-FR-64, CMT-FR-53 … NAW-FR-33, CMT-FR-24, CMT-FR-26, CMT-FR-51, CMT-FR-52, CMT-FR-54, CMT-FR-55 … CTA-FR-TTMS, CTA-FR-DGOC)
 //
-// A discussion is a comment thread about the draft as a WHOLE — no anchor, no
+// A discussion is a comment thread about the task as a WHOLE — no anchor, no
 // file (CMS-FR-53). This tab begins one (NAW-FR-32); the comment margin renders
 // and continues it (CMT-FR-53 … CTA-FR-QNBS).
 // ---------------------------------------------------------------------------
@@ -136,12 +136,12 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     await waitFor(() => expect(callsTo("open_discussion")).toHaveLength(1));
     const [opened] = callsTo("open_discussion") as [
       {
-        target: { kind: string; draftId?: string };
+        target: { kind: string; taskId?: string };
         body: string;
         attachments: { filename?: string }[];
       },
     ];
-    // CMS-FR-57: the target names what the discussion is about — this draft,
+    // CMS-FR-57: the target names what the discussion is about — this task,
     // taken entire, which is what gives the turn its `draft_discussion` origin.
     expect(opened.target).toEqual({ kind: "draft", draftId: "d1" });
     expect(opened.body).toBe("@arch where should graduation live?");
@@ -153,7 +153,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     await waitFor(() => expect(callsTo("dispatch_agent_turn")).toHaveLength(1));
     expect(callsTo("dispatch_agent_turn")[0]).toEqual({
       nickname: "arch",
-      origin: draftDiscussionOrigin("disc-1", "d1"),
+      origin: taskDiscussionOrigin("disc-1", "d1"),
       triggerCommentId: "c-1",
     });
 
@@ -162,11 +162,11 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     // and no presentation instance is registered — there is nothing to attach,
     // detach, minimize or maximize, because the conversation is already where
     // it is read (CVP-FR-DKPW).
-    const column = await screen.findByTestId("draft-discussion-column");
+    const column = await screen.findByTestId("task-discussion-column");
     await waitFor(() =>
       expect(within(column).getByTestId("comment-thread-disc-1")).toBeInTheDocument(),
     );
-    expect(screen.queryByTestId("draft-open-discussion")).toBeNull();
+    expect(screen.queryByTestId("task-open-discussion")).toBeNull();
     // DDS-FR-KTVW: no floating chat window anywhere in the tab.
     expect(document.querySelector(".action-control__panel")).toBeNull();
   });
@@ -197,7 +197,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
       expect(callsTo("open_discussion")).toHaveLength(2),
     );
     expect(callsTo("add_comment")).toHaveLength(0);
-    const column = screen.getByTestId("draft-discussion-column");
+    const column = screen.getByTestId("task-discussion-column");
     const tabs = within(column).getAllByRole("tab");
     expect(tabs).toHaveLength(2);
     // DDS-FR-NWRL: neither is a presentation instance.
@@ -254,7 +254,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
 
     await waitFor(() => expect(callsTo("add_comment")).toHaveLength(1));
     expect(callsTo("add_comment")[0]).toMatchObject({
-      draftId: "d1",
+      taskId: "d1",
       discussionId: "disc-1",
       body: "a follow-up",
     });
@@ -288,7 +288,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
       screen.getByText(/Choose which GitHub token this project uses/i),
     ).toBeInTheDocument();
     expect(
-      within(screen.getByTestId("draft-open-discussion")).getByRole("button", {
+      within(screen.getByTestId("task-open-discussion")).getByRole("button", {
         name: "Post",
       }),
     ).toBeDisabled();
@@ -320,26 +320,26 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     ).toHaveValue("look at this");
     expect(screen.getByText("shot.png")).toBeInTheDocument();
     // Nothing was opened, so the column is still offering the opening composer.
-    expect(screen.getByTestId("draft-open-discussion")).toBeInTheDocument();
+    expect(screen.getByTestId("task-open-discussion")).toBeInTheDocument();
     expect(screen.queryByTestId("comment-thread-disc-1")).toBeNull();
   });
 
   it("NAW-FR-05, NAW-FR-14, DDS-FR-KTVW, DDS-FR-KPSZ, DDS-FR-NWRL: the conversation is a column of the tab, and the field lends it no margin", async () => {
     // The discussion used to be a ~370px margin beside the page, which is why it
-    // was pulled out into a floating window that covered the draft. It is a
+    // was pulled out into a floating window that covered the task. It is a
     // column now: the field beside the page lends it nothing, the page keeps its
     // whole measure, and no margin arrangement is left on the field.
     stubDiscussions({ existing: [] });
     renderWorkspace();
     const field = () =>
-      document.querySelector(".draft-editor") as HTMLElement | null;
+      document.querySelector(".task-editor") as HTMLElement | null;
     await waitFor(() => expect(field()).not.toBeNull());
     expect(document.querySelector(".comment-rail")).toBeNull();
     // The field carries no state of a margin of cards: there is none.
     expect(field()!.hasAttribute("data-rail")).toBe(false);
     expect(field()!.hasAttribute("data-comments")).toBe(false);
     // DDS-FR-KTVW: the column stands whether or not anything has been said.
-    expect(screen.getByTestId("draft-discussion-column")).toBeInTheDocument();
+    expect(screen.getByTestId("task-discussion-column")).toBeInTheDocument();
 
     cleanup();
     stubDiscussions({
@@ -354,7 +354,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
       ],
     });
     renderWorkspace();
-    const column = await screen.findByTestId("draft-discussion-column");
+    const column = await screen.findByTestId("task-discussion-column");
     await within(column).findByTestId("comment-thread-disc-1");
     // A discussion costs the document column nothing: no margin opens beside
     // the page, and the page's field is exactly as it was.
@@ -373,21 +373,21 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     });
     renderWorkspace();
 
-    const column = await screen.findByTestId("draft-discussion-column");
+    const column = await screen.findByTestId("task-discussion-column");
     const card = await within(column).findByTestId("comment-thread-disc-1");
     expect(callsTo("list_discussions")).toHaveLength(1);
-    // CMT-FR-55: a discussion is about the draft as a whole, so it carries no
+    // CMT-FR-55: a discussion is about the task as a whole, so it carries no
     // anchor quote and highlights nothing in the prompt.
     expect(card.querySelector(".comment-card__quote")).toBeNull();
 
     // CMT-FR-54 / DDS-FR-WCHN: showing the History rail and reading a past
     // version leaves the discussion exactly as it stands. It belongs to the
-    // draft rather than to what the document column happens to be showing.
+    // task rather than to what the document column happens to be showing.
     await showRail();
     await userEvent.click(versionRows()[0]);
-    await screen.findByTestId("draft-version-reading");
+    await screen.findByTestId("task-version-reading");
     expect(
-      within(screen.getByTestId("draft-discussion-column")).getByTestId(
+      within(screen.getByTestId("task-discussion-column")).getByTestId(
         "comment-thread-disc-1",
       ),
     ).toBeInTheDocument();
@@ -407,7 +407,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     });
     renderWorkspace();
 
-    const column = await screen.findByTestId("draft-discussion-column");
+    const column = await screen.findByTestId("task-discussion-column");
     // Two discussions, so the column offers a chooser between them.
     expect(within(column).getAllByRole("tab")).toHaveLength(2);
 
@@ -419,14 +419,14 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     );
     await userEvent.click(screen.getByRole("menuitem", { name: "Mark resolved" }));
 
-    // CMT-FR-56: a resolved discussion is no longer one of the draft's open
+    // CMT-FR-56: a resolved discussion is no longer one of the task's open
     // conversations, so the column stops offering it and reads the other.
     await waitFor(() =>
       expect(
-        within(screen.getByTestId("draft-discussion-column")).getAllByRole("tab"),
+        within(screen.getByTestId("task-discussion-column")).getAllByRole("tab"),
       ).toHaveLength(1),
     );
-    await within(screen.getByTestId("draft-discussion-column")).findByTestId(
+    await within(screen.getByTestId("task-discussion-column")).findByTestId(
       "comment-thread-disc-2",
     );
   });
@@ -436,7 +436,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     // chooser off the surface with it — and the disclosure that reaches a
     // resolved discussion is pinned at that chooser's foot, so the
     // conversation became unreachable and the column claimed nothing had ever
-    // been said about the draft.
+    // been said about the task.
     stubDiscussions({
       existing: [
         discussionThread("disc-1", [
@@ -446,7 +446,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     });
     renderWorkspace();
 
-    const column = await screen.findByTestId("draft-discussion-column");
+    const column = await screen.findByTestId("task-discussion-column");
     const card = await within(column).findByTestId("comment-thread-disc-1");
     await userEvent.click(
       await within(screen.getByTestId("discussion-header-actions")).findByRole("button", {
@@ -455,7 +455,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     );
     await userEvent.click(screen.getByRole("menuitem", { name: "Mark resolved" }));
 
-    const settled = await screen.findByTestId("draft-discussion-column");
+    const settled = await screen.findByTestId("task-discussion-column");
     const disclosure = await within(settled).findByRole("button", {
       name: /1 resolved/,
     });
@@ -469,7 +469,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
 
     await userEvent.click(disclosure);
     expect(
-      within(screen.getByTestId("draft-discussion-column")).getByTestId(
+      within(screen.getByTestId("task-discussion-column")).getByTestId(
         "discussion-follow-state",
       ),
     ).toHaveTextContent("following");
@@ -482,25 +482,25 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     stubDiscussions({ existing: [] });
     renderWorkspace();
 
-    const column = await screen.findByTestId("draft-discussion-column");
+    const column = await screen.findByTestId("task-discussion-column");
     expect(column).toBeVisible();
-    const split = screen.getByTestId("draft-discussion-split");
+    const split = screen.getByTestId("task-discussion-split");
     expect(split.style.gridTemplateColumns).not.toBe("1fr");
     expect(screen.getByRole("radiogroup", { name: /Split between/ })).toBeInTheDocument();
 
-    const toggle = screen.getByTestId("draft-discussion-toggle");
+    const toggle = screen.getByTestId("task-discussion-toggle");
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(toggle);
 
     // The document takes the tab's full width, the column leaves the layout and
     // the accessibility tree, and the presets that arrange two columns stand
     // down — there is no split left to cycle.
-    expect(screen.getByTestId("draft-discussion-column")).not.toBeVisible();
+    expect(screen.getByTestId("task-discussion-column")).not.toBeVisible();
     expect(screen.queryByRole("region", { name: "Discussion" })).toBeNull();
-    expect(screen.getByTestId("draft-discussion-split").style.gridTemplateColumns).toBe(
+    expect(screen.getByTestId("task-discussion-split").style.gridTemplateColumns).toBe(
       "1fr",
     );
-    expect(screen.getByTestId("draft-discussion-split")).toHaveAttribute(
+    expect(screen.getByTestId("task-discussion-split")).toHaveAttribute(
       "data-discussion",
       "hidden",
     );
@@ -511,16 +511,16 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
 
     // The control stands in both states, so the conversation is never out of
     // reach.
-    const back = screen.getByTestId("draft-discussion-toggle");
+    const back = screen.getByTestId("task-discussion-toggle");
     expect(back).toHaveAttribute("aria-pressed", "false");
     expect(back).toHaveAccessibleName("Show the discussion");
     await userEvent.click(back);
-    expect(screen.getByTestId("draft-discussion-column")).toBeVisible();
+    expect(screen.getByTestId("task-discussion-column")).toBeVisible();
   });
 
   it("DDS-FR-XQMF: hiding the column keeps an unsent message, the discussion being read, and the reading position", async () => {
     // The column is hidden, not unmounted. An author who is part way through a
-    // reply and hides the column to read the draft must find that reply where
+    // reply and hides the column to read the task must find that reply where
     // they left it — losing it silently is the worst thing this control could
     // do, and it is invisible until it has already happened.
     stubDiscussions({
@@ -536,8 +536,8 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     const reply = within(card).getByLabelText("Reply to thread disc-1");
     fireEvent.change(reply, { target: { value: "half a sentence" } });
 
-    await userEvent.click(screen.getByTestId("draft-discussion-toggle"));
-    await userEvent.click(screen.getByTestId("draft-discussion-toggle"));
+    await userEvent.click(screen.getByTestId("task-discussion-toggle"));
+    await userEvent.click(screen.getByTestId("task-discussion-toggle"));
 
     expect(
       within(await screen.findByTestId("comment-thread-disc-1")).getByLabelText(
@@ -546,10 +546,10 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     ).toHaveValue("half a sentence");
   });
 
-  it("DDS-FR-XQMF, SNV-FR-08: a draft whose column was hidden opens with it hidden", async () => {
+  it("DDS-FR-XQMF, SNV-FR-08: a task whose column was hidden opens with it hidden", async () => {
     // The clause the round trip alone does not establish: a record read back at
-    // launch has to reach the tab that mounts for that draft. Two drafts are
-    // stored so it is the draft's own entry that decides, not the map holding
+    // launch has to reach the tab that mounts for that task. Two tasks are
+    // stored so it is the task's own entry that decides, not the map holding
     // any entry at all.
     stubDiscussions({ existing: [] });
     const base = invokeMock.getMockImplementation()!;
@@ -564,18 +564,18 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
 
     renderWorkspace();
 
-    expect(await screen.findByTestId("draft-discussion-column")).not.toBeVisible();
-    expect(screen.getByTestId("draft-discussion-split").style.gridTemplateColumns).toBe(
+    expect(await screen.findByTestId("task-discussion-column")).not.toBeVisible();
+    expect(screen.getByTestId("task-discussion-split").style.gridTemplateColumns).toBe(
       "1fr",
     );
-    expect(screen.getByTestId("draft-discussion-toggle")).toHaveAccessibleName(
+    expect(screen.getByTestId("task-discussion-toggle")).toHaveAccessibleName(
       "Show the discussion",
     );
   });
 
-  it("ACT-FR-23, SNV-FR-08, NAW-FR-34: a draft restored with its column hidden opens with Discuss live", async () => {
+  it("ACT-FR-23, SNV-FR-08, NAW-FR-34: a task restored with its column hidden opens with Discuss live", async () => {
     // The state a returning author actually lands in. The hidden column is
-    // restored per draft, so the action that brings it back has to be reachable
+    // restored per task, so the action that brings it back has to be reachable
     // the moment the tab opens rather than only after a toggle in this sitting.
     stubDiscussions({ existing: [] });
     const base = invokeMock.getMockImplementation()!;
@@ -588,7 +588,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
       await restoreDiscussionColumns("/repo");
     });
     renderWorkspace();
-    expect(await screen.findByTestId("draft-discussion-column")).not.toBeVisible();
+    expect(await screen.findByTestId("task-discussion-column")).not.toBeVisible();
 
     await openActions();
     const discuss = screen.getByRole("menuitem", { name: "Discuss" });
@@ -601,7 +601,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
 
   it("ACT-FR-QWNP, DDS-FR-JWNC: Discuss focuses the composer the column is actually standing", async () => {
     // The column stands its composer in two different boxes, and which one is
-    // at the foot depends on whether anything has been said. On a draft with a
+    // at the foot depends on whether anything has been said. On a task with a
     // transcript it is the reply of the card at the foot — so a focus effect
     // that reached for the opener by name would find nothing here.
     stubDiscussions({
@@ -622,7 +622,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     await userEvent.click(screen.getByRole("menuitem", { name: "Discuss" }));
 
     await waitFor(() =>
-      expect(screen.getByTestId("draft-discussion-column")).toBeVisible(),
+      expect(screen.getByTestId("task-discussion-column")).toBeVisible(),
     );
     // The caret is in a composer of this column, whichever box holds it — and
     // not left on the control the author pressed.
@@ -630,7 +630,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
       const active = document.activeElement;
       expect(active?.tagName).toBe("TEXTAREA");
       expect(
-        screen.getByTestId("draft-discussion-column").contains(active),
+        screen.getByTestId("task-discussion-column").contains(active),
       ).toBe(true);
     });
   });
@@ -641,19 +641,19 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     // read, which is what makes hiding a different thing from narrowing.
     stubDiscussions({ existing: [] });
     renderWorkspace();
-    const column = await screen.findByTestId("draft-discussion-column");
+    const column = await screen.findByTestId("task-discussion-column");
 
     for (const preset of ["Document", "Even", "Discussion"]) {
       await userEvent.click(screen.getByRole("radio", { name: preset }));
       expect(column).toBeVisible();
       const tracks = screen
-        .getByTestId("draft-discussion-split")
+        .getByTestId("task-discussion-split")
         .style.gridTemplateColumns.split(" ");
       expect(tracks).toHaveLength(3);
       // No track collapses to nothing, at either end of the cycle.
       expect(tracks[0]).not.toBe("0fr");
       expect(tracks[2]).not.toBe("0fr");
-      expect(screen.getByTestId("draft-discussion-toggle")).toHaveAttribute(
+      expect(screen.getByTestId("task-discussion-toggle")).toHaveAttribute(
         "aria-pressed",
         "true",
       );
@@ -663,12 +663,12 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
   it("DDS-FR-PNXR, DDS-FR-XQMF: the accelerator cycles the split, and does nothing while there is no split to cycle", async () => {
     stubDiscussions({ existing: [] });
     renderWorkspace();
-    await screen.findByTestId("draft-discussion-column");
+    await screen.findByTestId("task-discussion-column");
 
     const cycle = () =>
       fireEvent.keyDown(window, { key: "\\", metaKey: true });
     const grid = () =>
-      screen.getByTestId("draft-discussion-split").style.gridTemplateColumns;
+      screen.getByTestId("task-discussion-split").style.gridTemplateColumns;
 
     const opened = grid();
     act(() => cycle());
@@ -684,9 +684,9 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     // Hidden, the accelerator rearranges nothing — a keypress that silently
     // moved a split the author cannot see would land them on another one the
     // next time they showed the column.
-    await userEvent.click(screen.getByTestId("draft-discussion-toggle"));
+    await userEvent.click(screen.getByTestId("task-discussion-toggle"));
     act(() => cycle());
-    await userEvent.click(screen.getByTestId("draft-discussion-toggle"));
+    await userEvent.click(screen.getByTestId("task-discussion-toggle"));
     expect(grid()).toBe(cycled);
   });
 
@@ -721,7 +721,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     for (const call of callsTo("dispatch_agent_turn") as {
       origin: unknown;
     }[]) {
-      expect(call.origin).toEqual(draftDiscussionOrigin("disc-1", "d1"));
+      expect(call.origin).toEqual(taskDiscussionOrigin("disc-1", "d1"));
     }
 
     // …and one carrying a tag reaches exactly that agent, and by standing in the
@@ -755,7 +755,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     // AGC-FR-05: the origin the backend reads, not the old tagged one.
     expect(callsTo("dispatch_agent_turn")[0]).toMatchObject({
       nickname: "helga",
-      origin: draftDiscussionOrigin("disc-1", "d1"),
+      origin: taskDiscussionOrigin("disc-1", "d1"),
     });
     // The author's message stands, and the refusal says what went wrong.
     expect(await within(card).findByTestId("comment-turn-error")).toHaveTextContent(
@@ -821,7 +821,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
     });
     const failed = (id: string, discussionId: string) =>
       ({
-        ...runningTurn(id, draftDiscussionOrigin(discussionId, "d1")),
+        ...runningTurn(id, taskDiscussionOrigin(discussionId, "d1")),
         state: "failed",
         failure: "unreachable",
         retryPermitted: true,
@@ -854,7 +854,7 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
       ],
       // The shape `list_agent_turns` answers with: the origin names the
       // discussion by `discussionId`.
-      turns: [runningTurn("turn-listed", draftDiscussionOrigin("disc-1", "d1"))],
+      turns: [runningTurn("turn-listed", taskDiscussionOrigin("disc-1", "d1"))],
     });
     renderWorkspace();
 
@@ -883,10 +883,10 @@ describe("New Artifact discussions (NAW-FR-31 … NAW-FR-34, CMT-FR-52 … CMT-F
           cb({ payload: turn });
         }
       });
-    emit(runningTurn("turn-other", draftDiscussionOrigin("disc-2", "d1")));
+    emit(runningTurn("turn-other", taskDiscussionOrigin("disc-2", "d1")));
     expect(within(card).queryByText(/thinking/i)).toBeNull();
 
-    emit(runningTurn("turn-event", draftDiscussionOrigin("disc-1", "d1")));
+    emit(runningTurn("turn-event", taskDiscussionOrigin("disc-1", "d1")));
     expect(await within(card).findByText(/thinking/i)).toBeInTheDocument();
   });
 

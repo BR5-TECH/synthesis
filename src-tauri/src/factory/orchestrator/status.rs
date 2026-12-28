@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::merge_rule::model::MergeState;
 use crate::flow_delivery::{ItemDeliveryState, ItemState};
 use crate::flow_validation::model::{FlowDocument, Hierarchy, Item, Kind};
@@ -65,9 +65,9 @@ pub struct StatusInputs<'a> {
     pub document: &'a FlowDocument,
     pub states: &'a [ItemDeliveryState],
     pub store: &'a StateFile,
-    /// FOR-FR-OBVS: the drafts of the unpublished change requests that exist
+    /// FOR-FR-OBVS: the tasks of the unpublished tasks that exist
     /// and are `active`.
-    pub active_drafts: &'a HashSet<String>,
+    pub active_tasks: &'a HashSet<String>,
     /// The run states, by run id.
     pub runs: &'a HashMap<String, RunFact>,
     /// FOR-FR-MKHV, FOR-FR-PGML: the current scope fingerprint of each
@@ -118,34 +118,34 @@ impl StatusView {
     }
 }
 
-/// FOR-FR-VZGN: the change request of a task or a defect. The OpenSpec change
-/// that the Factory state links takes the place of the plan's draft link.
-pub fn change_request_of(
+/// FOR-FR-VZGN: the task of a task or a defect. The OpenSpec change
+/// that the Factory state links takes the place of the plan's task link.
+pub fn task_text_of(
     item: &Item,
     state: Option<&ItemDeliveryState>,
     store: &StateFile,
-) -> Option<ChangeRequestRef> {
+) -> Option<TaskText> {
     if !matches!(item.kind, Kind::Task | Kind::Defect) {
         return None;
     }
     if let Some(change) = store.change_link(&item.id) {
-        return Some(ChangeRequestRef::Openspec { change: change.to_string() });
+        return Some(TaskText::Openspec { change: change.to_string() });
     }
     let state = state?;
-    if state.draft_missing {
+    if state.task_missing {
         return None;
     }
-    state.draft.as_ref().map(|d| ChangeRequestRef::Draft { draft_id: d.id.clone() })
+    state.task.as_ref().map(|d| TaskText::Task { task_id: d.id.clone() })
 }
 
-/// FOR-FR-PASU: whether an unpublished change request of the feature has no task
+/// FOR-FR-PASU: whether an unpublished task of the feature has no task
 /// yet. A record that a plan item links already is none (FOR-FR-OBVS).
 fn waits_for_a_task(inputs: &StatusInputs<'_>, linked: &HashSet<String>, feature: &str) -> bool {
     inputs.store.unpublished.iter().any(|change| {
         change.feature_id == feature
             && change.item_id.is_none()
-            && inputs.active_drafts.contains(&change.draft_id)
-            && !linked.contains(&change.draft_id)
+            && inputs.active_tasks.contains(&change.task_id)
+            && !linked.contains(&change.task_id)
     })
 }
 
@@ -270,7 +270,7 @@ fn status_of_run(run: &RunFact) -> Option<ItemStatus> {
 }
 
 /// The status of a task or a defect before its waits and its hold are read:
-/// `None` where it is approved, has a change request, has no run that counts,
+/// `None` where it is approved, has a task, has no run that counts,
 /// and is not merged.
 fn base_status(
     inputs: &StatusInputs<'_>,
@@ -309,8 +309,8 @@ fn base_status(
     if !approved(&item.id) || feature.is_some_and(|f| !approved(f)) {
         return Some(ItemStatus::NotApproved);
     }
-    if change_request_of(item, state, inputs.store).is_none() {
-        return Some(ItemStatus::NoChangeRequest);
+    if task_text_of(item, state, inputs.store).is_none() {
+        return Some(ItemStatus::NoTaskText);
     }
     // FOR-FR-WXPU: a merged branch is merged.
     if record.is_some_and(|r| r.merged) {
@@ -321,7 +321,7 @@ fn base_status(
 
 /// FOR-FR-HYDQ, FOR-FR-WXPU: the status of an ad-hoc item before its hold is
 /// read. It has no delivery state, no feature, and no outside delivery, and
-/// its change request is its draft, so only its approval, its merge, and its
+/// its task is its task, so only its approval, its merge, and its
 /// run decide.
 fn adhoc_base_status(
     inputs: &StatusInputs<'_>,
@@ -354,7 +354,7 @@ fn adhoc_item(
         name: Some(adhoc.name.clone()),
         approval,
         approved_at: inputs.store.approval(&adhoc.id).map(|a| a.at.clone()),
-        change_request: Some(ChangeRequestRef::Draft { draft_id: adhoc.draft_id.clone() }),
+        task_text: Some(TaskText::Task { task_id: adhoc.task_id.clone() }),
         task_branch: record.and_then(|r| r.branch.clone()),
         runs: record.map(|r| r.runs.clone()).unwrap_or_default(),
         status,
@@ -532,10 +532,10 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
     let linked: HashSet<String> = doc
         .items
         .iter()
-        .filter_map(|i| change_request_of(i, states.get(i.id.as_str()).copied(), inputs.store))
+        .filter_map(|i| task_text_of(i, states.get(i.id.as_str()).copied(), inputs.store))
         .filter_map(|change| match change {
-            ChangeRequestRef::Draft { draft_id } => Some(draft_id),
-            ChangeRequestRef::Openspec { .. } => None,
+            TaskText::Task { task_id } => Some(task_id),
+            TaskText::Openspec { .. } => None,
         })
         .collect();
     for feature in doc.items.iter().filter(|i| i.kind == Kind::Feature) {
@@ -585,7 +585,7 @@ pub fn compute(inputs: &StatusInputs<'_>) -> StatusView {
                 name: None,
                 approval,
                 approved_at: inputs.store.approval(id).map(|a| a.at.clone()),
-                change_request: change_request_of(item, state, inputs.store),
+                task_text: task_text_of(item, state, inputs.store),
                 task_branch: record.and_then(|r| r.branch.clone()),
                 runs: record.map(|r| r.runs.clone()).unwrap_or_default(),
                 status: statuses[id],

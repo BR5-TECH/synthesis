@@ -186,7 +186,7 @@ describe("the header and the artifact list", () => {
     { location: STREAM, streamId: "s-1" },
     { location: WORKTREE, streamId: null },
   ])("OCW-FR-PIVI: the header holds the proof button of the change at $location.kind", async ({ location, streamId }) => {
-    backend.proofStatus = { state: "saved", draftId: "d1", runId: "r1" };
+    backend.proofStatus = { state: "saved", taskId: "d1", runId: "r1" };
     answers = [demoChange({ location })];
     draw({ location });
     expect(await screen.findByRole("button", { name: "Proof of delivery" })).not.toHaveAttribute("aria-disabled");

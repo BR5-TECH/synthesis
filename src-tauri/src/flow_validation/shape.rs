@@ -205,7 +205,7 @@ pub struct RawItem {
     pub id: String,
     pub kind: Option<Kind>,
     pub parent: Option<String>,
-    pub draft_id: Option<String>,
+    pub task_id: Option<String>,
 }
 
 /// Read one item's shape (FGV-FR-08, FGV-FR-MZIA, FGV-FR-RQEM, FGV-FR-RRND,
@@ -238,7 +238,7 @@ pub fn read_item(value: &Value, index: usize, out: &mut Vec<FlowViolation>) -> O
     }
     optional_string(obj, "description", &place, at, out);
     let parent = optional_string(obj, "parentId", &place, at, out);
-    let draft_id = optional_string(obj, "draftId", &place, at, out);
+    let task_id = optional_string(obj, "draftId", &place, at, out);
     reference_list(obj.get("artifactIds"), "artifactIds", &place, at, out);
     if let Some(fp) = obj.get("footprint") {
         footprint(fp, &place, at, out);
@@ -296,7 +296,7 @@ pub fn read_item(value: &Value, index: usize, out: &mut Vec<FlowViolation>) -> O
         }
     }
 
-    Some(RawItem { id, kind, parent, draft_id })
+    Some(RawItem { id, kind, parent, task_id })
 }
 
 /// An edge as the structural rules read it.

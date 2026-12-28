@@ -198,15 +198,15 @@ describe("CTA-FR-RFQB, CMS-FR-HRDN: the saved activity row of a comment", () => 
   it("PVC-FR-LGYT, PVC-FR-PXOE, PVC-FR-JBPC: a saved call with a legacy name shows its current name for the target kind", () => {
     const one = (tool: string) => agent({ toolCalls: [{ tool, keyInput: null, state: "done" }] });
     const toolOf = (row: ReturnType<typeof savedActivityRowOf>) => row?.calls[0].tool;
-    expect(toolOf(savedActivityRowOf(one("read_draft"), "draft"))).toBe("read_change");
+    expect(toolOf(savedActivityRowOf(one("read_draft"), "draft"))).toBe("read_task");
     expect(toolOf(savedActivityRowOf(one("propose_change_edits"), "change"))).toBe(
       "propose_openspec_change_edits",
     );
     expect(toolOf(savedActivityRowOf(one("propose_change_edits"), "draft"))).toBe(
-      "propose_change_edits",
+      "propose_task_edits",
     );
     // With no target kind known, only the rows of every kind apply.
-    expect(toolOf(savedActivityRowOf(one("search_drafts")))).toBe("search_changes");
+    expect(toolOf(savedActivityRowOf(one("search_drafts")))).toBe("search_tasks");
     expect(toolOf(savedActivityRowOf(one("request_change_action")))).toBe("request_change_action");
   });
 

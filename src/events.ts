@@ -38,8 +38,8 @@ import type {
   AgentSurface,
   EmbeddingsStatus,
   McpServerStatusChanged,
-  DraftPromptChangedPayload,
-  DraftStatisticsChangedPayload,
+  TaskPromptChangedPayload,
+  TaskStatisticsChangedPayload,
   GitOperationFinishedPayload,
   GitOutputLinePayload,
   AgentTurn,
@@ -82,10 +82,10 @@ export const ARTIFACT_CHANGED_EXTERNALLY = "artifact-changed-externally";
 export const PROJECT_TREE_CHANGED = "project-tree-changed";
 /** CHC-FR-16: the repository or working tree changed the current change set. */
 export const CHANGES_UPDATED = "changes-updated";
-/** DRS-FR-22: the set of drafts, or one draft's record or file set, changed. */
-export const DRAFTS_CHANGED = "drafts-changed";
-/** DCP-FR-16: a change was proposed to a draft file, or one was decided. */
-export const DRAFT_CHANGE_PROPOSALS_CHANGED = "draft-change-proposals-changed";
+/** DRS-FR-22: the set of tasks, or one task's record or file set, changed. */
+export const TASKS_CHANGED = "tasks-changed";
+/** DCP-FR-16: a change was proposed to a task file, or one was decided. */
+export const TASK_CHANGE_PROPOSALS_CHANGED = "task-change-proposals-changed";
 /** PCP-FR-17: a change was proposed to a prompt artifact, or one was decided. */
 export const PROMPT_CHANGE_PROPOSALS_CHANGED = "prompt-change-proposals-changed";
 
@@ -96,37 +96,37 @@ export const PROMPT_CHANGE_PROPOSALS_CHANGED = "prompt-change-proposals-changed"
 export const CHANGE_EDIT_PROPOSALS_CHANGED = "change-edit-proposals-changed";
 
 /**
- * DHS-FR-22: a version of a draft's prompt became visible, or a reconciliation
+ * DHS-FR-22: a version of a task's prompt became visible, or a reconciliation
  * withdrew one. What keeps the New Artifact tab's History rail current without
  * it re-listing (NAW-FR-40).
  */
-export const DRAFT_HISTORY_CHANGED = "draft-history-changed";
+export const TASK_HISTORY_CHANGED = "task-history-changed";
 
 /**
- * DSS-FR-TWNA: events for a draft have been appended to its statistics log.
+ * DSS-FR-TWNA: events for a task have been appended to its statistics log.
  *
- * It carries the draft's id and no totals: a consumer re-reads. What keeps an
+ * It carries the task's id and no totals: a consumer re-reads. What keeps an
  * open Information modal current while an agent works, without polling
  * (DFI-FR-ZGBU).
  */
-export const DRAFT_STATISTICS_CHANGED = "draft-statistics-changed";
+export const TASK_STATISTICS_CHANGED = "task-statistics-changed";
 
-/** DSS-FR-TWNA: subscribe to [`DRAFT_STATISTICS_CHANGED`]. */
-export const onDraftStatisticsChanged = (
-  handler: (payload: DraftStatisticsChangedPayload) => void,
+/** DSS-FR-TWNA: subscribe to [`TASK_STATISTICS_CHANGED`]. */
+export const onTaskStatisticsChanged = (
+  handler: (payload: TaskStatisticsChangedPayload) => void,
 ): Promise<UnlistenFn> =>
-  listenProject<DraftStatisticsChangedPayload>(DRAFT_STATISTICS_CHANGED, (event) =>
+  listenProject<TaskStatisticsChangedPayload>(TASK_STATISTICS_CHANGED, (event) =>
     handler(event.payload),
   );
 
-/** GHP-FR-CWTG: one draft's publication store changed. */
-export const DRAFT_PUBLICATION_CHANGED = "draft-publication-changed";
+/** GHP-FR-CWTG: one task's publication store changed. */
+export const TASK_PUBLICATION_CHANGED = "task-publication-changed";
 
-/** GHP-FR-CWTG: subscribe to [`DRAFT_PUBLICATION_CHANGED`]. */
-export const onDraftPublicationChanged = (
-  handler: (payload: { draftId: string }) => void,
+/** GHP-FR-CWTG: subscribe to [`TASK_PUBLICATION_CHANGED`]. */
+export const onTaskPublicationChanged = (
+  handler: (payload: { taskId: string }) => void,
 ): Promise<UnlistenFn> =>
-  listenProject<{ draftId: string }>(DRAFT_PUBLICATION_CHANGED, (event) =>
+  listenProject<{ taskId: string }>(TASK_PUBLICATION_CHANGED, (event) =>
     handler(event.payload),
   );
 
@@ -258,8 +258,8 @@ export const onMcpServerStatusChanged = (
     handler(event.payload),
   );
 
-/** DRS-FR-42: the content of one draft's prompt file changed on disk. */
-export const DRAFT_PROMPT_CHANGED = "draft-prompt-changed";
+/** DRS-FR-42: the content of one task's prompt file changed on disk. */
+export const TASK_PROMPT_CHANGED = "task-prompt-changed";
 
 /** GRD-FR-EFAU: the set of graduation runs, or a run's position, changed. */
 export const GRADUATION_QUEUE_CHANGED = "graduation-queue-changed";
@@ -331,24 +331,24 @@ export const onProjectTreeChanged = (
   listenProject<TreeChangedPayload>(PROJECT_TREE_CHANGED, (ev) => handler(ev.payload));
 
 /**
- * DRP-FR-05 / DRS-FR-22: a draft was created, renamed, restatused, written to,
- * graduated, or deleted — from this window or another. The Drafts panel reloads
+ * DRP-FR-05 / DRS-FR-22: a task was created, renamed, restatused, written to,
+ * graduated, or deleted — from this window or another. The Tasks panel reloads
  * on it, so the list is current without the author refreshing anything.
  */
-export const onDraftsChanged = (handler: () => void): Promise<UnlistenFn> =>
-  alsoAfterResync(listenProject(DRAFTS_CHANGED, () => handler()), handler);
+export const onTasksChanged = (handler: () => void): Promise<UnlistenFn> =>
+  alsoAfterResync(listenProject(TASKS_CHANGED, () => handler()), handler);
 
 /**
- * DRS-FR-42: the **content** of one draft's prompt file changed on disk,
+ * DRS-FR-42: the **content** of one task's prompt file changed on disk,
  * whoever wrote it — this application, or an external editor reaching the file
  * directly. A rename, a status change, a move between folders, and a write
- * under the draft's sibling folders each emit nothing here; those reach
- * `"drafts changed"` instead.
+ * under the task's sibling folders each emit nothing here; those reach
+ * `"tasks changed"` instead.
  */
-export const onDraftPromptChanged = (
-  handler: (payload: DraftPromptChangedPayload) => void,
+export const onTaskPromptChanged = (
+  handler: (payload: TaskPromptChangedPayload) => void,
 ): Promise<UnlistenFn> =>
-  listenProject<DraftPromptChangedPayload>(DRAFT_PROMPT_CHANGED, (ev) =>
+  listenProject<TaskPromptChangedPayload>(TASK_PROMPT_CHANGED, (ev) =>
     handler(ev.payload),
   );
 
@@ -356,15 +356,15 @@ export const onDraftPromptChanged = (
  * DCP-FR-16: a proposal was recorded or decided, carrying the whole proposal so
  * a consumer redraws from the payload without a read of its own.
  *
- * Two consumers, for two different reasons: the New Artifact tab and the Drafts
+ * Two consumers, for two different reasons: the New Artifact tab and the Tasks
  * panel keep their pending markers current from it (NAW-FR-35, DRP-FR-19), and
  * the shell raises a notification from it (DCR-FR-18) — which is why the
  * subscription is mounted at the shell rather than in a tab that may be closed.
  */
-export const onDraftChangeProposalsChanged = (
+export const onTaskChangeProposalsChanged = (
   handler: (payload: ProposalsChangedPayload) => void,
 ): Promise<UnlistenFn> =>
-  listenProject<ProposalsChangedPayload>(DRAFT_CHANGE_PROPOSALS_CHANGED, (event) =>
+  listenProject<ProposalsChangedPayload>(TASK_CHANGE_PROPOSALS_CHANGED, (event) =>
     handler(event.payload),
   );
 
@@ -488,7 +488,7 @@ export const onBranchesChanged = (
 
 /**
  * GPP-FR-TYOV: the GitHub polling view changed. Followed by the main window's
- * polling schedule (GIT-FR-SLRD), the Ready tasks section (GIT-FR-OGHO), the
+ * polling schedule (GIT-FR-SLRD), the Ready issues section (GIT-FR-OGHO), the
  * Project settings section (SET-FR-GXJU), and the notification raise
  * (NTF-FR-JLXL).
  */
@@ -900,7 +900,7 @@ export const emitAppPreferencesChanged = (): Promise<void> =>
 /** SET-FR-11 / STB-FR-19: the project's line-ending convention was written. */
 export const emitLineEndingsChanged = (value: "lf" | "crlf"): Promise<void> =>
   announce(LINE_ENDINGS_CHANGED, { value });
-export * from "./newDraftEvents";
+export * from "./newTaskEvents";
 
 /** DXP-FR-LSYA: subscribe to [`DOCUMENT_EXPORT_PROGRESS`]. */
 export const onDocumentExportProgress = (

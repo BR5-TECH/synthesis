@@ -190,11 +190,11 @@ fn the_remote_default_branch_is_the_base_and_not_the_checked_out_branch() {
     assert!(tracked(&repo, ".synthesis/").contains(&PROMPT.to_string()));
 }
 
-// SBM-FR-ROLB: a draft that `synthesis` never held stays on the branch, and so
-// does one with content that it never held. A draft that it held and then
+// SBM-FR-ROLB: a task that `synthesis` never held stays on the branch, and so
+// does one with content that it never held. A task that it held and then
 // deleted is an old copy.
 #[test]
-fn work_that_the_store_never_held_is_kept_and_a_deleted_draft_is_not() {
+fn work_that_the_store_never_held_is_kept_and_a_deleted_task_is_not() {
     let world = legacy_world();
     let opened = mounted(&world);
     change_store(&world.repo(), PROMPT, None);
@@ -211,14 +211,14 @@ fn work_that_the_store_never_held_is_kept_and_a_deleted_draft_is_not() {
     assert_eq!(old_copies(&opened).unwrap().branch.as_deref(), Some(REMOVAL_BRANCH));
 }
 
-// SBM-FR-HAUC, SBM-FR-ROLB: a kept draft that reaches `synthesis` later becomes
+// SBM-FR-HAUC, SBM-FR-ROLB: a kept task that reaches `synthesis` later becomes
 // an old copy, although the base did not move.
 #[test]
-fn a_kept_draft_that_reaches_the_store_later_becomes_an_old_copy() {
+fn a_kept_task_that_reaches_the_store_later_becomes_an_old_copy() {
     let world = legacy_world();
     let opened = mounted(&world);
     world.write(ONLY_COPY, "id = 'only'\n");
-    world.commit_all("a draft of a colleague");
+    world.commit_all("a task of a colleague");
     refresh(opened.app.handle());
     assert_eq!(old_copies(&opened).unwrap().count as usize, OLD.len());
 

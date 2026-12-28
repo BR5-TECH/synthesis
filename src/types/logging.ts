@@ -130,7 +130,7 @@ export type PanelSurface =
  * local filters would hide it (LIB-FR-18, DRP-FR-34, CHG-FR-54).
  *
  * `id` is whatever the named panel reveals by: the Project panel's path-derived
- * stable key, the Drafts panel's draft id, the Changes panel's project-relative
+ * stable key, the Tasks panel's task id, the Changes panel's project-relative
  * path. `nonce` is what makes two consecutive requests for the *same* item
  * distinct, so a panel keyed on it re-reveals rather than treating the second as
  * a no-op — while still ignoring the panel's own reloads, which do not move it.
@@ -158,7 +158,7 @@ export interface PanelRevealRequest {
   /**
    * Whether the reveal should also move **keyboard focus** to the row.
    *
-   * True for a reveal the author asked for directly — creating a drafts folder,
+   * True for a reveal the author asked for directly — creating a tasks folder,
    * confirming **Move to Folder…** — where landing on the row is the point
    * (DRP-FR-30). False for a tab-follow: the author's focus intent there is the
    * *tab* they just activated, and pulling it into the panel means their next

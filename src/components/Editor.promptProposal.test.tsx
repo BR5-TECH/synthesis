@@ -3,7 +3,7 @@
  * (`PCR-prompt-change-review.md` PCR-FR-QHZN, PCR-FR-WLTE, PCR-FR-SKRV,
  * PCR-FR-AXPW, PCR-FR-LGVY, PCR-FR-14, PCR-FR-16; `PCP-prompt-change-proposals.md`
  * PCP-FR-ZIHB, PCP-FR-XTSA; `EDT-editor.md` EDT-FR-RWTG,
- * EDT-FR-RCHS; `ESH-editor-source-files.md` ESH-FR-SRVW; `DCR-draft-change-review.md`
+ * EDT-FR-RCHS; `ESH-editor-source-files.md` ESH-FR-SRVW; `DCR-task-change-review.md`
  * DCR-FR-GNRL).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +20,7 @@ const dispatchMock = vi.fn(async (..._args: unknown[]) => {});
 vi.mock("./Editor/OpenApiSwagger", () => ({
   default: () => <div data-testid="swagger-mock" />,
 }));
-vi.mock("./DraftDiscussion/decisionDispatch", () => ({
+vi.mock("./TaskDiscussion/decisionDispatch", () => ({
   dispatchDecision: (...args: unknown[]) => dispatchMock(...args),
 }));
 
@@ -32,9 +32,9 @@ import { notePromptProposalChanged, resetPromptProposals } from "../state/prompt
 import { promptHunkCandidateBuffers } from "../state/candidateBuffers";
 import {
   artifactReviewKey,
-  draftDiscussionState,
-  resetDraftDiscussions,
-} from "../state/draftDiscussion";
+  taskDiscussionState,
+  resetTaskDiscussions,
+} from "../state/taskDiscussion";
 import { resetProposalHunks } from "../state/proposalHunks";
 import { resetLogBufferForTest } from "../logging";
 import { proposal as fixture } from "../test/promptProposalFixtures";
@@ -209,7 +209,7 @@ beforeEach(() => {
   resetLogBufferForTest();
   resetPromptProposals();
   resetProposalHunks();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   promptHunkCandidateBuffers.clear();
   version = 1;
   backend = {
@@ -240,13 +240,13 @@ function withTxt(legacy = false) {
 }
 
 describe("PCR-FR-QHZN: the review renders in place", () => {
-  it("PCR-FR-QHZN, DCR-FR-GNRL: renders the draft's review bar in the document column, with no dialog and no scrim", async () => {
+  it("PCR-FR-QHZN, DCR-FR-GNRL: renders the task's review bar in the document column, with no dialog and no scrim", async () => {
     withMd();
     const { container } = renderTab(MD, sessions);
     const bar = await screen.findByRole("region", { name: "Proposed edits" });
     expect(container.querySelector(".editor__column, .editor-tab")?.contains(bar)).toBe(true);
     expect(screen.getByTestId("review-counter")).toHaveTextContent("reviewing edit 1 of 2");
-    // DCR-FR-27: said about the file, in the draft's words.
+    // DCR-FR-27: said about the file, in the task's words.
     expect(screen.getByTestId("review-standing")).toHaveTextContent("The file has not changed.");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("button", { name: "Accept the rest" })).toBeEnabled();
@@ -485,7 +485,7 @@ describe("PCR-FR-AXPW: deciding one change", () => {
     expect(callsTo("accept_prompt_change_hunk")).toHaveLength(0);
     // DCR-FR-CXZG: the review moves to the change that stopped the batch.
     await waitFor(() =>
-      expect(draftDiscussionState(artifactReviewKey(MD)).focusedHunkId).toBe("h2"),
+      expect(taskDiscussionState(artifactReviewKey(MD)).focusedHunkId).toBe("h2"),
     );
     // The part of the batch that landed wrote the file, so the session takes
     // the file's new text.
@@ -703,7 +703,7 @@ describe("OAV-FR-YRSL: an OpenAPI file under review", () => {
 });
 
 describe("PCR-FR-SKRV: the source surface", () => {
-  it("PCR-FR-SKRV, ESH-FR-SRVW: a .txt file shows the review on its source surface, read-only, with the draft's decorations", async () => {
+  it("PCR-FR-SKRV, ESH-FR-SRVW: a .txt file shows the review on its source surface, read-only, with the task's decorations", async () => {
     withTxt();
     renderTab(TXT, sessions);
     const surface = await screen.findByTestId("source-review");

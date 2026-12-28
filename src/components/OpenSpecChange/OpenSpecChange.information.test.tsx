@@ -1,7 +1,7 @@
 /**
  * The Information modal of a change
  * (`../../../specifications/ui/OCW-openspec-change-workspace.md` OCW-FR-ZZCS,
- * on the terms of `DFI-draft-information.md` DFI-FR-HSYB, DFI-FR-CVAX,
+ * on the terms of `DFI-task-information.md` DFI-FR-HSYB, DFI-FR-CVAX,
  * DFI-FR-NTPG, DFI-FR-EBIL).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -69,9 +69,9 @@ async function openInformation() {
 function valueOf(dialog: HTMLElement, label: string): string {
   const row = within(dialog)
     .getAllByText(label)
-    .map((el) => el.closest(".draft-info__row"))
+    .map((el) => el.closest(".task-info__row"))
     .find(Boolean) as HTMLElement;
-  return row.querySelector(".draft-info__value")?.textContent ?? "";
+  return row.querySelector(".task-info__value")?.textContent ?? "";
 }
 
 describe("Information (OCW-FR-ZZCS)", () => {
@@ -79,7 +79,7 @@ describe("Information (OCW-FR-ZZCS)", () => {
     const { dialog } = await openInformation();
     await waitFor(() => expect(within(dialog).getByText("Working time")).toBeInTheDocument());
     expect(calls("read_change_statistics")[0][1]).toEqual({ streamId: STREAM_ID, change: CHANGE });
-    const labels = [...dialog.querySelectorAll(".draft-info__label, .draft-info__group")].map((el) => el.textContent);
+    const labels = [...dialog.querySelectorAll(".task-info__label, .task-info__group")].map((el) => el.textContent);
     expect(labels).toEqual([
       "Working time",
       "AI interactions",
@@ -104,11 +104,11 @@ describe("Information (OCW-FR-ZZCS)", () => {
   it("OCW-FR-ZZCS / CST-FR-HJGG / CST-FR-CGRU: Run time and Run tokens show the run figures, and a record without them reads not captured", async () => {
     const { dialog } = await openInformation();
     await waitFor(() => expect(within(dialog).getByText("Run time")).toBeInTheDocument());
-    const values = [...dialog.querySelectorAll(".draft-info__value")].map((el) => el.textContent);
+    const values = [...dialog.querySelectorAll(".task-info__value")].map((el) => el.textContent);
     expect(valueOf(dialog, "Run time")).toBe("25m");
     // Run time starts a group of its own: it has a divider and stands outside the conversation tokens.
-    const runTime = within(dialog).getByText("Run time").closest(".draft-info__row")!;
-    expect(runTime.parentElement).toHaveClass("draft-info__section");
+    const runTime = within(dialog).getByText("Run time").closest(".task-info__row")!;
+    expect(runTime.parentElement).toHaveClass("task-info__section");
     expect(runTime.parentElement).toBe(within(dialog).getByTestId("change-information-runs"));
     // The two token groups each have an Input and an Output row; the run pair is the second.
     expect(values.slice(-2)).toEqual(["54 321", "4 321"]);
@@ -121,7 +121,7 @@ describe("Information (OCW-FR-ZZCS)", () => {
     const again = await openInformation();
     await waitFor(() => expect(within(again.dialog).getByText("Run time")).toBeInTheDocument());
     expect(valueOf(again.dialog, "Run time")).toBe("not captured");
-    const later = [...again.dialog.querySelectorAll(".draft-info__value")].map((el) => el.textContent);
+    const later = [...again.dialog.querySelectorAll(".task-info__value")].map((el) => el.textContent);
     expect(later.slice(-2)).toEqual(["not captured", "not captured"]);
   });
 
@@ -136,7 +136,7 @@ describe("Information (OCW-FR-ZZCS)", () => {
     expect(valueOf(dialog, "Versions")).toBe("not captured");
     expect(valueOf(dialog, "Input")).toBe("not captured");
     expect(valueOf(dialog, "Output")).toBe("0");
-    expect(within(dialog).getAllByTestId("draft-info-partial")).toHaveLength(1);
+    expect(within(dialog).getAllByTestId("task-info-partial")).toHaveLength(1);
     expect(within(dialog).getByLabelText("AI interactions, 4, the captured record for this figure is partial")).toBeInTheDocument();
   });
 

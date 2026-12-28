@@ -13,7 +13,7 @@ import { notePromptProposalChanged } from "../../../state/promptProposals";
 import { PROMPT_PROPOSAL_ERRORS, type ProjectAgent, type PromptChangeProposal, type PromptDecisionOutcome } from "../../../types";
 import type { DecisionContext } from "../../../types/conversation";
 import { CANCELLED } from "./useDecision";
-import { dispatchDecision } from "../../DraftDiscussion/decisionDispatch";
+import { dispatchDecision } from "../../TaskDiscussion/decisionDispatch";
 
 function settle(
   proposal: PromptChangeProposal,

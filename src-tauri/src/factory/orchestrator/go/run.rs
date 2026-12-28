@@ -22,15 +22,15 @@ use crate::project_settings::factory_settings::{
 
 use super::super::effects::FactoryEffects;
 use super::super::events::emit_if_changed;
-use super::super::model::{ApprovalState, ChangeRequestOrder, HeldBy, Hold, ItemStatus};
+use super::super::model::{ApprovalState, HeldBy, Hold, ItemStatus, TaskOrder};
 use super::super::oplog::Op;
 use super::super::ops_create_tasks::{create_feature_tasks_impl, waits_for_left_out, CreateTasks};
 use super::super::ready::approve_at_and_mark;
 use super::super::snapshot::Snapshot;
 use super::super::start::start_factory_runs_impl;
-use super::super::store::UnpublishedChangeRequest;
+use super::super::store::UnpublishedTask;
 use super::super::store::{go_lock_for, home, update, FactoryHome};
-use super::cover::{cover, draft_fingerprint};
+use super::cover::{cover, text_fingerprint};
 use super::model::{Creates, Go, GoAnswer, GoError, GoRecord, GoStep, Made, PackageKind, Seen};
 use super::package::{self, from_map};
 use super::preview::level_targets;
@@ -109,7 +109,7 @@ impl<R: Runtime> Action<'_, R> {
             let row =
                 package.row(&key).cloned().ok_or_else(|| plain(FactoryError::unknown_item()))?;
             let milestone = matches!(row.fields, RowFields::CreateMilestone(_));
-            // FOR-FR-DITV: the change request of a defect has no line of its own.
+            // FOR-FR-DITV: the task of a defect has no line of its own.
             let of_defect = package.makes == PackageKind::Defect;
             if !milestone && !of_defect && self.saw(&key).is_none() {
                 continue;
@@ -152,8 +152,8 @@ impl<R: Runtime> Action<'_, R> {
     ) -> Result<(), FactoryError> {
         let snapshot = self.snapshot()?;
         let found = match &row.fields {
-            RowFields::NewDraft(_) => package::made_draft(row).and_then(|id| {
-                let (_, fingerprint) = draft_fingerprint(&snapshot, &id)?;
+            RowFields::NewTask(_) => package::made_task(row).and_then(|id| {
+                let (_, fingerprint) = text_fingerprint(&snapshot, &id)?;
                 Some((id, fingerprint))
             }),
             _ => crate::map_plan::made_item(proposal, &row.key).and_then(|id| {
@@ -166,19 +166,19 @@ impl<R: Runtime> Action<'_, R> {
         self.store()
     }
 
-    /// FOR-FR-GNME: the defect of a package has its change request now, which is
+    /// FOR-FR-GNME: the defect of a package has its task now, which is
     /// a part of its fingerprint. The author saw both.
     fn keep_linked(&mut self, row_key: &str) -> Result<(), FactoryError> {
         let snapshot = self.snapshot()?;
         let Some(made) = self.record.made.iter_mut().find(|m| m.row_key == row_key) else {
             return Err(FactoryError::unknown_item());
         };
-        // MPR-FR-FKSW: a draft that was not linked leaves the defect with none.
-        let linked = snapshot.view.item(&made.id).is_some_and(|i| i.change_request.is_some());
+        // MPR-FR-FKSW: a task that was not linked leaves the defect with none.
+        let linked = snapshot.view.item(&made.id).is_some_and(|i| i.task_text.is_some());
         if !linked {
             return Err(FactoryError::new(
-                crate::factory::error::ERR_NO_CHANGE_REQUEST,
-                "The change request was not linked to the defect.",
+                crate::factory::error::ERR_NO_TASK_TEXT,
+                "The task was not linked to the defect.",
             ));
         }
         made.fingerprint = snapshot.fingerprints.get(&made.id).cloned().unwrap_or_default();
@@ -191,7 +191,7 @@ impl<R: Runtime> Action<'_, R> {
         self.made(row_key).map(|m| m.id.clone())
     }
 
-    /// The plan item, or the draft with no task yet, that `id` of the author's
+    /// The plan item, or the task with no task yet, that `id` of the author's
     /// surface names, with the fingerprint that the author saw.
     fn resolve(&self, id: &str) -> (String, String) {
         match self.made(id) {
@@ -214,22 +214,22 @@ impl<R: Runtime> Action<'_, R> {
         }
     }
 
-    /// FOR-FR-NVRM: the tasks of the change requests that the author saw.
+    /// FOR-FR-NVRM: the tasks of the tasks that the author saw.
     fn create_tasks(&mut self) -> Result<(), StepError> {
         let covered: HashSet<String> = self.go.seen.iter().map(|s| self.resolve(&s.id).0).collect();
         let rows = self.rows_of_proposal()?;
-        // FOR-FR-VGKX: a row that an earlier Go accepted stands for its draft.
-        let draft_of = |id: &String| {
-            let earlier = || rows.iter().find(|r| r.key == *id).and_then(package::made_draft);
+        // FOR-FR-VGKX: a row that an earlier Go accepted stands for its task.
+        let task_or_new = |id: &String| {
+            let earlier = || rows.iter().find(|r| r.key == *id).and_then(package::made_task);
             self.made(id).map(|m| m.id.clone()).or_else(earlier).unwrap_or_else(|| id.clone())
         };
-        let order: Vec<ChangeRequestOrder> = self
+        let order: Vec<TaskOrder> = self
             .go
             .order
             .iter()
-            .map(|o| ChangeRequestOrder {
-                draft_id: draft_of(&o.draft_id),
-                after: o.after.iter().map(draft_of).collect(),
+            .map(|o| TaskOrder {
+                task_id: task_or_new(&o.task_id),
+                after: o.after.iter().map(task_or_new).collect(),
             })
             .collect();
         loop {
@@ -237,7 +237,7 @@ impl<R: Runtime> Action<'_, R> {
             let left: Vec<_> = snapshot
                 .unpublished()
                 .into_iter()
-                .filter(|u| covered.contains(&u.draft_id))
+                .filter(|u| covered.contains(&u.task_id))
                 .collect();
             if left.is_empty() {
                 return Ok(());
@@ -247,10 +247,10 @@ impl<R: Runtime> Action<'_, R> {
             let of_feature: HashSet<String> = free
                 .iter()
                 .filter(|u| u.feature_id == first.feature_id)
-                .map(|u| u.draft_id.clone())
+                .map(|u| u.task_id.clone())
                 .collect();
-            let order: Vec<ChangeRequestOrder> =
-                order.iter().filter(|o| of_feature.contains(&o.draft_id)).cloned().collect();
+            let order: Vec<TaskOrder> =
+                order.iter().filter(|o| of_feature.contains(&o.task_id)).cloned().collect();
             let answer = create_feature_tasks_impl(
                 self.app,
                 self.buffer,
@@ -268,16 +268,16 @@ impl<R: Runtime> Action<'_, R> {
                 Box::new((error, id))
             })?;
             if let Some(error) = answer.error {
-                let id = error.draft_id.map(|d| self.surface_id(&d));
+                let id = error.task_id.map(|d| self.surface_id(&d));
                 return Err(Box::new((FactoryError::new(&error.code, error.message), id)));
             }
         }
     }
 
-    /// The id by which the author's surface knows a draft.
-    fn surface_id(&self, draft_id: &str) -> String {
-        let made = self.record.made.iter().find(|m| m.id == draft_id);
-        made.map_or_else(|| draft_id.to_string(), |m| m.row_key.clone())
+    /// The id by which the author's surface knows a task.
+    fn surface_id(&self, task_id: &str) -> String {
+        let made = self.record.made.iter().find(|m| m.id == task_id);
+        made.map_or_else(|| task_id.to_string(), |m| m.row_key.clone())
     }
 
     /// The plan item of an id of the author's surface, once it exists.
@@ -286,7 +286,7 @@ impl<R: Runtime> Action<'_, R> {
         if snapshot.view.item(&id).is_some() {
             return Some(id);
         }
-        snapshot.task_of(&id)
+        snapshot.plan_item_of(&id)
     }
 
     /// FOR-FR-RGWB: the holds of the author, before the approval of the items.
@@ -355,11 +355,11 @@ impl<R: Runtime> Action<'_, R> {
                 continue;
             }
             let (known, fingerprint) = self.resolve(&entry.id);
-            // A task has the fingerprint of the draft that the author saw.
+            // A task has the fingerprint of the task that the author saw.
             let now = if known == item_id {
                 snapshot.fingerprints.get(&item_id).cloned()
             } else {
-                draft_fingerprint(&snapshot, &known).map(|(_, f)| f)
+                text_fingerprint(&snapshot, &known).map(|(_, f)| f)
             };
             if now.as_deref() != Some(fingerprint.as_str()) {
                 return Err(about(&entry.id)(scope_changed(&entry.id)));
@@ -461,25 +461,25 @@ pub fn put_feature_rule(
 }
 
 fn order_cycle() -> FactoryError {
-    FactoryError::new(ERR_ORDER_CYCLE, "The change requests wait for each other.")
+    FactoryError::new(ERR_ORDER_CYCLE, "The tasks wait for each other.")
 }
 
-/// FOR-FR-RQTB: the change requests of `left` that wait for no one of another
+/// FOR-FR-RQTB: the tasks of `left` that wait for no one of another
 /// feature in it, also not through one of their own feature.
 fn free_of_others<'a>(
-    left: &'a [UnpublishedChangeRequest],
-    order: &'a [ChangeRequestOrder],
-) -> Vec<&'a UnpublishedChangeRequest> {
-    let after = |u: &'a UnpublishedChangeRequest| {
-        order.iter().find(|o| o.draft_id == u.draft_id).map_or(&u.after, |o| &o.after)
+    left: &'a [UnpublishedTask],
+    order: &'a [TaskOrder],
+) -> Vec<&'a UnpublishedTask> {
+    let after = |u: &'a UnpublishedTask| {
+        order.iter().find(|o| o.task_id == u.task_id).map_or(&u.after, |o| &o.after)
     };
-    let mut free: Vec<&UnpublishedChangeRequest> = left.iter().collect();
+    let mut free: Vec<&UnpublishedTask> = left.iter().collect();
     loop {
-        let waits = |u: &&'a UnpublishedChangeRequest| {
-            after(u).iter().filter(|id| **id != u.draft_id).any(|id| {
-                let other = left.iter().find(|o| o.draft_id == *id);
+        let waits = |u: &&'a UnpublishedTask| {
+            after(u).iter().filter(|id| **id != u.task_id).any(|id| {
+                let other = left.iter().find(|o| o.task_id == *id);
                 other.is_some_and(|o| {
-                    o.feature_id != u.feature_id || !free.iter().any(|f| f.draft_id == *id)
+                    o.feature_id != u.feature_id || !free.iter().any(|f| f.task_id == *id)
                 })
             })
         };
@@ -505,7 +505,7 @@ fn has_cycle(creates: &[Creates]) -> bool {
 }
 
 /// FOR-FR-LPUN: refuse where something that the author saw is not the same now,
-/// or where a change request waits for one that the author left out.
+/// or where a task waits for one that the author left out.
 fn check_seen<R: Runtime>(
     app: &AppHandle<R>,
     snapshot: &Snapshot,

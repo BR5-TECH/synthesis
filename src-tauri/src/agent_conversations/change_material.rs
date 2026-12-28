@@ -117,7 +117,7 @@ fn file_parts(
 ) -> Vec<InputPart> {
     let mut parts = Vec::new();
     let mut cursor = 0usize;
-    for image in crate::draft_assets::read_references(text).images {
+    for image in crate::task_assets::read_references(text).images {
         let fits = image.start >= cursor
             && image.end <= text.len()
             && text.is_char_boundary(image.start)
@@ -167,7 +167,7 @@ fn change_image(
     }
     let rel = segments.join("/");
     let extension = rel.rsplit_once('.').map(|(_, e)| e)?;
-    let media_type = crate::draft_assets::image_media_type_for_extension(extension)?;
+    let media_type = crate::task_assets::image_media_type_for_extension(extension)?;
     let at = site.file_path(&rel).ok()?;
     let bytes = site.working_copy.read_bytes(&at).ok()?;
     Some((base64::engine::general_purpose::STANDARD.encode(bytes), media_type.to_string()))

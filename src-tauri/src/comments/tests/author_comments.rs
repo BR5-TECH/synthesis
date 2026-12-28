@@ -17,7 +17,7 @@ struct Opened {
     app: tauri::App<tauri::test::MockRuntime>,
     _dir: tempfile::TempDir,
     root: crate::fs::RootFs,
-    draft_id: String,
+    task_id: String,
 }
 
 impl Opened {
@@ -25,7 +25,7 @@ impl Opened {
         let dir = temp_root();
         let path = crate::changes::canonicalize_lenient(dir.path());
         let root = crate::fs::RootFs::for_root(&path);
-        let draft_id = make_draft(&root, "spec");
+        let task_id = make_task(&root, "spec");
         let app = tauri::test::mock_app();
         app.manage(crate::project::ProjectState::default());
         app.manage(crate::global_settings::GlobalSettingsStore::in_memory());
@@ -33,11 +33,11 @@ impl Opened {
         // The registry exists, as it does in the application.
         register_turn(
             &app.handle().clone(),
-            crate::agent_conversations::ConversationOrigin::stub_draft("t", &draft_id, false),
+            crate::agent_conversations::ConversationOrigin::stub_task("t", &task_id, false),
             None,
             None,
         );
-        Opened { app, _dir: dir, root, draft_id }
+        Opened { app, _dir: dir, root, task_id }
     }
 
     fn handle(&self) -> tauri::AppHandle<tauri::test::MockRuntime> {
@@ -47,7 +47,7 @@ impl Opened {
     fn open(&self, body: &str) -> Discussion {
         crate::comments::open_discussion(
             self.handle(),
-            DiscussionTarget::Draft { draft_id: self.draft_id.clone() },
+            DiscussionTarget::Task { task_id: self.task_id.clone() },
             None,
             body.into(),
             Vec::new(),
@@ -82,7 +82,7 @@ impl Opened {
 #[test]
 fn the_comments_the_author_posts_are_author_comments() {
     let o = Opened::new();
-    let opened = o.open("@arch decompose this draft");
+    let opened = o.open("@arch decompose this task");
     let opening = opened.comments[0].id.clone();
     assert!(is_author(&o.handle(), &opening));
     let added = o.add(&opened.id, "@arch accept it");
@@ -100,10 +100,10 @@ fn a_decision_comment_and_an_agent_comment_are_not_author_comments() {
     let record = crate::notes::new_note_id();
     add_comment_with_id(
         &o.root,
-        ThreadRef::discussion(&o.draft_id),
+        ThreadRef::discussion(&o.task_id),
         &opened.id,
         record.clone(),
-        "Accepted the proposed draft “A”, part 1 of 2.".into(),
+        "Accepted the proposed task “A”, part 1 of 2.".into(),
         &human("raver119"),
         "2026-01-01T00:00:01Z",
     )
@@ -112,7 +112,7 @@ fn a_decision_comment_and_an_agent_comment_are_not_author_comments() {
     let agent_comment = crate::notes::new_note_id();
     let by_agent = append_agent_comment_with(
         &o.root,
-        ThreadRef::discussion(&o.draft_id),
+        ThreadRef::discussion(&o.task_id),
         &opened.id,
         agent_comment.clone(),
         "On it.".into(),
@@ -157,7 +157,7 @@ fn each_answer_comment_of_a_submission_is_an_author_comment() {
     let o = Opened::new();
     let opened = o.open("@arch ask me");
     let set = set_for(&opened.id, "s1", &["one spec or two?", "where?"]);
-    let path = set_path(&o.root, &o.draft_id, &opened.id);
+    let path = set_path(&o.root, &o.task_id, &opened.id);
     o.root.create_file(&path, crate::fs::CreateMode::Exclusive).unwrap();
     o.root.write_bytes_atomic(&path, &serde_json::to_vec(&set).unwrap()).unwrap();
     let submitted = crate::comments::submit_discussion_question_answers(
@@ -191,7 +191,7 @@ fn the_append_reports_its_own_id_and_only_that_comment_is_noted() {
     let opened = o.open("@arch decompose");
     let (folded, minted) = add_comment_reporting_id(
         &o.root,
-        ThreadRef::discussion(&o.draft_id),
+        ThreadRef::discussion(&o.task_id),
         &opened.id,
         "accept it".into(),
         Vec::new(),
@@ -208,10 +208,10 @@ fn the_append_reports_its_own_id_and_only_that_comment_is_noted() {
     let record = crate::notes::new_note_id();
     add_comment_with_id(
         &o.root,
-        ThreadRef::discussion(&o.draft_id),
+        ThreadRef::discussion(&o.task_id),
         &opened.id,
         record.clone(),
-        "Accepted the proposed draft “A”, part 1 of 2.".into(),
+        "Accepted the proposed task “A”, part 1 of 2.".into(),
         &human("raver119"),
         "2026-01-01T00:00:02Z",
     )
@@ -228,7 +228,7 @@ fn a_retried_submission_notes_the_answers_it_committed() {
     let o = Opened::new();
     let opened = o.open("@arch ask me");
     let set = set_for(&opened.id, "s2", &["one spec or two?"]);
-    let path = set_path(&o.root, &o.draft_id, &opened.id);
+    let path = set_path(&o.root, &o.task_id, &opened.id);
     o.root.create_file(&path, crate::fs::CreateMode::Exclusive).unwrap();
     o.root.write_bytes_atomic(&path, &serde_json::to_vec(&set).unwrap()).unwrap();
     let answers = vec![answer_for(1, 1, "one", None)];

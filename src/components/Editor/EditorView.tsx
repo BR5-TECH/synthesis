@@ -20,7 +20,7 @@ import { EditorContent } from "@tiptap/react";
 import { sectionAt } from "./hunkHost";
 import { SelectionAffordance } from "./SelectionAffordance";
 import { FindPanel } from "../FindPanel";
-import { GutterMap, gridTemplate } from "../DraftDiscussion";
+import { GutterMap, gridTemplate } from "../TaskDiscussion";
 import { EditorDiscussionColumn } from "./EditorDiscussionColumn";
 import { HldDocumentLayout } from "./hld/HldLayout";
 import type { HldEditor } from "./hld/useHldEditor";
@@ -28,7 +28,7 @@ import { GithubTokenPicker } from "../GithubTokenPicker";
 import { MapPlanReviewLayer } from "../MapPlanProposal";
 import { ReviewOverlay } from "./ReviewOverlay";
 import { SourceReview } from "./SourceReview";
-import type { HunkOpening } from "../DraftDiscussion/OpenDiscussion";
+import type { HunkOpening } from "../TaskDiscussion/OpenDiscussion";
 import { ActionControl } from "../ActionControl";
 import { PageWidthRuler } from "./PageWidthRuler";
 import { UnreadableFile, useFocusAfterRetry } from "./UnreadableFile";
@@ -119,8 +119,8 @@ export interface EditorViewProps {
   /** PCR-FR-HDMC: raised by Discuss on a change, to focus the composer. */
   hunkFocus: number;
   rootRef: RefObject<HTMLDivElement | null>;
-  draft: CommentSelection | null;
-  setDraft: Dispatch<SetStateAction<CommentSelection | null>>;
+  task: CommentSelection | null;
+  setTask: Dispatch<SetStateAction<CommentSelection | null>>;
   focusedThread: string | null;
   setFocusedThread: (threadId: string | null) => void;
   pendingSelection: PendingSelection | null;
@@ -237,8 +237,8 @@ export function EditorView(props: EditorViewProps) {
     onShowProposal,
     modeLocked,
     rootRef,
-    draft,
-    setDraft,
+    task,
+    setTask,
     focusedThread,
     setFocusedThread,
     pendingSelection,
@@ -331,7 +331,7 @@ export function EditorView(props: EditorViewProps) {
             setPendingSelection(null);
             return;
           }
-          setDraft({ start, end, quote });
+          setTask({ start, end, quote });
           setPendingSelection(null);
           // CMT-FR-05: the composer lives in the column, so starting a
           // discussion has to make the column visible — otherwise activating
@@ -841,8 +841,8 @@ export function EditorView(props: EditorViewProps) {
             identityBlock={identityBlock}
             onChooseToken={() => setPickerOpen(true)}
             blocked={blocked}
-            draft={draft}
-            setDraft={setDraft}
+            task={task}
+            setTask={setTask}
             focusedThread={focusedThread}
             setFocusedThread={setFocusedThread}
             onFocusFragment={(threadId) => {

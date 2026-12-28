@@ -125,12 +125,12 @@ fn subject(row: &MapPlanRow) -> String {
         }
         RowFields::CreateMilestone(fields) => format!("the new milestone \"{}\"", fields.title),
         RowFields::ModifyMilestone(fields) => format!("milestone {}", fields.number),
-        RowFields::NewDraft(fields) => format!("the new change \"{}\"", fields.name),
-        RowFields::ModifyDraft(fields) => {
-            format!("the update of the change {} \"{}\"", fields.draft_id, fields.name)
+        RowFields::NewTask(fields) => format!("the new change \"{}\"", fields.name),
+        RowFields::ModifyTask(fields) => {
+            format!("the update of the change {} \"{}\"", fields.task_id, fields.name)
         }
-        RowFields::DropDraft(fields) => {
-            format!("the drop of the change {} \"{}\"", fields.draft_id, fields.name)
+        RowFields::DropTask(fields) => {
+            format!("the drop of the change {} \"{}\"", fields.task_id, fields.name)
         }
     }
 }

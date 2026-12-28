@@ -43,8 +43,8 @@ export function proofRefusal(reason: unknown): string {
       return "The branch of the run no longer exists.";
     case "queue_busy":
       return "Another run holds the queue of this run. Try again when it ends.";
-    case "proof_no_draft":
-      return "The run has no source draft.";
+    case "proof_no_task":
+      return "The run has no source task.";
     case "proof_superseded":
       return "A later run made the stored proof.";
     case "proof_not_saved":

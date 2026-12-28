@@ -76,7 +76,7 @@ fn the_log_lives_in_the_change_folder_with_the_change_envelope() {
 // CST-FR-WPHC / CST-FR-NCLF / CST-FR-WQKZ / CST-FR-HAMX / CST-FR-OXGK /
 // CST-FR-PUAN: the totals fold on the terms of DSS, with the version count.
 #[test]
-fn the_totals_fold_on_the_terms_of_the_draft_statistics() {
+fn the_totals_fold_on_the_terms_of_the_task_statistics() {
     let (_d, root) = store();
     append_change_events(
         &root,

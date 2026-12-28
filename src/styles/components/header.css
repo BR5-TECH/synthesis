@@ -14,9 +14,9 @@
    it to nothing and each calc() built on it silently becomes `auto` — a squashed
    toggle, and a menu laid out at the top of the tab over the toolbar. */
 :root {
-  --draft-actions-size: 36px;
-  --draft-actions-clear: calc(
-    var(--sp-4) + var(--draft-actions-size) + var(--sp-2)
+  --task-actions-size: 36px;
+  --task-actions-clear: calc(
+    var(--sp-4) + var(--task-actions-size) + var(--sp-2)
   );
 }
 
@@ -551,7 +551,7 @@
 
 /* Lifecycle status dot */
 .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
-.dot--draft    { background: var(--fg-4); }
+.dot--task    { background: var(--fg-4); }
 .dot--active   { background: var(--ok); }
 .dot--inactive { background: var(--fg-4); opacity: 0.5; }
 .dot--deleted  { background: var(--danger); opacity: 0.6; }

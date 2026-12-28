@@ -3,13 +3,13 @@
 
 use super::*;
 use crate::graduation::proof::{
-    publish_proof_impl, read_draft_proof_impl, read_proof_impl, restart_proof_step_with,
+    publish_proof_impl, read_proof_impl, read_task_proof_impl, restart_proof_step_with,
 };
 
 /// A `completed` run of `fx` whose page is missing.
 fn missing_run(fx: &Fixture) -> (GraduationRun, crate::streams::WorkStream) {
     let stream = fx.stream("editor");
-    let run = enqueue_draft(fx, &stream, "Add the empty state to the panel.");
+    let run = enqueue_task(fx, &stream, "Add the empty state to the panel.");
     let dispatch = ScriptedDispatch::new(vec![
         Turn::work().writing("src/panel.ts", "1\n"),
         Turn::ready(),
@@ -26,11 +26,11 @@ fn dispatch_of(
     ScriptedDispatch::new(turns)
 }
 
-/// A `completed` run of `fx` over a draft of its own, whose page is saved.
+/// A `completed` run of `fx` over a task of its own, whose page is saved.
 fn saved_run(fx: &Fixture, name: &str) -> (GraduationRun, crate::streams::WorkStream) {
     let stream = fx.stream(name);
-    let draft = fx.draft(&format!("Draft of {name}"));
-    let (done, _) = driven_on(fx, &stream, &draft, |id| proof_writing(id, PAGE));
+    let task = fx.task(&format!("Task of {name}"));
+    let (done, _) = driven_on(fx, &stream, &task, |id| proof_writing(id, PAGE));
     assert_eq!(done.proof.state, ProofState::Saved);
     (done, stream)
 }
@@ -52,15 +52,15 @@ fn restart_stores_the_page(state: GraduationRunState) {
     run.state = state;
     save_run(&fx.app, &mut run).unwrap();
     let app = fx.app.clone();
-    let draft = run.input.draft_id.clone();
-    let older = crate::drafts::proof::StoredProofRecord {
+    let task = run.input.task_id.clone();
+    let older = crate::tasks::proof::StoredProofRecord {
         run_id: "g-older".into(),
         run_name: "older".into(),
         run_created_at: "2000-01-01T00:00:00Z".into(),
         change: None,
         saved_at: "2000-01-01T00:00:00Z".into(),
     };
-    crate::drafts::proof::write_stored_proof(&store_of(&fx), &draft, b"<html>old</html>", &older)
+    crate::tasks::proof::write_stored_proof(&store_of(&fx), &task, b"<html>old</html>", &older)
         .unwrap();
     // POD-FR-JZRN: the work of the author in the stream, not committed.
     let worktree = stream.worktree();
@@ -70,7 +70,7 @@ fn restart_stores_the_page(state: GraduationRunState) {
     let seen = during.clone();
     let turn = proof_writing(&run.id, PAGE).writing("src/stray.ts", "2\n").doing(move || {
         *seen.lock().unwrap() =
-            Some(crate::graduation::proof::status::draft_status(&app, &draft).unwrap().state);
+            Some(crate::graduation::proof::status::task_status(&app, &task).unwrap().state);
     });
     let dispatch = ScriptedDispatch::new(vec![turn]);
 
@@ -118,7 +118,7 @@ fn a_restart_with_an_unreadable_working_copy_starts_no_turn() {
 }
 
 // POD-FR-AKZX: a run whose page is not missing, a run whose branch is gone,
-// whose draft is gone, or whose draft holds a newer proof, and a run whose
+// whose task is gone, or whose task holds a newer proof, and a run whose
 // queue another run holds are refused, and nothing changes.
 #[test]
 fn a_restart_is_refused_where_it_cannot_run() {
@@ -126,29 +126,28 @@ fn a_restart_is_refused_where_it_cannot_run() {
     let (run, stream) = missing_run(&fx);
     let refusal =
         |id: &str| restart_proof_step_with(&fx.app, id, dispatch_of(Vec::new()), true).unwrap_err();
-    let make_missing = |id: &str, draft: &str| {
+    let make_missing = |id: &str, task: &str| {
         let mut run = fx.reload(id);
-        run.proof = ProofRecord::missing(Some(draft.to_string()), "turn_failed");
+        run.proof = ProofRecord::missing(Some(task.to_string()), "turn_failed");
         save_run(&fx.app, &mut run).unwrap();
     };
 
     let (other, other_stream) = saved_run(&fx, "other");
     assert_eq!(refusal(&other.id), "proof_not_missing");
 
-    make_missing(&other.id, "no-such-draft");
-    assert_eq!(refusal(&other.id), "proof_no_draft");
+    make_missing(&other.id, "no-such-task");
+    assert_eq!(refusal(&other.id), "proof_no_task");
 
-    let newer = crate::drafts::proof::StoredProofRecord {
+    let newer = crate::tasks::proof::StoredProofRecord {
         run_id: "g-newer".into(),
         run_name: "newer".into(),
         run_created_at: "2999-01-01T00:00:00Z".into(),
         change: None,
         saved_at: "2999-01-01T00:00:00Z".into(),
     };
-    let draft = &other.input.draft_id;
-    crate::drafts::proof::write_stored_proof(&store_of(&fx), draft, PAGE.as_bytes(), &newer)
-        .unwrap();
-    make_missing(&other.id, draft);
+    let task = &other.input.task_id;
+    crate::tasks::proof::write_stored_proof(&store_of(&fx), task, PAGE.as_bytes(), &newer).unwrap();
+    make_missing(&other.id, task);
     assert_eq!(refusal(&other.id), "proof_superseded");
 
     std::fs::remove_dir_all(other_stream.worktree()).unwrap();
@@ -161,10 +160,10 @@ fn a_restart_is_refused_where_it_cannot_run() {
     assert_eq!(fx.reload(&run.id).proof.state, ProofState::Missing);
 }
 
-// POD-FR-PVYT, POD-FR-QNZY: the page is read from the draft, by run and by
-// draft. A read by draft needs no branch. A draft with no proof has none.
+// POD-FR-PVYT, POD-FR-QNZY: the page is read from the task, by run and by
+// task. A read by task needs no branch. A task with no proof has none.
 #[test]
-fn the_stored_page_is_read_by_run_and_by_draft() {
+fn the_stored_page_is_read_by_run_and_by_task() {
     let fx = fixture_with_proof(Some(true));
     let (done, stream) = saved_run(&fx, "editor");
     std::fs::remove_dir_all(stream.worktree()).unwrap();
@@ -177,9 +176,9 @@ fn the_stored_page_is_read_by_run_and_by_draft() {
     assert_eq!(wire["size"], PAGE.len());
     assert_eq!(wire["runId"], done.id.as_str());
     assert!(wire["runName"].is_string());
-    assert_eq!(read_draft_proof_impl(&fx.app, &done.input.draft_id), Ok(page));
-    let empty = fx.draft("No proof");
-    assert_eq!(read_draft_proof_impl(&fx.app, &empty).unwrap_err(), "proof_not_saved");
+    assert_eq!(read_task_proof_impl(&fx.app, &done.input.task_id), Ok(page));
+    let empty = fx.task("No proof");
+    assert_eq!(read_task_proof_impl(&fx.app, &empty).unwrap_err(), "proof_not_saved");
     assert_eq!(read_proof_impl(&fx.app, "g-none").unwrap_err(), "run_not_found");
 }
 

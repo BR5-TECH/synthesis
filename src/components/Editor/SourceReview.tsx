@@ -4,7 +4,7 @@
  * PCR-FR-SKRV; `ESH-editor-source-files.md` ESH-FR-SRVW).
  *
  * A textarea cannot carry decorations in its text, so while a proposal is
- * pending the file text is drawn read-only, with the draft review's own
+ * pending the file text is drawn read-only, with the task review's own
  * decorations: the struck-through text a change removes, the block with the
  * text it proposes, the chip, and the gutter map. Editing of the file resumes
  * when the proposal closes. The proposed text of a change stays editable, in a
@@ -13,7 +13,7 @@
 import { Fragment, useEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { findNearest } from "../../state/commentAnchors";
-import { GutterMap, HUNK_ATTR, HUNK_CLASS, hunkLabel, type DecoratedHunk } from "../DraftDiscussion";
+import { GutterMap, HUNK_ATTR, HUNK_CLASS, hunkLabel, type DecoratedHunk } from "../TaskDiscussion";
 import { ReviewOverlay } from "./ReviewOverlay";
 import type { EditorReview, ReviewHunk } from "./props";
 
@@ -64,7 +64,7 @@ export function placeOnSource(text: string, hunks: readonly ReviewHunk[]): Decor
       position: hunk.position,
       total: hunk.total,
       agent: hunk.agent,
-      draft: hunk.draft,
+      task: hunk.task,
       editable: hunk.editable,
       diagram: hunk.diagram,
       title: hunk.title,
@@ -163,7 +163,7 @@ export function SourceReview({
       // DCR-FR-09 / DCR-FR-24: what the change proposes, in its own block.
       const label = hunkLabel(hunk);
       const editable = hunk.editable && hunk.state !== "rejected";
-      const value = hunk.draft ?? hunk.after ?? "";
+      const value = hunk.task ?? hunk.after ?? "";
       parts.push(
         <span
           key={`${hunk.id}:add`}

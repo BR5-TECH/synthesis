@@ -1,8 +1,8 @@
 //! The event vocabulary and the totals it folds to
-//! (`../../../specifications/core/DSS-draft-statistics-storage.md`).
+//! (`../../../specifications/core/DSS-task-statistics-storage.md`).
 //!
-//! Every line of a draft's log is one [`StatisticsEvent`]: the envelope of
-//! DSS-FR-MHJC — `v`, `event_id`, `draft_id`, `at`, `type` — and the fields that
+//! Every line of a task's log is one [`StatisticsEvent`]: the envelope of
+//! DSS-FR-MHJC — `v`, `event_id`, `task_id`, `at`, `type` — and the fields that
 //! type defines. The vocabulary is closed (DSS-FR-XBGA): there is no event that
 //! edits, retracts, or corrects another, because the fold reconciles duplicates
 //! by identity rather than by amendment (DSS-FR-PNUE).
@@ -11,7 +11,7 @@
 //! candidate, a rationale, a comment body, an exchange message, a tool argument,
 //! a tool result, agent output, or any part of a credential. An event carries
 //! instants, identities, counts, a bucket, a decision, and reported token
-//! numbers, and the log is committed, so that closure is what keeps a draft's
+//! numbers, and the log is committed, so that closure is what keeps a task's
 //! account safe to share.
 
 use serde::{Deserialize, Serialize};
@@ -77,7 +77,7 @@ pub enum Representation {
     TurnAggregate,
 }
 
-/// DSS-FR-OPMB: the way a draft change proposal went.
+/// DSS-FR-OPMB: the way a task change proposal went.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum Decision {
@@ -160,13 +160,13 @@ pub struct UsageRecord {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum EventBody {
-    /// DSS-FR-VCTQ: the draft's telemetry activation boundary. The envelope's
+    /// DSS-FR-VCTQ: the task's telemetry activation boundary. The envelope's
     /// `at` is the boundary instant, so the event carries no field of its own.
     TelemetryActivated,
     /// DSS-FR-RIDW: one settled foreground editing interval.
     #[serde(rename_all = "camelCase")]
     EditingInterval { interval_id: String, started_at: String, ended_at: String },
-    /// AGC-FR-YQMD: one draft-scoped conversational agent turn.
+    /// AGC-FR-YQMD: one task-scoped conversational agent turn.
     #[serde(rename_all = "camelCase")]
     ConversationTurn {
         turn_id: String,
@@ -207,11 +207,11 @@ pub enum EventBody {
         #[serde(flatten)]
         tokens: ReportedTokens,
     },
-    /// DHS-FR-ZQNM: one settled draft-history entry.
+    /// DHS-FR-ZQNM: one settled task-history entry.
     #[serde(rename_all = "camelCase")]
     #[serde(rename = "draft_history_entry")]
-    DraftHistoryEntry { entry_id: String, seq: u32, source_kind: HistorySourceKind },
-    /// DCP-FR-WTKA: one final draft change-proposal decision.
+    TaskHistoryEntry { entry_id: String, seq: u32, source_kind: HistorySourceKind },
+    /// DCP-FR-WTKA: one final task change-proposal decision.
     #[serde(rename_all = "camelCase")]
     ProposalDecision { proposal_id: String, decision: Decision },
 }
@@ -240,7 +240,7 @@ impl EventBody {
             EventBody::ConversationTurn { .. } => "conversation_turn",
             EventBody::AgentOperation { .. } => "agent_operation",
             EventBody::TokenUsage { .. } => "token_usage",
-            EventBody::DraftHistoryEntry { .. } => "draft_history_entry",
+            EventBody::TaskHistoryEntry { .. } => "draft_history_entry",
             EventBody::ProposalDecision { .. } => "proposal_decision",
         }
     }
@@ -253,7 +253,7 @@ pub struct StatisticsEvent {
     pub v: u32,
     pub event_id: String,
     #[serde(rename = "draftId")]
-    pub draft_id: String,
+    pub task_id: String,
     pub at: String,
     #[serde(flatten)]
     pub body: EventBody,
@@ -339,15 +339,15 @@ pub struct BucketTokens {
     pub total: TokenPair,
 }
 
-/// DSS-FR-YOVS: what `read_draft_statistics` answers with — aggregate
+/// DSS-FR-YOVS: what `read_task_statistics` answers with — aggregate
 /// captured-lifetime totals, each carrying its own availability, and nothing per
 /// run, per conversation, or per event.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct DraftStatisticsTotals {
+pub struct TaskStatisticsTotals {
     pub editing_time_ms: Measure,
     pub ai_interactions: Measure,
-    pub draft_edits: Measure,
+    pub task_edits: Measure,
     pub accepted_proposals: Measure,
     pub rejected_proposals: Measure,
     pub conversation_tokens: TokenPair,
@@ -355,17 +355,17 @@ pub struct DraftStatisticsTotals {
     pub agent_tokens: BucketTokens,
 }
 
-/// [`DraftStatisticsTotals`] with the draft it is about and the boundary it was
+/// [`TaskStatisticsTotals`] with the task it is about and the boundary it was
 /// collected from.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct DraftStatistics {
-    pub draft_id: String,
-    /// DSS-FR-JRSY: the draft's one boundary, or null where its log holds no
+pub struct TaskStatistics {
+    pub task_id: String,
+    /// DSS-FR-JRSY: the task's one boundary, or null where its log holds no
     /// `telemetry_activated` event and where it has no log at all.
     pub boundary_at: Option<String>,
     #[serde(flatten)]
-    pub totals: DraftStatisticsTotals,
+    pub totals: TaskStatisticsTotals,
     /// DSS-FR-LDFK: how many lines the fold could not read and left in place.
     pub unreadable_lines: u32,
 }

@@ -12,7 +12,7 @@ The tab where the author reads the proof of delivery of a task and follows its p
 3. **MGD-FR-JLTK** The tab reads `"read proof (run_id)"` for the latest run of the task, which answers the stored proof that the run made. The header names the size of the proof.
 4. **MGD-FR-FCUO** The proof renders in a **restricted viewer**: a frame that runs no script, loads no remote resource, and submits no form. A line above the frame says that the page is agent output and that scripts are off.
 5. **MGD-FR-VNKF** A link in the proof page does not navigate the frame. Activating a link to the web opens it in the system browser after a confirmation that names the address.
-6. **MGD-FR-VQTP** Where the proof of the run is missing, the viewer area says so and offers **Make the proof again**, which invokes `"restart proof step (run_id)"`. Where the run records no source draft, or its draft holds no proof of this run on this machine, the viewer area states why in words and offers no restart. The pull request bar stays available.
+6. **MGD-FR-VQTP** Where the proof of the run is missing, the viewer area says so and offers **Make the proof again**, which invokes `"restart proof step (run_id)"`. Where the run records no source task, or its task holds no proof of this run on this machine, the viewer area states why in words and offers no restart. The pull request bar stays available.
 7. **MGD-FR-LNQZ** **Open diff** opens the Changes panel in its branch mode against the target branch of the run (per `CHG-changes.md`).
 8. **MGD-FR-EYSK** The **pull request bar** at the foot of the tab states the pull request in words: `Pull request #N is open`, `is merged`, `is closed`, or `No pull request yet`. One fact line shows the task branch, the target branch, the count of commits, the verdicts as `review N of M ready`, and the checks.
 8. **MGD-FR-XKAW** While the run is `waiting`, or works on an attempt of assisted work, the bar also states the wait reason and the attempts in the words of `GRU-graduation-runs.md` GRU-FR-PWAT.
@@ -53,7 +53,7 @@ Run with a note:
 │ No pull request yet                                                                                    │
 │ The remote is not on GitHub. The branch is pushed. Open the pull request by hand.   [Create pull request] │
 ```
-- Layout notes: the viewer frame fills the document column and scrolls inside itself. The pull request bar sticks to the foot of the document column. Branch names use `diff`-style mono type. **Merge** is `btn--primary`; **Open pull request** is `btn--default`; **Send back** is `btn--ghost`. The discussion column uses the split of `DDS-draft-discussion.md` DDS-FR-PNXR.
+- Layout notes: the viewer frame fills the document column and scrolls inside itself. The pull request bar sticks to the foot of the document column. Branch names use `diff`-style mono type. **Merge** is `btn--primary`; **Open pull request** is `btn--default`; **Send back** is `btn--ghost`. The discussion column uses the split of `DDS-task-discussion.md` DDS-FR-PNXR.
 
 ## UI contract boundary
 - **Owned by the UI**: the restricted frame and its sandbox attributes, the link confirmation, the pull request bar and its wording, button enablement, and focus.

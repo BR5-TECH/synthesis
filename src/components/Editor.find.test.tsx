@@ -309,7 +309,7 @@ describe("matching the in-memory buffer (EFR-FR-DKQT)", () => {
   it("finds text the user typed but has not saved", async () => {
     const { sessions, source } = await renderInTextMode("published text");
 
-    fireEvent.change(source, { target: { value: "published text with draft" } });
+    fireEvent.change(source, { target: { value: "published text with task" } });
     setFind(sessions, { form: "find" });
     fireEvent.change(query(), { target: { value: "draft" } });
 

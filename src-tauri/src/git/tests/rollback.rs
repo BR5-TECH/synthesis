@@ -71,7 +71,7 @@ fn rollback_removes_an_untracked_file_without_removing_its_parent() {
     let f = Fixture::new();
     f.write("keep.md", "one\n");
     f.commit("base");
-    f.write("src/scratch/notes.txt", "draft\n");
+    f.write("src/scratch/notes.txt", "task\n");
 
     let outcome = rollback(&f, &["src/scratch/notes.txt"]);
 
@@ -92,7 +92,7 @@ fn rollback_refuses_a_directory_and_leaves_everything_beneath_it() {
     let f = Fixture::new();
     f.write("keep.md", "one\n");
     f.commit("base");
-    f.write("src/scratch/notes.txt", "draft\n");
+    f.write("src/scratch/notes.txt", "task\n");
 
     let outcome = rollback(&f, &["src/scratch"]);
 

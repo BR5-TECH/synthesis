@@ -1,5 +1,5 @@
-/* The draft discussion column's message stream
-   (`../../../specifications/ui/DDS-draft-discussion.md` DDS-FR-ZMXQ through
+/* The task discussion column's message stream
+   (`../../../specifications/ui/DDS-task-discussion.md` DDS-FR-ZMXQ through
    DDS-FR-RJEV, and `../../../specifications/ui/DQA-discussion-question-answering.md`
    DQA-FR-KYWR, DQA-FR-ZPGM).
 
@@ -7,10 +7,10 @@
    colour, size, radius, or duration, so the two themes differ by token value
    alone and the geometry is identical in both (DDS-FR-RJEV).
 
-   Scope: these rules reach the draft's discussion column and nothing else. The
+   Scope: these rules reach the task's discussion column and nothing else. The
    rail's card, the action control's panel, the detached overlay and the
    conversation tab keep the treatment `./conversation-presentation.css` gives
-   them — a draft conversation is the one this spec covers, and it holds no
+   them — a task conversation is the one this spec covers, and it holds no
    presentation instance at all (CVP-FR-DKPW). */
 
 /* ---------- the content column (DDS-FR-ZMXQ) ---------- */
@@ -25,7 +25,7 @@
   padding: var(--sp-4-5) 0 var(--sp-5);
 }
 /* The measure is the document page's own (`--doc-page-width`). A message and the
-   draft it is about are read side by side, so the two columns are set on one
+   task it is about are read side by side, so the two columns are set on one
    measure rather than on two that happen to be close. */
 .dds-stream__column {
   width: min(var(--doc-page-width), calc(100% - var(--sp-3-5) * 2));

@@ -132,11 +132,11 @@ beforeEach(() => {
   invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
     switch (cmd) {
       case "get_github_polling_state":
-      case "poll_github_ready_tasks":
+      case "poll_github_ready_issues":
         return polling;
       case "claim_github_task":
         order.push(cmd);
-        return { draftId: "gh-42", draftName: "Add retry to the sync job" };
+        return { taskId: "gh-42", taskName: "Add retry to the sync job" };
       case "acknowledge_github_claim":
         // The dialog must already be on screen when this is called.
         order.push(
@@ -162,11 +162,11 @@ afterEach(() => {
 });
 
 describe("GitHub polling in the main window", () => {
-  it("GIT-FR-CVSB, NTF-FR-VALU, NTF-FR-JLXL, NTF-FR-24: the launch poll runs with the Git panel hidden, a change with no new issue raises nothing, and new issues raise with the github-ready-tasks key and the bottom/git address", async () => {
+  it("GIT-FR-CVSB, NTF-FR-VALU, NTF-FR-JLXL, NTF-FR-24: the launch poll runs with the Git panel hidden, a change with no new issue raises nothing, and new issues raise with the github-ready-issues key and the bottom/git address", async () => {
     render(<App />);
     await enterIde();
-    await waitFor(() => expect(calls("poll_github_ready_tasks")).toHaveLength(1));
-    expect(screen.queryByTestId("ready-tasks")).toBeNull();
+    await waitFor(() => expect(calls("poll_github_ready_issues")).toHaveLength(1));
+    expect(screen.queryByTestId("ready-issues")).toBeNull();
 
     // NTF-FR-VALU: the view is read again, so the event was heard.
     const reads = calls("get_github_polling_state").length;
@@ -186,7 +186,7 @@ describe("GitHub polling in the main window", () => {
     );
     await waitFor(() => expect(posts()).toHaveLength(1));
     const posted = posts()[0];
-    expect(posted.key).toBe("github-ready-tasks");
+    expect(posted.key).toBe("github-ready-issues");
     expect(posted.body).toBe("Add retry, Fix login");
     expect(posted.payload).toBe(
       mintAddress("~/dev/acme", activeWorktreePath, { kind: "bottom", surface: "git" }),
@@ -199,7 +199,7 @@ describe("GitHub polling in the main window", () => {
       }),
     );
     await waitFor(() => expect(posts()).toHaveLength(2));
-    expect(posts()[1].body).toBe("5 new ready tasks");
+    expect(posts()[1].body).toBe("5 new ready issues");
   });
 
   it("NTF-FR-JLXL, NTF-FR-WMBD, NTF-FR-KTRQ, NTF-FR-FNXO: with the main window focused the raise is an Info toast and posts nothing, and a click on it opens the Git panel", async () => {
@@ -214,20 +214,20 @@ describe("GitHub polling in the main window", () => {
     const toast = await screen.findByTestId("notification-toast");
     expect(toast).toHaveAttribute("data-level", "Info");
     expect(toast).toHaveAttribute("role", "status");
-    expect(toast).toHaveAttribute("data-key", "github-ready-tasks");
+    expect(toast).toHaveAttribute("data-key", "github-ready-issues");
     expect(posts()).toHaveLength(0);
 
     await userEvent.click(screen.getByTestId("notification-toast-target"));
     await waitFor(() =>
       expect(screen.queryByTestId("notification-toast")).toBeNull(),
     );
-    expect(await screen.findByRole("tab", { name: /Ready tasks/ })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: /Ready issues/ })).toBeInTheDocument();
   });
 
   it("GIT-FR-AKYZ, NTF-FR-UZGZ, NTF-FR-RNGG, NTF-FR-24: a configuration that becomes invalid raises one Error under its key, addressed to the section, and naming the missing status and the Project", async () => {
     render(<App />);
     await enterIde();
-    await waitFor(() => expect(calls("poll_github_ready_tasks")).toHaveLength(1));
+    await waitFor(() => expect(calls("poll_github_ready_issues")).toHaveLength(1));
     expect(posts()).toHaveLength(0);
 
     polling = invalidView();
@@ -309,7 +309,7 @@ describe("GitHub polling in the main window", () => {
     render(<App />);
     await enterIde();
     await userEvent.click(screen.getByRole("button", { name: "Git" }));
-    await userEvent.click(await screen.findByRole("tab", { name: /Ready tasks/ }));
+    await userEvent.click(await screen.findByRole("tab", { name: /Ready issues/ }));
     await userEvent.click(
       await screen.findByRole("button", {
         name: "Claim and implement #42 Add retry to the sync job",
@@ -324,7 +324,7 @@ describe("GitHub polling in the main window", () => {
       ]),
     );
 
-    // GSD-FR-LXAF: cancelling changes nothing about the draft or its issue.
+    // GSD-FR-LXAF: cancelling changes nothing about the task or its issue.
     const before = invokeMock.mock.calls.length;
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() =>
@@ -332,17 +332,17 @@ describe("GitHub polling in the main window", () => {
     );
     const after = invokeMock.mock.calls.slice(before).map((c) => c[0]);
     expect(after).not.toContain("start_graduation");
-    expect(after).not.toContain("set_draft_status");
+    expect(after).not.toContain("set_task_status");
     expect(after).not.toContain("claim_github_task");
   });
 
   it("NTF-FR-JLXL: polls with new issues raise one time per event under one key, also with the Git panel open", async () => {
     render(<App />);
     await enterIde();
-    // The Ready tasks section mounted too, so a second subscriber would show.
+    // The Ready issues section mounted too, so a second subscriber would show.
     await userEvent.click(screen.getByRole("button", { name: "Git" }));
-    await userEvent.click(await screen.findByRole("tab", { name: /Ready tasks/ }));
-    await screen.findByTestId("ready-tasks");
+    await userEvent.click(await screen.findByRole("tab", { name: /Ready issues/ }));
+    await screen.findByTestId("ready-issues");
 
     act(() =>
       fireBusEvent("github-polling-changed", {
@@ -364,24 +364,24 @@ describe("GitHub polling in the main window", () => {
     );
     await waitFor(() => expect(posts().some((p) => p.body === "Cache it")).toBe(true));
     expect(posts().map((p) => p.key)).toEqual([
-      "github-ready-tasks",
-      "github-ready-tasks",
-      "github-ready-tasks",
+      "github-ready-issues",
+      "github-ready-issues",
+      "github-ready-issues",
     ]);
     expect(posts().map((p) => p.body)).toEqual(["Add retry", "Fix login", "Cache it"]);
   });
 
-  it("GIT-FR-FTHT / GSD-FR-LXAF: a shadow draft's dialog asks the same questions; cancel or a refused start keeps the row and its Graduate", async () => {
+  it("GIT-FR-FTHT / GSD-FR-LXAF: a shadow task's dialog asks the same questions; cancel or a refused start keeps the row and its Graduate", async () => {
     polling = pollingView({ tasks: [], shadows: [shadowRow()] });
     render(<App />);
     await enterIde();
     await userEvent.click(screen.getByRole("button", { name: "Git" }));
-    await userEvent.click(await screen.findByRole("tab", { name: /Ready tasks/ }));
+    await userEvent.click(await screen.findByRole("tab", { name: /Ready issues/ }));
     const graduateButton = () =>
       screen.getByRole("button", { name: "Implement Cache invalidation (#9)" });
 
     // GSD-FR-LXAF: the same stream and standing-work questions an ordinary
-    // draft's dialog asks of a stream a run holds (GSD-FR-VKLD).
+    // task's dialog asks of a stream a run holds (GSD-FR-VKLD).
     await userEvent.click(await screen.findByRole("button", { name: "Implement Cache invalidation (#9)" }));
     let dialog = await screen.findByRole("dialog", { name: /Implement/ });
     await chooseRunningStream();
@@ -393,7 +393,7 @@ describe("GitHub polling in the main window", () => {
     expect(answered).toEqual([
       "commit",
       "commit_and_push",
-      // GSD-FR-BZHW: the destination is asked first, for a shadow draft as for
+      // GSD-FR-BZHW: the destination is asked first, for a shadow task as for
       // any other.
       "direct",
       "factory",
@@ -407,7 +407,7 @@ describe("GitHub polling in the main window", () => {
     // GIT-FR-FTHT: cancelling keeps the row and its Graduate.
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /Implement/ })).toBeNull());
-    expect(screen.getByTestId("shadow-draft-gh-1")).toBeInTheDocument();
+    expect(screen.getByTestId("shadow-task-gh-1")).toBeInTheDocument();
     expect(graduateButton()).toBeEnabled();
 
     // GIT-FR-FTHT / GSD-FR-LXAF: a refused start changes nothing either.
@@ -420,7 +420,7 @@ describe("GitHub polling in the main window", () => {
     const after = invokeMock.mock.calls.slice(before).map((c) => c[0]);
     expect(after).toContain("start_graduation");
     for (const cmd of [
-      "set_draft_status",
+      "set_task_status",
       "claim_github_task",
       "retry_github_claim",
       "acknowledge_github_claim",
@@ -428,7 +428,7 @@ describe("GitHub polling in the main window", () => {
       expect(after).not.toContain(cmd);
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /Implement/ })).toBeNull());
-    expect(screen.getByTestId("shadow-draft-gh-1")).toBeInTheDocument();
+    expect(screen.getByTestId("shadow-task-gh-1")).toBeInTheDocument();
     expect(graduateButton()).toBeEnabled();
   });
 });

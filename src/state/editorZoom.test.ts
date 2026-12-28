@@ -444,7 +444,7 @@ describe("zoomable tabs", () => {
     expect(isZoomableTab(tab({ artifactId: "a.md" }))).toBe(true);
     expect(isZoomableTab(tab({ kind: "draft" }))).toBe(true);
     expect(isZoomableTab(tab({ kind: "document" }))).toBe(true);
-    expect(isZoomableTab(tab({ kind: "draftPreview" }))).toBe(true);
+    expect(isZoomableTab(tab({ kind: "taskPreview" }))).toBe(true);
     expect(isZoomableTab(tab({ kind: "openspecChange" }))).toBe(true);
     expect(isZoomableTab(tab({ kind: "diff", artifactId: "a.md" }))).toBe(true);
     // A Diff tab whose comparison deletes the file shows its original text.

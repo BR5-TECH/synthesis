@@ -16,10 +16,12 @@ function call(tool: string, activationSeq: number): ActiveToolCall {
 
 /** PVC-FR-JBPC: each legacy name of a conversation tool, and its current name. */
 const LEGACY_NAMES: Array<[string, string]> = [
-  ["search_drafts", "search_changes"],
-  ["read_draft", "read_change"],
-  ["propose_draft_changes", "propose_change_edits"],
-  ["decide_draft_changes", "decide_change_edits"],
+  ["search_drafts", "search_tasks"],
+  ["read_draft", "read_task"],
+  ["propose_draft_changes", "propose_task_edits"],
+  ["decide_draft_changes", "decide_task_edits"],
+  ["search_changes", "search_tasks"],
+  ["read_change", "read_task"],
 ];
 
 describe("CTA-FR-HEYB: the activity vocabulary", () => {
@@ -34,8 +36,8 @@ describe("CTA-FR-HEYB: the activity vocabulary", () => {
     const vocabulary: Array<[string, string]> = [
       ["search_specifications", "Searching related specifications…"],
       ["read_file", "Reading a project file…"],
-      ["search_changes", "Searching changes…"],
-      ["read_change", "Reading a change…"],
+      ["search_tasks", "Searching tasks…"],
+      ["read_task", "Reading a task…"],
       ["search_notes", "Searching notes…"],
       ["search_skills", "Searching available skills…"],
       ["list_skills", "Listing available skills…"],
@@ -44,10 +46,10 @@ describe("CTA-FR-HEYB: the activity vocabulary", () => {
       ["ask_advisors", "Asking the advisors…"],
       ["delegate_tasks", "Delegating the work…"],
       ["ask_discussion_questions", "Preparing questions for you…"],
-      ["propose_change_edits", "Preparing change edits…"],
+      ["propose_task_edits", "Preparing task edits…"],
       ["propose_prompt_changes", "Preparing prompt changes…"],
       ["propose_diagram_changes", "Preparing diagram changes…"],
-      ["decide_change_edits", "Deciding change edits…"],
+      ["decide_task_edits", "Deciding task edits…"],
       ["decide_prompt_changes", "Deciding prompt changes…"],
       ["openrouter:web_search", "Searching the web…"],
       ["openrouter:web_fetch", "Fetching from the web…"],
@@ -62,7 +64,7 @@ describe("CTA-FR-HEYB: the activity vocabulary", () => {
     expect(Object.keys(TOOL_ACTIVITY_STATUS).sort()).toEqual(
       [...vocabulary.map(([tool]) => tool), ...LEGACY_NAMES.map(([legacy]) => legacy)].sort(),
     );
-    expect(Object.keys(TOOL_ACTIVITY_STATUS)).toHaveLength(23);
+    expect(Object.keys(TOOL_ACTIVITY_STATUS)).toHaveLength(25);
   });
 
   it("PVC-FR-JBPC, CTA-FR-HEYB: a call with a legacy name reads the status of its current name", () => {
@@ -73,15 +75,15 @@ describe("CTA-FR-HEYB: the activity vocabulary", () => {
         activityStatus({ activeToolCalls: [call(current, 1)] }),
       );
     }
-    expect(toolActivityStatus("search_drafts")).toBe("Searching changes…");
-    expect(toolActivityStatus("read_draft")).toBe("Reading a change…");
-    expect(toolActivityStatus("propose_draft_changes")).toBe("Preparing change edits…");
-    expect(toolActivityStatus("decide_draft_changes")).toBe("Deciding change edits…");
+    expect(toolActivityStatus("search_drafts")).toBe("Searching tasks…");
+    expect(toolActivityStatus("read_draft")).toBe("Reading a task…");
+    expect(toolActivityStatus("propose_draft_changes")).toBe("Preparing task edits…");
+    expect(toolActivityStatus("decide_draft_changes")).toBe("Deciding task edits…");
   });
 
   it("PVC-FR-JBPC, CTA-FR-HEYB: an advisor's call with a legacy name names the advisor and the current status", () => {
     const legacy: ActiveToolCall = { ...call("read_draft", 1), advisor: "sec" };
-    expect(activityStatus({ activeToolCalls: [legacy] })).toBe("@sec: Reading a change…");
+    expect(activityStatus({ activeToolCalls: [legacy] })).toBe("@sec: Reading a task…");
   });
 
   it("PVC-FR-JBPC, CTA-FR-HEYB: the OpenSpec tools, which no conversation vocabulary names, read Working…", () => {

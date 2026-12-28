@@ -12,7 +12,7 @@ import * as api from "../api";
 import { onExternalConnectionsChanged } from "../externalAgentEvents";
 import { logInfo, logWarn } from "../logging";
 import type { ExternalConnection, ExternalConnections } from "../types";
-import { Modal } from "./DraftsPanelParts";
+import { Modal } from "./TasksPanelParts";
 import { errorCode, failureText } from "./externalAgentsText";
 import { ExternalAgentDialog } from "./ExternalAgentDialog";
 import { formatRelative } from "./ProjectPicker";

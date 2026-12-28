@@ -18,7 +18,7 @@ pub fn list_fragment_discussions_in(
 /// Mirrors `notes::NoteListItem`: the record as stored, plus the resolution the
 /// panel needs and cannot work out for itself. `owner_unavailable` is what
 /// `CMP-comments-panel.md` CMP-FR-12 renders as a last-known path that opens
-/// nothing: the artifact file is gone, the draft is gone, or the note is gone.
+/// nothing: the artifact file is gone, the task is gone, or the note is gone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscussionListItem {
@@ -33,22 +33,22 @@ pub struct DiscussionListItem {
 /// append-only and `follow_rename` moves the file rather than rewriting its lines.
 /// It is the starting point for `resolve_log_artifact`, never the answer on its own.
 ///
-/// `owner_is_draft` selects whose paths count. A draft's log names a draft file
+/// `owner_is_task` selects whose paths count. A task's log names a task file
 /// through its fragment; in the committed folder only an artifact owner counts, so
-/// a draft's log misplaced there contributes nothing rather than leaking into the
+/// a task's log misplaced there contributes nothing rather than leaking into the
 /// project-wide read (CMS-FR-33).
-pub(super) fn recorded_artifact_path(events: &[Event], owner_is_draft: bool) -> Option<&str> {
+pub(super) fn recorded_artifact_path(events: &[Event], owner_is_task: bool) -> Option<&str> {
     events.iter().find_map(|e| match &e.body {
         EventBody::ThreadOpened { artifact_path, .. } => Some(artifact_path.as_str()),
         EventBody::DiscussionOpened { fragment_target: Some(fragment), .. }
-            if owner_is_draft == matches!(fragment.owner, DiscussionTarget::Draft { .. }) =>
+            if owner_is_task == matches!(fragment.owner, DiscussionTarget::Task { .. }) =>
         {
             Some(fragment.path.as_str())
         }
         EventBody::DiscussionOpened {
             target: Some(DiscussionTarget::Artifact { artifact_id }),
             ..
-        } if !owner_is_draft => Some(artifact_id.as_str()),
+        } if !owner_is_task => Some(artifact_id.as_str()),
         _ => None,
     })
 }
@@ -183,52 +183,49 @@ pub(super) fn sort_items(items: &mut [DiscussionListItem]) {
     });
 }
 
-/// Where a `draft`-scoped log lives (CMS-FR-37): `drafts/<draft-id>/comments/`
+/// Where a `draft`-scoped log lives (CMS-FR-37): `drafts/<task-id>/comments/`
 /// inside the repository machine store.
 ///
-/// Addressed by the draft's **stable id** alone (`DRS-draft-storage.md`
-/// DRS-FR-02), exactly as a statistics log is (`DSS-draft-statistics-storage.md`
-/// DSS-FR-KQVN), so renaming a draft, filing it under a folder, and moving it
+/// Addressed by the task's **stable id** alone (`DRS-task-storage.md`
+/// DRS-FR-02), exactly as a statistics log is (`DSS-task-statistics-storage.md`
+/// DSS-FR-KQVN), so renaming a task, filing it under a folder, and moving it
 /// between folders each leave its whole review where it is and nothing is moved
-/// with the draft.
+/// with the task.
 ///
 /// The id is checked before it becomes a path rather than trusted from the
-/// caller: a `draft_id` of `..` composes a path that normalises to somewhere
+/// caller: a `task_id` of `..` composes a path that normalises to somewhere
 /// still inside the store, so the escape gate alone would admit it, and one of
 /// the operations below is a recursive delete.
-pub(super) fn draft_comments_dir(
+pub(super) fn task_comments_dir(
     root: &crate::fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
 ) -> Result<PathBuf, String> {
-    if !is_storage_id(draft_id) {
-        return Err(ERR_DRAFT_NOT_FOUND.to_string());
+    if !is_storage_id(task_id) {
+        return Err(ERR_TASK_NOT_FOUND.to_string());
     }
-    fsa::resolve_under(root, format!("{DRAFT_COMMENTS_ROOT}/{draft_id}/{DRAFT_COMMENTS_SUBDIR}"))
+    fsa::resolve_under(root, format!("{TASK_COMMENTS_ROOT}/{task_id}/{TASK_COMMENTS_SUBDIR}"))
         .map_err(|e| e.to_string())
 }
 
-/// CMS-FR-39: the whole of one draft's conversation storage, which
-/// `delete_draft_comments` removes in one recursive step.
-pub(super) fn draft_storage_dir(
-    root: &crate::fs::RootFs,
-    draft_id: &str,
-) -> Result<PathBuf, String> {
-    if !is_storage_id(draft_id) {
-        return Err(ERR_DRAFT_NOT_FOUND.to_string());
+/// CMS-FR-39: the whole of one task's conversation storage, which
+/// `delete_task_comments` removes in one recursive step.
+pub(super) fn task_storage_dir(root: &crate::fs::RootFs, task_id: &str) -> Result<PathBuf, String> {
+    if !is_storage_id(task_id) {
+        return Err(ERR_TASK_NOT_FOUND.to_string());
     }
-    fsa::resolve_under(root, format!("{DRAFT_COMMENTS_ROOT}/{draft_id}")).map_err(|e| e.to_string())
+    fsa::resolve_under(root, format!("{TASK_COMMENTS_ROOT}/{task_id}")).map_err(|e| e.to_string())
 }
 
-/// The threads of one draft file, folded from its `draft`-scoped log
+/// The threads of one task file, folded from its `draft`-scoped log
 /// (CMS-FR-36 / CMS-FR-38). The filename derivation is the same one-way
-/// derivation an artifact's uses, applied to the **draft-relative** path.
-pub fn list_draft_fragment_discussions_in(
+/// derivation an artifact's uses, applied to the **task-relative** path.
+pub fn list_task_fragment_discussions_in(
     root: &crate::fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
     file_rel: &str,
 ) -> Vec<Discussion> {
-    let Ok(dir) = draft_comments_dir(root, draft_id) else {
-        // The draft is gone, or was never there: no threads rather than an
+    let Ok(dir) = task_comments_dir(root, task_id) else {
+        // The task is gone, or was never there: no threads rather than an
         // enumeration of somewhere else (DRS-FR-36).
         return Vec::new();
     };
@@ -238,7 +235,7 @@ pub fn list_draft_fragment_discussions_in(
     let Ok(text) = root.read_text(&path) else {
         return Vec::new();
     };
-    fold_events_for(FoldTarget::DraftFile { draft_id, file_rel }, parse_events(&text))
+    fold_events_for(FoldTarget::TaskFile { task_id, file_rel }, parse_events(&text))
 }
 
 /// CMS-FR-55: where an artifact's reserved discussion log lives — beside the
@@ -296,7 +293,7 @@ pub(super) fn is_note_id(note_id: &str) -> bool {
 ///
 /// A single segment of alphanumerics, `-` and `_`, checked here rather than
 /// trusted from the caller. It binds a note id (`NTC-notes-storage.md`
-/// NTC-FR-02) and a draft id (`DRS-draft-storage.md` DRS-FR-02) alike: both
+/// NTC-FR-02) and a task id (`DRS-task-storage.md` DRS-FR-02) alike: both
 /// reach this module as caller-supplied text, and the escape gate is not
 /// sufficient on its own, a `..` segment composing a path that normalises to
 /// somewhere still inside the store.
@@ -395,42 +392,42 @@ pub fn fold_project_discussions(root: &crate::fs::RootFs) -> Vec<Discussion> {
         .unwrap_or_default()
 }
 
-/// CMS-FR-55: the absolute path of a draft's one reserved discussion log,
-/// inside that draft's own comments folder wherever it is filed (CMS-FR-37).
+/// CMS-FR-55: the absolute path of a task's one reserved discussion log,
+/// inside that task's own comments folder wherever it is filed (CMS-FR-37).
 pub(super) fn discussion_log_path(
     root: &crate::fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
 ) -> Result<PathBuf, String> {
-    fsa::resolve_under(draft_comments_dir(root, draft_id)?, DISCUSSION_LOG_NAME)
+    fsa::resolve_under(task_comments_dir(root, task_id)?, DISCUSSION_LOG_NAME)
         .map_err(|e| e.to_string())
 }
 
-/// CMS-FR-55 / CMS-FR-58: every discussion of one draft, folded from its reserved
+/// CMS-FR-55 / CMS-FR-58: every discussion of one task, folded from its reserved
 /// log and ordered by `created_at` ascending — the order they were begun in.
 ///
 /// The read half `list_discussion_threads` funnels through, and the counterpart of
 /// [`fold`](list_fragment_discussions_in) for the discussion log.
-pub fn fold_discussion(root: &crate::fs::RootFs, draft_id: &str) -> Vec<Discussion> {
-    let Ok(path) = discussion_log_path(root, draft_id) else {
+pub fn fold_discussion(root: &crate::fs::RootFs, task_id: &str) -> Vec<Discussion> {
+    let Ok(path) = discussion_log_path(root, task_id) else {
         return Vec::new();
     };
     let Ok(text) = root.read_text(&path) else {
         // No log yet is simply no discussions; the first append creates it.
         return Vec::new();
     };
-    fold_events_for(FoldTarget::DraftDiscussion { draft_id }, parse_events(&text))
+    fold_events_for(FoldTarget::TaskDiscussion { task_id }, parse_events(&text))
 }
 
-/// Every fragment discussion of every file of one draft.
+/// Every fragment discussion of every file of one task.
 ///
-/// A draft's log directory is small and holds one draft's logs alone, so this
+/// A task's log directory is small and holds one task's logs alone, so this
 /// walks it rather than deriving a filename per file: the derivation is one-way
 /// (CMS-FR-02), and the caller here may hold a discussion id rather than a path.
-pub fn list_all_draft_fragment_discussions_in(
+pub fn list_all_task_fragment_discussions_in(
     root: &crate::fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
 ) -> Vec<Discussion> {
-    let Ok(dir) = draft_comments_dir(root, draft_id) else {
+    let Ok(dir) = task_comments_dir(root, task_id) else {
         return Vec::new();
     };
     let Ok(entries) = root.list_dir(&dir) else {
@@ -443,7 +440,7 @@ pub fn list_all_draft_fragment_discussions_in(
         if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
             continue;
         }
-        // CMS-FR-58: the reserved whole-draft log is reached through
+        // CMS-FR-58: the reserved whole-task log is reached through
         // `list_discussions` and through nothing else, so it is not one of the
         // per-file logs this enumeration is walking.
         if path.file_name().and_then(|n| n.to_str()) == Some(DISCUSSION_LOG_NAME) {
@@ -458,7 +455,7 @@ pub fn list_all_draft_fragment_discussions_in(
             continue;
         };
         out.extend(fold_events_for(
-            FoldTarget::DraftFile { draft_id, file_rel: &recorded },
+            FoldTarget::TaskFile { task_id, file_rel: &recorded },
             events.clone(),
         ));
     }
@@ -482,7 +479,7 @@ pub(super) fn change_comments_dir(
     }
     fsa::resolve_under(
         root,
-        format!("{CHANGE_COMMENTS_ROOT}/{stream_id}/{change}/{DRAFT_COMMENTS_SUBDIR}"),
+        format!("{CHANGE_COMMENTS_ROOT}/{stream_id}/{change}/{TASK_COMMENTS_SUBDIR}"),
     )
     .map_err(|e| e.to_string())
 }
@@ -634,9 +631,9 @@ pub fn list_discussions_in(root: &crate::fs::RootFs, target: &DiscussionTarget) 
             v.extend(fold_artifact_discussion(root, artifact_id));
             v
         }
-        DiscussionTarget::Draft { draft_id } => {
-            let mut v = list_all_draft_fragment_discussions_in(root, draft_id);
-            v.extend(fold_discussion(root, draft_id));
+        DiscussionTarget::Task { task_id } => {
+            let mut v = list_all_task_fragment_discussions_in(root, task_id);
+            v.extend(fold_discussion(root, task_id));
             v
         }
         DiscussionTarget::Note { note_id } => fold_note_discussion(root, note_id),
@@ -660,9 +657,9 @@ pub fn list_discussions_in(root: &crate::fs::RootFs, target: &DiscussionTarget) 
     items
 }
 
-/// The draft ids the store holds conversation storage for.
-fn stored_draft_ids(root: &crate::fs::RootFs) -> Vec<String> {
-    let Ok(dir) = fsa::resolve_under(root, DRAFT_COMMENTS_ROOT) else {
+/// The task ids the store holds conversation storage for.
+fn stored_task_ids(root: &crate::fs::RootFs) -> Vec<String> {
+    let Ok(dir) = fsa::resolve_under(root, TASK_COMMENTS_ROOT) else {
         return Vec::new();
     };
     let Ok(entries) = root.list_dir(&dir) else {
@@ -684,11 +681,11 @@ pub fn list_all_discussions_in(
 }
 
 /// CMS-FR-32: every discussion of every scope the store holds — artifact
-/// (fragment and whole-target), draft, note, change, document and Map thread —
+/// (fragment and whole-target), task, note, change, document and Map thread —
 /// each with its owner target.
 ///
 /// Ordered most-recently-active first, id breaking a tie. `owner_unavailable` is
-/// true where the owner no longer resolves: an artifact path with no file, a draft
+/// true where the owner no longer resolves: an artifact path with no file, a task
 /// with no record, a note the project does not hold, a document id that is not
 /// in `available_documents` (CMS-FR-VETN).
 pub fn list_all_discussions_with_documents_in(
@@ -697,9 +694,9 @@ pub fn list_all_discussions_with_documents_in(
     available_documents: &std::collections::HashSet<String>,
 ) -> Vec<DiscussionListItem> {
     let mut out = list_all_artifact_discussions_in(root, worktree);
-    for draft_id in stored_draft_ids(root) {
-        let owner_unavailable = crate::drafts::read_draft_record(worktree, &draft_id).is_err();
-        let target = DiscussionTarget::Draft { draft_id: draft_id.clone() };
+    for task_id in stored_task_ids(root) {
+        let owner_unavailable = crate::tasks::read_task_record(worktree, &task_id).is_err();
+        let target = DiscussionTarget::Task { task_id: task_id.clone() };
         for discussion in list_discussions_in(root, &target) {
             out.push(DiscussionListItem { discussion, owner_unavailable });
         }

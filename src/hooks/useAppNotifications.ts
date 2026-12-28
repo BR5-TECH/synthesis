@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import type { DraftSummary, GithubPollingView } from "../types";
+import type { TaskSummary, GithubPollingView } from "../types";
 import type { useAppOverlays } from "./useAppOverlays";
 
 /**
@@ -44,7 +44,7 @@ import { setSelectionFollowsTab } from "../state/selectionFollowsTab";
 import { useRunRaises } from "./useRunRaises";
 import {
   onAppPreferencesChanged,
-  onDraftChangeProposalsChanged,
+  onTaskChangeProposalsChanged,
   onGithubPollingChanged,
   onModelDowngradeDetected,
   onPromptChangeProposalsChanged,
@@ -56,9 +56,9 @@ import {
   openReview,
   pendingOf,
   undecidedHunks,
-} from "../state/draftProposals";
-import { setFocusedHunk } from "../state/draftDiscussion";
-import { draftProposalRaise, promptProposalReaction } from "../state/proposalRaises";
+} from "../state/taskProposals";
+import { setFocusedHunk } from "../state/taskDiscussion";
+import { taskProposalRaise, promptProposalReaction } from "../state/proposalRaises";
 import { useDecompositionShell } from "./useDecompositionShell";
 import {
   CONFIGURATION_ERROR_KEY,
@@ -96,7 +96,7 @@ export interface AppNotificationDeps {
   vpanel: ReturnType<typeof useVerticalPanel>;
   projectFolders: ReturnType<typeof useProjectFolders>;
   projectArtifacts: ReturnType<typeof useProjectArtifacts>;
-  knownDrafts: DraftSummary[];
+  knownTasks: TaskSummary[];
   /** GIT-FR-AKYZ: the polling view the main window holds, or null. */
   githubPollingView: GithubPollingView | null;
 }
@@ -108,7 +108,7 @@ export function useAppNotifications(deps: AppNotificationDeps) {
     vpanel,
     projectFolders,
     projectArtifacts,
-    knownDrafts,
+    knownTasks,
     githubPollingView,
   } = deps;
   const {
@@ -419,10 +419,10 @@ export function useAppNotifications(deps: AppNotificationDeps) {
       : undefined;
 
   /**
-   * DCR-FR-18: a change was proposed to a draft, updated, or decided.
+   * DCR-FR-18: a change was proposed to a task, updated, or decided.
    *
    * Subscribed at the **shell** rather than in the New Artifact tab that renders
-   * the modal: a tab-scoped listener would hear nothing for a draft whose tab is
+   * the modal: a tab-scoped listener would hear nothing for a task whose tab is
    * closed, which is exactly the case the author most needs telling about. The
    * payload carries the whole proposal, so the store folds it in without a read
    * and every marker that follows it — the tab's, the panel's, the comment
@@ -431,7 +431,7 @@ export function useAppNotifications(deps: AppNotificationDeps) {
    * Whether the raise becomes a notification the author sees is
    * `NTF-notifications.md`'s policy and not this component's (DCR-FR-19): it is
    * posted while the window is unfocused, and while the window is focused but
-   * that draft's tab is not the active one — and suppressed while it is, because
+   * that task's tab is not the active one — and suppressed while it is, because
    * the tab has already told the author itself (DCR-FR-03).
    *
    * The refs are read at delivery time rather than captured, for the reason the
@@ -444,16 +444,16 @@ export function useAppNotifications(deps: AppNotificationDeps) {
   useEffect(() => {
     let cancelled = false;
     let unlisten: (() => void) | undefined;
-    void onDraftChangeProposalsChanged((payload) => {
+    void onTaskChangeProposalsChanged((payload) => {
       noteProposalChanged(payload);
-      // DRP-FR-19: the panel's marker rides on `list_drafts`' own summary, so a
+      // DRP-FR-19: the panel's marker rides on `list_tasks`' own summary, so a
       // proposal recorded or decided anywhere re-lists it — which is also what
-      // keeps the panel's cost at one call however many drafts it shows.
-      s.bumpDrafts();
+      // keeps the panel's cost at one call however many tasks it shows.
+      s.bumpTasks();
       // DCR-FR-18 / DCR-FR-QXFU: a recording, or an update that leaves the
       // proposal open, raises. A decision, a hold, and an update that closes
       // the proposal raise nothing — the cause tells them apart.
-      const raise = draftProposalRaise(payload, rootRef.current);
+      const raise = taskProposalRaise(payload, rootRef.current);
       if (raise !== null) void raiseNotification(raise);
     }).then((fn) => {
       if (cancelled) fn();
@@ -466,8 +466,8 @@ export function useAppNotifications(deps: AppNotificationDeps) {
   }, []);
 
   // DCR-FR-QQLE / DCR-FR-HWLA / CMT-FR-MPKL: the decomposition surfaces.
-  // DCR-FR-QQLE: a new-draft proposal waiting for the author raises Info.
-  useDecompositionShell(s, knownDrafts, rootRef, (raise) => void raiseNotification(raise));
+  // DCR-FR-QQLE: a new-task proposal waiting for the author raises Info.
+  useDecompositionShell(s, knownTasks, rootRef, (raise) => void raiseNotification(raise));
 
   /**
    * GSD-FR-BXKR / NTF-FR-24: a start or a merge was refused because the Docker
@@ -519,7 +519,7 @@ export function useAppNotifications(deps: AppNotificationDeps) {
   }, []);
 
   /**
-   * NTF-FR-JLXL / NTF-FR-VALU: a GitHub poll found new ready tasks.
+   * NTF-FR-JLXL / NTF-FR-VALU: a GitHub poll found new ready issues.
    *
    * Raised once per poll, with one key, so a later poll's raise replaces the
    * earlier one rather than stacking beside it. A change that carries no new
@@ -537,8 +537,8 @@ export function useAppNotifications(deps: AppNotificationDeps) {
       const { projectKey: key, worktree: tree } = rootRef.current;
       if (!key || !tree) return;
       void raiseNotification({
-        key: "github-ready-tasks",
-        // NTF-FR-JLXL: new ready tasks are Info.
+        key: "github-ready-issues",
+        // NTF-FR-JLXL: new ready issues are Info.
         level: "Info",
         title: newIssuesTitle(issues),
         body: newIssuesBody(issues),
@@ -608,7 +608,7 @@ export function useAppNotifications(deps: AppNotificationDeps) {
    * was decided.
    *
    * Subscribed at the **shell** rather than in the Editor tab that renders the
-   * review, for the reason the draft subscription above is: a tab-scoped
+   * review, for the reason the task subscription above is: a tab-scoped
    * listener would hear nothing for a file whose tab is closed, which is exactly
    * the case the author most needs telling about (PCR-FR-17). The payload
    * carries the whole proposal, so the store folds it in without a read and
@@ -678,7 +678,7 @@ export function useAppNotifications(deps: AppNotificationDeps) {
     projectKey,
     worktree,
     rootRef,
-    bumpDrafts: s.bumpDrafts,
+    bumpTasks: s.bumpTasks,
     raise: (raise) => void raiseNotification(raise),
   });
 
@@ -780,7 +780,7 @@ export function useAppNotifications(deps: AppNotificationDeps) {
         projectArtifacts.artifacts.some(
           (a) => a.id === path || a.path === path,
         ),
-      draftExists: (draftId) => knownDrafts.some((d) => d.id === draftId),
+      taskExists: (taskId) => knownTasks.some((d) => d.id === taskId),
     },
     {
       openFile: (path) => {
@@ -801,21 +801,21 @@ export function useAppNotifications(deps: AppNotificationDeps) {
         const pendingPrompt = pendingPromptOf(artifactId);
         if (pendingPrompt !== undefined) showPromptProposal(artifactId, pendingPrompt.id);
       },
-      openDraft: (draftId) => {
-        const draft = knownDrafts.find((d) => d.id === draftId);
-        if (!draft) return;
-        s.openDraft({ id: draft.id, name: draft.name });
-        // DCR-FR-19: a draft address is raised to call the author back to a
+      openTask: (taskId) => {
+        const task = knownTasks.find((d) => d.id === taskId);
+        if (!task) return;
+        s.openTask({ id: task.id, name: task.name });
+        // DCR-FR-19: a task address is raised to call the author back to a
         // change an agent has proposed, so the document lands on the first
         // change still to decide — that being what they were called back for.
         // Set here rather than by the arrival itself (DCR-FR-03), because a
-        // proposal for a draft with no tab open has nowhere to arrive and must
+        // proposal for a task with no tab open has nowhere to arrive and must
         // not sit waiting to move the document under whoever next opens that
-        // draft for their own reasons.
-        const pending = pendingOf(draftId);
+        // task for their own reasons.
+        const pending = pendingOf(taskId);
         if (pending !== undefined) {
           const first = undecidedHunks(pending)[0];
-          if (first) setFocusedHunk(draftId, first.id);
+          if (first) setFocusedHunk(taskId, first.id);
           openReview(pending.id);
         }
       },
@@ -824,7 +824,7 @@ export function useAppNotifications(deps: AppNotificationDeps) {
       openBottomSurface: (surface) => s.showBottom(surface as never),
       // NTF-FR-17 / GRU-FR-BLSS: the run address opens the bottom panel on the
       // graduation section with that run selected — the same navigation the
-      // author's own route from a draft performs.
+      // author's own route from a task performs.
       openRun: (runId) => openGraduationRun(runId),
       openSettings: (address) => s.openSettings(address),
     },
@@ -869,8 +869,8 @@ export function useAppNotifications(deps: AppNotificationDeps) {
     },
     // SNV-FR-24 / NTA-FR-07: New Artifact opens the typed-artifact window with
     // the location at the project root, the name empty, and the artifact type
-    // unchosen. It creates **no draft** and opens no New Artifact tab
-    // (NTA-FR-14) — a draft is created in the Drafts panel alone (DRP-FR-06,
+    // unchosen. It creates **no task** and opens no New Artifact tab
+    // (NTA-FR-14) — a task is created in the Tasks panel alone (DRP-FR-06,
     // DRP-FR-26), which is the whole of what this item and that tab share
     // besides a name.
     newArtifact: () => {

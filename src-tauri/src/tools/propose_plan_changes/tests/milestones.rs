@@ -229,7 +229,7 @@ fn an_issue_that_the_same_call_closes_counts_as_closed() {
 fn an_update_counts_the_closes_of_the_rows_it_keeps() {
     let f = Fixture::new();
     f.in_one_turn();
-    f.rows(json!([modify("i", 3, json!({ "close_reason": "completed" })), draft("d")])).unwrap();
+    f.rows(json!([modify("i", 3, json!({ "close_reason": "completed" })), task("d")])).unwrap();
     f.updates(json!([add("m", change_milestone("m", 1, json!({ "state": "closed" })))])).unwrap();
     assert_eq!(f.keys(), ["i", "d", "m"]);
     let refusal = refused(f.updates(json!([

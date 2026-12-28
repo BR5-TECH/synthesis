@@ -210,17 +210,17 @@ function Excerpt({ item }: { item: FlowItem }) {
 }
 
 export interface CardViewProps extends ItemViewBase {
-  draftError?: string;
+  taskError?: string;
   onMeasure: (id: string, height: number) => void;
-  onOpenDraft: (draftId: string) => void;
-  onUnlinkDraft: () => void;
+  onOpenTask: (taskId: string) => void;
+  onUnlinkTask: () => void;
 }
 
 /**
  * FLO-FR-38 / FLO-FR-CMPK: a task or a defect, drawn as a compact card: its
- * glyph and name, its status chip and markers, its draft row, its references,
+ * glyph and name, its status chip and markers, its task row, its references,
  * its excerpt, and its tracker tag. Selection changes nothing in the card:
- * the full description and the draft actions are in the attached panel
+ * the full description and the task actions are in the attached panel
  * (FLO-FR-13, FLO-FR-NRBV).
  */
 export function CardView(props: CardViewProps) {
@@ -242,7 +242,7 @@ export function CardView(props: CardViewProps) {
   }, [item.id, onMeasure]);
 
   const state = facts.state;
-  const draftName = state?.draft?.name ?? item.draftId;
+  const taskName = state?.task?.name ?? item.draftId;
   return (
     <div
       ref={rootRef}
@@ -284,15 +284,15 @@ export function CardView(props: CardViewProps) {
         </div>
       )}
       {item.draftId !== undefined &&
-        (state?.draftMissing ? (
-          <div className="flow-draft flow-draft--missing" data-testid="flow-draft-missing">
+        (state?.taskMissing ? (
+          <div className="flow-task flow-task--missing" data-testid="flow-task-missing">
             <span aria-hidden="true">⚠</span>
-            <span className="flow-draft__name">Change {item.draftId} is missing</span>
+            <span className="flow-task__name">Change {item.draftId} is missing</span>
             <button
               type="button"
               className="flow-btn flow-btn--xs"
               disabled={inert}
-              onClick={props.onUnlinkDraft}
+              onClick={props.onUnlinkTask}
             >
               Unlink
             </button>
@@ -300,20 +300,20 @@ export function CardView(props: CardViewProps) {
         ) : (
           <button
             type="button"
-            className="flow-draft"
-            aria-label={`Open change ${draftName}`}
-            onClick={() => props.onOpenDraft(item.draftId!)}
+            className="flow-task"
+            aria-label={`Open change ${taskName}`}
+            onClick={() => props.onOpenTask(item.draftId!)}
           >
             <span aria-hidden="true">✎</span>
-            <span className="flow-draft__name">{draftName}</span>
+            <span className="flow-task__name">{taskName}</span>
             {state?.run && (
-              <span className="flow-draft__run">{state.run.state.replace(/_/g, " ")}</span>
+              <span className="flow-task__run">{state.run.state.replace(/_/g, " ")}</span>
             )}
           </button>
         ))}
-      {props.draftError && (
+      {props.taskError && (
         <div className="flow-card__error" role="alert">
-          {props.draftError}
+          {props.taskError}
         </div>
       )}
       {facts.error && (

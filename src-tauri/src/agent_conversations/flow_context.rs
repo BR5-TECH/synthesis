@@ -41,10 +41,10 @@ pub(super) fn flow_context_text(
             name_of(&s.item_id),
             state_word(s.state)
         ));
-        if let Some(d) = &s.draft {
+        if let Some(d) = &s.task {
             out.push_str(&format!("; change \"{}\"", d.name));
         }
-        if s.draft_missing {
+        if s.task_missing {
             out.push_str("; its change is missing");
         }
         if !s.blocked_by.is_empty() {
@@ -114,9 +114,9 @@ pub(super) fn extend_flow_material<R: tauri::Runtime>(
 ) {
     let Some((section, doc)) = flow_section(sections) else { return };
     let document_chars = section.body.chars().count();
-    let mut drafts = crate::drafts::list_drafts_impl(roots.synthesis).drafts;
-    crate::drafts::attach_graduation(app, &mut drafts);
-    let state = crate::flow_delivery::delivery_state(&doc, &drafts);
+    let mut tasks = crate::tasks::list_tasks_impl(roots.synthesis).tasks;
+    crate::tasks::attach_graduation(app, &mut tasks);
+    let state = crate::flow_delivery::delivery_state(&doc, &tasks);
     let overlaps = crate::flow_overlap::overlaps(&doc);
     let extra = flow_context_text(&doc, &state, &overlaps);
     let added = fits_with(document_chars, &extra, budget.bound_chars());

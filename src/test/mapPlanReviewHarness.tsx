@@ -68,7 +68,7 @@ export function fakeHost(over: Partial<MapPlanHost> = {}): MapPlanHost {
   return {
     itemOnCanvas: () => true,
     selectItem: () => {},
-    openDraft: () => {},
+    openTask: () => {},
     discuss: () => {},
     showDelivery: () => {},
     repository: "acme/app",

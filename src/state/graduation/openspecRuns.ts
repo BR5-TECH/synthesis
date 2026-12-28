@@ -4,7 +4,7 @@
  * GRU-FR-PXCW, GRU-FR-HZLV, GRU-FR-HABG, GRU-FR-IKEQ, GRU-FR-NGQE;
  * `../../../specifications/core/GOB-graduation-observability.md` GOB-FR-CAXV).
  *
- * An apply run and a rework run are stream runs with no draft. They carry
+ * An apply run and a rework run are stream runs with no task. They carry
  * `openspec` data with the phase `apply` or `rework`, and the words a surface
  * shows for them are data here, selected by that phase. Pure functions of a
  * run as the backend reports it.
@@ -36,7 +36,7 @@ export function changeRunTitle(run: GraduationRun): string | null {
 /**
  * GOB-FR-CAXV / GRU-FR-SOFY: the stages of an apply run. The ids and the order
  * are the ordinary ones; only the words are an apply run's. PVC-FR-NEXL: the
- * descriptions say "OpenSpec change", because the same row shows draft runs.
+ * descriptions say "OpenSpec change", because the same row shows task runs.
  */
 export const APPLY_STAGES: ProgressStage[] = [
   { id: "queued", label: "Queued", description: "Waiting for the work stream" },

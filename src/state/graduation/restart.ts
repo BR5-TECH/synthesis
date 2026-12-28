@@ -10,7 +10,7 @@ import { changeRunPhase } from "./openspecRuns";
 /** GRT-FR-CTNO: Restart is offered for a discarded run and no other state. */
 export function canRestart(run: GraduationRun): boolean {
   // GRU-FR-WDWB / GRU-FR-LJUY: a merge run and a PR summary run have no
-  // captured draft to restart over.
+  // captured task to restart over.
   return run.state === "discarded" && !isMergeRun(run) && !run.prSummary;
 }
 

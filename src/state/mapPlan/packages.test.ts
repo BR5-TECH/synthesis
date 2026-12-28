@@ -41,12 +41,12 @@ describe("packages", () => {
 
   it("MPR-FR-GOKE: the Go takes the edits of the waiting rows, and shows the edited texts", () => {
     const p = proposal([feature("f"), change("a", "f"), change("b", "f")]);
-    const drafts: Record<string, RowEdits> = { a: { name: "Send alerts" } };
-    const draftOf = (key: string) => drafts[key];
+    const tasks: Record<string, RowEdits> = { a: { name: "Send alerts" } };
+    const taskOf = (key: string) => tasks[key];
     const store = {
       proposalOf: () => p,
-      viewOf: () => effectiveProposal(p, draftOf, () => null),
-      draftOf: (_p: string, key: string) => draftOf(key),
+      viewOf: () => effectiveProposal(p, taskOf, () => null),
+      taskOf: (_p: string, key: string) => taskOf(key),
       baseOf: () => null,
     };
     expect(openPackageGo(store, "d", "p", "f")).toBe(true);

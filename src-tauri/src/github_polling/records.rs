@@ -24,7 +24,7 @@ pub const ERR_CLAIM_IN_PROGRESS: &str = "claim_in_progress";
 pub const ERR_NO_PENDING_CLAIM: &str = "no_pending_claim";
 pub const ERR_STATUS_UPDATE_FAILED: &str = "status_update_failed";
 pub const ERR_PENDING_CLAIM_WRITE_FAILED: &str = "pending_claim_write_failed";
-pub const ERR_SHADOW_CREATE_FAILED: &str = "shadow_draft_create_failed";
+pub const ERR_SHADOW_CREATE_FAILED: &str = "shadow_task_create_failed";
 pub const ERR_ISSUE_NOT_LISTED: &str = "issue_not_listed";
 
 /// GPP-FR-DEZO: the name of the single-select field the statuses live in.
@@ -209,7 +209,7 @@ impl GithubPollingConfiguration {
 /// GPP-FR-XSKT: one eligible issue of the last successful poll.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GithubReadyTask {
+pub struct GithubReadyIssue {
     pub repository_host: String,
     pub repository_owner: String,
     pub repository_name: String,
@@ -219,13 +219,13 @@ pub struct GithubReadyTask {
     pub status: String,
 }
 
-/// GPP-FR-UBDE: one GitHub-shadow draft of the active worktree.
+/// GPP-FR-UBDE: one GitHub-shadow task of the active worktree.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GithubShadowDraftRow {
-    pub draft_id: String,
+pub struct GithubShadowTaskRow {
+    pub task_id: String,
     pub name: String,
-    pub status: crate::drafts::DraftStatus,
+    pub status: crate::tasks::TaskStatus,
     pub repository_host: String,
     pub repository_owner: String,
     pub repository_name: String,
@@ -251,21 +251,21 @@ pub struct GithubPollingView {
     pub configuration: GithubPollingConfiguration,
     pub repository: Option<RepositoryRef>,
     pub polling: bool,
-    pub ready_issues: Vec<GithubReadyTask>,
+    pub ready_issues: Vec<GithubReadyIssue>,
     pub stale: bool,
     pub last_error_code: Option<String>,
     pub last_error: Option<String>,
     pub last_success_at: Option<String>,
     pub pending_claims: Vec<GithubPendingClaim>,
-    pub shadows: Vec<GithubShadowDraftRow>,
+    pub shadows: Vec<GithubShadowTaskRow>,
 }
 
 /// GPP-FR-CWGH: what a claim and a retry return.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubClaimResult {
-    pub draft_id: String,
-    pub draft_name: String,
+    pub task_id: String,
+    pub task_name: String,
 }
 
 /// GPP-FR-TYOV: one new issue in the event payload.
@@ -303,7 +303,7 @@ impl IssueKey {
         }
     }
 
-    pub fn of_task(ready_issue: &GithubReadyTask) -> Self {
+    pub fn of_task(ready_issue: &GithubReadyIssue) -> Self {
         Self::new(
             &ready_issue.repository_host,
             &ready_issue.repository_owner,

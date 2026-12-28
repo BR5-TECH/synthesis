@@ -80,7 +80,7 @@ describe("a reveal of a change discussion", () => {
       setActiveTab: vi.fn(),
       activateTab: vi.fn(),
       openArtifact: vi.fn(),
-      openDraft: vi.fn(),
+      openTask: vi.fn(),
       openMap: vi.fn(),
       specMap: new SpecMapSessionStore(),
       sessions: { update: vi.fn() } as unknown as EditSessionStore,

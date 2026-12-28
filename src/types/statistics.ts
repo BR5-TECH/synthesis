@@ -1,7 +1,7 @@
 /**
- * A draft's captured lifetime totals
- * (`specifications/core/DSS-draft-statistics-storage.md` DSS-FR-YOVS,
- * rendered by `specifications/ui/DFI-draft-information.md`).
+ * A task's captured lifetime totals
+ * (`specifications/core/DSS-task-statistics-storage.md` DSS-FR-YOVS,
+ * rendered by `specifications/ui/DFI-task-information.md`).
  *
  * Every figure carries its own availability rather than being a bare number,
  * because an absent figure and a figure of zero are different facts: a total the
@@ -30,7 +30,7 @@ export interface TokenPair {
  * DSS-FR-IYRG: the six buckets and their total, as durations in milliseconds.
  *
  * The order the surface renders them in is fixed in the surface rather than
- * derived from this shape (DFI-FR-MODK), so two drafts read the same way.
+ * derived from this shape (DFI-FR-MODK), so two tasks read the same way.
  */
 export interface BucketTimes {
   refinement: Measure;
@@ -53,14 +53,14 @@ export interface BucketTokens {
   total: TokenPair;
 }
 
-/** DSS-FR-YOVS: what `read_draft_statistics` answers with. */
-export interface DraftStatistics {
-  draftId: string;
-  /** DSS-FR-JRSY: null where the draft has captured nothing at all. */
+/** DSS-FR-YOVS: what `read_task_statistics` answers with. */
+export interface TaskStatistics {
+  taskId: string;
+  /** DSS-FR-JRSY: null where the task has captured nothing at all. */
   boundaryAt: string | null;
   editingTimeMs: Measure;
   aiInteractions: Measure;
-  draftEdits: Measure;
+  taskEdits: Measure;
   acceptedProposals: Measure;
   rejectedProposals: Measure;
   conversationTokens: TokenPair;
@@ -70,7 +70,7 @@ export interface DraftStatistics {
   unreadableLines: number;
 }
 
-/** DSS-FR-TWNA: what `"draft statistics changed"` carries — the draft, and no totals. */
-export interface DraftStatisticsChangedPayload {
-  draftId: string;
+/** DSS-FR-TWNA: what `"task statistics changed"` carries — the task, and no totals. */
+export interface TaskStatisticsChangedPayload {
+  taskId: string;
 }

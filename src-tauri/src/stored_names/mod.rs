@@ -44,10 +44,10 @@ fn each_stored_record_is_read_and_written_with_its_stored_names() {
         kept::<crate::comments::Event>(&all, name);
     }
     kept::<crate::comments::FactorySurface>(&all, "factory_surface");
-    kept::<crate::drafts::DraftRecord>(&all, "draft_record");
-    kept::<crate::draft_history::DraftHistoryEntry>(&all, "history_entry");
-    kept::<crate::new_draft_proposals::NewDraftProposal>(&all, "new_task_proposal");
-    kept::<crate::draft_proposals::DraftChangeProposal>(&all, "edit_proposal");
+    kept::<crate::tasks::TaskRecord>(&all, "task_record");
+    kept::<crate::task_history::TaskHistoryEntry>(&all, "history_entry");
+    kept::<crate::new_task_proposals::NewTaskProposal>(&all, "new_task_proposal");
+    kept::<crate::task_proposals::TaskChangeProposal>(&all, "edit_proposal");
     kept::<crate::graduation::CapturedGraduationInput>(&all, "run_input");
     kept::<crate::graduation::AgentNote>(&all, "run_note");
     kept::<crate::graduation::FollowUp>(&all, "run_follow_up");
@@ -69,9 +69,9 @@ fn each_stored_record_is_read_and_written_with_its_stored_names() {
 // PVC-FR-ODXM: the places of the task texts and of their settings.
 #[test]
 fn the_stored_places_and_keys_keep_their_names() {
-    assert_eq!(crate::storage_floor::DRAFTS_REL, ".synthesis/drafts");
-    assert_eq!(crate::drafts::RECORD_FILE, "draft.toml");
-    assert_eq!(crate::new_draft_proposals::NEW_DRAFTS_DIR, "new-drafts");
-    assert_eq!(crate::project_settings::DRAFT_TEMPLATE_KEY, "draftTemplate");
+    assert_eq!(crate::storage_floor::TASKS_REL, ".synthesis/drafts");
+    assert_eq!(crate::tasks::RECORD_FILE, "draft.toml");
+    assert_eq!(crate::new_task_proposals::NEW_TASKS_DIR, "new-drafts");
+    assert_eq!(crate::project_settings::TASK_TEMPLATE_KEY, "draftTemplate");
     assert!(crate::synthesis_store::MOVED.contains(&"drafts"));
 }

@@ -20,7 +20,7 @@ export type GoScope =
   | { kind: "release"; name: string }
   | { kind: "items"; itemIds: string[] };
 
-/** FOR-FR-LPUN: an item id, a draft id, or the row key of a package, as the author saw it. */
+/** FOR-FR-LPUN: an item id, a task id, or the row key of a package, as the author saw it. */
 export interface GoSeen {
   id: string;
   fingerprint: string;
@@ -29,7 +29,7 @@ export interface GoSeen {
 /** FOR-FR-URID: a task that the Go creates. */
 export interface GoCreates {
   id: string;
-  draftId: string | null;
+  taskId: string | null;
   name: string;
   featureId: string;
   after: string[];

@@ -242,21 +242,21 @@ pub use scripted::*;
 /// `ask_discussion_questions` beside them, because a discussion is where
 /// material is decided rather than corrected and an agent reading a whole
 /// document finds several open points where one reading a passage finds one
-/// (ADQ-FR-LFDX). A turn on a **draft** origin gets `propose_draft_changes`,
+/// (ADQ-FR-LFDX). A turn on a **task** origin gets `propose_task_changes`,
 /// because there is unpublished working material for it to offer a rewrite of —
 /// which a file already in the project is not. Nothing else varies the set: no
 /// agent, project, or model widens or narrows what the origin kind decides, so
 /// two turns of one kind were offered byte-identical definitions of byte-identical
 /// tools.
 ///
-/// `search_drafts` and `read_draft` go everywhere for the reason
+/// `search_tasks` and `read_task` go everywhere for the reason
 /// `search_specifications` and `read_file` do: reading what the project has
 /// *planned* is the same kind of move as reading what it has decided, and an
-/// agent that could reach the drafts only while discussing one would give a
+/// agent that could reach the tasks only while discussing one would give a
 /// worse answer about a published file than about an unpublished one. Reading a
-/// draft and rewriting one are separate reaches — `read_draft` loads any draft's
+/// task and rewriting one are separate reaches — `read_task` loads any task's
 /// current prompt from any origin and changes nothing (RDT-FR-16), while
-/// `propose_draft_changes` offers a rewrite of the one draft its constructor
+/// `propose_task_changes` offers a rewrite of the one task its constructor
 /// bound it to.
 ///
 /// `search_notes` goes everywhere on the same principle: a note is where a gap
@@ -277,8 +277,8 @@ pub use scripted::*;
 /// the turn carries or their definitions (CVL-FR-08).
 ///
 /// `session` is the agent session the turn runs inside (CVL-FR-24). The four
-/// tools that touch the filesystem take it — `read_file`, `search_drafts`,
-/// `read_draft`, and `search_notes` — so an agent's whole reach is that
+/// tools that touch the filesystem take it — `read_file`, `search_tasks`,
+/// `read_task`, and `search_notes` — so an agent's whole reach is that
 /// session's one `FsAccess` instance (FSA-FR-29), and binding it here is what
 /// makes RFT-FR-05 a property of the tools rather than a convention.
 ///
@@ -315,8 +315,8 @@ fn conversation_tools<R: tauri::Runtime>(
             crate::tools::file_read::FileReadTool::new(app.clone(), session)
                 .with_input_files(input_files.clone()),
         ),
-        erase_tool(crate::tools::draft_search::DraftSearchTool::new(app.clone(), session)),
-        erase_tool(crate::tools::draft_read::DraftReadTool::new(app.clone(), session)),
+        erase_tool(crate::tools::task_search::TaskSearchTool::new(app.clone(), session)),
+        erase_tool(crate::tools::task_read::TaskReadTool::new(app.clone(), session)),
         erase_tool(crate::tools::note_search::NoteSearchTool::new(app.clone(), session)),
         // CVL-FR-08: the two that reach the user's reference documents. Neither
         // takes the agent session: they read through the Documents collection's
@@ -393,7 +393,7 @@ fn conversation_tools<R: tauri::Runtime>(
         ));
     }
     // CVL-FR-08: the proposal tool, and which one it is depends on the origin kind
-    // alone. A draft origin is about a draft's own prompt; an artifact origin is
+    // alone. A task origin is about a task's own prompt; an artifact origin is
     // about a file of the project, whose rewrite is offered only where that
     // file's resolved type is `prompt` — a condition the tool itself checks
     // (PPC-FR-06), the origin kind saying which **store** is in play rather than
@@ -404,7 +404,7 @@ fn conversation_tools<R: tauri::Runtime>(
     // `ask_user_comment` is (PDC-FR-03, PPC-FR-03): the model chooses what to
     // propose and never what to propose it into.
     if origin.is_draft() {
-        tools.push(erase_tool(crate::tools::propose_draft_changes::ProposeDraftChangesTool::new(
+        tools.push(erase_tool(crate::tools::propose_task_changes::ProposeTaskChangesTool::new(
             app.clone(),
             roots.owned(),
             origin.clone(),
@@ -449,7 +449,7 @@ fn conversation_tools<R: tauri::Runtime>(
             Arc::clone(asked),
         )));
     }
-    // CVL-FR-08 / PDM-FR-ZXQE: the diagram tool goes to a draft origin and to an
+    // CVL-FR-08 / PDM-FR-ZXQE: the diagram tool goes to a task origin and to an
     // artifact origin, beside the proposal tool of that origin. It is bound to
     // this conversation by its constructor for the reason the others are
     // (PDM-FR-LJGN) and ends the turn on the same flag (CVL-FR-15).
@@ -469,7 +469,7 @@ fn conversation_tools<R: tauri::Runtime>(
     if origin.is_draft() {
         // DDC-FR-ELAE: bound to this turn, whose received comments carry the
         // author's authority.
-        tools.push(erase_tool(crate::tools::decide_draft_changes::DecideDraftChangesTool::new(
+        tools.push(erase_tool(crate::tools::decide_task_changes::DecideTaskChangesTool::new(
             app.clone(),
             roots.owned(),
             origin.clone(),
@@ -498,9 +498,9 @@ fn conversation_tools<R: tauri::Runtime>(
     // allows them. Decided at the start of this turn.
     tools.extend(plan_tools_for_turn(app, roots, origin, author, plan_card));
     // CVL-FR-HDQY, PND-FR-YFES: the HLD read tools go to every turn, and
-    // `propose_new_change` to every turn except one on an OpenSpec change, which
-    // has `propose_new_openspec_change`. A call of `propose_new_change` outside a
-    // draft conversation is refused by the tool.
+    // `propose_new_task` to every turn except one on an OpenSpec change, which
+    // has `propose_new_openspec_change`. A call of `propose_new_task` outside a
+    // task conversation is refused by the tool.
     tools.extend(plan_work_tools(app, roots, origin, author, proposed));
     // MRT-FR-YTMG: the tools that read the memory and an earlier discussion.
     tools.extend(turn_memory::reading_tools(app, roots, author));

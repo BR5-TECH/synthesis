@@ -247,9 +247,9 @@ export function completedRun(
   return {
     runId,
     title: `Run ${runId}`,
-    draftId: `d-${runId}`,
-    draftName: `Run ${runId}`,
-    kind: "draft",
+    taskId: `d-${runId}`,
+    taskName: `Run ${runId}`,
+    kind: "task",
     landing: {
       branch: "feature/x",
       commit: "c0ffee".padEnd(40, "0"),

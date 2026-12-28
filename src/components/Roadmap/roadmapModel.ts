@@ -61,11 +61,11 @@ export interface FeatureCard {
   state: CardState;
   /** The plan item of an accepted row, or null. */
   itemId: string | null;
-  /** RMP-FR-KLYF: the change requests of the package, in their order. */
+  /** RMP-FR-KLYF: the tasks of the package, in their order. */
   changes: PackageChange[];
 }
 
-/** RMP-FR-KLYF: one change request of a package. */
+/** RMP-FR-KLYF: one task of a package. */
 export interface PackageChange {
   key: string;
   name: string;
@@ -76,7 +76,7 @@ export interface PackageChange {
 }
 
 /**
- * MPR-FR-SDHR, RMP-FR-KLYF: the change requests that name `featureKey` as
+ * MPR-FR-SDHR, RMP-FR-KLYF: the tasks that name `featureKey` as
  * their feature. Each one stands after the ones of the package that it waits
  * for. A rejected one is no part of the package.
  */

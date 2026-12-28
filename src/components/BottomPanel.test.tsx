@@ -166,7 +166,7 @@ describe("BottomPanel Runs surface (RUN-FR-04, RUN-FR-06 / SNV-FR-47)", () => {
     // RUN-FR-10: routing to a run is a *request*, taken once. Deriving what is
     // showing from the request instead would leave the author unable to choose
     // the other section again for as long as it stood — which one click on a
-    // draft's graduation marker would do for the rest of the session.
+    // task's graduation marker would do for the rest of the session.
     const { rerender } = render(
       <BottomPanel
         {...runsProps}
@@ -386,13 +386,13 @@ describe("the graduation section's count (RUN-FR-10)", () => {
     return {
       id,
       projectKey: "/dev/acme",
-      draftId: `draft-${id}`,
+      taskId: `task-${id}`,
       mode: "git",
       state,
       queue,
       input: {
-        draftId: `draft-${id}`,
-        draftName: id,
+        taskId: `task-${id}`,
+        taskName: id,
         prompt: "p",
         promptChecksum: "sha",
         capturedAt: "2026-08-01T00:00:00Z",
@@ -461,11 +461,11 @@ describe("a PR summary run in the Runs panel (RUN-FR-UPNU)", () => {
 
   it("RUN-FR-UPNU: a PR summary run is counted once, and the agent output follows its one turn", async () => {
     const summary = makePrSummaryRun("p1", "working", { updatedAt: "2026-09-06T09:30:00Z" });
-    const draftRun = makeRun("r1", "queued", { workTurns: 0 });
+    const taskRun = makeRun("r1", "queued", { workTurns: 0 });
     // Routed by command: the log flush is answered, and any other command
     // rejects rather than throws (per `src/test/invokeMocks.ts`).
     vi.mocked(invoke).mockImplementation((cmd: string) => {
-      if (cmd === "list_graduation_queue") return Promise.resolve(makeQueue([draftRun, summary]));
+      if (cmd === "list_graduation_queue") return Promise.resolve(makeQueue([taskRun, summary]));
       if (cmd === "read_agent_activity")
         return Promise.resolve({ records: [], dropped: 0, latestSeq: 0, total: 0, state: "running" });
       return otherCommand(cmd);

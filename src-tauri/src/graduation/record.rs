@@ -123,9 +123,9 @@ impl GraduationRunState {
         matches!(self, Self::Completed | Self::Waiting)
     }
 
-    /// GRD-FR-DXWL: a draft a run that has not ended and whose work is not done
+    /// GRD-FR-DXWL: a task a run that has not ended and whose work is not done
     /// holds is locked (GRD-FR-DPQX).
-    pub fn locks_draft(self) -> bool {
+    pub fn locks_task(self) -> bool {
         !self.is_terminal() && !self.work_is_done()
     }
 
@@ -145,11 +145,11 @@ impl GraduationRunState {
 #[serde(rename_all = "camelCase")]
 pub struct CapturedGraduationInput {
     #[serde(rename = "draftId")]
-    pub draft_id: String,
-    /// The draft's name at capture.
+    pub task_id: String,
+    /// The task's name at capture.
     #[serde(rename = "draftName")]
-    pub draft_name: String,
-    /// The whole text of the draft's one prompt at capture.
+    pub task_name: String,
+    /// The whole text of the task's one prompt at capture.
     pub prompt: String,
     /// sha256 of the captured bytes.
     pub prompt_checksum: String,
@@ -626,7 +626,7 @@ pub struct GraduationRun {
     /// and of an OpenSpec change run (`OCR-openspec-change-runs.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub openspec: Option<RunOpenSpec>,
-    /// GRD-FR-UUGP: the run summary of the `ready` review a completed draft run
+    /// GRD-FR-UUGP: the run summary of the `ready` review a completed task run
     /// ended on. Absent on every other run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_summary: Option<RunSummary>,
@@ -759,7 +759,7 @@ impl GraduationRun {
     /// The one place a whole record is composed for a test, so a field added
     /// here reaches every fixture rather than each one restating the shape.
     #[cfg(test)]
-    pub fn new_for_test(id: &str, draft_id: &str, updated_at: &str) -> Self {
+    pub fn new_for_test(id: &str, task_id: &str, updated_at: &str) -> Self {
         Self {
             id: id.to_string(),
             stream_id: "w1".to_string(),
@@ -776,8 +776,8 @@ impl GraduationRun {
             standing_work_message: None,
             standing_work_outcome: None,
             input: CapturedGraduationInput {
-                draft_id: draft_id.to_string(),
-                draft_name: draft_id.to_string(),
+                task_id: task_id.to_string(),
+                task_name: task_id.to_string(),
                 prompt: "a prompt".to_string(),
                 prompt_checksum: "0".repeat(64),
                 captured_at: updated_at.to_string(),
@@ -963,8 +963,8 @@ impl GraduationRun {
         (self.auto_start || self.dispatched) && self.state.waits_in_queue()
     }
 
-    /// GRD-FR-DXWL: whether this run locks its draft.
-    pub fn locks_draft(&self) -> bool {
-        self.state.locks_draft() && !self.work_is_done()
+    /// GRD-FR-DXWL: whether this run locks its task.
+    pub fn locks_task(&self) -> bool {
+        self.state.locks_task() && !self.work_is_done()
     }
 }

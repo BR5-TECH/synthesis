@@ -83,7 +83,7 @@ mod tests {
         let cases = [
             (DomainError::Unauthenticated, StatusCode::UNAUTHORIZED),
             (
-                DomainError::Forbidden { permission: "draft.read".to_string() },
+                DomainError::Forbidden { permission: "task.read".to_string() },
                 StatusCode::FORBIDDEN,
             ),
             (DomainError::NotFound { resource: "draft" }, StatusCode::NOT_FOUND),

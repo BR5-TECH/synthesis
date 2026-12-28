@@ -52,7 +52,7 @@ const DOC = {
 const ESCALATION = {
   origin: "work" as const,
   raisedAt: "2026-12-20T10:00:00Z",
-  reason: "The change request says durable, but not where.",
+  reason: "The task says durable, but not where.",
   questions: [
     {
       position: 1,
@@ -101,7 +101,7 @@ beforeEach(() => {
   for (const k in listeners) delete listeners[k];
   state = factoryState({
     items: [
-      item("f1", "feature", { hld: ["FA-16"], changeRequest: null }),
+      item("f1", "feature", { hld: ["FA-16"], taskText: null }),
       item("t1", "task", { hld: ["FA-16"], status: "awaiting_author", runs: ["r1"], taskBranch: "task/fa16-t1" }),
       item("t2", "task", { hld: ["FA-16"], status: "running", runs: ["r2"], taskBranch: "task/fa16-t2" }),
       item("t6", "task", { hld: ["FA-16"], status: "failed", runs: ["r3"], taskBranch: "task/fa16-t3" }),
@@ -245,7 +245,7 @@ describe("the main column", () => {
     runs[1] = makeRun("r2", "failed");
     renderTab("r2");
     await userEvent.click(within(await screen.findByTestId("frt-head")).getByRole("button", { name: "Restart" }));
-    expect(screen.getByTestId("frt-confirm")).toHaveTextContent("The branch and its work stay, and the change request stays the same. The current run is discarded.");
+    expect(screen.getByTestId("frt-confirm")).toHaveTextContent("The branch and its work stay, and the task stays the same. The current run is discarded.");
     await userEvent.click(within(screen.getByTestId("frt-confirm")).getByRole("button", { name: "Restart" }));
     expect(calls("restart_factory_item")).toEqual([{ itemId: "t2" }]);
     await waitFor(() => expect(logInfo).toHaveBeenCalledWith(["frontend"], "factory run restarted", { runId: "r2", outcome: "started" }));
@@ -449,12 +449,12 @@ describe("the main column", () => {
     expect(view).toHaveTextContent("A failed run cannot continue.");
   });
 
-  it("FRT-FR-TEHT: Re-plan opens the change request tab, and Amend the HLD opens the cited feature", async () => {
+  it("FRT-FR-TEHT: Re-plan opens the task tab, and Amend the HLD opens the cited feature", async () => {
     renderTab("r3");
     const view = await screen.findByTestId("frt-failure");
     expect(view).toHaveTextContent("resets its approval");
     await userEvent.click(within(view).getByRole("button", { name: "Re-plan" }));
-    await waitFor(() => expect(routes.openTab).toHaveBeenCalledWith({ kind: "change_request", itemId: "f1" }, "Change request"));
+    await waitFor(() => expect(routes.openTab).toHaveBeenCalledWith({ kind: "change_request", itemId: "f1" }, "Task"));
     await userEvent.click(within(view).getByRole("button", { name: "Open the HLD" }));
     await waitFor(() => expect(routes.openFile).toHaveBeenCalledWith("docs/HLD.md"));
   });

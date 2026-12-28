@@ -29,7 +29,7 @@ describe("PanelEmptyState (SNV-FR-60)", () => {
         line="No changes yet."
         action={{ label: "New change", onClick: vi.fn() }}
       >
-        A draft is where a new artifact is developed.
+        A task is where a new artifact is developed.
       </PanelEmptyState>,
     );
 
@@ -43,7 +43,7 @@ describe("PanelEmptyState (SNV-FR-60)", () => {
     expect(parts[0]).toHaveTextContent("No changes yet.");
     expect(parts[0].tagName).toBe("P");
     expect(parts[1]).toHaveTextContent(
-      "A draft is where a new artifact is developed.",
+      "A task is where a new artifact is developed.",
     );
     expect(parts[1].tagName).toBe("P");
     expect(parts[2].tagName).toBe("BUTTON");

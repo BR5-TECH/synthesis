@@ -318,7 +318,7 @@ mod tests {
                     "proj/.synthesis/library.toml",
                     "[assignments.\"notes/assigned.md\"]\ntype = \"spec\"\nscope = \"file\"\n",
                 ),
-                ("proj/.synthesis/drafts/x/files/specifications/d.md", "# Draft"),
+                ("proj/.synthesis/drafts/x/files/specifications/d.md", "# Task"),
                 ("other/specifications/z.md", "# Outside the project"),
             ],
         );

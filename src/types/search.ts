@@ -20,7 +20,7 @@ export type LiteralSearchMode = "literal_insensitive" | "smart_case" | "regex";
  * SCC-FR-05 / SCC-FR-UYZW: what the query text means. Persisted user-global as
  * the search bar's active toggle (GSS-FR-21 / SCH-FR-13), and sent verbatim as
  * the dispatched search's `mode`. `semantic` ranks specifications, documents,
- * and drafts through the indexes.
+ * and tasks through the indexes.
  */
 export type SearchMode = "semantic" | LiteralSearchMode;
 
@@ -42,7 +42,7 @@ export type SearchGroup =
   | "conversation"
   | "artifact"
   | "document"
-  | "draft"
+  | "task"
   | "playbook"
   | "workstream"
   | "role"
@@ -76,8 +76,8 @@ export interface SearchHit {
   snippet?: string;
   /** Document group only: the document id (SCC-FR-UEDP). */
   documentId?: string;
-  /** Draft group only: the draft id (SCC-FR-UDOH). */
-  draftId?: string;
+  /** Task group only: the task id (SCC-FR-UDOH). */
+  taskId?: string;
   /** Conversation group only (SCC-FR-YRGR): the message, who wrote it, when, and its topic. */
   commentId?: string;
   author?: string;
@@ -106,11 +106,11 @@ export interface SearchEndedPayload {
 }
 
 /**
- * DRS-FR-42: payload of `"draft prompt changed"` — the content of one draft's
+ * DRS-FR-42: payload of `"task prompt changed"` — the content of one task's
  * prompt file changed on disk, whoever wrote it.
  */
-export interface DraftPromptChangedPayload {
-  draftId: string;
+export interface TaskPromptChangedPayload {
+  taskId: string;
   /** RFC 3339 UTC — the prompt file's new modification time. */
   promptActivityAt: string;
 }

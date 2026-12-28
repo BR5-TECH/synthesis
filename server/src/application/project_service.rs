@@ -219,8 +219,8 @@ impl ProjectApi for ProjectService {
             "project.delete",
         )?;
 
-        let drafts: Vec<_> =
-            self.ports.drafts.list().into_iter().filter(|draft| draft.project_id == id).collect();
+        let tasks: Vec<_> =
+            self.ports.tasks.list().into_iter().filter(|task| task.project_id == id).collect();
         let conversations: Vec<_> = self
             .ports
             .conversations
@@ -229,16 +229,16 @@ impl ProjectApi for ProjectService {
             .filter(|conversation| conversation.project_id == id)
             .collect();
 
-        // SAS-FR-AVDJ: the drafts and the conversations leave with the project
+        // SAS-FR-AVDJ: the tasks and the conversations leave with the project
         // when the request asks for it, and hold it back when it does not.
-        let holds_content = !drafts.is_empty() || !conversations.is_empty();
+        let holds_content = !tasks.is_empty() || !conversations.is_empty();
         if holds_content && !cascade {
             return Err(DomainError::Referenced {
-                reason: "the project holds a draft or a conversation".to_string(),
+                reason: "the project holds a task or a conversation".to_string(),
             });
         }
-        for draft in drafts {
-            self.ports.drafts.remove(draft.id)?;
+        for task in tasks {
+            self.ports.tasks.remove(task.id)?;
         }
         for conversation in conversations {
             self.ports.conversations.remove(conversation.id)?;

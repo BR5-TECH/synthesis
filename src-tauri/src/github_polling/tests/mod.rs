@@ -261,19 +261,19 @@ pub(super) fn context<'a>(
     }
 }
 
-pub(super) fn link(number: u64) -> crate::drafts::GithubIssueLink {
-    crate::drafts::GithubIssueLink {
+pub(super) fn link(number: u64) -> crate::tasks::GithubIssueLink {
+    crate::tasks::GithubIssueLink {
         repository_host: "github.com".into(),
         repository_owner: "acme".into(),
         repository_name: "widgets".into(),
         issue_number: number,
         issue_url: format!("https://github.com/acme/widgets/issues/{number}"),
         project_node_id: PROJECT.into(),
-        claim_state: crate::drafts::GithubClaimState::Claimed,
+        claim_state: crate::tasks::GithubClaimState::Claimed,
     }
 }
 
-pub(super) fn pending(number: u64, draft_id: Option<&str>) -> GithubPendingClaim {
+pub(super) fn pending(number: u64, task_id: Option<&str>) -> GithubPendingClaim {
     GithubPendingClaim {
         repository_host: "github.com".into(),
         repository_owner: "acme".into(),
@@ -281,7 +281,7 @@ pub(super) fn pending(number: u64, draft_id: Option<&str>) -> GithubPendingClaim
         issue_number: number,
         issue_url: format!("https://github.com/acme/widgets/issues/{number}"),
         project_node_id: PROJECT.into(),
-        draft_id: draft_id.map(str::to_string),
+        task_id: task_id.map(str::to_string),
         claimed_at: "2026-10-02T09:00:00Z".into(),
     }
 }

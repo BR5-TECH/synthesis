@@ -46,7 +46,7 @@ export function stateLabel(state: GraduationRunState): string {
 /**
  * GRU-FR-YSTV: the state, in the words of the kind of run it is.
  *
- * A merge run reconciles where a draft run works, and a finished one is merged
+ * A merge run reconciles where a task run works, and a finished one is merged
  * rather than completed.
  */
 export function stateLabelOf(run: GraduationRun): string {
@@ -67,7 +67,7 @@ export function stateLabelOf(run: GraduationRun): string {
 
 /** The actions a run's region offers, in the order they are rendered. */
 export type RunAction =
-  | "open-draft"
+  | "open-task"
   | "pause"
   | "continue"
   | "answer"
@@ -81,7 +81,7 @@ export type RunAction =
 
 /** The order a run's actions render in, whichever of them it offers. */
 const ACTION_ORDER: RunAction[] = [
-  "open-draft",
+  "open-task",
   "pause",
   "continue",
   "answer",
@@ -101,15 +101,15 @@ const ACTION_ORDER: RunAction[] = [
  * offered more would render a control whose only outcome is a refusal.
  */
 export function actionsFor(run: GraduationRun): RunAction[] {
-  // GRU-FR-ELFZ: a merge run has no draft, so it offers no way to open one.
+  // GRU-FR-ELFZ: a merge run has no task, so it offers no way to open one.
   const merge = isMergeRun(run);
-  // GRU-FR-LJUY: a PR summary run has no draft either, and offers no Restart
+  // GRU-FR-LJUY: a PR summary run has no task either, and offers no Restart
   // and no Revert.
   const prSummary = isPrSummaryRun(run);
-  const draftless = merge || prSummary;
-  // GRU-FR-HABG: an apply run and a rework run have no draft either, but
-  // they restart and an apply run reverts like a draft run.
-  const offered = new Set<RunAction>(draftless || isChangeRun(run) ? [] : ["open-draft"]);
+  const taskless = merge || prSummary;
+  // GRU-FR-HABG: an apply run and a rework run have no task either, but
+  // they restart and an apply run reverts like a task run.
+  const offered = new Set<RunAction>(taskless || isChangeRun(run) ? [] : ["open-task"]);
   switch (run.state) {
     case "queued":
       // GRU-FR-PFBY: a held direct run offers Continue, which offers it a
@@ -157,7 +157,7 @@ export function actionsFor(run: GraduationRun): RunAction[] {
     case "discarded":
       // GRU-FR-WDWB / GRU-FR-LJUY: a discarded merge run or PR summary run
       // offers no Restart.
-      if (!draftless) offered.add("restart");
+      if (!taskless) offered.add("restart");
       break;
     case "failed":
       offered.add("discard");
@@ -180,7 +180,7 @@ export function actionsFor(run: GraduationRun): RunAction[] {
   // no commits made none.
   // GRU-FR-DVWY: a merge run offers none, whatever it published.
   if (
-    !draftless &&
+    !taskless &&
     (run.commits ?? []).length > 0 &&
     run.state !== "working" &&
     run.state !== "reviewing" &&

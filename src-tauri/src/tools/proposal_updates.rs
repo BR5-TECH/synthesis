@@ -1,8 +1,8 @@
 //! The `updates` argument both proposal tools share
-//! (`PDC-propose-draft-changes-tool.md` PDC-FR-GMWR, PDC-FR-UOBH, PDC-FR-SNUK;
+//! (`PDC-propose-task-changes-tool.md` PDC-FR-GMWR, PDC-FR-UOBH, PDC-FR-SNUK;
 //! `PPC-propose-prompt-changes-tool.md` PPC-FR-RVKS).
 //!
-//! `propose_change_edits` says "edit" for a hunk and the prompt-file tool says
+//! `propose_task_edits` says "edit" for a hunk and the prompt-file tool says
 //! "change" (PVC-FR-VBPY), so each text has the two forms of [`HunkWord`].
 //!
 //! An update of an open proposal is a list of entries, each a `change`, an
@@ -35,7 +35,7 @@ pub const UPDATE_NAMED_TWICE: &str =
 /// DCP-FR-GMYT: a `change` or a `withdraw` of a diagram change, sent to the text tool.
 pub const UPDATE_CHANGE_IS_DIAGRAM: &str = "The change you named is a diagram change, so this tool can not update it. Update it with `propose_diagram_changes`.";
 
-/// PDC contract surface, PVC-FR-VBPY: the texts above as `propose_change_edits`
+/// PDC contract surface, PVC-FR-VBPY: the texts above as `propose_task_edits`
 /// says them. A proposed hunk of a change is an "edit". The prompt-file tools
 /// keep the texts above (PPC contract surface).
 pub const UPDATE_MALFORMED_EDIT: &str =
@@ -170,7 +170,7 @@ pub fn action_counts(args: &[UpdateArg]) -> (usize, usize, usize) {
 
 /// TLC-FR-06: the schema of `updates`. The hunk fields of an entry carry
 /// short descriptions that point to the rules of `hunks`, so the definition a
-/// turn sends stays small; `with_note` adds the one-change note a draft's hunk
+/// turn sends stays small; `with_note` adds the one-change note a task's hunk
 /// carries.
 pub fn schema(description: &str, with_note: bool) -> serde_json::Value {
     schema_worded(description, with_note, HunkWord::Change)

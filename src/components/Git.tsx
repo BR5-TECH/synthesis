@@ -22,20 +22,20 @@ import { pullErrorText, pullNote } from "../state/pullText";
 import { useSavedSection } from "../state/panelSection";
 import type { SwitchOutcome } from "./WorktreeSelector";
 import {
-  ReadyTasks,
-  ReadyTasksSummary,
-  readyTaskCount,
-  type ReadyTasksBinding,
-} from "./GitReadyTasks";
+  ReadyIssues,
+  ReadyIssuesSummary,
+  readyIssueCount,
+  type ReadyIssuesBinding,
+} from "./GitReadyIssues";
 
 // GIT-FR-02: the panel's five sections. There is no working-tree section:
 // authoring a commit belongs to the Changes panel and the commit message window
-// it opens (GIT-FR-08 / CHG-FR-21). GIT-FR-OGHO: Ready tasks is a section of
+// it opens (GIT-FR-08 / CHG-FR-21). GIT-FR-OGHO: Ready issues is a section of
 // this panel and adds no bottom-panel surface. GIT-FR-PZIE: Logs holds the
 // push/pull output area.
 type GitTab = "commits" | "branches" | "prs" | "ready" | "logs";
 const GIT_TABS: readonly GitTab[] = ["commits", "branches", "prs", "ready", "logs"];
-/** Without a Ready tasks binding the panel has no Ready tasks section to restore. */
+/** Without a Ready issues binding the panel has no Ready issues section to restore. */
 const GIT_TABS_WITHOUT_READY = GIT_TABS.filter((t) => t !== "ready");
 
 interface GitProps {
@@ -61,9 +61,9 @@ interface GitProps {
   /** GIT-FR-05: open the Create a PR window for the current branch. */
   onCreatePullRequest?: (source: PullRequestSource) => void;
   /** GIT-FR-OGHO: the window's GitHub polling view and its actions. */
-  readyTasks?: ReadyTasksBinding;
-  /** GIT-FR-OZYT: open a draft's New Artifact tab. */
-  onOpenDraft?: (draftId: string) => void;
+  readyIssues?: ReadyIssuesBinding;
+  /** GIT-FR-OZYT: open a task's New Artifact tab. */
+  onOpenTask?: (taskId: string) => void;
   /**
    * GIT-FR-FZMS: a request to select a branch in the branches section, made from
    * a status bar row that names a push. A nonce, so a second request for the
@@ -98,8 +98,8 @@ export function Git({
   onRequestGithubToken,
   onPullDiverged,
   onCreatePullRequest,
-  readyTasks,
-  onOpenDraft,
+  readyIssues,
+  onOpenTask,
   selectBranch,
   onBranchSelected,
   projectKey,
@@ -113,7 +113,7 @@ export function Git({
   } = useSavedSection<GitTab>(
     projectKey,
     "gitSection",
-    readyTasks ? GIT_TABS : GIT_TABS_WITHOUT_READY,
+    readyIssues ? GIT_TABS : GIT_TABS_WITHOUT_READY,
     "commits",
   );
   // GIT-FR-LNEI / GIT-FR-FZMS: the selected branch. A row the author activated
@@ -367,8 +367,8 @@ export function Git({
     ["branches", "Branches", null],
     ["prs", "PRs", null],
   ];
-  if (readyTasks)
-    tabs.push(["ready", "Ready tasks", readyTaskCount(readyTasks.polling.view)]);
+  if (readyIssues)
+    tabs.push(["ready", "Ready issues", readyIssueCount(readyIssues.polling.view)]);
   tabs.push(["logs", "Logs", null]);
 
   return (
@@ -433,8 +433,8 @@ export function Git({
           />
         )}
 
-        {tab === "ready" && readyTasks && (
-          <ReadyTasksSummary polling={readyTasks.polling} />
+        {tab === "ready" && readyIssues && (
+          <ReadyIssuesSummary polling={readyIssues.polling} />
         )}
 
         {tab === "prs" && (
@@ -462,8 +462,8 @@ export function Git({
             render in the panel's wide column,
             which is what keeps line-shaped output scrollable within the panel
             rather than overflowing into the main viewport (GIT-FR-06). */}
-        {tab === "ready" && readyTasks ? (
-          <ReadyTasks {...readyTasks} onOpenDraft={onOpenDraft} />
+        {tab === "ready" && readyIssues ? (
+          <ReadyIssues {...readyIssues} onOpenTask={onOpenTask} />
         ) : tab === "commits" ? (
           <LogView log={log} />
         ) : tab === "prs" ? (

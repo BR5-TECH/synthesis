@@ -5,12 +5,12 @@
 use super::*;
 use crate::graduation::{PullRequestNote, PullRequestState, RunPullRequest};
 
-/// Start a draft run on `stream`, which the fixture holds, so the run waits.
+/// Start a task run on `stream`, which the fixture holds, so the run waits.
 fn start_on(fx: &Fixture, stream: &crate::streams::WorkStream, name: &str) -> GraduationRun {
-    let draft = fx.draft(name);
+    let task = fx.task(name);
     crate::graduation::start_graduation(
         fx.app.clone(),
-        draft,
+        task,
         stream.id.clone(),
         StandingWork::Keep,
         None,
@@ -42,11 +42,11 @@ fn a_start_records_the_target_branch_and_a_checkout_never_changes_it() {
     let active = crate::worktree::active_entry_for(&fx.root()).expect("an active worktree").branch;
     assert_eq!(active.as_deref(), Some(stream.base_branch.as_str()));
 
-    let first = start_on(&fx, &stream, "first draft");
+    let first = start_on(&fx, &stream, "first task");
     assert_eq!(first.target_branch.as_deref(), Some(stream.base_branch.as_str()));
 
     check_out_new_branch(&fx, "elsewhere");
-    let second = start_on(&fx, &stream, "second draft");
+    let second = start_on(&fx, &stream, "second task");
 
     assert_eq!(second.target_branch.as_deref(), Some(stream.base_branch.as_str()), "RPR-FR-UDHT");
     let reread =
@@ -56,7 +56,7 @@ fn a_start_records_the_target_branch_and_a_checkout_never_changes_it() {
 }
 
 // RPR-FR-TRNZ: a stream that records no branch to target refuses the start
-// with `target_branch_required`, and no run, no queue entry and no draft lock
+// with `target_branch_required`, and no run, no queue entry and no task lock
 // is made.
 #[test]
 fn a_stream_with_no_branch_to_target_refuses_the_start_and_makes_no_run() {
@@ -64,11 +64,11 @@ fn a_stream_with_no_branch_to_target_refuses_the_start_and_makes_no_run() {
     fx.allow_execution();
     let stream = fx.stream("editor");
     crate::streams::set_base_branch_for_test(&fx.app, &stream.id, "");
-    let draft = fx.draft("a draft");
+    let task = fx.task("a task");
 
     let refusal = crate::graduation::start_graduation(
         fx.app.clone(),
-        draft.clone(),
+        task.clone(),
         stream.id.clone(),
         StandingWork::Keep,
         None,
@@ -80,7 +80,7 @@ fn a_stream_with_no_branch_to_target_refuses_the_start_and_makes_no_run() {
     assert_eq!(refusal.to_string(), crate::graduation::ERR_TARGET_BRANCH_REQUIRED);
     let queue = crate::graduation::project_queue(&fx.app).expect("a queue");
     assert!(queue.runs.is_empty(), "no run was made");
-    crate::graduation::queue::require_unlocked_draft(&fx.app, &draft).expect("no draft lock");
+    crate::graduation::queue::require_unlocked_task(&fx.app, &task).expect("no task lock");
 }
 
 // GRD-FR-NHYJ, RPR-FR-AWLL, RPR-FR-WWSJ: every run read returns the three

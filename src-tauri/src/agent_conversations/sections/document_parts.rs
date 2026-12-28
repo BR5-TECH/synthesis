@@ -28,7 +28,7 @@ pub(in crate::agent_conversations) fn document_parts(
         roots.worktree,
         &thread.id,
         digest,
-        thread.draft_id(),
+        thread.task_id(),
     )
     .ok()?;
     let handle = handle_of(&comment.author);

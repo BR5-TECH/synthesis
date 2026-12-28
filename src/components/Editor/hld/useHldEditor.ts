@@ -20,7 +20,7 @@ import { isHldPath, useHldIndex } from "../../../state/hldIndex";
 import type { FactoryState, HldFile, HldGaps, HldIndex, HldTrace, ProjectAgent } from "../../../types";
 import { useFactoryLoad, type FactoryLoad } from "../../Factory/useFactoryLoad";
 import type { EditorReview } from "../props";
-import { analyzeDraft, citedNote, decomposeDraft, featureRanges, hunksByFeature } from "./hldModel";
+import { analyzeTask, citedNote, decomposeTask, featureRanges, hunksByFeature } from "./hldModel";
 import { revealFeature, richFeatureAtCaret, sourceFeatureAtCaret, titledBlockFinder } from "./hldSurface";
 import { planHld, type HldPlanText } from "./planHld";
 
@@ -218,7 +218,7 @@ export function useHldEditor(input: {
   const decompose = useCallback(() => {
     const named = selected ? [selected] : (file?.features ?? []).map((f) => f.id).filter((id) => gaps.data?.unplanned.includes(id));
     logInfo(["frontend"], "decompose asked from the hld editor", { features: named.length });
-    void openRoadmapProposal(null, decomposeDraft(named, artifactId));
+    void openRoadmapProposal(null, decomposeTask(named, artifactId));
   }, [selected, file, gaps.data, artifactId]);
 
   const factoryPlan = plan.data;
@@ -258,7 +258,7 @@ export function useHldEditor(input: {
 
   const analyzeGaps = useCallback(() => {
     logInfo(["frontend"], "gap analysis asked from the hld editor", { feature: selected ?? "" });
-    void openRoadmapProposal(null, analyzeDraft(selected, artifactId));
+    void openRoadmapProposal(null, analyzeTask(selected, artifactId));
   }, [selected, artifactId]);
 
   const openSpecification = useCallback((path: string) => {

@@ -18,7 +18,7 @@ import { factoryErrorCode } from "../../../state/factoryErrors";
 import { takeTabView, useTabViewVersion } from "../../../state/factoryTabRequests";
 import {
   factoryTabId,
-  openChangeRequestTab,
+  openFeatureTasksTab,
   openFactoryTab,
   openHldFile,
   relabelFactoryTab,
@@ -37,9 +37,9 @@ import { entryElement } from "../../../state/graduation/runEntries";
 import { announceModalOpening } from "../../../state/modalOpening";
 import { refusalString } from "../../../state/openspec/failureNotice";
 import type { FactoryDiscussionTarget, FactoryTabTarget, GraduationRun } from "../../../types";
-import { Splitter, useDiscussionSplit } from "../../DraftDiscussion";
-import { SplitControls } from "../../DraftDiscussion/SplitControls";
-import { gridTemplate } from "../../DraftDiscussion/ratio";
+import { Splitter, useDiscussionSplit } from "../../TaskDiscussion";
+import { SplitControls } from "../../TaskDiscussion/SplitControls";
+import { gridTemplate } from "../../TaskDiscussion/ratio";
 import { nicknameOf } from "../../Editor/hld/useHldEditor";
 import { GraduationLogWindow } from "../../GraduationLogWindow";
 import type { PressedAction, RunAct } from "../../GraduationRuns/actionRow";
@@ -215,7 +215,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
     try {
       await api.restartFactoryItem(item.itemId);
       logInfo(["frontend"], "factory run restarted", { runId: selectedRunId, outcome: "started" });
-      showFactoryDone("Run restarted", "The branch and the change request stay the same.");
+      showFactoryDone("Run restarted", "The branch and the task stay the same.");
     } catch (e) {
       const code = factoryErrorCode(e);
       logWarn(["frontend"], "factory run restart refused", { runId: selectedRunId, outcome: code });
@@ -357,7 +357,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                 <div className="graduation-restart" role="group" aria-label={confirming === "restart" ? "Confirm restart" : "Confirm discard"} data-testid="frt-confirm">
                   <p className="graduation-restart__ask">
                     {confirming === "restart"
-                      ? `Start a new run of this task on ${item?.taskBranch ?? "its task branch"}? The branch and its work stay, and the change request stays the same.${replaces ? " The current run is discarded." : ""}`
+                      ? `Start a new run of this task on ${item?.taskBranch ?? "its task branch"}? The branch and its work stay, and the task stays the same.${replaces ? " The current run is discarded." : ""}`
                       : `Discard this run? ${removalStatement(removed)}`}
                   </p>
                   <div className="graduation-restart__actions">
@@ -383,7 +383,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                     onAnswer: budgetSpent(run) ? answer : null,
                     answerReason: run.state === "failed" ? "A failed run cannot continue. Restart it, or re-plan the task." : null,
                     onRestart: () => setConfirming("restart"),
-                    onReplan: () => item && void openChangeRequestTab(item.itemId),
+                    onReplan: () => item && void openFeatureTasksTab(item.itemId),
                     onAmend: item?.hld[0] ? () => void amend() : null,
                   }}
                 />

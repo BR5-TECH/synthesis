@@ -213,12 +213,12 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
       savedConfigs.push(args?.config);
       lineEndings = (args?.config as { lineEndings: "lf" | "crlf" }).lineEndings;
       return undefined;
-    case "list_drafts":
-      return { folders: [], drafts: [] };
-    case "create_draft":
-    case "open_draft":
-    case "rename_draft":
-    case "set_draft_status":
+    case "list_tasks":
+      return { folders: [], tasks: [] };
+    case "create_task":
+    case "open_task":
+    case "rename_task":
+    case "set_task_status":
       return {
         id: "d1",
         name: "Untitled",
@@ -227,11 +227,11 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
         createdAt: "2026-07-31T10:00:00Z",
         updatedAt: "2026-07-31T10:00:00Z",
       };
-    case "list_draft_files":
+    case "list_task_files":
       return [];
-    case "load_draft_file_contents":
+    case "load_task_file_contents":
       return { body: "", checksum: "dck" };
-    case "save_draft_file_contents":
+    case "save_task_file_contents":
       return { checksum: "dck2" };
     case "open_factory_discussion":
       return emptyConversation();

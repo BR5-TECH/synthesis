@@ -11,7 +11,7 @@ use crate::project_scope::ProjectStores;
 #[project_scope_macros::blocking_command]
 pub fn start_graduation<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-    draft_id: String,
+    task_id: String,
     stream_id: String,
     standing_work: StandingWork,
     standing_work_message: Option<String>,
@@ -25,8 +25,8 @@ pub fn start_graduation<R: tauri::Runtime>(
     if project_key.is_empty() {
         return Err(ERR_NO_PROJECT_OPEN.into());
     }
-    // GSU-FR-IJEE: a draft a non-terminal run already holds is refused.
-    queue::require_unlocked_draft(&app, &draft_id)?;
+    // GSU-FR-IJEE: a task a non-terminal run already holds is refused.
+    queue::require_unlocked_task(&app, &task_id)?;
 
     // GSU-FR-JBKZ: the stream must be one the project holds.
     let stream = crate::streams::stream_of(&app, &stream_id)
@@ -50,16 +50,16 @@ pub fn start_graduation<R: tauri::Runtime>(
         .and_then(|state| state.require_root().ok())
         .ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
     write_check::require_stream_write(&app, &stream, "start_graduation")?;
-    let record = crate::drafts::read_draft_prompt(&root, &draft_id).map_err(|reason| {
-        if reason == crate::drafts::ERR_NOT_SINGLE_FILE {
-            ERR_DRAFT_NOT_SINGLE_FILE.to_string()
+    let record = crate::tasks::read_task_prompt(&root, &task_id).map_err(|reason| {
+        if reason == crate::tasks::ERR_NOT_SINGLE_FILE {
+            ERR_TASK_NOT_SINGLE_FILE.to_string()
         } else {
-            ERR_DRAFT_NOT_FOUND.to_string()
+            ERR_TASK_NOT_FOUND.to_string()
         }
     })?;
     let input = CapturedGraduationInput {
-        draft_id: draft_id.clone(),
-        draft_name: record.draft.name.clone(),
+        task_id: task_id.clone(),
+        task_name: record.task.name.clone(),
         prompt: record.content.clone(),
         prompt_checksum: crate::fs::sha256_bytes(record.content.as_bytes()),
         captured_at: crate::notes::now_rfc3339(),
@@ -74,11 +74,11 @@ pub fn start_graduation<R: tauri::Runtime>(
     // so a run that has emitted nothing still has two readable ones.
     crate::graduation::logs::initialize(&app, &mut run);
     runs::save_run(&app, &mut run)?;
-    // GSU-FR-RNOM: the run is enqueued, so the share of the draft is asked
+    // GSU-FR-RNOM: the run is enqueued, so the share of the task is asked
     // for now and never for a refused start. Nothing waits for it.
     events::announce_queue(&app, &run);
-    crate::drafts::announce(&app, crate::drafts::DraftChange::to(&draft_id, Vec::new()));
-    crate::synthesis_store::state::share_draft(&app, &draft_id);
+    crate::tasks::announce(&app, crate::tasks::TaskChange::to(&task_id, Vec::new()));
+    crate::synthesis_store::state::share_task(&app, &task_id);
     dispatch_pending(&app);
     Ok(run)
 }
@@ -124,17 +124,17 @@ pub fn get_graduation_run<R: tauri::Runtime>(
     runs::load_run(&app, &run_id)
 }
 
-/// DRS-FR-18: the run a draft's row names, if it has one.
+/// DRS-FR-18: the run a task's row names, if it has one.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn get_draft_graduation<R: tauri::Runtime>(
+pub fn get_task_graduation<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-    draft_id: String,
+    task_id: String,
 ) -> Result<Option<GraduationRun>, String> {
     let Some(queue) = queue::project_queue(&app) else {
         return Ok(None);
     };
-    Ok(queue::latest_run_for(&queue, &draft_id).cloned())
+    Ok(queue::latest_run_for(&queue, &task_id).cloned())
 }
 
 /// GRD-FR-CYIB: the one operation behind both Continue and Resume. Off the main
@@ -653,11 +653,11 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
     let _write = state.as_ref().map(|state| state.write_guard());
 
     let discarded = runs::load_run(&app, &run_id)?;
-    // GRD-FR-YTCR: a merge run has no captured draft input to run again.
+    // GRD-FR-YTCR: a merge run has no captured task input to run again.
     if discarded.is_merge() {
         return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: a merge run is not restarted"));
     }
-    // GRD-FR-CQGB: a PR summary run has no draft input to run again either.
+    // GRD-FR-CQGB: a PR summary run has no task input to run again either.
     if discarded.is_pr_summary() {
         return Err(format!("{ERR_RUN_STATE_NOT_PERMITTED}: a PR summary run is not restarted"));
     }
@@ -669,11 +669,11 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
     if discarded.is_change_run() {
         return change_runs::restart_change_run(&app, &discarded);
     }
-    // GRD-FR-UPGC: so does a send-back run, whose draft the run it corrects holds.
+    // GRD-FR-UPGC: so does a send-back run, whose task the run it corrects holds.
     if discarded.sent_back_from_run_id.is_some() {
         return send_back::restart_send_back_run(&app, &discarded);
     }
-    queue::require_unlocked_draft(&app, &discarded.input.draft_id)?;
+    queue::require_unlocked_task(&app, &discarded.input.task_id)?;
     // GSU-FR-NPFB / GRD-FR-PNMU: a discarded direct run restarts on the worktree
     // and branch it pinned. The stream, the standing-work choice and the message
     // the caller names belong to a stream run and are not read.
@@ -703,7 +703,7 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
         crate::graduation::logs::initialize(&app, &mut run);
         runs::save_run(&app, &mut run)?;
         events::announce_queue(&app, &run);
-        crate::synthesis_store::state::share_draft(&app, &run.input.draft_id);
+        crate::synthesis_store::state::share_task(&app, &run.input.task_id);
         dispatch_pending(&app);
         return Ok(run);
     }
@@ -719,7 +719,7 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
     image_preflight(&app)?;
 
     // The captured input travels whole: the run answers the prompt as it stood
-    // when the author judged it finished, and the draft's current prompt is a
+    // when the author judged it finished, and the task's current prompt is a
     // different prompt. Everything else starts empty.
     // GSU-FR-IRAC: a restart takes its own standing-work choice, against the
     // stream it names, rather than the choice the discarded run carried.
@@ -735,7 +735,7 @@ pub fn restart_graduation_run<R: tauri::Runtime>(
     crate::graduation::logs::initialize(&app, &mut run);
     runs::save_run(&app, &mut run)?;
     events::announce_queue(&app, &run);
-    crate::synthesis_store::state::share_draft(&app, &run.input.draft_id);
+    crate::synthesis_store::state::share_task(&app, &run.input.task_id);
     dispatch_pending(&app);
     Ok(run)
 }

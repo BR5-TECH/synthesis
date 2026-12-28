@@ -1,9 +1,9 @@
 import type { LinkHost, LinkPlace } from "../linkFollow";
-import type { SplitRatio } from "../DraftDiscussion/ratio";
+import type { SplitRatio } from "../TaskDiscussion/ratio";
 import type { ReactNode } from "react";
 
-import type { DiagramChange } from "../DraftDiscussion/diagramFence";
-import type { DiagramSide } from "../DraftDiscussion/diagramStepMarks";
+import type { DiagramChange } from "../TaskDiscussion/diagramFence";
+import type { DiagramSide } from "../TaskDiscussion/diagramStepMarks";
 import type { DiagramStep } from "../../diagram/diagramSteps";
 import type { EditorImageHost } from "../hostImages";
 import type { EditorHunkHost, EmbeddedEditor } from "./hunkHost";
@@ -19,7 +19,7 @@ import type { ArtifactType, HunkState, NodeType } from "../../types";
  * layers below, and what the accelerator needs to know is only whether the event
  * it is looking at came from inside it.
  */
-export const REVIEW_SELECTOR = ".draft-review, .hunk__doc";
+export const REVIEW_SELECTOR = ".task-review, .hunk__doc";
 
 /**
  * DCR-FR-05: one proposed change, as the review hands it to the editing
@@ -56,7 +56,7 @@ export interface ReviewHunk {
    * DCR-FR-24: the proposed text as the author has it, where they have edited
    * it. Absent while it is still the agent's own words.
    */
-  draft?: string | null;
+  task?: string | null;
   /** DCR-FR-KDSV: a legacy proposal's text is not editable. */
   editable: boolean;
   /**
@@ -75,15 +75,15 @@ export interface ReviewHunk {
  * DDS-FR-ZRPT: what the document column needs to review a proposal in place.
  *
  * Passed as one object rather than as eight props because it is one thing that
- * is either there or not: a draft holding no undecided proposal passes nothing
+ * is either there or not: a task holding no undecided proposal passes nothing
  * and the surface is exactly the editing surface it always was.
  */
 export interface EditorReview {
   /**
    * DCR-FR-30: which proposal is being reviewed.
    *
-   * A draft may hold a second proposal on the same open tab once the first is
-   * resolved (per `../../../specifications/core/DCP-draft-change-proposals.md`
+   * A task may hold a second proposal on the same open tab once the first is
+   * resolved (per `../../../specifications/core/DCP-task-change-proposals.md`
    * DCP-FR-04), and the surface is not rebuilt for it. Anything that must
    * behave as though the review had just opened reads this rather than its own
    * mount.
@@ -255,15 +255,15 @@ export interface EditorProps {
    * runs per keystroke and a notify per keystroke would re-render the shell —
    * so a debounce armed on that transition alone would fire in the middle of the
    * first word rather than at the end of the burst. This is the per-edit signal
-   * a draft's autosave restarts its timer on.
+   * a task's autosave restarts its timer on.
    */
   onEdit?: () => void;
   /**
    * CMT-FR-37 / NAW-FR-14: whether the comment rail belongs on this surface.
    *
-   * A draft file's threads are served in the *draft* scope of the thread
+   * A task file's threads are served in the *task* scope of the thread
    * operations (`../../specifications/core/CMS-comments-storage.md` CMS-FR-36),
-   * which this surface does not yet distinguish — so a draft passes `false`
+   * which this surface does not yet distinguish — so a task passes `false`
    * rather than have the rail load and write artifact-scoped threads against a
    * key that names no artifact.
    */
@@ -272,8 +272,8 @@ export interface EditorProps {
    * ACT-FR-01: whether this Editor mounts the tab's action control.
    *
    * A tab carries exactly one and never more, so an Editor **embedded** in a tab
-   * that has its own — the New Artifact tab, whose control governs the draft
-   * rather than the one file of it currently on screen — passes `false`. A draft
+   * that has its own — the New Artifact tab, whose control governs the task
+   * rather than the one file of it currently on screen — passes `false`. A task
    * file is not an item of the project and has no discussions of its own
    * (per `NAW-new-artifact.md` NAW-FR-15).
    */
@@ -281,9 +281,9 @@ export interface EditorProps {
   /**
    * NAW-FR-44: the surface takes no edits at all.
    *
-   * A draft a graduation run holds, and one a run has already graduated, are
+   * A task a graduation run holds, and one a run has already graduated, are
    * both read-only (`../../specifications/core/GRD-graduation.md` NAW-FR-44,
-   * ) — the run is answering that prompt, and a graduated draft is the
+   * ) — the run is answering that prompt, and a graduated task is the
    * record of what a published specification was written from. Folded into the
    * same `blocked` the conflict state uses, because "this surface takes no
    * edits" is one condition however it arose, and two of them would drift.
@@ -292,7 +292,7 @@ export interface EditorProps {
   /**
    * NAW-FR-13: what this surface's own write schedule has to report, rendered in
    * the action row. Absent for an artifact, whose Save is the author's (EDT-FR-04)
-   * — a draft's prompt writes itself, so the report is the whole of what it has
+   * — a task's prompt writes itself, so the report is the whole of what it has
    * in place of a Save control.
    */
   report?: string;

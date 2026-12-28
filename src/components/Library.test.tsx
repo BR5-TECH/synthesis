@@ -486,8 +486,8 @@ describe("Library filesystem tree", () => {
     setTree(tree);
     renderLibrary();
 
-    const draftsRow = (await screen.findByText("drafts")).closest(".tree-row")!;
-    const chip = draftsRow.querySelector(".chip-type")!;
+    const tasksRow = (await screen.findByText("drafts")).closest(".tree-row")!;
+    const chip = tasksRow.querySelector(".chip-type")!;
     expect(chip).toHaveAttribute("data-type", "scenario");
     expect(chip).toHaveAttribute("title", "scenario (assigned)");
 

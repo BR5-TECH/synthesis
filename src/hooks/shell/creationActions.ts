@@ -85,8 +85,8 @@ export function createCreationActions(
   /**
    * NTA-FR-01: open the New Artifact modal. A floating overlay on the same terms
    * as the other two creation windows, so opening it closes every other rather
-   * than coexisting with one — and NTA-FR-14 is why it does not create a draft:
-   * a draft is created in the Drafts panel alone (DRP-FR-06, DRP-FR-26).
+   * than coexisting with one — and NTA-FR-14 is why it does not create a task:
+   * a task is created in the Tasks panel alone (DRP-FR-06, DRP-FR-26).
    */
   const openNewTypedArtifact = (seed: NewTypedArtifactSeed) => {
     setSearchOpen(false);
@@ -172,7 +172,7 @@ export function createCreationActions(
    * One backend call and nothing else: the file and its file-scope type
    * assignment are one transaction on the backend (PST-FR-29), so there is no
    * second call here to assign the type and nothing for this to clean up after a
-   * half-completed creation. No draft operation is invoked (NTA-FR-14).
+   * half-completed creation. No task operation is invoked (NTA-FR-14).
    */
   const submitNewTypedArtifact = async (
     payload: NewTypedArtifactPayload,

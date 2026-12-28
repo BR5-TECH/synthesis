@@ -423,7 +423,7 @@ pub struct ProjectWork {
     /// The commits that are on no remote.
     pub commits: usize,
     pub uncommitted: usize,
-    /// The drafts, discussions, and runs that changed after the last move.
+    /// The tasks, discussions, and runs that changed after the last move.
     pub records: usize,
     pub stashes: usize,
 }

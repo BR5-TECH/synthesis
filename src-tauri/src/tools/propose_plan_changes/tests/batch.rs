@@ -4,7 +4,7 @@
 use super::*;
 
 /// Ten rows of one step: an epic, its features and tasks under it, two
-/// changes to plan issues, and a new draft.
+/// changes to plan issues, and a new task.
 fn step_of_ten() -> Value {
     json!([
         create("epic", "Payments"),
@@ -16,7 +16,7 @@ fn step_of_ten() -> Value {
         { "key": "t4", "op": "create_issue", "title": "Refund UI", "parent_row": "f2" },
         modify("m1", 2, json!({ "title": "Feature, renamed" })),
         modify("m2", 3, json!({ "status": "Done" })),
-        draft("d1"),
+        task("d1"),
     ])
 }
 
@@ -103,7 +103,7 @@ fn a_rule_of_the_whole_call_refuses_before_the_rows() {
     rows[1]["title"] = json!("");
     let refusal = refused(f.rows(rows));
     assert_eq!(refusal.message, rows::BAD_ROWS);
-    let too_many: Vec<Value> = (0..21).map(|i| draft(&format!("d{i}"))).collect();
+    let too_many: Vec<Value> = (0..21).map(|i| task(&format!("d{i}"))).collect();
     assert_eq!(refused(f.rows(json!(too_many))).message, rows::BAD_ROWS);
     assert!(f.plan.h.fake.calls().is_empty(), "nothing is read from GitHub");
 }
@@ -113,7 +113,7 @@ fn a_rule_of_the_whole_call_refuses_before_the_rows() {
 #[test]
 fn several_refused_updates_make_one_refusal() {
     let f = Fixture::new();
-    f.rows(json!([draft("a"), draft("b")])).unwrap();
+    f.rows(json!([task("a"), task("b")])).unwrap();
     let before = f.proposals();
     let refusal = refused(f.call(json!({
         "rationale": RATIONALE,
@@ -154,12 +154,12 @@ fn a_rows_refused_record_carries_the_count() {
 #[test]
 fn the_rules_of_the_turn_refuse_before_the_rows() {
     let f = Fixture::new();
-    f.rows(json!([draft("a")])).unwrap();
+    f.rows(json!([task("a")])).unwrap();
     let open = refused(f.rows(json!([create("x", ""), create("y", " ")])));
     assert_eq!(open.code, "card_open");
     f.decide_all();
     f.in_one_turn();
-    f.rows(json!([draft("b")])).unwrap();
+    f.rows(json!([task("b")])).unwrap();
     let carded = refused(f.rows(json!([create("x", ""), create("y", " ")])));
     assert_eq!(carded.code, "one_card_a_turn");
     let both = refused(

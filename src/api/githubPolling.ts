@@ -1,5 +1,5 @@
 /**
- * GitHub polling (`GPP-github-polling.md`): the Ready tasks of the Git panel
+ * GitHub polling (`GPP-github-polling.md`): the Ready issues of the Git panel
  * and the GitHub polling section of Project settings.
  *
  * One part of the typed wrappers over the backend's `#[tauri::command]` set;
@@ -49,10 +49,10 @@ export const setGithubPollingSettings = (
   });
 
 /** GPP-FR-XSKT / GPP-FR-XZTP: run one poll, or join the one in flight. */
-export const pollGithubReadyTasks = () =>
-  invoke<GithubPollingView>("poll_github_ready_tasks");
+export const pollGithubReadyIssues = () =>
+  invoke<GithubPollingView>("poll_github_ready_issues");
 
-/** GPP-FR-IFVC: move the issue to the In Progress status and create its shadow draft. */
+/** GPP-FR-IFVC: move the issue to the In Progress status and create its shadow task. */
 export const claimGithubTask = (issueNumber: number) =>
   invoke<GithubClaimResult>("claim_github_task", { issueNumber });
 
@@ -64,6 +64,6 @@ export const retryGithubClaim = (issueNumber: number) =>
 export const acknowledgeGithubClaim = (issueNumber: number) =>
   invoke<void>("acknowledge_github_claim", { issueNumber });
 
-/** GPP-FR-WOLE: open a ready task's issue in the default browser. */
+/** GPP-FR-WOLE: open a ready issue's issue in the default browser. */
 export const openGithubTaskIssue = (issueNumber: number) =>
   invoke<void>("open_github_task_issue", { issueNumber });

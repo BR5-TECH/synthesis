@@ -407,8 +407,8 @@ button.flow-tag:hover { color: var(--accent); border-color: var(--accent); }
 .flow-due { flex: none; font-family: var(--font-mono); font-size: var(--fs-ui-xs); color: var(--fg-3); white-space: nowrap; }
 .flow-due[data-past="true"] { color: var(--danger); }
 .flow-due__past { font-family: var(--font-ui-family); font-weight: 600; }
-/* FLO-FR-QZUR: the draft row. */
-.flow-draft {
+/* FLO-FR-QZUR: the task row. */
+.flow-task {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -425,11 +425,11 @@ button.flow-tag:hover { color: var(--accent); border-color: var(--accent); }
   border: 1px solid var(--border-1);
   cursor: pointer;
 }
-button.flow-draft:hover { border-color: var(--border-3); color: var(--fg-1); }
-.flow-draft__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.flow-draft__run { margin-left: auto; flex: none; color: var(--fg-3); font-size: var(--fs-ui-2xs); }
-.flow-draft--missing { color: var(--warn); border-color: var(--warn); border-style: dashed; cursor: default; }
-.flow-draft--missing .flow-btn { margin-left: auto; }
+button.flow-task:hover { border-color: var(--border-3); color: var(--fg-1); }
+.flow-task__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flow-task__run { margin-left: auto; flex: none; color: var(--fg-3); font-size: var(--fs-ui-2xs); }
+.flow-task--missing { color: var(--warn); border-color: var(--warn); border-style: dashed; cursor: default; }
+.flow-task--missing .flow-btn { margin-left: auto; }
 /* FLO-FR-13: a description as rich text. */
 .flow-desc { font-size: var(--fs-ui-xs); color: var(--fg-2); line-height: 1.4; overflow-wrap: anywhere; }
 .flow-desc > :first-child { margin-top: 0; }
@@ -597,7 +597,7 @@ button.flow-draft:hover { border-color: var(--border-3); color: var(--fg-1); }
 .flow-panel__desc ul, .flow-panel__desc ol { margin: 2px 0 4px; padding-left: 16px; }
 .flow-panel__error { width: 100%; font-size: var(--fs-ui-xs); color: var(--danger); }
 .flow-panel .flow-select[aria-label="Add path"],
-.flow-panel .flow-select[aria-label="Link draft"] { max-width: 220px; }
+.flow-panel .flow-select[aria-label="Link task"] { max-width: 220px; }
 /* FLO-FR-ZEJU: a footprint entry; one that names nothing on disk is marked. */
 .flow-fp {
   display: flex;
@@ -672,7 +672,7 @@ button.flow-draft:hover { border-color: var(--border-3); color: var(--fg-1); }
   right: 12px;
   bottom: auto;
 }
-.flow-addmenu__list.draft-actions__menu {
+.flow-addmenu__list.task-actions__menu {
   width: 176px;
   gap: 0;
   padding: 4px;
@@ -681,15 +681,15 @@ button.flow-draft:hover { border-color: var(--border-3); color: var(--fg-1); }
   border-radius: var(--r-md);
   box-shadow: var(--shadow-3);
 }
-.flow-addmenu__list .draft-actions__item {
+.flow-addmenu__list .task-actions__item {
   min-width: 0;
   border-color: transparent;
   background: var(--bg-elevated);
   box-shadow: none;
   padding: 5px 8px;
 }
-.flow-addmenu__list .draft-actions__item:hover,
-.flow-addmenu__list .draft-actions__item:focus-visible { background: var(--accent-soft); outline: none; }
+.flow-addmenu__list .task-actions__item:hover,
+.flow-addmenu__list .task-actions__item:focus-visible { background: var(--accent-soft); outline: none; }
 .flow-addmenu__glyph { width: 14px; text-align: center; color: var(--fg-2); }
 /* FLO-FR-34 / ACT-FR-10: the action control sits leading of the view
    controls, which keep the trailing end of the bottom line. Its own rules
@@ -697,11 +697,11 @@ button.flow-draft:hover { border-color: var(--border-3); color: var(--fg-1); }
 /* MPV-FR-ZQRE: the plan review sheet is positioned against the canvas. */
 .flow-reviewhost { display: contents; }
 .flow-actionhost { position: absolute; inset: 0 148px 0 0; pointer-events: none; z-index: 6; }
-.flow-actionhost .draft-actions__toggle,
-.flow-actionhost .draft-actions__menu,
+.flow-actionhost .task-actions__toggle,
+.flow-actionhost .task-actions__menu,
 .flow-actionhost .action-control__discussions,
 .flow-actionhost .action-control__panel,
-.flow-actionhost .draft-composer,
+.flow-actionhost .task-composer,
 .flow-actionhost .action-control__note { pointer-events: auto; }
 /* FLO-FR-22: the view controls. */
 .flow-overlay--view { right: 12px; bottom: 20px; height: 28px; z-index: 6; }

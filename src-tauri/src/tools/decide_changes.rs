@@ -1,5 +1,5 @@
-//! What `decide_change_edits` and `decide_prompt_changes` share
-//! (`DDC-decide-draft-changes-tool.md`, `DPC-decide-prompt-changes-tool.md`).
+//! What `decide_task_edits` and `decide_prompt_changes` share
+//! (`DDC-decide-task-changes-tool.md`, `DPC-decide-prompt-changes-tool.md`).
 //!
 //! The two tools decide hunks of an open proposal on an explicit instruction of
 //! the author. They differ only in the store that holds the proposal, so the
@@ -65,7 +65,7 @@ const DOMAINS: [Domain; 2] = [Domain::Ai, Domain::Backend];
 /// The arguments, as the model composed them.
 ///
 /// Unknown fields are ignored (TLC-FR-07). There is no parameter that names a
-/// draft, an artifact, a proposal, a conversation, or a participant
+/// task, an artifact, a proposal, a conversation, or a participant
 /// (DDC-FR-QRIY, DPC-FR-QMZE): the constructor binds all of them.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct DecideChangesArgs {
@@ -207,7 +207,7 @@ fn entries(args: &DecideChangesArgs) -> Result<Vec<Entry<'_>>, ToolRefusal> {
 // The output (DDC contract surface)
 // ---------------------------------------------------------------------------
 
-/// A hunk's state, as `DCP-draft-change-proposals.md` and
+/// A hunk's state, as `DCP-task-change-proposals.md` and
 /// `PCP-prompt-change-proposals.md` spell it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -259,13 +259,13 @@ pub struct DecisionRow {
     /// DPC-FR-WNHU / DPC-FR-UEXT: on an accepted row of a prompt proposal.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment_owed: Option<bool>,
-    /// DDC contract surface: the new-draft proposal's state after the entry,
-    /// for a new-draft entry alone.
+    /// DDC contract surface: the new-task proposal's state after the entry,
+    /// for a new-task entry alone.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub new_draft_state: Option<&'static str>,
-    /// DDC contract surface: the draft an accepted new-draft entry created.
+    pub new_task_state: Option<&'static str>,
+    /// DDC contract surface: the task an accepted new-task entry created.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub created_draft_id: Option<String>,
+    pub created_task_id: Option<String>,
     /// DCE contract surface: the change-relative path of a change edit hunk.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
@@ -286,8 +286,8 @@ impl DecisionRow {
             discussion_id: None,
             refusal: None,
             comment_owed: None,
-            new_draft_state: None,
-            created_draft_id: None,
+            new_task_state: None,
+            created_task_id: None,
             path: None,
             run_id: None,
         }
@@ -378,7 +378,7 @@ impl RefusalCode {
 
 /// DDC contract surface: the text after "Decision N of M: " for each code.
 ///
-/// `file` is "the prompt" for a draft and "the file" for a prompt or a
+/// `file` is "the prompt" for a task and "the file" for a prompt or a
 /// project document (DPC contract surface). DPC and DCE take the messages of
 /// DDC, so every tool names the hunk an "edit" (PVC-FR-VBPY).
 fn refusal_text(code: RefusalCode, file: &str, already: Option<Action>) -> String {
@@ -401,9 +401,9 @@ fn refusal_text(code: RefusalCode, file: &str, already: Option<Action>) -> Strin
             _ => "this edit is already rejected, so nothing changed.",
         }
         .to_string(),
-        // DDC contract surface: a draft also takes `confirm`. A file has no
+        // DDC contract surface: a task also takes `confirm`. A file has no
         // decomposition, so its message names the three it takes (DPC-FR-VJIG).
-        RefusalCode::InvalidAction if file == "the prompt" => INVALID_DRAFT_ACTION.to_string(),
+        RefusalCode::InvalidAction if file == "the prompt" => INVALID_TASK_ACTION.to_string(),
         RefusalCode::InvalidAction => {
             "the action must be `accept`, `reject`, or `discuss`.".to_string()
         }
@@ -419,14 +419,14 @@ fn refusal_text(code: RefusalCode, file: &str, already: Option<Action>) -> Strin
 // The whole-call refusals (DDC-FR-OEJB, DDC-FR-WRFY, DDC-FR-ZGXF)
 // ---------------------------------------------------------------------------
 
-/// DDC-FR-OEJB: the not-a-draft-conversation refusal.
-pub const NOT_A_DRAFT_CONVERSATION: &str = "This conversation is not about a change, so there is no proposal here to decide. Asking again will not succeed.";
+/// DDC-FR-OEJB: the not-a-task-conversation refusal.
+pub const NOT_A_TASK_CONVERSATION: &str = "This conversation is not about a change, so there is no proposal here to decide. Asking again will not succeed.";
 /// DPC-FR-JJGY: the not-an-artifact-conversation refusal.
 pub const NOT_AN_ARTIFACT_CONVERSATION: &str = "This conversation is not about a prompt or a project document, so there is no proposal here to decide. Asking again will not succeed.";
-/// DDC-FR-ZGXF: no open proposal on the draft.
-pub const NO_OPEN_DRAFT_PROPOSAL: &str = "No proposal, no proposed change, and no decomposition to confirm is open on this change, so there is nothing to decide. Tell the author that nothing is waiting for a decision.";
-/// DDC-FR-JCSV: the `invalid_action` text of a draft entry.
-pub const INVALID_DRAFT_ACTION: &str = "the action must be `accept`, `reject`, or `discuss` for an edit or a proposed change, and `confirm` for the decomposition.";
+/// DDC-FR-ZGXF: no open proposal on the task.
+pub const NO_OPEN_TASK_PROPOSAL: &str = "No proposal, no proposed change, and no decomposition to confirm is open on this change, so there is nothing to decide. Tell the author that nothing is waiting for a decision.";
+/// DDC-FR-JCSV: the `invalid_action` text of a task entry.
+pub const INVALID_TASK_ACTION: &str = "the action must be `accept`, `reject`, or `discuss` for an edit or a proposed change, and `confirm` for the decomposition.";
 /// DPC-FR-RGGP: no open proposal on the file.
 /// DCE-FR-XVLE: no open proposal on the change.
 pub const NO_OPEN_CHANGE_PROPOSAL: &str = "No proposal is open on this OpenSpec change, so there is no edit to decide. Tell the author that nothing is waiting for a decision.";
@@ -544,7 +544,7 @@ impl ProposalView {
 /// What a successful acceptance reports.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Accepted {
-    /// DPC-FR-WNHU: the decision comment is still owed. `None` for a draft,
+    /// DPC-FR-WNHU: the decision comment is still owed. `None` for a task,
     /// whose output carries no such field.
     pub comment_owed: Option<bool>,
 }
@@ -578,7 +578,7 @@ pub trait ProposalBackend {
         false
     }
     /// DDC-FR-GGWO: run an entry that names something besides a hunk — the
-    /// new-draft proposal of a draft. `None`: the entry is about a hunk.
+    /// new-task proposal of a task. `None`: the entry is about a hunk.
     fn side_entry(
         &self,
         _id: &str,
@@ -604,7 +604,7 @@ pub fn is_hunk_discussion(discussion: &Discussion, proposal_id: &str, hunk_id: &
     })
 }
 
-/// The opening comment's attachment for a draft or an artifact hunk
+/// The opening comment's attachment for a task or an artifact hunk
 /// (CMS-FR-TQVB). Exactly one of the two targets is present.
 pub fn hunk_attachment(
     proposal_id: &str,
@@ -612,8 +612,8 @@ pub fn hunk_attachment(
     target: &comments::DiscussionTarget,
     path: &str,
 ) -> comments::AttachmentInput {
-    let (draft_id, artifact_id, change) = match target {
-        comments::DiscussionTarget::Draft { draft_id } => (Some(draft_id.clone()), None, None),
+    let (task_id, artifact_id, change) = match target {
+        comments::DiscussionTarget::Task { task_id } => (Some(task_id.clone()), None, None),
         comments::DiscussionTarget::Artifact { artifact_id } => {
             (None, Some(artifact_id.clone()), None)
         }
@@ -633,7 +633,7 @@ pub fn hunk_attachment(
     comments::AttachmentInput::ProposalHunk {
         proposal_id: proposal_id.to_string(),
         hunk_id: hunk_id.to_string(),
-        draft_id,
+        task_id,
         artifact_id,
         change,
         path: path.to_string(),
@@ -681,7 +681,7 @@ pub fn run_entries<B: ProposalBackend>(
     let mut last_state = open.as_ref().map(|o| o.state);
     for (index, entry) in entries.iter().enumerate() {
         let place = index + 1;
-        // DDC-FR-GGWO: an entry naming the new-draft proposal.
+        // DDC-FR-GGWO: an entry naming the new-task proposal.
         if let Some(row) = backend.side_entry(entry.id, entry.action, place, total) {
             rows.push(row);
             continue;
@@ -729,8 +729,8 @@ fn run_entry<B: ProposalBackend>(
         discussion_id: None,
         refusal: None,
         comment_owed: None,
-        new_draft_state: None,
-        created_draft_id: None,
+        new_task_state: None,
+        created_task_id: None,
         path: None,
         run_id: None,
     };

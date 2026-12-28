@@ -2,7 +2,7 @@
 //! GTC-FR-19).
 //!
 //! Two writers inside this application build a commit against a worktree: the
-//! draft-event commits of application-owned storage (`PST-project-storage.md`
+//! task-event commits of application-owned storage (`PST-project-storage.md`
 //! PST-FR-DQZT), and the commit a graduation run makes onto its stream's branch
 //! (`GRD-graduation.md` GRD-FR-ARLT). A third is outside it entirely: the author
 //! running their own `git` command. This is the one thing that excludes all
@@ -37,7 +37,7 @@ impl IndexLock {
     ///
     /// `Ok(None)` is "somebody else is writing this index", which every caller
     /// answers in its own vocabulary: a publication refuses and is retried by
-    /// the author, and a draft-event commit is dropped for that event.
+    /// the author, and a task-event commit is dropped for that event.
     /// `Err` is a filesystem instance that could not be built for the git
     /// directory at all, which is a different thing and is not a busy index.
     pub fn try_acquire(repo: &git2::Repository) -> Result<Option<IndexLock>, String> {

@@ -16,7 +16,7 @@ use crate::factory::intake::model::WaitingRequest;
 use crate::factory::orchestrator::go::model::PackageKind;
 use crate::factory::orchestrator::model::{ApprovalState, FactoryPause, ItemStatus, PauseReason};
 use crate::factory::orchestrator::status::RunFact;
-use crate::factory::orchestrator::store::TaskRecord;
+use crate::factory::orchestrator::store::ItemWorkRecord;
 use crate::factory::orchestrator::tests_fake::{flow_harness, FakeEffects};
 use crate::graduation::{
     GraduationEscalation, GraduationEscalationOrigin, GraduationEscalationQuestion,
@@ -44,10 +44,10 @@ impl Fx {
     /// Item `t4` runs `r4`, in `state`.
     fn with_running_t4(mut self, state: S) -> Self {
         self.items[4].status = ItemStatus::Running;
-        self.store.tasks.push(TaskRecord {
+        self.store.tasks.push(ItemWorkRecord {
             item_id: "t4".into(),
             runs: vec!["r4".into()],
-            ..TaskRecord::default()
+            ..ItemWorkRecord::default()
         });
         self.runs.insert(
             "r4".into(),
@@ -185,7 +185,7 @@ fn a_request_from_outside_asks_and_its_package_names_the_source() {
     assert!(at < first_go);
     let go = serde_json::to_value(&items[package]).unwrap();
     assert_eq!((&go["from"], &go["go"]["makes"]), (&"claude".into(), &"defect".into()));
-    assert_eq!(go["go"]["withoutTask"], 0, "the change request of a defect gets no task");
+    assert_eq!(go["go"]["withoutTask"], 0, "the task of a defect gets no task");
 }
 
 // DIB-FR-VUWC: an adapter whose source did not read contributes no item, and
@@ -334,16 +334,16 @@ fn a_run_record_holds_a_live_question_on_the_tool_route_alone() {
 /// A harness whose task `t1` is approved and started as `run-1`, and that
 /// run is `working`.
 pub(super) fn started_t1() -> (crate::delivery::github::tests::fake::Harness, FakeEffects) {
-    use crate::factory::hld::ChangeRequestRef;
+    use crate::factory::hld::TaskText;
     use crate::factory::orchestrator::ops_control::get_state_impl;
-    use crate::factory::orchestrator::ops_items::{approve_impl, link_change_request_impl};
+    use crate::factory::orchestrator::ops_items::{approve_impl, link_task_text_impl};
     use crate::factory::orchestrator::start::start_factory_runs_impl;
     let h = flow_harness();
     let fx = FakeEffects::default();
     let app = h.handle();
     h.write("openspec/changes/c-t1/proposal.md", "## Why\nA reason.\n");
-    let cr = ChangeRequestRef::Openspec { change: "c-t1".into() };
-    link_change_request_impl(&app, &BUFFER, &fx, "t1", cr).unwrap();
+    let cr = TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&app, &BUFFER, &fx, "t1", cr).unwrap();
     for id in ["f1", "t1"] {
         let revision = get_state_impl(&app, &BUFFER, &fx).unwrap().plan_revision;
         approve_impl(&app, &BUFFER, &fx, id, &revision).unwrap();
@@ -408,15 +408,9 @@ fn an_unreadable_source_logs_one_warning_and_the_list_still_answers() {
     h.write("docs/HLD.md", "- **A-1 Cited.** x\n");
     let fx = FakeEffects::default();
     h.write("openspec/changes/c-t1/proposal.md", "## Why\nA reason.\n");
-    let cr = crate::factory::hld::ChangeRequestRef::Openspec { change: "c-t1".into() };
-    crate::factory::orchestrator::ops_items::link_change_request_impl(
-        &h.handle(),
-        &LOG,
-        &fx,
-        "t1",
-        cr,
-    )
-    .unwrap();
+    let cr = crate::factory::hld::TaskText::Openspec { change: "c-t1".into() };
+    crate::factory::orchestrator::ops_items::link_task_text_impl(&h.handle(), &LOG, &fx, "t1", cr)
+        .unwrap();
     list_impl(&h.handle(), &LOG, &fx).unwrap();
     assert!(!records(&LOG).iter().any(|r| r.message == ADAPTER_FAILED));
     h.root().write_bytes_atomic("docs/HLD.md", &[0xff, 0xfe, 0x41]).unwrap();

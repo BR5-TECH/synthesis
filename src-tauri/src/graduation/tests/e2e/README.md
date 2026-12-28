@@ -118,7 +118,7 @@ The language stands in several files, each under a thousand lines:
 | `with_execution_allowed()` | A machine configured to execute an agent, so a restart is reachable. |
 | `with_run_on_stream(label, stream, prompt)` | A second run, enqueued with auto-start off. |
 | `with_stream_commit(path, content)` / `with_base_commit(path, content)` | A commit on the stream's branch, or on the branch the stream was created from, made as another author makes it (GTE-FR-TNZF). |
-| `without_a_draft_run()` | The scenario starts no draft run, so its stream holds what the arrangement committed and the focus names no run. |
+| `without_a_task_run()` | The scenario starts no task run, so its stream holds what the arrangement committed and the focus names no run. |
 
 ### Script
 
@@ -229,7 +229,7 @@ GTE-FR-DQLR). The scripts of the pull run go into one list, in dispatch order:
 the loop decides which part comes next.
 
 ```rust
-a_pull("pull run, merge")                          // arrange: no draft run, execution allowed
+a_pull("pull run, merge")                          // arrange: no task run, execution allowed
     .run()
     .pulling_a_conflict(PullStrategy::Merge)       // the author's pull: both sides rewrote pull.md
     .driving_the_merge(vec![                       // script, and drive the pull run to rest
@@ -325,7 +325,7 @@ The record: `expect_state`, `expect_pass`, `expect_turns`,
 `expect_previous_state`, `expect_previous_holds_its_stream`,
 `expect_state_of`, `expect_other_claimed`,
 `expect_cannot_start`, `expect_queue_offered_dispatch`, `expect_queue_offered_the_run_with_no_loop_standing`, `expect_no_loop_stood_at_the_offers`, `expect_interruption_detail_is`, `expect_logs_failed`, `expect_logs_healthy`,
-`expect_draft_locked`, and `expect_rest_reason`, which reads the run's own
+`expect_task_locked`, and `expect_rest_reason`, which reads the run's own
 durable log.
 
 The repository: `expect_commits`, `expect_committed_paths`,
@@ -370,7 +370,7 @@ Scenario::named("openspec apply")
 The arrangement: `in_openspec_mode()`, `with_change(name)`, `proposing(name)`,
 `applying(name)`, `reworking(name, instruction)`, `with_image_probes(answers)`
 and `with_cli_timing_out(subcommand, count)`. A propose run is enqueued on the
-production record shape, as every draft run is. An apply run and a rework run
+production record shape, as every task run is. An apply run and a rework run
 start through their production commands with the queue's own dispatch off.
 
 The answer `gives_plan_update(reason, questions)` is the plan update of an
@@ -383,7 +383,7 @@ where the fake CLI met a read that no journey makes.
 The assertions: `expect_cli_processes`, `expect_cli_read_the_directory_of`,
 `expect_waits`, `expect_blocker_cause`, `expect_blocker_detail`,
 `expect_blocker_diagnostic`, `expect_image_probes`, `expect_image_cli`,
-`expect_draft_graduated_into`, `expect_turns_stood_off_the_stream`,
+`expect_task_graduated_into`, `expect_turns_stood_off_the_stream`,
 `expect_work_turns_stood_in_the_stream`, `expect_one_change_edit_proposal`,
 `expect_reviews_stood_in_checkouts_of_the_rework`, `expect_proposal_hunks_of`,
 `expect_stream_untouched`, `expect_plan_rest` and `expect_no_plan_answers`.

@@ -2,13 +2,13 @@
 
 Each kind of gap has its own next step and its own skill. Offer the steps after the report. Make a proposal only when the author asks for it, and one kind of step at a time, so that the author can decide each one.
 
-Use only the tools of your turn. Where the turn has no tool for a step, for example no plan tool in the discussion of an HLD file, name the step and tell the author which Factory surface takes it: the roadmap for new features, and the discussion of the feature for its change requests.
+Use only the tools of your turn. Where the turn has no tool for a step, for example no plan tool in the discussion of an HLD file, name the step and tell the author which Factory surface takes it: the roadmap for new features, and the discussion of the feature for its tasks.
 
 | Gap | Next step | Skill |
 | --- | --- | --- |
 | `missing`, unplanned | Decompose the HLD feature into plan features. | `feature-decomposition` |
-| `missing`, planned | Nothing to plan. Say which plan item holds it, and whether its change requests exist. | `change-requests` where the feature has none |
-| `partial` | Plan the missing parts: a new feature, or a new change request of an existing feature. | `feature-decomposition` or `change-requests` |
+| `missing`, planned | Nothing to plan. Say which plan item holds it, and whether its tasks exist. | `task-planning` where the feature has none |
+| `partial` | Plan the missing parts: a new feature, or a new task of an existing feature. | `feature-decomposition` or `task-planning` |
 | `partial` or `covered`, specified and not planned | Nothing to plan for the covered part: it is built. Plan the missing part alone. | `feature-decomposition` |
 | `conflict` | Ask the author which side is true. Then propose an HLD edit, or a defect for the work. | `hld-design` for the HLD edit |
 | `off-HLD`, a missing decision | Propose an HLD feature that states it. | `hld-design` |
@@ -24,4 +24,4 @@ Offer first the gaps that block the most value: a capability whose first feature
 
 ## What you cannot do
 
-You cannot edit a specification, approve, or start work. A wrong specification needs a change request that corrects it. In the Dashboard conversation you can propose the start of ready items, and the author confirms it. Where the next step is the author's, say which action it is and where the author takes it.
+You cannot edit a specification, approve, or start work. A wrong specification needs a task that corrects it. In the Dashboard conversation you can propose the start of ready items, and the author confirms it. Where the next step is the author's, say which action it is and where the author takes it.

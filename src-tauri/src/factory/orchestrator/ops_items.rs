@@ -1,5 +1,5 @@
 //! The operations on one item: FOR-FR-QIHM (approve), FOR-FR-WGVT (revoke),
-//! FOR-FR-SDXP (link a change request), FOR-FR-KNKB and FOR-FR-TFKN (profiles),
+//! FOR-FR-SDXP (link a task), FOR-FR-KNKB and FOR-FR-TFKN (profiles),
 //! FOR-FR-EXVF (stories), and FOR-FR-ZNDW (`record_hld_review`).
 
 use std::collections::BTreeMap;
@@ -8,11 +8,11 @@ use tauri::{AppHandle, Runtime};
 
 use crate::delivery::github::edits::GithubDeliveryEdit;
 use crate::factory::error::{
-    ERR_DELIVERED_OUTSIDE, ERR_NOT_APPROVABLE, ERR_NOT_A_FEATURE, ERR_NO_CHANGE_REQUEST,
-    ERR_UNKNOWN_CHANGE, ERR_UNKNOWN_DRAFT,
+    ERR_DELIVERED_OUTSIDE, ERR_NOT_APPROVABLE, ERR_NOT_A_FEATURE, ERR_NO_TASK_TEXT,
+    ERR_UNKNOWN_CHANGE, ERR_UNKNOWN_TASK,
 };
 use crate::factory::hld::index::read_index;
-use crate::factory::hld::{ChangeRequestRef, HldIndex};
+use crate::factory::hld::{HldIndex, TaskText};
 use crate::factory::FactoryError;
 use crate::flow_validation::model::Kind;
 use crate::logging::LogBuffer;
@@ -24,7 +24,7 @@ use super::model::{FactoryItem, FeatureStories, ProfileRole};
 use super::oplog::Op;
 use super::plan::PlanSource;
 use super::snapshot::Snapshot;
-use super::status::change_request_of;
+use super::status::task_text_of;
 use super::store::{update, Approval, ChangeLink, HldReview, ProfileOverride, StateFile};
 
 pub(super) fn not_approvable() -> FactoryError {
@@ -72,10 +72,10 @@ pub(super) fn after_change<R: Runtime>(
 /// takes none. It writes nothing.
 pub(super) fn approval_of(snapshot: &Snapshot, item_id: &str) -> Result<Approval, FactoryError> {
     let (fingerprint, hld_hashes) = match snapshot.store.adhoc_item(item_id) {
-        // FOR-FR-HYDQ: an ad-hoc item has a draft, no feature, and no HLD
-        // citation. A deleted draft is `unknown_draft`.
+        // FOR-FR-HYDQ: an ad-hoc item has a task, no feature, and no HLD
+        // citation. A deleted task is `unknown_task`.
         Some(adhoc) => {
-            require_known(snapshot, &ChangeRequestRef::Draft { draft_id: adhoc.draft_id.clone() })?;
+            require_known(snapshot, &TaskText::Task { task_id: adhoc.task_id.clone() })?;
             (adhoc_fingerprint(&snapshot.root, adhoc), BTreeMap::new())
         }
         None => {
@@ -91,13 +91,8 @@ pub(super) fn approval_of(snapshot: &Snapshot, item_id: &str) -> Result<Approval
                 ));
             }
             let leaf = matches!(item.kind, Kind::Task | Kind::Defect);
-            if leaf
-                && change_request_of(item, snapshot.plan.state(item_id), &snapshot.store).is_none()
-            {
-                return Err(FactoryError::new(
-                    ERR_NO_CHANGE_REQUEST,
-                    "The item has no change request.",
-                ));
+            if leaf && task_text_of(item, snapshot.plan.state(item_id), &snapshot.store).is_none() {
+                return Err(FactoryError::new(ERR_NO_TASK_TEXT, "The item has no task."));
             }
             let fingerprint = fingerprint_of(&snapshot.root, &snapshot.plan, &snapshot.store, item)
                 .ok_or_else(not_approvable)?;
@@ -184,13 +179,13 @@ pub fn revoke_impl<R: Runtime>(
     Ok(item)
 }
 
-/// FOR-FR-SDXP: the plan's own draft link: a `draftId` in the Flow file, or
-/// the `link_draft` edit of a GitHub plan.
-pub(super) fn link_draft<R: Runtime>(
+/// FOR-FR-SDXP: the plan's own task link: a `taskId` in the Flow file, or
+/// the `link_task` edit of a GitHub plan.
+pub(super) fn link_task<R: Runtime>(
     app: &AppHandle<R>,
     snapshot: &Snapshot,
     item_id: &str,
-    draft_id: &str,
+    task_id: &str,
 ) -> Result<(), FactoryError> {
     match &snapshot.plan.source {
         PlanSource::File { flow_id } => {
@@ -200,14 +195,14 @@ pub(super) fn link_draft<R: Runtime>(
                 .iter_mut()
                 .find(|i| i.id == item_id)
                 .ok_or_else(FactoryError::unknown_item)?;
-            item.draft_id = Some(draft_id.to_string());
+            item.task_id = Some(task_id.to_string());
             super::queue_change::write_flow(app, flow_id, &document)
         }
         PlanSource::Github => crate::delivery::github::edits::apply_edit_impl(
             app,
-            GithubDeliveryEdit::LinkDraft {
+            GithubDeliveryEdit::LinkTask {
                 item_id: item_id.to_string(),
-                draft_id: draft_id.to_string(),
+                task_id: task_id.to_string(),
             },
         )
         .map(|_| ())
@@ -216,20 +211,17 @@ pub(super) fn link_draft<R: Runtime>(
     }
 }
 
-/// FOR-FR-HUXS: refuse a change request that is not in the project. An
-/// OpenSpec change is a folder in `openspec/changes/`, and a draft is a draft
+/// FOR-FR-HUXS: refuse a task that is not in the project. An
+/// OpenSpec change is a folder in `openspec/changes/`, and a task is a task
 /// of the active worktree.
-pub(super) fn require_known(
-    snapshot: &Snapshot,
-    change_request: &ChangeRequestRef,
-) -> Result<(), FactoryError> {
-    match change_request {
-        ChangeRequestRef::Draft { draft_id } => {
-            if crate::drafts::draft_dir(&snapshot.root, draft_id).is_err() {
-                return Err(FactoryError::new(ERR_UNKNOWN_DRAFT, "No draft has this id."));
+pub(super) fn require_known(snapshot: &Snapshot, task_text: &TaskText) -> Result<(), FactoryError> {
+    match task_text {
+        TaskText::Task { task_id } => {
+            if crate::tasks::task_dir(&snapshot.root, task_id).is_err() {
+                return Err(FactoryError::new(ERR_UNKNOWN_TASK, "No task has this id."));
             }
         }
-        ChangeRequestRef::Openspec { change } => {
+        TaskText::Openspec { change } => {
             if !crate::openspec::change::valid_change_name(change) {
                 return Err(FactoryError::passed_on("invalid_change_name"));
             }
@@ -249,22 +241,22 @@ pub(super) fn require_known(
     Ok(())
 }
 
-/// FOR-FR-SDXP: `link_change_request(item_id, change_request)`.
-pub fn link_change_request_impl<R: Runtime>(
+/// FOR-FR-SDXP: `link_task_text(item_id, task_text)`.
+pub fn link_task_text_impl<R: Runtime>(
     app: &AppHandle<R>,
     buffer: &'static LogBuffer,
     effects: &dyn FactoryEffects<R>,
     item_id: &str,
-    change_request: ChangeRequestRef,
+    task_text: TaskText,
 ) -> Result<FactoryItem, FactoryError> {
-    let op = Op::start(app, buffer, "link_change_request");
-    let kind = match &change_request {
-        ChangeRequestRef::Draft { .. } => "draft",
-        ChangeRequestRef::Openspec { .. } => "openspec",
+    let op = Op::start(app, buffer, "link_task_text");
+    let kind = match &task_text {
+        TaskText::Task { .. } => "task",
+        TaskText::Openspec { .. } => "openspec",
     };
     let run = || {
         let snapshot = Snapshot::take(app, effects)?;
-        // FOR-FR-SDXP: the draft of an ad-hoc item is fixed at its creation.
+        // FOR-FR-SDXP: the task of an ad-hoc item is fixed at its creation.
         if snapshot.store.adhoc_item(item_id).is_some() {
             return Err(not_approvable());
         }
@@ -273,18 +265,18 @@ pub fn link_change_request_impl<R: Runtime>(
             return Err(not_approvable());
         }
         // FOR-FR-HUXS: a refused link writes nothing.
-        require_known(&snapshot, &change_request)?;
-        match &change_request {
-            ChangeRequestRef::Draft { draft_id } => {
-                link_draft(app, &snapshot, item_id, draft_id)?;
-                // The draft link stands alone: an OpenSpec link would take its
+        require_known(&snapshot, &task_text)?;
+        match &task_text {
+            TaskText::Task { task_id } => {
+                link_task(app, &snapshot, item_id, task_id)?;
+                // The task link stands alone: an OpenSpec link would take its
                 // place (FOR-FR-VZGN).
                 update(&snapshot.home, |state| {
                     state.change_links.retain(|c| c.item_id != item_id);
                     Ok(())
                 })?;
             }
-            ChangeRequestRef::Openspec { change } => {
+            TaskText::Openspec { change } => {
                 update(&snapshot.home, |state| {
                     state.change_links.retain(|c| c.item_id != item_id);
                     state
@@ -294,7 +286,7 @@ pub fn link_change_request_impl<R: Runtime>(
                 })?;
             }
         }
-        // The draft link changed the plan, so the plan is read again.
+        // The task link changed the plan, so the plan is read again.
         let snapshot = Snapshot::take(app, effects)?;
         emit_if_changed(app, &snapshot, true);
         super::recompute::schedule(app);

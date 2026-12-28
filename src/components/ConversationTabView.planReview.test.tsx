@@ -1,7 +1,7 @@
 /**
  * The review of a plan proposal in the tabs that the viewport shows outside the
  * Map tab (`MPV-map-proposal-review.md` MPV-FR-HGLN, MPV-FR-ZQRE): a
- * conversation tab (`TAB-tabs.md` TAB-FR-QXMV) and the draft pane of the New
+ * conversation tab (`TAB-tabs.md` TAB-FR-QXMV) and the task pane of the New
  * Artifact tab. The backend is mocked at `invoke`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,7 +19,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import { Viewport } from "./Viewport";
-import { DraftDocumentColumn } from "./NewArtifactWorkspace/DraftDocumentColumn";
+import { TaskDocumentColumn } from "./NewArtifactWorkspace/TaskDocumentColumn";
 import { InPlaceReviewScope, MapPlanEntry } from "./MapPlanProposal";
 import { clearConversationThreads, publishThread } from "../state/conversationThreads";
 import { resetDiscussionFocus } from "../state/discussionFocus";
@@ -29,7 +29,7 @@ import { resetSharedCommentIdentity } from "../hooks/useSharedCommentIdentity";
 import { resetLogBufferForTest } from "../logging";
 import { resetProjectIdentity } from "../state/projectIdentity";
 import { resetToasts } from "../state/toasts";
-import type { DraftSessionStore } from "../state/draftSessions";
+import type { TaskSessionStore } from "../state/taskSessions";
 import { CONTEXT_ESTIMATE, otherCommand } from "../test/invokeMocks";
 import { AGENT, createRow, mapComment, proposal } from "../test/mapPlanFixtures";
 import type { Discussion, Tab } from "../types";
@@ -96,7 +96,7 @@ function renderViewport(tab: Tab) {
   const props = {
     activeTab: tab.id,
     activeT: tab,
-    onOpenDraft: vi.fn(),
+    onOpenTask: vi.fn(),
     onConversationOpened: vi.fn(),
   } as unknown as ComponentProps<typeof Viewport>;
   return render(<Viewport {...props} />);
@@ -124,11 +124,11 @@ describe("a conversation tab (MPV-FR-HGLN, MPV-FR-ZQRE)", () => {
 });
 
 describe("the New Artifact tab (MPV-FR-ZQRE)", () => {
-  it("MPV-FR-ZQRE: the sheet shows inside the draft pane", async () => {
+  it("MPV-FR-ZQRE: the sheet shows inside the task pane", async () => {
     render(
       <InPlaceReviewScope>
-        <DraftDocumentColumn
-          drafts={{} as DraftSessionStore}
+        <TaskDocumentColumn
+          tasks={{} as TaskSessionStore}
           docKey={null}
           selected={null}
           overlayOpen={false}
@@ -159,7 +159,7 @@ describe("the New Artifact tab (MPV-FR-ZQRE)", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /^Review:/ }));
     const sheet = await screen.findByTestId("pp-sheet");
-    expect(sheet.closest(".draft-editor")).not.toBeNull();
+    expect(sheet.closest(".task-editor")).not.toBeNull();
     expect(within(screen.getByTestId("discussion-column")).queryByTestId("pp-sheet")).toBeNull();
   });
 });

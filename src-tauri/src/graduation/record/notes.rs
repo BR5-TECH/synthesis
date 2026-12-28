@@ -45,14 +45,14 @@ pub struct AgentNote {
     pub state: AgentNoteState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acknowledged_at: Option<String>,
-    /// RNF-FR-YTJE: the draft the author made from the note.
+    /// RNF-FR-YTJE: the task the author made from the note.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(rename = "draftId")]
-    pub draft_id: Option<String>,
-    /// RNF-FR-VCXB: the feature the draft is a change request of.
+    pub task_id: Option<String>,
+    /// RNF-FR-VCXB: the feature the task is a task of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(rename = "changeRequestFeatureId")]
-    pub change_request_feature_id: Option<String>,
+    pub task_feature_id: Option<String>,
 }
 
 /// PFU-FR-LYAB: the kind of a follow-up.
@@ -100,14 +100,14 @@ pub struct FollowUp {
     pub state: FollowUpState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decided_at: Option<String>,
-    /// RNF-FR-OBWT: the draft an accept created.
+    /// RNF-FR-OBWT: the task an accept created.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(rename = "draftId")]
-    pub draft_id: Option<String>,
-    /// RNF-FR-GWOJ: the feature the draft is a change request of.
+    pub task_id: Option<String>,
+    /// RNF-FR-GWOJ: the feature the task is a task of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(rename = "changeRequestFeatureId")]
-    pub change_request_feature_id: Option<String>,
+    pub task_feature_id: Option<String>,
 }
 
 /// RNF contract surface `FollowUpDecision`.

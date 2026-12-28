@@ -161,8 +161,8 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
       return { comparison: { kind: "uncommitted" }, entries: [] };
     case "get_upstream_sync_state":
       return { hasRemote: true, hasUpstream: true, ahead: 0, behind: 0 };
-    case "list_drafts":
-      return { folders: [], drafts: [] };
+    case "list_tasks":
+      return { folders: [], tasks: [] };
     case "append_log_records":
       return undefined;
     case "open_factory_discussion":
@@ -368,7 +368,7 @@ describe("the Create a PR window at the App seam", () => {
       body: "my words",
       base: "main",
       head: "feature",
-      draft: false,
+      task: false,
     });
   });
 
@@ -437,9 +437,9 @@ describe("the Create a PR window at the App seam", () => {
   it("CPR-FR-ESXZ, CPR-FR-UXXF: a created pull request clears the saved state, and the toast names the linked issues", async () => {
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
       if (cmd === "list_branch_completed_runs") {
-        return [branchRun("r1", { draftId: "d1", draftName: "Task one" })];
+        return [branchRun("r1", { taskId: "d1", taskName: "Task one" })];
       }
-      if (cmd === "get_draft_publication") {
+      if (cmd === "get_task_publication") {
         return {
           current: { repositoryOwner: "acme", repositoryName: "platform", issueNumber: 31 },
           history: [],

@@ -7,7 +7,7 @@
 import { invoke } from "./invoke";
 import type {
   ChangesPanelState,
-  DraftsPanelStateRecord,
+  TasksPanelStateRecord,
   NotificationPermissionState,
   NotificationRequest,
   PostedNotification,
@@ -108,12 +108,12 @@ export const saveNotesPanelState = (state: NotesPanelState) =>
 
 /**
  * PSS-FR-20 / DRP-FR-14: the persisted status position, filter text and set of
- * expanded drafts folders (project-local scope, so per machine and per
+ * expanded tasks folders (project-local scope, so per machine and per
  * worktree). Expansion is recorded rather than collapse, and a path naming a
  * folder that is not currently present is retained rather than pruned.
  */
-export const loadDraftsPanelState = () =>
-  invoke<DraftsPanelStateRecord>("load_drafts_panel_state");
+export const loadTasksPanelState = () =>
+  invoke<TasksPanelStateRecord>("load_tasks_panel_state");
 
-export const saveDraftsPanelState = (state: DraftsPanelStateRecord) =>
-  invoke<void>("save_drafts_panel_state", { state });
+export const saveTasksPanelState = (state: TasksPanelStateRecord) =>
+  invoke<void>("save_tasks_panel_state", { state });

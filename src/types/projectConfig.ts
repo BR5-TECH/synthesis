@@ -23,11 +23,11 @@ export type LineEndings = "lf" | "crlf";
 export interface ProjectConfig {
   lineEndings: LineEndings;
   /**
-   * PSS-FR-21: the project's optional Markdown **draft template** — the text a
-   * new draft's prompt is created holding (DRS-FR-39).
+   * PSS-FR-21: the project's optional Markdown **task template** — the text a
+   * new task's prompt is created holding (DRS-FR-39).
    *
    * `null` is the **unset** state, which is not the same thing as an empty
-   * template: a project with no template configured creates drafts on the
+   * template: a project with no template configured creates tasks on the
    * empty-prompt terms of DRS-FR-06, and SET-FR-19 returns a project to that
    * state by deleting every character rather than by recording `""`.
    */
@@ -86,7 +86,7 @@ export interface ProjectConfig {
  * name through unchanged, and the payload is only a partial view of what
  * `project.toml` holds. An **omitted** key therefore means "leave this exactly
  * as it stands" — which is what lets the status bar persist a line-ending
- * convention without disturbing a configured template, and the Draft template
+ * convention without disturbing a configured template, and the Task template
  * section persist a template without disturbing the convention. A
  * `draftTemplate` of `""` is the one value that *removes* the stored template
  * (PSS-FR-21).

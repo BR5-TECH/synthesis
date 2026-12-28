@@ -252,7 +252,7 @@ fn create_issue(
         description: description.filter(|b| !b.is_empty()),
         artifact_ids: file.as_ref().map(|f| vec![f.path.clone()]),
         parent_id: parent,
-        draft_id: None,
+        task_id: None,
         footprint: None,
         due: None,
         release: fields.release.clone(),
@@ -273,7 +273,7 @@ fn create_milestone(doc: &mut FlowDocument, fields: &CreateMilestoneFields) -> R
         description: fields.description.clone().filter(|d| !d.is_empty()),
         artifact_ids: None,
         parent_id: None,
-        draft_id: None,
+        task_id: None,
         footprint: None,
         due: fields.due.clone(),
         release: fields.release.clone(),
@@ -384,7 +384,7 @@ pub fn apply_to_document(
                 ..RowResult::default()
             })
         }
-        RowFields::NewDraft(_) | RowFields::ModifyDraft(_) | RowFields::DropDraft(_) => {
+        RowFields::NewTask(_) | RowFields::ModifyTask(_) | RowFields::DropTask(_) => {
             return Err(invalid())
         }
     };

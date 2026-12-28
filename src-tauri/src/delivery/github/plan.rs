@@ -283,7 +283,7 @@ pub fn build_plan(
                 description: non_empty(&description),
                 artifact_ids: None,
                 parent_id: None,
-                draft_id: None,
+                task_id: None,
                 footprint: None,
                 due: m.due.clone(),
                 release,
@@ -329,7 +329,7 @@ pub fn build_plan(
             description: non_empty(&description),
             artifact_ids: None,
             parent_id,
-            draft_id: None,
+            task_id: None,
             footprint: None,
             due: None,
             release,
@@ -344,7 +344,7 @@ pub fn build_plan(
         if let Some(entry) = overlay.items.get(&item.id) {
             item.artifact_ids = entry.artifact_ids.clone().filter(|v| !v.is_empty());
             item.footprint = entry.footprint.clone().filter(|v| !v.is_empty());
-            item.draft_id = entry.draft_id.clone();
+            item.task_id = entry.task_id.clone();
         }
     }
 

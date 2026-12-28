@@ -104,7 +104,7 @@ pub fn open_map_discussion_in(
                 thread_id.clone(),
                 EventBody::DiscussionOpened {
                     target: Some(DiscussionTarget::Map),
-                    draft_id: None,
+                    task_id: None,
                     fragment_target: None,
                     map_node,
                 },

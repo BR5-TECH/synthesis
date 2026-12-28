@@ -93,12 +93,12 @@ fn the_parent_row_of_a_change_can_not_be_withdrawn() {
 #[test]
 fn an_update_with_no_comment_appends_nothing() {
     let plan = setup();
-    record(&plan, vec![draft_row("a", "A", "a")]);
+    record(&plan, vec![task_row("a", "A", "a")]);
     let before = comments_count(&plan);
     let after = update_map_plan_proposal(
         &plan.app(),
         &plan.discussion,
-        vec![MapPlanUpdate::Add(draft_row("b", "B", "b"))],
+        vec![MapPlanUpdate::Add(task_row("b", "B", "b"))],
         None,
     )
     .unwrap();
@@ -111,7 +111,7 @@ fn an_update_with_no_comment_appends_nothing() {
 #[test]
 fn a_resolved_discussion_takes_no_update_with_no_comment() {
     let plan = setup();
-    record(&plan, vec![draft_row("a", "A", "a")]);
+    record(&plan, vec![task_row("a", "A", "a")]);
     let before = listed(&plan);
     crate::comments::set_resolution_to(
         &plan.store(),
@@ -125,7 +125,7 @@ fn a_resolved_discussion_takes_no_update_with_no_comment() {
     let refused = update_map_plan_proposal(
         &plan.app(),
         &plan.discussion,
-        vec![MapPlanUpdate::Add(draft_row("b", "B", "b"))],
+        vec![MapPlanUpdate::Add(task_row("b", "B", "b"))],
         None,
     )
     .unwrap_err();

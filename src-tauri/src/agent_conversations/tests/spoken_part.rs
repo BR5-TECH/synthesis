@@ -2,7 +2,7 @@
 //! the loop does with a reply that lacks it.
 
 use super::asking_author::{
-    folded_discussion, proposes, proposes_prompt, run_draft_turn, run_prompt_turn,
+    folded_discussion, proposes, proposes_prompt, run_prompt_turn, run_task_turn,
 };
 use super::*;
 
@@ -181,20 +181,20 @@ fn at_the_bound_no_spoken_part_on_every_attempt_ends_as_an_empty_reply() {
 
 // CVL-FR-UCTB, PDC-FR-ZQOH, CVL-FR-14, CVL-FR-15: a refused proposal ends nothing.
 #[test]
-fn a_draft_proposal_with_no_spoken_part_is_refused_and_the_loop_continues() {
+fn a_task_proposal_with_no_spoken_part_is_refused_and_the_loop_continues() {
     let mut proposal = proposes("artifact-window.md", "The rewrite.", "Reason.");
     proposal.tools[0].1["rationale"] = serde_json::json!("Reason, with no tag.");
     let h = Harness::scripted(vec![Ok(proposal), Ok(ScriptedReply::answer("Said in prose."))]);
     h.mount();
     h.create_agent("arch", "");
 
-    let (turn, draft_id, thread) = run_draft_turn(&h, "arch");
+    let (turn, task_id, thread) = run_task_turn(&h, "arch");
 
     assert_eq!(turn.state, AgentTurnState::Delivered);
     let results = tool_results(&h.seam.exchanges()[1]);
     assert!(results[0].contains(crate::tools::RATIONALE_NO_SPOKEN_PART), "{results:?}");
     assert_eq!(
-        folded_discussion(&h, &draft_id, &thread.id).comments.last().expect("answer").body,
+        folded_discussion(&h, &task_id, &thread.id).comments.last().expect("answer").body,
         said("Said in prose."),
     );
 }
@@ -256,12 +256,11 @@ fn a_question_set_needs_no_spoken_part() {
     ))]);
     h.mount();
     h.create_agent("arch", "");
-    let created =
-        crate::drafts::create_draft_at_root(&h.root(), Some("Spoken")).expect("the draft");
+    let created = crate::tasks::create_task_at_root(&h.root(), Some("Spoken")).expect("the task");
     let thread = crate::comments::open_discussion_in(
         &h.root(),
         &h.root(),
-        &crate::comments::DiscussionTarget::Draft { draft_id: created.draft.id.clone() },
+        &crate::comments::DiscussionTarget::Task { task_id: created.task.id.clone() },
         None,
         "@arch what now?".into(),
         Vec::new(),

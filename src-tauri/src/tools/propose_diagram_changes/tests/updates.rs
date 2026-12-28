@@ -105,7 +105,7 @@ fn an_add_records_a_diagram_hunk_and_one_call_may_do_all_three() {
         let standing = f.one();
         assert_eq!(standing.hunks.len(), 3);
         assert!(standing.hunks[2].diagram, "an added hunk is a diagram hunk, {subject:?}");
-        assert_eq!(standing.hunks[2].kind, crate::draft_proposals::anchors::HunkKind::Add);
+        assert_eq!(standing.hunks[2].kind, crate::task_proposals::anchors::HunkKind::Add);
         assert_eq!(f.comment_count(), comments + 1);
         let (_, _, update) = f.last_attachment();
         assert_eq!(update, Some(ProposalUpdateCounts { changed: 1, added: 1, withdrawn: 0 }));
@@ -151,7 +151,7 @@ fn an_update_of_a_text_hunk_is_refused() {
 fn the_text_tool_refuses_to_update_a_diagram_hunk() {
     for subject in SUBJECTS {
         let (message, word) = match subject {
-            Subject::Draft => (UPDATE_EDIT_IS_DIAGRAM, "diagram edit"),
+            Subject::Task => (UPDATE_EDIT_IS_DIAGRAM, "diagram edit"),
             Subject::Artifact => (UPDATE_CHANGE_IS_DIAGRAM, "diagram change"),
         };
         let (f, _, diagram_id) = with_text_and_diagram(subject);
@@ -180,7 +180,7 @@ fn a_text_hunk_over_the_fence_of_a_diagram_hunk_overlaps() {
     for subject in SUBJECTS {
         // PVC-FR-VBPY: the text tool of a change says "edit".
         let overlap = match subject {
-            Subject::Draft => PROPOSAL_HUNKS_OVERLAP,
+            Subject::Task => PROPOSAL_HUNKS_OVERLAP,
             Subject::Artifact => crate::tools::propose_prompt_changes::PROPOSAL_HUNKS_OVERLAP,
         };
         let f = Fixture::new(subject);
@@ -353,7 +353,7 @@ fn an_update_needs_a_rationale_with_a_spoken_part() {
             (
                 " ",
                 match subject {
-                    Subject::Draft => PROPOSAL_RATIONALE_BLANK,
+                    Subject::Task => PROPOSAL_RATIONALE_BLANK,
                     Subject::Artifact => PROMPT_PROPOSAL_RATIONALE_BLANK,
                 },
             ),
@@ -371,7 +371,7 @@ fn an_update_needs_a_rationale_with_a_spoken_part() {
 // any other path is refused with nothing written.
 #[test]
 fn an_update_with_another_path_is_refused() {
-    let (f, _, diagram_id) = with_text_and_diagram(Subject::Draft);
+    let (f, _, diagram_id) = with_text_and_diagram(Subject::Task);
     let before = f.world();
     let mut call = f.updating(vec![entry("withdraw", Some(&diagram_id), None, None, None)]);
     call.path = "other.md".into();

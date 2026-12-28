@@ -101,8 +101,8 @@ pub struct LegacyAnchor {
 /// editing.
 ///
 /// Only an `artifact` or a `draft` owner can have a fragment. `path` is the
-/// project-relative path for an artifact and the draft-relative path of the draft
-/// file for a draft.
+/// project-relative path for an artifact and the task-relative path of the task
+/// file for a task.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FragmentTarget {
@@ -154,23 +154,23 @@ pub enum Attachment {
     },
     #[serde(rename_all = "camelCase")]
     Blob { digest: String, media_type: String, filename: String, bytes: u64 },
-    /// CMS-FR-60: a reference to a change an agent proposed to a draft file
-    /// (`DCP-draft-change-proposals.md` DCP-FR-05).
+    /// CMS-FR-60: a reference to a change an agent proposed to a task file
+    /// (`DCP-task-change-proposals.md` DCP-FR-05).
     ///
     /// It carries the proposal's **identity** and nothing else — no bytes, no
     /// address, no media type — which is what makes it immutable on exactly the
     /// terms CMS-FR-50 sets for the other two even though the proposal it names
     /// gets accepted or rejected afterwards: the state lives in that module, and
     /// what is stored here never changes. This module validates nothing about it
-    /// and never reads the proposal, so a reference whose draft has since gone
+    /// and never reads the proposal, so a reference whose task has since gone
     /// folds and serves exactly as one whose proposal still stands — the same
     /// relationship a `url` has to whatever its address stops serving.
     #[serde(rename_all = "camelCase")]
     Proposal {
         proposal_id: String,
         #[serde(rename = "draftId")]
-        draft_id: String,
-        /// Draft-relative path the proposal would replace.
+        task_id: String,
+        /// Task-relative path the proposal would replace.
         path: String,
         /// CMS-FR-BSQB: present on the comment an update of the proposal
         /// appended, and absent on the comment that recorded it.
@@ -183,7 +183,7 @@ pub enum Attachment {
     ///
     /// Separate from [`Attachment::Proposal`] rather than one kind carrying a
     /// target, because the two name two stores with two lifetimes: a `proposal`
-    /// dies with the draft folder it points into, while this one
+    /// dies with the task folder it points into, while this one
     /// names a file of the project that outlives every conversation about it.
     ///
     /// Like its sibling it carries the proposal's **identity** and nothing else
@@ -214,11 +214,11 @@ pub enum Attachment {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         update: Option<ProposalUpdateCounts>,
     },
-    /// CMS-FR-42 / CMS-FR-TQVB: one change of a draft change proposal
-    /// (`DCP-draft-change-proposals.md` DCP-FR-FHWN) or of a prompt change
+    /// CMS-FR-42 / CMS-FR-TQVB: one change of a task change proposal
+    /// (`DCP-task-change-proposals.md` DCP-FR-FHWN) or of a prompt change
     /// proposal (`PCP-prompt-change-proposals.md`), which the comment is about.
     ///
-    /// Exactly one of `draft_id` and `artifact_id` is present. Both are optional
+    /// Exactly one of `task_id` and `artifact_id` is present. Both are optional
     /// in the stored shape, so every reference stored before artifact hunks
     /// existed still parses unchanged.
     ///
@@ -233,40 +233,40 @@ pub enum Attachment {
         hunk_id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[serde(rename = "draftId")]
-        draft_id: Option<String>,
+        task_id: Option<String>,
         /// CMS-FR-TQVB: the artifact of a prompt change proposal.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         artifact_id: Option<String>,
         /// CMS-FR-YQAX: the change of a change edit proposal.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         change: Option<ChangeOwnerRef>,
-        /// Draft-relative path for a draft, project-relative for an artifact,
+        /// Task-relative path for a task, project-relative for an artifact,
         /// change-relative for a change.
         path: String,
         /// CMS-FR-HCKM: the step of a diagram hunk that the comment is about.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         step: Option<HunkStep>,
     },
-    /// CMS-FR-YKGI / CMS-FR-LIBT: a reference to a new draft an agent proposed
-    /// during a decomposition (`DCP-draft-change-proposals.md` DCP-FR-TGRN).
+    /// CMS-FR-YKGI / CMS-FR-LIBT: a reference to a new task an agent proposed
+    /// during a decomposition (`DCP-task-change-proposals.md` DCP-FR-TGRN).
     /// Identity alone, appended through `append_as` alone.
     #[serde(rename_all = "camelCase")]
     #[serde(rename = "newDraftProposal")]
-    NewDraftProposal {
+    NewTaskProposal {
         proposal_id: String,
         #[serde(rename = "draftId")]
-        draft_id: String,
+        task_id: String,
         /// CMS-FR-YKGI: the action of the update that appended it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        update: Option<NewDraftUpdateAction>,
+        update: Option<NewTaskUpdateAction>,
     },
-    /// CMS-FR-KAXQ: the comment is about one new-draft proposal.
+    /// CMS-FR-KAXQ: the comment is about one new-task proposal.
     #[serde(rename_all = "camelCase")]
     #[serde(rename = "newDraftSubject")]
-    NewDraftSubject {
+    NewTaskSubject {
         proposal_id: String,
         #[serde(rename = "draftId")]
-        draft_id: String,
+        task_id: String,
     },
     /// CMS-FR-QYGP: a reference to a new OpenSpec change an agent proposed
     /// during a split. Identity alone, appended through `append_as` alone.
@@ -277,7 +277,7 @@ pub enum Attachment {
         change: String,
         /// The action of the update that appended it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        update: Option<NewDraftUpdateAction>,
+        update: Option<NewTaskUpdateAction>,
     },
     /// CMS-FR-MTUL: the comment is about one new-change proposal.
     #[serde(rename_all = "camelCase")]
@@ -454,10 +454,10 @@ pub struct AdvisorEntry {
     pub questions: Vec<String>,
 }
 
-/// CMS-FR-YKGI: what one update of a new-draft proposal did.
+/// CMS-FR-YKGI: what one update of a new-task proposal did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum NewDraftUpdateAction {
+pub enum NewTaskUpdateAction {
     Change,
     Withdraw,
 }
@@ -472,7 +472,7 @@ pub enum NewDraftUpdateAction {
 /// renders an accept-this-rewrite control from, so a frontend able to compose one
 /// could offer the author a control that applies text no agent ever proposed. It
 /// reaches a comment through `append_as` alone, called by
-/// `crate::draft_proposals`.
+/// `crate::task_proposals`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AttachmentInput {
@@ -490,9 +490,9 @@ pub enum AttachmentInput {
         /// Base64 of the file's bytes.
         data: String,
     },
-    /// CMS-FR-43 / CMS-FR-TQVB: a reference to one change of a draft change
+    /// CMS-FR-43 / CMS-FR-TQVB: a reference to one change of a task change
     /// proposal or of a prompt change proposal, stored verbatim as an
-    /// [`Attachment::ProposalHunk`]. Exactly one of `draft_id` and
+    /// [`Attachment::ProposalHunk`]. Exactly one of `task_id` and
     /// `artifact_id` is present, or the append refuses it.
     #[serde(rename_all = "camelCase")]
     ProposalHunk {
@@ -500,7 +500,7 @@ pub enum AttachmentInput {
         hunk_id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[serde(rename = "draftId")]
-        draft_id: Option<String>,
+        task_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         artifact_id: Option<String>,
         /// CMS-FR-YQAX: the change of a change edit proposal.
@@ -514,13 +514,13 @@ pub enum AttachmentInput {
     /// CMS-FR-LHGM: decision cards come from a tool of the agent alone. The
     /// input exists so that the append refuses it as `malformed_attachment`.
     DecisionCards {},
-    /// CMS-FR-KAXQ: stored verbatim as an [`Attachment::NewDraftSubject`].
+    /// CMS-FR-KAXQ: stored verbatim as an [`Attachment::NewTaskSubject`].
     #[serde(rename_all = "camelCase")]
     #[serde(rename = "newDraftSubject")]
-    NewDraftSubject {
+    NewTaskSubject {
         proposal_id: String,
         #[serde(rename = "draftId")]
-        draft_id: String,
+        task_id: String,
     },
     /// CMS-FR-MTUL: stored verbatim as an [`Attachment::NewChangeSubject`].
     #[serde(rename_all = "camelCase")]
@@ -707,10 +707,10 @@ impl FragmentTarget {
         }
     }
 
-    /// A fragment of one file of a draft, with the draft-relative path of that file.
-    pub fn in_draft(draft_id: &str, path: &str, start: usize, end: usize, quote: &str) -> Self {
+    /// A fragment of one file of a task, with the task-relative path of that file.
+    pub fn in_task(task_id: &str, path: &str, start: usize, end: usize, quote: &str) -> Self {
         Self {
-            owner: DiscussionTarget::Draft { draft_id: draft_id.to_string() },
+            owner: DiscussionTarget::Task { task_id: task_id.to_string() },
             path: path.to_string(),
             start,
             end,
@@ -723,7 +723,7 @@ impl FragmentTarget {
 ///
 /// One record for every conversation. `target` is the owner. `fragment_target` is
 /// `null` for a discussion about the whole target and holds the fragment for one
-/// about a part of an artifact or a draft prompt. **Serialized as an explicit
+/// about a part of an artifact or a task prompt. **Serialized as an explicit
 /// `null`** when absent, so a caller reads "no fragment" and not "a fragment I have
 /// not resolved".
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -808,9 +808,9 @@ impl Discussion {
         }
     }
 
-    pub fn draft_id(&self) -> Option<&str> {
+    pub fn task_id(&self) -> Option<&str> {
         match &self.target {
-            DiscussionTarget::Draft { draft_id } => Some(draft_id),
+            DiscussionTarget::Task { task_id } => Some(task_id),
             _ => None,
         }
     }
@@ -885,15 +885,15 @@ pub enum EventBody {
     /// and, where it has one, its fragment. Fixed here and never changed except
     /// for the fragment's position (`fragment_moved`).
     ///
-    /// `draft_id` is only ever read: lines from before a discussion could be about
-    /// anything but a draft name the draft directly.
+    /// `task_id` is only ever read: lines from before a discussion could be about
+    /// anything but a task name the task directly.
     #[serde(rename_all = "camelCase")]
     DiscussionOpened {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         target: Option<DiscussionTarget>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[serde(rename = "draftId")]
-        draft_id: Option<String>,
+        task_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fragment_target: Option<FragmentTarget>,
         /// CMS-FR-SJTY: the node reference of a Map thread. Written only where

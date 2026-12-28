@@ -30,7 +30,7 @@ vi.mock("../../logging", () => ({
 
 import { logInfo, logWarn } from "../../logging";
 import { resetToasts } from "../../state/toasts";
-import { createRow, draftRow, modifyRow, proposal, withRow } from "../../test/mapPlanFixtures";
+import { createRow, taskRow, modifyRow, proposal, withRow } from "../../test/mapPlanFixtures";
 import { backend, CATALOG, callsOf, emit, renderReview, type Backend } from "../../test/mapPlanReviewHarness";
 import type { GithubPlanIssueRead, MapPlanProposal, MapPlanRow } from "../../types";
 
@@ -40,7 +40,7 @@ const BASE = () =>
   proposal([
     createRow("a", "Alpha issue", {}, { type: "Feature", labels: ["bug"], body: "Old body\n" }),
     modifyRow("m", 18, "Model serving", [TITLE_CHANGE]),
-    draftRow("d", "Draft name", "Draft prompt\n"),
+    taskRow("d", "Task name", "Task prompt\n"),
   ]);
 
 const ISSUE: GithubPlanIssueRead = {
@@ -342,7 +342,7 @@ describe("the fields of each row kind (MPV-FR-FLED, MPV-FR-PCKR, MPV-FR-EDAC)", 
     const b = wired(BASE());
     await renderReview(b);
     const user = await openSheet();
-    await pick(user, "Draft name");
+    await pick(user, "Task name");
     await user.click(edit("Edit name of new change"));
     await setText(user, screen.getByRole("textbox", { name: "Edit Name of new change" }), "Better name");
     await user.keyboard("{Enter}");
@@ -404,19 +404,19 @@ describe("derived state (MPV-FR-EDDV, MPV-FR-NCHG)", () => {
 });
 
 describe("decisions with edits (MPV-FR-EDAC, MPV-FR-TWSY, MPV-FR-QOPR)", () => {
-  it("MPV-FR-EDAC: a refusal changes no row, shows beside the row, and keeps the draft", async () => {
+  it("MPV-FR-EDAC: a refusal changes no row, shows beside the row, and keeps the task", async () => {
     const b = wired(BASE());
     b.accept = () => Promise.reject({ code: "field_invalid", message: "The edit of title is not valid: the title is empty." });
     await renderReview(b);
     const user = await openSheet();
     await user.click(edit("Edit title of new issue"));
-    await setText(user, screen.getByRole("textbox", { name: "Edit Title of new issue" }), "Draft kept");
+    await setText(user, screen.getByRole("textbox", { name: "Edit Title of new issue" }), "Task kept");
     await user.keyboard("{Enter}");
     await user.click(within(detail()).getByRole("button", { name: "Accept" }));
     expect(await within(detail()).findByText(/The edit of title is not valid/)).toBeInTheDocument();
     expect(within(detail()).getByTestId("pp-status")).toHaveTextContent("pending");
     expect(within(detail()).getByTestId("pp-edited-row")).toBeInTheDocument();
-    expect(within(detail()).getByRole("heading")).toHaveTextContent("Draft kept");
+    expect(within(detail()).getByRole("heading")).toHaveTextContent("Task kept");
     expect(within(detail()).getByRole("button", { name: "Accept" })).toBeEnabled();
   });
 
@@ -456,22 +456,22 @@ describe("decisions with edits (MPV-FR-EDAC, MPV-FR-TWSY, MPV-FR-QOPR)", () => {
   });
 
   it("MPV-FR-TWSY, MPV-FR-EDAC: Accept all sends each row with its own edits", async () => {
-    const p = proposal([createRow("a", "Alpha issue"), draftRow("d", "Draft name", "Draft prompt\n"), createRow("z", "Zeta issue")]);
+    const p = proposal([createRow("a", "Alpha issue"), taskRow("d", "Task name", "Task prompt\n"), createRow("z", "Zeta issue")]);
     const b = wired(p);
     await renderReview(b);
     const user = await openSheet();
     await user.click(edit("Edit title of new issue"));
     await setText(user, screen.getByRole("textbox", { name: "Edit Title of new issue" }), "Alpha two");
     await user.keyboard("{Enter}");
-    await pick(user, "Draft name");
+    await pick(user, "Task name");
     await user.click(edit("Edit name of new change"));
-    await setText(user, screen.getByRole("textbox", { name: "Edit Name of new change" }), "Draft two");
+    await setText(user, screen.getByRole("textbox", { name: "Edit Name of new change" }), "Task two");
     await user.keyboard("{Enter}");
     await user.click(screen.getByRole("button", { name: "Accept all" }));
     await vi.waitFor(() => expect(callsOf(b, "accept_map_plan_row")).toHaveLength(3));
     expect(callsOf(b, "accept_map_plan_row").map((c) => [c.rowKey, c.edits])).toEqual([
       ["a", { title: "Alpha two" }],
-      ["d", { name: "Draft two" }],
+      ["d", { name: "Task two" }],
       ["z", undefined],
     ]);
   });

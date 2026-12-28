@@ -37,19 +37,19 @@ pub const OPS: [&str; 7] = [
     OP_MODIFY,
     OP_CREATE_MILESTONE,
     OP_MODIFY_MILESTONE,
-    OP_DRAFT,
+    OP_TASK,
     OP_MODIFY_CHANGE,
     OP_DROP_CHANGE,
 ];
-/// PPT-FR-PGIA, PPT-FR-UTGK: the rework of a change request that has no task.
+/// PPT-FR-PGIA, PPT-FR-UTGK: the rework of a task that has no task.
 pub const OP_MODIFY_CHANGE: &str = "modify_change";
 pub const OP_DROP_CHANGE: &str = "drop_change";
 /// PVC-FR-RWDM: the `op` a model sends for a new change. The stored row kind
-/// stays `RowFields::NewDraft` (PVC-FR-ODXM).
-pub const OP_DRAFT: &str = "new_change";
-/// PVC-FR-SQAF: the earlier spelling of [`OP_DRAFT`], still accepted and
+/// stays `RowFields::NewTask` (PVC-FR-ODXM).
+pub const OP_TASK: &str = "new_change";
+/// PVC-FR-SQAF: the earlier spelling of [`OP_TASK`], still accepted and
 /// absent from the schema.
-pub const OP_DRAFT_ALIAS: &str = "new_draft";
+pub const OP_TASK_ALIAS: &str = "new_draft";
 
 // PPT contract surface, "Refusals".
 pub const BAD_ROWS: &str = "Give 1 to 20 rows, each with its own `key` and an `op`, and no label in both `labels_add` and `labels_remove`.";
@@ -203,7 +203,7 @@ fn has_stray_field(op: &str, row: &PlanRowArg) -> bool {
     {
         return true;
     }
-    if op == OP_DRAFT && row.change.is_some() {
+    if op == OP_TASK && row.change.is_some() {
         return true;
     }
     if op == OP_DROP_CHANGE && (row.name.is_some() || row.body.is_some() || row.after.is_some()) {
@@ -219,7 +219,7 @@ fn has_stray_field(op: &str, row: &PlanRowArg) -> bool {
         || row.labels_remove.is_some()
         || row.close_reason.is_some()
         || row.status.is_some();
-    let draft_only = row.name.is_some();
+    let task_only = row.name.is_some();
     let milestone_only = row.description.is_some() || row.due.is_some() || row.state.is_some();
     let issue_only = row.body.is_some()
         || row.priority.is_some()
@@ -231,18 +231,18 @@ fn has_stray_field(op: &str, row: &PlanRowArg) -> bool {
         || row.parent_row.is_some();
     let number = row.number.is_some();
     match op {
-        OP_CREATE => modify_only || number || draft_only || milestone_only,
-        OP_MODIFY => create_only || draft_only || milestone_only,
+        OP_CREATE => modify_only || number || task_only || milestone_only,
+        OP_MODIFY => create_only || task_only || milestone_only,
         OP_CREATE_MILESTONE => {
-            issue_only || create_only || modify_only || number || draft_only || row.state.is_some()
+            issue_only || create_only || modify_only || number || task_only || row.state.is_some()
         }
-        OP_MODIFY_MILESTONE => issue_only || create_only || modify_only || draft_only,
+        OP_MODIFY_MILESTONE => issue_only || create_only || modify_only || task_only,
         _ => {
             create_only
                 || modify_only
                 || number
                 || milestone_only
-                || (op != OP_DRAFT && row.parent_row.is_some())
+                || (op != OP_TASK && row.parent_row.is_some())
                 || row.priority.is_some()
                 || row.hld.is_some()
         }

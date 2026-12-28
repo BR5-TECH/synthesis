@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { useIsEmbedded } from "../../DraftDiscussion/embeddedSurface";
+import { useIsEmbedded } from "../../TaskDiscussion/embeddedSurface";
 import type { FactoryTabTarget } from "../../../types";
 
 vi.mock("../../Factory/tabs/FactoryTabView", () => ({

@@ -112,14 +112,14 @@ AgentMemory of one owner {            // driving port
   mark_used(ids)                    -> ()
   recall(query, scope?)             -> { entries: Recalled[], episodes: Episode[] }
   recent_work(discussion_id)        -> Episode[]
-  remember(draft, writer)           -> Remembered | similar_exists
+  remember(task, writer)           -> Remembered | similar_exists
   revise(id, change, writer)        -> MemoryEntry
   retire(id, reason, writer)        -> MemoryEntry
   confirm(id, writer)               -> MemoryEntry
   erase(id, writer)                 -> ()
   undo(event_id)                    -> ()
   note_turn(episode)                -> ()
-  observe(draft, basis)             -> MemoryEntry
+  observe(task, basis)             -> MemoryEntry
   dreams(limit)                     -> Dream[]      // of `DRM-dreaming.md`
 }
 
@@ -163,7 +163,7 @@ MemorySettings { enabled, review }
 Each `owner` is the identity of an agent with a memory. Another value is refused with `memory_unknown_owner`.
 
 - `"list agent memory"` → `list_agent_memory(owner, scope, status?, query?)` → `Recalled[]`. Invoked by `../ui/MMU-memory-ui.md`.
-- `"save agent memory entry"` → `save_agent_memory_entry(owner, scope, draft, id?)` → `MemoryEntry`. With an id, it revises that entry. Invoked by `../ui/MMU-memory-ui.md`.
+- `"save agent memory entry"` → `save_agent_memory_entry(owner, scope, task, id?)` → `MemoryEntry`. With an id, it revises that entry. Invoked by `../ui/MMU-memory-ui.md`.
 - `"pin agent memory entry"` → `pin_agent_memory_entry(owner, scope, id, pinned)` → `MemoryEntry`. Invoked by `../ui/MMU-memory-ui.md`.
 - `"retire agent memory entry"` → `retire_agent_memory_entry(owner, scope, id)` → `MemoryEntry`. Invoked by `../ui/MMU-memory-ui.md`.
 - `"erase agent memory"` → `erase_agent_memory(owner, scope, id?)` → nothing. With no id, it erases the whole scope of that owner, and for `project` the episodes too. Invoked by `../ui/MMU-memory-ui.md`.

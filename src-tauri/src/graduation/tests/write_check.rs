@@ -29,7 +29,7 @@ impl Fixture {
 
 // GRD-FR-WJLO: a stream start and a stream restart check the branch of the
 // stream they name. An unconfirmed main branch in the active worktree refuses
-// neither, because the draft is stored on the `synthesis` branch. A stream that
+// neither, because the task is stored on the `synthesis` branch. A stream that
 // holds an unconfirmed main branch refuses both before anything is enqueued.
 #[test]
 fn a_stream_start_and_restart_check_the_named_stream_and_not_the_active_branch() {
@@ -39,11 +39,11 @@ fn a_stream_start_and_restart_check_the_named_stream_and_not_the_active_branch()
     let own = fx.stream("editor");
     let on_main = fx.stream("landing");
     change_runs::on_the_main_branch(&fx, &on_main);
-    let draft = fx.draft("guarded");
+    let task = fx.task("guarded");
     let start = |stream_id: &str| {
         crate::graduation::start_graduation(
             fx.app.clone(),
-            draft.clone(),
+            task.clone(),
             stream_id.to_string(),
             StandingWork::Keep,
             None,
@@ -91,11 +91,11 @@ fn a_direct_start_on_an_unconfirmed_main_branch_is_refused() {
     let fx = Fixture::new();
     fx.allow_execution();
     fx.arm_write_guard();
-    let draft = fx.committed_draft("direct");
+    let task = fx.committed_task("direct");
     let start = || {
         crate::graduation::start_direct_graduation(
             fx.app.clone(),
-            draft.clone(),
+            task.clone(),
             fx.root().to_string_lossy().into_owned(),
             fx.branch(),
             Default::default(),
@@ -121,8 +121,8 @@ fn an_enqueued_run_commits_with_no_further_check() {
     std::fs::create_dir_all(exclude.parent().expect("a folder")).expect("the folder");
     std::fs::write(&exclude, "statistics/\n").expect("the exclude file");
     fx.arm_write_guard();
-    let draft = fx.committed_draft("direct");
-    let run = fx.direct("Add the empty state.", &draft);
+    let task = fx.committed_task("direct");
+    let run = fx.direct("Add the empty state.", &task);
 
     let run = fx.drive(
         &run,
@@ -141,9 +141,9 @@ fn a_restart_of_a_direct_run_pinned_to_an_unconfirmed_main_branch_is_refused() {
     fx.allow_execution();
     fx.app.state::<GraduationState>().set_loop_enabled(false);
     let pinned = fx.branch();
-    let draft = fx.committed_draft("direct");
+    let task = fx.committed_task("direct");
     fx.other_branch("elsewhere");
-    let original = fx.direct("Add the empty state.", &draft);
+    let original = fx.direct("Add the empty state.", &task);
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         original.id.clone(),
@@ -185,8 +185,8 @@ fn a_restart_of_a_direct_run_pinned_to_an_unconfirmed_main_branch_is_refused() {
 #[test]
 fn a_revert_after_a_relaunch_runs_no_check() {
     let fx = Fixture::new();
-    let draft = fx.committed_draft("direct");
-    let run = fx.direct("Add the empty state.", &draft);
+    let task = fx.committed_task("direct");
+    let run = fx.direct("Add the empty state.", &task);
     let done = fx.drive(
         &run,
         ScriptedDispatch::new(vec![Turn::work().writing("src/panel.ts", "1\n"), Turn::ready()]),

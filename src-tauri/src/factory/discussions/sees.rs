@@ -11,7 +11,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
 use crate::comments::{FactorySelection, FactorySurface};
-use crate::factory::hld::{ChangeRequestRef, FactoryFacts};
+use crate::factory::hld::{FactoryFacts, TaskText};
 use crate::factory::orchestrator::effects::FactoryEffects;
 use crate::factory::orchestrator::facts::OrchestratorFacts;
 use crate::factory::orchestrator::model::ItemStatus;
@@ -132,12 +132,12 @@ pub fn assemble<R: Runtime>(
                 }
             }
         }
-        FactorySurface::ChangeRequest => {
+        FactorySurface::FeatureTasks => {
             // FDS-FR-YUXW: the subject of the surface is a feature.
             if let Some(id) = subject.filter(|id| is_feature(reader, id)) {
                 out.extend(change_set_entries(reader, id, selection));
             } else if let Some(id) = subject {
-                out.extend(change_request_entry(reader, id));
+                out.extend(task_entry(reader, id));
                 if let Some(parent) = parent_feature(reader, id) {
                     out.extend(item_entry(reader, &parent));
                 }
@@ -152,7 +152,7 @@ pub fn assemble<R: Runtime>(
             // FDS-FR-QYRM.
             let batch = batch_items(reader);
             for id in &batch {
-                out.extend(change_request_entry(reader, id));
+                out.extend(task_entry(reader, id));
             }
             out.extend(spend_entry(reader, current_milestone(reader)));
             out.extend(concurrency_entry(reader));
@@ -164,7 +164,7 @@ pub fn assemble<R: Runtime>(
             if let Some(run_id) = subject {
                 out.extend(run_entry(reader, run_id));
                 if let Some(item) = item_of_run(reader, run_id) {
-                    out.extend(change_request_entry(reader, &item));
+                    out.extend(task_entry(reader, &item));
                     for feature in cited(reader, &item) {
                         out.extend(hld_entry(reader, &feature));
                     }
@@ -505,8 +505,8 @@ fn is_feature<R: Runtime>(reader: &Reader<'_, R>, item_id: &str) -> bool {
     item.is_some_and(|i| i.kind == Kind::Feature)
 }
 
-/// FDS-FR-YUXW: the change requests of a feature as the planning agent sees
-/// them: the feature with its stories, the selected change request, each other
+/// FDS-FR-YUXW: the tasks of a feature as the planning agent sees
+/// them: the feature with its stories, the selected task, each other
 /// one with no task and then with a task, the edges, the overlaps, and the HLD
 /// features that the feature cites.
 fn change_set_entries<R: Runtime>(
@@ -530,17 +530,17 @@ fn change_set_entries<R: Runtime>(
         .collect();
     let mut set: Vec<(bool, Assembled)> = Vec::new();
     for change in s.unpublished().iter().filter(|u| u.feature_id == feature_id) {
-        let selected = selection.draft_id.as_deref() == Some(change.draft_id.as_str());
+        let selected = selection.task_id.as_deref() == Some(change.task_id.as_str());
         set.extend(unpublished_entry(s, change).map(|e| (selected, e)));
     }
     for id in &plan_items {
-        let entry = change_request_entry(reader, id).or_else(|| item_entry(reader, id));
+        let entry = task_entry(reader, id).or_else(|| item_entry(reader, id));
         set.extend(entry.map(|e| (selection.item_id.as_deref() == Some(id.as_str()), e)));
     }
     set.sort_by_key(|(selected, _)| !selected);
     out.extend(set.into_iter().map(|(selected, mut e)| {
         if selected {
-            e.text.insert_str(0, "The author selected this change request.\n");
+            e.text.insert_str(0, "The author selected this task.\n");
         }
         e
     }));
@@ -565,13 +565,13 @@ fn change_set_entries<R: Runtime>(
     out
 }
 
-/// FDS-FR-YUXW: a change request that has no task yet, with its id, which the
+/// FDS-FR-YUXW: a task that has no task yet, with its id, which the
 /// rows `modify_change` and `drop_change` name.
 fn unpublished_entry(
     s: &Snapshot,
-    change: &crate::factory::orchestrator::store::UnpublishedChangeRequest,
+    change: &crate::factory::orchestrator::store::UnpublishedTask,
 ) -> Option<Assembled> {
-    let prompt = crate::drafts::read_draft_prompt(&s.root, &change.draft_id).ok()?;
+    let prompt = crate::tasks::read_task_prompt(&s.root, &change.task_id).ok()?;
     let after = s.order_of(change);
     // MPR-FR-INZT: no rework is possible once the issue or the task exists.
     let state = if change.item_id.is_some() || change.issue.is_some() {
@@ -580,39 +580,32 @@ fn unpublished_entry(
         "It has no task yet."
     };
     let order = if after.is_empty() { "nothing".to_string() } else { after.join(", ") };
-    let text = format!(
-        "Change request {}. {state} It waits for: {order}.\n\n{}\n",
-        change.draft_id, prompt.content
-    );
-    let label = format!("Change request {} (no task yet)", prompt.draft.name);
-    Some(entry("change_request", label, Some(change.draft_id.clone()), text))
+    let text =
+        format!("Task {}. {state} It waits for: {order}.\n\n{}\n", change.task_id, prompt.content);
+    let label = format!("Task {} (no task yet)", prompt.task.name);
+    Some(entry("change_request", label, Some(change.task_id.clone()), text))
 }
 
-/// FDS-FR-YUXW, FDS-FR-QYRM: the change request text of an item.
-fn change_request_entry<R: Runtime>(reader: &Reader<'_, R>, item_id: &str) -> Option<Assembled> {
+/// FDS-FR-YUXW, FDS-FR-QYRM: the task text of an item.
+fn task_entry<R: Runtime>(reader: &Reader<'_, R>, item_id: &str) -> Option<Assembled> {
     let s = reader.snapshot.as_ref()?;
     let state = s.plan.state(item_id)?;
-    let cr = OrchestratorFacts::of(s).change_request(state)?;
-    let text = change_request_text(&s.root, &cr)?;
+    let cr = OrchestratorFacts::of(s).task_text(state)?;
+    let text = task_text_body(&s.root, &cr)?;
     let name = s.plan.item(item_id).map(|i| i.name.clone()).unwrap_or_else(|| item_id.to_string());
-    Some(entry(
-        "change_request",
-        format!("Change request of {name}"),
-        Some(item_id.to_string()),
-        text,
-    ))
+    Some(entry("change_request", format!("Task of {name}"), Some(item_id.to_string()), text))
 }
 
-/// The text of a change request: the prompt of a draft, or the proposal of an
+/// The text of a task: the prompt of a task, or the proposal of an
 /// OpenSpec change.
-pub fn change_request_text(root: &crate::fs::RootFs, cr: &ChangeRequestRef) -> Option<String> {
+pub fn task_text_body(root: &crate::fs::RootFs, cr: &TaskText) -> Option<String> {
     match cr {
-        ChangeRequestRef::Draft { draft_id } => {
-            let record = crate::drafts::read_draft_record(root, draft_id).ok()?;
+        TaskText::Task { task_id } => {
+            let record = crate::tasks::read_task_record(root, task_id).ok()?;
             let path = record.prompt_path?;
-            crate::drafts::load_draft_file_impl(root, draft_id, &path).ok().map(|c| c.body)
+            crate::tasks::load_task_file_impl(root, task_id, &path).ok().map(|c| c.body)
         }
-        ChangeRequestRef::Openspec { change } => {
+        TaskText::Openspec { change } => {
             if !crate::comments::is_change_relative_path(change) || change.contains('/') {
                 return None;
             }

@@ -4,7 +4,7 @@
 //! over their inputs, so membership, replacement, removal, ranking, and
 //! determinism are all assertable without a Tauri runtime or a filesystem. The
 //! handful that need managed state — mounting, teardown, progress, and the
-//! draft channel — use `tauri::test::mock_app`.
+//! task channel — use `tauri::test::mock_app`.
 
 use super::*;
 use tauri::Manager;
@@ -35,11 +35,11 @@ fn artifact(index: IndexId, path: &str, text: &str) -> SourceFile {
     }
 }
 
-/// A draft source the pass will index.
-fn draft(draft_id: &str, path: &str, text: &str) -> SourceFile {
+/// A task source the pass will index.
+fn task(task_id: &str, path: &str, text: &str) -> SourceFile {
     SourceFile {
-        index: IndexId::Drafts,
-        file: FileRef::draft(draft_id, path),
+        index: IndexId::Tasks,
+        file: FileRef::task(task_id, path),
         text: Ok(text.to_string()),
         plain_text: false,
         revision: None,

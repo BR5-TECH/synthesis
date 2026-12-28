@@ -1,7 +1,7 @@
 //! Document attachments in a turn's input (AGC-FR-09, AGC-FR-VQWY,
 //! AGC-FR-GADC, AGC-FR-XEGG, AGC-FR-XDNX).
 
-use super::images::{encoded, image_parts, open_draft_discussion};
+use super::images::{encoded, image_parts, open_task_discussion};
 use super::*;
 use crate::comments::{AttachmentInput, Discussion, Stamp, ThreadRef};
 use crate::doc_extraction::tests::fixtures::{self as fx, DocxItem, PdfImage};
@@ -23,13 +23,13 @@ fn pdf_input(filename: &str, bytes: &[u8]) -> AttachmentInput {
     }
 }
 
-fn draft(h: &Harness, name: &str) -> String {
-    crate::drafts::create_draft_at_root(&h.root(), Some(name)).expect("draft").draft.id
+fn task(h: &Harness, name: &str) -> String {
+    crate::tasks::create_task_at_root(&h.root(), Some(name)).expect("draft").task.id
 }
 
 fn post(
     h: &Harness,
-    draft_id: &str,
+    task_id: &str,
     thread: &Discussion,
     body: &str,
     attachments: Vec<AttachmentInput>,
@@ -37,7 +37,7 @@ fn post(
 ) -> Discussion {
     crate::comments::add_comment_to(
         &h.root(),
-        ThreadRef::discussion(draft_id),
+        ThreadRef::discussion(task_id),
         &thread.id,
         body.into(),
         Vec::new(),
@@ -74,12 +74,12 @@ fn position(body: &str, needle: &str) -> usize {
 #[test]
 fn a_document_on_the_trigger_gives_its_text_and_images_in_place() {
     let h = Harness::new(vec![]);
-    let draft_id = draft(&h, "doc-trigger");
-    let thread = open_draft_discussion(&h, &draft_id, "opening");
+    let task_id = task(&h, "doc-trigger");
+    let thread = open_task_discussion(&h, &task_id, "opening");
     let (bytes, picture) = spec_docx("ZQX-trigger");
     let thread = post(
         &h,
-        &draft_id,
+        &task_id,
         &thread,
         "@arch read this",
         vec![docx_input("spec.docx", &bytes)],
@@ -115,18 +115,18 @@ fn a_document_on_the_trigger_gives_its_text_and_images_in_place() {
 #[test]
 fn a_document_on_an_earlier_comment_is_in_the_history() {
     let h = Harness::new(vec![]);
-    let draft_id = draft(&h, "doc-history");
-    let thread = open_draft_discussion(&h, &draft_id, "opening");
+    let task_id = task(&h, "doc-history");
+    let thread = open_task_discussion(&h, &task_id, "opening");
     let bytes = fx::text_pdf("ZQX-history-text");
     let thread = post(
         &h,
-        &draft_id,
+        &task_id,
         &thread,
         "a report",
         vec![pdf_input("r.pdf", &bytes)],
         "2026-01-01T00:00:01Z",
     );
-    let thread = post(&h, &draft_id, &thread, "@arch thoughts?", vec![], "2026-01-01T00:00:02Z");
+    let thread = post(&h, &task_id, &thread, "@arch thoughts?", vec![], "2026-01-01T00:00:02Z");
     let root = h.root();
     let sections =
         build_input(Roots::same(&root), &ConversationOrigin::of(&thread), &last_id(&thread));
@@ -141,12 +141,12 @@ fn a_document_on_an_earlier_comment_is_in_the_history() {
 #[test]
 fn a_document_that_no_longer_extracts_is_metadata() {
     let h = Harness::new(vec![]);
-    let draft_id = draft(&h, "doc-broken");
-    let thread = open_draft_discussion(&h, &draft_id, "opening");
+    let task_id = task(&h, "doc-broken");
+    let thread = open_task_discussion(&h, &task_id, "opening");
     let bytes = fx::text_pdf("ZQX-broken-later");
     let thread = post(
         &h,
-        &draft_id,
+        &task_id,
         &thread,
         "@arch this",
         vec![pdf_input("f.pdf", &bytes)],
@@ -184,8 +184,8 @@ fn walkdir_find(dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf>
 #[test]
 fn document_text_on_the_current_comment_is_exempt_from_the_bound() {
     let h = Harness::new(vec![]);
-    let draft_id = draft(&h, "doc-bound");
-    let thread = open_draft_discussion(&h, &draft_id, "opening");
+    let task_id = task(&h, "doc-bound");
+    let thread = open_task_discussion(&h, &task_id, "opening");
     let document = format!("{}ZQX-document-end", "d".repeat(100_000));
     let bytes = fx::docx(&[fx::para(&document)]);
     let root = h.root();
@@ -198,7 +198,7 @@ fn document_text_on_the_current_comment_is_exempt_from_the_bound() {
     for (i, (body, cut)) in cases.into_iter().enumerate() {
         thread = post(
             &h,
-            &draft_id,
+            &task_id,
             &thread,
             &body,
             vec![docx_input("long.docx", &bytes)],
@@ -221,19 +221,19 @@ fn document_text_on_the_current_comment_is_exempt_from_the_bound() {
 #[test]
 fn document_text_in_the_history_counts_against_its_bound() {
     let h = Harness::new(vec![]);
-    let draft_id = draft(&h, "doc-history-bound");
-    let thread = open_draft_discussion(&h, &draft_id, "opening");
+    let task_id = task(&h, "doc-history-bound");
+    let thread = open_task_discussion(&h, &task_id, "opening");
     let bytes = fx::docx(&[fx::para(&format!("{}ZQX-long-history", "h".repeat(60_000)))]);
     let thread = post(
         &h,
-        &draft_id,
+        &task_id,
         &thread,
         "a long one",
         vec![docx_input("long.docx", &bytes)],
         "2026-01-01T00:00:01Z",
     );
-    let thread = post(&h, &draft_id, &thread, "a short one", vec![], "2026-01-01T00:00:02Z");
-    let thread = post(&h, &draft_id, &thread, "@arch now", vec![], "2026-01-01T00:00:03Z");
+    let thread = post(&h, &task_id, &thread, "a short one", vec![], "2026-01-01T00:00:02Z");
+    let thread = post(&h, &task_id, &thread, "@arch now", vec![], "2026-01-01T00:00:03Z");
     let root = h.root();
     let history = discussion_history_section(Roots::same(&root), &thread, &last_id(&thread));
     assert!(history.truncated);
@@ -243,13 +243,13 @@ fn document_text_in_the_history_counts_against_its_bound() {
 
 /// A thread whose trigger carries the DOCX of [`spec_docx`].
 fn dispatch_spec_docx(h: &Harness, name: &str, marker: &str) -> (AgentTurn, Vec<u8>) {
-    let draft_id = draft(h, name);
+    let task_id = task(h, name);
     h.create_agent("arch", "Argue about structure.");
-    let thread = open_draft_discussion(h, &draft_id, "opening");
+    let thread = open_task_discussion(h, &task_id, "opening");
     let (bytes, picture) = spec_docx(marker);
     let thread = post(
         h,
-        &draft_id,
+        &task_id,
         &thread,
         "@arch read this",
         vec![docx_input("spec.docx", &bytes)],
@@ -309,12 +309,12 @@ fn a_metadata_block_does_not_make_the_turn_carry_images() {
     let h = Harness::new(vec![Ok("Answered.".into())]);
     h.seed_verified_provider();
     h.create_agent("arch", "Argue about structure.");
-    let draft_id = draft(&h, "doc-metadata");
-    let thread = open_draft_discussion(&h, &draft_id, "opening");
+    let task_id = task(&h, "doc-metadata");
+    let thread = open_task_discussion(&h, &task_id, "opening");
     let bytes = fx::pdf(&[fx::page(&["ZQX-metadata-only"], &[PdfImage::Jpx(80, 80)])]);
     let thread = post(
         &h,
-        &draft_id,
+        &task_id,
         &thread,
         "@arch read this",
         vec![pdf_input("m.pdf", &bytes)],
@@ -335,12 +335,12 @@ fn a_turn_with_a_document_that_no_longer_extracts_is_delivered() {
     let h = Harness::new(vec![Ok("Answered.".into())]);
     h.seed_verified_provider();
     h.create_agent("arch", "Argue about structure.");
-    let draft_id = draft(&h, "doc-broken-turn");
-    let thread = open_draft_discussion(&h, &draft_id, "opening");
+    let task_id = task(&h, "doc-broken-turn");
+    let thread = open_task_discussion(&h, &task_id, "opening");
     let bytes = fx::text_pdf("ZQX-broken-turn");
     let thread = post(
         &h,
-        &draft_id,
+        &task_id,
         &thread,
         "@arch this",
         vec![pdf_input("t.pdf", &bytes)],

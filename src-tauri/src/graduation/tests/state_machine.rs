@@ -20,8 +20,8 @@ fn run_at(state: GraduationRunState) -> GraduationRun {
         pr_note: None,
         assist: None,
         input: CapturedGraduationInput {
-            draft_id: "d1".into(),
-            draft_name: "Editor scroll".into(),
+            task_id: "d1".into(),
+            task_name: "Editor scroll".into(),
             prompt: "Fix the editor scroll.".into(),
             prompt_checksum: "abc".into(),
             captured_at: "2026-01-01T00:00:00Z".into(),
@@ -138,15 +138,15 @@ fn a_queued_run_that_was_dispatched_before_still_holds_its_queue() {
     assert!(run.is_eligible());
 }
 
-// GRD-FR-DXWL: a draft a non-terminal run holds is locked, and a terminal run
+// GRD-FR-DXWL: a task a non-terminal run holds is locked, and a terminal run
 // releases it.
 #[test]
-fn a_non_terminal_run_locks_its_draft() {
-    assert!(run_at(GraduationRunState::Queued).locks_draft());
-    assert!(run_at(GraduationRunState::Working).locks_draft());
-    assert!(run_at(GraduationRunState::AwaitingAuthor).locks_draft());
-    assert!(!run_at(GraduationRunState::Completed).locks_draft());
-    assert!(!run_at(GraduationRunState::Discarded).locks_draft());
+fn a_non_terminal_run_locks_its_task() {
+    assert!(run_at(GraduationRunState::Queued).locks_task());
+    assert!(run_at(GraduationRunState::Working).locks_task());
+    assert!(run_at(GraduationRunState::AwaitingAuthor).locks_task());
+    assert!(!run_at(GraduationRunState::Completed).locks_task());
+    assert!(!run_at(GraduationRunState::Discarded).locks_task());
 }
 
 // GRD-FR-EGWS: a stream starts the earliest eligible member of its queue, and
@@ -297,27 +297,27 @@ fn a_pass_records_its_task_its_verdict_and_its_findings_whole() {
     assert_eq!(record.next_instruction.as_deref(), Some("do this next"));
 }
 
-// DRS-FR-KQTW: a draft is graduated while a run of it has committed and is not
+// DRS-FR-KQTW: a task is graduated while a run of it has committed and is not
 // discarded, and the status is released when every such run is discarded.
 #[test]
-fn a_draft_is_graduated_while_a_committing_run_of_it_stands() {
+fn a_task_is_graduated_while_a_committing_run_of_it_stands() {
     let mut run = run_at(GraduationRunState::Completed);
     run.commits = vec!["abc".into()];
     let queue = GraduationQueue { project_key: "p".into(), runs: vec![run.clone()] };
-    assert!(queue::draft_graduation_stands(&queue, "d1"));
+    assert!(queue::task_graduation_stands(&queue, "d1"));
 
     // Discarded releases it.
     let mut discarded = run.clone();
     discarded.state = GraduationRunState::Discarded;
     let queue = GraduationQueue { project_key: "p".into(), runs: vec![discarded] };
-    assert!(!queue::draft_graduation_stands(&queue, "d1"));
+    assert!(!queue::task_graduation_stands(&queue, "d1"));
 
     // A run that committed nothing never granted it.
     let queue = GraduationQueue {
         project_key: "p".into(),
         runs: vec![run_at(GraduationRunState::Completed)],
     };
-    assert!(!queue::draft_graduation_stands(&queue, "d1"));
+    assert!(!queue::task_graduation_stands(&queue, "d1"));
 }
 
 // GRL-FR-ARPX / GRL-FR-REPL: two passes is the bound a project that configures

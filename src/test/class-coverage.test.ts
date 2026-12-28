@@ -51,11 +51,11 @@ function selectorText(): string {
  */
 const UNSTYLED = new Set([
   // Queried with `closest()` to decide what a click landed in.
-  "drafts-overlay",
+  "tasks-overlay",
   // Blocks whose own box needs no rule: their children carry the treatment.
   "rollback-confirm",
   "search-results",
-  "draft-info__body",
+  "task-info__body",
   // Modifiers that change nothing visually, kept as handles.
   "activity-bar__cluster--bottom",
   "changes-actions__split",
@@ -124,8 +124,8 @@ describe("every class a component names is one the stylesheets declare", () => {
 
   it("the guard reads selectors rather than the prose around them", () => {
     // A class named only in a comment must not answer for one a component
-    // uses: `.draft-composer__actions` appears in kit.css in prose alone.
-    expect(declared.has("draft-composer__actions")).toBe(false);
+    // uses: `.task-composer__actions` appears in kit.css in prose alone.
+    expect(declared.has("task-composer__actions")).toBe(false);
     // And a real rule is still found.
     expect(declared.has("scrim")).toBe(true);
     expect(declared.has("modal__actions")).toBe(true);

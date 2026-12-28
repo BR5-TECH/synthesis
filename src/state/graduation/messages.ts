@@ -48,11 +48,11 @@ export function graduationErrorMessage(error: string): string {
   switch (code) {
     case "no_project_open":
       return "No project is open.";
-    case "draft_not_found":
+    case "task_not_found":
       return "That change is not there any more.";
-    case "draft_not_single_file":
+    case "task_not_single_file":
       return "That change is not a single prompt file.";
-    case "draft_locked_by_graduation":
+    case "task_locked_by_graduation":
       return "A run already holds this change.";
     case "unknown_stream":
       return "That work stream is not there any more.";

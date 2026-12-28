@@ -15,7 +15,7 @@ const context = (over: Partial<ActivationContext> = {}): ActivationContext => ({
   projectKey: PROJECT,
   worktree: WORKTREE,
   fileExists: () => true,
-  draftExists: () => true,
+  taskExists: () => true,
   ...over,
 });
 
@@ -36,7 +36,7 @@ describe("routing an address that resolves (NTF-FR-17)", () => {
         { kind: "file", path: "specifications/ui/RUN-runs.md" },
       ],
       [
-        { kind: "draft", draftId: "d-1" },
+        { kind: "task", taskId: "d-1" },
         { kind: "draft", draftId: "d-1" },
       ],
       [
@@ -128,10 +128,10 @@ describe("routing an address that does not resolve (NTF-FR-19)", () => {
     }
   });
 
-  it("refuses a draft that no longer exists", () => {
+  it("refuses a task that no longer exists", () => {
     const outcome = resolveActivation(
-      address({ kind: "draft", draftId: "gone" }),
-      context({ draftExists: () => false }),
+      address({ kind: "task", taskId: "gone" }),
+      context({ taskExists: () => false }),
     );
     isRefusal(outcome);
   });
@@ -164,7 +164,7 @@ describe("routing an address that does not resolve (NTF-FR-19)", () => {
     // be a category error, and a `false`-returning one must not block them.
     const ctx = context({
       fileExists: () => false,
-      draftExists: () => false,
+      taskExists: () => false,
     });
     for (const target of [
       { kind: "dashboard" } as const,
@@ -225,7 +225,7 @@ const handlers = (): ActivationHandlers & { calls: string[] } => {
   return {
     calls,
     openFile: (p) => calls.push(`file:${p}`),
-    openDraft: (d) => calls.push(`draft:${d}`),
+    openTask: (d) => calls.push(`task:${d}`),
     openDashboard: () => calls.push("dashboard"),
     openPanelSurface: (s) => calls.push(`panel:${s}`),
     openBottomSurface: (s) => calls.push(`bottom:${s}`),
@@ -248,7 +248,7 @@ describe("the hook dispatches an activation (NTF-FR-17 / NTF-FR-18)", () => {
     const cases: [Parameters<typeof mintAddress>[2], string][] = [
       [{ kind: "dashboard" }, "dashboard"],
       [{ kind: "file", path: "a.md" }, "file:a.md"],
-      [{ kind: "draft", draftId: "d1" }, "draft:d1"],
+      [{ kind: "task", taskId: "d1" }, "task:d1"],
       [{ kind: "panel", surface: "comments" }, "panel:comments"],
       [{ kind: "bottom", surface: "git" }, "bottom:git"],
       // SWN-FR-HZWD: an address that names a scope and no section lands on the

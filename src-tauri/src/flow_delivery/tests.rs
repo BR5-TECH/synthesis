@@ -3,17 +3,13 @@
 use serde_json::{json, Value};
 
 use super::*;
-use crate::drafts::{BuildState, GithubClaimState, GithubIssueLink};
-use crate::graduation::DraftGraduation;
+use crate::graduation::TaskGraduation;
+use crate::tasks::{BuildState, GithubClaimState, GithubIssueLink};
 
-pub(crate) fn draft(
-    id: &str,
-    status: DraftStatus,
-    run: Option<GraduationRunState>,
-) -> DraftSummary {
-    DraftSummary {
+pub(crate) fn task(id: &str, status: TaskStatus, run: Option<GraduationRunState>) -> TaskSummary {
+    TaskSummary {
         id: id.into(),
-        name: format!("draft {id}"),
+        name: format!("task {id}"),
         status,
         folder: String::new(),
         inconsistent: false,
@@ -21,7 +17,7 @@ pub(crate) fn draft(
         prompt_activity_at: None,
         build: BuildState::Idle,
         has_pending_proposal: false,
-        graduation: run.map(|state| DraftGraduation {
+        graduation: run.map(|state| TaskGraduation {
             run_id: format!("run-{id}"),
             state,
             locked: run_is_open(state),
@@ -44,9 +40,9 @@ pub(super) fn container(id: &str, kind: &str, parent: Option<&str>) -> Value {
     v
 }
 
-pub(super) fn plan_item(id: &str, parent: &str, draft: Option<&str>) -> Value {
+pub(super) fn plan_item(id: &str, parent: &str, task: Option<&str>) -> Value {
     let mut v = json!({ "id": id, "kind": "task", "name": id, "parentId": parent });
-    if let Some(d) = draft {
+    if let Some(d) = task {
         v["draftId"] = json!(d);
     }
     v
@@ -71,9 +67,9 @@ pub(super) fn state_of<'a>(s: &'a FlowDeliveryState, id: &str) -> &'a ItemDelive
     s.items.iter().find(|i| i.item_id == id).unwrap()
 }
 
-/// FDL-FR-VGZI, FDL-FR-RMYL: a leaf's state from its draft and its run.
+/// FDL-FR-VGZI, FDL-FR-RMYL: a leaf's state from its task and its run.
 #[test]
-fn leaf_states_follow_draft_and_run() {
+fn leaf_states_follow_task_and_run() {
     let d = doc(
         skeleton(vec![
             plan_item("t0", "f1", None),
@@ -85,14 +81,14 @@ fn leaf_states_follow_draft_and_run() {
         ]),
         json!([]),
     );
-    let drafts = vec![
-        draft("a", DraftStatus::Active, None),
-        draft("b", DraftStatus::Active, Some(GraduationRunState::Working)),
-        draft("c", DraftStatus::Graduated, Some(GraduationRunState::Completed)),
-        draft("e", DraftStatus::Archived, None),
-        draft("f", DraftStatus::Active, Some(GraduationRunState::Failed)),
+    let tasks = vec![
+        task("a", TaskStatus::Active, None),
+        task("b", TaskStatus::Active, Some(GraduationRunState::Working)),
+        task("c", TaskStatus::Graduated, Some(GraduationRunState::Completed)),
+        task("e", TaskStatus::Archived, None),
+        task("f", TaskStatus::Active, Some(GraduationRunState::Failed)),
     ];
-    let s = delivery_state(&d, &drafts);
+    let s = delivery_state(&d, &tasks);
     let got: Vec<_> =
         ["t0", "t1", "t2", "t3", "t4", "t5"].iter().map(|id| state_of(&s, id).state).collect();
     assert_eq!(
@@ -107,31 +103,31 @@ fn leaf_states_follow_draft_and_run() {
         ]
     );
     let t2 = state_of(&s, "t2");
-    assert_eq!(t2.draft.as_ref().unwrap().name, "draft b");
+    assert_eq!(t2.task.as_ref().unwrap().name, "task b");
     assert_eq!(t2.run.as_ref().unwrap().state, GraduationRunState::Working);
     assert!(state_of(&s, "t0").run.is_none());
 }
 
-/// FDL-FR-TTZZ, FDL-FR-BRAQ: a draftId naming no draft is reported missing,
-/// and a leaf of a Flow file with no draftId has no draft, even where a
-/// GitHub-shadow draft exists.
+/// FDL-FR-TTZZ, FDL-FR-BRAQ: a taskId naming no task is reported missing,
+/// and a leaf of a Flow file with no taskId has no task, even where a
+/// GitHub-shadow task exists.
 #[test]
-fn missing_drafts_and_no_shadow_for_a_file() {
+fn missing_tasks_and_no_shadow_for_a_file() {
     let d = doc(
         skeleton(vec![plan_item("t1", "f1", None), plan_item("t2", "f1", Some("gone"))]),
         json!([]),
     );
-    let s = delivery_state(&d, &[shadow_draft("s", 51)]);
-    assert!(state_of(&s, "t1").draft.is_none());
+    let s = delivery_state(&d, &[shadow_task("s", 51)]);
+    assert!(state_of(&s, "t1").task.is_none());
     assert_eq!(state_of(&s, "t1").state, ItemState::NotStarted);
     let t2 = state_of(&s, "t2");
-    assert!(t2.draft_missing && t2.draft.is_none());
+    assert!(t2.task_missing && t2.task.is_none());
     assert_eq!(t2.state, ItemState::NotStarted);
 }
 
-/// A GitHub-shadow draft of the issue `acme/pay#number` on `GitHub.com`.
-pub(super) fn shadow_draft(id: &str, number: u64) -> DraftSummary {
-    let mut shadow = draft(id, DraftStatus::GithubShadow, None);
+/// A GitHub-shadow task of the issue `acme/pay#number` on `GitHub.com`.
+pub(super) fn shadow_task(id: &str, number: u64) -> TaskSummary {
+    let mut shadow = task(id, TaskStatus::GithubShadow, None);
     shadow.github_issue = Some(GithubIssueLink {
         repository_host: "GitHub.com".into(),
         repository_owner: "acme".into(),
@@ -155,12 +151,12 @@ fn container_states_and_counts() {
         ]),
         json!([]),
     );
-    let drafts = vec![
-        draft("a", DraftStatus::Graduated, None),
-        draft("b", DraftStatus::Archived, None),
-        draft("c", DraftStatus::Archived, None),
+    let tasks = vec![
+        task("a", TaskStatus::Graduated, None),
+        task("b", TaskStatus::Archived, None),
+        task("c", TaskStatus::Archived, None),
     ];
-    let s = delivery_state(&d, &drafts);
+    let s = delivery_state(&d, &tasks);
     assert_eq!(state_of(&s, "f1").state, ItemState::Done, "done and dropped leaves");
     assert_eq!(state_of(&s, "f2").state, ItemState::Dropped, "only dropped leaves");
     assert_eq!(state_of(&s, "m1").state, ItemState::Done);
@@ -175,7 +171,7 @@ fn container_states_and_counts() {
         skeleton(vec![plan_item("t1", "f1", None), plan_item("t2", "f1", Some("a"))]),
         json!([]),
     );
-    let s = delivery_state(&mixed, &[draft("a", DraftStatus::Graduated, None)]);
+    let s = delivery_state(&mixed, &[task("a", TaskStatus::Graduated, None)]);
     assert_eq!(state_of(&s, "f1").state, ItemState::InProgress);
 }
 
@@ -185,41 +181,41 @@ fn container_states_and_counts() {
 #[test]
 fn a_container_with_work_but_no_done_leaf_is_in_progress() {
     let running = Some(GraduationRunState::Working);
-    // Each case: its name, and each leaf with its draft or none.
-    type Leaves = Vec<(&'static str, Option<DraftSummary>)>;
+    // Each case: its name, and each leaf with its task or none.
+    type Leaves = Vec<(&'static str, Option<TaskSummary>)>;
     let cases: Vec<(&str, Leaves)> = vec![
         (
             "drafting and in_progress",
             vec![
-                ("a", Some(draft("a", DraftStatus::Active, None))),
-                ("b", Some(draft("b", DraftStatus::Active, running))),
+                ("a", Some(task("a", TaskStatus::Active, None))),
+                ("b", Some(task("b", TaskStatus::Active, running))),
             ],
         ),
         (
             "drafting and not_started",
-            vec![("a", Some(draft("a", DraftStatus::Active, None))), ("b", None)],
+            vec![("a", Some(task("a", TaskStatus::Active, None))), ("b", None)],
         ),
         (
             "in_progress and not_started",
-            vec![("a", Some(draft("a", DraftStatus::Active, running))), ("b", None)],
+            vec![("a", Some(task("a", TaskStatus::Active, running))), ("b", None)],
         ),
         (
             "in_progress and dropped",
             vec![
-                ("a", Some(draft("a", DraftStatus::Active, running))),
-                ("b", Some(draft("b", DraftStatus::Archived, None))),
+                ("a", Some(task("a", TaskStatus::Active, running))),
+                ("b", Some(task("b", TaskStatus::Archived, None))),
             ],
         ),
-        ("drafting alone", vec![("a", Some(draft("a", DraftStatus::Active, None)))]),
-        ("in_progress alone", vec![("a", Some(draft("a", DraftStatus::Active, running)))]),
+        ("drafting alone", vec![("a", Some(task("a", TaskStatus::Active, None)))]),
+        ("in_progress alone", vec![("a", Some(task("a", TaskStatus::Active, running)))]),
     ];
     for (name, leaves) in cases {
         let items: Vec<Value> = leaves
             .iter()
             .map(|(id, d)| plan_item(&format!("t{id}"), "f1", d.as_ref().map(|_| *id)))
             .collect();
-        let drafts: Vec<DraftSummary> = leaves.into_iter().filter_map(|(_, d)| d).collect();
-        let s = delivery_state(&doc(skeleton(items), json!([])), &drafts);
+        let tasks: Vec<TaskSummary> = leaves.into_iter().filter_map(|(_, d)| d).collect();
+        let s = delivery_state(&doc(skeleton(items), json!([])), &tasks);
         let leaf_states: Vec<ItemState> =
             s.items.iter().filter(|i| i.item_id.starts_with('t')).map(|i| i.state).collect();
         assert!(!leaf_states.contains(&ItemState::Done), "{name}: no done leaf");
@@ -243,9 +239,8 @@ fn blocked_items() {
             { "id": "e2", "from": "t1", "to": "t2", "type": "blocks" }
         ]),
     );
-    let drafts =
-        vec![draft("a", DraftStatus::Active, None), draft("c", DraftStatus::Graduated, None)];
-    let s = delivery_state(&d, &drafts);
+    let tasks = vec![task("a", TaskStatus::Active, None), task("c", TaskStatus::Graduated, None)];
+    let s = delivery_state(&d, &tasks);
     let t2 = state_of(&s, "t2");
     assert!(t2.blocked);
     assert_eq!(
@@ -257,8 +252,7 @@ fn blocked_items() {
     assert!(state_of(&s, "f2").blocked);
     assert!(!state_of(&s, "t1").blocked);
 
-    let done =
-        vec![draft("a", DraftStatus::Archived, None), draft("c", DraftStatus::Graduated, None)];
+    let done = vec![task("a", TaskStatus::Archived, None), task("c", TaskStatus::Graduated, None)];
     let s = delivery_state(&d, &done);
     assert!(!state_of(&s, "t2").blocked, "a dropped blocker blocks nothing");
 
@@ -279,14 +273,14 @@ fn pure_and_in_document_order() {
     assert_eq!(ids, vec!["m1", "f1", "f2", "t1"]);
 }
 
-/// FDL-FR-BDOD, FDL-FR-JLXF: the items a draft is worked for, across Flows in
+/// FDL-FR-BDOD, FDL-FR-JLXF: the items a task is worked for, across Flows in
 /// path order, skipping invalid Flows (a version 2 Flow among them). Each
 /// result carries the Flow's artifact id and name, the item's id, name, and
 /// kind, and whether the Flow is the project's delivery.
 #[test]
-fn items_for_a_draft_across_flows() {
-    let body = |name: &str, draft_id: &str| {
-        let mut items = skeleton(vec![plan_item("t1", "f1", Some(draft_id))]);
+fn items_for_a_task_across_flows() {
+    let body = |name: &str, task_id: &str| {
+        let mut items = skeleton(vec![plan_item("t1", "f1", Some(task_id))]);
         items.push(plan_item("t9", "f2", None));
         json!({ "version": 3, "name": name, "items": items, "edges": [] }).to_string()
     };
@@ -296,8 +290,8 @@ fn items_for_a_draft_across_flows() {
         ("c.flow".to_string(), body("Gamma", "x")),
         ("d.flow".to_string(), body("Delta", "y")),
     ];
-    let drafts = vec![draft("x", DraftStatus::Active, None), draft("y", DraftStatus::Active, None)];
-    let got = items_for_draft(&flows, &drafts, "x", Some("c.flow"));
+    let tasks = vec![task("x", TaskStatus::Active, None), task("y", TaskStatus::Active, None)];
+    let got = items_for_task(&flows, &tasks, "x", Some("c.flow"));
     assert_eq!(
         got.iter()
             .map(|m| (
@@ -314,8 +308,8 @@ fn items_for_a_draft_across_flows() {
         ]
     );
     assert_eq!(got[0].item_name, "t1");
-    assert!(items_for_draft(&flows, &drafts, "nope", None).is_empty());
-    assert!(items_for_draft(&flows, &drafts, "x", None).iter().all(|m| !m.delivery));
+    assert!(items_for_task(&flows, &tasks, "nope", None).is_empty());
+    assert!(items_for_task(&flows, &tasks, "x", None).iter().all(|m| !m.delivery));
 }
 
 /// FDL-FR-JLXF: the serde form of a result carries `flowId`, `flowName`,

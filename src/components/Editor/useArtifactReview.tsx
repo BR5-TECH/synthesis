@@ -1,10 +1,10 @@
 /**
  * Reviewing a proposal to a prompt or DOC file in place, in its Editor tab
  * (`../../../specifications/ui/PCR-prompt-change-review.md` PCR-FR-QHZN,
- * PCR-FR-AXPW, PCR-FR-LGVY, PCR-FR-14, PCR-FR-15; `DCR-draft-change-review.md`
+ * PCR-FR-AXPW, PCR-FR-LGVY, PCR-FR-14, PCR-FR-15; `DCR-task-change-review.md`
  * DCR-FR-GNRL).
  *
- * The review is the draft's (`../DraftDiscussion/useProposalReview.tsx`): the
+ * The review is the task's (`../TaskDiscussion/useProposalReview.tsx`): the
  * same decorations, chip, review bar, gutter map, keys, and hunk edits. What is
  * the file's own is here — the prompt module's commands, and the order an
  * acceptance takes against the tab's edit session.
@@ -13,14 +13,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import * as api from "../../api";
 import { logInfo, logWarn } from "../../logging";
-import { fileDecisionMessage } from "../DraftDiscussion/messages";
-import { dispatchDecision } from "../DraftDiscussion/decisionDispatch";
+import { fileDecisionMessage } from "../TaskDiscussion/messages";
+import { dispatchDecision } from "../TaskDiscussion/decisionDispatch";
 import {
   useProposalReview,
   type ProposalReviewKind,
-} from "../DraftDiscussion/useProposalReview";
+} from "../TaskDiscussion/useProposalReview";
 import { promptHunkCandidateBuffers } from "../../state/candidateBuffers";
-import { artifactReviewKey } from "../../state/draftDiscussion";
+import { artifactReviewKey } from "../../state/taskDiscussion";
 import type { EditSessionStore } from "../../state/editSessions";
 import { runMainBranchWrite, WRITE_CANCELLED } from "../../state/mainBranchWrite";
 import { notePromptProposalChanged } from "../../state/promptProposals";
@@ -116,7 +116,7 @@ export function useArtifactReview({
   proposal: PromptChangeProposal | undefined;
   /** PCR-FR-15: every proposal of the file, for one whose comment is owed. */
   proposals: readonly PromptChangeProposal[];
-  /** False where the host passes a review of its own (the draft column). */
+  /** False where the host passes a review of its own (the task column). */
   enabled: boolean;
   /** The surface takes no edits, so nothing here may write the file. */
   locked: boolean;

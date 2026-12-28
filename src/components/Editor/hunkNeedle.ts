@@ -1,6 +1,6 @@
 /**
  * The text a proposed change's Markdown renders to
- * (`../../../specifications/ui/DCR-draft-change-review.md` DCR-FR-LGHZ,
+ * (`../../../specifications/ui/DCR-task-change-review.md` DCR-FR-LGHZ,
  * DCR-FR-TSNW).
  *
  * A change quotes the prompt's **source**, and the surface it is found in holds

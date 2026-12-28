@@ -226,7 +226,7 @@ describe("state styles of controls", () => {
   it("SMN-FR-ISBE: a spec chip has a 1px --border-1 line, and no planned chip style is left", () => {
     expect(decl(only(".smap-chip"), "border")).toBe("1px solid var(--border-1)");
     expect(blocksFor(css, ".smap-chip--planned")).toEqual([]);
-    expect(blocksFor(css, ".smap-code--draft")).toEqual([]);
+    expect(blocksFor(css, ".smap-code--task")).toEqual([]);
   });
 
   it("SMP-FR-TKUS, SDL-FR-HZLB: the lens switch is the segmented control of the design system, and unplanned uses the on tokens of gaps only", () => {

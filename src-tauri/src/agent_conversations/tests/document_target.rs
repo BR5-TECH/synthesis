@@ -249,7 +249,7 @@ fn a_document_target_has_a_kind_of_its_own() {
 // CVL-FR-EAIL / CVL-FR-QKLY / CVL-FR-HDQY: a whole-document turn is attached
 // the gathering tools, `request_document_export`, `show_surface`,
 // `ask_discussion_questions`, and the two HLD read tools and
-// `propose_new_change` last, and no other proposal tool and no decision tool.
+// `propose_new_task` last, and no other proposal tool and no decision tool.
 #[test]
 fn a_whole_document_turn_has_the_gathering_tools_and_the_question_tool() {
     let id = doc(21);

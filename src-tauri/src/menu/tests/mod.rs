@@ -17,7 +17,7 @@ fn mock_app_with_project(root: &std::path::Path) -> tauri::App<tauri::test::Mock
     app.manage(ProjectState::default());
     app.manage(ProjectWatcher::default());
     app.manage(ContentTracker::default());
-    app.manage(crate::draft_watcher::DraftsWatcher::default());
+    app.manage(crate::task_watcher::TasksWatcher::default());
     app.manage(ExitGate::default());
     // PRG-FR-13: the teardown terminates operations scoped to the outgoing
     // content root, so the registry has to be managed like every other store.

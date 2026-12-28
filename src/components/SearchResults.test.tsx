@@ -419,17 +419,17 @@ describe("Semantic results on the full results page (SCH-FR-LTSO / SCH-FR-RAAU)"
       snippet: "Rate limits of the interface.",
     }),
     hit({
-      id: "draft-1",
-      draftId: "draft-1",
+      id: "task-1",
+      taskId: "task-1",
       name: "Search",
       path: "Core",
-      group: "draft",
+      group: "task",
       line: undefined,
       snippet: "Hybrid retrieval for search.",
     }),
   ];
 
-  it("SCH-FR-LTSO, SCH-FR-08: a Semantic page dispatches a full Semantic search and groups specifications, documents, and drafts", async () => {
+  it("SCH-FR-LTSO, SCH-FR-08: a Semantic page dispatches a full Semantic search and groups specifications, documents, and tasks", async () => {
     render(
       <SearchResults
         tabId="search:1"
@@ -469,7 +469,7 @@ describe("Semantic results on the full results page (SCH-FR-LTSO / SCH-FR-RAAU)"
     await userEvent.click(screen.getByText("a.md"));
     expect(onActivate.mock.calls.map((c) => c[0])).toEqual([
       expect.objectContaining({ group: "document", documentId: "doc-1" }),
-      expect.objectContaining({ group: "draft", draftId: "draft-1" }),
+      expect.objectContaining({ group: "task", taskId: "task-1" }),
       expect.objectContaining({ group: "artifact", subtype: "spec", id: "specifications/a.md" }),
     ]);
   });

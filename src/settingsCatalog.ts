@@ -219,7 +219,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         "template",
         "Change template",
         "The text every new change in this project starts with.",
-        "draft default headings",
+        "task default headings",
       ),
       p(
         "openspec",
@@ -428,10 +428,10 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
       p(
         "github-polling",
         "GitHub Project settings",
-        "Which GitHub Project the Git panel reads ready tasks from, how often, and how changes are published as issues.",
+        "Which GitHub Project the Git panel reads ready issues from, how often, and how changes are published as issues.",
         "board",
         [
-          { item: "github-project", label: "GitHub Project", words: "board ready tasks" },
+          { item: "github-project", label: "GitHub Project", words: "board ready issues" },
           { item: "ready-status", label: "Ready status", words: "board column", when: PROJECT_SELECTED },
           {
             item: "in-progress-status",

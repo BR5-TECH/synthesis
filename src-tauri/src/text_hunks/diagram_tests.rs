@@ -1,6 +1,6 @@
 //! Tests for diagram hunks: finding Mermaid fences and CALM fences, and
 //! turning a diagram change into fence text before it is placed
-//! (`DCP-draft-change-proposals.md` DCP-FR-QRVD, DCP-FR-WSLE, DCP-FR-HXNP,
+//! (`DCP-task-change-proposals.md` DCP-FR-QRVD, DCP-FR-WSLE, DCP-FR-HXNP,
 //! DCP-FR-GMYT; `PCP-prompt-change-proposals.md` PCP-FR-BPII).
 
 use super::anchors::HunkKind;

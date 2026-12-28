@@ -368,7 +368,7 @@ fn a_turn_that_is_not_about_a_file_of_the_project_refuses_for_good() {
     // PPC-FR-07.
     let f = Fixture::new();
     for origin in [
-        ConversationOrigin::stub_draft(f.thread_id.clone(), "draft-1", false),
+        ConversationOrigin::stub_task(f.thread_id.clone(), "task-1", false),
         ConversationOrigin::stub_note(f.thread_id.clone(), "note-1"),
     ] {
         let refusal = block_on(f.tool_for(origin).call(ProposePromptChangesArgs {
@@ -757,12 +757,12 @@ fn records(buffer: &LogBuffer, domain: Domain) -> Vec<crate::logging::LogRecord>
 }
 
 #[test]
-fn it_reaches_nothing_of_the_draft_proposal_tool() {
+fn it_reaches_nothing_of_the_task_proposal_tool() {
     // CVL-FR-08 / PPC-FR-21.
     // A mention in a comment is how the module says the two are separate; a path
     // expression is what would make it false.
     const MODULE: &str = include_str!("../propose_prompt_changes.rs");
-    for reached in ["propose_draft_changes::", "draft_proposals::", "drafts::", "draft_id"] {
+    for reached in ["propose_task_changes::", "task_proposals::", "tasks::", "task_id"] {
         assert!(!MODULE.contains(reached), "this tool reaches no {reached}");
     }
     // CVL-FR-08: the two are attached to disjoint origin kinds, so no turn

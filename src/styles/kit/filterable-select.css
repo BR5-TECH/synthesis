@@ -86,7 +86,7 @@
    the controls, one line tall, no fill of its own, and a hairline that only
    states where the text will go — the field asserts itself on focus and not
    before. */
-.draft-review__feedback {
+.task-review__feedback {
   /* No global box-sizing reset in this project — see `.input`. Without it the
      border and the padding would put the field wider than the measure below and
      the height cap would exclude its own padding. */
@@ -125,9 +125,9 @@
               box-shadow var(--dur-fast) var(--ease-out);
 }
 
-.draft-review__feedback::placeholder { color: var(--fg-4); }
-.draft-review__feedback:hover { border-bottom-color: var(--border-3); }
-.draft-review__feedback:focus {
+.task-review__feedback::placeholder { color: var(--fg-4); }
+.task-review__feedback:hover { border-bottom-color: var(--border-3); }
+.task-review__feedback:focus {
   outline: none;
   border-bottom-color: var(--accent);
   /* The focus ring the rest of the kit uses is a rounded rect — the three edges
@@ -136,7 +136,7 @@
      layout: an actual 2px border would shift the text up by a pixel. */
   box-shadow: inset 0 -1px 0 var(--accent);
 }
-.draft-review__feedback:disabled { color: var(--fg-3); }
+.task-review__feedback:disabled { color: var(--fg-3); }
 
 /* CMT-FR-48: a proposal reference renders as a control rather than a preview.
    Shaped like the chip beside it so a comment's attachments read as one row,
@@ -159,7 +159,7 @@
 }
 
 /*
- * CMT-FR-71: the control names the draft's prompt in every state it renders in,
+ * CMT-FR-71: the control names the task's prompt in every state it renders in,
  * so within the rail's measure the state word yields rather than the name.
  * `.comment-attach__chip-type` holds its width because a chip's is a media type
  * — two words beside a filename — while this one is a sentence, and a sentence
@@ -198,7 +198,7 @@
 .comment-attach__proposal[data-state="pending"] { border-color: var(--border-1); border-left-color: var(--live); }
 
 /* NAW-FR-35 / DCR-FR-03: the tab's pending marker, beside the archived one. */
-.draft-workspace__proposal {
+.task-workspace__proposal {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -210,12 +210,12 @@
   cursor: pointer;
 }
 
-.draft-workspace__proposal:hover { color: var(--fg-1); }
+.task-workspace__proposal:hover { color: var(--fg-1); }
 
-/* DRP-FR-19: a draft awaiting a decision, on its row in the Drafts panel. Told
+/* DRP-FR-19: a task awaiting a decision, on its row in the Tasks panel. Told
    apart from the build indicator beside it — a build in flight is work
    happening, a proposal pending is work waiting. */
-.draft-row__proposal {
+.task-row__proposal {
   display: inline-flex;
   align-items: center;
   gap: 3px;

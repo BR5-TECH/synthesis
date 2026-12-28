@@ -61,7 +61,7 @@ fn legacy_attempt() -> PublicationAttempt {
 }
 
 fn write_legacy(root: &crate::fs::RootFs, id: &str, store: &PublicationStore) {
-    let path = crate::drafts::draft_publication_path(root, id).unwrap();
+    let path = crate::tasks::task_publication_path(root, id).unwrap();
     root.write_toml_atomic(&path, store).unwrap();
 }
 
@@ -71,11 +71,11 @@ fn write_legacy(root: &crate::fs::RootFs, id: &str, store: &PublicationStore) {
 fn a_legacy_attempt_is_abandoned_once_and_stays_gone() {
     let s = Stores::new();
     let (root, machine) = (s.root(), s.machine());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     let legacy =
         PublicationStore { publication: vec![record(4, "m4")], attempt: Some(legacy_attempt()) };
     write_legacy(&root, &id, &legacy);
-    let legacy_path = crate::drafts::draft_publication_path(&root, &id).unwrap();
+    let legacy_path = crate::tasks::task_publication_path(&root, &id).unwrap();
     let legacy_bytes = std::fs::read(&legacy_path).unwrap();
 
     flow::clear_attempt(&root, &machine, &id).unwrap();
@@ -87,14 +87,14 @@ fn a_legacy_attempt_is_abandoned_once_and_stays_gone() {
     assert_eq!(flow::clear_attempt(&root, &machine, &id), Err(ERR_NO_ATTEMPT.to_string()));
 }
 
-// GHP-FR-WUJQ / DRS-FR-XNLP / DRS-FR-ULKN: an update of a draft that an earlier
+// GHP-FR-WUJQ / DRS-FR-XNLP / DRS-FR-ULKN: an update of a task that an earlier
 // build published takes the current record from the legacy store and writes
 // the whole history, unchanged and in order, plus its own record.
 #[test]
 fn an_update_of_a_legacy_publication_carries_the_whole_history() {
     let s = Stores::new();
     let (root, machine) = (s.root(), s.machine());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     let history = vec![record(3, "m3"), record(4, "m4")];
     write_legacy(&root, &id, &PublicationStore { publication: history.clone(), attempt: None });
 
@@ -113,7 +113,7 @@ fn an_update_of_a_legacy_publication_carries_the_whole_history() {
 fn the_machine_store_answers_over_a_legacy_store() {
     let s = Stores::new();
     let (root, machine) = (s.root(), s.machine());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     write_legacy(
         &root,
         &id,
@@ -128,9 +128,9 @@ fn the_machine_store_answers_over_a_legacy_store() {
     .unwrap();
 
     assert_eq!(store::read_store(&root, &machine, &id).unwrap().publication, vec![record(9, "m9")]);
-    let mut listed = crate::drafts::list_drafts_impl(&root);
-    crate::drafts::attach_publication(&root, &machine, &mut listed.drafts);
-    let row = listed.drafts.iter().find(|d| d.id == id).unwrap();
+    let mut listed = crate::tasks::list_tasks_impl(&root);
+    crate::tasks::attach_publication(&root, &machine, &mut listed.tasks);
+    let row = listed.tasks.iter().find(|d| d.id == id).unwrap();
     assert_eq!(row.publication.as_ref().map(|p| p.issue_number), Some(9));
 }
 
@@ -140,10 +140,10 @@ fn the_machine_store_answers_over_a_legacy_store() {
 fn a_listing_writes_nothing_and_an_unparseable_legacy_store_costs_its_row_alone() {
     let s = Stores::new();
     let (root, machine) = (s.root(), s.machine());
-    let plain = draft(&root, "plain");
-    let broken = draft(&root, "broken");
-    let fine = draft(&root, "fine");
-    let path = crate::drafts::draft_publication_path(&root, &broken).unwrap();
+    let plain = task(&root, "plain");
+    let broken = task(&root, "broken");
+    let fine = task(&root, "fine");
+    let path = crate::tasks::task_publication_path(&root, &broken).unwrap();
     root.write_text_atomic(&path, "<<<<<<< HEAD\nnot toml\n").unwrap();
     write_legacy(
         &root,
@@ -151,10 +151,10 @@ fn a_listing_writes_nothing_and_an_unparseable_legacy_store_costs_its_row_alone(
         &PublicationStore { publication: vec![record(4, "m4")], attempt: None },
     );
 
-    let mut listed = crate::drafts::list_drafts_impl(&root);
-    assert!(crate::drafts::attach_publication_from(&root, Ok(machine), &mut listed.drafts));
+    let mut listed = crate::tasks::list_tasks_impl(&root);
+    assert!(crate::tasks::attach_publication_from(&root, Ok(machine), &mut listed.tasks));
 
-    let row = |id: &str| listed.drafts.iter().find(|d| d.id == id).unwrap();
+    let row = |id: &str| listed.tasks.iter().find(|d| d.id == id).unwrap();
     assert!(row(&broken).publication_unreadable);
     assert!(row(&broken).publication.is_none());
     assert!(!row(&fine).publication_unreadable);
@@ -169,33 +169,33 @@ fn a_listing_writes_nothing_and_an_unparseable_legacy_store_costs_its_row_alone(
 fn an_unresolved_machine_store_costs_every_row_its_record_and_nothing_else() {
     let s = Stores::new();
     let root = s.root();
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     write_legacy(
         &root,
         &id,
         &PublicationStore { publication: vec![record(4, "m4")], attempt: None },
     );
-    let mut listed = crate::drafts::list_drafts_impl(&root);
+    let mut listed = crate::tasks::list_tasks_impl(&root);
 
-    let attached = crate::drafts::attach_publication_from(
+    let attached = crate::tasks::attach_publication_from(
         &root,
         Err(crate::repository_store::ERR_STORE_UNAVAILABLE.to_string()),
-        &mut listed.drafts,
+        &mut listed.tasks,
     );
 
     assert!(!attached);
-    assert_eq!(listed.drafts.len(), 1);
-    assert!(listed.drafts.iter().all(|d| d.publication.is_none() && !d.publication_unreadable));
+    assert_eq!(listed.tasks.len(), 1);
+    assert!(listed.tasks.iter().all(|d| d.publication.is_none() && !d.publication_unreadable));
 }
 
-// DRS-FR-EJBM: a write refused for a draft the active worktree does not hold
+// DRS-FR-EJBM: a write refused for a task the active worktree does not hold
 // leaves the machine store as it was; an id that would climb out of the store
 // is refused by every route.
 #[test]
 fn a_refused_write_leaves_the_store_and_a_crafted_id_reaches_nothing() {
     let s = Stores::new();
     let (root, machine) = (s.root(), s.machine());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     flow::open_attempt(&root, &machine, &id, &origin(), "pub-1".into()).unwrap();
     let before = std::fs::read(s.machine_file(&id)).unwrap();
 
@@ -207,59 +207,59 @@ fn a_refused_write_leaves_the_store_and_a_crafted_id_reaches_nothing() {
     for crafted in ["../escape", "a/b", ""] {
         assert_eq!(
             store::write_store(&root, &machine, crafted, &PublicationStore::default()),
-            Err(ERR_DRAFT_NOT_FOUND.to_string())
+            Err(ERR_TASK_NOT_FOUND.to_string())
         );
-        assert_eq!(store::delete_store(&machine, crafted), Err(ERR_DRAFT_NOT_FOUND.to_string()));
+        assert_eq!(store::delete_store(&machine, crafted), Err(ERR_TASK_NOT_FOUND.to_string()));
     }
 }
 
 // DRS-FR-MQBT / DRS-FR-21: a store that cannot be removed fails the deletion
-// before the draft's folder goes, and the same call repeated completes it.
+// before the task's folder goes, and the same call repeated completes it.
 #[test]
-fn a_failed_store_removal_keeps_the_draft_and_a_retry_completes() {
+fn a_failed_store_removal_keeps_the_task_and_a_retry_completes() {
     let s = Stores::new();
     let (root, machine) = (s.root(), s.machine());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     // A non-empty folder where the store file would be cannot be removed by
     // the store's own non-recursive removal.
     std::fs::create_dir_all(s.machine_file(&id).join("blocker")).unwrap();
 
-    assert!(crate::drafts::delete_draft_impl(&root, &machine, &id).is_err());
-    assert!(crate::drafts::draft_dir(&root, &id).is_ok(), "the draft is still there");
+    assert!(crate::tasks::delete_task_impl(&root, &machine, &id).is_err());
+    assert!(crate::tasks::task_dir(&root, &id).is_ok(), "the task is still there");
 
     std::fs::remove_dir_all(s.machine_file(&id)).unwrap();
-    crate::drafts::delete_draft_impl(&root, &machine, &id).expect("the retry completes");
-    assert!(crate::drafts::draft_dir(&root, &id).is_err());
+    crate::tasks::delete_task_impl(&root, &machine, &id).expect("the retry completes");
+    assert!(crate::tasks::task_dir(&root, &id).is_err());
 }
 
-// DRS-FR-01 / DRS-FR-ULKN: a legacy store moves with its draft between
+// DRS-FR-01 / DRS-FR-ULKN: a legacy store moves with its task between
 // folders and still answers there.
 #[test]
-fn a_legacy_store_moves_with_its_draft() {
+fn a_legacy_store_moves_with_its_task() {
     let s = Stores::new();
     let (root, machine) = (s.root(), s.machine());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     write_legacy(
         &root,
         &id,
         &PublicationStore { publication: vec![record(4, "m4")], attempt: None },
     );
-    crate::drafts::create_drafts_folder_impl(&root, "", "UI").unwrap();
+    crate::tasks::create_tasks_folder_impl(&root, "", "UI").unwrap();
 
-    crate::drafts::move_draft_to_folder_impl(&root, &id, "UI").unwrap();
+    crate::tasks::move_task_to_folder_impl(&root, &id, "UI").unwrap();
 
-    let moved = crate::drafts::draft_publication_path(&root, &id).unwrap();
+    let moved = crate::tasks::task_publication_path(&root, &id).unwrap();
     assert!(moved.starts_with(s.dir.path().join(".synthesis/drafts/UI")));
     assert_eq!(store::read_store(&root, &machine, &id).unwrap().publication, vec![record(4, "m4")]);
 }
 
-// RMS-FR-JVEC: the import pass reaches a draft filed in a drafts folder.
+// RMS-FR-JVEC: the import pass reaches a task filed in a tasks folder.
 #[test]
-fn the_import_pass_reaches_a_filed_draft() {
+fn the_import_pass_reaches_a_filed_task() {
     let s = Stores::new();
     let (root, machine) = (s.root(), s.machine());
-    crate::drafts::create_drafts_folder_impl(&root, "", "UI").unwrap();
-    let id = crate::drafts::create_draft_impl(&root, Some("filed"), Some("UI")).unwrap().draft.id;
+    crate::tasks::create_tasks_folder_impl(&root, "", "UI").unwrap();
+    let id = crate::tasks::create_task_impl(&root, Some("filed"), Some("UI")).unwrap().task.id;
     write_legacy(
         &root,
         &id,
@@ -283,7 +283,7 @@ fn a_command_publication_lands_in_the_machine_store() {
     let file = s.store_dir.path().join("drafts").join(&s.id).join("publication.toml");
     assert!(file.is_file());
     assert!(!s.dir.path().join("drafts").exists(), "the project root holds no store");
-    assert!(!crate::drafts::draft_publication_path(&s.root(), &s.id).unwrap().exists());
+    assert!(!crate::tasks::task_publication_path(&s.root(), &s.id).unwrap().exists());
     assert_eq!(s.store().publication.len(), 1);
 }
 
@@ -301,12 +301,12 @@ fn every_publication_command_refuses_an_unusable_machine_store() {
     let refused = Err(ERR_STORE_WRITE_FAILED.to_string());
 
     let gp = |name: &str, result: Result<(), String>| assert_eq!(result, refused, "{name}");
-    gp("get", crate::github_publication::get_draft_publication_impl(&h, id()).map(|_| ()));
+    gp("get", crate::github_publication::get_task_publication_impl(&h, id()).map(|_| ()));
     gp("publish", s.publish(PublicationChoiceInput::default()).map(|_| ()));
-    gp("retry", crate::github_publication::retry_draft_publication_impl(&h, id()).map(|_| ()));
+    gp("retry", crate::github_publication::retry_task_publication_impl(&h, id()).map(|_| ()));
     gp(
         "resolve",
-        crate::github_publication::resolve_draft_publication_conflict_impl(
+        crate::github_publication::resolve_task_publication_conflict_impl(
             &h,
             id(),
             RecoveryChoice::UpdateExisting,
@@ -315,17 +315,14 @@ fn every_publication_command_refuses_an_unusable_machine_store() {
     );
     gp(
         "cancel conflict",
-        crate::github_publication::cancel_draft_publication_conflict_impl(&h, id()),
+        crate::github_publication::cancel_task_publication_conflict_impl(&h, id()),
     );
-    gp(
-        "cancel attempt",
-        crate::github_publication::cancel_draft_publication_attempt_impl(&h, id()),
-    );
+    gp("cancel attempt", crate::github_publication::cancel_task_publication_attempt_impl(&h, id()));
     assert_eq!(
-        crate::github_publication::update::update_draft_on_github_impl(&h, id(), false).map(|_| ()),
+        crate::github_publication::update::update_task_on_github_impl(&h, id(), false).map(|_| ()),
         refused,
         "update"
     );
     assert!(s.fake.calls().is_empty(), "no GitHub call");
-    assert!(!crate::drafts::draft_publication_path(&s.root(), &s.id).unwrap().exists());
+    assert!(!crate::tasks::task_publication_path(&s.root(), &s.id).unwrap().exists());
 }

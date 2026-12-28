@@ -27,7 +27,7 @@ pub fn add_comment_in(
 /// [`add_comment_to`] under a comment id the caller chose, carrying no quotes
 /// and no attachments.
 ///
-/// The only caller is `crate::draft_proposals`' decision path (DCP-FR-15), which
+/// The only caller is `crate::task_proposals`' decision path (DCP-FR-15), which
 /// needs the id it is about to write so it can name that comment as the trigger
 /// of the fresh turn the decision dispatches (DCR-FR-15) — without re-folding the
 /// thread afterwards to work out which of its comments it had just appended, a
@@ -73,7 +73,7 @@ pub fn add_comment_with_id(
 /// [`add_comment_with_id`] under an `event_id` the caller chose as well, and
 /// without the resolution check.
 ///
-/// The only caller is the acceptance transaction of `crate::draft_history`
+/// The only caller is the acceptance transaction of `crate::task_history`
 /// (DHS-FR-20), and both departures are what make that transaction recoverable:
 ///
 /// - **The `event_id` is the caller's.** A committed acceptance owes the

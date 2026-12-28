@@ -316,10 +316,10 @@ mod tests {
         let none = json!({});
         let to = |id: &str| Way::To(id.to_string());
         for (cmd, args, shown, expected) in [
-            ("list_drafts", &remote, Some("ab"), to("ab")),
-            ("list_drafts", &local, None, Way::Here),
+            ("list_tasks", &remote, Some("ab"), to("ab")),
+            ("list_tasks", &local, None, Way::Here),
             // The window showed an environment before it showed this project.
-            ("list_drafts", &local, Some("ab"), Way::Here),
+            ("list_tasks", &local, Some("ab"), Way::Here),
             // The Settings window names no project.
             ("list_compute_providers", &none, Some("ab"), to("ab")),
             ("list_compute_providers", &none, None, Way::Here),

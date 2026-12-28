@@ -43,7 +43,7 @@ fn finishing() -> Script {
 // GTE-FR-QPMA, GTE-FR-WRPN, GRD-FR-LKGC, GRD-FR-SYHE, GRL-FR-CDNI: a work turn
 // writes the change below `openspec/changes/<change>/`, the validate gate
 // reads it as valid in the review checkout before the review, and the run
-// completes with one commit that holds the change files alone. The draft
+// completes with one commit that holds the change files alone. The task
 // reports `graduated`, and its run names the change.
 #[test]
 fn a_propose_run_writes_its_change_and_commits_the_change_files_alone() {
@@ -62,7 +62,7 @@ fn a_propose_run_writes_its_change_and_commits_the_change_files_alone() {
         .expect_cli_read_the_directory_of("validate", 1)
         .expect_commits(1)
         .expect_committed_paths(&[&files[0], &files[1], &files[2]])
-        .expect_draft_graduated_into(CHANGE)
+        .expect_task_graduated_into(CHANGE)
         .expect_stream_released();
 }
 

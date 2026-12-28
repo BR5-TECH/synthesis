@@ -14,12 +14,12 @@ pub const TAG_MEMORY: &str = "memory";
 pub const TAG_RECENT_WORK: &str = "recent_work";
 pub const TAG_TOPICS: &str = "topics";
 
-/// AGC-FR-24: `@<nickname> is thinking about <draft name>…` for a draft,
+/// AGC-FR-24: `@<nickname> is thinking about <task name>…` for a task,
 /// `@<nickname> is thinking about <artifact path>…` for an artifact, and
 /// `@<nickname> is thinking…` for a note.
 ///
-/// A draft whose record cannot be read is named by its id, so the label always
-/// names a subject for a draft. The artifact path is the artifact id, which is
+/// A task whose record cannot be read is named by its id, so the label always
+/// names a subject for a task. The artifact path is the artifact id, which is
 /// the project-relative path (AGC-FR-07).
 pub(super) fn progress_label_of(
     roots: Roots<'_>,
@@ -35,10 +35,10 @@ pub(super) fn progress_label_of(
 /// The name of what a discussion is about, where it has one of its own.
 fn subject_of(roots: Roots<'_>, origin: &ConversationOrigin) -> Option<String> {
     match &origin.target {
-        DiscussionTarget::Draft { draft_id } => Some(
-            crate::drafts::read_draft_record(roots.synthesis, draft_id)
+        DiscussionTarget::Task { task_id } => Some(
+            crate::tasks::read_task_record(roots.synthesis, task_id)
                 .map(|record| record.name)
-                .unwrap_or_else(|_| draft_id.clone()),
+                .unwrap_or_else(|_| task_id.clone()),
         ),
         DiscussionTarget::Artifact { artifact_id } => Some(artifact_id.clone()),
         DiscussionTarget::Note { .. } | DiscussionTarget::Map | DiscussionTarget::Project => None,
@@ -50,7 +50,7 @@ fn subject_of(roots: Roots<'_>, origin: &ConversationOrigin) -> Option<String> {
 /// The subject of an episode: the kind of the discussion, and its name.
 fn subject_text(roots: Roots<'_>, origin: &ConversationOrigin) -> String {
     let kind = match &origin.target {
-        DiscussionTarget::Draft { .. } => "change",
+        DiscussionTarget::Task { .. } => "change",
         DiscussionTarget::Artifact { .. } => "file",
         DiscussionTarget::Change { .. } => "OpenSpec change",
         DiscussionTarget::Document { .. } => "reference document",

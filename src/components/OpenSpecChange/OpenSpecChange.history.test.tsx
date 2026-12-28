@@ -103,7 +103,7 @@ describe("History (OCW-FR-RKCC)", () => {
     expect(rows[1]).toHaveTextContent("Bob");
     expect(rows[1]).toHaveTextContent("2 files");
     expect(rows[2]).toHaveTextContent("Propose add-logout-3f2a");
-    expect(rows[2].querySelector(".draft-version__at")).toHaveAttribute("title", "2026-01-01T10:00:00Z");
+    expect(rows[2].querySelector(".task-version__at")).toHaveAttribute("title", "2026-01-01T10:00:00Z");
     expect(screen.queryByTestId("openspec-history-truncated")).toBeNull();
   });
 

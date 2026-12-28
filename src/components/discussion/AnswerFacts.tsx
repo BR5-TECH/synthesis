@@ -1,7 +1,7 @@
 /**
  * What is known of an answer beside its text: the memory entries that it rests on
  * (`MMU-memory-ui.md` MMU-FR-XWVQ, MMU-FR-TMNT), and its tokens
- * (`DDS-draft-discussion.md` DDS-FR-CPHW). Both stay out of the way until the author
+ * (`DDS-task-discussion.md` DDS-FR-CPHW). Both stay out of the way until the author
  * points at the message.
  */
 import { useEffect, useId, useState } from "react";

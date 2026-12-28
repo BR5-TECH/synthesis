@@ -1,17 +1,17 @@
-//! AGC-FR-GLYA: the feature that a draft is a change request of, as a turn of
-//! the discussion of that draft reads it. It reads and changes nothing.
+//! AGC-FR-GLYA: the feature that a task is a task of, as a turn of
+//! the discussion of that task reads it. It reads and changes nothing.
 
 use tauri::{AppHandle, Runtime};
 
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::orchestrator::effects::LiveEffects;
 use crate::factory::orchestrator::ops_items::load_stories_impl;
 use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::flow_validation::model::Kind;
 use crate::logging::BUFFER;
 
-/// The feature of a change request, with its stories and one line for each
-/// other change request of the feature.
+/// The feature of a task, with its stories and one line for each
+/// other task of the feature.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangeFeature {
     pub id: String,
@@ -20,41 +20,42 @@ pub struct ChangeFeature {
     pub siblings: Vec<String>,
 }
 
-/// The feature of the draft, or `None` where it belongs to none or the Factory
+/// The feature of the task, or `None` where it belongs to none or the Factory
 /// state cannot be read.
-pub fn change_feature<R: Runtime>(app: &AppHandle<R>, draft_id: &str) -> Option<ChangeFeature> {
+pub fn change_feature<R: Runtime>(app: &AppHandle<R>, task_id: &str) -> Option<ChangeFeature> {
     let snapshot = Snapshot::take(app, &LiveEffects).ok()?;
-    let id = feature_of(&snapshot, draft_id)?;
+    let id = feature_of(&snapshot, task_id)?;
     let name = snapshot.plan.item(&id).map(|i| i.name.clone()).unwrap_or_default();
     let stories = load_stories_impl(app, &BUFFER, &id).map(|s| s.text).unwrap_or_default();
-    let siblings = siblings(&snapshot, &id, draft_id);
+    let siblings = siblings(&snapshot, &id, task_id);
     Some(ChangeFeature { id, name, stories, siblings })
 }
 
-/// The feature that the draft is a change request of: of an unpublished one, or
-/// of the task that takes the draft.
-fn feature_of(snapshot: &Snapshot, draft_id: &str) -> Option<String> {
-    if let Some(record) = snapshot.unpublished().into_iter().find(|u| u.draft_id == draft_id) {
+/// The feature that the task is a task of: of an unpublished one, or
+/// of the task that takes the task.
+fn feature_of(snapshot: &Snapshot, task_id: &str) -> Option<String> {
+    if let Some(record) = snapshot.unpublished().into_iter().find(|u| u.task_id == task_id) {
         return Some(record.feature_id);
     }
-    let item = snapshot.view.items.iter().find(|i| {
-        matches!(&i.change_request, Some(ChangeRequestRef::Draft { draft_id: d }) if d == draft_id)
-    })?;
+    let item =
+        snapshot.view.items.iter().find(
+            |i| matches!(&i.task_text, Some(TaskText::Task { task_id: d }) if d == task_id),
+        )?;
     let parent = snapshot.plan.item(&item.item_id)?.parent_id.clone()?;
     (snapshot.plan.item(&parent)?.kind == Kind::Feature).then_some(parent)
 }
 
-/// One line for each other change request of the feature.
-fn siblings(snapshot: &Snapshot, feature_id: &str, draft_id: &str) -> Vec<String> {
+/// One line for each other task of the feature.
+fn siblings(snapshot: &Snapshot, feature_id: &str, task_id: &str) -> Vec<String> {
     let name = |id: &str| {
-        crate::drafts::read_draft_record(&snapshot.root, id)
+        crate::tasks::read_task_record(&snapshot.root, id)
             .map(|r| r.name)
             .unwrap_or_else(|_| id.to_string())
     };
     let unpublished = snapshot.unpublished();
     let mut lines: Vec<String> = Vec::new();
-    for u in unpublished.iter().filter(|u| u.feature_id == feature_id && u.draft_id != draft_id) {
-        let mut line = format!("- change {} \"{}\", no task yet", u.draft_id, name(&u.draft_id));
+    for u in unpublished.iter().filter(|u| u.feature_id == feature_id && u.task_id != task_id) {
+        let mut line = format!("- change {} \"{}\", no task yet", u.task_id, name(&u.task_id));
         let after = snapshot.order_of(u);
         if !after.is_empty() {
             line.push_str(&format!(", after {}", after.join(", ")));
@@ -66,8 +67,8 @@ fn siblings(snapshot: &Snapshot, feature_id: &str, draft_id: &str) -> Vec<String
             .plan
             .item(&item.item_id)
             .is_some_and(|i| i.parent_id.as_deref() == Some(feature_id));
-        let Some(ChangeRequestRef::Draft { draft_id: id }) = &item.change_request else { continue };
-        if !under || id == draft_id || unpublished.iter().any(|u| u.draft_id == *id) {
+        let Some(TaskText::Task { task_id: id }) = &item.task_text else { continue };
+        if !under || id == task_id || unpublished.iter().any(|u| u.task_id == *id) {
             continue;
         }
         let mut line = format!("- change {id} \"{}\", task {}", name(id), item.item_id);
@@ -83,34 +84,26 @@ fn siblings(snapshot: &Snapshot, feature_id: &str, draft_id: &str) -> Vec<String
 mod tests {
     use super::*;
     use crate::factory::orchestrator::ops_publish::{
-        attach_change_request, record_unpublished_change_request, set_change_request_order,
+        attach_task, record_unpublished_task, set_task_order,
     };
     use crate::factory::orchestrator::tests_fake::flow_harness;
 
-    // AGC-FR-GLYA: a change request of a feature, with a task or with none, names
-    // its feature, the stories, and the others with their order. Another draft
+    // AGC-FR-GLYA: a task of a feature, with a task or with none, names
+    // its feature, the stories, and the others with their order. Another task
     // belongs to no feature.
     #[test]
-    fn a_change_request_knows_its_feature() {
+    fn a_task_knows_its_feature() {
         let h = flow_harness();
         let (app, root) = (h.handle(), h.root());
-        let draft = |name: &str| {
-            crate::drafts::create_draft_impl(&root, Some(name), None).unwrap().draft.id
-        };
-        let (one, two, plan_item, other) =
-            (draft("One"), draft("Two"), draft("Task"), draft("Other"));
+        let task =
+            |name: &str| crate::tasks::create_task_impl(&root, Some(name), None).unwrap().task.id;
+        let (one, two, plan_item, other) = (task("One"), task("Two"), task("Task"), task("Other"));
         for id in [&one, &two] {
-            record_unpublished_change_request(&app, &BUFFER, &LiveEffects, "f1", id).unwrap();
+            record_unpublished_task(&app, &BUFFER, &LiveEffects, "f1", id).unwrap();
         }
-        set_change_request_order(
-            &app,
-            &BUFFER,
-            &LiveEffects,
-            &two,
-            vec!["d-dropped".into(), one.clone()],
-        )
-        .unwrap();
-        attach_change_request(&app, &BUFFER, &LiveEffects, "t1", &plan_item).unwrap();
+        set_task_order(&app, &BUFFER, &LiveEffects, &two, vec!["d-dropped".into(), one.clone()])
+            .unwrap();
+        attach_task(&app, &BUFFER, &LiveEffects, "t1", &plan_item).unwrap();
         let of_one = change_feature(&app, &one).unwrap();
         assert_eq!((of_one.id.as_str(), of_one.name.as_str()), ("f1", "Secret feature"));
         assert!(of_one.stories.contains("Given a story"));

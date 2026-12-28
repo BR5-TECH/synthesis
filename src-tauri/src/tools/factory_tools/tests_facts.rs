@@ -83,7 +83,7 @@ fn each_definition_is_the_fixed_text_of_the_contract() {
     // The texts of the section "The descriptions" of the spec.
     let spec: [(&str, &str, &[&str], &[&str]); 17] = [
         ("read_factory_brief", "Read where the project stands: what changed since the last visit of the author, what runs, what waits for the author, what is stuck and why, what comes next, the work that merged outside the Factory, and the focus. Start here when the author asks where the project is or what to do next.", &["since"], &[]),
-        ("read_factory_state", "Read the state of the Factory: the autonomy level, whether new runs are paused, and each plan item with its approval, its status, its change request, its runs, and what it waits for. You can limit the answer to one milestone.", &["milestone"], &[]),
+        ("read_factory_state", "Read the state of the Factory: the autonomy level, whether new runs are paused, and each plan item with its approval, its status, its task, its runs, and what it waits for. You can limit the answer to one milestone.", &["milestone"], &[]),
         ("read_factory_inbox", "Read the decision inbox: what waits for the author, in the order that the author sees it.", &[], &[]),
         ("read_hld_feature", "Read one feature of the HLD by its id: its text, the plan items that deliver it, the specifications that cite it, and whether it has a plan item.", &["feature_id"], &["feature_id"]),
         ("list_hld_features", "List every feature of the HLD with its id, title, capability, and file, the specifications that cite it, and whether it has a plan item or changed since it was planned. It also lists the plan items that cite no HLD feature. Use it to compare the HLD with the plan and with the specifications.", &[], &[]),
@@ -145,8 +145,8 @@ fn fields(item: &InboxItem) -> serde_json::Value {
 fn read_factory_inbox_returns_kind_group_title_and_references_in_order() {
     let h = flow_harness();
     let app = h.handle();
-    let request = crate::factory::hld::ChangeRequestRef::Openspec { change: "c-t1".into() };
-    crate::factory::orchestrator::ops_items::link_change_request_impl(
+    let request = crate::factory::hld::TaskText::Openspec { change: "c-t1".into() };
+    crate::factory::orchestrator::ops_items::link_task_text_impl(
         &app,
         &BUFFER,
         &FakeEffects::default(),

@@ -24,12 +24,12 @@ export const NO_DELIVERY: InPlaceDelivery = { repository: null, settings: null }
 export function inPlaceHost(
   store: MapPlanReviewStore,
   delivery: InPlaceDelivery,
-  openDraft: ((draftId: string) => void) | undefined,
+  openTask: ((taskId: string) => void) | undefined,
 ): MapPlanHost {
   return {
     itemOnCanvas: () => false,
     selectItem: () => {},
-    ...(openDraft ? { openDraft } : {}),
+    ...(openTask ? { openTask } : {}),
     discuss: () => {
       const discussionId = store.snapshot().review?.discussionId;
       if (!discussionId) return;

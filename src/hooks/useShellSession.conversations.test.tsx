@@ -272,7 +272,7 @@ describe("CVP-FR-54: the owner decides where an available discussion goes", () =
     expect(tabs[0].ownerTarget).toEqual({ kind: "artifact", artifactId: "docs/a.md" });
   });
 
-  it("opens the draft's New Artifact tab for an available draft", () => {
+  it("opens the task's New Artifact tab for an available task", () => {
     const { result } = renderHook(() => useShellSession());
     act(() => {
       result.current.revealDiscussion({
@@ -282,7 +282,7 @@ describe("CVP-FR-54: the owner decides where an available discussion goes", () =
         subject: "s",
       });
     });
-    expect(result.current.tabs.some((t) => t.id === "draft:d1")).toBe(true);
+    expect(result.current.tabs.some((t) => t.id === "task:d1")).toBe(true);
     expect(convTabs(result.current.tabs)).toHaveLength(0);
   });
 

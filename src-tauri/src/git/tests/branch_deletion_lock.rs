@@ -170,7 +170,7 @@ fn a_lock_does_not_bypass_the_dirty_refusal_and_survives_it() {
     let fx = DeletionFixture::new();
     let path = fx.linked("wt-feature", "feature");
     lock(&fx, &path, Some(REASON));
-    std::fs::write(path.join("notes.txt"), "draft\n").unwrap();
+    std::fs::write(path.join("notes.txt"), "task\n").unwrap();
 
     let refusal = fx.delete("feature", false, false).unwrap_err();
 

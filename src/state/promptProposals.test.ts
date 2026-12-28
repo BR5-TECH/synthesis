@@ -21,9 +21,9 @@ import {
 import { hunkKey, promptHunkCandidateBuffers } from "./candidateBuffers";
 import {
   artifactReviewKey,
-  draftDiscussionState,
-  resetDraftDiscussions,
-} from "./draftDiscussion";
+  taskDiscussionState,
+  resetTaskDiscussions,
+} from "./taskDiscussion";
 import { resetLogBufferForTest } from "../logging";
 import { proposal as fixture } from "../test/promptProposalFixtures";
 import type { PromptChangeProposal } from "../types";
@@ -54,7 +54,7 @@ beforeEach(() => {
   invokeMock.mockImplementation(async () => [proposal()]);
   resetLogBufferForTest();
   resetPromptProposals();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   promptHunkCandidateBuffers.clear();
   configurePromptReviewRoute(null);
 });
@@ -178,7 +178,7 @@ describe("the routes into the review (PCR-FR-RFJC, PCR-FR-18)", () => {
     configurePromptReviewRoute((id) => opened.push(id));
     showPromptProposal(ARTIFACT, "prop-1");
     expect(opened).toEqual([ARTIFACT]);
-    const state = draftDiscussionState(artifactReviewKey(ARTIFACT));
+    const state = taskDiscussionState(artifactReviewKey(ARTIFACT));
     expect(state.focusedHunkId).toBe("h2");
     expect(state.hunkReveal).toBe(1);
   });
@@ -188,7 +188,7 @@ describe("the routes into the review (PCR-FR-RFJC, PCR-FR-18)", () => {
     configurePromptReviewRoute((id) => opened.push(id));
     showPromptHunk(ARTIFACT, "prop-1", "h3");
     expect(opened).toEqual([ARTIFACT]);
-    expect(draftDiscussionState(artifactReviewKey(ARTIFACT)).focusedHunkId).toBe("h3");
+    expect(taskDiscussionState(artifactReviewKey(ARTIFACT)).focusedHunkId).toBe("h3");
   });
 });
 

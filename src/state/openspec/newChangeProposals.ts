@@ -4,7 +4,7 @@
  * `../../../specifications/ui/OCW-openspec-change-workspace.md` OCW-FR-BGDN,
  * OCW-FR-ANKT, OCW-FR-TZRT, OCW-FR-IJAI).
  *
- * A module-level store, on the terms of `../newDraftProposals.ts`: the change
+ * A module-level store, on the terms of `../newTaskProposals.ts`: the change
  * workspace, the cards in its discussion column, and the reference controls on
  * comments read from here, so they never disagree. One reading per change,
  * kept current from `"new change proposals changed"` and from each decision.

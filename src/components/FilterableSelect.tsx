@@ -37,9 +37,9 @@ export interface FilterableOption {
   /**
    * An option the list shows but will not commit. Offered rather than omitted,
    * so a caller whose rules make some choices illegal can say *which* and *why*
-   * instead of leaving the author to wonder where an option went — the Drafts
+   * instead of leaving the author to wonder where an option went — the Tasks
    * panel's Move to Folder… lists every folder this way, marking the ones a
-   * move would be refused on (`DRP-drafts-panel.md` DRP-FR-28).
+   * move would be refused on (`DRP-tasks-panel.md` DRP-FR-28).
    */
   disabled?: boolean;
   /** Why the option is unavailable, rendered beside its label. */

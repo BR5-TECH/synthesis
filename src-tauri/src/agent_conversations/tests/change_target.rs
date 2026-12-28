@@ -220,7 +220,7 @@ fn the_document_language_reads_the_proposal_or_the_fragment_file() {
 // CVL-FR-06 / CVL-FR-HDQY: a whole-change turn is
 // answered under `surface-change`, carries the change tools,
 // `ask_discussion_questions`, and the plan-work tools (the two HLD read tools),
-// no other proposal tool and no `propose_new_change` of the draft
+// no other proposal tool and no `propose_new_task` of the task
 // decomposition, and its prompt names the tags its builder emits.
 #[test]
 fn a_whole_change_turn_uses_the_change_prompt_and_tools() {
@@ -248,13 +248,13 @@ fn a_whole_change_turn_uses_the_change_prompt_and_tools() {
     }
     for name in [
         crate::tools::propose_prompt_changes::NAME,
-        crate::tools::propose_draft_changes::NAME,
+        crate::tools::propose_task_changes::NAME,
         crate::tools::decide_prompt_changes::NAME,
-        crate::tools::decide_draft_changes::NAME,
-        // CVL-FR-HDQY: the draft decomposition tool has the name that the
+        crate::tools::decide_task_changes::NAME,
+        // CVL-FR-HDQY: the task decomposition tool has the name that the
         // legacy table maps to the OpenSpec tool, so a change turn is not
         // offered it (PVC-FR-HMJD).
-        crate::tools::propose_new_draft::NAME,
+        crate::tools::propose_new_task::NAME,
     ] {
         assert!(!tools.iter().any(|t| t == name), "{name} offered on a change turn");
     }
@@ -284,15 +284,15 @@ fn a_change_fragment_turn_uses_the_comment_prompt() {
     assert!(tools.iter().any(|t| t == crate::tools::propose_change_edits::NAME));
     // CVL-FR-PEFM: a fragment turn on a change has the split tool too.
     assert!(tools.iter().any(|t| t == crate::tools::propose_new_change::NAME));
-    // CVL-FR-HDQY: and not the draft tool of the same name in the legacy table.
-    assert!(!tools.iter().any(|t| t == crate::tools::propose_new_draft::NAME));
+    // CVL-FR-HDQY: and not the task tool of the same name in the legacy table.
+    assert!(!tools.iter().any(|t| t == crate::tools::propose_new_task::NAME));
     // CVL-FR-XHKB / RCA-FR-KZIJ: and the request tool, with a fragment too.
     assert!(tools.iter().any(|t| t == crate::tools::request_change_action::NAME));
     assert!(!tools.iter().any(|t| t == crate::tools::ask_discussion_questions::NAME));
     assert!(prompt_template(OriginKind::ArtifactComment).contains("<openspec_change>"));
 }
 
-// CVL-FR-15 / CVL-FR-HNGB: `propose_change_edits` ends the turn, and an
+// CVL-FR-15 / CVL-FR-HNGB: `propose_task_edits` ends the turn, and an
 // advisor carries neither change tool.
 #[test]
 fn the_change_proposal_tool_ends_the_turn_and_advisors_lack_both() {
@@ -309,7 +309,7 @@ fn the_change_proposal_tool_ends_the_turn_and_advisors_lack_both() {
 }
 
 // AGC-FR-WPAP: the synthesis turn of a group on a change is told to propose
-// with `propose_change_edits`, and that tool is the one a change turn has.
+// with `propose_task_edits`, and that tool is the one a change turn has.
 #[test]
 fn a_group_on_a_change_proposes_with_the_change_tool() {
     assert_eq!(
@@ -325,7 +325,7 @@ fn a_group_on_a_change_proposes_with_the_change_tool() {
     assert!(
         crate::agent_conversations::groups::CAPTURED_TOOLS
             .contains(&crate::tools::propose_change_edits::NAME),
-        "a call of `propose_change_edits` counts as the turn's proposal"
+        "a call of `propose_task_edits` counts as the turn's proposal"
     );
 }
 
@@ -467,7 +467,7 @@ fn open_again(h: &Harness, stream: &str, id: &str) -> Discussion {
 }
 
 // AGC-FR-YFLJ / CST-FR-VJNQ: a change turn records its `conversation_turn`
-// into the change's statistics log and into no draft log.
+// into the change's statistics log and into no task log.
 #[test]
 fn a_change_turn_records_into_the_change_statistics() {
     let h = Harness::new(vec![Ok("ok <spoken>ok</spoken>".into())]);
@@ -481,5 +481,5 @@ fn a_change_turn_records_into_the_change_statistics() {
     let text = std::fs::read_to_string(log).expect("change log");
     assert!(text.contains("\"type\":\"conversation_turn\""));
     assert!(text.contains(&thread.id));
-    assert!(!h.root.path().join("statistics").exists(), "no draft log");
+    assert!(!h.root.path().join("statistics").exists(), "no task log");
 }

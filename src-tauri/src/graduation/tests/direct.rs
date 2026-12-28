@@ -41,16 +41,16 @@ impl Fixture {
         repo.set_head(&format!("refs/heads/{name}")).expect("head");
     }
 
-    /// A draft made committed, so the worktree stands clean around it.
-    pub(super) fn committed_draft(&self, name: &str) -> String {
-        let id = self.draft(name);
+    /// A task made committed, so the worktree stands clean around it.
+    pub(super) fn committed_task(&self, name: &str) -> String {
+        let id = self.task(name);
         self.commit_all("draft");
         id
     }
 
     /// A queued direct run on the project's own worktree.
-    pub(super) fn direct(&self, prompt: &str, draft_id: &str) -> GraduationRun {
-        self.direct_in(&self.root(), &self.branch(), None, prompt, draft_id)
+    pub(super) fn direct(&self, prompt: &str, task_id: &str) -> GraduationRun {
+        self.direct_in(&self.root(), &self.branch(), None, prompt, task_id)
     }
 
     /// A queued direct run on a worktree and branch the caller names.
@@ -60,11 +60,11 @@ impl Fixture {
         branch: &str,
         stream: Option<&crate::streams::WorkStream>,
         prompt: &str,
-        draft_id: &str,
+        task_id: &str,
     ) -> GraduationRun {
         let input = CapturedGraduationInput {
-            draft_id: draft_id.to_string(),
-            draft_name: "editor draft".to_string(),
+            task_id: task_id.to_string(),
+            task_name: "editor task".to_string(),
             prompt: prompt.to_string(),
             prompt_checksum: crate::fs::sha256_bytes(prompt.as_bytes()),
             captured_at: crate::notes::now_rfc3339(),
@@ -86,10 +86,10 @@ impl Fixture {
         run
     }
 
-    pub(super) fn start_direct(&self, draft: &str) -> Result<GraduationRun, String> {
+    pub(super) fn start_direct(&self, task: &str) -> Result<GraduationRun, String> {
         crate::graduation::start_direct_graduation(
             self.app.clone(),
-            draft.to_string(),
+            task.to_string(),
             self.root().to_string_lossy().into_owned(),
             self.branch(),
             Default::default(),
@@ -152,7 +152,7 @@ fn a_direct_start_reads_past_the_application_owned_storage() {
     let fx = Fixture::new();
     fx.allow_execution();
     fx.app.state::<GraduationState>().set_loop_enabled(false);
-    let draft = fx.committed_draft("direct");
+    let task = fx.committed_task("direct");
     let tracked = fx
         .repo()
         .index()
@@ -161,10 +161,10 @@ fn a_direct_start_reads_past_the_application_owned_storage() {
         .map(|entry| String::from_utf8(entry.path).expect("a utf-8 path"))
         .find(|path| {
             path.starts_with(".synthesis/drafts/")
-                && path.contains(&draft)
+                && path.contains(&task)
                 && path.contains("/files/")
         })
-        .expect("the committed prompt of the draft");
+        .expect("the committed prompt of the task");
     let mut prompt = std::fs::read_to_string(fx.root().join(&tracked)).unwrap();
     prompt.push_str("An edit after the commit.\n");
     std::fs::write(fx.root().join(&tracked), prompt).unwrap();
@@ -177,12 +177,12 @@ fn a_direct_start_reads_past_the_application_owned_storage() {
 
     // GSU-FR-SZTZ: the start uses the same reading, so only the author's own
     // work refuses it, and a refused start asks for no commit (GSU-FR-RNOM).
-    let refused = fx.start_direct(&draft).unwrap_err();
+    let refused = fx.start_direct(&task).unwrap_err();
     assert_eq!(refused, format!("{ERR_DIRECT_WORKTREE_DIRTY}: a.txt"));
 
     // GSU-FR-RNOM / PST-FR-YWXF: an enqueued start asks for one commit.
     std::fs::remove_file(fx.root().join("a.txt")).unwrap();
-    fx.start_direct(&draft).expect("the draft storage does not refuse it");
+    fx.start_direct(&task).expect("the task storage does not refuse it");
 }
 
 /// GSU-FR-MZGD: a worktree that is a stream's working copy says which stream.
@@ -206,11 +206,11 @@ fn a_direct_start_pins_the_worktree_and_the_branch() {
     let fx = Fixture::new();
     fx.allow_execution();
     fx.app.state::<GraduationState>().set_loop_enabled(false);
-    let draft = fx.committed_draft("direct");
+    let task = fx.committed_task("direct");
     let before = fx.stream("other");
     let earlier = fx.enqueue(&before, "an earlier run");
 
-    let run = fx.start_direct(&draft).expect("a direct run");
+    let run = fx.start_direct(&task).expect("a direct run");
 
     let target = run.direct_target.as_ref().expect("a pinned target");
     assert_eq!(target.worktree_path, fx.root().to_string_lossy());
@@ -227,20 +227,20 @@ fn a_direct_start_pins_the_worktree_and_the_branch() {
 }
 
 /// GSU-FR-SZTZ, GSU-FR-PVFP: each refusal names its cause and leaves no run,
-/// no queue entry and no draft lock.
+/// no queue entry and no task lock.
 #[test]
 fn a_direct_start_refuses_a_worktree_it_cannot_start_from() {
     let fx = Fixture::new();
     fx.allow_execution();
     fx.app.state::<GraduationState>().set_loop_enabled(false);
-    let draft = fx.committed_draft("direct");
+    let task = fx.committed_task("direct");
     let root = fx.root().to_string_lossy().into_owned();
     let branch = fx.branch();
 
     // The active worktree is not the one the author confirmed.
     let moved = crate::graduation::start_direct_graduation(
         fx.app.clone(),
-        draft.clone(),
+        task.clone(),
         "/somewhere/else".into(),
         branch.clone(),
         Default::default(),
@@ -251,7 +251,7 @@ fn a_direct_start_refuses_a_worktree_it_cannot_start_from() {
     // The branch is not the one the author confirmed.
     let changed = crate::graduation::start_direct_graduation(
         fx.app.clone(),
-        draft.clone(),
+        task.clone(),
         root.clone(),
         "elsewhere".into(),
         Default::default(),
@@ -262,7 +262,7 @@ fn a_direct_start_refuses_a_worktree_it_cannot_start_from() {
     // Uncommitted work: the complete set is named.
     std::fs::write(fx.root().join("b.txt"), "b\n").unwrap();
     std::fs::write(fx.root().join("a.txt"), "a\n").unwrap();
-    let dirty = fx.start_direct(&draft).unwrap_err();
+    let dirty = fx.start_direct(&task).unwrap_err();
     assert_eq!(dirty, format!("{ERR_DIRECT_WORKTREE_DIRTY}: a.txt, b.txt"));
     std::fs::remove_file(fx.root().join("a.txt")).unwrap();
     std::fs::remove_file(fx.root().join("b.txt")).unwrap();
@@ -273,7 +273,7 @@ fn a_direct_start_refuses_a_worktree_it_cannot_start_from() {
     repo.set_head_detached(head).unwrap();
     let detached = crate::graduation::start_direct_graduation(
         fx.app.clone(),
-        draft.clone(),
+        task.clone(),
         root,
         branch,
         Default::default(),
@@ -283,8 +283,8 @@ fn a_direct_start_refuses_a_worktree_it_cannot_start_from() {
 
     assert!(fx.runs().is_empty(), "no refusal left a run");
     assert!(
-        crate::graduation::require_unlocked_draft(&fx.app, &draft).is_ok(),
-        "no refusal locked the draft"
+        crate::graduation::require_unlocked_task(&fx.app, &task).is_ok(),
+        "no refusal locked the task"
     );
 }
 
@@ -293,8 +293,8 @@ fn a_direct_start_refuses_a_worktree_it_cannot_start_from() {
 #[test]
 fn a_direct_start_takes_the_image_preflight() {
     let fx = Fixture::new();
-    let draft = fx.committed_draft("direct");
-    let refused = fx.start_direct(&draft).unwrap_err();
+    let task = fx.committed_task("direct");
+    let refused = fx.start_direct(&task).unwrap_err();
     assert!(refused.starts_with("vendor_"), "{refused}");
     assert!(fx.runs().is_empty());
 }
@@ -305,8 +305,8 @@ fn a_direct_start_takes_the_image_preflight() {
 #[test]
 fn edits_made_after_confirmation_are_part_of_the_result_commit() {
     let fx = Fixture::new();
-    let draft = fx.committed_draft("direct");
-    let run = fx.direct("Add the empty state.", &draft);
+    let task = fx.committed_task("direct");
+    let run = fx.direct("Add the empty state.", &task);
     std::fs::write(fx.root().join("mine.md"), "written after confirmation\n").unwrap();
     let root = fx.root();
     let during = root.clone();
@@ -642,7 +642,7 @@ fn leaving_a_gone_worktree_is_not_refused_by_a_direct_run() {
     // What a re-root tears down, which no other test of this file reaches.
     fx.app.manage(crate::watcher::ProjectWatcher::default());
     fx.app.manage(crate::artifacts::ContentTracker::default());
-    fx.app.manage(crate::draft_watcher::DraftsWatcher::default());
+    fx.app.manage(crate::task_watcher::TasksWatcher::default());
     fx.app.manage(crate::scanning::CandidateStore::default());
     fx.app.manage(crate::scanning::AttributionBaseline::default());
     fx.app.manage(crate::search::SearchRegistry::default());

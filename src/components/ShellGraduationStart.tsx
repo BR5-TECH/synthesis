@@ -1,10 +1,10 @@
 /**
  * GSD-FR-QMTF: the graduation start dialog as the shell mounts it, for the two
- * openers that are not a draft's own tab — the Graduate entry of a
- * GitHub-shadow row in the Drafts panel (DRP-FR-YYZU) and the Ready tasks
+ * openers that are not a task's own tab — the Graduate entry of a
+ * GitHub-shadow row in the Tasks panel (DRP-FR-YYZU) and the Ready issues
  * section of the Git panel (GIT-FR-NQTZ, GIT-FR-OLNA).
  *
- * The dialog itself is unchanged for a GitHub-shadow draft (GSD-FR-LXAF). This
+ * The dialog itself is unchanged for a GitHub-shadow task (GSD-FR-LXAF). This
  * wrapper only reports the moment it has opened, because a claim is
  * acknowledged then and not before (GPP-FR-BSLI).
  */

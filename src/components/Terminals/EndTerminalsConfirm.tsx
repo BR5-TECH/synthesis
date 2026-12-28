@@ -3,7 +3,7 @@
  * TRM-FR-JJEY). It states how many running terminals end, and that they
  * cannot be restored. Cancel changes nothing.
  */
-import { Modal } from "../DraftsPanelParts";
+import { Modal } from "../TasksPanelParts";
 
 export function EndTerminalsConfirm({
   running,

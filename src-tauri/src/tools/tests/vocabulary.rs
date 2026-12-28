@@ -8,11 +8,11 @@ use super::*;
 #[test]
 fn the_tools_carry_the_names_of_the_vocabulary() {
     let names = [
-        (draft_search::NAME, "search_changes"),
-        (draft_read::NAME, "read_change"),
-        (crate::tools::propose_draft_changes::NAME, "propose_change_edits"),
-        (crate::tools::decide_draft_changes::NAME, "decide_change_edits"),
-        (crate::tools::propose_new_draft::NAME, "propose_new_change"),
+        (task_search::NAME, "search_tasks"),
+        (task_read::NAME, "read_task"),
+        (crate::tools::propose_task_changes::NAME, "propose_task_edits"),
+        (crate::tools::decide_task_changes::NAME, "decide_task_edits"),
+        (crate::tools::propose_new_task::NAME, "propose_new_task"),
         (read_graduation_file::NAME, "read_implementation_file"),
         (crate::tools::propose_change_edits::NAME, "propose_openspec_change_edits"),
         (crate::tools::decide_change_edits::NAME, "decide_openspec_change_edits"),
@@ -24,8 +24,8 @@ fn the_tools_carry_the_names_of_the_vocabulary() {
     }
 }
 
-// PVC-FR-RWDM: no tool definition of this group names a draft or a
-// graduation, and a tool that acts on a change of a draft has no `openspec`.
+// PVC-FR-RWDM: no tool definition of this group names a task or a
+// graduation, and a tool that acts on a change of a task has no `openspec`.
 #[test]
 fn no_definition_carries_an_internal_word() {
     for definition in definitions() {
@@ -34,40 +34,40 @@ fn no_definition_carries_an_internal_word() {
         assert!(!name.contains("graduation"), "{name}");
     }
     for name in [
-        draft_search::NAME,
-        draft_read::NAME,
-        crate::tools::propose_draft_changes::NAME,
-        crate::tools::decide_draft_changes::NAME,
-        crate::tools::propose_new_draft::NAME,
+        task_search::NAME,
+        task_read::NAME,
+        crate::tools::propose_task_changes::NAME,
+        crate::tools::decide_task_changes::NAME,
+        crate::tools::propose_new_task::NAME,
     ] {
         assert!(name.contains("change") && !name.contains("openspec"), "{name}");
     }
 }
 
-// PVC-FR-SQAF: `read_change` and `measure_document` take `change_id`, and
-// still accept `draft_id` and the camelCase spellings.
+// PVC-FR-SQAF: `read_task` and `measure_document` take `change_id`, and
+// still accept `task_id` and the camelCase spellings.
 #[test]
 fn the_change_id_has_its_aliases() {
     for key in ["change_id", "draft_id", "changeId", "draftId"] {
-        let read: draft_read::ReadDraftArgs =
+        let read: task_read::ReadTaskArgs =
             serde_json::from_value(serde_json::json!({ key: "d-1" })).expect(key);
-        assert_eq!(read.draft_id, "d-1", "{key}");
+        assert_eq!(read.task_id, "d-1", "{key}");
         let measure: measure_document::MeasureDocumentArgs =
             serde_json::from_value(serde_json::json!({ key: "d-1" })).expect(key);
-        assert_eq!(measure.draft_id.as_deref(), Some("d-1"), "{key}");
+        assert_eq!(measure.task_id.as_deref(), Some("d-1"), "{key}");
     }
 }
 
 // PVC-FR-SQAF: the schema that a model receives names `change_id` alone.
 #[test]
 fn the_schemas_name_change_id_alone() {
-    for schema in [draft_read::parameters(), measure_document::parameters()] {
+    for schema in [task_read::parameters(), measure_document::parameters()] {
         let properties = schema["properties"].as_object().expect("an object");
         assert!(properties.contains_key("change_id"), "{schema}");
         for alias in ["draft_id", "draftId", "changeId"] {
             assert!(!properties.contains_key(alias), "{alias} in {schema}");
         }
-        assert!(!schema.to_string().contains("draft_id"), "{schema}");
+        assert!(!schema.to_string().contains("task_id"), "{schema}");
     }
 }
 
@@ -224,17 +224,17 @@ fn the_literal_scan_reads_strings_and_skips_comments() {
 }
 
 // PVC-FR-SQAF, TLC-FR-14: a call that gives both `change_id` and its alias
-// `draft_id` names one argument twice. It does not decode, so the dispatcher
+// `task_id` names one argument twice. It does not decode, so the dispatcher
 // refuses it with the retryable "arguments undecodable" refusal before the tool
 // runs. Neither value wins, whatever the order of the keys.
 #[test]
-fn a_call_with_change_id_and_draft_id_does_not_decode() {
+fn a_call_with_change_id_and_task_id_does_not_decode() {
     for both in [
-        serde_json::json!({ "change_id": "d-1", "draft_id": "d-2" }),
-        serde_json::json!({ "draft_id": "d-2", "change_id": "d-1" }),
-        serde_json::json!({ "changeId": "d-1", "draft_id": "d-2" }),
+        serde_json::json!({ "change_id": "d-1", "task_id": "d-2" }),
+        serde_json::json!({ "task_id": "d-2", "change_id": "d-1" }),
+        serde_json::json!({ "changeId": "d-1", "task_id": "d-2" }),
     ] {
-        let read = serde_json::from_value::<draft_read::ReadDraftArgs>(both.clone());
+        let read = serde_json::from_value::<task_read::ReadTaskArgs>(both.clone());
         assert!(read.unwrap_err().to_string().contains("duplicate field"), "{both}");
         let measure = serde_json::from_value::<measure_document::MeasureDocumentArgs>(both.clone());
         assert!(measure.unwrap_err().to_string().contains("duplicate field"), "{both}");

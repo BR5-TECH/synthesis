@@ -12,7 +12,7 @@ use crate::flow_delivery::{ItemDeliveryState, ItemState};
 use crate::flow_validation::model::{FlowDocument, Item, Kind};
 
 use super::specs::SpecLink;
-use super::{ChangeRequestRef, FactoryFacts, HldIndex};
+use super::{FactoryFacts, HldIndex, TaskText};
 use crate::factory::FactoryError;
 use crate::project_settings::factory_settings::{ShelfEntry, ShelfTarget};
 
@@ -59,9 +59,9 @@ pub struct TraceItem {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TraceChangeRequest {
+pub struct TraceTask {
     pub item_id: String,
-    pub change_request: ChangeRequestRef,
+    pub task_text: TaskText,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -85,7 +85,7 @@ pub struct TraceCommit {
 pub struct HldTrace {
     pub feature: TraceFeature,
     pub items: Vec<TraceItem>,
-    pub change_requests: Vec<TraceChangeRequest>,
+    pub tasks: Vec<TraceTask>,
     pub runs: Vec<TraceRun>,
     pub commits: Vec<TraceCommit>,
 }
@@ -154,7 +154,7 @@ pub fn trace(
             text_hash: feature.text_hash.clone(),
         },
         items: Vec::new(),
-        change_requests: Vec::new(),
+        tasks: Vec::new(),
         runs: Vec::new(),
         commits: Vec::new(),
     };
@@ -173,9 +173,8 @@ pub fn trace(
         if item.kind.is_container() {
             continue;
         }
-        if let Some(change_request) = facts.change_request(state) {
-            out.change_requests
-                .push(TraceChangeRequest { item_id: item.id.clone(), change_request });
+        if let Some(task_text) = facts.task_text(state) {
+            out.tasks.push(TraceTask { item_id: item.id.clone(), task_text });
         }
         out.runs.extend(facts.runs(state).into_iter().map(|r| TraceRun {
             item_id: item.id.clone(),

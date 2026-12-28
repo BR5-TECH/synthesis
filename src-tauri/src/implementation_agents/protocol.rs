@@ -446,7 +446,7 @@ impl ResultContract {
 
 /// EAC-FR-44: the `review_verdict` document.
 ///
-/// Draft-07, like the envelope schema it is placed inside (CCP-FR-28). It admits
+/// Task-07, like the envelope schema it is placed inside (CCP-FR-28). It admits
 /// exactly three answers and no other: a `ready` verdict carrying no new finding,
 /// a `revise` verdict, and an `escalate_to_user` request in
 /// place of a verdict.

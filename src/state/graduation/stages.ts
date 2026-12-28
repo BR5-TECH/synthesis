@@ -66,7 +66,7 @@ export const GRADUATION_STAGES: ProgressStage[] = [
 /**
  * GRU-FR-YSTV: a merge run's four stages. The ids and the order are the
  * ordinary ones; only the labels and descriptions are a merge's. Held as data
- * beside the draft run's, so no rule branches on a stage id to choose one
+ * beside the task run's, so no rule branches on a stage id to choose one
  * (GRU-FR-ZBMU).
  */
 export const MERGE_STAGES: ProgressStage[] = [
@@ -192,7 +192,7 @@ export function conditionSentence(
     case "working":
       // GRU-FR-AQKZ: a PR summary run has one turn and shows no pass.
       if (isPrSummaryRun(run)) return "Summarizing";
-      // GRU-FR-YSTV: a merge run reconciles where a draft run works.
+      // GRU-FR-YSTV: a merge run reconciles where a task run works.
       // GOB-FR-CAXV: an OpenSpec change run says the word of its phase.
       return withPermissionWait(
         run,

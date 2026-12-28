@@ -95,7 +95,7 @@ pub fn find_thread(
 mod tests {
     use super::*;
 
-    // MPR-FR-RVRN: a Map thread records no owner; a passage thread of a draft
+    // MPR-FR-RVRN: a Map thread records no owner; a passage thread of a task
     // records its target and the file of its fragment; a whole note discussion
     // records no file; no owner names the Map target; the owner is written in
     // camelCase.
@@ -104,14 +104,14 @@ mod tests {
         let map = ProposalDiscussion::of_origin(&ConversationOrigin::stub_map("m1"));
         assert_eq!(map, ProposalDiscussion::map_thread("m1"));
         let passage =
-            ProposalDiscussion::of_origin(&ConversationOrigin::stub_draft("d1", "dr", true));
-        let owner = passage.owner.clone().expect("a draft owner");
-        assert_eq!(owner.target, DiscussionTarget::Draft { draft_id: "dr".into() });
+            ProposalDiscussion::of_origin(&ConversationOrigin::stub_task("d1", "dr", true));
+        let owner = passage.owner.clone().expect("a task owner");
+        assert_eq!(owner.target, DiscussionTarget::Task { task_id: "dr".into() });
         assert_eq!(owner.fragment_file.as_deref(), Some("a.md"));
         let whole = ProposalDiscussion::of_origin(&ConversationOrigin::stub_note("n1", "note"));
         assert_eq!(whole.owner.unwrap().fragment_file, None);
         assert_eq!(target_of(None), DiscussionTarget::Map);
         let text = serde_json::to_string(&owner).unwrap();
-        assert_eq!(text, r#"{"target":{"kind":"draft","draftId":"dr"},"fragmentFile":"a.md"}"#);
+        assert_eq!(text, r#"{"target":{"kind":"draft","taskId":"dr"},"fragmentFile":"a.md"}"#);
     }
 }

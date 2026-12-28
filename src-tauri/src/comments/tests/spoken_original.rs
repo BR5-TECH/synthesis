@@ -2,23 +2,23 @@
 
 use super::*;
 
-fn draft_thread() -> (tempfile::TempDir, String, Discussion) {
+fn task_thread() -> (tempfile::TempDir, String, Discussion) {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Voice");
-    let thread = open_discussion(&root, &draft_id, "first", "2026-11-04T10:00:00Z");
-    (dir, draft_id, thread)
+    let task_id = make_task(&root, "Voice");
+    let thread = open_discussion(&root, &task_id, "first", "2026-11-04T10:00:00Z");
+    (dir, task_id, thread)
 }
 
 // CMS-FR-UYVK: a comment keeps its transcript, the event carries it, and the
 // body is the translation alone.
 #[test]
 fn a_comment_keeps_its_spoken_original() {
-    let (dir, draft_id, thread) = draft_thread();
+    let (dir, task_id, thread) = task_thread();
     let root = crate::fs::RootFs::for_root(dir.path());
     let (folded, _) = add_comment_reporting_id(
         &root,
-        ThreadRef::discussion(&draft_id),
+        ThreadRef::discussion(&task_id),
         &thread.id,
         "Look at the second part.".into(),
         Vec::new(),
@@ -30,7 +30,7 @@ fn a_comment_keeps_its_spoken_original() {
     let last = folded.comments.last().unwrap();
     assert_eq!(last.body, "Look at the second part.");
     assert_eq!(last.spoken_original.as_deref(), Some("Посмотри вторую часть."));
-    let lines = discussion_log_lines(&root, &draft_id);
+    let lines = discussion_log_lines(&root, &task_id);
     assert!(lines.last().unwrap().contains("\"spokenOriginal\""), "{}", lines.last().unwrap());
     // The opening comment had none, and its line holds no such key.
     assert!(folded.comments[0].spoken_original.is_none());
@@ -41,11 +41,11 @@ fn a_comment_keeps_its_spoken_original() {
 // the field folds to none.
 #[test]
 fn an_empty_transcript_is_not_written() {
-    let (dir, draft_id, thread) = draft_thread();
+    let (dir, task_id, thread) = task_thread();
     let root = crate::fs::RootFs::for_root(dir.path());
     add_comment_reporting_id(
         &root,
-        ThreadRef::discussion(&draft_id),
+        ThreadRef::discussion(&task_id),
         &thread.id,
         "typed".into(),
         Vec::new(),
@@ -54,7 +54,7 @@ fn an_empty_transcript_is_not_written() {
         Stamp { by: &human("raver119"), at: "2026-11-04T10:01:00Z" },
     )
     .unwrap();
-    let lines = discussion_log_lines(&root, &draft_id);
+    let lines = discussion_log_lines(&root, &task_id);
     assert!(!lines.last().unwrap().contains("spokenOriginal"));
     let event: Event = serde_json::from_str(lines.last().unwrap()).unwrap();
     match event.body {
@@ -68,11 +68,11 @@ fn an_empty_transcript_is_not_written() {
 fn an_opening_comment_can_carry_a_spoken_original() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Voice");
+    let task_id = make_task(&root, "Voice");
     let thread = open_discussion_spoken_in(
         &root,
         &root,
-        &DiscussionTarget::Draft { draft_id: draft_id.clone() },
+        &DiscussionTarget::Task { task_id: task_id.clone() },
         None,
         Opening {
             body: "Hello.".into(),

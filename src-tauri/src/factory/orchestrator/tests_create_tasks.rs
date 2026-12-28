@@ -1,19 +1,19 @@
-//! The tests of the unpublished change requests of a feature and of the action
+//! The tests of the unpublished tasks of a feature and of the action
 //! that makes their tasks (`FOR-factory-orchestrator.md` FOR-FR-KZHC to
 //! FOR-FR-YVYL), with the fake tracker of `GDP-github-delivery-plan.md` and the
 //! fake seam.
 
-use super::model::{ApprovalState, ChangeRequestOrder, FeatureTasksAnswer, UnpublishedView};
+use super::model::{ApprovalState, FeatureTasksAnswer, TaskOrder, UnpublishedView};
 use super::ops_control::get_state_impl;
 use super::ops_create_tasks::{create_feature_tasks_impl, CreateTasks};
-use super::ops_items::link_change_request_impl;
-use super::ops_publish::{record_unpublished_change_request, set_change_request_order};
-use super::store::{home, load, UnpublishedChangeRequest};
+use super::ops_items::link_task_text_impl;
+use super::ops_publish::{record_unpublished_task, set_task_order};
+use super::store::{home, load, UnpublishedTask};
 use super::tests_fake::{flow_harness, FakeEffects, FLOW};
 use crate::delivery::github::load_plan_impl;
 use crate::delivery::github::tests::fake::{listen, Harness};
 use crate::delivery::settings::{DeliverySettings, DeliverySourceChoice};
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::orchestrator::events::FACTORY_CHANGED;
 use crate::factory::FactoryError;
 use crate::logging::BUFFER;
@@ -33,27 +33,27 @@ pub(in crate::factory::orchestrator) fn github() -> Harness {
     h
 }
 
-/// A draft with the name `name` and the prompt `prompt`. Answers its id.
-pub(in crate::factory::orchestrator) fn draft(h: &Harness, name: &str, prompt: &str) -> String {
+/// A task with the name `name` and the prompt `prompt`. Answers its id.
+pub(in crate::factory::orchestrator) fn task(h: &Harness, name: &str, prompt: &str) -> String {
     let root = h.root();
-    let created = crate::drafts::create_draft_impl(&root, Some(name), None).unwrap();
-    crate::drafts::save_draft_file_impl(&root, &created.draft.id, &created.file, prompt).unwrap();
-    created.draft.id
+    let created = crate::tasks::create_task_impl(&root, Some(name), None).unwrap();
+    crate::tasks::save_task_file_impl(&root, &created.task.id, &created.file, prompt).unwrap();
+    created.task.id
 }
 
-fn pair(feature_id: &str, draft_id: &str) -> UnpublishedChangeRequest {
-    UnpublishedChangeRequest::new(feature_id, draft_id)
+fn pair(feature_id: &str, task_id: &str) -> UnpublishedTask {
+    UnpublishedTask::new(feature_id, task_id)
 }
 
-fn view(feature_id: &str, draft_id: &str) -> UnpublishedView {
-    UnpublishedView::of(&pair(feature_id, draft_id))
+fn view(feature_id: &str, task_id: &str) -> UnpublishedView {
+    UnpublishedView::of(&pair(feature_id, task_id))
 }
 
 fn unpublished(h: &Harness, fx: &FakeEffects) -> Vec<UnpublishedView> {
     get_state_impl(&h.handle(), &BUFFER, fx).unwrap().unpublished
 }
 
-/// A draft that is an unpublished change request of the feature.
+/// A task that is an unpublished task of the feature.
 pub(in crate::factory::orchestrator) fn change(
     h: &Harness,
     fx: &FakeEffects,
@@ -61,17 +61,14 @@ pub(in crate::factory::orchestrator) fn change(
     name: &str,
     prompt: &str,
 ) -> String {
-    let id = draft(h, name, prompt);
-    record_unpublished_change_request(&h.handle(), &BUFFER, fx, feature, &id).unwrap();
+    let id = task(h, name, prompt);
+    record_unpublished_task(&h.handle(), &BUFFER, fx, feature, &id).unwrap();
     id
 }
 
 /// The order as the frontend sends it.
-pub(in crate::factory::orchestrator) fn waits(
-    draft_id: &str,
-    after: &[&str],
-) -> ChangeRequestOrder {
-    serde_json::from_value(serde_json::json!({ "draftId": draft_id, "after": after })).unwrap()
+pub(in crate::factory::orchestrator) fn waits(task_id: &str, after: &[&str]) -> TaskOrder {
+    serde_json::from_value(serde_json::json!({ "draftId": task_id, "after": after })).unwrap()
 }
 
 /// The action with the revision of the plan now.
@@ -79,7 +76,7 @@ fn create(
     h: &Harness,
     fx: &FakeEffects,
     feature_id: &str,
-    order: &[ChangeRequestOrder],
+    order: &[TaskOrder],
     approve: bool,
 ) -> Result<FeatureTasksAnswer, FactoryError> {
     let app = h.handle();
@@ -106,14 +103,14 @@ fn number(item_id: Option<&String>) -> u64 {
 // returns it. A new record emits "factory changed", and the same one again
 // emits nothing.
 #[test]
-fn a_draft_is_recorded_once_for_its_feature() {
+fn a_task_is_recorded_once_for_its_feature() {
     let h = github();
     let fx = FakeEffects::default();
     let app = h.handle();
-    let id = draft(&h, "Coverage", "What the system must do.");
+    let id = task(&h, "Coverage", "What the system must do.");
     let seen = listen(&app, FACTORY_CHANGED);
     for _ in 0..2 {
-        record_unpublished_change_request(&app, &BUFFER, &fx, "issue-2", &id).unwrap();
+        record_unpublished_task(&app, &BUFFER, &fx, "issue-2", &id).unwrap();
         assert_eq!(seen.lock().unwrap().len(), 1);
     }
     assert_eq!(load(&home(&app).unwrap()).unwrap().unpublished, vec![pair("issue-2", &id)]);
@@ -121,35 +118,31 @@ fn a_draft_is_recorded_once_for_its_feature() {
     assert!(h.fake.writes().is_empty(), "{:?}", h.fake.writes());
 }
 
-// FOR-FR-OBVS, FOR-FR-MDXF: the state leaves out a record whose draft is not
-// active, whose draft does not exist, or whose draft a plan item links. The pass
+// FOR-FR-OBVS, FOR-FR-MDXF: the state leaves out a record whose task is not
+// active, whose task does not exist, or whose task a plan item links. The pass
 // after an archive tells the surfaces, though no status changed.
 #[test]
-fn the_state_leaves_out_a_draft_that_is_gone_archived_or_linked() {
+fn the_state_leaves_out_a_task_that_is_gone_archived_or_linked() {
     let h = github();
     let fx = FakeEffects::default();
     let app = h.handle();
-    let kept = draft(&h, "Kept", "Kept.");
-    let archived = draft(&h, "Archived", "Archived.");
-    let linked = draft(&h, "Linked", "Linked.");
+    let kept = task(&h, "Kept", "Kept.");
+    let archived = task(&h, "Archived", "Archived.");
+    let linked = task(&h, "Linked", "Linked.");
     for id in [&kept, &archived, &linked, &"d-missing".to_string()] {
-        record_unpublished_change_request(&app, &BUFFER, &fx, "issue-2", id).unwrap();
+        record_unpublished_task(&app, &BUFFER, &fx, "issue-2", id).unwrap();
     }
     let pass = || super::recompute::recompute_impl(&app, &BUFFER, &fx);
     pass();
     let seen = listen(&app, FACTORY_CHANGED);
     pass();
     assert_eq!(seen.lock().unwrap().len(), 0);
-    crate::drafts::set_draft_status_impl(
-        &h.root(),
-        &archived,
-        crate::drafts::DraftStatus::Archived,
-    )
-    .unwrap();
+    crate::tasks::set_task_status_impl(&h.root(), &archived, crate::tasks::TaskStatus::Archived)
+        .unwrap();
     pass();
     assert_eq!(seen.lock().unwrap().len(), 1);
-    let cr = ChangeRequestRef::Draft { draft_id: linked.clone() };
-    link_change_request_impl(&app, &BUFFER, &fx, "issue-3", cr).unwrap();
+    let cr = TaskText::Task { task_id: linked.clone() };
+    link_task_text_impl(&app, &BUFFER, &fx, "issue-3", cr).unwrap();
     assert_eq!(unpublished(&h, &fx), vec![view("issue-2", &kept)]);
 }
 
@@ -161,12 +154,12 @@ fn a_create_refuses_before_it_writes() {
     let app = h.handle();
     let a = change(&h, &fx, "issue-2", "A", "Text.");
     let b = change(&h, &fx, "issue-2", "B", "Text.");
-    let other = draft(&h, "Other", "Text.");
+    let other = task(&h, "Other", "Text.");
     let cycle = [waits(&a, &[&b]), waits(&b, &[&a])];
-    let rows: [(&str, &str, &[ChangeRequestOrder]); 4] = [
+    let rows: [(&str, &str, &[TaskOrder]); 4] = [
         ("unknown_item", "issue-99", &[]),
         ("not_a_feature", "issue-3", &[]),
-        ("unknown_draft", "issue-2", &[waits(&other, &[])]),
+        ("unknown_task", "issue-2", &[waits(&other, &[])]),
         ("order_cycle", "issue-2", &cycle),
     ];
     for (code, feature, order) in rows {
@@ -190,7 +183,7 @@ fn a_create_refuses_before_it_writes() {
 
 // FOR-FR-NVRM, FOR-FR-EWIO, FOR-FR-LLEM, FOR-FR-FDHE, FOR-FR-HJIP, FOR-FR-NYEM: one action
 // makes each task under the feature, with the prompt and the HLD line as its
-// body, links its draft, writes the order as an edge, and approves the feature
+// body, links its task, writes the order as an edge, and approves the feature
 // and the tasks. The records then go, and the surfaces read the state again.
 #[test]
 fn one_action_creates_orders_and_approves_the_tasks() {
@@ -202,7 +195,7 @@ fn one_action_creates_orders_and_approves_the_tasks() {
     // The stored order holds where the author sends none. An id that names
     // nothing has no effect.
     let after = vec![first.clone(), "d-gone".to_string()];
-    set_change_request_order(&app, &BUFFER, &fx, &second, after).unwrap();
+    set_task_order(&app, &BUFFER, &fx, &second, after).unwrap();
     assert_eq!(unpublished(&h, &fx)[0].after, std::slice::from_ref(&first));
     let seen = listen(&app, FACTORY_CHANGED);
     let shares = crate::synthesis_store::tests::ShareLog::install(&app);
@@ -210,8 +203,8 @@ fn one_action_creates_orders_and_approves_the_tasks() {
     assert!(answer.complete && answer.error.is_none() && answer.status_error.is_none());
     // SBY-FR-XOMT: a change that becomes a task is shared.
     assert_eq!(shares.take(), [first.as_str(), second.as_str()]);
-    let drafts: Vec<&str> = answer.tasks.iter().map(|t| t.draft_id.as_str()).collect();
-    assert_eq!(drafts, [first.as_str(), second.as_str()], "in the order of the work");
+    let tasks: Vec<&str> = answer.tasks.iter().map(|t| t.task_id.as_str()).collect();
+    assert_eq!(tasks, [first.as_str(), second.as_str()], "in the order of the work");
     let (one, two) =
         (number(answer.tasks[0].item_id.as_ref()), number(answer.tasks[1].item_id.as_ref()));
     {
@@ -225,10 +218,10 @@ fn one_action_creates_orders_and_approves_the_tasks() {
         assert_eq!(blockers, [one]);
     }
     let state = get_state_impl(&app, &BUFFER, &fx).unwrap();
-    for (plan_item, draft_id) in [(one, &first), (two, &second)] {
+    for (plan_item, task_id) in [(one, &first), (two, &second)] {
         let item = state.items.iter().find(|i| i.item_id == format!("issue-{plan_item}")).unwrap();
-        let wanted = ChangeRequestRef::Draft { draft_id: draft_id.clone() };
-        assert_eq!(item.change_request, Some(wanted));
+        let wanted = TaskText::Task { task_id: task_id.clone() };
+        assert_eq!(item.task_text, Some(wanted));
         assert_eq!(item.approval, ApprovalState::Approved);
     }
     assert_eq!(approval(&h, &fx, "issue-2"), ApprovalState::Approved);
@@ -287,12 +280,12 @@ fn a_create_that_stops_continues_and_makes_no_second_task() {
             assert!(unpublished(&h, &fx).is_empty());
             break;
         }
-        // The change request that the failure is about, or none for an edge.
+        // The task that the failure is about, or none for an edge.
         stops.push(wire["error"]["draftId"].as_str().map(|id| if id == a { "a" } else { "b" }));
         assert_eq!(approval(&h, &fx, "issue-2"), ApprovalState::Proposed, "after {writes} writes");
         let held = serde_json::to_value(unpublished(&h, &fx)).unwrap();
-        for (at, draft_id) in [&a, &b].into_iter().enumerate() {
-            assert_eq!(held[at]["draftId"], serde_json::json!(draft_id), "after {writes} writes");
+        for (at, task_id) in [&a, &b].into_iter().enumerate() {
+            assert_eq!(held[at]["draftId"], serde_json::json!(task_id), "after {writes} writes");
             assert_eq!(held[at]["itemId"], wire["tasks"][at]["itemId"], "after {writes} writes");
         }
         load_plan_impl(&h.handle(), true).unwrap();
@@ -319,16 +312,16 @@ fn a_lost_answer_makes_no_second_task() {
     h.fake.lock().create_lost = true;
     let answer = create(&h, &fx, "issue-2", &[], true).unwrap();
     assert_eq!(answer.error.unwrap().code, "github_outcome_unknown");
-    crate::drafts::rename_draft_impl(&h.root(), &id, "B").unwrap();
+    crate::tasks::rename_task_impl(&h.root(), &id, "B").unwrap();
     assert!(create(&h, &fx, "issue-2", &[], true).unwrap().complete);
     assert_eq!(h.fake.lock().issues.len(), before + 1);
 }
 
 // GDP-FR-LQWE: GitHub refused the first attempt and made nothing. A later task
-// with the same title has its own change request, so a retry does not take it.
+// with the same title has its own task, so a retry does not take it.
 #[test]
 fn a_retry_does_not_take_the_task_of_another_change() {
-    use crate::drafts::{set_draft_status_impl, DraftStatus};
+    use crate::tasks::{set_task_status_impl, TaskStatus};
     let h = github();
     let fx = FakeEffects::default();
     let first = change(&h, &fx, "issue-2", "A", "Text.");
@@ -338,12 +331,12 @@ fn a_retry_does_not_take_the_task_of_another_change() {
     }
     assert!(!create(&h, &fx, "issue-2", &[], true).unwrap().complete);
     h.fake.lock().writes_before_failure = None;
-    set_draft_status_impl(&h.root(), &first, DraftStatus::Archived).unwrap();
+    set_task_status_impl(&h.root(), &first, TaskStatus::Archived).unwrap();
     change(&h, &fx, "issue-2", "A", "Text.");
     let other = create(&h, &fx, "issue-2", &[], true).unwrap();
     assert!(other.complete);
-    set_draft_status_impl(&h.root(), &first, DraftStatus::Active).unwrap();
-    crate::drafts::rename_draft_impl(&h.root(), &first, "B").unwrap();
+    set_task_status_impl(&h.root(), &first, TaskStatus::Active).unwrap();
+    crate::tasks::rename_task_impl(&h.root(), &first, "B").unwrap();
     let again = create(&h, &fx, "issue-2", &[], true).unwrap();
     assert!(again.complete, "{:?}", again.error);
     assert_ne!(again.tasks[0].item_id, other.tasks[0].item_id);
@@ -369,7 +362,7 @@ fn a_flow_plan_takes_the_tasks_and_the_edges() {
     let item = |id: &str| doc.items.iter().find(|i| i.id == id).unwrap();
     assert_eq!(item(&ids[0]).description.as_deref(), Some("First paragraph."));
     assert_eq!(item(&ids[0]).parent_id.as_deref(), Some("f1"));
-    assert_eq!(item(&ids[0]).draft_id.as_deref(), Some(a.as_str()));
+    assert_eq!(item(&ids[0]).task_id.as_deref(), Some(a.as_str()));
     assert_eq!(item(&ids[0]).hld.as_deref(), Some(&["A-1".to_string()][..]));
     let into: Vec<&str> =
         doc.edges.iter().filter(|e| e.to == ids[1]).map(|e| e.from.as_str()).collect();
@@ -380,7 +373,7 @@ fn a_flow_plan_takes_the_tasks_and_the_edges() {
     assert!(unpublished(&h, &fx).is_empty());
 }
 
-// FOR-FR-VGKX, FOR-FR-NVRM, FOR-FR-LLEM, FOR-FR-HJIP: a change request can wait
+// FOR-FR-VGKX, FOR-FR-NVRM, FOR-FR-LLEM, FOR-FR-HJIP: a task can wait
 // for one of another feature. With no task there, the action is refused and the
 // order stays. With a task, the edge comes from that task.
 #[test]
@@ -389,12 +382,12 @@ fn an_order_between_two_features_becomes_an_edge() {
     let fx = FakeEffects::default();
     let first = change(&h, &fx, "f1", "First", "Text.");
     let later = change(&h, &fx, "f2", "Later", "Text.");
-    set_change_request_order(&h.handle(), &BUFFER, &fx, &later, vec![first.clone()]).unwrap();
+    set_task_order(&h.handle(), &BUFFER, &fx, &later, vec![first.clone()]).unwrap();
 
     let refused = create(&h, &fx, "f2", &[], true).unwrap_err();
     assert_eq!((refused.code.as_str(), refused.key), ("waits_for_left_out", Some(later.clone())));
     let all = unpublished(&h, &fx);
-    assert_eq!(all.iter().find(|u| u.draft_id == later).unwrap().after, [first]);
+    assert_eq!(all.iter().find(|u| u.task_id == later).unwrap().after, [first]);
 
     let plan_item = create(&h, &fx, "f1", &[], true).unwrap().tasks[0].item_id.clone().unwrap();
     // The surfaces send back the order that they read.

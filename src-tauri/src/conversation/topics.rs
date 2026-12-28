@@ -262,11 +262,9 @@ pub fn discussion_of(roots: Roots<'_>, topic: &Topic) -> Option<Discussion> {
 pub fn place_of(synthesis: &RootFs, target: &DiscussionTarget) -> Option<String> {
     Some(match target {
         DiscussionTarget::Artifact { artifact_id } => artifact_id.clone(),
-        DiscussionTarget::Draft { draft_id } => {
-            crate::drafts::read_draft_record(synthesis, draft_id)
-                .map(|record| record.name)
-                .unwrap_or_else(|_| "a change".to_string())
-        }
+        DiscussionTarget::Task { task_id } => crate::tasks::read_task_record(synthesis, task_id)
+            .map(|record| record.name)
+            .unwrap_or_else(|_| "a change".to_string()),
         DiscussionTarget::Change { change, .. } => change.clone(),
         DiscussionTarget::Note { .. } => "a note".to_string(),
         DiscussionTarget::Document { .. } => "a reference document".to_string(),
@@ -294,8 +292,8 @@ fn target_stands(roots: Roots<'_>, target: &DiscussionTarget) -> bool {
             .worktree
             .file_info(artifact_id)
             .is_ok_and(|info| info.kind == crate::fs::EntryKind::File),
-        DiscussionTarget::Draft { draft_id } => {
-            crate::drafts::read_draft_record(roots.synthesis, draft_id).is_ok()
+        DiscussionTarget::Task { task_id } => {
+            crate::tasks::read_task_record(roots.synthesis, task_id).is_ok()
         }
         DiscussionTarget::Note { note_id } => crate::notes::note_exists(roots.synthesis, note_id),
         DiscussionTarget::Change { stream_id, change } => {

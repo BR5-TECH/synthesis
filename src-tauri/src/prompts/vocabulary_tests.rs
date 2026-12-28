@@ -75,8 +75,8 @@ const PROMPTS: &[(&str, &str)] = &[
 
 /// The material forms that hold an internal name (PVC-FR-ODXM). A builder
 /// writes the name of a change in the `draft` attribute of an `<artifact>`
-/// section. No builder emits a `<draft>` tag, so the check does not skip one.
-const TAGS: &[&str] = &["<artifact draft="];
+/// section. No builder emits a `<task>` tag, so the check does not skip one.
+const TAGS: &[&str] = &["<artifact task="];
 
 /// `text` without its fence lines. The text of a fenced block is an example
 /// that a model copies, so it is prose. Only the fence markers go.
@@ -155,7 +155,7 @@ fn no_prompt_and_no_skill_uses_an_internal_name_of_the_vocabulary() {
         "a2ui/references/cards.md",
         "hld-design/references/feature-format.md",
         "feature-decomposition/references/feature-body.md",
-        "change-requests/references/lifecycle.md",
+        "task-planning/references/lifecycle.md",
         "gap-analysis/references/classification.md",
     ] {
         assert!(
@@ -175,7 +175,7 @@ fn no_prompt_and_no_skill_uses_an_internal_name_of_the_vocabulary() {
             Some((_, rest)) => rest,
             None => raw,
         };
-        let text = instruction_text(raw).replace("\nsurface: draft\n", "\n");
+        let text = instruction_text(raw).replace("\nsurface: task\n", "\n");
         // An odd count of inline backticks makes the check read code as prose
         // and prose as code, from the unpaired backtick to the end of the file.
         let ticks = unfenced(&text).matches('`').count();
@@ -219,19 +219,19 @@ fn the_checked_prompts_are_every_prompt_file() {
 // draft pull request.
 #[test]
 fn the_vocabulary_check_reads_prose_and_skips_identifiers() {
-    assert_eq!(internal_words("Graduate the Draft."), vec!["graduate", "draft"]);
+    assert_eq!(internal_words("Graduate the Task."), vec!["graduate", "draft"]);
     assert_eq!(internal_words("Drafting goes on."), vec!["drafting"]);
     for clean in [
-        "Read `read_draft` and `draft_id`.",
-        "The `<draft>` tag is an identifier.",
-        "The <artifact draft=\"Login\"> section holds a change.",
-        "The field input.draft_name stays.",
+        "Read `read_task` and `task_id`.",
+        "The `<task>` tag is an identifier.",
+        "The <artifact task=\"Login\"> section holds a change.",
+        "The field input.task_name stays.",
         "Open a draft pull request.",
     ] {
         assert!(internal_words(clean).is_empty(), "{clean}");
     }
-    // No builder emits a `<draft>` tag, so in prose it is an internal word.
-    assert_eq!(internal_words("The <draft> tag holds a change."), vec!["draft"]);
+    // No builder emits a `<task>` tag, so in prose it is an internal word.
+    assert_eq!(internal_words("The <task> tag holds a change."), vec!["draft"]);
     let commented = instruction_text("<!-- graduation notes -->\nA change.\n");
     assert!(internal_words(&commented).is_empty(), "{commented}");
 }
@@ -241,13 +241,14 @@ fn the_vocabulary_check_reads_prose_and_skips_identifiers() {
 // is read, and an identifier in backticks inside it stays an identifier.
 #[test]
 fn the_vocabulary_check_reads_the_prose_of_a_fenced_block() {
-    let text = "Answer like this:\n\n```json\n{ \"title\": \"Graduate the draft\" }\n```\n\nThen drafts.\n";
+    let text =
+        "Answer like this:\n\n```json\n{ \"title\": \"Graduate the task\" }\n```\n\nThen tasks.\n";
     assert_eq!(internal_words(text), vec!["graduate", "draft", "drafts"]);
-    let fenced_code = "```\nCall `read_draft`.\n```\nA change.\n";
+    let fenced_code = "```\nCall `read_task`.\n```\nA change.\n";
     assert!(internal_words(fenced_code).is_empty(), "{fenced_code}");
 }
 
-// CVL-FR-WQPN, CVL-FR-MZTK: the draft discussion prompt calls its material a
+// CVL-FR-WQPN, CVL-FR-MZTK: the task discussion prompt calls its material a
 // change and each proposed hunk an edit, and says that in OpenSpec mode the
 // implementation of a change first writes an OpenSpec change.
 #[test]
@@ -259,11 +260,11 @@ fn the_change_discussion_prompt_names_a_change_its_edits_and_the_openspec_step()
         "## What is worth an edit",
         "offer all the edits of your plan one time",
     ] {
-        assert!(text.contains(needle), "surface-draft lacks {needle:?}");
+        assert!(text.contains(needle), "surface-task lacks {needle:?}");
     }
 }
 
-// CVL-FR-TSDQ: the draft discussion prompt asks for the target state of the
+// CVL-FR-TSDQ: the task discussion prompt asks for the target state of the
 // change and leaves the method of the work to the implementation agent. The
 // checks read whole sentences, so a stray word in another rule cannot satisfy
 // them.
@@ -316,7 +317,7 @@ fn the_change_discussion_prompt_asks_for_the_target_state_and_not_the_method() {
             "that the change is not an implementation plan",
         ),
     ] {
-        assert!(text.contains(needle), "surface-draft does not tell the agent {missing}");
+        assert!(text.contains(needle), "surface-task does not tell the agent {missing}");
     }
     // The old invitations to name the specifications that the work changes.
     let lower = text.to_lowercase();
@@ -326,7 +327,7 @@ fn the_change_discussion_prompt_asks_for_the_target_state_and_not_the_method() {
         "names the specifications which this work must change",
         "a use case written so that it names the user",
     ] {
-        assert!(!lower.contains(stale), "surface-draft still asks for {stale:?}");
+        assert!(!lower.contains(stale), "surface-task still asks for {stale:?}");
     }
 }
 

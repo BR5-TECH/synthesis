@@ -144,9 +144,9 @@ export function FileLens(props: FileLensProps) {
           onDiscuss={props.onDiscuss}
           onDeliveryStates={props.onStates}
           onOpenArtifact={props.onOpenArtifact}
-          onCreateDraft={host.onCreateDraft}
-          onOpenDraft={host.onOpenDraft}
-          onOpenDraftById={host.onOpenDraftById}
+          onCreateTask={host.onCreateTask}
+          onOpenTask={host.onOpenTask}
+          onOpenTaskById={host.onOpenTaskById}
           bandExtras={
             <>
               <FlowPathLink

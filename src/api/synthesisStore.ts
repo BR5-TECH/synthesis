@@ -25,5 +25,5 @@ export const startSynthesisMigration = () =>
 export const removeOldSynthesisCopies = () =>
   invoke<SynthesisStatus>("remove_old_synthesis_copies");
 
-/** SSC-FR-BDZN: share every draft that is only on this machine. */
-export const shareDrafts = () => invoke<SynthesisStatus>("share_drafts");
+/** SSC-FR-BDZN: share every task that is only on this machine. */
+export const shareTasks = () => invoke<SynthesisStatus>("share_tasks");

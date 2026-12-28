@@ -19,7 +19,7 @@ export type PropertyField =
   | "title"
   | "description"
   | "due"
-  | "draft"
+  | "task"
   | "footprint";
 
 /** The state of the last edit of one property. */
@@ -80,12 +80,12 @@ export const FIELD_WORDS: Readonly<Record<PropertyField, string>> = {
   title: "title",
   description: "description",
   due: "due date",
-  draft: "change",
+  task: "change",
   footprint: "footprint",
 };
 
 /** GDP-FR-YBHD: the properties that this machine keeps, and not GitHub. */
-export const LOCAL_FIELDS: ReadonlySet<PropertyField> = new Set(["references", "draft", "footprint"]);
+export const LOCAL_FIELDS: ReadonlySet<PropertyField> = new Set(["references", "task", "footprint"]);
 
 /** The property an edit is of, or null for an edit of the plan's structure. */
 export function propertyOf(edit: GithubDeliveryEdit): PropertyRef | null {
@@ -112,9 +112,9 @@ export function propertyOf(edit: GithubDeliveryEdit): PropertyRef | null {
       return { itemId: edit.itemId, field: "description" };
     case "set_due":
       return { itemId: edit.itemId, field: "due" };
-    case "link_draft":
-    case "unlink_draft":
-      return { itemId: edit.itemId, field: "draft" };
+    case "link_task":
+    case "unlink_task":
+      return { itemId: edit.itemId, field: "task" };
     case "set_footprint":
       return { itemId: edit.itemId, field: "footprint" };
     default:

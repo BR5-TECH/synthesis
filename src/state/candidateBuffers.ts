@@ -1,10 +1,10 @@
 /**
  * The **candidate buffer** of a proposed change
- * (`DCR-draft-change-review.md` DCR-FR-25, DCR-FR-26).
+ * (`DCR-task-change-review.md` DCR-FR-25, DCR-FR-26).
  *
  * A candidate is the text the review surface edits, and it is the *proposal's*
  * material rather than the surface's: it survives the review being left and
- * re-entered, the New Artifact tab being closed and the draft reopened, and the
+ * re-entered, the New Artifact tab being closed and the task reopened, and the
  * tab being backgrounded and refocused, so no route back into a review restores
  * the agent's original text over what the author wrote. That is why the buffer
  * lives in a module-level store rather than in a component's own state, which
@@ -13,7 +13,7 @@
  * ## What a buffer is keyed by
  *
  * The key is opaque to the store, which is what lets the two flavours key by
- * different things. A draft's proposal is an ordered list of changes and each
+ * different things. A task's proposal is an ordered list of changes and each
  * one is edited on its own (DCP-FR-XDRV), so its buffers are keyed by proposal
  * **and change** through `hunkKey`. A prompt artifact's proposal is still one
  * whole candidate in older builds; it is now edited one change at a time too
@@ -23,15 +23,15 @@
  *
  * A Diff tab's target *is* the artifact's editing session (DFV-FR-42): editing
  * it is editing the file, and the write lands in the working tree. A candidate
- * is the opposite promise. Editing it is **never** editing the draft — the write
+ * is the opposite promise. Editing it is **never** editing the task — the write
  * this store performs touches only `<proposal-id>.content`, creates, modifies
- * and deletes no file under the draft's `files/`, refreshes no `updated_at`, and
- * emits no `"drafts changed"` (per `../../specifications/core/DCP-draft-change-proposals.md`
+ * and deletes no file under the task's `files/`, refreshes no `updated_at`, and
+ * emits no `"tasks changed"` (per `../../specifications/core/DCP-task-change-proposals.md`
  * DCP-FR-25). Acceptance is the only operation that lands it, and that has not
  * changed. Sharing the artifact store would have made "saved" mean "written into
- * the draft", which is exactly the confusion DCR-FR-27 exists to prevent.
+ * the task", which is exactly the confusion DCR-FR-27 exists to prevent.
  */
-import { editChangeEditHunk, editDraftChangeHunk, editPromptChangeHunk } from "../api";
+import { editChangeEditHunk, editTaskChangeHunk, editPromptChangeHunk } from "../api";
 import {
   createHistory,
   recordEdit,
@@ -49,7 +49,7 @@ import { AUTOSAVE_DELAY_MS } from "./writeSchedule";
  */
 export type CandidateConflict =
   /**
-   * The draft file the candidate is read against has been rewritten. Resolved
+   * The task file the candidate is read against has been rewritten. Resolved
    * by re-reading the base and re-deriving the comparison against it — keeping
    * the candidate — or by leaving the review and coming back to it.
    */
@@ -68,7 +68,7 @@ export type CandidateConflict =
  */
 const KEY_SEPARATOR = "\u0000";
 
-/** The key one change of one draft proposal is buffered under. */
+/** The key one change of one task proposal is buffered under. */
 export function hunkKey(proposalId: string, hunkId: string): string {
   return `${proposalId}${KEY_SEPARATOR}${hunkId}`;
 }
@@ -135,9 +135,9 @@ function newBuffer(
  * How a store writes a candidate through, and what a stale refusal reads as.
  *
  * A parameter rather than a hardcoded call because the two proposal modules
- * share no command (`DCP-draft-change-proposals.md` DCP-FR-25,
- * `PCP-prompt-change-proposals.md` PCP-FR-29): one change of a draft's proposal
- * is written by `edit_draft_change_hunk` and one change of a prompt or DOC
+ * share no command (`DCP-task-change-proposals.md` DCP-FR-25,
+ * `PCP-prompt-change-proposals.md` PCP-FR-29): one change of a task's proposal
+ * is written by `edit_task_change_hunk` and one change of a prompt or DOC
  * proposal by `edit_prompt_change_hunk`, and a store that
  * guessed would write one proposal's text into the other's store.
  */
@@ -187,7 +187,7 @@ export class CandidateBufferStore {
   }
 
   /**
-   * DCR-FR-08 / DCR-FR-25: adopt what `"load draft change proposal content"`
+   * DCR-FR-08 / DCR-FR-25: adopt what `"load task change proposal content"`
    * returned as this proposal's candidate — **unless a buffer for it is already
    * held**, in which case the buffer is what the review renders and the load is
    * only telling us what storage holds.
@@ -420,7 +420,7 @@ export class CandidateBufferStore {
     this.notify();
   }
 
-  /** DCR-FR-29: the draft file this candidate is read against has been rewritten. */
+  /** DCR-FR-29: the task file this candidate is read against has been rewritten. */
   raiseBaseConflict(key: string): void {
     const buffer = this.buffers.get(key);
     // Only an edited candidate has anything to protect: an untouched one is
@@ -433,7 +433,7 @@ export class CandidateBufferStore {
 
   /**
    * DCR-FR-25: the buffer is dropped when the proposal is decided, when the
-   * draft is deleted or graduated, when the project closes, and when the active
+   * task is deleted or graduated, when the project closes, and when the active
    * worktree changes — never merely because a surface went away.
    */
   drop(key: string): void {
@@ -479,17 +479,17 @@ export class CandidateBufferStore {
 
 /**
  * The application's one candidate store for **one change at a time** of a
- * draft's proposal (DCP-FR-XDRV, DCR-FR-26).
+ * task's proposal (DCP-FR-XDRV, DCR-FR-26).
  *
  * The same store class as above, keyed by proposal and change together and
- * writing through `edit_draft_change_hunk`. Module-level for the reason
+ * writing through `edit_task_change_hunk`. Module-level for the reason
  * DCR-FR-25 gives: the promise is about outliving surfaces, and the review, its
- * tab, and the draft's place in the strip all come and go around it.
+ * tab, and the task's place in the strip all come and go around it.
  */
 export const hunkCandidateBuffers = new CandidateBufferStore({
   save: (key, content, baseline) => {
     const { proposalId, hunkId } = parseHunkKey(key);
-    return editDraftChangeHunk(proposalId, hunkId, content, baseline);
+    return editTaskChangeHunk(proposalId, hunkId, content, baseline);
   },
   staleError: PROPOSAL_ERRORS.candidateStale,
 });
@@ -498,8 +498,8 @@ export const hunkCandidateBuffers = new CandidateBufferStore({
  * PCR-FR-QHZN / PCP-FR-EDTW: the candidate store for **one change at a time**
  * of a proposal to a prompt or DOC file.
  *
- * The same store class and the same keys as the draft store, writing through
- * `edit_prompt_change_hunk`. Separate from the draft store because a proposal
+ * The same store class and the same keys as the task store, writing through
+ * `edit_prompt_change_hunk`. Separate from the task store because a proposal
  * id from one module is not a proposal id in the other.
  */
 export const promptHunkCandidateBuffers = new CandidateBufferStore({

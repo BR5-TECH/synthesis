@@ -45,7 +45,7 @@ fn ts10_scan_skips_git_gitignored_cache_and_attribution_file() {
     assert!(find(&tree, "node_modules").is_none(), "gitignored dir must be hidden");
     assert!(find(&tree, ".git").is_none(), ".git must be pruned");
     assert!(find(&tree, ".synthesis/cache").is_none(), "cache must be pruned");
-    assert!(find(&tree, ".synthesis/drafts").is_none(), "drafts must be pruned");
+    assert!(find(&tree, ".synthesis/drafts").is_none(), "tasks must be pruned");
     assert!(find(&tree, ".synthesis/notes").is_none(), "notes must be pruned");
     assert!(
         find(&tree, ".synthesis/notes/n1.toml").is_none(),

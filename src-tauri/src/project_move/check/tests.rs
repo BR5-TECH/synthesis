@@ -44,7 +44,7 @@ fn a_run_that_did_not_end_stops_the_move() {
 #[test]
 fn a_factory_that_starts_work_stops_the_move() {
     let computer = computer("shop");
-    // The shared settings are on the branch of the drafts.
+    // The shared settings are on the branch of the tasks.
     let store = Shelves::new(&computer.ground).store();
     let root = RootFs::new(store, computer.ground.fs.clone());
     let record = FactorySettingsRecord { autonomy: AutonomyLevel::NextGate, ..Default::default() };
@@ -96,7 +96,7 @@ fn work_that_is_not_committed_stops_the_move() {
 
     let store = Repository::open(Shelves::new(&computer.ground).store()).unwrap();
     write(store.path().join("MERGE_HEAD"), &head);
-    assert_eq!(found(&computer), [("drafts_conflict".to_string(), None, None)]);
+    assert_eq!(found(&computer), [("tasks_conflict".to_string(), None, None)]);
 }
 
 // PMV-FR-CQNT: with no repository or no commit there is nothing that can go.

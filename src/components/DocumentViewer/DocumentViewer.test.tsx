@@ -89,7 +89,7 @@ describe("DTV-FR-SQNK: loading and failure", () => {
     readReturns(documentText("# Hello"));
     render(viewer());
     await screen.findByRole("heading", { name: "Hello" });
-    await screen.findByTestId("draft-open-discussion");
+    await screen.findByTestId("task-open-discussion");
     expect(readCalls()).toEqual([["read_document", { id: ID }]]);
     expect(backend.unknown).toEqual([]);
     const sent = invokeMock.mock.calls.map((call) => String(call[0]));
@@ -248,7 +248,7 @@ describe("DTV-FR-HQTN: keyboard and names", () => {
     readReturns(documentText("# Title\n\nBody."));
     render(viewer());
     await screen.findByRole("heading", { name: "Title" });
-    await screen.findByTestId("draft-open-discussion");
+    await screen.findByTestId("task-open-discussion");
     for (const button of screen.getAllByRole("button")) {
       expect(button).toHaveAccessibleName();
     }

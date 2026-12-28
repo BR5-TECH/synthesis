@@ -55,7 +55,7 @@ export const FLOW_PLAN = {
       name: "Tokenize card numbers",
       description: "Store a token, never the `PAN`.",
       parentId: "f1",
-      draftId: "d-tok",
+      taskId: "d-tok",
       footprint: ["specifications/core/PST-project-storage.md"],
     },
     {
@@ -64,7 +64,7 @@ export const FLOW_PLAN = {
       name: "Card form",
       description: "Card **number**, expiry and CVC.",
       parentId: "f1",
-      draftId: "d-card",
+      taskId: "d-card",
       footprint: ["specifications/ui/", "src/payments/card_form.tsx"],
     },
     {
@@ -103,7 +103,7 @@ export const FLOW_PLAN = {
       kind: "defect",
       name: "Decline message is wrong",
       parentId: "m1",
-      draftId: "d-decline",
+      taskId: "d-decline",
     },
     { id: "f3", kind: "feature", name: "Fraud rules", parentId: "m1" },
     {
@@ -112,12 +112,12 @@ export const FLOW_PLAN = {
       name: "Velocity check",
       description: "Footprint shares `specifications/ui/LIB-library.md`.",
       parentId: "f3",
-      draftId: "d-velocity",
+      taskId: "d-velocity",
       footprint: ["specifications/ui/LIB-library.md"],
     },
     { id: "m2", kind: "milestone", name: "GA", due: "2027-06-30" },
     { id: "f4", kind: "feature", name: "Payouts", parentId: "m2" },
-    { id: "t8", kind: "task", name: "Payout schedule", parentId: "f4", draftId: "d-payout" },
+    { id: "t8", kind: "task", name: "Payout schedule", parentId: "f4", taskId: "d-payout" },
     {
       id: "f5",
       kind: "feature",
@@ -191,7 +191,7 @@ const leafStates: Record<string, State> = {
   t8: "drafting",
 };
 
-const draftNames: Record<string, string> = {
+const taskNames: Record<string, string> = {
   "d-tok": "tokenize-card-numbers",
   "d-card": "card-form",
   "d-decline": "decline-message",
@@ -203,7 +203,7 @@ interface PlanItem {
   id: string;
   kind: string;
   parentId?: string;
-  draftId?: string;
+  taskId?: string;
 }
 
 /** FDL-FR-VGZI / FDL-FR-JYKC / FDL-FR-PXHL, from the fixed leaf states above. */
@@ -227,7 +227,7 @@ export function deliveryStateOf(body: string) {
     const item = items.find((i) => i.id === id);
     if (!item) return "not_started";
     if (item.kind === "task" || item.kind === "defect") {
-      return leafStates[id] ?? (item.draftId ? "drafting" : "not_started");
+      return leafStates[id] ?? (item.taskId ? "drafting" : "not_started");
     }
     const ls = leaves(id).map(stateOf);
     if (ls.length === 0) return "not_started";
@@ -268,10 +268,10 @@ export function deliveryStateOf(body: string) {
       return {
         itemId: item.id,
         state,
-        draft: item.draftId
-          ? { id: item.draftId, name: draftNames[item.draftId] ?? item.draftId, status: "active" }
+        task: item.taskId
+          ? { id: item.taskId, name: taskNames[item.taskId] ?? item.taskId, status: "active" }
           : null,
-        draftMissing: false,
+        taskMissing: false,
         run: item.id === "t1" ? { runId: "run-tok", state: "working" } : null,
         blocked: blockedBy.length > 0 && state !== "done" && state !== "dropped",
         blockedBy,
@@ -309,7 +309,7 @@ export function flowPlanInvoke(cmd: string, a: Record<string, unknown>): unknown
       return undefined;
     case "open_tracker_link":
       return undefined;
-    case "find_flow_items_for_draft":
+    case "find_flow_items_for_task":
       return [];
     default:
       return NOT_HANDLED;

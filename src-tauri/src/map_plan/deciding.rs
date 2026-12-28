@@ -98,7 +98,7 @@ pub fn accept_row_with_edits<R: tauri::Runtime>(
     decide(app, discussion_id, proposal_id, row_key, Decision::Accept, edits)
 }
 
-/// MPR-FR-SKLA: reject one row. It writes nothing to GitHub, creates no draft,
+/// MPR-FR-SKLA: reject one row. It writes nothing to GitHub, creates no task,
 /// and makes no network request.
 pub fn reject_row<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -445,19 +445,19 @@ fn apply_at<R: tauri::Runtime>(
                 true => before.and_then(|p| p.approval_error),
                 false => status.and_then(|s| s.follow(app)),
             };
-            let draft = result.draft_id.clone();
+            let task = result.task_id.clone();
             row.result = Some(*result);
             row.error = None;
             row.progress = None;
             let accepted = &proposal.rows[at];
-            if let (RowFields::NewDraft(fields), Some(draft_id)) = (&accepted.fields, draft) {
+            if let (RowFields::NewTask(fields), Some(task_id)) = (&accepted.fields, task) {
                 // MPR-FR-OUMM: a change of a package belongs to the item that its
                 // feature row made.
                 let made = fields.parent_row.as_deref().and_then(|key| made_item(proposal, key));
                 let named = made.or_else(|| fields.item.as_ref().map(|i| i.id.clone()));
-                attach_draft(app, named, proposal.owner.as_ref(), &draft_id);
+                attach_task(app, named, proposal.owner.as_ref(), &task_id);
             }
-            super::draft_rows::store_orders(app, proposal, at);
+            super::task_rows::store_orders(app, proposal, at);
         }
         Applied::Failed(failure, partial) => {
             let row = &mut proposal.rows[at];
@@ -528,30 +528,30 @@ pub fn made_item(proposal: &MapPlanProposal, key: &str) -> Option<String> {
     Some(row.result.as_ref()?.issue_number.as_ref()?.item_id())
 }
 
-/// MPR-FR-HNNV, MPR-FR-FKSW: the draft of an accepted `new_draft` row becomes a
-/// change request of the item that the row names, or of the subject of a
+/// MPR-FR-HNNV, MPR-FR-FKSW: the task of an accepted `new_draft` row becomes a
+/// task of the item that the row names, or of the subject of a
 /// discussion of the Factory surface `feature` or `change_request`. A refusal
-/// keeps the draft and the accept, and the Factory logs it.
-fn attach_draft<R: tauri::Runtime>(
+/// keeps the task and the accept, and the Factory logs it.
+fn attach_task<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     named: Option<String>,
     owner: Option<&super::owner::ProposalOwner>,
-    draft_id: &str,
+    task_id: &str,
 ) {
     use crate::comments::{DiscussionTarget, FactorySurface};
     let subject = || match owner.map(|o| &o.target) {
         Some(DiscussionTarget::Factory {
-            surface: FactorySurface::Feature | FactorySurface::ChangeRequest,
+            surface: FactorySurface::Feature | FactorySurface::FeatureTasks,
             subject,
         }) => subject.clone(),
         _ => None,
     };
     let Some(item_id) = named.or_else(subject) else { return };
-    let _ = crate::factory::orchestrator::ops_publish::attach_change_request(
+    let _ = crate::factory::orchestrator::ops_publish::attach_task(
         app,
         &crate::logging::BUFFER,
         &crate::factory::orchestrator::effects::LiveEffects,
         &item_id,
-        draft_id,
+        task_id,
     );
 }

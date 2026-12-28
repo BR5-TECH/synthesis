@@ -154,7 +154,7 @@ describe("the request tab", () => {
     await waitFor(() => expect(work.children[0]).toHaveTextContent("DefectAlerts come twicePR openpull request 12, open"));
     expect(work.children[1]).toHaveTextContent("Change requestWrite one log lineno task yet");
     await userEvent.click(within(work).getByRole("button", { name: "Alerts come twice" }));
-    expect(routes.openTab).toHaveBeenCalledWith({ kind: "change_request", itemId: "t1" }, "Change request");
+    expect(routes.openTab).toHaveBeenCalledWith({ kind: "change_request", itemId: "t1" }, "Task");
     await userEvent.click(within(work).getByRole("button", { name: "pull request 12, open" }));
     await waitFor(() => expect(openUrl).toHaveBeenCalledWith("https://github.com/acme/widgets/pull/12"));
   });

@@ -190,9 +190,9 @@ fn queue_len(fx: &Fixture) -> usize {
 
 // OCR-FR-VHQW, OCR-FR-IDFC, OCR-FR-NIOZ, OCR-FR-RYKA, OCR-FR-VUXZ, OCR-FR-FZVF,
 // GSU-FR-RNOM, GRD-FR-KZBS: an apply start enqueues a run with the phase and the change, no
-// draft, the fixed prompt and its checksum, `keep`, auto-start, and its title.
+// task, the fixed prompt and its checksum, `keep`, auto-start, and its title.
 #[test]
-fn an_apply_start_enqueues_a_draftless_run_of_the_change() {
+fn an_apply_start_enqueues_a_taskless_run_of_the_change() {
     let (fx, _, _) = change_fixture(READY);
     fx.allow_execution();
     fx.app.state::<GraduationState>().set_loop_enabled(false);
@@ -203,8 +203,8 @@ fn an_apply_start_enqueues_a_draftless_run_of_the_change() {
     let data = run.openspec.as_ref().expect("openspec data");
     assert_eq!((data.phase.as_str(), data.change.as_str()), ("apply", CHANGE));
     assert!(data.instruction.is_none() && data.thread_id.is_none() && data.requester.is_none());
-    assert_eq!(run.input.draft_id, "");
-    assert_eq!(run.input.draft_name, "");
+    assert_eq!(run.input.task_id, "");
+    assert_eq!(run.input.task_name, "");
     let prompt = format!("Apply the OpenSpec change \"{CHANGE}\": implement its tasks.");
     assert_eq!(run.input.prompt, prompt);
     assert_eq!(run.input.prompt_checksum, crate::fs::sha256_bytes(prompt.as_bytes()));
@@ -221,7 +221,7 @@ fn an_apply_start_enqueues_a_draftless_run_of_the_change() {
     );
     let saved = crate::graduation::load_run(&fx.app, &run.id).expect("the saved run");
     assert_eq!(saved.openspec, run.openspec);
-    // GSU-FR-RNOM: a run with no draft asks for no draft commit.
+    // GSU-FR-RNOM: a run with no task asks for no task commit.
     assert_eq!(head_of(&fx.root()), head, "nothing was committed to the active worktree");
 }
 
@@ -368,7 +368,7 @@ fn an_active_openspec_run_of_the_change_refuses_every_start() {
     );
     let propose = crate::graduation::start_graduation(
         fx.app.clone(),
-        fx.draft("logout"),
+        fx.task("logout"),
         stream.id.clone(),
         StandingWork::Keep,
         None,

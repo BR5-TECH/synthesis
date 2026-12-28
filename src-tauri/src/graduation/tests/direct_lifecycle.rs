@@ -1,4 +1,4 @@
-//! Direct graduation: restart, the draft lifecycle and the queue events
+//! Direct graduation: restart, the task lifecycle and the queue events
 //! (`GSU-graduation-start.md` GSU-FR-PVFP, `GRD-graduation.md` GRD-FR-BSNI).
 
 use super::*;
@@ -13,11 +13,11 @@ fn a_restart_uses_the_pinned_worktree_and_branch() {
     fx.allow_execution();
     fx.app.state::<GraduationState>().set_loop_enabled(false);
     let pinned = fx.branch();
-    let draft = fx.committed_draft("direct");
+    let task = fx.committed_task("direct");
     // Made after the commit, so the branch it checks out still holds the
     // project's own settings.
     fx.other_branch("elsewhere");
-    let original = fx.start_direct(&draft).expect("a direct run");
+    let original = fx.start_direct(&task).expect("a direct run");
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         original.id.clone(),
@@ -29,7 +29,7 @@ fn a_restart_uses_the_pinned_worktree_and_branch() {
     let store = fx.app.state::<crate::project::ProjectState>().require_store().unwrap();
     let entries = crate::conversation::decisions::read(&store);
     let words: Vec<&str> = entries.iter().map(|e| e.words.as_str()).collect();
-    assert_eq!(words, [format!("You discarded the run of {}", original.input.draft_name)]);
+    assert_eq!(words, [format!("You discarded the run of {}", original.input.task_name)]);
     // The discarded run's work stays in the worktree, and the author moved on.
     std::fs::write(fx.root().join("left-over.md"), "kept\n").unwrap();
     fx.check_out("elsewhere");
@@ -79,14 +79,14 @@ fn a_restart_onto_a_missing_worktree_is_refused() {
     assert_eq!(refused, ERR_DIRECT_WORKTREE_MISSING);
 }
 
-/// DRS-FR-NZSQ, DRS-FR-KQTW: a direct run locks its draft, graduates it when it
+/// DRS-FR-NZSQ, DRS-FR-KQTW: a direct run locks its task, graduates it when it
 /// commits, and releases it when it is discarded, as a stream run does.
 #[test]
-fn a_direct_run_applies_the_graduated_draft_lifecycle() {
+fn a_direct_run_applies_the_graduated_task_lifecycle() {
     let fx = Fixture::new();
-    let draft = fx.committed_draft("direct");
-    let run = fx.direct("work", &draft);
-    assert!(crate::graduation::require_unlocked_draft(&fx.app, &draft).is_err());
+    let task = fx.committed_task("direct");
+    let run = fx.direct("work", &task);
+    assert!(crate::graduation::require_unlocked_task(&fx.app, &task).is_err());
 
     let done = fx.drive(
         &run,
@@ -94,21 +94,21 @@ fn a_direct_run_applies_the_graduated_draft_lifecycle() {
     );
     assert_eq!(done.state, GraduationRunState::Completed);
     let queue = crate::graduation::project_queue(&fx.app).unwrap();
-    assert!(crate::graduation::draft_graduation_stands(&queue, &draft));
+    assert!(crate::graduation::task_graduation_stands(&queue, &task));
 
     let access = fx.app.state::<crate::fs::FsAccessState>().get().unwrap();
     let root = crate::fs::RootFs::new(fx.root(), access);
-    let mut record = crate::drafts::draft_record(&root, &draft).unwrap();
-    crate::drafts::resolve_graduated_status(&fx.app, &mut record);
-    assert_eq!(record.status, crate::drafts::DraftStatus::Graduated);
+    let mut record = crate::tasks::task_record(&root, &task).unwrap();
+    crate::tasks::resolve_graduated_status(&fx.app, &mut record);
+    assert_eq!(record.status, crate::tasks::TaskStatus::Graduated);
 }
 
 /// DRS-FR-KQTW: a discarded direct run releases the status it held.
 #[test]
-fn discarding_the_only_committing_direct_run_releases_the_draft() {
+fn discarding_the_only_committing_direct_run_releases_the_task() {
     let fx = Fixture::new();
-    let draft = fx.committed_draft("direct");
-    let run = fx.direct("work", &draft);
+    let task = fx.committed_task("direct");
+    let run = fx.direct("work", &task);
     let done = fx.drive(
         &run,
         ScriptedDispatch::new(vec![Turn::work().writing("src/panel.ts", "1\n"), Turn::ready()]),
@@ -118,7 +118,7 @@ fn discarding_the_only_committing_direct_run_releases_the_draft() {
     stored.state = GraduationRunState::Discarded;
     crate::graduation::save_run(&fx.app, &mut stored).unwrap();
     let queue = crate::graduation::project_queue(&fx.app).unwrap();
-    assert!(!crate::graduation::draft_graduation_stands(&queue, &draft));
+    assert!(!crate::graduation::task_graduation_stands(&queue, &task));
 }
 
 /// GRD-FR-EFAU: a queue change names the stream and the worktree it is about.
@@ -156,10 +156,10 @@ fn a_refused_start_keeps_the_stream_that_stood_before_it() {
     let fx = Fixture::new();
     let stream = fx.stream("created in the dialog");
     // The image preflight refuses on a machine with nothing configured.
-    let draft = fx.committed_draft("direct");
+    let task = fx.committed_task("direct");
     let refused = crate::graduation::start_graduation(
         fx.app.clone(),
-        draft.clone(),
+        task.clone(),
         stream.id.clone(),
         StandingWork::Keep,
         None,
@@ -167,26 +167,26 @@ fn a_refused_start_keeps_the_stream_that_stood_before_it() {
         Default::default(),
     );
     assert!(refused.is_err());
-    let refused_direct = fx.start_direct(&draft);
+    let refused_direct = fx.start_direct(&task);
     assert!(refused_direct.is_err());
     let listed = crate::streams::list_work_streams(fx.app.clone(), Default::default()).unwrap();
     assert!(listed.iter().any(|summary| summary.stream.id == stream.id));
 }
 
-// SBY-FR-XOMT, GSU-FR-RNOM: a direct start and a restart share the draft. A
+// SBY-FR-XOMT, GSU-FR-RNOM: a direct start and a restart share the task. A
 // refused start shares nothing.
 #[test]
-fn a_start_and_a_restart_share_the_draft() {
+fn a_start_and_a_restart_share_the_task() {
     let fx = Fixture::new();
     fx.allow_execution();
     fx.app.state::<GraduationState>().set_loop_enabled(false);
     let shares = crate::synthesis_store::tests::ShareLog::install(&fx.app);
-    let draft = fx.committed_draft("direct");
-    assert!(fx.start_direct("no-such-draft").is_err());
+    let task = fx.committed_task("direct");
+    assert!(fx.start_direct("no-such-task").is_err());
     assert!(shares.take().is_empty());
 
-    let run = fx.start_direct(&draft).expect("a direct run");
-    assert_eq!(shares.take(), [draft.as_str()]);
+    let run = fx.start_direct(&task).expect("a direct run");
+    assert_eq!(shares.take(), [task.as_str()]);
 
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
@@ -204,40 +204,40 @@ fn a_start_and_a_restart_share_the_draft() {
         Default::default(),
     )
     .expect("restarted");
-    assert_eq!(shares.take(), [draft.as_str()]);
+    assert_eq!(shares.take(), [task.as_str()]);
 }
 
-// SBY-FR-XOMT, SBY-FR-VNAE: a change of the status shares the draft. A plain
+// SBY-FR-XOMT, SBY-FR-VNAE: a change of the status shares the task. A plain
 // save, a creation, and a rename share nothing.
 #[test]
-fn a_status_change_shares_the_draft_and_a_save_does_not() {
-    use crate::drafts;
+fn a_status_change_shares_the_task_and_a_save_does_not() {
+    use crate::tasks;
     let fx = Fixture::new();
     let shares = crate::synthesis_store::tests::ShareLog::install(&fx.app);
-    let draft = fx.draft("plain");
+    let task = fx.task("plain");
     let root = crate::fs::RootFs::for_root(fx.root());
-    let prompt = drafts::read_draft_prompt(&root, &draft).unwrap().prompt_path;
+    let prompt = tasks::read_task_prompt(&root, &task).unwrap().prompt_path;
     let file = prompt.rsplit('/').next().unwrap().to_string();
-    let (app, id) = (fx.app.clone(), draft.clone());
+    let (app, id) = (fx.app.clone(), task.clone());
     tauri::async_runtime::block_on(async move {
         let text = "typed\n".to_string();
-        drafts::save_draft_file_contents(id.clone(), file, text, app.clone(), Default::default())
+        tasks::save_task_file_contents(id.clone(), file, text, app.clone(), Default::default())
             .await
             .expect("saved");
-        drafts::rename_draft(id, "renamed".into(), app.clone(), Default::default())
+        tasks::rename_task(id, "renamed".into(), app.clone(), Default::default())
             .await
             .expect("renamed");
-        drafts::create_draft(Some("new".into()), None, None, app, Default::default())
+        tasks::create_task(Some("new".into()), None, None, app, Default::default())
             .await
             .expect("created");
     });
     assert!(shares.take().is_empty());
 
-    let (app, id) = (fx.app.clone(), draft.clone());
+    let (app, id) = (fx.app.clone(), task.clone());
     tauri::async_runtime::block_on(async move {
-        drafts::set_draft_status(id, drafts::DraftStatus::Archived, app, Default::default())
+        tasks::set_task_status(id, tasks::TaskStatus::Archived, app, Default::default())
             .await
             .expect("archived");
     });
-    assert_eq!(shares.take(), [draft.as_str()]);
+    assert_eq!(shares.take(), [task.as_str()]);
 }

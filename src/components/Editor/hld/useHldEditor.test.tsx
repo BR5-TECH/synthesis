@@ -70,7 +70,7 @@ beforeEach(() => {
       case "load_artifact_contents_by_id":
         return Promise.resolve({ body: JSON.stringify(PLAN_DOC), checksum: "c" });
       case "load_hld_trace":
-        return Promise.resolve({ feature: { id: args.featureId, title: "", path: "docs/HLD.md", line: 1, textHash: "" }, items: [], changeRequests: [], runs: [], commits: [] });
+        return Promise.resolve({ feature: { id: args.featureId, title: "", path: "docs/HLD.md", line: 1, textHash: "" }, items: [], tasks: [], runs: [], commits: [] });
       case "open_factory_discussion":
         return Promise.resolve({ id: "disc-r" });
       default:
@@ -209,7 +209,7 @@ describe("useHldEditor", () => {
   it.each([
     ["HLE-FR-RKBB: Decompose", "decompose", "Propose the roadmap items for FA-3 of HLD.md."],
     ["HLE-FR-UDGS: Analyze gaps", "analyzeGaps", "Make a gap analysis of FA-3 of HLD.md against the specifications and the plan."],
-  ] as const)("%s opens the roadmap proposal tab with the selected feature in the composer, and sends nothing", async (_name, action, draft) => {
+  ] as const)("%s opens the roadmap proposal tab with the selected feature in the composer, and sends nothing", async (_name, action, task) => {
     const { result } = useHld("docs/HLD.md");
     await waitFor(() => expect(result.current?.gaps.data).toBeTruthy());
     act(() => result.current!.select("FA-3"));
@@ -217,7 +217,7 @@ describe("useHldEditor", () => {
       result.current![action]();
     });
     await waitFor(() => expect(routes.openTab).toHaveBeenCalledWith({ kind: "roadmap", discussionId: "disc-r", subject: null }, "Roadmap proposal"));
-    expect(getDiscussionSession("disc-r").body).toBe(draft);
+    expect(getDiscussionSession("disc-r").body).toBe(task);
     expect(invokeMock.mock.calls.map((c) => c[0])).not.toContain("add_comment");
   });
 });

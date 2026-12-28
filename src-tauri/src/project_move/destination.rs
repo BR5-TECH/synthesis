@@ -19,7 +19,7 @@ use crate::fs::RootFs;
 use crate::global_settings::GlobalSettingsStore;
 use crate::project_scope::ProjectScopes;
 use crate::runtime::AppHandle;
-use crate::synthesis_store::{self as drafts, sync::JoinOutcome, BRANCH as STORE_BRANCH};
+use crate::synthesis_store::{self as tasks, sync::JoinOutcome, BRANCH as STORE_BRANCH};
 
 /// What the source says of itself.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -128,7 +128,7 @@ fn has_records(path: &Path, short: &Path, data: &Path) -> bool {
     // The folder is gone, so nothing can be opened there.
     let anchor = crate::changes::canonicalize_lenient(path);
     let identity = crate::repository_store::normalize_identity(&anchor);
-    [drafts::store_dir_in(short, &anchor), crate::repository_store::store_dir_in(data, &identity)]
+    [tasks::store_dir_in(short, &anchor), crate::repository_store::store_dir_in(data, &identity)]
         .iter()
         .any(|folder| crate::fs::probe_exists(folder))
 }
@@ -404,7 +404,7 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
                     }));
                     submodules.push((part.path.clone(), forward));
                 }
-                diverged.extend(drafts_differ(&repo, &ground, project, &arrived.peer)?);
+                diverged.extend(tasks_differ(&repo, &ground, project, &arrived.peer)?);
                 let tip = tip_of(project);
                 let (_, differs) = records::plan(&ground, &unpacked, &names, &arrived.peer, tip)?;
                 diverged.extend(differs);
@@ -441,8 +441,8 @@ pub fn place(app: &AppHandle, manifest: &Manifest, arrived: &Arrived) -> Result<
         let own = records::Stream { id: ids.here(&stream.id), ..stream.clone() };
         working_copy(&ground, &repo, &own)?;
     }
-    join_drafts(&repo, &ground, project, &arrived.peer, &names)?;
-    // The branch of the drafts changed, so the records are compared again.
+    join_tasks(&repo, &ground, project, &arrived.peer, &names)?;
+    // The branch of the tasks changed, so the records are compared again.
     let (plan, differs) =
         records::plan(&ground, &unpacked, &names, &arrived.peer, tip_of(project))?;
     if !differs.is_empty() {
@@ -519,7 +519,7 @@ fn working_copy(
     if ground.fs.exists(&path) {
         return Ok(());
     }
-    drafts::repo::ensure_dir(&ground.fs, &store.streams_root())
+    tasks::repo::ensure_dir(&ground.fs, &store.streams_root())
         .map_err(|_| MoveError::new(ERR_FAILED, "A work stream has no folder."))?;
     let branch = repo.find_branch(&stream.branch, git2::BranchType::Local)?.into_reference();
     let mut options = git2::WorktreeAddOptions::new();
@@ -529,7 +529,7 @@ fn working_copy(
         .map_err(|_| MoveError::new(ERR_FAILED, "A work stream was not made."))
 }
 
-// ---- The branch of the drafts ----------------------------------------------------
+// ---- The branch of the tasks ----------------------------------------------------
 
 /// The remote name under which the tip of the source stands for a moment.
 const SOURCE: &str = "synthesis-move";
@@ -539,23 +539,23 @@ fn tip_of(project: &Code) -> Option<git2::Oid> {
     git2::Oid::from_str(tip).ok()
 }
 
-/// PMV-FR-CFOI: whether Git can join the drafts of both sides. It changes
+/// PMV-FR-CFOI: whether Git can join the tasks of both sides. It changes
 /// nothing.
-fn drafts_differ(
+fn tasks_differ(
     repo: &Repository,
     ground: &Ground,
     project: &Code,
     peer: &str,
 ) -> Result<Option<Diverged>, MoveError> {
-    let (Some(theirs), Some(ours)) = (tip_of(project), drafts::repo::local_tip(repo)) else {
+    let (Some(theirs), Some(ours)) = (tip_of(project), tasks::repo::local_tip(repo)) else {
         return Ok(None);
     };
     if ours == theirs || repo.graph_descendant_of(ours, theirs)? {
         return Ok(None);
     }
     let differs = Diverged {
-        kind: "drafts".to_string(),
-        name: "Drafts and notes".to_string(),
+        kind: "tasks".to_string(),
+        name: "Tasks and notes".to_string(),
         source: None,
         destination: None,
     };
@@ -565,9 +565,9 @@ fn drafts_differ(
     {
         return Ok(Some(differs));
     }
-    // A draft that is held here and that the source changed on its branch.
+    // A task that is held here and that the source changed on its branch.
     let Ok(store) = Repository::open(Shelves::new(ground).store()) else { return Ok(None) };
-    let unchanged = Plan::unchanged_drafts(ground, peer);
+    let unchanged = Plan::unchanged_tasks(ground, peer);
     let base = repo.merge_base(ours, theirs).ok();
     let tree = |oid: git2::Oid| repo.find_commit(oid).and_then(|commit| commit.tree());
     let before = base.map(tree).transpose()?;
@@ -587,8 +587,8 @@ fn drafts_differ(
     Ok(touches.then_some(differs))
 }
 
-/// Bring the branch of the drafts, and its hidden worktree, to this computer.
-fn join_drafts(
+/// Bring the branch of the tasks, and its hidden worktree, to this computer.
+fn join_tasks(
     repo: &Repository,
     ground: &Ground,
     project: &Code,
@@ -596,16 +596,16 @@ fn join_drafts(
     names: &[String],
 ) -> Result<(), MoveError> {
     let Some(tip) = tip_of(project) else { return Ok(()) };
-    let failed = || MoveError::new(ERR_FAILED, "The drafts of the project were not joined.");
-    if drafts::repo::local_tip(repo).is_none() {
+    let failed = || MoveError::new(ERR_FAILED, "The tasks of the project were not joined.");
+    if tasks::repo::local_tip(repo).is_none() {
         repo.branch(STORE_BRANCH, &repo.find_commit(tip)?, false)?;
     }
     let store = Shelves::new(ground).store();
-    drafts::repo::ensure_worktree(&ground.fs, repo, &store).map_err(|_| failed())?;
+    tasks::repo::ensure_worktree(&ground.fs, repo, &store).map_err(|_| failed())?;
     let hidden = Repository::open(&store)?;
     // The archive or the branch has the next version of these.
-    let folder = Shelves::new(ground).drafts();
-    let kept: Vec<(PathBuf, Vec<u8>)> = Plan::unchanged_drafts(ground, peer)
+    let folder = Shelves::new(ground).tasks();
+    let kept: Vec<(PathBuf, Vec<u8>)> = Plan::unchanged_tasks(ground, peer)
         .into_iter()
         .map(|file| folder.join(file))
         .filter_map(|path| Some((path.clone(), ground.fs.read_bytes(path).ok()?)))
@@ -618,7 +618,7 @@ fn join_drafts(
     hidden.checkout_head(Some(&mut checkout))?;
     let source = format!("refs/remotes/{SOURCE}/{STORE_BRANCH}");
     hidden.reference(&source, tip, true, "move of the project")?;
-    let joined = drafts::sync::join_remote(&hidden, SOURCE);
+    let joined = tasks::sync::join_remote(&hidden, SOURCE);
     if let Ok(mut reference) = hidden.find_reference(&source) {
         let _ = reference.delete();
     }
@@ -632,7 +632,7 @@ fn join_drafts(
         .filter(|name| name.starts_with("drafts/"))
         .filter_map(|name| shelves.path(name))
         .collect();
-    // A draft that is still held on the source comes with the archive.
+    // A task that is still held on the source comes with the archive.
     for (path, bytes) in kept.iter().filter(|(path, _)| !done || comes_again.contains(path)) {
         ground.fs.write_bytes_atomic(path, bytes)?;
     }

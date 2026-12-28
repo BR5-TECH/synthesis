@@ -1,11 +1,11 @@
-//! Claiming a ready task (GPP-FR-IFVC, GPP-FR-ILGG, GPP-FR-DHQM,
+//! Claiming a ready issue (GPP-FR-IFVC, GPP-FR-ILGG, GPP-FR-DHQM,
 //! GPP-FR-XPUO, GPP-FR-CWGH, GPP-FR-DGWL, GPP-FR-BSLI, GPP-FR-IGER,
 //! GPP-FR-TOED, GPP-FR-KSMZ, GPP-FR-RAQP, GPP-FR-ZLBF, GPP-FR-CRWY).
 
 use super::super::claims;
 use super::*;
-use crate::drafts::DraftStatus;
 use crate::project_settings::{load_github_pending_claims_from, save_github_pending_claims_to};
+use crate::tasks::TaskStatus;
 
 const NOW: &str = "2026-10-02T09:30:00Z";
 
@@ -13,8 +13,8 @@ fn root_of(dir: &TempDir) -> crate::fs::RootFs {
     crate::fs::RootFs::for_root(dir.path())
 }
 
-fn draft_count(root: &crate::fs::RootFs) -> usize {
-    crate::drafts::list_drafts_impl(root).drafts.len()
+fn task_count(root: &crate::fs::RootFs) -> usize {
+    crate::tasks::list_tasks_impl(root).tasks.len()
 }
 
 fn set_status_calls(fake: &FakeProjects) -> Vec<Call> {
@@ -23,7 +23,7 @@ fn set_status_calls(fake: &FakeProjects) -> Vec<Call> {
 
 /// GPP-FR-IFVC / GPP-FR-ILGG / GPP-FR-DHQM / GPP-FR-XPUO / GPP-FR-CWGH: the
 /// claim re-fetches, moves the item to In Progress, records the pending claim,
-/// creates the shadow draft from the re-fetched title and body, writes its id
+/// creates the shadow task from the re-fetched title and body, writes its id
 /// into the claim, and returns its id and name.
 #[test]
 fn a_claim_runs_its_steps_in_order() {
@@ -44,15 +44,15 @@ fn a_claim_runs_its_steps_in_order() {
         ]
     );
     assert!(outcome.created);
-    assert_eq!(outcome.result.draft_name, "Task 4");
-    let record = crate::drafts::read_draft_prompt(&root, &outcome.result.draft_id).unwrap();
+    assert_eq!(outcome.result.task_name, "Task 4");
+    let record = crate::tasks::read_task_prompt(&root, &outcome.result.task_id).unwrap();
     assert_eq!(record.content, "Body of task 4\nsecond line\n");
-    assert_eq!(record.draft.status, DraftStatus::GithubShadow);
-    assert_eq!(record.draft.github_issue, Some(link(4)));
+    assert_eq!(record.task.status, TaskStatus::GithubShadow);
+    assert_eq!(record.task.github_issue, Some(link(4)));
 
     let stored = load_github_pending_claims_from(&root);
     assert_eq!(stored.len(), 1);
-    assert_eq!(stored[0].draft_id.as_deref(), Some(outcome.result.draft_id.as_str()));
+    assert_eq!(stored[0].task_id.as_deref(), Some(outcome.result.task_id.as_str()));
     assert_eq!(stored[0].issue_url, "https://github.com/acme/widgets/issues/4");
     assert_eq!(stored[0].project_node_id, PROJECT);
     assert_eq!(stored[0].claimed_at, NOW);
@@ -76,11 +76,11 @@ fn a_task_that_is_no_longer_ready_is_refused_and_nothing_changes() {
     }
     assert!(set_status_calls(&fake).is_empty());
     assert!(load_github_pending_claims_from(&root).is_empty());
-    assert_eq!(draft_count(&root), 0);
+    assert_eq!(task_count(&root), 0);
 }
 
 /// GPP-FR-ILGG / GPP-FR-IGER: a failed status update writes no pending claim,
-/// creates no draft, and opens nothing.
+/// creates no task, and opens nothing.
 #[test]
 fn a_failed_status_update_writes_nothing() {
     let dir = project();
@@ -92,21 +92,21 @@ fn a_failed_status_update_writes_nothing() {
     let failure = claims::claim(&context(&root, &repository), &fake, 4, NOW, &[]).unwrap_err();
     assert_eq!(failure.code, ERR_STATUS_UPDATE_FAILED);
     assert!(load_github_pending_claims_from(&root).is_empty());
-    assert_eq!(draft_count(&root), 0);
+    assert_eq!(task_count(&root), 0);
     assert!(!dir.path().join(".synthesis/local.toml").exists());
 }
 
-/// GPP-FR-DHQM / GPP-FR-CWGH / GPP-FR-IGER: a draft that cannot be created
-/// returns `shadow_draft_create_failed` and leaves the pending claim (written
+/// GPP-FR-DHQM / GPP-FR-CWGH / GPP-FR-IGER: a task that cannot be created
+/// returns `shadow_task_create_failed` and leaves the pending claim (written
 /// first) and the GitHub status as they are.
 #[test]
-fn a_failed_draft_creation_keeps_the_pending_claim() {
+fn a_failed_task_creation_keeps_the_pending_claim() {
     let dir = project();
     let root = root_of(&dir);
     let repository = repo();
     let fake = FakeProjects::new();
     fake.hold_issue(4, "Ready", Some("Task"), "OPEN");
-    // A file where the drafts root must be makes every creation fail.
+    // A file where the tasks root must be makes every creation fail.
     std::fs::write(dir.path().join(".synthesis/drafts"), "not a folder").unwrap();
     let failure = claims::claim(&context(&root, &repository), &fake, 4, NOW, &[]).unwrap_err();
     assert_eq!(failure.code, ERR_SHADOW_CREATE_FAILED);
@@ -114,19 +114,19 @@ fn a_failed_draft_creation_keeps_the_pending_claim() {
     assert_eq!(stored, vec![GithubPendingClaim { claimed_at: NOW.into(), ..pending(4, None) }]);
     assert_eq!(set_status_calls(&fake).len(), 1, "the status update stands");
 
-    // GPP-FR-TOED: the retry creates the missing draft and changes no status.
+    // GPP-FR-TOED: the retry creates the missing task and changes no status.
     std::fs::remove_file(dir.path().join(".synthesis/drafts")).unwrap();
     let retried = claims::retry(&root, SECRET, &repository, &fake, 4, &[]).expect("retried");
     assert!(retried.created);
     assert_eq!(set_status_calls(&fake).len(), 1, "no second status update");
     assert_eq!(
-        load_github_pending_claims_from(&root)[0].draft_id.as_deref(),
-        Some(retried.result.draft_id.as_str())
+        load_github_pending_claims_from(&root)[0].task_id.as_deref(),
+        Some(retried.result.task_id.as_str())
     );
 }
 
 /// GPP-FR-TOED: a retry re-fetches for the latest title and body, creates the
-/// draft only where none names the issue, and never changes the status.
+/// task only where none names the issue, and never changes the status.
 #[test]
 fn a_retry_creates_only_what_is_missing() {
     let dir = project();
@@ -139,19 +139,19 @@ fn a_retry_creates_only_what_is_missing() {
 
     let first = claims::retry(&root, SECRET, &repository, &fake, 4, &[]).unwrap();
     assert!(first.created);
-    assert_eq!(first.result.draft_name, "Renamed on GitHub");
+    assert_eq!(first.result.task_name, "Renamed on GitHub");
 
-    // The claim names the draft now: a second retry reuses it.
+    // The claim names the task now: a second retry reuses it.
     let second = claims::retry(&root, SECRET, &repository, &fake, 4, &[]).unwrap();
     assert!(!second.created);
-    assert_eq!(second.result.draft_id, first.result.draft_id);
+    assert_eq!(second.result.task_id, first.result.task_id);
 
-    // A claim that names no draft while a shadow names the issue reuses it.
+    // A claim that names no task while a shadow names the issue reuses it.
     save_github_pending_claims_to(&root, &[pending(4, None)]).unwrap();
     let third = claims::retry(&root, SECRET, &repository, &fake, 4, &[]).unwrap();
     assert!(!third.created);
-    assert_eq!(third.result.draft_id, first.result.draft_id);
-    assert_eq!(draft_count(&root), 1);
+    assert_eq!(third.result.task_id, first.result.task_id);
+    assert_eq!(task_count(&root), 1);
     assert!(set_status_calls(&fake).is_empty());
     assert_eq!(fake.calls().iter().filter(|c| matches!(c, Call::Fetch(4))).count(), 3);
 }
@@ -175,23 +175,23 @@ fn a_retry_refuses_without_a_claim_and_keeps_it_on_failure() {
         ERR_GITHUB_UNREACHABLE
     );
     assert_eq!(load_github_pending_claims_from(&root), vec![pending(4, None)]);
-    assert_eq!(draft_count(&root), 0);
+    assert_eq!(task_count(&root), 0);
 }
 
-/// GPP-FR-XPUO: a claim reuses a shadow draft that already names the issue.
+/// GPP-FR-XPUO: a claim reuses a shadow task that already names the issue.
 #[test]
-fn a_claim_reuses_an_existing_shadow_draft() {
+fn a_claim_reuses_an_existing_shadow_task() {
     let dir = project();
     let root = root_of(&dir);
     let repository = repo();
     let existing =
-        crate::drafts::create_github_shadow_draft(&root, "Old title", "old", link(4)).unwrap();
+        crate::tasks::create_github_shadow_task(&root, "Old title", "old", link(4)).unwrap();
     let fake = FakeProjects::new();
     fake.hold_issue(4, "Ready", Some("Task"), "OPEN");
     let outcome = claims::claim(&context(&root, &repository), &fake, 4, NOW, &[]).unwrap();
     assert!(!outcome.created);
-    assert_eq!(outcome.result.draft_id, existing.draft.id);
-    assert_eq!(draft_count(&root), 1);
+    assert_eq!(outcome.result.task_id, existing.task.id);
+    assert_eq!(task_count(&root), 1);
 }
 
 /// GPP-FR-RAQP: a claim against an issue that holds a pending claim refuses
@@ -249,11 +249,11 @@ fn a_pending_claim_lasts_until_it_is_acknowledged() {
     );
 }
 
-/// GPP-FR-DGWL / GPP-FR-ZLBF: a claim starts no graduation; the shadow draft
+/// GPP-FR-DGWL / GPP-FR-ZLBF: a claim starts no graduation; the shadow task
 /// stays available to graduate and the issue stays In Progress whatever the
 /// dialog does.
 #[test]
-fn a_claim_starts_no_graduation_and_the_draft_stays_available() {
+fn a_claim_starts_no_graduation_and_the_task_stays_available() {
     let dir = project();
     let root = root_of(&dir);
     let repository = repo();
@@ -261,19 +261,19 @@ fn a_claim_starts_no_graduation_and_the_draft_stays_available() {
     fake.hold_issue(4, "Ready", Some("Task"), "OPEN");
     let outcome = claims::claim(&context(&root, &repository), &fake, 4, NOW, &[]).unwrap();
 
-    // Nothing but the draft exists: no run is attributed to it.
+    // Nothing but the task exists: no run is attributed to it.
     let queue = crate::graduation::GraduationQueue::default();
-    assert!(crate::graduation::draft_graduation(&queue, &outcome.result.draft_id).is_none());
-    // A cancelled dialog changes nothing: the draft still reads github_shadow.
+    assert!(crate::graduation::task_graduation(&queue, &outcome.result.task_id).is_none());
+    // A cancelled dialog changes nothing: the task still reads github_shadow.
     assert_eq!(
-        crate::drafts::resolved_shadow_status_for_test(
+        crate::tasks::resolved_shadow_status_for_test(
             &queue,
-            &outcome.result.draft_id,
-            DraftStatus::GithubShadow
+            &outcome.result.task_id,
+            TaskStatus::GithubShadow
         ),
-        DraftStatus::GithubShadow
+        TaskStatus::GithubShadow
     );
-    assert!(crate::drafts::read_draft_prompt(&root, &outcome.result.draft_id).is_ok());
+    assert!(crate::tasks::read_task_prompt(&root, &outcome.result.task_id).is_ok());
     // And the one status write moved the issue to In Progress, never back.
     assert_eq!(
         set_status_calls(&fake),

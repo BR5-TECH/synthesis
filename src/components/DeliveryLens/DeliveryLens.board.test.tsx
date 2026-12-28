@@ -120,7 +120,7 @@ describe("the board of a GitHub plan (DBR-FR-ERHW, DBR-FR-XOOU, DBR-FR-SBTR)", (
 });
 
 describe("the assignee of a GitHub plan (DBR-FR-WQAN, DBR-FR-GFGG)", () => {
-  const ASSIGNED = plan(DOC.items.map((i) => (i.id === "t1" ? { ...i, draftId: "d-1" } : i)));
+  const ASSIGNED = plan(DOC.items.map((i) => (i.id === "t1" ? { ...i, taskId: "d-1" } : i)));
 
   async function openAssigned() {
     b = deliveryBackend(

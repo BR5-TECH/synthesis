@@ -84,16 +84,16 @@ fn reanchor_to(
 fn target_of<'a>(
     root: &crate::fs::RootFs,
     artifact_id: Option<&'a str>,
-    draft_id: Option<&'a str>,
+    task_id: Option<&'a str>,
     note_id: Option<&'a str>,
     thread_id: &str,
 ) -> Result<ThreadRef<'a>, String> {
     if let Some(note_id) = note_id {
         return Ok(ThreadRef::note_discussion(note_id));
     }
-    match (artifact_id, draft_id) {
-        (Some(file_rel), Some(draft_id)) => Ok(ThreadRef::draft_file(draft_id, file_rel)),
-        (None, Some(draft_id)) => Ok(ThreadRef::discussion(draft_id)),
+    match (artifact_id, task_id) {
+        (Some(file_rel), Some(task_id)) => Ok(ThreadRef::task_file(task_id, file_rel)),
+        (None, Some(task_id)) => Ok(ThreadRef::discussion(task_id)),
         (Some(artifact_id), None) => {
             let anchored = ThreadRef::artifact(artifact_id);
             if anchored.find(root, thread_id).is_ok() {
@@ -238,23 +238,23 @@ fn open_artifact_discussion(
 
 // -- Discussions (CMS-FR-53 … CMS-FR-59) --------------------------------
 
-/// A real draft on disk, because `open_discussion_thread` refuses a
-/// `draft_id` naming none (CMS-FR-57) and every discussion test needs one.
-/// A draft **filed in a folder**, deliberately: at the drafts root a
-/// composed path and a resolved one are the same path, so a draft-scoped
-/// test built on a root-level draft cannot tell CMS-FR-37 from the bug it
-/// replaced. Every draft-scoped scenario here is therefore filed.
-fn make_draft(root: &crate::fs::RootFs, name: &str) -> String {
-    crate::drafts::create_drafts_folder_impl(root, "", "UI").ok();
-    crate::drafts::create_drafts_folder_impl(root, "UI", "Components").ok();
-    crate::drafts::create_draft_impl(root, Some(name), Some("UI/Components")).unwrap().draft.id
+/// A real task on disk, because `open_discussion_thread` refuses a
+/// `task_id` naming none (CMS-FR-57) and every discussion test needs one.
+/// A task **filed in a folder**, deliberately: at the tasks root a
+/// composed path and a resolved one are the same path, so a task-scoped
+/// test built on a root-level task cannot tell CMS-FR-37 from the bug it
+/// replaced. Every task-scoped scenario here is therefore filed.
+fn make_task(root: &crate::fs::RootFs, name: &str) -> String {
+    crate::tasks::create_tasks_folder_impl(root, "", "UI").ok();
+    crate::tasks::create_tasks_folder_impl(root, "UI", "Components").ok();
+    crate::tasks::create_task_impl(root, Some(name), Some("UI/Components")).unwrap().task.id
 }
 
-fn open_discussion(root: &crate::fs::RootFs, draft_id: &str, body: &str, at: &str) -> Discussion {
+fn open_discussion(root: &crate::fs::RootFs, task_id: &str, body: &str, at: &str) -> Discussion {
     open_discussion_in(
         root,
         root,
-        &DiscussionTarget::Draft { draft_id: draft_id.to_string() },
+        &DiscussionTarget::Task { task_id: task_id.to_string() },
         None,
         body.into(),
         Vec::new(),
@@ -263,8 +263,8 @@ fn open_discussion(root: &crate::fs::RootFs, draft_id: &str, body: &str, at: &st
     .unwrap()
 }
 
-fn discussion_log_lines(root: &crate::fs::RootFs, draft_id: &str) -> Vec<String> {
-    std::fs::read_to_string(discussion_log_path(root, draft_id).unwrap())
+fn discussion_log_lines(root: &crate::fs::RootFs, task_id: &str) -> Vec<String> {
+    std::fs::read_to_string(discussion_log_path(root, task_id).unwrap())
         .unwrap_or_default()
         .lines()
         .map(str::to_string)

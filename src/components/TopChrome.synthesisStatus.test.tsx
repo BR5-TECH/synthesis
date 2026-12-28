@@ -82,7 +82,7 @@ describe("top chrome synthesis status (SNV-FR-59, SSC-FR-AXMD)", () => {
     const opening = vi.fn();
     render(<Harness onOverlayOpening={opening} />);
     const button = await screen.findByRole("button", {
-      name: "Drafts not pushed, will retry",
+      name: "Tasks not pushed, will retry",
     });
     await userEvent.click(button);
     expect(await screen.findByRole("dialog", { name: "Synthesis branch status" })).toBeInTheDocument();

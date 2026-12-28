@@ -101,7 +101,7 @@ export function ToolDisclosure({ label, calls, className, testId }: ToolDisclosu
 
 export interface ActivityRowsProps {
   rows: readonly ActivityRow[];
-  /** `stream` for the draft discussion column, which draws its own rows. */
+  /** `stream` for the task discussion column, which draws its own rows. */
   variant?: "card" | "stream";
 }
 
@@ -135,7 +135,7 @@ export function ActivityRows({ rows, variant = "card" }: ActivityRowsProps) {
 
 export interface SavedActivityRowProps {
   comment: Comment;
-  /** `stream` for the draft discussion column, which draws its own rows. */
+  /** `stream` for the task discussion column, which draws its own rows. */
   variant?: "card" | "stream";
   /** CVP-FR-NMVH: the side of the comment the row follows. */
   own?: boolean;

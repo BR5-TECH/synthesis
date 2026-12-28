@@ -28,7 +28,7 @@ beforeEach(() => {
   resetLogBufferForTest();
   resetProofOverlayForTest();
   answers = {
-    get_draft_proof_status: () => Promise.resolve({ state: "saved", draftId: "d1", runId: "r1" }),
+    get_task_proof_status: () => Promise.resolve({ state: "saved", taskId: "d1", runId: "r1" }),
   };
   invoked.mockReset();
   invoked.mockImplementation((command: string, args?: unknown) => {
@@ -117,7 +117,7 @@ describe("ProofLine", () => {
     );
     expect(screen.getByTestId("graduation-proof")).toHaveTextContent("Proof of delivery · 2.0 KB");
     await userEvent.click(await screen.findByRole("button", { name: "Open proof" }));
-    expect(invoked).toHaveBeenCalledWith("get_draft_proof_status", { draftId: "d1" });
+    expect(invoked).toHaveBeenCalledWith("get_task_proof_status", { taskId: "d1" });
     expect(invoked).toHaveBeenCalledWith("read_proof", { runId: "r1" });
     const frame = await screen.findByTestId("proof-viewer-frame");
     expect(frame.getAttribute("sandbox")).toBe("");
@@ -130,17 +130,17 @@ describe("ProofLine", () => {
   });
 
   it.each([
-    { status: { state: "saved", draftId: "d1", runId: "r9" }, words: "A later run replaced the proof." },
-    { status: { state: "not_here", draftId: "d1" }, words: "The proof is not yet on this machine." },
-    { status: { state: "none" }, words: "The draft of this run holds no proof." },
-  ])("GRU-FR-GEAT: a saved proof that the draft does not hold offers no action: $words", async ({ status, words }) => {
-    answers.get_draft_proof_status = () => Promise.resolve(status);
+    { status: { state: "saved", taskId: "d1", runId: "r9" }, words: "A later run replaced the proof." },
+    { status: { state: "not_here", taskId: "d1" }, words: "The proof is not yet on this machine." },
+    { status: { state: "none" }, words: "The task of this run holds no proof." },
+  ])("GRU-FR-GEAT: a saved proof that the task does not hold offers no action: $words", async ({ status, words }) => {
+    answers.get_task_proof_status = () => Promise.resolve(status);
     render(<ProofLine run={makeRun("r1", "completed", { proof: SAVED(10) })} onChanged={() => {}} />);
     expect(await screen.findByText(words)).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("GRU-FR-GEAT: a saved record that names no source draft renders no line", () => {
+  it("GRU-FR-GEAT: a saved record that names no source task renders no line", () => {
     render(<ProofLine run={makeRun("r1", "completed", { proof: { state: "saved", size: 10 } })} onChanged={() => {}} />);
     expect(screen.queryByTestId("graduation-proof")).toBeNull();
   });
@@ -180,10 +180,10 @@ describe("ProofLine", () => {
   ])("GRU-FR-ROBY: a page whose read ends after another run is selected opens no overlay, with $name", async ({ remount }) => {
     let finish: (page: unknown) => void = () => {};
     answers.read_proof = () => new Promise((resolve) => (finish = resolve));
-    // Each run has a draft of its own, so each line reads the status of its run.
-    answers.get_draft_proof_status = (args) => {
-      const { draftId } = args as { draftId: string };
-      return Promise.resolve({ state: "saved", draftId, runId: draftId.slice(2) });
+    // Each run has a task of its own, so each line reads the status of its run.
+    answers.get_task_proof_status = (args) => {
+      const { taskId } = args as { taskId: string };
+      return Promise.resolve({ state: "saved", taskId, runId: taskId.slice(2) });
     };
     const line = (id: string) => (
       <>

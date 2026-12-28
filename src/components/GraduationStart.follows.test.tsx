@@ -1,5 +1,5 @@
 /**
- * The start dialog of a draft that follows a run
+ * The start dialog of a task that follows a run
  * (`../../specifications/ui/GSD-graduation-start-dialog.md` GSD-FR-RAFP to
  * GSD-FR-HRBJ).
  */
@@ -90,8 +90,8 @@ afterEach(() => cleanup());
 function draw(followsRunId: string | null = "r1") {
   render(
     <GraduationStart
-      draftId="d-1"
-      draftName="follow"
+      taskId="d-1"
+      taskName="follow"
       followsRunId={followsRunId}
       onClose={vi.fn()}
       onStarted={vi.fn()}
@@ -106,7 +106,7 @@ const picker = () => screen.getByRole("combobox", { name: "Work stream" });
 /** The preselection is settled once the words name the followed run. */
 const settled = (text: string) => waitFor(() => expect(statement()).toHaveTextContent(text));
 
-describe("a draft that follows a run", () => {
+describe("a task that follows a run", () => {
   it("GSD-FR-RAFP, GSD-FR-TKIF, GSD-FR-HRBJ: a stream run preselects its stream and starts there", async () => {
     draw();
     await settled("This change follows the run “Run r1”, which worked in the work stream “second”.");
@@ -255,7 +255,7 @@ describe("a draft that follows a run", () => {
     expect(radio("Factory work queue")).toBeChecked();
   });
 
-  it("GSD-FR-RAFP: a draft that follows no run says nothing about one", async () => {
+  it("GSD-FR-RAFP: a task that follows no run says nothing about one", async () => {
     draw(null);
     await screen.findByTestId("graduation-destination");
     expect(screen.queryByTestId("graduation-start-follows")).toBeNull();

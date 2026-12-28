@@ -16,8 +16,8 @@ fn fetches(h: &Harness) -> usize {
     h.calls_matching(|c| matches!(c, Call::Fetch(_)))
 }
 
-fn draft_count(h: &Harness) -> usize {
-    crate::drafts::list_drafts_impl(&h.root()).drafts.len()
+fn task_count(h: &Harness) -> usize {
+    crate::tasks::list_tasks_impl(&h.root()).tasks.len()
 }
 
 /// GPP-FR-ANDE: with an invalid configuration, a claim and a retry refuse
@@ -75,7 +75,7 @@ fn a_claim_that_cannot_confirm_the_task_changes_nothing() {
     assert_eq!(writes(&h), 0);
     assert!(load_github_pending_claims_from(&h.root()).is_empty());
     assert!(h.view().pending_claims.is_empty());
-    assert_eq!(draft_count(&h), 0);
+    assert_eq!(task_count(&h), 0);
 }
 
 /// GPP-FR-IGER / GPP-FR-DHQM / GPP-FR-TOED / GPP-FR-BSLI: a pending claim the
@@ -96,25 +96,25 @@ fn a_claim_the_disk_refuses_is_held_in_memory() {
     let view = h.view();
     assert_eq!(view.pending_claims.len(), 1);
     assert_eq!(view.pending_claims[0].issue_number, 4);
-    assert_eq!(view.pending_claims[0].draft_id, None);
-    assert_eq!(draft_count(&h), 0);
+    assert_eq!(view.pending_claims[0].task_id, None);
+    assert_eq!(task_count(&h), 0);
     assert_eq!(claim_impl(&h.handle(), 4).unwrap_err(), ERR_CLAIM_PENDING);
 
-    // The retry creates the draft from the held claim; the disk still refuses,
-    // so the claim stays held, now naming the draft. The draft reaches the
+    // The retry creates the task from the held claim; the disk still refuses,
+    // so the claim stays held, now naming the task. The task reaches the
     // panel and the commit all the same.
     let changed: Arc<Mutex<usize>> = Arc::default();
     let sink = changed.clone();
-    h.app.listen(crate::drafts::DRAFTS_CHANGED, move |_| *sink.lock().unwrap() += 1);
+    h.app.listen(crate::tasks::TASKS_CHANGED, move |_| *sink.lock().unwrap() += 1);
     let retried = retry_impl(&h.handle(), 4).unwrap();
-    assert_eq!(*changed.lock().unwrap(), 1, "drafts changed was announced");
-    assert_eq!(draft_count(&h), 1);
-    assert_eq!(h.view().pending_claims[0].draft_id.as_deref(), Some(retried.draft_id.as_str()));
+    assert_eq!(*changed.lock().unwrap(), 1, "tasks changed was announced");
+    assert_eq!(task_count(&h), 1);
+    assert_eq!(h.view().pending_claims[0].task_id.as_deref(), Some(retried.task_id.as_str()));
 
     // Once the disk takes it, the claim moves to disk.
     std::fs::remove_file(&local).unwrap();
     let again = retry_impl(&h.handle(), 4).unwrap();
-    assert_eq!(again.draft_id, retried.draft_id);
+    assert_eq!(again.task_id, retried.task_id);
     assert_eq!(load_github_pending_claims_from(&h.root()).len(), 1);
     assert_eq!(writes(&h), 1, "no retry changed the status");
 
@@ -136,7 +136,7 @@ fn an_acknowledgement_clears_a_claim_held_in_memory() {
     assert!(h.view().pending_claims.is_empty());
 }
 
-/// GPP-FR-TOED: a retry needs no current selection: it links the draft to
+/// GPP-FR-TOED: a retry needs no current selection: it links the task to
 /// the Project the claim recorded, after the selection was cleared or
 /// changed.
 #[test]
@@ -147,14 +147,14 @@ fn a_retry_works_after_the_selection_changed() {
 
     h.select(None);
     let cleared = retry_impl(&h.handle(), 4).unwrap();
-    let link = crate::drafts::github_issue_link(&h.root(), &cleared.draft_id).unwrap();
+    let link = crate::tasks::github_issue_link(&h.root(), &cleared.task_id).unwrap();
     assert_eq!(link.project_node_id, PROJECT);
 
     crate::project_settings::save_github_pending_claims_to(&h.root(), &[pending(5, None)]).unwrap();
     h.fake.hold_issue(5, "In Progress", Some("Task"), "OPEN");
     h.select(Some("PVT_other"));
     let changed = retry_impl(&h.handle(), 5).unwrap();
-    let link = crate::drafts::github_issue_link(&h.root(), &changed.draft_id).unwrap();
+    let link = crate::tasks::github_issue_link(&h.root(), &changed.task_id).unwrap();
     assert_eq!(link.project_node_id, PROJECT);
     assert_eq!(writes(&h), 0);
 }

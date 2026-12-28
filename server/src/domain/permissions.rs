@@ -20,17 +20,17 @@ pub enum Permission {
     #[serde(rename = "project.manage_acl")]
     ProjectManageAcl,
     #[serde(rename = "draft.read")]
-    DraftRead,
+    TaskRead,
     #[serde(rename = "draft.create")]
-    DraftCreate,
+    TaskCreate,
     #[serde(rename = "draft.update")]
-    DraftUpdate,
+    TaskUpdate,
     #[serde(rename = "draft.archive")]
-    DraftArchive,
+    TaskArchive,
     #[serde(rename = "draft.delete")]
-    DraftDelete,
+    TaskDelete,
     #[serde(rename = "draft.graduate")]
-    DraftGraduate,
+    TaskGraduate,
     #[serde(rename = "conversation.read")]
     ConversationRead,
     #[serde(rename = "conversation.create")]
@@ -51,12 +51,12 @@ impl Permission {
         Permission::ProjectRead,
         Permission::ProjectUpdate,
         Permission::ProjectManageAcl,
-        Permission::DraftRead,
-        Permission::DraftCreate,
-        Permission::DraftUpdate,
-        Permission::DraftArchive,
-        Permission::DraftDelete,
-        Permission::DraftGraduate,
+        Permission::TaskRead,
+        Permission::TaskCreate,
+        Permission::TaskUpdate,
+        Permission::TaskArchive,
+        Permission::TaskDelete,
+        Permission::TaskGraduate,
         Permission::ConversationRead,
         Permission::ConversationCreate,
         Permission::ConversationAppend,
@@ -71,12 +71,12 @@ impl Permission {
             Permission::ProjectRead => "project.read",
             Permission::ProjectUpdate => "project.update",
             Permission::ProjectManageAcl => "project.manage_acl",
-            Permission::DraftRead => "draft.read",
-            Permission::DraftCreate => "draft.create",
-            Permission::DraftUpdate => "draft.update",
-            Permission::DraftArchive => "draft.archive",
-            Permission::DraftDelete => "draft.delete",
-            Permission::DraftGraduate => "draft.graduate",
+            Permission::TaskRead => "task.read",
+            Permission::TaskCreate => "task.create",
+            Permission::TaskUpdate => "task.update",
+            Permission::TaskArchive => "task.archive",
+            Permission::TaskDelete => "task.delete",
+            Permission::TaskGraduate => "task.graduate",
             Permission::ConversationRead => "conversation.read",
             Permission::ConversationCreate => "conversation.create",
             Permission::ConversationAppend => "conversation.append",
@@ -145,11 +145,11 @@ impl ProjectRole {
     /// an administrator holds every contributor permission.
     pub fn permissions(self) -> Vec<Permission> {
         const VIEWER: [Permission; 3] =
-            [Permission::ProjectRead, Permission::DraftRead, Permission::ConversationRead];
+            [Permission::ProjectRead, Permission::TaskRead, Permission::ConversationRead];
         const CONTRIBUTOR: [Permission; 7] = [
-            Permission::DraftCreate,
-            Permission::DraftUpdate,
-            Permission::DraftArchive,
+            Permission::TaskCreate,
+            Permission::TaskUpdate,
+            Permission::TaskArchive,
             Permission::ConversationCreate,
             Permission::ConversationAppend,
             Permission::ConversationUpdate,
@@ -158,8 +158,8 @@ impl ProjectRole {
         const ADMINISTRATOR: [Permission; 5] = [
             Permission::ProjectUpdate,
             Permission::ProjectManageAcl,
-            Permission::DraftDelete,
-            Permission::DraftGraduate,
+            Permission::TaskDelete,
+            Permission::TaskGraduate,
             Permission::ConversationLock,
         ];
 
@@ -237,12 +237,12 @@ mod tests {
                 "project.read",
                 "project.update",
                 "project.manage_acl",
-                "draft.read",
-                "draft.create",
-                "draft.update",
-                "draft.archive",
-                "draft.delete",
-                "draft.graduate",
+                "task.read",
+                "task.create",
+                "task.update",
+                "task.archive",
+                "task.delete",
+                "task.graduate",
                 "conversation.read",
                 "conversation.create",
                 "conversation.append",
@@ -263,7 +263,7 @@ mod tests {
         assert_eq!(ProjectRole::Owner.permissions().len(), 15);
         assert_eq!(ProjectRole::Viewer.permissions(), {
             let mut expected =
-                vec![Permission::ProjectRead, Permission::DraftRead, Permission::ConversationRead];
+                vec![Permission::ProjectRead, Permission::TaskRead, Permission::ConversationRead];
             expected.sort();
             expected
         });

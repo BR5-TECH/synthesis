@@ -2,8 +2,8 @@
  * The Factory tabs (`TAB-tabs.md` TAB-FR-02, TAB-FR-RHHY, TAB-FR-LQME).
  *
  * Viewer-only tabs, each identified by its subject: the roadmap proposal, a
- * feature, a change request, a run, a merge, and Reconcile. A Factory tab
- * carries no `artifactId` and no `draftId`, so it holds no editing session and
+ * feature, a task, a run, a merge, and Reconcile. A Factory tab
+ * carries no `artifactId` and no `taskId`, so it holds no editing session and
  * File → Save stays unavailable while it is active (SNV-FR-28).
  */
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
@@ -29,7 +29,7 @@ export interface FactoryTabActions {
 /** TAB-FR-RHHY: the record of a Factory tab. */
 export function factoryTabRecord(target: FactoryTabTarget, label: string): Tab {
   const record: Tab = { id: factoryTabId(target), label, kind: "factory", factory: target };
-  // CRA-FR-QZWS: the change request tab carries the header chip `CR`.
+  // CRA-FR-QZWS: the task tab carries the header chip `CR`.
   if (target.kind === "change_request") return { ...record, chip: "CR", type: "spec" };
   return record;
 }

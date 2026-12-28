@@ -152,7 +152,7 @@ interface RailRowProps {
 }
 
 /**
- * GRH-FR-FYTH: one run, named for its source draft (or, for a merge run, by
+ * GRH-FR-FYTH: one run, named for its source task (or, for a merge run, by
  * its `Merge <stream>` title), with the stream it runs in, its state in words and — in a queue — its place in that queue.
  */
 function RailRow({
@@ -184,7 +184,7 @@ function RailRow({
         // `aria-current` rather than `aria-selected`, which is meaningful only
         // on an option, a tab or a row of a grid.
         aria-current={selected ? "true" : undefined}
-        // The row's name is the run's title and nothing else — a draft's name,
+        // The row's name is the run's title and nothing else — a task's name,
         // or a merge run's `Merge <stream>` (GRU-FR-HDPQ): the state and the
         // stream beside it are about the run rather than what to call it.
         aria-label={runTitle(run)}

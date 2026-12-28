@@ -44,21 +44,21 @@ export interface UsePublicationChooserResult {
 
 /** The cached lists of `remoteName`, or null where the read fails. */
 async function cachedMetadata(
-  draftId: string,
+  taskId: string,
   remoteName: string,
 ): Promise<PublicationMetadata | null> {
   try {
     return await getPublicationMetadataCache(remoteName);
   } catch (e) {
     logWarn(["frontend", "remote"], "publication metadata cache could not be read", {
-      draftId,
+      taskId,
       error: String(e),
     });
     return null;
   }
 }
 
-export function usePublicationChooser(draftId: string | null): UsePublicationChooserResult {
+export function usePublicationChooser(taskId: string | null): UsePublicationChooserResult {
   const [chooser, setChooser] = useState<PublicationChooserState | null>(null);
   // A chooser closed before an answer lands must not be reopened by it.
   const request = useRef(0);
@@ -100,7 +100,7 @@ export function usePublicationChooser(draftId: string | null): UsePublicationCho
 
   const openChooser = useCallback(
     async (remoteName: string, persist: boolean) => {
-      if (!draftId) return;
+      if (!taskId) return;
       const ticket = ++request.current;
       setChooser({
         remoteName,
@@ -110,7 +110,7 @@ export function usePublicationChooser(draftId: string | null): UsePublicationCho
         error: null,
         refreshing: false,
       });
-      const cached = await cachedMetadata(draftId, remoteName);
+      const cached = await cachedMetadata(taskId, remoteName);
       if (ticket !== request.current) return;
       if (cached) {
         // NAW-FR-HNVR / NAW-FR-WMEP: the cached lists render at once.
@@ -126,11 +126,11 @@ export function usePublicationChooser(draftId: string | null): UsePublicationCho
         return;
       }
       try {
-        const metadata = await loadPublicationMetadata(draftId, remoteName);
+        const metadata = await loadPublicationMetadata(taskId, remoteName);
         update(ticket, (state) => ({ ...state, status: "ready", metadata, error: null }));
       } catch (e) {
         logError(["frontend", "remote"], "publication metadata could not be read", {
-          draftId,
+          taskId,
           error: String(e),
         });
         update(ticket, (state) => ({
@@ -141,7 +141,7 @@ export function usePublicationChooser(draftId: string | null): UsePublicationCho
         }));
       }
     },
-    [draftId, refresh, update],
+    [taskId, refresh, update],
   );
 
   const closeChooser = useCallback(() => {

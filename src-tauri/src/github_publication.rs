@@ -69,7 +69,7 @@ const MSG_PUBLISH: &str = "task publication";
 pub(crate) struct TestSecret(pub String);
 
 fn announce<R: tauri::Runtime>(app: &tauri::AppHandle<R>, task_id: &str) {
-    let _ = app.emit_project(TASK_PUBLICATION_CHANGED, serde_json::json!({ "draftId": task_id }));
+    let _ = app.emit_project(TASK_PUBLICATION_CHANGED, serde_json::json!({ "taskId": task_id }));
 }
 
 /// The project's configured Git remotes, by name and URL (GHP-FR-WKDE).

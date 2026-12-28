@@ -87,17 +87,20 @@ fn changing_the_active_worktree_replaces_what_is_searchable() {
         .app
         .state::<crate::bm25_index::Bm25Indexer>()
         .mount(&crate::fs::RootFs::for_root(&b_root));
+    a.reindex();
     // The session's reach follows the worktree it governs (FSA-FR-29).
     let session = agent_session(&a.fixture.app, &b_root, "note-search-b");
     let tool = NoteSearchTool::new(a.fixture.handle(), session);
 
-    assert!(
-        block_on(tool.call(NoteSearchArgs { query: "golf".into(), limit: None }))
+    let found = |query: &str| {
+        block_on(tool.call(NoteSearchArgs { query: query.into(), limit: None }))
             .expect("the call succeeds")
             .notes
-            .is_empty(),
-        "no note of A is returned once B is active",
-    );
+            .len()
+    };
+    // B keeps its notes in the content root (SBS-FR-HQEU).
+    assert_eq!(found("hotel"), 1, "the note of B is returned");
+    assert_eq!(found("golf"), 0, "no note of A is returned once B is active");
 }
 
 /// NST-FR-19: the tool is read-only.
@@ -122,8 +125,8 @@ fn searching_leaves_every_note_and_the_worktree_exactly_as_they_were() {
     .expect("a discussion opens");
     fixture.reindex();
 
-    let before = tree_fingerprint(&fixture.root());
-    assert!(before.len() >= 3, "precondition: the fixture has content");
+    let before = crate::tools::tests::both_snapshots(&fixture.root());
+    assert!(before.iter().all(|root| !root.is_empty()), "precondition: each root has content");
 
     for (query, limit) in [
         ("teardown", None),
@@ -131,13 +134,14 @@ fn searching_leaves_every_note_and_the_worktree_exactly_as_they_were() {
         ("overlay", Some(20)),
         ("nothing at all", Some(7)),
     ] {
-        let _ = fixture.search(query, limit);
+        let some = !fixture.search(query, limit).is_empty();
+        assert_eq!(some, query != "nothing at all", "{query}");
     }
     // A refusal changes nothing either.
     let _ = fixture.refusal("", None);
 
     assert_eq!(
-        tree_fingerprint(&fixture.root()),
+        crate::tools::tests::both_snapshots(&fixture.root()),
         before,
         "every note file, every discussion, and everything else is byte-identical",
     );
@@ -146,26 +150,4 @@ fn searching_leaves_every_note_and_the_worktree_exactly_as_they_were() {
         crate::notes::note_record(&fixture.root(), &discussed).unwrap().updated_at,
         "2026-01-01T00:00:00Z",
     );
-}
-
-/// Every file under `root`, with its bytes hashed.
-fn tree_fingerprint(root: &std::path::Path) -> Vec<(String, String)> {
-    fn walk(dir: &std::path::Path, base: &std::path::Path, out: &mut Vec<(String, String)>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                walk(&path, base, out);
-            } else if let Ok(bytes) = std::fs::read(&path) {
-                let rel = path.strip_prefix(base).unwrap_or(&path);
-                out.push((rel.to_string_lossy().into_owned(), crate::fs::sha256_bytes(&bytes)));
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(root, root, &mut out);
-    out.sort();
-    out
 }

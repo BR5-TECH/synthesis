@@ -9,7 +9,7 @@ use crate::project_scope::context::JoinLogged as _;
 use tauri::Manager;
 
 use super::refusals::FixedKind;
-use super::{require_project_root, ToolRefusal};
+use super::{require_stored_root, ToolRefusal};
 use crate::openspec::{OpenSpec, OpenSpecReadError};
 
 #[cfg(test)]
@@ -82,13 +82,15 @@ pub fn common_refusal(
     }
 }
 
-/// TLC-FR-13: the agent session's root, or the shared refusal. The seam is
+/// TLC-FR-13: the project root, or the shared refusal. It is the root that knows
+/// the settings, because the seam reads the OpenSpec mode (PSS-FR-IMDN) before it
+/// reads the `openspec/` folder. No tool here takes a path. The seam is
 /// the application's one instance; a missing one reads as unavailable.
 pub fn resolve<'a, R: tauri::Runtime>(
     app: &'a tauri::AppHandle<R>,
     session: &str,
 ) -> Result<(crate::fs::RootFs, tauri::State<'a, OpenSpec>), ToolRefusal> {
-    let root = require_project_root(app, session)?;
+    let root = require_stored_root(app, session)?;
     let seam = app.try_state::<OpenSpec>().ok_or_else(unavailable)?;
     Ok((root, seam))
 }

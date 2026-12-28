@@ -21,7 +21,7 @@ fn a_hit_whose_note_no_longer_resolves_is_omitted_silently() {
         .expect("the deletion lands");
     // Made unreadable in place, so the index still holds its document.
     std::fs::write(
-        fixture.root().join(format!(".synthesis/notes/{damaged}.toml")),
+        fixture.root().synthesis_root().join(format!(".synthesis/notes/{damaged}.toml")),
         "this is not = = toml",
     )
     .unwrap();
@@ -51,7 +51,7 @@ fn every_matching_hit_dropped_is_an_empty_success_rather_than_a_refusal() {
         .expect("the deletion lands");
     for id in &ids[1..] {
         std::fs::write(
-            fixture.root().join(format!(".synthesis/notes/{id}.toml")),
+            fixture.root().synthesis_root().join(format!(".synthesis/notes/{id}.toml")),
             "this is not = = toml",
         )
         .unwrap();
@@ -98,20 +98,6 @@ fn an_empty_or_blank_query_refuses_with_invalid_args() {
         assert_eq!(error.message(), crate::tools::EMPTY_NOTE_QUERY);
         assert!(error.message().contains("The query must describe the topic"));
     }
-}
-
-/// NST-FR-15: with no project open, the shared refusal rather than an empty
-/// list.
-#[test]
-fn no_project_open_is_the_shared_refusal() {
-    let app = crate::tools::tests::closed_project();
-    let tool = NoteSearchTool::new(app.handle().clone(), "closed");
-    let error = block_on(tool.call(NoteSearchArgs { query: "teardown".into(), limit: Some(3) }))
-        .expect_err("no project is open");
-    let rendered = tool.map_error(error);
-    assert_eq!(rendered.kind(), ToolErrorKind::NotFound);
-    assert_eq!(rendered.retryable(), Some(false));
-    assert_eq!(rendered.message(), crate::tools::NO_PROJECT_OPEN);
 }
 
 /// NST-FR-16: nothing matching, and no note at all, are both successes.

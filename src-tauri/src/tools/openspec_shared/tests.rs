@@ -80,6 +80,16 @@ fn project_with(runner: FakeRunner, probe: FakeProbe, uses_openspec: bool) -> Pr
     Project { app, dir, session, runner }
 }
 
+/// Store `openspecMode = "off"` in a store root of its own, as the `synthesis`
+/// branch keeps it.
+fn turn_mode_off_in_a_store(p: &Project) -> TempDir {
+    let (root, store) = crate::tools::tests::mount_with_store(&p.app);
+    let settings = root.synthesis_root().join(".synthesis/project.toml");
+    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    std::fs::write(settings, "openspecMode = \"off\"\n").unwrap();
+    store
+}
+
 fn project(runner: FakeRunner) -> Project {
     project_with(runner, FakeProbe::default().with_executable(CLI), true)
 }
@@ -235,7 +245,11 @@ fn each_tool_refuses_with_no_project_open() {
 fn each_tool_refuses_as_unavailable_when_the_mode_or_the_cli_is_missing() {
     let inactive = project_with(full_runner(), FakeProbe::default().with_executable(CLI), false);
     let no_cli = project_with(full_runner(), FakeProbe::default(), true);
-    for p in [&inactive, &no_cli] {
+    // PSS-FR-IMDN, SBS-FR-NDTZ: the mode is off in a store that the agent session
+    // does not reach.
+    let off = project(full_runner());
+    let _store = turn_mode_off_in_a_store(&off);
+    for p in [&inactive, &no_cli, &off] {
         let buffer = buffer();
         let message = crate::tools::openspec_shared::UNAVAILABLE;
         assert_refusal(&list_specs(p, buffer).unwrap_err(), ToolErrorKind::Other, false, message);
@@ -250,6 +264,7 @@ fn each_tool_refuses_as_unavailable_when_the_mode_or_the_cli_is_missing() {
     // No read process starts for either.
     assert_eq!(inactive.runner.calls_of("list"), 0);
     assert_eq!(no_cli.runner.calls().len(), 0);
+    assert_eq!(off.runner.calls_of("list"), 0);
 }
 
 // LOS-FR-SBNB, LOS-FR-IEDQ, LOS-FR-GPCY, ROS-FR-MOFU, LOC-FR-YEQH,

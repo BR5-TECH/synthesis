@@ -14,15 +14,18 @@ fn is_read_only() {
     fixture.draft("two", "# Plan\n\nteardown ordering\n");
     fixture.reindex();
 
-    let before = crate::tools::tests::tree_snapshot(fixture.root().path());
+    let before = crate::tools::tests::both_snapshots(&fixture.root());
     for query in ["teardown", "ordering", "nothing here"] {
         for limit in [None, Some(1), Some(1000)] {
-            let _ = block_on(fixture.tool().call(DraftSearchArgs { query: query.into(), limit }));
+            let found =
+                block_on(fixture.tool().call(DraftSearchArgs { query: query.into(), limit }));
+            let some = !found.expect("searches").drafts.is_empty();
+            assert_eq!(some, query != "nothing here", "{query}");
         }
     }
     assert_eq!(
         before,
-        crate::tools::tests::tree_snapshot(fixture.root().path()),
+        crate::tools::tests::both_snapshots(&fixture.root()),
         "no prompt, record, history, proposal, comment log, or conversation changed"
     );
 }

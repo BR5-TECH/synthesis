@@ -171,13 +171,13 @@ fn a_refused_call_records_no_text_the_model_or_the_author_wrote() {
             .collect::<Vec<_>>(),
     )
     .expect("records render");
-    for secret in [
+    let texts = [
         secret_after,
         "A RATIONALE NOBODY SHOULD SEE IN A LOG",
         "A NOTE NOBODY SHOULD SEE IN A LOG",
-    ] {
-        assert!(!rendered.contains(secret), "a log record carried `{secret}`");
-    }
+    ];
+    let found = texts.iter().position(|text| rendered.contains(text));
+    assert_eq!(found, None, "a log record carried the text at this place");
     // The shape did reach it, which is the whole point of the pair — and so did
     // the code, which is a term this file chose rather than anything composed.
     assert!(rendered.contains("hunksNamingText"));

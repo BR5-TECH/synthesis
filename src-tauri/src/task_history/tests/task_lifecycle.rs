@@ -167,9 +167,9 @@ fn the_log_names_the_task_and_the_entry_and_carries_no_composed_text() {
     // whole buffer rather than this task's records, because a leak that landed
     // on a record naming no task would pass a narrower check.
     let haystack = serde_json::to_string(&records).expect("records serialise");
-    for secret in [PROMPT_TEXT, CANDIDATE_TEXT, "The opening buries the point."] {
-        assert!(!haystack.contains(secret), "{secret:?} reached the session log",);
-    }
+    let texts = [PROMPT_TEXT, CANDIDATE_TEXT, "The opening buries the point."];
+    let found = texts.iter().position(|text| haystack.contains(text));
+    assert_eq!(found, None, "the text at this place reached the session log");
 }
 
 // ---------------------------------------------------------------------------

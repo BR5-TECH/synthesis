@@ -278,10 +278,10 @@ pub fn open_discussion_spoken_in(
         {
             return Err(ERR_DRAFT_NOT_FOUND.to_string());
         }
-        DiscussionTarget::Artifact { artifact_id } if fragment.is_none() => {
-            if !artifact_stands(worktree, artifact_id) {
-                return Err(ERR_ARTIFACT_NOT_FOUND.to_string());
-            }
+        DiscussionTarget::Artifact { artifact_id }
+            if fragment.is_none() && !artifact_stands(worktree, artifact_id) =>
+        {
+            return Err(ERR_ARTIFACT_NOT_FOUND.to_string());
         }
         _ => {}
     }

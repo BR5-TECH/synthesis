@@ -4,10 +4,10 @@
 **HLD:** DL-4, OS-1
 
 ## Intent
-In OpenSpec mode the specification map (per `../ui/SMP-specification-map.md`) shows the project's own OpenSpec specifications and not a demo index. This module builds that index from the reads of `OSM-openspec-mode.md`: the live capabilities and their requirements, put in groups by the first segment of the capability id; a chip for each active change on each capability that it touches, in the active worktree and on every live work stream; and the result of one strict validation as the completeness of each requirement. The architect then sees in one place what the live specifications hold, which of them are not valid, and which changes are about to alter them. OpenSpec records no dependency between capabilities and no organization of the author, so the index holds neither. Out of scope: the rendering of the map, which is the map specs' own; any write; the index of a project that is not in OpenSpec mode, which stays the demo index of `../ui/SMP-specification-map.md` SMP-FR-HWIC; and a cache of the index beyond the map session.
+In OpenSpec mode the specification map (per `../ui/SMP-specification-map.md`) shows the project's own OpenSpec specifications. This module builds that index from the reads of `OSM-openspec-mode.md`: the live capabilities and their requirements, put in groups by the first segment of the capability id; a chip for each active change on each capability that it touches, in the active worktree and on every live work stream; and the result of one strict validation as the completeness of each requirement. The architect then sees in one place what the live specifications hold, which of them are not valid, and which changes are about to alter them. OpenSpec records no dependency between capabilities and no organization of the author, so the index holds neither. Out of scope: the rendering of the map, which is the map specs' own; any write; the index of a project that is not in OpenSpec mode, which stays the demo index of `../ui/SMP-specification-map.md` SMP-FR-HWIC; and a cache of the index beyond the map session.
 
 ## Functional requirements
-1. **OSI-FR-OSWD** `load_specification_map()` answers `{ source: "demo" }` where a project is open and OpenSpec mode is not active (per `OSM-openspec-mode.md` OSM-FR-UILN), and starts no process. Otherwise it answers `{ source: "openspec", index }`, with the index that this module builds.
+1. **OSI-FR-OSWD** `load_specification_map()` answers `{ source: "none" }` where a project is open and OpenSpec mode is not active (per `OSM-openspec-mode.md` OSM-FR-UILN), and starts no process. Otherwise it answers `{ source: "openspec", index }`, with the index that this module builds.
 2. **OSI-FR-XUJG** The index has exactly three levels, named `groups` and `group`, `capabilities` and `capability`, and `requirements` and `requirement`. A root node is a **capability group**, the children of a group are capability nodes, and the children of a capability node are requirement nodes, which are the spec nodes of `../ui/SMP-specification-map.md` SMP-FR-FEJV.
 3. **OSI-FR-SJNC** The live capabilities are read in the active worktree: `list_capabilities` once (per OSM-FR-JTOQ), then `read_capability` once for each capability (per OSM-FR-SIBT). A read that fails fails the load with the code of the read.
 4. **OSI-FR-MAUQ** A capability whose id holds a `/` belongs to the group of the first path segment of its id. A capability whose id holds no `/` belongs to the **root group**. The root group comes first where it has a capability, and the other groups follow in the ascending order of their segments.
@@ -41,7 +41,7 @@ Names match `../ui/SMP-specification-map.md` byte-for-byte:
 ### Payload shapes
 ```text
 SpecificationMapLoad =
-  | { source: "demo" }                         // OSI-FR-OSWD: the UI shows its demo index
+  | { source: "none" }                         // OSI-FR-OSWD: the project has no OpenSpec index
   | { source: "openspec", index: OpenSpecMapIndex }
 
 OpenSpecMapIndex {

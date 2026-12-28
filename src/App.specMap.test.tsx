@@ -14,7 +14,35 @@ import { resetLayoutPreferencesCache } from "./state/layoutPreferences";
 import { resetPanelReveals } from "./state/panelReveal";
 import { defaultInvoke, enterIde, resetAppFixture, tabLabels } from "./test/appFixtures";
 
+import { OPENSPEC_LEVELS, requirement } from "./test/specMapFixtures";
+
 const invokeMock = vi.fn();
+
+/** OSI contract: an OpenSpec index with one capability, whose file is in the panel. */
+const OPENSPEC_MAP = {
+  source: "openspec",
+  index: {
+    levels: OPENSPEC_LEVELS,
+    roots: [
+      {
+        id: "group:/",
+        label: "specs",
+        summary: "",
+        children: [
+          {
+            id: "capability:changes",
+            label: "Changes panel",
+            summary: "",
+            children: [{ ...requirement("changes", 1), path: "specifications/ui/CHG-changes.md" }],
+          },
+        ],
+      },
+    ],
+    dependencies: [],
+    validation: "valid",
+    unreadLocations: 0,
+  },
+};
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
@@ -62,7 +90,7 @@ beforeEach(() => {
   resetAppFixture();
   invokeMock.mockReset();
   invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) =>
-    defaultInvoke(cmd, args),
+    cmd === "load_specification_map" ? OPENSPEC_MAP : defaultInvoke(cmd, args),
   );
   resetAppPreferencesCache();
   resetLayoutPreferencesCache();
@@ -104,7 +132,7 @@ describe("the Map tab through the shell", () => {
 
     await userEvent.click(await within(projectPanel()).findByText("CHG-changes.md"));
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "CHG commits panel" })).toHaveAttribute("data-selected", "true"),
+      expect(screen.getByRole("button", { name: /^Changes panel/ })).toHaveAttribute("data-selected", "true"),
     );
     expect(tabLabels()).not.toContain("CHG-changes.md");
     expect(tabLabels()).toContain("Map");
@@ -126,13 +154,16 @@ describe("the Map tab through the shell", () => {
     await screen.findByTestId("spec-map-canvas");
     await userEvent.click(await within(projectPanel()).findByText("CHG-changes.md"));
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "CHG commits panel" })).toHaveAttribute("data-selected", "true"),
+      expect(screen.getByRole("button", { name: /^Changes panel/ })).toHaveAttribute("data-selected", "true"),
     );
     // SMP-FR-SWCL: jsdom measures a tab of 0px, so the shown Discussion column
     // replaces the inspector. Hiding the column brings the inspector back.
     await userEvent.click(screen.getByRole("button", { name: "Discussion" }));
     const openInspector = screen.queryByRole("button", { name: "inspector" });
     if (openInspector) await userEvent.click(openInspector);
+    // Only a requirement names a file, so the author selects one first.
+    const inspector = screen.getByRole("complementary", { name: "Inspector" });
+    await userEvent.click(within(inspector).getByRole("button", { name: /changes requirement 1/ }));
     await userEvent.click(
       within(screen.getByRole("complementary", { name: "Inspector" })).getByRole("button", { name: "Open in editor" }),
     );

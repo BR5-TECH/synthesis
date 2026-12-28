@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import * as api from "../api";
-import { Icon } from "./icons";
 import { TokenIdentityLine, tokenErrorMessage } from "./GithubTokens";
 import { ProjectAiIntegrations } from "./AiIntegrations";
 import { ProjectAgents, type AgentEditorRequest } from "./Agents";
@@ -37,13 +36,6 @@ import type { ProjectSectionKey } from "../settingsWindow";
 import type { GithubTokenBinding, GithubTokenRecord, LineEndings } from "../types";
 
 export type { ProjectSectionKey };
-
-const plugins: [string, string, boolean][] = [
-  ["markdown-toolbar", "Built-in Tiptap markdown toolbar", true],
-  ["git-pr", "Git pull-request integration", true],
-  ["mcp-bridge", "MCP bridge — expose artifacts to remote agents", false],
-  ["scenario-coverage", "Spec-to-scenario coverage canvas (preview)", true],
-];
 
 /**
  * SET-FR-10 / SET-FR-11: the line-ending convention is a *shared* project
@@ -148,44 +140,6 @@ export function Settings({
       {/* SET-FR-FZKL through SET-FR-ABXE: the OpenSpec section. Keyed on the
           content root so a project or worktree change reads its status again. */}
       {section === "openspec" && <OpenSpecSection key={contentRoot} />}
-
-      {section === "plugins" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {plugins.map(([id, label, on]) => (
-            <div
-              key={id}
-              className="card"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                padding: "12px 14px",
-              }}
-            >
-              <div style={{ flex: 1 }}>
-                <div
-                  style={{
-                    fontSize: "var(--fs-ui-md)",
-                    fontWeight: 600,
-                    color: "var(--fg-1)",
-                  }}
-                >
-                  {id}
-                </div>
-                <div className="t-ui-sm t-muted">{label}</div>
-              </div>
-              <button className="btn btn--ghost btn--sm">Configure</button>
-              <div className="toggle" data-on={on}></div>
-            </div>
-          ))}
-          <button
-            className="btn btn--default btn--sm"
-            style={{ alignSelf: "flex-start", marginTop: 8 }}
-          >
-            <Icon.Plus size={12} /> Install plugin…
-          </button>
-        </div>
-      )}
 
       {section === "project" && (
         <SettingsCard>
@@ -353,16 +307,6 @@ export function Settings({
           once, so it takes no part in the save-before-close sweep. */}
       {section === "factory" && <FactorySettingsSection key={contentRoot} contentRoot={contentRoot} />}
 
-      {/* The placeholder for the sections that are still stubs. */}
-      {(section === "bindings" || section === "adapters") && (
-        <div className="card set-empty">
-          <div>Section forms are stubbed in this UI kit.</div>
-          <div className="t-ui-xs">
-            See specifications/ui/SET-project-settings.md SET-FR-04 through SET-FR-08 for the full
-            surface.
-          </div>
-        </div>
-      )}
     </>
   );
 

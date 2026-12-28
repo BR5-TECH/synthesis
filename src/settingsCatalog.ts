@@ -420,12 +420,6 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         "token credential pat app authentication",
       ),
       p(
-        "bindings",
-        "Target repo bindings",
-        "Where this project's artifacts are published.",
-        "repository publish",
-      ),
-      p(
         "github-polling",
         "GitHub Project settings",
         "Which GitHub Project the Git panel reads ready tasks from, how often, and how changes are published as issues.",
@@ -787,27 +781,6 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           { item: "reindex", label: "Index", words: "reindex rebuild embeddings status" },
         ],
       ),
-    ],
-  },
-  {
-    key: "extensions",
-    label: "Plugins and adapters",
-    icon: "Layers",
-    sections: [
-      g(
-        "plugins",
-        "Installed plugins",
-        "Plugins installed for this machine. Each project turns them on in its own Plugins section.",
-        "extension install",
-      ),
-      p("plugins", "Plugins", "Manage plugins for this project.", "extension enable"),
-      g(
-        "adapters",
-        "Installed adapters",
-        "Agent adapters installed for this machine. Each project configures them in its Agent adapters section.",
-        "install",
-      ),
-      p("adapters", "Agent adapters", "The agent backends available to this project.", "backend"),
     ],
   },
 ];

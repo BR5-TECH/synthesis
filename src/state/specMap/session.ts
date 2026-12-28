@@ -342,10 +342,10 @@ export class SpecMapSessionStore {
   }
 
   /**
-   * SMP-FR-TKUS: on the first render of a map session, ask for the delivery
-   * source and show Delivery where it is not `none`. A lens the author chose
-   * while the answer was in flight stays. A failed answer shows
-   * Specifications.
+   * SMP-FR-TKUS: on the first render of a map session, show Specifications
+   * where the project has no plan and has an OpenSpec index, or an index that
+   * could not be read, and Delivery otherwise. A lens the author chose while
+   * the answers were in flight stays.
    */
   decideLens = async (): Promise<void> => {
     if (this.state.lens !== null || this.decidingLens) return;
@@ -358,7 +358,13 @@ export class SpecMapSessionStore {
       if (generation !== this.generation) return;
       const source = await this.ops.getDeliverySource();
       if (generation !== this.generation) return;
-      const lens: MapLens = source.kind === "none" ? "specifications" : "delivery";
+      let lens: MapLens = "delivery";
+      if (source.kind === "none") {
+        await this.load();
+        if (generation !== this.generation) return;
+        const { status, index } = this.state;
+        if (status === "error" || (index && index.source !== "none")) lens = "specifications";
+      }
       logInfo(["frontend"], "map tab chose its default lens", {
         sourceKind: source.kind,
         lens: this.state.lens ?? lens,
@@ -369,7 +375,7 @@ export class SpecMapSessionStore {
       logWarn(["frontend"], "the delivery source of the map could not be read", {
         reason: e instanceof Error ? e.name : typeof e,
       });
-      if (this.state.lens === null) this.set({ lens: "specifications" }, false);
+      if (this.state.lens === null) this.set({ lens: "delivery" }, false);
     } finally {
       if (generation === this.generation) this.decidingLens = false;
     }
@@ -535,7 +541,7 @@ export class SpecMapSessionStore {
       const selected = this.state.selection;
       if (selected && !refExists(tree, selected)) this.set({ selection: null });
       logInfo(["frontend"], "specification map loaded", {
-        source: index.source ?? "demo",
+        source: index.source ?? "unnamed",
         roots: index.roots.length,
         specs: tree.specs.size,
         changes: tree.changes.size,

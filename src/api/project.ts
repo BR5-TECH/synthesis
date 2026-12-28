@@ -13,8 +13,6 @@ import type {
   BrowseResult,
   CreateMode,
   FontFamily,
-  InstalledAdapter,
-  InstalledPlugin,
   LayoutPreferences,
   WorkspaceState,
   ProjectHandle,
@@ -109,21 +107,6 @@ export const saveAppPreferences = (preferences: AppPreferences) =>
  */
 export const listSystemFonts = () =>
   invoke<FontFamily[]>("list_system_fonts");
-
-export const listInstalledPlugins = () =>
-  invoke<InstalledPlugin[]>("list_installed_plugins");
-
-export const installPlugin = (source: string) =>
-  invoke<InstalledPlugin>("install_plugin", { source });
-
-export const uninstallPlugin = (id: string) =>
-  invoke<void>("uninstall_plugin", { id });
-
-export const listAgentAdapters = () =>
-  invoke<InstalledAdapter[]>("list_agent_adapters");
-
-export const installAdapter = (source: string) =>
-  invoke<InstalledAdapter>("install_adapter", { source });
 
 // --- Layout preferences (layout.rs) ---------------------------------------
 

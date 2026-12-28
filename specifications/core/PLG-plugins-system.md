@@ -3,13 +3,13 @@
 **Spec code:** `PLG`
 
 ## Intent
-The plugin system is foundational architecture, not a deferred feature. Core Synthesis owns the artifact model, Git integration, editor, and a plugin host; non-core capabilities are plugins. This spec captures the **minimum decisions** needed for the walking skeleton: the plugin categories the host recognises, the lifecycle states the UI can observe, and the Settings-tab contract surface. The on-disk plugin format, loader mechanism, sandboxing model, and the Rust trait surface plugins implement are deliberately left open and will be filled in by follow-up specs as plugin needs grow.
+The plugin system is foundational architecture, not a deferred feature. Core Synthesis owns the artifact model, Git integration, editor, and a plugin host; non-core capabilities are plugins. This spec captures the **minimum decisions** needed for the walking skeleton: the plugin categories the host recognises, the lifecycle states the UI can observe, and the contract surface of a later Settings section. The on-disk plugin format, loader mechanism, sandboxing model, and the Rust trait surface plugins implement are deliberately left open and will be filled in by follow-up specs as plugin needs grow.
 
 ## Contract surface
-This module's contract has two faces. Only the first is exposed to the UI in v1.
+This module's contract has two faces. No surface of the application consumes either one yet: the host loads no plugin, so the Settings window has no section for plugins.
 
 ### UI-facing (Tauri commands)
-The six plugin commands; persistence scopes for the underlying state are owned by `GSS-global-settings-storage.md` (registry: install / uninstall / list) and `PSS-project-settings-storage.md` (enablement: enable / disable / configure). The install / uninstall / list commands are surfaced by `../ui/GLS-global-settings.md`; the enable / disable / configure commands by `../ui/SET-project-settings.md`:
+The six plugin commands; persistence scopes for the underlying state are owned by `GSS-global-settings-storage.md` (registry: install / uninstall / list) and `PSS-project-settings-storage.md` (enablement: enable / disable / configure). No command has a UI consumer yet:
 
 - `"list installed plugins"` → `list_installed_plugins` — returns the full registry of plugins installed in user-global, each entry annotated with its enablement state in the currently open project (if any) and its current lifecycle state.
 - `"enable plugin"` → `enable_plugin(id)` — sets enablement to enabled in the currently open project. Errors if no project is open.
@@ -46,7 +46,7 @@ No other lifecycle granularity (e.g. paused, crashed, errored-on-load) is part o
 2. **PLG-FR-02** When no project is open, every entry's `state` is either `registered` or `unsupported`; entries are never `enabled` or `disabled` outside the context of an open project.
 3. **PLG-FR-03** `enable_plugin(id)`, `disable_plugin(id)`, and `configure_plugin(id, config)` all require an open project. Without one, each returns a typed "no project open" error.
 4. **PLG-FR-04** `enable_plugin(id)` transitions the plugin to `enabled` in the currently open project. If the plugin's category is not supported by the current build (`unsupported`), the call returns a typed "category unsupported" error and no state change occurs.
-5. **PLG-FR-05** `install_plugin(source)` accepts a string `source` and adds an entry to the user-global registry. In the walking skeleton, the operation returns a typed "not yet supported in this build" error and does not panic; the command surface exists so the UI Settings → Plugins install flow remains exercisable.
+5. **PLG-FR-05** `install_plugin(source)` accepts a string `source` and adds an entry with that source and a name derived from it to the user-global registry. It fetches, loads, and starts nothing.
 6. **PLG-FR-06** `uninstall_plugin(id)` removes the entry from user-global and triggers the cascade described in `GSS-global-settings-storage.md` GSS-FR-11. Uninstalling a built-in plugin returns a typed "cannot uninstall built-in" error.
 7. **PLG-FR-07** Plugin **categorisation** is fixed at install time; the host does not allow a plugin's category to change between calls.
 8. **PLG-FR-08** Built-in plugins (compiled into the host) are present in `list_installed_plugins` from first launch. The v1 set is just the built-in agent adapters from `ADP-adapters.md`.
@@ -55,7 +55,6 @@ No other lifecycle granularity (e.g. paused, crashed, errored-on-load) is part o
 
 ## Non-functional requirements
 - The walking skeleton ships built-in plugins only; no third-party plugin loading is exercised.
-- The Settings → Plugins section must be navigable and the install action must surface its "not yet supported" error inline rather than crashing.
 - The contract here is forward-stable: filling in the plugin-facing surface in a follow-up spec must not require renaming any of the six Tauri commands above.
 
 ## Open questions (preserved from Notion)

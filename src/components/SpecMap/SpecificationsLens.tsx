@@ -20,6 +20,7 @@ import * as api from "../../api";
 import { typeChip } from "../../artifactTypes";
 import { logInfo, logWarn } from "../../logging";
 import { openOpenSpecChange } from "../../state/openspec/changeRoutes";
+import { openOpenSpecSettings } from "../../state/openspec/settingsRoutes";
 import {
   INITIAL_VIEW,
   type MapView,
@@ -275,6 +276,7 @@ export function SpecificationsLens({
     ready && tree.index.validation === "unavailable" ? (tree.index.validationFailure ?? null) : null,
   );
   const empty = ready && tree.index.roots.length === 0;
+  const noIndex = empty && tree.index.source === "none";
   const docked = windowWidth >= DOCKED_INSPECTOR_WIDTH;
   // SMP-FR-SWCL: below 900px of tab width the column replaces the inspector.
   const columnShown = state.discussion.visible && discussion !== undefined;
@@ -325,6 +327,21 @@ export function SpecificationsLens({
     content = (
       <div className="smap-state" role="status">
         <p className="smap-state__line">Loading the specification map…</p>
+      </div>
+    );
+  } else if (noIndex) {
+    // SMP-FR-HWIC: there is nothing to show, so the view says how to get it.
+    content = (
+      <div className="smap-state">
+        <p className="smap-state__line" role="status">
+          This view shows the OpenSpec specifications of the project. OpenSpec is off in this
+          project.
+        </p>
+        <div className="smap-state__actions">
+          <button type="button" className="btn btn--sm" onClick={openOpenSpecSettings}>
+            Open OpenSpec settings
+          </button>
+        </div>
       </div>
     );
   } else if (empty) {
@@ -428,7 +445,7 @@ export function SpecificationsLens({
         <div className="smap-main">
           {content}
         </div>
-        {ready && inspectorOpen && (
+        {ready && !noIndex && inspectorOpen && (
           <Inspector
             model={inspectorModel(tree, rollups, state.selection)}
             overlay={!docked}

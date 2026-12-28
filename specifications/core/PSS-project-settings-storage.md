@@ -46,10 +46,10 @@ PersistedTab {
 Settings window (per `../ui/SET-project-settings.md`):
 - `"load project config"` → `load_project_config` (project-public)
 - `"save project config"` → `save_project_config` (project-public)
-- `"enable plugin"` → `enable_plugin` (writes project-public)
-- `"disable plugin"` → `disable_plugin` (writes project-public)
-- `"configure plugin (id, config)"` → `configure_plugin` (writes project-public)
-- `"configure adapter (id, config)"` → `configure_adapter` (writes project-public)
+- `"enable plugin"` → `enable_plugin` (writes project-public; no UI consumer yet)
+- `"disable plugin"` → `disable_plugin` (writes project-public; no UI consumer yet)
+- `"configure plugin (id, config)"` → `configure_plugin` (writes project-public; no UI consumer yet)
+- `"configure adapter (id, config)"` → `configure_adapter` (writes project-public; no UI consumer yet)
 - `"load project docker images"` → `load_project_docker_images` (project-public) → `ProjectVendorImageStatus[]`, one per agentic CLI vendor in a stable order, configured or not
 - `"save project vendor image"` → `save_project_vendor_image(vendor, entry)` (writes project-public) → the updated `ProjectVendorImageStatus`, or a typed validation error
 - `"build project vendor image"` → `build_project_vendor_image(vendor)` → `{ operation_id }`, or a typed refusal. Builds the vendor's configured Dockerfile locally, in the vendor's build context; publishes nothing
@@ -189,7 +189,7 @@ FactorySettingsRecord {               // the `factory` table of project.toml
 
 This module exposes **no recently-edited artifacts list** and no command that records or serves one (PSS-FR-12, PSS-FR-13).
 
-The registry reads `list_installed_plugins` and `list_agent_adapters` are owned by `GSS-global-settings-storage.md`; the Settings window consumes them to render its enablement/configuration controls but the enablement/configuration **writes** above are owned here.
+The registry reads `list_installed_plugins` and `list_agent_adapters` are owned by `GSS-global-settings-storage.md`; the enablement and configuration **writes** above are owned here.
 
 ## Functional requirements
 1. **PSS-FR-01** Project-public and project-local are two independent stores; together with the user-global store (`GSS-global-settings-storage.md` GSS-FR-02) the three scopes are mutually exclusive — a key appears in exactly one scope, and if a value must be observed in more than one scope the spec designates the canonical one.

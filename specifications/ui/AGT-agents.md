@@ -42,8 +42,8 @@ The Personal Agents section of the Global group, where a persona that follows th
 ┌─ Settings · Global ──────────────────────────────────────────────────────┐
 │ Appearance          │  Personal Agents                                   │
 │ Recent projects     │  Your AI collaborators, in every project.          │
-│ Installed plugins   │                                                    │
-│ Installed adapters  │  ┌──────────────────────────────────────────────┐  │
+│ Notifications       │                                                    │
+│ Documents           │  ┌──────────────────────────────────────────────┐  │
 │ GitHub              │  │ @arch    Claude Opus 5 · high                │  │
 │ AI API              │  │                            [ Edit ] [ ✕ ]    │  │
 │ Agentic AI          │  ├──────────────────────────────────────────────┤  │
@@ -103,10 +103,10 @@ The Project Agents section of the Project group, where a persona shared by the p
 ```
 ┌─ Settings · Project ────────────────────────────────────────────┐
 │ Project             │  Project Agents                           │
-│ Target repo bindings│  Saved in .synthesis/agents/ and shared   │
-│ Agent adapters      │  through the synthesis branch.            │
+│ OpenSpec            │  Saved in .synthesis/agents/ and shared   │
+│ Factory             │  through the synthesis branch.            │
 │ MCP servers         │                                           │
-│ Plugins             │  @arch    Claude Opus 5 · high            │
+│ External agents     │  @arch    Claude Opus 5 · high            │
 │ Project Agents    ◂ │                         [ Edit ] [ ✕ ]    │
 │                     │  @sec     Claude Opus 5                   │
 │                     │                         [ Edit ] [ ✕ ]    │

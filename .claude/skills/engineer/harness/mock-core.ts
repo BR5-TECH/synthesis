@@ -9923,21 +9923,6 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       return delay > 0 ? new Promise((done) => setTimeout(() => done(status), delay)) : status;
     }
 
-    // ---- plugins ---------------------------------------------------------
-    case "list_installed_plugins":
-      return [
-        { id: "p-1", name: "Markdown lint", source: "github:acme/md-lint" },
-        { id: "p-2", name: "Spec numbering", source: "/Users/demo/plugins/specnum" },
-      ];
-    case "list_agent_adapters":
-      return [{ id: "a-1", name: "Claude adapter", source: "builtin" }];
-    case "install_plugin":
-      return { id: "p-3", name: "New plugin", source: a.source };
-    case "install_adapter":
-      return { id: "a-2", name: "New adapter", source: a.source };
-    case "uninstall_plugin":
-      return undefined;
-
     // ---- filesystem ------------------------------------------------------
     case "browse_for_folder":
     case "browse_for_file":

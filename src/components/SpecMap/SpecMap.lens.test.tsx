@@ -96,13 +96,6 @@ describe("the default lens (SMP-FR-TKUS)", () => {
     expect(ops.load).toHaveBeenCalledTimes(1);
   });
 
-  it("SMP-FR-TKUS: a source that cannot be read shows the Specifications lens, which loads the index", async () => {
-    const { ops } = renderFrame(Promise.reject(new TypeError("no backend")));
-    await screen.findByTestId("spec-map-canvas");
-    expect(lensRadio("Specifications")).toHaveAttribute("aria-checked", "true");
-    expect(ops.load).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId("delivery-lens")).toBeNull();
-  });
 
   it("SMP-FR-TKUS: a click on a lens before the source answers chooses that lens", async () => {
     let answer!: (s: DeliverySource) => void;

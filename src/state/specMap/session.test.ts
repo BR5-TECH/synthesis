@@ -150,6 +150,19 @@ describe("the lens (SMP-FR-TKUS, SMP-FR-RNLH)", () => {
     });
   }
 
+  it("SMP-FR-TKUS: with no plan, a project with no OpenSpec index opens the Delivery lens, and a failed index opens Specifications", async () => {
+    const none = { levels: [], roots: [], dependencies: [], source: "none" as const };
+    const cases = [
+      [vi.fn(async () => none), "delivery"],
+      [vi.fn(() => Promise.reject({ code: "cli_timed_out", diagnostics: [] })), "specifications"],
+    ] as const;
+    for (const [load, lens] of cases) {
+      const store = new SpecMapSessionStore(makeOps({ getDeliverySource: vi.fn(async () => NONE), load }));
+      await store.decideLens();
+      expect(store.snapshot().lens).toBe(lens);
+    }
+  });
+
   it("SMP-FR-TKUS: the source is asked for once per session, also by two renders at the same time", async () => {
     const ops = makeOps();
     const store = new SpecMapSessionStore(ops);
@@ -158,12 +171,12 @@ describe("the lens (SMP-FR-TKUS, SMP-FR-RNLH)", () => {
     expect(ops.getDeliverySource).toHaveBeenCalledTimes(1);
   });
 
-  it("SMP-FR-TKUS: a source that cannot be read opens the Specifications lens, and is logged", async () => {
+  it("SMP-FR-TKUS: a source that cannot be read opens the Delivery lens, and is logged", async () => {
     const store = new SpecMapSessionStore(
       makeOps({ getDeliverySource: vi.fn(() => Promise.reject(new TypeError("no backend"))) }),
     );
     await store.decideLens();
-    expect(store.snapshot().lens).toBe("specifications");
+    expect(store.snapshot().lens).toBe("delivery");
     expect(store.snapshot().deliverySource).toBeNull();
     expect(logWarn).toHaveBeenCalledWith(["frontend"], "the delivery source of the map could not be read", {
       reason: "TypeError",

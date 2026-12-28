@@ -38,6 +38,7 @@ import type {
   WorktreeEntry,
 } from "../types";
 import { DASHBOARD_TAB, conversationTabId } from "./shell/tabRecords";
+import { useBottomPanelShortcut } from "./shell/useBottomPanelShortcut";
 import { useBottomPanelSurface } from "./shell/useBottomPanelSurface";
 import { useDraftsRevision } from "./shell/useDraftsRevision";
 import { usePanelReveal } from "./shell/usePanelReveal";
@@ -816,6 +817,12 @@ export function useShellSession(stores: ShellSessionStores = {}) {
    * Dashboard is bound to nothing at all.
    */
   const historyEnabled = activeT?.kind === "editor" || activeT?.kind === "flow";
+  useBottomPanelShortcut({
+    active: screen === "ide",
+    visible: bottomVisible,
+    canOpen: bottomSurface !== "history" || historyEnabled,
+    onToggle: () => toggleBottomSurface(bottomSurface),
+  });
   /**
    * NTS-FR-02: the entity the Notes panel's entity position binds to. An `art:`
    * tab opened from a real filesystem node carries `artifactId` — the entity id

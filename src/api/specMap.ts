@@ -10,11 +10,8 @@
  */
 import { invoke } from "./invoke";
 
-import { logDebug } from "../logging";
 import type { DeliverySource } from "../types/delivery";
 import { getDeliverySource } from "./delivery";
-import { DEMO_SPECIFICATION_INDEX } from "../state/specMap/fixture";
-import { cloneIndex } from "../state/specMap/tree";
 import { toOpenSpecFailure } from "../state/openspec/failureNotice";
 import type {
   ChangeChip,
@@ -51,7 +48,7 @@ export interface OpenSpecMapIndex {
 
 /** OSI-FR-OSWD / SMP-FR-HWIC: what `"load specification map"` answers. */
 export type SpecificationMapLoad =
-  | { source: "demo" }
+  | { source: "none" }
   | { source: "openspec"; index: OpenSpecMapIndex };
 
 export interface SpecMapOps {
@@ -92,20 +89,14 @@ export function fromOpenSpecIndex(index: OpenSpecMapIndex): SpecificationIndex {
 }
 
 /**
- * SMP-FR-HWIC / SMP-FR-MNZW: load the index. For `demo` the UI serves a fresh
- * copy of its built-in demo index on every load. A failure rejects with an
- * `OpenSpecFailure` (OSI-FR-PJJO, OFP-FR-QLQJ).
+ * SMP-FR-HWIC / SMP-FR-MNZW: load the index. A project with no OpenSpec index
+ * gives an empty one. A failure rejects with an `OpenSpecFailure` (OSI-FR-PJJO,
+ * OFP-FR-QLQJ).
  */
 export async function loadSpecificationMap(): Promise<SpecificationIndex> {
   const answer = await invoke<SpecificationMapLoad>("load_specification_map");
   if (answer.source === "openspec") return fromOpenSpecIndex(answer.index);
-  const index = cloneIndex(DEMO_SPECIFICATION_INDEX);
-  index.source = "demo";
-  logDebug(["frontend"], "specification map served the demo index", {
-    roots: index.roots.length,
-    dependencies: index.dependencies.length,
-  });
-  return index;
+  return { levels: [], roots: [], dependencies: [], source: "none" };
 }
 
 export const specMapOps: SpecMapOps = {

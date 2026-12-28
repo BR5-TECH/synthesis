@@ -49,11 +49,10 @@ Configuration is not authoring, and it does not look like it. Global settings (`
 | Project basics | Project (P), Change template (P), OpenSpec (P), Recent projects (G) |
 | AI providers | AI API (G), Agentic AI (G), Voice AI (G) |
 | Agents and tools | Gerald (G), Memory (G), Personal Agents (G), Project Agents (P), Project memory (P), MCP servers (P), External agents (P) |
-| GitHub and delivery | GitHub (G), Target repo bindings (P), GitHub Project settings (P), Delivery (P) |
+| GitHub and delivery | GitHub (G), GitHub Project settings (P), Delivery (P) |
 | Runs | Isolation (G), Implementation (P), Factory (P), Execution (P) |
 | Machines | Docker (G), Docker (P), Environments (G), Remote connectivity (G), Compute (G) |
 | Search index | Indexing (G), Indexing (P) |
-| Plugins and adapters | Installed plugins (G), Plugins (P), Installed adapters (G), Agent adapters (P) |
 
 ## Functional requirements
 1. **SWN-FR-01** Global settings and Project settings are two groups of one **native child window** of the application. The window is not a tab of the main viewport (per `TAB-tabs.md` TAB-FR-03), not a surface drawn inside another window, and not a floating overlay of the main window (per `SNV-shell-navigation.md` SNV-FR-56). Opening it closes no overlay.

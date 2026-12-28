@@ -34,7 +34,7 @@ pub struct AgentRequest {
     pub tools: Vec<rig::completion::ToolDefinition>,
     /// CVL-FR-30: the provider-native entries the **provider** decides, standing
     /// in the same tool array beside the definitions above. Empty for every
-    /// provider but OpenRouter, and empty for every loop but a conversation
+    /// provider but OpenRouter and Anthropic, and empty for every loop but a conversation
     /// (TLC-FR-23, TLC-FR-24) — a graduation phase assembles a request of this
     /// shape and never fills this field.
     #[serde(default)]
@@ -189,6 +189,9 @@ pub struct ModelReply {
     /// CVL-FR-28: why the reply ended, in the framework's vocabulary or the
     /// provider's own word.
     pub finish_reason: Option<String>,
+    /// CVL-FR-KMMA: the provider stopped this reply while its own search runs, and goes
+    /// on in the next call.
+    pub paused: bool,
     /// CVL-FR-TQRD: what the Custom gateway repair changed in this reply before
     /// the framework read it. The loop records it, because the carrier has no
     /// access to the log.

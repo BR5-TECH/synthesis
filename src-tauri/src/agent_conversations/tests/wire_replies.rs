@@ -10,7 +10,7 @@ use super::*;
 use crate::ai_shared::ModelMode;
 
 /// The JSON body a wire sends for `built`.
-fn body_of(encoded: rig::wire::Encoded) -> serde_json::Value {
+pub(super) fn body_of(encoded: rig::wire::Encoded) -> serde_json::Value {
     match encoded.request.body() {
         rig::wire::Body::Bytes(bytes) => serde_json::from_slice(bytes).expect("the body is JSON"),
         rig::wire::Body::Multipart(_) => panic!("a completion body is JSON"),
@@ -18,7 +18,7 @@ fn body_of(encoded: rig::wire::Encoded) -> serde_json::Value {
 }
 
 /// The Messages wire the Anthropic carrier sends `model` through.
-fn anthropic_wire(model: &str) -> rig::providers::anthropic::Messages {
+pub(super) fn anthropic_wire(model: &str) -> rig::providers::anthropic::Messages {
     let client = rig::providers::anthropic::AnthropicConfig::new("not-a-real-key")
         .connect(rig_reqwest::ReqwestClient::from(reqwest013::Client::new()));
     let endpoint = AiApiCall {

@@ -720,6 +720,11 @@ fn a_refusal_naming_a_server_tool_narrows_the_entries_and_a_plain_400_does_not()
         reply_repairs: Default::default(),
     };
     assert!(refuses_a_server_tool(&refusal("Server tool request failed")));
+    // Anthropic names the entry, and a fault of a message by its place.
+    assert!(refuses_a_server_tool(&refusal("The following tools are not allowed: web_search.")));
+    assert!(!refuses_a_server_tool(&refusal(
+        "messages.1: `web_search` tool use was found without a result block"
+    )));
     assert!(
         refuses_a_server_tool(&refusal("SERVER TOOL request failed")),
         "the provider's capitalisation is not part of the contract",

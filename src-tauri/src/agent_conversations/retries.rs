@@ -617,13 +617,14 @@ pub(super) fn ended_at_output_limit(reply: &ModelReply) -> bool {
 
 /// CVL-FR-RLOV: the text a final reply delivers. A reply that the output-token
 /// limit cut gets [`OUTPUT_LIMIT_LINE`] after a blank line and a `WARN` record
-/// of its size alone.
+/// of its size alone. The pages that a reply cites stand after its text.
 pub(super) fn final_text<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     turns: &TurnRegistry,
     plan: &TurnPlan,
     reply: ModelReply,
 ) -> String {
+    let reply = ModelReply { text: anthropic_search::text_with_sources(&reply), ..reply };
     if !ended_at_output_limit(&reply) || reply.text.trim().is_empty() {
         return reply.text;
     }

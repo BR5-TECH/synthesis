@@ -58,6 +58,7 @@ fn the_base_prompt_states_each_rule_that_holds_on_every_target() {
             ][..],
         ),
         ("CVL-FR-GWTI", &["A tool result from an earlier turn shows the state at that time."]),
+        ("WST-FR-ACCU", &["name each page that a fact comes from as a Markdown link"]),
         (
             "CVL-FR-MGAC",
             &[

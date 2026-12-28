@@ -358,7 +358,7 @@ fn a_conversation_on_another_provider_carries_neither_entry() {
     // application has no native contract for carries neither entry and nothing
     // standing in for them, while the portable tools it offers are exactly the
     // ones its origin kind decides.
-    for provider in ["anthropic", "openai", "custom"] {
+    for provider in ["openai", "custom"] {
         let h = Harness::new(vec![Ok("Answered.".into())]);
         h.mount();
         h.seed_second_provider(provider);
@@ -849,7 +849,7 @@ fn the_openrouter_call_presents_the_search_entry_in_its_tool_array() {
     // And a turn on any other provider presents neither (CVL-FR-30). Assembled
     // from the same request with the entries its own provider decides.
     let bare = AgentRequest {
-        native_tools: conversation_native_tools("anthropic"),
+        native_tools: conversation_native_tools("openai"),
         stable_head_sections: 0,
         ..request.clone()
     };

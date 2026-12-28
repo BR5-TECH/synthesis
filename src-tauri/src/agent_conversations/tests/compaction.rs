@@ -50,6 +50,15 @@ fn the_estimate_counts_four_characters_a_token_and_a_fixed_amount_an_image() {
     let exchange = vec![Message::user("b".repeat(6))];
     assert_eq!(estimate_input_tokens(&request, &exchange), 4);
 
+    // WST-FR-DXCI: so do the results of a search, which go back in the turn.
+    let item = serde_json::json!("sealed");
+    let part = rig::completion::AssistantContent::Opaque(rig::completion::message::Opaque {
+        item,
+        replay: true,
+    });
+    let searched = Message::Assistant(rig::completion::message::AssistantMessage::new(vec![part]));
+    assert_eq!(estimate_input_tokens(&request, &[searched]), 4);
+
     // An image counts a fixed amount beside the text of its message.
     let mut pictured = input_with_history("");
     pictured.input[0].parts = vec![InputPart::Image(InputImage {

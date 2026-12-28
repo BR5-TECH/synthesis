@@ -236,6 +236,7 @@ pub(super) fn reply_from_openrouter(
         native_calls,
         native_usage,
         native_entries_dropped: 0,
+        paused: false,
         // CVL-FR-TQRD: the repair belongs to the Custom gateway alone.
         reply_repairs: Default::default(),
         served_by,

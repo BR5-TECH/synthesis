@@ -1,7 +1,7 @@
 ---
 title: AI providers
 description: Connect the AI that answers in your discussions. Synthesis calls it with your key. You need one provider before Gerald can answer.
-specs: [AII, AAP, AGT, AGR, GLS, SET]
+specs: [AII, AAP, AGT, AGR, GLS, SET, WST]
 ---
 
 import { Aside, Steps, Tabs, TabItem } from "@astrojs/starlight/components";
@@ -29,6 +29,12 @@ A verified provider that is the only one is active at once. The tab of the activ
 <Aside title="Select a model">
 With **Model** on **Provider default** and no other agent, Gerald has no model and cannot answer. Select one here, or in **Settings**, **Agents and tools**, **Gerald**.
 </Aside>
+
+## Search the web
+
+With **OpenRouter** or **Anthropic**, an agent can search the web in a discussion. You turn on nothing: ask for something outside the project, and the agent searches when it needs to. The answer names the pages. With **OpenAI** and **Custom**, there is no web search.
+
+The provider runs the search and bills it apart from the tokens. On Anthropic, an administrator of your organization can turn off web search. The agent then answers without it.
 
 ## Use your own server
 

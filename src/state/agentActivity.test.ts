@@ -52,6 +52,7 @@ describe("CTA-FR-HEYB: the activity vocabulary", () => {
       ["decide_task_edits", "Deciding task edits…"],
       ["decide_prompt_changes", "Deciding prompt changes…"],
       ["openrouter:web_search", "Searching the web…"],
+      ["web_search", "Searching the web…"],
       ["openrouter:web_fetch", "Fetching from the web…"],
     ];
     for (const [tool, status] of vocabulary) {
@@ -64,7 +65,6 @@ describe("CTA-FR-HEYB: the activity vocabulary", () => {
     expect(Object.keys(TOOL_ACTIVITY_STATUS).sort()).toEqual(
       [...vocabulary.map(([tool]) => tool), ...LEGACY_NAMES.map(([legacy]) => legacy)].sort(),
     );
-    expect(Object.keys(TOOL_ACTIVITY_STATUS)).toHaveLength(25);
   });
 
   it("PVC-FR-JBPC, CTA-FR-HEYB: a call with a legacy name reads the status of its current name", () => {

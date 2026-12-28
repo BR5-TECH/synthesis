@@ -496,6 +496,10 @@ pub(super) fn conversation_native_tools(provider: &str) -> Vec<crate::tools::Pro
         // entries.
         return vec![crate::tools::web_search::entry()];
     }
+    // WST-FR-IZIW.
+    if provider == crate::tools::web_search::ANTHROPIC {
+        return vec![crate::tools::web_search::anthropic_entry()];
+    }
     Vec::new()
 }
 

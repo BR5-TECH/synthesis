@@ -13,11 +13,15 @@ use super::*;
 /// Narrowing on any `400` would strip an agent's capabilities over a malformed
 /// message or an oversized context, and would do it silently on every turn.
 pub(super) fn refuses_a_server_tool(failure: &CallFailure) -> bool {
-    failure.status == Some(400)
-        && failure
-            .provider_message
-            .as_deref()
-            .is_some_and(|message| message.to_lowercase().contains("server tool"))
+    // Anthropic names the entry. A fault of a message, which it names by its place, is
+    // no refusal of an entry.
+    let names_entry = |message: &str| {
+        let message = message.to_lowercase();
+        message.contains("server tool")
+            || (!message.starts_with("messages.")
+                && ["web_search", "web search"].iter().any(|name| message.contains(name)))
+    };
+    failure.status == Some(400) && failure.provider_message.as_deref().is_some_and(names_entry)
 }
 
 /// CVL-FR-36: how many trailing entries a model is known to refuse, for the life

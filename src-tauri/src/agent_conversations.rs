@@ -86,6 +86,7 @@ use crate::scanning;
 
 mod advisors;
 mod agent_cards;
+mod anthropic_search;
 mod authority;
 mod background;
 mod builders;

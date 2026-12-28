@@ -33,7 +33,9 @@ fn key_arguments(tool: &str) -> &'static [&'static str] {
         "propose_task_edits" | "propose_prompt_changes" | "propose_diagram_changes" => &["path"],
         // AGC-FR-HVQD: the tool list shows what Meta asked its advisors.
         super::advisors::ADVISORS_TOOL_NAME => &["brief"],
-        crate::tools::web_search::ENTRY_TYPE => &["query"],
+        crate::tools::web_search::ENTRY_TYPE | crate::tools::web_search::ANTHROPIC_NAME => {
+            &["query"]
+        }
         crate::tools::web_fetch::ENTRY_TYPE => &["url"],
         _ => &[],
     }
@@ -108,6 +110,8 @@ mod tests {
             ("search_notes", serde_json::json!({ "query": "notes" }), "notes"),
             ("search_documents", serde_json::json!({ "query": "docs" }), "docs"),
             ("search_skills", serde_json::json!({ "query": "skills" }), "skills"),
+            // WST-FR-IZIW
+            ("web_search", serde_json::json!({ "query": "push" }), "push"),
             ("read_file", serde_json::json!({ "path": "src/a.rs" }), "src/a.rs"),
             ("create_document", serde_json::json!({ "path": "./docs/HLD.md" }), "docs/HLD.md"),
             ("measure_document", serde_json::json!({ "path": "doc.md" }), "doc.md"),

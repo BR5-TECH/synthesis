@@ -752,6 +752,7 @@ mod map_focus_units;
 mod map_turns;
 mod mcp_tools;
 mod model_downgrades;
+mod native_search;
 mod new_change_turns;
 mod new_task_turns;
 mod note_discussions;

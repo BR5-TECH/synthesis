@@ -37,6 +37,12 @@ pub(super) mod rig_seam {
         } else {
             exchange.to_vec()
         };
+        let searches = endpoint.provider == crate::tools::web_search::ANTHROPIC;
+        // CVL-FR-AZQE.
+        let history = match searches {
+            true => anthropic_search::accepted(history),
+            false => history,
+        };
         let mut built = CompletionRequest::from(history)
             .model::<String>(endpoint.model_id.clone())
             // CVL-FR-10 / CVL-FR-08: the origin kind's tools, reaching the
@@ -56,6 +62,10 @@ pub(super) mod rig_seam {
         // the typed option, and the framework writes the fields the model takes.
         if let Some(reasoning) = anthropic_reasoning(endpoint) {
             built = built.reasoning(reasoning);
+        }
+        // CVL-FR-30, WST-FR-IZIW: after the definitions, in the same array.
+        if searches {
+            built = built.provider_tools(anthropic_search::provider_tools(request));
         }
         // CVL-FR-10: the compiled prompt occupies the request's instruction
         // position, which is `rig`'s system instruction, and the input occupies
@@ -155,9 +165,19 @@ pub(super) mod rig_seam {
     /// contribution to a conversation, so only text counts towards it.
     pub fn text_of(choice: &[AssistantContent]) -> String {
         let mut out = String::new();
+        let mut apart = false;
         for content in choice {
-            if let AssistantContent::Text(text) = content {
-                out.push_str(&text.text);
+            match content {
+                AssistantContent::Text(text) => {
+                    // CVL-FR-XQOY: a note before a search is no part of the
+                    // sentence after it.
+                    if std::mem::take(&mut apart) && !out.trim().is_empty() {
+                        out.push_str("\n\n");
+                    }
+                    out.push_str(&text.text);
+                }
+                AssistantContent::Opaque(_) => apart = true,
+                _ => {}
             }
         }
         out
@@ -269,10 +289,10 @@ pub(super) mod rig_seam {
             // provider reports none, which is an estimate. No cost is taken
             // from it.
             reported_money: None,
-            // CVL-FR-31: a provider-native tool is OpenRouter's alone
-            // (TLC-FR-23), and `rig`'s own response shape carries no report of
-            // one — the client that does fills this in for itself.
+            // CVL-FR-XQOY: the arm of Anthropic reads its searches. No other
+            // provider that the framework reaches has a native entry.
             native_calls: Vec::new(),
+            paused: false,
             native_usage: None,
             native_entries_dropped: 0,
             input_tokens: input_tokens_of(usage),
@@ -545,13 +565,22 @@ impl CompletionSeam for RigCompletion {
             // SDK, because it is the provider whose interface this application
             // already depends on that client for.
             //
-            // CVL-FR-30: it is also the one provider with native entries to
-            // carry, and `rig`'s own `CompletionRequest` has no shape for a tool
-            // it does not define — so this arm assembles from the `AgentRequest`
-            // itself rather than from what `rig` produced, and the entries reach
-            // the wire in the same `tools` array the function definitions do.
-            "openrouter" => carry_openrouter_narrowing(request, exchange, endpoint, timeout),
-            "anthropic" => {
+            // CVL-FR-30: this arm assembles from the `AgentRequest` itself rather
+            // than from what `rig` produced, and the native entries reach the wire
+            // in the same `tools` array the function definitions do.
+            "openrouter" => carry_narrowing(request, endpoint, |request| {
+                let built = openrouter_request(request, exchange, endpoint)?;
+                live_text::stream::streamed_or_whole(endpoint, timeout, |sink, timeout| {
+                    let (built, endpoint) = (built.clone(), endpoint.clone());
+                    block_on_with_timeout(
+                        async move { carry_openrouter(built, endpoint, sink).await },
+                        timeout,
+                    )
+                })
+            }),
+            // CVL-FR-36: Anthropic too can refuse the entry of its search, where an
+            // administrator turned the search off.
+            "anthropic" => carry_narrowing(request, endpoint, |request| {
                 let built = build_completion_request(request, exchange, endpoint);
                 let marks = (!request.one_off).then(|| {
                     live_part::cache_marks(request, exchange, live_part::BlockText::Apart)
@@ -564,7 +593,8 @@ impl CompletionSeam for RigCompletion {
                         timeout,
                     )
                 })
-            }
+                .map(|reply| anthropic_search::read_searches(reply, exchange))
+            }),
             // OpenAI, and a custom endpoint, which is an OpenAI-compatible one by
             // construction (AAP-FR-01).
             _ => {
@@ -804,7 +834,7 @@ async fn carry_openai(
 /// CVL-FR-36: make the call, and narrow the provider-native entries it carries
 /// until the provider stops refusing them.
 ///
-/// OpenRouter refuses a whole request with a `400` when it cannot serve one of
+/// A provider refuses a whole request with a `400` when it cannot serve one of
 /// the server tools that request offers, and it refuses it *before* the model
 /// sees anything — so the graceful path of CVL-FR-32, where a provider's own
 /// tool failure is material the model reads, never opens. One entry the model
@@ -822,11 +852,10 @@ async fn carry_openai(
 /// leaves it able to read only pages whose address it already has.
 // Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
 #[allow(clippy::result_large_err)]
-fn carry_openrouter_narrowing(
+fn carry_narrowing(
     request: &AgentRequest,
-    exchange: &[rig::completion::Message],
     endpoint: &AiApiCall,
-    timeout: Duration,
+    carry: impl Fn(&AgentRequest) -> Result<ModelReply, CallFailure>,
 ) -> Result<ModelReply, CallFailure> {
     let model = endpoint.model_id.clone().unwrap_or_default();
     let mut narrowed = request.clone();
@@ -837,28 +866,15 @@ fn carry_openrouter_narrowing(
     loop {
         narrowed.native_tools =
             request.native_tools[..request.native_tools.len() - dropped].to_vec();
-        let built = openrouter_request(&narrowed, exchange, endpoint)?;
-        let carried = live_text::stream::streamed_or_whole(endpoint, timeout, |sink, timeout| {
-            let (built, endpoint) = (built.clone(), endpoint.clone());
-            block_on_with_timeout(
-                async move { carry_openrouter(built, endpoint, sink).await },
-                timeout,
-            )
-        });
-        let refusal = match &carried {
-            Err(failure) if refuses_a_server_tool(failure) => failure,
-            _ => {
-                return carried.map(|mut reply| {
-                    reply.native_entries_dropped = dropped;
-                    reply
-                })
-            }
-        };
+        let carried = carry(&narrowed);
+        let refused = carried.as_ref().is_err_and(refuses_a_server_tool);
         // Nothing left to give up, so the refusal is the answer. A 400 that
         // outlives every entry was never about them.
-        if narrowed.native_tools.is_empty() {
-            let _ = refusal;
-            return carried;
+        if !refused || narrowed.native_tools.is_empty() {
+            return carried.map(|mut reply| {
+                reply.native_entries_dropped = dropped;
+                reply
+            });
         }
         dropped += 1;
         remember_native_entries_refused(&model, dropped);

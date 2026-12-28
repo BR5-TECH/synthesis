@@ -125,13 +125,16 @@ pub struct ProviderNativeTool {
     /// The provider-qualified capability, e.g. `openrouter:web_search`.
     #[serde(rename = "type")]
     pub tool_type: String,
+    /// The name of the entry, where the provider asks for one (WST-FR-IZIW).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 impl ProviderNativeTool {
     /// The entry for one capability. Constructed from a constant its own module
     /// owns rather than from anything composed per call (TLC-FR-22).
     pub fn new(tool_type: &str) -> Self {
-        Self { tool_type: tool_type.to_string() }
+        Self { tool_type: tool_type.to_string(), name: None }
     }
 }
 

@@ -61,6 +61,8 @@ fn message_size(message: &Message) -> (u64, u64) {
                         );
                     }
                     AssistantContent::Image(_) => images += 1,
+                    // WST-FR-DXCI: the results of a search, which go back in this turn.
+                    AssistantContent::Opaque(opaque) => chars += count(&opaque.item.to_string()),
                     _ => {}
                 }
             }
@@ -177,8 +179,15 @@ pub(super) fn message_text(message: &Message) -> String {
             }
         }
         Message::Assistant(assistant) => {
+            // A reply with a search has its text in many parts.
+            let mut in_text = false;
             for part in &assistant.content {
+                let goes_on =
+                    std::mem::replace(&mut in_text, matches!(part, AssistantContent::Text(_)));
                 match part {
+                    AssistantContent::Text(text) if goes_on => {
+                        lines.last_mut().expect("the text before").push_str(&text.text)
+                    }
                     AssistantContent::Text(text) => lines.push(format!("[agent]\n{}", text.text)),
                     AssistantContent::ToolCall(call) => lines.push(format!(
                         "[agent called {}] {}",

@@ -267,6 +267,53 @@ impl OneShot {
     }
 }
 
+/// Read one request of `stream` whole, and answer it.
+fn answer(stream: &mut std::net::TcpStream, status: &str, body: &str) -> String {
+    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let mut received = Vec::new();
+    let mut buffer = [0u8; 4096];
+    loop {
+        let n = stream.read(&mut buffer).unwrap_or(0);
+        if n == 0 {
+            break;
+        }
+        received.extend_from_slice(&buffer[..n]);
+        let Some(end) = received.windows(4).position(|w| w == b"\r\n\r\n") else {
+            continue;
+        };
+        let head = String::from_utf8_lossy(&received[..end]).to_lowercase();
+        let length = head
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:"))
+            .and_then(|value| value.trim().parse::<usize>().ok())
+            .unwrap_or(0);
+        if received.len() >= end + 4 + length {
+            break;
+        }
+    }
+    let _ = write!(
+        stream,
+        "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    String::from_utf8_lossy(&received).into_owned()
+}
+
+/// Serve one request on loopback for each reply, and hand back the requests.
+pub(super) fn answer_each(
+    replies: Vec<(&'static str, String)>,
+) -> (std::net::SocketAddr, std::thread::JoinHandle<Vec<String>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let serve = move || {
+        let one = |(status, body): (&'static str, String)| {
+            answer(&mut listener.accept().unwrap().0, status, &body)
+        };
+        replies.into_iter().map(one).collect()
+    };
+    (addr, std::thread::spawn(serve))
+}
+
 /// Serve exactly one HTTP request on loopback with the given status and body,
 /// and hand back the request line. A connection that sends nothing gives an
 /// empty string, which is how a call that never reached the server shows.
@@ -278,34 +325,8 @@ pub(super) fn answer_once(status: &'static str, body: String) -> OneShot {
     let handle = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
         flag.store(true, Ordering::SeqCst);
-        stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-        let mut received = Vec::new();
-        let mut buffer = [0u8; 4096];
-        loop {
-            let n = stream.read(&mut buffer).unwrap_or(0);
-            if n == 0 {
-                break;
-            }
-            received.extend_from_slice(&buffer[..n]);
-            let Some(end) = received.windows(4).position(|w| w == b"\r\n\r\n") else {
-                continue;
-            };
-            let head = String::from_utf8_lossy(&received[..end]).to_lowercase();
-            let length = head
-                .lines()
-                .find_map(|line| line.strip_prefix("content-length:"))
-                .and_then(|value| value.trim().parse::<usize>().ok())
-                .unwrap_or(0);
-            if received.len() >= end + 4 + length {
-                break;
-            }
-        }
-        let _ = write!(
-            stream,
-            "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-            body.len()
-        );
-        String::from_utf8_lossy(&received).lines().next().unwrap_or_default().to_string()
+        let received = answer(&mut stream, status, &body);
+        received.lines().next().unwrap_or_default().to_string()
     });
     OneShot { addr, accepted, handle }
 }

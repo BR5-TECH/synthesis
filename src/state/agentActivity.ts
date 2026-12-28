@@ -79,6 +79,7 @@ export const TOOL_ACTIVITY_STATUS: Readonly<Record<string, string>> = {
   decide_task_edits: DECIDING_TASK_EDITS,
   decide_prompt_changes: "Deciding prompt changes…",
   "openrouter:web_search": "Searching the web…",
+  web_search: "Searching the web…",
   "openrouter:web_fetch": "Fetching from the web…",
   // PVC-FR-JBPC: a call with a legacy name reads the status of its current name.
   search_drafts: SEARCHING_TASKS,

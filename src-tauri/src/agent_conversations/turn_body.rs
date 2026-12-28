@@ -406,6 +406,13 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             continue;
         }
 
+        // CVL-FR-KMMA: the provider goes on with its search in the next call.
+        if reply.paused && !at_bound {
+            conversation.exchange.push(assistant_message(&reply));
+            gathered = true;
+            continue;
+        }
+
         if reply.tool_calls.is_empty() {
             // CVL-FR-SZKK: a turn bound to an open speech holds the reply until
             // it takes a steering message or the speech ends. CVL-FR-WHEY: the
@@ -469,7 +476,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
                     "replyChars" => reply.text.chars().count(),
                 },
             );
-            break reply.text;
+            break anthropic_search::text_with_sources(&reply);
         }
 
         conversation.exchange.push(assistant_message(&reply));
@@ -866,6 +873,10 @@ pub(super) fn reply_is_usable(
     at_bound: bool,
     tools: &[rig::completion::ToolDefinition],
 ) -> bool {
+    // CVL-FR-KMMA.
+    if reply.paused && !at_bound {
+        return true;
+    }
     if reply.tool_calls.is_empty() && tool_written_as_prose(&reply.text, tools).is_some() {
         return false;
     }
@@ -930,6 +941,8 @@ pub(super) fn is_placeholder(
     tools: &[rig::completion::ToolDefinition],
 ) -> bool {
     !reply.refused
+        // CVL-FR-KMMA
+        && !reply.paused
         && reply.tool_calls.is_empty()
         && tool_written_as_prose(&reply.text, tools).is_none()
         && crate::comments::spoken_part(&reply.text).is_none()
@@ -947,7 +960,7 @@ pub(super) fn reply_is_final(
     compaction: bool,
     steering_waits: bool,
 ) -> bool {
-    !compaction && (at_bound || (reply.tool_calls.is_empty() && !steering_waits))
+    !compaction && (at_bound || (reply.tool_calls.is_empty() && !reply.paused && !steering_waits))
 }
 
 /// AGC-FR-24: register the progress operation of a turn that holds a slot.

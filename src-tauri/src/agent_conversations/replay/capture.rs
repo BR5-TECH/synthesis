@@ -169,7 +169,11 @@ pub(in crate::agent_conversations) fn rounds_of(
     if let CaptureEnd::Contribution { calls, ending, result } = end {
         rounds.extend(ending_results(calls, *ending, result));
     }
-    without_bound_thinking(&plan.provider, rounds)
+    let rounds = without_bound_thinking(&plan.provider, rounds);
+    match plan.provider == crate::tools::web_search::ANTHROPIC {
+        true => anthropic_search::without_searches(rounds),
+        false => rounds,
+    }
 }
 
 /// ERP-FR-FEAD: capture a turn that ended on the terms of `end` into the

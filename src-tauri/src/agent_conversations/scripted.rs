@@ -715,20 +715,21 @@ impl CompletionSeam for ScriptedCompletion {
         // alone cannot land green.
         let native: Vec<&str> =
             request.native_tools.iter().map(|tool| tool.tool_type.as_str()).collect();
-        // CVL-FR-30: the search alone on OpenRouter, and nothing anywhere else.
+        // CVL-FR-30: the search alone, on OpenRouter and on Anthropic.
         // `web_fetch` is withheld (WFT-FR-16), so a request that carried it
         // would be one nobody decided to send.
-        let expected: Vec<&str> = if !is_compaction
-            && !is_dream
-            && endpoint.provider == crate::tools::web_search::PROVIDER
-        {
-            vec![crate::tools::web_search::ENTRY_TYPE]
-        } else {
-            Vec::new()
+        let expected: Vec<&str> = match endpoint.provider.as_str() {
+            _ if is_compaction || is_dream => Vec::new(),
+            crate::tools::web_search::PROVIDER => vec![crate::tools::web_search::ENTRY_TYPE],
+            // WST-FR-IZIW
+            crate::tools::web_search::ANTHROPIC => {
+                vec![crate::tools::web_search::ANTHROPIC_ENTRY_TYPE]
+            }
+            _ => Vec::new(),
         };
         assert_eq!(
             native, expected,
-            "a conversational request carries both provider-native entries on OpenRouter and neither anywhere else",
+            "a conversational request carries the search of its provider and nothing else",
         );
         self.seen
             .lock()

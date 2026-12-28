@@ -543,7 +543,7 @@ fn a_stop_in_the_middle_loses_no_version() {
     );
     two.change(|_, ledger| ledger.conflicts[0].settling = true);
     assert_eq!(two.values(), [], "nobody sees it before the join ends");
-    two.change(|disk, ledger| super::super::arrive::settle(disk, ledger));
+    two.change(super::super::arrive::settle);
     assert_eq!(two.values().len(), 1, "the join had ended");
     write_in(&two.dir, SETTINGS, "runs = 6\n");
     two.change(|disk, ledger| {

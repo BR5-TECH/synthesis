@@ -7,12 +7,12 @@
 //! name, so that a replay offers it to the model as a call of a tool the turn
 //! has, and not as text.
 //!
-//! Three earlier OpenSpec names are now the current names of the change
-//! tools. So the name alone does not tell which tool an old call used: the
-//! target kind of its conversation tells it (PVC-FR-PXOE). A conversation on an
-//! OpenSpec change never has the change tools of PVC-FR-HMJD, so on that
-//! target kind the old OpenSpec names map to the `openspec` names, and on every
-//! other target kind they keep their names.
+//! Three legacy names were first the names of OpenSpec tools, and later the
+//! names of task tools. So the name alone does not tell which tool an old call
+//! used: the target kind of its conversation tells it (PVC-FR-PXOE). A
+//! conversation on an OpenSpec change never had the task tools, so on that
+//! target kind these names map to the `openspec` names, and on every other
+//! target kind they map to the names of the task tools.
 //!
 //! The function here is pure. It reads no state and writes no log record.
 
@@ -40,14 +40,25 @@ impl CallTarget {
 }
 
 /// PVC-FR-LGYT: the rows of the **Legacy names** table that map on every
-/// target kind, as `(legacy name, current name)`. The five draft-tool names
-/// are these rows. `src/state/legacyToolNames.ts` holds the same rows.
+/// target kind, as `(legacy name, current name)`. Each one was the name of a
+/// task tool alone. `src/state/legacyToolNames.ts` holds the same rows.
 pub const EVERY_KIND: &[(&str, &str)] = &[
-    ("search_drafts", super::draft_search::NAME),
-    ("read_draft", super::draft_read::NAME),
-    ("propose_draft_changes", super::propose_draft_changes::NAME),
-    ("decide_draft_changes", super::decide_draft_changes::NAME),
-    ("propose_new_draft", super::propose_new_draft::NAME),
+    ("search_drafts", super::task_search::NAME),
+    ("read_draft", super::task_read::NAME),
+    ("propose_draft_changes", super::propose_task_changes::NAME),
+    ("decide_draft_changes", super::decide_task_changes::NAME),
+    ("propose_new_draft", super::propose_new_task::NAME),
+    ("search_changes", super::task_search::NAME),
+    ("read_change", super::task_read::NAME),
+];
+
+/// PVC-FR-PXOE: the rows of the **Legacy names** table that map on every target
+/// kind but `change`, as `(legacy name, current name)`.
+/// `src/state/legacyToolNames.ts` holds the same rows.
+pub const NOT_OPENSPEC_CHANGE: &[(&str, &str)] = &[
+    ("propose_change_edits", super::propose_task_changes::NAME),
+    ("decide_change_edits", super::decide_task_changes::NAME),
+    ("propose_new_change", super::propose_new_task::NAME),
 ];
 
 /// PVC-FR-PXOE: the rows of the **Legacy names** table that map only on the
@@ -72,7 +83,7 @@ pub fn current_name(name: &str, target: CallTarget) -> &str {
     }
     match target {
         CallTarget::OpenSpecChange => row(OPENSPEC_CHANGE).unwrap_or(name),
-        CallTarget::Other => name,
+        CallTarget::Other => row(NOT_OPENSPEC_CHANGE).unwrap_or(name),
     }
 }
 
@@ -83,15 +94,17 @@ mod tests {
     /// Every target kind of the table.
     const ALL: [CallTarget; 2] = [CallTarget::OpenSpecChange, CallTarget::Other];
 
-    // PVC-FR-LGYT: each of the five draft-tool rows maps on every target kind.
+    // PVC-FR-LGYT: each row of a task tool alone maps on every target kind.
     #[test]
-    fn each_draft_tool_row_maps_on_every_target_kind() {
+    fn each_task_tool_row_maps_on_every_target_kind() {
         let rows = [
-            ("search_drafts", "search_changes"),
-            ("read_draft", "read_change"),
-            ("propose_draft_changes", "propose_change_edits"),
-            ("decide_draft_changes", "decide_change_edits"),
-            ("propose_new_draft", "propose_new_change"),
+            ("search_drafts", "search_tasks"),
+            ("read_draft", "read_task"),
+            ("propose_draft_changes", "propose_task_edits"),
+            ("decide_draft_changes", "decide_task_edits"),
+            ("propose_new_draft", "propose_new_task"),
+            ("search_changes", "search_tasks"),
+            ("read_change", "read_task"),
         ];
         for target in ALL {
             for (legacy, current) in rows {
@@ -115,20 +128,18 @@ mod tests {
         }
     }
 
-    // PVC-FR-PXOE: on any other target kind, an old OpenSpec name keeps its
-    // name, which is now the current name of a change tool.
+    // PVC-FR-PXOE: on any other target kind, the three shared names are the old
+    // names of the task tools. The fourth OpenSpec name was never one of them.
     #[test]
-    fn an_old_openspec_name_on_another_target_keeps_its_name() {
-        let names = [
-            "propose_change_edits",
-            "decide_change_edits",
-            "propose_new_change",
-            "request_change_action",
+    fn a_shared_name_on_another_target_maps_to_the_task_tool() {
+        let rows = [
+            ("propose_change_edits", "propose_task_edits"),
+            ("decide_change_edits", "decide_task_edits"),
+            ("propose_new_change", "propose_new_task"),
+            ("request_change_action", "request_change_action"),
         ];
-        for target in [CallTarget::Other] {
-            for name in names {
-                assert_eq!(current_name(name, target), name, "{name} on {target:?}");
-            }
+        for (legacy, current) in rows {
+            assert_eq!(current_name(legacy, CallTarget::Other), current, "{legacy}");
         }
     }
 
@@ -142,8 +153,11 @@ mod tests {
             "mcp__server__tool",
             "",
             "Read_Draft",
-            "search_changes",
-            "read_change",
+            "search_tasks",
+            "read_task",
+            "propose_task_edits",
+            "decide_task_edits",
+            "propose_new_task",
             "read_implementation_file",
             "read_graduation_file",
             "propose_openspec_change_edits",
@@ -165,7 +179,7 @@ mod tests {
         let change = DiscussionTarget::Change { stream_id: "s".into(), change: "c".into() };
         assert_eq!(CallTarget::of_discussion(&change), CallTarget::OpenSpecChange);
         let others = [
-            DiscussionTarget::Draft { draft_id: "d".into() },
+            DiscussionTarget::Task { task_id: "d".into() },
             DiscussionTarget::Artifact { artifact_id: "a".into() },
             DiscussionTarget::Note { note_id: "n".into() },
             DiscussionTarget::Map,
@@ -208,6 +222,8 @@ mod tests {
         let openspec_change = frontend_rows(SOURCE, "OPENSPEC_CHANGE");
         assert_eq!(every_kind, owned(EVERY_KIND));
         assert_eq!(openspec_change, owned(OPENSPEC_CHANGE));
+        let not_openspec = frontend_rows(SOURCE, "NOT_OPENSPEC_CHANGE");
+        assert_eq!(not_openspec, owned(NOT_OPENSPEC_CHANGE));
         for (legacy, current) in &every_kind {
             for target in ALL {
                 assert_eq!(
@@ -223,7 +239,9 @@ mod tests {
                 current.as_str(),
                 "{legacy}"
             );
-            assert_eq!(current_name(legacy, CallTarget::Other), legacy.as_str(), "{legacy}");
+        }
+        for (legacy, current) in &not_openspec {
+            assert_eq!(current_name(legacy, CallTarget::Other), current.as_str(), "{legacy}");
         }
     }
 }

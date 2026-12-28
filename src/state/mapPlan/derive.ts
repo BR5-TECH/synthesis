@@ -9,22 +9,22 @@
 import type { MapPlanProposal, MapPlanRow, ProposalUpdateCounts, RowChange } from "../../types";
 import { factoryErrorMessage } from "../factoryErrors";
 
-export type RowOp = "changed" | "added" | "withdrawn" | "draft";
+export type RowOp = "changed" | "added" | "withdrawn" | "task";
 export type RowStatus = "pending" | "applying" | "applied" | "rejected" | "failed";
 export type ProposalMark = "proposed" | "withdrawn";
 
 /** The order the summary counts the operations in (MPV-FR-WKNB). */
-export const OP_ORDER: readonly RowOp[] = ["changed", "added", "withdrawn", "draft"];
+export const OP_ORDER: readonly RowOp[] = ["changed", "added", "withdrawn", "task"];
 
 /**
  * PVC-FR-HMJD: the word a badge and a summary show for an operation. A
- * `new_draft` row creates a change.
+ * `new_draft` row creates a task.
  */
 export const OP_WORD: Readonly<Record<RowOp, string>> = {
   changed: "changed",
   added: "added",
   withdrawn: "withdrawn",
-  draft: "change",
+  task: "task",
 };
 
 /** The close change of a row, or null. */
@@ -45,7 +45,7 @@ export function rowOp(row: MapPlanRow): RowOp {
     case "create_issue":
       return "added";
     case "new_draft":
-      return "draft";
+      return "task";
     case "modify_draft":
       return "changed";
     case "drop_draft":
@@ -105,11 +105,11 @@ export function decidedCount(proposal: MapPlanProposal): number {
   return proposal.rows.filter((row) => row.state !== "waiting").length;
 }
 
-/** MPV-FR-ENVX: the reference of a row: `#18`, `new`, or null for a draft. */
+/** MPV-FR-ENVX: the reference of a row: `#18`, `new`, or null for a task. */
 export function rowRef(row: MapPlanRow): string | null {
   if (row.kind === "modify_issue") return `#${row.fields.number}`;
-  // MPV-FR-HSIW: a reworked change request.
-  if (row.kind === "modify_draft" || row.kind === "drop_draft") return "change";
+  // MPV-FR-HSIW: a reworked task.
+  if (row.kind === "modify_draft" || row.kind === "drop_draft") return "task";
   if (row.kind === "modify_milestone") return `milestone ${row.fields.number}`;
   if (row.kind === "create_milestone") {
     return row.state === "accepted" && row.result?.milestoneNumber !== undefined
@@ -126,22 +126,22 @@ export function rowRef(row: MapPlanRow): string | null {
 
 /** The title or the name of a row. */
 export function rowTitle(row: MapPlanRow): string {
-  return isDraftRow(row) ? row.fields.name : row.fields.title;
+  return isTaskRow(row) ? row.fields.name : row.fields.title;
 }
 
-/** A row about a change: a new one, or the rework of a change request that has no task yet. */
-export function isDraftRow(
+/** A row about a task: a new one, or the rework of a task that is not in the plan yet. */
+export function isTaskRow(
   row: MapPlanRow,
 ): row is Extract<MapPlanRow, { kind: "new_draft" | "modify_draft" | "drop_draft" }> {
   return row.kind === "new_draft" || row.kind === "modify_draft" || row.kind === "drop_draft";
 }
 
 /**
- * MPV-FR-EWRH / MPV-FR-LOYY: the name of the item that a draft row is a change
- * request of: an item of the plan, or a feature row of the same proposal.
+ * MPV-FR-EWRH / MPV-FR-LOYY: the name of the item that the task of a row
+ * belongs to: an item of the plan, or a feature row of the same proposal.
  */
 export function itemNameOfRow(proposal: MapPlanProposal, row: MapPlanRow): string | null {
-  if (!isDraftRow(row)) return null;
+  if (!isTaskRow(row)) return null;
   if (row.kind === "new_draft" && row.fields.parentRow !== undefined) {
     const feature = proposal.rows.find((r) => r.key === row.fields.parentRow);
     return feature ? rowTitle(feature) : null;
@@ -149,9 +149,9 @@ export function itemNameOfRow(proposal: MapPlanProposal, row: MapPlanRow): strin
   return row.fields.item?.name ?? null;
 }
 
-/** MPV-FR-WKWS / MPV-FR-BRYT: the feature that a draft row is about, or null. */
+/** MPV-FR-WKWS / MPV-FR-BRYT: the feature that a task row is about, or null. */
 export function featureOfRow(row: MapPlanRow): string | null {
-  if (!isDraftRow(row)) return null;
+  if (!isTaskRow(row)) return null;
   return row.fields.item?.kind === "feature" ? row.fields.item.id : null;
 }
 

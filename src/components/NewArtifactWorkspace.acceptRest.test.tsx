@@ -1,6 +1,6 @@
 /**
  * Accept the rest after the author rejected some changes
- * (`../../specifications/ui/DCR-draft-change-review.md` DCR-FR-CXZG).
+ * (`../../specifications/ui/DCR-task-change-review.md` DCR-FR-CXZG).
  *
  * Driven through the whole tab: the author rejects a change with its chip, and
  * Accept the rest then names only the changes still undecided. The rejected
@@ -46,14 +46,14 @@ vi.mock("./Editor/ReviewOverlay", async () => {
 
 import {
   PROMPT,
-  draft,
+  task,
   freshHistory,
   makeStubs,
   renderWorkspace,
 } from "../test/newArtifactFixtures";
 import { hunkCandidateBuffers } from "../state/candidateBuffers";
-import { resetDraftProposals } from "../state/draftProposals";
-import { resetDraftDiscussions, setFocusedHunk } from "../state/draftDiscussion";
+import { resetTaskProposals } from "../state/taskProposals";
+import { resetTaskDiscussions, setFocusedHunk } from "../state/taskDiscussion";
 import { resetProposalHunks } from "../state/proposalHunks";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
@@ -131,24 +131,24 @@ function backend() {
   // The list read after a decision answers what the backend now holds.
   invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
     switch (cmd) {
-      case "open_draft":
-        return draft();
-      case "list_draft_history":
+      case "open_task":
+        return task();
+      case "list_task_history":
         return freshHistory();
-      case "load_draft_file_contents":
+      case "load_task_file_contents":
         return { body: BODY, checksum: "c1" };
-      case "list_draft_change_proposals":
+      case "list_task_change_proposals":
         return [held.record];
-      case "load_draft_change_proposal_hunks":
+      case "load_task_change_proposal_hunks":
         return HUNKS;
-      case "reject_draft_change_hunk": {
+      case "reject_task_change_hunk": {
         const states = held.record.ledger.map((r) =>
           r.id === args?.hunkId ? "rejected" : r.state,
         ) as [string, string, string];
         held.record = proposal(states);
         return { proposal: held.record, originKind: "draft_discussion" };
       }
-      case "accept_draft_change_hunks": {
+      case "accept_task_change_hunks": {
         const named = (args?.hunkIds ?? []) as string[];
         const states = held.record.ledger.map((r) =>
           named.includes(r.id) ? "accepted" : r.state,
@@ -174,8 +174,8 @@ beforeEach(() => {
   hunkCandidateBuffers.clear();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
-  resetDraftProposals();
-  resetDraftDiscussions();
+  resetTaskProposals();
+  resetTaskDiscussions();
   resetProposalHunks();
   stub();
 });
@@ -187,14 +187,14 @@ describe("Accept the rest after a rejection (DCR-FR-CXZG)", () => {
     backend();
     renderWorkspace();
     const bar = await screen.findByRole("region", { name: "Proposed edits" });
-    await waitFor(() => expect(callsTo("load_draft_change_proposal_hunks").length).toBeGreaterThan(0));
+    await waitFor(() => expect(callsTo("load_task_change_proposal_hunks").length).toBeGreaterThan(0));
 
     // The author rejects the second change with its chip.
     act(() => setFocusedHunk("d1", "h2"));
     const chip = await screen.findByRole("group", { name: "Actions for the change under review" });
     await userEvent.click(within(chip).getByRole("button", { name: "Reject" }));
     await waitFor(() =>
-      expect(callsTo("reject_draft_change_hunk")).toEqual([
+      expect(callsTo("reject_task_change_hunk")).toEqual([
         { proposalId: "p1", hunkId: "h2", feedback: null },
       ]),
     );
@@ -207,11 +207,11 @@ describe("Accept the rest after a rejection (DCR-FR-CXZG)", () => {
 
     // DCR-FR-CXZG: one call, with the undecided changes alone.
     await waitFor(() =>
-      expect(callsTo("accept_draft_change_hunks")).toEqual([
+      expect(callsTo("accept_task_change_hunks")).toEqual([
         { proposalId: "p1", hunkIds: ["h1", "h3"], feedback: null },
       ]),
     );
-    expect(callsTo("accept_draft_change_hunk")).toHaveLength(0);
+    expect(callsTo("accept_task_change_hunk")).toHaveLength(0);
     expect(screen.queryByRole("alert")).toBeNull();
     // The batch resolved the proposal, so the review of it ends.
     await waitFor(() =>

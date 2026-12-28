@@ -1,9 +1,9 @@
 /*
  * GitHub polling stand-in (GPP-github-polling.md), for UI auditing only.
  *
- * Seeds one ready task, one pending claim, and one GitHub-shadow draft (`gh-1`,
- * also listed by `list_drafts` in mock-core.ts), so the Git panel's Ready tasks
- * section, the Drafts panel's GitHub row, and the read-only New Artifact tab
+ * Seeds one ready issue, one pending claim, and one GitHub-shadow task (`gh-1`,
+ * also listed by `list_tasks` in mock-core.ts), so the Git panel's Ready issues
+ * section, the Tasks panel's GitHub row, and the read-only New Artifact tab
  * are all reachable without a network.
  *
  * `?githubPollingInvalid` starts with a configuration error,
@@ -52,7 +52,7 @@ function resolveStatus(projectNodeId: string, stored: string | null, fallback: s
     : options.find((o) => o.name.toLowerCase() === fallback.toLowerCase());
 }
 
-/** The shadow draft the seeded drafts list carries as `gh-1`. */
+/** The shadow task the seeded tasks list carries as `gh-1`. */
 export const SHADOW_ISSUE = {
   repositoryOwner: "acme",
   repositoryName: "platform",
@@ -86,7 +86,7 @@ const state: any = {
         : { state: "unchecked", errorCode: null, error: null, missingStatus: null, projectTitle: "Roadmap" },
   repository: { owner: "acme", name: "platform" },
   polling: false,
-  tasks: [] as any[],
+  readyIssues: [] as any[],
   stale: false,
   lastErrorCode: null,
   lastError: null,
@@ -104,7 +104,7 @@ const state: any = {
   ],
   shadows: [
     {
-      draftId: "gh-1",
+      taskId: "gh-1",
       name: "Cache invalidation",
       status: "github_shadow",
       ...SHADOW_ISSUE,
@@ -130,7 +130,7 @@ function poll() {
     ...state.pendingClaims.map((c: any) => c.issueNumber),
     ...state.shadows.map((s: any) => s.issueNumber),
   ]);
-  state.tasks = remoteReady
+  state.readyIssues = remoteReady
     .filter((i) => !claimed.has(i.issueNumber))
     .map((i) => ({
       repositoryOwner: "acme",
@@ -145,7 +145,7 @@ function poll() {
   state.lastError = null;
   state.lastSuccessAt = new Date().toISOString();
   state.configuration = { ...state.configuration, state: "valid" };
-  const fresh = state.tasks.filter((t: any) => !reported.has(t.issueNumber));
+  const fresh = state.readyIssues.filter((t: any) => !reported.has(t.issueNumber));
   fresh.forEach((t: any) => reported.add(t.issueNumber));
   fire("github-polling-changed", {
     newIssues: fresh.map((t: any) => ({ issueNumber: t.issueNumber, title: t.title })),
@@ -154,13 +154,13 @@ function poll() {
 }
 
 /**
- * Handle one polling command, or answer NOT_HANDLED. `addShadowDraft` lets
- * mock-core list a shadow draft a claim created.
+ * Handle one polling command, or answer NOT_HANDLED. `addShadowTask` lets
+ * mock-core list a shadow task a claim created.
  */
 export function githubPollingInvoke(
   cmd: string,
   a: Record<string, any>,
-  addShadowDraft: (id: string, name: string, issue: typeof SHADOW_ISSUE) => void,
+  addShadowTask: (id: string, name: string, issue: typeof SHADOW_ISSUE) => void,
 ): unknown {
   switch (cmd) {
     case "list_github_projects":
@@ -223,28 +223,28 @@ export function githubPollingInvoke(
       fire("github-polling-changed", { newIssues: [] });
       return view();
     }
-    case "poll_github_ready_tasks":
+    case "poll_github_ready_issues":
       return poll();
-    case "claim_github_task":
+    case "claim_ready_issue":
     case "retry_github_claim": {
       const n = Number(a.issueNumber);
       const pending = state.pendingClaims.find((c: any) => c.issueNumber === n);
-      if (cmd === "claim_github_task" && pending) throw "claim_pending";
+      if (cmd === "claim_ready_issue" && pending) throw "claim_pending";
       if (cmd === "retry_github_claim" && !pending) throw "no_pending_claim";
       const remote = remoteReady.find((i) => i.issueNumber === n);
       const title = remote?.title ?? `Issue ${n}`;
       const existing = state.shadows.find((s: any) => s.issueNumber === n);
-      const draftId = existing?.draftId ?? `gh-${shadowSeq++}`;
+      const taskId = existing?.taskId ?? `gh-${shadowSeq++}`;
       const issue = {
         ...SHADOW_ISSUE,
         issueNumber: n,
         issueUrl: `https://github.com/acme/platform/issues/${n}`,
       };
       if (!existing) {
-        state.shadows.push({ draftId, name: title, status: "github_shadow", ...issue, locked: false });
-        addShadowDraft(draftId, title, issue);
+        state.shadows.push({ taskId, name: title, status: "github_shadow", ...issue, locked: false });
+        addShadowTask(taskId, title, issue);
       }
-      state.tasks = state.tasks.filter((t: any) => t.issueNumber !== n);
+      state.readyIssues = state.readyIssues.filter((t: any) => t.issueNumber !== n);
       if (!pending)
         state.pendingClaims.push({
           repositoryOwner: "acme",
@@ -252,12 +252,12 @@ export function githubPollingInvoke(
           issueNumber: n,
           issueUrl: issue.issueUrl,
           projectNodeId: issue.projectNodeId,
-          draftId,
+          draftId: taskId,
           claimedAt: new Date().toISOString(),
         });
-      else pending.draftId = draftId;
+      else pending.draftId = taskId;
       fire("github-polling-changed", { newIssues: [] });
-      return { draftId, draftName: title };
+      return { taskId, taskName: title };
     }
     case "acknowledge_github_claim": {
       const n = Number(a.issueNumber);
@@ -265,7 +265,7 @@ export function githubPollingInvoke(
       fire("github-polling-changed", { newIssues: [] });
       return null;
     }
-    case "open_github_task_issue":
+    case "open_ready_issue":
       return null;
     default:
       return NOT_HANDLED;

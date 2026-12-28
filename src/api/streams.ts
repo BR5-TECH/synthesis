@@ -155,7 +155,7 @@ export const getWorkStreamUncommittedPaths = (streamId: string) =>
 // author is not looking at (GXD-FR-DRFF).
 
 /**
- * GSU-FR-ELZO: capture the draft's prompt and enqueue a run on a work stream.
+ * GSU-FR-ELZO: capture the task's prompt and enqueue a run on a work stream.
  *
  * `standingWork` answers GSU-FR-MLEJ: what the run does with work standing
  * uncommitted in that stream when its turn comes. It is recorded on the run and
@@ -165,15 +165,15 @@ export const getWorkStreamUncommittedPaths = (streamId: string) =>
  * `null` takes the run's own name.
  */
 export const startGraduation = (
-  draftId: string,
+  taskId: string,
   streamId: string,
   standingWork: StandingWork,
   standingWorkMessage: string | null,
-  // GSU-FR-MIVF: the change name of a propose run. `null` makes a draft run.
+  // GSU-FR-MIVF: the change name of a propose run. `null` makes a task run.
   openspecChange: string | null,
 ) =>
   invoke<GraduationRun>("start_graduation", {
-    draftId,
+    taskId,
     streamId,
     standingWork,
     standingWorkMessage,
@@ -201,19 +201,19 @@ export const listBranchCompletedRuns = (branch: string) =>
   invoke<BranchCompletedRun[]>("list_branch_completed_runs", { branch });
 
 /**
- * GSU-FR-PVFP: capture the draft's prompt and enqueue a direct run on the
+ * GSU-FR-PVFP: capture the task's prompt and enqueue a direct run on the
  * worktree and branch the author confirmed.
  *
  * The backend compares both with the active worktree and refuses, creating
  * nothing, where either has changed (GSU-FR-SZTZ).
  */
 export const startDirectGraduation = (
-  draftId: string,
+  taskId: string,
   expectedWorktree: string,
   expectedBranch: string,
 ) =>
   invoke<GraduationRun>("start_direct_graduation", {
-    draftId,
+    taskId,
     expectedWorktree,
     expectedBranch,
   });
@@ -317,9 +317,9 @@ export const readGraduationCallDetail = (
     sequence: request.sequence,
   });
 
-/** DRS-FR-18: the run a draft's row names, if it has one. */
-export const getDraftGraduation = (draftId: string) =>
-  invoke<GraduationRun | null>("get_draft_graduation", { draftId });
+/** DRS-FR-18: the run a task's row names, if it has one. */
+export const getTaskGraduation = (taskId: string) =>
+  invoke<GraduationRun | null>("get_task_graduation", { taskId });
 
 /** GRD-FR-CYIB: the one operation behind both Continue and Resume. */
 export const continueGraduationRun = (runId: string) =>
@@ -388,17 +388,17 @@ export const acknowledgeAgentNote = (runId: string, noteId: string) =>
   invoke<GraduationRun>("acknowledge_agent_note", { runId, noteId });
 
 /**
- * RNF-FR-QDWK: make one draft from a note of a run agent. Refused with
- * `unknown_note`, `note_has_draft`, `run_not_found`, or a typed error of the
- * draft storage (RNF-FR-VCXB).
+ * RNF-FR-QDWK: make one task from a note of a run agent. Refused with
+ * `unknown_note`, `note_has_task`, `run_not_found`, or a typed error of the
+ * task storage (RNF-FR-VCXB).
  */
-export const createNoteDraft = (runId: string, noteId: string) =>
-  invoke<GraduationRun>("create_note_draft", { runId, noteId });
+export const createNoteTask = (runId: string, noteId: string) =>
+  invoke<GraduationRun>("create_note_task", { runId, noteId });
 
 /**
  * RNF-FR-DWOT: accept or dismiss one follow-up of a run agent. Refused with
  * `unknown_follow_up`, `follow_up_decided`, `run_not_found`, or a typed error
- * of the draft storage (RNF-FR-ALUP).
+ * of the task storage (RNF-FR-ALUP).
  */
 export const decideFollowUp = (runId: string, followUpId: string, decision: FollowUpDecision, at?: DecisionContext) =>
   invoke<GraduationRun>("decide_follow_up", { runId, followUpId, decision, ...decidedOn(at) });
@@ -414,12 +414,12 @@ export const restartProofStep = (runId: string) =>
 /** POD-FR-PVYT: `"read proof (run_id)"`, the stored page that the run made. */
 export const readProof = (runId: string) => invoke<ProofPage>("read_proof", { runId });
 
-/** POD-FR-QNZY: `"read draft proof (draft_id)"`, the stored page of a draft. */
-export const readDraftProof = (draftId: string) => invoke<ProofPage>("read_draft_proof", { draftId });
+/** POD-FR-QNZY: `"read task proof (task_id)"`, the stored page of a task. */
+export const readTaskProof = (taskId: string) => invoke<ProofPage>("read_task_proof", { taskId });
 
-/** POD-FR-COMT: `"get draft proof status (draft_id)"`. */
-export const getDraftProofStatus = (draftId: string) =>
-  invoke<ProofStatus>("get_draft_proof_status", { draftId });
+/** POD-FR-COMT: `"get task proof status (task_id)"`. */
+export const getTaskProofStatus = (taskId: string) =>
+  invoke<ProofStatus>("get_task_proof_status", { taskId });
 
 /** POD-FR-JGGH: `"get change proof status (stream_id, change)"`. */
 export const getChangeProofStatus = (streamId: string | null, change: string) =>

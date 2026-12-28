@@ -37,7 +37,7 @@ export interface OpenSpecFailureNoticeProps {
   /** The change of the surface, where the failure names none. */
   change?: string | null;
   /**
-   * OFN-FR-RLSO: the location of the failure, for **Open change**. Null on the
+   * OFN-FR-RLSO: the location of the failure, for **Open OpenSpec change**. Null on the
    * tab of that change, and where the surface knows no location.
    */
   location?: ChangeLocation | null;
@@ -63,7 +63,7 @@ export interface OpenSpecFailureNoticeProps {
    */
   log?: boolean;
   /**
-   * SNV-FR-56: called before Open change or Open run opens another surface,
+   * SNV-FR-56: called before Open OpenSpec change or Open run opens another surface,
    * so a host overlay, such as a dropdown, closes first.
    */
   onLeave?: (() => void) | null;

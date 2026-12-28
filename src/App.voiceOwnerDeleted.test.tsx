@@ -1,6 +1,6 @@
 /**
- * Voice mode ends with its draft, through the shell (`VOM-voice-mode.md`
- * VOM-FR-LSBQ, `CVP-conversation-presentation.md` CVP-FR-51). The Drafts panel
+ * Voice mode ends with its task, through the shell (`VOM-voice-mode.md`
+ * VOM-FR-LSBQ, `CVP-conversation-presentation.md` CVP-FR-51). The Tasks panel
  * reporting the deletion and the controller ending voice mode are wired
  * together only in `AppShell`.
  */
@@ -25,7 +25,7 @@ import { getVoiceState, resetVoiceStateForTest } from "./state/voiceSession";
 import { enterVoiceMode, resetVoiceControllerForTest } from "./voice/voiceController";
 import { resetLogBufferForTest } from "./logging";
 import {
-  createDraftFromPanel,
+  createTaskFromPanel,
   defaultInvoke,
   enterIde,
   resetAppFixture,
@@ -92,10 +92,10 @@ beforeEach(() => {
   resetAppFixture();
   invokeMock.mockReset();
   invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-    if (cmd === "list_drafts")
+    if (cmd === "list_tasks")
       return {
         folders: [],
-        drafts: [
+        tasks: [
           {
             id: "d1",
             name: "Untitled",
@@ -122,53 +122,53 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("voice mode and the deletion of its draft", () => {
-  it("VOM-FR-LSBQ, CVP-FR-51: deleting the voice discussion's draft in the Drafts panel ends voice mode", async () => {
+describe("voice mode and the deletion of its task", () => {
+  it("VOM-FR-LSBQ, CVP-FR-51: deleting the voice discussion's task in the Tasks panel ends voice mode", async () => {
     render(<App />);
     await enterIde();
-    await createDraftFromPanel();
+    await createTaskFromPanel();
 
     act(() => {
-      enterVoiceMode("draft:d1", null, { kind: "draft", draftId: "d1" });
+      enterVoiceMode("task:d1", null, { kind: "draft", draftId: "d1" });
     });
-    expect(getVoiceState().activeKey).toBe("draft:d1");
+    expect(getVoiceState().activeKey).toBe("task:d1");
     await screen.findByTestId("status-bar-voice");
 
-    fireEvent.contextMenu(await screen.findByRole("treeitem", { name: /^Change Untitled/ }));
+    fireEvent.contextMenu(await screen.findByRole("treeitem", { name: /^Task Untitled/ }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     await userEvent.click(
-      within(screen.getByRole("dialog", { name: "Delete change" })).getByRole("button", {
+      within(screen.getByRole("dialog", { name: "Delete task" })).getByRole("button", {
         name: "Delete",
       }),
     );
 
     await waitFor(() => expect(getVoiceState().activeKey).toBeNull());
-    expect(invokeMock.mock.calls.some((c) => c[0] === "delete_draft")).toBe(true);
+    expect(invokeMock.mock.calls.some((c) => c[0] === "delete_task")).toBe(true);
     expect(screen.queryByTestId("status-bar-voice")).not.toBeInTheDocument();
   });
 
-  it("VOM-FR-LSBQ: deleting another draft keeps voice mode on", async () => {
+  it("VOM-FR-LSBQ: deleting another task keeps voice mode on", async () => {
     render(<App />);
     await enterIde();
-    await createDraftFromPanel();
+    await createTaskFromPanel();
 
     act(() => {
-      enterVoiceMode("draft:other", null, { kind: "draft", draftId: "other" });
+      enterVoiceMode("task:other", null, { kind: "draft", draftId: "other" });
     });
-    fireEvent.contextMenu(await screen.findByRole("treeitem", { name: /^Change Untitled/ }));
+    fireEvent.contextMenu(await screen.findByRole("treeitem", { name: /^Task Untitled/ }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     await userEvent.click(
-      within(screen.getByRole("dialog", { name: "Delete change" })).getByRole("button", {
+      within(screen.getByRole("dialog", { name: "Delete task" })).getByRole("button", {
         name: "Delete",
       }),
     );
 
     await waitFor(() =>
-      expect(invokeMock.mock.calls.some((c) => c[0] === "delete_draft")).toBe(true),
+      expect(invokeMock.mock.calls.some((c) => c[0] === "delete_task")).toBe(true),
     );
     await waitFor(() =>
       expect(within(screen.getByTestId("tabstrip")).queryByText("Untitled")).not.toBeInTheDocument(),
     );
-    expect(getVoiceState().activeKey).toBe("draft:other");
+    expect(getVoiceState().activeKey).toBe("task:other");
   });
 });

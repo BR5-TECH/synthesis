@@ -1,5 +1,5 @@
 /**
- * EFR-FR-VSHV: a read-only Editor — the prompt of a draft its graduation holds
+ * EFR-FR-VSHV: a read-only Editor — the prompt of a task its graduation holds
  * (NAW-FR-44) — finds and does not replace
  * (`../../specifications/ui/EFR-editor-find-replace.md`).
  *

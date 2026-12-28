@@ -60,7 +60,7 @@ pub fn preflight_direct_graduation<R: tauri::Runtime>(
 #[project_scope_macros::blocking_command]
 pub fn start_direct_graduation<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-    draft_id: String,
+    task_id: String,
     expected_worktree: String,
     expected_branch: String,
 ) -> Result<GraduationRun, String> {
@@ -76,7 +76,7 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
             &BUFFER,
             &[Domain::Backend],
             "graduation refused a direct start",
-            log_fields! { "draft_id" => draft_id.clone(), "code" => typed_code(&reason) },
+            log_fields! { "task_id" => task_id.clone(), "code" => typed_code(&reason) },
         );
         reason
     };
@@ -85,17 +85,17 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
     if project_key.is_empty() {
         return Err(refuse(ERR_NO_PROJECT_OPEN.to_string()));
     }
-    // GSU-FR-IJEE: the draft checks come first.
-    queue::require_unlocked_draft(&app, &draft_id).map_err(&refuse)?;
+    // GSU-FR-IJEE: the task checks come first.
+    queue::require_unlocked_task(&app, &task_id).map_err(&refuse)?;
     let root = app
         .open_project_state()
         .and_then(|state| state.require_root().ok())
         .ok_or_else(|| refuse(ERR_NO_PROJECT_OPEN.to_string()))?;
-    let record = crate::drafts::read_draft_prompt(&root, &draft_id).map_err(|reason| {
-        refuse(if reason == crate::drafts::ERR_NOT_SINGLE_FILE {
-            ERR_DRAFT_NOT_SINGLE_FILE.to_string()
+    let record = crate::tasks::read_task_prompt(&root, &task_id).map_err(|reason| {
+        refuse(if reason == crate::tasks::ERR_NOT_SINGLE_FILE {
+            ERR_TASK_NOT_SINGLE_FILE.to_string()
         } else {
-            ERR_DRAFT_NOT_FOUND.to_string()
+            ERR_TASK_NOT_FOUND.to_string()
         })
     })?;
 
@@ -128,8 +128,8 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
     image_preflight(&app).map_err(&refuse)?;
 
     let input = CapturedGraduationInput {
-        draft_id: draft_id.clone(),
-        draft_name: record.draft.name.clone(),
+        task_id: task_id.clone(),
+        task_name: record.task.name.clone(),
         prompt: record.content.clone(),
         prompt_checksum: crate::fs::sha256_bytes(record.content.as_bytes()),
         captured_at: crate::notes::now_rfc3339(),
@@ -166,8 +166,8 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
         },
     );
     events::announce_queue(&app, &run);
-    crate::drafts::announce(&app, crate::drafts::DraftChange::to(&draft_id, Vec::new()));
-    crate::synthesis_store::state::share_draft(&app, &draft_id);
+    crate::tasks::announce(&app, crate::tasks::TaskChange::to(&task_id, Vec::new()));
+    crate::synthesis_store::state::share_task(&app, &task_id);
     scheduler::dispatch_pending(&app);
     Ok(run)
 }

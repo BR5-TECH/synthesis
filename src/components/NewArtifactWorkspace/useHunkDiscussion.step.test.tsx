@@ -1,6 +1,6 @@
 /**
  * **Ask** on a step of a diagram, in the discussion column of the document
- * (`DCR-draft-change-review.md` DCR-FR-JGBZ; `CMS-comments-storage.md`
+ * (`DCR-task-change-review.md` DCR-FR-JGBZ; `CMS-comments-storage.md`
  * CMS-FR-HCKM). Discuss without a step is in `./useHunkDiscussion.test.tsx`.
  */
 import { act, renderHook } from "@testing-library/react";
@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import { resetLogBufferForTest } from "../../logging";
 import { clearAllDiscussionSessions, getDiscussionSession, setComposerAttachments } from "../../state/discussionSession";
-import { resetDraftDiscussions } from "../../state/draftDiscussion";
+import { resetTaskDiscussions } from "../../state/taskDiscussion";
 import { proposal } from "../../test/promptProposalFixtures";
 import type { Discussion } from "../../types";
 import { useHunkDiscussion } from "./useHunkDiscussion";
@@ -48,7 +48,7 @@ function mount(discussions: Discussion[]) {
 
 beforeEach(() => {
   resetLogBufferForTest();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   clearAllDiscussionSessions();
 });
 

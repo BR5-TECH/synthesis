@@ -18,7 +18,7 @@
 //! ```
 //!
 //! This module shares no state and no operation with `crate::change_proposals`
-//! or `crate::draft_proposals` (NCP-FR-BFCK). It reads the stream's working
+//! or `crate::task_proposals` (NCP-FR-BFCK). It reads the stream's working
 //! copy through the same site resolver the change edit proposals use.
 
 use std::path::{Path, PathBuf};

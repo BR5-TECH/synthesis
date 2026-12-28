@@ -5,7 +5,7 @@
 //! A note publication creates one issue in the publication repository, links
 //! it to a parent where the author chose one, and then deletes the note through
 //! the deletion transaction of `NTC-notes-storage.md` (NTC-FR-21). It reuses the
-//! token, the remote resolution, and the REST client of draft publication. It
+//! token, the remote resolution, and the REST client of task publication. It
 //! writes no attempt record, no marker, and no history (GHP-FR-GCLP): a second
 //! call is a new publication.
 //!
@@ -419,7 +419,7 @@ pub(super) fn publish_note_to_github_impl<R: tauri::Runtime>(
 }
 
 /// GHP-FR-MAMB: open an issue of the publication repository in the system
-/// browser. No draft is needed.
+/// browser. No task is needed.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn open_publication_repository_issue(

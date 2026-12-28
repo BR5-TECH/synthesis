@@ -1,7 +1,7 @@
 /**
  * CMT-FR-01 / DDS-FR-KTVW: the Editor tab's discussion column — the splitter and
  * the column beside the document, rendered by the same components as the New
- * Artifact tab's, so a file's discussion looks and behaves as a draft's does.
+ * Artifact tab's, so a file's discussion looks and behaves as a task's does.
  *
  * Split out of `EditorView.tsx` to keep that file within the size rule. It
  * holds no state: the column's split is the shared column store's, and the
@@ -15,13 +15,13 @@ import {
   Splitter,
   discussionsLoadFailures,
   type ColumnLoadFailure,
-} from "../DraftDiscussion";
+} from "../TaskDiscussion";
 import { COMPOSER_KEY } from "../../hooks/useDiscussions";
 import { DRAFT_KEY } from "../../hooks/useComments";
 import { requestPendingFocus } from "../../state/discussionFocus";
 import { logDebug } from "../../logging";
 import type { Discussion, FragmentTarget } from "../../types";
-import type { HunkOpening } from "../DraftDiscussion/OpenDiscussion";
+import type { HunkOpening } from "../TaskDiscussion/OpenDiscussion";
 import type { CommentSelection } from "./selection";
 import type { useEditorDiscussions } from "./useEditorDiscussions";
 import { addressed, useHldSubject } from "./hld/HldLayout";

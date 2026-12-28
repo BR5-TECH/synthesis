@@ -1,6 +1,6 @@
 /**
  * Finding a proposed change's text in the document the author is looking at
- * (`../../../specifications/ui/DCR-draft-change-review.md` DCR-FR-05,
+ * (`../../../specifications/ui/DCR-task-change-review.md` DCR-FR-05,
  * DCR-FR-06).
  *
  * A change names the text it alters, copied from the prompt as the agent read

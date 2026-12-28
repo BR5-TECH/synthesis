@@ -21,9 +21,9 @@ import { notePromptProposalChanged, proposalsOf } from "../../../state/promptPro
 import { dashboardBackend, said, THREAD_ID, type DashboardBackend } from "../../../test/dashboardFixtures";
 import type { Comment, HunkState, PromptChangeProposal, ProposalHunk } from "../../../types";
 const dispatched = vi.hoisted(() => vi.fn(async (_proposal: { path: string }) => undefined));
-vi.mock("../../DraftDiscussion/decisionDispatch", () => ({ dispatchDecision: dispatched }));
+vi.mock("../../TaskDiscussion/decisionDispatch", () => ({ dispatchDecision: dispatched }));
 
-import { artifactReviewKey, setFocusedHunk } from "../../../state/draftDiscussion";
+import { artifactReviewKey, setFocusedHunk } from "../../../state/taskDiscussion";
 import { DocumentPager, documentsWith, nextWaiting } from "../side/DocumentPager";
 import { EditsCard, editTitle, sectionAt, stepWords, type EditReference } from "./EditsCard";
 

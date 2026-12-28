@@ -84,7 +84,7 @@ export function VoiceSessionBar(props: {
 
   return (
     // The class of the composer: the bar takes its place, its measure, and its
-    // clearance of the action control (`DDS-draft-discussion.md` DDS-FR-QPHL).
+    // clearance of the action control (`DDS-task-discussion.md` DDS-FR-QPHL).
     <div ref={rootRef} className="comment-card__reply voice-session-bar" data-testid="voice-session-bar">
       <div className="voice-session-bar__row">
         <VoiceInputControls disabled={false} />

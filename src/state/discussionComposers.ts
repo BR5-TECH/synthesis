@@ -5,8 +5,8 @@
  * The composer's unposted text and its pending attachments belong to the **item**
  * rather than to the tab: dismissing the composer and reopening it returns what
  * was typed, and so does closing the tab and opening the item again. So the store
- * is module-level and keyed by the item, exactly as `draftSessions` holds the
- * same two things for a draft — which is the store a New Artifact tab keeps
+ * is module-level and keyed by the item, exactly as `taskSessions` holds the
+ * same two things for a task — which is the store a New Artifact tab keeps
  * using, this one serving every other tab.
  *
  * Held only in memory and never persisted: nothing here is part of any file, and

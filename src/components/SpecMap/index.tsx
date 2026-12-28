@@ -74,7 +74,7 @@ export function SpecMap({
   const tree = store.tree();
   const selected =
     lens === "delivery" ? state.deliveryNode : tree ? specNodeOf(tree, state.selection) : null;
-  const openDraftById = host.onOpenDraftById;
+  const openTaskById = host.onOpenTaskById;
   // MPV-FR-CZDO: the one review state of the plan proposals of this map session.
   const [reviewStore] = useState(() => new MapPlanReviewStore());
   useEffect(() => reviewStore.retain(), [reviewStore]);
@@ -103,7 +103,7 @@ export function SpecMap({
     return {
       itemOnCanvas: (number) => planDoc?.items.some((i) => i.id === itemOf(number)) ?? false,
       selectItem: (number) => store.showDeliveryItem(itemOf(number)),
-      ...(openDraftById ? { openDraft: openDraftById } : {}),
+      ...(openTaskById ? { openTask: openTaskById } : {}),
       discuss: (number) => {
         const item = number === null ? undefined : planDoc?.items.find((i) => i.id === itemOf(number));
         if (item) {
@@ -123,7 +123,7 @@ export function SpecMap({
       },
       kindOfType: (type) => kindOfType(settings, type),
     };
-  }, [planDoc, planSession, store, reviewStore, openDraftById, repository, settings]);
+  }, [planDoc, planSession, store, reviewStore, openTaskById, repository, settings]);
   const planContext = useMemo<MapPlanContextValue>(
     () => ({ store: reviewStore, host: planHost }),
     [reviewStore, planHost],

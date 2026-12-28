@@ -1,7 +1,7 @@
 /**
  * An edit of a proposal, or one step of its diagram, as the **subject** of the
  * next message of a conversation (`PCR-prompt-change-review.md` PCR-FR-LKWR,
- * `DCR-draft-change-review.md` DCR-FR-JGBZ, `DSD-dashboard-side.md` DSD-FR-OWCO).
+ * `DCR-task-change-review.md` DCR-FR-JGBZ, `DSD-dashboard-side.md` DSD-FR-OWCO).
  *
  * The subject is a pending attachment of the composer, so it shows as a chip
  * that the author can remove, it stays with the unsent text, and the posted

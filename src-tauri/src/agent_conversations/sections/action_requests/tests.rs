@@ -190,6 +190,6 @@ fn the_requests_stand_before_the_split() {
 fn no_request_adds_nothing() {
     let c = Change::new();
     assert!(!c.history().contains("The requests to apply or rework"));
-    let target = DiscussionTarget::Draft { draft_id: "d".into() };
+    let target = DiscussionTarget::Task { task_id: "d".into() };
     assert!(action_requests_text(c.roots(), &target).is_none());
 }

@@ -3,15 +3,15 @@
  * the Discussion column, or the discussion column of the issue view while that
  * view shows. It is an icon, and its name is its tooltip.
  *
- * SMP-FR-VDND: the split presets and the accelerator hint of the draft column
- * (`DDS-draft-discussion.md` DDS-FR-PNXR) lead the toggle while the column
+ * SMP-FR-VDND: the split presets and the accelerator hint of the task column
+ * (`DDS-task-discussion.md` DDS-FR-PNXR) lead the toggle while the column
  * shows, and stand down while it is hidden. A narrow tab hides the hint, and a
  * narrower one the presets too, so the toggle stays in view.
  */
 import { useSyncExternalStore } from "react";
 
 import type { SpecMapSessionStore } from "../../state/specMap/session";
-import { RatioControl } from "../DraftDiscussion/RatioControl";
+import { RatioControl } from "../TaskDiscussion/RatioControl";
 import { Icon } from "../icons";
 import { commandHint } from "../../shortcutHint";
 

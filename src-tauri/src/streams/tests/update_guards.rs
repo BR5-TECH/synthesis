@@ -481,9 +481,9 @@ fn a_stream_with_no_commits_of_its_own_is_fast_forwarded() {
     );
 }
 
-/// A committed draft at `home_rel`, in the primary worktree and, through the
+/// A committed task at `home_rel`, in the primary worktree and, through the
 /// stream made after it, in the stream's working copy.
-fn a_committed_draft(fx: &Fixture, home_rel: &str) -> std::path::PathBuf {
+fn a_committed_task(fx: &Fixture, home_rel: &str) -> std::path::PathBuf {
     let base_home = fx.root().join(home_rel);
     std::fs::create_dir_all(base_home.join("files")).unwrap();
     std::fs::write(
@@ -494,18 +494,18 @@ fn a_committed_draft(fx: &Fixture, home_rel: &str) -> std::path::PathBuf {
     )
     .unwrap();
     std::fs::write(base_home.join("files/P.md"), "committed\n").unwrap();
-    commit_all(&fx.repo(), "a committed draft");
+    commit_all(&fx.repo(), "a committed task");
     base_home
 }
 
-// WKS-FR-JVLM / PST-FR-DQZT: an update only reads the base worktree. A draft
+// WKS-FR-JVLM / PST-FR-DQZT: an update only reads the base worktree. A task
 // edited there does not refuse the update and is not committed, so the pinned
 // base does not move and the edit stays on disk.
 #[test]
-fn a_draft_edited_in_the_base_worktree_does_not_refuse_an_update() {
+fn a_task_edited_in_the_base_worktree_does_not_refuse_an_update() {
     let fx = Fixture::new();
     let home_rel = ".synthesis/drafts/1a2b3c4d5e6-0001-deadbeef";
-    let base_home = a_committed_draft(&fx, home_rel);
+    let base_home = a_committed_task(&fx, home_rel);
     let stream = stream_behind_its_base(&fx);
     let pinned = tip_of(&fx.repo(), &stream.base_branch);
     std::fs::write(base_home.join("files/P.md"), "edited in the base\n").unwrap();
@@ -528,14 +528,14 @@ fn a_draft_edited_in_the_base_worktree_does_not_refuse_an_update() {
 }
 
 // WKS-FR-JVLM / WKS-FR-OKVB / PST-FR-DQZT: an update checks out the stream's
-// working copy. A committed draft edited there is not committed for the author:
+// working copy. A committed task edited there is not committed for the author:
 // it makes the stream side dirty, the update is refused with `stream_dirty`
-// naming the draft's path, and the edit stays on disk.
+// naming the task's path, and the edit stays on disk.
 #[test]
-fn a_draft_edited_in_the_stream_refuses_an_update_as_stream_dirty() {
+fn a_task_edited_in_the_stream_refuses_an_update_as_stream_dirty() {
     let fx = Fixture::new();
     let home_rel = ".synthesis/drafts/1a2b3c4d5e6-0001-deadbeef";
-    a_committed_draft(&fx, home_rel);
+    a_committed_task(&fx, home_rel);
     let stream = stream_behind_its_base(&fx);
     let pinned = tip_of(&fx.repo(), &stream.base_branch);
     let stream_before = tip_of(&fx.repo(), &stream.branch);

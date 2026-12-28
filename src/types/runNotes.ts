@@ -22,9 +22,9 @@ export interface AgentNote {
   at: string;
   state: AgentNoteState;
   acknowledgedAt?: string | null;
-  /** RNF-FR-YTJE: the draft that the author made from the note. */
+  /** RNF-FR-YTJE: the task that the author made from the note. */
   draftId?: string | null;
-  /** RNF-FR-VCXB: the feature that the draft is a change request of. */
+  /** RNF-FR-VCXB: the feature that the task belongs to. */
   changeRequestFeatureId?: string | null;
 }
 
@@ -51,8 +51,8 @@ export interface FollowUp {
   at: string;
   state: FollowUpState;
   decidedAt?: string | null;
-  /** RNF-FR-OBWT: the draft that the accept created. */
+  /** RNF-FR-OBWT: the task that the accept created. */
   draftId?: string | null;
-  /** RNF-FR-GWOJ: the feature that the draft is a change request of. */
+  /** RNF-FR-GWOJ: the feature that the task belongs to. */
   changeRequestFeatureId?: string | null;
 }

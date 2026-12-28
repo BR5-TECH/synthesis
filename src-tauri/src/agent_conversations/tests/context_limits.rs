@@ -325,7 +325,7 @@ fn the_group_sections_are_bound() {
     }
 }
 
-/// A turn on a draft discussion with `n` earlier comments of 2,000
+/// A turn on a task discussion with `n` earlier comments of 2,000
 /// characters, under a window of 1,000,000 tokens and this history percent.
 fn history_turn(percent: i64) -> (Harness, InputSection) {
     let h = sized_harness(vec![Ok(ScriptedReply::answer("Done."))], Some(1_000_000), None);

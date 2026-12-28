@@ -5,7 +5,7 @@
 //! GTC-FR-JWOL before they enqueue anything. The check covers the one branch
 //! that the run commits to: the branch of its stream, or the pinned branch of a
 //! direct run. The branch of the active worktree is not checked, because the
-//! draft of the run is stored on the `synthesis` branch. The later commits of
+//! task of the run is stored on the `synthesis` branch. The later commits of
 //! the run, and the apply of a merge run, run no check (GRD-FR-MOWZ): the
 //! author decided at the start.
 

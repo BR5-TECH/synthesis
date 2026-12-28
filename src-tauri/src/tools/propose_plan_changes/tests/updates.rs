@@ -43,7 +43,7 @@ pub(super) fn withdraw(key: &str) -> Value {
 #[test]
 fn an_update_changes_the_open_proposal_in_place() {
     let f = Fixture::new();
-    f.rows(json!([create("a", "First"), create("b", "Second"), draft("c")])).unwrap();
+    f.rows(json!([create("a", "First"), create("b", "Second"), task("c")])).unwrap();
     let proposal = f.proposals().remove(0);
     let comments = f.plan.comments();
     f.plan.h.fake.lock().calls.clear();
@@ -51,7 +51,7 @@ fn an_update_changes_the_open_proposal_in_place() {
         .updates(json!([
             change("a", json!({ "op": "create_issue", "title": "First, shorter" })),
             withdraw("b"),
-            add("d", draft("ignored")),
+            add("d", task("ignored")),
         ]))
         .unwrap();
     assert_eq!(out, json!({ "updated": true, "changed": 1, "added": 1, "withdrawn": 1 }));
@@ -76,12 +76,12 @@ fn an_update_changes_the_open_proposal_in_place() {
 #[test]
 fn a_rejected_row_can_be_changed() {
     let f = Fixture::new();
-    f.rows(json!([draft("a"), draft("b")])).unwrap();
+    f.rows(json!([task("a"), task("b")])).unwrap();
     let proposal = f.proposals().remove(0);
     crate::map_plan::reject_row(&f.plan.app(), &f.plan.discussion_id, &proposal.id, "a").unwrap();
     f.updates(json!([change(
         "a",
-        json!({ "op": "new_change", "name": "Better", "body": "A better prompt." })
+        json!({ "op": "new_task", "name": "Better", "body": "A better prompt." })
     )]))
     .unwrap();
     assert_eq!(f.row("a").state, RowState::Waiting);
@@ -91,12 +91,12 @@ fn a_rejected_row_can_be_changed() {
 #[test]
 fn a_call_gives_one_form() {
     let f = Fixture::new();
-    f.rows(json!([draft("a")])).unwrap();
+    f.rows(json!([task("a")])).unwrap();
     let before = f.proposals();
     let comments = f.plan.comments();
     for args in [
         json!({ "rationale": RATIONALE }),
-        json!({ "rationale": RATIONALE, "rows": [draft("b")], "updates": [withdraw("a")] }),
+        json!({ "rationale": RATIONALE, "rows": [task("b")], "updates": [withdraw("a")] }),
     ] {
         let refusal = refused(f.call(args));
         assert_eq!(refusal.kind, ToolErrorKind::InvalidArgs);
@@ -111,11 +111,11 @@ fn a_call_gives_one_form() {
 #[test]
 fn no_waiting_row_is_no_open_proposal() {
     let f = Fixture::new();
-    let refusal = refused(f.updates(json!([add("a", draft("a"))])));
+    let refusal = refused(f.updates(json!([add("a", task("a"))])));
     assert_eq!(refusal.message, super::super::updates::NO_OPEN_PROPOSAL);
-    f.rows(json!([draft("a")])).unwrap();
+    f.rows(json!([task("a")])).unwrap();
     f.decide_all();
-    let refusal = refused(f.updates(json!([change("a", draft("a"))])));
+    let refusal = refused(f.updates(json!([change("a", task("a"))])));
     assert_eq!(refusal.code, "no_open_proposal");
     assert_eq!(f.row("a").state, RowState::Rejected);
 }
@@ -126,14 +126,14 @@ fn no_waiting_row_is_no_open_proposal() {
 #[test]
 fn malformed_updates_are_refused_with_their_place() {
     let f = Fixture::new();
-    f.rows(json!([draft("a"), draft("b")])).unwrap();
+    f.rows(json!([task("a"), task("b")])).unwrap();
     let before = f.proposals();
     let malformed = [
         json!([withdraw("b"), { "action": "rename", "key": "a" }]),
         json!([withdraw("b"), { "action": "withdraw" }]),
         json!([withdraw("b"), { "action": "change", "key": "a" }]),
         json!([withdraw("b"), { "action": "add", "key": "z" }]),
-        json!([withdraw("b"), { "action": "withdraw", "key": "a", "row": draft("a") }]),
+        json!([withdraw("b"), { "action": "withdraw", "key": "a", "row": task("a") }]),
     ];
     for updates in malformed {
         let refusal = refused(f.updates(updates.clone()));
@@ -143,9 +143,9 @@ fn malformed_updates_are_refused_with_their_place() {
     let missing = refused(f.updates(json!([withdraw("z")])));
     assert_eq!(missing.code, "no_such_row");
     assert!(missing.message.starts_with("Update 1 of 1: "));
-    let twice = refused(f.updates(json!([withdraw("a"), change("a", draft("a"))])));
+    let twice = refused(f.updates(json!([withdraw("a"), change("a", task("a"))])));
     assert_eq!(twice.code, "row_named_twice");
-    let taken = refused(f.updates(json!([add("a", draft("a"))])));
+    let taken = refused(f.updates(json!([add("a", task("a"))])));
     assert_eq!(taken.code, "bad_rows");
     assert_eq!(f.proposals(), before);
 }
@@ -155,16 +155,16 @@ fn malformed_updates_are_refused_with_their_place() {
 #[test]
 fn settled_rows_new_ops_and_empty_proposals_are_refused() {
     let f = Fixture::new();
-    f.rows(json!([draft("a"), draft("b")])).unwrap();
+    f.rows(json!([task("a"), task("b")])).unwrap();
     let proposal = f.proposals().remove(0);
     crate::map_plan::accept_row(&f.plan.app(), &f.plan.discussion_id, &proposal.id, "a").unwrap();
-    let settled = refused(f.updates(json!([change("a", draft("a"))])));
+    let settled = refused(f.updates(json!([change("a", task("a"))])));
     assert_eq!(settled.code, "row_settled");
     assert!(refused(f.updates(json!([withdraw("a")]))).code == "row_settled");
     let op = refused(f.updates(json!([change("b", create("b", "Issue"))])));
     assert_eq!(op.code, "op_changed");
     let fresh = Fixture::new();
-    fresh.rows(json!([draft("a"), draft("b")])).unwrap();
+    fresh.rows(json!([task("a"), task("b")])).unwrap();
     let empty = refused(fresh.updates(json!([withdraw("a"), withdraw("b")])));
     assert_eq!(empty.message, super::super::updates::NO_ROW_LEFT);
     assert_eq!(fresh.keys(), ["a", "b"]);
@@ -175,7 +175,7 @@ fn settled_rows_new_ops_and_empty_proposals_are_refused() {
 #[test]
 fn a_changed_row_follows_the_rules_of_rows() {
     let f = Fixture::new();
-    f.rows(json!([create("a", "First"), draft("b")])).unwrap();
+    f.rows(json!([create("a", "First"), task("b")])).unwrap();
     let blank = refused(f.updates(json!([
         withdraw("b"),
         change("a", json!({ "op": "create_issue", "title": " " })),
@@ -236,7 +236,7 @@ fn parent_rows_name_rows_that_stay() {
     )]))
     .unwrap();
     assert_eq!(f.keys(), ["p", "c", "n"]);
-    f.updates(json!([withdraw("n"), withdraw("c"), withdraw("p"), add("d", draft("d"))])).unwrap();
+    f.updates(json!([withdraw("n"), withdraw("c"), withdraw("p"), add("d", task("d"))])).unwrap();
     assert_eq!(f.keys(), ["d"]);
 }
 
@@ -244,9 +244,9 @@ fn parent_rows_name_rows_that_stay() {
 #[test]
 fn an_update_keeps_at_most_twenty_rows() {
     let f = Fixture::new();
-    let rows: Vec<Value> = (0..20).map(|n| draft(&format!("r{n}"))).collect();
+    let rows: Vec<Value> = (0..20).map(|n| task(&format!("r{n}"))).collect();
     f.rows(json!(rows)).unwrap();
-    let refusal = refused(f.updates(json!([add("extra", draft("extra"))])));
+    let refusal = refused(f.updates(json!([add("extra", task("extra"))])));
     assert_eq!(refusal.code, "bad_rows");
     assert_eq!(f.keys().len(), 20);
 }
@@ -256,7 +256,7 @@ fn an_update_keeps_at_most_twenty_rows() {
 #[test]
 fn an_update_call_is_all_or_nothing() {
     let f = Fixture::new();
-    f.rows(json!([draft("a"), draft("b")])).unwrap();
+    f.rows(json!([task("a"), task("b")])).unwrap();
     let before = f.proposals();
     let comments = f.plan.comments();
     refused(f.updates(json!([withdraw("a"), withdraw("z")])));
@@ -270,7 +270,7 @@ fn an_update_call_is_all_or_nothing() {
 #[test]
 fn an_update_keeps_the_rationale_and_resolution_rules() {
     let f = Fixture::new();
-    f.rows(json!([draft("a"), draft("b")])).unwrap();
+    f.rows(json!([task("a"), task("b")])).unwrap();
     let silent = refused(f.call(json!({ "rationale": "No tag.", "updates": [withdraw("a")] })));
     assert_eq!(silent.code, "no_spoken_part");
     crate::comments::set_resolution_to(
@@ -293,12 +293,12 @@ fn an_update_keeps_the_rationale_and_resolution_rules() {
 fn an_update_is_logged_with_counts() {
     static BUFFER: crate::logging::LogBuffer = crate::logging::LogBuffer::new();
     let f = Fixture::new();
-    f.rows(json!([draft("a"), draft("b")])).unwrap();
+    f.rows(json!([task("a"), task("b")])).unwrap();
     let args = json!({
         "rationale": "ZEBRA-RATIONALE <spoken>x</spoken>",
         "updates": [
             withdraw("a"),
-            add("c", json!({ "op": "new_change", "name": "ZEBRA-NAME", "body": "ZEBRA-PROMPT" })),
+            add("c", json!({ "op": "new_task", "name": "ZEBRA-NAME", "body": "ZEBRA-PROMPT" })),
         ],
     });
     run(&f.tool().with_buffer(&BUFFER), args).unwrap();
@@ -320,7 +320,7 @@ fn an_update_is_logged_with_counts() {
     assert_eq!(info[0].fields["withdrawUpdates"], 1);
     assert_eq!(info[0].fields["addUpdates"], 1);
     assert_eq!(info[0].fields["changeUpdates"], 0);
-    assert_eq!(info[0].fields["draftRows"], 1);
+    assert_eq!(info[0].fields["taskRows"], 1);
     assert!(!serde_json::to_string(&ai).unwrap().contains("ZEBRA"));
 }
 
@@ -328,9 +328,9 @@ fn an_update_is_logged_with_counts() {
 #[test]
 fn a_call_gives_one_to_twenty_updates() {
     let f = Fixture::new();
-    f.rows(json!([draft("a")])).unwrap();
+    f.rows(json!([task("a")])).unwrap();
     assert_eq!(refused(f.updates(json!([]))).code, "bad_rows");
-    let many: Vec<Value> = (0..21).map(|n| add(&format!("n{n}"), draft("x"))).collect();
+    let many: Vec<Value> = (0..21).map(|n| add(&format!("n{n}"), task("x"))).collect();
     assert_eq!(refused(f.updates(json!(many))).code, "bad_rows");
     assert_eq!(f.keys(), ["a"]);
 }
@@ -339,7 +339,7 @@ fn a_call_gives_one_to_twenty_updates() {
 #[test]
 fn a_failed_row_is_settled() {
     let f = Fixture::new();
-    f.rows(json!([draft("a"), draft("b")])).unwrap();
+    f.rows(json!([task("a"), task("b")])).unwrap();
     let mut stored = f.proposals().remove(0);
     stored.rows[0].state = RowState::Failed;
     let dir = crate::comments::map_proposals_dir(&f.plan.store()).unwrap();
@@ -350,19 +350,19 @@ fn a_failed_row_is_settled() {
             &serde_json::to_string(&stored).unwrap(),
         )
         .unwrap();
-    let settled = refused(f.updates(json!([withdraw("b"), change("a", draft("a"))])));
+    let settled = refused(f.updates(json!([withdraw("b"), change("a", task("a"))])));
     assert_eq!(settled.code, "row_settled");
     assert!(settled.message.starts_with("Update 2 of 2: "), "{}", settled.message);
     assert_eq!(f.keys(), ["a", "b"]);
 }
 
 // PVC-FR-SQAF: the row of an update takes `new_draft` as an alias of
-// `new_change`, for `change` and for `add`. The schema of an update row names
-// `new_change` alone.
+// `new_task`, for `change` and for `add`. The schema of an update row names
+// `new_task` alone.
 #[test]
-fn an_update_row_takes_the_alias_of_new_change() {
+fn an_update_row_takes_the_alias_of_new_task() {
     let f = Fixture::new();
-    f.rows(json!([draft("a")])).unwrap();
+    f.rows(json!([task("a")])).unwrap();
     f.updates(json!([
         change("a", json!({ "op": "new_draft", "name": "Better", "body": "A better prompt." })),
         add("b", json!({ "op": "new_draft", "name": "Second", "body": "Another prompt." })),
@@ -370,9 +370,7 @@ fn an_update_row_takes_the_alias_of_new_change() {
     .unwrap();
     assert_eq!(f.keys(), ["a", "b"]);
     for (key, name) in [("a", "Better"), ("b", "Second")] {
-        let RowFields::NewDraft(fields) = f.row(key).fields else {
-            panic!("{key} is a new change")
-        };
+        let RowFields::NewTask(fields) = f.row(key).fields else { panic!("{key} is a new task") };
         assert_eq!(fields.name, name);
     }
     let schema = super::super::parameters();
@@ -384,9 +382,9 @@ fn an_update_row_takes_the_alias_of_new_change() {
             "modify_issue",
             "create_milestone",
             "modify_milestone",
-            "new_change",
-            "modify_change",
-            "drop_change"
+            "new_task",
+            "modify_task",
+            "drop_task"
         ])
     );
     assert!(!row.to_string().contains("new_draft"), "{row}");

@@ -11,7 +11,7 @@ import { logInfo, logWarn } from "../../logging";
 import { factoryErrorCode, factoryErrorMessage } from "../../state/factoryErrors";
 import { showFactoryDone, showFactoryRefusal } from "../../state/factoryToasts";
 import type { FactoryState, ShelfEntry, ShelfTarget } from "../../types";
-import { Modal } from "../DraftsPanelParts";
+import { Modal } from "../TasksPanelParts";
 
 /** FOR-FR-YVJQ: the longest note, in characters. */
 const MAX_NOTE = 200;

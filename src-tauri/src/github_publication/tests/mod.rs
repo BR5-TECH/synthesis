@@ -42,45 +42,44 @@ pub(super) fn project() -> TempDir {
     dir
 }
 
-pub(super) fn draft(root: &crate::fs::RootFs, name: &str) -> String {
-    crate::drafts::create_draft_impl(root, Some(name), None).unwrap().draft.id
+pub(super) fn task(root: &crate::fs::RootFs, name: &str) -> String {
+    crate::tasks::create_task_impl(root, Some(name), None).unwrap().task.id
 }
 
 pub(super) fn save_prompt(root: &crate::fs::RootFs, id: &str, body: &str) {
-    let prompt = crate::drafts::require_prompt(root, id).unwrap();
-    crate::drafts::save_draft_file_impl(root, id, &prompt, body).unwrap();
+    let prompt = crate::tasks::require_prompt(root, id).unwrap();
+    crate::tasks::save_task_file_impl(root, id, &prompt, body).unwrap();
 }
 
-/// The draft's publication store in the repository machine store.
+/// The task's publication store in the repository machine store.
 ///
 /// A test passes the project root as that store too, as
 /// `ProjectState::set_root` does, so the file sits at
 /// `<root>/drafts/<id>/publication.toml`: beside `.synthesis/`, and apart from
-/// the legacy store inside the draft's own folder (DRS-FR-EJBM, DRS-FR-ULKN).
+/// the legacy store inside the task's own folder (DRS-FR-EJBM, DRS-FR-ULKN).
 pub(super) fn machine_store_path(root: &crate::fs::RootFs, id: &str) -> std::path::PathBuf {
     root.path().join("drafts").join(id).join("publication.toml")
 }
 
-/// What `list_drafts` returns: the walk, and the publication records the
+/// What `list_tasks` returns: the walk, and the publication records the
 /// command attaches from the machine store (DRS-FR-PXHW).
-pub(super) fn listed_with_publication(root: &crate::fs::RootFs) -> crate::drafts::DraftHierarchy {
-    let mut listed = crate::drafts::list_drafts_impl(root);
-    crate::drafts::attach_publication(root, root, &mut listed.drafts);
+pub(super) fn listed_with_publication(root: &crate::fs::RootFs) -> crate::tasks::TaskHierarchy {
+    let mut listed = crate::tasks::list_tasks_impl(root);
+    crate::tasks::attach_publication(root, root, &mut listed.tasks);
     listed
 }
 
 /// DRS-FR-VKQO: no operation sets `published` any more, so a test writes the
 /// legacy value into the stored record directly, as an older build left it.
 pub(super) fn store_legacy_published(root: &crate::fs::RootFs, id: &str) {
-    let path =
-        crate::drafts::draft_publication_path(root, id).unwrap().with_file_name("draft.toml");
+    let path = crate::tasks::task_publication_path(root, id).unwrap().with_file_name("draft.toml");
     let text = root.read_text(&path).unwrap();
     let legacy = text.replace("status = \"active\"", "status = \"published\"");
     assert_ne!(legacy, text, "the record holds no `active` status to replace");
     root.write_text_atomic(&path, &legacy).unwrap();
 }
 
-/// One successful publication record in the draft's store, written without
+/// One successful publication record in the task's store, written without
 /// GitHub.
 pub(super) fn record_publication(root: &crate::fs::RootFs, id: &str, marker: &str, number: u64) {
     let attempt = flow::open_attempt(root, root, id, &origin(), marker.to_string()).unwrap();

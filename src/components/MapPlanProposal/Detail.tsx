@@ -77,15 +77,15 @@ export function Detail({
             {edited && <EditedMark field="row" />}
           </div>
           <HeadingEdit row={row} />
-          {/* MPV-FR-LOYY, MPV-FR-EWRH: the item that the change is a change request of. */}
-          {itemName !== null && <p className="pp-detail__item">Change request of {itemName}</p>}
+          {/* MPV-FR-LOYY, MPV-FR-EWRH: the item that the task belongs to. */}
+          {itemName !== null && <p className="pp-detail__item">Task of {itemName}</p>}
         </div>
         {discard && (
           <div className="pp-note" role="status" data-testid="pp-discarded">
             {discard}
           </div>
         )}
-        {/* MPV-FR-FLED: a new change edits its name and its prompt beside each; its order is read-only. */}
+        {/* MPV-FR-FLED: a new task edits its name and its prompt beside each; its order is read-only. */}
         {edit.editable && row.kind !== "new_draft" ? (
           <EditableFields row={row} />
         ) : (

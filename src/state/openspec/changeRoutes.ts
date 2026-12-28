@@ -3,7 +3,7 @@
  * (`../../../specifications/ui/OCW-openspec-change-workspace.md` OCW-FR-DMGL).
  *
  * Registered by the shell rather than passed as props, on the terms of
- * `decompositionRoutes.ts`: the Runs panel, the Drafts panel row menu and the
+ * `decompositionRoutes.ts`: the Runs panel, the Tasks panel row menu and the
  * New Artifact tab sit several layers below the tab strip.
  */
 import { logDebug } from "../../logging";

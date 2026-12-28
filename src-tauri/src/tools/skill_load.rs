@@ -169,8 +169,17 @@ pub fn resolve(
 
     // LSK-FR-05: matched on the normalization the whole group shares, so a
     // model retyping a name it was shown reaches the skill it meant.
-    let by_name: Vec<&SkillDescriptor> =
+    let mut by_name: Vec<&SkillDescriptor> =
         skills.iter().filter(|s| normalize_skill_name(&s.name) == wanted).collect();
+    // PVC-FR-XKRM: an older conversation names a built-in skill by its legacy
+    // folder. A skill that has the name now wins.
+    if by_name.is_empty() {
+        let current = skills::builtin::current_folder(&wanted);
+        by_name = skills
+            .iter()
+            .filter(|s| s.ecosystem == Ecosystem::Builtin && s.folder_name == current)
+            .collect();
+    }
 
     // LSK-FR-07: the filter narrows, and a value naming none of the seven
     // narrows to nothing rather than being refused as malformed.

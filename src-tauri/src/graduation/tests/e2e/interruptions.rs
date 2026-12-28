@@ -48,7 +48,7 @@ fn an_author_pause_mid_work_rests_the_run_and_continue_resumes_it() {
         // GRD-FR-WQTN: a resumed turn that wrote something new makes a commit of
         // its own, and the abandoned commit keeps its message.
         .expect_commit_message_contains(0, "Abandoned implementation turn")
-        .expect_commit_message_contains(1, "Implemented from the change")
+        .expect_commit_message_contains(1, "Implemented from the task")
         .expect_committed_paths(&["src/panel.ts"])
         .worktree_holds("src/panel.ts", "2\n")
         .expect_stream_released();
@@ -84,7 +84,7 @@ fn an_author_pause_during_the_review_resumes_at_the_review() {
         // graduation message, and the run records its rewritten revision.
         .expect_commits(1)
         .expect_branch_commits_since_base(1)
-        .expect_branch_head_message_contains("Implemented from the change")
+        .expect_branch_head_message_contains("Implemented from the task")
         .expect_commit_message_contains(0, "Add the empty state to the panel.")
         .expect_last_commit_is_branch_head()
         .expect_committed_paths(&["src/panel.ts"]);
@@ -110,7 +110,7 @@ fn only_the_abandoned_commit_at_the_head_takes_the_graduation_message() {
         .expect_dispatch_order(&["review"])
         .expect_commits(2)
         .expect_commit_message_contains(0, "Abandoned implementation turn")
-        .expect_commit_message_contains(1, "Implemented from the change")
+        .expect_commit_message_contains(1, "Implemented from the task")
         .expect_last_commit_is_branch_head()
         .expect_branch_commits_since_base(2)
         .worktree_holds("src/panel.ts", "2\n");
@@ -140,7 +140,7 @@ fn a_rewrite_the_index_refuses_blocks_the_run_and_continue_retries_it() {
         .expect_state(GraduationRunState::Completed)
         .expect_dispatch_order(&["review"])
         .expect_commits(1)
-        .expect_branch_head_message_contains("Implemented from the change")
+        .expect_branch_head_message_contains("Implemented from the task")
         .expect_last_commit_is_branch_head();
 }
 
@@ -329,7 +329,7 @@ fn a_timeout_that_wrote_nothing_says_nothing_was_committed() {
 // GTE-FR-HWQM / GRD-FR-TWMA, GRD-FR-SWOJ, GRD-FR-DXWL, GLG-FR-RLQZ: an
 // application shutdown stops the running turn, and the run records the
 // shutdown as its reason. It
-// is not terminal, so its draft stays locked.
+// is not terminal, so its task stays locked.
 #[test]
 fn an_application_shutdown_stops_the_turn_and_names_itself() {
     Scenario::named("application shutdown")
@@ -346,7 +346,7 @@ fn an_application_shutdown_stops_the_turn_and_names_itself() {
         .expect_commit_message_contains(0, "Abandoned implementation turn")
         .expect_committed_paths(&["src/panel.ts"])
         .expect_stream_held()
-        .expect_draft_locked(true);
+        .expect_task_locked(true);
 }
 
 // GTE-FR-HWQM / GRD-FR-TWMA, GXD-FR-TJRV, GLG-FR-RLQZ: a project change during
@@ -369,7 +369,7 @@ fn a_project_change_during_the_review_resumes_at_the_review() {
         .expect_state(GraduationRunState::Completed)
         .expect_dispatch_order(&["review"])
         .expect_commits(1)
-        .expect_commit_message_contains(0, "Implemented from the change")
+        .expect_commit_message_contains(0, "Implemented from the task")
         .expect_committed_paths(&["src/panel.ts"]);
 }
 
@@ -395,7 +395,7 @@ fn an_application_shutdown_during_the_review_resumes_at_the_review() {
         .expect_dispatch_order(&["review"])
         .expect_commits(1)
         .expect_branch_commits_since_base(1)
-        .expect_branch_head_message_contains("Implemented from the change");
+        .expect_branch_head_message_contains("Implemented from the task");
 }
 
 // GTE-FR-HWQM, GTE-FR-YAEB / GRD-FR-TWMA, GRD-FR-XVUD, GRD-FR-BNTC: a shutdown
@@ -474,7 +474,7 @@ fn a_review_abandoned_by_a_relaunch_resumes_at_the_review() {
         .expect_dispatch_order(&["review"])
         .expect_pass(1)
         .expect_commits(1)
-        .expect_branch_head_message_contains("Implemented from the change");
+        .expect_branch_head_message_contains("Implemented from the task");
 }
 
 // ---------------------------------------------------------------------------
@@ -569,7 +569,7 @@ fn a_review_turn_that_times_out_commits_the_unreviewed_work_and_resumes_with_a_w
         .expect_dispatch(0, |d| d.purpose("resume"))
         .expect_commits(1)
         .expect_branch_commits_since_base(1)
-        .expect_branch_head_message_contains("Implemented from the change");
+        .expect_branch_head_message_contains("Implemented from the task");
 }
 
 /// A review turn whose sandbox could not read its own catalog.
@@ -608,7 +608,7 @@ fn a_review_turn_that_could_not_launch_resumes_at_the_review() {
         .expect_dispatch(0, |d| d.changed_paths(&["src/panel.ts"]))
         .expect_commits(1)
         .expect_branch_commits_since_base(1)
-        .expect_branch_head_message_contains("Implemented from the change");
+        .expect_branch_head_message_contains("Implemented from the task");
 }
 
 // GXD-FR-ELUF, GXD-FR-TJRV, GRD-FR-SWOJ: the resume point is spent when the
@@ -634,7 +634,7 @@ fn a_second_review_that_could_not_launch_records_the_review_again() {
         .expect_dispatch_order(&["review"])
         .expect_turns(1, 3)
         .expect_commits(1)
-        .expect_branch_head_message_contains("Implemented from the change");
+        .expect_branch_head_message_contains("Implemented from the task");
 }
 
 // GXD-FR-ELUF, GRD-FR-XVUD: a run that a relaunch moved out of the review,

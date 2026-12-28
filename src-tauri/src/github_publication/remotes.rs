@@ -17,8 +17,8 @@ use crate::project_settings::PublicationRemoteSelection;
 /// again.
 ///
 /// Eligibility is one HTTP read per GitHub remote, and it is asked for by the
-/// New Artifact tab, by the Draft Information modal, and again on every
-/// `"draft publication changed"` — which one publication emits several times.
+/// New Artifact tab, by the Task Information modal, and again on every
+/// `"task publication changed"` — which one publication emits several times.
 /// Without this, one publication costs a burst of identical requests, and a
 /// project with several GitHub remotes pays it per remote. Short enough that a
 /// token the author has just fixed is picked up while they are still looking at

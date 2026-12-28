@@ -88,16 +88,16 @@ impl<R: Runtime> FactoryEffects<R> for FakeEffects {
         self.streams.lock().unwrap().iter().any(|s| s == stream_id)
     }
 
-    fn start_draft_run(
+    fn start_task_run(
         &self,
         _app: &AppHandle<R>,
-        draft_id: &str,
+        task_id: &str,
         stream_id: &str,
         openspec_change: Option<&str>,
     ) -> Result<String, FactoryError> {
         match openspec_change {
-            Some(change) => self.call(format!("draft {draft_id} on {stream_id} as {change}")),
-            None => self.call(format!("draft {draft_id} on {stream_id}")),
+            Some(change) => self.call(format!("task {task_id} on {stream_id} as {change}")),
+            None => self.call(format!("task {task_id} on {stream_id}")),
         }
         self.new_run(stream_id)
     }

@@ -148,7 +148,7 @@ fn a_stale_milestone_fails_with_changed_on_tracker() {
         &plan,
         vec![
             milestone_row("m", 1, vec![change("title", json!("Renamed"))]),
-            draft_row("d", "n", "b"),
+            task_row("d", "n", "b"),
         ],
     );
     plan.h.fake.lock().milestones[0].updated_at = "2026-02-02T00:00:00Z".into();

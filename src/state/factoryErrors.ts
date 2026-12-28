@@ -14,7 +14,7 @@ const CODE_TEXT: Record<string, string> = {
   stale_plan: "The plan changed.",
   not_approvable: "This item cannot be approved.",
   delivered_outside: "GitHub reports this item as done, so it takes no approval.",
-  no_change_request: "The item has no change request.",
+  no_text: "The item has no text.",
   unknown_item: "The item is not in the plan.",
   paused: "New runs are paused.",
   cost_gate: "A cost limit is reached.",

@@ -370,7 +370,7 @@ fn a_read_of_the_queue_releases_a_stream_from_a_failed_merge_run() {
 
 // GRD-FR-PUFC, GRD-FR-BNTC, GRD-FR-RKWQ: the record and the order of the project
 // answer the same. A `failed` merge run holds nothing, a merge run at rest holds
-// its queue and a slot, and a `failed` draft run holds its queue.
+// its queue and a slot, and a `failed` task run holds its queue.
 #[test]
 fn a_failed_merge_run_holds_neither_its_queue_nor_a_slot() {
     let mut run = super::merge_input::bare_merge_run();
@@ -392,8 +392,8 @@ fn a_failed_merge_run_holds_neither_its_queue_nor_a_slot() {
         let entry = entry(&run);
         assert_eq!((entry.holds_queue(), entry.holds_slot()), (held, held), "{state:?}");
     }
-    let mut draft = super::merge_input::bare_draft_run();
-    draft.dispatched = true;
-    draft.state = GraduationRunState::Failed;
-    assert!(draft.holds_queue() && entry(&draft).holds_queue());
+    let mut task = super::merge_input::bare_task_run();
+    task.dispatched = true;
+    task.state = GraduationRunState::Failed;
+    assert!(task.holds_queue() && entry(&task).holds_queue());
 }

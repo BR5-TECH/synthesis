@@ -240,11 +240,11 @@ pub enum GithubDeliveryEdit {
         item_id: String,
         footprint: Vec<String>,
     },
-    LinkDraft {
+    LinkTask {
         item_id: String,
-        draft_id: String,
+        task_id: String,
     },
-    UnlinkDraft {
+    UnlinkTask {
         item_id: String,
     },
     SetPlanReferences {
@@ -285,8 +285,8 @@ impl GithubDeliveryEdit {
             Self::SetPriority { .. } => "set_priority",
             Self::SetReferences { .. } => "set_references",
             Self::SetFootprint { .. } => "set_footprint",
-            Self::LinkDraft { .. } => "link_draft",
-            Self::UnlinkDraft { .. } => "unlink_draft",
+            Self::LinkTask { .. } => "link_task",
+            Self::UnlinkTask { .. } => "unlink_task",
             Self::SetPlanReferences { .. } => "set_plan_references",
             Self::SetMilestoneOrder { .. } => "set_milestone_order",
         }
@@ -300,8 +300,8 @@ impl GithubDeliveryEdit {
             }
             Self::SetReferences { .. }
             | Self::SetFootprint { .. }
-            | Self::LinkDraft { .. }
-            | Self::UnlinkDraft { .. }
+            | Self::LinkTask { .. }
+            | Self::UnlinkTask { .. }
             | Self::SetPlanReferences { .. }
             | Self::SetMilestoneOrder { .. } => true,
             _ => false,
@@ -348,12 +348,12 @@ pub fn apply_overlay_edit(overlay: &mut DeliveryOverlay, edit: &GithubDeliveryEd
         GithubDeliveryEdit::SetFootprint { item_id, footprint } => {
             overlay.items.entry(item_id.clone()).or_default().footprint = list(footprint);
         }
-        GithubDeliveryEdit::LinkDraft { item_id, draft_id } => {
-            overlay.items.entry(item_id.clone()).or_default().draft_id = Some(draft_id.clone());
+        GithubDeliveryEdit::LinkTask { item_id, task_id } => {
+            overlay.items.entry(item_id.clone()).or_default().task_id = Some(task_id.clone());
         }
-        GithubDeliveryEdit::UnlinkDraft { item_id } => {
+        GithubDeliveryEdit::UnlinkTask { item_id } => {
             if let Some(entry) = overlay.items.get_mut(item_id) {
-                entry.draft_id = None;
+                entry.task_id = None;
             }
         }
         GithubDeliveryEdit::AddEdge { from, to, .. }
@@ -374,7 +374,7 @@ pub fn apply_overlay_edit(overlay: &mut DeliveryOverlay, edit: &GithubDeliveryEd
     }
     overlay
         .items
-        .retain(|_, e| e.artifact_ids.is_some() || e.footprint.is_some() || e.draft_id.is_some());
+        .retain(|_, e| e.artifact_ids.is_some() || e.footprint.is_some() || e.task_id.is_some());
 }
 
 /// GDP-FR-MSVS: the writes of one edit. A failure after a write is

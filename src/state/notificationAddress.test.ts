@@ -24,12 +24,12 @@ const roundTrip = (target: NotificationTarget) =>
 
 describe("the address grammar (NTF-FR-03)", () => {
   it("round-trips every target form the grammar admits", () => {
-    // NTF-FR-03, NTF-FR-17: the Dashboard, a file, a draft, every vertical-panel surface,
+    // NTF-FR-03, NTF-FR-17: the Dashboard, a file, a task, every vertical-panel surface,
     // every bottom-panel surface, and both settings tabs.
     const targets: NotificationTarget[] = [
       { kind: "dashboard" },
       { kind: "file", path: "specifications/ui/RUN-runs.md" },
-      { kind: "draft", draftId: "draft-01H9" },
+      { kind: "task", taskId: "draft-01H9" },
       ...PANEL_TARGETS.map((surface) => ({ kind: "panel", surface }) as const),
       ...BOTTOM_TARGETS.map((surface) => ({ kind: "bottom", surface }) as const),
       { kind: "settings", scope: "global", section: null },
@@ -118,11 +118,13 @@ describe("the address grammar (NTF-FR-03)", () => {
     );
     expect(parsed!.target).toEqual({ kind: "file", path });
 
-    const draftId = "draft/with/slashes";
-    const draft = parseAddress(
-      mintAddress(PROJECT, WORKTREE, { kind: "draft", draftId }),
+    const taskId = "task/with/slashes";
+    const task = parseAddress(
+      mintAddress(PROJECT, WORKTREE, { kind: "task", taskId }),
     );
-    expect(draft!.target).toEqual({ kind: "draft", draftId });
+    expect(task!.target).toEqual({ kind: "task", taskId });
+    // PVC-FR-ODXM: an address that an earlier build gave to a notification.
+    expect(parseAddress("synthesis://p/w/draft/d1")?.target).toEqual({ kind: "task", taskId: "d1" });
   });
 
   it("keeps nested file paths whole", () => {
@@ -150,10 +152,10 @@ describe("addresses that are not addresses (NTF-FR-19)", () => {
       "synthesis://project/worktree/bottom/library", // right shape, wrong zone
       "synthesis://project/worktree/panel/runs", // and the converse
       "synthesis://project/worktree/settings/nope",
-      "synthesis://project/worktree/draft", // a draft with no id
+      "synthesis://project/worktree/draft", // a task with no id
       "synthesis://project/worktree/file", // a file with no path
       "synthesis://project/worktree/dashboard/extra",
-      "synthesis://project/worktree/draft/a/b", // a draft id is one segment
+      "synthesis://project/worktree/draft/a/b", // a task id is one segment
       "synthesis:///worktree/dashboard", // an empty project key
       "synthesis://project//dashboard", // an empty worktree
       "synthesis://project/worktree/file/%ZZ", // an undecodable escape
@@ -229,7 +231,7 @@ describe("describeTarget (NTF-FR-20)", () => {
 
   it("names every other target in prose rather than as a URI", () => {
     expect(describeTarget({ kind: "dashboard" })).toBe("the Dashboard");
-    expect(describeTarget({ kind: "draft", draftId: "d1" })).toBe("that change");
+    expect(describeTarget({ kind: "task", taskId: "d1" })).toBe("that task");
     expect(describeTarget({ kind: "settings", scope: "global", section: null })).toBe("the Settings window");
     expect(describeTarget({ kind: "settings", scope: "project", section: null })).toBe("the Settings window");
     // Whatever it says, it never leaks the address itself into the statement.
@@ -263,7 +265,7 @@ describe("a run address (NTF-FR-03 / GRU-FR-BLSS)", () => {
     // `targetForTab` is what maps the strip onto addresses; a run has no tab,
     // so nothing it returns can equal a run target.
     const runTarget = { kind: "run", runId: "run-1" } as const;
-    expect(sameTarget(runTarget, { kind: "draft", draftId: "run-1" })).toBe(
+    expect(sameTarget(runTarget, { kind: "task", taskId: "run-1" })).toBe(
       false,
     );
     expect(sameTarget(runTarget, runTarget)).toBe(true);

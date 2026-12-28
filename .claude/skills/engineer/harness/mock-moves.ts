@@ -63,7 +63,7 @@ async function run(project: string, to: string, newFolder: boolean) {
       copy: "remote://b01d/home/demo/dev/acme",
       diverged: [
         { kind: "branch", name: "main", source: 3, destination: 2 },
-        { kind: "draft", name: "Payment retries" },
+        { kind: "task", name: "Payment retries" },
       ],
     });
   for (let done = 0; done <= 10; done += 1) {
@@ -222,7 +222,7 @@ export function movesCommand(cmd: string, a: any): { value: unknown } | null {
       return answer(
         wait(150).then(() => ({
           blockers,
-          goes: { branches: 4, drafts: 12, streams: 3, runs: 7 },
+          goes: { branches: 4, tasks: 12, streams: 3, runs: 7 },
           stays: [
             { kind: "ignored", names: [".env", "node_modules", "dist"] },
             { kind: "stash", count: 1 },

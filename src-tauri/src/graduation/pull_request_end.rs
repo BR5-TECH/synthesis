@@ -1,6 +1,6 @@
 //! The pull request end of a run (`RPR-run-pull-request.md`).
 //!
-//! A draft run, an OpenSpec change run and a direct stream run that reach
+//! A task run, an OpenSpec change run and a direct stream run that reach
 //! `completed` start the end. The end runs on a thread of its own and never
 //! holds the run queue. It runs once for each completion, in this order: the
 //! archive step, the push, the pull request (RPR-FR-SOHA). The stream branch is

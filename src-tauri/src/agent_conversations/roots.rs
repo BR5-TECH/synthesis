@@ -3,7 +3,7 @@
 /// The roots a turn reads (AGC-FR-06, `CMS-comments-storage.md` CMS-FR-01).
 ///
 /// `worktree` is the active worktree, which holds the material under discussion
-/// — an artifact. `synthesis` is the synthesis root, which holds a draft and a
+/// — an artifact. `synthesis` is the synthesis root, which holds a task and a
 /// note (`SBS-synthesis-branch-storage.md` SBS-FR-HQEU). `store` is the
 /// repository machine store, which holds the conversation itself and its
 /// attachments (`RMS-repository-machine-storage.md` RMS-FR-MVDU). They are

@@ -18,8 +18,8 @@ pub const ERR_NOTHING_FAILED: &str = "nothing_failed";
 pub const ERR_REPREPARE_REQUESTED: &str = "reprepare_requested";
 pub const ERR_PARENT_NOT_ACCEPTED: &str = "parent_not_accepted";
 pub const ERR_PROPOSAL_OPEN: &str = "proposal_open";
-pub const ERR_DRAFT_CREATE_FAILED: &str = "draft_create_failed";
-/// MPR-FR-INZT: the draft is no unpublished change request any more, has a
+pub const ERR_TASK_CREATE_FAILED: &str = "task_create_failed";
+/// MPR-FR-INZT: the task is no unpublished task any more, has a
 /// task, or is held by a run.
 pub const ERR_CHANGE_UNAVAILABLE: &str = "change_unavailable";
 pub const ERR_DISCUSSION_NOT_FOUND: &str = "discussion_not_found";
@@ -101,7 +101,7 @@ pub fn announce<R: tauri::Runtime>(app: &tauri::AppHandle<R>, discussion_id: &st
 
 /// MPR-FR-KZRN: one record of an operation. It names the operation, the
 /// outcome, the row kind, and the typed error. It never carries a title, a
-/// body, a label name, a draft name, or a token.
+/// body, a label name, a task name, or a token.
 pub fn log_operation<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     refused: bool,

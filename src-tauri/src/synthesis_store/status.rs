@@ -3,7 +3,7 @@
 //!
 //! The status is held per project and sent to the window as one event each time
 //! it changes. It carries a fixed code and a sentence in words for each state.
-//! It carries no path, no draft name, no credential and no file content.
+//! It carries no path, no task name, no credential and no file content.
 
 use std::sync::Mutex;
 
@@ -85,8 +85,8 @@ pub enum SyncPhase {
     Pushing,
     /// The last commit or push failed. The application retries.
     Failed,
-    /// The remote changed a draft that has unshared changes here. Nothing was
-    /// merged. A share of the draft lets the merge run.
+    /// The remote changed a task that has unshared changes here. Nothing was
+    /// merged. A share of the task lets the merge run.
     Waiting,
     /// The remote branch diverged and Git could not merge it. The conflict
     /// stays in the hidden worktree for ordinary Git handling.
@@ -100,8 +100,8 @@ pub struct SyncState {
     pub state: SyncPhase,
     /// How many commits of the branch are not on the remote.
     pub pending_commits: u32,
-    /// How many drafts have content that is only on this machine.
-    pub held_drafts: u32,
+    /// How many tasks have content that is only on this machine.
+    pub held_tasks: u32,
     /// A fixed code of the last failure.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -122,13 +122,13 @@ impl SynthesisStatus {
     /// The sentence the chrome shows for the sync state, in plain words.
     pub fn sync_words(&self) -> &'static str {
         match self.sync.state {
-            SyncPhase::Unavailable => "Drafts are stored in the project folder.",
-            SyncPhase::LocalOnly => "Drafts are saved on the synthesis branch. No remote is set.",
-            SyncPhase::Synced => "Drafts are pushed.",
-            SyncPhase::Pending => "Drafts wait to be pushed.",
-            SyncPhase::Pushing => "Drafts are being pushed.",
-            SyncPhase::Failed => "The push of drafts failed. It will be tried again.",
-            SyncPhase::Waiting => "The remote has a newer version of a draft that you changed.",
+            SyncPhase::Unavailable => "Tasks are stored in the project folder.",
+            SyncPhase::LocalOnly => "Tasks are saved on the synthesis branch. No remote is set.",
+            SyncPhase::Synced => "Tasks are pushed.",
+            SyncPhase::Pending => "Tasks wait to be pushed.",
+            SyncPhase::Pushing => "Tasks are being pushed.",
+            SyncPhase::Failed => "The push of tasks failed. It will be tried again.",
+            SyncPhase::Waiting => "The remote has a newer version of a task that you changed.",
             SyncPhase::Conflict => "The synthesis branch has a conflict that Git must settle.",
         }
     }

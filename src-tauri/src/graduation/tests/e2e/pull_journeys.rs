@@ -108,7 +108,7 @@ impl Outcome {
         );
         assert_eq!(target.branch, branch);
         assert_eq!(run.queue_key(), crate::graduation::worktree_queue_key(&target.worktree_path));
-        assert!(run.input.draft_id.is_empty() && run.input.draft_name.is_empty());
+        assert!(run.input.task_id.is_empty() && run.input.task_name.is_empty());
         assert!(
             crate::streams::has_snapshot_ref(&self.fx.repo(), &run.id),
             "[{}] the snapshot is kept",
@@ -178,7 +178,7 @@ pub(super) fn settling() -> Script {
 }
 
 pub(super) fn a_pull(name: &'static str) -> Scenario {
-    Scenario::named(name).with_execution_allowed().without_a_draft_run()
+    Scenario::named(name).with_execution_allowed().without_a_task_run()
 }
 
 // GTC-FR-EGIP, GRB-FR-PADR, GRB-FR-CYWM, GRD-FR-MRNQ, GRD-FR-PLSB, GRD-FR-PQKY,

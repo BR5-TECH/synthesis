@@ -1,5 +1,5 @@
 /**
- * Publishing a draft to GitHub from the New Artifact tab
+ * Publishing a task to GitHub from the New Artifact tab
  * (`../../specifications/ui/NAW-new-artifact.md` NAW-FR-GKBP … NAW-FR-UDPM,
  * served by `../../specifications/core/GHP-github-publication.md`).
  *
@@ -39,10 +39,10 @@ import {
   renderWorkspace,
   fourRemotes,
 } from "../test/newArtifactFixtures";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
-import type { DraftPublicationView, PublicationOutcome } from "../types";
+import type { TaskPublicationView, PublicationOutcome } from "../types";
 
 const { stub } = makeStubs(invokeMock);
 
@@ -72,11 +72,11 @@ async function publishEntry() {
   return within(menu).getByRole("menuitem", { name: /Publish to GitHub/ });
 }
 
-/** Emit a `"draft publication changed"` for this draft. */
+/** Emit a `"task publication changed"` for this task. */
 async function publicationChanged() {
   await act(async () => {
-    for (const handler of listeners.get("draft-publication-changed") ?? []) {
-      handler({ payload: { draftId: "d1" } });
+    for (const handler of listeners.get("task-publication-changed") ?? []) {
+      handler({ payload: { taskId: "d1" } });
     }
   });
 }
@@ -84,7 +84,7 @@ async function publicationChanged() {
 beforeEach(() => {
   invokeMock.mockReset();
   listeners.clear();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
   stub();
@@ -98,22 +98,22 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     const entry = await publishEntry();
 
     expect(entry).toBeEnabled();
-    expect(calls("get_draft_publication")).toHaveLength(1);
-    expect(calls("get_draft_publication")[0][1]).toEqual({ draftId: "d1" });
+    expect(calls("get_task_publication")).toHaveLength(1);
+    expect(calls("get_task_publication")[0][1]).toEqual({ taskId: "d1" });
     // NAW-FR-DWKA: nothing is enumerated, and nothing is created, until the
     // action is activated.
     expect(calls("list_publication_remotes")).toHaveLength(0);
-    expect(calls("publish_draft_to_github")).toHaveLength(0);
+    expect(calls("publish_task_to_github")).toHaveLength(0);
   });
 
   it("NAW-FR-TSQE: a publication change re-reads rather than the tab polling", async () => {
     renderWorkspace();
     await publishEntry();
-    expect(calls("get_draft_publication")).toHaveLength(1);
+    expect(calls("get_task_publication")).toHaveLength(1);
 
     await publicationChanged();
     await waitFor(() =>
-      expect(calls("get_draft_publication").length).toBeGreaterThan(1),
+      expect(calls("get_task_publication").length).toBeGreaterThan(1),
     );
   });
 
@@ -127,12 +127,12 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     ).toEqual(["Discuss", "Implement", "Copy as Source", "Publish to GitHub", "Archive"]);
   });
 
-  it("NAW-FR-ZQMX, NAW-FR-VBHT: an archived draft states that it must be restored first", async () => {
+  it("NAW-FR-ZQMX, NAW-FR-VBHT: an archived task states that it must be restored first", async () => {
     stub({
       status: "archived",
       publication: publicationRefused(
-        "draft_archived",
-        "Restore this draft before you publish it.",
+        "task_archived",
+        "Restore this task before you publish it.",
       ),
     });
     renderWorkspace();
@@ -141,7 +141,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     expect(entry).toBeDisabled();
     expect(entry).toHaveAttribute(
       "title",
-      "Restore this draft before you publish it.",
+      "Restore this task before you publish it.",
     );
   });
 
@@ -156,7 +156,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       ["issues_create_forbidden", "The token cannot create issues in this repository."],
       ["no_remote_configured", "This project has no configured Git remote."],
       ["no_github_remote", "This project has no GitHub remote."],
-      ["attempt_in_progress", "A publication attempt for this draft is already in progress."],
+      ["attempt_in_progress", "A publication attempt for this task is already in progress."],
     ];
     for (const [code, reason] of cases) {
       cleanup();
@@ -164,7 +164,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       listeners.clear();
       stub({
         publication: publicationRefused(
-          code as DraftPublicationView["eligibility"]["reasonCode"] & string,
+          code as TaskPublicationView["eligibility"]["reasonCode"] & string,
           reason,
         ),
       });
@@ -175,7 +175,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     }
   });
 
-  it("NAW-FR-PNCL: a draft holding local asset references is refused and every path is listed", async () => {
+  it("NAW-FR-PNCL: a task holding local asset references is refused and every path is listed", async () => {
     stub({
       publication: publicationRefused(
         "local_assets_unsupported",
@@ -194,13 +194,13 @@ describe("New Artifact workspace — publishing to GitHub", () => {
   });
 
   it("NAW-FR-DWKA, NAW-FR-HNVR, NAW-FR-GKBP: one configured remote opens the chooser with no picker, and Publish sends a root choice", async () => {
-    let published: DraftPublicationView = noPublication();
+    let published: TaskPublicationView = noPublication();
     stub({ publication: () => published });
     invokeMock.mockImplementation(
       (
         (base) =>
         async (cmd: string, args?: unknown) => {
-          if (cmd === "publish_draft_to_github") {
+          if (cmd === "publish_task_to_github") {
             const record = publicationRecord(418, "pub-1");
             published = { ...noPublication(), current: record, history: [record] };
             return { kind: "published", record } satisfies PublicationOutcome;
@@ -214,16 +214,16 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     await userEvent.click(await publishEntry());
     await confirmPublicationChooser();
 
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toEqual({
-      draftId: "d1",
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toEqual({
+      taskId: "d1",
       remoteName: "origin",
       persistRemote: false,
       publicationChoice: { parentIssueNumber: null, issueType: null, milestoneNumber: null },
     });
     expect(calls("load_publication_metadata")).toHaveLength(1);
     expect(calls("load_publication_metadata")[0][1]).toEqual({
-      draftId: "d1",
+      taskId: "d1",
       remoteName: "origin",
     });
     expect(screen.queryByRole("dialog", { name: "Publish to GitHub" })).toBeNull();
@@ -264,7 +264,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       within(dialog).getByText("This choice applies to this publication only."),
     ).toBeInTheDocument();
     // Nothing has been published by opening it.
-    expect(calls("publish_draft_to_github")).toHaveLength(0);
+    expect(calls("publish_task_to_github")).toHaveLength(0);
   });
 
   it("NAW-FR-MFXO, NAW-FR-JBHV: the persist option decides what the publish call carries", async () => {
@@ -278,12 +278,12 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     );
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
     // NAW-FR-JBHV: confirming the picker creates nothing; the chooser follows.
-    expect(calls("publish_draft_to_github")).toHaveLength(0);
+    expect(calls("publish_task_to_github")).toHaveLength(0);
     await confirmPublicationChooser();
 
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toEqual({
-      draftId: "d1",
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toEqual({
+      taskId: "d1",
       remoteName: "origin",
       persistRemote: true,
       publicationChoice: { parentIssueNumber: null, issueType: null, milestoneNumber: null },
@@ -300,7 +300,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Publish to GitHub" })).toBeNull(),
     );
-    expect(calls("publish_draft_to_github")).toHaveLength(0);
+    expect(calls("publish_task_to_github")).toHaveLength(0);
   });
 
   it("NAW-FR-CBUJ, NAW-FR-XRLD, NAW-FR-QTVX: the tag names the current issue and its open part leaves the app", async () => {
@@ -319,7 +319,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     });
     renderWorkspace();
 
-    const tag = await screen.findByTestId("draft-publication-tag");
+    const tag = await screen.findByTestId("task-publication-tag");
     expect(tag).toHaveAttribute("data-state", "published");
     expect(tag).toHaveTextContent("Published #418");
     // NAW-FR-QTVX: the repository, the issue, and the instant, in both the
@@ -330,7 +330,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     expect(tag).toHaveAttribute("title", named);
     expect(screen.getByRole("button", { name: named })).toBe(tag);
 
-    // NAW-FR-CBUJ: the earlier records are read in Draft Information, so this
+    // NAW-FR-CBUJ: the earlier records are read in Task Information, so this
     // tab states the current publication and lists nothing.
     expect(screen.queryByText(/issue #402/)).toBeNull();
     expect(screen.queryByText(/marker pub-c/)).toBeNull();
@@ -340,7 +340,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     // application and opens no page, tab, or overlay of its own.
     await userEvent.click(tag);
     expect(calls("open_publication_issue")[0][1]).toEqual({
-      draftId: "d1",
+      taskId: "d1",
       url: "https://github.com/acme/widgets/issues/418",
     });
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -358,19 +358,19 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     // NAW-FR-CBUJ: the tag stands in the chrome row, with the archived marker
     // and the run-state tag — not at the foot of the document column, which is
     // the placement this surface is moved out of.
-    const chrome = await screen.findByTestId("draft-workspace-chrome");
-    const tag = await screen.findByTestId("draft-publication-tag");
+    const chrome = await screen.findByTestId("task-workspace-chrome");
+    const tag = await screen.findByTestId("task-publication-tag");
     expect(chrome).toContainElement(tag);
 
     // NAW-FR-LQAF: the band is under that row rather than inside it, and
     // outside the two columns the tab's body holds.
-    const band = screen.getByTestId("draft-publication-band");
+    const band = screen.getByTestId("task-publication-band");
     expect(chrome).not.toContainElement(band);
     expect(
       band.compareDocumentPosition(chrome) & Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
     expect(
-      band.closest(".draft-workspace__body, .draft-editor__surface"),
+      band.closest(".task-workspace__body, .task-editor__surface"),
     ).toBeNull();
   });
 
@@ -389,24 +389,24 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       args?: unknown,
     ) => Promise<unknown>;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "retry_draft_publication") throw new Error("github_unreachable");
+      if (cmd === "retry_task_publication") throw new Error("github_unreachable");
       return withRecord(cmd, args);
     });
 
     renderWorkspace();
-    const band = await screen.findByTestId("draft-publication-band");
+    const band = await screen.findByTestId("task-publication-band");
     await userEvent.click(within(band).getByRole("button", { name: "Retry" }));
-    // The record is still the draft's current publication, so a tag that named
+    // The record is still the task's current publication, so a tag that named
     // it would be true and useless: the failure is what the author must act on.
     await waitFor(() =>
-      expect(screen.getByTestId("draft-publication-tag")).toHaveAttribute(
+      expect(screen.getByTestId("task-publication-tag")).toHaveAttribute(
         "data-state",
         "failed",
       ),
     );
   });
 
-  it("NAW-FR-XPUJ: an attempt over a published draft is named ahead of its record", async () => {
+  it("NAW-FR-XPUJ: an attempt over a published task is named ahead of its record", async () => {
     const record = publicationRecord(418, "pub-c");
     stub({
       publication: {
@@ -418,7 +418,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     });
     renderWorkspace();
 
-    const tag = await screen.findByTestId("draft-publication-tag");
+    const tag = await screen.findByTestId("task-publication-tag");
     expect(tag).toHaveAttribute("data-state", "unfinished");
     expect(tag).not.toHaveTextContent("Published #418");
   });
@@ -431,14 +431,14 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       release = resolve;
     });
     const record = publicationRecord(418, "pub-c");
-    let view: DraftPublicationView = noPublication();
+    let view: TaskPublicationView = noPublication();
     stub({ publication: () => view });
     const base = invokeMock.getMockImplementation() as (
       cmd: string,
       args?: unknown,
     ) => Promise<unknown>;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "publish_draft_to_github") {
+      if (cmd === "publish_task_to_github") {
         await held;
         view = { ...view, current: record, history: [record] };
         return { kind: "published", record } satisfies PublicationOutcome;
@@ -453,7 +453,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     // The publish is deliberately held open, so `findBy*` would sit out its
     // whole timeout flushing a promise that never settles. The tag is already
     // rendered by the time the click has been awaited.
-    const tag = screen.getByTestId("draft-publication-tag");
+    const tag = screen.getByTestId("task-publication-tag");
     expect(tag).toHaveAttribute("data-state", "publishing");
     expect(tag).toHaveTextContent("Publishing…");
     expect(tag).toHaveAttribute("title", "A publication is in progress.");
@@ -466,7 +466,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       await held;
     });
     await waitFor(() =>
-      expect(screen.getByTestId("draft-publication-tag")).toHaveTextContent(
+      expect(screen.getByTestId("task-publication-tag")).toHaveTextContent(
         "Published #418",
       ),
     );
@@ -483,17 +483,17 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       args?: unknown,
     ) => Promise<unknown>;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "cancel_draft_publication_attempt") await held;
+      if (cmd === "cancel_task_publication_attempt") await held;
       return base(cmd, args);
     });
 
     renderWorkspace();
-    const band = await screen.findByTestId("draft-publication-band");
+    const band = await screen.findByTestId("task-publication-band");
     await userEvent.click(within(band).getByRole("button", { name: "Abandon" }));
 
     // An abandon reaches GitHub for nothing, so it must not read as a
     // publication being made.
-    expect(screen.getByTestId("draft-publication-tag")).toHaveAttribute(
+    expect(screen.getByTestId("task-publication-tag")).toHaveAttribute(
       "data-state",
       "unfinished",
     );
@@ -503,11 +503,11 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     });
   });
 
-  it("NAW-FR-CBUJ: a draft with no record, no attempt, and no failure carries no tag", async () => {
+  it("NAW-FR-CBUJ: a task with no record, no attempt, and no failure carries no tag", async () => {
     renderWorkspace();
     await publishEntry();
-    expect(screen.queryByTestId("draft-publication-tag")).toBeNull();
-    expect(screen.queryByTestId("draft-publication-band")).toBeNull();
+    expect(screen.queryByTestId("task-publication-tag")).toBeNull();
+    expect(screen.queryByTestId("task-publication-band")).toBeNull();
   });
 
   it("NAW-FR-KDMW, NAW-FR-QTVX: an attempt in the read is unfinished rather than in progress", async () => {
@@ -531,7 +531,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     // NAW-FR-KDMW: nothing is working on this attempt — the tab made no call
     // for it — so a tag reading "Publishing…" would say work is happening.
     const condition = "This publication did not finish. Try it again or abandon it.";
-    const tag = await screen.findByTestId("draft-publication-tag");
+    const tag = await screen.findByTestId("task-publication-tag");
     expect(tag).toHaveAttribute("data-state", "unfinished");
     expect(tag).toHaveTextContent("Publication unfinished");
     expect(tag).not.toHaveTextContent("Publishing");
@@ -577,7 +577,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       renderWorkspace();
       if (state === "failed") await userEvent.click(await publishEntry());
 
-      const tag = await screen.findByTestId("draft-publication-tag");
+      const tag = await screen.findByTestId("task-publication-tag");
       expect(tag).toHaveTextContent(label);
       expect(tag).toHaveAttribute("title", condition);
       expect(screen.getByRole("note", { name: condition })).toBe(tag);
@@ -608,7 +608,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     });
     renderWorkspace();
 
-    const tag = await screen.findByTestId("draft-publication-tag");
+    const tag = await screen.findByTestId("task-publication-tag");
     expect(tag).toHaveAttribute("data-state", "awaiting_choice");
     expect(tag).toHaveTextContent("Needs a choice");
     expect(tag).not.toHaveTextContent("Published #418");
@@ -619,7 +619,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       publication: {
         ...publicationRefused(
           "attempt_in_progress",
-          "A publication attempt for this draft is already in progress.",
+          "A publication attempt for this task is already in progress.",
         ),
         attempt: {
           marker: "pub-1",
@@ -635,16 +635,16 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     });
     renderWorkspace();
 
-    const band = await screen.findByTestId("draft-publication-band");
+    const band = await screen.findByTestId("task-publication-band");
     // NAW-FR-XPUJ: the band states the condition the tag states.
     expect(band).toHaveTextContent("This publication did not finish.");
     expect(band).not.toHaveTextContent("A publication is in progress.");
     await userEvent.click(within(band).getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(calls("retry_draft_publication")).toHaveLength(1));
+    await waitFor(() => expect(calls("retry_task_publication")).toHaveLength(1));
 
     await userEvent.click(within(band).getByRole("button", { name: "Abandon" }));
     await waitFor(() =>
-      expect(calls("cancel_draft_publication_attempt")).toHaveLength(1),
+      expect(calls("cancel_task_publication_attempt")).toHaveLength(1),
     );
   });
 
@@ -654,7 +654,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       args?: unknown,
     ) => Promise<unknown>;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "publish_draft_to_github" || cmd === "retry_draft_publication") {
+      if (cmd === "publish_task_to_github" || cmd === "retry_task_publication") {
         return {
           kind: "recoveryRequired",
           issueNumber: 418,
@@ -677,10 +677,10 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       within(dialog).getByRole("button", { name: "Update existing issue" }),
     );
     await waitFor(() =>
-      expect(calls("resolve_draft_publication_conflict")).toHaveLength(1),
+      expect(calls("resolve_task_publication_conflict")).toHaveLength(1),
     );
-    expect(calls("resolve_draft_publication_conflict")[0][1]).toEqual({
-      draftId: "d1",
+    expect(calls("resolve_task_publication_conflict")[0][1]).toEqual({
+      taskId: "d1",
       choice: "update_existing",
     });
   });
@@ -691,7 +691,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       args?: unknown,
     ) => Promise<unknown>;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "publish_draft_to_github") {
+      if (cmd === "publish_task_to_github") {
         return {
           kind: "recoveryRequired",
           issueNumber: 418,
@@ -710,9 +710,9 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     await waitFor(() =>
-      expect(calls("cancel_draft_publication_conflict")).toHaveLength(1),
+      expect(calls("cancel_task_publication_conflict")).toHaveLength(1),
     );
-    expect(calls("resolve_draft_publication_conflict")).toHaveLength(0);
+    expect(calls("resolve_task_publication_conflict")).toHaveLength(0);
   });
 
   it("NAW-FR-HZSW: a failed publication is stated inline and changes nothing about the prompt", async () => {
@@ -721,8 +721,8 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       args?: unknown,
     ) => Promise<unknown>;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "publish_draft_to_github") throw new Error("github_unreachable");
-      if (cmd === "get_draft_publication") {
+      if (cmd === "publish_task_to_github") throw new Error("github_unreachable");
+      if (cmd === "get_task_publication") {
         return {
           ...noPublication(),
           attempt: {
@@ -741,7 +741,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     });
 
     renderWorkspace();
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
     // Type first, so "changes nothing about the prompt" has something to be
     // true of. Without an edit standing, a zero-save count is true of an
     // implementation that wiped the buffer.
@@ -750,7 +750,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     await userEvent.click(await publishEntry());
     await confirmPublicationChooser();
 
-    const band = await screen.findByTestId("draft-publication-band");
+    const band = await screen.findByTestId("task-publication-band");
     expect(within(band).getByRole("alert")).toHaveTextContent("github_unreachable");
     // The keystroke survives the failure, in the buffer the author typed it in.
     expect(source).toHaveValue(typed);
@@ -758,12 +758,12 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     expect(within(band).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     // NAW-FR-GKBP writes the prompt before it publishes, so exactly that one
     // write stands and the failure adds none of its own.
-    expect(calls("save_draft_file_contents")).toHaveLength(1);
-    // The draft's status is what it was: a failure sets none.
-    expect(calls("set_draft_status")).toHaveLength(0);
+    expect(calls("save_task_file_contents")).toHaveLength(1);
+    // The task's status is what it was: a failure sets none.
+    expect(calls("set_task_status")).toHaveLength(0);
     // NAW-FR-CBUJ: a failure that leaves the attempt open is not work in
     // flight, so the tag says which of the two holds.
-    expect(screen.getByTestId("draft-publication-tag")).toHaveAttribute(
+    expect(screen.getByTestId("task-publication-tag")).toHaveAttribute(
       "data-state",
       "failed",
     );
@@ -779,7 +779,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
 
   it("NAW-FR-GKBP: an unsaved prompt is written before the issue is published", async () => {
     renderWorkspace();
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
     // Type into the prompt and publish at once, without waiting the autosave
     // out. The backend publishes the *saved* prompt, so the write has to land
     // first or the issue carries the previous save.
@@ -787,10 +787,10 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     await userEvent.click(await publishEntry());
     await confirmPublicationChooser();
 
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
     const cmds = invokeMock.mock.calls.map(([cmd]) => String(cmd));
-    const lastSaveAt = cmds.lastIndexOf("save_draft_file_contents");
-    const publishAt = cmds.indexOf("publish_draft_to_github");
+    const lastSaveAt = cmds.lastIndexOf("save_task_file_contents");
+    const publishAt = cmds.indexOf("publish_task_to_github");
     expect(lastSaveAt).toBeGreaterThan(-1);
     expect(lastSaveAt).toBeLessThan(publishAt);
   });
@@ -808,11 +808,11 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     renderWorkspace();
     await userEvent.click(await publishEntry());
 
-    // The draft holds no record and no attempt, so the band is what carries the
+    // The task holds no record and no attempt, so the band is what carries the
     // failure; without it the refusal would be silent.
-    const band = await screen.findByTestId("draft-publication-band");
+    const band = await screen.findByTestId("task-publication-band");
     expect(within(band).getByRole("alert")).toHaveTextContent("no_github_remote");
-    expect(screen.getByTestId("draft-publication-tag")).toHaveTextContent(
+    expect(screen.getByTestId("task-publication-tag")).toHaveTextContent(
       "Publish failed",
     );
   });
@@ -822,7 +822,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       publication: {
         ...publicationRefused(
           "attempt_in_progress",
-          "A publication attempt for this draft is already in progress.",
+          "A publication attempt for this task is already in progress.",
         ),
         attempt: {
           marker: "pub-1",
@@ -841,7 +841,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       args?: unknown,
     ) => Promise<unknown>;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "retry_draft_publication") {
+      if (cmd === "retry_task_publication") {
         return {
           kind: "recoveryRequired",
           issueNumber: 418,
@@ -854,12 +854,12 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     });
 
     renderWorkspace();
-    const band = await screen.findByTestId("draft-publication-band");
+    const band = await screen.findByTestId("task-publication-band");
     expect(band).toHaveTextContent("This publication needs a recovery choice.");
     // NAW-FR-LQAF: Abandon stands for either attempt state, so an author who
     // will not answer the recovery choice is not stuck with it either.
     expect(within(band).getByRole("button", { name: "Abandon" })).toBeEnabled();
-    // The route is reachable rather than the draft being stuck.
+    // The route is reachable rather than the task being stuck.
     await userEvent.click(within(band).getByRole("button", { name: "Recover" }));
     expect(
       await screen.findByRole("dialog", { name: "Recover publication" }),
@@ -872,7 +872,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       args?: unknown,
     ) => Promise<unknown>;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "publish_draft_to_github") {
+      if (cmd === "publish_task_to_github") {
         return {
           kind: "recoveryRequired",
           issueNumber: 418,
@@ -892,10 +892,10 @@ describe("New Artifact workspace — publishing to GitHub", () => {
       within(dialog).getByRole("button", { name: "Publish as a new issue" }),
     );
     await waitFor(() =>
-      expect(calls("resolve_draft_publication_conflict")).toHaveLength(1),
+      expect(calls("resolve_task_publication_conflict")).toHaveLength(1),
     );
-    expect(calls("resolve_draft_publication_conflict")[0][1]).toEqual({
-      draftId: "d1",
+    expect(calls("resolve_task_publication_conflict")[0][1]).toEqual({
+      taskId: "d1",
       choice: "publish_new",
     });
   });
@@ -913,8 +913,8 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     expect(calls("list_publication_remotes")).toHaveLength(1);
   });
 
-  it("NAW-FR-44, NAW-FR-VBHT: a graduated draft may still be published; a run holding it may not", async () => {
-    // NAW-FR-44: publication changes the draft's metadata rather than its
+  it("NAW-FR-44, NAW-FR-VBHT: a graduated task may still be published; a run holding it may not", async () => {
+    // NAW-FR-44: publication changes the task's metadata rather than its
     // prompt, so `graduated` does not disable it while Graduate and Archive
     // are disabled.
     stub({
@@ -933,14 +933,14 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     stub({
       graduation: { runId: "run-9", state: "working", locked: true, graduated: false },
       publication: publicationRefused(
-        "draft_locked_by_graduation",
-        "An implementation run is working from this draft.",
+        "task_locked_by_graduation",
+        "An implementation run is working from this task.",
       ),
     });
     renderWorkspace();
     menu = await openActions();
     const entry = within(menu).getByRole("menuitem", { name: /Publish to GitHub/ });
     expect(entry).toBeDisabled();
-    expect(entry).toHaveAttribute("title", "An implementation run is working from this draft.");
+    expect(entry).toHaveAttribute("title", "An implementation run is working from this task.");
   });
 });

@@ -24,7 +24,7 @@ import { GoalLine } from "./GoalLine";
 import { LineMenu } from "./LineMenu";
 import { LineTrack, type LineTarget } from "./LineTrack";
 import { projectLine, unnamedRequests } from "./projectLineModel";
-import { useDraftNames } from "../../Factory/tabs/useCrTitles";
+import { useTaskNames } from "../../Factory/tabs/useTaskTitles";
 import { SpendDialog } from "./SpendDialog";
 
 /** DCC-FR-LLJC: a card asked for the dialog of the limit, once for each number, and where the author decides. */
@@ -77,7 +77,7 @@ export function ProjectLine({
   const state = data.state.state.data;
   const plan = data.plan.state.data;
   const milestones = data.milestones.state.data;
-  const requestNames = useDraftNames(unnamedRequests(state));
+  const taskNames = useTaskNames(unnamedRequests(state));
   const model = useMemo(
     () =>
       projectLine({
@@ -88,9 +88,9 @@ export function ProjectLine({
         gaps: data.gaps.state.data,
         coverage: data.coverage.state.data,
         component: view.component,
-        requestNames,
+        taskNames,
       }),
-    [milestones, plan, state, data.index.state.data, data.gaps.state.data, data.coverage.state.data, view.component, requestNames],
+    [milestones, plan, state, data.index.state.data, data.gaps.state.data, data.coverage.state.data, view.component, taskNames],
   );
   const current = milestones?.milestones.find((m) => m.current) ?? null;
   const spend = useSpend(current ? { kind: "milestone", itemId: current.itemId } : null);

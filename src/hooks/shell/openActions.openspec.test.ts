@@ -45,7 +45,7 @@ function actions(activeTab = "dashboard") {
     } as unknown as SpecMapSessionStore,
     activeTab,
     openDocumentHit: vi.fn(),
-    openDraftHit: vi.fn(),
+    openTaskHit: vi.fn(),
     openDocumentByProjectPath: vi.fn(),
     openWorktreeChange: vi.fn(),
   };

@@ -8,9 +8,9 @@ Editor zoom makes the text of the tabs that show a document larger or smaller, s
 
 ## Functional requirements
 1. **EZM-FR-SOZM** There is one **editor zoom level**. It applies to every zoom region (EZM-FR-QGOU) in every project window. Its default is 100%.
-2. **EZM-FR-QGOU** A **zoom region** is one of these areas: the document column of an Editor tab, with its frontmatter, rich page, and source page; the document column of a New Artifact tab, live or past; a Diff tab's body; a Document tab's text; a draft preview tab's reading; and an OpenSpec change tab's reading pane.
+2. **EZM-FR-QGOU** A **zoom region** is one of these areas: the document column of an Editor tab, with its frontmatter, rich page, and source page; the document column of a New Artifact tab, live or past; a Diff tab's body; a Document tab's text; a task preview tab's reading; and an OpenSpec change tab's reading pane.
 3. **EZM-FR-UJWE** These areas are not zoom regions: the discussion column of an Editor tab and of a New Artifact tab, every toolbar and band above a region, the page width ruler below the document column (`EPW-editor-page-width.md` EPW-FR-ADPJ), the panels, the top chrome, the tab strip, the status bar, and the Conversation, PDF, Flow, Map, Dashboard, and Search results tabs.
-4. **EZM-FR-JGRP** A tab is **zoomable** when it holds a zoom region: an Editor tab, a New Artifact tab, a Diff tab, also one whose comparison deletes the file (`DFV-diff-viewer.md` DFV-FR-15), a Document tab, a draft preview tab, or an OpenSpec change tab. Every other tab is not zoomable.
+4. **EZM-FR-JGRP** A tab is **zoomable** when it holds a zoom region: an Editor tab, a New Artifact tab, a Diff tab, also one whose comparison deletes the file (`DFV-diff-viewer.md` DFV-FR-15), a Document tab, a task preview tab, or an OpenSpec change tab. Every other tab is not zoomable.
 5. **EZM-FR-LRVS** Inside a zoom region, the zoom level multiplies the size of the Rich Markdown and Source code text (`OVW-overview.md` OVW-FR-13) and the page width of the document page (`EPW-editor-page-width.md` EPW-FR-GNNZ). UI-role text, images, and diagrams keep their size. The line height of each role stays the same multiple of its size.
 6. **EZM-FR-RWKC** A document page that the zoom makes wider than its tab is as wide as the tab, with the same inset that the page keeps at 100%. The page never makes the tab scroll horizontally.
 7. **EZM-FR-COYK** The **zoom steps** are 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, and 300%. The level is never below 50% or above 300%.
@@ -28,7 +28,7 @@ Editor zoom makes the text of the tabs that show a document larger or smaller, s
 
 ## User stories
 - As an author with a large monitor, I want to make the document text larger in one gesture, so that I can read a long specification from a distance.
-- As an author who compares a diff and a draft, I want one zoom level for both tabs, so that the two documents read at the same size.
+- As an author who compares a diff and a task, I want one zoom level for both tabs, so that the two documents read at the same size.
 - As an author, I want the discussion column to keep its size when I zoom the document, so that the comment threads stay compact.
 
 ## Wireframes

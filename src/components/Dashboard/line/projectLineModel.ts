@@ -20,9 +20,9 @@ export type MarkKind = "merged" | "you" | "agent" | "waits" | "failed" | "none";
 
 /** PRL-FR-SMRG: one mark, which is one task. */
 export interface TaskMark {
-  /** The plan item or the ad-hoc item. A change request with no task has the id of its draft. */
+  /** The plan item or the ad-hoc item. A task that is not in the plan has the id of its task. */
   id: string;
-  /** The item of the Factory, or null for a change request with no task. */
+  /** The item of the Factory, or null for a task that is not in the plan. */
   itemId: string | null;
   name: string;
   kind: MarkKind;
@@ -104,9 +104,9 @@ export function markOf(item: FactoryItem, nameOf: (id: string) => string): { kin
     case "running":
       return { kind: "agent", next: item.latestRun ? `pass ${item.latestRun.pass}` : "runs" };
     case "not_approved":
-      return item.changeRequest ? { kind: "you", next: "approve it" } : { kind: "none", next: "no change request yet" };
-    case "no_change_request":
-      return { kind: "none", next: "no change request yet" };
+      return item.taskText ? { kind: "you", next: "approve it" } : { kind: "none", next: "no text yet" };
+    case "no_text":
+      return { kind: "none", next: "no text yet" };
     case "ready":
       if (item.waitsForSlot) return { kind: "waits", next: "waits for a free slot" };
       return item.startAccepted || item.level === "next_gate"
@@ -159,13 +159,13 @@ export interface ProjectLineInput {
   gaps: HldGaps | null;
   coverage: readonly TaskCoverage[] | null;
   component: string | null;
-  /** PRL-FR-NWRC: the names of the change requests with no task, by draft id. */
-  requestNames?: ReadonlyMap<string, string>;
+  /** PRL-FR-NWRC: the names of the tasks that are not in the plan, by task id. */
+  taskNames?: ReadonlyMap<string, string>;
 }
 
-/** PRL-FR-NWRC: the change requests whose names the line needs. */
+/** PRL-FR-NWRC: the tasks whose names the line needs. */
 export const unnamedRequests = (state: FactoryState | null): string[] =>
-  (state?.unpublished ?? []).filter((u) => u.itemId === null).map((u) => u.draftId);
+  (state?.unpublished ?? []).filter((u) => u.itemId === null).map((u) => u.taskId);
 
 /** PRL-FR-FZXI to PRL-FR-DSEZ: the whole line. */
 export function projectLine(input: ProjectLineInput): ProjectLineModel {
@@ -215,9 +215,9 @@ export function projectLine(input: ProjectLineInput): ProjectLineModel {
           ...leaves.map(leafMark),
           ...requests.map(
             (u, n): TaskMark => ({
-              id: u.draftId,
+              id: u.taskId,
               itemId: null,
-              name: input.requestNames?.get(u.draftId) ?? `Change request ${n + 1}`,
+              name: input.taskNames?.get(u.taskId) ?? `Task ${n + 1}, not in the plan`,
               kind: "you",
               next: "approve it",
             }),

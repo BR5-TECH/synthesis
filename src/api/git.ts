@@ -47,7 +47,7 @@ import type {
   WorktreeEntry,
 } from "../types";
 
-// --- Changes panel (changes.rs) -------------------------------------------
+// --- Commits panel (changes.rs) -------------------------------------------
 
 /** CHC-FR-03: the working tree against HEAD, staged and unstaged alike. */
 export const listUncommittedChanges = () =>
@@ -346,7 +346,7 @@ export const getUpstreamSyncState = () =>
  *
  * Output streams on the `"git output line"` channel and the terminal status
  * arrives on `"git operation finished"` (see `./events`) — identically whether
- * the push was started from the Git panel or the Changes panel, because a push
+ * the push was started from the Git panel or the Commits panel, because a push
  * is one operation however it was reached. Rejects with the two typed token
  * errors of GTC-FR-10, which the caller answers differently (CHG-FR-45).
  */

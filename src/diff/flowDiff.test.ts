@@ -150,7 +150,7 @@ describe("flowDiff: items (DFV-FR-33, DFV-FR-RGBK)", () => {
     ]);
   });
 
-  it("DFV-FR-RGBK: the draft link and the due date are facts", () => {
+  it("DFV-FR-RGBK: the task link and the due date are facts", () => {
     const list = entries(
       flow({ items: [milestone, feature, task("t1", "A", { draftId: "dr1" })] }),
       flow({
@@ -165,7 +165,7 @@ describe("flowDiff: items (DFV-FR-33, DFV-FR-RGBK)", () => {
       { label: "Due", status: "added", after: "2027-03-31" },
     ]);
     expect(byKey(list, "item:t1").facts).toEqual([
-      { label: "Change", status: "changed", before: "dr1", after: "dr2" },
+      { label: "Task text", status: "changed", before: "dr1", after: "dr2" },
     ]);
   });
 
@@ -228,14 +228,14 @@ describe("flowDiff: items (DFV-FR-33, DFV-FR-RGBK)", () => {
     ]);
   });
 
-  it("DFV-FR-RGBK: a leaf that becomes a container states its kind and its lost draft", () => {
+  it("DFV-FR-RGBK: a leaf that becomes a container states its kind and its lost task", () => {
     const list = entries(
       flow({ items: [...frame, it_("x1", "defect", "Bug", { parentId: "m1", draftId: "dr1" })] }),
       flow({ items: [...frame, it_("x1", "feature", "Bug", { parentId: "m1" })] }),
     );
     expect(byKey(list, "item:x1").facts).toEqual([
       { label: "Kind", status: "changed", before: "defect", after: "feature" },
-      { label: "Change", status: "removed", before: "dr1" },
+      { label: "Task text", status: "removed", before: "dr1" },
     ]);
   });
 
@@ -273,7 +273,7 @@ describe("flowDiff: items (DFV-FR-33, DFV-FR-RGBK)", () => {
       { label: "Description", status: "unchanged", after: "d" },
       { label: "Reference", status: "unchanged", after: "a.md" },
       { label: "Footprint", status: "unchanged", after: "src/" },
-      { label: "Change", status: "unchanged", after: "dr1" },
+      { label: "Task text", status: "unchanged", after: "dr1" },
       { label: "Container", status: "unchanged", after: "Capture" },
     ]);
   });

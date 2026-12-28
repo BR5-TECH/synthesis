@@ -8,7 +8,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import * as api from "../../../api";
 import { diagramStepCounts, stepCountWords } from "../../../diagram/diagramSteps";
-import { artifactReviewKey, setFocusedHunk, useDraftReviewState } from "../../../state/draftDiscussion";
+import { artifactReviewKey, setFocusedHunk, useTaskReviewState } from "../../../state/taskDiscussion";
 import type { EditSessionStore } from "../../../state/editSessions";
 import { useProposalHunks } from "../../../state/proposalHunks";
 import { usePromptProposalReference } from "../../../state/promptProposals";
@@ -58,7 +58,7 @@ function EditRows({
 }) {
   const reading = useProposalHunks(reference.proposalId, "prompt");
   const held = usePromptProposalReference(reference.artifactId, reference.proposalId);
-  const review = useDraftReviewState(artifactReviewKey(reference.artifactId));
+  const review = useTaskReviewState(artifactReviewKey(reference.artifactId));
   const document = useDocumentText(reference.artifactId);
   if (!reading || reading.status === "reading") return <p className="dash-card__text">Reading the edits…</p>;
   if (reading.status === "failed") return <p className="dash-card__text">The edits could not be read.</p>;

@@ -277,7 +277,7 @@ fn the_module_holds_no_timer_no_model_and_no_direct_disk_access() {
             "crate::ai_api",
             "prompt_proposals::accept",
             "prompt_proposals::record",
-            "draft_proposals::",
+            "task_proposals::",
             "push(",
         ] {
             let hits: Vec<&str> = source

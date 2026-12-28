@@ -296,7 +296,7 @@ export function SpecificationsLens({
     // SMP-FR-KBXW: an OpenSpec failure renders its notice in place of the
     // statement. The Retry of the error state stays, so the notice offers
     // none (OFN-FR-DPIJ). The map knows no location of a change, so the
-    // notice offers no Open change.
+    // notice offers no Open OpenSpec change.
     const failure = state.errorFailure;
     content = (
       <div

@@ -1,5 +1,5 @@
 //! Tests for the neutral hunk planning: `lead` and `trail`, the uniqueness rule,
-//! and the bound (`PDC-propose-draft-changes-tool.md`,
+//! and the bound (`PDC-propose-task-changes-tool.md`,
 //! `PPC-propose-prompt-changes-tool.md`).
 
 use super::anchors::{self, find_once, HunkKind, Occurrence};

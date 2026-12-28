@@ -1,12 +1,12 @@
 # Synthesis
 
-**A desktop application where you plan a change with AI agents, then let a coding agent build it.**
+**A desktop application where you plan a task with AI agents, then let a coding agent build it.**
 
 ```
-Write a change  →  Discuss it with agents  →  Implement it  →  Review and merge
+Write a task  →  Discuss it with agents  →  Implement it  →  Review and merge
 ```
 
-You describe what you want in plain words. Agents ask questions and propose edits until the change is clear. Then a coding agent, such as Claude Code, Codex, or Mistral Vibe, does the work in a container on its own Git branch, and a second session reviews it. Synthesis opens a pull request, and you read the result and merge it.
+You describe what you want in plain words. Agents ask questions and propose edits until the task is clear. Then a coding agent, such as Claude Code, Codex, or Mistral Vibe, does the work in a container on its own Git branch, and a second session reviews it. Synthesis opens a pull request, and you read the result and merge it.
 
 Synthesis does not decide for you, and it does not replace your coding agent. It is one place to plan the work, watch it, and review it. You bring your own AI keys and subscriptions.
 
@@ -17,7 +17,7 @@ Synthesis does not decide for you, and it does not replace your coding agent. It
 **[br5-tech.github.io/synthesis](https://br5-tech.github.io/synthesis/)**
 
 - [Install](https://br5-tech.github.io/synthesis/start/install/): what you need on macOS, Linux, and Windows.
-- [Your first change](https://br5-tech.github.io/synthesis/start/first-change/): from an idea to a merge.
+- [Your first task](https://br5-tech.github.io/synthesis/start/first-task/): from an idea to a merge.
 - [The Factory](https://br5-tech.github.io/synthesis/plan/factory/): drive a whole product from one design.
 - [Troubleshooting](https://br5-tech.github.io/synthesis/reference/troubleshooting/): when something does not work.
 

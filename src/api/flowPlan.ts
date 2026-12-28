@@ -1,6 +1,6 @@
 /**
  * The delivery-plan operations: the state of a plan, its overlaps, and the plan
- * items of a draft.
+ * items of a task.
  *
  * One part of the typed wrappers over the backend's `#[tauri::command]` set;
  * `./index.ts` carries the whole rule these files are written under.
@@ -12,9 +12,9 @@ import type { FlowDeliveryState, FlowItemMatch, FlowOverlapReport } from "../typ
 export const loadFlowDeliveryState = (body: string) =>
   invoke<FlowDeliveryState>("load_flow_delivery_state", { body });
 
-/** FDL-FR-BDOD: `"find flow items for draft"`. */
-export const findFlowItemsForDraft = (draftId: string) =>
-  invoke<FlowItemMatch[]>("find_flow_items_for_draft", { draftId });
+/** FDL-FR-BDOD: `"find flow items for task"`. */
+export const findFlowItemsForTask = (taskId: string) =>
+  invoke<FlowItemMatch[]>("find_flow_items_for_task", { taskId });
 
 /** FOA-FR-LBTE: `"analyze flow overlap"`, over the serialized plan. */
 export const analyzeFlowOverlap = (body: string) =>

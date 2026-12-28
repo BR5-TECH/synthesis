@@ -49,7 +49,7 @@ export interface GithubPollingConfiguration {
 }
 
 /** GPP-FR-XSKT: one eligible issue of the last successful poll. */
-export interface GithubReadyTask {
+export interface GithubReadyIssue {
   repositoryHost: string;
   repositoryOwner: string;
   repositoryName: string;
@@ -71,9 +71,9 @@ export interface GithubPendingClaim {
   claimedAt: string;
 }
 
-/** GPP-FR-UBDE: one GitHub-shadow draft of the active worktree. */
-export interface GithubShadowDraftRow {
-  draftId: string;
+/** GPP-FR-UBDE: one GitHub-shadow task of the active worktree. */
+export interface GithubShadowTaskRow {
+  taskId: string;
   name: string;
   status: "github_shadow" | "graduated";
   repositoryHost: string;
@@ -82,29 +82,29 @@ export interface GithubShadowDraftRow {
   issueNumber: number;
   issueUrl: string;
   projectNodeId: string;
-  /** A non-terminal graduation run holds the draft. */
+  /** A non-terminal graduation run holds the task. */
   locked: boolean;
 }
 
-/** GPP-FR-XSKT … GPP-FR-UBDE: everything the Ready tasks section renders. */
+/** GPP-FR-XSKT … GPP-FR-UBDE: everything the Ready issues section renders. */
 export interface GithubPollingView {
   settings: GithubPollingSettings;
   configuration: GithubPollingConfiguration;
   repository: { host: string; owner: string; name: string } | null;
   polling: boolean;
-  tasks: GithubReadyTask[];
+  readyIssues: GithubReadyIssue[];
   stale: boolean;
   lastErrorCode: string | null;
   lastError: string | null;
   lastSuccessAt: string | null;
   pendingClaims: GithubPendingClaim[];
-  shadows: GithubShadowDraftRow[];
+  shadows: GithubShadowTaskRow[];
 }
 
-/** GPP-FR-CWGH: the shadow draft a claim or a retry produced. */
+/** GPP-FR-CWGH: the shadow task a claim or a retry produced. */
 export interface GithubClaimResult {
-  draftId: string;
-  draftName: string;
+  taskId: string;
+  taskName: string;
 }
 
 /** GPP-FR-TYOV: one issue a poll reports as new. */

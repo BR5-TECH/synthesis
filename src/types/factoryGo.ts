@@ -20,16 +20,16 @@ export type GoScope =
   | { kind: "release"; name: string }
   | { kind: "items"; itemIds: string[] };
 
-/** FOR-FR-LPUN: an item id, a draft id, or the row key of a package, as the author saw it. */
+/** FOR-FR-LPUN: an item id, a task id, or the row key of a package, as the author saw it. */
 export interface GoSeen {
   id: string;
   fingerprint: string;
 }
 
-/** FOR-FR-URID: a task that the Go creates. */
+/** FOR-FR-URID: a task that the Go adds to the plan. */
 export interface GoCreates {
   id: string;
-  draftId: string | null;
+  taskId: string | null;
   name: string;
   featureId: string;
   after: string[];
@@ -41,7 +41,7 @@ export interface GoWait {
   on: { kind: "item" | "external" | "author"; id: string | null; label: string }[];
 }
 
-export type GoLeftOutReason = "shelved" | "no_change_request" | "delivered_outside" | "finished";
+export type GoLeftOutReason = "shelved" | "no_text" | "delivered_outside" | "finished";
 
 /** FOR contract surface: `GoPreview`. */
 export interface GoPreview {

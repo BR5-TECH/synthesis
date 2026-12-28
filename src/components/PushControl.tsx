@@ -6,7 +6,7 @@
  * It publishes the active branch's commits through `"push current branch"` and
  * does nothing else: it commits nothing, fetches nothing, and leaves the
  * active worktree and its branch as they are. The push is the one the Git panel
- * and the Changes panel start (GIT-FR-QMYB), so the three controls share one
+ * and the Commits panel start (GIT-FR-QMYB), so the three controls share one
  * running state and one transcript, which the Git panel renders. This control
  * adds the push toast when the push ends (NTF-FR-PSHT), and shows no note of its
  * own (NTF-FR-TSRL).
@@ -69,7 +69,7 @@ export function PushControl({
 
   /**
    * GIT-FR-IMSH: `retried` bounds the token-selection loop to one retry, as
-   * CHG-FR-45 does for the Changes panel.
+   * CHG-FR-45 does for the Commits panel.
    */
   const start = async (retried = false): Promise<void> => {
     const outcome = await transfer.pushBranch();

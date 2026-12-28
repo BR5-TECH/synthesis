@@ -331,7 +331,7 @@ describe("sending the set", () => {
     expect(block()).toBeInTheDocument();
     release!();
     await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
-    // GEA-FR-KTME: the accepted set takes its draft with it.
+    // GEA-FR-KTME: the accepted set takes its task with it.
     expect(recallAnswer("r1", 2).selected).toBeNull();
     expect(recallRefusal("r1")).toBeNull();
   });
@@ -398,7 +398,7 @@ describe("the unsent answer draft", () => {
     expect(screen.getByTestId("discussion-questions-note")).toHaveValue("noted");
   });
 
-  it("GEA-FR-QULY, GEA-FR-TEMG, DQA-FR-PHKE: the draft, the refusal, and the page survive the block being drawn again", async () => {
+  it("GEA-FR-QULY, GEA-FR-TEMG, DQA-FR-PHKE: the task, the refusal, and the page survive the block being drawn again", async () => {
     answer = () => Promise.reject("run_state_not_permitted");
     const escalation = twoQuestions();
     const { unmount } = draw(escalation);
@@ -413,7 +413,7 @@ describe("the unsent answer draft", () => {
     expect(screen.getByRole("textbox", { name: "Your own answer to question 1 of 2" })).toHaveValue("Yes");
   });
 
-  it("GEA-FR-XTUE, GEA-FR-THNY: the draft is keyed by its run, so no run reads another's", async () => {
+  it("GEA-FR-XTUE, GEA-FR-THNY: the task is keyed by its run, so no run reads another's", async () => {
     const escalation = twoQuestions();
     const { unmount } = draw(escalation, "r1");
     await userEvent.type(screen.getByRole("textbox"), "Yes");
@@ -546,7 +546,7 @@ describe("the page of an escalation (DQA-FR-PHKE)", () => {
     expect(screen.getByText("Should search hold its place?")).toBeInTheDocument();
   });
 
-  it("DQA-FR-PHKE, DQA-FR-ZUPB: the page goes with the draft of its run", () => {
+  it("DQA-FR-PHKE, DQA-FR-ZUPB: the page goes with the task of its run", () => {
     rememberPage("r1", 1);
     forgetRun("r1");
     expect(recallPage("r1")).toBeNull();

@@ -119,7 +119,7 @@ function defaultInvoke(cmd: string) {
       return { theme: "system", mainWindowFullscreen: false };
     case "list_branches":
       return [{ name: "main", kind: "local", isCurrent: true }];
-    // The Changes panel's own reads (CHG-FR-03 / CHG-FR-38), so its footer's
+    // The Commits panel's own reads (CHG-FR-03 / CHG-FR-38), so its footer's
     // Push is offered — the branch is ahead of its upstream.
     case "load_changes_panel_state":
       return { mode: "uncommitted" };
@@ -159,12 +159,12 @@ function defaultInvoke(cmd: string) {
       return { body: "is now\n", checksum: "ck1" };
     case "get_upstream_sync_state":
       return { hasRemote: true, hasUpstream: true, ahead: 2, behind: 0 };
-    case "list_drafts":
-      return { folders: [], drafts: [] };
-    case "create_draft":
-    case "open_draft":
-    case "rename_draft":
-    case "set_draft_status":
+    case "list_tasks":
+      return { folders: [], tasks: [] };
+    case "create_task":
+    case "open_task":
+    case "rename_task":
+    case "set_task_status":
       return {
         id: "d1",
         name: "Untitled",
@@ -173,11 +173,11 @@ function defaultInvoke(cmd: string) {
         createdAt: "2026-07-31T10:00:00Z",
         updatedAt: "2026-07-31T10:00:00Z",
       };
-    case "list_draft_files":
+    case "list_task_files":
       return [];
-    case "load_draft_file_contents":
+    case "load_task_file_contents":
       return { body: "", checksum: "dck" };
-    case "save_draft_file_contents":
+    case "save_task_file_contents":
       return { checksum: "dck2" };
     case "open_factory_discussion":
       return emptyConversation();
@@ -329,10 +329,10 @@ describe("GitHub token picker at the App seam", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The Changes panel reaches the same picker (GHA-FR-16, GHA-FR-17, CHG-FR-45 / OVW-FR-06, OVW-FR-07, GIT-FR-10)
+// The Commits panel reaches the same picker (GHA-FR-16, GHA-FR-17, CHG-FR-45 / OVW-FR-06, OVW-FR-07, GIT-FR-10)
 // ---------------------------------------------------------------------------
 
-describe("the Changes panel's push at the App seam (GHA-FR-16, GHA-FR-17, CHG-FR-45)", () => {
+describe("the Commits panel's push at the App seam (GHA-FR-16, GHA-FR-17, CHG-FR-45)", () => {
   /** Route the vertical panel to Changes and push from its footer control. */
   async function pushFromChangesPanel() {
     await userEvent.click(screen.getByRole("button", { name: "Commits" }));
@@ -559,7 +559,7 @@ describe("the commit message window at the App seam", () => {
     await waitFor(() =>
       expect(screen.queryByText("Commit 1 file")).toBeNull(),
     );
-    // The Changes panel's pending promise settled, so its footer is live again.
+    // The Commits panel's pending promise settled, so its footer is live again.
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(changesPrimary()).toBeEnabled());
   });

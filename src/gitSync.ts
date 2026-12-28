@@ -4,7 +4,7 @@
  * CHG-FR-37).
  *
  * Lives outside both surfaces that ask because both must answer identically: a
- * push started from the Changes panel's footer and one started from the Git
+ * push started from the Commits panel's footer and one started from the Git
  * panel's branches section are the same operation, so a branch that is level
  * with its remote cannot be pushable from one of them and not the other.
  */

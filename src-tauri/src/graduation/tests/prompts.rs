@@ -124,8 +124,8 @@ fn graduation_input_fields(part: &str) -> Vec<String> {
         pr_note: None,
         assist: None,
         input: CapturedGraduationInput {
-            draft_id: "d1".into(),
-            draft_name: "draft".into(),
+            task_id: "d1".into(),
+            task_name: "draft".into(),
             prompt: "do it".into(),
             prompt_checksum: "sum".into(),
             captured_at: "t0".into(),

@@ -1,7 +1,7 @@
 /**
  * The review of a plan proposal (`MPV-map-proposal-review.md`): a summary row
  * in the Map discussion (SMP-FR-PPJB) and a review sheet over the Delivery
- * canvas (MPV-FR-CTTA). Nothing reaches GitHub, and no draft is created, before
+ * canvas (MPV-FR-CTTA). Nothing reaches GitHub, and no task is created, before
  * the author accepts the change that does it.
  */
 import { useSyncExternalStore } from "react";

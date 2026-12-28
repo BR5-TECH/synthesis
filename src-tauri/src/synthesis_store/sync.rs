@@ -198,7 +198,7 @@ pub enum JoinOutcome {
     Merged,
     /// Git could not merge. The merge state stays in the hidden worktree.
     Conflict,
-    /// The remote changes a draft that is held here. Nothing moved.
+    /// The remote changes a task that is held here. Nothing moved.
     Waiting,
 }
 
@@ -223,7 +223,7 @@ pub fn join_remote(repo: &Repository, remote_name: &str) -> Result<JoinOutcome, 
     if analysis.is_up_to_date() {
         return Ok(JoinOutcome::UpToDate);
     }
-    if changes_held(repo, annotated.id(), &pass.held).map_err(|e| format!("held drafts: {e}"))? {
+    if changes_held(repo, annotated.id(), &pass.held).map_err(|e| format!("held tasks: {e}"))? {
         return Ok(JoinOutcome::Waiting);
     }
     if analysis.is_fast_forward() {
@@ -408,7 +408,7 @@ pub enum PushEnd {
     Failed(String),
     /// Git could not merge the remote branch. The step waits for the author.
     Conflict,
-    /// The remote changes a held draft. The step waits for a share.
+    /// The remote changes a held task. The step waits for a share.
     Waiting,
 }
 
@@ -475,9 +475,9 @@ fn push_attempt(store_dir: &Path, remote_name: &str, token: Option<&str>) -> Pus
 pub enum Msg {
     /// A file under the storage root changed.
     Changed,
-    /// Share one draft now.
+    /// Share one task now.
     Share(String),
-    /// Share every held draft now.
+    /// Share every held task now.
     ShareAll,
     /// Try the push now.
     Retry,
@@ -502,12 +502,12 @@ impl Worker {
         let _ = self.sender.send(Msg::Changed);
     }
 
-    /// Commit one draft now, then push. Never blocks and never fails.
-    pub fn share(&self, draft_id: &str) {
-        let _ = self.sender.send(Msg::Share(draft_id.to_string()));
+    /// Commit one task now, then push. Never blocks and never fails.
+    pub fn share(&self, task_id: &str) {
+        let _ = self.sender.send(Msg::Share(task_id.to_string()));
     }
 
-    /// Commit every held draft now, then push.
+    /// Commit every held task now, then push.
     pub fn share_all(&self) {
         let _ = self.sender.send(Msg::ShareAll);
     }
@@ -574,7 +574,7 @@ fn now_rfc3339() -> String {
     crate::notes::timestamps::now_rfc3339()
 }
 
-/// The state that the thread published last, with the count of held drafts.
+/// The state that the thread published last, with the count of held tasks.
 struct Board<H: Host> {
     host: H,
     last: SyncState,
@@ -583,7 +583,7 @@ struct Board<H: Host> {
 
 impl<H: Host> Board<H> {
     fn publish(&mut self, state: SyncState) {
-        self.last = SyncState { held_drafts: self.held, ..state };
+        self.last = SyncState { held_tasks: self.held, ..state };
         self.host.publish(self.last.clone());
     }
 
@@ -682,7 +682,7 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
                         board.host.record(
                             logging::LogLevel::Info,
                             "synthesis branch committed",
-                            log_fields! { "held_drafts" => board.held },
+                            log_fields! { "held_tasks" => board.held },
                         );
                     }
                     if let Some(remote) = remote_name.as_deref().filter(|_| !halted_by_conflict) {
@@ -764,7 +764,7 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
                     });
                     board.host.record(
                         logging::LogLevel::Info,
-                        "synthesis branch waits for a share of a held draft",
+                        "synthesis branch waits for a share of a held task",
                         log_fields! {},
                     );
                 }

@@ -5,7 +5,7 @@ import { hunksBetween } from "./localHunks";
  * DFV-FR-19: the hunks a comparison is read through.
  *
  * The rendering is the Diff tab's own; what is tested here is the derivation,
- * which is this surface's because a draft file is outside Git and outside the
+ * which is this surface's because a task file is outside Git and outside the
  * scan, so nothing else can produce a comparison for one.
  */
 describe("hunksBetween (DFV-FR-19)", () => {
@@ -91,7 +91,7 @@ describe("hunksBetween (DFV-FR-19)", () => {
     expect(hunks[0].lines.map((l) => l.kind)).toEqual(["del"]);
   });
 
-  it("never reports itself binary, a draft file being text by construction", () => {
+  it("never reports itself binary, a task file being text by construction", () => {
     expect(hunksBetween("a", "b").isBinary).toBe(false);
     expect(hunksBetween("a", "a").isBinary).toBe(false);
   });

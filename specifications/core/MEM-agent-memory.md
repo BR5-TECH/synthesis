@@ -78,7 +78,7 @@ What an agent remembers. Each discussion is a thread of its own, so an agent tha
     - *Why:* each answer already has a spoken part of one or two sentences, which is a summary.
 33. **MEM-FR-BMYZ** `recent_work(discussion_id)` returns the newest 8 episodes of the owner from other discussions of the project, at most 2 of one discussion. For another discussion than the Dashboard conversation, the limit for that conversation is 4.
 33. **MEM-FR-HYEC** For the Dashboard conversation, `recent_work` also returns the newest 8 episodes of that same conversation which are older than the oldest comment that the history of the turn holds. So a talk that the history dropped is not lost.
-34. **MEM-FR-LWOS** The store keeps the newest 2,000 episodes of one owner in a project. The deletion of a change or of a note erases the episodes of its discussions, of each owner, in the same steps.
+34. **MEM-FR-LWOS** The store keeps the newest 2,000 episodes of one owner in a project. The deletion of a task or of a note erases the episodes of its discussions, of each owner, in the same steps.
 
 ### Learning
 39. **MEM-FR-HXJH** The setting `memoryReview` controls the dreams of `DRM-dreaming.md`. It is on by default.

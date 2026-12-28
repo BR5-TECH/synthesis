@@ -12,7 +12,7 @@
 //! a `serde_json` document, and the sink is one trait with two implementations.
 //!
 //! **This module redacts nothing.** It writes the fields it is given. Keeping a
-//! token, a handle, a key, an email address, Draft content, and a Conversation
+//! token, a handle, a key, an email address, Task content, and a Conversation
 //! message body out of a record is the obligation of the caller, and every
 //! caller in the crate builds a record from identifiers alone
 //! (SAS-FR-PMRB, SRB-FR-IZAB).

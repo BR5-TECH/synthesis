@@ -9,7 +9,7 @@ use super::outside::pull_request_of;
 use crate::factory::orchestrator::model::{
     ApprovalState, ExternalWait, FactoryItem, FactoryItemKind as K, ItemStatus as S,
 };
-use crate::factory::orchestrator::store::UnpublishedChangeRequest;
+use crate::factory::orchestrator::store::UnpublishedTask;
 use crate::flow_validation::model::{parse_valid, FlowDocument};
 use crate::project_settings::factory_settings::{AutonomyLevel, Focus};
 
@@ -152,12 +152,9 @@ fn the_next_items_start_with_the_focus() {
         ready.clone(),
     ];
     let order: Vec<String> = ["d1", "t1", "t2", "t3"].map(str::to_string).into();
-    let run = |items: &[FactoryItem],
-               drafts: &[UnpublishedChangeRequest],
-               focus: &[&str],
-               inbox: &[_]| {
+    let run = |items: &[FactoryItem], tasks: &[UnpublishedTask], focus: &[&str], inbox: &[_]| {
         let focus: Vec<String> = focus.iter().map(|s| s.to_string()).collect();
-        next(&plan(), items, &order, drafts, &focus, &waits(inbox))
+        next(&plan(), items, &order, tasks, &focus, &waits(inbox))
             .into_iter()
             .map(|n| (n.item_id, n.reason, n.in_focus))
             .collect::<Vec<_>>()
@@ -179,8 +176,8 @@ fn the_next_items_start_with_the_focus() {
     let mut outside = items.clone();
     outside[6].delivered_outside = true;
     assert_eq!(run(&outside, &[], &[], &[])[0], row("t1", N::Start, false), "d1 is done");
-    let draft = UnpublishedChangeRequest::new("f3", "draft");
-    assert_eq!(run(&items, &[draft], &["f3"], &[])[0], row("f3", N::Go, true), "it has a draft");
+    let task = UnpublishedTask::new("f3", "draft");
+    assert_eq!(run(&items, &[task], &["f3"], &[])[0], row("f3", N::Go, true), "it has a task");
 
     ready.level = AutonomyLevel::NextGate;
     items[6] = ready;

@@ -180,12 +180,12 @@ describe("the decision on the card (MPV-FR-ROZD, MPV-FR-JNFH, MPV-FR-YZIZ)", () 
   it("MPV-FR-YZIZ: an accepted card says that the item is not approved, and why", async () => {
     answer("accept_map_plan_row", {
       state: "accepted",
-      result: { approvalError: { code: "no_change_request", message: "The item has no change request." } },
+      result: { approvalError: { code: "no_text", message: "The item has no text." } },
     });
     await open();
     await press("Accept");
     await waitFor(async () =>
-      expect(await card()).toHaveTextContent("The item is not approved: The item has no change request."),
+      expect(await card()).toHaveTextContent("The item is not approved: The item has no text."),
     );
   });
 

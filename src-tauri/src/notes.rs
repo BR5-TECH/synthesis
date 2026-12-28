@@ -643,7 +643,7 @@ pub fn update_note_in(
 /// That is the one thing the channel of NTC-FR-24 turns on: a rewrite surfaces,
 /// and an update that touched only the reminder or only the scope does not,
 /// neither of them changing what is indexed. The command layer announces, for
-/// the reason `crate::drafts` announces there — a write and the report of it are
+/// the reason `crate::tasks` announces there — a write and the report of it are
 /// one step from the caller's side, and neither is a precondition of the other.
 pub fn update_note_at(
     root: &crate::fs::RootFs,

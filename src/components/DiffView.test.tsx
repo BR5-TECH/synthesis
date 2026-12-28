@@ -120,7 +120,7 @@ describe("Diff tab identity and posture (DFV-FR-03 / DFV-FR-06)", () => {
     // DFV-FR-39: collapsed, the control is one graphical control and nothing
     // else — no composer and no panel is mounted until it is asked for.
     expect(
-      container.querySelectorAll(".draft-composer, .action-control__panel"),
+      container.querySelectorAll(".task-composer, .action-control__panel"),
     ).toHaveLength(0);
 
     // DFV-FR-41: exactly one of the two revisions accepts a caret. Every

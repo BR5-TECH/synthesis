@@ -106,7 +106,7 @@ export interface AppShellProps {
   changePaths: React.MutableRefObject<Set<string> | null>;
   tabAttention: ReadonlyMap<string, TabAttention>;
   runsAttention: TabAttention | undefined;
-  /** GIT-FR-OGHO: the polling view and the Ready tasks actions. */
+  /** GIT-FR-OGHO: the polling view and the Ready issues actions. */
   githubPolling: GithubPollingController;
   /**
    * PJT-FR-IOEV / PJT-FR-GASB: the project tab layer. Absent, the switcher opens
@@ -457,7 +457,7 @@ export function AppShell(props: AppShellProps) {
             // folder is a starting point rather than a commitment — and with
             // the artifact type left UNCHOSEN whatever type that folder carries
             // (NTA-FR-06). Confirming there creates one empty typed file; it
-            // creates no draft, applies no draft template, and opens no New
+            // creates no task, applies no task template, and opens no New
             // Artifact tab (NTA-FR-14).
             onNewArtifact={(folder) => {
               dismissTokenPicker();
@@ -496,7 +496,7 @@ export function AppShell(props: AppShellProps) {
             onChangeSetLoaded={(paths) => {
               changePaths.current = new Set(paths);
             }}
-            // CHG-FR-18: a click in the Changes panel opens the file's diff as
+            // CHG-FR-18: a click in the Commits panel opens the file's diff as
             // a main-viewport tab.
             onOpenDiff={s.openDiff}
             // CHG-FR-39 / CMW-FR-03: the panel's Commit and Commit & Push
@@ -516,34 +516,34 @@ export function AppShell(props: AppShellProps) {
             onOpenGlobalSettings={() => s.openGlobalSettings("github")}
             // CHG-FR-UPFP: the footer's Create a PR opens the shared window.
             onCreatePullRequest={openPullRequestWindow}
-            // DRP-FR-06 / DRP-FR-09 / DRP-FR-12: the Drafts surface creates,
-            // opens, and abandons drafts; the tab strip follows each.
-            onOpenDraft={s.openDraft}
-            // DRP-FR-26 / DRS-FR-07: the folder the draft is FILED in, passed
+            // DRP-FR-06 / DRP-FR-09 / DRP-FR-12: the Tasks surface creates,
+            // opens, and abandons tasks; the tab strip follows each.
+            onOpenTask={s.openTask}
+            // DRP-FR-26 / DRS-FR-07: the folder the task is FILED in, passed
             // separately from the destination root its files are proposed
-            // beneath at graduation. A draft created in the panel's `UI` folder
+            // beneath at graduation. A task created in the panel's `UI` folder
             // still graduates to the project root.
-            onCreateDraft={(folder) => s.createDraft({ folder })}
-            onDraftDeleted={(draftId) => {
+            onCreateTask={(folder) => s.createTask({ folder })}
+            onTaskDeleted={(taskId) => {
               // CVP-FR-51, VOM-FR-LSBQ: voice mode ends with its owner.
-              noteOwnerDeleted({ kind: "draft", draftId });
-              s.dropDraftTab(draftId);
+              noteOwnerDeleted({ kind: "draft", draftId: taskId });
+              s.dropTaskTab(taskId);
             }}
-            // DRP-FR-11 / NAW-FR-04: renaming a draft from the panel renames
+            // DRP-FR-11 / NAW-FR-04: renaming a task from the panel renames
             // its open tab, exactly as renaming it from the tab does.
-            onDraftRenamed={s.renameDraftTab}
-            // DRP-FR-18 / NAW-FR-16: a draft archived or restored from the
+            onTaskRenamed={s.renameTaskTab}
+            // DRP-FR-18 / NAW-FR-16: a task archived or restored from the
             // panel keeps its tab open, and that tab follows the change into
             // or out of its archived marker.
-            onDraftChanged={s.bumpDrafts}
+            onTaskChanged={s.bumpTasks}
             // DRP-FR-35: a row's graduation marker is a route to the run.
             onOpenRun={(runId) => openGraduationRun(runId)}
             // DRP-FR-YYZU: a GitHub-shadow row's Graduate… opens the start
             // dialog the shell mounts.
-            onGraduateDraft={(draftId, draftName) =>
-              void openGraduationStart(draftId, draftName)
+            onGraduateTask={(taskId, taskName) =>
+              void openGraduationStart(taskId, taskName)
             }
-            draftsRevision={s.draftsRevision}
+            tasksRevision={s.tasksRevision}
             // DPN-FR-CDFO: a document row opens its viewer tab, or focuses the
             // open one (TAB-FR-QXRF).
             onOpenDocument={s.openDocument}
@@ -628,7 +628,7 @@ export function AppShell(props: AppShellProps) {
                 onRestoreVersion={s.restoreVersion}
                 sessions={s.sessions}
                 flows={s.flows}
-                drafts={s.drafts}
+                tasks={s.tasks}
                 // CMT-FR-36: the thread a Comments row sent this tab to.
                 focusThread={s.focusThread}
                 onThreadFocused={s.clearFocusThread}
@@ -639,36 +639,36 @@ export function AppShell(props: AppShellProps) {
                 // finished result set in the shell-owned store.
                 onActivateSearchHit={s.activateSearchHit}
                 searches={s.searches}
-                // DRP-FR-05 / NAW-FR-04 / NAW-FR-24: the Drafts panel and the tab
-                // strip follow what the workspace does to its draft.
-                onDraftChanged={s.bumpDrafts}
-                draftsRevision={s.draftsRevision}
-                onDraftRenamed={s.renameDraftTab}
+                // DRP-FR-05 / NAW-FR-04 / NAW-FR-24: the Tasks panel and the tab
+                // strip follow what the workspace does to its task.
+                onTaskChanged={s.bumpTasks}
+                tasksRevision={s.tasksRevision}
+                onTaskRenamed={s.renameTaskTab}
                 // NAW-FR-28: Archive closes the tab through the shell's ordinary
-                // close, which writes the pending file and keeps the draft.
+                // close, which writes the pending file and keeps the task.
                 onCloseTab={(tabId) => void s.closeTab(tabId)}
                 // NAW-FR-20 / GRU-FR-MYFA: graduating enqueues a run and does not
-                // end the draft, so the tab stays open — read-only — and the
+                // end the task, so the tab stays open — read-only — and the
                 // shell routes to the run in the Runs panel.
                 onGraduationStarted={(runId) => openStartedGraduationRun(runId)}
                 // / CHG-FR-45: the start preflight's optional push
                 // blocked on token selection opens the same picker every other
                 // GitHub operation does, and resolves with whether one was chosen.
                 onOpenRun={(runId) => openGraduationRun(runId)}
-                // NAW-FR-03: a draft opens by its id, also after a rename.
-                onOpenDraft={(draftId) => void s.openDraftById(draftId)}
+                // NAW-FR-03: a task opens by its id, also after a rename.
+                onOpenTask={(taskId) => void s.openTaskById(taskId)}
                 // NAW-FR-PHGO / MDL-FR-JIKK: the Map tab on its
                 // Delivery lens, with the item selected.
                 onShowDeliveryItem={s.showDeliveryItem}
-                // FLO-FR-NRBV: a Flow task's Create draft names the draft after
-                // the task, and the Flow opens it once it stored the link.
-                onCreateDraftForFlow={s.createNamedDraft}
-                onOpenDraftTab={s.openDraft}
+                // FLO-FR-NRBV: **Write text** of a plan item names the task
+                // after the item, and the Flow opens it once it stored the link.
+                onCreateTaskForFlow={s.createNamedTask}
+                onOpenTaskTab={s.openTask}
                 // SMP-FR-QNUH: the Map tab renders from the shell's map session.
                 specMap={s.specMap}
                 // SNV-FR-56: a map dialog closes every other floating overlay.
                 onOverlayOpening={closeOtherOverlays}
-                // MDL-FR-QEXS / MDL-FR-UKGH: the claim flow of the Ready tasks
+                // MDL-FR-QEXS / MDL-FR-UKGH: the claim flow of the Ready issues
                 // section, on a task of the Delivery lens.
                 githubPolling={githubPolling}
                 // MDL-FR-XMQU / MDL-FR-WAOZ: the routes to Project settings.
@@ -702,11 +702,11 @@ export function AppShell(props: AppShellProps) {
             // SNV-FR-47: the panel's hide control closes it exactly as
             // re-activating the active surface's toggle does.
             onHide={s.hideBottom}
-            // GRU-FR-RZDI: the section routes to a run's source draft.
-            onOpenDraft={(draftId) => void s.openDraftById(draftId)}
+            // GRU-FR-RZDI: the section routes to a run's source task.
+            onOpenTask={(taskId) => void s.openTaskById(taskId)}
             // GRU-FR-WTWI / GRU-FR-DQCQ: the two buttons of a resting run.
             runPlaces={{
-              onFollowUp: (runId) => s.createDraft({ followsRunId: runId }),
+              onFollowUp: (runId) => s.createTask({ followsRunId: runId }),
               onOpenTerminal: s.openTerminalTab,
             }}
             // GRU-FR-QLRQ / SWN-FR-13: a run stopped at its time limit routes
@@ -755,10 +755,10 @@ export function AppShell(props: AppShellProps) {
             // GIT-FR-05: the PRs rail's Create PR for current branch opens the
             // shared window.
             onCreatePullRequest={openPullRequestWindow}
-            // GIT-FR-OGHO: the Ready tasks section renders the window's polling
+            // GIT-FR-OGHO: the Ready issues section renders the window's polling
             // view; GIT-FR-HNGQ routes its configuration states to the GitHub
             // polling section of Project settings.
-            readyTasks={{
+            readyIssues={{
               polling: githubPolling,
               onOpenProjectSettings: () => s.openProjectSettings("github-polling"),
             }}
@@ -862,7 +862,7 @@ export function AppShell(props: AppShellProps) {
       {/* NTA-new-typed-artifact.md: the New Artifact modal, mounted only while
           creating (a closed modal is unmounted so it re-centers fresh on each
           open, NTA-FR-02). Not the New Artifact tab (NAW-FR-01) — this window
-          creates a typed project file and no draft (NTA-FR-14). */}
+          creates a typed project file and no task (NTA-FR-14). */}
       {s.newTypedArtifactSeed && (
         <NewTypedArtifactModal
           seed={s.newTypedArtifactSeed}
@@ -887,19 +887,19 @@ export function AppShell(props: AppShellProps) {
         />
       )}
 
-      {/* GSD-FR-QMTF: the start dialog for a GitHub-shadow row of the Drafts
-          panel and for the Ready tasks section of the Git panel. Keyed on the
+      {/* GSD-FR-QMTF: the start dialog for a GitHub-shadow row of the Tasks
+          panel and for the Ready issues section of the Git panel. Keyed on the
           request, so each opening mounts fresh and reports its own opening. */}
       {graduationStart && (
         <ShellGraduationStart
           key={graduationStart.nonce}
-          draftId={graduationStart.draftId}
-          draftName={graduationStart.draftName}
+          taskId={graduationStart.taskId}
+          taskName={graduationStart.taskName}
           onOpened={() => graduationStart.settle(true)}
           onClose={closeGraduationStart}
           onStarted={(run) => {
             closeGraduationStart();
-            s.bumpDrafts();
+            s.bumpTasks();
             openStartedGraduationRun(run.id);
           }}
         />

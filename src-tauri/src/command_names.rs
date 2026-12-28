@@ -38,9 +38,9 @@ pub fn carries_document(name: &str) -> bool {
     matches!(
         name,
         "save_artifact_contents"
-            | "save_draft_file_contents"
+            | "save_task_file_contents"
             | "save_terminal_paste_image"
-            | "store_draft_image"
+            | "store_task_image"
     )
 }
 
@@ -178,38 +178,38 @@ pub const COMMANDS: &[(&str, Class)] = &[
     // Typed-artifact creation (PST-project-storage.md /
     // NTA-new-typed-artifact.md).
     ("create_typed_file", ENVIRONMENT),
-    // Drafts — the New Artifact workspace and the Drafts panel
-    // (NAW-new-artifact.md / DRP-drafts-panel.md).
-    ("list_drafts", ENVIRONMENT),
-    ("create_draft", ENVIRONMENT),
-    ("search_drafts", ENVIRONMENT),
-    ("open_draft", ENVIRONMENT),
-    ("rename_draft", ENVIRONMENT),
-    ("set_draft_status", ENVIRONMENT),
-    ("delete_draft", ENVIRONMENT),
-    // Drafts folders (DRS-draft-storage.md / DRP-drafts-panel.md).
-    ("create_drafts_folder", ENVIRONMENT),
-    ("rename_drafts_folder", ENVIRONMENT),
-    ("delete_drafts_folder", ENVIRONMENT),
-    ("move_draft_to_folder", ENVIRONMENT),
-    ("move_drafts_folder", ENVIRONMENT),
-    ("read_draft_statistics", ENVIRONMENT),
-    ("record_draft_editing_interval", ENVIRONMENT),
-    ("load_draft_file_contents", ENVIRONMENT),
-    ("save_draft_file_contents", ENVIRONMENT),
-    // Draft assets (DAS-draft-assets.md). `read_prompt_images` and
-    // `sweep_project_draft_assets` are deliberately absent: the first is the one
+    // Tasks — the New Artifact workspace and the Tasks panel
+    // (NAW-new-artifact.md / DRP-tasks-panel.md).
+    ("list_tasks", ENVIRONMENT),
+    ("create_task", ENVIRONMENT),
+    ("search_tasks", ENVIRONMENT),
+    ("open_task", ENVIRONMENT),
+    ("rename_task", ENVIRONMENT),
+    ("set_task_status", ENVIRONMENT),
+    ("delete_task", ENVIRONMENT),
+    // Tasks folders (DRS-task-storage.md / DRP-tasks-panel.md).
+    ("create_tasks_folder", ENVIRONMENT),
+    ("rename_tasks_folder", ENVIRONMENT),
+    ("delete_tasks_folder", ENVIRONMENT),
+    ("move_task_to_folder", ENVIRONMENT),
+    ("move_tasks_folder", ENVIRONMENT),
+    ("read_task_statistics", ENVIRONMENT),
+    ("record_task_editing_interval", ENVIRONMENT),
+    ("load_task_file_contents", ENVIRONMENT),
+    ("save_task_file_contents", ENVIRONMENT),
+    // Task assets (DAS-task-assets.md). `read_prompt_images` and
+    // `sweep_project_task_assets` are deliberately absent: the first is the one
     // path by which asset bytes reach a conversation and is registered as no
     // command so no frontend call reaches it (DAS-FR-22), and the second is the
     // application's own lifecycle trigger (DAS-FR-19).
-    ("store_draft_image", ENVIRONMENT),
-    ("read_draft_image", ENVIRONMENT),
-    ("discard_draft_image", ENVIRONMENT),
-    ("sweep_draft_assets", ENVIRONMENT),
+    ("store_task_image", ENVIRONMENT),
+    ("read_task_image", ENVIRONMENT),
+    ("discard_task_image", ENVIRONMENT),
+    ("sweep_task_assets", ENVIRONMENT),
     // GitHub publication (GHP-github-publication.md).
-    ("get_draft_publication", ENVIRONMENT),
+    ("get_task_publication", ENVIRONMENT),
     ("list_publication_remotes", ENVIRONMENT),
-    ("publish_draft_to_github", ENVIRONMENT),
+    ("publish_task_to_github", ENVIRONMENT),
     ("load_publication_metadata", ENVIRONMENT),
     ("get_publication_metadata_cache", ENVIRONMENT),
     ("refresh_publication_metadata", ENVIRONMENT),
@@ -217,11 +217,11 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("get_github_publication_settings", ENVIRONMENT),
     ("set_github_publication_settings", ENVIRONMENT),
     ("list_github_issue_types", ENVIRONMENT),
-    ("retry_draft_publication", ENVIRONMENT),
-    ("resolve_draft_publication_conflict", ENVIRONMENT),
-    ("cancel_draft_publication_conflict", ENVIRONMENT),
-    ("cancel_draft_publication_attempt", ENVIRONMENT),
-    ("update_draft_on_github", ENVIRONMENT),
+    ("retry_task_publication", ENVIRONMENT),
+    ("resolve_task_publication_conflict", ENVIRONMENT),
+    ("cancel_task_publication_conflict", ENVIRONMENT),
+    ("cancel_task_publication_attempt", ENVIRONMENT),
+    ("update_task_on_github", ENVIRONMENT),
     ("open_publication_issue", ENVIRONMENT),
     ("get_note_publication_availability", ENVIRONMENT),
     ("publish_note_to_github", ENVIRONMENT),
@@ -231,11 +231,11 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("list_github_project_statuses", ENVIRONMENT),
     ("get_github_polling_state", ENVIRONMENT),
     ("set_github_polling_settings", ENVIRONMENT),
-    ("poll_github_ready_tasks", ENVIRONMENT),
-    ("claim_github_task", ENVIRONMENT),
+    ("poll_github_ready_issues", ENVIRONMENT),
+    ("claim_ready_issue", ENVIRONMENT),
     ("retry_github_claim", ENVIRONMENT),
     ("acknowledge_github_claim", ENVIRONMENT),
-    ("open_github_task_issue", ENVIRONMENT),
+    ("open_ready_issue", ENVIRONMENT),
     // Graduation (GRD-graduation.md / GRU-graduation-runs.md /
     // GRV-graduation-review.md). `agent_for`,
     // `recompute_manifest`, `execution_directory`, `record_escalation`,
@@ -281,7 +281,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("retry_synthesis_sync", ENVIRONMENT),
     ("start_synthesis_migration", ENVIRONMENT),
     ("remove_old_synthesis_copies", ENVIRONMENT),
-    ("share_drafts", ENVIRONMENT),
+    ("share_tasks", ENVIRONMENT),
     ("get_work_stream_uncommitted_paths", ENVIRONMENT),
     ("start_graduation", ENVIRONMENT),
     ("start_direct_graduation", ENVIRONMENT),
@@ -310,11 +310,11 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("read_graduation_log_rows", ENVIRONMENT),
     ("read_graduation_log_outline", ENVIRONMENT),
     ("read_graduation_call_detail", ENVIRONMENT),
-    ("get_draft_graduation", ENVIRONMENT),
+    ("get_task_graduation", ENVIRONMENT),
     ("answer_graduation_escalation", ENVIRONMENT),
     ("answer_graduation_permission", ENVIRONMENT),
     ("acknowledge_agent_note", ENVIRONMENT),
-    ("create_note_draft", ENVIRONMENT),
+    ("create_note_task", ENVIRONMENT),
     ("decide_follow_up", ENVIRONMENT),
     ("steer_graduation_turn", ENVIRONMENT),
     ("withdraw_graduation_steering", ENVIRONMENT),
@@ -328,27 +328,27 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("revert_graduation_run", ENVIRONMENT),
     ("restart_proof_step", ENVIRONMENT),
     ("read_proof", ENVIRONMENT),
-    ("read_draft_proof", ENVIRONMENT),
-    ("get_draft_proof_status", ENVIRONMENT),
+    ("read_task_proof", ENVIRONMENT),
+    ("get_task_proof_status", ENVIRONMENT),
     ("get_change_proof_status", ENVIRONMENT),
     ("publish_proof", ENVIRONMENT),
     ("archive_graduation_run", ENVIRONMENT),
     ("unarchive_graduation_run", ENVIRONMENT),
-    ("list_draft_history", ENVIRONMENT),
-    ("load_draft_history_entry", ENVIRONMENT),
-    ("list_draft_change_proposals", ENVIRONMENT),
-    ("load_draft_change_proposal_hunks", ENVIRONMENT),
-    ("accept_draft_change_hunk", ENVIRONMENT),
-    ("accept_draft_change_hunks", ENVIRONMENT),
-    ("reject_draft_change_hunk", ENVIRONMENT),
-    ("set_draft_change_hunk_discussing", ENVIRONMENT),
-    ("edit_draft_change_hunk", ENVIRONMENT),
-    ("decline_draft_change_proposal", ENVIRONMENT),
-    ("list_new_draft_proposals", ENVIRONMENT),
-    ("load_new_draft_proposal_body", ENVIRONMENT),
-    ("accept_new_draft_proposal", ENVIRONMENT),
-    ("reject_new_draft_proposal", ENVIRONMENT),
-    ("confirm_draft_decomposition", ENVIRONMENT),
+    ("list_task_history", ENVIRONMENT),
+    ("load_task_history_entry", ENVIRONMENT),
+    ("list_task_change_proposals", ENVIRONMENT),
+    ("load_task_change_proposal_hunks", ENVIRONMENT),
+    ("accept_task_change_hunk", ENVIRONMENT),
+    ("accept_task_change_hunks", ENVIRONMENT),
+    ("reject_task_change_hunk", ENVIRONMENT),
+    ("set_task_change_hunk_discussing", ENVIRONMENT),
+    ("edit_task_change_hunk", ENVIRONMENT),
+    ("decline_task_change_proposal", ENVIRONMENT),
+    ("list_new_task_proposals", ENVIRONMENT),
+    ("load_new_task_proposal_body", ENVIRONMENT),
+    ("accept_new_task_proposal", ENVIRONMENT),
+    ("reject_new_task_proposal", ENVIRONMENT),
+    ("confirm_task_decomposition", ENVIRONMENT),
     ("read_change_image", ENVIRONMENT),
     ("list_change_versions", ENVIRONMENT),
     ("read_change_version", ENVIRONMENT),
@@ -383,7 +383,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("save_artifact_contents", ENVIRONMENT),
     ("validate_flow_document", ENVIRONMENT),
     ("load_flow_delivery_state", ENVIRONMENT),
-    ("find_flow_items_for_draft", ENVIRONMENT),
+    ("find_flow_items_for_task", ENVIRONMENT),
     ("analyze_flow_overlap", ENVIRONMENT),
     // Delivery machine state (DMS-delivery-machine-state.md).
     ("load_delivery_layout", ENVIRONMENT),
@@ -420,8 +420,8 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("approve_factory_item", ENVIRONMENT),
     ("revoke_factory_approval", ENVIRONMENT),
     ("get_ready_effect", ENVIRONMENT),
-    ("link_change_request", ENVIRONMENT),
-    ("create_feature_tasks", ENVIRONMENT),
+    ("link_task_text", ENVIRONMENT),
+    ("add_feature_tasks", ENVIRONMENT),
     ("preview_factory_go", ENVIRONMENT),
     ("go_factory", ENVIRONMENT),
     ("set_factory_shelf", ENVIRONMENT),
@@ -475,27 +475,27 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("set_zoom_menu_state", LAPTOP),
     // The due reminders (PST-project-storage.md).
     ("list_due_reminders", ENVIRONMENT),
-    // Changes panel (CHC-changes.md / CHG-changes.md).
+    // Commits panel (CHC-changes.md / CHG-changes.md).
     ("list_uncommitted_changes", ENVIRONMENT),
     ("list_branch_changes", ENVIRONMENT),
     ("get_default_branch", ENVIRONMENT),
     ("list_comparison_branches", ENVIRONMENT),
     // Uncommitted diff totals for the status bar (CHC-FR-21 / STB-FR-25).
     ("get_uncommitted_diff_totals", ENVIRONMENT),
-    // Diff payload for the Changes panel's Diff tab (GTC-git.md).
+    // Diff payload for the Commits panel's Diff tab (GTC-git.md).
     ("get_diff", ENVIRONMENT),
     // Whole-file revisions for the Diff tab's side-by-side, final, and rich
     // modes (GTC-FR-16 / DFV-FR-25).
     ("get_file_revisions", ENVIRONMENT),
-    // Changes panel state, project-local scope (PSS-project-settings-storage.md).
+    // Commits panel state, project-local scope (PSS-project-settings-storage.md).
     ("load_changes_panel_state", ENVIRONMENT),
     ("save_changes_panel_state", ENVIRONMENT),
     // Library panel state, project-local scope (PSS-FR-18 / LIB-FR-14).
     ("load_library_panel_state", ENVIRONMENT),
     ("save_library_panel_state", ENVIRONMENT),
     // Notes panel state, project-local scope (PSS-FR-19 / NTS-FR-09 / NTS-FR-13).
-    ("load_drafts_panel_state", ENVIRONMENT),
-    ("save_drafts_panel_state", ENVIRONMENT),
+    ("load_tasks_panel_state", ENVIRONMENT),
+    ("save_tasks_panel_state", ENVIRONMENT),
     // Docker-in-Docker settings, project-local scope (PSS-FR-DIND / SET-FR-NXDV).
     ("load_docker_in_docker_settings", ENVIRONMENT),
     ("save_docker_in_docker_settings", ENVIRONMENT),
@@ -585,13 +585,13 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("get_working_tree_status", ENVIRONMENT),
     // The path-scoped commit the application makes (GTC-FR-19 / CMW-FR-07).
     ("commit_paths", ENVIRONMENT),
-    // The path-scoped rollback the Changes panel performs (GTC-FR-23 /
+    // The path-scoped rollback the Commits panel performs (GTC-FR-23 /
     // CHG-FR-62).
     ("rollback_paths", ENVIRONMENT),
     // Whether the branch holds commits the remote does not (GTC-FR-21 /
     // CHG-FR-37).
     ("get_upstream_sync_state", ENVIRONMENT),
-    // The push both the Git panel and the Changes panel perform (GTC-FR-22).
+    // The push both the Git panel and the Commits panel perform (GTC-FR-22).
     ("push_current_branch", ENVIRONMENT),
     // The push of a named branch the Create a PR window performs (GTC-FR-RZNQ).
     ("push_branch", ENVIRONMENT),

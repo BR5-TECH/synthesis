@@ -1,0 +1,32 @@
+{
+  "comment_opened": {"v": 1, "eventId": "e1", "threadId": "t1", "at": "2026-12-20T10:00:00Z", "by": {"kind": "human", "login": "ana"}, "type": "discussion_opened", "target": {"kind": "draft", "draftId": "d-1"}, "draftId": "d-1"},
+  "comment_added": {"v": 1, "eventId": "e2", "threadId": "t1", "at": "2026-12-20T10:00:00Z", "by": {"kind": "human", "login": "ana"}, "type": "comment_added", "commentId": "c1", "body": "Read it.", "attachments": [
+    {"kind": "proposal", "proposalId": "p1", "draftId": "d-1", "path": "Prompt.md"},
+    {"kind": "proposalHunk", "proposalId": "p1", "hunkId": "h1", "draftId": "d-1", "path": "Prompt.md"},
+    {"kind": "newDraftProposal", "proposalId": "n1", "draftId": "d-1"},
+    {"kind": "newDraftSubject", "proposalId": "n1", "draftId": "d-1"}
+  ]},
+  "selection": {"v": 1, "eventId": "e3", "threadId": "t1", "at": "2026-12-20T10:00:00Z", "by": {"kind": "human", "login": "ana"}, "type": "selection_recorded", "commentId": "c1", "selection": {"draftId": "d-1"}},
+  "factory_surface": "change_request",
+  "task_record": {"id": "d-1", "name": "Log out", "promptPath": "Log out.md", "status": "active", "createdAt": "2026-12-20T10:00:00Z", "updatedAt": "2026-12-20T10:00:00Z", "sequence": {"setId": "s1", "position": 1, "total": 2, "originalDraftId": "d-0", "originalName": "Login"}, "superseded": {"setId": "s1", "confirmedAt": "2026-12-20T10:00:00Z", "drafts": [{"id": "d-2", "name": "Part 2"}]}},
+  "history_entry": {"id": "h1", "draftId": "d-1", "seq": 1, "path": "Log out.md", "createdAt": "2026-12-20T10:00:00Z", "byteLen": 3, "sha256": "ab", "source": {"kind": "original"}},
+  "new_task_proposal": {"id": "n1", "setId": "s1", "draftId": "d-1", "name": "Part 1", "position": 1, "total": 2, "rationale": "Small parts.", "threadId": "t1", "commentId": "c1", "state": "pending", "revision": 1, "createdDraftId": "d-3", "createdAt": "2026-12-20T10:00:00Z", "agent": {"kind": "agent", "agentId": "a1", "handle": "gerald"}},
+  "edit_proposal": {"id": "p1", "draftId": "d-1", "path": "Log out.md", "agent": {"kind": "agent", "agentId": "a1", "handle": "gerald"}, "rationale": "Clear.", "threadId": "t1", "commentId": "c1", "state": "pending", "createdAt": "2026-12-20T10:00:00Z"},
+  "run_input": {"draftId": "d-1", "draftName": "Log out", "prompt": "Do it.", "promptChecksum": "ab", "capturedAt": "2026-12-20T10:00:00Z"},
+  "run_note": {"id": "x1", "level": "info", "text": "A note.", "turnKind": "work", "pass": 1, "at": "2026-12-20T10:00:00Z", "draftId": "d-1", "changeRequestFeatureId": "f1"},
+  "run_follow_up": {"id": "x2", "kind": "task", "title": "Next", "description": "More.", "reason": "Scope.", "turnKind": "work", "pass": 1, "at": "2026-12-20T10:00:00Z", "draftId": "d-1", "changeRequestFeatureId": "f1"},
+  "run_proof": {"state": "saved", "draftId": "d-1", "size": 9},
+  "queue_entry": {"runId": "g1", "streamId": "s1", "draftId": "d-1", "state": "queued"},
+  "delivery_overlay": {"items": {"i1": {"draftId": "d-1"}}},
+  "factory_state": {"version": 1, "unpublished": [{"featureId": "f1", "draftId": "d-1"}], "adhoc": [{"id": "a1", "name": "Fix", "draftId": "d-2", "createdAt": "2026-12-20T10:00:00Z"}], "lastStatuses": {"t1": "no_change_request"}},
+  "journal_record": {"at": "2026-12-20T10:00:00Z", "itemId": "t1", "before": "no_change_request", "after": "no_change_request"},
+  "plan_row_new": {"kind": "new_draft", "fields": {"name": "Log out", "body": "Do it.", "after": [{"row": "r1"}, {"draft": "d-1", "name": "Login"}]}},
+  "plan_row_modify": {"kind": "modify_draft", "fields": {"draftId": "d-1", "name": "Log out", "item": {"id": "f1", "name": "Accounts"}, "changes": []}},
+  "plan_row_drop": {"kind": "drop_draft", "fields": {"draftId": "d-1", "name": "Log out", "item": {"id": "f1", "name": "Accounts"}}},
+  "plan_row_result": {"draftId": "d-1"},
+  "flow_item": {"id": "t1", "kind": "task", "name": "Log out", "draftId": "d-1"},
+  "statistics_history": {"v": 1, "eventId": "e1", "draftId": "d-1", "at": "2026-12-20T10:00:00Z", "type": "draft_history_entry", "entryId": "h1", "seq": 1, "sourceKind": "original"},
+  "layout": {"draftDiscussionRatios": {"d-1": "doc70"}, "draftDiscussionHidden": {"d-1": true}},
+  "github_claim": {"repositoryHost": "github.com", "repositoryOwner": "acme", "repositoryName": "shop", "issueNumber": 7, "issueUrl": "https://github.com/acme/shop/issues/7", "projectNodeId": "P1", "draftId": "d-1", "claimedAt": "2026-12-20T10:00:00Z"},
+  "project_config": {"draftTemplate": "## Intent"}
+}

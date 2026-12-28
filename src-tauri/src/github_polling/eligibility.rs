@@ -7,7 +7,7 @@
 
 use super::client::{GithubProjects, ProjectItem, ProjectShape, StatusOption};
 use super::records::*;
-use crate::drafts::GithubIssueLink;
+use crate::tasks::GithubIssueLink;
 
 /// GPP-FR-VXSB / GPP-FR-BLVX: the three status names of the polling
 /// settings. `None` is an unset name.
@@ -163,7 +163,7 @@ pub fn eligible_tasks(
     items: &[ProjectItem],
     repository: &RepositoryRef,
     ready_name: &str,
-) -> Vec<GithubReadyTask> {
+) -> Vec<GithubReadyIssue> {
     items
         .iter()
         .filter_map(|item| {
@@ -177,7 +177,7 @@ pub fn eligible_tasks(
                 item.status.as_deref(),
                 ready_name,
             );
-            eligible.then(|| GithubReadyTask {
+            eligible.then(|| GithubReadyIssue {
                 repository_host: repository.host.clone(),
                 repository_owner: issue.repository_owner.clone(),
                 repository_name: issue.repository_name.clone(),
@@ -190,21 +190,21 @@ pub fn eligible_tasks(
         .collect()
 }
 
-/// GPP-FR-QCAM: drop every issue a GitHub-shadow draft or a pending claim
+/// GPP-FR-QCAM: drop every issue a GitHub-shadow task or a pending claim
 /// already names.
 pub fn exclude_claimed(
-    tasks: Vec<GithubReadyTask>,
+    ready_issues: Vec<GithubReadyIssue>,
     shadows: &[GithubIssueLink],
     pending: &[GithubPendingClaim],
-) -> Vec<GithubReadyTask> {
-    tasks
+) -> Vec<GithubReadyIssue> {
+    ready_issues
         .into_iter()
-        .filter(|task| {
+        .filter(|ready_issue| {
             let (host, owner, name, number) = (
-                &task.repository_host,
-                &task.repository_owner,
-                &task.repository_name,
-                task.issue_number,
+                &ready_issue.repository_host,
+                &ready_issue.repository_owner,
+                &ready_issue.repository_name,
+                ready_issue.issue_number,
             );
             !shadows.iter().any(|link| link.names(host, owner, name, number))
                 && !pending.iter().any(|claim| claim.names(host, owner, name, number))
@@ -217,8 +217,8 @@ pub fn exclude_claimed(
 pub struct PollSuccess {
     pub repository: RepositoryRef,
     pub project_title: String,
-    /// Eligible, and not named by a shadow draft or a pending claim.
-    pub tasks: Vec<GithubReadyTask>,
+    /// Eligible, and not named by a shadow task or a pending claim.
+    pub ready_issues: Vec<GithubReadyIssue>,
     /// The item page cap stopped the read before the last page.
     pub truncated: bool,
 }
@@ -237,15 +237,15 @@ pub fn poll_once(
         project_title: Some(configuration.title.clone()),
         ..PollFailure::code(code)
     })?;
-    let shadows: Vec<GithubIssueLink> = crate::drafts::github_shadow_drafts(root)
+    let shadows: Vec<GithubIssueLink> = crate::tasks::github_shadow_tasks(root)
         .into_iter()
-        .filter_map(|draft| draft.github_issue)
+        .filter_map(|task| task.github_issue)
         .collect();
     let pending = crate::project_settings::load_github_pending_claims_from(root);
     Ok(PollSuccess {
         repository: repository.clone(),
         project_title: configuration.title,
-        tasks: exclude_claimed(
+        ready_issues: exclude_claimed(
             eligible_tasks(&read.items, repository, &configuration.ready_name),
             &shadows,
             &pending,
@@ -261,10 +261,10 @@ pub fn poll_once(
 pub fn listed_issue_url(
     number: u64,
     repository: &RepositoryRef,
-    tasks: &[GithubReadyTask],
+    ready_issues: &[GithubReadyIssue],
     pending: &[GithubPendingClaim],
 ) -> Result<String, String> {
-    let from_tasks = tasks
+    let from_tasks = ready_issues
         .iter()
         .find(|t| {
             t.issue_number == number

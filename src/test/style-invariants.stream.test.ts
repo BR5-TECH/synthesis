@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { blocksFor, decl, selectorsOf, sheet } from "./cssRules";
 
 /**
- * Stylesheet invariants of the draft discussion column's message stream
- * (`../../specifications/ui/DDS-draft-discussion.md`).
+ * Stylesheet invariants of the task discussion column's message stream
+ * (`../../specifications/ui/DDS-task-discussion.md`).
  *
  * One part of the group `./cssRules.ts` heads. Everything here is a fact about
  * the stylesheet that no rendering test can see — jsdom computes no layout and
@@ -169,7 +169,7 @@ describe("the answering block and the reply field stay docked (DDS-FR-QZAV)", ()
     // specificity, so the tie goes to source order and `kit.css` is imported
     // last. Declared beside the column instead, the card keeps the rail card's
     // box and overflows the panel by its padding — which jsdom cannot see.
-    expect(blocksFor(sheet("components/draft-discussion.css"), ".comment-card--stream"))
+    expect(blocksFor(sheet("components/task-discussion.css"), ".comment-card--stream"))
       .toHaveLength(0);
   });
 });
@@ -211,7 +211,7 @@ describe("the measure and the one breakpoint (DDS-FR-ZMXQ, DDS-FR-LWPC)", () => 
       expect(decl(block, "width")?.replace(/\s+/g, ""), selector).toBe(measure);
     }
     expect(
-      decl(blocksFor(sheet("components/draft-discussion.css"), ".dds-open")[0], "width")
+      decl(blocksFor(sheet("components/task-discussion.css"), ".dds-open")[0], "width")
         ?.replace(/\s+/g, ""),
     ).toBe(measure);
   });
@@ -224,7 +224,7 @@ describe("the measure and the one breakpoint (DDS-FR-ZMXQ, DDS-FR-LWPC)", () => 
     expect(css).not.toContain("@media (max-width");
     // And the column declares itself a container, or the query matches nothing.
     const panel = blocksFor(
-      sheet("components/draft-discussion.css"),
+      sheet("components/task-discussion.css"),
       ".dds-discussion",
     )[0];
     expect(decl(panel, "container-type")).toBe("inline-size");
@@ -298,7 +298,7 @@ describe("the opening and the reply composer are one field (DDS-FR-MCDG)", () =>
   const GEOMETRY = ["padding", "gap", "font-size", "line-height", "height", "min-height"];
   const COMPOSER = /\.comment-composer|\.comment-card__composer/;
 
-  for (const file of ["kit/discussion-stream.css", "components/draft-discussion.css"]) {
+  for (const file of ["kit/discussion-stream.css", "components/task-discussion.css"]) {
     it(`DDS-FR-MCDG: ${file} gives the composer no geometry of one state`, () => {
       const offending: string[] = [];
       for (const rule of sheet(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -316,7 +316,7 @@ describe("the opening and the reply composer are one field (DDS-FR-MCDG)", () =>
   it("DDS-FR-MCDG: the reply field keeps the opening composer's foot inset", () => {
     const reply = blocksFor(style(), ".dds-discussion .comment-card--stream > .comment-card__reply")[0];
     const open = blocksFor(
-      sheet("components/draft-discussion.css"),
+      sheet("components/task-discussion.css"),
       '.dds-split[data-discussion="shown"] .dds-discussion .dds-open',
     )[0];
     const openFoot = decl(open, "padding-bottom");

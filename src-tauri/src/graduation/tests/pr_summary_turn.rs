@@ -10,7 +10,7 @@ pub(super) fn pr_summary_run(head: &str, mode: PrSummaryMode) -> GraduationRun {
     run.stream_id = String::new();
     run.stream_name = String::new();
     run.input.prompt = String::new();
-    run.input.draft_name = String::new();
+    run.input.task_name = String::new();
     run.pr_summary = Some(PrSummaryData {
         name: pr_summary_title(head),
         head: head.to_string(),
@@ -136,7 +136,7 @@ fn a_pr_summary_run_is_one_turn_in_a_disposable_checkout_of_the_head_tip() {
     );
     assert_eq!(turn.instruction, driver::PR_SUMMARY_PROMPT.as_str());
     assert_eq!(turn.sandbox_scope.as_deref(), Some("pr:feature/panel"));
-    // GRL-FR-SNHR: the context, and empty draft, prompt and stream fields.
+    // GRL-FR-SNHR: the context, and empty task, prompt and stream fields.
     let context = turn.input.get("pr_summary").expect("the PR summary context");
     assert_eq!(context["mode"], "diff");
     assert_eq!(context["head"], "feature/panel");
@@ -144,7 +144,7 @@ fn a_pr_summary_run_is_one_turn_in_a_disposable_checkout_of_the_head_tip() {
     assert_eq!(context["head_tip"], tip.to_string());
     assert_eq!(context["merge_base"], base.to_string());
     assert_eq!(context["inputs"], serde_json::json!([]), "diff mode carries no input");
-    for empty in ["draft_name", "prompt", "stream_name"] {
+    for empty in ["task_name", "prompt", "stream_name"] {
         assert_eq!(turn.instruction_field(empty).as_deref(), Some(""), "{empty} is empty");
     }
     // GRD-FR-TYVT: the turn stood in the run's own checkout, detached at the
@@ -162,9 +162,9 @@ fn a_pr_summary_run_is_one_turn_in_a_disposable_checkout_of_the_head_tip() {
     let result = data.result.as_ref().expect("a result");
     assert_eq!(result.title, "Add the queue panel");
     assert_eq!(result.description, "## Summary\n\nAdds the panel.");
-    // GRD-FR-KAKU: no commit, no draft, no stream, no run summary.
+    // GRD-FR-KAKU: no commit, no task, no stream, no run summary.
     assert!(done.commits.is_empty());
-    assert!(done.input.draft_id.is_empty() && done.stream_id.is_empty());
+    assert!(done.input.task_id.is_empty() && done.stream_id.is_empty());
     assert!(done.run_summary.is_none());
     // GRD-FR-TYVT: the checkout and its registration are gone, and nothing of
     // the author's moved.

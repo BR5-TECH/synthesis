@@ -12,8 +12,8 @@ The default agent is present on each tab, not only on the Dashboard. One small c
 2. **GPR-FR-NVWM** While the Dashboard conversation has a new message (per `DSH-dashboard.md` DSH-FR-LKHX), the control shows a dot, and its accessible name says `new message`.
 3. **GPR-FR-EQEN** On the Dashboard, activating it opens what waits in the side (per `INB-decision-inbox.md`) where the count is not zero, and focuses the composer otherwise.
 4. **GPR-FR-IADA** On another tab, activating it opens the **small window** under the control: the Dashboard conversation with its newest messages, its cards, and its composer. It is a floating overlay on the terms of `SNV-shell-navigation.md` SNV-FR-56.
-5. **GPR-FR-WEHX** On a tab whose discussion column can show the Dashboard conversation (per `DDS-draft-discussion.md` DDS-FR-BYRP), activating it shows that column with this view and opens no small window.
-6. **GPR-FR-AAVO** The small window puts the document, the draft, the change, or the run of the tab in the composer as the subject chip. The author can remove it.
+5. **GPR-FR-WEHX** On a tab whose discussion column can show the Dashboard conversation (per `DDS-task-discussion.md` DDS-FR-BYRP), activating it shows that column with this view and opens no small window.
+6. **GPR-FR-AAVO** The small window puts the document, the task, the change, or the run of the tab in the composer as the subject chip. The author can remove it.
 7. **GPR-FR-GEPV** Its header holds **Open the Dashboard** and **Close**. A link in it opens its tab and closes the window. Text that is not sent stays in the conversation (per `CVP-conversation-presentation.md`).
 7. **GPR-FR-ILUL** The View button of a diagram in the small window opens the diagram viewer overlay in place of the window (per `EDT-editor.md` EDT-FR-VKHL). When the author closes the viewer, the window opens again, with the focus in its composer.
 8. **GPR-FR-ORDX** Voice mode works in the small window as in the Dashboard. Closing the window does not end it (per `VOM-voice-mode.md` VOM-FR-BCRD).
@@ -26,11 +26,11 @@ The default agent is present on each tab, not only on the Dashboard. One small c
               ┌ ▣ Gerald ───────────────── ↗ ✕ ┐
               │ Merged  Card vault        13:06 │
               │ You 13:20                       │
-              │ │ Does this draft change …?     │
+              │ │ Does this task change …?      │
               │ Gerald 13:20                    │
               │ No. It changes the form only.   │
               │ ┌─────────────────────────────┐ │
-              │ │ [Card form, draft ×]        │ │
+              │ │ [Card form, task ×]         │ │
               │ │ Message Gerald              │ │
               │ │ [attach]       [mic] [send] │ │
               │ └─────────────────────────────┘ │

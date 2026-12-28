@@ -81,8 +81,8 @@ fn a_set_record_without_the_new_fields_reads_and_writes_none() {
 fn a_submission_writes_the_tool_list_and_the_advisors_on_the_first_question_alone() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
     let mut set = set_for(&thread.id, "s1", &["first?", "second?"]);
     set.tool_calls = vec![saved("read_file"), saved("ask_discussion_questions")];
     let advisors = Attachment::Advisors(AdvisorsList {
@@ -110,8 +110,8 @@ fn a_submission_writes_the_tool_list_and_the_advisors_on_the_first_question_alon
 fn a_set_without_a_tool_list_submits_with_none() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
     let set = set_for(&thread.id, "s2", &["first?"]);
     reserve_question_set_record(&root, &root, &thread.id, &set).unwrap();
     let outcome = commit_question_answers(
@@ -162,11 +162,11 @@ fn a_tool_list_source_answers_for_its_turn_alone() {
 fn an_agent_comment_appended_during_a_turn_carries_its_tool_list() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
     let by = agent("src-c");
     set_turn_tool_source(&thread.id, &by, "src-turn-3", source_of(&["read_file"]));
-    let target = ThreadRef::discussion(&draft_id);
+    let target = ThreadRef::discussion(&task_id);
     let folded = append_agent_comment_to(
         &root,
         target,

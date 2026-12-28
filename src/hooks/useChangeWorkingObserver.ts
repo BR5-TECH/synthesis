@@ -2,8 +2,8 @@
  * The working-activity observer of OpenSpec changes
  * (`specifications/ui/OCW-openspec-change-workspace.md` OCW-FR-MIEY).
  *
- * It is the editing-activity observer of a draft (`../draftEditingObserver`,
- * DFI-FR-XKRM, DFI-FR-UKFR, DFI-FR-JDWS) with a change in place of a draft:
+ * It is the editing-activity observer of a task (`../taskEditingObserver`,
+ * DFI-FR-XKRM, DFI-FR-UKFR, DFI-FR-JDWS) with a change in place of a task:
  * at most one open interval per change, opened by an interaction while the
  * application has focus and a related surface of the change is visible, and
  * settled on a loss of focus, on the last related surface going, or five
@@ -18,7 +18,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { recordChangeWorkingInterval } from "../api";
-import { DraftEditingObserver } from "../draftEditingObserver";
+import { TaskEditingObserver } from "../taskEditingObserver";
 import { logWarn } from "../logging";
 import {
   archivedAsOf,
@@ -100,8 +100,8 @@ function report(key: string, startedAt: string, endedAt: string): void {
 }
 
 /** Make the observer of changes. Exported so a test can drive its clock. */
-export function createChangeWorkingObserver(now?: () => number): DraftEditingObserver {
-  return new DraftEditingObserver({ report, now });
+export function createChangeWorkingObserver(now?: () => number): TaskEditingObserver {
+  return new TaskEditingObserver({ report, now });
 }
 
 export function useChangeWorkingObserver(visibleChanges: readonly ObservedChange[]): void {
@@ -114,7 +114,7 @@ export function useChangeWorkingObserver(visibleChanges: readonly ObservedChange
   );
 
   useEffect(() => {
-    observer.setVisibleDrafts(JSON.parse(visible) as string[]);
+    observer.setVisibleTasks(JSON.parse(visible) as string[]);
   }, [observer, visible]);
 
   useEffect(() => {

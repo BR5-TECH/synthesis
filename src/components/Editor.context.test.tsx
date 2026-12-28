@@ -1,10 +1,10 @@
 /**
  * The context indicator in the Editor tab's discussion column, driven through
- * the real Editor (`../../specifications/ui/DDS-draft-discussion.md`
+ * the real Editor (`../../specifications/ui/DDS-task-discussion.md`
  * DDS-FR-CTXI, DDS-FR-HJMF).
  *
  * The indicator's own logic is covered against the shared column in
- * `DraftDiscussion.context.test.tsx`. What is checked here is the wiring of the
+ * `TaskDiscussion.context.test.tsx`. What is checked here is the wiring of the
  * tab: that its column carries the indicator for the file, and that the
  * edit session's dirty flag reaches the column, so a save reads the estimate
  * again.

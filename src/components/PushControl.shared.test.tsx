@@ -25,7 +25,7 @@ import {
 } from "../test/changesFixtures";
 import { resetToasts } from "../state/toasts";
 
-// GIT-FR-QMYB: the top-chrome control, the Git panel, and the Changes panel are
+// GIT-FR-QMYB: the top-chrome control, the Git panel, and the Commits panel are
 // three ways to start one push. They are rendered here under one provider, as
 // the main window renders them.
 const bus = createEventBus();
@@ -120,7 +120,7 @@ async function selectChangesPush() {
 }
 
 describe("one push across the three surfaces (GIT-FR-QMYB)", () => {
-  it("GIT-FR-QMYB, GIT-FR-XXLE disables the Git panel's and the Changes panel's Push while the top-chrome push runs", async () => {
+  it("GIT-FR-QMYB, GIT-FR-XXLE disables the Git panel's and the Commits panel's Push while the top-chrome push runs", async () => {
     render(<Window />);
     await openBranches();
     await selectChangesPush();
@@ -139,7 +139,7 @@ describe("one push across the three surfaces (GIT-FR-QMYB)", () => {
     expect(pushInvocations).toBe(1);
   });
 
-  it("GIT-FR-QMYB disables the top-chrome Push and the Changes panel's Push while the Git panel's push runs", async () => {
+  it("GIT-FR-QMYB disables the top-chrome Push and the Commits panel's Push while the Git panel's push runs", async () => {
     render(<Window />);
     await openBranches();
     await selectChangesPush();
@@ -154,7 +154,7 @@ describe("one push across the three surfaces (GIT-FR-QMYB)", () => {
     await act(async () => settlePush());
   });
 
-  it("GIT-FR-QMYB, CHG-FR-44 disables the top-chrome Push and the Git panel's Push while the Changes panel's push runs", async () => {
+  it("GIT-FR-QMYB, CHG-FR-44 disables the top-chrome Push and the Git panel's Push while the Commits panel's push runs", async () => {
     render(<Window />);
     await openBranches();
     await selectChangesPush();
@@ -170,7 +170,7 @@ describe("one push across the three surfaces (GIT-FR-QMYB)", () => {
     await act(async () => settlePush());
   });
 
-  it("GIT-FR-QMYB, CHG-FR-44 makes Commit & Push unavailable in the Changes panel while a push runs", async () => {
+  it("GIT-FR-QMYB, CHG-FR-44 makes Commit & Push unavailable in the Commits panel while a push runs", async () => {
     render(<Window />);
     await screen.findByText(/files selected/);
     await chooseAction("Commit & Push");
@@ -188,7 +188,7 @@ describe("one push across the three surfaces (GIT-FR-QMYB)", () => {
     await waitFor(() => expect(primary()).toBeEnabled());
   });
 
-  it("GIT-FR-QMYB, CHG-FR-44 makes Commit & Push unavailable in the Changes panel while a pull runs, and says a pull runs", async () => {
+  it("GIT-FR-QMYB, CHG-FR-44 makes Commit & Push unavailable in the Commits panel while a pull runs, and says a pull runs", async () => {
     render(<Window />);
     await screen.findByText(/files selected/);
     await chooseAction("Commit & Push");

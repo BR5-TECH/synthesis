@@ -1,6 +1,6 @@
 //! `FOR-factory-orchestrator.md`: the deterministic code that decides when
 //! approved work may start. It keeps the Factory state, computes the status
-//! of each item with a pure function, and gives the eligible change requests
+//! of each item with a pure function, and gives the eligible tasks
 //! to the run queue of `GRD-graduation.md`. It is not an AI agent, and it
 //! never runs an agent itself.
 

@@ -1,12 +1,12 @@
 /**
- * A withdrawn change and an update of the open proposal, in the draft's own
- * (ProseMirror) document (`../../specifications/ui/DCR-draft-change-review.md`
+ * A withdrawn change and an update of the open proposal, in the task's own
+ * (ProseMirror) document (`../../specifications/ui/DCR-task-change-review.md`
  * DCR-FR-07, DCR-FR-11, DCR-FR-BQNL, DCR-FR-OZVU, DCR-FR-WRJP).
  *
  * Driven through the whole tab with the real overlay, so the decorations, the
  * gutter map, and the chip are the ones the author sees. The event is folded in
  * through `noteProposalChanged`, which is what the shell's subscriber to
- * `draft-change-proposals-changed` calls with the payload (DCR-FR-18).
+ * `task-change-proposals-changed` calls with the payload (DCR-FR-18).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
@@ -21,15 +21,15 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import {
   PROMPT,
-  draft,
+  task,
   freshHistory,
   makeStubs,
   renderWorkspace,
 } from "../test/newArtifactFixtures";
 import { otherCommand } from "../test/invokeMocks";
 import { hunkCandidateBuffers, hunkKey } from "../state/candidateBuffers";
-import { noteProposalChanged, resetDraftProposals } from "../state/draftProposals";
-import { resetDraftDiscussions, setFocusedHunk } from "../state/draftDiscussion";
+import { noteProposalChanged, resetTaskProposals } from "../state/taskProposals";
+import { resetTaskDiscussions, setFocusedHunk } from "../state/taskDiscussion";
 import { resetProposalHunks } from "../state/proposalHunks";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
@@ -102,17 +102,17 @@ let stored: { proposal: ReturnType<typeof proposal>; hunks: Hunk[] };
 function backend() {
   invokeMock.mockImplementation(async (cmd: string) => {
     switch (cmd) {
-      case "open_draft":
-        return draft();
-      case "list_draft_history":
+      case "open_task":
+        return task();
+      case "list_task_history":
         return freshHistory();
-      case "load_draft_file_contents":
+      case "load_task_file_contents":
         return { body: BODY, checksum: "c1" };
-      case "save_draft_file_contents":
+      case "save_task_file_contents":
         return { checksum: "c2" };
-      case "list_draft_change_proposals":
+      case "list_task_change_proposals":
         return [stored.proposal];
-      case "load_draft_change_proposal_hunks":
+      case "load_task_change_proposal_hunks":
         return {
           hunks: stored.hunks,
           resolutions: stored.hunks.map((_, i) => ({ kind: "resolved", start: i, end: i })),
@@ -130,8 +130,8 @@ beforeEach(() => {
   hunkCandidateBuffers.clear();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
-  resetDraftProposals();
-  resetDraftDiscussions();
+  resetTaskProposals();
+  resetTaskDiscussions();
   resetProposalHunks();
   resetLogBufferForTest();
   stub();
@@ -146,7 +146,7 @@ const decorated = (id: string) => document.querySelector(`[data-hunk="${id}"]`);
 const gutterMarks = () =>
   within(screen.getByTestId("hunk-gutter-map")).getAllByRole("button");
 
-describe("a withdrawn change in the draft's document (DCR-FR-OZVU)", () => {
+describe("a withdrawn change in the task's document (DCR-FR-OZVU)", () => {
   it("DCR-FR-07, DCR-FR-BQNL, DCR-FR-OZVU: it has no decoration, no gutter mark, and no chip", async () => {
     stored = {
       proposal: proposal([
@@ -218,7 +218,7 @@ describe("an update of the open proposal (DCR-FR-WRJP)", () => {
       hunkCandidateBuffers.adopt(key, H1.after, "hc-1");
       hunkCandidateBuffers.edit(key, "The author's own line.");
       expect(hunkCandidateBuffers.get(key)?.dirty).toBe(true);
-      noteProposalChanged({ draftId: "d1", proposal: stored.proposal, cause: "updated" });
+      noteProposalChanged({ taskId: "d1", proposal: stored.proposal, cause: "updated" });
     });
 
     // The unwritten edit is gone, and no write of it is still scheduled.
@@ -239,7 +239,7 @@ describe("an update of the open proposal (DCR-FR-WRJP)", () => {
     await waitFor(() => expect(document.body).toHaveTextContent("The revised line."));
     expect(document.body).not.toHaveTextContent("The author's own line.");
     expect(
-      invokeMock.mock.calls.filter((c) => c[0] === "edit_draft_change_hunk"),
+      invokeMock.mock.calls.filter((c) => c[0] === "edit_task_change_hunk"),
     ).toHaveLength(0);
   });
 });

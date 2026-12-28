@@ -137,24 +137,24 @@ impl Outcome {
 
     // -- the propose run (GRD-FR-SYHE) ------------------------------------------
 
-    /// GRD-FR-SYHE: the draft reports `graduated`, and the run its link
+    /// GRD-FR-SYHE: the task reports `graduated`, and the run its link
     /// names carries the change.
-    pub(crate) fn expect_draft_graduated_into(self, change: &str) -> Self {
+    pub(crate) fn expect_task_graduated_into(self, change: &str) -> Self {
         let queue = crate::graduation::queue::project_queue(&self.fx.app).expect("the queue");
-        let link = crate::graduation::queue::draft_graduation(&queue, &self.run.input.draft_id)
-            .unwrap_or_else(|| panic!("[{}] the draft has a graduation link", self.name));
-        assert!(link.graduated, "[{}] the draft reports graduated", self.name);
-        let read = crate::graduation::get_draft_graduation(
+        let link = crate::graduation::queue::task_graduation(&queue, &self.run.input.task_id)
+            .unwrap_or_else(|| panic!("[{}] the task has a graduation link", self.name));
+        assert!(link.graduated, "[{}] the task reports graduated", self.name);
+        let read = crate::graduation::get_task_graduation(
             self.fx.app.clone(),
-            self.run.input.draft_id.clone(),
+            self.run.input.task_id.clone(),
             Default::default(),
         )
         .expect("the link is readable")
-        .unwrap_or_else(|| panic!("[{}] the draft names a run", self.name));
+        .unwrap_or_else(|| panic!("[{}] the task names a run", self.name));
         assert_eq!(
             read.openspec.as_ref().map(|data| (data.phase.as_str(), data.change.as_str())),
             Some(("propose", change)),
-            "[{}] the run of the draft carries its change",
+            "[{}] the run of the task carries its change",
             self.name
         );
         self

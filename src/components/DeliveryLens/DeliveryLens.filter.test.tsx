@@ -58,7 +58,7 @@ const TRACKER = [
 ];
 const STATES = [
   leafState("f1", "in_progress"),
-  leafState("t1", "drafting", { blocked: true, blockedBy: ["x1"] }),
+  leafState("t1", "written", { blocked: true, blockedBy: ["x1"] }),
   leafState("t2", "done"),
   leafState("x1", "not_started"),
 ];

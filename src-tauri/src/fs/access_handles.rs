@@ -189,7 +189,7 @@ impl Drop for FileHandle<'_> {
 ///
 /// The `*_under` methods keep the two-level containment the modules already
 /// relied on: `resolve_under` confines the path to the sub-root the caller
-/// names (a draft's `files/`, the comments directory), and the instance then
+/// names (a task's `files/`, the comments directory), and the instance then
 /// confines it to the allowlist. Neither replaces the other — the first is
 /// about a feature's own boundary, the second about the process's.
 #[derive(Debug, Clone)]
@@ -220,7 +220,7 @@ impl RootFs {
         RootFs { root, access, synthesis: None }
     }
 
-    /// The same content root, naming the store root that holds its drafts, notes,
+    /// The same content root, naming the store root that holds its tasks, notes,
     /// agents and project configuration (SBS-FR-HQEU).
     pub fn with_synthesis(mut self, store_root: Option<PathBuf>) -> RootFs {
         self.synthesis = store_root;
@@ -229,7 +229,7 @@ impl RootFs {
 
     /// The synthesis root that goes with this root: the store root when this
     /// content root names one, else this root itself (SBS-FR-HQEU). For a module
-    /// that is handed a content root and must reach a draft or a note.
+    /// that is handed a content root and must reach a task or a note.
     pub fn synthesis_root(&self) -> RootFs {
         match &self.synthesis {
             Some(store) => self.rerooted(store.clone()),
@@ -338,7 +338,7 @@ impl RootFs {
     // -- structural mutations, confined to a caller-named sub-root ---------
 
     /// Remove `rel` under `base`. `base` is the feature's own boundary (a
-    /// draft's `files/`, the project root); `rel` may not escape it, and the
+    /// task's `files/`, the project root); `rel` may not escape it, and the
     /// result may not escape the allowlist.
     pub fn delete_under(
         &self,

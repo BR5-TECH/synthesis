@@ -6,16 +6,16 @@ use super::{Bm25Indexer, IndexId, COALESCE_WINDOW};
 
 /// Which parts of the index set a pass reconciles.
 ///
-/// A draft save has no bearing on the artifact indexes, a tree change none on
-/// the drafts index, and a note write none on either, so a trigger names the
+/// A task save has no bearing on the artifact indexes, a tree change none on
+/// the tasks index, and a note write none on either, so a trigger names the
 /// part it dirtied and a pass reads only that. Nothing dirties more than one: a
 /// graduation writes into the project through its own targeted operation and
-/// leaves the draft where it is, so the published files arrive on the watcher's
+/// leaves the task where it is, so the published files arrive on the watcher's
 /// report like any other project write (BMI-FR-20).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct PassScope {
     pub artifacts: bool,
-    pub drafts: bool,
+    pub tasks: bool,
     /// BMI-FR-29: the `notes` index, dirtied by the channel of NTC-FR-24 and by
     /// nothing else. Notes travel that channel rather than the project watcher,
     /// because `.synthesis/notes/` is outside what the scan surfaces
@@ -29,27 +29,27 @@ pub struct PassScope {
 
 impl PassScope {
     pub const ALL: PassScope =
-        PassScope { artifacts: true, drafts: true, notes: true, documents: true };
+        PassScope { artifacts: true, tasks: true, notes: true, documents: true };
     pub const ARTIFACTS: PassScope =
-        PassScope { artifacts: true, drafts: false, notes: false, documents: false };
-    pub const DRAFTS: PassScope =
-        PassScope { artifacts: false, drafts: true, notes: false, documents: false };
+        PassScope { artifacts: true, tasks: false, notes: false, documents: false };
+    pub const TASKS: PassScope =
+        PassScope { artifacts: false, tasks: true, notes: false, documents: false };
     pub const NOTES: PassScope =
-        PassScope { artifacts: false, drafts: false, notes: true, documents: false };
+        PassScope { artifacts: false, tasks: false, notes: true, documents: false };
     pub const DOCUMENTS: PassScope =
-        PassScope { artifacts: false, drafts: false, notes: false, documents: true };
+        PassScope { artifacts: false, tasks: false, notes: false, documents: true };
 
     pub(super) fn merge(self, other: PassScope) -> PassScope {
         PassScope {
             artifacts: self.artifacts || other.artifacts,
-            drafts: self.drafts || other.drafts,
+            tasks: self.tasks || other.tasks,
             notes: self.notes || other.notes,
             documents: self.documents || other.documents,
         }
     }
 
     pub(super) fn is_empty(self) -> bool {
-        !self.artifacts && !self.drafts && !self.notes && !self.documents
+        !self.artifacts && !self.tasks && !self.notes && !self.documents
     }
 
     pub(super) fn covers(self, index: IndexId) -> bool {
@@ -60,7 +60,7 @@ impl PassScope {
             // disk rather than on the sequence of events that reached it — and
             // it is why no trigger has to know it touched a skill.
             IndexId::Skills => true,
-            IndexId::Drafts => self.drafts,
+            IndexId::Tasks => self.tasks,
             IndexId::Notes => self.notes,
             IndexId::Documents => self.documents,
             _ => self.artifacts,
@@ -170,29 +170,29 @@ pub(super) fn finish_pass(indexer: &Bm25Indexer) -> bool {
     true
 }
 
-/// DRS-FR-28 / BMI-FR-19: a draft's file set or a draft file's contents
+/// DRS-FR-28 / BMI-FR-19: a task's file set or a task file's contents
 /// changed.
 ///
-/// Always the drafts half and only that half. A graduation is not an exception
+/// Always the tasks half and only that half. A graduation is not an exception
 /// (BMI-FR-20): it writes into the project through its own targeted operation
-/// and leaves the draft where it is, so the published files reach their artifact
+/// and leaves the task where it is, so the published files reach their artifact
 /// index through the watcher's report of those paths like any other project
 /// write, and this channel carries nothing about the project tree at all.
-pub fn note_draft_change<R: tauri::Runtime>(
+pub fn note_task_change<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    change: &crate::drafts::DraftChange,
+    change: &crate::tasks::TaskChange,
 ) {
-    let scope = scope_for_draft_change(change);
+    let scope = scope_for_task_change(change);
     if let Some(indexer) = app.try_project_store::<Bm25Indexer>() {
-        indexer.record_draft_change(change);
+        indexer.record_task_change(change);
     }
     request_pass(app, scope);
 }
 
-/// Which halves of the index set a draft change dirties: the drafts half, and
+/// Which halves of the index set a task change dirties: the tasks half, and
 /// never the artifact half (BMI-FR-20).
-pub fn scope_for_draft_change(_change: &crate::drafts::DraftChange) -> PassScope {
-    PassScope::DRAFTS
+pub fn scope_for_task_change(_change: &crate::tasks::TaskChange) -> PassScope {
+    PassScope::TASKS
 }
 
 /// NTC-FR-24 / BMI-FR-29: a note was created, had its `body` rewritten, or was
@@ -219,10 +219,10 @@ pub fn note_notes_change<R: tauri::Runtime>(
 }
 
 /// Which part of the index set a note change dirties: the notes part, and never
-/// the artifact or drafts parts (BMI-FR-29).
+/// the artifact or tasks parts (BMI-FR-29).
 ///
 /// Pure and separate from [`note_notes_change`] for the reason
-/// [`scope_for_draft_change`] is: `request_pass` returns before doing anything
+/// [`scope_for_task_change`] is: `request_pass` returns before doing anything
 /// when nothing is mounted, so the scope a channel chooses has no observable of
 /// its own and would otherwise be assertable only by inspecting the code that
 /// chooses it.

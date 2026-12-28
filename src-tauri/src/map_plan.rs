@@ -1,7 +1,7 @@
 //! The plan proposals of the Map discussions (`MPR-map-plan-proposals.md`).
 //!
 //! An agent in a Map discussion records a proposal of rows. The author decides
-//! each row on its own. Nothing reaches GitHub, and no draft is created, before
+//! each row on its own. Nothing reaches GitHub, and no task is created, before
 //! the author accepts the row that does it. A rejected row can be reopened, and
 //! where a row failed because the issue changed on GitHub, the module asks the
 //! agent to propose again. While a proposal is open, the agent can update it:
@@ -11,7 +11,6 @@ mod applying;
 pub mod catalog;
 mod commands;
 mod deciding;
-mod draft_rows;
 mod edits;
 mod errors;
 mod fingerprints;
@@ -25,6 +24,7 @@ mod recording;
 mod reprepare;
 mod rules;
 mod store;
+mod task_rows;
 mod updating;
 
 #[cfg(test)]

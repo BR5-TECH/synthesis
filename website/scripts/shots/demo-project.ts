@@ -1,5 +1,5 @@
 /** The rest of the project `acme`: its files, commits, notes, runs, and settings. */
-import { ago } from "./demo-change";
+import { ago } from "./demo-task";
 
 type Row = Record<string, any>;
 type Answer = (answer: any, args: Row) => unknown;
@@ -73,9 +73,9 @@ const UNCOMMITTED = [
 ];
 
 const LANDED: [title: string, kind: string, days: number][] = [
-  ["Refund API", "draft", 1],
-  ["Card fingerprint", "draft", 2],
-  ["Card vault", "draft", 4],
+  ["Refund API", "task", 1],
+  ["Card fingerprint", "task", 2],
+  ["Card vault", "task", 4],
   ["Update the test cards", "direct", 5],
 ];
 
@@ -294,8 +294,8 @@ export const PROJECT: Record<string, Answer> = {
     LANDED.map(([title, kind, days], i) => ({
       runId: `g-done-${i + 1}`,
       title,
-      draftId: "",
-      draftName: kind === "draft" ? title : "",
+      taskId: "",
+      taskName: kind === "task" ? title : "",
       kind,
       landing: { branch: branch ?? "main", commit: String(i + 1).repeat(40), at: ago(days * DAY) },
       runSummary: { title, description: `${title}.` },
@@ -356,8 +356,8 @@ export const PROJECT: Record<string, Answer> = {
       .map((row: Row) => ({ ...row, label: { "Host shell 1": "Tests", "Claude Code 1": "Claude Code" }[row.label as string] })),
   list_host_sources: (answer) => ({ ...answer, config: hosts(answer.config) }),
   list_ssh_config_hosts: (answer) => hosts(answer),
-  // The names of the changes that the tasks of the plan have.
-  open_draft: (answer, { id }) => {
+  // The names of the tasks that the items of the plan have.
+  open_task: (answer, { id }) => {
     const name = { "d-tok": "Tokenize card numbers", "d-card": "Card form", "d-payout": "Payout schedule" }[id as string];
     return { ...answer, sequence: null, superseded: null, ...(name ? { id, name, promptPath: `${name}.md` } : {}) };
   },

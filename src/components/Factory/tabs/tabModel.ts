@@ -1,5 +1,5 @@
 /**
- * The pure parts that the Factory tabs share (`CRA-change-request-approval.md`,
+ * The pure parts that the Factory tabs share (`CRA-task-approval.md`,
  * `BTD-batch-decision.md`, `FRT-factory-run-tab.md`): the short label of a task,
  * its citation, the words of an agent profile, and the edges and the overlaps
  * between tasks. The order is the order of `get_factory_state`: this file

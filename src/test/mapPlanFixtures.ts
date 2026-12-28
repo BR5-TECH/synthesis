@@ -128,7 +128,7 @@ export function modifyMilestoneRow(
   return { ...ROW_BASE, key, kind: "modify_milestone", fields, ...over } as MapPlanRow;
 }
 
-export function draftRow(
+export function taskRow(
   key: string,
   name: string,
   body: string,

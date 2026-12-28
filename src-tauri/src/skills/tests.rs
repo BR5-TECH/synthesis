@@ -474,10 +474,15 @@ fn a_missing_name_falls_back_to_the_folder_rather_than_excluding() {
 fn a_declared_name_wins_over_the_folder() {
     let dir = TempDir::new().unwrap();
     let root = &crate::fs::RootFs::for_root(dir.path());
-    write_skill(root, ".claude/skills", "cr", "name: Code review\ndescription: reviews code");
+    write_skill(
+        root,
+        ".claude/skills",
+        "task_text",
+        "name: Code review\ndescription: reviews code",
+    );
     let (skills, _) = enumerate(root);
     assert_eq!(skills[0].name, "Code review");
-    assert_eq!(skills[0].folder_name, "cr");
+    assert_eq!(skills[0].folder_name, "task_text");
 }
 
 #[test]

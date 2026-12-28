@@ -5,7 +5,7 @@ use crate::delivery::settings::{DeliverySettings, DeliverySourceChoice};
 
 /// MPR-FR-VMXC, MPR-FR-MNTY: an issue row of a GitHub proposal is refused with
 /// `source_changed` where the delivery source is a Flow file now. The row
-/// stays `waiting`, and no request is made. A draft row is not refused.
+/// stays `waiting`, and no request is made. A task row is not refused.
 #[test]
 fn another_source_refuses_an_issue_row() {
     let plan = setup();
@@ -19,7 +19,7 @@ fn another_source_refuses_an_issue_row() {
         vec![
             create_row("a", new_issue("One")),
             modify_row("b", 2, vec![change("title", json!("T"))]),
-            draft_row("c", "Three", "z"),
+            task_row("c", "Three", "z"),
         ],
     );
     for key in ["a", "b"] {
@@ -64,7 +64,7 @@ fn an_invalid_configuration_refuses_an_issue_row() {
 #[test]
 fn no_project_is_refused() {
     let plan = setup();
-    let proposal = record(&plan, vec![draft_row("a", "One", "x")]);
+    let proposal = record(&plan, vec![task_row("a", "One", "x")]);
     plan.h.close();
     let app = plan.app();
     assert_eq!(list_proposals(&app, &plan.discussion).unwrap_err().code, "no_project_open");
@@ -79,7 +79,7 @@ fn no_project_is_refused() {
     let recorded = record_map_plan_proposal(
         &app,
         &plan.discussion,
-        vec![draft_row("b", "Two", "y")],
+        vec![task_row("b", "Two", "y")],
         comment(),
     );
     assert_eq!(recorded.unwrap_err().code, "no_project_open");
@@ -97,7 +97,7 @@ fn log_text() -> String {
 
 /// MPR-FR-KZRN: each recording, decision, and refusal logs its operation, its
 /// outcome, the row kind, and the typed error, and no record carries a title, a
-/// body, a label name, or a draft name.
+/// body, a label name, or a task name.
 #[test]
 fn logs_name_the_operation_and_no_content() {
     let plan = setup();
@@ -106,7 +106,7 @@ fn logs_name_the_operation_and_no_content() {
     fields.labels = vec!["LABEL-SECRET-3".into()];
     let proposal = record(
         &plan,
-        vec![create_row("a", fields), draft_row("b", "DRAFT-SECRET-4", "BODY-SECRET-5")],
+        vec![create_row("a", fields), task_row("b", "TASK-SECRET-4", "BODY-SECRET-5")],
     );
     accept(&plan, &proposal, "a").unwrap();
     accept(&plan, &proposal, "b").unwrap();

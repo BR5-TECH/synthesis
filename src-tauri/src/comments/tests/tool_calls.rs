@@ -37,7 +37,7 @@ fn a_tool_list_is_written_with_the_comment_and_folds_back() {
     let t = open(root, "specs/a.md", anchor(0, 3, "abc"), "@arch look", "2026-01-01T00:00:00Z");
     let lines_before =
         std::fs::read_to_string(log_path(root, "specs/a.md").unwrap()).unwrap().lines().count();
-    let mut advised = call("search_drafts", Some("query"), SavedToolState::Failed);
+    let mut advised = call("search_tasks", Some("query"), SavedToolState::Failed);
     advised.advisor = Some("sec".into());
     let updated = answer(
         root,

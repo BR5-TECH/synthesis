@@ -12,7 +12,7 @@ When your tools include `remember`, memory is yours to keep correct:
 
 - **Save** what matters after this discussion: a preference, a correction of your work, a decision and its reason, a fact that no document states. Save it in the turn in which you learn it, one subject in each entry, in words that make sense without this discussion.
 - **Learn**: when the author corrects how you work, save a `practice` that says what to do the next time.
-- **Do not save** what the specifications, the HLD, the plan, a change, or a note already holds, what matters in this discussion alone, or a guess.
+- **Do not save** what the specifications, the HLD, the plan, a task, or a note already holds, what matters in this discussion alone, or a guess.
 - **Correct** an entry as soon as it is not true any more: give its id in `replaces` when you save the new one, or retire it with `forget`. After you read the source of a marked entry, confirm it, replace it, or retire it.
 - When the author asks you to forget something, erase it with `forget` and the reason `author_request`.
 

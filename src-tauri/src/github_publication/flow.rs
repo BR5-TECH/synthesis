@@ -8,10 +8,10 @@ use super::client::{GithubIssues, IssueEdit, IssueFields, IssueRef};
 use super::records::*;
 use super::remotes::{self, ConfiguredRemote};
 use super::store;
-use crate::drafts::DraftStatus;
 use crate::fs;
 use crate::notes::now_rfc3339;
 use crate::project_settings::{clean_type_names, PublicationRemoteSelection};
+use crate::tasks::TaskStatus;
 
 /// GHP-FR-FQIZ: the fixed marker format. One line, an HTML comment, so it is
 /// invisible in the rendered issue and searchable by exact match in its body.
@@ -28,9 +28,9 @@ static MARKER_COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU
 /// GHP-FR-FQIZ: an opaque marker, generated once per attempt.
 ///
 /// Time, a process-local counter, and one draw of the hasher's random seed —
-/// the same three ingredients a draft id is built from, for the same reason:
+/// the same three ingredients a task id is built from, for the same reason:
 /// two attempts started in the same millisecond must not collide, and the value
-/// must not be guessable from the draft it belongs to.
+/// must not be guessable from the task it belongs to.
 pub fn new_marker() -> String {
     use std::hash::{BuildHasher, Hasher};
     let millis = std::time::SystemTime::now()
@@ -50,34 +50,30 @@ pub struct IssueContent {
     pub body: String,
 }
 
-/// GHP-FR-XOBH: the draft's **current** name and the whole of its **latest**
+/// GHP-FR-XOBH: the task's **current** name and the whole of its **latest**
 /// prompt, followed by the marker line and nothing else.
 ///
 /// Read fresh on every attempt, including a retry, so a retry publishes what
-/// the draft says now rather than what it said when the attempt started
+/// the task says now rather than what it said when the attempt started
 /// (GHP-FR-OWLB).
 pub fn issue_content(
     root: &fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
     marker: &str,
 ) -> Result<IssueContent, String> {
-    let prompt =
-        crate::drafts::read_draft_prompt(root, draft_id).map_err(|_| ERR_DRAFT_NOT_FOUND)?;
+    let prompt = crate::tasks::read_task_prompt(root, task_id).map_err(|_| ERR_TASK_NOT_FOUND)?;
     let body = prompt.content.trim_end();
-    Ok(IssueContent {
-        title: prompt.draft.name,
-        body: format!("{body}\n\n{}", marker_line(marker)),
-    })
+    Ok(IssueContent { title: prompt.task.name, body: format!("{body}\n\n{}", marker_line(marker)) })
 }
 
 /// GHP-FR-AKUM: the image references a v1 publication cannot carry.
 ///
 /// A reference is a **local asset reference** unless it is already an absolute
-/// `http` or `https` URL: a draft-owned asset, a relative path, a `file:` URL,
+/// `http` or `https` URL: a task-owned asset, a relative path, a `file:` URL,
 /// and a data URI alike would each render as broken material to whoever picks
 /// the issue up, because v1 uploads nothing (GHP-FR-DTVW).
-pub fn local_asset_references(root: &fs::RootFs, draft_id: &str) -> Vec<String> {
-    crate::draft_assets::read_prompt_images(root, draft_id)
+pub fn local_asset_references(root: &fs::RootFs, task_id: &str) -> Vec<String> {
+    crate::task_assets::read_prompt_images(root, task_id)
         .into_iter()
         .map(|image| image.reference)
         .filter(|reference| !is_remote_reference(reference))
@@ -96,31 +92,31 @@ fn is_remote_reference(reference: &str) -> bool {
 /// GitHub remote; this decides everything that can be decided from disk.
 pub fn local_eligibility(
     root: &fs::RootFs,
-    draft_id: &str,
-    status: DraftStatus,
+    task_id: &str,
+    status: TaskStatus,
     attempt: Option<&PublicationAttempt>,
 ) -> PublicationEligibility {
-    // GHP-FR-BKLT: a GitHub-shadow draft is never publishable, whatever its
+    // GHP-FR-BKLT: a GitHub-shadow task is never publishable, whatever its
     // status.
-    if crate::drafts::is_github_shadow(root, draft_id) {
+    if crate::tasks::is_github_shadow(root, task_id) {
         return PublicationEligibility::refused(
-            ERR_DRAFT_GITHUB_SHADOW,
-            "This change was made from a GitHub task, so it cannot be published as a new issue.",
+            ERR_TASK_GITHUB_SHADOW,
+            "This task was made from a GitHub issue, so it cannot be published as a new issue.",
         );
     }
-    if status == DraftStatus::Archived {
+    if status == TaskStatus::Archived {
         return PublicationEligibility::refused(
-            ERR_DRAFT_ARCHIVED,
-            "Restore this change before you publish it.",
+            ERR_TASK_ARCHIVED,
+            "Restore this task before you publish it.",
         );
     }
     if attempt.is_some() {
         return PublicationEligibility::refused(
             ERR_ATTEMPT_IN_PROGRESS,
-            "A publication attempt for this change is already in progress.",
+            "A publication attempt for this task is already in progress.",
         );
     }
-    let local_assets = local_asset_references(root, draft_id);
+    let local_assets = local_asset_references(root, task_id);
     if !local_assets.is_empty() {
         return PublicationEligibility {
             publishable: false,
@@ -142,11 +138,11 @@ pub fn local_eligibility(
 pub fn open_attempt(
     root: &fs::RootFs,
     machine: &fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
     remote: &PublicationRemote,
     marker: String,
 ) -> Result<PublicationAttempt, String> {
-    open_attempt_with(root, machine, draft_id, remote, marker, None)
+    open_attempt_with(root, machine, task_id, remote, marker, None)
 }
 
 /// GHP-FR-RUYT / GHP-FR-ATCH: write the attempt record and the resolved
@@ -154,7 +150,7 @@ pub fn open_attempt(
 pub fn open_attempt_with(
     root: &fs::RootFs,
     machine: &fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
     remote: &PublicationRemote,
     marker: String,
     choice: Option<PublicationChoice>,
@@ -175,8 +171,8 @@ pub fn open_attempt_with(
         updated_at: now,
         choice,
     };
-    store::update_store(root, machine, draft_id, |current| {
-        // GHP-FR-KZAP: one non-terminal attempt per draft, enforced against
+    store::update_store(root, machine, task_id, |current| {
+        // GHP-FR-KZAP: one non-terminal attempt per task, enforced against
         // what is on disk rather than against what the caller believed.
         if current.attempt.is_some() {
             return Err(ERR_ATTEMPT_IN_PROGRESS.to_string());
@@ -190,10 +186,10 @@ pub fn open_attempt_with(
 pub fn set_attempt_state(
     root: &fs::RootFs,
     machine: &fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
     state: AttemptState,
 ) -> Result<(), String> {
-    store::update_store(root, machine, draft_id, |current| {
+    store::update_store(root, machine, task_id, |current| {
         let Some(attempt) = current.attempt.as_mut() else {
             return Err(ERR_NO_ATTEMPT.to_string());
         };
@@ -209,7 +205,7 @@ pub fn set_attempt_state(
 pub fn restart_attempt(
     root: &fs::RootFs,
     machine: &fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
     remote: &PublicationRemote,
     marker: String,
     choice: Option<PublicationChoice>,
@@ -230,7 +226,7 @@ pub fn restart_attempt(
         updated_at: now,
         choice,
     };
-    store::update_store(root, machine, draft_id, |current| {
+    store::update_store(root, machine, task_id, |current| {
         if current.attempt.is_none() {
             return Err(ERR_NO_ATTEMPT.to_string());
         }
@@ -240,12 +236,8 @@ pub fn restart_attempt(
 }
 
 /// DRS-FR-JOEV: clear the standing attempt, appending nothing.
-pub fn clear_attempt(
-    root: &fs::RootFs,
-    machine: &fs::RootFs,
-    draft_id: &str,
-) -> Result<(), String> {
-    store::update_store(root, machine, draft_id, |current| {
+pub fn clear_attempt(root: &fs::RootFs, machine: &fs::RootFs, task_id: &str) -> Result<(), String> {
+    store::update_store(root, machine, task_id, |current| {
         if current.attempt.take().is_none() {
             return Err(ERR_NO_ATTEMPT.to_string());
         }
@@ -337,7 +329,7 @@ fn create_with_choice(
     Ok(created)
 }
 
-/// GHP-FR-CMPR: what differs between a found issue and the draft's latest
+/// GHP-FR-CMPR: what differs between a found issue and the task's latest
 /// title and body and the saved choice. A Type or a milestone the choice does
 /// not name is not compared; the parent always is, a root issue expecting none.
 pub fn mismatches(
@@ -403,12 +395,12 @@ fn milestone_matches(issue: &IssueRef, choice: &PublicationChoice) -> bool {
 pub fn publish_with_attempt(
     root: &fs::RootFs,
     machine: &fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
     attempt: &PublicationAttempt,
     secret: &str,
     client: &dyn GithubIssues,
 ) -> Result<PublicationOutcome, String> {
-    let content = issue_content(root, draft_id, &attempt.marker)?;
+    let content = issue_content(root, task_id, &attempt.marker)?;
     let owner = &attempt.repository_owner;
     let repo = &attempt.repository_name;
     let choice = attempt.effective_choice();
@@ -423,7 +415,7 @@ pub fn publish_with_attempt(
             if !differs.is_empty() {
                 // GHP-FR-HRUN: it exists and differs, which is the author's
                 // decision.
-                set_attempt_state(root, machine, draft_id, AttemptState::AwaitingChoice)?;
+                set_attempt_state(root, machine, task_id, AttemptState::AwaitingChoice)?;
                 return Ok(PublicationOutcome::RecoveryRequired {
                     issue_number: issue.number,
                     issue_url: issue.url,
@@ -437,7 +429,7 @@ pub fn publish_with_attempt(
         }
     };
 
-    let record = store::complete_attempt(root, machine, draft_id, record_of(attempt, &issue))?;
+    let record = store::complete_attempt(root, machine, task_id, record_of(attempt, &issue))?;
     Ok(PublicationOutcome::Published { record: Box::new(record) })
 }
 
@@ -447,12 +439,12 @@ pub fn publish_with_attempt(
 pub fn update_existing(
     root: &fs::RootFs,
     machine: &fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
     attempt: &PublicationAttempt,
     secret: &str,
     client: &dyn GithubIssues,
 ) -> Result<PublicationOutcome, String> {
-    let content = issue_content(root, draft_id, &attempt.marker)?;
+    let content = issue_content(root, task_id, &attempt.marker)?;
     let owner = &attempt.repository_owner;
     let repo = &attempt.repository_name;
     let choice = attempt.effective_choice();
@@ -461,8 +453,7 @@ pub fn update_existing(
         // same act the attempt was going to perform anyway, and it keeps the
         // marker, so nothing is duplicated.
         let created = create_with_choice(client, secret, owner, repo, &content, &choice)?;
-        let record =
-            store::complete_attempt(root, machine, draft_id, record_of(attempt, &created))?;
+        let record = store::complete_attempt(root, machine, task_id, record_of(attempt, &created))?;
         return Ok(PublicationOutcome::Published { record: Box::new(record) });
     };
 
@@ -494,7 +485,7 @@ pub fn update_existing(
     if let (true, Some(old)) = (unlink, existing.parent.as_ref()) {
         client.unlink_sub_issue(secret, &old.owner, &old.repo, old.number, existing.id)?;
     }
-    let record = store::complete_attempt(root, machine, draft_id, record_of(attempt, &updated))?;
+    let record = store::complete_attempt(root, machine, task_id, record_of(attempt, &updated))?;
     Ok(PublicationOutcome::Published { record: Box::new(record) })
 }
 
@@ -837,17 +828,17 @@ pub fn resolution_hosted(
     remotes::resolve(classified, persisted)
 }
 
-/// GHP-FR-BKLT: refuse a GitHub-shadow draft before anything is written or
+/// GHP-FR-BKLT: refuse a GitHub-shadow task before anything is written or
 /// requested.
-pub fn require_not_shadow(root: &fs::RootFs, draft_id: &str) -> Result<(), String> {
-    match crate::drafts::is_github_shadow(root, draft_id) {
-        true => Err(ERR_DRAFT_GITHUB_SHADOW.to_string()),
+pub fn require_not_shadow(root: &fs::RootFs, task_id: &str) -> Result<(), String> {
+    match crate::tasks::is_github_shadow(root, task_id) {
+        true => Err(ERR_TASK_GITHUB_SHADOW.to_string()),
         false => Ok(()),
     }
 }
 
 /// GHP-FR-YDAN: the repository the publication remote resolves to, without a
-/// draft, or the GHP-FR-ZRFP refusal.
+/// task, or the GHP-FR-ZRFP refusal.
 ///
 /// The remote is the one the resolution selects: a persisted choice that still
 /// applies (GHP-FR-HVQG), else the single eligible remote (GHP-FR-XAUP). Where
@@ -895,23 +886,23 @@ pub fn resolve_repository_hosted(
     }
 }
 
-/// GHP-FR-MJTB: whether `url` is one this draft holds — in a record of its
+/// GHP-FR-MJTB: whether `url` is one this task holds — in a record of its
 /// publication history, or in its GitHub-shadow issue link (DRS-FR-XDWS) — and
 /// an HTTPS issue address on the repository host of that record or link.
 pub fn is_recorded_issue_url(
     root: &fs::RootFs,
     machine: &fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
     url: &str,
 ) -> Result<bool, String> {
-    let publication = store::read_store(root, machine, draft_id)?;
+    let publication = store::read_store(root, machine, task_id)?;
     let from_record = publication
         .publication
         .iter()
         .find(|record| record.issue_url == url)
         .map(|record| record.repository_host.clone());
     let host = from_record.or_else(|| {
-        crate::drafts::github_issue_link(root, draft_id)
+        crate::tasks::github_issue_link(root, task_id)
             .filter(|link| link.issue_url == url)
             .map(|link| link.repository_host)
     });

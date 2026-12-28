@@ -86,16 +86,16 @@ pub const FILE_NOT_TEXT: &str = "That file is not text and cannot be returned. I
 /// SPS-FR-13: what a model that sent no query is told.
 pub const EMPTY_SPEC_QUERY: &str = "The query must describe the topic you need this project's specifications about. Call again with a short plain-language description of it.";
 
-/// DST-FR-15: what a model that sent no draft query is told.
+/// DST-FR-15: what a model that sent no task query is told.
 ///
 /// Told apart from [`EMPTY_SPEC_QUERY`] because the correction names what to
 /// describe, and "planned work" is what separates this tool from the one that
 /// ranks decisions already taken.
-pub const EMPTY_DRAFT_QUERY: &str = "The query must describe the planned work or topic to find. Call again with a short plain-language description.";
+pub const EMPTY_TASK_QUERY: &str = "The query must describe the planned work or topic to find. Call again with a short plain-language description.";
 
 /// NST-FR-14: what a model that sent no note query is told.
 ///
-/// Told apart from [`EMPTY_SPEC_QUERY`] and [`EMPTY_DRAFT_QUERY`] because the
+/// Told apart from [`EMPTY_SPEC_QUERY`] and [`EMPTY_TASK_QUERY`] because the
 /// correction names what to describe, and what separates this tool from the
 /// other two is that it ranks what the author wrote down for themselves rather
 /// than what the project has decided or planned.
@@ -134,48 +134,48 @@ pub const DOCUMENT_UNAVAILABLE: &str =
 pub const DOCUMENT_NO_TEXT: &str =
     "That document has no text that can be extracted. It may be a scanned PDF made of images.";
 
-/// RDT-FR-11: the model sent no draft to read.
-pub const DRAFT_ID_BLANK: &str =
-    "The change ID must name a change to read. Call again with the ID returned by `search_changes`.";
+/// RDT-FR-11: the model sent no task to read.
+pub const TASK_ID_BLANK: &str =
+    "The task ID must name a task to read. Call again with the ID returned by `search_tasks`.";
 
-/// RDT-FR-12: the id names no draft in the active worktree.
+/// RDT-FR-12: the id names no task in the active worktree.
 ///
 /// Retryable, and says how to recover in the same breath: a misremembered id is
 /// corrected on the next call, and a model that cannot remember one at all has
-/// `search_drafts` to find it again.
-pub const DRAFT_NOT_FOUND: &str =
-    "No change exists with that ID in the open project. Check the ID or search for the change again.";
+/// `search_tasks` to find it again.
+pub const TASK_NOT_FOUND: &str =
+    "No task exists with that ID in the open project. Check the ID or search for the task again.";
 
-/// RDT-FR-13: the draft's `files/` is not the single prompt DRS-FR-11 requires.
+/// RDT-FR-13: the task's `files/` is not the single prompt DRS-FR-11 requires.
 ///
 /// Says the condition has to be resolved elsewhere, for the reason
 /// [`NO_PROJECT_OPEN`] says retrying will not help: the flag alone is a hint a
-/// model may ignore, and an agent re-calling this draft forever spends its turn
-/// on the one draft in the project that cannot answer. It stays retryable all
-/// the same, because naming a *different* draft is an argument the model can
+/// model may ignore, and an agent re-calling this task forever spends its turn
+/// on the one task in the project that cannot answer. It stays retryable all
+/// the same, because naming a *different* task is an argument the model can
 /// compose and the next call then succeeds (TLC-FR-11).
-pub const DRAFT_INCONSISTENT: &str = "That change does not contain its required single live prompt, so it cannot be read. It must be resolved outside this tool before a later call can succeed.";
+pub const TASK_INCONSISTENT: &str = "That task does not contain its required single live prompt, so it cannot be read. It must be resolved outside this tool before a later call can succeed.";
 
-/// RDT-FR-18: the draft is there and holds its one prompt, and that prompt could
+/// RDT-FR-18: the task is there and holds its one prompt, and that prompt could
 /// not be read.
 ///
-/// Shaped after [`SKILL_UNREADABLE`] rather than after [`DRAFT_NOT_FOUND`],
+/// Shaped after [`SKILL_UNREADABLE`] rather than after [`TASK_NOT_FOUND`],
 /// because what the model has to know is that its *id was right* and the
-/// material is what failed. Saying "no draft exists with that ID" here would be
-/// a plain falsehood about a draft the project holds, and would send the agent
-/// back to `search_drafts` for an id it already had.
-pub const DRAFT_PROMPT_UNREADABLE: &str = "That change's prompt could not be read. It may not be text, or it may have changed since it was found.";
+/// material is what failed. Saying "no task exists with that ID" here would be
+/// a plain falsehood about a task the project holds, and would send the agent
+/// back to `search_tasks` for an id it already had.
+pub const TASK_PROMPT_UNREADABLE: &str = "That task's prompt could not be read. It may not be text, or it may have changed since it was found.";
 
 /// MDT-FR-OTUZ: a call carrying both targets, or neither.
 pub const MEASURE_NOT_ONE_TARGET: &str =
-    "Pass exactly one of `path`, for a project file, or `change_id`, for a change.";
+    "Pass exactly one of `path`, for a project file, or `task_id`, for a task.";
 
 /// MDT-FR-TWVZ: a path naming no file of the project.
 pub const MEASURE_FILE_NOT_FOUND: &str =
     "The project holds no file at that path. Check the path, or search for the file again.";
 
-/// MDT-FR-TVWI: the draft does not hold its single live prompt.
-pub const MEASURE_DRAFT_INCONSISTENT: &str = "That change does not contain its required single live prompt, so it cannot be measured. It must be resolved outside this tool before a later call can succeed.";
+/// MDT-FR-TVWI: the task does not hold its single live prompt.
+pub const MEASURE_TASK_INCONSISTENT: &str = "That task does not contain its required single live prompt, so it cannot be measured. It must be resolved outside this tool before a later call can succeed.";
 
 /// MDT-FR-VHHI: the document resolved and could not be read.
 pub const MEASURE_UNREADABLE: &str = "That document could not be read. It may not be text, or it may have changed since it was found.";
@@ -254,18 +254,18 @@ pub const SET_OPTION_DESCRIPTION_TOO_LONG: &str = "An option description is long
 /// PDC-FR-06: the conversation is about a file already in the project, or about
 /// nothing this tool can propose against.
 ///
-/// Unreachable in practice — CVL-FR-08 attaches the tool to draft origins alone —
+/// Unreachable in practice — CVL-FR-08 attaches the tool to task origins alone —
 /// and specified anyway, because a tool's refusals are its own contract rather
 /// than its caller's, and a set of tools selected elsewhere is not a guarantee
 /// this tool may rest on.
-pub const NOT_A_DRAFT_CONVERSATION: &str = "This conversation is not about a change, so there is nothing here to propose an edit to. Say what you would edit instead; asking again will not succeed.";
+pub const NOT_A_TASK_CONVERSATION: &str = "This conversation is not about a task, so there is nothing here to propose an edit to. Say what you would edit instead; asking again will not succeed.";
 
-/// PDC-FR-05: `path` names no file the draft holds.
+/// PDC-FR-05: `path` names no file the task holds.
 ///
 /// Names no path of its own: TLC-FR-09 keeps a message free of anything the
-/// model sent, and the advice works without it — every file of the draft was in
-/// the material this agent was given, each under its draft-relative path.
-pub const PROPOSAL_PATH_MISSING: &str = "This change holds no file at that path. Use one of the change-relative paths from the material you were given.";
+/// model sent, and the advice works without it — every file of the task was in
+/// the material this agent was given, each under its task-relative path.
+pub const PROPOSAL_PATH_MISSING: &str = "This task holds no file at that path. Use one of the task-relative paths from the material you were given.";
 
 /// PDC-FR-07: an empty proposal would empty the file.
 pub const PROPOSAL_CONTENT_BLANK: &str =
@@ -288,7 +288,7 @@ pub const RATIONALE_NO_SPOKEN_PART: &str = "The rationale has no spoken part. Pu
 pub const PROPOSAL_NO_CHANGE: &str =
     "The text you passed is what the file already holds, so there is nothing to decide.";
 
-/// PDC-FR-08: the draft's one undecided slot is taken (DCP-FR-04).
+/// PDC-FR-08: the task's one undecided slot is taken (DCP-FR-04).
 ///
 /// Retryable, unlike the other two `PermissionDenied` refusals here: the author's
 /// decision is exactly what would make a further call succeed.
@@ -299,7 +299,7 @@ pub const PROPOSAL_NO_CHANGE: &str =
 /// a proposal nothing recorded, while the one they have not decided is the very
 /// thing holding the slot — so the sentence the model most needs is the one
 /// naming the decision that is outstanding.
-pub const PROPOSAL_PENDING: &str = "A proposed edit to this change is still waiting on the author's decision, so this one was not recorded. Wait for their decision before proposing another. Say so plainly in your reply — tell the author their decision on your earlier proposed edit is what you are waiting on — and do not describe this edit as proposed, because it was not.";
+pub const PROPOSAL_PENDING: &str = "A proposed edit to this task is still waiting on the author's decision, so this one was not recorded. Wait for their decision before proposing another. Say so plainly in your reply — tell the author their decision on your earlier proposed edit is what you are waiting on — and do not describe this edit as proposed, because it was not.";
 
 /// PDC-FR-09: the conversation takes no further comments, so a proposal nobody
 /// can be told about is one nobody will decide.
@@ -312,11 +312,11 @@ pub const PROPOSAL_CONVERSATION_RESOLVED: &str = "This conversation is resolved 
 /// PDC-FR-11: the candidate or its comment could not be written.
 pub const PROPOSAL_NOT_RECORDED: &str = "The proposed change could not be recorded.";
 
-/// PDC-FR-11, PVC-FR-VBPY: the same failure as `propose_change_edits` says it,
+/// PDC-FR-11, PVC-FR-VBPY: the same failure as `propose_task_edits` says it,
 /// with "edit" for the proposed hunk.
 pub const EDIT_PROPOSAL_NOT_RECORDED: &str = "The proposed edit could not be recorded.";
 
-/// PPC-FR-07: the conversation is about a draft, a note, or nothing this tool
+/// PPC-FR-07: the conversation is about a task, a note, or nothing this tool
 /// can propose against.
 ///
 /// Unreachable in practice — CVL-FR-08 attaches the tool to artifact origins
@@ -324,9 +324,9 @@ pub const EDIT_PROPOSAL_NOT_RECORDED: &str = "The proposed edit could not be rec
 /// rather than its caller's.
 pub const NOT_AN_ARTIFACT_CONVERSATION: &str = "This conversation is not about a file of the project, so there is nothing here to propose a change to. Say what you would change instead; asking again will not succeed.";
 
-/// PDM-FR-TPYC: the turn's conversation is about neither a draft nor a file of the
+/// PDM-FR-TPYC: the turn's conversation is about neither a task nor a file of the
 /// project.
-pub const NOT_A_DOCUMENT_CONVERSATION: &str = "This conversation is not about a change or a file of the project, so there is nothing here to propose an edit to. Say what you would edit instead; asking again will not succeed.";
+pub const NOT_A_DOCUMENT_CONVERSATION: &str = "This conversation is not about a task or a file of the project, so there is nothing here to propose an edit to. Say what you would edit instead; asking again will not succeed.";
 
 /// PPC-FR-05 / PPC-FR-06: `path` names no file the project holds.
 ///
@@ -481,11 +481,11 @@ pub enum ToolRefusal {
     ConversationResolved,
     /// AUC-FR-11: the append failed for a reason other than a resolution.
     QuestionNotPosted,
-    /// PDC-FR-06: the turn's conversation is not about a draft.
-    NotADraftConversation,
-    /// PDC-FR-05: the draft holds no file at the path the model named.
+    /// PDC-FR-06: the turn's conversation is not about a task.
+    NotATaskConversation,
+    /// PDC-FR-05: the task holds no file at the path the model named.
     ProposalPathMissing,
-    /// PDC-FR-08: the draft already carries an undecided proposal (DCP-FR-04).
+    /// PDC-FR-08: the task already carries an undecided proposal (DCP-FR-04).
     ProposalPending,
     /// PDC-FR-09: the conversation takes no further comments (CMS-FR-17).
     ProposalConversationResolved,
@@ -493,7 +493,7 @@ pub enum ToolRefusal {
     ProposalNotRecorded,
     /// PPC-FR-07: the turn's conversation is not about a file of the project.
     NotAnArtifactConversation,
-    /// PDM-FR-TPYC: the turn's conversation is about neither a draft nor a file
+    /// PDM-FR-TPYC: the turn's conversation is about neither a task nor a file
     /// of the project.
     NotADocumentConversation,
     /// PPC-FR-05 / PPC-FR-06: the project holds no file at the path the model
@@ -511,18 +511,18 @@ pub enum ToolRefusal {
     /// PPC-FR-09: the artifact already carries an undecided proposal
     /// (PCP-FR-04).
     PromptProposalPending,
-    /// RDT-FR-12: the model named a draft the active worktree does not hold.
-    DraftNotFound,
-    /// RDT-FR-13: the draft's `files/` is not the single live prompt DRS-FR-11
+    /// RDT-FR-12: the model named a task the active worktree does not hold.
+    TaskNotFound,
+    /// RDT-FR-13: the task's `files/` is not the single live prompt DRS-FR-11
     /// requires, so there is nothing to read (DRS-FR-15).
-    DraftInconsistent,
-    /// RDT-FR-18: the draft holds its one prompt and that prompt could not be
+    TaskInconsistent,
+    /// RDT-FR-18: the task holds its one prompt and that prompt could not be
     /// read — it does not decode as UTF-8, or the read failed.
-    DraftPromptUnreadable,
+    TaskPromptUnreadable,
     /// MDT-FR-TWVZ: the path names no file of the project.
     MeasureFileNotFound,
-    /// MDT-FR-TVWI: the draft does not hold its single live prompt.
-    MeasureDraftInconsistent,
+    /// MDT-FR-TVWI: the task does not hold its single live prompt.
+    MeasureTaskInconsistent,
     /// MDT-FR-VHHI: the document resolved and could not be read.
     MeasureUnreadable,
     /// RGF-FR-06: the path resolved outside the run's execution directory.
@@ -557,7 +557,7 @@ pub enum ToolRefusal {
     QuestionSetConversationResolved,
     /// ADQ-FR-HBLN: the reservation failed for any other reason.
     QuestionSetNotRecorded,
-    /// PND-FR-GPNN / PND-FR-BGJI / PND-FR-BVNO: a well-formed call the draft
+    /// PND-FR-GPNN / PND-FR-BGJI / PND-FR-BVNO: a well-formed call the task
     /// or the conversation will not take. The message and the code are fixed
     /// text of the tool.
     Denied { message: &'static str, code: &'static str, retryable: bool },
@@ -613,20 +613,20 @@ impl ToolRefusal {
             | ToolRefusal::SkillUnreadable
             | ToolRefusal::SkillFileNotFound
             | ToolRefusal::FileNotFound
-            // PDC-FR-05: material the model named that the draft does not hold —
+            // PDC-FR-05: material the model named that the task does not hold —
             // the same shape as a path `read_file` cannot find, and retryable for
-            // the same reason (a different path reaches a file the draft has).
+            // the same reason (a different path reaches a file the task has).
             | ToolRefusal::ProposalPathMissing
             // PPC-FR-05, PPC-FR-06: likewise a path naming no file of the
             // project, which is material that is not there.
             | ToolRefusal::PromptProposalPathMissing
-            // RDT-FR-12: an id naming no draft is material that is not there,
+            // RDT-FR-12: an id naming no task is material that is not there,
             // which is what `NotFound` means (TLC-FR-10).
-            | ToolRefusal::DraftNotFound
+            | ToolRefusal::TaskNotFound
             // MDT-FR-TWVZ: a path naming no file is material that is not there.
             | ToolRefusal::MeasureFileNotFound
             // GDT-FR-FZHF: an id naming no selected document is material that is
-            // not there, on the terms of an id naming no draft.
+            // not there, on the terms of an id naming no task.
             | ToolRefusal::DocumentNotFound
             // RGF-FR-13, RGF-FR-14: one path that is not there, and a whole
             // working copy that is not there. Both are material that is
@@ -662,12 +662,12 @@ impl ToolRefusal {
             // simply will not take them, which is a matter of reach rather than
             // of shape — the same reason a path outside the project lands here.
             // PDC-FR-06, PDC-FR-08, PDC-FR-09: each is a well-formed call the
-            // conversation or the draft will not take, which is a matter of reach
+            // conversation or the task will not take, which is a matter of reach
             // rather than of shape.
             // PPC-FR-07, PPC-FR-09: the same two shapes against an artifact
             // conversation and an artifact's one pending slot.
             ToolRefusal::ConversationResolved
-            | ToolRefusal::NotADraftConversation
+            | ToolRefusal::NotATaskConversation
             | ToolRefusal::NotAnArtifactConversation
             | ToolRefusal::NotADocumentConversation
             | ToolRefusal::ProposalPending
@@ -692,16 +692,16 @@ impl ToolRefusal {
             | ToolRefusal::FileNotText
             | ToolRefusal::QuestionNotPosted
             | ToolRefusal::ProposalNotRecorded
-            // RDT-FR-13: the draft is plainly there, so not `NotFound`, and no
+            // RDT-FR-13: the task is plainly there, so not `NotFound`, and no
             // argument of this tool makes *it* readable, so not `InvalidArgs`.
             // TLC-FR-10's "`Other` otherwise" is exactly this case — the same
             // place RFT-FR-15's non-text file lands, and for the same reason.
-            | ToolRefusal::DraftInconsistent
+            | ToolRefusal::TaskInconsistent
             // RDT-FR-18: likewise present, correctly named, and unreadable —
             // exactly where RFT-FR-15's non-text file lands.
-            | ToolRefusal::DraftPromptUnreadable
+            | ToolRefusal::TaskPromptUnreadable
             // MDT-FR-TVWI, MDT-FR-VHHI: the same two shapes, for a measure.
-            | ToolRefusal::MeasureDraftInconsistent
+            | ToolRefusal::MeasureTaskInconsistent
             | ToolRefusal::MeasureUnreadable
             // ESU-FR-08, ESU-FR-05: no argument is at fault and none would
             // help, and the run is plainly there, so neither `InvalidArgs` nor
@@ -743,11 +743,11 @@ impl ToolRefusal {
             ToolRefusal::NoProjectOpen
             | ToolRefusal::SkillNameNotUnique
             | ToolRefusal::ConversationResolved
-            // PDC-FR-06, PDC-FR-09: no argument makes an artifact into a draft or
+            // PDC-FR-06, PDC-FR-09: no argument makes an artifact into a task or
             // reopens a conversation, and an agent told otherwise would spend its
             // remaining calls proposing somewhere that cannot hold a proposal.
-            | ToolRefusal::NotADraftConversation
-            // PPC-FR-07: no argument makes a draft or a note into a file of the
+            | ToolRefusal::NotATaskConversation
+            // PPC-FR-07: no argument makes a task or a note into a file of the
             // project, on exactly those terms.
             | ToolRefusal::NotAnArtifactConversation
             | ToolRefusal::NotADocumentConversation
@@ -805,22 +805,22 @@ impl ToolRefusal {
             | ToolRefusal::ProposalPending
             // PPC-FR-09: on exactly those terms, against an artifact.
             | ToolRefusal::PromptProposalPending
-            // RDT-FR-12, RDT-FR-13: both turn on which draft the model named, so
+            // RDT-FR-12, RDT-FR-13: both turn on which task the model named, so
             // a different id reaches one the worktree holds and can read. The
             // inconsistent one is retryable on that reading alone — its own
-            // message says the draft itself will not become readable by calling
+            // message says the task itself will not become readable by calling
             // again, so the model is not invited to keep asking for this one.
-            | ToolRefusal::DraftNotFound
+            | ToolRefusal::TaskNotFound
             // GDT-FR-FZHF: a different id reaches a document the collection holds.
             | ToolRefusal::DocumentNotFound
-            | ToolRefusal::DraftInconsistent
+            | ToolRefusal::TaskInconsistent
             // RDT-FR-18: a read that failed once may well succeed next time, on
             // the same terms AUC-FR-11's failed append is retryable.
-            | ToolRefusal::DraftPromptUnreadable
+            | ToolRefusal::TaskPromptUnreadable
             // MDT-FR-TWVZ, MDT-FR-TVWI, MDT-FR-VHHI: a different path or id, or
             // the same read again, can succeed.
             | ToolRefusal::MeasureFileNotFound
-            | ToolRefusal::MeasureDraftInconsistent
+            | ToolRefusal::MeasureTaskInconsistent
             | ToolRefusal::MeasureUnreadable
             // RGF-FR-06, RGF-FR-13: both turn on the path the model chose, so a
             // different one reaches a file the working copy holds.
@@ -862,7 +862,7 @@ impl ToolRefusal {
             ToolRefusal::QuestionSetConversationResolved => "conversation_resolved",
             ToolRefusal::QuestionSetNotRecorded => "question_set_not_recorded",
             ToolRefusal::QuestionNotPosted => "question_not_posted",
-            ToolRefusal::NotADraftConversation => "not_a_draft_conversation",
+            ToolRefusal::NotATaskConversation => "not_a_task_conversation",
             ToolRefusal::ProposalPathMissing => "proposal_path_missing",
             ToolRefusal::ProposalPending => "proposal_pending",
             ToolRefusal::ProposalConversationResolved => "proposal_conversation_resolved",
@@ -873,14 +873,14 @@ impl ToolRefusal {
             ToolRefusal::NotAPromptArtifact => "not_a_prompt_artifact",
             ToolRefusal::ArchitectureFile(_) => "architecture_file",
             ToolRefusal::PromptProposalPending => "proposal_pending",
-            ToolRefusal::DraftNotFound => "draft_not_found",
+            ToolRefusal::TaskNotFound => "task_not_found",
             ToolRefusal::DocumentNotFound => "document_not_found",
             ToolRefusal::DocumentUnavailable => "document_unavailable",
             ToolRefusal::DocumentNoText => "document_no_text",
-            ToolRefusal::DraftInconsistent => "draft_not_single_file",
-            ToolRefusal::DraftPromptUnreadable => "draft_prompt_unreadable",
+            ToolRefusal::TaskInconsistent => "task_not_single_file",
+            ToolRefusal::TaskPromptUnreadable => "task_prompt_unreadable",
             ToolRefusal::MeasureFileNotFound => "file_not_found",
-            ToolRefusal::MeasureDraftInconsistent => "draft_not_single_file",
+            ToolRefusal::MeasureTaskInconsistent => "task_not_single_file",
             ToolRefusal::MeasureUnreadable => "document_unreadable",
             ToolRefusal::GraduationPathOutside => "path_outside_working_copy",
             ToolRefusal::GraduationFileNotFound => "file_not_found",

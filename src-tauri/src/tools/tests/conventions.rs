@@ -26,8 +26,8 @@ fn no_tool_is_reachable_from_the_frontend() {
     //
     // Compared against each entry's own function name rather than against the
     // whole text: a tool's name is routinely a prefix of an unrelated command's
-    // — `read_draft` is a prefix of `read_draft_image`, which
-    // `DAS-draft-assets.md` registers deliberately (DAS-FR-08) — and a
+    // — `read_task` is a prefix of `read_task_image`, which
+    // `DAS-task-assets.md` registers deliberately (DAS-FR-08) — and a
     // substring scan would read that as this group having been registered.
     let registered: Vec<&str> = handler
         .lines()
@@ -42,8 +42,8 @@ fn no_tool_is_reachable_from_the_frontend() {
         spec_search::NAME,
         file_read::NAME,
         ask_user_comment::NAME,
-        propose_draft_changes::NAME,
-        draft_read::NAME,
+        propose_task_changes::NAME,
+        task_read::NAME,
         note_search::NAME,
         read_graduation_file::NAME,
         escalate_to_user::NAME,
@@ -55,16 +55,16 @@ fn no_tool_is_reachable_from_the_frontend() {
         );
     }
 
-    // `search_drafts` is the one name this scan cannot read as an absence:
-    // `crate::drafts` registers a Tauri command of exactly that spelling — the
-    // Drafts panel's substring filter (DRS-FR-17) — and the tool of the same
+    // `search_tasks` is the one name this scan cannot read as an absence:
+    // `crate::tasks` registers a Tauri command of exactly that spelling — the
+    // Tasks panel's substring filter (DRS-FR-17) — and the tool of the same
     // name is a different operation on a different surface, which DST-FR-01
     // sanctions. So the assertion is that the handler entry belongs to
-    // `crate::drafts` and that nothing under `tools::` is registered, rather
+    // `crate::tasks` and that nothing under `tools::` is registered, rather
     // than that the string is absent.
     assert!(
-        handler.contains("drafts::search_drafts"),
-        "the handler's `search_drafts` is the Drafts panel's own command (DRS-FR-17)",
+        handler.contains("tasks::search_tasks"),
+        "the handler's `search_tasks` is the Tasks panel's own command (DRS-FR-17)",
     );
     assert!(
         !handler.contains("tools::"),
@@ -107,9 +107,9 @@ fn every_tool_name_is_snake_case_unique_and_matches_its_definition() {
             <spec_search::SpecSearchTool<tauri::test::MockRuntime> as PortableTool>::NAME
                 .to_string(),
             <file_read::FileReadTool<tauri::test::MockRuntime> as PortableTool>::NAME.to_string(),
-            <draft_search::DraftSearchTool<tauri::test::MockRuntime> as PortableTool>::NAME
+            <task_search::TaskSearchTool<tauri::test::MockRuntime> as PortableTool>::NAME
                 .to_string(),
-            <draft_read::DraftReadTool<tauri::test::MockRuntime> as PortableTool>::NAME.to_string(),
+            <task_read::TaskReadTool<tauri::test::MockRuntime> as PortableTool>::NAME.to_string(),
             <note_search::NoteSearchTool<tauri::test::MockRuntime> as PortableTool>::NAME
                 .to_string(),
             <document_search::SearchDocumentsTool<tauri::test::MockRuntime> as PortableTool>::NAME
@@ -123,9 +123,9 @@ fn every_tool_name_is_snake_case_unique_and_matches_its_definition() {
                 .to_string(),
             <ask_user_comment::AskUserCommentTool<tauri::test::MockRuntime> as PortableTool>::NAME
                 .to_string(),
-            <propose_draft_changes::ProposeDraftChangesTool<tauri::test::MockRuntime> as PortableTool>::NAME
+            <propose_task_changes::ProposeTaskChangesTool<tauri::test::MockRuntime> as PortableTool>::NAME
                 .to_string(),
-            crate::tools::propose_new_draft::NAME.to_string(),
+            crate::tools::propose_new_task::NAME.to_string(),
                     <ask_discussion_questions::AskDiscussionQuestionsTool<tauri::test::MockRuntime> as PortableTool>::NAME
                 .to_string(),
             <measure_document::MeasureDocumentTool<tauri::test::MockRuntime> as PortableTool>::NAME
@@ -167,11 +167,11 @@ fn every_description_addresses_the_model_and_names_no_implementation() {
         // The phrase is looked up per tool for the reason `disclaims` below is:
         // a shared substring test would let a tool inherit a loophole rather
         // than state its own result. A bare `contains("returns")` in particular
-        // is satisfied by a purely negative sentence — `read_draft`'s own
+        // is satisfied by a purely negative sentence — `read_task`'s own
         // description carries "never returns an accepted-history snapshot" —
         // so what is pinned here is the clause that says what *does* come back.
         let states_result = match name.as_str() {
-            n if n == draft_search::NAME => "Results are best first and include",
+            n if n == task_search::NAME => "Results are best first and include",
             // NST-FR-02: this one's answer to "what do I get back" says the
             // whole note comes with it, which is the property that separates it
             // from every other search here — there is no second call to make.
@@ -181,7 +181,7 @@ fn every_description_addresses_the_model_and_names_no_implementation() {
             // GDT-FR-GNCR: the answer to "what do I get back" is the text of the
             // document, whole unless a range was asked for.
             n if n == document_get::NAME => "Returns the whole text by default",
-            n if n == draft_read::NAME => "It returns the change's stable metadata",
+            n if n == task_read::NAME => "It returns the task's stable metadata",
             n if n == skill_list::NAME => "Each entry gives",
             // LOS-FR-UPKL, ROS-FR-AZNY, LOC-FR-YVDP: what each OpenSpec read
             // returns.
@@ -200,7 +200,7 @@ fn every_description_addresses_the_model_and_names_no_implementation() {
             // ADQ's answer is the same as these two: the turn ends, so what a
             // model needs to read is that nothing comes back and why.
             n if n == ask_user_comment::NAME
-                || n == propose_draft_changes::NAME
+                || n == propose_task_changes::NAME
                 || n == ask_discussion_questions::NAME =>
             {
                 "brings you no answer back"
@@ -221,7 +221,7 @@ fn every_description_addresses_the_model_and_names_no_implementation() {
             // MDT-FR-YFZQ: the answer is the size and the limit.
             n if n == measure_document::NAME => "it tells you how many lines and characters",
             // PND-FR-KGRN: the turn ends, so nothing comes back.
-            n if n == crate::tools::propose_new_draft::NAME => {
+            n if n == crate::tools::propose_new_task::NAME => {
                 "Your turn ends when the proposal is recorded"
             }
             other => panic!("no result phrase declared for {other} (TLC-FR-03)"),
@@ -263,17 +263,17 @@ fn every_description_addresses_the_model_and_names_no_implementation() {
             n if n == ask_user_comment::NAME => "it changes nothing in the project",
             // PDC-FR-04: the boundary this one has to draw is what `content`
             // must be, because that is the one mistake it cannot detect.
-            n if n == propose_draft_changes::NAME => {
+            n if n == propose_task_changes::NAME => {
                 "the prompt is not rewritten unless the author accepts"
             }
             // DST-FR-04: the boundary this one draws is which *version* it
             // searches, because a model that assumed history was included would
-            // recommend against a draft's own past.
-            n if n == draft_search::NAME => {
+            // recommend against a task's own past.
+            n if n == task_search::NAME => {
                 "accepted history and other snapshots are never searched"
             }
             // RDT-FR-04: the same boundary from the reading side.
-            n if n == draft_read::NAME => {
+            n if n == task_read::NAME => {
                 "never returns an accepted-history snapshot or another version"
             }
             // RGF-FR-01: the boundary this one draws is that it reads one named
@@ -292,7 +292,7 @@ fn every_description_addresses_the_model_and_names_no_implementation() {
             // MDT-FR-PPCH: it returns no text of the document.
             n if n == measure_document::NAME => "It returns no text of the document",
             // PND-FR-UQCD: nothing is created, and the author ends it.
-            n if n == crate::tools::propose_new_draft::NAME => {
+            n if n == crate::tools::propose_new_task::NAME => {
                 "nothing is created until they accept"
             }
             other => panic!("no boundary phrase declared for {other} (TLC-FR-03)"),
@@ -320,10 +320,9 @@ fn every_description_addresses_the_model_and_names_no_implementation() {
             // subject is the questions, and "several" is what tells it apart
             // from `ask_user_comment`'s one on that sentence alone.
             n if n == ask_discussion_questions::NAME => "several questions",
-            // PVC-FR-HMJD: a draft is a "change" in agent-facing text.
-            n if n == propose_draft_changes::NAME => "change",
-            n if n == crate::tools::propose_new_draft::NAME => "new change",
-            n if n == draft_search::NAME || n == draft_read::NAME => "change",
+            n if n == propose_task_changes::NAME => "task",
+            n if n == crate::tools::propose_new_task::NAME => "new task",
+            n if n == task_search::NAME || n == task_read::NAME => "task",
             n if n == note_search::NAME => "notes",
             n if n == document_search::NAME => "documents",
             n if n == document_get::NAME => "document",
@@ -681,7 +680,7 @@ fn a_document_shaped_output_is_one_unwrapped_text_block() {
 ///
 /// The mirror image of the test above, and asserted through the same conversion
 /// for the same reason — the content block a model receives is where the shape
-/// is actually decided. `read_draft` is the one tool in this group taking it.
+/// is actually decided. `read_task` is the one tool in this group taking it.
 #[test]
 fn the_one_data_with_document_output_is_a_json_object_carrying_its_document() {
     let dir = TempDir::new().unwrap();
@@ -689,13 +688,13 @@ fn the_one_data_with_document_output_is_a_json_object_carrying_its_document() {
     let root = fixture.app.state::<crate::bm25_index::Bm25Indexer>().root().expect("mounted");
     let session = agent_session(&fixture.app, &root, "data-with-document");
     let root_fs = crate::fs::RootFs::for_root(&root);
-    let created = crate::drafts::create_draft_at_root(&root_fs, Some("shaped")).expect("creates");
+    let created = crate::tasks::create_task_at_root(&root_fs, Some("shaped")).expect("creates");
     let body = "# Plan\n\nA prompt whose line breaks must survive.\n";
-    crate::drafts::save_draft_file_impl(&root_fs, &created.draft.id, "shaped.md", body)
+    crate::tasks::save_task_file_impl(&root_fs, &created.task.id, "shaped.md", body)
         .expect("writes");
 
-    let result = block_on(draft_read::DraftReadTool::new(fixture.handle(), session).call(
-        draft_read::ReadDraftArgs { draft_id: created.draft.id.clone(), offset: None, limit: None },
+    let result = block_on(task_read::TaskReadTool::new(fixture.handle(), session).call(
+        task_read::ReadTaskArgs { task_id: created.task.id.clone(), offset: None, limit: None },
     ))
     .expect("reads");
 
@@ -709,9 +708,9 @@ fn the_one_data_with_document_output_is_a_json_object_carrying_its_document() {
     // The document sits under a named field beside the metadata it cannot be
     // acted on without — which is the whole justification for the exception.
     assert_eq!(json["content"], serde_json::json!(body));
-    // PVC-FR-TKJW, RDT-FR-01: the id of the change is `change_id` on the wire.
-    assert_eq!(json["change_id"], serde_json::json!(created.draft.id));
-    assert!(json.get("draft_id").is_none());
+    // PVC-FR-TKJW, RDT-FR-01: the id of the change is `task_id` on the wire.
+    assert_eq!(json["task_id"], serde_json::json!(created.task.id));
+    assert!(json.get("change_id").is_none());
     assert!(json.get("name").is_some() && json.get("status").is_some());
 }
 

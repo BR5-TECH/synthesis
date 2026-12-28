@@ -85,7 +85,7 @@ pub enum RecordError {
 }
 
 fn is_valid_id(id: &str) -> bool {
-    crate::draft_proposals::is_valid_proposal_id(id)
+    crate::task_proposals::is_valid_proposal_id(id)
 }
 
 fn record_path(id: &str) -> PathBuf {

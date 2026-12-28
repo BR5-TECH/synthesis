@@ -30,7 +30,7 @@ import { DiagnosticsPanel } from "./components/DiagnosticsPanel";
 import { AppShell } from "./AppShell";
 import { GitTransferProvider, useGitTransferState } from "./hooks/useGitTransfer";
 import { useDefaultBranchRefresh } from "./state/defaultBranchRefresh";
-import { useDraftEditingObserver } from "./hooks/useDraftEditingObserver";
+import { useTaskEditingObserver } from "./hooks/useTaskEditingObserver";
 import { useChangeWorkingObserver, useVisibleChanges } from "./hooks/useChangeWorkingObserver";
 import { useMainWindowState } from "./hooks/useMainWindowState";
 import { useAppOverlays } from "./hooks/useAppOverlays";
@@ -57,7 +57,7 @@ import { useLineEndings } from "./hooks/useLineEndings";
 import { useGithubPolling } from "./hooks/useGithubPolling";
 import * as api from "./api";
 import { useProjectArtifacts } from "./hooks/useProjectArtifacts";
-import type { DraftSummary, PanelRevealRequest } from "./types";
+import type { TaskSummary, PanelRevealRequest } from "./types";
 import {
   AGENT_TURN_STATE_CHANGED,
   onAgentTurnStateChanged,
@@ -77,7 +77,7 @@ import { useDiscussionAnnouncement } from "./state/discussionAnnouncer";
 import { useResyncEpoch } from "./state/resync";
 import {
   publishKnownArtifacts,
-  publishKnownDrafts,
+  publishKnownTasks,
 } from "./state/ownerAvailability";
 
 /**
@@ -115,13 +115,13 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
   const s = useShellSession();
 
   /**
-   * DFI-FR-XKRM / DFI-FR-JDWS: the drafts a related surface is visible for.
+   * DFI-FR-XKRM / DFI-FR-JDWS: the tasks a related surface is visible for.
    *
-   * Reduced from the surfaces themselves so two surfaces of one draft hold one
-   * interval: the active tab where it is a draft's, and the active conversation
-   * tab where it is about a draft (per `CVP-conversation-presentation.md`).
+   * Reduced from the surfaces themselves so two surfaces of one task hold one
+   * interval: the active tab where it is a task's, and the active conversation
+   * tab where it is about a task (per `CVP-conversation-presentation.md`).
    */
-  const conversationDraftIds = useMemo(
+  const conversationTaskIds = useMemo(
     () =>
       s.tabs
         .filter(
@@ -133,12 +133,12 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
         .map((tab) => (tab.ownerTarget as { draftId: string }).draftId),
     [s.tabs, s.activeTab],
   );
-  const activeDraftTab = s.tabs.find(
+  const activeTaskTab = s.tabs.find(
     (tab) => tab.id === s.activeTab && tab.kind === "draft",
   );
-  useDraftEditingObserver({
-    activeDraftId: activeDraftTab?.draftId,
-    conversationDraftIds,
+  useTaskEditingObserver({
+    activeTaskId: activeTaskTab?.draftId,
+    conversationTaskIds,
   });
 
   /**
@@ -264,7 +264,7 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
     active: s.screen === "ide",
     projectKey: s.projectPath || null,
     contentRootEpoch: s.contentRootEpoch,
-    draftsRevision: s.draftsRevision,
+    tasksRevision: s.tasksRevision,
     openGraduationStart: overlays.openGraduationStart,
   });
 
@@ -290,10 +290,10 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
   const revealTargetMissing = (request: PanelRevealRequest): boolean => {
     // The Project panel is answered by the project index instead (see below).
     if (request.panel === "library") return false;
-    // The drafts list the shell already holds for notification routing.
+    // The tasks list the shell already holds for notification routing.
     if (request.panel === "drafts")
       return (
-        draftsLoaded.current && !knownDrafts.some((d) => d.id === request.id)
+        tasksLoaded.current && !knownTasks.some((d) => d.id === request.id)
       );
     if (request.panel === "changes")
       return changePaths.current !== null && !changePaths.current.has(request.id);
@@ -320,7 +320,7 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
    * be a backend round-trip per activation for no change at all.
    */
   /**
-   * SNV-FR-67: the paths the Changes panel's last-loaded comparison held, so the
+   * SNV-FR-67: the paths the Commits panel's last-loaded comparison held, so the
    * shell can tell whether a Diff tab's file is in it without mounting the
    * panel. `null` until that panel has published one — see `revealTargetMissing`
    * on why that is not the same as an empty set.
@@ -464,7 +464,7 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
    * longer resolves in the active project. Published whenever the shell's
    * artifact set moves, which is the same moment the strip learns a file has
    * gone. A tab, a Comments row, and the reveal route all read the one answer. A
-   * draft is not judged here: a deleted draft takes its conversations outright
+   * task is not judged here: a deleted task takes its conversations outright
    * (CVP-FR-51).
    */
   useEffect(() => {
@@ -477,42 +477,42 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
   // The same for a `document` target (CVP-FR-YITW).
   useKnownDocuments(s.projectPath);
 
-  // The same for a `draft/` target. Reloaded on the revision the shell already
-  // bumps whenever the draft set changes (DRS-FR-22).
-  const [knownDrafts, setKnownDrafts] = useState<DraftSummary[]>([]);
+  // The same for a `task/` target. Reloaded on the revision the shell already
+  // bumps whenever the task set changes (DRS-FR-22).
+  const [knownTasks, setKnownTasks] = useState<TaskSummary[]>([]);
   /**
    * SNV-FR-67: whether that list has actually been read for the current content
-   * root. An empty list is only evidence a draft is absent once it is known to
+   * root. An empty list is only evidence a task is absent once it is known to
    * be an *answer* rather than the initial value — `[]` is both.
    */
-  const draftsLoaded = useRef(false);
+  const tasksLoaded = useRef(false);
   // Only a change of content root makes the previous answer meaningless. A
   // re-list on a revision bump keeps it until the new one lands: "briefly
   // unknown" would let a follow through that the last answer had ruled out.
   useEffect(() => {
-    draftsLoaded.current = false;
+    tasksLoaded.current = false;
   }, [s.projectPath, s.contentRootEpoch]);
   useEffect(() => {
     let cancelled = false;
     void api
-      .listDrafts()
+      .listTasks()
       .then((hierarchy) => {
         if (cancelled) return;
-        setKnownDrafts(hierarchy.drafts);
-        publishKnownDrafts(hierarchy.drafts);
-        draftsLoaded.current = true;
+        setKnownTasks(hierarchy.tasks);
+        publishKnownTasks(hierarchy.tasks);
+        tasksLoaded.current = true;
       })
       .catch(() => {
-        // A drafts read that fails leaves the set empty, so a draft address
+        // A tasks read that fails leaves the set empty, so a task address
         // states that it could not be reached rather than opening nothing. It is
         // deliberately NOT marked loaded: a failed read is not evidence that a
-        // draft is absent, and a follow must not be refused on account of one.
-        if (!cancelled) setKnownDrafts([]);
+        // task is absent, and a follow must not be refused on account of one.
+        if (!cancelled) setKnownTasks([]);
       });
     return () => {
       cancelled = true;
     };
-  }, [s.projectPath, s.contentRootEpoch, s.draftsRevision, resync]);
+  }, [s.projectPath, s.contentRootEpoch, s.tasksRevision, resync]);
 
   // NTF-notifications.md: the facility this window drives, and the attention
   // the tab strip shows for what it raised.
@@ -522,7 +522,7 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
     vpanel,
     projectFolders,
     projectArtifacts,
-    knownDrafts,
+    knownTasks,
     githubPollingView: githubPolling.view,
   });
 
@@ -538,7 +538,7 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
 
   // GIT-FR-QMYB: the window's one push — running state, transcript, and the
   // branch's standing — lives above the keyed shell subtree, so the top-chrome
-  // control, the Git panel, and the Changes panel share it, and a push started
+  // control, the Git panel, and the Commits panel share it, and a push started
   // with the Git panel closed is in its output area when it opens. A project or
   // worktree change discards it (GIT-FR-09).
   const gitTransfer = useGitTransferState({

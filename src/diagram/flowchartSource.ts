@@ -1,6 +1,6 @@
 /**
  * The nodes and the edges of a Mermaid flowchart, read from its source
- * (`DCR-draft-change-review.md` DCR-FR-GNJA).
+ * (`DCR-task-change-review.md` DCR-FR-GNJA).
  *
  * The Mermaid library reads a source only after it loads, and only in a
  * promise. A card and a review compare two sources at once, on each render, so

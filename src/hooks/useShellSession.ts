@@ -11,7 +11,7 @@ import { useTerminalPins, useTerminalTabs } from "./shell/useTerminalTabs";
 import * as api from "./../api";
 import { EditSessionStore } from "../state/editSessions";
 import { setExportSessions } from "../state/exportDialog";
-import { DraftSessionStore } from "../state/draftSessions";
+import { TaskSessionStore } from "../state/taskSessions";
 import { FlowSessionStore } from "../state/flowSessions";
 import { SearchSessionStore } from "../state/searchSessions";
 import { SpecMapSessionStore } from "../state/specMap/session";
@@ -40,11 +40,11 @@ import type {
 import { DASHBOARD_TAB, conversationTabId } from "./shell/tabRecords";
 import { useBottomPanelShortcut } from "./shell/useBottomPanelShortcut";
 import { useBottomPanelSurface } from "./shell/useBottomPanelSurface";
-import { useDraftsRevision } from "./shell/useDraftsRevision";
+import { useTasksRevision } from "./shell/useTasksRevision";
 import { usePanelReveal } from "./shell/usePanelReveal";
 import { useActiveWorktreeTracking } from "./shell/useActiveWorktreeTracking";
 import { createCreationActions } from "./shell/creationActions";
-import { createDraftTabActions } from "./shell/draftActions";
+import { createTaskTabActions } from "./shell/taskActions";
 import { createLifecycleActions } from "./shell/lifecycleActions";
 import { createSaveActions } from "./shell/saveActions";
 import { useDeliveryShell } from "./shell/useDeliveryShell";
@@ -60,7 +60,7 @@ import {
   useViewerStatePruning,
   useDocumentRoutes,
 } from "./shell/documentActions";
-import { createDraftPreviewActions } from "./shell/draftPreviewActions";
+import { createTaskPreviewActions } from "./shell/taskPreviewActions";
 import { createFactoryTabActions } from "./shell/factoryTabActions";
 import {
   createOpenSpecChangeActions,
@@ -124,11 +124,11 @@ export function useShellSession(stores: ShellSessionStores = {}) {
   const mapDirty = useSyncExternalStore(specMap.subscribeDeliveryDirty, specMap.deliveryDirty);
   /**
    * NAW-FR-09 / NAW-FR-11 / NAW-FR-12: the selection and unsaved buffer of every
-   * draft touched this session. Owned here rather than by the New Artifact tab
+   * task touched this session. Owned here rather than by the New Artifact tab
    * for the same reason `sessions` is: the tab unmounts on every switch, and a
-   * teardown has to be able to flush a dirty draft it cannot otherwise reach.
+   * teardown has to be able to flush a dirty task it cannot otherwise reach.
    */
-  const [drafts] = useState(() => new DraftSessionStore());
+  const [tasks] = useState(() => new TaskSessionStore());
   // EXC-FR-LKHZ / EXC-FR-UWYK: divergence detection for every artifact with a
   // session, not just the one whose tab happens to be active.
   useExternalChanges(sessions);
@@ -141,7 +141,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
   // flipping, a save landing); keystrokes and canvas drags do not.
   useSyncExternalStore(sessions.subscribe, sessions.getVersion);
   useSyncExternalStore(flows.subscribe, flows.getVersion);
-  useSyncExternalStore(drafts.subscribe, drafts.getVersion);
+  useSyncExternalStore(tasks.subscribe, tasks.getVersion);
 
   const [screen, setScreen] = useState<"picker" | "ide">("picker");
   const [projectName, setProjectName] = useState("");
@@ -164,7 +164,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
    *
    * A counter rather than the worktree's path, because an **in-place checkout**
    * re-roots onto the *same directory* with different content — the path alone
-   * would leave the Library, the Changes panel and the Git panel showing the
+   * would leave the Library, the Commits panel and the Git panel showing the
    * previous branch's state.
    */
   const [contentRootEpoch, setContentRootEpoch] = useState(0);
@@ -229,8 +229,8 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     hideBottom,
   } = useBottomPanelSurface(screen, projectPath);
 
-  // DRP-FR-05 / DRS-FR-22: the counter every draft listing reloads on.
-  const { draftsRevision, bumpDrafts } = useDraftsRevision();
+  // DRP-FR-05 / DRS-FR-22: the counter every task listing reloads on.
+  const { tasksRevision, bumpTasks } = useTasksRevision();
 
   // NFW-FR-01: the New Folder modal's invocation context, or null when closed.
   // Another floating overlay, so opening it closes the others — see
@@ -244,7 +244,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
    *
    * The third of the creation windows and another floating overlay, so opening
    * it closes the others — see `openNewTypedArtifact`. Deliberately unrelated to
-   * the New Artifact *tab*, which is a draft's workspace and no overlay at all
+   * the New Artifact *tab*, which is a task's workspace and no overlay at all
    * (NAW-FR-01): the two share a name in the menus and nothing else.
    */
   const [newTypedArtifactSeed, setNewTypedArtifactSeed] =
@@ -432,7 +432,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     // SCH-FR-09: called on a click, after both factories below have run.
     openDocumentHit: (hit) => openDocumentById(hit.documentId ?? hit.id),
     openDocumentByProjectPath: (path) => openDocumentByProjectPath(path),
-    openDraftHit: (hit) => void openDraftById(hit.draftId ?? hit.id),
+    openTaskHit: (hit) => void openTaskById(hit.taskId ?? hit.id),
     // OCW-FR-PLDG: a worktree that is a stream's working copy opens the
     // change on that stream.
     openWorktreeChange: (name, file) => {
@@ -471,7 +471,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     activateTab,
     sessions,
     flows,
-    drafts,
+    tasks,
     searches,
     specMap,
     massCloseTargets,
@@ -516,8 +516,8 @@ export function useShellSession(stores: ShellSessionStores = {}) {
   };
 
   /** Focus the New Artifact tab whose write blocked, so the error is visible. */
-  const focusDraft = (draftId: string) => {
-    const tab = tabs.find((t) => t.draftId === draftId);
+  const focusTask = (taskId: string) => {
+    const tab = tabs.find((t) => t.draftId === taskId);
     if (tab) activateTab(tab.id);
   };
 
@@ -537,10 +537,10 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     activeSaveTab,
     sessions,
     flows,
-    drafts,
+    tasks,
     specMap,
     focusBlocker,
-    focusDraft,
+    focusTask,
   });
 
   // SNV-FR-KYRO: the native menu follows the focused window's state.
@@ -615,21 +615,21 @@ export function useShellSession(stores: ShellSessionStores = {}) {
 
 
 
-  // NAW-new-artifact.md / DRP-drafts-panel.md: the New Artifact tab's lifecycle.
+  // NAW-new-artifact.md / DRP-tasks-panel.md: the New Artifact tab's lifecycle.
   const {
-    openDraft,
-    createDraft,
-    createNamedDraft,
-    renameDraftTab,
-    openDraftById,
-    dropDraftTab,
-  } = createDraftTabActions({
-    drafts,
+    openTask,
+    createTask,
+    createNamedTask,
+    renameTaskTab,
+    openTaskById,
+    dropTaskTab,
+  } = createTaskTabActions({
+    tasks,
     tabsRef,
     setTabs,
     setActiveTab,
     activateTab,
-    bumpDrafts,
+    bumpTasks,
   });
 
   // TAB-FR-19 / TAB-FR-22 / TAB-FR-41 / CHG-FR-60 – CHG-FR-63: the closures the
@@ -653,8 +653,8 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     activateTab,
     openProjectFile: (path, name) => openArtifact({ id: path, name }),
   });
-  // TAB-FR-CIGU / TAB-FR-OMWY: the preview tab of a new-draft proposal.
-  const { openDraftPreview, closeDraftPreview } = createDraftPreviewActions({
+  // TAB-FR-CIGU / TAB-FR-OMWY: the preview tab of a new-task proposal.
+  const { openTaskPreview, closeTaskPreview } = createTaskPreviewActions({
     tabsRef,
     setTabs,
     setActiveTab,
@@ -751,11 +751,11 @@ export function useShellSession(stores: ShellSessionStores = {}) {
   } = createLifecycleActions({
     sessions,
     flows,
-    drafts,
+    tasks,
     searches,
     specMap,
     focusBlocker,
-    focusDraft,
+    focusTask,
     setScreen,
     setProjectName,
     setProjectPath,
@@ -793,7 +793,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
       setActiveTab,
       activateTab,
       openArtifact,
-      openDraft,
+      openTask,
       openMap: openSpecMap,
       goHome,
       specMap,
@@ -868,9 +868,9 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     // DPN-FR-CDFO / TAB-FR-KUIN: the viewer tabs of the Documents collection.
     openDocument,
     closeTabsForRemovedDocuments,
-    // TAB-FR-CIGU / TAB-FR-OMWY: the draft preview tab.
-    openDraftPreview,
-    closeDraftPreview,
+    // TAB-FR-CIGU / TAB-FR-OMWY: the task preview tab.
+    openTaskPreview,
+    closeTaskPreview,
     // OCW-FR-DMGL: the change workspace tab.
     openChange,
     factoryTabs: createFactoryTabActions({ tabsRef, setTabs, setActiveTab, activateTab }),
@@ -928,16 +928,16 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     openRuns,
     openGit,
     // search
-    // drafts / New Artifact tab (NAW-new-artifact.md / DRP-drafts-panel.md)
-    openDraft,
-    openDraftById,
-    createDraft,
-    // FLO-FR-NRBV: a Flow task's Create draft.
-    createNamedDraft,
-    renameDraftTab,
-    dropDraftTab,
-    draftsRevision,
-    bumpDrafts,
+    // tasks / New Artifact tab (NAW-new-artifact.md / DRP-tasks-panel.md)
+    openTask,
+    openTaskById,
+    createTask,
+    // FLO-FR-NRBV: **Write text** of a plan item.
+    createNamedTask,
+    renameTaskTab,
+    dropTaskTab,
+    tasksRevision,
+    bumpTasks,
     // new folder modal (NFW)
     newFolderSeed,
     openNewFolder,
@@ -968,10 +968,10 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     closeProgressOverlay,
     // global settings dirty flag
     // artifact edit sessions (EDT-FR-28) + Flow sessions (FLO-FR-26) + the
-    // draft selections and buffers of NAW-FR-09 / NAW-FR-11
+    // task selections and buffers of NAW-FR-09 / NAW-FR-11
     sessions,
     flows,
-    drafts,
+    tasks,
     // finished Search results tab result sets (SCH-FR-11)
     searches,
     // the Map tab's session (SMP-FR-QNUH)

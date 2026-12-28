@@ -1,4 +1,4 @@
-//! The text hunks that touch a diagram (`PDC-propose-draft-changes-tool.md`
+//! The text hunks that touch a diagram (`PDC-propose-task-changes-tool.md`
 //! PDC-FR-JJTZ, `PPC-propose-prompt-changes-tool.md` PPC-FR-NHUB).
 //!
 //! A change to a diagram goes to the diagram tool and never in a text hunk

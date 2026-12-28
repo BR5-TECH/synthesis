@@ -18,10 +18,10 @@ afterEach(() => resetSelectionFollowsTab());
  * rather than through the shell — the shell's own tests are about the *trigger*.
  */
 describe("followTargetForTab (SNV-FR-66)", () => {
-  it("routes a New Artifact tab to Drafts by the draft's id, not its label", () => {
+  it("routes a New Artifact tab to Tasks by the task's id, not its label", () => {
     const tab: Tab = {
       id: "draft:d1",
-      // The label is the draft's name and moves when it is renamed (NAW-FR-04);
+      // The label is the task's name and moves when it is renamed (NAW-FR-04);
       // the id does not, which is why the target is built from the id.
       label: "Agent personas",
       kind: "draft",

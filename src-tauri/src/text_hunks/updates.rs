@@ -1,4 +1,4 @@
-//! Planning an update of an open proposal (`DCP-draft-change-proposals.md`
+//! Planning an update of an open proposal (`DCP-task-change-proposals.md`
 //! DCP-FR-XDRV, DCP-FR-TQBO, DCP-FR-IAFV, DCP-FR-BFDR, DCP-FR-FKMH).
 //!
 //! An update is an ordered list of entries: `change` replaces a hunk in place,

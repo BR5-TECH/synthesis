@@ -78,7 +78,7 @@ fn factory_turn(
 // `factory` turn reaches the spend ledger as a `discussion` record of the
 // conversation, which names no item and counts in the project scope alone.
 // The provider reported no cost, so the record holds no money. The turn
-// records no draft statistics.
+// records no task statistics.
 #[test]
 fn a_factory_turn_records_its_usage_as_discussion_spend() {
     let (h, thread, records, _store) = factory_turn(None);
@@ -92,7 +92,7 @@ fn a_factory_turn_records_its_usage_as_discussion_spend() {
     let scope = crate::factory::spend::model::SpendScope::Project;
     let project_spend = crate::factory::spend::model::spend_of(&records, &scope, &[]);
     assert_eq!((project_spend.tokens.input, project_spend.tokens.output), (120, 30));
-    assert!(!h.root().is_dir(crate::statistics::STATISTICS_REL), "no draft statistics");
+    assert!(!h.root().is_dir(crate::statistics::STATISTICS_REL), "no task statistics");
     // CMS-FR-HBDL: the answer keeps the tokens of its turn, and the question has none.
     let held = crate::comments::locate_discussion_of(&h.root(), &thread.target, &thread.id);
     let usage: Vec<_> = held.unwrap().comments.into_iter().map(|c| c.facts.usage).collect();

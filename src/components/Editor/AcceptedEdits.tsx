@@ -4,7 +4,7 @@
  */
 import { useState } from "react";
 
-import { undoMessage } from "../DraftDiscussion/messages";
+import { undoMessage } from "../TaskDiscussion/messages";
 
 export function AcceptedEdits({
   count,

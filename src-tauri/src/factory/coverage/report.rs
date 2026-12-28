@@ -1,11 +1,11 @@
 //! TCV-FR-GRJP to TCV-FR-DOPS, TCV-FR-UNQH, TCV-FR-TNLP: the check of a report
-//! against the ticket and the change requests, and the status. Pure.
+//! against the ticket and the tasks, and the status. Pure.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::model::{
-    Answer, AnswerBody, AnswerState, ChangeRequestName, Checked, CoverageReport, CoverageStatus,
-    NotJudged, OtherAnswer,
+    Answer, AnswerBody, AnswerState, Checked, CoverageReport, CoverageStatus, NotJudged,
+    OtherAnswer, TaskName,
 };
 use super::ticket::Ticket;
 
@@ -16,7 +16,7 @@ const OTHER_MAX: usize = 50;
 
 /// What a report is checked against.
 pub struct Sources<'a> {
-    pub change_requests: &'a [ChangeRequestName],
+    pub tasks: &'a [TaskName],
     pub not_judged: &'a [NotJudged],
     pub specifications: &'a HashSet<String>,
     /// TCV-FR-OKRW: the text of a source, by its id.
@@ -36,19 +36,19 @@ impl Sources<'_> {
     /// TCV-FR-KGXZ: the id of a source, or what is wrong with it.
     fn resolve(&self, named: &str) -> Result<String, String> {
         let name = named.trim();
-        if let Some(cr) =
-            self.change_requests.iter().find(|c| c.id == name || c.item_id.as_deref() == Some(name))
+        if let Some(task_text) =
+            self.tasks.iter().find(|c| c.id == name || c.item_id.as_deref() == Some(name))
         {
-            return Ok(cr.id.clone());
+            return Ok(task_text.id.clone());
         }
         if self.specifications.contains(name) {
             return Ok(name.to_string());
         }
         let shown = crate::tools::bounded_argument(name, 80);
         Err(if self.not_judged.iter().any(|n| n.item_id == name) {
-            format!("the item {shown} has no change request, so it covers nothing")
+            format!("the item {shown} has no text, so it covers nothing")
         } else {
-            format!("{shown} is no change request of this feature and no specification")
+            format!("{shown} is no task of this feature and no specification")
         })
     }
 }
@@ -115,7 +115,7 @@ fn check(
         }
     } else {
         if sources.is_empty() {
-            say("name the change request or the specification in `sources`");
+            say("name the task or the specification in `sources`");
         }
         if evidence.is_empty() {
             say("give `evidence`: a short quote of the source");
@@ -197,12 +197,8 @@ pub fn accept(
     }
     let all = || requirements.iter().map(|a| &a.checked).chain(other.iter().map(|o| &o.checked));
     let used: BTreeSet<&str> = all().flat_map(|c| c.sources.iter().map(String::as_str)).collect();
-    let unused = from
-        .change_requests
-        .iter()
-        .filter(|c| !used.contains(c.id.as_str()))
-        .map(|c| c.id.clone())
-        .collect();
+    let unused =
+        from.tasks.iter().filter(|c| !used.contains(c.id.as_str())).map(|c| c.id.clone()).collect();
     let status = status_of(ticket, !all().any(|c| c.state.is_open()));
     Ok(Accepted { requirements, other, unused, status })
 }
@@ -215,13 +211,8 @@ mod tests {
 
     const TICKET: &str = "### S1 Ask\n\n```gherkin\nScenario: one\nScenario: two\n```\n";
 
-    fn change(id: &str, item_id: Option<&str>) -> ChangeRequestName {
-        ChangeRequestName {
-            id: id.into(),
-            kind: "draft",
-            item_id: item_id.map(Into::into),
-            name: id.into(),
-        }
+    fn change(id: &str, item_id: Option<&str>) -> TaskName {
+        TaskName { id: id.into(), kind: "task", item_id: item_id.map(Into::into), name: id.into() }
     }
 
     fn try_report(ticket: &str, report: Value) -> Result<Accepted, Vec<String>> {
@@ -229,7 +220,7 @@ mod tests {
         let not_judged = [NotJudged { item_id: "t9".into(), name: "T9".into() }];
         let specifications = HashSet::from(["specs/a.md".to_string()]);
         let from = Sources {
-            change_requests: &changes,
+            tasks: &changes,
             not_judged: &not_judged,
             specifications: &specifications,
             text: &|id| format!("# {id}\n\nIt **says**\nso every time.\n\nShort.\n"),
@@ -256,8 +247,8 @@ mod tests {
                 json!({ "id": "S1.1", "state": "covered", "evidence": "it says so every" }),
                 "S1.1: name the",
             ),
-            ("unknown source", covered("S1.1", "d-9"), "S1.1: d-9 is no change request"),
-            ("not judged", covered("S1.1", "t9"), "S1.1: the item t9 has no change request"),
+            ("unknown source", covered("S1.1", "d-9"), "S1.1: d-9 is no task"),
+            ("not judged", covered("S1.1", "t9"), "S1.1: the item t9 has no text"),
             (
                 "no evidence",
                 json!({ "id": "S1.1", "state": "covered", "sources": ["d-1"], "evidence": " " }),
@@ -357,8 +348,8 @@ mod tests {
     }
 
     // TCV-FR-UNQH, TCV-FR-TNLP, TCV-FR-KGXZ: the status comes from the ticket and
-    // the answers. A task and its change request are one source, a specification
-    // is one too, and a change request that no answer names is unused.
+    // the answers. A task and its plan item are one source, a specification
+    // is one too, and a task that no answer names is unused.
     #[test]
     fn the_status_is_computed_from_the_ticket_and_the_answers() {
         let long = format!("{TICKET}{}", "x".repeat(20_001));

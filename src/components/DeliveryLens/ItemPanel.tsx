@@ -1,7 +1,7 @@
 /**
  * What the Delivery lens adds at the end of the selected item's panel: the
  * **Specs** list (`SDL-specification-delivery-links.md` SDL-FR-KNOP,
- * SDL-FR-BVNS), the claim actions of a GitHub task (`MDL-map-delivery-lens.md`
+ * SDL-FR-BVNS), the claim actions of a GitHub issue (`MDL-map-delivery-lens.md`
  * MDL-FR-QEXS, MDL-FR-UKGH), and **Add existing issue** of a container
  * (MDL-FR-PUKL).
  */
@@ -68,7 +68,7 @@ export function SpecsList({
 
 /**
  * MDL-FR-QEXS / MDL-FR-UKGH: the claim, retry, and graduate actions of a
- * selected issue of a GitHub plan, on the terms of the Ready tasks section
+ * selected issue of a GitHub plan, on the terms of the Ready issues section
  * (GIT-FR-NQTZ, GIT-FR-FTHT, GIT-FR-OLNA).
  */
 export function ClaimActions({
@@ -87,7 +87,7 @@ export function ClaimActions({
   if (!claims || !tracker || tracker.ref.kind !== "issue") return null;
   const number = tracker.ref.number;
   const view = claims.view;
-  // A shadow draft of any status names the issue; only one that is still a
+  // A shadow task of any status names the issue; only one that is still a
   // shadow can graduate.
   const anyShadow = view?.shadows.find((s) => s.issueNumber === number);
   const shadowRow = anyShadow?.status === "github_shadow" ? anyShadow : undefined;
@@ -95,24 +95,24 @@ export function ClaimActions({
   const busy = claims.rowBusy.get(number);
   const error = claims.rowErrors.get(number);
 
-  // MDL-FR-UKGH: the item's draft is a GitHub-shadow draft that no run holds.
-  const shadowDraft =
-    state?.draft?.status === "github_shadow" && state.run === null
-      ? { id: state.draft.id, name: state.draft.name }
+  // MDL-FR-UKGH: the item's task is a GitHub-shadow task that no run holds.
+  const shadowTask =
+    state?.task?.status === "github_shadow" && state.run === null
+      ? { id: state.task.id, name: state.task.name }
       : shadowRow && !shadowRow.locked
-        ? { id: shadowRow.draftId, name: shadowRow.name }
+        ? { id: shadowRow.taskId, name: shadowRow.name }
         : null;
 
   let action: { label: string; run: () => void } | null = null;
   if (pending) {
     // MDL-FR-QEXS / GIT-FR-FTHT: a pending claim offers Retry.
     action = { label: busy === "retry" ? "Retrying…" : "Retry claim", run: () => void claims.retry(number) };
-  } else if (shadowDraft) {
+  } else if (shadowTask) {
     action = {
       label: "Implement",
       run: () => {
-        logInfo(["frontend"], "delivery lens opens a graduation of a shadow draft", { issueNumber: number });
-        claims.graduateShadow(shadowDraft.id, shadowDraft.name);
+        logInfo(["frontend"], "delivery lens opens a graduation of a shadow task", { issueNumber: number });
+        claims.graduateShadow(shadowTask.id, shadowTask.name);
       },
     };
   } else if (item.kind === "task" && tracker.claimEligible && !anyShadow) {

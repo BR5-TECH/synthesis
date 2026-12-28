@@ -29,7 +29,7 @@ fn path_scope_diffs_the_working_tree_against_head() {
 
 #[test]
 fn path_scope_covers_staged_and_unstaged_alike() {
-    // The Changes panel does not distinguish the two (CHC-FR-03), so the
+    // The Commits panel does not distinguish the two (CHC-FR-03), so the
     // Diff tab it opens must show both.
     let f = Fixture::new();
     f.write("a.md", "one\n");

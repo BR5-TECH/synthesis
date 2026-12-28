@@ -363,9 +363,9 @@ export function GithubLens(props: GithubLensProps) {
         onViewChange={props.onViewChange}
         onDiscuss={props.onDiscuss}
         onOpenArtifact={props.onOpenArtifact}
-        onCreateDraft={host.onCreateDraft}
-        onOpenDraft={host.onOpenDraft}
-        onOpenDraftById={host.onOpenDraftById}
+        onCreateTask={host.onCreateTask}
+        onOpenTask={host.onOpenTask}
+        onOpenTaskById={host.onOpenTaskById}
         belowBand={notices}
         bandExtras={
           <>
@@ -408,7 +408,7 @@ export function GithubLens(props: GithubLensProps) {
           <button
             type="button"
             role="menuitem"
-            className="draft-actions__item"
+            className="task-actions__item"
             onClick={() => {
               close();
               setAddingTop(true);

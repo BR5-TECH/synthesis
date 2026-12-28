@@ -1,11 +1,11 @@
 /**
  * The discussion column of a Document tab
  * (`../../../specifications/ui/DTV-document-text-viewer.md` DTV-FR-JPNW,
- * DTV-FR-GAEL, DTV-FR-ELRU, DTV-FR-RFEC; `DDS-draft-discussion.md`
+ * DTV-FR-GAEL, DTV-FR-ELRU, DTV-FR-RFEC; `DDS-task-discussion.md`
  * DDS-FR-PCJN; `CMT-comments.md` CMT-FR-XHBO; `CVP-conversation-presentation.md`
  * CVP-FR-YITW).
  *
- * The column is the one every draft discussion has: the shared
+ * The column is the one every task discussion has: the shared
  * `DiscussionColumn` beside the document, with the splitter. Its owner is the
  * document of the collection, and it holds the whole-document discussion and
  * the fragment discussions of the document (CMS-FR-LHUM).
@@ -43,7 +43,7 @@ import {
   gridTemplate,
   Splitter,
   useDiscussionSplit,
-} from "../DraftDiscussion";
+} from "../TaskDiscussion";
 import type { HostSplitControls } from "../Editor/props";
 import {
   discussionFragment,

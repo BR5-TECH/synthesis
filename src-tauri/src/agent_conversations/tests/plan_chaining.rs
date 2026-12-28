@@ -91,17 +91,17 @@ fn proposals(h: &Harness, thread: &Discussion) -> Vec<crate::map_plan::MapPlanPr
     crate::map_plan::proposals_in(&h.root(), &thread.id)
 }
 
-fn draft(key: &str) -> serde_json::Value {
+fn task(key: &str) -> serde_json::Value {
     serde_json::json!({ "key": key, "op": "new_draft", "name": key, "body": "Build it." })
 }
 
 fn rows_call(keys: &[&str]) -> serde_json::Value {
-    let rows: Vec<serde_json::Value> = keys.iter().map(|k| draft(k)).collect();
-    serde_json::json!({ "rationale": said("Two drafts for the payments work."), "rows": rows })
+    let rows: Vec<serde_json::Value> = keys.iter().map(|k| task(k)).collect();
+    serde_json::json!({ "rationale": said("Two tasks for the payments work."), "rows": rows })
 }
 
 fn add_call(key: &str) -> serde_json::Value {
-    serde_json::json!({ "updates": [{ "action": "add", "key": key, "row": draft(key) }] })
+    serde_json::json!({ "updates": [{ "action": "add", "key": key, "row": task(key) }] })
 }
 
 // CVL-FR-KYBE, CVL-FR-NUOY, PPT-FR-IRFE, PPT-FR-PRPX, AGC-FR-ZPOI: the turn
@@ -116,7 +116,7 @@ fn a_turn_posts_its_card_updates_it_and_closes_with_a_comment() {
             serde_json::json!({ "number": 2 }),
         )),
         Ok(ScriptedReply::calls(PLAN_TOOL, add_call("c"))),
-        Ok(ScriptedReply::answer(said("I added a third draft after I read issue 2."))),
+        Ok(ScriptedReply::answer(said("I added a third task after I read issue 2."))),
     ]);
     let turn = run_turn(&h, &thread);
     assert_eq!(turn.state, AgentTurnState::AwaitingReply, "{:?}", turn.failure);
@@ -127,7 +127,7 @@ fn a_turn_posts_its_card_updates_it_and_closes_with_a_comment() {
     assert_eq!(keys, ["a", "b", "c"]);
     let comments = comments_of(&h, &thread);
     assert_eq!(comments.len(), 3, "the opening, the card, and the closing comment");
-    assert!(comments[2].body.contains("I added a third draft"));
+    assert!(comments[2].body.contains("I added a third task"));
     assert!(comments[2].attachments.contains(&Attachment::MapPlanProposal {
         proposal_id: all[0].id.clone(),
         update: Some(ProposalUpdateCounts { changed: 0, added: 1, withdrawn: 0 }),
@@ -160,7 +160,7 @@ fn two_calls_of_one_reply_dispatch_in_order() {
     let reply =
         ScriptedReply::calls(PLAN_TOOL, rows_call(&["a"])).and_calls(PLAN_TOOL, add_call("b"));
     let (h, thread) =
-        plan_harness(vec![Ok(reply), Ok(ScriptedReply::answer(said("I offered two drafts.")))]);
+        plan_harness(vec![Ok(reply), Ok(ScriptedReply::answer(said("I offered two tasks.")))]);
     let turn = run_turn(&h, &thread);
     assert_eq!(turn.state, AgentTurnState::AwaitingReply, "{:?}", turn.failure);
     let keys: Vec<String> = proposals(&h, &thread)[0].rows.iter().map(|r| r.key.clone()).collect();

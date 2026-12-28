@@ -150,21 +150,21 @@ fn offered_on(seed: impl FnOnce(&Harness) -> (ConversationOrigin, String)) -> Ve
         .collect()
 }
 
-// CVL-FR-DPWP: a turn of any target gets the three tools, a draft discussion
+// CVL-FR-DPWP: a turn of any target gets the three tools, a task discussion
 // and a note discussion as well as an artifact one.
 #[test]
-fn a_draft_and_a_note_turn_are_offered_the_three_read_tools() {
-    let draft = offered_on(|h| {
+fn a_task_and_a_note_turn_are_offered_the_three_read_tools() {
+    let task = offered_on(|h| {
         let created =
-            crate::drafts::create_draft_at_root(&h.root(), Some("Review me")).expect("draft");
-        crate::drafts::save_draft_file_impl(
+            crate::tasks::create_task_at_root(&h.root(), Some("Review me")).expect("draft");
+        crate::tasks::save_task_file_impl(
             &h.root(),
-            &created.draft.id,
+            &created.task.id,
             &created.file,
             "Hello there.",
         )
-        .expect("write the draft");
-        let thread = seed_draft_thread(h, &created.draft.id, &created.file);
+        .expect("write the task");
+        let thread = seed_task_thread(h, &created.task.id, &created.file);
         (ConversationOrigin::of(&thread), thread.comments[0].id.clone())
     });
     let note = offered_on(|h| {
@@ -179,7 +179,7 @@ fn a_draft_and_a_note_turn_are_offered_the_three_read_tools() {
             .clone();
         (origin, trigger)
     });
-    for tools in [draft, note] {
+    for tools in [task, note] {
         for name in OPENSPEC_TOOLS {
             assert!(tools.iter().any(|t| t == name), "{name} missing from {tools:?}");
         }

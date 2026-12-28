@@ -63,7 +63,7 @@ const NOT_INSTALLED_SECS: i64 = 300;
 
 /// GAC-FR-YBEK: what the pull request tools need, as GitHub names it.
 /// Without `contents: read` GitHub refuses a new pull request with "not all refs
-/// are readable", and without `contents: write` an App cannot end a draft.
+/// are readable", and without `contents: write` an App cannot end a task.
 pub const NEEDED_PERMISSIONS: &[(&str, &str)] = &[
     ("pull_requests", "write"),
     ("issues", "write"),

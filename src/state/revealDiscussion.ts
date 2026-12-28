@@ -9,7 +9,7 @@
  * - A surface that already shows the discussion is focused.
  * - A conversation tab that already shows it is focused.
  * - A note, or an owner that no longer resolves, opens the conversation tab.
- * - An available artifact or draft opens its owner surface.
+ * - An available artifact or task opens its owner surface.
  *
  * No branch creates a second surface for one discussion. The route is
  * synchronous, so two requests that arrive together cannot interleave. The

@@ -1,7 +1,7 @@
 //! The word a rendering names a change's kind by (`AGC-agent-conversations.md`
 //! AGC-FR-RVQP, AGC-FR-DKHT).
 
-use crate::draft_proposals::anchors::HunkKind;
+use crate::task_proposals::anchors::HunkKind;
 
 /// The kind word of an edit. A diagram hunk is named as a diagram edit,
 /// addition, or removal, and its text is its source (AGC-FR-DKHT).

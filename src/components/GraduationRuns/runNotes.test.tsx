@@ -75,7 +75,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function show(run: GraduationRun, extra: { onOpenDraft?: (id: string) => void } = {}) {
+function show(run: GraduationRun, extra: { onOpenTask?: (id: string) => void } = {}) {
   const onChanged = vi.fn();
   const view = render(<RunNotes run={run} onChanged={onChanged} nowMs={NOW} {...extra} />);
   return { onChanged, ...view };
@@ -176,8 +176,8 @@ describe("Agent notes", () => {
     const twice = (...names: string[]) => names.map((name) => [name, name]);
     expect(tooltips("n1")).toEqual(twice("Create follow-up", "Copy note"));
     expect(tooltips("n2")).toEqual(twice("Acknowledge", "Create follow-up", "Copy note"));
-    expect(tooltips("n3")).toEqual(twice("Open draft", "Copy note"));
-    expect(screen.getByText("draft created")).toHaveClass("t-meta");
+    expect(tooltips("n3")).toEqual(twice("Open task", "Copy note"));
+    expect(screen.getByText("task created")).toHaveClass("t-meta");
     expect(within(row).getByText("acknowledged")).toHaveClass("t-meta");
     expect(within(row).queryByRole("button", { name: "Acknowledge" })).toBeNull();
     expect(screen.getByText("The tests skip the leap-second case.")).toBeInTheDocument();
@@ -185,17 +185,17 @@ describe("Agent notes", () => {
 
   it.each([
     ["Acknowledge", "acknowledge_agent_note", "unknown_note", "The run does not hold this note now.", "agent note acknowledge refused"],
-    ["Create follow-up", "create_note_draft", "note_has_draft", "This note has a draft already.", "agent note draft refused"],
+    ["Create follow-up", "create_note_task", "note_has_task", "This note has a task already.", "agent note task refused"],
   ])("GRU-FR-VNOS, GRU-FR-PKUH, GRU-FR-WKJD: a refused %s renders on its row, and the row keeps its state", async (name, command, code, words, record) => {
     answers[command] = () => Promise.reject(code);
-    const onOpenDraft = vi.fn();
-    const { onChanged } = show(runWith([note(), note({ id: "n2" })]), { onOpenDraft });
+    const onOpenTask = vi.fn();
+    const { onChanged } = show(runWith([note(), note({ id: "n2" })]), { onOpenTask });
     const row = screen.getByTestId("graduation-agent-note-n1");
     await userEvent.click(within(row).getByRole("button", { name }));
     expect(await within(row).findByRole("alert")).toHaveTextContent(words);
     expect(within(row).getByRole("button", { name: "Acknowledge" })).not.toHaveAttribute("aria-disabled");
     expect(within(row).getByRole("button", { name })).not.toHaveAttribute("aria-disabled");
-    expect(onOpenDraft).not.toHaveBeenCalled();
+    expect(onOpenTask).not.toHaveBeenCalled();
     expect(within(screen.getByTestId("graduation-agent-note-n2")).queryByRole("alert")).toBeNull();
     expect(onChanged).not.toHaveBeenCalled();
     // RNF-FR-ZODV: no log record holds the text of a note.
@@ -208,53 +208,53 @@ describe("Agent notes", () => {
 
 describe("Create follow-up", () => {
   it.each(["new", "acknowledged"] as const)(
-    "GRU-FR-WKJD, GRU-FR-QOTB, GRU-FR-NXBE: a note that is %s gives a draft that opens with no toast, and the row shows it before the run is read again",
+    "GRU-FR-WKJD, GRU-FR-QOTB, GRU-FR-NXBE: a note that is %s gives a task that opens with no toast, and the row shows it before the run is read again",
     async (state) => {
-      answers.create_note_draft = () =>
+      answers.create_note_task = () =>
         Promise.resolve(runWith([note({ state: "acknowledged", draftId: "d-9" })]));
-      const onOpenDraft = vi.fn();
-      const { onChanged } = show(runWith([note({ state })]), { onOpenDraft });
+      const onOpenTask = vi.fn();
+      const { onChanged } = show(runWith([note({ state })]), { onOpenTask });
       const row = screen.getByTestId("graduation-agent-note-n1");
       await userEvent.click(within(row).getByRole("button", { name: "Create follow-up" }));
-      expect(await within(row).findByText("draft created")).toBeInTheDocument();
-      expect(callsOf("create_note_draft")).toEqual([{ runId: "r1", noteId: "n1" }]);
-      expect(onOpenDraft.mock.calls).toEqual([["d-9"]]);
+      expect(await within(row).findByText("task created")).toBeInTheDocument();
+      expect(callsOf("create_note_task")).toEqual([{ runId: "r1", noteId: "n1" }]);
+      expect(onOpenTask.mock.calls).toEqual([["d-9"]]);
       expect(onChanged).toHaveBeenCalledTimes(1);
       expect(visibleToasts()).toEqual([]);
       expect(within(row).queryByText("acknowledged")).toBeNull();
       expect(within(row).queryByRole("button", { name: "Acknowledge" })).toBeNull();
       expect(within(row).queryByRole("button", { name: "Create follow-up" })).toBeNull();
-      const open = within(row).getByRole("button", { name: "Open draft" });
+      const open = within(row).getByRole("button", { name: "Open task" });
       expect(open).toHaveFocus();
       await userEvent.click(open);
-      expect(onOpenDraft.mock.calls).toEqual([["d-9"], ["d-9"]]);
-      expect(callsOf("create_note_draft")).toHaveLength(1);
+      expect(onOpenTask.mock.calls).toEqual([["d-9"], ["d-9"]]);
+      expect(callsOf("create_note_task")).toHaveLength(1);
     },
   );
 
-  it("GRU-FR-NXBE: a draft that is also a change request raises an Info toast that names the feature", async () => {
-    answers.create_note_draft = () =>
+  it("GRU-FR-NXBE: a task that is also a task raises an Info toast that names the feature", async () => {
+    answers.create_note_task = () =>
       Promise.resolve(
         runWith([note({ state: "acknowledged", draftId: "d-9", changeRequestFeatureId: "PAY-3" })]),
       );
-    const onOpenDraft = vi.fn();
-    show(runWith([note()]), { onOpenDraft });
+    const onOpenTask = vi.fn();
+    show(runWith([note()]), { onOpenTask });
     await userEvent.click(screen.getByRole("button", { name: "Create follow-up" }));
     await waitFor(() => expect(visibleToasts()).toHaveLength(1));
-    expect(onOpenDraft.mock.calls).toEqual([["d-9"]]);
+    expect(onOpenTask.mock.calls).toEqual([["d-9"]]);
     expect(visibleToasts()[0]).toMatchObject({
       level: "Info",
-      body: "The draft of the note is also a change request of the feature PAY-3.",
+      body: "The task of the note now belongs to the feature PAY-3.",
     });
   });
 
   it.each([
     ["Acknowledge", "acknowledge_agent_note"],
-    ["Create follow-up", "create_note_draft"],
+    ["Create follow-up", "create_note_task"],
   ])("GRU-FR-WKJD: while %s runs, both buttons of the note ignore a click, and another note does not wait", async (name, command) => {
     const call = held<GraduationRun>();
     answers[command] = () => call.promise;
-    show(runWith([note(), note({ id: "n2" })]), { onOpenDraft: vi.fn() });
+    show(runWith([note(), note({ id: "n2" })]), { onOpenTask: vi.fn() });
     const row = within(screen.getByTestId("graduation-agent-note-n1"));
     await userEvent.click(row.getByRole("button", { name }));
     for (const label of ["Acknowledge", "Create follow-up"]) {
@@ -263,7 +263,7 @@ describe("Create follow-up", () => {
       await userEvent.click(button);
     }
     const ids = () => callsOf(command).map((args) => (args as { noteId: string }).noteId);
-    expect([...callsOf("acknowledge_agent_note"), ...callsOf("create_note_draft")]).toHaveLength(1);
+    expect([...callsOf("acknowledge_agent_note"), ...callsOf("create_note_task")]).toHaveLength(1);
     const other = within(screen.getByTestId("graduation-agent-note-n2"));
     await userEvent.click(other.getByRole("button", { name }));
     expect(ids()).toEqual(["n1", "n2"]);
@@ -397,15 +397,15 @@ describe("Follow-ups", () => {
     expect(document.querySelector("b, i, script")).toBeNull();
   });
 
-  it("GRU-FR-JVPU: a proposed follow-up shows Create draft and Dismiss, and Dismiss invokes decide_follow_up with dismiss", async () => {
+  it("GRU-FR-JVPU: a proposed follow-up shows Create task and Dismiss, and Dismiss invokes decide_follow_up with dismiss", async () => {
     answers.decide_follow_up = () => Promise.resolve(runWith(undefined, [followUp({ state: "dismissed" })]));
     const { onChanged } = show(runWith(undefined, [followUp()]));
     const row = screen.getByTestId("graduation-follow-up-f1");
-    expect(within(row).getByRole("button", { name: "Create draft" })).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Create task" })).toBeInTheDocument();
     await userEvent.click(within(row).getByRole("button", { name: "Dismiss" }));
     expect(callsOf("decide_follow_up")).toEqual([{ runId: "r1", followUpId: "f1", decision: "dismiss" }]);
     expect(await within(row).findByText("dismissed")).toHaveClass("t-meta");
-    expect(within(row).queryByRole("button", { name: "Create draft" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Create task" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Dismiss" })).toBeNull();
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(visibleToasts()).toHaveLength(0);
@@ -416,46 +416,46 @@ describe("Follow-ups", () => {
     answers.decide_follow_up = () => call.promise;
     show(runWith(undefined, [followUp(), followUp({ id: "f2" })]));
     const row = screen.getByTestId("graduation-follow-up-f1");
-    await userEvent.click(within(row).getByRole("button", { name: "Create draft" }));
-    expect(within(row).getByRole("button", { name: "Create draft" })).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(within(row).getByRole("button", { name: "Create task" }));
+    expect(within(row).getByRole("button", { name: "Create task" })).toHaveAttribute("aria-disabled", "true");
     expect(within(row).getByRole("button", { name: "Dismiss" })).toHaveAttribute("aria-disabled", "true");
-    expect(within(screen.getByTestId("graduation-follow-up-f2")).getByRole("button", { name: "Create draft" })).not.toHaveAttribute("aria-disabled");
+    expect(within(screen.getByTestId("graduation-follow-up-f2")).getByRole("button", { name: "Create task" })).not.toHaveAttribute("aria-disabled");
     call.release(runWith(undefined, [followUp({ state: "accepted", draftId: "d-9" }), followUp({ id: "f2" })]));
-    expect(await within(row).findByText("draft created")).toBeInTheDocument();
+    expect(await within(row).findByText("task created")).toBeInTheDocument();
   });
 
-  it("GRU-FR-JVPU, GRU-FR-VNOS: Create draft accepts, the row says draft created, and an Info toast names the draft", async () => {
+  it("GRU-FR-JVPU, GRU-FR-VNOS: Create task accepts, the row says task created, and an Info toast names the task", async () => {
     answers.decide_follow_up = () =>
       Promise.resolve(runWith(undefined, [followUp({ state: "accepted", draftId: "d-9" })]));
-    const onOpenDraft = vi.fn();
-    show(runWith(undefined, [followUp()]), { onOpenDraft });
+    const onOpenTask = vi.fn();
+    show(runWith(undefined, [followUp()]), { onOpenTask });
     const row = screen.getByTestId("graduation-follow-up-f1");
-    await userEvent.click(within(row).getByRole("button", { name: "Create draft" }));
+    await userEvent.click(within(row).getByRole("button", { name: "Create task" }));
     expect(callsOf("decide_follow_up")).toEqual([{ runId: "r1", followUpId: "f1", decision: "accept" }]);
-    expect(await within(row).findByText("draft created")).toBeInTheDocument();
+    expect(await within(row).findByText("task created")).toBeInTheDocument();
     const toasts = visibleToasts();
     expect(toasts).toHaveLength(1);
     expect(toasts[0]).toMatchObject({
       level: "Info",
-      title: "Draft created",
-      body: 'The draft "Move the window to the store" is created.',
+      title: "Task created",
+      body: 'The task "Move the window to the store" is created.',
       address: null,
     });
     toasts[0].link?.onActivate();
-    expect(onOpenDraft).toHaveBeenCalledWith("d-9");
+    expect(onOpenTask).toHaveBeenCalledWith("d-9");
   });
 
-  it("GRU-FR-VNOS: the toast of a run of a Factory item says the draft is also a change request of the feature", async () => {
+  it("GRU-FR-VNOS: the toast of a run of a Factory item says the task is also a task of the feature", async () => {
     answers.decide_follow_up = () =>
       Promise.resolve(
         runWith(undefined, [followUp({ state: "accepted", draftId: "d-9", changeRequestFeatureId: "f3" })]),
       );
     show(runWith(undefined, [followUp()]));
-    await userEvent.click(screen.getByRole("button", { name: "Create draft" }));
-    await screen.findByText("draft created");
+    await userEvent.click(screen.getByRole("button", { name: "Create task" }));
+    await screen.findByText("task created");
     expect(visibleToasts()[0]).toMatchObject({
       level: "Info",
-      body: 'The draft "Move the window to the store" is created. The draft is also a change request of the feature f3.',
+      body: 'The task "Move the window to the store" is created in the feature f3.',
     });
   });
 
@@ -463,42 +463,42 @@ describe("Follow-ups", () => {
     answers.decide_follow_up = () =>
       Promise.resolve(runWith(undefined, [followUp({ state: "accepted", draftId: "d-9" })]));
     const { rerender } = show(runWith(undefined, [followUp()]));
-    await userEvent.click(screen.getByRole("button", { name: "Create draft" }));
-    await screen.findByText("draft created");
+    await userEvent.click(screen.getByRole("button", { name: "Create task" }));
+    await screen.findByText("task created");
     rerender(<RunNotes run={runWith(undefined, [followUp()])} onChanged={() => {}} nowMs={NOW} />);
-    expect(screen.getByText("draft created")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Create draft" })).toBeNull();
+    expect(screen.getByText("task created")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create task" })).toBeNull();
   });
 
-  it("GRU-FR-JVPU: an accepted follow-up shows draft created and Open draft, which opens its draft", async () => {
-    const onOpenDraft = vi.fn();
+  it("GRU-FR-JVPU: an accepted follow-up shows task created and Open task, which opens its task", async () => {
+    const onOpenTask = vi.fn();
     show(runWith(undefined, [followUp({ state: "accepted", draftId: "d-7" }), followUp({ id: "f2", state: "accepted" })]), {
-      onOpenDraft,
+      onOpenTask,
     });
     const row = screen.getByTestId("graduation-follow-up-f1");
-    expect(within(row).getByText("draft created")).toHaveClass("t-meta");
-    expect(within(row).queryByRole("button", { name: "Create draft" })).toBeNull();
-    await userEvent.click(within(row).getByRole("button", { name: "Open draft" }));
-    expect(onOpenDraft).toHaveBeenCalledWith("d-7");
-    // A record with no draft id offers nothing to open.
-    expect(within(screen.getByTestId("graduation-follow-up-f2")).queryByRole("button", { name: "Open draft" })).toBeNull();
+    expect(within(row).getByText("task created")).toHaveClass("t-meta");
+    expect(within(row).queryByRole("button", { name: "Create task" })).toBeNull();
+    await userEvent.click(within(row).getByRole("button", { name: "Open task" }));
+    expect(onOpenTask).toHaveBeenCalledWith("d-7");
+    // A record with no task id offers nothing to open.
+    expect(within(screen.getByTestId("graduation-follow-up-f2")).queryByRole("button", { name: "Open task" })).toBeNull();
   });
 
-  it("GRU-FR-JVPU: where the host gives no draft route, Open draft opens the draft through the shell", async () => {
-    const openDraft = vi.fn();
-    configureDecompositionRoutes({ openDraft } as unknown as DecompositionRoutes);
+  it("GRU-FR-JVPU: where the host gives no task route, Open task opens the task through the shell", async () => {
+    const openTask = vi.fn();
+    configureDecompositionRoutes({ openTask } as unknown as DecompositionRoutes);
     show(runWith(undefined, [followUp({ state: "accepted", draftId: "d-7" })]));
-    await userEvent.click(screen.getByRole("button", { name: "Open draft" }));
-    expect(openDraft).toHaveBeenCalledWith("d-7");
+    await userEvent.click(screen.getByRole("button", { name: "Open task" }));
+    expect(openTask).toHaveBeenCalledWith("d-7");
   });
 
   it("GRU-FR-VNOS: a refused decision renders on its row, the row keeps its state, and no toast shows", async () => {
     answers.decide_follow_up = () => Promise.reject(new Error("follow_up_decided"));
     const { onChanged } = show(runWith(undefined, [followUp(), followUp({ id: "f2" })]));
     const row = screen.getByTestId("graduation-follow-up-f1");
-    await userEvent.click(within(row).getByRole("button", { name: "Create draft" }));
+    await userEvent.click(within(row).getByRole("button", { name: "Create task" }));
     expect(await within(row).findByRole("alert")).toHaveTextContent("This follow-up has a decision already.");
-    expect(within(row).getByRole("button", { name: "Create draft" })).not.toHaveAttribute("aria-disabled");
+    expect(within(row).getByRole("button", { name: "Create task" })).not.toHaveAttribute("aria-disabled");
     expect(within(row).getByRole("button", { name: "Dismiss" })).not.toHaveAttribute("aria-disabled");
     expect(within(screen.getByTestId("graduation-follow-up-f2")).queryByRole("alert")).toBeNull();
     expect(onChanged).not.toHaveBeenCalled();
@@ -533,12 +533,12 @@ describe("Follow-ups", () => {
 });
 
 describe("the refusal words", () => {
-  it("GRU-FR-VNOS: each refusal code of the commands reads in words, and a draft storage error keeps its text", () => {
+  it("GRU-FR-VNOS: each refusal code of the commands reads in words, and a task storage error keeps its text", () => {
     expect(notesRefusal("unknown_note")).toBe("The run does not hold this note now.");
-    expect(notesRefusal("note_has_draft")).toBe("This note has a draft already.");
+    expect(notesRefusal("note_has_task")).toBe("This note has a task already.");
     expect(notesRefusal("unknown_follow_up")).toBe("The run does not hold this follow-up now.");
     expect(notesRefusal("Error: follow_up_decided")).toBe("This follow-up has a decision already.");
     expect(notesRefusal(new Error("run_not_found"))).toBe("The run was not found.");
-    expect(notesRefusal("draft_name_taken: Move the window")).toBe("draft_name_taken: Move the window");
+    expect(notesRefusal("task_name_taken: Move the window")).toBe("task_name_taken: Move the window");
   });
 });

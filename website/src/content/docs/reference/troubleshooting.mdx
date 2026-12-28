@@ -70,7 +70,7 @@ Correct the cause first. Then select **Continue**: the run goes on from the plac
 | --- | --- |
 | `Stopped when the application closed` | Select **Continue** |
 | `Stopped — the agent turn could not start` | The text after it names the cause: Docker, the image, or the credential |
-| `Stopped — the turn reached its time limit`, or `Stopped at the total time limit` | Select **Change the time limit**, or make the change smaller |
+| `Stopped — the turn reached its time limit`, or `Stopped at the total time limit` | Select **Change the time limit**, or make the task smaller |
 | `Stopped — the agent process exited` | Read the last lines of the log. Often the service of the agent refused the work, for example an expired token or a usage limit. A new token goes in **Settings**, **AI providers**, **Agentic AI** |
 | `Codex is not signed in on this machine.` | Run `codex login` in a terminal |
 | `Stopped: the required checks did not pass` | The run lists the checks. Correct the cause, or the image when a tool is missing |
@@ -80,7 +80,7 @@ Correct the cause first. Then select **Continue**: the run goes on from the plac
 | `The Microsandbox VM could not start: …` | Correct the cause in the message. To work without it, select **None** in **Settings**, **Runs**, **Isolation** |
 | `Failed` | This run cannot continue. Read the reason and the log. Then select **Discard run**, and **Restart** |
 
-[Implement a change](/synthesis/work/implement-a-change/) explains each button of a run.
+[Implement a task](/synthesis/work/implement-a-task/) explains each button of a run.
 
 ## GitHub refuses the work
 
@@ -108,17 +108,17 @@ Correct the cause first. Then select **Continue**: the run goes on from the plac
 | `The secrets of … are locked, and this computer has no key.` | Connect from a computer that you used with this host before |
 | `The Synthesis application on … has this project open. Close it there first.` | The application on the host has the project open. Close it there |
 
-## Changes and notes are not pushed
+## Tasks and notes are not pushed
 
-The state is in the top bar. Select the text to see the reason and the actions. The messages call a change a "draft".
+The state is in the top bar. Select the text to see the reason and the actions.
 
 | You see | Do this |
 | --- | --- |
-| `1 draft only on this machine` | This is normal for a change that you still write. **Share drafts** pushes it |
-| `Drafts not pushed, will retry` | Read the reason in the panel. For `The remote refused the sign-in`, correct the GitHub token. Then select **Retry now** |
+| `1 task only on this machine` | This is normal for a task that you still write. **Share tasks** pushes it |
+| `Tasks not pushed, will retry` | Read the reason in the panel. For `The remote refused the sign-in`, correct the GitHub token. Then select **Retry now** |
 | `Git has no author name or email` | Set `git config --global user.name` and `user.email` |
-| `A newer draft waits` | A teammate changed the same change. Your text stays. Share your drafts to get theirs |
-| `Drafts conflict with the remote` | Run `git worktree list` in the repository and go to the folder on the branch `synthesis`. Resolve the merge there with Git, and commit |
+| `A newer task waits` | A teammate changed the same task. Your text stays. Share your tasks to get theirs |
+| `Tasks conflict with the remote` | Run `git worktree list` in the repository and go to the folder on the branch `synthesis`. Resolve the merge there with Git, and commit |
 
 If `git status` in that folder names `.synthesis/plan.flow`, two people changed the same field of the plan. The file has your version. To keep it, run `git add .synthesis/plan.flow` and `git commit --no-edit`. To take the version of the other person, first run `git checkout --theirs .synthesis/plan.flow`.
 

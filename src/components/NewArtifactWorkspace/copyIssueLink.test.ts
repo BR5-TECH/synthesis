@@ -68,7 +68,7 @@ describe("copyIssueLink", () => {
     // NTF-FR-EPOA states the key, the title, and the body, not this module.
     expect(visibleToasts()[0]).toEqual(
       expect.objectContaining({
-        key: "draft-issue-link-copied",
+        key: "task-issue-link-copied",
         title: "Link copied",
         body: "The link to issue #418 is on the clipboard.",
       }),
@@ -96,7 +96,7 @@ describe("copyIssueLink", () => {
     // NTF-FR-RQFW states the key, the title, and the body, not this module.
     expect(visibleToasts()[0]).toEqual(
       expect.objectContaining({
-        key: "draft-issue-link-copy-failed",
+        key: "task-issue-link-copy-failed",
         title: "Link not copied",
         body: "The link to issue #418 was not copied to the clipboard.",
       }),

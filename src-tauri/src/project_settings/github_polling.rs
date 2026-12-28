@@ -60,10 +60,11 @@ pub struct GithubPendingClaim {
     pub issue_number: u64,
     pub issue_url: String,
     pub project_node_id: String,
-    /// `None` until the shadow draft exists (GPP-FR-CWGH). Serialised as
+    /// `None` until the shadow task exists (GPP-FR-CWGH). Serialised as
     /// `null` on the wire; the TOML encoder omits an absent value.
     #[serde(default)]
-    pub draft_id: Option<String>,
+    #[serde(rename = "draftId")]
+    pub task_id: Option<String>,
     /// RFC 3339 UTC.
     pub claimed_at: String,
 }
@@ -87,7 +88,7 @@ impl GithubPendingClaim {
             && !self.issue_url.is_empty()
             && !self.project_node_id.is_empty()
             && !self.claimed_at.is_empty()
-            && self.draft_id.as_deref().is_none_or(|id| !id.is_empty())
+            && self.task_id.as_deref().is_none_or(|id| !id.is_empty())
     }
 }
 

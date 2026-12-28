@@ -3,7 +3,7 @@
 
 use super::model::{ApprovalState, AutonomyScope, PauseReason};
 use super::ops_control::{get_state_impl, pause_impl, set_autonomy_impl};
-use super::ops_items::link_change_request_impl;
+use super::ops_items::link_task_text_impl;
 use super::ready::{approve_and_mark, effect_impl, revoke_and_mark, ReadyEffect};
 use super::tests_fake::{flow_harness, openspec_changes, FakeEffects};
 use crate::delivery::github::edits::{GithubDeliveryEdit, SeenValue};
@@ -11,12 +11,12 @@ use crate::delivery::github::load_plan_impl;
 use crate::delivery::github::ready::{apply_author_edit, EditAnswer};
 use crate::delivery::github::tests::fake::{Harness, PROJECT};
 use crate::delivery::settings::{DeliverySettings, DeliverySourceChoice};
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::logging::BUFFER;
 use crate::project_settings::factory_settings::AutonomyLevel;
 
 /// The epic `issue-1`, the feature `issue-2`, and the task `issue-3` with a
-/// change request, each at the status given.
+/// task, each at the status given.
 fn plan(epic: Option<&str>, feature: Option<&str>, task: Option<&str>) -> Harness {
     let h = Harness::github_plan();
     h.save_delivery_settings(&DeliverySettings {
@@ -47,8 +47,8 @@ fn status_on_github(h: &Harness, number: u64) -> Option<String> {
 
 fn link(h: &Harness, fx: &FakeEffects) {
     openspec_changes(h, &["c-3"]);
-    let cr = ChangeRequestRef::Openspec { change: "c-3".into() };
-    link_change_request_impl(&h.handle(), &BUFFER, fx, "issue-3", cr).unwrap();
+    let task_text = TaskText::Openspec { change: "c-3".into() };
+    link_task_text_impl(&h.handle(), &BUFFER, fx, "issue-3", task_text).unwrap();
 }
 
 fn set(h: &Harness, fx: &FakeEffects, id: &str, seen: Option<&str>, status: &str) -> EditAnswer {
@@ -116,7 +116,7 @@ fn a_ready_status_of_github_or_of_an_epic_approves_nothing() {
     assert_eq!(set(&h, &fx, "issue-1", Some("Todo"), "Ready").approval_error, None);
 }
 
-// FOR-FR-MQAK, GDP-FR-FDHQ: a task with no change request takes the status, and
+// FOR-FR-MQAK, GDP-FR-FDHQ: a task that is not in the plan takes the status, and
 // the answer says why it is not approved. The frontend reads `approvalError`
 // beside the plan.
 #[test]
@@ -127,9 +127,9 @@ fn a_refused_approval_keeps_the_status() {
     assert_eq!(status_on_github(&h, 3).as_deref(), Some("Ready"));
     assert_eq!(approval(&h, &fx, "issue-3"), ApprovalState::Proposed);
     let json = serde_json::to_value(&answer).unwrap();
-    assert_eq!(json["approvalError"]["code"], "no_change_request");
+    assert_eq!(json["approvalError"]["code"], "no_text");
     assert!(json["tracker"].is_array(), "the plan is the answer itself");
-    // The same status again approves it once the task has its change request.
+    // The same status again approves it once the task has its task.
     link(&h, &fx);
     assert_eq!(set(&h, &fx, "issue-3", Some("Ready"), "Ready").approval_error, None);
     assert_eq!(approval(&h, &fx, "issue-3"), ApprovalState::Approved);
@@ -264,7 +264,7 @@ fn the_effect_of_ready_follows_the_orchestrator() {
         (e.approves, e.starts_run)
     };
     assert_eq!(effect("issue-1"), (false, false), "an epic");
-    assert_eq!(effect("issue-3"), (false, false), "a task with no change request");
+    assert_eq!(effect("issue-3"), (false, false), "a task that is not in the plan");
     link(&h, &fx);
     assert_eq!(effect("issue-3"), (true, false), "the level step");
     set_autonomy_impl(&app, &BUFFER, &fx, AutonomyScope::Project, Some(AutonomyLevel::NextGate))

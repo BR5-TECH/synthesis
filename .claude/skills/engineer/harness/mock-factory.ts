@@ -12,16 +12,16 @@
  * `?factoryStalePlan` refuses each apply with `stale_plan`, `?factoryFails`
  * refuses `get_factory_state`, `?factoryInboxMany` adds rows so a group
  * shows `N more`, and `?factoryHldUnset` serves the HLD paths as unset (null).
- * `?factoryLinkRefuse=<code>` refuses each `link_change_request` with that
- * code (`unknown_draft`, `unknown_change`, `not_approvable`), and
+ * `?factoryLinkRefuse=<code>` refuses each `link_task_text` with that
+ * code (`unknown_task`, `unknown_change`, `not_approvable`), and
  * `?factoryStoriesFlow` serves the stories of a feature from a Flow
  * description (RMP-FR-WOTA). `set_factory_limit` keeps the limits it is given
- * (FRG-FR-DEIV) and refuses as SPL-FR-OPOU says. `create_feature_tasks`
+ * (FRG-FR-DEIV) and refuses as SPL-FR-OPOU says. `add_feature_tasks`
  * creates the tasks under the feature with `?deliveryGithub`, and in the state
  * alone without it. `?factoryCreatePartial` stops its first call after the
- * first task. The feature f5 has no change request, for the planning entry.
+ * first task. The feature f5 has no task, for the planning entry.
  * `?factoryManyTasks` adds 14 open tasks with long names to f1
- * (`mock-flow-plan.ts`), `?changeSetProposal` adds the change request d-5 to it
+ * (`mock-flow-plan.ts`), `?changeSetProposal` adds the task d-5 to it
  * (`mock-change-set.ts`), and `?factoryNextGate` sets the level `next_gate`.
  */
 
@@ -34,10 +34,10 @@ import { NOT_HANDLED } from "./mock-github-polling";
 import { createGithubTask } from "./mock-github-plan";
 import { T7_LIVE_UNTIL, T7_RESTS, runNoteInboxRows } from "./mock-factory-runs";
 
-/** The names of the drafts of `mock-core.ts` that are change requests with no task. */
-const DRAFT_NAMES: Record<string, string> = { "d-1": "NAW-new-artifact", "d-2": "Comments export" };
+/** The names of the tasks of `mock-core.ts` that are tasks that are not in the plan. */
+const TASK_NAMES: Record<string, string> = { "d-1": "NAW-new-artifact", "d-2": "Comments export" };
 
-/** `?factoryCreatePartial`: whether the first call of `create_feature_tasks` still stops. */
+/** `?factoryCreatePartial`: whether the first call of `add_feature_tasks` still stops. */
 let createStops = new URLSearchParams(location.search).has("factoryCreatePartial");
 
 const flag = (name: string) => new URLSearchParams(location.search).has(name);
@@ -65,7 +65,7 @@ const item = (
   kind,
   approval: status === "not_approved" ? "proposed" : "approved",
   approvedAt: status === "not_approved" ? null : minutesAgo(600),
-  changeRequest: null,
+  taskText: null,
   taskBranch: null,
   runs: [],
   status,
@@ -91,7 +91,7 @@ const run = (runId: string, state: string, pass: number, phase: "work" | "review
   proof,
 });
 
-const draft = (draftId: string) => ({ kind: "draft", draftId });
+const task = (taskId: string) => ({ kind: "task", taskId });
 
 let revision = 1;
 let state: Item = {
@@ -105,22 +105,22 @@ let state: Item = {
     item("f1", "feature", "waiting", { hld: ["PAY-1"] }),
     item("t1", "task", "awaiting_merge", {
       hld: ["PAY-1"],
-      changeRequest: draft("d-tok"),
+      taskText: task("d-tok"),
       runs: ["run-t1"],
       taskBranch: "factory/t1",
       latestRun: run("run-t1", "completed", 2, "proof", "attached"),
     }),
-    item("t2", "task", "waiting", { hld: ["PAY-1"], changeRequest: draft("d-card"), waitsOn: ["t1"] }),
+    item("t2", "task", "waiting", { hld: ["PAY-1"], taskText: task("d-card"), waitsOn: ["t1"] }),
     item("t3", "task", "not_approved", {
       hld: ["PAY-1"],
-      changeRequest: { kind: "openspec", change: "add-3ds-challenge" },
+      taskText: { kind: "openspec", change: "add-3ds-challenge" },
     }),
     item("f2", "feature", "not_approved", { hld: ["PAY-2"] }),
     item("t4", "task", "not_approved", { hld: ["PAY-2"] }),
     item("t5", "task", "not_approved", { hld: ["PAY-2"] }),
     item("t6", "task", "not_approved", { hld: ["PAY-2"] }),
     item("x1", "defect", "failed", {
-      changeRequest: draft("d-decline"),
+      taskText: task("d-decline"),
       runs: ["run-x1"],
       offHld: true,
       latestRun: run("run-x1", "failed", 1, "work"),
@@ -130,7 +130,7 @@ let state: Item = {
     // `?factoryRestingQuestion` rests it in `awaiting_author`.
     item("t7", "task", T7_RESTS ? "awaiting_author" : "running", {
       hld: ["PAY-3"],
-      changeRequest: draft("d-velocity"),
+      taskText: task("d-velocity"),
       runs: ["run-t7"],
       latestRun: run("run-t7", T7_RESTS ? "awaiting_author" : "working", 2, "work"),
     }),
@@ -138,7 +138,7 @@ let state: Item = {
     // `?maintainer`: t8 is held by the Maintainer. `?factorySlots`: it waits for a slot.
     item("t8", "task", flag("maintainer") ? "held" : "ready", {
       hld: ["PAY-4"],
-      changeRequest: draft("d-payout"),
+      taskText: task("d-payout"),
       level: "batch",
       heldFor: flag("maintainer") ? ["t7"] : [],
       heldBy: flag("maintainer") ? "maintainer" : null,
@@ -152,11 +152,11 @@ let state: Item = {
   queueProposals: [
     { id: "qp-1", change: [{ kind: "add_edge", from: "t2", to: "t3" }], agentId: "planner", commentRef: "c-1", planRevision: "rev-1", at: minutesAgo(20) },
   ],
-  // FOR-FR-OBVS: two drafts of Card capture that have no task yet, in an order.
+  // FOR-FR-OBVS: two tasks of Card capture that are not in the plan yet, in an order.
   unpublished: [
-    { featureId: "f1", draftId: "d-2", after: [], itemId: null },
-    { featureId: "f1", draftId: "d-1", after: ["d-2"], itemId: null },
-    ...(flag("changeSetProposal") ? [{ featureId: "f1", draftId: "d-5", after: [], itemId: null }] : []),
+    { featureId: "f1", taskId: "d-2", after: [], itemId: null },
+    { featureId: "f1", taskId: "d-1", after: ["d-2"], itemId: null },
+    ...(flag("changeSetProposal") ? [{ featureId: "f1", taskId: "d-5", after: [], itemId: null }] : []),
   ],
   roles: { planning: null, floor: null, reconcile: null, architecture: null },
 };
@@ -402,13 +402,13 @@ if (flag("factoryNextGate")) {
   for (const i of state.items) if (i.level === "step") i.level = "next_gate";
 }
 
-/** MPR-FR-GVOD / FOR-FR-KZHC: set the order of a change request with no task, add it, or drop it (`after` null). */
-export function reworkUnpublished(featureId: string, draftId: string, after: string[] | null): void {
-  const kept = state.unpublished.filter((u: Item) => u.draftId !== draftId);
-  const held = state.unpublished.find((u: Item) => u.draftId === draftId);
+/** MPR-FR-GVOD / FOR-FR-KZHC: set the order of a task that is not in the plan, add it, or drop it (`after` null). */
+export function reworkUnpublished(featureId: string, taskId: string, after: string[] | null): void {
+  const kept = state.unpublished.filter((u: Item) => u.taskId !== taskId);
+  const held = state.unpublished.find((u: Item) => u.taskId === taskId);
   if (after === null) state.unpublished = kept;
   else if (held) held.after = after;
-  else state.unpublished = [...kept, { featureId, draftId, after, itemId: null }];
+  else state.unpublished = [...kept, { featureId, taskId, after, itemId: null }];
   changed();
 }
 
@@ -459,7 +459,7 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       changed();
       return done;
     }
-    case "link_change_request": {
+    case "link_task_text": {
       // FOR-FR-SDXP / FOR-FR-HUXS: a container refuses; `?factoryLinkRefuse=<code>` refuses with that code.
       const refuse = new URLSearchParams(location.search).get("factoryLinkRefuse");
       if (refuse) return Promise.reject({ code: refuse, message: refuse });
@@ -467,34 +467,34 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       if (!target || (target.kind !== "task" && target.kind !== "defect")) {
         return Promise.reject({ code: "not_approvable", message: "The item cannot be approved." });
       }
-      const done = setItem(a.itemId, { changeRequest: a.changeRequest });
+      const done = setItem(a.itemId, { taskText: a.taskText });
       changed();
       return done;
     }
-    case "create_feature_tasks": {
-      // FOR-FR-NVRM to FOR-FR-FDHE: a task for each change request of the feature, approved last.
+    case "add_feature_tasks": {
+      // FOR-FR-NVRM to FOR-FR-FDHE: a task for each task of the feature, approved last.
       const set = state.unpublished.filter((u: Item) => u.featureId === a.featureId);
       if (set.length === 0) return Promise.reject({ code: "nothing_to_create", message: "Nothing to create." });
       if (a.planRevision !== state.planRevision) return Promise.reject({ code: "stale_plan", message: "The plan changed." });
-      const after = (id: string): string[] => a.order.find((o: Item) => o.draftId === id)?.after ?? [];
-      if (set.some((u: Item) => after(u.draftId).some((id) => after(id).includes(u.draftId)))) {
-        return Promise.reject({ code: "order_cycle", message: "The change requests wait for each other." });
+      const after = (id: string): string[] => a.order.find((o: Item) => o.taskId === id)?.after ?? [];
+      if (set.some((u: Item) => after(u.taskId).some((id) => after(id).includes(u.taskId)))) {
+        return Promise.reject({ code: "order_cycle", message: "The tasks wait for each other." });
       }
       const feature = state.items.find((i: Item) => i.itemId === a.featureId);
       const stop = createStops;
       createStops = false;
       for (const u of set) {
         if (u.itemId) continue;
-        const name = DRAFT_NAMES[u.draftId] ?? u.draftId;
-        u.itemId = deliveryIsGithub() ? createGithubTask(name, a.featureId, "", u.draftId) : `new-${u.draftId}`;
-        state.items.push(item(u.itemId, "task", "not_approved", { approval: "proposed", hld: feature?.hld ?? [], changeRequest: draft(u.draftId) }));
+        const name = TASK_NAMES[u.taskId] ?? u.taskId;
+        u.itemId = deliveryIsGithub() ? createGithubTask(name, a.featureId, "", u.taskId) : `new-${u.taskId}`;
+        state.items.push(item(u.itemId, "task", "not_approved", { approval: "proposed", hld: feature?.hld ?? [], taskText: task(u.taskId) }));
         state.order.push(u.itemId);
         if (stop) break;
       }
-      const tasks = set.map((u: Item) => ({ draftId: u.draftId, itemId: u.itemId }));
+      const tasks = set.map((u: Item) => ({ taskId: u.taskId, itemId: u.itemId }));
       if (stop) {
         changed();
-        const error = { code: "github_unreachable", message: "GitHub did not answer.", draftId: null };
+        const error = { code: "github_unreachable", message: "GitHub did not answer.", taskId: null };
         return { tasks, complete: false, error, statusError: null };
       }
       if (a.approve) {
@@ -529,9 +529,9 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
               ],
               other: [{ text: "The checkout works with a screen reader", state: "not_covered", sources: [], evidence: "", missing: "" }],
               unused: ["d-1"],
-              changeRequests: [
-                { id: "d-2", kind: "draft", itemId: null, name: "Tokenize the card" },
-                { id: "d-1", kind: "draft", itemId: null, name: "Rename the checkout panel" },
+              tasks: [
+                { id: "d-2", kind: "task", itemId: null, name: "Tokenize the card" },
+                { id: "d-1", kind: "task", itemId: null, name: "Rename the checkout panel" },
               ],
               notJudged: [{ itemId: "t2", name: "Card form" }],
             },
@@ -681,7 +681,7 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       return {
         feature: { id: feature[0], title: feature[1], path: "flows/payments-hld.md", line: 10, textHash: `hash-${feature[0]}` },
         items: state.items.filter((i: Item) => i.hld.includes(feature[0])).map((i: Item) => ({ itemId: i.itemId, kind: i.kind, name: i.itemId, status: i.status })),
-        changeRequests: [],
+        tasks: [],
         runs: [],
         commits: [],
       };

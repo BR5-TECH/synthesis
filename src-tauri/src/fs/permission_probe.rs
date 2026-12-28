@@ -189,7 +189,7 @@ fn probe_read(dir: &Path) -> bool {
 /// Windows has no mode bits these probes can ask about.
 ///
 /// Answers that they bind, which is the same fail-open bias as [`in_scratch`]:
-/// three callers (`comments`, and both in `draft_proposals`) inject with
+/// three callers (`comments`, and both in `task_proposals`) inject with
 /// `Permissions::set_readonly`, which compiles on Windows and carries no
 /// `#[cfg(unix)]`, so they do reach here. `set_readonly(true)` on a *directory*
 /// is a no-op on Windows, so two of them likely fail there already — answering
@@ -254,14 +254,14 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = TempDir::new().unwrap();
 
-        // 1. `draft_proposals`, `draft_history`: create inside a 0o555 dir.
+        // 1. `task_proposals`, `task_history`: create inside a 0o555 dir.
         let locked = dir.path().join("files");
         std::fs::create_dir(&locked).expect("dir");
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).expect("chmod");
         let create_refused = std::fs::write(locked.join("x"), b"x").is_err();
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).expect("chmod");
 
-        // 2. `notes`, `draft_history`: remove an entry inside a 0o500 dir.
+        // 2. `notes`, `task_history`: remove an entry inside a 0o500 dir.
         let sealed = dir.path().join("sealed");
         std::fs::create_dir(&sealed).expect("dir");
         let victim = sealed.join("victim");

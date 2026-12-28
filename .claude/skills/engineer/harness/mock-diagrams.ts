@@ -2,7 +2,7 @@
  * `?diagrams`: agent comments with a Mermaid fence, a CALM fence, and an
  * invalid fence (CMT-FR-QRFJ, CMT-FR-WFWM), and a panel with two `Diagram`
  * parts, one more in a `Modal`, and a `ChoiceCard` (ASF-FR-UZOH, ASF-FR-PDOK),
- * on the draft discussion `disc-1`, the Flow discussion `disc-flow-1`, the
+ * on the task discussion `disc-1`, the Flow discussion `disc-flow-1`, the
  * thread `t-1`, and the Dashboard conversation. Off by default, because the comments change what other checks
  * measure.
  */

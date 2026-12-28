@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use serde_json::{json, Value};
 
-use super::rows::{echo, invalid, OP_CREATE_MILESTONE, OP_DRAFT, OP_MODIFY_MILESTONE};
+use super::rows::{echo, invalid, OP_CREATE_MILESTONE, OP_MODIFY_MILESTONE, OP_TASK};
 use super::PlanRowArg;
 use crate::flow_validation::model::Priority;
 use crate::map_plan::RowChange;
@@ -73,8 +73,8 @@ pub fn check_shape(
             return Err(bad_priority());
         }
     }
-    // A new change takes no release.
-    if row.op == OP_DRAFT && row.release.is_some() {
+    // A new task takes no release.
+    if row.op == OP_TASK && row.release.is_some() {
         return Err(release_not_allowed(at));
     }
     if matches!(&row.hld, Some(Some(ids)) if !ids.is_empty()) {

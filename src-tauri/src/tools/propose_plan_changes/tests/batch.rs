@@ -4,7 +4,7 @@
 use super::*;
 
 /// Ten rows of one step: an epic, its features and tasks under it, two
-/// changes to plan issues, and a new draft.
+/// changes to plan issues, and a new task.
 fn step_of_ten() -> Value {
     json!([
         create("epic", "Payments"),
@@ -16,7 +16,7 @@ fn step_of_ten() -> Value {
         { "key": "t4", "op": "create_issue", "title": "Refund UI", "parent_row": "f2" },
         modify("m1", 2, json!({ "title": "Feature, renamed" })),
         modify("m2", 3, json!({ "status": "Done" })),
-        draft("d1"),
+        task("d1"),
     ])
 }
 
@@ -70,12 +70,12 @@ fn several_refused_rows_make_one_refusal_that_lists_each() {
 fn shape_and_fact_refusals_are_reported_together() {
     let f = Fixture::new();
     let refusal = refused(f.rows(json!([
-        { "key": "a", "op": "new_change", "name": "n" },
+        { "key": "a", "op": "new_task", "name": "n" },
         create("b", "B"),
         modify("c", 77, json!({ "title": "T" })),
     ])));
     assert_eq!(refusal.code, rows::ROWS_REFUSED);
-    assert!(refusal.message.contains("Row 1: Give the full prompt of the new change in `body`."));
+    assert!(refusal.message.contains("Row 1: Give the full text of the new task in `body`."));
     assert!(refusal.message.contains("Row 3: Issue number 77 is not part of the delivery plan."));
     assert!(!refusal.message.contains("Row 2"));
 }
@@ -103,7 +103,7 @@ fn a_rule_of_the_whole_call_refuses_before_the_rows() {
     rows[1]["title"] = json!("");
     let refusal = refused(f.rows(rows));
     assert_eq!(refusal.message, rows::BAD_ROWS);
-    let too_many: Vec<Value> = (0..21).map(|i| draft(&format!("d{i}"))).collect();
+    let too_many: Vec<Value> = (0..21).map(|i| task(&format!("d{i}"))).collect();
     assert_eq!(refused(f.rows(json!(too_many))).message, rows::BAD_ROWS);
     assert!(f.plan.h.fake.calls().is_empty(), "nothing is read from GitHub");
 }
@@ -113,13 +113,13 @@ fn a_rule_of_the_whole_call_refuses_before_the_rows() {
 #[test]
 fn several_refused_updates_make_one_refusal() {
     let f = Fixture::new();
-    f.rows(json!([draft("a"), draft("b")])).unwrap();
+    f.rows(json!([task("a"), task("b")])).unwrap();
     let before = f.proposals();
     let refusal = refused(f.call(json!({
         "rationale": RATIONALE,
         "updates": [
             { "action": "withdraw", "key": "z" },
-            { "action": "change", "key": "a", "row": { "op": "new_change", "name": "", "body": "b" } },
+            { "action": "change", "key": "a", "row": { "op": "new_task", "name": "", "body": "b" } },
             { "action": "explode", "key": "b" },
         ]
     })));
@@ -127,7 +127,7 @@ fn several_refused_updates_make_one_refusal() {
     let lines: Vec<&str> = refusal.message.lines().skip(1).collect();
     assert_eq!(lines.len(), 3, "{}", refusal.message);
     assert!(lines[0].starts_with("Update 1 of 3: the key z names no row"));
-    assert_eq!(lines[1], "Update 2 of 3: Give the new change a name.");
+    assert_eq!(lines[1], "Update 2 of 3: Give the new task a name.");
     assert!(lines[2].starts_with("Update 3 of 3: give `action` and `key`"));
     assert_eq!(f.proposals(), before);
 }
@@ -154,12 +154,12 @@ fn a_rows_refused_record_carries_the_count() {
 #[test]
 fn the_rules_of_the_turn_refuse_before_the_rows() {
     let f = Fixture::new();
-    f.rows(json!([draft("a")])).unwrap();
+    f.rows(json!([task("a")])).unwrap();
     let open = refused(f.rows(json!([create("x", ""), create("y", " ")])));
     assert_eq!(open.code, "card_open");
     f.decide_all();
     f.in_one_turn();
-    f.rows(json!([draft("b")])).unwrap();
+    f.rows(json!([task("b")])).unwrap();
     let carded = refused(f.rows(json!([create("x", ""), create("y", " ")])));
     assert_eq!(carded.code, "one_card_a_turn");
     let both = refused(

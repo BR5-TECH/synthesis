@@ -43,14 +43,14 @@ export function FailureView({ headline, actions }: { headline: string; actions: 
         </div>
         <div className="fac-run__way">
           <span className="fac-run__way-name">Restart the run</span>
-          <span className="fac-run__way-line">New sessions and a new pass budget. The same change request. The branch stays.</span>
+          <span className="fac-run__way-line">New sessions and a new pass budget. The same task text. The branch stays.</span>
           <button type="button" className="btn btn--sm" onClick={actions.onRestart}>
             Restart
           </button>
         </div>
         <div className="fac-run__way">
           <span className="fac-run__way-name">Re-plan the task</span>
-          <span className="fac-run__way-line">Edit the change request. An edit of its text resets its approval.</span>
+          <span className="fac-run__way-line">Edit the text of the task. An edit resets its approval.</span>
           <button type="button" className="btn btn--sm" onClick={actions.onReplan}>
             Re-plan
           </button>

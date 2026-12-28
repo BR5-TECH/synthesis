@@ -1,8 +1,8 @@
 //! The per-hunk decision ledger of a prompt change proposal
 //! (`PCP-prompt-change-proposals.md` PCP-FR-HKLD, PCP-FR-LGXQ).
 //!
-//! The shapes copy the draft ledger's (DCP-FR-PWSF) so a surface reads both
-//! alike, and none of them is shared with `crate::draft_proposals`
+//! The shapes copy the task ledger's (DCP-FR-PWSF) so a surface reads both
+//! alike, and none of them is shared with `crate::task_proposals`
 //! (PCP-FR-29): the two stores hold their own state and their own operations,
 //! and only the pure text of `crate::text_hunks` is common.
 //!
@@ -214,7 +214,7 @@ mod tests {
     use super::*;
 
     // PCP-FR-HKLD: the proposal's state is derived from the ledger, as
-    // DCP-FR-PWSF derives a draft proposal's.
+    // DCP-FR-PWSF derives a task proposal's.
     #[test]
     fn the_proposal_state_is_derived_from_its_ledger() {
         use HunkState::*;

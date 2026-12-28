@@ -30,7 +30,7 @@ pub struct PollingSession {
     pub repository: Option<RepositoryRef>,
     /// The token of the poll in flight, if one runs (GPP-FR-XZTP).
     pub in_flight: Option<u64>,
-    pub tasks: Vec<GithubReadyTask>,
+    pub ready_issues: Vec<GithubReadyIssue>,
     pub stale: bool,
     pub last_error_code: Option<String>,
     pub last_error: Option<String>,
@@ -209,19 +209,20 @@ impl SessionSlot {
         let session = &mut self.session;
         match outcome {
             Ok(success) => {
-                let keys: HashSet<IssueKey> = success.tasks.iter().map(IssueKey::of_task).collect();
+                let keys: HashSet<IssueKey> =
+                    success.ready_issues.iter().map(IssueKey::of_task).collect();
                 let mut new_issues = Vec::new();
-                for task in &success.tasks {
-                    let key = IssueKey::of_task(task);
+                for ready_issue in &success.ready_issues {
+                    let key = IssueKey::of_task(ready_issue);
                     if !session.previous.contains(&key) && session.reported.insert(key) {
                         new_issues.push(NewIssue {
-                            issue_number: task.issue_number,
-                            title: task.title.clone(),
+                            issue_number: ready_issue.issue_number,
+                            title: ready_issue.title.clone(),
                         });
                     }
                 }
                 session.previous = keys;
-                session.tasks = success.tasks;
+                session.ready_issues = success.ready_issues;
                 session.stale = false;
                 session.last_error_code = None;
                 session.last_error = None;

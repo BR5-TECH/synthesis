@@ -7,7 +7,7 @@
  * The unsent text of its composers is in the discussion session store, which a
  * project switch clears in the same step as the map session (SMP-FR-MEZK).
  */
-import { documentFraction, type SplitRatio } from "../../components/DraftDiscussion/ratio";
+import { documentFraction, type SplitRatio } from "../../components/TaskDiscussion/ratio";
 import type { Discussion, MapNodeRef } from "../../types";
 
 /** SMP-FR-SWCL: the split the column opens at, canvas 70. */

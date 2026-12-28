@@ -3,18 +3,18 @@
 //!
 //! One `proof` turn after the commit of a `ready` review, in the working copy
 //! that holds the committed work. The host stores the page it writes beside the
-//! source draft of the run (POD-FR-YQXC) and commits nothing. The step never
+//! source task of the run (POD-FR-YQXC) and commits nothing. The step never
 //! changes the verdict and never reverts a commit: it ends with a saved page or
 //! a missing one, and the run moves to `completed` either way.
 
 use super::dispatch::TurnRequest;
 use super::turns::*;
 use super::*;
-use crate::drafts::proof::StoredProofRecord;
 use crate::graduation::logs::{self, GraduationLogLevel, GraduationLogProducer, StructuredEvent};
 use crate::graduation::proof::{self as pod, git as proof_git};
 use crate::graduation::{ProofRecord, ProofState};
 use crate::logging::LogLevel;
+use crate::tasks::proof::StoredProofRecord;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -62,15 +62,15 @@ pub(crate) async fn prove<R: tauri::Runtime>(
         }
         run.checkpoint.resume_part = Some(phases::PART_PROOF.to_string());
     }
-    // A run that an earlier build stopped at this step recorded no draft.
-    let draft_id = run.proof.draft_id.clone().or_else(|| pod::source_draft(app, run));
-    let Some(draft_id) = draft_id else {
+    // A run that an earlier build stopped at this step recorded no task.
+    let task_id = run.proof.task_id.clone().or_else(|| pod::source_task(app, run));
+    let Some(task_id) = task_id else {
         run.proof = ProofRecord::default();
         end_step(app, run, driver);
         return;
     };
     // POD-FR-DZLU: the step records `running` and announces it.
-    run.proof = ProofRecord::of_state(ProofState::Running, Some(draft_id));
+    run.proof = ProofRecord::of_state(ProofState::Running, Some(task_id));
     if crate::graduation::save_run_logged(app, run, "proof_step::begin").is_err() {
         return;
     }
@@ -255,7 +255,7 @@ fn rest_at_proof<R: tauri::Runtime>(
     detail: &str,
 ) {
     run.checkpoint.resume_part = Some(phases::PART_PROOF.to_string());
-    run.proof = ProofRecord::of_state(ProofState::Pending, run.proof.draft_id.clone());
+    run.proof = ProofRecord::of_state(ProofState::Pending, run.proof.task_id.clone());
     pod::log_step(
         app,
         LogLevel::Info,
@@ -266,7 +266,7 @@ fn rest_at_proof<R: tauri::Runtime>(
     let _ = transitions::interrupt(app, run, reason, detail);
 }
 
-/// POD-FR-IRCO: read the page, then store it beside the source draft, or end
+/// POD-FR-IRCO: read the page, then store it beside the source task, or end
 /// as missing.
 fn keep_page<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -281,15 +281,15 @@ fn keep_page<R: tauri::Runtime>(
     };
     // POD-FR-JZRN: the step leaves nothing of the turn in the working copy.
     clean(app, run, changes);
-    let Some(draft_id) = run.proof.draft_id.clone() else {
+    let Some(task_id) = run.proof.task_id.clone() else {
         return end_missing(app, run, None, crate::graduation::PROOF_STORE_FAILED, driver);
     };
     // POD-FR-YQXC, POD-FR-SIMY: the host write of the stored proof.
-    if let Err(code) = store_page(app, run, &draft_id, &bytes) {
+    if let Err(code) = store_page(app, run, &task_id, &bytes) {
         return end_missing(app, run, None, code, driver);
     }
     let size = bytes.len() as u64;
-    run.proof = ProofRecord::saved(&draft_id, size);
+    run.proof = ProofRecord::saved(&task_id, size);
     pod::log_step(
         app,
         LogLevel::Info,
@@ -306,12 +306,12 @@ fn keep_page<R: tauri::Runtime>(
 }
 
 /// POD-FR-YQXC: store the page and its record in the folder of the source
-/// draft. The sync of `synthesis` commits and pushes it on its own
+/// task. The sync of `synthesis` commits and pushes it on its own
 /// (POD-FR-CTEJ).
 fn store_page<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &GraduationRun,
-    draft_id: &str,
+    task_id: &str,
     bytes: &[u8],
 ) -> Result<(), &'static str> {
     let record = StoredProofRecord {
@@ -322,7 +322,7 @@ fn store_page<R: tauri::Runtime>(
         saved_at: crate::notes::now_rfc3339(),
     };
     let stored = crate::factory::settings::project_root(app).map_err(|_| ()).and_then(|root| {
-        crate::drafts::proof::write_stored_proof(&root, draft_id, bytes, &record).map_err(|_| ())
+        crate::tasks::proof::write_stored_proof(&root, task_id, bytes, &record).map_err(|_| ())
     });
     stored.map_err(|()| {
         // POD-FR-CTEJ, POD-FR-JFLC: no text of the page and no path.
@@ -331,7 +331,7 @@ fn store_page<R: tauri::Runtime>(
             LogLevel::Warn,
             "proof of delivery page could not be stored",
             &run.id,
-            log_fields! { "draft_id" => draft_id.to_string() },
+            log_fields! { "task_id" => task_id.to_string() },
         );
         crate::graduation::PROOF_STORE_FAILED
     })
@@ -395,7 +395,7 @@ fn discard<R: tauri::Runtime>(
 }
 
 /// POD-FR-VSOX: record a missing page and end the step. The stored proof of the
-/// draft stays as it is (POD-FR-YQXC).
+/// task stays as it is (POD-FR-YQXC).
 fn end_missing<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &mut GraduationRun,
@@ -406,7 +406,7 @@ fn end_missing<R: tauri::Runtime>(
     if let Some(changes) = changes {
         clean(app, run, changes);
     }
-    run.proof = ProofRecord::missing(run.proof.draft_id.clone(), code);
+    run.proof = ProofRecord::missing(run.proof.task_id.clone(), code);
     pod::log_step(
         app,
         LogLevel::Warn,

@@ -29,7 +29,7 @@ fn removed() -> MutexGuard<'static, BTreeSet<PathBuf>> {
 /// DLG-FR-FDIF, DLG-FR-PIGN: the state of one task as the card shows it.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum TaskState {
+pub enum DelegatedTaskState {
     #[default]
     Queued,
     Working,
@@ -39,7 +39,7 @@ pub enum TaskState {
     Interrupted,
 }
 
-impl TaskState {
+impl DelegatedTaskState {
     pub fn label(self) -> &'static str {
         match self {
             Self::Queued => "queued",
@@ -104,7 +104,7 @@ pub struct DelegatedTask {
     pub id: String,
     pub agent: String,
     pub title: String,
-    pub state: TaskState,
+    pub state: DelegatedTaskState,
     pub started_at: Option<String>,
     pub ended_at: Option<String>,
     pub failure: Option<TaskFailure>,
@@ -119,7 +119,7 @@ impl DelegatedTask {
             id,
             agent,
             title,
-            state: TaskState::Queued,
+            state: DelegatedTaskState::Queued,
             started_at: None,
             ended_at: None,
             failure: None,
@@ -153,7 +153,7 @@ impl Delegation {
     pub fn interrupted(mut self) -> Self {
         for task in &mut self.tasks {
             if !task.state.is_terminal() {
-                task.state = TaskState::Interrupted;
+                task.state = DelegatedTaskState::Interrupted;
             }
         }
         self
@@ -289,9 +289,9 @@ mod tests {
 
     fn record(id: &str, discussion: &str, created: &str) -> Delegation {
         let mut task = DelegatedTask::queued("t1".into(), "arch".into(), "Map".into());
-        task.state = TaskState::Working;
+        task.state = DelegatedTaskState::Working;
         let mut done = DelegatedTask::queued("t2".into(), "sec".into(), "Check".into());
-        done.state = TaskState::Done;
+        done.state = DelegatedTaskState::Done;
         Delegation {
             id: id.into(),
             discussion_id: discussion.into(),
@@ -332,7 +332,7 @@ mod tests {
             .iter()
             .map(|t| t.state)
             .collect();
-        assert_eq!(states, [TaskState::Interrupted, TaskState::Done]);
+        assert_eq!(states, [DelegatedTaskState::Interrupted, DelegatedTaskState::Done]);
         assert!(load(&store, "e").is_err());
         for absent in ["z", "../a"] {
             assert_eq!(load(&store, absent), Ok(None), "{absent}");

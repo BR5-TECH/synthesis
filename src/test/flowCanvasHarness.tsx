@@ -21,7 +21,7 @@ import {
 } from "../state/flowDocument";
 import { flowLayoutScope } from "../types/delivery";
 import type {
-  DraftSummary,
+  TaskSummary,
   FlowDeliveryState,
   FlowItemState,
   FlowOverlapReport,
@@ -42,8 +42,8 @@ export function itemState(
   return {
     itemId,
     state,
-    draft: null,
-    draftMissing: false,
+    task: null,
+    taskMissing: false,
     run: null,
     blocked: false,
     blockedBy: [],
@@ -65,7 +65,7 @@ export interface FlowBackend {
   /** The delivery state answer, or a function of the body asked about. */
   delivery: FlowDeliveryState | ((body: string) => FlowDeliveryState | Promise<FlowDeliveryState>);
   overlaps: FlowOverlapReport | ((body: string) => FlowOverlapReport | Promise<FlowOverlapReport>);
-  drafts: DraftSummary[];
+  tasks: TaskSummary[];
   /** Every call, in order. */
   calls: Array<{ cmd: string; args: Record<string, unknown> }>;
   /** Answers that replace the defaults, by command name. */
@@ -84,7 +84,7 @@ export function flowBackend(
     validation: { valid: true, violations: [] },
     delivery: { items: [] },
     overlaps: { overlaps: [] },
-    drafts: [],
+    tasks: [],
     calls: [],
     on: {},
   };
@@ -113,8 +113,8 @@ export function flowBackend(
         return typeof b.delivery === "function" ? b.delivery(String(args.body)) : b.delivery;
       case "analyze_flow_overlap":
         return typeof b.overlaps === "function" ? b.overlaps(String(args.body)) : b.overlaps;
-      case "list_drafts":
-        return { folders: [], drafts: b.drafts };
+      case "list_tasks":
+        return { folders: [], tasks: b.tasks };
       case "list_discussions":
         return [];
       case "load_delivery_layout":

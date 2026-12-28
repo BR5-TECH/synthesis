@@ -110,10 +110,10 @@ export function revealingText(
 }
 
 /**
- * GRH-FR-BDMB: the text filter matches the run's title (a draft name, or a
+ * GRH-FR-BDMB: the text filter matches the run's title (a task name, or a
  * merge run's `merge.name`), the stream name and the state word together.
  *
- * The needle is compared literally: a draft named `c++ parser` is found by
+ * The needle is compared literally: a task named `c++ parser` is found by
  * typing `c++` rather than read as a pattern.
  */
 export function matchesText(
@@ -125,7 +125,7 @@ export function matchesText(
   if (needle === "") return true;
   return [
     // GRU-FR-HDPQ: a merge run's title is `merge.name`, and the filter matches
-    // it where it matches a draft run's draft name.
+    // it where it matches a task run's task name.
     run.merge?.name ?? run.input.draftName,
     run.streamName,
     run.directTarget?.worktreeName ?? "",

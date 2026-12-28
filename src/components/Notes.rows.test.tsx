@@ -651,25 +651,25 @@ describe("note bodies render Markdown (NTS-FR-25 / NTS-FR-16)", () => {
   it("renders emphasis as rich text and shows no source characters", async () => {
     served.panelState = { scopePosition: "project", textFilter: "" };
     served.project = [
-      projectNote("1", "Ship the **drafts panel** first", "2026-05-01T09:00:00Z"),
+      projectNote("1", "Ship the **tasks panel** first", "2026-05-01T09:00:00Z"),
     ];
     render(<Harness entity={null} />);
 
-    const emphasised = await screen.findByText("drafts panel");
+    const emphasised = await screen.findByText("tasks panel");
     expect(emphasised.tagName).toBe("STRONG");
     // The asterisks are gone from what the row renders.
     const row = emphasised.closest(".note")!;
-    expect(row.textContent).toContain("Ship the drafts panel first");
+    expect(row.textContent).toContain("Ship the tasks panel first");
     expect(row.textContent).not.toContain("**");
   });
 
   it("sets the body at the panel's UI scale, not the document scale", async () => {
     served.panelState = { scopePosition: "project", textFilter: "" };
     served.project = [
-      projectNote("1", "Ship the **drafts panel** first", "2026-05-01T09:00:00Z"),
+      projectNote("1", "Ship the **tasks panel** first", "2026-05-01T09:00:00Z"),
     ];
     render(<Harness entity={null} />);
-    await screen.findByText("drafts panel");
+    await screen.findByText("tasks panel");
 
     // `.doc` alone is the Editor page's type scale; `.doc--ui` is what brings a
     // body down to the scale the rest of the panel's rows run at.
@@ -681,21 +681,21 @@ describe("note bodies render Markdown (NTS-FR-25 / NTS-FR-16)", () => {
   it("edits the Markdown source verbatim and stores exactly what was typed", async () => {
     served.panelState = { scopePosition: "project", textFilter: "" };
     served.project = [
-      projectNote("1", "Ship the **drafts panel** first", "2026-05-01T09:00:00Z"),
+      projectNote("1", "Ship the **tasks panel** first", "2026-05-01T09:00:00Z"),
     ];
     render(<Harness entity={null} />);
-    await screen.findByText("drafts panel");
+    await screen.findByText("tasks panel");
 
-    await userEvent.click(within(await openMenu("drafts panel")).getByText("Edit"));
+    await userEvent.click(within(await openMenu("tasks panel")).getByText("Edit"));
     const editor = document.querySelector(".note__editor") as HTMLTextAreaElement;
     // NTS-FR-25: the editor holds the literal source, asterisks included.
-    expect(editor.value).toBe("Ship the **drafts panel** first");
+    expect(editor.value).toBe("Ship the **tasks panel** first");
 
     await userEvent.click(screen.getByRole("button", { name: "Save note" }));
     await waitFor(() => expect(calls("update_note")).toHaveLength(1));
     expect(
       (calls("update_note")[0][1] as { fields: { body: string } }).fields.body,
-    ).toBe("Ship the **drafts panel** first");
+    ).toBe("Ship the **tasks panel** first");
   });
 });
 

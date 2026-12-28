@@ -1,5 +1,5 @@
 /**
- * Comparison identity for the Changes panel and the Diff tabs it opens.
+ * Comparison identity for the Commits panel and the Diff tabs it opens.
  *
  * A Diff tab is identified by the pair of its file and its comparison
  * (CHG-FR-19): requesting one that is already open jumps focus to it, while the

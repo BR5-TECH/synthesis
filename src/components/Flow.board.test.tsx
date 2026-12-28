@@ -70,11 +70,11 @@ async function open(doc: FlowDocument = DOC, layout: StoredLayout = { items: {} 
   const b = flowBackend(doc, layout);
   b.delivery = {
     items: [
-      itemState("t1", "in_progress", { draft: { id: "d-1", name: "tokenize-cards", status: "drafting" } }),
-      itemState("t2", "drafting", { blocked: true, blockedBy: ["t1"] }),
+      itemState("t1", "in_progress", { task: { id: "d-1", name: "tokenize-cards", status: "written" } }),
+      itemState("t2", "written", { blocked: true, blockedBy: ["t1"] }),
       itemState("t3", "not_started"),
       itemState("t4", "done"),
-      itemState("x1", "not_started", { draftMissing: true }),
+      itemState("x1", "not_started", { taskMissing: true }),
     ],
   } as never;
   const r = await renderFlow(b, { board: true });
@@ -127,7 +127,7 @@ describe("the board in the canvas (DBR-FR-ERHW, DBR-FR-LNZI .. DBR-FR-ZRBD)", ()
     expect(within(card).queryByTestId("flow-tracker-tag")).toBeNull();
     expect(within(card).getByTestId("flow-item-name-t2")).toHaveTextContent("Card form");
     expect(card).toHaveAttribute("title", "Card form");
-    expect(within(card).getByTestId("flow-card-status")).toHaveTextContent("drafting");
+    expect(within(card).getByTestId("flow-card-status")).toHaveTextContent("written");
     expect(within(itemEl("x1")).getByTestId("flow-kind-chip")).toHaveTextContent("DEF");
   });
 
@@ -184,7 +184,7 @@ describe("the board in the canvas (DBR-FR-ERHW, DBR-FR-LNZI .. DBR-FR-ZRBD)", ()
     expect(itemEl("t4").querySelector(".flow-sglyph, .flow-chip")).toBeNull();
   });
 
-  it("DBR-FR-GFGG, DBR-FR-ZBVZ: the markers are lowercase badges at the end of the bottom line; Blocked keeps its activation and the draft badge names the draft", async () => {
+  it("DBR-FR-GFGG, DBR-FR-ZBVZ: the markers are lowercase badges at the end of the bottom line; Blocked keeps its activation and the task badge names the task", async () => {
     await open();
     const blocked = within(itemEl("t2")).getByTestId("flow-marker-blocked");
     expect(blocked).toHaveTextContent("blocked");
@@ -192,33 +192,33 @@ describe("the board in the canvas (DBR-FR-ERHW, DBR-FR-LNZI .. DBR-FR-ZRBD)", ()
     expect(blocked).toHaveAttribute("title", "Blocked by Tokenize card numbers");
     fireEvent.click(blocked);
     expect(itemEl("t1")).toHaveAttribute("data-selected", "true");
-    const draft = within(itemEl("t1")).getByTestId("flow-draft-glyph");
-    expect(draft).toHaveTextContent("change");
-    expect(draft).toHaveAttribute("title", "Change tokenize-cards");
-    expect(within(itemEl("x1")).queryByTestId("flow-draft-glyph")).toBeNull();
+    const task = within(itemEl("t1")).getByTestId("flow-task-glyph");
+    expect(task).toHaveTextContent("text");
+    expect(task).toHaveAttribute("title", "Task text tokenize-cards");
+    expect(within(itemEl("x1")).queryByTestId("flow-task-glyph")).toBeNull();
   });
 
-  it("DBR-FR-GFGG: a missing draft shows the draft missing badge in place of the draft badge", async () => {
+  it("DBR-FR-GFGG: a missing task shows the task missing badge in place of the task badge", async () => {
     const doc = plan([...DOC.items.map((i) => (i.id === "x1" ? { ...i, draftId: "gone" } : i))], DOC.edges);
     await open(doc);
-    const warn = within(itemEl("x1")).getByTestId("flow-draft-missing");
-    expect(warn).toHaveTextContent("change missing");
+    const warn = within(itemEl("x1")).getByTestId("flow-task-missing");
+    expect(warn).toHaveTextContent("text missing");
     expect(warn).toHaveClass("badge--warn");
-    expect(warn).toHaveAttribute("title", "Change gone is missing");
+    expect(warn).toHaveAttribute("title", "Task text gone is missing");
   });
 
-  it("DBR-FR-ZRBD, MIV-FR-VHDP: a card shows no status chip, no reference, no excerpt, and no draft row; the issue view shows the draft row with its open action", async () => {
+  it("DBR-FR-ZRBD, MIV-FR-VHDP: a card shows no status chip, no reference, no excerpt, and no task row; the issue view shows the task row with its open action", async () => {
     await open();
     const card = itemEl("t1");
     expect(card.querySelector(".flow-chip")).toBeNull();
     expect(card.querySelector(".flow-refs, .flow-ref")).toBeNull();
     expect(card.querySelector(".flow-excerpt")).toBeNull();
-    expect(card.querySelector(".flow-draft")).toBeNull();
+    expect(card.querySelector(".flow-task")).toBeNull();
     expect(within(itemEl("t2")).queryByTestId("flow-item-excerpt-t2")).toBeNull();
     clickItem("t1");
     const panel = await screen.findByTestId("map-issue-view");
-    expect(within(panel).getByTestId("flow-panel-draft")).toHaveTextContent("tokenize-cards");
-    expect(within(panel).getByRole("button", { name: "Unlink change" })).toBeInTheDocument();
+    expect(within(panel).getByTestId("flow-panel-task")).toHaveTextContent("tokenize-cards");
+    expect(within(panel).getByRole("button", { name: "Unlink" })).toBeInTheDocument();
   });
 
   it("DBR-FR-SBTR, DBR-FR-SBLK, DBR-FR-VNSJ, DBR-FR-BKWE: a group has the face of a card with its count and its toggle; it shows no excerpt and offers no resize", async () => {
@@ -229,7 +229,7 @@ describe("the board in the canvas (DBR-FR-ERHW, DBR-FR-LNZI .. DBR-FR-ZRBD)", ()
     const face = epic.querySelector(".dm-group__head")!;
     expect(within(face as HTMLElement).getByTestId("flow-kind-chip")).toHaveTextContent("EPC");
     expect(within(face as HTMLElement).getByTestId("flow-item-name-e1")).toHaveTextContent("E1");
-    // The leaves under e1 are t1 (in progress) and t2 (drafting): none is done.
+    // The leaves under e1 are t1 (in progress) and t2 (written): none is done.
     expect(within(face as HTMLElement).getByTestId("flow-leaf-counts-e1")).toHaveTextContent("0/2");
     expect(within(face as HTMLElement).getByRole("button", { name: "Collapse E1" })).toBeInTheDocument();
     expect(epic.querySelector(".dm-group__body")).not.toBeNull();
@@ -457,7 +457,7 @@ describe("the card in detail (DBR-FR-QZPA, DBR-FR-GFGG, DBR-FR-SBTR)", () => {
       ...(["a", "b", "c", "d", "e", "z"] as const).map((id) => item(id, "task", { parentId: "m1" })),
     ]);
     const b = flowBackend(doc, { items: {} });
-    const states = ["not_started", "drafting", "in_progress", "done", "dropped"] as const;
+    const states = ["not_started", "written", "in_progress", "done", "dropped"] as const;
     b.delivery = { items: states.map((st, k) => itemState("abcde"[k], st)) } as never;
     await renderFlow(b, { board: true });
     await waitFor(() => expect(within(itemEl("a")).queryByTestId("flow-status-dot")).not.toBeNull());
@@ -471,10 +471,10 @@ describe("the card in detail (DBR-FR-QZPA, DBR-FR-GFGG, DBR-FR-SBTR)", () => {
     expect(within(itemEl("z")).queryByTestId("flow-card-status")).toBeNull();
   });
 
-  it("DBR-FR-GFGG: the bottom line ends with Blocked, Overlap, and the draft badge, in that order", async () => {
+  it("DBR-FR-GFGG: the bottom line ends with Blocked, Overlap, and the task badge, in that order", async () => {
     const b = flowBackend(DOC, { items: {} });
     b.delivery = {
-      items: [itemState("t1", "in_progress", { blocked: true, blockedBy: ["t3"], draft: { id: "d-1", name: "tokenize-cards", status: "drafting" } })],
+      items: [itemState("t1", "in_progress", { blocked: true, blockedBy: ["t3"], task: { id: "d-1", name: "tokenize-cards", status: "written" } })],
     } as never;
     b.overlaps = { overlaps: [{ items: ["t1", "t3"], paths: ["src/pay.rs"] }] };
     await renderFlow(b, { board: true });
@@ -484,7 +484,7 @@ describe("the card in detail (DBR-FR-QZPA, DBR-FR-GFGG, DBR-FR-SBTR)", () => {
     expect([...marks.children].map((el) => el.getAttribute("data-testid"))).toEqual([
       "flow-marker-blocked",
       "flow-marker-overlap",
-      "flow-draft-glyph",
+      "flow-task-glyph",
     ]);
     fireEvent.click(within(itemEl("t1")).getByTestId("flow-marker-overlap"));
     expect(itemEl("t3")).toHaveAttribute("data-selected", "true");

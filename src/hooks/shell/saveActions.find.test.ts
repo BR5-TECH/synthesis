@@ -13,20 +13,20 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import { EditSessionStore } from "../../state/editSessions";
 import { FlowSessionStore } from "../../state/flowSessions";
-import { DraftSessionStore } from "../../state/draftSessions";
+import { TaskSessionStore } from "../../state/taskSessions";
 import { resetViewFindForTest, viewFindOf } from "../../state/viewFind";
 import { documentReaderSessions } from "../../state/documentReader";
 import type { Tab } from "../../types";
 import { createSaveActions } from "./saveActions";
 
 let sessions: EditSessionStore;
-let drafts: DraftSessionStore;
+let tasks: TaskSessionStore;
 
 beforeEach(() => {
   resetViewFindForTest();
   for (const key of documentReaderSessions.allIds()) documentReaderSessions.forget(key);
   sessions = new EditSessionStore(undefined, false);
-  drafts = new DraftSessionStore();
+  tasks = new TaskSessionStore();
 });
 
 function actionsFor(tab: Tab | undefined) {
@@ -34,9 +34,9 @@ function actionsFor(tab: Tab | undefined) {
     activeSaveTab: tab,
     sessions,
     flows: new FlowSessionStore(),
-    drafts,
+    tasks,
     focusBlocker: () => {},
-    focusDraft: () => {},
+    focusTask: () => {},
   });
 }
 
@@ -44,7 +44,7 @@ const tab = (fields: Partial<Tab>): Tab => ({ id: "tab-1", label: "x", ...fields
 
 describe("Find menu routing (SNV-FR-LMSB, SNV-FR-DXPS)", () => {
   it.each([
-    ["draftPreview", { kind: "draftPreview", proposalId: "p-1" }],
+    ["taskPreview", { kind: "taskPreview", proposalId: "p-1" }],
     ["openspecChange", { kind: "openspecChange" }],
     ["diff", { kind: "diff" }],
   ] as const)(
@@ -88,51 +88,51 @@ describe("Find menu routing (SNV-FR-LMSB, SNV-FR-DXPS)", () => {
     expect(sessions.get("a.md")?.find.form).toBe("replace");
   });
 
-  it("NAW-FR-LUYC, SNV-FR-DXPS: a draft reading a past version routes to its view Find panel", () => {
-    drafts.select("d1", "Untitled.md");
-    drafts.setFindSurface("d1", "view");
+  it("NAW-FR-LUYC, SNV-FR-DXPS: a task reading a past version routes to its view Find panel", () => {
+    tasks.select("d1", "Untitled.md");
+    tasks.setFindSurface("d1", "view");
     const a = actionsFor(tab({ kind: "draft", draftId: "d1" }));
     expect(a.findEnabled).toBe(true);
     expect(a.findReplaceEnabled).toBe(false);
     a.requestFind("find");
     expect(viewFindOf("tab-1").form).toBe("find");
-    expect(drafts.docs.get(drafts.key("d1", "Untitled.md"))).toBeUndefined();
+    expect(tasks.docs.get(tasks.key("d1", "Untitled.md"))).toBeUndefined();
   });
 
-  it("EFR-FR-VSHV, NAW-FR-LUYC: a draft its graduation holds opens Find on its prompt and refuses Find & Replace", () => {
-    drafts.select("d1", "Untitled.md");
-    drafts.setFindSurface("d1", "readOnly");
-    const key = drafts.key("d1", "Untitled.md");
+  it("EFR-FR-VSHV, NAW-FR-LUYC: a task its graduation holds opens Find on its prompt and refuses Find & Replace", () => {
+    tasks.select("d1", "Untitled.md");
+    tasks.setFindSurface("d1", "readOnly");
+    const key = tasks.key("d1", "Untitled.md");
     const a = actionsFor(tab({ kind: "draft", draftId: "d1" }));
     expect(a.findEnabled).toBe(true);
     expect(a.findReplaceEnabled).toBe(false);
 
     a.requestFind("replace");
-    expect(drafts.docs.get(key)?.find.form ?? null).toBeNull();
+    expect(tasks.docs.get(key)?.find.form ?? null).toBeNull();
     a.requestFind("find");
-    expect(drafts.docs.get(key)?.find.form).toBe("find");
+    expect(tasks.docs.get(key)?.find.form).toBe("find");
   });
 
   it("EFR-FR-VSHV: ⌘F closes the Find panel a read-only Editor shows for a held Find & Replace form", () => {
-    drafts.select("d1", "Untitled.md");
-    const key = drafts.key("d1", "Untitled.md");
-    drafts.docs.setFind(key, { form: "replace" });
-    drafts.setFindSurface("d1", "readOnly");
+    tasks.select("d1", "Untitled.md");
+    const key = tasks.key("d1", "Untitled.md");
+    tasks.docs.setFind(key, { form: "replace" });
+    tasks.setFindSurface("d1", "readOnly");
     actionsFor(tab({ kind: "draft", draftId: "d1" })).requestFind("find");
-    expect(drafts.docs.get(key)?.find.form).toBeNull();
+    expect(tasks.docs.get(key)?.find.form).toBeNull();
   });
 
-  it("NAW-FR-57: a draft whose prompt takes edits enables both items", () => {
-    drafts.select("d1", "Untitled.md");
-    drafts.setFindSurface("d1", "edit");
+  it("NAW-FR-57: a task whose prompt takes edits enables both items", () => {
+    tasks.select("d1", "Untitled.md");
+    tasks.setFindSurface("d1", "edit");
     const a = actionsFor(tab({ kind: "draft", draftId: "d1" }));
     expect(a.findEnabled).toBe(true);
     expect(a.findReplaceEnabled).toBe(true);
   });
 
-  it("NAW-FR-57: a draft with nothing to search disables both items", () => {
-    drafts.select("d1", "Untitled.md");
-    drafts.setFindSurface("d1", null);
+  it("NAW-FR-57: a task with nothing to search disables both items", () => {
+    tasks.select("d1", "Untitled.md");
+    tasks.setFindSurface("d1", null);
     const a = actionsFor(tab({ kind: "draft", draftId: "d1" }));
     expect(a.findEnabled).toBe(false);
     expect(a.findReplaceEnabled).toBe(false);

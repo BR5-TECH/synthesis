@@ -98,7 +98,7 @@ describe("artifact-type lens <-> persisted filter (PSS-FR-18 / LIB-FR-14)", () =
 
   /**
    * Every menu and dropdown label in the app reads with each word capitalised, and
-   * these two are shared by the Library and the Changes panel (CHG-FR-14). A label
+   * these two are shared by the Library and the Commits panel (CHG-FR-14). A label
    * typed at each `<option>` instead of read from here is a label that drifts on
    * one surface and not the other — visible to the user, invisible to every other
    * test.

@@ -23,8 +23,8 @@ export type TasksRead =
   | { status: "failed" };
 
 /**
- * CPR-FR-IDRP: the GitHub issue of each published draft of the completed runs
- * of `head`, each draft read once. `combine` is true at the first opening for
+ * CPR-FR-IDRP: the GitHub issue of each published task of the completed runs
+ * of `head`, each task read once. `combine` is true at the first opening for
  * the head branch (CPR-FR-WCBQ).
  */
 export function useBranchTasks(head: string, combine: boolean): TasksRead {
@@ -32,15 +32,15 @@ export function useBranchTasks(head: string, combine: boolean): TasksRead {
   useEffect(() => {
     let live = true;
     void (async () => {
-      let drafts: { draftId: string; draftName: string }[];
+      let runTasks: { taskId: string; taskName: string }[];
       try {
         const runs = await readBranchCompletedRuns(head, combine);
         const seen = new Set<string>();
-        drafts = [];
+        runTasks = [];
         for (const run of runs) {
-          if (!run.draftId || seen.has(run.draftId)) continue;
-          seen.add(run.draftId);
-          drafts.push({ draftId: run.draftId, draftName: run.draftName });
+          if (!run.taskId || seen.has(run.taskId)) continue;
+          seen.add(run.taskId);
+          runTasks.push({ taskId: run.taskId, taskName: run.taskName });
         }
       } catch (error) {
         logWarn(["frontend", "remote"], "pull request completed runs read failed", {
@@ -51,14 +51,14 @@ export function useBranchTasks(head: string, combine: boolean): TasksRead {
         return;
       }
       const tasks = await Promise.all(
-        drafts.map(async ({ draftId, draftName }): Promise<PullRequestTask | null> => {
+        runTasks.map(async ({ taskId, taskName }): Promise<PullRequestTask | null> => {
           try {
-            const view = await api.getDraftPublication(draftId);
+            const view = await api.getTaskPublication(taskId);
             const record = view?.current;
             if (!record) return null;
             return {
-              draftId,
-              draftName,
+              taskId,
+              taskName,
               issue: {
                 owner: record.repositoryOwner,
                 repository: record.repositoryName,
@@ -67,21 +67,21 @@ export function useBranchTasks(head: string, combine: boolean): TasksRead {
             };
           } catch (error) {
             logWarn(["frontend", "remote"], "pull request task publication read failed", {
-              draftId,
+              taskId,
               error: parseRejection(error).code,
             });
             return null;
           }
         }),
       );
-      // CPR-FR-IDRP: each issue once, also when two drafts name it.
+      // CPR-FR-IDRP: each issue once, also when two tasks name it.
       const found: PullRequestTask[] = [];
       for (const task of tasks) {
         if (task && !found.some((t) => sameIssue(t.issue, task.issue))) found.push(task);
       }
       logInfo(["frontend", "remote"], "pull request tasks read", {
         head,
-        draftCount: drafts.length,
+        publishableCount: runTasks.length,
         taskCount: found.length,
       });
       if (live) setRead({ status: "ready", tasks: found });

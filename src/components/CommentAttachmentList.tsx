@@ -19,7 +19,7 @@ import { readCommentAttachment } from "../api";
 import { Icon } from "./icons";
 import { ProposalHunkControl } from "./ProposalHunkControl";
 import { ChangeProposalAttachmentView } from "./ChangeProposalAttachment";
-import { NewDraftReferenceControl } from "./NewDraftReferenceControl";
+import { NewTaskReferenceControl } from "./NewTaskReferenceControl";
 import { NewChangeReferenceControl } from "./NewChangeReferenceControl";
 import { ChangeActionReferenceControl } from "./OpenSpecChange/ChangeActionCard";
 import {
@@ -27,9 +27,9 @@ import {
   reviewedHunkTotal,
   undecidedHunks,
   useProposalReference,
-} from "../state/draftProposals";
+} from "../state/taskProposals";
 import { changeCountSummary, updateSummary } from "./proposalSummary";
-import { setFocusedHunk } from "../state/draftDiscussion";
+import { setFocusedHunk } from "../state/taskDiscussion";
 import {
   showPromptProposal,
   usePromptProposalReference,
@@ -64,7 +64,7 @@ type BlobSource =
 
 function useBlobSource(
   threadId: string,
-  draftId: string | undefined,
+  taskId: string | undefined,
   attachment: Attachment,
 ): readonly [BlobSource, () => Promise<string | null>] {
   // Only a thumbnail needs the bytes. A chip renders a filename and a media
@@ -81,7 +81,7 @@ function useBlobSource(
   useEffect(() => {
     if (!wanted) return;
     let cancelled = false;
-    void readCommentAttachment({ discussionId: threadId, digest, draftId })
+    void readCommentAttachment({ discussionId: threadId, digest, taskId })
       .then((content) => {
         if (cancelled) return;
         // "We will not inline this" is not "this failed": a PDF is a perfectly
@@ -100,7 +100,7 @@ function useBlobSource(
     return () => {
       cancelled = true;
     };
-  }, [threadId, draftId, digest, wanted]);
+  }, [threadId, taskId, digest, wanted]);
 
   /**
    * Fetch a deferred attachment because the reader activated its chip.
@@ -112,7 +112,7 @@ function useBlobSource(
    */
   const load = async (): Promise<string | null> => {
     try {
-      const content = await readCommentAttachment({ discussionId: threadId, digest, draftId });
+      const content = await readCommentAttachment({ discussionId: threadId, digest, taskId });
       const url =
         inlineDataUrl(content.mediaType, content.data) ??
         downloadDataUrl(content.data);
@@ -135,7 +135,7 @@ function useBlobSource(
  * whose rendering is an action. CMT-FR-49: it fetches nothing, so a conversation
  * carrying a proposal costs the rail exactly what one carrying a sentence costs.
  *
- * CMT-FR-67: the state comes from `DCP-draft-change-proposals.md` by way of the
+ * CMT-FR-67: the state comes from `DCP-task-change-proposals.md` by way of the
  * store rather than from the attachment, which carries the identity alone — so a
  * control shows whatever the proposal has since become.
  *
@@ -145,7 +145,7 @@ function useBlobSource(
  * only once a reading that completed did not return it, on the same terms an
  * attachment whose content could not be loaded says so. The difference is the
  * author's only route to the decision: a control that disowns a proposal still
- * standing leaves it undecidable, with the draft's one pending slot held and the
+ * standing leaves it undecidable, with the task's one pending slot held and the
  * agent that made it refused another (DCP-FR-04).
  */
 function ProposalAttachmentView({
@@ -179,7 +179,7 @@ function ProposalAttachmentView({
       onClick={() => {
         // DCR-FR-HVXK / DCR-FR-03: the route to the review is a scroll of the
         // document column to the first change still to decide, rather than
-        // something opening over the draft.
+        // something opening over the task.
         if (proposal) {
           const first = undecidedHunks(proposal)[0];
           if (first) setFocusedHunk(proposal.draftId, first.id);
@@ -313,17 +313,17 @@ export function proposalControlLabel(
   if (state === "pending") return "Review proposed edits";
   // CTA-FR-SACG: the statement, in the register CMT-FR-49's chip says "could not
   // be loaded" in. A sentence would not fit beside the path within the rail's
-  // measure, and one cut at "This proposed change is no l…" states nothing.
+  // measure, and one cut at "This proposed task is no l…" states nothing.
   return gone ? "No longer available" : null;
 }
 
 function AttachmentView({
   threadId,
-  draftId,
+  taskId,
   attachment,
 }: {
   threadId: string;
-  draftId?: string;
+  taskId?: string;
   attachment: Exclude<
     Attachment,
     {
@@ -346,7 +346,7 @@ function AttachmentView({
   >;
 }) {
   const name = attachmentName(attachment);
-  const [stored, loadStored] = useBlobSource(threadId, draftId, attachment);
+  const [stored, loadStored] = useBlobSource(threadId, taskId, attachment);
   const [broken, setBroken] = useState(false);
 
   /**
@@ -472,15 +472,15 @@ function AttachmentView({
  */
 export function CommentAttachmentList({
   threadId,
-  draftId,
+  taskId,
   attachments,
   author,
 }: {
   threadId: string;
   /** MPV-FR-AAFF: the author of the comment, which names the agent of a plan proposal. */
   author?: Participant;
-  /** CMS-FR-49: set for a thread in a draft, so the read is scoped to it. */
-  draftId?: string;
+  /** CMS-FR-49: set for a thread in a task, so the read is scoped to it. */
+  taskId?: string;
   attachments: readonly Attachment[];
 }) {
   if (attachments.length === 0) return null;
@@ -508,7 +508,7 @@ export function CommentAttachmentList({
               <ProposalHunkControl key={i} attachment={a} />
             ) : a.kind === "newDraftProposal" ? (
               // CMT-FR-MPKL: a reference control that shows the card.
-              <NewDraftReferenceControl key={i} attachment={a} />
+              <NewTaskReferenceControl key={i} attachment={a} />
             ) : a.kind === "newChangeProposal" ? (
               // OCW-FR-BGDN: a reference control that opens the original change.
               <NewChangeReferenceControl key={i} attachment={a} />
@@ -534,7 +534,7 @@ export function CommentAttachmentList({
               <AttachmentView
                 key={i}
                 threadId={threadId}
-                draftId={draftId}
+                taskId={taskId}
                 attachment={a}
               />
             ),

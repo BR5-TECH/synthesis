@@ -14,7 +14,7 @@ struct Fixture {
 fn fixture(prompt: &str) -> Fixture {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&root, "Widget window");
+    let id = task(&root, "Widget window");
     save_prompt(&root, &id, prompt);
     Fixture { _dir: dir, root, id, github: FakeGithub::publishable() }
 }
@@ -118,11 +118,11 @@ fn a_failed_create_appends_nothing_and_leaves_the_attempt_recoverable() {
     assert_eq!(store.attempt.unwrap().marker, "pub-1");
 }
 
-/// GHP-FR-OWLB: a retry always sends the draft's **latest** name and prompt.
+/// GHP-FR-OWLB: a retry always sends the task's **latest** name and prompt.
 /// GHP-FR-HRUN: where the found issue differs, the attempt moves to
 /// `awaiting_choice` and nothing is edited or created.
 #[test]
-fn a_retry_over_an_edited_draft_asks_rather_than_editing() {
+fn a_retry_over_an_edited_task_asks_rather_than_editing() {
     let f = fixture("Do the thing.\n");
     let attempt = f.attempt("pub-1");
     let stale = flow::issue_content(&f.root, &f.id, "pub-1").unwrap();
@@ -159,7 +159,7 @@ fn update_existing_edits_the_issue_and_records_one_entry() {
         .create_issue("s", "acme", "widgets", &stale.title, &stale.body, &Default::default())
         .unwrap();
     save_prompt(&f.root, &f.id, "Do the other thing.\n");
-    crate::drafts::rename_draft_impl(&f.root, &f.id, "Widget window v2").unwrap();
+    crate::tasks::rename_task_impl(&f.root, &f.id, "Widget window v2").unwrap();
     f.github.calls.lock().unwrap().clear();
 
     let outcome =

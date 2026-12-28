@@ -240,7 +240,7 @@ describe("CMT-FR-HQNV, CVP-FR-05: the column holds the shared surface, once", ()
 describe("CVP-FR-40, CMT-FR-07, DDS-FR-QMBC: opening a fragment discussion from a selection", () => {
   /** The opening composer of the column, which carries the passage. */
   const opener = () =>
-    within(screen.getByTestId("draft-open-discussion")).getByRole("textbox", {
+    within(screen.getByTestId("task-open-discussion")).getByRole("textbox", {
       name: "Discuss this file",
     });
 

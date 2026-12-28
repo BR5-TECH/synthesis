@@ -16,7 +16,7 @@ fn a_proposal_is_stored_with_its_comment() {
     let plan = setup();
     let mut stale = create_row("a", new_issue("First"));
     stale.state = RowState::Failed;
-    let proposal = record(&plan, vec![stale, draft_row("b", "Draft", "Body")]);
+    let proposal = record(&plan, vec![stale, task_row("b", "Task", "Body")]);
     assert_eq!(proposal.discussion_id, plan.discussion);
     assert!(proposal.rows.iter().all(|r| r.state == RowState::Waiting));
     let files = proposal_files(&plan);
@@ -49,9 +49,9 @@ fn twenty_rows_are_one_file() {
 #[test]
 fn proposals_are_listed_oldest_first() {
     let plan = setup();
-    let first = record(&plan, vec![draft_row("a", "One", "x")]);
+    let first = record(&plan, vec![task_row("a", "One", "x")]);
     reject(&plan, &first, "a").unwrap();
-    let second = record(&plan, vec![draft_row("a", "Two", "y")]);
+    let second = record(&plan, vec![task_row("a", "Two", "y")]);
     let ids: Vec<String> = listed(&plan).into_iter().map(|p| p.id).collect();
     assert_eq!(ids, [first.id, second.id]);
 }
@@ -62,12 +62,12 @@ fn proposals_are_listed_oldest_first() {
 fn an_open_row_refuses_a_new_proposal() {
     let plan = setup();
     assert!(!open_row_exists(&plan.app(), &plan.discussion));
-    let proposal = record(&plan, vec![draft_row("a", "One", "x"), draft_row("b", "Two", "y")]);
+    let proposal = record(&plan, vec![task_row("a", "One", "x"), task_row("b", "Two", "y")]);
     assert!(open_row_exists(&plan.app(), &plan.discussion));
     let refused = record_map_plan_proposal(
         &plan.app(),
         &plan.discussion,
-        vec![draft_row("c", "Three", "z")],
+        vec![task_row("c", "Three", "z")],
         comment(),
     )
     .unwrap_err();
@@ -79,7 +79,7 @@ fn an_open_row_refuses_a_new_proposal() {
     assert!(open_row_exists(&plan.app(), &plan.discussion));
     reject(&plan, &proposal, "b").unwrap();
     assert!(!open_row_exists(&plan.app(), &plan.discussion));
-    record(&plan, vec![draft_row("c", "Three", "z")]);
+    record(&plan, vec![task_row("c", "Three", "z")]);
 }
 
 /// MPR-FR-SBYA: a failed row and an accepted row are no open row.
@@ -90,7 +90,7 @@ fn accepted_and_failed_rows_are_not_open() {
     if let RowFields::CreateIssue(f) = &mut bad.fields {
         f.labels = vec!["nope".into()];
     }
-    let proposal = record(&plan, vec![draft_row("a", "One", "x"), bad]);
+    let proposal = record(&plan, vec![task_row("a", "One", "x"), bad]);
     accept(&plan, &proposal, "a").unwrap();
     assert!(open_row_exists(&plan.app(), &plan.discussion));
     let decided = accept(&plan, &proposal, "b").unwrap();
@@ -105,7 +105,7 @@ fn a_missing_discussion_is_refused() {
     let plan = setup();
     for id in ["missing", "../escape"] {
         let refused =
-            record_map_plan_proposal(&plan.app(), id, vec![draft_row("a", "One", "x")], comment())
+            record_map_plan_proposal(&plan.app(), id, vec![task_row("a", "One", "x")], comment())
                 .unwrap_err();
         assert_eq!(refused.code, "discussion_not_found", "{id}");
     }
@@ -128,7 +128,7 @@ fn a_failed_comment_leaves_no_record() {
     let refused = record_map_plan_proposal(
         &plan.app(),
         &plan.discussion,
-        vec![draft_row("a", "One", "x")],
+        vec![task_row("a", "One", "x")],
         comment(),
     )
     .unwrap_err();
@@ -175,7 +175,7 @@ fn blocked_by_is_computed_and_not_stored() {
 #[test]
 fn a_proposal_has_the_wire_shape() {
     let plan = setup();
-    let proposal = record(&plan, vec![draft_row("a", "One", "x")]);
+    let proposal = record(&plan, vec![task_row("a", "One", "x")]);
     let value = serde_json::to_value(&proposal).unwrap();
     for key in ["id", "discussionId", "commentId", "createdAt", "rows"] {
         assert!(value.get(key).is_some(), "{key}");

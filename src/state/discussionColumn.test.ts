@@ -7,7 +7,7 @@ import {
   discussionColumnState,
   discussionRailState,
   documentColumn,
-  draftColumn,
+  taskColumn,
   expandColumnHistory,
   fileColumn,
   patchDiscussionRail,
@@ -23,12 +23,12 @@ import {
   patchLayoutPreferences,
   resetLayoutPreferencesCache,
 } from "./layoutPreferences";
-import { MAX_FRACTION, MIN_FRACTION } from "../components/DraftDiscussion/ratio";
+import { MAX_FRACTION, MIN_FRACTION } from "../components/TaskDiscussion/ratio";
 import type { LayoutPreferences } from "../types";
 
 // The split of a tab between its document column and its discussion column
-// (DDS-FR-PNXR, DDS-FR-XQMF), kept per draft and per file (CMT-FR-30) in the
-// per-project layout record (GSS-FR-17). A draft and a file are two kinds of
+// (DDS-FR-PNXR, DDS-FR-XQMF), kept per task and per file (CMT-FR-30) in the
+// per-project layout record (GSS-FR-17). A task and a file are two kinds of
 // key, and each kind has its own two fields in the record.
 
 const invokeMock = vi.fn();
@@ -88,27 +88,27 @@ async function lastSaved(count: number): Promise<LayoutPreferences> {
 describe("the default state of a column", () => {
   it("DDS-FR-PNXR, DDS-FR-XQMF, CMT-FR-30: a column nothing was set on is split evenly and shown", () => {
     expect(discussionColumnState(fileColumn("specs/a.md"))).toEqual(DEFAULT);
-    expect(discussionColumnState(draftColumn("d1"))).toEqual(DEFAULT);
+    expect(discussionColumnState(taskColumn("d1"))).toEqual(DEFAULT);
   });
 
-  it("CMT-FR-30: a draft id and a file path that are the same text name two columns", () => {
-    expect(draftColumn("a.md")).not.toBe(fileColumn("a.md"));
+  it("CMT-FR-30: a task id and a file path that are the same text name two columns", () => {
+    expect(taskColumn("a.md")).not.toBe(fileColumn("a.md"));
     setColumnHidden(fileColumn("a.md"), true);
     expect(discussionColumnState(fileColumn("a.md")).hidden).toBe(true);
-    expect(discussionColumnState(draftColumn("a.md")).hidden).toBe(false);
+    expect(discussionColumnState(taskColumn("a.md")).hidden).toBe(false);
   });
 });
 
 describe("setting a column", () => {
   it("DDS-FR-PNXR: sets the ratio of one column and leaves the others", () => {
     setColumnRatio(fileColumn("a.md"), "chat70");
-    setColumnRatio(draftColumn("d1"), 0.4);
+    setColumnRatio(taskColumn("d1"), 0.4);
 
     expect(discussionColumnState(fileColumn("a.md"))).toEqual({
       ...DEFAULT,
       ratio: "chat70",
     });
-    expect(discussionColumnState(draftColumn("d1")).ratio).toBe(0.4);
+    expect(discussionColumnState(taskColumn("d1")).ratio).toBe(0.4);
     expect(discussionColumnState(fileColumn("b.md"))).toEqual(DEFAULT);
   });
 
@@ -153,7 +153,7 @@ describe("setting a column", () => {
 describe("persisting a column (GSS-FR-17)", () => {
   it("CMT-FR-30, GSS-FR-17: writes nothing before a project has been restored", async () => {
     setColumnHidden(fileColumn("a.md"), true);
-    setColumnRatio(draftColumn("d1"), "chat70");
+    setColumnRatio(taskColumn("d1"), "chat70");
     // The state changes on screen all the same.
     expect(discussionColumnState(fileColumn("a.md")).hidden).toBe(true);
     // Writes are serialised, so a write queued after these runs after any
@@ -198,12 +198,12 @@ describe("persisting a column (GSS-FR-17)", () => {
     });
   });
 
-  it("DDS-FR-PNXR, DDS-FR-XQMF, GSS-FR-17: a draft's column goes into the draftDiscussion fields, never into the file ones", async () => {
+  it("DDS-FR-PNXR, DDS-FR-XQMF, GSS-FR-17: a task's column goes into the taskDiscussion fields, never into the file ones", async () => {
     stored = { fileDiscussionRatios: { d1: "doc70" } };
     await restoreDiscussionColumns("/p");
 
-    setColumnRatio(draftColumn("d1"), "chat70");
-    setColumnHidden(draftColumn("d1"), true);
+    setColumnRatio(taskColumn("d1"), "chat70");
+    setColumnHidden(taskColumn("d1"), true);
 
     expect(await lastSaved(2)).toEqual({
       fileDiscussionRatios: { d1: "doc70" },
@@ -256,7 +256,7 @@ describe("persisting a column (GSS-FR-17)", () => {
 });
 
 describe("restoring the columns of a project (CMT-FR-30, GSS-FR-17)", () => {
-  it("DDS-FR-PNXR, DDS-FR-XQMF, CMT-FR-30: restores the drafts' and the files' columns, each under its own kind", async () => {
+  it("DDS-FR-PNXR, DDS-FR-XQMF, CMT-FR-30: restores the tasks' and the files' columns, each under its own kind", async () => {
     stored = {
       draftDiscussionRatios: { d1: "doc70", d2: "0.6" },
       draftDiscussionHidden: { d1: true },
@@ -266,21 +266,21 @@ describe("restoring the columns of a project (CMT-FR-30, GSS-FR-17)", () => {
 
     await restoreDiscussionColumns("/p");
 
-    expect(discussionColumnState(draftColumn("d1"))).toEqual({
+    expect(discussionColumnState(taskColumn("d1"))).toEqual({
       ...DEFAULT,
       ratio: "doc70",
       hidden: true,
     });
-    expect(discussionColumnState(draftColumn("d2")).ratio).toBe(0.6);
+    expect(discussionColumnState(taskColumn("d2")).ratio).toBe(0.6);
     expect(discussionColumnState(fileColumn("specs/a.md"))).toEqual({
       ...DEFAULT,
       ratio: "chat70",
       hidden: true,
     });
     expect(discussionColumnState(fileColumn("src/main.rs"))).toEqual(DEFAULT);
-    // A draft entry does not name a file, and a file entry does not name a draft.
+    // A task entry does not name a file, and a file entry does not name a task.
     expect(discussionColumnState(fileColumn("d1"))).toEqual(DEFAULT);
-    expect(discussionColumnState(draftColumn("specs/a.md"))).toEqual(DEFAULT);
+    expect(discussionColumnState(taskColumn("specs/a.md"))).toEqual(DEFAULT);
     // Restoring reads the record and writes nothing back.
     expect(saveCalls()).toHaveLength(0);
   });
@@ -295,13 +295,13 @@ describe("restoring the columns of a project (CMT-FR-30, GSS-FR-17)", () => {
 
     await restoreDiscussionColumns("/p");
 
-    expect(discussionColumnState(draftColumn("d1"))).toEqual(DEFAULT);
-    expect(discussionColumnState(draftColumn("d2"))).toEqual(DEFAULT);
-    expect(discussionColumnState(draftColumn("d3")).ratio).toBe(MAX_FRACTION);
-    expect(discussionColumnState(draftColumn("d4"))).toEqual(DEFAULT);
-    expect(discussionColumnState(draftColumn("d5")).ratio).toBe(MIN_FRACTION);
-    expect(discussionColumnState(draftColumn("d6")).ratio).toBe(MIN_FRACTION);
-    expect(discussionColumnState(draftColumn("d7"))).toEqual(DEFAULT);
+    expect(discussionColumnState(taskColumn("d1"))).toEqual(DEFAULT);
+    expect(discussionColumnState(taskColumn("d2"))).toEqual(DEFAULT);
+    expect(discussionColumnState(taskColumn("d3")).ratio).toBe(MAX_FRACTION);
+    expect(discussionColumnState(taskColumn("d4"))).toEqual(DEFAULT);
+    expect(discussionColumnState(taskColumn("d5")).ratio).toBe(MIN_FRACTION);
+    expect(discussionColumnState(taskColumn("d6")).ratio).toBe(MIN_FRACTION);
+    expect(discussionColumnState(taskColumn("d7"))).toEqual(DEFAULT);
     expect(discussionColumnState(fileColumn("a.md"))).toEqual(DEFAULT);
     expect(discussionColumnState(fileColumn("b.md"))).toEqual(DEFAULT);
   });
@@ -312,7 +312,7 @@ describe("restoring the columns of a project (CMT-FR-30, GSS-FR-17)", () => {
     await expect(restoreDiscussionColumns("/p")).resolves.toBeUndefined();
 
     expect(discussionColumnState(fileColumn("a.md"))).toEqual(DEFAULT);
-    expect(discussionColumnState(draftColumn("d1"))).toEqual(DEFAULT);
+    expect(discussionColumnState(taskColumn("d1"))).toEqual(DEFAULT);
   });
 
   it("CMT-FR-30: a column the author set before the record arrived keeps the restored entries of other columns beside it", async () => {
@@ -362,14 +362,14 @@ describe("resetting the columns (DCR-FR-33)", () => {
   it("DDS-FR-PNXR, DDS-FR-XQMF, CMT-FR-30: drops every column's state and stops writing for the closed project", async () => {
     await restoreDiscussionColumns("/p");
     setColumnHidden(fileColumn("a.md"), true);
-    setColumnRatio(draftColumn("d1"), "chat70");
+    setColumnRatio(taskColumn("d1"), "chat70");
     expandColumnHistory(fileColumn("a.md"));
     await lastSaved(2);
 
     resetDiscussionColumns();
 
     expect(discussionColumnState(fileColumn("a.md"))).toEqual(DEFAULT);
-    expect(discussionColumnState(draftColumn("d1"))).toEqual(DEFAULT);
+    expect(discussionColumnState(taskColumn("d1"))).toEqual(DEFAULT);
 
     // No project is open, so a later change is not written to any slot. A
     // write queued after it runs after any write it started.
@@ -393,13 +393,13 @@ describe("the rail state of a column (DDS-FR-WTNQ)", () => {
   const RAIL_DEFAULT = { selectedThreadId: null, composing: false, showResolved: false };
 
   it("DDS-FR-WTNQ: a column nothing was chosen in has no selection, no open composer, and a collapsed disclosure", () => {
-    expect(discussionRailState(draftColumn("d1"))).toEqual(RAIL_DEFAULT);
+    expect(discussionRailState(taskColumn("d1"))).toEqual(RAIL_DEFAULT);
   });
 
   it("DDS-FR-WTNQ: keeps the selection, the composer, and the disclosure per column", () => {
-    patchDiscussionRail(draftColumn("a"), { selectedThreadId: "t1", composing: true });
+    patchDiscussionRail(taskColumn("a"), { selectedThreadId: "t1", composing: true });
     patchDiscussionRail(fileColumn("a"), { showResolved: true });
-    expect(discussionRailState(draftColumn("a"))).toEqual({
+    expect(discussionRailState(taskColumn("a"))).toEqual({
       selectedThreadId: "t1",
       composing: true,
       showResolved: false,
@@ -409,16 +409,16 @@ describe("the rail state of a column (DDS-FR-WTNQ)", () => {
   });
 
   it("DDS-FR-WTNQ: a write that changes nothing does not render the readers again", () => {
-    patchDiscussionRail(draftColumn("d1"), { selectedThreadId: "t1" });
+    patchDiscussionRail(taskColumn("d1"), { selectedThreadId: "t1" });
     let renders = 0;
     renderHook(() => {
       renders += 1;
-      return useDiscussionRail(draftColumn("d1"));
+      return useDiscussionRail(taskColumn("d1"));
     });
     const before = renders;
-    act(() => patchDiscussionRail(draftColumn("d1"), { selectedThreadId: "t1" }));
+    act(() => patchDiscussionRail(taskColumn("d1"), { selectedThreadId: "t1" }));
     expect(renders).toBe(before);
-    act(() => patchDiscussionRail(draftColumn("d1"), { selectedThreadId: "t2" }));
+    act(() => patchDiscussionRail(taskColumn("d1"), { selectedThreadId: "t2" }));
     expect(renders).toBe(before + 1);
   });
 
@@ -433,11 +433,11 @@ describe("the rail state of a column (DDS-FR-WTNQ)", () => {
 
   it("DDS-FR-WTNQ, CVP-FR-48: the rail state is held in memory alone, and a restore of the record keeps it", async () => {
     stored = { draftDiscussionRatios: { d1: "doc70" } };
-    patchDiscussionRail(draftColumn("d1"), { selectedThreadId: "t1", composing: true, showResolved: true });
+    patchDiscussionRail(taskColumn("d1"), { selectedThreadId: "t1", composing: true, showResolved: true });
     patchDiscussionRail(fileColumn("a.md"), { selectedThreadId: "t2" });
     await restoreDiscussionColumns("/p");
-    expect(discussionColumnState(draftColumn("d1")).ratio).toBe("doc70");
-    expect(discussionRailState(draftColumn("d1")).selectedThreadId).toBe("t1");
+    expect(discussionColumnState(taskColumn("d1")).ratio).toBe("doc70");
+    expect(discussionRailState(taskColumn("d1")).selectedThreadId).toBe("t1");
     // A write of the record after it holds no rail field.
     setColumnHidden(fileColumn("a.md"), true);
     const record = await lastSaved(1);
@@ -445,9 +445,9 @@ describe("the rail state of a column (DDS-FR-WTNQ)", () => {
   });
 
   it("DDS-FR-WTNQ, CVP-FR-49: a project switch or a worktree change discards the rail state", () => {
-    patchDiscussionRail(draftColumn("d1"), { selectedThreadId: "t1", composing: true, showResolved: true });
+    patchDiscussionRail(taskColumn("d1"), { selectedThreadId: "t1", composing: true, showResolved: true });
     resetDiscussionColumns();
-    expect(discussionRailState(draftColumn("d1"))).toEqual(RAIL_DEFAULT);
+    expect(discussionRailState(taskColumn("d1"))).toEqual(RAIL_DEFAULT);
   });
 });
 

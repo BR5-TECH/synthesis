@@ -185,7 +185,7 @@ describe("what the region puts in the timeline", () => {
     expect(screen.getByTestId("run-conflict-C1")).toHaveTextContent("reviewed");
   });
 
-  it("RTL-FR-GJAC: the end of a draft run holds its commits", async () => {
+  it("RTL-FR-GJAC: the end of a task run holds its commits", async () => {
     await serve(
       makeRun("r1", "completed", {
         commits: ["a".repeat(40), "b".repeat(40)],

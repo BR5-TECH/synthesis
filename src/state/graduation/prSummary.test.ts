@@ -74,7 +74,7 @@ describe("a PR summary run (GRU-FR-WEBM, GRU-FR-AQKZ, GRU-FR-DQSA, GRU-FR-LJUY)"
     expect(outcomeStatement(failed)).toBe("Not readable.");
   });
 
-  it("GRU-FR-LJUY: Pause, Continue and Discard on the terms of every run; no Open change, no Restart, no Revert", () => {
+  it("GRU-FR-LJUY: Pause, Continue and Discard on the terms of every run; no Open task, no Restart, no Revert", () => {
     expect(actionsFor(makePrSummaryRun("p1", "working"))).toEqual(["pause", "discard"]);
     expect(actionsFor(makePrSummaryRun("p1", "interrupted"))).toEqual(["continue", "discard"]);
     expect(actionsFor(makePrSummaryRun("p1", "discarded"))).toEqual([]);
@@ -91,7 +91,7 @@ describe("a PR summary run (GRU-FR-WEBM, GRU-FR-AQKZ, GRU-FR-DQSA, GRU-FR-LJUY)"
     const behind = makePrSummaryRun("p2", "queued");
     expect(holdsItsQueue(failed)).toBe(false);
     expect(runsRemovedByDiscard(makeQueue([failed, behind]), failed)).toEqual([]);
-    // A failed draft run still holds its queue.
+    // A failed task run still holds its queue.
     expect(holdsItsQueue(makeRun("r1", "failed"))).toBe(true);
   });
 

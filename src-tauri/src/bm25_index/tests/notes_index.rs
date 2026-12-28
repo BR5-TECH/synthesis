@@ -89,7 +89,7 @@ fn a_note_is_one_whole_document_and_every_persisted_note_is_one() {
         assert_eq!(hit.index, IndexId::Notes);
         assert!(hit.note_id.is_some(), "a notes hit names its note");
         assert!(hit.node_id.is_none(), "a note has no scan node (ASC-FR-09)");
-        assert!(hit.draft_id.is_none());
+        assert!(hit.task_id.is_none());
         let body = crate::notes::note_record(&root, hit.note_id.as_ref().unwrap())
             .expect("the note resolves")
             .body;
@@ -157,7 +157,7 @@ fn a_notes_scope_path_reminder_and_timestamps_are_indexed_nowhere() {
 fn a_note_change_is_recorded_on_the_internal_channel_and_dirties_the_notes_scope() {
     // NTC-FR-24 / BMI-FR-29. The channel is internal by construction, so what a
     // consumer received is its only observable. Deliberately unmounted, for the
-    // reason the draft-channel test is: `request_pass` returns before spawning.
+    // reason the task-channel test is: `request_pass` returns before spawning.
     let app = mounted_app();
     let handle = app.handle().clone();
 
@@ -176,7 +176,7 @@ fn a_note_change_is_recorded_on_the_internal_channel_and_dirties_the_notes_scope
         "a note change dirties the notes part and only that part",
     );
     assert!(!scope_for_note_change(&change).artifacts);
-    assert!(!scope_for_note_change(&change).drafts);
+    assert!(!scope_for_note_change(&change).tasks);
     assert!(scope_for_note_change(&change).notes);
 }
 
@@ -212,13 +212,13 @@ fn a_note_change_reaching_a_mounted_indexer_leaves_the_pending_scope_at_notes() 
 
 #[test]
 fn a_pass_covering_one_part_leaves_the_other_two_alone() {
-    // BMI-FR-29: a note pass must not evict the artifact and draft indexes, and
+    // BMI-FR-29: a note pass must not evict the artifact and task indexes, and
     // an artifact pass must not evict the notes index.
     let both = pass(
         &IndexSet::default(),
         vec![
             artifact(IndexId::Spec, "a.md", "alpha"),
-            draft("d1", "prompt.md", "bravo"),
+            task("d1", "prompt.md", "bravo"),
             note("n1", "charlie"),
         ],
         PassScope::ALL,
@@ -232,11 +232,11 @@ fn a_pass_covering_one_part_leaves_the_other_two_alone() {
         1,
         "an artifact pass carries the notes index over untouched",
     );
-    assert_eq!(artifacts_only.file_count(IndexId::Drafts), 1);
+    assert_eq!(artifacts_only.file_count(IndexId::Tasks), 1);
 
     let notes_only = pass(&both, vec![note("n1", "charlie")], PassScope::NOTES);
     assert_eq!(notes_only.file_count(IndexId::Spec), 1);
-    assert_eq!(notes_only.file_count(IndexId::Drafts), 1);
+    assert_eq!(notes_only.file_count(IndexId::Tasks), 1);
     assert_eq!(notes_only.file_count(IndexId::Notes), 1);
 
     // And a note the notes pass did not see leaves the index.

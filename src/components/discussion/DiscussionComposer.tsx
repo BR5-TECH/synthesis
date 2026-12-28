@@ -20,7 +20,7 @@
  * find the same text (CVP-FR-47).
  *
  * Moved from the composer block of `../CommentRail/ThreadCard.tsx` and from
- * `../DraftDiscussion/OpenDiscussion.tsx`, which post, attach, and clear on the
+ * `../TaskDiscussion/OpenDiscussion.tsx`, which post, attach, and clear on the
  * same terms.
  */
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";

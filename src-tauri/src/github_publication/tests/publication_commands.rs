@@ -40,7 +40,7 @@ impl Session {
         &self,
         choice: PublicationChoiceInput,
     ) -> Result<PublicationOutcome, String> {
-        gp::publish_draft_to_github_impl(
+        gp::publish_task_to_github_impl(
             &self.handle(),
             self.id.clone(),
             "origin".into(),
@@ -54,7 +54,7 @@ impl Session {
     }
 }
 
-/// A project in a real repository with a GitHub `origin`, one draft, and a
+/// A project in a real repository with a GitHub `origin`, one task, and a
 /// token the publication commands resolve.
 pub(super) fn session() -> Session {
     let dir = project();
@@ -87,7 +87,7 @@ pub(super) fn session() -> Session {
     project_state.set_anchor(root.to_string_lossy().into_owned());
     project_state.set_store(store_root);
     let fs_root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&fs_root, "Widget window");
+    let id = task(&fs_root, "Widget window");
     save_prompt(&fs_root, &id, "Do the thing.\n");
     Session { dir, store_dir: store, app, fake, id }
 }
@@ -120,7 +120,7 @@ fn the_metadata_command_reads_and_mutates_nothing() {
 }
 
 /// GHP-FR-MDLD / GHP-FR-CVYK: the read refuses a remote that is not eligible,
-/// an archived draft, and a missing token with the existing typed errors.
+/// an archived task, and a missing token with the existing typed errors.
 #[test]
 fn the_metadata_command_keeps_the_existing_refusals() {
     let s = session();
@@ -137,7 +137,7 @@ fn the_metadata_command_keeps_the_existing_refusals() {
     assert_eq!(
         gp::load_publication_metadata_impl(&s.handle(), "missing".into(), "origin".into())
             .map(|_| ()),
-        Err(ERR_DRAFT_NOT_FOUND.to_string())
+        Err(ERR_TASK_NOT_FOUND.to_string())
     );
 }
 
@@ -260,7 +260,7 @@ fn a_refused_choice_leaves_nothing_behind() {
     let closed = s.fake.seed("Feature", None);
     s.fake.edit(closed, |i| i.open = false);
     let handle = s.handle();
-    let result = gp::publish_draft_to_github_impl(
+    let result = gp::publish_task_to_github_impl(
         &handle,
         s.id.clone(),
         "origin".into(),
@@ -298,13 +298,13 @@ fn retry_and_a_new_attempt_keep_the_saved_choice() {
         Some("Feature".into()),
     )
     .unwrap();
-    let retried = gp::retry_draft_publication_impl(&s.handle(), s.id.clone()).unwrap();
+    let retried = gp::retry_task_publication_impl(&s.handle(), s.id.clone()).unwrap();
     assert!(
         matches!(retried, PublicationOutcome::RecoveryRequired { ref mismatches, .. } if mismatches == &vec!["parent".to_string()])
     );
     assert_eq!(s.store().attempt.unwrap().choice, Some(saved.clone()));
 
-    let answered = gp::resolve_draft_publication_conflict_impl(
+    let answered = gp::resolve_task_publication_conflict_impl(
         &s.handle(),
         s.id.clone(),
         RecoveryChoice::PublishNew,
@@ -328,7 +328,7 @@ fn the_retry_command_refuses_a_closed_parent() {
     s.fake.edit(parent, |i| i.open = false);
 
     assert_eq!(
-        gp::retry_draft_publication_impl(&s.handle(), s.id.clone()).map(|_| ()),
+        gp::retry_task_publication_impl(&s.handle(), s.id.clone()).map(|_| ()),
         Err(ERR_PARENT_ISSUE_UNAVAILABLE.to_string())
     );
     assert_eq!(s.store().attempt.unwrap().state, AttemptState::Open);
@@ -371,11 +371,11 @@ fn restart_recovery_retries_with_the_saved_choice() {
         app
     };
     let handle = relaunched.handle().clone();
-    let view = gp::get_draft_publication_impl(&handle, s.id.clone()).unwrap();
+    let view = gp::get_task_publication_impl(&handle, s.id.clone()).unwrap();
     assert_eq!(view.attempt.unwrap().choice.unwrap().parent_issue_number, Some(parent));
 
     let PublicationOutcome::Published { record } =
-        gp::retry_draft_publication_impl(&handle, s.id.clone()).unwrap()
+        gp::retry_task_publication_impl(&handle, s.id.clone()).unwrap()
     else {
         panic!("published")
     };

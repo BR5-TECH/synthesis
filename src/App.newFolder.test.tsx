@@ -317,9 +317,9 @@ describe("New Folder modal wiring (NFW-FR-09 / NFW-FR-11 / NFW-FR-01)", () => {
     // Prompt folder and watching it vanish.
     let created = false;
     const inherited: TreeNode = {
-      id: "prompts/drafts",
+      id: "prompts/tasks",
       name: "drafts",
-      path: "prompts/drafts",
+      path: "prompts/tasks",
       nodeKind: "folder",
       hasArtifacts: true,
       artifactType: "prompt",
@@ -403,7 +403,7 @@ describe("New Folder modal wiring (NFW-FR-09 / NFW-FR-11 / NFW-FR-01)", () => {
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
       const read = treeCommand(cmd, args, treeWithFolders());
       if (read) return read;
-      if (cmd === "create_folder") throw "already exists: drafts";
+      if (cmd === "create_folder") throw "already exists: tasks";
       return defaultInvoke(cmd, args);
     });
 
@@ -416,7 +416,7 @@ describe("New Folder modal wiring (NFW-FR-09 / NFW-FR-11 / NFW-FR-01)", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: /Create/ }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "already exists: drafts",
+      "already exists: tasks",
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });

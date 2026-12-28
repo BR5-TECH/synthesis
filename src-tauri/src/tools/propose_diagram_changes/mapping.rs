@@ -52,11 +52,11 @@ impl Additions {
     }
 }
 
-pub(super) fn draft_record_refusal(
-    refusal: draft_proposals::RecordRefusal,
+pub(super) fn task_record_refusal(
+    refusal: task_proposals::RecordRefusal,
     additions: &Additions,
 ) -> ToolRefusal {
-    use draft_proposals::RecordRefusal as R;
+    use task_proposals::RecordRefusal as R;
     let place = |message, at, of| ToolRefusal::InvalidDiagramAt { message, at, of };
     match refusal {
         R::ProposalPending => ToolRefusal::ProposalPending,
@@ -116,11 +116,11 @@ pub(super) fn entry_refusal(message: &'static str, at: usize, of: usize) -> Tool
     ToolRefusal::InvalidUpdateAt { message, at, of }
 }
 
-pub(super) fn draft_update_refusal(
-    refusal: draft_proposals::UpdateRefusal,
+pub(super) fn task_update_refusal(
+    refusal: task_proposals::UpdateRefusal,
     additions: &Additions,
 ) -> ToolRefusal {
-    use draft_proposals::UpdateRefusal as R;
+    use task_proposals::UpdateRefusal as R;
     match refusal {
         R::NoOpenProposal => ToolRefusal::InvalidArguments(NO_OPEN_PROPOSAL),
         R::NoUpdates => ToolRefusal::InvalidArguments(UPDATE_NONE),

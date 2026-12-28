@@ -70,7 +70,7 @@ beforeEach(() => {
       case "load_artifact_contents_by_id":
         return Promise.resolve({ body: JSON.stringify(PLAN_DOC), checksum: "c" });
       case "load_hld_trace":
-        return Promise.resolve({ feature: { id: args.featureId, title: "", path: "docs/HLD.md", line: 1, textHash: "" }, items: [], changeRequests: [], runs: [], commits: [] });
+        return Promise.resolve({ feature: { id: args.featureId, title: "", path: "docs/HLD.md", line: 1, textHash: "" }, items: [], tasks: [], runs: [], commits: [] });
       case "open_factory_discussion":
         return Promise.resolve({ id: "disc-r" });
       default:

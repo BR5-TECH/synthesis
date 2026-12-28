@@ -1,5 +1,5 @@
 //! The `acp_http` transport: streamable HTTP of the ACP remote transport RFD,
-//! draft of 2026-10-30 (EAP-FR-ZHNE, EAP-FR-CYPO).
+//! task of 2026-10-30 (EAP-FR-ZHNE, EAP-FR-CYPO).
 //!
 //! - `initialize` is a `POST` answered `200` with the `Acp-Connection-Id`
 //!   header and the response in the body.

@@ -30,8 +30,8 @@ const LOCAL_SAVES: &[(&str, LocalSave)] = &[
     ("notes panel", |root| {
         save_notes_panel_state_to(root, notes_state(NotesScopePosition::All, ""))
     }),
-    ("drafts panel", |root| {
-        save_drafts_panel_state_to(root, drafts_state(DraftsStatusFilter::All, "d", &["UI"]))
+    ("tasks panel", |root| {
+        save_tasks_panel_state_to(root, tasks_state(TasksStatusFilter::All, "d", &["UI"]))
     }),
     ("publication remote", |root| {
         save_publication_remote_selection_to(
@@ -56,7 +56,7 @@ const LOCAL_SAVES: &[(&str, LocalSave)] = &[
                 issue_number: 4,
                 issue_url: "https://github.com/o/r/issues/4".into(),
                 project_node_id: "P".into(),
-                draft_id: None,
+                task_id: None,
                 claimed_at: "2026-07-01T00:00:00Z".into(),
             }],
         )
@@ -82,7 +82,7 @@ fn assert_reads_the_defaults(root: &crate::fs::RootFs) {
     assert_eq!(load_changes_panel_state_from(root), ChangesPanelState::default());
     assert_eq!(load_library_panel_state_from(root), LibraryPanelState::default());
     assert_eq!(load_notes_panel_state_from(root), NotesPanelState::default());
-    assert_eq!(load_drafts_panel_state_from(root), DraftsPanelState::default());
+    assert_eq!(load_tasks_panel_state_from(root), TasksPanelState::default());
     assert_eq!(load_docker_in_docker_settings_from(root), DockerInDockerSettings::default());
 }
 
@@ -96,8 +96,8 @@ fn assert_reads_the_saved_values(root: &crate::fs::RootFs) {
     );
     assert_eq!(load_notes_panel_state_from(root), notes_state(NotesScopePosition::All, ""));
     assert_eq!(
-        load_drafts_panel_state_from(root),
-        drafts_state(DraftsStatusFilter::All, "d", &["UI"])
+        load_tasks_panel_state_from(root),
+        tasks_state(TasksStatusFilter::All, "d", &["UI"])
     );
     assert!(load_docker_in_docker_settings_from(root).enabled);
     assert_eq!(load_ai_image_checks(root).len(), 1);
@@ -251,9 +251,9 @@ fn concurrent_saves_of_different_sections_all_persist() {
             });
             scope.spawn(|| {
                 barrier.wait();
-                save_drafts_panel_state_to(
+                save_tasks_panel_state_to(
                     &root,
-                    drafts_state(DraftsStatusFilter::Active, &text, &[]),
+                    tasks_state(TasksStatusFilter::Active, &text, &[]),
                 )
                 .unwrap();
             });
@@ -261,7 +261,7 @@ fn concurrent_saves_of_different_sections_all_persist() {
         assert_eq!(load_changes_panel_state_from(&root).target_branch.as_deref(), Some(&*text));
         assert_eq!(load_library_panel_state_from(&root).text_filter, text);
         assert_eq!(load_notes_panel_state_from(&root).text_filter, text);
-        assert_eq!(load_drafts_panel_state_from(&root).text_filter, text);
+        assert_eq!(load_tasks_panel_state_from(&root).text_filter, text);
         assert_eq!(load_local(&root).get("keep").and_then(|v| v.as_integer()), Some(1));
     }
 }

@@ -159,9 +159,9 @@ pub fn read_attachment_document(
     worktree: &crate::fs::RootFs,
     thread_id: &str,
     digest: &str,
-    draft_id: Option<&str>,
+    task_id: Option<&str>,
 ) -> Result<Arc<ExtractedDocument>, String> {
-    let thread = locate_discussion_for_attachment(root, worktree, thread_id, draft_id)
+    let thread = locate_discussion_for_attachment(root, worktree, thread_id, task_id)
         .ok_or(ERR_DISCUSSION_NOT_FOUND)?;
     // The same bytes can be on the thread as another media type too, so the
     // digest and a document media type are matched together.

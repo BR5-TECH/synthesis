@@ -213,7 +213,7 @@ pub fn rollback_paths_reported<S: LogSink + Clone + Send + 'static>(
 
 /// GTC-FR-21: the current branch's standing against its upstream.
 ///
-/// `DEBUG` for the reason every read here is: the Changes panel re-reads this
+/// `DEBUG` for the reason every read here is: the Commits panel re-reads this
 /// whenever the change set moves, and the session buffer is a bounded ring — a
 /// routine read at `INFO` would evict the records explaining whatever the reader
 /// is actually investigating.
@@ -401,7 +401,7 @@ where
 
 /// GTC-FR-29 … GTC-FR-32: the active worktree's complete uncommitted state.
 ///
-/// No UI consumer: the change set the Changes panel renders is `crate::changes`'
+/// No UI consumer: the change set the Commits panel renders is `crate::changes`'
 /// classified one, and what reads this is `GRD-graduation.md`'s start preflight
 /// (GSU-FR-MLEJ), which needs the whole of what Git reports rather than a
 /// classified and filterable change set.

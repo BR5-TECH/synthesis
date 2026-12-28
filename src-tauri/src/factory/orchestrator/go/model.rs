@@ -6,7 +6,7 @@ use crate::flow_overlap::Overlap;
 use crate::map_plan::RowEdits;
 use crate::project_settings::factory_settings::{AutonomyLevel, MergeRule};
 
-use super::super::model::{ChangeRequestOrder, FactoryState, Hold};
+use super::super::model::{FactoryState, Hold, TaskOrder};
 
 /// The edits of the author over one row of a package.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,7 +21,7 @@ pub struct PackageEdits {
 #[serde(rename_all = "snake_case")]
 pub enum PackageKind {
     Feature,
-    /// A defect with its one change request.
+    /// A defect with its one task.
     Defect,
 }
 
@@ -74,7 +74,7 @@ impl GoScope {
 }
 
 /// FOR-FR-LPUN: one thing that the author saw: a plan item, an unpublished
-/// change request by its draft id, or a row of a package by its key.
+/// task by its task id, or a row of a package by its key.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Seen {
@@ -87,9 +87,9 @@ pub struct Seen {
 #[serde(rename_all = "camelCase")]
 pub struct Creates {
     pub id: String,
-    /// The draft of the change request. `None` for a row of a package that is
+    /// The id of the task. `None` for a row of a package that is
     /// not accepted yet.
-    pub draft_id: Option<String>,
+    pub task_id: Option<String>,
     pub name: String,
     pub feature_id: String,
     pub after: Vec<String>,
@@ -122,7 +122,8 @@ pub struct Waits {
 #[serde(rename_all = "snake_case")]
 pub enum LeftOutReason {
     Shelved,
-    NoChangeRequest,
+    #[serde(rename = "no_text")]
+    NoTaskText,
     DeliveredOutside,
     Finished,
 }
@@ -158,7 +159,7 @@ pub struct Go {
     pub scope: GoScope,
     pub plan_revision: String,
     pub seen: Vec<Seen>,
-    pub order: Vec<ChangeRequestOrder>,
+    pub order: Vec<TaskOrder>,
     pub hold: Vec<Hold>,
     pub merge_rule: Option<MergeRule>,
 }
@@ -203,7 +204,7 @@ pub struct GoError {
 #[serde(rename_all = "camelCase")]
 pub struct Made {
     pub row_key: String,
-    /// The plan item, or the draft.
+    /// The plan item, or the task.
     pub id: String,
     pub fingerprint: String,
 }

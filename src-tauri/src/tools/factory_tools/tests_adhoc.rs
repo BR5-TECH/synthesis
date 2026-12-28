@@ -20,8 +20,8 @@ use crate::logging::BUFFER;
 #[test]
 fn read_factory_state_keeps_the_adhoc_items_of_a_milestone_answer() {
     let h = flow_harness();
-    let draft = crate::drafts::create_draft_impl(&h.root(), Some("Work"), None).unwrap().draft.id;
-    add_adhoc_impl(&h.handle(), &BUFFER, &FakeEffects::default(), &draft, "Fix", None).unwrap();
+    let task = crate::tasks::create_task_impl(&h.root(), Some("Work"), None).unwrap().task.id;
+    add_adhoc_impl(&h.handle(), &BUFFER, &FakeEffects::default(), &task, "Fix", None).unwrap();
     let tool = ReadFactoryStateTool::new(h.handle());
     let m1 = tool.run(ReadFactoryStateArgs { milestone: Some("m1".into()) }).unwrap();
     let ids: Vec<&str> = m1.items.iter().map(|i| i.item_id.as_str()).collect();
@@ -35,8 +35,8 @@ fn read_factory_state_keeps_the_adhoc_items_of_a_milestone_answer() {
 #[test]
 fn a_queue_change_that_names_an_adhoc_item_is_refused() {
     let h = flow_harness();
-    let draft = crate::drafts::create_draft_impl(&h.root(), Some("Work"), None).unwrap().draft.id;
-    add_adhoc_impl(&h.handle(), &BUFFER, &FakeEffects::default(), &draft, "Fix", None).unwrap();
+    let task = crate::tasks::create_task_impl(&h.root(), Some("Work"), None).unwrap().task.id;
+    add_adhoc_impl(&h.handle(), &BUFFER, &FakeEffects::default(), &task, "Fix", None).unwrap();
     let target = DiscussionTarget::Factory { surface: FactorySurface::Floor, subject: None };
     let thread = crate::factory::discussions::open_impl(&h.handle(), &BUFFER, &target).unwrap();
     let agent = Participant::Agent {

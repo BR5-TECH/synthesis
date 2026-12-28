@@ -27,7 +27,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 const invoked = vi.mocked(invoke);
 
 const PAGE = { html: "<p>Done</p>", size: 10, runId: "r1", runName: "Add login" };
-const SAVED: ProofStatus = { state: "saved", draftId: "d1", runId: "r1" };
+const SAVED: ProofStatus = { state: "saved", taskId: "d1", runId: "r1" };
 
 let status: ProofStatus;
 let page: () => Promise<unknown>;
@@ -41,8 +41,8 @@ beforeEach(() => {
   invoked.mockReset();
   invoked.mockImplementation((command: string) => {
     if (command === "append_log_records") return Promise.resolve();
-    if (command === "get_draft_proof_status") return Promise.resolve(status);
-    if (command === "read_draft_proof") return page();
+    if (command === "get_task_proof_status") return Promise.resolve(status);
+    if (command === "read_task_proof") return page();
     return Promise.reject(new Error(`unexpected command ${command}`));
   });
 });
@@ -51,13 +51,13 @@ afterEach(cleanup);
 const draw = () =>
   render(
     <>
-      <ProofButton target={{ draftId: "d1" }} />
+      <ProofButton target={{ taskId: "d1" }} />
       <ProofOverlayHost />
     </>,
   );
 
 const button = () => screen.findByRole("button", { name: "Proof of delivery" });
-const reads = () => invoked.mock.calls.filter((c) => c[0] === "read_draft_proof");
+const reads = () => invoked.mock.calls.filter((c) => c[0] === "read_task_proof");
 const fire = (event: string) =>
   act(async () => {
     for (const handler of listeners.get(event) ?? []) handler({ payload: {} });
@@ -73,7 +73,7 @@ describe("the proof button", () => {
     },
     { state: "not_here" as const, label: "Proof", reason: "The proof of delivery is not yet on this machine." },
   ])("GRU-FR-RVPW: $state keeps the button focusable, with no action and its reason as the description", async (row) => {
-    status = { state: row.state, draftId: "d1", error: "timed_out" };
+    status = { state: row.state, taskId: "d1", error: "timed_out" };
     draw();
     const proof = await button();
     expect(proof).toHaveTextContent(row.label);
@@ -88,7 +88,7 @@ describe("the proof button", () => {
   it("GRU-FR-RVPW: with no proof the button is absent", async () => {
     status = { state: "none" };
     draw();
-    await waitFor(() => expect(invoked).toHaveBeenCalledWith("get_draft_proof_status", { draftId: "d1" }));
+    await waitFor(() => expect(invoked).toHaveBeenCalledWith("get_task_proof_status", { taskId: "d1" }));
     await act(async () => {});
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -98,7 +98,7 @@ describe("the proof button", () => {
     const proof = await button();
     expect(proof).not.toHaveAttribute("aria-disabled");
     await userEvent.click(proof);
-    expect(reads()).toEqual([["read_draft_proof", { draftId: "d1" }]]);
+    expect(reads()).toEqual([["read_task_proof", { taskId: "d1" }]]);
     expect(await screen.findByRole("dialog", { name: "Proof of delivery · Add login" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -113,10 +113,10 @@ describe("the proof button", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it.each(["graduation-run-changed", "drafts-changed", "synthesis-status-changed"])(
+  it.each(["graduation-run-changed", "tasks-changed", "synthesis-status-changed"])(
     "GRU-FR-LRAK: %s reads the state again, and the change is announced",
     async (event) => {
-      status = { state: "making", draftId: "d1" };
+      status = { state: "making", taskId: "d1" };
       draw();
       await waitFor(async () => expect(await button()).toHaveTextContent("Making the proof"));
       // The first read is not announced.
@@ -134,7 +134,7 @@ describe("the proof button", () => {
     draw();
     await userEvent.click(await button());
     status = { state: "none" };
-    await fire("drafts-changed");
+    await fire("tasks-changed");
     await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
     await act(async () => finish(PAGE));
     expect(screen.queryByRole("dialog")).toBeNull();

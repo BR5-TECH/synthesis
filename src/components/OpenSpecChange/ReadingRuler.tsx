@@ -13,7 +13,7 @@ import {
   collectMarkedElements,
   type ChangeElement,
 } from "../ChangeRuler";
-import { HUNK_ATTR } from "../DraftDiscussion";
+import { HUNK_ATTR } from "../TaskDiscussion";
 
 function collectReading(scroller: HTMLElement): ChangeElement[] {
   return [...collectMarkedElements(scroller), ...collectHunkElements(scroller, HUNK_ATTR)];

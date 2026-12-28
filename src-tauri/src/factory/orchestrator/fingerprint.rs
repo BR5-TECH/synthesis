@@ -1,7 +1,7 @@
 //! FOR-FR-MKHV, FOR-FR-PGML, FOR-FR-NUES, FOR-FR-EXVF: the scope fingerprint
 //! of each item, and the stories of a feature.
 //!
-//! The fingerprint reads the stories of a feature, the prompt of a draft,
+//! The fingerprint reads the stories of a feature, the prompt of a task,
 //! or the files of an OpenSpec change. The hash itself is pure over those
 //! texts. The order, the edges, the priority, the milestone or the release,
 //! and the agent profiles of an item are not part of it (FOR-FR-NUES).
@@ -9,13 +9,13 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::flow_validation::model::{Item, Kind};
 use crate::fs::{EntryKind, RootFs};
 
 use super::model::{FeatureStories, StoriesSource};
 use super::plan::{Plan, PlanSource};
-use super::status::change_request_of;
+use super::status::task_text_of;
 use super::store::{AdhocRecord, StateFile};
 
 /// The folder of the OpenSpec changes, relative to the project root.
@@ -36,14 +36,14 @@ pub fn feature_fingerprint(item: &Item, stories: &str) -> String {
 }
 
 /// FOR-FR-PGML: the fingerprint of a task or a defect from its name and the
-/// hash of the text of its change request.
-pub fn task_fingerprint(item: &Item, change_request_hash: &str) -> String {
-    sha_of_task(&item.name, change_request_hash)
+/// hash of the text of its task.
+pub fn task_fingerprint(item: &Item, task_text_hash: &str) -> String {
+    sha_of_task(&item.name, task_text_hash)
 }
 
 /// [`task_fingerprint`] of a task with this name.
-pub fn sha_of_task(name: &str, change_request_hash: &str) -> String {
-    sha_of_parts(&[name, change_request_hash])
+pub fn sha_of_task(name: &str, task_text_hash: &str) -> String {
+    sha_of_parts(&[name, task_text_hash])
 }
 
 fn is_markdown(path: &str) -> bool {
@@ -125,15 +125,15 @@ pub fn openspec_change_text(root: &RootFs, change: &str) -> String {
         .join("\n")
 }
 
-/// FOR-FR-PGML: the hash of the text of a change request: the prompt checksum
-/// of its draft, or the hash of the files of its OpenSpec change. A draft
+/// FOR-FR-PGML: the hash of the text of a task: the prompt checksum
+/// of its task, or the hash of the files of its OpenSpec change. A task
 /// whose prompt cannot be read hashes as no text.
-pub fn change_request_hash(root: &RootFs, change_request: &ChangeRequestRef) -> String {
-    match change_request {
-        ChangeRequestRef::Draft { draft_id } => crate::drafts::read_draft_prompt(root, draft_id)
+pub fn task_text_hash(root: &RootFs, task_text: &TaskText) -> String {
+    match task_text {
+        TaskText::Task { task_id } => crate::tasks::read_task_prompt(root, task_id)
             .map(|p| crate::fs::sha256_bytes(p.content.as_bytes()))
             .unwrap_or_else(|_| crate::fs::sha256_bytes(b"")),
-        ChangeRequestRef::Openspec { change } => openspec_change_hash(root, change),
+        TaskText::Openspec { change } => openspec_change_hash(root, change),
     }
 }
 
@@ -149,8 +149,8 @@ pub fn fingerprint_of(
             Some(feature_fingerprint(item, &stories_of(root, &plan.source, item).text))
         }
         Kind::Task | Kind::Defect => {
-            let cr = change_request_of(item, plan.state(&item.id), store);
-            let hash = cr.map(|c| change_request_hash(root, &c)).unwrap_or_default();
+            let task_text = task_text_of(item, plan.state(&item.id), store);
+            let hash = task_text.map(|c| task_text_hash(root, &c)).unwrap_or_default();
             Some(task_fingerprint(item, &hash))
         }
         Kind::Milestone | Kind::Epic => None,
@@ -158,10 +158,10 @@ pub fn fingerprint_of(
 }
 
 /// FOR-FR-PGML: the scope fingerprint of an ad-hoc item: the sha256 of its
-/// name and the text of its draft.
+/// name and the text of its task.
 pub fn adhoc_fingerprint(root: &RootFs, adhoc: &AdhocRecord) -> String {
-    let draft = ChangeRequestRef::Draft { draft_id: adhoc.draft_id.clone() };
-    sha_of_parts(&[&adhoc.name, &change_request_hash(root, &draft)])
+    let task = TaskText::Task { task_id: adhoc.task_id.clone() };
+    sha_of_parts(&[&adhoc.name, &task_text_hash(root, &task)])
 }
 
 /// The scope fingerprint of each feature, task, defect, and ad-hoc item.

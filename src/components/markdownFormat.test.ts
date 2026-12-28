@@ -71,7 +71,7 @@ describe("block marks (NAW-FR-10)", () => {
   it("marks an empty document rather than reading it as already marked", () => {
     // An empty document is where a heading is typed, not where one is removed:
     // treating "no line carries the mark" as "every line does" made the whole
-    // toolbar inert on a fresh draft.
+    // toolbar inert on a fresh task.
     expect(run("[]", "bullet")).toBe("[- ]");
     expect(run("[]", "h1")).toBe("[# ]");
     expect(run("[]", "quote")).toBe("[> ]");

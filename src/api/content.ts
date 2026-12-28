@@ -182,7 +182,7 @@ export const getOrCreateNoteDiscussion = (args: {
  */
 export type DiscussionLocator = {
   artifactId?: string;
-  draftId?: string;
+  taskId?: string;
   noteId?: string;
 };
 
@@ -209,8 +209,8 @@ export const addComment = (
 export const readCommentAttachment = (args: {
   discussionId: string;
   digest: string;
-  /** The draft the discussion belongs to, if any. It only narrows the lookup. */
-  draftId?: string;
+  /** The task the discussion belongs to, if any. It only narrows the lookup. */
+  taskId?: string;
 }) => invoke<AttachmentContent>("read_comment_attachment", args);
 
 /**

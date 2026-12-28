@@ -141,7 +141,7 @@ describe("an archived change (OCW-FR-AKVG, OCW-FR-GVZT)", () => {
 
   it("OCW-FR-PIVI, OCW-FR-GVZT: the statement of an archived change keeps the proof button", async () => {
     backend.readReject = ARCHIVED;
-    backend.proofStatus = { state: "saved", draftId: "d1", runId: "r1" };
+    backend.proofStatus = { state: "saved", taskId: "d1", runId: "r1" };
     drawChange();
     await screen.findByTestId("openspec-change-archived");
     expect(await screen.findByRole("button", { name: "Proof of delivery" })).not.toHaveAttribute("aria-disabled");

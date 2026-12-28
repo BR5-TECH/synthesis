@@ -294,15 +294,15 @@ impl Fixture {
         .expect("a stream")
     }
 
-    /// A real draft in the project, so what a run is attributed to exists.
+    /// A real task in the project, so what a run is attributed to exists.
     ///
-    /// A draft that is not there takes its statistics log with it
-    /// (`DRS-draft-storage.md` DRS-FR-ZLBK), so a run whose source draft the
+    /// A task that is not there takes its statistics log with it
+    /// (`DRS-task-storage.md` DRS-FR-ZLBK), so a run whose source task the
     /// fixture never made is counted nowhere.
-    fn draft(&self, name: &str) -> String {
+    fn task(&self, name: &str) -> String {
         let access = self.app.state::<crate::fs::FsAccessState>().get().expect("an instance");
         let root = crate::fs::RootFs::new(self.root(), access);
-        crate::drafts::create_draft_at_root(&root, Some(name)).expect("a draft").draft.id
+        crate::tasks::create_task_at_root(&root, Some(name)).expect("a task").task.id
     }
 
     /// A queued run over a captured prompt, on the production record shape.
@@ -314,14 +314,14 @@ impl Fixture {
         self.enqueue_for(stream, prompt, "d1")
     }
 
-    /// The same, over a draft the caller named.
+    /// The same, over a task the caller named.
     fn enqueue_for(
         &self,
         stream: &crate::streams::WorkStream,
         prompt: &str,
-        draft_id: &str,
+        task_id: &str,
     ) -> GraduationRun {
-        self.enqueue_with(stream, prompt, draft_id, StandingWork::default())
+        self.enqueue_with(stream, prompt, task_id, StandingWork::default())
     }
 
     /// The same, under a standing-work choice the caller named (GRD-FR-HQPD).
@@ -329,10 +329,10 @@ impl Fixture {
         &self,
         stream: &crate::streams::WorkStream,
         prompt: &str,
-        draft_id: &str,
+        task_id: &str,
         standing_work: StandingWork,
     ) -> GraduationRun {
-        self.enqueue_under(stream, prompt, draft_id, standing_work, None)
+        self.enqueue_under(stream, prompt, task_id, standing_work, None)
     }
 
     /// The same, under a commit message the caller named (GRD-FR-RJFC).
@@ -340,13 +340,13 @@ impl Fixture {
         &self,
         stream: &crate::streams::WorkStream,
         prompt: &str,
-        draft_id: &str,
+        task_id: &str,
         standing_work: StandingWork,
         standing_work_message: Option<String>,
     ) -> GraduationRun {
         let input = CapturedGraduationInput {
-            draft_id: draft_id.to_string(),
-            draft_name: "editor draft".to_string(),
+            task_id: task_id.to_string(),
+            task_name: "editor task".to_string(),
             prompt: prompt.to_string(),
             prompt_checksum: crate::fs::sha256_bytes(prompt.as_bytes()),
             captured_at: crate::notes::now_rfc3339(),

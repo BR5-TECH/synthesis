@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 
 use super::super::model::{ApprovalState, FactoryState, Hold, ItemStatus};
 use super::super::ops_control::{get_state_impl, pause_impl};
-use super::super::ops_items::{approve_impl, link_change_request_impl};
-use super::super::ops_publish::set_change_request_order;
+use super::super::ops_items::{approve_impl, link_task_text_impl};
+use super::super::ops_publish::set_task_order;
 use super::super::ops_shelf::{set_shelf_impl, ShelfNote};
 use super::super::start::start_due;
 use super::super::store::{home, load};
@@ -16,7 +16,7 @@ use super::model::{Go, GoAnswer, GoPreview, GoScope, GoStep, LeftOutReason, Wait
 use super::preview::preview_impl;
 use super::run::go_impl;
 use crate::delivery::github::tests::fake::Harness;
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::orchestrator::model::PauseReason;
 use crate::factory::FactoryError;
 use crate::logging::BUFFER;
@@ -52,8 +52,8 @@ fn feature(id: &str) -> GoScope {
 
 fn link(h: &Harness, fx: &FakeEffects, ids: &[&str]) {
     for id in ids {
-        let cr = ChangeRequestRef::Openspec { change: format!("c-{id}") };
-        link_change_request_impl(&h.handle(), &BUFFER, fx, id, cr).unwrap();
+        let task_text = TaskText::Openspec { change: format!("c-{id}") };
+        link_task_text_impl(&h.handle(), &BUFFER, fx, id, task_text).unwrap();
     }
 }
 
@@ -66,7 +66,7 @@ fn statuses(state: &FactoryState, ids: &[&str]) -> Vec<ItemStatus> {
 }
 
 // FOR-FR-UBZD, FOR-FR-URID, FOR-FR-MPXG, FOR-FR-FVUV: a Go on a feature approves
-// it and its tasks, sets the level of the feature, and then the ready task
+// it and its tasks, sets the level of the feature, and then the ready issue
 // starts on its own. The waiting one does not.
 #[test]
 fn a_go_on_a_feature_lets_it_run() {
@@ -114,13 +114,10 @@ fn a_go_names_what_it_leaves_out() {
     let milestone = GoScope::Milestone { item_id: "m1".into() };
     let release = GoScope::Release { name: "1.0".into() };
     let items = GoScope::Items { item_ids: vec!["t1".into(), "d1".into()] };
-    use LeftOutReason::{NoChangeRequest, Shelved};
-    assert_eq!(
-        left(&milestone),
-        [("t1".to_string(), NoChangeRequest), ("t2".to_string(), NoChangeRequest)]
-    );
+    use LeftOutReason::{NoTaskText, Shelved};
+    assert_eq!(left(&milestone), [("t1".to_string(), NoTaskText), ("t2".to_string(), NoTaskText)]);
     link(&h, &fx, &["t1", "t2"]);
-    assert_eq!(left(&items), [("d1".to_string(), NoChangeRequest)]);
+    assert_eq!(left(&items), [("d1".to_string(), NoTaskText)]);
     // The feature that holds a chosen task is approved with it.
     assert_eq!(seen_now(&h, &fx, &items).approves, ["f1", "t1"]);
     assert_eq!(left(&release), []);
@@ -190,7 +187,7 @@ fn a_go_keeps_the_holds_and_the_pause() {
     assert!(start_due(&h.handle(), &BUFFER, &fx).unwrap().is_empty());
 }
 
-// FOR-FR-URID, FOR-FR-MPXG, FOR-FR-LPUN: change requests with no task get their
+// FOR-FR-URID, FOR-FR-MPXG, FOR-FR-LPUN: tasks that are not in the plan get their
 // tasks, in the order that the author set. The preview says what starts with
 // that order.
 #[test]
@@ -209,7 +206,7 @@ fn a_go_creates_the_tasks_in_their_order() {
     assert_eq!(shown.waits[0].on[0].id.as_deref(), Some(a.as_str()));
     assert_eq!(shown.waits[0].on[0].label, "First");
     let left: BTreeSet<_> = shown.left_out.iter().map(|l| l.id.as_str()).collect();
-    assert_eq!(left, BTreeSet::from(["issue-3"]), "a task with no change request");
+    assert_eq!(left, BTreeSet::from(["issue-3"]), "a task that is not in the plan");
     assert!(h.fake.writes().is_empty(), "a preview writes nothing");
 
     // FOR-FR-WKUE: the author clears the first one, and the second one waits for it.
@@ -228,17 +225,20 @@ fn a_go_creates_the_tasks_in_their_order() {
     let answer = go(&h, &fx, request).unwrap();
     assert!(answer.complete, "{:?}", answer.error);
     assert!(answer.state.unpublished.is_empty());
-    let task = |draft: &str| {
-        let wanted = Some(ChangeRequestRef::Draft { draft_id: draft.to_string() });
-        answer.state.items.iter().find(|i| i.change_request == wanted).unwrap().clone()
+    let plan_item = |task: &str| {
+        let wanted = Some(TaskText::Task { task_id: task.to_string() });
+        answer.state.items.iter().find(|i| i.task_text == wanted).unwrap().clone()
     };
-    assert_eq!((task(&a).status, task(&b).status), (ItemStatus::Ready, ItemStatus::Waiting));
-    assert_eq!(task(&b).waits_on, [task(&a).item_id]);
+    assert_eq!(
+        (plan_item(&a).status, plan_item(&b).status),
+        (ItemStatus::Ready, ItemStatus::Waiting)
+    );
+    assert_eq!(plan_item(&b).waits_on, [plan_item(&a).item_id]);
 }
 
-// FOR-FR-IKPU: a cleared change request gets no task, and the others do.
+// FOR-FR-IKPU: a cleared task gets no task, and the others do.
 #[test]
-fn a_cleared_change_request_stays_as_it_was() {
+fn a_cleared_task_stays_as_it_was() {
     let h = github();
     let fx = FakeEffects::default();
     let a = change(&h, &fx, "issue-2", "First", "What the first does.");
@@ -248,9 +248,9 @@ fn a_cleared_change_request_stays_as_it_was() {
     request.seen.retain(|s| s.id != b);
     let answer = go(&h, &fx, request).unwrap();
     assert!(answer.complete);
-    assert_eq!(ids(&answer.state.unpublished, |u| &u.draft_id), [b]);
+    assert_eq!(ids(&answer.state.unpublished, |u| &u.task_id), [b]);
     assert!(answer.state.items.iter().any(|i| {
-        i.change_request == Some(ChangeRequestRef::Draft { draft_id: a.clone() })
+        i.task_text == Some(TaskText::Task { task_id: a.clone() })
             && i.approval == ApprovalState::Approved
     }));
 }
@@ -372,9 +372,9 @@ fn a_go_on_an_adhoc_item_starts_it() {
     let h = flow_harness();
     let fx = FakeEffects::default();
     let app = h.handle();
-    let draft = crate::drafts::create_draft_impl(&h.root(), Some("Work"), None).unwrap();
-    let item = add_adhoc_impl(&app, &BUFFER, &fx, &draft.draft.id, "Fix", None).unwrap().item_id;
-    crate::drafts::save_draft_file_impl(&h.root(), &draft.draft.id, &draft.file, "New").unwrap();
+    let task = crate::tasks::create_task_impl(&h.root(), Some("Work"), None).unwrap();
+    let item = add_adhoc_impl(&app, &BUFFER, &fx, &task.task.id, "Fix", None).unwrap().item_id;
+    crate::tasks::save_task_file_impl(&h.root(), &task.task.id, &task.file, "New").unwrap();
     let scope = GoScope::Items { item_ids: vec![item.clone()] };
     let shown = seen_now(&h, &fx, &scope);
     assert_eq!((&shown.approves, &shown.starts_now), (&vec![item.clone()], &vec![item.clone()]));
@@ -477,7 +477,7 @@ fn a_go_keeps_the_order_between_two_features() {
     let b1 = change(&h, &fx, "f2", "B1", "Text.");
     let b2 = change(&h, &fx, "f2", "B2", "Text.");
     let order = |id: &str, after: &str| {
-        set_change_request_order(&h.handle(), &BUFFER, &fx, id, vec![after.to_string()]).unwrap();
+        set_task_order(&h.handle(), &BUFFER, &fx, id, vec![after.to_string()]).unwrap();
     };
     order(&a1, &b1);
     order(&b2, &a1);
@@ -497,16 +497,16 @@ fn a_go_keeps_the_order_between_two_features() {
     let cycle = go(&h, &fx, go_of(&both, &seen_now(&h, &fx, &both))).unwrap_err();
     assert_eq!(cycle.code, "order_cycle");
     assert_eq!(file(), before);
-    set_change_request_order(&h.handle(), &BUFFER, &fx, &b1, Vec::new()).unwrap();
+    set_task_order(&h.handle(), &BUFFER, &fx, &b1, Vec::new()).unwrap();
 
     let answer = go(&h, &fx, go_of(&both, &seen_now(&h, &fx, &both))).unwrap();
     assert!(answer.complete, "{:?}", answer.error);
-    let task = |draft: &str| {
-        let wanted = Some(ChangeRequestRef::Draft { draft_id: draft.to_string() });
-        answer.state.items.iter().find(|i| i.change_request == wanted).unwrap().item_id.clone()
+    let plan_item = |task: &str| {
+        let wanted = Some(TaskText::Task { task_id: task.to_string() });
+        answer.state.items.iter().find(|i| i.task_text == wanted).unwrap().item_id.clone()
     };
     for (id, blocker) in [(&a1, &b1), (&b2, &a1), (&a2, &b2)] {
-        assert_eq!(blockers(&h, &task(id)), [task(blocker)]);
+        assert_eq!(blockers(&h, &plan_item(id)), [plan_item(blocker)]);
     }
-    assert!(blockers(&h, &task(&b1)).is_empty());
+    assert!(blockers(&h, &plan_item(&b1)).is_empty());
 }

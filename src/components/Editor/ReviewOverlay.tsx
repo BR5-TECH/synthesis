@@ -1,6 +1,6 @@
 /**
  * What a review draws **over** the document rather than in it
- * (`../../../specifications/ui/DCR-draft-change-review.md` DCR-FR-12).
+ * (`../../../specifications/ui/DCR-task-change-review.md` DCR-FR-12).
  *
  * The changes themselves are decorations, which ProseMirror owns. The action
  * chip is not: it is three real controls that must be focusable and
@@ -8,10 +8,10 @@
  * is about instead of hanging in one place while it scrolls away. The gutter
  * map (DCR-FR-BQNL) stands outside the scroller, beside it.
  */
-import { HunkChip, useScrollToHunk } from "../DraftDiscussion";
-import { StepAsk } from "../DraftDiscussion/StepAsk";
+import { HunkChip, useScrollToHunk } from "../TaskDiscussion";
+import { StepAsk } from "../TaskDiscussion/StepAsk";
 import { isUndecided } from "../../types";
-import type { DecoratedHunk } from "../DraftDiscussion";
+import type { DecoratedHunk } from "../TaskDiscussion";
 import type { EditorReview } from "./props";
 
 export function ReviewOverlay({
@@ -20,7 +20,7 @@ export function ReviewOverlay({
   hostRef,
   drawsDiagrams = true,
 }: {
-  /** Absent while the draft holds no undecided proposal, which draws nothing. */
+  /** Absent while the task holds no undecided proposal, which draws nothing. */
   review: EditorReview | undefined;
   /** The change under review, if the document could place it. */
   focused: DecoratedHunk | null;

@@ -24,7 +24,7 @@ use crate::factory::orchestrator::store::home;
 use crate::factory::orchestrator::tests_fake::FakeEffects;
 use crate::logging::BUFFER;
 use crate::map_plan::{
-    CreateIssueFields, MapPlanRow, NewDraftFields, ProposalComment, RowFields, RowState,
+    CreateIssueFields, MapPlanRow, NewTaskFields, ProposalComment, RowFields, RowState,
 };
 
 /// The turns of a test: which threads have one, and what was started.
@@ -198,12 +198,12 @@ impl World {
         set
     }
 
-    /// The agent proposes a defect with its change request.
+    /// The agent proposes a defect with its task.
     fn propose_fix(&self, id: &str) -> GoScope {
         self.propose(id, "Bug")
     }
 
-    /// The agent proposes new work of this Type with one change request.
+    /// The agent proposes new work of this Type with one task.
     fn propose(&self, id: &str, issue_type: &str) -> GoScope {
         let row = |key: &str, fields| MapPlanRow {
             key: key.into(),
@@ -226,14 +226,14 @@ impl World {
             priority: None,
             hld: None,
         };
-        let fix = NewDraftFields {
+        let fix = NewTaskFields {
             name: "Send one alert".into(),
             body: "Each event sends one alert.\n".into(),
             parent_row: Some("d".into()),
             ..Default::default()
         };
         let rows =
-            vec![row("d", RowFields::CreateIssue(defect)), row("c", RowFields::NewDraft(fix))];
+            vec![row("d", RowFields::CreateIssue(defect)), row("c", RowFields::NewTask(fix))];
         let thread = self.thread(id);
         let origin = crate::agent_conversations::ConversationOrigin::of(&thread);
         let comment =
@@ -657,7 +657,7 @@ fn a_request_follows_its_work_to_the_end() {
     assert_eq!(view.state, RequestState::WaitsForGo);
     let shown: Vec<_> = view.proposed.iter().map(|p| (p.kind, p.title.as_str())).collect();
     let expected =
-        [(ProposedKind::Defect, "Alerts come twice"), (ProposedKind::Change, "Send one alert")];
+        [(ProposedKind::Defect, "Alerts come twice"), (ProposedKind::Task, "Send one alert")];
     assert_eq!(shown, expected);
     assert_eq!(view.proposed[1].text, "Each event sends one alert.\n");
     assert!(view.work.is_empty());
@@ -672,7 +672,7 @@ fn a_request_follows_its_work_to_the_end() {
     w.go(&scope);
     let view = w.view(&id);
     assert_eq!(view.state, RequestState::Planned);
-    assert_eq!(view.work.len(), 1, "the change request counts as its defect");
+    assert_eq!(view.work.len(), 1, "the task counts as its defect");
     assert_eq!((view.work[0].kind, view.work[0].status), (WorkKind::Defect, "ready"));
 
     let number: u64 = view.work[0].id.trim_start_matches("issue-").parse().unwrap();
@@ -683,11 +683,11 @@ fn a_request_follows_its_work_to_the_end() {
 }
 
 // FIN-FR-NPHH, FIN-FR-UFOZ, FIN-FR-VEAF: a new feature whose rows the author accepted
-// one by one waits for its Go with a change request that has no task. After the
-// Go the change request counts as its task. An archived draft counts as nothing.
+// one by one waits for its Go with a task that is not in the plan. After the
+// Go the task counts as its plan item. An archived task counts as nothing.
 // The names of the fields are those that `src/types/intake.ts` reads.
 #[test]
-fn a_change_request_counts_as_its_task() {
+fn a_task_in_the_plan_counts_as_its_plan_item() {
     for archived in [true, false] {
         let w = World::new();
         let id = w.submit("Reports");
@@ -701,10 +701,10 @@ fn a_change_request_counts_as_its_task() {
         let view = w.view(&id);
         assert_eq!(view.state, RequestState::WaitsForGo);
         let work: Vec<_> = view.work.iter().map(|w| (w.kind, w.status)).collect();
-        assert_eq!(work, [(WorkKind::Feature, "not_approved"), (WorkKind::Change, NO_TASK)]);
+        assert_eq!(work, [(WorkKind::Feature, "not_approved"), (WorkKind::Task, NOT_IN_PLAN)]);
         if archived {
-            let status = crate::drafts::DraftStatus::Archived;
-            crate::drafts::set_draft_status_impl(&w.h.root(), &view.work[1].id, status).unwrap();
+            let status = crate::tasks::TaskStatus::Archived;
+            crate::tasks::set_task_status_impl(&w.h.root(), &view.work[1].id, status).unwrap();
             assert_eq!(w.view(&id).work.len(), 1);
             continue;
         }

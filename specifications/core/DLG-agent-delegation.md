@@ -3,7 +3,7 @@
 **Spec code:** `DLG`
 
 ## Intent
-A conversation agent can split a large task into parts and give each part to a copy of itself or to another agent of the open project. The sub-agents work at the same time, and the conversation agent collects their results and gives the author one answer. This module owns the delegation over the A2A protocol, the limits, the lifecycle of each task, the tools of a sub-agent, and the stored record that the delegation card shows. A sub-agent does work with tools. It is different from an advisor (`AGC-agent-conversations.md` AGC-FR-GNMP), which only gives advice.
+A conversation agent can split a large task into parts and give each part to a copy of itself or to another agent of the open project. The sub-agents work at the same time, and the conversation agent collects their results and gives the author one answer. This module owns the delegation over the A2A protocol, the limits, the lifecycle of each **delegated task**, the tools of a sub-agent, and the stored record that the delegation card shows. A sub-agent does work with tools. It is different from an advisor (`AGC-agent-conversations.md` AGC-FR-GNMP), which only gives advice. In this spec, "task" alone is a delegated task.
 
 ## Functional requirements
 
@@ -61,7 +61,7 @@ A conversation agent can split a large task into parts and give each part to a c
 ### Record and privacy
 35. **DLG-FR-FYYP** Each call of `delegate_tasks` makes one delegation record, stored in the repository machine store (per `RMS-repository-machine-storage.md`) before any task starts. It is never committed or shared.
 36. **DLG-FR-ZMKD** A record is the file `delegations/<discussion-id>/<delegation-id>.json` of the repository machine store. A read of the records of one discussion opens no file of another discussion.
-37. **DLG-FR-RWCA** The deletion of a note or of a draft removes the delegation records of each of its discussions, in the same deletion steps that remove those discussions (`CMS-comments-storage.md` CMS-FR-64, CMS-FR-39). The removal succeeds where there is nothing to remove. No record of a removed discussion is written again, also by a delegation that runs. Where a later step of the deletion fails, the discussion stays and takes new records.
+37. **DLG-FR-RWCA** The deletion of a note or of a task of `DRS-task-storage.md` removes the delegation records of its discussions, in the same deletion steps that remove them (`CMS-comments-storage.md` CMS-FR-64, CMS-FR-39). The removal succeeds where there is nothing to remove. No record of a removed discussion is written again, also by a delegation that runs. Where a later step of the deletion fails, the discussion stays and takes new records.
     - *Why:* A record holds task titles and results, and no screen reaches a record of a deleted discussion.
 38. **DLG-FR-OTTI** The record holds, for each task, the nickname, the title, the state, the start and end times, the tool calls with their key inputs, the result, and the failure reason.
 39. **DLG-FR-FXKB** "list delegations" returns the records of one discussion, ordered by creation time. Each change of a record emits `"delegation changed"` with the whole record.

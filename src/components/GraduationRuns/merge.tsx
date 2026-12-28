@@ -1,5 +1,5 @@
 /**
- * What a pull run's region says that a draft run's does not
+ * What a pull run's region says that a task run's does not
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-PRNW,
  * GRU-FR-JRMA, and
  * `../../../specifications/ui/GEA-graduation-escalation-answering.md`

@@ -24,7 +24,7 @@ pub const ERR_CLAIM_IN_PROGRESS: &str = "claim_in_progress";
 pub const ERR_NO_PENDING_CLAIM: &str = "no_pending_claim";
 pub const ERR_STATUS_UPDATE_FAILED: &str = "status_update_failed";
 pub const ERR_PENDING_CLAIM_WRITE_FAILED: &str = "pending_claim_write_failed";
-pub const ERR_SHADOW_CREATE_FAILED: &str = "shadow_draft_create_failed";
+pub const ERR_SHADOW_CREATE_FAILED: &str = "shadow_task_create_failed";
 pub const ERR_ISSUE_NOT_LISTED: &str = "issue_not_listed";
 
 /// GPP-FR-DEZO: the name of the single-select field the statuses live in.
@@ -83,16 +83,16 @@ pub fn error_text(code: &str) -> String {
         ERR_INVALID_INTERVAL => "The polling interval must be 1, 5, 15, 30, or 60 minutes.",
         ERR_GITHUB_UNREACHABLE => "GitHub cannot be reached.",
         ERR_REQUEST_FAILED => "GitHub refused the request.",
-        ERR_TASK_NOT_READY => "This task is no longer ready on GitHub.",
-        ERR_CLAIM_PENDING => "This task is already claimed on this machine.",
-        ERR_CLAIM_IN_PROGRESS => "A claim of this task is already running.",
-        ERR_NO_PENDING_CLAIM => "This task has no pending claim.",
+        ERR_TASK_NOT_READY => "This issue is no longer ready on GitHub.",
+        ERR_CLAIM_PENDING => "This issue is already claimed on this machine.",
+        ERR_CLAIM_IN_PROGRESS => "A claim of this issue is already running.",
+        ERR_NO_PENDING_CLAIM => "This issue has no pending claim.",
         ERR_STATUS_UPDATE_FAILED => {
-            "The task status on GitHub could not be set to the In Progress status."
+            "The status of this issue on GitHub could not be set to the In Progress status."
         }
         ERR_PENDING_CLAIM_WRITE_FAILED => "The claim could not be recorded on this machine.",
-        ERR_SHADOW_CREATE_FAILED => "The change for this task could not be created.",
-        ERR_ISSUE_NOT_LISTED => "This issue is not a listed task of the polling repository.",
+        ERR_SHADOW_CREATE_FAILED => "The task for this issue could not be created.",
+        ERR_ISSUE_NOT_LISTED => "This issue is not a listed ready issue of the polling repository.",
         ERR_NO_PROJECT => "No project is open.",
         other => {
             return crate::github_publication::remotes::refusal_reason(other);
@@ -209,7 +209,7 @@ impl GithubPollingConfiguration {
 /// GPP-FR-XSKT: one eligible issue of the last successful poll.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GithubReadyTask {
+pub struct GithubReadyIssue {
     pub repository_host: String,
     pub repository_owner: String,
     pub repository_name: String,
@@ -219,13 +219,13 @@ pub struct GithubReadyTask {
     pub status: String,
 }
 
-/// GPP-FR-UBDE: one GitHub-shadow draft of the active worktree.
+/// GPP-FR-UBDE: one GitHub-shadow task of the active worktree.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GithubShadowDraftRow {
-    pub draft_id: String,
+pub struct GithubShadowTaskRow {
+    pub task_id: String,
     pub name: String,
-    pub status: crate::drafts::DraftStatus,
+    pub status: crate::tasks::TaskStatus,
     pub repository_host: String,
     pub repository_owner: String,
     pub repository_name: String,
@@ -251,21 +251,21 @@ pub struct GithubPollingView {
     pub configuration: GithubPollingConfiguration,
     pub repository: Option<RepositoryRef>,
     pub polling: bool,
-    pub tasks: Vec<GithubReadyTask>,
+    pub ready_issues: Vec<GithubReadyIssue>,
     pub stale: bool,
     pub last_error_code: Option<String>,
     pub last_error: Option<String>,
     pub last_success_at: Option<String>,
     pub pending_claims: Vec<GithubPendingClaim>,
-    pub shadows: Vec<GithubShadowDraftRow>,
+    pub shadows: Vec<GithubShadowTaskRow>,
 }
 
 /// GPP-FR-CWGH: what a claim and a retry return.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubClaimResult {
-    pub draft_id: String,
-    pub draft_name: String,
+    pub task_id: String,
+    pub task_name: String,
 }
 
 /// GPP-FR-TYOV: one new issue in the event payload.
@@ -303,12 +303,12 @@ impl IssueKey {
         }
     }
 
-    pub fn of_task(task: &GithubReadyTask) -> Self {
+    pub fn of_task(ready_issue: &GithubReadyIssue) -> Self {
         Self::new(
-            &task.repository_host,
-            &task.repository_owner,
-            &task.repository_name,
-            task.issue_number,
+            &ready_issue.repository_host,
+            &ready_issue.repository_owner,
+            &ready_issue.repository_name,
+            ready_issue.issue_number,
         )
     }
 }

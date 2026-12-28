@@ -1,5 +1,5 @@
 /**
- * The footer of the Changes panel: the rollback button on the leading edge, the
+ * The footer of the Commits panel: the rollback button on the leading edge, the
  * Create a PR button after it, and the commit split control on the trailing edge
  * (CHG-FR-33, CHG-FR-47, CHG-FR-56, CHG-FR-UPFP). Below it stands the read-only
  * Completed runs list (CHG-FR-QLZO), which is absent with the footer outside a

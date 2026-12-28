@@ -33,7 +33,7 @@ beforeEach(() => {
   resetToasts();
   state = factoryState({
     items: [
-      item("f1", "feature", { hld: ["FA-5"], approval: "proposed", changeRequest: null, status: "not_approved" }),
+      item("f1", "feature", { hld: ["FA-5"], approval: "proposed", taskText: null, status: "not_approved" }),
       item("t1", "task", { status: "ready" }),
     ],
     order: ["t1"],
@@ -45,8 +45,8 @@ beforeEach(() => {
     seen: ["f1", "t1", "d1", "d2"].map((id) => ({ id, fingerprint: `${id}-1` })),
     approves: ["f1", "d1", "d2"],
     creates: [
-      { id: "d1", draftId: "d1", name: "Store the card", featureId: "f1", after: [] },
-      { id: "d2", draftId: "d2", name: "Show the card", featureId: "f1", after: ["d1"] },
+      { id: "d1", taskId: "d1", name: "Store the card", featureId: "f1", after: [] },
+      { id: "d2", taskId: "d2", name: "Show the card", featureId: "f1", after: ["d1"] },
     ],
     startsNow: ["t1", "d1"],
     waits: [{ id: "d2", on: [{ kind: "item", id: "d1", label: "Store the card" }] }],
@@ -71,9 +71,9 @@ beforeEach(() => {
         return Promise.resolve(structuredClone(preview));
       case "go_factory":
         return answer();
-      case "open_draft":
+      case "open_task":
         return Promise.resolve({ id: "d1", name: "Store the card", promptPath: "p.md" });
-      case "load_draft_file_contents":
+      case "load_task_file_contents":
         return Promise.resolve({ body: "The card is stored.", checksum: "c" });
       case "set_factory_merge_rule":
         return Promise.resolve(structuredClone(state));
@@ -98,7 +98,7 @@ describe("the Go window", () => {
   it("BTD-FR-UKLN, BTD-FR-UXFX, BTD-FR-VGSF: it says what one Go does, gives it with exactly what it showed, and closes", async () => {
     await open();
     expect(screen.getByRole("heading", { name: "Go: Card capture" })).toBeInTheDocument();
-    expect(screen.getByTestId("go-summary")).toHaveTextContent("Approves 1 feature and 2 change requests, creates 2 tasks, starts 2 now.");
+    expect(screen.getByTestId("go-summary")).toHaveTextContent("Approves 1 feature and 2 tasks, adds 2 tasks to the plan, starts 2 now.");
     expect(screen.getByTestId("go-row-d2")).toHaveTextContent("after Store the card merges");
     expect(screen.getByTestId("go-left-shelved")).toHaveTextContent("1 on the shelf");
     await give();
@@ -132,7 +132,7 @@ describe("the Go window", () => {
     const row = screen.getByTestId("go-row-d2");
     await userEvent.click(within(row).getByText("Waits for"));
     await userEvent.click(within(row).getByRole("checkbox", { name: "Store the card" }));
-    const order = [{ draftId: "d2", after: [] }];
+    const order = [{ taskId: "d2", after: [] }];
     await waitFor(() => expect(calls("preview_factory_go").some((c) => JSON.stringify(c.order) === JSON.stringify(order))).toBe(true));
     await waitFor(() => expect(screen.getByTestId("go-give")).toBeEnabled());
     await give();
@@ -144,7 +144,7 @@ describe("the Go window", () => {
     const plain = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation((cmd: string, args: { order?: unknown[] }) =>
       cmd === "preview_factory_go" && JSON.stringify(args.order).includes('"d1","after":["d2"]')
-        ? Promise.reject({ code: "order_cycle", message: "The change requests wait for each other." })
+        ? Promise.reject({ code: "order_cycle", message: "The tasks wait for each other." })
         : plain(cmd, args),
     );
     const row = screen.getByTestId("go-row-d1");
@@ -163,7 +163,7 @@ describe("the Go window", () => {
     invokeMock.mockImplementation((cmd: string, args: unknown) => {
       if (cmd !== "preview_factory_go" || !refuse) return plain(cmd, args);
       refuse = false;
-      return Promise.reject({ code: "order_cycle", message: "The change requests wait for each other." });
+      return Promise.reject({ code: "order_cycle", message: "The tasks wait for each other." });
     });
     const waitsFor = async (id: string, name: string) => {
       const row = screen.getByTestId(`go-row-${id}`);
@@ -176,7 +176,7 @@ describe("the Go window", () => {
     await waitFor(() => expect(screen.getByTestId("go-give")).toBeEnabled());
     expect(screen.queryByTestId("go-refusal")).toBeNull();
     await give();
-    await waitFor(() => expect(calls("go_factory")[0].order).toEqual([{ draftId: "d2", after: [] }]));
+    await waitFor(() => expect(calls("go_factory")[0].order).toEqual([{ taskId: "d2", after: [] }]));
   });
 
   it.each([true, false])("BTD-FR-PFYA: Project rule removes the rule of the feature after the Go alone (complete: %s)", async (complete) => {
@@ -205,7 +205,7 @@ describe("the Go window", () => {
     expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
   });
 
-  it("BTD-FR-KNVT: a row opens the text of its change request in place", async () => {
+  it("BTD-FR-KNVT: a row opens the text of its task in place", async () => {
     await open();
     await userEvent.click(within(screen.getByTestId("go-row-d1")).getByText("Store the card"));
     expect(await screen.findByText("The card is stored.")).toBeInTheDocument();
@@ -227,7 +227,7 @@ describe("the Go window", () => {
 
   it("BTD-FR-LIFP: a Go that stops shows where, and Continue makes the same call", async () => {
     await open();
-    const partial = factoryState({ items: [...state.items, item("t8", "task", { changeRequest: { kind: "draft", draftId: "d1" } })] });
+    const partial = factoryState({ items: [...state.items, item("t8", "task", { taskText: { kind: "task", taskId: "d1" } })] });
     answer = () =>
       Promise.resolve({
         complete: false,
@@ -267,7 +267,7 @@ describe("the Go window", () => {
       scope,
       seen: [{ id: "f", fingerprint: "1" }, { id: "a", fingerprint: "1" }],
       approves: ["f", "a"],
-      creates: [{ id: "a", draftId: null, name: "First", featureId: "f", after: [] }],
+      creates: [{ id: "a", taskId: null, name: "First", featureId: "f", after: [] }],
       startsNow: ["a"],
       waits: [],
       leftOut: [],
@@ -280,7 +280,7 @@ describe("the Go window", () => {
     expect(screen.getByRole("heading", { name: "Go: Alerts · new feature" })).toBeInTheDocument();
     await userEvent.click(within(screen.getByTestId("go-row-a")).getByText("First"));
     expect(screen.getByText("It sends one.")).toBeInTheDocument();
-    expect(calls("open_draft")).toHaveLength(0);
+    expect(calls("open_task")).toHaveLength(0);
   });
 
   it("BTD-FR-UKLN, BTD-FR-NBJL, BTD-FR-PFYA: a new defect is one row with the text of its fix, and takes no merge rule", async () => {
@@ -302,7 +302,7 @@ describe("the Go window", () => {
     ]);
     await open({ scope, name: "Alerts come twice", texts });
     expect(screen.getByRole("heading", { name: "Go: Alerts come twice · new defect" })).toBeInTheDocument();
-    expect(screen.getByTestId("go-summary")).toHaveTextContent("Approves 1 change request, starts 1 now.");
+    expect(screen.getByTestId("go-summary")).toHaveTextContent("Approves 1 task, starts 1 now.");
     await userEvent.click(within(screen.getByTestId("go-row-f")).getByText("Alerts come twice"));
     expect(screen.getByText("It sends one.")).toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "Merge when green" })).toBeNull();

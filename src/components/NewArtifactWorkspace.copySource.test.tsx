@@ -20,7 +20,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import {
-  draft,
+  task,
   editSource,
   makeStubs,
   openActions,
@@ -29,12 +29,12 @@ import {
   threeVersions,
   versionRows,
 } from "../test/newArtifactFixtures";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
 import { resetToasts, visibleToasts } from "../state/toasts";
 import { resetLogBufferForTest } from "../logging";
-import type { DraftStatus } from "../types";
+import type { TaskStatus } from "../types";
 import {
   COPY_FAILED_BODY,
   COPY_FAILED_KEY,
@@ -59,16 +59,16 @@ const sentSince = (mark: string[]) =>
     .slice(mark.length)
     .filter((cmd) => !mark.includes(cmd));
 
-/** NAW-FR-FJXX: the commands that change a draft. None of them may follow a copy. */
+/** NAW-FR-FJXX: the commands that change a task. None of them may follow a copy. */
 const WRITES = [
-  "save_draft_file_contents",
-  "set_draft_status",
-  "rename_draft",
-  "store_draft_image",
+  "save_task_file_contents",
+  "set_task_status",
+  "rename_task",
+  "store_task_image",
   "open_discussion_thread",
   "dispatch_agent_turn",
-  "publish_draft_to_github",
-  "graduate_draft",
+  "publish_task_to_github",
+  "graduate_task",
 ];
 
 /**
@@ -91,7 +91,7 @@ function stubPrompt(body: string, opts: Parameters<typeof stub>[0] = {}) {
   stub(opts);
   const base = invokeMock.getMockImplementation()!;
   invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-    if (cmd === "load_draft_file_contents") return { body, checksum: "c1" };
+    if (cmd === "load_task_file_contents") return { body, checksum: "c1" };
     return base(cmd, args);
   });
 }
@@ -105,7 +105,7 @@ async function copy(writeText?: (text: string) => Promise<void>) {
 
 beforeEach(() => {
   invokeMock.mockReset();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
   resetToasts();
@@ -117,7 +117,7 @@ afterEach(() => {
 });
 
 describe("New Artifact workspace — Copy as Source", () => {
-  it("NAW-FR-28: the draft's entries read Discuss, Graduate, Copy as Source, Publish to GitHub, Archive", async () => {
+  it("NAW-FR-28: the task's entries read Discuss, Graduate, Copy as Source, Publish to GitHub, Archive", async () => {
     stub();
     renderWorkspace();
     await openActions();
@@ -150,7 +150,7 @@ describe("New Artifact workspace — Copy as Source", () => {
     // The write never lands, so the edit stays unsaved however slow the runner.
     const base = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "save_draft_file_contents") return new Promise(() => {});
+      if (cmd === "save_task_file_contents") return new Promise(() => {});
       return base(cmd, args);
     });
     renderWorkspace();
@@ -165,7 +165,7 @@ describe("New Artifact workspace — Copy as Source", () => {
     stub({ history: threeVersions() });
     const base = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "save_draft_file_contents") return new Promise(() => {});
+      if (cmd === "save_task_file_contents") return new Promise(() => {});
       return base(cmd, args);
     });
     renderWorkspace();
@@ -195,7 +195,7 @@ describe("New Artifact workspace — Copy as Source", () => {
     expect(writeText).toHaveBeenCalledWith("");
   });
 
-  it("NAW-FR-KEAL: the copy holds the prompt alone, also when the draft carries discussions", async () => {
+  it("NAW-FR-KEAL: the copy holds the prompt alone, also when the task carries discussions", async () => {
     stub();
     const base = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
@@ -239,9 +239,9 @@ describe("New Artifact workspace — Copy as Source", () => {
     expect(writeText).toHaveBeenCalledWith("body text");
   });
 
-  /** NAW-FR-44: what `get_draft_graduation` answers for a run that holds the draft. */
+  /** NAW-FR-44: what `get_task_graduation` answers for a run that holds the task. */
   const held = { id: "run-9", state: "working", commits: [] };
-  const cases: [string, DraftStatus, typeof held | null][] = [
+  const cases: [string, TaskStatus, typeof held | null][] = [
     ["active", "active", null],
     ["archived", "archived", null],
     ["published", "published", null],
@@ -250,15 +250,15 @@ describe("New Artifact workspace — Copy as Source", () => {
     ["held by an implementation run", "active", held],
   ];
   it.each(cases)(
-    "NAW-FR-FJXX, NAW-FR-44, NAW-FR-AXFQ: Copy as Source is enabled on a draft that is %s",
+    "NAW-FR-FJXX, NAW-FR-44, NAW-FR-AXFQ: Copy as Source is enabled on a task that is %s",
     async (_label, status, run) => {
       stub({ status });
       const base = invokeMock.getMockImplementation()!;
       invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-        if (cmd === "get_draft_graduation") return run;
-        if (cmd === "open_draft" && status === "github_shadow")
+        if (cmd === "get_task_graduation") return run;
+        if (cmd === "open_task" && status === "github_shadow")
             return {
-              ...draft(status),
+              ...task(status),
               githubIssue: {
                 repositoryOwner: "acme",
                 repositoryName: "platform",
@@ -273,7 +273,7 @@ describe("New Artifact workspace — Copy as Source", () => {
       renderWorkspace();
       await screen.findByText("body text");
       if (status === "github_shadow") {
-        await screen.findByTestId("draft-github-shadow-banner");
+        await screen.findByTestId("task-github-shadow-banner");
       }
       await openActions();
       if (status === "archived") {
@@ -303,7 +303,7 @@ describe("New Artifact workspace — Copy as Source", () => {
     await screen.findByText("body text");
     await openActions();
     // Every read the tab makes on mount has been sent by now.
-    await waitFor(() => expect(sent()).toContain("get_draft_publication"));
+    await waitFor(() => expect(sent()).toContain("get_task_publication"));
     const before = sent();
     const writeText = installClipboard();
     fireEvent.click(screen.getByRole("menuitem", { name: "Copy as Source" }));
@@ -331,12 +331,12 @@ describe("New Artifact workspace — Copy as Source", () => {
     expect(writeText).toHaveBeenCalledTimes(1);
   });
 
-  it("NAW-FR-QPTN, NTF-FR-RGVU: a failed write collapses the control and shows the Error toast, and the draft does not change", async () => {
+  it("NAW-FR-QPTN, NTF-FR-RGVU: a failed write collapses the control and shows the Error toast, and the task does not change", async () => {
     stub();
     renderWorkspace();
     await screen.findByText("body text");
     await openActions();
-    await waitFor(() => expect(sent()).toContain("get_draft_publication"));
+    await waitFor(() => expect(sent()).toContain("get_task_publication"));
     const before = sent();
     const writeText = installClipboard(() =>
       Promise.reject(new DOMException("denied", "NotAllowedError")),
@@ -356,10 +356,10 @@ describe("New Artifact workspace — Copy as Source", () => {
         revision: 0,
       },
     ]);
-    expect(COPY_FAILED_KEY).toBe("draft-copy-failed");
-    expect(COPY_FAILED_TITLE).toBe("Change not copied");
+    expect(COPY_FAILED_KEY).toBe("task-copy-failed");
+    expect(COPY_FAILED_TITLE).toBe("Task not copied");
     expect(COPY_FAILED_BODY).toBe(
-      "The prompt of the change was not copied to the clipboard.",
+      "The text of the task was not copied to the clipboard.",
     );
     // No other message shows, and nothing reached the backend.
     expect(screen.queryAllByRole("alert")).toEqual([]);
@@ -403,12 +403,12 @@ describe("New Artifact workspace — Copy as Source", () => {
     stub();
     const base = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "load_draft_file_contents")
+      if (cmd === "load_task_file_contents")
         return Promise.reject(new Error("read failed"));
       return base(cmd, args);
     });
     renderWorkspace();
-    await waitFor(() => expect(sent()).toContain("load_draft_file_contents"));
+    await waitFor(() => expect(sent()).toContain("load_task_file_contents"));
     await openActions();
     const writeText = installClipboard();
     fireEvent.click(screen.getByRole("menuitem", { name: "Copy as Source" }));

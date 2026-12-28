@@ -26,7 +26,7 @@ import { resetPanelReveals } from "./state/panelReveal";
 import { resetLogBufferForTest } from "./logging";
 import {
   activeWorktreePath,
-  createDraftFromPanel,
+  createTaskFromPanel,
   defaultInvoke,
   enterIde,
   resetAppFixture,
@@ -139,17 +139,17 @@ afterEach(() => {
  */
 describe("Selection follows tab (SNV-FR-64 / SNV-FR-69)", () => {
   /**
-   * The default `list_drafts` is empty (a worktree with nothing in it), which is
+   * The default `list_tasks` is empty (a worktree with nothing in it), which is
    * the right default for most of this file — but the panel has to actually hold
-   * the row for a reveal to land on. This wires the one draft `create_draft`
+   * the row for a reveal to land on. This wires the one task `create_task`
    * hands back.
    */
-  function withOneDraft() {
+  function withOneTask() {
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "list_drafts")
+      if (cmd === "list_tasks")
         return {
           folders: [],
-          drafts: [
+          tasks: [
             {
               id: "d1",
               name: "Untitled",
@@ -167,65 +167,65 @@ describe("Selection follows tab (SNV-FR-64 / SNV-FR-69)", () => {
   const panelTitle = () =>
     document.querySelector(".panel-header__title")?.textContent?.trim() ?? null;
 
-  it("SNV-FR-64, SNV-FR-66, SNV-FR-68, DRP-FR-34: opening a draft makes Drafts the active surface and selects its row", async () => {
-    withOneDraft();
+  it("SNV-FR-64, SNV-FR-66, SNV-FR-68, DRP-FR-34: opening a task makes Tasks the active surface and selects its row", async () => {
+    withOneTask();
     render(<App />);
     await enterIde();
     // OVW-FR-05: the panel opens on Project.
     expect(panelTitle()).toBe("Project");
 
-    // File → New Artifact creates a draft and opens its New Artifact tab, which
+    // File → New Artifact creates a task and opens its New Artifact tab, which
     // is an activation of a different tab (SNV-FR-65).
-    await createDraftFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
+    await createTaskFromPanel();
+    await screen.findByRole("button", { name: "Task actions" });
 
-    await waitFor(() => expect(panelTitle()).toBe("Changes"));
-    const row = await screen.findByRole("treeitem", { name: /^Change Untitled/ });
+    await waitFor(() => expect(panelTitle()).toBe("Tasks"));
+    const row = await screen.findByRole("treeitem", { name: /^Task Untitled/ });
     expect(row).toHaveAttribute("aria-selected", "true");
   });
 
   it("SNV-FR-64, SNV-FR-66, SNV-FR-45, LIB-FR-18: a hidden panel is opened by the follow, on the target surface", async () => {
-    withOneDraft();
+    withOneTask();
     render(<App />);
     await enterIde();
 
-    await createDraftFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
-    await waitFor(() => expect(panelTitle()).toBe("Changes"));
+    await createTaskFromPanel();
+    await screen.findByRole("button", { name: "Task actions" });
+    await waitFor(() => expect(panelTitle()).toBe("Tasks"));
 
     // SNV-FR-45: re-activating the active surface's toggle hides the panel.
-    await userEvent.click(screen.getByRole("button", { name: "Changes" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tasks" }));
     await waitFor(() => expect(screen.queryByTestId("vpanel-resizer")).toBeNull());
 
-    // Leave for a tab that names nothing, then come back to the draft's tab.
+    // Leave for a tab that names nothing, then come back to the task's tab.
     const strip = screen.getByTestId("tabstrip");
     await userEvent.click(within(strip).getByText("Dashboard"));
     await userEvent.click(within(strip).getByText("Untitled"));
 
-    // The panel opened again, on Drafts, with the row selected.
+    // The panel opened again, on Tasks, with the row selected.
     await waitFor(() =>
       expect(screen.getByTestId("vpanel-resizer")).toBeInTheDocument(),
     );
-    expect(panelTitle()).toBe("Changes");
+    expect(panelTitle()).toBe("Tasks");
     await waitFor(() =>
       expect(
-        screen.getByRole("treeitem", { name: /^Change Untitled/ }),
+        screen.getByRole("treeitem", { name: /^Task Untitled/ }),
       ).toHaveAttribute("aria-selected", "true"),
     );
   });
 
   it("SNV-FR-66: a Dashboard tab, or a settings window, leaves the panel exactly as it is", async () => {
-    withOneDraft();
+    withOneTask();
     render(<App />);
     await enterIde();
 
-    await createDraftFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
-    await waitFor(() => expect(panelTitle()).toBe("Changes"));
+    await createTaskFromPanel();
+    await screen.findByRole("button", { name: "Task actions" });
+    await waitFor(() => expect(panelTitle()).toBe("Tasks"));
 
     const strip = screen.getByTestId("tabstrip");
     await userEvent.click(within(strip).getByText("Dashboard"));
-    expect(panelTitle()).toBe("Changes");
+    expect(panelTitle()).toBe("Tasks");
 
     // SWN-FR-01 / SNV-FR-64: a settings window is no tab, so opening one is no
     // tab activation and the panel follows nothing.
@@ -235,26 +235,26 @@ describe("Selection follows tab (SNV-FR-64 / SNV-FR-69)", () => {
         invokeMock.mock.calls.some((c) => c[0] === "open_settings_window"),
       ).toBe(true),
     );
-    expect(panelTitle()).toBe("Changes");
+    expect(panelTitle()).toBe("Tasks");
   });
 
   it("NTF-FR-18, NTF-FR-17, SNV-FR-64, SNV-FR-69: an activated notification's tab is an activation like any other", async () => {
     // NTF-FR-18: the activation performs exactly the navigation the author's own
     // equivalent gesture performs — including what that gesture carries with it.
-    withOneDraft();
+    withOneTask();
     render(<App />);
     await enterIde();
     expect(panelTitle()).toBe("Project");
 
-    // A draft address for the open project on its active worktree — the two the
+    // A task address for the open project on its active worktree — the two the
     // address is keyed by (NTF-FR-04), so it resolves rather than being stated
     // as unreachable.
     fireBusEvent(NOTIFICATION_ACTIVATED, {
       id: "n1",
       key: "k",
       payload: mintAddress("~/dev/acme", activeWorktreePath, {
-        kind: "draft",
-        draftId: "d1",
+        kind: "task",
+        taskId: "d1",
       }),
     });
 
@@ -265,26 +265,26 @@ describe("Selection follows tab (SNV-FR-64 / SNV-FR-69)", () => {
     await waitFor(() =>
       expect(within(strip).queryByText("Untitled")).toBeInTheDocument(),
     );
-    await waitFor(() => expect(panelTitle()).toBe("Changes"));
+    await waitFor(() => expect(panelTitle()).toBe("Tasks"));
   });
 
-  it("SNV-FR-67: a tab whose draft is gone leaves the panel and its selection alone", async () => {
+  it("SNV-FR-67: a tab whose task is gone leaves the panel and its selection alone", async () => {
     // The panel must be neither opened nor switched, which cannot be decided by
     // the panel itself — it is not mounted until the switch, and the switch is
-    // what the requirement forbids. `list_drafts` returns nothing, so the shell
-    // has positive evidence the draft is absent.
+    // what the requirement forbids. `list_tasks` returns nothing, so the shell
+    // has positive evidence the task is absent.
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "list_drafts") return { folders: [], drafts: [] };
+      if (cmd === "list_tasks") return { folders: [], tasks: [] };
       return defaultInvoke(cmd, args as Record<string, unknown>);
     });
     render(<App />);
     await enterIde();
 
-    // A New Artifact tab is opened, so the strip holds one bound to draft `d1`.
-    // The backend lists no drafts here, so the created draft has no row and
+    // A New Artifact tab is opened, so the strip holds one bound to task `d1`.
+    // The backend lists no tasks here, so the created task has no row and
     // no name field opens on it (DRP-FR-36).
-    await createDraftFromPanel({ listed: false });
-    await screen.findByRole("button", { name: "Change actions" });
+    await createTaskFromPanel({ listed: false });
+    await screen.findByRole("button", { name: "Task actions" });
 
     // Park the panel somewhere with a surface of its own, and leave for a tab
     // that names nothing.
@@ -293,7 +293,7 @@ describe("Selection follows tab (SNV-FR-64 / SNV-FR-69)", () => {
     const strip = screen.getByTestId("tabstrip");
     await userEvent.click(within(strip).getByText("Dashboard"));
 
-    // Back to the draft's tab. Its draft is not in the listing, so nothing moves.
+    // Back to the task's tab. Its task is not in the listing, so nothing moves.
     await userEvent.click(within(strip).getByText("Untitled"));
 
     expect(panelTitle()).toBe("Notes");
@@ -303,20 +303,20 @@ describe("Selection follows tab (SNV-FR-64 / SNV-FR-69)", () => {
 
   it("SNV-FR-67: a hidden panel is not opened for a target that does not resolve", async () => {
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "list_drafts") return { folders: [], drafts: [] };
+      if (cmd === "list_tasks") return { folders: [], tasks: [] };
       return defaultInvoke(cmd, args as Record<string, unknown>);
     });
     render(<App />);
     await enterIde();
 
-    // The backend lists no drafts here, so the created draft has no row and
+    // The backend lists no tasks here, so the created task has no row and
     // no name field opens on it (DRP-FR-36).
-    await createDraftFromPanel({ listed: false });
-    await screen.findByRole("button", { name: "Change actions" });
+    await createTaskFromPanel({ listed: false });
+    await screen.findByRole("button", { name: "Task actions" });
 
-    // Creating the draft made Drafts the active surface (SNV-FR-64). Hide the
+    // Creating the task made Tasks the active surface (SNV-FR-64). Hide the
     // panel outright from there (SNV-FR-45), then leave and come back.
-    await userEvent.click(screen.getByRole("button", { name: "Changes" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tasks" }));
     await waitFor(() => expect(screen.queryByTestId("vpanel-resizer")).toBeNull());
     const strip = screen.getByTestId("tabstrip");
     await userEvent.click(within(strip).getByText("Dashboard"));
@@ -404,10 +404,10 @@ describe("Selection follows tab (SNV-FR-64 / SNV-FR-69)", () => {
     await enterIde();
     expect(panelTitle()).toBe("Project");
 
-    await createDraftFromPanel();
+    await createTaskFromPanel();
 
     // The tab opened and is active. Park the panel back on Project — reaching
-    // the affordance is what put it on Drafts, not the tab activation.
+    // the affordance is what put it on Tasks, not the tab activation.
     const strip = screen.getByTestId("tabstrip");
     expect(within(strip).getByText("Untitled")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Project" }));

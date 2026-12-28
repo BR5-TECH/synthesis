@@ -18,7 +18,7 @@ fn begun(h: &Harness) -> super::super::Begun<Mock> {
 }
 
 fn numbers(view: &GithubPollingView) -> Vec<u64> {
-    view.tasks.iter().map(|t| t.issue_number).collect()
+    view.ready_issues.iter().map(|t| t.issue_number).collect()
 }
 
 /// GPP-FR-ELWS / GPP-FR-DATH: a poll that settles after the project switched
@@ -45,7 +45,7 @@ fn a_poll_settling_after_a_project_switch_leaves_the_new_session_alone() {
     h.view();
 
     let view = finish_poll(&h.handle(), started, outcome).expect("the live view");
-    assert!(view.tasks.is_empty(), "the old project's rows did not land");
+    assert!(view.ready_issues.is_empty(), "the old project's rows did not land");
     let handle = h.handle();
     let state = handle.state::<super::super::GithubPollingState>();
     let slot = state.slot();
@@ -82,7 +82,7 @@ fn a_settings_write_during_a_poll_discards_its_result() {
     h.select(Some(PROJECT));
     let outcome = fetch_poll(&h.handle(), &started);
     let view = finish_poll(&h.handle(), started, outcome).unwrap();
-    assert!(view.tasks.is_empty());
+    assert!(view.ready_issues.is_empty());
     assert!(!view.polling);
 }
 
@@ -246,34 +246,34 @@ fn an_event_follows_every_change_of_the_view() {
     assert_eq!(take().len(), 1, "acknowledgement");
 }
 
-/// GRD-FR-JGEC / DRS-FR-EZDB / GPP-FR-UBDE: a shadow draft with a committed
-/// run reports `graduated` through the drafts listing and in the view's
+/// GRD-FR-JGEC / DRS-FR-EZDB / GPP-FR-UBDE: a shadow task with a committed
+/// run reports `graduated` through the tasks listing and in the view's
 /// shadow rows; once the run is discarded it reports `github_shadow`.
 #[test]
 fn a_committed_run_makes_the_shadow_row_graduated() {
     let h = Harness::new();
     let root = h.root();
-    let draft =
-        crate::drafts::create_github_shadow_draft(&root, "Task 1", "b", link(1)).unwrap().draft.id;
+    let task =
+        crate::tasks::create_github_shadow_task(&root, "Task 1", "b", link(1)).unwrap().task.id;
     let handle = h.handle();
     let mut run =
-        crate::graduation::GraduationRun::new_for_test("g1", &draft, "2026-10-02T09:00:00Z");
+        crate::graduation::GraduationRun::new_for_test("g1", &task, "2026-10-02T09:00:00Z");
     run.project_key = handle.state::<crate::project::ProjectState>().slot_key();
     run.commits = vec!["abc123".into()];
     run.state = crate::graduation::GraduationRunState::Completed;
     crate::graduation::save_run(&handle, &mut run).unwrap();
 
-    let mut listed = crate::drafts::list_drafts_impl(&root).drafts;
-    crate::drafts::attach_graduation(&handle, &mut listed);
-    assert_eq!(listed[0].status, crate::drafts::DraftStatus::Graduated);
+    let mut listed = crate::tasks::list_tasks_impl(&root).tasks;
+    crate::tasks::attach_graduation(&handle, &mut listed);
+    assert_eq!(listed[0].status, crate::tasks::TaskStatus::Graduated);
     let view = h.view();
     assert_eq!(view.shadows.len(), 1);
-    assert_eq!(view.shadows[0].status, crate::drafts::DraftStatus::Graduated);
+    assert_eq!(view.shadows[0].status, crate::tasks::TaskStatus::Graduated);
     assert!(!view.shadows[0].locked);
 
     run.state = crate::graduation::GraduationRunState::Discarded;
     crate::graduation::save_run(&handle, &mut run).unwrap();
-    assert_eq!(h.view().shadows[0].status, crate::drafts::DraftStatus::GithubShadow);
+    assert_eq!(h.view().shadows[0].status, crate::tasks::TaskStatus::GithubShadow);
 }
 
 /// GPP-FR-JOKP / PSS-FR-VCZM: the publication settings change no polling

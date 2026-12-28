@@ -195,13 +195,13 @@ impl Author {
     /// Start a run whose first turn waits for the author of this test.
     async fn start_run(&self, name: &str) -> (String, String) {
         let stream = self.ask("create_work_stream", json!({ "name": name })).await;
-        let made = self.ask("create_draft", json!({ "name": name })).await;
-        let draft = made["draft"]["id"].as_str().unwrap_or_else(|| panic!("{made}")).to_string();
-        let file = made["draft"]["promptPath"].as_str().unwrap_or("prompt.md").to_string();
-        let write = json!({ "id": draft, "path": file, "body": "Write the panel." });
-        self.ask("save_draft_file_contents", write).await;
+        let made = self.ask("create_task", json!({ "name": name })).await;
+        let task = made["task"]["id"].as_str().unwrap_or_else(|| panic!("{made}")).to_string();
+        let file = made["task"]["promptPath"].as_str().unwrap_or("prompt.md").to_string();
+        let write = json!({ "id": task, "path": file, "body": "Write the panel." });
+        self.ask("save_task_file_contents", write).await;
         let start = json!({
-            "draftId": draft,
+            "taskId": task,
             "streamId": stream["id"],
             "standingWork": "keep",
             "standingWorkMessage": null,
@@ -383,14 +383,14 @@ async fn a_run_goes_on_while_the_laptop_is_closed() {
         state >> 8
     };
     let text: String = (0..60_000).map(|_| format!("{:x}{:x}\n", word(), word())).collect();
-    let made = author.ask("create_draft", json!({ "name": "large" })).await;
-    let draft = &made["draft"];
+    let made = author.ask("create_task", json!({ "name": "large" })).await;
+    let task = &made["task"];
     let file =
-        json!({ "id": draft["id"], "path": draft["promptPath"].as_str().unwrap_or("prompt.md") });
+        json!({ "id": task["id"], "path": task["promptPath"].as_str().unwrap_or("prompt.md") });
     let mut save = file.clone();
     save["body"] = json!(text);
     let mut answers = Vec::new();
-    for (cmd, args) in [("save_draft_file_contents", save), ("load_draft_file_contents", file)] {
+    for (cmd, args) in [("save_task_file_contents", save), ("load_task_file_contents", file)] {
         let started = Instant::now();
         let asked = author.ask(cmd, args);
         tokio::pin!(asked);

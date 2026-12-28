@@ -1,7 +1,7 @@
 //! Updating the open proposal of an artifact (`PCP-prompt-change-proposals.md`
 //! PCP-FR-RVSN, PCP-FR-RKJI, PCP-FR-FDBD).
 //!
-//! The semantics are those of a draft's update (DCP-FR-XDRV through
+//! The semantics are those of a task's update (DCP-FR-XDRV through
 //! DCP-FR-FKMH). The planning is the neutral `crate::text_hunks::updates`, and
 //! everything about this store — its folder, its lock, its ledger — is its own
 //! (PCP-FR-29).

@@ -4,7 +4,7 @@
  * (`specifications/ui/GIT-git.md` GIT-FR-QMYB).
  *
  * The top-chrome **Push** control, the top-chrome pull control, the Git panel's
- * **Push** and **Pull**, and the Changes panel's **Push** start one of two
+ * **Push** and **Pull**, and the Commits panel's **Push** start one of two
  * transfers. They read one state from here, so a transfer started by any of
  * them makes every other one unavailable, and every output line lands in one
  * transcript that the Git panel renders. The state lives above the panels

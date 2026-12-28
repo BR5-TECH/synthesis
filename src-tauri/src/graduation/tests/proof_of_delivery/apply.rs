@@ -10,16 +10,16 @@ use crate::graduation::tests::change_runs::{
 };
 
 // POD-FR-LWJV, POD-FR-WMGJ, POD-FR-YQXC, POD-FR-JGGH: an apply run stores its
-// proof beside the draft of the propose run that wrote its change, and the
+// proof beside the task of the propose run that wrote its change, and the
 // stored record names the change. A run that corrects the apply run, also
 // through an earlier correction, replaces that proof.
 #[test]
-fn an_apply_run_stores_the_proof_beside_the_draft_of_its_change() {
+fn an_apply_run_stores_the_proof_beside_the_task_of_its_change() {
     let (fx, _, _) = change_fixture(ALL_DONE);
     fx.app.manage(ProofSwitch(Some(true)));
     let stream = change_stream(&fx, "editor");
-    let draft = fx.draft("Add logout");
-    let mut proposed = fx.enqueue_for(&stream, "Add a logout button.", &draft);
+    let task = fx.task("Add logout");
+    let mut proposed = fx.enqueue_for(&stream, "Add a logout button.", &task);
     proposed.openspec = Some(propose_data(CHANGE));
     proposed.state = GraduationRunState::Completed;
     proposed.commits = vec![head_of(&stream.worktree()).to_string()];
@@ -28,11 +28,11 @@ fn an_apply_run_stores_the_proof_beside_the_draft_of_its_change() {
     fx.app.state::<GraduationState>().set_loop_enabled(false);
     let run = start_apply(&fx, &stream).expect("an apply start");
     fx.app.state::<GraduationState>().set_loop_enabled(true);
-    let tasks = format!("openspec/changes/{CHANGE}/tasks.md");
+    let turn_tasks = format!("openspec/changes/{CHANGE}/tasks.md");
     let dispatch = ScriptedDispatch::new(vec![
         Turn::work()
             .writing("src/logout.ts", "1\n")
-            .writing(&tasks, "- [x] Add the button\n- [x] Wire the call\n"),
+            .writing(&turn_tasks, "- [x] Add the button\n- [x] Wire the call\n"),
         Turn::ready(),
         proof_writing(&run.id, PAGE),
     ]);
@@ -41,14 +41,14 @@ fn an_apply_run_stores_the_proof_beside_the_draft_of_its_change() {
 
     assert_eq!(done.state, GraduationRunState::Completed);
     assert_eq!(
-        (done.proof.state, done.proof.draft_id.as_deref()),
-        (ProofState::Saved, Some(draft.as_str()))
+        (done.proof.state, done.proof.task_id.as_deref()),
+        (ProofState::Saved, Some(task.as_str()))
     );
-    let stored = crate::drafts::proof::read_stored_proof(&store_of(&fx), &draft).expect("stored");
+    let stored = crate::tasks::proof::read_stored_proof(&store_of(&fx), &task).expect("stored");
     let named = Some(CHANGE.to_string());
     assert_eq!((stored.record.run_id, stored.record.change), (run.id.clone(), named.clone()));
     let shown = change_status(&fx.app, Some(stream.id.as_str()), CHANGE).unwrap();
-    assert_eq!((shown.state, shown.draft_id), (ProofStatusState::Saved, Some(draft.clone())));
+    assert_eq!((shown.state, shown.task_id), (ProofStatusState::Saved, Some(task.clone())));
 
     let mut corrected = run.id;
     for text in ["Wrong label", "Wrong color"] {
@@ -61,8 +61,8 @@ fn an_apply_run_stores_the_proof_beside_the_draft_of_its_change() {
             proof_writing(&fix.id, PAGE),
         ]);
         let done = fx.drive(&fix, dispatch);
-        assert_eq!(done.proof.draft_id.as_deref(), Some(draft.as_str()), "{text}");
-        let stored = crate::drafts::proof::read_stored_proof(&store_of(&fx), &draft).unwrap();
+        assert_eq!(done.proof.task_id.as_deref(), Some(task.as_str()), "{text}");
+        let stored = crate::tasks::proof::read_stored_proof(&store_of(&fx), &task).unwrap();
         assert_eq!((stored.record.run_id, stored.record.change), (fix.id.clone(), named.clone()));
         let shown = change_status(&fx.app, Some(stream.id.as_str()), CHANGE).unwrap();
         assert_eq!(shown.run_id, Some(fix.id.clone()));

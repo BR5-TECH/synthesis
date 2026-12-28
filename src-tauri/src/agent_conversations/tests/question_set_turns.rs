@@ -4,7 +4,7 @@
 //! One part of `../tests/mod.rs`, which holds the harness these all run
 //! against and the rule they are all written under.
 
-use super::asking_author::{folded_discussion, run_draft_turn};
+use super::asking_author::{folded_discussion, run_task_turn};
 use super::*;
 
 // ---------------------------------------------------------------------------
@@ -43,7 +43,7 @@ fn a_turn_that_records_a_question_set_ends_on_that_call_and_appends_nothing() {
     ]);
     h.mount();
     h.create_agent("arch", "");
-    let (turn, draft_id, thread) = run_draft_turn(&h, "arch");
+    let (turn, task_id, thread) = run_task_turn(&h, "arch");
 
     assert_eq!(
         turn.state,
@@ -55,7 +55,7 @@ fn a_turn_that_records_a_question_set_ends_on_that_call_and_appends_nothing() {
 
     // ADQ-FR-DHZK: the discussion's log is what it was — the opening comment and
     // nothing else.
-    let folded = folded_discussion(&h, &draft_id, &thread.id);
+    let folded = folded_discussion(&h, &task_id, &thread.id);
     assert_eq!(
         folded.comments.len(),
         1,
@@ -81,7 +81,7 @@ fn a_recorded_set_keeps_the_tool_list_of_its_turn() {
     ]);
     h.mount();
     h.create_agent("arch", "");
-    let (turn, _draft_id, thread) = run_draft_turn(&h, "arch");
+    let (turn, _task_id, thread) = run_task_turn(&h, "arch");
     assert_eq!(turn.state, AgentTurnState::AwaitingReply);
     let set = crate::comments::read_question_set(&h.root(), &h.root(), &thread.id)
         .expect("the set was recorded");
@@ -110,7 +110,7 @@ fn a_refused_question_set_ends_nothing_and_the_turn_answers_with_what_it_has() {
     ]);
     h.mount();
     h.create_agent("arch", "");
-    let (turn, _draft_id, thread) = run_draft_turn(&h, "arch");
+    let (turn, _task_id, thread) = run_task_turn(&h, "arch");
 
     assert_eq!(
         turn.state,
@@ -134,12 +134,12 @@ fn a_reply_asking_for_a_set_and_a_question_makes_one_contribution() {
     let h = Harness::scripted(vec![Ok(reply), Ok(ScriptedReply::answer("unreachable"))]);
     h.mount();
     h.create_agent("arch", "");
-    let (turn, draft_id, thread) = run_draft_turn(&h, "arch");
+    let (turn, task_id, thread) = run_task_turn(&h, "arch");
 
     assert_eq!(turn.state, AgentTurnState::AwaitingReply);
     // The set went out and the comment did not: one contribution, not two.
     assert!(crate::comments::read_question_set(&h.root(), &h.root(), &thread.id).is_some());
-    let folded = folded_discussion(&h, &draft_id, &thread.id);
+    let folded = folded_discussion(&h, &task_id, &thread.id);
     assert_eq!(folded.comments.len(), 1, "the second turn-ending call was carried out as well",);
 }
 
@@ -160,7 +160,7 @@ fn asking_one_question_is_refused_while_a_question_set_stands() {
     ]);
     h.mount();
     h.create_agent("arch", "");
-    let (first, draft_id, thread) = run_draft_turn(&h, "arch");
+    let (first, task_id, thread) = run_task_turn(&h, "arch");
     assert_eq!(first.state, AgentTurnState::AwaitingReply);
     assert!(crate::comments::read_question_set(&h.root(), &h.root(), &thread.id).is_some());
 
@@ -181,7 +181,7 @@ fn asking_one_question_is_refused_while_a_question_set_stands() {
         results.iter().any(|r| r.contains(crate::tools::QUESTION_SET_PENDING_FOR_COMMENT)),
         "{results:?}",
     );
-    let folded = folded_discussion(&h, &draft_id, &thread.id);
+    let folded = folded_discussion(&h, &task_id, &thread.id);
     assert_eq!(
         folded.comments.len(),
         2,
@@ -206,7 +206,7 @@ fn a_submission_retires_the_turn_that_asked() {
     let h = Harness::scripted(vec![Ok(asks_questions(two_questions()))]);
     h.mount();
     h.create_agent("arch", "");
-    let (turn, _draft_id, thread) = run_draft_turn(&h, "arch");
+    let (turn, _task_id, thread) = run_task_turn(&h, "arch");
     assert_eq!(turn.state, AgentTurnState::AwaitingReply);
 
     // No agent is named: the retirement is by discussion, so it reaches a turn
@@ -227,8 +227,8 @@ fn retiring_one_discussions_turns_leaves_another_discussions_alone() {
     ]);
     h.mount();
     h.create_agent("arch", "");
-    let (_first, _draft_a, thread_a) = run_draft_turn(&h, "arch");
-    let (_second, _draft_b, thread_b) = run_draft_turn(&h, "arch");
+    let (_first, _task_a, thread_a) = run_task_turn(&h, "arch");
+    let (_second, _task_b, thread_b) = run_task_turn(&h, "arch");
     assert_ne!(thread_a.id, thread_b.id);
 
     assert_eq!(h.turns().retire_awaiting_on_thread(&thread_a.id), 1);
@@ -247,7 +247,7 @@ fn the_turn_after_a_submission_reads_labels_and_no_description() {
     ]);
     h.mount();
     h.create_agent("arch", "");
-    let (_, draft_id, thread) = run_draft_turn(&h, "arch");
+    let (_, task_id, thread) = run_task_turn(&h, "arch");
 
     let answers = vec![
         crate::comments::QuestionAnswer {
@@ -280,7 +280,7 @@ fn the_turn_after_a_submission_reads_labels_and_no_description() {
         &human,
     )
     .unwrap();
-    let folded = folded_discussion(&h, &draft_id, &thread.id);
+    let folded = folded_discussion(&h, &task_id, &thread.id);
     assert!(
         folded.comments.iter().any(|c| !c.option_descriptions.is_empty()),
         "the question comments carry their descriptions",

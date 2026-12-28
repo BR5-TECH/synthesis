@@ -8,7 +8,7 @@ import { useEffect, useState, useSyncExternalStore, type KeyboardEvent } from "r
 
 import { openPackageGo } from "../../state/mapPlan/packages";
 import { useMapPlan } from "../MapPlanProposal";
-import { PackageChanges } from "./PackageChanges";
+import { PackageTasks } from "./PackageTasks";
 import { approvalOf, STATE_TONE, type FeatureCard as Card } from "./roadmapModel";
 import type { Roadmap } from "./useRoadmap";
 
@@ -123,7 +123,7 @@ export function FeatureCard({
           )}
         </p>
       )}
-      <PackageChanges changes={card.changes} />
+      <PackageTasks changes={card.changes} />
       {notApproved && (
         <p className="rmp-card__note" role="status">
           Added to the plan, not approved.

@@ -1,6 +1,6 @@
 /**
  * The routes of the decomposition surfaces to the shell
- * (`DCR-draft-change-review.md` DCR-FR-HWLA, DCR-FR-RJZP, DCR-FR-QQLE;
+ * (`DCR-task-change-review.md` DCR-FR-HWLA, DCR-FR-RJZP, DCR-FR-QQLE;
  * `CMT-comments.md` CMT-FR-MPKL).
  *
  * Registered by the shell rather than threaded as props, on the terms
@@ -10,12 +10,12 @@
 import { useSyncExternalStore } from "react";
 
 import { logInfo } from "../logging";
-import type { DraftSummary } from "../types";
+import type { TaskSummary } from "../types";
 
 export interface DecompositionRoutes {
-  openDraft: (draftId: string) => void;
-  /** The Drafts panel's row of a draft, for its status and its marker. */
-  draftOf: (draftId: string) => DraftSummary | undefined;
+  openTask: (taskId: string) => void;
+  /** The Tasks panel's row of a task, for its status and its marker. */
+  taskOf: (taskId: string) => TaskSummary | undefined;
   openPreview: (proposalId: string, label: string) => void;
   closePreview: (proposalId: string) => void;
 }
@@ -27,23 +27,23 @@ export function configureDecompositionRoutes(next: DecompositionRoutes | null): 
   routes = next;
 }
 
-/** The row the shell holds for a draft, if any. */
-export function draftSummaryOf(draftId: string): DraftSummary | undefined {
-  return routes?.draftOf(draftId);
+/** The row the shell holds for a task, if any. */
+export function taskSummaryOf(taskId: string): TaskSummary | undefined {
+  return routes?.taskOf(taskId);
 }
 
-/** CRA-FR-HVEH: open the New Artifact tab of one draft. */
-export function openDraftTab(draftId: string): void {
-  routes?.openDraft(draftId);
+/** CRA-FR-HVEH: open the New Artifact tab of one task. */
+export function openTaskTab(taskId: string): void {
+  routes?.openTask(taskId);
 }
 
-/** DCR-FR-HWLA: open the draft preview tab of one proposal. */
-export function openDraftPreview(proposalId: string, label: string): void {
+/** DCR-FR-HWLA: open the task preview tab of one proposal. */
+export function openTaskPreview(proposalId: string, label: string): void {
   routes?.openPreview(proposalId, label);
 }
 
 /** DCR-FR-RJZP / TAB-FR-OMWY: close it when its proposal is decided or withdrawn. */
-export function closeDraftPreview(proposalId: string): void {
+export function closeTaskPreview(proposalId: string): void {
   routes?.closePreview(proposalId);
 }
 
@@ -51,11 +51,11 @@ export function closeDraftPreview(proposalId: string): void {
 let revealing: string | null = null;
 const listeners = new Set<() => void>();
 
-/** CMT-FR-MPKL / DCR-FR-QQLE: open the original draft's tab and show the card. */
-export function showNewDraftCard(draftId: string, proposalId: string): void {
-  routes?.openDraft(draftId);
+/** CMT-FR-MPKL / DCR-FR-QQLE: open the original task's tab and show the card. */
+export function showNewTaskCard(taskId: string, proposalId: string): void {
+  routes?.openTask(taskId);
   revealing = proposalId;
-  logInfo(["frontend"], "a new-draft proposal was asked to be shown", { draftId, proposalId });
+  logInfo(["frontend"], "a new-task proposal was asked to be shown", { taskId, proposalId });
   for (const listener of listeners) listener();
 }
 
@@ -77,21 +77,21 @@ export function clearRevealedCard(proposalId: string): void {
   for (const listener of listeners) listener();
 }
 
-/** DCR-FR-AMLR: the Discuss route of each open draft tab, by draft. */
+/** DCR-FR-AMLR: the Discuss route of each open task tab, by task. */
 const discussRoutes = new Map<string, (proposalId: string) => void>();
 
 /** A New Artifact tab registers its Discuss route while it is mounted. */
 export function registerDiscussRoute(
-  draftId: string,
+  taskId: string,
   route: (proposalId: string) => void,
 ): () => void {
-  discussRoutes.set(draftId, route);
+  discussRoutes.set(taskId, route);
   return () => {
-    if (discussRoutes.get(draftId) === route) discussRoutes.delete(draftId);
+    if (discussRoutes.get(taskId) === route) discussRoutes.delete(taskId);
   };
 }
 
-/** DCR-FR-AMLR: Discuss on one proposed draft, in its draft's tab. */
-export function discussNewDraft(draftId: string, proposalId: string): void {
-  discussRoutes.get(draftId)?.(proposalId);
+/** DCR-FR-AMLR: Discuss on one proposed task, in its task's tab. */
+export function discussNewTask(taskId: string, proposalId: string): void {
+  discussRoutes.get(taskId)?.(proposalId);
 }

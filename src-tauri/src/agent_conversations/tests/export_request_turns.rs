@@ -3,7 +3,7 @@
 //!
 //! One part of `../tests/mod.rs`, which holds the harness.
 
-use super::asking_author::{folded_discussion, run_draft_turn};
+use super::asking_author::{folded_discussion, run_task_turn};
 use super::*;
 
 fn requests_export(format: &str) -> ScriptedReply {
@@ -57,11 +57,11 @@ fn a_recorded_export_request_ends_the_turn_and_a_second_is_not_carried_out() {
     h.mount();
     open_project_with_a_doc(&h);
     h.create_agent("arch", "");
-    let (turn, draft_id, thread) = run_draft_turn(&h, "arch");
+    let (turn, task_id, thread) = run_task_turn(&h, "arch");
 
     assert_eq!(turn.state, AgentTurnState::AwaitingReply);
     assert_eq!(h.seam.requests().len(), 1, "the turn ended on its first reply");
-    let thread = folded_discussion(&h, &draft_id, &thread.id);
+    let thread = folded_discussion(&h, &task_id, &thread.id);
     assert_eq!(thread.comments.len(), 2, "one contribution");
     match &thread.comments[1].attachments[0] {
         crate::comments::Attachment::ExportRequest { format, path, .. } => {
@@ -91,7 +91,7 @@ fn a_second_call_after_a_refused_one_gets_the_one_at_a_time_refusal() {
     h.mount();
     open_project_with_a_doc(&h);
     h.create_agent("arch", "");
-    let (_turn, _draft_id, _thread) = run_draft_turn(&h, "arch");
+    let (_turn, _task_id, _thread) = run_task_turn(&h, "arch");
 
     assert_eq!(h.seam.requests().len(), 2, "the loop went on after the refusal");
     let results = tool_results(&h.seam.exchanges()[1]);

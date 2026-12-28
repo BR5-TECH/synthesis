@@ -69,7 +69,7 @@ export interface FlowItem {
   artifactIds?: string[];
   /** The container that holds this item; absent at the top level. */
   parentId?: string;
-  /** FLO-FR-NRBV: the draft a task or a defect is worked in. Leaf kinds only. */
+  /** FLO-FR-NRBV: the task that holds the text of the item. Leaf kinds only. */
   draftId?: string;
   /** FLO-FR-ZEJU: project-relative paths; a trailing `/` names a folder. Leaf kinds only. */
   footprint?: string[];

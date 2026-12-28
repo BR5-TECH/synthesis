@@ -40,8 +40,8 @@ fn names(request: &AgentRequest) -> Vec<String> {
 // AGC-FR-05, CVL-FR-HIBK, FDS-FR-FEAD: a floor turn works under the floor
 // prompt. CVL-FR-ETSC, CVL-FR-HDQY, FDS-FR-BCFZ, FTL-FR-OOUJ, CVL-FR-TJZI: it
 // has the gathering tools, `ask_discussion_questions`, the Factory tools,
-// `read_file`, `propose_new_change`, and `propose_prompt_changes`, and no
-// draft or diagram proposal tool, no decision tool, and no panel, export, or MCP
+// `read_file`, `propose_new_task`, and `propose_prompt_changes`, and no
+// task or diagram proposal tool, no decision tool, and no panel, export, or MCP
 // tool.
 // AGC-FR-HFLM, AGC-FR-FRAZ, FDS-FR-VZME: its material is the Sees list in
 // `factory_context`, in the live part.
@@ -59,10 +59,10 @@ fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
         crate::tools::ask_discussion_questions::NAME,
         crate::tools::ask_user_comment::NAME,
         crate::tools::spec_search::NAME,
-        crate::tools::draft_read::NAME,
+        crate::tools::task_read::NAME,
         crate::tools::measure_document::NAME,
         crate::tools::file_read::NAME,
-        crate::tools::propose_new_draft::NAME,
+        crate::tools::propose_new_task::NAME,
         crate::tools::propose_prompt_changes::NAME,
         crate::tools::propose_diagram_changes::NAME,
     ]) {
@@ -71,9 +71,9 @@ fn a_floor_turn_uses_the_floor_prompt_tools_and_context() {
     for name in [
         crate::tools::request_document_export::NAME,
         crate::tools::show_surface::NAME,
-        crate::tools::propose_draft_changes::NAME,
+        crate::tools::propose_task_changes::NAME,
         crate::tools::decide_prompt_changes::NAME,
-        crate::tools::decide_draft_changes::NAME,
+        crate::tools::decide_task_changes::NAME,
     ] {
         assert!(!tools.iter().any(|t| t == name), "{name} offered on a factory turn: {tools:?}");
     }
@@ -204,10 +204,10 @@ fn a_factory_turn_goes_on_after_twelve_model_calls() {
     assert_eq!(h.seam.call_count(), 13);
 }
 
-// AGC-FR-GLYA: a turn on a change request of a feature is sent the feature in
+// AGC-FR-GLYA: a turn on a task of a feature is sent the feature in
 // `discussion_state`.
 #[test]
-fn a_turn_on_a_change_request_is_sent_its_feature() {
+fn a_turn_on_a_task_is_sent_its_feature() {
     use crate::factory::orchestrator::effects::LiveEffects;
     let h = Harness::new(vec![Ok("ok".into())]);
     h.mount();
@@ -226,18 +226,18 @@ fn a_turn_on_a_change_request_is_sent_its_feature() {
         ..Default::default()
     };
     crate::project_settings::save_delivery_settings_to(&root, &settings).unwrap();
-    let draft_id = crate::drafts::create_draft_impl(&root, Some("One"), None).unwrap().draft.id;
-    crate::factory::orchestrator::ops_publish::attach_change_request(
+    let task_id = crate::tasks::create_task_impl(&root, Some("One"), None).unwrap().task.id;
+    crate::factory::orchestrator::ops_publish::attach_task(
         &app,
         &crate::logging::BUFFER,
         &LiveEffects,
         "f1",
-        &draft_id,
+        &task_id,
     )
     .unwrap();
     let thread = crate::comments::open_discussion_unchecked(
         &root,
-        &DiscussionTarget::Draft { draft_id },
+        &DiscussionTarget::Task { task_id },
         None,
         "@arch check it".into(),
         Vec::new(),
@@ -251,5 +251,5 @@ fn a_turn_on_a_change_request_is_sent_its_feature() {
     wait_for_terminal(&h, &turn.id);
     let request = h.seam.requests().into_iter().next().expect("one request").0;
     let state = request.input.iter().find(|s| s.tag == "discussion_state").expect("the state");
-    assert!(state.body.starts_with("This change is a change request of the feature f1"));
+    assert!(state.body.starts_with("This task belongs to the feature f1"));
 }

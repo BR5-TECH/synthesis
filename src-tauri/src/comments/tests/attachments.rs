@@ -422,7 +422,7 @@ fn reading_an_attachment_serves_its_bytes_or_says_it_is_not_there() {
     );
 }
 
-/// CMS-FR-49, CMS-FR-39: the two scopes never share a blob, so deleting the draft takes
+/// CMS-FR-49, CMS-FR-39: the two scopes never share a blob, so deleting the task takes
 /// only its copy and the project's is untouched.
 #[test]
 fn the_scopes_store_identical_content_separately() {
@@ -444,28 +444,28 @@ fn the_scopes_store_identical_content_separately() {
         other => panic!("expected a blob, got {other:?}"),
     };
 
-    let draft_id = make_draft(root, "spec");
-    let draft_scope = LogScope::Draft { draft_id: &draft_id };
-    let stored = store_attachments(root, draft_scope, vec![inline_png("shot.png", png)]).unwrap();
-    let draft_digest = match &stored[0] {
+    let task_id = make_task(root, "spec");
+    let task_scope = LogScope::Task { task_id: &task_id };
+    let stored = store_attachments(root, task_scope, vec![inline_png("shot.png", png)]).unwrap();
+    let task_digest = match &stored[0] {
         Attachment::Blob { digest, .. } => digest.clone(),
         other => panic!("expected a blob, got {other:?}"),
     };
-    assert_eq!(draft_digest, digest, "content addressing is scope-blind");
+    assert_eq!(task_digest, digest, "content addressing is scope-blind");
 
     let project_copy = attachments_dir(root).join(&digest);
-    let draft_copy =
-        draft_comments_dir(root, &draft_id).unwrap().join(ATTACHMENTS_SUBDIR).join(&digest);
+    let task_copy =
+        task_comments_dir(root, &task_id).unwrap().join(ATTACHMENTS_SUBDIR).join(&digest);
     assert_eq!(
-        draft_copy,
-        root.join("drafts").join(&draft_id).join("comments").join(ATTACHMENTS_SUBDIR).join(&digest),
-        "in the store, under the draft's stable id (CMS-FR-49)",
+        task_copy,
+        root.join("drafts").join(&task_id).join("comments").join(ATTACHMENTS_SUBDIR).join(&digest),
+        "in the store, under the task's stable id (CMS-FR-49)",
     );
-    assert!(project_copy.exists() && draft_copy.exists(), "one copy each");
+    assert!(project_copy.exists() && task_copy.exists(), "one copy each");
 
-    // Deleting the draft removes its whole folder, the attachments with it.
-    crate::drafts::delete_draft_impl(root, root, &draft_id).unwrap();
-    assert!(!draft_copy.exists(), "the draft's copy went with the draft");
+    // Deleting the task removes its whole folder, the attachments with it.
+    crate::tasks::delete_task_impl(root, root, &task_id).unwrap();
+    assert!(!task_copy.exists(), "the task's copy went with the task");
     assert_eq!(
         std::fs::read(&project_copy).unwrap(),
         png,

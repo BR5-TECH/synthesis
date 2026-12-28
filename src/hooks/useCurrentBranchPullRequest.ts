@@ -1,5 +1,5 @@
 /**
- * What the Changes panel and the Git panel need to offer **Create a PR** for the
+ * What the Commits panel and the Git panel need to offer **Create a PR** for the
  * project's current branch
  * (`../../specifications/ui/CHG-changes.md` CHG-FR-UPFP, CHG-FR-UCRL;
  * `../../specifications/ui/GIT-git.md` GIT-FR-05).

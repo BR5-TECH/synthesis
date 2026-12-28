@@ -3,7 +3,7 @@
 //!
 //! A Flow is a delivery plan: a hierarchy of milestones, epics, features,
 //! tasks, and defects, the `blocks` and `relates` edges between them, and the
-//! drafts its tasks are worked in. The document holds the plan alone: where
+//! tasks its tasks are worked in. The document holds the plan alone: where
 //! its items sit on a canvas is per-machine state
 //! (`DMS-delivery-machine-state.md`). This module
 //! owns its schema (FGV-FR-01) and the structural rules it obeys, and answers

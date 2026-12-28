@@ -133,9 +133,9 @@ export function branchRun(
   return {
     runId,
     title: `Run ${runId}`,
-    draftId: `d-${runId}`,
-    draftName: `Draft ${runId}`,
-    kind: "draft",
+    taskId: `d-${runId}`,
+    taskName: `Task ${runId}`,
+    kind: "task",
     landing: { branch: "feature/panel", commit: "c".repeat(40), at: "2026-09-06T10:00:00Z" },
     runSummary: null,
     ...over,

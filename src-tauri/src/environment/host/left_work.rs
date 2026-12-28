@@ -11,7 +11,7 @@ use crate::project_move::records::Copy;
 use crate::project_move::{records, submodules, uses_lfs, Ground};
 use crate::synthesis_store::is_store_worktree_path;
 
-const DRAFTS: &str = ".synthesis/drafts/";
+const TASKS: &str = ".synthesis/drafts/";
 
 /// What was not read. The author must not read it as "nothing".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,8 +105,8 @@ fn uncommitted_everywhere(repository: &Repository) -> Result<usize, NotRead> {
         }
         let own = Repository::open(tree.path())?;
         count += match is_store_worktree_path(tree.path()) {
-            // The records count the drafts that are not committed.
-            true => uncommitted_paths(&own)?.iter().filter(|path| !path.contains(DRAFTS)).count(),
+            // The records count the tasks that are not committed.
+            true => uncommitted_paths(&own)?.iter().filter(|path| !path.contains(TASKS)).count(),
             false => uncommitted(&own)?,
         };
     }
@@ -125,7 +125,7 @@ pub fn of(name: &str, path: &Path, copies: &[Copy]) -> Result<Option<ProjectWork
 }
 
 fn read(ground: &Ground, repository: &Repository, copies: &[Copy]) -> Result<ProjectWork, NotRead> {
-    // The drafts, the discussions, and the runs too: a move keeps the digests that this
+    // The tasks, the discussions, and the runs too: a move keeps the digests that this
     // compares (PMV-FR-HYBO). With no move, all of it is only here.
     let moved: Vec<String> = copies.iter().flat_map(|copy| copy.commits.clone()).collect();
     let mut commits = unpushed(repository, &moved)?;

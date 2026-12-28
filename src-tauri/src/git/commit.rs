@@ -171,7 +171,7 @@ pub fn commit_named_paths(
 /// that names **every** path it wants recorded, each side of a move included.
 ///
 /// No rename is paired. Git pairs a deleted file with any untracked file of
-/// similar content, which may be another draft or a file of the author's, and a
+/// similar content, which may be another task or a file of the author's, and a
 /// paired rename would carry that other path into the commit or leave the named
 /// deletion out of it. Each named path is recorded on its own terms: present on
 /// disk is an addition or a modification, absent is a deletion.

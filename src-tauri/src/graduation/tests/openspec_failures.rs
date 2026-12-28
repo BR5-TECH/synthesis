@@ -100,7 +100,7 @@ fn a_propose_start_rejects_cli_unavailable_as_an_object() {
     let stream = fx.stream("editor");
     let refused = crate::graduation::start_graduation(
         fx.app.clone(),
-        fx.draft("logout"),
+        fx.task("logout"),
         stream.id.clone(),
         StandingWork::Keep,
         None,
@@ -115,7 +115,7 @@ fn a_propose_start_rejects_cli_unavailable_as_an_object() {
     // A refusal that is no OpenSpec failure keeps its own form.
     let other = crate::graduation::start_graduation(
         fx.app.clone(),
-        fx.draft("other"),
+        fx.task("other"),
         "no-such-stream".into(),
         StandingWork::Keep,
         None,

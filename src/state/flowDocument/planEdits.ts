@@ -24,7 +24,7 @@ const edgeKey = (e: FlowEdge) => `${e.type} ${e.from} ${e.to}`;
 
 /**
  * The edits of one item that is in both plans. The overlay removals come
- * first, so a kind change to a container finds no draft link and no
+ * first, so a kind change to a container finds no task link and no
  * footprint left on the item (FGV-FR-MZIA).
  */
 function itemEdits(
@@ -35,7 +35,7 @@ function itemEdits(
   const out: GithubDeliveryEdit[] = [];
   const itemId = after.id;
   if (before.draftId !== undefined && after.draftId === undefined) {
-    out.push({ kind: "unlink_draft", itemId });
+    out.push({ kind: "unlink_task", itemId });
   }
   if (!sameList(before.footprint, after.footprint)) {
     out.push({ kind: "set_footprint", itemId, footprint: [...(after.footprint ?? [])] });
@@ -64,7 +64,7 @@ function itemEdits(
     out.push({ kind: "set_references", itemId, artifactIds: [...(after.artifactIds ?? [])] });
   }
   if (after.draftId !== undefined && before.draftId !== after.draftId) {
-    out.push({ kind: "link_draft", itemId, draftId: after.draftId });
+    out.push({ kind: "link_task", itemId, taskId: after.draftId });
   }
   return out;
 }

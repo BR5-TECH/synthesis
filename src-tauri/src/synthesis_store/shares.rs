@@ -1,9 +1,9 @@
-//! The commit that keeps unfinished drafts on the machine.
+//! The commit that keeps unfinished tasks on the machine.
 //!
-//! Notes and settings are committed after each save. The content of a draft is
+//! Notes and settings are committed after each save. The content of a task is
 //! committed only when the author shared it with a decision (SBY-FR-XOMT). Until
-//! then the draft is **held**: it is complete on disk and it is in no commit.
-//! The stored proof of delivery of a draft is the exception: the host writes
+//! then the task is **held**: it is complete on disk and it is in no commit.
+//! The stored proof of delivery of a task is the exception: the host writes
 //! it, so it needs no share (SBY-FR-SCLF).
 //!
 //! The functions here read the hidden worktree against the tip of the branch
@@ -16,38 +16,38 @@ use std::path::Path;
 use git2::{IndexEntry, ObjectType, Oid, Repository, RepositoryState, Status};
 
 use super::sync::{CommitOutcome, REASON_CONFLICT, REASON_NO_IDENTITY};
-use crate::drafts::is_draft_event_rel;
-use crate::drafts::proof::{PROOF_PAGE_FILE, PROOF_RECORD_FILE};
+use crate::tasks::is_task_event_rel;
+use crate::tasks::proof::{PROOF_PAGE_FILE, PROOF_RECORD_FILE};
 
-/// The record of a draft, relative to its folder.
+/// The record of a task, relative to its folder.
 const RECORD: &str = "draft.toml";
 
-/// The drafts root of a project, with the separator that follows it.
-const DRAFTS_ROOT: &str = ".synthesis/drafts/";
+/// The tasks root of a project, with the separator that follows it.
+const TASKS_ROOT: &str = ".synthesis/drafts/";
 
-/// The drafts that the next commit shares.
+/// The tasks that the next commit shares.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Shares {
     ids: BTreeSet<String>,
-    /// The drafts roots of the projects whose every draft is shared.
+    /// The tasks roots of the projects whose every task is shared.
     roots: BTreeSet<String>,
     all: bool,
 }
 
 impl Shares {
-    /// Share one draft.
+    /// Share one task.
     pub fn add(&mut self, id: String) {
         self.ids.insert(id);
     }
 
-    /// Share every held draft.
+    /// Share every held task.
     pub fn add_all(&mut self) {
         self.all = true;
     }
 
-    /// Share every draft of the project at `offset` in the repository.
+    /// Share every task of the project at `offset` in the repository.
     pub fn of_project(offset: &Path) -> Shares {
-        let root = offset.join(DRAFTS_ROOT).to_string_lossy().replace('\\', "/");
+        let root = offset.join(TASKS_ROOT).to_string_lossy().replace('\\', "/");
         Shares { roots: BTreeSet::from([root]), ..Shares::default() }
     }
 
@@ -60,30 +60,30 @@ impl Shares {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pass {
     pub outcome: CommitOutcome,
-    /// The drafts that are still held after it.
+    /// The tasks that are still held after it.
     pub held: BTreeSet<String>,
 }
 
 /// What a repository-relative path of the hidden worktree is.
 #[derive(Debug, PartialEq, Eq)]
 enum Place<'a> {
-    /// A file inside the folder of a draft: the id, the folder, and the path
+    /// A file inside the folder of a task: the id, the folder, and the path
     /// inside it.
-    Draft { id: &'a str, dir: &'a str, rel: &'a str },
-    /// A file of the author under a drafts root, which no commit names.
+    Task { id: &'a str, dir: &'a str, rel: &'a str },
+    /// A file of the author under a tasks root, which no commit names.
     Stray,
-    /// A note, a setting, or a Git file of a drafts root. It needs no share.
+    /// A note, a setting, or a Git file of a tasks root. It needs no share.
     Free,
 }
 
 /// Read a path. The project can stand in a folder of the repository, so the
-/// drafts root is looked for at each segment.
+/// tasks root is looked for at each segment.
 fn place(path: &str) -> Place<'_> {
-    let start = if path.starts_with(DRAFTS_ROOT) {
-        DRAFTS_ROOT.len()
+    let start = if path.starts_with(TASKS_ROOT) {
+        TASKS_ROOT.len()
     } else {
-        match path.find(&format!("/{DRAFTS_ROOT}")) {
-            Some(at) => at + 1 + DRAFTS_ROOT.len(),
+        match path.find(&format!("/{TASKS_ROOT}")) {
+            Some(at) => at + 1 + TASKS_ROOT.len(),
             None => return Place::Free,
         }
     };
@@ -92,20 +92,20 @@ fn place(path: &str) -> Place<'_> {
         let segment = &path[from..from + length];
         if is_generated_id(segment) {
             let end = from + length;
-            return Place::Draft { id: segment, dir: &path[..end], rel: &path[end + 1..] };
+            return Place::Task { id: segment, dir: &path[..end], rel: &path[end + 1..] };
         }
         from += length + 1;
     }
-    if is_draft_event_rel(&path[start..], "", false) {
+    if is_task_event_rel(&path[start..], "", false) {
         Place::Free
     } else {
         Place::Stray
     }
 }
 
-/// Whether a folder name has the shape of a generated draft id, 11, 4, and 8
-/// hexadecimal digits. The ignore rules of the drafts root use the same shape,
-/// so a drafts folder with a name of the author is not taken for a draft.
+/// Whether a folder name has the shape of a generated task id, 11, 4, and 8
+/// hexadecimal digits. The ignore rules of the tasks root use the same shape,
+/// so a tasks folder with a name of the author is not taken for a task.
 fn is_generated_id(name: &str) -> bool {
     let parts: Vec<&str> = name.split('-').collect();
     parts.iter().map(|part| part.len()).eq([11, 4, 8])
@@ -126,28 +126,28 @@ fn add_present(index: &mut git2::Index, path: &str) -> Result<(), git2::Error> {
     }
 }
 
-/// Whether a file inside a draft's folder is committed draft storage.
+/// Whether a file inside a task's folder is committed task storage.
 fn is_public(id: &str, rel: &str) -> bool {
-    is_draft_event_rel(&format!("{id}/{rel}"), id, false)
+    is_task_event_rel(&format!("{id}/{rel}"), id, false)
 }
 
-/// SBY-FR-SCLF: whether a file inside a draft's folder is the stored proof,
+/// SBY-FR-SCLF: whether a file inside a task's folder is the stored proof,
 /// which holds no text of the author.
 fn is_stored_proof(rel: &str) -> bool {
     rel == PROOF_PAGE_FILE || rel == PROOF_RECORD_FILE
 }
 
-/// A draft as the tip of the branch holds it.
+/// A task as the tip of the branch holds it.
 #[derive(Default)]
 struct Tip {
     dir: String,
     files: BTreeMap<String, IndexEntry>,
 }
 
-/// The changes of one draft on disk against the tip, by folder.
+/// The changes of one task on disk against the tip, by folder.
 type Changes = BTreeMap<String, Vec<(String, bool)>>;
 
-/// Commit what needs no share, and the drafts of `shares`.
+/// Commit what needs no share, and the tasks of `shares`.
 ///
 /// The index is that of the hidden worktree, which no checkout of the author
 /// shares. It starts from the tip each time, so a pass that stopped leaves
@@ -188,7 +188,7 @@ pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String>
         let Ok(path) = String::from_utf8(entry.path.clone()) else {
             continue;
         };
-        if let Place::Draft { id, dir, rel } = place(&path) {
+        if let Place::Task { id, dir, rel } = place(&path) {
             if is_public(id, rel) {
                 let tip = tips.entry(id.to_string()).or_default();
                 tip.dir = dir.to_string();
@@ -204,7 +204,7 @@ pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String>
         index.remove_path(Path::new(path)).map_err(text("untrack"))?;
     }
 
-    let mut drafts: BTreeMap<String, Changes> = BTreeMap::new();
+    let mut tasks: BTreeMap<String, Changes> = BTreeMap::new();
     for (path, deleted) in &changed {
         match place(path) {
             Place::Free if is_temporary(path) => {}
@@ -214,16 +214,16 @@ pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String>
             Place::Free => {
                 add_present(&mut index, path).map_err(text("stage"))?;
             }
-            Place::Draft { id, dir, rel } if is_public(id, rel) => {
-                let changes = drafts.entry(id.to_string()).or_default();
+            Place::Task { id, dir, rel } if is_public(id, rel) => {
+                let changes = tasks.entry(id.to_string()).or_default();
                 changes.entry(dir.to_string()).or_default().push((rel.to_string(), *deleted));
             }
-            Place::Draft { .. } | Place::Stray => {}
+            Place::Task { .. } | Place::Stray => {}
         }
     }
 
     let mut held = BTreeSet::new();
-    for (id, changes) in &drafts {
+    for (id, changes) in &tasks {
         let shared = changes.keys().any(|dir| shares.holds(id, dir));
         let step = step_of(repo, tips.get(id), changes, shared);
         if apply(&mut index, tips.get(id), &step).map_err(text("stage"))? {
@@ -250,18 +250,18 @@ pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String>
     Ok(Pass { outcome: CommitOutcome::Committed, held })
 }
 
-/// What the commit does with one changed draft.
+/// What the commit does with one changed task.
 #[derive(Default)]
 struct Step {
-    /// The draft leaves the place that the tip has for it.
+    /// The task leaves the place that the tip has for it.
     drop_tip: bool,
     /// The files that go in from disk, with their folder.
     from_disk: Option<(String, Vec<String>)>,
-    /// Whether the author shared the draft, so that new content may go in.
+    /// Whether the author shared the task, so that new content may go in.
     shared: bool,
     /// The folder that takes the content of the tip.
     tip_to: Option<String>,
-    /// The draft differs from the branch after the commit.
+    /// The task differs from the branch after the commit.
     holds: bool,
 }
 
@@ -286,13 +286,13 @@ fn step_of(repo: &Repository, tip: Option<&Tip>, changes: &Changes, shared: bool
     }
     disk.retain(|_, files| !files.is_empty());
     if disk.is_empty() {
-        // SBY-FR-PJNA: the draft is deleted.
+        // SBY-FR-PJNA: the task is deleted.
         return Step { drop_tip: true, ..Step::default() };
     }
     let at_tip = disk.get_key_value(tip.dir.as_str()).filter(|(_, files)| files.contains(RECORD));
     let place = at_tip.or_else(|| disk.iter().find(|(_, files)| files.contains(RECORD)));
     let Some((dir, files)) = place else {
-        // No record: the draft is not whole, so nothing of it moves.
+        // No record: the task is not whole, so nothing of it moves.
         return Step { holds: true, ..Step::default() };
     };
     let take_disk = Step {
@@ -333,7 +333,7 @@ fn step_of(repo: &Repository, tip: Option<&Tip>, changes: &Changes, shared: bool
     Step { holds: true, ..Step::default() }
 }
 
-/// Whether the content of a file is one that the tip has for the draft. A file
+/// Whether the content of a file is one that the tip has for the task. A file
 /// that cannot be read counts as new content, so it is held.
 fn holds_content(repo: &Repository, path: &str, known: &BTreeSet<Oid>) -> bool {
     let Some(workdir) = repo.workdir() else {
@@ -342,10 +342,10 @@ fn holds_content(repo: &Repository, path: &str, known: &BTreeSet<Oid>) -> bool {
     Oid::hash_file(ObjectType::Blob, workdir.join(path)).is_ok_and(|id| known.contains(&id))
 }
 
-/// Bring the entries of one draft to what the step says. Returns whether the
-/// draft is held after it.
+/// Bring the entries of one task to what the step says. Returns whether the
+/// task is held after it.
 ///
-/// The author can type between the status and this moment. So for a draft that
+/// The author can type between the status and this moment. So for a task that
 /// is not shared, each staged file is compared with the tip once more, and new
 /// content puts the entries of the tip back.
 fn apply(index: &mut git2::Index, tip: Option<&Tip>, step: &Step) -> Result<bool, git2::Error> {
@@ -385,12 +385,12 @@ fn apply(index: &mut git2::Index, tip: Option<&Tip>, step: &Step) -> Result<bool
     Ok(true)
 }
 
-/// SBY-FR-SCLF: stage the changes of the stored proof of a draft that the tip
-/// holds, also while the draft is held. Nothing else of the draft goes with
+/// SBY-FR-SCLF: stage the changes of the stored proof of a task that the tip
+/// holds, also while the task is held. Nothing else of the task goes with
 /// them.
 fn stage_proof(index: &mut git2::Index, changes: &Changes) -> Result<(), git2::Error> {
     for (dir, files) in changes {
-        // The folder that the draft has in this commit.
+        // The folder that the task has in this commit.
         if index.get_path(Path::new(&format!("{dir}/{RECORD}")), 0).is_none() {
             continue;
         }
@@ -434,7 +434,7 @@ fn copy_of(entry: &IndexEntry) -> IndexEntry {
     }
 }
 
-/// Whether `theirs` changes a draft of `held` since it left the local tip
+/// Whether `theirs` changes a task of `held` since it left the local tip
 /// (SBY-FR-LEGR).
 pub fn changes_held(
     repo: &Repository,
@@ -455,7 +455,7 @@ pub fn changes_held(
     let touches = |file: git2::DiffFile<'_>| {
         file.path()
             .and_then(Path::to_str)
-            .is_some_and(|path| matches!(place(path), Place::Draft { id, .. } if held.contains(id)))
+            .is_some_and(|path| matches!(place(path), Place::Task { id, .. } if held.contains(id)))
     };
     Ok(diff.deltas().any(|delta| touches(delta.old_file()) || touches(delta.new_file())))
 }

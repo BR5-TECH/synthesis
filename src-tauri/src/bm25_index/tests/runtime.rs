@@ -3,7 +3,7 @@
 use super::*;
 
 // ---------------------------------------------------------------------------
-// Mounted state: teardown, and the draft channel (BMI-FR-13, BMI-FR-14 / BMI-FR-25 / DRS-FR-28, DRS-FR-20)
+// Mounted state: teardown, and the task channel (BMI-FR-13, BMI-FR-14 / BMI-FR-25 / DRS-FR-28, DRS-FR-20)
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -87,7 +87,7 @@ fn a_burst_of_requests_collapses_into_one_pass() {
         || {
             waits += 1;
             if waits == 1 {
-                assert!(!enqueue(&indexer, PassScope::DRAFTS), "a later request starts no thread");
+                assert!(!enqueue(&indexer, PassScope::TASKS), "a later request starts no thread");
                 assert!(!enqueue(&indexer, PassScope::NOTES));
                 assert!(!enqueue(&indexer, PassScope::ARTIFACTS));
             }
@@ -99,7 +99,7 @@ fn a_burst_of_requests_collapses_into_one_pass() {
         passes,
         [(
             root.to_path_buf(),
-            PassScope { artifacts: true, drafts: true, notes: true, documents: false }
+            PassScope { artifacts: true, tasks: true, notes: true, documents: false }
         )],
         "one pass covers every request of the burst"
     );
@@ -138,7 +138,7 @@ fn a_request_during_a_pass_is_served_by_one_more_pass() {
 fn a_new_mount_inside_the_window_is_served_by_the_thread_that_is_alive() {
     use crate::bm25_index::scheduling::{enqueue, run_scheduled};
     let (indexer, _old) = idle_scheduler("switch-old");
-    assert!(enqueue(&indexer, PassScope::DRAFTS));
+    assert!(enqueue(&indexer, PassScope::TASKS));
     let new_root = scratch_root("switch-new");
 
     let mut waits = 0;
@@ -201,7 +201,7 @@ fn a_close_during_the_window_ends_the_thread_with_no_pass() {
 }
 
 #[test]
-fn a_draft_change_is_recorded_on_the_internal_channel_and_dirties_the_drafts_scope() {
+fn a_task_change_is_recorded_on_the_internal_channel_and_dirties_the_tasks_scope() {
     // DRS-FR-28 / BMI-FR-19. The channel is internal by construction, so what
     // a consumer received is its only observable.
     // Deliberately unmounted: `request_pass` returns before spawning, so this
@@ -210,26 +210,24 @@ fn a_draft_change_is_recorded_on_the_internal_channel_and_dirties_the_drafts_sco
     let app = mounted_app();
     let handle = app.handle().clone();
 
-    let change = crate::drafts::DraftChange {
-        draft_id: "d1".to_string(),
-        paths: vec!["spec.md".to_string()],
-    };
-    note_draft_change(&handle, &change);
+    let change =
+        crate::tasks::TaskChange { task_id: "d1".to_string(), paths: vec!["spec.md".to_string()] };
+    note_task_change(&handle, &change);
 
     let indexer = app.state::<Bm25Indexer>();
-    assert_eq!(indexer.take_draft_changes(), vec![change.clone()]);
+    assert_eq!(indexer.take_task_changes(), vec![change.clone()]);
     assert_eq!(
-        scope_for_draft_change(&change),
-        PassScope::DRAFTS,
-        "a draft change dirties the drafts half and only that half"
+        scope_for_task_change(&change),
+        PassScope::TASKS,
+        "a task change dirties the tasks half and only that half"
     );
 }
 
 #[test]
-fn no_draft_change_ever_dirties_the_artifact_half() {
+fn no_task_change_ever_dirties_the_artifact_half() {
     // BMI-FR-20: a graduation writes into the project through its own targeted
-    // operation and leaves the draft where it is, so this channel carries
-    // nothing about the project tree and there is no shape of draft change that
+    // operation and leaves the task where it is, so this channel carries
+    // nothing about the project tree and there is no shape of task change that
     // widens the scope. The published files arrive on the watcher's report of
     // those paths, like every other project write.
     for paths in [
@@ -237,8 +235,8 @@ fn no_draft_change_ever_dirties_the_artifact_half() {
         vec!["spec.md".to_string()],
         vec!["ui/a.md".to_string(), "ui/b.md".to_string()],
     ] {
-        let change = crate::drafts::DraftChange { draft_id: "d1".to_string(), paths };
-        assert_eq!(scope_for_draft_change(&change), PassScope::DRAFTS);
+        let change = crate::tasks::TaskChange { task_id: "d1".to_string(), paths };
+        assert_eq!(scope_for_task_change(&change), PassScope::TASKS);
     }
 }
 
@@ -578,9 +576,9 @@ fn a_type_assignment_invalidates_the_candidate_list_so_the_next_pass_moves_the_f
 }
 
 #[test]
-fn an_inconsistent_draft_contributes_nothing_to_the_drafts_index() {
-    // BMI-FR-04 / DRS-FR-11: the drafts index holds one file per draft — that
-    // draft's prompt. A draft whose `files/` is not the single prompt DRS-FR-11
+fn an_inconsistent_task_contributes_nothing_to_the_tasks_index() {
+    // BMI-FR-04 / DRS-FR-11: the tasks index holds one file per task — that
+    // task's prompt. A task whose `files/` is not the single prompt DRS-FR-11
     // requires has no prompt to index, and choosing one of its files would be
     // choosing one on the author's behalf (DRS-FR-15), so it contributes none.
     let dir = tempfile::TempDir::new().unwrap();
@@ -588,18 +586,18 @@ fn an_inconsistent_draft_contributes_nothing_to_the_drafts_index() {
     let rooted = crate::fs::RootFs::for_root(&root);
     std::fs::create_dir_all(root.join(".synthesis/drafts")).unwrap();
 
-    let good = crate::drafts::create_draft_at_root(&rooted, Some("Good")).unwrap();
-    let broken = crate::drafts::create_draft_at_root(&rooted, Some("Broken")).unwrap();
+    let good = crate::tasks::create_task_at_root(&rooted, Some("Good")).unwrap();
+    let broken = crate::tasks::create_task_at_root(&rooted, Some("Broken")).unwrap();
 
     // Both prompts carry the term, so only the invariant can separate them.
     for created in [&good, &broken] {
         let abs =
-            crate::drafts::draft_file_abs_path(&rooted, &created.draft.id, &created.file).unwrap();
+            crate::tasks::task_file_abs_path(&rooted, &created.task.id, &created.file).unwrap();
         std::fs::write(&abs, "# P\n\nteardown material\n").unwrap();
     }
     // A second file under `files/` is exactly what DRS-FR-13 forbids anyone to
     // create, so finding one means something outside this application made it.
-    let broken_files = crate::drafts::draft_file_abs_path(&rooted, &broken.draft.id, &broken.file)
+    let broken_files = crate::tasks::task_file_abs_path(&rooted, &broken.task.id, &broken.file)
         .unwrap()
         .parent()
         .unwrap()
@@ -611,44 +609,43 @@ fn an_inconsistent_draft_contributes_nothing_to_the_drafts_index() {
     let indexer = app.state::<Bm25Indexer>();
     indexer.mount(&rooted);
     let generation = indexer.generation();
-    indexer.run_pass(&handle, &rooted, PassScope::DRAFTS, generation);
+    indexer.run_pass(&handle, &rooted, PassScope::TASKS, generation);
 
-    let hits = search(&indexer, &[IndexId::Drafts], "teardown", 10);
+    let hits = search(&indexer, &[IndexId::Tasks], "teardown", 10);
     assert_eq!(
-        hits.iter().map(|h| h.draft_id.clone()).collect::<Vec<_>>(),
-        vec![Some(good.draft.id.clone())],
-        "only the consistent draft's prompt is indexed"
+        hits.iter().map(|h| h.task_id.clone()).collect::<Vec<_>>(),
+        vec![Some(good.task.id.clone())],
+        "only the consistent task's prompt is indexed"
     );
 }
 
 #[test]
-fn nothing_of_a_draft_but_its_live_prompt_is_indexed_anywhere() {
-    // BMI-FR-04 / DRS-FR-11: the drafts index holds each draft's **current live
+fn nothing_of_a_task_but_its_live_prompt_is_indexed_anywhere() {
+    // BMI-FR-04 / DRS-FR-11: the tasks index holds each task's **current live
     // prompt** and nothing else of what its folder carries. An accepted history
     // entry, a proposal candidate, a comment log with an attachment, and the
     // conversation log are none of them indexed — which is what makes
-    // `../tools/DST-draft-search-tool.md`'s promise (DST-FR-04) a property of
+    // `../tools/DST-task-search-tool.md`'s promise (DST-FR-04) a property of
     // the index's membership rather than of that tool's restraint.
     let dir = tempfile::TempDir::new().unwrap();
     let root = crate::changes::canonicalize_lenient(dir.path());
     let rooted = crate::fs::RootFs::for_root(&root);
     std::fs::create_dir_all(root.join(".synthesis/drafts")).unwrap();
 
-    let created = crate::drafts::create_draft_at_root(&rooted, Some("Live")).unwrap();
-    let id = created.draft.id.clone();
-    let prompt = crate::drafts::draft_file_abs_path(&rooted, &id, &created.file).unwrap();
+    let created = crate::tasks::create_task_at_root(&rooted, Some("Live")).unwrap();
+    let id = created.task.id.clone();
+    let prompt = crate::tasks::task_file_abs_path(&rooted, &id, &created.file).unwrap();
     std::fs::write(&prompt, "# P\n\nthe live prompt mentions teardown\n").unwrap();
 
     // Everything beside the prompt, each carrying a term the prompt does not.
-    let draft_dir = crate::drafts::draft_dir(&rooted, &id).unwrap();
-    std::fs::write(draft_dir.join("history/e1.snapshot"), "sarcophagus in a snapshot\n").unwrap();
-    std::fs::write(draft_dir.join("history/e1.toml"), "id = \"e1\"\n").unwrap();
-    std::fs::write(draft_dir.join("proposals/p1.md"), "sarcophagus in a candidate\n").unwrap();
-    std::fs::create_dir_all(draft_dir.join("proposals/blobs")).unwrap();
-    std::fs::write(draft_dir.join("proposals/blobs/abc123.md"), "sarcophagus in an attachment\n")
+    let task_dir = crate::tasks::task_dir(&rooted, &id).unwrap();
+    std::fs::write(task_dir.join("history/e1.snapshot"), "sarcophagus in a snapshot\n").unwrap();
+    std::fs::write(task_dir.join("history/e1.toml"), "id = \"e1\"\n").unwrap();
+    std::fs::write(task_dir.join("proposals/p1.md"), "sarcophagus in a candidate\n").unwrap();
+    std::fs::create_dir_all(task_dir.join("proposals/blobs")).unwrap();
+    std::fs::write(task_dir.join("proposals/blobs/abc123.md"), "sarcophagus in an attachment\n")
         .unwrap();
-    std::fs::write(draft_dir.join("conversation.jsonl"), "sarcophagus in a conversation\n")
-        .unwrap();
+    std::fs::write(task_dir.join("conversation.jsonl"), "sarcophagus in a conversation\n").unwrap();
 
     let app = mounted_app();
     let handle = app.handle().clone();
@@ -657,19 +654,16 @@ fn nothing_of_a_draft_but_its_live_prompt_is_indexed_anywhere() {
     let generation = indexer.generation();
     indexer.run_pass(&handle, &rooted, PassScope::ALL, generation);
 
-    // Across **every** index, not the drafts index alone: the claim is that this
+    // Across **every** index, not the tasks index alone: the claim is that this
     // material is indexed nowhere at all.
     assert!(
         search(&indexer, &[], "sarcophagus", 10).is_empty(),
         "no snapshot, candidate, comment, attachment, or conversation is indexed",
     );
     assert_eq!(
-        search(&indexer, &[], "teardown", 10)
-            .iter()
-            .map(|h| h.draft_id.clone())
-            .collect::<Vec<_>>(),
+        search(&indexer, &[], "teardown", 10).iter().map(|h| h.task_id.clone()).collect::<Vec<_>>(),
         vec![Some(id)],
-        "the live prompt is indexed, once, in the drafts index",
+        "the live prompt is indexed, once, in the tasks index",
     );
 }
 

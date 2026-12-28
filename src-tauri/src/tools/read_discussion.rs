@@ -21,8 +21,8 @@ pub const READ_DISCUSSION: &str = "read_discussion";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Target {
-    Change {
-        change_id: String,
+    Task {
+        task_id: String,
     },
     Artifact {
         path: String,
@@ -49,7 +49,7 @@ pub enum Target {
 impl From<&DiscussionTarget> for Target {
     fn from(target: &DiscussionTarget) -> Self {
         match target.clone() {
-            DiscussionTarget::Draft { draft_id } => Target::Change { change_id: draft_id },
+            DiscussionTarget::Task { task_id } => Target::Task { task_id },
             DiscussionTarget::Artifact { artifact_id } => Target::Artifact { path: artifact_id },
             DiscussionTarget::Change { stream_id, change } => {
                 Target::OpenspecChange { stream_id, change }

@@ -183,7 +183,7 @@ pub fn search_ranked(
     Ok(SpecificationSearchOutput {
         specifications: dedupe_by_path(
             // SPS-FR-05: the `spec` index alone. Every other index — skills,
-            // drafts, flows, and the rest — is unreachable through this tool
+            // tasks, flows, and the rest — is unreachable through this tool
             // however well its text matches.
             crate::embeddings::hybrid_search(
                 indexer,

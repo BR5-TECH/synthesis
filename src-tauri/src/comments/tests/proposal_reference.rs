@@ -41,7 +41,7 @@ fn no_frontend_route_can_put_a_proposal_reference_on_a_comment() {
         .expect("its body")
         .0;
     // CMS-FR-43 / CMS-FR-TQVB / CMS-FR-KAXQ / CMS-FR-LIBT / CMS-FR-MTUL:
-    // `proposal_hunk`, `new_draft_subject`, and `new_change_subject` are the
+    // `proposal_hunk`, `new_task_subject`, and `new_change_subject` are the
     // reference kinds a caller may supply, and none is a proposal reference.
     let variants = input_variants(input);
     assert_eq!(
@@ -52,7 +52,7 @@ fn no_frontend_route_can_put_a_proposal_reference_on_a_comment() {
             "ProposalHunk",
             // CMS-FR-LHGM: an input that the append always refuses.
             "DecisionCards",
-            "NewDraftSubject",
+            "NewTaskSubject",
             "NewChangeSubject",
             "MapNode",
         ],
@@ -65,7 +65,7 @@ fn no_frontend_route_can_put_a_proposal_reference_on_a_comment() {
     assert!(
         !variants.iter().any(|v| *v == "Proposal"
             || *v == "PromptProposal"
-            || *v == "NewDraftProposal"
+            || *v == "NewTaskProposal"
             || *v == "ChangeProposal"
             || *v == "NewChangeProposal"
             || *v == "ExportRequest"
@@ -97,8 +97,8 @@ fn a_stored_attachment_is_one_of_the_listed_kinds() {
             "PromptProposal",
             "ChangeProposal",
             "ProposalHunk",
-            "NewDraftProposal",
-            "NewDraftSubject",
+            "NewTaskProposal",
+            "NewTaskSubject",
             "NewChangeProposal",
             "NewChangeSubject",
             "ExportRequest",
@@ -187,7 +187,7 @@ fn a_proposal_reference_folds_holds_no_content_and_is_served_by_nothing() {
         "Leads with the point.".into(),
         vec![Attachment::Proposal {
             proposal_id: "p1".into(),
-            draft_id: "d1".into(),
+            task_id: "d1".into(),
             path: "ui/spec.md".into(),
             update: None,
         }],
@@ -202,9 +202,9 @@ fn a_proposal_reference_folds_holds_no_content_and_is_served_by_nothing() {
     let posted = folded.comments.last().expect("the agent's comment");
     assert_eq!(posted.id, "c-proposal", "the caller's id is what was written");
     match &posted.attachments[0] {
-        Attachment::Proposal { proposal_id, draft_id, path, .. } => {
+        Attachment::Proposal { proposal_id, task_id, path, .. } => {
             assert_eq!(proposal_id, "p1");
-            assert_eq!(draft_id, "d1");
+            assert_eq!(task_id, "d1");
             assert_eq!(path, "ui/spec.md");
         }
         other => panic!("expected a proposal reference, got {other:?}"),
@@ -344,28 +344,26 @@ fn input_variants(body: &str) -> Vec<&str> {
         .collect()
 }
 
-/// CMS-FR-37, CMS-FR-49, CMS-FR-55, CMS-FR-39: a draft's whole review lives in
-/// the repository machine store under the draft's stable id, so filing the
-/// draft and moving it between folders leave it exactly where it is — and
-/// deleting the draft takes it.
+/// CMS-FR-37, CMS-FR-49, CMS-FR-55, CMS-FR-39: a task's whole review lives in
+/// the repository machine store under the task's stable id, so filing the
+/// task and moving it between folders leave it exactly where it is — and
+/// deleting the task takes it.
 #[test]
-fn a_drafts_review_is_addressed_by_its_stable_id_and_a_move_leaves_it_there() {
+fn a_tasks_review_is_addressed_by_its_stable_id_and_a_move_leaves_it_there() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
-    crate::drafts::create_drafts_folder_impl(root, "", "UI").unwrap();
-    crate::drafts::create_drafts_folder_impl(root, "UI", "Components").unwrap();
-    crate::drafts::create_drafts_folder_impl(root, "", "backend").unwrap();
-    let draft = crate::drafts::create_draft_impl(root, Some("spec"), Some("UI/Components"))
-        .unwrap()
-        .draft
-        .id;
+    crate::tasks::create_tasks_folder_impl(root, "", "UI").unwrap();
+    crate::tasks::create_tasks_folder_impl(root, "UI", "Components").unwrap();
+    crate::tasks::create_tasks_folder_impl(root, "", "backend").unwrap();
+    let task =
+        crate::tasks::create_task_impl(root, Some("spec"), Some("UI/Components")).unwrap().task.id;
     let file_rel = "ui/spec.md";
 
-    // An anchored thread on one of the draft's files, and a discussion about
-    // the draft entire, each carrying an attachment.
+    // An anchored thread on one of the task's files, and a discussion about
+    // the task entire, each carrying an attachment.
     append_as_scoped(
         root,
-        LogScope::Draft { draft_id: &draft },
+        LogScope::Task { task_id: &task },
         file_rel,
         &human("raver119"),
         "2026-02-01T00:00:00Z",
@@ -385,7 +383,7 @@ fn a_drafts_review_is_addressed_by_its_stable_id_and_a_move_leaves_it_there() {
                     quotes: Vec::new(),
                     attachments: store_attachments(
                         root,
-                        LogScope::Draft { draft_id: &draft },
+                        LogScope::Task { task_id: &task },
                         vec![inline_png("anchored.png", b"anchored-bytes")],
                     )
                     .unwrap(),
@@ -402,7 +400,7 @@ fn a_drafts_review_is_addressed_by_its_stable_id_and_a_move_leaves_it_there() {
     let discussion = open_discussion_in(
         root,
         root,
-        &DiscussionTarget::Draft { draft_id: draft.clone() },
+        &DiscussionTarget::Task { task_id: task.clone() },
         None,
         "rework the graduation part".into(),
         vec![inline_png("shot.png", b"discussion-bytes")],
@@ -410,33 +408,33 @@ fn a_drafts_review_is_addressed_by_its_stable_id_and_a_move_leaves_it_there() {
     )
     .unwrap();
 
-    // CMS-FR-37 / CMS-FR-55: both logs are in the store, under the draft's
-    // stable id, and nothing was written inside the draft's own folder.
-    let filed = root.join(".synthesis/drafts/UI/Components").join(&draft);
-    let review = root.join("drafts").join(&draft).join("comments");
+    // CMS-FR-37 / CMS-FR-55: both logs are in the store, under the task's
+    // stable id, and nothing was written inside the task's own folder.
+    let filed = root.join(".synthesis/drafts/UI/Components").join(&task);
+    let review = root.join("drafts").join(&task).join("comments");
     assert!(review.join(DISCUSSION_LOG_NAME).is_file());
     assert!(review.join(format!("{}.jsonl", log_id(file_rel))).is_file());
-    assert!(!filed.join("comments").exists(), "nothing was written inside the draft's own folder",);
+    assert!(!filed.join("comments").exists(), "nothing was written inside the task's own folder",);
     assert!(
         !root.join(COMMENTS_REL).join("attachments").exists(),
         "and nothing in the artifact scope's own folder",
     );
 
-    let anchored_before = list_draft_fragment_discussions_in(root, &draft, file_rel);
-    let discussions_before = fold_discussion(root, &draft);
+    let anchored_before = list_task_fragment_discussions_in(root, &task, file_rel);
+    let discussions_before = fold_discussion(root, &task);
     assert_eq!(anchored_before.len(), 1);
     assert_eq!(discussions_before.len(), 1);
 
     // The move changes nothing about the review: the store is addressed by the
-    // draft's stable id, so the same threads and the same attachments are read
+    // task's stable id, so the same threads and the same attachments are read
     // back at the same path.
-    crate::drafts::move_draft_to_folder_impl(root, &draft, "backend").unwrap();
+    crate::tasks::move_task_to_folder_impl(root, &task, "backend").unwrap();
 
-    assert_eq!(list_draft_fragment_discussions_in(root, &draft, file_rel), anchored_before);
-    assert_eq!(fold_discussion(root, &draft), discussions_before);
-    assert!(!filed.exists(), "the draft's own folder moved");
+    assert_eq!(list_task_fragment_discussions_in(root, &task, file_rel), anchored_before);
+    assert_eq!(fold_discussion(root, &task), discussions_before);
+    assert!(!filed.exists(), "the task's own folder moved");
 
-    let moved_comments = draft_comments_dir(root, &draft).unwrap();
+    let moved_comments = task_comments_dir(root, &task).unwrap();
     assert_eq!(moved_comments, review, "the review did not move with it");
     for digest in [fsa::sha256_bytes(b"anchored-bytes"), fsa::sha256_bytes(b"discussion-bytes")] {
         assert!(
@@ -449,25 +447,25 @@ fn a_drafts_review_is_addressed_by_its_stable_id_and_a_move_leaves_it_there() {
     let served = read_attachment_in(
         root,
         attachment_scope(&discussion),
-        &fold_discussion(root, &draft)[0],
+        &fold_discussion(root, &task)[0],
         &fsa::sha256_bytes(b"discussion-bytes"),
     )
     .expect("the discussion's blob");
     assert_eq!(served.filename, "shot.png");
     let anchored = read_attachment_in(
         root,
-        LogScope::Draft { draft_id: &draft },
-        &list_draft_fragment_discussions_in(root, &draft, file_rel)[0],
+        LogScope::Task { task_id: &task },
+        &list_task_fragment_discussions_in(root, &task, file_rel)[0],
         &fsa::sha256_bytes(b"anchored-bytes"),
     )
     .expect("the anchored thread's blob");
     assert_eq!(anchored.filename, "anchored.png");
 
     // An attachment stored *after* the move lands in the same folder, the
-    // draft's id being what addresses it.
+    // task's id being what addresses it.
     store_attachments(
         root,
-        LogScope::Draft { draft_id: &draft },
+        LogScope::Task { task_id: &task },
         vec![inline_png("later.png", b"after-the-move")],
     )
     .unwrap();
@@ -476,17 +474,17 @@ fn a_drafts_review_is_addressed_by_its_stable_id_and_a_move_leaves_it_there() {
         .join(fsa::sha256_bytes(b"after-the-move"))
         .is_file());
     assert!(
-        !root.join(".synthesis/drafts/backend").join(&draft).join("comments").exists(),
-        "and still nothing inside the draft's own folder",
+        !root.join(".synthesis/drafts/backend").join(&task).join("comments").exists(),
+        "and still nothing inside the task's own folder",
     );
 
-    // CMS-FR-39: deleting the draft takes the whole review with it.
-    crate::drafts::delete_draft_impl(root, root, &draft).unwrap();
-    assert!(list_draft_fragment_discussions_in(root, &draft, file_rel).is_empty());
-    assert!(fold_discussion(root, &draft).is_empty());
+    // CMS-FR-39: deleting the task takes the whole review with it.
+    crate::tasks::delete_task_impl(root, root, &task).unwrap();
+    assert!(list_task_fragment_discussions_in(root, &task, file_rel).is_empty());
+    assert!(fold_discussion(root, &task).is_empty());
     assert!(
-        !root.join(".synthesis/drafts/backend").join(&draft).exists(),
-        "nothing anywhere under the drafts root names that draft",
+        !root.join(".synthesis/drafts/backend").join(&task).exists(),
+        "nothing anywhere under the tasks root names that task",
     );
     assert!(!review.exists(), "and the store holds nothing for it either (CMS-FR-39)",);
 }
@@ -512,31 +510,31 @@ fn a_thread_is_read_by_its_id_alone_in_either_scope() {
         "about the whole file",
         "2026-02-01T00:01:00Z",
     );
-    let draft = make_draft(root, "artifact-window");
-    let draft_discussion =
-        open_discussion(root, &draft, "about the whole draft", "2026-02-01T00:02:00Z");
+    let task = make_task(root, "artifact-window");
+    let task_discussion =
+        open_discussion(root, &task, "about the whole task", "2026-02-01T00:02:00Z");
 
-    // A draft-scoped **anchored** thread, which is the fourth combination and
+    // A task-scoped **anchored** thread, which is the fourth combination and
     // reaches `read_discussion_by_id` through its own branch.
     append_as_scoped(
         root,
-        LogScope::Draft { draft_id: &draft },
+        LogScope::Task { task_id: &task },
         "ui/spec.md",
         &human("raver119"),
         "2026-02-01T00:03:00Z",
         vec![
             (
-                "t-draft-anchored".to_string(),
+                "t-task-anchored".to_string(),
                 EventBody::ThreadOpened {
                     artifact_path: "ui/spec.md".into(),
                     anchor: legacy_anchor(0, 3, "abc"),
                 },
             ),
             (
-                "t-draft-anchored".to_string(),
+                "t-task-anchored".to_string(),
                 EventBody::CommentAdded {
-                    comment_id: "c-draft-anchored".into(),
-                    body: "about this passage of the draft".into(),
+                    comment_id: "c-task-anchored".into(),
+                    body: "about this passage of the task".into(),
                     quotes: Vec::new(),
                     attachments: Vec::new(),
                     option_descriptions: Vec::new(),
@@ -549,12 +547,12 @@ fn a_thread_is_read_by_its_id_alone_in_either_scope() {
         ],
     )
     .unwrap();
-    let draft_anchored = list_draft_fragment_discussions_in(root, &draft, "ui/spec.md")
+    let task_anchored = list_task_fragment_discussions_in(root, &task, "ui/spec.md")
         .into_iter()
         .next()
-        .expect("the draft's anchored thread");
+        .expect("the task's anchored thread");
 
-    for expected in [&anchored, &artifact_discussion, &draft_discussion, &draft_anchored] {
+    for expected in [&anchored, &artifact_discussion, &task_discussion, &task_anchored] {
         let found = read_discussion_by_id(root, root, &expected.id)
             .unwrap_or_else(|| panic!("thread {} is readable by id", expected.id));
         assert_eq!(found.id, expected.id);
@@ -565,10 +563,10 @@ fn a_thread_is_read_by_its_id_alone_in_either_scope() {
             expected.comments.iter().map(|c| c.body.clone()).collect::<Vec<_>>(),
         );
     }
-    // CMS-FR-40: the project-wide list carries both draft-owned discussions,
-    // each under its draft target.
+    // CMS-FR-40: the project-wide list carries both task-owned discussions,
+    // each under its task target.
     let all = list_all_discussions_in(root, root);
-    for expected in [&draft_discussion, &draft_anchored] {
+    for expected in [&task_discussion, &task_anchored] {
         let listed = all
             .iter()
             .find(|i| i.discussion.id == expected.id)
@@ -587,16 +585,16 @@ fn a_thread_is_read_by_its_id_alone_in_either_scope() {
         Some(anchored.id.clone()),
     );
 
-    // CMS-FR-52: reading appends nothing anywhere — the draft's own logs
+    // CMS-FR-52: reading appends nothing anywhere — the task's own logs
     // included, which one artifact log being byte-identical would not show.
     assert_eq!(std::fs::read_to_string(log_path(root, "onboarding.md").unwrap()).unwrap(), before,);
     assert_eq!(
-        discussion_log_lines(root, &draft).len(),
+        discussion_log_lines(root, &task).len(),
         2,
-        "the draft's discussion log is exactly the two lines that opened it",
+        "the task's discussion log is exactly the two lines that opened it",
     );
     assert_eq!(
-        list_draft_fragment_discussions_in(root, &draft, "ui/spec.md").len(),
+        list_task_fragment_discussions_in(root, &task, "ui/spec.md").len(),
         1,
         "and its per-file log still holds exactly the one thread",
     );
@@ -608,7 +606,7 @@ fn a_thread_is_read_by_its_id_alone_in_either_scope() {
 fn an_update_reference_round_trips_its_counts_and_a_recording_carries_none() {
     let recorded = Attachment::Proposal {
         proposal_id: "p1".into(),
-        draft_id: "d1".into(),
+        task_id: "d1".into(),
         path: "ui/spec.md".into(),
         update: None,
     };

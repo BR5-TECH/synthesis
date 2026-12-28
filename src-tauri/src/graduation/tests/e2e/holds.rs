@@ -136,7 +136,7 @@ fn continue_takes_no_new_claim_on_a_full_limit() {
 
 // GTE-FR-TKTJ, GTE-FR-YAEB / GRD-FR-EWTN, GRD-FR-QCZF, GRD-FR-EPWW, DRS-FR-CFJJ: the
 // discard of a run at rest removes every run queued behind it, auto-start off
-// included. The run ahead of it stays, and the removed runs' drafts are unlocked.
+// included. The run ahead of it stays, and the removed runs' tasks are unlocked.
 #[test]
 fn a_discard_removes_the_queued_runs_behind_it_and_keeps_the_run_ahead() {
     Scenario::named("cascade by discard")

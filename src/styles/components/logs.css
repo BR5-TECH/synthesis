@@ -490,27 +490,27 @@
 .graduation__restart-route:hover { color: var(--accent-hover); }
 
 /* ---------------------------------------------------------------------------
-   Draft information (`specifications/ui/DFI-draft-information.md`)
+   Task information (`specifications/ui/DFI-task-information.md`)
 
    One scrollable column of labelled rows in three groups, in a fixed order. A
    reading surface and nothing else: the only interactive element is the
    dismissing control in the head, so nothing here has a hover, a focus ring, or
    a pointer of its own.
    --------------------------------------------------------------------------- */
-.draft-info .modal__body {
+.task-info .modal__body {
   gap: 2px;
   max-height: min(70vh, 620px);
   overflow-y: auto;
 }
-.draft-info__row {
+.task-info__row {
   display: flex;
   align-items: baseline;
   gap: 12px;
   padding: 3px 0;
 }
-.draft-info__row--nested { padding-left: 14px; }
-.draft-info__label { color: var(--fg-2); flex: 1 1 auto; min-width: 0; }
-.draft-info__value {
+.task-info__row--nested { padding-left: 14px; }
+.task-info__label { color: var(--fg-2); flex: 1 1 auto; min-width: 0; }
+.task-info__value {
   color: var(--fg-1);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -520,17 +520,17 @@
 }
 /* DFI-FR-HSYB: a figure that was not captured is stated rather than shown as a
    number, so it is set apart from one that is a figure. */
-.draft-info__value--absent { color: var(--fg-3); font-style: italic; }
+.task-info__value--absent { color: var(--fg-3); font-style: italic; }
 /* The two directions of a reported token figure, aligned in their own columns
    so a bucket's input and output read down the modal rather than across it. */
-.draft-info__pair {
+.task-info__pair {
   display: inline-grid;
   grid-template-columns: minmax(84px, auto) minmax(84px, auto);
   gap: 12px;
   justify-items: end;
 }
-.draft-info__partial { color: var(--warn); display: inline-flex; }
-.draft-info__group {
+.task-info__partial { color: var(--warn); display: inline-flex; }
+.task-info__group {
   color: var(--fg-1);
   font-weight: 600;
   margin-top: 12px;
@@ -539,18 +539,18 @@
 }
 /* OCW-FR-ZZCS: a row that starts a group of its own has the divider of a
    group head, without the heading. */
-.draft-info__section {
+.task-info__section {
   margin-top: 12px;
   padding-top: 7px;
   border-top: 1px solid var(--border-1);
 }
-.draft-info__footer {
+.task-info__footer {
   color: var(--fg-3);
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid var(--border-1);
 }
-.draft-info__failure {
+.task-info__failure {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -560,8 +560,8 @@
 
 /* DFI-FR-BZQN: the publication group's own rows — one record per block, each
    naming the repository and issue, when it was published, and its marker. */
-.draft-info__subgroup { color: var(--fg-2); margin-top: 8px; }
-.draft-info__publication {
+.task-info__subgroup { color: var(--fg-2); margin-top: 8px; }
+.task-info__publication {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -570,7 +570,7 @@
 }
 /* DFI-FR-WQLE: the record's one control. It leaves the application, so it is
    marked as a link rather than as an action inside the modal. */
-.draft-info__publication-issue {
+.task-info__publication-issue {
   align-self: flex-start;
   padding: 0;
   color: var(--accent);

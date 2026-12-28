@@ -21,7 +21,7 @@ const EDITOR_AND_DOCUMENT_COMPONENTS = [
   "Flow",
   "Notes",
   "notes",
-  "DraftDiscussion",
+  "TaskDiscussion",
   "discussion",
   "DiscussionQuestions",
   "Comment",

@@ -19,7 +19,7 @@ fn open_on(root: &crate::fs::RootFs, t: &DiscussionTarget) -> (Discussion, bool)
 // and its subject, as the frontend sends it.
 #[test]
 fn factory_target_has_the_wire_shape_of_the_frontend() {
-    let t = target(FactorySurface::ChangeRequest, Some("t1"));
+    let t = target(FactorySurface::FeatureTasks, Some("t1"));
     let json = serde_json::to_value(&t).unwrap();
     assert_eq!(
         json,
@@ -50,7 +50,7 @@ fn subject_must_match_the_surface() {
     }
     for surface in [
         FactorySurface::Feature,
-        FactorySurface::ChangeRequest,
+        FactorySurface::FeatureTasks,
         FactorySurface::Run,
         FactorySurface::Failure,
         FactorySurface::Merge,
@@ -68,7 +68,7 @@ fn each_surface_has_its_slot() {
     for s in [S::Floor, S::Batch, S::Run, S::Failure, S::Merge] {
         assert_eq!(s.slot(), FactorySlot::Floor);
     }
-    for s in [S::Roadmap, S::Feature, S::ChangeRequest] {
+    for s in [S::Roadmap, S::Feature, S::FeatureTasks] {
         assert_eq!(s.slot(), FactorySlot::Planning);
     }
     assert_eq!(S::Reconcile.slot(), FactorySlot::Reconcile);

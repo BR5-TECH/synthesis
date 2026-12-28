@@ -6,7 +6,7 @@
 //! resume after an interruption: each step reads the repository to find out
 //! whether it is done, and a journal file names the step that ran last. Until
 //! the last step is done, the content root stays the storage root, so every
-//! draft stays readable.
+//! task stays readable.
 //!
 //! The journal records a step after the step completes. The next project open
 //! reads it, and resumes the migration, while the journal does not name `done`.
@@ -125,9 +125,9 @@ pub fn failed(detail: &str) -> MigrationBlocker {
     // The detail names a path or a Git error, so it stays out of the sentence.
     // A test build keeps it, to name the step that failed.
     let message = if cfg!(test) {
-        format!("The move of drafts to the synthesis branch stopped before it finished: {detail}")
+        format!("The move of tasks to the synthesis branch stopped before it finished: {detail}")
     } else {
-        "The move of drafts to the synthesis branch stopped before it finished.".to_string()
+        "The move of tasks to the synthesis branch stopped before it finished.".to_string()
     };
     blocker(
         FAILED,
@@ -193,7 +193,7 @@ pub fn preflight(input: &Input<'_>) -> Result<(), MigrationBlocker> {
     {
         return Err(blocker(
             UNCOMMITTED_CHANGES,
-            "Drafts, notes or settings under .synthesis have uncommitted changes.",
+            "Tasks, notes or settings under .synthesis have uncommitted changes.",
             "Commit or stash the changes under .synthesis, then try again.",
         ));
     }
@@ -257,15 +257,15 @@ pub fn migrate(input: &Input<'_>) -> Result<(), MigrationBlocker> {
     repo::ensure_dir(fs, store.path()).map_err(|e| failed(&e))?;
     complete(input, "add_worktree")?;
 
-    begin(input, "Copying drafts, notes and settings");
+    begin(input, "Copying tasks, notes and settings");
     let copied = copy_moved_set(access, &store).map_err(|e| failed(&e))?;
     complete(input, "copy")?;
 
     begin(input, "Saving the copy on the synthesis branch");
     let store_repo = repo::open_store(input.store_dir).map_err(|e| failed(&e))?;
-    crate::drafts::git_storage::ensure_git_files(&store).map_err(|e| failed(&e))?;
-    // Another project of this repository can have held drafts in the same
-    // worktree. The author did not share them, so this commit names the drafts of
+    crate::tasks::git_storage::ensure_git_files(&store).map_err(|e| failed(&e))?;
+    // Another project of this repository can have held tasks in the same
+    // worktree. The author did not share them, so this commit names the tasks of
     // this project alone.
     let shares = super::shares::Shares::of_project(input.offset);
     super::shares::commit_shared(&store_repo, &shares).map_err(|reason| {
@@ -556,7 +556,7 @@ fn copy_entry(
             copied.push(Copied { source: source.to_path_buf(), copy: dest.to_path_buf() });
             Ok(())
         }
-        // A link or a device holds no draft data the application wrote.
+        // A link or a device holds no task data the application wrote.
         EntryKind::Symlink | EntryKind::Other => Ok(()),
     }
 }
@@ -577,7 +577,7 @@ fn cleanup(input: &Input<'_>, store: &RootFs, copied: &[Copied]) -> Result<(), S
         if repo::index_holds(&index, &input.offset.join(relative)) {
             continue;
         }
-        // The two Git files of the drafts root are written again on the branch
+        // The two Git files of the tasks root are written again on the branch
         // by the application, so their bytes may differ from the source.
         let regenerated = entry
             .source

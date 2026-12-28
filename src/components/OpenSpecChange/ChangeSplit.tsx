@@ -21,7 +21,7 @@ import {
   useNewChangeProposals,
 } from "../../state/openspec/newChangeProposals";
 import type { NewChangeProposal } from "../../types";
-import { Modal } from "../DraftsPanelParts";
+import { Modal } from "../TasksPanelParts";
 import { refusalCode } from "./decisions";
 import { newChangeMessage } from "./newChangeDecisions";
 

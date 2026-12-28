@@ -11,7 +11,7 @@ The tools with which an agent uses the memory of `../core/MEM-agent-memory.md`. 
     - *Why:* a tool list that changes from turn to turn ends the provider cache of the whole request, so a write that a turn may not make is refused at the call.
 2. **MRT-FR-JHMV** `remember` takes `scope`, `kind`, `title`, `body`, and optionally `sources`, `expires_at`, `replaces`, and `keeps`, each of the last two a list of entry ids.
 3. **MRT-FR-FQJL** Where similar entries exist, `remember` answers with them and with this instruction: call it again with their ids in `replaces` where the new entry makes them untrue, or in `keeps` where both are true, or do nothing where they already say it.
-4. **MRT-FR-JVSF** The description of `remember` says when to use it: the author asks for it, states a preference, corrects the agent, or makes a decision that matters after this discussion. It says when not to: the specifications, the HLD, the plan, or a change already hold the text, or it matters in this discussion alone.
+4. **MRT-FR-JVSF** The description of `remember` says when to use it: the author asks for it, states a preference, corrects the agent, or makes a decision that matters after this discussion. It says when not to: the specifications, the HLD, the plan, or a task already hold the text, or it matters in this discussion alone.
 5. **MRT-FR-ZCXO** `recall` takes a `query` and an optional `scope`. It answers with entries and episodes, each with its id, its date, its discussion id, and its mark `needs_check` where it has one.
 6. **MRT-FR-OBAQ** `confirm_memory` takes an `id`. Its description says to read the source of a marked entry first.
 7. **MRT-FR-OVNP** `forget` takes an `id` and a `reason`: `outdated`, `wrong`, or `author_request`. The first two retire the entry. `author_request` erases it for good.
@@ -41,7 +41,7 @@ read_discussion  → { id, target, resolved, comments: Comment[] }
 Comment          { id, author, author_kind: "person" | "agent", created_at, text,
                    proposals: { kind, id, state }[], attachments: string[] }
 Target =
-    { kind: "change", change_id }
+    { kind: "task", task_id }
   | { kind: "artifact", path }
   | { kind: "openspec_change", stream_id, change }
   | { kind: "map" }

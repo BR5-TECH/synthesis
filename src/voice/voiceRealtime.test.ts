@@ -292,8 +292,8 @@ describe("the speech turn", () => {
   });
 
   it("VOM-FR-NERG: an opening composer records with no chunks", async () => {
-    enterVoiceMode("draft:x", null, { kind: "draft", draftId: "x" });
-    registerVoiceComposer("draft:x", speaker());
+    enterVoiceMode("task:x", null, { kind: "draft", draftId: "x" });
+    registerVoiceComposer("task:x", speaker());
     pressRecord();
     await settle();
     expect(api.startVoiceCapture).toHaveBeenCalledWith(48_000, ["arch"], false);
@@ -437,7 +437,7 @@ describe("the Stop control of the status bar", () => {
     expect(getVoiceState().activeKey).toBeNull();
   });
 
-  it("VOM-FR-LSBQ, CVP-FR-51: deleting the draft that owns the discussion ends voice mode and discards the session", async () => {
+  it("VOM-FR-LSBQ, CVP-FR-51: deleting the task that owns the discussion ends voice mode and discards the session", async () => {
     await openSession();
     leaveVoiceMode();
     await settle();

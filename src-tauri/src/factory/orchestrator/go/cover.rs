@@ -8,22 +8,20 @@ use std::collections::{HashMap, HashSet};
 
 use tauri::{AppHandle, Runtime};
 
-use crate::flow_delivery::{DraftRef, ItemDeliveryState, ItemState};
+use crate::flow_delivery::{ItemDeliveryState, ItemState, TaskRef};
 use crate::flow_overlap::Overlap;
 use crate::flow_validation::model::{Edge, EdgeType, Hierarchy, Item, Kind};
-use crate::map_plan::{
-    ModifyDraftFields, NewDraftFields, OrderRef, ParentRef, RowFields, RowState,
-};
+use crate::map_plan::{ModifyTaskFields, NewTaskFields, OrderRef, ParentRef, RowFields, RowState};
 
 use crate::factory::FactoryError;
 use crate::project_settings::factory_settings::{AutonomyLevel, ItemAutonomy};
 
-use super::super::fingerprint::{change_request_hash, sha_of_task};
-use super::super::model::{ApprovalState, ChangeRequestOrder, FactoryItem, ItemStatus};
+use super::super::fingerprint::{sha_of_task, task_text_hash};
+use super::super::model::{ApprovalState, FactoryItem, ItemStatus, TaskOrder};
 use super::super::ops_create_tasks::ordered;
 use super::super::plan::Plan;
 use super::super::snapshot::{view_of, Snapshot};
-use super::super::store::{Approval, UnpublishedChangeRequest};
+use super::super::store::{Approval, UnpublishedTask};
 use super::model::{
     Creates, GoScope, LeftOut, LeftOutReason, PackageKind, Seen, WaitKind, WaitOn, Waits,
 };
@@ -43,9 +41,9 @@ pub struct Cover {
     pub overlaps: Vec<Overlap>,
 }
 
-/// One feature, task, defect, or change request with no task, of the scope.
+/// One feature, task, defect, or task that is not in the plan, of the scope.
 struct Unit {
-    /// The id that the author's surface knows: an item id, a draft id, or a
+    /// The id that the author's surface knows: an item id, a task id, or a
     /// row key.
     id: String,
     /// The id in the copy of the plan.
@@ -53,7 +51,7 @@ struct Unit {
     fingerprint: String,
     /// The feature that holds it, as its id in the copy of the plan.
     feature: Option<String>,
-    /// Set for a change request with no task.
+    /// Set for a task that is not in the plan.
     creates: Option<Creates>,
 }
 
@@ -75,17 +73,17 @@ struct Work<'a> {
     units: Vec<Unit>,
     /// The items that take the level of the Go, in the copy of the plan.
     targets: Vec<String>,
-    /// The rows outside the scope that an order names and that have no draft
-    /// yet: the row key and the name, by the id in the copy of the plan.
+    /// The rows outside the scope that an order names and that are not in the
+    /// plan yet: the row key and the name, by the id in the copy of the plan.
     outside: HashMap<String, (String, String)>,
 }
 
-/// FOR-FR-LPUN: the fingerprint of a change request with no task. It is the one
-/// that its task gets (FOR-FR-PGML), from the name and the text of the draft.
-pub fn draft_fingerprint(snapshot: &Snapshot, draft_id: &str) -> Option<(String, String)> {
-    let name = crate::drafts::draft_record(&snapshot.root, draft_id).ok()?.name;
-    let cr = crate::factory::hld::ChangeRequestRef::Draft { draft_id: draft_id.to_string() };
-    let hash = change_request_hash(&snapshot.root, &cr);
+/// FOR-FR-LPUN: the fingerprint of a task that is not in the plan. It is the one
+/// that its task gets (FOR-FR-PGML), from the name and the text of the task.
+pub fn text_fingerprint(snapshot: &Snapshot, task_id: &str) -> Option<(String, String)> {
+    let name = crate::tasks::task_record(&snapshot.root, task_id).ok()?.name;
+    let task_text = crate::factory::hld::TaskText::Task { task_id: task_id.to_string() };
+    let hash = task_text_hash(&snapshot.root, &task_text);
     let fingerprint = sha_of_task(&name, &hash);
     Some((name, fingerprint))
 }
@@ -165,54 +163,50 @@ impl<'a> Work<'a> {
         }
     }
 
-    /// The change requests of `feature_id` with no task, in their order. A task
+    /// The tasks of `feature_id` with no task, in their order. A task
     /// that an unfinished creation made already stands in the plan.
     fn add_unpublished(
         &mut self,
         feature_id: &str,
-        order: &[ChangeRequestOrder],
+        order: &[TaskOrder],
     ) -> Result<(), FactoryError> {
-        let set: Vec<UnpublishedChangeRequest> = self
+        let set: Vec<UnpublishedTask> = self
             .snapshot
             .unpublished()
             .into_iter()
             .filter(|u| u.feature_id == feature_id)
             .collect();
-        let of_set: Vec<ChangeRequestOrder> = order
-            .iter()
-            .filter(|o| set.iter().any(|u| u.draft_id == o.draft_id))
-            .cloned()
-            .collect();
+        let of_set: Vec<TaskOrder> =
+            order.iter().filter(|o| set.iter().any(|u| u.task_id == o.task_id)).cloned().collect();
         let set = ordered(set, &of_set, self.snapshot)?;
         let at_of: HashMap<String, String> = set
             .iter()
             .map(|u| {
                 let made = u.item_id.clone().filter(|id| self.snapshot.plan.item(id).is_some());
-                (u.draft_id.clone(), made.unwrap_or_else(|| u.draft_id.clone()))
+                (u.task_id.clone(), made.unwrap_or_else(|| u.task_id.clone()))
             })
             .collect();
-        // The unfinished task is the change request, and not one more unit.
+        // The task whose addition did not end is this task, and not one more unit.
         self.units.retain(|u| !at_of.values().any(|at| *at == u.at));
         for change in &set {
-            let Some((name, fingerprint)) = draft_fingerprint(self.snapshot, &change.draft_id)
-            else {
+            let Some((name, fingerprint)) = text_fingerprint(self.snapshot, &change.task_id) else {
                 continue;
             };
-            let at = at_of[&change.draft_id].clone();
-            if at == change.draft_id {
+            let at = at_of[&change.task_id].clone();
+            if at == change.task_id {
                 self.put_task(&at, &name, feature_id);
             }
             let after: Vec<String> =
                 change.after.iter().map(|id| at_of.get(id).unwrap_or(id).clone()).collect();
             self.put_edges(&at, &after);
             self.units.push(Unit {
-                id: change.draft_id.clone(),
+                id: change.task_id.clone(),
                 at,
                 fingerprint,
                 feature: Some(feature_id.to_string()),
                 creates: Some(Creates {
-                    id: change.draft_id.clone(),
-                    draft_id: Some(change.draft_id.clone()),
+                    id: change.task_id.clone(),
+                    task_id: Some(change.task_id.clone()),
                     name,
                     feature_id: feature_id.to_string(),
                     after: change.after.clone(),
@@ -222,11 +216,7 @@ impl<'a> Work<'a> {
         Ok(())
     }
 
-    fn add_whole_feature(
-        &mut self,
-        id: &str,
-        order: &[ChangeRequestOrder],
-    ) -> Result<(), FactoryError> {
+    fn add_whole_feature(&mut self, id: &str, order: &[TaskOrder]) -> Result<(), FactoryError> {
         self.add_feature(id);
         for leaf in leaves_under(&self.snapshot.plan, id) {
             self.add_leaf(&leaf);
@@ -235,11 +225,7 @@ impl<'a> Work<'a> {
     }
 
     /// Each feature, task, and defect under a milestone.
-    fn add_milestone(
-        &mut self,
-        id: &str,
-        order: &[ChangeRequestOrder],
-    ) -> Result<(), FactoryError> {
+    fn add_milestone(&mut self, id: &str, order: &[TaskOrder]) -> Result<(), FactoryError> {
         let hierarchy = Hierarchy::new(&self.snapshot.plan.document.items);
         let under: Vec<(String, Kind)> = self
             .snapshot
@@ -261,8 +247,8 @@ impl<'a> Work<'a> {
     }
 
     /// MPR-FR-SDHR: the rows of a package. A row that is accepted already
-    /// stands for the item or the draft that it made.
-    fn add_package(&mut self, package: &Package, order: &[ChangeRequestOrder]) {
+    /// stands for the item or the task that it made.
+    fn add_package(&mut self, package: &Package, order: &[TaskOrder]) {
         let feature_row = package.head();
         let made = crate::map_plan::made_item(&package.proposal, &feature_row.key)
             .filter(|id| self.snapshot.plan.item(id).is_some());
@@ -303,22 +289,22 @@ impl<'a> Work<'a> {
             creates: None,
         });
         let unpublished = self.snapshot.unpublished();
-        // The place of each change row in the copy of the plan.
+        // The place of each task row in the copy of the plan.
         let mut at_of: HashMap<String, String> = HashMap::new();
         for row in package.changes() {
-            let draft = package::made_draft(row);
-            let task = draft.as_ref().and_then(|d| {
-                let waiting = unpublished.iter().find(|u| u.draft_id == *d);
-                waiting.and_then(|u| u.item_id.clone()).or_else(|| self.snapshot.task_of(d))
+            let task = package::made_task(row);
+            let plan_item = task.as_ref().and_then(|d| {
+                let waiting = unpublished.iter().find(|u| u.task_id == *d);
+                waiting.and_then(|u| u.item_id.clone()).or_else(|| self.snapshot.plan_item_of(d))
             });
-            let task = task.filter(|id| self.snapshot.plan.item(id).is_some());
-            at_of.insert(row.key.clone(), task.unwrap_or_else(|| at_row(&row.key)));
+            let plan_item = plan_item.filter(|id| self.snapshot.plan.item(id).is_some());
+            at_of.insert(row.key.clone(), plan_item.unwrap_or_else(|| at_row(&row.key)));
         }
         for row in package.changes() {
-            let RowFields::NewDraft(fields) = &row.fields else { continue };
+            let RowFields::NewTask(fields) = &row.fields else { continue };
             let at = at_of[&row.key].clone();
-            let draft = package::made_draft(row).filter(|_| row.state == RowState::Accepted);
-            let known = draft.as_ref().and_then(|d| draft_fingerprint(self.snapshot, d));
+            let task = package::made_task(row).filter(|_| row.state == RowState::Accepted);
+            let known = task.as_ref().and_then(|d| text_fingerprint(self.snapshot, d));
             let created = self.snapshot.plan.item(&at).is_some();
             let (name, fingerprint) =
                 known.unwrap_or_else(|| (fields.name.clone(), package::row_fingerprint(row)));
@@ -328,10 +314,10 @@ impl<'a> Work<'a> {
             }
             let own = fields.after.iter().map(|r| match r {
                 OrderRef::Row { row } => row.clone(),
-                OrderRef::Draft { draft, .. } => draft.clone(),
+                OrderRef::Task { task, .. } => task.clone(),
                 OrderRef::Item { item, .. } => item.clone(),
             });
-            let given = order.iter().find(|o| o.draft_id == row.key).map(|o| o.after.clone());
+            let given = order.iter().find(|o| o.task_id == row.key).map(|o| o.after.clone());
             let after = given.unwrap_or_else(|| own.collect());
             let after: Vec<String> = after
                 .iter()
@@ -356,7 +342,7 @@ impl<'a> Work<'a> {
                 feature: Some(feature_at.clone()),
                 creates: (!created).then(|| Creates {
                     id: row.key.clone(),
-                    draft_id: draft,
+                    task_id: task,
                     name,
                     feature_id: feature_row.key.clone(),
                     after,
@@ -366,7 +352,7 @@ impl<'a> Work<'a> {
     }
 
     /// FOR-FR-DITV: the one line of a package of a defect: the defect at `at` in
-    /// the copy of the plan, with its change request. `holder` is the item above
+    /// the copy of the plan, with its task. `holder` is the item above
     /// a defect that is not made yet.
     fn add_defect(
         &mut self,
@@ -380,7 +366,7 @@ impl<'a> Work<'a> {
             Some(id) if !waits => self.fingerprint(id),
             _ => package.head_fingerprint(),
         };
-        // The defect is there and its change request is not, so the copy of the
+        // The defect is there and its task is not, so the copy of the
         // plan gives it one.
         if waits && made.is_some() {
             self.plan.states.retain(|s| s.item_id != at);
@@ -408,18 +394,18 @@ impl<'a> Work<'a> {
     }
 
     /// FOR-FR-VGKX, FOR-FR-WKUE: what `id` of an order names outside the package:
-    /// a row of the same proposal, a draft, or a plan item. `None` where it
+    /// a row of the same proposal, a task, or a plan item. `None` where it
     /// gives no order.
     fn of_other_package(&mut self, package: &Package, id: &str) -> Option<String> {
-        let draft = match package.row(id) {
+        let task = match package.row(id) {
             None => id.to_string(),
             Some(row) => match (&row.state, &row.fields) {
                 (RowState::Rejected, _) => return None,
-                (RowState::Accepted, _) => package::made_draft(row)?,
+                (RowState::Accepted, _) => package::made_task(row)?,
                 (
                     _,
-                    RowFields::NewDraft(NewDraftFields { name, .. })
-                    | RowFields::ModifyDraft(ModifyDraftFields { name, .. }),
+                    RowFields::NewTask(NewTaskFields { name, .. })
+                    | RowFields::ModifyTask(ModifyTaskFields { name, .. }),
                 ) => {
                     self.outside.insert(at_row(id), (id.to_string(), name.clone()));
                     return Some(id.to_string());
@@ -427,10 +413,10 @@ impl<'a> Work<'a> {
                 _ => return None,
             },
         };
-        self.snapshot.resolved(&[draft], &HashSet::new()).pop()
+        self.snapshot.resolved(&[task], &HashSet::new()).pop()
     }
 
-    /// FOR-FR-URID: work outside the scope that has no task yet stands in the copy
+    /// FOR-FR-URID: work outside the scope that is not in the plan yet stands in the copy
     /// of the plan, so that what waits for it does not look ready. The answer
     /// names each unit that waits so.
     fn put_outside(&mut self) -> HashSet<String> {
@@ -444,7 +430,7 @@ impl<'a> Work<'a> {
             open.map(|e| (e.from.clone(), e.to.clone())).unzip();
         for at in froms {
             let name = self.outside.get(&at).map(|(_, name)| name.clone());
-            let name = name.or_else(|| Some(draft_fingerprint(self.snapshot, &at)?.0));
+            let name = name.or_else(|| Some(text_fingerprint(self.snapshot, &at)?.0));
             let name = name.unwrap_or_else(|| at.clone());
             self.plan.document.items.push(new_item(&at, Kind::Task, &name, None));
             self.plan.states.push(state_of(&at, &name));
@@ -503,7 +489,7 @@ impl<'a> Work<'a> {
             let has_work =
                 self.units.iter().any(|u| u.feature.as_deref() == Some(feature.at.as_str()));
             let reason =
-                left_out(item).or_else(|| (!has_work).then_some(LeftOutReason::NoChangeRequest));
+                left_out(item).or_else(|| (!has_work).then_some(LeftOutReason::NoTaskText));
             if let Some(reason) = reason {
                 closed.insert(feature.at.as_str());
                 out.left_out.push(LeftOut { id: feature.id.clone(), reason });
@@ -602,7 +588,7 @@ fn left_out(item: &FactoryItem) -> Option<LeftOutReason> {
         _ if item.delivered_outside => Some(LeftOutReason::DeliveredOutside),
         ItemStatus::Merged | ItemStatus::Dropped => Some(LeftOutReason::Finished),
         ItemStatus::Shelved => Some(LeftOutReason::Shelved),
-        ItemStatus::NoChangeRequest => Some(LeftOutReason::NoChangeRequest),
+        ItemStatus::NoTaskText => Some(LeftOutReason::NoTaskText),
         _ => None,
     }
 }
@@ -615,7 +601,7 @@ fn new_item(id: &str, kind: Kind, name: &str, parent: Option<&str>) -> Item {
         description: None,
         artifact_ids: None,
         parent_id: parent.map(str::to_string),
-        draft_id: None,
+        task_id: None,
         footprint: None,
         due: None,
         release: None,
@@ -624,18 +610,18 @@ fn new_item(id: &str, kind: Kind, name: &str, parent: Option<&str>) -> Item {
     }
 }
 
-/// The delivery state of an item that the Go makes: not started, with a change
-/// request.
+/// The delivery state of an item that the Go makes: not started, with a task
+/// text.
 fn state_of(id: &str, name: &str) -> ItemDeliveryState {
     ItemDeliveryState {
         item_id: id.to_string(),
         state: ItemState::NotStarted,
-        draft: Some(DraftRef {
+        task: Some(TaskRef {
             id: id.to_string(),
             name: name.to_string(),
-            status: crate::drafts::DraftStatus::Active,
+            status: crate::tasks::TaskStatus::Active,
         }),
-        draft_missing: false,
+        task_missing: false,
         run: None,
         blocked: false,
         blocked_by: Vec::new(),
@@ -676,12 +662,12 @@ fn require_kind(plan: &Plan, id: &str, wanted: &[Kind]) -> Result<(), FactoryErr
 }
 
 /// FOR-FR-UBZD: what a Go on `scope` covers now, with the order that the author
-/// set for the change requests with no task.
+/// set for the tasks that are not in the plan.
 pub fn cover<R: Runtime>(
     app: &AppHandle<R>,
     snapshot: &Snapshot,
     scope: &GoScope,
-    order: &[ChangeRequestOrder],
+    order: &[TaskOrder],
 ) -> Result<Cover, FactoryError> {
     let plan = &snapshot.plan;
     let mut work = Work::new(snapshot);

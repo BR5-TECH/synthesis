@@ -1,5 +1,5 @@
 /**
- * Find and Find & Replace over the draft's live prompt
+ * Find and Find & Replace over the task's live prompt
  * (`../../specifications/ui/NAW-new-artifact.md` NAW-FR-57 … NAW-FR-59).
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
@@ -39,7 +39,7 @@ import {
   versionRows,
 } from "../test/newArtifactFixtures";
 import { AUTOSAVE_DELAY_MS } from "./NewArtifactWorkspace";
-import { DraftSessionStore } from "../state/draftSessions";
+import { TaskSessionStore } from "../state/taskSessions";
 import { hunkCandidateBuffers } from "../state/candidateBuffers";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
@@ -48,7 +48,7 @@ const { stub } = makeStubs(invokeMock);
 
 const savedBodies = () =>
   invokeMock.mock.calls
-    .filter((c) => c[0] === "save_draft_file_contents")
+    .filter((c) => c[0] === "save_task_file_contents")
     .map((c) => {
       const { path, body } = c[1] as { path: string; body: string };
       return { path, body };
@@ -76,10 +76,10 @@ afterEach(cleanup);
 
 
 /**
- * NAW-FR-57 – NAW-FR-59: Find and Find & Replace over the draft's live prompt.
+ * NAW-FR-57 – NAW-FR-59: Find and Find & Replace over the task's live prompt.
  *
  * The accelerators and the two Edit-menu items are delivered by the native menu
- * and routed by the shell (SNV-FR-43), which toggles the form on the draft's own
+ * and routed by the shell (SNV-FR-43), which toggles the form on the task's own
  * edit session — the very store this tab hands the Editor (NAW-FR-12). These
  * tests perform that same mutation rather than synthesising a chord the webview
  * never receives while a native menu owns it; the menu wiring itself is covered
@@ -88,11 +88,11 @@ afterEach(cleanup);
 describe("find and replace over the live prompt (NAW-FR-57 … NAW-FR-59)", () => {
   /** What the shell does when ⌘F / ⌘R or an Edit-menu item fires. */
   function setFind(
-    drafts: DraftSessionStore,
-    patch: Parameters<DraftSessionStore["docs"]["setFind"]>[1],
+    tasks: TaskSessionStore,
+    patch: Parameters<TaskSessionStore["docs"]["setFind"]>[1],
   ) {
     act(() => {
-      drafts.docs.setFind(drafts.key("d1", PROMPT), patch);
+      tasks.docs.setFind(tasks.key("d1", PROMPT), patch);
     });
   }
 
@@ -107,7 +107,7 @@ describe("find and replace over the live prompt (NAW-FR-57 … NAW-FR-59)", () =
   it("NAW-FR-58, EFR-FR-ESDZ, EFR-FR-EXHA, EFR-FR-FYNZ: searches unsaved text, rewrites every occurrence in one write, and undoes in one step", async () => {
     vi.useFakeTimers();
     try {
-      const { drafts } = renderWorkspace();
+      const { tasks } = renderWorkspace();
       await vi.waitFor(() =>
         expect(
           screen.queryByRole("button", { name: "Edit as Markdown source" }),
@@ -125,7 +125,7 @@ describe("find and replace over the live prompt (NAW-FR-57 … NAW-FR-59)", () =
       const before = "one widget\ntwo widget\nthree widget\n";
       fireEvent.change(source, { target: { value: before } });
 
-      setFind(drafts, { form: "replace" });
+      setFind(tasks, { form: "replace" });
       fireEvent.change(findInput(), { target: { value: "widget" } });
       expect(screen.getByTestId("find-count").textContent).toBe("1/3");
       fireEvent.change(replaceInput(), { target: { value: "control" } });
@@ -133,11 +133,11 @@ describe("find and replace over the live prompt (NAW-FR-57 … NAW-FR-59)", () =
 
       const after = "one control\ntwo control\nthree control\n";
       expect(source.value).toBe(after);
-      // NAW-FR-58: the sweep marks the draft dirty and nothing is on disk yet.
+      // NAW-FR-58: the sweep marks the task dirty and nothing is on disk yet.
       expect(screen.getByText("Saving…")).toBeInTheDocument();
       expect(savedBodies()).toHaveLength(0);
 
-      // NAW-FR-58 / NAW-FR-13: it reaches disk through the draft's own rest
+      // NAW-FR-58 / NAW-FR-13: it reaches disk through the task's own rest
       // after the last edit — **one** write, not one per occurrence.
       await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS + 200);
       expect(savedBodies()).toEqual([{ path: PROMPT, body: after }]);
@@ -161,7 +161,7 @@ describe("find and replace over the live prompt (NAW-FR-57 … NAW-FR-59)", () =
   it("NAW-FR-58 / EFR-FR-EXHA: Replace rewrites the current occurrence alone and advances to the next", async () => {
     vi.useFakeTimers();
     try {
-      const { drafts } = renderWorkspace();
+      const { tasks } = renderWorkspace();
       await vi.waitFor(() =>
         expect(
           screen.queryByRole("button", { name: "Edit as Markdown source" }),
@@ -178,7 +178,7 @@ describe("find and replace over the live prompt (NAW-FR-57 … NAW-FR-59)", () =
       const before = "one widget\ntwo widget\nthree widget\n";
       fireEvent.change(source, { target: { value: before } });
 
-      setFind(drafts, { form: "replace" });
+      setFind(tasks, { form: "replace" });
       fireEvent.change(findInput(), { target: { value: "widget" } });
       fireEvent.change(replaceInput(), { target: { value: "control" } });
       expect(screen.getByTestId("find-count").textContent).toBe("1/3");
@@ -190,7 +190,7 @@ describe("find and replace over the live prompt (NAW-FR-57 … NAW-FR-59)", () =
       // EFR-FR-EXHA: the current match advanced past what was just written, so
       // the two occurrences below it are what remains to walk.
       expect(screen.getByTestId("find-count").textContent).toBe("1/2");
-      // NAW-FR-58: the draft is dirty and nothing has reached disk yet.
+      // NAW-FR-58: the task is dirty and nothing has reached disk yet.
       expect(screen.getByText("Saving…")).toBeInTheDocument();
       expect(savedBodies()).toHaveLength(0);
 
@@ -208,11 +208,11 @@ describe("find and replace over the live prompt (NAW-FR-57 … NAW-FR-59)", () =
     }
   });
 
-  it("NAW-FR-12, NAW-FR-57, EFR-FR-GIPZ: reopening the draft in the same session brings the panel back as it was", async () => {
-    const { drafts, view } = renderWorkspace();
+  it("NAW-FR-12, NAW-FR-57, EFR-FR-GIPZ: reopening the task in the same session brings the panel back as it was", async () => {
+    const { tasks, view } = renderWorkspace();
     await screen.findByRole("button", { name: "Edit as Markdown source" });
 
-    setFind(drafts, {
+    setFind(tasks, {
       form: "replace",
       query: "wid.et",
       replacement: "control",
@@ -220,59 +220,59 @@ describe("find and replace over the live prompt (NAW-FR-57 … NAW-FR-59)", () =
     });
     await screen.findByTestId("find-panel");
 
-    // NAW-FR-23: closing the tab ends the tab and not the draft.
+    // NAW-FR-23: closing the tab ends the tab and not the task.
     view.unmount();
 
-    // The same draft, opened again in the same session (NAW-FR-12).
-    renderWorkspace(drafts);
+    // The same task, opened again in the same session (NAW-FR-12).
+    renderWorkspace(tasks);
     const panel = await screen.findByTestId("find-panel");
     expect(panel).toHaveAttribute("data-form", "replace");
     expect(findInput().value).toBe("wid.et");
     expect(replaceInput().value).toBe("control");
-    // EFR-FR-CWUR: the mode is the draft's own value, restored with the rest.
+    // EFR-FR-CWUR: the mode is the task's own value, restored with the rest.
     expect(activeMode()).toHaveTextContent(/^\.\*/);
   });
 
   it("NAW-FR-59, NAW-FR-LUYC: a version being read offers the shell a view, not an editing search surface", async () => {
     stub({ history: threeVersions });
-    const { drafts } = renderWorkspace();
+    const { tasks } = renderWorkspace();
     await screen.findByRole("button", { name: "Edit as Markdown source" });
     await waitFor(() =>
-      expect(drafts.searchTarget("d1")).toBe(drafts.key("d1", PROMPT)),
+      expect(tasks.searchTarget("d1")).toBe(tasks.key("d1", PROMPT)),
     );
-    expect(drafts.findSurface("d1")).toBe("edit");
+    expect(tasks.findSurface("d1")).toBe("edit");
 
     await showRail();
     await userEvent.click(versionRows()[0]);
-    await screen.findByTestId("draft-version-reading");
+    await screen.findByTestId("task-version-reading");
 
     // NAW-FR-09 / NAW-FR-LUYC: the reading is read-only, so the shell routes
     // Find to its view Find panel and gets no editing search surface.
-    await waitFor(() => expect(drafts.findSurface("d1")).toBe("view"));
-    expect(drafts.searchTarget("d1")).toBeNull();
+    await waitFor(() => expect(tasks.findSurface("d1")).toBe("view"));
+    expect(tasks.searchTarget("d1")).toBeNull();
 
     // NAW-FR-10: the return puts the editing surface back within reach.
     await userEvent.click(
       screen.getByRole("button", { name: /Back to live prompt/ }),
     );
     await waitFor(() =>
-      expect(drafts.searchTarget("d1")).toBe(drafts.key("d1", PROMPT)),
+      expect(tasks.searchTarget("d1")).toBe(tasks.key("d1", PROMPT)),
     );
-    expect(drafts.findSurface("d1")).toBe("edit");
+    expect(tasks.findSurface("d1")).toBe("edit");
   });
 
-  it("NAW-FR-59: an archived draft searches exactly as an active one does", async () => {
-    // NAW-FR-16: archiving retires a draft from the panel's default view and
+  it("NAW-FR-59: an archived task searches exactly as an active one does", async () => {
+    // NAW-FR-16: archiving retires a task from the panel's default view and
     // takes nothing else away — it opens and edits as an active one does, so
     // its panels are live too.
     stub({ status: "archived" });
-    const { drafts } = renderWorkspace();
+    const { tasks } = renderWorkspace();
     await screen.findByText("Archived");
     await waitFor(() =>
-      expect(drafts.searchTarget("d1")).toBe(drafts.key("d1", PROMPT)),
+      expect(tasks.searchTarget("d1")).toBe(tasks.key("d1", PROMPT)),
     );
 
-    setFind(drafts, { form: "find", query: "body" });
+    setFind(tasks, { form: "find", query: "body" });
     expect(await screen.findByTestId("find-panel")).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByTestId("find-count").textContent).toBe("1/1"),
@@ -281,9 +281,9 @@ describe("find and replace over the live prompt (NAW-FR-57 … NAW-FR-59)", () =
 
 
 
-  it("NAW-FR-44: a graduated draft with no run in the queue reads its record", async () => {
-    // The fallback that keeps a genuinely graduated draft read-only through the
-    // window between the tab mounting and the queue answering. A draft whose
+  it("NAW-FR-44: a graduated task with no run in the queue reads its record", async () => {
+    // The fallback that keeps a genuinely graduated task read-only through the
+    // window between the tab mounting and the queue answering. A task whose
     // project holds no queue at all reads the same way.
     stub({ status: "graduated", graduation: null });
     renderWorkspace();

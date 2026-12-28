@@ -291,8 +291,8 @@ pub(super) fn save_plain_run(
         standing_work_message: None,
         standing_work_outcome: None,
         input: CapturedGraduationInput {
-            draft_id: "d1".into(),
-            draft_name: "a draft".into(),
+            task_id: "d1".into(),
+            task_name: "a task".into(),
             prompt: "do the work".into(),
             prompt_checksum: crate::fs::sha256_bytes(b"do the work"),
             captured_at: "t0".into(),

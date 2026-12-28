@@ -1,21 +1,21 @@
 /**
  * The changes one proposal holds, and where each lands in the prompt as it
- * stands (`DCR-draft-change-review.md` DCR-FR-05, DCR-FR-08).
+ * stands (`DCR-task-change-review.md` DCR-FR-05, DCR-FR-08).
  *
  * A module-level store rather than component state, for the reason DCR-FR-08
- * gives: the hunks are read when the tab opens on a draft that holds a proposal
+ * gives: the hunks are read when the tab opens on a task that holds a proposal
  * and re-read when the backend reports one changed — never on a render. A store
  * is what lets both of those be one read that every reader shares.
  *
  * What is held here is the proposal's *text*, which is why it is separate from
- * `draftProposals.ts`: that store lists records and never reads a document, so a
- * draft carrying a long history of proposals costs a tab nothing on open.
+ * `taskProposals.ts`: that store lists records and never reads a document, so a
+ * task carrying a long history of proposals costs a tab nothing on open.
  */
 import { useSyncExternalStore } from "react";
 
 import {
   loadChangeEditProposalHunks,
-  loadDraftChangeProposalHunks,
+  loadTaskChangeProposalHunks,
   loadPromptChangeProposalHunks,
 } from "../api";
 import { logDebug, logWarn } from "../logging";
@@ -29,13 +29,13 @@ export type HunkReading =
 
 /**
  * DCR-FR-GNRL / PCR-FR-QHZN: which kind of proposal an id names, and so which
- * command reads its changes. A draft proposal and a prompt or DOC proposal hold
+ * command reads its changes. A task proposal and a prompt or DOC proposal hold
  * their changes in one shape (PCP-FR-LDHK), so one store holds both.
  */
-export type HunkSource = "draft" | "prompt" | "change";
+export type HunkSource = "task" | "prompt" | "change";
 
 const LOADERS: Record<HunkSource, (proposalId: string) => Promise<ProposalHunks>> = {
-  draft: loadDraftChangeProposalHunks,
+  task: loadTaskChangeProposalHunks,
   prompt: loadPromptChangeProposalHunks,
   // OCW-FR-COLR / CEP-FR-HUFE: a change edit proposal holds its hunks in the
   // same shape, with a path on each hunk. No change proposal is legacy.
@@ -96,7 +96,7 @@ export function hunksOf(proposalId: string): HunkReading | undefined {
  * A reading already taken is not repeated — the way a proposal's changes move
  * on is the backend reporting it, which calls `rereadHunks`.
  */
-export function ensureHunks(proposalId: string, source: HunkSource = "draft"): void {
+export function ensureHunks(proposalId: string, source: HunkSource = "task"): void {
   if (readings.has(proposalId)) return;
   sources.set(proposalId, source);
   void read(proposalId);
@@ -132,7 +132,7 @@ async function read(proposalId: string): Promise<void> {
   const held = readings.get(proposalId);
   if (held === undefined) put(proposalId, { status: "reading" });
   try {
-    const source = sources.get(proposalId) ?? "draft";
+    const source = sources.get(proposalId) ?? "task";
     const hunks = await LOADERS[source](proposalId);
     if (issued !== generation) return;
     // The proposal was dropped while the read ran, so nobody wants the answer.
@@ -223,7 +223,7 @@ export function resetProposalHunks(): void {
  */
 export function useProposalHunks(
   proposalId: string | null,
-  source: HunkSource = "draft",
+  source: HunkSource = "task",
 ): HunkReading | undefined {
   return useSyncExternalStore(
     (listener) => {

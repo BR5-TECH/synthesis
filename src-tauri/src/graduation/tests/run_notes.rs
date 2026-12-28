@@ -41,8 +41,8 @@ fn acknowledge(fx: &Fixture, run_id: &str, note_id: &str) -> Result<GraduationRu
     )
 }
 
-fn create_note_draft(fx: &Fixture, run_id: &str, note_id: &str) -> Result<GraduationRun, String> {
-    crate::graduation::create_note_draft(
+fn create_note_task(fx: &Fixture, run_id: &str, note_id: &str) -> Result<GraduationRun, String> {
+    crate::graduation::create_note_task(
         fx.app.clone(),
         run_id.to_string(),
         note_id.to_string(),
@@ -50,15 +50,15 @@ fn create_note_draft(fx: &Fixture, run_id: &str, note_id: &str) -> Result<Gradua
     )
 }
 
-/// What the creation of a draft answers, where a test makes no real draft.
-fn made(draft_id: &str) -> crate::graduation::run_notes::Accepted {
+/// What the creation of a task answers, where a test makes no real task.
+fn made(task_id: &str) -> crate::graduation::run_notes::Accepted {
     crate::graduation::run_notes::Accepted {
-        draft_id: draft_id.into(),
-        change_request_feature_id: Some("PAY-3".into()),
+        task_id: task_id.into(),
+        task_feature_id: Some("PAY-3".into()),
     }
 }
 
-/// The project's files, as the draft storage reads them.
+/// The project's files, as the task storage reads them.
 fn project_root(fx: &Fixture) -> crate::fs::RootFs {
     let access = fx.app.state::<crate::fs::FsAccessState>().get().unwrap();
     crate::fs::RootFs::new(fx.root(), access)
@@ -161,11 +161,11 @@ fn a_note_is_acknowledged_once() {
 }
 
 // RNF-FR-DWOT, RNF-FR-WOXR, RNF-FR-OBWT, RNF-FR-GWOJ: a dismiss creates
-// nothing; an accept creates a draft named for the title with the description
+// nothing; an accept creates a task named for the title with the description
 // as its prompt; a decided follow-up is refused; a run of no Factory item
-// records no change request.
+// records no task.
 #[test]
-fn a_follow_up_is_dismissed_or_accepted_as_a_draft() {
+fn a_follow_up_is_dismissed_or_accepted_as_a_task() {
     let fx = Fixture::new();
     let run = working_run(&fx);
     let desk = desk(&fx, &run);
@@ -175,22 +175,22 @@ fn a_follow_up_is_dismissed_or_accepted_as_a_draft() {
     let dismissed = decide(&fx, &run.id, "f1", FollowUpDecision::Dismiss).expect("dismissed");
     assert!(shares.take().is_empty());
     assert_eq!(dismissed.follow_ups[0].state, FollowUpState::Dismissed);
-    assert!(dismissed.follow_ups[0].draft_id.is_none());
+    assert!(dismissed.follow_ups[0].task_id.is_none());
     assert!(dismissed.follow_ups[0].decided_at.is_some());
 
     let accepted = decide(&fx, &run.id, "f2", FollowUpDecision::Accept).expect("accepted");
     let entry = &accepted.follow_ups[1];
     assert_eq!(entry.state, FollowUpState::Accepted);
-    assert!(entry.change_request_feature_id.is_none(), "no Factory item");
-    let draft_id = entry.draft_id.clone().expect("a draft");
-    // SBY-FR-XOMT: the accepted draft is shared.
-    assert_eq!(shares.take(), [draft_id.as_str()]);
+    assert!(entry.task_feature_id.is_none(), "no Factory item");
+    let task_id = entry.task_id.clone().expect("a task");
+    // SBY-FR-XOMT: the accepted task is shared.
+    assert_eq!(shares.take(), [task_id.as_str()]);
     let root = project_root(&fx);
-    let record = crate::drafts::draft_record(&root, &draft_id).expect("the draft");
+    let record = crate::tasks::task_record(&root, &task_id).expect("the task");
     assert_eq!(record.name, "index");
     assert!(record.follows_run_id.is_none(), "DRS-FR-MUWV");
     let prompt = record.prompt_path.clone().expect("a prompt");
-    let contents = crate::drafts::load_draft_file_impl(&root, &draft_id, &prompt).expect("read");
+    let contents = crate::tasks::load_task_file_impl(&root, &task_id, &prompt).expect("read");
     assert_eq!(contents.body.trim(), "Do index.");
 
     for id in ["f1", "f2"] {
@@ -213,10 +213,10 @@ fn a_follow_up_is_dismissed_or_accepted_as_a_draft() {
 }
 
 // RNF-FR-QDWK, RNF-FR-YTJE, RNF-FR-VCXB, DRS-FR-MUWV: a note in either state
-// gives one draft with the text of the note as its prompt, which follows the
-// run; the note is acknowledged; each refusal makes no draft.
+// gives one task with the text of the note as its prompt, which follows the
+// run; the note is acknowledged; each refusal makes no task.
 #[test]
-fn a_note_gives_one_draft_that_follows_its_run() {
+fn a_note_gives_one_task_that_follows_its_run() {
     let fx = Fixture::new();
     let mut run = working_run(&fx);
     let text = "\n  The cache has no limit.  \n\n- It grows with each run.";
@@ -231,80 +231,80 @@ fn a_note_gives_one_draft_that_follows_its_run() {
         at: earlier.into(),
         state: AgentNoteState::Acknowledged,
         acknowledged_at: Some(earlier.into()),
-        draft_id: None,
-        change_request_feature_id: None,
+        task_id: None,
+        task_feature_id: None,
     }];
     crate::graduation::save_run(&fx.app, &mut run).expect("saved");
     assert_eq!(desk(&fx, &run).notify(NoteLevel::Warning, text.into()).unwrap(), "n2");
     let shares = crate::synthesis_store::tests::ShareLog::install(&fx.app);
     let root = project_root(&fx);
-    let before = crate::drafts::list_drafts_impl(&root).drafts.len();
+    let before = crate::tasks::list_tasks_impl(&root).tasks.len();
     for (index, id) in ["n1", "n2"].into_iter().enumerate() {
-        let note = create_note_draft(&fx, &run.id, id).expect(id).agent_notes[index].clone();
+        let note = create_note_task(&fx, &run.id, id).expect(id).agent_notes[index].clone();
         assert_eq!(note.state, AgentNoteState::Acknowledged, "{id}");
         assert!(note.acknowledged_at.is_some(), "{id}");
-        assert!(note.change_request_feature_id.is_none(), "{id}: no Factory item");
-        let draft_id = note.draft_id.clone().expect(id);
-        assert_eq!(shares.take(), [draft_id.as_str()], "{id}");
-        let record = crate::drafts::draft_record(&root, &draft_id).expect(id);
+        assert!(note.task_feature_id.is_none(), "{id}: no Factory item");
+        let task_id = note.task_id.clone().expect(id);
+        assert_eq!(shares.take(), [task_id.as_str()], "{id}");
+        let record = crate::tasks::task_record(&root, &task_id).expect(id);
         assert_eq!(record.name, "The cache has no limit.", "{id}");
         assert_eq!(record.follows_run_id.as_deref(), Some(run.id.as_str()), "{id}");
         let prompt = record.prompt_path.clone().expect("a prompt");
-        let contents = crate::drafts::load_draft_file_impl(&root, &draft_id, &prompt).expect(id);
+        let contents = crate::tasks::load_task_file_impl(&root, &task_id, &prompt).expect(id);
         assert_eq!(contents.body, text, "{id}");
         assert_eq!(fx.reload(&run.id).agent_notes[index], note, "{id}");
     }
     let stored = fx.reload(&run.id).agent_notes[0].clone();
     assert_eq!(stored.acknowledged_at.as_deref(), Some(earlier), "the instant is kept");
     let wire = serde_json::to_value(&stored).unwrap();
-    assert_eq!(wire["draftId"].as_str(), stored.draft_id.as_deref());
+    assert_eq!(wire["draftId"].as_str(), stored.task_id.as_deref());
     for (run_id, id, refusal) in [
-        (run.id.as_str(), "n1", "note_has_draft"),
+        (run.id.as_str(), "n1", "note_has_task"),
         (run.id.as_str(), "n9", "unknown_note"),
         ("no-run", "n1", "run_not_found"),
     ] {
-        assert_eq!(create_note_draft(&fx, run_id, id).unwrap_err(), refusal);
+        assert_eq!(create_note_task(&fx, run_id, id).unwrap_err(), refusal);
     }
-    assert_eq!(crate::drafts::list_drafts_impl(&root).drafts.len(), before + 2);
+    assert_eq!(crate::tasks::list_tasks_impl(&root).tasks.len(), before + 2);
 }
 
 // RNF-FR-QDWK, RNF-FR-VCXB: each request for a note while the first one makes
-// its draft is refused, and makes nothing; the note records the feature.
+// its task is refused, and makes nothing; the note records the feature.
 #[test]
-fn a_request_during_the_creation_makes_no_draft() {
+fn a_request_during_the_creation_makes_no_task() {
     let fx = Fixture::new();
     let run = working_run(&fx);
     desk(&fx, &run).notify(NoteLevel::Info, "A risk.".into()).unwrap();
-    let done = crate::graduation::run_notes::create_note_draft_impl(
+    let done = crate::graduation::run_notes::create_note_task_impl(
         &fx.app,
         &run.id,
         "n1",
         |_| {
             // Two, because a refusal must not let go of the claim of the first.
             for attempt in ["second", "third"] {
-                let refused = create_note_draft(&fx, &run.id, "n1").unwrap_err();
-                assert_eq!(refused, "note_has_draft", "{attempt}");
+                let refused = create_note_task(&fx, &run.id, "n1").unwrap_err();
+                assert_eq!(refused, "note_has_task", "{attempt}");
             }
             Ok(made("d1"))
         },
-        |_| panic!("the note records its draft"),
+        |_| panic!("the note records its task"),
     )
     .expect("made");
     let note = &done.agent_notes[0];
-    assert_eq!(note.draft_id.as_deref(), Some("d1"));
-    assert_eq!(note.change_request_feature_id.as_deref(), Some("PAY-3"));
-    assert!(crate::drafts::list_drafts_impl(&project_root(&fx)).drafts.is_empty());
+    assert_eq!(note.task_id.as_deref(), Some("d1"));
+    assert_eq!(note.task_feature_id.as_deref(), Some("PAY-3"));
+    assert!(crate::tasks::list_tasks_impl(&project_root(&fx)).tasks.is_empty());
 }
 
-// RNF-FR-QDWK, RNF-FR-VCXB: a draft that the note cannot record is taken back,
+// RNF-FR-QDWK, RNF-FR-VCXB: a task that the note cannot record is taken back,
 // once, and the request is refused.
 #[test]
-fn a_draft_that_the_note_cannot_record_is_taken_back() {
+fn a_task_that_the_note_cannot_record_is_taken_back() {
     let fx = Fixture::new();
     let run = working_run(&fx);
     desk(&fx, &run).notify(NoteLevel::Info, "A risk.".into()).unwrap();
     let taken_back = std::cell::RefCell::new(Vec::new());
-    let refused = crate::graduation::run_notes::create_note_draft_impl(
+    let refused = crate::graduation::run_notes::create_note_task_impl(
         &fx.app,
         &run.id,
         "n1",
@@ -313,15 +313,15 @@ fn a_draft_that_the_note_cannot_record_is_taken_back() {
             std::fs::remove_dir_all(fx.store.path().join("g")).expect("removed");
             Ok(made("d1"))
         },
-        |made| taken_back.borrow_mut().push(made.draft_id.clone()),
+        |made| taken_back.borrow_mut().push(made.task_id.clone()),
     );
     assert!(refused.is_err());
     assert_eq!(*taken_back.borrow(), ["d1"]);
 }
 
-// RNF-FR-LKPZ: the name of the draft of a note.
+// RNF-FR-LKPZ: the name of the task of a note.
 #[test]
-fn the_draft_of_a_note_is_named_from_its_first_line_with_text() {
+fn the_task_of_a_note_is_named_from_its_first_line_with_text() {
     let limit = "a".repeat(80);
     let words = format!("{} tail", "b".repeat(76));
     let wide = "\u{6f22}".repeat(80);
@@ -334,7 +334,7 @@ fn the_draft_of_a_note_is_named_from_its_first_line_with_text() {
         ("over 200 bytes, cut at a character", wide.as_str(), &"\u{6f22}".repeat(66)),
         ("no text", " \n ", ""),
     ] {
-        assert_eq!(crate::graduation::run_notes::note_draft_name(text), expected, "{name}");
+        assert_eq!(crate::graduation::run_notes::note_task_name(text), expected, "{name}");
     }
 }
 
@@ -352,8 +352,8 @@ fn the_commands_are_accepted_on_a_run_that_ended() {
     crate::graduation::save_run(&fx.app, &mut ended).expect("saved");
     let done = acknowledge(&fx, &run.id, "n1").expect("acknowledged");
     assert_eq!(done.agent_notes[0].state, AgentNoteState::Acknowledged);
-    let done = create_note_draft(&fx, &run.id, "n2").expect("a draft");
-    assert!(done.agent_notes[1].draft_id.is_some());
+    let done = create_note_task(&fx, &run.id, "n2").expect("a task");
+    assert!(done.agent_notes[1].task_id.is_some());
     let done = decide(&fx, &run.id, "f1", FollowUpDecision::Dismiss).expect("dismissed");
     assert_eq!(done.follow_ups[0].state, FollowUpState::Dismissed);
     assert_eq!(fx.reload(&run.id).agent_notes[0].state, AgentNoteState::Acknowledged);
@@ -388,34 +388,34 @@ fn an_acknowledge_outlives_an_older_copy() {
     assert_eq!(fx.reload(&run.id).agent_notes[0].state, AgentNoteState::Acknowledged);
 }
 
-// RNF-FR-ALUP, RNF-FR-DWOT, RNF-FR-VCXB: a command whose draft cannot be
-// created is refused with the error of the draft storage; the follow-up stays
+// RNF-FR-ALUP, RNF-FR-DWOT, RNF-FR-VCXB: a command whose task cannot be
+// created is refused with the error of the task storage; the follow-up stays
 // `proposed`, the note stays `new`, and a retry gives the same error.
 #[test]
-fn a_draft_that_cannot_be_created_changes_nothing() {
+fn a_task_that_cannot_be_created_changes_nothing() {
     let fx = Fixture::new();
     let run = working_run(&fx);
     let desk = desk(&fx, &run);
     desk.propose_follow_up(follow_up("cache")).unwrap();
     desk.notify(NoteLevel::Warning, "A risk.".into()).unwrap();
-    // A file where the drafts folder must be makes every draft creation fail.
-    let drafts = fx.root().join(".synthesis/drafts");
-    let _ = std::fs::remove_dir_all(&drafts);
-    std::fs::create_dir_all(drafts.parent().unwrap()).unwrap();
-    std::fs::write(&drafts, "not a folder").unwrap();
+    // A file where the tasks folder must be makes every task creation fail.
+    let tasks = fx.root().join(".synthesis/drafts");
+    let _ = std::fs::remove_dir_all(&tasks);
+    std::fs::create_dir_all(tasks.parent().unwrap()).unwrap();
+    std::fs::write(&tasks, "not a folder").unwrap();
     let first = decide(&fx, &run.id, "f1", FollowUpDecision::Accept).unwrap_err();
     assert_ne!(first, "follow_up_decided");
     let stored = fx.reload(&run.id);
     let entry = &stored.follow_ups[0];
     assert_eq!(entry.state, FollowUpState::Proposed);
-    assert!(entry.decided_at.is_none() && entry.draft_id.is_none());
+    assert!(entry.decided_at.is_none() && entry.task_id.is_none());
     let again = decide(&fx, &run.id, "f1", FollowUpDecision::Accept).unwrap_err();
     assert_eq!(again, first, "the claim of the first decision was let go");
     for attempt in ["first", "again"] {
-        assert_eq!(create_note_draft(&fx, &run.id, "n1").unwrap_err(), first, "{attempt}");
+        assert_eq!(create_note_task(&fx, &run.id, "n1").unwrap_err(), first, "{attempt}");
     }
     let note = fx.reload(&run.id).agent_notes[0].clone();
-    assert_eq!((note.state, note.draft_id), (AgentNoteState::New, None));
+    assert_eq!((note.state, note.task_id), (AgentNoteState::New, None));
 }
 
 // RNF-FR-MJFJ: a review desk records the turn kind `review` and the pass of

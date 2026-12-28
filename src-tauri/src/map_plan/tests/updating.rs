@@ -26,7 +26,7 @@ fn an_update_changes_adds_and_withdraws_rows() {
         vec![
             create_row("a", new_issue("First")),
             create_row("b", new_issue("Second")),
-            draft_row("c", "Draft", "Body"),
+            task_row("c", "Task", "Body"),
         ],
     );
     let updated = update(
@@ -34,7 +34,7 @@ fn an_update_changes_adds_and_withdraws_rows() {
         vec![
             MapPlanUpdate::Change(create_row("a", new_issue("First, shorter"))),
             MapPlanUpdate::Withdraw("b".into()),
-            MapPlanUpdate::Add(draft_row("d", "Other", "Prompt")),
+            MapPlanUpdate::Add(task_row("d", "Other", "Prompt")),
         ],
     )
     .unwrap();
@@ -58,7 +58,7 @@ fn an_update_appends_one_comment_with_its_counts() {
     let before = comments_count(&plan);
     update(
         &plan,
-        vec![MapPlanUpdate::Withdraw("b".into()), MapPlanUpdate::Add(draft_row("c", "C", "x"))],
+        vec![MapPlanUpdate::Withdraw("b".into()), MapPlanUpdate::Add(task_row("c", "C", "x"))],
     )
     .unwrap();
     let thread = crate::comments::find_map_discussion_in(&plan.store(), None).unwrap();
@@ -109,7 +109,7 @@ fn a_decided_row_is_refused() {
     let plan = setup();
     let mut stored = record(
         &plan,
-        vec![draft_row("a", "A", "x"), draft_row("b", "B", "y"), draft_row("c", "C", "z")],
+        vec![task_row("a", "A", "x"), task_row("b", "B", "y"), task_row("c", "C", "z")],
     );
     accept(&plan, &stored, "a").unwrap();
     stored = listed(&plan).remove(0);
@@ -118,9 +118,9 @@ fn a_decided_row_is_refused() {
     let before = listed(&plan);
     let count = comments_count(&plan);
     for refused in [
-        MapPlanUpdate::Change(draft_row("a", "A2", "x")),
+        MapPlanUpdate::Change(task_row("a", "A2", "x")),
         MapPlanUpdate::Withdraw("a".into()),
-        MapPlanUpdate::Change(draft_row("b", "B2", "y")),
+        MapPlanUpdate::Change(task_row("b", "B2", "y")),
         MapPlanUpdate::Withdraw("b".into()),
     ] {
         assert_eq!(update(&plan, vec![refused]).unwrap_err().code, "row_decided");
@@ -139,7 +139,7 @@ fn an_unknown_key_and_a_new_kind_are_refused() {
     assert_eq!(missing.unwrap_err().code, "row_not_found");
     let missing = update(&plan, vec![MapPlanUpdate::Withdraw("z".into())]);
     assert_eq!(missing.unwrap_err().code, "row_not_found");
-    let kind = update(&plan, vec![MapPlanUpdate::Change(draft_row("a", "A", "x"))]);
+    let kind = update(&plan, vec![MapPlanUpdate::Change(task_row("a", "A", "x"))]);
     assert_eq!(kind.unwrap_err().code, "kind_changed");
 }
 
@@ -147,11 +147,11 @@ fn an_unknown_key_and_a_new_kind_are_refused() {
 #[test]
 fn no_open_proposal_is_refused() {
     let plan = setup();
-    let none = update(&plan, vec![MapPlanUpdate::Add(draft_row("a", "A", "x"))]);
+    let none = update(&plan, vec![MapPlanUpdate::Add(task_row("a", "A", "x"))]);
     assert_eq!(none.unwrap_err().code, "no_open_proposal");
-    let proposal = record(&plan, vec![draft_row("a", "A", "x")]);
+    let proposal = record(&plan, vec![task_row("a", "A", "x")]);
     reject(&plan, &proposal, "a").unwrap();
-    let decided = update(&plan, vec![MapPlanUpdate::Change(draft_row("a", "A2", "x"))]);
+    let decided = update(&plan, vec![MapPlanUpdate::Change(task_row("a", "A2", "x"))]);
     assert_eq!(decided.unwrap_err().code, "no_open_proposal");
     assert_eq!(state_of(&listed(&plan)[0], "a"), RowState::Rejected);
 }
@@ -161,10 +161,10 @@ fn no_open_proposal_is_refused() {
 #[test]
 fn the_update_reaches_the_open_proposal_only() {
     let plan = setup();
-    let first = record(&plan, vec![draft_row("a", "A", "x")]);
+    let first = record(&plan, vec![task_row("a", "A", "x")]);
     reject(&plan, &first, "a").unwrap();
-    let second = record(&plan, vec![draft_row("b", "B", "y")]);
-    let updated = update(&plan, vec![MapPlanUpdate::Add(draft_row("a", "Again", "z"))]).unwrap();
+    let second = record(&plan, vec![task_row("b", "B", "y")]);
+    let updated = update(&plan, vec![MapPlanUpdate::Add(task_row("a", "Again", "z"))]).unwrap();
     assert_eq!(updated.id, second.id);
     let all = listed(&plan);
     assert_eq!(keys(&all[0]), ["a"]);
@@ -179,7 +179,7 @@ fn the_rules_of_the_rows_left_hold() {
     let mut child = new_issue("Child");
     child.parent = Some(ParentRef::Row("p".into()));
     record(&plan, vec![create_row("p", new_issue("Parent")), create_row("c", child)]);
-    let taken = update(&plan, vec![MapPlanUpdate::Add(draft_row("p", "P", "x"))]);
+    let taken = update(&plan, vec![MapPlanUpdate::Add(task_row("p", "P", "x"))]);
     assert_eq!(taken.unwrap_err().code, "key_taken");
     let readd = update(
         &plan,
@@ -200,7 +200,7 @@ fn the_rules_of_the_rows_left_hold() {
         &plan,
         vec![
             MapPlanUpdate::Withdraw("c".into()),
-            MapPlanUpdate::Add(draft_row("d", "D", "x")),
+            MapPlanUpdate::Add(task_row("d", "D", "x")),
             MapPlanUpdate::Withdraw("p".into()),
         ],
     )
@@ -213,7 +213,7 @@ fn the_rules_of_the_rows_left_hold() {
 #[test]
 fn an_update_is_all_or_nothing() {
     let plan = setup();
-    record(&plan, vec![draft_row("a", "A", "x"), draft_row("b", "B", "y")]);
+    record(&plan, vec![task_row("a", "A", "x"), task_row("b", "B", "y")]);
     let before = listed(&plan);
     let count = comments_count(&plan);
     let refused = update(
@@ -230,7 +230,7 @@ fn an_update_is_all_or_nothing() {
 #[test]
 fn a_comment_that_fails_takes_the_update_back() {
     let plan = setup();
-    record(&plan, vec![draft_row("a", "A", "x"), draft_row("b", "B", "y")]);
+    record(&plan, vec![task_row("a", "A", "x"), task_row("b", "B", "y")]);
     let before = listed(&plan);
     crate::comments::set_resolution_to(
         &plan.store(),
@@ -274,13 +274,13 @@ fn a_decision_after_an_update_sees_the_new_rows() {
 #[test]
 fn changed_and_added_rows_come_in_waiting() {
     let stale = |key: &str| {
-        let mut row = draft_row(key, "R", "x");
+        let mut row = task_row(key, "R", "x");
         row.state = RowState::Accepted;
         row.error = Some(RowError { code: "x".into(), message: "y".into(), ..Default::default() });
-        row.result = Some(RowResult { draft_id: Some("d".into()), ..RowResult::default() });
+        row.result = Some(RowResult { task_id: Some("d".into()), ..RowResult::default() });
         row
     };
-    let mut rejected = draft_row("a", "A", "x");
+    let mut rejected = task_row("a", "A", "x");
     rejected.state = RowState::Rejected;
     rejected.error = Some(RowError { code: "x".into(), message: "y".into(), ..Default::default() });
     let proposal = MapPlanProposal {
@@ -292,7 +292,7 @@ fn changed_and_added_rows_come_in_waiting() {
         created_at: AT.into(),
         reprepare_requested_at: None,
         follow_up_requested_at: None,
-        rows: vec![rejected, draft_row("b", "B", "y")],
+        rows: vec![rejected, task_row("b", "B", "y")],
     };
     let (after, counts) = apply_updates(
         &proposal,
@@ -325,7 +325,7 @@ fn fenced(plan: &Plan) {
 fn an_update_emits_its_events_and_a_refusal_none() {
     use crate::delivery::github::tests::fake::listen;
     let plan = setup();
-    record(&plan, vec![draft_row("a", "A", "x"), draft_row("b", "B", "y")]);
+    record(&plan, vec![task_row("a", "A", "x"), task_row("b", "B", "y")]);
     fenced(&plan);
     let proposals = listen(&plan.app(), MAP_PLAN_PROPOSALS_CHANGED);
     let discussions = listen(&plan.app(), crate::comments::DISCUSSION_CHANGED);

@@ -21,7 +21,7 @@ describe("the layout of the Dashboard", () => {
   });
 
   it("DSD-FR-YRMU: the side shows one thing, with no list of the others", () => {
-    for (const part of [".fac-cr__list", ".fac-run__rail", ".page-ruler"]) expect(value(`.dash-side ${part}`, "display"), part).toBe("none");
+    for (const part of [".fac-tasks__list", ".fac-run__rail", ".page-ruler"]) expect(value(`.dash-side ${part}`, "display"), part).toBe("none");
   });
 
   it("DSH-FR-HRTU: nothing in the page makes the tab around it scroll", () => {

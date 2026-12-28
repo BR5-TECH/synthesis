@@ -71,25 +71,25 @@ fn find_file(dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
 struct Fixture {
     _dir: TempDir,
     root: crate::fs::RootFs,
-    draft_id: String,
+    task_id: String,
     thread_id: String,
 }
 
 fn fixture() -> Fixture {
     let dir = TempDir::new().expect("tempdir");
     let root = crate::fs::RootFs::for_root(crate::changes::canonicalize_lenient(dir.path()));
-    let created = crate::drafts::create_draft_at_root(&root, Some("spec")).expect("draft");
+    let created = crate::tasks::create_task_at_root(&root, Some("spec")).expect("draft");
     let thread = crate::comments::open_discussion_in(
         &root,
         &root,
-        &DiscussionTarget::Draft { draft_id: created.draft.id.clone() },
+        &DiscussionTarget::Task { task_id: created.task.id.clone() },
         None,
         "@arch what is open?".into(),
         Vec::new(),
         Stamp { by: &human(), at: "2026-01-01T00:00:00Z" },
     )
     .expect("discussion");
-    Fixture { _dir: dir, root, draft_id: created.draft.id, thread_id: thread.id }
+    Fixture { _dir: dir, root, task_id: created.task.id, thread_id: thread.id }
 }
 
 impl Fixture {
@@ -108,7 +108,7 @@ impl Fixture {
     }
 
     fn thread(&self) -> comments::Discussion {
-        crate::comments::fold_discussion(&self.root, &self.draft_id)
+        crate::comments::fold_discussion(&self.root, &self.task_id)
             .into_iter()
             .find(|t| t.id == self.thread_id)
             .expect("thread")
@@ -163,7 +163,7 @@ fn a_truncation_cuts_comments_and_keeps_the_question_set_whole() {
     for _ in 0..12 {
         crate::comments::add_comment_to(
             &f.root,
-            ThreadRef::discussion(&f.draft_id),
+            ThreadRef::discussion(&f.task_id),
             &f.thread_id,
             "filler ".repeat(700),
             Vec::new(),

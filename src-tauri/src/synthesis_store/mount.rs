@@ -4,7 +4,7 @@
 //! The decision reads the repository and, when a remote exists, asks the remote
 //! whether it holds the branch. That is a network call, so it runs on a thread
 //! of its own and never delays the open. Until the decision ends, the content
-//! root is the storage root and every draft stays readable.
+//! root is the storage root and every task stays readable.
 
 use std::path::PathBuf;
 
@@ -547,7 +547,7 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
                     git2::Repository::discover(content.path()).map_err(|e| repo::git_code(&e))?;
                 repo::settle_local_files(content, &author, offset, repo::Settle::Replace)
             })
-            .and_then(|()| crate::drafts::git_storage::ensure_git_files(&store));
+            .and_then(|()| crate::tasks::git_storage::ensure_git_files(&store));
         if let Err(reason) = prepared {
             self.record(
                 logging::LogLevel::Warn,
@@ -563,7 +563,7 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
             // root, so they take the new one (SBM-FR-DPJE).
             super::consumers::remount(self.app, project);
         } else {
-            crate::project::remount_drafts_watcher(self.app, project);
+            crate::project::remount_tasks_watcher(self.app, project);
         }
         self.settle_plan(project, store_dir, offset, remote.as_deref());
         let host = AppHost {

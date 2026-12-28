@@ -53,7 +53,7 @@ describe("the raises of runs", () => {
         projectKey: "p",
         worktree: "/w",
         rootRef: root,
-        bumpDrafts: () => {},
+        bumpTasks: () => {},
         raise,
       }),
     );

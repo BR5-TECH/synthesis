@@ -12,7 +12,7 @@ The Factory keeps a gap analysis of the HLD, the plan, and the specifications. I
 
 ## How to read them
 
-- In a Factory discussion, `read_hld_feature` returns one feature with its trace (the plan items, change requests, runs, and commits) and whether it is unplanned, specified, or changed since planned. The Factory context of the surface also shows the coverage.
+- In a Factory discussion, `read_hld_feature` returns one feature with its trace (the plan items, tasks, runs, and commits) and whether it is unplanned, specified, or changed since planned. The Factory context of the surface also shows the coverage.
 - Where you have no Factory tool, compare the IDs of the HLD files with the HLD citations of the plan items yourself.
 
 ## What to tell the author

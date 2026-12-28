@@ -1,8 +1,8 @@
-//! Recording a proposal of diagram hunks, on a draft origin and on an artifact
+//! Recording a proposal of diagram hunks, on a task origin and on an artifact
 //! origin (PDM-FR-UITL, PDM-FR-FZGT, PDM-FR-JLYU, PDM-FR-DWAF, PDM-FR-RNUS).
 
 use super::*;
-use crate::draft_proposals::anchors::HunkKind;
+use crate::task_proposals::anchors::HunkKind;
 
 const FENCED_A: &str = "```mermaid\nflowchart TD\n  A --> B\n```";
 
@@ -193,8 +193,8 @@ fn a_proposal_that_cannot_be_written_is_the_retryable_other_refusal() {
     for subject in SUBJECTS {
         let f = Fixture::new(subject);
         let sealed_dir = match subject {
-            Subject::Draft => {
-                let proposals = crate::drafts::draft_proposals_dir(&f.root(), &f.draft_id)
+            Subject::Task => {
+                let proposals = crate::tasks::task_proposals_dir(&f.root(), &f.task_id)
                     .expect("the proposals folder");
                 let proposals =
                     if proposals.is_absolute() { proposals } else { f.path.join(proposals) };
@@ -203,7 +203,7 @@ fn a_proposal_that_cannot_be_written_is_the_retryable_other_refusal() {
                 if proposals.is_dir() {
                     proposals
                 } else {
-                    proposals.parent().expect("the draft folder").to_path_buf()
+                    proposals.parent().expect("the task folder").to_path_buf()
                 }
             }
             Subject::Artifact => f.path.join(".synthesis"),

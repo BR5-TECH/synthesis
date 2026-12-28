@@ -2,7 +2,7 @@
 //! ends the task in the record. The delegating turn reads that and stops the
 //! sub-agent.
 
-use super::record::{self, Delegation, TaskState};
+use super::record::{self, DelegatedTaskState, Delegation};
 use super::Delegations;
 use crate::fs::RootFs;
 use crate::logging::{log_info, log_warn, Domain, BUFFER};
@@ -59,7 +59,7 @@ fn cancel_impl(
     let record = run.snapshot();
     known(&record)?;
     for task in record.tasks.iter().filter(|t| task_id.is_none_or(|id| t.id == id)) {
-        run.end(&task.id, TaskState::Cancelled, None, None);
+        run.end(&task.id, DelegatedTaskState::Cancelled, None, None);
     }
     Ok(run.snapshot())
 }
@@ -201,9 +201,9 @@ mod tests {
 
         let cancel = |id: &str, task| cancel_impl(&delegations, &store, id, task, |_, _| {});
         let one = cancel("d1", Some("a")).unwrap();
-        assert_eq!(states(&one), [TaskState::Cancelled, TaskState::Queued]);
+        assert_eq!(states(&one), [DelegatedTaskState::Cancelled, DelegatedTaskState::Queued]);
         let all = cancel("d1", None).unwrap();
-        assert_eq!(states(&all), [TaskState::Cancelled, TaskState::Cancelled]);
+        assert_eq!(states(&all), [DelegatedTaskState::Cancelled, DelegatedTaskState::Cancelled]);
 
         let refused = |id: &str, task| cancel(id, task).unwrap_err();
         assert_eq!(refused("d1", Some("z")), ERR_TASK_NOT_FOUND);
@@ -218,6 +218,6 @@ mod tests {
         let store = RootFs::for_root(dir.path());
         record::save(&store, &record()).unwrap();
         let listed = list_impl(&Delegations::default(), &store, "c", |_, _| {}).unwrap();
-        assert!(listed[0].tasks.iter().all(|t| t.state == TaskState::Interrupted));
+        assert!(listed[0].tasks.iter().all(|t| t.state == DelegatedTaskState::Interrupted));
     }
 }

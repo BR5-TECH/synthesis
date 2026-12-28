@@ -375,12 +375,12 @@ fn hex_lower(bytes: &[u8]) -> String {
 /// `.synthesis/` and nothing deeper. A pattern with no interior slash matches at
 /// every depth below the file it is written in, so the unanchored `proposals/`
 /// this once carried also excluded `.synthesis/drafts/<id>/proposals/` — a
-/// folder that is committed draft-owned storage (per `DRS-draft-storage.md`
-/// DRS-FR-04, DRS-FR-ZIVL, `DCP-draft-change-proposals.md` DCP-FR-02). An
+/// folder that is committed task-owned storage (per `DRS-task-storage.md`
+/// DRS-FR-04, DRS-FR-ZIVL, `DCP-task-change-proposals.md` DCP-FR-02). An
 /// ignored path is invisible to a working-tree status, so those proposals would
 /// have travelled to no other checkout and nothing would have reported it.
 ///
-/// `drafts/` is deliberately **absent**: draft storage is committed so a draft
+/// `drafts/` is deliberately **absent**: task storage is committed so a task
 /// and the whole collaboration around it reach every checkout through Git
 /// (DRS-FR-04).
 pub(crate) const REQUIRED_GITIGNORE_ENTRIES: &[&str] = &["/cache/", "/local.toml", "/proposals/"];
@@ -390,21 +390,21 @@ pub(crate) const REQUIRED_GITIGNORE_ENTRIES: &[&str] = &["/cache/", "/local.toml
 ///
 /// They are the application's own lines rather than the author's, and each
 /// excludes more than the entry that supersedes it: `cache/` also excludes a
-/// drafts folder an author named `cache`, and `proposals/` excludes every
-/// draft's own `proposals/`. Removing them is part of the same migration the
+/// tasks folder an author named `cache`, and `proposals/` excludes every
+/// task's own `proposals/`. Removing them is part of the same migration the
 /// `drafts/` entry gets (per `FSA-filesystem-access.md` FSA-FR-08).
 const SUPERSEDED_GITIGNORE_ENTRIES: &[&str] =
     &["cache/", "cache", "local.toml", "proposals/", "proposals"];
 
 /// FSA-FR-08: the entries that ignore `.synthesis/drafts/`, removed wherever an
-/// older project's ignore file still carries one (per `DRS-draft-storage.md`
+/// older project's ignore file still carries one (per `DRS-task-storage.md`
 /// FSA-FR-08).
 ///
 /// These spellings all say the same thing to Git, and a project scaffolded by an
 /// earlier version of this application carries the first. A negation
 /// (`!drafts/`) ignores nothing and is the author's own line, so it is left
 /// exactly where it is.
-const DRAFT_IGNORE_ENTRIES: &[&str] = &[
+const TASK_IGNORE_ENTRIES: &[&str] = &[
     "drafts/",
     "drafts",
     "/drafts/",
@@ -418,7 +418,7 @@ const DRAFT_IGNORE_ENTRIES: &[&str] = &[
 ];
 
 /// Whether one line of an ignore file is one this module removes: an entry that
-/// excludes the drafts folder, or an unanchored spelling of a required entry.
+/// excludes the tasks folder, or an unanchored spelling of a required entry.
 ///
 /// Only the **right** side is trimmed. Git ignores trailing whitespace on a
 /// pattern but not leading whitespace, so `  drafts/` names a folder called
@@ -427,7 +427,7 @@ const DRAFT_IGNORE_ENTRIES: &[&str] = &[
 /// whitespace, so a CRLF file's entry is recognised as an LF file's is.
 fn is_superseded_entry(line: &str) -> bool {
     let entry = line.trim_end();
-    DRAFT_IGNORE_ENTRIES.contains(&entry) || SUPERSEDED_GITIGNORE_ENTRIES.contains(&entry)
+    TASK_IGNORE_ENTRIES.contains(&entry) || SUPERSEDED_GITIGNORE_ENTRIES.contains(&entry)
 }
 
 /// FSA-FR-08: the ignore file without the entries this module supersedes.

@@ -117,7 +117,7 @@ fn a_stray_field_on_a_milestone_row_is_refused() {
         change_milestone("m", 1, json!({ "close_reason": "completed" })),
         json!({ "key": "m", "op": "create_issue", "title": "T", "due": "2027-01-01" }),
         modify("m", 2, json!({ "state": "closed" })),
-        json!({ "key": "m", "op": "new_change", "name": "n", "body": "b", "description": "d" }),
+        json!({ "key": "m", "op": "new_task", "name": "n", "body": "b", "description": "d" }),
     ] {
         assert_eq!(refused(f.rows(json!([row.clone()]))).code, "bad_rows", "{row}");
     }
@@ -229,7 +229,7 @@ fn an_issue_that_the_same_call_closes_counts_as_closed() {
 fn an_update_counts_the_closes_of_the_rows_it_keeps() {
     let f = Fixture::new();
     f.in_one_turn();
-    f.rows(json!([modify("i", 3, json!({ "close_reason": "completed" })), draft("d")])).unwrap();
+    f.rows(json!([modify("i", 3, json!({ "close_reason": "completed" })), task("d")])).unwrap();
     f.updates(json!([add("m", change_milestone("m", 1, json!({ "state": "closed" })))])).unwrap();
     assert_eq!(f.keys(), ["i", "d", "m"]);
     let refusal = refused(f.updates(json!([

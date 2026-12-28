@@ -87,7 +87,7 @@ afterEach(cleanup);
 
 function draw() {
   render(
-    <GraduationStart draftId="d-1" draftName="artifact-window" onClose={vi.fn()} onStarted={vi.fn()} />,
+    <GraduationStart taskId="d-1" taskName="artifact-window" onClose={vi.fn()} onStarted={vi.fn()} />,
   );
 }
 

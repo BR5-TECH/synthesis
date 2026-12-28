@@ -47,7 +47,7 @@ describe("searchSettings", () => {
   it("SES-FR-QCWQ: the start of a label or name, then a label, then the rest, in nav order", () => {
     const order = (query: string) =>
       searchSettings(query, ["project"]).map(({ section }) => section.section);
-    // "Time limit per task" and "Time per turn" start with it, in nav order.
+    // "Time limit for delegated work" and "Time per turn" start with it, in nav order.
     expect(order("time").slice(0, 2)).toEqual(["agents", "graduation"]);
     // OpenSpec stands before both in the nav, but names agents only in a note.
     const agents = order("agents");

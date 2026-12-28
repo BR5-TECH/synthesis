@@ -1,5 +1,5 @@
 /**
- * GitHub publication — a draft's prompt as a GitHub issue
+ * GitHub publication — a task's prompt as a GitHub issue
  * (`specifications/core/GHP-github-publication.md`).
  *
  * Every shape here must match its Rust counterpart in
@@ -9,9 +9,9 @@
 /** GHP-FR-PVOA: the whole typed error vocabulary publication answers with. */
 export type PublicationErrorCode =
   | "no_project_open"
-  | "draft_not_found"
-  | "draft_archived"
-  | "draft_locked_by_graduation"
+  | "task_not_found"
+  | "task_archived"
+  | "task_locked_by_graduation"
   | "local_assets_unsupported"
   | "no_remote_configured"
   | "no_github_remote"
@@ -132,7 +132,7 @@ export interface PublicationMetadata {
   parents: MetadataList<PublicationParentIssue>;
   issueTypes: MetadataList<PublicationIssueType>;
   milestones: MetadataList<PublicationMilestone>;
-  /** GHP-FR-XLXU: the label list. The draft chooser does not show it. */
+  /** GHP-FR-XLXU: the label list. The task chooser does not show it. */
   labels: MetadataList<PublicationLabel>;
   /** GHP-FR-ETJD: `resolved` is null where the configured Type is unavailable. */
   subIssueType: { name: string; resolved: string | null };
@@ -197,7 +197,7 @@ export interface PublicationMetadataStartupFailed {
  * GHP-FR-JAWD: one successful publication.
  *
  * Append-only (GHP-FR-UZMX): an issue an earlier record names stays a valid
- * reference however many later publications the draft has.
+ * reference however many later publications the task has.
  */
 export interface PublicationRecord {
   provider: string;
@@ -282,7 +282,7 @@ export interface PublicationEligibility {
   localAssets: string[];
 }
 
-export interface DraftPublicationView {
+export interface TaskPublicationView {
   current: PublicationRecord | null;
   /** Newest first — the order both surfaces render (GHP-FR-CWTG). */
   history: PublicationRecord[];
@@ -298,7 +298,7 @@ export type PublicationOutcome =
       issueNumber: number;
       issueUrl: string;
       marker: string;
-      /** GHP-FR-HRUN: which of these differ from the draft and the saved choice. */
+      /** GHP-FR-HRUN: which of these differ from the task and the saved choice. */
       mismatches: PublicationMismatch[];
     };
 

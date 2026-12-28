@@ -381,7 +381,7 @@ fn pnc_refuses_a_proposal_in_a_resolved_discussion() {
     assert!(ncp::list_proposals_impl(&f.store(), STREAM, CHANGE).is_empty());
 }
 
-/// A call of `decide_change_edits`, which runs its decisions on a blocking
+/// A call of `decide_task_edits`, which runs its decisions on a blocking
 /// thread (CAR-FR-AQHX), so it needs an executor and not one poll.
 fn decide_now<F: std::future::Future>(future: F) -> F::Output {
     tauri::async_runtime::block_on(future)

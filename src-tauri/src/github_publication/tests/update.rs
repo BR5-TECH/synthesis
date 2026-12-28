@@ -1,4 +1,4 @@
-//! The update of a published draft's issue (GHP-FR-MZMW, GHP-FR-LVVD,
+//! The update of a published task's issue (GHP-FR-MZMW, GHP-FR-LVVD,
 //! GHP-FR-ZRPL, GHP-FR-SVXP, GHP-FR-AXRU, GHP-FR-TCFV, GHP-FR-WUJQ,
 //! GHP-FR-BCAV), run through the command body against the fake client.
 
@@ -6,14 +6,14 @@ use tauri::{Listener, Manager};
 
 use super::publication_commands::{session, Session};
 use super::*;
-use crate::drafts::DraftStatus;
 use crate::github_publication as gp;
+use crate::tasks::TaskStatus;
 
 fn update(s: &Session, update_closed: bool) -> Result<IssueUpdateOutcome, String> {
-    gp::update::update_draft_on_github_impl(&s.handle(), s.id.clone(), update_closed)
+    gp::update::update_task_on_github_impl(&s.handle(), s.id.clone(), update_closed)
 }
 
-/// A session whose draft is published once as a root issue. Returns the
+/// A session whose task is published once as a root issue. Returns the
 /// issue number.
 fn published(s: &Session) -> u64 {
     match s.publish(PublicationChoiceInput::default()).unwrap() {
@@ -40,10 +40,10 @@ fn mutations(s: &Session) -> Vec<Call> {
         .collect()
 }
 
-/// GHP-FR-MZMW: a draft that holds no record is refused, and nothing is
+/// GHP-FR-MZMW: a task that holds no record is refused, and nothing is
 /// requested.
 #[test]
-fn a_draft_with_no_record_is_refused() {
+fn a_task_with_no_record_is_refused() {
     let s = session();
     assert_eq!(update(&s, false).map(|_| ()), Err(ERR_NO_PUBLICATION_RECORD.to_string()));
     assert!(s.fake.calls().is_empty());
@@ -52,14 +52,14 @@ fn a_draft_with_no_record_is_refused() {
 
 /// GHP-FR-TCFV / GHP-FR-WUJQ / GHP-FR-UZMX / GHP-FR-BCAV: the edit names the
 /// current name and prompt alone, and one record is appended that copies the
-/// current one with an updated instant. The earlier record and the draft
+/// current one with an updated instant. The earlier record and the task
 /// status do not change.
 #[test]
 fn an_update_edits_title_and_body_and_appends_one_record() {
     let s = session();
     let number = published(&s);
     let before = s.store().publication[0].clone();
-    crate::drafts::rename_draft_impl(&s.root(), &s.id, "Widget window v2").unwrap();
+    crate::tasks::rename_task_impl(&s.root(), &s.id, "Widget window v2").unwrap();
     save_prompt(&s.root(), &s.id, "Do the other thing.\n");
     s.fake.calls.lock().unwrap().clear();
     s.fake.fields.lock().unwrap().clear();
@@ -79,8 +79,8 @@ fn an_update_edits_title_and_body_and_appends_one_record() {
     assert_eq!(store.publication, vec![before, record]);
     assert!(store.attempt.is_none());
     // GHP-FR-BSYH: neither the publication nor the update wrote a status.
-    let status = crate::drafts::draft_record(&s.root(), &s.id).unwrap().status;
-    assert_eq!(status, DraftStatus::Active);
+    let status = crate::tasks::task_record(&s.root(), &s.id).unwrap().status;
+    assert_eq!(status, TaskStatus::Active);
 }
 
 /// GHP-FR-MZMW / GHP-FR-QLDF: with two records, the update edits the issue of
@@ -183,7 +183,7 @@ fn a_refused_edit_appends_nothing() {
     assert_eq!(s.store(), before);
 }
 
-/// GHP-FR-LVVD: a standing attempt, a local asset, and an archived draft are
+/// GHP-FR-LVVD: a standing attempt, a local asset, and an archived task are
 /// refused before the first request, and no attempt record is written.
 #[test]
 fn the_publication_refusals_apply() {
@@ -196,9 +196,9 @@ fn the_publication_refusals_apply() {
     assert!(s.fake.calls().is_empty());
     save_prompt(&s.root(), &s.id, "Do the thing.\n");
 
-    crate::drafts::set_draft_status_impl(&s.root(), &s.id, DraftStatus::Archived).unwrap();
-    assert_eq!(update(&s, false).map(|_| ()), Err(ERR_DRAFT_ARCHIVED.to_string()));
-    crate::drafts::set_draft_status_impl(&s.root(), &s.id, DraftStatus::Active).unwrap();
+    crate::tasks::set_task_status_impl(&s.root(), &s.id, TaskStatus::Archived).unwrap();
+    assert_eq!(update(&s, false).map(|_| ()), Err(ERR_TASK_ARCHIVED.to_string()));
+    crate::tasks::set_task_status_impl(&s.root(), &s.id, TaskStatus::Active).unwrap();
 
     *s.fake.create_error.lock().unwrap() = Some(ERR_ISSUE_CREATE_FAILED.into());
     assert!(s.publish(PublicationChoiceInput::default()).is_err());
@@ -275,7 +275,7 @@ fn the_update_outcome_serializes_as_the_frontend_reads_it() {
     );
 }
 
-/// GHP-FR-WUJQ: a successful update emits `"draft publication changed"`, and
+/// GHP-FR-WUJQ: a successful update emits `"task publication changed"`, and
 /// its updated instant is RFC 3339 UTC.
 #[test]
 fn a_successful_update_announces_the_change() {
@@ -283,7 +283,7 @@ fn a_successful_update_announces_the_change() {
     published(&s);
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let sink = seen.clone();
-    s.handle().listen_any(gp::DRAFT_PUBLICATION_CHANGED, move |event| {
+    s.handle().listen_any(gp::TASK_PUBLICATION_CHANGED, move |event| {
         sink.lock().unwrap().push(event.payload().to_string());
     });
 
@@ -294,7 +294,11 @@ fn a_successful_update_announces_the_change() {
     let bytes = instant.as_bytes();
     assert_eq!(instant.len(), 20, "{instant}");
     assert_eq!((bytes[4], bytes[10], bytes[13], bytes[19]), (b'-', b'T', b':', b'Z'), "{instant}");
-    assert!(seen.lock().unwrap().iter().any(|payload| payload.contains(&s.id)));
+    assert!(seen
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|payload| payload.contains(&format!("\"taskId\":\"{}\"", s.id))));
 }
 
 /// GHP-FR-BCAV: an edit GitHub accepted, followed by a store write that
@@ -328,27 +332,25 @@ fn an_accepted_edit_with_a_failed_store_write_is_reported() {
     assert_eq!(s.store().publication.len(), 1);
 }
 
-/// GHP-FR-LVVD: a GitHub-shadow draft is refused with `draft_github_shadow`
+/// GHP-FR-LVVD: a GitHub-shadow task is refused with `task_github_shadow`
 /// before any request.
 #[test]
-fn a_shadow_draft_is_refused() {
+fn a_shadow_task_is_refused() {
     let s = session();
-    let link = crate::drafts::GithubIssueLink {
+    let link = crate::tasks::GithubIssueLink {
         repository_host: "github.com".into(),
         repository_owner: "acme".into(),
         repository_name: "widgets".into(),
         issue_number: 4,
         issue_url: "https://github.com/acme/widgets/issues/4".into(),
         project_node_id: "PVT_1".into(),
-        claim_state: crate::drafts::GithubClaimState::Claimed,
+        claim_state: crate::tasks::GithubClaimState::Claimed,
     };
-    let id = crate::drafts::create_github_shadow_draft(&s.root(), "Task", "body", link)
-        .unwrap()
-        .draft
-        .id;
+    let id =
+        crate::tasks::create_github_shadow_task(&s.root(), "Task", "body", link).unwrap().task.id;
     assert_eq!(
-        gp::update::update_draft_on_github_impl(&s.handle(), id, false).map(|_| ()),
-        Err(ERR_DRAFT_GITHUB_SHADOW.to_string())
+        gp::update::update_task_on_github_impl(&s.handle(), id, false).map(|_| ()),
+        Err(ERR_TASK_GITHUB_SHADOW.to_string())
     );
     assert!(s.fake.calls().is_empty());
 }
@@ -384,16 +386,16 @@ fn an_update_without_a_token_is_refused() {
     state.set_store(store_root);
 
     assert_eq!(
-        gp::update::update_draft_on_github_impl(&handle, s.id.clone(), false).map(|_| ()),
+        gp::update::update_task_on_github_impl(&handle, s.id.clone(), false).map(|_| ()),
         Err(ERR_TOKEN_UNAVAILABLE.to_string())
     );
     assert!(s.fake.calls().is_empty());
 }
 
-// SBY-FR-XOMT: a publication and an update each share the draft. A refused
+// SBY-FR-XOMT: a publication and an update each share the task. A refused
 // update shares nothing.
 #[test]
-fn a_publication_and_an_update_share_the_draft() {
+fn a_publication_and_an_update_share_the_task() {
     let s = session();
     let shares = crate::synthesis_store::tests::ShareLog::install(&s.handle());
     assert!(update(&s, false).is_err());

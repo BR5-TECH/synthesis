@@ -79,7 +79,7 @@ impl std::fmt::Display for ToolRefusal {
                 f.write_str(QUESTION_SET_CONVERSATION_RESOLVED)
             }
             ToolRefusal::QuestionSetNotRecorded => f.write_str(QUESTION_SET_NOT_RECORDED),
-            ToolRefusal::NotADraftConversation => f.write_str(NOT_A_DRAFT_CONVERSATION),
+            ToolRefusal::NotATaskConversation => f.write_str(NOT_A_TASK_CONVERSATION),
             ToolRefusal::ProposalPathMissing => f.write_str(PROPOSAL_PATH_MISSING),
             ToolRefusal::ProposalPending => f.write_str(PROPOSAL_PENDING),
             ToolRefusal::ProposalConversationResolved => {
@@ -100,14 +100,14 @@ impl std::fmt::Display for ToolRefusal {
                 )
             }
             ToolRefusal::PromptProposalPending => f.write_str(PROMPT_PROPOSAL_PENDING),
-            ToolRefusal::DraftNotFound => f.write_str(DRAFT_NOT_FOUND),
+            ToolRefusal::TaskNotFound => f.write_str(TASK_NOT_FOUND),
             ToolRefusal::DocumentNotFound => f.write_str(DOCUMENT_NOT_FOUND),
             ToolRefusal::DocumentUnavailable => f.write_str(DOCUMENT_UNAVAILABLE),
             ToolRefusal::DocumentNoText => f.write_str(DOCUMENT_NO_TEXT),
-            ToolRefusal::DraftInconsistent => f.write_str(DRAFT_INCONSISTENT),
-            ToolRefusal::DraftPromptUnreadable => f.write_str(DRAFT_PROMPT_UNREADABLE),
+            ToolRefusal::TaskInconsistent => f.write_str(TASK_INCONSISTENT),
+            ToolRefusal::TaskPromptUnreadable => f.write_str(TASK_PROMPT_UNREADABLE),
             ToolRefusal::MeasureFileNotFound => f.write_str(MEASURE_FILE_NOT_FOUND),
-            ToolRefusal::MeasureDraftInconsistent => f.write_str(MEASURE_DRAFT_INCONSISTENT),
+            ToolRefusal::MeasureTaskInconsistent => f.write_str(MEASURE_TASK_INCONSISTENT),
             ToolRefusal::MeasureUnreadable => f.write_str(MEASURE_UNREADABLE),
             ToolRefusal::GraduationPathOutside => f.write_str(GRADUATION_PATH_OUTSIDE),
             ToolRefusal::GraduationFileNotFound => f.write_str(GRADUATION_FILE_NOT_FOUND),

@@ -133,14 +133,14 @@ fn writing_the_limit_carries_the_other_sections_through() {
         &root(&dir),
         ProjectConfig {
             line_endings: LineEndings::Crlf,
-            draft_template: Some("# Template".to_string()),
+            task_template: Some("# Template".to_string()),
             ..Default::default()
         },
     )
     .expect("saved");
     save(&dir, Some(GraduationConcurrency::limited(8)));
     let config = load_project_config_from(&root(&dir)).expect("config");
-    assert_eq!(config.draft_template.as_deref(), Some("# Template"));
+    assert_eq!(config.task_template.as_deref(), Some("# Template"));
 }
 
 // PSS-FR-FHQU: the limit crosses the seam as an integer or as the text

@@ -6,7 +6,7 @@ import type { FlowItemState, FlowLeafCounts, TrackerFacts } from "../../types";
  */
 export const STATE_LOOK: Readonly<Record<FlowItemState, { shape: string; word: string }>> = {
   not_started: { shape: "○", word: "Not started" },
-  drafting: { shape: "◔", word: "Drafting" },
+  written: { shape: "◔", word: "Written" },
   in_progress: { shape: "◑", word: "In progress" },
   done: { shape: "✓", word: "Done" },
   dropped: { shape: "–", word: "Dropped" },
@@ -45,7 +45,7 @@ export function TrackerStatusChip({ tracker }: { tracker: TrackerFacts | undefin
 
 /**
  * FLO-FR-IKMM: the Blocked marker. Its tooltip names each blocking item that is
- * not done, and activating it selects them. It changes nothing in the drafts or
+ * not done, and activating it selects them. It changes nothing in the tasks or
  * the runs.
  */
 export function BlockedMarker({
@@ -160,7 +160,7 @@ export function DueDate({ due, past, compact = false }: { due: string; past: boo
 
 const COUNT_ORDER: ReadonlyArray<[keyof FlowLeafCounts, string]> = [
   ["notStarted", "not started"],
-  ["drafting", "drafting"],
+  ["written", "written"],
   ["inProgress", "in progress"],
   ["done", "done"],
   ["dropped", "dropped"],

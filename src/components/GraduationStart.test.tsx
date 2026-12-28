@@ -85,8 +85,8 @@ function draw() {
   const onStarted = vi.fn();
   render(
     <GraduationStart
-      draftId="d-1"
-      draftName="artifact-window"
+      taskId="d-1"
+      taskName="artifact-window"
       onClose={onClose}
       onStarted={onStarted}
     />,
@@ -342,7 +342,7 @@ describe("what the run does with work standing in the stream", () => {
     await userEvent.click(graduate());
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
     expect(invoked).toHaveBeenCalledWith("start_graduation", {
-      draftId: "d-1",
+      taskId: "d-1",
       streamId: "editor-work",
       standingWork: "commit",
       standingWorkMessage: null,
@@ -361,7 +361,7 @@ describe("what the run does with work standing in the stream", () => {
     await userEvent.click(graduate());
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
     expect(invoked).toHaveBeenCalledWith("start_graduation", {
-      draftId: "d-1",
+      taskId: "d-1",
       streamId: "registry-work",
       standingWork: "commit",
       standingWorkMessage: null,
@@ -387,7 +387,7 @@ describe("what the run does with work standing in the stream", () => {
     await userEvent.click(graduate());
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith({ id: "g-1" }));
     expect(invoked).toHaveBeenCalledWith("start_graduation", {
-      draftId: "d-1",
+      taskId: "d-1",
       streamId: "registry-work",
       standingWork: "keep",
       standingWorkMessage: null,
@@ -401,7 +401,7 @@ describe("what the run does with work standing in the stream", () => {
     await userEvent.click(graduate());
     await waitFor(() =>
       expect(invoked).toHaveBeenCalledWith("start_graduation", {
-        draftId: "d-1",
+        taskId: "d-1",
         streamId: "editor-work",
         standingWork: "commit",
         standingWorkMessage: null,
@@ -612,7 +612,7 @@ describe("a refused start", () => {
     await userEvent.click(graduate());
     await waitFor(() =>
       expect(invoked).toHaveBeenCalledWith("start_graduation", {
-        draftId: "d-1",
+        taskId: "d-1",
         streamId: "registry-work",
         standingWork: "commit_and_push",
         standingWorkMessage: "Notes from the meeting",
@@ -630,7 +630,7 @@ describe("the message a commit takes", () => {
   it("GSD-FR-MZTB: it is optional, and what an empty one commits under is shown", async () => {
     draw();
     await chooseRunningStream();
-    // The run's own name, which is the draft's, so what "optional" means is
+    // The run's own name, which is the task's, so what "optional" means is
     // legible without a sentence.
     expect(messageField()).toHaveAttribute("placeholder", "artifact-window");
     expect(messageField()).toHaveValue("");
@@ -713,7 +713,7 @@ describe("the message a commit takes", () => {
     await userEvent.click(graduate());
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
     expect(invoked).toHaveBeenCalledWith("start_graduation", {
-      draftId: "d-1",
+      taskId: "d-1",
       streamId: "registry-work",
       standingWork: "commit",
       standingWorkMessage: null,

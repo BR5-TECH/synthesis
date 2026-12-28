@@ -684,7 +684,7 @@ fn a_read_against_a_non_repository_is_reported_as_a_refusal() {
 
 #[test]
 fn the_upstream_sync_state_read_logs_the_standing_it_reported() {
-    // The read behind the Changes panel's decision to offer a push
+    // The read behind the Commits panel's decision to offer a push
     // (CHG-FR-37): when it says nothing is publishable, this record is the
     // only place the reason survives.
     let log = own_buffer();

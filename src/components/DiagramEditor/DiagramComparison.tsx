@@ -1,6 +1,6 @@
 /**
  * The comparison pop-up (`EDT-editor.md` EDT-FR-BRVQ – EDT-FR-PQAS;
- * `DCR-draft-change-review.md` DCR-FR-ESIY – DCR-FR-UKMP).
+ * `DCR-task-change-review.md` DCR-FR-ESIY – DCR-FR-UKMP).
  *
  * A third diagram overlay beside the editor and the viewer. It shows the
  * diagram of the document and the diagram of one diagram hunk side by side, and

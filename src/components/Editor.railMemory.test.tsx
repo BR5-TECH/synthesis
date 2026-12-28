@@ -1,6 +1,6 @@
 /**
  * The Editor tab's column shows the discussion the author left it on after a
- * tab switch (`../../specifications/ui/DDS-draft-discussion.md` DDS-FR-WTNQ).
+ * tab switch (`../../specifications/ui/DDS-task-discussion.md` DDS-FR-WTNQ).
  * A tab switch unmounts the Editor, so the test unmounts it and renders it
  * again over the same backend.
  */

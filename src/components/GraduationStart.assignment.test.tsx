@@ -91,7 +91,7 @@ function draw() {
   const onClose = vi.fn();
   const onStarted = vi.fn();
   render(
-    <GraduationStart draftId="d-1" draftName="Run logs" onClose={onClose} onStarted={onStarted} />,
+    <GraduationStart taskId="d-1" taskName="Run logs" onClose={onClose} onStarted={onStarted} />,
   );
   return { onClose, onStarted };
 }
@@ -125,7 +125,7 @@ describe("the running stream (GSD-FR-GYOY, GSD-FR-REPH)", () => {
 });
 
 describe("the factory work queue (GSD-FR-UQZH, GSD-FR-KLQD, GSD-FR-WJHN)", () => {
-  it("GSD-FR-UQZH, GSD-FR-KLQD, GSD-FR-WJHN: it asks a name alone, adds the item under the draft's name, starts no run and closes", async () => {
+  it("GSD-FR-UQZH, GSD-FR-KLQD, GSD-FR-WJHN: it asks a name alone, adds the item under the task's name, starts no run and closes", async () => {
     const { onClose, onStarted } = draw();
     await screen.findByTestId("graduation-destination");
     await userEvent.click(radio("Factory work queue"));
@@ -142,7 +142,7 @@ describe("the factory work queue (GSD-FR-UQZH, GSD-FR-KLQD, GSD-FR-WJHN)", () =>
     await userEvent.click(confirm());
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(calls("add_factory_adhoc_item")).toEqual([
-      ["add_factory_adhoc_item", { draftId: "d-1", name: "Run logs", openspecChange: null }],
+      ["add_factory_adhoc_item", { taskId: "d-1", name: "Run logs", openspecChange: null }],
     ]);
     expect(calls("start_graduation")).toHaveLength(0);
     expect(calls("create_work_stream")).toHaveLength(0);
@@ -150,7 +150,7 @@ describe("the factory work queue (GSD-FR-UQZH, GSD-FR-KLQD, GSD-FR-WJHN)", () =>
     expect(visibleToasts().map((t) => t.title)).toContain("Added to the factory work queue.");
   });
 
-  it("GSD-FR-UQZH: a name the author types takes the place of the draft's name", async () => {
+  it("GSD-FR-UQZH: a name the author types takes the place of the task's name", async () => {
     const { onClose } = draw();
     await screen.findByTestId("graduation-destination");
     await userEvent.click(radio("Factory work queue"));

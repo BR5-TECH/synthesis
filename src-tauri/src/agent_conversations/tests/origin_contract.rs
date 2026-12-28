@@ -53,7 +53,7 @@ fn an_origin_serializes_in_the_shape_the_frontend_reads() {
 fn the_old_tagged_origin_is_refused() {
     let old = serde_json::json!({
         "kind": "draft_discussion",
-        "threadId": "disc-draft",
+        "threadId": "disc-task",
         "draftId": "draft-1",
     });
     let error = serde_json::from_value::<ConversationOrigin>(old)

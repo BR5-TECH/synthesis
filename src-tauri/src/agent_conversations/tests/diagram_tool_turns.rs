@@ -12,7 +12,7 @@ use super::*;
 const DIAGRAM_TOOL: &str = crate::tools::propose_diagram_changes::NAME;
 
 const PROMPT_PATH: &str = "prompts/flow.md";
-const DRAFT_PATH: &str = "artifact-window.md";
+const TASK_PATH: &str = "artifact-window.md";
 /// A file with one Mermaid diagram.
 const FENCED: &str =
     "# Flow\n\nHow it runs.\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\nEnd of file.\n";
@@ -52,11 +52,11 @@ fn seed_prompt_with_diagram(h: &Harness) -> Discussion {
     .expect("discussion")
 }
 
-/// A draft whose prompt holds `FENCED`, with a discussion that addresses `arch`.
-fn seed_draft_with_diagram(h: &Harness) -> (String, Discussion) {
-    let (draft_id, discussion) = seed_discussion(h, &["@arch what would you change?"]);
-    crate::drafts::save_draft_file_impl(&h.root(), &draft_id, DRAFT_PATH, FENCED).expect("write");
-    (draft_id, discussion)
+/// A task whose prompt holds `FENCED`, with a discussion that addresses `arch`.
+fn seed_task_with_diagram(h: &Harness) -> (String, Discussion) {
+    let (task_id, discussion) = seed_discussion(h, &["@arch what would you change?"]);
+    crate::tasks::save_task_file_impl(&h.root(), &task_id, TASK_PATH, FENCED).expect("write");
+    (task_id, discussion)
 }
 
 fn names_of(request: &AgentRequest) -> Vec<String> {
@@ -77,20 +77,20 @@ fn the_diagram_tool_ends_the_turn_and_advisors_lack_it() {
     assert!(!crate::agent_conversations::turn_body::ends_turn("read_file"));
 }
 
-// CVL-FR-08, PDM-FR-ZXQE: a draft origin and an artifact origin, discussion and
+// CVL-FR-08, PDM-FR-ZXQE: a task origin and an artifact origin, discussion and
 // comment, are each offered the diagram tool once. A note origin is not.
 #[test]
-fn the_diagram_tool_is_offered_to_draft_and_artifact_origins_alone() {
+fn the_diagram_tool_is_offered_to_task_and_artifact_origins_alone() {
     let h = Harness::new(vec![Ok("Answered.".into()), Ok("Answered.".into())]);
     h.mount();
     h.create_agent("arch", "");
 
-    let (draft_id, discussion) = seed_discussion(&h, &["@arch thoughts?"]);
+    let (task_id, discussion) = seed_discussion(&h, &["@arch thoughts?"]);
     let turn = h
         .dispatch("arch", ConversationOrigin::of(&discussion), &discussion.comments[0].id)
         .expect("dispatch");
     wait_for_terminal(&h, &turn.id);
-    let comment = seed_draft_thread(&h, &draft_id, DRAFT_PATH);
+    let comment = seed_task_thread(&h, &task_id, TASK_PATH);
     let turn = h
         .dispatch("arch", ConversationOrigin::of(&comment), &comment.comments[0].id)
         .expect("dispatch");
@@ -98,7 +98,7 @@ fn the_diagram_tool_is_offered_to_draft_and_artifact_origins_alone() {
     let requests: Vec<AgentRequest> = h.seam.requests().into_iter().map(|(r, _)| r).collect();
     assert_eq!(requests.len(), 2);
     for request in &requests {
-        assert_eq!(count_of(request), 1, "a draft origin: {:?}", names_of(request));
+        assert_eq!(count_of(request), 1, "a task origin: {:?}", names_of(request));
     }
 
     let artifact = Harness::new(vec![Ok("Answered.".into())]);
@@ -126,19 +126,19 @@ fn the_diagram_tool_is_offered_to_draft_and_artifact_origins_alone() {
     assert_eq!(count_of(&requests[0].0), 0, "a note origin: {:?}", names_of(&requests[0].0));
 }
 
-// CVL-FR-15, PDM-FR-JLYU: a call of the diagram tool on a draft that records the
+// CVL-FR-15, PDM-FR-JLYU: a call of the diagram tool on a task that records the
 // proposal ends the turn on that call, awaiting the author, with one comment
 // that carries the proposal and no file rewritten.
 #[test]
-fn a_diagram_proposal_on_a_draft_ends_the_turn() {
+fn a_diagram_proposal_on_a_task_ends_the_turn() {
     let h = Harness::scripted(vec![
-        Ok(ScriptedReply::calls(DIAGRAM_TOOL, diagram_call(DRAFT_PATH, NEW_SOURCE))),
+        Ok(ScriptedReply::calls(DIAGRAM_TOOL, diagram_call(TASK_PATH, NEW_SOURCE))),
         // Never reached: the turn ends on the proposal.
         Ok(ScriptedReply::answer("unreachable")),
     ]);
     h.mount();
     h.create_agent("arch", "");
-    let (draft_id, thread) = seed_draft_with_diagram(&h);
+    let (task_id, thread) = seed_task_with_diagram(&h);
     let turn = h
         .dispatch("arch", ConversationOrigin::of(&thread), &thread.comments[0].id)
         .expect("dispatch");
@@ -148,7 +148,7 @@ fn a_diagram_proposal_on_a_draft_ends_the_turn() {
     assert_eq!(turn.failure, None);
     assert_eq!(h.seam.requests().len(), 1, "no further model call once the proposal was recorded");
 
-    let thread = crate::comments::fold_discussion(&h.root(), &draft_id)
+    let thread = crate::comments::fold_discussion(&h.root(), &task_id)
         .into_iter()
         .find(|t| t.id == thread.id)
         .expect("thread");
@@ -158,15 +158,15 @@ fn a_diagram_proposal_on_a_draft_ends_the_turn() {
         [crate::comments::Attachment::Proposal { .. }]
     ));
     let proposals =
-        crate::draft_proposals::list_proposals_impl(&h.root(), &draft_id).expect("list");
+        crate::task_proposals::list_proposals_impl(&h.root(), &task_id).expect("list");
     assert_eq!(proposals.len(), 1);
     assert!(proposals[0].ledger.iter().all(|row| row.diagram));
     assert_eq!(
-        crate::drafts::load_draft_file_impl(&h.root(), &draft_id, DRAFT_PATH)
+        crate::tasks::load_task_file_impl(&h.root(), &task_id, TASK_PATH)
             .expect("file")
             .body,
         FENCED,
-        "a turn writes no file of the draft",
+        "a turn writes no file of the task",
     );
 }
 
@@ -313,7 +313,7 @@ fn an_addressed_agent_of_a_synthesis_group_lacks_the_diagram_tool_and_the_synthe
     assert_eq!(count_of(synthesis), 1, "the synthesis turn: {:?}", names_of(synthesis));
 }
 
-// PDM-FR-TCDX: the three prompts of a draft target and of an artifact target
+// PDM-FR-TCDX: the three prompts of a task target and of an artifact target
 // tell the agent to use the diagram tool, and that a diagram change never goes
 // in a text change and never in the same call as text changes. The tool is named
 // in that subsection alone.
@@ -321,9 +321,9 @@ fn an_addressed_agent_of_a_synthesis_group_lacks_the_diagram_tool_and_the_synthe
 fn the_document_prompts_name_the_diagram_tool_and_keep_diagrams_out_of_text_changes() {
     const HEADING: &str = "### Changes to a Mermaid diagram";
     for (name, template, text_tool) in [
-        ("discuss-draft.md", DISCUSS_DRAFT_PROMPT_TEMPLATE, Some(DRAFT_ONLY_TOOL)),
+        ("discuss-task.md", DISCUSS_TASK_PROMPT_TEMPLATE, Some(TASK_ONLY_TOOL)),
         ("discuss-artifact.md", DISCUSS_ARTIFACT_PROMPT_TEMPLATE, Some(ARTIFACT_ONLY_TOOL)),
-        // A comment is on a draft or on an artifact, so the prompt names no one
+        // A comment is on a task or on an artifact, so the prompt names no one
         // text tool.
         ("comment.md", COMMENT_PROMPT_TEMPLATE, None),
     ] {
@@ -343,7 +343,7 @@ fn the_document_prompts_name_the_diagram_tool_and_keep_diagrams_out_of_text_chan
         match text_tool {
             Some(tool) => assert!(section.contains(&format!("`{tool}`")), "{name} names {tool}"),
             None => {
-                for tool in [DRAFT_ONLY_TOOL, ARTIFACT_ONLY_TOOL] {
+                for tool in [TASK_ONLY_TOOL, ARTIFACT_ONLY_TOOL] {
                     assert!(!section.contains(tool), "{name} names no one text tool");
                 }
                 assert!(lower.contains("their own call"), "{name}: text changes go apart");
@@ -352,12 +352,12 @@ fn the_document_prompts_name_the_diagram_tool_and_keep_diagrams_out_of_text_chan
 
         // The tools are named in this subsection and nowhere else of the prompt.
         let elsewhere = format!("{}{}", &template[..start], &rest[end..]);
-        for tool in [DIAGRAM_TOOL, DRAFT_ONLY_TOOL, ARTIFACT_ONLY_TOOL] {
+        for tool in [DIAGRAM_TOOL, TASK_ONLY_TOOL, ARTIFACT_ONLY_TOOL] {
             assert!(!elsewhere.contains(tool), "{name} names {tool} outside the subsection");
         }
     }
     // The prompt of a note has no file to propose to, so it names none of them.
-    for tool in [DIAGRAM_TOOL, DRAFT_ONLY_TOOL, ARTIFACT_ONLY_TOOL] {
+    for tool in [DIAGRAM_TOOL, TASK_ONLY_TOOL, ARTIFACT_ONLY_TOOL] {
         assert!(!DISCUSS_NOTE_PROMPT_TEMPLATE.contains(tool), "discuss-note.md names {tool}");
     }
 }

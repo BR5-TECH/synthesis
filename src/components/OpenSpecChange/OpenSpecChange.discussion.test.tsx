@@ -1,7 +1,7 @@
 /**
  * The discussion column of a change workspace on a stream
  * (`../../../specifications/ui/OCW-openspec-change-workspace.md` OCW-FR-TRLG,
- * OCW-FR-ZZHS, OCW-FR-JBFZ; `DDS-draft-discussion.md` DDS-FR-POJC;
+ * OCW-FR-ZZHS, OCW-FR-JBFZ; `DDS-task-discussion.md` DDS-FR-POJC;
  * `CMT-comments.md` CMT-FR-AYSL; `CVP-conversation-presentation.md`
  * CVP-FR-TFRD; `VOM-voice-mode.md` VOM-FR-NTKT).
  */

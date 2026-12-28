@@ -1,9 +1,9 @@
 /**
  * A replacement or a deletion whose `before` renders to no text
- * (`../../../specifications/ui/DCR-draft-change-review.md` DCR-FR-MAHJ,
+ * (`../../../specifications/ui/DCR-task-change-review.md` DCR-FR-MAHJ,
  * DCR-FR-31).
  *
- * An agent fills an empty bullet of a draft by replacing the bullet's syntax.
+ * An agent fills an empty bullet of a task by replacing the bullet's syntax.
  * That syntax holds no text the document shows, so the change is placed by what
  * is around it.
  */

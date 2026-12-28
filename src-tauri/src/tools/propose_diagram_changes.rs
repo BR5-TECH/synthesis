@@ -3,7 +3,7 @@
 //! The tool an agent reaches for when it can see how a **Mermaid diagram** or a
 //! **CALM diagram** in the document under discussion would be better. It
 //! **proposes** the change, the addition, or the removal of diagrams and ends
-//! the agent's turn there. The document is the prompt of a draft, or a prompt,
+//! the agent's turn there. The document is the prompt of a task, or a prompt,
 //! a project document, or an Architecture file the project holds. An
 //! Architecture file is one CALM diagram in whole (PDM-FR-NSGU).
 //!
@@ -37,10 +37,10 @@ use super::proposal_updates::{
     self, updates_or_none, UpdateArg, UPDATE_CHANGE_SETTLED, UPDATE_MALFORMED, UPDATE_NAMED_TWICE,
     UPDATE_NONE, UPDATE_NO_SUCH_CHANGE,
 };
-use super::propose_draft_changes::{
+use super::propose_prompt_changes::{is_project_relative, is_reconcile, refuse_non_hld_file};
+use super::propose_task_changes::{
     context_too_long, target_for, PATH_LOG_CHARS, PROPOSAL_HUNKS_OVERLAP, PROPOSAL_NO_HUNKS,
 };
-use super::propose_prompt_changes::{is_project_relative, is_reconcile, refuse_non_hld_file};
 use super::{
     log_tool_refusal_with, log_tool_success, require_open_project, ToolRefusal,
     PROMPT_PROPOSAL_RATIONALE_BLANK, PROPOSAL_NO_CHANGE, PROPOSAL_RATIONALE_BLANK,
@@ -49,10 +49,10 @@ use super::{
 use crate::agent_conversations::ConversationOrigin;
 use crate::comments::Participant;
 use crate::diagram_source::{check_calm, check_source, SourceFault};
-use crate::draft_proposals::{self, NewProposal, ProposalUpdate};
 use crate::log_fields;
 use crate::logging::{LogBuffer, BUFFER};
 use crate::prompt_proposals::{self, NewPromptProposal, PromptProposalUpdate, ProposedChange};
+use crate::task_proposals::{self, NewProposal, ProposalUpdate};
 use crate::text_hunks::anchors::HunkKind;
 use crate::text_hunks::hunks::ProposedHunk;
 use crate::text_hunks::updates::UpdateEntry;
@@ -73,9 +73,9 @@ mod tests;
 pub const NAME: &str = "propose_diagram_changes";
 
 /// PDM-FR-MBHW: the fixed text the model reads, compiled into the binary.
-pub const DESCRIPTION: &str = "Propose edits to Mermaid diagrams and CALM architecture diagrams in the prompt of the change under discussion, or in the prompt, project document, or architecture file under discussion, when you can see how a diagram would be better and want the author to decide. Use this tool for every edit to a Mermaid diagram or a CALM diagram, and for every edit to an architecture file (`*.calm.json`), which is one CALM diagram in whole. An edit to a diagram never goes in a text edit, and never in the same call as text edits: send the text edits in their own call. Reach for it instead of describing the improvement in prose, and instead of asking permission to make one. Pass a list of diagram edits. To edit a diagram, give in `before` its **current source**, copied character for character from the file as you read it, and give in `after` the **complete new source**. To remove a diagram, give `before` alone. To add a diagram, give `after` and put the exact text it follows in `after_text`, and give `kind` `calm` for a CALM diagram. Give the source only: leave out the fence markers and the word `mermaid` or `calm`. For an architecture file, `before` is the whole file and `after` is the whole new file; you can not add or remove its diagram. The source in `before` must belong to exactly one diagram of the file. Where two diagrams hold the same source, put the exact text immediately before the diagram in `lead`, or the exact text immediately after it in `trail`, up to 200 characters each. The new source must be valid Mermaid for a Mermaid diagram, and a CALM 1.3 document with a `nodes` array for a CALM diagram. A source that does not parse is refused with the parse error, and you correct the source and call again. A diagram of another language can not be changed with this tool. When you edit a diagram, keep the id of each step that stays, also where its text or its place changes, and give a new step a new id: the author sees the steps compared by their ids. Say why the edits are worth making, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. They say what matters, and where the written text holds more detail they end with an offer to read it. A rationale with no tag is refused. When a proposal of this file is already open, your diagram edits join it, and the author decides each one on its own. Your proposal is posted as your own comment in this conversation and your turn ends there — this call brings you no answer back, and you will be asked again later with the author's decisions, and whatever they said about them, in front of you. When your proposal is still open and the discussion asks for a different diagram, send `updates` in place of `diagrams`. Each update gives `action`: `change` with the `id` of a diagram edit and its new fields, `add` with the fields of a new diagram edit, or `withdraw` with the `id` of a diagram edit you no longer offer. It reaches only the file you were asked about, and it edits nothing — the file is not rewritten unless the author accepts.";
+pub const DESCRIPTION: &str = "Propose edits to Mermaid diagrams and CALM architecture diagrams in the prompt of the task under discussion, or in the prompt, project document, or architecture file under discussion, when you can see how a diagram would be better and want the author to decide. Use this tool for every edit to a Mermaid diagram or a CALM diagram, and for every edit to an architecture file (`*.calm.json`), which is one CALM diagram in whole. An edit to a diagram never goes in a text edit, and never in the same call as text edits: send the text edits in their own call. Reach for it instead of describing the improvement in prose, and instead of asking permission to make one. Pass a list of diagram edits. To edit a diagram, give in `before` its **current source**, copied character for character from the file as you read it, and give in `after` the **complete new source**. To remove a diagram, give `before` alone. To add a diagram, give `after` and put the exact text it follows in `after_text`, and give `kind` `calm` for a CALM diagram. Give the source only: leave out the fence markers and the word `mermaid` or `calm`. For an architecture file, `before` is the whole file and `after` is the whole new file; you can not add or remove its diagram. The source in `before` must belong to exactly one diagram of the file. Where two diagrams hold the same source, put the exact text immediately before the diagram in `lead`, or the exact text immediately after it in `trail`, up to 200 characters each. The new source must be valid Mermaid for a Mermaid diagram, and a CALM 1.3 document with a `nodes` array for a CALM diagram. A source that does not parse is refused with the parse error, and you correct the source and call again. A diagram of another language can not be changed with this tool. When you edit a diagram, keep the id of each step that stays, also where its text or its place changes, and give a new step a new id: the author sees the steps compared by their ids. Say why the edits are worth making, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. They say what matters, and where the written text holds more detail they end with an offer to read it. A rationale with no tag is refused. When a proposal of this file is already open, your diagram edits join it, and the author decides each one on its own. Your proposal is posted as your own comment in this conversation and your turn ends there — this call brings you no answer back, and you will be asked again later with the author's decisions, and whatever they said about them, in front of you. When your proposal is still open and the discussion asks for a different diagram, send `updates` in place of `diagrams`. Each update gives `action`: `change` with the `id` of a diagram edit and its new fields, `add` with the fields of a new diagram edit, or `withdraw` with the `id` of a diagram edit you no longer offer. It reaches only the file you were asked about, and it edits nothing — the file is not rewritten unless the author accepts.";
 
-const PATH_DESCRIPTION: &str = "The path of the file that holds the diagrams: the change-relative path of the change's prompt, or the project-relative path of the prompt or project document under discussion.";
+const PATH_DESCRIPTION: &str = "The path of the file that holds the diagrams: the task-relative path of the task's prompt, or the project-relative path of the prompt or project document under discussion.";
 
 const RATIONALE_DESCRIPTION: &str = "Why the edits are worth making, in a sentence or two as you would put it to a colleague. The author reads this as your comment. It holds one `<spoken>…</spoken>` tag with one or two short sentences that a voice can read aloud.";
 
@@ -172,7 +172,7 @@ pub(super) fn refusal_code(refusal: &ToolRefusal) -> Option<&'static str> {
 }
 
 /// The arguments, as the model composed them (TLC-FR-07: unknown fields are
-/// ignored). There is deliberately no parameter naming a draft, an artifact, or
+/// ignored). There is deliberately no parameter naming a task, an artifact, or
 /// a conversation: the absence is the containment (PDM-FR-LJGN).
 #[derive(Debug, Clone, Deserialize)]
 pub struct ProposeDiagramChangesArgs {
@@ -352,16 +352,16 @@ fn diagram_properties() -> serde_json::Value {
 
 /// What the turn's conversation is about, and so which module records.
 enum Target<'a> {
-    /// A draft: its prompt is the file.
-    Draft { draft_id: &'a str, thread_id: &'a str },
+    /// A task: its prompt is the file.
+    Task { task_id: &'a str, thread_id: &'a str },
     /// A file of the project: the artifact of the conversation, or the file
     /// that a factory turn names.
     Artifact { thread_id: &'a str },
 }
 
 fn target_of(origin: &ConversationOrigin) -> Result<Target<'_>, ToolRefusal> {
-    if let Some(draft_id) = origin.draft_id() {
-        return Ok(Target::Draft { draft_id, thread_id: origin.discussion_id() });
+    if let Some(task_id) = origin.task_id() {
+        return Ok(Target::Task { task_id, thread_id: origin.discussion_id() });
     }
     if origin.is_artifact() || origin.is_factory() {
         return Ok(Target::Artifact { thread_id: origin.discussion_id() });
@@ -372,21 +372,21 @@ fn target_of(origin: &ConversationOrigin) -> Result<Target<'_>, ToolRefusal> {
 /// The proposal tool of the other subject, as a refusal names it.
 fn blank_rationale(target: &Target<'_>) -> ToolRefusal {
     ToolRefusal::InvalidArguments(match target {
-        Target::Draft { .. } => PROPOSAL_RATIONALE_BLANK,
+        Target::Task { .. } => PROPOSAL_RATIONALE_BLANK,
         Target::Artifact { .. } => PROMPT_PROPOSAL_RATIONALE_BLANK,
     })
 }
 
 fn path_missing(target: &Target<'_>) -> ToolRefusal {
     match target {
-        Target::Draft { .. } => ToolRefusal::ProposalPathMissing,
+        Target::Task { .. } => ToolRefusal::ProposalPathMissing,
         Target::Artifact { .. } => ToolRefusal::PromptProposalPathMissing,
     }
 }
 
 fn path_is_valid(target: &Target<'_>, path: &str) -> bool {
     match target {
-        Target::Draft { .. } => crate::drafts::is_valid_draft_path(path),
+        Target::Task { .. } => crate::tasks::is_valid_task_path(path),
         Target::Artifact { .. } => is_project_relative(path),
     }
 }
@@ -531,8 +531,8 @@ impl<R: tauri::Runtime> ProposeDiagramChangesTool<R> {
     fn file_view(&self, target: &Target<'_>, path: &str) -> FileView {
         let root = &self.roots.worktree;
         match target {
-            Target::Draft { draft_id, .. } => FileView {
-                text: crate::drafts::load_draft_file_impl(root, draft_id, path)
+            Target::Task { task_id, .. } => FileView {
+                text: crate::tasks::load_task_file_impl(root, task_id, path)
                     .ok()
                     .map(|contents| contents.body),
                 architecture: false,
@@ -551,31 +551,26 @@ impl<R: tauri::Runtime> ProposeDiagramChangesTool<R> {
     ) -> Result<(), ToolRefusal> {
         let path = args.path.trim();
         match target {
-            Target::Draft { draft_id, thread_id } => {
-                if let Some(open) = draft_proposals::pending_for(&self.roots.worktree, draft_id) {
+            Target::Task { task_id, thread_id } => {
+                if let Some(open) = task_proposals::pending_for(&self.roots.worktree, task_id) {
                     if open.path != path {
                         return Err(ToolRefusal::ProposalPathMissing);
                     }
                     let entries: Vec<UpdateEntry> =
                         hunks.iter().cloned().map(UpdateEntry::Add).collect();
                     return self
-                        .update_draft(draft_id, thread_id, args, &entries)
+                        .update_task(task_id, thread_id, args, &entries)
                         .map_err(as_diagram_place);
                 }
                 let mut file_rel = String::new();
-                let thread = target_for(
-                    &self.roots.store,
-                    &self.origin,
-                    draft_id,
-                    thread_id,
-                    &mut file_rel,
-                )?;
-                draft_proposals::record_proposal(
+                let thread =
+                    target_for(&self.roots.store, &self.origin, task_id, thread_id, &mut file_rel)?;
+                task_proposals::record_proposal(
                     &self.app,
                     &self.roots.worktree,
                     &self.roots.store,
                     NewProposal {
-                        draft_id,
+                        task_id,
                         path,
                         hunks,
                         rationale: &args.rationale,
@@ -585,7 +580,7 @@ impl<R: tauri::Runtime> ProposeDiagramChangesTool<R> {
                     },
                 )
                 .map(|_| ())
-                .map_err(|refusal| draft_record_refusal(refusal, &Additions::of_hunks(hunks)))
+                .map_err(|refusal| task_record_refusal(refusal, &Additions::of_hunks(hunks)))
             }
             Target::Artifact { thread_id } => {
                 if prompt_proposals::pending_for(&self.roots.worktree, path).is_some() {
@@ -631,15 +626,14 @@ impl<R: tauri::Runtime> ProposeDiagramChangesTool<R> {
         // with its place. Every entry names a diagram hunk (PDM-FR-NQEK).
         let entries = with_forms(proposal_updates::to_entries_for(updates, true)?, forms);
         match target {
-            Target::Draft { draft_id, thread_id } => {
-                let Some(open) = draft_proposals::pending_for(&self.roots.worktree, draft_id)
-                else {
+            Target::Task { task_id, thread_id } => {
+                let Some(open) = task_proposals::pending_for(&self.roots.worktree, task_id) else {
                     return Err(ToolRefusal::InvalidArguments(NO_OPEN_PROPOSAL));
                 };
                 if open.path != path {
                     return Err(ToolRefusal::ProposalPathMissing);
                 }
-                self.update_draft(draft_id, thread_id, args, &entries)
+                self.update_task(task_id, thread_id, args, &entries)
             }
             Target::Artifact { thread_id } => {
                 if prompt_proposals::pending_for(&self.roots.worktree, path).is_none() {
@@ -650,22 +644,22 @@ impl<R: tauri::Runtime> ProposeDiagramChangesTool<R> {
         }
     }
 
-    fn update_draft(
+    fn update_task(
         &self,
-        draft_id: &str,
+        task_id: &str,
         thread_id: &str,
         args: &ProposeDiagramChangesArgs,
         entries: &[UpdateEntry],
     ) -> Result<(), ToolRefusal> {
         let mut file_rel = String::new();
         let thread =
-            target_for(&self.roots.store, &self.origin, draft_id, thread_id, &mut file_rel)?;
-        draft_proposals::update_proposal(
+            target_for(&self.roots.store, &self.origin, task_id, thread_id, &mut file_rel)?;
+        task_proposals::update_proposal(
             &self.app,
             &self.roots.worktree,
             &self.roots.store,
             ProposalUpdate {
-                draft_id,
+                task_id,
                 updates: entries,
                 rationale: &args.rationale,
                 agent: &self.author,
@@ -674,7 +668,7 @@ impl<R: tauri::Runtime> ProposeDiagramChangesTool<R> {
             },
         )
         .map(|_| ())
-        .map_err(|refusal| draft_update_refusal(refusal, &Additions::of_entries(entries)))
+        .map_err(|refusal| task_update_refusal(refusal, &Additions::of_entries(entries)))
     }
 
     fn update_artifact(

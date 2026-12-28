@@ -55,7 +55,7 @@ const event = (over: Partial<ModelDowngrade> = {}): ModelDowngrade => ({
   ...over,
 });
 
-const draftAddress = mintAddress(PROJECT, WORKTREE, { kind: "draft", draftId: "dr1" });
+const taskAddress = mintAddress(PROJECT, WORKTREE, { kind: "task", taskId: "dr1" });
 
 const base: WindowSnapshot = {
   focused: true,
@@ -122,23 +122,23 @@ describe("the model downgrade raise", () => {
       level: "Warn",
       title: "Model changed",
       body: "Requested claude-opus-5-5, served claude-opus-4-8.",
-      address: draftAddress,
+      address: taskAddress,
       dismissLabel: "Acknowledge",
     });
     expect(toast.menu?.items.map((i) => i.label)).toEqual(["1 hour", "1 day", "1 week", "Forever"]);
     expect(posts()).toHaveLength(0);
   });
 
-  it("NTF-FR-FPBH, NTF-FR-08: the toast shows while the author looks at the draft of the conversation", async () => {
-    useWindow({ ...base, activeTarget: { kind: "draft", draftId: "dr1" } });
+  it("NTF-FR-FPBH, NTF-FR-08: the toast shows while the author looks at the task of the conversation", async () => {
+    useWindow({ ...base, activeTarget: { kind: "task", taskId: "dr1" } });
     await handleModelDowngrade(event(), ROOT, () => NOW);
     expect(visibleToasts()).toHaveLength(1);
   });
 
   it("NTF-FR-FPBH, NTF-FR-ZSIK: reaching the target does not remove the toast, as it removes an ordinary one", async () => {
     await handleModelDowngrade(event(), ROOT, () => NOW);
-    showToast({ key: "other", level: "Warn", title: "t", body: "", address: draftAddress });
-    notifyArrived(draftAddress);
+    showToast({ key: "other", level: "Warn", title: "t", body: "", address: taskAddress });
+    notifyArrived(taskAddress);
     expect(visibleToasts().map((t) => t.key)).toEqual([
       downgradeKey("claude-opus-5-5", "claude-opus-4-8"),
     ]);
@@ -173,7 +173,7 @@ describe("the model downgrade raise", () => {
       title: "Model changed",
       subtitle: "acme",
       body: "Requested claude-opus-5-5, served claude-opus-4-8.",
-      payload: draftAddress,
+      payload: taskAddress,
     });
   });
 
@@ -185,8 +185,8 @@ describe("the model downgrade raise", () => {
     expect(downgradeRecords()).toHaveLength(1);
   });
 
-  it("NTF-FR-CXWO: the address is the draft, the artifact file, the Notes panel, or the run", () => {
-    expect(downgradeTarget(event())).toEqual({ kind: "draft", draftId: "dr1" });
+  it("NTF-FR-CXWO: the address is the task, the artifact file, the Notes panel, or the run", () => {
+    expect(downgradeTarget(event())).toEqual({ kind: "task", taskId: "dr1" });
     expect(
       downgradeTarget(event({ origin: { discussionId: "d", target: { kind: "artifact", artifactId: "a/b.md" } } })),
     ).toEqual({ kind: "file", path: "a/b.md" });

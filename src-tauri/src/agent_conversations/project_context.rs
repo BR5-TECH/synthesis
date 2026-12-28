@@ -22,11 +22,11 @@ pub(super) fn project_section(roots: Roots<'_>) -> InputSection {
     if let Some(branch) = branch {
         attributes.push(("branch".to_string(), branch.name));
     }
-    let mut changes = crate::drafts::list_drafts_impl(roots.synthesis).drafts;
-    changes.retain(|c| c.status == crate::drafts::DraftStatus::Active);
+    let mut changes = crate::tasks::list_tasks_impl(roots.synthesis).tasks;
+    changes.retain(|c| c.status == crate::tasks::TaskStatus::Active);
     changes.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
     let notes = crate::notes::list_all_notes_in(roots.synthesis, roots.store).len();
-    let mut lines = vec![format!("Open changes: {}. Notes: {notes}.", changes.len())];
+    let mut lines = vec![format!("Open tasks: {}. Notes: {notes}.", changes.len())];
     lines
         .extend(changes.iter().take(MAX_NAMED_CHANGES).map(|c| format!("- {} ({})", c.name, c.id)));
     if changes.len() > MAX_NAMED_CHANGES {

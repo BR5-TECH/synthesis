@@ -4,8 +4,8 @@
  * GRU-FR-JRMA, GRU-FR-QMWX, GRU-FR-PRNW, GRU-FR-PLFW).
  *
  * A pull run is a graduation run that carries `merge` data with a `pull`
- * subject. It has no draft, so every sentence here names the local branch and
- * its source and none names a draft (GRU-FR-ZKYU). No operation merges a
+ * subject. It has no task, so every sentence here names the local branch and
+ * its source and none names a task (GRU-FR-ZKYU). No operation merges a
  * stream on the author's machine (per `../../../specifications/core/RPR-run-pull-request.md`
  * RPR-FR-SHYE), so a stream merge has no sentence here. Pure functions of a run
  * as the backend reports it.
@@ -28,12 +28,12 @@ export function isPullRun(run: GraduationRun): boolean {
  * GRU-FR-HDPQ / GRU-FR-WEBM: the title of a run.
  *
  * A pull run's title is `merge.name`, and a PR summary run's is
- * `prSummary.name` (`Summarize <head>`). A draft run's is its draft's name.
- * They are never mixed: neither a pull run nor a PR summary run names a draft.
+ * `prSummary.name` (`Summarize <head>`). A task run's is its task's name.
+ * They are never mixed: neither a pull run nor a PR summary run names a task.
  */
 export function runTitle(run: GraduationRun): string {
   // GRU-FR-HABG / OCR-FR-FZVF: an OpenSpec change run's title is
-  // `Apply <change>` or `Rework <change>`, where a draft run names its draft.
+  // `Apply <change>` or `Rework <change>`, where a task run names its task.
   return (
     run.prSummary?.name ?? run.merge?.name ?? changeRunTitle(run) ?? run.input?.draftName ?? ""
   );

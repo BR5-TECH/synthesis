@@ -41,7 +41,7 @@ fn stub_resolve(_: &tauri::AppHandle<Mock>, identifier: &str) -> Result<String, 
 struct Fixture {
     open: crate::tools::tests::Fixture,
     path: std::path::PathBuf,
-    draft_id: String,
+    task_id: String,
     thread_id: String,
     requested: Arc<AtomicBool>,
 }
@@ -51,11 +51,11 @@ impl Fixture {
         let dir = TempDir::new().expect("tempdir");
         let path = crate::changes::canonicalize_lenient(dir.path());
         let root = crate::fs::RootFs::for_root(&path);
-        let created = crate::drafts::create_draft_at_root(&root, Some("relay")).expect("draft");
+        let created = crate::tasks::create_task_at_root(&root, Some("relay")).expect("draft");
         let thread = crate::comments::open_discussion_in(
             &root,
             &root,
-            &DiscussionTarget::Draft { draft_id: created.draft.id.clone() },
+            &DiscussionTarget::Task { task_id: created.task.id.clone() },
             None,
             "@arch export the guide".into(),
             Vec::new(),
@@ -65,7 +65,7 @@ impl Fixture {
         Fixture {
             open: mounted(dir),
             path,
-            draft_id: created.draft.id,
+            task_id: created.task.id,
             thread_id: thread.id,
             requested: Arc::new(AtomicBool::new(false)),
         }
@@ -79,7 +79,7 @@ impl Fixture {
         RequestDocumentExportTool::new(
             self.open.handle(),
             crate::agent_conversations::OwnedRoots::new(self.root(), self.root()),
-            ConversationOrigin::stub_draft(self.thread_id.clone(), self.draft_id.clone(), false),
+            ConversationOrigin::stub_task(self.thread_id.clone(), self.task_id.clone(), false),
             agent(),
             Arc::clone(&self.requested),
         )
@@ -91,7 +91,7 @@ impl Fixture {
     }
 
     fn thread(&self) -> crate::comments::Discussion {
-        crate::comments::fold_discussion(&self.root(), &self.draft_id)
+        crate::comments::fold_discussion(&self.root(), &self.task_id)
             .into_iter()
             .find(|t| t.id == self.thread_id)
             .expect("the thread")
@@ -166,7 +166,7 @@ fn a_request_records_one_request_and_one_comment_and_ends_the_turn() {
     assert_eq!(stored.state, ExportRequestState::Pending);
     assert_eq!(stored.path, "docs/guide.md");
     assert_eq!(stored.discussion_id, f.thread_id);
-    assert_eq!(stored.target, DiscussionTarget::Draft { draft_id: f.draft_id.clone() });
+    assert_eq!(stored.target, DiscussionTarget::Task { task_id: f.task_id.clone() });
 }
 
 // RDX-FR-POVJ / CMS-FR-OKDW: a call with no format records none.
@@ -244,7 +244,7 @@ fn a_resolved_conversation_is_refused_and_not_retryable() {
     let f = Fixture::new();
     crate::comments::set_resolution_to(
         &f.root(),
-        crate::comments::ThreadRef::discussion(&f.draft_id),
+        crate::comments::ThreadRef::discussion(&f.task_id),
         &f.thread_id,
         true,
         &human(),
@@ -266,7 +266,7 @@ fn a_missing_conversation_is_not_recorded() {
     let tool = RequestDocumentExportTool::new(
         f.open.handle(),
         crate::agent_conversations::OwnedRoots::new(f.root(), f.root()),
-        ConversationOrigin::stub_draft("no-such-thread", f.draft_id.clone(), false),
+        ConversationOrigin::stub_task("no-such-thread", f.task_id.clone(), false),
         agent(),
         Arc::clone(&f.requested),
     )
@@ -288,7 +288,7 @@ fn no_open_project_is_the_shared_refusal() {
     let tool = RequestDocumentExportTool::new(
         app.handle().clone(),
         crate::agent_conversations::OwnedRoots::new(root.clone(), root),
-        ConversationOrigin::stub_draft("t", "d", false),
+        ConversationOrigin::stub_task("t", "d", false),
         agent(),
         Arc::new(AtomicBool::new(false)),
     )

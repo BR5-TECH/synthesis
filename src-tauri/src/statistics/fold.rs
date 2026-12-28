@@ -1,5 +1,5 @@
-//! The fold that turns a draft's log into its totals
-//! (`../../../specifications/core/DSS-draft-statistics-storage.md` DSS-FR-YOVS).
+//! The fold that turns a task's log into its totals
+//! (`../../../specifications/core/DSS-task-statistics-storage.md` DSS-FR-YOVS).
 //!
 //! Total and deterministic: the same log folds to the same totals whatever
 //! order its lines physically appear in, because two application processes
@@ -165,11 +165,11 @@ struct UsageLine {
     tokens: ReportedTokens,
 }
 
-/// DSS-FR-YOVS: fold a draft's log into its totals.
+/// DSS-FR-YOVS: fold a task's log into its totals.
 ///
 /// `text` is the whole log; lines that cannot be read are skipped, counted, and
 /// left in the file (DSS-FR-LDFK).
-pub fn fold_log(draft_id: &str, text: &str) -> DraftStatistics {
+pub fn fold_log(task_id: &str, text: &str) -> TaskStatistics {
     let mut events: Vec<StatisticsEvent> = Vec::new();
     let mut unreadable_lines: u32 = 0;
     let mut damage = Damage::default();
@@ -304,7 +304,7 @@ pub fn fold_log(draft_id: &str, text: &str) -> DraftStatistics {
                     tokens: *tokens,
                 });
             }
-            EventBody::DraftHistoryEntry { entry_id, .. } => {
+            EventBody::TaskHistoryEntry { entry_id, .. } => {
                 if !in_scope(&event.at, boundary_ms) {
                     continue;
                 }
@@ -332,8 +332,8 @@ pub fn fold_log(draft_id: &str, text: &str) -> DraftStatistics {
         }
     }
 
-    DraftStatistics {
-        draft_id: draft_id.to_string(),
+    TaskStatistics {
+        task_id: task_id.to_string(),
         boundary_at,
         totals: totals_of(&acc, &damage),
         unreadable_lines,
@@ -370,11 +370,11 @@ fn state(saw_family: bool, damaged: bool) -> Availability {
     }
 }
 
-fn totals_of(acc: &Accumulator, damage: &Damage) -> DraftStatisticsTotals {
-    DraftStatisticsTotals {
+fn totals_of(acc: &Accumulator, damage: &Damage) -> TaskStatisticsTotals {
+    TaskStatisticsTotals {
         editing_time_ms: Measure::of(acc.editing_ms, state(acc.saw_editing, damage.editing())),
         ai_interactions: Measure::of(acc.interactions, state(acc.saw_turn, damage.turn())),
-        draft_edits: Measure::of(acc.history_entries, state(acc.saw_history, damage.history())),
+        task_edits: Measure::of(acc.history_entries, state(acc.saw_history, damage.history())),
         accepted_proposals: Measure::of(acc.accepted, state(acc.saw_proposal, damage.proposal())),
         rejected_proposals: Measure::of(acc.rejected, state(acc.saw_proposal, damage.proposal())),
         // DSS-FR-UBLC: the conversation-scoped records read a second way, which

@@ -26,7 +26,7 @@ The backend that decides where the project's one delivery plan lives, and that m
 12. **DSR-FR-RCLA** `publish_delivery_to_github()` refuses with `not_file_source` where the resolved source is not `file`, and with the error of the GitHub configuration where it is not `valid` (per `GPP-github-polling.md` GPP-FR-DEZO). A publish takes its edit turn (per `GDP-github-delivery-plan.md` GDP-FR-IRDD) before it resolves the source, so a publish that waited for another publish to complete is refused with `not_file_source`. A refused publish changes nothing.
 13. **DSR-FR-GXSE** A publish reads the Flow file and validates it (per `FGV-flow-graph-validation.md` FGV-FR-02). An invalid Flow is refused with `flow_invalid` and its report. A valid Flow is created on GitHub through the `create_item` edit of `GDP-github-delivery-plan.md` (GDP-FR-UDOL), containers before their members, and then each `blocks` edge through the `add_edge` edit.
 13. **DSR-FR-TDKJ** A publish also writes the HLD citation, the release, and the priority of each created item, through the `set_hld`, `set_release`, and `set_priority` edits of `GDP-github-delivery-plan.md`.
-14. **DSR-FR-PTIT** A publish writes each item's references, footprint, and draft link, the `relates` edges, the Flow's references, the milestone order, and the file's layout into the per-machine state of `DMS-delivery-machine-state.md`, under the ids of the created items. The Flow's name and description stay in the file alone.
+14. **DSR-FR-PTIT** A publish writes each item's references, footprint, and task link, the `relates` edges, the Flow's references, the milestone order, and the file's layout into the per-machine state of `DMS-delivery-machine-state.md`, under the ids of the created items. The Flow's name and description stay in the file alone.
 15. **DSR-FR-ULON** A publish records each created tracker item in the publish journal (per `DMS-delivery-machine-state.md` DMS-FR-RVJQ) before its next request. A failed publish stops, keeps the journal, and returns the error with the URL of each item created. A later publish of the same Flow reuses each journal entry and creates only the rest.
 16. **DSR-FR-WEVP** A publish that completes sets the source choice to `github`, removes the journal, and returns the counts of the milestones, issues, and relations it created. The plan file stays unchanged.
 17. **DSR-FR-OIAS** `export_delivery_to_file()` refuses with `not_github_source` where the resolved source is not `github`. It reads the plan through `load_github_delivery_plan(true)` (per `GDP-github-delivery-plan.md` GDP-FR-QSHX) and refuses with the error of that read.
@@ -78,7 +78,7 @@ DeliveryMilestones {
     item_id, name,
     due,             // "YYYY-MM-DD" | null
     state,           // ItemDeliveryState.state (FDL-flow-delivery.md)
-    leaf_counts,     // { not_started, drafting, in_progress, done, dropped }
+    leaf_counts,     // { not_started, written, in_progress, done, dropped }
     blocked_leaves,  // count of blocked work items under the milestone (DSR-FR-FQZD)
     current,         // true on one milestone at most (DSR-FR-FQZD)
     release          // release name, or null (DSR-FR-RRDA)

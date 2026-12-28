@@ -115,8 +115,8 @@ export interface GraduationOpenspec {
   proposalId?: string | null;
 }
 
-/** DRS-FR-VHMB: the change a draft's propose run writes, and its stream. */
-export interface DraftOpenspecChange {
+/** DRS-FR-VHMB: the change a task's propose run writes, and its stream. */
+export interface TaskOpenspecChange {
   name: string;
   streamId: string;
 }

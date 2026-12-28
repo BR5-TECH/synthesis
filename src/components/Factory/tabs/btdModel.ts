@@ -19,7 +19,7 @@ import type { Overlap } from "./tabModel";
 
 /** BTD-FR-UKLN. */
 export function batchTitle(count: number, oneTitle: string | null): string {
-  return count === 1 && oneTitle ? `Start ${oneTitle}?` : `Start ${count} approved change requests?`;
+  return count === 1 && oneTitle ? `Start ${oneTitle}?` : `Start ${count} approved tasks?`;
 }
 
 const LEVEL_WORDS: Readonly<Record<FactoryLevel, string>> = {
@@ -129,9 +129,9 @@ export function refusalWords(reason: string): string {
     case "cost_gate":
       return "A cost limit of its milestone or release is reached.";
     case "not_approved":
-      return "The change request is not approved.";
-    case "no_change_request":
-      return "The task has no change request.";
+      return "The task is not approved.";
+    case "no_text":
+      return "The task has no text.";
     case "waiting":
       return "The task waits for another task to merge.";
     case "held":

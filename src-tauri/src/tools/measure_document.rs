@@ -1,7 +1,7 @@
 //! Measure document tool (`MDT-measure-document-tool.md`).
 //!
 //! The tool an agent reaches for before it decides to read a whole document.
-//! It returns the size of a project file or of a draft's prompt — lines,
+//! It returns the size of a project file or of a task's prompt — lines,
 //! characters, and an estimate of tokens — with the size limit for documents in
 //! this conversation and whether the document is above it. It returns no text.
 //!
@@ -31,12 +31,12 @@ mod tests;
 pub const NAME: &str = "measure_document";
 
 /// MDT-FR-YFZQ: the fixed text the model reads, compiled into the binary.
-pub const DESCRIPTION: &str = "Measure the size of a project file or of a change's prompt without reading it. Use this before you decide to read a whole document: it tells you how many lines and characters the document holds, an estimate of how many tokens it takes, and whether it is above the size limit for documents in this conversation. Pass `path` for a project file or `change_id` for a change, not both. The token count is an estimate, not an exact count. When the document is above the limit, do not read it whole: read only the parts you need, with `offset` and `limit`. It returns no text of the document and changes nothing.";
+pub const DESCRIPTION: &str = "Measure the size of a project file or of a task's prompt without reading it. Use this before you decide to read a whole document: it tells you how many lines and characters the document holds, an estimate of how many tokens it takes, and whether it is above the size limit for documents in this conversation. Pass `path` for a project file or `task_id` for a task, not both. The token count is an estimate, not an exact count. When the document is above the limit, do not read it whole: read only the parts you need, with `offset` and `limit`. It returns no text of the document and changes nothing.";
 
-const PATH_DESCRIPTION: &str = "The project-relative path of a file to measure, exactly as it was reported to you. Leave it out when you pass `change_id`.";
+const PATH_DESCRIPTION: &str = "The project-relative path of a file to measure, exactly as it was reported to you. Leave it out when you pass `task_id`.";
 
-const CHANGE_ID_DESCRIPTION: &str =
-    "The ID of a change to measure; its current prompt is measured. Leave it out when you pass `path`.";
+const TASK_ID_DESCRIPTION: &str =
+    "The ID of a task to measure; its current prompt is measured. Leave it out when you pass `path`.";
 
 /// The arguments, as the model composed them. Unknown fields are ignored
 /// (TLC-FR-07), and a blank value counts as absent.
@@ -44,17 +44,17 @@ const CHANGE_ID_DESCRIPTION: &str =
 pub struct MeasureDocumentArgs {
     #[serde(default)]
     pub path: Option<String>,
-    /// `change_id` in the schema (PVC-FR-SQAF). `draft_id` is the earlier
-    /// name, which a stored call of an earlier turn carries, and the schema
-    /// does not show it. The Rust field keeps its internal name (PVC-FR-ODXM).
+    /// The aliases are the earlier names of the argument, which a stored call of
+    /// an earlier turn carries (PVC-FR-SQAF). The schema does not show them.
     #[serde(
         default,
-        rename = "change_id",
-        alias = "draft_id",
+        alias = "taskId",
+        alias = "change_id",
         alias = "changeId",
+        alias = "draft_id",
         alias = "draftId"
     )]
-    pub draft_id: Option<String>,
+    pub task_id: Option<String>,
 }
 
 /// TLC-FR-06: the JSON Schema for [`MeasureDocumentArgs`].
@@ -63,7 +63,7 @@ pub fn parameters() -> serde_json::Value {
         "type": "object",
         "properties": {
             "path": { "type": "string", "description": PATH_DESCRIPTION },
-            "change_id": { "type": "string", "description": CHANGE_ID_DESCRIPTION },
+            "task_id": { "type": "string", "description": TASK_ID_DESCRIPTION },
         },
         // MDT-FR-OTUZ: exactly one is needed, which no schema keyword states,
         // so neither is listed as required.
@@ -91,7 +91,7 @@ pub struct MeasureDocumentOutput {
 /// The one target a call names (MDT-FR-OTUZ).
 enum Target<'a> {
     Path(&'a str),
-    Draft(&'a str),
+    Task(&'a str),
 }
 
 fn present(value: &Option<String>) -> Option<&str> {
@@ -99,9 +99,9 @@ fn present(value: &Option<String>) -> Option<&str> {
 }
 
 fn target_of(args: &MeasureDocumentArgs) -> Result<Target<'_>, ToolRefusal> {
-    match (present(&args.path), present(&args.draft_id)) {
+    match (present(&args.path), present(&args.task_id)) {
         (Some(path), None) => Ok(Target::Path(path)),
-        (None, Some(id)) => Ok(Target::Draft(id)),
+        (None, Some(id)) => Ok(Target::Task(id)),
         _ => Err(ToolRefusal::InvalidArguments(MEASURE_NOT_ONE_TARGET)),
     }
 }
@@ -148,21 +148,21 @@ fn file_text(
     super::file_read::read_regular_text(root.access(), &absolute).map_err(file_refusal)
 }
 
-/// MDT-FR-TVWI: the live prompt of a draft, on the terms of `read_change`.
-fn draft_text(root: &crate::fs::RootFs, draft_id: &str) -> Result<String, ToolRefusal> {
-    crate::drafts::read_draft_prompt(root, draft_id).map(|d| d.content).map_err(|error| match error
-        .as_str()
-    {
-        crate::drafts::ERR_NOT_SINGLE_FILE => ToolRefusal::MeasureDraftInconsistent,
-        crate::drafts::ERR_PROMPT_UNREADABLE => ToolRefusal::MeasureUnreadable,
-        _ => ToolRefusal::DraftNotFound,
+/// MDT-FR-TVWI: the live prompt of a task, on the terms of `read_task`.
+fn task_text(root: &crate::fs::RootFs, task_id: &str) -> Result<String, ToolRefusal> {
+    crate::tasks::read_task_prompt(root, task_id).map(|d| d.content).map_err(|error| {
+        match error.as_str() {
+            crate::tasks::ERR_NOT_SINGLE_FILE => ToolRefusal::MeasureTaskInconsistent,
+            crate::tasks::ERR_PROMPT_UNREADABLE => ToolRefusal::MeasureUnreadable,
+            _ => ToolRefusal::TaskNotFound,
+        }
     })
 }
 
 /// MDT-FR-LWAK … MDT-FR-FHWP: measure the one target against `budget`.
 ///
 /// `root` is the root of the agent session. `stored` is the application's own
-/// root, which holds the changes and tells whether a file is a readable one
+/// root, which holds the tasks and tells whether a file is a readable one
 /// (MDT-FR-UYKC), and `input_files` the files whose text the input of the turn holds.
 pub fn measure(
     root: &crate::fs::RootFs,
@@ -174,7 +174,7 @@ pub fn measure(
     let text = match target_of(args)? {
         Target::Path(path) => file_text(root, stored, input_files, path)?,
         // SBS-FR-VOTB: a change is not in the reach of the session.
-        Target::Draft(id) => draft_text(stored, id)?,
+        Target::Task(id) => task_text(stored, id)?,
     };
     let size = DocumentSize::of(&text);
     let limit_tokens = budget.limit_tokens();
@@ -201,7 +201,7 @@ fn logged_target(args: &MeasureDocumentArgs) -> crate::logging::Fields {
     let bound = |value: &Option<String>| {
         value.as_deref().map(|v| bounded_argument(v, LOGGED_TARGET_LIMIT)).unwrap_or_default()
     };
-    log_fields! { "path" => bound(&args.path), "draft_id" => bound(&args.draft_id) }
+    log_fields! { "path" => bound(&args.path), "task_id" => bound(&args.task_id) }
 }
 
 // ---------------------------------------------------------------------------

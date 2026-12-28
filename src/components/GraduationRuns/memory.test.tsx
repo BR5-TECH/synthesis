@@ -296,7 +296,7 @@ describe("what the rail remembers", () => {
     cleanup();
     render(<GraduationRuns selectRun={{ runId: "r3" }} />);
     await waitFor(() => expect(selectorValue("Run view")).toBe("all"));
-    // "Run" matches every draft name, so the author's own text stays where
+    // "Run" matches every task name, so the author's own text stays where
     // they typed it.
     expect(screen.getByRole("searchbox", { name: "Filter runs" })).toHaveValue(
       "Run",

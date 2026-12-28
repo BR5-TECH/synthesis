@@ -85,7 +85,7 @@ export function BoardStatus({ facts }: { facts: ItemFacts }) {
 
 /**
  * DBR-FR-GFGG / DBR-FR-ZBVZ / MDL-FR-PUCM: the markers: pending, Blocked,
- * Overlap, and the draft, each a badge with a lowercase word. Each keeps its
+ * Overlap, and the task, each a badge with a lowercase word. Each keeps its
  * tooltip, and Blocked and Overlap keep their activation.
  */
 export function BoardMarks({
@@ -99,7 +99,7 @@ export function BoardMarks({
 }) {
   const external = externalBlockers(facts);
   const blockers = [...facts.blockers.map((b) => b.name), ...external];
-  const draftName = facts.state?.draft?.name ?? item.draftId;
+  const taskName = facts.state?.task?.name ?? item.draftId;
   const blocked = facts.state?.blocked === true && blockers.length > 0;
   if (!facts.pending && !facts.proposal && !facts.ghost && !blocked && !facts.overlap && item.draftId === undefined) {
     return null;
@@ -156,25 +156,25 @@ export function BoardMarks({
         </button>
       )}
       {item.draftId !== undefined &&
-        (facts.state?.draftMissing ? (
+        (facts.state?.taskMissing ? (
           <span
             className="badge badge--warn"
             role="img"
-            aria-label={`Change ${item.draftId} is missing`}
-            title={`Change ${item.draftId} is missing`}
-            data-testid="flow-draft-missing"
+            aria-label={`Task text ${item.draftId} is missing`}
+            title={`Task text ${item.draftId} is missing`}
+            data-testid="flow-task-missing"
           >
-            change missing
+            text missing
           </span>
         ) : (
           <span
             className="badge"
             role="img"
-            aria-label={`Change ${draftName}`}
-            title={`Change ${draftName}`}
-            data-testid="flow-draft-glyph"
+            aria-label={`Task text ${taskName}`}
+            title={`Task text ${taskName}`}
+            data-testid="flow-task-glyph"
           >
-            change
+            text
           </span>
         ))}
     </span>
@@ -256,7 +256,7 @@ export interface BoardCardProps {
  * DBR-FR-LNZI .. DBR-FR-CJSG: a task or a defect on the board: its kind chip
  * and its address on the top line, its name on at most two lines, and its
  * status dot, its status, and its markers on the bottom line. It shows no
- * reference, excerpt, or draft row; the panel shows them.
+ * reference, excerpt, or task row; the panel shows them.
  */
 export function BoardCard(props: BoardCardProps) {
   if (props.facts.ghost) return <GhostCard {...props} ghost={props.facts.ghost} />;

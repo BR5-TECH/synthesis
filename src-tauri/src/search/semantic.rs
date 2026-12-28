@@ -1,9 +1,9 @@
 //! The semantic mode of the search bar (SCC-FR-UYZW through SCC-FR-DBBK).
 //!
 //! It reads no file and walks no candidate list. Specifications and documents
-//! are ranked by `hybrid_search` of `EMB-embeddings-index.md`, drafts by the
+//! are ranked by `hybrid_search` of `EMB-embeddings-index.md`, tasks by the
 //! `drafts` BM25 index, and each group keeps the best chunk of each file,
-//! document, or draft.
+//! document, or task.
 
 use crate::project_scope::ProjectStores;
 use std::collections::HashSet;
@@ -63,8 +63,8 @@ pub(super) fn run<R: tauri::Runtime>(
     let collection = app.try_project_store::<crate::documents::DocumentsCollection>();
     hits.extend(document_hits(documents, collection.as_deref(), per_group));
 
-    let drafts = bm25_index::search(&indexer, &[IndexId::Drafts], query, wanted);
-    hits.extend(draft_hits(drafts, &root, per_group));
+    let tasks = bm25_index::search(&indexer, &[IndexId::Tasks], query, wanted);
+    hits.extend(task_hits(tasks, &root, per_group));
     if let Some(reason) = stop.reason() {
         return end(reason);
     }
@@ -85,7 +85,7 @@ pub fn snippet_of(text: &str) -> String {
     cut
 }
 
-/// The best chunk of each file, document, or draft, in rank order.
+/// The best chunk of each file, document, or task, in rank order.
 fn best_per_key(
     hits: Vec<ChunkHit>,
     key: impl Fn(&ChunkHit) -> Option<String>,
@@ -120,7 +120,7 @@ pub fn spec_hits(
                 line: None,
                 snippet: Some(snippet_of(&hit.text)),
                 document_id: None,
-                draft_id: None,
+                task_id: None,
                 comment_id: None,
                 author: None,
                 at: None,
@@ -162,7 +162,7 @@ pub fn document_hits(
                 line: None,
                 snippet: Some(snippet_of(&hit.text)),
                 document_id: Some(entry.id),
-                draft_id: None,
+                task_id: None,
                 comment_id: None,
                 author: None,
                 at: None,
@@ -175,16 +175,16 @@ pub fn document_hits(
         .collect()
 }
 
-/// SCC-FR-UDOH: draft hits. A draft that no longer exists gives no hit.
-pub fn draft_hits(hits: Vec<ChunkHit>, root: &crate::fs::RootFs, limit: usize) -> Vec<SearchHit> {
-    let drafts_root = root.synthesis_root().path().join(crate::storage_floor::DRAFTS_REL);
-    best_per_key(hits, |hit| hit.draft_id.clone())
+/// SCC-FR-UDOH: task hits. A task that no longer exists gives no hit.
+pub fn task_hits(hits: Vec<ChunkHit>, root: &crate::fs::RootFs, limit: usize) -> Vec<SearchHit> {
+    let tasks_root = root.synthesis_root().path().join(crate::storage_floor::TASKS_REL);
+    best_per_key(hits, |hit| hit.task_id.clone())
         .into_iter()
         .filter_map(|(id, hit)| {
-            let record = crate::drafts::draft_record(root, &id).ok()?;
-            let dir = crate::drafts::draft_dir(root, &id).ok()?;
+            let record = crate::tasks::task_record(root, &id).ok()?;
+            let dir = crate::tasks::task_dir(root, &id).ok()?;
             let folder = dir
-                .strip_prefix(&drafts_root)
+                .strip_prefix(&tasks_root)
                 .ok()
                 .and_then(|rel| rel.parent())
                 .map(|p| p.to_string_lossy().replace('\\', "/"))
@@ -194,14 +194,14 @@ pub fn draft_hits(hits: Vec<ChunkHit>, root: &crate::fs::RootFs, limit: usize) -
                 name: record.name,
                 path: folder,
                 ordinal: 0,
-                group: SearchGroup::Draft,
+                group: SearchGroup::Task,
                 match_kind: MatchKind::Content,
                 subtype: None,
                 edit_context: None,
                 line: None,
                 snippet: Some(snippet_of(&hit.text)),
                 document_id: None,
-                draft_id: Some(record.id),
+                task_id: Some(record.id),
                 comment_id: None,
                 author: None,
                 at: None,

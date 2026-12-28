@@ -16,7 +16,7 @@
 //! Every write is one atomic whole-file write (RMS-FR-PFOB), and every read and
 //! write goes through the FSA primitives of `crate::fs` with the store as the
 //! root. No log record of this module carries a footprint path, an artifact id,
-//! a draft id, an item name, or a scope (DMS-FR-ROMF): a record names the kind
+//! a task id, an item name, or a scope (DMS-FR-ROMF): a record names the kind
 //! of the record and counts.
 
 pub mod commands;

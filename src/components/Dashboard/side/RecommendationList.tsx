@@ -11,7 +11,7 @@ import { logInfo, logWarn } from "../../../logging";
 import { factoryErrorCode, factoryErrorMessage } from "../../../state/factoryErrors";
 import { ensureMainBranchWrite } from "../../../state/mainBranchWrite";
 import { showFactoryDone } from "../../../state/factoryToasts";
-import { Modal } from "../../DraftsPanelParts";
+import { Modal } from "../../TasksPanelParts";
 import { KIND_LOOK, type RecommendedItem } from "./waitsModel";
 
 const ANSWER_WORDS = { accept: "Accept", dismiss: "Dismiss" } as const;

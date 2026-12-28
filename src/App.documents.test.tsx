@@ -485,7 +485,7 @@ describe("DPN-FR-AREM: the panel's session state in the shell", () => {
     await openDocumentsPanel();
     await userEvent.click(row(/^refs/));
     expect(row(/^refs/)).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(screen.getByRole("button", { name: "Changes" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tasks" }));
     await userEvent.click(toggle());
     expect(await screen.findByRole("treeitem", { name: /^refs/ })).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(row(/^refs/));

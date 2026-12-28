@@ -61,7 +61,7 @@ const conversation = (id: string, threadId: string): Tab => ({
 const MAP: Tab = { id: "map", label: "Map", tooltip: "", kind: "map" } as Tab;
 
 function props(activeTab: string, activeT: Tab | undefined) {
-  return { activeTab, activeT, onOpenDraft: vi.fn() } as unknown as ComponentProps<typeof Viewport>;
+  return { activeTab, activeT, onOpenTask: vi.fn() } as unknown as ComponentProps<typeof Viewport>;
 }
 
 beforeEach(() => {

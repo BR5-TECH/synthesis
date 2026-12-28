@@ -13,10 +13,10 @@ import { useProjectAgents } from "../../../state/agentRegistry";
 import { factoryColumn, factoryKindColumn, setColumnHidden } from "../../../state/discussionColumn";
 import { loadFactoryPlan } from "../../../state/factoryPlan";
 import type { FactoryDiscussionTarget, ReconcileFinding } from "../../../types";
-import { Splitter, useDiscussionSplit } from "../../DraftDiscussion";
-import type { HunkOpening } from "../../DraftDiscussion/OpenDiscussion";
-import { SplitControls } from "../../DraftDiscussion/SplitControls";
-import { gridTemplate } from "../../DraftDiscussion/ratio";
+import { Splitter, useDiscussionSplit } from "../../TaskDiscussion";
+import type { HunkOpening } from "../../TaskDiscussion/OpenDiscussion";
+import { SplitControls } from "../../TaskDiscussion/SplitControls";
+import { gridTemplate } from "../../TaskDiscussion/ratio";
 import { nicknameOf } from "../../Editor/hld/useHldEditor";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
 import { useFactoryLoad } from "../useFactoryLoad";
@@ -209,7 +209,7 @@ export function ReconcileTab() {
           />
         </div>
       </div>
-      <div className="fac-cr__body">
+      <div className="fac-tasks__body">
         {rail}
         <div
           className="dds-split rmp-tab__split"

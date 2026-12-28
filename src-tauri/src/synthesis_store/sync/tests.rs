@@ -457,7 +457,7 @@ impl Drop for Running {
     }
 }
 
-const DRAFT: &str = ".synthesis/drafts/Core/1a0773af064-0000-5406e765";
+const TASK: &str = ".synthesis/drafts/Core/1a0773af064-0000-5406e765";
 
 fn remote_text(bare: &std::path::Path, path: &str) -> Option<String> {
     let remote = git2::Repository::open_bare(bare).unwrap();
@@ -467,41 +467,41 @@ fn remote_text(bare: &std::path::Path, path: &str) -> Option<String> {
 }
 
 // SBY-FR-ZNHC, SBY-FR-KDUW, SBY-FR-QHPR: the thread pushes a note and holds the
-// draft. The share pushes the draft.
+// task. The share pushes the task.
 #[test]
-fn the_thread_holds_a_draft_until_it_is_shared() {
+fn the_thread_holds_a_task_until_it_is_shared() {
     let (world, dir) = with_store();
     let bare = add_bare_remote(&world.repo(), world.dir.path());
-    write_in(&dir, &format!("{DRAFT}/draft.toml"), "name = 'x'\n");
-    write_in(&dir, &format!("{DRAFT}/files/x.md"), "text\n");
+    write_in(&dir, &format!("{TASK}/draft.toml"), "name = 'x'\n");
+    write_in(&dir, &format!("{TASK}/files/x.md"), "text\n");
     write_in(&dir, ".synthesis/notes/n.toml", "note\n");
     let running = Running::start(&dir);
 
     let state = running.wait_for(|state| state.state == SyncPhase::Synced);
-    assert_eq!(state.held_drafts, 1);
+    assert_eq!(state.held_tasks, 1);
     assert_eq!(remote_text(&bare, ".synthesis/notes/n.toml").as_deref(), Some("note\n"));
-    assert_eq!(remote_text(&bare, &format!("{DRAFT}/files/x.md")), None);
+    assert_eq!(remote_text(&bare, &format!("{TASK}/files/x.md")), None);
 
     running.worker.share("1a0773af064-0000-5406e765");
-    running.wait_for(|state| state.state == SyncPhase::Synced && state.held_drafts == 0);
-    assert_eq!(remote_text(&bare, &format!("{DRAFT}/files/x.md")).as_deref(), Some("text\n"));
+    running.wait_for(|state| state.state == SyncPhase::Synced && state.held_tasks == 0);
+    assert_eq!(remote_text(&bare, &format!("{TASK}/files/x.md")).as_deref(), Some("text\n"));
 
     // An edit is held again, and the pass that makes no commit starts no push.
-    write_in(&dir, &format!("{DRAFT}/files/x.md"), "unfinished\n");
+    write_in(&dir, &format!("{TASK}/files/x.md"), "unfinished\n");
     running.worker.changed();
     let next = running.states.recv_timeout(Duration::from_secs(30)).expect("a state");
-    assert_eq!((next.state, next.held_drafts), (SyncPhase::Synced, 1));
-    assert_eq!(remote_text(&bare, &format!("{DRAFT}/files/x.md")).as_deref(), Some("text\n"));
+    assert_eq!((next.state, next.held_tasks), (SyncPhase::Synced, 1));
+    assert_eq!(remote_text(&bare, &format!("{TASK}/files/x.md")).as_deref(), Some("text\n"));
 }
 
-// SBY-FR-LEGR: a held draft that the remote changes stops the merge. The share
+// SBY-FR-LEGR: a held task that the remote changes stops the merge. The share
 // starts it, and Git reports the conflict.
 #[test]
-fn the_thread_waits_for_a_share_when_the_remote_changes_a_held_draft() {
+fn the_thread_waits_for_a_share_when_the_remote_changes_a_held_task() {
     let (world, dir) = with_store();
     let bare = add_bare_remote(&world.repo(), world.dir.path());
-    let prompt = format!("{DRAFT}/files/x.md");
-    write_in(&dir, &format!("{DRAFT}/draft.toml"), "name = 'x'\n");
+    let prompt = format!("{TASK}/files/x.md");
+    write_in(&dir, &format!("{TASK}/draft.toml"), "name = 'x'\n");
     write_in(&dir, &prompt, "base\n");
     commit_all(&open_store(&dir).unwrap()).unwrap();
     assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
@@ -510,7 +510,7 @@ fn the_thread_waits_for_a_share_when_the_remote_changes_a_held_draft() {
     let running = Running::start(&dir);
 
     let state = running.wait_for(|state| state.state == SyncPhase::Waiting);
-    assert_eq!(state.held_drafts, 1);
+    assert_eq!(state.held_tasks, 1);
     assert_eq!(std::fs::read_to_string(dir.join(&prompt)).unwrap(), "mine\n");
 
     running.worker.share_all();
@@ -540,11 +540,11 @@ fn the_thread_waits_for_a_share_when_the_remote_changes_a_held_draft() {
     assert_eq!(remote_text(&bare, &prompt).as_deref(), Some("both\n"));
 }
 
-/// The draft `DRAFT` on the branch and on the remote.
-fn shared_draft(world: &World, dir: &std::path::Path) -> std::path::PathBuf {
+/// The task `TASK` on the branch and on the remote.
+fn shared_task(world: &World, dir: &std::path::Path) -> std::path::PathBuf {
     let bare = add_bare_remote(&world.repo(), world.dir.path());
-    write_in(dir, &format!("{DRAFT}/draft.toml"), "name = 'x'\n");
-    write_in(dir, &format!("{DRAFT}/files/x.md"), "base\n");
+    write_in(dir, &format!("{TASK}/draft.toml"), "name = 'x'\n");
+    write_in(dir, &format!("{TASK}/files/x.md"), "base\n");
     commit_all(&open_store(dir).unwrap()).unwrap();
     assert_eq!(push_step(dir, "origin", None), PushEnd::Synced);
     bare
@@ -554,10 +554,10 @@ fn shared_draft(world: &World, dir: &std::path::Path) -> std::path::PathBuf {
 #[test]
 fn a_share_after_the_wait_merges_changes_of_different_files() {
     let (world, dir) = with_store();
-    let bare = shared_draft(&world, &dir);
-    let image = format!("{DRAFT}/assets/a.png");
+    let bare = shared_task(&world, &dir);
+    let image = format!("{TASK}/assets/a.png");
     colleague_pushes(&bare, world.dir.path(), &image, "image\n");
-    write_in(&dir, &format!("{DRAFT}/files/x.md"), "mine\n");
+    write_in(&dir, &format!("{TASK}/files/x.md"), "mine\n");
     let running = Running::start(&dir);
     running.wait_for(|state| state.state == SyncPhase::Waiting);
     // A retry tries again and moves nothing.
@@ -569,23 +569,23 @@ fn a_share_after_the_wait_merges_changes_of_different_files() {
 
     running.wait_for(|state| state.state == SyncPhase::Synced);
     assert_eq!(remote_text(&bare, &image).as_deref(), Some("image\n"));
-    assert_eq!(remote_text(&bare, &format!("{DRAFT}/files/x.md")).as_deref(), Some("mine\n"));
+    assert_eq!(remote_text(&bare, &format!("{TASK}/files/x.md")).as_deref(), Some("mine\n"));
     assert!(dir.join(&image).exists());
 }
 
 // SBY-FR-KDUW, SBY-FR-FBSE: the count moves while a failed push waits.
 #[test]
-fn a_held_draft_is_counted_while_a_push_retry_is_owed() {
+fn a_held_task_is_counted_while_a_push_retry_is_owed() {
     let (world, dir) = with_store();
-    let bare = shared_draft(&world, &dir);
+    let bare = shared_task(&world, &dir);
     std::fs::remove_dir_all(bare).unwrap();
     let running = Running::start(&dir);
     running.wait_for(|state| state.state == SyncPhase::Failed);
 
-    write_in(&dir, &format!("{DRAFT}/files/x.md"), "unfinished\n");
+    write_in(&dir, &format!("{TASK}/files/x.md"), "unfinished\n");
     running.worker.changed();
 
-    let state = running.wait_for(|state| state.held_drafts == 1);
+    let state = running.wait_for(|state| state.held_tasks == 1);
     assert_eq!(state.state, SyncPhase::Failed);
 }
 
@@ -594,13 +594,13 @@ fn a_held_draft_is_counted_while_a_push_retry_is_owed() {
 fn a_share_does_not_wait_for_the_debounce() {
     let (world, dir) = with_store();
     let bare = add_bare_remote(&world.repo(), world.dir.path());
-    write_in(&dir, &format!("{DRAFT}/draft.toml"), "name = 'x'\n");
+    write_in(&dir, &format!("{TASK}/draft.toml"), "name = 'x'\n");
     let running = Running::with(&dir, Some("origin"), Duration::from_secs(600));
 
     running.worker.share("1a0773af064-0000-5406e765");
 
-    running.wait_for(|state| state.state == SyncPhase::Synced && state.held_drafts == 0);
-    assert!(remote_text(&bare, &format!("{DRAFT}/draft.toml")).is_some());
+    running.wait_for(|state| state.state == SyncPhase::Synced && state.held_tasks == 0);
+    assert!(remote_text(&bare, &format!("{TASK}/draft.toml")).is_some());
 }
 
 // SBY-FR-QHPR, SBY-FR-AWTG: another process holds the index. The share stays
@@ -608,36 +608,36 @@ fn a_share_does_not_wait_for_the_debounce() {
 #[test]
 fn a_share_that_failed_is_carried_by_the_next_attempt() {
     let (world, dir) = with_store();
-    let bare = shared_draft(&world, &dir);
+    let bare = shared_task(&world, &dir);
     let running = Running::start(&dir);
     running.wait_for(|state| state.state == SyncPhase::Synced);
     let lock = open_store(&dir).unwrap().path().join("index.lock");
     std::fs::write(&lock, "").unwrap();
-    write_in(&dir, &format!("{DRAFT}/files/x.md"), "decided\n");
+    write_in(&dir, &format!("{TASK}/files/x.md"), "decided\n");
     running.worker.share("1a0773af064-0000-5406e765");
     running.wait_for(|state| state.state == SyncPhase::Failed);
 
     std::fs::remove_file(&lock).unwrap();
     running.worker.changed();
 
-    running.wait_for(|state| state.state == SyncPhase::Synced && state.held_drafts == 0);
-    assert_eq!(remote_text(&bare, &format!("{DRAFT}/files/x.md")).as_deref(), Some("decided\n"));
+    running.wait_for(|state| state.state == SyncPhase::Synced && state.held_tasks == 0);
+    assert_eq!(remote_text(&bare, &format!("{TASK}/files/x.md")).as_deref(), Some("decided\n"));
 }
 
 // SBY-FR-YPCA, SBY-FR-KDUW: without a remote, a share is a local commit.
 #[test]
 fn a_share_without_a_remote_commits_locally() {
     let (_world, dir) = with_store();
-    write_in(&dir, &format!("{DRAFT}/draft.toml"), "name = 'x'\n");
+    write_in(&dir, &format!("{TASK}/draft.toml"), "name = 'x'\n");
     let running = Running::with(&dir, None, Duration::from_millis(1));
-    let state = running.wait_for(|state| state.held_drafts == 1);
+    let state = running.wait_for(|state| state.held_tasks == 1);
     assert_eq!(state.state, SyncPhase::LocalOnly);
 
     running.worker.share_all();
 
-    running.wait_for(|state| state.state == SyncPhase::LocalOnly && state.held_drafts == 0);
+    running.wait_for(|state| state.state == SyncPhase::LocalOnly && state.held_tasks == 0);
     let tree = open_store(&dir).unwrap().head().unwrap().peel_to_tree().unwrap().id();
     let store = open_store(&dir).unwrap();
-    let path = format!("{DRAFT}/draft.toml");
+    let path = format!("{TASK}/draft.toml");
     assert!(store.find_tree(tree).unwrap().get_path(std::path::Path::new(&path)).is_ok());
 }

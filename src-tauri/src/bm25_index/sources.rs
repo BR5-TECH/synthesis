@@ -16,9 +16,9 @@ use super::{documents, FileRef, IndexId, IndexSet, PassScope, SourceFile, MAX_FI
 /// of its own and applies no ignore rule of its own, so it inherits ASC-FR-09's
 /// exclusions rather than restating them.
 ///
-/// BMI-FR-04: the draft half is one file per draft of the active worktree —
-/// that draft's prompt, a draft holding exactly one file (DRS-FR-11) — whatever
-/// the draft's status.
+/// BMI-FR-04: the task half is one file per task of the active worktree —
+/// that task's prompt, a task holding exactly one file (DRS-FR-11) — whatever
+/// the task's status.
 ///
 /// DSL-FR-19: the skills half is enumerated in full on every pass whatever the
 /// scope, because its folders may be gitignored and so invisible to the scan
@@ -40,17 +40,17 @@ pub(super) fn collect_sources<R: tauri::Runtime>(
             sources.push(read_artifact(root, candidate, index));
         }
     }
-    if scope.drafts {
-        // BMI-FR-19: one draft is one prompt (DRS-FR-11), so the drafts index
-        // holds one document per draft rather than one per file. An inconsistent
-        // draft contributes none: nothing under it is the prompt, and choosing a
+    if scope.tasks {
+        // BMI-FR-19: one task is one prompt (DRS-FR-11), so the tasks index
+        // holds one document per task rather than one per file. An inconsistent
+        // task contributes none: nothing under it is the prompt, and choosing a
         // file to index would be choosing one on the author's behalf
         // (DRS-FR-15).
-        for summary in crate::drafts::list_drafts_impl(root).drafts {
-            let Ok(prompt) = crate::drafts::require_prompt(root, &summary.id) else {
+        for summary in crate::tasks::list_tasks_impl(root).tasks {
+            let Ok(prompt) = crate::tasks::require_prompt(root, &summary.id) else {
                 continue;
             };
-            sources.push(read_draft_file(root, &summary.id, &prompt));
+            sources.push(read_task_file(root, &summary.id, &prompt));
         }
     }
     if scope.notes {
@@ -210,13 +210,13 @@ pub(super) fn collect_notes(root: &crate::fs::RootFs) -> Vec<SourceFile> {
     sources
 }
 
-pub(super) fn read_draft_file(root: &crate::fs::RootFs, draft_id: &str, path: &str) -> SourceFile {
-    let file = FileRef::draft(draft_id, path);
-    let text = match crate::drafts::draft_file_abs_path(root, draft_id, path) {
+pub(super) fn read_task_file(root: &crate::fs::RootFs, task_id: &str, path: &str) -> SourceFile {
+    let file = FileRef::task(task_id, path);
+    let text = match crate::tasks::task_file_abs_path(root, task_id, path) {
         Ok(abs) => read_bounded(root, &abs),
         Err(e) => Err(e),
     };
-    SourceFile { index: IndexId::Drafts, file, text, plain_text: false, revision: None }
+    SourceFile { index: IndexId::Tasks, file, text, plain_text: false, revision: None }
 }
 
 /// BMI-FR-09: a file above the size ceiling, or one that does not decode as

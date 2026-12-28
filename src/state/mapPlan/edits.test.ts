@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { createRow, draftRow, modifyRow, proposal } from "../../test/mapPlanFixtures";
+import { createRow, taskRow, modifyRow, proposal } from "../../test/mapPlanFixtures";
 import type { GithubPlanIssueDetail, RowChange } from "../../types";
 import { rowOp, rowStatus } from "./derive";
 import {
@@ -60,7 +60,7 @@ describe("which rows and fields can be edited (MPV-FR-RWED, MPV-FR-FLED)", () =>
       "close",
       "body",
     ]);
-    expect(editableFields(draftRow("d", "D", "P"))).toEqual(["name", "prompt"]);
+    expect(editableFields(taskRow("d", "D", "P"))).toEqual(["name", "prompt"]);
   });
 });
 
@@ -92,7 +92,7 @@ describe("what counts as an edit (MPV-FR-EDMK)", () => {
   });
 
   it("MPV-FR-EDAC: an accept sends the edits that differ, or null", () => {
-    const row = draftRow("d", "Name", "Prompt");
+    const row = taskRow("d", "Name", "Prompt");
     expect(acceptEdits(row, { name: "Name" }, null)).toBeNull();
     expect(acceptEdits(row, { name: "Other", prompt: "Prompt" }, null)).toEqual({ name: "Other" });
   });
@@ -148,7 +148,7 @@ describe("the row as it would be (MPV-FR-EDDV, MPV-FR-NCHG)", () => {
   });
 
   it("MPV-FR-EDDV: an edit of a draft changes its name and its prompt", () => {
-    const next = effectiveRow(draftRow("d", "D", "P"), { name: "N", prompt: "Q" }, null);
+    const next = effectiveRow(taskRow("d", "D", "P"), { name: "N", prompt: "Q" }, null);
     expect(next.kind === "new_draft" && next.fields).toEqual({ name: "N", body: "Q" });
   });
 });

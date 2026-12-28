@@ -8,9 +8,9 @@
  * activating the unread indicator clears it. There is no scroll-lock control.
  * Where the author is looking already says what they want.
  *
- * Moved from `../DraftDiscussion/useAutoFollow.ts` and keyed by the discussion
+ * Moved from `../TaskDiscussion/useAutoFollow.ts` and keyed by the discussion
  * id in the session store (`../../state/discussionSession.ts`) instead of by a
- * draft, so the scroll position and the unread state survive a change of owner
+ * task, so the scroll position and the unread state survive a change of owner
  * surface (CVP-FR-47).
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";

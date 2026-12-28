@@ -9,19 +9,19 @@ const titles = new Map((await getCollection("docs")).map((page) => [page.id, pag
 const steps = [
   {
     who: ["you"],
-    page: "work/write-a-change",
-    title: "Write a change",
-    text: "Say what you want in plain words. A change is one Markdown text in your repository.",
+    page: "work/write-a-task",
+    title: "Write a task",
+    text: "Say what you want in plain words. A task is one Markdown text in your repository.",
   },
   {
     who: ["you", "agent"],
-    page: "work/discuss-a-change",
+    page: "work/discuss-a-task",
     title: "Discuss it",
     text: "Agents ask questions and propose edits. You accept or reject each edit.",
   },
   {
     who: ["agent", "agent"],
-    page: "work/implement-a-change",
+    page: "work/implement-a-task",
     title: "Implement it",
     text: "A coding agent does the work in a container. A second session reviews it.",
   },
@@ -35,14 +35,14 @@ const steps = [
 ---
 
 <div class="home not-content">
-  <h1 id="_top">Plan a change with agents. Let a coding agent build it.</h1>
+  <h1 id="_top">Plan a task with agents. Let a coding agent build it.</h1>
   <p class="lead">
     Synthesis is a desktop application for both. These pages show you how to install it, connect your AI, and take a
-    change from the first sentence to the merge.
+    task from the first sentence to the merge.
   </p>
   <div class="actions">
     <a class="primary" href={`${base}/start/install/`}>Install Synthesis</a>
-    <a href={`${base}/start/first-change/`}>Make your first change</a>
+    <a href={`${base}/start/first-task/`}>Do your first task</a>
   </div>
 
   <ol class="path">
@@ -68,9 +68,9 @@ const steps = [
   </p>
 
   <Shot
-    name="change"
-    alt="The Synthesis window: the list of changes, the text of one change with two edits of an agent, and the discussion of the change."
-    caption="A change and its discussion. Gerald proposes two edits, and waits for your decision."
+    name="task"
+    alt="The Synthesis window: the list of tasks, the text of one task with two edits of an agent, and the discussion of the task."
+    caption="A task and its discussion. Gerald proposes two edits, and waits for your decision."
   />
 
   <h2 class="all">All pages</h2>

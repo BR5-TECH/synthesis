@@ -11,11 +11,11 @@ Each page is of one kind. A page that mixes them is hard to use, because a perso
 | Kind | Sections | It answers | Shape |
 | --- | --- | --- | --- |
 | First use | Start | "Show me how it works" | One path with a real example, from the start to a result that the reader sees. No options |
-| Task | Set up, Daily work, Work on other computers, Extend | "How do I do this?" | A title that is a goal. Steps. What the reader sees after them. What to do when it does not work |
+| How-to | Set up, Daily work, Work on other computers, Extend | "How do I do this?" | A title that is a goal. Steps. What the reader sees after them. What to do when it does not work |
 | Idea | Key concepts, the first page of a large area | "What is this, and when do I use it?" | Short parts, each about one idea. A table or a picture when things are compared |
 | Reference | Reference | "What is the exact value?" | Tables. Complete, in a fixed order, with no story |
 
-## The shape of a task page
+## The shape of a how-to page
 
 1. **The description** (in the frontmatter, shown below the title): what the reader can do after this page, in one or two sentences.
 2. **What you need**, only when something must be there first.
@@ -32,12 +32,12 @@ The project uses Simplified Technical English (ASD-STE100). What matters most:
 - **Short sentences.** At most 20 words in a step, 25 in a description. One idea for each sentence.
 - **You and the active voice.** "Synthesis starts a container", not "A container is started".
 - **An instruction starts with the verb.** "Select **Implement**." With a condition, the condition comes first: "To stop the run, select **Pause**."
-- **One word for one thing**, always the word on the screen. The user interface has the last word on names: a *change*, an *implementation run*, a *work stream*, *Gerald*, a *package*, the *Factory*. Never "draft", "graduation", "artifact ID", "seam", or another internal word.
+- **One word for one thing**, always the word on the screen. The user interface has the last word on names: a *task*, an *implementation run*, a *work stream*, *Gerald*, a *package*, the *Factory*. A *task* is one job for an agent, with its text: never "change", "change request", or "draft" for it. For another kind of task, write "work", "job", or "steps". Never "graduation", "artifact ID", "seam", or another internal word.
 - **Select** for a click on anything. **Enter** for typing. **Turn on** and **turn off** for a switch.
 - **No sales words and no filler**: not "easily", "simply", "powerful", "seamless", "just", "note that".
 - **No history.** Not "now", "new", "no longer", "previously". The page describes the application of today.
 - **No promise.** Not "will support", "soon", "planned". A limit is a fact: "Synthesis runs on one computer at a time."
-- Sentence case in titles and headings. A heading of a task is a verb phrase: "Give a run more time".
+- Sentence case in titles and headings. A heading of a how-to is a verb phrase: "Give a run more time".
 
 Labels are **bold** and exactly as on the screen, with a comma between the steps of a path: **Settings**, **Runs**, **Isolation**. Paths, commands, file names, and what the reader types are `code`. Keys are `<kbd>⌘ Enter</kbd>`; give macOS first and then Linux and Windows: `<kbd>⌘ Enter</kbd>, or <kbd>Ctrl Enter</kbd> on Linux and Windows`.
 
@@ -56,8 +56,8 @@ Do not explain why a feature exists unless the reason helps the reader to decide
 
 ```mdx
 ---
-title: Discuss a change
-description: Talk to an agent until the text of the change says what you want. The agent proposes edits, and only you accept them.
+title: Discuss a task
+description: Talk to an agent until the text of the task says what you want. The agent proposes edits, and only you accept them.
 specs: [DDS, CMT, DCR, DQA]
 ---
 ```
@@ -71,10 +71,10 @@ import { Aside, Steps, Tabs, TabItem } from "@astrojs/starlight/components";
 import Shot from "../../../components/Shot.astro";
 ```
 
-- `<Steps>` around a numbered list, for the steps of a task.
+- `<Steps>` around a numbered list, for the steps of a how-to.
 - `<Tabs syncKey="os">` with `<TabItem label="macOS">`, `"Linux"`, and `"Windows"`, when the steps differ for each system.
 - `<Aside>` for something that the reader must not miss. `<Aside type="caution">` where work or money can be lost. At most two on a page, or nobody reads them. Give it a title that says the point: `<Aside title="Agents only propose">`.
-- `<Shot name="change" alt="…" caption="…" />` for a screenshot. `width={480}` for a small one. Use a picture when the reader must find something on a full screen, or must recognize a state. A picture of a simple form helps nobody. The `alt` text says what the picture shows, and the page is complete without the picture.
+- `<Shot name="task" alt="…" caption="…" />` for a screenshot. `width={480}` for a small one. Use a picture when the reader must find something on a full screen, or must recognize a state. A picture of a simple form helps nobody. The `alt` text says what the picture shows, and the page is complete without the picture.
 - A Markdown table when at least three things share the same facts.
 
 ## Links

@@ -127,8 +127,8 @@ function draw() {
   const onStarted = vi.fn();
   render(
     <GraduationStart
-      draftId="d-1"
-      draftName="artifact-window"
+      taskId="d-1"
+      taskName="artifact-window"
       onClose={onClose}
       onStarted={onStarted}
     />,
@@ -276,7 +276,7 @@ describe("working directly", () => {
     await userEvent.click(graduate());
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith({ id: "g-1" }));
     expect(calls("start_direct_graduation")[0][1]).toEqual({
-      draftId: "d-1",
+      taskId: "d-1",
       expectedWorktree: "/Users/demo/dev/acme-main",
       expectedBranch: "feature/new-window",
     });
@@ -399,7 +399,7 @@ describe("a stream the dialog creates", () => {
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
     // The stream is a clean checkout, so no standing-work choice is asked.
     expect(screen.queryByTestId("standing-work-choice")).toBeNull();
-    // An empty name takes the draft's name, so the confirm is available.
+    // An empty name takes the task's name, so the confirm is available.
     await waitFor(() => expect(graduate()).toBeEnabled());
   });
 
@@ -416,7 +416,7 @@ describe("a stream the dialog creates", () => {
       baseBranch: "main",
     });
     expect(calls("start_graduation")[0][1]).toEqual({
-      draftId: "d-1",
+      taskId: "d-1",
       streamId: "fresh",
       standingWork: "commit",
       standingWorkMessage: null,

@@ -67,7 +67,7 @@ afterEach(() => {
   cleanup();
 });
 
-/** An apply run or a rework run of the change, with no draft. */
+/** An apply run or a rework run of the change, with no task. */
 function changeRun(
   phase: "apply" | "rework",
   state: GraduationRunState,
@@ -366,17 +366,16 @@ describe("the timeline of an OpenSpec change run", () => {
 
 describe("the region of an OpenSpec change run", () => {
   it.each(ALL_STATES)(
-    "GRU-FR-YHFQ, GRU-FR-HABG, PVC-FR-NEXL: the region of an apply run in %s names its change in the place of a draft, and no draft",
+    "GRU-FR-YHFQ, GRU-FR-HABG, PVC-FR-NEXL: the region of an apply run in %s names its change in the place of a task, and no task",
     (state) => {
       region(changeRun("apply", state));
       expect(screen.getAllByText(`Apply ${CHANGE}`).length).toBeGreaterThan(0);
       expect(screen.getByTestId("graduation-openspec-change")).toHaveTextContent(`Change ${CHANGE}`);
-      expect(screen.queryByRole("button", { name: "Open change" })).toBeNull();
-      expect(document.body).not.toHaveTextContent(/draft/i);
+      expect(screen.queryByRole("button", { name: "Open task" })).toBeNull();
+      expect(document.body).not.toHaveTextContent(/\btask\b/i);
       expect(screen.queryByText(/graduated|implemented/i)).toBeNull();
-      // In the new words (PVC-FR-HMJD), a change of the Changes panel is a
-      // bare "change". Apart from the OpenSpec change and its own label, no
-      // text names a change.
+      // Apart from the OpenSpec change and its own label, no text names a
+      // change (PVC-FR-NEXL).
       const rest = (document.body.textContent ?? "")
         .replace(/OpenSpec change/gi, "")
         .replace(`Change ${CHANGE}`, "")
@@ -465,10 +464,10 @@ describe("Open OpenSpec change of an OpenSpec change run", () => {
     },
   );
 
-  it("GRU-FR-HABG: an apply run offers no Open change in any state", () => {
+  it("GRU-FR-HABG: an apply run offers no Open task in any state", () => {
     for (const state of ALL_STATES) {
       row(changeRun("apply", state));
-      expect(screen.queryByRole("button", { name: "Open change" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Open task" })).toBeNull();
       cleanup();
     }
   });
@@ -506,7 +505,7 @@ describe("the rail row of an OpenSpec change run", () => {
     render(<GraduationRail {...props} />);
   }
 
-  it("GRH-FR-FYTH: the row of an apply run and of a rework run names its title in the place of a draft", () => {
+  it("GRH-FR-FYTH: the row of an apply run and of a rework run names its title in the place of a task", () => {
     rail([changeRun("apply", "working"), { ...changeRun("rework", "queued"), id: "r2" }]);
     const names = screen.getAllByTestId("graduation-row").map((b) => b.getAttribute("aria-label"));
     expect(names).toEqual([`Apply ${CHANGE}`, `Rework ${CHANGE}`]);

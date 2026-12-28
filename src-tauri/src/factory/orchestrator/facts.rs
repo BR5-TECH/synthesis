@@ -3,11 +3,11 @@
 
 use std::collections::HashMap;
 
-use crate::factory::hld::{ChangeRequestRef, FactoryFacts, ItemRun};
+use crate::factory::hld::{FactoryFacts, ItemRun, TaskText};
 use crate::flow_delivery::ItemDeliveryState;
 
 use super::snapshot::Snapshot;
-use super::status::{change_request_of, RunFact};
+use super::status::{task_text_of, RunFact};
 use super::store::StateFile;
 
 /// The facts of one snapshot.
@@ -36,9 +36,9 @@ impl FactoryFacts for OrchestratorFacts<'_> {
     }
 
     /// FOR-FR-VZGN.
-    fn change_request(&self, state: &ItemDeliveryState) -> Option<ChangeRequestRef> {
+    fn task_text(&self, state: &ItemDeliveryState) -> Option<TaskText> {
         let item = self.snapshot.plan.item(&state.item_id)?;
-        change_request_of(item, Some(state), self.store())
+        task_text_of(item, Some(state), self.store())
     }
 
     /// FOR-FR-BIPY: the runs of the task record in start order, with their

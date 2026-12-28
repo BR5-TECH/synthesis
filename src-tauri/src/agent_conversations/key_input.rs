@@ -10,27 +10,27 @@ pub(super) const KEY_INPUT_MAX_CHARS: usize = 200;
 /// CVL-FR-DUUO: the arguments that identify a call of each tool, in the order
 /// they are tried. A tool that this table does not name has no key input.
 ///
-/// The tools carry their current names (PVC-FR-RWDM). `draft_id`, `changeId`,
-/// and `draftId` are the aliases of `change_id` that `read_change` and
-/// `measure_document` still accept (PVC-FR-SQAF).
+/// The tools carry their current names (PVC-FR-RWDM). `task_id`,
+/// `draft_id`, and their camelCase forms are the aliases of `task_id` that
+/// `read_task` and `measure_document` still accept (PVC-FR-SQAF).
 fn key_arguments(tool: &str) -> &'static [&'static str] {
     match tool {
         "search_specifications"
-        | "search_changes"
+        | "search_tasks"
         | "search_notes"
         | "search_documents"
         | "search_skills" => &["query"],
         "read_file" | "create_document" => &["path"],
-        "measure_document" => &["path", "change_id", "draft_id", "changeId", "draftId"],
-        "read_change" => &["change_id", "draft_id", "changeId", "draftId"],
+        "measure_document" => &["path", "task_id", "change_id", "draft_id", "changeId", "draftId"],
+        "read_task" => &["task_id", "change_id", "draft_id", "changeId", "draftId"],
         "get_document" => &["id"],
-        "load_skill" | "propose_new_change" => &["name"],
+        "load_skill" | "propose_new_task" => &["name"],
         // MRT-FR-NFTM.
         "remember" => &["title"],
         "recall" => &["query"],
         "confirm_memory" | "forget" => &["id"],
         "read_discussion" => &["discussion_id"],
-        "propose_change_edits" | "propose_prompt_changes" | "propose_diagram_changes" => &["path"],
+        "propose_task_edits" | "propose_prompt_changes" | "propose_diagram_changes" => &["path"],
         // AGC-FR-HVQD: the tool list shows what Meta asked its advisors.
         super::advisors::ADVISORS_TOOL_NAME => &["brief"],
         crate::tools::web_search::ENTRY_TYPE => &["query"],
@@ -104,23 +104,24 @@ mod tests {
     fn each_tool_gives_the_argument_that_identifies_its_call() {
         let cases = [
             ("search_specifications", serde_json::json!({ "query": "tabs", "limit": 3 }), "tabs"),
-            ("search_changes", serde_json::json!({ "query": "changes" }), "changes"),
+            ("search_tasks", serde_json::json!({ "query": "changes" }), "changes"),
             ("search_notes", serde_json::json!({ "query": "notes" }), "notes"),
             ("search_documents", serde_json::json!({ "query": "docs" }), "docs"),
             ("search_skills", serde_json::json!({ "query": "skills" }), "skills"),
             ("read_file", serde_json::json!({ "path": "src/a.rs" }), "src/a.rs"),
             ("create_document", serde_json::json!({ "path": "./docs/HLD.md" }), "docs/HLD.md"),
             ("measure_document", serde_json::json!({ "path": "doc.md" }), "doc.md"),
+            ("measure_document", serde_json::json!({ "task_id": "d-0" }), "d-0"),
             ("measure_document", serde_json::json!({ "change_id": "d-1" }), "d-1"),
-            ("measure_document", serde_json::json!({ "draft_id": "d-3" }), "d-3"),
-            ("read_change", serde_json::json!({ "change_id": "d-2" }), "d-2"),
-            ("read_change", serde_json::json!({ "draft_id": "d-4" }), "d-4"),
-            ("read_change", serde_json::json!({ "changeId": "d-5" }), "d-5"),
+            ("measure_document", serde_json::json!({ "task_id": "d-3" }), "d-3"),
+            ("read_task", serde_json::json!({ "change_id": "d-2" }), "d-2"),
+            ("read_task", serde_json::json!({ "task_id": "d-4" }), "d-4"),
+            ("read_task", serde_json::json!({ "changeId": "d-5" }), "d-5"),
             ("measure_document", serde_json::json!({ "draftId": "d-6" }), "d-6"),
             ("get_document", serde_json::json!({ "id": "doc-9" }), "doc-9"),
             ("load_skill", serde_json::json!({ "name": "engineer" }), "engineer"),
-            ("propose_change_edits", serde_json::json!({ "path": "p.md" }), "p.md"),
-            ("propose_new_change", serde_json::json!({ "name": "split" }), "split"),
+            ("propose_task_edits", serde_json::json!({ "path": "p.md" }), "p.md"),
+            ("propose_new_task", serde_json::json!({ "name": "split" }), "split"),
             ("propose_prompt_changes", serde_json::json!({ "path": "q.md" }), "q.md"),
             // MRT-FR-NFTM.
             ("remember", serde_json::json!({ "title": "Editor", "body": "Zed." }), "Editor"),

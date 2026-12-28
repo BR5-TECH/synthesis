@@ -4,7 +4,7 @@
    that hosts the sheet is positioned. DBR-FR-WKNI: the ghost card of the board.
    Tokens only. Prefix: pp-. */
 
-/* ---------- Thread entry (collapsed): same shape as the CHG row used by drafts ---------- */
+/* ---------- Thread entry (collapsed): same shape as the CHG row used by tasks ---------- */
 .pp-entry {
   display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; padding: 0 var(--sp-3);
   background: var(--bg-canvas); border: 1px solid var(--border-1); border-radius: var(--r-md);
@@ -44,7 +44,7 @@
 .pp-card__note { flex: 1 0 100%; order: 1; font-size: var(--fs-ui-xs); color: var(--fg-3); }
 .pp-card__review { margin-left: auto; }
 
-/* ---------- Status: dot + coloured lowercase word (as drafts: pending, accepted, rejected) ---------- */
+/* ---------- Status: dot + coloured lowercase word (as tasks: pending, accepted, rejected) ---------- */
 .pp-st { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex: none; font-size: var(--fs-ui-sm); white-space: nowrap; }
 .pp-st i { width: 6px; height: 6px; border-radius: 50%; flex: none; }
 .pp-st[data-s="pending"]  { color: var(--warn); }   .pp-st[data-s="pending"] i  { background: var(--warn); }
@@ -54,7 +54,7 @@
 .pp-st[data-s="failed"]   { color: var(--danger); } .pp-st[data-s="failed"] i   { background: var(--danger); }
 .pp-st__time { color: var(--fg-3); font: 400 var(--fs-src-xs)/1.35 var(--font-mono); margin-left: var(--sp-1); }
 
-/* ---------- Review bar: same pattern as the draft review bar ---------- */
+/* ---------- Review bar: same pattern as the task review bar ---------- */
 .pp-bar {
   display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 0 var(--sp-3);
   background: var(--accent-soft); border-top: 1px solid var(--border-1); font-size: var(--fs-ui-sm); color: var(--fg-2);
@@ -79,7 +79,7 @@
 .pp-text-new { display: block; padding: 2px var(--sp-2); border-radius: var(--r-xs); background: var(--diff-add-bg); color: var(--fg-1); }
 .pp-fields__v--stack { flex-direction: column; align-items: stretch; gap: 2px; }
 
-/* ---------- Rich body diff: same language as the draft diff (gutter marker, tinted blocks) ---------- */
+/* ---------- Rich body diff: same language as the task diff (gutter marker, tinted blocks) ---------- */
 .pp-doc { background: var(--bg-canvas); border: 1px solid var(--border-1); border-radius: var(--r-sm); overflow: hidden; }
 .pp-doc__label { display: flex; align-items: center; gap: var(--sp-2); padding: 6px var(--sp-3); background: var(--bg-panel); border-bottom: 1px solid var(--border-1); font-size: var(--fs-ui-xs); font-weight: 600; letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--fg-3); }
 .pp-doc__label span:last-child { margin-left: auto; font: 400 var(--fs-src-xs)/1.35 var(--font-mono); letter-spacing: 0; text-transform: none; }
@@ -220,7 +220,7 @@
 }
 .pp-detail__scroll > *, .pp-detail__foot > * { box-sizing: border-box; }
 .pp-code:not([data-language=""]) .pp-code__pre { padding-top: 20px; }
-/* MPV-FR-ZQRE: a sheet in a narrow pane, such as the draft or the file beside
+/* MPV-FR-ZQRE: a sheet in a narrow pane, such as the task or the file beside
    the Discussion column, puts the list of rows above the detail, so the detail
    and its Accept and Reject keep the full width of the sheet. */
 .pp-sheet { container: pp-sheet / inline-size; }

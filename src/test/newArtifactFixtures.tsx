@@ -19,10 +19,10 @@ import { NewArtifactWorkspace } from "../components/NewArtifactWorkspace";
 import type {
   AgentTurn,
   Discussion,
-  DraftHistoryEntry,
-  DraftHistoryList,
-  DraftPublicationView,
-  DraftStatus,
+  TaskHistoryEntry,
+  TaskHistoryList,
+  TaskPublicationView,
+  TaskStatus,
   MetadataList,
   OpenableArtifact,
   Participant,
@@ -32,16 +32,16 @@ import type {
   PublicationRecord,
   PublicationRemoteResolution,
 } from "../types";
-import { DraftSessionStore } from "../state/draftSessions";
+import { TaskSessionStore } from "../state/taskSessions";
 import { readStylesheet } from "./readStylesheet";
 import { expectBackendOrigin } from "./origins";
 
 
-/** NAW-FR-06: the draft's one prompt, which the tab opens on. */
+/** NAW-FR-06: the task's one prompt, which the tab opens on. */
 export const PROMPT = "artifact-window.md";
 
-/** GHP-FR-CWTG: a draft nobody has published, and nothing standing in its way. */
-export function noPublication(): DraftPublicationView {
+/** GHP-FR-CWTG: a task nobody has published, and nothing standing in its way. */
+export function noPublication(): TaskPublicationView {
   return {
     current: null,
     history: [],
@@ -60,7 +60,7 @@ export function publicationRefused(
   reasonCode: PublicationErrorCode,
   reason: string,
   localAssets: string[] = [],
-): DraftPublicationView {
+): TaskPublicationView {
   return {
     ...noPublication(),
     eligibility: { publishable: false, reasonCode, reason, localAssets },
@@ -256,7 +256,7 @@ export function fourRemotes(): PublicationRemoteResolution {
   };
 }
 
-/** What `rename_draft` answers with, so a stale report is distinguishable. */
+/** What `rename_task` answers with, so a stale report is distinguishable. */
 export const RENAMED = "Agent personas";
 
 export const AGENT: Participant = {
@@ -266,12 +266,12 @@ export const AGENT: Participant = {
   model: "m",
 };
 
-/** NAW-FR-07: a version of the prompt, as `"list draft history"` returns one. */
+/** NAW-FR-07: a version of the prompt, as `"list task history"` returns one. */
 export function entry(
   seq: number,
-  source: DraftHistoryEntry["source"],
+  source: TaskHistoryEntry["source"],
   sha = `sha-${seq}`,
-): DraftHistoryEntry {
+): TaskHistoryEntry {
   return {
     id: `e${seq}`,
     draftId: "d1",
@@ -285,12 +285,12 @@ export function entry(
 }
 
 /**
- * No version at all — what a draft nobody has proposed a change to holds
- * (`../../specifications/core/DHS-draft-history.md` DHS-FR-07). Its live prompt
+ * No version at all — what a task nobody has proposed a change to holds
+ * (`../../specifications/core/DHS-task-history.md` DHS-FR-07). Its live prompt
  * IS its `Original`, so `matchesLatest` is true: there is nothing it could have
  * moved on from.
  */
-export function freshHistory(): DraftHistoryList {
+export function freshHistory(): TaskHistoryList {
   return {
     entries: [],
     live: { path: PROMPT, byteLen: 10, sha256: "sha-1", matchesLatest: true },
@@ -298,7 +298,7 @@ export function freshHistory(): DraftHistoryList {
 }
 
 /** The `Original` and one accepted version — what a first acceptance leaves. */
-export function acceptedHistory(): DraftHistoryList {
+export function acceptedHistory(): TaskHistoryList {
   return {
     entries: [
       entry(1, { kind: "original" }),
@@ -309,7 +309,7 @@ export function acceptedHistory(): DraftHistoryList {
 }
 
 /** `Original` and two accepted versions, the newest matching the live prompt. */
-export function threeVersions(): DraftHistoryList {
+export function threeVersions(): TaskHistoryList {
   const entries = [
     entry(1, { kind: "original" }),
     entry(2, { kind: "proposal_accepted", proposalId: "p1", agent: AGENT }),
@@ -321,11 +321,11 @@ export function threeVersions(): DraftHistoryList {
   };
 }
 
-export function draft(status: DraftStatus = "active") {
+export function task(status: TaskStatus = "active") {
   return {
     id: "d1",
     name: "artifact-window",
-    // NAW-FR-25: the prompt the draft's name is bound to.
+    // NAW-FR-25: the prompt the task's name is bound to.
     promptPath: PROMPT,
     status,
     createdAt: "2026-07-31T08:00:00Z",
@@ -334,15 +334,15 @@ export function draft(status: DraftStatus = "active") {
 }
 
 /**
- * DRS-FR-18 / NAW-FR-44: what `get_draft_graduation` answers — the run the
- * project's queue holds for this draft.
+ * DRS-FR-18 / NAW-FR-44: what `get_task_graduation` answers — the run the
+ * project's queue holds for this task.
  */
-export type DraftGraduationStub = {
+export type TaskGraduationStub = {
   runId: string;
   state: string;
   locked: boolean;
   /**
-   * / DRS-FR-KQTW: whether this run leaves the draft `graduated` —
+   * / DRS-FR-KQTW: whether this run leaves the task `graduated` —
    * it crossed the publication boundary and has not ended `discarded` or
    * `failed`. The backend always sends it.
    */
@@ -352,7 +352,7 @@ export type DraftGraduationStub = {
 };
 
 export function renderWorkspace(
-  drafts = new DraftSessionStore(),
+  tasks = new TaskSessionStore(),
   /** NAW-FR-TXKN: the shell's open route, for a test that follows a plan tag. */
   extra: {
     onOpenArtifact?: (item: OpenableArtifact) => void;
@@ -360,18 +360,18 @@ export function renderWorkspace(
     onShowDeliveryItem?: (itemId: string) => void;
   } = {},
 ) {
-  const onDraftChanged = vi.fn();
+  const onTaskChanged = vi.fn();
   const onGraduationStarted = vi.fn();
   const onOpenRun = vi.fn();
   const onArchived = vi.fn();
   const onNameChanged = vi.fn();
   const view = render(
     <NewArtifactWorkspace
-      draftId="d1"
-      drafts={drafts}
+      taskId="d1"
+      tasks={tasks}
       name="artifact-window"
-      onDraftChanged={onDraftChanged}
-      draftsRevision={0}
+      onTaskChanged={onTaskChanged}
+      tasksRevision={0}
       onGraduationStarted={onGraduationStarted}
       onOpenRun={onOpenRun}
       onArchived={onArchived}
@@ -381,34 +381,34 @@ export function renderWorkspace(
     />,
   );
   return {
-    onDraftChanged,
+    onTaskChanged,
     onGraduationStarted,
     onOpenRun,
     onArchived,
     onNameChanged,
-    drafts,
+    tasks,
     view,
   };
 }
 
 /**
- * The workspace under a host that holds the draft's name the way the shell does
+ * The workspace under a host that holds the task's name the way the shell does
  * (NAW-FR-04): the name is a prop, and a rename reported out of the tab comes
  * back in as the new one. Needed by anything asserting on what the chrome reads
  * *after* a rename, which is what NAW-FR-25 is about.
  */
 export function renderNamed(initial: string) {
   const onNameChanged = vi.fn();
-  const onDraftChanged = vi.fn();
+  const onTaskChanged = vi.fn();
   const onGraduationStarted = vi.fn();
   const onArchived = vi.fn();
-  const drafts = new DraftSessionStore();
-  /** Stands in for the shell: renames the draft from *outside* the tab. */
+  const tasks = new TaskSessionStore();
+  /** Stands in for the shell: renames the task from *outside* the tab. */
   let renameFromElsewhere: (name: string) => void = () => {};
   function Host() {
     const [name, setName] = useState(initial);
     // NAW-FR-25 / DRS-FR-22: the shell's count of everything that has moved a
-    // draft, which a rename made in the Drafts panel bumps.
+    // task, which a rename made in the Tasks panel bumps.
     const [revision, setRevision] = useState(0);
     renameFromElsewhere = (next: string) => {
       setName(next);
@@ -416,11 +416,11 @@ export function renderNamed(initial: string) {
     };
     return (
       <NewArtifactWorkspace
-        draftId="d1"
-        drafts={drafts}
+        taskId="d1"
+        tasks={tasks}
         name={name}
-        onDraftChanged={onDraftChanged}
-        draftsRevision={revision}
+        onTaskChanged={onTaskChanged}
+        tasksRevision={revision}
         onGraduationStarted={onGraduationStarted}
         onOpenRun={vi.fn()}
         onArchived={onArchived}
@@ -434,10 +434,10 @@ export function renderNamed(initial: string) {
   const view = render(<Host />);
   return {
     onNameChanged,
-    onDraftChanged,
+    onTaskChanged,
     onGraduationStarted,
     onArchived,
-    drafts,
+    tasks,
     view,
     renameFromElsewhere: (name: string) => renameFromElsewhere(name),
   };
@@ -445,12 +445,12 @@ export function renderNamed(initial: string) {
 
 /**
  * NAW-FR-27 / NAW-FR-28: the floating action control, expanded onto its column
- * of four actions. Every lifecycle action a draft affords is behind it — there
+ * of four actions. Every lifecycle action a task affords is behind it — there
  * is no lifecycle button anywhere in the tab's chrome to reach instead.
  */
 export async function openActions() {
   await userEvent.click(
-    await screen.findByRole("button", { name: "Change actions" }),
+    await screen.findByRole("button", { name: "Task actions" }),
   );
   return screen.getByRole("menu");
 }
@@ -463,14 +463,14 @@ export async function openActions() {
  * Discuss DOES has to reach the other state first.
  */
 export async function hideDiscussion() {
-  const column = screen.queryByTestId("draft-discussion-column");
+  const column = screen.queryByTestId("task-discussion-column");
   // Named for the state it leaves behind rather than for the press it makes:
   // the control is a toggle, so calling this on a column that is already
   // hidden would show it and read as the opposite of what it says.
   if (column !== null && column.hasAttribute("hidden")) return;
-  await userEvent.click(await screen.findByTestId("draft-discussion-toggle"));
+  await userEvent.click(await screen.findByTestId("task-discussion-toggle"));
   await waitFor(() =>
-    expect(screen.getByTestId("draft-discussion-column")).toHaveAttribute(
+    expect(screen.getByTestId("task-discussion-column")).toHaveAttribute(
       "hidden",
     ),
   );
@@ -481,7 +481,7 @@ export async function graduate() {
   await openActions();
   // NAW-FR-17 / NAW-FR-17: Graduate carries no precondition on status or
   // content — the one thing that disables it is a run already holding this
-  // draft, or one that has already graduated it.
+  // task, or one that has already graduated it.
   const item = await screen.findByRole("menuitem", { name: "Implement" });
   await waitFor(() => expect(item).toBeEnabled());
   await userEvent.click(item);
@@ -493,21 +493,21 @@ export async function showRail() {
   await userEvent.click(
     await screen.findByRole("button", { name: "Show History" }),
   );
-  return document.querySelector(".draft-rail") as HTMLElement;
+  return document.querySelector(".task-rail") as HTMLElement;
 }
 
 /** NAW-FR-07: the rail's version rows, in the order it renders them. */
 export function versionRows(): HTMLElement[] {
   return [
     ...document.querySelectorAll<HTMLElement>(
-      ".draft-rail__versions .draft-version",
+      ".task-rail__versions .task-version",
     ),
   ];
 }
 
 /** NAW-FR-37: the pinned live-prompt row. */
 export function liveRow(): HTMLElement {
-  return document.querySelector(".draft-version--live") as HTMLElement;
+  return document.querySelector(".task-version--live") as HTMLElement;
 }
 
 /**
@@ -605,7 +605,7 @@ export function discussionThread(
 export async function openComposer() {
   // `queryAllByTestId` rather than `queryByTestId`: a case that renders two
   // workspaces would make the singular form throw on the ambiguity.
-  const column = screen.queryAllByTestId("draft-discussion-column")[0] ?? null;
+  const column = screen.queryAllByTestId("task-discussion-column")[0] ?? null;
   const hidden = column === null || column.hasAttribute("hidden");
   if (hidden) {
     await openActions();
@@ -614,7 +614,7 @@ export async function openComposer() {
     await userEvent.click(entry);
   }
   const composer = (await screen.findByRole("textbox", {
-    name: "Discuss this change",
+    name: "Discuss this task",
   })) as HTMLTextAreaElement;
   await waitFor(() => expect(composer).toBeVisible());
   // Focused only where this helper had to reach past the column to find it. On
@@ -630,7 +630,7 @@ export async function openComposer() {
  * later message is posted in the card rather than here).
  */
 export async function postComposer() {
-  const opener = screen.getByTestId("draft-open-discussion");
+  const opener = screen.getByTestId("task-open-discussion");
   await userEvent.click(within(opener).getByRole("button", { name: "Post" }));
 }
 
@@ -644,22 +644,22 @@ export function pngFile(name: string, bytes = "hello") {
 export function makeStubs(invokeMock: Mock) {
   function stub(
     opts: {
-      status?: DraftStatus;
+      status?: TaskStatus;
       /**
-       * DRS-FR-18 / NAW-FR-44: what `get_draft_graduation` answers — the run the
-       * project's queue holds for this draft, or none.
+       * DRS-FR-18 / NAW-FR-44: what `get_task_graduation` answers — the run the
+       * project's queue holds for this task, or none.
        */
-      graduation?: DraftGraduationStub | null | (() => DraftGraduationStub | null);
-      history?: DraftHistoryList | (() => DraftHistoryList);
+      graduation?: TaskGraduationStub | null | (() => TaskGraduationStub | null);
+      history?: TaskHistoryList | (() => TaskHistoryList);
       proposals?: unknown[];
       /** DCR-FR-05: the changes the standing proposal holds. */
       hunks?: unknown;
       /**
-       * GHP-FR-CWTG / NAW-FR-TSQE: what `get_draft_publication` answers — the
-       * draft's current publication, its history, its standing attempt, and
-       * whether the action is offered. A draft nobody published by default.
+       * GHP-FR-CWTG / NAW-FR-TSQE: what `get_task_publication` answers — the
+       * task's current publication, its history, its standing attempt, and
+       * whether the action is offered. A task nobody published by default.
        */
-      publication?: DraftPublicationView | (() => DraftPublicationView);
+      publication?: TaskPublicationView | (() => TaskPublicationView);
       /** GHP-FR-WKDE: what `list_publication_remotes` answers. */
       remotes?: PublicationRemoteResolution;
       /** GHP-FR-MDLD: what `load_publication_metadata` answers or throws. */
@@ -670,20 +670,20 @@ export function makeStubs(invokeMock: Mock) {
       refresh?: () => Promise<PublicationMetadataRefresh>;
     } = {},
   ) {
-    let lastStatus: DraftStatus = opts.status ?? "active";
+    let lastStatus: TaskStatus = opts.status ?? "active";
     /** The run the queue holds now — a value, or one the test moves on. */
-    const currentGraduation = (): DraftGraduationStub | null =>
+    const currentGraduation = (): TaskGraduationStub | null =>
       (typeof opts.graduation === "function"
         ? opts.graduation()
         : opts.graduation) ?? null;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "set_draft_status") {
-        lastStatus = (args as { status: DraftStatus }).status;
+      if (cmd === "set_task_status") {
+        lastStatus = (args as { status: TaskStatus }).status;
       }
       switch (cmd) {
-        case "open_draft":
-          return draft(lastStatus);
-        case "get_draft_graduation":
+        case "open_task":
+          return task(lastStatus);
+        case "get_task_graduation":
           return currentGraduation() ?? null;
         // /: **Implement** reads the run for its captured
         // source worktree identity, which the trigger carries back so the
@@ -702,28 +702,28 @@ export function makeStubs(invokeMock: Mock) {
           };
         // NAW-FR-25: a rename carries the prompt with it, so the record that
         // comes back names the file under its new name.
-        case "rename_draft":
+        case "rename_task":
           return {
-            ...draft(lastStatus),
+            ...task(lastStatus),
             name: RENAMED,
             promptPath: `${RENAMED}.md`,
           };
         // Echoes the requested status, so Restore is observable rather than
         // stubbed away (NAW-FR-16, NAW-FR-17, NAW-FR-28).
-        case "set_draft_status":
-          return draft(lastStatus);
+        case "set_task_status":
+          return task(lastStatus);
         // NAW-FR-40 / DHS-FR-10: the rail's list, which reads no snapshot.
-        case "list_draft_history":
+        case "list_task_history":
           return typeof opts.history === "function"
             ? opts.history()
             : (opts.history ?? freshHistory());
         // NAW-FR-40 / DHS-FR-11: one version's text, fetched only on selection.
-        case "load_draft_history_entry": {
+        case "load_task_history_entry": {
           const id = (args as { entryId: string }).entryId;
           return { content: `the prompt as of ${id}`, sha256: `sha-${id}` };
         }
         // GHP-FR-CWTG / NAW-FR-TSQE: the tab's one publication read.
-        case "get_draft_publication":
+        case "get_task_publication":
           return typeof opts.publication === "function"
             ? opts.publication()
             : (opts.publication ?? noPublication());
@@ -740,19 +740,19 @@ export function makeStubs(invokeMock: Mock) {
           return typeof opts.metadata === "function"
             ? opts.metadata()
             : (opts.metadata ?? publicationMetadata());
-        case "load_draft_file_contents":
+        case "load_task_file_contents":
           return { body: "body text", checksum: "c1" };
-        case "save_draft_file_contents":
+        case "save_task_file_contents":
           return { checksum: "c2" };
-        case "graduate_draft":
+        case "graduate_task":
           return { written: ["specifications/ui/NAW.md"] };
-        // NAW-FR-35: the draft's proposals, so the pending marker has something
+        // NAW-FR-35: the task's proposals, so the pending marker has something
         // to read. Empty unless a test says otherwise.
-        case "list_draft_change_proposals":
+        case "list_task_change_proposals":
           return opts.proposals ?? [];
-        // DCR-FR-05 / DCR-FR-08: the changes themselves, read only when a draft
+        // DCR-FR-05 / DCR-FR-08: the changes themselves, read only when a task
         // holds a proposal.
-        case "load_draft_change_proposal_hunks":
+        case "load_task_change_proposal_hunks":
           return (
             opts.hunks ?? { hunks: [], resolutions: [], checksum: "h1", legacy: false }
           );
@@ -764,7 +764,7 @@ export function makeStubs(invokeMock: Mock) {
 
   /**
    * The base stub, plus everything the margin reads: the roster the mention
-   * picker offers, the identity a comment is attributed to, the draft's existing
+   * picker offers, the identity a comment is attributed to, the task's existing
    * discussions, and what opening or continuing one answers with.
    */
   function stubDiscussions(
@@ -783,7 +783,7 @@ export function makeStubs(invokeMock: Mock) {
       dispatchError?: string;
     } = {},
   ) {
-    // A draft carrying versions, so a test here can read one: the discussions are
+    // A task carrying versions, so a test here can read one: the discussions are
     // what these exercise, and a rail with nothing in it would exercise none of it.
     stub({ history: threeVersions() });
     const base = invokeMock.getMockImplementation()!;

@@ -40,12 +40,12 @@ pub trait FactoryEffects<R: Runtime>: Send + Sync {
     /// Whether the work stream still exists.
     fn stream_exists(&self, app: &AppHandle<R>, stream_id: &str) -> bool;
 
-    /// FOR-FR-XJBO: `start_graduation` for a draft. `openspec_change` is the
+    /// FOR-FR-XJBO: `start_graduation` for a task. `openspec_change` is the
     /// change name of an ad-hoc item (FOR-FR-AIUJ). Answers the run id.
-    fn start_draft_run(
+    fn start_task_run(
         &self,
         app: &AppHandle<R>,
-        draft_id: &str,
+        task_id: &str,
         stream_id: &str,
         openspec_change: Option<&str>,
     ) -> Result<String, FactoryError>;
@@ -215,10 +215,10 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
         crate::streams::stream_by_id(app, stream_id).is_some()
     }
 
-    fn start_draft_run(
+    fn start_task_run(
         &self,
         app: &AppHandle<R>,
-        draft_id: &str,
+        task_id: &str,
         stream_id: &str,
         openspec_change: Option<&str>,
     ) -> Result<String, FactoryError> {
@@ -226,7 +226,7 @@ impl<R: Runtime> FactoryEffects<R> for LiveEffects {
         // the earlier run left on the branch.
         crate::graduation::start_graduation(
             app.clone(),
-            draft_id.to_string(),
+            task_id.to_string(),
             stream_id.to_string(),
             StandingWork::Keep,
             None,
@@ -313,15 +313,15 @@ mod tests {
     use crate::graduation::{ProofRecord, ProofState};
 
     // FOR-FR-YIZH: the fact of a run names a proof as attached only where a
-    // draft holds it.
+    // task holds it.
     #[test]
-    fn a_proof_is_attached_only_where_a_draft_holds_it() {
-        let draft = || Some("d1".to_string());
+    fn a_proof_is_attached_only_where_a_task_holds_it() {
+        let task = || Some("d1".to_string());
         let rows = [
             (ProofRecord::saved("d1", 10), true, Some(ProofMark::Attached)),
             (ProofRecord::of_state(ProofState::Saved, None), false, None),
-            (ProofRecord::missing(draft(), "turn_failed"), false, Some(ProofMark::Missing)),
-            (ProofRecord::of_state(ProofState::Running, draft()), false, None),
+            (ProofRecord::missing(task(), "turn_failed"), false, Some(ProofMark::Missing)),
+            (ProofRecord::of_state(ProofState::Running, task()), false, None),
         ];
         for (proof, saved, mark) in rows {
             let mut run = GraduationRun::new_for_test("g1", "d1", "2026-12-01T09:00:00Z");

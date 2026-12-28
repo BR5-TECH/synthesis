@@ -29,7 +29,7 @@ import {
   publicationMetadata,
   renderWorkspace,
 } from "../test/newArtifactFixtures";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
 import { matchesParent } from "./PublicationChooser";
@@ -75,7 +75,7 @@ const shownNumbers = (dialog: HTMLElement) =>
 
 beforeEach(() => {
   invokeMock.mockReset();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
   stub();
@@ -115,8 +115,8 @@ describe("Publication chooser — the parent combobox", () => {
     await userEvent.click(within(dialog).getByRole("radio", { name: /Publish as a root issue/ }));
     expect(combobox(dialog)).toHaveTextContent("#412 Window chrome");
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toMatchObject({
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toMatchObject({
       publicationChoice: { parentIssueNumber: null },
     });
   });
@@ -135,8 +135,8 @@ describe("Publication chooser — the parent combobox", () => {
     await chooseParent(dialog, 412);
     expect(sub).toBeChecked();
     await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toMatchObject({
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toMatchObject({
       publicationChoice: { parentIssueNumber: 412 },
     });
   });

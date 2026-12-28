@@ -116,7 +116,7 @@ pub(super) fn hits_of(
                 line: None,
                 snippet: Some(snippet),
                 document_id: None,
-                draft_id: None,
+                task_id: None,
                 comment_id: Some(comment.id.clone()),
                 author: Some(author),
                 at: Some(comment.created_at.clone()),

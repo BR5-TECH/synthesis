@@ -1,6 +1,6 @@
 /**
- * NAW-FR-TXKN, NAW-FR-SGVS: the plan tags of a draft's action row — one per
- * delivery plan item the draft is worked for, each naming the Flow and the
+ * NAW-FR-TXKN, NAW-FR-SGVS: the plan tags of a task's action row — one per
+ * delivery plan item the task is worked for, each naming the Flow and the
  * item and opening the Flow. NAW-FR-PHGO: a tag of an item of the project's
  * delivery shows that item on the Delivery lens of the Map tab.
  *
@@ -18,11 +18,11 @@ import { kindGlyph, kindLabel } from "../Flow/kindGlyphs";
 const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 export function PlanTags({
-  draftId,
+  taskId,
   onOpenArtifact,
   onShowDeliveryItem,
 }: {
-  draftId: string;
+  taskId: string;
   onOpenArtifact?: (item: OpenableArtifact) => void;
   /** NAW-FR-PHGO: show an item of the project's delivery on the Map tab. */
   onShowDeliveryItem?: (itemId: string) => void;
@@ -31,14 +31,14 @@ export function PlanTags({
 
   useEffect(() => {
     let live = true;
-    api.findFlowItemsForDraft(draftId).then(
+    api.findFlowItemsForTask(taskId).then(
       (found) => {
         if (live) setItems(Array.isArray(found) ? found : []);
       },
       (e: unknown) => {
         // NAW-FR-SGVS: a failed read shows no tag and is logged by its code.
-        logWarn(["frontend"], "plan items of a draft could not be read", {
-          draftId,
+        logWarn(["frontend"], "plan items of a task could not be read", {
+          taskId,
           code: errorLogCode(e),
         });
         if (live) setItems([]);
@@ -47,7 +47,7 @@ export function PlanTags({
     return () => {
       live = false;
     };
-  }, [draftId]);
+  }, [taskId]);
 
   return (
     <>
@@ -59,8 +59,8 @@ export function PlanTags({
           <button
             key={`${flowId ?? "github"}#${m.itemId}`}
             type="button"
-            className="draft-workspace__graduation t-ui-xs"
-            data-testid="draft-plan-tag"
+            className="task-workspace__graduation t-ui-xs"
+            data-testid="task-plan-tag"
             title={`Open the plan ${flow}`}
             aria-label={`Open ${label}`}
             onClick={() => {

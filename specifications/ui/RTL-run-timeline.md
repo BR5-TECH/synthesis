@@ -19,7 +19,7 @@ The part of the run region that shows how one pass of an implementation run lead
 7. **RTL-FR-AEKL** The live mark is the only motion of these parts, and it stops under the reduced motion setting.
 
 ### The words of a run
-8. **RTL-FR-GZJJ** The two phases of a pass have the words of the kind of run, from the stage labels of `../core/GOB-graduation-observability.md`: **work** and **review** for a draft run, **reconciling** and **reviewing** for a pull run, **tasks** and **verify** for an apply run, and **reworking** and **reviewing** for a rework run.
+8. **RTL-FR-GZJJ** The two phases of a pass have the words of the kind of run, from the stage labels of `../core/GOB-graduation-observability.md`: **work** and **review** for a task run, **reconciling** and **reviewing** for a pull run, **tasks** and **verify** for an apply run, and **reworking** and **reviewing** for a rework run.
 9. **RTL-FR-AALI** The end of a run has the `done` label of the same stage labels. A pull run ends as **Pulled**, or as **Updated** where its source is the default branch. A run that ended without its result reads the label of those stage labels for it, and a pull run reads **Not pulled** or **Not updated**. Where the label is **Done**, a run that failed or was discarded reads **Ended**.
 
 ### Pass strip

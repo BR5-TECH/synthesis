@@ -23,7 +23,7 @@ function keep(pending: Promise<() => void>, sink: Array<() => void>, cancelled: 
  * MDL-FR-YTAP: the source is read again on `"delivery source changed"`,
  * `"github polling changed"`, and `"project tree changed"`. MDL-FR-LZIE: a
  * GitHub plan loads with `refresh` true on `"github polling changed"`, and
- * with `refresh` false on `"drafts changed"` and `"graduation run changed"`.
+ * with `refresh` false on `"tasks changed"` and `"graduation run changed"`.
  */
 export function useLensEvents(store: SpecMapSessionStore, github: GithubPlanSession | null) {
   const githubRef = useRef(github);
@@ -49,7 +49,7 @@ export function useLensEvents(store: SpecMapSessionStore, github: GithubPlanSess
       off,
       isCancelled,
     );
-    keep(events.onDraftsChanged(() => reload(false)), off, isCancelled);
+    keep(events.onTasksChanged(() => reload(false)), off, isCancelled);
     keep(events.onGraduationRunChanged(() => reload(false)), off, isCancelled);
     return () => {
       cancelled = true;

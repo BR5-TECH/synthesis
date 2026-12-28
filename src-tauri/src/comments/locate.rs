@@ -53,7 +53,7 @@ pub fn append_agent_comment_to(
 /// [`append_agent_comment_to`] carrying attachments, under a comment id the
 /// caller chose.
 ///
-/// The only caller is `crate::draft_proposals` (DCP-FR-05), and it needs both
+/// The only caller is `crate::task_proposals` (DCP-FR-05), and it needs both
 /// halves. The `proposal` attachment is what a surface renders its accept control
 /// from (CMS-FR-60); and the **id is supplied rather than returned** because
 /// DCP-FR-06 requires the proposal's record to reach disk *before* this comment
@@ -222,7 +222,7 @@ pub fn locate_note_discussion(root: &crate::fs::RootFs, discussion_id: &str) -> 
 /// The only read keyed by a **discussion** rather than by the owner it belongs
 /// to. The artifact scope goes first, being one directory listing where almost
 /// every discussion lives; then the notes, which cost one directory listing; then
-/// each draft's own storage, which costs a drafts scan.
+/// each task's own storage, which costs a tasks scan.
 pub fn read_discussion_by_id(
     root: &crate::fs::RootFs,
     worktree: &crate::fs::RootFs,
@@ -250,8 +250,8 @@ pub fn read_discussion_by_id(
             return Some(discussion);
         }
     }
-    for draft in crate::drafts::list_drafts_impl(worktree).drafts {
-        let target = DiscussionTarget::Draft { draft_id: draft.id };
+    for task in crate::tasks::list_tasks_impl(worktree).tasks {
+        let target = DiscussionTarget::Task { task_id: task.id };
         if let Some(discussion) = locate_discussion_of(root, &target, discussion_id) {
             return Some(discussion);
         }

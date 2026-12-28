@@ -756,24 +756,24 @@ fn a_turn_cancelled_while_it_waits_for_a_slot_never_registers_an_operation() {
 }
 
 #[test]
-fn a_progress_label_names_the_agent_and_the_draft_name_the_artifact_path_or_nothing_for_a_note() {
+fn a_progress_label_names_the_agent_and_the_task_name_the_artifact_path_or_nothing_for_a_note() {
     // AGC-FR-24, PRG-FR-HDQS: the producer supplies the subject.
     let h = Harness::new(vec![]);
     let root = h.root();
     let roots = Roots::same(&root);
-    let created = crate::drafts::create_draft_at_root(&root, Some("Push button")).expect("draft");
+    let created = crate::tasks::create_task_at_root(&root, Some("Push button")).expect("draft");
 
-    let draft = ConversationOrigin::stub_draft("d1", created.draft.id.clone(), false);
-    assert_eq!(progress_label_of(roots, &draft, "Helga"), "@Helga is thinking about Push button…");
-    // A remark about a fragment of the draft names the draft as well.
-    let draft_comment = ConversationOrigin::stub_draft("d1", created.draft.id.clone(), true);
+    let task = ConversationOrigin::stub_task("d1", created.task.id.clone(), false);
+    assert_eq!(progress_label_of(roots, &task, "Helga"), "@Helga is thinking about Push button…");
+    // A remark about a fragment of the task names the task as well.
+    let task_comment = ConversationOrigin::stub_task("d1", created.task.id.clone(), true);
     assert_eq!(
-        progress_label_of(roots, &draft_comment, "Helga"),
+        progress_label_of(roots, &task_comment, "Helga"),
         "@Helga is thinking about Push button…"
     );
-    // A draft whose record cannot be read is named by its id.
-    let missing = ConversationOrigin::stub_draft("d2", "draft-gone", false);
-    assert_eq!(progress_label_of(roots, &missing, "Helga"), "@Helga is thinking about draft-gone…");
+    // A task whose record cannot be read is named by its id.
+    let missing = ConversationOrigin::stub_task("d2", "task-gone", false);
+    assert_eq!(progress_label_of(roots, &missing, "Helga"), "@Helga is thinking about task-gone…");
     let artifact = ConversationOrigin::stub_artifact("d3", "docs/spec.md", false);
     assert_eq!(
         progress_label_of(roots, &artifact, "Helga"),

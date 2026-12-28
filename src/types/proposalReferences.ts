@@ -33,8 +33,8 @@ export interface ProposalHunkReference {
   proposalId: string;
   hunkId: string;
   /**
-   * CMS-FR-TQVB: the draft whose proposal holds the change. Exactly one of
-   * `draftId`, `artifactId`, and `change` is present.
+   * CMS-FR-TQVB: the task whose proposal holds the change. Exactly one of
+   * `taskId`, `artifactId`, and `change` is present.
    */
   draftId?: string;
   /**
@@ -48,7 +48,7 @@ export interface ProposalHunkReference {
    */
   change?: { streamId: string; change: string };
   /**
-   * Draft-relative path, project-relative path for an artifact, or
+   * Task-relative path, project-relative path for an artifact, or
    * change-relative path for a change (CMS-FR-YQAX).
    */
   path: string;

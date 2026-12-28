@@ -36,22 +36,22 @@ fn every_refusal_message_is_plain_and_carries_no_implementation_detail() {
         ToolRefusal::InvalidArguments(crate::tools::PROPOSAL_CONTENT_BLANK),
         ToolRefusal::InvalidArguments(crate::tools::PROPOSAL_RATIONALE_BLANK),
         ToolRefusal::InvalidArguments(crate::tools::PROPOSAL_NO_CHANGE),
-        ToolRefusal::NotADraftConversation,
+        ToolRefusal::NotATaskConversation,
         ToolRefusal::ProposalPathMissing,
         ToolRefusal::ProposalPending,
         ToolRefusal::ProposalConversationResolved,
         ToolRefusal::ProposalNotRecorded,
-        ToolRefusal::InvalidArguments(crate::tools::EMPTY_DRAFT_QUERY),
+        ToolRefusal::InvalidArguments(crate::tools::EMPTY_TASK_QUERY),
         // NST-FR-14: this tool's own empty-query refusal joins the group and is
         // held to exactly the same rules. Listed by name because the `match`
         // below forces exhaustiveness over *variants* alone — a new
         // `InvalidArguments` constant compiles without it and would go
         // unchecked.
         ToolRefusal::InvalidArguments(crate::tools::EMPTY_NOTE_QUERY),
-        ToolRefusal::InvalidArguments(crate::tools::DRAFT_ID_BLANK),
-        ToolRefusal::DraftNotFound,
-        ToolRefusal::DraftInconsistent,
-        ToolRefusal::DraftPromptUnreadable,
+        ToolRefusal::InvalidArguments(crate::tools::TASK_ID_BLANK),
+        ToolRefusal::TaskNotFound,
+        ToolRefusal::TaskInconsistent,
+        ToolRefusal::TaskPromptUnreadable,
         ToolRefusal::GraduationPathOutside,
         ToolRefusal::GraduationFileNotFound,
         ToolRefusal::GraduationWorkingCopyUnavailable,
@@ -95,7 +95,7 @@ fn every_refusal_message_is_plain_and_carries_no_implementation_detail() {
         // several changes it is about — the two numbers are counts of what the
         // model sent, and the sentence around them is this application's.
         ToolRefusal::InvalidArgumentsAt {
-            message: crate::tools::propose_draft_changes::PROPOSAL_TEXT_NOT_FOUND,
+            message: crate::tools::propose_task_changes::PROPOSAL_TEXT_NOT_FOUND,
             at: 3,
             of: 8,
         },
@@ -155,7 +155,7 @@ fn every_refusal_message_is_plain_and_carries_no_implementation_detail() {
             of: 8,
         },
         ToolRefusal::InvalidArgumentsAt {
-            message: crate::tools::propose_draft_changes::PROPOSAL_INSIDE_DIAGRAM,
+            message: crate::tools::propose_task_changes::PROPOSAL_INSIDE_DIAGRAM,
             at: 1,
             of: 2,
         },
@@ -163,21 +163,21 @@ fn every_refusal_message_is_plain_and_carries_no_implementation_detail() {
         // refusals join the group and are held to exactly the same rules.
         ToolRefusal::InvalidArguments(crate::tools::MEASURE_NOT_ONE_TARGET),
         ToolRefusal::MeasureFileNotFound,
-        ToolRefusal::MeasureDraftInconsistent,
+        ToolRefusal::MeasureTaskInconsistent,
         ToolRefusal::MeasureUnreadable,
-        // PND-FR-GPNN / PND-FR-SQTD: the new-draft tool's refusals join the
+        // PND-FR-GPNN / PND-FR-SQTD: the new-task tool's refusals join the
         // group and are held to exactly the same rules.
         ToolRefusal::Denied {
-            message: crate::tools::propose_new_draft::DRAFT_ARCHIVED,
-            code: "draft_archived",
+            message: crate::tools::propose_new_task::TASK_ARCHIVED,
+            code: "task_archived",
             retryable: false,
         },
         ToolRefusal::Denied {
-            message: crate::tools::propose_new_draft::PROPOSAL_OPEN,
+            message: crate::tools::propose_new_task::PROPOSAL_OPEN,
             code: "proposal_open",
             retryable: true,
         },
-        ToolRefusal::NotRecordedWith(crate::tools::propose_new_draft::NOT_RECORDED),
+        ToolRefusal::NotRecordedWith(crate::tools::propose_new_task::NOT_RECORDED),
         // RDX-FR-DVQL: the export tool's refusals join the group.
         ToolRefusal::NotFoundWith(crate::tools::request_document_export::DOCUMENT_NOT_FOUND),
         ToolRefusal::NotRecordedWith(crate::tools::request_document_export::NOT_RECORDED),
@@ -243,7 +243,7 @@ fn every_refusal_message_is_plain_and_carries_no_implementation_detail() {
         | ToolRefusal::FileNotText
         | ToolRefusal::ConversationResolved
         | ToolRefusal::QuestionNotPosted
-        | ToolRefusal::NotADraftConversation
+        | ToolRefusal::NotATaskConversation
         | ToolRefusal::ProposalPathMissing
         | ToolRefusal::ProposalPending
         | ToolRefusal::ProposalConversationResolved
@@ -252,11 +252,11 @@ fn every_refusal_message_is_plain_and_carries_no_implementation_detail() {
         | ToolRefusal::Fixed { .. }
         | ToolRefusal::NotRecordedWith(_)
         | ToolRefusal::NotFoundWith(_)
-        | ToolRefusal::DraftNotFound
-        | ToolRefusal::DraftInconsistent
-        | ToolRefusal::DraftPromptUnreadable
+        | ToolRefusal::TaskNotFound
+        | ToolRefusal::TaskInconsistent
+        | ToolRefusal::TaskPromptUnreadable
         | ToolRefusal::MeasureFileNotFound
-        | ToolRefusal::MeasureDraftInconsistent
+        | ToolRefusal::MeasureTaskInconsistent
         | ToolRefusal::MeasureUnreadable
         | ToolRefusal::GraduationPathOutside
         | ToolRefusal::GraduationFileNotFound

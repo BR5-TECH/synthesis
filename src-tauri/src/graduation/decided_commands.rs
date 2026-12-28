@@ -13,7 +13,7 @@ use crate::conversation::{
 };
 
 fn subject_of(run: &GraduationRun) -> DecisionSubject {
-    DecisionSubject::new(SubjectKind::Run, &run.id, &run.input.draft_name)
+    DecisionSubject::new(SubjectKind::Run, &run.id, &run.input.task_name)
 }
 
 /// GXD-FR-BJYT: the author's answers, covering every recorded question.
@@ -42,7 +42,7 @@ pub fn discard_graduation_run<R: tauri::Runtime>(
     decided_at: Option<DecisionContext>,
 ) -> Result<GraduationRun, String> {
     let run = discard_run_in_process(&app, run_id)?;
-    let words = format!("You discarded the run of {}", run.input.draft_name);
+    let words = format!("You discarded the run of {}", run.input.task_name);
     let decided = Decided::new(DecisionKind::Discard, subject_of(&run), words, decided_at);
     record_author_decision(&app, decided);
     Ok(run)

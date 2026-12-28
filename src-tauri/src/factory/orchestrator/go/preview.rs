@@ -8,7 +8,7 @@ use crate::logging::LogBuffer;
 use crate::project_settings::factory_settings::{AutonomyLevel, MergeRule};
 
 use super::super::effects::FactoryEffects;
-use super::super::model::ChangeRequestOrder;
+use super::super::model::TaskOrder;
 use super::super::oplog::Op;
 use super::super::snapshot::Snapshot;
 use super::super::status::level_of;
@@ -46,7 +46,7 @@ pub fn preview<R: Runtime>(
     app: &AppHandle<R>,
     snapshot: &Snapshot,
     scope: &GoScope,
-    order: &[ChangeRequestOrder],
+    order: &[TaskOrder],
 ) -> Result<GoPreview, FactoryError> {
     let found = cover(app, snapshot, scope, order)?;
     let feature = match (scope, package::parts(scope)) {
@@ -88,7 +88,7 @@ pub fn preview_impl<R: Runtime>(
     buffer: &'static LogBuffer,
     effects: &dyn FactoryEffects<R>,
     scope: &GoScope,
-    order: &[ChangeRequestOrder],
+    order: &[TaskOrder],
 ) -> Result<GoPreview, FactoryError> {
     let op = Op::start(app, buffer, "preview_factory_go");
     let run = || preview(app, &Snapshot::take(app, effects)?, scope, order);

@@ -53,7 +53,7 @@ fn opening_a_note_discussion_writes_its_own_committed_log() {
     assert!(!thread.is_fragment_targeted());
     assert_eq!(thread.note_id(), Some(note.as_str()));
     assert_eq!(thread.artifact_id(), None, "a note's discussion is about the note");
-    assert_eq!(thread.draft_id(), None);
+    assert_eq!(thread.task_id(), None);
     assert!(thread.fragment_target.is_none(), "a discussion is pinned to nothing");
     assert_eq!(thread.comments.len(), 1, "exactly one opening comment");
     assert!(matches!(thread.comments[0].author, Participant::Human { .. }));
@@ -319,7 +319,7 @@ fn a_note_discussion_behaves_like_any_other_discussion() {
     // `attachment_scope` and the note fallback in `locate_discussion_for_attachment`
     // are both exercised rather than bypassed.
     let located = locate_discussion_for_attachment(root, root, &thread.id, None)
-        .expect("a note's thread is found without a draft id");
+        .expect("a note's thread is found without a task id");
     assert!(located.note_id().is_some());
     let served = read_attachment_in(root, attachment_scope(&located), &located, &digest)
         .expect("served back");

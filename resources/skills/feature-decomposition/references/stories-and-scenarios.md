@@ -1,6 +1,6 @@
 # Stories, scenarios, and acceptance criteria
 
-The stories say why the feature exists for each user. The scenarios say how anybody can check that it works. The change requests of the next stage trace back to the scenarios, and the review of each run checks against them. Thus a scenario is a promise that a test or a person can verify.
+The stories say why the feature exists for each user. The scenarios say how anybody can check that it works. The tasks of the next stage trace back to the scenarios, and the review of each run checks against them. Thus a scenario is a promise that a test or a person can verify.
 
 ## A user story
 
@@ -12,7 +12,7 @@ Check each story against these points:
 
 - **Independent.** It can be delivered without another story of a later feature.
 - **Valuable.** Its benefit is something the role cares about, not a technical step.
-- **Small.** It fits in one to three change requests.
+- **Small.** It fits in one to three tasks.
 - **Testable.** It has at least one scenario.
 
 A feature usually has one to five stories. More than five stories is a sign that the feature is two features.
@@ -31,7 +31,7 @@ A feature usually has one to five stories. More than five stories is a sign that
 
 The scenarios are the acceptance criteria of a feature. Add a criterion outside the scenarios only for a quality that no scenario shows, and put it in the Qualities section with a number where one exists, for example "less than 2 seconds" or "no data leaves the device".
 
-Keep the criteria at a high level. The detailed rules, the edge cases of each field, and the messages of the UI belong to the specifications and to the change requests. A feature is approved on what it promises, not on its implementation.
+Keep the criteria at a high level. The detailed rules, the edge cases of each field, and the messages of the UI belong to the specifications and to the tasks. A feature is approved on what it promises, not on its implementation.
 
 ## Common mistakes
 

@@ -461,7 +461,7 @@ describe("a load racing an unmount", () => {
 // An accepted draft-change proposal replaces a file's bytes while the tab
 // showing that file stays mounted. `reload` is what the acceptance calls, and
 // it has to reach the surface without the Editor doing anything: nothing
-// watches a draft file, and the mounted Editor has no reason to load again.
+// watches a task file, and the mounted Editor has no reason to load again.
 describe("a document rewritten while its Editor is mounted", () => {
   it("shows the new text without the tab being reopened (DCR-FR-13)", async () => {
     const backend: Backend = {

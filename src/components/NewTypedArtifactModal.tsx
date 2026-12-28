@@ -50,15 +50,15 @@ interface NewTypedArtifactModalProps {
  * The New Artifact modal (NTA-new-typed-artifact.md). A centered overlay
  * (reusing the shared `.scrim`/`.modal` chrome, NTA-FR-01 / NTA-FR-02)
  * presenting Location, Name, and Artifact Type and nothing else: no Markdown
- * editor, no initial-content editor, no AI-prompt block, no draft control, and
- * no draft-template control (NTA-FR-03). An artifact is named, placed, and
+ * editor, no initial-content editor, no AI-prompt block, no task control, and
+ * no task-template control (NTA-FR-03). An artifact is named, placed, and
  * typed here and authored in the surface it opens in.
  *
  * It is the typed sibling of the New File window (`NFI-new-file.md`) and is
  * built from that window's primitives, so the two read as one system. It is
- * **not** the New Artifact *tab*, which is a draft's workspace (NAW-FR-01):
- * this window creates a project file, never a draft, and never reads the
- * project's draft template (NTA-FR-14).
+ * **not** the New Artifact *tab*, which is a task's workspace (NAW-FR-01):
+ * this window creates a project file, never a task, and never reads the
+ * project's task template (NTA-FR-14).
  *
  * The two flows differ in exactly one value: the File menu starts the location
  * at the project root (NTA-FR-07) and the Project context menu starts it at the

@@ -7,15 +7,15 @@ use super::*;
 use crate::graduation::{start_send_back_run, RunOpenSpec, PHASE_APPLY, PHASE_REWORK};
 
 /// A run of `draft` on the stream, which ended in `state` with one commit, so
-/// the draft is `graduated`.
+/// the task is `graduated`.
 fn ended(
     fx: &Fixture,
     stream: &crate::streams::WorkStream,
-    draft: &str,
+    task: &str,
     state: GraduationRunState,
 ) -> GraduationRun {
     let mut run = fx.enqueue(stream, "Add the empty state.");
-    run.input.draft_id = draft.to_string();
+    run.input.task_id = task.to_string();
     run.state = state;
     run.commits = vec!["c1".into()];
     crate::graduation::save_run(&fx.app, &mut run).expect("a saved run");
@@ -35,24 +35,24 @@ fn restart(fx: &Fixture, run_id: &str) -> Result<GraduationRun, String> {
 
 // GRD-FR-VKEN, GRD-FR-RHXD, GRD-FR-UPGC, FOR-FR-NZEI: the correction runs on the stream of
 // the completed run over its prompt and the text, although that run keeps the
-// draft `graduated`. A second one is refused while the first is not terminal. A
+// task `graduated`. A second one is refused while the first is not terminal. A
 // restart keeps the text, the stream, and the link, and reads no argument.
 #[test]
 fn a_correction_carries_the_text_and_so_does_its_restart() {
     let fx = Fixture::new();
     fx.allow_execution();
     let stream = fx.stream("editor");
-    let draft = fx.draft("empty state");
-    let done = ended(&fx, &stream, &draft, GraduationRunState::Completed);
+    let task = fx.task("empty state");
+    let done = ended(&fx, &stream, &task, GraduationRunState::Completed);
     fx.hold_stream(&stream.id);
-    assert!(crate::graduation::require_unlocked_draft(&fx.app, &draft).is_err());
+    assert!(crate::graduation::require_unlocked_task(&fx.app, &task).is_err());
 
     let run = start_send_back_run(&fx.app, &done.id, "  The label is wrong.\n").expect("a run");
     assert_eq!(run.stream_id, stream.id);
     assert_eq!(run.standing_work, StandingWork::Keep);
     assert_eq!(run.target_branch.as_deref(), Some(stream.base_branch.as_str()));
     assert_eq!(run.sent_back_from_run_id.as_deref(), Some(done.id.as_str()));
-    assert_eq!(run.input.draft_id, draft);
+    assert_eq!(run.input.task_id, task);
     let sent_back = |run| crate::factory::orchestrator::effects::fact_of(run).sent_back;
     assert!(sent_back(&run) && !sent_back(&done), "FOR-FR-NZEI: the Factory knows a correction");
     let prompt = &run.input.prompt;
@@ -61,7 +61,7 @@ fn a_correction_carries_the_text_and_so_does_its_restart() {
     assert_eq!(run.input.prompt_checksum, crate::fs::sha256_bytes(prompt.as_bytes()));
 
     let again = start_send_back_run(&fx.app, &done.id, "Another text").unwrap_err();
-    assert_eq!(again, crate::graduation::ERR_DRAFT_LOCKED);
+    assert_eq!(again, crate::graduation::ERR_TASK_LOCKED);
 
     let mut discarded = fx.reload(&run.id);
     discarded.state = GraduationRunState::Discarded;
@@ -73,7 +73,7 @@ fn a_correction_carries_the_text_and_so_does_its_restart() {
     assert_eq!(fresh.standing_work_message, None);
     assert_eq!(fresh.sent_back_from_run_id.as_deref(), Some(done.id.as_str()));
     assert_eq!(fresh.restarted_from_run_id.as_deref(), Some(run.id.as_str()));
-    assert_eq!(restart(&fx, &run.id).unwrap_err(), crate::graduation::ERR_DRAFT_LOCKED);
+    assert_eq!(restart(&fx, &run.id).unwrap_err(), crate::graduation::ERR_TASK_LOCKED);
 }
 
 // GRD-FR-JYQT, GRD-FR-VKEN: the pull request end archived the change, so the
@@ -90,7 +90,7 @@ fn a_correction_of_an_apply_run_carries_no_openspec_data() {
 
     let run = start_send_back_run(&fx.app, &done.id, "Wrong label").expect("a run");
     assert!(run.openspec.is_none());
-    assert_eq!(run.input.draft_id, "");
+    assert_eq!(run.input.task_id, "");
     assert_eq!(run.listing_name(), format!("Apply {CHANGE}"));
     assert!(run.input.prompt.starts_with(&format!(
         "The OpenSpec change \"{CHANGE}\" is implemented on this branch.\n\n# Sent back"

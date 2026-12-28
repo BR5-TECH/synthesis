@@ -268,14 +268,14 @@ describe("the column of the Factory Floor", () => {
     renderFloor();
     const box = await screen.findByTestId("run-start-card");
     expect(box.closest("[data-comment-id]")).toHaveAttribute("data-comment-id", "c3");
-    expect(box).toHaveTextContent("Start 2 change requests");
+    expect(box).toHaveTextContent("Start 2 tasks");
     await waitFor(() => expect(box).toHaveTextContent(/FA-1 \S+ · ready.*FA-2 \S+ · merged/));
     await userEvent.click(within(box).getByRole("button", { name: "Review start…" }));
     expect(batchDecisionRequest()?.itemIds).toEqual(["t2"]);
     expect(calls("start_factory_runs")).toEqual([]);
     await waitFor(() => expect(screen.getByRole("textbox")).toBeEnabled());
     await userEvent.click(within(box).getByRole("button", { name: "Discuss" }));
-    await waitFor(() => expect(getDiscussionSession("floor-1").body).toBe("> Start 2 change requests\n\n"));
+    await waitFor(() => expect(getDiscussionSession("floor-1").body).toBe("> Start 2 tasks\n\n"));
     await waitFor(() => expect(screen.getByRole("textbox")).toHaveFocus());
   });
 

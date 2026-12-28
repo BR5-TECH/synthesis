@@ -16,7 +16,7 @@
 
    The block takes that measure by **filling the conversation card it is already
    inside**, rather than by declaring one. Every presentation puts that card on
-   its own measure and centres it — the draft's column on DDS-FR-HGMB's, the rail
+   its own measure and centres it — the task's column on DDS-FR-HGMB's, the rail
    and the overlay on theirs — so one rule follows all five, and the block and
    the messages above it stand in one rail wherever the discussion is read. */
 .discussion-questions {
@@ -306,7 +306,7 @@
    placeholder is the whole of what says it is there and what it is for, which is
    what keeps it from reading as a form to fill in. A filled box here would be
    the brightest thing in the block, above the question it belongs to.
-   `.draft-review__feedback` carries the rest of it.
+   `.task-review__feedback` carries the rest of it.
 
    It stands clear of the answer rows rather than among them, which is what says
    a note is not an answer (DQA-FR-UAKC): everything in the group above is
@@ -355,7 +355,7 @@
   gap: var(--sp-2);
 }
 
-/* ACT-FR-20: the draft workspace floats its action control — the Draft actions
+/* ACT-FR-20: the task workspace floats its action control — the Task actions
    toggle and the discussions control beside it — over the bottom-trailing corner
    of its body, above everything in the column. Submit is at this block's
    trailing end, and without a reservation it lands underneath the control and
@@ -363,20 +363,20 @@
 
    The clearance is taken **below** the block rather than inside it. The composer
    that normally stands here is one field, and it holds itself clear by insetting
-   its trailing end (`../components/draft-discussion.css`); this block is a whole
+   its trailing end (`../components/task-discussion.css`); this block is a whole
    question and cannot be narrowed the same way without moving every edge in it
    off the measure, so it stands above the control's line instead — which is the
    same rule the composer's foot follows, read the other way round.
 
    While a set stands, the composer is one line of text (DQA-FR-PXNC), so that
    line is what the control's corner falls on. Measured against the control
-   rather than guessed: the toggle is `--draft-actions-size` square and inset
+   rather than guessed: the toggle is `--task-actions-size` square and inset
    from the frame by `--sp-4`. */
-.draft-workspace .discussion-questions__composer-note {
-  padding-bottom: calc(var(--draft-actions-size, 36px) + var(--sp-4));
+.task-workspace .discussion-questions__composer-note {
+  padding-bottom: calc(var(--task-actions-size, 36px) + var(--sp-4));
 }
 /* The session control holds that clearance itself (DDS-FR-QPHL). */
-.draft-workspace .discussion-questions__composer-note:has(+ .voice-session-bar) {
+.task-workspace .discussion-questions__composer-note:has(+ .voice-session-bar) {
   padding-bottom: 0;
 }
 /* The position indicator. Decorative — the head already states the position in

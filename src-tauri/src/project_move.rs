@@ -146,7 +146,7 @@ pub struct Diverged {
 #[serde(rename_all = "camelCase")]
 pub struct Blocker {
     /// `run`, `run_waits`, `turn`, `factory`, `machine`, `uncommitted`,
-    /// `git_operation`, `drafts_conflict`, `drafts_migration`, `not_git`, or
+    /// `git_operation`, `tasks_conflict`, `tasks_migration`, `not_git`, or
     /// `no_commit`.
     pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -174,7 +174,7 @@ pub struct Stays {
 #[serde(rename_all = "camelCase", default)]
 pub struct Goes {
     pub branches: usize,
-    pub drafts: usize,
+    pub tasks: usize,
     pub streams: usize,
     pub runs: usize,
 }

@@ -1,10 +1,10 @@
 import type { OpenableArtifact, Tab } from "../types";
 import { TerminalTab } from "./Terminals/TerminalTab";
-import { DraftPreviewView } from "./DraftPreview";
+import { TaskPreviewView } from "./TaskPreview";
 import type { EditSessionStore } from "../state/editSessions";
-import type { DraftSessionStore } from "../state/draftSessions";
+import type { TaskSessionStore } from "../state/taskSessions";
 import type { FlowSessionStore } from "../state/flowSessions";
-import type { NamedDraftOutcome } from "../hooks/shell/draftActions";
+import type { NamedTaskOutcome } from "../hooks/shell/taskActions";
 import type { GithubPollingController } from "../hooks/useGithubPolling";
 import { Dashboard } from "./Dashboard";
 import { FlowCanvas, fileBinding } from "./Flow";
@@ -37,8 +37,8 @@ interface ViewportProps {
   sessions: EditSessionStore;
   /** FLO-FR-30: the shell-owned store a Flow's graph and dirty state live in. */
   flows: FlowSessionStore;
-  /** NAW-FR-09 / NAW-FR-11: the store a draft's selection and buffer outlive this mount in. */
-  drafts: DraftSessionStore;
+  /** NAW-FR-09 / NAW-FR-11: the store a task's selection and buffer outlive this mount in. */
+  tasks: TaskSessionStore;
   /** SCH-FR-09: follow a result from the Search results tab to its surface. */
   onActivateSearchHit: (hit: SearchHit) => void;
   /** SCH-FR-11: the shell-owned store a tab's finished result set survives in. */
@@ -52,18 +52,18 @@ interface ViewportProps {
   onThreadFocused?: () => void;
   /** CVP-FR-60: a note's opening post created its discussion; the tab binds to it. */
   onConversationOpened?: (tabId: string, discussion: Discussion) => void;
-  /** NAW-FR-04 / NAW-FR-24: the strip follows a draft's rename and its departure. */
-  onDraftChanged: () => void;
+  /** NAW-FR-04 / NAW-FR-24: the strip follows a task's rename and its departure. */
+  onTaskChanged: () => void;
   /**
-   * DRS-FR-22 / NAW-FR-25: bumped whenever a draft's record or file set moves,
+   * DRS-FR-22 / NAW-FR-25: bumped whenever a task's record or file set moves,
    * from this tab or from anywhere else. A New Artifact tab needs it because a
-   * rename made in the Drafts panel renames the draft's **primary file** too,
+   * rename made in the Tasks panel renames the task's **primary file** too,
    * and a tab that heard only about the name would go on showing — and writing
    * to — the file's old path.
    */
-  draftsRevision: number;
+  tasksRevision: number;
   /**
-   * NAW-FR-20 / GRU-FR-MYFA: a graduation was enqueued. The draft is not ended by
+   * NAW-FR-20 / GRU-FR-MYFA: a graduation was enqueued. The task is not ended by
    * it — the run is, so the shell routes to the run rather than closing the tab.
    */
   onGraduationStarted: (runId: string) => void;
@@ -72,30 +72,30 @@ interface ViewportProps {
    * token chosen, which is the shell's picker rather than a tab's.
    */
   /**
-   * NAW-FR-BJQX: open the run that the tab of a locked draft names.
+   * NAW-FR-BJQX: open the run that the tab of a locked task names.
    */
   onOpenRun: (runId: string) => void;
-  /** NAW-FR-03: open an existing draft in a New Artifact tab, by its id. */
-  onOpenDraft: (draftId: string) => void;
+  /** NAW-FR-03: open an existing task in a New Artifact tab, by its id. */
+  onOpenTask: (taskId: string) => void;
   /**
    * MDL-FR-JIKK: open the Map tab on its Delivery lens, with one milestone
    * selected, or with none for null (per MDL-FR-JIKK).
    */
   onShowDeliveryItem?: (itemId: string | null) => void;
   /**
-   * FLO-FR-NRBV: create a draft named after a Flow task, with no tab opened.
+   * FLO-FR-NRBV: create a task named after a plan item, with no tab opened.
    */
-  onCreateDraftForFlow?: (name: string) => Promise<NamedDraftOutcome>;
-  /** FLO-FR-NRBV: open a draft that a Flow task just created. */
-  onOpenDraftTab?: (draft: { id: string; name: string }) => void;
+  onCreateTaskForFlow?: (name: string) => Promise<NamedTaskOutcome>;
+  /** FLO-FR-NRBV: open the task that a plan item just created. */
+  onOpenTaskTab?: (task: { id: string; name: string }) => void;
   /**
-   * NAW-FR-28: **Archive** closes the tab, because a draft being retired is one
+   * NAW-FR-28: **Archive** closes the tab, because a task being retired is one
    * the author is finished looking at. The shell's ordinary tab close, not the
-   * graduation path — the draft still exists, and its retained selection and
+   * graduation path — the task still exists, and its retained selection and
    * buffers stay with it (NAW-FR-16, NAW-FR-23).
    */
   onCloseTab: (tabId: string) => void;
-  onDraftRenamed: (draftId: string, name: string) => void;
+  onTaskRenamed: (taskId: string, name: string) => void;
   /** SMP-FR-QNUH: the shell-owned map session the Map tab renders from. */
   specMap: SpecMapSessionStore;
   /** SNV-FR-56: a dialog of the Map tab closes every other floating overlay. */
@@ -153,7 +153,7 @@ export function Viewport(props: ViewportProps) {
   // Dashboard has a review of its own in its side.
   if (!activeTab || activeTab === "dashboard" || activeT?.kind === "map") return surface;
   return (
-    <InPlaceReviewScope key={activeT?.id ?? activeTab} openDraft={props.onOpenDraft}>
+    <InPlaceReviewScope key={activeT?.id ?? activeTab} openTask={props.onOpenTask}>
       {surface}
     </InPlaceReviewScope>
   );
@@ -167,22 +167,22 @@ function ViewportSurface({
   onRestoreVersion,
   sessions,
   flows,
-  drafts,
+  tasks,
   onActivateSearchHit,
   searches,
   focusThread,
   onThreadFocused,
   onConversationOpened,
-  onDraftChanged,
-  draftsRevision,
+  onTaskChanged,
+  tasksRevision,
   onGraduationStarted,
   onOpenRun,
   onShowDeliveryItem,
-  onCreateDraftForFlow,
-  onOpenDraft,
-  onOpenDraftTab,
+  onCreateTaskForFlow,
+  onOpenTask,
+  onOpenTaskTab,
   onCloseTab,
-  onDraftRenamed,
+  onTaskRenamed,
   specMap,
   onOverlayOpening,
   githubPolling,
@@ -243,7 +243,7 @@ function ViewportSurface({
         flows={flows}
         onRestore={onRestoreVersion}
         onOpenArtifact={onOpenArtifact}
-        onOpenDraftById={onOpenDraft}
+        onOpenTaskById={onOpenTask}
         onOverlayOpening={onOverlayOpening}
       />
     );
@@ -260,24 +260,24 @@ function ViewportSurface({
         sessions={searches}
       />
     );
-  // NAW-FR-01: a draft opens in a New Artifact tab, keyed on the draft's own id
-  // so switching drafts gives the workspace a fresh mount (TAB-FR-17).
+  // NAW-FR-01: a task opens in a New Artifact tab, keyed on the task's own id
+  // so switching tasks gives the workspace a fresh mount (TAB-FR-17).
   if (activeT?.kind === "draft" && activeT.draftId)
     return (
       <NewArtifactWorkspace
         key={activeT.draftId}
-        draftId={activeT.draftId}
-        drafts={drafts}
+        taskId={activeT.draftId}
+        tasks={tasks}
         // NAW-FR-04 / DRP-FR-11: the tab's label is the shell's copy of the
-        // draft name, kept current by every rename wherever it was made, so the
+        // task name, kept current by every rename wherever it was made, so the
         // chrome inside the tab reads the same name the strip does.
         name={activeT.label}
-        onDraftChanged={onDraftChanged}
-        draftsRevision={draftsRevision}
+        onTaskChanged={onTaskChanged}
+        tasksRevision={tasksRevision}
         onGraduationStarted={onGraduationStarted}
         onOpenRun={onOpenRun}
         onArchived={() => onCloseTab(activeT.id)}
-        onNameChanged={(name) => onDraftRenamed(activeT.draftId!, name)}
+        onNameChanged={(name) => onTaskRenamed(activeT.draftId!, name)}
         onOpenArtifact={onOpenArtifact}
         // NAW-FR-PHGO: a plan tag of a delivery item shows it on the Map tab.
         onShowDeliveryItem={onShowDeliveryItem}
@@ -300,10 +300,10 @@ function ViewportSurface({
           claims: githubPolling,
           onOpenProjectSettings,
           onRevealInProject,
-          // NAW-FR-03 / FLO-FR-NRBV: a plan task's draft opens in a New Artifact tab.
-          onCreateDraft: onCreateDraftForFlow,
-          onOpenDraft: onOpenDraftTab,
-          onOpenDraftById: onOpenDraft,
+          // NAW-FR-03 / FLO-FR-NRBV: the task of a plan item opens in a New Artifact tab.
+          onCreateTask: onCreateTaskForFlow,
+          onOpenTask: onOpenTaskTab,
+          onOpenTaskById: onOpenTask,
         }}
       />
     );
@@ -312,10 +312,10 @@ function ViewportSurface({
   // viewer a fresh mount. Neither is an Editor and neither holds a session.
   if (activeT?.kind === "document" && activeT.documentId)
     return <DocumentTextViewer key={activeT.id} documentId={activeT.documentId} />;
-  // TAB-FR-CIGU / DCR-FR-HWLA: the read-only preview of a new-draft proposal.
-  if (activeT?.kind === "draftPreview" && activeT.proposalId)
+  // TAB-FR-CIGU / DCR-FR-HWLA: the read-only preview of a new-task proposal.
+  if (activeT?.kind === "taskPreview" && activeT.proposalId)
     return (
-      <DraftPreviewView key={activeT.id} proposalId={activeT.proposalId} label={activeT.label} />
+      <TaskPreviewView key={activeT.id} proposalId={activeT.proposalId} label={activeT.label} />
     );
   // OCW-FR-DMGL / TAB-FR-KOTW: the change workspace, keyed on the tab id, which
   // names the location and the change.
@@ -345,11 +345,11 @@ function ViewportSurface({
         // its natural surface, through the same shell entry point every other
         // surface routes an open through (LIB-FR-03 / TAB-FR-07).
         onOpenArtifact={onOpenArtifact}
-        // FLO-FR-NRBV / FLO-FR-QZUR: a task's draft is created, and opened in a
-        // New Artifact tab, by the shell's own draft routes.
-        onCreateDraft={onCreateDraftForFlow}
-        onOpenDraft={onOpenDraftTab}
-        onOpenDraftById={onOpenDraft}
+        // FLO-FR-NRBV / FLO-FR-QZUR: the task of a plan item is created, and
+        // opened in a New Artifact tab, by the shell's own task routes.
+        onCreateTask={onCreateTaskForFlow}
+        onOpenTask={onOpenTaskTab}
+        onOpenTaskById={onOpenTask}
       />
     );
   return (

@@ -29,13 +29,13 @@ const STATE_WORDS: Record<DelegationTaskState, string> = {
 
 /** DLC-FR-WRHX: why a task failed, in words. */
 const FAILURE_WORDS: Record<DelegationFailure, string> = {
-  timed_out: "The task reached its time limit.",
+  timed_out: "The delegated work reached its time limit.",
   agent_unavailable: "The agent was not available.",
   empty_reply: "The sub-agent gave no result.",
   model_failed: "The model call failed.",
 };
 
-const CANCEL_FAILED = "The task could not be cancelled. Try again.";
+const CANCEL_FAILED = "The delegated work could not be cancelled. Try again.";
 
 const isOpen = (task: DelegatedTask) => task.state === "queued" || task.state === "working";
 
@@ -129,7 +129,7 @@ function TaskRow({
             <button
               type="button"
               className="btn btn--ghost btn--sm"
-              aria-label={`Cancel the task “${task.title}” of @${task.agent}`}
+              aria-label={`Cancel the delegated work “${task.title}” of @${task.agent}`}
               onClick={onCancel}
             >
               Cancel

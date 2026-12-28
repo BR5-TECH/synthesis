@@ -3,7 +3,7 @@
 //! A module that took a `RootFs` while the mount ran holds the storage root
 //! that the project had then. The mount sets the store root later, on its own
 //! thread, so those modules must take the root again (SBM-FR-DPJE). Else the
-//! indexes read the content root, which holds no draft and no note after a
+//! indexes read the content root, which holds no task and no note after a
 //! migration. The library index, the attribution baseline, the MCP servers, and
 //! the Documents collection read files that moved, so they take the root again
 //! too.
@@ -22,7 +22,7 @@ pub fn remount<R: tauri::Runtime>(app: &tauri::AppHandle<R>, project: &ProjectSt
     if let Some(watcher) = app.try_project_store::<crate::watcher::ProjectWatcher>() {
         crate::watcher::start_watching(app, &watcher, &rooted);
     }
-    crate::project::remount_drafts_watcher(app, project);
+    crate::project::remount_tasks_watcher(app, project);
     if let Some(indexer) = app.try_project_store::<crate::bm25_index::Bm25Indexer>() {
         indexer.mount(&rooted);
     }
@@ -33,7 +33,7 @@ pub fn remount<R: tauri::Runtime>(app: &tauri::AppHandle<R>, project: &ProjectSt
     // DCL-FR-RMVT: the type sources of the `doc` assignments moved with
     // `library.toml`, so the collection reads them again.
     crate::documents::request_refresh(app);
-    let _ = app.emit_project(crate::drafts::DRAFTS_CHANGED, ());
+    let _ = app.emit_project(crate::tasks::TASKS_CHANGED, ());
     let _ = app.emit_project(crate::agents::AGENTS_CHANGED, ());
 }
 

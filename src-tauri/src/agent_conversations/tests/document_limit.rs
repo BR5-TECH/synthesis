@@ -320,17 +320,17 @@ fn a_large_window_lifts_the_artifact_bound_alone() {
     assert!(comment.body.chars().count() < SECTION_MAX_CHARS + 500);
 }
 
-// AGC-FR-JCPO, AGC-FR-VAIY: a draft prompt's image is carried in a passage
+// AGC-FR-JCPO, AGC-FR-VAIY: a task prompt's image is carried in a passage
 // only where its reference lies inside it.
 #[test]
 fn only_the_images_inside_the_passage_are_carried() {
     let h = window_harness(Vec::new(), Some(10_000), 1);
-    let created = crate::drafts::create_draft_at_root(&h.root(), Some("big")).expect("draft");
-    let draft_id = created.draft.id.clone();
+    let created = crate::tasks::create_task_at_root(&h.root(), Some("big")).expect("draft");
+    let task_id = created.task.id.clone();
     let store = |name: &str| {
-        crate::draft_assets::store_image_impl(
+        crate::task_assets::store_image_impl(
             &h.root(),
-            &draft_id,
+            &task_id,
             "image/png",
             Some(&format!("{name}.png")),
             &super::images::encoded(&super::images::png_bytes(name)),
@@ -341,12 +341,12 @@ fn only_the_images_inside_the_passage_are_carried() {
     };
     let (near, far) = (store("near"), store("far"));
     let body = format!("![near]({near})\n{}![far]({far})\n", numbered_lines(200));
-    crate::drafts::save_draft_file_impl(&h.root(), &draft_id, &created.file, &body).unwrap();
+    crate::tasks::save_task_file_impl(&h.root(), &task_id, &created.file, &body).unwrap();
     let thread = crate::comments::open_discussion_in(
         &h.root(),
         &h.root(),
-        &DiscussionTarget::Draft { draft_id: draft_id.clone() },
-        Some(FragmentTarget::in_draft(&draft_id, &created.file, 0, 5, "![nea")),
+        &DiscussionTarget::Task { task_id: task_id.clone() },
+        Some(FragmentTarget::in_task(&task_id, &created.file, 0, 5, "![nea")),
         "@arch this one".into(),
         Vec::new(),
         crate::comments::Stamp { by: &human("ada"), at: "2026-01-01T00:00:00Z" },
@@ -372,16 +372,16 @@ fn only_the_images_inside_the_passage_are_carried() {
     assert_eq!(images[0].data, super::images::encoded(&super::images::png_bytes("near")));
     assert!(!artifact.body.contains(&far), "the image outside contributes nothing");
 
-    // The whole draft above the bound: metadata only, no image at all.
+    // The whole task above the bound: metadata only, no image at all.
     let (_, discussion) = seed_discussion(&h, &["@arch what now?"]);
-    let draft_of = match &discussion.target {
-        DiscussionTarget::Draft { draft_id } => draft_id.clone(),
+    let task_of = match &discussion.target {
+        DiscussionTarget::Task { task_id } => task_id.clone(),
         _ => unreachable!(),
     };
-    let record = crate::drafts::read_draft_record(&h.root(), &draft_of).unwrap();
-    crate::drafts::save_draft_file_impl(
+    let record = crate::tasks::read_task_record(&h.root(), &task_of).unwrap();
+    crate::tasks::save_task_file_impl(
         &h.root(),
-        &draft_of,
+        &task_of,
         record.prompt_path.as_deref().unwrap(),
         &body,
     )
@@ -627,7 +627,7 @@ fn the_estimate_command_needs_an_open_project() {
 #[test]
 fn the_prompts_say_the_material_can_be_a_passage_or_its_size() {
     for kind in
-        [OriginKind::ArtifactComment, OriginKind::ArtifactDiscussion, OriginKind::DraftDiscussion]
+        [OriginKind::ArtifactComment, OriginKind::ArtifactDiscussion, OriginKind::TaskDiscussion]
     {
         let prompt = compile_prompt(kind, "", "").to_lowercase();
         assert!(prompt.contains("too large to send whole"), "{kind:?}");
@@ -635,7 +635,7 @@ fn the_prompts_say_the_material_can_be_a_passage_or_its_size() {
     }
     let comment = compile_prompt(OriginKind::ArtifactComment, "", "").to_lowercase();
     assert!(comment.contains("passage around the fragment"));
-    for kind in [OriginKind::ArtifactDiscussion, OriginKind::DraftDiscussion] {
+    for kind in [OriginKind::ArtifactDiscussion, OriginKind::TaskDiscussion] {
         assert!(compile_prompt(kind, "", "").to_lowercase().contains("only the size"));
     }
 }

@@ -38,7 +38,7 @@ pub(super) enum TurnEnd {
     /// because the tool announced the one it posted into itself — the loop's own
     /// announcement is for an answer this turn now never delivers.
     Asked,
-    /// CVL-FR-15: the turn proposed a change and ended on it — to a draft's
+    /// CVL-FR-15: the turn proposed a change and ended on it — to a task's
     /// prompt, or to a prompt artifact the project holds, whichever its origin
     /// kind gave it the tool for (CVL-FR-08).
     ///
@@ -63,17 +63,17 @@ pub(super) enum TurnEnd {
 }
 
 /// CVL-FR-15: whether a tool ends the turn on its call — a posted question, a
-/// recorded question set, a proposal, a new draft, a prompt change, an export
+/// recorded question set, a proposal, a new task, a prompt change, an export
 /// request, or a change action request. The artifact origins' proposal tool is
-/// never attached with the two draft tools (CVL-FR-08). `propose_plan_changes`
+/// never attached with the two task tools (CVL-FR-08). `propose_plan_changes`
 /// is not among them: it posts the plan card of the turn, and the turn goes on
 /// (CVL-FR-FCWM, CVL-FR-KYBE).
 pub(super) fn ends_turn(name: &str) -> bool {
     [
         crate::tools::ask_user_comment::NAME,
         crate::tools::ask_discussion_questions::NAME,
-        crate::tools::propose_draft_changes::NAME,
-        crate::tools::propose_new_draft::NAME,
+        crate::tools::propose_task_changes::NAME,
+        crate::tools::propose_new_task::NAME,
         crate::tools::propose_prompt_changes::NAME,
         crate::tools::propose_diagram_changes::NAME,
         crate::tools::propose_change_edits::NAME,
@@ -584,10 +584,10 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
                 Some(crate::tools::ask_user_comment::ONE_AT_A_TIME)
             } else if call.function.name == crate::tools::ask_discussion_questions::NAME {
                 Some(crate::tools::ask_discussion_questions::ONE_AT_A_TIME)
-            } else if call.function.name == crate::tools::propose_draft_changes::NAME {
-                Some(crate::tools::propose_draft_changes::ONE_AT_A_TIME)
-            } else if call.function.name == crate::tools::propose_new_draft::NAME {
-                Some(crate::tools::propose_new_draft::ONE_AT_A_TIME)
+            } else if call.function.name == crate::tools::propose_task_changes::NAME {
+                Some(crate::tools::propose_task_changes::ONE_AT_A_TIME)
+            } else if call.function.name == crate::tools::propose_new_task::NAME {
+                Some(crate::tools::propose_new_task::ONE_AT_A_TIME)
             } else if call.function.name == crate::tools::propose_diagram_changes::NAME {
                 // CVL-FR-15, PDM-FR-JLYU: one proposal per turn.
                 Some(crate::tools::propose_diagram_changes::ONE_AT_A_TIME)

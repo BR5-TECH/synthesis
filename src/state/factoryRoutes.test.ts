@@ -33,7 +33,7 @@ describe("routeFactory", () => {
     expect(targets.showPlanItem).toHaveBeenCalledWith("t2");
   });
 
-  it("MDL-FR-JIKK: a plan item opens in the Map, and so do features, change requests, and a batch start where the host has no surface for them", () => {
+  it("MDL-FR-JIKK: a plan item opens in the Map, and so do features, tasks, and a batch start where the host has no surface for them", () => {
     go({ kind: "roadmap_proposal", itemId: "m1" });
     go({ kind: "change_request", itemId: "t3" });
     go({ kind: "batch_decision", itemId: null, itemIds: ["t8"] });
@@ -48,17 +48,17 @@ describe("routeFactory", () => {
     expect(targets.showPlanItem).not.toHaveBeenCalled();
   });
 
-  it("CRA-FR-TSGD, FRT-FR-RMCU, BTD-FR-ZBAB: with the Factory tab routes, a change request, a run, and a batch open their surfaces", () => {
-    const openChangeRequest = vi.fn();
+  it("CRA-FR-TSGD, FRT-FR-RMCU, BTD-FR-ZBAB: with the Factory tab routes, a task, a run, and a batch open their surfaces", () => {
+    const openTaskText = vi.fn();
     const openRunTab = vi.fn();
     const openBatch = vi.fn();
-    const full = { ...targets, openChangeRequest, openRunTab, openBatch } as unknown as FactoryRouteTargets;
+    const full = { ...targets, openTaskText, openRunTab, openBatch } as unknown as FactoryRouteTargets;
     routeFactory({ kind: "change_request", itemId: "t3" }, full);
     routeFactory({ kind: "run", runId: "r1", view: "failure" }, full);
     routeFactory({ kind: "run", runId: null, view: "cost_gate" }, full);
     routeFactory({ kind: "batch_decision", itemId: "m2", itemIds: ["t8", "t9"] }, full);
     routeFactory({ kind: "batch_decision", itemId: "m2", itemIds: [] }, full);
-    expect(openChangeRequest).toHaveBeenCalledWith("t3");
+    expect(openTaskText).toHaveBeenCalledWith("t3");
     expect(openRunTab).toHaveBeenCalledWith("r1", "failure");
     expect(targets.openRuns).toHaveBeenCalledTimes(1);
     expect(openBatch).toHaveBeenCalledWith(["t8", "t9"]);

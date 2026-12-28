@@ -1,6 +1,6 @@
 /**
  * The surfaces a project opens on, through the shell: the Library's Notes
- * action, what the Notes panel binds to, the Changes panel, and the Dashboard
+ * action, what the Notes panel binds to, the Commits panel, and the Dashboard
  * tab with its Home affordance.
  *
  * The activity bar that reaches these panels is in `App.panels.test.tsx`.
@@ -290,7 +290,7 @@ function treeWithSpecForNotes(): TreeNode {
 }
 
 // ---------------------------------------------------------------------------
-// Changes panel (CHG-FR-01 / CHG-FR-13, CHG-FR-18 / CHG-FR-20)
+// Commits panel (CHG-FR-01 / CHG-FR-13, CHG-FR-18 / CHG-FR-20)
 // ---------------------------------------------------------------------------
 
 describe("Changes vertical panel (CHG-FR-01)", () => {
@@ -351,7 +351,7 @@ describe("Changes vertical panel (CHG-FR-01)", () => {
     await waitFor(() => expect(tabLabels()).toContain("CHG-changes.md"));
     const tabsAfterEditor = tabLabels().length;
 
-    // Now open the same artifact's diff from the Changes panel.
+    // Now open the same artifact's diff from the Commits panel.
     await userEvent.click(screen.getByRole("button", { name: "Commits" }));
     await userEvent.click(await panel().findByText("CHG-changes.md"));
     // The diff renders in the viewport, derived from the original the tab

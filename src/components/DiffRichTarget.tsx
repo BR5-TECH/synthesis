@@ -1,6 +1,6 @@
 /**
  * The editable **target** of a comparison, rendered rich (`DFV-diff-viewer.md`
- * DFV-FR-47, `DCR-draft-change-review.md` DCR-FR-07).
+ * DFV-FR-47, `DCR-task-change-review.md` DCR-FR-07).
  *
  * DFV-FR-47 asks for "the same Markdown editing semantics the Editor's WYSIWYG
  * surface carries". That is a requirement about *which editor*, and the honest

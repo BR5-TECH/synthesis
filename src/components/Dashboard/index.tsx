@@ -32,7 +32,7 @@ import { featureComponents, inComponent } from "../Factory/factoryModel";
 import { useWidget } from "../dashboardWidget";
 import { ProjectLine, type LimitAsked } from "./line/ProjectLine";
 import { projectLine, unnamedRequests } from "./line/projectLineModel";
-import { useDraftNames } from "../Factory/tabs/useCrTitles";
+import { useTaskNames } from "../Factory/tabs/useTaskTitles";
 import type { TaskMark } from "./line/projectLineModel";
 import { DocumentPager, documentsWith } from "./side/DocumentPager";
 import { DocumentView } from "./side/DocumentView";
@@ -506,7 +506,7 @@ export function Dashboard({
   })();
 
   // ---- the side ----
-  const requestNames = useDraftNames(unnamedRequests(state));
+  const taskNames = useTaskNames(unnamedRequests(state));
   const line = useMemo(
     () =>
       projectLine({
@@ -517,9 +517,9 @@ export function Dashboard({
         gaps: data.gaps.state.data,
         coverage: data.coverage.state.data,
         component: view.component,
-        requestNames,
+        taskNames,
       }),
-    [data.milestones.state.data, plan, state, data.index.state.data, data.gaps.state.data, data.coverage.state.data, view.component, requestNames],
+    [data.milestones.state.data, plan, state, data.index.state.data, data.gaps.state.data, data.coverage.state.data, view.component, taskNames],
   );
   const milestone = side?.kind === "milestone" ? ([...line.done, ...line.milestones].find((m) => m.id === side.itemId) ?? null) : null;
   const spend = useSpend(side?.kind === "milestone" ? { kind: "milestone", itemId: side.itemId } : null);

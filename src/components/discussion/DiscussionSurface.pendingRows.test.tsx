@@ -1,7 +1,7 @@
 /**
  * The pending contributions a discussion surface draws
  * (`CTA-comment-agent-turns.md` CTA-FR-ZOLW, CTA-FR-XMCQ;
- * `DDS-draft-discussion.md` DDS-FR-TGWY).
+ * `DDS-task-discussion.md` DDS-FR-TGWY).
  *
  * An agent asked again before it answers runs a second turn, and the surface
  * still draws one row for that agent.
@@ -203,7 +203,7 @@ describe("CTA-FR-XMCQ: cancel ends every running turn of that agent", () => {
   });
 });
 
-describe("DDS-FR-TGWY: the draft column draws one row for each agent", () => {
+describe("DDS-FR-TGWY: the task column draws one row for each agent", () => {
   it("two turns of one agent are one transient row", () => {
     hold(running("t1", "arch"), running("t2", "sec"), running("t3", "arch"));
     render(surface({ variant: "stream" }));

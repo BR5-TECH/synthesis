@@ -325,7 +325,7 @@ export function GlobalSettings({
   // GLS-FR-14 / GSS-FR-20: patched rather than replaced, because
   // `save_app_preferences` writes the record whole and this record also carries
   // the theme, the window's full-screen state, the search query mode, both diff
-  // modes, and the Changes panel's action, none of which this section edits.
+  // modes, and the Commits panel's action, none of which this section edits.
   //
   // A failed write rolls the applied value back rather than leaving the app
   // typeset in a choice that will not survive relaunch.

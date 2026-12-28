@@ -4,7 +4,7 @@
 **HLD:** RE-1, RE-2, RE-3, RE-5
 
 ## Intent
-A remote environment is one Synthesis service on one computer, the host. It holds projects with their code, drafts, runs, terminals, settings, and secrets. The author opens such a project in the IDE of a laptop, and the window is only a view of it. So a run continues in full while the laptop is closed. `RNC-remote-connection.md` connects a laptop to the service, and `../ui/RNU-remote-environments-ui.md` shows it. Out of scope: a host with Windows, which runs the service in WSL2 as a Linux host, more than one user in one environment, and turns on other machines, which are the executors of `EXP-executor-pool.md`.
+A remote environment is one Synthesis service on one computer, the host. It holds projects with their code, tasks, runs, terminals, settings, and secrets. The author opens such a project in the IDE of a laptop, and the window is only a view of it. So a run continues in full while the laptop is closed. `RNC-remote-connection.md` connects a laptop to the service, and `../ui/RNU-remote-environments-ui.md` shows it. Out of scope: a host with Windows, which runs the service in WSL2 as a Linux host, more than one user in one environment, and turns on other machines, which are the executors of `EXP-executor-pool.md`.
 
 ## Functional requirements
 

@@ -24,8 +24,8 @@ export function AgentNotesList({
   pending,
   refusals,
   onAcknowledge,
-  onCreateDraft,
-  onOpenDraft,
+  onCreateTask,
+  onOpenTask,
 }: {
   runId: string;
   notes: AgentNote[];
@@ -33,8 +33,8 @@ export function AgentNotesList({
   pending: ReadonlySet<string>;
   refusals: Readonly<Record<string, string>>;
   onAcknowledge: (note: AgentNote) => void;
-  onCreateDraft: (note: AgentNote) => void;
-  onOpenDraft: (draftId: string) => void;
+  onCreateTask: (note: AgentNote) => void;
+  onOpenTask: (taskId: string) => void;
 }) {
   const fresh = notes.filter((note) => note.state === "new").length;
   return (
@@ -56,8 +56,8 @@ export function AgentNotesList({
             busy={pending.has(noteEntryId(note.id))}
             refusal={refusals[noteEntryId(note.id)]}
             onAcknowledge={onAcknowledge}
-            onCreateDraft={onCreateDraft}
-            onOpenDraft={onOpenDraft}
+            onCreateTask={onCreateTask}
+            onOpenTask={onOpenTask}
           />
         ))}
       </ul>
@@ -72,8 +72,8 @@ function AgentNoteRow({
   busy,
   refusal,
   onAcknowledge,
-  onCreateDraft,
-  onOpenDraft,
+  onCreateTask,
+  onOpenTask,
 }: {
   runId: string;
   note: AgentNote;
@@ -81,12 +81,12 @@ function AgentNoteRow({
   busy: boolean;
   refusal: string | undefined;
   onAcknowledge: (note: AgentNote) => void;
-  onCreateDraft: (note: AgentNote) => void;
-  onOpenDraft: (draftId: string) => void;
+  onCreateTask: (note: AgentNote) => void;
+  onOpenTask: (taskId: string) => void;
 }) {
   // GRU-FR-HZES: a failed copy stays on the row until a later copy succeeds.
   const [copyFailed, setCopyFailed] = useState(false);
-  const draftId = note.draftId ?? null;
+  const taskId = note.draftId ?? null;
   return (
     <li
       className="run-entry"
@@ -114,23 +114,23 @@ function AgentNoteRow({
               <Icon.Acknowledge size={12} />
             </button>
           ) : (
-            <span className="run-entry__state t-meta">{draftId ? "draft created" : "acknowledged"}</span>
+            <span className="run-entry__state t-meta">{taskId ? "task created" : "acknowledged"}</span>
           )}
           {/* GRU-FR-WKJD / GRU-FR-QOTB: one button for both acts, so the focus
-              stays on it when the draft is made. */}
+              stays on it when the task is made. */}
           <button
             type="button"
             className="btn btn--icon-sm btn--ghost"
-            title={draftId ? "Open draft" : "Create follow-up"}
-            aria-label={draftId ? "Open draft" : "Create follow-up"}
+            title={taskId ? "Open task" : "Create follow-up"}
+            aria-label={taskId ? "Open task" : "Create follow-up"}
             aria-disabled={busy || undefined}
             onClick={() => {
-              if (!draftId) return onCreateDraft(note);
-              logInfo(["frontend"], "agent note draft opened", { runId, noteId: note.id });
-              onOpenDraft(draftId);
+              if (!taskId) return onCreateTask(note);
+              logInfo(["frontend"], "agent note task opened", { runId, noteId: note.id });
+              onOpenTask(taskId);
             }}
           >
-            {draftId ? <Icon.Doc size={12} /> : <Icon.FollowUp size={12} />}
+            {taskId ? <Icon.Doc size={12} /> : <Icon.FollowUp size={12} />}
           </button>
           <CopyNoteButton runId={runId} note={note} onResult={(copied) => setCopyFailed(!copied)} />
         </span>

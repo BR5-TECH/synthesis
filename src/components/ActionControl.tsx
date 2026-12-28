@@ -2,7 +2,7 @@
  * The one floating control every main-viewport tab carries in the bottom-trailing
  * corner of its surface (`ACT-action-control.md`).
  *
- * A tab shows exactly one thing — a draft, an artifact, a plain text file, a
+ * A tab shows exactly one thing — a task, an artifact, a plain text file, a
  * Flow, a diff of a file — and everything that thing affords is gathered behind
  * one small mark of chrome rather than spread across a band of buttons, so a tab
  * being read or written in stays about what it shows until something is asked of
@@ -10,7 +10,7 @@
  *
  * What it offers is decided by the **item** and not by the tab (ACT-FR-04):
  * Discuss on everything, and Graduate, Copy as Source, Publish to GitHub, and
- * Archive in addition on a draft — those four contributed by the New Artifact
+ * Archive in addition on a task — those four contributed by the New Artifact
  * tab, which owns what they do (`NAW-new-artifact.md`).
  *
  * Where the discussions it opens are *read* is the one thing that differs by
@@ -85,7 +85,7 @@ export interface ActionControlProps {
    */
   readOnly?: boolean;
   /**
-   * ACT-FR-23: whether the item has material to discuss. Only a draft holding no
+   * ACT-FR-23: whether the item has material to discuss. Only a task holding no
    * file has none — every other item always does, an empty file being a thing an
    * author may well want to ask about.
    */
@@ -100,7 +100,7 @@ export interface ActionControlProps {
    * Discuss. Only a Markdown Editor tab of a DOC artifact contributes it.
    */
   exportTo?: HostAction;
-  /** ACT-FR-04/05: the draft's own three entries, in their fixed slots. */
+  /** ACT-FR-04/05: the task's own three entries, in their fixed slots. */
   graduate?: HostAction;
   /**
    * ACT-FR-05: **Copy as Source**, between Graduate and Publish to GitHub.
@@ -131,7 +131,7 @@ export interface ActionControlProps {
   itemNoun?: string;
   /**
    * The control's accessible name, which says what it acts on rather than what
-   * it is: "Draft actions" in a New Artifact tab, "Actions" over a file. A
+   * it is: "Task actions" in a New Artifact tab, "Actions" over a file. A
    * keyboard author reaching it hears the item, not the widget.
    */
   controlLabel?: string;
@@ -158,7 +158,7 @@ export interface ActionControlProps {
    * ACT-FR-QWNP: what **Discuss** does on a tab that already renders the
    * conversation.
    *
-   * A New Artifact tab holds the draft's discussion in a column of its own, so
+   * A New Artifact tab holds the task's discussion in a column of its own, so
    * the control opens no composer: it moves focus to the column, where the
    * conversation the author is about to add to is already on screen. A tab with
    * no such column passes nothing and gets the control's own composer.
@@ -363,7 +363,7 @@ export function ActionControl({
    * document body, so it goes back to the control instead.
    */
   const collapseFromEntry = useCallback(() => {
-    if (document.activeElement?.closest?.(".draft-actions__menu")) {
+    if (document.activeElement?.closest?.(".task-actions__menu")) {
       restoreFocus();
     }
     setFloating("none");
@@ -586,14 +586,14 @@ export function ActionControl({
           is being discussed. The item is the whole target, never a fragment. */}
       {composerOpen && discussions.target && (
         <div
-          className="draft-composer"
+          className="task-composer"
           role="dialog"
           aria-label={`Discuss this ${noun}`}
         >
           {identityBlock && (
             <div
               ref={blockedRef}
-              className="draft-composer__blocked t-ui-xs"
+              className="task-composer__blocked t-ui-xs"
               role="status"
               tabIndex={-1}
             >
@@ -622,10 +622,10 @@ export function ActionControl({
           glyphs, because they are not a set the author can be expected to read
           from icons alone. */}
       {actionsOpen && (
-        <div className="draft-actions__menu" role="menu">
+        <div className="task-actions__menu" role="menu">
           <button
             role="menuitem"
-            className="draft-actions__item"
+            className="task-actions__item"
             disabled={!discussEnabled}
             title={discussTitle}
             onClick={() => {
@@ -647,7 +647,7 @@ export function ActionControl({
           {exportTo && !readOnly && (
             <button
               role="menuitem"
-              className="draft-actions__item"
+              className="task-actions__item"
               disabled={exportTo.disabled || missing || blocked}
               title={
                 missing
@@ -670,7 +670,7 @@ export function ActionControl({
           {graduate && !readOnly && (
             <button
               role="menuitem"
-              className="draft-actions__item"
+              className="task-actions__item"
               disabled={graduate.disabled || missing}
               title={graduate.title}
               onClick={() => {
@@ -687,7 +687,7 @@ export function ActionControl({
           {copySource && !readOnly && (
             <button
               role="menuitem"
-              className="draft-actions__item"
+              className="task-actions__item"
               disabled={missing}
               aria-busy={copyState === "writing"}
               title={copySource.title}
@@ -707,7 +707,7 @@ export function ActionControl({
           {publish && !readOnly && (
             <button
               role="menuitem"
-              className="draft-actions__item"
+              className="task-actions__item"
               disabled={publish.disabled || missing}
               title={publish.title}
               onClick={() => {
@@ -721,7 +721,7 @@ export function ActionControl({
           {archive && !readOnly && (
             <button
               role="menuitem"
-              className="draft-actions__item"
+              className="task-actions__item"
               disabled={archive.disabled || missing}
               title={archive.title}
               onClick={() => {
@@ -776,7 +776,7 @@ export function ActionControl({
             else; expanded it turns itself into a dismissal. */}
         <button
           ref={toggleRef}
-          className="draft-actions__toggle"
+          className="task-actions__toggle"
           aria-label={
             actionsOpen ? `Close ${controlLabel.toLowerCase()}` : controlLabel
           }

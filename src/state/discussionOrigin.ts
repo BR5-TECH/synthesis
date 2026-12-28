@@ -19,8 +19,8 @@ export function originFor(d: Discussion): ConversationOrigin {
   };
 }
 
-/** AGC-FR-05: the id of the draft that owns the origin's discussion, if any. */
-export function originDraftId(o: ConversationOrigin): string | null {
+/** AGC-FR-05: the id of the task that owns the origin's discussion, if any. */
+export function originTaskId(o: ConversationOrigin): string | null {
   return o.target.kind === "draft" ? o.target.draftId : null;
 }
 
@@ -85,13 +85,13 @@ export function originKind(o: ConversationOrigin): OriginKind {
 
 /** The optional locator hint the storage commands take for one owner target. */
 export function locatorOf(target: DiscussionTarget): {
-  draftId?: string;
+  taskId?: string;
   artifactId?: string;
   noteId?: string;
 } {
   switch (target.kind) {
     case "draft":
-      return { draftId: target.draftId };
+      return { taskId: target.draftId };
     case "artifact":
       return { artifactId: target.artifactId };
     case "note":

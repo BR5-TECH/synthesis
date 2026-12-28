@@ -10,7 +10,7 @@ actl prompt agui --connect-file home/data/agui-server.json \
   --state "{\"project\":\"$P\",\"surface\":\"planning\"}" "What is not planned yet?"
 ```
 
-The values are `project`, `map`, `floor`, `planning`, `reconcile`, `draft:<id>`, and `note:<id>`. The agent gets the surface skill and the tools of that place, so test a change of a surface skill there.
+The values are `project`, `map`, `floor`, `planning`, `reconcile`, `task:<id>`, and `note:<id>`. The agent gets the surface skill and the tools of that place, so test a change of a surface skill there.
 
 - The endpoint remembers a thread name until the service ends. To continue a discussion later, use its id as the thread: `actl prompt @thread --session <id> "…"`. The first event `synthesis.discussion` gives the id.
 - With no `project` in the state, the one open project is used.

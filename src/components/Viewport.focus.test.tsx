@@ -9,7 +9,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 
 import { Viewport } from "./Viewport";
 import { EditSessionStore } from "../state/editSessions";
-import { DraftSessionStore } from "../state/draftSessions";
+import { TaskSessionStore } from "../state/taskSessions";
 import { FlowSessionStore } from "../state/flowSessions";
 import { SearchSessionStore } from "../state/searchSessions";
 import { SpecMapSessionStore } from "../state/specMap/session";
@@ -52,15 +52,15 @@ function renderViewport(
       activeT={tab(activeArtifact)}
       onOpenArtifact={vi.fn()}
       onOpenRuns={vi.fn()}
-      draftsRevision={0}
+      tasksRevision={0}
       sessions={new EditSessionStore()}
       flows={new FlowSessionStore()}
-      drafts={new DraftSessionStore()}
-      onDraftChanged={vi.fn()}
+      tasks={new TaskSessionStore()}
+      onTaskChanged={vi.fn()}
       onGraduationStarted={vi.fn()}
       onOpenRun={vi.fn()}
-      onOpenDraft={vi.fn()}
-      onDraftRenamed={vi.fn()}
+      onOpenTask={vi.fn()}
+      onTaskRenamed={vi.fn()}
       onCloseTab={vi.fn()}
       onActivateSearchHit={vi.fn()}
       searches={new SearchSessionStore()}

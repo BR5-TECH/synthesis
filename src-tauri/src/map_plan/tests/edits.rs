@@ -129,11 +129,11 @@ fn the_close_state_can_be_removed_or_changed() {
     assert_eq!(row_of(&decided, "m").state, RowState::Accepted);
 }
 
-/// MPR-FR-XPXP, MPR-FR-EDTS: a new draft takes the edited name and prompt.
+/// MPR-FR-XPXP, MPR-FR-EDTS: a new task takes the edited name and prompt.
 #[test]
-fn a_draft_takes_the_edited_name_and_prompt() {
+fn a_task_takes_the_edited_name_and_prompt() {
     let plan = setup();
-    let proposal = record(&plan, vec![draft_row("a", "Agent name", "Agent prompt")]);
+    let proposal = record(&plan, vec![task_row("a", "Agent name", "Agent prompt")]);
     let decided = accept_with(
         &plan,
         &proposal,
@@ -142,14 +142,11 @@ fn a_draft_takes_the_edited_name_and_prompt() {
     )
     .unwrap();
     let row = row_of(&decided, "a");
-    let id = row.result.clone().unwrap().draft_id.unwrap();
+    let id = row.result.clone().unwrap().task_id.unwrap();
     let root = plan.h.root();
-    assert_eq!(crate::drafts::draft_record(&root, &id).unwrap().name, "Edited name");
-    let file = crate::drafts::prompt_file_name("Edited name");
-    assert_eq!(
-        crate::drafts::load_draft_file_impl(&root, &id, &file).unwrap().body,
-        "Edited prompt"
-    );
+    assert_eq!(crate::tasks::task_record(&root, &id).unwrap().name, "Edited name");
+    let file = crate::tasks::prompt_file_name("Edited name");
+    assert_eq!(crate::tasks::load_task_file_impl(&root, &id, &file).unwrap().body, "Edited prompt");
     assert_eq!(row.result.as_ref().unwrap().edited_fields.as_deref().unwrap(), ["name", "prompt"]);
 }
 
@@ -157,7 +154,7 @@ fn a_draft_takes_the_edited_name_and_prompt() {
 #[test]
 fn an_edit_equal_to_the_row_is_no_edit() {
     let plan = setup();
-    let proposal = record(&plan, vec![draft_row("a", "Same", "Prompt")]);
+    let proposal = record(&plan, vec![task_row("a", "Same", "Prompt")]);
     let decided = accept_with(&plan, &proposal, "a", json!({ "name": "Same" })).unwrap();
     assert_eq!(row_of(&decided, "a").result.as_ref().unwrap().edited_fields, None);
 }
@@ -250,7 +247,7 @@ fn an_edited_field_stores_the_true_value_before() {
     assert_eq!(labels.added.as_deref().unwrap(), ["docs"]);
 }
 
-/// MPR-FR-EDVL: an empty title and an empty draft name refuse with
+/// MPR-FR-EDVL: an empty title and an empty task name refuse with
 /// `field_invalid`, and the row stays `waiting`.
 #[test]
 fn an_empty_title_or_name_is_refused() {
@@ -260,7 +257,7 @@ fn an_empty_title_or_name_is_refused() {
         vec![
             create_row("a", new_issue("A")),
             modify_row("m", 2, vec![titled(2, "T")]),
-            draft_row("d", "Name", "Prompt"),
+            task_row("d", "Name", "Prompt"),
         ],
     );
     for (key, value) in [
@@ -288,7 +285,7 @@ fn a_bad_parent_is_refused() {
             create_row("a", new_issue("A")),
             create_row("b", child),
             modify_row("m", 2, vec![titled(2, "T")]),
-            draft_row("d", "D", "P"),
+            task_row("d", "D", "P"),
         ],
     );
     let refuse =
@@ -385,7 +382,7 @@ fn a_field_that_the_kind_lacks_is_refused() {
         &plan,
         vec![
             create_row("a", new_issue("A")),
-            draft_row("d", "D", "P"),
+            task_row("d", "D", "P"),
             modify_row("m", 2, vec![titled(2, "T")]),
         ],
     );
@@ -454,7 +451,7 @@ fn the_follow_up_names_edited_rows_and_rows_without_effect() {
     let plan = setup();
     let proposal = record(
         &plan,
-        vec![draft_row("d", "Name", "Prompt"), modify_row("m", 2, vec![titled(2, "Better")])],
+        vec![task_row("d", "Name", "Prompt"), modify_row("m", 2, vec![titled(2, "Better")])],
     );
     accept_with(&plan, &proposal, "d", json!({ "prompt": "Edited prompt text" })).unwrap();
     let decided = accept_with(&plan, &proposal, "m", json!({ "title": "Issue 2" })).unwrap();

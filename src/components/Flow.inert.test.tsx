@@ -27,7 +27,7 @@ import {
 import { dragItem, HLD_ID, ID, itemEl, panel, selectItem } from "../test/flowFixtures";
 import { resetListeners } from "../test/flowMocks";
 import { blocks, sampleLayout, samplePlan } from "../test/flowPlanFixtures";
-import { unlinkedDraftText } from "./Flow/useItemActions";
+import { unlinkedTaskText } from "./Flow/useItemActions";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("../test/flowMocks")).invoke,
@@ -52,7 +52,7 @@ afterEach(async () => {
 
 const band = () => screen.getByTestId("flow-band");
 
-/** `t1` blocks `t2`, and `t1` links a draft, holds a footprint path, and references the HLD. */
+/** `t1` blocks `t2`, and `t1` links a task, holds a footprint path, and references the HLD. */
 function richPlan(): FlowDocument {
   const doc = samplePlan([blocks("e1", "t1", "t2")]);
   doc.items = doc.items.map((i) =>
@@ -78,17 +78,17 @@ describe("every edit affordance is inert while the host keeps the canvas inert (
 
   it("MDL-FR-WMGU: every control of the selection panel is disabled", async () => {
     const b = flowBackend(richPlan(), sampleLayout());
-    b.drafts = [{ id: "d-2", name: "Other", status: "active", updatedAt: "2026-11-01T00:00:00Z" } as never];
+    b.tasks = [{ id: "d-2", name: "Other", status: "active", updatedAt: "2026-11-01T00:00:00Z" } as never];
     await renderFlow(b, { inert: true });
     selectItem("t1");
     await within(panel()).findByRole("option", { name: "Other" });
 
     const p = within(panel());
-    for (const name of ["Rename", "Remove", "Unlink change", "Remove path src/main.ts"]) {
+    for (const name of ["Rename", "Remove", "Unlink", "Remove path src/main.ts"]) {
       expect(p.getByRole("button", { name })).toBeDisabled();
     }
     expect(p.getByRole("button", { name: /^Remove reference/ })).toBeDisabled();
-    for (const name of ["Kind", "Link change", "Add path", "Add reference"]) {
+    for (const name of ["Kind", "Use an existing task", "Add path", "Add reference"]) {
       expect(p.getByRole("combobox", { name })).toBeDisabled();
     }
     expect(p.getByRole("button", { name: "Edit the description" })).toBeDisabled();
@@ -107,16 +107,16 @@ describe("every edit affordance is inert while the host keeps the canvas inert (
     expect(edge.getByRole("button", { name: "Remove edge" })).toBeDisabled();
   });
 
-  it("MDL-FR-WMGU: Create draft, a missing draft's Unlink, and the add affordance are disabled, and a double click opens no rename field", async () => {
+  it("MDL-FR-WMGU: Write text, a missing text's Unlink, and the add affordance are disabled, and a double click opens no rename field", async () => {
     const b = flowBackend(richPlan(), sampleLayout());
-    b.delivery = { items: [itemState("t1", "not_started", { draftMissing: true })] };
+    b.delivery = { items: [itemState("t1", "not_started", { taskMissing: true })] };
     const { flows } = await renderFlow(b, { inert: true });
-    const missing = await screen.findByTestId("flow-draft-missing");
+    const missing = await screen.findByTestId("flow-task-missing");
 
     expect(within(missing).getByRole("button", { name: "Unlink" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Add to plan" })).toBeDisabled();
     selectItem("t2");
-    expect(within(panel()).getByRole("button", { name: "Create change" })).toBeDisabled();
+    expect(within(panel()).getByRole("button", { name: "Write text" })).toBeDisabled();
     fireEvent.doubleClick(screen.getByTestId("flow-item-name-t2"));
     fireEvent.doubleClick(screen.getByTestId("flow-item-name-f1"));
     expect(screen.queryByRole("textbox", { name: "Item name" })).toBeNull();
@@ -135,7 +135,7 @@ describe("every edit affordance is inert while the host keeps the canvas inert (
 });
 
 describe("an edit the plan cannot take when its backend call returns (FLO-FR-NRBV)", () => {
-  it("FLO-FR-NRBV, EDT-FR-UPNU: a draft created while the write is held is not linked, does not open, and the item says so", async () => {
+  it("FLO-FR-NRBV, EDT-FR-UPNU: a task created while the write is held is not linked, does not open, and the item says so", async () => {
     const main: BranchWriteGuard = { ...NOT_MAIN_GUARD, branch: "main", isMain: true, isDefault: true };
     setBranchWriteGuardReadsForTest({
       read: () => Promise.resolve(main),
@@ -143,17 +143,17 @@ describe("an edit the plan cannot take when its backend call returns (FLO-FR-NRB
       confirm: () => new Promise(() => {}),
     });
     const b = flowBackend(richPlan(), sampleLayout());
-    const onCreateDraft = vi.fn(async () => ({ ok: true as const, draft: { id: "d-7", name: "T2" } }));
-    const onOpenDraft = vi.fn();
-    const { flows } = await renderFlow(b, { onCreateDraft, onOpenDraft });
+    const onCreateTask = vi.fn(async () => ({ ok: true as const, task: { id: "d-7", name: "T2" } }));
+    const onOpenTask = vi.fn();
+    const { flows } = await renderFlow(b, { onCreateTask, onOpenTask });
 
     selectItem("t2");
     await act(async () => {
-      fireEvent.click(within(panel()).getByRole("button", { name: "Create change" }));
+      fireEvent.click(within(panel()).getByRole("button", { name: "Write text" }));
     });
 
-    expect(await within(itemEl("t2")).findByRole("alert")).toHaveTextContent(unlinkedDraftText("T2"));
+    expect(await within(itemEl("t2")).findByRole("alert")).toHaveTextContent(unlinkedTaskText("T2"));
     expect(findItem(planOf(flows), "t2")!.draftId).toBeUndefined();
-    expect(onOpenDraft).not.toHaveBeenCalled();
+    expect(onOpenTask).not.toHaveBeenCalled();
   });
 });

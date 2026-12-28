@@ -32,13 +32,13 @@ export function FlowAtVersion({
   body,
   references,
   onOpenArtifact,
-  onOpenDraftById,
+  onOpenTaskById,
 }: {
   flowId: string;
   body: string;
   references: readonly VersionReference[];
   onOpenArtifact?: (item: OpenableArtifact) => void;
-  onOpenDraftById?: (draftId: string) => void;
+  onOpenTaskById?: (taskId: string) => void;
 }) {
   const parsed = useMemo(() => parseFlowDocument(body), [body]);
   const [layouts] = useState(() => new UnsavedLayouts());
@@ -73,7 +73,7 @@ export function FlowAtVersion({
         binding={binding}
         inert
         onOpenArtifact={onOpenArtifact}
-        onOpenDraftById={onOpenDraftById}
+        onOpenTaskById={onOpenTaskById}
       />
     )
   );

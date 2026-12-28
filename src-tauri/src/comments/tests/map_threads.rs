@@ -464,13 +464,13 @@ fn each_operation_refuses_with_no_project_open_and_logs_it() {
 #[test]
 fn the_map_threads_are_listed_with_the_discussions_of_other_owners() {
     let o = Opened::new();
-    let draft_id = make_draft(&o.root, "spec");
-    let draft = open_discussion_in(
+    let task_id = make_task(&o.root, "spec");
+    let task = open_discussion_in(
         &o.root,
         &o.root,
-        &DiscussionTarget::Draft { draft_id },
+        &DiscussionTarget::Task { task_id },
         None,
-        "About a draft".into(),
+        "About a task".into(),
         Vec::new(),
         Stamp { by: &human("raver119"), at: &at(1) },
     )
@@ -485,7 +485,7 @@ fn the_map_threads_are_listed_with_the_discussions_of_other_owners() {
     )
     .unwrap();
     let ids: Vec<&str> = all.iter().map(|item| item.discussion.id.as_str()).collect();
-    for id in [&draft.id, &map.id, &node_thread.id] {
+    for id in [&task.id, &map.id, &node_thread.id] {
         assert!(ids.contains(&id.as_str()), "{id} missing from {ids:?}");
     }
     let listed_map: Vec<&DiscussionListItem> =
@@ -506,10 +506,10 @@ fn the_map_threads_are_listed_with_the_discussions_of_other_owners() {
         assert_eq!(read.target, DiscussionTarget::Map);
     }
     assert_eq!(
-        read_discussion(draft.id.clone(), o.app.state::<crate::project::ProjectState>().into())
+        read_discussion(task.id.clone(), o.app.state::<crate::project::ProjectState>().into())
             .unwrap()
             .id,
-        draft.id
+        task.id
     );
 }
 

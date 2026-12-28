@@ -94,7 +94,7 @@ fn a_save_with_a_value_that_is_not_valid_writes_nothing() {
         (
             ProjectConfig {
                 graduation_stage_time_limit_ms: Some(Some(1_000)),
-                draft_template: Some("A template".to_string()),
+                task_template: Some("A template".to_string()),
                 ..Default::default()
             },
             "graduation_stage_time_limit_invalid",

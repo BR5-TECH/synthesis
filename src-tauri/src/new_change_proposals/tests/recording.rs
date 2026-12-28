@@ -140,7 +140,7 @@ fn an_update_changes_or_withdraws_the_pending_proposal() {
     assert!(matches!(
         &last.attachments[0],
         comments::Attachment::NewChangeProposal {
-            update: Some(comments::NewDraftUpdateAction::Change),
+            update: Some(comments::NewTaskUpdateAction::Change),
             ..
         }
     ));

@@ -474,8 +474,8 @@ fn a_meta_turn_that_ends_on_a_question_set_keeps_its_rounds_in_the_set() {
     h.mount();
     h.create_agent("arch", "ARCH-PERSONA");
     h.create_agent("sec", "SEC-PERSONA");
-    // ADQ-FR-LFDX: a question set is recorded in a draft discussion.
-    let (_draft_id, thread) = super::support::seed_discussion(&h, &["@arch thoughts?"]);
+    // ADQ-FR-LFDX: a question set is recorded in a task discussion.
+    let (_task_id, thread) = super::support::seed_discussion(&h, &["@arch thoughts?"]);
     switch(&h, true, 60);
     let group = dispatch_group(&h, &["arch"], &thread).expect("dispatch");
     let meta = super::support::wait_for_terminal(&h, &group.turns[0].id);

@@ -26,8 +26,8 @@ import type { DiscussionTarget } from "../types";
  * Where the composer's body and strip are held, when the host already has a
  * store of its own.
  *
- * The New Artifact tab keeps the draft's in the draft's session, which is
- * cleared with the project and the worktree exactly as the rest of a draft's
+ * The New Artifact tab keeps the task's in the task's session, which is
+ * cleared with the project and the worktree exactly as the rest of a task's
  * session state is; every other host has no such store and uses the module one
  * (`../state/discussionComposers`). Either satisfies ACT-FR-14 — the composer
  * belongs to the item and survives the tab — so the seam is which store, not

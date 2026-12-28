@@ -40,7 +40,7 @@ export function planRestOf(run: GraduationRun): PlanRest | null {
 }
 
 /**
- * GRU-FR-TCSM / GRU-FR-TVDF / OCW-FR-QSZP: the plan thread an Open change
+ * GRU-FR-TCSM / GRU-FR-TVDF / OCW-FR-QSZP: the plan thread an Open OpenSpec change
  * selects, or null. A `plan_update_invalid` rest has no plan thread.
  */
 export function planThreadOf(run: GraduationRun): string | null {

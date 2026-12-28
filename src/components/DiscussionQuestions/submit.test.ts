@@ -35,7 +35,7 @@ import { threadById, clearConversationThreads } from "../../state/conversationTh
 import type { Discussion, Comment, Participant } from "../../types";
 import {
   artifactDiscussionOrigin,
-  draftDiscussionOrigin,
+  taskDiscussionOrigin,
   expectBackendOrigin,
   noteDiscussionOrigin,
 } from "../../test/origins";
@@ -156,7 +156,7 @@ describe("submitting a set of answers", () => {
       // DQA-FR-CIRK: the final answer is each turn's trigger, so the turn's
       // input carries every earlier question and answer.
       expect(call.triggerCommentId).toBe("s1:10-2a");
-      expect(call.origin).toEqual(draftDiscussionOrigin("t1", "d-1"));
+      expect(call.origin).toEqual(taskDiscussionOrigin("t1", "d-1"));
     }
   });
 
@@ -186,7 +186,7 @@ describe("submitting a set of answers", () => {
     const call = dispatchAgentGroup.mock.calls[0][0];
     expect([...call.nicknames].sort()).toEqual(["arch", "sec"]);
     expect(call.triggerCommentId).toBe("s1:01-2a");
-    expect(call.origin).toEqual(draftDiscussionOrigin("t1", "d-1"));
+    expect(call.origin).toEqual(taskDiscussionOrigin("t1", "d-1"));
     // CTA-FR-UGBA: a refusal in the group result shows at the foot.
     await vi.waitFor(() =>
       expect(getDiscussionSession("t1").turnFailure).toBe("agent_unavailable"),

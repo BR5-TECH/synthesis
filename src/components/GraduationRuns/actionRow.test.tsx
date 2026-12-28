@@ -234,7 +234,7 @@ describe("the selected run's action row", () => {
     expect(confirm).toHaveTextContent("Run r2");
     expect(confirm).toHaveTextContent("Run r3");
     expect(confirm).not.toHaveTextContent("Run r0");
-    expect(confirm).toHaveTextContent("Their changes return to the active changes, not implemented.");
+    expect(confirm).toHaveTextContent("Their tasks are active again and are not implemented.");
     expect(commands()).not.toContain("discard_graduation_run");
 
     await userEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
@@ -301,7 +301,7 @@ describe("the selected run's action row", () => {
 
     it("GRU-FR-ZKBO: sends the text of the author, and keeps it after a refusal", async () => {
       queue = makeQueue([withPullRequest()]);
-      refusals = { send_back_graduation_run: "draft_locked_by_graduation" };
+      refusals = { send_back_graduation_run: "task_locked_by_graduation" };
       await openAll();
       const region = await screen.findByRole("region", { name: "The selected run" });
       await userEvent.click(within(region).getByRole("button", { name: "Send back" }));
@@ -312,7 +312,7 @@ describe("the selected run's action row", () => {
       await userEvent.type(field, "The label is wrong.");
       await userEvent.click(within(form).getByRole("button", { name: "Send back" }));
       expect(await within(region).findByTestId("graduation-action-refusal")).toHaveTextContent(
-        "A run already holds this change.",
+        "A run already holds this task.",
       );
       expect(field).toHaveValue("The label is wrong.");
       expect(invoked).toHaveBeenCalledWith("send_back_graduation_run", {
@@ -562,7 +562,7 @@ describe("the selected run's action row", () => {
     );
     expect(within(region).getByRole("button", { name: /^(Continue|Resume)$/ })).toBeDisabled();
     expect(within(region).getByRole("button", { name: "Discard run" })).toBeDisabled();
-    expect(within(region).getByRole("button", { name: "Open change" })).toBeEnabled();
+    expect(within(region).getByRole("button", { name: "Open task" })).toBeEnabled();
     dropFocusAsABrowserDoes();
     expect(document.activeElement).toBe(document.body);
     await act(async () => {
@@ -655,7 +655,7 @@ describe("the selected run's action row", () => {
     );
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        within(region).getByRole("button", { name: "Open change" }),
+        within(region).getByRole("button", { name: "Open task" }),
       ),
     );
   });

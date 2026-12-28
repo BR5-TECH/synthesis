@@ -100,11 +100,11 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function draw(draftName = "Add Logout Button", draftId = "3f2a9c11") {
+function draw(taskName = "Add Logout Button", taskId = "3f2a9c11") {
   const onStarted = vi.fn();
   const onClose = vi.fn();
   render(
-    <GraduationStart draftId={draftId} draftName={draftName} onClose={onClose} onStarted={onStarted} />,
+    <GraduationStart taskId={taskId} taskName={taskName} onClose={onClose} onStarted={onStarted} />,
   );
   return { onStarted, onClose };
 }
@@ -150,7 +150,7 @@ describe("what the run makes while OpenSpec mode is active", () => {
     );
   });
 
-  it("GSD-FR-DCLQ: while the mode is not active the dialog asks nothing of it and starts a draft run", async () => {
+  it("GSD-FR-DCLQ: while the mode is not active the dialog asks nothing of it and starts a task run", async () => {
     status = { ...ACTIVE, active: false };
     const { onStarted } = draw();
     await settled();
@@ -161,7 +161,7 @@ describe("what the run makes while OpenSpec mode is active", () => {
     expect(calls("start_graduation")[0][1]).toMatchObject({ openspecChange: null });
   });
 
-  it("GSD-FR-DCLQ: a status that cannot be read shows no choice and starts a draft run", async () => {
+  it("GSD-FR-DCLQ: a status that cannot be read shows no choice and starts a task run", async () => {
     status = { reject: "no_open_project" };
     const { onStarted } = draw();
     await settled();
@@ -171,7 +171,7 @@ describe("what the run makes while OpenSpec mode is active", () => {
     expect(calls("start_graduation")[0][1]).toMatchObject({ openspecChange: null });
   });
 
-  it("GSD-FR-CKSV: Propose OpenSpec change shows the OpenSpec change name field, prefilled from the draft name and id", async () => {
+  it("GSD-FR-CKSV: Propose OpenSpec change shows the OpenSpec change name field, prefilled from the task name and id", async () => {
     draw("Add Logout Button!", "3F2A9c-77");
     await settled();
     expect(nameField()).toHaveValue("add-logout-button-3f2a");
@@ -240,7 +240,7 @@ describe("what the run makes while OpenSpec mode is active", () => {
     await userEvent.click(confirm());
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
     expect(calls("start_graduation")[0][1]).toEqual({
-      draftId: "3f2a9c11",
+      taskId: "3f2a9c11",
       streamId: "editor-work",
       standingWork: "commit",
       standingWorkMessage: null,
@@ -288,7 +288,7 @@ describe("what the run makes while OpenSpec mode is active", () => {
     expect(calls("add_factory_adhoc_item")).toEqual([
       [
         "add_factory_adhoc_item",
-        { draftId: "3f2a9c11", name: "Add Logout Button", openspecChange: "add-logout-button-3f2a" },
+        { taskId: "3f2a9c11", name: "Add Logout Button", openspecChange: "add-logout-button-3f2a" },
       ],
     ]);
     expect(calls("start_graduation")).toHaveLength(0);

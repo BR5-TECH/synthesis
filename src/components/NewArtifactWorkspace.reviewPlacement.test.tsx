@@ -1,7 +1,7 @@
 /**
- * A proposal whose changes quote Markdown is drawn in the draft's document, and
+ * A proposal whose changes quote Markdown is drawn in the task's document, and
  * the review bar says "not shown" only for a change the document cannot hold
- * (`../../specifications/ui/DCR-draft-change-review.md` DCR-FR-LGHZ,
+ * (`../../specifications/ui/DCR-task-change-review.md` DCR-FR-LGHZ,
  * DCR-FR-TSNW, DCR-FR-31).
  *
  * Driven through the whole tab, because the defect lived in the seam: the
@@ -21,15 +21,15 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import {
   PROMPT,
-  draft,
+  task,
   freshHistory,
   makeStubs,
   renderWorkspace,
 } from "../test/newArtifactFixtures";
 import { otherCommand } from "../test/invokeMocks";
 import { hunkCandidateBuffers } from "../state/candidateBuffers";
-import { resetDraftProposals } from "../state/draftProposals";
-import { resetDraftDiscussions, setFocusedHunk } from "../state/draftDiscussion";
+import { resetTaskProposals } from "../state/taskProposals";
+import { resetTaskDiscussions, setFocusedHunk } from "../state/taskDiscussion";
 import { resetProposalHunks } from "../state/proposalHunks";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
@@ -119,17 +119,17 @@ function backend(hunks: { id: string }[], body = BODY) {
   };
   invokeMock.mockImplementation(async (cmd: string) => {
     switch (cmd) {
-      case "open_draft":
-        return draft();
-      case "list_draft_history":
+      case "open_task":
+        return task();
+      case "list_task_history":
         return freshHistory();
-      case "load_draft_file_contents":
+      case "load_task_file_contents":
         return { body, checksum: "c1" };
-      case "save_draft_file_contents":
+      case "save_task_file_contents":
         return { checksum: "c2" };
-      case "list_draft_change_proposals":
+      case "list_task_change_proposals":
         return [proposal];
-      case "load_draft_change_proposal_hunks":
+      case "load_task_change_proposal_hunks":
         return {
           hunks,
           resolutions: hunks.map((_, i) => ({ kind: "resolved", start: i, end: i })),
@@ -147,8 +147,8 @@ beforeEach(() => {
   hunkCandidateBuffers.clear();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
-  resetDraftProposals();
-  resetDraftDiscussions();
+  resetTaskProposals();
+  resetTaskDiscussions();
   resetProposalHunks();
   resetLogBufferForTest();
   stub();
@@ -189,7 +189,7 @@ describe("a proposal whose changes quote Markdown (DCR-FR-LGHZ, DCR-FR-TSNW)", (
   });
 });
 
-/** The default draft template, with one sentence of intent and two empty bullets. */
+/** The default task template, with one sentence of intent and two empty bullets. */
 const TEMPLATE = [
   "## Intent",
   "",

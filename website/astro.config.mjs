@@ -1,13 +1,17 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import starlightLinksValidator from "starlight-links-validator";
-import { SECTIONS } from "./src/data/nav.mjs";
+import { MOVED, SECTIONS } from "./src/data/nav.mjs";
+
+const BASE = "/synthesis";
 
 export default defineConfig({
   site: "https://br5-tech.github.io",
   // DOC-FR-BZKE: GitHub Pages serves the site below the name of the repository.
-  base: "/synthesis",
+  base: BASE,
   trailingSlash: "always",
+  // DOC-FR-RNKH: Astro adds the base to the old address, and not to the new one.
+  redirects: Object.fromEntries(MOVED.map(([from, to]) => [`/${from}/`, `${BASE}/${to}/`])),
   integrations: [
     starlight({
       title: "Synthesis docs",

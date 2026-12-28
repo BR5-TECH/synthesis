@@ -19,32 +19,32 @@ vi.mock("@tauri-apps/api/core", () => ({
 import { CommentAttachmentList } from "./CommentAttachments";
 import {
   noteProposalChanged,
-  resetDraftProposals,
-} from "../state/draftProposals";
+  resetTaskProposals,
+} from "../state/taskProposals";
 import {
-  draftDiscussionState,
-  resetDraftDiscussions,
-} from "../state/draftDiscussion";
+  taskDiscussionState,
+  resetTaskDiscussions,
+} from "../state/taskDiscussion";
 import { resetLogBufferForTest } from "../logging";
-import type { Attachment, DraftChangeProposal } from "../types";
+import type { Attachment, TaskChangeProposal } from "../types";
 
-const DRAFT = "d1";
+const TASK = "d1";
 
 /** Every reading the rail has asked the backend for. */
 const reads = () =>
-  invokeMock.mock.calls.filter((c) => c[0] === "list_draft_change_proposals");
+  invokeMock.mock.calls.filter((c) => c[0] === "list_task_change_proposals");
 
 const reference: Attachment = {
   kind: "proposal",
   proposalId: "p1",
-  draftId: DRAFT,
+  draftId: TASK,
   path: "ui/spec.md",
 };
 
-function proposal(over: Partial<DraftChangeProposal> = {}): DraftChangeProposal {
+function proposal(over: Partial<TaskChangeProposal> = {}): TaskChangeProposal {
   return {
     id: "p1",
-    draftId: DRAFT,
+    draftId: TASK,
     path: "ui/spec.md",
     agent: { kind: "agent", agentId: "a1", handle: "arch", model: "m" },
     rationale: "why",
@@ -67,7 +67,7 @@ function renderList(attachments: Attachment[] = [reference]) {
   return render(
     <CommentAttachmentList
       threadId="t1"
-      draftId={DRAFT}
+      taskId={TASK}
       attachments={attachments}
     />,
   );
@@ -76,8 +76,8 @@ function renderList(attachments: Attachment[] = [reference]) {
 beforeEach(() => {
   invokeMock.mockReset();
   invokeMock.mockResolvedValue([]);
-  resetDraftProposals();
-  resetDraftDiscussions();
+  resetTaskProposals();
+  resetTaskDiscussions();
 });
 
 afterEach(cleanup);
@@ -111,7 +111,7 @@ describe("a proposal reference (CMT-FR-48, CMT-FR-49)", () => {
 
     // The store is what the New Artifact tab's modal reads; the rail posts
     // nothing and invokes nothing on its own.
-    const { useReviewing } = await import("../state/draftProposals");
+    const { useReviewing } = await import("../state/taskProposals");
     let seen: string | null = null;
     function Probe() {
       seen = useReviewing();
@@ -134,7 +134,7 @@ describe("what the control says (CMT-FR-67)", () => {
     // The very same log line, after the author accepted.
     await act(async () => {
       noteProposalChanged({
-        draftId: DRAFT,
+        taskId: TASK,
         proposal: proposal({ state: "accepted" }),
       });
     });
@@ -143,7 +143,7 @@ describe("what the control says (CMT-FR-67)", () => {
 
     await act(async () => {
       noteProposalChanged({
-        draftId: DRAFT,
+        taskId: TASK,
         proposal: proposal({ state: "rejected" }),
       });
     });
@@ -151,9 +151,9 @@ describe("what the control says (CMT-FR-67)", () => {
   });
 
   it("says so and opens nothing when the proposal no longer resolves", async () => {
-    // Its draft has since been graduated or deleted, which takes its proposals
+    // Its task has since been graduated or deleted, which takes its proposals
     // with it (DCP-FR-02) while the committed comment log outlives them.
-    invokeMock.mockRejectedValue("draft_not_found");
+    invokeMock.mockRejectedValue("task_not_found");
     renderList();
 
     const control = await screen.findByTestId("comment-attachment-proposal");
@@ -162,7 +162,7 @@ describe("what the control says (CMT-FR-67)", () => {
     );
     expect(control).toBeDisabled();
     expect(control).toHaveTextContent(/no longer available/i);
-    // A draft that is not there answers every reference into it at once, so it
+    // A task that is not there answers every reference into it at once, so it
     // takes one reading rather than a further ask nothing could heal.
     expect(reads()).toHaveLength(1);
   });
@@ -255,14 +255,14 @@ describe("a control the reading does not hold (CTA-FR-UKIG, CTA-FR-XVNC)", () =>
     expect(reads()).toHaveLength(2);
   });
 
-  it("costs one reading for many controls on one draft, and settles", async () => {
-    // One ask is in flight per draft however many controls want it, and each
+  it("costs one reading for many controls on one task, and settles", async () => {
+    // One ask is in flight per task however many controls want it, and each
     // reference's further ask is made once: one shared reading plus one per
     // reference, and then silence.
     let inFlight = 0;
     let peak = 0;
     invokeMock.mockImplementation(async (name: string) => {
-      if (name !== "list_draft_change_proposals") return [];
+      if (name !== "list_task_change_proposals") return [];
       inFlight += 1;
       peak = Math.max(peak, inFlight);
       await Promise.resolve();
@@ -294,7 +294,7 @@ describe("a control the reading does not hold (CTA-FR-UKIG, CTA-FR-XVNC)", () =>
     expect(peak).toBe(1);
   });
 
-  it("reads nothing at all for a reference carrying no draft", async () => {
+  it("reads nothing at all for a reference carrying no task", async () => {
     invokeMock.mockResolvedValue([]);
     render(
       <CommentAttachmentList
@@ -358,16 +358,16 @@ describe("beside the other kinds", () => {
     expect(card).toHaveTextContent("Review on the left");
 
     // DCR-FR-03: activating it takes the author to the first change still to
-    // decide, rather than opening anything over the draft.
+    // decide, rather than opening anything over the task.
     await userEvent.click(card);
-    expect(draftDiscussionState(DRAFT).focusedHunkId).toBe("h2");
+    expect(taskDiscussionState(TASK).focusedHunkId).toBe("h2");
   });
 
 });
 
 describe("an update comment's reference (DCR-FR-OYRR, CMT-FR-48)", () => {
   /** What the reading answers in this block. */
-  let listed: DraftChangeProposal[] = [];
+  let listed: TaskChangeProposal[] = [];
 
   beforeEach(() => {
     listed = [];
@@ -377,7 +377,7 @@ describe("an update comment's reference (DCR-FR-OYRR, CMT-FR-48)", () => {
     invokeMock.mockReset();
     invokeMock.mockImplementation((cmd: string) => {
       if (cmd === "append_log_records") return Promise.resolve();
-      if (cmd === "list_draft_change_proposals") return Promise.resolve(listed);
+      if (cmd === "list_task_change_proposals") return Promise.resolve(listed);
       return Promise.reject(new Error(`unexpected command ${cmd}`));
     });
   });
@@ -385,7 +385,7 @@ describe("an update comment's reference (DCR-FR-OYRR, CMT-FR-48)", () => {
   const updated: Attachment = {
     kind: "proposal",
     proposalId: "p1",
-    draftId: DRAFT,
+    draftId: TASK,
     path: "ui/spec.md",
     update: { changed: 1, added: 1, withdrawn: 0 },
   };
@@ -413,7 +413,7 @@ describe("an update comment's reference (DCR-FR-OYRR, CMT-FR-48)", () => {
     expect(card).toHaveTextContent("Review on the left");
 
     await userEvent.click(card);
-    expect(draftDiscussionState(DRAFT).focusedHunkId).toBe("h3");
+    expect(taskDiscussionState(TASK).focusedHunkId).toBe("h3");
   });
 
   it("DCR-FR-OYRR: states no route where no change is undecided", async () => {

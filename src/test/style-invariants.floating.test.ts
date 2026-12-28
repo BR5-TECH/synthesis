@@ -250,21 +250,21 @@ describe("the opacity guard's own reader", () => {
   });
 
   it("ACT-FR-KPWD: takes a state of one element and nothing else", () => {
-    expect(stateOf(".draft-actions__item:hover:not(:disabled)")).toBe(".draft-actions__item");
-    expect(stateOf('.draft-actions__toggle[data-open="true"]')).toBe(".draft-actions__toggle");
-    expect(stateOf(".draft-actions__item:focus-visible")).toBe(".draft-actions__item");
-    expect(stateOf(".draft-actions__item")).toBeNull();
-    expect(stateOf(".draft-actions__item::before")).toBeNull();
-    expect(stateOf(".draft-actions__item:hover .icon")).toBeNull();
-    expect(stateOf(".draft-actions__item:hover > span")).toBeNull();
+    expect(stateOf(".task-actions__item:hover:not(:disabled)")).toBe(".task-actions__item");
+    expect(stateOf('.task-actions__toggle[data-open="true"]')).toBe(".task-actions__toggle");
+    expect(stateOf(".task-actions__item:focus-visible")).toBe(".task-actions__item");
+    expect(stateOf(".task-actions__item")).toBeNull();
+    expect(stateOf(".task-actions__item::before")).toBeNull();
+    expect(stateOf(".task-actions__item:hover .icon")).toBeNull();
+    expect(stateOf(".task-actions__item:hover > span")).toBeNull();
   });
 });
 
 /** The surfaces ACT-FR-KPWD names, which must be found and kept opaque in every context. */
 const ACTION_CONTROL_SURFACES = [
-  ".draft-actions__item",
-  ".draft-actions__toggle",
-  ".draft-composer",
+  ".task-actions__item",
+  ".task-actions__toggle",
+  ".task-composer",
   ".action-control__panel",
   ".action-control__discussions",
 ];
@@ -273,7 +273,7 @@ const ACTION_CONTROL_SURFACES = [
  * The boxes that hold the action control's surfaces. They paint no fill of
  * their own, but an `opacity` below 1 on one of them fades every surface in it.
  */
-const ACTION_CONTROL_HOLDERS = [".action-control", ".action-control__dock", ".draft-actions__menu"];
+const ACTION_CONTROL_HOLDERS = [".action-control", ".action-control__dock", ".task-actions__menu"];
 
 /**
  * True when a compound selector selects `name`'s element in some form: the
@@ -371,8 +371,8 @@ describe("a floating surface stays opaque in every state (ACT-FR-KPWD)", () => {
     expect(checked).toEqual(
       expect.arrayContaining([
         ...ACTION_CONTROL_SURFACES,
-        ".draft-actions__item:hover:not(:disabled)",
-        '.draft-actions__toggle[data-open="true"]',
+        ".task-actions__item:hover:not(:disabled)",
+        '.task-actions__toggle[data-open="true"]',
         '.action-control__discussions[data-open="true"]',
       ]),
     );
@@ -382,8 +382,8 @@ describe("a floating surface stays opaque in every state (ACT-FR-KPWD)", () => {
   it("ACT-FR-KPWD: keeps the hover tint on a menu entry, on top of the opaque fill", () => {
     // The fix is a tint on the opaque fill. Dropping the tint would also make
     // the entry opaque, and would remove the hover feedback with it.
-    const hover = blocksFor(sheet("components.css"), ".draft-actions__item:hover:not(:disabled)");
-    expect(hover, "no hover rule for .draft-actions__item").toHaveLength(1);
+    const hover = blocksFor(sheet("components.css"), ".task-actions__item:hover:not(:disabled)");
+    expect(hover, "no hover rule for .task-actions__item").toHaveLength(1);
     const layers = splitTop(fillOf(hover[0])!, ",");
     expect(layers.length).toBeGreaterThan(1);
     expect(layers[0]).toContain("var(--bg-hover)");
@@ -392,7 +392,7 @@ describe("a floating surface stays opaque in every state (ACT-FR-KPWD)", () => {
 
   describe("catches the defect when it comes back", () => {
     // Each case changes a copy of the real stylesheet text, never the file.
-    const hoverRule = /(\.draft-actions__item:hover:not\(:disabled\)\s*\{)[^}]*\}/;
+    const hoverRule = /(\.task-actions__item:hover:not\(:disabled\)\s*\{)[^}]*\}/;
 
     it("ACT-FR-KPWD: the hover entry with the translucent tint alone", () => {
       // The rule as it was when the defect shipped.
@@ -404,47 +404,47 @@ describe("a floating surface stays opaque in every state (ACT-FR-KPWD)", () => {
       const { failures } = sweep(mutated, themes);
       expect(failures).toEqual(
         expect.arrayContaining([
-          ".draft-actions__item:hover:not(:disabled) (light): background var(--bg-hover)",
-          ".draft-actions__item:hover:not(:disabled) (dark): background var(--bg-hover)",
+          ".task-actions__item:hover:not(:disabled) (light): background var(--bg-hover)",
+          ".task-actions__item:hover:not(:disabled) (dark): background var(--bg-hover)",
         ]),
       );
     });
 
     it("ACT-FR-KPWD: a transparent fill appended to a state, where the cascade takes it", () => {
       const mutated = css.replace(
-        /(\.draft-actions__toggle\[data-open="true"\]\s*\{[^}]*)\}/,
+        /(\.task-actions__toggle\[data-open="true"\]\s*\{[^}]*)\}/,
         "$1; background-color: transparent; }",
       );
       expect(mutated).not.toBe(css);
       const { failures } = sweep(mutated, themes);
-      expect(failures.some((f) => f.startsWith('.draft-actions__toggle[data-open="true"]'))).toBe(true);
+      expect(failures.some((f) => f.startsWith('.task-actions__toggle[data-open="true"]'))).toBe(true);
     });
 
     it("ACT-FR-KPWD: a new focus state with a translucent fill", () => {
-      const mutated = `${css}\n.draft-actions__item:focus-visible { background: var(--bg-active); }`;
+      const mutated = `${css}\n.task-actions__item:focus-visible { background: var(--bg-active); }`;
       const { failures } = sweep(mutated, themes);
-      expect(failures.some((f) => f.startsWith(".draft-actions__item:focus-visible"))).toBe(true);
+      expect(failures.some((f) => f.startsWith(".task-actions__item:focus-visible"))).toBe(true);
     });
 
     it("ACT-FR-KPWD: a disabled state that fades the entry", () => {
       for (const value of ["0.5", "50%"]) {
-        const mutated = `${css}\n.draft-actions__item:disabled { opacity: ${value}; }`;
+        const mutated = `${css}\n.task-actions__item:disabled { opacity: ${value}; }`;
         const { failures } = sweep(mutated, themes);
-        expect(failures).toContain(`.draft-actions__item:disabled: opacity ${value}`);
+        expect(failures).toContain(`.task-actions__item:disabled: opacity ${value}`);
       }
     });
 
     it("ACT-FR-KPWD: a pressed state with a translucent fill", () => {
-      const mutated = `${css}\n.draft-actions__toggle:active { background: var(--bg-hover); }`;
+      const mutated = `${css}\n.task-actions__toggle:active { background: var(--bg-hover); }`;
       const { failures } = sweep(mutated, themes);
-      expect(failures.some((f) => f.startsWith(".draft-actions__toggle:active"))).toBe(true);
+      expect(failures.some((f) => f.startsWith(".task-actions__toggle:active"))).toBe(true);
     });
 
     it("ACT-FR-KPWD: a state written as a tag, a second class, or a modifier", () => {
       for (const selector of [
-        "button.draft-actions__item:hover",
-        ".draft-actions__item.is-busy",
-        ".draft-actions__item--danger:hover",
+        "button.task-actions__item:hover",
+        ".task-actions__item.is-busy",
+        ".task-actions__item--danger:hover",
       ]) {
         const mutated = `${css}\n${selector} { background: transparent; }`;
         const { failures } = sweep(mutated, themes);
@@ -453,7 +453,7 @@ describe("a floating surface stays opaque in every state (ACT-FR-KPWD)", () => {
     });
 
     it("ACT-FR-KPWD: a holder that fades every surface in it", () => {
-      for (const selector of [".draft-actions__menu", ".action-control"]) {
+      for (const selector of [".task-actions__menu", ".action-control"]) {
         const mutated = `${css}\n${selector} { opacity: 0.9; }`;
         const { failures } = sweep(mutated, themes);
         expect(failures, selector).toContain(`${selector}: opacity 0.9`);
@@ -461,10 +461,10 @@ describe("a floating surface stays opaque in every state (ACT-FR-KPWD)", () => {
     });
 
     it("ACT-FR-KPWD: a translucent fill in a host's or a theme's context", () => {
-      const mutated = `${css}\n[data-theme="dark"] .draft-editor .draft-actions__item:hover { background: var(--bg-hover); }`;
+      const mutated = `${css}\n[data-theme="dark"] .task-editor .task-actions__item:hover { background: var(--bg-hover); }`;
       const { failures } = sweep(mutated, themes);
       expect(
-        failures.some((f) => f.startsWith('[data-theme="dark"] .draft-editor .draft-actions__item:hover')),
+        failures.some((f) => f.startsWith('[data-theme="dark"] .task-editor .task-actions__item:hover')),
       ).toBe(true);
     });
   });

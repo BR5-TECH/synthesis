@@ -80,7 +80,7 @@ fn the_artifact_builder_gathers_the_artifact_the_history_and_the_current_comment
 
 #[test]
 fn an_attribute_value_cannot_close_its_own_tag() {
-    // CVL-FR-07. A draft's name and an artifact's path are the two participant-
+    // CVL-FR-07. A task's name and an artifact's path are the two participant-
     // written strings that land inside tag *structure* rather than inside a
     // body, so they are the one place an escape would put a participant's text
     // where the frame belongs.
@@ -91,7 +91,7 @@ fn an_attribute_value_cannot_close_its_own_tag() {
         instructions: String::new(),
         input: vec![InputSection {
             tag: TAG_ARTIFACT.into(),
-            attributes: vec![("draft".into(), r#"Spec "v2" & notes"#.into())],
+            attributes: vec![("task".into(), r#"Spec "v2" & notes"#.into())],
             body: "b".into(),
             truncated: false,
             parts: Vec::new(),
@@ -102,7 +102,7 @@ fn an_attribute_value_cannot_close_its_own_tag() {
         ..Default::default()
     });
     assert!(
-        rendered.starts_with(r#"<artifact draft="Spec &quot;v2&quot; &amp; notes">"#),
+        rendered.starts_with(r#"<artifact task="Spec &quot;v2&quot; &amp; notes">"#),
         "the value stayed inside its own attribute:\n{rendered}",
     );
 }
@@ -581,26 +581,26 @@ fn attachments_are_named_without_being_carried() {
 
 /// AGC-FR-09, CVL-FR-01, AAP-FR-21's second clause: *every* builder, not just the artifact one.
 #[test]
-fn the_draft_builder_names_attachments_on_the_same_terms() {
+fn the_task_builder_names_attachments_on_the_same_terms() {
     use base64::Engine as _;
-    let png = b"\x89PNG-draft";
+    let png = b"\x89PNG-task";
     let encoded = base64::engine::general_purpose::STANDARD.encode(png);
 
     let h = Harness::new(vec![]);
-    let created = crate::drafts::create_draft_at_root(&h.root(), Some("Review me")).expect("draft");
-    let draft_id = created.draft.id.clone();
+    let created = crate::tasks::create_task_at_root(&h.root(), Some("Review me")).expect("task");
+    let task_id = created.task.id.clone();
     let file_rel = created.file.clone();
-    let thread = seed_draft_thread(&h, &draft_id, &file_rel);
+    let thread = seed_task_thread(&h, &task_id, &file_rel);
     crate::comments::append_as_scoped(
         &h.root(),
-        LogScope::Draft { draft_id: &draft_id },
+        LogScope::Task { task_id: &task_id },
         &file_rel,
         &human("ada"),
         "2026-01-01T00:00:02Z",
         vec![(
             thread.id.clone(),
             crate::comments::EventBody::CommentAdded {
-                comment_id: "c-draft".into(),
+                comment_id: "c-task".into(),
                 body: "here is the mock".into(),
                 quotes: vec![],
                 attachments: vec![crate::comments::Attachment::Blob {
@@ -617,9 +617,9 @@ fn the_draft_builder_names_attachments_on_the_same_terms() {
             },
         )],
     )
-    .expect("draft comment with an attachment");
+    .expect("task comment with an attachment");
 
-    let sections = build_input(Roots::same(&h.root()), &ConversationOrigin::of(&thread), "c-draft");
+    let sections = build_input(Roots::same(&h.root()), &ConversationOrigin::of(&thread), "c-task");
     let current = section_of(&sections, TAG_CURRENT_COMMENT);
     assert!(current.body.contains("mock.png"));
     assert!(current.body.contains("not shown"));

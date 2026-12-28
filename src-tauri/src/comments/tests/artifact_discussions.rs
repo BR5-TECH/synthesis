@@ -1,4 +1,4 @@
-//! Artifact and draft discussions (CMS-FR-53 ... CMS-FR-59).
+//! Artifact and task discussions (CMS-FR-53 ... CMS-FR-59).
 
 use super::*;
 
@@ -15,8 +15,8 @@ fn make_artifact(root: &Path, rel: &str, body: &str) -> String {
 
 /// A discussion log written before the event carried a target still reads.
 ///
-/// The old shape named its draft directly (`"draftId"`), and such lines are
-/// on disk in draft folders now. A log is append-only and never
+/// The old shape named its task directly (`"draftId"`), and such lines are
+/// on disk in task folders now. A log is append-only and never
 /// rewritten (CMS-FR-01), so a reader that refused the old shape would not
 /// migrate those conversations — it would silently erase them, the fold
 /// dropping the opening event and CMS-FR-15 then filtering out the
@@ -25,8 +25,8 @@ fn make_artifact(root: &Path, rel: &str, body: &str) -> String {
 fn a_discussion_log_written_before_targets_existed_still_folds() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
-    let draft = make_draft(root, "artifact-window");
-    let path = discussion_log_path(root, &draft).unwrap();
+    let task = make_task(root, "artifact-window");
+    let path = discussion_log_path(root, &task).unwrap();
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(
         &path,
@@ -39,7 +39,7 @@ fn a_discussion_log_written_before_targets_existed_still_folds() {
                 "at": "2026-02-01T00:00:00Z",
                 "by": { "kind": "human", "login": "raver119" },
                 "type": "discussion_opened",
-                "draftId": draft,
+                "draftId": task,
             }),
             serde_json::json!({
                 "v": 1,
@@ -56,12 +56,12 @@ fn a_discussion_log_written_before_targets_existed_still_folds() {
     )
     .unwrap();
 
-    let folded = fold_discussion(root, &draft);
+    let folded = fold_discussion(root, &task);
     assert_eq!(folded.len(), 1, "the conversation is still there");
     assert_eq!(folded[0].id, "t-legacy");
     assert!(!folded[0].is_fragment_targeted());
-    assert!(folded[0].draft_id().is_some());
-    assert_eq!(folded[0].draft_id(), Some(draft.as_str()));
+    assert!(folded[0].task_id().is_some());
+    assert_eq!(folded[0].task_id(), Some(task.as_str()));
     assert_eq!(folded[0].comments.len(), 1);
     assert_eq!(folded[0].comments[0].body, "rework the graduation part");
 
@@ -69,7 +69,7 @@ fn a_discussion_log_written_before_targets_existed_still_folds() {
     // thread: the two shapes are one conversation.
     add_comment_to(
         root,
-        ThreadRef::discussion(&draft),
+        ThreadRef::discussion(&task),
         "t-legacy",
         "and the archive part?".into(),
         Vec::new(),
@@ -77,7 +77,7 @@ fn a_discussion_log_written_before_targets_existed_still_folds() {
         Stamp { by: &human("raver119"), at: "2026-02-02T00:00:00Z" },
     )
     .unwrap();
-    let after = fold_discussion(root, &draft);
+    let after = fold_discussion(root, &task);
     assert_eq!(after.len(), 1);
     assert_eq!(after[0].comments.len(), 2);
 }
@@ -111,7 +111,7 @@ fn an_artifact_discussion_writes_a_reserved_log_beside_the_anchored_one() {
     assert!(thread.artifact_id().is_some());
     assert_eq!(thread.artifact_id(), Some(artifact.as_str()));
     assert!(thread.fragment_target.is_none());
-    assert!(thread.draft_id().is_none());
+    assert!(thread.task_id().is_none());
     assert_eq!(thread.comments.len(), 1);
 
     // CMS-FR-56: beside the anchored log, in the store's own comments folder.
@@ -151,18 +151,18 @@ fn the_list_commands_divide_a_files_anchored_threads_from_its_discussions() {
     assert!(!listed.owner_unavailable);
 }
 
-/// CMS-FR-58, CMS-FR-40, CMS-FR-32: a draft's discussions are part of the project-wide read,
-/// each under its draft target.
+/// CMS-FR-58, CMS-FR-40, CMS-FR-32: a task's discussions are part of the project-wide read,
+/// each under its task target.
 #[test]
-fn a_drafts_discussions_reach_the_project_wide_read_under_their_draft_target() {
+fn a_tasks_discussions_reach_the_project_wide_read_under_their_task_target() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
-    let draft = make_draft(root, "artifact-window");
-    let opened = open_discussion(root, &draft, "private", "2026-02-01T00:00:00Z");
+    let task = make_task(root, "artifact-window");
+    let opened = open_discussion(root, &task, "private", "2026-02-01T00:00:00Z");
     let all = list_all_discussions_in(root, root);
     assert_eq!(all.len(), 1);
     assert_eq!(all[0].discussion.id, opened.id);
-    assert_eq!(all[0].discussion.target, DiscussionTarget::Draft { draft_id: draft });
+    assert_eq!(all[0].discussion.target, DiscussionTarget::Task { task_id: task });
     assert!(!all[0].owner_unavailable);
 }
 
@@ -293,10 +293,10 @@ fn a_discussion_on_a_deleted_file_still_lists_as_unresolved() {
     assert_eq!(listed.discussion.artifact_id(), Some(artifact.as_str()));
 }
 
-/// CMS-FR-40: a draft's conversation never reaches the project-wide read,
+/// CMS-FR-40: a task's conversation never reaches the project-wide read,
 /// even if its log is somehow sitting in the committed folder.
 #[test]
-fn a_draft_targeted_log_in_the_committed_folder_contributes_nothing() {
+fn a_task_targeted_log_in_the_committed_folder_contributes_nothing() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
     let path = root.join(COMMENTS_REL).join("deadbeef.discussion.jsonl");
@@ -315,7 +315,7 @@ fn a_draft_targeted_log_in_the_committed_folder_contributes_nothing() {
         ),
     )
     .unwrap();
-    // It names no artifact, so it is skipped rather than leaking a draft's
+    // It names no artifact, so it is skipped rather than leaking a task's
     // private conversation into the panel that serves the project.
     assert!(list_all_discussions_in(root, root).is_empty());
 }
@@ -416,5 +416,5 @@ fn an_artifact_discussions_attachments_are_committed_beside_the_logs() {
     let stored = root.join(COMMENTS_REL).join(ATTACHMENTS_SUBDIR).join(digest);
     assert!(stored.is_file(), "stored under the committed folder");
     assert_eq!(std::fs::read(&stored).unwrap(), png);
-    assert!(!root.join(DRAFTS_REL).exists(), "nothing under any draft");
+    assert!(!root.join(TASKS_REL).exists(), "nothing under any task");
 }

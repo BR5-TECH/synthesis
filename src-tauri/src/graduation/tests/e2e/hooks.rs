@@ -137,14 +137,14 @@ impl TurnContext {
     /// GRD-FR-VLFO: a run enqueued on this stream, recorded under a label.
     ///
     /// The record is written directly rather than through `start_graduation`,
-    /// so no draft lock, no image preflight and no dispatch is involved. Its
+    /// so no task lock, no image preflight and no dispatch is involved. Its
     /// auto-start stays on, so a later release of the stream may offer it a
     /// dispatch the scenario then expects.
     pub(crate) fn enqueue_beside(&self, label: &'static str, prompt: &str) {
         let stream = crate::streams::stream_of(&self.app, &self.stream_id).expect("the stream");
         let input = crate::graduation::CapturedGraduationInput {
-            draft_id: format!("d-{label}"),
-            draft_name: "editor draft".to_string(),
+            task_id: format!("d-{label}"),
+            task_name: "editor task".to_string(),
             prompt: prompt.to_string(),
             prompt_checksum: crate::fs::sha256_bytes(prompt.as_bytes()),
             captured_at: crate::notes::now_rfc3339(),

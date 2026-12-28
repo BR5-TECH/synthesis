@@ -70,7 +70,7 @@ fn working_copy() -> tempfile::TempDir {
 }
 
 /// How many turns [`targets`] makes: a fragment and a whole discussion of a
-/// file, a draft, a note, an OpenSpec change, the Map, a document, and each
+/// file, a task, a note, an OpenSpec change, the Map, a document, and each
 /// Factory surface.
 const TURNS: usize = 7 + FactorySurface::ALL.len();
 
@@ -81,8 +81,8 @@ fn targets(h: &Harness) -> Vec<Target> {
     all.push(target_of("a fragment of a file", &file_fragment));
     let file = discussion_on(h, &DiscussionTarget::Artifact { artifact_id: "spec.md".into() });
     all.push(target_of("a file", &file));
-    let (_, draft) = seed_discussion(h, &["@arch what now?"]);
-    all.push(target_of("a draft", &draft));
+    let (_, task) = seed_discussion(h, &["@arch what now?"]);
+    all.push(target_of("a task", &task));
     let (note_id, note) =
         seed_note_discussion(h, crate::notes::NoteScope::Project, "a project note", "@arch so?");
     let trigger =
@@ -147,19 +147,19 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
     let unique: BTreeSet<&String> = names.iter().collect();
     assert_eq!(unique.len(), names.len(), "{what}: a tool is offered twice: {names:?}");
     // CVL-FR-HDQY: a turn on an OpenSpec change has `propose_new_openspec_change`
-    // in place of `propose_new_change`.
+    // in place of `propose_new_task`.
     let change = target.origin.is_change();
     // FDS-FR-OLLE: a turn on a request from outside causes no write.
     let intake = target.origin.factory_target().is_some_and(|(s, _)| s == FactorySurface::Intake);
-    let draft_tool = "propose_new_change";
+    let task_tool = "propose_new_task";
     for name in ["read_file", "read_hld_feature", "list_hld_features", "list_specifications"] {
         assert!(names.iter().any(|n| n == name), "{what}: {name} is missing from {names:?}");
     }
     assert_eq!(names.iter().any(|n| n == "create_document"), !intake, "{what}: {names:?}");
     assert_eq!(
-        names.iter().any(|n| n == draft_tool),
+        names.iter().any(|n| n == task_tool),
         !change && !intake,
-        "{what}: {draft_tool} is offered or withheld against the target: {names:?}",
+        "{what}: {task_tool} is offered or withheld against the target: {names:?}",
     );
     assert_eq!(
         names.iter().any(|n| n == crate::tools::propose_new_change::NAME),
@@ -188,7 +188,7 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
         tail.push("create_document");
     }
     if !change && !intake {
-        tail.push(draft_tool);
+        tail.push(task_tool);
     }
     // MRT-FR-YTMG, DLG-FR-DJSK: after the set, the tool that reads an earlier
     // discussion and the tool that delegates.
@@ -198,11 +198,11 @@ fn assert_plan_work_set(target: &Target, names: &[String], with_plan: bool) {
 }
 
 // CVL-FR-HDQY, CVL-FR-ETSC, FTL-FR-OOUJ, FTL-FR-VMCA, PND-FR-YFES: a turn on
-// every target (a file, a draft, a note, an OpenSpec change, the Map, a
+// every target (a file, a task, a note, an OpenSpec change, the Map, a
 // document, and every Factory surface) is offered `read_file`,
-// `read_hld_feature`, `list_hld_features`, `list_specifications`, and `propose_new_change`, last and
+// `read_hld_feature`, `list_hld_features`, `list_specifications`, and `propose_new_task`, last and
 // in order, and none of them twice. A turn on an OpenSpec change is offered
-// `propose_new_openspec_change` and not `propose_new_change`. No plan tool is offered where the delivery
+// `propose_new_openspec_change` and not `propose_new_task`. No plan tool is offered where the delivery
 // source does not allow them.
 #[test]
 fn a_turn_on_every_target_is_offered_the_plan_work_set() {

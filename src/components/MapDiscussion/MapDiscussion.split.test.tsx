@@ -1,8 +1,8 @@
 /**
  * The split of the Map tab between the canvas side and the Discussion column
  * (`SMP-specification-map.md` SMP-FR-SWCL, SMP-FR-VDND): the presets of the
- * toolbar, the accelerator, and the splitter of the draft column
- * (`DDS-draft-discussion.md` DDS-FR-PNXR).
+ * toolbar, the accelerator, and the splitter of the task column
+ * (`DDS-task-discussion.md` DDS-FR-PNXR).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -135,7 +135,7 @@ describe("the split (SMP-FR-SWCL)", () => {
     expect(store.snapshot().discussion.ratio).toBe("doc70");
   });
 
-  it("SMP-FR-SWCL: the splitter moves by keyboard within the limits of the draft column", async () => {
+  it("SMP-FR-SWCL: the splitter moves by keyboard within the limits of the task column", async () => {
     renderPane();
     const splitter = await screen.findByTestId("map-discussion-splitter");
     splitter.focus();

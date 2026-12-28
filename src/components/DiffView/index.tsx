@@ -21,7 +21,7 @@
  * target, because an edited target is not on disk for anything to read.
  *
  * The comparison itself is derived **here**, from those two, and re-derived as
- * the target changes (DFV-FR-43) — for the same reason `DCR-draft-change-review`
+ * the target changes (DFV-FR-43) — for the same reason `DCR-task-change-review`
  * derives its own: no operation anywhere can diff a revision that only exists in
  * a buffer.
  */

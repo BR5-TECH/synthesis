@@ -14,7 +14,7 @@ fn overlay(value: serde_json::Value) -> DeliveryOverlay {
 }
 
 /// DMS-FR-WAUS, DMS-FR-KITP: the overlay of a Project holds each item's
-/// `artifactIds`, `footprint`, and `draftId`, the `relates` edges, and the
+/// `artifactIds`, `footprint`, and `taskId`, the `relates` edges, and the
 /// plan's `references`. It is the record `delivery/overlay/<node-id>.json` of
 /// the store, and a read returns what the write stored, in the shape of the
 /// DMS contract surface.
@@ -88,7 +88,7 @@ fn an_overlay_that_breaks_a_field_rule_is_refused() {
             ("duplicate_reference", Some("I_2".to_string())),
             ("shape", Some("I_2".to_string())),
             ("invalid_footprint_path", Some("I_2".to_string())),
-            ("duplicate_draft_link", Some("I_2".to_string())),
+            ("duplicate_task_link", Some("I_2".to_string())),
             ("self_edge", None),
             ("duplicate_edge", None),
         ]

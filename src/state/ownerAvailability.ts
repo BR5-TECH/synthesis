@@ -14,7 +14,7 @@ import { useSyncExternalStore } from "react";
 import type { DiscussionTarget } from "../types";
 
 let artifactIds: ReadonlySet<string> | null = null;
-let draftNames: ReadonlyMap<string, string> = new Map();
+let taskNames: ReadonlyMap<string, string> = new Map();
 let noteLabels: ReadonlyMap<string, string> = new Map();
 /** CVP-FR-YITW: id → file name of each available document; null before the first publication. */
 let documentNames: ReadonlyMap<string, string> | null = null;
@@ -52,18 +52,18 @@ export function publishKnownArtifacts(ids: Iterable<string>): void {
   emit();
 }
 
-/** Publish the names of the drafts the project holds now. */
-export function publishKnownDrafts(
-  drafts: readonly { id: string; name: string }[],
+/** Publish the names of the tasks the project holds now. */
+export function publishKnownTasks(
+  tasks: readonly { id: string; name: string }[],
 ): void {
-  const next = new Map(drafts.map((d) => [d.id, d.name]));
+  const next = new Map(tasks.map((d) => [d.id, d.name]));
   if (
-    next.size === draftNames.size &&
-    [...next].every(([id, name]) => draftNames.get(id) === name)
+    next.size === taskNames.size &&
+    [...next].every(([id, name]) => taskNames.get(id) === name)
   ) {
     return;
   }
-  draftNames = next;
+  taskNames = next;
   emit();
 }
 
@@ -104,7 +104,7 @@ export function rememberNoteLabel(noteId: string, label: string): void {
 export function resetOwnerAvailability(): void {
   if (
     artifactIds === null &&
-    draftNames.size === 0 &&
+    taskNames.size === 0 &&
     noteLabels.size === 0 &&
     documentNames === null
   ) {
@@ -112,14 +112,14 @@ export function resetOwnerAvailability(): void {
   }
   artifactIds = null;
   documentNames = null;
-  draftNames = new Map();
+  taskNames = new Map();
   noteLabels = new Map();
   emit();
 }
 
 /**
  * The name an owner is called by in a row, a tab name, and an announcement: the
- * project-relative path of an artifact, the name of a draft, or the label of a
+ * project-relative path of an artifact, the name of a task, or the label of a
  * note.
  */
 export function ownerLabelOf(target: DiscussionTarget): string {
@@ -127,7 +127,7 @@ export function ownerLabelOf(target: DiscussionTarget): string {
     case "artifact":
       return target.artifactId;
     case "draft":
-      return draftNames.get(target.draftId) ?? "Change";
+      return taskNames.get(target.draftId) ?? "Task";
     case "note":
       return noteLabels.get(target.noteId) ?? "Note";
     // CVP-FR-57: a change is called by its change name.

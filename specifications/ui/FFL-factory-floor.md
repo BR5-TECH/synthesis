@@ -4,13 +4,13 @@
 **HLD:** FA-14, FA-20
 
 ## Intent
-The discussion that stands beside the content of each Factory tab: the roadmap proposal, the feature view, the change request tab, the Go window, the run and failure tab, the merge decision, the Reconcile tab, and the request tab. The author talks there about that one thing, with an agent that knows its context. It is a thread beside the one conversation of the Dashboard (per `DSH-dashboard.md`). The same default agent answers in both, unless the author chose another one, and what is said here becomes a part of its memory. The column is the discussion column of `DDS-draft-discussion.md`, so the author learns one discussion surface. This spec also holds the cards of the proposals that only the Factory has: a queue change, a focus, and a start of runs. They render in the same way in the Dashboard conversation. The agent proposes, and it takes a few small actions alone (per `../core/MNT-maintainer.md`). Out of scope: a second discussion engine, a choice of a persona in the column, and the phone surfaces.
+The discussion that stands beside the content of each Factory tab: the roadmap proposal, the feature view, the task approval tab, the Go window, the run and failure tab, the merge decision, the Reconcile tab, and the request tab. The author talks there about that one thing, with an agent that knows its context. It is a thread beside the one conversation of the Dashboard (per `DSH-dashboard.md`). The same default agent answers in both, unless the author chose another one, and what is said here becomes a part of its memory. The column is the discussion column of `DDS-task-discussion.md`, so the author learns one discussion surface. This spec also holds the cards of the proposals that only the Factory has: a queue change, a focus, and a start of runs. They render in the same way in the Dashboard conversation. The agent proposes, and it takes a few small actions alone (per `../core/MNT-maintainer.md`). Out of scope: a second discussion engine, a choice of a persona in the column, and the phone surfaces.
 
 ## Functional requirements
-1. **FFL-FR-JDKN** Each Factory surface of this group docks the column beside its content: `RMP-roadmap-proposal.md`, `CRA-change-request-approval.md`, `BTD-batch-decision.md`, `FRT-factory-run-tab.md`, `MGD-merge-decision.md`, `RCT-reconcile-tab.md`, and `RQT-request-tab.md`.
-2. **FFL-FR-KCTY** The column is the discussion column of `DDS-draft-discussion.md`: its message rendering, its composer, its question sets, its pending contribution, its context indicator, and its tail following, on the terms of that spec.
-3. **FFL-FR-OOPM** The split of the column holds the presets and the accelerator of `DDS-draft-discussion.md` DDS-FR-PNXR. The ratio is restored per surface kind.
-4. **FFL-FR-GXXV** One control hides and shows the column, on the terms of `DDS-draft-discussion.md` DDS-FR-XQMF. It stands at the trailing end of the surface's tab strip row or action row, and in a modal it stands in the modal header. Whether the column is hidden is restored per surface kind. In the batch modal it lasts while the modal is open.
+1. **FFL-FR-JDKN** Each Factory surface of this group docks the column beside its content: `RMP-roadmap-proposal.md`, `CRA-task-approval.md`, `BTD-batch-decision.md`, `FRT-factory-run-tab.md`, `MGD-merge-decision.md`, `RCT-reconcile-tab.md`, and `RQT-request-tab.md`.
+2. **FFL-FR-KCTY** The column is the discussion column of `DDS-task-discussion.md`: its message rendering, its composer, its question sets, its pending contribution, its context indicator, and its tail following, on the terms of that spec.
+3. **FFL-FR-OOPM** The split of the column holds the presets and the accelerator of `DDS-task-discussion.md` DDS-FR-PNXR. The ratio is restored per surface kind.
+4. **FFL-FR-GXXV** One control hides and shows the column, on the terms of `DDS-task-discussion.md` DDS-FR-XQMF. It stands at the trailing end of the surface's tab strip row or action row, and in a modal it stands in the modal header. Whether the column is hidden is restored per surface kind. In the batch modal it lasts while the modal is open.
 5. **FFL-FR-WCIE** The column opens its discussion through `"open factory discussion (target)"`, with the surface's `factory` target: the surface kind and its subject.
 6. **FFL-FR-KFHW** The column header names the agent that answers by its nickname. The agent is the one that `roles` of `"get factory state"` names for the slot of the target. The header names no role.
 7. **FFL-FR-ECZA** The header carries a tab pair where the surface has a second view of the same discussion, such as **Discussion** and **Coverage** in the roadmap proposal. The second view belongs to the host surface's spec.
@@ -23,12 +23,12 @@ The discussion that stands beside the content of each Factory tab: the roadmap p
 14. **FFL-FR-UJEJ** A comment that carries a plan proposal row for a new feature, task, or defect (FFL-FR-PAJG) carries the line "Accept adds it as proposed. It still needs approval before a run." once, under its rows.
 15. **FFL-FR-PAJG** An agent comment that carries a plan proposal of `../tools/PPT-propose-plan-changes-tool.md` renders its summary row and review on the terms of `MPV-map-proposal-review.md`.
 16. **FFL-FR-OWSW** An agent comment that reports a pause of new runs renders one state row: a dot in the `--warn` tone, the word `paused`, and who paused. It offers **Resume new runs**, which invokes `"resume factory"`.
-16. **FFL-FR-MFIK** An agent comment that carries a `run_start_proposal` renders one card below its body: the `proposal` chip, the title `Start <item>` or `Start N change requests`, one line for each item with its label and its status word from `"get factory state"`, **Review start…**, and **Discuss**.
+16. **FFL-FR-MFIK** An agent comment that carries a `run_start_proposal` renders one card below its body: the `proposal` chip, the title `Start <item>` or `Start N tasks`, one line for each item with its label and its status word from `"get factory state"`, **Review start…**, and **Discuss**.
 16. **FFL-FR-WXOM** **Review start…** opens the Go window (per `BTD-batch-decision.md`) with the items of the card that are `ready` now. The card itself starts no run. **Discuss** focuses the reply composer with a quote of the card's title.
 16. **FFL-FR-LGYS** Where no item of the card is `ready`, **Review start…** is disabled and the card shows the line `No item of this proposal is ready.` The card keeps no decision: its status words follow `"factory changed"`.
 17. **FFL-FR-SBBE** An agent reply that refuses an action the agent has no tool for, such as an approval or a merge, renders as an ordinary message. The column has no card that approves, merges, or starts a run. Such a decision is a control of the host surface here, and a card of `DCC-decision-cards.md` in the Dashboard conversation.
-19. **FFL-FR-AUNT** The composer's placeholder reads `Ask about` and the subject of the surface, such as `Ask about CR-2` in the change request tab, or `Ask about this pull request` in the merge decision.
-20. **FFL-FR-FYTI** The voice area of `VOM-voice-mode.md` works in this column as in the draft's discussion column.
+19. **FFL-FR-AUNT** The composer's placeholder reads `Ask about` and the subject of the surface, such as `Ask about T-2` in the task approval tab, or `Ask about this pull request` in the merge decision.
+20. **FFL-FR-FYTI** The voice area of `VOM-voice-mode.md` works in this column as in the task's discussion column.
 21. **FFL-FR-SQHX** Each surface shows the thread of its own target. A new target starts with no messages and the composer focused when the author opens it with **Discuss**. The Dashboard conversation never shows in this column.
 22. **FFL-FR-NPYF** The column logs each open of a factory discussion and each decision on a queue proposal through `LOG-logs.md`, with the target kind and the outcome, and with no message text.
 22. **FFL-FR-LJHT** The comment that starts an event turn (per `../core/MNT-maintainer.md` MNT-FR-RXLH) renders as one muted row with the word `Event` and its text, and not as a message of a person. The reply of the agent stands under it.
@@ -50,11 +50,11 @@ The discussion that stands beside the content of each Factory tab: the roadmap p
 │ └──────────────────────────────────────────┘ │
 │ ┌──────────────────────────────────────────┐ │
 │ │ [T2 ×]                                   │ │
-│ │ Ask about CR-2                           │ │
+│ │ Ask about T-2                            │ │
 │ └──────────────────────────────────────────┘ │
 └──────────────────────────────────────────────┘
 ```
-- Layout notes: the column takes the geometry of `DDS-draft-discussion.md` in both themes. The proposal card uses the card rules of `DDS-draft-discussion.md` DDS-FR-BRHN and the three-letter chip of DDS-FR-MCUP.
+- Layout notes: the column takes the geometry of `DDS-task-discussion.md` in both themes. The proposal card uses the card rules of `DDS-task-discussion.md` DDS-FR-BRHN and the three-letter chip of DDS-FR-MCUP.
 
 ## UI contract boundary
 - **Owned by the UI**: the column's placement on each surface, the subject chip, the proposal cards and their wording, the suggestion chips, the composer placeholder, the persisted ratio and hidden state per surface kind, and focus.

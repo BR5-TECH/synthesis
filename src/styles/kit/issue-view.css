@@ -326,7 +326,7 @@
 .miv-field .flow-select,
 .miv-field .flow-input,
 .miv-field .flow-picker { box-sizing: border-box; width: 100%; height: var(--ctl-h-md); }
-.miv-field .flow-draft { border-radius: var(--r-sm); }
+.miv-field .flow-task { border-radius: var(--r-sm); }
 .miv-none { color: var(--fg-3); }
 /* MIV-FR-KKWN: a property row: one control under its values. */
 .miv-field.prop { display: block; padding: 0; }

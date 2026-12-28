@@ -301,13 +301,13 @@ fn a_turn_makes_a_record_of_its_item() {
 // restarted from; any other run belongs to no item and records nothing.
 #[test]
 fn a_run_belongs_to_its_task_record() {
-    use crate::factory::orchestrator::store::{StateFile, TaskRecord};
+    use crate::factory::orchestrator::store::{ItemWorkRecord, StateFile};
     let mut state = StateFile::default();
-    state.tasks.push(TaskRecord {
+    state.tasks.push(ItemWorkRecord {
         item_id: "t1".into(),
         stream_id: Some("s1".into()),
         runs: vec!["g-1".into()],
-        ..TaskRecord::default()
+        ..ItemWorkRecord::default()
     });
     let item = |run: &crate::graduation::GraduationRun| super::turn::item_of_run(&state, run);
     assert_eq!(item(&run("g-1")).as_deref(), Some("t1"));

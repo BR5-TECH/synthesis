@@ -24,7 +24,7 @@
 //! wrote (CEP-FR-FOJW).
 //!
 //! This module shares no state and no operation with `crate::prompt_proposals`
-//! and `crate::draft_proposals` (CEP-FR-FQMZ). It uses the pure text module,
+//! and `crate::task_proposals` (CEP-FR-FQMZ). It uses the pure text module,
 //! `crate::text_hunks`, alone, and it copies the ledger shapes of PCP so a
 //! surface reads all three alike.
 

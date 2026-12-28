@@ -169,7 +169,7 @@ const view = () => ({
     state === "planned"
       ? [
           { kind: "defect", id: "t1", title: DEFECT, status: "awaiting_merge", pullRequest: { url: "https://github.com/acme/payments/pull/88", state: "open" } },
-          { kind: "change", id: "d-9", title: "Write one log line for each alert", status: "no_task", pullRequest: null },
+          { kind: "task", id: "d-9", title: "Write one log line for each alert", status: "not_in_plan", pullRequest: null },
         ]
       : [],
   messages: [],

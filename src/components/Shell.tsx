@@ -6,7 +6,7 @@ import { Icon } from "./icons";
 import { AppIcon } from "./AppIcon";
 import { TopChromeSearch } from "./TopChromeSearch";
 import { useMirroredClusterWidth } from "../hooks/useMirroredClusterWidth";
-import { useDraftsPanelState } from "../hooks/useDraftsPanelState";
+import { useTasksPanelState } from "../hooks/useTasksPanelState";
 import { useLibraryPanelState } from "../hooks/useLibraryPanelState";
 import { useNotesPanelState } from "../hooks/useNotesPanelState";
 import { useCommentsPanelState } from "../hooks/useCommentsPanelState";
@@ -25,7 +25,7 @@ import { Notes } from "./Notes";
 import { Comments } from "./Comments";
 import type { DiscussionReveal } from "../state/revealDiscussion";
 import { Changes } from "./Changes";
-import { DraftsPanel } from "./DraftsPanel";
+import { TasksPanel } from "./TasksPanel";
 import { Tooltip } from "./Tooltip";
 import { isToggleActive } from "../state/panelToggle";
 import type { CommitFile } from "./CommitMessageModal";
@@ -237,7 +237,7 @@ export function TopChrome({
         )}
         {/* GIT-FR-XXLE / SNV-FR-32: immediately after the refresh control and
             before the work stream selector, under the condition the selector is
-            rendered. It starts the one push the Git and Changes panels share. */}
+            rendered. It starts the one push the Git and Commits panels share. */}
         <PushControl
           inRepository={activeWorktree !== null}
           onRequestGithubToken={onRequestGithubToken}
@@ -483,13 +483,13 @@ export function ActivityBar({
         >
           <Icon.Comment size={16} />
         </ActivityToggle>
-        {/* DRP-FR-01: Drafts — the artifacts being developed before they exist
+        {/* DRP-FR-01: Tasks — the artifacts being developed before they exist
             in the project, which is the one vertical-panel surface that lists
             content the Library deliberately cannot see (ASC-FR-09). It sits
             with the surfaces describing the project's own content, above the
             one describing its Git state. */}
         <ActivityToggle
-          label="Changes"
+          label="Tasks"
           side={side}
           active={isToggleActive(vertical, "drafts")}
           onClick={() => onSelectPanelSurface("drafts")}
@@ -667,7 +667,7 @@ interface VPanelProps {
   // LCM-FR-10: open the New File modal with a Library folder as its starting
   // location.
   onNewFile: (folder: TreeNode) => void;
-  // LCM-FR-08: start a draft whose destination root is a Library folder.
+  // LCM-FR-08: start a task whose destination root is a Library folder.
   onNewArtifact: (folder: TreeNode) => void;
   // LCM-FR-09: open the New Folder modal with a Library folder as its starting
   // parent.
@@ -681,38 +681,38 @@ interface VPanelProps {
    * NAW-FR-10 / NTS-FR-11), and the active tab being followed (SNV-FR-64).
    */
   panelReveal: PanelRevealRequest | null;
-  // DRP-FR-09: open a draft in its New Artifact tab, or focus the open one.
-  onOpenDraft: (draft: { id: string; name: string }) => void;
-  // DRP-FR-06 / DRP-FR-26: create a draft and open it. The pinned affordance
-  // passes no folder; a folder's New Draft passes the drafts folder to file it
-  // in, which is separate from the draft's graduation destination root.
+  // DRP-FR-09: open a task in its New Artifact tab, or focus the open one.
+  onOpenTask: (task: { id: string; name: string }) => void;
+  // DRP-FR-06 / DRP-FR-26: create a task and open it. The pinned affordance
+  // passes no folder; a folder's New Task passes the tasks folder to file it
+  // in, which is separate from the task's graduation destination root.
   /**
-   * DRP-FR-06 / DRP-FR-26 / DRP-FR-36: create a draft, open it, and resolve it
-   * so the Drafts panel can put its row straight into rename mode.
+   * DRP-FR-06 / DRP-FR-26 / DRP-FR-36: create a task, open it, and resolve it
+   * so the Tasks panel can put its row straight into rename mode.
    */
-  onCreateDraft: (
+  onCreateTask: (
     folder?: string,
   ) => Promise<{ id: string; name: string } | null> | void;
-  // DRP-FR-12: a deleted draft's tab closes with it.
-  onDraftDeleted: (id: string) => void;
-  // DRP-FR-11 / NAW-FR-04: a draft renamed from the panel renames its tab too —
-  // the strip's label follows the draft's name wherever the rename came from.
-  onDraftRenamed: (id: string, name: string) => void;
+  // DRP-FR-12: a deleted task's tab closes with it.
+  onTaskDeleted: (id: string) => void;
+  // DRP-FR-11 / NAW-FR-04: a task renamed from the panel renames its tab too —
+  // the strip's label follows the task's name wherever the rename came from.
+  onTaskRenamed: (id: string, name: string) => void;
   /**
-   * DRP-FR-18: the panel moved a draft's status, so an open New Artifact tab
+   * DRP-FR-18: the panel moved a task's status, so an open New Artifact tab
    * re-reads its record and follows the change into or out of its archived
    * marker — without the tab closing (NAW-FR-16).
    */
-  onDraftChanged: () => void;
+  onTaskChanged: () => void;
   /**
-   * DRP-FR-35 / GRU-FR-MYFA: go to a draft's graduation run. The panel routes to
+   * DRP-FR-35 / GRU-FR-MYFA: go to a task's graduation run. The panel routes to
    * it and renders none of it — a run is acted on where runs are.
    */
   onOpenRun: (runId: string) => void;
-  /** DRP-FR-YYZU: open the start dialog for a GitHub-shadow draft. */
-  onGraduateDraft?: (draftId: string, draftName: string) => void;
-  // DRP-FR-05: bumped whenever the draft set moves, so the panel reloads.
-  draftsRevision: number;
+  /** DRP-FR-YYZU: open the start dialog for a GitHub-shadow task. */
+  onGraduateTask?: (taskId: string, taskName: string) => void;
+  // DRP-FR-05: bumped whenever the task set moves, so the panel reloads.
+  tasksRevision: number;
   // NTS-FR-02: the entity the Notes panel's entity position binds to.
   activeEntity: NotesEntity | null;
   // CMP-FR-10 / NTS-FR-26: the one route that reveals a discussion, called by a
@@ -742,7 +742,7 @@ interface VPanelProps {
   onOpenGlobalSettings?: () => void;
   // CHG-FR-UPFP: open the Create a PR window for the current branch.
   onCreatePullRequest?: (source: PullRequestSource) => void;
-  // SNV-FR-67: the Changes panel publishes each comparison it loads, so the
+  // SNV-FR-67: the Commits panel publishes each comparison it loads, so the
   // shell can resolve a Diff tab's file before activating that panel.
   onChangeSetLoaded?: (paths: string[]) => void;
   // LIB-FR-VMAQ: the Project panel's View map button opens the Map tab.
@@ -777,14 +777,14 @@ export function VPanel({
   onCreatePullRequest: onCreatePullRequestFromPanel,
   onChangeSetLoaded,
   onViewSpecMap,
-  onOpenDraft,
-  onCreateDraft,
-  onDraftDeleted,
-  onDraftRenamed,
-  onDraftChanged,
+  onOpenTask,
+  onCreateTask,
+  onTaskDeleted,
+  onTaskRenamed,
+  onTaskChanged,
   onOpenRun,
-  onGraduateDraft,
-  draftsRevision,
+  onGraduateTask,
+  tasksRevision,
   onOpenDocument,
   onDocumentsRemoved,
   onOverlayOpening,
@@ -807,8 +807,8 @@ export function VPanel({
   const commentsPanel = useCommentsPanelState();
   // DRP-FR-14: the status filter, the filter text and the set of expanded
   // folders survive a panel switch — which is exactly what unmounts
-  // `<DraftsPanel>` — so they live here, persisted per worktree (PSS-FR-20).
-  const draftsPanel = useDraftsPanelState();
+  // `<TasksPanel>` — so they live here, persisted per worktree (PSS-FR-20).
+  const tasksPanel = useTasksPanelState();
 
   if (surface === "documents")
     return (
@@ -821,17 +821,17 @@ export function VPanel({
     );
   if (surface === "drafts")
     return (
-      <DraftsPanel
-        panel={draftsPanel}
-        onOpenDraft={onOpenDraft}
-        onCreateDraft={onCreateDraft}
-        onDraftDeleted={onDraftDeleted}
-        onDraftRenamed={onDraftRenamed}
-        onDraftChanged={onDraftChanged}
-        revision={draftsRevision}
+      <TasksPanel
+        panel={tasksPanel}
+        onOpenTask={onOpenTask}
+        onCreateTask={onCreateTask}
+        onTaskDeleted={onTaskDeleted}
+        onTaskRenamed={onTaskRenamed}
+        onTaskChanged={onTaskChanged}
+        revision={tasksRevision}
         reveal={panelReveal?.panel === "drafts" ? panelReveal : null}
         onOpenRun={onOpenRun}
-        onGraduateDraft={onGraduateDraft}
+        onGraduateTask={onGraduateTask}
       />
     );
   if (surface === "changes")

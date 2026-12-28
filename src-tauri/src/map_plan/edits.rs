@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use super::errors::{error, field_invalid, ERR_LABEL_UNKNOWN_CODE, ERR_STATUS_UNKNOWN_CODE};
 use super::model::{
-    CreateIssueFields, MapPlanError, MapPlanRow, MilestoneRef, ModifyIssueFields, NewDraftFields,
+    CreateIssueFields, MapPlanError, MapPlanRow, MilestoneRef, ModifyIssueFields, NewTaskFields,
     ParentRef, RowChange, RowFields,
 };
 use crate::delivery::github::plan_reads::{CatalogIssue, PlanIssueDetail};
@@ -128,7 +128,7 @@ fn allowed(fields: &RowFields) -> &'static [&'static str] {
         RowFields::ModifyIssue(_) => {
             &["title", "body", "type", "milestone", "parent", "labels", "status", "close"]
         }
-        RowFields::NewDraft(_) => &["name", "prompt"],
+        RowFields::NewTask(_) => &["name", "prompt"],
         _ => &[],
     }
 }
@@ -494,7 +494,7 @@ fn edit_create(
     Ok(RowFields::CreateIssue(next))
 }
 
-/// MPR-FR-GOKE: the fields of the new issue or the new change at `at` with
+/// MPR-FR-GOKE: the fields of the new issue or the new task at `at` with
 /// `edits` over them. It reads no plan, so it checks the shape of the edits
 /// alone.
 pub fn edited_fields(
@@ -535,8 +535,8 @@ pub fn edited_row(
     out.fields = match kind_fields {
         RowFields::CreateIssue(f) => edit_create(rows, at, f, edits, &mut out)?,
         RowFields::ModifyIssue(f) => edit_modify((rows, at), f, edits, now, &mut out)?,
-        RowFields::NewDraft(f) => {
-            let mut next: NewDraftFields = f.clone();
+        RowFields::NewTask(f) => {
+            let mut next: NewTaskFields = f.clone();
             if let Some(name) = &edits.name {
                 if name.trim().is_empty() {
                     return Err(field_invalid("name", "the name is empty"));
@@ -552,7 +552,7 @@ pub fn edited_row(
                     out.names.push("prompt".into());
                 }
             }
-            RowFields::NewDraft(next)
+            RowFields::NewTask(next)
         }
         _ => return Err(error(super::errors::ERR_FIELD_INVALID, "The row takes no edit.")),
     };

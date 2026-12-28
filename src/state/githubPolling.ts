@@ -1,6 +1,6 @@
 /**
  * Pure rules over the GitHub polling view (`GPP-github-polling.md`), shared by
- * the main window's polling schedule, the Git panel's Ready tasks section, and
+ * the main window's polling schedule, the Git panel's Ready issues section, and
  * the Project settings GitHub Project settings section.
  *
  * Kept free of React so each rule is tested as a function of the view alone.
@@ -50,22 +50,22 @@ const ERROR_TEXT: Record<string, string> = {
   github_unreachable: "GitHub could not be reached. Check the network and try again.",
   github_request_failed: "GitHub refused the request. Try again later.",
   task_not_ready:
-    "This issue is no longer a ready Task on GitHub, so it was not claimed.",
+    "This issue is no longer ready on GitHub, so it was not claimed.",
   claim_pending: "This issue already has a claim that is not finished. Use Retry.",
   claim_in_progress: "A claim of this issue is already running.",
   no_pending_claim: "This issue has no unfinished claim.",
   status_update_failed:
     "GitHub did not move the issue to the In Progress status, so nothing was claimed.",
   pending_claim_write_failed: "The claim could not be recorded on this machine.",
-  shadow_draft_create_failed:
-    "The issue is in the In Progress status, but its change could not be created. Use Retry.",
-  issue_not_listed: "This issue is not in the current list of ready tasks.",
+  shadow_task_create_failed:
+    "The issue is in the In Progress status, but its task could not be created. Use Retry.",
+  issue_not_listed: "This issue is not in the current list of ready issues.",
   invalid_publication_settings:
     "Keep at least one parent issue Type, and name a sub-issue Type.",
   parent_issues_unreadable: "The open issues of this repository could not be read.",
   issue_types_unreadable: "The issue Types of this repository could not be read.",
-  draft_github_shadow:
-    "This change mirrors a GitHub issue, so it cannot be edited.",
+  task_github_shadow:
+    "This task mirrors a GitHub issue, so it cannot be edited.",
 };
 
 /** The typed code a refusal carries, read off the raw rejection. */
@@ -120,13 +120,13 @@ export function intervalMs(minutes: GithubPollingInterval | null): number | null
 }
 
 /**
- * GIT-FR-HNGQ: the one state the Ready tasks section renders.
+ * GIT-FR-HNGQ: the one state the Ready issues section renders.
  *
  * `unread` is the moment before the first read of the view lands, and
  * `unpolled` is a configured section that no poll has answered yet. Neither
  * reads as an empty result.
  */
-export type ReadyTasksState =
+export type ReadyIssuesState =
   | "unread"
   | "not-configured"
   | "configuration-error"
@@ -135,18 +135,18 @@ export type ReadyTasksState =
   | "empty"
   | "rows";
 
-export function readyTasksState(
+export function readyIssuesState(
   view: GithubPollingView | null,
   pollInFlight: boolean,
-): ReadyTasksState {
+): ReadyIssuesState {
   if (!view) return "unread";
   if (view.settings.projectNodeId === null) return "not-configured";
   if (view.configuration.state === "invalid") return "configuration-error";
   const anyRows =
-    view.tasks.length > 0 ||
+    view.readyIssues.length > 0 ||
     view.pendingClaims.length > 0 ||
     view.shadows.length > 0;
-  if (view.tasks.length > 0) return "rows";
+  if (view.readyIssues.length > 0) return "rows";
   if ((view.polling || pollInFlight) && !anyRows) return "loading";
   // GIT-FR-RUAH: a failed poll keeps what the last successful one found and
   // marks it stale. That is never the empty state, even with no rows.
@@ -161,14 +161,14 @@ export function readyTasksState(
  */
 export function newIssuesBody(issues: GithubNewIssue[]): string {
   if (issues.length <= 3) return issues.map((i) => i.title).join(", ");
-  return `${issues.length} new ready tasks`;
+  return `${issues.length} new ready issues`;
 }
 
 /** NTF-FR-JLXL: the title of the same raise. */
 export function newIssuesTitle(issues: GithubNewIssue[]): string {
   return issues.length === 1
-    ? "New ready task on GitHub"
-    : `${issues.length} new ready tasks on GitHub`;
+    ? "New ready issue on GitHub"
+    : `${issues.length} new ready issues on GitHub`;
 }
 
 /** GPP-FR-VXSB: the default name of each status. */

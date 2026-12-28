@@ -48,6 +48,6 @@ describe("page width stylesheet", () => {
     // The hairline on top is inside the height, so the strip is not taller.
     expect(decl(ruler, "box-sizing")).toBe("border-box");
     // The control stands that same gutter above the tab's foot.
-    expect(decl(block(components, ".draft-actions__toggle"), "bottom")).toBe("var(--sp-4)");
+    expect(decl(block(components, ".task-actions__toggle"), "bottom")).toBe("var(--sp-4)");
   });
 });

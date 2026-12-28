@@ -176,7 +176,7 @@ export type KindDroppedField = "draftId" | "footprint" | "due";
 
 /**
  * FLO-FR-HGIY: the fields that a change of `id` to `kind` removes. The canvas
- * asks before it removes a draft link or a footprint.
+ * asks before it removes a task link or a footprint.
  */
 export function kindChangeDrops(
   doc: FlowDocument,
@@ -235,41 +235,41 @@ export function allowedKinds(doc: FlowDocument, id: string): FlowItemKind[] {
 }
 
 // ---------------------------------------------------------------------------
-// Draft, footprint, due date
+// Task, footprint, due date
 // ---------------------------------------------------------------------------
 
-/** FGV-FR-CTFX: the item that links `draftId`, if one does. */
-export function itemLinkingDraft(
+/** FGV-FR-CTFX: the item that links `taskId`, if one does. */
+export function itemLinkingTask(
   doc: FlowDocument,
-  draftId: string,
+  taskId: string,
 ): string | undefined {
-  return doc.items.find((i) => i.draftId === draftId)?.id;
+  return doc.items.find((i) => i.draftId === taskId)?.id;
 }
 
 /**
- * FLO-FR-NRBV / FLO-FR-RMVR: link a task or a defect to a draft, or unlink it
- * with `null`. A draft that another item links is refused (FGV-FR-CTFX), and
- * the refusal names that item.
+ * FLO-FR-NRBV / FLO-FR-RMVR: link a plan item of the kind task or defect to
+ * its task text, or unlink it with `null`. A task that another item links is
+ * refused (FGV-FR-CTFX), and the refusal names that item.
  */
-export function setItemDraft(
+export function setItemTask(
   doc: FlowDocument,
   id: string,
-  draftId: string | null,
+  taskId: string | null,
 ): FlowEditResult {
   const item = findItem(doc, id);
   if (!item) return refuse("unknown_item");
-  if (draftId === null || draftId === "") {
+  if (taskId === null || taskId === "") {
     return accept(
       item.draftId === undefined ? doc : patchItem(doc, id, (i) => without(i, "draftId")),
     );
   }
   if (isContainerKind(item.kind)) return refuse("not_leaf");
-  if (item.draftId === draftId) return accept(doc);
-  const other = itemLinkingDraft(doc, draftId);
+  if (item.draftId === taskId) return accept(doc);
+  const other = itemLinkingTask(doc, taskId);
   if (other !== undefined) {
-    return refuse("draft_already_linked", { itemIds: [other] });
+    return refuse("task_already_linked", { itemIds: [other] });
   }
-  return accept(patchItem(doc, id, (i) => ({ ...i, draftId })));
+  return accept(patchItem(doc, id, (i) => ({ ...i, draftId: taskId })));
 }
 
 /**

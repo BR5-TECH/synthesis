@@ -2,7 +2,7 @@
 /**
  * The working-activity observer of OpenSpec changes
  * (`../../specifications/ui/OCW-openspec-change-workspace.md` OCW-FR-MIEY, on
- * the terms of `DFI-draft-information.md` DFI-FR-XKRM, DFI-FR-UKFR, and
+ * the terms of `DFI-task-information.md` DFI-FR-XKRM, DFI-FR-UKFR, and
  * DFI-FR-JDWS; OCW-FR-GVZT for an archived change).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +13,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
 
-import { IDLE_THRESHOLD_MS } from "../draftEditingObserver";
+import { IDLE_THRESHOLD_MS } from "../taskEditingObserver";
 import { flushLogs, resetLogBufferForTest } from "../logging";
 import { keepChangeView, resetChangeViewsForTest } from "../state/openspec/changeView";
 import type { Tab } from "../types";
@@ -80,8 +80,8 @@ describe("the related surfaces (OCW-FR-MIEY)", () => {
       openspecChange: { location: { kind: "active_worktree" }, name: "add-logout", file: null, openSeq: 1 },
     });
     const chat = tab({ id: "v", kind: "conversation", ownerTarget: { kind: "change", streamId: "s-2", change: "add-login" } });
-    const draftChat = tab({ id: "d", kind: "conversation", ownerTarget: { kind: "draft", draftId: "d-1" } });
-    const tabs = [changeTab, worktreeTab, chat, draftChat];
+    const taskChat = tab({ id: "d", kind: "conversation", ownerTarget: { kind: "draft", draftId: "d-1" } });
+    const tabs = [changeTab, worktreeTab, chat, taskChat];
     expect(visibleChangesOf(tabs, "c")).toEqual([A]);
     expect(visibleChangesOf(tabs, "v")).toEqual([B]);
     expect(visibleChangesOf(tabs, "w")).toEqual([]);

@@ -139,7 +139,7 @@ fn an_unknown_label_fails_the_row_for_good() {
     let plan = setup();
     let mut fields = new_issue("Labelled");
     fields.labels = vec!["no-such-label".into()];
-    let proposal = record(&plan, vec![create_row("a", fields), draft_row("b", "Other", "x")]);
+    let proposal = record(&plan, vec![create_row("a", fields), task_row("b", "Other", "x")]);
     let decided = accept(&plan, &proposal, "a").unwrap();
     let row = row_of(&decided, "a");
     assert_eq!(row.state, RowState::Failed);
@@ -228,7 +228,7 @@ fn the_first_failed_write_stops_the_row() {
         change("body", json!("New body")),
         change("status", json!("Done")),
     ];
-    let proposal = record(&plan, vec![modify_row("m", 2, changes), draft_row("d", "Other", "x")]);
+    let proposal = record(&plan, vec![modify_row("m", 2, changes), task_row("d", "Other", "x")]);
     plan.h.fake.lock().writes_before_failure = Some(1);
     let decided = accept(&plan, &proposal, "m").unwrap();
     let row = row_of(&decided, "m");
@@ -312,7 +312,7 @@ fn each_change_emits_the_event() {
     let plan = setup();
     let seen = listen(&plan.app(), MAP_PLAN_PROPOSALS_CHANGED);
     assert_eq!(MAP_PLAN_PROPOSALS_CHANGED, "map-plan-proposals-changed");
-    let proposal = record(&plan, vec![draft_row("a", "One", "x"), draft_row("b", "Two", "y")]);
+    let proposal = record(&plan, vec![task_row("a", "One", "x"), task_row("b", "Two", "y")]);
     accept(&plan, &proposal, "a").unwrap();
     reject(&plan, &proposal, "b").unwrap();
     crate::delivery::github::tests::wait_until("three events", || seen.lock().unwrap().len() >= 3);
@@ -343,7 +343,7 @@ fn a_row_that_sets_ready_asks_for_the_approval() {
     let row = row_of(&accept(&plan, &proposal, "task").unwrap(), "task").clone();
     assert_eq!(row.state, RowState::Accepted);
     let result = serde_json::to_value(row.result.unwrap()).unwrap();
-    assert_eq!(result["approvalError"]["code"], "no_change_request");
+    assert_eq!(result["approvalError"]["code"], "no_text");
     assert_eq!(approved(), ["issue-2"]);
     let back = vec![modify_row(
         "back",

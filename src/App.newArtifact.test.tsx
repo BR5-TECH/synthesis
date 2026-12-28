@@ -194,7 +194,7 @@ describe("New Artifact modal wiring (NTA-FR-10 … NTA-FR-14)", () => {
    * NTA-FR-10, NTA-FR-11 / NTA-FR-12, NTA-FR-13, ASC-FR-05, ASC-FR-06, LIB-FR-18 / NTA-FR-14, DRS-FR-39 / LCM-FR-08, NTA-FR-08 / OVW-FR-06, OVW-FR-07: the whole seam
    * for a non-Flow type — one creation call, the window closes, an Editor tab
    * opens on the new file, the Project panel reveals and selects it, and no
-   * draft operation was invoked anywhere.
+   * task operation was invoked anywhere.
    */
   it("NTA-FR-10, NTA-FR-11 / NTA-FR-12, NTA-FR-13, ASC-FR-05, ASC-FR-06, LIB-FR-18: creates once, opens an Editor tab, and reveals the file", async () => {
     backendCreating({
@@ -280,20 +280,20 @@ describe("New Artifact modal wiring (NTA-FR-10 … NTA-FR-14)", () => {
     });
     await waitFor(() => expect(row).toHaveAttribute("data-selected", "true"));
 
-    // NTA-FR-14 / DRS-FR-39 / DRP-FR-06: no draft, no draft template, no New
+    // NTA-FR-14 / DRS-FR-39 / DRP-FR-06: no task, no task template, no New
     // Artifact tab, and exactly one creation call in total.
-    // Nothing was written under `.synthesis/drafts/`: no draft was created,
+    // Nothing was written under `.synthesis/drafts/`: no task was created,
     // renamed, filed, or written to on this window's account.
     for (const op of [
-      "create_draft",
-      "create_drafts_folder",
-      "rename_draft",
-      "save_draft_file_contents",
-      "delete_draft",
+      "create_task",
+      "create_tasks_folder",
+      "rename_task",
+      "save_task_file_contents",
+      "delete_task",
     ])
       expect(invokeMock.mock.calls.some((c) => c[0] === op)).toBe(false);
     expect(
-      screen.queryByRole("button", { name: "Change actions" }),
+      screen.queryByRole("button", { name: "Task actions" }),
     ).not.toBeInTheDocument();
     expect(invokeMock.mock.calls.some((c) => c[0] === "create_file")).toBe(
       false,
@@ -301,7 +301,7 @@ describe("New Artifact modal wiring (NTA-FR-10 … NTA-FR-14)", () => {
     expect(
       invokeMock.mock.calls.some((c) => c[0] === "assign_artifact_type"),
     ).toBe(false);
-    // The project's change template was neither read nor copied: the window
+    // The project's task template was neither read nor copied: the window
     // read no project config of its own, before or after confirming.
     expect(
       invokeMock.mock.calls.filter((c) => c[0] === "load_project_config")
@@ -457,7 +457,7 @@ describe("New Artifact modal wiring (NTA-FR-10 … NTA-FR-14)", () => {
     expect(
       invokeMock.mock.calls.some((c) => c[0] === "create_typed_file"),
     ).toBe(false);
-    expect(invokeMock.mock.calls.some((c) => c[0] === "create_draft")).toBe(
+    expect(invokeMock.mock.calls.some((c) => c[0] === "create_task")).toBe(
       false,
     );
 

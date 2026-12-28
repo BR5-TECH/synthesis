@@ -114,7 +114,7 @@ pub fn memory_ports() -> Ports {
         devices: Arc::new(MemoryRepository::new("device")),
         projects: Arc::new(MemoryRepository::new("project")),
         grants: Arc::new(MemoryRepository::new("grant")),
-        drafts: Arc::new(MemoryRepository::new("draft")),
+        tasks: Arc::new(MemoryRepository::new("task")),
         conversations: Arc::new(MemoryRepository::new("conversation")),
         clock: Arc::new(SystemClock) as Arc<dyn Clock>,
         ids: Arc::new(RandomIds) as Arc<dyn IdSource>,

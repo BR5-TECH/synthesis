@@ -1,6 +1,6 @@
 /**
- * The openers of the change request tab, the run tab, and the batch decision
- * (`CRA-change-request-approval.md` CRA-FR-TSGD, `FRT-factory-run-tab.md`
+ * The openers of the task tab, the run tab, and the batch decision
+ * (`CRA-task-approval.md` CRA-FR-TSGD, `FRT-factory-run-tab.md`
  * FRT-FR-RMCU, `BTD-batch-decision.md` BTD-FR-ZBAB).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +16,7 @@ import {
   configureFactoryShell,
   factoryTabId,
   factoryTabRoutes,
-  openChangeRequestTab,
+  openFeatureTasksTab,
   openRunTab,
   resetFactoryTabsForTest,
   type FactoryShellRoutes,
@@ -50,15 +50,15 @@ beforeEach(() => {
 
 describe("the openers", () => {
   it("CRA-FR-TSGD: a task opens the tab of its feature and asks it to select the task", async () => {
-    await openChangeRequestTab("t2");
+    await openFeatureTasksTab("t2");
     const target = { kind: "change_request" as const, itemId: "f1" };
-    expect(routes.openTab).toHaveBeenCalledWith(target, "Change request");
+    expect(routes.openTab).toHaveBeenCalledWith(target, "Task");
     expect(takeTabView(factoryTabId(target))).toBe("t2");
   });
 
   it("CRA-FR-TSGD: a feature opens its own tab with no selection, and a defect is its own subject", async () => {
-    await openChangeRequestTab("f1");
-    await openChangeRequestTab("x1");
+    await openFeatureTasksTab("f1");
+    await openFeatureTasksTab("x1");
     expect(routes.openTab.mock.calls.map((c) => c[0])).toEqual([
       { kind: "change_request", itemId: "f1" },
       { kind: "change_request", itemId: "x1" },
@@ -68,8 +68,8 @@ describe("the openers", () => {
 
   it("CRA-FR-TSGD: with no plan, the item is its own subject", async () => {
     planFails = true;
-    await openChangeRequestTab("t2");
-    expect(routes.openTab).toHaveBeenCalledWith({ kind: "change_request", itemId: "t2" }, "Change request");
+    await openFeatureTasksTab("t2");
+    expect(routes.openTab).toHaveBeenCalledWith({ kind: "change_request", itemId: "t2" }, "Task");
   });
 
   it("FRT-FR-RMCU: a run opens its tab with the view of the open", () => {
@@ -78,7 +78,7 @@ describe("the openers", () => {
     expect(takeTabView(factoryTabId({ kind: "run", runId: "r1" }))).toBe("failure");
   });
 
-  it("BTD-FR-ZBAB: the batch route opens the batch decision on its change requests", () => {
+  it("BTD-FR-ZBAB: the batch route opens the batch decision on its tasks", () => {
     factoryTabRoutes().openBatch?.(["t1", "t2"]);
     expect(batchDecisionRequest()?.itemIds).toEqual(["t1", "t2"]);
     closeBatchDecision();

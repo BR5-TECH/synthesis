@@ -10,7 +10,7 @@ use super::*;
 ///
 /// Refused as `invalid_fragment`: an `end` that is not past its `start`, an owner
 /// that is not the discussion's own target, an owner that is a note (a note has no
-/// source to point into), and a draft fragment naming no file.
+/// source to point into), and a task fragment naming no file.
 ///
 /// Returns the fragment as it is stored. The path of an artifact fragment is the
 /// artifact's own path, so a caller cannot store a path other than its owner's.
@@ -23,7 +23,7 @@ pub(super) fn validate_fragment(
     }
     let path = match target {
         DiscussionTarget::Artifact { artifact_id } => artifact_id.clone(),
-        DiscussionTarget::Draft { .. } => {
+        DiscussionTarget::Task { .. } => {
             if fragment.path.trim().is_empty() {
                 return Err(ERR_INVALID_FRAGMENT.to_string());
             }
@@ -227,7 +227,7 @@ pub fn open_artifact_fragment_in(
 /// `not_supported`: a note's discussion is opened through
 /// [`get_or_create_note_discussion_in`] alone, so there is no route by which a note
 /// ends up with two. A fragment on any other owner is checked by
-/// [`validate_fragment`]. A `draft_id` naming no draft, or an artifact whole-target
+/// [`validate_fragment`]. A `task_id` naming no task, or an artifact whole-target
 /// discussion naming no file, appends nothing.
 pub fn open_discussion_in(
     root: &crate::fs::RootFs,
@@ -273,10 +273,10 @@ pub fn open_discussion_spoken_in(
     // CMS-FR-57: checked before anything is stored, so a target naming nothing in
     // the open project leaves neither a log nor an orphaned attachment behind.
     match target {
-        DiscussionTarget::Draft { draft_id }
-            if crate::drafts::read_draft_record(worktree, draft_id).is_err() =>
+        DiscussionTarget::Task { task_id }
+            if crate::tasks::read_task_record(worktree, task_id).is_err() =>
         {
-            return Err(ERR_DRAFT_NOT_FOUND.to_string());
+            return Err(ERR_TASK_NOT_FOUND.to_string());
         }
         DiscussionTarget::Artifact { artifact_id }
             if fragment.is_none() && !artifact_stands(worktree, artifact_id) =>
@@ -358,7 +358,7 @@ fn open_discussion_unchecked_spoken(
                 discussion_id.clone(),
                 EventBody::DiscussionOpened {
                     target: Some(target.clone()),
-                    draft_id: None,
+                    task_id: None,
                     fragment_target: fragment_target.clone(),
                     map_node: None,
                 },
@@ -393,8 +393,8 @@ pub fn log_ref_for<'a>(
         (DiscussionTarget::Artifact { artifact_id }, None) => {
             ThreadRef::artifact_discussion(artifact_id)
         }
-        (DiscussionTarget::Draft { draft_id }, Some(file)) => ThreadRef::draft_file(draft_id, file),
-        (DiscussionTarget::Draft { draft_id }, None) => ThreadRef::discussion(draft_id),
+        (DiscussionTarget::Task { task_id }, Some(file)) => ThreadRef::task_file(task_id, file),
+        (DiscussionTarget::Task { task_id }, None) => ThreadRef::discussion(task_id),
         (DiscussionTarget::Note { note_id }, _) => ThreadRef::note_discussion(note_id),
         (DiscussionTarget::Map, _) => ThreadRef::map_discussion(),
         (DiscussionTarget::Project, _) => ThreadRef::project_discussion(),
@@ -518,7 +518,7 @@ pub fn get_or_create_note_discussion_spoken_in(
                 thread_id.clone(),
                 EventBody::DiscussionOpened {
                     target: Some(DiscussionTarget::Note { note_id: note_id.to_string() }),
-                    draft_id: None,
+                    task_id: None,
                     fragment_target: None,
                     map_node: None,
                 },
@@ -589,23 +589,23 @@ pub fn delete_note_discussion_in(root: &crate::fs::RootFs, note_id: &str) -> Res
     delete_note_discussion_locked(root, note_id)
 }
 
-/// CMS-FR-39: remove one draft's whole conversation storage — its logs and its
+/// CMS-FR-39: remove one task's whole conversation storage — its logs and its
 /// stored attachments together — in one recursive delete.
 ///
-/// Reached from `crate::drafts`' deletion alone (`DRS-draft-storage.md`
-/// DRS-FR-WNTA) and registered as no Tauri command. **Idempotent**: a draft
+/// Reached from `crate::tasks`' deletion alone (`DRS-task-storage.md`
+/// DRS-FR-WNTA) and registered as no Tauri command. **Idempotent**: a task
 /// carrying no conversation is reported deleted having had nothing to delete,
-/// which is what makes a second `delete_draft` after a partial one succeed.
+/// which is what makes a second `delete_task` after a partial one succeed.
 /// **Retryable**: a failure leaves the folder exactly as it stands and returns a
 /// typed error the caller repeats.
-pub fn delete_draft_comments(root: &crate::fs::RootFs, draft_id: &str) -> Result<(), String> {
+pub fn delete_task_comments(root: &crate::fs::RootFs, task_id: &str) -> Result<(), String> {
     // Checked before a path is composed at all: this is a recursive removal, and
-    // a `draft_id` carrying `..` would otherwise name a directory the escape
+    // a `task_id` carrying `..` would otherwise name a directory the escape
     // gate would still admit (see `is_storage_id`).
-    let dir = draft_storage_dir(root, draft_id)?;
+    let dir = task_storage_dir(root, task_id)?;
     // DLG-FR-RWCA: the delegation records of its discussions go first. The logs
     // name the discussions, so a repeated call after a failure finds them.
-    let target = DiscussionTarget::Draft { draft_id: draft_id.to_string() };
+    let target = DiscussionTarget::Task { task_id: task_id.to_string() };
     let discussions = list_discussions_in(root, &target);
     for discussion in &discussions {
         crate::delegation::record::remove_discussion(root, &discussion.id)?;

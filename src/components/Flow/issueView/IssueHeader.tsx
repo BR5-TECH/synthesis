@@ -36,7 +36,7 @@ const FIELDS: readonly PropertyField[] = [
   "title",
   "description",
   "due",
-  "draft",
+  "task",
   "footprint",
 ];
 

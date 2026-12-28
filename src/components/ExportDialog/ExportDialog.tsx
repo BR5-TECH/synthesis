@@ -24,7 +24,7 @@ import {
   setExportDialogCloseHandler,
   type ExportDialogRequest,
 } from "../../state/exportDialog";
-import { dispatchDecision } from "../DraftDiscussion/decisionDispatch";
+import { dispatchDecision } from "../TaskDiscussion/decisionDispatch";
 import { FocusTrapDialog } from "../FocusTrapDialog";
 import { Icon } from "../icons";
 import { drawCalmPictures } from "./calmPictures";

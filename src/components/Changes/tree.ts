@@ -1,5 +1,5 @@
 /**
- * The Changes panel's tree assembly and check logic (CHG-FR-08, CHG-FR-09,
+ * The Commits panel's tree assembly and check logic (CHG-FR-08, CHG-FR-09,
  * CHG-FR-14, CHG-FR-27, CHG-FR-28, CHG-FR-50). Pure functions, no rendering.
  */
 import { matchesLens, matchesText, type TypeLens } from "../../artifactTypes";

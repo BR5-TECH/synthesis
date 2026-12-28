@@ -1,8 +1,8 @@
 /* ---------- Map discussion ----------
    The Discussion column of the Map tab (SMP-specification-map.md SMP-FR-WNLR,
    SMP-FR-SWCL), the Focus chip, the Discuss menu, and the plan proposal card
-   (MPV-map-proposal-review.md). The column reuses the draft discussion column
-   (draft-discussion.css); these rules hold what the Map adds. All colours,
+   (MPV-map-proposal-review.md). The column reuses the task discussion column
+   (task-discussion.css); these rules hold what the Map adds. All colours,
    radii, and motion come from the design-system tokens. */
 
 /* SMP-FR-SWCL: the column takes the share of the body that the split of the

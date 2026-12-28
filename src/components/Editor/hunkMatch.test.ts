@@ -153,7 +153,7 @@ describe("which occurrence a change is placed on", () => {
 
 describe("the proposal an author could not see", () => {
   /**
-   * The passage from a real draft, as the renderer draws it and as the agent
+   * The passage from a real task, as the renderer draws it and as the agent
    * read it. Two changes were reported over this and neither was drawn.
    */
   const doc = rendered([

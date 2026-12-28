@@ -161,13 +161,13 @@ describe("a Flow read as its plan (DFV-FR-33 – DFV-FR-36)", () => {
     await renderFlow({
       isBinary: false,
       old: flow({
-        items: [node("n1", "Collect"), node("n2", "Draft"), node("n3", "Old item")],
+        items: [node("n1", "Collect"), node("n2", "Task"), node("n3", "Old item")],
         edges: [{ id: "e1", from: "n1", to: "n2", type: "blocks" }],
       }),
       new: flow({
         items: [
           node("n1", "Collect", { artifactIds: ["specs/gather.md"] }),
-          node("n2", "Draft"),
+          node("n2", "Task"),
           node("n4", "New item"),
         ],
         edges: [{ id: "e1", from: "n1", to: "n2", type: "relates" }],
@@ -183,10 +183,10 @@ describe("a Flow read as its plan (DFV-FR-33 – DFV-FR-36)", () => {
       "milestone",
     );
     // The edge is named by its endpoints and states both types.
-    expect(entryEl("Collect — Draft")).toHaveAttribute("data-mark", "changed");
-    expect(factsOf("Collect — Draft")).toEqual(["changed:~Typeblocks → relates"]);
+    expect(entryEl("Collect — Task")).toHaveAttribute("data-mark", "changed");
+    expect(factsOf("Collect — Task")).toEqual(["changed:~Typeblocks → relates"]);
     // An item nothing happened to is not part of a unified rendering at all.
-    expect(entryEl("Draft")).toBeUndefined();
+    expect(entryEl("Task")).toBeUndefined();
   });
 
   // DFV-FR-RGBK, DFV-FR-35: each side names the kind its own revision holds.

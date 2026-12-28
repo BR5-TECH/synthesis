@@ -1,4 +1,4 @@
-//! The draft and conversation tests.
+//! The task and conversation tests.
 //!
 //! Specification: `specifications/server/SAS-server-application-service.md`.
 
@@ -8,14 +8,14 @@ use std::sync::Arc;
 
 use common::{make_project, make_user, Api};
 use synthesis_server::application::commands::{
-    AppendMessage, CreateConversation, CreateDraft, Page, UpdateConversation, UpdateDraft,
+    AppendMessage, CreateConversation, CreateTask, Page, UpdateConversation, UpdateTask,
 };
-use synthesis_server::domain::content::{ConversationState, DraftState};
+use synthesis_server::domain::content::{ConversationState, TaskState};
 
-// SAS-FR-WBDI, SAS-FR-KRMF: a draft belongs to one project, and its project
+// SAS-FR-WBDI, SAS-FR-KRMF: a task belongs to one project, and its project
 // never changes.
 #[test]
-fn a_draft_is_written_read_and_scoped_to_its_project() {
+fn a_task_is_written_read_and_scoped_to_its_project() {
     let api = Api::new();
     let application = api.application();
     let admin = api.administrator();
@@ -23,66 +23,66 @@ fn a_draft_is_written_read_and_scoped_to_its_project() {
     let first = make_project(&application, &admin, owner, "The first project");
     let second = make_project(&application, &admin, owner, "The second project");
 
-    let draft = application
+    let task = application
         .content
-        .create_draft(
+        .create_task(
             &admin,
             first.id,
-            CreateDraft {
-                title: "A draft".to_string(),
+            CreateTask {
+                title: "A task".to_string(),
                 content: Some("The content".to_string()),
                 ..Default::default()
             },
         )
-        .expect("the draft is written");
-    assert_eq!(draft.project_id, first.id);
-    assert_eq!(draft.revision, 1);
-    assert_eq!(draft.state, DraftState::Active);
+        .expect("the task is written");
+    assert_eq!(task.project_id, first.id);
+    assert_eq!(task.revision, 1);
+    assert_eq!(task.state, TaskState::Active);
 
     assert_eq!(
         application
             .content
-            .list_drafts(&admin, first.id, Page::default())
-            .expect("the drafts are read")
+            .list_tasks(&admin, first.id, Page::default())
+            .expect("the tasks are read")
             .len(),
         1
     );
     assert!(application
         .content
-        .list_drafts(&admin, second.id, Page::default())
-        .expect("the drafts are read")
+        .list_tasks(&admin, second.id, Page::default())
+        .expect("the tasks are read")
         .is_empty());
 }
 
 // SAS-FR-JZAC: an update carries the revision, a stale revision is refused, and
 // an accepted update raises the revision by 1.
 #[test]
-fn a_stale_draft_update_is_refused_and_changes_nothing() {
+fn a_stale_task_update_is_refused_and_changes_nothing() {
     let api = Api::new();
     let application = api.application();
     let admin = api.administrator();
     let owner = make_user(&application, &admin, "The owner");
     let project = make_project(&application, &admin, owner, "A project");
 
-    let draft = application
+    let task = application
         .content
-        .create_draft(
+        .create_task(
             &admin,
             project.id,
-            CreateDraft {
-                title: "A draft".to_string(),
+            CreateTask {
+                title: "A task".to_string(),
                 content: Some("First".to_string()),
                 ..Default::default()
             },
         )
-        .expect("the draft is written");
+        .expect("the task is written");
 
     let updated = application
         .content
-        .update_draft(
+        .update_task(
             &admin,
-            draft.id,
-            UpdateDraft { revision: 1, content: Some("Second".to_string()), ..Default::default() },
+            task.id,
+            UpdateTask { revision: 1, content: Some("Second".to_string()), ..Default::default() },
         )
         .expect("the update is accepted");
     assert_eq!(updated.revision, 2);
@@ -90,69 +90,69 @@ fn a_stale_draft_update_is_refused_and_changes_nothing() {
 
     let refused = application
         .content
-        .update_draft(
+        .update_task(
             &admin,
-            draft.id,
-            UpdateDraft { revision: 1, content: Some("Third".to_string()), ..Default::default() },
+            task.id,
+            UpdateTask { revision: 1, content: Some("Third".to_string()), ..Default::default() },
         )
         .expect_err("the second writer holds a stale revision");
     assert_eq!(refused.code(), "stale_revision");
     assert_eq!(
-        application.content.read_draft(&admin, draft.id).expect("the draft is read").content,
+        application.content.read_task(&admin, task.id).expect("the task is read").content,
         "Second"
     );
 }
 
-// SAS-FR-WBDI: a draft is archived, graduated, and deleted.
+// SAS-FR-WBDI: a task is archived, graduated, and deleted.
 #[test]
-fn a_draft_moves_through_its_states() {
+fn a_task_moves_through_its_states() {
     let api = Api::new();
     let application = api.application();
     let admin = api.administrator();
     let owner = make_user(&application, &admin, "The owner");
     let project = make_project(&application, &admin, owner, "A project");
 
-    let draft = application
+    let task = application
         .content
-        .create_draft(
+        .create_task(
             &admin,
             project.id,
-            CreateDraft { title: "A draft".to_string(), ..Default::default() },
+            CreateTask { title: "A task".to_string(), ..Default::default() },
         )
-        .expect("the draft is written");
+        .expect("the task is written");
 
     assert_eq!(
-        application.content.archive_draft(&admin, draft.id).expect("the draft is archived").state,
-        DraftState::Archived
+        application.content.archive_task(&admin, task.id).expect("the task is archived").state,
+        TaskState::Archived
     );
     assert_eq!(
-        application.content.graduate_draft(&admin, draft.id).expect("the draft is graduated").state,
-        DraftState::Graduated
+        application.content.graduate_task(&admin, task.id).expect("the task is graduated").state,
+        TaskState::Graduated
     );
-    application.content.delete_draft(&admin, draft.id).expect("the draft is deleted");
+    application.content.delete_task(&admin, task.id).expect("the task is deleted");
     assert_eq!(
-        application.content.read_draft(&admin, draft.id).expect_err("the draft is gone").code(),
+        application.content.read_task(&admin, task.id).expect_err("the task is gone").code(),
         "not_found"
     );
 }
 
-// SAS-FR-SGXQ: a draft a conversation names is not deleted.
+// SAS-FR-SGXQ: a task a conversation names is not deleted.
 #[test]
-fn a_draft_a_conversation_names_is_not_deleted() {
+fn a_task_a_conversation_names_is_not_deleted() {
     let api = Api::new();
     let application = api.application();
     let admin = api.administrator();
     let owner = make_user(&application, &admin, "The owner");
     let project = make_project(&application, &admin, owner, "A project");
 
-    let draft = application
+    let task = application
         .content
-        .create_draft(
+        .create_task(
             &admin,
             project.id,
-            CreateDraft { title: "A draft".to_string(), ..Default::default() },
+            CreateTask { title: "A task".to_string(), ..Default::default() },
         )
-        .expect("the draft is written");
+        .expect("the task is written");
     application
         .content
         .create_conversation(
@@ -160,7 +160,7 @@ fn a_draft_a_conversation_names_is_not_deleted() {
             project.id,
             CreateConversation {
                 title: "A conversation".to_string(),
-                draft_id: Some(draft.id.to_string()),
+                task_id: Some(task.id.to_string()),
                 ..Default::default()
             },
         )
@@ -169,8 +169,8 @@ fn a_draft_a_conversation_names_is_not_deleted() {
     assert_eq!(
         application
             .content
-            .delete_draft(&admin, draft.id)
-            .expect_err("the draft is referenced")
+            .delete_task(&admin, task.id)
+            .expect_err("the task is referenced")
             .code(),
         "referenced"
     );
@@ -373,9 +373,9 @@ fn a_stale_conversation_update_is_refused() {
     );
 }
 
-// SAS-FR-KRMF: a conversation names a draft of its own project alone.
+// SAS-FR-KRMF: a conversation names a task of its own project alone.
 #[test]
-fn a_conversation_names_a_draft_of_its_own_project() {
+fn a_conversation_names_a_task_of_its_own_project() {
     let api = Api::new();
     let application = api.application();
     let admin = api.administrator();
@@ -383,14 +383,14 @@ fn a_conversation_names_a_draft_of_its_own_project() {
     let first = make_project(&application, &admin, owner, "The first project");
     let second = make_project(&application, &admin, owner, "The second project");
 
-    let draft = application
+    let task = application
         .content
-        .create_draft(
+        .create_task(
             &admin,
             first.id,
-            CreateDraft { title: "A draft".to_string(), ..Default::default() },
+            CreateTask { title: "A task".to_string(), ..Default::default() },
         )
-        .expect("the draft is written");
+        .expect("the task is written");
 
     let refused = application
         .content
@@ -399,15 +399,15 @@ fn a_conversation_names_a_draft_of_its_own_project() {
             second.id,
             CreateConversation {
                 title: "A conversation".to_string(),
-                draft_id: Some(draft.id.to_string()),
+                task_id: Some(task.id.to_string()),
                 ..Default::default()
             },
         )
-        .expect_err("the draft belongs to another project");
+        .expect_err("the task belongs to another project");
     assert_eq!(refused.code(), "invalid_field");
 }
 
-// SAS-FR-AVDJ: a project that holds a draft is deleted with a cascade alone.
+// SAS-FR-AVDJ: a project that holds a task is deleted with a cascade alone.
 #[test]
 fn a_project_that_holds_content_needs_a_cascade() {
     let api = Api::new();
@@ -416,20 +416,20 @@ fn a_project_that_holds_content_needs_a_cascade() {
     let owner = make_user(&application, &admin, "The owner");
     let project = make_project(&application, &admin, owner, "A project");
 
-    let draft = application
+    let task = application
         .content
-        .create_draft(
+        .create_task(
             &admin,
             project.id,
-            CreateDraft { title: "A draft".to_string(), ..Default::default() },
+            CreateTask { title: "A task".to_string(), ..Default::default() },
         )
-        .expect("the draft is written");
+        .expect("the task is written");
 
     assert_eq!(
         application
             .projects
             .delete_project(&admin, project.id, false)
-            .expect_err("the project holds a draft")
+            .expect_err("the project holds a task")
             .code(),
         "referenced"
     );
@@ -440,8 +440,8 @@ fn a_project_that_holds_content_needs_a_cascade() {
     assert_eq!(
         application
             .content
-            .read_draft(&admin, draft.id)
-            .expect_err("the draft left with the project")
+            .read_task(&admin, task.id)
+            .expect_err("the task left with the project")
             .code(),
         "not_found"
     );

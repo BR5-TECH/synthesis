@@ -514,7 +514,7 @@ pub(crate) fn shared_read<R: Runtime>(
 
 /// GDP-FR-HNEW, GDP-FR-XWES, GDP-FR-CRRO: the answer for one read. The
 /// overlay and the states are read now, so an answer from the cache shows the
-/// current drafts and runs (GDP-FR-LKXA).
+/// current tasks and runs (GDP-FR-LKXA).
 pub(crate) fn answer<R: Runtime>(
     app: &AppHandle<R>,
     target: &GithubTarget,

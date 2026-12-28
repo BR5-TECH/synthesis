@@ -53,7 +53,7 @@ pub struct HldReview {
     pub at: String,
 }
 
-/// FOR-FR-VZGN: the OpenSpec change that is the change request of an item.
+/// FOR-FR-VZGN: the OpenSpec change that is the task of an item.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeLink {
@@ -61,14 +61,15 @@ pub struct ChangeLink {
     pub change: String,
 }
 
-/// FOR-FR-KZHC: a draft that the Factory state records for one feature, and
+/// FOR-FR-KZHC: a task that the Factory state records for one feature, and
 /// that is not a task of the plan yet.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct UnpublishedChangeRequest {
+pub struct UnpublishedTask {
     pub feature_id: String,
-    pub draft_id: String,
-    /// FOR-FR-HJIP: the ids of the drafts and the plan items that must merge
+    #[serde(rename = "draftId")]
+    pub task_id: String,
+    /// FOR-FR-HJIP: the ids of the tasks and the plan items that must merge
     /// first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub after: Vec<String>,
@@ -81,7 +82,7 @@ pub struct UnpublishedChangeRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_attempt_at: Option<String>,
     /// FOR-FR-JWAH, GDP-FR-LQWE: the title of each attempt. The author can
-    /// rename the change between two of them.
+    /// rename the task between two of them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attempt_titles: Vec<String>,
     /// FOR-FR-JWAH, GDP-FR-RXUD: the issue that a failed attempt made.
@@ -89,14 +90,10 @@ pub struct UnpublishedChangeRequest {
     pub issue: Option<crate::delivery::github::edits::CreatedIssue>,
 }
 
-impl UnpublishedChangeRequest {
+impl UnpublishedTask {
     /// FOR-FR-KZHC: a new record, with no order and no progress.
-    pub fn new(feature_id: &str, draft_id: &str) -> Self {
-        Self {
-            feature_id: feature_id.to_string(),
-            draft_id: draft_id.to_string(),
-            ..Self::default()
-        }
+    pub fn new(feature_id: &str, task_id: &str) -> Self {
+        Self { feature_id: feature_id.to_string(), task_id: task_id.to_string(), ..Self::default() }
     }
 }
 
@@ -112,7 +109,7 @@ pub struct ProfileOverride {
 /// FOR-FR-BIPY: the task record of an item.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TaskRecord {
+pub struct ItemWorkRecord {
     pub item_id: String,
     /// FOR-FR-EHHU: the work stream of the task branch, while it exists.
     #[serde(default)]
@@ -141,15 +138,16 @@ pub struct TaskRecord {
     pub merge_refusal: Option<crate::factory::merge_rule::model::MergeRefusal>,
 }
 
-/// FOR-FR-JZSS: one ad-hoc item. It has no plan item. Its change request is
-/// the draft `draft_id`; `openspec_change` is the change name that its run
+/// FOR-FR-JZSS: one ad-hoc item. It has no plan item. Its text is
+/// the task `task_id`; `openspec_change` is the change name that its run
 /// takes (FOR-FR-AIUJ).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AdhocRecord {
     pub id: String,
     pub name: String,
-    pub draft_id: String,
+    #[serde(rename = "draftId")]
+    pub task_id: String,
     #[serde(default)]
     pub openspec_change: Option<String>,
     pub created_at: String,
@@ -178,11 +176,11 @@ pub struct StateFile {
     pub change_links: Vec<ChangeLink>,
     /// FOR-FR-KZHC.
     #[serde(default)]
-    pub unpublished: Vec<UnpublishedChangeRequest>,
+    pub unpublished: Vec<UnpublishedTask>,
     #[serde(default)]
     pub profiles: Vec<ProfileOverride>,
     #[serde(default)]
-    pub tasks: Vec<TaskRecord>,
+    pub tasks: Vec<ItemWorkRecord>,
     #[serde(default)]
     pub pause: Option<FactoryPause>,
     #[serde(default)]
@@ -203,7 +201,11 @@ pub struct StateFile {
     pub gos: Vec<super::go::model::GoRecord>,
     /// FBR-FR-CJCH: the statuses of the last computation. `None` before the
     /// first one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::factory::brief::journal::store_statuses"
+    )]
     pub last_statuses: Option<crate::factory::brief::journal::Statuses>,
     /// FBR-FR-ESSI: the last visit of the author.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -263,16 +265,17 @@ impl StateFile {
             .unwrap_or_default()
     }
 
-    pub fn task(&self, item_id: &str) -> Option<&TaskRecord> {
+    pub fn task(&self, item_id: &str) -> Option<&ItemWorkRecord> {
         self.tasks.iter().find(|t| t.item_id == item_id)
     }
 
     /// The task record of the item, made where it has none.
-    pub fn task_mut(&mut self, item_id: &str) -> &mut TaskRecord {
+    pub fn task_mut(&mut self, item_id: &str) -> &mut ItemWorkRecord {
         if let Some(at) = self.tasks.iter().position(|t| t.item_id == item_id) {
             return &mut self.tasks[at];
         }
-        self.tasks.push(TaskRecord { item_id: item_id.to_string(), ..TaskRecord::default() });
+        self.tasks
+            .push(ItemWorkRecord { item_id: item_id.to_string(), ..ItemWorkRecord::default() });
         self.tasks.last_mut().expect("a record was just pushed")
     }
 
@@ -418,7 +421,7 @@ pub fn start_lock_for(project_key: &str) -> Arc<Mutex<()>> {
 
 /// FOR-FR-JWAH: the lock that each creation of the tasks of a feature holds
 /// from its check to the removal of the records, so two calls never create two
-/// tasks for one draft.
+/// tasks for one task.
 pub fn publish_lock_for(project_key: &str) -> Arc<Mutex<()>> {
     lock_for(&format!("publish:{project_key}"))
 }

@@ -1,5 +1,5 @@
 /**
- * The control stack of the Changes panel, beneath its header: the text filter,
+ * The control stack of the Commits panel, beneath its header: the text filter,
  * the mode selector with the target-branch picker, and the artifact-type lens
  * (CHG-FR-02, CHG-FR-05, CHG-FR-HQLW, CHG-FR-14, SNV-FR-58, SNV-FR-60).
  */

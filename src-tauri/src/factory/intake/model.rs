@@ -156,7 +156,8 @@ pub enum ProposedKind {
     Feature,
     Defect,
     Issue,
-    Change,
+    /// A new task, or an edit of one.
+    Task,
     Milestone,
 }
 
@@ -176,8 +177,6 @@ pub enum WorkKind {
     Feature,
     Task,
     Defect,
-    /// A change request with no task yet.
-    Change,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -186,8 +185,8 @@ pub struct WorkPullRequest {
     pub state: crate::graduation::PullRequestState,
 }
 
-/// The status of a change request with no task.
-pub const NO_TASK: &str = "no_task";
+/// The status of a task that is not in the plan.
+pub const NOT_IN_PLAN: &str = "not_in_plan";
 
 /// FIN-FR-NPHH, FIN-FR-UFOZ.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

@@ -186,13 +186,13 @@ fn a_file_with_no_history_gives_an_empty_list_or_its_refusal() {
     p.commit("add", &[("a.md", Some("a\n"))]);
     // As the `synthesis` branch has it: a branch with no common commit.
     let repo = p.repo();
-    let blob = repo.blob(b"draft\n").unwrap();
+    let blob = repo.blob(b"task\n").unwrap();
     let mut tree = repo.treebuilder(None).unwrap();
-    tree.insert("draft.md", blob, 0o100_644).unwrap();
+    tree.insert("task.md", blob, 0o100_644).unwrap();
     let tree = repo.find_tree(tree.write().unwrap()).unwrap();
     let who = repo.signature().unwrap();
     repo.commit(Some("refs/heads/synthesis"), &who, &who, "draft", &tree, &[]).unwrap();
-    for path in ["new.md", "gone.md", "draft.md"] {
+    for path in ["new.md", "gone.md", "task.md"] {
         let list = list_versions_in(&p.root, path).unwrap();
         assert_eq!((list.versions, list.truncated), (vec![], false), "{path}");
     }

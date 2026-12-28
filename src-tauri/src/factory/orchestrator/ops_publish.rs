@@ -1,10 +1,10 @@
-//! The unpublished change requests of a feature: FOR-FR-KZHC (record one),
+//! The unpublished tasks of a feature: FOR-FR-KZHC (record one),
 //! FOR-FR-HJIP (its order), and FOR-FR-IHWP (attach one). Their tasks are made
 //! by `ops_create_tasks`.
 
 use tauri::{AppHandle, Runtime};
 
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::FactoryError;
 use crate::flow_validation::model::Kind;
 use crate::logging::LogBuffer;
@@ -12,29 +12,29 @@ use crate::logging::LogBuffer;
 use super::effects::FactoryEffects;
 use super::events::emit_if_changed;
 use super::oplog::Op;
-use super::ops_items::{link_change_request_impl, not_approvable};
+use super::ops_items::{link_task_text_impl, not_approvable};
 use super::snapshot::Snapshot;
-use super::store::{update, UnpublishedChangeRequest};
+use super::store::{update, UnpublishedTask};
 
-/// FOR-FR-KZHC: in-process `record_unpublished_change_request(feature_id,
-/// draft_id)`. A pair that the state holds is not recorded again.
-pub fn record_unpublished_change_request<R: Runtime>(
+/// FOR-FR-KZHC: in-process `record_unpublished_task(feature_id,
+/// task_id)`. A pair that the state holds is not recorded again.
+pub fn record_unpublished_task<R: Runtime>(
     app: &AppHandle<R>,
     buffer: &'static LogBuffer,
     effects: &dyn FactoryEffects<R>,
     feature_id: &str,
-    draft_id: &str,
+    task_id: &str,
 ) -> Result<(), FactoryError> {
-    let op = Op::start(app, buffer, "record_unpublished_change_request");
+    let op = Op::start(app, buffer, "record_unpublished_task");
     let run = || {
         let home = super::store::home(app)?;
         let added = update(&home, |state| {
             let known = state
                 .unpublished
                 .iter()
-                .any(|u| u.feature_id == feature_id && u.draft_id == draft_id);
+                .any(|u| u.feature_id == feature_id && u.task_id == task_id);
             if !known {
-                state.unpublished.push(UnpublishedChangeRequest::new(feature_id, draft_id));
+                state.unpublished.push(UnpublishedTask::new(feature_id, task_id));
             }
             Ok(!known)
         })?;
@@ -51,16 +51,16 @@ pub fn record_unpublished_change_request<R: Runtime>(
     Ok(())
 }
 
-/// FOR-FR-HJIP: in-process `set_change_request_order(draft_id, after)`. A
-/// draft with no record, or one whose task exists, keeps what it has.
-pub fn set_change_request_order<R: Runtime>(
+/// FOR-FR-HJIP: in-process `set_task_order(task_id, after)`. A
+/// task with no record, or one whose task exists, keeps what it has.
+pub fn set_task_order<R: Runtime>(
     app: &AppHandle<R>,
     buffer: &'static LogBuffer,
     effects: &dyn FactoryEffects<R>,
-    draft_id: &str,
+    task_id: &str,
     after: Vec<String>,
 ) -> Result<(), FactoryError> {
-    let op = Op::start(app, buffer, "set_change_request_order");
+    let op = Op::start(app, buffer, "set_task_order");
     let count = after.len();
     let run = || {
         let home = super::store::home(app)?;
@@ -68,7 +68,7 @@ pub fn set_change_request_order<R: Runtime>(
             let record = state
                 .unpublished
                 .iter_mut()
-                .find(|u| u.draft_id == draft_id && u.item_id.is_none() && u.after != after);
+                .find(|u| u.task_id == task_id && u.item_id.is_none() && u.after != after);
             Ok(record.map(|u| u.after = after).is_some())
         })?;
         if changed {
@@ -83,29 +83,27 @@ pub fn set_change_request_order<R: Runtime>(
     Ok(())
 }
 
-/// FOR-FR-IHWP: in-process `attach_change_request(item_id, draft_id)`: an
-/// unpublished change request of a feature, or the change request of a task or
-/// a defect that has none.
-pub fn attach_change_request<R: Runtime>(
+/// FOR-FR-IHWP: in-process `attach_task(item_id, task_id)`: an
+/// unpublished task of a feature, or the text of a task or a defect that has
+/// none.
+pub fn attach_task<R: Runtime>(
     app: &AppHandle<R>,
     buffer: &'static LogBuffer,
     effects: &dyn FactoryEffects<R>,
     item_id: &str,
-    draft_id: &str,
+    task_id: &str,
 ) -> Result<(), FactoryError> {
-    let op = Op::start(app, buffer, "attach_change_request");
+    let op = Op::start(app, buffer, "attach_task");
     let run = || {
         let snapshot = Snapshot::take(app, effects)?;
         let item = snapshot.plan.item(item_id).ok_or_else(FactoryError::unknown_item)?;
         match item.kind {
-            Kind::Feature => {
-                record_unpublished_change_request(app, buffer, effects, item_id, draft_id)?
-            }
+            Kind::Feature => record_unpublished_task(app, buffer, effects, item_id, task_id)?,
             Kind::Task | Kind::Defect
-                if snapshot.view.item(item_id).is_some_and(|i| i.change_request.is_none()) =>
+                if snapshot.view.item(item_id).is_some_and(|i| i.task_text.is_none()) =>
             {
-                let change_request = ChangeRequestRef::Draft { draft_id: draft_id.to_string() };
-                link_change_request_impl(app, buffer, effects, item_id, change_request)?;
+                let task_text = TaskText::Task { task_id: task_id.to_string() };
+                link_task_text_impl(app, buffer, effects, item_id, task_text)?;
             }
             _ => return Err(not_approvable()),
         }

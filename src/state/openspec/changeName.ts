@@ -1,6 +1,6 @@
 /**
  * The OpenSpec change name rule (`../../../specifications/core/OSM-openspec-mode.md`
- * OSM-FR-IHUO) and the name the start dialog derives from a draft
+ * OSM-FR-IHUO) and the name the start dialog derives from a task
  * (`../../../specifications/ui/GSD-graduation-start-dialog.md` GSD-FR-CKSV).
  *
  * Pure functions, so the dialog and the Library use one rule.
@@ -12,7 +12,7 @@ export const CHANGE_NAME_MAX = 64;
 /** GSD-FR-CKSV: the longest name part before the id part is added. */
 const NAME_PART_MAX = 59;
 
-/** GSD-FR-CKSV: how many letters or digits of the draft id the name takes. */
+/** GSD-FR-CKSV: how many letters or digits of the task id the name takes. */
 const ID_PART_LENGTH = 4;
 
 const CHANGE_NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -37,17 +37,17 @@ function trimHyphens(text: string): string {
 }
 
 /**
- * GSD-FR-CKSV: the change name the dialog prefills for a draft. The draft name
+ * GSD-FR-CKSV: the change name the dialog prefills for a task. The task name
  * is lowercased, each run of other characters than `a-z` and `0-9` becomes one
  * `-`, `-` is trimmed at both ends, and the result is cut to 59 characters.
- * Then `-` and the first four letters or digits of the draft id follow. An
+ * Then `-` and the first four letters or digits of the task id follow. An
  * empty name part gives the id part alone.
  */
-export function deriveChangeName(draftName: string, draftId: string): string {
+export function deriveChangeName(taskName: string, taskId: string): string {
   const namePart = trimHyphens(
-    trimHyphens(draftName.toLowerCase().replace(/[^a-z0-9]+/g, "-")).slice(0, NAME_PART_MAX),
+    trimHyphens(taskName.toLowerCase().replace(/[^a-z0-9]+/g, "-")).slice(0, NAME_PART_MAX),
   );
-  const idPart = draftId
+  const idPart = taskId
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "")
     .slice(0, ID_PART_LENGTH);

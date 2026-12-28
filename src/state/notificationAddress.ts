@@ -52,7 +52,7 @@ export type SettingsTarget = SettingsScope;
 export type NotificationTarget =
   | { kind: "dashboard" }
   | { kind: "file"; path: string }
-  | { kind: "draft"; draftId: string }
+  | { kind: "task"; taskId: string }
   /**
    * NTF-FR-03 / GRU-FR-BLSS: one graduation run. Activating it opens the bottom
    * panel on the Runs surface's graduation section with that run selected.
@@ -87,7 +87,7 @@ const SCHEME = "synthesis://";
 /**
  * Encode one path component. `encodeURIComponent` leaves `!'()*` alone, which is
  * harmless here, but it does escape `/` — which is exactly what keeps a project
- * key or draft id containing a slash from splitting into two segments.
+ * key or task id containing a slash from splitting into two segments.
  */
 const encodeSegment = (value: string) => encodeURIComponent(value);
 
@@ -117,8 +117,8 @@ export function mintAddress(
       return `${head}/dashboard`;
     case "file":
       return `${head}/file/${encodePath(target.path)}`;
-    case "draft":
-      return `${head}/draft/${encodeSegment(target.draftId)}`;
+    case "task":
+      return `${head}/draft/${encodeSegment(target.taskId)}`;
     case "run":
       return `${head}/run/${encodeSegment(target.runId)}`;
     case "panel":
@@ -192,8 +192,8 @@ export function parseAddress(raw: string): NotificationAddress | null {
     }
     case "draft": {
       if (tail.length !== 1) return null;
-      const draftId = decodeSegment(tail[0]);
-      return draftId ? address({ kind: "draft", draftId }) : null;
+      const taskId = decodeSegment(tail[0]);
+      return taskId ? address({ kind: "task", taskId }) : null;
     }
     case "run": {
       if (tail.length !== 1) return null;
@@ -257,9 +257,9 @@ export function parseAddress(raw: string): NotificationAddress | null {
  */
 export function targetForTab(tab: Tab): NotificationTarget | null {
   if (tab.id === "dashboard") return { kind: "dashboard" };
-  // TAB-FR-17: a draft is identified by its own id rather than by a path.
+  // TAB-FR-17: a task is identified by its own id rather than by a path.
   if (tab.kind === "draft")
-    return tab.draftId ? { kind: "draft", draftId: tab.draftId } : null;
+    return tab.draftId ? { kind: "task", taskId: tab.draftId } : null;
   if (tab.kind === "editor" || tab.kind === "flow")
     return tab.artifactId ? { kind: "file", path: tab.artifactId } : null;
   return null;
@@ -276,8 +276,8 @@ export function sameTarget(
       return true;
     case "file":
       return a.path === (b as { path: string }).path;
-    case "draft":
-      return a.draftId === (b as { draftId: string }).draftId;
+    case "task":
+      return a.taskId === (b as { taskId: string }).taskId;
     case "run":
       return a.runId === (b as { runId: string }).runId;
     case "panel":
@@ -358,8 +358,8 @@ export function describeTarget(target: NotificationTarget): string {
       const name = target.path.split("/").filter(Boolean).pop();
       return name ?? target.path;
     }
-    case "draft":
-      return "that change";
+    case "task":
+      return "that task";
     case "run":
       return "that implementation run";
     case "panel":

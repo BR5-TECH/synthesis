@@ -264,11 +264,11 @@ describe("what an update refuses (WSS-FR-CJYE, WSS-FR-QSAF, WSS-FR-ZWCB)", () =>
   });
 
   it("WSS-FR-QSAF: a dirty stream working copy names the stream instead", async () => {
-    const row = await startWith(`${STREAM_ERRORS.dirty}: notes/draft.md`);
+    const row = await startWith(`${STREAM_ERRORS.dirty}: notes/task.md`);
 
     expect(
       (await within(row).findByTestId("stream-update-dirty")).textContent,
-    ).toMatch(/notes\/draft\.md/);
+    ).toMatch(/notes\/task\.md/);
     expect(within(row).getByRole("alert").textContent).toMatch(
       /working copy of editor work/,
     );

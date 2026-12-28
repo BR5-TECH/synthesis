@@ -107,7 +107,7 @@ export function SettingsWindowApp({
   const projectOpen = Boolean(context?.projectKey);
 
   /**
-   * EDT-FR-DNVJ: the diagram editor overlay of this window (the Draft
+   * EDT-FR-DNVJ: the diagram editor overlay of this window (the Task
    * template) shares the legend state of the project with the main window.
    */
   const contextLoaded = context !== undefined;
@@ -345,7 +345,7 @@ export function SettingsWindowApp({
         project={
           projectOpen
             ? {
-                // SET-FR-20: the Draft template section reads again whenever
+                // SET-FR-20: the Task template section reads again whenever
                 // this changes. It cannot change while the window is open
                 // (SWN-FR-02), so in practice this settles once and the section
                 // reads once.
@@ -377,7 +377,7 @@ export function SettingsWindowApp({
           }}
         />
       )}
-      {/* EDT-FR-TOVY: the diagram editor overlay of the Draft template covers
+      {/* EDT-FR-TOVY: the diagram editor overlay of the Task template covers
           this window. SNV-FR-56 does not apply here. */}
       <DiagramEditorHost />
       <HostPickerHost />

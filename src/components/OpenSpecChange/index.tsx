@@ -8,7 +8,7 @@
  * against the live specs, and every other artifact renders its files as
  * read-only Markdown. Each file also offers its Source.
  *
- * On a stream, the discussion column of every draft discussion stands beside
+ * On a stream, the discussion column of every task discussion stands beside
  * the reading pane, and the hunks of a pending change edit proposal are
  * decided in the Source of their files. A decision is the only way the tab
  * changes a file (OCW-FR-UOKM).

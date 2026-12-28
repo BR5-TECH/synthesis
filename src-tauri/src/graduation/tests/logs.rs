@@ -465,13 +465,13 @@ fn an_activity_stream_that_cannot_be_written_also_rests_the_run() {
 }
 
 /// GRD-FR-NHRY, GRD-FR-KRTU, GXD-FR-CYIW: every agent operation a run performs
-/// is counted against the run's source draft, one line per turn.
+/// is counted against the run's source task, one line per turn.
 #[test]
-fn every_turn_is_counted_against_the_runs_source_draft() {
+fn every_turn_is_counted_against_the_runs_source_task() {
     let fx = Fixture::new();
     let stream = fx.stream("editor");
-    let draft_id = fx.draft("the panel");
-    let run = fx.enqueue_for(&stream, "Write the panel.", &draft_id);
+    let task_id = fx.task("the panel");
+    let run = fx.enqueue_for(&stream, "Write the panel.", &task_id);
 
     let run = fx.drive(
         &run,
@@ -481,7 +481,7 @@ fn every_turn_is_counted_against_the_runs_source_draft() {
     // test waits for the writer rather than for a duration.
     crate::statistics::wait_for_writer();
 
-    let path = fx.root().join("statistics").join(format!("{}.jsonl", run.input.draft_id));
+    let path = fx.root().join("statistics").join(format!("{}.jsonl", run.input.task_id));
     let text = std::fs::read_to_string(&path).unwrap_or_default();
     let operations: Vec<serde_json::Value> = text
         .lines()

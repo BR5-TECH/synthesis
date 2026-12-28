@@ -139,7 +139,7 @@ fn a_relaunch_frees_no_slot() {
 // GRD-FR-QCZF, GRD-FR-EPWW: the discard of a held run removes every run queued
 // behind it in its queue, whether its auto-start is off or on, whether it is a
 // stream run or a direct run on the stream's working copy. A run of another
-// queue and a run ahead stay, and each removed run's draft is unlocked.
+// queue and a run ahead stay, and each removed run's task is unlocked.
 #[test]
 fn a_discard_removes_the_runs_queued_behind_in_its_own_queue_alone() {
     let fx = quiet_fixture();
@@ -177,10 +177,10 @@ fn a_discard_removes_the_runs_queued_behind_in_its_own_queue_alone() {
     for gone in [&off, &on, &direct] {
         assert!(crate::graduation::load_run(&fx.app, &gone.id).is_err(), "the record is deleted");
         assert!(
-            crate::graduation::draft_graduation(&queue, &gone.input.draft_id).is_none(),
-            "the draft carries no run-state tag"
+            crate::graduation::task_graduation(&queue, &gone.input.task_id).is_none(),
+            "the task carries no run-state tag"
         );
-        assert!(crate::graduation::require_unlocked_draft(&fx.app, &gone.input.draft_id).is_ok());
+        assert!(crate::graduation::require_unlocked_task(&fx.app, &gone.input.task_id).is_ok());
     }
     assert_eq!(fx.reload(&elsewhere.id).state, GraduationRunState::Queued);
     assert_eq!(fx.reload(&ahead.id).state, GraduationRunState::Completed);
@@ -212,8 +212,8 @@ fn a_resting_direct_run_holds_the_queue_of_an_ordinary_worktree() {
 }
 
 // GRD-FR-QCZF, GRD-FR-EPWW, GRD-FR-ZVNO: the discard of a resting direct run on
-// an ordinary worktree removes the runs queued behind it, and the draft of each
-// removed run is an active draft again. A run ahead of it stays.
+// an ordinary worktree removes the runs queued behind it, and the task of each
+// removed run is an active task again. A run ahead of it stays.
 #[test]
 fn a_discard_removes_the_runs_behind_a_direct_run_on_an_ordinary_worktree() {
     let fx = quiet_fixture();
@@ -246,10 +246,10 @@ fn a_discard_removes_the_runs_behind_a_direct_run_on_an_ordinary_worktree() {
     for gone in [&off, &on] {
         assert!(crate::graduation::load_run(&fx.app, &gone.id).is_err(), "the record is deleted");
         assert!(
-            crate::graduation::draft_graduation(&queue, &gone.input.draft_id).is_none(),
-            "the draft carries no run-state tag"
+            crate::graduation::task_graduation(&queue, &gone.input.task_id).is_none(),
+            "the task carries no run-state tag"
         );
-        assert!(crate::graduation::require_unlocked_draft(&fx.app, &gone.input.draft_id).is_ok());
+        assert!(crate::graduation::require_unlocked_task(&fx.app, &gone.input.task_id).is_ok());
     }
     assert_eq!(fx.reload(&ahead.id).state, GraduationRunState::Completed);
     assert_eq!(crate::graduation::graduation_capacity_of(&fx.app).in_use, 0);

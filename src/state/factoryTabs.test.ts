@@ -97,13 +97,13 @@ describe("Factory tabs", () => {
   it("TAB-FR-RHHY: a request to open a subject that shows already focuses its tab and adds none", () => {
     const { state, actions } = strip();
     const target: FactoryTabTarget = { kind: "change_request", itemId: "t1" };
-    actions.openTab(target, "Change request");
+    actions.openTab(target, "Task");
     actions.openTab({ kind: "run", runId: "r1" }, "Run");
-    actions.openTab(target, "Change request");
+    actions.openTab(target, "Task");
     expect(state.tabs.map((t) => t.id)).toEqual(["dashboard", factoryTabId(target), factoryTabId({ kind: "run", runId: "r1" })]);
     expect(state.active).toBe(factoryTabId(target));
-    actions.relabel(target, "Change request · Tokenize");
-    expect(state.tabs[1].label).toBe("Change request · Tokenize");
+    actions.relabel(target, "Task · Tokenize");
+    expect(state.tabs[1].label).toBe("Task · Tokenize");
     actions.close(target);
     expect(state.tabs.map((t) => t.id)).toEqual(["dashboard", factoryTabId({ kind: "run", runId: "r1" })]);
   });
@@ -154,7 +154,7 @@ describe("Factory routes", () => {
     expect(routes.relabel).toHaveBeenCalledWith({ kind: "reconcile" }, "Reconcile · 3");
   });
 
-  it("RMP-FR-HRGM, HLE-FR-RKBB: the roadmap tab reads its discussion by surface, and the draft goes into its composer, focused", async () => {
+  it("RMP-FR-HRGM, HLE-FR-RKBB: the roadmap tab reads its discussion by surface, and the task goes into its composer, focused", async () => {
     invokeMock.mockImplementation((cmd: string) =>
       cmd === "open_factory_discussion" ? Promise.resolve({ id: "disc-r" }) : Promise.resolve(),
     );

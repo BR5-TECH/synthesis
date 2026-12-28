@@ -37,7 +37,7 @@ impl Computer {
     }
 }
 
-const DRAFT: &str = "drafts/18a2a2a221a-0000-2adf9355";
+const TASK: &str = "drafts/18a2a2a221a-0000-2adf9355";
 
 // PMV-FR-OMFV, PMV-FR-TRHG, PMV-FR-WVFH, PMV-FR-NEVP: the records arrive with the
 // paths of the destination, and what belongs to the source as a computer stays.
@@ -56,8 +56,8 @@ fn the_records_arrive_with_the_paths_of_the_destination() {
     laptop.put("repository/comments/one.jsonl", "{\"eventId\":\"1\"}\n");
     laptop.put("repository/embeddings.sqlite", "x");
     laptop.put("repository/memory.sqlite", "x");
-    laptop.put(&format!("{DRAFT}/draft.toml"), "name = \"Held\"\n");
-    laptop.put(&format!("{DRAFT}/history/h1"), "old text");
+    laptop.put(&format!("{TASK}/draft.toml"), "name = \"Held\"\n");
+    laptop.put(&format!("{TASK}/history/h1"), "old text");
     laptop.put("factory/state.json", "{}");
     laptop.put("local/local.toml", "docker_in_docker = true\n[changes_panel]\nmode = \"a\"\n");
     let spec = document_id(&laptop.ground, "spec.md");
@@ -89,8 +89,8 @@ fn the_records_arrive_with_the_paths_of_the_destination() {
     for (name, there) in [
         ("repository/comments/one.jsonl".to_string(), true),
         (format!("repository/comments/documents/{own}/discussion.jsonl"), true),
-        (format!("{DRAFT}/draft.toml"), true),
-        (format!("{DRAFT}/history/h1"), true),
+        (format!("{TASK}/draft.toml"), true),
+        (format!("{TASK}/history/h1"), true),
         ("factory/state.json".to_string(), true),
         ("repository/embeddings.sqlite".to_string(), false),
         // MEM-FR-DXMS.
@@ -145,30 +145,30 @@ fn a_second_copy_has_streams_of_its_own() {
 #[test]
 fn a_second_move_knows_which_side_changed() {
     let (laptop, host) = (computer("shop"), computer("shop"));
-    let (draft, stacks) = (format!("{DRAFT}/draft.toml"), "repository/stacks.toml");
-    laptop.put(&draft, "name = \"One\"\n");
+    let (task, stacks) = (format!("{TASK}/draft.toml"), "repository/stacks.toml");
+    laptop.put(&task, "name = \"One\"\n");
     laptop.put(stacks, "a = 1\n");
     laptop.put("repository/comments/c.jsonl", "{\"eventId\":\"1\"}\n");
     assert_eq!(host.take(&laptop), []);
     let copy = || copy_of(&laptop.ground, vec!["other".to_string()]).unwrap();
     let changed = |ground: &Ground| only_here(ground, &[copy()]).unwrap();
     assert_eq!(changed(&host.ground), 0);
-    // The other copy is gone, or it lost a draft.
+    // The other copy is gone, or it lost a task.
     assert_eq!(only_here(&host.ground, &[]).unwrap(), 3);
     let mut less = copy();
-    less.records.remove(&draft);
+    less.records.remove(&task);
     assert_eq!(only_here(&host.ground, &[less]).unwrap(), 1);
     assert!(moved_with(&host.ground, "other") && !moved_with(&host.ground, "another"));
 
-    host.put(&draft, "name = \"Two\"\n");
+    host.put(&task, "name = \"Two\"\n");
     host.put("repository/comments/c.jsonl", "{\"eventId\":\"1\"}\n{\"eventId\":\"2\"}\n");
     laptop.put("repository/comments/c.jsonl", "{\"eventId\":\"1\"}\n{\"eventId\":\"3\"}\n");
     laptop.put(stacks, "a = 2\n");
     laptop.put("repository/drafts/x/publication.toml", "issue = 7\n");
-    // The draft and the discussion.
+    // The task and the discussion.
     assert_eq!(changed(&host.ground), 2);
     assert_eq!(laptop.take(&host), []);
-    assert_eq!(laptop.get(&draft).as_deref(), Some("name = \"Two\"\n"));
+    assert_eq!(laptop.get(&task).as_deref(), Some("name = \"Two\"\n"));
     assert_eq!(laptop.get(stacks).as_deref(), Some("a = 2\n"), "it changed here alone");
     assert!(laptop.get("repository/drafts/x/publication.toml").is_some(), "it is only here");
     assert_eq!(laptop.get("repository/comments/c.jsonl").unwrap().lines().count(), 3);
@@ -176,21 +176,21 @@ fn a_second_move_knows_which_side_changed() {
     assert_eq!(host.take(&laptop), [], "the change of the laptop goes on");
     assert_eq!(host.get(stacks).as_deref(), Some("a = 2\n"));
 
-    host.put(&draft, "name = \"Three\"\n");
-    laptop.put(&draft, "name = \"Four\"\n");
+    host.put(&task, "name = \"Three\"\n");
+    laptop.put(&task, "name = \"Four\"\n");
     host.put(stacks, "a = 3\n");
     laptop.put(stacks, "a = 4\n");
     let diverged = laptop.take(&host);
     let names: Vec<_> = diverged.iter().map(|one| (one.kind.as_str(), one.name.as_str())).collect();
-    assert_eq!(names, [("draft", "Three"), ("record", "record of the project")]);
-    assert_eq!(laptop.get(&draft).as_deref(), Some("name = \"Four\"\n"));
+    assert_eq!(names, [("task", "Three"), ("record", "record of the project")]);
+    assert_eq!(laptop.get(&task).as_deref(), Some("name = \"Four\"\n"));
 
-    // A draft that went away on the source, and that nobody changed here.
-    host.remove(&draft);
-    laptop.put(&draft, "name = \"Two\"\n");
+    // A task that went away on the source, and that nobody changed here.
+    host.remove(&task);
+    laptop.put(&task, "name = \"Two\"\n");
     host.put(stacks, "a = 2\n");
     assert_eq!(laptop.take(&host), []);
-    assert_eq!(laptop.get(&draft), None);
+    assert_eq!(laptop.get(&task), None);
 }
 
 // PMV-FR-CWJQ: the other side is another computer, so a name that leaves its folder
@@ -232,7 +232,7 @@ fn the_memory_goes_to_the_default_agent_of_the_destination() {
         let store = crate::fs::RootFs::for_root(Shelves::new(&of.ground).repository());
         crate::agent_conversations::OwnedRoots::new(store.clone(), store)
     };
-    let draft = memory::Draft {
+    let task = memory::Draft {
         kind: memory::Kind::Fact,
         title: "Provider".into(),
         body: "Adyen.".into(),
@@ -242,7 +242,7 @@ fn the_memory_goes_to_the_default_agent_of_the_destination() {
     std::fs::create_dir_all(Shelves::new(&laptop.ground).repository()).unwrap();
     let own = default_identity(on_laptop.handle()).unwrap();
     memory_of(on_laptop.handle(), &own, Some(&roots(&laptop)))
-        .remember(memory::Scope::Project, draft, &[], &[], &Writer::author())
+        .remember(memory::Scope::Project, task, &[], &[], &Writer::author())
         .unwrap();
 
     let owners = |app: &tauri::App<tauri::test::MockRuntime>, of: &Computer| {

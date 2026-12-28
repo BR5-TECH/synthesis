@@ -1,4 +1,4 @@
-//! The project-scoped application data: drafts and conversations.
+//! The project-scoped application data: tasks and conversations.
 //!
 //! Specification: `specifications/server/SAS-server-application-service.md`.
 //! Requirements: SAS-FR-WBDI, SAS-FR-SVMH, SAS-FR-NUZG, SAS-FR-JZAC,
@@ -8,12 +8,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::clock::Timestamp;
 use crate::domain::error::DomainError;
-use crate::domain::ids::{ConversationId, DraftId, MessageId, ProjectId, UserId};
+use crate::domain::ids::{ConversationId, MessageId, ProjectId, TaskId, UserId};
 
-/// The state of a draft (SAS-FR-WBDI).
+/// The state of a task (SAS-FR-WBDI).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum DraftState {
+pub enum TaskState {
     Active,
     Archived,
     Graduated,
@@ -21,14 +21,14 @@ pub enum DraftState {
 
 /// Project-scoped application data the service stores (SAS-FR-WBDI).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Draft {
-    pub id: DraftId,
+pub struct Task {
+    pub id: TaskId,
     /// Set when the record is created and never changed (SAS-FR-KRMF).
     pub project_id: ProjectId,
     pub owner_id: UserId,
     pub title: String,
     pub content: String,
-    pub state: DraftState,
+    pub state: TaskState,
     /// Raised by 1 on each accepted update (SAS-FR-JZAC).
     pub revision: u64,
     pub created_at: Timestamp,
@@ -55,13 +55,13 @@ pub struct ConversationMessage {
     pub created_at: Timestamp,
 }
 
-/// A conversation on a project, and optionally on a draft (SAS-FR-SVMH).
+/// A conversation on a project, and optionally on a task (SAS-FR-SVMH).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Conversation {
     pub id: ConversationId,
     /// Set when the record is created and never changed (SAS-FR-KRMF).
     pub project_id: ProjectId,
-    pub draft_id: Option<DraftId>,
+    pub task_id: Option<TaskId>,
     pub owner_id: UserId,
     pub title: String,
     pub state: ConversationState,
@@ -131,7 +131,7 @@ mod tests {
         Conversation {
             id: ConversationId(Uuid::nil()),
             project_id: ProjectId(Uuid::nil()),
-            draft_id: None,
+            task_id: None,
             owner_id: UserId(Uuid::nil()),
             title: "A conversation".to_string(),
             state,

@@ -1,4 +1,4 @@
-//! What a tab shows of the proof of a draft or of an OpenSpec change
+//! What a tab shows of the proof of a task or of an OpenSpec change
 //! (`POD-proof-of-delivery.md` POD-FR-COMT, POD-FR-JGGH, POD-FR-REEG).
 
 use std::path::{Path, PathBuf};
@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::*;
-use crate::drafts::proof::{StoredProofRecord, PROOF_PAGE_FILE, PROOF_RECORD_FILE};
+use crate::tasks::proof::{StoredProofRecord, PROOF_PAGE_FILE, PROOF_RECORD_FILE};
 
 /// The state of the proof that a tab shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,8 +27,8 @@ pub enum ProofStatusState {
 pub struct ProofStatus {
     pub state: ProofStatusState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub draft_id: Option<String>,
-    /// The run of the stored proof, where the draft holds one.
+    pub task_id: Option<String>,
+    /// The run of the stored proof, where the task holds one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
     /// Missing alone.
@@ -36,21 +36,21 @@ pub struct ProofStatus {
     pub error: Option<String>,
 }
 
-/// POD-FR-COMT: the state of the proof of the draft `draft_id`.
-pub fn draft_status<R: tauri::Runtime>(
+/// POD-FR-COMT: the state of the proof of the task `task_id`.
+pub fn task_status<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: &str,
+    task_id: &str,
 ) -> Result<ProofStatus, String> {
     let root = root_of(app)?;
     let queue = crate::graduation::queue::project_queue(app);
     let runs: Vec<&GraduationRun> = queue
         .iter()
         .flat_map(|queue| queue.runs.iter())
-        .filter(|run| run.proof.draft_id.as_deref() == Some(draft_id))
+        .filter(|run| run.proof.task_id.as_deref() == Some(task_id))
         .collect();
-    let stored = crate::drafts::proof::read_stored_proof_record(&root, draft_id);
-    let status = settle(app, &runs, stored.as_ref(), || remote_holds(&root, draft_id));
-    Ok(with_draft(status, draft_id))
+    let stored = crate::tasks::proof::read_stored_proof_record(&root, task_id);
+    let status = settle(app, &runs, stored.as_ref(), || remote_holds(&root, task_id));
+    Ok(with_draft(status, task_id))
 }
 
 /// POD-FR-JGGH: the state of the proof of the OpenSpec change `change`, as the
@@ -65,7 +65,7 @@ pub fn change_status<R: tauri::Runtime>(
     let mut runs: Vec<&GraduationRun> = queue
         .iter()
         .flat_map(|queue| queue.runs.iter())
-        .filter(|run| run.proof.draft_id.is_some())
+        .filter(|run| run.proof.task_id.is_some())
         .filter(|run| {
             let runs = queue.as_ref().map_or(&[][..], |queue| &queue.runs);
             change_among(runs, run).as_deref() == Some(change)
@@ -79,21 +79,21 @@ pub fn change_status<R: tauri::Runtime>(
     // The fetched branches are walked one time at most for each read.
     let fetched = std::cell::OnceCell::new();
     let fetched = || fetched.get_or_init(|| remote_proofs(&root));
-    let draft_id = runs
+    let task_id = runs
         .iter()
         .max_by(|a, b| a.created_at.cmp(&b.created_at))
-        .and_then(|run| run.proof.draft_id.clone())
-        .or_else(|| newest(crate::drafts::proof::find_stored_proofs(&root), &names))
+        .and_then(|run| run.proof.task_id.clone())
+        .or_else(|| newest(crate::tasks::proof::find_stored_proofs(&root), &names))
         .or_else(|| newest(fetched().clone(), &names));
-    let Some(draft_id) = draft_id else {
+    let Some(task_id) = task_id else {
         return Ok(ProofStatus::default());
     };
-    runs.retain(|run| run.proof.draft_id.as_deref() == Some(draft_id.as_str()));
-    let stored = crate::drafts::proof::read_stored_proof_record(&root, &draft_id).filter(&names);
+    runs.retain(|run| run.proof.task_id.as_deref() == Some(task_id.as_str()));
+    let stored = crate::tasks::proof::read_stored_proof_record(&root, &task_id).filter(&names);
     let status = settle(app, &runs, stored.as_ref(), || {
-        fetched().iter().any(|(id, record)| *id == draft_id && names(record))
+        fetched().iter().any(|(id, record)| *id == task_id && names(record))
     });
-    Ok(with_draft(status, &draft_id))
+    Ok(with_draft(status, &task_id))
 }
 
 fn root_of<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<crate::fs::RootFs, String> {
@@ -101,12 +101,12 @@ fn root_of<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<crate::fs::Ro
 }
 
 /// POD-FR-REEG: whether the fetched branch of a remote holds the proof of
-/// `draft_id`.
-pub(crate) fn remote_holds(root: &crate::fs::RootFs, draft_id: &str) -> bool {
-    remote_proofs(root).iter().any(|(id, _)| id == draft_id)
+/// `task_id`.
+pub(crate) fn remote_holds(root: &crate::fs::RootFs, task_id: &str) -> bool {
+    remote_proofs(root).iter().any(|(id, _)| id == task_id)
 }
 
-/// The draft of the newest proof that `keep` takes.
+/// The task of the newest proof that `keep` takes.
 fn newest(
     proofs: Vec<(String, StoredProofRecord)>,
     keep: &impl Fn(&StoredProofRecord) -> bool,
@@ -118,10 +118,10 @@ fn newest(
         .map(|(id, _)| id)
 }
 
-/// Every state but `none` names its draft.
-fn with_draft(mut status: ProofStatus, draft_id: &str) -> ProofStatus {
+/// Every state but `none` names its task.
+fn with_draft(mut status: ProofStatus, task_id: &str) -> ProofStatus {
     if status.state != ProofStatusState::None {
-        status.draft_id = Some(draft_id.to_string());
+        status.task_id = Some(task_id.to_string());
     }
     status
 }
@@ -187,8 +187,8 @@ fn remote_proofs(root: &crate::fs::RootFs) -> Vec<(String, StoredProofRecord)> {
     let Ok(references) = repo.references_glob(&pattern) else { return found };
     for reference in references.flatten() {
         let Ok(tree) = reference.peel_to_tree() else { continue };
-        let drafts = offset.join(crate::storage_floor::DRAFTS_REL);
-        let Ok(entry) = tree.get_path(&drafts) else { continue };
+        let tasks = offset.join(crate::storage_floor::TASKS_REL);
+        let Ok(entry) = tree.get_path(&tasks) else { continue };
         let Ok(folder) = repo.find_tree(entry.id()) else { continue };
         walk(&repo, &folder, 0, &mut found);
     }
@@ -230,11 +230,11 @@ fn walk(
                     &BUFFER,
                     &[Domain::Backend],
                     "fetched proof record could not be read",
-                    log_fields! { "draft_id" => name.to_string() },
+                    log_fields! { "task_id" => name.to_string() },
                 ),
             }
-        } else if tree.get_name(crate::drafts::RECORD_FILE).is_none() {
-            // A folder of drafts. The folders of one draft hold no proof.
+        } else if tree.get_name(crate::tasks::RECORD_FILE).is_none() {
+            // A folder of tasks. The folders of one task hold no proof.
             walk(repo, &tree, depth + 1, found);
         }
     }

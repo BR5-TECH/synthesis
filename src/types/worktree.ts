@@ -265,22 +265,22 @@ export interface LayoutPreferences {
   mainWindowMaximized?: boolean;
 
   /**
-   * SNV-FR-08 / DDS-FR-PNXR: how each draft's New Artifact tab is split between
-   * its document column and its discussion column, keyed by draft id.
+   * SNV-FR-08 / DDS-FR-PNXR: how each task's New Artifact tab is split between
+   * its document column and its discussion column, keyed by task id.
    *
-   * Here rather than on the draft's own record because `draft.toml` is
-   * committed content that travels with the draft, and how one author has
+   * Here rather than on the task's own record because `draft.toml` is
+   * committed content that travels with the task, and how one author has
    * arranged their columns is a view preference rather than part of what the
-   * draft says.
+   * task says.
    */
   draftDiscussionRatios?: Record<string, string>;
 
   /**
-   * SNV-FR-08 / DDS-FR-XQMF: whether each draft's discussion column is hidden,
-   * keyed by draft id.
+   * SNV-FR-08 / DDS-FR-XQMF: whether each task's discussion column is hidden,
+   * keyed by task id.
    *
    * Beside the ratio rather than inside it: hiding a column is not narrowing
-   * it, and a draft returned to must open on the arrangement it was left in.
+   * it, and a task returned to must open on the arrangement it was left in.
    */
   draftDiscussionHidden?: Record<string, boolean>;
 

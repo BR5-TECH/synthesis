@@ -17,7 +17,7 @@ import * as api from "../api";
 import { logInfo, logWarn } from "../logging";
 import { AUTH_LABEL, errorCode, logCode, refusalText } from "../state/mcpServerText";
 import type { McpHttpTransport, McpServer, McpServerEntry, McpStdioTransport } from "../types";
-import { Modal } from "./DraftsPanelParts";
+import { Modal } from "./TasksPanelParts";
 
 export interface McpTrustDialogProps {
   /** The record of the row, as the section holds it. */

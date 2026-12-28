@@ -45,7 +45,7 @@ pub(super) fn remove_runs<R: tauri::Runtime>(
     }
     let fs = store::store_fs(app)?;
     let base = store::store_base(app)?;
-    // The records are read before anything is deleted, because the draft of each
+    // The records are read before anything is deleted, because the task of each
     // run and the merge data it owns are named there.
     let records: Vec<GraduationRun> = removed
         .iter()
@@ -99,8 +99,8 @@ pub(super) fn remove_runs<R: tauri::Runtime>(
 
 /// GRD-FR-EPWW: tell every reader of a removal, after it is durable.
 ///
-/// The queue of the discarded run changed. Each removed run's draft is an active
-/// draft again, so the Drafts panel and every open tab re-read it
+/// The queue of the discarded run changed. Each removed run's task is an active
+/// task again, so the Tasks panel and every open tab re-read it
 /// (DRS-FR-CFJJ). A removed merge run leaves its stream's row. No
 /// notification is raised: a removed run enters no state.
 pub(super) fn announce_removed<R: tauri::Runtime>(
@@ -110,8 +110,8 @@ pub(super) fn announce_removed<R: tauri::Runtime>(
 ) {
     events::announce_queue(app, holder);
     for run in removed {
-        if !run.input.draft_id.is_empty() {
-            crate::drafts::announce_drafts_changed(app, &run.input.draft_id);
+        if !run.input.task_id.is_empty() {
+            crate::tasks::announce_tasks_changed(app, &run.input.task_id);
         }
     }
     if removed.iter().any(|run| run.is_merge()) {

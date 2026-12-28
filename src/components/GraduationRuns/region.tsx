@@ -2,7 +2,7 @@
  * The body of the selected run's region
  * (`../../../specifications/ui/GRU-graduation-runs.md`).
  *
- * Everything the region says about one run, draft run or pull run: its title
+ * Everything the region says about one run, task run or pull run: its title
  * and state, where it runs, its condition in one line, what blocks or stopped
  * it, its run timeline (`../../../specifications/ui/RTL-run-timeline.md`) with
  * the escalation it waits on, how it ended, and the foot bar of actions.
@@ -127,7 +127,7 @@ export interface RunRegionProps {
   capacity: GraduationCapacity | null;
   busy: boolean;
   act: RunAct;
-  onOpenDraft?: (draftId: string) => void;
+  onOpenTask?: (taskId: string) => void;
   /** GRU-FR-FITU: absent where the surface offers no follow-up and no terminal. */
   places?: RunPlaceHandlers;
   /** GRU-FR-QLRQ: opens a project settings section. */
@@ -195,7 +195,7 @@ export function RunRegion({
   capacity,
   busy,
   act,
-  onOpenDraft,
+  onOpenTask,
   places,
   onOpenSettings,
   onActivateStage,
@@ -271,7 +271,7 @@ export function RunRegion({
       key={`notes:${run.id}`}
       run={run}
       onChanged={onAnswered}
-      onOpenDraft={onOpenDraft}
+      onOpenTask={onOpenTask}
     />
   );
   // GRU-FR-NQLG: keyed by run, so another run starts collapsed.
@@ -290,12 +290,12 @@ export function RunRegion({
   return (
     <>
       <div className="graduation__head">
-        {/* GRU-FR-HDPQ: a pull run's title stands where a draft run's draft
+        {/* GRU-FR-HDPQ: a pull run's title stands where a task run's task
             name does. */}
         <span className="graduation__name">{title}</span>
         {/* GRU-FR-YHFQ: a propose run names the change it writes, beside its
-            source draft, in every state. An apply run and a rework run name
-            their change in the place of a source draft (GRU-FR-HABG). */}
+            source task, in every state. An apply run and a rework run name
+            their change in the place of a source task (GRU-FR-HABG). */}
         {run.openspec && (
           <span className="graduation__change t-meta" data-testid="graduation-openspec-change">
             Change {run.openspec.change}
@@ -430,7 +430,7 @@ export function RunRegion({
 
       {/* GRU-FR-LBPR / OFN-FR-DPIJ: an OpenSpec blocker in its notice. The
           Continue of the action row is its retry, so the notice offers none.
-          Open change opens the change of the run on its stream. */}
+          Open OpenSpec change opens the change of the run on its stream. */}
       {openspecBlocker && (
         <div
           className="graduation__blocker graduation__warning"
@@ -593,7 +593,7 @@ export function RunRegion({
           queue={queue}
           busy={busy}
           act={act}
-          onOpenDraft={onOpenDraft}
+          onOpenTask={onOpenTask}
           places={places}
           onRestarted={onRestarted}
           refusal={refusal}

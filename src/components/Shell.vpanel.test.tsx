@@ -34,12 +34,12 @@ function renderPanel(surface: PanelSurface) {
       onNewFile={vi.fn()}
       onNewArtifact={vi.fn()}
       onNewFolder={vi.fn()}
-      onOpenDraft={vi.fn()}
-      onCreateDraft={vi.fn()}
-      onDraftDeleted={vi.fn()}
-      onDraftRenamed={vi.fn()}
-      onDraftChanged={vi.fn()}
-      draftsRevision={0}
+      onOpenTask={vi.fn()}
+      onCreateTask={vi.fn()}
+      onTaskDeleted={vi.fn()}
+      onTaskRenamed={vi.fn()}
+      onTaskChanged={vi.fn()}
+      tasksRevision={0}
       panelReveal={null}
       activeEntity={null}
       onRevealDiscussion={vi.fn()}
@@ -80,17 +80,17 @@ describe("CMP-FR-01 / CMP-FR-02: the Comments surface", () => {
   });
 });
 
-describe("DRP-FR-07: the Drafts surface opens in the active position", () => {
-  // The default is set here rather than in `DraftsPanel`, whose own tests pass
+describe("DRP-FR-07: the Tasks surface opens in the active position", () => {
+  // The default is set here rather than in `TasksPanel`, whose own tests pass
   // a position explicitly and so can never see it. Active is the default
-  // because a retired draft is not what the author came to the panel for — and
+  // because a retired task is not what the author came to the panel for — and
   // it is the Given every archive scenario in DRP is written against.
   it("mounts with the status filter on Active, offering the five positions", async () => {
     invokeMock.mockImplementation(async (cmd: string) => {
-      if (cmd === "list_drafts")
+      if (cmd === "list_tasks")
         return {
           folders: [],
-          drafts: [
+          tasks: [
             {
               id: "d1",
               name: "artifact-window",
@@ -103,7 +103,7 @@ describe("DRP-FR-07: the Drafts surface opens in the active position", () => {
         };
       // PSS-FR-20: nothing persisted for this worktree, so the panel mounts on
       // its defaults — which is what makes `active` observable here.
-      if (cmd === "load_drafts_panel_state")
+      if (cmd === "load_tasks_panel_state")
         return { statusFilter: "active", textFilter: "", expandedFolders: [] };
       return [];
     });
@@ -112,26 +112,26 @@ describe("DRP-FR-07: the Drafts surface opens in the active position", () => {
 
     // DRP-FR-07 / SNV-FR-62: five toggle buttons acting as one radio group,
     // active leading and marked, with no dropdown to open.
-    expect(selectorValue("Change status")).toBe("active");
-    expect(selectorValues("Change status")).toEqual([
+    expect(selectorValue("Task status")).toBe("active");
+    expect(selectorValues("Task status")).toEqual([
       "active",
       "archived",
       // DRP-FR-07: `graduated` is a position of its own, not a kind of archive.
       "graduated",
       "all",
-      // DRP-FR-GBVS: the drafts published to GitHub, on any status.
+      // DRP-FR-GBVS: the tasks published to GitHub, on any status.
       "published",
     ]);
-    expect(selectorNames("Change status")).toEqual([
+    expect(selectorNames("Task status")).toEqual([
       "Active",
       "Archived",
       // DRP-FR-07: the position admits `graduated` alone, and its title says so.
       "Implemented",
-      "All changes",
+      "All tasks",
       "Published to GitHub",
     ]);
     expect(
-      screen.queryByRole("combobox", { name: "Change status" }),
+      screen.queryByRole("combobox", { name: "Task status" }),
     ).not.toBeInTheDocument();
   });
 });

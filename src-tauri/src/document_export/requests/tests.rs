@@ -27,7 +27,7 @@ fn agent() -> Participant {
 struct Fixture {
     open: crate::tools::tests::Fixture,
     path: std::path::PathBuf,
-    draft_id: String,
+    task_id: String,
     thread_id: String,
 }
 
@@ -36,18 +36,18 @@ impl Fixture {
         let dir = TempDir::new().expect("tempdir");
         let path = crate::changes::canonicalize_lenient(dir.path());
         let root = fs::RootFs::for_root(&path);
-        let created = crate::drafts::create_draft_at_root(&root, Some("relay")).expect("draft");
+        let created = crate::tasks::create_task_at_root(&root, Some("relay")).expect("draft");
         let thread = comments::open_discussion_in(
             &root,
             &root,
-            &DiscussionTarget::Draft { draft_id: created.draft.id.clone() },
+            &DiscussionTarget::Task { task_id: created.task.id.clone() },
             None,
             "@arch export the guide".into(),
             Vec::new(),
             comments::Stamp { by: &human(), at: "2026-01-01T00:00:00Z" },
         )
         .expect("discussion");
-        Fixture { open: mounted(dir), path, draft_id: created.draft.id, thread_id: thread.id }
+        Fixture { open: mounted(dir), path, task_id: created.task.id, thread_id: thread.id }
     }
 
     fn root(&self) -> fs::RootFs {
@@ -55,7 +55,7 @@ impl Fixture {
     }
 
     fn origin(&self) -> ConversationOrigin {
-        ConversationOrigin::stub_draft(self.thread_id.clone(), self.draft_id.clone(), false)
+        ConversationOrigin::stub_task(self.thread_id.clone(), self.task_id.clone(), false)
     }
 
     fn record(&self, buffer: &'static LogBuffer) -> ExportRequest {
@@ -92,7 +92,7 @@ impl Fixture {
     }
 
     fn thread(&self) -> comments::Discussion {
-        comments::fold_discussion(&self.root(), &self.draft_id)
+        comments::fold_discussion(&self.root(), &self.task_id)
             .into_iter()
             .find(|t| t.id == self.thread_id)
             .expect("the thread")
@@ -217,7 +217,7 @@ fn a_resolved_discussion_takes_no_comment_and_the_state_lands() {
     let request = f.record(&BUFFER);
     comments::set_resolution_to(
         &f.root(),
-        comments::ThreadRef::discussion(&f.draft_id),
+        comments::ThreadRef::discussion(&f.task_id),
         &f.thread_id,
         true,
         &human(),

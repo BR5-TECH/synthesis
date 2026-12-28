@@ -81,7 +81,7 @@ fn proposal_fact(
 ) -> PlanProposalFact {
     let waits = |r: &MapPlanRow| r.state == RowState::Waiting;
     let of = |r: &MapPlanRow| match &r.fields {
-        RowFields::NewDraft(f) => f.parent_row.clone(),
+        RowFields::NewTask(f) => f.parent_row.clone(),
         _ => None,
     };
     let mut packages = Vec::new();
@@ -120,9 +120,9 @@ fn proposal_fact(
     }
 }
 
-/// DIB-FR-FSBB, DIB-FR-ZAAZ: the instant of each active draft, by its id, and
-/// the titles of the open plan items and of the active drafts.
-pub fn drafts_and_titles(snapshot: &Snapshot) -> (HashMap<String, String>, Vec<String>) {
+/// DIB-FR-FSBB, DIB-FR-ZAAZ: the instant of each active task, by its id, and
+/// the titles of the open plan items and of the active tasks.
+pub fn tasks_and_titles(snapshot: &Snapshot) -> (HashMap<String, String>, Vec<String>) {
     let done = |id: &str| {
         snapshot
             .view
@@ -141,10 +141,10 @@ pub fn drafts_and_titles(snapshot: &Snapshot) -> (HashMap<String, String>, Vec<S
         .map(|i| i.name.clone())
         .collect();
     let mut instants = HashMap::new();
-    let drafts = crate::drafts::list_drafts_impl(&snapshot.root).drafts;
-    for draft in drafts.into_iter().filter(|d| d.status == crate::drafts::DraftStatus::Active) {
-        titles.push(draft.name.clone());
-        instants.insert(draft.id, draft.updated_at);
+    let tasks = crate::tasks::list_tasks_impl(&snapshot.root).tasks;
+    for task in tasks.into_iter().filter(|d| d.status == crate::tasks::TaskStatus::Active) {
+        titles.push(task.name.clone());
+        instants.insert(task.id, task.updated_at);
     }
     (instants, titles)
 }

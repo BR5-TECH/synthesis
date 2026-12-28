@@ -14,11 +14,11 @@ use crate::tools::tests::plan_fixture::{agent, human, PlanFixture};
 mod batch;
 mod cache_reads;
 mod chaining;
-mod change_items;
 mod flow;
 mod milestones;
 mod other_discussions;
 mod plan_fields;
+mod task_items;
 mod updates;
 
 type Tool = ProposePlanChangesTool<Mock>;
@@ -125,8 +125,8 @@ fn modify(key: &str, number: i64, fields: Value) -> Value {
     row
 }
 
-fn draft(key: &str) -> Value {
-    json!({ "key": key, "op": "new_change", "name": "Finish relay", "body": "Finish the relay." })
+fn task(key: &str) -> Value {
+    json!({ "key": key, "op": "new_task", "name": "Finish relay", "body": "Finish the relay." })
 }
 
 /// The refusal of a call, or a failure of the test.
@@ -150,7 +150,7 @@ fn create_fields(row: &crate::map_plan::MapPlanRow) -> &crate::map_plan::CreateI
 
 // PPT-FR-STDD, TLC-FR-17, TLC-FR-MOWF: the tool is named as the spec says, and
 // one successful call produces exactly one plan proposal and one comment. It
-// writes nothing to GitHub, creates no draft and no label, and changes no cache.
+// writes nothing to GitHub, creates no task and no label, and changes no cache.
 #[test]
 fn a_call_makes_one_proposal_and_one_comment_and_nothing_else() {
     let f = Fixture::new();
@@ -159,15 +159,15 @@ fn a_call_makes_one_proposal_and_one_comment_and_nothing_else() {
     let labels = f.plan.h.fake.lock().labels.clone();
     let comments = f.plan.comments();
     f.plan.h.fake.lock().calls.clear();
-    f.rows(json!([create("a", "New"), draft("b"), modify("c", 2, json!({ "title": "Renamed" }))]))
+    f.rows(json!([create("a", "New"), task("b"), modify("c", 2, json!({ "title": "Renamed" }))]))
         .unwrap();
     assert_eq!(f.proposals().len(), 1);
     assert_eq!(f.plan.comments(), comments + 1);
     assert!(f.plan.h.fake.writes().is_empty(), "{:?}", f.plan.h.fake.writes());
     assert_eq!(f.plan.h.cache(), cache, "the read cache is unchanged");
     assert_eq!(f.plan.h.fake.lock().labels, labels, "no label is created");
-    let drafts = f.plan.h.root().list_dir(f.plan.h.root().path().join(".synthesis/drafts"));
-    assert!(drafts.map(|d| d.is_empty()).unwrap_or(true), "no draft is created");
+    let tasks = f.plan.h.root().list_dir(f.plan.h.root().path().join(".synthesis/drafts"));
+    assert!(tasks.map(|d| d.is_empty()).unwrap_or(true), "no task is created");
 }
 
 // PPT-FR-FFML, TLC-FR-05, TLC-FR-06: the description is the fixed text and the
@@ -220,9 +220,9 @@ fn the_description_and_the_schema_are_fixed() {
             "modify_issue",
             "create_milestone",
             "modify_milestone",
-            "new_change",
-            "modify_change",
-            "drop_change"
+            "new_task",
+            "modify_task",
+            "drop_task"
         ])
     );
     assert_eq!(row["properties"]["close_reason"]["enum"], json!(["completed", "not_planned"]));
@@ -257,7 +257,7 @@ fn the_tool_is_bound_to_its_turn() {
     {
         assert!(!names.iter().any(|n| n.as_str() == banned), "{banned}");
     }
-    f.rows(json!([draft("a")])).unwrap();
+    f.rows(json!([task("a")])).unwrap();
     let proposals = f.proposals();
     assert_eq!(proposals[0].discussion_id, f.plan.discussion_id);
     let thread = crate::comments::fold_map_discussions(&f.plan.store())
@@ -273,13 +273,13 @@ fn the_tool_is_bound_to_its_turn() {
 fn only_a_turn_with_a_plan_can_call_the_tool() {
     let f = Fixture::new();
     f.plan.h.select_project(None);
-    let refusal = refused(f.rows(json!([draft("a")])));
+    let refusal = refused(f.rows(json!([task("a")])));
     assert_eq!((refusal.kind, refusal.retryable), (ToolErrorKind::NotFound, false));
     assert_eq!(refusal.message, PLAN_UNAVAILABLE);
 
     let tool = f.tool();
     f.plan.close();
-    let refusal = refused(run(&tool, json!({ "rationale": RATIONALE, "rows": [draft("a")] })));
+    let refusal = refused(run(&tool, json!({ "rationale": RATIONALE, "rows": [task("a")] })));
     assert_eq!(refusal, PlanRefusal::from(ToolRefusal::NoProjectOpen));
     assert!(!f.carded());
 }
@@ -289,8 +289,8 @@ fn only_a_turn_with_a_plan_can_call_the_tool() {
 #[test]
 fn a_call_carries_one_to_twenty_rows_with_their_own_keys() {
     let f = Fixture::new();
-    let twenty: Vec<Value> = (0..20).map(|n| draft(&format!("k{n}"))).collect();
-    let twenty_one: Vec<Value> = (0..21).map(|n| draft(&format!("k{n}"))).collect();
+    let twenty: Vec<Value> = (0..20).map(|n| task(&format!("k{n}"))).collect();
+    let twenty_one: Vec<Value> = (0..21).map(|n| task(&format!("k{n}"))).collect();
     let milestones: Vec<Value> = (0..21)
         .map(|n| json!({ "key": format!("m{n}"), "op": "create_milestone", "title": format!("M{n}") }))
         .collect();
@@ -298,12 +298,12 @@ fn a_call_carries_one_to_twenty_rows_with_their_own_keys() {
         json!([]),
         json!(twenty_one),
         json!(milestones),
-        json!([draft("a"), draft("a")]),
-        json!([draft(" "), draft("b")]),
+        json!([task("a"), task("a")]),
+        json!([task(" "), task("b")]),
         json!([{ "key": "a", "op": "rename_issue" }]),
         json!([{ "key": "a" }]),
-        json!([{ "key": "a", "op": "new_change", "name": "n", "body": "b", "number": 2 }]),
-        json!([{ "op": "new_change", "name": "n", "body": "b" }]),
+        json!([{ "key": "a", "op": "new_task", "name": "n", "body": "b", "number": 2 }]),
+        json!([{ "op": "new_task", "name": "n", "body": "b" }]),
     ];
     for rows in cases {
         let refusal = refused(f.rows(rows.clone()));
@@ -433,7 +433,7 @@ fn a_change_needs_a_plan_issue_and_a_real_change() {
         json!({ "status": "todo" }),
         json!({ "type": "Feature", "body": "Body 2" }),
     ] {
-        let refusal = refused(f.rows(json!([draft("x"), modify("a", 2, fields.clone())])));
+        let refusal = refused(f.rows(json!([task("x"), modify("a", 2, fields.clone())])));
         assert_eq!(refusal.kind, ToolErrorKind::InvalidArgs, "{fields}");
         assert!(refusal.retryable);
         assert_eq!(refusal.message, "Row 2 changes nothing in issue 2 as it stands.", "{fields}");
@@ -458,7 +458,7 @@ fn a_parent_is_a_plan_issue_or_an_earlier_new_issue() {
         json!([child(json!({ "parent_row": "missing" }))]),
         json!([child(json!({ "parent_row": "b" }))]),
         json!([child(json!({ "parent_row": "a" })), create("a", "Parent")]),
-        json!([draft("a"), child(json!({ "parent_row": "a" }))]),
+        json!([task("a"), child(json!({ "parent_row": "a" }))]),
     ] {
         let refusal = refused(f.rows(rows.clone()));
         assert_eq!(refusal.kind, ToolErrorKind::InvalidArgs, "{rows}");
@@ -571,16 +571,16 @@ fn a_status_must_be_an_option_of_the_project() {
     assert_eq!((change.field.as_str(), change.after), ("status", json!("In Progress")));
 }
 
-// PPT-FR-QCTM: a draft row carries a name and a full prompt. It creates no
+// PPT-FR-QCTM: a task row carries a name and a full prompt. It creates no
 // issue, and it needs no GitHub access.
 #[test]
-fn a_new_draft_needs_a_name_and_a_prompt_and_no_github() {
+fn a_new_task_needs_a_name_and_a_prompt_and_no_github() {
     let f = Fixture::new();
     for (row, message) in [
-        (json!({ "key": "a", "op": "new_change", "body": "b" }), rows::BLANK_NAME),
-        (json!({ "key": "a", "op": "new_change", "name": "  ", "body": "b" }), rows::BLANK_NAME),
-        (json!({ "key": "a", "op": "new_change", "name": "n" }), rows::BLANK_BODY),
-        (json!({ "key": "a", "op": "new_change", "name": "n", "body": " \n" }), rows::BLANK_BODY),
+        (json!({ "key": "a", "op": "new_task", "body": "b" }), rows::BLANK_NAME),
+        (json!({ "key": "a", "op": "new_task", "name": "  ", "body": "b" }), rows::BLANK_NAME),
+        (json!({ "key": "a", "op": "new_task", "name": "n" }), rows::BLANK_BODY),
+        (json!({ "key": "a", "op": "new_task", "name": "n", "body": " \n" }), rows::BLANK_BODY),
     ] {
         let refusal = refused(f.rows(json!([row])));
         assert_eq!(refusal.kind, ToolErrorKind::InvalidArgs);
@@ -588,34 +588,39 @@ fn a_new_draft_needs_a_name_and_a_prompt_and_no_github() {
         assert_eq!(refusal.message, message);
     }
     f.plan.h.fake.lock().calls.clear();
-    f.rows(json!([draft("a")])).unwrap();
+    f.rows(json!([task("a")])).unwrap();
     assert!(f.plan.h.fake.calls().is_empty(), "{:?}", f.plan.h.fake.calls());
     match f.only_row().fields {
-        RowFields::NewDraft(fields) => {
+        RowFields::NewTask(fields) => {
             assert_eq!(
                 (fields.name.as_str(), fields.body.as_str()),
                 ("Finish relay", "Finish the relay.")
             )
         }
-        other => panic!("a draft row, found {other:?}"),
+        other => panic!("a task row, found {other:?}"),
     }
 }
 
-// PVC-FR-SQAF, PVC-FR-ODXM: the earlier `op` value `new_draft` is read as
-// `new_change`. The schema names `new_change` alone, and the stored row kind
-// is still `NewDraft`.
+// PVC-FR-SQAF, PVC-FR-ODXM: an earlier `op` value is read as the current one, and
+// the earlier field `change` as `task`. The schema names the current names
+// alone, and the stored row kind stays.
 #[test]
-fn the_op_new_draft_is_an_alias_of_new_change() {
+fn an_earlier_op_and_field_are_read_as_the_current_ones() {
     let f = Fixture::new();
     let row = json!({ "key": "a", "op": "new_draft", "name": "Finish relay", "body": "Finish the relay." });
     f.rows(json!([row])).unwrap();
-    assert!(matches!(f.only_row().fields, RowFields::NewDraft(_)));
+    assert!(matches!(f.only_row().fields, RowFields::NewTask(_)));
     let schema = super::parameters();
-    let ops = &schema["properties"]["rows"]["items"]["properties"]["op"]["enum"];
-    assert!(!ops.as_array().expect("an enum").iter().any(|op| op == "new_draft"), "{ops}");
-    let decoded: super::PlanRowArg =
-        serde_json::from_value(json!({ "key": "b", "op": "new_draft" })).expect("decodes");
-    assert_eq!(decoded.op, "new_change");
+    let properties = &schema["properties"]["rows"]["items"]["properties"];
+    assert!(properties["change"].is_null(), "{properties}");
+    for (alias, current) in rows::OP_ALIASES {
+        let ops = &properties["op"]["enum"];
+        assert!(!ops.as_array().expect("an enum").iter().any(|op| op == alias), "{ops}");
+        let decoded: super::PlanRowArg =
+            serde_json::from_value(json!({ "key": "b", "op": alias, "change": "d-1" }))
+                .expect("decodes");
+        assert_eq!((decoded.op.as_str(), decoded.task.as_deref()), (current, Some("d-1")));
+    }
     let other: super::PlanRowArg =
         serde_json::from_value(json!({ "key": "b", "op": "rewrite" })).expect("decodes");
     assert_eq!(other.op, "rewrite", "another value stays as the model sent it");
@@ -626,17 +631,17 @@ fn the_op_new_draft_is_an_alias_of_new_change() {
 #[test]
 fn a_card_that_waits_refuses_a_new_call() {
     let f = Fixture::new();
-    f.rows(json!([draft("a"), draft("b")])).unwrap();
-    let refusal = refused(f.rows(json!([draft("c")])));
+    f.rows(json!([task("a"), task("b")])).unwrap();
+    let refusal = refused(f.rows(json!([task("c")])));
     assert_eq!(refusal.kind, ToolErrorKind::PermissionDenied);
     assert!(refusal.retryable);
     assert_eq!(refusal.message, CARD_OPEN);
     assert!(refusal.message.contains("send `updates` in place of `rows`"));
     let proposal = f.proposals().remove(0);
     crate::map_plan::reject_row(&f.plan.app(), &f.plan.discussion_id, &proposal.id, "a").unwrap();
-    assert_eq!(refused(f.rows(json!([draft("c")]))).message, CARD_OPEN, "one row still waits");
+    assert_eq!(refused(f.rows(json!([task("c")]))).message, CARD_OPEN, "one row still waits");
     crate::map_plan::accept_row(&f.plan.app(), &f.plan.discussion_id, &proposal.id, "b").unwrap();
-    f.rows(json!([draft("c")])).unwrap();
+    f.rows(json!([task("c")])).unwrap();
     assert_eq!(f.proposals().len(), 2);
 }
 
@@ -646,13 +651,13 @@ fn a_card_that_waits_refuses_a_new_call() {
 fn the_rationale_needs_words_and_a_spoken_part() {
     let f = Fixture::new();
     for rationale in ["", "  \n "] {
-        let refusal = refused(f.call(json!({ "rationale": rationale, "rows": [draft("a")] })));
+        let refusal = refused(f.call(json!({ "rationale": rationale, "rows": [task("a")] })));
         assert_eq!(refusal.kind, ToolErrorKind::InvalidArgs);
         assert!(refusal.retryable);
         assert_eq!(refusal.message, BLANK_RATIONALE);
     }
     for rationale in ["Only prose.", "Empty <spoken>  </spoken> tag."] {
-        let refusal = refused(f.call(json!({ "rationale": rationale, "rows": [draft("a")] })));
+        let refusal = refused(f.call(json!({ "rationale": rationale, "rows": [task("a")] })));
         assert_eq!(refusal.kind, ToolErrorKind::InvalidArgs);
         assert!(refusal.retryable);
         assert_eq!(refusal.message, RATIONALE_NO_SPOKEN_PART);
@@ -673,7 +678,7 @@ fn a_resolved_conversation_refuses_the_call() {
         "2026-03-02T10:00:00Z",
     )
     .unwrap();
-    let refusal = refused(f.rows(json!([draft("a")])));
+    let refusal = refused(f.rows(json!([task("a")])));
     assert_eq!(refusal.kind, ToolErrorKind::PermissionDenied);
     assert!(!refusal.retryable);
     assert_eq!(refusal.message, CONVERSATION_RESOLVED);
@@ -688,7 +693,7 @@ fn a_failure_to_record_leaves_neither_a_proposal_nor_a_comment() {
     let ghost = crate::agent_conversations::ConversationOrigin::stub_map("no-such-thread");
     let comments = f.plan.comments();
     let refusal =
-        refused(run(&f.tool_for(ghost), json!({ "rationale": RATIONALE, "rows": [draft("a")] })));
+        refused(run(&f.tool_for(ghost), json!({ "rationale": RATIONALE, "rows": [task("a")] })));
     assert_eq!(refusal.kind, ToolErrorKind::Other);
     assert!(refusal.retryable);
     assert_eq!(refusal.message, NOT_RECORDED);
@@ -738,13 +743,13 @@ fn a_proposal_sets_the_card_of_the_turn_and_a_refusal_does_not() {
     f.in_one_turn();
     refused(f.call(json!({ "rationale": RATIONALE, "rows": [] })));
     assert!(!f.carded(), "a refused call sets no card");
-    let out = f.rows(json!([draft("a"), create("b", "T")])).unwrap();
+    let out = f.rows(json!([task("a"), create("b", "T")])).unwrap();
     assert_eq!(out, json!({ "proposed": true, "rows": 2 }));
     assert_eq!(f.card().proposal_id, Some(f.proposals()[0].id.clone()));
     assert!(!f.card().changed_after_comment());
 }
 
-// PPT-FR-WBYJ, TLC-FR-15: the tool writes nothing to GitHub, creates no draft
+// PPT-FR-WBYJ, TLC-FR-15: the tool writes nothing to GitHub, creates no task
 // and no label, changes no cache, and holds no state between calls apart from
 // the card of its turn: a tool of a later turn serves the next call.
 #[test]
@@ -772,7 +777,7 @@ fn the_tool_changes_nothing_outside_the_proposal_and_holds_no_state() {
 // PPT-FR-DGAA, TLC-FR-14: one INFO record at a recording names the tool, the
 // discussion, and the count of rows of each kind. One WARN record at a refusal
 // names the tool and the reason. Both are under `ai` and `backend`, and none
-// carries a title, a body, a label name, a draft name, or the rationale.
+// carries a title, a body, a label name, a task name, or the rationale.
 #[test]
 fn each_call_is_logged_without_content() {
     static BUFFER: crate::logging::LogBuffer = crate::logging::LogBuffer::new();
@@ -780,8 +785,8 @@ fn each_call_is_logged_without_content() {
     let rationale = "ZEBRA-RATIONALE <spoken>x</spoken>";
     let rows = json!([
         { "key": "a", "op": "create_issue", "title": "ZEBRA-TITLE", "body": "ZEBRA-BODY", "labels": ["docs"] },
-        { "key": "b", "op": "new_change", "name": "ZEBRA-NAME", "body": "ZEBRA-PROMPT" },
-        { "key": "c", "op": "new_change", "name": "ZEBRA-NAME-2", "body": "ZEBRA-PROMPT" },
+        { "key": "b", "op": "new_task", "name": "ZEBRA-NAME", "body": "ZEBRA-PROMPT" },
+        { "key": "c", "op": "new_task", "name": "ZEBRA-NAME-2", "body": "ZEBRA-PROMPT" },
     ]);
     let args = json!({ "rationale": rationale, "rows": rows });
     run(&f.tool().with_buffer(&BUFFER), args.clone()).unwrap();
@@ -809,7 +814,7 @@ fn each_call_is_logged_without_content() {
     assert_eq!(info[0].fields["discussionId"], json!(f.plan.discussion_id));
     assert_eq!(info[0].fields["rows"], 3);
     assert_eq!(
-        (info[0].fields["createRows"].clone(), info[0].fields["draftRows"].clone()),
+        (info[0].fields["createRows"].clone(), info[0].fields["taskRows"].clone()),
         (json!(1), json!(2))
     );
     assert_eq!(warn[0].fields["tool"], "propose_plan_changes");
@@ -832,7 +837,7 @@ fn a_call_reads_only_what_it_needs_and_carries_no_credential() {
     f.rows(json!([
         { "key": "a", "op": "create_issue", "title": "T", "type": "Task", "labels": ["docs"] },
         modify("b", 2, json!({ "status": "Done", "milestone": "Milestone 1" })),
-        { "key": "c", "op": "new_change", "name": "n", "body": "b" },
+        { "key": "c", "op": "new_task", "name": "n", "body": "b" },
     ]))
     .unwrap();
     let mut calls = f.plan.h.fake.calls();

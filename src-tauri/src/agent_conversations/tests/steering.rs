@@ -75,11 +75,11 @@ fn gated(
     (h, gate)
 }
 
-/// Append a human comment to the seeded draft discussion, and answer its id.
-fn post(h: &Harness, draft_id: &str, thread: &Discussion, body: &str) -> String {
+/// Append a human comment to the seeded task discussion, and answer its id.
+fn post(h: &Harness, task_id: &str, thread: &Discussion, body: &str) -> String {
     let after = crate::comments::add_comment_to(
         &h.root(),
-        crate::comments::ThreadRef::discussion(draft_id),
+        crate::comments::ThreadRef::discussion(task_id),
         &thread.id,
         body.to_string(),
         Vec::new(),
@@ -94,8 +94,8 @@ fn user_texts(exchange: &[rig::completion::Message]) -> Vec<String> {
     exchange.iter().map(rig_user_text).filter(|t| !t.is_empty()).collect()
 }
 
-fn delivered_bodies(h: &Harness, draft_id: &str, thread_id: &str) -> Vec<String> {
-    let target = crate::comments::DiscussionTarget::Draft { draft_id: draft_id.to_string() };
+fn delivered_bodies(h: &Harness, task_id: &str, thread_id: &str) -> Vec<String> {
+    let target = crate::comments::DiscussionTarget::Task { task_id: task_id.to_string() };
     crate::comments::list_discussions_in(&h.root(), &target)
         .into_iter()
         .find(|t| t.id == thread_id)
@@ -120,12 +120,12 @@ fn a_comment_for_a_running_turn_steers_it_before_its_next_call() {
         ],
         DEFAULT_CONCURRENCY,
     );
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let origin = ConversationOrigin::of(&thread);
     let turn = h.dispatch("arch", origin.clone(), &thread.comments[0].id).expect("dispatch");
     gate.wait_entered(1);
 
-    let steer_id = post(&h, &draft_id, &thread, "Focus on the security part, please.");
+    let steer_id = post(&h, &task_id, &thread, "Focus on the security part, please.");
     let steered = h.dispatch("arch", origin.clone(), &steer_id).expect("steer");
     assert_eq!(steered.id, turn.id, "the running turn took the comment");
     assert_eq!(steered.state, AgentTurnState::Running);
@@ -149,7 +149,7 @@ fn a_comment_for_a_running_turn_steers_it_before_its_next_call() {
     assert!(steering.starts_with(STEERING_PREFACE), "the fixed line opens it: {steering}");
     assert!(steering.contains("Focus on the security part, please."));
     assert_eq!(
-        delivered_bodies(&h, &draft_id, &thread.id),
+        delivered_bodies(&h, &task_id, &thread.id),
         vec![said("The answer that takes the new comment in.")],
         "the reply composed before the comment is not delivered",
     );
@@ -166,12 +166,12 @@ fn a_reply_set_aside_for_a_steering_message_needs_no_spoken_part() {
         ],
         DEFAULT_CONCURRENCY,
     );
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let origin = ConversationOrigin::of(&thread);
     let turn = h.dispatch("arch", origin.clone(), &thread.comments[0].id).expect("dispatch");
     gate.wait_entered(1);
 
-    let steer_id = post(&h, &draft_id, &thread, "Focus on the security part, please.");
+    let steer_id = post(&h, &task_id, &thread, "Focus on the security part, please.");
     h.dispatch("arch", origin.clone(), &steer_id).expect("steer");
     gate.release();
     gate.wait_entered(2);
@@ -181,7 +181,7 @@ fn a_reply_set_aside_for_a_steering_message_needs_no_spoken_part() {
     assert_eq!(terminal.state, AgentTurnState::Delivered);
     assert_eq!(h.seam.call_count(), 2, "no attempt was spent on a retry");
     assert_eq!(
-        delivered_bodies(&h, &draft_id, &thread.id),
+        delivered_bodies(&h, &task_id, &thread.id),
         vec![said("The answer that takes the new comment in.")],
     );
 }
@@ -195,7 +195,7 @@ fn a_steering_message_restarts_the_whole_turn_deadline() {
         vec![Ok(ScriptedReply::answer("First.")), Ok(ScriptedReply::answer("Second."))],
         DEFAULT_CONCURRENCY,
     );
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let origin = ConversationOrigin::of(&thread);
     let turn = h.dispatch("arch", origin.clone(), &thread.comments[0].id).expect("dispatch");
     assert!(turn.deadline_at.is_none(), "no deadline before the slot");
@@ -211,7 +211,7 @@ fn a_steering_message_restarts_the_whole_turn_deadline() {
     while crate::notes::now_rfc3339_millis() <= first_start {
         std::thread::yield_now();
     }
-    let steer_id = post(&h, &draft_id, &thread, "One more thing.");
+    let steer_id = post(&h, &task_id, &thread, "One more thing.");
     let steered = h.dispatch("arch", origin, &steer_id).expect("steer");
     let restarted_start = steered.deadline_started_at.clone().expect("still set");
     let restarted_end = steered.deadline_at.clone().expect("still set");
@@ -244,13 +244,13 @@ fn a_turn_waiting_for_its_slot_reads_a_steering_message_before_its_first_call() 
     let (h, gate) =
         gated(vec![Ok(ScriptedReply::answer("Holder.")), Ok(ScriptedReply::answer("Waiter."))], 1);
     h.create_agent("sec", "");
-    let (draft_id, thread) = seed_discussion(&h, &["@arch @sec what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch @sec what now?"]);
     let origin = ConversationOrigin::of(&thread);
     let holder = h.dispatch("arch", origin.clone(), &thread.comments[0].id).expect("holder");
     gate.wait_entered(1);
     let waiter = h.dispatch("sec", origin.clone(), &thread.comments[0].id).expect("waiter");
 
-    let steer_id = post(&h, &draft_id, &thread, "@sec mind the tests.");
+    let steer_id = post(&h, &task_id, &thread, "@sec mind the tests.");
     let steered = h.dispatch("sec", origin, &steer_id).expect("steer");
     assert_eq!(steered.id, waiter.id, "the waiting turn took it");
     assert!(steered.deadline_at.is_none(), "a waiting turn carries no deadline");
@@ -282,11 +282,11 @@ fn a_steering_message_the_turn_could_not_read_goes_to_a_new_turn() {
         ],
         DEFAULT_CONCURRENCY,
     );
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let origin = ConversationOrigin::of(&thread);
     let turn = h.dispatch("arch", origin.clone(), &thread.comments[0].id).expect("dispatch");
     gate.wait_entered(1);
-    let steer_id = post(&h, &draft_id, &thread, "The second part.");
+    let steer_id = post(&h, &task_id, &thread, "The second part.");
     assert_eq!(h.dispatch("arch", origin.clone(), &steer_id).expect("steer").id, turn.id);
 
     gate.release();
@@ -312,11 +312,11 @@ fn a_steering_message_the_turn_could_not_read_goes_to_a_new_turn() {
 #[test]
 fn a_cancelled_turn_discards_its_steering_messages() {
     let (h, gate) = gated(vec![Ok(ScriptedReply::answer("Never delivered."))], DEFAULT_CONCURRENCY);
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let origin = ConversationOrigin::of(&thread);
     let turn = h.dispatch("arch", origin.clone(), &thread.comments[0].id).expect("dispatch");
     gate.wait_entered(1);
-    let steer_id = post(&h, &draft_id, &thread, "Actually, stop.");
+    let steer_id = post(&h, &task_id, &thread, "Actually, stop.");
     assert_eq!(h.dispatch("arch", origin.clone(), &steer_id).expect("steer").id, turn.id);
 
     let handle = h.app.handle().clone();
@@ -336,11 +336,11 @@ fn the_record_of_a_steering_message_names_the_comment_and_not_its_body() {
         vec![Ok(ScriptedReply::answer("First.")), Ok(ScriptedReply::answer("Second."))],
         DEFAULT_CONCURRENCY,
     );
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let origin = ConversationOrigin::of(&thread);
     let turn = h.dispatch("arch", origin.clone(), &thread.comments[0].id).expect("dispatch");
     gate.wait_entered(1);
-    let steer_id = post(&h, &draft_id, &thread, "A confidential steering body.");
+    let steer_id = post(&h, &task_id, &thread, "A confidential steering body.");
     h.dispatch("arch", origin, &steer_id).expect("steer");
     gate.release();
     gate.wait_entered(2);
@@ -445,12 +445,12 @@ fn a_long_steering_comment_is_bound() {
         ],
         DEFAULT_CONCURRENCY,
     );
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let origin = ConversationOrigin::of(&thread);
     let turn = h.dispatch("arch", origin.clone(), &thread.comments[0].id).expect("dispatch");
     gate.wait_entered(1);
     let long = format!("STEER-START{}STEER-END", "w".repeat(40_001));
-    let steer_id = post(&h, &draft_id, &thread, &long);
+    let steer_id = post(&h, &task_id, &thread, &long);
     h.dispatch("arch", origin, &steer_id).expect("steer");
     gate.release();
     gate.wait_entered(2);

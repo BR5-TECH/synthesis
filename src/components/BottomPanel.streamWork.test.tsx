@@ -87,7 +87,7 @@ describe("a merge run in the agent output section (RUN-FR-02, RUN-FR-LQDT, RUN-F
     ).toBe(true);
   });
 
-  it("RUN-FR-02, RUN-FR-LQDT: where a merge run and a draft run both work, the more recently updated is shown", async () => {
+  it("RUN-FR-02, RUN-FR-LQDT: where a merge run and a task run both work, the more recently updated is shown", async () => {
     queueOf([
       makeRun("g-1", "working", { updatedAt: "2026-09-06T09:00:00Z" }),
       makeMergeRun("m-1", "working", { updatedAt: "2026-09-06T10:00:00Z" }),

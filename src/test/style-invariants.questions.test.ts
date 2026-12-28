@@ -62,7 +62,7 @@ describe("the two rails (DQA-FR-MIBQ, DQA-FR-OGVU)", () => {
     expect(decl(group, "display")).toBe("grid");
     expect(decl(group, "grid-template-columns")).toBe("minmax(0, 1fr) minmax(0, 1fr)");
     expect(decl(blocksFor(css, ".discussion-questions__rails")[0], "display")).toBe("contents");
-    // The draft column's card rule is the more specific one, so it sets the
+    // The task column's card rule is the more specific one, so it sets the
     // grid again rather than leaving the group a flex column.
     expect(
       decl(blocksFor(sheet("kit/discussion-stream.css"), ".dds-discussion .discussion-questions__group--railed")[0], "display"),
@@ -81,7 +81,7 @@ describe("the two rails (DQA-FR-MIBQ, DQA-FR-OGVU)", () => {
     ).toBe("1 / -1");
     expect(decl(detail, "border-left")).toBe("1px solid var(--border-1)");
 
-    // The draft column keeps that rule: it overrides no border of the rail,
+    // The task column keeps that rule: it overrides no border of the rail,
     // side by side or stacked.
     const stream = sheet("kit/discussion-stream.css");
     for (const block of [
@@ -131,7 +131,7 @@ describe("the two rails (DQA-FR-MIBQ, DQA-FR-OGVU)", () => {
       }
     }
 
-    // The draft column on the same terms, against its own row.
+    // The task column on the same terms, against its own row.
     const stream = sheet("kit/discussion-stream.css");
     const columnRow = blocksFor(stream, ".dds-discussion .discussion-questions__choice")[0];
     const columnOption = blocksFor(stream, ".dds-discussion .discussion-questions__option")[0];
@@ -170,7 +170,7 @@ describe("the two rails (DQA-FR-MIBQ, DQA-FR-OGVU)", () => {
     expect(decl(detail, "border-top")).toContain("1px solid");
   });
 
-  it("DQA-FR-OGVU: the draft column stacks on the same query, so its own detail rule follows it", () => {
+  it("DQA-FR-OGVU: the task column stacks on the same query, so its own detail rule follows it", () => {
     const stream = sheet("kit/discussion-stream.css");
     const stacked = stackedRules(stream);
     expect(blocksFor(stacked, ".dds-discussion .discussion-questions__detail")).toHaveLength(1);
@@ -260,7 +260,7 @@ describe("the rail while the own answer is chosen (DQA-FR-USTA)", () => {
 });
 
 describe("the question text (DQA-FR-FJXQ)", () => {
-  it("DQA-FR-FJXQ: one step above the default text in the draft column, two steps elsewhere", () => {
+  it("DQA-FR-FJXQ: one step above the default text in the task column, two steps elsewhere", () => {
     const stream = sheet("kit/discussion-stream.css");
     expect(decl(blocksFor(style(), ".discussion-questions__ask")[0], "font-size")).toBe(
       "var(--fs-ui-lg)",
@@ -327,7 +327,7 @@ describe("an escalation's question block (GEA-graduation-escalation-answering.md
     expect(decl(text, "white-space")).toBe("pre-wrap");
   });
 
-  it("GEA-FR-HWRT, DQA-FR-VNKQ: the escalation host takes the draft column's presentation of the block", () => {
+  it("GEA-FR-HWRT, DQA-FR-VNKQ: the escalation host takes the task column's presentation of the block", () => {
     const stream = sheet("kit/discussion-stream.css");
     for (const part of [
       "__question",

@@ -7,7 +7,7 @@ use crate::factory::inbox::model::{InboxGroup, InboxItem};
 use crate::factory::orchestrator::model::{
     ApprovalState, FactoryItem, FactoryItemKind, ItemStatus,
 };
-use crate::factory::orchestrator::store::UnpublishedChangeRequest;
+use crate::factory::orchestrator::store::UnpublishedTask;
 use crate::flow_validation::model::{FlowDocument, Hierarchy};
 use crate::project_settings::factory_settings::{AutonomyLevel, Focus};
 
@@ -74,7 +74,7 @@ fn does_not_move(status: ItemStatus) -> bool {
             | S::AwaitingAuthor
             | S::AwaitingMerge
             | S::NotApproved
-            | S::NoChangeRequest
+            | S::NoTaskText
             | S::Shelved
     )
 }
@@ -145,7 +145,7 @@ pub fn next(
     document: &FlowDocument,
     items: &[FactoryItem],
     order: &[String],
-    unpublished: &[UnpublishedChangeRequest],
+    unpublished: &[UnpublishedTask],
     focus: &[String],
     waits: &Waits,
 ) -> Vec<Next> {
@@ -173,20 +173,20 @@ pub fn next(
         }
         let under = hierarchy.leaves_under(id);
         let (reason, rank) = if item.kind == FactoryItemKind::Feature {
-            let tasks: Vec<&&FactoryItem> =
+            let plan_items: Vec<&&FactoryItem> =
                 under.iter().filter(|l| **l != id).filter_map(|l| by_id.get(l)).collect();
-            let drafts = unpublished.iter().any(|u| u.feature_id == id);
-            let to_approve = tasks
+            let tasks = unpublished.iter().any(|u| u.feature_id == id);
+            let to_approve = plan_items
                 .iter()
-                .any(|t| t.approval != ApprovalState::Approved && t.change_request.is_some());
-            let reason = if drafts || to_approve {
+                .any(|t| t.approval != ApprovalState::Approved && t.task_text.is_some());
+            let reason = if tasks || to_approve {
                 NextReason::Go
-            } else if tasks.is_empty() {
+            } else if plan_items.is_empty() {
                 NextReason::Plan
             } else {
                 continue;
             };
-            (reason, tasks.iter().filter_map(|t| place(&t.item_id)).min())
+            (reason, plan_items.iter().filter_map(|t| place(&t.item_id)).min())
         } else if item.status == ItemStatus::Ready
             && item.level != AutonomyLevel::NextGate
             && !item.start_accepted

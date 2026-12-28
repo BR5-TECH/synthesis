@@ -56,7 +56,7 @@ beforeEach(() => {
   for (const k in listeners) delete listeners[k];
   state = factoryState({
     items: [
-      item("f1", "feature", { hld: ["FA-5"], changeRequest: null }),
+      item("f1", "feature", { hld: ["FA-5"], taskText: null }),
       item("t1", "task", { hld: ["FA-5"] }),
       item("t2", "task", { hld: ["FA-5"], profiles: { implementation: "codex", review: null } }),
       item("t5", "task", { hld: ["FA-5"], status: "waiting", waitsOn: ["t1"] }),
@@ -91,9 +91,9 @@ beforeEach(() => {
         return Promise.resolve({ order: state.order, overlaps: [{ items: ["t2", "t1"], paths: ["src/eligibility.rs"] }], addedOverlaps: [], removedOverlaps: [], approvalsReset: [] });
       case "load_factory_spend":
         return Promise.resolve(milestoneSpend);
-      case "open_draft":
+      case "open_task":
         return Promise.resolve({ id: "x", name: "Run to next gate", promptPath: "p.md", status: "active", createdAt: "", updatedAt: "" });
-      case "load_draft_file_contents":
+      case "load_task_file_contents":
         return Promise.resolve({ body: "", checksum: "c" });
       case "start_factory_runs":
         return Promise.resolve(startResult);
@@ -119,7 +119,7 @@ describe("the batch decision", () => {
     await openModal();
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveClass("modal");
-    expect(within(dialog).getByRole("heading")).toHaveTextContent("Start 3 approved change requests?");
+    expect(within(dialog).getByRole("heading")).toHaveTextContent("Start 3 approved tasks?");
     expect(screen.getByTestId("btd-autonomy")).toHaveTextContent("Batch for this decision only. The project stays at Step by step.");
   });
 
@@ -135,7 +135,7 @@ describe("the batch decision", () => {
     expect(calls("load_factory_spend")).toContainEqual({ scope: { kind: "milestone", itemId: "m1" } });
   });
 
-  it("BTD-FR-LYVK, BTD-FR-MICJ: one row for each change request with its agents, its start, and its areas", async () => {
+  it("BTD-FR-LYVK, BTD-FR-MICJ: one row for each task with its agents, its start, and its areas", async () => {
     await openModal();
     const t1 = await screen.findByTestId("btd-row-t1");
     await waitFor(() => expect(t1).toHaveTextContent("Claude Code"));
@@ -231,7 +231,7 @@ describe("the batch decision", () => {
     expect(within(screen.getByTestId("btd-overlap-t1>t2")).getByRole("radio", { name: "Run both, resolve in the pull requests" })).toBeChecked();
   });
 
-  it("BTD-FR-UKLN, BTD-FR-YIZK: one change request is named in the title and starts with Start", async () => {
+  it("BTD-FR-UKLN, BTD-FR-YIZK: one task is named in the title and starts with Start", async () => {
     await openModal(["t1"]);
     await waitFor(() => expect(screen.getByRole("heading")).toHaveTextContent("Start Run to next gate?"));
     expect(screen.getByTestId("btd-start")).toHaveTextContent(/^Start$/);

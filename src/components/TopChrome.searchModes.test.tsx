@@ -115,11 +115,11 @@ describe("activating Semantic hits in the overlay (SCH-FR-RAAU)", () => {
       snippet: "Rate limits of the interface.",
     }),
     hit({
-      id: "draft-1",
-      draftId: "draft-1",
+      id: "task-1",
+      taskId: "task-1",
       name: "Search",
       path: "Core",
-      group: "draft",
+      group: "task",
       line: undefined,
       snippet: "Hybrid retrieval for search.",
     }),
@@ -127,7 +127,7 @@ describe("activating Semantic hits in the overlay (SCH-FR-RAAU)", () => {
 
   it.each([
     ["manual.md", { group: "document", documentId: "doc-1" }],
-    ["Search", { group: "draft", draftId: "draft-1" }],
+    ["Search", { group: "task", taskId: "task-1" }],
     ["a.md", { group: "artifact", subtype: "spec", id: "specifications/a.md" }],
   ])("SCH-FR-RAAU: activating the %s hit routes it with its ids", async (name, expected) => {
     const user = userEvent.setup();

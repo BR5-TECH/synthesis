@@ -12,8 +12,8 @@ export type MoveBlockerKind =
   | "machine"
   | "uncommitted"
   | "git_operation"
-  | "drafts_conflict"
-  | "drafts_migration"
+  | "tasks_conflict"
+  | "tasks_migration"
   | "not_git"
   | "no_commit";
 
@@ -35,7 +35,7 @@ export interface MoveStays {
 
 export interface MoveCheck {
   blockers: MoveBlocker[];
-  goes: { branches: number; drafts: number; streams: number; runs: number };
+  goes: { branches: number; tasks: number; streams: number; runs: number };
   stays: MoveStays[];
   /** For a project of an environment: the copy on this laptop. */
   laptopCopy?: { path: string; behind: number };
@@ -43,7 +43,7 @@ export interface MoveCheck {
 
 /** PMV-FR-CFOI. */
 export interface MoveDiverged {
-  kind: "branch" | "draft" | "drafts" | "record";
+  kind: "branch" | "task" | "tasks" | "record";
   name: string;
   /** The new commits of each side, for a branch. */
   source?: number;

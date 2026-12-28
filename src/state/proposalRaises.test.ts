@@ -1,6 +1,6 @@
 /**
  * What the shell raises and retracts for each proposal event
- * (`../../specifications/ui/DCR-draft-change-review.md` DCR-FR-18,
+ * (`../../specifications/ui/DCR-task-change-review.md` DCR-FR-18,
  * DCR-FR-QXFU; `PCR-prompt-change-review.md` PCR-FR-17, PCR-FR-26;
  * `NTF-notifications.md` NTF-FR-24).
  *
@@ -9,11 +9,11 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { draftProposalRaise, promptProposalReaction } from "./proposalRaises";
+import { taskProposalRaise, promptProposalReaction } from "./proposalRaises";
 import { mintAddress } from "./notificationAddress";
 import { proposal as promptFixture } from "../test/promptProposalFixtures";
 import type {
-  DraftChangeProposal,
+  TaskChangeProposal,
   PromptChangeProposal,
   PromptProposalChangeCause,
   ProposalChangeCause,
@@ -21,7 +21,7 @@ import type {
 
 const ROOT = { projectKey: "~/dev/acme", worktree: "/w/acme" };
 
-function draftProposal(over: Partial<DraftChangeProposal> = {}): DraftChangeProposal {
+function taskProposal(over: Partial<TaskChangeProposal> = {}): TaskChangeProposal {
   return {
     id: "p1",
     draftId: "d1",
@@ -45,50 +45,50 @@ function promptProposal(over: Partial<PromptChangeProposal> = {}): PromptChangeP
   return promptFixture({ id: "pp1", ...over });
 }
 
-describe("a draft proposal event (DCR-FR-18, DCR-FR-QXFU)", () => {
-  const draftEvent = (cause: ProposalChangeCause | undefined, state = "pending" as const) => ({
-    draftId: "d1",
-    proposal: draftProposal({ state }),
+describe("a task proposal event (DCR-FR-18, DCR-FR-QXFU)", () => {
+  const taskEvent = (cause: ProposalChangeCause | undefined, state = "pending" as const) => ({
+    taskId: "d1",
+    proposal: taskProposal({ state }),
     cause,
   });
 
-  it("DCR-FR-18, NTF-FR-24, PVC-FR-VBPY: a recording raises Info with the draft's key and address, and a title of proposed edits", () => {
-    const raise = draftProposalRaise(draftEvent("recorded"), ROOT);
+  it("DCR-FR-18, NTF-FR-24, PVC-FR-VBPY: a recording raises Info with the task's key and address, and a title of proposed edits", () => {
+    const raise = taskProposalRaise(taskEvent("recorded"), ROOT);
     expect(raise).toEqual({
-      key: "draft-proposal:d1",
+      key: "task-proposal:d1",
       level: "Info",
       title: "@arch proposed edits",
       body: "prompt.md",
-      address: mintAddress(ROOT.projectKey, ROOT.worktree, { kind: "draft", draftId: "d1" }),
+      address: mintAddress(ROOT.projectKey, ROOT.worktree, { kind: "task", taskId: "d1" }),
     });
   });
 
   it("DCR-FR-QXFU, NTF-FR-24: an update that leaves the proposal open raises as a recording does, with the same key", () => {
-    expect(draftProposalRaise(draftEvent("updated"), ROOT)).toEqual(
-      draftProposalRaise(draftEvent("recorded"), ROOT),
+    expect(taskProposalRaise(taskEvent("updated"), ROOT)).toEqual(
+      taskProposalRaise(taskEvent("recorded"), ROOT),
     );
   });
 
   it("DCR-FR-18: a decision or a hold that leaves the proposal open raises nothing", () => {
-    expect(draftProposalRaise(draftEvent("decided"), ROOT)).toBeNull();
-    expect(draftProposalRaise(draftEvent("held"), ROOT)).toBeNull();
+    expect(taskProposalRaise(taskEvent("decided"), ROOT)).toBeNull();
+    expect(taskProposalRaise(taskEvent("held"), ROOT)).toBeNull();
   });
 
   it("DCR-FR-QXFU: an update that closes the proposal raises nothing", () => {
-    expect(draftProposalRaise({ ...draftEvent("updated"), proposal: draftProposal({ state: "accepted" }) }, ROOT)).toBeNull();
-    expect(draftProposalRaise({ ...draftEvent("updated"), proposal: draftProposal({ state: "rejected" }) }, ROOT)).toBeNull();
+    expect(taskProposalRaise({ ...taskEvent("updated"), proposal: taskProposal({ state: "accepted" }) }, ROOT)).toBeNull();
+    expect(taskProposalRaise({ ...taskEvent("updated"), proposal: taskProposal({ state: "rejected" }) }, ROOT)).toBeNull();
   });
 
   it("DCR-FR-18: a decision that closes the proposal raises nothing", () => {
-    expect(draftProposalRaise({ ...draftEvent("decided"), proposal: draftProposal({ state: "accepted" }) }, ROOT)).toBeNull();
+    expect(taskProposalRaise({ ...taskEvent("decided"), proposal: taskProposal({ state: "accepted" }) }, ROOT)).toBeNull();
   });
 
   it("DCR-FR-18: an event with no cause, from an older backend, raises while the proposal is pending", () => {
-    expect(draftProposalRaise(draftEvent(undefined), ROOT)?.key).toBe("draft-proposal:d1");
+    expect(taskProposalRaise(taskEvent(undefined), ROOT)?.key).toBe("task-proposal:d1");
   });
 
   it("DCR-FR-18: nothing is raised with no project open", () => {
-    expect(draftProposalRaise(draftEvent("recorded"), { projectKey: null, worktree: null })).toBeNull();
+    expect(taskProposalRaise(taskEvent("recorded"), { projectKey: null, worktree: null })).toBeNull();
   });
 });
 

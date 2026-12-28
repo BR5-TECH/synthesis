@@ -40,8 +40,8 @@ describe("the mark of an item", () => {
     ["a merge that is not green", { status: "awaiting_merge", ...merge("not_green", "green") }, "you", "merge it"],
     ["a green merge with the green rule", { status: "awaiting_merge", ...merge("green", "green") }, "agent", "merges when green"],
     ["a run", { status: "running", latestRun: { pass: 2 } as FactoryItem["latestRun"] }, "agent", "pass 2"],
-    ["a change request that is not approved", { status: "not_approved" }, "you", "approve it"],
-    ["no change request", { status: "not_approved", changeRequest: null }, "none", "no change request yet"],
+    ["a task that is not approved", { status: "not_approved" }, "you", "approve it"],
+    ["no text", { status: "not_approved", taskText: null }, "none", "no text yet"],
     ["ready, with no level that starts it", { status: "ready" }, "you", "start it"],
     ["ready, with a level that starts it", { status: "ready", level: "next_gate" }, "waits", "starts soon"],
     ["ready, with no free slot", { status: "ready", waitsForSlot: true }, "waits", "waits for a free slot"],
@@ -92,17 +92,17 @@ describe("the whole line", () => {
     expect(line.milestones.map((m) => m.name)).toEqual(["GA"]);
   });
 
-  it("PRL-FR-NWRC: a change request with no task has its own name, and a number until the name is read", () => {
+  it("PRL-FR-NWRC: a task that is not in the plan has its own name, and a number until the name is read", () => {
     const state = factoryState({
-      unpublished: ["d-8", "d-9"].map((draftId) => ({ draftId, featureId: "f2", itemId: null })) as unknown as FactoryState["unpublished"],
+      unpublished: ["d-8", "d-9"].map((taskId) => ({ taskId, featureId: "f2", itemId: null })) as unknown as FactoryState["unpublished"],
     });
-    const refunds = projectLine(input({ state, requestNames: new Map([["d-9", "Refund emails"]]) })).milestones[0].features[1];
-    expect(refunds.marks.slice(-2).map((m) => m.name)).toEqual(["Change request 1", "Refund emails"]);
+    const refunds = projectLine(input({ state, taskNames: new Map([["d-9", "Refund emails"]]) })).milestones[0].features[1];
+    expect(refunds.marks.slice(-2).map((m) => m.name)).toEqual(["Task 1, not in the plan", "Refund emails"]);
   });
 
-  it("PRL-FR-SMRG, PRL-FR-AOUG: a change request with no task has a mark, and a feature that is delivered outside has one mark", () => {
+  it("PRL-FR-SMRG, PRL-FR-AOUG: a task that is not in the plan has a mark, and a feature that is delivered outside has one mark", () => {
     const state = factoryState({
-      unpublished: [{ draftId: "d-9", featureId: "f2", itemId: null }] as unknown as FactoryState["unpublished"],
+      unpublished: [{ taskId: "d-9", featureId: "f2", itemId: null }] as unknown as FactoryState["unpublished"],
       items: factoryState().items.map((i) => (i.itemId === "f1" ? { ...i, deliveredOutside: true } : i)),
     });
     const [capture, refunds] = projectLine(input({ state })).milestones[0].features;

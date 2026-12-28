@@ -165,7 +165,7 @@ export function followPreselection(
   const unreadable = { choice: null, statement: "The place of the followed run could not be read." };
   const place = runPlaceOf(run);
   if (!place) return unreadable;
-  const follows = `This change follows the run “${runTitle(run)}”, which worked in`;
+  const follows = `This task follows the run “${runTitle(run)}”, which worked in`;
   if (place.kind === "stream") {
     if (streams === "failed") return unreadable;
     const words = `${follows} the work stream “${place.streamName}”.`;

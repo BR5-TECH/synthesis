@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { useShellSession } from "./useShellSession";
 import { resetPanelReveals } from "../state/panelReveal";
-import { resetDraftProposals } from "../state/draftProposals";
+import { resetTaskProposals } from "../state/taskProposals";
 import { resetLayoutPreferencesCache } from "../state/layoutPreferences";
 import {
   WORKSPACE_SAVE_DELAY_MS,
@@ -50,7 +50,7 @@ beforeEach(() => {
   logDebugMock.mockReset();
   resetSelectionFollowsTab();
   resetPanelReveals();
-  resetDraftProposals();
+  resetTaskProposals();
   resetLayoutPreferencesCache();
   resetWorkspaceSaveForTest();
   savedStrip = null;

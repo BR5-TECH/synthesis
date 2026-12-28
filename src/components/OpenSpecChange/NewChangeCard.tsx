@@ -1,8 +1,8 @@
 /**
  * The card of one proposed new change of a split
  * (`../../../specifications/ui/OCW-openspec-change-workspace.md` OCW-FR-BGDN,
- * OCW-FR-IJAI), on the terms of the new-draft card
- * (`../DraftDiscussion/stream/NewDraftCard.tsx`).
+ * OCW-FR-IJAI), on the terms of the new-task card
+ * (`../TaskDiscussion/stream/NewTaskCard.tsx`).
  *
  * It reads its proposal from the one reading per change that
  * `../../state/openspec/newChangeProposals.ts` keeps, and it decides nothing
@@ -28,7 +28,7 @@ import {
   type NewChangeState,
 } from "../../types";
 import { formatRelative } from "../ProjectPicker";
-import { TypeChip } from "../DraftDiscussion/stream/TypeChip";
+import { TypeChip } from "../TaskDiscussion/stream/TypeChip";
 import { refusalCode } from "./decisions";
 import { newChangeBusyMessage, newChangeMessage, settleNewChangeDecision } from "./newChangeDecisions";
 
@@ -78,14 +78,14 @@ function ProposedFiles({ proposal }: { proposal: NewChangeProposal }) {
   }, [proposal.id, proposal.revision]);
   if (failed) {
     return (
-      <p className="dds-newdraft__error" role="alert">
+      <p className="dds-newtask__error" role="alert">
         The proposed files could not be read.
       </p>
     );
   }
   if (files === null) {
     return (
-      <p className="dds-newdraft__reason" role="status">
+      <p className="dds-newtask__reason" role="status">
         Reading the proposed files…
       </p>
     );
@@ -128,8 +128,8 @@ export function NewChangeCard({
 
   if (!proposal) {
     return (
-      <div className="dds-newdraft-ref" data-testid="new-change-card-unread">
-        <TypeChip kind="newDraft" /> Proposed OpenSpec change
+      <div className="dds-newtask-ref" data-testid="new-change-card-unread">
+        <TypeChip kind="newTask" /> Proposed OpenSpec change
       </div>
     );
   }
@@ -146,8 +146,8 @@ export function NewChangeCard({
           ? "Withdrew the proposed OpenSpec change"
           : "Proposed an OpenSpec change";
     return (
-      <div className="dds-newdraft-ref" data-testid="new-change-reference">
-        <TypeChip kind="newDraft" /> {verb} · {place} · {proposal.name}
+      <div className="dds-newtask-ref" data-testid="new-change-reference">
+        <TypeChip kind="newTask" /> {verb} · {place} · {proposal.name}
       </div>
     );
   }
@@ -197,23 +197,23 @@ export function NewChangeCard({
     <article
       ref={cardRef}
       tabIndex={-1}
-      className="dds-question dds-newdraft openspec-newchange"
+      className="dds-question dds-newtask openspec-newchange"
       data-testid="new-change-card"
       data-state={proposal.state}
       aria-label={`Proposed OpenSpec change, part ${proposal.position} of ${proposal.total}, ${proposal.name}, ${state.word}`}
     >
       <div className="dds-question__head">
-        <TypeChip kind="newDraft" />
+        <TypeChip kind="newTask" />
         <span className="dds-question__author">{participantName(comment.author)}</span>
         <span className="dds-stream__time" title={comment.createdAt}>
           {formatRelative(comment.createdAt)}
         </span>
       </div>
-      <div className="dds-newdraft__title">
-        <span className="dds-newdraft__name">
+      <div className="dds-newtask__title">
+        <span className="dds-newtask__name">
           {place} · {proposal.name}
         </span>
-        <span className="dds-newdraft__state" data-state={proposal.state}>
+        <span className="dds-newtask__state" data-state={proposal.state}>
           <span aria-hidden="true">{state.mark}</span> {state.word}
         </span>
       </div>
@@ -227,7 +227,7 @@ export function NewChangeCard({
       </ul>
       {/* OCW-FR-IJAI: the created change opens its tab. */}
       {proposal.state === "accepted" && created !== null && (
-        <p className="dds-newdraft__created">
+        <p className="dds-newtask__created">
           Created OpenSpec change{" "}
           <button
             type="button"
@@ -239,10 +239,10 @@ export function NewChangeCard({
           {proposal.commitOwed && " · its commit is owed"}
         </p>
       )}
-      <div className="dds-newdraft__decide">
+      <div className="dds-newtask__decide">
         {proposal.state === "pending" && (
           <input
-            className="dds-newdraft__feedback"
+            className="dds-newtask__feedback"
             type="text"
             value={feedback}
             placeholder="Feedback (optional)"
@@ -250,7 +250,7 @@ export function NewChangeCard({
             onChange={(e) => setFeedback(e.target.value)}
           />
         )}
-        <div className="dds-newdraft__actions">
+        <div className="dds-newtask__actions">
           {proposal.state === "pending" && (
             <>
               <button
@@ -284,11 +284,11 @@ export function NewChangeCard({
           </button>
         </div>
         {proposal.state === "pending" && confirmed && (
-          <p className="dds-newdraft__reason">{newChangeMessage(NEW_CHANGE_ERRORS.splitConfirmed)}</p>
+          <p className="dds-newtask__reason">{newChangeMessage(NEW_CHANGE_ERRORS.splitConfirmed)}</p>
         )}
       </div>
       {error !== null && (
-        <p className="dds-newdraft__error" role="alert" data-testid="new-change-refusal">
+        <p className="dds-newtask__error" role="alert" data-testid="new-change-refusal">
           {error}
         </p>
       )}

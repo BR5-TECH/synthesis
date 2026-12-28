@@ -52,15 +52,15 @@ import {
 import { resetToasts, visibleToasts } from "../state/toasts";
 import { AGENT_STOP_FAILED_KEY, AGENT_STOP_FAILED_TEXT } from "../state/agentTurnToasts";
 import { otherCommand } from "../test/invokeMocks";
-import { discussion, comment, HUMAN, DRAFT } from "../test/draftDiscussionFixtures";
+import { discussion, comment, HUMAN, TASK } from "../test/taskDiscussionFixtures";
 import { makeThread, turn } from "../test/editorAgentsFixtures";
-import { artifactCommentOrigin, draftDiscussionOrigin } from "../test/origins";
+import { artifactCommentOrigin, taskDiscussionOrigin } from "../test/origins";
 import type { AgentTurn, Discussion } from "../types";
 import { useComments } from "./useComments";
 import { useDiscussionRuntime } from "./useDiscussionRuntime";
 import { useDiscussions } from "./useDiscussions";
 
-const TARGET = { kind: "draft", draftId: DRAFT } as const;
+const TARGET = { kind: "draft", draftId: TASK } as const;
 
 interface Backend {
   /** What `list_discussions` answers, in order; an Error rejects. */
@@ -195,7 +195,7 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
     const running = turn({
       id: "turn-1",
       nickname: "arch",
-      origin: draftDiscussionOrigin("t1", DRAFT),
+      origin: taskDiscussionOrigin("t1", TASK),
       activeToolCalls: [{ id: "call-1", name: "read_file", state: "running" }] as never,
     });
     backend.lists = [[discussion("t1", [comment("c1", HUMAN, "@arch hello")])]];
@@ -219,7 +219,7 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
 
   it("CTA-FR-ESAQ: useDiscussions keeps a stop that succeeds, with no toast", async () => {
     backend.lists = [[discussion("t1", [comment("c1", HUMAN, "@arch hello")])]];
-    backend.turns = [turn({ id: "turn-1", nickname: "arch", origin: draftDiscussionOrigin("t1", DRAFT) })];
+    backend.turns = [turn({ id: "turn-1", nickname: "arch", origin: taskDiscussionOrigin("t1", TASK) })];
     const { result } = renderHook(() => useDiscussions(TARGET, true));
     await waitFor(() => expect(result.current.pendingTurns).toHaveLength(1));
 
@@ -232,7 +232,7 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
   });
 
   it("CTA-FR-ESAQ: useDiscussions restores the turn from the host's snapshot too", async () => {
-    const running = turn({ id: "turn-1", nickname: "arch", origin: draftDiscussionOrigin("t1", DRAFT) });
+    const running = turn({ id: "turn-1", nickname: "arch", origin: taskDiscussionOrigin("t1", TASK) });
     backend.lists = [[discussion("t1", [comment("c1", HUMAN, "@arch hello")])]];
     backend.cancel = new Error("refused");
     const shared = { agents: [], allTurns: [running] };
@@ -265,7 +265,7 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
   });
 
   it("CTA-FR-ESAQ: useDiscussions does not bring back a turn that ended while the stop was out", async () => {
-    const running = turn({ id: "turn-1", nickname: "arch", origin: draftDiscussionOrigin("t1", DRAFT) });
+    const running = turn({ id: "turn-1", nickname: "arch", origin: taskDiscussionOrigin("t1", TASK) });
     backend.lists = [[discussion("t1", [comment("c1", HUMAN, "@arch hello")])]];
     backend.turns = [running];
     const held = holdCancel();
@@ -312,7 +312,7 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
   });
 
   it("CTA-FR-ESAQ: useDiscussionRuntime puts the turn back as running and no longer ended", async () => {
-    const running = turn({ id: "turn-1", nickname: "arch", origin: draftDiscussionOrigin("t1", DRAFT) });
+    const running = turn({ id: "turn-1", nickname: "arch", origin: taskDiscussionOrigin("t1", TASK) });
     setDiscussionTurns("t1", [running]);
     const held = holdCancel();
     const { result } = renderHook(() => useDiscussionRuntime("t1"));
@@ -334,7 +334,7 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
   });
 
   it("CTA-FR-ESAQ: useDiscussions puts the turn back at its place, before a turn that started in the same second", async () => {
-    const origin = draftDiscussionOrigin("t1", DRAFT);
+    const origin = taskDiscussionOrigin("t1", TASK);
     const first = turn({ id: "turn-1", nickname: "arch", origin, startedAt: "2026-01-01T00:00:00Z" });
     const second = turn({ id: "turn-2", nickname: "dev", origin, startedAt: "2026-01-01T00:00:00Z" });
     backend.lists = [[discussion("t1", [comment("c1", HUMAN, "@arch @dev hello")])]];
@@ -368,7 +368,7 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
   });
 
   it("CTA-FR-ESAQ: useDiscussionRuntime puts the turn back at its place, before a turn that started in the same second", async () => {
-    const origin = draftDiscussionOrigin("t1", DRAFT);
+    const origin = taskDiscussionOrigin("t1", TASK);
     const first = turn({ id: "turn-1", nickname: "arch", origin, startedAt: "2026-01-01T00:00:00Z" });
     const second = turn({ id: "turn-2", nickname: "dev", origin, startedAt: "2026-01-01T00:00:00Z" });
     setDiscussionTurns("t1", [first, second]);
@@ -384,7 +384,7 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
   });
 
   it("CTA-FR-ESAQ: useDiscussionRuntime keeps a terminal record that arrived while the stop was out", async () => {
-    const running = turn({ id: "turn-1", nickname: "arch", origin: draftDiscussionOrigin("t1", DRAFT) });
+    const running = turn({ id: "turn-1", nickname: "arch", origin: taskDiscussionOrigin("t1", TASK) });
     setDiscussionTurns("t1", [running]);
     const held = holdCancel();
     const { result } = renderHook(() => useDiscussionRuntime("t1"));
@@ -406,7 +406,7 @@ describe("a failed stop of an agent turn (CTA-FR-ESAQ)", () => {
     const running = turn({
       id: "turn-1",
       nickname: "arch",
-      origin: draftDiscussionOrigin("t1", DRAFT),
+      origin: taskDiscussionOrigin("t1", TASK),
       activeToolCalls: [{ id: "call-a", tool: "read_file", activationSeq: 1 }],
     });
     backend.lists = [[discussion("t1", [comment("c1", HUMAN, "@arch hello")])]];
@@ -448,7 +448,7 @@ describe("a failed read and the next target (CMT-FR-ESNG, CMT-FR-ZZSU)", () => {
       cmd === "list_discussions" ? new Promise((resolve) => (answerNext = resolve)) : route(cmd),
     );
 
-    rerender({ target: { kind: "draft", draftId: "other-draft" } });
+    rerender({ target: { kind: "draft", draftId: "other-task" } });
 
     await waitFor(() => expect(listCalls()).toHaveLength(2));
     expect(result.current.loadFailed).toBe(false);

@@ -180,7 +180,7 @@ fn a_retry_of_any_other_row_is_refused() {
         vec![
             modify_row("w", 2, vec![change("title", json!("A"))]),
             modify_row("p", 3, vec![change("title", json!("B"))]),
-            draft_row("r", "R", "x"),
+            task_row("r", "R", "x"),
         ],
     );
     let refused = retry(&plan, &proposal, "w").unwrap_err();
@@ -214,7 +214,7 @@ fn which_errors_are_retryable() {
         assert!(super::super::rules::retryable(&error("partial_edit", Some(code))), "{code}");
     }
     for code in
-        ["github_request_failed", "changed_on_tracker", "label_unknown", "draft_create_failed"]
+        ["github_request_failed", "changed_on_tracker", "label_unknown", "task_create_failed"]
     {
         assert!(!super::super::rules::retryable(&error(code, None)), "{code}");
         assert!(!super::super::rules::retryable(&error("partial_edit", Some(code))), "{code}");
@@ -230,7 +230,7 @@ fn the_follow_up_waits_for_a_retryable_row() {
     let plan = setup();
     let mut typed = new_issue("Typed");
     typed.issue_type = Some("Task".into());
-    let proposal = record(&plan, vec![draft_row("d", "Relay", "x"), create_row("a", typed)]);
+    let proposal = record(&plan, vec![task_row("d", "Relay", "x"), create_row("a", typed)]);
     accept(&plan, &proposal, "d").unwrap();
     fail_writes(&plan, 1, ERR_UNAVAILABLE);
     let failed = accept(&plan, &proposal, "a").unwrap();

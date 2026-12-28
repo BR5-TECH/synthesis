@@ -55,7 +55,7 @@ pub struct Message {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-pub struct TaskStatus {
+pub struct A2aTaskStatus {
     pub state: A2aTaskState,
 }
 
@@ -71,7 +71,7 @@ pub struct Artifact {
 pub struct Task {
     pub id: String,
     pub context_id: String,
-    pub status: TaskStatus,
+    pub status: A2aTaskStatus,
     #[serde(default)]
     pub artifacts: Vec<Artifact>,
 }
@@ -195,7 +195,7 @@ mod tests {
         let task = Task {
             id: "t".into(),
             context_id: "c".into(),
-            status: TaskStatus { state: A2aTaskState::Canceled },
+            status: A2aTaskStatus { state: A2aTaskState::Canceled },
             artifacts: vec![Artifact {
                 artifact_id: "a".into(),
                 parts: vec![Part { text: "result".into() }],

@@ -1,5 +1,5 @@
 /**
- * The persisted state of the Changes panel: the record of the worktree — the
+ * The persisted state of the Commits panel: the record of the worktree — the
  * mode, the target branch, the lens, the text search and the collapsed
  * folders — per machine and project-local (CHG-FR-06, CHG-FR-07,
  * PSS-FR-MXLU), and the selected footer action, user-global (CHG-FR-34,

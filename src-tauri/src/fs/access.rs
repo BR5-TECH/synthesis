@@ -600,10 +600,10 @@ impl FsAccess {
     /// entries and holds no entry that ignores `drafts/`, preserving whatever
     /// the user already put there.
     ///
-    /// Removing the drafts entry is the migration of `DRS-draft-storage.md`
-    /// FSA-FR-08: draft storage is committed now, and this is the whole of
+    /// Removing the tasks entry is the migration of `DRS-task-storage.md`
+    /// FSA-FR-08: task storage is committed now, and this is the whole of
     /// what an existing project needs. No file outside
-    /// `<synthesis_dir>/.gitignore` is read or written, so not one draft file is
+    /// `<synthesis_dir>/.gitignore` is read or written, so not one task file is
     /// deleted, moved, rewritten, staged, or committed by it.
     pub fn ensure_gitignored(&self, synthesis_dir: impl AsRef<Path>) -> FsResult<()> {
         self.deny_write_at("ensure_gitignored", synthesis_dir.as_ref())?;

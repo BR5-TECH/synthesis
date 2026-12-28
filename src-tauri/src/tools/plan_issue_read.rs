@@ -39,7 +39,7 @@ pub const READ_NAME: &str = "read_plan_issue";
 /// PIR-FR-VMSF: the fixed descriptions of the contract surface.
 pub const LIST_DESCRIPTION: &str = "List the issues of the delivery plan: the issues of the selected GitHub Project. Filter by state, Type, milestone, Status, label, or parent. The first page reads the plan from GitHub now, and also gives the catalog: the milestones, the Types, the Status options, and the labels that exist. Use it to see what the plan holds before you propose a change.";
 pub const SEARCH_DESCRIPTION: &str = "Search the issues of the delivery plan by words in the title or the body. It reads the plan from GitHub now. Use it to find out whether the plan already holds an issue for a part of a design.";
-pub const READ_DESCRIPTION: &str = "Read one issue of the delivery plan in full by its number: body, labels, milestone, parent, sub-issues, Status, and relations. It reads no issue that is not part of the plan.";
+pub const READ_DESCRIPTION: &str = "Read one issue of the delivery plan in full: body, labels, milestone, parent, sub-issues, Status, and relations. Pass its issue number, or its item id where the plan is a Flow file. The id of a task is not such a number: read the text of a task with `read_task`. It reads no issue that is not part of the plan.";
 
 /// PIR contract surface, "Refusals".
 pub const PLAN_UNAVAILABLE: &str = "The project has no valid GitHub Project or valid Flow file for its plan. Tell the author; asking again will not succeed.";

@@ -62,7 +62,7 @@ export function lostText({
     commits > 0 && `${count(commits, "commit")} that ${commits === 1 ? "is" : "are"} not pushed`,
     uncommitted > 0 && `${count(uncommitted, "file")} not committed`,
     stashes > 0 && `${stashes} ${stashes === 1 ? "stash" : "stashes"}`,
-    records > 0 && `${count(records, "new or changed record")} of drafts, discussions, and runs`,
+    records > 0 && `${count(records, "new or changed record")} of tasks, discussions, and runs`,
   ]
     .filter(Boolean)
     .join(", ");

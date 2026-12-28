@@ -227,9 +227,9 @@ fn no_authoring_comment_reaches_a_turn() {
 
     for kind in [
         OriginKind::ArtifactComment,
-        OriginKind::DraftComment,
+        OriginKind::TaskComment,
         OriginKind::ArtifactDiscussion,
-        OriginKind::DraftDiscussion,
+        OriginKind::TaskDiscussion,
         OriginKind::NoteDiscussion,
     ] {
         let compiled = compile_prompt(kind, "Argue about structure.", "Architect");
@@ -311,7 +311,7 @@ fn an_openrouter_conversation_carries_the_search_entry_and_withholds_the_fetch()
                 assert_eq!(
                     portable.len(),
                     24,
-                    "the twelve, the export request tool, the surface tool, one proposal tool, the diagram tool, one decision tool, the three HLD read tools, the document tool, the new-draft tool, the discussion tool, and the delegation tool"
+                    "the twelve, the export request tool, the surface tool, one proposal tool, the diagram tool, one decision tool, the three HLD read tools, the document tool, the new-task tool, the discussion tool, and the delegation tool"
                 );
                 assert!(
                     !portable

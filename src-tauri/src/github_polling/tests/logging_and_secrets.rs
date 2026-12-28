@@ -57,7 +57,7 @@ fn every_failure_is_one_log_record_naming_operation_code_and_issue() {
 }
 
 /// GPP-FR-WOIM: no secret is stored, copied, or returned in the view, the
-/// pending claims, the shadow draft's record, or an error.
+/// pending claims, the shadow task's record, or an error.
 #[test]
 fn the_secret_reaches_no_state_record_or_error() {
     let dir = project();
@@ -95,8 +95,8 @@ fn the_secret_reaches_no_state_record_or_error() {
     everything.push_str(&refused.code);
     everything
         .push_str(&std::fs::read_to_string(dir.path().join(".synthesis/local.toml")).unwrap());
-    let draft = crate::drafts::read_draft_record(&root, &outcome.result.draft_id).unwrap();
-    everything.push_str(&serde_json::to_string(&draft).unwrap());
+    let task = crate::tasks::read_task_record(&root, &outcome.result.task_id).unwrap();
+    everything.push_str(&serde_json::to_string(&task).unwrap());
     assert!(!everything.contains(SECRET), "the secret leaked");
     assert!(!everything.contains("Bearer"));
 }

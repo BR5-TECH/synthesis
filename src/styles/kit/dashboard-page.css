@@ -187,6 +187,6 @@
 .dash-views__new { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--accent); vertical-align: 2px; }
 .dash-views__tabs button span { color: var(--fg-3); font-variant-numeric: tabular-nums; }
 /* ACT-FR-09: the action control of the tab stands in this corner, and it must not cover Send. */
-.dash-views .dash-talk--compact .comment-card__reply { margin-right: calc(var(--draft-actions-size, 36px) + var(--sp-4) * 2); }
+.dash-views .dash-talk--compact .comment-card__reply { margin-right: calc(var(--task-actions-size, 36px) + var(--sp-4) * 2); }
 .dash-side__pager { display: inline-flex; align-items: center; gap: 2px; color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dash-origin { display: inline-flex; gap: 10px; color: var(--fg-3); font-weight: 400; }

@@ -1,6 +1,6 @@
 /**
  * What a proposal reference says about how much it changes
- * (`../../specifications/ui/DCR-draft-change-review.md` DCR-FR-HVXK,
+ * (`../../specifications/ui/DCR-task-change-review.md` DCR-FR-HVXK,
  * DCR-FR-OYRR; `PCR-prompt-change-review.md` PCR-FR-RFJC; `CMT-comments.md`
  * CMT-FR-48).
  *

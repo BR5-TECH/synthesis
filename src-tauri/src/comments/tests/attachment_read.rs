@@ -11,12 +11,12 @@ use super::*;
 fn cms_ts68_read_attachment_bytes_matches_the_surface_read_and_fetches_nothing() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
-    let draft = make_draft(root, "artifact-window");
+    let task = make_task(root, "artifact-window");
     let png = b"\x89PNGbytes";
     let thread = open_discussion_in(
         root,
         root,
-        &DiscussionTarget::Draft { draft_id: draft.clone() },
+        &DiscussionTarget::Task { task_id: task.clone() },
         None,
         "look at this".into(),
         vec![inline_png("diff.png", png), url_png("https://example.test/a.png", Some("spec v2"))],
@@ -28,7 +28,7 @@ fn cms_ts68_read_attachment_bytes_matches_the_surface_read_and_fetches_nothing()
         other => panic!("expected a blob, got {other:?}"),
     };
 
-    let internal = read_attachment_bytes(root, root, &thread.id, &digest, Some(&draft)).unwrap();
+    let internal = read_attachment_bytes(root, root, &thread.id, &digest, Some(&task)).unwrap();
     let surface = read_attachment_in(root, attachment_scope(&thread), &thread, &digest).unwrap();
     assert_eq!(internal, surface, "one path with one set of rules");
     assert_eq!(internal.media_type, "image/png");
@@ -43,7 +43,7 @@ fn cms_ts68_read_attachment_bytes_matches_the_surface_read_and_fetches_nothing()
     // `attachment_not_found`, and no address was requested for either.
     for absent in ["https://example.test/a.png", "deadbeef"] {
         assert_eq!(
-            read_attachment_bytes(root, root, &thread.id, absent, Some(&draft)).unwrap_err(),
+            read_attachment_bytes(root, root, &thread.id, absent, Some(&task)).unwrap_err(),
             ERR_ATTACHMENT_NOT_FOUND,
             "{absent}",
         );
@@ -51,7 +51,7 @@ fn cms_ts68_read_attachment_bytes_matches_the_surface_read_and_fetches_nothing()
     // A thread the caller named wrongly finds nothing rather than being
     // served another scope's file (CMS-FR-49).
     assert_eq!(
-        read_attachment_bytes(root, root, "no-such-thread", &digest, Some(&draft)).unwrap_err(),
+        read_attachment_bytes(root, root, "no-such-thread", &digest, Some(&task)).unwrap_err(),
         ERR_DISCUSSION_NOT_FOUND,
     );
 }
@@ -77,40 +77,39 @@ fn cms_ts68_read_attachment_bytes_is_not_a_registered_command() {
     let _ = read_attachment_bytes;
 }
 
-/// CMS-FR-53, CMS-FR-55, CMS-FR-57, CMS-FR-58: a discussion is opened with its first comment, in the draft's
+/// CMS-FR-53, CMS-FR-55, CMS-FR-57, CMS-FR-58: a discussion is opened with its first comment, in the task's
 /// one reserved log, carrying no anchor and no file.
 #[test]
 fn opening_a_discussion_writes_the_reserved_log_and_carries_no_anchor() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
-    let draft = make_draft(root, "artifact-window");
+    let task = make_task(root, "artifact-window");
 
-    let thread =
-        open_discussion(root, &draft, "rework the graduation part", "2026-02-01T00:00:00Z");
+    let thread = open_discussion(root, &task, "rework the graduation part", "2026-02-01T00:00:00Z");
 
-    let lines = discussion_log_lines(root, &draft);
+    let lines = discussion_log_lines(root, &task);
     assert_eq!(lines.len(), 2, "one opening and one comment, in one append");
     assert!(lines[0].contains("\"type\":\"discussion_opened\""));
     assert!(lines[1].contains("\"type\":\"comment_added\""));
 
     assert!(!thread.is_fragment_targeted());
-    assert!(thread.draft_id().is_some());
-    assert_eq!(thread.draft_id(), Some(draft.as_str()));
+    assert!(thread.task_id().is_some());
+    assert_eq!(thread.task_id(), Some(task.as_str()));
     assert_eq!(thread.artifact_id(), None);
     assert_eq!(thread.fragment_target, None);
     assert_eq!(thread.comments.len(), 1);
     assert!(matches!(thread.comments[0].author, Participant::Human { .. }));
 
     // CMS-FR-55: the filename is reserved rather than derived, and lives
-    // inside the draft's own committed folder.
-    assert!(draft_comments_dir(root, &draft).unwrap().join(DISCUSSION_LOG_NAME).is_file());
+    // inside the task's own committed folder.
+    assert!(task_comments_dir(root, &task).unwrap().join(DISCUSSION_LOG_NAME).is_file());
     assert!(!comments_dir(root).exists(), "nothing was written into the committed comments folder",);
 
     // CMS-FR-58: a second discussion joins the same log, and the two read
     // back in the order they were begun.
-    let second = open_discussion(root, &draft, "and the archive part?", "2026-02-02T00:00:00Z");
-    assert_eq!(discussion_log_lines(root, &draft).len(), 4);
-    let listed = fold_discussion(root, &draft);
+    let second = open_discussion(root, &task, "and the archive part?", "2026-02-02T00:00:00Z");
+    assert_eq!(discussion_log_lines(root, &task).len(), 4);
+    let listed = fold_discussion(root, &task);
     assert_eq!(
         listed.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
         vec![thread.id.as_str(), second.id.as_str()],
@@ -129,15 +128,15 @@ fn opening_a_discussion_writes_the_reserved_log_and_carries_no_anchor() {
 fn a_whole_target_discussion_serializes_a_fragment_target_that_is_present_and_null() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
-    let draft = make_draft(root, "artifact-window");
-    let thread = open_discussion(root, &draft, "where should this go?", "2026-02-01T00:00:00Z");
+    let task = make_task(root, "artifact-window");
+    let thread = open_discussion(root, &task, "where should this go?", "2026-02-01T00:00:00Z");
 
     let json = serde_json::to_value(&thread).expect("a thread serializes");
     let object = json.as_object().expect("an object");
     assert!(object.contains_key("fragmentTarget"), "the field is present, not skipped: {json}",);
     assert!(object["fragmentTarget"].is_null());
     assert_eq!(object["target"]["kind"], serde_json::json!("draft"));
-    assert_eq!(object["target"]["draftId"], serde_json::json!(draft));
+    assert_eq!(object["target"]["draftId"], serde_json::json!(task));
     for removed in ["scope", "kind", "artifactId", "draftId", "noteId", "anchor"] {
         assert!(!object.contains_key(removed), "{removed} is not a field of the record");
     }
@@ -150,7 +149,7 @@ fn a_whole_target_discussion_serializes_a_fragment_target_that_is_present_and_nu
     // A payload that omits the field reads back as whole-target.
     let without = serde_json::json!({
         "id": thread.id,
-        "target": { "kind": "draft", "draftId": draft },
+        "target": { "kind": "draft", "draftId": task },
         "comments": [],
         "locked": false,
         "resolved": false,
@@ -167,9 +166,9 @@ fn a_whole_target_discussion_serializes_a_fragment_target_that_is_present_and_nu
 fn a_discussion_takes_every_operation_an_anchored_thread_takes() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
-    let draft = make_draft(root, "artifact-window");
-    let target = ThreadRef::discussion(&draft);
-    let thread = open_discussion(root, &draft, "first", "2026-02-01T00:00:00Z");
+    let task = make_task(root, "artifact-window");
+    let target = ThreadRef::discussion(&task);
+    let thread = open_discussion(root, &task, "first", "2026-02-01T00:00:00Z");
     let first_comment = thread.comments[0].id.clone();
 
     // A reply, quoting the opening comment.
@@ -186,13 +185,13 @@ fn a_discussion_takes_every_operation_an_anchored_thread_takes() {
     assert_eq!(replied.comments.len(), 2);
     assert_eq!(replied.comments[1].quotes[0].comment_id, first_comment);
 
-    // CMS-FR-49: the blob lands in the draft's own attachment folder and
+    // CMS-FR-49: the blob lands in the task's own attachment folder and
     // reads back through the same path an anchored thread's does.
     let digest = match only_attachments(&replied)[0] {
         Attachment::Blob { digest, .. } => digest.clone(),
         other => panic!("expected a blob, got {other:?}"),
     };
-    assert!(draft_comments_dir(root, &draft)
+    assert!(task_comments_dir(root, &task)
         .unwrap()
         .join(ATTACHMENTS_SUBDIR)
         .join(&digest)
@@ -238,7 +237,7 @@ fn a_discussion_takes_every_operation_an_anchored_thread_takes() {
     // CMS-FR-17: and a resolution stops the agent exactly as it stops a person.
     set_resolution_to(root, target, &thread.id, true, &human("raver119"), "2026-02-01T00:05:00Z")
         .unwrap();
-    let before = discussion_log_lines(root, &draft).len();
+    let before = discussion_log_lines(root, &task).len();
     assert_eq!(
         append_agent_comment_to(
             root,
@@ -251,7 +250,7 @@ fn a_discussion_takes_every_operation_an_anchored_thread_takes() {
         .unwrap_err(),
         ERR_DISCUSSION_RESOLVED,
     );
-    assert_eq!(discussion_log_lines(root, &draft).len(), before);
+    assert_eq!(discussion_log_lines(root, &task).len(), before);
 }
 
 /// CMS-FR-54, CMS-FR-59, CMS-FR-52: re-anchoring is the one command of the contract surface a
@@ -260,14 +259,14 @@ fn a_discussion_takes_every_operation_an_anchored_thread_takes() {
 fn a_discussion_refuses_a_reanchor_and_appends_nothing() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
-    let draft = make_draft(root, "artifact-window");
-    let thread = open_discussion(root, &draft, "first", "2026-02-01T00:00:00Z");
-    let before = discussion_log_lines(root, &draft);
+    let task = make_task(root, "artifact-window");
+    let thread = open_discussion(root, &task, "first", "2026-02-01T00:00:00Z");
+    let before = discussion_log_lines(root, &task);
 
     assert_eq!(
         reanchor_to(
             root,
-            ThreadRef::discussion(&draft),
+            ThreadRef::discussion(&task),
             &thread.id,
             anchor(0, 5, "intro"),
             &human("raver119"),
@@ -276,23 +275,23 @@ fn a_discussion_refuses_a_reanchor_and_appends_nothing() {
         .unwrap_err(),
         ERR_NOT_FRAGMENT_TARGETED,
     );
-    assert_eq!(discussion_log_lines(root, &draft), before);
+    assert_eq!(discussion_log_lines(root, &task), before);
 }
 
-/// CMS-FR-56, CMS-FR-58, CMS-FR-40: a draft's whole-target discussion is served by the owner
+/// CMS-FR-56, CMS-FR-58, CMS-FR-40: a task's whole-target discussion is served by the owner
 /// listing and the project-wide listing, and by no per-file fragment listing.
 #[test]
 fn a_whole_target_discussion_reaches_no_per_file_listing() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
-    let draft = make_draft(root, "artifact-window");
-    let discussion = open_discussion(root, &draft, "the whole thing", "2026-02-01T00:00:00Z");
+    let task = make_task(root, "artifact-window");
+    let discussion = open_discussion(root, &task, "the whole thing", "2026-02-01T00:00:00Z");
 
-    // Two anchored threads on the draft's own files, in the same folder.
+    // Two anchored threads on the task's own files, in the same folder.
     for file in ["ui/spec.md", "notes.md"] {
         append_as_scoped(
             root,
-            LogScope::Draft { draft_id: &draft },
+            LogScope::Task { task_id: &task },
             file,
             &human("raver119"),
             "2026-02-01T00:00:00Z",
@@ -324,27 +323,27 @@ fn a_whole_target_discussion_reaches_no_per_file_listing() {
     }
 
     for file in ["ui/spec.md", "notes.md"] {
-        let listed = list_draft_fragment_discussions_in(root, &draft, file);
+        let listed = list_task_fragment_discussions_in(root, &task, file);
         assert_eq!(listed.len(), 1, "only that file's anchored thread");
         assert!(listed.iter().all(|t| t.is_fragment_targeted()));
         assert!(listed.iter().all(|t| t.id != discussion.id));
     }
     assert!(
-        list_all_draft_fragment_discussions_in(root, &draft).iter().all(|t| t.id != discussion.id),
+        list_all_task_fragment_discussions_in(root, &task).iter().all(|t| t.id != discussion.id),
         "the reserved log is not one of the per-file logs",
     );
     let all = list_all_discussions_in(root, root);
     let listed = all
         .iter()
         .find(|i| i.discussion.id == discussion.id)
-        .expect("CMS-FR-40: the project-wide listing carries a draft's discussion");
-    assert_eq!(listed.discussion.target, DiscussionTarget::Draft { draft_id: draft.clone() });
+        .expect("CMS-FR-40: the project-wide listing carries a task's discussion");
+    assert_eq!(listed.discussion.target, DiscussionTarget::Task { task_id: task.clone() });
 }
 
-/// CMS-FR-51, CMS-FR-57, CMS-FR-55, CMS-FR-39: a `draft_id` naming no draft appends nothing, and no draft
+/// CMS-FR-51, CMS-FR-57, CMS-FR-55, CMS-FR-39: a `task_id` naming no task appends nothing, and no task
 /// file can ever be given the reserved log's filename.
 #[test]
-fn a_discussion_needs_a_draft_and_the_reserved_name_collides_with_nothing() {
+fn a_discussion_needs_a_task_and_the_reserved_name_collides_with_nothing() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
 
@@ -352,41 +351,41 @@ fn a_discussion_needs_a_draft_and_the_reserved_name_collides_with_nothing() {
         open_discussion_in(
             root,
             root,
-            &DiscussionTarget::Draft { draft_id: "no-such-draft".to_string() },
+            &DiscussionTarget::Task { task_id: "no-such-task".to_string() },
             None,
             "hello".into(),
             vec![inline_png("shot.png", b"bytes")],
             Stamp { by: &human("raver119"), at: "2026-02-01T00:00:00Z" }
         )
         .unwrap_err(),
-        ERR_DRAFT_NOT_FOUND,
+        ERR_TASK_NOT_FOUND,
     );
     assert!(
-        !root.join(DRAFTS_REL).join("no-such-draft").exists(),
+        !root.join(TASKS_REL).join("no-such-task").exists(),
         "nothing was written, the attachment included",
     );
 
     // CMS-FR-55: `log_id` is 32 hex characters, so no derivation of it can
     // produce the reserved name however the author names a file.
-    let draft = make_draft(root, "artifact-window");
+    let task = make_task(root, "artifact-window");
     assert_ne!(format!("{}.jsonl", log_id("discussion")), DISCUSSION_LOG_NAME);
     assert_ne!(format!("{}.jsonl", log_id("discussion.jsonl")), DISCUSSION_LOG_NAME,);
-    let discussion = open_discussion(root, &draft, "first", "2026-02-01T00:00:00Z");
+    let discussion = open_discussion(root, &task, "first", "2026-02-01T00:00:00Z");
     let derived =
-        ThreadRef::draft_file(&draft, "discussion").scope.log_path(root, "discussion").unwrap();
+        ThreadRef::task_file(&task, "discussion").scope.log_path(root, "discussion").unwrap();
     assert_ne!(
         derived,
-        discussion_log_path(root, &draft).unwrap(),
+        discussion_log_path(root, &task).unwrap(),
         "a file named `discussion` gets a log of its own",
     );
-    assert_eq!(fold_discussion(root, &draft).len(), 1);
-    assert_eq!(fold_discussion(root, &draft)[0].id, discussion.id);
+    assert_eq!(fold_discussion(root, &task).len(), 1);
+    assert_eq!(fold_discussion(root, &task)[0].id, discussion.id);
 }
 
-/// CMS-FR-51, CMS-FR-57, CMS-FR-55 / CMS-FR-39: deleting the draft takes its discussions with it,
+/// CMS-FR-51, CMS-FR-57, CMS-FR-55 / CMS-FR-39: deleting the task takes its discussions with it,
 /// and touches no artifact-scoped log.
 #[test]
-fn deleting_a_draft_takes_its_discussion_log_and_leaves_the_project_alone() {
+fn deleting_a_task_takes_its_discussion_log_and_leaves_the_project_alone() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
     touch(root, "specs/a.md");
@@ -394,15 +393,15 @@ fn deleting_a_draft_takes_its_discussion_log_and_leaves_the_project_alone() {
     let project_log = log_path(root, "specs/a.md").unwrap();
     let before = std::fs::read(&project_log).unwrap();
 
-    let draft = make_draft(root, "artifact-window");
-    open_discussion(root, &draft, "private thinking", "2026-02-01T00:00:00Z");
-    let discussion_log = discussion_log_path(root, &draft).unwrap();
+    let task = make_task(root, "artifact-window");
+    open_discussion(root, &task, "private thinking", "2026-02-01T00:00:00Z");
+    let discussion_log = discussion_log_path(root, &task).unwrap();
     assert!(discussion_log.is_file());
 
-    crate::drafts::delete_draft_impl(root, root, &draft).expect("delete");
+    crate::tasks::delete_task_impl(root, root, &task).expect("delete");
 
-    assert!(!discussion_log.exists(), "the log went with the draft's folder");
-    assert!(fold_discussion(root, &draft).is_empty());
+    assert!(!discussion_log.exists(), "the log went with the task's folder");
+    assert!(fold_discussion(root, &task).is_empty());
     assert_eq!(
         std::fs::read(&project_log).unwrap(),
         before,
@@ -410,7 +409,7 @@ fn deleting_a_draft_takes_its_discussion_log_and_leaves_the_project_alone() {
     );
 }
 
-/// CMS-FR-48 / CMS-FR-49: a draft's attachment is served against that draft
+/// CMS-FR-48 / CMS-FR-49: a task's attachment is served against that task
 /// and against nothing else.
 #[test]
 fn an_attachment_read_is_confined_to_the_scope_its_caller_names() {
@@ -418,7 +417,7 @@ fn an_attachment_read_is_confined_to_the_scope_its_caller_names() {
     let root = &crate::fs::RootFs::for_root(dir.path());
     let png = b"shared-bytes";
 
-    // The same bytes attached in the project and in a draft's discussion.
+    // The same bytes attached in the project and in a task's discussion.
     let artifact_thread = open_artifact_fragment_in(
         root,
         "specs/a.md",
@@ -429,11 +428,11 @@ fn an_attachment_read_is_confined_to_the_scope_its_caller_names() {
         "2026-01-01T00:00:00Z",
     )
     .unwrap();
-    let draft = make_draft(root, "artifact-window");
+    let task = make_task(root, "artifact-window");
     let discussion = open_discussion_in(
         root,
         root,
-        &DiscussionTarget::Draft { draft_id: draft.clone() },
+        &DiscussionTarget::Task { task_id: task.clone() },
         None,
         "look".into(),
         vec![inline_png("shot.png", png)],
@@ -441,13 +440,13 @@ fn an_attachment_read_is_confined_to_the_scope_its_caller_names() {
     )
     .unwrap();
 
-    // Named with its draft, the discussion's own copy is what is served.
-    let found = locate_discussion_for_attachment(root, root, &discussion.id, Some(&draft))
-        .expect("the discussion is in that draft");
+    // Named with its task, the discussion's own copy is what is served.
+    let found = locate_discussion_for_attachment(root, root, &discussion.id, Some(&task))
+        .expect("the discussion is in that task");
     assert_eq!(found.id, discussion.id);
-    assert_eq!(attachment_scope(&found), LogScope::Draft { draft_id: &draft },);
+    assert_eq!(attachment_scope(&found), LogScope::Task { task_id: &task },);
 
-    // One discussion has one identity: named with no draft, or with a draft that
+    // One discussion has one identity: named with no task, or with a task that
     // does not hold it, the id still resolves to the same record, and the scope
     // the blob is read from is the discussion's own owner.
     let by_id = locate_discussion_for_attachment(root, root, &discussion.id, None)
@@ -459,17 +458,17 @@ fn an_attachment_read_is_confined_to_the_scope_its_caller_names() {
             .id,
         artifact_thread.id,
     );
-    let other = make_draft(root, "second-draft");
+    let other = make_task(root, "second-task");
     let via_other = locate_discussion_for_attachment(root, root, &discussion.id, Some(&other))
-        .expect("a draft that does not hold it falls back to the id");
+        .expect("a task that does not hold it falls back to the id");
     assert_eq!(via_other, found);
-    let artifact_via_draft =
-        locate_discussion_for_attachment(root, root, &artifact_thread.id, Some(&draft))
+    let artifact_via_task =
+        locate_discussion_for_attachment(root, root, &artifact_thread.id, Some(&task))
             .expect("the artifact thread is found by id");
     assert_eq!(
-        attachment_scope(&artifact_via_draft),
+        attachment_scope(&artifact_via_task),
         LogScope::Artifact,
-        "its blobs are read from its own owner's scope, not the draft named",
+        "its blobs are read from its own owner's scope, not the task named",
     );
 }
 
@@ -511,7 +510,7 @@ fn an_opening_event_of_the_wrong_kind_for_its_log_folds_to_nothing() {
         ]
     };
     assert!(
-        fold_events_for(FoldTarget::DraftDiscussion { draft_id: "d1" }, anchored("t1")).is_empty(),
+        fold_events_for(FoldTarget::TaskDiscussion { task_id: "d1" }, anchored("t1")).is_empty(),
         "an anchored thread in the reserved discussion log is not served",
     );
 
@@ -523,8 +522,8 @@ fn an_opening_event_of_the_wrong_kind_for_its_log_folds_to_nothing() {
             at: "2026-02-01T00:00:00Z".into(),
             by: human("raver119"),
             body: EventBody::DiscussionOpened {
-                target: Some(DiscussionTarget::Draft { draft_id: "d1".into() }),
-                draft_id: None,
+                target: Some(DiscussionTarget::Task { task_id: "d1".into() }),
+                task_id: None,
                 fragment_target: None,
                 map_node: None,
             },
@@ -552,7 +551,7 @@ fn an_opening_event_of_the_wrong_kind_for_its_log_folds_to_nothing() {
         fold_events("a.md", discussion.clone()).is_empty(),
         "a discussion in a per-file log is not served either",
     );
-    let folded = fold_events_for(FoldTarget::DraftDiscussion { draft_id: "d1" }, discussion);
+    let folded = fold_events_for(FoldTarget::TaskDiscussion { task_id: "d1" }, discussion);
     assert_eq!(folded.len(), 1);
     assert!(!folded[0].is_fragment_targeted());
 }

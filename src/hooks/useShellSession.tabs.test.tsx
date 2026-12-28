@@ -7,7 +7,7 @@ import type {
   WorktreeContext,
 } from "../types";
 import { resetPanelReveals } from "../state/panelReveal";
-import { resetDraftProposals } from "../state/draftProposals";
+import { resetTaskProposals } from "../state/taskProposals";
 import {
   FLOW_BODY,
   seedDirty,
@@ -76,7 +76,7 @@ beforeEach(() => {
   resetPanelReveals();
   // Module-level for the same reason, and holding what the shell's teardown is
   // asserted to discard (DCR-FR-33).
-  resetDraftProposals();
+  resetTaskProposals();
   eventHandlers = [];
   failWrites = new Set();
   invokeMock.mockReset();
@@ -263,11 +263,11 @@ describe("useShellSession closes tabs for removed paths (TAB-FR-19)", () => {
     expect(logDebugMock).not.toHaveBeenCalled();
   });
 
-  // The Flow branch of the close loop (`flows.closeTab`) and the draft-tab
-  // exemption are otherwise unexercised: a draft is keyed by `draftId` and has
+  // The Flow branch of the close loop (`flows.closeTab`) and the task-tab
+  // exemption are otherwise unexercised: a task is keyed by `taskId` and has
   // no path (TAB-FR-17), so `tabPath` returns null and it must survive. Adding
-  // `?? t.draftId` to `tabPath` would silently close drafts — this catches that.
-  it("closes a removed Flow tab and leaves draft tabs alone", async () => {
+  // `?? t.taskId` to `tabPath` would silently close tasks — this catches that.
+  it("closes a removed Flow tab and leaves task tabs alone", async () => {
     const { result } = renderHook(() => useShellSession());
 
     act(() =>
@@ -277,7 +277,7 @@ describe("useShellSession closes tabs for removed paths (TAB-FR-19)", () => {
         artifactType: "flow",
       }),
     );
-    act(() => result.current.openDraft({ id: "d1", name: "Untitled" }));
+    act(() => result.current.openTask({ id: "d1", name: "Untitled" }));
     expect(result.current.tabs.some((t) => t.kind === "flow")).toBe(true);
     expect(result.current.tabs.some((t) => t.kind === "draft")).toBe(true);
 
@@ -286,7 +286,7 @@ describe("useShellSession closes tabs for removed paths (TAB-FR-19)", () => {
 
     await waitFor(() => {
       expect(result.current.tabs.some((t) => t.kind === "flow")).toBe(false);
-      // The draft tab is untouched — it names no path.
+      // The task tab is untouched — it names no path.
       expect(result.current.tabs.some((t) => t.kind === "draft")).toBe(true);
     });
   });

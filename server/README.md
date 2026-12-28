@@ -8,7 +8,7 @@ surface and WebSocket endpoints of the application service and the relay.
 
 The crate holds two responsibilities. The **application service** owns identity,
 teams, organizations, memberships, invitations, devices, projects, project
-access control, drafts, and conversations. The **relay boundary** owns the
+access control, tasks, and conversations. The **relay boundary** owns the
 routing state between IDE workers and remote clients, and reads no application
 payload. V1 holds every record in memory, and it carries the **remote session**
 of one IDE and its mobile clients over three WebSocket endpoints.
@@ -102,7 +102,7 @@ listener and of the shutdown, the service writes one record for each served
 application request and one for each relay operation:
 
 ```json
-{"event":"request","method":"POST","route":"/v1/projects/{project_id}/drafts","status":201,"records":{"project_id":"…","id":"…"}}
+{"event":"request","method":"POST","route":"/v1/projects/{project_id}/tasks","status":201,"records":{"project_id":"…","id":"…"}}
 {"event":"relay","operation":"register_worker","connection_id":"…","instance_id":"…","outcome":"ok"}
 ```
 
@@ -110,7 +110,7 @@ A request record names the route template, never the path, so an identifier
 reaches it as a named parameter alone. A relay record names the connection
 identifier, the `instance_id`, and the operation.
 
-No record holds the token, a client handle, a key, an email address, Draft
+No record holds the token, a client handle, a key, an email address, Task
 content, or a Conversation message body. The health route writes no record.
 
 ## Shutdown
@@ -179,7 +179,7 @@ with its request, its answer, and the permission it needs:
 /v1/users            /v1/teams          /v1/organizations
 /v1/memberships      /v1/invitations    /v1/devices
 /v1/roles            /v1/projects       /v1/projects/{project_id}/grants
-/v1/projects/{project_id}/drafts        /v1/drafts/{draft_id}
+/v1/projects/{project_id}/tasks        /v1/tasks/{task_id}
 /v1/projects/{project_id}/conversations /v1/conversations/{conversation_id}
 /v1/relay/workers    /v1/relay/workers/{instance_id}
 /v1/relay/projects
@@ -252,9 +252,9 @@ and a `message`. The codes are `unauthenticated`, `forbidden`, `not_found`,
 
 | Role | Permissions |
 | --- | --- |
-| `viewer` | `project.read`, `draft.read`, `conversation.read` |
-| `contributor` | the viewer permissions, `draft.create`, `draft.update`, `draft.archive`, `conversation.create`, `conversation.append`, `conversation.update`, `conversation.resolve` |
-| `administrator` | the contributor permissions, `project.update`, `project.manage_acl`, `draft.delete`, `draft.graduate`, `conversation.lock` |
+| `viewer` | `project.read`, `task.read`, `conversation.read` |
+| `contributor` | the viewer permissions, `task.create`, `task.update`, `task.archive`, `conversation.create`, `conversation.append`, `conversation.update`, `conversation.resolve` |
+| `administrator` | the contributor permissions, `project.update`, `project.manage_acl`, `task.delete`, `task.graduate`, `conversation.lock` |
 | `owner` | every permission |
 
 `GET /v1/roles` publishes the same mapping, so a client reads it rather than
@@ -268,7 +268,7 @@ grant is changed by a transfer of ownership alone.
 
 V1 holds every record in memory behind the repository ports. A restart loses
 every user, team, organization, membership, invitation, device, project, grant,
-draft, and conversation, then reconciles the administrator user again. The relay
+task, and conversation, then reconciles the administrator user again. The relay
 loses every worker route and every client handle as well: the relay reports no
 session as active, a worker reconnects and announces again, and a client whose
 handle the restart dropped holds a new registration before it is routed again. A
@@ -417,8 +417,8 @@ commit-hash tag, and no branch tag.
 
 Because the trigger is the publication of a release rather than the creation of
 a tag, the workflow runs for a stable release and for a pre-release alike, and
-does not run for a draft. A draft that is published later is built at that
-moment.
+does not run for a draft release. A draft that is published later is built at
+that moment.
 
 **No check of the publishing workflow is required by any branch-protection
 rule.** A failed publication never blocks a merge, and a merge never waits on a

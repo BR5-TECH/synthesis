@@ -36,7 +36,7 @@ Four tools, conforming to `TLC-tool-conventions.md` in full. They are attached b
 ### The descriptions
 - `list_plan_issues` — *"List the issues of the delivery plan: the issues of the selected GitHub Project. Filter by state, Type, milestone, Status, label, or parent. The first page reads the plan from GitHub now, and also gives the catalog: the milestones, the Types, the Status options, and the labels that exist. Use it to see what the plan holds before you propose a change."*
 - `search_plan_issues` — *"Search the issues of the delivery plan by words in the title or the body. It reads the plan from GitHub now. Use it to find out whether the plan already holds an issue for a part of a design."*
-- `read_plan_issue` — *"Read one issue of the delivery plan in full by its number: body, labels, milestone, parent, sub-issues, Status, and relations. It reads no issue that is not part of the plan."*
+- `read_plan_issue` — *"Read one issue of the delivery plan in full: body, labels, milestone, parent, sub-issues, Status, and relations. Pass its issue number, or its item id where the plan is a Flow file. The id of a task is not such a number: read the text of a task with `read_task`. It reads no issue that is not part of the plan."*
 - `list_plan_milestones` — *"List the milestones of the repository of the delivery plan, open and closed: number, title, description, due date, state, and the count of open and closed plan issues of each. It reads milestones only. The issues of a milestone come from `list_plan_issues`. Use it before you propose to create, change, close, or reopen a milestone."*
 
 ### Arguments

@@ -1,7 +1,7 @@
 /**
  * A package of a plan proposal (`MPR-map-plan-proposals.md` MPR-FR-SDHR): one
- * new feature with the change requests that name it, or one new defect with its
- * change request. The surfaces give a Go on
+ * new feature with the tasks that name it, or one new defect with its
+ * task. The surfaces give a Go on
  * it with the draft edits of the author (`MPV-map-proposal-review.md`
  * MPV-FR-DSCA, `RMP-roadmap-proposal.md` RMP-FR-DTPP).
  */

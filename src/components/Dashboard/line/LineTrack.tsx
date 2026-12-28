@@ -51,7 +51,7 @@ function FeatureDetails({ feature }: { feature: LineFeature }) {
           : feature.kind === "hld_feature"
             ? "In the HLD, not planned yet"
             : feature.marks.length === 0
-              ? "No change request yet"
+              ? "No task yet"
               : `${feature.merged} of ${feature.marks.length} merged`}
       </div>
       {feature.gap === "changed" && <div className="dash-tip__fact">The HLD text changed after the plan</div>}

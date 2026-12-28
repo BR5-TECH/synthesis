@@ -56,7 +56,7 @@ fn off_round_trips_and_auto_removes_the_key() {
 fn a_payload_that_names_no_mode_keeps_off() {
     let dir = TempDir::new().unwrap();
     write_raw(&dir, "openspecMode = \"off\"\n");
-    let config = ProjectConfig { draft_template: Some("T".to_string()), ..Default::default() };
+    let config = ProjectConfig { task_template: Some("T".to_string()), ..Default::default() };
     save_project_config_to(&root(&dir), config).unwrap();
     assert!(committed(&dir).contains("openspecMode = \"off\""), "{}", committed(&dir));
 }
@@ -70,7 +70,7 @@ fn a_malformed_stored_value_reads_auto_and_the_next_write_drops_it() {
     let config = load_project_config_from(&root(&dir)).unwrap();
     assert_eq!(config.openspec_mode.as_deref(), Some("auto"));
 
-    let unrelated = ProjectConfig { draft_template: Some("T".to_string()), ..Default::default() };
+    let unrelated = ProjectConfig { task_template: Some("T".to_string()), ..Default::default() };
     save_project_config_to(&root(&dir), unrelated).unwrap();
     assert!(!committed(&dir).contains("openspecMode"), "{}", committed(&dir));
 }
@@ -84,7 +84,7 @@ fn another_value_is_refused_and_nothing_is_written() {
     let before = committed(&dir);
     let config = ProjectConfig {
         openspec_mode: Some("on".to_string()),
-        draft_template: Some("T".to_string()),
+        task_template: Some("T".to_string()),
         ..Default::default()
     };
     assert_eq!(

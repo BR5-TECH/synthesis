@@ -12,7 +12,7 @@
  *
  * Pure, and deliberately ignorant of who holds the buffer: a Diff tab's target
  * is the artifact's editing session (DFV-FR-42) and a review's is the proposal's
- * candidate buffer (`DCR-draft-change-review.md` DCR-FR-25), and neither
+ * candidate buffer (`DCR-task-change-review.md` DCR-FR-25), and neither
  * difference reaches this far.
  */
 

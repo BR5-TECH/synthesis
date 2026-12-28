@@ -238,7 +238,7 @@
 }
 .rmp-card__facts { margin: 0; font-size: var(--fs-ui-sm); color: var(--fg-3); }
 .rmp-card__decision { color: var(--warn); }
-/* RMP-FR-KLYF: the change requests of a package, as one quiet ordered list. */
+/* RMP-FR-KLYF: the tasks of a package, as one quiet ordered list. */
 .rmp-package { display: grid; gap: 2px; }
 .rmp-package__title { margin: 0; font-size: var(--fs-ui-sm); font-weight: 600; color: var(--fg-2); }
 .rmp-package__list { margin: 0; padding-left: 1.6em; font-size: var(--fs-ui-sm); color: var(--fg-3); }

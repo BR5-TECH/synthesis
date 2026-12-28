@@ -213,7 +213,7 @@ pub(super) fn decisions(entries: &[(&str, &str)]) -> DecideChangesArgs {
 }
 
 // ---------------------------------------------------------------------------
-// propose_change_edits
+// propose_task_edits
 // ---------------------------------------------------------------------------
 
 // PCE-FR-QYDD / PCE-FR-MRWZ: a portable tool with the fixed description, and
@@ -474,7 +474,7 @@ fn pce_logs_ids_and_counts_and_no_text() {
 }
 
 // ---------------------------------------------------------------------------
-// decide_change_edits
+// decide_task_edits
 // ---------------------------------------------------------------------------
 
 // DCE-FR-QIKC / DCE-FR-ILCP: a portable tool with the fixed description and
@@ -578,7 +578,7 @@ fn dce_discuss_opens_a_hunk_discussion_of_the_change() {
         vec![comments::Attachment::ProposalHunk {
             proposal_id: record.id.clone(),
             hunk_id: tasks.clone(),
-            draft_id: None,
+            task_id: None,
             artifact_id: None,
             change: Some(comments::ChangeOwnerRef {
                 stream_id: STREAM.into(),
@@ -678,7 +678,7 @@ fn dce_refuses_other_actions_and_a_missing_instruction() {
     assert!(now.ledger.iter().all(|row| row.state == crate::prompt_proposals::HunkState::Pending));
 }
 
-/// A call of `decide_change_edits`, which runs its decisions on a blocking
+/// A call of `decide_task_edits`, which runs its decisions on a blocking
 /// thread (CAR-FR-AQHX), so it needs an executor and not one poll.
 fn decide_now<F: std::future::Future>(future: F) -> F::Output {
     tauri::async_runtime::block_on(future)

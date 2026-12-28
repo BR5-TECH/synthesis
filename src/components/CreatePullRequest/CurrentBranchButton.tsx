@@ -3,7 +3,7 @@
  * (`../../../specifications/ui/CHG-changes.md` CHG-FR-UPFP, CHG-FR-UCRL;
  * `../../../specifications/ui/GIT-git.md` GIT-FR-05).
  *
- * The Changes panel's footer and the Git panel's PRs rail both render it, so
+ * The Commits panel's footer and the Git panel's PRs rail both render it, so
  * the two offer a pull request on the same terms. It starts nothing itself: it
  * opens the shared window with the current branch as its source. A click waits
  * for the stack answer of the branch before it builds the source, and the

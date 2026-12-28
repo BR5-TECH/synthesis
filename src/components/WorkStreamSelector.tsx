@@ -51,7 +51,7 @@ export interface WorkStreamSelectorProps {
    * ordering has one implementation (per `WTS-worktree-selector.md` WTS-FR-22).
    */
   onActivate: (path: string) => Promise<{ ok: true } | { ok: false; error?: string }>;
-  /** WSS-FR-QSAF: route to the Changes panel, where uncommitted work is settled. */
+  /** WSS-FR-QSAF: route to the Commits panel, where uncommitted work is settled. */
   onOpenChanges?: () => void;
   /**
    * WSS-FR-AWRS: open the bottom panel on the Runs surface with its graduation
@@ -178,28 +178,28 @@ export function WorkStreamSelector({
   const streamRefresh = useStreamRefresh(open, reload);
 
   /**
-   * WSS-FR-PSXK: the name of the draft each busy run works on, keyed by run id.
-   * A run's draft name never changes, so one read serves every later listing.
+   * WSS-FR-PSXK: the name of the task each busy run works on, keyed by run id.
+   * A run's task name never changes, so one read serves every later listing.
    */
-  const [draftNames, setDraftNames] = useState<Record<string, string>>({});
-  const draftReads = useRef<Set<string>>(new Set());
+  const [taskNames, setTaskNames] = useState<Record<string, string>>({});
+  const taskReads = useRef<Set<string>>(new Set());
   useEffect(() => {
     for (const summary of streams ?? []) {
       const runId = summary.stream.busyRunId;
-      if (!runId || draftReads.current.has(runId)) continue;
-      draftReads.current.add(runId);
+      if (!runId || taskReads.current.has(runId)) continue;
+      taskReads.current.add(runId);
       api
         .getGraduationRun(runId)
         .then((run) => {
           const name = run?.input?.draftName ?? "";
           if (mounted.current && name) {
-            setDraftNames((known) => ({ ...known, [runId]: name }));
+            setTaskNames((known) => ({ ...known, [runId]: name }));
           }
         })
         .catch((reason) => {
           // The next listing reads again, and the row names no run meanwhile.
-          draftReads.current.delete(runId);
-          logWarn(["frontend"], "busy run's draft name could not be read", {
+          taskReads.current.delete(runId);
+          logWarn(["frontend"], "busy run's task name could not be read", {
             runId,
             code: errorLogCode(reason),
           });
@@ -401,7 +401,7 @@ export function WorkStreamSelector({
       streamId: id,
       reason: code || "unknown",
     });
-    // WSS-FR-QSAF: an uncommitted worktree is settled in the Changes panel, and
+    // WSS-FR-QSAF: an uncommitted worktree is settled in the Commits panel, and
     // the refusal names which of the two worktrees holds that work.
     if (
       code === STREAM_ERRORS.dirty ||
@@ -518,8 +518,8 @@ export function WorkStreamSelector({
                 surface={surface}
                 busy={busyRow === summary.stream.id}
                 error={rowError?.id === summary.stream.id ? rowError.text : null}
-                busyDraftName={
-                  draftNames[summary.stream.busyRunId ?? ""] ?? null
+                busyTaskName={
+                  taskNames[summary.stream.busyRunId ?? ""] ?? null
                 }
                 update={updating[summary.stream.id] ?? null}
                 updateDirty={

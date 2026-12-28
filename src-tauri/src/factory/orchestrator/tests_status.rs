@@ -10,15 +10,15 @@ use super::fingerprint::{feature_fingerprint, task_fingerprint};
 use super::model::{ApprovalState, ExternalWait, ItemStatus};
 use super::plan::OutsideWaits;
 use super::status::{compute, RunFact, StatusInputs, StatusView};
-use super::store::{Approval, ChangeLink, StateFile, TaskRecord, UnpublishedChangeRequest};
+use super::store::{Approval, ChangeLink, ItemWorkRecord, StateFile, UnpublishedTask};
 use super::waits::{queue_order, waits_on};
-use crate::drafts::DraftStatus;
-use crate::flow_delivery::{delivery_state, DraftRef, ItemDeliveryState, ItemState};
+use crate::flow_delivery::{delivery_state, ItemDeliveryState, ItemState, TaskRef};
 use crate::flow_validation::model::{parse_valid, FlowDocument, Hierarchy};
 use crate::graduation::GraduationRunState as S;
 use crate::project_settings::factory_settings::{
     AutonomyLevel, ItemAutonomy, ShelfEntry, ShelfTarget,
 };
+use crate::tasks::TaskStatus;
 
 fn doc(value: serde_json::Value) -> FlowDocument {
     parse_valid(&value.to_string()).expect("a valid plan")
@@ -40,7 +40,7 @@ struct Fx {
     doc: FlowDocument,
     states: Vec<ItemDeliveryState>,
     store: StateFile,
-    active_drafts: HashSet<String>,
+    active_tasks: HashSet<String>,
     runs: HashMap<String, RunFact>,
     fps: HashMap<String, String>,
     level: AutonomyLevel,
@@ -60,7 +60,7 @@ impl Fx {
             doc,
             states,
             store: StateFile::default(),
-            active_drafts: HashSet::new(),
+            active_tasks: HashSet::new(),
             runs: HashMap::new(),
             fps,
             level: AutonomyLevel::Step,
@@ -85,7 +85,7 @@ impl Fx {
         }
     }
 
-    /// Link an OpenSpec change to each item as its change request.
+    /// Link an OpenSpec change to each item as its task.
     fn link(&mut self, ids: &[&str]) {
         for id in ids {
             self.store
@@ -117,7 +117,7 @@ impl Fx {
             document: &self.doc,
             states: &self.states,
             store: &self.store,
-            active_drafts: &self.active_drafts,
+            active_tasks: &self.active_tasks,
             runs: &self.runs,
             fingerprints: &self.fps,
             project_level: self.level,
@@ -184,9 +184,9 @@ fn feature_status_follows_its_approval_and_its_tasks() {
     assert_eq!(fx.status("f1"), ItemStatus::Waiting, "t2 is not merged");
     fx.set_state("t2", ItemState::Dropped);
     assert_eq!(fx.status("f1"), ItemStatus::Merged);
-    let new = UnpublishedChangeRequest::new("f1", "d-1");
-    let made = UnpublishedChangeRequest { item_id: Some("t1".into()), ..new.clone() };
-    let other = UnpublishedChangeRequest::new("f2", "d-1");
+    let new = UnpublishedTask::new("f1", "d-1");
+    let made = UnpublishedTask { item_id: Some("t1".into()), ..new.clone() };
+    let other = UnpublishedTask::new("f2", "d-1");
     for (change, active, expected) in [
         (&new, true, ItemStatus::Waiting),
         (&new, false, ItemStatus::Merged),
@@ -195,13 +195,13 @@ fn feature_status_follows_its_approval_and_its_tasks() {
         (&new, true, ItemStatus::Waiting),
     ] {
         fx.store.unpublished = vec![change.clone()];
-        fx.active_drafts = active.then(|| "d-1".to_string()).into_iter().collect();
+        fx.active_tasks = active.then(|| "d-1".to_string()).into_iter().collect();
         assert_eq!(fx.status("f1"), expected, "{change:?}, active {active}");
     }
-    // FOR-FR-OBVS: a record whose draft a task has already is no new work.
+    // FOR-FR-OBVS: a record whose task a task has already is no new work.
     fx.store.change_links.retain(|link| link.item_id != "t1");
-    fx.states.iter_mut().find(|s| s.item_id == "t1").unwrap().draft =
-        Some(DraftRef { id: "d-1".into(), name: "New".into(), status: DraftStatus::Active });
+    fx.states.iter_mut().find(|s| s.item_id == "t1").unwrap().task =
+        Some(TaskRef { id: "d-1".into(), name: "New".into(), status: TaskStatus::Active });
     assert_eq!(fx.status("f1"), ItemStatus::Merged);
     fx.set_state("f1", ItemState::Dropped);
     assert_eq!(fx.status("f1"), ItemStatus::Dropped);
@@ -218,9 +218,9 @@ fn a_feature_with_no_task_waits() {
 }
 
 // FOR-FR-LAQQ: `dropped`, then `not_approved` (the item or its feature), then
-// `no_change_request`, in this order.
+// `no_text`, in this order.
 #[test]
-fn dropped_then_not_approved_then_no_change_request() {
+fn dropped_then_not_approved_then_no_task() {
     let mut fx = Fx::new(plan());
     fx.set_state("t1", ItemState::Dropped);
     assert_eq!(fx.status("t1"), ItemStatus::Dropped, "dropped before not approved");
@@ -228,7 +228,7 @@ fn dropped_then_not_approved_then_no_change_request() {
     fx.approve(&["t2"]);
     assert_eq!(fx.status("t2"), ItemStatus::NotApproved, "the feature is not approved");
     fx.approve(&["f1"]);
-    assert_eq!(fx.status("t2"), ItemStatus::NoChangeRequest);
+    assert_eq!(fx.status("t2"), ItemStatus::NoTaskText);
     fx.link(&["t2"]);
     assert_eq!(fx.status("t2"), ItemStatus::Ready);
     // FOR-FR-WGVT: with the feature's approval revoked, the task cannot start.
@@ -320,7 +320,7 @@ fn a_merged_pull_request_makes_the_item_merged() {
 
 // FOR-FR-AZFH: work that the plan reports done and that has no task record
 // is merged, so it never starts again. The rule comes before the approval
-// and the change request: a done item that was never approved is merged.
+// and the task: a done item that was never approved is merged.
 #[test]
 fn work_done_outside_the_factory_counts_as_merged() {
     let mut fx = Fx::ready();
@@ -328,7 +328,7 @@ fn work_done_outside_the_factory_counts_as_merged() {
     assert_eq!(fx.status("t1"), ItemStatus::Merged);
     let mut fx = Fx::new(plan());
     fx.set_state("d1", ItemState::Done);
-    assert_eq!(fx.status("d1"), ItemStatus::Merged, "never approved, no change request");
+    assert_eq!(fx.status("d1"), ItemStatus::Merged, "never approved, no task");
     fx.set_state("d1", ItemState::Dropped);
     assert_eq!(fx.status("d1"), ItemStatus::Dropped, "dropped comes first");
 }
@@ -693,9 +693,9 @@ fn feature_fingerprint_reads_the_scope_alone() {
 }
 
 // FOR-FR-PGML, FOR-FR-NUES: the fingerprint of a task changes with its name
-// and the text of its change request alone.
+// and the text of its task alone.
 #[test]
-fn task_fingerprint_reads_the_name_and_the_change_request() {
+fn task_fingerprint_reads_the_name_and_the_task() {
     let d = plan();
     let t = d.items.iter().find(|i| i.id == "t1").unwrap().clone();
     let base = task_fingerprint(&t, "hash-1");
@@ -715,11 +715,11 @@ fn task_fingerprint_reads_the_name_and_the_change_request() {
 #[test]
 fn runs_of_a_record_are_adopted() {
     let mut store = StateFile::default();
-    store.tasks.push(TaskRecord {
+    store.tasks.push(ItemWorkRecord {
         item_id: "t1".into(),
         stream_id: Some("s1".into()),
         runs: vec!["r1".into()],
-        ..TaskRecord::default()
+        ..ItemWorkRecord::default()
     });
     let mut runs = HashMap::new();
     let fact = |at: &str, stream: &str, from: Option<&str>, merge: bool| RunFact {

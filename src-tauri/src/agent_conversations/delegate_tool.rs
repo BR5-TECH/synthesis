@@ -17,7 +17,7 @@ pub(crate) const DELEGATE_TOOL_NAME: &str = "delegate_tasks";
 pub const DELEGATION_PROMPT_TEMPLATE: &str =
     include_str!("../../../resources/prompts/delegation.md");
 
-pub(crate) const MAX_TASKS: usize = 20;
+pub(crate) const MAX_TASKS: usize = 3;
 const MAX_TITLE_CHARS: usize = 120;
 const MAX_BRIEF_CHARS: usize = 8000;
 
@@ -553,7 +553,7 @@ fn wait_for_tasks<R: tauri::Runtime>(
 mod tests {
     use super::*;
 
-    // DLG-FR-WLSG, DLG-FR-TIRL, DLT-FR-JTMX: what to do with the results, and their
+    // DLG-FR-DKCH, DLG-FR-WLSG, DLG-FR-TIRL, DLT-FR-JTMX: who divides the work, what to do with the results, and their
     // form, stand where the model reads them.
     #[test]
     fn the_delegation_texts_ask_for_no_work_two_times() {
@@ -563,6 +563,8 @@ mod tests {
                 "the rules",
                 DELEGATION_PROMPT_TEMPLATE,
                 &[
+                    "You decide if you divide the work, and how.",
+                    "A call takes at most 3 parts.",
                     "write your answer from them",
                     "Do no part again that a sub-agent finished.",
                     "Read a source again only for a point that decides your answer",
@@ -605,9 +607,9 @@ mod tests {
         let task = |agent: &str, title: &str, brief: &str| json!({ "tasks": [{ "agent": agent, "title": title, "brief": brief }] });
         let long = "x".repeat(MAX_BRIEF_CHARS + 1);
         let cases = [
-            (json!({}), "1 to 20"),
-            (json!({ "tasks": [] }), "1 to 20"),
-            (json!({ "tasks": vec![json!({}); MAX_TASKS + 1] }), "1 to 20"),
+            (json!({}), "1 to 3"),
+            (json!({ "tasks": [] }), "1 to 3"),
+            (json!({ "tasks": vec![json!({}); MAX_TASKS + 1] }), "1 to 3"),
             (task("arch", " ", "b"), "tasks[0].title"),
             (task("arch", "t", &long), "tasks[0].brief"),
             (task("lead", "t", "b"), "arch, sec"),

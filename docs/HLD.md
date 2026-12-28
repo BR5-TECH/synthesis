@@ -1511,8 +1511,9 @@ These questions must have an answer before the related features can start:
 
 ## References
 
-- `README.md`: the product and the development lifecycle.
-- `docs/README.md`: the technical architecture, persistence, and security boundaries.
-- `docs/development.md`: the build, test, and check commands.
+- `README.md`: the product.
+- `website/`: the user documentation, published at `https://br5-tech.github.io/synthesis/`.
+- `specifications/`: the detailed behavior, persistence, and security boundaries.
+- `CLAUDE.md` and `Taskfile.yaml`: the build, test, and check commands.
 - `server/README.md` and `api/openapi.yaml`: the server.
 - `specifications/`: the detailed behavior of each feature.

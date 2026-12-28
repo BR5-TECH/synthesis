@@ -1,0 +1,102 @@
+---
+title: MCP servers
+description: Connect tools such as an issue tracker or a database to the agents of your discussions.
+specs: [MSS, MCS, MCT]
+---
+
+import { Aside, Steps, Tabs, TabItem } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+An MCP server gives tools to an agent: it can read a ticket, query a database, or search a wiki. Gerald and your other agents get the tools of each server that is connected.
+
+<Aside type="caution" title="Agents use the tools without a question">
+Synthesis does not ask you before an agent calls a tool. If a server can write or delete, turn off those tools, or give it a credential that can only read.
+</Aside>
+
+## Add a server
+
+<Steps>
+
+1. Open **Settings**, **Agents and tools**, **MCP servers**, and select **Add server**.
+2. Enter a **Name**.
+3. Select **Who uses it**. See [Team, project, or all projects](#team-project-or-all-projects).
+4. At **Transport**, select **Local command** or **Remote (HTTP)**, and fill in the fields below.
+5. Select **Save**.
+
+</Steps>
+
+<Tabs>
+<TabItem label="Local command">
+
+Synthesis starts the server on your computer.
+
+- **Command** and **Arguments**: write each argument on a line of its own.
+- **Working folder**: relative to the project. Leave it empty for the root of the project.
+- **Environment**: the variables of the server. Select **Secret** for a key or a password.
+
+</TabItem>
+<TabItem label="Remote (HTTP)">
+
+The server runs somewhere else.
+
+- **URL**: it must start with `https://`. Only a server on this computer can use `http://`.
+- **Authentication**: **None**, **Bearer token**, or **OAuth 2**. For OAuth 2, select **Sign in** on the server after you save. The sign-in opens in your browser.
+- **Headers**: more headers for each request. Select **Secret** for a key.
+
+</TabItem>
+</Tabs>
+
+The server is ready when its state is **Connected** with the number of tools. **Test** connects one time and shows the result.
+
+<Shot
+  name="mcp-servers"
+  alt="The MCP servers section with the servers of the team and your own servers"
+/>
+
+A secret is stored in the keychain of your computer, and never in the project. Each person of the team enters their own.
+
+## Team, project, or all projects
+
+| Who uses it | Where the server is saved |
+| --- | --- |
+| **The team (saved in the project)** | In the settings of the project, for everybody. Secrets stay out |
+| **Only me, in this project** | On this computer |
+| **Only me, in all my projects** | On this computer |
+
+You cannot change this later. To move a server, remove it and add it again.
+
+**On on this computer** turns a server on or off for you alone, also a server of the team.
+
+## Trust a server of the team
+
+A server that another person added to the project can start a program on your computer, or receive your credentials. So Synthesis does not connect it until you agree. It shows **Not trusted**.
+
+<Steps>
+
+1. Select **Trust…**.
+2. Read the command, or the address.
+3. Select **Trust and start**, only if you know what it does.
+
+</Steps>
+
+If somebody changes the command or the address later, Synthesis asks again. A remote server with no credentials needs no trust.
+
+## Turn off single tools
+
+Select **Tools** on a connected server. Turn off each tool that agents must not use. An answer can use at most 100 tools of all servers together.
+
+## Coding agents in runs
+
+A coding agent in an implementation run does not get these servers. Claude Code reads the file `.mcp.json` of the repository by itself, and connects the servers in it without a question.
+
+## If it does not work
+
+| You see | Do this |
+| --- | --- |
+| **Needs a secret** | Select **Set secrets** and enter the values |
+| **Sign in needed** | Select **Sign in** |
+| **The command was not found on this computer.** | Install the program, or enter its full path in **Command** |
+| **The server process stopped.** | Select **Test** and read the lines of the server below the result |
+| **The server refused the credentials.** | Correct the token, or sign in again |
+| **The server certificate is not trusted.** | Add the certificate of your company to the trusted certificates of your system |
+| **Failed**, with another text | Correct the cause, and then select **Reconnect** |

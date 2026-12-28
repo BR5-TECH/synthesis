@@ -1,0 +1,113 @@
+---
+/**
+ * The settings of the application, from the catalog that the Settings window
+ * reads (DOC-FR-SUGC). A setting with no note there has its text in
+ * `src/data/settingTexts.mjs` (DOC-FR-PLMX).
+ */
+import AnchorHeading from "@astrojs/starlight/components/AnchorHeading.astro";
+import { settingsPage } from "../data/settings";
+
+const topics = settingsPage();
+---
+
+<div class="find not-content">
+  <label for="find-setting">Find a setting</label>
+  <input id="find-setting" type="search" placeholder="For example: font, Docker, merge" autocomplete="off" />
+  <p role="status" id="find-result"></p>
+</div>
+
+{
+  topics.map((topic) => (
+    <section data-topic>
+      <AnchorHeading level="2" id={topic.id}>
+        {topic.label}
+      </AnchorHeading>
+      {topic.sections.map((section) => (
+        <section data-section data-words={section.words}>
+          <AnchorHeading level="3" id={section.id}>
+            {section.label}
+          </AnchorHeading>
+          <p class="scope">{section.scope}</p>
+          <p>{section.sentence}</p>
+          {section.settings.length > 0 && (
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Setting</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                {section.settings.map((setting) => (
+                  <tr data-setting data-words={setting.words}>
+                    <th scope="row">{setting.label}</th>
+                    <td>{setting.text}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      ))}
+    </section>
+  ))
+}
+
+<style>
+  .find label {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--fg-1);
+  }
+  .find input {
+    display: block;
+    width: 100%;
+    height: 2.75rem;
+    margin-top: 0.375rem;
+    padding: 0 0.875rem;
+    border: 1px solid var(--border-2);
+    border-radius: 5px;
+    background: var(--bg-canvas);
+    color: var(--fg-1);
+    font: inherit;
+  }
+  .find p {
+    margin: 0.375rem 0 0;
+    font-size: 0.875rem;
+  }
+  .scope {
+    font-size: 0.875rem;
+    margin-top: 0.25rem;
+  }
+  th:first-child {
+    width: 32%;
+  }
+</style>
+
+<script>
+  const input = document.querySelector<HTMLInputElement>("#find-setting");
+  const result = document.querySelector<HTMLElement>("#find-result");
+  const has = (el: HTMLElement, words: string[]) => {
+    const text = `${el.textContent} ${el.dataset.words ?? ""}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  };
+  input?.addEventListener("input", () => {
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let count = 0;
+    for (const topic of document.querySelectorAll<HTMLElement>("[data-topic]")) {
+      let shown = 0;
+      for (const section of topic.querySelectorAll<HTMLElement>("[data-section]")) {
+        const rows = [...section.querySelectorAll<HTMLElement>("[data-setting]")];
+        const hits = rows.filter((row) => has(row, words));
+        // A section whose own words match, and none of its rows, shows whole.
+        const whole = hits.length === 0 && has(section, words);
+        for (const row of rows) row.hidden = !whole && !hits.includes(row);
+        section.hidden = !whole && hits.length === 0;
+        if (!section.hidden) shown += 1;
+        count += whole ? Math.max(rows.length, 1) : hits.length;
+      }
+      topic.hidden = shown === 0;
+    }
+    if (result) result.textContent = words.length === 0 ? "" : `${count} found`;
+  });
+</script>

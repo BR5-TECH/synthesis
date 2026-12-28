@@ -1,0 +1,127 @@
+---
+title: The Map and GitHub Projects
+description: See and edit the delivery plan on one board. Keep it in a GitHub Project or in a file of your repository.
+specs: [MDL, DSR, GDP, GPP, MIV, MPV, FOA, SMP, DBR]
+---
+
+import { Aside, Steps, Tabs, TabItem } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+The **Map** shows the delivery plan as a board, with one column for each milestone. To open it, select **View map** at the foot of the Project panel, or **Open the plan in the Map** in **Project controls** on the Dashboard.
+
+Before a project has a plan, the Map opens its other view, [**Specifications**](/synthesis/plan/map/#show-the-specifications). In most projects, that view shows sample data. Select a source of the plan first.
+
+<Shot name="map" alt="The Map with the delivery plan: a column for each milestone, with its features and tasks" />
+
+## Select the source of the plan
+
+A project has one plan, in one place.
+
+<Tabs>
+<TabItem label="GitHub Project">
+
+Use this when your team works with issues. Your repository must be on GitHub, and Synthesis needs a [token](/synthesis/setup/github/) with the scopes `repo` and `project`, or the same permissions.
+
+<Steps>
+
+1. Open **Settings**, **GitHub and delivery**, **GitHub Project settings**.
+
+2. Select the **GitHub Project**. It must have a `Status` field.
+
+3. Check **Ready status** and **In Progress status**. Select other options if your board uses other names. **Blocked status** is optional.
+
+4. Open the **Map**. It reads the issues of your repository that are on this board.
+
+</Steps>
+
+</TabItem>
+<TabItem label="Flow file">
+
+Use this when you want the plan in your repository, with no issues. The file can be empty: Gerald fills it when you accept a roadmap.
+
+<Steps>
+
+1. Right-click a folder in the Project panel and select **New Artifact**. Enter a name, such as `plan.flow`, and select the type **Flow**. Then select **Create**.
+
+2. Open **Settings**, **GitHub and delivery**, **Delivery**.
+
+3. At **Source**, select **Flow file**, and select your file.
+
+</Steps>
+
+</TabItem>
+</Tabs>
+
+At **Source**, **Automatic** uses the GitHub Project that you selected.
+
+You can move a plan. The **…** menu above the board has **Publish to GitHub** for a Flow file, and **Export to file** for a GitHub Project. The new place becomes the source of the plan, and the old one stays as it is. To publish, first select the GitHub Project in **GitHub Project settings**.
+
+### Connect issue Types to the plan
+
+The plan has epics, features, tasks, and defects. Synthesis reads the kind of an issue from its GitHub issue Type: `Epic`, `Feature`, `Task`, and `Bug`.
+
+If the board has issues with another Type, or with no Type, the Map says so. Select **Map Types**, give each Type a kind or **Leave out**, and select **Confirm**. You can change this later in **Settings**, **GitHub and delivery**, **Delivery**.
+
+## Read the board
+
+Each card shows its kind, its issue number, its name, and its status. These marks can stand on a card:
+
+| Mark | Meaning |
+| --- | --- |
+| `blocked` | It waits for work that is not done, or its status on GitHub is the Blocked status |
+| `overlap` | It can change the same files as another task, and the two have no order |
+| `change` | A change in Synthesis belongs to it |
+| `proposed` | An agent proposes an edit of it |
+
+**Status** in the toolbar hides the statuses that you do not want to see. **Blocked only**, in the same menu, shows what is stuck.
+
+Synthesis finds an overlap from the **Footprint** of a task, which is the list of files and folders that the task will change. You set it when you open the task. A task with no footprint shows no overlap.
+
+## Edit the plan
+
+- Select a card to open it. You can change its text, status, milestone, assignees, labels, and what blocks it.
+- Drag a card to another milestone or feature, or to another place in its column.
+- To add a milestone, a feature, a task, or a defect, select the **+** button at the top right of the board.
+
+With a Flow file, Synthesis saves each edit in the file. With a GitHub Project, the edits go to GitHub at once. Footprints, references, and the links to changes stay on your computer. If somebody changed the issue at the same time, the card says so, and your edit is not applied.
+
+<Aside type="caution" title="Ready means approved">
+When you set an issue to the Ready status in Synthesis, you approve it in the Factory. At the level **Run to next gate**, its run can start at once. The status menu shows `approves` beside it. A change of the status on GitHub itself approves nothing.
+</Aside>
+
+## Talk about the plan
+
+Right-click a card and select **Discuss**, or open the discussion at the right for the whole plan. Ask Gerald to divide an item, write its text, or move work to another milestone.
+
+The answer has a **Plan proposal**. Select **Review** on it. Each row is one new item or one edit. Select **Accept** or **Reject** for each row, or **Accept all**. Nothing changes in the plan before you accept it.
+
+## Take a Ready task
+
+You can take an issue and implement it as a single change. This works with a GitHub Project, for open issues of the Type `Task` in the Ready status.
+
+<Steps>
+
+1. In the Git panel, open **Ready tasks**. If the list is old, select **Refresh**.
+
+2. Select **Claim and implement** on a task. Synthesis moves the issue to the In Progress status and makes a change with its text.
+
+3. Select the options of the run in the dialog that opens. See [Implement a change](/synthesis/work/implement-a-change/).
+
+</Steps>
+
+If you close the dialog, the change stays in the list with **Implement**. If a claim stops in the middle, **Retry** finishes it.
+
+You can also open a Ready task in the Map and select **Claim and implement** there. To read the list on a timer, set **Polling interval** in **GitHub Project settings**.
+
+## Show the specifications
+
+**Specifications** in the toolbar of the Map shows the specifications of the project in place of the plan. It works for a project in [OpenSpec mode](/synthesis/plan/openspec/): you see each capability with its requirements, the OpenSpec changes that touch it, and the requirements with a fault.
+
+In a project without OpenSpec mode, this view shows sample data and not your project.
+
+## If it does not work
+
+- **"This project has no delivery."** Select **Configure delivery**, and select a source.
+- **The configuration is not valid.** Select **Open GitHub Project settings**. The message names the status or the field that the board does not have.
+- **The plan is from the last read.** GitHub did not answer. Select **Retry**. Until then, you see the plan of that read.
+- **An issue is not on the board.** It must be an issue of this repository, on the selected GitHub Project, with a Type that has a kind. Pull requests and issues of other repositories do not show.

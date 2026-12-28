@@ -1,0 +1,75 @@
+---
+title: Skills
+description: Give agents instructions for a task that comes back, in a file that they load when they need it.
+specs: [DSL, AGT, AGR]
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+A skill is a Markdown file with instructions for one kind of task: how to write a migration, how to review an interface, which rules a specification follows. An agent sees the description of each skill, and loads the text when your question fits.
+
+## Where skills come from
+
+| Source | Which agents have them |
+| --- | --- |
+| Built into Synthesis, for example for diagrams, architecture, and planning | Each agent, always |
+| `.synthesis/skills/` in the project | Each agent, until you turn one off |
+| `.agents/skills/`, `.claude/skills/`, `.codex/skills/`, `.github/skills/`, `.opencode/skills/` in the project | Gerald, until you turn one off. A project agent has only those that you select. A personal agent has none |
+
+So the skills that your project already has for Claude Code, Codex, or another tool work with Gerald at once.
+
+## Add a skill
+
+<Steps>
+
+1. Make a folder with the name of the skill in `.synthesis/skills/`, at the root of the project.
+2. Make a file with the name `SKILL.md` in it.
+3. Write a name, a description, and the instructions:
+
+   ```md
+   ---
+   name: database-migration
+   description: Plan a change of the database schema. Use it when a change adds, renames, or removes a table or a column.
+   ---
+
+   # Database migration
+
+   1. Name each table that changes.
+   2. Say how the old version of the application works during the change.
+   3. Give the steps to go back.
+   ```
+
+4. Ask an agent something that fits, and look at what it does.
+
+</Steps>
+
+The description decides when an agent uses the skill. Say what the skill does, and when it applies.
+
+You can put more files in the folder, such as a `references/` folder. Name them in `SKILL.md`, so that the agent knows when to read them.
+
+You can also write a skill as a change and discuss it first. See [Write a change](/synthesis/work/write-a-change/). To share a skill with your team, commit it as each other file of the project.
+
+## Select the skills of an agent
+
+<Steps>
+
+1. Open **Settings**, **Agents and tools**.
+2. For Gerald, select **Gerald**. For another agent, select **Personal Agents** or **Project Agents**, and then **Edit** on the agent.
+3. Select or clear the skills in **Skills**.
+4. Select **Save**.
+
+</Steps>
+
+The choice counts from the next answer. You cannot turn off a built-in skill.
+
+## If an agent does not find a skill
+
+Check these points:
+
+- The path has exactly one folder for the skill: `.synthesis/skills/<name>/SKILL.md`. The name `SKILL.md` is in capital letters.
+- The file starts with a block between two `---` lines, and that block has a `description`.
+- The block does not have `disable-model-invocation: true`. Synthesis does not offer such a skill.
+- No part of the path is a symbolic link.
+- The skill is selected for that agent.
+
+If two folders of other tools have a skill with the same name, agents get the file that changed last.

@@ -1,0 +1,5 @@
+# A workspace of its own, so an install here does not touch the root project, and
+# an install at the root does not touch this one (DOC-FR-QWHN).
+allowBuilds:
+  esbuild: true
+  sharp: true

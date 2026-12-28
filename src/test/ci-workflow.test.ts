@@ -54,6 +54,8 @@ import { TEST_AREAS } from "./testAreas";
 const UI_TESTS = "ui-tests";
 /** The two frontend lanes, which provision and cache the same way. */
 const UI_JOBS = ["ui", UI_TESTS];
+/** The lanes that provision Node.js and pnpm (CIP-FR-06, CIP-FR-08, CIP-FR-DCSL). */
+const NODE_JOBS = [...UI_JOBS, "docs"];
 
 describe("CIP-FR-01 workflow identity", () => {
   it("is named CI", () => {
@@ -171,7 +173,7 @@ describe("no continue-on-error anywhere", () => {
 });
 
 describe("CIP-FR-06 UI lane provisioning", () => {
-  it.each(UI_JOBS)("%s provisions pnpm before setup-node so the store cache resolves", (job) => {
+  it.each(NODE_JOBS)("%s provisions pnpm before setup-node so the store cache resolves", (job) => {
     const refs = actionRefs(job);
     const pnpm = refs.findIndex((ref) => ref.startsWith("pnpm/action-setup"));
     const node = refs.findIndex((ref) => ref.startsWith("actions/setup-node"));
@@ -181,7 +183,7 @@ describe("CIP-FR-06 UI lane provisioning", () => {
 
   // Compared as strings: quoting the scalar in YAML is equally valid and must
   // not flip this test.
-  it.each(UI_JOBS)("%s pins the pnpm and Node major versions the project targets", (job) => {
+  it.each(NODE_JOBS)("%s pins the pnpm and Node major versions the project targets", (job) => {
     const steps = stepsOf(job);
     const pnpm = steps.find((s) => s.uses?.startsWith("pnpm/action-setup"));
     const node = steps.find((s) => s.uses?.startsWith("actions/setup-node"));
@@ -216,7 +218,7 @@ describe("CIP-FR-07 UI lane checks", () => {
 });
 
 describe("CIP-FR-08 UI lane caching", () => {
-  it.each(UI_JOBS)("%s caches the pnpm store via setup-node", (job) => {
+  it.each(NODE_JOBS)("%s caches the pnpm store via setup-node", (job) => {
     const node = stepsOf(job).find((s) =>
       s.uses?.startsWith("actions/setup-node"),
     );

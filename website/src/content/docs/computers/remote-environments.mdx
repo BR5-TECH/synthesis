@@ -1,0 +1,174 @@
+---
+title: Remote environments
+description: Let another computer hold your projects and do the work. You can start a run, close the laptop, and see the result later.
+specs: [RNU, RNV, RNC, CPV, REX, RNB, CLH]
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+A remote environment is another computer, the host, where Synthesis works for you. Your projects, agents, runs, and terminals are there. The application on your laptop is a window to it.
+
+If you only want more speed for runs, and the project must stay on your computer, use [Executors](/synthesis/computers/executors/).
+
+## What you need
+
+- **A host** with Linux (glibc 2.35 or later, such as Ubuntu 22.04 or Debian 12) or macOS, with **an SSH server** and **Git**. If you have no host, make a [cloud machine](/synthesis/computers/cloud-machines/).
+- **Docker** on the host. On Ubuntu and Debian, Synthesis can install it for you.
+- **[Task](https://taskfile.dev/installation/) and Docker** on your computer, to build the service for the host.
+- **The CLI of your agent** on the host, if that agent signs in with a subscription.
+
+You need no administrator rights on the host, except to install Docker. For a host with no SSH, use a [pairing code](/synthesis/computers/networks/#connect-with-no-ssh). A Windows computer can be a host only through WSL 2, as a Linux host.
+
+## Connect
+
+<Steps>
+
+1. In the source folder of Synthesis on your computer, make the service for the host. For an x86 Linux server, run `task build:host:linux ARCH=x86_64`. For another host, see [Make the service package](#make-the-service-package).
+2. In the project picker, or in **Settings**, **Machines**, **Environments**, select **Connect to a remote environment…**.
+3. Select a host. The list has your saved hosts, the hosts of `~/.ssh/config`, and the computers of your Tailscale network. For another one, select **Another host…** and enter `user@host:port`.
+4. Select **Connect**. Synthesis installs its service and copies your settings and keys. The first time takes some minutes.
+5. Select **Open** beside a project.
+
+</Steps>
+
+To copy less from your computer, or to [keep the key of the secrets](#keep-the-secrets-on-the-host) on the host, select **Change…** before you connect.
+
+The status bar then shows the name of the environment and the connection. Select it for a menu.
+
+<Shot name="connect-host" alt="The dialog that connects to a remote environment, with the list of hosts in groups and the button Connect." width={560} />
+
+### Answer the questions of the connection
+
+Synthesis signs in as `ssh` does: with the key file of your configuration, your SSH agent, and your usual key files. It asks only what it cannot know:
+
+- **A host key**, if the host is not in your `~/.ssh/known_hosts`. Compare it with the key of the host, and select **Confirm and connect**.
+- **A passphrase**, if only a protected key file opens the host.
+- **Another user**, if the host refuses the first one. With no user in the address, Synthesis uses the name of your account.
+
+If the key of a known host changed, find out why before you select **Trust the new key**.
+
+### Install Docker on the host
+
+If Docker is missing, the step after the connection says so. Select **Install on** the host.
+
+- It needs Ubuntu or Debian. For another system, Synthesis shows the command, and you run it there.
+- It adds your user to the `docker` group. Members of this group have the rights of an administrator.
+- If `sudo` asks for a password, enter it. Synthesis uses it one time and does not store it. A wrong password can count as two failed logins on the host.
+
+## Open or clone a project
+
+The project step has two lists:
+
+- **On** and the name of the host: the projects that you opened there.
+- **Projects on this computer**: the host clones the project from its Git remote, or opens the clone that it has.
+
+A clone has only what is on the Git remote. The list says when you have commits that are not pushed, or changes that are not committed. To take these along with your changes and runs, [move the project](/synthesis/computers/move-a-project/).
+
+For a folder of the host, a Git URL, or a new project, select **Another folder…**.
+
+## Make the service package
+
+Synthesis sends its service to the host. There are no releases to download it from, so you make the package from the source. Do this in the source folder before the first connection, and again after each update of the sources:
+
+| Host | Command |
+| --- | --- |
+| Linux, x86 | `task build:host:linux ARCH=x86_64` |
+| Linux, Arm | `task build:host:linux ARCH=aarch64` |
+| A computer of the same kind as yours | `task build:host` |
+
+`task` is the program [Task](https://taskfile.dev/installation/). The commands for Linux need Docker, and work on each system. For a Mac host of another kind, run `task build:host` on such a Mac with the same sources. Then copy its folder `host/dist` to your source folder.
+
+## Close the laptop
+
+Nothing stops on the host when you close a window, quit Synthesis, or lose the network. When you come back, Synthesis connects by itself, opens the windows again, and shows **While you were away**: each run that ended or that has a question.
+
+To end the work, select the environment in the status bar, and then **Stop work and close on the host…**. This ends the runs, the agents, and the terminals of this project.
+
+A cloud machine can stop when nothing works on it. See [Stop and start](/synthesis/computers/cloud-machines/#stop-and-start).
+
+## Use more than one laptop
+
+Connect the second laptop in the same way. It sees the same projects, settings, and runs.
+
+One computer at a time shows a project. When you open it on a second computer, the first one says so, and **Take it back** returns it. The runs do not stop.
+
+## Change the settings of an environment
+
+A copy of your settings goes to the host one time. After that, the host has its own. In a window of the environment, **Settings** edits those of the host.
+
+- **You changed a key or a token on your computer:** the environment in **Settings**, **Machines**, **Environments** says that the host has the earlier one. Select **Update on** the environment.
+- **Copy other settings later:** select **Copy to** the environment.
+
+Some things do not go along, and Synthesis names them after the copy. Set them up again in the settings of the environment:
+
+- An AWS sign-in.
+- An SSH host that uses a key file, Tailscale, or a proxy command of your computer.
+- An AI provider that runs on your computer.
+
+## Keep the secrets on the host
+
+The host needs the tokens of your agents and of GitHub to work without your laptop. They are in one encrypted file on the host. **Where the key of the secrets is kept** decides what happens after a restart of the host:
+
+| Choice | After a restart of the host | Who can read the secrets |
+| --- | --- | --- |
+| **Only on my computers** (default) | Runs wait until one of your computers connects | Nobody can read them from the disk. An administrator can read the memory of the service |
+| **Also on the host** | Runs continue by themselves | Each person who can use your account there, or administer the host |
+
+With **Also on the host**, a Linux host starts the service when it starts. If it does not permit this yet, the settings of the environment have a button that corrects it, or show the command.
+
+If a laptop says that the secrets are locked, connect from a computer that you used with this host before. If you have none, select **Reset the secrets…** and enter the keys again.
+
+An agent in a terminal gets its token as a variable of its container. Docker keeps it on the disk of the host until the terminal ends. Runs do not do this.
+
+## Work on a slow network
+
+The status bar says **Slow connection** while the delay is long. The editor and the terminals stay usable, and a transfer that breaks continues where it stopped.
+
+- **A break of up to 2 minutes:** the window continues and gets what it missed.
+- **A longer break:** the window reads its state again.
+- **"The command possibly ran":** the connection broke during a command and did not come back in 30 seconds. Look at the state before you do it again.
+
+## Update the service
+
+The application and the service must be of the same build. After you update the sources, make the [service package](#make-the-service-package) again. Synthesis replaces the service at the next connection.
+
+If a run or a terminal works there, Synthesis waits for its end. To replace it at once, select **Update now**. This ends the terminal, and the run continues by itself. Terminals that survive a restart of Synthesis do not hold up the update.
+
+If the service is newer than your application, update the application.
+
+## Look after the service
+
+Run these commands on the host. The program is `~/.synthesis-host/bin/current/synthesis-host`.
+
+| Command | What it does |
+| --- | --- |
+| `synthesis-host status` | Shows the open projects and the work in progress |
+| `synthesis-host check` | Shows if the libraries of the package work on this host |
+| `synthesis-host install` | Installs the service of an unpacked package, or starts the one that is there |
+| `synthesis-host stop` | Ends the work of each project, and the service. A connected laptop starts it again |
+
+The log is `~/.synthesis-host/service.log`.
+
+## Remove an environment
+
+<Aside type="caution" title="Save your work first">
+The folder `~/.synthesis-host` holds the run history and the working copies of the work streams. Commit and push what you need, or move the projects back to your computer.
+</Aside>
+
+<Steps>
+
+1. On each of your computers, open **Settings**, **Machines**, **Environments**, and select **Remove from this computer…**. A computer that is connected starts the service again.
+2. On the host, run `~/.synthesis-host/bin/current/synthesis-host stop`.
+3. If the service starts with a Linux host, run `systemctl --user disable synthesis-host.service`.
+4. Delete the folder `~/.synthesis-host`.
+
+</Steps>
+
+Your repositories and their branches stay on the host. To remove a VM that Synthesis made, [delete the VM](/synthesis/computers/cloud-machines/#delete-the-vm) instead.
+
+## If it does not work
+
+- **"The service program for this host was not found", or "The package is of another build than this application":** make the [service package](#make-the-service-package) for the system in the message, and select **Try again**.
+- **"No connection to" the host:** the line at the top of the window says when the next try is. **Try now** does not wait for it.
+- **"This host ends your programs when you log out":** select **Keep my programs running on** the host in the settings of the environment. Otherwise runs stop with the connection.

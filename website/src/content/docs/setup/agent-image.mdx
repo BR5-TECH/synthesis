@@ -1,0 +1,146 @@
+---
+title: Docker and the agent image
+description: Give the coding agent a container with the tools of your project. A run cannot start before Docker is verified and the project has an image.
+specs: [GLS, SET, PSS, AVI, EAC, DVC, GSU]
+---
+
+import { Aside, Steps, Tabs, TabItem } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+A coding agent runs commands and changes files without asking you each time. So Synthesis gives it a container: the agent sees the working folder of its run, and not the rest of your computer. The image of the container holds the coding agent and the tools that your project needs to build and test.
+
+You connect Docker one time. You choose the image for each project.
+
+## Connect Docker
+
+<Steps>
+
+1. Install Docker and start it.
+2. Open **Settings**, **Machines**. There are two tabs with the name **Docker**. Select the global one, with the icon of a screen. The one with the icon of a house is for the open project.
+3. Keep **Backend** on **Bollard / Docker Engine** and **Docker endpoint** on **Automatic (the platform's default)**.
+4. Select **Verify**.
+
+</Steps>
+
+If your Docker listens at another place, select **Unix socket**, **Windows named pipe**, or **TCP endpoint**, and enter the address. The backend **Docker CLI** uses the `docker` program in place of the socket.
+
+## Give the project an image
+
+The source of Synthesis has one Dockerfile for each coding agent, in `docker/agent-images/`. They hold the agent, Node.js, pnpm, TypeScript, Python, Rust, a C compiler, and a Chromium browser. Start with one of them. An image needs about 5 GB of disk space.
+
+<Steps>
+
+1. In the folder of the Synthesis source, build the image of your agent.
+
+   <Tabs syncKey="coding-agent">
+   <TabItem label="Claude Code">
+
+   ```bash
+   docker build -t synthesis-claude-code:local docker/agent-images/claude-code
+   ```
+
+   </TabItem>
+   <TabItem label="Codex">
+
+   ```bash
+   docker build -t synthesis-codex:local docker/agent-images/codex
+   ```
+
+   </TabItem>
+   <TabItem label="Mistral Vibe">
+
+   ```bash
+   docker build -t synthesis-mistral-vibe:local docker/agent-images/mistral-vibe
+   ```
+
+   </TabItem>
+   </Tabs>
+
+2. Open your project. In **Settings**, **Machines**, select the **Docker** tab of the project, with the icon of a house.
+3. Keep **Agent environment** on **Vendor images**, and select the tab of your agent.
+4. At **Image**, enter the name, for example `synthesis-claude-code`, and the tag `local`.
+
+</Steps>
+
+The fields save by themselves. The name is part of the project, so other people who open it use the same name. If Docker does not have the image, it tries to pull it.
+
+<Shot name="settings-docker" alt="The Docker settings of a project: the agent environment, the image of the agent, its Dockerfile, and the build" />
+
+### Add the tools of your project
+
+The agent runs your build and your tests. If your project needs Go, Java, or a system library, the image must have it.
+
+<Steps>
+
+1. Copy the Dockerfile of your agent into your project, for example to `docker/agent.Dockerfile`.
+2. Add your tools before the line that starts with `USER`.
+3. In the settings of the project, choose this file at **Dockerfile** and enter an image name.
+4. Select **Build**. The output shows below the button.
+
+</Steps>
+
+The build context is the project folder. To use another one, choose it at **Build context**. An image of your own must have the coding agent as its entry point, a user that is not root, a home folder that each user can write to, and no key or token in it.
+
+## Use a dev container
+
+If your repository has a `devcontainer.json`, the agent can work in that environment.
+
+<Steps>
+
+1. Install the [dev container CLI](https://github.com/devcontainers/cli). Verify it on the global **Docker** tab, at **Dev container CLI path**.
+2. On the **Docker** tab of the project, set **Agent environment** to **Dev container**.
+3. Select the file at **Configuration**. If there is none, select **Create devcontainer.json**.
+4. Look at the row of your agent. If Claude Code is missing, select **Add the Claude Code feature**. For Codex and Mistral Vibe, add the program to the dev container yourself.
+5. Select **Build**.
+
+</Steps>
+
+This choice stays on your computer. Microsandbox, the Docker-in-Docker setting, and the build folders do not apply to a dev container.
+
+## Make builds faster with build folders
+
+On macOS, a container reads and writes your disk slowly. Name the folders that hold dependencies and build output, and Synthesis keeps them on Docker volumes.
+
+There is no control for this. Open the branch `synthesis` on GitHub, edit `.synthesis/project.toml`, and put this line at its top:
+
+```toml
+buildFolders = ["node_modules", "target"]
+```
+
+Commit the file. Synthesis reads it when you open the project the next time. Use only folders that Git ignores. The list can have 16 folders. They have no effect with Microsandbox.
+
+## Let the agent use Docker
+
+Tests that start containers, for example with Testcontainers, need Docker inside the container of the agent. Turn on **Docker-in-Docker** on the **Docker** tab of the project. The section shows the line that your Dockerfile needs.
+
+<Aside type="caution" title="This opens your computer to the agent">
+The agent gets the Docker of your computer. Whoever controls Docker can read and change each file on it. With Microsandbox, select **Docker daemon in the VM** to keep the isolation.
+</Aside>
+
+If the tests cannot reach their containers, turn on **Host gateway**. Docker-in-Docker is not available on Windows.
+
+## Isolate the agent in a virtual machine
+
+A container shares the kernel of its host. **Microsandbox** puts the agent of a run in a small virtual machine, which starts from the same image.
+
+<Steps>
+
+1. Open **Settings**, **Runs**, **Isolation**.
+2. Set **Isolation mode** to **Microsandbox**.
+3. Set the **CPU cores**, the **RAM**, and the **Disk** of the virtual machine.
+
+</Steps>
+
+It needs a Mac with Apple silicon, or Linux with KVM that your user can open. On another computer the choice is off, and the section says why.
+
+The agent always reaches the internet. **Block local network access** is on, so it cannot reach your computer or your network. Add an exception at **Allowed local hosts**.
+
+## If it does not work
+
+| You see | Do this |
+| --- | --- |
+| `This project has no agent image configured for the active agent.` | Enter an image on the tab of the active agent |
+| `Docker is not ready for the agents.` | Start Docker, and select **Verify** on the global **Docker** tab |
+| The run says that the image is not available | Compare the name and the tag with `docker images`. Build the image again |
+| **Build** is off | The text beside it says what is missing: the Dockerfile, the name, or the verification of Docker |
+| The agent says that a command is not found | Add the tool to the image, and build it again |

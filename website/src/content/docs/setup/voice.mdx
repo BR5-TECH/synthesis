@@ -1,0 +1,99 @@
+---
+title: Voice
+description: Talk to the agents in a discussion and hear their answers. You need a speech service with a key, or a speech server of your own.
+specs: [VAI, VOP, VOM]
+---
+
+import { Steps, Tabs, TabItem } from "@astrojs/starlight/components";
+
+What you say becomes a normal comment in the discussion. The agent answers in text, and Synthesis speaks a short version of the answer.
+
+Voice has its own provider and its own key. The key of your [AI provider](/synthesis/setup/ai-providers/) is not used.
+
+## Connect a speech service
+
+<Steps>
+
+1. Open **Settings**, **AI providers**, **Voice AI**.
+2. Select **OpenAI**, **OpenRouter**, or **Custom**.
+3. Enter the **Key**. For **Custom**, enter the **Base URL** of your server without `/v1`, for example `http://localhost:8080`. The key is optional there.
+4. Look at **STT model** (your speech to text) and **TTS model** (text to speech). On **Custom**, an empty **TTS model** is correct: the agents then do not speak.
+5. Select **Verify**. This sends short real requests, and your provider can charge for them.
+6. Select **Activate**.
+7. Hold **Hold to test**, say a sentence, and release. You hear your sentence in the voice of the service.
+
+</Steps>
+
+After the verification, a line says what the service can do. With live transcription, your words show while you speak. With file transcription, they show after you stop.
+
+The voice, **Speed**, and **Speaking style** change how the agents sound. Not each server supports them, and the tab says so.
+
+## Allow the microphone
+
+Your operating system asks for the microphone the first time. If you refused it, voice mode shows `The microphone is not allowed.`
+
+<Tabs syncKey="os">
+<TabItem label="macOS">
+
+Open **System Settings**, **Privacy & Security**, **Microphone**, and turn on Synthesis.
+
+</TabItem>
+<TabItem label="Linux">
+
+There is usually no permission to give. If the microphone does not work, select it in the sound settings of your desktop.
+
+</TabItem>
+<TabItem label="Windows">
+
+Open **Settings**, **Privacy & security**, **Microphone**, and allow desktop apps to use it.
+
+</TabItem>
+</Tabs>
+
+In **Audio devices**, choose the **Microphone** and the **Speaker**. **Test microphone** shows the level. **Play test sound** plays a tone.
+
+## Talk in a discussion
+
+<Steps>
+
+1. Open a discussion and select **Voice mode** in the comment field. The controls for voice take its place.
+2. Choose how you talk: **Push-to-Talk** or **VAD**.
+3. Choose how the agents answer: **Voice** or **Text**.
+4. Speak. Your comment posts when you stop. You do not confirm it.
+
+</Steps>
+
+To call one agent, start with the nickname: "Hey critic, what is missing?" To answer a question of an agent, say your answer.
+
+Voice mode belongs to the discussion. You can go to another tab and continue to talk, and the status bar shows that voice mode is on. To leave it, select **Leave voice mode** in the discussion, or **Stop voice mode** in the status bar.
+
+### Push-to-Talk or VAD
+
+| | Push-to-Talk | VAD (voice activity detection) |
+| --- | --- | --- |
+| Start | Hold the record button, or <kbd>Ctrl Shift Space</kbd> | Speak |
+| End | Release | Be quiet for 1.5 seconds |
+| Microphone | Open only while you record | Open until you leave voice mode. With **Mute microphone**, what you say is not sent |
+| Good for | A loud room, short comments | A real conversation |
+
+Change this in **Voice AI**:
+
+- **Push-to-Talk behaviour**: with **Toggle**, press one time to start and one time to stop.
+- **Push-to-Talk hotkey**: another key. It works while the window of Synthesis has the focus.
+- **Silence timeout**: how long you can pause before your turn ends.
+- **Sensitivity**: lower it when noise starts a recording. Raise it when the start of your speech is lost.
+
+## Speak another language
+
+Set **Spoken language** to the language that you speak. Synthesis translates your comment into the language of the document, and the agents speak to you in your language.
+
+## If it does not work
+
+| You see | Do this |
+| --- | --- |
+| The voice button is off | Verify a provider and select **Activate** |
+| **Voice** is off as the answer mode | The provider has no speech. Enter a **TTS model** and verify again |
+| The agent stops and starts again while it speaks | It hears itself. Use headphones. This is usual with speakers on Linux |
+| The agent is too quiet with headphones | Turn off **Echo cancellation** |
+| Other applications are quiet while VAD is on | macOS does this for echo cancellation. Use headphones and turn off **Echo cancellation**, or use **Push-to-Talk** |
+| `This server has no transcription route for this model.` | Enter another **STT model** |

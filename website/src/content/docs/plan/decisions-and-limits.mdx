@@ -1,0 +1,117 @@
+---
+title: Decisions and limits
+description: Decide what waits for you, set when pull requests merge, and control what the Factory spends and does without you.
+specs: [DCC, INB, FMR, SPL, MNT, FRT, MGD, SET]
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+## Decide what waits for you
+
+<Steps>
+
+1. On the **Dashboard**, open **Project controls**, which is the **…** button at the end of the project line. Select **Waits for you**.
+
+2. Select a row. Its card opens in the conversation.
+
+3. Read the facts and select an action. To talk about it first, write to Gerald below the card.
+
+</Steps>
+
+In the list, <kbd>J</kbd> and <kbd>K</kbd> move between the rows, and <kbd>A</kbd> opens one.
+
+| Row | What it needs from you |
+| --- | --- |
+| `question` | An answer. The run waits for it |
+| `failed` | A decision about a run that stopped |
+| `cost limit` | A higher limit, or no new runs |
+| `request` | An answer to a question about a request from an [external agent](/synthesis/extend/external-agents/) |
+| `go` | A [Go](/synthesis/plan/change-requests/#give-the-go) for new or ready work |
+| `edits` | A decision on the edits of a design document |
+| `queue`, `goal` | A decision on a new order or a new goal that Gerald proposes |
+| `follow-up` | A decision on work that an agent found during a run |
+| `merge` | A merge, or a reason to send the work back |
+
+For edits, order, goals, and follow-ups, Synthesis recommends an answer. When two or more rows have one, **Accept … recommendations…** lists them, and you accept the ones that you select. Each other row needs its own decision.
+
+## When a run fails
+
+A task fails when its run cannot continue, or when its reviews still find faults after the [last pass](/synthesis/work/implement-a-change/#change-the-limits). The work stays on its branch, and nothing is merged. Work that does not depend on it continues.
+
+| Action | When to use it |
+| --- | --- |
+| **Start again** | The cause is gone, or a new attempt can succeed |
+| **Send back…** | There is a pull request, and you can say what is wrong |
+| **Open the run** | You want to read the reviews first |
+| **Discard…**, in the **…** menu | You do not want this work. Its branch is deleted |
+
+If the text was the problem, select **Open the run**, then **Re-plan**. Correct the change request, approve it again, and start it.
+
+## Merge the work
+
+Each task ends in one pull request. The *merge rule* says who merges it.
+
+| Rule | What happens |
+| --- | --- |
+| **Ask me** | Each merge waits for you. This is the rule of a new project |
+| **Merge when green** | Synthesis merges a pull request that is green. One that is not green waits for you, with the reasons |
+
+<Shot name="merge" width={520} alt="The card of a merge that waits for you: the review, the checks, the proof, the size of the change, and the button Merge" />
+
+Set the rule in **Settings**, **Runs**, **Factory**, **Merge**. A feature can have its own rule: select it in the Go window, or in the menu of the feature in the **Order** view of its milestone.
+
+A pull request is *green* when all of this is true:
+
+- The last review of the run says that the work is ready.
+- The pull request has at least one check, and each check passed.
+- The review found each behavior that it had to confirm.
+- No reviewer asks for changes.
+- Nothing on GitHub blocks the merge, and the branch has no commit from another source.
+
+<Aside title="No checks means not green">
+A repository with no checks on its pull requests never has a green one. Add a check on GitHub, or merge each pull request yourself.
+</Aside>
+
+To merge, select **Merge** on the card. If the pull request is not green, select **Open the merge** to see each reason. There, **Merge anyway…** merges after you confirm the reasons. It is not available while checks run, while there is a conflict, or while GitHub blocks the merge.
+
+To have the work corrected, select **Send back…** and write what is wrong. A new run works on the same branch with your text.
+
+## Limit the cost
+
+In **Project controls**, select **Spend and limit…**. You see what the current milestone and the project used. Set a limit in US dollars, in tokens, or both, for the milestone or for its release. The project as a whole has no limit.
+
+At the limit, new runs pause. A run that works continues, so the spend can go above the limit. To go on, select **Raise the limit…** or clear the limit.
+
+<Aside type="caution" title="Some agents report no money">
+Synthesis shows money only where the coding agent or the AI provider reports it, and it does not estimate. If your agents report tokens alone, a limit in money has no effect. Set the limit in tokens.
+</Aside>
+
+The number of passes and the time of each run have their own limits in **Settings**, **Runs**, **Implementation**.
+
+## Pause new runs
+
+In **Project controls**, select **Pause new runs**. Runs that work continue, and nothing new starts. While the Factory is paused, **Merge when green** also merges nothing, except where the pause comes from the limit. **Resume** on the project line ends the pause.
+
+Gerald can pause new runs too, and the project line then says so. Only you can resume.
+
+## Let Gerald keep the work moving
+
+Turn on **The agent keeps approved work moving** in **Settings**, **Runs**, **Factory**, **Work without you**. It is off at first.
+
+Gerald then acts when a run makes no progress, repeats an error, uses much more than other runs, or stops, and when a merge changes what comes next. Gerald can send a message to a run, restart its turn, hold a task, or pause new runs. Gerald sends at most two messages or restarts to one run, and then tells you.
+
+Gerald cannot approve, start, discard, or merge work. What Gerald did to a run stands at the top of that run. These turns use tokens.
+
+## Select who does what
+
+Gerald has each role in the Factory. To use [your own agent](/synthesis/extend/agents/) for one of them, open **Settings**, **Runs**, **Factory**, and select it at **Role slots**.
+
+| Role | What the agent does |
+| --- | --- |
+| **Dashboard** | Answers in the project conversation, and keeps the work moving |
+| **Planning** | Proposes the roadmap and the change requests, and checks the coverage |
+| **Reconcile** | Compares merged work with the design |
+| **Architecture** | Answers in a new discussion of a design document |
+
+These agents write no code. The [coding agents](/synthesis/setup/coding-agents/) of the project do the work and the review of each run. One change request can use another one: select it in the list of [change requests](/synthesis/plan/change-requests/#plan-the-change-requests-of-a-feature), and then **Change…** at **Implementation** or **Review**.

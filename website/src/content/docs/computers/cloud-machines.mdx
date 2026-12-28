@@ -1,0 +1,145 @@
+---
+title: Cloud machines
+description: Make a virtual machine at Hetzner or AWS that holds your projects. It keeps your runs going while your laptop is closed.
+specs: [CLH, MPU, RNU, CPV, AWP, MSZ]
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+Synthesis can make a virtual machine (VM), install Docker and its service there, and use it as a [remote environment](/synthesis/computers/remote-environments/). You need no server of your own.
+
+This VM stays until you delete it. For VMs that Synthesis makes for one run and then deletes, see [Executors](/synthesis/computers/executors/#virtual-machines-at-hetzner-or-aws).
+
+## What you need
+
+- An account at Hetzner, or an AWS account that you use with IAM Identity Center.
+- The [service package](/synthesis/computers/remote-environments/#make-the-service-package) for Linux. Select **x86** at **Processor**, or make the Arm package too.
+
+## Make a VM
+
+<Steps>
+
+1. In **Settings**, **Machines**, **Environments**, select **Connect to a remote environment…**, and then **New VM**. To take a project along, select **New VM** when you [move the project](/synthesis/computers/move-a-project/).
+2. Below **I need at least**, set the processors, the memory, the disk, and the location. **Like this computer** uses the values of your computer.
+3. The first time, enter a token for Hetzner or sign in to AWS. See [Connect Hetzner or AWS](#connect-hetzner-or-aws).
+4. Select a machine. Each provider shows its cheapest match, and **All matches** has the others.
+5. Select **Create VM**. The button shows the price for each hour, and confirms it.
+
+</Steps>
+
+Synthesis makes the VM, sets it up, and copies your settings and keys. This takes some minutes. Then you select a project. The VM installs security updates by itself.
+
+<Shot name="new-vm" alt="The dialog for a new virtual machine, with the need for processors, memory, and disk, and the price at each provider." width={560} />
+
+The VM costs money from its creation. If you cancel, Synthesis deletes it. The prices come from the provider, and do not include traffic and taxes.
+
+## Connect Hetzner or AWS
+
+The token or the sign-in stays on your computer. No key of a provider goes to the VM.
+
+### Hetzner
+
+1. Select **Open the Hetzner console**, and open a project there.
+2. Select **Security**, **API tokens**, and generate a token with **Read & Write**.
+3. Paste it in **API token** and select **Show machines**.
+
+### AWS
+
+1. Enter the **Start URL**, which is the address of your AWS access portal, and the **Identity Center region**. If `~/.aws/config` has these values, Synthesis fills them in.
+2. Select **Sign in to AWS**, and approve the sign-in in the browser.
+3. Select the **Account** and the **Role**, and then **Show machines**.
+
+Access keys of an IAM user do not work here. If the sign-in ends later, select **Sign in again**.
+
+## Give the AWS role its permissions
+
+The role needs the permissions of this policy. The same policy is sufficient for the VMs of [executors](/synthesis/computers/executors/). If one is missing, Synthesis names it and shows this policy.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ec2:RunInstances",
+        "ec2:CreateTags",
+        "ec2:DescribeInstances",
+        "ec2:StartInstances",
+        "ec2:StopInstances",
+        "ec2:ModifyInstanceAttribute",
+        "ec2:DescribeVolumes",
+        "ec2:ModifyVolume",
+        "ec2:TerminateInstances",
+        "ec2:DescribeInstanceTypes",
+        "ec2:DescribeImages",
+        "ec2:DescribeVpcs",
+        "ec2:DescribeSubnets",
+        "ec2:DescribeSecurityGroups",
+        "ec2:CreateSecurityGroup",
+        "ec2:AuthorizeSecurityGroupIngress",
+        "ec2:RevokeSecurityGroupIngress",
+        "ssm:GetParameter",
+        "pricing:GetProducts"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+Synthesis makes a security group that opens port 22 only to the public address of your computer. When your address changes, Synthesis changes the rule.
+
+## Stop and start
+
+**Settings**, **Machines**, **Environments** shows the VM, its state, and its price. What a stop saves depends on the provider:
+
+| | AWS | Hetzner |
+| --- | --- | --- |
+| When nothing works on it | Stops after 30 minutes | Stays on |
+| Cost while it is stopped | Only the disk | The full price |
+
+A VM at AWS stops only with no run, no terminal activity, no connected computer, and no Factory that can start work by itself. A run that waits for your answer does not keep it on. To keep the VM on, turn off **Stop when idle**.
+
+A stopped VM starts when you connect. You can also select **Start** or **Stop**. If a run works there, Synthesis says so, and **Stop anyway** stops the VM. The run continues after the next start.
+
+Only the computer that made the VM can start it. To use the VM from another computer, install [Tailscale](/synthesis/computers/networks/#use-tailscale) on the VM. The other computer connects only while the VM is on.
+
+## Change the size
+
+<Steps>
+
+1. In **Settings**, **Machines**, **Environments**, select **Change size…**.
+2. Set what you need, and select a machine. Each one has the new price and the price of today.
+3. Select **Change to** the new price.
+
+</Steps>
+
+The VM restarts, which takes some minutes. Your projects, runs, and settings stay. The disk can grow, but it cannot shrink. The location and the type of processor (x86 or Arm) stay the same.
+
+## Delete the VM
+
+Nothing but you deletes this VM. Before you delete it, bring your work home:
+
+<Steps>
+
+1. In **Settings**, **Machines**, **Environments**, select **Delete VM…**. Synthesis looks for work that is only on the VM, and names each project that has some.
+2. If there is work, select **Move back, then delete**. Synthesis moves the projects to this computer. It deletes the VM only when nothing is left there.
+3. If there is none, select **Delete VM**.
+
+</Steps>
+
+<Aside type="caution" title="A deleted VM does not come back">
+**Delete VM and work** deletes the disk with all that is only there. If the VM is stopped, Synthesis cannot see its work. Select **Start** first.
+</Aside>
+
+To bring the projects home and keep the VM, select **Move projects back…**.
+
+## If it does not work
+
+- **A provider has no machine for your need:** the row says what is missing, and **Use this** takes its nearest machine.
+- **The provider has no free machine now:** Synthesis tries again each minute. You can also change the size or the location.
+- **The creation did not end**, for example because Synthesis closed: the VM is in **Settings**, **Machines**, **Environments**. Select **Continue** or **Delete VM…**.
+- **"This computer has no record of it":** Synthesis made this VM and lost its record. It still costs money. Delete it if no other computer uses it.
+- **The VM does not exist at the provider any more:** somebody deleted it there. **Open the local copy** opens the project on your computer, if it has a copy.

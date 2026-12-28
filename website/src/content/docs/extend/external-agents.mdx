@@ -1,0 +1,101 @@
+---
+title: External agents
+description: Let an agent outside Synthesis, such as Claude Code in your terminal, send work to your project.
+specs: [EXU, EXA, ITL, FIN, RQT]
+---
+
+import { Aside, Steps, Tabs, TabItem } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+You work with Claude Code in a terminal and see something that must change. Connect it to Synthesis, and it can send the wish to your project as a **request**. Gerald plans the work, and you decide about it in Synthesis.
+
+**What you need**
+
+- An agent that can use MCP servers, on the same computer as Synthesis.
+- A project with a plan: a GitHub Project, or a plan in a Flow file. See [The Map and GitHub Projects](/synthesis/plan/map/).
+
+## Connect an agent
+
+<Steps>
+
+1. Open **Settings**, **Agents and tools**, **External agents**.
+2. Select **Connect an agent**.
+3. Enter a **Name**. Requests from this agent show it. Select **Create**.
+4. Select the kind of app, and copy the data:
+
+   <Tabs>
+   <TabItem label="Claude Code">
+
+   Copy the command and run it in the folder where you use Claude Code.
+
+   </TabItem>
+   <TabItem label="Local command">
+
+   For an app that starts its MCP servers with a command, such as Claude Desktop. Add the text to the MCP configuration of the app. It needs [uv](https://docs.astral.sh/uv/) on your computer.
+
+   </TabItem>
+   <TabItem label="Other">
+
+   For an app that connects over HTTP. Enter the **URL** and the **Token**. The app sends the token as a bearer token.
+
+   </TabItem>
+   </Tabs>
+
+5. Select **Done**. Synthesis does not show the token again.
+
+</Steps>
+
+<Shot
+  name="external-agents"
+  alt="The External agents section with a connected agent and the Connect an agent button"
+/>
+
+**Last used** in the list shows that the agent reached Synthesis.
+
+## Send a request
+
+Tell the agent what you want, in your words:
+
+> Send a request to Synthesis: the export must keep the page width of the editor.
+
+The agent writes the request like a ticket. Then this happens:
+
+1. Gerald compares the request with the design, the specifications, and the plan.
+2. If something is not clear, he asks. The external agent passes the questions to you. You can answer there, or in Synthesis.
+3. Gerald proposes the work.
+4. You accept the work and give the **Go** in Synthesis. See [Change requests and Go](/synthesis/plan/change-requests/).
+5. The external agent can read how the work goes, with its pull requests.
+
+A request has a tab of its own in Synthesis, with the text, the conversation, and the work. Open it from its question on the Dashboard, or from the **Comments** panel. Its state is one of these:
+
+| State | What it means |
+| --- | --- |
+| **Gerald works on it** | He reads or plans |
+| **Has questions** | He waits for an answer |
+| **Waits for your Go** | The proposed work waits for you |
+| **Planned** | The work is approved and not finished |
+| **Done** | All its work is finished |
+| **Declined** | You rejected the work or closed the conversation |
+| **Answered** | Gerald answered, and there is nothing to build |
+| **Not finished** | The answer of Gerald failed. Write a comment to start him again |
+
+## What an external agent can do
+
+It can send requests, read what became of them, and answer questions about them. It can also read a summary of the project: the goal, the plan, and what waits.
+
+It cannot approve work, give a Go, start or stop a run, merge, or change a file through Synthesis. It also does not see your memory.
+
+<Aside title="Synthesis must be open">
+The connection works only while Synthesis runs with this project open, and only on the same computer.
+</Aside>
+
+## Remove an agent
+
+Select **Remove** on the agent. It loses its access at once. In Claude Code, also run `claude mcp remove synthesis`.
+
+## If it does not work
+
+- **"Open the project … in Synthesis, then call this tool again."** Open that project and ask the agent again.
+- **"This project has no plan that can take new work."** Select a GitHub Project or a Flow file as the plan first.
+- **Another program uses the port**: close that program and start Synthesis again. If you cannot, select **Use a new port**, then remove each connection and connect each agent again.
+- **You lost the token**: remove the connection and make a new one.

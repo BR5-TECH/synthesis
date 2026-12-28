@@ -1,0 +1,114 @@
+---
+title: AI providers
+description: Connect the AI that answers in your discussions. Synthesis calls it with your key. You need one provider before Gerald can answer.
+specs: [AII, AAP, AGT, AGR, GLS, SET]
+---
+
+import { Aside, Steps, Tabs, TabItem } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+Two kinds of AI work in Synthesis, and each has its own settings. This page is about the **AI API**, which serves the agents in your discussions. The program that writes code in a run is a [coding agent](/synthesis/setup/coding-agents/).
+
+## Connect a provider
+
+<Steps>
+
+1. Select the **Settings** button in the status bar, at the bottom of the window. Then select **AI providers**, **AI API**. With no project open, **Settings** is in the application menu on macOS, and in the **File** menu on Linux and Windows.
+2. Select the tab of your provider: **OpenRouter**, **Anthropic**, **OpenAI**, or **Custom (OpenAI-compatible)**.
+3. Enter the **API key**. Keep the **Base URL** as it is.
+4. Select **Verify**. Synthesis asks the provider for its models, and the line below says `verified`.
+5. Select a **Model**. Gerald uses it until you choose another model for Gerald.
+6. If you have more than one provider, select **Use this integration** on the one that you want.
+
+</Steps>
+
+A verified provider that is the only one is active at once. The tab of the active provider has the mark **active**.
+
+<Shot name="settings-ai-api" alt="The AI API settings with one tab for each provider, and the fields for the address, the key, and the model" />
+
+<Aside title="Select a model">
+With **Model** on **Provider default** and no other agent, Gerald has no model and cannot answer. Select one here, or in **Settings**, **Agents and tools**, **Gerald**.
+</Aside>
+
+## Use your own server
+
+The **Custom (OpenAI-compatible)** tab is for a company gateway or a model on your own computer. The server must have an API in the form of OpenAI, with a list of its models at `/v1/models`.
+
+<Tabs>
+<TabItem label="Ollama">
+
+1. Start Ollama and pull a model.
+2. In **Gateway URL**, enter `http://localhost:11434`.
+3. In **Secret**, enter any text. Ollama does not check it.
+4. Select **Verify**, and then a **Model**.
+
+Synthesis shows the context size and the capabilities that Ollama reports for the model.
+
+</TabItem>
+<TabItem label="Company gateway">
+
+1. In **Gateway URL**, enter the host and, if there is one, the path in front of `/v1`. Example: `https://llm.example.com/team`.
+2. In **Secret**, enter your token. Synthesis sends it as a bearer token.
+3. Select **Verify**, and then a **Model**.
+
+</TabItem>
+</Tabs>
+
+Do not enter `/v1` at the end of the address. Synthesis adds it.
+
+The tab has more fields, because a server does not always say what its models can do:
+
+| Field | What it does |
+| --- | --- |
+| **Reasoning effort** | How much each model of this server thinks. An agent with its own value uses that one |
+| **Max output tokens** | The longest answer. Empty means 128,000 |
+| **Images** | **Check images** finds out if the model reads pictures. Then you can turn on **Send images** |
+
+## Choose the model of an agent
+
+Each agent has its own model and its own reasoning. The active provider must offer the model.
+
+- For Gerald in all projects: **Settings**, **Agents and tools**, **Gerald**.
+- For Gerald in one project: **Settings**, **Agents and tools**, **Project Agents**, **Gerald in this project**.
+- For other agents, see [Your own agents](/synthesis/extend/agents/).
+
+When you change the provider, an agent whose model the new provider does not offer is not available. Select another model for it.
+
+## Limit the size and the time
+
+These settings are in the same section. They hold for each provider:
+
+- **Document size limit**: how much of the model's context the discussed document can fill. The agent gets a part of a larger one.
+- **History size limit**: how much the earlier comments can fill. The oldest ones are left out first.
+- **Extracted text limit**: the most text that one attached PDF or DOCX file gives.
+
+**Max context size**, on the tab of each provider, is how much text the model can read. It replaces the size that the provider reports.
+
+**Turn timeout**, on the same tab, is the time for one answer in seconds. It takes 30 to 3600. Empty means the limit of the project, or 5 minutes. A slow local model can need more.
+
+## Use another provider in one project
+
+<Steps>
+
+1. Open the project. Then select **Settings**, **Project basics**, **Project**.
+2. At **AI API integration**, select **Change…**.
+3. Select a verified provider. To go back, select **Inherit the global choice**.
+
+</Steps>
+
+Synthesis stores this choice on your computer, not in the project.
+
+## Where the key is
+
+Synthesis keeps each key in the keyring of your operating system and shows only its last characters. To verify again with the stored key, leave the field empty. **Clear** removes the key and the settings of the provider.
+
+## If it does not work
+
+| You see | Do this |
+| --- | --- |
+| The list of agents says "provider not configured" or "provider not verified" | Verify a provider, and then select **Use this integration** |
+| The list of agents says "model unavailable" | Select a model that the active provider offers |
+| `Not verified — verify this endpoint before use.` | You changed the address or the key. Select **Verify** |
+| `The stored key can no longer be read.` | Enter the key again and select **Verify** |
+| **Custom** refuses the address | Remove `/v1` from its end |
+| The certificate is not trusted | Install the certificate of your company in the operating system |

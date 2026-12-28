@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 type Cmd = string | { cmd?: string; task?: string };
-type Task = { dir?: string; cmds?: Cmd[] };
+type Task = { desc?: string; dir?: string; cmds?: Cmd[] };
 
 const taskfile = parse(readFileSync(resolve(process.cwd(), "Taskfile.yaml"), "utf8")) as {
   tasks: Record<string, Task>;
@@ -75,7 +75,7 @@ describe("TSK-FR-24, TSK-FR-25 no verification task runs cargo test", () => {
   });
 });
 
-describe("TSK-FR-01 the task file holds the twenty tasks", () => {
+describe("TSK-FR-01 the task file holds the twenty-one tasks", () => {
   it("names each task and no other", () => {
     expect(Object.keys(taskfile.tasks).sort()).toEqual(
       [
@@ -86,6 +86,7 @@ describe("TSK-FR-01 the task file holds the twenty tasks", () => {
         "build:macos",
         "build:windows",
         "docker",
+        "docs",
         "lint",
         "lint:backend",
         "lint:host",
@@ -101,6 +102,21 @@ describe("TSK-FR-01 the task file holds the twenty tasks", () => {
         "uat:openspec-image",
       ].sort(),
     );
+  });
+});
+
+describe("TSK-FR-NKDO each task says what it does", () => {
+  it("has a description", () => {
+    const silent = Object.entries(taskfile.tasks).filter(([, task]) => !task.desc?.trim());
+    expect(silent.map(([name]) => name)).toEqual([]);
+  });
+});
+
+describe("TSK-FR-WDSX, TSK-FR-25 docs runs the documentation lane", () => {
+  it("runs the two commands of the lane from website/, and tests reaches it", () => {
+    expect(taskfile.tasks.docs.dir).toMatch(/\/website$/);
+    expect(taskfile.tasks.docs.cmds).toEqual(["pnpm check", "pnpm build"]);
+    expect(taskfile.tasks.tests.cmds).toContainEqual({ task: "docs" });
   });
 });
 

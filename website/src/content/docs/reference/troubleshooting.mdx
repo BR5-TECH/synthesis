@@ -10,7 +10,14 @@ Use the search of your browser for a part of the text that you see. Some message
 
 ## The application does not build or start
 
-See [Install](/synthesis/start/install/#if-it-does-not-work). If the window opens and the project does not, read the message below the button that you selected. **Open from Git URL** does not clone: see [Known limits](/synthesis/reference/limits/).
+See [Install](/synthesis/start/install/#if-it-does-not-work). If the window opens and the project does not, read the message below the button that you selected.
+
+| You see | Do this |
+| --- | --- |
+| `Git did not clone the repository. …` | The end of the message is the reason from Git. For a private repository on GitHub, [add a token](/synthesis/setup/github/), or use the SSH address if `git clone` works with it in your terminal |
+| `… is there already. Open it.` | The folder that you selected has a folder with this name. Select it with **Browse folder…** |
+| `… is already a project. Open it.` | Select it with **Browse folder…**, and not with **Create new project** |
+| `Select a folder outside a Git repository.` | A **Standalone** project gets a repository of its own. For a folder of a repository, select **Co-located** |
 
 ## No agent answers in a discussion
 

@@ -385,6 +385,7 @@ pub(crate) fn commands(
         graduation::set_graduation_auto_start,
         graduation::reorder_graduation_run,
         graduation::discard_graduation_run,
+        graduation::send_back_graduation_run,
         graduation::restart_graduation_run,
         graduation::revert_graduation_run,
         graduation::proof::restart_proof_step,

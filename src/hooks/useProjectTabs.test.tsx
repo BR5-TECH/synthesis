@@ -502,6 +502,45 @@ describe("the New Tab modal (PJT-FR-NWTD)", () => {
 });
 
 describe("an open in progress (PJT-FR-PNDG)", () => {
+  it("PPK-FR-BNXD: asks where a project opens before it is made, and asks once", async () => {
+    const { result } = mount(deps());
+    act(() => result.current.openPicker());
+    let place: unknown = "none";
+    await act(async () => {
+      void result.current.askPlace("repo").then((answer) => (place = answer));
+    });
+    expect(result.current.pending).toEqual({ name: "repo", handle: null });
+    act(() => result.current.cancelDialog());
+    await waitFor(() => expect(place).toBeNull());
+
+    await act(async () => {
+      void result.current.askPlace("repo").then((answer) => (place = answer));
+    });
+    await act(() => result.current.answerDialog("new-tab"));
+    await waitFor(() => expect(place).toBe("new-tab"));
+    expect(api.openProjectWindow).not.toHaveBeenCalled();
+
+    await act(() => result.current.chooseProject(handle("repo"), "new-tab"));
+    expect(result.current.pending).toBeNull();
+    expect(api.openProjectWindow).toHaveBeenCalledWith("/work/repo");
+  });
+
+  it("PPK-FR-BNXD: asks nothing in New Tab, with a remembered choice, or with no project", async () => {
+    const picker = mount(deps({ screen: "picker" }));
+    await expect(picker.result.current.askPlace("repo")).resolves.toBe("usual");
+    picker.unmount();
+
+    const { result } = mount(deps());
+    await waitFor(() => expect(listeners.menu.get("menu:new-tab")).toBeDefined());
+    act(() => listeners.menu.get("menu:new-tab")?.());
+    await expect(result.current.askPlace("repo")).resolves.toBe("usual");
+    act(() => result.current.closePicker());
+
+    prefs.loadAppPreferences.mockResolvedValue({ openProjectBehaviour: "this_tab" });
+    await expect(result.current.askPlace("repo")).resolves.toBe("usual");
+    expect(result.current.pending).toBeNull();
+  });
+
   it("PJT-FR-PNDG: names the project while it opens, and accepts no second open", async () => {
     let finish!: () => void;
     api.openProjectWindow.mockImplementation(

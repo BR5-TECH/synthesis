@@ -110,13 +110,14 @@ If there is no field, wait for the review, or discard the run.
 | --- | --- |
 | **Pause** | Stops the agent and keeps its work. The run keeps its place, so runs behind it wait |
 | **Resume**, **Continue** | Continues a run that you paused, or that stopped for another reason |
-| **Discard run** | Ends the run. You can edit the change again |
+| **Discard run** | Asks first, then ends the run. You can edit the change again |
 | **Revert** | Takes back the commits of the run with new commits |
+| **Send back** | You write what is wrong with the result, and a new run [corrects it](/synthesis/work/review-and-merge/#correct-the-result) on the same branch |
 | **Restart** | Starts a new run from a discarded one, with the same text, on a stream that you select |
 | **Follow-up task** | Makes a new change that runs in the same stream. If the stream has an open pull request, the new run waits until that ends |
 
 <Aside type="caution" title="Discard also removes the runs that wait behind">
-  When other runs wait in the same stream, **Discard run** removes them, and Synthesis asks first. With no run behind it, the run ends at once, with no question. Its commits stay on the branch, and its uncommitted files stay in the folder of the stream.
+  When other runs wait in the same stream, **Discard run** removes them. The question names each one. The commits of the discarded run stay on the branch, and the uncommitted files stay in the folder of the stream.
 </Aside>
 
 You cannot edit or implement an implemented change again: make a new one. To correct the work before its pull request is merged, see [Correct the result](/synthesis/work/review-and-merge/#correct-the-result).
@@ -125,7 +126,7 @@ You cannot edit or implement an implemented change again: make a new one. To cor
 
 The runs of one stream work one after another, the oldest first. A run holds its stream until its pull request is merged or closed, or until you discard it. For work that must not wait, use another stream.
 
-To let a later run go first, turn off auto-start of the queued one with the button on its row in the list.
+To change the order, point at a queued run in the list and select the arrow **Move earlier** or **Move later** on its row. To let the runs behind it go first and keep its place, turn off its auto-start with the button beside the arrows.
 
 At the start, a project works on one run at a time. To allow more, open **Settings**, **Runs**, **Implementation**, and change **Concurrent implementation runs**.
 

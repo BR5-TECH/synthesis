@@ -9713,6 +9713,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     case "open_project_at_path":
     case "resolve_project_at_path":
     case "open_project_from_git_url":
+    case "resolve_project_from_git_url":
+    case "resolve_new_project":
     case "create_project":
       openProjectPath = "/Users/demo/dev/acme";
       return {
@@ -10917,6 +10919,16 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       await new Promise((resolve) => setTimeout(resolve, 1200));
       return { unread: harnessFlag("streamRefreshUnread") ? 2 : 0 };
     case "list_graduation_queue":
+      // GRU-FR-FLGH: three runs that wait in one queue: ?queuedRuns
+      if (harnessFlag("queuedRuns") && !graduationRuns.some((r) => r.id === "g-queued-2")) {
+        const first = findRun("g-2");
+        for (const [id, draftName] of [
+          ["g-queued-2", "Second queued run"],
+          ["g-queued-3", "Third queued run"],
+        ]) {
+          graduationRuns.push({ ...first, id, input: { ...first.input, draftName } });
+        }
+      }
       return {
         projectKey: "/Users/demo/dev/acme",
         // GRU-FR-HKBD: a project with an empty queue, which the seeded one is
@@ -11348,6 +11360,34 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
      * GRH-FR-DYNU: filing a run away, and bringing it back. A filing act and
      * nothing else: the run's state and the stream it holds do not change.
      */
+    // GRD-FR-MXTR: a correction of the run on its own stream.
+    case "send_back_graduation_run": {
+      await graduationActDelay();
+      const source = findRun(String(a.runId ?? ""));
+      const created = makeStreamRun({
+        id: `g-${graduationRuns.length + 20}`,
+        draftId: source.draftId,
+        state: "queued",
+        streamId: source.streamId,
+        streamName: source.streamName,
+        input: { ...source.input },
+      });
+      graduationRuns.push(created);
+      return graduationChanged(created);
+    }
+    // GRD-FR-RHNP: one run changes its place among the queued runs of its stream.
+    case "reorder_graduation_run": {
+      await graduationActDelay();
+      const run = findRun(String(a.runId ?? ""));
+      const places = graduationRuns.flatMap((r, at) =>
+        r.streamId === run.streamId && r.state === "queued" ? [at] : [],
+      );
+      const members = places.map((at) => graduationRuns[at]);
+      members.splice(members.indexOf(run), 1);
+      members.splice(Number(a.newPosition ?? 0), 0, run);
+      places.forEach((at, i) => (graduationRuns[at] = members[i]));
+      return graduationChanged(run);
+    }
     case "archive_graduation_run":
     case "unarchive_graduation_run": {
       await graduationActDelay();

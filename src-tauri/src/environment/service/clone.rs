@@ -3,7 +3,6 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use tauri::Manager;
 
 use super::hub::{failure, Hub};
 use crate::environment::repository::{is_same, name_of};
@@ -54,21 +53,10 @@ pub async fn clone(hub: &Hub, url: &str, folder: &str) -> Result<Value, Value> {
 }
 
 async fn clone_as(hub: &Hub, url: &str, folder: &str, name: &str) -> Result<Value, Value> {
-    let folder = PathBuf::from(folder);
-    if !folder.is_absolute() || !crate::fs::probe_is_dir(&folder) {
-        return Err(refused("Choose a folder of the host."));
-    }
-    let target = folder.join(name);
-    if crate::fs::probe_exists(&target) {
-        return Err(refused(&format!("{} is there already. Open it.", target.display())));
-    }
-    let token = hub.app().and_then(|app| {
-        let store = app.try_state::<crate::global_settings::GlobalSettingsStore>()?;
-        let tokens = app.try_state::<crate::github_tokens::GithubTokens>()?;
-        crate::github_tokens::resolve_remote_token(&store, &tokens, "", url).ok().flatten()
-    });
-    let cloned = crate::git::clone::clone(url, &target, token.as_deref(), false).await;
-    cloned.map_err(|message| refused(&message))?;
+    let app = hub.app().ok_or_else(|| refused("The service is not ready."))?;
+    let target = crate::git::clone::clone_into(app, url, Path::new(folder), name)
+        .await
+        .map_err(|message| refused(&message))?;
     hub.log("a repository was cloned", "", "ok");
     Ok(json!({ "path": target }))
 }

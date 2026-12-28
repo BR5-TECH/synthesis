@@ -31,6 +31,8 @@ function draw(over: Partial<GraduationRailProps> = {}) {
     onPause: vi.fn(),
     onContinue: vi.fn(),
     onAutoStart: vi.fn(),
+    placeOf: () => null,
+    onMove: vi.fn(),
     onArchive: vi.fn(),
     onRestart: vi.fn(),
     ...over,

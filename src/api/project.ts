@@ -24,8 +24,9 @@ import type {
 export const openProjectAtPath = (path: string) =>
   invoke<ProjectHandle>("open_project_at_path", { path });
 
-export const openProjectFromGitUrl = (url: string) =>
-  invoke<ProjectHandle>("open_project_from_git_url", { url });
+/** PST-FR-XTVE: clones into a new folder of `folder`, then opens the clone. */
+export const openProjectFromGitUrl = (url: string, folder: string) =>
+  invoke<ProjectHandle>("open_project_from_git_url", { url, folder });
 
 // SNV-FR-25 / PST-FR-14 / ASC-FR-14: drop the open project's in-memory state and
 // stop its watcher. Invoked by the frontend *after* pending Editor changes have

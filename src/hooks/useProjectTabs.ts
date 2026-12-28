@@ -19,6 +19,7 @@ import type {
   ProjectWindowsSnapshot,
 } from "../types";
 import type { OpenProjectChoice } from "../components/OpenProjectDialog";
+import type { ProjectPlace } from "../components/ProjectPicker";
 import type { ProjectWindowBoot } from "../projectWindowBoot";
 import { parseAddress } from "../state/environmentAddress";
 
@@ -92,6 +93,12 @@ function behaviourOf(choice: OpenProjectChoice): OpenProjectBehaviour {
   return choice === "new-tab" ? "new_tab" : "this_tab";
 }
 
+/** What the open project dialog asks about. With no handle, it is not made yet. */
+export interface PendingProject {
+  name: string;
+  handle: ProjectHandle | null;
+}
+
 export interface ProjectTabs {
   /** The tabs the in-app strip draws; empty on macOS (PJT-FR-PBQT). */
   stripWindows: ProjectWindow[];
@@ -105,8 +112,13 @@ export interface ProjectTabs {
   /** PJT-FR-PNDG: the name of the project that opens in a new tab now; empty when none. */
   opening: string;
   /** PJT-FR-GASB: the project the open project dialog asks about. */
-  pending: ProjectHandle | null;
-  chooseProject: (handle: ProjectHandle) => Promise<void>;
+  pending: PendingProject | null;
+  /**
+   * PPK-FR-BNXD: ask where a project opens that is not there yet. `null` means
+   * that the user went back.
+   */
+  askPlace: (name: string) => Promise<ProjectPlace | null>;
+  chooseProject: (handle: ProjectHandle, place?: ProjectPlace) => Promise<void>;
   answerDialog: (choice: OpenProjectChoice, remember?: boolean) => Promise<void>;
   cancelDialog: () => void;
   /** PJT-FR-OJZG: the close confirmation shows. */
@@ -170,7 +182,9 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
   );
   const bootProjectRef = useRef<string | null>(null);
   const bootHandleRef = useRef<ProjectHandle | null>(null);
-  const [pending, setPending] = useState<ProjectHandle | null>(null);
+  const [pending, setPending] = useState<PendingProject | null>(null);
+  /** PPK-FR-BNXD: takes the answer for a project that is not made yet. */
+  const askingRef = useRef<((place: OpenProjectChoice | null) => void) | null>(null);
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
   const [confirmingClose, setConfirmingClose] = useState(false);
@@ -444,7 +458,7 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
   }, []);
 
   const chooseProject = useCallback(
-    async (handle: ProjectHandle) => {
+    async (handle: ProjectHandle, place: ProjectPlace = "usual") => {
       // PJT-FR-PNDG: one open at a time.
       if (openingRef.current || choosingRef.current) return;
       setError("");
@@ -467,13 +481,16 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
           return;
         }
         // PJT-FR-RMBR: a remembered choice runs with no dialog.
-        const behaviour = (await loadAppPreferences()).openProjectBehaviour ?? "ask";
+        const behaviour =
+          place === "usual"
+            ? ((await loadAppPreferences()).openProjectBehaviour ?? "ask")
+            : behaviourOf(place);
         if (behaviour === "new_tab") {
           await openInNewTab(handle);
         } else if (behaviour === "this_tab") {
           await replaceHere(handle);
         } else {
-          setPending(handle);
+          setPending({ name: handle.name, handle });
         }
       } finally {
         choosingRef.current = false;
@@ -482,10 +499,28 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
     [mountHere, activateIfOpen, openInNewTab, replaceHere],
   );
 
+  const askPlace = useCallback(async (name: string) => {
+    if (openingRef.current || choosingRef.current || pendingRef.current) return null;
+    const picker = pickerRef.current;
+    const decided =
+      depsRef.current.screen === "picker" || (picker.open && picker.intent === "new-tab");
+    if (decided) return "usual";
+    if (((await loadAppPreferences()).openProjectBehaviour ?? "ask") !== "ask") return "usual";
+    return new Promise<ProjectPlace | null>((resolve) => {
+      askingRef.current = resolve;
+      setPending({ name, handle: null });
+    });
+  }, []);
+
+  const settleAsked = useCallback((choice: OpenProjectChoice | null) => {
+    askingRef.current?.(choice);
+    askingRef.current = null;
+  }, []);
+
   const answerDialog = useCallback(
     async (choice: OpenProjectChoice, remember = false) => {
-      const handle = pending;
-      if (!handle) return;
+      if (!pending) return;
+      const { handle } = pending;
       setPending(null);
       setError("");
       // PJT-FR-RMBR: the choice is stored before the project opens. A failed
@@ -494,6 +529,10 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
         await patchAppPreferences({ openProjectBehaviour: behaviourOf(choice) }).catch((e) => {
           logWarn(["frontend"], "open project choice not remembered", { error: String(e) });
         });
+      }
+      if (!handle) {
+        settleAsked(choice);
+        return;
       }
       if (activateIfOpen(handle)) return;
       // PJT-FR-PILG / PJT-FR-PNDG: a This tab replace is an open in progress too.
@@ -505,10 +544,13 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
         choosingRef.current = false;
       }
     },
-    [pending, activateIfOpen, openInNewTab, replaceHere],
+    [pending, settleAsked, activateIfOpen, openInNewTab, replaceHere],
   );
 
-  const cancelDialog = useCallback(() => setPending(null), []);
+  const cancelDialog = useCallback(() => {
+    setPending(null);
+    settleAsked(null);
+  }, [settleAsked]);
 
   // PJT-FR-OJZG: a run in flight asks first.
   const requestClose = useCallback(async () => {
@@ -619,6 +661,7 @@ export function useProjectTabs(deps: ProjectTabsDeps): ProjectTabs {
     closePicker,
     opening,
     pending,
+    askPlace,
     chooseProject,
     answerDialog,
     cancelDialog,

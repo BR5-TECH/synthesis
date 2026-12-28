@@ -60,6 +60,15 @@ export function graduationErrorMessage(error: string): string {
       return detail
         ? `That is not something a run in “${detail}” can do.`
         : "That is not something this run can do now.";
+    case "blank_instruction":
+      return "Write what is wrong.";
+    // FOR-FR-KDSM: the refusals of the Factory for a run of its own.
+    case "running":
+      return "A run already works on this task.";
+    case "paused":
+      return "The Factory is paused. Resume it, then send the work back.";
+    case "cost_gate":
+      return "The cost limit of the Factory is reached. Answer it on the Dashboard, then send the work back.";
     case "unknown_run":
       return "That run is not there any more.";
     case "queue_position_stale":

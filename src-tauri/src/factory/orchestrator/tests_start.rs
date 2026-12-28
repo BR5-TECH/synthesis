@@ -175,6 +175,25 @@ fn a_send_back_corrects_the_completed_run_and_restarts_as_a_correction() {
     assert_eq!(status(&h, &fx, "t1"), ItemStatus::AwaitingMerge);
 }
 
+// GRD-FR-MXTR: a run of an item goes back through the Factory, with its limits
+// and its record. A run of no item is left to the caller.
+#[test]
+fn a_send_back_of_a_run_reaches_the_item_that_holds_it() {
+    let h = flow_harness();
+    let fx = FakeEffects::default();
+    ready(&h, &fx);
+    let app = h.handle();
+    start_factory_runs_impl(&app, &BUFFER, &fx, vec!["t1".into()], vec![]).unwrap();
+    let send =
+        |run: &str| crate::factory::decided::send_back_run_of_item(&app, &fx, run, "Wrong label");
+    assert_eq!(send("run-x"), None);
+    assert_eq!(send("run-1"), Some(Err("running".into())));
+    fx.set_run("run-1", S::Completed);
+    assert_eq!(send("run-1"), Some(Ok("run-2".into())));
+    let store = load(&home(&app).unwrap()).unwrap();
+    assert_eq!(store.task("t1").unwrap().runs, ["run-1", "run-2"]);
+}
+
 // FOR-FR-OEMA, FOR-FR-QJMR: while paused, each item is refused with `paused`.
 #[test]
 fn a_pause_refuses_each_start() {

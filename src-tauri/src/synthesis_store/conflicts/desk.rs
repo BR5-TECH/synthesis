@@ -182,17 +182,18 @@ impl Desk {
     }
 
     /// CFR-FR-SEBT: commit what an answer wrote before anybody can write more into its
-    /// task. The background thread pushes it. Where the commit fails, it tries again.
+    /// task. The background thread pushes it.
     fn commit(&self, mut written: Written) -> Written {
         let mut tasks = shares::Shares::default();
         written.tasks.iter().for_each(|id| tasks.add(id.clone()));
         if !written.any {
             return written;
         }
-        if shares::commit_shared(&self.repo, &tasks).is_ok() {
-            // The background thread pushes alone. It shares no task again, because the
-            // author can type in it before the thread gets there.
-            written.tasks.clear();
+        let is_done = shares::commit_shared(&self.repo, &tasks).is_ok();
+        // Nobody shares the task later, because the author can type in it before that. A
+        // task whose commit failed is held then, and the top bar says so.
+        written.tasks.drain(..).for_each(|id| shares::forget_share(&id));
+        if is_done {
             return written;
         }
         logging::log_warn(
@@ -200,7 +201,7 @@ impl Desk {
             &logging::BUFFER,
             &[Domain::Backend],
             "an answer about a conflict was written and is not committed yet",
-            log_fields! { "tasks" => written.tasks.len() },
+            log_fields! {},
         );
         written
     }
@@ -452,7 +453,7 @@ fn finish<R: tauri::Runtime>(
 ) -> Outcome {
     let state = app.project_store::<SynthesisState>();
     if let Some(worker) = state.worker().filter(|_| written.any) {
-        worker.decided(written.tasks);
+        worker.decided();
     }
     announce(app, &outcome.list);
     logging::log_info(

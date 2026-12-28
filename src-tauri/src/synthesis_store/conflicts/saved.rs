@@ -128,14 +128,13 @@ pub fn join_task(desk: &Desk, id: &str, base: &str, body: &str, there: &str) -> 
         .ok()
         .and_then(|head| head.tree().ok())
         .and_then(|tree| tree::Side::of(Some(&tree)).ok()?.tasks.remove(id));
-    let path = side.as_ref().and_then(|side| side.text_path(&desk.repo));
-    let (Ok(head), Some(side), Some(path)) = (head, side, path) else {
+    let (Ok(head), Some(side)) = (head, side) else {
         return Saved { text: joined.text, conflicts: 0 };
     };
     let unit = super::task::unit(&desk.repo, id, Some(&side));
     let mut found = Vec::new();
     for passage in joined.passages {
-        if let Some(theirs) = wrote_passage(&desk.repo, head.id(), &path, &passage.here) {
+        if let Some(theirs) = wrote_passage(&desk.repo, head.id(), id, &passage) {
             found.push((passage, theirs));
         }
     }
@@ -173,41 +172,65 @@ pub fn join_task(desk: &Desk, id: &str, base: &str, body: &str, there: &str) -> 
     Saved { text: joined.text, conflicts: kept.map_or(0, |()| conflicts) }
 }
 
-/// The other person who wrote a passage of a file. `None` is this person: the passage is in
-/// no commit, or a commit of this person brought it. Where no commit says who it was, the
-/// newest other person who changed the file counts, so no text goes without a question.
-fn wrote_passage(repo: &Repository, tip: Oid, path: &str, passage: &str) -> Option<Version> {
-    let path = std::path::Path::new(path);
+/// The other person who wrote what a passage of a task has now. `None` is this person: what
+/// changed is in no commit, or commits of this person brought it. In doubt, the newest
+/// other person who changed the text counts, so no text goes without a question.
+fn wrote_passage(
+    repo: &Repository,
+    tip: Oid,
+    id: &str,
+    passage: &super::text::Passage,
+) -> Option<Version> {
+    // The task can have another name and another folder in an older commit.
     let text_in = |commit: &git2::Commit<'_>| -> Option<String> {
-        tree::text_of(repo, commit.tree().ok()?.get_path(path).ok()?.id())
+        let side = tree::Side::of(Some(&commit.tree().ok()?)).ok()?.tasks.remove(id)?;
+        let path = side.text_path(repo)?;
+        let file = side.files.get(path.strip_prefix(&format!("{}/", side.dir))?)?;
+        Some(tree::text_of(repo, file.0)?.replace("\r\n", "\n"))
     };
-    let count = |text: &Option<String>| match passage {
-        "" => 0,
-        passage => text.as_ref().map_or(0, |text| text.matches(passage).count()),
+    let lines = |text: &str| -> Vec<String> {
+        text.lines().map(str::trim_end).filter(|l| !l.is_empty()).map(str::to_string).collect()
     };
+    let count = |text: &Option<String>, line: &str| {
+        text.as_ref().map_or(0, |text| text.lines().filter(|l| l.trim_end() == line).count())
+    };
+    let (before, now) = (lines(&passage.before), lines(&passage.here));
     let head = text_in(&repo.find_commit(tip).ok()?);
-    if !passage.is_empty() && count(&head) == 0 {
+    let new: Vec<&String> = now.iter().filter(|line| !before.contains(line)).collect();
+    let mut open: Vec<&String> = new.iter().copied().filter(|l| count(&head, l) > 0).collect();
+    let is_local = match new.is_empty() {
+        // Only lines that went. The branch still has them where an edit here removed them.
+        true => before.iter().filter(|l| !now.contains(l)).any(|l| count(&head, l) > 0),
+        false => open.is_empty(),
+    };
+    if is_local {
         return None;
     }
     let mut walk = repo.revwalk().ok()?;
     walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME).ok()?;
     walk.push(tip).ok()?;
     let mut other = None;
-    for id in walk.flatten() {
-        let commit = repo.find_commit(id).ok()?;
+    for commit in walk.flatten().filter_map(|id| repo.find_commit(id).ok()) {
         if commit.parent_count() > 1 {
             continue;
         }
-        let (now, was) = (text_in(&commit), commit.parent(0).ok().and_then(|c| text_in(&c)));
-        if now == was {
+        let was = commit.parent(0).ok().and_then(|parent| text_in(&parent));
+        let is = text_in(&commit);
+        if is == was {
             continue;
         }
-        let author = super::arrive::version_at(repo, id, None)?;
-        if count(&now) > count(&was) {
-            return Some(author).filter(|author| !author.you);
+        let Some(author) = super::arrive::version_at(repo, commit.id(), None) else { continue };
+        let brought = |line: &&String| count(&is, line) > count(&was, line);
+        if !author.you {
+            if open.iter().any(|line| brought(line)) {
+                return Some(author);
+            }
+            other = other.or(Some(author));
         }
-        if !author.you && other.is_none() {
-            other = Some(author);
+        let had_lines = !open.is_empty();
+        open.retain(|line| !brought(line));
+        if had_lines && open.is_empty() {
+            return None;
         }
     }
     other

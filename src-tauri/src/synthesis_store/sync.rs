@@ -475,8 +475,8 @@ pub enum Msg {
     Share(String),
     /// Share every held task now.
     ShareAll,
-    /// Commit and push what the author decided about conflicts (CFR-FR-QECI).
-    Decided(Vec<String>),
+    /// Push what the author decided about conflicts (CFR-FR-QECI). It is in a commit.
+    Decided,
     /// Try the push now.
     Retry,
     /// Commit what waits now, and tell when it is done.
@@ -510,10 +510,9 @@ impl Worker {
         let _ = self.sender.send(Msg::ShareAll);
     }
 
-    /// Commit the decisions of the author now, with the tasks that they changed, then
-    /// push. Never blocks and never fails.
-    pub fn decided(&self, tasks: Vec<String>) {
-        let _ = self.sender.send(Msg::Decided(tasks));
+    /// Push the decisions of the author now. Never blocks and never fails.
+    pub fn decided(&self) {
+        let _ = self.sender.send(Msg::Decided);
     }
 
     /// Ask for a push now.
@@ -692,8 +691,7 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
                 shares.add_all();
                 commit_at = Some(Instant::now());
             }
-            Ok(Msg::Decided(tasks)) => {
-                tasks.into_iter().for_each(|id| shares.add(id));
+            Ok(Msg::Decided) => {
                 commit_at = Some(Instant::now());
                 // An answer goes out at once, also while a failed push waits.
                 push_at = Some(Instant::now());

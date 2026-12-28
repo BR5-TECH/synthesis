@@ -982,6 +982,28 @@ fn a_save_from_an_open_tab_keeps_what_the_join_wrote() {
     let desk = two.desk();
     let saved = super::super::saved::join_task(&desk, ID, &old, &text("A", "B2"), &there);
     assert_eq!((saved.text, saved.conflicts), (text("A", "B2"), 1));
+    // The name of the file and the folder can change while the text of the colleague comes.
+    let moved = |path: &str| path.replace("/Core/", "/Pay/").replace("Refunds.md", "Parts.md");
+    std::fs::create_dir_all(two.dir.join(".synthesis/drafts/Pay")).unwrap();
+    std::fs::rename(two.dir.join(TASK), two.dir.join(moved(TASK))).unwrap();
+    std::fs::rename(
+        two.dir.join(base[1].0.replace("/Core/", "/Pay/")),
+        two.dir.join(moved(&base[1].0)),
+    )
+    .unwrap();
+    write_in(&two.dir, &moved(&base[0].0), &record("Parts", "active"));
+    commit_shared(&repo::open_store(&two.dir).unwrap(), &all).unwrap();
+    for (old, body, there) in [
+        (old.clone(), text("A", "B2"), there.clone()),
+        // A line of this person that is not shared stands in the same passage.
+        ("# T\n\nMine\nB\n".into(), "# T\n\nMine 2\nB2\n".into(), "# T\n\nMine 1\nB1\n".into()),
+    ] {
+        let saved = super::super::saved::join_task(&two.desk(), ID, &old, &body, &there);
+        assert_eq!((saved.text, saved.conflicts), (body, 1));
+    }
+    std::fs::remove_dir_all(two.dir.join(moved(TASK))).unwrap();
+    put(&two.dir, &borrowed(&renamed));
+    commit_shared(&repo::open_store(&two.dir).unwrap(), &all).unwrap();
     // A passage of this person, and one that is in no commit, gives way to the newer text.
     for own in ["B1 and mine", "B3"] {
         let own = text("A", own);

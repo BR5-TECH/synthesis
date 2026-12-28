@@ -56,6 +56,7 @@ pub mod draft_watcher;
 pub mod drafts;
 pub mod edit_redirect;
 pub mod embeddings;
+pub mod entity_history;
 pub mod environment;
 pub mod external_agents;
 pub mod factory;
@@ -586,6 +587,9 @@ pub(crate) fn commands(
         comments::submit_discussion_question_answers,
         git::list_branches,
         git::list_commit_history,
+        entity_history::list_versions_for_entity,
+        entity_history::load_version_detail,
+        entity_history::restore_version,
         git::list_commit_files,
         git::get_commit_file_diff,
         git::list_branch_compare_files,

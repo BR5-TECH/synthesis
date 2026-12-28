@@ -1,0 +1,38 @@
+/* The History surface and its detail tab (HVW-history-viewer.md). */
+.history { padding: 12px 0; }
+.history__head { padding: 0 16px; margin-bottom: 8px; }
+.history__note { margin: 0; padding: 4px 16px; color: var(--fg-2); font-size: var(--fs-ui-sm); }
+.history__note p { margin: 0 0 8px; }
+.history__list { list-style: none; margin: 0; padding: 0; }
+.history__row {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; padding: 5px 16px; border: 0; background: transparent;
+  color: inherit; font: inherit; font-size: var(--fs-ui-sm); text-align: left; cursor: pointer;
+}
+.history__row:hover { background: var(--bg-hover); }
+.history__row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.history__row[aria-current] { background: var(--accent-soft); }
+/* The message takes the room that is left. A long path gives way before it. */
+.history__message { flex: 1 1 auto; min-width: 8em; color: var(--fg-1); }
+.history__path { flex: 0 1 auto; min-width: 0; font-family: var(--font-mono); }
+.history__message, .history__path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history__who { flex: none; }
+
+.history-view__bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  padding: 6px 12px; border-bottom: 1px solid var(--border-1);
+}
+.history-view__views { display: flex; gap: 2px; }
+.history-view__compare { display: flex; align-items: center; gap: 6px; font-size: var(--fs-ui-sm); }
+.history-view__compare select { max-width: 24em; }
+.history-view__restore { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.history-view__restore [data-ok="false"] { color: var(--danger); }
+.history-view .diff-view__comparison { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The plan of a version is read-only, and it is no plan that waits. So it keeps
+   its contrast, an item can be selected, and no port offers a connection. */
+.history-view .flow-surface { flex: 1; min-height: 0; }
+.history-view .flow-surface[data-inert="true"] .flow-viewport { pointer-events: auto; }
+.history-view .flow-surface[data-inert="true"] .flow-viewport > * { opacity: 1; }
+.history-view .flow-port, .history-view .flow-addmenu { display: none; }
+.history-view__views .btn[data-active="true"] { background: var(--accent-soft); color: var(--accent); }
+.history-view { position: relative; }

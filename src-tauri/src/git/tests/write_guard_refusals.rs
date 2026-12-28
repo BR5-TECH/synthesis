@@ -111,3 +111,25 @@ fn a_draft_deletion_asks_no_main_branch_confirmation() {
 
     assert!(!draft.exists(), "the draft was removed");
 }
+
+// HIS-FR-GWUE: a restore on an unconfirmed main branch is refused, and neither
+// the file nor `HEAD` moves.
+#[test]
+fn a_restore_on_an_unconfirmed_main_branch_changes_nothing() {
+    let (dir, app) = guarded_app();
+    let seed = head_of(&dir);
+    let root = crate::fs::RootFs::for_root(dir.path());
+    std::fs::write(dir.path().join("README.md"), "second\n").unwrap();
+    crate::git::commit_exact_paths(&root, "second", &["README.md".to_string()]).unwrap();
+    let before = head_of(&dir);
+
+    assert_unconfirmed(tauri::async_runtime::block_on(crate::entity_history::restore_version(
+        "README.md".to_string(),
+        seed.to_string(),
+        app.handle().clone(),
+        Default::default(),
+    )));
+
+    assert_eq!(head_of(&dir), before, "the refused restore moved HEAD");
+    assert_eq!(std::fs::read_to_string(dir.path().join("README.md")).unwrap(), "second\n");
+}

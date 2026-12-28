@@ -90,6 +90,17 @@ const TREE: TreeNode = {
   ],
 };
 
+/** HVW-FR-01: the one version of `a.md`. */
+const VERSION = {
+  hash: "abc1234".padEnd(40, "0"),
+  shortHash: "abc1234",
+  commitMessage: "Add the document",
+  author: "Ada",
+  timestamp: 1_700_000_000,
+  path: "a.md",
+  status: "added",
+};
+
 function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
   const read = treeCommand(cmd, args, TREE);
   if (read) return read;
@@ -136,6 +147,15 @@ function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
       return { valid: true, violations: [] };
     case "load_artifact_contents_by_id":
       return { body: "# a\n", checksum: "ck1" };
+    case "list_versions_for_entity":
+      return { versions: [VERSION], truncated: false, branch: "main" };
+    case "load_version_detail":
+      return {
+        kind: "text",
+        version: VERSION,
+        otherIsNewer: false,
+        revisions: { old: null, new: "# A\n", isBinary: false },
+      };
     case "load_changes_panel_state":
       return { mode: "uncommitted" };
     case "get_default_branch":
@@ -385,8 +405,18 @@ describe("the History toggle against the active tab (SNV-FR-48)", () => {
       ),
     );
 
-    // Back to the Dashboard: the panel does not move out from under the user.
+    // HVW-FR-02: a version opens its own tab, and the list stays for its file.
     const strip = screen.getByTestId("tabstrip");
+    await userEvent.click(await screen.findByText("Add the document"));
+    expect(await screen.findByTestId("history-view")).toBeInTheDocument();
+    expect(within(strip).getByText("History: a.md @ abc1234")).toBeInTheDocument();
+    expect(toggle("History")).toBeEnabled();
+    expect(within(screen.getByTestId("history-panel")).getByRole("button")).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+
+    // Back to the Dashboard: the panel does not move out from under the user.
     await userEvent.click(within(strip).getByText("Dashboard"));
     await waitFor(() =>
       expect(toggle("History — requires an open artifact")).toBeDisabled(),

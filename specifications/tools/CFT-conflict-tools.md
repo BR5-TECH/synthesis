@@ -13,7 +13,7 @@ The two tools with which the default agent helps the author to decide about two 
 4. **CFT-FR-NNQK** For a conflict of a text, an entry can carry a `question` of at most 90 characters that names what the two passages disagree on.
 5. **CFT-FR-IDBM** An unknown id, a decided conflict, a `text` for a piece that takes no text, and a text that the piece cannot hold are refused by name. The other entries are recorded.
 6. **CFT-FR-FBVT** No tool of this set decides. The output says that the author decides in the panel.
-7. **CFT-FR-AUBC** The surface skill of the slot `floor` tells the agent what to do in the turn of a new conflict. It reads the conflicts, looks in the plan, the HLD, and the talks, and suggests an answer only with a reason that it can name. It then says in at most three sentences what came.
+7. **CFT-FR-AUBC** The surface skill of the slot `floor` tells the agent what to do in the turn of a new conflict. It reads the conflicts, looks in the plan, the HLD, and the talks, and suggests an answer only with a reason that it can name. For each other conflict it sends no answer, and its reason asks for the fact that would decide it. It then says in at most three sentences what came.
 8. **CFT-FR-EZTF** The skill tells the agent to turn a sentence of the author about conflicts into suggestions, and to show the card of the conflicts, so that one click saves them.
 9. **CFT-FR-VCPN** Each call logs as TLC-FR-14 states, with counts and no value.
 

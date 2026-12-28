@@ -14,6 +14,8 @@ import { SHOTS } from "./shots/list.mjs";
 
 const PORT = 5197;
 const OUT = join(REPO, "website/src/assets/shots");
+/** The time in each picture, so that "2 hours ago" is the same each time. */
+const NOW = new Date("2026-12-28T10:30:00Z");
 
 async function startHarness() {
   const server = spawn(
@@ -40,6 +42,15 @@ async function startHarness() {
   throw new Error("The harness did not answer.");
 }
 
+/** Cut the round corners of a dialog, so that no corner of the window behind it stays. */
+async function cutCorners(image, part) {
+  const radius = 2 * (await part.evaluate((element) => parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0));
+  if (!radius) return image;
+  const { width, height } = await image.metadata();
+  const shape = `<svg width="${width}" height="${height}"><rect width="${width}" height="${height}" rx="${radius}"/></svg>`;
+  return image.ensureAlpha().composite([{ input: Buffer.from(shape), blend: "dest-in" }]);
+}
+
 /** One picture, at two device pixels for one CSS pixel. */
 async function take(browser, name, shot, theme) {
   const page = await browser.newPage({
@@ -47,15 +58,24 @@ async function take(browser, name, shot, theme) {
     deviceScaleFactor: 2,
     colorScheme: theme,
     reducedMotion: "reduce",
+    timezoneId: "UTC",
+    locale: "en-US",
   });
+  await page.clock.setFixedTime(NOW);
   page.setDefaultTimeout(10_000);
   try {
     const query = new URLSearchParams({ ...shot.query, theme });
     await page.goto(`http://localhost:${PORT}/?${query}`);
+    // The steps return an element, an area of the window, or nothing for all of it.
     const part = await shot.steps(page);
+    await page.mouse.move(2, 2);
+    if (!shot.focus) await page.evaluate(() => document.activeElement?.blur());
     await page.waitForTimeout(400);
-    const png = await (part ?? page).screenshot({ animations: "disabled", caret: "hide" });
-    await sharp(png).webp({ quality: 86 }).toFile(join(OUT, `${name}-${theme}.webp`));
+    const options = { animations: "disabled", caret: "hide" };
+    const image = part?.screenshot
+      ? await cutCorners(sharp(await part.screenshot(options)), part)
+      : sharp(await page.screenshot({ ...options, clip: part }));
+    await image.webp({ quality: 86 }).toFile(join(OUT, `${name}-${theme}.webp`));
   } finally {
     await page.close();
   }

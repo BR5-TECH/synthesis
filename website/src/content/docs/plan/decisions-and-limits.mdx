@@ -5,6 +5,7 @@ specs: [DCC, INB, FMR, SPL, MNT, FRT, MGD, SET]
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
 
 ## Decide what waits for you
 
@@ -55,6 +56,8 @@ Each task ends in one pull request. The *merge rule* says who merges it.
 | --- | --- |
 | **Ask me** | Each merge waits for you. This is the rule of a new project |
 | **Merge when green** | Synthesis merges a pull request that is green. One that is not green waits for you, with the reasons |
+
+<Shot name="merge" width={520} alt="The card of a merge that waits for you: the review, the checks, the proof, the size of the change, and the button Merge" />
 
 Set the rule in **Settings**, **Runs**, **Factory**, **Merge**. A feature can have its own rule: select it in the Go window, or in the menu of the feature in the **Order** view of its milestone.
 

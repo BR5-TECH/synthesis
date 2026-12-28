@@ -83,8 +83,8 @@ The session half of the relay: how a remote client is bound to one running IDE, 
 
 ### The application protocol
 57. **RSN-FR-VJIQ** An application message is opaque to the relay. It is encrypted and authenticated end to end between the mobile client and the IDE, and the relay holds no key and performs no cryptographic operation on it.
-58. **RSN-FR-TGSE** The relay adds no frame type for an application operation. Creating a draft, holding a discussion, starting a graduation, and every other remote operation travel inside an application message.
-59. **RSN-FR-WPQA** The application protocol carried inside application messages supports creating, editing, archiving, and deleting drafts; creating folders and moving drafts; discussions for drafts, notes, and other entities; starting, observing, pausing, and discarding graduations, with streamed logs; starting, merging, and closing work streams; and receiving and answering user escalations.
+58. **RSN-FR-TGSE** The relay adds no frame type for an application operation. Creating a task, holding a discussion, starting a graduation, and every other remote operation travel inside an application message.
+59. **RSN-FR-WPQA** The application protocol carried inside application messages supports creating, editing, archiving, and deleting tasks; creating folders and moving tasks; discussions for tasks, notes, and other entities; starting, observing, pausing, and discarding graduations, with streamed logs; starting, merging, and closing work streams; and receiving and answering user escalations.
 60. **RSN-FR-KNRU** The application protocol defines its own operation names, request and response schemas, correlation, error semantics, authorization results, and streamed events. The IDE and application specifications own them, and no requirement of this specification constrains them.
 61. **RSN-FR-BSXO** A relay log record names the connection identifier, the `instance_id`, the handle state, and the operation. It names no token, no handle value, no key, no proof, and no payload (per `SRB-server-relay-boundary.md` SRB-FR-IZAB).
 

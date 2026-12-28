@@ -313,7 +313,7 @@ fn a_nested_project_reads_both_sides_of_the_same_file() {
 #[test]
 fn a_branch_scope_reports_an_added_and_a_deleted_file_the_same_way() {
     // GTC-FR-16's `null` sides, taken against the merge base rather than
-    // HEAD — the Branch comparison the Changes panel offers.
+    // HEAD — the Branch comparison the Commits panel offers.
     let f = Fixture::new();
     f.write("kept.md", "base\n");
     f.write("removed.md", "gone\n");

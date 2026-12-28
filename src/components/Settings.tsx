@@ -14,7 +14,7 @@ import {
 import { SettingsSection } from "./settings/SettingsSection";
 import { ProjectAgentGroupSettings } from "./ProjectAgentGroupSettings";
 import { ProjectDelegationSettings } from "./ProjectDelegationSettings";
-import { DraftTemplateSection } from "./DraftTemplateSection";
+import { TaskTemplateSection } from "./TaskTemplateSection";
 import { OpenSpecImageRequirement, OpenSpecSection } from "./OpenSpecSection";
 import { GithubPollingSection } from "./GithubPollingSection";
 import { DeliverySettingsSection } from "./DeliverySettingsSection";
@@ -54,7 +54,7 @@ export interface SettingsProps {
    */
   sections: ReadonlyArray<ProjectSectionKey>;
   /**
-   * SET-FR-20: the open project and its active worktree, as one key. The Draft
+   * SET-FR-20: the open project and its active worktree, as one key. The Task
    * template section reads again whenever it changes, so it never shows — or
    * overwrites — a template that is not the active worktree's own.
    */
@@ -130,11 +130,11 @@ export function Settings({
 
   const body = (section: ProjectSectionKey) => (
     <>
-      {/* SET-FR-16 … SET-FR-20: the Draft template section. Keyed on the
+      {/* SET-FR-16 … SET-FR-20: the Task template section. Keyed on the
           content root so a project or worktree change gives it a fresh mount
           rather than one holding the outgoing project's buffer. */}
       {section === "template" && (
-        <DraftTemplateSection contentRoot={contentRoot} />
+        <TaskTemplateSection contentRoot={contentRoot} />
       )}
 
       {/* SET-FR-FZKL through SET-FR-ABXE: the OpenSpec section. Keyed on the
@@ -313,7 +313,7 @@ export function Settings({
   return (
     <div className="set-stack" data-testid="project-settings">
       {sections.map((section) => (
-        // The Draft template's editing surface takes the height of the window.
+        // The Task template's editing surface takes the height of the window.
         <SettingsSection
           key={section}
           scope="project"

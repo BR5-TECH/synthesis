@@ -65,10 +65,10 @@ pub(in crate::agent_conversations) fn new_change_line(
     match attachment {
         comments::Attachment::NewChangeProposal { proposal_id, update, .. } => {
             let verb = match update {
-                Some(comments::NewDraftUpdateAction::Change) => {
+                Some(comments::NewTaskUpdateAction::Change) => {
                     "changed the proposed new OpenSpec change"
                 }
-                Some(comments::NewDraftUpdateAction::Withdraw) => {
+                Some(comments::NewTaskUpdateAction::Withdraw) => {
                     "withdrew the proposed new OpenSpec change"
                 }
                 None => "proposed a new OpenSpec change",

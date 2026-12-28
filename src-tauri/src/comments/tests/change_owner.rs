@@ -91,7 +91,7 @@ fn a_change_fragment_needs_a_change_relative_path() {
         Err(ERR_INVALID_FRAGMENT.to_string())
     );
     let other = FragmentTarget {
-        owner: DiscussionTarget::Draft { draft_id: "d".into() },
+        owner: DiscussionTarget::Task { task_id: "d".into() },
         ..fragment("tasks.md", 0, 2)
     };
     assert_eq!(validate_fragment(&change(), &other), Err(ERR_INVALID_FRAGMENT.to_string()));
@@ -128,10 +128,10 @@ fn a_proposal_hunk_reference_may_name_a_change() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
     let reference =
-        |draft_id: Option<&str>, change: Option<ChangeOwnerRef>| AttachmentInput::ProposalHunk {
+        |task_id: Option<&str>, change: Option<ChangeOwnerRef>| AttachmentInput::ProposalHunk {
             proposal_id: "p".into(),
             hunk_id: "h".into(),
-            draft_id: draft_id.map(str::to_string),
+            task_id: task_id.map(str::to_string),
             artifact_id: None,
             change,
             path: "tasks.md".into(),
@@ -259,7 +259,7 @@ fn a_new_change_subject_names_a_valid_change() {
         proposal_id: "p1".into(),
         stream_id: STREAM.into(),
         change: CHANGE.into(),
-        update: Some(NewDraftUpdateAction::Withdraw),
+        update: Some(NewTaskUpdateAction::Withdraw),
     };
     let json = serde_json::to_value(&reference).expect("json");
     assert_eq!(json["kind"], "newChangeProposal");

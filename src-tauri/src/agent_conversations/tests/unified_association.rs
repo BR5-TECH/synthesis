@@ -74,31 +74,27 @@ fn every_kind_of_discussion(h: &Harness) -> Vec<(&'static str, Discussion)> {
         seed_legacy_artifact_thread(h, "legacy.md", "Some legacy source."),
     ));
 
-    let (draft_id, whole_draft) = seed_discussion(h, &["@arch what now?"]);
-    out.push(("draft, whole target", whole_draft));
+    let (task_id, whole_task) = seed_discussion(h, &["@arch what now?"]);
+    out.push(("task, whole target", whole_task));
 
-    let created =
-        crate::drafts::create_draft_at_root(&root, Some("fragment-draft")).expect("draft");
-    crate::drafts::save_draft_file_impl(&root, &created.draft.id, &created.file, "Hello prompt.")
+    let created = crate::tasks::create_task_at_root(&root, Some("fragment-task")).expect("draft");
+    crate::tasks::save_task_file_impl(&root, &created.task.id, &created.file, "Hello prompt.")
         .expect("write");
     out.push((
-        "draft, fragment",
+        "task, fragment",
         comments::open_discussion_in(
             &root,
             &root,
-            &DiscussionTarget::Draft { draft_id: created.draft.id.clone() },
-            Some(FragmentTarget::in_draft(&created.draft.id, &created.file, 0, 5, "Hello")),
+            &DiscussionTarget::Task { task_id: created.task.id.clone() },
+            Some(FragmentTarget::in_task(&created.task.id, &created.file, 0, 5, "Hello")),
             "@arch this opening?".into(),
             Vec::new(),
             comments::Stamp { by: &human, at: "2026-01-01T00:00:00Z" },
         )
-        .expect("draft fragment discussion"),
+        .expect("task fragment discussion"),
     ));
 
-    out.push((
-        "draft, legacy fragment",
-        seed_draft_thread(h, &draft_id, &format!("{draft_id}.md")),
-    ));
+    out.push(("task, legacy fragment", seed_task_thread(h, &task_id, &format!("{task_id}.md"))));
 
     let (_, note_origin) = seed_note_discussion(
         h,
@@ -176,11 +172,11 @@ fn a_turn_attaches_to_the_one_discussion_id_for_every_kind_of_discussion() {
     }
 }
 
-/// AGC-FR-YQMD, DSS-FR-XBGA: the `conversation_turn` event of a draft turn carries
+/// AGC-FR-YQMD, DSS-FR-XBGA: the `conversation_turn` event of a task turn carries
 /// the discussion id and whether it was fragment-targeted, for a fragment, a
 /// whole-target and a legacy-origin discussion alike.
 #[test]
-fn a_draft_turns_statistics_event_carries_the_one_discussion_id() {
+fn a_task_turns_statistics_event_carries_the_one_discussion_id() {
     let h = Harness::new(vec![Ok("one".into()), Ok("two".into()), Ok("three".into())]);
     h.create_agent("arch", "Argue about structure.");
     h.app.state::<ProjectState>().set_root(h.root.path().to_path_buf());
@@ -188,7 +184,7 @@ fn a_draft_turns_statistics_event_carries_the_one_discussion_id() {
 
     let mut expected: Vec<(String, String, bool)> = Vec::new();
     for (label, discussion) in &discussions {
-        let Some(draft_id) = discussion.draft_id() else {
+        let Some(task_id) = discussion.task_id() else {
             continue;
         };
         let turn = h
@@ -196,21 +192,17 @@ fn a_draft_turns_statistics_event_carries_the_one_discussion_id() {
             .unwrap_or_else(|e| panic!("{label}: dispatch refused: {e}"));
         wait_for_terminal(&h, &turn.id);
         expected.push((
-            draft_id.to_string(),
+            task_id.to_string(),
             discussion.id.clone(),
             discussion.is_fragment_targeted(),
         ));
     }
     h.settle();
     crate::statistics::wait_for_writer();
-    assert_eq!(
-        expected.len(),
-        3,
-        "a whole-target, a fragment and a legacy-origin draft discussion"
-    );
+    assert_eq!(expected.len(), 3, "a whole-target, a fragment and a legacy-origin task discussion");
 
-    for (draft_id, discussion_id, fragment_targeted) in expected {
-        let path = crate::statistics::log_path(&h.root(), &draft_id).expect("path");
+    for (task_id, discussion_id, fragment_targeted) in expected {
+        let path = crate::statistics::log_path(&h.root(), &task_id).expect("path");
         let text = h.root().read_text(&path).expect("log");
         let recorded: Vec<(String, bool)> = text
             .lines()
@@ -230,7 +222,7 @@ fn a_draft_turns_statistics_event_carries_the_one_discussion_id() {
         assert_eq!(
             recorded,
             vec![(discussion_id.clone(), fragment_targeted)],
-            "one conversation_turn line names discussion {discussion_id} of draft {draft_id}",
+            "one conversation_turn line names discussion {discussion_id} of task {task_id}",
         );
     }
 }

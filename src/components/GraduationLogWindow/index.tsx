@@ -368,7 +368,7 @@ export function GraduationLogWindow({
                 onClick={view.resume}
                 data-testid="glw-follow"
               >
-                <span className={following ? "dot dot--active" : "dot dot--draft"} aria-hidden="true" />
+                <span className={following ? "dot dot--active" : "dot dot--idle"} aria-hidden="true" />
                 {following ? "Following" : "Resume following"}
               </button>
             </div>

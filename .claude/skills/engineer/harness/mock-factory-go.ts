@@ -50,12 +50,12 @@ function preview(state: Item, scope: Item): Item {
   const by = (id: string) => state.items.find((i: Item) => i.itemId === id);
   const feature = scope.kind === "feature" ? by(scope.itemId) : null;
   const leaves = leavesOf(state, scope).map(by).filter(Boolean) as Item[];
-  const open = leaves.filter((i) => i.changeRequest && ["not_approved", "ready", "waiting", "held"].includes(i.status));
+  const open = leaves.filter((i) => i.taskText && ["not_approved", "ready", "waiting", "held"].includes(i.status));
   const waits = open.filter((i) => i.waitsOn.length > 0).map((i) => ({ id: i.itemId, on: i.waitsOn.map((id: string) => ({ kind: "item", id, label: id })) }));
   const creates = feature
     ? state.unpublished
         .filter((u: Item) => u.featureId === scope.itemId)
-        .map((u: Item) => ({ id: u.draftId, draftId: u.draftId, name: NAMES[u.draftId] ?? u.draftId, featureId: scope.itemId, after: u.after }))
+        .map((u: Item) => ({ id: u.taskId, taskId: u.taskId, name: NAMES[u.taskId] ?? u.taskId, featureId: scope.itemId, after: u.after }))
     : [];
   const covered = [...open.map((i) => i.itemId), ...creates.map((c: Item) => c.id)];
   const seen = [...(feature ? [scope.itemId] : []), ...covered];
@@ -72,7 +72,7 @@ function preview(state: Item, scope: Item): Item {
     creates,
     startsNow: covered.filter((id) => !waiting.has(id)),
     waits,
-    leftOut: leaves.filter((i) => !i.changeRequest).map((i) => ({ id: i.itemId, reason: "no_change_request" })),
+    leftOut: leaves.filter((i) => !i.taskText).map((i) => ({ id: i.itemId, reason: "no_change_request" })),
     overlaps: open.length > 1 ? [{ items: [open[0].itemId, open[1].itemId], paths: ["specifications/ui/LIB-library.md"] }] : [],
     mergeRule: state.mergeRule.features.find((r: Item) => r.itemId === scope.itemId)?.rule ?? state.mergeRule.project,
     levelBefore: "step",
@@ -84,7 +84,7 @@ export function goRows(state: Item): Item[] {
   const rows: Item[] = [];
   for (const f of state.items.filter((i: Item) => i.kind === "feature" && i.status !== "shelved")) {
     const under = (LEAVES[f.itemId] ?? []).map((id) => state.items.find((i: Item) => i.itemId === id)).filter(Boolean) as Item[];
-    const approves = under.filter((i) => i.changeRequest && i.approval !== "approved").map((i) => i.itemId);
+    const approves = under.filter((i) => i.taskText && i.approval !== "approved").map((i) => i.itemId);
     const starts = under.filter((i) => i.status === "ready" && i.level !== "next_gate").map((i) => i.itemId);
     const withoutTask = state.unpublished.filter((u: Item) => u.featureId === f.itemId).length;
     if (approves.length + starts.length + withoutTask === 0) continue;
@@ -148,7 +148,7 @@ export function goInvoke(cmd: string, a: Item, hooks: GoHooks): unknown {
         return answer({ complete: false, step: "approvals", error: { code: "scope_changed", message: "The work changed since you read it.", id: a.seen[1]?.id ?? null } });
       }
       const ids = new Set<string>(a.seen.map((s: Item) => s.id));
-      hooks.set({ ...state, unpublished: state.unpublished.filter((u: Item) => !ids.has(u.draftId)) });
+      hooks.set({ ...state, unpublished: state.unpublished.filter((u: Item) => !ids.has(u.taskId)) });
       const now = preview(state, a.scope);
       for (const { id } of a.seen) {
         if (!state.items.some((i: Item) => i.itemId === id)) continue;

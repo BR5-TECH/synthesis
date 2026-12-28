@@ -593,7 +593,7 @@ fn replayed_calls(plan: &ReplayPlan) -> Vec<String> {
 
 /// The plan of a turn on a discussion of `target` in `root`, where arch
 /// answered T1 with one stored call of `propose_change_edits`, and both
-/// `propose_change_edits` and `propose_openspec_change_edits` are offered.
+/// `propose_task_edits` and `propose_openspec_change_edits` are offered.
 fn plan_on(root: &crate::fs::RootFs, target: &DiscussionTarget) -> ReplayPlan {
     let thread = crate::comments::open_discussion_unchecked(
         root,
@@ -627,10 +627,10 @@ fn plan_on(root: &crate::fs::RootFs, target: &DiscussionTarget) -> ReplayPlan {
     let memory = ReplayMemory::default();
     memory.capture(
         memory_key(&thread),
-        entry(&t1, Some(&a1), call_round("c1", crate::tools::propose_draft_changes::NAME)),
+        entry(&t1, Some(&a1), call_round("c1", "propose_change_edits")),
     );
     let offered =
-        [crate::tools::propose_draft_changes::NAME, crate::tools::propose_change_edits::NAME]
+        [crate::tools::propose_task_changes::NAME, crate::tools::propose_change_edits::NAME]
             .into_iter()
             .map(str::to_string)
             .collect();
@@ -652,12 +652,11 @@ fn plan_on(root: &crate::fs::RootFs, target: &DiscussionTarget) -> ReplayPlan {
 }
 
 // PVC-FR-LGYT, PVC-FR-PXOE: on an OpenSpec change discussion, a stored call of
-// `propose_change_edits` is an old call of the OpenSpec tool, so the replay
-// gives it the current name. On a change of the Changes panel, the same entry
-// is a call of the change tool and keeps its name.
+// `propose_change_edits` is an old call of the OpenSpec tool. On a task of the
+// Tasks panel, the same entry is an old call of the task tool.
 #[test]
 fn the_target_kind_tells_the_current_name_of_a_replayed_call() {
-    assert_eq!(crate::tools::propose_draft_changes::NAME, "propose_change_edits");
+    assert_eq!(crate::tools::propose_task_changes::NAME, "propose_task_edits");
     assert_eq!(crate::tools::propose_change_edits::NAME, "propose_openspec_change_edits");
 
     let dir = tempfile::TempDir::new().expect("tempdir");
@@ -675,9 +674,8 @@ fn the_target_kind_tells_the_current_name_of_a_replayed_call() {
     assert_eq!(on_change.blocks.len(), 1, "the entry is replayed");
     assert_eq!(replayed_calls(&on_change), vec!["propose_openspec_change_edits"]);
 
-    let created =
-        crate::drafts::create_draft_at_root(&root, Some("layout-draft")).expect("a draft");
-    let on_draft = plan_on(&root, &DiscussionTarget::Draft { draft_id: created.draft.id });
-    assert_eq!(on_draft.blocks.len(), 1, "the entry is replayed");
-    assert_eq!(replayed_calls(&on_draft), vec!["propose_change_edits"]);
+    let created = crate::tasks::create_task_at_root(&root, Some("layout-task")).expect("a task");
+    let on_task = plan_on(&root, &DiscussionTarget::Task { task_id: created.task.id });
+    assert_eq!(on_task.blocks.len(), 1, "the entry is replayed");
+    assert_eq!(replayed_calls(&on_task), vec!["propose_task_edits"]);
 }

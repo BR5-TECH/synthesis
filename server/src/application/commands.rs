@@ -125,7 +125,7 @@ pub struct UpdateGrant {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
-pub struct CreateDraft {
+pub struct CreateTask {
     pub id: SuppliedId,
     pub title: String,
     pub content: Option<String>,
@@ -133,7 +133,7 @@ pub struct CreateDraft {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
-pub struct UpdateDraft {
+pub struct UpdateTask {
     /// The revision the client holds (SAS-FR-JZAC).
     pub revision: u64,
     pub title: Option<String>,
@@ -144,7 +144,7 @@ pub struct UpdateDraft {
 pub struct CreateConversation {
     pub id: SuppliedId,
     pub title: String,
-    pub draft_id: Option<String>,
+    pub task_id: Option<String>,
     pub owner_id: Option<String>,
 }
 

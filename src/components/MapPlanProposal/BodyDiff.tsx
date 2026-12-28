@@ -146,7 +146,7 @@ export function BodyDiffView({ row }: { row: MapPlanRow }) {
   if ((!bodies || !diff) && !editable) return null;
   const field = row.kind === "new_draft" || row.kind === "modify_draft" ? "prompt" : "body";
   const edited = ctx?.edited.includes(field) ?? false;
-  const name = row.kind === "modify_issue" ? `#${row.fields.number}` : row.kind === "new_draft" ? "new change" : "new issue";
+  const name = row.kind === "modify_issue" ? `#${row.fields.number}` : row.kind === "new_draft" ? "new task" : "new issue";
   const count = !bodies || !diff ? "no change" : bodies.before === null ? "new description" : bodyCountLabel(diff);
   return (
     <section className="pp-doc" aria-label={field === "prompt" ? "Prompt" : "Body"} data-testid="pp-doc">

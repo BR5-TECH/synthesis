@@ -1,30 +1,30 @@
 /**
- * The toasts the shell shows about drafts and about the worktree a project
+ * The toasts the shell shows about tasks and about the worktree a project
  * opens on (`specifications/ui/NTF-notifications.md` NTF-FR-DRFT,
  * NTF-FR-WTFB, NTF-FR-TSRL).
  */
 import { showToast, showToastWhenRootOpens } from "./toasts";
 
-/** NTF-FR-DRFT: the key of the toast a failed draft creation shows. */
-export const DRAFT_CREATE_FAILED_KEY = "draft-create-failed";
-/** NTF-FR-DRFT: the key of the toast a failed open of a draft shows. */
-export const DRAFT_OPEN_FAILED_KEY = "draft-open-failed";
+/** NTF-FR-DRFT: the key of the toast a failed task creation shows. */
+export const TASK_CREATE_FAILED_KEY = "task-create-failed";
+/** NTF-FR-DRFT: the key of the toast a failed open of a task shows. */
+export const TASK_OPEN_FAILED_KEY = "task-open-failed";
 /** NTF-FR-WTFB: the key of the toast a worktree fallback shows. */
 export const WORKTREE_FALLBACK_KEY = "worktree-fallback";
 
-/** NTF-FR-DRFT: an Error toast for a draft that was not created. */
-export function showDraftCreateFailed(body: string): void {
+/** NTF-FR-DRFT: an Error toast for a task that was not created. */
+export function showTaskCreateFailed(body: string): void {
   // The author just acted, so the toast takes the next free slot.
   showToast(
-    { key: DRAFT_CREATE_FAILED_KEY, level: "Error", title: "Change not created", body, address: null },
+    { key: TASK_CREATE_FAILED_KEY, level: "Error", title: "Task not created", body, address: null },
     { priority: true },
   );
 }
 
-/** NTF-FR-DRFT: an Error toast for a draft that did not open. */
-export function showDraftOpenFailed(body: string): void {
+/** NTF-FR-DRFT: an Error toast for a task that did not open. */
+export function showTaskOpenFailed(body: string): void {
   showToast(
-    { key: DRAFT_OPEN_FAILED_KEY, level: "Error", title: "Change not opened", body, address: null },
+    { key: TASK_OPEN_FAILED_KEY, level: "Error", title: "Task not opened", body, address: null },
     { priority: true },
   );
 }

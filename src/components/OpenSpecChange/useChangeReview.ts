@@ -3,7 +3,7 @@
  * (`../../../specifications/ui/OCW-openspec-change-workspace.md` OCW-FR-COLR,
  * OCW-FR-DTRX, OCW-FR-TAZJ, OCW-FR-MLXJ, OCW-FR-EJGH, OCW-FR-XJMR).
  *
- * The review is the shared one (`../DraftDiscussion/useProposalReview.tsx`):
+ * The review is the shared one (`../TaskDiscussion/useProposalReview.tsx`):
  * the same decorations, chip, hunk edits, and focus. What is the change's own
  * is here: the commands of `CEP-change-edit-proposals.md`, the read of the
  * change after each decision, the refusal stated at the hunk, the toasts of a
@@ -26,11 +26,11 @@ import {
   useChangeProposals,
   type ReviewableChangeProposal,
 } from "../../state/openspec/changeProposals";
-import { dispatchDecision } from "../DraftDiscussion/decisionDispatch";
+import { dispatchDecision } from "../TaskDiscussion/decisionDispatch";
 import {
   useProposalReview,
   type ProposalReviewKind,
-} from "../DraftDiscussion/useProposalReview";
+} from "../TaskDiscussion/useProposalReview";
 import type { EditorReview } from "../Editor/props";
 import {
   CHANGE_PROPOSAL_ERRORS,

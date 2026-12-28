@@ -5,7 +5,7 @@
  *
  * A PR summary run is a graduation run that carries `prSummary` data
  * (`../../../specifications/core/GRD-graduation.md` GRD-FR-KAKU). It has no
- * draft and no stream: it is one agent turn that writes the title and the
+ * task and no stream: it is one agent turn that writes the title and the
  * description of a pull request from a head branch. Pure functions of a run as
  * the backend reports it.
  */

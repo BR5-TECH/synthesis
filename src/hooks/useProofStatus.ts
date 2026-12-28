@@ -1,23 +1,23 @@
 /**
- * GRU-FR-LRAK: the state of the proof of a draft or of an OpenSpec change. It
+ * GRU-FR-LRAK: the state of the proof of a task or of an OpenSpec change. It
  * is read on mount, and again on each event that can change it.
  */
 import { useEffect, useState } from "react";
 
 import * as api from "../api";
-import { onDraftsChanged, onGraduationRunChanged } from "../events";
+import { onTasksChanged, onGraduationRunChanged } from "../events";
 import { onSynthesisStatusChanged } from "../eventsSynthesis";
 import { logWarn } from "../logging";
 import { proofCode } from "../state/proofText";
 import type { ProofStatus } from "../types";
 
 /** What a proof is read for. */
-export type ProofTarget = { draftId: string } | { streamId: string | null; change: string };
+export type ProofTarget = { taskId: string } | { streamId: string | null; change: string };
 
 /** One value for each target. A new value drops what was read for the last one. */
 export function proofTargetKey(target: ProofTarget): string {
-  return "draftId" in target
-    ? JSON.stringify(["draft", target.draftId])
+  return "taskId" in target
+    ? JSON.stringify(["task", target.taskId])
     : JSON.stringify(["change", target.streamId, target.change]);
 }
 
@@ -33,8 +33,8 @@ export function useProofStatus(target: ProofTarget): ProofStatus | null {
     const load = async () => {
       const read = ++latest;
       try {
-        const status = await ("draftId" in target
-          ? api.getDraftProofStatus(target.draftId)
+        const status = await ("taskId" in target
+          ? api.getTaskProofStatus(target.taskId)
           : api.getChangeProofStatus(target.streamId, target.change));
         // An answer that a later read overtook is dropped.
         if (live && read === latest && status?.state) setHeld({ key, status });
@@ -44,7 +44,7 @@ export function useProofStatus(target: ProofTarget): ProofStatus | null {
       }
     };
     void load();
-    const subscriptions = [onGraduationRunChanged, onDraftsChanged, onSynthesisStatusChanged].map((on) =>
+    const subscriptions = [onGraduationRunChanged, onTasksChanged, onSynthesisStatusChanged].map((on) =>
       Promise.resolve(on(() => void load())).catch(() => null),
     );
     return () => {

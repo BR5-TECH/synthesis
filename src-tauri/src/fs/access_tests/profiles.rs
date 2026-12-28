@@ -397,14 +397,14 @@ fn instance_ensure_gitignored_creates_and_preserves() {
     access.ensure_gitignored(&syn).unwrap();
     let content = fs::read_to_string(syn.join(".gitignore")).unwrap();
     // FSA-FR-08: anchored, so each names one entry of `.synthesis/` and nothing
-    // deeper — an unanchored `proposals/` would also exclude every draft's own
+    // deeper — an unanchored `proposals/` would also exclude every task's own
     // `proposals/` folder (DRS-FR-04, DCP-FR-02).
     for required in ["/cache/", "/local.toml", "/proposals/"] {
         assert!(content.contains(required), "missing {required} in {content:?}");
     }
-    // FSA-FR-08 / DRS-FR-04: draft storage is committed, so nothing here ignores
+    // FSA-FR-08 / DRS-FR-04: task storage is committed, so nothing here ignores
     // it.
-    assert!(!content.contains("drafts"), "drafts are not ignored: {content:?}");
+    assert!(!content.contains("drafts"), "tasks are not ignored: {content:?}");
 
     // Existing user entries survive; missing required ones are appended.
     fs::write(syn.join(".gitignore"), "# mine\nnode_modules/\n").unwrap();

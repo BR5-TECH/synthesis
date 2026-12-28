@@ -11,16 +11,16 @@ use super::model::{
 use super::ops::{list_impl, FACTORY_INBOX_CHANGED};
 use crate::delivery::github::tests::fake::listen;
 use crate::factory::brief::model::FocusProposal;
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::merge_rule::model::{MergeColor, MergeState};
 use crate::factory::orchestrator::go::model::GoScope;
 use crate::factory::orchestrator::model::{
     ApprovalState, FactoryItem, FactoryItemKind, FactoryPause, ItemProfiles, ItemStatus,
     PauseReason, QueueProposal, QueueStep,
 };
-use crate::factory::orchestrator::ops_items::link_change_request_impl;
+use crate::factory::orchestrator::ops_items::link_task_text_impl;
 use crate::factory::orchestrator::status::RunFact;
-use crate::factory::orchestrator::store::{StateFile, TaskRecord};
+use crate::factory::orchestrator::store::{ItemWorkRecord, StateFile};
 use crate::factory::orchestrator::tests_fake::{flow_harness, FakeEffects};
 use crate::factory::spend::model::SpendScope;
 use crate::flow_validation::model::{parse_valid, FlowDocument};
@@ -56,8 +56,8 @@ pub(crate) fn item(
         name: None,
         approval,
         approved_at: None,
-        change_request: (kind != FactoryItemKind::Feature)
-            .then(|| ChangeRequestRef::Openspec { change: format!("c-{id}") }),
+        task_text: (kind != FactoryItemKind::Feature)
+            .then(|| TaskText::Openspec { change: format!("c-{id}") }),
         task_branch: None,
         runs: Vec::new(),
         status,
@@ -125,10 +125,10 @@ impl Fx {
         for (id, run, state) in
             [("t1", "r1", S::AwaitingAuthor), ("t2", "r2", S::Failed), ("t3", "r3", S::Completed)]
         {
-            fx.store.tasks.push(TaskRecord {
+            fx.store.tasks.push(ItemWorkRecord {
                 item_id: id.into(),
                 runs: vec![run.into()],
-                ..TaskRecord::default()
+                ..ItemWorkRecord::default()
             });
             fx.runs.insert(
                 run.into(),
@@ -161,7 +161,7 @@ impl Fx {
             focus_proposal: self.focus.as_ref(),
             focus_items: &self.focus_items,
             unpublished: &self.store.unpublished,
-            draft_instants: &self.instants,
+            task_instants: &self.instants,
             open_titles: &self.titles,
             now: "2026-12-20T00:00:00Z",
         }
@@ -300,10 +300,10 @@ fn the_cost_gate_makes_one_item() {
 
 // DIB-FR-OSKZ, DIB-FR-WLAM, DIB-FR-FSBB: one feature is one go item, from its
 // approval to its start. It names what the Go approves, what starts, and the
-// count of the change requests with no task, and waits since the newest of them.
+// count of the tasks that are not in the plan, and waits since the newest of them.
 #[test]
 fn a_feature_makes_one_go_item() {
-    use crate::factory::orchestrator::store::UnpublishedChangeRequest as Change;
+    use crate::factory::orchestrator::store::UnpublishedTask as Change;
     let mut fx = Fx::new();
     let made = Change { item_id: Some("t5".into()), ..Change::new("f1", "d-3") };
     fx.store.unpublished = vec![Change::new("f1", "d-1"), Change::new("f1", "d-2"), made];
@@ -326,7 +326,7 @@ fn a_feature_makes_one_go_item() {
     let item = go_of(&items, "go:f1");
     assert_eq!(item.go.as_ref().unwrap().approves, ["f1", "t5"]);
     assert_eq!(item.since, "2026-12-20T00:00:00Z", "no instant: the call");
-    // At `next_gate` the ready task starts on its own.
+    // At `next_gate` the ready issue starts on its own.
     fx.items[0].approval = ApprovalState::Approved;
     fx.items[4].level = AutonomyLevel::NextGate;
     fx.items.remove(5);
@@ -354,7 +354,7 @@ fn work_on_the_shelf_or_done_outside_makes_no_go_item() {
 }
 
 // DIB-FR-UJNE: a defect and an ad-hoc item with no feature are items of their
-// own. A task with no change request is not one: the brief names it.
+// own. A task that is not in the plan is not one: the brief names it.
 #[test]
 fn what_has_no_feature_makes_its_own_go_item() {
     use ApprovalState::*;
@@ -369,13 +369,13 @@ fn what_has_no_feature_makes_its_own_go_item() {
         .to_string(),
     )
     .unwrap();
-    let mut empty = item("t9", Task, ItemStatus::NoChangeRequest, Proposed);
-    empty.change_request = None;
+    let mut empty = item("t9", Task, ItemStatus::NoTaskText, Proposed);
+    empty.task_text = None;
     let mut adhoc = item("AH-1", Adhoc, ItemStatus::Ready, Approved);
     adhoc.name = Some("Logo".into());
     fx.items = vec![
         item("d1", Defect, ItemStatus::NotApproved, ScopeChanged),
-        item("f2", Feature, ItemStatus::NoChangeRequest, Proposed),
+        item("f2", Feature, ItemStatus::NoTaskText, Proposed),
         empty,
         adhoc,
     ];
@@ -510,11 +510,11 @@ fn list_reads_the_project_and_logs_counts() {
     h.write("specifications/core/B-b.md", "# Beta\n");
     let fx = FakeEffects::default();
     let items = list_impl(&h.handle(), &LOG, &fx).unwrap();
-    // DIB-FR-WLAM: a feature with no change request is work to plan, and not a Go.
+    // DIB-FR-WLAM: a feature with no task is work to plan, and not a Go.
     assert!(items.is_empty(), "{items:?}");
     h.write("openspec/changes/c-t1/proposal.md", "## Why\nA reason.\n");
-    let cr = ChangeRequestRef::Openspec { change: "c-t1".into() };
-    link_change_request_impl(&h.handle(), &LOG, &fx, "t1", cr).unwrap();
+    let task_text = TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&h.handle(), &LOG, &fx, "t1", task_text).unwrap();
     let items = list_impl(&h.handle(), &LOG, &fx).unwrap();
     assert_eq!(items[0].go.as_ref().unwrap().approves, ["f1", "t1"]);
     let page = LOG
@@ -561,9 +561,9 @@ fn an_item_leaves_the_list_when_its_source_changes() {
     let ids = |fx: &FakeEffects| -> Vec<String> {
         list_impl(&app, &BUFFER, fx).unwrap().into_iter().map(|i| i.id).collect()
     };
-    assert!(ids(&fx).is_empty(), "no change request, so nothing to decide");
-    let cr = ChangeRequestRef::Openspec { change: "c-t1".into() };
-    link_change_request_impl(&app, &BUFFER, &fx, "t1", cr).unwrap();
+    assert!(ids(&fx).is_empty(), "no task, so nothing to decide");
+    let task_text = TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&app, &BUFFER, &fx, "t1", task_text).unwrap();
     // A read does not decide: the item stays, and the plan is not written.
     let flow = h.read(crate::factory::orchestrator::tests_fake::FLOW);
     let go = |fx: &FakeEffects| {

@@ -33,7 +33,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 }));
 
 const dispatchMock = vi.fn(async () => {});
-vi.mock("../DraftDiscussion/decisionDispatch", () => ({
+vi.mock("../TaskDiscussion/decisionDispatch", () => ({
   dispatchDecision: (...args: unknown[]) => dispatchMock(...(args as [])),
 }));
 
@@ -93,7 +93,7 @@ afterEach(() => {
 function publish(resolved = false) {
   publishThread({
     id: THREAD,
-    target: { kind: "draft", draftId: "draft-1" },
+    target: { kind: "draft", draftId: "task-1" },
     resolved,
     comments: [],
   } as unknown as Discussion);
@@ -209,7 +209,7 @@ describe("surface cards", () => {
     mount(
       cardSurface({
         component: "ConfirmCard",
-        title: "Delete the drafts?",
+        title: "Delete the tasks?",
         body: "Their discussions go too.",
         confirm: { label: "Delete", name: "delete" },
         decline: { label: "Keep", name: "keep" },
@@ -217,7 +217,7 @@ describe("surface cards", () => {
       }),
     );
     await loaded();
-    expect(screen.getByText("Delete the drafts?")).toBeInTheDocument();
+    expect(screen.getByText("Delete the tasks?")).toBeInTheDocument();
     expect(screen.getByText("Their discussions go too.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete" })).toHaveClass("btn--danger");
     expect(screen.getByRole("button", { name: "Keep" })).not.toHaveClass("btn--danger");

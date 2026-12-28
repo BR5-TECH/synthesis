@@ -58,8 +58,8 @@ export interface SynthesisSyncState {
   conflicts?: number;
   /** CFR-FR-CNTL: how many shared values of this person a colleague replaced. */
   notices?: number;
-  /** SBY-FR-KDUW: how many drafts have content that is only on this machine. */
-  heldDrafts?: number;
+  /** SBY-FR-KDUW: how many tasks have content that is only on this machine. */
+  heldTasks?: number;
   /** A fixed code of the last failure. */
   reason?: string;
   /** When the last commit or push was tried, as RFC 3339. */

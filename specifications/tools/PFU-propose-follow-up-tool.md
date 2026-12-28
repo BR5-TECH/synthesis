@@ -3,7 +3,7 @@
 **Spec code:** `PFU`
 
 ## Intent
-The propose follow-up tool lets a run agent propose work that is out of the scope of its task: a task the change makes necessary, or a defect it found. The agent does not do that work in its turn, and it does not stop for it. The application keeps the proposal on the run (per `../core/RNF-run-notes-and-follow-ups.md`), and the author accepts it as a draft, or dismisses it.
+The propose follow-up tool lets a run agent propose work that is out of the scope of its task: a task the change makes necessary, or a defect it found. The agent does not do that work in its turn, and it does not stop for it. The application keeps the proposal on the run (per `../core/RNF-run-notes-and-follow-ups.md`), and the author accepts it as a task, or dismisses it.
 
 ## Functional requirements
 1. **PFU-FR-WDYB** The tool is `propose_follow_up` of the server `synthesis`, a served tool in the sense of `TLC-tool-conventions.md` TLC-FR-OEYJ. Its name, its description, and its input schema are the fixed text of the contract surface. The executor attaches it with the author tools (per `EAC-execute-agent-cli.md` EAC-FR-KQQR).
@@ -24,12 +24,12 @@ server: synthesis
 propose_follow_up({
   kind: "task" | "defect",
   title: string,           // at most 120 characters
-  description: string,     // at most 4000 characters: what to do, as the prompt of a new change
+  description: string,     // at most 4000 characters: what to do, as the prompt of a new task
   reason: string           // at most 1000 characters: why it is out of this task
 }) → { id: string }
 ```
 
-The description of `propose_follow_up`: *"Propose work that is out of the scope of your task: a task that your change makes necessary, or a defect you found. Do not do that work now. Give a short title, a description that a later run can use as its prompt, and the reason why it is not part of this task. The author accepts the proposal as a new change, or dismisses it. The call does not wait and changes nothing about the run."*
+The description of `propose_follow_up`: *"Propose work that is out of the scope of your task: a task that your change makes necessary, or a defect you found. Do not do that work now. Give a short title, a description that a later run can use as its prompt, and the reason why it is not part of this task. The author accepts the proposal as a new task, or dismisses it. The call does not wait and changes nothing about the run."*
 
 The input schema is the JSON schema of the arguments, with `additionalProperties: false`, the enum of `kind`, and the `maxLength` of each text.
 

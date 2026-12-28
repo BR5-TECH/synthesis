@@ -12,7 +12,7 @@
 //! outside every worktree, so no conversation modifies a checkout and none
 //! reaches Git (CMS-FR-VJRP). The four functions that also take a `worktree` do
 //! so to read the *project's* own paths — the artifact set behind CMS-FR-33, and
-//! the note or draft a target names — and they write nothing there.
+//! the note or task a target names — and they write nothing there.
 //!
 //! The store is keyed by the **repository** rather than by the worktree
 //! (CMS-FR-XQBM), so every worktree of one repository reads and writes one set

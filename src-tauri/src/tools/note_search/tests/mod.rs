@@ -142,7 +142,7 @@ fn hit(note_id: &str, score: f32) -> crate::bm25_index::ChunkHit {
         index: IndexId::Notes,
         path: note_id.to_string(),
         node_id: None,
-        draft_id: None,
+        task_id: None,
         note_id: Some(note_id.to_string()),
         document_id: None,
         chunk_ordinal: 0,

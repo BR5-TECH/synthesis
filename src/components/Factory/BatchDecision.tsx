@@ -1,8 +1,8 @@
 /**
  * The batch decision (`BTD-batch-decision.md`): the modal where the author
- * starts approved change requests. It shows known facts alone: the spend so
+ * starts approved tasks. It shows known facts alone: the spend so
  * far against the limit, the concurrency, the pass budget, the agents and the
- * start of each change request, and the overlaps between them. Only its
+ * start of each task, and the overlaps between them. Only its
  * primary action starts runs.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -15,7 +15,7 @@ import { factoryErrorCode } from "../../state/factoryErrors";
 import { loadFactoryPlan, milestoneOf } from "../../state/factoryPlan";
 import { showFactoryDone, showFactoryRefusal } from "../../state/factoryToasts";
 import type { FactoryDiscussionTarget, FactoryItem } from "../../types";
-import { Modal } from "../DraftsPanelParts";
+import { Modal } from "../TasksPanelParts";
 import { isMacPlatform } from "../../platform";
 import { GoFactCells, useGoFacts } from "./GoFacts";
 import { GoOverlaps } from "./GoOverlaps";
@@ -35,7 +35,7 @@ import {
 } from "./tabs/btdModel";
 import { FactoryFloorColumn } from "./floor/FactoryFloorColumn";
 import { citation, itemName, overlapsAmong, profileOf, taskLabels, edgesAmong } from "./tabs/tabModel";
-import { useCrTitles } from "./tabs/useCrTitles";
+import { useTaskTitles } from "./tabs/useTaskTitles";
 import { useFactoryLoad } from "./useFactoryLoad";
 
 function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
@@ -78,7 +78,7 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
   const ids = useMemo(() => rows.map((r) => r.itemId), [rows]);
   const labels = useMemo(() => (state.data ? taskLabels(state.data, plan.data) : new Map<string, string>()), [state.data, plan.data]);
   const label = (id: string) => labels.get(id) ?? id;
-  const titles = useCrTitles(rows);
+  const titles = useTaskTitles(rows);
   // FOR-FR-VSBY: an ad-hoc item has the name that the author gave it.
   const titleOf = (id: string) => rows.find((r) => r.itemId === id && r.kind === "adhoc")?.name ?? titles.get(id) ?? itemName(plan.data, state.data, id);
   const overlaps = useMemo(
@@ -144,7 +144,7 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
             <table className="fac-btd__table" data-testid="btd-table">
               <thead>
                 <tr>
-                  <th scope="col">Change request</th>
+                  <th scope="col">Task</th>
                   <th scope="col">Implementation</th>
                   <th scope="col">Review</th>
                   <th scope="col">Starts</th>

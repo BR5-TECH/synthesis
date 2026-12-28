@@ -4,10 +4,10 @@
 // Every name is re-exported from `./index`, so `from "../types"` still
 // resolves to the same set and no import site moved.
 
-export interface NewDraftSeed {
-  /** Drafts-root-relative folder to file the draft in; absent is the root. */
+export interface NewTaskSeed {
+  /** Tasks-root-relative folder to file the task in; absent is the root. */
   folder?: string;
-  /** DRS-FR-MUWV: the graduation run the draft follows. */
+  /** DRS-FR-MUWV: the graduation run the task follows. */
   followsRunId?: string;
 }
 
@@ -50,8 +50,8 @@ export interface NewFolderSeed {
 // Deliberately carries no artifact type: NTA-FR-06 and NTA-FR-08 make the type
 // unchosen in every flow, never seeded from the location — not even when the
 // right-clicked folder carries a folder-scope assignment of its own — so there
-// is nothing for a caller to pass. And no draft anything: this window creates a
-// project file and never a draft (NTA-FR-14).
+// is nothing for a caller to pass. And no task anything: this window creates a
+// project file and never a task (NTA-FR-14).
 export interface NewTypedArtifactSeed {
   // Project-relative folder the Location select starts on. Absent — and the
   // empty string — mean the project root.

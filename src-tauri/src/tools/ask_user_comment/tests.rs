@@ -214,7 +214,7 @@ fn definition_is_identical_across_turns_agents_and_conversations() {
         AskUserCommentTool::new(
             two.handle(),
             crate::agent_conversations::OwnedRoots::new(two.root(), two.root()),
-            ConversationOrigin::stub_draft("t-9", "d-9", false),
+            ConversationOrigin::stub_task("t-9", "d-9", false),
             Participant::Agent {
                 agent_id: "agent-2".into(),
                 handle: "sec".into(),
@@ -251,7 +251,7 @@ fn no_argument_names_a_conversation() {
         2,
         "AUC-FR-03: exactly `question` and `options` — nothing naming a conversation",
     );
-    for forbidden in ["thread_id", "threadId", "origin", "draft_id", "artifact_id", "author"] {
+    for forbidden in ["thread_id", "threadId", "origin", "task_id", "artifact_id", "author"] {
         assert!(
             !properties.contains_key(forbidden),
             "AUC-FR-03: `{forbidden}` is not an argument of this tool",

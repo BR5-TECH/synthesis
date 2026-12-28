@@ -6,7 +6,7 @@ mod common;
 
 use common::{make_grant, make_project, make_user, Api};
 use synthesis_server::application::commands::{
-    CreateDraft, CreateMembership, TransferOwnership, UpdateGrant, UpdateMembership,
+    CreateMembership, CreateTask, TransferOwnership, UpdateGrant, UpdateMembership,
 };
 use synthesis_server::application::ports::Principal;
 use synthesis_server::domain::permissions::{Permission, ProjectRole};
@@ -44,7 +44,7 @@ fn a_user_grant_supplies_the_permissions_of_its_role() {
     held.sort();
     assert_eq!(
         held,
-        vec!["conversation.read".to_string(), "draft.read".to_string(), "project.read".to_string(),]
+        vec!["conversation.read".to_string(), "project.read".to_string(), "task.read".to_string(),]
     );
 }
 
@@ -85,7 +85,7 @@ fn a_team_grant_reaches_an_active_member_alone() {
     make_grant(&application, &admin, project.id, "team", &team.id.to_string(), "contributor");
 
     let actor = Principal::member(member);
-    assert!(permissions(&api, &actor, project.id).contains(&"draft.create".to_string()));
+    assert!(permissions(&api, &actor, project.id).contains(&"task.create".to_string()));
 
     application
         .memberships
@@ -201,7 +201,7 @@ fn grants_are_additive_and_removal_keeps_what_another_supplies() {
 
     let actor = Principal::member(member);
     let held = permissions(&api, &actor, project.id);
-    assert!(held.contains(&"draft.create".to_string()));
+    assert!(held.contains(&"task.create".to_string()));
     assert!(held.contains(&"project.read".to_string()));
 
     application
@@ -407,14 +407,14 @@ fn the_refusal_hides_a_project_and_names_a_missing_permission() {
 
     let refused = application
         .content
-        .create_draft(
+        .create_task(
             &Principal::member(viewer),
             project.id,
-            CreateDraft { title: "A draft".to_string(), ..Default::default() },
+            CreateTask { title: "A task".to_string(), ..Default::default() },
         )
-        .expect_err("a viewer creates no draft");
+        .expect_err("a viewer creates no task");
     assert_eq!(refused.code(), "forbidden");
-    assert!(refused.to_string().contains("draft.create"), "{refused}");
+    assert!(refused.to_string().contains("task.create"), "{refused}");
 }
 
 // SAS-FR-XRPD: the administrator bypasses every check.
@@ -431,15 +431,15 @@ fn the_administrator_bypasses_every_check() {
         .projects
         .read_project(&admin, project.id)
         .expect("the administrator reads any project");
-    let draft = application
+    let task = application
         .content
-        .create_draft(
+        .create_task(
             &admin,
             project.id,
-            CreateDraft { title: "A draft".to_string(), ..Default::default() },
+            CreateTask { title: "A task".to_string(), ..Default::default() },
         )
-        .expect("the administrator writes a draft");
-    application.content.delete_draft(&admin, draft.id).expect("the administrator deletes it again");
+        .expect("the administrator writes a task");
+    application.content.delete_task(&admin, task.id).expect("the administrator deletes it again");
 }
 
 // SAS-FR-GBWS, SAS-FR-XONP: each operation needs the permission the contract
@@ -456,21 +456,21 @@ fn each_operation_needs_its_own_permission() {
     make_grant(&application, &admin, project.id, "user", &contributor.to_string(), "contributor");
     let actor = Principal::member(contributor);
 
-    let draft = application
+    let task = application
         .content
-        .create_draft(
+        .create_task(
             &actor,
             project.id,
-            CreateDraft { title: "A draft".to_string(), ..Default::default() },
+            CreateTask { title: "A task".to_string(), ..Default::default() },
         )
-        .expect("a contributor holds draft.create");
+        .expect("a contributor holds task.create");
 
-    // A contributor holds neither draft.graduate, draft.delete, nor
+    // A contributor holds neither task.graduate, task.delete, nor
     // conversation.lock, and holds no project.manage_acl.
     assert_eq!(
         application
             .content
-            .graduate_draft(&actor, draft.id)
+            .graduate_task(&actor, task.id)
             .expect_err("a contributor graduates nothing")
             .code(),
         "forbidden"
@@ -478,7 +478,7 @@ fn each_operation_needs_its_own_permission() {
     assert_eq!(
         application
             .content
-            .delete_draft(&actor, draft.id)
+            .delete_task(&actor, task.id)
             .expect_err("a contributor deletes nothing")
             .code(),
         "forbidden"

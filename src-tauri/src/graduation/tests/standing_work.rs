@@ -141,7 +141,7 @@ fn the_standing_commit_takes_the_message_the_run_carries() {
 }
 
 /// GRD-FR-RJFC: a run carrying no message commits under its own name, which is
-/// the name of the draft its captured input holds.
+/// the name of the task its captured input holds.
 #[test]
 fn a_run_with_no_message_commits_under_its_own_name() {
     for carried in [None, Some(String::new()), Some("   ".to_string())] {
@@ -149,9 +149,9 @@ fn a_run_with_no_message_commits_under_its_own_name() {
         let stream = fx.stream("editor");
         std::fs::write(stream.worktree().join("authored.md"), "mine\n").unwrap();
         let run = fx.enqueue_under(&stream, "Add it.", "d1", StandingWork::Commit, carried);
-        // The fixture names every captured draft the same way, and that name is
+        // The fixture names every captured task the same way, and that name is
         // what the run is called.
-        assert_eq!(run.input.draft_name, "editor draft");
+        assert_eq!(run.input.task_name, "editor task");
 
         let run = fx.drive(
             &run,
@@ -163,7 +163,7 @@ fn a_run_with_no_message_commits_under_its_own_name() {
             .as_ref()
             .and_then(|outcome| outcome.commit.clone())
             .expect("a standing commit");
-        assert_eq!(message_of(&stream, &committed).trim(), "editor draft");
+        assert_eq!(message_of(&stream, &committed).trim(), "editor task");
     }
 }
 
@@ -441,7 +441,7 @@ fn the_start_records_the_answers_and_touches_no_working_copy() {
     let fx = Fixture::new();
     fx.allow_execution();
     let stream = fx.stream("editor");
-    let draft = fx.draft("editor scroll");
+    let task = fx.task("editor scroll");
     // The stream is held, so the run this start makes waits in its queue.
     fx.hold_stream(&stream.id);
     std::fs::write(stream.worktree().join("authored.md"), "mine\n").unwrap();
@@ -450,7 +450,7 @@ fn the_start_records_the_answers_and_touches_no_working_copy() {
     let shares = crate::synthesis_store::tests::ShareLog::install(&fx.app);
     let run = crate::graduation::start_graduation(
         fx.app.clone(),
-        draft.clone(),
+        task.clone(),
         stream.id.clone(),
         StandingWork::CommitAndPush,
         Some("Notes from the review meeting".to_string()),
@@ -469,8 +469,8 @@ fn the_start_records_the_answers_and_touches_no_working_copy() {
     assert_eq!(run.standing_work_outcome, None, "nothing has run yet");
     assert_eq!(head_of(&stream), before, "the start committed nothing");
     assert!(stream.worktree().join("authored.md").is_file());
-    // SBY-FR-XOMT, GSU-FR-RNOM: the start shares its draft.
-    assert_eq!(shares.take(), [draft.as_str()]);
+    // SBY-FR-XOMT, GSU-FR-RNOM: the start shares its task.
+    assert_eq!(shares.take(), [task.as_str()]);
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         run.id.clone(),
@@ -488,7 +488,7 @@ fn the_start_records_the_answers_and_touches_no_working_copy() {
         Default::default(),
     )
     .expect("restarted");
-    assert_eq!(shares.take(), [draft.as_str()]);
+    assert_eq!(shares.take(), [task.as_str()]);
 }
 
 /// GSU-FR-ELZO, GRD-FR-FTBQ: the start captures the prompt whole and enqueues
@@ -498,13 +498,13 @@ fn the_start_captures_the_prompt_and_enqueues_one_run() {
     let fx = Fixture::new();
     fx.allow_execution();
     let stream = fx.stream("editor");
-    let draft = fx.draft("editor scroll");
+    let task = fx.task("editor scroll");
     // The stream is held, so the run this start makes waits in its queue.
     fx.hold_stream(&stream.id);
 
     let run = crate::graduation::start_graduation(
         fx.app.clone(),
-        draft.clone(),
+        task.clone(),
         stream.id.clone(),
         StandingWork::Keep,
         None,
@@ -513,7 +513,7 @@ fn the_start_captures_the_prompt_and_enqueues_one_run() {
     )
     .expect("a run");
 
-    assert_eq!(run.input.draft_id, draft);
+    assert_eq!(run.input.task_id, task);
     assert_eq!(
         run.input.prompt_checksum,
         crate::fs::sha256_bytes(run.input.prompt.as_bytes()),
@@ -535,13 +535,13 @@ fn a_restart_records_its_own_answers() {
     let fx = Fixture::new();
     fx.allow_execution();
     let stream = fx.stream("editor");
-    let draft = fx.draft("editor scroll");
+    let task = fx.task("editor scroll");
     // The stream is held, so the run this start makes waits in its queue.
     fx.hold_stream(&stream.id);
 
     let first = crate::graduation::start_graduation(
         fx.app.clone(),
-        draft,
+        task,
         stream.id.clone(),
         StandingWork::Keep,
         Some("the first run's message".to_string()),
@@ -581,17 +581,17 @@ fn a_restart_records_its_own_answers() {
 }
 
 // GSU-FR-RNOM / PST-FR-YWXF: a restart asks for a graduation-start commit named
-// for the draft as it is now called, not as the discarded run captured it.
+// for the task as it is now called, not as the discarded run captured it.
 #[test]
-fn a_restart_asks_for_a_commit_under_the_drafts_current_name() {
+fn a_restart_asks_for_a_commit_under_the_tasks_current_name() {
     let fx = Fixture::new();
     fx.allow_execution();
     let stream = fx.stream("editor");
-    let draft = fx.draft("editor scroll");
+    let task = fx.task("editor scroll");
     fx.hold_stream(&stream.id);
     let first = crate::graduation::start_graduation(
         fx.app.clone(),
-        draft.clone(),
+        task.clone(),
         stream.id.clone(),
         StandingWork::Keep,
         None,
@@ -608,7 +608,7 @@ fn a_restart_asks_for_a_commit_under_the_drafts_current_name() {
     .expect("a discarded run");
     let access = fx.app.state::<crate::fs::FsAccessState>().get().expect("an instance");
     let root = crate::fs::RootFs::new(fx.root(), access);
-    crate::drafts::rename_draft_impl(&root, &draft, "editor scrolling").expect("a rename");
+    crate::tasks::rename_task_impl(&root, &task, "editor scrolling").expect("a rename");
 
     crate::graduation::restart_graduation_run(
         fx.app.clone(),

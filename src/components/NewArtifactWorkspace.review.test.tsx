@@ -1,6 +1,6 @@
 /**
- * Deciding a proposal's changes inside the draft's document
- * (`../../specifications/ui/DCR-draft-change-review.md`).
+ * Deciding a proposal's changes inside the task's document
+ * (`../../specifications/ui/DCR-task-change-review.md`).
  *
  * Driven through the **whole tab** rather than through the review's own pieces,
  * because what these cases are about is the wiring: which operation a decision
@@ -73,19 +73,19 @@ vi.mock("./Editor/ReviewOverlay", async () => {
 
 import {
   PROMPT,
-  draft,
+  task,
   freshHistory,
   makeStubs,
   renderWorkspace,
   editSource,
 } from "../test/newArtifactFixtures";
 import { hunkCandidateBuffers, hunkKey } from "../state/candidateBuffers";
-import { noteProposalChanged, resetDraftProposals } from "../state/draftProposals";
+import { noteProposalChanged, resetTaskProposals } from "../state/taskProposals";
 import {
-  draftDiscussionState,
-  resetDraftDiscussions,
+  taskDiscussionState,
+  resetTaskDiscussions,
   setFocusedHunk,
-} from "../state/draftDiscussion";
+} from "../state/taskDiscussion";
 import { resetProposalHunks } from "../state/proposalHunks";
 import {
   clearAllDiscussionSessions,
@@ -176,31 +176,31 @@ function backend(opts: {
   const bodies = { current: BODY };
   invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
     switch (cmd) {
-      case "open_draft":
-        return draft();
-      case "list_draft_history":
+      case "open_task":
+        return task();
+      case "list_task_history":
         return freshHistory();
-      case "load_draft_file_contents":
+      case "load_task_file_contents":
         return { body: bodies.current, checksum: "c1" };
-      case "save_draft_file_contents":
+      case "save_task_file_contents":
         return { checksum: "c2" };
-      case "list_draft_change_proposals":
+      case "list_task_change_proposals":
         return [record];
-      case "load_draft_change_proposal_hunks":
+      case "load_task_change_proposal_hunks":
         if (opts.hunks === "fail") throw "proposals_unreadable";
         return opts.hunks ?? HUNKS;
-      case "accept_draft_change_hunk":
-      case "reject_draft_change_hunk":
-      case "decline_draft_change_proposal":
-      case "set_draft_change_hunk_discussing":
-      case "edit_draft_change_hunk":
+      case "accept_task_change_hunk":
+      case "reject_task_change_hunk":
+      case "decline_task_change_proposal":
+      case "set_task_change_hunk_discussing":
+      case "edit_task_change_hunk":
         opts.onDecide?.(cmd, args ?? {});
         return {
           proposal: record,
           commentId: undefined,
           originKind: "draft_discussion",
         };
-      case "accept_draft_change_hunks": {
+      case "accept_task_change_hunks": {
         const more = opts.onBatch?.((args?.hunkIds ?? []) as string[]);
         return { proposal: record, originKind: "draft_discussion", ...more };
       }
@@ -220,8 +220,8 @@ beforeEach(() => {
   hunkCandidateBuffers.clear();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
-  resetDraftProposals();
-  resetDraftDiscussions();
+  resetTaskProposals();
+  resetTaskDiscussions();
   resetProposalHunks();
   stub();
 });
@@ -242,7 +242,7 @@ async function reviewing() {
   await waitFor(() =>
     expect(
       invokeMock.mock.calls.some(
-        (c) => c[0] === "load_draft_change_proposal_hunks",
+        (c) => c[0] === "load_task_change_proposal_hunks",
       ),
     ).toBe(true),
   );
@@ -263,40 +263,40 @@ describe("deciding one change at a time (DCR-FR-13, DCR-FR-14, DCR-FR-20)", () =
     act(() => {
       fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
     });
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h2");
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h2");
 
     await onChip("Accept");
 
     await waitFor(() =>
-      expect(callsTo("accept_draft_change_hunk")).toHaveLength(1),
+      expect(callsTo("accept_task_change_hunk")).toHaveLength(1),
     );
     // DCR-FR-13: for that change alone, and no other operation ran.
-    expect(callsTo("accept_draft_change_hunk")[0]).toEqual({
+    expect(callsTo("accept_task_change_hunk")[0]).toEqual({
       proposalId: "p1",
       hunkId: "h2",
       feedback: null,
     });
-    expect(callsTo("reject_draft_change_hunk")).toHaveLength(0);
-    expect(callsTo("decline_draft_change_proposal")).toHaveLength(0);
+    expect(callsTo("reject_task_change_hunk")).toHaveLength(0);
+    expect(callsTo("decline_task_change_proposal")).toHaveLength(0);
   });
 
-  it("DCR-FR-14: rejecting one change writes no draft file", async () => {
+  it("DCR-FR-14: rejecting one change writes no task file", async () => {
     backend();
     renderWorkspace();
     await reviewing();
-    const writesBefore = callsTo("save_draft_file_contents").length;
+    const writesBefore = callsTo("save_task_file_contents").length;
 
     act(() => setFocusedHunk("d1", "h3"));
     await onChip("Reject");
 
     await waitFor(() =>
-      expect(callsTo("reject_draft_change_hunk")).toHaveLength(1),
+      expect(callsTo("reject_task_change_hunk")).toHaveLength(1),
     );
-    expect(callsTo("reject_draft_change_hunk")[0]).toMatchObject({
+    expect(callsTo("reject_task_change_hunk")[0]).toMatchObject({
       hunkId: "h3",
     });
     // The prompt is not written, and no version is asked for on its account.
-    expect(callsTo("save_draft_file_contents")).toHaveLength(writesBefore);
+    expect(callsTo("save_task_file_contents")).toHaveLength(writesBefore);
   });
 
   it("DCR-FR-30: Enter and Backspace decide nothing, on the window or in the document", async () => {
@@ -313,9 +313,9 @@ describe("deciding one change at a time (DCR-FR-13, DCR-FR-14, DCR-FR-20)", () =
       fireEvent.keyDown(scroller!, { key: "Enter" });
       fireEvent.keyDown(scroller!, { key: "Backspace" });
     });
-    expect(callsTo("accept_draft_change_hunk")).toHaveLength(0);
-    expect(callsTo("reject_draft_change_hunk")).toHaveLength(0);
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h1");
+    expect(callsTo("accept_task_change_hunk")).toHaveLength(0);
+    expect(callsTo("reject_task_change_hunk")).toHaveLength(0);
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h1");
   });
 
   it("DCR-FR-30, DCR-FR-MTFD: typing in the composer of a change's discussion decides nothing", async () => {
@@ -327,15 +327,15 @@ describe("deciding one change at a time (DCR-FR-13, DCR-FR-14, DCR-FR-20)", () =
     act(() => setFocusedHunk("d1", "h2"));
     await onChip("Discuss");
 
-    const composer = await screen.findByRole("textbox", { name: "Discuss this change" });
+    const composer = await screen.findByRole("textbox", { name: "Discuss this task" });
     await waitFor(() => expect(composer).toHaveFocus());
     await userEvent.type(composer, "why{Backspace}{Backspace}{Enter}x");
 
-    expect(callsTo("accept_draft_change_hunk")).toHaveLength(0);
-    expect(callsTo("reject_draft_change_hunk")).toHaveLength(0);
+    expect(callsTo("accept_task_change_hunk")).toHaveLength(0);
+    expect(callsTo("reject_task_change_hunk")).toHaveLength(0);
     // The keys did what they do in a text field.
     expect((composer as HTMLTextAreaElement).value).toMatch(/w\nx$/);
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h2");
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h2");
   });
 });
 
@@ -358,12 +358,12 @@ describe("the whole-proposal actions (DCR-FR-CXZG)", () => {
 
     // DCR-FR-16: the refusal says what happened, in words.
     expect(await screen.findByRole("alert")).toHaveTextContent(/no longer in the prompt/i);
-    expect(callsTo("accept_draft_change_hunks")).toEqual([
+    expect(callsTo("accept_task_change_hunks")).toEqual([
       { proposalId: "p1", hunkIds: ["h1", "h2", "h3"], feedback: null },
     ]);
-    expect(callsTo("accept_draft_change_hunk")).toHaveLength(0);
+    expect(callsTo("accept_task_change_hunk")).toHaveLength(0);
     // DCR-FR-CXZG: the review is on the change that stopped the batch.
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h2");
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h2");
   });
 
   it("DCR-FR-CXZG: Reject all is one operation, not one per change", async () => {
@@ -374,12 +374,12 @@ describe("the whole-proposal actions (DCR-FR-CXZG)", () => {
     await userEvent.click(within(bar).getByRole("button", { name: "Reject all" }));
 
     await waitFor(() =>
-      expect(callsTo("decline_draft_change_proposal")).toHaveLength(1),
+      expect(callsTo("decline_task_change_proposal")).toHaveLength(1),
     );
-    expect(callsTo("decline_draft_change_proposal")[0]).toMatchObject({
+    expect(callsTo("decline_task_change_proposal")[0]).toMatchObject({
       proposalId: "p1",
     });
-    expect(callsTo("reject_draft_change_hunk")).toHaveLength(0);
+    expect(callsTo("reject_task_change_hunk")).toHaveLength(0);
   });
 });
 
@@ -444,21 +444,21 @@ describe("the discussion after a decision (DCR-FR-15, CVP-FR-CUKV)", () => {
     renderWorkspace();
     const bar = await reviewing();
     setDiscussionScroll("t1", 100, false);
-    const historyBefore = callsTo("list_draft_history").length;
+    const historyBefore = callsTo("list_task_history").length;
 
     await userEvent.click(within(bar).getByRole("button", { name: "Accept the rest" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/no longer in the prompt/i);
-    expect(callsTo("accept_draft_change_hunks")).toHaveLength(1);
+    expect(callsTo("accept_task_change_hunks")).toHaveLength(1);
     // Nothing landed, so no new version of the History is read.
-    expect(callsTo("list_draft_history")).toHaveLength(historyBefore);
+    expect(callsTo("list_task_history")).toHaveLength(historyBefore);
     expect(getDiscussionSession("t1")).toMatchObject({ atTail: false, footRequest: 0 });
   });
 
   it("CVP-FR-CUKV: a refused Reject all leaves the discussion where the author left it", async () => {
     backend({
       onDecide: (cmd) => {
-        if (cmd === "decline_draft_change_proposal") throw "write_failed";
+        if (cmd === "decline_task_change_proposal") throw "write_failed";
       },
     });
     renderWorkspace();
@@ -474,7 +474,7 @@ describe("the discussion after a decision (DCR-FR-15, CVP-FR-CUKV)", () => {
   it("CVP-FR-CUKV: a refused decision leaves the discussion where the author left it", async () => {
     backend({
       onDecide: (cmd) => {
-        if (cmd === "accept_draft_change_hunk") throw "write_failed";
+        if (cmd === "accept_task_change_hunk") throw "write_failed";
       },
     });
     renderWorkspace();
@@ -494,15 +494,15 @@ describe("what a refusal leaves standing (DCR-FR-16)", () => {
     const seen: string[] = [];
     backend({
       onDecide: (cmd, args) => {
-        if (cmd !== "accept_draft_change_hunk") return;
+        if (cmd !== "accept_task_change_hunk") return;
         seen.push(String(args.hunkId));
         if (refuse) throw "write_failed";
       },
     });
-    const { drafts } = renderWorkspace();
+    const { tasks } = renderWorkspace();
     await reviewing();
-    const key = drafts.key("d1", PROMPT);
-    const before = drafts.docs.get(key)?.buffer;
+    const key = tasks.key("d1", PROMPT);
+    const before = tasks.docs.get(key)?.buffer;
 
     act(() => setFocusedHunk("d1", "h1"));
     await onChip("Accept");
@@ -511,9 +511,9 @@ describe("what a refusal leaves standing (DCR-FR-16)", () => {
       /Nothing was changed/i,
     );
     // Byte-for-byte: not "looks the same", the same string.
-    expect(drafts.docs.get(key)?.buffer).toBe(before);
+    expect(tasks.docs.get(key)?.buffer).toBe(before);
     // Every change is still the author's to decide, including the refused one.
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h1");
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h1");
 
     // Retried from exactly where they are, with nothing retyped.
     refuse = false;
@@ -522,7 +522,7 @@ describe("what a refusal leaves standing (DCR-FR-16)", () => {
   });
 
   it("DCR-FR-08, DCR-FR-32: a reading that failed still leaves the proposal decidable", async () => {
-    // The draft holds one pending proposal, so a surface that offered no way to
+    // The task holds one pending proposal, so a surface that offered no way to
     // decide it would leave that slot held with nothing able to release it.
     backend({ hunks: "fail" });
     renderWorkspace();
@@ -551,9 +551,9 @@ describe("a rejected change while the proposal is open (DCR-FR-QPRV, DCR-FR-12, 
     // One change is undecided, yet the moves stay available: the rejected
     // change is still one the review visits.
     await userEvent.click(screen.getByRole("button", { name: /Next/ }));
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h1");
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h1");
     await userEvent.click(screen.getByRole("button", { name: /Next/ }));
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h2");
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h2");
   });
 
   it("DCR-FR-13, DCR-FR-12: Accept on a rejected change accepts it", async () => {
@@ -566,10 +566,10 @@ describe("a rejected change while the proposal is open (DCR-FR-QPRV, DCR-FR-12, 
     });
     await onChip("Accept");
     await waitFor(() => expect(decided).toHaveLength(1));
-    expect(decided[0][0]).toBe("accept_draft_change_hunk");
+    expect(decided[0][0]).toBe("accept_task_change_hunk");
     expect(decided[0][1]).toMatchObject({ hunkId: "h1" });
     // DCR-FR-12: and the review moves on to the change still undecided.
-    await waitFor(() => expect(draftDiscussionState("d1").focusedHunkId).toBe("h2"));
+    await waitFor(() => expect(taskDiscussionState("d1").focusedHunkId).toBe("h2"));
   });
 });
 
@@ -578,17 +578,17 @@ describe("following the backend's own event (DCR-FR-08, DCR-FR-21, DCR-FR-WRJP)"
     backend();
     renderWorkspace();
     await reviewing();
-    const readsBefore = callsTo("load_draft_change_proposal_hunks").length;
+    const readsBefore = callsTo("load_task_change_proposal_hunks").length;
 
     // An agent revised one of the changes. The record says only that the
     // proposal moved; what it *holds* is read again, which is the only way the
     // revised text reaches the document.
     act(() =>
-      noteProposalChanged({ draftId: "d1", proposal: proposal() as never }),
+      noteProposalChanged({ taskId: "d1", proposal: proposal() as never }),
     );
 
     await waitFor(() =>
-      expect(callsTo("load_draft_change_proposal_hunks").length).toBe(
+      expect(callsTo("load_task_change_proposal_hunks").length).toBe(
         readsBefore + 1,
       ),
     );
@@ -601,7 +601,7 @@ describe("following the backend's own event (DCR-FR-08, DCR-FR-21, DCR-FR-WRJP)"
 
     act(() =>
       noteProposalChanged({
-        draftId: "d1",
+        taskId: "d1",
         proposal: proposal({
           state: "accepted",
           counts: { pending: 0, accepted: 3, rejected: 0, discussing: 0 },
@@ -615,7 +615,7 @@ describe("following the backend's own event (DCR-FR-08, DCR-FR-21, DCR-FR-WRJP)"
         screen.queryByRole("region", { name: "Proposed edits" }),
       ).toBeNull(),
     );
-    expect(screen.queryByTestId("draft-pending-proposal")).toBeNull();
+    expect(screen.queryByTestId("task-pending-proposal")).toBeNull();
   });
 });
 
@@ -627,7 +627,7 @@ describe("an edit to a change (DCR-FR-25, DCR-FR-29)", () => {
     // them and the decision does not run.
     backend({
       onDecide: (cmd) => {
-        if (cmd === "edit_draft_change_hunk") throw "candidate_stale";
+        if (cmd === "edit_task_change_hunk") throw "candidate_stale";
       },
     });
     renderWorkspace();
@@ -652,8 +652,8 @@ describe("an edit to a change (DCR-FR-25, DCR-FR-29)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /rewritten elsewhere/i,
     );
-    expect(callsTo("accept_draft_change_hunk")).toHaveLength(0);
-    expect(callsTo("accept_draft_change_hunks")).toHaveLength(0);
+    expect(callsTo("accept_task_change_hunk")).toHaveLength(0);
+    expect(callsTo("accept_task_change_hunks")).toHaveLength(0);
     // And the author's text is still there to choose.
     expect(hunkCandidateBuffers.get(key)?.text).toBe("my own rewrite");
 
@@ -665,14 +665,14 @@ describe("an edit to a change (DCR-FR-25, DCR-FR-29)", () => {
     const chip = screen.getByRole("group", { name: "Actions for the change under review" });
     expect(within(chip).getByRole("button", { name: "Accept" })).toBeDisabled();
     fireEvent.click(within(chip).getByRole("button", { name: "Accept" }));
-    expect(callsTo("accept_draft_change_hunk")).toHaveLength(0);
+    expect(callsTo("accept_task_change_hunk")).toHaveLength(0);
   });
 
   it("DCR-FR-29: keeping what is on screen clears the conflict and the change is decidable again", async () => {
     let stale = true;
     backend({
       onDecide: (cmd) => {
-        if (cmd === "edit_draft_change_hunk" && stale) throw "candidate_stale";
+        if (cmd === "edit_task_change_hunk" && stale) throw "candidate_stale";
       },
     });
     renderWorkspace();
@@ -705,14 +705,14 @@ describe("an edit to a change (DCR-FR-25, DCR-FR-29)", () => {
 
     await onChip("Accept");
     await waitFor(() =>
-      expect(callsTo("accept_draft_change_hunk")).toHaveLength(1),
+      expect(callsTo("accept_task_change_hunk")).toHaveLength(1),
     );
   });
 
   it("DCR-FR-29: taking what storage holds discards the author's edit with the conflict", async () => {
     backend({
       onDecide: (cmd) => {
-        if (cmd === "edit_draft_change_hunk") throw "candidate_stale";
+        if (cmd === "edit_task_change_hunk") throw "candidate_stale";
       },
     });
     renderWorkspace();
@@ -744,7 +744,7 @@ describe("an edit to a change (DCR-FR-25, DCR-FR-29)", () => {
   });
 });
 
-describe("what the surface says about the draft (DCR-FR-27)", () => {
+describe("what the surface says about the task (DCR-FR-27)", () => {
   it("PVC-FR-VBPY, DCR-FR-27: says the prompt has not changed, and says so again after a rewrite of an edit", async () => {
     backend();
     renderWorkspace();
@@ -770,7 +770,7 @@ describe("what the surface says about the draft (DCR-FR-27)", () => {
       ),
     );
     expect(
-      callsTo("save_draft_file_contents").some((c) =>
+      callsTo("save_task_file_contents").some((c) =>
         String((c as { body?: string }).body ?? "").includes("A better opening"),
       ),
     ).toBe(false);
@@ -787,7 +787,7 @@ describe("what the surface says about the draft (DCR-FR-27)", () => {
     await reviewing();
 
     expect(screen.getByTestId("review-standing")).toHaveTextContent(
-      "1 edit accepted into this change",
+      "1 edit accepted into this task",
     );
   });
 });
@@ -810,7 +810,7 @@ describe("moving through a proposal from the tab (DCR-FR-11, DCR-FR-30)", () => 
     act(() => {
       fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
     });
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h2");
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h2");
     expect(counter()).toContain("edit 2 of");
 
     // A second press, which is what proves the tab hands the move its **live**
@@ -819,7 +819,7 @@ describe("moving through a proposal from the tab (DCR-FR-11, DCR-FR-30)", () => 
     act(() => {
       fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
     });
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h3");
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h3");
     expect(counter()).toContain("edit 3 of");
   });
 
@@ -831,7 +831,7 @@ describe("moving through a proposal from the tab (DCR-FR-11, DCR-FR-30)", () => 
     renderWorkspace();
     await reviewing();
     await userEvent.click(screen.getByRole("button", { name: /Next/ }));
-    const byControl = draftDiscussionState("d1").focusedHunkId;
+    const byControl = taskDiscussionState("d1").focusedHunkId;
     expect(byControl).toBe("h2");
 
     // Back to the change the review opened on, and the same move again by the
@@ -842,7 +842,7 @@ describe("moving through a proposal from the tab (DCR-FR-11, DCR-FR-30)", () => 
     act(() => {
       fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
     });
-    expect(draftDiscussionState("d1").focusedHunkId).toBe(byControl);
+    expect(taskDiscussionState("d1").focusedHunkId).toBe(byControl);
   });
 
   it("DCR-FR-11: Previous rounds to the last change, as the accelerator does", async () => {
@@ -851,7 +851,7 @@ describe("moving through a proposal from the tab (DCR-FR-11, DCR-FR-30)", () => 
     await reviewing();
     await userEvent.click(screen.getByRole("button", { name: /Previous/ }));
     // The change before the first is the last, the review being a ring.
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h3");
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h3");
     expect(counter()).toContain("edit 3 of");
   });
 });
@@ -871,7 +871,7 @@ describe("where the review goes after a decision (DCR-FR-12)", () => {
     });
     await onChip("Accept");
     await waitFor(() =>
-      expect(draftDiscussionState("d1").focusedHunkId).toBe("h3"),
+      expect(taskDiscussionState("d1").focusedHunkId).toBe("h3"),
     );
   });
 
@@ -884,7 +884,7 @@ describe("where the review goes after a decision (DCR-FR-12)", () => {
     });
     await onChip("Accept");
     await waitFor(() =>
-      expect(draftDiscussionState("d1").focusedHunkId).toBe("h1"),
+      expect(taskDiscussionState("d1").focusedHunkId).toBe("h1"),
     );
   });
 });
@@ -896,15 +896,15 @@ describe("the change a discussion is about, while it is decided (DDS-FR-YLRM, DD
     await reviewing();
     act(() => setFocusedHunk("d1", "h2"));
     await onChip("Discuss");
-    const composer = await screen.findByRole("textbox", { name: "Discuss this change" });
+    const composer = await screen.findByRole("textbox", { name: "Discuss this task" });
     await userEvent.type(composer, "abc");
 
     await onChip("Accept");
-    await waitFor(() => expect(callsTo("accept_draft_change_hunk")).toHaveLength(1));
+    await waitFor(() => expect(callsTo("accept_task_change_hunk")).toHaveLength(1));
     // The backend reports the decision, as it does after every one.
     act(() =>
       noteProposalChanged({
-        draftId: "d1",
+        taskId: "d1",
         proposal: proposal({
           counts: { pending: 2, accepted: 1, rejected: 0, discussing: 0 },
           ledger: [row("h1"), row("h2", "accepted"), row("h3")],
@@ -912,9 +912,9 @@ describe("the change a discussion is about, while it is decided (DDS-FR-YLRM, DD
       }),
     );
     // The review moves on; the composer stays on the change it is about.
-    await waitFor(() => expect(draftDiscussionState("d1").focusedHunkId).toBe("h3"));
-    expect(screen.getByRole("textbox", { name: "Discuss this change" })).toHaveValue("@arch abc");
-    expect(screen.getByTestId("draft-open-discussion")).toHaveTextContent(
+    await waitFor(() => expect(taskDiscussionState("d1").focusedHunkId).toBe("h3"));
+    expect(screen.getByRole("textbox", { name: "Discuss this task" })).toHaveValue("@arch abc");
+    expect(screen.getByTestId("task-open-discussion")).toHaveTextContent(
       "This begins a discussion about edit 2 of 3.",
     );
     const strip = screen.getByTestId("discussion-subject");
@@ -938,11 +938,11 @@ describe("the change a discussion is about, while it is decided (DDS-FR-YLRM, DD
     expect(chip).toHaveAttribute("data-reveal", "1");
     await userEvent.click(go);
     expect(chip).toHaveAttribute("data-reveal", "2");
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h2");
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h2");
   });
 });
 
-describe("a withdrawn change in the draft's review (DCR-FR-OZVU, DCR-FR-NYDA)", () => {
+describe("a withdrawn change in the task's review (DCR-FR-OZVU, DCR-FR-NYDA)", () => {
   const withdrawn = () =>
     proposal({
       counts: { pending: 2, accepted: 0, rejected: 0, discussing: 0, withdrawn: 1 },
@@ -958,12 +958,12 @@ describe("a withdrawn change in the draft's review (DCR-FR-OZVU, DCR-FR-NYDA)", 
     act(() => {
       fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
     });
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h3");
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h3");
     expect(bar).toHaveTextContent(/edit 2 of 2/);
     act(() => {
       fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
     });
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h1");
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h1");
   });
 
   it("DCR-FR-NYDA: a focus set on it from elsewhere puts no decision on it", async () => {
@@ -972,28 +972,28 @@ describe("a withdrawn change in the draft's review (DCR-FR-OZVU, DCR-FR-NYDA)", 
     await reviewing();
     act(() => setFocusedHunk("d1", "h2"));
     await onChip("Accept");
-    await waitFor(() => expect(callsTo("accept_draft_change_hunk")).toHaveLength(1));
+    await waitFor(() => expect(callsTo("accept_task_change_hunk")).toHaveLength(1));
     // The review stays on a change it shows, so the decision is about that one.
-    expect(callsTo("accept_draft_change_hunk")[0]).toMatchObject({ hunkId: "h1" });
+    expect(callsTo("accept_task_change_hunk")[0]).toMatchObject({ hunkId: "h1" });
   });
 
   it("DCR-FR-NYDA, DCR-FR-16: hunk_withdrawn from a stale reading renders as a refused decision", async () => {
     backend({
       onDecide: (cmd) => {
-        if (cmd === "accept_draft_change_hunk") throw "hunk_withdrawn";
+        if (cmd === "accept_task_change_hunk") throw "hunk_withdrawn";
       },
     });
-    const { drafts } = renderWorkspace();
+    const { tasks } = renderWorkspace();
     await reviewing();
-    const key = drafts.key("d1", PROMPT);
-    const before = drafts.docs.get(key)?.buffer;
+    const key = tasks.key("d1", PROMPT);
+    const before = tasks.docs.get(key)?.buffer;
     act(() => setFocusedHunk("d1", "h2"));
     await onChip("Accept");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The agent withdrew this edit, so it cannot be decided. Nothing was changed.",
     );
-    expect(drafts.docs.get(key)?.buffer).toBe(before);
-    expect(draftDiscussionState("d1").focusedHunkId).toBe("h2");
+    expect(tasks.docs.get(key)?.buffer).toBe(before);
+    expect(taskDiscussionState("d1").focusedHunkId).toBe("h2");
   });
 });

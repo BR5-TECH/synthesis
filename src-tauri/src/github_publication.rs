@@ -1,17 +1,17 @@
-//! GitHub publication — a draft's prompt as a GitHub issue
+//! GitHub publication — a task's prompt as a GitHub issue
 //! (`../../specifications/core/GHP-github-publication.md`).
 //!
-//! A draft is developed locally and then either **graduated** into a
+//! A task is developed locally and then either **graduated** into a
 //! specification by an agent that runs here, or **published** as a GitHub issue
 //! for an agent that runs somewhere else. This module owns the second route:
 //! which configured remote the issue goes to, whether the project's token may
 //! create an issue there, the attempt record written before the first request,
-//! the issue itself, and the append-only history of every issue a draft has
+//! the issue itself, and the append-only history of every issue a task has
 //! produced.
 //!
-//! Publication is a fact about a draft's **metadata**, never about its prompt.
+//! Publication is a fact about a task's **metadata**, never about its prompt.
 //! Nothing here writes a byte of the prompt, and the marker that makes a retry
-//! safe rides in the issue body rather than in the draft (GHP-FR-FQIZ).
+//! safe rides in the issue body rather than in the task (GHP-FR-FQIZ).
 //!
 //! Three invariants carry the whole module:
 //!
@@ -27,7 +27,7 @@
 //!   reference.
 //!
 //! Out of scope: the agent that reads the issue, media upload (v1 refuses a
-//! draft holding local asset references rather than uploading them —
+//! task holding local asset references rather than uploading them —
 //! GHP-FR-AKUM), and hosts other than `github.com`.
 
 use crate::project::OpenProject as _;
@@ -60,16 +60,16 @@ pub use remotes::ConfiguredRemote;
 /// The wire name is kebab-case for the reason every other event in this
 /// codebase is: Tauri rejects a space in an event name at `emit`, which would
 /// leave a channel silently dead in production.
-pub const DRAFT_PUBLICATION_CHANGED: &str = "draft-publication-changed";
+pub const TASK_PUBLICATION_CHANGED: &str = "task-publication-changed";
 
-const MSG_PUBLISH: &str = "draft publication";
+const MSG_PUBLISH: &str = "task publication";
 
 /// A test's stand-in for the keychain-held token.
 #[cfg(test)]
 pub(crate) struct TestSecret(pub String);
 
-fn announce<R: tauri::Runtime>(app: &tauri::AppHandle<R>, draft_id: &str) {
-    let _ = app.emit_project(DRAFT_PUBLICATION_CHANGED, serde_json::json!({ "draftId": draft_id }));
+fn announce<R: tauri::Runtime>(app: &tauri::AppHandle<R>, task_id: &str) {
+    let _ = app.emit_project(TASK_PUBLICATION_CHANGED, serde_json::json!({ "taskId": task_id }));
 }
 
 /// The project's configured Git remotes, by name and URL (GHP-FR-WKDE).
@@ -175,39 +175,39 @@ fn require_root<R: tauri::Runtime>(
     project.require_root().map_err(|_| fail(app, "", ERR_NO_PROJECT.to_string()))
 }
 
-/// GHP-FR-TWKE: the repository machine store that holds the draft publication
+/// GHP-FR-TWKE: the repository machine store that holds the task publication
 /// stores, or `publication_store_write_failed`, reported. Every caller asks for
 /// it before its first GitHub request, so a store that cannot be resolved
 /// makes none.
 fn require_machine_store<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     project: &ProjectState,
-    draft_id: &str,
+    task_id: &str,
 ) -> Result<crate::fs::RootFs, String> {
-    project.require_store().map_err(|_| fail(app, draft_id, ERR_STORE_WRITE_FAILED.to_string()))
+    project.require_store().map_err(|_| fail(app, task_id, ERR_STORE_WRITE_FAILED.to_string()))
 }
 
 /// GHP-FR-SRDL / GHP-FR-GJEO: the two preconditions every mutating operation
-/// shares, and the draft's current status.
-fn require_publishable_draft<R: tauri::Runtime>(
+/// shares, and the task's current status.
+fn require_publishable_task<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     root: &crate::fs::RootFs,
-    draft_id: &str,
-) -> Result<crate::drafts::DraftStatus, String> {
-    // A draft an agent is working from right now takes no publication. A
-    // `graduated` draft does — publication changes metadata, not the prompt or
+    task_id: &str,
+) -> Result<crate::tasks::TaskStatus, String> {
+    // A task an agent is working from right now takes no publication. A
+    // `graduated` task does — publication changes metadata, not the prompt or
     // the local graduation — which is why this is the run-only check rather
-    // than the full draft-storage lock.
-    // GHP-FR-BKLT: a GitHub-shadow draft is refused first, whatever its
+    // than the full task-storage lock.
+    // GHP-FR-BKLT: a GitHub-shadow task is refused first, whatever its
     // status or its runs, so nothing is written or requested for it.
-    flow::require_not_shadow(root, draft_id).map_err(|code| fail(app, draft_id, code))?;
-    crate::graduation::require_no_running_graduation(app, draft_id)
-        .map_err(|_| fail(app, draft_id, ERR_DRAFT_LOCKED.to_string()))?;
-    let mut record = crate::drafts::draft_record(root, draft_id)
-        .map_err(|_| fail(app, draft_id, ERR_DRAFT_NOT_FOUND.to_string()))?;
-    crate::drafts::resolve_graduated_status(app, &mut record);
-    if record.status == crate::drafts::DraftStatus::Archived {
-        return Err(fail(app, draft_id, ERR_DRAFT_ARCHIVED.to_string()));
+    flow::require_not_shadow(root, task_id).map_err(|code| fail(app, task_id, code))?;
+    crate::graduation::require_no_running_graduation(app, task_id)
+        .map_err(|_| fail(app, task_id, ERR_TASK_LOCKED.to_string()))?;
+    let mut record = crate::tasks::task_record(root, task_id)
+        .map_err(|_| fail(app, task_id, ERR_TASK_NOT_FOUND.to_string()))?;
+    crate::tasks::resolve_graduated_status(app, &mut record);
+    if record.status == crate::tasks::TaskStatus::Archived {
+        return Err(fail(app, task_id, ERR_TASK_ARCHIVED.to_string()));
     }
     Ok(record.status)
 }
@@ -219,9 +219,9 @@ fn require_publishable_draft<R: tauri::Runtime>(
 fn require_no_local_assets<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     root: &crate::fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
 ) -> Result<(), String> {
-    let local = flow::local_asset_references(root, draft_id);
+    let local = flow::local_asset_references(root, task_id);
     if local.is_empty() {
         return Ok(());
     }
@@ -231,7 +231,7 @@ fn require_no_local_assets<R: tauri::Runtime>(
         &[Domain::Backend],
         MSG_PUBLISH,
         log_fields! {
-            "draft_id" => draft_id,
+            "task_id" => task_id,
             "refusal" => ERR_LOCAL_ASSETS,
             "local_assets" => local.len(),
         },
@@ -243,42 +243,42 @@ fn require_no_local_assets<R: tauri::Runtime>(
 // Tauri commands
 // ---------------------------------------------------------------------------
 
-/// GHP-FR-CWTG: everything a surface renders about one draft's publication.
+/// GHP-FR-CWTG: everything a surface renders about one task's publication.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
-pub async fn get_draft_publication(
-    draft_id: String,
+pub async fn get_task_publication(
+    task_id: String,
     app: crate::runtime::AppHandle,
-) -> Result<DraftPublicationView, String> {
-    off_thread(move || get_draft_publication_impl(&app, draft_id)).await
+) -> Result<TaskPublicationView, String> {
+    off_thread(move || get_task_publication_impl(&app, task_id)).await
 }
 
-fn get_draft_publication_impl<R: tauri::Runtime>(
+fn get_task_publication_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: String,
-) -> Result<DraftPublicationView, String> {
+    task_id: String,
+) -> Result<TaskPublicationView, String> {
     let project = app.open_project_state_or_default();
     let root = require_root(app, &project)?;
     let project_key = project.slot_key();
-    let mut record = crate::drafts::draft_record(&root, &draft_id)
-        .map_err(|_| ERR_DRAFT_NOT_FOUND.to_string())?;
-    crate::drafts::resolve_graduated_status(app, &mut record);
-    let held = crate::graduation::require_no_running_graduation(app, &draft_id).is_err();
-    let machine = require_machine_store(app, &project, &draft_id)?;
+    let mut record =
+        crate::tasks::task_record(&root, &task_id).map_err(|_| ERR_TASK_NOT_FOUND.to_string())?;
+    crate::tasks::resolve_graduated_status(app, &mut record);
+    let held = crate::graduation::require_no_running_graduation(app, &task_id).is_err();
+    let machine = require_machine_store(app, &project, &task_id)?;
     let publication =
-        store::read_store(&root, &machine, &draft_id).map_err(|code| fail(app, &draft_id, code))?;
+        store::read_store(&root, &machine, &task_id).map_err(|code| fail(app, &task_id, code))?;
 
     let eligibility = if record.github_issue.is_some() {
         // GHP-FR-BKLT: decided from the record alone, before any network read.
-        flow::local_eligibility(&root, &draft_id, record.status, None)
+        flow::local_eligibility(&root, &task_id, record.status, None)
     } else if held {
         PublicationEligibility::refused(
-            ERR_DRAFT_LOCKED,
-            "An implementation run is working from this change.",
+            ERR_TASK_LOCKED,
+            "An implementation run is working from this task.",
         )
     } else {
         let local =
-            flow::local_eligibility(&root, &draft_id, record.status, publication.attempt.as_ref());
+            flow::local_eligibility(&root, &task_id, record.status, publication.attempt.as_ref());
         // The remote checks cost a network read per GitHub remote, so they run
         // only once everything decidable from disk has passed.
         match local.publishable {
@@ -303,7 +303,7 @@ fn get_draft_publication_impl<R: tauri::Runtime>(
         }
     };
 
-    Ok(DraftPublicationView {
+    Ok(TaskPublicationView {
         current: store::current_of(&publication),
         history: store::history_newest_first(&publication),
         attempt: publication.attempt,
@@ -316,20 +316,20 @@ fn get_draft_publication_impl<R: tauri::Runtime>(
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn list_publication_remotes(
-    draft_id: String,
+    task_id: String,
     app: crate::runtime::AppHandle,
 ) -> Result<PublicationRemoteResolution, String> {
-    off_thread(move || list_publication_remotes_impl(&app, draft_id)).await
+    off_thread(move || list_publication_remotes_impl(&app, task_id)).await
 }
 
 fn list_publication_remotes_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: String,
+    task_id: String,
 ) -> Result<PublicationRemoteResolution, String> {
     let project = app.open_project_state_or_default();
     let root = require_root(app, &project)?;
     let project_key = project.slot_key();
-    require_publishable_draft(app, &root, &draft_id)?;
+    require_publishable_task(app, &root, &task_id)?;
     let token = project_token(app, &project_key);
     let configured = configured_remotes(&root);
     let resolution = flow::resolution_hosted(
@@ -345,7 +345,7 @@ fn list_publication_remotes_impl<R: tauri::Runtime>(
         &[Domain::Backend, Domain::Remote],
         "publication remotes enumerated",
         log_fields! {
-            "draft_id" => &draft_id,
+            "task_id" => &task_id,
             "remotes" => resolution.remotes.len(),
             "selected" => resolution.selection.is_some(),
             // Why each remote was refused, which is the question an author asks
@@ -373,28 +373,22 @@ fn list_publication_remotes_impl<R: tauri::Runtime>(
 /// GHP-FR-CVYK: start a **new** attempt against the named remote.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
-pub async fn publish_draft_to_github(
-    draft_id: String,
+pub async fn publish_task_to_github(
+    task_id: String,
     remote_name: String,
     persist_remote: bool,
     publication_choice: PublicationChoiceInput,
     app: crate::runtime::AppHandle,
 ) -> Result<PublicationOutcome, String> {
     off_thread(move || {
-        publish_draft_to_github_impl(
-            &app,
-            draft_id,
-            remote_name,
-            persist_remote,
-            publication_choice,
-        )
+        publish_task_to_github_impl(&app, task_id, remote_name, persist_remote, publication_choice)
     })
     .await
 }
 
-fn publish_draft_to_github_impl<R: tauri::Runtime>(
+fn publish_task_to_github_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: String,
+    task_id: String,
     remote_name: String,
     persist_remote: bool,
     publication_choice: PublicationChoiceInput,
@@ -402,20 +396,20 @@ fn publish_draft_to_github_impl<R: tauri::Runtime>(
     let project = app.open_project_state_or_default();
     let root = require_root(app, &project)?;
     let project_key = project.slot_key();
-    let status = require_publishable_draft(app, &root, &draft_id)?;
+    let status = require_publishable_task(app, &root, &task_id)?;
 
     // GHP-FR-AKUM: the local-asset refusal happens before the first request and
-    // before the attempt record, so a refused draft leaves nothing behind.
-    let machine = require_machine_store(app, &project, &draft_id)?;
+    // before the attempt record, so a refused task leaves nothing behind.
+    let machine = require_machine_store(app, &project, &task_id)?;
     let existing =
-        store::read_store(&root, &machine, &draft_id).map_err(|code| fail(app, &draft_id, code))?;
-    let local = flow::local_eligibility(&root, &draft_id, status, existing.attempt.as_ref());
+        store::read_store(&root, &machine, &task_id).map_err(|code| fail(app, &task_id, code))?;
+    let local = flow::local_eligibility(&root, &task_id, status, existing.attempt.as_ref());
     if !local.publishable {
-        return Err(fail(app, &draft_id, local.reason_code.unwrap_or_default()));
+        return Err(fail(app, &task_id, local.reason_code.unwrap_or_default()));
     }
 
     let Some(token) = project_token(app, &project_key) else {
-        return Err(fail(app, &draft_id, ERR_TOKEN_UNAVAILABLE.to_string()));
+        return Err(fail(app, &task_id, ERR_TOKEN_UNAVAILABLE.to_string()));
     };
     let secret = &token.secret;
     let client = issues_client(app, &token.host);
@@ -427,12 +421,12 @@ fn publish_draft_to_github_impl<R: tauri::Runtime>(
         true,
     );
     let remote = flow::resolve_remote_for(&classified, &remote_name)
-        .map_err(|code| fail(app, &draft_id, code))?;
+        .map_err(|code| fail(app, &task_id, code))?;
 
     // GHP-FR-ATCH: every read that resolves the choice happens here, before the
     // attempt record, so a refused choice leaves nothing behind.
     let settings = crate::project_settings::load_github_publication_settings_from(&root)
-        .map_err(|_| fail(app, &draft_id, ERR_INVALID_PUBLICATION_SETTINGS.to_string()))?;
+        .map_err(|_| fail(app, &task_id, ERR_INVALID_PUBLICATION_SETTINGS.to_string()))?;
     let choice = flow::resolve_choice(
         &publication_choice,
         &settings,
@@ -441,7 +435,7 @@ fn publish_draft_to_github_impl<R: tauri::Runtime>(
         remote.repository_owner.as_deref().unwrap_or_default(),
         remote.repository_name.as_deref().unwrap_or_default(),
     )
-    .map_err(|code| fail(app, &draft_id, code))?;
+    .map_err(|code| fail(app, &task_id, code))?;
 
     let previous = crate::project_settings::load_publication_remote_selection_from(&root);
     flow::persist_choice(&root, &remote, persist_remote)?;
@@ -452,7 +446,7 @@ fn publish_draft_to_github_impl<R: tauri::Runtime>(
     let attempt = flow::open_attempt_with(
         &root,
         &machine,
-        &draft_id,
+        &task_id,
         &remote,
         flow::new_marker(),
         Some(choice.clone()),
@@ -461,9 +455,9 @@ fn publish_draft_to_github_impl<R: tauri::Runtime>(
         app,
         &logging::BUFFER,
         &[Domain::Backend],
-        "draft publication attempt opened",
+        "task publication attempt opened",
         log_fields! {
-            "draft_id" => &draft_id,
+            "task_id" => &task_id,
             "marker" => &attempt.marker,
             "remote" => &attempt.remote_name,
             "repository" => format!("{}/{}", attempt.repository_owner, attempt.repository_name),
@@ -473,35 +467,35 @@ fn publish_draft_to_github_impl<R: tauri::Runtime>(
             "milestoned" => choice.milestone_number.is_some(),
         },
     );
-    announce(app, &draft_id);
+    announce(app, &task_id);
 
     let outcome =
-        flow::publish_with_attempt(&root, &machine, &draft_id, &attempt, secret, client.as_ref());
-    settle(app, &draft_id, outcome)
+        flow::publish_with_attempt(&root, &machine, &task_id, &attempt, secret, client.as_ref());
+    settle(app, &task_id, outcome)
 }
 
 /// GHP-FR-MDLD: everything the publication chooser renders, read-only.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn load_publication_metadata(
-    draft_id: String,
+    task_id: String,
     remote_name: String,
     app: crate::runtime::AppHandle,
 ) -> Result<PublicationMetadata, String> {
-    off_thread(move || load_publication_metadata_impl(&app, draft_id, remote_name)).await
+    off_thread(move || load_publication_metadata_impl(&app, task_id, remote_name)).await
 }
 
 fn load_publication_metadata_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: String,
+    task_id: String,
     remote_name: String,
 ) -> Result<PublicationMetadata, String> {
     let project = app.open_project_state_or_default();
     let root = require_root(app, &project)?;
     let project_key = project.slot_key();
-    require_publishable_draft(app, &root, &draft_id)?;
+    require_publishable_task(app, &root, &task_id)?;
     let Some(token) = project_token(app, &project_key) else {
-        return Err(fail(app, &draft_id, ERR_TOKEN_UNAVAILABLE.to_string()));
+        return Err(fail(app, &task_id, ERR_TOKEN_UNAVAILABLE.to_string()));
     };
     let secret = &token.secret;
     let client = issues_client(app, &token.host);
@@ -513,9 +507,9 @@ fn load_publication_metadata_impl<R: tauri::Runtime>(
         true,
     );
     let remote = flow::resolve_remote_for(&classified, &remote_name)
-        .map_err(|code| fail(app, &draft_id, code))?;
+        .map_err(|code| fail(app, &task_id, code))?;
     let settings = crate::project_settings::load_github_publication_settings_from(&root)
-        .map_err(|_| fail(app, &draft_id, ERR_INVALID_PUBLICATION_SETTINGS.to_string()))?;
+        .map_err(|_| fail(app, &task_id, ERR_INVALID_PUBLICATION_SETTINGS.to_string()))?;
     let metadata = flow::load_metadata(
         client.as_ref(),
         secret,
@@ -529,7 +523,7 @@ fn load_publication_metadata_impl<R: tauri::Runtime>(
         &[Domain::Backend, Domain::Remote],
         "publication metadata read",
         log_fields! {
-            "draft_id" => &draft_id,
+            "task_id" => &task_id,
             "parents" => metadata.parents.items.len(),
             "parents_failed" => metadata.parents.state == MetadataState::Failed,
             "types" => metadata.issue_types.items.len(),
@@ -678,90 +672,90 @@ fn list_github_issue_types_impl<R: tauri::Runtime>(
 /// GHP-FR-OWLB: continue the standing attempt, reusing its marker.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
-pub async fn retry_draft_publication(
-    draft_id: String,
+pub async fn retry_task_publication(
+    task_id: String,
     app: crate::runtime::AppHandle,
 ) -> Result<PublicationOutcome, String> {
-    off_thread(move || retry_draft_publication_impl(&app, draft_id)).await
+    off_thread(move || retry_task_publication_impl(&app, task_id)).await
 }
 
-fn retry_draft_publication_impl<R: tauri::Runtime>(
+fn retry_task_publication_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: String,
+    task_id: String,
 ) -> Result<PublicationOutcome, String> {
     let project = app.open_project_state_or_default();
     let root = require_root(app, &project)?;
     let project_key = project.slot_key();
-    require_publishable_draft(app, &root, &draft_id)?;
-    require_no_local_assets(app, &root, &draft_id)?;
-    let machine = require_machine_store(app, &project, &draft_id)?;
-    let Some(attempt) = store::read_store(&root, &machine, &draft_id)
-        .map_err(|code| fail(app, &draft_id, code))?
+    require_publishable_task(app, &root, &task_id)?;
+    require_no_local_assets(app, &root, &task_id)?;
+    let machine = require_machine_store(app, &project, &task_id)?;
+    let Some(attempt) = store::read_store(&root, &machine, &task_id)
+        .map_err(|code| fail(app, &task_id, code))?
         .attempt
     else {
-        return Err(fail(app, &draft_id, ERR_NO_ATTEMPT.to_string()));
+        return Err(fail(app, &task_id, ERR_NO_ATTEMPT.to_string()));
     };
     let Some(token) = project_token(app, &project_key) else {
-        return Err(fail(app, &draft_id, ERR_TOKEN_UNAVAILABLE.to_string()));
+        return Err(fail(app, &task_id, ERR_TOKEN_UNAVAILABLE.to_string()));
     };
     // GTS-FR-OBAS: the attempt belongs to a repository on one host, and the
     // token of the project must belong to the same host.
     if attempt.repository_host != token.host {
-        return Err(fail(app, &draft_id, ERR_HOST_MISMATCH.to_string()));
+        return Err(fail(app, &task_id, ERR_HOST_MISMATCH.to_string()));
     }
     let secret = &token.secret;
     let client = issues_client(app, &token.host);
     let outcome =
-        flow::publish_with_attempt(&root, &machine, &draft_id, &attempt, secret, client.as_ref());
-    settle(app, &draft_id, outcome)
+        flow::publish_with_attempt(&root, &machine, &task_id, &attempt, secret, client.as_ref());
+    settle(app, &task_id, outcome)
 }
 
 /// GHP-FR-YPGL: the author's answer to a recovery choice.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
-pub async fn resolve_draft_publication_conflict(
-    draft_id: String,
+pub async fn resolve_task_publication_conflict(
+    task_id: String,
     choice: RecoveryChoice,
     app: crate::runtime::AppHandle,
 ) -> Result<PublicationOutcome, String> {
-    off_thread(move || resolve_draft_publication_conflict_impl(&app, draft_id, choice)).await
+    off_thread(move || resolve_task_publication_conflict_impl(&app, task_id, choice)).await
 }
 
-fn resolve_draft_publication_conflict_impl<R: tauri::Runtime>(
+fn resolve_task_publication_conflict_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: String,
+    task_id: String,
     choice: RecoveryChoice,
 ) -> Result<PublicationOutcome, String> {
     let project = app.open_project_state_or_default();
     let root = require_root(app, &project)?;
     let project_key = project.slot_key();
-    require_publishable_draft(app, &root, &draft_id)?;
-    require_no_local_assets(app, &root, &draft_id)?;
-    let machine = require_machine_store(app, &project, &draft_id)?;
-    let Some(attempt) = store::read_store(&root, &machine, &draft_id)
-        .map_err(|code| fail(app, &draft_id, code))?
+    require_publishable_task(app, &root, &task_id)?;
+    require_no_local_assets(app, &root, &task_id)?;
+    let machine = require_machine_store(app, &project, &task_id)?;
+    let Some(attempt) = store::read_store(&root, &machine, &task_id)
+        .map_err(|code| fail(app, &task_id, code))?
         .attempt
     else {
-        return Err(fail(app, &draft_id, ERR_NO_ATTEMPT.to_string()));
+        return Err(fail(app, &task_id, ERR_NO_ATTEMPT.to_string()));
     };
     // A recovery choice answers a question that was actually asked. Against an
     // `open` attempt there is no found issue to update and no deliberate
     // re-publication to start, so the answer is refused rather than acted on.
     if attempt.state != AttemptState::AwaitingChoice {
-        return Err(fail(app, &draft_id, ERR_NO_ATTEMPT.to_string()));
+        return Err(fail(app, &task_id, ERR_NO_ATTEMPT.to_string()));
     }
     let Some(token) = project_token(app, &project_key) else {
-        return Err(fail(app, &draft_id, ERR_TOKEN_UNAVAILABLE.to_string()));
+        return Err(fail(app, &task_id, ERR_TOKEN_UNAVAILABLE.to_string()));
     };
     if attempt.repository_host != token.host {
-        return Err(fail(app, &draft_id, ERR_HOST_MISMATCH.to_string()));
+        return Err(fail(app, &task_id, ERR_HOST_MISMATCH.to_string()));
     }
     let secret = &token.secret;
     let client = issues_client(app, &token.host);
 
     let outcome = match choice {
         RecoveryChoice::UpdateExisting => {
-            flow::update_existing(&root, &machine, &draft_id, &attempt, secret, client.as_ref())
+            flow::update_existing(&root, &machine, &task_id, &attempt, secret, client.as_ref())
         }
         // GHP-FR-QLDF: a deliberate re-publication is a **new** attempt with a
         // new marker, so the issue it creates is a second issue rather than an
@@ -784,75 +778,75 @@ fn resolve_draft_publication_conflict_impl<R: tauri::Runtime>(
             let fresh = flow::restart_attempt(
                 &root,
                 &machine,
-                &draft_id,
+                &task_id,
                 &remote,
                 flow::new_marker(),
                 attempt.choice.clone(),
             )?;
-            flow::publish_with_attempt(&root, &machine, &draft_id, &fresh, secret, client.as_ref())
+            flow::publish_with_attempt(&root, &machine, &task_id, &fresh, secret, client.as_ref())
         }
     };
-    settle(app, &draft_id, outcome)
+    settle(app, &task_id, outcome)
 }
 
 /// GHP-FR-EBSA: cancelling the choice leaves the attempt recoverable.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn cancel_draft_publication_conflict(
-    draft_id: String,
+pub fn cancel_task_publication_conflict(
+    task_id: String,
     app: crate::runtime::AppHandle,
 ) -> Result<(), String> {
-    cancel_draft_publication_conflict_impl(&app, draft_id)
+    cancel_task_publication_conflict_impl(&app, task_id)
 }
 
-fn cancel_draft_publication_conflict_impl<R: tauri::Runtime>(
+fn cancel_task_publication_conflict_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: String,
+    task_id: String,
 ) -> Result<(), String> {
     let app = app.clone();
     let project = app.open_project_state_or_default();
     let root = require_root(&app, &project)?;
-    flow::require_not_shadow(&root, &draft_id).map_err(|code| fail(&app, &draft_id, code))?;
-    let machine = require_machine_store(&app, &project, &draft_id)?;
-    flow::set_attempt_state(&root, &machine, &draft_id, AttemptState::Open)
-        .map_err(|code| fail(&app, &draft_id, code))?;
-    announce(&app, &draft_id);
+    flow::require_not_shadow(&root, &task_id).map_err(|code| fail(&app, &task_id, code))?;
+    let machine = require_machine_store(&app, &project, &task_id)?;
+    flow::set_attempt_state(&root, &machine, &task_id, AttemptState::Open)
+        .map_err(|code| fail(&app, &task_id, code))?;
+    announce(&app, &task_id);
     Ok(())
 }
 
 /// GHP-FR-NAXT: abandon the standing attempt, appending nothing.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn cancel_draft_publication_attempt(
-    draft_id: String,
+pub fn cancel_task_publication_attempt(
+    task_id: String,
     app: crate::runtime::AppHandle,
 ) -> Result<(), String> {
-    cancel_draft_publication_attempt_impl(&app, draft_id)
+    cancel_task_publication_attempt_impl(&app, task_id)
 }
 
-fn cancel_draft_publication_attempt_impl<R: tauri::Runtime>(
+fn cancel_task_publication_attempt_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: String,
+    task_id: String,
 ) -> Result<(), String> {
     let app = app.clone();
     let project = app.open_project_state_or_default();
     let root = require_root(&app, &project)?;
-    flow::require_not_shadow(&root, &draft_id).map_err(|code| fail(&app, &draft_id, code))?;
-    let machine = require_machine_store(&app, &project, &draft_id)?;
-    flow::clear_attempt(&root, &machine, &draft_id).map_err(|code| fail(&app, &draft_id, code))?;
+    flow::require_not_shadow(&root, &task_id).map_err(|code| fail(&app, &task_id, code))?;
+    let machine = require_machine_store(&app, &project, &task_id)?;
+    flow::clear_attempt(&root, &machine, &task_id).map_err(|code| fail(&app, &task_id, code))?;
     logging::log_info(
         &app,
         &logging::BUFFER,
         &[Domain::Backend],
-        "draft publication attempt abandoned",
-        log_fields! { "draft_id" => &draft_id },
+        "task publication attempt abandoned",
+        log_fields! { "task_id" => &task_id },
     );
-    announce(&app, &draft_id);
+    announce(&app, &task_id);
     Ok(())
 }
 
 /// GHP-FR-YDAN: the project's publication repository, resolved without a
-/// draft. Not a Tauri command: `crate::github_polling` (GPP-FR-RGNM) is the
+/// task. Not a Tauri command: `crate::github_polling` (GPP-FR-RGNM) is the
 /// only caller. It may read GitHub to classify remotes, so it runs off the
 /// window thread at its caller's side.
 pub fn resolve_publication_repository<R: tauri::Runtime>(
@@ -882,24 +876,24 @@ pub fn resolve_publication_repository_with<R: tauri::Runtime>(
 
 /// GHP-FR-MJTB: open one recorded issue URL outside the application.
 ///
-/// A URL no record of **this draft** holds is refused, so the command cannot be
+/// A URL no record of **this task** holds is refused, so the command cannot be
 /// used to open an arbitrary address from the frontend.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn open_publication_issue(
-    draft_id: String,
+    task_id: String,
     url: String,
     app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<(), String> {
     let root = require_root(&app, &project)?;
-    let machine = require_machine_store(&app, &project, &draft_id)?;
+    let machine = require_machine_store(&app, &project, &task_id)?;
     // Two conditions, and both must hold. A legacy store and a GitHub-shadow
     // issue link are files on disk that anything can write, so being named by
     // a record or by the link is not on its own evidence that a URL is safe to
     // hand to the operating system (GHP-FR-MJTB).
-    if !flow::is_recorded_issue_url(&root, &machine, &draft_id, &url)? {
-        return Err(fail(&app, &draft_id, ERR_DRAFT_NOT_FOUND.to_string()));
+    if !flow::is_recorded_issue_url(&root, &machine, &task_id, &url)? {
+        return Err(fail(&app, &task_id, ERR_TASK_NOT_FOUND.to_string()));
     }
     crate::open_url::open_url(&app, &url).map_err(|_| {
         // The URL is one this application recorded, so it is safe to name in a
@@ -909,7 +903,7 @@ pub fn open_publication_issue(
             &logging::BUFFER,
             &[Domain::Backend],
             "publication issue could not be opened",
-            log_fields! { "draft_id" => &draft_id, "issue_url" => &url },
+            log_fields! { "task_id" => &task_id, "issue_url" => &url },
         );
         ERR_GITHUB_UNREACHABLE.to_string()
     })
@@ -920,25 +914,25 @@ pub fn open_publication_issue(
 // ---------------------------------------------------------------------------
 
 /// GHP-FR-VNCS: report a refusal and hand the code back unchanged.
-fn fail<R: tauri::Runtime>(app: &tauri::AppHandle<R>, draft_id: &str, code: String) -> String {
+fn fail<R: tauri::Runtime>(app: &tauri::AppHandle<R>, task_id: &str, code: String) -> String {
     logging::log_warn(
         app,
         &logging::BUFFER,
         &[Domain::Backend, Domain::Remote],
         MSG_PUBLISH,
-        log_fields! { "draft_id" => draft_id, "refusal" => &code },
+        log_fields! { "task_id" => task_id, "refusal" => &code },
     );
     code
 }
 
 /// GHP-FR-BSYH / GHP-FR-VNCS: what happens after the GitHub calls settle.
 ///
-/// A success writes no draft status: the record is already appended to the
-/// publication store, and the draft keeps the status it had. A failure leaves
+/// A success writes no task status: the record is already appended to the
+/// publication store, and the task keeps the status it had. A failure leaves
 /// the attempt standing, so the retry path of GHP-FR-OWLB still applies.
 fn settle<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: &str,
+    task_id: &str,
     outcome: Result<PublicationOutcome, String>,
 ) -> Result<PublicationOutcome, String> {
     // The repository has just been written to, or has just refused a write, so
@@ -951,15 +945,15 @@ fn settle<R: tauri::Runtime>(
                 app,
                 &logging::BUFFER,
                 &[Domain::Backend, Domain::Remote],
-                "draft published to GitHub",
+                "task published to GitHub",
                 log_fields! {
-                    "draft_id" => draft_id,
+                    "task_id" => task_id,
                     "repository" => format!("{}/{}", record.repository_owner, record.repository_name),
                     "issue" => record.issue_number,
                 },
             );
-            announce(app, draft_id);
-            crate::synthesis_store::state::share_draft(app, draft_id);
+            announce(app, task_id);
+            crate::synthesis_store::state::share_task(app, task_id);
             Ok(PublicationOutcome::Published { record })
         }
         Ok(recovery) => {
@@ -967,15 +961,15 @@ fn settle<R: tauri::Runtime>(
                 app,
                 &logging::BUFFER,
                 &[Domain::Backend, Domain::Remote],
-                "draft publication needs recovery",
-                log_fields! { "draft_id" => draft_id },
+                "task publication needs recovery",
+                log_fields! { "task_id" => task_id },
             );
-            announce(app, draft_id);
+            announce(app, task_id);
             Ok(recovery)
         }
         Err(code) => {
-            announce(app, draft_id);
-            Err(fail(app, draft_id, code))
+            announce(app, task_id);
+            Err(fail(app, task_id, code))
         }
     }
 }

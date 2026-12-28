@@ -241,16 +241,16 @@ fn a_turn_in_flight_when_the_project_closes_terminates_cancelled() {
 }
 
 #[test]
-fn an_undecodable_anchored_draft_file_costs_its_section_and_the_turn_proceeds() {
-    // AGC-FR-12's draft clause / AGC-FR-12.
+fn an_undecodable_anchored_task_file_costs_its_section_and_the_turn_proceeds() {
+    // AGC-FR-12's task clause / AGC-FR-12.
     let h = Harness::new(vec![]);
-    let created = crate::drafts::create_draft_at_root(&h.root(), Some("Review me")).expect("draft");
-    let draft_id = created.draft.id.clone();
-    let thread = seed_draft_thread(&h, &draft_id, &created.file);
+    let created = crate::tasks::create_task_at_root(&h.root(), Some("Review me")).expect("draft");
+    let task_id = created.task.id.clone();
+    let thread = seed_task_thread(&h, &task_id, &created.file);
 
-    // The anchored file itself does not decode as UTF-8, written past the draft
+    // The anchored file itself does not decode as UTF-8, written past the task
     // API — which is the only way the builder's read can fail.
-    let files = h.root().join(format!(".synthesis/drafts/{draft_id}/files"));
+    let files = h.root().join(format!(".synthesis/drafts/{task_id}/files"));
     std::fs::write(files.join(&created.file), [0xff, 0xfe, 0x00, 0x9f]).expect("binary");
 
     let sections = build_input(
@@ -533,14 +533,14 @@ fn an_answer_lands_in_the_discussion_log_beside_the_anchored_one() {
 const SURFACE_ACTIVITY_WORDING: [&str; 13] = [
     "Searching related specifications",
     "Reading a project file",
-    "Searching drafts",
-    "Reading a draft",
+    "Searching tasks",
+    "Reading a task",
     "Searching notes",
     "Searching available skills",
     "Listing available skills",
     "Loading skill instructions",
     "Asking a clarifying question",
-    "Preparing draft changes",
+    "Preparing task changes",
     "Preparing prompt changes",
     "Searching the web",
     "Fetching from the web",
@@ -597,7 +597,7 @@ fn no_conversation_tool_declares_carries_or_returns_an_activity_status() {
     }
 
     // Both proposal tools, so the ninth of each origin kind is inspected too —
-    // `propose_draft_changes` on a draft origin and `propose_prompt_changes` on
+    // `propose_task_changes` on a task origin and `propose_prompt_changes` on
     // an artifact one, the two the CTA-FR-HEYB vocabulary names beside the nine.
     let artifact = Harness::scripted(vec![
         Ok(ScriptedReply::calls("list_skills", serde_json::json!({}))),
@@ -614,21 +614,21 @@ fn no_conversation_tool_declares_carries_or_returns_an_activity_status() {
     );
     inspect(&request.tools, &format!("{:?}", artifact.seam.exchanges()[1]));
 
-    let draft = Harness::scripted(vec![
+    let task = Harness::scripted(vec![
         Ok(ScriptedReply::calls("list_skills", serde_json::json!({}))),
         Ok(ScriptedReply::answer("Done.")),
     ]);
-    draft.mount();
-    draft.create_agent("arch", "");
-    let (_draft_id, discussion) = seed_discussion(&draft, &["@arch thoughts?"]);
-    let turn = draft
+    task.mount();
+    task.create_agent("arch", "");
+    let (_task_id, discussion) = seed_discussion(&task, &["@arch thoughts?"]);
+    let turn = task
         .dispatch("arch", ConversationOrigin::of(&discussion), &discussion.comments[0].id)
         .expect("dispatch");
-    wait_for_terminal(&draft, &turn.id);
-    let (request, _) = draft.seam.requests().remove(0);
+    wait_for_terminal(&task, &turn.id);
+    let (request, _) = task.seam.requests().remove(0);
     assert!(
-        request.tools.iter().any(|t| t.name == DRAFT_ONLY_TOOL),
-        "the draft origin's ninth is among them",
+        request.tools.iter().any(|t| t.name == TASK_ONLY_TOOL),
+        "the task origin's ninth is among them",
     );
-    inspect(&request.tools, &format!("{:?}", draft.seam.exchanges()[1]));
+    inspect(&request.tools, &format!("{:?}", task.seam.exchanges()[1]));
 }

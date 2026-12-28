@@ -6,12 +6,12 @@ use super::{Bm25Indexer, ChunkHit, ChunkKey, IndexId, IndexSet};
 pub(super) fn hit_of(index: IndexId, key: ChunkKey, score: f32, text: String) -> ChunkHit {
     ChunkHit {
         index,
-        // The ASC node id is the project-relative path (ASC-FR-13); a draft
-        // chunk has no scan node and carries its draft id instead, and a skill
+        // The ASC node id is the project-relative path (ASC-FR-13); a task
+        // chunk has no scan node and carries its task id instead, and a skill
         // descriptor has none either — its file may be gitignored and so absent
         // from the scan entirely (DSL-FR-06).
         node_id: index.is_artifact_index().then(|| key.path.clone()),
-        draft_id: key.draft_id.clone(),
+        task_id: key.task_id.clone(),
         // BMI-FR-28: a note's identity within its index is its id, so the
         // `path` slot of the key carries it and this is where it comes back out
         // under the name a consumer can act on.
@@ -62,7 +62,7 @@ pub fn search_snapshot(
             .partial_cmp(&a.score)
             .unwrap_or(std::cmp::Ordering::Equal)
             .then_with(|| a.index.cmp(&b.index))
-            .then_with(|| a.draft_id.cmp(&b.draft_id))
+            .then_with(|| a.task_id.cmp(&b.task_id))
             .then_with(|| a.path.cmp(&b.path))
             .then_with(|| a.chunk_ordinal.cmp(&b.chunk_ordinal))
     });

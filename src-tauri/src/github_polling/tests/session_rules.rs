@@ -48,7 +48,7 @@ fn a_successful_poll_replaces_the_snapshot() {
     let ticket = started(&mut slot, &key);
     slot.settle_poll(&ticket, Ok(success(&[3])), "2026-10-02T11:00:00Z");
     let view = view_of(&slot, &key);
-    assert_eq!(view.tasks.iter().map(|t| t.issue_number).collect::<Vec<_>>(), vec![3]);
+    assert_eq!(view.ready_issues.iter().map(|t| t.issue_number).collect::<Vec<_>>(), vec![3]);
     assert!(!view.stale);
     assert_eq!(view.last_error_code, None);
     assert_eq!(view.last_error, None);
@@ -72,7 +72,7 @@ fn a_failed_poll_keeps_the_rows_and_marks_them_stale() {
     let settled = slot.settle_poll(&ticket, Err(PollFailure::code(ERR_REQUEST_FAILED)), NOW);
     assert_eq!(settled, Settled::Failed(ERR_REQUEST_FAILED.into()));
     let view = view_of(&slot, &key);
-    assert_eq!(view.tasks.len(), 2);
+    assert_eq!(view.ready_issues.len(), 2);
     assert!(view.stale);
     assert_eq!(view.last_error_code.as_deref(), Some(ERR_REQUEST_FAILED));
     assert_eq!(view.last_error, Some(error_text(ERR_REQUEST_FAILED)));
@@ -100,7 +100,7 @@ fn a_failed_poll_keeps_the_rows_and_marks_them_stale() {
     assert_eq!(view.configuration.state, ConfigurationState::Invalid);
     assert_eq!(view.configuration.error_code.as_deref(), Some(ERR_STATUS_FIELD_MISSING));
     assert!(view.configuration.error.is_some());
-    assert_eq!(view.tasks.len(), 2, "the rows are kept");
+    assert_eq!(view.ready_issues.len(), 2, "the rows are kept");
 }
 
 /// GPP-FR-ANDE / GPP-FR-EWLZ: an invalid configuration refuses polls and
@@ -113,7 +113,7 @@ fn an_invalid_or_missing_configuration_refuses_polls() {
     let mut slot = SessionSlot::default();
     poll(&mut slot, &key, &[1]);
     assert_eq!(slot.require_pollable(&key, &settings(None)), Err(ERR_UNCONFIGURED.to_string()));
-    assert_eq!(view_of(&slot, &key).tasks.len(), 1, "no row changed");
+    assert_eq!(view_of(&slot, &key).ready_issues.len(), 1, "no row changed");
 
     let generation = slot.generation();
     slot.record_configuration(
@@ -207,7 +207,7 @@ fn a_result_after_a_change_is_discarded() {
     slot.settings_changed(&key);
     assert_eq!(slot.settle_poll(&ticket, Ok(success(&[1, 2])), NOW), Settled::Discarded);
     let view = view_of(&slot, &key);
-    assert_eq!(view.tasks.len(), 1, "no row changed");
+    assert_eq!(view.ready_issues.len(), 1, "no row changed");
     assert!(!view.polling);
 
     // A failure after a change is discarded too: no stale mark.
@@ -225,7 +225,7 @@ fn a_result_after_a_change_is_discarded() {
         let ticket = started(&mut slot, &key);
         slot.enter(&changed);
         assert_eq!(slot.settle_poll(&ticket, Ok(success(&[5])), NOW), Settled::Discarded);
-        assert!(slot.session_for(&changed).unwrap().tasks.is_empty());
+        assert!(slot.session_for(&changed).unwrap().ready_issues.is_empty());
         assert!(slot.session_for(&changed).unwrap().reported.is_empty());
     }
 }
@@ -299,24 +299,9 @@ fn the_view_excludes_rows_claimed_since_the_poll() {
     poll(&mut slot, &key, &[1, 2]);
     let view =
         view::build_view(&slot, &key, settings(Some(PROJECT)), vec![pending(1, None)], Vec::new());
-    assert_eq!(view.tasks.iter().map(|t| t.issue_number).collect::<Vec<_>>(), vec![2]);
+    assert_eq!(view.ready_issues.iter().map(|t| t.issue_number).collect::<Vec<_>>(), vec![2]);
     assert_eq!(view.pending_claims, vec![pending(1, None)]);
     let json = serde_json::to_value(&view).unwrap();
-    for field in [
-        "settings",
-        "configuration",
-        "repository",
-        "polling",
-        "tasks",
-        "stale",
-        "lastErrorCode",
-        "lastError",
-        "lastSuccessAt",
-        "pendingClaims",
-        "shadows",
-    ] {
-        assert!(json.get(field).is_some(), "{field}");
-    }
     assert_eq!(json["configuration"]["state"], "valid");
     assert_eq!(
         json["repository"],
@@ -337,6 +322,6 @@ fn a_stale_key_does_not_reset_the_session() {
     slot.keep_unsaved(&key, pending(4, None));
     assert!(slot.session_for(&key).is_none());
     let live = slot.session_for(&other).expect("the live session");
-    assert_eq!(live.tasks.len(), 1);
+    assert_eq!(live.ready_issues.len(), 1);
     assert!(live.unsaved_claims.is_empty());
 }

@@ -18,7 +18,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 import { CommentAttachmentList } from "./CommentAttachments";
-import { resetDraftProposals } from "../state/draftProposals";
+import { resetTaskProposals } from "../state/taskProposals";
 import {
   configurePromptReviewRoute,
   notePromptProposalChanged,
@@ -26,9 +26,9 @@ import {
 } from "../state/promptProposals";
 import {
   artifactReviewKey,
-  draftDiscussionState,
-  resetDraftDiscussions,
-} from "../state/draftDiscussion";
+  taskDiscussionState,
+  resetTaskDiscussions,
+} from "../state/taskDiscussion";
 import { resetLogBufferForTest } from "../logging";
 import { proposal as fixture } from "../test/promptProposalFixtures";
 import type { Attachment, PromptChangeProposal } from "../types";
@@ -37,8 +37,8 @@ const ARTIFACT = "prompts/review.md";
 
 const promptReads = () =>
   invokeMock.mock.calls.filter((c) => c[0] === "list_prompt_change_proposals");
-const draftReads = () =>
-  invokeMock.mock.calls.filter((c) => c[0] === "list_draft_change_proposals");
+const taskReads = () =>
+  invokeMock.mock.calls.filter((c) => c[0] === "list_task_change_proposals");
 
 const reference: Attachment = {
   kind: "promptProposal",
@@ -72,8 +72,8 @@ beforeEach(() => {
   invokeMock.mockResolvedValue([]);
   resetLogBufferForTest();
   resetPromptProposals();
-  resetDraftProposals();
-  resetDraftDiscussions();
+  resetTaskProposals();
+  resetTaskDiscussions();
   configurePromptReviewRoute(null);
 });
 
@@ -126,7 +126,7 @@ describe("the control (CMT-FR-48, CMT-FR-49)", () => {
     // PCR-FR-18: the tab is opened or focused first where it is not already
     // open, and its document scrolls to the first undecided edit.
     expect(opened).toEqual([ARTIFACT]);
-    const state = draftDiscussionState(artifactReviewKey(ARTIFACT));
+    const state = taskDiscussionState(artifactReviewKey(ARTIFACT));
     expect(state.focusedHunkId).toBe("h2");
     expect(state.hunkReveal).toBe(1);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -194,7 +194,7 @@ describe("the two reference kinds (CTA-FR-UKIG, CTA-FR-XVNC)", () => {
 
   it("counts the two targets separately, one ask in flight per target", async () => {
     invokeMock.mockResolvedValue([]);
-    const draftReference: Attachment = {
+    const taskReference: Attachment = {
       kind: "proposal",
       proposalId: "dp1",
       draftId: "d1",
@@ -203,24 +203,24 @@ describe("the two reference kinds (CTA-FR-UKIG, CTA-FR-XVNC)", () => {
     render(
       <CommentAttachmentList
         threadId="t1"
-        draftId="d1"
-        attachments={[reference, draftReference, { ...reference, proposalId: "p2" }]}
+        taskId="d1"
+        attachments={[reference, taskReference, { ...reference, proposalId: "p2" }]}
       />,
     );
 
     await waitFor(() => expect(promptReads().length).toBeGreaterThan(0));
-    await waitFor(() => expect(draftReads().length).toBeGreaterThan(0));
+    await waitFor(() => expect(taskReads().length).toBeGreaterThan(0));
     // Two controls for one artifact, and each gets its own further ask — but
     // never two readings of one target in flight at a time.
     await waitFor(() => expect(promptReads()).toHaveLength(3));
-    expect(draftReads()).toHaveLength(2);
+    expect(taskReads()).toHaveLength(2);
 
     const controls = screen.getAllByTestId("comment-attachment-prompt-proposal");
     expect(controls).toHaveLength(2);
     // CMT-FR-48: the two kinds of control are rendered and activated alike.
-    const draftControl = screen.getByTestId("comment-attachment-proposal");
-    expect(draftControl.className).toBe(controls[0].className);
-    expect(draftControl.tagName).toBe(controls[0].tagName);
+    const taskControl = screen.getByTestId("comment-attachment-proposal");
+    expect(taskControl.className).toBe(controls[0].className);
+    expect(taskControl.tagName).toBe(controls[0].tagName);
   });
 });
 
@@ -238,13 +238,13 @@ describe("a hunk reference of a file's proposal (PCR-FR-RFJC, CMS-FR-TQVB)", () 
     ]);
     const control = await screen.findByTestId("comment-attachment-proposal-hunk");
     await waitFor(() => expect(control).toHaveTextContent("Edit 3 of 3"));
-    // No draft store is asked about a reference whose target is an artifact.
-    expect(draftReads()).toHaveLength(0);
+    // No task store is asked about a reference whose target is an artifact.
+    expect(taskReads()).toHaveLength(0);
     await act(async () => {
       await userEvent.click(control);
     });
     expect(opened).toEqual([ARTIFACT]);
-    expect(draftDiscussionState(artifactReviewKey(ARTIFACT)).focusedHunkId).toBe("h3");
+    expect(taskDiscussionState(artifactReviewKey(ARTIFACT)).focusedHunkId).toBe("h3");
   });
 });
 
@@ -319,7 +319,7 @@ describe("an update comment's reference (PCR-FR-RFJC, DCR-FR-OYRR, CMT-FR-48)", 
       await userEvent.click(control);
     });
     expect(opened).toEqual([ARTIFACT]);
-    expect(draftDiscussionState(artifactReviewKey(ARTIFACT)).focusedHunkId).toBe("h2");
+    expect(taskDiscussionState(artifactReviewKey(ARTIFACT)).focusedHunkId).toBe("h2");
 
     // An update that leaves nothing undecided closed the proposal.
     await act(async () => {

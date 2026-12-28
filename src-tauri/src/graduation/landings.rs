@@ -27,7 +27,7 @@ pub struct Landing {
 #[serde(rename_all = "snake_case")]
 pub enum CompletedRunKind {
     /// A run in a work stream.
-    Draft,
+    Task,
     /// A run in the worktree the author stood in (GRD-FR-BSNI).
     Direct,
     /// OCR-FR-QMCG: an apply run of an OpenSpec change.
@@ -40,8 +40,8 @@ pub enum CompletedRunKind {
 pub struct BranchCompletedRun {
     pub run_id: String,
     pub title: String,
-    pub draft_id: String,
-    pub draft_name: String,
+    pub task_id: String,
+    pub task_name: String,
     pub kind: CompletedRunKind,
     pub landing: Landing,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -54,8 +54,8 @@ impl GraduationRun {
         self.landings.iter().find(|landing| landing.branch == branch)
     }
 
-    /// Whether this run has a draft: not a merge run and not a PR summary run.
-    pub fn is_draft_run(&self) -> bool {
+    /// Whether this run has a task: not a merge run and not a PR summary run.
+    pub fn is_task_run(&self) -> bool {
         !self.is_merge() && !self.is_pr_summary()
     }
 }
@@ -176,7 +176,7 @@ pub(crate) fn branch_completed_runs_blocking<R: tauri::Runtime>(
     let fs = store::store_fs(app).map_err(refused)?;
     let base = store::store_base(app).map_err(refused)?;
     let index = store::read_queue_index(&fs, &base, &queue::project_key(app));
-    // The index says which runs are completed draft runs, so no other record is
+    // The index says which runs are completed task runs, so no other record is
     // opened (the non-functional requirement of the queue read).
     let candidates = index
         .runs
@@ -221,7 +221,7 @@ pub(crate) fn completed_runs_on(
     };
     let mut listed: Vec<BranchCompletedRun> = runs
         .into_iter()
-        .filter(|run| run.work_is_done() && run.is_draft_run())
+        .filter(|run| run.work_is_done() && run.is_task_run())
         .filter_map(|run| {
             let landing = run.landing_on(branch)?.clone();
             if !reaches(&landing.commit) {
@@ -238,12 +238,12 @@ pub(crate) fn completed_runs_on(
                 } else if run.is_change_apply() {
                     CompletedRunKind::ChangeApply
                 } else {
-                    CompletedRunKind::Draft
+                    CompletedRunKind::Task
                 },
                 // OCR-FR-FZVF: an apply run is listed under its title.
                 title: run.listing_name(),
-                draft_id: run.input.draft_id.clone(),
-                draft_name: run.input.draft_name.clone(),
+                task_id: run.input.task_id.clone(),
+                task_name: run.input.task_name.clone(),
                 run_id: run.id,
                 landing,
                 run_summary: run.run_summary,

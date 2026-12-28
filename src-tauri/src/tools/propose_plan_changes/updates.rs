@@ -15,7 +15,7 @@ use super::basis::Basis;
 use super::changes::RowFacts;
 use super::rows::{
     self, bad_rows, invalid, Earlier, Needs, Refused, OPS, OP_CREATE, OP_CREATE_MILESTONE,
-    OP_DRAFT, OP_DROP_CHANGE, OP_MODIFY, OP_MODIFY_CHANGE, OP_MODIFY_MILESTONE,
+    OP_DROP_TASK, OP_MODIFY, OP_MODIFY_MILESTONE, OP_MODIFY_TASK, OP_TASK,
 };
 use super::{PlanRowArg, MAX_ROWS};
 use crate::map_plan::{MapPlanError, MapPlanProposal, MapPlanUpdate, RowFields, RowState};
@@ -123,9 +123,9 @@ fn op_of(fields: &RowFields) -> &'static str {
         RowFields::ModifyIssue(_) => OP_MODIFY,
         RowFields::CreateMilestone(_) => OP_CREATE_MILESTONE,
         RowFields::ModifyMilestone(_) => OP_MODIFY_MILESTONE,
-        RowFields::NewDraft(_) => OP_DRAFT,
-        RowFields::ModifyDraft(_) => OP_MODIFY_CHANGE,
-        RowFields::DropDraft(_) => OP_DROP_CHANGE,
+        RowFields::NewTask(_) => OP_TASK,
+        RowFields::ModifyTask(_) => OP_MODIFY_TASK,
+        RowFields::DropTask(_) => OP_DROP_TASK,
     }
 }
 
@@ -259,13 +259,13 @@ fn check_rows_left(
     let kept = |key: &str| open.rows.iter().find(|r| r.key == key).map(|r| &r.fields);
     let named = left.iter().filter_map(|(key, update, _)| {
         match (update.and_then(|u| u.row.as_ref()), kept(key)) {
-            (Some(row), _) => row.change.as_deref(),
-            (None, Some(RowFields::ModifyDraft(f))) => Some(f.draft_id.as_str()),
-            (None, Some(RowFields::DropDraft(f))) => Some(f.draft_id.as_str()),
+            (Some(row), _) => row.task.as_deref(),
+            (None, Some(RowFields::ModifyTask(f))) => Some(f.task_id.as_str()),
+            (None, Some(RowFields::DropTask(f))) => Some(f.task_id.as_str()),
             _ => None,
         }
     });
-    if super::changes::names_a_change_twice(named) {
+    if super::changes::names_a_task_twice(named) {
         return Err(super::changes::named_twice());
     }
     let mut needs = Needs::default();
@@ -275,7 +275,7 @@ fn check_rows_left(
             (Some(row), _) => facts = RowFacts { key, op, ..row.facts() },
             (None, Some(RowFields::CreateIssue(f))) => facts.issue_type = f.issue_type.as_deref(),
             // PPT-FR-XVUJ: a change that the author rejected leaves its place.
-            (None, Some(RowFields::NewDraft(f))) if !is_rejected(open, key) => {
+            (None, Some(RowFields::NewTask(f))) if !is_rejected(open, key) => {
                 facts.parent_row = f.parent_row.as_deref();
             }
             _ => {}

@@ -1,6 +1,6 @@
 /**
- * The fragment discussions of a draft's prompt
- * (`../../specifications/ui/DDS-draft-discussion.md` DDS-FR-QMBC, DDS-FR-VHZN,
+ * The fragment discussions of a task's prompt
+ * (`../../specifications/ui/DDS-task-discussion.md` DDS-FR-QMBC, DDS-FR-VHZN,
  * DDS-FR-NWRL; `../../specifications/ui/NAW-new-artifact.md` NAW-FR-14,
  * NAW-FR-32).
  *
@@ -35,7 +35,7 @@ import {
   renderWorkspace,
 } from "../test/newArtifactFixtures";
 import { hunkCandidateBuffers } from "../state/candidateBuffers";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { resetLayoutPreferencesCache } from "../state/layoutPreferences";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
@@ -70,7 +70,7 @@ beforeEach(() => {
   hunkCandidateBuffers.clear();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   resetLayoutPreferencesCache();
   stub();
 });
@@ -99,7 +99,7 @@ function selectInPrompt(text: string) {
 }
 
 describe("a comment on a passage of the prompt (DDS-FR-QMBC, NAW-FR-32)", () => {
-  it("DDS-FR-QMBC, NAW-FR-32, CMT-FR-05: Comment on a selection opens the column's composer for that passage, and posting opens a fragment discussion of the draft", async () => {
+  it("DDS-FR-QMBC, NAW-FR-32, CMT-FR-05: Comment on a selection opens the column's composer for that passage, and posting opens a fragment discussion of the task", async () => {
     stubDiscussions({});
     renderWorkspace();
     await screen.findByLabelText("artifact body");
@@ -110,11 +110,11 @@ describe("a comment on a passage of the prompt (DDS-FR-QMBC, NAW-FR-32)", () => 
     await userEvent.click(comment);
 
     // The column stands on the opening composer carrying the passage.
-    const column = screen.getByTestId("draft-discussion-column");
+    const column = screen.getByTestId("task-discussion-column");
     expect(within(column).getByTestId("discussion-opening-fragment")).toHaveTextContent(
       "body",
     );
-    const field = within(column).getByRole("textbox", { name: "Discuss this change" });
+    const field = within(column).getByRole("textbox", { name: "Discuss this task" });
     await waitFor(() => expect(field).toHaveFocus());
 
     fireEvent.change(field, { target: { value: "tighten this" } });
@@ -132,7 +132,7 @@ describe("a comment on a passage of the prompt (DDS-FR-QMBC, NAW-FR-32)", () => 
       },
       body: "tighten this",
     });
-    // A fragment discussion of the draft is opened where the column reads it.
+    // A fragment discussion of the task is opened where the column reads it.
     await waitFor(() =>
       expect(screen.queryByTestId("discussion-opening-fragment")).toBeNull(),
     );
@@ -162,13 +162,13 @@ describe("the passages of open fragment discussions (DDS-FR-QMBC, DDS-FR-NWRL)",
   it("DDS-FR-QMBC, DDS-FR-VHZN: marks the passage in the prompt, and lists whole-target and fragment discussions together in the column", async () => {
     stubDiscussions({
       existing: [
-        discussionThread("disc-1", [{ id: "w1", author: ME, body: "about the draft" }]),
+        discussionThread("disc-1", [{ id: "w1", author: ME, body: "about the task" }]),
         fragmentOf("disc-2", "text", 5),
       ],
     });
     renderWorkspace();
 
-    const column = await screen.findByTestId("draft-discussion-column");
+    const column = await screen.findByTestId("task-discussion-column");
     await within(column).findByTestId("comment-thread-disc-1");
     expect(within(column).getAllByRole("tab")).toHaveLength(2);
 
@@ -184,12 +184,12 @@ describe("the passages of open fragment discussions (DDS-FR-QMBC, DDS-FR-NWRL)",
   it("DDS-FR-QMBC, CVP-FR-06: activating a mark focuses its discussion in the column", async () => {
     stubDiscussions({
       existing: [
-        discussionThread("disc-1", [{ id: "w1", author: ME, body: "about the draft" }]),
+        discussionThread("disc-1", [{ id: "w1", author: ME, body: "about the task" }]),
         fragmentOf("disc-2", "text", 5),
       ],
     });
     renderWorkspace();
-    const column = await screen.findByTestId("draft-discussion-column");
+    const column = await screen.findByTestId("task-discussion-column");
     await within(column).findByTestId("comment-thread-disc-1");
     const mark = await waitFor(() => {
       const found = document.querySelector<HTMLElement>('[data-comment-thread="disc-2"]');

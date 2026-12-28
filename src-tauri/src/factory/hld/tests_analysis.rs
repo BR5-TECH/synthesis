@@ -9,10 +9,10 @@ use serde_json::json;
 use super::analysis::{gaps, trace, FeatureItems, PlanView};
 use super::index::index_of;
 use super::*;
-use crate::drafts::DraftStatus;
 use crate::flow_delivery::delivery_state;
-use crate::flow_delivery::tests::draft;
+use crate::flow_delivery::tests::task;
 use crate::flow_validation::model::{parse_valid, FlowDocument};
+use crate::tasks::TaskStatus;
 
 const HLD: &str = "- **A-1 One.** x\n- **A-2 Two.** y\n- **A-3 Three.** z\n- **A-4 Four.** w";
 
@@ -20,7 +20,7 @@ fn index() -> HldIndex {
     index_of(vec![("docs/HLD.md".into(), Some(HLD.into()))], &[])
 }
 
-/// A plan: feature f1 cites A-1, its task t1 (draft d1, a run) and defect x1
+/// A plan: feature f1 cites A-1, its task t1 (task d1, a run) and defect x1
 /// inherit it; task t2 cites A-2 itself; t3 cites the unknown Z-9; feature f2
 /// cites nothing; task t4 in f2 cites nothing; feature f3 cites A-3 and is
 /// dropped through its only task t5.
@@ -41,11 +41,11 @@ fn plan() -> FlowDocument {
 }
 
 fn states(doc: &FlowDocument) -> Vec<crate::flow_delivery::ItemDeliveryState> {
-    let drafts = vec![
-        draft("d1", DraftStatus::Active, Some(crate::graduation::GraduationRunState::Working)),
-        draft("d5", DraftStatus::Archived, None),
+    let tasks = vec![
+        task("d1", TaskStatus::Active, Some(crate::graduation::GraduationRunState::Working)),
+        task("d5", TaskStatus::Archived, None),
     ];
-    delivery_state(doc, &drafts).items
+    delivery_state(doc, &tasks).items
 }
 
 /// Facts of a Factory state, with statuses, a commit, and recorded hashes.
@@ -55,11 +55,8 @@ impl FactoryFacts for Recorded {
     fn status(&self, item_id: &str) -> Option<String> {
         Some(format!("status-{item_id}"))
     }
-    fn change_request(
-        &self,
-        item: &crate::flow_delivery::ItemDeliveryState,
-    ) -> Option<ChangeRequestRef> {
-        PlanFacts.change_request(item)
+    fn task_text(&self, item: &crate::flow_delivery::ItemDeliveryState) -> Option<TaskText> {
+        PlanFacts.task_text(item)
     }
     fn runs(&self, item: &crate::flow_delivery::ItemDeliveryState) -> Vec<ItemRun> {
         PlanFacts.runs(item)
@@ -74,7 +71,7 @@ impl FactoryFacts for Recorded {
 
 /// HLI-FR-RIGY, HLI-FR-YBBI: the trace of a feature holds each item that
 /// cites it in plan order, a task and a defect through their feature too, the
-/// change request of each task and defect, their runs, and their commits.
+/// text of each task and defect, their runs, and their commits.
 #[test]
 fn the_trace_follows_the_citations_to_runs_and_commits() {
     let doc = plan();
@@ -89,11 +86,11 @@ fn the_trace_follows_the_citations_to_runs_and_commits() {
     let items: Vec<&str> = found.items.iter().map(|i| i.item_id.as_str()).collect();
     assert_eq!(items, ["f1", "t1", "x1"], "t2 cites A-2 of its own");
     assert!(found.items.iter().all(|i| i.status.is_none()), "no Factory state yet");
-    assert_eq!(found.change_requests.len(), 1);
-    assert_eq!(found.change_requests[0].item_id, "t1");
+    assert_eq!(found.tasks.len(), 1);
+    assert_eq!(found.tasks[0].item_id, "t1");
     assert_eq!(
-        serde_json::to_value(&found.change_requests[0].change_request).unwrap(),
-        json!({ "kind": "draft", "draftId": "d1" })
+        serde_json::to_value(&found.tasks[0].task_text).unwrap(),
+        json!({ "kind": "task", "taskId": "d1" })
     );
     assert_eq!(found.runs.len(), 1);
     assert_eq!((found.runs[0].item_id.as_str(), found.runs[0].run_id.as_str()), ("t1", "run-d1"));

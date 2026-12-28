@@ -4,11 +4,11 @@
 import type {
   GithubPendingClaim,
   GithubPollingView,
-  GithubReadyTask,
-  GithubShadowDraftRow,
+  GithubReadyIssue,
+  GithubShadowTaskRow,
 } from "../types";
 
-export function readyTask(over: Partial<GithubReadyTask> = {}): GithubReadyTask {
+export function readyIssue(over: Partial<GithubReadyIssue> = {}): GithubReadyIssue {
   return {
     repositoryHost: "github.com",
     repositoryOwner: "acme",
@@ -38,10 +38,10 @@ export function pendingClaim(
 }
 
 export function shadowRow(
-  over: Partial<GithubShadowDraftRow> = {},
-): GithubShadowDraftRow {
+  over: Partial<GithubShadowTaskRow> = {},
+): GithubShadowTaskRow {
   return {
-    draftId: "gh-1",
+    taskId: "gh-1",
     name: "Cache invalidation",
     status: "github_shadow",
     repositoryHost: "github.com",
@@ -76,7 +76,7 @@ export function pollingView(
     },
     repository: { host: "github.com", owner: "acme", name: "platform" },
     polling: false,
-    tasks: [readyTask()],
+    readyIssues: [readyIssue()],
     stale: false,
     lastErrorCode: null,
     lastError: null,

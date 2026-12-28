@@ -39,9 +39,9 @@ vi.mock("@tauri-apps/api/core", () => ({
         return list;
       case "read_synthesis_conflict_image":
         return "data:image/png;base64,AA==";
-      case "create_draft":
-        return { draft: { id: "new" }, file: "Refunds, part 2.md" };
-      case "save_draft_file_contents":
+      case "create_task":
+        return { task: { id: "new" }, file: "Refunds, part 2.md" };
+      case "save_task_file_contents":
         if (saveFails) throw new Error("io");
         return { checksum: "c" };
       default:
@@ -250,10 +250,10 @@ describe("ConflictPanel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("The edits still wait here.");
     expect(decided()).toEqual([]);
     saveFails = false;
-    calls = calls.filter((c) => c.cmd !== "save_draft_file_contents");
+    calls = calls.filter((c) => c.cmd !== "save_task_file_contents");
     await userEvent.click(screen.getByRole("button", { name: "Make a new task" }));
     await waitFor(() => expect(decided()).toHaveLength(1));
-    expect(calls.filter((c) => /draft/.test(c.cmd)).map((c) => c.args)).toEqual([
+    expect(calls.filter((c) => /task/.test(c.cmd)).map((c) => c.args)).toEqual([
       { name: "Refunds, part 2", folder: "Pay/In", followsRunId: undefined },
       { id: "new", path: "Refunds, part 2.md", body: "A\nB\n" },
     ]);
@@ -288,7 +288,7 @@ describe("ConflictPanel", () => {
   it("CFP-FR-MCEG, CFP-FR-GDMT, CFR-FR-NZAS: a notice says what a colleague decided, and an event brings the new list", async () => {
     const notice = { id: "n", unit: conflictOf().unit, piece: conflictOf().piece, was: anna(2), now: anna(8) };
     await show([], {}, { notices: [notice] });
-    expect(await screen.findByTestId("conflict-notice")).toHaveTextContent("Anna decided over your changeConcurrent implementation runs: 8");
+    expect(await screen.findByTestId("conflict-notice")).toHaveTextContent("Anna decided over your versionConcurrent implementation runs: 8");
     list = listOf([setting("a")]);
     act(() => handlers.get("synthesis-conflicts-changed")?.({ payload: { open: 1 } }));
     expect(await screen.findByTestId("conflict-open")).toBeInTheDocument();

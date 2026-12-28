@@ -57,10 +57,10 @@ pub(super) fn read_events(root: &fsa::RootFs, artifact_id: &str) -> Vec<Event> {
 pub enum FoldTarget<'a> {
     /// A log under the store's `comments/` folder (CMS-FR-01).
     Artifact { artifact_id: &'a str },
-    /// A draft's per-file log, keyed by the file's draft-relative path.
-    DraftFile { draft_id: &'a str, file_rel: &'a str },
-    /// CMS-FR-55: a draft's one reserved discussion log.
-    DraftDiscussion { draft_id: &'a str },
+    /// A task's per-file log, keyed by the file's task-relative path.
+    TaskFile { task_id: &'a str, file_rel: &'a str },
+    /// CMS-FR-55: a task's one reserved discussion log.
+    TaskDiscussion { task_id: &'a str },
     /// CMS-FR-55: an artifact's reserved discussion log.
     ArtifactDiscussion { artifact_id: &'a str },
     /// CMS-FR-55 / CMS-FR-62: a note's reserved discussion log, which holds the
@@ -93,8 +93,8 @@ impl<'a> FoldTarget<'a> {
             | FoldTarget::ArtifactDiscussion { artifact_id } => {
                 DiscussionTarget::Artifact { artifact_id: artifact_id.to_string() }
             }
-            FoldTarget::DraftFile { draft_id, .. } | FoldTarget::DraftDiscussion { draft_id } => {
-                DiscussionTarget::Draft { draft_id: draft_id.to_string() }
+            FoldTarget::TaskFile { task_id, .. } | FoldTarget::TaskDiscussion { task_id } => {
+                DiscussionTarget::Task { task_id: task_id.to_string() }
             }
             FoldTarget::NoteDiscussion { note_id } => {
                 DiscussionTarget::Note { note_id: note_id.to_string() }
@@ -125,7 +125,7 @@ impl<'a> FoldTarget<'a> {
     pub fn fragment_path(&self) -> Option<&'a str> {
         match *self {
             FoldTarget::Artifact { artifact_id } => Some(artifact_id),
-            FoldTarget::DraftFile { file_rel, .. } | FoldTarget::ChangeFile { file_rel, .. } => {
+            FoldTarget::TaskFile { file_rel, .. } | FoldTarget::ChangeFile { file_rel, .. } => {
                 Some(file_rel)
             }
             // CMS-FR-84: the path of a document fragment is the document id.

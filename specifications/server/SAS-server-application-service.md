@@ -4,7 +4,7 @@
 **HLD:** TM-1, TM-2, TM-3, TM-4, TM-5, TM-6
 
 ## Intent
-The authenticated application half of the Synthesis server. It owns identity, membership, project access control, and the project-scoped application data — Drafts and Conversations — that a remote client reads through the relay. It exists so that a project, a Draft, and a Conversation have one server-side owner, one access-control model, and one REST contract, no matter which worker or client reaches them. The service is arranged as a hexagon: the domain and the ports hold the rules, an in-memory adapter holds the records of V1, and a durable adapter replaces that adapter later without a change to the REST contract. Out of scope: the WebSocket protocol, the relay frames and the relay state machine, which belong to `SRB-server-relay-boundary.md`, `RSN-remote-session.md`, and `WSK-websocket.md`; the desktop application, which keeps its local storage and reaches none of these endpoints in V1.
+The authenticated application half of the Synthesis server. It owns identity, membership, project access control, and the project-scoped application data — Tasks and Conversations — that a remote client reads through the relay. It exists so that a project, a Task, and a Conversation have one server-side owner, one access-control model, and one REST contract, no matter which worker or client reaches them. The service is arranged as a hexagon: the domain and the ports hold the rules, an in-memory adapter holds the records of V1, and a durable adapter replaces that adapter later without a change to the REST contract. Out of scope: the WebSocket protocol, the relay frames and the relay state machine, which belong to `SRB-server-relay-boundary.md`, `RSN-remote-session.md`, and `WSK-websocket.md`; the desktop application, which keeps its local storage and reaches none of these endpoints in V1.
 
 ## Functional requirements
 
@@ -33,12 +33,12 @@ The authenticated application half of the Synthesis server. It owns identity, me
 18. **SAS-FR-ATLB** An Invitation is single-use: accepting a pending invitation before its expiry creates one active Membership and moves the invitation to `accepted`. An invitation that is expired, revoked, or already accepted is refused `409 Conflict` with the `invitation_not_pending` error code, and creates no membership.
 19. **SAS-FR-FQVS** A Device has a stable identifier, an owner User, a device type of `ide` or `client`, a display name, a creation time, a last-seen time, and a revocation state. A Device identifier is separate from the worker `instance_id` and from the opaque client handle of `SRB-server-relay-boundary.md`.
 20. **SAS-FR-OKUC** A Project has a stable identifier, a display name, an owner User, creation and update times, and its access-control grants. The display name is presentation only and is never a routing key.
-21. **SAS-FR-WBDI** A Draft has a stable identifier, a project identifier, an owner User, a title, a content string, a state of `active`, `archived`, or `graduated`, a revision counter, and creation and update times.
-22. **SAS-FR-SVMH** A Conversation has a stable identifier, a project identifier, an optional draft identifier, an owner User, a state of `open`, `resolved`, or `locked`, a revision counter, creation and update times, and an append-only sequence of messages.
+21. **SAS-FR-WBDI** A Task has a stable identifier, a project identifier, an owner User, a title, a content string, a state of `active`, `archived`, or `graduated`, a revision counter, and creation and update times.
+22. **SAS-FR-SVMH** A Conversation has a stable identifier, a project identifier, an optional task identifier, an owner User, a state of `open`, `resolved`, or `locked`, a revision counter, creation and update times, and an append-only sequence of messages.
 23. **SAS-FR-NUZG** A Conversation message has a stable identifier, a sequence number that starts at 1 and rises by 1, an author User identifier, a body, and a creation time. A message is never changed and never removed, and no request may write a sequence number.
 
 ### Project access control
-24. **SAS-FR-IJRO** The project permissions are `project.read`, `project.update`, `project.manage_acl`, `draft.read`, `draft.create`, `draft.update`, `draft.archive`, `draft.delete`, `draft.graduate`, `conversation.read`, `conversation.create`, `conversation.append`, `conversation.update`, `conversation.resolve`, and `conversation.lock`. A request that names another permission is refused with the `invalid_permission` error code.
+24. **SAS-FR-IJRO** The project permissions are `project.read`, `project.update`, `project.manage_acl`, `task.read`, `task.create`, `task.update`, `task.archive`, `task.delete`, `task.graduate`, `conversation.read`, `conversation.create`, `conversation.append`, `conversation.update`, `conversation.resolve`, and `conversation.lock`. A request that names another permission is refused with the `invalid_permission` error code.
 25. **SAS-FR-HXAP** The project roles are `owner`, `administrator`, `contributor`, and `viewer`, each a named bundle of the permissions of SAS-FR-IJRO as the contract surface tabulates them. A request that names another role is refused with the `invalid_role` error code.
 26. **SAS-FR-LEQB** `GET /v1/roles` returns the role-to-permission mapping for project, team, and organization roles, so a client reads the mapping rather than assuming it.
 27. **SAS-FR-CGTM** An access-control grant has a stable identifier, a project identifier, a target type of `user`, `team`, or `organization`, a target identifier, a role, the explicit permissions the role resolves to, creation and update times, and revocation metadata of a revocation time and a revoking User.
@@ -50,23 +50,23 @@ The authenticated application half of the Synthesis server. It owns identity, me
 33. **SAS-FR-MWOD** The project owner is stored on the project record and holds every permission of SAS-FR-IJRO at all times. The owner grant cannot be deleted, revoked, or reduced to another role; an attempt is refused `409 Conflict` with the `owner_protected` error code.
 34. **SAS-FR-RAKX** `POST /v1/projects/{project_id}/transfer-ownership` moves ownership to another existing User, moves the owner grant with it, and is the only way the owner changes. The former owner keeps no permission that no other grant supplies.
 35. **SAS-FR-EYUB** Revoking a grant makes it ineffective at once and keeps its identifier, role, permissions, and audit fields readable until the grant is deleted. Deleting a grant removes the record.
-36. **SAS-FR-TKPZ** Every project, Draft, and Conversation operation checks the permission the contract surface names for it before it reads or changes any record. A principal without that permission is answered `403 Forbidden` with the `forbidden` error code, and a principal that may not read the project is answered `404 Not Found`, so the existence of a project is not disclosed.
+36. **SAS-FR-TKPZ** Every project, Task, and Conversation operation checks the permission the contract surface names for it before it reads or changes any record. A principal without that permission is answered `403 Forbidden` with the `forbidden` error code, and a principal that may not read the project is answered `404 Not Found`, so the existence of a project is not disclosed.
 37. **SAS-FR-DHLM** Managing grants needs `project.manage_acl`, reading a project needs `project.read`, and updating a project needs `project.update`. Deleting a project is reserved to its owner and to the administrator.
 
 ### Application data
-38. **SAS-FR-GBWS** Draft operations need these permissions: list and read `draft.read`, create `draft.create`, update `draft.update`, archive `draft.archive`, graduate `draft.graduate`, and delete `draft.delete`.
+38. **SAS-FR-GBWS** Task operations need these permissions: list and read `task.read`, create `task.create`, update `task.update`, archive `task.archive`, graduate `task.graduate`, and delete `task.delete`.
 39. **SAS-FR-XONP** Conversation operations need these permissions: list and read `conversation.read`, create `conversation.create`, append a message `conversation.append`, update metadata `conversation.update`, resolve `conversation.resolve`, and lock `conversation.lock`.
-40. **SAS-FR-JZAC** A Draft update carries the revision the client holds. A revision that is not the current revision is refused `409 Conflict` with the `stale_revision` error code and changes nothing; a successful update raises the revision by 1.
+40. **SAS-FR-JZAC** A Task update carries the revision the client holds. A revision that is not the current revision is refused `409 Conflict` with the `stale_revision` error code and changes nothing; a successful update raises the revision by 1.
 41. **SAS-FR-CQVE** A Conversation metadata update follows the same rule as SAS-FR-JZAC. Appending a message raises the revision, takes the next sequence number, and never overwrites an earlier message.
 42. **SAS-FR-PYSU** A message appended to a `locked` Conversation is refused `409 Conflict` with the `conversation_locked` error code. A `resolved` Conversation still accepts a message, which returns it to `open`.
-43. **SAS-FR-KRMF** A Draft belongs to exactly one Project and a Conversation to exactly one Project; the project identifier is set when the record is created and never changes.
-44. **SAS-FR-WLIG** The same permission check applies to a Draft or Conversation operation whichever adapter reaches the application service, so a relay-borne operation is authorized exactly as the REST route is.
+43. **SAS-FR-KRMF** A Task belongs to exactly one Project and a Conversation to exactly one Project; the project identifier is set when the record is created and never changes.
+44. **SAS-FR-WLIG** The same permission check applies to a Task or Conversation operation whichever adapter reaches the application service, so a relay-borne operation is authorized exactly as the REST route is.
 
 ### Validation, conflicts, and referential integrity
 45. **SAS-FR-OZET** A create request may carry the identifier of the record. An identifier already held by a record of that kind is refused `409 Conflict` with the `duplicate_id` error code; no identifier is supplied, one UUID version 4 is generated.
 46. **SAS-FR-BFHN** A second active Membership for one member, one target type, and one target identifier is refused `409 Conflict` with the `duplicate_membership` error code.
-47. **SAS-FR-SGXQ** A record that another record references is not deleted while the reference stands: a User that owns a Team, an Organization, or a Project; a Team or an Organization that a grant addresses; and a Project that holds a Draft or a Conversation. The refusal is `409 Conflict` with the `referenced` error code.
-48. **SAS-FR-AVDJ** Deleting a Project deletes its grants, its Drafts, and its Conversations only when the request carries `cascade=true`; without it the Project is refused as referenced.
+47. **SAS-FR-SGXQ** A record that another record references is not deleted while the reference stands: a User that owns a Team, an Organization, or a Project; a Team or an Organization that a grant addresses; and a Project that holds a Task or a Conversation. The refusal is `409 Conflict` with the `referenced` error code.
+48. **SAS-FR-AVDJ** Deleting a Project deletes its grants, its Tasks, and its Conversations only when the request carries `cascade=true`; without it the Project is refused as referenced.
 49. **SAS-FR-TQIM** A field that is absent, empty after white space is removed, or longer than the contract surface allows is refused `400 Bad Request` with the `invalid_field` error code, which names the field.
 50. **SAS-FR-NKBC** An identifier in a path that is not a UUID is refused `400 Bad Request`, and a well-formed identifier that no record holds is refused `404 Not Found` with the `not_found` error code.
 51. **SAS-FR-XUFA** Every write is applied whole or not at all: a request refused by any check leaves every record as it was.
@@ -77,7 +77,7 @@ The authenticated application half of the Synthesis server. It owns identity, me
 54. **SAS-FR-VBQJ** The service is arranged as domain types, application services, inbound ports, outbound persistence ports, and adapters. The domain and the application layers name no HTTP type and no adapter type.
 55. **SAS-FR-IRWO** Each entity of SAS-FR-KDSM to SAS-FR-SVMH has an outbound repository port. The V1 adapter holds every record in memory behind those ports, and a durable adapter replaces it without a change to the ports or to the REST contract.
 56. **SAS-FR-GLTD** The in-memory adapter, or the application service before it, checks ownership, membership, invitation state, project access, and referential integrity before it changes any record.
-57. **SAS-FR-PDNU** The V1 store holds nothing between processes: a restart loses every user, team, organization, membership, invitation, device, project, grant, Draft, and Conversation, and then reconciles the administrator User of SAS-FR-DTXV again.
+57. **SAS-FR-PDNU** The V1 store holds nothing between processes: a restart loses every user, team, organization, membership, invitation, device, project, grant, Task, and Conversation, and then reconciles the administrator User of SAS-FR-DTXV again.
 58. **SAS-FR-JOAX** The OpenAPI document at `api/openapi.yaml` describes every route, request, response, error code, and WebSocket upgrade of this specification, `SRB-server-relay-boundary.md`, `RSN-remote-session.md`, and `WSK-websocket.md`, and agrees with the routes the service serves.
 
 ## Contract surface
@@ -148,13 +148,13 @@ GET    /v1/projects/{project_id}/grants/{grant_id}   read a grant
 PATCH  /v1/projects/{project_id}/grants/{grant_id}   replace the role of a grant
 POST   /v1/projects/{project_id}/grants/{grant_id}/revoke  revoke a grant
 DELETE /v1/projects/{project_id}/grants/{grant_id}   delete a grant
-GET    /v1/projects/{project_id}/drafts              list drafts
-POST   /v1/projects/{project_id}/drafts              create a draft
-GET    /v1/drafts/{draft_id}                         read a draft
-PATCH  /v1/drafts/{draft_id}                         update a draft
-POST   /v1/drafts/{draft_id}/archive                 archive a draft
-POST   /v1/drafts/{draft_id}/graduate                graduate a draft
-DELETE /v1/drafts/{draft_id}                         delete a draft
+GET    /v1/projects/{project_id}/tasks              list tasks
+POST   /v1/projects/{project_id}/tasks              create a task
+GET    /v1/tasks/{task_id}                         read a task
+PATCH  /v1/tasks/{task_id}                         update a task
+POST   /v1/tasks/{task_id}/archive                 archive a task
+POST   /v1/tasks/{task_id}/graduate                graduate a task
+DELETE /v1/tasks/{task_id}                         delete a task
 GET    /v1/projects/{project_id}/conversations       list conversations
 POST   /v1/projects/{project_id}/conversations       create a conversation
 GET    /v1/conversations/{conversation_id}           read a conversation
@@ -170,9 +170,9 @@ POST   /v1/conversations/{conversation_id}/lock      lock a conversation
 ### The project roles
 | Role | Permissions |
 | --- | --- |
-| `viewer` | `project.read`, `draft.read`, `conversation.read` |
-| `contributor` | the viewer permissions, `draft.create`, `draft.update`, `draft.archive`, `conversation.create`, `conversation.append`, `conversation.update`, `conversation.resolve` |
-| `administrator` | the contributor permissions, `project.update`, `project.manage_acl`, `draft.delete`, `draft.graduate`, `conversation.lock` |
+| `viewer` | `project.read`, `task.read`, `conversation.read` |
+| `contributor` | the viewer permissions, `task.create`, `task.update`, `task.archive`, `conversation.create`, `conversation.append`, `conversation.update`, `conversation.resolve` |
+| `administrator` | the contributor permissions, `project.update`, `project.manage_acl`, `task.delete`, `task.graduate`, `conversation.lock` |
 | `owner` | every permission of SAS-FR-IJRO |
 
 ### The error codes
@@ -196,5 +196,5 @@ list page size              default 100, maximum 500
 - The service holds no session. A request carries its credential, so any number of processes may serve requests, and none of them shares state with another in V1.
 - The domain layer holds no clock and no random source of its own: a time and a generated identifier reach it from the application layer, so a test drives it without waiting and without a random result.
 - The REST surface is versioned by its `/v1` prefix. A change that breaks a client takes a new prefix rather than a new shape under this one.
-- The service logs the route, the status, and the identifiers of the records it touched. It logs no token, no email address, no Draft content, and no Conversation message body.
+- The service logs the route, the status, and the identifiers of the records it touched. It logs no token, no email address, no Task content, and no Conversation message body.
 - The permission model is written for growth: a new permission is a new member of the permission set and a new column of the role table, and needs no change to the evaluation rule of SAS-FR-ZDVR.

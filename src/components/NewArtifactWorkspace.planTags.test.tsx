@@ -1,5 +1,5 @@
 /**
- * The plan tags of a draft's action row
+ * The plan tags of a task's action row
  * (`../../specifications/ui/NAW-new-artifact.md` NAW-FR-TXKN, NAW-FR-SGVS,
  * NAW-FR-PHGO).
  */
@@ -22,7 +22,7 @@ import { resetTabViewsForTest, takeTabView } from "../state/factoryTabRequests";
 import { configureFactoryShell, factoryTabId, type FactoryShellRoutes } from "../state/factoryTabs";
 import { FLUSH_DELAY_MS, resetLogBufferForTest } from "../logging";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { resetToasts } from "../state/toasts";
 import { makeStubs, renderWorkspace } from "../test/newArtifactFixtures";
 import { resetMermaidMock } from "../test/mermaidMock";
@@ -37,7 +37,7 @@ const MATCHES: FlowItemMatch[] = [
 function answer(items: FlowItemMatch[] | Error | Promise<FlowItemMatch[]>) {
   invokeMock.mockImplementation((cmd: string) => {
     if (cmd === "append_log_records") return Promise.resolve();
-    if (cmd === "find_flow_items_for_draft") {
+    if (cmd === "find_flow_items_for_task") {
       return items instanceof Error ? Promise.reject(items) : Promise.resolve(items);
     }
     return Promise.reject(new Error(`unexpected command ${cmd}`));
@@ -53,7 +53,7 @@ beforeEach(() => {
   resetLogBufferForTest();
   resetToasts();
   clearAllDiscussionSessions();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   resetMermaidForTest();
   resetMermaidMock();
 });
@@ -64,7 +64,7 @@ afterEach(() => {
 
 describe("FeatureTag", () => {
   const state = (unpublished: unknown[]) => ({ unpublished, items: [], order: [], queueProposals: [] });
-  const waiting = (featureId: string, draftId: string) => ({ featureId, draftId, after: [], itemId: null });
+  const waiting = (featureId: string, taskId: string) => ({ featureId, taskId, after: [], itemId: null });
   const wire = (unpublished: unknown[]) =>
     invokeMock.mockImplementation((cmd: string) => {
       switch (cmd) {
@@ -88,25 +88,25 @@ describe("FeatureTag", () => {
     resetTabViewsForTest();
   });
 
-  it("NAW-FR-CQDF: a change request with no task names its feature and its place, and opens the change request tab on it", async () => {
+  it("NAW-FR-CQDF: a task that is not in the plan names its feature and its place, and opens the task tab on it", async () => {
     wire([waiting("f1", "d1"), waiting("f2", "d3"), waiting("f1", "d2")]);
     const openTab = vi.fn();
     configureFactoryShell({ openTab } as unknown as FactoryShellRoutes);
-    render(<FeatureTag draftId="d2" />);
-    const tag = await screen.findByTestId("draft-feature-tag");
-    await waitFor(() => expect(tag).toHaveTextContent("Change request of Agent profiles · 2 of 2"));
+    render(<FeatureTag taskId="d2" />);
+    const tag = await screen.findByTestId("task-feature-tag");
+    await waitFor(() => expect(tag).toHaveTextContent("Task of Agent profiles · 2 of 2"));
     fireEvent.click(tag);
     const target = { kind: "change_request", itemId: "f1" } as const;
-    expect(openTab).toHaveBeenCalledWith(target, "Change request");
-    expect(takeTabView(factoryTabId(target))).toBe("draft:d2");
+    expect(openTab).toHaveBeenCalledWith(target, "Task");
+    expect(takeTabView(factoryTabId(target))).toBe("task:d2");
   });
 
-  it("NAW-FR-CQDF: a draft that belongs to no feature shows no tag and reads no plan", async () => {
+  it("NAW-FR-CQDF: a task that belongs to no feature shows no tag and reads no plan", async () => {
     wire([waiting("f2", "d3")]);
-    render(<FeatureTag draftId="d2" />);
+    render(<FeatureTag taskId="d2" />);
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("get_factory_state"));
     await act(async () => {});
-    expect(screen.queryByTestId("draft-feature-tag")).toBeNull();
+    expect(screen.queryByTestId("task-feature-tag")).toBeNull();
     expect(invokeMock).not.toHaveBeenCalledWith("get_delivery_source");
   });
 });
@@ -114,21 +114,21 @@ describe("FeatureTag", () => {
 describe("PlanTags", () => {
   it("NAW-FR-TXKN: one tag per plan item names the Flow and the item with its kind glyph", async () => {
     answer(MATCHES);
-    render(<PlanTags draftId="d1" />);
-    const tags = await screen.findAllByTestId("draft-plan-tag");
+    render(<PlanTags taskId="d1" />);
+    const tags = await screen.findAllByTestId("task-plan-tag");
     expect(tags).toHaveLength(2);
     expect(tags[0]).toHaveTextContent("☐ Payments v2 › Tokenize");
     expect(tags[0]).toHaveAccessibleName("Open Task Tokenize in the plan Payments v2");
     // A Flow with no name is named by its file.
     expect(tags[1]).toHaveTextContent("✱ unnamed.flow › Decline text");
-    expect(invokeMock).toHaveBeenCalledWith("find_flow_items_for_draft", { draftId: "d1" });
+    expect(invokeMock).toHaveBeenCalledWith("find_flow_items_for_task", { taskId: "d1" });
   });
 
   it("NAW-FR-TXKN: activating a tag opens that Flow through the open route", async () => {
     answer(MATCHES);
     const open = vi.fn();
-    render(<PlanTags draftId="d1" onOpenArtifact={open} />);
-    fireEvent.click((await screen.findAllByTestId("draft-plan-tag"))[0]);
+    render(<PlanTags taskId="d1" onOpenArtifact={open} />);
+    fireEvent.click((await screen.findAllByTestId("task-plan-tag"))[0]);
     expect(open).toHaveBeenCalledWith({
       id: "plans/payments.flow",
       name: "payments.flow",
@@ -140,8 +140,8 @@ describe("PlanTags", () => {
     answer([{ ...MATCHES[0], delivery: true }]);
     const open = vi.fn();
     const show = vi.fn();
-    render(<PlanTags draftId="d1" onOpenArtifact={open} onShowDeliveryItem={show} />);
-    fireEvent.click(await screen.findByTestId("draft-plan-tag"));
+    render(<PlanTags taskId="d1" onOpenArtifact={open} onShowDeliveryItem={show} />);
+    fireEvent.click(await screen.findByTestId("task-plan-tag"));
     expect(show).toHaveBeenCalledWith("t1");
     expect(open).not.toHaveBeenCalled();
   });
@@ -150,8 +150,8 @@ describe("PlanTags", () => {
     answer([{ flowId: null, flowName: "Payments board", delivery: true, itemId: "i42", itemName: "Card form", kind: "task" }]);
     const open = vi.fn();
     const show = vi.fn();
-    render(<PlanTags draftId="d1" onOpenArtifact={open} onShowDeliveryItem={show} />);
-    const tag = await screen.findByTestId("draft-plan-tag");
+    render(<PlanTags taskId="d1" onOpenArtifact={open} onShowDeliveryItem={show} />);
+    const tag = await screen.findByTestId("task-plan-tag");
     expect(tag).toHaveTextContent("Payments board › Card form");
     fireEvent.click(tag);
     expect(show).toHaveBeenCalledWith("i42");
@@ -160,41 +160,41 @@ describe("PlanTags", () => {
 
   it("NAW-FR-TXKN: the items are read again for each mount, so a tab made active again reads them anew", async () => {
     answer(MATCHES);
-    const first = render(<PlanTags draftId="d1" />);
-    await screen.findAllByTestId("draft-plan-tag");
+    const first = render(<PlanTags taskId="d1" />);
+    await screen.findAllByTestId("task-plan-tag");
     first.unmount();
     answer([MATCHES[0]]);
-    render(<PlanTags draftId="d1" />);
-    await waitFor(() => expect(screen.getAllByTestId("draft-plan-tag")).toHaveLength(1));
+    render(<PlanTags taskId="d1" />);
+    await waitFor(() => expect(screen.getAllByTestId("task-plan-tag")).toHaveLength(1));
     expect(
-      invokeMock.mock.calls.filter(([cmd]) => cmd === "find_flow_items_for_draft"),
+      invokeMock.mock.calls.filter(([cmd]) => cmd === "find_flow_items_for_task"),
     ).toHaveLength(2);
   });
 
-  it("NAW-FR-SGVS: a draft that belongs to no plan item carries no tag and no placeholder", async () => {
+  it("NAW-FR-SGVS: a task that belongs to no plan item carries no tag and no placeholder", async () => {
     let settle!: (items: FlowItemMatch[]) => void;
     const read = new Promise<FlowItemMatch[]>((res) => (settle = res));
     answer(read);
-    const { container } = render(<PlanTags draftId="d1" />);
-    expect(invokeMock).toHaveBeenCalledWith("find_flow_items_for_draft", { draftId: "d1" });
+    const { container } = render(<PlanTags taskId="d1" />);
+    expect(invokeMock).toHaveBeenCalledWith("find_flow_items_for_task", { taskId: "d1" });
     // The answer lands before the assertion, so an empty row is the answer's.
     await act(async () => {
       settle([]);
       await read;
     });
-    expect(screen.queryByTestId("draft-plan-tag")).toBeNull();
+    expect(screen.queryByTestId("task-plan-tag")).toBeNull();
     expect(container).toBeEmptyDOMElement();
   });
 
   it("NAW-FR-SGVS: a failed read shows no tag and is logged by its code", async () => {
     vi.useFakeTimers();
     answer(Object.assign(new Error("the project at /home/me is gone"), { code: "no_project_open" }));
-    const { container } = render(<PlanTags draftId="d1" />);
+    const { container } = render(<PlanTags taskId="d1" />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(FLUSH_DELAY_MS);
     });
     expect(container).toBeEmptyDOMElement();
-    expect(loggedText()).toContain("plan items of a draft could not be read");
+    expect(loggedText()).toContain("plan items of a task could not be read");
     expect(loggedText()).toContain("no_project_open");
     expect(loggedText()).not.toContain("/home/me");
   });
@@ -207,33 +207,33 @@ describe("the plan tags in the New Artifact tab (NAW-FR-TXKN)", () => {
     stub();
     const base = invokeMock.getMockImplementation();
     invokeMock.mockImplementation((cmd: string, args: unknown) =>
-      cmd === "find_flow_items_for_draft" ? Promise.resolve([MATCHES[0]]) : base?.(cmd, args),
+      cmd === "find_flow_items_for_task" ? Promise.resolve([MATCHES[0]]) : base?.(cmd, args),
     );
     const onOpenArtifact = vi.fn();
     renderWorkspace(undefined, { onOpenArtifact });
 
-    const row = await screen.findByTestId("draft-workspace-chrome");
-    const tag = await within(row).findByTestId("draft-plan-tag");
+    const row = await screen.findByTestId("task-workspace-chrome");
+    const tag = await within(row).findByTestId("task-plan-tag");
     expect(tag).toHaveTextContent("Payments v2 › Tokenize");
     fireEvent.click(tag);
     expect(onOpenArtifact).toHaveBeenCalledWith(
       expect.objectContaining({ id: "plans/payments.flow", artifactType: "flow" }),
     );
-    expect(invokeMock).toHaveBeenCalledWith("find_flow_items_for_draft", { draftId: "d1" });
+    expect(invokeMock).toHaveBeenCalledWith("find_flow_items_for_task", { taskId: "d1" });
   });
 
   it("NAW-FR-PHGO: a tag of an item of the delivery calls the shell's route to that item, and opens no Flow", async () => {
     stub();
     const base = invokeMock.getMockImplementation();
     invokeMock.mockImplementation((cmd: string, args: unknown) =>
-      cmd === "find_flow_items_for_draft" ? Promise.resolve([{ ...MATCHES[0], delivery: true }]) : base?.(cmd, args),
+      cmd === "find_flow_items_for_task" ? Promise.resolve([{ ...MATCHES[0], delivery: true }]) : base?.(cmd, args),
     );
     const onOpenArtifact = vi.fn();
     const onShowDeliveryItem = vi.fn();
     renderWorkspace(undefined, { onOpenArtifact, onShowDeliveryItem });
 
-    const row = await screen.findByTestId("draft-workspace-chrome");
-    fireEvent.click(await within(row).findByTestId("draft-plan-tag"));
+    const row = await screen.findByTestId("task-workspace-chrome");
+    fireEvent.click(await within(row).findByTestId("task-plan-tag"));
     expect(onShowDeliveryItem).toHaveBeenCalledWith("t1");
     expect(onOpenArtifact).not.toHaveBeenCalled();
   });

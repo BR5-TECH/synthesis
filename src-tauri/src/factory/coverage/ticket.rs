@@ -680,7 +680,7 @@ mod tests {
                 vec!["P1 A code block that is not closed"],
             ),
             ("inline code", "```a``` text\n\n## Acceptance criteria\n- a", vec!["AC1 a"]),
-            ("words after", "  ## Acceptance criteria (draft)\n- [ ] a", vec!["AC1 [ ] a"]),
+            ("words after", "  ## Acceptance criteria (task)\n- [ ] a", vec!["AC1 [ ] a"]),
             (
                 "stories in their place",
                 "### S2 Decide\n\nText.\n\n### S3 Pay\n\nText.\n\n## Qualities\n- a",

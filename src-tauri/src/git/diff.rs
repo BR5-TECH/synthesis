@@ -19,7 +19,7 @@ use crate::changes::repo_set::{Base, RepoSet};
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum DiffScope {
     /// One project-relative path, working tree (staged and unstaged alike)
-    /// against `HEAD` — the Changes panel's Uncommitted comparison.
+    /// against `HEAD` — the Commits panel's Uncommitted comparison.
     #[serde(rename_all = "camelCase")]
     Path {
         path: String,
@@ -33,7 +33,7 @@ pub enum DiffScope {
     /// Everything currently staged — the Git panel's pre-commit review.
     Staged,
     /// One project-relative path against the merge-base of the current branch
-    /// and `target_branch` — the Changes panel's Branch comparison.
+    /// and `target_branch` — the Commits panel's Branch comparison.
     #[serde(rename_all = "camelCase")]
     Branch {
         path: String,

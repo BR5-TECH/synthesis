@@ -190,7 +190,7 @@ fn set_crlf(root: &crate::fs::RootFs) {
         root,
         crate::project_settings::ProjectConfig {
             line_endings: crate::project_settings::LineEndings::Crlf,
-            draft_template: None,
+            task_template: None,
             ..Default::default()
         },
     )

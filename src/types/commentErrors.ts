@@ -35,8 +35,8 @@ export const COMMENT_ERRORS = {
   documentUnreadable: "document_unreadable",
   /** CMS-FR-LZZV: a document whose text is above the Extracted text limit. */
   extractedTextTooLarge: "extracted_text_too_large",
-  /** CMS-FR-57: the `draftId` names no draft in the open project. */
-  draftNotFound: "draft_not_found",
+  /** CMS-FR-57: the `taskId` names no task in the open project. */
+  taskNotFound: "task_not_found",
   /** CMS-FR-57: a discussion target naming a path the project does not hold. */
   artifactNotFound: "artifact_not_found",
   /** CMS-FR-59: a fragment move asked of a discussion that has no fragment target. */

@@ -361,13 +361,13 @@ fn fr8_ts_ispi_the_drafts_ignore_entry_is_removed_and_nothing_else_moves() {
     );
 
     // FSA-FR-08: the migration writes `.gitignore` and no other
-    // file, so a draft already on disk is not read, moved, or rewritten by it.
-    let draft = syn.join("drafts/a-draft/files");
-    fs::create_dir_all(&draft).unwrap();
-    fs::write(draft.join("p.md"), "the prompt").unwrap();
+    // file, so a task already on disk is not read, moved, or rewritten by it.
+    let task = syn.join("drafts/a-task/files");
+    fs::create_dir_all(&task).unwrap();
+    fs::write(task.join("p.md"), "the prompt").unwrap();
     fs::write(syn.join(".gitignore"), "drafts/\n").unwrap();
     access.ensure_gitignored(&syn).unwrap();
-    assert_eq!(fs::read_to_string(draft.join("p.md")).unwrap(), "the prompt");
+    assert_eq!(fs::read_to_string(task.join("p.md")).unwrap(), "the prompt");
 }
 
 #[cfg(unix)]

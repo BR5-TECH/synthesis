@@ -18,7 +18,7 @@ import { factoryErrorCode } from "../../../state/factoryErrors";
 import { takeTabView, useTabViewVersion } from "../../../state/factoryTabRequests";
 import {
   factoryTabId,
-  openChangeRequestTab,
+  openFeatureTasksTab,
   openFactoryTab,
   openHldFile,
   relabelFactoryTab,
@@ -38,9 +38,9 @@ import { entryElement } from "../../../state/graduation/runEntries";
 import { announceModalOpening } from "../../../state/modalOpening";
 import { refusalString } from "../../../state/openspec/failureNotice";
 import type { FactoryDiscussionTarget, FactoryTabTarget, GraduationRun } from "../../../types";
-import { Splitter, useDiscussionSplit } from "../../DraftDiscussion";
-import { SplitControls } from "../../DraftDiscussion/SplitControls";
-import { gridTemplate } from "../../DraftDiscussion/ratio";
+import { Splitter, useDiscussionSplit } from "../../TaskDiscussion";
+import { SplitControls } from "../../TaskDiscussion/SplitControls";
+import { gridTemplate } from "../../TaskDiscussion/ratio";
 import { nicknameOf } from "../../Editor/hld/useHldEditor";
 import { GraduationLogWindow } from "../../GraduationLogWindow";
 import type { PressedAction, RunAct } from "../../GraduationRuns/actionRow";
@@ -84,7 +84,7 @@ const RESTARTABLE: ReadonlySet<string> = new Set(["ready", "running", "awaiting_
 /** FOR-FR-EMCT: the refusals of a restart that leave the current run as it is. "unknown" says nothing of the run. */
 const REFUSED_BEFORE_DISCARD: ReadonlySet<string> = new Set([
   "paused", "cost_gate", "unknown_item", "unknown", "no_project_open", "run_state_not_permitted",
-  "not_approved", "no_change_request", "waiting", "held", "awaiting_merge", "merged", "dropped",
+  "not_approved", "no_text", "waiting", "held", "awaiting_merge", "merged", "dropped",
 ]);
 
 export function FactoryRunTab({ target }: { target: RunTarget }) {
@@ -216,7 +216,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
     try {
       await api.restartFactoryItem(item.itemId);
       logInfo(["frontend"], "factory run restarted", { runId: selectedRunId, outcome: "started" });
-      showFactoryDone("Run restarted", "The branch and the change request stay the same.");
+      showFactoryDone("Run restarted", "The branch and the text of the task stay the same.");
     } catch (e) {
       const code = factoryErrorCode(e);
       logWarn(["frontend"], "factory run restart refused", { runId: selectedRunId, outcome: code });
@@ -317,7 +317,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
           />
         </div>
       </div>
-      <div className="fac-cr__body">
+      <div className="fac-tasks__body">
         <RunRail
           milestoneName={milestoneName}
           capacity={data.capacity}
@@ -343,7 +343,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                 <span className="fac-run__meta">{[cite, item?.taskBranch].filter(Boolean).join(" · ")}</span>
                 {/* FRT-FR-AHWO: an ad-hoc item cites no HLD feature. */}
                 {isAdhoc(item) && <span className="badge badge--warn">off-HLD</span>}
-                <span className="fac-cr__spacer" />
+                <span className="fac-tasks__spacer" />
                 <button type="button" className="btn btn--sm" disabled={busy || !canPause(run)} onClick={() => void act("Paused the run.", () => api.pauseGraduationRun(selectedRunId))}>
                   Pause
                 </button>
@@ -358,7 +358,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                 <div className="graduation-restart" role="group" aria-label={confirming === "restart" ? "Confirm restart" : "Confirm discard"} data-testid="frt-confirm">
                   <p className="graduation-restart__ask">
                     {confirming === "restart"
-                      ? `Start a new run of this task on ${item?.taskBranch ?? "its task branch"}? The branch and its work stay, and the change request stays the same.${replaces ? " The current run is discarded." : ""}`
+                      ? `Start a new run of this task on ${item?.taskBranch ?? "its task branch"}? The branch and its work stay, and the text of the task stays the same.${replaces ? " The current run is discarded." : ""}`
                       : `Discard this run? ${discardStatement(run)}${removed.length > 0 ? ` ${removalStatement(removed)}` : ""}`}
                   </p>
                   <div className="graduation-restart__actions">
@@ -384,7 +384,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                     onAnswer: budgetSpent(run) ? answer : null,
                     answerReason: run.state === "failed" ? "A failed run cannot continue. Restart it, or re-plan the task." : null,
                     onRestart: () => setConfirming("restart"),
-                    onReplan: () => item && void openChangeRequestTab(item.itemId),
+                    onReplan: () => item && void openFeatureTasksTab(item.itemId),
                     onAmend: item?.hld[0] ? () => void amend() : null,
                   }}
                 />

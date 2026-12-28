@@ -11,7 +11,7 @@ import { INITIAL_VIEW } from "../state/specMap/session";
 import { SearchSessionStore } from "../state/searchSessions";
 import { EditSessionStore } from "../state/editSessions";
 import { FlowSessionStore } from "../state/flowSessions";
-import { DraftSessionStore } from "../state/draftSessions";
+import { TaskSessionStore } from "../state/taskSessions";
 import { followTargetForTab } from "../state/selectionFollowsTab";
 import { resetPanelReveals } from "../state/panelReveal";
 import { makeStore } from "../test/specMapRender";
@@ -207,7 +207,7 @@ describe("the map session's lifetime (SMP)", () => {
       searches: new SearchSessionStore(),
       sessions: new EditSessionStore(),
       flows: new FlowSessionStore(),
-      drafts: new DraftSessionStore(),
+      tasks: new TaskSessionStore(),
     };
     const deps = new Proxy(real, {
       get: (target, key: string) => (key in target ? target[key] : vi.fn()),
@@ -231,7 +231,7 @@ describe("a confirmation that waits over a switch (MBW-FR-GYVD)", () => {
       searches: new SearchSessionStore(),
       sessions: new EditSessionStore(),
       flows: new FlowSessionStore(),
-      drafts: new DraftSessionStore(),
+      tasks: new TaskSessionStore(),
     };
     const deps = new Proxy(real, {
       get: (target, key: string) => (key in target ? target[key] : vi.fn()),

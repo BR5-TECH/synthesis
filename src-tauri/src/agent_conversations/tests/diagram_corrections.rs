@@ -4,7 +4,7 @@
 //!
 //! One part of `../tests/mod.rs`, which holds the harness.
 
-use super::asking_author::run_draft_turn;
+use super::asking_author::run_task_turn;
 use super::compaction::sized_harness;
 use super::context_limits::{records_of, refusal, TOO_LONG};
 use super::speech_turns::{delivered_bodies, gated, post, user_texts};
@@ -30,8 +30,8 @@ fn delivered(
     let h = Harness::scripted(script);
     h.mount();
     h.create_agent("arch", "");
-    let (turn, draft_id, thread) = run_draft_turn(&h, "arch");
-    let bodies = delivered_bodies(&h, &draft_id, &thread.id);
+    let (turn, task_id, thread) = run_task_turn(&h, "arch");
+    let bodies = delivered_bodies(&h, &task_id, &thread.id);
     (h, turn, bodies)
 }
 
@@ -118,10 +118,10 @@ fn a_correction_over_the_context_size_delivers_the_reply_that_was_set_aside() {
         vec![Ok(ScriptedReply::answer(&first)), Err(SCRIPTED_STRUCTURED), Err(FAIL_REJECTED)];
     let h = sized_harness(script, Some(200_000), None);
     h.seam.push_structured(refusal(400, TOO_LONG));
-    let (turn, draft_id, thread) = run_draft_turn(&h, "arch");
+    let (turn, task_id, thread) = run_task_turn(&h, "arch");
 
     assert_eq!(turn.state, AgentTurnState::Delivered, "{:?}", turn.failure);
-    assert_eq!(delivered_bodies(&h, &draft_id, &thread.id), [said(first)]);
+    assert_eq!(delivered_bodies(&h, &task_id, &thread.id), [said(first)]);
 }
 
 // CVL-FR-PFIN: once the turn read a later message of the author, the reply from
@@ -133,18 +133,18 @@ fn a_steering_message_drops_the_reply_that_was_set_aside() {
         Ok(ScriptedReply::answer(GOOD)),
         Err(FAIL_REJECTED),
     ]);
-    let (draft_id, thread) = seed_discussion(&h, &["@arch draw the flow"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch draw the flow"]);
     let origin = ConversationOrigin::of(&thread);
     let turn = h.dispatch("arch", origin.clone(), &thread.comments[0].id).expect("dispatch");
     gate.wait_entered(1);
     gate.release();
     gate.wait_entered(2);
-    let comment = post(&h, &draft_id, &thread, "@arch without the worker");
+    let comment = post(&h, &task_id, &thread, "@arch without the worker");
     h.dispatch("arch", origin, &comment).expect("steers the turn");
     gate.release();
     gate.wait_entered(3);
     gate.release();
 
     assert_eq!(wait_for_terminal(&h, &turn.id).state, AgentTurnState::Failed);
-    assert_eq!(delivered_bodies(&h, &draft_id, &thread.id), Vec::<String>::new());
+    assert_eq!(delivered_bodies(&h, &task_id, &thread.id), Vec::<String>::new());
 }

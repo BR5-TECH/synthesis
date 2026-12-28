@@ -15,9 +15,9 @@ import { loadFactoryPlan } from "../../../state/factoryPlan";
 import { openFactoryTab, relabelFactoryTab } from "../../../state/factoryTabs";
 import type { FactoryDiscussionTarget, FactoryTabTarget, RequestWork } from "../../../types";
 import { DocumentMarkdown } from "../../DocumentViewer/DocumentMarkdown";
-import { Splitter, useDiscussionSplit } from "../../DraftDiscussion";
-import { SplitControls } from "../../DraftDiscussion/SplitControls";
-import { gridTemplate } from "../../DraftDiscussion/ratio";
+import { Splitter, useDiscussionSplit } from "../../TaskDiscussion";
+import { SplitControls } from "../../TaskDiscussion/SplitControls";
+import { gridTemplate } from "../../TaskDiscussion/ratio";
 import { MapPlanReviewLayer } from "../../MapPlanProposal";
 import { nicknameOf } from "../../Editor/hld/useHldEditor";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
@@ -136,8 +136,8 @@ export function RequestTab({ target }: { target: RequestTarget }) {
                       {request.work.map((work) => (
                         <li key={work.id} className="fac-rqt__row">
                           <span className="fac-rqt__kind">{WORK_KIND[work.kind]}</span>
-                          {/* A change request with no task has no tab of its own. */}
-                          {work.status === "no_task" ? (
+                          {/* A task that is not in the plan has no tab of its own. */}
+                          {work.status === "not_in_plan" ? (
                             <span>{work.title}</span>
                           ) : (
                             <button type="button" className="dash-link" onClick={() => openWork(work)}>

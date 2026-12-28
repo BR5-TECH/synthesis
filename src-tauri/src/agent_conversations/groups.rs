@@ -36,14 +36,14 @@ pub(super) const ADVISOR_WITHHELD_TOOLS: [&str; 25] = [
     // CVL-FR-HNGB / SSF-FR-DNZK: a panel ends a turn on a contribution.
     crate::tools::show_surface::NAME,
     crate::tools::ask_discussion_questions::NAME,
-    crate::tools::propose_draft_changes::NAME,
-    crate::tools::propose_new_draft::NAME,
+    crate::tools::propose_task_changes::NAME,
+    crate::tools::propose_new_task::NAME,
     // CVL-FR-HNGB, CVL-FR-FCWM: a plan proposal ends a turn on a contribution.
     crate::tools::propose_plan_changes::NAME,
     crate::tools::propose_prompt_changes::NAME,
     // CVL-FR-HNGB: a diagram proposal ends a turn on a contribution.
     crate::tools::propose_diagram_changes::NAME,
-    crate::tools::decide_draft_changes::NAME,
+    crate::tools::decide_task_changes::NAME,
     crate::tools::decide_prompt_changes::NAME,
     crate::tools::propose_change_edits::NAME,
     crate::tools::decide_change_edits::NAME,
@@ -646,7 +646,7 @@ pub(super) fn proposal_tool_of(target: &DiscussionTarget) -> &'static str {
     match target {
         DiscussionTarget::Artifact { .. } => crate::tools::propose_prompt_changes::NAME,
         DiscussionTarget::Change { .. } => crate::tools::propose_change_edits::NAME,
-        _ => crate::tools::propose_draft_changes::NAME,
+        _ => crate::tools::propose_task_changes::NAME,
     }
 }
 
@@ -688,9 +688,9 @@ fn synthesis_sections(state: &GroupState, origin: &ConversationOrigin) -> Vec<In
             .map(|h| format!("@{}\n{}", h.nickname, h.text))
             .collect::<Vec<_>>()
             .join("\n\n");
-        // CVL-FR-08: a draft turn has `propose_draft_changes` and an artifact
+        // CVL-FR-08: a task turn has `propose_task_changes` and an artifact
         // turn has `propose_prompt_changes`. The turn is told the one it has.
-        // AGC-FR-WPAP: a change turn has `propose_change_edits`.
+        // AGC-FR-WPAP: a change turn has `propose_task_edits`.
         let tool = proposal_tool_of(&origin.target);
         let body = format!("Propose the merged edits with `{tool}`.\n\n{offers}");
         sections.push(group_section("group_proposals", body));
@@ -825,7 +825,7 @@ pub(super) fn role_of(plan: &TurnPlan) -> Option<GroupRole> {
 /// AGC-FR-DIZM: the tools whose calls the group holds.
 pub(super) const CAPTURED_TOOLS: [&str; 5] = [
     crate::tools::ask_discussion_questions::NAME,
-    crate::tools::propose_draft_changes::NAME,
+    crate::tools::propose_task_changes::NAME,
     crate::tools::propose_prompt_changes::NAME,
     crate::tools::propose_change_edits::NAME,
     crate::tools::propose_new_change::NAME,

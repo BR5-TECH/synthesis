@@ -9,10 +9,10 @@ use crate::fs::RootFs;
 use crate::github_polling::records::is_configuration_error;
 use crate::project::ProjectState;
 
-use super::errors::{error, ERR_DRAFT_CREATE_FAILED, ERR_ROW_INVALID, ERR_ROW_NOT_FOUND};
+use super::errors::{error, ERR_ROW_INVALID, ERR_ROW_NOT_FOUND, ERR_TASK_CREATE_FAILED};
 use super::model::{
     CreateIssueFields, CreateMilestoneFields, MapPlanError, MapPlanProposal, ModifyIssueFields,
-    ModifyMilestoneFields, NewDraftFields, ParentRef, PlanNumber, PlanSource, RowError, RowFields,
+    ModifyMilestoneFields, NewTaskFields, ParentRef, PlanNumber, PlanSource, RowError, RowFields,
     RowProgress, RowResult,
 };
 use crate::flow_validation::model::Priority;
@@ -39,7 +39,7 @@ pub(super) fn failed(code: &str, message: &str) -> Applied {
     )
 }
 
-/// Apply the row at `at`. A draft row makes no request to GitHub.
+/// Apply the row at `at`. A task row makes no request to GitHub.
 pub(super) fn apply_row_kind<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     project: &ProjectState,
@@ -48,12 +48,12 @@ pub(super) fn apply_row_kind<R: tauri::Runtime>(
     at: usize,
 ) -> Applied {
     match &proposal.rows[at].fields {
-        RowFields::NewDraft(fields) => return create_draft(app, project, store, fields),
-        RowFields::ModifyDraft(fields) => {
-            return super::draft_rows::modify_draft(app, project, store, proposal, fields);
+        RowFields::NewTask(fields) => return create_task(app, project, store, fields),
+        RowFields::ModifyTask(fields) => {
+            return super::task_rows::modify_draft(app, project, store, proposal, fields);
         }
-        RowFields::DropDraft(fields) => {
-            return super::draft_rows::drop_draft(app, project, fields);
+        RowFields::DropTask(fields) => {
+            return super::task_rows::drop_draft(app, project, fields);
         }
         _ => {}
     }
@@ -73,9 +73,7 @@ pub(super) fn apply_row_kind<R: tauri::Runtime>(
     }
     debug_assert_eq!(proposal.source, PlanSource::Github);
     match &proposal.rows[at].fields {
-        RowFields::NewDraft(_) | RowFields::ModifyDraft(_) | RowFields::DropDraft(_) => {
-            row_invalid()
-        }
+        RowFields::NewTask(_) | RowFields::ModifyTask(_) | RowFields::DropTask(_) => row_invalid(),
         RowFields::CreateIssue(fields) => match create_write(proposal, at, fields) {
             Ok(write) => write_issue_row(app, write),
             Err(applied) => applied,
@@ -425,27 +423,27 @@ fn modify_write(
     Ok(RowWrite::Modify(row))
 }
 
-/// MPR-FR-XPXP: one draft with the name and the prompt of the row, through the
-/// draft storage. It makes no request to GitHub. A draft that cannot take its
+/// MPR-FR-XPXP: one task with the name and the prompt of the row, through the
+/// task storage. It makes no request to GitHub. A task that cannot take its
 /// prompt is taken back.
-fn create_draft<R: tauri::Runtime>(
+fn create_task<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     project: &ProjectState,
     store: &RootFs,
-    fields: &NewDraftFields,
+    fields: &NewTaskFields,
 ) -> Applied {
-    let fail = || failed(ERR_DRAFT_CREATE_FAILED, "The change could not be created.");
+    let fail = || failed(ERR_TASK_CREATE_FAILED, "The task could not be created.");
     let Ok(root) = project.require_root() else { return fail() };
-    let Ok(created) = crate::drafts::create_draft_impl(&root, Some(&fields.name), None) else {
+    let Ok(created) = crate::tasks::create_task_impl(&root, Some(&fields.name), None) else {
         return fail();
     };
-    let id = created.draft.id.clone();
-    if crate::drafts::save_draft_file_impl(&root, &id, &created.file, &fields.body).is_err() {
-        let _ = crate::drafts::delete_draft_impl(&root, store, &id);
+    let id = created.task.id.clone();
+    if crate::tasks::save_task_file_impl(&root, &id, &created.file, &fields.body).is_err() {
+        let _ = crate::tasks::delete_task_impl(&root, store, &id);
         return fail();
     }
-    crate::drafts::git_storage::ensure_private_ignored(&root);
-    crate::drafts::announce(app, crate::drafts::DraftChange::to(&id, vec![created.file]));
-    crate::synthesis_store::state::share_draft(app, &id);
-    Applied::Done(Box::new(RowResult { draft_id: Some(id), ..RowResult::default() }))
+    crate::tasks::git_storage::ensure_private_ignored(&root);
+    crate::tasks::announce(app, crate::tasks::TaskChange::to(&id, vec![created.file]));
+    crate::synthesis_store::state::share_task(app, &id);
+    Applied::Done(Box::new(RowResult { task_id: Some(id), ..RowResult::default() }))
 }

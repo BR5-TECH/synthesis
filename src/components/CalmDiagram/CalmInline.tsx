@@ -7,7 +7,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
 import { NO_NODES_STATEMENT, type CalmLayout } from "../../calm/types";
-import type { FigureSteps } from "../DraftDiscussion/diagramStepMarks";
+import type { FigureSteps } from "../TaskDiscussion/diagramStepMarks";
 import { CalmCanvas } from "./CalmCanvas";
 
 /** CAD-FR-IPRR: the bounds of the height of the inline canvas. */

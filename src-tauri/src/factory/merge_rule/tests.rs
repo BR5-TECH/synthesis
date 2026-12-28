@@ -8,10 +8,10 @@ use super::model::{
 };
 use super::ops::{merge_item_impl, merge_when_green_impl, set_rule_impl};
 use crate::delivery::github::tests::fake::Harness;
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::orchestrator::model::{AutonomyScope, ItemStatus, PauseReason};
 use crate::factory::orchestrator::ops_control::{get_state_impl, pause_impl, resume_impl};
-use crate::factory::orchestrator::ops_items::{approve_impl, link_change_request_impl};
+use crate::factory::orchestrator::ops_items::{approve_impl, link_task_text_impl};
 use crate::factory::orchestrator::recompute::recompute_impl;
 use crate::factory::orchestrator::start::start_factory_runs_impl;
 use crate::factory::orchestrator::store::{home, load};
@@ -236,8 +236,8 @@ fn a_refusal_of_github_counts_for_one_head() {
 /// `t1` with a completed run `run-1`, whose pull request is open and green.
 fn waiting(h: &Harness, fx: &FakeEffects) {
     let app = h.handle();
-    let cr = ChangeRequestRef::Openspec { change: "c-t1".into() };
-    link_change_request_impl(&app, &BUFFER, fx, "t1", cr).unwrap();
+    let task_text = TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&app, &BUFFER, fx, "t1", task_text).unwrap();
     for id in ["f1", "t1"] {
         let revision = get_state_impl(&app, &BUFFER, fx).unwrap().plan_revision;
         approve_impl(&app, &BUFFER, fx, id, &revision).unwrap();

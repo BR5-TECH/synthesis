@@ -49,13 +49,13 @@ pub(crate) struct Scenario {
     /// GTE-FR-TNZF: what the arrangement commits on each branch before the
     /// scenario acts, in the order it was named.
     branch_commits: Vec<BranchCommit>,
-    /// GTE-FR-LMXV: the scenario starts no draft run, so the stream holds the
+    /// GTE-FR-LMXV: the scenario starts no task run, so the stream holds the
     /// work the arrangement committed and nothing else.
-    no_draft_run: bool,
+    no_task_run: bool,
     /// GTE-FR-YCQW: streams whose claims fill project slots for the whole
     /// scenario.
     slot_holders: Vec<String>,
-    /// GTE-FR-QPMA: the OpenSpec run the scenario starts in place of a draft
+    /// GTE-FR-QPMA: the OpenSpec run the scenario starts in place of a task
     /// run.
     pub(super) change_start: Option<super::openspec_arrange::ChangeStart>,
     /// GTE-FR-YMEC: the answers of the image probes of the first drive, in
@@ -89,7 +89,7 @@ impl Scenario {
             branches: Vec::new(),
             others: Vec::new(),
             branch_commits: Vec::new(),
-            no_draft_run: false,
+            no_task_run: false,
             slot_holders: Vec::new(),
             change_start: None,
             probes: Vec::new(),
@@ -191,11 +191,11 @@ impl Scenario {
         self
     }
 
-    /// GTE-FR-LMXV: the scenario starts no draft run. Its stream holds what the
+    /// GTE-FR-LMXV: the scenario starts no task run. Its stream holds what the
     /// arrangement committed, and the focus stays on no run until an act gives
     /// it one.
-    pub(crate) fn without_a_draft_run(mut self) -> Self {
-        self.no_draft_run = true;
+    pub(crate) fn without_a_task_run(mut self) -> Self {
+        self.no_task_run = true;
         self
     }
 
@@ -232,7 +232,7 @@ impl Scenario {
             branches,
             others: other_runs,
             branch_commits,
-            no_draft_run,
+            no_task_run,
 
             slot_holders,
             change_start,
@@ -260,7 +260,7 @@ impl Scenario {
         // An OpenSpec run starts on the change the arrangement committed, so
         // the revision before it is the one after those commits.
         let base = if change_start.is_some() { head_of(&worktree) } else { base };
-        let run = if no_draft_run {
+        let run = if no_task_run {
             super::merge_arrange::no_run()
         } else if let Some(start) = &change_start {
             start.enqueue(name, &fx, &stream, &prompt)
@@ -323,7 +323,7 @@ impl Scenario {
             let held = streams.entry(holder.clone()).or_insert_with(|| fx.stream(holder)).clone();
             fx.hold_stream(&held.id);
         }
-        let merging = no_draft_run;
+        let merging = no_task_run;
         let (dispatch, rested) = if merging {
             (ScriptedDispatch::new(Vec::new()), run)
         } else {

@@ -187,20 +187,20 @@ fn reading_a_legacy_log_again_changes_nothing_and_duplicate_lines_fold_once() {
 }
 
 /// CMS-FR-83, CMS-FR-QLDW, CMS-FR-JWVH: a legacy `discussion_opened` line naming
-/// only a `draftId` folds as a whole-target discussion of that draft, and the
+/// only a `taskId` folds as a whole-target discussion of that task, and the
 /// pending question set an older build stored under `threadId` is still the set
 /// of that discussion.
 #[test]
-fn a_legacy_draft_discussion_and_its_pending_question_set_survive() {
+fn a_legacy_task_discussion_and_its_pending_question_set_survive() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
-    let draft = make_draft(root, "legacy-review");
+    let task = make_task(root, "legacy-review");
     write_log(
-        &discussion_log_path(root, &draft).unwrap(),
+        &discussion_log_path(root, &task).unwrap(),
         &[
             serde_json::json!({
                 "v": 1, "eventId": "e1", "threadId": "d1", "at": "2026-01-01T00:00:00Z",
-                "by": legacy_human(), "type": "discussion_opened", "draftId": draft,
+                "by": legacy_human(), "type": "discussion_opened", "draftId": task,
             }),
             serde_json::json!({
                 "v": 1, "eventId": "e2", "threadId": "d1", "at": "2026-01-01T00:00:01Z",
@@ -209,7 +209,7 @@ fn a_legacy_draft_discussion_and_its_pending_question_set_survive() {
             }),
         ],
     );
-    let set_path = ThreadRef::discussion(&draft).scope.question_set_path(root, "d1").unwrap();
+    let set_path = ThreadRef::discussion(&task).scope.question_set_path(root, "d1").unwrap();
     std::fs::create_dir_all(set_path.parent().unwrap()).unwrap();
     std::fs::write(
         &set_path,
@@ -227,7 +227,7 @@ fn a_legacy_draft_discussion_and_its_pending_question_set_survive() {
     .unwrap();
 
     let found = read_discussion_by_id(root, root, "d1").expect("the discussion is read by id");
-    assert_eq!(found.target, DiscussionTarget::Draft { draft_id: draft.clone() });
+    assert_eq!(found.target, DiscussionTarget::Task { task_id: task.clone() });
     assert_eq!(found.fragment_target, None, "no fragment: a whole-target discussion");
     assert_eq!(found.comments.len(), 1);
     assert_eq!(list_discussions_in(root, &found.target), vec![found.clone()]);
@@ -242,17 +242,17 @@ fn a_legacy_draft_discussion_and_its_pending_question_set_survive() {
 // -- CMS-FR-84: the fragment rules --------------------------------------------
 
 /// CMS-FR-84, CMS-FR-57, CMS-FR-53, CMS-FR-55: a fragment is accepted for an
-/// artifact owner and for a draft owner, each into the fragment log of its owner,
+/// artifact owner and for a task owner, each into the fragment log of its owner,
 /// and an absent fragment is a whole-target discussion in the owner's reserved log.
 #[test]
-fn a_fragment_is_accepted_for_artifact_and_draft_owners_and_its_absence_means_the_whole_target() {
+fn a_fragment_is_accepted_for_artifact_and_task_owners_and_its_absence_means_the_whole_target() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
     let by = human("raver119");
     touch(root, "specs/a.md");
-    let draft = make_draft(root, "prompt");
+    let task = make_task(root, "prompt");
     let artifact = artifact_target("specs/a.md");
-    let draft_target = DiscussionTarget::Draft { draft_id: draft.clone() };
+    let task_target = DiscussionTarget::Task { task_id: task.clone() };
     let open_with = |target: &DiscussionTarget, fragment: Option<FragmentTarget>| {
         open_discussion_in(
             root,
@@ -273,14 +273,14 @@ fn a_fragment_is_accepted_for_artifact_and_draft_owners_and_its_absence_means_th
     );
     assert_eq!(on_artifact.log_ref(), ThreadRef::artifact("specs/a.md"));
 
-    let on_draft =
-        open_with(&draft_target, Some(FragmentTarget::in_draft(&draft, "ui/spec.md", 2, 5, "xyz")))
+    let on_task =
+        open_with(&task_target, Some(FragmentTarget::in_task(&task, "ui/spec.md", 2, 5, "xyz")))
             .unwrap();
     assert_eq!(
-        on_draft.fragment_target,
-        Some(FragmentTarget::in_draft(&draft, "ui/spec.md", 2, 5, "xyz"))
+        on_task.fragment_target,
+        Some(FragmentTarget::in_task(&task, "ui/spec.md", 2, 5, "xyz"))
     );
-    assert_eq!(on_draft.log_ref(), ThreadRef::draft_file(&draft, "ui/spec.md"));
+    assert_eq!(on_task.log_ref(), ThreadRef::task_file(&task, "ui/spec.md"));
 
     // The path of an artifact fragment is the artifact's own, whatever is sent.
     let mut sent = FragmentTarget::in_artifact("specs/a.md", 0, 3, "abc");
@@ -290,7 +290,7 @@ fn a_fragment_is_accepted_for_artifact_and_draft_owners_and_its_absence_means_th
 
     for (target, reserved) in [
         (&artifact, ThreadRef::artifact_discussion("specs/a.md")),
-        (&draft_target, ThreadRef::discussion(&draft)),
+        (&task_target, ThreadRef::discussion(&task)),
     ] {
         let whole = open_with(target, None).unwrap();
         assert_eq!(whole.fragment_target, None, "absent fragment: the whole target");
@@ -308,7 +308,7 @@ fn a_fragment_is_accepted_for_artifact_and_draft_owners_and_its_absence_means_th
 
 /// CMS-FR-84, CMS-FR-57, CMS-FR-62, CMS-FR-21: a fragment is refused with a typed
 /// error and nothing is appended when it names a note owner, differs from the
-/// discussion's own target, is empty, or names no file of a draft; a note target
+/// discussion's own target, is empty, or names no file of a task; a note target
 /// takes no fragment at all.
 #[test]
 fn a_fragment_is_refused_with_a_typed_error_for_notes_and_malformed_fragments() {
@@ -316,7 +316,7 @@ fn a_fragment_is_refused_with_a_typed_error_for_notes_and_malformed_fragments() 
     let root = &crate::fs::RootFs::for_root(dir.path());
     let by = human("raver119");
     touch(root, "specs/a.md");
-    let draft = make_draft(root, "prompt");
+    let task = make_task(root, "prompt");
     let before = list_all_discussions_in(root, root).len();
     let attempt = |target: &DiscussionTarget, fragment: FragmentTarget| {
         open_discussion_in(
@@ -350,7 +350,7 @@ fn a_fragment_is_refused_with_a_typed_error_for_notes_and_malformed_fragments() 
     );
     // An owner that is not the discussion's own target.
     assert_eq!(
-        attempt(&artifact, FragmentTarget::in_draft(&draft, "ui/spec.md", 0, 3, "abc")),
+        attempt(&artifact, FragmentTarget::in_task(&task, "ui/spec.md", 0, 3, "abc")),
         ERR_INVALID_FRAGMENT,
     );
     // An end that is not past its start.
@@ -362,10 +362,10 @@ fn a_fragment_is_refused_with_a_typed_error_for_notes_and_malformed_fragments() 
         attempt(&artifact, FragmentTarget::in_artifact("specs/a.md", 5, 2, "x")),
         ERR_INVALID_FRAGMENT
     );
-    // A draft fragment naming no file.
-    let draft_target = DiscussionTarget::Draft { draft_id: draft.clone() };
+    // A task fragment naming no file.
+    let task_target = DiscussionTarget::Task { task_id: task.clone() };
     assert_eq!(
-        attempt(&draft_target, FragmentTarget::in_draft(&draft, "  ", 0, 3, "abc")),
+        attempt(&task_target, FragmentTarget::in_task(&task, "  ", 0, 3, "abc")),
         ERR_INVALID_FRAGMENT
     );
 
@@ -412,7 +412,7 @@ fn log_lines_of(root: &crate::fs::RootFs, log: ThreadRef<'_>) -> usize {
 fn one_of_each(root: &crate::fs::RootFs) -> Vec<(&'static str, Discussion)> {
     let by = human("raver119");
     touch(root, "specs/a.md");
-    let draft = make_draft(root, "prompt");
+    let task = make_task(root, "prompt");
     let note = crate::notes::create_note_in(
         root,
         crate::notes::NoteScope::Project,
@@ -423,7 +423,7 @@ fn one_of_each(root: &crate::fs::RootFs) -> Vec<(&'static str, Discussion)> {
     )
     .unwrap();
     let artifact = artifact_target("specs/a.md");
-    let draft_target = DiscussionTarget::Draft { draft_id: draft.clone() };
+    let task_target = DiscussionTarget::Task { task_id: task.clone() };
     let open_with = |target: &DiscussionTarget, fragment: Option<FragmentTarget>, at: &str| {
         open_discussion_in(
             root,
@@ -457,14 +457,14 @@ fn one_of_each(root: &crate::fs::RootFs) -> Vec<(&'static str, Discussion)> {
         ),
         ("artifact whole", open_with(&artifact, None, "2026-02-01T00:00:01Z")),
         (
-            "draft fragment",
+            "task fragment",
             open_with(
-                &draft_target,
-                Some(FragmentTarget::in_draft(&draft, "ui/spec.md", 0, 3, "abc")),
+                &task_target,
+                Some(FragmentTarget::in_task(&task, "ui/spec.md", 0, 3, "abc")),
                 "2026-02-01T00:00:02Z",
             ),
         ),
-        ("draft whole", open_with(&draft_target, None, "2026-02-01T00:00:03Z")),
+        ("task whole", open_with(&task_target, None, "2026-02-01T00:00:03Z")),
         ("note", note_discussion),
     ]
 }
@@ -501,7 +501,7 @@ fn one_discussion_id_reads_as_the_same_record_from_every_route() {
         assert_eq!(&item.discussion, discussion, "{label}: project-wide list");
         assert!(!item.owner_unavailable, "{label}: its owner resolves");
         let for_attachment =
-            locate_discussion_for_attachment(root, root, &discussion.id, discussion.draft_id())
+            locate_discussion_for_attachment(root, root, &discussion.id, discussion.task_id())
                 .unwrap_or_else(|| panic!("{label}: not located for an attachment"));
         assert_eq!(&for_attachment, discussion, "{label}: attachment route");
         // A write through the id lands in the same record.
@@ -528,18 +528,18 @@ fn one_discussion_id_reads_as_the_same_record_from_every_route() {
 
 /// CMS-FR-32, CMS-FR-33, CMS-FR-25, CMS-FR-39, CMS-FR-57, CMS-FR-61: a discussion
 /// whose artifact file or note is gone stays readable and is listed as owner
-/// unavailable; a deleted draft takes its discussions with it, and a discussion
+/// unavailable; a deleted task takes its discussions with it, and a discussion
 /// of a missing owner can no longer be opened.
 #[test]
-fn a_discussion_of_a_missing_owner_stays_readable_and_a_deleted_draft_takes_its_own() {
+fn a_discussion_of_a_missing_owner_stays_readable_and_a_deleted_task_takes_its_own() {
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
     let opened = one_of_each(root);
     let id_of = |label: &str| opened.iter().find(|(l, _)| *l == label).unwrap().1.clone();
     let artifact_fragment = id_of("artifact fragment");
     let artifact_whole = id_of("artifact whole");
-    let draft_whole = id_of("draft whole");
-    let draft_fragment = id_of("draft fragment");
+    let task_whole = id_of("task whole");
+    let task_fragment = id_of("task fragment");
     let note = id_of("note");
 
     // The artifact file is deleted.
@@ -549,16 +549,16 @@ fn a_discussion_of_a_missing_owner_stays_readable_and_a_deleted_draft_takes_its_
         |id: &str| items.iter().find(|i| i.discussion.id == id).unwrap().owner_unavailable;
     assert!(unavailable(&artifact_fragment.id), "the artifact is gone");
     assert!(unavailable(&artifact_whole.id), "the artifact is gone");
-    assert!(!unavailable(&draft_whole.id), "the draft is still there");
+    assert!(!unavailable(&task_whole.id), "the task is still there");
     assert!(!unavailable(&note.id), "the note is still there");
-    // Seen from a project that holds neither the note nor the draft.
+    // Seen from a project that holds neither the note nor the task.
     let bare_dir = temp_root();
     let bare = &crate::fs::RootFs::for_root(bare_dir.path());
     let bare_items = list_all_discussions_in(root, bare);
     let bare_unavailable =
         |id: &str| bare_items.iter().find(|i| i.discussion.id == id).unwrap().owner_unavailable;
     assert!(bare_unavailable(&note.id), "the note is not in that project");
-    assert!(bare_unavailable(&draft_whole.id), "the draft is not in that project");
+    assert!(bare_unavailable(&task_whole.id), "the task is not in that project");
     for discussion in [&artifact_fragment, &artifact_whole, &note] {
         assert_eq!(
             read_discussion_by_id(root, root, &discussion.id).as_ref(),
@@ -581,27 +581,25 @@ fn a_discussion_of_a_missing_owner_stays_readable_and_a_deleted_draft_takes_its_
         "a whole-target discussion of a file the project does not hold is refused",
     );
 
-    // The draft is deleted: its discussions go, and nothing else does.
-    let DiscussionTarget::Draft { draft_id } = &draft_whole.target else {
-        panic!("a draft target")
-    };
-    crate::drafts::delete_draft_impl(root, root, draft_id).unwrap();
-    for gone in [&draft_whole, &draft_fragment] {
+    // The task is deleted: its discussions go, and nothing else does.
+    let DiscussionTarget::Task { task_id } = &task_whole.target else { panic!("a task target") };
+    crate::tasks::delete_task_impl(root, root, task_id).unwrap();
+    for gone in [&task_whole, &task_fragment] {
         assert!(read_discussion_by_id(root, root, &gone.id).is_none());
     }
-    assert!(list_discussions_in(root, &draft_whole.target).is_empty());
+    assert!(list_discussions_in(root, &task_whole.target).is_empty());
     assert_eq!(
         open_discussion_in(
             root,
             root,
-            &draft_whole.target,
+            &task_whole.target,
             None,
             "again".into(),
             Vec::new(),
             Stamp { by: &human("raver119"), at: "2026-03-01T00:00:00Z" }
         )
         .unwrap_err(),
-        ERR_DRAFT_NOT_FOUND,
+        ERR_TASK_NOT_FOUND,
     );
     for kept in [&artifact_fragment, &artifact_whole, &note] {
         assert!(read_discussion_by_id(root, root, &kept.id).is_some(), "untouched by the deletion");

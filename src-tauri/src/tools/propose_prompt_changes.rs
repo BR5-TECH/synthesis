@@ -32,7 +32,7 @@
 //!
 //! ## Why it is constructed per turn
 //!
-//! Like `ask_user_comment`'s and `propose_draft_changes`'. This one proposes
+//! Like `ask_user_comment`'s and `propose_task_changes`'. This one proposes
 //! *into* a conversation, and which is not a decision a model may make: the
 //! conversation and the agent participant are bound by the constructor
 //! (PPC-FR-03, TLC-FR-15), so no argument can post into a conversation the agent
@@ -40,9 +40,9 @@
 //! `path` alone — and that target has to exist and has to resolve as a Prompt
 //! (PPC-FR-06).
 //!
-//! ## Why it reaches no draft
+//! ## Why it reaches no task
 //!
-//! `PDC-propose-draft-changes-tool.md`'s tool is the one that rewrites a draft's
+//! `PDC-propose-task-changes-tool.md`'s tool is the one that rewrites a task's
 //! prompt (PPC-FR-21). The two are attached to disjoint origin kinds
 //! (CVL-FR-08), record into different stores, and produce different attachment
 //! kinds, so an agent offered one is never offered the other.
@@ -198,7 +198,7 @@ const RATIONALE_DESCRIPTION: &str = "Why the changes are worth making, in a sent
 ///
 /// The loop never dispatches it, so this is the result the model reads in place
 /// of one. It exists for the reason `ask_user_comment`'s and
-/// `propose_draft_changes`' twins do: a reply *can* propose twice, and were the
+/// `propose_task_changes`' twins do: a reply *can* propose twice, and were the
 /// second carried out after the first landed, one turn would make two
 /// contributions (AGC-FR-01).
 pub const ONE_AT_A_TIME: &str = "Only one change can be proposed at a time, so this one was not recorded. Propose the single change that matters most, in one call.";
@@ -354,7 +354,7 @@ fn hunk_properties() -> serde_json::Value {
 /// The conversation a turn is about, or the refusal for one that is about
 /// not about an artifact.
 ///
-/// PPC-FR-07: a draft or note origin is the not-retryable refusal. It is
+/// PPC-FR-07: a task or note origin is the not-retryable refusal. It is
 /// unreachable while CVL-FR-08 attaches this tool to artifact origins alone, and
 /// checked anyway — a tool's refusals are its own contract, and a set selected
 /// elsewhere is not a guarantee this tool may rest on.

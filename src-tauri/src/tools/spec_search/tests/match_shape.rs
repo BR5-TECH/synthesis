@@ -16,13 +16,6 @@ fn a_match_carries_exactly_path_excerpt_and_score() {
     let mut keys: Vec<&str> = object.keys().map(String::as_str).collect();
     keys.sort();
     assert_eq!(keys, vec!["excerpt", "path", "score"]);
-
-    for absent in ["index", "nodeId", "node_id", "chunkOrdinal", "chunk_ordinal", "draftId"] {
-        assert!(
-            !object.contains_key(absent),
-            "`{absent}` is the index's business, not the model's (SPS-FR-10)",
-        );
-    }
 }
 
 // ---------------------------------------------------------------------------

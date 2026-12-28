@@ -59,13 +59,13 @@ fn propose_run(fx: &Fixture, stream: &crate::streams::WorkStream) -> GraduationR
 
 fn start(
     fx: &Fixture,
-    draft: &str,
+    task: &str,
     stream: &crate::streams::WorkStream,
     change: Option<&str>,
 ) -> Result<GraduationRun, crate::openspec::Refusal> {
     crate::graduation::start_graduation(
         fx.app.clone(),
-        draft.to_string(),
+        task.to_string(),
         stream.id.clone(),
         StandingWork::Keep,
         None,
@@ -79,20 +79,20 @@ fn start(
 // ---------------------------------------------------------------------------
 
 // GSU-FR-MIVF, GRD-FR-LKGC: a start that names a change makes a propose run
-// that records its phase and change; one that names none makes a draft run.
+// that records its phase and change; one that names none makes a task run.
 #[test]
 fn a_start_with_a_change_name_makes_a_propose_run() {
     let (fx, _) = openspec_fixture(Ok(ok(VALID)));
     fx.allow_execution();
     let stream = fx.stream("editor");
     fx.hold_stream(&stream.id);
-    let run = start(&fx, &fx.draft("logout"), &stream, Some(CHANGE)).expect("a propose start");
+    let run = start(&fx, &fx.task("logout"), &stream, Some(CHANGE)).expect("a propose start");
     let data = run.openspec.as_ref().expect("openspec data");
     assert_eq!((data.phase.as_str(), data.change.as_str()), ("propose", CHANGE));
     let saved = crate::graduation::load_run(&fx.app, &run.id).expect("the saved run");
     assert_eq!(saved.openspec, run.openspec);
 
-    let plain = start(&fx, &fx.draft("other"), &stream, None).expect("a draft start");
+    let plain = start(&fx, &fx.task("other"), &stream, None).expect("a task start");
     assert!(plain.openspec.is_none());
 }
 
@@ -103,22 +103,22 @@ fn a_start_with_a_change_name_makes_a_propose_run() {
 fn a_propose_start_is_refused_without_the_mode_the_cli_or_a_valid_name() {
     let fx = Fixture::new();
     let stream = fx.stream("editor");
-    let draft = fx.draft("logout");
+    let task = fx.task("logout");
     fx.app.manage(OpenSpec::new(
         Arc::new(FakeRunner::default().json("--version", "1.17.0")),
         Arc::new(FakeProbe::default().with_executable(CLI)),
         env(),
     ));
     // No OpenSpec in the project, and no image configured: the mode refuses first.
-    let refused = start(&fx, &draft, &stream, Some(CHANGE)).unwrap_err();
+    let refused = start(&fx, &task, &stream, Some(CHANGE)).unwrap_err();
     // OFP-FR-QLQJ: an object, and not the typed code of the same text.
     super::change_runs::assert_object(&refused, "openspec_mode_inactive");
 
     let (fx, _) = openspec_fixture(Ok(ok(VALID)));
     let stream = fx.stream("editor");
-    let draft = fx.draft("logout");
-    assert_eq!(start(&fx, &draft, &stream, Some("Add Logout")).unwrap_err(), "invalid_change_name");
-    assert_eq!(start(&fx, &draft, &stream, Some("archive")).unwrap_err(), "invalid_change_name");
+    let task = fx.task("logout");
+    assert_eq!(start(&fx, &task, &stream, Some("Add Logout")).unwrap_err(), "invalid_change_name");
+    assert_eq!(start(&fx, &task, &stream, Some("archive")).unwrap_err(), "invalid_change_name");
 
     let fx = Fixture::new();
     std::fs::create_dir_all(fx.root().join("openspec")).unwrap();
@@ -129,8 +129,8 @@ fn a_propose_start_is_refused_without_the_mode_the_cli_or_a_valid_name() {
         env(),
     ));
     let stream = fx.stream("editor");
-    let draft = fx.draft("logout");
-    let refused = start(&fx, &draft, &stream, Some(CHANGE)).unwrap_err();
+    let task = fx.task("logout");
+    let refused = start(&fx, &task, &stream, Some(CHANGE)).unwrap_err();
     assert_eq!(refused, "cli_unavailable: not_found");
     super::change_runs::assert_object(&refused, "cli_unavailable");
     assert!(crate::graduation::queue::project_queue(&fx.app).unwrap().runs.is_empty());
@@ -146,18 +146,18 @@ fn a_propose_start_is_refused_for_a_change_that_exists() {
     fx.hold_stream(&stream.id);
     std::fs::create_dir_all(stream.worktree().join("openspec/changes/taken")).unwrap();
     assert_eq!(
-        start(&fx, &fx.draft("a"), &stream, Some("taken")).unwrap_err(),
+        start(&fx, &fx.task("a"), &stream, Some("taken")).unwrap_err(),
         "openspec_change_exists"
     );
 
     fx.app.state::<GraduationState>().set_loop_enabled(false);
-    start(&fx, &fx.draft("b"), &stream, Some(CHANGE)).expect("the first propose start");
+    start(&fx, &fx.task("b"), &stream, Some(CHANGE)).expect("the first propose start");
     assert_eq!(
-        start(&fx, &fx.draft("c"), &stream, Some(CHANGE)).unwrap_err(),
+        start(&fx, &fx.task("c"), &stream, Some(CHANGE)).unwrap_err(),
         "openspec_change_exists"
     );
     let other = fx.stream("other");
-    start(&fx, &fx.draft("d"), &other, Some(CHANGE))
+    start(&fx, &fx.task("d"), &other, Some(CHANGE))
         .expect("another stream may propose the same name");
 }
 
@@ -167,8 +167,8 @@ fn a_direct_start_makes_no_propose_run() {
     let fx = Fixture::new();
     fx.allow_execution();
     fx.app.state::<GraduationState>().set_loop_enabled(false);
-    let draft = fx.committed_draft("direct");
-    let run = fx.start_direct(&draft).expect("a direct start");
+    let task = fx.committed_task("direct");
+    let run = fx.start_direct(&task).expect("a direct start");
     assert!(run.openspec.is_none());
 }
 
@@ -204,10 +204,10 @@ fn the_turns_of_a_propose_run_carry_their_blocks() {
     assert!(review.contains("input.openspec_validation"));
 }
 
-// GRL-FR-DXLU, GRL-FR-DAIB: a draft run's turns carry the standing
+// GRL-FR-DXLU, GRL-FR-DAIB: a task run's turns carry the standing
 // instructions alone.
 #[test]
-fn a_draft_run_carries_no_propose_block() {
+fn a_task_run_carries_no_propose_block() {
     let (fx, _) = openspec_fixture(Ok(ok(VALID)));
     let stream = fx.stream("editor");
     let run = fx.enqueue(&stream, "Add a logout button.");
@@ -239,7 +239,7 @@ fn every_turn_of_a_propose_run_names_its_change() {
 }
 
 // GRL-FR-CDNI, GRD-FR-SYHE, DRS-FR-VHMB: the review reads the validation of
-// its own checkout; a ready verdict on a valid change commits, the draft
+// its own checkout; a ready verdict on a valid change commits, the task
 // graduates, and its link names the change and the stream.
 #[test]
 fn a_valid_change_is_reviewed_with_its_validation_and_completes() {
@@ -264,11 +264,11 @@ fn a_valid_change_is_reviewed_with_its_validation_and_completes() {
     assert_ne!(validate[0].cwd, stream.worktree());
 
     let queue = crate::graduation::queue::project_queue(&fx.app).unwrap();
-    let link = crate::graduation::queue::draft_graduation(&queue, "d1").expect("a link");
+    let link = crate::graduation::queue::task_graduation(&queue, "d1").expect("a link");
     assert!(link.graduated);
     assert_eq!(
         link.openspec_change,
-        Some(crate::graduation::DraftOpenSpecChange {
+        Some(crate::graduation::TaskOpenSpecChange {
             name: CHANGE.into(),
             stream_id: stream.id.clone()
         })
@@ -441,7 +441,7 @@ fn a_restart_of_a_propose_run_keeps_its_change() {
     fx.allow_execution();
     fx.app.state::<GraduationState>().set_loop_enabled(false);
     let stream = fx.stream("editor");
-    let first = start(&fx, &fx.draft("logout"), &stream, Some(CHANGE)).expect("a propose start");
+    let first = start(&fx, &fx.task("logout"), &stream, Some(CHANGE)).expect("a propose start");
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         first.id.clone(),
@@ -494,7 +494,7 @@ fn a_terminal_propose_run_of_the_same_name_refuses_no_start() {
         old.state = state;
         crate::graduation::save_run(&fx.app, &mut old).unwrap();
     }
-    start(&fx, &fx.draft("logout"), &stream, Some(CHANGE))
+    start(&fx, &fx.task("logout"), &stream, Some(CHANGE))
         .expect("terminal runs hold no change name");
 }
 
@@ -503,10 +503,10 @@ fn a_terminal_propose_run_of_the_same_name_refuses_no_start() {
 #[test]
 fn an_unknown_stream_is_refused_before_the_mode() {
     let fx = Fixture::new();
-    let draft = fx.draft("logout");
+    let task = fx.task("logout");
     let refused = crate::graduation::start_graduation(
         fx.app.clone(),
-        draft,
+        task,
         "no-such-stream".into(),
         StandingWork::Keep,
         None,
@@ -516,14 +516,14 @@ fn an_unknown_stream_is_refused_before_the_mode() {
     assert_eq!(refused.unwrap_err(), crate::graduation::ERR_UNKNOWN_STREAM);
 }
 
-// DRS-FR-VHMB, GRD-FR-SYHE: the link from a draft to its change is read from
-// the run, `get_draft_graduation` returns it, and `draft.toml` never holds it.
+// DRS-FR-VHMB, GRD-FR-SYHE: the link from a task to its change is read from
+// the run, `get_task_graduation` returns it, and `draft.toml` never holds it.
 #[test]
-fn the_draft_link_is_read_from_the_run_and_never_stored_in_the_draft() {
+fn the_task_link_is_read_from_the_run_and_never_stored_in_the_task() {
     let (fx, _) = openspec_fixture(Ok(ok(VALID)));
     let stream = fx.stream("editor");
-    let draft = fx.draft("logout");
-    let mut run = fx.enqueue_for(&stream, "Add a logout button.", &draft);
+    let task = fx.task("logout");
+    let mut run = fx.enqueue_for(&stream, "Add a logout button.", &task);
     run.openspec = Some(crate::graduation::openspec_start::propose_data(CHANGE));
     crate::graduation::save_run(&fx.app, &mut run).unwrap();
     let dispatch = ScriptedDispatch::new(vec![
@@ -534,7 +534,7 @@ fn the_draft_link_is_read_from_the_run_and_never_stored_in_the_draft() {
     assert_eq!(run.state, GraduationRunState::Completed);
 
     let read =
-        crate::graduation::get_draft_graduation(fx.app.clone(), draft.clone(), Default::default())
+        crate::graduation::get_task_graduation(fx.app.clone(), task.clone(), Default::default())
             .unwrap()
             .unwrap();
     assert_eq!(read.openspec, run.openspec);
@@ -552,7 +552,7 @@ fn the_draft_link_is_read_from_the_run_and_never_stored_in_the_draft() {
             }
         }
     }
-    assert!(checked > 0, "the draft record was found and read");
+    assert!(checked > 0, "the task record was found and read");
 }
 
 // OSM-FR-MFVN, OSM-FR-MBTI: a stream that is not live fails with

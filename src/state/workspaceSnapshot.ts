@@ -18,9 +18,9 @@ export const WORKSPACE_VERSION = 1;
 /** The fields of a tab that the record carries outside `data`. */
 const OUTSIDE_DATA = new Set(["id", "label", "kind", "dirty"]);
 
-/** TAB-FR-WQPN: a draft preview tab is never saved. */
+/** TAB-FR-WQPN: a task preview tab is never saved. */
 function isSaved(tab: Tab): boolean {
-  return tab.kind !== "draftPreview";
+  return tab.kind !== "taskPreview";
 }
 
 /**
@@ -119,7 +119,7 @@ export interface ParsedTab {
 /** A saved tab, read back, or null when it cannot be read. */
 export function parseTab(saved: PersistedTab): ParsedTab | null {
   if (!isString(saved?.id) || typeof saved.label !== "string") return null;
-  if (saved.kind === "draftPreview") return null;
+  if (saved.kind === "taskPreview") return null;
   let data: unknown;
   try {
     data = JSON.parse(saved.data || "{}");

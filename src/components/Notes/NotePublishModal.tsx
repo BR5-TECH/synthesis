@@ -6,7 +6,7 @@
  * the milestone, and the labels. **Publish** creates the issue and deletes the
  * note in one backend call (`"publish note to github"`, GHP-FR-JGNI).
  *
- * It reuses the dialog, the list states, and the parent combobox of the draft
+ * It reuses the dialog, the list states, and the parent combobox of the task
  * publication chooser (NAW-FR-PSMO, NAW-FR-WMEP, NAW-FR-YLKD), and the lists
  * come from the backend's metadata cache (GHP-FR-JTYL) and one refresh
  * (GHP-FR-SIMK). It keeps no state after it closes (NIP-FR-DQQN).
@@ -35,7 +35,7 @@ import type {
   PublicationMetadata,
   PublicationMilestone,
 } from "../../types";
-import { Modal } from "../DraftsPanelParts";
+import { Modal } from "../TasksPanelParts";
 import { FilterableSelect } from "../FilterableSelect";
 import {
   Notice,
@@ -174,7 +174,7 @@ function SelectField({
   options: { value: string; label: string }[];
 }) {
   return (
-    <div className="draft-publication-chooser__field">
+    <div className="task-publication-chooser__field">
       <label className="t-ui-sm" htmlFor={id}>
         {label}
       </label>
@@ -206,7 +206,7 @@ function LabelsField({
   onToggle: (name: string, checked: boolean) => void;
 }) {
   return (
-    <div className="draft-publication-chooser__field" style={{ alignItems: "flex-start" }}>
+    <div className="task-publication-chooser__field" style={{ alignItems: "flex-start" }}>
       <span className="t-ui-sm" id="note-publication-labels-label">
         Labels
       </span>
@@ -415,12 +415,12 @@ export function NotePublishModal({
         <div className="modal__body note-publication__body-scroll">
           <p className="t-ui-sm">
             Repository:{" "}
-            <span className="draft-publication-picker__name" data-testid="note-publication-repository">
+            <span className="task-publication-picker__name" data-testid="note-publication-repository">
               {target.repository}
             </span>
           </p>
-          <div role="radiogroup" aria-label="Parent" className="draft-publication-chooser__options">
-            <label className="t-ui-sm draft-publication-chooser__option">
+          <div role="radiogroup" aria-label="Parent" className="task-publication-chooser__options">
+            <label className="t-ui-sm task-publication-chooser__option">
               <input
                 type="radio"
                 name="note-publication-parent"
@@ -429,9 +429,9 @@ export function NotePublishModal({
                 disabled={!subAvailable}
                 onChange={() => setOption(SUB)}
               />
-              <span className="draft-publication-picker__name">Publish as a sub-issue of</span>
+              <span className="task-publication-picker__name">Publish as a sub-issue of</span>
             </label>
-            <div className="draft-publication-chooser__detail">
+            <div className="task-publication-chooser__detail">
               {parents.kind === "loading" && <Notice>Loading parent issues…</Notice>}
               {parents.kind === "unavailable" && (
                 <Notice>
@@ -465,7 +465,7 @@ export function NotePublishModal({
                 />
               )}
             </div>
-            <label className="t-ui-sm draft-publication-chooser__option">
+            <label className="t-ui-sm task-publication-chooser__option">
               <input
                 type="radio"
                 name="note-publication-parent"
@@ -473,7 +473,7 @@ export function NotePublishModal({
                 checked={selected === ROOT}
                 onChange={() => setOption(ROOT)}
               />
-              <span className="draft-publication-picker__name">Publish as a root issue</span>
+              <span className="task-publication-picker__name">Publish as a root issue</span>
             </label>
           </div>
 

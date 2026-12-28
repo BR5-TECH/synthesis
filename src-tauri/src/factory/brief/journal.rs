@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use tauri::{AppHandle, Runtime};
 
 use crate::factory::orchestrator::model::ItemStatus;
@@ -27,9 +27,38 @@ pub struct JournalRecord {
     pub at: String,
     pub item_id: String,
     /// `None` for an item that entered the plan (FBR-FR-NHUT).
-    #[serde(default)]
+    #[serde(default, serialize_with = "store_option")]
     pub before: Option<ItemStatus>,
+    #[serde(serialize_with = "store_status")]
     pub after: ItemStatus,
+}
+
+/// PVC-FR-ODXM: the stored name of a status. A journal and a Factory state keep
+/// the name that each build of the application wrote.
+fn stored_name(status: ItemStatus) -> &'static str {
+    match status {
+        ItemStatus::NoTaskText => "no_change_request",
+        other => other.as_str(),
+    }
+}
+
+fn store_status<S: Serializer>(status: &ItemStatus, out: S) -> Result<S::Ok, S::Error> {
+    out.serialize_str(stored_name(*status))
+}
+
+fn store_option<S: Serializer>(status: &Option<ItemStatus>, out: S) -> Result<S::Ok, S::Error> {
+    status.map(stored_name).serialize(out)
+}
+
+/// The statuses of the last computation, with their stored names.
+pub fn store_statuses<S: Serializer>(
+    statuses: &Option<Statuses>,
+    out: S,
+) -> Result<S::Ok, S::Error> {
+    let named = |all: &Statuses| -> BTreeMap<String, &'static str> {
+        all.iter().map(|(id, status)| (id.clone(), stored_name(*status))).collect()
+    };
+    statuses.as_ref().map(named).serialize(out)
 }
 
 /// FBR-FR-CJCH: the changes from `before` to `now`. An item that left the plan

@@ -4,7 +4,7 @@
 
 use serde_json::json;
 
-use super::tests::{container, doc, state_of, task};
+use super::tests::{container, doc, plan_item, state_of};
 use super::*;
 
 /// FDL-FR-GYWL: an item takes the release of its nearest milestone, which is
@@ -23,11 +23,11 @@ fn each_item_reports_its_release() {
             m1,
             container("e1", "epic", Some("m1")),
             container("f1", "feature", Some("e1")),
-            task("t1", "f1", None),
+            plan_item("t1", "f1", None),
             x1,
             x2,
             container("m2", "milestone", None),
-            task("t2", "m2", None),
+            plan_item("t2", "m2", None),
             x3,
         ],
         json!([]),
@@ -47,9 +47,9 @@ fn each_item_reports_its_release() {
 /// priority changes no state and blocks nothing.
 #[test]
 fn each_item_reports_its_priority() {
-    let mut t1 = task("t1", "f1", None);
+    let mut t1 = plan_item("t1", "f1", None);
     t1["priority"] = json!("high");
-    let mut t2 = task("t2", "f1", None);
+    let mut t2 = plan_item("t2", "f1", None);
     t2["priority"] = json!("low");
     let d = doc(
         vec![container("m1", "milestone", None), container("f1", "feature", Some("m1")), t1, t2],
@@ -73,7 +73,7 @@ fn each_item_reports_its_hld_citation() {
     f1["hld"] = json!(["PAY-3", "PAY-4"]);
     let mut e1 = container("e1", "epic", Some("m1"));
     e1["hld"] = json!(["EPIC-1"]);
-    let mut t2 = task("t2", "f1", None);
+    let mut t2 = plan_item("t2", "f1", None);
     t2["hld"] = json!(["PAY-9"]);
     let x1 = json!({ "id": "x1", "kind": "defect", "name": "x1", "parentId": "f1" });
     let d = doc(
@@ -81,12 +81,12 @@ fn each_item_reports_its_hld_citation() {
             container("m1", "milestone", None),
             e1,
             f1,
-            task("t1", "f1", None),
+            plan_item("t1", "f1", None),
             t2,
             x1,
             container("f2", "feature", Some("e1")),
-            task("t3", "f2", None),
-            task("t4", "e1", None),
+            plan_item("t3", "f2", None),
+            plan_item("t4", "e1", None),
         ],
         json!([]),
     );

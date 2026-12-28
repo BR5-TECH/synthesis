@@ -472,7 +472,7 @@ impl CompletionSeam for ScriptedCompletion {
         // The seventh is the origin kind's business and is asserted where the
         // origin is known, exactly as the choice of prompt above is: this seam
         // sees a request and not the conversation it was assembled for, and a
-        // request carries nothing that distinguishes a draft turn from an
+        // request carries nothing that distinguishes a task turn from an
         // artifact one. What *is* checkable here is that the set is either the
         // nine or the nine followed by one proposal tool and never anything
         // else — which is what stops a tool being added to a turn without
@@ -512,8 +512,8 @@ impl CompletionSeam for ScriptedCompletion {
         let common = vec![
             crate::tools::spec_search::NAME,
             crate::tools::file_read::NAME,
-            crate::tools::draft_search::NAME,
-            crate::tools::draft_read::NAME,
+            crate::tools::task_search::NAME,
+            crate::tools::task_read::NAME,
             crate::tools::note_search::NAME,
             crate::tools::document_search::NAME,
             crate::tools::document_get::NAME,
@@ -548,17 +548,17 @@ impl CompletionSeam for ScriptedCompletion {
                 [base, with_questions]
             })
             .collect();
-        // CVL-FR-08: a draft origin gets one proposal tool and an artifact origin
+        // CVL-FR-08: a task origin gets one proposal tool and an artifact origin
         // the other, and the two are never offered together.
         let permitted: Vec<Vec<&str>> = bases
             .into_iter()
             .flat_map(|base| {
                 let mut with_draft = base.clone();
-                with_draft.push(crate::tools::propose_draft_changes::NAME);
+                with_draft.push(crate::tools::propose_task_changes::NAME);
                 // CVL-FR-08 / PDM-FR-ZXQE: the diagram tool follows.
                 with_draft.push(crate::tools::propose_diagram_changes::NAME);
                 // CVL-FR-08: the decision tool of the same store follows.
-                with_draft.push(crate::tools::decide_draft_changes::NAME);
+                with_draft.push(crate::tools::decide_task_changes::NAME);
                 let mut with_prompt = base.clone();
                 with_prompt.push(crate::tools::propose_prompt_changes::NAME);
                 with_prompt.push(crate::tools::propose_diagram_changes::NAME);
@@ -586,7 +586,7 @@ impl CompletionSeam for ScriptedCompletion {
             })
             // CVL-FR-HDQY: and the rest of the plan-work set, on every target,
             // after the plan tools: the two HLD read tools and
-            // `propose_new_change` (`read_file` is among the common set). A
+            // `propose_new_task` (`read_file` is among the common set). A
             // change turn has `propose_new_openspec_change` instead of it.
             .map(|mut set| {
                 let change_turn = set.contains(&crate::tools::propose_new_change::NAME);
@@ -597,7 +597,7 @@ impl CompletionSeam for ScriptedCompletion {
                     crate::tools::create_document::NAME,
                 ]);
                 if !change_turn {
-                    set.push(crate::tools::propose_new_draft::NAME);
+                    set.push(crate::tools::propose_new_task::NAME);
                 }
                 set
             })
@@ -611,8 +611,8 @@ impl CompletionSeam for ScriptedCompletion {
         let mut permitted = permitted;
         let mut factory = vec![
             crate::tools::spec_search::NAME,
-            crate::tools::draft_search::NAME,
-            crate::tools::draft_read::NAME,
+            crate::tools::task_search::NAME,
+            crate::tools::task_read::NAME,
             crate::tools::note_search::NAME,
             crate::tools::document_search::NAME,
             crate::tools::document_get::NAME,
@@ -667,14 +667,14 @@ impl CompletionSeam for ScriptedCompletion {
                 crate::tools::propose_plan_changes::NAME,
             ]);
             // CVL-FR-HDQY: `read_file`, the two HLD read tools, and
-            // `propose_new_change` come last.
+            // `propose_new_task` come last.
             let tail = [
                 crate::tools::file_read::NAME,
                 crate::tools::factory_tools::READ_HLD_FEATURE,
                 crate::tools::factory_tools::LIST_HLD_FEATURES,
                 crate::tools::factory_tools::LIST_SPECIFICATIONS,
                 crate::tools::create_document::NAME,
-                crate::tools::propose_new_draft::NAME,
+                crate::tools::propose_new_task::NAME,
             ];
             let mut set = set;
             set.extend(tail);

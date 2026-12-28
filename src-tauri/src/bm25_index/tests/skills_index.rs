@@ -273,9 +273,9 @@ fn a_skills_query_selects_only_the_skills_index() {
 }
 
 #[test]
-fn a_drafts_scoped_pass_still_reconciles_the_skills_index() {
+fn a_tasks_scoped_pass_still_reconciles_the_skills_index() {
     // DSL-FR-19: "every pass re-enumerates all four folders whatever triggered
-    // it". Without `PassScope::covers(Skills) == true`, a drafts-scoped pass
+    // it". Without `PassScope::covers(Skills) == true`, a tasks-scoped pass
     // would set the registry from a fresh enumeration while leaving the
     // removed skill's document in the index — the registry and the index
     // disagreeing, which DSL-FR-18 forbids outright.
@@ -290,7 +290,7 @@ fn a_drafts_scoped_pass_still_reconciles_the_skills_index() {
     std::fs::remove_dir_all(root.join(".claude/skills/reviewer")).unwrap();
     let generation = indexer.generation();
     indexer
-        .run_pass(&handle, &crate::fs::RootFs::for_root(&root), PassScope::DRAFTS, generation)
+        .run_pass(&handle, &crate::fs::RootFs::for_root(&root), PassScope::TASKS, generation)
         .expect("the pass publishes");
 
     assert!(
@@ -444,8 +444,8 @@ fn a_registry_reached_incrementally_equals_one_enumerated_fresh() {
 }
 
 #[test]
-fn a_draft_skill_becomes_eligible_only_once_it_is_published() {
-    // DSL-FR-21: a draft's files live under `.synthesis/drafts/` rather than
+fn a_task_skill_becomes_eligible_only_once_it_is_published() {
+    // DSL-FR-21: a task's files live under `.synthesis/drafts/` rather than
     // in a special folder, so they are never eligible; the pass that carries a
     // graduation is what makes the published `SKILL.md` reachable.
     use crate::skills::test_support::listed_project as list_skills;
@@ -455,7 +455,7 @@ fn a_draft_skill_becomes_eligible_only_once_it_is_published() {
     std::fs::create_dir_all(&drafted).unwrap();
     std::fs::write(
         drafted.join("SKILL.md"),
-        "---\nname: Newborn\ndescription: still a draft\n---\n\n# Body\n",
+        "---\nname: Newborn\ndescription: still a task\n---\n\n# Body\n",
     )
     .unwrap();
 
@@ -464,7 +464,7 @@ fn a_draft_skill_becomes_eligible_only_once_it_is_published() {
     let indexer = app.state::<Bm25Indexer>();
     assert!(
         list_skills(&indexer).is_empty(),
-        "a draft's SKILL.md is not in a special folder, whatever it is destined for"
+        "a task's SKILL.md is not in a special folder, whatever it is destined for"
     );
 
     // Publish it where a graduation would, and let the graduation's own pass

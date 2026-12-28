@@ -3,7 +3,7 @@
  * discussion, and the timeout bar under the reply field
  * (`CTA-comment-agent-turns.md` CTA-FR-GGYJ, CTA-FR-BJWN, CTA-FR-ZBIB,
  * CTA-FR-GCKO, CTA-FR-ODDY, CTA-FR-MWPE; `CVP-conversation-presentation.md`
- * CVP-FR-JSHF; `DDS-draft-discussion.md` DDS-FR-ZUXP).
+ * CVP-FR-JSHF; `DDS-task-discussion.md` DDS-FR-ZUXP).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -193,7 +193,7 @@ describe("CTA-FR-ZBIB / CTA-FR-GCKO: the activity row at the foot", () => {
 
   it("a failed and a cancelled turn keep their lists, and a turn with no call leaves none", () => {
     const a = running("t1", "arch", { toolCalls: [call(1, "read_file", "failed", "a.md")] });
-    const b = running("t2", "sec", { toolCalls: [call(1, "search_drafts", "failed", "b")] });
+    const b = running("t2", "sec", { toolCalls: [call(1, "search_tasks", "failed", "b")] });
     const c = running("t3", "ops");
     hold(a, b, c);
     render(surface());
@@ -206,7 +206,7 @@ describe("CTA-FR-ZBIB / CTA-FR-GCKO: the activity row at the foot", () => {
     expect(getDiscussionSession("d1").activityRows).toHaveLength(2);
   });
 
-  it("CTA-FR-MWPE: the draft column's stream variant renders the same row", () => {
+  it("CTA-FR-MWPE: the task column's stream variant renders the same row", () => {
     hold(searching);
     render(surface({ variant: "stream" }));
     expect(screen.getByTestId("dds-transient-toggle")).toHaveAttribute("aria-expanded", "false");

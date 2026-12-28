@@ -1,6 +1,6 @@
-//! The rows of `propose_plan_changes` that shape the change requests of a
+//! The rows of `propose_plan_changes` that shape the tasks of a
 //! feature (`PPT-propose-plan-changes-tool.md` PPT-FR-QCTM to PPT-FR-WSPA): a
-//! new change, a change to a change request that has no task yet, and the drop
+//! new task, an edit of a task that is not in the plan yet, and the drop
 //! of one. Every function here is pure.
 
 use std::collections::HashSet;
@@ -11,22 +11,22 @@ use serde_json::json;
 use super::basis::{Basis, Plan};
 use super::rows::{
     bad_rows, echo, given, invalid, not_a_plan_issue, Needs, BLANK_BODY, BLANK_NAME, OP_CREATE,
-    OP_DRAFT, OP_DROP_CHANGE, OP_MODIFY_CHANGE,
+    OP_DROP_TASK, OP_MODIFY_TASK, OP_TASK,
 };
 use super::PlanRowArg;
 use crate::delivery::settings::{IssueKind, TypeMapping};
 use crate::diagram_source::{broken_lines, new_broken_diagrams};
 use crate::map_plan::{
-    ChangeItem, DropDraftFields, ItemArg, ModifyDraftFields, NewDraftFields, OrderRef, ParentRef,
-    RowChange, RowFields,
+    DropTaskFields, ItemArg, ModifyTaskFields, NewTaskFields, OrderRef, ParentRef, RowChange,
+    RowFields, TaskItem,
 };
 use crate::tools::plan_refusals::PlanRefusal;
 
-/// PPT-FR-PGIA: an unpublished change request with no task, as the Factory
-/// state and its draft hold it.
+/// PPT-FR-PGIA: an unpublished task that is not in the plan, as the Factory
+/// state and its task hold it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OpenChange {
-    pub item: ChangeItem,
+pub struct OpenTask {
+    pub item: TaskItem,
     pub name: String,
     pub body: String,
     /// The stored order, with a name for each id.
@@ -34,17 +34,17 @@ pub struct OpenChange {
 }
 
 /// Whether the `op` is one of a change row.
-pub fn is_change_op(op: &str) -> bool {
-    matches!(op, OP_DRAFT | OP_MODIFY_CHANGE | OP_DROP_CHANGE)
+pub fn is_task_op(op: &str) -> bool {
+    matches!(op, OP_TASK | OP_MODIFY_TASK | OP_DROP_TASK)
 }
 
 fn not_open(at: usize, id: &str) -> PlanRefusal {
     PlanRefusal::new(
         ToolErrorKind::NotFound,
-        "not_an_open_change_request",
+        "not_an_open_task",
         true,
         format!(
-            "Row {at}: the id {} names no change request that waits for its task. Read the ids in your input or with `read_factory_state`.",
+            "Row {at}: the id {} names no task that waits to go into the plan. Read the ids in your input or with `read_factory_state`.",
             echo(id)
         ),
     )
@@ -53,19 +53,19 @@ fn not_open(at: usize, id: &str) -> PlanRefusal {
 fn bad_order(at: usize) -> PlanRefusal {
     invalid(
         "bad_order",
-        format!("Row {at}: `after` names the `key` of another change row, a change request that waits for its task, or a task or a defect of the plan."),
+        format!("Row {at}: `after` names the `key` of another task row, a task that waits to go into the plan, or a task or a defect of the plan."),
     )
 }
 
 /// PPT-FR-XVUJ: a second change row of a defect, or one with an order.
 fn one_for_a_defect(at: usize) -> PlanRefusal {
     invalid(
-        "one_change_for_a_defect",
-        format!("Row {at}: a new defect takes one `new_change` row, with no `after`. Put all of the fix in that one change. Propose the order of the defect with a queue change after the author accepted it."),
+        "one_task_for_a_defect",
+        format!("Row {at}: a new defect takes one `new_task` row, with no `after`. Put all of the fix in that one task. Propose the order of the defect with a queue change after the author accepted it."),
     )
 }
 
-/// PPT-FR-WFCQ: the row that a new change names makes no feature and no defect.
+/// PPT-FR-WFCQ: the row that a new task names makes no feature and no defect.
 fn not_a_package_row(at: usize) -> PlanRefusal {
     invalid(
         "bad_parent_row",
@@ -74,10 +74,10 @@ fn not_a_package_row(at: usize) -> PlanRefusal {
 }
 
 /// PPT-FR-IOEE: the refusal of a bare ticket for a task of a feature.
-fn needs_change_request(at: usize) -> PlanRefusal {
+fn needs_text(at: usize) -> PlanRefusal {
     invalid(
-        "task_needs_change_request",
-        format!("Row {at}: a task of a feature starts as a change request. Send a `new_change` row that names the feature in `parent_issue`, or in `parent_row` where the same call makes the feature. Use `ticket_only` only when the author asked for a ticket with no change request."),
+        "task_needs_text",
+        format!("Row {at}: a task of a feature is a `new_task` row, not a `create_issue` row. Name the feature in its `parent_issue`, or in `parent_row` where the same call makes the feature. Use `ticket_only` only when the author asked for a ticket with no text for an agent."),
     )
 }
 
@@ -101,7 +101,7 @@ fn check_diagrams(body: &str, known: &str, at: usize) -> Result<(), PlanRefusal>
 }
 
 /// PPT-FR-GEYG: two rows of a proposal name the same change.
-pub fn names_a_change_twice<'a>(changes: impl Iterator<Item = &'a str>) -> bool {
+pub fn names_a_task_twice<'a>(changes: impl Iterator<Item = &'a str>) -> bool {
     let mut seen = HashSet::new();
     changes.map(str::trim).any(|id| !seen.insert(id))
 }
@@ -109,8 +109,8 @@ pub fn names_a_change_twice<'a>(changes: impl Iterator<Item = &'a str>) -> bool 
 /// PPT-FR-QCTM, PPT-FR-PGIA, PPT-FR-UTGK: what the arguments of a change row
 /// alone decide.
 pub fn check_shape(row: &PlanRowArg, at: usize, needs: &mut Needs) -> Result<(), PlanRefusal> {
-    needs.change_items |= row.after.as_ref().is_some_and(|a| !a.is_empty());
-    if row.op == OP_DRAFT {
+    needs.task_items |= row.after.as_ref().is_some_and(|a| !a.is_empty());
+    if row.op == OP_TASK {
         if given(&row.name).is_none() {
             return Err(invalid("blank_name", BLANK_NAME));
         }
@@ -118,14 +118,14 @@ pub fn check_shape(row: &PlanRowArg, at: usize, needs: &mut Needs) -> Result<(),
             return Err(invalid("blank_body", BLANK_BODY));
         }
         check_diagrams(row.body.as_deref().unwrap_or_default(), "", at)?;
-        needs.change_items |= matches!(row.parent_issue, Some(Some(_)));
+        needs.task_items |= matches!(row.parent_issue, Some(Some(_)));
         return Ok(());
     }
-    needs.change_items = true;
-    if given(&row.change).is_none() {
+    needs.task_items = true;
+    if given(&row.task).is_none() {
         return Err(not_open(at, ""));
     }
-    if row.op == OP_MODIFY_CHANGE {
+    if row.op == OP_MODIFY_TASK {
         if row.name.is_some() && given(&row.name).is_none() {
             return Err(invalid("blank_name", BLANK_NAME));
         }
@@ -139,31 +139,31 @@ pub fn check_shape(row: &PlanRowArg, at: usize, needs: &mut Needs) -> Result<(),
 /// The fields of a change row, checked against the facts.
 pub fn build(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<RowFields, PlanRefusal> {
     match row.op.as_str() {
-        OP_MODIFY_CHANGE => modify(row, at, basis).map(RowFields::ModifyDraft),
-        OP_DROP_CHANGE => {
-            let (id, open) = open_change(row, at, basis)?;
-            Ok(RowFields::DropDraft(DropDraftFields {
-                draft_id: id,
+        OP_MODIFY_TASK => modify(row, at, basis).map(RowFields::ModifyTask),
+        OP_DROP_TASK => {
+            let (id, open) = open_task(row, at, basis)?;
+            Ok(RowFields::DropTask(DropTaskFields {
+                task_id: id,
                 name: open.name.clone(),
                 item: open.item.clone(),
             }))
         }
-        _ => new_change(row, at, basis).map(RowFields::NewDraft),
+        _ => new_task(row, at, basis).map(RowFields::NewTask),
     }
 }
 
-/// PPT-FR-QCTM, PPT-FR-JCPZ, PPT-FR-WFCQ: a new change, with the plan item, or
+/// PPT-FR-QCTM, PPT-FR-JCPZ, PPT-FR-WFCQ: a new task, with the plan item, or
 /// the row of a new feature, that it is a
-/// change request of. A row that names none takes the feature of the
+/// task of. A row that names none takes the feature of the
 /// discussion (PPT-FR-NSTR, MPR-FR-HNNV).
-fn new_change(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<NewDraftFields, PlanRefusal> {
+fn new_task(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<NewTaskFields, PlanRefusal> {
     let parent_row = given(&row.parent_row).map(str::to_string);
     if let Some(key) = &parent_row {
         let made = basis.create_types.get(key).map(|name| kind_of(basis, name.as_deref()));
         match made.flatten() {
             Some(IssueKind::Feature) => {}
             Some(IssueKind::Defect) => {
-                let first = basis.first_changes.get(key).map(String::as_str);
+                let first = basis.first_tasks.get(key).map(String::as_str);
                 let ordered = row.after.as_ref().is_some_and(|a| !a.is_empty());
                 if ordered || first != Some(row.key.trim()) {
                     return Err(one_for_a_defect(at));
@@ -174,15 +174,15 @@ fn new_change(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<NewDraftFiel
     }
     let item = match &row.parent_issue {
         _ if parent_row.is_some() => None,
-        Some(Some(named)) => Some(change_item(named, at, basis)?),
+        Some(Some(named)) => Some(task_item(named, at, basis)?),
         _ => basis
             .subject
             .as_ref()
-            .and_then(|id| basis.change_items.get(id))
+            .and_then(|id| basis.task_items.get(id))
             .filter(|target| target.open)
             .map(|target| target.item.clone()),
     };
-    Ok(NewDraftFields {
+    Ok(NewTaskFields {
         name: given(&row.name).unwrap_or_default().to_string(),
         body: row.body.clone().unwrap_or_default(),
         item,
@@ -210,25 +210,25 @@ fn item_id(named: &ItemArg, basis: &Basis) -> (String, bool) {
     }
 }
 
-fn change_item(named: &ItemArg, at: usize, basis: &Basis) -> Result<ChangeItem, PlanRefusal> {
+fn task_item(named: &ItemArg, at: usize, basis: &Basis) -> Result<TaskItem, PlanRefusal> {
     let (id, in_plan) = item_id(named, basis);
-    match basis.change_items.get(&id) {
+    match basis.task_items.get(&id) {
         Some(target) if target.open => Ok(target.item.clone()),
         None if !in_plan => Err(not_a_plan_issue(named)),
         _ => Err(invalid(
-            "no_change_request_here",
-            format!("Row {at}: a new change belongs to a feature, or to a task or a defect that has no change request yet. Name such an item in `parent_issue`, or leave it out."),
+            "no_text_here",
+            format!("Row {at}: a new task belongs to a feature, or it is the text of a task issue or a defect that has no text yet. Name such an item in `parent_issue`, or leave it out."),
         )),
     }
 }
 
-fn open_change<'a>(
+fn open_task<'a>(
     row: &PlanRowArg,
     at: usize,
     basis: &'a Basis,
-) -> Result<(String, &'a OpenChange), PlanRefusal> {
-    let id = given(&row.change).unwrap_or_default();
-    let open = basis.open_changes.get(id).ok_or_else(|| not_open(at, id))?;
+) -> Result<(String, &'a OpenTask), PlanRefusal> {
+    let id = given(&row.task).unwrap_or_default();
+    let open = basis.open_tasks.get(id).ok_or_else(|| not_open(at, id))?;
     Ok((id.to_string(), open))
 }
 
@@ -244,13 +244,13 @@ fn order_of(
         let text = named.as_id();
         let found = if basis.change_keys.contains(&text) {
             (text != row.key.trim()).then_some(OrderRef::Row { row: text })
-        } else if let Some(open) = basis.open_changes.get(&text) {
-            (given(&row.change) != Some(text.as_str()))
-                .then(|| OrderRef::Draft { name: open.name.clone(), draft: text })
+        } else if let Some(open) = basis.open_tasks.get(&text) {
+            (given(&row.task) != Some(text.as_str()))
+                .then(|| OrderRef::Task { name: open.name.clone(), task: text })
         } else {
             let (id, _) = item_id(named, basis);
             basis
-                .change_items
+                .task_items
                 .get(&id)
                 .filter(|t| t.item.kind.as_deref() != Some("feature"))
                 .map(|t| OrderRef::Item { name: t.item.name.clone(), item: id })
@@ -263,9 +263,9 @@ fn order_of(
     Ok(Some(out))
 }
 
-/// PPT-FR-PGIA: the changed fields of a change request, with the values before.
-fn modify(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<ModifyDraftFields, PlanRefusal> {
-    let (draft_id, open) = open_change(row, at, basis)?;
+/// PPT-FR-PGIA: the changed fields of a task, with the values before.
+fn modify(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<ModifyTaskFields, PlanRefusal> {
+    let (task_id, open) = open_task(row, at, basis)?;
     let change = |field: &str, before, after| RowChange {
         field: field.to_string(),
         before,
@@ -288,10 +288,10 @@ fn modify(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<ModifyDraftField
     if changes.is_empty() {
         return Err(invalid(
             "no_change",
-            format!("Row {at} changes nothing in the change request as it stands."),
+            format!("Row {at} changes nothing in the task as it stands."),
         ));
     }
-    Ok(ModifyDraftFields { draft_id, name: open.name.clone(), item: open.item.clone(), changes })
+    Ok(ModifyTaskFields { task_id, name: open.name.clone(), item: open.item.clone(), changes })
 }
 
 /// PPT-FR-IOEE: refuse a new ticket for a task whose parent is a feature, unless
@@ -315,7 +315,7 @@ pub fn check_ticket(
                 Some(n) => format!("issue-{n}"),
                 None => number.as_id().unwrap_or_default().to_string(),
             };
-            basis.change_items.get(&id).is_some_and(|t| t.item.kind.as_deref() == Some("feature"))
+            basis.task_items.get(&id).is_some_and(|t| t.item.kind.as_deref() == Some("feature"))
         }
         Some(ParentRef::Row(key)) => basis
             .create_types
@@ -324,7 +324,7 @@ pub fn check_ticket(
         None => false,
     };
     if under_feature {
-        return Err(needs_change_request(at));
+        return Err(needs_text(at));
     }
     Ok(())
 }
@@ -344,21 +344,21 @@ pub struct RowFacts<'a> {
     pub key: &'a str,
     pub op: &'a str,
     pub issue_type: Option<&'a str>,
-    /// The row that a new change names as its item.
+    /// The row that a new task names as its item.
     pub parent_row: Option<&'a str>,
 }
 
 /// What the rows of a proposal say about each other: the keys of the new and
 /// the changed change rows, which `after` can name, the Type of each
-/// `create_issue` row, which tells what it makes, and the first new change of
+/// `create_issue` row, which tells what it makes, and the first new task of
 /// each one.
 pub fn note_row(row: &RowFacts<'_>, needs: &mut Needs) {
     let key = row.key.trim().to_string();
-    if matches!(row.op, OP_DRAFT | OP_MODIFY_CHANGE) {
+    if matches!(row.op, OP_TASK | OP_MODIFY_TASK) {
         needs.change_keys.insert(key.clone());
     }
-    if let (OP_DRAFT, Some(parent)) = (row.op, row.parent_row) {
-        needs.first_changes.entry(parent.trim().to_string()).or_insert_with(|| key.clone());
+    if let (OP_TASK, Some(parent)) = (row.op, row.parent_row) {
+        needs.first_tasks.entry(parent.trim().to_string()).or_insert_with(|| key.clone());
     }
     if row.op == OP_CREATE {
         needs.create_types.insert(key, row.issue_type.map(|t| t.trim().to_string()));

@@ -21,7 +21,7 @@ const artifact = (path: string): DiscussionTarget => ({
   kind: "artifact",
   artifactId: path,
 });
-const draft = (id: string): DiscussionTarget => ({ kind: "draft", draftId: id });
+const task = (id: string): DiscussionTarget => ({ kind: "draft", draftId: id });
 const key = discussionTargetKey;
 
 beforeEach(() => clearAllComposers());
@@ -40,15 +40,15 @@ describe("the composer's text belongs to the item (ACT-FR-14)", () => {
     expect(getComposer(key(artifact("a.md"))).body).toBe("is this ready?");
   });
 
-  it("never confuses a draft with an artifact of the same name", () => {
+  it("never confuses a task with an artifact of the same name", () => {
     // The two are different things that can share a name, so the prefix is part
     // of the key rather than a formatting nicety (`discussionTargetKey`).
-    setComposerBody(key(draft("spec")), "about the draft");
+    setComposerBody(key(task("spec")), "about the task");
     setComposerBody(key(artifact("spec")), "about the file");
 
-    expect(getComposer(key(draft("spec"))).body).toBe("about the draft");
+    expect(getComposer(key(task("spec"))).body).toBe("about the task");
     expect(getComposer(key(artifact("spec"))).body).toBe("about the file");
-    expect(key(draft("spec"))).not.toBe(key(artifact("spec")));
+    expect(key(task("spec"))).not.toBe(key(artifact("spec")));
   });
 
   it("holds the pending attachments on exactly the same terms", () => {
@@ -71,7 +71,7 @@ describe("the composer's text belongs to the item (ACT-FR-14)", () => {
 
   it("goes with the project, because a path names a file in one content root", () => {
     setComposerBody(key(artifact("a.md")), "half a thought");
-    setComposerAttachments(key(draft("d1")), [
+    setComposerAttachments(key(task("d1")), [
       { input: { kind: "url", url: "https://x", mediaType: "image/png" }, name: "x" },
     ]);
 
@@ -81,7 +81,7 @@ describe("the composer's text belongs to the item (ACT-FR-14)", () => {
     // was typed in — otherwise a message would reappear over a file of the same
     // path in a different worktree.
     expect(getComposer(key(artifact("a.md"))).body).toBe("");
-    expect(getComposer(key(draft("d1"))).attachments).toEqual([]);
+    expect(getComposer(key(task("d1"))).attachments).toEqual([]);
   });
 
   it("an item never typed into reads as empty without being created", () => {

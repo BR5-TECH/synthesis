@@ -31,13 +31,13 @@ export function useFactoryShell(
         latest.current.s.specMap.requestPlanAdd(milestoneId, kind);
         latest.current.s.openSpecMap();
       },
-      // MGD-FR-LNQZ: the Changes panel.
+      // MGD-FR-LNQZ: the Commits panel.
       openChanges: () => latest.current.s.setPanelSurface("changes"),
     });
     // CFP-FR-STJB: where each thing with two versions is.
     configureConflictShell({
       showPlanItem: (itemId) => latest.current.s.showDeliveryItem(itemId),
-      openTask: (id, name) => latest.current.s.openDraft({ id, name }),
+      openTask: (id, name) => latest.current.s.openTask({ id, name }),
       openFile: (path) =>
         latest.current.s.openArtifact({ id: path, name: path.split("/").pop() ?? path }),
       openSettings: (section) => latest.current.s.openProjectSettings(section),

@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 import { setWindowProjectId } from "./api/invoke";
 import { listen } from "@tauri-apps/api/event";
 import { onAgentsChanged, onExportRequestChanged, onOperationProgress, onProjectTreeChanged } from "./events";
-import { onNewDraftProposalsChanged } from "./newDraftEvents";
+import { onNewTaskProposalsChanged } from "./newTaskEvents";
 
 function deliver(name: string, payload: unknown) {
   const callback = callbacks.get(name);
@@ -76,12 +76,12 @@ describe("project event listeners (PWN-FR-AINZ)", () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
-  it("ignores the new draft proposals of another project", async () => {
+  it("ignores the new task proposals of another project", async () => {
     const handler = vi.fn();
-    await onNewDraftProposalsChanged(handler);
-    deliver("new-draft-proposals-changed", { projectId: "project-b", draftId: "d1" });
+    await onNewTaskProposalsChanged(handler);
+    deliver("new-task-proposals-changed", { projectId: "project-b", taskId: "d1" });
     expect(handler).not.toHaveBeenCalled();
-    deliver("new-draft-proposals-changed", { projectId: "project-a", draftId: "d1" });
+    deliver("new-task-proposals-changed", { projectId: "project-a", taskId: "d1" });
     expect(handler).toHaveBeenCalledTimes(1);
   });
 });

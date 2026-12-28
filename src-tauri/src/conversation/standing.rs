@@ -72,8 +72,8 @@ fn attachment_waits<R: Runtime>(
             crate::prompt_proposals::pending_for(roots.worktree, artifact_id)
                 .is_some_and(|p| p.id == *proposal_id)
         }
-        Attachment::Proposal { proposal_id, draft_id, .. } => {
-            crate::draft_proposals::pending_for(roots.synthesis, draft_id)
+        Attachment::Proposal { proposal_id, task_id, .. } => {
+            crate::task_proposals::pending_for(roots.synthesis, task_id)
                 .is_some_and(|p| p.id == *proposal_id)
         }
         Attachment::ChangeProposal { proposal_id, stream_id, change, .. } => {

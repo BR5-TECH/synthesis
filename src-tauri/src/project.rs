@@ -70,7 +70,7 @@ pub struct ProjectState {
     /// WTC-FR-ZXRF: where the content root sits inside its worktree. Recorded at
     /// each mount, because a root that is gone cannot be asked.
     root_offset: Mutex<PathBuf>,
-    /// Where the `synthesis` branch stores drafts, notes and project
+    /// Where the `synthesis` branch stores tasks, notes and project
     /// configuration: the hidden worktree, plus the project's offset inside it.
     /// `None` while the project has no such branch, which keeps that storage in
     /// the content root.
@@ -226,7 +226,7 @@ impl ProjectState {
     /// The open project's **repository machine store**
     /// (`RMS-repository-machine-storage.md` RMS-FR-ZXHM): where the conversation
     /// logs of `CMS-comments-storage.md` and the statistics logs of
-    /// `DSS-draft-statistics-storage.md` live.
+    /// `DSS-task-statistics-storage.md` live.
     ///
     /// Resolved from the **identity anchor** rather than from the content root
     /// (RMS-FR-QJVT), which is what makes a change of active worktree select the
@@ -258,7 +258,7 @@ impl ProjectState {
         Ok(crate::fs::RootFs::new(dir, access))
     }
 
-    /// The root that holds drafts, draft history, notes and the committed
+    /// The root that holds tasks, task history, notes and the committed
     /// project configuration: the `synthesis` branch worktree of the project,
     /// or the content root where the project has no such branch.
     ///
@@ -501,10 +501,10 @@ pub fn remount_content_root<R: tauri::Runtime>(
         Err(_) => watcher.stop(),
     }
     // DRS-FR-42: `.synthesis/drafts/` is pruned from the watcher above
-    // (ASC-FR-09), so the drafts root carries a watch of its own — mounted on
+    // (ASC-FR-09), so the tasks root carries a watch of its own — mounted on
     // the incoming root here and torn down with the outgoing one, exactly as
     // the project watcher is.
-    remount_drafts_watcher(app, project);
+    remount_tasks_watcher(app, project);
     // BMI-FR-13 / BMI-FR-25: the BM25 indexes belong to the content root. The
     // outgoing root's are discarded rather than merged into the new one, and a
     // full build of the new root is requested. It runs in the background, so
@@ -541,18 +541,15 @@ pub fn remount_content_root<R: tauri::Runtime>(
     crate::synthesis_store::mount::on_content_root_mounted(app);
 }
 
-/// Mount the watch on the drafts root of the project's storage root.
+/// Mount the watch on the tasks root of the project's storage root.
 ///
-/// The drafts root is in the `synthesis` branch worktree once the project has
+/// The tasks root is in the `synthesis` branch worktree once the project has
 /// the branch, so the watch is mounted again when the storage root moves.
-pub fn remount_drafts_watcher<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    project: &ProjectState,
-) {
-    if let Some(drafts_watcher) = app.try_project_store::<crate::draft_watcher::DraftsWatcher>() {
+pub fn remount_tasks_watcher<R: tauri::Runtime>(app: &tauri::AppHandle<R>, project: &ProjectState) {
+    if let Some(tasks_watcher) = app.try_project_store::<crate::task_watcher::TasksWatcher>() {
         match project.require_synthesis_root() {
-            Ok(rooted) => crate::draft_watcher::start_watching(app, &drafts_watcher, &rooted),
-            Err(_) => drafts_watcher.stop(),
+            Ok(rooted) => crate::task_watcher::start_watching(app, &tasks_watcher, &rooted),
+            Err(_) => tasks_watcher.stop(),
         }
     }
     // PST-FR-JIVM: the plan file is in the same root.
@@ -581,11 +578,11 @@ fn activate_project<R: tauri::Runtime>(
     );
     // PST-FR-CDYM: opening a project runs `ensure_gitignored` against the active
     // worktree's `.synthesis/` folder (FSA-FR-08), which removes an existing
-    // project's `drafts/` ignore entry — the whole of the migration draft
+    // project's `drafts/` ignore entry — the whole of the migration task
     // storage becoming committed asks for (per
     // FSA-FR-08). It writes `<synthesis_dir>/.gitignore` and no other file, so
-    // not one draft file is read, deleted, moved, rewritten, staged, or
-    // committed by it; the existing drafts reach the repository through the next
+    // not one task file is read, deleted, moved, rewritten, staged, or
+    // committed by it; the existing tasks reach the repository through the next
     // ordinary commit of DRS-FR-QHHY rather than through a migration
     // commit. An **open** and not a remount, because changing the active
     // worktree modifies no file of the project (PST-FR-14). Best-effort: a
@@ -603,18 +600,18 @@ fn activate_project<R: tauri::Runtime>(
             );
         }
     }
-    // PST-FR-30: opening a project schedules the draft-asset housekeeping pass
-    // of `DAS-draft-assets.md` (DAS-FR-19). Scheduled after the content root is
-    // mounted, so the drafts it addresses are the incoming worktree's; it runs
+    // PST-FR-30: opening a project schedules the task-asset housekeeping pass
+    // of `DAS-task-assets.md` (DAS-FR-19). Scheduled after the content root is
+    // mounted, so the tasks it addresses are the incoming worktree's; it runs
     // asynchronously and blocks the open at no point, and a pass that fails
     // leaves the open untouched and is reported through the logging path alone
     // (DAS-FR-21).
-    crate::draft_assets::sweep_project_draft_assets(app);
+    crate::task_assets::sweep_project_task_assets(app);
     // DAS-FR-19 / PST-FR-30: and the application's own start pass, once, after
     // the active project has been loaded. Where it coincides with the open
     // above — the shell reopening the last project at launch — the request is
     // coalesced into the pass already scheduled rather than running a second.
-    crate::draft_assets::sweep_at_application_start(app);
+    crate::task_assets::sweep_at_application_start(app);
     // GHP-FR-ISJI: the publication metadata cache starts empty for the opened
     // project, and the startup refresh runs in the background.
     crate::github_publication::metadata_refresh::on_project_opened(app);
@@ -638,16 +635,16 @@ pub fn deactivate_project(
     project: &ProjectState,
     watcher: &ProjectWatcher,
     tracker: &ContentTracker,
-    drafts_watcher: &crate::draft_watcher::DraftsWatcher,
+    tasks_watcher: &crate::task_watcher::TasksWatcher,
     candidates: &crate::scanning::CandidateStore,
     attribution: &crate::scanning::AttributionBaseline,
 ) {
     project.clear_root();
     watcher.stop();
     tracker.clear();
-    // DRS-FR-42: no event fires for a closed project, so the drafts watch goes
+    // DRS-FR-42: no event fires for a closed project, so the tasks watch goes
     // down with the project watcher rather than outliving it.
-    drafts_watcher.stop();
+    tasks_watcher.stop();
     // ASC-FR-14 / ASC-FR-17: the candidate list is torn down with the scan, so a
     // search started after the close finds nothing rather than the closed
     // project's files.

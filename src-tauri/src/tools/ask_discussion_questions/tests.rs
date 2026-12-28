@@ -330,11 +330,11 @@ fn agent() -> Participant {
     }
 }
 
-/// A project holding one draft with one discussion on it.
+/// A project holding one task with one discussion on it.
 struct Fixture {
     open: crate::tools::tests::Fixture,
     path: std::path::PathBuf,
-    draft_id: String,
+    task_id: String,
     thread_id: String,
     recorded: std::sync::Arc<AtomicBool>,
 }
@@ -344,12 +344,12 @@ impl Fixture {
         let dir = TempDir::new().expect("tempdir");
         let path = dir.path().to_path_buf();
         let root = crate::fs::RootFs::for_root(&path);
-        let draft_id =
-            crate::drafts::create_draft_at_root(&root, Some("ontology")).expect("draft").draft.id;
+        let task_id =
+            crate::tasks::create_task_at_root(&root, Some("ontology")).expect("draft").task.id;
         let thread = crate::comments::open_discussion_in(
             &root,
             &root,
-            &crate::comments::DiscussionTarget::Draft { draft_id: draft_id.clone() },
+            &crate::comments::DiscussionTarget::Task { task_id: task_id.clone() },
             None,
             "@arch which way?".into(),
             Vec::new(),
@@ -359,7 +359,7 @@ impl Fixture {
         Fixture {
             open: mounted(dir),
             path,
-            draft_id,
+            task_id,
             thread_id: thread.id,
             recorded: std::sync::Arc::new(AtomicBool::new(false)),
         }
@@ -377,7 +377,7 @@ impl Fixture {
         AskDiscussionQuestionsTool::new(
             self.open.handle(),
             self.roots(),
-            ConversationOrigin::stub_draft(self.thread_id.clone(), self.draft_id.clone(), false),
+            ConversationOrigin::stub_task(self.thread_id.clone(), self.task_id.clone(), false),
             agent(),
             std::sync::Arc::clone(&self.recorded),
         )
@@ -425,7 +425,7 @@ fn records_of(buffer: &LogBuffer, domain: Domain) -> Vec<crate::logging::LogReco
 fn a_successful_call_records_the_set_against_the_bound_discussion() {
     let fixture = Fixture::new();
     let discussion = || {
-        crate::comments::fold_discussion(&fixture.root(), &fixture.draft_id)
+        crate::comments::fold_discussion(&fixture.root(), &fixture.task_id)
             .into_iter()
             .find(|t| t.id == fixture.thread_id)
             .expect("thread")
@@ -510,7 +510,7 @@ fn a_closed_project_is_the_shared_refusal() {
             crate::fs::RootFs::for_root(&path),
             crate::fs::RootFs::for_root(&path),
         ),
-        ConversationOrigin::stub_draft("t", "d", false),
+        ConversationOrigin::stub_task("t", "d", false),
         agent(),
         std::sync::Arc::new(AtomicBool::new(false)),
     );

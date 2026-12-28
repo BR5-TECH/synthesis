@@ -103,7 +103,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the column (SMP-FR-WNLR, CMT-FR-LVNQ)", () => {
-  it("SMP-FR-WNLR: shows the discussion column of a draft: header, tabs, transcript, and composer", async () => {
+  it("SMP-FR-WNLR: shows the discussion column of a task: header, tabs, transcript, and composer", async () => {
     backend([mapThread("t1", ["What is left of the plan?"])]);
     await renderColumn();
     const column = screen.getByTestId("map-discussion-column");

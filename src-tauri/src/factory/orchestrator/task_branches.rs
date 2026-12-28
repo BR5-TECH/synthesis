@@ -22,19 +22,23 @@ pub fn task_branch_streams<R: Runtime>(app: &AppHandle<R>) -> BTreeSet<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::factory::orchestrator::store::TaskRecord;
+    use crate::factory::orchestrator::store::ItemWorkRecord;
 
     // FOR-FR-EHHU: each task record that holds a task branch names its stream.
     #[test]
     fn the_task_records_name_the_task_branch_streams() {
         let state = StateFile {
             tasks: vec![
-                TaskRecord {
+                ItemWorkRecord {
                     item_id: "t1".into(),
                     stream_id: Some("w1".into()),
-                    ..TaskRecord::default()
+                    ..ItemWorkRecord::default()
                 },
-                TaskRecord { item_id: "t2".into(), stream_id: None, ..TaskRecord::default() },
+                ItemWorkRecord {
+                    item_id: "t2".into(),
+                    stream_id: None,
+                    ..ItemWorkRecord::default()
+                },
             ],
             ..StateFile::default()
         };

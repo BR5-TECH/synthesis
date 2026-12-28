@@ -132,7 +132,7 @@ fn an_image_entry_and_the_rest_of_the_store_carry_each_other_through() {
         &root,
         ProjectConfig {
             line_endings: LineEndings::Crlf,
-            draft_template: Some("# Context\n".to_string()),
+            task_template: Some("# Context\n".to_string()),
             ..Default::default()
         },
     )
@@ -151,13 +151,13 @@ fn an_image_entry_and_the_rest_of_the_store_carry_each_other_through() {
 
     let config = load_project_config_from(&root).unwrap();
     assert_eq!(config.line_endings, LineEndings::Crlf);
-    assert_eq!(config.draft_template.as_deref(), Some("# Context\n"));
+    assert_eq!(config.task_template.as_deref(), Some("# Context\n"));
 
     // And the other direction: persisting the convention carries the image
     // entry through unchanged.
     save_project_config_to(
         &root,
-        ProjectConfig { line_endings: LineEndings::Lf, draft_template: None, ..Default::default() },
+        ProjectConfig { line_endings: LineEndings::Lf, task_template: None, ..Default::default() },
     )
     .unwrap();
     assert_eq!(

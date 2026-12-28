@@ -1,7 +1,7 @@
 //! Graduation (`GRD-graduation.md`).
 //!
-//! The backend module that turns a finished draft prompt into committed work. A
-//! draft is refined in conversation until its author judges the prompt ready;
+//! The backend module that turns a finished task prompt into committed work. A
+//! task is refined in conversation until its author judges the prompt ready;
 //! **graduation** is what happens next — the prompt is captured, an execution
 //! agent is driven against a work stream's working copy until it reports the
 //! work finished, a fresh agent session reviews what it wrote, and the
@@ -130,10 +130,10 @@ pub use permissions::*;
 pub use pr_summary::*;
 pub use pull_request_end::*;
 pub use queue::{
-    agent_work_run_on_stream, draft_graduation, draft_graduation_stands, holder_of_queue,
-    latest_run_for, live_run_on_worktree, load_queue, next_eligible, position_in_queue,
-    project_queue, queue_of, queued_counts_by_stream, require_no_running_graduation,
-    require_unlocked_draft, slot_holders, streams_with_runs,
+    agent_work_run_on_stream, holder_of_queue, latest_run_for, live_run_on_worktree, load_queue,
+    next_eligible, position_in_queue, project_queue, queue_of, queued_counts_by_stream,
+    require_no_running_graduation, require_unlocked_task, slot_holders, streams_with_runs,
+    task_graduation, task_graduation_stands,
 };
 pub use record::*;
 pub use run_activity::{run_activity, RunActivity};
@@ -141,7 +141,7 @@ pub use run_activity::{run_activity, RunActivity};
 pub(crate) use run_activity::{ActivityRow, LastStep};
 pub use run_notes::{record_agent_note, record_follow_up, FollowUpInput};
 #[cfg(test)]
-pub(crate) use run_notes_commands::record_change_request;
+pub(crate) use run_notes_commands::record_task;
 pub use run_notes_commands::*;
 pub use run_progress::{end_with_loop as end_run_progress, PROGRESS_KIND_GRADUATION};
 pub(crate) use runs::load_run_if_present;

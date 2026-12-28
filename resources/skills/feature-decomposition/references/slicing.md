@@ -5,14 +5,14 @@
 - A **release** is a group of milestones: one logical unit of delivery.
 - A **milestone** holds the features that must be done together for one deliverable.
 - A **feature** gives value that the author can approve and check alone. It holds tasks.
-- A **task** is one change request. Tasks come in the next stage, not in this one.
+- A **task** is one job for an agent. Tasks come in the next stage, not in this one.
 
 ## How to slice
 
 1. **Start from the value.** Read the `**Value:**` paragraph of the capability and the text of each HLD feature. Each plan feature must give part of that value to a real user.
 2. **Slice vertically.** A feature goes through every layer that its value needs: the interface, the logic, the data. A slice by layer ("all the database work first") gives no value until the last slice, and the author cannot check it.
 3. **Take the thinnest useful slice first.** The first feature of a capability is the smallest path that gives value from end to end. Later features add the cases, the limits, and the qualities.
-4. **Size.** Most features need one or two change requests. A feature that needs more than three is too large: slice it again. A feature that needs one small change request can join another feature of the same value.
+4. **Size.** Most features need one or two tasks. A feature that needs more than three is too large: slice it again. A feature that needs one small task can join another feature of the same value.
 5. **Cite.** Each feature cites each HLD feature that it delivers. One HLD feature can have several plan features, and one plan feature can cite several HLD features. Do not cite an HLD feature only because it is near.
 
 Common ways to slice one HLD feature:

@@ -33,6 +33,37 @@ fn the_build_embeds_every_file_of_a_skill_folder_with_its_subfolders() {
     }
 }
 
+// PVC-FR-XKRM: a path and a name of an older conversation reach the skill in
+// its current folder. Every other path stays as it is.
+#[test]
+fn a_legacy_skill_folder_is_read_as_the_current_one() {
+    let (skills, _) = enumerate_builtin();
+    for (legacy, current) in [
+        ("surface-draft", "surface-task"),
+        ("surface-change", "surface-openspec-change"),
+        ("change-requests", "task-planning"),
+    ] {
+        let path = builtin::current_path(&builtin::virtual_path(legacy)).into_owned();
+        assert_eq!(path, builtin::virtual_path(current));
+        assert!(skills.iter().any(|s| s.path == path), "{path}");
+        let args = serde_json::from_value(serde_json::json!({ "name": legacy })).unwrap();
+        let skill = crate::tools::skill_load::resolve(&skills, &args).unwrap();
+        assert_eq!(skill.path, path);
+    }
+    assert_eq!(
+        builtin::current_path("builtin:change-requests/references/splitting.md"),
+        "builtin:task-planning/references/splitting.md",
+    );
+    for path in [
+        "builtin:task-planning/SKILL.md",
+        "builtin:change-requests-2/SKILL.md",
+        ".claude/skills/change-requests/SKILL.md",
+        "change-requests",
+    ] {
+        assert_eq!(builtin::current_path(path), path);
+    }
+}
+
 // DSL-FR-UYMA: every built-in skill the application ships is eligible.
 #[test]
 fn every_shipped_builtin_skill_is_eligible() {
@@ -59,7 +90,7 @@ fn a_builtin_descriptor_has_the_builtin_ecosystem_and_a_virtual_path() {
     assert_eq!(serde_json::to_value(Ecosystem::Builtin).unwrap(), "builtin");
 }
 
-// DSL-FR-HNSD, DSL-FR-UOFO: the `roadmap` skill says that a change request is
+// DSL-FR-HNSD, DSL-FR-UOFO: the `roadmap` skill says that a task is
 // a proposal, every reference file that it names is embedded, and its
 // description names no chart and no diagram.
 #[test]

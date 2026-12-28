@@ -173,7 +173,7 @@ fn a_closed_project_leaves_this_module_with_nothing_to_reach() {
         &state,
         &ProjectWatcher::default(),
         &crate::artifacts::ContentTracker::default(),
-        &crate::draft_watcher::DraftsWatcher::default(),
+        &crate::task_watcher::TasksWatcher::default(),
         &crate::scanning::CandidateStore::default(),
         &crate::scanning::AttributionBaseline::default(),
     );

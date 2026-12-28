@@ -37,12 +37,12 @@ fn a_reply_that_an_open_speech_holds_is_not_shown() {
     let (h, gate) =
         gated(vec![Ok(ScriptedReply::answer("Too early.")), Ok(ScriptedReply::answer("Final."))]);
     let batches = follow(&h);
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let turn = speak(&h, &ConversationOrigin::of(&thread), "s-1", "Please look").unwrap();
     gate.wait_entered(1);
     gate.release();
     wait_for_event(&h, &turn.id, |t| t.reply_held);
-    let comment_id = post(&h, &draft_id, &thread, "Please look at it.");
+    let comment_id = post(&h, &task_id, &thread, "Please look at it.");
     end(&h, "s-1", Some(&comment_id));
     gate.wait_entered(2);
     gate.release();

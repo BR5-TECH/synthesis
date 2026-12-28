@@ -15,8 +15,8 @@ use crate::comments::FactorySurface;
 /// turn has with the plan-work set (CVL-FR-ETSC, CVL-FR-HDQY).
 const GATHERING: [&str; 11] = [
     "search_specifications",
-    "search_changes",
-    "read_change",
+    "search_tasks",
+    "read_task",
     "measure_document",
     "search_notes",
     "search_documents",
@@ -52,7 +52,7 @@ const PLAN_WORK: [&str; 8] = [
     "list_hld_features",
     "list_specifications",
     "create_document",
-    "propose_new_change",
+    "propose_new_task",
 ];
 
 /// FTL-FR-GDOQ: the Factory tools that only a surface of the `floor` slot takes.
@@ -73,7 +73,7 @@ const CARDS: [&str; 3] = ["show_decisions", "read_conflicts", "suggest_conflict_
 const WITHHELD_FROM_INTAKE: [&str; 6] = [
     "ask_user_comment",
     "propose_queue_change",
-    "propose_new_change",
+    "propose_new_task",
     "report_task_coverage",
     "create_document",
     "propose_diagram_changes",
@@ -129,7 +129,7 @@ fn set_of(groups: &[&[&str]]) -> BTreeSet<String> {
 // FTL-FR-JCGI, FOR-FR-PSZE: a turn on each surface of the `floor` slot is
 // offered exactly the gathering tools but `read_file`,
 // `ask_discussion_questions`, the six Factory tools, and the plan-work set
-// (`read_file`, the two HLD read tools, and `propose_new_change`). A turn on the `roadmap`, `feature`, or
+// (`read_file`, the two HLD read tools, and `propose_new_task`). A turn on the `roadmap`, `feature`, or
 // `change_request` surface is offered the same set without
 // `propose_run_start` and `pause_factory_runs`. The surface `floor` alone is
 // offered `show_decisions` (FTL-FR-CWDG). The surface `intake` is offered fewer
@@ -157,7 +157,7 @@ fn a_factory_turn_is_offered_exactly_its_tools() {
             | FactorySurface::Merge => &PAUSE,
             FactorySurface::Roadmap
             | FactorySurface::Feature
-            | FactorySurface::ChangeRequest
+            | FactorySurface::FeatureTasks
             | FactorySurface::Reconcile
             | FactorySurface::Intake => &[],
         };

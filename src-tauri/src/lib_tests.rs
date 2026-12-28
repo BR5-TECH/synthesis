@@ -27,9 +27,9 @@ const EVENT_NAMES: &[&str] = &[
     git::GIT_OPERATION_FINISHED,
     search::SEARCH_RESULTS,
     search::SEARCH_ENDED,
-    drafts::DRAFTS_CHANGED,
-    draft_history::HISTORY_CHANGED,
-    draft_proposals::PROPOSALS_CHANGED,
+    tasks::TASKS_CHANGED,
+    task_history::HISTORY_CHANGED,
+    task_proposals::PROPOSALS_CHANGED,
     prompt_proposals::PROMPT_PROPOSALS_CHANGED,
     agent_conversations::AGENT_TURN_STATE_CHANGED,
     model_downgrades::MODEL_DOWNGRADE_DETECTED,
@@ -47,7 +47,7 @@ const EVENT_NAMES: &[&str] = &[
     streams::WORK_STREAMS_CHANGED,
     edit_redirect::EDIT_REDIRECT_CHANGED,
     graduation::GRADUATION_RUN_CHANGED,
-    draft_watcher::DRAFT_PROMPT_CHANGED,
+    task_watcher::TASK_PROMPT_CHANGED,
 ];
 
 #[test]

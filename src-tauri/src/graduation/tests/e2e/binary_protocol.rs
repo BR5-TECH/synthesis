@@ -32,7 +32,7 @@ use crate::tools::agent_exec::mock_binary::mock_binary;
 fn review_task() -> AgentTaskRequest {
     let mut run = GraduationRun::new_for_test("g1", "d1", "2026-09-06T09:00:00Z");
     run.input.prompt = "Add the empty state to the panel.".into();
-    run.input.draft_name = "editor draft".into();
+    run.input.task_name = "editor task".into();
     run.stream_name = "editor".into();
     run.checkpoint.changed_paths = vec!["src/panel.ts".into()];
     let input = task_input::compose_input(

@@ -3,7 +3,7 @@
  * (`../specifications/ui/EDT-editor.md` EDT-FR-TOVY, EDT-FR-SJGJ, EDT-FR-SRXG,
  * and `SET-project-settings.md` SET-FR-16).
  *
- * The window mounts its own host, so the Edit button of a Draft template fence
+ * The window mounts its own host, so the Edit button of a Task template fence
  * opens the overlay inside this window. SNV-FR-56 does not apply here: the
  * window sets no closer of other overlays.
  */
@@ -44,7 +44,7 @@ import { resetMermaidForTest } from "./components/markdownMermaidRender";
 import { resetLayoutPreferencesCache } from "./state/layoutPreferences";
 import type { LayoutPreferences } from "./types";
 
-const TEMPLATE = "# Draft\n\n```mermaid\ngraph TD\nA-->B\n```\n";
+const TEMPLATE = "# Task\n\n```mermaid\ngraph TD\nA-->B\n```\n";
 
 /** EDT-FR-DNVJ: the layout record that this window shares with the main window. */
 let layout: LayoutPreferences | null = null;
@@ -100,7 +100,7 @@ afterEach(() => {
 
 const dialog = () => screen.getByRole("dialog", { name: "Edit Mermaid diagram" });
 
-/** Render the window on the Draft template, and open the overlay there. */
+/** Render the window on the Task template, and open the overlay there. */
 async function openOverlay() {
   render(<SettingsWindowApp initialSection="project/template" />);
   // The fence draws again once its diagram has rendered, so the button is
@@ -113,7 +113,7 @@ async function openOverlay() {
 }
 
 describe("the diagram viewer overlay in the Settings window", () => {
-  it("SET-FR-16, EDT-FR-TOVY, EDT-FR-YVAI: View diagram on a Draft template fence opens the viewer inside this window", async () => {
+  it("SET-FR-16, EDT-FR-TOVY, EDT-FR-YVAI: View diagram on a Task template fence opens the viewer inside this window", async () => {
     render(<SettingsWindowApp initialSection="project/template" />);
     await screen.findByRole("button", { name: "Mermaid diagram, edit source" });
     const settings = document.querySelector(".ProseMirror") as HTMLElement;
@@ -127,7 +127,7 @@ describe("the diagram viewer overlay in the Settings window", () => {
 });
 
 describe("the diagram editor overlay in the Settings window", () => {
-  it("EDT-FR-TOVY, SET-FR-16: Edit diagram on a Draft template fence opens the overlay inside this window", async () => {
+  it("EDT-FR-TOVY, SET-FR-16: Edit diagram on a Task template fence opens the overlay inside this window", async () => {
     const settings = await openOverlay();
     expect(within(dialog()).getByRole("textbox", { name: "Diagram source" })).toHaveValue(
       "graph TD\nA-->B",
@@ -142,7 +142,7 @@ describe("the diagram editor overlay in the Settings window", () => {
     expect(openingSpy).not.toHaveBeenCalledWith(expect.any(Function));
   });
 
-  it("EDT-FR-SRXG: Escape closes the overlay, and the Draft template stays", async () => {
+  it("EDT-FR-SRXG: Escape closes the overlay, and the Task template stays", async () => {
     await openOverlay();
     fireEvent.keyDown(within(dialog()).getByRole("textbox", { name: "Diagram source" }), {
       key: "Escape",

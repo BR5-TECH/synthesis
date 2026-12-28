@@ -1,7 +1,7 @@
 /**
  * RMP-FR-OZFI: the separator between the outline and the text of a feature
  * tab. A drag and the arrow keys move it, on the terms of
- * `DDS-draft-discussion.md` DDS-FR-PNXR; Home and End reach the two ends.
+ * `DDS-task-discussion.md` DDS-FR-PNXR; Home and End reach the two ends.
  */
 import { useEffect, useRef, useState } from "react";
 

@@ -101,7 +101,7 @@ pub fn rule_of(path: &str) -> (UnitKind, Join) {
         })
         .map(|(_, kind, join)| (*kind, *join))
         // A stray file below the root of the tasks is no task.
-        .filter(|(_, join)| *join != Join::Task || matches!(place(path), Place::Draft { .. }))
+        .filter(|(_, join)| *join != Join::Task || matches!(place(path), Place::Task { .. }))
         .unwrap_or((UnitKind::Other, Join::Whole))
 }
 
@@ -143,7 +143,7 @@ impl Side {
 
     fn add(&mut self, path: String, file: File) {
         match place(&path) {
-            Place::Draft { id, dir, rel } => {
+            Place::Task { id, dir, rel } => {
                 let task = self.tasks.entry(id.to_string()).or_default();
                 task.dir = dir.to_string();
                 task.files.insert(rel.to_string(), file);
@@ -332,7 +332,7 @@ pub fn join_texts(join: Join, before: &str, here: &str, there: &str) -> Option<J
 
 /// The thing at a path of a version of the branch.
 pub fn unit_at(repo: &Repository, tree: &Tree<'_>, path: &str) -> Option<Unit> {
-    if let Place::Draft { id, dir, .. } = place(&format!("{path}/")) {
+    if let Place::Task { id, dir, .. } = place(&format!("{path}/")) {
         let side = Side::of(Some(tree)).ok()?.tasks.remove(id)?;
         return Some(Unit { path: dir.to_string(), ..task::unit(repo, id, Some(&side)) });
     }

@@ -77,15 +77,14 @@ fn work_of<'a>(
     let unpublished = snapshot.unpublished();
     let mut out: Vec<Work> = Vec::new();
     for (proposal, row) in rows.filter(|(_, row)| row.state == RowState::Accepted) {
-        let made =
-            |draft: Option<String>| draft.and_then(|id| of_draft(snapshot, &unpublished, &id));
+        let made = |task: Option<String>| task.and_then(|id| of_task(snapshot, &unpublished, &id));
         let work = match &row.fields {
             RowFields::CreateIssue(_) => {
                 crate::map_plan::made_item(proposal, &row.key).and_then(|id| of_item(snapshot, &id))
             }
             RowFields::ModifyIssue(f) => of_item(snapshot, &f.number.item_id()),
-            RowFields::NewDraft(_) => made(row.result.as_ref().and_then(|r| r.draft_id.clone())),
-            RowFields::ModifyDraft(f) => made(Some(f.draft_id.clone())),
+            RowFields::NewTask(_) => made(row.result.as_ref().and_then(|r| r.task_id.clone())),
+            RowFields::ModifyTask(f) => made(Some(f.task_id.clone())),
             _ => None,
         };
         if let Some(work) = work.filter(|w| !out.iter().any(|o| o.id == w.id)) {
@@ -118,23 +117,23 @@ fn of_item(snapshot: &Snapshot, id: &str) -> Option<Work> {
     })
 }
 
-/// A change request counts as its task, where the task exists.
-fn of_draft(
+/// A task in the plan counts as its plan item.
+fn of_task(
     snapshot: &Snapshot,
-    unpublished: &[crate::factory::orchestrator::store::UnpublishedChangeRequest],
-    draft_id: &str,
+    unpublished: &[crate::factory::orchestrator::store::UnpublishedTask],
+    task_id: &str,
 ) -> Option<Work> {
-    if let Some(task) = snapshot.task_of(draft_id) {
-        return of_item(snapshot, &task);
+    if let Some(plan_item) = snapshot.plan_item_of(task_id) {
+        return of_item(snapshot, &plan_item);
     }
-    let draft = crate::drafts::draft_record(&snapshot.root, draft_id).ok()?;
-    let live = draft.status == crate::drafts::DraftStatus::Active
-        || unpublished.iter().any(|u| u.draft_id == draft_id);
+    let task = crate::tasks::task_record(&snapshot.root, task_id).ok()?;
+    let live = task.status == crate::tasks::TaskStatus::Active
+        || unpublished.iter().any(|u| u.task_id == task_id);
     live.then(|| Work {
-        kind: WorkKind::Change,
-        id: draft_id.to_string(),
-        title: draft.name,
-        status: NO_TASK,
+        kind: WorkKind::Task,
+        id: task_id.to_string(),
+        title: task.name,
+        status: NOT_IN_PLAN,
         pull_request: None,
         needs_go: true,
         finished: false,
@@ -160,8 +159,8 @@ fn proposed_of(app: &AppHandle<impl Runtime>, proposals: &[MapPlanProposal]) -> 
         }
         RowFields::ModifyIssue(_) => ProposedKind::Issue,
         RowFields::CreateMilestone(_) | RowFields::ModifyMilestone(_) => ProposedKind::Milestone,
-        RowFields::NewDraft(_) | RowFields::ModifyDraft(_) | RowFields::DropDraft(_) => {
-            ProposedKind::Change
+        RowFields::NewTask(_) | RowFields::ModifyTask(_) | RowFields::DropTask(_) => {
+            ProposedKind::Task
         }
     };
     let changed = |changes: &[crate::map_plan::RowChange]| {
@@ -170,11 +169,11 @@ fn proposed_of(app: &AppHandle<impl Runtime>, proposals: &[MapPlanProposal]) -> 
     };
     let text = |row: &MapPlanRow| match &row.fields {
         RowFields::CreateIssue(f) => f.body.clone().unwrap_or_default(),
-        RowFields::NewDraft(f) => f.body.clone(),
+        RowFields::NewTask(f) => f.body.clone(),
         RowFields::CreateMilestone(f) => f.description.clone().unwrap_or_default(),
         RowFields::ModifyIssue(f) => changed(&f.changes),
-        RowFields::ModifyDraft(f) => changed(&f.changes),
-        RowFields::ModifyMilestone(_) | RowFields::DropDraft(_) => String::new(),
+        RowFields::ModifyTask(f) => changed(&f.changes),
+        RowFields::ModifyMilestone(_) | RowFields::DropTask(_) => String::new(),
     };
     let row = |row: &MapPlanRow| ProposedRow {
         key: row.key.clone(),

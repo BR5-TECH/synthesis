@@ -5,7 +5,7 @@
  * GSD-FR-JCLL, GSD-FR-OCXC, GSD-FR-RRBM, GSD-FR-UQZH, GSD-FR-KLQD,
  * GSD-FR-YCOM, GSD-FR-WJHN).
  *
- * Both ask a name, whose placeholder is the draft's name and which an empty
+ * Both ask a name, whose placeholder is the task's name and which an empty
  * field leaves to that name. New stream names the branch checked out in
  * the active worktree, read only, because the run starts from it and its pull
  * request targets it. Factory work queue states that the choice approves the
@@ -18,7 +18,7 @@ export const BRANCHES_FAILED_ID = "graduation-new-stream-branches-failed";
 export interface NameFieldProps {
   name: string;
   onName: (name: string) => void;
-  /** GSD-FR-WJHN: the draft's name, which an empty field takes. */
+  /** GSD-FR-WJHN: the task's name, which an empty field takes. */
   placeholder: string;
   nameError: string | null;
   disabled: boolean;

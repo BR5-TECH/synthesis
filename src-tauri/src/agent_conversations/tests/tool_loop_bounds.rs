@@ -418,7 +418,7 @@ fn the_deadline_spans_the_whole_turn_rather_than_each_call_within_it() {
     // it (`ToolThenGated`) gates the model call that follows a tool rather than a
     // tool call itself, and the tool set comes from `conversation_tools`, which is
     // not injectable — deliberately, because CVL-FR-08 fixes the set by origin
-    // kind and `an_artifact_turn_is_offered_the_six_and_a_draft_turn_the_seven`
+    // kind and `an_artifact_turn_is_offered_the_six_and_a_task_turn_the_seven`
     // pins it exactly. A test-only tool added to reach this clause would falsify
     // the requirement that test exists to protect, so the discard itself is left
     // to the route that can gate there: cancellation, in

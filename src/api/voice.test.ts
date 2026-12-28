@@ -239,7 +239,7 @@ describe("the voice commands", () => {
 
   it("AGC-FR-YMFC, AGC-FR-PGSJ: the progress update takes the activity and the spoken language", async () => {
     core.invoke.mockResolvedValueOnce({ text: "Checking existing specifications." });
-    const activity = [{ tool: "search_specifications" }, { tool: "search_drafts", advisor: "sec" }];
+    const activity = [{ tool: "search_specifications" }, { tool: "search_tasks", advisor: "sec" }];
     await expect(writeVoiceProgressUpdate(activity, "English")).resolves.toEqual({
       text: "Checking existing specifications.",
     });

@@ -149,7 +149,7 @@ fn invalid() -> Result<ProcessOutput, crate::openspec::ProcessError> {
 
 /// The three causes of the apply gate, as its finding names them.
 /// PVC-FR-NEXL: the finding calls the change an OpenSpec change.
-const OPEN_TASKS: &str = "task(s) of the OpenSpec change are not done";
+const OPEN_TASKS: &str = "OpenSpec task(s) of the OpenSpec change are not done";
 const NOT_VALID: &str = "does not pass `openspec validate --strict`";
 const PLANNING_FILE: &str = "other than tasks.md";
 
@@ -310,7 +310,7 @@ fn a_completed_apply_run_lands_and_is_listed_as_a_change_apply() {
     let entry = listed.iter().find(|entry| entry.run_id == run.id).expect("the apply run");
     assert_eq!(entry.kind, crate::graduation::CompletedRunKind::ChangeApply);
     assert_eq!(entry.title, format!("Apply {CHANGE}"));
-    assert_eq!(entry.draft_id, "");
+    assert_eq!(entry.task_id, "");
     let wire = serde_json::to_value(entry).unwrap();
     assert_eq!(wire["kind"], "change_apply");
 }
@@ -333,7 +333,7 @@ fn change_log(fx: &Fixture, stream_id: &str) -> Vec<serde_json::Value> {
 // OCR-FR-XIBE, GRD-FR-NHRY, CST-FR-RJPT: an operation of an apply run and of a
 // rework run with one provider-reported usage record appends one
 // `token_usage` line of scope `graduation` to the change's log, beside its
-// `agent_operation` line, and no line to the log of a draft.
+// `agent_operation` line, and no line to the log of a task.
 //
 // The dispatch seam of an execution turn reports no usage of its own, so the
 // operation is measured here with the recorder that every turn uses.
@@ -369,13 +369,13 @@ fn a_reported_usage_of_a_change_run_is_a_token_usage_line_of_its_change() {
         let operation =
             lines.iter().find(|v| v["type"] == "agent_operation").expect("the operation");
         assert_eq!(operation["runId"], serde_json::json!(run.id), "{phase}");
-        assert!(!fx.root().join("statistics").exists(), "{phase}: no draft log is written");
+        assert!(!fx.root().join("statistics").exists(), "{phase}: no task log is written");
     }
 }
 
 // OCR-FR-XIBE, CST-FR-RJPT, GXD-FR-CYIW, GRD-FR-NHRY: every turn of a change
 // run appends one `agent_operation` to the change's statistics log with the
-// run id, and no line reaches the log of a draft.
+// run id, and no line reaches the log of a task.
 #[test]
 fn every_turn_of_an_apply_run_is_counted_against_its_change() {
     let (fx, _, _) = change_fixture(ALL_DONE);
@@ -390,7 +390,7 @@ fn every_turn_of_an_apply_run_is_counted_against_its_change() {
         .collect();
     assert_eq!(operations.len(), 2, "one line per turn: {operations:?}");
     assert!(operations.iter().all(|op| op["runId"] == serde_json::json!(run.id)));
-    assert!(!fx.root().join("statistics").exists(), "no draft log is written");
+    assert!(!fx.root().join("statistics").exists(), "no task log is written");
 
     let store = fx.app.state::<crate::project::ProjectState>().require_store().unwrap();
     let stats =

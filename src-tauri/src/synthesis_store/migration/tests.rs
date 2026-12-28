@@ -24,7 +24,7 @@ fn input<'a>(
     }
 }
 
-/// A project that holds the old layout: tracked drafts, notes and settings, a
+/// A project that holds the old layout: tracked tasks, notes and settings, a
 /// private history file that Git ignores, and a stream branch under the old
 /// prefix.
 pub(crate) fn legacy_world() -> World {
@@ -159,7 +159,7 @@ fn the_migration_copies_everything_and_changes_nothing_on_the_authors_branch() {
         assert!(on_branch.contains(&expected.to_string()), "{expected} is on the branch");
     }
     // The bytes are those of the author's branch. The application writes the
-    // Git files of the drafts root itself.
+    // Git files of the tasks root itself.
     let bytes = |repo: &Repository, path: &str| {
         let tree = repo.head().unwrap().peel_to_tree().unwrap();
         tree.get_path(Path::new(path)).unwrap().id()
@@ -283,7 +283,7 @@ fn a_change_outside_the_moved_set_does_not_block_and_stays_untouched() {
 
 // SBM-FR-WEXC, SBM-FR-NYTA, SBM-FR-JOSV:
 #[test]
-fn an_uncommitted_draft_change_blocks_with_an_action_and_loses_nothing() {
+fn an_uncommitted_task_change_blocks_with_an_action_and_loses_nothing() {
     let world = legacy_world();
     world.write(".synthesis/drafts/Core/1a0773af064-0000-5406e765/files/Prompt.md", "edited\n");
     let blocked = run_migration(&world).unwrap_err();
@@ -324,7 +324,7 @@ fn the_ignore_file_of_the_application_is_no_change_of_the_author() {
 
 // SBM-FR-WEXC: the first blocker that holds is the one that shows.
 #[test]
-fn uncommitted_drafts_show_before_an_active_run() {
+fn uncommitted_tasks_show_before_an_active_run() {
     let world = legacy_world();
     world.write(".synthesis/notes/n.md", "edited\n");
     let primary = world.repo();
@@ -533,7 +533,7 @@ pub(crate) fn remove_identity(world: &World) {
 }
 
 // SBM-FR-RHKT: a repository with no author cannot commit the copy. The blocker
-// names the cause and the action, the journal stays, and no draft is lost.
+// names the cause and the action, the journal stays, and no task is lost.
 #[test]
 fn a_missing_git_identity_blocks_the_commit_step_with_an_action_and_loses_nothing() {
     let world = legacy_world();
@@ -565,11 +565,11 @@ fn a_missing_git_identity_blocks_the_commit_step_with_an_action_and_loses_nothin
 // SBM-FR-TGYW: another project of the repository holds unfinished text in the
 // same worktree. The migration of this project does not commit it.
 #[test]
-fn a_migration_does_not_commit_the_held_draft_of_another_project() {
+fn a_migration_does_not_commit_the_held_task_of_another_project() {
     use crate::synthesis_store::sync::tests::write_in;
     let world = World::new();
-    let draft = ".synthesis/drafts/1a0773af064-0000-5406e765";
-    world.write(&format!("apps/two/{draft}/draft.toml"), "two\n");
+    let task = ".synthesis/drafts/1a0773af064-0000-5406e765";
+    world.write(&format!("apps/two/{task}/draft.toml"), "two\n");
     world.commit_all("the second project");
     let primary = world.repo();
     let (store_dir, journal) = (world.store_dir(), journal_path_in(&world.base, &world.repo_path));
@@ -587,7 +587,7 @@ fn a_migration_does_not_commit_the_held_draft_of_another_project() {
     migrate(&base).expect("migration");
 
     let stored = tracked(&open_store(&store_dir).unwrap(), "apps/");
-    assert!(stored.contains(&format!("apps/two/{draft}/draft.toml")));
+    assert!(stored.contains(&format!("apps/two/{task}/draft.toml")));
     assert!(!stored.iter().any(|path| path.starts_with("apps/one")));
     assert!(store_dir.join(held).exists());
 }

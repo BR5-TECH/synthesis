@@ -290,14 +290,14 @@ fn an_executable_file_keeps_its_mode() {
 #[test]
 fn the_ignore_patterns_match_the_way_docker_spells_them() {
     let ignore = DockerIgnore::parse(
-        "\n# a comment\nnode_modules\n*.log\ndocs/**/draft.md\nbuild/\n!build/keep\n",
+        "\n# a comment\nnode_modules\n*.log\ndocs/**/task.md\nbuild/\n!build/keep\n",
     );
     assert!(ignore.excludes(Path::new("node_modules")));
     assert!(ignore.excludes(Path::new("node_modules/left-pad/index.js")));
     assert!(ignore.excludes(Path::new("app.log")));
     assert!(!ignore.excludes(Path::new("app.log.txt")));
-    assert!(ignore.excludes(Path::new("docs/a/b/draft.md")));
-    assert!(ignore.excludes(Path::new("docs/draft.md")));
+    assert!(ignore.excludes(Path::new("docs/a/b/task.md")));
+    assert!(ignore.excludes(Path::new("docs/task.md")));
     assert!(!ignore.excludes(Path::new("docs/final.md")));
     assert!(ignore.excludes(Path::new("build/artifact")));
     // The last matching rule decides, which is what makes `!` a

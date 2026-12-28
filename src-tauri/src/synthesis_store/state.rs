@@ -107,15 +107,15 @@ impl SynthesisState {
     }
 }
 
-/// Share one draft: commit it to the branch and push it (SBY-FR-XOMT). Called
-/// where a decision of the author about the draft landed. Never blocks and never
+/// Share one task: commit it to the branch and push it (SBY-FR-XOMT). Called
+/// where a decision of the author about the task landed. Never blocks and never
 /// fails. A project with no store ignores it.
-pub fn share_draft<R: tauri::Runtime>(app: &tauri::AppHandle<R>, draft_id: &str) {
+pub fn share_task<R: tauri::Runtime>(app: &tauri::AppHandle<R>, task_id: &str) {
     use crate::project_scope::ProjectStores as _;
-    if draft_id.is_empty() {
+    if task_id.is_empty() {
         return;
     }
     if let Some(worker) = app.try_project_store::<SynthesisState>().and_then(|s| s.worker()) {
-        worker.share(draft_id);
+        worker.share(task_id);
     }
 }

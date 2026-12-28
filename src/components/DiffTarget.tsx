@@ -38,7 +38,7 @@ import type { TokenSpan } from "../state/syntaxHighlight";
  *
  * Deliberately not "the session" or "the candidate buffer": a Diff tab's target
  * is the artifact's editing session (DFV-FR-42) and a review's is the proposal's
- * candidate (`DCR-draft-change-review.md` DCR-FR-25), and the rows must not be
+ * candidate (`DCR-task-change-review.md` DCR-FR-25), and the rows must not be
  * able to tell which they are rendering — or the six mode combinations would
  * have to be written twice.
  */

@@ -28,8 +28,8 @@ A decision in the Dashboard conversation is a card: the question, the facts that
 14. **DCC-FR-SJDB** The card of a **run question** holds the question block of `GEA-graduation-escalation-answering.md`, with the item, the pass, and the minutes that are left. Its primary action is **Answer**.
 15. **DCC-FR-DRQG** The card of a **merge** has the title `Merge <task> into <branch>?` and the facts **Review** with the verdict and the pass, **Checks**, **Proof** with a link that opens it, **Change** with the count of files and the added and removed lines, and **Merge rule**.
 16. **DCC-FR-DNEH** Its actions are **Merge** and **Send back…**, on the terms of `MGD-merge-decision.md` MGD-FR-INYI and MGD-FR-MWJB. While the state is not green, the card names each reason, and **Merge** is replaced by **Open the merge**, which opens the merge decision tab.
-17. **DCC-FR-TEVZ** The card of a **go** states what the Go does in the words of `BTD-batch-decision.md` BTD-FR-UXFX. It lists each change request that it approves with a link to its text, the overlaps, and the limit of the milestone from 80% of it.
-18. **DCC-FR-GZUK** Its primary action **Go** invokes `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"` with what the shown preview answered. **Choose…** opens the Go window. Where the preview holds an overlap or an item that was changed, or names more than 6 change requests, **Choose…** is the only action.
+17. **DCC-FR-TEVZ** The card of a **go** states what the Go does in the words of `BTD-batch-decision.md` BTD-FR-UXFX. It lists each task that it approves with a link to its text, the overlaps, and the limit of the milestone from 80% of it.
+18. **DCC-FR-GZUK** Its primary action **Go** invokes `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"` with what the shown preview answered. **Choose…** opens the Go window. Where the preview holds an overlap or an item that was changed, or names more than 6 tasks, **Choose…** is the only action.
    - *Why:* these need a choice for each row, and the window has the room for it.
 19. **DCC-FR-QYYU** The card of a **failed run** states the cause in words, the passes, and what waits for the item. Its actions are **Start again**, **Send back…** where the run has a pull request, and **Open the run**. **Discard…** stands in its menu and asks one time.
 20. **DCC-FR-LLJC** The card of the **cost gate** states the scope, the spend, and the limit. Its actions are **Raise the limit…**, which opens the dialog of `PRL-project-line.md` PRL-FR-DEIV, and **Resume new runs**.
@@ -74,7 +74,7 @@ A decision in the Dashboard conversation is a card: the question, the facts that
 │ [Accept all 4]  Reject all       Or decide each one in the text│
 └───────────────────────────────────────────────────────────────┘
 ```
-- Layout notes: a card uses the card rules of `DDS-draft-discussion.md` DDS-FR-BRHN. The row of actions has the ground `--bg-surface`. A decided line has a 1px `--border-1` border, and its first word has the tone of its result.
+- Layout notes: a card uses the card rules of `DDS-task-discussion.md` DDS-FR-BRHN. The row of actions has the ground `--bg-surface`. A decided line has a 1px `--border-1` border, and its first word has the tone of its result.
 
 ## UI contract boundary
 - **Owned by the UI**: the form of each card, the current card, the folding, the texts of the results, focus, and the routing of each link.

@@ -151,19 +151,19 @@ pub(super) fn wait_for_terminal(h: &Harness, turn_id: &str) -> AgentTurn {
     );
 }
 
-/// A draft holding its one prompt, and a discussion on it carrying `earlier`
+/// A task holding its one prompt, and a discussion on it carrying `earlier`
 /// before the comment that addresses the agent.
 pub(super) fn seed_discussion(h: &Harness, earlier: &[&str]) -> (String, Discussion) {
     let created =
-        crate::drafts::create_draft_at_root(&h.root(), Some("artifact-window")).expect("draft");
-    let draft_id = created.draft.id.clone();
-    crate::drafts::save_draft_file_impl(&h.root(), &draft_id, &created.file, "Loose notes.")
+        crate::tasks::create_task_at_root(&h.root(), Some("artifact-window")).expect("draft");
+    let task_id = created.task.id.clone();
+    crate::tasks::save_task_file_impl(&h.root(), &task_id, &created.file, "Loose notes.")
         .expect("write");
 
     let mut thread = crate::comments::open_discussion_in(
         &h.root(),
         &h.root(),
-        &crate::comments::DiscussionTarget::Draft { draft_id: draft_id.clone() },
+        &crate::comments::DiscussionTarget::Task { task_id: task_id.clone() },
         None,
         earlier.first().copied().unwrap_or("@arch what now?").to_string(),
         Vec::new(),
@@ -173,7 +173,7 @@ pub(super) fn seed_discussion(h: &Harness, earlier: &[&str]) -> (String, Discuss
     for (i, body) in earlier.iter().skip(1).enumerate() {
         thread = crate::comments::add_comment_to(
             &h.root(),
-            crate::comments::ThreadRef::discussion(&draft_id),
+            crate::comments::ThreadRef::discussion(&task_id),
             &thread.id,
             (*body).to_string(),
             Vec::new(),
@@ -185,7 +185,7 @@ pub(super) fn seed_discussion(h: &Harness, earlier: &[&str]) -> (String, Discuss
         )
         .expect("reply");
     }
-    (draft_id, thread)
+    (task_id, thread)
 }
 
 /// The section a tag names, or a failure naming the tag that was missing.
@@ -251,12 +251,12 @@ pub(super) fn asks(question: &str) -> ScriptedReply {
     )
 }
 
-/// CVL-FR-08: the tenth on a draft origin.
+/// CVL-FR-08: the tenth on a task origin.
 ///
-/// `search_changes`, `read_change`, and `search_notes` are deliberately *not*
+/// `search_tasks`, `read_task`, and `search_notes` are deliberately *not*
 /// here: reading what the project has planned and what its author has noted are
 /// moves every origin has, and only offering a rewrite is bound to one.
-pub(super) const DRAFT_ONLY_TOOL: &str = "propose_change_edits";
+pub(super) const TASK_ONLY_TOOL: &str = "propose_task_edits";
 
 // The nine every turn gets, in the order `conversation_tools` names them.
 //
@@ -464,15 +464,15 @@ pub(super) fn rig_tool_call(
 
 /// Write a `draft`-scoped log by hand.
 ///
-/// No surface produces one yet — the rail's draft scope is CMS-FR-36's and is
+/// No surface produces one yet — the rail's task scope is CMS-FR-36's and is
 /// not implemented — so the builder is exercised against a log written exactly
 /// the way that surface will write it.
-pub(super) fn seed_draft_thread(h: &Harness, draft_id: &str, file_rel: &str) -> Discussion {
-    // CMS-FR-37: in the repository machine store, under the draft's stable id.
-    let dir = h.root().join(format!("drafts/{draft_id}/comments"));
+pub(super) fn seed_task_thread(h: &Harness, task_id: &str, file_rel: &str) -> Discussion {
+    // CMS-FR-37: in the repository machine store, under the task's stable id.
+    let dir = h.root().join(format!("drafts/{task_id}/comments"));
     std::fs::create_dir_all(&dir).expect("comments dir");
     let log = dir.join(format!("{}.jsonl", crate::comments::log_id(file_rel)));
-    let thread_id = "draft-thread-1";
+    let thread_id = "task-thread-1";
     let opened = serde_json::json!({
         "v": 1, "eventId": "e1", "threadId": thread_id, "at": "2026-01-01T00:00:00Z",
         "by": { "kind": "human", "login": "ada" },
@@ -487,10 +487,10 @@ pub(super) fn seed_draft_thread(h: &Harness, draft_id: &str, file_rel: &str) -> 
         "commentId": "c1", "body": "@arch is this two specs?", "quotes": [],
     });
     std::fs::write(&log, format!("{opened}\n{commented}\n")).expect("log");
-    crate::comments::list_draft_fragment_discussions_in(&h.root(), draft_id, file_rel)
+    crate::comments::list_task_fragment_discussions_in(&h.root(), task_id, file_rel)
         .into_iter()
         .next()
-        .expect("draft thread")
+        .expect("task thread")
 }
 
 /// A note and its discussion, returned as the origin a turn would carry.
@@ -786,8 +786,8 @@ impl CompletionSeam for ToolThenGated {
 pub(super) const EXPECTED_TOOLS: [&str; 14] = [
     "search_specifications",
     "read_file",
-    "search_changes",
-    "read_change",
+    "search_tasks",
+    "read_task",
     "search_notes",
     "search_documents",
     "get_document",
@@ -801,14 +801,14 @@ pub(super) const EXPECTED_TOOLS: [&str; 14] = [
 ];
 
 /// CVL-FR-HDQY: the tools that every turn on every target is attached after the
-/// plan tools: the two HLD read tools and `propose_new_change`. They come
+/// plan tools: the two HLD read tools and `propose_new_task`. They come
 /// before the tools of the MCP servers.
 pub(super) const PLAN_WORK_TAIL: [&str; 7] = [
     crate::tools::factory_tools::READ_HLD_FEATURE,
     crate::tools::factory_tools::LIST_HLD_FEATURES,
     crate::tools::factory_tools::LIST_SPECIFICATIONS,
     crate::tools::create_document::NAME,
-    crate::tools::propose_new_draft::NAME,
+    crate::tools::propose_new_task::NAME,
     // MRT-FR-YTMG: while memory is off, the one tool of the memory set.
     crate::tools::read_discussion::READ_DISCUSSION,
     // DLG-FR-DJSK: each of these turns can delegate.

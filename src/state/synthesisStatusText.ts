@@ -10,8 +10,8 @@ export function synthesisStatusText(status: SynthesisStatus | null): string {
   const { migration, sync } = status;
   if (migration.state === "running") {
     return migration.step
-      ? `Moving drafts to the synthesis branch: ${migration.step}`
-      : "Moving drafts to the synthesis branch";
+      ? `Moving tasks to the synthesis branch: ${migration.step}`
+      : "Moving tasks to the synthesis branch";
   }
   if (migration.state === "blocked" && migration.blocker) {
     return migration.blocker.message;
@@ -20,29 +20,29 @@ export function synthesisStatusText(status: SynthesisStatus | null): string {
   if (conflicts > 0) return conflicts === 1 ? "1 conflict" : `${conflicts} conflicts`;
   switch (sync.state) {
     case "failed":
-      return "Drafts not pushed, will retry";
+      return "Tasks not pushed, will retry";
     case "pushing":
-      return "Pushing drafts";
+      return "Pushing tasks";
     case "pending":
       if (sync.pendingCommits === 0) break;
       return sync.pendingCommits === 1
-        ? "1 change not pushed"
-        : `${sync.pendingCommits} changes not pushed`;
+        ? "1 commit not pushed"
+        : `${sync.pendingCommits} commits not pushed`;
   }
   const notices = sync.notices ?? 0;
   if (notices > 0) return synthesisNoticeWords(notices);
-  if (migration.oldCopies) return `Old draft copies on ${migration.oldCopies.base}`;
-  const held = sync.heldDrafts ?? 0;
+  if (migration.oldCopies) return `Old task copies on ${migration.oldCopies.base}`;
+  const held = sync.heldTasks ?? 0;
   if (held === 0) return "";
   // SSC-FR-UJQC
   return held === 1
-    ? "1 draft only on this machine"
-    : `${held} drafts only on this machine`;
+    ? "1 task only on this machine"
+    : `${held} tasks only on this machine`;
 }
 
 /** SSC-FR-NMZV: a colleague decided over a shared change of this person. */
 export const synthesisNoticeWords = (count: number): string =>
-  count === 1 ? "Your change was replaced" : `${count} of your changes were replaced`;
+  count === 1 ? "Your version was replaced" : `${count} of your versions were replaced`;
 
 /** SSC-FR-PGLB: the reason of a failed push, in words. */
 export function synthesisReasonWords(reason: string): string {
@@ -62,20 +62,20 @@ export function synthesisReasonWords(reason: string): string {
   }
 }
 
-/** SSC-FR-BDZN: what the held drafts are. */
-export function synthesisHeldDraftsWords(held: number): string {
+/** SSC-FR-BDZN: what the held tasks are. */
+export function synthesisHeldTasksWords(held: number): string {
   return held === 1
-    ? "1 draft has changes that are only on this machine."
-    : `${held} drafts have changes that are only on this machine.`;
+    ? "1 task has changes that are only on this machine."
+    : `${held} tasks have changes that are only on this machine.`;
 }
 
-/** SSC-FR-MJKT: where the drafts are, and what the code branch still tracks. */
+/** SSC-FR-MJKT: where the tasks are, and what the code branch still tracks. */
 export function synthesisOldCopiesWords({ base, count }: SynthesisOldCopies): string {
   const copies =
     count === 1
       ? "1 old copy that the application does not use"
       : `${count} old copies that the application does not use`;
-  return `Your drafts are safe on the synthesis branch. ${base} still tracks ${copies}.`;
+  return `Your tasks are safe on the synthesis branch. ${base} still tracks ${copies}.`;
 }
 
 /** SSC-FR-KEGU: what to do with the branch that removes the old copies. */
@@ -89,11 +89,11 @@ export function synthesisMigrationWords(
 ): string {
   switch (state) {
     case "running":
-      return "Moving drafts to the synthesis branch";
+      return "Moving tasks to the synthesis branch";
     case "blocked":
       return "The move to the synthesis branch is blocked";
     case "done":
-      return "Drafts are on the synthesis branch";
+      return "Tasks are on the synthesis branch";
     case "adopted":
       return "The synthesis branch of the remote is in use";
     default:
@@ -111,11 +111,11 @@ export function synthesisSyncWords(
     case "synced":
       return "All shared changes are pushed";
     case "pending":
-      return "Drafts wait to be pushed";
+      return "Tasks wait to be pushed";
     case "pushing":
-      return "Pushing drafts";
+      return "Pushing tasks";
     case "failed":
-      return "Drafts are not pushed";
+      return "Tasks are not pushed";
     default:
       return "The synthesis branch is not in use";
   }

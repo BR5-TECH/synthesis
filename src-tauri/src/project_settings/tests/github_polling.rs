@@ -12,7 +12,7 @@ fn fresh() -> (TempDir, crate::fs::RootFs) {
     (dir, root)
 }
 
-fn claim(number: u64, draft: Option<&str>) -> GithubPendingClaim {
+fn claim(number: u64, task: Option<&str>) -> GithubPendingClaim {
     GithubPendingClaim {
         repository_host: "github.com".into(),
         repository_owner: "acme".into(),
@@ -20,7 +20,7 @@ fn claim(number: u64, draft: Option<&str>) -> GithubPendingClaim {
         issue_number: number,
         issue_url: format!("https://github.com/acme/widgets/issues/{number}"),
         project_node_id: "PVT_1".into(),
-        draft_id: draft.map(str::to_string),
+        task_id: task.map(str::to_string),
         claimed_at: "2026-10-02T09:00:00Z".into(),
     }
 }
@@ -154,13 +154,13 @@ fn the_status_names_are_stored_and_repaired_to_unset() {
 }
 
 /// PSS-FR-TXBB: the pending claims are a project-local list; a write carries
-/// every other project-local section through. A claim with no shadow draft yet
-/// stores no draft id, and the wire shape carries it as `null`.
+/// every other project-local section through. A claim with no shadow task yet
+/// stores no task id, and the wire shape carries it as `null`.
 #[test]
 fn the_pending_claims_are_project_local_and_merge_into_the_store() {
     let (dir, root) = fresh();
     assert!(load_github_pending_claims_from(&root).is_empty(), "a missing list reads as empty");
-    save_drafts_panel_state_to(&root, drafts_state(DraftsStatusFilter::Archived, "x", &["UI"]))
+    save_tasks_panel_state_to(&root, tasks_state(TasksStatusFilter::Archived, "x", &["UI"]))
         .unwrap();
 
     let json = serde_json::to_value(claim(4, None)).unwrap();
@@ -171,10 +171,10 @@ fn the_pending_claims_are_project_local_and_merge_into_the_store() {
     let claims = vec![claim(4, None), claim(5, Some("d-5"))];
     save_github_pending_claims_to(&root, &claims).unwrap();
     assert_eq!(load_github_pending_claims_from(&root), claims);
-    assert_eq!(load_drafts_panel_state_from(&root).text_filter, "x", "carried through");
+    assert_eq!(load_tasks_panel_state_from(&root).text_filter, "x", "carried through");
 
     // A write of another section carries the claims through.
-    save_drafts_panel_state_to(&root, DraftsPanelState::default()).unwrap();
+    save_tasks_panel_state_to(&root, TasksPanelState::default()).unwrap();
     assert_eq!(load_github_pending_claims_from(&root), claims);
 
     // An empty list has no key.

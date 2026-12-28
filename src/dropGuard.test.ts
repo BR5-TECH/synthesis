@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./logging", () => ({ logDebug: vi.fn() }));
 
 import { installDropGuard } from "./dropGuard";
-import { DRAG_TYPE, DRAG_ZONE_ATTRIBUTE } from "./components/draftsTree";
+import { DRAG_TYPE, DRAG_ZONE_ATTRIBUTE } from "./components/tasksTree";
 import { logDebug } from "./logging";
 
 interface FakeTransfer {
@@ -141,7 +141,7 @@ describe("drop guard", () => {
     expect(event.defaultPrevented).toBe(false);
   });
 
-  it("DRP-FR-PXMK, DRP-FR-27: a row drag inside the Drafts panel's region is never touched", () => {
+  it("DRP-FR-PXMK, DRP-FR-27: a row drag inside the Tasks panel's region is never touched", () => {
     const zone = document.createElement("div");
     zone.setAttribute(DRAG_ZONE_ATTRIBUTE, "");
     const row = document.createElement("div");
@@ -153,7 +153,7 @@ describe("drop guard", () => {
     expect(dataTransfer.dropEffect).toBe("move");
   });
 
-  it("DRP-FR-PXMK: a row drag outside the Drafts panel reaches no other surface", () => {
+  it("DRP-FR-PXMK: a row drag outside the Tasks panel reaches no other surface", () => {
     // As the rich editor and the comment composer do: they accept every drag.
     const editor = document.createElement("div");
     editor.setAttribute("contenteditable", "true");

@@ -3,15 +3,15 @@
  * sidebar and the list of all pages on the home page both read it.
  */
 export const SECTIONS = [
-  ["Start", ["start/what-is-synthesis", "start/install", "start/first-change", "start/concepts"]],
+  ["Start", ["start/what-is-synthesis", "start/install", "start/first-task", "start/concepts"]],
   ["Set up", ["setup/ai-providers", "setup/coding-agents", "setup/agent-image", "setup/github", "setup/voice"]],
   [
     "Daily work",
     [
       "work/window",
-      "work/write-a-change",
-      "work/discuss-a-change",
-      "work/implement-a-change",
+      "work/write-a-task",
+      "work/discuss-a-task",
+      "work/implement-a-task",
       "work/review-and-merge",
       "work/editor-and-diagrams",
       "work/notes-and-documents",
@@ -20,7 +20,7 @@ export const SECTIONS = [
   ],
   [
     "Plan a product",
-    ["plan/factory", "plan/roadmap", "plan/change-requests", "plan/decisions-and-limits", "plan/map", "plan/openspec"],
+    ["plan/factory", "plan/roadmap", "plan/tasks", "plan/decisions-and-limits", "plan/map", "plan/openspec"],
   ],
   [
     "Work on other computers",
@@ -43,4 +43,13 @@ export const SECTIONS = [
       "reference/troubleshooting",
     ],
   ],
+];
+
+/** The old address of each page that moved, and the page that it leads to (DOC-FR-RNKH). */
+export const MOVED = [
+  ["start/first-change", "start/first-task"],
+  ["work/write-a-change", "work/write-a-task"],
+  ["work/discuss-a-change", "work/discuss-a-task"],
+  ["work/implement-a-change", "work/implement-a-task"],
+  ["plan/change-requests", "plan/tasks"],
 ];

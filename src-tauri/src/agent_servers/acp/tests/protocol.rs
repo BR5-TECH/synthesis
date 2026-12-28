@@ -204,22 +204,19 @@ fn a_session_moves_between_surfaces() {
         let id = session(&mut client).await;
         let choose =
             |value: &str| json!({ "sessionId": id, "configId": "surface", "value": value });
-        for (surface, text) in [("draft:d1", "one"), ("project", "two"), ("draft:d1", "three")] {
+        for (surface, text) in [("task:d1", "one"), ("project", "two"), ("task:d1", "three")] {
             let set = client.call("session/set_config_option", choose(surface)).await.unwrap();
             assert_eq!(set["configOptions"][0]["currentValue"], surface);
             client.call("session/prompt", prompt(&id, text)).await.unwrap_err();
         }
-        assert_eq!(
-            code(client.call("session/set_config_option", choose("draft:d9")).await),
-            -32602
-        );
-        let draft = Place::Draft("d1".into());
+        assert_eq!(code(client.call("session/set_config_option", choose("task:d9")).await), -32602);
+        let task = Place::Task("d1".into());
         assert_eq!(
             *desk.posts.lock().unwrap(),
             [
-                (draft.clone(), None, "one".to_string()),
+                (task.clone(), None, "one".to_string()),
                 (Place::Project, None, "two".into()),
-                (draft, Some("draft:d1".into()), "three".into()),
+                (task, Some("task:d1".into()), "three".into()),
             ]
         );
     });

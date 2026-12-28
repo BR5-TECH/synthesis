@@ -605,7 +605,7 @@ describe("the start-preflight route (CMW-FR-03 / CMW-FR-07 / CMW-FR-08)", () => 
     ).toBe(false);
   });
 
-  it("CMW-FR-03, CMW-FR-06, CMW-FR-07, CMW-FR-08, CMW-FR-09, CMW-FR-13: the same window from the Changes panel carries no expected worktree", async () => {
+  it("CMW-FR-03, CMW-FR-06, CMW-FR-07, CMW-FR-08, CMW-FR-09, CMW-FR-13: the same window from the Commits panel carries no expected worktree", async () => {
     renderWindow();
     await userEvent.type(messageEditor(), "msg");
     await userEvent.click(commitButton());

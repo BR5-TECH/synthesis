@@ -130,7 +130,7 @@
      by its container and the part carrying the two entries is unreachable.
 
      Trailing is the default, for a control ending a control row
-     (`.draft-composer__actions`, `justify-content: flex-end`). Anchoring
+     (`.task-composer__actions`, `justify-content: flex-end`). Anchoring
      leftward there also keeps the rail from acquiring horizontal scroll, which
      the link form's `autoFocus` would otherwise ride to drag every card off the
      margin. */

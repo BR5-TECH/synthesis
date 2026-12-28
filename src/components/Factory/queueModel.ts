@@ -58,8 +58,8 @@ export function statusWord(item: FactoryItem, labelOf: (itemId: string) => strin
   switch (item.status) {
     case "not_approved":
       return "to approve";
-    case "no_change_request":
-      return "no change request";
+    case "no_text":
+      return "no text";
     case "shelved":
       return "on the shelf";
     case "waiting":
@@ -265,12 +265,12 @@ export function shelfOf(state: FactoryState, plan: FactoryPlan, milestoneId: str
 export const needsStart = (item: FactoryItem): boolean =>
   item.status === "ready" && !item.waitsForSlot && !item.startAccepted;
 
-/** WQU-FR-QVED: whether a Go on the lane has something to do. `drafts`: a change request of it has no task yet. */
-export function laneCanGo(lane: QueueLane, drafts: boolean): boolean {
+/** WQU-FR-QVED: whether a Go on the lane has something to do. `tasks`: a task of it is not in the plan yet. */
+export function laneCanGo(lane: QueueLane, tasks: boolean): boolean {
   if (lane.deliveredOutside) return false;
-  if (drafts) return true;
-  // A feature with no change request is work to plan.
-  if (lane.toApprove) return lane.chips.some((c) => c.item.changeRequest !== null);
+  if (tasks) return true;
+  // A feature with no task is work to plan.
+  if (lane.toApprove) return lane.chips.some((c) => c.item.taskText !== null);
   return lane.tasksToApprove > 0 || lane.chips.some((c) => needsStart(c.item) || c.word === "to approve");
 }
 
@@ -313,7 +313,7 @@ const latestRunOf = (item: FactoryItem): string | null => item.runs[item.runs.le
 /**
  * WQU-FR-IURY: the surface that the chip of an ad-hoc row opens, on the terms
  * of WQU-FR-KKBS. `to approve` opens nothing (WQU-FR-OPQG). An ad-hoc item has
- * no change request tab, so a row with no run opens nothing.
+ * no task tab, so a row with no run opens nothing.
  */
 export function adhocRoute(chip: QueueChip): FactoryRoute | null {
   if (chip.word === "to approve") return null;

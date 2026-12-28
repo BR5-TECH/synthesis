@@ -165,13 +165,13 @@ impl Outcome {
 
     // -- the handoff (GTE-FR-LMXV) ------------------------------------------------
 
-    /// GRD-FR-VCTH: the run is named `Merge <stream name>`, holds no draft, no
+    /// GRD-FR-VCTH: the run is named `Merge <stream name>`, holds no task, no
     /// standing work and no direct target.
     pub(crate) fn expect_merge_run_named(self, name: &str) -> Self {
         let run = self.fx.reload(&self.run.id);
         assert_eq!(self.merge_data().name, name, "[{}] the run's title", self.name);
-        assert_eq!(run.input.draft_id, "", "[{}] the run names no draft", self.name);
-        assert_eq!(run.input.draft_name, "", "[{}] the run names no draft title", self.name);
+        assert_eq!(run.input.task_id, "", "[{}] the run names no task", self.name);
+        assert_eq!(run.input.task_name, "", "[{}] the run names no task title", self.name);
         assert_eq!(
             run.input.prompt_checksum,
             crate::fs::sha256_bytes(run.input.prompt.as_bytes()),

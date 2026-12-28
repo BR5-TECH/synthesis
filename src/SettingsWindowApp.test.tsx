@@ -209,7 +209,7 @@ describe("the window renders its own settings and nothing of the shell (SWN-FR-0
 
   it("SWN-FR-02, SET-FR-03: renders the Project group, and reads the project behind it", async () => {
     renderProject();
-    await screen.findByText("Change template");
+    await screen.findByText("Task template");
     await waitFor(() =>
       expect(calls("get_settings_window_context")).toHaveLength(1),
     );
@@ -420,7 +420,7 @@ describe("the save-before-close sweep (SWN-FR-08 / SWN-FR-10)", () => {
   });
 
   it("SWN-FR-08, SWN-FR-09: writes a section that is not the one on screen", async () => {
-    // The Draft template section holds the window's one pending change in this
+    // The Task template section holds the window's one pending change in this
     // build. Open it, type, navigate away to another section — leaving it
     // mounted-and-gone — and close from there.
     renderProject("template");
@@ -474,7 +474,7 @@ describe("a failed save cancels the close (SWN-FR-11)", () => {
       (screen.getByLabelText("Markdown source") as HTMLTextAreaElement).value,
     ).toBe("# Context");
     // …and the section states the failure and offers its retry.
-    expect(screen.getByTestId("draft-template-status")).toHaveTextContent(
+    expect(screen.getByTestId("task-template-status")).toHaveTextContent(
       /could not be saved/i,
     );
     expect(

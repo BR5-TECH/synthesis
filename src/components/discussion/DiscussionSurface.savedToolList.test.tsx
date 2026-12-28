@@ -171,7 +171,7 @@ describe("CTA-FR-RFQB, CTA-FR-KDTM: the saved row after its comment", () => {
     expect(row.querySelector(".comment__quote-button")).toBeNull();
   });
 
-  it("CTA-FR-MWPE: the draft column's stream variant renders the same row after the comment", () => {
+  it("CTA-FR-MWPE: the task column's stream variant renders the same row after the comment", () => {
     render(surface(discussion(agentComment("c2", "arch", saved)), { variant: "stream" }));
     const row = screen.getByTestId("saved-activity-row");
     expect(row).toHaveTextContent("@arch called 2 tools");
@@ -226,13 +226,13 @@ describe("PVC-FR-LGYT, PVC-FR-PXOE, PVC-FR-JBPC: a saved call with a legacy name
     fireEvent.click(screen.getByTestId("saved-activity-row-toggle"));
     return screen.getByTestId("tool-call-entry").querySelector(".tool-calls__name")!.textContent!;
   };
-  const DRAFT = { kind: "draft", draftId: "dr1" } as const;
+  const TASK = { kind: "draft", draftId: "dr1" } as const;
   const CHANGE = { kind: "change", streamId: "s1", change: "add-voice" } as const;
 
   for (const variant of ["card", "stream"] as const) {
-    it(`${variant}: on a change target, saved read_draft shows read_change`, () => {
-      render(surface(onTarget(DRAFT, "read_draft"), { variant }));
-      expect(shownTool()).toBe("read_change");
+    it(`${variant}: on a task target, saved read_change shows read_task`, () => {
+      render(surface(onTarget(TASK, "read_change"), { variant }));
+      expect(shownTool()).toBe("read_task");
     });
 
     it(`${variant}: on an OpenSpec change target, saved propose_change_edits shows propose_openspec_change_edits`, () => {
@@ -240,9 +240,9 @@ describe("PVC-FR-LGYT, PVC-FR-PXOE, PVC-FR-JBPC: a saved call with a legacy name
       expect(shownTool()).toBe("propose_openspec_change_edits");
     });
 
-    it(`${variant}: on a change target, saved propose_change_edits keeps its name`, () => {
-      render(surface(onTarget(DRAFT, "propose_change_edits"), { variant }));
-      expect(shownTool()).toBe("propose_change_edits");
+    it(`${variant}: on a task target, saved propose_change_edits shows propose_task_edits`, () => {
+      render(surface(onTarget(TASK, "propose_change_edits"), { variant }));
+      expect(shownTool()).toBe("propose_task_edits");
     });
   }
 });
@@ -304,7 +304,7 @@ describe("CTA-FR-RFQB, CMS-FR-TXRB: the first question of a submitted set", () =
   for (const variant of ["card", "stream"] as const) {
     it(`${variant}: carries the Advisors list and the saved tool list of the turn that asked`, () => {
       render(surface(questionThread(), { variant }));
-      // The draft column draws the exchange as one question card.
+      // The task column draws the exchange as one question card.
       if (variant === "stream") expect(screen.getByTestId("dds-question-card")).toBeInTheDocument();
       expect(screen.getByTestId("saved-activity-row")).toHaveTextContent("@arch called 2 tools");
       fireEvent.click(screen.getByTestId("advisors-toggle"));

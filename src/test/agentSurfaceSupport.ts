@@ -34,7 +34,7 @@ export function surfaceOf(
   return {
     id,
     discussionId: THREAD,
-    target: { kind: "draft", draftId: "draft-1" },
+    target: { kind: "draft", draftId: "task-1" },
     commentId: "c-1",
     catalogId: "synthesis:a2ui/v1",
     messages: [

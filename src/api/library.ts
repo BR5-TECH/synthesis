@@ -166,8 +166,8 @@ export const createFolder = (args: {
  * Either both the file and its assignment survive the call or neither does, so
  * a failure is retried against the project exactly as the first attempt found
  * it (NTA-FR-16). Distinct from `createFile`, whose files carry no assignment
- * at all (NFI-FR-11) — and from `createDraft`, which this never reaches:
- * nothing is written under `.synthesis/drafts/` and no draft template is read
+ * at all (NFI-FR-11) — and from `createTask`, which this never reaches:
+ * nothing is written under `.synthesis/drafts/` and no task template is read
  * (NTA-FR-14).
  */
 export const createTypedFile = (args: {

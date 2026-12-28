@@ -128,11 +128,11 @@ fn read_attachment(
     if bytes > MAX_MEDIA_BYTES {
         return Err(ERR_MEDIA_TOO_LARGE.to_string());
     }
-    let draft_id = match &surface.target {
-        comments::DiscussionTarget::Draft { draft_id } => Some(draft_id.as_str()),
+    let task_id = match &surface.target {
+        comments::DiscussionTarget::Task { task_id } => Some(task_id.as_str()),
         _ => None,
     };
-    let content = comments::read_attachment_bytes(store, project, &discussion.id, digest, draft_id)
+    let content = comments::read_attachment_bytes(store, project, &discussion.id, digest, task_id)
         .map_err(|_| ERR_MEDIA_NOT_FOUND.to_string())?;
     Ok(SurfaceMedia { media_type: content.media_type, data: content.data })
 }

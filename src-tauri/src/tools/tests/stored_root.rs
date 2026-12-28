@@ -14,9 +14,9 @@ fn calls(
     session: &str,
     change: &str,
 ) -> [(&'static str, Outcome); 4] {
-    let empty = || ToolRefusal::DraftNotFound;
-    let read = draft_read::DraftReadTool::new(handle.clone(), session);
-    let search = draft_search::DraftSearchTool::new(handle.clone(), session);
+    let empty = || ToolRefusal::TaskNotFound;
+    let read = task_read::TaskReadTool::new(handle.clone(), session);
+    let search = task_search::TaskSearchTool::new(handle.clone(), session);
     let notes = note_search::NoteSearchTool::new(handle.clone(), session);
     let measure = measure_document::MeasureDocumentTool::new(
         handle.clone(),
@@ -25,21 +25,20 @@ fn calls(
     );
     [
         (
-            draft_read::NAME,
-            block_on(read.call(draft_read::ReadDraftArgs {
-                draft_id: change.into(),
+            task_read::NAME,
+            block_on(read.call(task_read::ReadTaskArgs {
+                task_id: change.into(),
                 offset: None,
                 limit: None,
             }))
             .map(|_| ()),
         ),
         (
-            draft_search::NAME,
+            task_search::NAME,
             block_on(
-                search
-                    .call(draft_search::DraftSearchArgs { query: "teardown".into(), limit: None }),
+                search.call(task_search::TaskSearchArgs { query: "teardown".into(), limit: None }),
             )
-            .and_then(|out| (!out.drafts.is_empty()).then_some(()).ok_or_else(empty)),
+            .and_then(|out| (!out.tasks.is_empty()).then_some(()).ok_or_else(empty)),
         ),
         (
             note_search::NAME,
@@ -52,7 +51,7 @@ fn calls(
             measure_document::NAME,
             block_on(measure.call(measure_document::MeasureDocumentArgs {
                 path: None,
-                draft_id: Some(change.into()),
+                task_id: Some(change.into()),
             }))
             .map(|_| ()),
         ),
@@ -68,9 +67,9 @@ fn a_change_and_a_note_are_read_only_while_the_session_is_open() {
     let fixture = empty_project();
     let (root, _store) = mount_with_store(&fixture.app);
     let session = agent_session(&fixture.app, root.path(), "stored-root");
-    let created = crate::drafts::create_draft_at_root(&root, Some("probe")).unwrap().draft;
+    let created = crate::tasks::create_task_at_root(&root, Some("probe")).unwrap().task;
     let prompt = created.prompt_path.expect("a prompt");
-    crate::drafts::save_draft_file_impl(&root, &created.id, &prompt, "# Teardown\n").unwrap();
+    crate::tasks::save_task_file_impl(&root, &created.id, &prompt, "# Teardown\n").unwrap();
     crate::notes::create_note_in(
         &root,
         crate::notes::NoteScope::Project,

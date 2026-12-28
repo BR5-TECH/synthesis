@@ -14,7 +14,7 @@
 import { logDebug } from "../../logging";
 import type { EditSessionStore, FlushResult } from "../../state/editSessions";
 import type { FlowSessionStore } from "../../state/flowSessions";
-import type { DraftSessionStore } from "../../state/draftSessions";
+import type { TaskSessionStore } from "../../state/taskSessions";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
 import { nextFindForm, type FindForm } from "../../state/findState";
 import { toggleViewFind } from "../../state/viewFind";
@@ -26,11 +26,11 @@ export interface SaveActionDeps {
   activeSaveTab: Tab | undefined;
   sessions: EditSessionStore;
   flows: FlowSessionStore;
-  drafts: DraftSessionStore;
+  tasks: TaskSessionStore;
   /** SMP-FR-SWUL: the map session, whose Delivery lens can hold a dirty Flow. */
   specMap?: SpecMapSessionStore;
   focusBlocker: (artifactId: string) => void;
-  focusDraft: (draftId: string) => void;
+  focusTask: (taskId: string) => void;
 }
 
 export interface SaveActions {
@@ -44,7 +44,7 @@ export interface SaveActions {
 }
 
 export function createSaveActions(deps: SaveActionDeps): SaveActions {
-  const { activeSaveTab, sessions, flows, drafts, specMap, focusBlocker, focusDraft } =
+  const { activeSaveTab, sessions, flows, tasks, specMap, focusBlocker, focusTask } =
     deps;
   /**
    * SMP-FR-SWUL / SNV-FR-GNQB: while the Delivery lens shows a Flow file, Save
@@ -60,11 +60,11 @@ export function createSaveActions(deps: SaveActionDeps): SaveActions {
     ? { flow: activeSaveTab.kind === "flow", id: activeSaveTab.artifactId }
     : null;
   /**
-   * NAW-FR-13: a New Artifact tab owns savable content too — its draft's files.
-   * It carries `draftId` rather than `artifactId` (a draft is not a file), so it
+   * NAW-FR-13: a New Artifact tab owns savable content too — its task's files.
+   * It carries `taskId` rather than `artifactId` (a task is not a file), so it
    * needs its own target rather than falling into the branch above.
    */
-  const draftSaveTarget = activeSaveTab?.draftId ?? null;
+  const taskSaveTarget = activeSaveTab?.draftId ?? null;
 
   /**
    * SNV-FR-28: Save is enabled only when the active tab holds unsaved changes to
@@ -77,8 +77,8 @@ export function createSaveActions(deps: SaveActionDeps): SaveActions {
     ? saveTarget.flow
       ? !!flows.get(saveTarget.id)?.dirty
       : !!sessions.get(saveTarget.id)?.dirty
-    : draftSaveTarget
-      ? drafts.isDirty(draftSaveTarget)
+    : taskSaveTarget
+      ? tasks.isDirty(taskSaveTarget)
       : false;
 
   /**
@@ -88,18 +88,18 @@ export function createSaveActions(deps: SaveActionDeps): SaveActions {
   const saveAllEnabled =
     sessions.dirtyIds().length > 0 ||
     flows.dirtyIds().length > 0 ||
-    drafts.dirtyIds().length > 0;
+    tasks.dirtyIds().length > 0;
 
   /**
    * SNV-FR-43 / SNV-FR-LMSB / SNV-FR-DXPS: what ⌘F and ⌘R reach in the active
    * tab, and so whether each Edit-menu item is enabled.
    *
-   * - `edit`: a document with an edit session — an Editor tab, or a draft's
+   * - `edit`: a document with an edit session — an Editor tab, or a task's
    *   live prompt (NAW-FR-57). Its find state lives on that session
-   *   (EFR-FR-GBJT). `replace` says whether Find & Replace is offered: a draft
+   *   (EFR-FR-GBJT). `replace` says whether Find & Replace is offered: a task
    *   its graduation holds shows a read-only Editor that finds only
    *   (EFR-FR-VSHV).
-   * - `view`: a read-only view — a draft's past version, a draft preview, a
+   * - `view`: a read-only view — a task's past version, a task preview, a
    *   Document, an OpenSpec change, or a Diff tab. Its view Find panel keeps
    *   its state per tab (EFR-FR-SROU, EFR-FR-DTSD) and offers Find only.
    *
@@ -107,7 +107,7 @@ export function createSaveActions(deps: SaveActionDeps): SaveActions {
    * and ⌘R do nothing on a Dashboard or a Flow tab (FLO-FR-13).
    *
    * The target names the store the panel's state hangs off as well as the key
-   * within it, because a draft's prompt is edited in its own session store.
+   * within it, because a task's prompt is edited in its own session store.
    */
   type FindTarget =
     | { kind: "edit"; store: EditSessionStore; id: string; replace: boolean }
@@ -120,13 +120,13 @@ export function createSaveActions(deps: SaveActionDeps): SaveActions {
       return { kind: "edit", store: sessions, id: tab.artifactId, replace: true };
     }
     if (tab.kind === "draft" && tab.draftId) {
-      // NAW-FR-57 / NAW-FR-LUYC: the tab answers for its own draft.
-      const surface = drafts.findSurface(tab.draftId);
+      // NAW-FR-57 / NAW-FR-LUYC: the tab answers for its own task.
+      const surface = tasks.findSurface(tab.draftId);
       if (surface === "view") return { kind: "view", tabId: tab.id };
-      const id = drafts.searchTarget(tab.draftId);
+      const id = tasks.searchTarget(tab.draftId);
       return id === null
         ? null
-        : { kind: "edit", store: drafts.docs, id, replace: surface === "edit" };
+        : { kind: "edit", store: tasks.docs, id, replace: surface === "edit" };
     }
     if (tab.kind === "document" && tab.documentId) {
       // DTV-FR-THOH: the reader is a read-only Editor, so its own Find panel
@@ -135,7 +135,7 @@ export function createSaveActions(deps: SaveActionDeps): SaveActions {
       return { kind: "document", documentId: tab.documentId };
     }
     if (
-      tab.kind === "draftPreview" ||
+      tab.kind === "taskPreview" ||
       tab.kind === "openspecChange" ||
       tab.kind === "diff"
     ) {
@@ -240,8 +240,8 @@ export function createSaveActions(deps: SaveActionDeps): SaveActions {
       await mapSaveTarget.saveDelivery();
       return;
     }
-    if (draftSaveTarget) {
-      await drafts.flush(draftSaveTarget);
+    if (taskSaveTarget) {
+      await tasks.flush(taskSaveTarget);
       return;
     }
     if (!saveTarget) return;
@@ -273,14 +273,14 @@ export function createSaveActions(deps: SaveActionDeps): SaveActions {
       const res = await flows.flush(id);
       if (!res.ok && !firstBlock) firstBlock = res;
     }
-    // NAW-FR-12: a dirty draft is in the sweep whether or not its tab is open.
-    let firstDraftBlock: string | null = null;
-    for (const id of drafts.dirtyIds()) {
-      const res = await drafts.flush(id);
-      if (!res.ok && !firstDraftBlock) firstDraftBlock = id;
+    // NAW-FR-12: a dirty task is in the sweep whether or not its tab is open.
+    let firstTaskBlock: string | null = null;
+    for (const id of tasks.dirtyIds()) {
+      const res = await tasks.flush(id);
+      if (!res.ok && !firstTaskBlock) firstTaskBlock = id;
     }
     if (firstBlock?.artifactId) focusBlocker(firstBlock.artifactId);
-    else if (firstDraftBlock) focusDraft(firstDraftBlock);
+    else if (firstTaskBlock) focusTask(firstTaskBlock);
   };
 
   return {

@@ -42,7 +42,7 @@ Say it when no page needs a change. That is a normal result.
 Read, in this order:
 
 1. The specification of the surface in `specifications/ui/`, for what it does.
-2. The component in `src/`, for the exact words on a button, a menu, or a tab. `specifications/core/PVC-product-vocabulary.md` has the words for each concept: the code says "draft" and "graduation" where the user reads "change" and "implementation".
+2. The component in `src/`, for the exact words on a button, a menu, or a tab. `specifications/core/PVC-product-vocabulary.md` has the words for each concept: the code says "graduation" where the user reads "implementation".
 3. The user interface itself, when the text describes a way through it. Start the harness as `.claude/skills/engineer/references/ui-verification.md` says, and do the steps. This finds what the first two do not: a button that shows only in one state, or a menu that is somewhere else.
 
 An older page, `README.md`, and the memory of a conversation are no source. If two sources disagree, the user interface is what the reader sees: write that, and report the disagreement.
@@ -66,7 +66,7 @@ Only when the picture shows something that changed. The script needs the package
 ```bash
 (cd .. && pnpm install --frozen-lockfile) && pnpm exec playwright install chromium
 pnpm shots              # each screenshot
-pnpm shots change runs  # these ones
+pnpm shots task run  # these ones
 ```
 
 Look at each new picture, in both themes, before you keep it. The script uses sample data. No name, address, or repository of a real person or company goes into a picture.

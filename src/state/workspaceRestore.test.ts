@@ -22,8 +22,8 @@ const T = {
   fileKept: { id: "art:a.md", label: "a.md", kind: "editor", artifactId: "a.md" } as Tab,
   fileGone: { id: "art:gone.md", label: "gone.md", kind: "editor", artifactId: "gone.md" } as Tab,
   flowGone: { id: "art:x.flow", label: "x", kind: "flow", artifactId: "x.flow" } as Tab,
-  draftKept: { id: "draft:d1", label: "D1", kind: "draft", draftId: "d1" } as Tab,
-  draftGone: { id: "draft:d9", label: "D9", kind: "draft", draftId: "d9" } as Tab,
+  taskKept: { id: "draft:d1", label: "D1", kind: "draft", draftId: "d1" } as Tab,
+  taskGone: { id: "draft:d9", label: "D9", kind: "draft", draftId: "d9" } as Tab,
   docGone: { id: "doc:old", label: "Old", kind: "pdf", documentId: "doc-old" } as Tab,
   docKept: { id: "doc:new", label: "New", kind: "document", documentId: "doc-new" } as Tab,
   changeGone: {
@@ -67,8 +67,8 @@ function routes(cmd: string, args?: Record<string, unknown>): Promise<unknown> {
       return Promise.resolve(stored);
     case "check_paths_exist":
       return Promise.resolve((args?.paths as string[]).map((p) => p === "a.md"));
-    case "list_drafts":
-      return Promise.resolve({ folders: [], drafts: [{ id: "d1" }] });
+    case "list_tasks":
+      return Promise.resolve({ folders: [], tasks: [{ id: "d1" }] });
     case "list_documents":
       return Promise.resolve({ sources: [], documents: [{ id: "doc-new" }] });
     case "list_work_streams":
@@ -115,7 +115,7 @@ describe("loadRestorableStrip", () => {
     expect(restored?.tabs.map((p) => p.tab.id)).toEqual([
       "dashboard",
       T.fileKept.id,
-      T.draftKept.id,
+      T.taskKept.id,
       T.docKept.id,
       T.changeHere.id,
       T.thread.id,
@@ -129,20 +129,20 @@ describe("loadRestorableStrip", () => {
     save([T.fileKept, T.fileGone, T.thread], T.thread.id);
     await loadRestorableStrip();
     expect(calls.filter((c) => c === "check_paths_exist")).toHaveLength(1);
-    expect(calls).not.toContain("list_drafts");
+    expect(calls).not.toContain("list_tasks");
     expect(calls).not.toContain("list_all_notes");
   });
 
   it("TAB-FR-MDKC: a check that fails keeps the tabs it could not check", async () => {
-    failing.add("list_drafts");
-    save([T.draftGone, T.fileGone], T.draftGone.id);
+    failing.add("list_tasks");
+    save([T.taskGone, T.fileGone], T.taskGone.id);
     const restored = await restore();
-    expect(restored?.tabs.map((p) => p.tab.id)).toEqual([T.draftGone.id]);
+    expect(restored?.tabs.map((p) => p.tab.id)).toEqual([T.taskGone.id]);
   });
 
   it("TAB-FR-BYTE: an active tab that was dropped gives way to the last restored tab", async () => {
-    save([T.fileKept, T.draftKept, T.fileGone], T.fileGone.id);
-    expect((await restore())?.activeTab).toBe(T.draftKept.id);
+    save([T.fileKept, T.taskKept, T.fileGone], T.fileGone.id);
+    expect((await restore())?.activeTab).toBe(T.taskKept.id);
   });
 
   it("TAB-FR-HRVA: a strip whose every tab is gone restores nothing", async () => {
@@ -151,13 +151,13 @@ describe("loadRestorableStrip", () => {
   });
 
   it("TAB-FR-35, TAB-FR-HRVA: pins come back with their tabs", async () => {
-    save([T.fileKept, T.draftKept], T.fileKept.id, [T.draftKept.id]);
+    save([T.fileKept, T.taskKept], T.fileKept.id, [T.taskKept.id]);
     const restored = await restore();
     expect(restored?.tabs.map((p) => p.pinned)).toEqual([false, true]);
   });
 
   it("TAB-FR-NZEF: each dropped tab logs one DEBUG record with its kind and rule, and no path or label", async () => {
-    save([T.fileGone, T.draftGone, T.fileKept], T.fileKept.id);
+    save([T.fileGone, T.taskGone, T.fileKept], T.fileKept.id);
     await loadRestorableStrip();
     flushLogs();
     await vi.waitFor(() => expect(logs.some((r) => r.message.includes("dropped"))).toBe(true));

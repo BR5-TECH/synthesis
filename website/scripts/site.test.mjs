@@ -5,8 +5,9 @@ import { join } from "node:path";
 import test from "node:test";
 import { affectedBy } from "./affected.mjs";
 import { faultsOf } from "./check-pages.mjs";
-import { parsePage, REPO } from "./pages.mjs";
+import { parsePage, readPages, REPO } from "./pages.mjs";
 import { SHOTS } from "./shots/list.mjs";
+import { MOVED } from "../src/data/nav.mjs";
 import { settingsModel } from "../src/data/settingsModel.mjs";
 
 const page = (front, body = "Text.", id = "start/a") => parsePage(`website/src/content/docs/${id}.mdx`, `---\n${front}\n---\n\n${body}\n`);
@@ -30,6 +31,11 @@ test("DOC-FR-IKZR, DOC-FR-YCUF: the page check names each fault", () => {
   const good = "description: D\nspecs: []";
   assert.deepEqual(faultsOf(page(good, "Text.", "index"), codes, listed), []);
   assert.deepEqual(faultsOf(page(good, "Text.", "start/b"), codes, listed), ["in no section of src/data/nav.mjs"]);
+});
+
+test("DOC-FR-RNKH: the old address of a page that moved leads to a page, and is free", () => {
+  const ids = new Set(readPages().map(({ path }) => path.replace(/^.*content\/docs\/|\.mdx?$/g, "")));
+  for (const [from, to] of MOVED) assert.deepEqual([ids.has(from), ids.has(to)], [false, true], `${from} -> ${to}`);
 });
 
 test("DOC-FR-CMYH: the affected pages and the specifications that no page names", () => {

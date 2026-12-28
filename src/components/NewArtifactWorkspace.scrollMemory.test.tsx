@@ -1,5 +1,5 @@
 /**
- * The draft's document keeps its scroll position while its tab is open
+ * The task's document keeps its scroll position while its tab is open
  * (`../../specifications/ui/NAW-new-artifact.md` NAW-FR-IHDU).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,7 +28,7 @@ import { resetLogBufferForTest } from "../logging";
 import { hunkCandidateBuffers } from "../state/candidateBuffers";
 import { resetDiscussionFocus } from "../state/discussionFocus";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
-import { DraftSessionStore } from "../state/draftSessions";
+import { TaskSessionStore } from "../state/taskSessions";
 import { pruneTabScroll, resetTabScrollForTest } from "../state/tabScroll";
 import { installFakeResizeObserver, installFakeScroll } from "../test/fakeScroll";
 import {
@@ -41,7 +41,7 @@ import {
 
 const { stub } = makeStubs(invokeMock);
 
-let drafts: DraftSessionStore;
+let tasks: TaskSessionStore;
 let restoreScroll: () => void;
 let restoreObserver: () => void;
 
@@ -55,7 +55,7 @@ beforeEach(() => {
   resetLogBufferForTest();
   restoreScroll = installFakeScroll();
   restoreObserver = installFakeResizeObserver();
-  drafts = new DraftSessionStore();
+  tasks = new TaskSessionStore();
   stub({ history: threeVersions() });
 });
 
@@ -66,16 +66,16 @@ afterEach(() => {
   resetLogBufferForTest();
 });
 
-/** The New Artifact tab `tabId` over the draft `draftId`, as the shell renders it. */
-async function mount(tabId: string, draftId = "d1") {
+/** The New Artifact tab `tabId` over the task `taskId`, as the shell renders it. */
+async function mount(tabId: string, taskId = "d1") {
   const view = render(
     <TabScrollScope tabId={tabId}>
       <NewArtifactWorkspace
-        draftId={draftId}
-        drafts={drafts}
+        taskId={taskId}
+        tasks={tasks}
         name="artifact-window"
-        onDraftChanged={vi.fn()}
-        draftsRevision={0}
+        onTaskChanged={vi.fn()}
+        tasksRevision={0}
         onGraduationStarted={vi.fn()}
         onOpenRun={vi.fn()}
         onArchived={vi.fn()}
@@ -94,39 +94,39 @@ function scroll(el: HTMLElement, top: number) {
   fireEvent.scroll(el);
 }
 
-describe("draft document scroll memory (NAW-FR-IHDU)", () => {
-  it("NAW-FR-IHDU, TAB-FR-09: the draft's document comes back where the author left it after a tab switch", async () => {
-    const first = await mount("draft-tab-1");
+describe("task document scroll memory (NAW-FR-IHDU)", () => {
+  it("NAW-FR-IHDU, TAB-FR-09: the task's document comes back where the author left it after a tab switch", async () => {
+    const first = await mount("task-tab-1");
     scroll(documentScroller(), 640);
     first.unmount();
 
-    await mount("draft-tab-1");
+    await mount("task-tab-1");
     expect(documentScroller().scrollTop).toBe(640);
   });
 
-  it("NAW-FR-IHDU: a draft tab whose offsets the shell dropped on close starts at the top", async () => {
-    const first = await mount("draft-tab-1");
+  it("NAW-FR-IHDU: a task tab whose offsets the shell dropped on close starts at the top", async () => {
+    const first = await mount("task-tab-1");
     scroll(documentScroller(), 640);
     first.unmount();
     // The shell drops the offsets of a tab that left the strip.
     pruneTabScroll(new Set());
 
-    await mount("draft-tab-1");
+    await mount("task-tab-1");
     expect(documentScroller().scrollTop).toBe(0);
   });
 
   it("NAW-FR-IHDU, NAW-FR-10: returning from a version shows the live prompt where the author left it", async () => {
-    await mount("draft-tab-1");
+    await mount("task-tab-1");
     scroll(documentScroller(), 640);
 
     await showRail();
     await waitFor(() => expect(versionRows()).toHaveLength(3));
     await userEvent.click(versionRows()[0]);
-    await screen.findByTestId("draft-version-reading");
+    await screen.findByTestId("task-version-reading");
 
     await userEvent.click(liveRow());
     await waitFor(() =>
-      expect(screen.queryByTestId("draft-version-reading")).toBeNull(),
+      expect(screen.queryByTestId("task-version-reading")).toBeNull(),
     );
     await waitFor(() => expect(document.querySelector(".editor")).not.toBeNull());
     expect(documentScroller().scrollTop).toBe(640);

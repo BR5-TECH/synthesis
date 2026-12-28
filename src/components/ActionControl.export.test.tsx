@@ -63,7 +63,7 @@ function expand() {
 }
 
 describe("Export to... in the action control", () => {
-  it("ACT-FR-05, EXD-FR-UQNO: Export to... comes directly after Discuss and before the draft entries", () => {
+  it("ACT-FR-05, EXD-FR-UQNO: Export to... comes directly after Discuss and before the task entries", () => {
     render(
       <ActionControl
         discussions={discussions()}

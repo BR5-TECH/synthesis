@@ -49,7 +49,7 @@ const PULL = {
 };
 
 describe("the title of a run (GRU-FR-HDPQ)", () => {
-  it("GRU-FR-HDPQ: a merge run's title is merge.name and a draft run's is its draft's name", () => {
+  it("GRU-FR-HDPQ: a merge run's title is merge.name and a task run's is its task's name", () => {
     expect(isMergeRun(makeMergeRun("m1"))).toBe(true);
     expect(isMergeRun(makeRun("r1"))).toBe(false);
     expect(runTitle(makeMergeRun("m1"))).toBe("Merge editor-work");
@@ -64,13 +64,13 @@ describe("the title of a run (GRU-FR-HDPQ)", () => {
     expect(matchesText(run, "nothing like it", word)).toBe(false);
   });
 
-  it("GRU-FR-HDPQ, GRU-FR-ZKYU: a merge run's announcements name it by its title, never a draft", () => {
+  it("GRU-FR-HDPQ, GRU-FR-ZKYU: a merge run's announcements name it by its title, never a task", () => {
     const run = makeMergeRun("m1", "queued");
     expect(pauseAnnouncement(run, true)).toContain("Merge editor-work");
     expect(positionOf(makeQueue([run]), "m1")).toBe(0);
   });
 
-  it("GRU-FR-HDPQ: the commit message default of a stream skips a merge run, which has no draft name", () => {
+  it("GRU-FR-HDPQ: the commit message default of a stream skips a merge run, which has no task name", () => {
     const runs = [makeRun("r1", "queued"), makeMergeRun("m1", "queued")];
     expect(defaultCommitMessage(runs, "s-1")).toBe("Run r1");
   });
@@ -153,7 +153,7 @@ describe("stages and state words (GRU-FR-YSTV)", () => {
 });
 
 describe("what a merge run offers (GRU-FR-ELFZ, GRU-FR-WDWB, GRU-FR-DVWY, GRU-FR-TOKG)", () => {
-  it("GRU-FR-ELFZ: it offers no Open change in any state", () => {
+  it("GRU-FR-ELFZ: it offers no Open task in any state", () => {
     for (const state of [
       "queued",
       "working",
@@ -165,7 +165,7 @@ describe("what a merge run offers (GRU-FR-ELFZ, GRU-FR-WDWB, GRU-FR-DVWY, GRU-FR
       "discarded",
       "failed",
     ] as const) {
-      expect(actionsFor(makeMergeRun("m1", state))).not.toContain("open-draft");
+      expect(actionsFor(makeMergeRun("m1", state))).not.toContain("open-task");
     }
   });
 
@@ -174,9 +174,9 @@ describe("what a merge run offers (GRU-FR-ELFZ, GRU-FR-WDWB, GRU-FR-DVWY, GRU-FR
     expect(actionsFor(discarded)).not.toContain("restart");
     expect(actionsFor(discarded)).not.toContain("revert");
     expect(canRestart(discarded)).toBe(false);
-    // A draft run that made a commit still does.
-    const draft = makeRun("r1", "discarded", { commits: ["abc"] });
-    expect(actionsFor(draft)).toEqual(expect.arrayContaining(["restart", "revert"]));
+    // A task run that made a commit still does.
+    const task = makeRun("r1", "discarded", { commits: ["abc"] });
+    expect(actionsFor(task)).toEqual(expect.arrayContaining(["restart", "revert"]));
   });
 
   it("GRU-FR-TOKG: it offers the controls every run offers in its state", () => {
@@ -309,7 +309,7 @@ describe("paths, results and failures (RTL-FR-BOGV, GRU-FR-JRMA, GRU-FR-DBUS, GR
     expect(graduationErrorMessage("Error: merge_branch_moved")).toBe(
       MERGE_BRANCH_GONE_STATEMENT,
     );
-    // A draft run's failure keeps the backend's own message.
+    // A task run's failure keeps the backend's own message.
     expect(
       failureStatement(
         makeRun("r1", "failed", { failure: { code: "x", message: "own words", retryable: true } }),
@@ -337,7 +337,7 @@ describe("the notification a merge run raises (GRU-FR-BLSS)", () => {
     );
   });
 
-  it("GRU-FR-BLSS: a draft run's statements are unchanged", () => {
+  it("GRU-FR-BLSS: a task run's statements are unchanged", () => {
     expect(raiseStatement(makeRun("r1", "completed"))).toBe(
       "“Run r1” is committed on editor-work.",
     );

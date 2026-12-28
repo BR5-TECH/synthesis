@@ -29,12 +29,12 @@ fn hunk(before: &str, after: &str) -> ProposedHunk {
     ProposedHunk::from_fields(Some(before.into()), Some(after.into()), None, None, None, None)
 }
 
-/// A draft whose prompt holds three lines, a discussion of it, and an open
+/// A task whose prompt holds three lines, a discussion of it, and an open
 /// proposal of three hunks. The second "before" text is long.
-struct Draft {
+struct Task {
     _dir: TempDir,
     root: crate::fs::RootFs,
-    draft_id: String,
+    task_id: String,
     thread_id: String,
     proposal_id: String,
     hunks: Vec<String>,
@@ -44,16 +44,16 @@ fn long_text() -> String {
     format!("Beta {} end.", "word ".repeat(80))
 }
 
-fn draft() -> Draft {
+fn task() -> Task {
     let dir = TempDir::new().expect("tempdir");
     let root = crate::fs::RootFs::for_root(crate::changes::canonicalize_lenient(dir.path()));
-    let created = crate::drafts::create_draft_at_root(&root, Some("spec")).expect("draft");
+    let created = crate::tasks::create_task_at_root(&root, Some("spec")).expect("draft");
     let prompt = format!("# Spec\n\nAlpha line.\n\n{}\n\nGamma line.\n", long_text());
-    crate::drafts::save_draft_file_impl(&root, &created.draft.id, FILE, &prompt).expect("seed");
+    crate::tasks::save_task_file_impl(&root, &created.task.id, FILE, &prompt).expect("seed");
     let thread = crate::comments::open_discussion_in(
         &root,
         &root,
-        &DiscussionTarget::Draft { draft_id: created.draft.id.clone() },
+        &DiscussionTarget::Task { task_id: created.task.id.clone() },
         None,
         "@arch what would you change?".into(),
         Vec::new(),
@@ -66,38 +66,38 @@ fn draft() -> Draft {
         hunk(&long_text(), "Beta short."),
         hunk("Gamma line.", "Gamma better."),
     ];
-    let recorded = crate::draft_proposals::record_proposal(
+    let recorded = crate::task_proposals::record_proposal(
         app.handle(),
         &root,
         &root,
-        crate::draft_proposals::NewProposal {
-            draft_id: &created.draft.id,
+        crate::task_proposals::NewProposal {
+            task_id: &created.task.id,
             path: FILE,
             hunks: &proposed,
             rationale: "Sharper. <spoken>Sharper.</spoken>",
             agent: &agent(),
-            target: ThreadRef::discussion(&created.draft.id),
+            target: ThreadRef::discussion(&created.task.id),
             thread_id: &thread.id,
         },
     )
     .expect("recorded");
-    Draft {
+    Task {
         _dir: dir,
         root,
-        draft_id: created.draft.id,
+        task_id: created.task.id,
         thread_id: thread.id,
         proposal_id: recorded.id.clone(),
         hunks: recorded.ledger.iter().map(|row| row.id.clone()).collect(),
     }
 }
 
-impl Draft {
+impl Task {
     fn roots(&self) -> Roots<'_> {
         Roots::new(&self.root, &self.root)
     }
 
     fn thread(&self) -> comments::Discussion {
-        crate::comments::fold_discussion(&self.root, &self.draft_id)
+        crate::comments::fold_discussion(&self.root, &self.task_id)
             .into_iter()
             .find(|t| t.id == self.thread_id)
             .expect("thread")
@@ -116,22 +116,22 @@ impl Draft {
 // AGC-FR-EPNB, AGC-FR-TCCV
 #[test]
 fn the_history_ends_with_every_hunk_of_the_open_proposal_by_place() {
-    let d = draft();
+    let d = task();
     // The third hunk is withdrawn and the first is held for discussion.
-    crate::draft_proposals::set_hunk_state(
+    crate::task_proposals::set_hunk_state(
         &d.root,
-        &d.draft_id,
+        &d.task_id,
         &d.proposal_id,
         &d.hunks[2],
-        crate::draft_proposals::hunks::HunkState::Withdrawn,
+        crate::task_proposals::hunks::HunkState::Withdrawn,
     )
     .expect("withdrawn");
-    crate::draft_proposals::set_hunk_state(
+    crate::task_proposals::set_hunk_state(
         &d.root,
-        &d.draft_id,
+        &d.task_id,
         &d.proposal_id,
         &d.hunks[0],
-        crate::draft_proposals::hunks::HunkState::Discussing,
+        crate::task_proposals::hunks::HunkState::Discussing,
     )
     .expect("held");
     let body = d.state();
@@ -158,14 +158,14 @@ fn the_history_ends_with_every_hunk_of_the_open_proposal_by_place() {
 // AGC-FR-EPNB
 #[test]
 fn a_target_with_no_open_proposal_lists_none() {
-    let d = draft();
+    let d = task();
     for hunk_id in &d.hunks {
-        crate::draft_proposals::set_hunk_state(
+        crate::task_proposals::set_hunk_state(
             &d.root,
-            &d.draft_id,
+            &d.task_id,
             &d.proposal_id,
             hunk_id,
-            crate::draft_proposals::hunks::HunkState::Rejected,
+            crate::task_proposals::hunks::HunkState::Rejected,
         )
         .expect("rejected");
     }
@@ -177,11 +177,11 @@ fn a_target_with_no_open_proposal_lists_none() {
 // AGC-FR-TCCV
 #[test]
 fn a_truncation_cuts_comments_and_keeps_the_open_proposal_whole() {
-    let d = draft();
+    let d = task();
     for _ in 0..12 {
         crate::comments::add_comment_to(
             &d.root,
-            ThreadRef::discussion(&d.draft_id),
+            ThreadRef::discussion(&d.task_id),
             &d.thread_id,
             "filler ".repeat(700),
             Vec::new(),
@@ -262,7 +262,7 @@ fn an_artifact_target_reads_its_pending_proposal() {
 // AGC-FR-EPNB, AGC-FR-QSWD
 #[test]
 fn the_open_proposal_stands_before_the_pending_question_set() {
-    let d = draft();
+    let d = task();
     let set = super::super::pending_questions::tests::question_set(&d.thread_id);
     crate::comments::reserve_question_set_record(&d.root, &d.root, &d.thread_id, &set)
         .expect("reserved");
@@ -277,7 +277,7 @@ fn the_open_proposal_stands_before_the_pending_question_set() {
 // they fit and counts the rest; with room for all it is the whole listing.
 #[test]
 fn a_bounded_listing_keeps_hunks_in_order_and_counts_the_rest() {
-    let d = draft();
+    let d = task();
     let whole = open_proposal_text_within(d.roots(), &d.thread().target, usize::MAX).expect("open");
     let target = d.thread().target;
     assert_eq!(open_proposal_text_within(d.roots(), &target, usize::MAX).unwrap(), whole);
@@ -301,25 +301,25 @@ fn a_bounded_listing_keeps_hunks_in_order_and_counts_the_rest() {
     assert!(!d.hunks.iter().any(|id| none.contains(id)));
 }
 
-/// Record one pending new-draft proposal on the fixture draft, with `body`.
-fn pending_new_draft(d: &Draft, body: &str) {
-    crate::new_draft_proposals::record_new_draft_proposal(
+/// Record one pending new-task proposal on the fixture task, with `body`.
+fn pending_new_task(d: &Task, body: &str) {
+    crate::new_task_proposals::record_new_task_proposal(
         &crate::tools::tests::mock_app().handle().clone(),
         &d.root,
         &d.root,
-        crate::new_draft_proposals::NewDraftInput {
-            draft_id: &d.draft_id,
+        crate::new_task_proposals::NewTaskInput {
+            task_id: &d.task_id,
             name: "part-one",
             body,
             position: 1,
             total: 2,
             rationale: "<spoken>A part.</spoken>",
             agent: &agent(),
-            target: ThreadRef::discussion(&d.draft_id),
+            target: ThreadRef::discussion(&d.task_id),
             thread_id: &d.thread_id,
         },
     )
-    .expect("new draft");
+    .expect("new task");
 }
 
 // AGC-FR-MATQ, AGC-FR-YQVB, AGC-FR-QSWD: a tail above half of the bound cuts
@@ -328,8 +328,8 @@ fn pending_new_draft(d: &Draft, body: &str) {
 // out; a question set stays whole through both cuts.
 #[test]
 fn the_tail_cuts_the_body_before_the_proposal() {
-    let d = draft();
-    pending_new_draft(&d, &format!("BODY-START{}BODY-END", "b".repeat(3_000)));
+    let d = task();
+    pending_new_task(&d, &format!("BODY-START{}BODY-END", "b".repeat(3_000)));
     let target = d.thread().target;
     let listing = open_proposal_text_within(d.roots(), &target, usize::MAX).expect("open");
     let (whole, cut) = history_tail(d.roots(), &d.thread(), None, usize::MAX);
@@ -341,7 +341,7 @@ fn the_tail_cuts_the_body_before_the_proposal() {
     let (tail, cut) = history_tail(d.roots(), &d.thread(), None, bound);
     assert!(cut);
     assert!(tail.chars().count() <= bound / 2);
-    assert!(tail.contains(DRAFT_BODY_PARTIAL_LINE) && !tail.contains("BODY-END"));
+    assert!(tail.contains(TASK_BODY_PARTIAL_LINE) && !tail.contains("BODY-END"));
     assert!(tail.ends_with(&listing), "the proposal stays whole");
 
     // Half of the bound below the tail without its body: the proposal is cut.
@@ -350,7 +350,7 @@ fn the_tail_cuts_the_body_before_the_proposal() {
     let questions = "\nQUESTIONS-WHOLE\n".to_string();
     let (tail, cut) = history_tail(d.roots(), &d.thread(), Some(questions.clone()), small);
     assert!(cut);
-    assert!(tail.contains(DRAFT_BODY_PARTIAL_LINE));
+    assert!(tail.contains(TASK_BODY_PARTIAL_LINE));
     assert!(tail.contains("more edits.\n"));
     assert!(!tail.contains(&listing));
     assert!(tail.ends_with(&questions), "the question set is never cut");
@@ -361,9 +361,9 @@ fn the_tail_cuts_the_body_before_the_proposal() {
 // kind word.
 #[test]
 fn a_diagram_hunk_is_named_as_a_diagram_change_with_its_source() {
-    use crate::draft_proposals::anchors::HunkKind;
-    use crate::draft_proposals::hunks::HunkState;
-    let change = |kind, diagram| crate::draft_proposals::ProposalChange {
+    use crate::task_proposals::anchors::HunkKind;
+    use crate::task_proposals::hunks::HunkState;
+    let change = |kind, diagram| crate::task_proposals::ProposalChange {
         id: "h1".into(),
         kind,
         state: HunkState::Pending,

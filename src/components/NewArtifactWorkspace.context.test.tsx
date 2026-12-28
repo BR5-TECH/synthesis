@@ -1,11 +1,11 @@
 /**
  * The context indicator in the New Artifact tab's discussion column, driven
- * through the real workspace (`../../specifications/ui/DDS-draft-discussion.md`
+ * through the real workspace (`../../specifications/ui/DDS-task-discussion.md`
  * DDS-FR-CTXI, DDS-FR-HJMF).
  *
  * The indicator's own logic is covered against the shared column in
- * `DraftDiscussion.context.test.tsx`. What is checked here is the wiring of the
- * tab: that its column carries the indicator for the draft, and that the
+ * `TaskDiscussion.context.test.tsx`. What is checked here is the wiring of the
+ * tab: that its column carries the indicator for the task, and that the
  * prompt's dirty flag reaches the column, so a save reads the estimate again.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,9 +20,9 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import { PROMPT, makeStubs, renderWorkspace } from "../test/newArtifactFixtures";
-import { DraftSessionStore } from "../state/draftSessions";
+import { TaskSessionStore } from "../state/taskSessions";
 import { hunkCandidateBuffers } from "../state/candidateBuffers";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { resetLayoutPreferencesCache } from "../state/layoutPreferences";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
@@ -47,7 +47,7 @@ const estimateCalls = () =>
 beforeEach(() => {
   invokeMock.mockReset();
   hunkCandidateBuffers.clear();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   resetLayoutPreferencesCache();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
@@ -63,22 +63,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the context indicator in the New Artifact tab", () => {
-  it("DDS-FR-CTXI: the New Artifact tab's column carries the indicator, estimated for the draft", async () => {
+  it("DDS-FR-CTXI: the New Artifact tab's column carries the indicator, estimated for the task", async () => {
     renderWorkspace();
     expect(await screen.findByTestId("context-indicator")).toHaveTextContent("~25%");
     expect(estimateCalls()[0][1]).toMatchObject({ target: { kind: "draft", draftId: "d1" } });
   });
 
-  it("DDS-FR-HJMF: a save of the draft's prompt reads the estimate again", async () => {
-    const drafts = new DraftSessionStore();
-    renderWorkspace(drafts);
+  it("DDS-FR-HJMF: a save of the task's prompt reads the estimate again", async () => {
+    const tasks = new TaskSessionStore();
+    renderWorkspace(tasks);
     await screen.findByTestId("context-indicator");
-    const key = drafts.key("d1", PROMPT);
-    await waitFor(() => expect(drafts.docs.get(key)).toBeDefined());
+    const key = tasks.key("d1", PROMPT);
+    await waitFor(() => expect(tasks.docs.get(key)).toBeDefined());
     const before = estimateCalls().length;
-    act(() => drafts.docs.update(key, { dirty: true }));
+    act(() => tasks.docs.update(key, { dirty: true }));
     expect(estimateCalls()).toHaveLength(before);
-    act(() => drafts.docs.update(key, { dirty: false }));
+    act(() => tasks.docs.update(key, { dirty: false }));
     await waitFor(() => expect(estimateCalls()).toHaveLength(before + 1));
   });
 });

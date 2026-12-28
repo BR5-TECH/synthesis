@@ -1,4 +1,4 @@
-//! The run summary a `ready` review gives a draft run
+//! The run summary a `ready` review gives a task run
 //! (`../ai/GRL-graduation-loop.md` GRL-FR-FRNJ, GRL-FR-ECES; `GRD-graduation.md`
 //! GRD-FR-UUGP), and the behaviors beside it (GRL-FR-BBYM, GRD-FR-NUSG).
 
@@ -14,10 +14,10 @@ pub(super) fn ready_with(summary: serde_json::Value) -> Turn {
     })))
 }
 
-// GRL-FR-FRNJ, GRD-FR-UUGP: a draft run that completes on a `ready` review keeps
+// GRL-FR-FRNJ, GRD-FR-UUGP: a task run that completes on a `ready` review keeps
 // the review's run summary, a trimmed title of one line and a description.
 #[test]
-fn a_completed_draft_run_keeps_the_run_summary_of_its_ready_review() {
+fn a_completed_task_run_keeps_the_run_summary_of_its_ready_review() {
     let fx = Fixture::new();
     let stream = fx.stream("editor");
     let run = fx.enqueue(&stream, "Add the empty state to the panel.");
@@ -110,8 +110,8 @@ fn a_revise_verdict_gives_no_run_summary() {
 #[test]
 fn a_direct_run_records_no_run_summary() {
     let fx = Fixture::new();
-    let draft = fx.committed_draft("direct");
-    let run = fx.direct("Add the empty state.", &draft);
+    let task = fx.committed_task("direct");
+    let run = fx.direct("Add the empty state.", &task);
     let done = fx.drive(
         &run,
         ScriptedDispatch::new(vec![

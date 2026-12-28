@@ -30,7 +30,7 @@ type Mock = tauri::test::MockRuntime;
 struct Fixture {
     open: crate::tools::tests::Fixture,
     path: std::path::PathBuf,
-    draft_id: String,
+    task_id: String,
     thread_id: String,
     asked: Arc<AtomicBool>,
 }
@@ -40,11 +40,11 @@ impl Fixture {
         let dir = TempDir::new().expect("tempdir");
         let path = crate::changes::canonicalize_lenient(dir.path());
         let root = crate::fs::RootFs::for_root(&path);
-        let created = crate::drafts::create_draft_at_root(&root, Some("relay")).expect("draft");
+        let created = crate::tasks::create_task_at_root(&root, Some("relay")).expect("draft");
         let thread = crate::comments::open_discussion_in(
             &root,
             &root,
-            &DiscussionTarget::Draft { draft_id: created.draft.id.clone() },
+            &DiscussionTarget::Task { task_id: created.task.id.clone() },
             None,
             "@arch which storage?".into(),
             Vec::new(),
@@ -54,7 +54,7 @@ impl Fixture {
         Fixture {
             open: mounted(dir),
             path,
-            draft_id: created.draft.id,
+            task_id: created.task.id,
             thread_id: thread.id,
             asked: Arc::new(AtomicBool::new(false)),
         }
@@ -68,7 +68,7 @@ impl Fixture {
         ShowSurfaceTool::new(
             self.open.handle(),
             crate::agent_conversations::OwnedRoots::new(self.root(), self.root()),
-            ConversationOrigin::stub_draft(thread_id.to_string(), self.draft_id.clone(), false),
+            ConversationOrigin::stub_task(thread_id.to_string(), self.task_id.clone(), false),
             agent(),
             Arc::clone(&self.asked),
         )
@@ -83,7 +83,7 @@ impl Fixture {
     }
 
     fn thread(&self) -> crate::comments::Discussion {
-        crate::comments::fold_discussion(&self.root(), &self.draft_id)
+        crate::comments::fold_discussion(&self.root(), &self.task_id)
             .into_iter()
             .find(|t| t.id == self.thread_id)
             .expect("the thread")
@@ -282,7 +282,7 @@ fn a_resolved_conversation_is_refused() {
     let f = Fixture::new();
     crate::comments::set_resolution_to(
         &f.root(),
-        crate::comments::ThreadRef::discussion(&f.draft_id),
+        crate::comments::ThreadRef::discussion(&f.task_id),
         &f.thread_id,
         true,
         &human(),
@@ -319,7 +319,7 @@ fn no_open_project_is_the_shared_refusal() {
     let tool = ShowSurfaceTool::new(
         app.handle().clone(),
         crate::agent_conversations::OwnedRoots::new(root.clone(), root),
-        ConversationOrigin::stub_draft("t", "d", false),
+        ConversationOrigin::stub_task("t", "d", false),
         agent(),
         Arc::new(AtomicBool::new(false)),
     );

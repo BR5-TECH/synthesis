@@ -2,7 +2,7 @@
 //! where none is open (PDM-FR-WLBN, PDM-FR-UITL, PDM-FR-IGRM).
 
 use super::*;
-use crate::draft_proposals::anchors::HunkKind;
+use crate::task_proposals::anchors::HunkKind;
 
 // PDM-FR-WLBN: with an open proposal that holds a text hunk, a call with
 // `diagrams` adds the diagram hunk to it. There is no second proposal, no
@@ -149,7 +149,7 @@ fn a_diagram_change_over_a_text_hunk_is_refused_with_its_place() {
         assert_eq!(
             refusal,
             ToolRefusal::InvalidDiagramAt {
-                message: crate::tools::propose_draft_changes::PROPOSAL_HUNKS_OVERLAP,
+                message: crate::tools::propose_task_changes::PROPOSAL_HUNKS_OVERLAP,
                 at: 2,
                 of: 2,
             },

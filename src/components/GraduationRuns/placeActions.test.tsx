@@ -148,7 +148,7 @@ describe("the two buttons of a run at rest", () => {
       expect(button).not.toHaveAttribute("aria-disabled");
     }
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Open change",
+      "Open task",
       "Refresh pull request",
       "Send back",
       "Stop assistance",
@@ -167,7 +167,7 @@ describe("the two buttons of a run at rest", () => {
     expect(screen.queryByRole("button", { name: "Open terminal" })).toBeNull();
   });
 
-  it("GRU-FR-WTWI: Follow-up task asks for one draft of the run while its creation runs", async () => {
+  it("GRU-FR-WTWI: Follow-up task asks for one task of the run while its creation runs", async () => {
     const { onFollowUp } = draw();
     await ready();
     let created = () => {};

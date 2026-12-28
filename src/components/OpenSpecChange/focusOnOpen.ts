@@ -4,7 +4,7 @@
  * `SMI-specification-map-inspector.md` SMI-FR-UKIV).
  *
  * The viewport mounts the active tab alone, so the control that opened the
- * tab (a map chip's Open change, for example) goes away with its surface, and
+ * tab (a map chip's Open OpenSpec change, for example) goes away with its surface, and
  * focus falls to the document body. The tab then takes focus, so the keyboard
  * stays in the content the author opened. Focus that is on a control still
  * stays there: an open from a panel that stays on the screen keeps it.

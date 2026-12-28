@@ -1,12 +1,12 @@
 /**
  * How a tab is split between its document column and its discussion column
- * (`DDS-draft-discussion.md` DDS-FR-PNXR, DDS-FR-XQMF). The New Artifact tab
- * keeps one split per draft, the Editor tab one per file
+ * (`DDS-task-discussion.md` DDS-FR-PNXR, DDS-FR-XQMF). The New Artifact tab
+ * keeps one split per task, the Editor tab one per file
  * (`CMT-comments.md` CMT-FR-30), and the Document tab one per document
  * (`DTV-document-text-viewer.md` DTV-FR-QOCA).
  *
  * A module-level store rather than tab state: the split is about *the author's
- * place in a draft or a file*, and it must survive the tab being backgrounded,
+ * place in a task or a file*, and it must survive the tab being backgrounded,
  * another tab being read, and this tab being returned to. Tab state is thrown
  * away by the first of those.
  *
@@ -20,7 +20,7 @@ import {
   parseRatio,
   serialiseRatio,
   type SplitRatio,
-} from "../components/DraftDiscussion/ratio";
+} from "../components/TaskDiscussion/ratio";
 import { logDebug, logWarn } from "../logging";
 import type { LayoutPreferences } from "../types";
 import {
@@ -45,25 +45,25 @@ export interface DiscussionColumnState {
 }
 
 /**
- * Which column a state belongs to. A draft and a file are two kinds of key, so
- * the kind is part of the key and a draft id never names a file's column.
+ * Which column a state belongs to. A task and a file are two kinds of key, so
+ * the kind is part of the key and a task id never names a file's column.
  */
 export type ColumnKey =
-  | `draft:${string}`
+  | `task:${string}`
   | `file:${string}`
   | `change:${string}`
   | `map:${string}`
   | `document:${string}`
   | `factory:${string}`;
 
-export function draftColumn(draftId: string): ColumnKey {
-  return `draft:${draftId}`;
+export function taskColumn(taskId: string): ColumnKey {
+  return `task:${taskId}`;
 }
 
 /**
  * DDS-FR-POJC: a change workspace's column, keyed by its stream and its change
  * name. Its split is kept for the session alone: the layout record holds the
- * splits of drafts and files only.
+ * splits of tasks and files only.
  */
 export function changeColumn(streamId: string, change: string): ColumnKey {
   return `change:${streamId}:${change}`;
@@ -155,7 +155,7 @@ function update(key: ColumnKey, change: Partial<DiscussionColumnState>): boolean
   return true;
 }
 
-/** DDS-FR-PNXR: how this column's tab is split, restored per draft and per file. */
+/** DDS-FR-PNXR: how this column's tab is split, restored per task and per file. */
 export function setColumnRatio(key: ColumnKey, ratio: SplitRatio): void {
   // A write that changes nothing is not stored: a reveal that finds the column
   // already shown must not touch the layout record.
@@ -188,9 +188,9 @@ function storedAs(key: ColumnKey): {
   ratios: "draftDiscussionRatios" | "fileDiscussionRatios" | "documentDiscussionRatios";
   hidden: "draftDiscussionHidden" | "fileDiscussionHidden" | "documentDiscussionHidden";
 } {
-  if (key.startsWith("draft:")) {
+  if (key.startsWith("task:")) {
     return {
-      id: key.slice("draft:".length),
+      id: key.slice("task:".length),
       ratios: "draftDiscussionRatios",
       hidden: "draftDiscussionHidden",
     };
@@ -299,7 +299,7 @@ function persist(key: ColumnKey, entry: { ratio?: string; hidden?: boolean }): v
 
 /**
  * DDS-FR-PNXR / DDS-FR-XQMF / CMT-FR-30 / DTV-FR-QOCA: restore one project's
- * per-draft, per-file, and per-document column preferences.
+ * per-task, per-file, and per-document column preferences.
  *
  * Called when a project opens. A column with nothing stored keeps the
  * defaults, and a stored value this build does not recognise is ignored rather
@@ -332,7 +332,7 @@ export async function restoreDiscussionColumns(key: string): Promise<void> {
       restored += 1;
     }
   };
-  restore(prefs.draftDiscussionRatios, prefs.draftDiscussionHidden, draftColumn);
+  restore(prefs.draftDiscussionRatios, prefs.draftDiscussionHidden, taskColumn);
   restore(
     withoutStale(prefs.fileDiscussionRatios),
     withoutStale(prefs.fileDiscussionHidden),

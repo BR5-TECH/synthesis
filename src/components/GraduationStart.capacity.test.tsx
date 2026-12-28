@@ -105,8 +105,8 @@ function draw() {
   const onStarted = vi.fn();
   render(
     <GraduationStart
-      draftId="d-1"
-      draftName="artifact-window"
+      taskId="d-1"
+      taskName="artifact-window"
       onClose={vi.fn()}
       onStarted={onStarted}
     />,
@@ -144,7 +144,7 @@ describe("a project slot that is free", () => {
     await userEvent.click(graduate());
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
     expect(invoked).toHaveBeenCalledWith("start_graduation", {
-      draftId: "d-1",
+      taskId: "d-1",
       streamId: "editor-work",
       standingWork: "commit",
       standingWorkMessage: null,
@@ -246,7 +246,7 @@ describe("a project limit that is full", () => {
     await userEvent.click(graduate());
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
     expect(invoked).toHaveBeenCalledWith("start_graduation", {
-      draftId: "d-1",
+      taskId: "d-1",
       streamId: "editor-work",
       standingWork: "keep",
       standingWorkMessage: null,
@@ -266,7 +266,7 @@ describe("a project limit that is full", () => {
     await userEvent.click(graduate());
     await waitFor(() =>
       expect(invoked).toHaveBeenCalledWith("start_graduation", {
-        draftId: "d-1",
+        taskId: "d-1",
         streamId: "editor-work",
         standingWork: "commit",
         standingWorkMessage: "Wait for the slot",
@@ -357,7 +357,7 @@ describe("a new stream", () => {
     await userEvent.click(graduate());
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
     expect(invoked).toHaveBeenCalledWith("start_graduation", {
-      draftId: "d-1",
+      taskId: "d-1",
       streamId: "made",
       standingWork: "commit",
       standingWorkMessage: null,
@@ -382,7 +382,7 @@ describe("a new stream", () => {
     await userEvent.click(graduate());
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
     expect(invoked).toHaveBeenCalledWith("start_graduation", {
-      draftId: "d-1",
+      taskId: "d-1",
       streamId: "made",
       standingWork: "commit",
       standingWorkMessage: null,

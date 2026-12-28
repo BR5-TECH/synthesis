@@ -5,7 +5,7 @@
 
 use serde_json::json;
 
-use super::tests::{container, doc, draft, shadow_draft, skeleton, state_of, task};
+use super::tests::{container, doc, plan_item, shadow_task, skeleton, state_of, task};
 use super::*;
 
 fn issue(number: u64) -> Option<IssueReference> {
@@ -29,18 +29,18 @@ fn facts(entries: Vec<(&str, ItemTrackerFacts)>) -> TrackerFacts {
     entries.into_iter().map(|(id, f)| (id.to_string(), f)).collect()
 }
 
-/// FDL-FR-TTZZ: a leaf of a GitHub plan with no `draftId` takes the
-/// GitHub-shadow draft of its issue; host, owner, and repository compare
+/// FDL-FR-TTZZ: a leaf of a GitHub plan with no `taskId` takes the
+/// GitHub-shadow task of its issue; host, owner, and repository compare
 /// without case, and another number or repository matches nothing. A
-/// `draftId` still wins over the issue.
+/// `taskId` still wins over the issue.
 #[test]
-fn a_github_leaf_takes_the_shadow_draft_of_its_issue() {
+fn a_github_leaf_takes_the_shadow_task_of_its_issue() {
     let d = doc(
         skeleton(vec![
-            task("t1", "f1", None),
-            task("t2", "f1", None),
-            task("t3", "f2", Some("a")),
-            task("t4", "f2", None),
+            plan_item("t1", "f1", None),
+            plan_item("t2", "f1", None),
+            plan_item("t3", "f2", Some("a")),
+            plan_item("t4", "f2", None),
         ]),
         json!([]),
     );
@@ -52,28 +52,28 @@ fn a_github_leaf_takes_the_shadow_draft_of_its_issue() {
         ("t3", open_issue(51)),
         ("t4", other_repo),
     ]);
-    let drafts = vec![shadow_draft("s", 51), draft("a", DraftStatus::Active, None)];
-    let s = delivery_state_with_tracker(&d, &tracker, &drafts);
-    assert_eq!(state_of(&s, "t1").draft.as_ref().unwrap().id, "s");
-    assert_eq!(state_of(&s, "t1").state, ItemState::Drafting);
-    assert!(state_of(&s, "t2").draft.is_none());
+    let tasks = vec![shadow_task("s", 51), task("a", TaskStatus::Active, None)];
+    let s = delivery_state_with_tracker(&d, &tracker, &tasks);
+    assert_eq!(state_of(&s, "t1").task.as_ref().unwrap().id, "s");
+    assert_eq!(state_of(&s, "t1").state, ItemState::Written);
+    assert!(state_of(&s, "t2").task.is_none());
     assert_eq!(state_of(&s, "t2").state, ItemState::NotStarted);
-    assert_eq!(state_of(&s, "t3").draft.as_ref().unwrap().id, "a");
-    assert!(state_of(&s, "t4").draft.is_none());
-    assert!(!state_of(&s, "t1").draft_missing && !state_of(&s, "t2").draft_missing);
+    assert_eq!(state_of(&s, "t3").task.as_ref().unwrap().id, "a");
+    assert!(state_of(&s, "t4").task.is_none());
+    assert!(!state_of(&s, "t1").task_missing && !state_of(&s, "t2").task_missing);
 }
 
 /// FDL-FR-YIAZ: a closed item is `dropped` where its close reason is
-/// `not_planned`, and `done` otherwise, whatever its draft says; the rule
+/// `not_planned`, and `done` otherwise, whatever its task says; the rule
 /// takes the place of FDL-FR-VGZI for a leaf and FDL-FR-JYKC for a container.
 #[test]
 fn a_closed_item_is_done_or_dropped_by_its_close_reason() {
     let d = doc(
         skeleton(vec![
-            task("t1", "f1", Some("a")),
-            task("t2", "f1", Some("b")),
-            task("t3", "f2", None),
-            task("t4", "f2", Some("c")),
+            plan_item("t1", "f1", Some("a")),
+            plan_item("t2", "f1", Some("b")),
+            plan_item("t3", "f2", None),
+            plan_item("t4", "f2", Some("c")),
         ]),
         json!([]),
     );
@@ -83,12 +83,12 @@ fn a_closed_item_is_done_or_dropped_by_its_close_reason() {
         ("t3", closed(None)),
         ("f2", closed(Some(CloseReason::NotPlanned))),
     ]);
-    let drafts = vec![
-        draft("a", DraftStatus::Active, Some(GraduationRunState::Working)),
-        draft("b", DraftStatus::Graduated, None),
-        draft("c", DraftStatus::Graduated, None),
+    let tasks = vec![
+        task("a", TaskStatus::Active, Some(GraduationRunState::Working)),
+        task("b", TaskStatus::Graduated, None),
+        task("c", TaskStatus::Graduated, None),
     ];
-    let s = delivery_state_with_tracker(&d, &tracker, &drafts);
+    let s = delivery_state_with_tracker(&d, &tracker, &tasks);
     assert_eq!(state_of(&s, "t1").state, ItemState::Done);
     assert_eq!(state_of(&s, "t2").state, ItemState::Dropped);
     assert_eq!(state_of(&s, "t3").state, ItemState::Done, "no reason reads as completed");
@@ -102,7 +102,7 @@ fn a_closed_item_is_done_or_dropped_by_its_close_reason() {
     // The leaf counts of a container still count its leaves.
     let counts = state_of(&s, "f2").leaf_counts.clone().unwrap();
     assert_eq!((counts.done, counts.dropped), (2, 0));
-    // The draft of a closed leaf is still reported.
+    // The task of a closed leaf is still reported.
     assert_eq!(state_of(&s, "t1").run.as_ref().unwrap().state, GraduationRunState::Working);
 
     let unrelated = facts(vec![("f1", open_issue(9))]);
@@ -114,20 +114,20 @@ fn a_closed_item_is_done_or_dropped_by_its_close_reason() {
     );
 }
 
-/// FDL-FR-WPSZ: an open leaf that is `not_started` or `drafting` is
+/// FDL-FR-WPSZ: an open leaf that is `not_started` or `written` is
 /// `in_progress` where its Status is the In Progress option. A leaf that is
-/// already `done` or `dropped` by its draft, a closed leaf, and a leaf on
+/// already `done` or `dropped` by its task, a closed leaf, and a leaf on
 /// another Status keep their state.
 #[test]
 fn an_open_leaf_on_the_in_progress_status_is_in_progress() {
     let d = doc(
         skeleton(vec![
-            task("t1", "f1", None),
-            task("t2", "f1", Some("a")),
-            task("t3", "f1", Some("b")),
-            task("t4", "f2", Some("c")),
-            task("t5", "f2", None),
-            task("t6", "f2", None),
+            plan_item("t1", "f1", None),
+            plan_item("t2", "f1", Some("a")),
+            plan_item("t3", "f1", Some("b")),
+            plan_item("t4", "f2", Some("c")),
+            plan_item("t5", "f2", None),
+            plan_item("t6", "f2", None),
         ]),
         json!([]),
     );
@@ -147,12 +147,12 @@ fn an_open_leaf_on_the_in_progress_status_is_in_progress() {
         ("t6", closed_on_board),
         ("f2", on_board("In Progress", true)),
     ]);
-    let drafts = vec![
-        draft("a", DraftStatus::Active, None),
-        draft("b", DraftStatus::Graduated, None),
-        draft("c", DraftStatus::Archived, None),
+    let tasks = vec![
+        task("a", TaskStatus::Active, None),
+        task("b", TaskStatus::Graduated, None),
+        task("c", TaskStatus::Archived, None),
     ];
-    let s = delivery_state_with_tracker(&d, &tracker, &drafts);
+    let s = delivery_state_with_tracker(&d, &tracker, &tasks);
     let got: Vec<_> =
         ["t1", "t2", "t3", "t4", "t5", "t6"].iter().map(|id| state_of(&s, id).state).collect();
     assert_eq!(
@@ -171,7 +171,7 @@ fn an_open_leaf_on_the_in_progress_status_is_in_progress() {
 
     // A container on the In Progress option whose leaves have not started
     // stays `not_started`: FDL-FR-WPSZ is for leaves alone.
-    let quiet = doc(skeleton(vec![task("t1", "f1", None)]), json!([]));
+    let quiet = doc(skeleton(vec![plan_item("t1", "f1", None)]), json!([]));
     let tracker = facts(vec![("f1", on_board("In Progress", true))]);
     let s = delivery_state_with_tracker(&quiet, &tracker, &[]);
     assert_eq!(state_of(&s, "f1").state, ItemState::NotStarted);
@@ -184,7 +184,11 @@ fn an_open_leaf_on_the_in_progress_status_is_in_progress() {
 #[test]
 fn an_open_external_blocker_blocks_an_unfinished_item() {
     let d = doc(
-        skeleton(vec![task("t1", "f1", None), task("t2", "f2", None), task("t3", "f2", None)]),
+        skeleton(vec![
+            plan_item("t1", "f1", None),
+            plan_item("t2", "f2", None),
+            plan_item("t3", "f2", None),
+        ]),
         json!([{ "id": "e1", "from": "t1", "to": "t3", "type": "blocks" }]),
     );
     let blocked_outside = |count: usize| ItemTrackerFacts {
@@ -210,20 +214,20 @@ fn an_open_external_blocker_blocks_an_unfinished_item() {
     assert!(!state_of(&s, "f1").blocked, "no open external blocker");
 }
 
-/// FDL-FR-PBSD: the same document, tracker facts, and drafts give the same
+/// FDL-FR-PBSD: the same document, tracker facts, and tasks give the same
 /// answer; and with no tracker facts the answer is that of a Flow file.
 #[test]
 fn the_tracker_answer_is_pure_and_matches_a_file_without_facts() {
-    let d = doc(skeleton(vec![task("t1", "f1", Some("a"))]), json!([]));
-    let drafts = vec![draft("a", DraftStatus::Active, Some(GraduationRunState::Working))];
+    let d = doc(skeleton(vec![plan_item("t1", "f1", Some("a"))]), json!([]));
+    let tasks = vec![task("a", TaskStatus::Active, Some(GraduationRunState::Working))];
     let tracker = facts(vec![("t1", closed(None))]);
     assert_eq!(
-        delivery_state_with_tracker(&d, &tracker, &drafts),
-        delivery_state_with_tracker(&d, &tracker, &drafts)
+        delivery_state_with_tracker(&d, &tracker, &tasks),
+        delivery_state_with_tracker(&d, &tracker, &tasks)
     );
     assert_eq!(
-        delivery_state_with_tracker(&d, &TrackerFacts::new(), &drafts),
-        delivery_state(&d, &drafts)
+        delivery_state_with_tracker(&d, &TrackerFacts::new(), &tasks),
+        delivery_state(&d, &tasks)
     );
 }
 
@@ -234,7 +238,7 @@ fn the_tracker_answer_is_pure_and_matches_a_file_without_facts() {
 #[test]
 fn a_closed_blocker_blocks_nothing_and_a_closed_container_is_finished() {
     let d = doc(
-        skeleton(vec![task("t1", "f1", None), task("t2", "f2", None)]),
+        skeleton(vec![plan_item("t1", "f1", None), plan_item("t2", "f2", None)]),
         json!([{ "id": "e1", "from": "t1", "to": "t2", "type": "blocks" }]),
     );
     let mut dropped_blocked = closed(Some(CloseReason::NotPlanned));
@@ -255,7 +259,7 @@ fn a_closed_blocker_blocks_nothing_and_a_closed_container_is_finished() {
 /// (FDL-FR-PXHL).
 #[test]
 fn an_external_blocker_of_a_container_does_not_block_its_leaves() {
-    let d = doc(skeleton(vec![task("t1", "f1", None)]), json!([]));
+    let d = doc(skeleton(vec![plan_item("t1", "f1", None)]), json!([]));
     let tracker = facts(vec![(
         "f1",
         ItemTrackerFacts { open_external_blockers: 1, ..ItemTrackerFacts::default() },
@@ -265,15 +269,15 @@ fn an_external_blocker_of_a_container_does_not_block_its_leaves() {
     assert!(!state_of(&s, "t1").blocked);
 }
 
-/// FDL-FR-TTZZ, FDL-FR-BRAQ: a GitHub leaf whose `draftId` names no draft is
-/// `draft_missing`, and does not fall back to the shadow draft of its issue.
+/// FDL-FR-TTZZ, FDL-FR-BRAQ: a GitHub leaf whose `taskId` names no task is
+/// `task_missing`, and does not fall back to the shadow task of its issue.
 #[test]
-fn a_missing_draft_id_does_not_fall_back_to_the_shadow_draft() {
-    let d = doc(skeleton(vec![task("t1", "f1", Some("gone"))]), json!([]));
+fn a_missing_task_id_does_not_fall_back_to_the_shadow_task() {
+    let d = doc(skeleton(vec![plan_item("t1", "f1", Some("gone"))]), json!([]));
     let tracker = facts(vec![("t1", open_issue(51))]);
-    let s = delivery_state_with_tracker(&d, &tracker, &[shadow_draft("s", 51)]);
+    let s = delivery_state_with_tracker(&d, &tracker, &[shadow_task("s", 51)]);
     let t1 = state_of(&s, "t1");
-    assert!(t1.draft_missing);
-    assert!(t1.draft.is_none());
+    assert!(t1.task_missing);
+    assert!(t1.task.is_none());
     assert_eq!(t1.state, ItemState::NotStarted);
 }

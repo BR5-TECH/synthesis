@@ -44,7 +44,7 @@ pub const ERR_UNKNOWN_BRANCH: &str = "unknown branch";
 pub const ERR_NO_MERGE_BASE: &str = "no merge base";
 
 /// CHC-FR-16: the repository or working tree changed the current change set.
-/// Emitted by the watcher, consumed by the Changes panel (CHG-FR-21) and by the
+/// Emitted by the watcher, consumed by the Commits panel (CHG-FR-21) and by the
 /// status bar's diff summary (`../ui/STB-status-bar.md` STB-FR-27).
 pub const CHANGES_UPDATED: &str = "changes-updated";
 
@@ -663,7 +663,7 @@ pub fn list_branch_changes(
 }
 
 /// CHC-FR-21 / CHC-FR-22: the diff summary `../ui/STB-status-bar.md` STB-FR-25
-/// renders. Independent of the Changes panel — it holds no change set of its own
+/// renders. Independent of the Commits panel — it holds no change set of its own
 /// and needs none to have been loaded.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]

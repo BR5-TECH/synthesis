@@ -1,6 +1,6 @@
 /**
  * The comparison pop-up of a diagram hunk (`EDT-editor.md` EDT-FR-BRVQ,
- * EDT-FR-NZLC, EDT-FR-JMTD, EDT-FR-HCWP, EDT-FR-PQAS; `DCR-draft-change-review.md`
+ * EDT-FR-NZLC, EDT-FR-JMTD, EDT-FR-HCWP, EDT-FR-PQAS; `DCR-task-change-review.md`
  * DCR-FR-ESIY, DCR-FR-OLDZ, DCR-FR-GAFN, DCR-FR-UKMP).
  *
  * Driven through the store, as the review that owns the hunk drives it.

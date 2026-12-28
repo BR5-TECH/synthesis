@@ -8,7 +8,7 @@ import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 
 import { SHOWN_INTERFACES } from "../../calm/layout";
 import type { CalmNodeView, CalmShape } from "../../calm/types";
-import type { stepAttributes } from "../DraftDiscussion/diagramStepMarks";
+import type { stepAttributes } from "../TaskDiscussion/diagramStepMarks";
 
 export interface CalmNodeData extends Record<string, unknown> {
   node: CalmNodeView;

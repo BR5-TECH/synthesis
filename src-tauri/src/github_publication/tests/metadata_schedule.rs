@@ -74,7 +74,7 @@ fn a_parent_issue_types_change_starts_one_refresh_and_rearms_the_timer() {
 fn a_changed_saved_remote_starts_one_refresh_and_rearms_the_timer() {
     let s = opened(true);
     let (n0, _, e0) = starts(&s);
-    gp::publish_draft_to_github_impl(
+    gp::publish_task_to_github_impl(
         &s.handle(),
         s.id.clone(),
         "origin".into(),
@@ -99,7 +99,7 @@ fn an_unchanged_saved_remote_starts_no_refresh() {
     )
     .unwrap();
     let before = starts(&s);
-    gp::publish_draft_to_github_impl(
+    gp::publish_task_to_github_impl(
         &s.handle(),
         s.id.clone(),
         "origin".into(),

@@ -1,4 +1,4 @@
-//! The draft and conversation routes.
+//! The task and conversation routes.
 //!
 //! Specification: `specifications/server/SAS-server-application-service.md`.
 //! Requirements: SAS-FR-GBWS, SAS-FR-XONP, SAS-FR-JZAC, SAS-FR-CQVE.
@@ -13,18 +13,18 @@ use crate::adapters::http::error::ApiError;
 use crate::adapters::http::extract::{path_id, Params, Payload};
 use crate::adapters::http::state::HttpState;
 use crate::application::commands::{
-    AppendMessage, CreateConversation, CreateDraft, Page, UpdateConversation, UpdateDraft,
+    AppendMessage, CreateConversation, CreateTask, Page, UpdateConversation, UpdateTask,
 };
 use crate::application::ports::Principal;
-use crate::domain::content::{Conversation, ConversationMessage, Draft};
+use crate::domain::content::{Conversation, ConversationMessage, Task};
 
 /// The routes of the project-scoped application data.
 pub fn routes() -> Router<HttpState> {
     Router::new()
-        .route("/v1/projects/{project_id}/drafts", post(create_draft).get(list_drafts))
-        .route("/v1/drafts/{draft_id}", get(read_draft).patch(update_draft).delete(delete_draft))
-        .route("/v1/drafts/{draft_id}/archive", post(archive_draft))
-        .route("/v1/drafts/{draft_id}/graduate", post(graduate_draft))
+        .route("/v1/projects/{project_id}/tasks", post(create_task).get(list_tasks))
+        .route("/v1/tasks/{task_id}", get(read_task).patch(update_task).delete(delete_task))
+        .route("/v1/tasks/{task_id}/archive", post(archive_task))
+        .route("/v1/tasks/{task_id}/graduate", post(graduate_task))
         .route(
             "/v1/projects/{project_id}/conversations",
             post(create_conversation).get(list_conversations),
@@ -41,69 +41,68 @@ pub fn routes() -> Router<HttpState> {
         .route("/v1/conversations/{conversation_id}/lock", post(lock_conversation))
 }
 
-async fn create_draft(
+async fn create_task(
     State(state): State<HttpState>,
     principal: Principal,
     Path(project_id): Path<String>,
-    Payload(command): Payload<CreateDraft>,
-) -> Result<(StatusCode, Json<Draft>), ApiError> {
-    let draft =
-        state.application.content.create_draft(&principal, path_id(&project_id)?, command)?;
-    Ok((StatusCode::CREATED, Json(draft)))
+    Payload(command): Payload<CreateTask>,
+) -> Result<(StatusCode, Json<Task>), ApiError> {
+    let task = state.application.content.create_task(&principal, path_id(&project_id)?, command)?;
+    Ok((StatusCode::CREATED, Json(task)))
 }
 
-async fn list_drafts(
+async fn list_tasks(
     State(state): State<HttpState>,
     principal: Principal,
     Path(project_id): Path<String>,
     Params(page): Params<Page>,
-) -> Result<Json<ListBody<Draft>>, ApiError> {
-    Ok(Json(ListBody::new(state.application.content.list_drafts(
+) -> Result<Json<ListBody<Task>>, ApiError> {
+    Ok(Json(ListBody::new(state.application.content.list_tasks(
         &principal,
         path_id(&project_id)?,
         page,
     )?)))
 }
 
-async fn read_draft(
+async fn read_task(
     State(state): State<HttpState>,
     principal: Principal,
-    Path(draft_id): Path<String>,
-) -> Result<Json<Draft>, ApiError> {
-    Ok(Json(state.application.content.read_draft(&principal, path_id(&draft_id)?)?))
+    Path(task_id): Path<String>,
+) -> Result<Json<Task>, ApiError> {
+    Ok(Json(state.application.content.read_task(&principal, path_id(&task_id)?)?))
 }
 
-async fn update_draft(
+async fn update_task(
     State(state): State<HttpState>,
     principal: Principal,
-    Path(draft_id): Path<String>,
-    Payload(command): Payload<UpdateDraft>,
-) -> Result<Json<Draft>, ApiError> {
-    Ok(Json(state.application.content.update_draft(&principal, path_id(&draft_id)?, command)?))
+    Path(task_id): Path<String>,
+    Payload(command): Payload<UpdateTask>,
+) -> Result<Json<Task>, ApiError> {
+    Ok(Json(state.application.content.update_task(&principal, path_id(&task_id)?, command)?))
 }
 
-async fn archive_draft(
+async fn archive_task(
     State(state): State<HttpState>,
     principal: Principal,
-    Path(draft_id): Path<String>,
-) -> Result<Json<Draft>, ApiError> {
-    Ok(Json(state.application.content.archive_draft(&principal, path_id(&draft_id)?)?))
+    Path(task_id): Path<String>,
+) -> Result<Json<Task>, ApiError> {
+    Ok(Json(state.application.content.archive_task(&principal, path_id(&task_id)?)?))
 }
 
-async fn graduate_draft(
+async fn graduate_task(
     State(state): State<HttpState>,
     principal: Principal,
-    Path(draft_id): Path<String>,
-) -> Result<Json<Draft>, ApiError> {
-    Ok(Json(state.application.content.graduate_draft(&principal, path_id(&draft_id)?)?))
+    Path(task_id): Path<String>,
+) -> Result<Json<Task>, ApiError> {
+    Ok(Json(state.application.content.graduate_task(&principal, path_id(&task_id)?)?))
 }
 
-async fn delete_draft(
+async fn delete_task(
     State(state): State<HttpState>,
     principal: Principal,
-    Path(draft_id): Path<String>,
+    Path(task_id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-    state.application.content.delete_draft(&principal, path_id(&draft_id)?)?;
+    state.application.content.delete_task(&principal, path_id(&task_id)?)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

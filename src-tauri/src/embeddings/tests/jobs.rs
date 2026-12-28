@@ -124,12 +124,12 @@ fn a_change_outside_the_specifications_starts_no_job() {
     assert!(h.texts().iter().all(|t| !t.contains("in code") && !t.contains("notes")));
 }
 
-// EMB-FR-HWRQ, EMB-FR-WWMW: a pass of the drafts or the notes part changes no
+// EMB-FR-HWRQ, EMB-FR-WWMW: a pass of the tasks or the notes part changes no
 // chunk of this index, so it schedules no incremental pass. A pass of the
 // artifact part, which the project watcher asks for on every change, schedules
 // one, and that pass embeds the edited specification.
 #[test]
-fn a_drafts_or_notes_pass_schedules_no_incremental_pass_and_an_artifacts_pass_does() {
+fn a_tasks_or_notes_pass_schedules_no_incremental_pass_and_an_artifacts_pass_does() {
     let h = Harness::new();
     h.ready();
     let before = h.embedded();
@@ -137,8 +137,8 @@ fn a_drafts_or_notes_pass_schedules_no_incremental_pass_and_an_artifacts_pass_do
     h.write("specifications/b.md", "# Search\n\nThe search bar ranks files by meaning.");
     assert!(!h.incremental_due(), "nothing is due before the passes");
 
-    h.pass_scope(PassScope::DRAFTS);
-    assert!(!h.incremental_due(), "a drafts pass schedules nothing");
+    h.pass_scope(PassScope::TASKS);
+    assert!(!h.incremental_due(), "a tasks pass schedules nothing");
     h.pass_scope(PassScope::NOTES);
     assert!(!h.incremental_due(), "a notes pass schedules nothing");
     h.settle(Instant::now() + LATER);

@@ -38,7 +38,7 @@ import type { ItemEditHandlers } from "./panelSections";
 import { useItemActions } from "./useItemActions";
 import { useCanvasWheel } from "./useCanvasWheel";
 
-export type { CreatedDraftOutcome, FlowCanvasProps, FlowViewState } from "./useFlowCanvas";
+export type { CreatedTaskOutcome, FlowCanvasProps, FlowViewState } from "./useFlowCanvas";
 export type { FlowCanvasHandle, FlowTaskRequest } from "./useCanvasHandle";
 export type { IssueViewContext, IssueViewDiscussion, IssueViewHost, IssueViewParts } from "./issueView/host";
 export { FlowExcerptsContext } from "./excerptContext";
@@ -242,8 +242,8 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
     onRemove: () => a.requestRemove(item.id, c.board),
     onDescribe: (text) => a.describe(item.id, text),
     onKind: (kind) => a.requestKind(item.id, kind),
-    onLinkDraft: (id) => a.linkDraft(item.id, id),
-    onCreateDraft: () => void a.createDraftFor(item.id),
+    onLinkTask: (id) => a.linkTask(item.id, id),
+    onCreateTask: () => void a.createTaskFor(item.id),
     onAddFootprint: (p) => a.addFootprint(item.id, p),
     onRemoveFootprint: (p) => a.removeFootprint(item.id, p),
     onDue: (due) => a.setDueDate(item.id, due),
@@ -251,7 +251,7 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
     onRemoveReference: (id) => a.removeReference(item.id, id),
     onOpenReference: a.openReferenced,
     onBlocker: (blockerId, blocks) => a.setBlocker(item.id, blockerId, blocks),
-    ...(c.board ? { onOpenDraft: a.openDraft } : {}),
+    ...(c.board ? { onOpenTask: a.openTask } : {}),
   });
 
   /** MIV-FR-PGEC / MIV-FR-ZQAX: select an item, show it, and open its issue view. */
@@ -593,10 +593,10 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
                   inert={inert}
                   handlers={handlersOf(item)}
                   renameOnEnd={planMode}
-                  draftError={a.draftErrors[item.id]}
+                  taskError={a.taskErrors[item.id]}
                   onMeasure={c.onMeasureCard}
-                  onOpenDraft={a.openDraft}
-                  onUnlinkDraft={() => a.linkDraft(item.id, null)}
+                  onOpenTask={a.openTask}
+                  onUnlinkTask={() => a.linkTask(item.id, null)}
                 />
               ))}
 
@@ -811,14 +811,14 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
               </Question>
             )}
 
-            {/* FLO-FR-HGIY: a kind change that removes a draft link or a footprint asks first. */}
+            {/* FLO-FR-HGIY: a kind change that removes a task link or a footprint asks first. */}
             {a.pendingKind && (
               <div className="flow-dialog" role="alertdialog" aria-label="Change kind" data-testid="flow-kind-confirm">
                 <p>
                   Change <strong>{a.pendingKind.name}</strong> to{" "}
                   {kindLabel(a.pendingKind.kind).toLowerCase()}? This removes its{" "}
                   {a.pendingKind.drops
-                    .map((d) => (d === "draftId" ? "change link" : "footprint"))
+                    .map((d) => (d === "draftId" ? "task text link" : "footprint"))
                     .join(" and its ")}
                   .
                 </p>
@@ -860,9 +860,9 @@ function AddMenu({
     ref.current?.querySelector("button")?.focus();
   }, []);
   return (
-    <div ref={ref} className="draft-actions__menu flow-addmenu__list" role="menu" data-testid="flow-add-menu">
+    <div ref={ref} className="task-actions__menu flow-addmenu__list" role="menu" data-testid="flow-add-menu">
       {ITEM_KINDS.map((kind) => (
-        <button key={kind} type="button" role="menuitem" className="draft-actions__item" onClick={() => onPick(kind)}>
+        <button key={kind} type="button" role="menuitem" className="task-actions__item" onClick={() => onPick(kind)}>
           <span className="flow-addmenu__glyph" aria-hidden="true">
             {KIND_GLYPHS[kind]}
           </span>

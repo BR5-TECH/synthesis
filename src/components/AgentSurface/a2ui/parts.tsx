@@ -21,7 +21,7 @@ import { z } from "zod";
 import { readSurfaceMedia } from "../../../api";
 import { logWarn } from "../../../logging";
 import { CommentMarkdown } from "../../CommentMarkdown";
-import { Modal as AppModal } from "../../DraftsPanelParts";
+import { Modal as AppModal } from "../../TasksPanelParts";
 import { MessageDiagram } from "../../discussion/MessageDiagram";
 import { InDialogContext, useSurfaceHost } from "./host";
 import { openLink } from "./links";

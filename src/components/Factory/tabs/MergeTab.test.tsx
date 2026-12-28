@@ -80,7 +80,7 @@ beforeEach(() => {
   openUrl.mockClear();
   state = factoryState({
     items: [
-      item("f1", "feature", { hld: ["FA-1"], changeRequest: null, status: "waiting" }),
+      item("f1", "feature", { hld: ["FA-1"], taskText: null, status: "waiting" }),
       item("t1", "task", { hld: ["FA-1"], status: "awaiting_merge", runs: ["r-t1"], taskBranch: "factory/t1", merge: GREEN }),
       item("t2", "task", { hld: ["FA-1"], status: "waiting", waitsOn: ["t1"] }),
     ],
@@ -211,7 +211,7 @@ describe("the proof", () => {
   });
 
   it.each([
-    { name: "no source draft", proof: { state: "missing" as const, error: "file_missing" }, words: "records no source draft" },
+    { name: "no source task", proof: { state: "missing" as const, error: "file_missing" }, words: "records no source task" },
     { name: "no proof step", proof: { state: "off" as const }, words: "made no proof of delivery" },
     { name: "a replaced proof", proof: { state: "saved" as const, draftId: "d1", size: 10 }, words: "A later run replaced the proof." },
   ])("MGD-FR-VQTP: $name states why and offers no restart", async ({ proof, words }) => {
@@ -223,7 +223,7 @@ describe("the proof", () => {
     expect(within(await bar()).getByRole("button", { name: "Publish proof to Pages" })).toBeDisabled();
   });
 
-  it("MGD-FR-LNQZ: Open diff shows the Changes panel in its branch mode against the target branch of the run", async () => {
+  it("MGD-FR-LNQZ: Open diff shows the Commits panel in its branch mode against the target branch of the run", async () => {
     renderTab();
     await waitFor(() => expect(screen.getByRole("button", { name: "Open diff" })).toBeEnabled());
     await userEvent.click(screen.getByRole("button", { name: "Open diff" }));

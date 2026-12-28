@@ -34,7 +34,7 @@ import {
   publicationMetadata,
   renderWorkspace,
 } from "../test/newArtifactFixtures";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
 import { resetToasts, visibleToasts } from "../state/toasts";
@@ -107,7 +107,7 @@ const publishButton = (dialog: HTMLElement) =>
 beforeEach(() => {
   invokeMock.mockReset();
   listeners.clear();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
   resetToasts();
@@ -177,8 +177,8 @@ describe("Publication chooser — the metadata cache", () => {
     expect(dialog).not.toHaveTextContent("GitHub could not be reached.");
     expect(visibleToasts()).toHaveLength(0);
     await userEvent.click(publishButton(dialog));
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toMatchObject({
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toMatchObject({
       publicationChoice: { parentIssueNumber: 398 },
     });
   });
@@ -301,8 +301,8 @@ describe("Publication chooser — the metadata cache", () => {
     await waitFor(() => expect(within(dialog).getByLabelText("Type")).toHaveValue(""));
     expect(within(dialog).getByLabelText("Milestone")).toHaveValue("");
     await userEvent.click(publishButton(dialog));
-    await waitFor(() => expect(calls("publish_draft_to_github")).toHaveLength(1));
-    expect(calls("publish_draft_to_github")[0][1]).toMatchObject({
+    await waitFor(() => expect(calls("publish_task_to_github")).toHaveLength(1));
+    expect(calls("publish_task_to_github")[0][1]).toMatchObject({
       publicationChoice: { parentIssueNumber: null, issueType: null, milestoneNumber: null },
     });
   });

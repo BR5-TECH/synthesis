@@ -4,11 +4,11 @@
  *
  * Every other comparison in the application asks the backend for its hunks,
  * because every other comparison is between revisions Git has
- * (`GTC-git.md` GTC-FR-16). A draft's files are not: `.synthesis/drafts/` is
+ * (`GTC-git.md` GTC-FR-16). A task's files are not: `.synthesis/drafts/` is
  * committed but outside the project scan (DRS-FR-04, ASC-FR-09), and a proposal
  * is a revision Git has never held, so no operation anywhere can produce a
  * comparison for one — which is why
- * `DCR-draft-change-review.md` owns the derivation itself (DCR-FR-07, UI
+ * `DCR-task-change-review.md` owns the derivation itself (DCR-FR-07, UI
  * contract boundary).
  *
  * What it does *not* own is how the result reads: the hunks produced here are

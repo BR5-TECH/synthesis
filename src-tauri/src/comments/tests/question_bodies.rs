@@ -136,8 +136,8 @@ fn the_identities_sort_into_the_recorded_question_order() {
 fn a_ten_question_set_folds_with_each_answer_beside_its_question() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     let texts: Vec<String> = (1..=10).map(|n| format!("question {n}?")).collect();
     let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
@@ -169,8 +169,8 @@ fn a_ten_question_set_folds_with_each_answer_beside_its_question() {
 fn reserving_writes_the_record_and_it_reads_back() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     let set = set_for(&thread.id, "s1", &["a?", "b?"]);
     reserve_question_set_record(&root, &root, &thread.id, &set).unwrap();
@@ -185,12 +185,12 @@ fn reserving_writes_the_record_and_it_reads_back() {
 fn a_second_reservation_is_refused_and_keeps_the_first_set() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     let first = set_for(&thread.id, "s1", &["a?"]);
     reserve_question_set_record(&root, &root, &thread.id, &first).unwrap();
-    let bytes_before = root.read_bytes(set_path(&root, &draft_id, &thread.id)).unwrap();
+    let bytes_before = root.read_bytes(set_path(&root, &task_id, &thread.id)).unwrap();
 
     let second = set_for(&thread.id, "s2", &["b?", "c?"]);
     assert_eq!(
@@ -198,7 +198,7 @@ fn a_second_reservation_is_refused_and_keeps_the_first_set() {
         Err(ERR_QUESTION_SET_ALREADY_PENDING.to_string()),
     );
 
-    let bytes_after = root.read_bytes(set_path(&root, &draft_id, &thread.id)).unwrap();
+    let bytes_after = root.read_bytes(set_path(&root, &task_id, &thread.id)).unwrap();
     assert_eq!(bytes_before, bytes_after, "the standing set was modified");
     assert_eq!(read_question_set(&root, &root, &thread.id), Some(first));
 }
@@ -225,11 +225,11 @@ fn an_anchored_thread_refuses_a_reservation() {
 fn a_resolved_discussion_refuses_a_reservation() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
     set_resolution_to(
         &root,
-        ThreadRef::discussion(&draft_id),
+        ThreadRef::discussion(&task_id),
         &thread.id,
         true,
         &human("raver119"),
@@ -254,8 +254,8 @@ fn a_resolved_discussion_refuses_a_reservation() {
 fn a_submission_appends_paired_comments_in_the_recorded_order() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     let set = set_for(&thread.id, "s1", &["first?", "second?"]);
     reserve_question_set_record(&root, &root, &thread.id, &set).unwrap();
@@ -289,8 +289,8 @@ fn a_submission_appends_paired_comments_in_the_recorded_order() {
 fn an_accepted_submission_removes_the_set() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     let set = set_for(&thread.id, "s1", &["a?"]);
     reserve_question_set_record(&root, &root, &thread.id, &set).unwrap();
@@ -316,8 +316,8 @@ fn an_accepted_submission_removes_the_set() {
 fn a_retry_after_the_set_is_gone_appends_nothing_and_returns_the_same_result() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     let set = set_for(&thread.id, "s1", &["a?", "b?"]);
     reserve_question_set_record(&root, &root, &thread.id, &set).unwrap();
@@ -346,9 +346,9 @@ fn a_retry_after_the_set_is_gone_appends_nothing_and_returns_the_same_result() {
 fn a_submission_naming_an_unknown_set_is_refused() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
-    let before = ThreadRef::discussion(&draft_id).find(&root, &thread.id).unwrap();
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
+    let before = ThreadRef::discussion(&task_id).find(&root, &thread.id).unwrap();
 
     let set = set_for(&thread.id, "s1", &["a?"]);
     reserve_question_set_record(&root, &root, &thread.id, &set).unwrap();
@@ -365,7 +365,7 @@ fn a_submission_naming_an_unknown_set_is_refused() {
         .err(),
         Some(ERR_QUESTION_SET_NOT_FOUND.to_string()),
     );
-    let after = ThreadRef::discussion(&draft_id).find(&root, &thread.id).unwrap();
+    let after = ThreadRef::discussion(&task_id).find(&root, &thread.id).unwrap();
     assert_eq!(before.comments.len(), after.comments.len());
     // And the standing set is untouched.
     assert!(read_question_set(&root, &root, &thread.id).is_some());
@@ -377,14 +377,14 @@ fn a_submission_naming_an_unknown_set_is_refused() {
 fn a_resolved_discussion_refuses_a_submission_and_keeps_its_set() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     let set = set_for(&thread.id, "s1", &["a?"]);
     reserve_question_set_record(&root, &root, &thread.id, &set).unwrap();
     set_resolution_to(
         &root,
-        ThreadRef::discussion(&draft_id),
+        ThreadRef::discussion(&task_id),
         &thread.id,
         true,
         &human("raver119"),
@@ -407,22 +407,22 @@ fn a_resolved_discussion_refuses_a_submission_and_keeps_its_set() {
     assert_eq!(read_question_set(&root, &root, &thread.id), Some(set));
 }
 
-/// CMS-FR-EKUP, CMS-FR-39, ADQ-FR-OFZM: a deleted draft takes its discussions'
+/// CMS-FR-EKUP, CMS-FR-39, ADQ-FR-OFZM: a deleted task takes its discussions'
 /// sets with it, and nothing else collects, expires, or times one out.
 #[test]
-fn deleting_a_draft_removes_the_set_it_held() {
+fn deleting_a_task_removes_the_set_it_held() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     let set = set_for(&thread.id, "s1", &["a?"]);
     reserve_question_set_record(&root, &root, &thread.id, &set).unwrap();
-    let path = set_path(&root, &draft_id, &thread.id);
+    let path = set_path(&root, &task_id, &thread.id);
     assert!(root.read_bytes(&path).is_ok());
 
-    delete_draft_comments(&root, &draft_id).unwrap();
-    assert!(root.read_bytes(&path).is_err(), "the set outlived its draft");
+    delete_task_comments(&root, &task_id).unwrap();
+    assert!(root.read_bytes(&path).is_err(), "the set outlived its task");
 }
 
 /// CMS-FR-QLDW, ADQ-FR-XKVR: eight turns racing on one discussion leave exactly
@@ -437,8 +437,8 @@ fn eight_turns_racing_on_one_discussion_leave_exactly_one_set() {
     let dir = temp_root();
     let root_path = dir.path().to_path_buf();
     let root = crate::fs::RootFs::for_root(&root_path);
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     let outcomes: Vec<Result<(), String>> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..8)
@@ -481,8 +481,8 @@ fn eight_turns_racing_on_one_discussion_leave_exactly_one_set() {
 fn a_retry_with_the_set_still_standing_appends_no_duplicate() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     let set = set_for(&thread.id, "s1", &["a?", "b?"]);
     reserve_question_set_record(&root, &root, &thread.id, &set).unwrap();
@@ -490,7 +490,7 @@ fn a_retry_with_the_set_still_standing_appends_no_duplicate() {
 
     // The first half of the transaction, by hand: the append commits and the
     // set is left standing, which is exactly where a crash lands.
-    let target = ThreadRef::discussion(&draft_id);
+    let target = ThreadRef::discussion(&task_id);
     let acting = human("raver119");
     let events: Vec<(String, String, Participant, EventBody)> = set
         .questions
@@ -570,8 +570,8 @@ fn a_retry_with_the_set_still_standing_appends_no_duplicate() {
 fn answers_sent_out_of_order_append_in_the_recorded_order() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     let set = set_for(&thread.id, "s1", &["first?", "second?"]);
     reserve_question_set_record(&root, &root, &thread.id, &set).unwrap();
@@ -607,8 +607,8 @@ fn a_reservation_waits_while_the_pending_set_check_holds_the_lock() {
     let dir = temp_root();
     let root_path = dir.path().to_path_buf();
     let root = crate::fs::RootFs::for_root(&root_path);
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     const HELD: Duration = Duration::from_millis(150);
     let (released_at, reserved_at) = std::thread::scope(|scope| {
@@ -659,8 +659,8 @@ fn a_reservation_waits_while_the_pending_set_check_holds_the_lock() {
 fn a_resolved_discussion_refuses_even_a_retry_of_committed_work() {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
 
     let set = set_for(&thread.id, "s1", &["a?"]);
     reserve_question_set_record(&root, &root, &thread.id, &set).unwrap();
@@ -669,14 +669,14 @@ fn a_resolved_discussion_refuses_even_a_retry_of_committed_work() {
     // The work is committed and the set is gone; now the conversation is resolved.
     set_resolution_to(
         &root,
-        ThreadRef::discussion(&draft_id),
+        ThreadRef::discussion(&task_id),
         &thread.id,
         true,
         &human("raver119"),
         "2026-09-10T12:00:00Z",
     )
     .unwrap();
-    let before = ThreadRef::discussion(&draft_id).find(&root, &thread.id).unwrap();
+    let before = ThreadRef::discussion(&task_id).find(&root, &thread.id).unwrap();
 
     assert_eq!(
         commit_question_answers(&root, &root, &thread.id, "s1", &answers, &human("raver119")).err(),
@@ -684,6 +684,6 @@ fn a_resolved_discussion_refuses_even_a_retry_of_committed_work() {
         "CMS-FR-WNQD: the lock is checked before anything is read or reported",
     );
     // And the conversation is byte-for-byte what it was.
-    let after = ThreadRef::discussion(&draft_id).find(&root, &thread.id).unwrap();
+    let after = ThreadRef::discussion(&task_id).find(&root, &thread.id).unwrap();
     assert_eq!(before, after);
 }

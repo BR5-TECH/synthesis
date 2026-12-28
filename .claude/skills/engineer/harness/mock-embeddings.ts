@@ -100,7 +100,7 @@ function emit() {
   queueMicrotask(() => fire?.("embeddings-status-changed", status()));
 }
 
-/** SCH-FR-03 / SCH-FR-LTSO: one Spec, one Document, and one Draft hit. */
+/** SCH-FR-03 / SCH-FR-LTSO: one Spec, one Document, and one Task hit. */
 const SEMANTIC_HITS = [
   {
     id: "specifications/ui/LIB-library.md",
@@ -127,11 +127,11 @@ const SEMANTIC_HITS = [
   },
   {
     id: "d-1",
-    draftId: "d-1",
+    taskId: "d-1",
     name: "Worktree cleanup command",
     path: "UI/Components",
     ordinal: 3,
-    group: "draft",
+    group: "task",
     matchKind: "content",
     snippet: "Remove stale worktrees.",
   },

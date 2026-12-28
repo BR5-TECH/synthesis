@@ -165,7 +165,7 @@ export function frontmatterLineCount(text: string): number {
  * serialises it (EDT-FR-67, EDT-FR-69).
  *
  * Shared rather than reached for through the Editor, because the editable rich
- * target of a Diff tab and of a draft-change review write back through exactly
+ * target of a Diff tab and of a task-change review write back through exactly
  * this serialisation (`DFV-diff-viewer.md` DFV-FR-47) — a second reading of the
  * storage would be a second place for the round-trip guarantee to be lost.
  */

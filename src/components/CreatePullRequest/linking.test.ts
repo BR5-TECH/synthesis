@@ -16,8 +16,8 @@ import {
 
 const issue = (owner: string, repository: string, number: number) => ({ owner, repository, number });
 const task = (n: number, owner = "acme", repository = "platform") => ({
-  draftId: `d${n}`,
-  draftName: `Draft ${n}`,
+  taskId: `d${n}`,
+  taskName: `Task ${n}`,
   issue: issue(owner, repository, n),
 });
 const feature = (n: number) => ({ ...issue("acme", "platform", n), title: `Feature ${n}` });

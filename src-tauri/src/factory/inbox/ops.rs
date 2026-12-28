@@ -48,7 +48,7 @@ pub fn assembled_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Asse
     let requests =
         read.timed(adapters::INTAKE, || reads::waiting_requests(app)).unwrap_or_default();
     let conflicts = read.timed(adapters::CONFLICTS, || reads::conflicts(app)).unwrap_or_default();
-    let (draft_instants, open_titles) = reads::drafts_and_titles(snapshot);
+    let (task_instants, open_titles) = reads::tasks_and_titles(snapshot);
     let now = crate::notes::now_rfc3339();
     let unpublished = snapshot.unpublished();
     let inputs = InboxInputs {
@@ -64,7 +64,7 @@ pub fn assembled_of<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) -> Asse
         focus_proposal: snapshot.store.focus_proposal.as_ref(),
         focus_items: snapshot.settings.focus.as_ref().map_or(&[], |f| f.item_ids.as_slice()),
         unpublished: &unpublished,
-        draft_instants: &draft_instants,
+        task_instants: &task_instants,
         open_titles: &open_titles,
         now: &now,
     };

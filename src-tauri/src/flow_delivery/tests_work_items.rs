@@ -5,7 +5,7 @@
 
 use serde_json::json;
 
-use super::tests::{container, doc, draft, skeleton, state_of, task};
+use super::tests::{container, doc, plan_item, skeleton, state_of, task};
 use super::*;
 
 fn closed(reason: Option<CloseReason>) -> ItemTrackerFacts {
@@ -30,7 +30,7 @@ fn facts(entries: Vec<(&str, ItemTrackerFacts)>) -> TrackerFacts {
 /// done task and an open empty feature is not done.
 #[test]
 fn an_empty_feature_is_a_work_item_of_its_milestone() {
-    let d = doc(skeleton(vec![task("t1", "f1", None)]), json!([]));
+    let d = doc(skeleton(vec![plan_item("t1", "f1", None)]), json!([]));
     let tracker = facts(vec![("t1", closed(None))]);
     let s = delivery_state_with_tracker(&d, &tracker, &[]);
     let f2 = state_of(&s, "f2");
@@ -61,7 +61,7 @@ fn a_container_that_holds_an_item_is_not_a_work_item() {
 }
 
 /// FDL-FR-KWMT, FDL-FR-YIAZ, FDL-FR-WPSZ: an empty container takes the state
-/// of a leaf with no draft: closed is done or dropped by its close reason, and
+/// of a leaf with no task: closed is done or dropped by its close reason, and
 /// open on the In Progress option is in progress.
 #[test]
 fn an_empty_container_takes_the_leaf_rules() {
@@ -93,14 +93,17 @@ fn an_empty_container_takes_the_leaf_rules() {
 /// its close reason, and closed with no item, it is done.
 #[test]
 fn a_closed_container_with_unfinished_work_takes_the_state_of_its_work() {
-    let d = doc(skeleton(vec![task("t1", "f1", Some("a")), task("t2", "f2", None)]), json!([]));
-    let drafts = vec![draft("a", DraftStatus::Graduated, None)];
+    let d = doc(
+        skeleton(vec![plan_item("t1", "f1", Some("a")), plan_item("t2", "f2", None)]),
+        json!([]),
+    );
+    let tasks = vec![task("a", TaskStatus::Graduated, None)];
     let open_work = facts(vec![("m1", closed(None))]);
-    let s = delivery_state_with_tracker(&d, &open_work, &drafts);
+    let s = delivery_state_with_tracker(&d, &open_work, &tasks);
     assert_eq!(state_of(&s, "m1").state, ItemState::InProgress);
 
     let finished = facts(vec![("m1", closed(Some(CloseReason::NotPlanned))), ("t2", closed(None))]);
-    let s = delivery_state_with_tracker(&d, &finished, &drafts);
+    let s = delivery_state_with_tracker(&d, &finished, &tasks);
     assert_eq!(state_of(&s, "m1").state, ItemState::Dropped, "the close reason decides");
 
     let empty = doc(vec![container("m9", "milestone", None)], json!([]));
@@ -114,7 +117,11 @@ fn a_closed_container_with_unfinished_work_takes_the_state_of_its_work() {
 #[test]
 fn an_open_item_on_the_blocked_status_is_blocked() {
     let d = doc(
-        skeleton(vec![task("t1", "f1", None), task("t2", "f1", None), task("t3", "f1", None)]),
+        skeleton(vec![
+            plan_item("t1", "f1", None),
+            plan_item("t2", "f1", None),
+            plan_item("t3", "f1", None),
+        ]),
         json!([]),
     );
     let mut closed_blocked = closed(None);
@@ -140,7 +147,8 @@ fn an_open_item_on_the_blocked_status_is_blocked() {
 /// state of its work, but it is not open, so its Status blocks nothing.
 #[test]
 fn the_blocked_status_of_a_container_needs_it_open() {
-    let d = doc(skeleton(vec![task("t1", "f1", None), task("t2", "f2", None)]), json!([]));
+    let d =
+        doc(skeleton(vec![plan_item("t1", "f1", None), plan_item("t2", "f2", None)]), json!([]));
     let mut closed_on_blocked = closed(None);
     closed_on_blocked.status_is_blocked = true;
     let tracker = facts(vec![("f1", on_status(false, true)), ("f2", closed_on_blocked)]);

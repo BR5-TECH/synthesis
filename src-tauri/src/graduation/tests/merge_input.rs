@@ -26,8 +26,8 @@ pub(super) fn bare_merge_run() -> GraduationRun {
         standing_work_message: None,
         standing_work_outcome: None,
         input: CapturedGraduationInput {
-            draft_id: String::new(),
-            draft_name: String::new(),
+            task_id: String::new(),
+            task_name: String::new(),
             prompt: prompt.into(),
             prompt_checksum: crate::fs::sha256_bytes(prompt.as_bytes()),
             captured_at: "t0".into(),
@@ -94,12 +94,12 @@ pub(super) fn bare_merge_run() -> GraduationRun {
     }
 }
 
-/// The same record without `merge` data: an ordinary draft run.
-pub(super) fn bare_draft_run() -> GraduationRun {
+/// The same record without `merge` data: an ordinary task run.
+pub(super) fn bare_task_run() -> GraduationRun {
     let mut run = bare_merge_run();
     run.merge = None;
-    run.input.draft_id = "d1".into();
-    run.input.draft_name = "a draft".into();
+    run.input.task_id = "d1".into();
+    run.input.task_name = "a task".into();
     run
 }
 
@@ -113,7 +113,7 @@ fn a_merge_work_input_carries_the_merge_context() {
 
     assert_eq!(input.part, "merge_work");
     assert_eq!(input.graduation_input_version, 1);
-    assert_eq!(input.draft_name, "", "a merge run has no draft name");
+    assert_eq!(input.task_name, "", "a merge run has no task name");
     assert_eq!(input.prompt, run.input.prompt);
     input.validate(2).expect("the input is valid");
     let merge = input.merge.as_ref().expect("the merge context");
@@ -206,9 +206,9 @@ fn the_merge_context_is_snake_case_and_absent_from_an_ordinary_input() {
     assert!(context["conflicts"][0].get("stream_change").is_some());
     assert!(review["merge"].as_object().unwrap().contains_key("reconciled_paths"));
 
-    let draft = bare_draft_run();
+    let task = bare_task_run();
     for part in [driver::PART_WORK, driver::PART_REVIEW] {
-        let map = driver::compose_input(&draft, part, driver::PURPOSE_GENERATE).to_map();
+        let map = driver::compose_input(&task, part, driver::PURPOSE_GENERATE).to_map();
         assert!(!map.contains_key("merge"), "{part}");
         assert_eq!(map["part"], part);
     }
@@ -238,7 +238,7 @@ fn the_merge_parts_are_valid_only_with_a_context() {
     assert!(unknown.validate(2).is_err());
 
     // An ordinary part with no context stays valid.
-    driver::compose_input(&bare_draft_run(), driver::PART_WORK, driver::PURPOSE_GENERATE)
+    driver::compose_input(&bare_task_run(), driver::PART_WORK, driver::PURPOSE_GENERATE)
         .validate(2)
         .expect("an ordinary input");
 }
@@ -249,7 +249,7 @@ fn the_merge_parts_are_valid_only_with_a_context() {
 #[test]
 fn a_merge_run_carries_its_own_two_instructions() {
     let merge = bare_merge_run();
-    let draft = bare_draft_run();
+    let task = bare_task_run();
 
     for part in [driver::PART_WORK, driver::PART_MERGE_WORK] {
         assert_eq!(driver::instruction_for_run(&merge, part), driver::MERGE_WORK_PROMPT.as_str());
@@ -271,16 +271,13 @@ fn a_merge_run_carries_its_own_two_instructions() {
         assert_ne!(text, driver::REBASE_PROMPT.as_str(), "{part}");
     }
 
+    assert_eq!(driver::instruction_for_run(&task, driver::PART_WORK), driver::WORK_PROMPT.as_str());
     assert_eq!(
-        driver::instruction_for_run(&draft, driver::PART_WORK),
-        driver::WORK_PROMPT.as_str()
-    );
-    assert_eq!(
-        driver::instruction_for_run(&draft, driver::PART_REVIEW),
+        driver::instruction_for_run(&task, driver::PART_REVIEW),
         driver::REVIEW_PROMPT.as_str()
     );
     assert_eq!(
-        driver::instruction_for_run(&draft, driver::PART_SEMANTIC_MERGE),
+        driver::instruction_for_run(&task, driver::PART_SEMANTIC_MERGE),
         driver::REBASE_PROMPT.as_str()
     );
 }
@@ -290,17 +287,17 @@ fn a_merge_run_carries_its_own_two_instructions() {
 #[test]
 fn a_merge_run_dispatches_the_two_merge_turn_kinds() {
     let merge = bare_merge_run();
-    let draft = bare_draft_run();
+    let task = bare_task_run();
 
     assert_eq!(driver::turn_kind_for_run(&merge, driver::PART_WORK), TurnKind::MergeWork);
     assert_eq!(driver::turn_kind_for_run(&merge, driver::PART_MERGE_WORK), TurnKind::MergeWork);
     assert_eq!(driver::turn_kind_for_run(&merge, driver::PART_REVIEW), TurnKind::MergeReview);
     assert_eq!(driver::turn_kind_for_run(&merge, driver::PART_MERGE_REVIEW), TurnKind::MergeReview);
 
-    assert_eq!(driver::turn_kind_for_run(&draft, driver::PART_WORK), TurnKind::Work);
-    assert_eq!(driver::turn_kind_for_run(&draft, driver::PART_REVIEW), TurnKind::Review);
+    assert_eq!(driver::turn_kind_for_run(&task, driver::PART_WORK), TurnKind::Work);
+    assert_eq!(driver::turn_kind_for_run(&task, driver::PART_REVIEW), TurnKind::Review);
     assert_eq!(
-        driver::turn_kind_for_run(&draft, driver::PART_SEMANTIC_MERGE),
+        driver::turn_kind_for_run(&task, driver::PART_SEMANTIC_MERGE),
         TurnKind::SemanticRebase
     );
 }
@@ -326,10 +323,10 @@ fn a_merge_runs_window_is_two_passes_whatever_the_projects_budget() {
     assert_eq!(settings.pass_limit_for(&run), 4, "the window follows the run's floor");
 
     // The budget the project sets still governs a run that is not a merge run.
-    let draft = bare_draft_run();
+    let task = bare_task_run();
     let wide = driver::LoopSettings { pass_budget: 5, ..driver::LoopSettings::default() };
-    assert_eq!(wide.pass_limit_for(&draft), 5);
-    assert_eq!(wide.pass_limit_from(&draft, 3), 7);
+    assert_eq!(wide.pass_limit_for(&task), 5);
+    assert_eq!(wide.pass_limit_from(&task, 3), 7);
 }
 
 // GRL-FR-KWNP, GRB-FR-VTLQ: the turns of a merge run read the two time limits

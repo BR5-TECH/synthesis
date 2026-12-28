@@ -49,11 +49,6 @@ pub mod doc_extraction;
 pub mod docker;
 pub mod document_export;
 pub mod documents;
-pub mod draft_assets;
-pub mod draft_history;
-pub mod draft_proposals;
-pub mod draft_watcher;
-pub mod drafts;
 pub mod edit_redirect;
 pub mod embeddings;
 pub mod entity_history;
@@ -89,7 +84,7 @@ pub mod model_downgrades;
 #[cfg(feature = "desktop")]
 mod navigation_guard;
 pub mod new_change_proposals;
-pub mod new_draft_proposals;
+pub mod new_task_proposals;
 pub mod notes;
 pub mod notifications;
 pub mod oauth_redirect;
@@ -122,6 +117,11 @@ pub mod storage_floor;
 pub mod streams;
 pub mod synthesis_store;
 pub mod tailscale;
+pub mod task_assets;
+pub mod task_history;
+pub mod task_proposals;
+pub mod task_watcher;
+pub mod tasks;
 pub mod terminals;
 pub mod text_hunks;
 pub mod tls;
@@ -261,29 +261,29 @@ pub(crate) fn commands(
         library::create_file,
         library::create_folder,
         library::create_typed_file,
-        drafts::list_drafts,
-        drafts::create_draft,
-        drafts::search_drafts,
-        drafts::open_draft,
-        drafts::rename_draft,
-        drafts::set_draft_status,
-        drafts::delete_draft,
-        statistics::read_draft_statistics,
-        statistics::record_draft_editing_interval,
-        drafts::load_draft_file_contents,
-        drafts::save_draft_file_contents,
-        draft_assets::store_draft_image,
-        draft_assets::read_draft_image,
-        draft_assets::discard_draft_image,
-        draft_assets::sweep_draft_assets,
-        drafts::create_drafts_folder,
-        drafts::rename_drafts_folder,
-        drafts::delete_drafts_folder,
-        drafts::move_draft_to_folder,
-        drafts::move_drafts_folder,
-        github_publication::get_draft_publication,
+        tasks::list_tasks,
+        tasks::create_task,
+        tasks::search_tasks,
+        tasks::open_task,
+        tasks::rename_task,
+        tasks::set_task_status,
+        tasks::delete_task,
+        statistics::read_task_statistics,
+        statistics::record_task_editing_interval,
+        tasks::load_task_file_contents,
+        tasks::save_task_file_contents,
+        task_assets::store_task_image,
+        task_assets::read_task_image,
+        task_assets::discard_task_image,
+        task_assets::sweep_task_assets,
+        tasks::create_tasks_folder,
+        tasks::rename_tasks_folder,
+        tasks::delete_tasks_folder,
+        tasks::move_task_to_folder,
+        tasks::move_tasks_folder,
+        github_publication::get_task_publication,
         github_publication::list_publication_remotes,
-        github_publication::publish_draft_to_github,
+        github_publication::publish_task_to_github,
         github_publication::load_publication_metadata,
         github_publication::metadata_refresh::get_publication_metadata_cache,
         github_publication::metadata_refresh::refresh_publication_metadata,
@@ -291,11 +291,11 @@ pub(crate) fn commands(
         github_publication::get_github_publication_settings,
         github_publication::set_github_publication_settings,
         github_publication::list_github_issue_types,
-        github_publication::retry_draft_publication,
-        github_publication::resolve_draft_publication_conflict,
-        github_publication::cancel_draft_publication_conflict,
-        github_publication::cancel_draft_publication_attempt,
-        github_publication::update::update_draft_on_github,
+        github_publication::retry_task_publication,
+        github_publication::resolve_task_publication_conflict,
+        github_publication::cancel_task_publication_conflict,
+        github_publication::cancel_task_publication_attempt,
+        github_publication::update::update_task_on_github,
         github_publication::open_publication_issue,
         github_publication::note::get_note_publication_availability,
         github_publication::note::publish_note_to_github,
@@ -305,11 +305,11 @@ pub(crate) fn commands(
         github_polling::list_github_project_statuses,
         github_polling::get_github_polling_state,
         github_polling::set_github_polling_settings,
-        github_polling::poll_github_ready_tasks,
-        github_polling::claim_github_task,
+        github_polling::poll_github_ready_issues,
+        github_polling::claim_ready_issue,
         github_polling::retry_github_claim,
         github_polling::acknowledge_github_claim,
-        github_polling::open_github_task_issue,
+        github_polling::open_ready_issue,
         streams::create_work_stream,
         streams::list_work_streams,
         terminals::commands::list_terminal_targets,
@@ -345,7 +345,7 @@ pub(crate) fn commands(
         synthesis_store::commands::retry_synthesis_sync,
         synthesis_store::commands::start_synthesis_migration,
         synthesis_store::commands::remove_old_synthesis_copies,
-        synthesis_store::commands::share_drafts,
+        synthesis_store::commands::share_tasks,
         synthesis_store::conflicts::desk::list_synthesis_conflicts,
         synthesis_store::conflicts::desk::decide_synthesis_conflicts,
         synthesis_store::conflicts::desk::undo_synthesis_conflict,
@@ -377,11 +377,11 @@ pub(crate) fn commands(
         graduation::read_graduation_log_rows,
         graduation::read_graduation_log_outline,
         graduation::read_graduation_call_detail,
-        graduation::get_draft_graduation,
+        graduation::get_task_graduation,
         graduation::answer_graduation_escalation,
         graduation::answer_graduation_permission,
         graduation::acknowledge_agent_note,
-        graduation::create_note_draft,
+        graduation::create_note_task,
         graduation::decide_follow_up,
         graduation::steer_graduation_turn,
         graduation::withdraw_graduation_steering,
@@ -395,27 +395,27 @@ pub(crate) fn commands(
         graduation::revert_graduation_run,
         graduation::proof::restart_proof_step,
         graduation::proof::read_proof,
-        graduation::proof::read_draft_proof,
-        graduation::proof::get_draft_proof_status,
+        graduation::proof::read_task_proof,
+        graduation::proof::get_task_proof_status,
         graduation::proof::get_change_proof_status,
         graduation::proof::publish_proof,
         graduation::archive_graduation_run,
         graduation::unarchive_graduation_run,
-        draft_history::list_draft_history,
-        draft_history::load_draft_history_entry,
-        draft_proposals::list_draft_change_proposals,
-        draft_proposals::load_draft_change_proposal_hunks,
-        draft_proposals::accept_draft_change_hunk,
-        draft_proposals::accept_draft_change_hunks,
-        draft_proposals::reject_draft_change_hunk,
-        draft_proposals::set_draft_change_hunk_discussing,
-        draft_proposals::edit_draft_change_hunk,
-        draft_proposals::decline_draft_change_proposal,
-        new_draft_proposals::list_new_draft_proposals,
-        new_draft_proposals::load_new_draft_proposal_body,
-        new_draft_proposals::accept_new_draft_proposal,
-        new_draft_proposals::reject_new_draft_proposal,
-        new_draft_proposals::confirm_draft_decomposition,
+        task_history::list_task_history,
+        task_history::load_task_history_entry,
+        task_proposals::list_task_change_proposals,
+        task_proposals::load_task_change_proposal_hunks,
+        task_proposals::accept_task_change_hunk,
+        task_proposals::accept_task_change_hunks,
+        task_proposals::reject_task_change_hunk,
+        task_proposals::set_task_change_hunk_discussing,
+        task_proposals::edit_task_change_hunk,
+        task_proposals::decline_task_change_proposal,
+        new_task_proposals::list_new_task_proposals,
+        new_task_proposals::load_new_task_proposal_body,
+        new_task_proposals::accept_new_task_proposal,
+        new_task_proposals::reject_new_task_proposal,
+        new_task_proposals::confirm_task_decomposition,
         openspec::change_image::read_change_image,
         change_history::list_change_versions,
         change_history::read_change_version,
@@ -449,7 +449,7 @@ pub(crate) fn commands(
         artifacts::save_artifact_contents,
         flow_validation::validate_flow_document,
         flow_delivery::load_flow_delivery_state,
-        flow_delivery::find_flow_items_for_draft,
+        flow_delivery::find_flow_items_for_task,
         flow_overlap::analyze_flow_overlap,
         delivery::machine_state::commands::load_delivery_layout,
         delivery::machine_state::commands::save_delivery_layout,
@@ -480,8 +480,8 @@ pub(crate) fn commands(
         factory::commands_orchestrator::approve_factory_item,
         factory::commands_orchestrator::revoke_factory_approval,
         factory::commands_orchestrator::get_ready_effect,
-        factory::commands_orchestrator::link_change_request,
-        factory::commands_orchestrator::create_feature_tasks,
+        factory::commands_orchestrator::link_task_text,
+        factory::commands_orchestrator::add_feature_tasks,
         factory::commands_orchestrator::preview_factory_go,
         factory::commands_orchestrator::go_factory,
         factory::commands_orchestrator::set_factory_shelf,
@@ -543,8 +543,8 @@ pub(crate) fn commands(
         project_settings::save_library_panel_state,
         project_settings::load_notes_panel_state,
         project_settings::save_notes_panel_state,
-        project_settings::load_drafts_panel_state,
-        project_settings::save_drafts_panel_state,
+        project_settings::load_tasks_panel_state,
+        project_settings::save_tasks_panel_state,
         project_settings::load_docker_in_docker_settings,
         project_settings::save_docker_in_docker_settings,
         devcontainer::commands::load_agent_environment,
@@ -949,3 +949,6 @@ mod dev_profile_tests;
 
 #[cfg(test)]
 mod native_linkage_tests;
+
+#[cfg(test)]
+mod stored_names;

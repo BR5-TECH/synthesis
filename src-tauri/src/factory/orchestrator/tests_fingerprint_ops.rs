@@ -4,11 +4,11 @@
 
 use super::model::{ApprovalState, ItemStatus, QueueStep, Refused};
 use super::ops_control::{apply_impl, get_state_impl};
-use super::ops_items::{approve_impl, link_change_request_impl, revoke_impl};
+use super::ops_items::{approve_impl, link_task_text_impl, revoke_impl};
 use super::start::start_factory_runs_impl;
 use super::tests_fake::{flow_harness, FakeEffects};
 use crate::delivery::github::tests::fake::Harness;
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::flow_validation::model::Priority;
 use crate::graduation::GraduationRunState;
 use crate::logging::BUFFER;
@@ -34,8 +34,8 @@ fn approved_task() -> (Harness, FakeEffects) {
     let h = flow_harness();
     let fx = FakeEffects::default();
     h.write(PROPOSAL, "## Why\nA reason.\n");
-    let cr = ChangeRequestRef::Openspec { change: "c-t1".into() };
-    link_change_request_impl(&h.handle(), &BUFFER, &fx, "t1", cr).unwrap();
+    let task_text = TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&h.handle(), &BUFFER, &fx, "t1", task_text).unwrap();
     approve(&h, &fx, "f1");
     approve(&h, &fx, "t1");
     assert_eq!(item(&h, &fx, "t1").approval, ApprovalState::Approved);

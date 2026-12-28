@@ -756,7 +756,7 @@ describe("CIP-FR-24 to CIP-FR-31 publishing workflow", () => {
   // CIP-FR-24, CIP-FR-25: the publication of a release, and nothing else. A
   // push trigger or a manual dispatch would let an image be published from
   // something that is not a release. `published` rather than `created` is what
-  // makes a draft build when it is published rather than when it is saved.
+  // makes a task build when it is published rather than when it is saved.
   it("triggers on a published release and on nothing else", () => {
     const on = triggersOf(publishWorkflow);
     expect(Object.keys(on)).toEqual(["release"]);

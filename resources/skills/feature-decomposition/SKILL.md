@@ -5,7 +5,7 @@ description: Decompose the HLD into plan features - slice HLD features into rele
 
 # Feature decomposition
 
-A plan feature is the unit that the author approves before any run starts (the Decompose stage of the Factory). The author approves what the feature body says, so the body must say exactly what the feature delivers and how anybody can check it. A feature that is vague gets vague change requests, and the runs then build the wrong thing.
+A plan feature is the unit that the author approves before any run starts (the Decompose stage of the Factory). The author approves what the feature body says, so the body must say exactly what the feature delivers and how anybody can check it. A feature that is vague gets vague tasks, and the runs then build the wrong thing.
 
 This skill tells you how to go from HLD features to plan features with stories and scenarios.
 
@@ -35,7 +35,7 @@ For the general rules of a row (fields, labels, milestones, updates of a proposa
 
 ## After the author decides
 
-- A feature goes to its next stage, change requests: use the `change-requests` skill in the discussion of that feature.
+- A feature goes to its next stage, tasks: use the `task-planning` skill in the discussion of that feature.
 - A change of the name, the description, the stories, or the HLD citation of an approved feature resets its approval, and its tasks cannot start until the author approves it again. Say so before you propose such an edit. A change of the order, the milestone, or the priority keeps the approval.
 - The author can edit the stories of a card before the accept. You do not see that edit. Read the feature again before you propose a change to it.
 
@@ -45,5 +45,5 @@ For the general rules of a row (fields, labels, milestones, updates of a proposa
 - A feature with no HLD citation. Cite the HLD feature, or say that the feature is off-HLD and ask the author.
 - A story with no scenario, or a scenario whose `Then` line nobody can observe.
 - Scenarios that describe clicks and screens in place of behavior.
-- Tasks or change requests inside the feature body. They come in the next stage.
+- Tasks inside the feature body. They come in the next stage.
 - One feature for a whole HLD capability, or ten features for one small HLD feature.

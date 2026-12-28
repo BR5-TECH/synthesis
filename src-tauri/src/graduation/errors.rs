@@ -2,11 +2,11 @@
 
 /// No project is open, so there is nothing to run against.
 pub const ERR_NO_PROJECT_OPEN: &str = "no_project_open";
-pub const ERR_DRAFT_NOT_FOUND: &str = "draft_not_found";
-/// GSU-FR-IJEE: the draft is not a single prompt file.
-pub const ERR_DRAFT_NOT_SINGLE_FILE: &str = "draft_not_single_file";
-/// GSU-FR-IJEE / GRD-FR-DXWL: a non-terminal run already holds this draft.
-pub const ERR_DRAFT_LOCKED: &str = "draft_locked_by_graduation";
+pub const ERR_TASK_NOT_FOUND: &str = "task_not_found";
+/// GSU-FR-IJEE: the task is not a single prompt file.
+pub const ERR_TASK_NOT_SINGLE_FILE: &str = "task_not_single_file";
+/// GSU-FR-IJEE / GRD-FR-DXWL: a non-terminal run already holds this task.
+pub const ERR_TASK_LOCKED: &str = "task_locked_by_graduation";
 /// GSU-FR-JBKZ: the request names no live stream of the project.
 pub const ERR_UNKNOWN_STREAM: &str = "unknown_stream";
 /// RPR-FR-TRNZ: the run has no branch to target with a pull request, because the

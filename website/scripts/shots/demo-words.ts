@@ -23,13 +23,13 @@ export const WORDS: [string, string][] = [
   ["FID-fidelity", "PAY-payouts"],
   ["DIA-diagrams", "RET-vault-retries"],
   ["GHK-gherkin", "FRD-fraud-rules"],
-  ["DRP-drafts-panel", "RCP-receipts"],
+  ["DRP-tasks-panel", "RCP-receipts"],
   ["CHG-changes", "DSP-disputes"],
   ["MKP-markup", "CUR-currencies"],
   ["PST-project-storage", "LED-ledger"],
   ["LIB-FR-", "CAP-FR-"],
 
-  // The changes.
+  // The tasks.
   ["Mirror selection", "Refunds in parts"],
   ["Release build matrix", "Refund emails"],
   ["Icon button sizing", "Save a card"],
@@ -98,7 +98,7 @@ export const WORDS: [string, string][] = [
   ["The **Create a PR** window writes the description.", "A shop can give back a part of a payment."],
   ["The `main` branch asks before a write.", "Each refund reserves its amount before the call to the bank."],
   ["Where does the velocity window live?", "Which limit applies to a new card?"],
-  ["The review asked for atomic writes of the velocity window. The change request says durable, but not where.", "The change names one limit for each card. It does not say if a new card has the same limit."],
+  ["The review asked for atomic writes of the velocity window. The change request says durable, but not where.", "The task names one limit for each card. It does not say if a new card has the same limit."],
   ["One JSON file for each project", "Three tries in one hour"],
   ["Replaced atomically through FsAccess.", "A stolen card is stopped early. A shopper who types a wrong number must wait."],
   ["The SQLite store next to the run queue", "The same limit as each other card"],

@@ -3,7 +3,7 @@
 //!
 //! The status is held per project and sent to the window as one event each time
 //! it changes. It carries a fixed code and a sentence in words for each state.
-//! It carries no path, no draft name, no credential and no file content.
+//! It carries no path, no task name, no credential and no file content.
 
 use std::sync::Mutex;
 
@@ -100,8 +100,8 @@ pub struct SyncState {
     /// How many shared values of this person a colleague replaced with a decision, and
     /// the author did not close yet (CFR-FR-CNTL).
     pub notices: u32,
-    /// How many drafts have content that is only on this machine.
-    pub held_drafts: u32,
+    /// How many tasks have content that is only on this machine.
+    pub held_tasks: u32,
     /// A fixed code of the last failure.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -122,12 +122,12 @@ impl SynthesisStatus {
     /// The sentence the chrome shows for the sync state, in plain words.
     pub fn sync_words(&self) -> &'static str {
         match self.sync.state {
-            SyncPhase::Unavailable => "Drafts are stored in the project folder.",
-            SyncPhase::LocalOnly => "Drafts are saved on the synthesis branch. No remote is set.",
-            SyncPhase::Synced => "Drafts are pushed.",
-            SyncPhase::Pending => "Drafts wait to be pushed.",
-            SyncPhase::Pushing => "Drafts are being pushed.",
-            SyncPhase::Failed => "The push of drafts failed. It will be tried again.",
+            SyncPhase::Unavailable => "Tasks are stored in the project folder.",
+            SyncPhase::LocalOnly => "Tasks are saved on the synthesis branch. No remote is set.",
+            SyncPhase::Synced => "Tasks are pushed.",
+            SyncPhase::Pending => "Tasks wait to be pushed.",
+            SyncPhase::Pushing => "Tasks are being pushed.",
+            SyncPhase::Failed => "The push of tasks failed. It will be tried again.",
         }
     }
 }

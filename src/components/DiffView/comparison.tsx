@@ -68,7 +68,7 @@ function ModeToggle({
  * The comparison itself, in whichever of the six mode combinations is active.
  *
  * Extracted from the Diff tab rather than duplicated for it, because
- * `DCR-draft-change-review.md` reads a proposed change "in the modes of
+ * `DCR-task-change-review.md` reads a proposed change "in the modes of
  * `DFV-diff-viewer.md` and in no others" (DCR-FR-07). Two renderers would drift
  * on the first change to either; one means a diff read in the review modal and a
  * diff read in a Diff tab really are one thing read in two places.

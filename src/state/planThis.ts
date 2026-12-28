@@ -10,9 +10,9 @@ import { openFactoryTab, openRoadmapProposal, roadmapTarget } from "./factoryTab
 
 /** HLE-FR-VAGT: what each request asks for. */
 const ASK_NEW =
-  "Answer with one package: the feature, its change requests, and their order. Ask me only what the HLD, the specifications, and the plan do not answer.";
+  "Answer with one package: the feature, its tasks, and their order. Ask me only what the HLD, the specifications, and the plan do not answer.";
 const ASK_FEATURE =
-  "Propose its change requests and their order in one proposal. Ask me only what the HLD, the specifications, and the plan do not answer.";
+  "Propose its tasks and their order in one proposal. Ask me only what the HLD, the specifications, and the plan do not answer.";
 
 const quote = (text: string) =>
   text
@@ -34,7 +34,7 @@ export function planFeature(itemId: string, name: string, about?: string): void 
 export type PlanSource =
   | { kind: "hld"; path: string; featureId: string | null; text: string }
   | { kind: "note"; text: string }
-  | { kind: "draft"; draftId: string; name: string };
+  | { kind: "task"; taskId: string; name: string };
 
 /** HLE-FR-VAGT, NTS-FR-CERX, DRP-FR-DFGI: the words of the request. */
 export function planRequest(source: PlanSource): string {
@@ -47,8 +47,8 @@ export function planRequest(source: PlanSource): string {
     }
     case "note":
       return ["Plan this note:", quote(source.text), ASK_NEW].join("\n\n");
-    case "draft":
-      return [`Plan the change "${source.name}" (id ${source.draftId}). Read its prompt first.`, ASK_NEW].join("\n\n");
+    case "task":
+      return [`Plan the task "${source.name}" (id ${source.taskId}). Read its text first.`, ASK_NEW].join("\n\n");
   }
 }
 

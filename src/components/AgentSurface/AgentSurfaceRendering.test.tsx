@@ -29,7 +29,7 @@ vi.mock("@xyflow/react", async (importOriginal) =>
 );
 
 const dispatchMock = vi.fn(async () => {});
-vi.mock("../DraftDiscussion/decisionDispatch", () => ({
+vi.mock("../TaskDiscussion/decisionDispatch", () => ({
   dispatchDecision: (...args: unknown[]) => dispatchMock(...(args as [])),
 }));
 
@@ -91,7 +91,7 @@ beforeEach(() => {
   routeInvoke(invokeMock, handlers);
   publishThread({
     id: THREAD,
-    target: { kind: "draft", draftId: "draft-1" },
+    target: { kind: "draft", draftId: "task-1" },
     resolved: false,
     comments: [],
   } as unknown as Discussion);

@@ -72,7 +72,7 @@ export function boardDot(source: BoardStatusSource, names: BoardStatusNames): Bo
     return "backlog";
   }
   switch (state) {
-    case "drafting":
+    case "written":
       return "ready";
     case "in_progress":
       return "in progress";

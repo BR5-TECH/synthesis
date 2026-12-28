@@ -15,7 +15,7 @@ pub enum ProofState {
     Pending,
     /// POD-FR-DZLU: the proof turn runs.
     Running,
-    /// POD-FR-IRCO: the page is stored beside the source draft.
+    /// POD-FR-IRCO: the page is stored beside the source task.
     Saved,
     /// POD-FR-VSOX: the step ended with no page.
     Missing,
@@ -53,9 +53,10 @@ pub const PROOF_STORE_FAILED: &str = "store_failed";
 #[serde(rename_all = "camelCase")]
 pub struct ProofRecord {
     pub state: ProofState,
-    /// POD-FR-WMGJ: the source draft; every state but `off`.
+    /// POD-FR-WMGJ: the source task; every state but `off`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub draft_id: Option<String>,
+    #[serde(rename = "draftId")]
+    pub task_id: Option<String>,
     /// Bytes; saved alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
@@ -65,32 +66,32 @@ pub struct ProofRecord {
 }
 
 impl ProofRecord {
-    /// FOR-FR-YIZH, RCN-FR-UJVB: whether a draft holds a saved proof of the
-    /// run. A record of an earlier build names no draft.
+    /// FOR-FR-YIZH, RCN-FR-UJVB: whether a task holds a saved proof of the
+    /// run. A record of an earlier build names no task.
     pub fn is_stored(&self) -> bool {
-        self.state == ProofState::Saved && self.draft_id.is_some()
+        self.state == ProofState::Saved && self.task_id.is_some()
     }
 
-    /// A record in `state` for the source draft `draft_id`, with no other field.
-    pub fn of_state(state: ProofState, draft_id: Option<String>) -> Self {
-        ProofRecord { state, draft_id, ..ProofRecord::default() }
+    /// A record in `state` for the source task `task_id`, with no other field.
+    pub fn of_state(state: ProofState, task_id: Option<String>) -> Self {
+        ProofRecord { state, task_id, ..ProofRecord::default() }
     }
 
     /// POD-FR-IRCO: a saved page.
-    pub fn saved(draft_id: &str, size: u64) -> Self {
+    pub fn saved(task_id: &str, size: u64) -> Self {
         ProofRecord {
             state: ProofState::Saved,
-            draft_id: Some(draft_id.to_string()),
+            task_id: Some(task_id.to_string()),
             size: Some(size),
             error: None,
         }
     }
 
     /// POD-FR-VSOX: a missing page with its error code.
-    pub fn missing(draft_id: Option<String>, code: &str) -> Self {
+    pub fn missing(task_id: Option<String>, code: &str) -> Self {
         ProofRecord {
             state: ProofState::Missing,
-            draft_id,
+            task_id,
             error: Some(code.to_string()),
             ..Self::default()
         }

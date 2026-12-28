@@ -7,23 +7,22 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
 
 use crate::factory::error::ERR_NOT_A_FEATURE;
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::orchestrator::effects::FactoryEffects;
 use crate::factory::orchestrator::events::emit_if_changed;
 use crate::factory::orchestrator::fingerprint::{
-    change_request_hash, openspec_change_text, stories_of, OPENSPEC_CHANGES,
+    openspec_change_text, stories_of, task_text_hash, OPENSPEC_CHANGES,
 };
 use crate::factory::orchestrator::model::{FactoryItemKind, ItemStatus};
 use crate::factory::orchestrator::oplog::Op;
 use crate::factory::orchestrator::snapshot::Snapshot;
-use crate::factory::orchestrator::store::{home, lock_for, FactoryHome, UnpublishedChangeRequest};
+use crate::factory::orchestrator::store::{home, lock_for, FactoryHome, UnpublishedTask};
 use crate::factory::FactoryError;
 use crate::flow_validation::model::{Item, Kind};
 use crate::logging::LogBuffer;
 
 use super::model::{
-    Basis, ChangeRequestName, CoverageInput, CoverageReport, LastResult, NotJudged, Record,
-    TaskCoverage,
+    Basis, CoverageInput, CoverageReport, LastResult, NotJudged, Record, TaskCoverage, TaskName,
 };
 use super::report::{accept, quote_stands, Sources};
 use super::ticket::{read_ticket, Ticket};
@@ -73,80 +72,80 @@ fn store(home: &FactoryHome, record: Record) -> Result<(), FactoryError> {
         .map_err(|_| FactoryError::state_unavailable())
 }
 
-/// TCV-FR-TKSR: the change requests of a feature, each with its item, and the
+/// TCV-FR-TKSR: the tasks of a feature, each with its item, and the
 /// items that are not judged.
 struct Request {
-    cr: ChangeRequestRef,
+    task_text: TaskText,
     item_id: Option<String>,
     /// TCV-FR-YRVD: the work is merged, so its text can change with no effect.
     merged: bool,
 }
 
 #[derive(Default)]
-struct ChangeSet {
+struct TaskSet {
     requests: Vec<Request>,
     not_judged: Vec<NotJudged>,
 }
 
-fn id_of(cr: &ChangeRequestRef) -> &str {
-    match cr {
-        ChangeRequestRef::Draft { draft_id } => draft_id,
-        ChangeRequestRef::Openspec { change } => change,
+fn id_of(task_text: &TaskText) -> &str {
+    match task_text {
+        TaskText::Task { task_id } => task_id,
+        TaskText::Openspec { change } => change,
     }
 }
 
-fn kind_of(cr: &ChangeRequestRef) -> &'static str {
-    match cr {
-        ChangeRequestRef::Draft { .. } => "draft",
-        ChangeRequestRef::Openspec { .. } => "openspec",
+fn kind_of(task_text: &TaskText) -> &'static str {
+    match task_text {
+        TaskText::Task { .. } => "task",
+        TaskText::Openspec { .. } => "openspec",
     }
 }
 
-fn key_of(cr: &ChangeRequestRef) -> String {
-    format!("{}:{}", kind_of(cr), id_of(cr))
+/// The key of a text in a stored result, with the stored word of
+/// PVC-FR-ODXM.
+fn key_of(task_text: &TaskText) -> String {
+    let kind = match task_text {
+        TaskText::Task { .. } => "draft",
+        TaskText::Openspec { .. } => "openspec",
+    };
+    format!("{kind}:{}", id_of(task_text))
 }
 
-impl ChangeSet {
-    fn add(&mut self, cr: ChangeRequestRef, item_id: Option<String>, merged: bool) {
-        if !self.requests.iter().any(|r| r.cr == cr) {
-            self.requests.push(Request { cr, item_id, merged });
+impl TaskSet {
+    fn add(&mut self, task_text: TaskText, item_id: Option<String>, merged: bool) {
+        if !self.requests.iter().any(|r| r.task_text == task_text) {
+            self.requests.push(Request { task_text, item_id, merged });
         }
     }
 
-    fn names(&self, snapshot: &Snapshot) -> Vec<ChangeRequestName> {
-        let name = |cr: &ChangeRequestRef| match cr {
-            ChangeRequestRef::Draft { draft_id } => {
-                crate::drafts::read_draft_record(&snapshot.root, draft_id)
-                    .map_or_else(|_| draft_id.clone(), |r| r.name)
-            }
-            ChangeRequestRef::Openspec { change } => change.clone(),
+    fn names(&self, snapshot: &Snapshot) -> Vec<TaskName> {
+        let name = |task_text: &TaskText| match task_text {
+            TaskText::Task { task_id } => crate::tasks::read_task_record(&snapshot.root, task_id)
+                .map_or_else(|_| task_id.clone(), |r| r.name),
+            TaskText::Openspec { change } => change.clone(),
         };
         let requests = self.requests.iter();
         requests
-            .map(|r| ChangeRequestName {
-                id: id_of(&r.cr).to_string(),
-                kind: kind_of(&r.cr),
+            .map(|r| TaskName {
+                id: id_of(&r.task_text).to_string(),
+                kind: kind_of(&r.task_text),
                 item_id: r.item_id.clone(),
-                name: name(&r.cr),
+                name: name(&r.task_text),
             })
             .collect()
     }
 
     /// TCV-FR-EPRR: the folders of the OpenSpec changes.
     fn folders(&self) -> impl Iterator<Item = String> + '_ {
-        self.requests.iter().filter_map(|r| match &r.cr {
-            ChangeRequestRef::Openspec { change } => Some(format!("{OPENSPEC_CHANGES}/{change}/")),
-            ChangeRequestRef::Draft { .. } => None,
+        self.requests.iter().filter_map(|r| match &r.task_text {
+            TaskText::Openspec { change } => Some(format!("{OPENSPEC_CHANGES}/{change}/")),
+            TaskText::Task { .. } => None,
         })
     }
 }
 
-fn change_set(
-    snapshot: &Snapshot,
-    unpublished: &[UnpublishedChangeRequest],
-    feature_id: &str,
-) -> ChangeSet {
-    let mut set = ChangeSet::default();
+fn change_set(snapshot: &Snapshot, unpublished: &[UnpublishedTask], feature_id: &str) -> TaskSet {
+    let mut set = TaskSet::default();
     let publishing =
         |item_id: &str| unpublished.iter().any(|u| u.item_id.as_deref() == Some(item_id));
     for item in &snapshot.view.items {
@@ -159,12 +158,12 @@ fn change_set(
         else {
             continue;
         };
-        match &item.change_request {
-            Some(cr) => {
+        match &item.task_text {
+            Some(task_text) => {
                 let merged = item.status == ItemStatus::Merged;
-                set.add(cr.clone(), Some(item.item_id.clone()), merged)
+                set.add(task_text.clone(), Some(item.item_id.clone()), merged)
             }
-            // FOR-FR-JWAH: a task whose draft is not linked yet is that draft.
+            // FOR-FR-JWAH: a task whose task is not linked yet is that task.
             None if publishing(&item.item_id) => {}
             None => set
                 .not_judged
@@ -172,16 +171,16 @@ fn change_set(
         }
     }
     for u in unpublished.iter().filter(|u| u.feature_id == feature_id) {
-        let cr = ChangeRequestRef::Draft { draft_id: u.draft_id.clone() };
-        set.add(cr, u.item_id.clone(), false);
+        let task_text = TaskText::Task { task_id: u.task_id.clone() };
+        set.add(task_text, u.item_id.clone(), false);
     }
     set
 }
 
 /// TCV-FR-OPVQ.
-fn basis_of(snapshot: &Snapshot, feature_id: &str, set: &ChangeSet) -> Basis {
-    let hash = |cr: &ChangeRequestRef| change_request_hash(&snapshot.root, cr);
-    let requests = set.requests.iter().map(|r| (key_of(&r.cr), hash(&r.cr)));
+fn basis_of(snapshot: &Snapshot, feature_id: &str, set: &TaskSet) -> Basis {
+    let hash = |task_text: &TaskText| task_text_hash(&snapshot.root, task_text);
+    let requests = set.requests.iter().map(|r| (key_of(&r.task_text), hash(&r.task_text)));
     let not_judged = set.not_judged.iter().map(|n| (format!("item:{}", n.item_id), String::new()));
     Basis {
         ticket: snapshot.fingerprints.get(feature_id).cloned().unwrap_or_default(),
@@ -190,12 +189,12 @@ fn basis_of(snapshot: &Snapshot, feature_id: &str, set: &ChangeSet) -> Basis {
 }
 
 /// TCV-FR-YRVD: whether a text that the result rests on changed. The text of a
-/// merged change request does not count, because its run and its archive change
+/// merged task does not count, because its run and its archive change
 /// it. A specification counts while a quote of the result stands in it.
-fn is_old(snapshot: &Snapshot, set: &ChangeSet, record: &Record) -> bool {
+fn is_old(snapshot: &Snapshot, set: &TaskSet, record: &Record) -> bool {
     let now = basis_of(snapshot, &record.feature_id, set);
     let merged: HashSet<String> =
-        set.requests.iter().filter(|r| r.merged).map(|r| key_of(&r.cr)).collect();
+        set.requests.iter().filter(|r| r.merged).map(|r| key_of(&r.task_text)).collect();
     let same = |(key, hash): (&String, &String)| {
         now.parts.get(key).is_some_and(|h| h == hash || merged.contains(key))
     };
@@ -205,7 +204,7 @@ fn is_old(snapshot: &Snapshot, set: &ChangeSet, record: &Record) -> bool {
     {
         return true;
     }
-    let is_request = |id: &String| set.requests.iter().any(|r| id_of(&r.cr) == id);
+    let is_request = |id: &String| set.requests.iter().any(|r| id_of(&r.task_text) == id);
     let checked = record.requirements.iter().map(|a| &a.checked);
     checked.chain(record.other.iter().map(|o| &o.checked)).any(|c| {
         let gone = |id: &&String| !is_request(id) && source_text(snapshot, set, id).is_empty();
@@ -220,13 +219,13 @@ fn is_old(snapshot: &Snapshot, set: &ChangeSet, record: &Record) -> bool {
 
 /// TCV-FR-OKRW: the text of a source, blank where it cannot be read. A change
 /// that is archived keeps its text in the archive.
-fn source_text(snapshot: &Snapshot, set: &ChangeSet, id: &str) -> String {
+fn source_text(snapshot: &Snapshot, set: &TaskSet, id: &str) -> String {
     let root = &snapshot.root;
-    match set.requests.iter().map(|r| &r.cr).find(|cr| id_of(cr) == id) {
-        Some(ChangeRequestRef::Draft { draft_id }) => {
-            crate::drafts::read_draft_prompt(root, draft_id).map(|p| p.content).unwrap_or_default()
+    match set.requests.iter().map(|r| &r.task_text).find(|task_text| id_of(task_text) == id) {
+        Some(TaskText::Task { task_id }) => {
+            crate::tasks::read_task_prompt(root, task_id).map(|p| p.content).unwrap_or_default()
         }
-        Some(ChangeRequestRef::Openspec { change }) => {
+        Some(TaskText::Openspec { change }) => {
             let text = openspec_change_text(root, change);
             match crate::openspec::change::archived_as(root, change) {
                 Some(folder) if text.is_empty() => {
@@ -292,7 +291,7 @@ pub fn read_input<R: Runtime>(
                 old: is_old(&snapshot, &set, &r),
                 open: r.open(),
             }),
-            change_requests: set.names(&snapshot),
+            tasks: set.names(&snapshot),
             not_judged: set.not_judged,
             basis: basis.token(),
         })
@@ -301,7 +300,7 @@ pub fn read_input<R: Runtime>(
     op.done(crate::log_fields! {
         "feature_id" => feature_id,
         "requirements" => input.requirements.len(),
-        "change_requests" => input.change_requests.len(),
+        "tasks" => input.tasks.len(),
     });
     Ok(input)
 }
@@ -349,7 +348,7 @@ pub fn record_impl<R: Runtime>(
                 .collect();
         let names = set.names(&snapshot);
         let from = Sources {
-            change_requests: &names,
+            tasks: &names,
             not_judged: &set.not_judged,
             specifications: &specifications,
             text: &|id| source_text(&snapshot, &set, id),
@@ -402,7 +401,7 @@ pub fn record_impl<R: Runtime>(
 }
 
 /// TCV contract surface `TaskCoverage`: a result with the names of now.
-fn shown(record: Record, set: ChangeSet, names: Vec<ChangeRequestName>, old: bool) -> TaskCoverage {
+fn shown(record: Record, set: TaskSet, names: Vec<TaskName>, old: bool) -> TaskCoverage {
     let named = |id: &String| {
         record.unused.contains(id)
             || record.requirements.iter().any(|a| a.checked.sources.contains(id))
@@ -410,7 +409,7 @@ fn shown(record: Record, set: ChangeSet, names: Vec<ChangeRequestName>, old: boo
     };
     TaskCoverage {
         old,
-        change_requests: names.into_iter().filter(|c| named(&c.id)).collect(),
+        tasks: names.into_iter().filter(|c| named(&c.id)).collect(),
         not_judged: set.not_judged,
         feature_id: record.feature_id,
         status: record.status,

@@ -26,20 +26,20 @@ export function artifactDiscussionOrigin(
   return { discussionId, target: { kind: "artifact", artifactId }, fragmentTarget: null };
 }
 
-export function draftCommentOrigin(
+export function taskCommentOrigin(
   discussionId: string,
-  draftId: string,
+  taskId: string,
   path = "prompt.md",
 ): ConversationOrigin {
-  const target = { kind: "draft", draftId } as const;
+  const target = { kind: "draft", draftId: taskId } as const;
   return { discussionId, target, fragmentTarget: fragmentOf(target, path) };
 }
 
-export function draftDiscussionOrigin(
+export function taskDiscussionOrigin(
   discussionId: string,
-  draftId: string,
+  taskId: string,
 ): ConversationOrigin {
-  return { discussionId, target: { kind: "draft", draftId }, fragmentTarget: null };
+  return { discussionId, target: { kind: "draft", draftId: taskId }, fragmentTarget: null };
 }
 
 export function noteDiscussionOrigin(

@@ -1,5 +1,5 @@
 //! Instants, as this module reads and writes them
-//! (`../../../specifications/core/DSS-draft-statistics-storage.md` DSS-FR-MHJC).
+//! (`../../../specifications/core/DSS-task-statistics-storage.md` DSS-FR-MHJC).
 //!
 //! An event carries its capture instant as an RFC 3339 UTC timestamp, because a
 //! log is a committed text file an author reads with a file manager and an

@@ -5,7 +5,7 @@
  *
  * `revealDiscussion` (`../../state/revealDiscussion.ts`) decides where a
  * discussion goes. The closures here do the shell work for each branch: open or
- * focus a conversation tab, open the owner surface of an artifact or a draft,
+ * focus a conversation tab, open the owner surface of an artifact or a task,
  * bind a note's tab to the discussion its opening post created, and close the
  * conversation tabs that a deletion makes meaningless.
  *
@@ -59,7 +59,7 @@ export interface DiscussionActionDeps {
   setActiveTab: Dispatch<SetStateAction<string>>;
   activateTab: (id: string) => void;
   openArtifact: (item: OpenableArtifact) => void;
-  openDraft: (draft: { id: string; name: string }) => void;
+  openTask: (task: { id: string; name: string }) => void;
   /** SMP-FR-QHBV: open or focus the Map tab. */
   openMap: () => void;
   /** CMP-FR-SGFN: open or focus the Dashboard. */
@@ -142,7 +142,7 @@ export function createDiscussionActions(
     setActiveTab,
     activateTab,
     openArtifact,
-    openDraft,
+    openTask,
     openMap,
     goHome,
     specMap,
@@ -218,7 +218,7 @@ export function createDiscussionActions(
       return;
     }
     if (target.kind === "draft") {
-      openDraft({ id: target.draftId, name: reveal.ownerLabel });
+      openTask({ id: target.draftId, name: reveal.ownerLabel });
       return;
     }
     // SMP-FR-QHBV / CVP-FR-54: a Map thread opens or focuses the Map tab, shows

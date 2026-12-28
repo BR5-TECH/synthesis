@@ -5,12 +5,12 @@ use serde_json::{json, Value};
 use super::model::{CoverageReport, CoverageStatus, TaskCoverage};
 use super::*;
 use crate::delivery::github::tests::fake::Harness;
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::orchestrator::events::FACTORY_CHANGED;
 use crate::factory::orchestrator::model::ItemStatus;
-use crate::factory::orchestrator::ops_create_tasks::{create_feature_tasks_impl, CreateTasks};
-use crate::factory::orchestrator::ops_items::link_change_request_impl;
-use crate::factory::orchestrator::ops_publish::record_unpublished_change_request;
+use crate::factory::orchestrator::ops_create_tasks::{add_feature_tasks_impl, CreateTasks};
+use crate::factory::orchestrator::ops_items::link_task_text_impl;
+use crate::factory::orchestrator::ops_publish::record_unpublished_task;
 use crate::factory::orchestrator::recompute;
 use crate::factory::orchestrator::snapshot::Snapshot;
 use crate::factory::orchestrator::tests_fake::{flow_harness, FakeEffects};
@@ -19,21 +19,21 @@ use crate::logging::{LogBuffer, LogFilter, LogLevel, BUFFER};
 const TICKET: &str =
     "Summary.\n\n### S1 Ask\n\n```gherkin\nScenario: secret one\n  Given b\nScenario: two\n```\n";
 
-/// `t1` has the OpenSpec change `c-t1`, `t2` has no change request, and the
-/// draft `Two` has no task yet.
+/// `t1` has the OpenSpec change `c-t1`, `t2` has no text, and the
+/// task `Two` is not in the plan yet.
 fn project() -> (Harness, FakeEffects, String) {
     let h = flow_harness();
     let fx = FakeEffects::default();
     h.write("stories/f1.md", TICKET);
     h.write("openspec/changes/c-t1/proposal.md", "Do one. A secret quote of the change.\n");
     let app = h.handle();
-    let cr = ChangeRequestRef::Openspec { change: "c-t1".into() };
-    link_change_request_impl(&app, &BUFFER, &fx, "t1", cr).unwrap();
-    let made = crate::drafts::create_draft_impl(&h.root(), Some("Two"), None).unwrap();
-    let draft = made.draft.id;
-    crate::drafts::save_draft_file_impl(&h.root(), &draft, &made.file, "Do two.\n").unwrap();
-    record_unpublished_change_request(&app, &BUFFER, &fx, "f1", &draft).unwrap();
-    (h, fx, draft)
+    let task_text = TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&app, &BUFFER, &fx, "t1", task_text).unwrap();
+    let made = crate::tasks::create_task_impl(&h.root(), Some("Two"), None).unwrap();
+    let task = made.task.id;
+    crate::tasks::save_task_file_impl(&h.root(), &task, &made.file, "Do two.\n").unwrap();
+    record_unpublished_task(&app, &BUFFER, &fx, "f1", &task).unwrap();
+    (h, fx, task)
 }
 
 fn answers(second: Value) -> Value {
@@ -61,26 +61,26 @@ fn loaded(h: &Harness, fx: &FakeEffects) -> Vec<TaskCoverage> {
     load_impl(&h.handle(), &BUFFER, fx).unwrap()
 }
 
-// TCV-FR-TKSR, TCV-FR-YUSN, TCV-FR-TNLP, TCV-FR-GSUO: the input holds each change
-// request of the feature, with and without a task, and the item with none. A
+// TCV-FR-TKSR, TCV-FR-YUSN, TCV-FR-TNLP, TCV-FR-GSUO: the input holds each task
+// of the feature, in the plan or not, and the item with no text. A
 // report gives one stored result with the names, and a new one replaces it.
 #[test]
 fn a_report_gives_one_result_of_the_feature() {
-    let (h, fx, draft) = project();
+    let (h, fx, task) = project();
     let input = read(&h, &fx);
     let ids: Vec<&str> = input.requirements.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(ids, ["S1.1", "S1.2"]);
     let names = json!([
         { "id": "c-t1", "kind": "openspec", "itemId": "t1", "name": "c-t1" },
-        { "id": draft, "kind": "draft", "itemId": null, "name": "Two" },
+        { "id": task, "kind": "task", "itemId": null, "name": "Two" },
     ]);
-    assert_eq!(serde_json::to_value(&input.change_requests).unwrap(), names);
+    assert_eq!(serde_json::to_value(&input.tasks).unwrap(), names);
     assert_eq!(input.not_judged[0].item_id, "t2");
     assert!(input.last.is_none() && loaded(&h, &fx).is_empty());
 
     let result = record(&h, &fx);
     assert_eq!((result.status, result.old), (CoverageStatus::Gaps, false));
-    assert_eq!(result.unused, std::slice::from_ref(&draft));
+    assert_eq!(result.unused, std::slice::from_ref(&task));
     // The whole payload, as the surface reads it.
     let mut wire = serde_json::to_value(loaded(&h, &fx)).unwrap();
     assert!(wire[0].as_object_mut().unwrap().remove("at").is_some_and(|at| at.is_string()));
@@ -92,13 +92,12 @@ fn a_report_gives_one_result_of_the_feature() {
             { "id": "S1.2", "kind": "scenario", "title": "two", "state": "not_covered",
               "sources": [], "evidence": "", "missing": "" },
         ],
-        "other": [], "unused": [draft], "changeRequests": names,
+        "other": [], "unused": [task], "tasks": names,
         "notJudged": [{ "itemId": "t2", "name": "T2" }],
     }]);
     assert_eq!(wire, expected);
 
-    let all =
-        json!({ "id": "S1.2", "state": "covered", "sources": [draft], "evidence": "Do two." });
+    let all = json!({ "id": "S1.2", "state": "covered", "sources": [task], "evidence": "Do two." });
     let next = report(&read(&h, &fx).basis, answers(all));
     record_impl(&h.handle(), &BUFFER, &fx, "f1", "planner", next).unwrap();
     let now = loaded(&h, &fx);
@@ -117,11 +116,11 @@ fn a_report_gives_one_result_of_the_feature() {
 }
 
 // TCV-FR-OPVQ, TCV-FR-YRVD, TCV-FR-XPHA: a change of the ticket, of the text of a
-// change request, and of the set makes the result old, and the text of before
+// task, and of the set makes the result old, and the text of before
 // makes it current again. The name of the plan and an edge change nothing.
 #[test]
 fn a_result_is_old_when_its_text_changed() {
-    let (h, fx, draft) = project();
+    let (h, fx, task) = project();
     record(&h, &fx);
     let old = || {
         let snapshot = Snapshot::take(&h.handle(), &fx).unwrap();
@@ -151,9 +150,9 @@ fn a_result_is_old_when_its_text_changed() {
     body["edges"] = json!([]);
     h.write(plan, &body.to_string());
     assert!(!old(), "an edge is not text");
-    crate::drafts::set_draft_status_impl(&h.root(), &draft, crate::drafts::DraftStatus::Archived)
+    crate::tasks::set_task_status_impl(&h.root(), &task, crate::tasks::TaskStatus::Archived)
         .unwrap();
-    assert!(old(), "a dropped change request");
+    assert!(old(), "a dropped task");
 }
 
 // TCV-FR-EPRR, FOR-FR-NUTN: a change of a path that a stored result rests on
@@ -181,7 +180,7 @@ fn a_changed_path_reaches_the_results_that_rest_on_it() {
 
 // TCV-FR-XPHA, FOR-FR-NUTN: a stored report tells the surfaces, and so does the
 // pass that finds a result old. A pass with no change is silent. An edit of a
-// draft makes a pass.
+// task makes a pass.
 #[test]
 fn the_surfaces_hear_of_a_new_and_of_an_old_result() {
     use tauri::Listener as _;
@@ -203,14 +202,14 @@ fn the_surfaces_hear_of_a_new_and_of_an_old_result() {
     h.write("stories/f1.md", "### S1 Ask\n");
     pass();
     assert_eq!(events(), 1, "the result is old now");
-    assert!(recompute::SOURCE_EVENTS.contains(&crate::draft_watcher::DRAFT_PROMPT_CHANGED));
+    assert!(recompute::SOURCE_EVENTS.contains(&crate::task_watcher::TASK_PROMPT_CHANGED));
 }
 
 // TCV-FR-OPVQ, TCV-FR-TKSR: the author creates the tasks after the check, and the
 // result stays current: the texts are the same.
 #[test]
 fn the_creation_of_the_tasks_keeps_the_result() {
-    let (h, fx, draft) = project();
+    let (h, fx, task) = project();
     record(&h, &fx);
     let plan_revision = Snapshot::take(&h.handle(), &fx).unwrap().plan.revision;
     let args = CreateTasks {
@@ -220,10 +219,10 @@ fn the_creation_of_the_tasks_keeps_the_result() {
         only: None,
         approve: false,
     };
-    assert!(create_feature_tasks_impl(&h.handle(), &BUFFER, &fx, args).unwrap().complete);
+    assert!(add_feature_tasks_impl(&h.handle(), &BUFFER, &fx, args).unwrap().complete);
     let now = &loaded(&h, &fx)[0];
     assert!(!now.old);
-    let two = now.change_requests.iter().find(|c| c.id == draft).unwrap();
+    let two = now.tasks.iter().find(|c| c.id == task).unwrap();
     assert!(two.item_id.is_some(), "the task exists");
 }
 

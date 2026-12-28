@@ -19,9 +19,9 @@ use super::*;
 use crate::logging::{LogBuffer, LogFilter, LogLevel};
 use crate::tools::spec_search::SpecSearchTool;
 use crate::tools::{
-    document_get, document_search, draft_read, draft_search, escalate_to_user, file_read,
-    measure_document, note_search, read_graduation_file, skill_list, skill_load, skill_search,
-    spec_search,
+    document_get, document_search, escalate_to_user, file_read, measure_document, note_search,
+    read_graduation_file, skill_list, skill_load, skill_search, spec_search, task_read,
+    task_search,
 };
 
 /// Install an agent session over `root` and return its id (FSA-FR-29).
@@ -61,11 +61,11 @@ fn definitions() -> Vec<rig::completion::ToolDefinition> {
         )),
         rig::tool::tool_definition(&spec_search::SpecSearchTool::new(handle.clone())),
         rig::tool::tool_definition(&file_read::FileReadTool::new(handle.clone(), "definitions")),
-        rig::tool::tool_definition(&draft_search::DraftSearchTool::new(
+        rig::tool::tool_definition(&task_search::TaskSearchTool::new(
             handle.clone(),
             "definitions",
         )),
-        rig::tool::tool_definition(&draft_read::DraftReadTool::new(handle.clone(), "definitions")),
+        rig::tool::tool_definition(&task_read::TaskReadTool::new(handle.clone(), "definitions")),
         rig::tool::tool_definition(&note_search::NoteSearchTool::new(
             handle.clone(),
             "definitions",
@@ -123,16 +123,16 @@ fn definitions() -> Vec<rig::completion::ToolDefinition> {
             std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
         )),
         // PDC-FR-02: constructed per turn like the one above, and its definition
-        // fixed on exactly the same terms. Bound to a draft origin because that
+        // fixed on exactly the same terms. Bound to a task origin because that
         // is the only kind it is ever attached to (CVL-FR-08) — the binding does
         // not reach the definition, which is what this list is about.
-        rig::tool::tool_definition(&propose_draft_changes::ProposeDraftChangesTool::new(
+        rig::tool::tool_definition(&propose_task_changes::ProposeTaskChangesTool::new(
             handle2,
             crate::agent_conversations::OwnedRoots::new(
                 crate::fs::RootFs::for_root(std::env::temp_dir()),
                 crate::fs::RootFs::for_root(std::env::temp_dir()),
             ),
-            crate::agent_conversations::ConversationOrigin::stub_draft(
+            crate::agent_conversations::ConversationOrigin::stub_task(
                 "definitions",
                 "definitions",
                 false,
@@ -147,13 +147,13 @@ fn definitions() -> Vec<rig::completion::ToolDefinition> {
         )),
         // PND-FR-XJHL: constructed per turn like the one above, and its
         // definition fixed on the same terms.
-        rig::tool::tool_definition(&crate::tools::propose_new_draft::ProposeNewDraftTool::new(
+        rig::tool::tool_definition(&crate::tools::propose_new_task::ProposeNewTaskTool::new(
             handle3.clone(),
             crate::agent_conversations::OwnedRoots::new(
                 crate::fs::RootFs::for_root(std::env::temp_dir()),
                 crate::fs::RootFs::for_root(std::env::temp_dir()),
             ),
-            crate::agent_conversations::ConversationOrigin::stub_draft(
+            crate::agent_conversations::ConversationOrigin::stub_task(
                 "definitions",
                 "definitions",
                 false,
@@ -176,7 +176,7 @@ fn definitions() -> Vec<rig::completion::ToolDefinition> {
                 crate::fs::RootFs::for_root(std::env::temp_dir()),
                 crate::fs::RootFs::for_root(std::env::temp_dir()),
             ),
-            crate::agent_conversations::ConversationOrigin::stub_draft(
+            crate::agent_conversations::ConversationOrigin::stub_task(
                 "definitions",
                 "definitions",
                 false,
@@ -213,8 +213,8 @@ const GROUP_SOURCES: [(&str, &str); 17] = [
     ("skill_load.rs", include_str!("../skill_load.rs")),
     ("spec_search.rs", include_str!("../spec_search.rs")),
     ("file_read.rs", include_str!("../file_read.rs")),
-    ("draft_search.rs", include_str!("../draft_search.rs")),
-    ("draft_read.rs", include_str!("../draft_read.rs")),
+    ("task_search.rs", include_str!("../task_search.rs")),
+    ("task_read.rs", include_str!("../task_read.rs")),
     ("note_search.rs", include_str!("../note_search.rs")),
     ("document_search.rs", include_str!("../document_search.rs")),
     ("document_get.rs", include_str!("../document_get.rs")),
@@ -223,7 +223,7 @@ const GROUP_SOURCES: [(&str, &str); 17] = [
     // that it reaches no network, holds no credential, and publishes no
     // registry are checked rather than asserted.
     ("ask_discussion_questions.rs", include_str!("../ask_discussion_questions.rs")),
-    ("propose_draft_changes.rs", include_str!("../propose_draft_changes.rs")),
+    ("propose_task_changes.rs", include_str!("../propose_task_changes.rs")),
     // MDT-FR-CGXO, MDT-FR-VTTV: swept with the rest of the group.
     ("measure_document.rs", include_str!("../measure_document.rs")),
     ("web_search.rs", include_str!("../web_search.rs")),

@@ -42,7 +42,7 @@ pub(super) use surfaces::*;
 mod cards;
 use cards::*;
 mod kind_label;
-/// AGC-FR-DKHT: a prompt proposal's hunk in a draft hunk's shape.
+/// AGC-FR-DKHT: a prompt proposal's hunk in a task hunk's shape.
 mod prompt_view;
 use kind_label::kind_label;
 pub(super) use prompt_view::*;
@@ -206,7 +206,7 @@ fn attachment_line(attachment: &comments::Attachment, reads: &AttachmentReads) -
         // assembly time. It names each change and how the author decided it,
         // which is what tells an agent which passages this conversation has
         // already settled. A reference the read did not answer for — a
-        // `current_comment` attachment, a draft that no longer resolves — keeps
+        // `current_comment` attachment, a task that no longer resolves — keeps
         // the bare line, the file as it now stands being in the `artifact`
         // section (AGC-FR-07).
         // AGC-FR-RENU: an update comment names what the update did. The
@@ -232,7 +232,7 @@ fn attachment_line(attachment: &comments::Attachment, reads: &AttachmentReads) -
             }
         }
         // AGC-FR-CGCI: a rewrite offered against a prompt the project holds
-        // reads as a draft's does, from the prompt proposal store. A reference
+        // reads as a task's does, from the prompt proposal store. A reference
         // the read did not answer for keeps the bare line.
         comments::Attachment::PromptProposal { path, proposal_id, .. } => {
             match digests.get(proposal_id.as_str()) {
@@ -251,10 +251,10 @@ fn attachment_line(attachment: &comments::Attachment, reads: &AttachmentReads) -
             with_step(line, step.as_ref())
         }
         comments::Attachment::DecisionCards { items } => decision_cards_line(items),
-        // AGC-FR-ZZWP: a new-draft reference reads from the proposal store.
-        comments::Attachment::NewDraftProposal { .. }
-        | comments::Attachment::NewDraftSubject { .. } => {
-            new_draft_line(attachment, &reads.new_drafts)
+        // AGC-FR-ZZWP: a new-task reference reads from the proposal store.
+        comments::Attachment::NewTaskProposal { .. }
+        | comments::Attachment::NewTaskSubject { .. } => {
+            new_task_line(attachment, &reads.new_tasks)
         }
         comments::Attachment::NewChangeProposal { .. }
         | comments::Attachment::NewChangeSubject { .. } => {
@@ -323,7 +323,7 @@ fn update_line(path: &str, update: &comments::ProposalUpdateCounts) -> String {
 /// changes and the text it offers.
 pub(super) fn proposal_hunk_line(
     path: &str,
-    change: &crate::draft_proposals::ProposalChange,
+    change: &crate::task_proposals::ProposalChange,
 ) -> String {
     let mut line = format!(
         "[about proposed edit {} to {path}: {} — {}",
@@ -343,17 +343,17 @@ pub(super) fn proposal_hunk_line(
 
 /// The word a rendering names a change's state by (AGC-FR-RVQP, AGC-FR-DKHT).
 /// A change held for discussion is undecided.
-fn state_label(state: crate::draft_proposals::hunks::HunkState) -> &'static str {
+fn state_label(state: crate::task_proposals::hunks::HunkState) -> &'static str {
     match state {
-        crate::draft_proposals::hunks::HunkState::Accepted => "accepted",
-        crate::draft_proposals::hunks::HunkState::Rejected => "rejected",
-        crate::draft_proposals::hunks::HunkState::Pending
-        | crate::draft_proposals::hunks::HunkState::Discussing => "undecided",
-        crate::draft_proposals::hunks::HunkState::Withdrawn => "withdrawn",
+        crate::task_proposals::hunks::HunkState::Accepted => "accepted",
+        crate::task_proposals::hunks::HunkState::Rejected => "rejected",
+        crate::task_proposals::hunks::HunkState::Pending
+        | crate::task_proposals::hunks::HunkState::Discussing => "undecided",
+        crate::task_proposals::hunks::HunkState::Withdrawn => "withdrawn",
     }
 }
 
-/// AGC-FR-RVQP: how many of one draft's proposals render their changes in full.
+/// AGC-FR-RVQP: how many of one task's proposals render their changes in full.
 ///
 /// A conversation accumulates proposals without limit, and the ones that decide
 /// what an agent may still touch are the recent ones. An older proposal keeps its
@@ -370,15 +370,15 @@ pub(super) const CHANGES_RENDERED_PER_PROPOSAL: usize = 12;
 
 /// AGC-FR-RVQP: the bound on the excerpt naming one change's text.
 ///
-/// Enough to recognise the passage, far short of reproducing it — the draft as it
+/// Enough to recognise the passage, far short of reproducing it — the task as it
 /// now stands is in the `artifact` section (AGC-FR-07).
 pub(super) const CHANGE_EXCERPT_MAX_CHARS: usize = 120;
 
 /// What one proposal contributes to `discussion_history` (AGC-FR-RVQP).
 pub(super) struct ProposalDigest {
-    pub(super) counts: crate::draft_proposals::hunks::HunkCounts,
+    pub(super) counts: crate::task_proposals::hunks::HunkCounts,
     /// `None` where this proposal is old enough to contribute its counts alone.
-    pub(super) changes: Option<Vec<crate::draft_proposals::ProposalChange>>,
+    pub(super) changes: Option<Vec<crate::task_proposals::ProposalChange>>,
 }
 
 /// The proposals a thread's attachments name, by proposal id.
@@ -386,7 +386,7 @@ type ProposalDigests = HashMap<String, ProposalDigest>;
 
 /// AGC-FR-DKHT: the changes a section's `proposal_hunk` attachments name, by
 /// proposal id and hunk id.
-type HunkReads = HashMap<(String, String), crate::draft_proposals::ProposalChange>;
+type HunkReads = HashMap<(String, String), crate::task_proposals::ProposalChange>;
 
 /// What the attachments of one section read from the proposal store.
 #[derive(Default)]
@@ -396,8 +396,8 @@ pub(super) struct AttachmentReads {
     digests: ProposalDigests,
     /// AGC-FR-DKHT: read for `discussion_history` and `current_comment` alike.
     hunks: HunkReads,
-    /// AGC-FR-ZZWP: the new-draft proposals of the thread's draft, by id.
-    new_drafts: NewDraftReads,
+    /// AGC-FR-ZZWP: the new-task proposals of the thread's task, by id.
+    new_tasks: NewTaskReads,
     /// AGC-FR-LTLT: the new-change proposals of the thread's change, by id.
     new_changes: NewChangeReads,
     /// AGC-FR-JYBM: the agent surfaces of the thread, by id.
@@ -408,11 +408,11 @@ pub(super) struct AttachmentReads {
 /// attachments name, where `with_proposals` is set, and every change its
 /// `proposal_hunk` attachments name.
 ///
-/// One read per **draft** rather than one per attachment, so a conversation
-/// carrying a dozen proposals of one draft costs one read. It reaches
-/// `DCP-draft-change-proposals.md`'s `read_proposal_changes` (DCP-FR-HNWD),
+/// One read per **task** rather than one per attachment, so a conversation
+/// carrying a dozen proposals of one task costs one read. It reaches
+/// `DCP-task-change-proposals.md`'s `read_proposal_changes` (DCP-FR-HNWD),
 /// which runs no reconciliation and writes nothing — a turn assembling its input
-/// must not change the draft it is about to read (`../ai/CVL-conversation-loop.md`
+/// must not change the task it is about to read (`../ai/CVL-conversation-loop.md`
 /// CVL-FR-09).
 fn attachment_reads(
     roots: Roots<'_>,
@@ -420,11 +420,11 @@ fn attachment_reads(
     with_proposals: bool,
 ) -> AttachmentReads {
     // The references this thread actually holds, in the order it holds them.
-    // Rank is taken over these rather than over the draft's proposals as a whole:
-    // a draft discussed in two threads has proposals this one never mentioned,
+    // Rank is taken over these rather than over the task's proposals as a whole:
+    // a task discussed in two threads has proposals this one never mentioned,
     // and letting those decide the rank would collapse this thread's own latest
     // proposal to its counts.
-    // `None` in place of a draft names a prompt change proposal (AGC-FR-CGCI).
+    // `None` in place of a task names a prompt change proposal (AGC-FR-CGCI).
     let mut referenced: Vec<(Option<&str>, &str)> = Vec::new();
     let mut hunk_refs: Vec<(&str, &str, &str)> = Vec::new();
     let mut artifact_hunk_refs: Vec<(&str, &str)> = Vec::new();
@@ -435,11 +435,11 @@ fn attachment_reads(
             match attachment {
                 // AGC-FR-RENU: an update's reference renders its counts alone,
                 // so it asks for no read.
-                comments::Attachment::Proposal { draft_id, proposal_id, update: None, .. }
+                comments::Attachment::Proposal { task_id, proposal_id, update: None, .. }
                     if with_proposals
                         && !referenced.iter().any(|(_, id)| *id == proposal_id.as_str()) =>
                 {
-                    referenced.push((Some(draft_id), proposal_id));
+                    referenced.push((Some(task_id), proposal_id));
                 }
                 comments::Attachment::PromptProposal { proposal_id, update: None, .. }
                     if with_proposals
@@ -447,16 +447,16 @@ fn attachment_reads(
                 {
                     referenced.push((None, proposal_id));
                 }
-                // CMS-FR-TQVB: a reference to a draft's hunk is read below with
-                // the draft's proposals; one to an artifact's hunk is read from
+                // CMS-FR-TQVB: a reference to a task's hunk is read below with
+                // the task's proposals; one to an artifact's hunk is read from
                 // the prompt proposal store.
                 comments::Attachment::ProposalHunk {
-                    draft_id: Some(draft_id),
+                    task_id: Some(task_id),
                     proposal_id,
                     hunk_id,
                     ..
                 } => {
-                    hunk_refs.push((draft_id, proposal_id, hunk_id));
+                    hunk_refs.push((task_id, proposal_id, hunk_id));
                 }
                 comments::Attachment::ProposalHunk {
                     artifact_id: Some(_),
@@ -484,21 +484,20 @@ fn attachment_reads(
         }
     }
 
-    // One read per draft rather than one per reference.
-    let mut read: HashMap<String, crate::draft_proposals::ProposalChanges> = HashMap::new();
-    let mut drafts: Vec<&str> = Vec::new();
+    // One read per task rather than one per reference.
+    let mut read: HashMap<String, crate::task_proposals::ProposalChanges> = HashMap::new();
+    let mut tasks: Vec<&str> = Vec::new();
     let named =
         referenced.iter().filter_map(|(d, _)| *d).chain(hunk_refs.iter().map(|(d, _, _)| *d));
-    for draft_id in named {
-        if !drafts.contains(&draft_id) {
-            drafts.push(draft_id);
+    for task_id in named {
+        if !tasks.contains(&task_id) {
+            tasks.push(task_id);
         }
     }
-    for draft_id in drafts {
-        // A draft that will not read contributes nothing: its references keep the
+    for task_id in tasks {
+        // A task that will not read contributes nothing: its references keep the
         // bare line rather than costing the turn its history.
-        let Ok(proposals) =
-            crate::draft_proposals::read_proposal_changes(roots.synthesis, draft_id)
+        let Ok(proposals) = crate::task_proposals::read_proposal_changes(roots.synthesis, task_id)
         else {
             continue;
         };
@@ -520,7 +519,7 @@ fn attachment_reads(
     }
 
     // AGC-FR-DKHT: a hunk of a prompt change proposal, read on the terms a
-    // draft's is — no reconciliation, no write. A read that fails leaves the
+    // task's is — no reconciliation, no write. A read that fails leaves the
     // reference out of the map, so it renders as the bare line naming it.
     for (proposal_id, hunk_id) in artifact_hunk_refs {
         let key = (proposal_id.to_string(), hunk_id.to_string());
@@ -544,9 +543,9 @@ fn attachment_reads(
     // The last references the thread made are the ones that render in full.
     let full_from = referenced.len().saturating_sub(PROPOSALS_RENDERED_IN_FULL);
     let mut digests = ProposalDigests::new();
-    for (position, (draft, proposal_id)) in referenced.iter().enumerate() {
+    for (position, (task, proposal_id)) in referenced.iter().enumerate() {
         let full = position >= full_from;
-        if draft.is_none() {
+        if task.is_none() {
             // AGC-FR-CGCI: read from the prompt proposal store, on the same
             // terms — no reconciliation, no write.
             let Some(proposal) =
@@ -558,7 +557,7 @@ fn attachment_reads(
             digests.insert(
                 proposal_id.to_string(),
                 ProposalDigest {
-                    counts: crate::draft_proposals::hunks::HunkCounts {
+                    counts: crate::task_proposals::hunks::HunkCounts {
                         pending: counts.pending,
                         accepted: counts.accepted,
                         rejected: counts.rejected,
@@ -588,7 +587,7 @@ fn attachment_reads(
     AttachmentReads {
         digests,
         hunks,
-        new_drafts: new_draft_reads(roots, thread),
+        new_tasks: new_task_reads(roots, thread),
         new_changes,
         surfaces: surface_reads(roots, thread),
     }
@@ -625,7 +624,7 @@ pub(super) fn proposal_digest_line(path: &str, digest: &ProposalDigest) -> Strin
         // no existing text, so withholding what it offered would leave the change
         // carrying no text at all — and a change an agent cannot recognise is one
         // it cannot tell apart from a passage still open.
-        use crate::draft_proposals::hunks::HunkState;
+        use crate::task_proposals::hunks::HunkState;
         let open = matches!(
             change.state,
             HunkState::Pending | HunkState::Discussing | HunkState::Rejected
@@ -789,7 +788,7 @@ fn attachment_image(
         roots.worktree,
         &thread.id,
         digest,
-        thread.draft_id(),
+        thread.task_id(),
     )
     .ok()?;
     Some(InputImage {
@@ -806,28 +805,28 @@ fn attachment_image(
     })
 }
 
-/// AGC-FR-35 / AGC-FR-37: the parts a draft's prompt contributes to its
+/// AGC-FR-35 / AGC-FR-37: the parts a task's prompt contributes to its
 /// `artifact` section — the prompt's text interleaved with the images it
 /// embeds, each in the position its Markdown reference occupies.
 ///
-/// The images come from `DAS-draft-assets.md`'s `read_prompt_images`
+/// The images come from `DAS-task-assets.md`'s `read_prompt_images`
 /// (DAS-FR-22), which returns the bytes themselves rather than a handle and
-/// **refuses nothing**: an entry that resolved to no draft-owned asset — missing,
-/// malformed, unresolved by label, external, or escaping the draft — arrives
+/// **refuses nothing**: an entry that resolved to no task-owned asset — missing,
+/// malformed, unresolved by label, external, or escaping the task — arrives
 /// already marked unresolved and carrying its own `context`, and this places
 /// that context where the picture would have been. An author who typed a bad
 /// path is answered about the rest of their prompt.
 pub(super) fn prompt_parts(
     root: &crate::fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
     text: &str,
     prefix: &str,
     suffix: &str,
 ) -> Vec<InputPart> {
     // Read against the very bytes this section is being built from, so an
     // entry's offsets and the text they index can never belong to two different
-    // readings of the file (per `DAS-draft-assets.md` DAS-FR-22).
-    let images = crate::draft_assets::read_prompt_images_of(root, draft_id, text);
+    // readings of the file (per `DAS-task-assets.md` DAS-FR-22).
+    let images = crate::task_assets::read_prompt_images_of(root, task_id, text);
     let mut parts: Vec<InputPart> = Vec::new();
     if !prefix.is_empty() {
         parts.push(InputPart::Text(prefix.to_string()));
@@ -885,7 +884,7 @@ pub(super) fn prompt_parts(
     parts
 }
 
-/// The prompt as one text part, for a draft whose reading of its own images
+/// The prompt as one text part, for a task whose reading of its own images
 /// could not be trusted to line up with the bytes in hand.
 fn plain_prompt_parts(prefix: &str, text: &str, suffix: &str) -> Vec<InputPart> {
     vec![InputPart::Text(format!("{prefix}{text}{suffix}"))]
@@ -923,29 +922,29 @@ pub(super) fn type_attribute(resolved: Option<scanning::ArtifactType>) -> Option
     resolved.filter(|t| t.is_agent_facing()).map(|t| ("type".to_string(), t.as_str().to_string()))
 }
 
-/// AGC-FR-07: the artifact type of one file of a draft.
+/// AGC-FR-07: the artifact type of one file of a task.
 ///
-/// A draft's files are outside the project scan — they live under
+/// A task's files are outside the project scan — they live under
 /// `.synthesis/drafts/` and nothing has classified them — so the type is resolved
-/// against **the path the file would occupy once the draft graduates**: the
-/// draft's destination root joined with the file's draft-relative path. That is
+/// against **the path the file would occupy once the task graduates**: the
+/// task's destination root joined with the file's task-relative path. That is
 /// the classification the same bytes will carry the moment they are published
-/// (per `DRS-draft-storage.md` DRS-FR-07), so a discussion before graduation and
+/// (per `DRS-task-storage.md` DRS-FR-07), so a discussion before graduation and
 /// a discussion after it name the same kind of thing.
 ///
 /// Composes the one resolver of ASC-FR-06 rather than re-deriving it, and hands
-/// it the draft file's own text for the content tiebreak — which is what
-/// classifies a draft still sitting at the project root, where path inference has
+/// it the task file's own text for the content tiebreak — which is what
+/// classifies a task still sitting at the project root, where path inference has
 /// nothing to go on.
-pub(super) fn draft_file_type(
+pub(super) fn task_file_type(
     root: &crate::fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
     file_rel: &str,
 ) -> Option<scanning::ArtifactType> {
-    let Ok(contents) = crate::drafts::load_draft_file_impl(root, draft_id, file_rel) else {
+    let Ok(contents) = crate::tasks::load_task_file_impl(root, task_id, file_rel) else {
         return None;
     };
-    // DRS-FR-07: a draft carries no project destination of any kind — where its
+    // DRS-FR-07: a task carries no project destination of any kind — where its
     // specification lands is chosen by the graduation agent from the captured
     // prompt, so there is no
     // published path to classify against and the file's own name is what path

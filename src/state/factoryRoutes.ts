@@ -4,8 +4,8 @@
  *
  * Each Factory surface names the place where the author decides, and this
  * module opens it. The HLD editor (`HLE-hld-editor.md`), the roadmap
- * proposal tab (`RMP-roadmap-proposal.md`), the change request tab
- * (`CRA-change-request-approval.md`), the run tab (`FRT-factory-run-tab.md`),
+ * proposal tab (`RMP-roadmap-proposal.md`), the task tab
+ * (`CRA-task-approval.md`), the run tab (`FRT-factory-run-tab.md`),
  * the batch decision (`BTD-batch-decision.md`), and the merge
  * decision tab (`MGD-merge-decision.md`) exist. Where a host gives no
  * target for a place, a route opens the nearest surface that does: the Runs
@@ -22,7 +22,7 @@ export type FactoryRoute =
   | { kind: "run"; runId: string | null; view: RunTabView }
   /** RMP-roadmap-proposal.md: the features of a milestone, or of a plan proposal. */
   | { kind: "roadmap_proposal"; itemId: string | null }
-  /** CRA-change-request-approval.md: the change request of one item. */
+  /** CRA-task-approval.md: the task of one item. */
   | { kind: "change_request"; itemId: string | null }
   /** BTD-batch-decision.md: the batch start of a milestone. */
   | { kind: "batch_decision"; itemId: string | null; itemIds: string[] }
@@ -57,13 +57,13 @@ export interface FactoryRouteTargets {
   openRoadmap?: (itemId: string | null) => void;
   /** RMP-FR-VHAE: open the feature tab of a feature that is in the plan. */
   openPlanFeature?: (itemId: string) => void;
-  /** CRA-FR-TSGD: open the change request tab of the feature of an item, with the item selected. */
-  openChangeRequest?: (itemId: string) => void;
+  /** CRA-FR-TSGD: open the task tab of the feature of an item, with the item selected. */
+  openTaskText?: (itemId: string) => void;
   /**
    * FRT-FR-RMCU: open the run tab of one run, on one view.
    */
   openRunTab?: (runId: string, view: RunTabView) => void;
-  /** BTD-FR-ZBAB: open the batch decision of some change requests. */
+  /** BTD-FR-ZBAB: open the batch decision of some tasks. */
   openBatch?: (itemIds: string[]) => void;
   /** MGD-FR-WNWC: open the merge decision tab of one task. */
   openMerge?: (itemId: string) => void;
@@ -92,12 +92,12 @@ export function routeFactory(route: FactoryRoute, targets: FactoryRouteTargets):
       else targets.showPlanItem(route.itemId);
       return;
     case "change_request":
-      // CRA-FR-TSGD: the change request tab of the item's feature.
-      if (route.itemId && targets.openChangeRequest) targets.openChangeRequest(route.itemId);
+      // CRA-FR-TSGD: the task tab of the item's feature.
+      if (route.itemId && targets.openTaskText) targets.openTaskText(route.itemId);
       else targets.showPlanItem(route.itemId);
       return;
     case "batch_decision":
-      // BTD-FR-ZBAB: the batch decision of the change requests of the route.
+      // BTD-FR-ZBAB: the batch decision of the tasks of the route.
       if (route.itemIds.length > 0 && targets.openBatch) targets.openBatch(route.itemIds);
       else targets.showPlanItem(route.itemId ?? route.itemIds[0] ?? null);
       return;

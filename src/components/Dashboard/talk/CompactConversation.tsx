@@ -1,6 +1,6 @@
 /**
  * The Dashboard conversation outside the Dashboard: the **Project** view of a
- * document tab (`DDS-draft-discussion.md` DDS-FR-DKNF) and the small window of
+ * document tab (`DDS-task-discussion.md` DDS-FR-DKNF) and the small window of
  * the agent (`GPR-gerald-presence.md` GPR-FR-IADA). It has the messages, the
  * cards, and the composer with its unsent text. It has no timeline, no project
  * line, and no rest view.

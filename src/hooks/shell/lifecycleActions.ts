@@ -15,7 +15,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import * as api from "../../api";
 import { getWindowProjectId, setWindowProjectId } from "../../api/invoke";
 import { endVoiceForTeardown } from "../../voice/voiceController";
-import { flushDraftTemplate } from "../../state/draftTemplate";
+import { flushTaskTemplate } from "../../state/taskTemplate";
 import { resetPanelReveals } from "../../state/panelReveal";
 import { clearAllComposers } from "../../state/discussionComposers";
 import { clearAllPullRequestSessions } from "../../state/pullRequestSessions";
@@ -26,10 +26,10 @@ import { resetDiscussionFocus } from "../../state/discussionFocus";
 import { resetOwnerAvailability } from "../../state/ownerAvailability";
 import { clearConversationThreads } from "../../state/conversationThreads";
 import { clearQuestionSets } from "../../state/questionSets";
-import { resetDraftProposals } from "../../state/draftProposals";
-import { resetNewDraftProposals } from "../../state/newDraftProposals";
+import { resetTaskProposals } from "../../state/taskProposals";
+import { resetNewTaskProposals } from "../../state/newTaskProposals";
 import { resetProposalHunks } from "../../state/proposalHunks";
-import { resetDraftDiscussions } from "../../state/draftDiscussion";
+import { resetTaskDiscussions } from "../../state/taskDiscussion";
 import { resetPromptProposals } from "../../state/promptProposals";
 import { resetSharedCommentIdentity } from "../useSharedCommentIdentity";
 import { resetEditorViews } from "../../state/editorViews";
@@ -43,7 +43,7 @@ import { flushWorkspaceSave, releaseWorkspaceSave } from "../../state/workspaceS
 import { flushDocumentsPanelSave } from "../../state/documentsPanelState";
 import type { EditSessionStore } from "../../state/editSessions";
 import type { FlowSessionStore } from "../../state/flowSessions";
-import type { DraftSessionStore } from "../../state/draftSessions";
+import type { TaskSessionStore } from "../../state/taskSessions";
 import type { SearchSessionStore } from "../../state/searchSessions";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
 import type { SwitchOutcome } from "../../components/WorktreeSelector";
@@ -63,11 +63,11 @@ import { DASHBOARD_TAB } from "./tabRecords";
 export interface LifecycleDeps {
   sessions: EditSessionStore;
   flows: FlowSessionStore;
-  drafts: DraftSessionStore;
+  tasks: TaskSessionStore;
   searches: SearchSessionStore;
   specMap: SpecMapSessionStore;
   focusBlocker: (artifactId: string) => void;
-  focusDraft: (draftId: string) => void;
+  focusTask: (taskId: string) => void;
   setScreen: (screen: "picker" | "ide") => void;
   setProjectName: (name: string) => void;
   setProjectPath: (path: string) => void;
@@ -108,11 +108,11 @@ export function createLifecycleActions(deps: LifecycleDeps): LifecycleActions {
   const {
     sessions,
     flows,
-    drafts,
+    tasks,
     searches,
     specMap,
     focusBlocker,
-    focusDraft,
+    focusTask,
     setScreen,
     setProjectName,
     setProjectPath,
@@ -169,22 +169,22 @@ export function createLifecycleActions(deps: LifecycleDeps): LifecycleActions {
       if (graphs.artifactId) focusBlocker(graphs.artifactId);
       return false;
     }
-    // NAW-FR-27 / NAW-FR-28: a dirty draft is written here too, and awaited —
+    // NAW-FR-27 / NAW-FR-28: a dirty task is written here too, and awaited —
     // an unawaited save races the teardown that follows and can land against
     // the wrong content root, or after the project has been closed under it.
-    const pending = await drafts.flushAll();
+    const pending = await tasks.flushAll();
     if (!pending.ok) {
-      if (pending.artifactId) focusDraft(pending.artifactId);
+      if (pending.artifactId) focusTask(pending.artifactId);
       return false;
     }
-    // SET-FR-17: the Project settings window's Draft template section writes
+    // SET-FR-17: the Project settings window's Task template section writes
     // itself, and this teardown closes the tab that holds it. Awaited for the
-    // reason the draft flush above is — an unawaited write races what follows
+    // reason the task flush above is — an unawaited write races what follows
     // and can land against the wrong content root — but never a veto: the
     // section may not be on screen, and a template that could not be written is
     // reported where the author can act on it (SET-FR-18) rather than by
     // refusing to close the project.
-    await flushDraftTemplate();
+    await flushTaskTemplate();
     return goOn();
   };
 
@@ -248,7 +248,7 @@ export function createLifecycleActions(deps: LifecycleDeps): LifecycleActions {
     setProgressOverlayOpen(false);
     sessions.clear();
     flows.clear();
-    drafts.clear();
+    tasks.clear();
     // ACT-FR-14: a half-written Discuss message names an item of the outgoing
     // content root, so it goes with the rest of the session state rather than
     // reappearing over a file of the same path in the incoming one.
@@ -275,22 +275,22 @@ export function createLifecycleActions(deps: LifecycleDeps): LifecycleActions {
     resetProjectIdentity();
     forgetConflicts();
     /**
-     * DCR-FR-33: the proposals every surface reads a draft's pending change
-     * from, and the readings they were taken by, name drafts of the outgoing
+     * DCR-FR-33: the proposals every surface reads a task's pending change
+     * from, and the readings they were taken by, name tasks of the outgoing
      * content root and do not survive it (DCP-FR-02). Dropped here so the
      * incoming tree's first surface takes a reading of its own rather than
      * rendering an indication, an arrival, or a rail control from the tree the
      * window has left — and so the review standing over one goes with it
      * (DCR-FR-22).
      */
-    resetDraftProposals();
-    resetNewDraftProposals();
+    resetTaskProposals();
+    resetNewTaskProposals();
     // DCR-FR-33: the changes those proposals hold, and where the author had got
-    // to in each draft's two columns, belong to the same content root and go
+    // to in each task's two columns, belong to the same content root and go
     // with it. Left standing, the incoming tree's first review would draw the
     // outgoing tree's changes over a document that never held them.
     resetProposalHunks();
-    resetDraftDiscussions();
+    resetTaskDiscussions();
     // PCR-FR-28: the readings of PCR-FR-27 belong to the content root they were
     // taken from, so they go with the project and with the worktree — together
     // with the hunk edits held for them (PCR-FR-28).
@@ -303,7 +303,7 @@ export function createLifecycleActions(deps: LifecycleDeps): LifecycleActions {
     // does not survive into the new one either.
     searches.clear();
     // SMP-FR-MEZK: the map session belongs to the outgoing project and content
-    // root — its index, its edits, and its draft placements go with them.
+    // root — its index, its edits, and its task placements go with them.
     specMap.clear();
   };
 

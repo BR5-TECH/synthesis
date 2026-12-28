@@ -19,11 +19,11 @@ import { MapPlanContext, type MapPlanContextValue } from "./host";
 import { inPlaceHost, NO_DELIVERY, type InPlaceDelivery } from "./inPlaceHost";
 
 export function InPlaceReviewScope({
-  openDraft,
+  openTask,
   children,
 }: {
-  /** MPV-FR-CUWB: open a draft that a row created, in the New Artifact tab. */
-  openDraft?: (draftId: string) => void;
+  /** MPV-FR-CUWB: open a task that a row created, in the New Artifact tab. */
+  openTask?: (taskId: string) => void;
   children: ReactNode;
 }) {
   const [store] = useState(() => new MapPlanReviewStore());
@@ -66,10 +66,10 @@ export function InPlaceReviewScope({
 
   // The route of the shell can be a new function on each render; the host
   // stays the same, so the rows and the sheet do not draw again for it.
-  const openRef = useRef(openDraft);
-  openRef.current = openDraft;
-  const routed = openDraft !== undefined;
-  const open = useCallback((draftId: string) => openRef.current?.(draftId), []);
+  const openRef = useRef(openTask);
+  openRef.current = openTask;
+  const routed = openTask !== undefined;
+  const open = useCallback((taskId: string) => openRef.current?.(taskId), []);
   const value = useMemo<MapPlanContextValue>(
     () => ({ store, host: inPlaceHost(store, delivery, routed ? open : undefined), inPlace: true }),
     [store, delivery, routed, open],

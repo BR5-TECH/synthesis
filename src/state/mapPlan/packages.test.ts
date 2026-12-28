@@ -25,7 +25,7 @@ beforeEach(() => {
 });
 
 describe("packages", () => {
-  it("MPV-FR-DSCA: a feature with changes and each of its changes are the package; a single row is none", () => {
+  it("MPV-FR-DSCA: a feature with tasks and each of its tasks are the package; a single row is none", () => {
     const p = proposal([feature("f"), change("a", "f"), change("b"), feature("g")]);
     expect(["f", "a", "b", "g"].map((k) => packageOfRow(p, k)?.key ?? null)).toEqual(["f", "f", null, null]);
   });

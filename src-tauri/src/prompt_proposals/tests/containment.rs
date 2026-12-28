@@ -73,30 +73,28 @@ fn the_shared_hunk_module_names_neither_proposal_module() {
         include_str!("../../text_hunks/hunks.rs"),
     ]
     .join("\n");
-    for reached in
-        ["draft_proposals", "prompt_proposals", "drafts::", "draft_history", "comments::"]
-    {
+    for reached in ["task_proposals", "prompt_proposals", "tasks::", "task_history", "comments::"] {
         assert!(!neutral.contains(reached), "the neutral module names no {reached}");
     }
     for io in ["std::fs", "RootFs", "tauri::"] {
         assert!(!neutral.contains(io), "the neutral module does no {io}");
     }
-    // The prompt side reaches it, and reaches the draft side through nothing.
+    // The prompt side reaches it, and reaches the task side through nothing.
     assert!(module_source().contains("crate::text_hunks"));
 }
 
 #[test]
 fn the_two_proposal_modules_share_nothing() {
     // PCP-FR-04 / PCP-FR-29.
-    assert_ne!(PROMPT_PROPOSALS_CHANGED, crate::draft_proposals::PROPOSALS_CHANGED);
+    assert_ne!(PROMPT_PROPOSALS_CHANGED, crate::task_proposals::PROPOSALS_CHANGED);
     // Neither module *calls* into the other: a mention in a comment is how each
     // says so, and a path expression is what would make it false.
     let module = module_source();
     let module_text = module.as_str();
-    for reached in ["draft_proposals::", "draft_history::", "drafts::"] {
+    for reached in ["task_proposals::", "task_history::", "tasks::"] {
         assert!(!module_text.contains(reached), "no operation of this module reaches {reached}",);
     }
-    const OTHER: &str = include_str!("../../draft_proposals.rs");
+    const OTHER: &str = include_str!("../../task_proposals.rs");
     assert!(!OTHER.contains("prompt_proposals"), "and the reverse holds too",);
     // They hold their records in different folders and use different attachment
     // kinds.

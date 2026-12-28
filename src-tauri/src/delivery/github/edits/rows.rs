@@ -108,7 +108,7 @@ pub(crate) struct MilestoneChangeRow {
     pub fields_done: Vec<String>,
 }
 
-/// FOR-FR-EWIO, FOR-FR-JWAH: the task of a change request. Its Type is the
+/// FOR-FR-EWIO, FOR-FR-JWAH: the plan item of a task. Its Type is the
 /// create Type of a task, and its parent and milestone come from its feature,
 /// as `create_item` gives them (GDP-FR-UDOL).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -127,7 +127,7 @@ pub(crate) struct NewTaskRow {
 /// One accepted row, ready to write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RowWrite {
-    CreateTask(NewTaskRow),
+    CreateTaskIssue(NewTaskRow),
     Create(NewIssueRow),
     Modify(IssueChangeRow),
     CreateMilestone(NewMilestoneRow),
@@ -157,7 +157,7 @@ impl TrackerEdit<'_> {
     }
 
     /// FOR-FR-EWIO: the issue row of a task.
-    fn task_row(&self, task: &NewTaskRow) -> Result<NewIssueRow, DeliveryError> {
+    fn task_issue_row(&self, task: &NewTaskRow) -> Result<NewIssueRow, DeliveryError> {
         let (parent, milestone) = self.places(Some(&task.feature_id), None, None)?;
         Ok(NewIssueRow {
             title: task.title.clone(),
@@ -484,7 +484,7 @@ pub(crate) fn apply_row<R: Runtime>(
     // GDP-FR-HWLN: a resumed milestone create took a milestone that exists.
     let mut adopted = false;
     let result = match write {
-        RowWrite::CreateTask(task) => edit.task_row(task).and_then(|row| {
+        RowWrite::CreateTaskIssue(task) => edit.task_issue_row(task).and_then(|row| {
             edit.adapter.exclude_from_lookup(&row.taken);
             let created = match &row.resume {
                 Some(from) => edit.resume_create(&row, from),

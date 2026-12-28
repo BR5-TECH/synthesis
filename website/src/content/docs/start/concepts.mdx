@@ -4,21 +4,40 @@ description: The words that you meet in Synthesis, what each one means, and how 
 specs: [PVC, CHC, GRD, WKS, WTC, RPR, ASC, SBS, SBY, FOR, EXP, RNV, AGR]
 ---
 
-A **change** is what you want. A **discussion** makes it clear. An **implementation run** builds it on a **work stream**, and a pull request brings it to your branch. The other words on this page are parts of this path.
+Synthesis goes from what a product must be to the code, in four steps:
+
+1. The **high-level design** (HLD) states the target state of the system.
+2. The design is divided into **features**.
+3. Each feature is divided into **tasks**.
+4. An agent implements each task in an **implementation run**, and a pull request brings the work to your branch.
+
+You can start at each step. With [the Factory](#factory), Gerald goes through all of them with you. Without it, you write a task alone, and you need no design and no feature. The steps after that are the same.
 
 ## Plan
 
-### Change
+### High-level design
 
-One Markdown text that says what you want. It is the task that the coding agent gets. A change is **active** until a run implements it. Then it is **Implemented**, and you cannot edit it. See [Write a change](/synthesis/work/write-a-change/).
+One or more documents that say what the product must be: its target state, not the work that is left. See [From the design to a roadmap](/synthesis/plan/roadmap/).
+
+### Feature
+
+One part of the product that a user gets, for example *Refunds*. A feature of the plan has stories and scenarios that say when it is correct, and it holds the tasks that build it.
+
+### Task
+
+One job for an agent. A task is one Markdown text that says what you want, and one run implements it. A task is **active** until then. After that it is **Implemented**, and you cannot edit it. See [Write a task](/synthesis/work/write-a-task/).
+
+### Plan
+
+The features and tasks of the Factory, with their order. It is a file in your repository or a GitHub Project. A task is **in the plan** or **not in the plan**. The plan gives each task its place in the order. A task that you write alone needs no plan: you start it yourself. See [Tasks and Go](/synthesis/plan/tasks/).
 
 ### Discussion
 
-The conversation about one thing: a change, a file, a note, or a document. Agents read what the discussion is about and what was said. See [Discuss a change](/synthesis/work/discuss-a-change/).
+The conversation about one thing: a task, a file, a note, or a document. Agents read what the discussion is about and what was said. See [Discuss a task](/synthesis/work/discuss-a-task/).
 
 ### Edit
 
-One proposed difference in the text of a change. An agent proposes it, you accept or reject it. The text stays as it is until you accept.
+One proposed difference in the text of a task. An agent proposes it, you accept or reject it. The text stays as it is until you accept.
 
 ### Agent and Gerald
 
@@ -32,7 +51,7 @@ The program that writes the code: Claude Code, Codex, or Mistral Vibe. In a run,
 
 ### Implementation run
 
-The work on one change, from the start to the pull request. A run has **passes**. In each pass, the coding agent does the **work**, and then a new session does the **review**. The review accepts the work or asks for a correction, which starts the next pass. The run stops and asks you when it cannot decide, or when it has no more passes. See [Implement a change](/synthesis/work/implement-a-change/).
+The work on one task, from the start to the pull request. A run has **passes**. In each pass, the coding agent does the **work**, and then a new session does the **review**. The review accepts the work or asks for a correction, which starts the next pass. The run stops and asks you when it cannot decide, or when it has no more passes. See [Implement a task](/synthesis/work/implement-a-task/).
 
 ### Work stream
 
@@ -71,13 +90,13 @@ See [The window](/synthesis/work/window/) for the list of the files.
 
 ### The synthesis branch
 
-Synthesis keeps the data that belongs to the project on a branch of its own, named `synthesis`: the changes, the notes, the plan that you keep in the project, the project agents, and the shared settings. The branch has no common history with your code. Synthesis commits to it and pushes it. The text of a change stays on your computer until you accept an edit, publish the change, or start a run. You never check the branch out, and nothing of it goes into your own commits. See [Your data and security](/synthesis/reference/data-and-security/).
+Synthesis keeps the data that belongs to the project on a branch of its own, named `synthesis`: the tasks, the notes, the plan that you keep in the project, the project agents, and the shared settings. The branch has no common history with your code. Synthesis commits to it and pushes it. The text of a task stays on your computer until you accept an edit, publish the task, or start a run. You never check the branch out, and nothing of it goes into your own commits. See [Your data and security](/synthesis/reference/data-and-security/).
 
 ## Larger work
 
 ### Factory
 
-The part of Synthesis that plans a whole product. It reads your design document, makes a roadmap with you, and starts approved work in the correct order. Your approval is the **Go**. See [The Factory](/synthesis/plan/factory/).
+The part of Synthesis that plans a whole product. It reads your design, makes a roadmap of features with you, divides the features into tasks, and starts approved tasks in the correct order. Your approval is the **Go**. See [The Factory](/synthesis/plan/factory/).
 
 ### Executor
 

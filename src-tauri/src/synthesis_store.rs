@@ -1,6 +1,6 @@
 //! The `synthesis` branch store.
 //!
-//! Drafts, draft history, notes and the committed project configuration live on
+//! Tasks, task history, notes and the committed project configuration live on
 //! an orphan Git branch named `synthesis`, used like `gh-pages`. The application
 //! reads and writes that branch through one hidden linked worktree that it owns.
 //! The author never sees or enters that worktree: it is absent from the
@@ -10,7 +10,7 @@
 //!
 //! - [`repo`] makes and finds the branch and the hidden worktree;
 //! - [`status`] holds what the author is told about migration and the push;
-//! - [`shares`] chooses what a commit holds, so that an unfinished draft stays
+//! - [`shares`] chooses what a commit holds, so that an unfinished task stays
 //!   on the machine;
 //! - [`sync`] commits and pushes the branch in the background;
 //! - [`migration`] moves the existing `.synthesis` content onto the branch;
@@ -21,7 +21,7 @@
 //! A project that cannot have the branch (outside Git, a bare repository, a
 //! repository with no commit) keeps its storage in the content root, exactly as
 //! before. [`crate::project::ProjectState::require_synthesis_root`] answers with
-//! the content root there, so every module that stores drafts or notes works in
+//! the content root there, so every module that stores tasks or notes works in
 //! both cases.
 
 use std::path::{Path, PathBuf};
@@ -122,7 +122,7 @@ pub fn store_root_in(store_dir: &Path, offset: &Path) -> PathBuf {
     crate::worktree::content_root_in(store_dir, offset)
 }
 
-/// Whether the move of the drafts to the branch is not done (PMV-FR-CQNT).
+/// Whether the move of the tasks to the branch is not done (PMV-FR-CQNT).
 pub(crate) fn migrates(app: &crate::runtime::AppHandle) -> bool {
     use crate::project_scope::ProjectStores as _;
     let state = app.try_project_store::<state::SynthesisState>();
@@ -132,7 +132,7 @@ pub(crate) fn migrates(app: &crate::runtime::AppHandle) -> bool {
     })
 }
 
-/// PMV-FR-VPTL: commit what waits in the drafts of the open project.
+/// PMV-FR-VPTL: commit what waits in the tasks of the open project.
 pub(crate) fn flush(app: &crate::runtime::AppHandle) {
     use crate::project_scope::ProjectStores as _;
     if let Some(worker) = app.try_project_store::<state::SynthesisState>().and_then(|s| s.worker())

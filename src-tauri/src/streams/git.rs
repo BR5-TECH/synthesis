@@ -232,8 +232,8 @@ pub(super) fn ahead_of_base(main: &git2::Repository, stream: &WorkStream) -> u32
 ///   of it is, because nothing will overwrite it;
 /// - on the side it checks out, a tracked path of it that differs from `HEAD`
 ///   is, because the checkout would revert it and nothing commits it first
-///   (`PST-project-storage.md` PST-FR-DQZT). The drafts root's own Git files
-///   are not: the application ensures them again on its next draft write.
+///   (`PST-project-storage.md` PST-FR-DQZT). The tasks root's own Git files
+///   are not: the application ensures them again on its next task write.
 pub(crate) fn uncommitted_paths(worktree: &Path, checked_out: bool) -> Vec<String> {
     let Ok(repo) = git2::Repository::open(worktree) else {
         return Vec::new();
@@ -255,7 +255,7 @@ pub(crate) fn uncommitted_paths(worktree: &Path, checked_out: bool) -> Vec<Strin
             }
             checked_out
                 && !entry.status().is_wt_new()
-                && !crate::storage_floor::split_at_drafts(path)
+                && !crate::storage_floor::split_at_tasks(path)
                     .is_some_and(|(_, rel)| crate::storage_floor::is_root_git_file(&rel))
         })
         .filter_map(|entry| entry.path().ok().map(str::to_string))

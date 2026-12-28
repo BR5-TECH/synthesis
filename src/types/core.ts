@@ -228,7 +228,7 @@ export interface Tab {
     | "map"
     | "document"
     | "pdf"
-    | "draftPreview"
+    | "taskPreview"
     | "openspecChange"
     | "terminal"
     | "factory"
@@ -260,9 +260,9 @@ export interface Tab {
   // CHG-FR-18: what a Diff tab renders. Present only on `kind: "diff"` tabs.
   diff?: DiffTarget;
   /**
-   * TAB-FR-17: the id of the draft a New Artifact tab is bound to. A draft is
+   * TAB-FR-17: the id of the task a New Artifact tab is bound to. A task is
    * not a file, so it is identified by its own id rather than by a path — which
-   * is what lets a draft and an artifact of the same name coexist in the strip.
+   * is what lets a task and an artifact of the same name coexist in the strip.
    */
   draftId?: string;
   /**
@@ -285,7 +285,7 @@ export interface Tab {
    * and holds no savable content, so no path removal reaches it (TAB-FR-19).
    */
   documentId?: string;
-  /** TAB-FR-CIGU: the new-draft proposal a draft preview tab shows. */
+  /** TAB-FR-CIGU: the new-task proposal a task preview tab shows. */
   proposalId?: string;
   /** CVP-FR-60: the note a conversation tab is about, before and after it opens. */
   noteId?: string;

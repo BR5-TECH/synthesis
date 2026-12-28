@@ -23,8 +23,8 @@ impl Store {
         Store { world, dir }
     }
 
-    /// A store whose tip holds the draft `ID` in the folder `Core`.
-    fn with_draft() -> Store {
+    /// A store whose tip holds the task `ID` in the folder `Core`.
+    fn with_task() -> Store {
         let store = Store::new();
         store.write(&format!("Core/{ID}"), "base\n");
         store.pass(&all());
@@ -53,7 +53,7 @@ impl Store {
         commit_shared(&self.repo(), shares).unwrap()
     }
 
-    /// The paths under the drafts root that the tip tracks, with their text.
+    /// The paths under the tasks root that the tip tracks, with their text.
     fn tip(&self) -> BTreeMap<String, String> {
         let repo = self.repo();
         let mut index = git2::Index::new().unwrap();
@@ -90,11 +90,11 @@ fn ids(pass: &Pass) -> Vec<&str> {
     pass.held.iter().map(String::as_str).collect()
 }
 
-// SBY-FR-ZNHC, SBY-FR-KDUW: a note and a setting are committed. A new draft and
-// an edit of a shared draft are held.
+// SBY-FR-ZNHC, SBY-FR-KDUW: a note and a setting are committed. A new task and
+// an edit of a shared task are held.
 #[test]
-fn notes_and_settings_are_committed_and_drafts_are_held() {
-    let store = Store::with_draft();
+fn notes_and_settings_are_committed_and_tasks_are_held() {
+    let store = Store::with_task();
     store.write(&format!("Core/{ID}"), "unfinished\n");
     store.write(OTHER, "new\n");
     store.file(".synthesis/notes/n.toml", "note\n");
@@ -111,10 +111,10 @@ fn notes_and_settings_are_committed_and_drafts_are_held() {
     assert_eq!(store.pass(&Shares::default()).outcome, CommitOutcome::Nothing);
 }
 
-// SBY-FR-XOMT, SBY-FR-VNAE, DRS-FR-VECL: a share takes the named draft alone.
+// SBY-FR-XOMT, SBY-FR-VNAE, DRS-FR-VECL: a share takes the named task alone.
 #[test]
-fn a_share_commits_the_named_draft_and_no_other() {
-    let store = Store::with_draft();
+fn a_share_commits_the_named_task_and_no_other() {
+    let store = Store::with_task();
     store.write(&format!("Core/{ID}"), "finished\n");
     store.write(OTHER, "unfinished\n");
 
@@ -127,11 +127,11 @@ fn a_share_commits_the_named_draft_and_no_other() {
     assert!(store.text(&format!("{OTHER}/files/Prompt.md")).is_some());
 }
 
-// SBY-FR-PJNA: the deletion of a shared draft needs no share. A draft that was
+// SBY-FR-PJNA: the deletion of a shared task needs no share. A task that was
 // never shared leaves no trace.
 #[test]
-fn a_deleted_draft_leaves_the_branch_at_once() {
-    let store = Store::with_draft();
+fn a_deleted_task_leaves_the_branch_at_once() {
+    let store = Store::with_task();
     store.write(OTHER, "never shared\n");
     std::fs::remove_dir_all(store.path(&format!("Core/{ID}"))).unwrap();
     std::fs::remove_dir_all(store.path(OTHER)).unwrap();
@@ -146,8 +146,8 @@ fn a_deleted_draft_leaves_the_branch_at_once() {
 // SBY-FR-PJNA: a move is shared with the content of the tip, and the unfinished
 // text stays on the machine.
 #[test]
-fn a_moved_draft_with_an_edit_moves_with_its_old_text() {
-    let store = Store::with_draft();
+fn a_moved_task_with_an_edit_moves_with_its_old_text() {
+    let store = Store::with_task();
     std::fs::create_dir_all(store.path("Server")).unwrap();
     std::fs::rename(store.path(&format!("Core/{ID}")), store.path(&format!("Server/{ID}")))
         .unwrap();
@@ -169,7 +169,7 @@ fn a_moved_draft_with_an_edit_moves_with_its_old_text() {
 // edit is held.
 #[test]
 fn a_rename_is_shared_and_a_rename_with_an_edit_is_held() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     let dir = format!("Core/{ID}");
     let rename = |from: &str, to: &str| {
         let files = store.path(&format!("{dir}/files"));
@@ -189,10 +189,10 @@ fn a_rename_is_shared_and_a_rename_with_an_edit_is_held() {
     assert_eq!(store.text(&format!("{dir}/files/Third.md")), None);
 }
 
-// SBY-FR-KDUW: a new image is content of the draft.
+// SBY-FR-KDUW: a new image is content of the task.
 #[test]
-fn a_new_image_holds_the_draft() {
-    let store = Store::with_draft();
+fn a_new_image_holds_the_task() {
+    let store = Store::with_task();
     store.file(&format!(".synthesis/drafts/Core/{ID}/assets/a.png"), "image\n");
     assert_eq!(ids(&store.pass(&Shares::default())), [ID]);
     store.pass(&only(ID));
@@ -203,7 +203,7 @@ fn a_new_image_holds_the_draft() {
 // leaves it, stays on disk, and does not come back with a share.
 #[test]
 fn a_tracked_history_file_leaves_the_branch_and_stays_on_disk() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     let entry = format!("Core/{ID}/history/1.snapshot");
     store.file(&format!(".synthesis/drafts/{entry}"), "old\n");
     commit_all(&store.repo()).unwrap();
@@ -219,17 +219,17 @@ fn a_tracked_history_file_leaves_the_branch_and_stays_on_disk() {
     assert_eq!(store.text(&entry), None);
 }
 
-// DRS-FR-XPQI: a file of the author under the drafts root is in no commit.
+// DRS-FR-XPQI: a file of the author under the tasks root is in no commit.
 #[test]
-fn a_file_of_the_author_under_the_drafts_root_is_not_committed() {
+fn a_file_of_the_author_under_the_tasks_root_is_not_committed() {
     let store = Store::new();
     store.file(".synthesis/drafts/Core/todo.txt", "mine\n");
     assert_eq!(store.pass(&all()).outcome, CommitOutcome::Nothing);
 }
 
-// SBS-FR-PCHW: the drafts of a co-located project are found below its folder.
+// SBS-FR-PCHW: the tasks of a co-located project are found below its folder.
 #[test]
-fn a_co_located_project_holds_its_drafts_too() {
+fn a_co_located_project_holds_its_tasks_too() {
     let store = Store::new();
     let base = format!("apps/one/.synthesis/drafts/{ID}");
     store.file(&format!("{base}/draft.toml"), "x\n");
@@ -240,11 +240,11 @@ fn a_co_located_project_holds_its_drafts_too() {
     assert!(store.text(&format!("{base}/draft.toml")).is_some());
 }
 
-// SBY-FR-EAIK, SBY-FR-LEGR: the remote changes another draft. The merge runs,
-// and the held draft stays held with its text.
+// SBY-FR-EAIK, SBY-FR-LEGR: the remote changes another task. The merge runs,
+// and the held task stays held with its text.
 #[test]
-fn a_held_draft_does_not_stop_a_merge_of_other_work() {
-    let store = Store::with_draft();
+fn a_held_task_does_not_stop_a_merge_of_other_work() {
+    let store = Store::with_task();
     let bare = add_bare_remote(&store.world.repo(), store.world.dir.path());
     assert_eq!(push_step(&store.dir, "origin", None, &book_of(&store.dir)), PushEnd::Synced);
     let theirs = format!(".synthesis/drafts/{OTHER}/draft.toml");
@@ -264,11 +264,11 @@ fn a_held_draft_does_not_stop_a_merge_of_other_work() {
     assert_eq!(std::fs::read_to_string(prompt).unwrap(), "unfinished\n");
 }
 
-// SBY-FR-LEGR: the remote changes the held draft. The branch takes it, and the text of
+// SBY-FR-LEGR: the remote changes the held task. The branch takes it, and the text of
 // the author stays on the disk.
 #[test]
-fn a_remote_change_of_a_held_draft_keeps_the_text_of_the_author() {
-    let store = Store::with_draft();
+fn a_remote_change_of_a_held_task_keeps_the_text_of_the_author() {
+    let store = Store::with_task();
     let bare = add_bare_remote(&store.world.repo(), store.world.dir.path());
     assert_eq!(push_step(&store.dir, "origin", None, &book_of(&store.dir)), PushEnd::Synced);
     let prompt = format!(".synthesis/drafts/Core/{ID}/files/Prompt.md");
@@ -294,8 +294,8 @@ fn a_remote_change_of_a_held_draft_keeps_the_text_of_the_author() {
 
 // SBY-FR-EAIK: a fast-forward brings the work of others and keeps the held text.
 #[test]
-fn a_fast_forward_keeps_the_text_of_a_held_draft() {
-    let store = Store::with_draft();
+fn a_fast_forward_keeps_the_text_of_a_held_task() {
+    let store = Store::with_task();
     let bare = add_bare_remote(&store.world.repo(), store.world.dir.path());
     assert_eq!(push_step(&store.dir, "origin", None, &book_of(&store.dir)), PushEnd::Synced);
     let theirs = format!(".synthesis/drafts/{OTHER}/draft.toml");
@@ -318,19 +318,19 @@ fn a_fast_forward_keeps_the_text_of_a_held_draft() {
 // SBY-FR-LEGR, CFR-FR-HESI: a move by the remote takes the text of the author along. A
 // deletion waits for a decision.
 #[test]
-fn a_remote_move_or_deletion_of_a_held_draft_loses_no_text() {
+fn a_remote_move_or_deletion_of_a_held_task_loses_no_text() {
     for moved in [false, true] {
-        let store = Store::with_draft();
+        let store = Store::with_task();
         let bare = add_bare_remote(&store.world.repo(), store.world.dir.path());
         assert_eq!(push_step(&store.dir, "origin", None, &book_of(&store.dir)), PushEnd::Synced);
         colleague_does(&bare, store.world.dir.path(), |clone| {
-            let drafts = clone.join(".synthesis/drafts");
+            let tasks = clone.join(".synthesis/drafts");
             if moved {
-                std::fs::create_dir_all(drafts.join("Server")).unwrap();
-                std::fs::rename(drafts.join("Core").join(ID), drafts.join("Server").join(ID))
+                std::fs::create_dir_all(tasks.join("Server")).unwrap();
+                std::fs::rename(tasks.join("Core").join(ID), tasks.join("Server").join(ID))
                     .unwrap();
             } else {
-                std::fs::remove_dir_all(drafts.join("Core").join(ID)).unwrap();
+                std::fs::remove_dir_all(tasks.join("Core").join(ID)).unwrap();
             }
         });
         store.write(&format!("Core/{ID}"), "mine\n");
@@ -351,7 +351,7 @@ fn a_remote_move_or_deletion_of_a_held_draft_loses_no_text() {
 // history files of this machine.
 #[test]
 fn a_remote_that_stops_tracking_the_history_does_not_delete_it_here() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     let entry = format!("Core/{ID}/history/1.snapshot");
     store.file(&format!(".synthesis/drafts/{entry}"), "old\n");
     commit_all(&store.repo()).unwrap();
@@ -371,7 +371,7 @@ fn a_remote_that_stops_tracking_the_history_does_not_delete_it_here() {
 // SBY-FR-PJNA: a move with no edit is shared, and so is the deletion of an image.
 #[test]
 fn a_plain_move_and_the_deletion_of_an_image_need_no_share() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     store.file(&format!(".synthesis/drafts/Core/{ID}/assets/a.png"), "image\n");
     store.pass(&all());
     std::fs::remove_file(store.path(&format!("Core/{ID}/assets/a.png"))).unwrap();
@@ -390,7 +390,7 @@ fn a_plain_move_and_the_deletion_of_an_image_need_no_share() {
 // does not go in with a change that needs no share.
 #[test]
 fn text_that_lands_while_the_pass_runs_is_held() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     let repo = store.repo();
     let mut index = repo.index().unwrap();
     let dir = format!(".synthesis/drafts/Core/{ID}");
@@ -421,12 +421,12 @@ fn a_temporary_file_of_a_save_is_not_committed() {
     assert_eq!(store.pass(&all()).outcome, CommitOutcome::Nothing);
 }
 
-// SBY-FR-SCLF, SBY-FR-KDUW: the stored proof of a draft needs no share, also
-// while the draft is held, and a move carries it. It takes no unfinished text
-// with it, and the proof of a draft that the tip never held stays on the machine.
+// SBY-FR-SCLF, SBY-FR-KDUW: the stored proof of a task needs no share, also
+// while the task is held, and a move carries it. It takes no unfinished text
+// with it, and the proof of a task that the tip never held stays on the machine.
 #[test]
 fn a_stored_proof_needs_no_share_and_takes_no_text_with_it() {
-    let store = Store::with_draft();
+    let store = Store::with_task();
     let proof = |folder: &str, page: &str| {
         store.file(&format!(".synthesis/drafts/{folder}/proof.html"), page);
         store.file(&format!(".synthesis/drafts/{folder}/proof.toml"), "run_id = 'r'\n");
@@ -437,7 +437,7 @@ fn a_stored_proof_needs_no_share_and_takes_no_text_with_it() {
     store.write(OTHER, "new\n");
 
     let pass = store.pass(&Shares::default());
-    assert_eq!(ids(&pass), [OTHER], "a proof alone holds no draft");
+    assert_eq!(ids(&pass), [OTHER], "a proof alone holds no task");
     assert_eq!(store.text(&format!("{core}/proof.html")).as_deref(), Some("first\n"));
     assert_eq!(store.text(&format!("{OTHER}/proof.html")), None);
 

@@ -93,24 +93,24 @@ fn a_save_on_an_unconfirmed_main_branch_keeps_the_bytes() {
     assert_eq!(std::fs::read_to_string(dir.path().join("spec.md")).unwrap(), "# Spec\n");
 }
 
-// DRS-FR-TMZX: drafts live on the `synthesis` branch, so a draft deletion asks no
-// main branch confirmation, and the draft is removed.
+// DRS-FR-TMZX: tasks live on the `synthesis` branch, so a task deletion asks no
+// main branch confirmation, and the task is removed.
 #[test]
-fn a_draft_deletion_asks_no_main_branch_confirmation() {
+fn a_task_deletion_asks_no_main_branch_confirmation() {
     let (dir, app) = guarded_app();
     let root = app.state::<ProjectState>().require_root().unwrap();
-    let created = crate::drafts::create_draft_impl(&root, Some("spec"), None).unwrap();
-    let draft = dir.path().join(crate::storage_floor::DRAFTS_REL).join(&created.draft.id);
-    assert!(draft.is_dir());
+    let created = crate::tasks::create_task_impl(&root, Some("spec"), None).unwrap();
+    let task = dir.path().join(crate::storage_floor::TASKS_REL).join(&created.task.id);
+    assert!(task.is_dir());
 
-    tauri::async_runtime::block_on(crate::drafts::delete_draft(
-        created.draft.id.clone(),
+    tauri::async_runtime::block_on(crate::tasks::delete_task(
+        created.task.id.clone(),
         app.handle().clone(),
         Default::default(),
     ))
     .expect("the deletion needs no confirmation");
 
-    assert!(!draft.exists(), "the draft was removed");
+    assert!(!task.exists(), "the task was removed");
 }
 
 // HIS-FR-CZIK: a restore on another branch commits and tells each surface.

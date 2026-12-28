@@ -203,7 +203,7 @@ fn the_answer_is_the_last_kept_message_of_the_session() {
         ("before an empty message", vec![said(&good), said(" ")], ok.clone()),
         ("after narration", vec![said("I look."), said(&good)], ok.clone()),
         (
-            "before a discarded draft",
+            "before a discarded task",
             vec![said(&good), message(SESSION, "x", "discarded")],
             ok.clone(),
         ),

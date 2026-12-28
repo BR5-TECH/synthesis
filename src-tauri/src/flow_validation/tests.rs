@@ -175,7 +175,7 @@ fn fields_not_allowed_for_kind() {
         ]
     );
 
-    // `draftId` and `footprint` on a milestone and an epic, and `due` on an
+    // `taskId` and `footprint` on a milestone and an epic, and `due` on an
     // epic and a defect.
     let mut m = item("m1", "milestone", None);
     m["draftId"] = json!("d1");

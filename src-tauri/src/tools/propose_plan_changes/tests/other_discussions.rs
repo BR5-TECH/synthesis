@@ -12,7 +12,7 @@ fn a_passage_thread_turn_records_and_updates_its_own_proposal() {
     let passage = f.plan.passage_thread();
     let map_before = f.plan.comments();
     let recorded =
-        run(&f.tool_for(passage.clone()), json!({ "rationale": RATIONALE, "rows": [draft("a")] }))
+        run(&f.tool_for(passage.clone()), json!({ "rationale": RATIONALE, "rows": [task("a")] }))
             .expect("a proposal");
     assert_eq!(recorded, json!({ "proposed": true, "rows": 1 }));
     let proposals = crate::map_plan::proposals_in(&f.plan.store(), passage.discussion_id());
@@ -27,7 +27,7 @@ fn a_passage_thread_turn_records_and_updates_its_own_proposal() {
         &f.tool_for(passage.clone()),
         json!({
             "rationale": RATIONALE,
-            "updates": [{ "action": "add", "key": "b", "row": draft("b") }],
+            "updates": [{ "action": "add", "key": "b", "row": task("b") }],
         }),
     )
     .expect("an update");

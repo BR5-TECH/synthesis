@@ -242,18 +242,18 @@ fn create_typed_file_impl_takes_the_name_verbatim_for_every_built_in_type() {
 }
 
 #[test]
-fn create_typed_file_impl_creates_no_draft_and_reads_no_draft_template() {
+fn create_typed_file_impl_creates_no_task_and_reads_no_task_template() {
     // PST-FR-29, PSS-FR-21 / NTA-FR-14, DRS-FR-39 / DRS-FR-07, DRS-FR-03 tail: one file and one assignment,
     // and nothing under `.synthesis/drafts/` — this operation reaches no
-    // command of `DRS-draft-storage.md` and never applies the project's
-    // draft template.
+    // command of `DRS-task-storage.md` and never applies the project's
+    // task template.
     let dir = tempfile::TempDir::new().unwrap();
     let root = &crate::fs::RootFs::for_root(dir.path());
     crate::project_settings::save_project_config_to(
         root,
         crate::project_settings::ProjectConfig {
             line_endings: crate::project_settings::LineEndings::Lf,
-            draft_template: Some("# Context\n".to_string()),
+            task_template: Some("# Context\n".to_string()),
             ..Default::default()
         },
     )
@@ -280,13 +280,13 @@ fn create_typed_file_impl_creates_no_draft_and_reads_no_draft_template() {
         assert_eq!(std::fs::read(root.join(&node.path)).unwrap().len(), 0);
         assert!(
             !root.join(".synthesis/drafts").exists(),
-            "nothing is written under the drafts root, for any type"
+            "nothing is written under the tasks root, for any type"
         );
     }
     assert_eq!(scanning::load_assignments(root).assignments.len(), 10);
     // The template is still exactly what it was; nothing read or rewrote it.
     assert_eq!(
-        crate::project_settings::load_project_config_from(root).unwrap().draft_template.as_deref(),
+        crate::project_settings::load_project_config_from(root).unwrap().task_template.as_deref(),
         Some("# Context\n")
     );
 }

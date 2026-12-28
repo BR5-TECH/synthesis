@@ -80,7 +80,7 @@ pub enum Place {
     Floor,
     Planning,
     Reconcile,
-    Draft(String),
+    Task(String),
     Note(String),
 }
 
@@ -92,7 +92,7 @@ impl Place {
             Place::Floor => "floor".into(),
             Place::Planning => "planning".into(),
             Place::Reconcile => "reconcile".into(),
-            Place::Draft(id) => format!("draft:{id}"),
+            Place::Task(id) => format!("task:{id}"),
             Place::Note(id) => format!("note:{id}"),
         }
     }

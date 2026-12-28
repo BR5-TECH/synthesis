@@ -10,5 +10,5 @@ directory: each file parses, and re-serializing what it parsed reproduces the
 file byte for byte.
 
 `Delivery.flow` uses every field of the schema: the five item kinds, both edge
-types, Flow references, a draft link, footprints, and a due date. A Flow holds
+types, Flow references, a task link, footprints, and a due date. A Flow holds
 no layout: positions, sizes, and collapsed states are kept per machine.

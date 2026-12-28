@@ -25,7 +25,7 @@ import type { HldEditor } from "./useHldEditor";
 const trace: HldTrace = {
   feature: { id: "FA-1", title: "Capture", path: "docs/HLD.md", line: 3, textHash: "h1" },
   items: [{ itemId: "f1", kind: "feature", name: "Card capture", status: "waiting" }],
-  changeRequests: [{ itemId: "t1", changeRequest: { kind: "draft", draftId: "d-t1" } }],
+  tasks: [{ itemId: "t1", taskText: { kind: "task", taskId: "d-t1" } }],
   runs: [],
   commits: [],
 };
@@ -255,7 +255,7 @@ describe("trace band", () => {
     expect(band).toHaveTextContent("FA-1 Capture");
     expect(within(band).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "1 roadmap item",
-      "1 change request",
+      "1 task",
       "0 runs",
       "0 merged",
       "off-HLD 1",
@@ -265,15 +265,15 @@ describe("trace band", () => {
 
   it("HLE-FR-JAHM, CRA-FR-TSGD: a count expands its rows, and a row opens its surface", async () => {
     render(<HldDocumentLayout hld={hldEditor({ selected: "FA-1" })}>doc</HldDocumentLayout>);
-    await userEvent.click(screen.getByRole("button", { name: "1 change request" }));
-    const list = screen.getByRole("list", { name: "1 change request" });
+    await userEvent.click(screen.getByRole("button", { name: "1 task" }));
+    const list = screen.getByRole("list", { name: "1 task" });
     expect(within(list).getByRole("button")).toHaveTextContent("BetaTokenizeawaiting merge");
     await userEvent.click(within(list).getByRole("button"));
-    // CRA-FR-TSGD: a change request route opens the change request tab.
+    // CRA-FR-TSGD: a task route opens the task tab.
     await waitFor(() =>
-      expect(routes.openTab).toHaveBeenCalledWith(expect.objectContaining({ kind: "change_request" }), "Change request"),
+      expect(routes.openTab).toHaveBeenCalledWith(expect.objectContaining({ kind: "change_request" }), "Task"),
     );
-    expect(screen.queryByRole("list", { name: "1 change request" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "1 task" })).toBeNull();
   });
 
   it("HLE-FR-JAHM, RMP-FR-VHAE: a roadmap item opens the full feature view of the plan feature", async () => {

@@ -20,7 +20,7 @@ import {
 } from "../../state/candidateBuffers";
 import type { EditSessionStore } from "../../state/editSessions";
 import type { FlowSessionStore } from "../../state/flowSessions";
-import type { DraftSessionStore } from "../../state/draftSessions";
+import type { TaskSessionStore } from "../../state/taskSessions";
 import type { SearchSessionStore } from "../../state/searchSessions";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
 import type { Tab, TabCloseScope } from "../../types";
@@ -42,7 +42,7 @@ export interface TabStripActionDeps {
   activateTab: (id: string) => void;
   sessions: EditSessionStore;
   flows: FlowSessionStore;
-  drafts: DraftSessionStore;
+  tasks: TaskSessionStore;
   searches: SearchSessionStore;
   specMap: SpecMapSessionStore;
   /** TAB-FR-37: the eligible set, held in the hook so its identity is stable. */
@@ -127,7 +127,7 @@ export function createTabStripActions(
     activateTab,
     sessions,
     flows,
-    drafts,
+    tasks,
     searches,
     specMap,
     massCloseTargets,
@@ -157,7 +157,7 @@ export function createTabStripActions(
     searches.drop(id);
 
     // SMP-FR-BXAP: closing the Map tab resets its view and its focus. The index,
-    // its edits, and its draft placements stay with the project.
+    // its edits, and its task placements stay with the project.
     if (id === SPEC_MAP_TAB.id) {
       // MDL-FR-VLQJ / FLO-FR-28: the Map tab takes the role of the Flow tab of
       // the delivery's Flow file. It writes the pending changes before it
@@ -219,21 +219,21 @@ export function createTabStripActions(
     }
 
     // NAW-FR-12 / NAW-FR-27 / TAB-FR-18: closing a New Artifact tab writes its
-    // pending draft file first and refuses the close if that write fails, on
-    // the same terms an Editor tab does. A draft tab carries `draftId` rather
-    // than `artifactId` — a draft is not a project file — so it needs its own
+    // pending task file first and refuses the close if that write fails, on
+    // the same terms an Editor tab does. A task tab carries `taskId` rather
+    // than `artifactId` — a task is not a project file — so it needs its own
     // branch here or the write never happens. The session itself is kept: the
-    // buffer and selection outlive the tab (NAW-FR-11), and the draft is not
+    // buffer and selection outlive the tab (NAW-FR-11), and the task is not
     // deleted by closing what was looking at it (NAW-FR-27).
     if (closing?.kind === "draft" && closing.draftId) {
       // DCR-FR-26: a candidate edit is written immediately when the New Artifact
       // tab closes, so an edit is not lost to the tab going. That write reaches
-      // proposal storage and never the draft (DCP-FR-25), so — unlike the draft
+      // proposal storage and never the task (DCP-FR-25), so — unlike the task
       // file's own write below — it cannot refuse the close.
       for (const key of hunkCandidateBuffers.pendingKeys()) {
         void hunkCandidateBuffers.flush(key);
       }
-      const res = await drafts.flush(closing.draftId);
+      const res = await tasks.flush(closing.draftId);
       if (!res.ok) {
         activateTab(id);
         return false;

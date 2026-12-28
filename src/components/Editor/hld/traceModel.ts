@@ -7,9 +7,9 @@ import { milestoneOf, type FactoryPlan } from "../../../state/factoryPlan";
 import type { FactoryRoute } from "../../../state/factoryRoutes";
 import type { FactoryState, HldGaps, HldTrace } from "../../../types";
 
-export type TraceCount = "roadmap" | "change_requests" | "runs" | "merged" | "off_hld";
+export type TraceCount = "roadmap" | "tasks" | "runs" | "merged" | "off_hld";
 
-export const TRACE_COUNTS: readonly TraceCount[] = ["roadmap", "change_requests", "runs", "merged", "off_hld"];
+export const TRACE_COUNTS: readonly TraceCount[] = ["roadmap", "tasks", "runs", "merged", "off_hld"];
 
 /** One row of an expanded count. */
 export interface TraceRow {
@@ -25,8 +25,8 @@ export function countWords(kind: TraceCount, n: number): string {
   switch (kind) {
     case "roadmap":
       return `${n} roadmap ${n === 1 ? "item" : "items"}`;
-    case "change_requests":
-      return `${n} change ${n === 1 ? "request" : "requests"}`;
+    case "tasks":
+      return `${n} ${n === 1 ? "task" : "tasks"}`;
     case "runs":
       return `${n} ${n === 1 ? "run" : "runs"}`;
     case "merged":
@@ -89,7 +89,7 @@ export function traceRows(
     roadmap: trace.items
       .filter((i) => i.kind === "feature")
       .map((i) => ({ key: i.itemId, ...names(plan, i.itemId), label: plan?.byId.get(i.itemId)?.name ?? i.name, status: statusWord(i.status ?? state?.items.find((s) => s.itemId === i.itemId)?.status ?? null), route: itemRoute(state, i.itemId) })),
-    change_requests: trace.changeRequests.map((c) => ({
+    tasks: trace.tasks.map((c) => ({
       key: c.itemId,
       ...names(plan, c.itemId),
       status: statusOf(c.itemId),

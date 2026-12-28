@@ -4,7 +4,7 @@
 **HLD:** FA-1, DR-4
 
 ## Intent
-The tool an agent uses to make a document that the project does not have yet: a high-level design, a guide, a decision record. An author who asks for a document gets the document, with no file to prepare first. The rules are few on purpose. The name, the folder, and the content are matters of the project, so the tool takes any path of the project and refuses only what would change or lose something, and a diagram that does not draw. A project can have one HLD file, or one for each component, and the tool makes each of them in the same way. Out of scope: a change of a file that exists, which is `PPC-propose-prompt-changes-tool.md`'s; a new change request, which is `PND-propose-new-draft-tool.md`'s; and the removal of a file.
+The tool an agent uses to make a document that the project does not have yet: a high-level design, a guide, a decision record. An author who asks for a document gets the document, with no file to prepare first. The rules are few on purpose. The name, the folder, and the content are matters of the project, so the tool takes any path of the project and refuses only what would change or lose something, and a diagram that does not draw. A project can have one HLD file, or one for each component, and the tool makes each of them in the same way. Out of scope: a change of a file that exists, which is `PPC-propose-prompt-changes-tool.md`'s; a new task, which is `PND-propose-new-task-tool.md`'s; and the removal of a file.
 
 ## Functional requirements
 1. **CDT-FR-QMZE** The tool exists as a `rig` portable tool named `create_document` and conforms to `TLC-tool-conventions.md` in full. Its description and its parameter schema are the fixed texts of the contract surface.

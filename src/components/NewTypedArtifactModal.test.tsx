@@ -68,17 +68,16 @@ describe("New Artifact modal (NTA-new-typed-artifact.md)", () => {
     expect(type()).toBeInTheDocument();
 
     // NTA-FR-03: no Markdown editor, no initial-content editor, no AI-prompt
-    // block, no draft control and no draft-template control.
+    // block, no draft control and no task-template control.
     expect(screen.queryByLabelText("Content")).not.toBeInTheDocument();
     expect(screen.queryByText("AI prompt")).not.toBeInTheDocument();
     expect(screen.queryByText(/template/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/draft/i)).not.toBeInTheDocument();
-    // PVC-FR-HMJD: a draft is a change in the words the author sees, so no
-    // change control either, in the new words.
-    expect(screen.queryByText(/new change/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /\bchanges?\b/i })).toBeNull();
-    expect(screen.queryByRole("checkbox", { name: /\bchanges?\b/i })).toBeNull();
-    expect(dialog.textContent).not.toMatch(/\bchanges?\b/i);
+    // PVC-FR-HMJD: no task control either.
+    expect(screen.queryByText(/new task/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /\btasks?\b/i })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /\btasks?\b/i })).toBeNull();
+    expect(dialog.textContent).not.toMatch(/\btasks?\b/i);
     expect(document.querySelector(".ProseMirror")).toBeNull();
     expect(screen.queryByRole("textbox", { name: /content/i })).toBeNull();
     // Stated positively as well, because a negative over a component that has

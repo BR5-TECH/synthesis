@@ -96,7 +96,7 @@ export function isProjectLimitFull(
 /**
  * GSD-FR-HVDN: the commit message an existing stream's field is prefilled with.
  *
- * It is the captured draft name of the newest non-terminal run assigned to the
+ * It is the captured task name of the newest non-terminal run assigned to the
  * stream. `runs` is the project's run order, earliest first, so the newest run
  * is the last match. A stream with no such run has no default, and an empty
  * field commits under the run's own name.
@@ -108,7 +108,7 @@ export function defaultCommitMessage(
   if (!streamId) return "";
   for (let i = runs.length - 1; i >= 0; i -= 1) {
     const run = runs[i];
-    // A merge run has no draft name to offer (GRU-FR-ZKYU).
+    // A merge run has no task name to offer (GRU-FR-ZKYU).
     if (run.streamId === streamId && !run.merge && !isTerminalRun(run.state) && !isWorkDone(run)) {
       return run.input.draftName;
     }

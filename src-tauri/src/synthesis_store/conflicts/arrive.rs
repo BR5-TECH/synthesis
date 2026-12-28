@@ -228,7 +228,7 @@ pub fn is_held(disk: &Disk<'_>, id: &str, dir: &str) -> bool {
     let content = |side: task::Side| {
         let is_text = |rel: &str| {
             crate::synthesis_store::shares::is_public(id, rel)
-                && ![crate::drafts::proof::PROOF_PAGE_FILE, crate::drafts::proof::PROOF_RECORD_FILE]
+                && ![crate::tasks::proof::PROOF_PAGE_FILE, crate::tasks::proof::PROOF_RECORD_FILE]
                     .contains(&rel)
         };
         let files = side.files.into_iter().filter(|(rel, _)| is_text(rel));
@@ -249,7 +249,7 @@ fn held_side(
     let Some(like) = like else { return Ok(None) };
     let end = like.dir.find(".synthesis/").unwrap_or(0);
     let project = disk.root.rerooted(disk.root.path().join(&like.dir[..end]));
-    let Ok(dir) = crate::drafts::draft_dir(&project, id) else { return Ok(None) };
+    let Ok(dir) = crate::tasks::task_dir(&project, id) else { return Ok(None) };
     let rel_dir = dir.strip_prefix(disk.root.path()).map_err(|_| "held task: outside")?;
     let rel_dir = rel_dir.to_string_lossy().replace('\\', "/");
     let mut side = task::Side { dir: rel_dir, files: Default::default() };
@@ -443,7 +443,7 @@ fn shown_in(repo: &Repository, tree: &Tree<'_>, unit: &Unit, piece: &Piece) -> O
     match piece.kind {
         PieceKind::Place => Some(Value::from(task::folder_of(&side.dir))),
         PieceKind::Value => {
-            table::get(&text_of(repo, side.files.get(crate::drafts::RECORD_FILE)?.0)?, &piece.key)
+            table::get(&text_of(repo, side.files.get(crate::tasks::RECORD_FILE)?.0)?, &piece.key)
         }
         _ => Some(json!({ "dir": side.dir })),
     }

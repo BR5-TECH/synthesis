@@ -235,7 +235,7 @@ describe("driftedAnchors", () => {
     // author never touched.
     const discussion: Discussion = {
       ...thread("d1", anchor(0, 5, "hello")),
-      target: { kind: "draft", draftId: "draft-1" },
+      target: { kind: "draft", draftId: "task-1" },
       fragmentTarget: null,
     };
     expect(driftedAnchors([{ thread: discussion, anchor: anchor(9, 14, "hello") }])).toEqual([]);
@@ -247,7 +247,7 @@ describe("driftedAnchors", () => {
     // keeps a discussion out of the orphaned section (CMT-FR-55).
     const discussion: Discussion = {
       ...thread("d1", anchor(0, 5, "hello")),
-      target: { kind: "draft", draftId: "draft-1" },
+      target: { kind: "draft", draftId: "task-1" },
       fragmentTarget: null,
     };
     const [entry] = resolveThreads("hello there", [discussion]);
@@ -261,7 +261,7 @@ describe("driftedAnchors", () => {
     // and thrown. Both readers go through `discussionFragment` for that reason.
     const bare = {
       ...thread("d1", anchor(0, 5, "hello")),
-      target: { kind: "draft" as const, draftId: "draft-1" },
+      target: { kind: "draft" as const, draftId: "task-1" },
     };
     delete (bare as { fragmentTarget?: unknown }).fragmentTarget;
 

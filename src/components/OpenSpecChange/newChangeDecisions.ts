@@ -13,7 +13,7 @@ import {
   type NewChangeDecisionOutcome,
   type NewChangeProposal,
 } from "../../types";
-import { dispatchDecision } from "../DraftDiscussion/decisionDispatch";
+import { dispatchDecision } from "../TaskDiscussion/decisionDispatch";
 import { refusalCode, runHoldingStream } from "./decisions";
 
 /** OCW-FR-BGDN: a typed refusal of a new-change decision or of a confirmation, in words. */

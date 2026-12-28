@@ -5,7 +5,7 @@
 use super::refusals::{assert_correctable, refused};
 use super::*;
 use crate::diagram_source::CALM_NOT_AN_OBJECT;
-use crate::draft_proposals::anchors::HunkKind;
+use crate::task_proposals::anchors::HunkKind;
 
 /// The text of the Architecture file.
 const ARCH: &str = "{\n  \"nodes\": [\n    {\"unique-id\": \"api\", \"node-type\": \"service\", \"name\": \"api\", \"description\": \"D.\"}\n  ]\n}\n";

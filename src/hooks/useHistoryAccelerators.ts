@@ -17,8 +17,8 @@ import { useEffect, type RefObject } from "react";
  * a surface-local stack can never diverge from the one the document keeps.
  *
  * Shared rather than written twice because the Diff tab's target
- * (`DFV-diff-viewer.md` DFV-FR-50) and the draft-change review's candidate
- * (`DCR-draft-change-review.md` DCR-FR-24) make the same promise about the same
+ * (`DFV-diff-viewer.md` DFV-FR-50) and the task-change review's candidate
+ * (`DCR-task-change-review.md` DCR-FR-24) make the same promise about the same
  * two routes, and a second copy is a second place for one of them to be
  * forgotten — which is exactly how a surface ends up with undo that appears to
  * work and reverses the wrong thing.

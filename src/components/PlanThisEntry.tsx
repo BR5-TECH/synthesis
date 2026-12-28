@@ -1,7 +1,7 @@
 /**
- * The entry **Plan this with @<agent>** of the menu of a note and of a draft
- * (`NTS-notes.md` NTS-FR-CERX, `DRP-drafts-panel.md` DRP-FR-DFGI). It reads the
- * planning agent, the delivery source, and the change requests when its menu
+ * The entry **Plan this with @<agent>** of the menu of a note and of a task
+ * (`NTS-notes.md` NTS-FR-CERX, `DRP-tasks-panel.md` DRP-FR-DFGI). It reads the
+ * planning agent, the delivery source, and the tasks when its menu
  * opens, so a closed menu costs nothing.
  */
 import type { ReactElement } from "react";
@@ -30,10 +30,10 @@ export function PlanThisEntry({
   const state = useFactoryLoad("factory_state", api.getFactoryState, { enabled: true, events: ["factory"] });
   const planner = nicknameOf(agents, state.data?.roles.planning ?? null) ?? "planner";
   const planned =
-    source.kind === "draft" && (state.data?.unpublished ?? []).some((u) => u.draftId === source.draftId);
+    source.kind === "task" && (state.data?.unpublished ?? []).some((u) => u.taskId === source.taskId);
   const reason =
     refusal ??
-    (planned ? "This change is a change request already" : null) ??
+    (planned ? "This task belongs to a feature already" : null) ??
     (delivery.data?.kind === "none" ? "The project has no delivery source" : null) ??
     // The plan is not read yet, or the read failed.
     (delivery.data ? null : (delivery.error ?? "Reading the delivery source…"));

@@ -298,7 +298,7 @@ fn a_branch_with_no_worktree_keeps_its_layer_until_it_is_deleted() {
 // EMB-FR-KPWZ, EMB-FR-HTIQ, EMB-FR-NHQG: a `git switch` in a terminal. The
 // root check finds the move before the BM25 pass of the new files. The branch
 // update waits for a pass of the artifact indexes that started after the
-// finding: a pass that started before it, a drafts pass, and a documents pass
+// finding: a pass that started before it, a tasks pass, and a documents pass
 // do not let it run, no incremental pass runs, and search stays ready. The
 // switch then embeds nothing, because the new checkout holds only chunks that
 // have vectors.
@@ -339,7 +339,7 @@ fn a_branch_switch_waits_for_a_pass_of_the_new_checkout() {
         Instant::now(),
     );
     assert!(h.awaiting(), "a pass that started before the finding does not count");
-    h.pass_scope(PassScope::DRAFTS);
+    h.pass_scope(PassScope::TASKS);
     h.pass_scope(PassScope::DOCUMENTS);
     h.settle(Instant::now() + LATER);
     assert!(h.awaiting(), "a pass of another part does not count");
@@ -404,7 +404,7 @@ fn a_second_move_while_waiting_needs_a_pass_after_it() {
     assert!(h.awaiting());
 
     // A pass starts between the two findings.
-    h.pass_scope(PassScope::DRAFTS);
+    h.pass_scope(PassScope::TASKS);
     let between = h.app.state::<Bm25Indexer>().passes_started();
     commit(&h.repo, &[("specifications/c.md", "# Third\n\nOn main and on the branch.")]);
     let tip = h.repo.head().unwrap().peel_to_commit().unwrap();

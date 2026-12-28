@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import * as api from "../../api";
-import { onDraftsChanged, onGraduationRunChanged } from "../../events";
+import { onTasksChanged, onGraduationRunChanged } from "../../events";
 import { errorLogCode } from "../../errorLogCode";
 import { logWarn } from "../../logging";
 import { serializeFlowDocument, type FlowDocument } from "../../state/flowDocument";
@@ -21,7 +21,7 @@ export interface DeliveryView {
  * FLO-FR-STUN: the delivery state (FDL) and the overlaps (FOA) of the plan.
  *
  * The canvas asks for both with the serialized plan when the tab opens, a short
- * rest after each edit, and on each `"drafts changed"` and `"graduation run
+ * rest after each edit, and on each `"tasks changed"` and `"graduation run
  * changed"` event. A newer answer replaces an older one, and an answer for a
  * body that is no longer the plan is discarded. The canvas does not wait for
  * either answer (FLO NFR). A plan binding gets both from its host
@@ -94,7 +94,7 @@ export function useDeliveryState(doc: FlowDocument | null, enabled = true): Deli
         else unlisten.push(fn);
       });
     };
-    keep(onDraftsChanged(again));
+    keep(onTasksChanged(again));
     keep(onGraduationRunChanged(again));
     return () => {
       cancelled = true;

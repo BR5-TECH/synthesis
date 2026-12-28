@@ -1,14 +1,14 @@
 //! The commands of the proof of delivery (`POD-proof-of-delivery.md` contract
-//! surface): `restart_proof_step`, `read_proof`, `read_draft_proof`, the two
+//! surface): `restart_proof_step`, `read_proof`, `read_task_proof`, the two
 //! status reads, and `publish_proof`.
 
 use super::*;
-use crate::drafts::proof::StoredProof;
 use crate::graduation::driver::seams::GraduationDispatch;
 use crate::logging::LogLevel;
+use crate::tasks::proof::StoredProof;
 
 /// POD-FR-PVYT, POD-FR-QNZY: the answer of `read_proof` and of
-/// `read_draft_proof`.
+/// `read_task_proof`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProofPage {
@@ -67,10 +67,10 @@ pub fn restart_proof_step_with<R: tauri::Runtime>(
     } else if target_of(app, &run).is_none() {
         Err(ERR_PROOF_TARGET_GONE)
     } else {
-        draft_of_restart(app, &run)
+        task_of_restart(app, &run)
     };
-    let draft_id = match checked {
-        Ok(draft_id) => draft_id,
+    let task_id = match checked {
+        Ok(task_id) => task_id,
         Err(code) => {
             log_step(
                 app,
@@ -96,7 +96,7 @@ pub fn restart_proof_step_with<R: tauri::Runtime>(
         );
         return Err(ERR_QUEUE_BUSY.to_string());
     };
-    run.proof = ProofRecord::of_state(ProofState::Running, Some(draft_id));
+    run.proof = ProofRecord::of_state(ProofState::Running, Some(task_id));
     if let Err(error) = crate::graduation::save_run_logged(app, &mut run, "restart_proof_step") {
         crate::graduation::driver::proof_step::release_restart_claim(app, run_id, claim);
         return Err(error);
@@ -130,25 +130,25 @@ pub(crate) fn target_of<R: tauri::Runtime>(
     Some(worktree)
 }
 
-/// POD-FR-AKZX: the source draft of a restarted step, where the draft holds no
+/// POD-FR-AKZX: the source task of a restarted step, where the task holds no
 /// proof of a run that was created after `run`.
-fn draft_of_restart<R: tauri::Runtime>(
+fn task_of_restart<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &GraduationRun,
 ) -> Result<String, &'static str> {
-    let root = crate::factory::settings::project_root(app).map_err(|_| ERR_PROOF_NO_DRAFT)?;
-    let draft_id = match &run.proof.draft_id {
-        Some(id) if crate::drafts::draft_dir(&root, id).is_ok() => id.clone(),
-        Some(_) => return Err(ERR_PROOF_NO_DRAFT),
-        // A record from before the source draft was recorded.
-        None => source_draft(app, run).ok_or(ERR_PROOF_NO_DRAFT)?,
+    let root = crate::factory::settings::project_root(app).map_err(|_| ERR_PROOF_NO_TASK)?;
+    let task_id = match &run.proof.task_id {
+        Some(id) if crate::tasks::task_dir(&root, id).is_ok() => id.clone(),
+        Some(_) => return Err(ERR_PROOF_NO_TASK),
+        // A record from before the source task was recorded.
+        None => source_task(app, run).ok_or(ERR_PROOF_NO_TASK)?,
     };
-    let newer = crate::drafts::proof::read_stored_proof_record(&root, &draft_id)
+    let newer = crate::tasks::proof::read_stored_proof_record(&root, &task_id)
         .is_some_and(|record| record.run_id != run.id && record.run_created_at > run.created_at);
     if newer {
         return Err(ERR_PROOF_SUPERSEDED);
     }
-    Ok(draft_id)
+    Ok(task_id)
 }
 
 /// POD-FR-PVYT: the run of `run_id` and the stored proof that it made.
@@ -157,30 +157,29 @@ fn page_of_run<R: tauri::Runtime>(
     run_id: &str,
 ) -> Result<(GraduationRun, StoredProof), String> {
     let run = load_for_proof(app, run_id)?;
-    let Some(draft_id) =
-        run.proof.draft_id.clone().filter(|_| run.proof.state == ProofState::Saved)
+    let Some(task_id) = run.proof.task_id.clone().filter(|_| run.proof.state == ProofState::Saved)
     else {
         return Err(ERR_PROOF_NOT_SAVED.to_string());
     };
-    let stored = stored_page(app, &draft_id, ERR_PROOF_NOT_HERE)?;
+    let stored = stored_page(app, &task_id, ERR_PROOF_NOT_HERE)?;
     if stored.record.run_id != run.id {
         return Err(ERR_PROOF_REPLACED.to_string());
     }
     Ok((run, stored))
 }
 
-/// The stored proof of a draft of the project, or `absent` where it holds none.
+/// The stored proof of a task of the project, or `absent` where it holds none.
 fn stored_page<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: &str,
+    task_id: &str,
     absent: &str,
 ) -> Result<StoredProof, String> {
     let root =
         crate::factory::settings::project_root(app).map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
-    // DRS: a draft that is not in the project is its "not found".
-    crate::drafts::draft_dir(&root, draft_id)?;
-    crate::drafts::proof::read_stored_proof(&root, draft_id).ok_or_else(|| {
-        if super::status::remote_holds(&root, draft_id) {
+    // DRS: a task that is not in the project is its "not found".
+    crate::tasks::task_dir(&root, task_id)?;
+    crate::tasks::proof::read_stored_proof(&root, task_id).ok_or_else(|| {
+        if super::status::remote_holds(&root, task_id) {
             ERR_PROOF_NOT_HERE.to_string()
         } else {
             absent.to_string()
@@ -197,12 +196,12 @@ pub fn read_proof_impl<R: tauri::Runtime>(
     Ok(stored.into())
 }
 
-/// POD-FR-QNZY: the stored proof of a draft. It needs no run and no branch.
-pub fn read_draft_proof_impl<R: tauri::Runtime>(
+/// POD-FR-QNZY: the stored proof of a task. It needs no run and no branch.
+pub fn read_task_proof_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: &str,
+    task_id: &str,
 ) -> Result<ProofPage, String> {
-    Ok(stored_page(app, draft_id, ERR_PROOF_NOT_SAVED)?.into())
+    Ok(stored_page(app, task_id, ERR_PROOF_NOT_SAVED)?.into())
 }
 
 /// POD-FR-PPPU: publish the saved page of a run to the GitHub Pages site of
@@ -250,24 +249,24 @@ pub fn read_proof<R: tauri::Runtime>(
     read_proof_impl(&app, &run_id)
 }
 
-/// POD contract surface: `"read draft proof (draft_id)"`.
+/// POD contract surface: `"read task proof (task_id)"`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn read_draft_proof<R: tauri::Runtime>(
+pub fn read_task_proof<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-    draft_id: String,
+    task_id: String,
 ) -> Result<ProofPage, String> {
-    read_draft_proof_impl(&app, &draft_id)
+    read_task_proof_impl(&app, &task_id)
 }
 
-/// POD contract surface: `"get draft proof status (draft_id)"`.
+/// POD contract surface: `"get task proof status (task_id)"`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn get_draft_proof_status<R: tauri::Runtime>(
+pub fn get_task_proof_status<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-    draft_id: String,
+    task_id: String,
 ) -> Result<ProofStatus, String> {
-    super::status::draft_status(&app, &draft_id)
+    super::status::task_status(&app, &task_id)
 }
 
 /// POD contract surface: `"get change proof status (stream_id, change)"`.

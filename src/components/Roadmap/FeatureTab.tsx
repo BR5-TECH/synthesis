@@ -9,9 +9,8 @@
  * Each feature tab is labelled with the name of its feature (RMP-FR-AEOG), its
  * outline and discussion column are resizable and the discussion column can be
  * hidden (RMP-FR-OZFI, RMP-FR-DTUN), and a plan proposal of its discussion is
- * reviewed over its text (RMP-FR-YUBK). A feature in the plan lists its change
- * requests in the outline (RMP-FR-NTCR, RMP-FR-YVXU), and its coverage card
- * under them (RMP-FR-JKKN).
+ * reviewed over its text (RMP-FR-YUBK). A feature in the plan lists its tasks
+ * in the outline (RMP-FR-NTCR, RMP-FR-YVXU), and its coverage card under them (RMP-FR-JKKN).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -22,7 +21,7 @@ import { factoryColumn, factoryKindColumn } from "../../state/discussionColumn";
 import { setFeatureOutlineWidth, useFeatureOutlineWidth } from "../../state/featureOutline";
 import { loadFactoryPlan } from "../../state/factoryPlan";
 import { showFactoryDone, showFactoryRefusal, showStatusNotSet } from "../../state/factoryToasts";
-import { openFeatureChangeRequests, openFeaturePlanning, openProjectFile, relabelFactoryTab, roadmapTarget } from "../../state/factoryTabs";
+import { openFeatureTasks, openFeaturePlanning, openProjectFile, relabelFactoryTab, roadmapTarget } from "../../state/factoryTabs";
 import { useProjectAgents } from "../../state/agentRegistry";
 import type { FactoryDiscussionTarget, FactoryTabTarget, ShelfTarget } from "../../types";
 import { nicknameOf } from "../Editor/hld/useHldEditor";
@@ -30,15 +29,15 @@ import { ShelfDialog, shelfEntryOf, shelfWords, takeOffShelf } from "../Factory/
 import { CoverageCard, useFeatureCoverage } from "../Factory/taskCoverage/CoverageCard";
 import { coverageRequest } from "../Factory/taskCoverage/coverageModel";
 import { useFactoryLoad } from "../Factory/useFactoryLoad";
-import { NO_TASK_MARK, planRequest, unpublishedRowId } from "../Factory/tabs/craModel";
+import { NOT_IN_PLAN_MARK, planRequest, unpublishedRowId } from "../Factory/tabs/featureTasksModel";
 import { tasksOf } from "../Factory/tabs/tabModel";
-import { useCrTitles, useDraftNames } from "../Factory/tabs/useCrTitles";
-import { useDiscussionSplit } from "../DraftDiscussion";
-import { SplitControls } from "../DraftDiscussion/SplitControls";
+import { useTaskTitles, useTaskNames } from "../Factory/tabs/useTaskTitles";
+import { useDiscussionSplit } from "../TaskDiscussion";
+import { SplitControls } from "../TaskDiscussion/SplitControls";
 import { MapPlanReviewLayer } from "../MapPlanProposal";
 import { parseFeatureBody } from "./featureBody";
 import { issueUrl } from "./roadmapModel";
-import { FeatureView, type ChangeRequestEntry, type FeatureSubject, type FeatureTabLayout } from "./FeatureView";
+import { FeatureView, type TaskEntry, type FeatureSubject, type FeatureTabLayout } from "./FeatureView";
 import { RoadmapDiscussion } from "./RoadmapDiscussion";
 import { RowFeatureView } from "./RowFeatureView";
 import { useRoadmap } from "./useRoadmap";
@@ -143,29 +142,29 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
   const name = plan.data?.byId.get(itemId)?.name ?? itemId;
   const { layout, toolbar } = useFeatureTabLayout();
   useFeatureLabel(target, plan.data?.byId.get(itemId)?.name ?? null);
-  // RMP-FR-NTCR: the tasks of the feature, and its unpublished change requests.
-  const tasks = useMemo(
+  // RMP-FR-NTCR: the tasks of the feature in the plan, and the ones that are not.
+  const planned = useMemo(
     () => (state.data ? tasksOf(state.data, plan.data, itemId) : []),
     [state.data, plan.data, itemId],
   );
-  const titles = useCrTitles(tasks);
-  const draftIds = useMemo(
-    () => (state.data?.unpublished ?? []).filter((u) => u.featureId === itemId && u.itemId === null).map((u) => u.draftId),
+  const titles = useTaskTitles(planned);
+  const taskIds = useMemo(
+    () => (state.data?.unpublished ?? []).filter((u) => u.featureId === itemId && u.itemId === null).map((u) => u.taskId),
     [state.data, itemId],
   );
-  const draftNames = useDraftNames(draftIds);
+  const taskNames = useTaskNames(taskIds);
   const coverage = useFeatureCoverage(itemId);
   const [shelving, setShelving] = useState(false);
   const shelfTarget: ShelfTarget = { kind: "item", itemId };
   const shelved = shelfEntryOf(state.data?.shelf ?? [], shelfTarget);
-  const changeRequests: ChangeRequestEntry[] = [
-    ...tasks.map((t) => ({ key: t.itemId, title: titles.get(t.itemId) ?? plan.data?.byId.get(t.itemId)?.name ?? t.itemId, mark: null })),
-    ...draftIds.map((id) => ({ key: unpublishedRowId(id), title: draftNames.get(id) ?? id, mark: NO_TASK_MARK })),
+  const tasks: TaskEntry[] = [
+    ...planned.map((t) => ({ key: t.itemId, title: titles.get(t.itemId) ?? plan.data?.byId.get(t.itemId)?.name ?? t.itemId, mark: null })),
+    ...taskIds.map((id) => ({ key: unpublishedRowId(id), title: taskNames.get(id) ?? id, mark: NOT_IN_PLAN_MARK })),
   ];
   const subject = useMemo<FeatureSubject | null>(() => {
     if (!stories.data) return null;
     return {
-      state: "in plan",
+      state: "in the plan",
       label: itemId,
       name,
       meta: item && item.hld.length > 0 ? `cites ${item.hld.join(", ")}` : "",
@@ -233,12 +232,12 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
         onSelectScenario={setScenario}
         barLine={shelved ? ["On the shelf", shelfWords(shelved)].filter(Boolean).join(" · ") : null}
         layout={layout}
-        changeRequests={{ entries: changeRequests, onOpen: (key) => openFeatureChangeRequests(itemId, key) }}
+        tasks={{ entries: tasks, onOpen: (key) => openFeatureTasks(itemId, key) }}
         coverage={
           <CoverageCard
             featureId={itemId}
             result={coverage}
-            hasChangeRequests={changeRequests.length > 0}
+            hasTasks={tasks.length > 0}
             agent={planner}
             onCheck={() => void openFeaturePlanning(itemId, coverageRequest(name))}
           />
@@ -246,7 +245,7 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
         actions={
           <>
             {/* RMP-FR-YVXU / RMP-FR-ECNC: a feature with nothing planned offers its planning. */}
-            {state.data && plan.data && changeRequests.length === 0 ? (
+            {state.data && plan.data && tasks.length === 0 ? (
               <button
                 type="button"
                 className="btn btn--sm"
@@ -255,8 +254,8 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
                 Plan with @{planner}…
               </button>
             ) : (
-              <button type="button" className="btn btn--ghost btn--sm" onClick={() => openFeatureChangeRequests(itemId)}>
-                Change requests
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => openFeatureTasks(itemId)}>
+                Tasks
               </button>
             )}
             {!inFlowDescription && (
@@ -284,7 +283,7 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
                   <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShelving(true)}>
                     Put on the shelf…
                   </button>
-                  {changeRequests.length > 0 && (
+                  {tasks.length > 0 && (
                     <button
                       type="button"
                       className="btn btn--primary btn--sm"

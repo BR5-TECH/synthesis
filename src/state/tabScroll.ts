@@ -4,7 +4,7 @@
  * The viewport mounts the active tab alone, so a tab's scroller unmounts
  * whenever the author activates another tab. The offsets therefore live here,
  * outside the component, keyed by the tab and by the surface inside it (one
- * document of a draft, one editing mode). The shell drops a tab's offsets when
+ * document of a task, one editing mode). The shell drops a tab's offsets when
  * the tab leaves the strip, so a new tab for the same content starts at the top.
  * The shell saves the offsets of the open tabs with the strip (TAB-FR-WQPN);
  * nothing here writes to disk itself.

@@ -32,7 +32,7 @@ const OP_CLASS: Readonly<Record<RowOp, string>> = {
   changed: "badge badge--accent",
   added: "badge badge--ok",
   withdrawn: "badge badge--danger",
-  draft: "badge",
+  task: "badge",
 };
 
 /** MPV-FR-SNCR: the operation badge of a row. */
@@ -61,7 +61,7 @@ export function RowKind({ row, host }: { row: MapPlanRow; host: MapPlanHost | nu
   return kind ? <KindChip kind={kind} /> : null;
 }
 
-/** MPV-FR-ENVX: the reference of a row in monospace, or nothing for a draft. */
+/** MPV-FR-ENVX: the reference of a row in monospace, or nothing for a task. */
 export function RowRef({ row }: { row: MapPlanRow }) {
   const ref = rowRef(row);
   return ref === null ? null : <span className="pp-ref">{ref}</span>;

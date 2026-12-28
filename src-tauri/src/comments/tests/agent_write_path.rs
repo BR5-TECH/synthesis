@@ -75,24 +75,24 @@ fn a_resolution_refuses_an_agent_exactly_as_it_refuses_a_person() {
 }
 
 #[test]
-fn a_draft_scoped_agent_comment_lands_in_the_store_under_the_drafts_id() {
+fn a_task_scoped_agent_comment_lands_in_the_store_under_the_tasks_id() {
     // CMS-FR-37 / CMS-FR-VJRP: a `draft`-scoped log lives in the repository
-    // machine store under the draft's stable id, so nothing about where the
-    // draft is filed reaches the path and nothing is written into the project.
+    // machine store under the task's stable id, so nothing about where the
+    // task is filed reaches the path and nothing is written into the project.
     let dir = temp_root();
     let root = &crate::fs::RootFs::for_root(dir.path());
-    crate::drafts::create_drafts_folder_impl(root, "", "UI").unwrap();
-    let draft = crate::drafts::create_draft_impl(root, Some("spec"), Some("UI")).unwrap().draft;
-    let draft_id = draft.id.as_str();
+    crate::tasks::create_tasks_folder_impl(root, "", "UI").unwrap();
+    let task = crate::tasks::create_task_impl(root, Some("spec"), Some("UI")).unwrap().task;
+    let task_id = task.id.as_str();
     let file_rel = "ui/spec.md";
-    let log_dir = draft_comments_dir(root, draft_id).unwrap();
+    let log_dir = task_comments_dir(root, task_id).unwrap();
     // Pinned to the literal path, not just to whatever the resolver returns:
     // seeding and reading back through one function would pass whatever it
     // said, the bug included.
-    assert_eq!(log_dir, root.join("drafts").join(draft_id).join("comments"),);
+    assert_eq!(log_dir, root.join("drafts").join(task_id).join("comments"),);
     assert!(
-        !root.join(DRAFTS_REL).join("UI").join(draft_id).join("comments").exists(),
-        "and nothing sits inside the draft's own folder",
+        !root.join(TASKS_REL).join("UI").join(task_id).join("comments").exists(),
+        "and nothing sits inside the task's own folder",
     );
     std::fs::create_dir_all(&log_dir).unwrap();
     let opened = serde_json::json!({
@@ -116,7 +116,7 @@ fn a_draft_scoped_agent_comment_lands_in_the_store_under_the_drafts_id() {
 
     let updated = append_agent_comment(
         root,
-        LogScope::Draft { draft_id },
+        LogScope::Task { task_id },
         file_rel,
         "t1",
         "Two specs, I think.".into(),
@@ -129,11 +129,11 @@ fn a_draft_scoped_agent_comment_lands_in_the_store_under_the_drafts_id() {
         !root.join(COMMENTS_REL).exists(),
         "nothing was written into the committed comments folder",
     );
-    let draft_target = DiscussionTarget::Draft { draft_id: draft_id.to_string() };
-    assert_eq!(locate_discussion_of(root, &draft_target, "t1").unwrap().fragment_path(), file_rel,);
-    // CMS-FR-VJRP: nothing under the drafts root was written by this module,
+    let task_target = DiscussionTarget::Task { task_id: task_id.to_string() };
+    assert_eq!(locate_discussion_of(root, &task_target, "t1").unwrap().fragment_path(), file_rel,);
+    // CMS-FR-VJRP: nothing under the tasks root was written by this module,
     // the log standing outside the worktree altogether.
-    assert!(!root.join(DRAFTS_REL).join("UI").join(draft_id).join("comments").exists(),);
+    assert!(!root.join(TASKS_REL).join("UI").join(task_id).join("comments").exists(),);
 }
 
 #[test]
@@ -147,6 +147,6 @@ fn a_thread_is_locatable_by_its_id_alone_in_both_scopes() {
     assert_eq!(found.artifact_id(), Some("specs/a.md"));
     assert_eq!(found.id, t.id);
     assert!(read_discussion_by_id(root, root, "no-such-thread").is_none());
-    let draft_target = DiscussionTarget::Draft { draft_id: "d1".to_string() };
-    assert!(locate_discussion_of(root, &draft_target, &t.id).is_none());
+    let task_target = DiscussionTarget::Task { task_id: "d1".to_string() };
+    assert!(locate_discussion_of(root, &task_target, &t.id).is_none());
 }

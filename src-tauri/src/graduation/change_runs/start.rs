@@ -341,7 +341,7 @@ fn open_request_thread<R: tauri::Runtime>(
 }
 
 /// OCR-FR-NIOZ, OCR-FR-RYKA, OCR-FR-VUXZ: the run, durably, at the latest end
-/// of the run order, with no draft and with `keep`.
+/// of the run order, with no task and with `keep`.
 fn enqueue<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     stream: &crate::streams::WorkStream,
@@ -358,8 +358,8 @@ fn enqueue<R: tauri::Runtime>(
                 apply_prompt(&data.change)
             };
             CapturedGraduationInput {
-                draft_id: String::new(),
-                draft_name: String::new(),
+                task_id: String::new(),
+                task_name: String::new(),
                 prompt_checksum: crate::fs::sha256_bytes(prompt.as_bytes()),
                 prompt,
                 captured_at: crate::notes::now_rfc3339(),

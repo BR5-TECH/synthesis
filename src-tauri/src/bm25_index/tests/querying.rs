@@ -71,7 +71,7 @@ fn a_merged_result_set_carries_the_index_each_score_came_from() {
         vec![
             artifact(IndexId::Skill, "s.md", "teardown of the worktree"),
             artifact(IndexId::Spec, "p.md", "teardown of the worktree"),
-            draft("d1", "n.md", "teardown of the worktree"),
+            task("d1", "n.md", "teardown of the worktree"),
         ],
         PassScope::ALL,
     );
@@ -81,7 +81,7 @@ fn a_merged_result_set_carries_the_index_each_score_came_from() {
     indexes.dedup();
     assert_eq!(
         indexes,
-        vec![IndexId::Skill, IndexId::Spec, IndexId::Drafts]
+        vec![IndexId::Skill, IndexId::Spec, IndexId::Tasks]
             .into_iter()
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
@@ -217,17 +217,17 @@ fn a_reclassified_file_moves_between_indexes_and_an_untyped_one_leaves_every_ind
 // ---------------------------------------------------------------------------
 
 #[test]
-fn graduation_removes_the_draft_and_indexes_the_published_files_in_one_pass() {
+fn graduation_removes_the_task_and_indexes_the_published_files_in_one_pass() {
     // BMI-FR-20. The scope carried by the graduation notification covers both
     // halves, so the removal and the additions are the same reconciliation —
     // there is no intermediate snapshot in which the material is in both, and
     // none in which it is in neither.
     let before = pass(
         &IndexSet::default(),
-        vec![draft("d1", "ui/a.md", "teardown alpha"), draft("d1", "ui/b.md", "teardown bravo")],
+        vec![task("d1", "ui/a.md", "teardown alpha"), task("d1", "ui/b.md", "teardown bravo")],
         PassScope::ALL,
     );
-    assert_eq!(before.file_count(IndexId::Drafts), 2);
+    assert_eq!(before.file_count(IndexId::Tasks), 2);
     assert_eq!(before.file_count(IndexId::Spec), 0);
 
     let after = pass(
@@ -238,7 +238,7 @@ fn graduation_removes_the_draft_and_indexes_the_published_files_in_one_pass() {
         ],
         PassScope::ALL,
     );
-    assert_eq!(after.file_count(IndexId::Drafts), 0, "the graduated draft leaves the drafts index");
+    assert_eq!(after.file_count(IndexId::Tasks), 0, "the graduated task leaves the tasks index");
     assert_eq!(after.file_count(IndexId::Spec), 2);
     assert_eq!(
         hit_paths(&search_snapshot(&after, &[], "teardown", 10)),
@@ -252,25 +252,25 @@ fn graduation_removes_the_draft_and_indexes_the_published_files_in_one_pass() {
 
 #[test]
 fn a_pass_scoped_to_one_half_leaves_the_other_untouched() {
-    // The scope is what keeps a draft save from re-reading every artifact, and
-    // a tree change from disturbing the drafts index.
+    // The scope is what keeps a task save from re-reading every artifact, and
+    // a tree change from disturbing the tasks index.
     let both = pass(
         &IndexSet::default(),
-        vec![artifact(IndexId::Spec, "a.md", "alpha"), draft("d1", "n.md", "bravo")],
+        vec![artifact(IndexId::Spec, "a.md", "alpha"), task("d1", "n.md", "bravo")],
         PassScope::ALL,
     );
 
-    // A drafts-only pass sees no artifact sources, and must not read that as
+    // A tasks-only pass sees no artifact sources, and must not read that as
     // "every artifact was deleted".
-    let drafts_only = pass(&both, vec![draft("d1", "n.md", "bravo")], PassScope::DRAFTS);
-    assert_eq!(drafts_only.file_count(IndexId::Spec), 1);
-    assert_eq!(drafts_only.file_count(IndexId::Drafts), 1);
+    let tasks_only = pass(&both, vec![task("d1", "n.md", "bravo")], PassScope::TASKS);
+    assert_eq!(tasks_only.file_count(IndexId::Spec), 1);
+    assert_eq!(tasks_only.file_count(IndexId::Tasks), 1);
 
     // And the reverse.
     let artifacts_only =
-        pass(&drafts_only, vec![artifact(IndexId::Spec, "a.md", "alpha")], PassScope::ARTIFACTS);
+        pass(&tasks_only, vec![artifact(IndexId::Spec, "a.md", "alpha")], PassScope::ARTIFACTS);
     assert_eq!(artifacts_only.file_count(IndexId::Spec), 1);
-    assert_eq!(artifacts_only.file_count(IndexId::Drafts), 1);
+    assert_eq!(artifacts_only.file_count(IndexId::Tasks), 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -378,7 +378,7 @@ fn a_pass_reports_progress_that_becomes_determinate_and_never_exceeds_its_total(
 // BMI-FR-OEQM: the chunk ID is the path and the ordinal, and it parses back.
 #[test]
 fn chunk_ids_name_path_and_ordinal_and_parse_back() {
-    let key = ChunkKey { draft_id: None, path: "specifications/a#b.md".to_string(), ordinal: 3 };
+    let key = ChunkKey { task_id: None, path: "specifications/a#b.md".to_string(), ordinal: 3 };
     assert_eq!(key.chunk_id(), "specifications/a#b.md#3");
     assert_eq!(parse_chunk_id(&key.chunk_id()), Some(("specifications/a#b.md", 3)));
     assert_eq!(parse_chunk_id("no-ordinal"), None);
@@ -401,5 +401,5 @@ fn chunks_and_hit_read_the_snapshot() {
     assert_eq!(hit.node_id.as_deref(), Some("specifications/a.md"));
     assert_eq!(hit.chunk_ordinal, 1);
     assert_eq!(hit.text, chunks[1].1);
-    assert!(set.hit(IndexId::Drafts, &chunks[1].0, 0.5).is_none());
+    assert!(set.hit(IndexId::Tasks, &chunks[1].0, 0.5).is_none());
 }

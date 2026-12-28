@@ -256,7 +256,7 @@
 .note-group__header--link:hover { color: var(--fg-1); text-decoration: underline; }
 
 /* NTS-FR-04: the create affordance, pinned below the list and centred across
-   the panel's width, as the Drafts panel centres its own (DRP-FR-06). A failed
+   the panel's width, as the Tasks panel centres its own (DRP-FR-06). A failed
    create's error keeps the full width below the button. */
 .notes__create {
   display: flex;
@@ -301,7 +301,7 @@
 /* --- Discussion column (CMT-comments.md) --------------------------------
    CMT-FR-01 / DDS-FR-KTVW: the Editor tab's discussions are read in the column
    the New Artifact tab uses, beside the document column and below the toolbar.
-   The grid is `.dds-split` (`draft-discussion.css`); what is here is the
+   The grid is `.dds-split` (`task-discussion.css`); what is here is the
    document column, which stacks the frontmatter region, the page, and the
    review bar. */
 .dds-split > .editor__column {
@@ -327,7 +327,7 @@
    SIZE. Where the field beside the page is wide enough to hold it clear, the
    page runs the full height of the tab; where it is not, a strip of field is
    held open below the page instead. The same step the New Artifact tab uses for
-   the same control (`.draft-editor__surface`), measured with the same tokens so
+   the same control (`.task-editor__surface`), measured with the same tokens so
    the strip and the thing it clears cannot drift apart:
    `(100% - page) / 2` is the field on one side — percentages in padding resolve
    against the inline size — and the multiplier turns the comparison into a step,
@@ -335,8 +335,8 @@
 .editor__document {
   padding-bottom: clamp(
     0px,
-    (var(--draft-actions-clear) - (100% - var(--doc-page-box)) / 2) * 1000,
-    calc(var(--draft-actions-size) + var(--sp-4) * 2)
+    (var(--task-actions-clear) - (100% - var(--doc-page-box)) / 2) * 1000,
+    calc(var(--task-actions-size) + var(--sp-4) * 2)
   );
 }
 /* ACT-FR-09 / DDS-FR-TGBX: with the discussion column shown, the control's
@@ -396,8 +396,8 @@
    being inside the button's own box and so still part of what it can be clicked
    on. The label does not move, and the disclosure is only at the foot while it
    is collapsed — expanded, it is the section's header with its cards below. */
-.draft-editor .comment-rail__disclosure {
-  width: calc(100% - var(--draft-actions-clear));
+.task-editor .comment-rail__disclosure {
+  width: calc(100% - var(--task-actions-clear));
 }
 
 /* A card is weighted **below** the page it is about. It carries a
@@ -423,11 +423,11 @@
               background var(--dur-fast) var(--ease-out);
 }
 .comment-card:hover { border-color: var(--border-2); }
-/* CMT-FR-05: the draft is the card being written, so it sits above whatever it
+/* CMT-FR-05: the task is the card being written, so it sits above whatever it
    happens to align beside. Both selectors carry a second simple selector so they
    outrank the hover rule above; without it, hovering the card being written
    would quietly take its accent outline away. */
-.comment-card.comment-card--draft,
+.comment-card.comment-card--task,
 .comment-card[data-focused="true"] {
   /* The card keeps its OWN surface while focused. `--bg-elevated`
      is the page's own colour under the light theme, so lifting onto it made a
@@ -439,7 +439,7 @@
      margin stops reading as margin. */
   box-shadow: var(--shadow-1);
 }
-.comment-card--draft { z-index: 2; }
+.comment-card--task { z-index: 2; }
 .comment-card[data-resolved="true"] { opacity: 0.7; }
 
 .comment-card__menu-button { align-self: center; }

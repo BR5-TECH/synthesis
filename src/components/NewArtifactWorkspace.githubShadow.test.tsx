@@ -1,5 +1,5 @@
 /**
- * A GitHub-shadow draft in the New Artifact tab
+ * A GitHub-shadow task in the New Artifact tab
  * (`../../specifications/ui/NAW-new-artifact.md` NAW-FR-16, NAW-FR-UEWC,
  * NAW-FR-AXFQ, NAW-FR-BCHZ).
  */
@@ -16,16 +16,16 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import {
-  draft,
+  task,
   makeStubs,
   openActions,
   renderWorkspace,
 } from "../test/newArtifactFixtures";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { AUTOSAVE_DELAY_MS } from "../state/writeSchedule";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
-import type { DraftStatus, GithubIssueLink } from "../types";
+import type { TaskStatus, GithubIssueLink } from "../types";
 
 const { stub } = makeStubs(invokeMock);
 const calls = (name: string) => invokeMock.mock.calls.filter(([cmd]) => cmd === name);
@@ -40,18 +40,18 @@ const ISSUE: GithubIssueLink = {
 };
 
 /**
- * The base stub, with the draft record answering as a GitHub-shadow draft and,
+ * The base stub, with the task record answering as a GitHub-shadow task and,
  * where `heldBy` names a run, that run holding it.
  */
 function stubShadow(
   heldBy: string | null = null,
-  status: DraftStatus = "github_shadow",
+  status: TaskStatus = "github_shadow",
 ) {
   stub();
   const base = invokeMock.getMockImplementation()!;
   invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-    if (cmd === "open_draft") return { ...draft(status), githubIssue: ISSUE };
-    if (cmd === "get_draft_graduation")
+    if (cmd === "open_task") return { ...task(status), githubIssue: ISSUE };
+    if (cmd === "get_task_graduation")
       return heldBy ? { id: heldBy, state: "working", commits: [] } : null;
     if (cmd === "list_work_streams") return [];
     return base(cmd, args);
@@ -60,19 +60,19 @@ function stubShadow(
 
 beforeEach(() => {
   invokeMock.mockReset();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
 });
 afterEach(cleanup);
 
-describe("New Artifact workspace — a GitHub-shadow draft", () => {
-  it("NAW-FR-UEWC / NAW-FR-16: the prompt is read-only and a banner says the draft mirrors a GitHub issue", async () => {
+describe("New Artifact workspace — a GitHub-shadow task", () => {
+  it("NAW-FR-UEWC / NAW-FR-16: the prompt is read-only and a banner says the task mirrors a GitHub issue", async () => {
     stubShadow();
     renderWorkspace();
-    const banner = await screen.findByTestId("draft-github-shadow-banner");
+    const banner = await screen.findByTestId("task-github-shadow-banner");
     expect(banner).toHaveTextContent(
-      "This change mirrors the GitHub issue acme/platform#9 and cannot be edited.",
+      "This task mirrors the GitHub issue acme/platform#9 and cannot be edited.",
     );
     // The surface takes no keystroke, so no write is scheduled.
     await waitFor(() =>
@@ -91,24 +91,24 @@ describe("New Artifact workspace — a GitHub-shadow draft", () => {
     fireEvent.change(source, { target: { value: `${before}typed` } });
     expect(source.value).toBe(before);
     await new Promise((r) => setTimeout(r, AUTOSAVE_DELAY_MS + 100));
-    expect(calls("save_draft_file_contents")).toHaveLength(0);
+    expect(calls("save_task_file_contents")).toHaveLength(0);
   });
 
   it("NAW-FR-UEWC: the in-place rename is inert", async () => {
     stubShadow();
     renderWorkspace();
-    await screen.findByTestId("draft-github-shadow-banner");
+    await screen.findByTestId("task-github-shadow-banner");
     const name = screen.getByRole("button", { name: /artifact-window/ });
     expect(name).toHaveAttribute("title", expect.stringMatching(/cannot be renamed/));
     await userEvent.click(name);
-    expect(screen.queryByLabelText("Change name")).toBeNull();
-    expect(calls("rename_draft")).toHaveLength(0);
+    expect(screen.queryByLabelText("Task name")).toBeNull();
+    expect(calls("rename_task")).toHaveLength(0);
   });
 
   it("NAW-FR-AXFQ, NAW-FR-FJXX: Graduate and Copy as Source are the only enabled actions; the rest state why not", async () => {
     stubShadow();
     renderWorkspace();
-    await screen.findByTestId("draft-github-shadow-banner");
+    await screen.findByTestId("task-github-shadow-banner");
     await openActions();
     expect(screen.getByRole("menuitem", { name: "Implement" })).toBeEnabled();
     expect(screen.getByRole("menuitem", { name: "Copy as Source" })).toBeEnabled();
@@ -123,10 +123,10 @@ describe("New Artifact workspace — a GitHub-shadow draft", () => {
     expect(archive).toHaveAttribute("title", expect.stringMatching(/cannot be archived or restored/));
   });
 
-  it("NAW-FR-AXFQ: Graduate follows NAW-FR-44 — a run holding the draft disables it", async () => {
+  it("NAW-FR-AXFQ: Graduate follows NAW-FR-44 — a run holding the task disables it", async () => {
     stubShadow("run-1");
     renderWorkspace();
-    await screen.findByTestId("draft-github-shadow-banner");
+    await screen.findByTestId("task-github-shadow-banner");
     await openActions();
     await waitFor(() =>
       expect(screen.getByRole("menuitem", { name: "Implement" })).toBeDisabled(),
@@ -136,7 +136,7 @@ describe("New Artifact workspace — a GitHub-shadow draft", () => {
   it("NAW-FR-AXFQ / GSD-FR-LXAF: Graduate opens the same start dialog with the same questions", async () => {
     stubShadow();
     renderWorkspace();
-    await screen.findByTestId("draft-github-shadow-banner");
+    await screen.findByTestId("task-github-shadow-banner");
     await openActions();
     await userEvent.click(screen.getByRole("menuitem", { name: "Implement" }));
     expect(
@@ -147,42 +147,42 @@ describe("New Artifact workspace — a GitHub-shadow draft", () => {
   it("NAW-FR-BCHZ: the tag names the repository and issue number and opens the issue", async () => {
     stubShadow();
     renderWorkspace();
-    const tag = await screen.findByTestId("draft-github-shadow-tag");
+    const tag = await screen.findByTestId("task-github-shadow-tag");
     expect(tag).toHaveTextContent("acme/platform#9");
     await userEvent.click(tag);
     await waitFor(() => expect(calls("open_publication_issue")).toHaveLength(1));
     expect(calls("open_publication_issue")[0][1]).toEqual({
-      draftId: "d1",
+      taskId: "d1",
       url: ISSUE.issueUrl,
     });
   });
 
-  it("NAW-FR-UEWC: an ordinary draft carries no shadow banner or tag", async () => {
+  it("NAW-FR-UEWC: an ordinary task carries no shadow banner or tag", async () => {
     stub();
     renderWorkspace();
     await openActions();
-    expect(screen.queryByTestId("draft-github-shadow-banner")).toBeNull();
-    expect(screen.queryByTestId("draft-github-shadow-tag")).toBeNull();
+    expect(screen.queryByTestId("task-github-shadow-banner")).toBeNull();
+    expect(screen.queryByTestId("task-github-shadow-tag")).toBeNull();
     expect(screen.getByRole("menuitem", { name: /Archive/ })).toBeEnabled();
   });
 
-  it("NAW-FR-AXFQ: Restore is disabled on a shadow draft too", async () => {
+  it("NAW-FR-AXFQ: Restore is disabled on a shadow task too", async () => {
     stubShadow(null, "archived");
     renderWorkspace();
-    await screen.findByTestId("draft-github-shadow-banner");
+    await screen.findByTestId("task-github-shadow-banner");
     await openActions();
     const restore = screen.getByRole("menuitem", { name: /Restore/ });
     expect(restore).toBeDisabled();
     expect(restore).toHaveAttribute("title", expect.stringMatching(/cannot be archived or restored/));
   });
 
-  it("NAW-FR-AXFQ: Graduate is disabled on a shadow draft that reports graduated", async () => {
+  it("NAW-FR-AXFQ: Graduate is disabled on a shadow task that reports graduated", async () => {
     stubShadow(null, "graduated");
     renderWorkspace();
-    await screen.findByTestId("draft-github-shadow-banner");
+    await screen.findByTestId("task-github-shadow-banner");
     await openActions();
     const graduate = screen.getByRole("menuitem", { name: "Implement" });
     expect(graduate).toBeDisabled();
-    expect(graduate).toHaveAttribute("title", "This change has already been implemented");
+    expect(graduate).toHaveAttribute("title", "This task has already been implemented");
   });
 });

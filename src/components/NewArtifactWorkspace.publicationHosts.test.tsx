@@ -23,10 +23,10 @@ import {
   publicationRefused,
   renderWorkspace,
 } from "../test/newArtifactFixtures";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
-import type { DraftPublicationView } from "../types";
+import type { TaskPublicationView } from "../types";
 
 const { stub } = makeStubs(invokeMock);
 
@@ -41,7 +41,7 @@ async function publishEntry() {
 
 beforeEach(() => {
   invokeMock.mockReset();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
   stub();
@@ -55,7 +55,7 @@ describe("New Artifact workspace — publishing across GitHub hosts", () => {
       "The project token belongs to another GitHub host than this remote. Pick or add a token for the host of the remote.";
     stub({
       publication: publicationRefused(
-        "github_host_mismatch" as DraftPublicationView["eligibility"]["reasonCode"] & string,
+        "github_host_mismatch" as TaskPublicationView["eligibility"]["reasonCode"] & string,
         reason,
       ),
     });

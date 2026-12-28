@@ -104,9 +104,9 @@ export function refusalCode(e: unknown): string {
 
 /** MPV-FR-WKVL: what an applied row did, in one sentence. */
 function appliedSentence(row: MapPlanRow): string {
-  if (row.kind === "new_draft") return "A change was created.";
-  if (row.kind === "modify_draft") return "The change was updated.";
-  if (row.kind === "drop_draft") return "The change was archived.";
+  if (row.kind === "new_draft") return "A task was created.";
+  if (row.kind === "modify_draft") return "The task was updated.";
+  if (row.kind === "drop_draft") return "The task was archived.";
   if (row.kind === "create_issue" && row.result?.issueNumber !== undefined) {
     return `Issue #${row.result.issueNumber} was created.`;
   }

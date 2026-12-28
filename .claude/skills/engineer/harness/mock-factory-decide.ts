@@ -13,8 +13,8 @@
  * `?factoryMergePartial` refuses it after the first of two writes, and
  * `?factoryMergeSubmodule` refuses the first merge with the guard of the
  * submodule `vendor/ui-kit` (FOR-FR-UXLQ), then merges two writes.
- * `?changeSetProposal` seeds the change request discussion of `f1` with a plan
- * proposal that reworks its change requests (`mock-change-set.ts`).
+ * `?changeSetProposal` seeds the task discussion of `f1` with a plan
+ * proposal that reworks its tasks (`mock-change-set.ts`).
  */
 
 import { changeSetComment, changeSetInvoke } from "./mock-change-set";

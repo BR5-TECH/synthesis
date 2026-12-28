@@ -1,13 +1,13 @@
 /*
- * The plan proposal of a change request set (MPV-FR-HSIW to MPV-FR-WKWS,
+ * The plan proposal of a task set (MPV-FR-HSIW to MPV-FR-WKWS,
  * MPV-FR-BRYT, MPV-FR-XNOL), for UI auditing only.
  *
- * With `?changeSetProposal`, the docked discussion of the change request tab of
- * Card capture (`f1`) holds one proposal that reworks its change requests: a
+ * With `?changeSetProposal`, the docked discussion of the task tab of
+ * Card capture (`f1`) holds one proposal that reworks its tasks: a
  * `modify_draft` of d-1 (name, order, prompt), a `drop_draft` of d-5, two
  * `new_draft` rows (one with an order), and one failed row of each reworking
- * kind. An accept changes the unpublished change requests of `mock-factory.ts`
- * and emits `map-plan-proposals-changed`. The name of a draft record does not
+ * kind. An accept changes the unpublished tasks of `mock-factory.ts`
+ * and emits `map-plan-proposals-changed`. The name of a task record does not
  * change, because the records are in `mock-core.ts`.
  */
 
@@ -108,7 +108,7 @@ export function changeSetComment(id: string, author: unknown) {
   return {
     id: "cs-1",
     author,
-    body: "The set has one change request too many. I propose to widen the card form, to drop the ranking rules, and to add two.",
+    body: "The set has one task too many. I propose to widen the card form, to drop the ranking rules, and to add two.",
     quotes: [],
     attachments: [{ kind: "mapPlanProposal", proposalId: PROPOSAL }],
     createdAt: AT,
@@ -133,15 +133,15 @@ function accept(r: any) {
     r.result = {};
     reworkUnpublished("f1", r.fields.draftId, null);
   } else {
-    const draftId = r.fields.draftId ?? (r.key === "cs-new" ? "d-11" : "d-12");
+    const taskId = r.fields.draftId ?? (r.key === "cs-new" ? "d-11" : "d-12");
     const order = r.kind === "modify_draft" ? r.fields.changes.find((c: any) => c.field === "after")?.after : r.fields.after;
-    r.result = { draftId };
-    reworkUnpublished("f1", draftId, ids(order));
+    r.result = { draftId: taskId };
+    reworkUnpublished("f1", taskId, ids(order));
   }
   r.state = "accepted";
 }
 
-/** The proposal commands of the change request set, or NOT_HANDLED. */
+/** The proposal commands of the task set, or NOT_HANDLED. */
 export function changeSetInvoke(cmd: string, a: Record<string, any>): unknown {
   if (!discussionId || a.discussionId !== discussionId) return NOT_HANDLED;
   if (cmd === "list_map_plan_proposals") return [proposal()];

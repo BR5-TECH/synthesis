@@ -117,7 +117,7 @@ export async function patchLayoutPreferences(
    * A field that is a **map** must be patched through the function form. The
    * plain form replaces a map wholesale, so two writers each folding their own
    * entry into a copy they took earlier would each drop the other's — one
-   * draft's split ratio wiping another draft's. The function runs inside the
+   * task's split ratio wiping another task's. The function runs inside the
    * serialised step, after the read, so it always folds into the record every
    * earlier patch has already written.
    */

@@ -223,12 +223,12 @@ where
     let action_name;
     match &update.action {
         NewChangeUpdateAction::Withdraw => {
-            action_name = crate::comments::NewDraftUpdateAction::Withdraw;
+            action_name = crate::comments::NewTaskUpdateAction::Withdraw;
             record.state = NewChangeProposalState::Withdrawn;
             record.decided_at = Some(now_rfc3339());
         }
         NewChangeUpdateAction::Change { name, files: new_files, position, total } => {
-            action_name = crate::comments::NewDraftUpdateAction::Change;
+            action_name = crate::comments::NewTaskUpdateAction::Change;
             let next_name = name.clone().unwrap_or_else(|| record.name.clone());
             let next_files = new_files.clone().unwrap_or_else(|| files.clone());
             let next_position = position.unwrap_or(record.position);

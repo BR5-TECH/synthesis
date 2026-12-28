@@ -6,7 +6,7 @@
   padding: 16px 18px;
   display: flex; flex-direction: column; gap: 12px;
   /* Both axes, and `min-width` is the load-bearing one: a grid item's automatic
-     minimum is its MIN-CONTENT size, so a single long draft name or run label
+     minimum is its MIN-CONTENT size, so a single long task name or run label
      pushes its column past `1fr` and the grid overflows the page horizontally —
      which `.dash-row__name`'s ellipsis cannot save, because the row never gets
      told to be narrower. With this the two columns stay equal at any width and

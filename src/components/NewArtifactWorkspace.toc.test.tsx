@@ -27,7 +27,7 @@ import {
 import { hunkCandidateBuffers } from "../state/candidateBuffers";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { resetToasts } from "../state/toasts";
 import { resetLogBufferForTest } from "../logging";
 import { resetMermaidMock } from "../test/mermaidMock";
@@ -41,7 +41,7 @@ const PROMPT_BODY = "# Artifact window\n\nIntro.\n\n## What it must cover\n\nThe
 function withPromptBody(body = PROMPT_BODY) {
   const base = invokeMock.getMockImplementation();
   invokeMock.mockImplementation((cmd: string, args: unknown) =>
-    cmd === "load_draft_file_contents"
+    cmd === "load_task_file_contents"
       ? Promise.resolve({ body, checksum: "c1" })
       : base?.(cmd, args),
   );
@@ -67,8 +67,8 @@ function expectPairedWithToggle(toggleName: string) {
   expect(cluster).not.toBeNull();
   expect(toggle.closest(".editor__actions")).toBe(cluster);
   expect(toc.closest(".toc")?.nextElementSibling).toBe(toggle);
-  expect(toc.closest(".draft-workspace__chrome")).toBeNull();
-  expect(cluster!.contains(screen.getByTestId("draft-discussion-toggle"))).toBe(false);
+  expect(toc.closest(".task-workspace__chrome")).toBeNull();
+  expect(cluster!.contains(screen.getByTestId("task-discussion-toggle"))).toBe(false);
 }
 
 beforeEach(() => {
@@ -76,7 +76,7 @@ beforeEach(() => {
   hunkCandidateBuffers.clear();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   resetToasts();
   resetLogBufferForTest();
   resetMermaidForTest();
@@ -97,7 +97,7 @@ afterEach(() => {
   }
 });
 
-describe("the table of contents of a draft (NAW-FR-TFFX)", () => {
+describe("the table of contents of a task (NAW-FR-TFFX)", () => {
   it("NAW-FR-TFFX, EDT-FR-LGQA: one control, in the live prompt's action cluster, directly before its mode toggle", async () => {
     stub();
     withPromptBody();
@@ -150,7 +150,7 @@ describe("the table of contents of a draft (NAW-FR-TFFX)", () => {
     await showRail();
     await waitFor(() => expect(versionRows()).toHaveLength(3));
     await userEvent.click(versionRows()[0]);
-    await screen.findByTestId("draft-version-reading");
+    await screen.findByTestId("task-version-reading");
     expect(tocButtons()).toHaveLength(0);
 
     await userEvent.click(screen.getByRole("button", { name: "← Back to live prompt" }));

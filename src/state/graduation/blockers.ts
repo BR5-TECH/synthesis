@@ -19,7 +19,7 @@ import { reworkBlockerSentence } from "./openspecRuns";
 const SENTENCES: Record<string, string> = {
   stream_missing: "The work stream's working copy is not there.",
   base_commit_failed: "The run could not measure a starting point in the stream.",
-  task_invalid: "The run could not compose a task for the agent.",
+  task_invalid: "The run could not prepare the instructions for the agent.",
   review_checkout_failed: "The review could not be given a checkout to stand in.",
   review_verdict_invalid: "The review did not answer with a verdict this application can read.",
   commit_failed: "The work could not be committed onto the stream.",

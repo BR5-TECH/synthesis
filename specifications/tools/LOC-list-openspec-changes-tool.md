@@ -4,7 +4,7 @@
 **HLD:** OS-1
 
 ## Intent
-The tool an agent uses to see which changes an OpenSpec project has in progress. It takes no argument and returns each active change of `openspec/changes/` with the state of each of its artifacts, its task progress, and the capabilities it holds deltas for. An agent that helps to shape a draft must know which planned work already touches the same capabilities, so that it can point the author to that work instead of advising a second change that collides with it. It also lets an agent answer how far a change has got, by text or by voice, from the state OpenSpec itself reports and not from a guess. Out of scope: an archived change, which this tool never lists; the text of a change's artifacts, which `RFT-read-file-tool.md` reads by path; and any write.
+The tool an agent uses to see which changes an OpenSpec project has in progress. It takes no argument and returns each active change of `openspec/changes/` with the state of each of its artifacts, its task progress, and the capabilities it holds deltas for. An agent that helps to shape a task must know which planned work already touches the same capabilities, so that it can point the author to that work instead of advising a second change that collides with it. It also lets an agent answer how far a change has got, by text or by voice, from the state OpenSpec itself reports and not from a guess. Out of scope: an archived change, which this tool never lists; the text of a change's artifacts, which `RFT-read-file-tool.md` reads by path; and any write.
 
 ## Functional requirements
 1. **LOC-FR-ZDJW** The tool exists as a `rig` portable tool named `list_openspec_changes` and conforms to `TLC-tool-conventions.md` in full.
@@ -29,7 +29,7 @@ One tool, conforming to `TLC-tool-conventions.md` in full. `../ai/CVL-conversati
 ### The description
 The fixed text the model reads (per TLC-FR-05):
 
-> List the changes in progress in this OpenSpec project, from `openspec/changes/`. Each entry gives the change name, its schema, the state of each artifact (proposal, specs, design, tasks, or those of its schema), the tasks done and the tasks in total, and the capabilities it holds deltas for. Use this to find planned work that touches the same capabilities, or to say how far a change has got. Read an artifact with `read_file` below the folder `path` names, for example `<path>proposal.md`. Archived changes are not listed. This changes nothing.
+> List the changes in progress in this OpenSpec project, from `openspec/changes/`. Each entry gives the change name, its schema, the state of each artifact (proposal, specs, design, tasks, or those of its schema), the OpenSpec tasks done and in total, and the capabilities it holds deltas for. Use this to find planned work that touches the same capabilities, or to say how far a change has got. Read an artifact with `read_file` below the folder `path` names, for example `<path>proposal.md`. Archived changes are not listed. This changes nothing.
 
 ### Arguments
 None. The parameter schema is an object with no properties.
@@ -61,5 +61,5 @@ ListOpenSpecChangesOutput {
 
 ## Non-functional requirements
 - A call costs one `list_changes(location)` read of `../core/OSM-openspec-mode.md`: two CLI processes and one directory listing for each change.
-- The first sentence of the description tells it apart from `list_openspec_specs`, `read_openspec_spec`, and `search_changes`.
+- The first sentence of the description tells it apart from `list_openspec_specs`, `read_openspec_spec`, and `search_tasks`.
 - Nothing in this tool needs network access.

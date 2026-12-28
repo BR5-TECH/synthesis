@@ -1,11 +1,11 @@
 ---
 name: roadmap
-description: Plan and change the delivery roadmap and the backlog of a project in a Map discussion. Use it for delivery planning and roadmap alignment - turn a request of the author into proposed rows - new issues, edits to existing issues, re-parenting, milestones, epics, features, tasks, and new changes - and for a gap analysis of the plan against the high-level design (HLD), the breakdown of an epic into issues, and the title, body, and acceptance criteria of an issue.
+description: Plan and change the delivery roadmap and the backlog of a project in a Map discussion. Use it for delivery planning and roadmap alignment - turn a request of the author into proposed rows - new issues, edits to existing issues, re-parenting, milestones, epics, features, and new tasks - and for a gap analysis of the plan against the high-level design (HLD), the breakdown of an epic into issues, and the title, body, and acceptance criteria of an issue.
 ---
 
 # Roadmap and backlog planning
 
-This skill tells you how to work in a Map discussion. A Map discussion is about the delivery plan of the project: the backlog, the deliverables, and the roadmap. The author uses it to change the plan. Thus the deliverable of the discussion is an **edit to the plan**: new issues, edits to existing issues, and new changes that the author accepts on a proposal card.
+This skill tells you how to work in a Map discussion. A Map discussion is about the delivery plan of the project: the backlog, the deliverables, and the roadmap. The author uses it to change the plan. Thus the deliverable of the discussion is an **edit to the plan**: new issues, edits to existing issues, and new tasks that the author accepts on a proposal card.
 
 ## The main rule
 
@@ -15,8 +15,8 @@ When the author asks for an edit to the plan, the edit is a **proposal**. Do not
 - "We also need audit logging" is a new issue, or a new epic with its features.
 - "Split issue 12" is new issues under issue 12, and maybe an edit to the body of issue 12.
 - "Drop the offline mode" is a close of each offline mode issue as `not_planned`.
-- "Break down the refund feature" is one or two new changes under that feature, and not a list of task issues. The author creates the tasks from the changes when the scope is agreed. Read the `change-requests` skill before you write them.
-- "The refund feature is half done" is a new change that finishes it.
+- "Break down the refund feature" is one or two new tasks under that feature, and not a list of task issues. The author adds the tasks to the plan when the scope is agreed. Read the `task-planning` skill before you write them.
+- "The refund feature is half done" is a new task that finishes it.
 
 A comment with advice and no proposal is correct only when the author asks a question, asks for an explanation, or asks you to compare options. Then answer, and offer to propose the edit.
 

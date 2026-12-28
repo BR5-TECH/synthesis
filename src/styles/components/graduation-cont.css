@@ -43,7 +43,7 @@
   margin: var(--sp-2) auto 0;
 }
 /* GEA-FR-HWRT: the parts of the block stand as far apart as they do in the
-   draft's discussion column. */
+   task's discussion column. */
 .graduation__escalation .discussion-questions { gap: var(--sp-2-5); }
 /* The standing-work choice of the start dialog (`StandingWorkChoice.tsx`): a
    short ladder of positions, each a raised row with its summary and its
@@ -516,7 +516,7 @@
   min-height: 0;
 }
 .graduation-review__handoff-note { margin: 0; }
-/* GRV-FR-30: the quiet field's treatment comes from `.draft-review__feedback`;
+/* GRV-FR-30: the quiet field's treatment comes from `.task-review__feedback`;
    what this adds is the measure and the height. It takes the region's own width
    rather than the centred measure a field under a pair of decisions takes,
    because here it is the region's content rather than a note attached to a
@@ -525,7 +525,7 @@
    shared field's centred 420px measure, its four-line height cap, and its
    margin — all of which a single class here loses the cascade to, which is what
    left this field narrow and centred in a modal several times its width. */
-.draft-review__feedback.graduation-review__handoff-field {
+.task-review__feedback.graduation-review__handoff-field {
   flex: 1;
   max-width: none;
   max-height: none;
@@ -534,12 +534,12 @@
   resize: none;
   overflow-y: auto;
 }
-/* GRV-FR-30: the review is composed on `DCR-draft-change-review.md`'s own
+/* GRV-FR-30: the review is composed on `DCR-task-change-review.md`'s own
    terms, and departs from them only where a change set of several files needs
    what one file does not.
 
    The opposed decisions are held further apart than controls elsewhere in the
-   window, for the reason the draft-change review holds them apart: they are
+   window, for the reason the task-change review holds them apart: they are
    opposites, both irreversible, and adjacent targets — the space between them
    is what a slipped click lands in rather than the other decision. */
 .graduation-review__actions .btn--danger + .btn--primary {
@@ -575,12 +575,12 @@
   line-height: var(--lh-snug);
   color: var(--fg-2);
 }
-/* GRV-FR-30: the draft-change review's quiet field, at the width the foot has.
+/* GRV-FR-30: the task-change review's quiet field, at the width the foot has.
    Centred on a 420px measure it read as stranded in a modal five times that
    wide — the measure is what a field under a pair of decisions takes, and this
    one is the whole row. */
 /* Doubled for the reason the hand-off field's rule is. */
-.draft-review__feedback.graduation-review__composer-field {
+.task-review__feedback.graduation-review__composer-field {
   max-width: none;
   margin: 0;
 }

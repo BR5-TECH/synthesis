@@ -1,6 +1,6 @@
 //! OpenSpec change runs (`OCR-openspec-change-runs.md`).
 //!
-//! An OpenSpec change run is a stream run with no draft, on a change that
+//! An OpenSpec change run is a stream run with no task, on a change that
 //! already stands on its stream. An **apply run** implements the tasks of the
 //! change and commits the work onto the stream branch. A **rework run** revises
 //! the planning files of the change in a worktree of its own, and its finish
@@ -116,15 +116,15 @@ impl GraduationRun {
     }
 
     /// OCR-FR-FZVF: the name a listing carries for the run: the title of an
-    /// OpenSpec change run, or the draft's name.
+    /// OpenSpec change run, or the task's name.
     pub fn listing_name(&self) -> String {
-        self.change_run_title().unwrap_or_else(|| self.input.draft_name.clone())
+        self.change_run_title().unwrap_or_else(|| self.input.task_name.clone())
     }
 }
 
 /// OCR contract surface, fixed text: the captured prompt of an apply run.
 pub fn apply_prompt(change: &str) -> String {
-    format!("Apply the OpenSpec change \"{change}\": implement its tasks.")
+    format!("Apply the OpenSpec change \"{change}\": implement its OpenSpec tasks.")
 }
 
 /// OCR contract surface, fixed text: the captured prompt of a rework run.

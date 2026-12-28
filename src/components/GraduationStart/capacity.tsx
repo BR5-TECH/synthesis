@@ -27,7 +27,7 @@ export type CapacityRead =
  * GSD-FR-LHQY: read the capacity now and on every queue change while mounted.
  * A late answer of an older read never replaces a newer one.
  */
-export function useGraduationCapacity(draftId: string): [CapacityRead, () => void] {
+export function useGraduationCapacity(taskId: string): [CapacityRead, () => void] {
   const [read, setRead] = useState<CapacityRead>({ status: "pending" });
   const sequence = useRef(0);
   const live = useRef(true);
@@ -40,7 +40,7 @@ export function useGraduationCapacity(draftId: string): [CapacityRead, () => voi
       if (!found) {
         // GSD-FR-NOID: an empty answer is a capacity that is not read.
         logWarn(["frontend"], "the graduation capacity read returned nothing", {
-          draftId,
+          taskId,
         });
         setRead({ status: "unread", reason: null });
         return;
@@ -51,12 +51,12 @@ export function useGraduationCapacity(draftId: string): [CapacityRead, () => voi
       // The typed code alone: a refusal's detail can carry project paths.
       const [code] = splitTyped(String(reason));
       logError(["frontend"], "the graduation capacity could not be read", {
-        draftId,
+        taskId,
         code,
       });
       setRead({ status: "unread", reason: graduationErrorMessage(String(reason)) });
     }
-  }, [draftId]);
+  }, [taskId]);
 
   useEffect(() => {
     live.current = true;
@@ -70,14 +70,14 @@ export function useGraduationCapacity(draftId: string): [CapacityRead, () => voi
       .catch(() => {
         // Without the event the dialog keeps the read it made when it opened.
         logWarn(["frontend"], "the graduation queue events could not be followed", {
-          draftId,
+          taskId,
         });
       });
     return () => {
       live.current = false;
       unlisten?.();
     };
-  }, [readCapacity, draftId]);
+  }, [readCapacity, taskId]);
 
   return [read, () => void readCapacity()];
 }

@@ -15,7 +15,7 @@ use crate::synthesis_store::migration::tests::{
 use crate::synthesis_store::repo::{create_orphan_branch, ensure_worktree, local_tip};
 use crate::synthesis_store::tests::{add_bare_remote, init_repo, World};
 
-const DRAFT: &str = ".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml";
+const TASK: &str = ".synthesis/drafts/Core/1a0773af064-0000-5406e765/draft.toml";
 
 /// A mock application with the project of `world` open.
 pub(crate) struct Opened {
@@ -86,7 +86,7 @@ fn journal_exists(world: &World) -> bool {
 // SBM-FR-XHIC, SBM-FR-UJEC: the branch exists and the copy did not start. The
 // open resumes the migration and does not mount the empty worktree.
 #[test]
-fn a_journal_after_the_branch_resumes_and_moves_the_drafts() {
+fn a_journal_after_the_branch_resumes_and_moves_the_tasks() {
     let world = legacy_world();
     stop_after_the_branch(&world);
     let opened = open(&world);
@@ -95,17 +95,17 @@ fn a_journal_after_the_branch_resumes_and_moves_the_drafts() {
     opened.stop();
 
     assert!(
-        tracked(&world.repo(), ".synthesis/").contains(&DRAFT.to_string()),
+        tracked(&world.repo(), ".synthesis/").contains(&TASK.to_string()),
         "the author's branch is not changed"
     );
     let store_root = opened.project().store_root().expect("the storage root is the worktree");
-    assert!(store_root.join(DRAFT).exists(), "the drafts are readable in the storage root");
+    assert!(store_root.join(TASK).exists(), "the tasks are readable in the storage root");
     assert!(!journal_exists(&world));
     assert_eq!(opened.status().migration.state, MigrationPhase::Done);
 }
 
 // SBM-FR-XHIC, SBM-FR-UJEC: a resume that cannot run leaves the content root
-// as the storage root, and every draft stays where it can be read.
+// as the storage root, and every task stays where it can be read.
 #[test]
 fn a_blocked_resume_keeps_the_content_root_as_the_storage_root() {
     let world = legacy_world();
@@ -119,7 +119,7 @@ fn a_blocked_resume_keeps_the_content_root_as_the_storage_root() {
     assert_eq!(opened.project().store_root(), None);
     let synthesis = opened.project().require_synthesis_root().unwrap();
     assert_eq!(synthesis.path(), world.repo_path.as_path());
-    assert!(world.repo_path.join(DRAFT).exists(), "the draft is still in the content root");
+    assert!(world.repo_path.join(TASK).exists(), "the task is still in the content root");
     assert_eq!(opened.status().migration.state, MigrationPhase::Blocked);
     assert!(journal_exists(&world), "the journal stays for the next open");
 }
@@ -133,7 +133,7 @@ fn stop_after_the_removal_commit(world: &World) {
     ensure_worktree(world.content.access(), &primary, &store_dir).unwrap();
     let store = world.content.rerooted(store_dir.clone());
     migration::copy_moved_set(&world.content, &store).unwrap();
-    crate::drafts::git_storage::ensure_git_files(&store).unwrap();
+    crate::tasks::git_storage::ensure_git_files(&store).unwrap();
     crate::synthesis_store::sync::commit_all(&repo::open_store(&store_dir).unwrap()).unwrap();
     commit_the_removal(world);
     write_journal(world, "remove_from_author_branch");
@@ -145,13 +145,13 @@ fn stop_after_the_removal_commit(world: &World) {
 fn a_journal_after_the_removal_commit_resumes_and_cleans_up() {
     let world = legacy_world();
     stop_after_the_removal_commit(&world);
-    assert!(world.repo_path.join(DRAFT).exists(), "the copy is still in the checkout");
+    assert!(world.repo_path.join(TASK).exists(), "the copy is still in the checkout");
     let opened = open(&world);
 
     opened.mount(&world);
     opened.stop();
 
-    assert!(!world.repo_path.join(DRAFT).exists(), "the cleanup ran");
+    assert!(!world.repo_path.join(TASK).exists(), "the cleanup ran");
     assert!(opened.project().store_root().is_some());
     assert!(!journal_exists(&world));
     assert_eq!(opened.status().migration.state, MigrationPhase::Done);
@@ -261,7 +261,7 @@ fn a_request_during_a_mount_is_kept_and_runs_once_after_it() {
 // legacy repository copy the content once. The author's branch does not move, the
 // store root is set, and no blocker shows.
 #[test]
-fn two_mounts_at_once_move_the_drafts_once_and_show_no_blocker() {
+fn two_mounts_at_once_move_the_tasks_once_and_show_no_blocker() {
     let world = legacy_world();
     let before = world.repo().head().unwrap().peel_to_commit().unwrap().id();
     let opened = open(&world);
@@ -283,7 +283,7 @@ fn two_mounts_at_once_move_the_drafts_once_and_show_no_blocker() {
     let repo = world.repo();
     assert_eq!(repo.head().unwrap().peel_to_commit().unwrap().id(), before);
     let store_root = opened.project().store_root().expect("the store root is set");
-    assert!(store_root.join(DRAFT).exists(), "the drafts are in the store root");
+    assert!(store_root.join(TASK).exists(), "the tasks are in the store root");
     let status = opened.status();
     assert_eq!(status.migration.state, MigrationPhase::Done);
     assert!(status.migration.blocker.is_none());
@@ -307,7 +307,7 @@ fn the_mount_gives_the_indexes_the_store_root_and_tells_the_panels() {
     );
     let changed = Arc::new(AtomicUsize::new(0));
     let sink = changed.clone();
-    opened.app.listen(crate::drafts::DRAFTS_CHANGED, move |_| {
+    opened.app.listen(crate::tasks::TASKS_CHANGED, move |_| {
         sink.fetch_add(1, Ordering::SeqCst);
     });
 
@@ -316,7 +316,7 @@ fn the_mount_gives_the_indexes_the_store_root_and_tells_the_panels() {
 
     let store_root = opened.project().store_root().expect("the store root is set");
     assert_eq!(indexer.root_fs().unwrap().synthesis_root().path(), store_root.as_path());
-    assert!(changed.load(Ordering::SeqCst) >= 1, "a 'drafts changed' event was emitted");
+    assert!(changed.load(Ordering::SeqCst) >= 1, "a 'tasks changed' event was emitted");
 }
 
 // SBM-FR-DPJE: the library index, the attribution baseline, and the MCP servers
@@ -376,14 +376,14 @@ fn the_mount_gives_the_library_and_the_mcp_servers_the_store_root() {
     );
 }
 
-// SBY-FR-XOMT, SBY-FR-VNAE: `share_draft` and the command reach the thread of the
+// SBY-FR-XOMT, SBY-FR-VNAE: `share_task` and the command reach the thread of the
 // mounted store.
 #[test]
 fn a_share_reaches_the_thread_of_the_store() {
     use crate::synthesis_store::sync::tests::write_in;
     let world = legacy_world();
     let opened = open(&world);
-    assert!(crate::synthesis_store::commands::share_drafts(
+    assert!(crate::synthesis_store::commands::share_tasks(
         opened.app.handle().clone(),
         Default::default()
     )
@@ -406,11 +406,11 @@ fn a_share_reaches_the_thread_of_the_store() {
     };
 
     write_in(&world.store_dir(), prompt, "one\n");
-    crate::synthesis_store::state::share_draft(opened.app.handle(), "1a0773af064-0000-5406e765");
+    crate::synthesis_store::state::share_task(opened.app.handle(), "1a0773af064-0000-5406e765");
     wait_for("one\n");
 
     write_in(&world.store_dir(), prompt, "two\n");
-    crate::synthesis_store::commands::share_drafts(opened.app.handle().clone(), Default::default())
+    crate::synthesis_store::commands::share_tasks(opened.app.handle().clone(), Default::default())
         .unwrap();
     wait_for("two\n");
     opened.stop();

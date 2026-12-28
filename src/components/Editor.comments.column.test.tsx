@@ -31,10 +31,10 @@ import type { Discussion } from "../types";
 import type { EditorProps } from "./Editor/props";
 
 /**
- * CMT-comments.md and DDS-draft-discussion.md, driven through the real Editor.
+ * CMT-comments.md and DDS-task-discussion.md, driven through the real Editor.
  *
  * The Editor tab sets the file's discussions in the discussion column of the
- * draft tab (CMT-FR-01, DDS-FR-KTVW): one grid below the toolbar, with the
+ * task tab (CMT-FR-01, DDS-FR-KTVW): one grid below the toolbar, with the
  * document column, the splitter and the column. What is exercised here is that
  * layout, the toolbar controls of the column, the routes into it (Discuss, the
  * Comment affordance, a highlight, the Comments panel), and the events it
@@ -227,7 +227,7 @@ const openDiscuss = () => {
 function expectNoFloatingDiscussion() {
   expect(document.querySelector(".action-control__discussions")).toBeNull();
   expect(document.querySelector(".action-control__panel")).toBeNull();
-  expect(document.querySelector(".draft-composer")).toBeNull();
+  expect(document.querySelector(".task-composer")).toBeNull();
   expect(screen.queryByRole("button", { name: /^(Show|Hide) discussion\b/ })).toBeNull();
 }
 
@@ -388,7 +388,7 @@ describe("EDT-FR-16, CMT-FR-29: the column's controls in the toolbar cluster", (
 describe("ACT-FR-BRZK, DDS-FR-JWNC: Discuss and the column", () => {
   it("ACT-FR-BRZK: is disabled with its reason while the column is shown", async () => {
     await mount();
-    await screen.findByTestId("draft-open-discussion");
+    await screen.findByTestId("task-open-discussion");
     const discuss = openDiscuss();
     expect(discuss).toBeDisabled();
     expect(discuss).toHaveAttribute("title", "The discussion is already beside the file");
@@ -435,7 +435,7 @@ describe("CMT-FR-05, DDS-FR-QMBC: Comment on a selection", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Comment on selection" }));
 
       await waitFor(() => expect(column().hidden).toBe(false));
-      const opening = within(column()).getByTestId("draft-open-discussion");
+      const opening = within(column()).getByTestId("task-open-discussion");
       expect(within(opening).getByTestId("discussion-opening-fragment")).toHaveTextContent(
         "the first session",
       );
@@ -568,7 +568,7 @@ describe("DDS-FR-VHZN, CMT-FR-61: the opening composer names the file", () => {
     "DDS-FR-VHZN, ACT-FR-BRZK: a %s is called a %s in the empty statement, the composer and the reason on Discuss",
     async (artifactType, noun) => {
       await mount({ artifactType });
-      const opening = await within(column()).findByTestId("draft-open-discussion");
+      const opening = await within(column()).findByTestId("task-open-discussion");
       expect(opening).toHaveTextContent(`Nothing has been said about this ${noun} yet.`);
       const field = within(opening).getByRole("textbox", { name: `Discuss this ${noun}` });
       expect(field).toHaveAttribute("placeholder", `Ask @Gerald about this ${noun}…`);
@@ -601,7 +601,7 @@ describe("DDS-FR-VHZN, CMT-FR-61: the opening composer names the file", () => {
       "Begin another discussion about this specification",
     );
     fireEvent.click(another);
-    expect(await within(column()).findByTestId("draft-open-discussion")).toHaveTextContent(
+    expect(await within(column()).findByTestId("task-open-discussion")).toHaveTextContent(
       "This begins another discussion about this specification.",
     );
   });
@@ -656,7 +656,7 @@ describe("CMT-FR-35: the column's controls are graphical", () => {
     await mount({ threads: [] });
     selectInBody("the first session");
     fireEvent.click(await screen.findByRole("button", { name: "Comment on selection" }));
-    const opening = within(await within(column()).findByTestId("draft-open-discussion"));
+    const opening = within(await within(column()).findByTestId("task-open-discussion"));
     await opening.findByTestId("discussion-opening-fragment");
 
     for (const name of ["Post", "Cancel"]) {
@@ -834,7 +834,7 @@ describe("CMS-FR-51, CMS-FR-31 / CMT-FR-04: the column redraws from the event, n
       expect(screen.queryByLabelText("Reply to thread t1")).not.toBeInTheDocument(),
     );
     expect(within(column()).getByRole("button", { name: "1 resolved" })).toBeInTheDocument();
-    expect(within(column()).getByTestId("draft-open-discussion")).toHaveTextContent(
+    expect(within(column()).getByTestId("task-open-discussion")).toHaveTextContent(
       "The discussion about this file is resolved.",
     );
     expect(reads(backend)).toBe(before);

@@ -227,43 +227,43 @@ pub fn live_run_on_worktree<R: tauri::Runtime>(
     on_this.then(|| (run.id.clone(), run.is_merge()))
 }
 
-/// GRD-FR-DXWL: the draft's non-terminal run, if it has one.
-pub(super) fn non_terminal_run_for_draft<'a>(
+/// GRD-FR-DXWL: the task's non-terminal run, if it has one.
+pub(super) fn non_terminal_run_for_task<'a>(
     queue: &'a GraduationQueue,
-    draft_id: &str,
+    task_id: &str,
 ) -> Option<&'a GraduationRun> {
     queue
         .runs
         .iter()
-        .find(|r| r.input.draft_id == draft_id && !r.state.is_terminal() && !r.work_is_done())
+        .find(|r| r.input.task_id == task_id && !r.state.is_terminal() && !r.work_is_done())
 }
 
-/// The most recent run for a draft, terminal or not.
-pub fn latest_run_for<'a>(queue: &'a GraduationQueue, draft_id: &str) -> Option<&'a GraduationRun> {
-    queue.runs.iter().rev().find(|r| r.input.draft_id == draft_id)
+/// The most recent run for a task, terminal or not.
+pub fn latest_run_for<'a>(queue: &'a GraduationQueue, task_id: &str) -> Option<&'a GraduationRun> {
+    queue.runs.iter().rev().find(|r| r.input.task_id == task_id)
 }
 
-/// DRS-FR-KQTW: whether the draft's `graduated` status stands.
+/// DRS-FR-KQTW: whether the task's `graduated` status stands.
 ///
-/// It stands while any run of that draft has committed its work onto a stream
+/// It stands while any run of that task has committed its work onto a stream
 /// and is not `discarded`.
-pub fn draft_graduation_stands(queue: &GraduationQueue, draft_id: &str) -> bool {
+pub fn task_graduation_stands(queue: &GraduationQueue, task_id: &str) -> bool {
     queue.runs.iter().any(|run| {
-        run.input.draft_id == draft_id
+        run.input.task_id == task_id
             && !run.commits.is_empty()
             && run.state != GraduationRunState::Discarded
     })
 }
 
-/// DRS-FR-18: one draft's row in the Drafts panel.
-pub fn draft_graduation(queue: &GraduationQueue, draft_id: &str) -> Option<DraftGraduation> {
-    let run = latest_run_for(queue, draft_id)?;
-    Some(DraftGraduation {
+/// DRS-FR-18: one task's row in the Tasks panel.
+pub fn task_graduation(queue: &GraduationQueue, task_id: &str) -> Option<TaskGraduation> {
+    let run = latest_run_for(queue, task_id)?;
+    Some(TaskGraduation {
         run_id: run.id.clone(),
         state: run.state,
-        locked: run.locks_draft(),
-        graduated: draft_graduation_stands(queue, draft_id),
-        openspec_change: run.openspec.as_ref().map(|data| DraftOpenSpecChange {
+        locked: run.locks_task(),
+        graduated: task_graduation_stands(queue, task_id),
+        openspec_change: run.openspec.as_ref().map(|data| TaskOpenSpecChange {
             name: data.change.clone(),
             stream_id: run.stream_id.clone(),
         }),
@@ -293,38 +293,38 @@ pub(super) fn project_key<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Strin
     app.open_project_state().map(|state| state.slot_key()).unwrap_or_default()
 }
 
-/// GHP-FR-SRDL: refuse a publication against a draft a **non-terminal** run
+/// GHP-FR-SRDL: refuse a publication against a task a **non-terminal** run
 /// holds.
 ///
-/// Weaker than [`require_unlocked_draft`] on purpose: a `graduated` draft is
-/// publishable, because publication changes the draft's metadata and not its
-/// prompt or its local graduation. What it refuses is a draft an agent is
+/// Weaker than [`require_unlocked_task`] on purpose: a `graduated` task is
+/// publishable, because publication changes the task's metadata and not its
+/// prompt or its local graduation. What it refuses is a task an agent is
 /// working from right now.
 pub fn require_no_running_graduation<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: &str,
+    task_id: &str,
 ) -> Result<(), String> {
     let Some(queue) = project_queue(app) else {
         return Ok(());
     };
-    if non_terminal_run_for_draft(&queue, draft_id).is_some() {
-        return Err(ERR_DRAFT_LOCKED.to_string());
+    if non_terminal_run_for_task(&queue, task_id).is_some() {
+        return Err(ERR_TASK_LOCKED.to_string());
     }
     Ok(())
 }
 
-/// DRS-FR-19: refuse a draft-storage write against a draft a run holds.
-pub fn require_unlocked_draft<R: tauri::Runtime>(
+/// DRS-FR-19: refuse a task-storage write against a task a run holds.
+pub fn require_unlocked_task<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: &str,
+    task_id: &str,
 ) -> Result<(), String> {
     let Some(queue) = project_queue(app) else {
         return Ok(());
     };
-    if non_terminal_run_for_draft(&queue, draft_id).is_some()
-        || draft_graduation_stands(&queue, draft_id)
+    if non_terminal_run_for_task(&queue, task_id).is_some()
+        || task_graduation_stands(&queue, task_id)
     {
-        return Err(ERR_DRAFT_LOCKED.to_string());
+        return Err(ERR_TASK_LOCKED.to_string());
     }
     Ok(())
 }

@@ -2,8 +2,8 @@
 //!
 //! The per-machine home for the records this application keeps about a
 //! **repository** rather than about a checkout of one: the conversation logs of
-//! `CMS-comments-storage.md` and the draft statistics logs of
-//! `DSS-draft-statistics-storage.md`.
+//! `CMS-comments-storage.md` and the task statistics logs of
+//! `DSS-task-statistics-storage.md`.
 //!
 //! Two properties decide everything here. The store is keyed by the
 //! **repository identity** — the repository's primary worktree — so every
@@ -37,12 +37,12 @@ pub const IDENTITY_FILE: &str = "repository.toml";
 /// RMS-FR-MVDU: the conversation logs of `CMS-comments-storage.md` (CMS-FR-37).
 pub const COMMENTS_DIRNAME: &str = "comments";
 
-/// RMS-FR-MVDU: the per-draft logs of `DSS-draft-statistics-storage.md`
+/// RMS-FR-MVDU: the per-task logs of `DSS-task-statistics-storage.md`
 /// (DSS-FR-KQVN).
 pub const STATISTICS_DIRNAME: &str = "statistics";
 
-/// RMS-FR-MVDU: one draft's own conversation folder, addressed by its stable id.
-pub const DRAFTS_DIRNAME: &str = "drafts";
+/// RMS-FR-MVDU: one task's own conversation folder, addressed by its stable id.
+pub const TASKS_DIRNAME: &str = "drafts";
 
 /// CMS-FR-GJEY / CEP-FR-IISM: one OpenSpec change's own folder, addressed by
 /// its stream id and its change name.
@@ -292,7 +292,7 @@ mod tests {
     }
 
     /// RMS-FR-MVDU: a populated store holds the identity record, the two log
-    /// folders, and one folder per draft — and nothing of the project.
+    /// folders, and one folder per task — and nothing of the project.
     #[test]
     fn rms_a_store_holds_the_named_folders_and_the_identity_record() {
         let dir = tempfile::TempDir::new().expect("tempdir");
@@ -303,7 +303,7 @@ mod tests {
         assert!(store.join(IDENTITY_FILE).is_file());
         // Each folder is its owner's to create, so an empty store holds none of
         // them (RMS-FR-KRYP) — and a populated one holds exactly these.
-        for owned in [COMMENTS_DIRNAME, STATISTICS_DIRNAME, DRAFTS_DIRNAME] {
+        for owned in [COMMENTS_DIRNAME, STATISTICS_DIRNAME, TASKS_DIRNAME] {
             assert!(!store.join(owned).exists(), "{owned} is its owner's to create");
             std::fs::create_dir_all(store.join(owned)).expect("the owner's write");
         }
@@ -317,7 +317,7 @@ mod tests {
             held,
             vec![
                 COMMENTS_DIRNAME.to_string(),
-                DRAFTS_DIRNAME.to_string(),
+                TASKS_DIRNAME.to_string(),
                 IDENTITY_FILE.to_string(),
                 STATISTICS_DIRNAME.to_string(),
             ],

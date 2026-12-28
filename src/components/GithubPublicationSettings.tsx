@@ -188,7 +188,7 @@ export function GithubPublicationSettingsGroup() {
     type === null ? NO_TYPE : (offered.find((n) => sameType(n, type)) ?? type);
 
   return (
-    <SettingsCard title="Publishing changes as issues" testId="settings-github-publication">
+    <SettingsCard title="Publishing tasks as issues" testId="settings-github-publication">
       <SettingsMore summary="What these settings decide">
         <p>
           Publish to GitHub can create a root issue, or a sub-issue of an open issue in the same
@@ -322,7 +322,7 @@ export function GithubPublicationSettingsGroup() {
           <SettingsRow
             setting="project/github-polling:note-issue-type"
             htmlFor="publication-note-issue-type"
-            note="The Type control of Publish to GitHub on a note starts on this Type. It does not change the Types of changes."
+            note="The Type control of Publish to GitHub on a note starts on this Type. It does not change the Types of tasks."
           >
             <select
               id="publication-note-issue-type"

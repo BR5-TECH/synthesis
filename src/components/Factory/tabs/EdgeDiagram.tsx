@@ -1,5 +1,5 @@
 /**
- * The edge diagram of the change request tab (`CRA-change-request-approval.md`
+ * The edge diagram of the task tab (`CRA-task-approval.md`
  * CRA-FR-VPAG, CRA-FR-WGYA): each task as a node, each `blocks` edge as an
  * arrow, each proposed edge with **Accept** on it, and each overlap with no
  * edge as a dashed line. Nodes stand in columns by the length of the longest

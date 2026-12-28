@@ -5,7 +5,7 @@ description: Write the proof of delivery of finished work - one self-contained H
 
 # Proof of delivery
 
-The proof of delivery is evidence of what a run delivered. The author reads it before the diff, in the application, from the change itself. The application keeps the page with the change and shares it with the change, so a teammate reads it too. The page is for people only. Thus it must stand alone, be short, and be easy to read.
+The proof of delivery is evidence of what a run delivered. The author reads it before the diff, in the application, from the task itself. The application keeps the page with the task and shares it with the task, so a teammate reads it too. The page is for people only. Thus it must stand alone, be short, and be easy to read.
 
 ## The page
 

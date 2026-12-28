@@ -15,7 +15,7 @@ use crate::flow_validation::model::{parse_valid, FlowDocument};
 fn state_word(state: ItemState) -> &'static str {
     match state {
         ItemState::NotStarted => "not started",
-        ItemState::Drafting => "drafting",
+        ItemState::Written => "written",
         ItemState::InProgress => "in progress",
         ItemState::Done => "done",
         ItemState::Dropped => "dropped",
@@ -41,11 +41,11 @@ pub(super) fn flow_context_text(
             name_of(&s.item_id),
             state_word(s.state)
         ));
-        if let Some(d) = &s.draft {
-            out.push_str(&format!("; change \"{}\"", d.name));
+        if let Some(d) = &s.task {
+            out.push_str(&format!("; text \"{}\"", d.name));
         }
-        if s.draft_missing {
-            out.push_str("; its change is missing");
+        if s.task_missing {
+            out.push_str("; its text is missing");
         }
         if !s.blocked_by.is_empty() {
             let by: Vec<String> =
@@ -114,9 +114,9 @@ pub(super) fn extend_flow_material<R: tauri::Runtime>(
 ) {
     let Some((section, doc)) = flow_section(sections) else { return };
     let document_chars = section.body.chars().count();
-    let mut drafts = crate::drafts::list_drafts_impl(roots.synthesis).drafts;
-    crate::drafts::attach_graduation(app, &mut drafts);
-    let state = crate::flow_delivery::delivery_state(&doc, &drafts);
+    let mut tasks = crate::tasks::list_tasks_impl(roots.synthesis).tasks;
+    crate::tasks::attach_graduation(app, &mut tasks);
+    let state = crate::flow_delivery::delivery_state(&doc, &tasks);
     let overlaps = crate::flow_overlap::overlaps(&doc);
     let extra = flow_context_text(&doc, &state, &overlaps);
     let added = fits_with(document_chars, &extra, budget.bound_chars());
@@ -167,10 +167,7 @@ mod tests {
             text.contains("- t2 \"Form\" (task): not started; blocked by t3 \"Docs\""),
             "{text}"
         );
-        assert!(
-            text.contains("- t3 \"Docs\" (task): not started; its change is missing"),
-            "{text}"
-        );
+        assert!(text.contains("- t3 \"Docs\" (task): not started; its text is missing"), "{text}");
         assert!(text.contains("- t1 \"Tokenize\" and t2 \"Form\" share src/pay/form.rs"), "{text}");
 
         let quiet = parse_valid(r#"{"version":3}"#).unwrap();

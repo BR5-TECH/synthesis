@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { showPushFailure, showPushSucceeded } from "./pushToast";
-import { showDraftCreateFailed, showDraftOpenFailed, showWorktreeFallback } from "./shellToasts";
+import { showTaskCreateFailed, showTaskOpenFailed, showWorktreeFallback } from "./shellToasts";
 import { clearToasts, releaseToastsForRoot, resetToasts, visibleToasts } from "./toasts";
 
 beforeEach(() => {
@@ -39,20 +39,20 @@ describe("the push toast (NTF-FR-PSHT)", () => {
   });
 });
 
-describe("the draft toasts (NTF-FR-DRFT)", () => {
+describe("the task toasts (NTF-FR-DRFT)", () => {
   it("NTF-FR-DRFT: a failed creation and a failed open each show an Error toast with the failure text", () => {
-    showDraftCreateFailed("drafts store is malformed");
-    showDraftOpenFailed("draft_not_found");
-    expect(byKey("draft-create-failed")[0]).toMatchObject({
+    showTaskCreateFailed("tasks store is malformed");
+    showTaskOpenFailed("task_not_found");
+    expect(byKey("task-create-failed")[0]).toMatchObject({
       level: "Error",
-      title: "Change not created",
-      body: "drafts store is malformed",
+      title: "Task not created",
+      body: "tasks store is malformed",
       address: null,
     });
-    expect(byKey("draft-open-failed")[0]).toMatchObject({
+    expect(byKey("task-open-failed")[0]).toMatchObject({
       level: "Error",
-      title: "Change not opened",
-      body: "draft_not_found",
+      title: "Task not opened",
+      body: "task_not_found",
       address: null,
     });
   });

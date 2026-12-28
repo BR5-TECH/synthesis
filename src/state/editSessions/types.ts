@@ -131,7 +131,7 @@ export interface EditSession {
   seedToken: number;
   /**
    * EDT-FR-81: the session is **quiesced** — a surface is about to discard its
-   * edits on the author's instruction (the Changes panel's rollback,
+   * edits on the author's instruction (the Commits panel's rollback,
    * CHG-FR-60), so it neither schedules nor starts a write.
    *
    * A scheduled write is cancelled rather than performed, a further edit

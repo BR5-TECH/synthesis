@@ -6,10 +6,10 @@
 import type { PullRequestFeature } from "../../state/pullRequestSessions";
 import type { PullRequestIssueRef, PullRequestLinkOutcome } from "../../types";
 
-/** CPR-FR-IDRP: one task: the issue a draft of the branch was published as. */
+/** CPR-FR-IDRP: one task: the issue a task of the branch was published as. */
 export interface PullRequestTask {
-  draftId: string;
-  draftName: string;
+  taskId: string;
+  taskName: string;
   issue: PullRequestIssueRef;
 }
 

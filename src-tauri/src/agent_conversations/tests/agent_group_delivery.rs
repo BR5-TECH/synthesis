@@ -64,18 +64,18 @@ fn a_meta_turn_that_proposes_a_change_carries_the_advisors_list() {
         advice_or(
             r,
             exchange,
-            tool_reply(crate::tools::propose_draft_changes::NAME, proposal_args("Meta rewrite.")),
+            tool_reply(crate::tools::propose_task_changes::NAME, proposal_args("Meta rewrite.")),
         )
     });
     let h = Harness::with_patient_seam(Box::new(seam));
     h.mount();
     h.create_agent("arch", "ARCH-PERSONA");
     h.create_agent("sec", "SEC-PERSONA");
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what would you change?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what would you change?"]);
     switch(&h, true, 60);
     dispatch_group(&h, &["arch"], &thread).expect("dispatch");
     h.join_turns();
-    let folded = folded_discussion(&h, &draft_id, &thread.id);
+    let folded = folded_discussion(&h, &task_id, &thread.id);
     let proposal = folded
         .comments
         .iter()
@@ -114,7 +114,7 @@ fn a_synthesis_call_without_text_is_not_carried_out() {
     h.mount();
     h.create_agent("arch", "ARCH-PERSONA");
     h.create_agent("sec", "SEC-PERSONA");
-    let (draft_id, thread) = seed_discussion(&h, &["@arch @sec what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch @sec what now?"]);
     switch(&h, true, 60);
     dispatch_group(&h, &["arch", "sec"], &thread).expect("dispatch");
     h.join_turns();
@@ -123,7 +123,7 @@ fn a_synthesis_call_without_text_is_not_carried_out() {
     assert_eq!(synthesis_calls, 2, "the first call was told to add the text");
     let set = crate::comments::read_question_set(&h.root(), &h.root(), &thread.id).expect("a set");
     assert_eq!(set.questions.len(), 1);
-    let folded = folded_discussion(&h, &draft_id, &thread.id);
+    let folded = folded_discussion(&h, &task_id, &thread.id);
     let synthesis = folded
         .comments
         .iter()
@@ -173,8 +173,8 @@ fn a_synthesis_turn_on_an_artifact_is_told_the_prompt_proposal_tool() {
         held.body
     );
     assert!(
-        !held.body.contains(crate::tools::propose_draft_changes::NAME),
-        "an artifact turn has no draft proposal tool: {}",
+        !held.body.contains(crate::tools::propose_task_changes::NAME),
+        "an artifact turn has no task proposal tool: {}",
         held.body
     );
     let offered: Vec<String> = synthesis.tools.iter().map(|t| t.name.to_string()).collect();
@@ -213,7 +213,7 @@ fn the_join_ends_the_calls_of_an_advisor_it_cancels() {
         Some((meta.id.clone(), "sec".into())),
     );
     let handle = h.app.handle().clone();
-    turns.begin_tool_call(&handle, &advisor.id, "search_changes", None).expect("call");
+    turns.begin_tool_call(&handle, &advisor.id, "search_tasks", None).expect("call");
     let on_meta = turns.in_flight(None).into_iter().find(|t| t.id == meta.id).expect("meta");
     assert_eq!(on_meta.active_tool_calls.len(), 1);
 
@@ -367,7 +367,7 @@ fn a_surface_of_a_group_agent_is_recorded_on_its_own_turn() {
     h.mount();
     h.create_agent("arch", "ARCH-PERSONA");
     h.create_agent("sec", "SEC-PERSONA");
-    let (draft_id, thread) = seed_discussion(&h, &["@arch @sec what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch @sec what now?"]);
     switch(&h, true, 60);
     let group = dispatch_group_impl(
         &h.app.handle().clone(),
@@ -382,7 +382,7 @@ fn a_surface_of_a_group_agent_is_recorded_on_its_own_turn() {
     assert_eq!(group.mode, "synthesis");
     let arch = h.terminal.lock().unwrap().iter().find(|t| t.nickname == "arch").cloned().unwrap();
     assert_eq!(arch.state, AgentTurnState::AwaitingReply);
-    let folded = folded_discussion(&h, &draft_id, &thread.id);
+    let folded = folded_discussion(&h, &task_id, &thread.id);
     let shown: Vec<_> = folded
         .comments
         .iter()

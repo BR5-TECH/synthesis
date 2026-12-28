@@ -1,9 +1,9 @@
-//! A PR summary run, and the run summary a draft run keeps
+//! A PR summary run, and the run summary a task run keeps
 //! (`GRD-graduation.md` GRD-FR-KAKU, GRD-FR-HMDW, GRD-FR-JAUJ, GRD-FR-TYVT,
 //! GRD-FR-MACY, GRD-FR-SWHW, GRD-FR-CCHK, GRD-FR-CQGB, GRD-FR-UUGP).
 //!
 //! A PR summary run is one agent turn that reads the change of a head branch
-//! and returns a title and a description for its pull request. It has no draft
+//! and returns a title and a description for its pull request. It has no task
 //! and no stream, it changes no file, and it makes no commit. It waits in a
 //! queue of its own, `pr:<head>`, and holds that queue and one project slot on
 //! the terms of every run.
@@ -237,10 +237,10 @@ pub(crate) fn enqueue_pull_request_summary<R: tauri::Runtime>(
         return refuse(ERR_NO_RUN_SUMMARIES.to_string());
     }
 
-    // GRD-FR-KAKU: no draft and no stream. The captured input stays empty.
+    // GRD-FR-KAKU: no task and no stream. The captured input stays empty.
     let input = CapturedGraduationInput {
-        draft_id: String::new(),
-        draft_name: String::new(),
+        task_id: String::new(),
+        task_name: String::new(),
         prompt: String::new(),
         prompt_checksum: String::new(),
         captured_at: crate::notes::now_rfc3339(),

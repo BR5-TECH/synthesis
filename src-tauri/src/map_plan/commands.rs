@@ -60,7 +60,7 @@ pub(crate) fn record_row_decision<R: tauri::Runtime>(
     let milestone = result.and_then(|r| r.milestone_number.as_ref()).map(ToString::to_string);
     let kind = if milestone.is_some() { SubjectKind::Milestone } else { SubjectKind::Item };
     let made = result.and_then(|r| {
-        r.issue_number.as_ref().map(ToString::to_string).or_else(|| r.draft_id.clone())
+        r.issue_number.as_ref().map(ToString::to_string).or_else(|| r.task_id.clone())
     });
     let subject =
         DecisionSubject { kind, reference: milestone.or(made), name: row.title().to_string() };

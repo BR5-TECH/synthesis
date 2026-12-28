@@ -1,0 +1,134 @@
+---
+title: Discuss a task
+description: Talk to an agent until the text of the task says what you want. The agent proposes edits, and only you accept them.
+specs: [DDS, CMT, DCR, DQA, CTA, CMP, AGT, DCP, NTS, CVP, SET]
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+**What you need**: a service that answers. See [AI providers](/synthesis/setup/ai-providers/).
+
+## Start a discussion
+
+<Steps>
+
+1. Open the task. The column **Discussion** is beside the text. If you do not see it, select the speech bubble at the right end of the bar above the text.
+2. Write what you want to know or to change.
+3. Select **Post**, or press <kbd>⌘ Enter</kbd>, or <kbd>Ctrl Enter</kbd> on Linux and Windows.
+
+</Steps>
+
+Gerald answers. An agent in a discussion knows the text of the task, and can read the specifications and documents of your project. It does not read source code, so describe the code that matters.
+
+To end an answer, select **Stop**. If an agent could not answer, select **Retry**.
+
+### Discuss one passage
+
+Select words in the text, then the comment button that shows beside them. Your comment opens a discussion about that passage only, and the passage stays marked in the text.
+
+A task can have several discussions. The buttons at the top of the column go from one to another, and **+** starts one more.
+
+### Give the agent a file
+
+In the comment field, select the paperclip, **Attach**, then **Attach a file…** or **Attach a link…**. A file can be an image, a PDF, a DOCX, plain text, or Markdown, with at most 10 MB. A scanned PDF has no text, so an agent cannot read it.
+
+### Write a comment that no agent answers
+
+Select **Comment only** beside **Post**, or press <kbd>⇧ ⌘ Enter</kbd>, or <kbd>Ctrl Shift Enter</kbd> on Linux and Windows.
+
+## Ask another agent
+
+Type `@` and select an agent.
+
+| You write | Who answers |
+| --- | --- |
+| No name | The agents that you named last in this discussion. If you named nobody, Gerald |
+| `@arch` | The agent with the nickname `arch` |
+| `@arch @sec` | The two agents |
+| `@all` | Every agent of the project that can answer |
+
+[Your own agents](/synthesis/extend/agents/) explains how to make one.
+
+### Get one answer from several agents
+
+When a project has more agents than Gerald, they work as a group:
+
+- If you name one agent, it can ask the others for advice before it answers.
+- If you name several, or `@all`, each one answers, and then one agent writes a **Synthesis** of the answers.
+
+To turn this off for yourself, open **Settings**, **Agents and tools**, **Project Agents**, and turn off **Multi-persona conversations**.
+
+## Decide the edits of an agent
+
+Ask for a result, for example "Add the error cases" or "Make this shorter". The agent proposes edits, and they show in the text: added text is green, and removed text is red with a line through it.
+
+<Shot
+  name="edits"
+  alt="The text of a task with an edit of an agent, the buttons Accept, Reject, and Discuss beside it, and the bar below the text that goes from edit to edit"
+/>
+
+| Button | What it does |
+| --- | --- |
+| **Accept** | Puts the edit into the text |
+| **Reject** | Leaves the text as it is |
+| **Discuss →** | Opens a discussion about this edit |
+| **Previous**, **Next** | Go to another edit. The keys are <kbd>⌥ ↑</kbd> and <kbd>⌥ ↓</kbd>, or <kbd>Alt ↑</kbd> and <kbd>Alt ↓</kbd> |
+| **Accept the rest** | Accepts each edit that you did not decide |
+| **Reject all** | Rejects each edit that you did not decide |
+
+**To correct an edit before you accept it**, click in the green text and write. The text itself stays as it was until you select **Accept**.
+
+**To decide in words**, write to the agent: "Accept the first two edits and reject the last one."
+
+While edits wait, you can continue to write in the text. Each accepted edit adds a version to [History](/synthesis/work/write-a-task/#read-an-earlier-version).
+
+An edit of a diagram shows the new diagram in its place. Select **Compare** to see the old one and the new one side by side.
+
+<Aside title="Agents only propose">
+  No agent writes into your text. An edit goes in when you accept it, or when you tell an agent to accept it.
+</Aside>
+
+## Answer questions
+
+When an agent needs a decision, it asks. Its questions stand above the comment field, and you answer them before you can write the next comment.
+
+<Shot
+  name="question"
+  width={480}
+  alt="A question of an agent with answers to select, a field for your own answer, and the Submit button"
+/>
+
+<Steps>
+
+1. Select an answer. To answer in your own words, select **Something else — I will say**.
+2. If you want, add a note to your answer.
+3. Select **Next ›**, and answer each question.
+4. Select **Submit**.
+
+</Steps>
+
+The agent gets all your answers at the same time and continues.
+
+## End a discussion
+
+Select **⋯** at the top of the discussion, then **Mark resolved**. A resolved discussion takes no more comments. You can still read it: select **resolved** beside the discussion buttons. To continue it, select **Reopen discussion**.
+
+You cannot edit or delete a comment.
+
+## Discuss files, documents, and notes
+
+The same works in other places:
+
+- **A file or a document**: open it, and use the column beside it. There, **This document** has the discussions of the file, and **Project** has the project conversation. An agent can propose edits to a Markdown document as it does to a task.
+- **A note**: in the **Notes** panel, select **⋯** on the note, then **Discuss**.
+
+The **Comments** panel lists every discussion of the project. Select one to open it at its place.
+
+## If an agent gives no good answer
+
+- **The document is above the size limit**: a warning beside the percentage at the top of the discussion says so. The agent gets only a part of the text. [Split the task](/synthesis/work/write-a-task/#split-a-large-task) or make it shorter.
+- **The percentage is high**: this discussion uses most of the text that the model can read at a time. Resolve the discussion and start another one.
+- **The agent cannot read a document**: it reads only files that have a type. [Give the file the type **Document**](/synthesis/work/notes-and-documents/#let-agents-read-and-change-a-project-file).
+- **The text this edit alters is no longer in the prompt**: you changed the text below the edit. Reject the edit, or undo your own change.
+- **Nobody answers**: check the provider in **Settings**, **AI providers**, **AI API**. See [AI providers](/synthesis/setup/ai-providers/).

@@ -1,5 +1,5 @@
 /**
- * What a draft's tab says about a refused image and about its History
+ * What a task's tab says about a refused image and about its History
  * (`../../../specifications/ui/NAW-new-artifact.md`).
  *
  * Pure functions over what the backend returned, kept out of the tab because
@@ -7,7 +7,7 @@
  * which is what makes the rail's wording and the refusals checkable without
  * mounting anything.
  */
-import type { DraftHistoryEntry, DraftHistoryList } from "../../types";
+import type { TaskHistoryEntry, TaskHistoryList } from "../../types";
 
 export function isRefusal(error: unknown, token: string): boolean {
   return String(error).includes(token);
@@ -18,11 +18,11 @@ export function isRefusal(error: unknown, token: string): boolean {
  *
  * The refusals divide in **what kind of thing went wrong**, because the three
  * kinds call for three different responses: the image was not acceptable, so
- * bring a different picture; the draft takes no write while its run holds it,
+ * bring a different picture; the task takes no write while its run holds it,
  * which is the same reason the tab's read-only presentation already states
  * (NAW-FR-44); or the store did not happen, which is nothing the author did and
  * which they may simply try again (per
- * `../../../specifications/core/DAS-draft-assets.md` DAS-FR-03, DAS-FR-04).
+ * `../../../specifications/core/DAS-task-assets.md` DAS-FR-03, DAS-FR-04).
  *
  * Exported so the wording is testable on its own, and matched as a substring
  * because a Tauri command's rejection arrives as the error's own text rather
@@ -38,8 +38,8 @@ export function imageRefusal(error: string): string {
   if (error.includes("malformed_image")) {
     return "That image could not be read. Try a different one.";
   }
-  if (error.includes("draft_locked_by_graduation")) {
-    return "This change takes no edits while its implementation holds it.";
+  if (error.includes("task_locked_by_graduation")) {
+    return "This task takes no edits while its implementation holds it.";
   }
   if (error.includes("asset_store_failed")) {
     return "The image could not be stored. Nothing was written — you can try again.";
@@ -50,13 +50,13 @@ export function imageRefusal(error: string): string {
 /**
  * NAW-FR-38: what a version's row says about where it stands.
  *
- * `Original` keeps its label for the draft's whole life; the newest version an
+ * `Original` keeps its label for the task's whole life; the newest version an
  * acceptance produced is **Latest accepted**; every earlier accepted version is
- * **Superseded**. No row is ever marked as the current draft — where the live
+ * **Superseded**. No row is ever marked as the current task — where the live
  * prompt has moved on, the rail says that of the *live prompt* (NAW-FR-37)
  * rather than withdrawing the newest version's label.
  */
-export function standingOf(entry: DraftHistoryEntry, entries: DraftHistoryEntry[]): string {
+export function standingOf(entry: TaskHistoryEntry, entries: TaskHistoryEntry[]): string {
   if (entry.source.kind === "original") return "Original";
   const newestAccepted = [...entries]
     .reverse()
@@ -65,7 +65,7 @@ export function standingOf(entry: DraftHistoryEntry, entries: DraftHistoryEntry[
 }
 
 /** NAW-FR-07: whose version it is — `Original`, or the agent that proposed it. */
-export function sourceLabelOf(entry: DraftHistoryEntry): string {
+export function sourceLabelOf(entry: TaskHistoryEntry): string {
   if (entry.source.kind === "original") return "Original";
   const agent = entry.source.agent;
   return agent.kind === "agent" ? `@${agent.handle}` : "An agent";
@@ -77,13 +77,13 @@ export function sourceLabelOf(entry: DraftHistoryEntry): string {
  * asserting an acceptance that may never have happened.
  *
  * Null while the live prompt and the newest version are the same bytes, which is
- * when the row is rendered plainly — and null for a draft holding no version,
+ * when the row is rendered plainly — and null for a task holding no version,
  * whose live prompt is the `Original` and has moved on from nothing.
  */
-export function liveMarkerFor(history: DraftHistoryList | null): string | null {
+export function liveMarkerFor(history: TaskHistoryList | null): string | null {
   if (!history || history.live.matchesLatest) return null;
   const newest = history.entries[history.entries.length - 1];
-  // A draft holding no version has moved on from nothing: its live prompt is the
+  // A task holding no version has moved on from nothing: its live prompt is the
   // `Original` itself, so there is no baseline for the marker to name.
   if (!newest) return null;
   return newest.source.kind === "proposal_accepted"
@@ -92,22 +92,22 @@ export function liveMarkerFor(history: DraftHistoryList | null): string | null {
 }
 
 /**
- * NAW-FR-08 / NAW-FR-38: how many versions the draft holds, the live prompt
+ * NAW-FR-08 / NAW-FR-38: how many versions the task holds, the live prompt
  * counted among them.
  *
- * A draft nobody has proposed a change to holds one — the `Original`, which is
- * the live prompt itself (per `../../../specifications/core/DHS-draft-history.md`
- * DHS-FR-07). Reporting nought there would say a draft that has been written in
+ * A task nobody has proposed a change to holds one — the `Original`, which is
+ * the live prompt itself (per `../../../specifications/core/DHS-task-history.md`
+ * DHS-FR-07). Reporting nought there would say a task that has been written in
  * all afternoon has no version of its prompt at all, when what it has is one
  * that has never been superseded.
  *
  * Null where the history has not answered — not yet, or not at all because it
- * could not be reconciled (NAW-FR-41): a count is a claim about the draft, and
+ * could not be reconciled (NAW-FR-41): a count is a claim about the task, and
  * "1" asserted over a history the application could not confirm is exactly the
  * claim that requirement forbids. The toggle renders without a count instead of
  * with a wrong one.
  */
-export function versionCountOf(history: DraftHistoryList | null): number | null {
+export function versionCountOf(history: TaskHistoryList | null): number | null {
   if (!history) return null;
   return history.entries.length === 0 ? 1 : history.entries.length;
 }

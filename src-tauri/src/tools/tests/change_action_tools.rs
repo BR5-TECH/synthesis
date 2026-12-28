@@ -92,7 +92,7 @@ fn rca_is_a_portable_tool_with_its_fixed_text_and_schema() {
     assert_eq!(schema["properties"]["action"]["enum"], serde_json::json!(["apply", "rework"]));
     assert_eq!(
         schema["properties"]["action"]["description"],
-        "`apply` to implement the tasks of the OpenSpec change, or `rework` to revise the OpenSpec change itself."
+        "`apply` to implement the OpenSpec tasks of the OpenSpec change, or `rework` to revise the OpenSpec change itself."
     );
     assert!(schema["properties"]["instruction"]["description"]
         .as_str()
@@ -335,7 +335,7 @@ fn rca_logs_ids_and_the_action_alone() {
 }
 
 // ---------------------------------------------------------------------------
-// decide_change_edits on a change action request
+// decide_task_edits on a change action request
 // ---------------------------------------------------------------------------
 
 /// The run queue as a confirmation reaches it, with the calls it took.
@@ -549,7 +549,7 @@ fn speak(f: &Fixture, turn: &str, body: &str) -> String {
     id
 }
 
-/// A `decide_change_edits` tool bound to `turn`.
+/// A `decide_task_edits` tool bound to `turn`.
 fn decider_on(
     f: &Fixture,
     turn: &str,
@@ -758,7 +758,7 @@ fn rca_writes_the_record_and_the_comment_alone() {
     assert_eq!(changed.len(), 1, "the conversation's log alone: {changed:?}");
 }
 
-/// A call of `decide_change_edits`, which runs its decisions on a blocking
+/// A call of `decide_task_edits`, which runs its decisions on a blocking
 /// thread (CAR-FR-AQHX), so it needs an executor and not one poll.
 fn decide_now<F: std::future::Future>(future: F) -> F::Output {
     tauri::async_runtime::block_on(future)

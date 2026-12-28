@@ -12,8 +12,8 @@
 import { useEffect, useMemo, useRef } from "react";
 
 import { logDebug } from "../../logging";
-import { HUNK_ATTR, HUNK_CLASS, hunkLabel, type DecoratedHunk } from "../DraftDiscussion";
-import { kindWords, mountHunkDiagram } from "../DraftDiscussion/diagramHunkDecorations";
+import { HUNK_ATTR, HUNK_CLASS, hunkLabel, type DecoratedHunk } from "../TaskDiscussion";
+import { kindWords, mountHunkDiagram } from "../TaskDiscussion/diagramHunkDecorations";
 import { HUNK_KIND_ATTR } from "../ChangeRuler/measure";
 import { ArchitectureDiagramView } from "./ArchitectureView";
 import { ReviewOverlay } from "./ReviewOverlay";

@@ -555,7 +555,7 @@ fn overlay_edits_make_no_request() {
     .unwrap();
     edit(&h, E::SetFootprint { item_id: "issue-3".into(), footprint: vec!["src/".into()] })
         .unwrap();
-    edit(&h, E::LinkDraft { item_id: "issue-3".into(), draft_id: "d-1".into() }).unwrap();
+    edit(&h, E::LinkTask { item_id: "issue-3".into(), task_id: "d-1".into() }).unwrap();
     edit(
         &h,
         E::AddEdge {
@@ -569,12 +569,12 @@ fn overlay_edits_make_no_request() {
     let p = edit(&h, E::SetPlanReferences { references: vec!["specs/plan.md".into()] }).unwrap();
     assert!(h.fake.calls().is_empty(), "no request: {:?}", h.fake.calls());
     let i = item(&p, "issue-3");
-    assert_eq!(i.draft_id.as_deref(), Some("d-1"));
+    assert_eq!(i.task_id.as_deref(), Some("d-1"));
     assert_eq!(i.footprint.as_deref(), Some(&["src/".to_string()][..]));
     assert_eq!(i.artifact_ids.as_deref(), Some(&["specs/a.md".to_string()][..]));
     assert!(p.document.edges.iter().any(|e| e.edge_type == EdgeType::Relates));
     assert_eq!(p.document.references.as_deref(), Some(&["specs/plan.md".to_string()][..]));
-    let p = edit(&h, E::UnlinkDraft { item_id: "issue-3".into() }).unwrap();
+    let p = edit(&h, E::UnlinkTask { item_id: "issue-3".into() }).unwrap();
     let p2 = edit(
         &h,
         E::RemoveEdge {
@@ -585,7 +585,7 @@ fn overlay_edits_make_no_request() {
         },
     )
     .unwrap();
-    assert_eq!(item(&p, "issue-3").draft_id, None);
+    assert_eq!(item(&p, "issue-3").task_id, None);
     assert!(!p2.document.edges.iter().any(|e| e.edge_type == EdgeType::Relates));
     // DMS-FR-QFEA: an overlay that breaks a field rule is refused.
     let bad =

@@ -147,19 +147,19 @@ fn asks_questions() -> ScriptedReply {
     )
 }
 
-/// A discussion turn on a fresh draft, run to its end.
+/// A discussion turn on a fresh task, run to its end.
 fn run_discussion(h: &Harness) -> (AgentTurn, String, Discussion) {
     h.mount();
     h.create_agent("arch", "");
-    let (draft_id, thread) = seed_discussion(h, &["@arch what would you change?"]);
+    let (task_id, thread) = seed_discussion(h, &["@arch what would you change?"]);
     let turn = h
         .dispatch("arch", ConversationOrigin::of(&thread), &thread.comments[0].id)
         .expect("dispatch");
-    (wait_for_terminal(h, &turn.id), draft_id, thread)
+    (wait_for_terminal(h, &turn.id), task_id, thread)
 }
 
-fn comments_now(h: &Harness, draft_id: &str, thread_id: &str) -> usize {
-    crate::comments::fold_discussion(&h.root(), draft_id)
+fn comments_now(h: &Harness, task_id: &str, thread_id: &str) -> usize {
+    crate::comments::fold_discussion(&h.root(), task_id)
         .into_iter()
         .find(|t| t.id == thread_id)
         .expect("thread")
@@ -176,11 +176,11 @@ fn a_question_set_written_as_prose_is_retried_and_the_real_call_records_it() {
         Ok(ScriptedReply::unspoken(format!("```json\n{QUESTIONS}\n```"))),
         Ok(asks_questions()),
     ]);
-    let (turn, draft_id, thread) = run_discussion(&h);
+    let (turn, task_id, thread) = run_discussion(&h);
 
     assert_eq!(turn.state, AgentTurnState::AwaitingReply);
     assert_eq!(h.seam.call_count(), 2);
-    assert_eq!(comments_now(&h, &draft_id, &thread.id), 1, "no JSON comment was appended");
+    assert_eq!(comments_now(&h, &task_id, &thread.id), 1, "no JSON comment was appended");
     let set = crate::comments::read_question_set(&h.root(), &h.root(), &thread.id)
         .expect("the set was recorded");
     assert_eq!(set.questions[0].text, "One spec or two?");
@@ -199,13 +199,13 @@ fn a_tool_call_written_as_prose_on_every_attempt_ends_as_an_empty_reply() {
     let sentinel = "Zanzibarquestion";
     let prose = QUESTIONS.replace("One spec or two?", sentinel);
     let h = Harness::scripted(vec![Ok(ScriptedReply::unspoken(prose)); MAX_ATTEMPTS]);
-    let (turn, draft_id, thread) = run_discussion(&h);
+    let (turn, task_id, thread) = run_discussion(&h);
 
     assert_eq!(turn.state, AgentTurnState::Failed);
     assert_eq!(turn.failure.as_deref(), Some(FAIL_EMPTY_REPLY));
     assert!(turn.retry_permitted);
     assert_eq!(h.seam.call_count(), MAX_ATTEMPTS);
-    assert_eq!(comments_now(&h, &draft_id, &thread.id), 1);
+    assert_eq!(comments_now(&h, &task_id, &thread.id), 1);
     assert!(crate::comments::read_question_set(&h.root(), &h.root(), &thread.id).is_none());
     assert_no_spoken_part_record(&turn.id);
 
@@ -245,10 +245,10 @@ fn a_tool_call_written_as_prose_beside_a_spoken_tag_is_retried() {
         Ok(ScriptedReply::unspoken(format!("<spoken>Two questions.</spoken>\n\n{QUESTIONS}"))),
         Ok(asks_questions()),
     ]);
-    let (turn, draft_id, thread) = run_discussion(&h);
+    let (turn, task_id, thread) = run_discussion(&h);
     assert_eq!(turn.state, AgentTurnState::AwaitingReply);
     assert_eq!(h.seam.call_count(), 2);
-    assert_eq!(comments_now(&h, &draft_id, &thread.id), 1);
+    assert_eq!(comments_now(&h, &task_id, &thread.id), 1);
 }
 
 // CVL-FR-JPHT, CVL-FR-UJXD: a spoken tag inside the object leaves one object.

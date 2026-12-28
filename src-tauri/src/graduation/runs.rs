@@ -80,7 +80,7 @@ pub fn save_run<R: tauri::Runtime>(
     let fs = store::store_fs(app)?;
     let base = store::store_base(app)?;
     // The order's index carries a summary of each run, so a reader that needs
-    // the order or a draft's lock opens one file rather than every record.
+    // the order or a task's lock opens one file rather than every record.
     // GRD-FR-KYFJ: the record and the order are written under the order's
     // hold, and an order that cannot be read refuses the save.
     let project_key = run.project_key.clone();
@@ -112,7 +112,7 @@ pub fn save_run<R: tauri::Runtime>(
         let entry = store::QueueIndexEntry {
             run_id: run.id.clone(),
             stream_id: run.stream_id.clone(),
-            draft_id: run.input.draft_id.clone(),
+            task_id: run.input.task_id.clone(),
             state: run.state,
             worktree_path: run
                 .direct_target

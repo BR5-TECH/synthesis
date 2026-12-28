@@ -71,7 +71,7 @@ fn media_and_link_addresses_are_checked() {
 struct Fixture {
     open: crate::tools::tests::Fixture,
     path: std::path::PathBuf,
-    draft_id: String,
+    task_id: String,
     thread_id: String,
 }
 
@@ -80,18 +80,18 @@ impl Fixture {
         let dir = TempDir::new().expect("tempdir");
         let path = crate::changes::canonicalize_lenient(dir.path());
         let root = fs::RootFs::for_root(&path);
-        let created = crate::drafts::create_draft_at_root(&root, Some("relay")).expect("draft");
+        let created = crate::tasks::create_task_at_root(&root, Some("relay")).expect("draft");
         let thread = comments::open_discussion_in(
             &root,
             &root,
-            &comments::DiscussionTarget::Draft { draft_id: created.draft.id.clone() },
+            &comments::DiscussionTarget::Task { task_id: created.task.id.clone() },
             None,
             "@arch show me".into(),
             Vec::new(),
             comments::Stamp { by: &human(), at: "2026-01-01T00:00:00Z" },
         )
         .expect("discussion");
-        Fixture { open: mounted(dir), path, draft_id: created.draft.id, thread_id: thread.id }
+        Fixture { open: mounted(dir), path, task_id: created.task.id, thread_id: thread.id }
     }
 
     fn root(&self) -> fs::RootFs {
@@ -101,7 +101,7 @@ impl Fixture {
     fn record(&self, components: Vec<Value>) -> AgentSurface {
         static BUFFER: LogBuffer = LogBuffer::new();
         let origin =
-            ConversationOrigin::stub_draft(self.thread_id.clone(), self.draft_id.clone(), false);
+            ConversationOrigin::stub_task(self.thread_id.clone(), self.task_id.clone(), false);
         record_with(
             &self.open.handle(),
             &BUFFER,
@@ -181,7 +181,7 @@ fn a_source_the_surface_does_not_name_is_refused() {
 fn an_attachment_is_read_from_the_discussion_alone() {
     let f = Fixture::new();
     let root = f.root();
-    let thread = comments::fold_discussion(&root, &f.draft_id)
+    let thread = comments::fold_discussion(&root, &f.task_id)
         .into_iter()
         .find(|t| t.id == f.thread_id)
         .unwrap();
@@ -283,7 +283,7 @@ fn every_media_component_checks_its_url() {
 fn an_attachment_that_is_not_media_is_refused() {
     let f = Fixture::new();
     let root = f.root();
-    let thread = comments::fold_discussion(&root, &f.draft_id)
+    let thread = comments::fold_discussion(&root, &f.task_id)
         .into_iter()
         .find(|t| t.id == f.thread_id)
         .unwrap();

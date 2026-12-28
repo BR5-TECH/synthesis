@@ -22,7 +22,7 @@ import { changeHunkCandidateBuffers } from "../state/candidateBuffers";
 import { resetDiscussionColumns } from "../state/discussionColumn";
 import { resetDiscussionFocus } from "../state/discussionFocus";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { resetChangeProposals } from "../state/openspec/changeProposals";
 import { resetChangeDiscussionRequests } from "../state/openspec/changeRoutes";
 import { resetChangeActionRequests } from "../state/openspec/changeActionRequests";
@@ -552,7 +552,7 @@ export function resetChangeWorkspaceStores(): void {
   resetChangeProposals();
   resetNewChangeProposals();
   resetProposalHunks();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   resetDiscussionColumns();
   clearAllDiscussionSessions();
   resetDiscussionFocus();

@@ -20,9 +20,9 @@ import { showFactoryDone, showFactoryRefusal } from "../../../state/factoryToast
 import { WRITE_CANCELLED } from "../../../state/mainBranchWrite";
 import { proofCode, proofRefusal } from "../../../state/proofText";
 import type { FactoryDiscussionTarget, FactoryTabTarget, MergeReason, ProofRecord, RunPullRequestStatus } from "../../../types";
-import { Splitter, useDiscussionSplit } from "../../DraftDiscussion";
-import { SplitControls } from "../../DraftDiscussion/SplitControls";
-import { gridTemplate } from "../../DraftDiscussion/ratio";
+import { Splitter, useDiscussionSplit } from "../../TaskDiscussion";
+import { SplitControls } from "../../TaskDiscussion/SplitControls";
+import { gridTemplate } from "../../TaskDiscussion/ratio";
 import { isWebLink, proofSize, ProofViewer } from "../../ProofViewer";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
 import { useFactoryLoad } from "../useFactoryLoad";
@@ -50,7 +50,7 @@ type MergeTarget = Extract<FactoryTabTarget, { kind: "merge" }>;
 function noProofWords(record: ProofRecord | null): string {
   if (!record || record.state === "off") return "This run made no proof of delivery.";
   if (record.state === "pending" || record.state === "running") return "The proof of this run is being made.";
-  return "The run records no source draft, so it has no stored proof.";
+  return "The run records no source task, so it has no stored proof.";
 }
 
 export function MergeTab({ target }: { target: MergeTarget }) {
@@ -268,7 +268,7 @@ export function MergeTab({ target }: { target: MergeTarget }) {
               </span>
             )}
           </span>
-          {/* MGD-FR-LNQZ: the Changes panel in its branch mode, against the target branch of the run. */}
+          {/* MGD-FR-LNQZ: the Commits panel in its branch mode, against the target branch of the run. */}
           <button
             type="button"
             className="btn btn--ghost btn--sm"

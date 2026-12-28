@@ -1,13 +1,13 @@
 //! `FDL-flow-delivery.md`: how far along a delivery plan is.
 //!
-//! The state of every item comes from the work itself — the drafts the tasks are
+//! The state of every item comes from the work itself — the tasks the tasks are
 //! worked in, their graduation runs, and, for a plan held on GitHub, the
 //! tracker facts of each item — and never from a status the author keeps by
 //! hand. This module only reads: a blocked item is reported, and nothing here
 //! starts, stops, or refuses a run (FDL intent).
 //!
 //! A Flow file has no tracker facts, so `load_flow_delivery_state` derives its
-//! state from the drafts and the runs alone. The GitHub delivery plan
+//! state from the tasks and the runs alone. The GitHub delivery plan
 //! (`GDP-github-delivery-plan.md` GDP-FR-XWES) reads the tracker facts and calls
 //! [`compute_delivery_state`] in-process.
 
@@ -18,7 +18,6 @@ use serde::Serialize;
 
 use crate::delivery::plan_file::PLAN_FLOW_ID;
 use crate::delivery::settings::DeliverySourceChoice;
-use crate::drafts::{DraftStatus, DraftSummary};
 use crate::flow_validation::model::{
     parse_valid, EdgeType, FlowDocument, Hierarchy, Item, Kind, Priority,
 };
@@ -26,6 +25,7 @@ use crate::flow_validation::ValidationReport;
 use crate::graduation::GraduationRunState;
 use crate::logging::{log_info, log_warn, Domain, BUFFER};
 use crate::project::ProjectState;
+use crate::tasks::{TaskStatus, TaskSummary};
 
 /// The typed error of both operations (FDL-FR-VTOQ, FDL-FR-AZQM).
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -54,7 +54,7 @@ impl FlowReadError {
 #[serde(rename_all = "snake_case")]
 pub enum ItemState {
     NotStarted,
-    Drafting,
+    Written,
     InProgress,
     Done,
     Dropped,
@@ -62,10 +62,10 @@ pub enum ItemState {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DraftRef {
+pub struct TaskRef {
     pub id: String,
     pub name: String,
-    pub status: DraftStatus,
+    pub status: TaskStatus,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -79,7 +79,7 @@ pub struct RunRef {
 #[serde(rename_all = "camelCase")]
 pub struct LeafCounts {
     pub not_started: usize,
-    pub drafting: usize,
+    pub written: usize,
     pub in_progress: usize,
     pub done: usize,
     pub dropped: usize,
@@ -89,7 +89,7 @@ impl LeafCounts {
     fn add(&mut self, state: ItemState) {
         match state {
             ItemState::NotStarted => self.not_started += 1,
-            ItemState::Drafting => self.drafting += 1,
+            ItemState::Written => self.written += 1,
             ItemState::InProgress => self.in_progress += 1,
             ItemState::Done => self.done += 1,
             ItemState::Dropped => self.dropped += 1,
@@ -103,8 +103,8 @@ impl LeafCounts {
 pub struct ItemDeliveryState {
     pub item_id: String,
     pub state: ItemState,
-    pub draft: Option<DraftRef>,
-    pub draft_missing: bool,
+    pub task: Option<TaskRef>,
+    pub task_missing: bool,
     pub run: Option<RunRef>,
     pub blocked: bool,
     pub blocked_by: Vec<String>,
@@ -125,7 +125,7 @@ pub struct FlowDeliveryState {
     pub items: Vec<ItemDeliveryState>,
 }
 
-/// A run state that is not over: the draft is in progress (FDL-FR-VGZI).
+/// A run state that is not over: the task is in progress (FDL-FR-VGZI).
 fn run_is_open(state: GraduationRunState) -> bool {
     !matches!(
         state,
@@ -189,25 +189,25 @@ pub struct ItemTrackerFacts {
 /// tracker facts, as every item of a Flow file.
 pub type TrackerFacts = HashMap<String, ItemTrackerFacts>;
 
-/// FDL-FR-TTZZ: the draft a leaf item is worked in, and whether a `draftId`
-/// names no draft (FDL-FR-BRAQ). A leaf of a GitHub plan with no `draftId`
-/// takes the GitHub-shadow draft of its issue.
-fn leaf_draft<'d>(
+/// FDL-FR-TTZZ: the task a leaf item is worked in, and whether a `taskId`
+/// names no task (FDL-FR-BRAQ). A leaf of a GitHub plan with no `taskId`
+/// takes the GitHub-shadow task of its issue.
+fn leaf_task<'d>(
     item: &Item,
     facts: Option<&ItemTrackerFacts>,
-    drafts: &'d HashMap<&str, &DraftSummary>,
-) -> (Option<&'d DraftSummary>, bool) {
-    if let Some(id) = item.draft_id.as_deref() {
-        return match drafts.get(id) {
+    tasks: &'d HashMap<&str, &TaskSummary>,
+) -> (Option<&'d TaskSummary>, bool) {
+    if let Some(id) = item.task_id.as_deref() {
+        return match tasks.get(id) {
             Some(d) => (Some(*d), false),
             None => (None, true),
         };
     }
     let Some(r) = facts.and_then(|f| f.issue.as_ref()) else { return (None, false) };
-    // The draft list is a map, so the shadow draft of the issue is looked for
-    // in a fixed order. Two shadow drafts of one issue cannot exist
+    // The task list is a map, so the shadow task of the issue is looked for
+    // in a fixed order. Two shadow tasks of one issue cannot exist
     // (DRS-FR-XDWS), but a fixed order keeps the answer stable if they do.
-    let mut shadows: Vec<&&DraftSummary> = drafts
+    let mut shadows: Vec<&&TaskSummary> = tasks
         .values()
         .filter(|d| {
             d.github_issue.as_ref().is_some_and(|g| {
@@ -233,15 +233,15 @@ fn closed_state(facts: Option<&ItemTrackerFacts>) -> Option<ItemState> {
 }
 
 /// FDL-FR-VGZI, FDL-FR-YIAZ, FDL-FR-WPSZ: a leaf's state from its tracker
-/// facts, its draft, and its run.
-fn leaf_state(facts: Option<&ItemTrackerFacts>, draft: Option<&DraftSummary>) -> ItemState {
+/// facts, its task, and its run.
+fn leaf_state(facts: Option<&ItemTrackerFacts>, task: Option<&TaskSummary>) -> ItemState {
     if let Some(closed) = closed_state(facts) {
         return closed;
     }
-    let by_work = work_state(draft);
+    let by_work = work_state(task);
     // FDL-FR-WPSZ: an open leaf on the In Progress option of the board is in
     // progress, when its work says no more than that it is drafted.
-    if matches!(by_work, ItemState::NotStarted | ItemState::Drafting)
+    if matches!(by_work, ItemState::NotStarted | ItemState::Written)
         && facts.is_some_and(|f| f.status_is_in_progress)
     {
         return ItemState::InProgress;
@@ -249,14 +249,14 @@ fn leaf_state(facts: Option<&ItemTrackerFacts>, draft: Option<&DraftSummary>) ->
     by_work
 }
 
-/// FDL-FR-VGZI: a leaf's state from its draft and its run alone.
-fn work_state(draft: Option<&DraftSummary>) -> ItemState {
-    let Some(d) = draft else { return ItemState::NotStarted };
+/// FDL-FR-VGZI: a leaf's state from its task and its run alone.
+fn work_state(task: Option<&TaskSummary>) -> ItemState {
+    let Some(d) = task else { return ItemState::NotStarted };
     match d.status {
-        DraftStatus::Archived => ItemState::Dropped,
-        DraftStatus::Graduated => ItemState::Done,
+        TaskStatus::Archived => ItemState::Dropped,
+        TaskStatus::Graduated => ItemState::Done,
         _ if d.graduation.as_ref().is_some_and(|g| run_is_open(g.state)) => ItemState::InProgress,
-        _ => ItemState::Drafting,
+        _ => ItemState::Written,
     }
 }
 
@@ -280,7 +280,7 @@ fn container_state(facts: Option<&ItemTrackerFacts>, leaves: &[ItemState]) -> It
     }
     if leaves
         .iter()
-        .any(|s| matches!(s, ItemState::Drafting | ItemState::InProgress | ItemState::Done))
+        .any(|s| matches!(s, ItemState::Written | ItemState::InProgress | ItemState::Done))
     {
         return ItemState::InProgress;
     }
@@ -294,8 +294,8 @@ fn finished(state: ItemState) -> bool {
 /// FDL-FR-AZQM to FDL-FR-PRED: the delivery state of every item of a valid
 /// Flow file, in document order. A Flow file has no tracker facts. Pure over
 /// its inputs (FDL-FR-PBSD).
-pub fn delivery_state(doc: &FlowDocument, drafts: &[DraftSummary]) -> FlowDeliveryState {
-    delivery_state_with_tracker(doc, &TrackerFacts::new(), drafts)
+pub fn delivery_state(doc: &FlowDocument, tasks: &[TaskSummary]) -> FlowDeliveryState {
+    delivery_state_with_tracker(doc, &TrackerFacts::new(), tasks)
 }
 
 /// FDL-FR-AZQM to FDL-FR-UEPM: the delivery state of every item of a valid
@@ -305,24 +305,24 @@ pub fn delivery_state(doc: &FlowDocument, drafts: &[DraftSummary]) -> FlowDelive
 pub fn delivery_state_with_tracker(
     doc: &FlowDocument,
     tracker: &TrackerFacts,
-    drafts: &[DraftSummary],
+    tasks: &[TaskSummary],
 ) -> FlowDeliveryState {
-    let by_id: HashMap<&str, &DraftSummary> = drafts.iter().map(|d| (d.id.as_str(), d)).collect();
+    let by_id: HashMap<&str, &TaskSummary> = tasks.iter().map(|d| (d.id.as_str(), d)).collect();
     let hierarchy = Hierarchy::new(&doc.items);
 
     // FDL-FR-KWMT: a work item is a leaf, or a container that holds no item.
-    // A container work item takes the state of a leaf with no draft.
+    // A container work item takes the state of a leaf with no task.
     let mut leaf_states: HashMap<&str, ItemState> = HashMap::new();
-    let mut leaf_drafts: HashMap<&str, (Option<&DraftSummary>, bool)> = HashMap::new();
+    let mut leaf_tasks: HashMap<&str, (Option<&TaskSummary>, bool)> = HashMap::new();
     for item in doc.items.iter().filter(|i| hierarchy.is_work_item(&i.id)) {
         let facts = tracker.get(&item.id);
         if item.kind.is_container() {
             leaf_states.insert(&item.id, leaf_state(facts, None));
             continue;
         }
-        let (draft, missing) = leaf_draft(item, facts, &by_id);
-        leaf_states.insert(&item.id, leaf_state(facts, draft));
-        leaf_drafts.insert(&item.id, (draft, missing));
+        let (task, missing) = leaf_task(item, facts, &by_id);
+        leaf_states.insert(&item.id, leaf_state(facts, task));
+        leaf_tasks.insert(&item.id, (task, missing));
     }
 
     let mut states: HashMap<&str, ItemState> = HashMap::new();
@@ -376,18 +376,18 @@ pub fn delivery_state_with_tracker(
                 && tracker
                     .get(&item.id)
                     .is_some_and(|f| f.state == TrackerState::Open && f.status_is_blocked);
-            let (draft, missing) =
-                leaf_drafts.get(item.id.as_str()).copied().unwrap_or((None, false));
+            let (task, missing) =
+                leaf_tasks.get(item.id.as_str()).copied().unwrap_or((None, false));
             ItemDeliveryState {
                 item_id: item.id.clone(),
                 state,
-                draft: draft.map(|d| DraftRef {
+                task: task.map(|d| TaskRef {
                     id: d.id.clone(),
                     name: d.name.clone(),
                     status: d.status,
                 }),
-                draft_missing: missing,
-                run: draft
+                task_missing: missing,
+                run: task
                     .and_then(|d| d.graduation.as_ref())
                     .map(|g| RunRef { run_id: g.run_id.clone(), state: g.state }),
                 blocked: external || by_status || !blocked_by.is_empty(),
@@ -444,19 +444,19 @@ pub fn item_hld(
     (inherited, from_ancestor)
 }
 
-/// The active worktree's drafts, with their graduation runs attached
+/// The active worktree's tasks, with their graduation runs attached
 /// (FDL-FR-PBSD: read once per call).
-fn drafts_with_runs<R: tauri::Runtime>(
+fn tasks_with_runs<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     root: &crate::fs::RootFs,
-) -> Vec<DraftSummary> {
-    let mut drafts = crate::drafts::list_drafts_impl(root).drafts;
-    crate::drafts::attach_graduation(app, &mut drafts);
-    drafts
+) -> Vec<TaskSummary> {
+    let mut tasks = crate::tasks::list_tasks_impl(root).tasks;
+    crate::tasks::attach_graduation(app, &mut tasks);
+    tasks
 }
 
 /// FDL contract surface: `compute_delivery_state(document, tracker_facts)` for
-/// a GitHub plan (GDP-FR-XWES). It reads the drafts of the active worktree and
+/// a GitHub plan (GDP-FR-XWES). It reads the tasks of the active worktree and
 /// their runs once (FDL-FR-PBSD), and applies FDL-FR-TTZZ, FDL-FR-YIAZ, FDL-FR-SBLQ,
 /// FDL-FR-WPSZ, and FDL-FR-UEPM. The caller has the document from the plan it
 /// built, so no validation is made here.
@@ -466,8 +466,8 @@ pub fn compute_delivery_state<R: tauri::Runtime>(
     document: &FlowDocument,
     tracker_facts: &TrackerFacts,
 ) -> FlowDeliveryState {
-    let drafts = drafts_with_runs(app, root);
-    delivery_state_with_tracker(document, tracker_facts, &drafts)
+    let tasks = tasks_with_runs(app, root);
+    delivery_state_with_tracker(document, tracker_facts, &tasks)
 }
 
 /// FDL-FR-AZQM: `"load flow delivery state"`.
@@ -499,8 +499,8 @@ pub fn load_flow_delivery_state(
         );
         FlowReadError::invalid(report)
     })?;
-    let drafts = drafts_with_runs(&app, &root);
-    let state = delivery_state(&doc, &drafts);
+    let tasks = tasks_with_runs(&app, &root);
+    let state = delivery_state(&doc, &tasks);
     // FDL-FR-VTOQ: counts and a duration, never a name or a description.
     log_info(
         &app,
@@ -509,14 +509,14 @@ pub fn load_flow_delivery_state(
         "flow delivery state loaded",
         crate::log_fields! {
             "items" => state.items.len(),
-            "drafts" => drafts.len(),
+            "tasks" => tasks.len(),
             "ms" => started.elapsed().as_millis() as u64,
         },
     );
     Ok(state)
 }
 
-/// FDL-FR-JLXF: one plan item a draft is worked for. `flow_id` is `None` for
+/// FDL-FR-JLXF: one plan item a task is worked for. `flow_id` is `None` for
 /// an item of a GitHub plan. `delivery` is true where the plan is the
 /// project's delivery (DSR-delivery-source.md).
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -531,23 +531,23 @@ pub struct FlowItemMatch {
 }
 
 /// FDL-FR-BDOD, FDL-FR-JLXF: the items of `flows` (each an artifact id and its
-/// body, in path order) whose draft is `draft_id`. A Flow that fails
+/// body, in path order) whose task is `task_id`. A Flow that fails
 /// validation is skipped. `delivery_flow_id` is the artifact id of the Flow
 /// file that is the project's delivery source, if one is.
-pub fn items_for_draft(
+pub fn items_for_task(
     flows: &[(String, String)],
-    drafts: &[DraftSummary],
-    draft_id: &str,
+    tasks: &[TaskSummary],
+    task_id: &str,
     delivery_flow_id: Option<&str>,
 ) -> Vec<FlowItemMatch> {
-    let by_id: HashMap<&str, &DraftSummary> = drafts.iter().map(|d| (d.id.as_str(), d)).collect();
+    let by_id: HashMap<&str, &TaskSummary> = tasks.iter().map(|d| (d.id.as_str(), d)).collect();
     let mut out = Vec::new();
     for (flow_id, body) in flows {
         let Ok(doc) = parse_valid(body) else { continue };
         let delivery = delivery_flow_id == Some(flow_id.as_str());
         for item in doc.items.iter().filter(|i| !i.kind.is_container()) {
-            if let (Some(d), _) = leaf_draft(item, None, &by_id) {
-                if d.id == draft_id {
+            if let (Some(d), _) = leaf_task(item, None, &by_id) {
+                if d.id == task_id {
                     out.push(FlowItemMatch {
                         flow_id: Some(flow_id.clone()),
                         flow_name: doc.name.clone().unwrap_or_default(),
@@ -564,19 +564,19 @@ pub fn items_for_draft(
 }
 
 /// FDL-FR-JLUJ, FDL-FR-JLXF: the leaves of the GitHub delivery plan `doc`
-/// whose draft (FDL-FR-TTZZ, with the tracker facts) is `draft_id`. A result
+/// whose task (FDL-FR-TTZZ, with the tracker facts) is `task_id`. A result
 /// carries no artifact id, and the Project's title as the Flow name.
-pub fn plan_items_for_draft(
+pub fn plan_items_for_task(
     doc: &FlowDocument,
     facts: &TrackerFacts,
-    drafts: &[DraftSummary],
-    draft_id: &str,
+    tasks: &[TaskSummary],
+    task_id: &str,
 ) -> Vec<FlowItemMatch> {
-    let by_id: HashMap<&str, &DraftSummary> = drafts.iter().map(|d| (d.id.as_str(), d)).collect();
+    let by_id: HashMap<&str, &TaskSummary> = tasks.iter().map(|d| (d.id.as_str(), d)).collect();
     doc.items
         .iter()
         .filter(|i| !i.kind.is_container())
-        .filter(|i| leaf_draft(i, facts.get(&i.id), &by_id).0.is_some_and(|d| d.id == draft_id))
+        .filter(|i| leaf_task(i, facts.get(&i.id), &by_id).0.is_some_and(|d| d.id == task_id))
         .map(|item| FlowItemMatch {
             flow_id: None,
             flow_name: doc.name.clone().unwrap_or_default(),
@@ -588,37 +588,37 @@ pub fn plan_items_for_draft(
         .collect()
 }
 
-/// FDL-FR-BDOD: `"find flow items for draft"`.
+/// FDL-FR-BDOD: `"find flow items for task"`.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn find_flow_items_for_draft(
+pub fn find_flow_items_for_task(
     app: crate::runtime::AppHandle,
     project: crate::project_scope::Scoped<'_, ProjectState>,
-    draft_id: String,
+    task_id: String,
 ) -> Result<Vec<FlowItemMatch>, FlowReadError> {
     let Ok(root) = project.require_root() else {
         log_warn(
             &app,
             &BUFFER,
             &[Domain::Backend],
-            "flow items for draft refused: no project",
+            "flow items for task refused: no project",
             crate::log_fields! {},
         );
         return Err(FlowReadError::no_project());
     };
-    Ok(find_items_for_draft_in(&app, &root, &draft_id))
+    Ok(find_items_for_task_in(&app, &root, &task_id))
 }
 
 /// FDL-FR-BDOD, FDL-FR-JLUJ: the plan items of every Flow file of `root` that
-/// name the draft, then those of the plan of the GitHub read cache. It makes
+/// name the task, then those of the plan of the GitHub read cache. It makes
 /// no network request.
-pub(crate) fn find_items_for_draft_in<R: tauri::Runtime>(
+pub(crate) fn find_items_for_task_in<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     root: &crate::fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
 ) -> Vec<FlowItemMatch> {
     let mut flows = crate::artifacts::flow_bodies(app, root);
-    let drafts = crate::drafts::list_drafts_impl(root).drafts;
+    let tasks = crate::tasks::list_tasks_impl(root).tasks;
     let delivery = delivery_flow_id(app, root);
     // DSR-FR-KKTH: the plan is no file of the project. The scan finds it where the
     // project has no storage root of its own.
@@ -628,18 +628,18 @@ pub(crate) fn find_items_for_draft_in<R: tauri::Runtime>(
             crate::delivery::plan_file::read(root).map(|body| (PLAN_FLOW_ID.to_string(), body)),
         );
     }
-    let mut matches = items_for_draft(&flows, &drafts, draft_id, delivery.as_deref());
+    let mut matches = items_for_task(&flows, &tasks, task_id, delivery.as_deref());
     // FDL-FR-JLUJ: the plan of the GitHub read cache comes after the files,
     // and no request is made.
     let github = crate::delivery::github::cached_delivery_plan(app, root);
     if let Some(plan) = &github {
-        matches.extend(plan_items_for_draft(&plan.document, &plan.facts, &drafts, draft_id));
+        matches.extend(plan_items_for_task(&plan.document, &plan.facts, &tasks, task_id));
     }
     log_info(
         app,
         &BUFFER,
         &[Domain::Backend],
-        "flow items for draft found",
+        "flow items for task found",
         crate::log_fields! {
             "flows" => flows.len(),
             "matches" => matches.len(),
@@ -667,7 +667,7 @@ fn delivery_flow_id<R: tauri::Runtime>(
                 app,
                 &BUFFER,
                 &[Domain::Backend],
-                "flow items for draft: delivery settings unreadable",
+                "flow items for task: delivery settings unreadable",
                 crate::log_fields! { "reason" => reason },
             );
             None

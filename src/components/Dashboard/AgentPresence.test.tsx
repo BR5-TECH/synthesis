@@ -1,7 +1,7 @@
 /**
  * The Dashboard conversation outside the Dashboard: the control of the agent
  * with its small window (`GPR-gerald-presence.md`), and the **Project** view of
- * a document tab (`DDS-draft-discussion.md` DDS-FR-BYRP to DDS-FR-XAKA).
+ * a document tab (`DDS-task-discussion.md` DDS-FR-BYRP to DDS-FR-XAKA).
  */
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -156,7 +156,7 @@ describe("the small window", () => {
 
   it("GPR-FR-AAVO: the subject of each kind of tab", () => {
     expect(subjectOfTab(FEATURE)).toEqual({ label: "Card capture", selection: { featureId: "f1" } });
-    expect(subjectOfTab({ id: "d", label: "Card form", kind: "draft", draftId: "d1" })?.quote?.from).toBe("About the draft Card form");
+    expect(subjectOfTab({ id: "d", label: "Card form", kind: "draft", draftId: "d1" })?.quote?.from).toBe("About the task Card form");
     expect(subjectOfTab({ id: "s", label: "Search", kind: "search" })).toBeNull();
   });
 });

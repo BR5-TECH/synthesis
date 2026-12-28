@@ -5,7 +5,7 @@
 use super::refusals::{assert_correctable, refused};
 use super::*;
 use crate::diagram_source::CALM_NOT_AN_OBJECT;
-use crate::draft_proposals::anchors::HunkKind;
+use crate::task_proposals::anchors::HunkKind;
 
 /// A file with one Mermaid diagram and one CALM diagram.
 pub(super) const MIXED: &str = "# Spec\n\nIntro line.\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\nMiddle line.\n\n```calm\n{\"nodes\": [{\"unique-id\": \"api\", \"node-type\": \"service\", \"name\": \"api\", \"description\": \"D.\"}]}\n```\n\nEnd line.\n";
@@ -188,7 +188,7 @@ fn a_source_of_the_other_kind_is_refused() {
 // the size bound are refused.
 #[test]
 fn a_fence_line_or_an_oversized_calm_source_is_refused() {
-    let f = Fixture::with_body(Subject::Draft, MIXED);
+    let f = Fixture::with_body(Subject::Task, MIXED);
     let refusal = refused(&f, f.args(vec![change(CALM_A, "{\"nodes\": []}\n```")]));
     assert_eq!(refusal, ToolRefusal::InvalidDiagramAt { message: FENCE_IN_SOURCE, at: 1, of: 1 });
 

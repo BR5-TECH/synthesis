@@ -71,7 +71,7 @@ afterEach(() => {
 });
 
 function draw() {
-  render(<GraduationStart draftId="d-1" draftName="Run logs" onClose={vi.fn()} onStarted={vi.fn()} />);
+  render(<GraduationStart taskId="d-1" taskName="Run logs" onClose={vi.fn()} onStarted={vi.fn()} />);
 }
 
 const confirm = () => screen.getByTestId("graduation-start-confirm");

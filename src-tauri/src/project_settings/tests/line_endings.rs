@@ -23,7 +23,7 @@ fn an_unconfigured_project_reports_lf_and_a_change_round_trips_in_project_toml()
         &crate::fs::RootFs::for_root(dir.path()),
         ProjectConfig {
             line_endings: LineEndings::Crlf,
-            draft_template: None,
+            task_template: None,
             ..Default::default()
         },
     )
@@ -69,7 +69,7 @@ fn saving_the_convention_preserves_every_other_project_public_section() {
 
     save_project_config_to(
         &crate::fs::RootFs::for_root(dir.path()),
-        ProjectConfig { line_endings: LineEndings::Lf, draft_template: None, ..Default::default() },
+        ProjectConfig { line_endings: LineEndings::Lf, task_template: None, ..Default::default() },
     )
     .unwrap();
 
@@ -134,7 +134,8 @@ fn an_unknown_line_ending_value_falls_back_to_the_default() {
     // bar: the file parses, so it is not damaged — only this key is unknown.
     let dir = TempDir::new().unwrap();
     std::fs::create_dir_all(dir.path().join(".synthesis")).unwrap();
-    std::fs::write(dir.path().join(".synthesis/project.toml"), "lineEndings = \"cr\"\n").unwrap();
+    std::fs::write(dir.path().join(".synthesis/project.toml"), "lineEndings = \"task_text\"\n")
+        .unwrap();
     assert_eq!(
         load_project_config_from(&crate::fs::RootFs::for_root(dir.path())).unwrap().line_endings,
         LineEndings::Lf
@@ -145,7 +146,7 @@ fn an_unknown_line_ending_value_falls_back_to_the_default() {
 fn project_config_serialises_camel_case_with_lowercase_conventions() {
     let json = serde_json::to_value(ProjectConfig {
         line_endings: LineEndings::Crlf,
-        draft_template: None,
+        task_template: None,
         ..Default::default()
     })
     .unwrap();
@@ -179,7 +180,7 @@ fn project_config_serialises_camel_case_with_lowercase_conventions() {
     assert_eq!(parsed.line_endings, LineEndings::Lf);
     // PSS-FR-21: a payload that says nothing about the template reads as
     // `None`, which `save_project_config_to` treats as "leave it alone".
-    assert_eq!(parsed.draft_template, None);
+    assert_eq!(parsed.task_template, None);
     // PSS-FR-ZLCF: an **absent** shared bound says nothing about the stored
     // one, and a `null` clears it. The two must not collapse into one value.
     assert_eq!(parsed.execution_timeout_ms, None, "absent says nothing");
@@ -189,5 +190,5 @@ fn project_config_serialises_camel_case_with_lowercase_conventions() {
     assert_eq!(empty, ProjectConfig::default());
     let with_template: ProjectConfig =
         serde_json::from_str(r##"{"draftTemplate":"# Context\n"}"##).unwrap();
-    assert_eq!(with_template.draft_template.as_deref(), Some("# Context\n"));
+    assert_eq!(with_template.task_template.as_deref(), Some("# Context\n"));
 }

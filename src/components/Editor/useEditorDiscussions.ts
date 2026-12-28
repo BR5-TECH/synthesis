@@ -13,7 +13,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useComments } from "../../hooks/useComments";
 import { useDiscussionControl } from "../../hooks/useDiscussionControl";
 import { fileColumn, setColumnHidden } from "../../state/discussionColumn";
-import { useDiscussionSplit, type SurfaceTurns } from "../DraftDiscussion";
+import { useDiscussionSplit, type SurfaceTurns } from "../TaskDiscussion";
 import type { OwnerAvailability } from "../discussion";
 import type { UseArtifactDocument } from "../../hooks/useArtifactDocument";
 import type { EditSession } from "../../state/editSessions/types";
@@ -78,7 +78,7 @@ export function useEditorDiscussions(deps: EditorDiscussionDeps) {
    * it.
    */
   const column = fileColumn(artifactId);
-  // An Editor embedded in a draft tab hosts no column, and the draft tab owns
+  // An Editor embedded in a task tab hosts no column, and the task tab owns
   // the accelerator there.
   const split = useDiscussionSplit(column, showComments);
   const columnShown = showComments && !split.view.hidden;

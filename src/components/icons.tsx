@@ -28,7 +28,7 @@ const I = ({
 
 export const Icon = {
   /**
-   * CHG-FR-56: the rollback the Changes panel's footer performs — a counter-
+   * CHG-FR-56: the rollback the Commits panel's footer performs — a counter-
    * clockwise arrow returning to where it came from, which is what the action
    * does to a file. Never the only indication of the action (CHG-FR-58).
    */
@@ -236,7 +236,7 @@ export const Icon = {
     </I>
   ),
   /**
-   * CHG-FR-01: the Changes panel — a file carrying an addition and a deletion.
+   * CHG-FR-01: the Commits panel — a file carrying an addition and a deletion.
    * Deliberately not `Branch`: that glyph belongs to the Git panel at the foot
    * of the strip (SNV-FR-44), and two toggles wearing it read as two Git
    * buttons.
@@ -435,7 +435,7 @@ export const Icon = {
       <circle cx="21" cy="12" r="1.2" />
     </I>
   ),
-  /* NAW-FR-17: publishing a draft's files up and out into the project. */
+  /* NAW-FR-17: publishing a task's files up and out into the project. */
   Graduate: (p: IconProps) => (
     <I {...p}>
       <path d="M12 20V6" />
@@ -502,7 +502,7 @@ export const Icon = {
       <circle cx="15" cy="18" r="1" />
     </I>
   ),
-  /* NAW-FR-28: retiring a draft from the panel's view without taking anything
+  /* NAW-FR-28: retiring a task from the panel's view without taking anything
      off disk — a lidded box, not a wastebasket. */
   Archive: (p: IconProps) => (
     <I {...p}>
@@ -600,7 +600,7 @@ export const Icon = {
       <path d="M8 12.5 11 15.5 16.5 9.5" />
     </I>
   ),
-  /* GRU-FR-WKJD: a new draft that follows from an agent note. An arrow, and not
+  /* GRU-FR-WKJD: a new task that follows from an agent note. An arrow, and not
      a page with a plus, which is the `Diff` of a proposed edit. */
   FollowUp: (p: IconProps) => (
     <I data-icon="follow-up" {...p}>
@@ -608,7 +608,7 @@ export const Icon = {
       <path d="m15 10 5 5-5 5" />
     </I>
   ),
-  /* NAW-FR-NVYZ: copying a draft's prompt to the clipboard. */
+  /* NAW-FR-NVYZ: copying a task's prompt to the clipboard. */
   Copy: (p: IconProps) => (
     <I {...p}>
       <rect x="9" y="9" width="11" height="11" rx="2" />

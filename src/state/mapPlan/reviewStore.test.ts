@@ -33,7 +33,7 @@ vi.mock("../../logging", () => ({
 }));
 
 import { logInfo, logWarn } from "../../logging";
-import { createRow, draftRow, modifyRow, proposal, withRow } from "../../test/mapPlanFixtures";
+import { createRow, taskRow, modifyRow, proposal, withRow } from "../../test/mapPlanFixtures";
 import { otherCommand } from "../../test/invokeMocks";
 import type { MapPlanProposal } from "../../types";
 import { resetToasts, visibleToasts } from "../toasts";
@@ -418,8 +418,8 @@ describe("the board (DBR-FR-AGIN, DBR-FR-PMGS)", () => {
     expect(store.boardProposals()).toEqual([]);
   });
 
-  it("DBR-FR-PMGS: the reviewed item is the issue, the ghost card, or nothing for a draft", async () => {
-    await held(proposal([modifyRow("m", 18, "M", []), createRow("a", "A"), draftRow("d", "D", "")]));
+  it("DBR-FR-PMGS: the reviewed item is the issue, the ghost card, or nothing for a task", async () => {
+    await held(proposal([modifyRow("m", 18, "M", []), createRow("a", "A"), taskRow("d", "D", "")]));
     expect(store.reviewedItemId()).toBeNull();
     store.openReview("t1", "p1");
     expect(store.reviewedItemId()).toBe("issue-18");

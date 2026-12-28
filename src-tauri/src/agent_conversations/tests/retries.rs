@@ -836,7 +836,7 @@ fn nothing_an_author_can_reach_varies_the_retry_policy() {
     // Commands ask for work to happen again and say nothing about how:
     // `retry_agent_turn` repeats one turn, `retry_work_stream_update`
     // (WKS-FR-DPNM) runs one update again, and
-    // `retry_draft_publication` (per
+    // `retry_task_publication` (per
     // `../specifications/core/GHP-github-publication.md` GHP-FR-OWLB) continues
     // one publication attempt, and `retry_github_claim` (per
     // `../specifications/core/GPP-github-polling.md` GPP-FR-TOED) completes
@@ -855,7 +855,7 @@ fn nothing_an_author_can_reach_varies_the_retry_policy() {
         "retry_synthesis_sync",
         "retry_agent_turn",
         "retry_work_stream_update",
-        "retry_draft_publication",
+        "retry_task_publication",
         "retry_github_claim",
         "retry_embeddings_model_download",
         "retry_voice_capture",
@@ -863,10 +863,10 @@ fn nothing_an_author_can_reach_varies_the_retry_policy() {
         "retry_environment",
     ];
     // One command spells a forbidden word while meaning something else:
-    // `cancel_draft_publication_attempt` abandons the persisted publication
+    // `cancel_task_publication_attempt` abandons the persisted publication
     // **attempt record** of `../specifications/core/GHP-github-publication.md`
     // GHP-FR-NAXT, which is a durable object rather than a try count.
-    const NOT_A_POLICY: [&str; 1] = ["cancel_draft_publication_attempt"];
+    const NOT_A_POLICY: [&str; 1] = ["cancel_task_publication_attempt"];
     // CVL-FR-22 / CVL-FR-16: the whole-turn timeout is the provider's or the
     // project's, so one command sets it (`AAP-ai-api-integrations.md`
     // AAP-FR-FGNK). It is the turn's bound and none of the policy's waits.

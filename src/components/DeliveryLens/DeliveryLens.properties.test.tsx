@@ -143,13 +143,13 @@ describe("changes of a property (MIV-FR-VRXV, MIV-FR-AAXE, MIV-FR-UBZD)", () => 
     b.on.get_ready_effect = () => ({ status: "Ready", approves: true, startsRun: false });
     b.apply = () => ({
       ...githubAnswer(DOC, { tracker }),
-      approvalError: { code: "no_change_request", message: "The item has no change request." },
+      approvalError: { code: "no_text", message: "The item has no text." },
     });
     await open();
     openPicker("Status");
     fireEvent.click(await screen.findByRole("option", { name: /ready.*approves/ }));
     expect(await within(row("status")).findByRole("alert")).toHaveTextContent(
-      "The status is saved. The item is not approved: The item has no change request.",
+      "The status is saved. The item is not approved: The item has no text.",
     );
     expect(sent()).toHaveLength(1);
     expect(row("status")).toHaveTextContent("ready");
@@ -242,7 +242,7 @@ describe("changes of a property (MIV-FR-VRXV, MIV-FR-AAXE, MIV-FR-UBZD)", () => 
     expect(row("blocked")).toHaveTextContent("Nothing");
     cleanup();
     clearLensStores();
-    b.delivery = { items: [{ itemId: "t1", state: "not_started", blocked: false, blockedBy: [], draft: null, run: null }] } as never;
+    b.delivery = { items: [{ itemId: "t1", state: "not_started", blocked: false, blockedBy: [], task: null, run: null }] } as never;
     await renderLens({ source: async () => fileSource("plans/release.flow") });
     await screen.findByTestId("flow-item-t1");
     clickItem("t1");

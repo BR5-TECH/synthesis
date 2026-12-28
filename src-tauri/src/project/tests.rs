@@ -386,7 +386,7 @@ fn deactivate_project_tears_down_all_project_state() {
     let project = ProjectState::default();
     let watcher = ProjectWatcher::default();
     let tracker = ContentTracker::default();
-    let drafts_watcher = crate::draft_watcher::DraftsWatcher::default();
+    let tasks_watcher = crate::task_watcher::TasksWatcher::default();
     let candidates = crate::scanning::CandidateStore::default();
     let attribution = crate::scanning::AttributionBaseline::default();
 
@@ -416,14 +416,14 @@ fn deactivate_project_tears_down_all_project_state() {
     assert!(project.require_root().is_ok());
     assert!(watcher.is_active(), "precondition: the watcher is live before close");
     assert_eq!(tracker.len(), 1);
-    // DRS-FR-42: a live drafts watch too, so its teardown assertion below is
+    // DRS-FR-42: a live tasks watch too, so its teardown assertion below is
     // not vacuous either.
-    let drafts_debouncer = new_debouncer(Duration::from_millis(50), |_res: DebounceEventResult| {})
+    let tasks_debouncer = new_debouncer(Duration::from_millis(50), |_res: DebounceEventResult| {})
         .expect("debouncer construction must succeed in a unit test");
-    drafts_watcher.set_for_test(drafts_debouncer);
-    assert!(drafts_watcher.is_active(), "precondition: the drafts watch is live");
+    tasks_watcher.set_for_test(tasks_debouncer);
+    assert!(tasks_watcher.is_active(), "precondition: the tasks watch is live");
 
-    deactivate_project(&project, &watcher, &tracker, &drafts_watcher, &candidates, &attribution);
+    deactivate_project(&project, &watcher, &tracker, &tasks_watcher, &candidates, &attribution);
 
     assert_eq!(
         project.require_root().unwrap_err(),
@@ -433,8 +433,8 @@ fn deactivate_project_tears_down_all_project_state() {
     assert!(!watcher.is_active(), "watcher torn down (ASC-FR-14)");
     assert_eq!(tracker.len(), 0, "content baselines dropped (PST-FR-14)");
     assert!(
-        !drafts_watcher.is_active(),
-        "the drafts watch goes down with the project, so a closed project \
+        !tasks_watcher.is_active(),
+        "the tasks watch goes down with the project, so a closed project \
          emits no prompt change (DRS-FR-42)"
     );
     assert!(
@@ -460,14 +460,14 @@ fn deactivate_project_touches_no_file_and_is_idempotent() {
     let project = ProjectState::default();
     let watcher = ProjectWatcher::default();
     let tracker = ContentTracker::default();
-    let drafts_watcher = crate::draft_watcher::DraftsWatcher::default();
+    let tasks_watcher = crate::task_watcher::TasksWatcher::default();
     let candidates = crate::scanning::CandidateStore::default();
     let attribution = crate::scanning::AttributionBaseline::default();
     project.set_root(root.to_path_buf());
 
-    deactivate_project(&project, &watcher, &tracker, &drafts_watcher, &candidates, &attribution);
+    deactivate_project(&project, &watcher, &tracker, &tasks_watcher, &candidates, &attribution);
     // Idempotent: a second close over already-cleared state must not panic.
-    deactivate_project(&project, &watcher, &tracker, &drafts_watcher, &candidates, &attribution);
+    deactivate_project(&project, &watcher, &tracker, &tasks_watcher, &candidates, &attribution);
 
     assert_eq!(
         project.require_root().unwrap_err(),

@@ -1,4 +1,4 @@
-//! The drafts and the conversations.
+//! The tasks and the conversations.
 //!
 //! Specification: `specifications/server/SAS-server-application-service.md`.
 //! Requirements: SAS-FR-GBWS, SAS-FR-XONP, SAS-FR-JZAC, SAS-FR-CQVE,
@@ -6,45 +6,45 @@
 
 use crate::application::access::AccessService;
 use crate::application::commands::{
-    AppendMessage, CreateConversation, CreateDraft, Page, UpdateConversation, UpdateDraft,
+    AppendMessage, CreateConversation, CreateTask, Page, UpdateConversation, UpdateTask,
 };
 use crate::application::paginate;
 use crate::application::ports::{Ports, Principal};
 use crate::domain::content::{
-    check_revision, Conversation, ConversationMessage, ConversationState, Draft, DraftState,
+    check_revision, Conversation, ConversationMessage, ConversationState, Task, TaskState,
 };
 use crate::domain::error::DomainError;
-use crate::domain::ids::{ConversationId, DraftId, MessageId, ProjectId, UserId};
+use crate::domain::ids::{ConversationId, MessageId, ProjectId, TaskId, UserId};
 use crate::domain::permissions::Permission;
 use crate::domain::validation;
 
-/// The inbound port of the draft and conversation operations.
+/// The inbound port of the task and conversation operations.
 ///
 /// SAS-FR-WLIG: every adapter that reaches these operations is authorized on
 /// the same terms, so a relay-borne operation is checked as the REST route is.
 pub trait ContentApi: Send + Sync {
-    fn create_draft(
+    fn create_task(
         &self,
         principal: &Principal,
         project_id: ProjectId,
-        command: CreateDraft,
-    ) -> Result<Draft, DomainError>;
-    fn read_draft(&self, principal: &Principal, id: DraftId) -> Result<Draft, DomainError>;
-    fn list_drafts(
+        command: CreateTask,
+    ) -> Result<Task, DomainError>;
+    fn read_task(&self, principal: &Principal, id: TaskId) -> Result<Task, DomainError>;
+    fn list_tasks(
         &self,
         principal: &Principal,
         project_id: ProjectId,
         page: Page,
-    ) -> Result<Vec<Draft>, DomainError>;
-    fn update_draft(
+    ) -> Result<Vec<Task>, DomainError>;
+    fn update_task(
         &self,
         principal: &Principal,
-        id: DraftId,
-        command: UpdateDraft,
-    ) -> Result<Draft, DomainError>;
-    fn archive_draft(&self, principal: &Principal, id: DraftId) -> Result<Draft, DomainError>;
-    fn graduate_draft(&self, principal: &Principal, id: DraftId) -> Result<Draft, DomainError>;
-    fn delete_draft(&self, principal: &Principal, id: DraftId) -> Result<(), DomainError>;
+        id: TaskId,
+        command: UpdateTask,
+    ) -> Result<Task, DomainError>;
+    fn archive_task(&self, principal: &Principal, id: TaskId) -> Result<Task, DomainError>;
+    fn graduate_task(&self, principal: &Principal, id: TaskId) -> Result<Task, DomainError>;
+    fn delete_task(&self, principal: &Principal, id: TaskId) -> Result<(), DomainError>;
 
     fn create_conversation(
         &self,
@@ -92,7 +92,7 @@ pub trait ContentApi: Send + Sync {
     ) -> Result<Conversation, DomainError>;
 }
 
-/// The draft and conversation operations over the ports.
+/// The task and conversation operations over the ports.
 #[derive(Clone)]
 pub struct ContentService {
     ports: Ports,
@@ -105,19 +105,19 @@ impl ContentService {
         ContentService { access: AccessService::new(ports.clone()), ports }
     }
 
-    /// The draft, when the principal holds the permission on its project
+    /// The task, when the principal holds the permission on its project
     /// (SAS-FR-GBWS).
-    fn draft_for(
+    fn task_for(
         &self,
         principal: &Principal,
-        id: DraftId,
+        id: TaskId,
         permission: Permission,
-    ) -> Result<Draft, DomainError> {
-        let draft = self.ports.drafts.get(id)?;
+    ) -> Result<Task, DomainError> {
+        let task = self.ports.tasks.get(id)?;
         // The project check runs first, and a project the principal may not read
-        // answers `not_found`, so a draft identifier discloses nothing.
-        self.access.authorize(principal, draft.project_id, permission)?;
-        Ok(draft)
+        // answers `not_found`, so a task identifier discloses nothing.
+        self.access.authorize(principal, task.project_id, permission)?;
+        Ok(task)
     }
 
     /// The conversation, when the principal holds the permission on its project
@@ -151,28 +151,28 @@ impl ContentService {
 }
 
 impl ContentApi for ContentService {
-    fn create_draft(
+    fn create_task(
         &self,
         principal: &Principal,
         project_id: ProjectId,
-        command: CreateDraft,
-    ) -> Result<Draft, DomainError> {
-        self.access.authorize(principal, project_id, Permission::DraftCreate)?;
-        let id: DraftId = self.ports.resolve_id("id", command.id.as_deref())?;
+        command: CreateTask,
+    ) -> Result<Task, DomainError> {
+        self.access.authorize(principal, project_id, Permission::TaskCreate)?;
+        let id: TaskId = self.ports.resolve_id("id", command.id.as_deref())?;
         let title = validation::name("title", &command.title)?;
         let content = validation::content("content", command.content.as_deref().unwrap_or(""))?;
         let owner_id = self.owner_of(principal, command.owner_id.as_ref())?;
 
         let now = self.ports.clock.now();
-        self.ports.drafts.insert(
+        self.ports.tasks.insert(
             id,
-            Draft {
+            Task {
                 id,
                 project_id,
                 owner_id,
                 title,
                 content,
-                state: DraftState::Active,
+                state: TaskState::Active,
                 revision: 1,
                 created_at: now.clone(),
                 updated_at: now,
@@ -180,90 +180,90 @@ impl ContentApi for ContentService {
         )
     }
 
-    fn read_draft(&self, principal: &Principal, id: DraftId) -> Result<Draft, DomainError> {
-        self.draft_for(principal, id, Permission::DraftRead)
+    fn read_task(&self, principal: &Principal, id: TaskId) -> Result<Task, DomainError> {
+        self.task_for(principal, id, Permission::TaskRead)
     }
 
-    fn list_drafts(
+    fn list_tasks(
         &self,
         principal: &Principal,
         project_id: ProjectId,
         page: Page,
-    ) -> Result<Vec<Draft>, DomainError> {
-        self.access.authorize(principal, project_id, Permission::DraftRead)?;
-        let drafts = self
+    ) -> Result<Vec<Task>, DomainError> {
+        self.access.authorize(principal, project_id, Permission::TaskRead)?;
+        let tasks = self
             .ports
-            .drafts
+            .tasks
             .list()
             .into_iter()
-            .filter(|draft| draft.project_id == project_id)
+            .filter(|task| task.project_id == project_id)
             .collect();
-        paginate(drafts, page)
+        paginate(tasks, page)
     }
 
-    fn update_draft(
+    fn update_task(
         &self,
         principal: &Principal,
-        id: DraftId,
-        command: UpdateDraft,
-    ) -> Result<Draft, DomainError> {
-        self.draft_for(principal, id, Permission::DraftUpdate)?;
+        id: TaskId,
+        command: UpdateTask,
+    ) -> Result<Task, DomainError> {
+        self.task_for(principal, id, Permission::TaskUpdate)?;
         let now = self.ports.clock.now();
 
         // SAS-FR-JZAC: the revision is read under the store's lock, so two
         // writers that hold one revision cannot both succeed.
-        self.ports.drafts.update(id, &mut |draft: &mut Draft| {
-            check_revision(command.revision, draft.revision)?;
+        self.ports.tasks.update(id, &mut |task: &mut Task| {
+            check_revision(command.revision, task.revision)?;
             if let Some(title) = command.title.as_deref() {
-                draft.title = validation::name("title", title)?;
+                task.title = validation::name("title", title)?;
             }
             if let Some(content) = command.content.as_deref() {
-                draft.content = validation::content("content", content)?;
+                task.content = validation::content("content", content)?;
             }
-            draft.revision += 1;
-            draft.updated_at = now.clone();
+            task.revision += 1;
+            task.updated_at = now.clone();
             Ok(())
         })
     }
 
-    fn archive_draft(&self, principal: &Principal, id: DraftId) -> Result<Draft, DomainError> {
-        self.draft_for(principal, id, Permission::DraftArchive)?;
+    fn archive_task(&self, principal: &Principal, id: TaskId) -> Result<Task, DomainError> {
+        self.task_for(principal, id, Permission::TaskArchive)?;
         let now = self.ports.clock.now();
-        self.ports.drafts.update(id, &mut |draft: &mut Draft| {
-            draft.state = DraftState::Archived;
-            draft.revision += 1;
-            draft.updated_at = now.clone();
+        self.ports.tasks.update(id, &mut |task: &mut Task| {
+            task.state = TaskState::Archived;
+            task.revision += 1;
+            task.updated_at = now.clone();
             Ok(())
         })
     }
 
-    fn graduate_draft(&self, principal: &Principal, id: DraftId) -> Result<Draft, DomainError> {
-        self.draft_for(principal, id, Permission::DraftGraduate)?;
+    fn graduate_task(&self, principal: &Principal, id: TaskId) -> Result<Task, DomainError> {
+        self.task_for(principal, id, Permission::TaskGraduate)?;
         let now = self.ports.clock.now();
-        self.ports.drafts.update(id, &mut |draft: &mut Draft| {
-            draft.state = DraftState::Graduated;
-            draft.revision += 1;
-            draft.updated_at = now.clone();
+        self.ports.tasks.update(id, &mut |task: &mut Task| {
+            task.state = TaskState::Graduated;
+            task.revision += 1;
+            task.updated_at = now.clone();
             Ok(())
         })
     }
 
-    fn delete_draft(&self, principal: &Principal, id: DraftId) -> Result<(), DomainError> {
-        self.draft_for(principal, id, Permission::DraftDelete)?;
+    fn delete_task(&self, principal: &Principal, id: TaskId) -> Result<(), DomainError> {
+        self.task_for(principal, id, Permission::TaskDelete)?;
 
-        // SAS-FR-SGXQ: a conversation that names the draft holds it back.
+        // SAS-FR-SGXQ: a conversation that names the task holds it back.
         let referenced = self
             .ports
             .conversations
             .list()
             .into_iter()
-            .any(|conversation| conversation.draft_id == Some(id));
+            .any(|conversation| conversation.task_id == Some(id));
         if referenced {
             return Err(DomainError::Referenced {
-                reason: "a conversation names the draft".to_string(),
+                reason: "a conversation names the task".to_string(),
             });
         }
-        self.ports.drafts.remove(id).map(|_| ())
+        self.ports.tasks.remove(id).map(|_| ())
     }
 
     fn create_conversation(
@@ -277,19 +277,19 @@ impl ContentApi for ContentService {
         let title = validation::name("title", &command.title)?;
         let owner_id = self.owner_of(principal, command.owner_id.as_ref())?;
 
-        // SAS-FR-KRMF: a conversation and the draft it names belong to one project.
-        let draft_id = match command.draft_id.as_deref() {
+        // SAS-FR-KRMF: a conversation and the task it names belong to one project.
+        let task_id = match command.task_id.as_deref() {
             None => None,
             Some(text) => {
-                let draft_id = DraftId::parse(text)?;
-                let draft = self.ports.drafts.get(draft_id)?;
-                if draft.project_id != project_id {
+                let task_id = TaskId::parse(text)?;
+                let task = self.ports.tasks.get(task_id)?;
+                if task.project_id != project_id {
                     return Err(DomainError::invalid_field(
-                        "draft_id",
-                        "the draft belongs to another project",
+                        "task_id",
+                        "the task belongs to another project",
                     ));
                 }
-                Some(draft_id)
+                Some(task_id)
             }
         };
 
@@ -299,7 +299,7 @@ impl ContentApi for ContentService {
             Conversation {
                 id,
                 project_id,
-                draft_id,
+                task_id,
                 owner_id,
                 title,
                 state: ConversationState::Open,

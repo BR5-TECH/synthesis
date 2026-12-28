@@ -350,7 +350,7 @@ fn index_reading_commands_are_async() {
                 "create_typed_file",
             ][..],
         ),
-        (include_str!("../../flow_delivery.rs"), &["find_flow_items_for_draft"][..]),
+        (include_str!("../../flow_delivery.rs"), &["find_flow_items_for_task"][..]),
         (
             include_str!("../../project.rs"),
             &["open_project_at_path", "open_project_from_git_url", "create_project"][..],

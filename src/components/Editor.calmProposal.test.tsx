@@ -2,7 +2,7 @@
  * A CALM diagram hunk in the review of a file in its Editor tab: in a
  * ```` ```calm ```` fence of a Markdown file, and as the whole of an
  * Architecture file (`CAD-calm-architecture-diagrams.md` CAD-FR-EZPB,
- * CAD-FR-GLCQ; `DCR-draft-change-review.md` DCR-FR-JKVA, DCR-FR-XNPE;
+ * CAD-FR-GLCQ; `DCR-task-change-review.md` DCR-FR-JKVA, DCR-FR-XNPE;
  * `PCR-prompt-change-review.md` PCR-FR-DMXE, PCR-FR-GZSV).
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,7 +21,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(async () => () => {}),
 }));
 const dispatchMock = vi.fn(async (..._args: unknown[]) => {});
-vi.mock("./DraftDiscussion/decisionDispatch", () => ({
+vi.mock("./TaskDiscussion/decisionDispatch", () => ({
   dispatchDecision: (...args: unknown[]) => dispatchMock(...args),
 }));
 
@@ -33,7 +33,7 @@ import { CALM_TEMPLATES } from "../calm/templates";
 import { EditSessionStore } from "../state/editSessions";
 import { resetPromptProposals } from "../state/promptProposals";
 import { promptHunkCandidateBuffers } from "../state/candidateBuffers";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { resetProposalHunks } from "../state/proposalHunks";
 import { resetLogBufferForTest } from "../logging";
 import { proposal as fixture } from "../test/promptProposalFixtures";
@@ -162,7 +162,7 @@ beforeEach(async () => {
   await readCalm(NEW);
   resetPromptProposals();
   resetProposalHunks();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   resetDiagramEditorForTest();
   promptHunkCandidateBuffers.clear();
   backend = {

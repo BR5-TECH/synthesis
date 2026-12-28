@@ -37,7 +37,7 @@ fn run_count(fx: &Fixture) -> usize {
 }
 
 // GRD-FR-HMDW, GRD-FR-JAUJ, GRD-FR-KAKU: the start enqueues a `queued` run in
-// the queue `pr:<head>`, titled `Summarize <head>`, with no draft and no
+// the queue `pr:<head>`, titled `Summarize <head>`, with no task and no
 // stream, and the run order's index says what it is.
 #[test]
 fn a_start_enqueues_a_pr_summary_run_in_the_queue_of_its_head() {
@@ -53,7 +53,7 @@ fn a_start_enqueues_a_pr_summary_run_in_the_queue_of_its_head() {
     assert!(data.head_tip.is_none() && data.merge_base.is_none(), "pinned at the dispatch");
     assert!(data.inputs.is_empty() && data.result.is_none());
     assert!(run.is_pr_summary() && !run.is_merge() && !run.is_direct());
-    assert!(run.input.draft_id.is_empty() && run.stream_id.is_empty());
+    assert!(run.input.task_id.is_empty() && run.stream_id.is_empty());
     // GRD-FR-HMDW: the start offers the project a dispatch, and the queue it
     // offers is free: no stream is marked for a PR summary queue.
     let attempts = fx.app.state::<crate::graduation::driver::drive::SpawnTripwire>().take();
@@ -247,7 +247,7 @@ fn a_pr_summary_run_is_reordered_within_its_own_queue() {
 
 // GRD-FR-JAUJ, GRD-FR-CCHK, GRD-FR-RKWQ: a PR summary run holds its queue and a
 // slot on the terms of every run, except that a `failed` one holds neither. A
-// failed run of a draft still holds its queue.
+// failed run of a task still holds its queue.
 #[test]
 fn a_failed_pr_summary_run_alone_gives_its_queue_back() {
     use GraduationRunState as S;
@@ -258,7 +258,7 @@ fn a_failed_pr_summary_run_alone_gives_its_queue_back() {
     assert!(holds_queue_in(S::Queued, true, true) && holds_slot_in(S::Queued, true, true));
     assert!(!holds_queue_in(S::Queued, false, true), "never dispatched, holds nothing");
     assert!(!holds_queue_in(S::Failed, true, true) && !holds_slot_in(S::Failed, true, true));
-    assert!(holds_queue_in(S::Failed, true, false), "a failed draft run still holds its queue");
+    assert!(holds_queue_in(S::Failed, true, false), "a failed task run still holds its queue");
     assert!(!holds_slot_in(S::Failed, true, false));
 }
 

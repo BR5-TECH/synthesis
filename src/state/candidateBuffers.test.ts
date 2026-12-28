@@ -7,12 +7,12 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import { CandidateBufferStore, hunkKey, parseHunkKey } from "./candidateBuffers";
 import { PROPOSAL_ERRORS } from "../types";
-import { editDraftChangeHunk } from "../api";
+import { editTaskChangeHunk } from "../api";
 
 /**
  * Tests for the candidate buffer of one proposed change
- * (`DCR-draft-change-review.md` DCR-FR-25, DCR-FR-26, DCR-FR-29; `../../
- * specifications/core/DCP-draft-change-proposals.md` DCP-FR-25, DCP-FR-27).
+ * (`DCR-task-change-review.md` DCR-FR-25, DCR-FR-26, DCR-FR-29; `../../
+ * specifications/core/DCP-task-change-proposals.md` DCP-FR-25, DCP-FR-27).
  *
  * Driven directly rather than through the modal, because the cases that matter
  * most here are the ones a component test cannot stage: two writes overlapping,
@@ -24,9 +24,9 @@ const AGENT = "the agent's own text\n";
 
 let store: CandidateBufferStore;
 
-/** The one `edit_draft_change_hunk` call the store makes. */
+/** The one `edit_task_change_hunk` call the store makes. */
 const saves = () =>
-  invokeMock.mock.calls.filter((c) => c[0] === "edit_draft_change_hunk");
+  invokeMock.mock.calls.filter((c) => c[0] === "edit_task_change_hunk");
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -34,15 +34,15 @@ beforeEach(() => {
   invokeMock.mockImplementation(async () => ({ checksum: "next" }));
   // The store is parametrised by which command writes a candidate through and
   // what a stale refusal reads as, the two proposal modules sharing neither
-  // (DCP-FR-25, PCP-FR-29). These are the draft's, which is what this file
+  // (DCP-FR-25, PCP-FR-29). These are the task's, which is what this file
   // exercises.
   store = new CandidateBufferStore({
-    // DCP-FR-XDRV: a draft's proposal is a list of changes and each is edited
+    // DCP-FR-XDRV: a task's proposal is a list of changes and each is edited
     // on its own, so the key names the proposal AND the change. The writer is
     // the one thing that knows the key's shape; the store never takes it apart.
     save: (key, content, baseline) => {
       const { proposalId, hunkId } = parseHunkKey(key);
-      return editDraftChangeHunk(proposalId, hunkId, content, baseline);
+      return editTaskChangeHunk(proposalId, hunkId, content, baseline);
     },
     staleError: PROPOSAL_ERRORS.candidateStale,
   });

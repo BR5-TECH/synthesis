@@ -5,13 +5,13 @@
 
 use super::*;
 
-/// DRS-FR-PSCH / DRS-FR-ULKN: absent until the first attempt, and a draft that
+/// DRS-FR-PSCH / DRS-FR-ULKN: absent until the first attempt, and a task that
 /// predates publication reads as an empty history rather than as an error.
 #[test]
 fn the_store_is_absent_until_the_first_attempt() {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     let path = machine_store_path(&root, &id);
     assert!(!path.exists());
     let empty = store::read_store(&root, &root, &id).unwrap();
@@ -22,14 +22,14 @@ fn the_store_is_absent_until_the_first_attempt() {
     assert!(path.exists());
 }
 
-/// GHP-FR-RUYT / DRS-FR-EJBM: the attempt record carries the draft's resolved
+/// GHP-FR-RUYT / DRS-FR-EJBM: the attempt record carries the task's resolved
 /// remote, repository, marker, and state, and it survives a reload — which is
 /// what makes it recoverable after a restart (GHP-FR-ZFPI).
 #[test]
 fn the_attempt_record_is_written_before_any_request_and_survives_a_reload() {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     flow::open_attempt(&root, &root, &id, &origin(), "pub-abc".into()).unwrap();
 
     // Read through a second RootFs, which is what a relaunch amounts to.
@@ -54,7 +54,7 @@ fn the_attempt_record_is_written_before_any_request_and_survives_a_reload() {
 fn an_attempt_moves_between_its_two_non_terminal_states() {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     flow::open_attempt(&root, &root, &id, &origin(), "pub-1".into()).unwrap();
     flow::set_attempt_state(&root, &root, &id, AttemptState::AwaitingChoice).unwrap();
     assert_eq!(
@@ -73,7 +73,7 @@ fn an_attempt_moves_between_its_two_non_terminal_states() {
 fn abandoning_an_attempt_clears_it_and_appends_nothing() {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     flow::open_attempt(&root, &root, &id, &origin(), "pub-1".into()).unwrap();
     flow::clear_attempt(&root, &root, &id).unwrap();
     let store = store::read_store(&root, &root, &id).unwrap();
@@ -93,7 +93,7 @@ fn abandoning_an_attempt_clears_it_and_appends_nothing() {
 fn completing_an_attempt_appends_one_record_and_clears_it() {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     for (index, number) in [11u64, 12, 13].iter().enumerate() {
         let attempt =
             flow::open_attempt(&root, &root, &id, &origin(), format!("pub-{index}")).unwrap();
@@ -125,37 +125,37 @@ fn completing_an_attempt_appends_one_record_and_clears_it() {
 }
 
 /// DRS-FR-EJBM: a store that no longer parses is a typed error against that
-/// draft alone, and nothing repairs or rewrites it.
+/// task alone, and nothing repairs or rewrites it.
 #[test]
 fn an_unparseable_store_is_reported_rather_than_repaired() {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&root, "widget");
-    let path = crate::drafts::draft_publication_path(&root, &id).unwrap();
+    let id = task(&root, "widget");
+    let path = crate::tasks::task_publication_path(&root, &id).unwrap();
     std::fs::write(&path, "<<<<<<< HEAD\nnot toml\n").unwrap();
     assert_eq!(store::read_store(&root, &root, &id), Err(ERR_STORE_WRITE_FAILED.to_string()));
     assert!(std::fs::read_to_string(&path).unwrap().contains("<<<<<<<"));
 }
 
-// DRS-FR-WBTA / DRS-FR-ZIVL / GHP-FR-RUYT: the store is private draft
-// storage, so no draft-event commit names it.
+// DRS-FR-WBTA / DRS-FR-ZIVL / GHP-FR-RUYT: the store is private task
+// storage, so no task-event commit names it.
 #[test]
 fn the_publication_store_is_named_by_no_event_commit() {
     let id = "0197c2a1b3f-0001-deadbeef";
-    assert!(!crate::drafts::is_draft_event_rel(&format!("{id}/publication.toml"), id, false));
-    assert!(!crate::drafts::is_draft_event_rel(&format!("UI/{id}/publication.toml"), id, false));
-    // A file the author put under the drafts root of that name is theirs.
-    assert!(!crate::drafts::is_draft_event_rel("Research/publication.toml", id, false));
+    assert!(!crate::tasks::is_task_event_rel(&format!("{id}/publication.toml"), id, false));
+    assert!(!crate::tasks::is_task_event_rel(&format!("UI/{id}/publication.toml"), id, false));
+    // A file the author put under the tasks root of that name is theirs.
+    assert!(!crate::tasks::is_task_event_rel("Research/publication.toml", id, false));
 }
 
 /// GHP-FR-FQIZ: the marker is opaque, unique per attempt, and written on its
 /// own line in the fixed format. GHP-FR-XOBH: the body is the whole prompt
-/// followed by that line and nothing else, and the title is the draft's name.
+/// followed by that line and nothing else, and the title is the task's name.
 #[test]
 fn the_issue_body_is_the_prompt_plus_one_marker_line() {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&root, "Widget window");
+    let id = task(&root, "Widget window");
     save_prompt(&root, &id, "# Widget\n\nDo the thing.\n");
 
     let first = flow::new_marker();
@@ -170,7 +170,7 @@ fn the_issue_body_is_the_prompt_plus_one_marker_line() {
         format!("# Widget\n\nDo the thing.\n\n<!-- synthesis-publication-marker: {first} -->")
     );
     // The marker never reaches the prompt itself.
-    let prompt = crate::drafts::read_draft_prompt(&root, &id).unwrap();
+    let prompt = crate::tasks::read_task_prompt(&root, &id).unwrap();
     assert!(!prompt.content.contains(&first));
 }
 
@@ -200,12 +200,12 @@ fn only_a_github_issue_address_may_be_opened() {
 }
 
 /// DRS-FR-JOEV / GHP-FR-KZAP: a completion never clears an attempt that is not
-/// its own, so two publications racing for one draft cannot erase each other.
+/// its own, so two publications racing for one task cannot erase each other.
 #[test]
 fn a_completion_refuses_to_clear_somebody_elses_attempt() {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     let mine = flow::open_attempt(&root, &root, &id, &origin(), "pub-mine".into()).unwrap();
 
     // The attempt on disk is replaced while this one is in flight.

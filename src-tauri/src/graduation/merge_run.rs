@@ -100,7 +100,7 @@ pub struct PullMergeSubject {
 #[serde(rename_all = "camelCase")]
 pub struct GraduationMergeData {
     /// `Pull <upstream> into <branch>` or `Update <branch> from <default
-    /// branch>`: the run's title. Never a draft name.
+    /// branch>`: the run's title. Never a task name.
     pub name: String,
     pub stream_branch: String,
     pub base_branch: String,
@@ -214,8 +214,8 @@ pub fn enqueue_merge_run<R: tauri::Runtime>(
         branch: subject.branch.clone(),
     });
     let input = CapturedGraduationInput {
-        draft_id: String::new(),
-        draft_name: String::new(),
+        task_id: String::new(),
+        task_name: String::new(),
         prompt_checksum: crate::fs::sha256_bytes(prompt.as_bytes()),
         prompt,
         captured_at: crate::notes::now_rfc3339(),

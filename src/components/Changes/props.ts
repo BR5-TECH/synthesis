@@ -1,5 +1,5 @@
 /**
- * The props of the Changes panel (`specifications/ui/CHG-changes.md`): what
+ * The props of the Commits panel (`specifications/ui/CHG-changes.md`): what
  * the shell hands it, and the overlays the panel asks the shell to open.
  */
 import type { CommitFile } from "../CommitMessageModal";

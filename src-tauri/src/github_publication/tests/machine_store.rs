@@ -1,22 +1,22 @@
 //! The publication store in the repository machine store: one history for a
-//! draft across every worktree, the legacy store inside the draft's folder,
+//! task across every worktree, the legacy store inside the task's folder,
 //! and the import pass that carries it over (DRS-FR-EJBM, DRS-FR-PSCH,
 //! DRS-FR-WBTA, DRS-FR-ULKN, DRS-FR-PXHW, RMS-FR-TCAF,
 //! RMS-FR-MVDU, RMS-FR-JVEC, RMS-FR-SUAK, GHP-FR-KZAP).
 //!
 //! Each worktree here is its own temporary project and the machine store is a
 //! third directory, so a test sees exactly what a worktree switch sees: the
-//! draft reaches the second worktree through Git (a copy of its committed
+//! task reaches the second worktree through Git (a copy of its committed
 //! files), and its publication store does not.
 
 use super::*;
 
-/// A second worktree that holds the draft as Git would deliver it: the
-/// committed draft storage alone (`draft.toml` and `files/`), and none of the
+/// A second worktree that holds the task as Git would deliver it: the
+/// committed task storage alone (`draft.toml` and `files/`), and none of the
 /// private storage.
-fn worktree_with_draft_of(from: &crate::fs::RootFs, id: &str) -> TempDir {
+fn worktree_with_task_of(from: &crate::fs::RootFs, id: &str) -> TempDir {
     let other = project();
-    let src = crate::drafts::draft_dir(from, id).unwrap();
+    let src = crate::tasks::task_dir(from, id).unwrap();
     let dest = other.path().join(".synthesis/drafts").join(id);
     std::fs::create_dir_all(dest.join("files")).unwrap();
     std::fs::copy(src.join("draft.toml"), dest.join("draft.toml")).unwrap();
@@ -27,23 +27,23 @@ fn worktree_with_draft_of(from: &crate::fs::RootFs, id: &str) -> TempDir {
     other
 }
 
-fn issue_numbers(listed: &crate::drafts::DraftHierarchy, id: &str) -> Option<u64> {
-    let row = listed.drafts.iter().find(|d| d.id == id).expect("listed");
+fn issue_numbers(listed: &crate::tasks::TaskHierarchy, id: &str) -> Option<u64> {
+    let row = listed.tasks.iter().find(|d| d.id == id).expect("listed");
     row.publication.as_ref().map(|p| p.issue_number)
 }
 
 fn listed_from(
     root: &crate::fs::RootFs,
     machine: &crate::fs::RootFs,
-) -> crate::drafts::DraftHierarchy {
-    let mut listed = crate::drafts::list_drafts_impl(root);
-    crate::drafts::attach_publication(root, machine, &mut listed.drafts);
+) -> crate::tasks::TaskHierarchy {
+    let mut listed = crate::tasks::list_tasks_impl(root);
+    crate::tasks::attach_publication(root, machine, &mut listed.tasks);
     listed
 }
 
-/// A legacy store, as an earlier build wrote it inside the draft's folder.
+/// A legacy store, as an earlier build wrote it inside the task's folder.
 fn write_legacy(root: &crate::fs::RootFs, id: &str, number: u64) {
-    let path = crate::drafts::draft_publication_path(root, id).unwrap();
+    let path = crate::tasks::task_publication_path(root, id).unwrap();
     let store = PublicationStore {
         publication: vec![PublicationRecord {
             provider: "github".into(),
@@ -70,7 +70,7 @@ fn a_publication_reads_the_same_from_every_worktree() {
     let machine_dir = TempDir::new().unwrap();
     let machine = crate::fs::RootFs::for_root(machine_dir.path());
     let a = crate::fs::RootFs::for_root(first.path());
-    let id = draft(&a, "widget");
+    let id = task(&a, "widget");
     let attempt = flow::open_attempt(&a, &machine, &id, &origin(), "pub-1".into()).unwrap();
     let issue = IssueRef {
         number: 7,
@@ -79,12 +79,12 @@ fn a_publication_reads_the_same_from_every_worktree() {
     };
     store::complete_attempt(&a, &machine, &id, flow::record_of(&attempt, &issue)).unwrap();
 
-    let second = worktree_with_draft_of(&a, &id);
+    let second = worktree_with_task_of(&a, &id);
     let b = crate::fs::RootFs::for_root(second.path());
     assert_eq!(store::read_store(&b, &machine, &id).unwrap().publication.len(), 1);
     assert_eq!(issue_numbers(&listed_from(&b, &machine), &id), Some(7));
     assert!(
-        !crate::drafts::draft_publication_path(&b, &id).unwrap().exists(),
+        !crate::tasks::task_publication_path(&b, &id).unwrap().exists(),
         "nothing was copied into the second worktree"
     );
 
@@ -103,9 +103,9 @@ fn a_publication_survives_the_removal_of_the_worktree_that_wrote_it() {
     let machine_dir = TempDir::new().unwrap();
     let machine = crate::fs::RootFs::for_root(machine_dir.path());
     let a = crate::fs::RootFs::for_root(first.path());
-    let id = draft(&a, "widget");
+    let id = task(&a, "widget");
     flow::open_attempt(&a, &machine, &id, &origin(), "pub-1".into()).unwrap();
-    let second = worktree_with_draft_of(&a, &id);
+    let second = worktree_with_task_of(&a, &id);
     drop(first);
 
     let b = crate::fs::RootFs::for_root(second.path());
@@ -113,25 +113,25 @@ fn a_publication_survives_the_removal_of_the_worktree_that_wrote_it() {
     assert_eq!(read.attempt.map(|a| a.marker), Some("pub-1".to_string()));
 }
 
-// DRS-FR-EJBM: an id that names no draft in the active worktree reaches no
+// DRS-FR-EJBM: an id that names no task in the active worktree reaches no
 // store, even where the machine store holds one for it.
 #[test]
-fn a_draft_missing_from_the_active_worktree_reaches_no_store() {
+fn a_task_missing_from_the_active_worktree_reaches_no_store() {
     let first = project();
     let machine_dir = TempDir::new().unwrap();
     let machine = crate::fs::RootFs::for_root(machine_dir.path());
     let a = crate::fs::RootFs::for_root(first.path());
-    let id = draft(&a, "widget");
+    let id = task(&a, "widget");
     flow::open_attempt(&a, &machine, &id, &origin(), "pub-1".into()).unwrap();
 
     let empty = project();
     let b = crate::fs::RootFs::for_root(empty.path());
-    assert_eq!(store::read_store(&b, &machine, &id), Err(ERR_DRAFT_NOT_FOUND.to_string()));
+    assert_eq!(store::read_store(&b, &machine, &id), Err(ERR_TASK_NOT_FOUND.to_string()));
     assert_eq!(
         store::write_store(&b, &machine, &id, &PublicationStore::default()),
-        Err(ERR_DRAFT_NOT_FOUND.to_string())
+        Err(ERR_TASK_NOT_FOUND.to_string())
     );
-    assert_eq!(store::read_store(&a, &machine, "../escape"), Err(ERR_DRAFT_NOT_FOUND.into()));
+    assert_eq!(store::read_store(&a, &machine, "../escape"), Err(ERR_TASK_NOT_FOUND.into()));
 }
 
 // DRS-FR-ULKN / DRS-FR-PSCH: a legacy store answers where the machine store
@@ -143,9 +143,9 @@ fn a_legacy_store_is_read_until_the_first_write_carries_it_over() {
     let machine_dir = TempDir::new().unwrap();
     let machine = crate::fs::RootFs::for_root(machine_dir.path());
     let root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     write_legacy(&root, &id, 4);
-    let legacy = crate::drafts::draft_publication_path(&root, &id).unwrap();
+    let legacy = crate::tasks::task_publication_path(&root, &id).unwrap();
     let legacy_bytes = std::fs::read(&legacy).unwrap();
 
     assert_eq!(store::read_store(&root, &machine, &id).unwrap().publication.len(), 1);
@@ -168,7 +168,7 @@ fn an_unparseable_machine_store_is_not_answered_from_the_legacy_store() {
     let machine_dir = TempDir::new().unwrap();
     let machine = crate::fs::RootFs::for_root(machine_dir.path());
     let root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     write_legacy(&root, &id, 4);
     let machine_file = machine_dir.path().join("drafts").join(&id).join("publication.toml");
     std::fs::create_dir_all(machine_file.parent().unwrap()).unwrap();
@@ -176,7 +176,7 @@ fn an_unparseable_machine_store_is_not_answered_from_the_legacy_store() {
 
     assert_eq!(store::read_store(&root, &machine, &id), Err(ERR_STORE_WRITE_FAILED.into()));
     let listed = listed_from(&root, &machine);
-    let row = listed.drafts.iter().find(|d| d.id == id).unwrap();
+    let row = listed.tasks.iter().find(|d| d.id == id).unwrap();
     assert!(row.publication.is_none());
     assert!(row.publication_unreadable);
     assert_eq!(std::fs::read_to_string(&machine_file).unwrap(), "<<<<<<< HEAD\nnot toml\n");
@@ -191,9 +191,9 @@ fn the_import_pass_copies_a_legacy_store_once() {
     let machine_dir = TempDir::new().unwrap();
     let machine = crate::fs::RootFs::for_root(machine_dir.path());
     let root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     write_legacy(&root, &id, 4);
-    let legacy = crate::drafts::draft_publication_path(&root, &id).unwrap();
+    let legacy = crate::tasks::task_publication_path(&root, &id).unwrap();
 
     let first = crate::repository_store::import_legacy_storage(&machine, &root);
     assert_eq!(first.files, 1);
@@ -204,9 +204,9 @@ fn the_import_pass_copies_a_legacy_store_once() {
     let second = crate::repository_store::import_legacy_storage(&machine, &root);
     assert!(second.is_empty());
 
-    // The draft now reads the same from a worktree that never held the legacy
+    // The task now reads the same from a worktree that never held the legacy
     // file.
-    let other = worktree_with_draft_of(&root, &id);
+    let other = worktree_with_task_of(&root, &id);
     let b = crate::fs::RootFs::for_root(other.path());
     assert_eq!(issue_numbers(&listed_from(&b, &machine), &id), Some(4));
 }
@@ -219,13 +219,13 @@ fn the_import_pass_keeps_an_existing_store_and_skips_an_unparseable_one() {
     let machine_dir = TempDir::new().unwrap();
     let machine = crate::fs::RootFs::for_root(machine_dir.path());
     let root = crate::fs::RootFs::for_root(dir.path());
-    let kept = draft(&root, "kept");
-    let broken = draft(&root, "broken");
+    let kept = task(&root, "kept");
+    let broken = task(&root, "broken");
     flow::open_attempt(&root, &machine, &kept, &origin(), "pub-1".into()).unwrap();
     let machine_file = machine_dir.path().join("drafts").join(&kept).join("publication.toml");
     let before = std::fs::read(&machine_file).unwrap();
     write_legacy(&root, &kept, 4);
-    let broken_legacy = crate::drafts::draft_publication_path(&root, &broken).unwrap();
+    let broken_legacy = crate::tasks::task_publication_path(&root, &broken).unwrap();
     root.write_text_atomic(&broken_legacy, "<<<<<<< HEAD\nnot toml\n").unwrap();
 
     let outcome = crate::repository_store::import_legacy_storage(&machine, &root);
@@ -234,7 +234,7 @@ fn the_import_pass_keeps_an_existing_store_and_skips_an_unparseable_one() {
     assert!(!machine_dir.path().join("drafts").join(&broken).join("publication.toml").exists());
 }
 
-// GHP-FR-KZAP / DRS-FR-PSCH: attempts that race for one draft in this process
+// GHP-FR-KZAP / DRS-FR-PSCH: attempts that race for one task in this process
 // are serialized, so exactly one of them stands and every other one is
 // refused, whatever order the threads run in.
 #[test]
@@ -242,7 +242,7 @@ fn racing_attempts_leave_exactly_one_standing() {
     let dir = project();
     let machine_dir = TempDir::new().unwrap();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&root, "widget");
+    let id = task(&root, "widget");
     let results: Vec<Result<PublicationAttempt, String>> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..8)
             .map(|n| {

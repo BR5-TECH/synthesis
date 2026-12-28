@@ -140,7 +140,7 @@ export type DeliveryDecision =
  *
  * "Looking at" is deliberately strict about panels: a panel surface counts only
  * while its panel is *visible*, because a selected-but-hidden surface has shown
- * the author nothing. A file or draft counts only when it is the **active** tab
+ * the author nothing. A file or task counts only when it is the **active** tab
  * — one open behind three others is no more visible than one not open at all.
  */
 export function isAlreadyVisible(
@@ -184,8 +184,8 @@ export function isAlreadyVisible(
       return true;
     case "file":
       return active.kind === "file" && active.path === target.path;
-    case "draft":
-      return active.kind === "draft" && active.draftId === target.draftId;
+    case "task":
+      return active.kind === "task" && active.taskId === target.taskId;
     default:
       return false;
   }

@@ -99,7 +99,7 @@ describe("a failed read of the discussions (ACT-FR-KWTE)", () => {
     expect(screen.queryByRole("dialog", { name: "Discussion" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Show discussion/ })).not.toBeInTheDocument();
     expect(document.activeElement).not.toBe(document.body);
-    expect(document.activeElement?.className).toContain("draft-actions__toggle");
+    expect(document.activeElement?.className).toContain("task-actions__toggle");
   });
 
   it("ACT-FR-KWTE: a Retry whose answer holds a discussion keeps the panel open", async () => {

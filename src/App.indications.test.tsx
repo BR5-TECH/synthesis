@@ -18,7 +18,7 @@ import App from "./App";
 import { resetAppPreferencesCache } from "./state/appPreferences";
 import { mintAddress } from "./state/notificationAddress";
 import { raiseNotification, resetNotifications } from "./state/notifications";
-import { proposalsOf as draftProposalsOf } from "./state/draftProposals";
+import { proposalsOf as taskProposalsOf } from "./state/taskProposals";
 import { proposalsOf as promptProposalsOf } from "./state/promptProposals";
 import { resetTabIndications } from "./state/tabIndications";
 import { resetPromptProposals } from "./state/promptProposals";
@@ -26,7 +26,7 @@ import { resetLayoutPreferencesCache } from "./state/layoutPreferences";
 import { resetPanelReveals } from "./state/panelReveal";
 import {
   activeWorktreePath,
-  createDraftFromPanel,
+  createTaskFromPanel,
   defaultInvoke,
   enterIde,
   resetAppFixture,
@@ -306,12 +306,12 @@ describe("prompt change proposals reach the shell (PCR-FR-17 / PCR-FR-26)", () =
  * emphasis actually appearing on it.
  *
  * The raiser is the one the application actually has (DCR-FR-18): a change an
- * agent proposed to a draft. That matters — a test that raised through a
+ * agent proposed to a task. That matters — a test that raised through a
  * synthetic hook would prove the store works and nothing about whether anything
  * is wired to it.
  */
 describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
-  const DRAFT = {
+  const TASK = {
     id: "d1",
     name: "Untitled",
     status: "active",
@@ -319,10 +319,10 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
     updatedAt: "2026-07-31T10:00:00Z",
   };
 
-  function withOneDraft() {
+  function withOneTask() {
     invokeMock.mockImplementation(
       async (cmd: string, args?: Record<string, unknown>) => {
-        if (cmd === "list_drafts") return { folders: [], drafts: [DRAFT] };
+        if (cmd === "list_tasks") return { folders: [], tasks: [TASK] };
         return defaultInvoke(cmd, args as Record<string, unknown>);
       },
     );
@@ -330,8 +330,8 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
 
   /** A pending proposal against `d1` — what DCR-FR-18 raises about. */
   const proposalArrived = () =>
-    fireBusEvent("draft-change-proposals-changed", {
-      draftId: "d1",
+    fireBusEvent("task-change-proposals-changed", {
+      taskId: "d1",
       proposal: {
         id: "p1",
         draftId: "d1",
@@ -384,13 +384,13 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
     strip().querySelector('.tab[data-active="true"] .tab__label')?.textContent;
 
   /**
-   * Open the draft's New Artifact tab, then leave it for the Dashboard — the
+   * Open the task's New Artifact tab, then leave it for the Dashboard — the
    * situation the whole feature is about: a tab open, holding work, and not the
    * one the author is reading.
    */
-  async function openDraftThenLeave() {
-    await createDraftFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
+  async function openTaskThenLeave() {
+    await createTaskFromPanel();
+    await screen.findByRole("button", { name: "Task actions" });
     await userEvent.click(within(strip()).getByText("Dashboard"));
     await waitFor(() =>
       expect(
@@ -401,10 +401,10 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
   }
 
   it("NTF-FR-08, NTF-FR-14, NTF-FR-26, NTF-FR-32, NTF-FR-35, NTF-FR-36, NTF-FR-37: marks a background tab and leaves the active tab where it is, keeps the mark when the window regains focus, and clears it when the author activates the tab", async () => {
-    withOneDraft();
+    withOneTask();
     render(<App />);
     await enterIde();
-    await openDraftThenLeave();
+    await openTaskThenLeave();
     expect(marked()).toEqual([]);
 
     proposalArrived();
@@ -454,7 +454,7 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
   it("marks the tab with notifications switched off, posting nothing", async () => {
     invokeMock.mockImplementation(
       async (cmd: string, args?: Record<string, unknown>) => {
-        if (cmd === "list_drafts") return { folders: [], drafts: [DRAFT] };
+        if (cmd === "list_tasks") return { folders: [], tasks: [TASK] };
         if (cmd === "load_app_preferences") {
           const prefs = (await defaultInvoke(
             cmd,
@@ -468,7 +468,7 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
     );
     render(<App />);
     await enterIde();
-    await openDraftThenLeave();
+    await openTaskThenLeave();
 
     proposalArrived();
 
@@ -495,16 +495,16 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
    * raise wrongly marked, the emphasis would surface here.
    */
   it("marks nothing while the affected tab is the active one", async () => {
-    withOneDraft();
+    withOneTask();
     render(<App />);
     await enterIde();
-    await createDraftFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
+    await createTaskFromPanel();
+    await screen.findByRole("button", { name: "Task actions" });
 
     proposalArrived();
     await waitFor(() =>
       expect(
-        invokeMock.mock.calls.some((c) => c[0] === "list_drafts"),
+        invokeMock.mock.calls.some((c) => c[0] === "list_tasks"),
       ).toBe(true),
     );
     expect(marked()).toEqual([]);
@@ -533,11 +533,11 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
    * active tab is — but the active tab is still never the marked one.
    */
   it("posts but marks nothing for the active tab while the window is unfocused", async () => {
-    withOneDraft();
+    withOneTask();
     render(<App />);
     await enterIde();
-    await createDraftFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
+    await createTaskFromPanel();
+    await screen.findByRole("button", { name: "Task actions" });
 
     setWindowFocused(false);
     proposalArrived();
@@ -555,18 +555,18 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
    * neighbour may inherit it.
    */
   it("NTF-FR-15, NTF-FR-26, NTF-FR-30, NTF-FR-33, TAB-FR-19, TAB-FR-26: keeps the emphasis on the same tab when a tab ahead of it closes, and drops it for good when the tab closes", async () => {
-    withOneDraft();
+    withOneTask();
     render(<App />);
     await enterIde();
 
-    // An Editor tab ahead of the draft's tab, so there is something to close
+    // An Editor tab ahead of the task's tab, so there is something to close
     // that is neither the marked tab nor the active one.
     const panel = within(document.querySelector(".vpanel") as HTMLElement);
     await userEvent.click(await panel.findByText("CHG-changes.md"));
     await waitFor(() =>
       expect(within(strip()).queryByText("CHG-changes.md")).toBeInTheDocument(),
     );
-    await openDraftThenLeave();
+    await openTaskThenLeave();
     proposalArrived();
     await waitFor(() => expect(marked()).toEqual(["Untitled"]));
 
@@ -584,7 +584,7 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
       expect(within(strip()).queryByText("CHG-changes.md")).toBeNull(),
     );
 
-    // Still the draft's tab, and only it.
+    // Still the task's tab, and only it.
     expect(marked()).toEqual(["Untitled"]);
 
     await userEvent.click(screen.getByTestId("close-draft:d1"));
@@ -592,12 +592,12 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
       expect(within(strip()).queryByText("Untitled")).toBeNull(),
     );
 
-    // Reopening the same draft opens an unmarked tab. The Drafts panel is
+    // Reopening the same task opens an unmarked tab. The Tasks panel is
     // already the active surface — the tab that just closed took it there
     // (SNV-FR-64) and closing a tab does not move it back — so no toggle is
     // clicked here; clicking one would *hide* the panel (SNV-FR-45).
     await userEvent.click(
-      await screen.findByRole("treeitem", { name: /^Change Untitled/ }),
+      await screen.findByRole("treeitem", { name: /^Task Untitled/ }),
     );
     await waitFor(() =>
       expect(within(strip()).queryByText("Untitled")).toBeInTheDocument(),
@@ -614,10 +614,10 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
    * Dashboard that replaces it opens unmarked (TAB-FR-15, TAB-FR-26).
    */
   it("closes a marked tab on the ordinary terms and reopens the Dashboard unmarked", async () => {
-    withOneDraft();
+    withOneTask();
     render(<App />);
     await enterIde();
-    await openDraftThenLeave();
+    await openTaskThenLeave();
     proposalArrived();
     await waitFor(() => expect(marked()).toEqual(["Untitled"]));
 
@@ -637,17 +637,17 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
 });
 
 /**
- * DCR-FR-18 / DCR-FR-QXFU end to end through the shell: the draft subscriber
+ * DCR-FR-18 / DCR-FR-QXFU end to end through the shell: the task subscriber
  * reads the event's cause.
  */
-describe("draft proposal events by cause (DCR-FR-18 / DCR-FR-QXFU)", () => {
-  const draftEvent = (cause: string, state = "pending", draftId = "d1") =>
-    fireBusEvent("draft-change-proposals-changed", {
-      draftId,
+describe("task proposal events by cause (DCR-FR-18 / DCR-FR-QXFU)", () => {
+  const taskEvent = (cause: string, state = "pending", taskId = "d1") =>
+    fireBusEvent("task-change-proposals-changed", {
+      taskId,
       cause,
       proposal: {
-        id: `p-${draftId}`,
-        draftId,
+        id: `p-${taskId}`,
+        draftId: taskId,
         path: "prompt.md",
         agent: { kind: "agent", agentId: "a1", handle: "arch" },
         rationale: "Tightened the second paragraph.",
@@ -689,23 +689,23 @@ describe("draft proposal events by cause (DCR-FR-18 / DCR-FR-QXFU)", () => {
       ["updated", "accepted", "d5"],
       ["updated", "rejected", "d6"],
     ] as const;
-    for (const [cause, state, draftId] of cases) {
-      draftEvent(cause, state, draftId);
+    for (const [cause, state, taskId] of cases) {
+      taskEvent(cause, state, taskId);
       // The store holds the proposal in that state, so the shell handled this
       // event — and it asked the facility for nothing while it did.
       await waitFor(() =>
-        expect(draftProposalsOf(draftId).map((p) => p.state)).toEqual([state]),
+        expect(taskProposalsOf(taskId).map((p) => p.state)).toEqual([state]),
       );
       expect(vi.mocked(raiseNotification), `after ${cause} (${state})`).not.toHaveBeenCalled();
     }
     // A recording after them is the first thing posted.
-    draftEvent("recorded", "pending", "d2");
+    taskEvent("recorded", "pending", "d2");
     await waitFor(() => expect(posts()).toHaveLength(1));
-    expect(posts()[0].key).toBe("draft-proposal:d2");
+    expect(posts()[0].key).toBe("task-proposal:d2");
     expect(vi.mocked(raiseNotification)).toHaveBeenCalledTimes(1);
 
-    draftEvent("updated", "pending", "d2");
+    taskEvent("updated", "pending", "d2");
     await waitFor(() => expect(posts()).toHaveLength(2));
-    expect(posts()[1].key).toBe("draft-proposal:d2");
+    expect(posts()[1].key).toBe("task-proposal:d2");
   });
 });

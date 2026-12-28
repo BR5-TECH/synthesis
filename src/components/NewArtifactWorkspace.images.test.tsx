@@ -1,11 +1,11 @@
 /**
- * NAW-FR-13, NAW-FR-50, NAW-FR-51 … NAW-FR-06, NAW-FR-26, NAW-FR-56, DRS-FR-21 — images in a draft's prompt
+ * NAW-FR-13, NAW-FR-50, NAW-FR-51 … NAW-FR-06, NAW-FR-26, NAW-FR-56, DRS-FR-21 — images in a task's prompt
  * (`../../specifications/ui/NAW-new-artifact.md` NAW-FR-50 … NAW-FR-56).
  *
  * The tab's own half of image support: what it invokes when a picture is pasted
  * or dropped, what it inserts, what it says when a store is refused, what it
  * does when the write that carries a reference fails, and when it triggers the
- * draft's housekeeping. The surface's half — the placeholder, the removal
+ * task's housekeeping. The surface's half — the placeholder, the removal
  * action, and the paste offer itself — is `Editor.images.test.tsx`'s.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
@@ -30,19 +30,19 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import { resetLogBufferForTest } from "../logging";
 import { NewArtifactWorkspace, imageRefusal } from "./NewArtifactWorkspace";
-import { DraftSessionStore } from "../state/draftSessions";
+import { TaskSessionStore } from "../state/taskSessions";
 
 const PROMPT = "artifact-window.md";
 
 interface Options {
-  /** What `store_draft_image` does — an asset, or a typed refusal to throw. */
+  /** What `store_task_image` does — an asset, or a typed refusal to throw. */
   store?: { ok: true } | { ok: false; error: string };
-  /** Whether `save_draft_file_contents` fails, which NAW-FR-51 turns on. */
+  /** Whether `save_task_file_contents` fails, which NAW-FR-51 turns on. */
   saveFails?: boolean;
-  /** Whether `sweep_draft_assets` fails, which NAW-FR-55 turns on. */
+  /** Whether `sweep_task_assets` fails, which NAW-FR-55 turns on. */
   sweepFails?: boolean;
   /**
-   * Whether `discard_draft_image` is itself refused, which NAW-FR-51's last
+   * Whether `discard_task_image` is itself refused, which NAW-FR-51's last
    * sentence turns on: the prompt still carries no reference, the author still
    * reads the write's own failure, and the orphaned asset is left for the next
    * housekeeping pass.
@@ -53,7 +53,7 @@ interface Options {
 function stub(opts: Options = {}) {
   invokeMock.mockImplementation(async (cmd: string) => {
     switch (cmd) {
-      case "open_draft":
+      case "open_task":
         return {
           id: "d1",
           name: "artifact-window",
@@ -62,19 +62,19 @@ function stub(opts: Options = {}) {
           createdAt: "2026-07-20T08:00:00Z",
           updatedAt: "2026-07-20T08:00:00Z",
         };
-      case "get_draft_graduation":
+      case "get_task_graduation":
         return null;
-      case "list_draft_history":
+      case "list_task_history":
         return {
           entries: [],
           live: { path: PROMPT, byteLen: 10, sha256: "s", matchesLatest: true },
         };
-      case "load_draft_file_contents":
+      case "load_task_file_contents":
         return { body: "body text", checksum: "c1" };
-      case "save_draft_file_contents":
+      case "save_task_file_contents":
         if (opts.saveFails) throw "write_failed";
         return { checksum: "c2" };
-      case "store_draft_image":
+      case "store_task_image":
         if (opts.store && !opts.store.ok) throw opts.store.error;
         return {
           path: "assets/abc123.png",
@@ -83,15 +83,15 @@ function stub(opts: Options = {}) {
           filename: "shot.png",
           bytes: 12,
         };
-      case "read_draft_image":
+      case "read_task_image":
         return { mediaType: "image/png", data: "AAAA" };
-      case "discard_draft_image":
+      case "discard_task_image":
         if (opts.discardFails) throw "asset_cleanup_failed:delete_refused";
         return { discarded: true, retained: false };
-      case "sweep_draft_assets":
+      case "sweep_task_assets":
         if (opts.sweepFails) throw "sweep_failed";
         return { scheduled: true, coalesced: false };
-      case "list_draft_change_proposals":
+      case "list_task_change_proposals":
         return [];
       default:
         return undefined;
@@ -105,18 +105,18 @@ function stub(opts: Options = {}) {
  * what the real surface's own edit does. This is that edit: the buffer moves,
  * so the flush the tab performs has something to write.
  */
-function markPromptEdited(drafts: DraftSessionStore, body: string) {
-  drafts.docs.update(`d1/${PROMPT}`, { buffer: body, dirty: true });
+function markPromptEdited(tasks: TaskSessionStore, body: string) {
+  tasks.docs.update(`d1/${PROMPT}`, { buffer: body, dirty: true });
 }
 
-function renderWorkspace(drafts = new DraftSessionStore()) {
+function renderWorkspace(tasks = new TaskSessionStore()) {
   return render(
     <NewArtifactWorkspace
-      draftId="d1"
-      drafts={drafts}
+      taskId="d1"
+      tasks={tasks}
       name="artifact-window"
-      onDraftChanged={vi.fn()}
-      draftsRevision={0}
+      onTaskChanged={vi.fn()}
+      tasksRevision={0}
       onGraduationStarted={vi.fn()}
       onOpenRun={vi.fn()}
       onArchived={vi.fn()}
@@ -151,40 +151,40 @@ afterEach(cleanup);
 // NAW-FR-55 — housekeeping is triggered on open and on close (NAW-FR-55)
 // ---------------------------------------------------------------------------
 
-describe("NAW-FR-55: the draft's asset housekeeping", () => {
-  it("NAW-FR-55: is triggered when the draft opens and when it closes, and nothing waits on either", async () => {
+describe("NAW-FR-55: the task's asset housekeeping", () => {
+  it("NAW-FR-55: is triggered when the task opens and when it closes, and nothing waits on either", async () => {
     stub();
     const view = renderWorkspace();
     await screen.findByRole("textbox", { name: /markdown|prompt/i }).catch(() => null);
     await waitFor(() =>
-      expect(callsTo("sweep_draft_assets")).toHaveLength(1),
+      expect(callsTo("sweep_task_assets")).toHaveLength(1),
     );
-    expect(callsTo("sweep_draft_assets")[0][0]).toEqual({ draftId: "d1" });
+    expect(callsTo("sweep_task_assets")[0][0]).toEqual({ taskId: "d1" });
 
     view.unmount();
-    // The close-triggered call is made before the tab releases the draft.
-    expect(callsTo("sweep_draft_assets")).toHaveLength(2);
+    // The close-triggered call is made before the tab releases the task.
+    expect(callsTo("sweep_task_assets")).toHaveLength(2);
   });
 
   it("NAW-FR-55: a pass that fails changes nothing about the open or the close", async () => {
     stub({ sweepFails: true });
     const view = renderWorkspace();
-    await waitFor(() => expect(callsTo("sweep_draft_assets")).toHaveLength(1));
+    await waitFor(() => expect(callsTo("sweep_task_assets")).toHaveLength(1));
     // The tab still opened: its chrome is rendered and no dialog stands over it.
     expect(await screen.findByText("artifact-window")).toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(() => view.unmount()).not.toThrow();
-    expect(callsTo("sweep_draft_assets")).toHaveLength(2);
+    expect(callsTo("sweep_task_assets")).toHaveLength(2);
   });
 
   it("NAW-FR-55: the answer is a trigger and not a query — nothing is rendered from it", async () => {
     stub();
     renderWorkspace();
-    await waitFor(() => expect(callsTo("sweep_draft_assets")).toHaveLength(1));
+    await waitFor(() => expect(callsTo("sweep_task_assets")).toHaveLength(1));
     // Nothing anywhere in the tab reports what a pass found: no count, no
     // tally, and no second call asking for an outcome.
     expect(document.body.textContent).not.toMatch(/scanned|removed|retained/i);
-    expect(invoked().filter((c) => c === "sweep_draft_assets")).toHaveLength(1);
+    expect(invoked().filter((c) => c === "sweep_task_assets")).toHaveLength(1);
   });
 });
 
@@ -228,9 +228,9 @@ describe("NAW-FR-50 / NAW-FR-51: storing a pasted image", () => {
       data: "AAAA",
     });
 
-    expect(callsTo("store_draft_image")).toHaveLength(1);
-    expect(callsTo("store_draft_image")[0][0]).toEqual({
-      draftId: "d1",
+    expect(callsTo("store_task_image")).toHaveLength(1);
+    expect(callsTo("store_task_image")[0][0]).toEqual({
+      taskId: "d1",
       mediaType: "image/png",
       filename: "shot.png",
       data: "AAAA",
@@ -257,7 +257,7 @@ describe("NAW-FR-50 / NAW-FR-51: storing a pasted image", () => {
     // No reference is inserted, and the prompt is byte-for-byte what it was —
     // no write was even scheduled for it.
     expect(markdown).toBeNull();
-    expect(callsTo("save_draft_file_contents")).toHaveLength(0);
+    expect(callsTo("save_task_file_contents")).toHaveLength(0);
     // The typed error renders where the author is looking.
     expect(await screen.findByRole("alert")).toHaveTextContent(/not an image/i);
   });
@@ -278,7 +278,7 @@ describe("NAW-FR-50 / NAW-FR-51: storing a pasted image", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/larger than/i);
   });
 
-  it("NAW-FR-52: a destination the draft owns resolves to drawable content and one it does not resolves to nothing", async () => {
+  it("NAW-FR-52: a destination the task owns resolves to drawable content and one it does not resolves to nothing", async () => {
     stub();
     renderWorkspace();
     const imageHost = await host();
@@ -286,15 +286,15 @@ describe("NAW-FR-50 / NAW-FR-51: storing a pasted image", () => {
     expect(await imageHost.resolve("../assets/abc123.png")).toBe(
       "data:image/png;base64,AAAA",
     );
-    expect(callsTo("read_draft_image")[0][0]).toEqual({
-      draftId: "d1",
+    expect(callsTo("read_task_image")[0][0]).toEqual({
+      taskId: "d1",
       path: "../assets/abc123.png",
     });
 
     invokeMock.mockImplementationOnce(async () => {
       throw "asset_not_found";
     });
-    // A destination that resolves to no draft-owned asset answers `null`, and
+    // A destination that resolves to no task-owned asset answers `null`, and
     // the surface renders its non-blocking placeholder for it.
     expect(await imageHost.resolve("../assets/missing.png")).toBeNull();
   });
@@ -307,8 +307,8 @@ describe("NAW-FR-50 / NAW-FR-51: storing a pasted image", () => {
 describe("NAW-FR-51: a write that fails after a successful store", () => {
   it("NAW-FR-51: discards the asset, so the insertion leaves neither a reference nor an image", async () => {
     stub({ saveFails: true });
-    const drafts = new DraftSessionStore();
-    renderWorkspace(drafts);
+    const tasks = new TaskSessionStore();
+    renderWorkspace(tasks);
     const imageHost = await waitFor(() => {
       expect(capturedHost).not.toBeNull();
       return capturedHost!;
@@ -329,24 +329,24 @@ describe("NAW-FR-51: a write that fails after a successful store", () => {
     // does — which is what makes the tab write the prompt immediately rather
     // than after the ordinary rest (NAW-FR-51).
     await act(async () => {
-      markPromptEdited(drafts, `body text\n${markdown}`);
+      markPromptEdited(tasks, `body text\n${markdown}`);
       capturedEdit?.();
     });
 
-    await waitFor(() => expect(callsTo("save_draft_file_contents").length).toBeGreaterThan(0));
+    await waitFor(() => expect(callsTo("save_task_file_contents").length).toBeGreaterThan(0));
     // The write failed, so the asset is taken back: a failed insertion leaves
     // neither a reference to a missing image nor an image nothing references.
-    await waitFor(() => expect(callsTo("discard_draft_image")).toHaveLength(1));
-    expect(callsTo("discard_draft_image")[0][0]).toEqual({
-      draftId: "d1",
+    await waitFor(() => expect(callsTo("discard_task_image")).toHaveLength(1));
+    expect(callsTo("discard_task_image")[0][0]).toEqual({
+      taskId: "d1",
       path: "assets/abc123.png",
     });
   });
 
   it("NAW-FR-13, NAW-FR-50, NAW-FR-51: a write that lands discards nothing", async () => {
     stub();
-    const drafts = new DraftSessionStore();
-    renderWorkspace(drafts);
+    const tasks = new TaskSessionStore();
+    renderWorkspace(tasks);
     const imageHost = await waitFor(() => {
       expect(capturedHost).not.toBeNull();
       return capturedHost!;
@@ -359,21 +359,21 @@ describe("NAW-FR-51: a write that fails after a successful store", () => {
       });
     });
     await act(async () => {
-      markPromptEdited(drafts, "body text\n![](../assets/abc123.png)");
+      markPromptEdited(tasks, "body text\n![](../assets/abc123.png)");
       capturedEdit?.();
     });
     await waitFor(() =>
-      expect(callsTo("save_draft_file_contents").length).toBeGreaterThan(0),
+      expect(callsTo("save_task_file_contents").length).toBeGreaterThan(0),
     );
     // NAW-FR-51: written immediately rather than after the ordinary rest — the
     // saved prompt is what protects the asset from housekeeping.
-    expect(callsTo("discard_draft_image")).toHaveLength(0);
+    expect(callsTo("discard_task_image")).toHaveLength(0);
   });
 
   it("NAW-FR-51: a discard that is itself refused changes none of it", async () => {
     stub({ saveFails: true, discardFails: true });
-    const drafts = new DraftSessionStore();
-    renderWorkspace(drafts);
+    const tasks = new TaskSessionStore();
+    renderWorkspace(tasks);
     const imageHost = await waitFor(() => {
       expect(capturedHost).not.toBeNull();
       return capturedHost!;
@@ -386,14 +386,14 @@ describe("NAW-FR-51: a write that fails after a successful store", () => {
       });
     });
     await act(async () => {
-      markPromptEdited(drafts, "body text\n![](../assets/abc123.png)");
+      markPromptEdited(tasks, "body text\n![](../assets/abc123.png)");
       capturedEdit?.();
     });
-    await waitFor(() => expect(callsTo("discard_draft_image")).toHaveLength(1));
+    await waitFor(() => expect(callsTo("discard_task_image")).toHaveLength(1));
     // The author reads the write's own failure and nothing about the cleanup;
     // the orphaned asset is left for the next housekeeping pass.
     await waitFor(() =>
-      expect(screen.getByTestId("draft-image-status").textContent).toMatch(
+      expect(screen.getByTestId("task-image-status").textContent).toMatch(
         /could not be written/i,
       ),
     );
@@ -414,7 +414,7 @@ describe("NAW-FR-54: outcomes are announced through the tab's own feedback", () 
       return capturedHost!;
     });
 
-    const region = await screen.findByTestId("draft-image-status");
+    const region = await screen.findByTestId("task-image-status");
     // A polite live region, so a screen-reader user learns of an outcome
     // without hunting for it, and it is not a second `status` competing with
     // the action row's own.
@@ -454,14 +454,14 @@ describe("NAW-FR-54: outcomes are announced through the tab's own feedback", () 
 // ---------------------------------------------------------------------------
 
 describe("NAW-FR-51: the refusals divide in what they tell the author", () => {
-  it("says the image was not acceptable, the draft takes no write, or the store did not happen", () => {
+  it("says the image was not acceptable, the task takes no write, or the store did not happen", () => {
     // Three different things to say, because they call for three different
-    // responses (per `../../specifications/core/DAS-draft-assets.md`
+    // responses (per `../../specifications/core/DAS-task-assets.md`
     // DAS-FR-03, DAS-FR-04).
     expect(imageRefusal("unsupported_media_type")).toMatch(/not an image/i);
     expect(imageRefusal("image_too_large")).toMatch(/larger/i);
     expect(imageRefusal("malformed_image")).toMatch(/could not be read/i);
-    expect(imageRefusal("draft_locked_by_graduation")).toMatch(
+    expect(imageRefusal("task_locked_by_graduation")).toMatch(
       /implementation holds it/i,
     );
     expect(imageRefusal("asset_store_failed")).toMatch(/try again/i);
@@ -470,7 +470,7 @@ describe("NAW-FR-51: the refusals divide in what they tell the author", () => {
       imageRefusal("unsupported_media_type"),
       imageRefusal("image_too_large"),
       imageRefusal("malformed_image"),
-      imageRefusal("draft_locked_by_graduation"),
+      imageRefusal("task_locked_by_graduation"),
       imageRefusal("asset_store_failed"),
     ];
     expect(new Set(said).size).toBe(said.length);

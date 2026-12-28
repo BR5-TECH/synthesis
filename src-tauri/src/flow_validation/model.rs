@@ -118,7 +118,8 @@ pub struct Item {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub draft_id: Option<String>,
+    #[serde(rename = "draftId")]
+    pub task_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub footprint: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

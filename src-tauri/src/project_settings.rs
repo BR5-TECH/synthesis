@@ -3,7 +3,7 @@
 //!
 //! The project-local store — `<project_root>/.synthesis/local.toml`, gitignored
 //! (PSS-FR-03) — holds the per-machine state for the open project: the
-//! **Changes panel state**, the panel's selected mode and its configured target
+//! **Commits panel state**, the panel's selected mode and its configured target
 //! branch (PSS-FR-15), and the **Library panel state**, which folders the tree
 //! renders expanded plus its two local filters (PSS-FR-18). Both are kept out of
 //! the committed `project.toml` so each machine — and each worktree — keeps its
@@ -12,7 +12,7 @@
 //! The project-public store — `<project_root>/.synthesis/project.toml`,
 //! committed (PSS-FR-02) — holds the conventions everyone who checks the
 //! project out shares: the **line-ending convention** (PSS-FR-17), the optional
-//! **draft template** (PSS-FR-21), and the **Docker image configuration** one
+//! **task template** (PSS-FR-21), and the **Docker image configuration** one
 //! entry per agentic CLI vendor (PSS-FR-22), which `images` owns.
 //!
 //! Every write goes through the FSA atomic-write primitive (PSS-FR-04), and a
@@ -67,7 +67,7 @@ pub use publication_settings::*;
 // Wire + on-disk shapes
 // ---------------------------------------------------------------------------
 
-/// Which comparison the Changes panel is showing (CHG-FR-02).
+/// Which comparison the Commits panel is showing (CHG-FR-02).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ChangesMode {
@@ -79,7 +79,7 @@ pub enum ChangesMode {
     Branch,
 }
 
-/// The Changes panel's persisted state (PSS-FR-15).
+/// The Commits panel's persisted state (PSS-FR-15).
 ///
 /// This store never validates that `target_branch` still exists; a branch that
 /// was deleted since it was persisted surfaces in the UI per CHG-FR-27 rather
@@ -170,47 +170,47 @@ pub struct NotesPanelState {
     pub text_filter: String,
 }
 
-/// Which of the Drafts panel's five status positions is selected (PSS-FR-20).
+/// Which of the Tasks panel's five status positions is selected (PSS-FR-20).
 ///
-/// The names match `../ui/DRP-drafts-panel.md` DRP-FR-07's five positions: the
-/// drafts still being worked on, the retired ones, the ones a graduation has
-/// already turned into specifications, every draft at once, and the drafts
+/// The names match `../ui/DRP-tasks-panel.md` DRP-FR-07's five positions: the
+/// tasks still being worked on, the retired ones, the ones a graduation has
+/// already turned into specifications, every task at once, and the tasks
 /// published to GitHub.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum DraftsStatusFilter {
+pub enum TasksStatusFilter {
     /// The default when nothing has been persisted (PSS-FR-20) — neither a
-    /// retired draft nor a graduated one is what the author came to the panel
+    /// retired task nor a graduated one is what the author came to the panel
     /// for.
     #[default]
     Active,
     Archived,
-    /// `DRS-draft-storage.md` DRS-FR-20's terminal status, a position of its
+    /// `DRS-task-storage.md` DRS-FR-20's terminal status, a position of its
     /// own rather than a kind of archive.
     Graduated,
     All,
-    /// The drafts whose publication store holds a record, on any status
-    /// (`../ui/DRP-drafts-panel.md` DRP-FR-GBVS).
+    /// The tasks whose publication store holds a record, on any status
+    /// (`../ui/DRP-tasks-panel.md` DRP-FR-GBVS).
     Published,
 }
 
-/// The Drafts panel's persisted state (PSS-FR-20).
+/// The Tasks panel's persisted state (PSS-FR-20).
 ///
 /// `expanded_folders` records **expansion**, not collapse, exactly as the
 /// Library's `expanded_paths` does: a folder renders expanded iff its
-/// drafts-root-relative path is in the set, so an unknown folder — a newly
+/// tasks-root-relative path is in the set, so an unknown folder — a newly
 /// created one, or every folder on a first-ever open — is collapsed
-/// (`../ui/DRP-drafts-panel.md` DRP-FR-14). This store never validates that a
-/// path still names an existing drafts folder; an absent one is returned
+/// (`../ui/DRP-tasks-panel.md` DRP-FR-14). This store never validates that a
+/// path still names an existing tasks folder; an absent one is returned
 /// unchanged rather than pruned, so a folder that disappears and returns comes
 /// back expanded.
 ///
 /// The paths here name the panel's own folders and never a path inside a
-/// draft's file tree, which no store holds.
+/// task's file tree, which no store holds.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-pub struct DraftsPanelState {
-    pub status_filter: DraftsStatusFilter,
+pub struct TasksPanelState {
+    pub status_filter: TasksStatusFilter,
     pub text_filter: String,
     pub expanded_folders: Vec<String>,
 }
@@ -278,8 +278,8 @@ impl LineEndings {
 #[derive(Default)]
 pub struct ProjectConfig {
     pub line_endings: LineEndings,
-    /// PSS-FR-21: the project's optional Markdown **draft template** — the text
-    /// a new draft's prompt is created holding (`DRS-draft-storage.md`
+    /// PSS-FR-21: the project's optional Markdown **task template** — the text
+    /// a new task's prompt is created holding (`DRS-task-storage.md`
     /// DRS-FR-39).
     ///
     /// Three-valued across the two directions of the contract, which is what
@@ -288,13 +288,14 @@ pub struct ProjectConfig {
     /// store:
     ///
     /// * **read** — `None` is the *unset* state (the key is absent from
-    ///   `project.toml`), and is what tells `create_draft` to create its prompt
+    ///   `project.toml`), and is what tells `create_task` to create its prompt
     ///   empty (DRS-FR-06). `Some(text)` is a configured template.
     /// * **written** — `None` means this write says nothing about the template
     ///   and leaves whatever is stored exactly as it stands; `Some("")` clears
     ///   it back to unset (PSS-FR-21: an empty template is never persisted);
     ///   `Some(text)` records it.
-    pub draft_template: Option<String>,
+    #[serde(rename = "draftTemplate")]
+    pub task_template: Option<String>,
     /// PSS-FR-JRWC: how many graduation runs, stream runs and direct runs
     /// together, may hold a project slot at the same time (`GRD-graduation.md`
     /// GRD-FR-KKKN). A positive integer or `unlimited`; one by default.
@@ -311,7 +312,7 @@ pub struct ProjectConfig {
     /// PSS-FR-TQMV: how long one agent turn may run, in milliseconds.
     ///
     /// Three-valued across the two directions of the contract, exactly as
-    /// `draft_template` above is, which is what keeps PSS-FR-17's "persisting
+    /// `task_template` above is, which is what keeps PSS-FR-17's "persisting
     /// any other section carries this one through unchanged" true of a payload
     /// that is only a partial view of the store:
     ///
@@ -378,7 +379,7 @@ where
 /// `../ui/SET-project-settings.md` surfaces inline.
 pub const ERR_MALFORMED_PROJECT_CONFIG: &str = "malformed project config";
 
-/// The key the Changes panel's state lives under in `.synthesis/local.toml`.
+/// The key the Commits panel's state lives under in `.synthesis/local.toml`.
 const CHANGES_PANEL_KEY: &str = "changes_panel";
 
 /// The key an earlier layout of this store wrote a recently-edited MRU under
@@ -394,18 +395,18 @@ const LIBRARY_PANEL_KEY: &str = "library_panel";
 /// The key the Notes panel's state lives under in `.synthesis/local.toml`.
 const NOTES_PANEL_KEY: &str = "notes_panel";
 
-/// The key the Drafts panel's state lives under in `.synthesis/local.toml`.
-const DRAFTS_PANEL_KEY: &str = "drafts_panel";
-/// PSS-FR-TQFB: the project-local GitHub remote a draft publication reuses.
+/// The key the Tasks panel's state lives under in `.synthesis/local.toml`.
+const TASKS_PANEL_KEY: &str = "drafts_panel";
+/// PSS-FR-TQFB: the project-local GitHub remote a task publication reuses.
 const PUBLICATION_REMOTE_KEY: &str = "publication_remote";
 
 /// The key the line-ending convention lives under in `.synthesis/project.toml`.
 pub(crate) const LINE_ENDINGS_KEY: &str = "lineEndings";
 
-/// The key the draft template lives under in `.synthesis/project.toml`
+/// The key the task template lives under in `.synthesis/project.toml`
 /// (PSS-FR-21). Committed with the rest of the project-public store, because a
 /// template is a convention everyone who checks the project out shares.
-pub(crate) const DRAFT_TEMPLATE_KEY: &str = "draftTemplate";
+pub(crate) const TASK_TEMPLATE_KEY: &str = "draftTemplate";
 /// PSS-FR-JRWC: how many graduation runs may hold a project slot at once.
 pub(crate) const GRADUATION_CONCURRENCY_KEY: &str = "graduationConcurrencyLimit";
 /// PSS-FR-LGKY: the key the limit lived under before it became project-wide. It
@@ -677,7 +678,7 @@ pub fn cancel_project_vendor_image_build(
 }
 
 // ---------------------------------------------------------------------------
-// Changes panel state (PSS-FR-15)
+// Commits panel state (PSS-FR-15)
 // ---------------------------------------------------------------------------
 
 /// PSS-FR-15: the persisted mode and target branch, or the `uncommitted`
@@ -880,7 +881,7 @@ pub fn save_notes_panel_state(
 }
 
 // ---------------------------------------------------------------------------
-// Drafts panel state (PSS-FR-20)
+// Tasks panel state (PSS-FR-20)
 // ---------------------------------------------------------------------------
 
 /// PSS-FR-20: the persisted status position, filter text and expanded folder
@@ -890,14 +891,14 @@ pub fn save_notes_panel_state(
 /// Each field is read independently, for the reason the Library's is: a position
 /// written by a newer build whose value this one does not know must not throw
 /// away the author's expanded folders.
-pub fn load_drafts_panel_state_from(root: &crate::fs::RootFs) -> DraftsPanelState {
-    let Some(section) = load_local(root).get(DRAFTS_PANEL_KEY).cloned() else {
-        return DraftsPanelState::default();
+pub fn load_tasks_panel_state_from(root: &crate::fs::RootFs) -> TasksPanelState {
+    let Some(section) = load_local(root).get(TASKS_PANEL_KEY).cloned() else {
+        return TasksPanelState::default();
     };
     let field = |key: &str| section.get(key).cloned();
-    DraftsPanelState {
+    TasksPanelState {
         status_filter: field("statusFilter")
-            .and_then(|v| v.try_into::<DraftsStatusFilter>().ok())
+            .and_then(|v| v.try_into::<TasksStatusFilter>().ok())
             .unwrap_or_default(),
         text_filter: field("textFilter")
             .and_then(|v| v.try_into::<String>().ok())
@@ -908,43 +909,43 @@ pub fn load_drafts_panel_state_from(root: &crate::fs::RootFs) -> DraftsPanelStat
     }
 }
 
-/// PSS-FR-20: persist the Drafts panel state to project-local scope, leaving
+/// PSS-FR-20: persist the Tasks panel state to project-local scope, leaving
 /// every other section of `local.toml` exactly as it was. The record is written
 /// whole, so persisting a new position carries the filter text and the expanded
-/// set through unchanged (`../ui/DRP-drafts-panel.md` DRP-FR-14).
-pub fn save_drafts_panel_state_to(
+/// set through unchanged (`../ui/DRP-tasks-panel.md` DRP-FR-14).
+pub fn save_tasks_panel_state_to(
     root: &crate::fs::RootFs,
-    state: DraftsPanelState,
+    state: TasksPanelState,
 ) -> Result<(), String> {
     let value = toml::Value::try_from(state)
-        .map_err(|e| format!("failed to encode drafts panel state: {e}"))?;
+        .map_err(|e| format!("failed to encode tasks panel state: {e}"))?;
     update_local(root, |config| {
-        config.insert(DRAFTS_PANEL_KEY.to_string(), value);
+        config.insert(TASKS_PANEL_KEY.to_string(), value);
         Ok(())
     })
 }
 
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn load_drafts_panel_state(
+pub fn load_tasks_panel_state(
     project: crate::project_scope::Scoped<'_, ProjectState>,
-) -> Result<DraftsPanelState, String> {
+) -> Result<TasksPanelState, String> {
     // No project open -> the defaults, exactly as a worktree with no persisted
     // state; the panel has nothing to restore either way.
     match project.require_root() {
-        Ok(root) => Ok(load_drafts_panel_state_from(&root)),
-        Err(_) => Ok(DraftsPanelState::default()),
+        Ok(root) => Ok(load_tasks_panel_state_from(&root)),
+        Err(_) => Ok(TasksPanelState::default()),
     }
 }
 
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn save_drafts_panel_state(
-    state: DraftsPanelState,
+pub fn save_tasks_panel_state(
+    state: TasksPanelState,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<(), String> {
     let root = project.require_root()?;
-    save_drafts_panel_state_to(&root, state)
+    save_tasks_panel_state_to(&root, state)
 }
 
 #[cfg(test)]

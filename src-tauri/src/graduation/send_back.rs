@@ -24,8 +24,8 @@ fn input_of(completed: &GraduationRun, instruction: &str) -> CapturedGraduationI
     };
     let prompt = format!("{earlier}\n\n{SENT_BACK}\n\n{}\n", instruction.trim());
     CapturedGraduationInput {
-        draft_id: completed.input.draft_id.clone(),
-        draft_name: completed.listing_name(),
+        task_id: completed.input.task_id.clone(),
+        task_name: completed.listing_name(),
         prompt_checksum: crate::fs::sha256_bytes(prompt.as_bytes()),
         prompt,
         captured_at: crate::notes::now_rfc3339(),
@@ -128,10 +128,10 @@ fn enqueue<R: tauri::Runtime>(
     operation: &'static str,
     link: impl FnOnce(&mut GraduationRun),
 ) -> Result<GraduationRun, String> {
-    // GRD-FR-RHXD: an apply run has no draft to hold.
-    let has_draft = !input.draft_id.is_empty();
-    if has_draft {
-        queue::require_no_running_graduation(app, &input.draft_id)?;
+    // GRD-FR-RHXD: an apply run has no task to hold.
+    let has_task = !input.task_id.is_empty();
+    if has_task {
+        queue::require_no_running_graduation(app, &input.task_id)?;
     }
     let stream = crate::streams::stream_of(app, &of.stream_id)
         .ok_or_else(|| ERR_UNKNOWN_STREAM.to_string())?;
@@ -156,10 +156,10 @@ fn enqueue<R: tauri::Runtime>(
         },
     );
     events::announce_queue(app, &run);
-    if has_draft {
-        let draft_id = &run.input.draft_id;
-        crate::drafts::announce(app, crate::drafts::DraftChange::to(draft_id, Vec::new()));
-        crate::synthesis_store::state::share_draft(app, draft_id);
+    if has_task {
+        let task_id = &run.input.task_id;
+        crate::tasks::announce(app, crate::tasks::TaskChange::to(task_id, Vec::new()));
+        crate::synthesis_store::state::share_task(app, task_id);
     }
     dispatch_pending(app);
     Ok(run)

@@ -22,7 +22,7 @@ fn a_legacy_recently_edited_key_reaches_no_returned_value() {
         load_changes_panel_state_from(&root),
         load_library_panel_state_from(&root),
         load_notes_panel_state_from(&root),
-        load_drafts_panel_state_from(&root),
+        load_tasks_panel_state_from(&root),
     );
     for id in ["a.md", "b.md", "c.md"] {
         assert!(

@@ -14,8 +14,8 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { listChangeEditProposals } from "../../api";
 import { logDebug, logInfo, logWarn } from "../../logging";
 import { changeHunkCandidateBuffers } from "../candidateBuffers";
-import { revealHunk } from "../draftDiscussion";
-import { dropRevisedEdits, firstUndecidedHunk } from "../draftProposals";
+import { revealHunk } from "../taskDiscussion";
+import { dropRevisedEdits, firstUndecidedHunk } from "../taskProposals";
 import { hunksOf, rereadHunks } from "../proposalHunks";
 import { openOpenSpecChange } from "./changeRoutes";
 import type {

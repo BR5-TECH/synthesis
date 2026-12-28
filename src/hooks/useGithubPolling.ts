@@ -1,6 +1,6 @@
 /**
  * The main window's GitHub polling (`GIT-git.md` GIT-FR-CVSB, GIT-FR-SLRD) and
- * the actions of the Ready tasks section (GIT-FR-NQTZ, GIT-FR-FTHT).
+ * the actions of the Ready issues section (GIT-FR-NQTZ, GIT-FR-FTHT).
  *
  * Mounted in `App` rather than in the Git panel: the panel is mounted only
  * while it shows, and the schedule must run whether the panel is shown,
@@ -28,7 +28,7 @@ import {
 import { onResync } from "../state/resync";
 
 /** The action in flight on one issue's row (GIT-FR-TZUI). */
-export type ReadyTaskAction = "claim" | "retry";
+export type ReadyIssueAction = "claim" | "retry";
 
 export interface GithubPollingOptions {
   /** The main window shows a project (not the picker). */
@@ -37,14 +37,14 @@ export interface GithubPollingOptions {
   projectKey: string | null;
   /** Bumped on every worktree switch and in-place checkout. */
   contentRootEpoch: number;
-  /** Bumped whenever the draft set moves; shadow rows come from it. */
-  draftsRevision: number;
+  /** Bumped whenever the task set moves; shadow rows come from it. */
+  tasksRevision: number;
   /**
    * GIT-FR-NQTZ / GIT-FR-OLNA: open the shell's graduation start dialog for a
-   * draft. Resolves `true` once the dialog is open, and `false` where it never
+   * task. Resolves `true` once the dialog is open, and `false` where it never
    * opened because another overlay took its place first.
    */
-  openGraduationStart: (draftId: string, draftName: string) => Promise<boolean>;
+  openGraduationStart: (taskId: string, taskName: string) => Promise<boolean>;
 }
 
 export interface GithubPollingController {
@@ -55,29 +55,29 @@ export interface GithubPollingController {
   pollInFlight: boolean;
   /** A manual Refresh was refused; displayable text. */
   refreshError: string | null;
-  rowBusy: ReadonlyMap<number, ReadyTaskAction>;
+  rowBusy: ReadonlyMap<number, ReadyIssueAction>;
   rowErrors: ReadonlyMap<number, string>;
   reload: () => Promise<void>;
   refresh: () => Promise<void>;
   claim: (issueNumber: number) => Promise<void>;
   retry: (issueNumber: number) => Promise<void>;
-  graduateShadow: (draftId: string, draftName: string) => void;
+  graduateShadow: (taskId: string, taskName: string) => void;
   openTaskIssue: (issueNumber: number) => void;
-  openShadowIssue: (draftId: string, url: string, issueNumber: number) => void;
+  openShadowIssue: (taskId: string, url: string, issueNumber: number) => void;
 }
 
 export function useGithubPolling({
   active,
   projectKey,
   contentRootEpoch,
-  draftsRevision,
+  tasksRevision,
   openGraduationStart,
 }: GithubPollingOptions): GithubPollingController {
   const [view, setView] = useState<GithubPollingView | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   const [pollInFlight, setPollInFlight] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
-  const [rowBusy, setRowBusy] = useState<Map<number, ReadyTaskAction>>(new Map());
+  const [rowBusy, setRowBusy] = useState<Map<number, ReadyIssueAction>>(new Map());
   const [rowErrors, setRowErrors] = useState<Map<number, string>>(new Map());
 
   /**
@@ -89,14 +89,14 @@ export function useGithubPolling({
   /** The generation whose poll is in flight, so two never overlap. */
   const pollGeneration = useRef<number | null>(null);
   /** Mirrors `rowBusy` for the guard against a second action on one row. */
-  const busyRef = useRef<Map<number, ReadyTaskAction>>(new Map());
+  const busyRef = useRef<Map<number, ReadyIssueAction>>(new Map());
   /** Read at event delivery time; the subscription is made once. */
   const rootRef = useRef({ projectKey, active });
   rootRef.current = { projectKey, active };
   const openStartRef = useRef(openGraduationStart);
   openStartRef.current = openGraduationStart;
 
-  const setBusy = (issueNumber: number, action: ReadyTaskAction | null) => {
+  const setBusy = (issueNumber: number, action: ReadyIssueAction | null) => {
     const next = new Map(busyRef.current);
     if (action) next.set(issueNumber, action);
     else next.delete(issueNumber);
@@ -141,12 +141,12 @@ export function useGithubPolling({
       setPollInFlight(true);
       if (cause === "refresh") setRefreshError(null);
       try {
-        const next = await api.pollGithubReadyTasks();
+        const next = await api.pollGithubReadyIssues();
         if (g !== generation.current || !next) return;
         setView(next);
         logInfo(["frontend", "remote"], "github poll settled", {
           cause,
-          tasks: next.tasks.length,
+          tasks: next.readyIssues.length,
           stale: next.stale,
           errorCode: next.lastErrorCode,
         });
@@ -259,24 +259,24 @@ export function useGithubPolling({
   }, []);
 
   /**
-   * GPP-FR-UBDE: the shadow rows are read from the draft listing and never
-   * cached, so a graduation that takes or releases a shadow draft is followed.
+   * GPP-FR-UBDE: the shadow rows are read from the task listing and never
+   * cached, so a graduation that takes or releases a shadow task is followed.
    */
-  const seenRevision = useRef(draftsRevision);
+  const seenRevision = useRef(tasksRevision);
   useEffect(() => {
-    if (seenRevision.current === draftsRevision) return;
-    seenRevision.current = draftsRevision;
+    if (seenRevision.current === tasksRevision) return;
+    seenRevision.current = tasksRevision;
     if (active && projectKey) void reload();
-  }, [draftsRevision, active, projectKey, reload]);
+  }, [tasksRevision, active, projectKey, reload]);
 
   const refresh = useCallback(() => poll("refresh"), [poll]);
 
   /**
    * GIT-FR-NQTZ / GIT-FR-FTHT: claim (or retry), open the start dialog for the
-   * returned draft, and acknowledge only once the dialog is open. A refusal
+   * returned task, and acknowledge only once the dialog is open. A refusal
    * renders on the row and opens nothing.
    */
-  const runClaim = async (issueNumber: number, action: ReadyTaskAction) => {
+  const runClaim = async (issueNumber: number, action: ReadyIssueAction) => {
     if (busyRef.current.has(issueNumber)) return;
     const g = generation.current;
     setBusy(issueNumber, action);
@@ -286,7 +286,7 @@ export function useGithubPolling({
       try {
         result =
           action === "claim"
-            ? await api.claimGithubTask(issueNumber)
+            ? await api.claimReadyIssue(issueNumber)
             : await api.retryGithubClaim(issueNumber);
       } catch (e) {
         logWarn(["frontend", "remote"], "github claim refused", {
@@ -302,9 +302,9 @@ export function useGithubPolling({
       logInfo(["frontend"], "github task claimed", {
         operation: action,
         issueNumber,
-        draftId: result.draftId,
+        taskId: result.taskId,
       });
-      const opened = await openStartRef.current(result.draftId, result.draftName);
+      const opened = await openStartRef.current(result.taskId, result.taskName);
       if (!opened) {
         // The claim stays pending, with its Retry, until a dialog opens.
         logWarn(["frontend"], "graduation start dialog did not open after a claim", {
@@ -337,14 +337,14 @@ export function useGithubPolling({
   };
 
   /** GIT-FR-OLNA: a shadow row's Graduate opens the dialog and claims nothing. */
-  const graduateShadow = (draftId: string, draftName: string) => {
-    void openStartRef.current(draftId, draftName);
+  const graduateShadow = (taskId: string, taskName: string) => {
+    void openStartRef.current(taskId, taskName);
   };
 
   /** GIT-FR-LUSE: an unclaimed row's issue link. */
   const openTaskIssue = (issueNumber: number) => {
     setRowError(issueNumber, null);
-    api.openGithubTaskIssue(issueNumber).catch((e) => {
+    api.openReadyIssue(issueNumber).catch((e) => {
       logWarn(["frontend"], "github task issue could not be opened", {
         code: refusalCode(e),
         issueNumber,
@@ -354,12 +354,12 @@ export function useGithubPolling({
   };
 
   /** GIT-FR-OZYT: a shadow row's issue link. */
-  const openShadowIssue = (draftId: string, url: string, issueNumber: number) => {
+  const openShadowIssue = (taskId: string, url: string, issueNumber: number) => {
     setRowError(issueNumber, null);
-    api.openPublicationIssue(draftId, url).catch((e) => {
-      logWarn(["frontend"], "shadow draft issue could not be opened", {
+    api.openPublicationIssue(taskId, url).catch((e) => {
+      logWarn(["frontend"], "shadow task issue could not be opened", {
         code: refusalCode(e),
-        draftId,
+        taskId,
       });
       setRowError(issueNumber, githubPollingErrorMessage(e));
     });

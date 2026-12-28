@@ -2,7 +2,7 @@
 //!
 //! A hunk names **the text it changes** rather than a position in the file, so
 //! an agent can propose a change to a document far larger than its own context
-//! (`PDC-propose-draft-changes-tool.md` PDC-FR-WCXD,
+//! (`PDC-propose-task-changes-tool.md` PDC-FR-WCXD,
 //! `PPC-propose-prompt-changes-tool.md` PPC-FR-RJCA). This module holds the hunk
 //! shapes, the planning that places them, and the walk that applies them.
 //!

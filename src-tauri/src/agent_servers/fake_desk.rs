@@ -117,7 +117,7 @@ impl Desk for FakeDesk {
         }))
     }
     fn places(&self, _project: &str) -> Vec<(Place, String)> {
-        vec![(Place::Project, "The project".into()), (Place::Draft("d1".into()), "Export".into())]
+        vec![(Place::Project, "The project".into()), (Place::Task("d1".into()), "Export".into())]
     }
     fn post(
         &self,

@@ -23,7 +23,7 @@ export interface EditContextValue {
   edited: readonly EditField[];
   catalog: PlanCatalog | null | undefined;
   base: GithubPlanIssueDetail | null;
-  /** The draft of the row, as held. */
+  /** The draft edits of the row, as held. */
   draft: RowEdits | undefined;
 }
 

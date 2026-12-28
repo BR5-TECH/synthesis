@@ -70,8 +70,8 @@ function draw() {
   const onStarted = vi.fn();
   render(
     <GraduationStart
-      draftId="d-1"
-      draftName="artifact-window"
+      taskId="d-1"
+      taskName="artifact-window"
       onClose={onClose}
       onStarted={onStarted}
     />,

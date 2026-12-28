@@ -20,7 +20,7 @@ use crate::streams::StreamStore;
 
 /// PMV-FR-HYBO: the digests after the last move with each other side.
 const LAST_MOVES: &str = "moves.json";
-const DRAFTS: &str = ".synthesis/drafts";
+const TASKS: &str = ".synthesis/drafts";
 /// How many commits a copy names to a host.
 const NEWEST: usize = 10_000;
 const DOCUMENTS: &str = "repository/comments/documents/";
@@ -44,7 +44,7 @@ pub struct Contents {
     pub queue: QueueIndex,
     /// The id of each document that has a discussion, and its path in the project.
     pub documents: BTreeMap<String, String>,
-    /// PMV-FR-VPTL: a digest of the comments and the drafts that the archive takes.
+    /// PMV-FR-VPTL: a digest of the comments and the tasks that the archive takes.
     /// The author can write these also while no run and no turn starts.
     pub written: String,
 }
@@ -76,20 +76,20 @@ impl Shelves {
         Self::folder_of(&self.ground)
     }
 
-    /// The hidden worktree of the drafts.
+    /// The hidden worktree of the tasks.
     pub fn store(&self) -> PathBuf {
         crate::synthesis_store::store_dir_in(&self.ground.short, &self.ground.anchor)
     }
 
-    pub fn drafts(&self) -> PathBuf {
-        crate::synthesis_store::store_root_in(&self.store(), &self.ground.offset).join(DRAFTS)
+    pub fn tasks(&self) -> PathBuf {
+        crate::synthesis_store::store_root_in(&self.store(), &self.ground.offset).join(TASKS)
     }
 
     fn folder(&self, shelf: &str) -> Option<PathBuf> {
         let Ground { short, data, anchor, offset, .. } = &self.ground;
         Some(match shelf {
             "repository" => self.repository(),
-            "drafts" => self.drafts(),
+            "drafts" => self.tasks(),
             "streams" => StreamStore::new(short.clone()).streams_root(),
             "updates" => StreamStore::new(short.clone()).updates_root(),
             "runs" => StoreBase::new(short.clone()).home("run").parent()?.to_path_buf(),
@@ -186,18 +186,18 @@ fn files(fs: &FsAccess, folder: &Path, name: &str, into: &mut Vec<String>) {
     }
 }
 
-/// The folder of the drafts in the tree of the `synthesis` branch.
-fn prefix_of(hidden: &git2::Repository, drafts: &Path) -> Option<String> {
+/// The folder of the tasks in the tree of the `synthesis` branch.
+fn prefix_of(hidden: &git2::Repository, tasks: &Path) -> Option<String> {
     let real = |path: &Path| crate::repository_store::normalize_identity(path);
     let root = real(hidden.workdir()?);
-    Some(real(drafts).strip_prefix(&root)?.trim_matches('/').to_string())
+    Some(real(tasks).strip_prefix(&root)?.trim_matches('/').to_string())
 }
 
-/// The drafts files that the `synthesis` branch does not carry: held drafts, and
-/// the private files of each draft.
-fn drafts_beside_git(store: &Path, drafts: &Path) -> Vec<String> {
+/// The tasks files that the `synthesis` branch does not carry: held tasks, and
+/// the private files of each task.
+fn tasks_beside_git(store: &Path, tasks: &Path) -> Vec<String> {
     let Ok(repo) = git2::Repository::open(store) else { return Vec::new() };
-    let Some(prefix) = prefix_of(&repo, drafts) else { return Vec::new() };
+    let Some(prefix) = prefix_of(&repo, tasks) else { return Vec::new() };
     let mut options = git2::StatusOptions::new();
     options
         .include_untracked(true)
@@ -246,8 +246,8 @@ fn names(ground: &Ground, contents: &Contents) -> Vec<String> {
             && file != ids::FILE
             && !file.starts_with("embeddings.sqlite")
     });
-    let drafts = drafts_beside_git(&shelves.store(), &shelves.drafts());
-    names.extend(drafts.into_iter().map(|file| format!("drafts/{file}")));
+    let tasks = tasks_beside_git(&shelves.store(), &shelves.tasks());
+    names.extend(tasks.into_iter().map(|file| format!("drafts/{file}")));
     for stream in &contents.streams {
         for shelf in ["streams", "updates"] {
             names.push(format!("{shelf}/{}.toml", stream.id));
@@ -493,11 +493,11 @@ pub fn copy_of(ground: &Ground, peers: Vec<String>) -> Result<Copy, MoveError> {
     let records = work_of(ground)?;
     let records = records.iter().map(|(name, at, _)| (common_name(name, &documents), at.clone()));
     let mut records: Digests = records.collect();
-    // A draft that is shared here can be a held one there.
+    // A task that is shared here can be a held one there.
     let shelves = Shelves::new(ground);
-    let mut drafts = Vec::new();
-    files(&ground.fs, &shelves.drafts(), "drafts", &mut drafts);
-    for name in drafts {
+    let mut tasks = Vec::new();
+    files(&ground.fs, &shelves.tasks(), "drafts", &mut tasks);
+    for name in tasks {
         let name = shelves.ids.first(&name);
         if let Some(bytes) = shelves.neutral(&name) {
             records.entry(name).or_insert_with(|| crate::fs::sha256_bytes(&bytes));
@@ -659,10 +659,10 @@ pub struct Plan {
     pub agreed: Digests,
 }
 
-/// The drafts of the branch here, compared with the branch of the source.
+/// The tasks of the branch here, compared with the branch of the source.
 struct Branch {
     prefix: String,
-    /// The drafts here, those of the source, and those from which both sides came.
+    /// The tasks here, those of the source, and those from which both sides came.
     trees: [Option<git2::Oid>; 3],
     repo: git2::Repository,
 }
@@ -670,7 +670,7 @@ struct Branch {
 impl Branch {
     fn of(shelves: &Shelves, source: Option<git2::Oid>) -> Option<Self> {
         let repo = git2::Repository::open(shelves.store()).ok()?;
-        let prefix = prefix_of(&repo, &shelves.drafts())?;
+        let prefix = prefix_of(&repo, &shelves.tasks())?;
         let own = repo.head().ok()?.target()?;
         let base = source.and_then(|source| repo.merge_base(own, source).ok());
         let tree = |commit: git2::Oid| Some(repo.find_commit(commit).ok()?.tree_id());
@@ -678,7 +678,7 @@ impl Branch {
         Some(Self { prefix, trees, repo })
     }
 
-    /// Whether the source wrote its version of a shared draft on the one that is
+    /// Whether the source wrote its version of a shared task on the one that is
     /// here, or on the one that its branch brings here.
     fn is_base_of(&self, file: &str) -> bool {
         let path = format!("{}/{file}", self.prefix);
@@ -691,20 +691,20 @@ impl Branch {
 }
 
 /// Compare the unpacked records with those of this computer. `drafts` is the
-/// commit of the branch of the drafts on the source. It changes nothing.
+/// commit of the branch of the tasks on the source. It changes nothing.
 pub fn plan(
     ground: &Ground,
     folder: &Path,
     names: &[String],
     peer: &str,
-    drafts: Option<git2::Oid>,
+    tasks: Option<git2::Oid>,
 ) -> Result<(Plan, Vec<Diverged>), MoveError> {
     let shelves = Shelves::new(ground);
     let moves = last_moves(ground);
     let last = moves.get(peer).map(|last| &last.records);
     let held: BTreeSet<String> =
-        drafts_beside_git(&shelves.store(), &shelves.drafts()).into_iter().collect();
-    let branch = Branch::of(&shelves, drafts);
+        tasks_beside_git(&shelves.store(), &shelves.tasks()).into_iter().collect();
+    let branch = Branch::of(&shelves, tasks);
     let mut all: BTreeSet<&String> = names.iter().collect();
     all.extend(last.into_iter().flat_map(Digests::keys).filter(|name| *name != CLAIMED_MEMORY));
     // PMV-FR-RDDA: the two forms of the memory after the last move are one version.
@@ -734,7 +734,7 @@ pub fn plan(
             before = mine.clone();
         }
         let act = match (shared, &theirs) {
-            // PMV-FR-MUGP: the branch carries a shared draft, and its removal too. The
+            // PMV-FR-MUGP: the branch carries a shared task, and its removal too. The
             // archive names only what the source did not share.
             (Some(_), None) => Act::Keep,
             _ => act(kind, before.as_deref(), mine.as_deref(), theirs.as_deref()),
@@ -768,7 +768,7 @@ fn name_of(shelves: &Shelves, folder: &Path, name: &str) -> Diverged {
     };
     let Some(file) = name.strip_prefix("drafts/") else {
         let words = match name.split('/').nth(if name.starts_with("repository/") { 1 } else { 0 }) {
-            Some("drafts") => "publication of a draft",
+            Some("drafts") => "publication of a task",
             Some("streams" | "updates") => "work stream",
             Some("runs") => "implementation run",
             Some("factory") => "Factory",
@@ -777,17 +777,15 @@ fn name_of(shelves: &Shelves, folder: &Path, name: &str) -> Diverged {
         };
         return of("record", words.to_string());
     };
-    // The folder of the draft holds its record.
+    // The folder of the task holds its record.
     let title = Path::new(file).ancestors().skip(1).find_map(|above| {
         let record = above.join("draft.toml");
-        [folder.join("drafts").join(&record), shelves.drafts().join(&record)].iter().find_map(
-            |at| {
-                let table: toml::Table = shelves.ground.fs.read_toml(at).ok()?;
-                table.get("name")?.as_str().map(str::to_string)
-            },
-        )
+        [folder.join("drafts").join(&record), shelves.tasks().join(&record)].iter().find_map(|at| {
+            let table: toml::Table = shelves.ground.fs.read_toml(at).ok()?;
+            table.get("name")?.as_str().map(str::to_string)
+        })
     });
-    of("draft", title.unwrap_or_else(|| file.split('/').next().unwrap_or(file).to_string()))
+    of("task", title.unwrap_or_else(|| file.split('/').next().unwrap_or(file).to_string()))
 }
 
 impl Plan {
@@ -861,13 +859,13 @@ impl Plan {
         })
     }
 
-    /// The held drafts here that the last move brought and nobody changed: the
+    /// The held tasks here that the last move brought and nobody changed: the
     /// branch or the archive brings their next version.
-    pub fn unchanged_drafts(ground: &Ground, peer: &str) -> Vec<String> {
+    pub fn unchanged_tasks(ground: &Ground, peer: &str) -> Vec<String> {
         let shelves = Shelves::new(ground);
         let moves = last_moves(ground);
         let Some(last) = moves.get(peer) else { return Vec::new() };
-        drafts_beside_git(&shelves.store(), &shelves.drafts())
+        tasks_beside_git(&shelves.store(), &shelves.tasks())
             .into_iter()
             .filter(|file| {
                 let name = format!("drafts/{file}");

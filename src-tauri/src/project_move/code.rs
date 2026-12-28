@@ -358,7 +358,7 @@ pub fn compare(repo: &Repository, code: &Code) -> Result<(Forward, Vec<Diverged>
     let mut diverged = Vec::new();
     for (name, tip) in &code.refs {
         let tip = Oid::from_str(tip)?;
-        // The branch of the drafts joins as after a fetch (`destination.rs`).
+        // The branch of the tasks joins as after a fetch (`destination.rs`).
         if *name == format!("refs/heads/{STORE_BRANCH}") {
             continue;
         }

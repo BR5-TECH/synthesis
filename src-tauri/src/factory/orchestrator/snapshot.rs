@@ -41,7 +41,7 @@ pub struct Snapshot {
 /// the record does not list yet: a run that `restart_graduation_run` made from
 /// a run of the record (GRD-FR-ZAMI), or a run on the task branch whose start
 /// the record did not get to write. A merge run is not a run of the item.
-fn belongs(record: &super::store::TaskRecord, id: &str, fact: &RunFact) -> bool {
+fn belongs(record: &super::store::ItemWorkRecord, id: &str, fact: &RunFact) -> bool {
     if fact.is_merge || record.runs.iter().any(|r| r == id) {
         return false;
     }
@@ -68,16 +68,16 @@ pub fn adopt_runs(store: &mut StateFile, runs: &HashMap<String, RunFact>) -> boo
     changed
 }
 
-/// FOR-FR-OBVS: the drafts of the unpublished change requests that exist and are
+/// FOR-FR-OBVS: the tasks of the unpublished tasks that exist and are
 /// `active`.
-fn active_drafts(root: &RootFs, store: &StateFile) -> HashSet<String> {
-    let drafts = store.unpublished.iter().map(|change| &change.draft_id);
-    drafts.filter(|id| is_active(root, id)).cloned().collect()
+fn active_tasks(root: &RootFs, store: &StateFile) -> HashSet<String> {
+    let tasks = store.unpublished.iter().map(|change| &change.task_id);
+    tasks.filter(|id| is_active(root, id)).cloned().collect()
 }
 
-fn is_active(root: &RootFs, draft_id: &str) -> bool {
-    crate::drafts::draft_record(root, draft_id)
-        .is_ok_and(|draft| draft.status == crate::drafts::DraftStatus::Active)
+fn is_active(root: &RootFs, task_id: &str) -> bool {
+    crate::tasks::task_record(root, task_id)
+        .is_ok_and(|task| task.status == crate::tasks::TaskStatus::Active)
 }
 
 /// The statuses of `plan` with `store`, the other inputs as read.
@@ -90,12 +90,12 @@ pub fn view_of(
     fingerprints: &HashMap<String, String>,
     gated: &HashSet<String>,
 ) -> StatusView {
-    let active_drafts = active_drafts(root, store);
+    let active_tasks = active_tasks(root, store);
     compute(&StatusInputs {
         document: &plan.document,
         states: &plan.states,
         store,
-        active_drafts: &active_drafts,
+        active_tasks: &active_tasks,
         runs,
         fingerprints,
         project_level: settings.autonomy,
@@ -190,61 +190,59 @@ impl Snapshot {
         }
     }
 
-    /// FOR-FR-OBVS: the unpublished change requests whose draft exists and is
-    /// `active`. A record with no progress whose draft a plan item links is
+    /// FOR-FR-OBVS: the unpublished tasks whose task exists and is
+    /// `active`. A record with no progress whose task a plan item links is
     /// left out.
-    pub fn unpublished(&self) -> Vec<super::store::UnpublishedChangeRequest> {
+    pub fn unpublished(&self) -> Vec<super::store::UnpublishedTask> {
         self.store
             .unpublished
             .iter()
             .filter(|u| {
                 let linked = self.view.items.iter().any(|i| {
-                    matches!(&i.change_request,
-                        Some(crate::factory::hld::ChangeRequestRef::Draft { draft_id }) if *draft_id == u.draft_id)
+                    matches!(&i.task_text,
+                        Some(crate::factory::hld::TaskText::Task { task_id }) if *task_id == u.task_id)
                 });
-                is_active(&self.root, &u.draft_id) && (!linked || u.item_id.is_some())
+                is_active(&self.root, &u.task_id) && (!linked || u.item_id.is_some())
             })
             .cloned()
             .collect()
     }
 
-    /// FOR-FR-VGKX: the task or the defect whose change request is the draft.
-    /// The record of an unfinished creation can name a task that has no draft
-    /// link yet.
-    pub fn task_of(&self, draft_id: &str) -> Option<String> {
+    /// FOR-FR-VGKX: the plan item that links the task. The record of an
+    /// unfinished creation can name a plan item that has no task link yet.
+    pub fn plan_item_of(&self, task_id: &str) -> Option<String> {
         let linked = self.view.items.iter().find(|i| {
-            matches!(&i.change_request,
-                Some(crate::factory::hld::ChangeRequestRef::Draft { draft_id: d }) if d == draft_id)
+            matches!(&i.task_text,
+                Some(crate::factory::hld::TaskText::Task { task_id: d }) if d == task_id)
         });
-        let made =
-            || self.store.unpublished.iter().find(|u| u.draft_id == draft_id)?.item_id.clone();
+        let made = || self.store.unpublished.iter().find(|u| u.task_id == task_id)?.item_id.clone();
         // An ad-hoc item is no part of the plan, so no edge can name it.
         let in_plan = |id: &String| self.plan.item(id).is_some();
         linked.map(|i| i.item_id.clone()).filter(in_plan).or_else(|| made().filter(in_plan))
     }
 
-    /// FOR-FR-HJIP, FOR-FR-VGKX: the order with each draft that has a task
-    /// replaced by the task. An id that names no change request and no task or
-    /// defect goes. `own` holds the drafts that keep their id.
+    /// FOR-FR-HJIP, FOR-FR-VGKX: the order with each task that has a task
+    /// replaced by the task. An id that names no task and no task or
+    /// defect goes. `own` holds the tasks that keep their id.
     pub fn resolved(&self, after: &[String], own: &HashSet<String>) -> Vec<String> {
-        let open: HashSet<String> = self.unpublished().into_iter().map(|u| u.draft_id).collect();
+        let open: HashSet<String> = self.unpublished().into_iter().map(|u| u.task_id).collect();
         let is_work = |id: &str| {
             self.plan.item(id).is_some_and(|i| matches!(i.kind, Kind::Task | Kind::Defect))
         };
         let of = |id: &String| match own.contains(id) || is_work(id) {
             true => Some(id.clone()),
-            false => self.task_of(id).or_else(|| open.contains(id).then(|| id.clone())),
+            false => self.plan_item_of(id).or_else(|| open.contains(id).then(|| id.clone())),
         };
         after.iter().filter_map(of).collect()
     }
 
-    /// FOR-FR-HJIP: the ids that an unpublished change request waits for. An id
-    /// that names no change request and no plan item has no effect, for example
-    /// the one of a dropped change request.
-    pub fn order_of(&self, change: &super::store::UnpublishedChangeRequest) -> Vec<String> {
+    /// FOR-FR-HJIP: the ids that an unpublished task waits for. An id
+    /// that names no task and no plan item has no effect, for example
+    /// the one of a dropped task.
+    pub fn order_of(&self, change: &super::store::UnpublishedTask) -> Vec<String> {
         let of_feature =
             self.unpublished().into_iter().filter(|u| u.feature_id == change.feature_id);
-        self.resolved(&change.after, &of_feature.map(|u| u.draft_id).collect())
+        self.resolved(&change.after, &of_feature.map(|u| u.task_id).collect())
     }
 
     /// FOR-FR-NZVU: the role slots of the settings, resolved.

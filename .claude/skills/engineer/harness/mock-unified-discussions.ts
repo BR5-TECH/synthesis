@@ -6,7 +6,7 @@
  * every discussion as `{ id, target, fragmentTarget, comments, resolved,
  * createdAt, updatedAt }`. A legacy record's `locked` reads as `resolved`
  * (CMS-FR-WKZR). The seeded records in `mock-core.ts` still
- * carry the earlier `{ scope, kind, artifactId | draftId | noteId, anchor }`
+ * carry the earlier `{ scope, kind, artifactId | taskId | noteId, anchor }`
  * shape and are reached by the earlier command names. This adapter sits in
  * front of the legacy `invoke`: it maps the new command names and argument
  * names to the legacy ones, and it converts each discussion the legacy code
@@ -33,7 +33,7 @@ export function toUnified(old: any): any {
   if (!isLegacyDiscussion(old)) return old;
   const target =
     old.scope === "draft"
-      ? { kind: "draft", draftId: String(old.draftId) }
+      ? { kind: "draft", draftId: String(old.taskId) }
       : old.scope === "note"
         ? { kind: "note", noteId: String(old.noteId) }
         : { kind: "artifact", artifactId: String(old.artifactId) };

@@ -11,8 +11,8 @@ use super::pieces::{Piece, PieceKind, Place};
 use super::task::{folder_of, FOLDER_KEY, TEXT_KEY};
 use super::tree::{rule_of, Join, UnitKind};
 use super::{plan, table, text};
-use crate::drafts::{self, RECORD_FILE};
 use crate::fs::RootFs;
+use crate::tasks::{self, RECORD_FILE};
 
 /// CFR-FR-UMFR: the file would not be valid with the value.
 pub const ERR_INVALID: &str = "conflict_result_invalid";
@@ -58,7 +58,7 @@ impl Disk<'_> {
 
     /// The folder of a task now. It can have moved since the conflict was found.
     fn task_dir(&self, conflict: &Conflict) -> Option<PathBuf> {
-        drafts::draft_dir(&self.project(conflict), conflict.unit.id.as_deref()?).ok()
+        tasks::task_dir(&self.project(conflict), conflict.unit.id.as_deref()?).ok()
     }
 
     fn task_text_path(&self, conflict: &Conflict) -> Option<PathBuf> {
@@ -209,10 +209,10 @@ impl Disk<'_> {
                 if !project.is_dir(&place) {
                     project.access().create_dir(place).map_err(|_| ERR_WRITE)?;
                 }
-                drafts::move_draft_to_folder_impl(&project, id, folder)?;
+                tasks::move_task_to_folder_impl(&project, id, folder)?;
             }
             (PieceKind::Value, Some("name")) => {
-                drafts::rename_draft_impl(&project, id, word()?)?;
+                tasks::rename_task_impl(&project, id, word()?)?;
             }
             (PieceKind::Text | PieceKind::Edits, Some(TEXT_KEY)) => {
                 let path = self.task_text_path(conflict).ok_or(ERR_WRITE)?;

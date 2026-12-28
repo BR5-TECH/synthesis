@@ -1,5 +1,5 @@
 /**
- * The options of the Changes panel's target-branch picker (CHG-FR-05), and
+ * The options of the Commits panel's target-branch picker (CHG-FR-05), and
  * whether they could be read (CHG-FR-HQLW).
  *
  * The list is read when Branch mode is entered, because Uncommitted mode shows

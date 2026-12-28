@@ -34,12 +34,12 @@ export type FlowRefusalCode =
   | "dependency_cycle"
   /** FLO-FR-CEVI: only a `blocks` edge has a direction to reverse. */
   | "not_blocks"
-  /** A draft link or a footprint on a container (FGV-FR-MZIA). */
+  /** A task link or a footprint on a container (FGV-FR-MZIA). */
   | "not_leaf"
   /** A due date on an item that is not a milestone (FGV-FR-MZIA). */
   | "not_milestone"
-  /** FGV-FR-CTFX: another item already links the draft. */
-  | "draft_already_linked"
+  /** FGV-FR-CTFX: another item already links the task. */
+  | "task_already_linked"
   /** FGV-FR-RQEM: an empty, absolute, or `..` footprint path. */
   | "invalid_footprint_path"
   /** FGV-FR-RQEM: the item's footprint already holds the path. */
@@ -51,7 +51,7 @@ export interface FlowRefusal {
   code: FlowRefusalCode;
   /**
    * The items the refusal names: the items of a cycle (FLO-FR-GZCH), the
-   * members a kind does not permit, or the item that already links a draft.
+   * members a kind does not permit, or the item that already links a task.
    */
   itemIds?: string[];
   /** The edges the refusal names: an existing edge, or a lineage edge. */

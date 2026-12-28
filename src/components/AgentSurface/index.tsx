@@ -13,7 +13,7 @@ import { getAgentSurface, submitSurfaceAction } from "../../api";
 import { onAgentSurfaceChanged } from "../../events";
 import { logWarn } from "../../logging";
 import { useConversationThread } from "../../state/conversationThreads";
-import { dispatchDecision } from "../DraftDiscussion/decisionDispatch";
+import { dispatchDecision } from "../TaskDiscussion/decisionDispatch";
 import type { CardSend } from "./a2ui/host";
 import type { RendererAction } from "./a2ui/SurfaceRenderer";
 import type {

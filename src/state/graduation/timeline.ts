@@ -56,7 +56,7 @@ export function phaseWords(run: GraduationRun): Record<PhaseKind, string> {
   const label = (id: string, fallback: string) =>
     (stages.find((stage) => stage.id === id)?.label ?? fallback).toLowerCase();
   const work = label("working", "work");
-  // A propose run is a draft run, and has the words of one.
+  // A propose run is a task run, and has the words of one.
   return { work: work === "working" ? "work" : work, review: label("review", "review") };
 }
 

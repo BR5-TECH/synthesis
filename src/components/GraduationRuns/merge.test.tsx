@@ -8,9 +8,9 @@
  * GEA-FR-MRDK, GEA-FR-WQZH, GEA-FR-HBCF; `../../../specifications/ui/RUN-runs.md`
  * RUN-FR-BWNK).
  *
- * A merge run is a graduation run that carries `merge` data and has no draft.
+ * A merge run is a graduation run that carries `merge` data and has no task.
  * It renders on the terms every run has, with its own title, provenance,
- * publication, unresolved paths and result added, and with every draft-only
+ * publication, unresolved paths and result added, and with every task-only
  * affordance absent. These tests render the whole section against a mocked
  * backend, so what is asserted is what an author reads and can press.
  */
@@ -119,7 +119,7 @@ const PULL = {
 };
 
 describe("the title, the provenance and the strategy (GRU-FR-HDPQ, GRU-FR-PRNW, GRU-FR-ZKYU)", () => {
-  it("GRU-FR-HDPQ: the rail row and the region carry `Merge <stream>` where a draft run carries its draft's name", async () => {
+  it("GRU-FR-HDPQ: the rail row and the region carry `Merge <stream>` where a task run carries its task's name", async () => {
     await serve(makeMergeRun("m1", "working"));
 
     expect(screen.getByTestId("graduation-row")).toHaveAttribute(
@@ -127,7 +127,7 @@ describe("the title, the provenance and the strategy (GRU-FR-HDPQ, GRU-FR-PRNW, 
       "Merge editor-work",
     );
     expect(within(region()).getByText("Merge editor-work")).toBeInTheDocument();
-    // The title is the merge's own, and no draft name stands anywhere.
+    // The title is the merge's own, and no task name stands anywhere.
     expect(region().textContent).not.toMatch(/Run m1/);
   });
 
@@ -158,19 +158,19 @@ describe("the title, the provenance and the strategy (GRU-FR-HDPQ, GRU-FR-PRNW, 
     );
   });
 
-  it("GRU-FR-ZKYU, PVC-FR-HMJD, PVC-FR-ZQRE: no text, label or accessible name of a merge run calls it a graduation of a draft, in the old words or the new", async () => {
+  it("GRU-FR-ZKYU, PVC-FR-HMJD, PVC-FR-ZQRE: no text, label or accessible name of a merge run calls it a graduation or an implementation of a task", async () => {
     await serve(makeMergeRun("m1", "working"));
 
-    // The old words (draft, graduation) and the new words (change,
-    // implementation) of PVC-FR-HMJD and PVC-FR-ZQRE.
-    const ofADraft = /draft|graduation of|implementation of|\bchange\b/i;
+    // The user-visible words of PVC-FR-HMJD and PVC-FR-ZQRE, and the internal
+    // word graduation.
+    const ofATask = /task|graduation of|implementation of|\bchange\b/i;
     const row = screen.getByTestId("graduation-row");
-    expect(row.textContent).not.toMatch(ofADraft);
-    expect(row.getAttribute("aria-label")).not.toMatch(ofADraft);
-    expect(region().textContent).not.toMatch(ofADraft);
-    expect(region().textContent).not.toMatch(/Open change|Implemented from the change/i);
+    expect(row.textContent).not.toMatch(ofATask);
+    expect(row.getAttribute("aria-label")).not.toMatch(ofATask);
+    expect(region().textContent).not.toMatch(ofATask);
+    expect(region().textContent).not.toMatch(/Open task|Implemented from the task/i);
     for (const labelled of region().querySelectorAll("[aria-label]")) {
-      expect(labelled.getAttribute("aria-label")).not.toMatch(ofADraft);
+      expect(labelled.getAttribute("aria-label")).not.toMatch(ofATask);
     }
     // The timeline is part of the region that was read, not left out of it.
     expect(within(region()).getByTestId("run-timeline")).toBeInTheDocument();
@@ -198,7 +198,7 @@ describe("the stage labels (GRU-FR-YSTV)", () => {
     expect(screen.getByTestId("run-strip-end")).toHaveTextContent("Merged");
   });
 
-  it("GRU-FR-YSTV, RTL-FR-GZJJ: a draft run keeps its own words", async () => {
+  it("GRU-FR-YSTV, RTL-FR-GZJJ: a task run keeps its own words", async () => {
     await serve(makeRun("r1", "working", { checkpoint: { pass: 1, passLimit: 1 } }));
 
     expect(titles()).toEqual(["Queued", "Pass 1 · work", "Pass 1 · review", "Done"]);
@@ -460,7 +460,7 @@ describe("the result (GRU-FR-JRMA)", () => {
     expect(screen.queryByTestId("graduation-merge-result")).toBeNull();
   });
 
-  it("GRU-FR-QYEE, GRU-FR-JRMA: a completed merge run states no draft run's commit summary", async () => {
+  it("GRU-FR-QYEE, GRU-FR-JRMA: a completed merge run states no task run's commit summary", async () => {
     await serve(
       completed({
         result: { published: "uncommitted", commit: null, mergedPaths: ["a.md"] },
@@ -472,17 +472,17 @@ describe("the result (GRU-FR-JRMA)", () => {
 });
 
 describe("what a merge run does not offer (GRU-FR-ELFZ)", () => {
-  const draftOnly = ["Open change", "Restart", "Revert"];
+  const taskOnly = ["Open task", "Restart", "Revert"];
   const offered = () =>
     [...region().querySelectorAll("button")].map(
       (b) => b.textContent?.trim() ?? "",
     );
 
   it.each(["queued", "working", "reviewing", "blocked", "interrupted", "awaiting_author", "failed"] as const)(
-    "GRU-FR-ELFZ: a %s merge run offers no Open change, Restart or Revert",
+    "GRU-FR-ELFZ: a %s merge run offers no Open task, Restart or Revert",
     async (state) => {
       await serve(makeMergeRun("m1", state, { commits: ["abc1234"] }), true);
-      for (const label of draftOnly) {
+      for (const label of taskOnly) {
         expect(offered().some((text) => text.startsWith(label))).toBe(false);
       }
       expect(screen.queryByRole("button", { name: /Restart/ })).toBeNull();
@@ -508,18 +508,18 @@ describe("what a merge run does not offer (GRU-FR-ELFZ)", () => {
     expect(screen.queryByRole("button", { name: "Revert" })).toBeNull();
   });
 
-  it("GRU-FR-ELFZ: the region has no source-draft route, no graduated badge and no link to a draft", async () => {
+  it("GRU-FR-ELFZ: the region has no source-task route, no graduated badge and no link to a task", async () => {
     await serve(makeMergeRun("m1", "completed"), true);
     expect(region().querySelector("a")).toBeNull();
     expect(region().textContent).not.toMatch(/graduated|implemented/i);
-    expect(screen.queryByRole("button", { name: /draft|^Open change$/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /task/i })).toBeNull();
   });
 
-  it("GRU-FR-ELFZ: a draft run in the same list still offers Open change", async () => {
+  it("GRU-FR-ELFZ: a task run in the same list still offers Open task", async () => {
     queue = makeQueue([makeRun("r1", "working")]);
     await open();
     await screen.findByTestId("graduation-provenance");
-    expect(screen.getByRole("button", { name: "Open change" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open task" })).toBeInTheDocument();
   });
 });
 
@@ -879,7 +879,7 @@ describe("selecting a run by its id (GRU-FR-PAHN)", () => {
     }
   });
 
-  it("GRU-FR-PAHN: it selects a draft run by its id as well", async () => {
+  it("GRU-FR-PAHN: it selects a task run by its id as well", async () => {
     queue = two();
     await open({ selectRun: { runId: "r1", nonce: 103 } });
     await waitFor(() => expect(region()).toHaveAttribute("data-run", "r1"));

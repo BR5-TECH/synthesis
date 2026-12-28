@@ -2,8 +2,8 @@
 
 /// CMS-FR-30: a `discussion_id` that names no discussion in the open project.
 pub const ERR_DISCUSSION_NOT_FOUND: &str = "discussion_not_found";
-/// CMS-FR-57: a `draft_id` that names no draft in the open project.
-pub const ERR_DRAFT_NOT_FOUND: &str = "draft_not_found";
+/// CMS-FR-57: a `task_id` that names no task in the open project.
+pub const ERR_TASK_NOT_FOUND: &str = "task_not_found";
 /// CMS-FR-57: a discussion target naming a path the project does not hold.
 pub const ERR_ARTIFACT_NOT_FOUND: &str = "artifact_not_found";
 
@@ -36,7 +36,7 @@ pub const ERR_DISCUSSION_RESOLVED: &str = "discussion_resolved";
 /// CMS-FR-16: a quote naming a comment outside the discussion it is posted into.
 pub const ERR_QUOTED_COMMENT_NOT_IN_DISCUSSION: &str = "quoted_comment_not_in_discussion";
 /// CMS-FR-21: a fragment whose `end` is not past its `start`, or whose owner is
-/// not an artifact or a draft.
+/// not an artifact or a task.
 pub const ERR_INVALID_FRAGMENT: &str = "invalid_fragment";
 /// CMS-FR-47: an attachment whose decoded length exceeds [`MAX_ATTACHMENT_BYTES`].
 pub const ERR_ATTACHMENT_TOO_LARGE: &str = "attachment_too_large";
@@ -143,17 +143,17 @@ pub fn media_type_accepted(media_type: &str) -> bool {
 /// application's own data rather than a folder of the project.
 pub(super) const COMMENTS_REL: &str = crate::repository_store::COMMENTS_DIRNAME;
 
-/// CMS-FR-37: the folder each draft's own conversation storage sits under,
+/// CMS-FR-37: the folder each task's own conversation storage sits under,
 /// relative to the store.
 ///
-/// A draft's review is addressed by the draft's **stable id** alone
-/// (`DRS-draft-storage.md` DRS-FR-02) and by nothing about where the draft is
-/// filed, so renaming a draft, filing it under a folder, and moving it between
+/// A task's review is addressed by the task's **stable id** alone
+/// (`DRS-task-storage.md` DRS-FR-02) and by nothing about where the task is
+/// filed, so renaming a task, filing it under a folder, and moving it between
 /// folders each leave its whole review where it is.
-pub(super) const DRAFT_COMMENTS_ROOT: &str = crate::repository_store::DRAFTS_DIRNAME;
+pub(super) const TASK_COMMENTS_ROOT: &str = crate::repository_store::TASKS_DIRNAME;
 
-/// The folder inside `drafts/<draft-id>/` the logs and attachments sit in.
-pub(super) const DRAFT_COMMENTS_SUBDIR: &str = "comments";
+/// The folder inside `drafts/<task-id>/` the logs and attachments sit in.
+pub(super) const TASK_COMMENTS_SUBDIR: &str = "comments";
 
 /// CMS-FR-GJEY: the root of every change owner's folder in the store.
 pub(super) const CHANGE_COMMENTS_ROOT: &str = crate::repository_store::CHANGES_DIRNAME;
@@ -164,20 +164,20 @@ pub const ERR_UNKNOWN_STREAM: &str = "unknown_stream";
 /// CMS-FR-FACZ: the change folder is not in the stream's working copy.
 pub const ERR_CHANGE_NOT_FOUND: &str = "change_not_found";
 
-/// The project's drafts root, project-relative — for asserting that this module
+/// The project's tasks root, project-relative — for asserting that this module
 /// writes nothing at all beneath it, and for nothing else.
 ///
-/// Deliberately `#[cfg(test)]`. A draft's files stay in the active worktree
-/// (`DRS-draft-storage.md` DRS-FR-01) while its review lives in the repository
+/// Deliberately `#[cfg(test)]`. A task's files stay in the active worktree
+/// (`DRS-task-storage.md` DRS-FR-01) while its review lives in the repository
 /// machine store (CMS-FR-37), so a production path composed from this constant
 /// would put a conversation back into the project's Git repository.
 #[cfg(test)]
-pub(super) const DRAFTS_REL: &str = ".synthesis/drafts";
+pub(super) const TASKS_REL: &str = ".synthesis/drafts";
 
-/// CMS-FR-55: the one **reserved** log every discussion of a draft lives in.
+/// CMS-FR-55: the one **reserved** log every discussion of a task lives in.
 ///
 /// Reserved rather than derived, and no derivation of CMS-FR-02 produces it —
-/// `log_id` emits 32 hex characters and nothing else — so a draft file can never
+/// `log_id` emits 32 hex characters and nothing else — so a task file can never
 /// be given the discussion log's filename however the author names it.
 pub const DISCUSSION_LOG_NAME: &str = "discussion.jsonl";
 

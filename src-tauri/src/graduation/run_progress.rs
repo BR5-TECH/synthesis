@@ -18,7 +18,7 @@ use super::{GraduationRun, GraduationRunState, GraduationState};
 /// The producing module of a run's operation.
 pub const PROGRESS_KIND_GRADUATION: &str = "graduation";
 
-/// GRD-FR-ZHNV: the label names the run's title — the draft's name for a draft
+/// GRD-FR-ZHNV: the label names the run's title — the task's name for a task
 /// run, `Merge <stream>` for a merge run, `Summarize <head>` for a PR summary
 /// run, and `Apply <change>` or `Rework <change>` for an OpenSpec change run.
 pub(super) fn label_of(run: &GraduationRun) -> String {
@@ -31,7 +31,7 @@ pub(super) fn label_of(run: &GraduationRun) -> String {
     }
     match run.merge.as_ref() {
         Some(merge) => format!("{}…", merge.name),
-        None => format!("Implementing {}…", run.input.draft_name),
+        None => format!("Implementing {}…", run.input.task_name),
     }
 }
 

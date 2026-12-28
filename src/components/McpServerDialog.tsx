@@ -28,7 +28,7 @@ import {
   type McpServerForm,
 } from "../state/mcpValidation";
 import type { McpAuthMode, McpScope, McpSecretPresence, McpServerEntry } from "../types";
-import { Modal } from "./DraftsPanelParts";
+import { Modal } from "./TasksPanelParts";
 import { Field, IdLine, KeyValueList, ProblemLine, SecretField } from "./McpDialogFields";
 
 export interface McpServerDialogProps {

@@ -4,14 +4,14 @@ import { afterEach, expect, it, vi } from "vitest";
 
 vi.mock("../../Editor", () => ({ Editor: () => null }));
 
-import { artifactReviewKey, useDraftReviewState } from "../../../state/draftDiscussion";
+import { artifactReviewKey, useTaskReviewState } from "../../../state/taskDiscussion";
 import { EditSessionStore } from "../../../state/editSessions";
 import { DocumentView } from "./DocumentView";
 
 afterEach(cleanup);
 
 function InReview({ path }: { path: string }) {
-  return <p data-testid="in-review">{useDraftReviewState(artifactReviewKey(path)).focusedHunkId}</p>;
+  return <p data-testid="in-review">{useTaskReviewState(artifactReviewKey(path)).focusedHunkId}</p>;
 }
 
 it("DSD-FR-RKKA: the edit in review stays when the side goes, so the tab opens at it", () => {

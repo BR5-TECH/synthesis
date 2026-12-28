@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::delegation::a2a::{self, A2aServer};
-use crate::delegation::record::{DelegatedTask, DelegatedToolCall, TaskFailure, TaskState};
+use crate::delegation::record::{
+    DelegatedTask, DelegatedTaskState, DelegatedToolCall, TaskFailure,
+};
 use crate::delegation::settings::DelegationSettings;
 use crate::delegation::{DelegationRun, Delegations, SlotGuard};
 use crate::project_scope::ProjectStores;
@@ -26,8 +28,8 @@ pub(super) const SUB_AGENT_TOOLS: [&str; 31] = [
     crate::tools::read_discussion::READ_DISCUSSION,
     crate::tools::spec_search::NAME,
     crate::tools::file_read::NAME,
-    crate::tools::draft_search::NAME,
-    crate::tools::draft_read::NAME,
+    crate::tools::task_search::NAME,
+    crate::tools::task_read::NAME,
     crate::tools::note_search::NAME,
     crate::tools::document_search::NAME,
     crate::tools::document_get::NAME,
@@ -67,15 +69,15 @@ pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 31] = [
     crate::tools::ask_discussion_questions::NAME,
     crate::tools::request_document_export::NAME,
     crate::tools::show_surface::NAME,
-    crate::tools::propose_draft_changes::NAME,
+    crate::tools::propose_task_changes::NAME,
     crate::tools::propose_prompt_changes::NAME,
     crate::tools::propose_diagram_changes::NAME,
     crate::tools::propose_change_edits::NAME,
     crate::tools::propose_new_change::NAME,
-    crate::tools::propose_new_draft::NAME,
+    crate::tools::propose_new_task::NAME,
     crate::tools::create_document::NAME,
     crate::tools::propose_plan_changes::NAME,
-    crate::tools::decide_draft_changes::NAME,
+    crate::tools::decide_task_changes::NAME,
     crate::tools::decide_prompt_changes::NAME,
     crate::tools::decide_change_edits::NAME,
     crate::tools::request_change_action::NAME,
@@ -165,19 +167,19 @@ impl SubAgentBinding {
         let answer = self.answer.lock().unwrap_or_else(|e| e.into_inner()).take();
         let overdue = self.run.overdue().contains(&self.task_id);
         let (state, failure) = match outcome {
-            Err(TurnEnd::Advised) if answer.is_some() => (TaskState::Done, None),
-            Err(TurnEnd::Cancelled) => (TaskState::Cancelled, None),
-            Err(TurnEnd::TimedOut) => (TaskState::Failed, Some(TaskFailure::TimedOut)),
-            _ if overdue => (TaskState::Failed, Some(TaskFailure::TimedOut)),
+            Err(TurnEnd::Advised) if answer.is_some() => (DelegatedTaskState::Done, None),
+            Err(TurnEnd::Cancelled) => (DelegatedTaskState::Cancelled, None),
+            Err(TurnEnd::TimedOut) => (DelegatedTaskState::Failed, Some(TaskFailure::TimedOut)),
+            _ if overdue => (DelegatedTaskState::Failed, Some(TaskFailure::TimedOut)),
             Err(TurnEnd::Advised) | Err(TurnEnd::Failed(FAIL_EMPTY_REPLY)) => {
-                (TaskState::Failed, Some(TaskFailure::EmptyReply))
+                (DelegatedTaskState::Failed, Some(TaskFailure::EmptyReply))
             }
             Err(TurnEnd::Failed(FAIL_AGENT_UNAVAILABLE)) => {
-                (TaskState::Failed, Some(TaskFailure::AgentUnavailable))
+                (DelegatedTaskState::Failed, Some(TaskFailure::AgentUnavailable))
             }
-            _ => (TaskState::Failed, Some(TaskFailure::ModelFailed)),
+            _ => (DelegatedTaskState::Failed, Some(TaskFailure::ModelFailed)),
         };
-        let result = answer.filter(|_| state == TaskState::Done);
+        let result = answer.filter(|_| state == DelegatedTaskState::Done);
         self.run.end_by_turn(&self.task_id, state, failure, result);
     }
 
@@ -273,7 +275,7 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
         a2a::Task {
             id: task.id.clone(),
             context_id: self.run.id(),
-            status: a2a::TaskStatus { state: task.state.a2a() },
+            status: a2a::A2aTaskStatus { state: task.state.a2a() },
             artifacts: task
                 .result
                 .iter()
@@ -326,7 +328,12 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
                     "reason" => reason,
                 },
             );
-            self.run.end(&task_id, TaskState::Failed, Some(TaskFailure::AgentUnavailable), None);
+            self.run.end(
+                &task_id,
+                DelegatedTaskState::Failed,
+                Some(TaskFailure::AgentUnavailable),
+                None,
+            );
         }
         match self.task(&task_id) {
             Some(task) => a2a::Response::result(
@@ -340,7 +347,7 @@ impl<R: tauri::Runtime> SubAgentServer<R> {
     /// DLG-FR-KWYI, DLG-FR-PQVP: the task ends cancelled first, and then its
     /// turn stops.
     fn cancel(&self, task_id: &str) {
-        self.run.end(task_id, TaskState::Cancelled, None, None);
+        self.run.end(task_id, DelegatedTaskState::Cancelled, None, None);
         if self.run.ended_from_outside(task_id) {
             stop_sub_agent(&self.app, &self.run, task_id);
         }

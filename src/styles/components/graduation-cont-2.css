@@ -22,7 +22,7 @@
   border-radius: 0;
   box-shadow: none;
 }
-/* Opaque, for the reason the draft review keeps them opaque: these two mask a
+/* Opaque, for the reason the task review keeps them opaque: these two mask a
    grid whose gaps are the rule between the panes, and a transparent cell lets
    that fill the row. */
 .graduation-review__comparison .diff-sbs__cell,
@@ -30,8 +30,8 @@
   background: var(--bg-canvas);
 }
 
-/* NAW-FR-45: the run's state beside the draft's label, and the route to it. */
-.draft-workspace__graduation {
+/* NAW-FR-45: the run's state beside the task's label, and the route to it. */
+.task-workspace__graduation {
   padding: 1px 6px;
   border: 1px solid var(--border-2);
   border-radius: var(--r-sm);
@@ -39,10 +39,10 @@
   color: var(--fg-2);
   cursor: pointer;
 }
-/* NAW-FR-46: the hand-off prompt a graduated draft holds, beside that tag. Set
+/* NAW-FR-46: the hand-off prompt a graduated task holds, beside that tag. Set
    as the tag's sibling rather than as another state, because it is a thing to
    open rather than a fact about the run. */
-.draft-workspace__handoff {
+.task-workspace__handoff {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -53,7 +53,7 @@
   color: var(--fg-2);
   cursor: pointer;
 }
-.draft-workspace__handoff:hover { color: var(--fg-1); }
+.task-workspace__handoff:hover { color: var(--fg-1); }
 
 /* NAW-FR-47: the surface it opens, bounded to the **tab** it sits in.
    `max-height: 100%` is what makes that true, and it resolves against the scrim,
@@ -62,16 +62,16 @@
    — putting the head and the foot over the window's own undimmed chrome, where
    Copy and Close hit-test to the Runs panel and the top chrome instead of to
    themselves. Every band inside it therefore has to be able to shrink: the three
-   are a fixed head, a scrolling body, and a fixed foot, exactly as the draft
+   are a fixed head, a scrolling body, and a fixed foot, exactly as the task
    change review this surface is bounded on the terms of composes its own. */
-.modal.draft-handoff {
+.modal.task-handoff {
   display: flex;
   flex-direction: column;
   width: 640px;
   max-width: 100%;
   max-height: 100%;
 }
-.draft-handoff__body {
+.task-handoff__body {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -80,8 +80,8 @@
   min-height: 0;
   overflow: hidden;
 }
-.draft-handoff__note { color: var(--fg-2); }
-.draft-handoff__none { color: var(--fg-3); }
+.task-handoff__note { color: var(--fg-2); }
+.task-handoff__none { color: var(--fg-3); }
 /* NAW-FR-47: verbatim in the Source code role, unrendered and soft-wrapped —
    this text is the input to an agent rather than a document, so what is shown is
    the characters that will reach it. It scrolls within itself so a long prompt
@@ -93,7 +93,7 @@
    modest still made the surface taller than the tab it is bounded to. Filling
    the body's own free space instead is bounded by construction, at every window
    size and every panel arrangement. */
-.draft-handoff__text {
+.task-handoff__text {
   margin: 0;
   padding: 10px;
   /* Sized by its content where there is room, and shrunk below it where there is
@@ -114,21 +114,21 @@
 /* The report sits at the leading edge so the action keeps the trailing one, and
    holds its space whether or not it says anything — a row that grew a line on
    copy would move the button the author just pressed. */
-.draft-handoff .modal__actions .t-meta {
+.task-handoff .modal__actions .t-meta {
   margin-right: auto;
   color: var(--fg-3);
 }
 
 /* NAW-FR-44: why the prompt takes no edits. */
-.draft-workspace__locked {
+.task-workspace__locked {
   margin: 0 12px 8px;
   padding: 6px 8px;
   border: 1px solid var(--border-1);
   border-radius: var(--r-sm);
   color: var(--fg-2);
 }
-/* DRP-FR-35: the panel's own route to a draft's run. */
-.drafts-tree__badge--run {
+/* DRP-FR-35: the panel's own route to a task's run. */
+.tasks-tree__badge--run {
   background: none;
   cursor: pointer;
   color: var(--fg-2);

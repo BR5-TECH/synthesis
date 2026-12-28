@@ -132,7 +132,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         {
           item: "selection-follows-tab",
           label: "Selection follows tab",
-          note: "A switch to another tab also selects its file or change in the side panel.",
+          note: "A switch to another tab also selects its file or task in the side panel.",
           words: "sync reveal panel tree active",
         },
         {
@@ -217,9 +217,9 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
       ]),
       p(
         "template",
-        "Change template",
-        "The text every new change in this project starts with.",
-        "draft default headings",
+        "Task template",
+        "The text every new task in this project starts with.",
+        "task default headings",
       ),
       p(
         "openspec",
@@ -382,8 +382,8 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           },
           {
             item: "delegation-time-limit",
-            label: "Time limit per task",
-            note: "For each sub-agent task that starts after you change it. The time in the queue does not count.",
+            label: "Time limit for delegated work",
+            note: "For each part that a sub-agent starts after you change it. The time in the queue does not count.",
             words: "delegation sub-agent seconds timeout",
           },
         ],
@@ -422,10 +422,10 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
       p(
         "github-polling",
         "GitHub Project settings",
-        "Which GitHub Project the Git panel reads ready tasks from, how often, and how changes are published as issues.",
+        "Which GitHub Project the Git panel reads ready issues from, how often, and how tasks are published as issues.",
         "board",
         [
-          { item: "github-project", label: "GitHub Project", words: "board ready tasks" },
+          { item: "github-project", label: "GitHub Project", words: "board ready issues" },
           { item: "ready-status", label: "Ready status", words: "board column", when: PROJECT_SELECTED },
           {
             item: "in-progress-status",

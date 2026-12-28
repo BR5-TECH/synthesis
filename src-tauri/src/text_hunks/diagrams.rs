@@ -1,5 +1,5 @@
 //! Turning a diagram hunk into fence text before it is placed
-//! (`DCP-draft-change-proposals.md` DCP-FR-WSLE, DCP-FR-HXNP).
+//! (`DCP-task-change-proposals.md` DCP-FR-WSLE, DCP-FR-HXNP).
 //!
 //! The agent gives a diagram change as diagram sources. A hunk holds text and
 //! an acceptance is one splice (DCP-FR-12), so this step finds the fence the

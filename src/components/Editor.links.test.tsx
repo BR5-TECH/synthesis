@@ -214,7 +214,7 @@ describe("the live prompt of a New Artifact tab (NAW-FR-RUPR)", () => {
   it("NAW-FR-RUPR: a file link resolves against the project root, and the prompt's own name stays in the prompt", async () => {
     wireBackend(draftBody);
     const shell = opener();
-    render(editorFor(shell, { fileDir: "", selfPath: "Untitled.md" }, "draft-1/Untitled.md"));
+    render(editorFor(shell, { fileDir: "", selfPath: "Untitled.md" }, "task-1/Untitled.md"));
     await screen.findByRole("heading", { name: "Prompt" });
     ctrlClick("spec");
     expect(shell.openFile).toHaveBeenCalledWith("docs/x.md", null);

@@ -109,7 +109,7 @@ describe("the editing surface reads as a page set on a field (EDT-FR-63)", () =>
 
   it("DDS-FR-TGBX: sizes every page on one measure, and keeps the inset an inset when the tab is narrow", () => {
     // DDS-FR-TGBX is the third thing this rule buys, and the reason it matters
-    // most on a draft: the document column of the New Artifact tab is a
+    // most on a task: the document column of the New Artifact tab is a
     // fraction of the tab, and the author can drag it narrower than the page's
     // own measure. The clamp is what makes the page take the COLUMN's measure
     // there instead of overflowing it — the sheet, its edge, and its recessed
@@ -378,7 +378,7 @@ describe("the New Artifact tab's collapsed control never covers its page (NAW-FR
   // sits in the bottom-trailing corner of the FIELD, so whether it can reach the
   // page is a question about width: on a window wide enough to leave real field
   // beside the page it cannot, and a strip held open below the page buys nothing
-  // — it only makes a draft's page stop short of where an artifact's ends. So
+  // — it only makes a task's page stop short of where an artifact's ends. So
   // the strip is held exactly when the field is too narrow to hold the control
   // beside the page, and not otherwise.
   //
@@ -388,7 +388,7 @@ describe("the New Artifact tab's collapsed control never covers its page (NAW-FR
   // page's bottom-trailing corner with a menu that the next click dismisses.
   it("holds a strip of field open only when the field cannot hold the control", () => {
     const css = sheet("components.css");
-    const surface = blocksFor(css, ".draft-editor__surface");
+    const surface = blocksFor(css, ".task-editor__surface");
     expect(surface).toHaveLength(1);
     expect(decl(surface[0], "background")).toBe("var(--doc-field-bg)");
     // Every term is a token the control is placed by or the page is sized by, so
@@ -398,42 +398,42 @@ describe("the New Artifact tab's collapsed control never covers its page (NAW-FR
     // comparison into a step.
     const strip = decl(surface[0], "padding-bottom")!.replace(/\s+/g, " ");
     expect(strip).toBe(
-      "clamp( 0px, (var(--draft-actions-clear) - (100% - var(--doc-page-box)) / 2) * 1000, calc(var(--draft-actions-size) + var(--sp-4) * 2) )",
+      "clamp( 0px, (var(--task-actions-clear) - (100% - var(--doc-page-box)) / 2) * 1000, calc(var(--task-actions-size) + var(--sp-4) * 2) )",
     );
     // …and the clearance it steps on is the control's own placement, not a
-    // second number that could drift from `.draft-actions__toggle`.
+    // second number that could drift from `.task-actions__toggle`.
     //
     // ACT-FR-09: the load-bearing half is the positioning context. The control
     // is absolutely positioned, so the element carrying `position: relative` is
     // the box whose corner it keeps — and that box is now the tab's body rather
     // than the document column, which is what makes the corner hold while the
     // discussion column is shown, hidden and resized.
-    const body = blocksFor(css, ".draft-workspace__body")[0];
+    const body = blocksFor(css, ".task-workspace__body")[0];
     expect(decl(body, "position")).toBe("relative");
     // The clearance travels with it. Both tokens also stand on `:root`, so this
     // is a statement about where they are stated rather than about what they
     // resolve to.
-    expect(decl(body, "--draft-actions-clear")!.replace(/\s+/g, " ")).toBe(
-      "calc( var(--sp-4) + var(--draft-actions-size) + var(--sp-2) )",
+    expect(decl(body, "--task-actions-clear")!.replace(/\s+/g, " ")).toBe(
+      "calc( var(--sp-4) + var(--task-actions-size) + var(--sp-2) )",
     );
-    expect(decl(body, "--draft-actions-size")).toBe("36px");
+    expect(decl(body, "--task-actions-size")).toBe("36px");
     // The document column is a positioning context of its own for what it lays
     // over its page, and it must not become the control's again.
-    expect(decl(blocksFor(css, ".draft-editor")[0], "--draft-actions-clear"))
+    expect(decl(blocksFor(css, ".task-editor")[0], "--task-actions-clear"))
       .toBeNull();
-    const toggle = blocksFor(css, ".draft-actions__toggle")[0];
+    const toggle = blocksFor(css, ".task-actions__toggle")[0];
     expect(decl(toggle, "right")).toBe("var(--sp-4)");
-    expect(decl(toggle, "width")).toBe("var(--draft-actions-size)");
+    expect(decl(toggle, "width")).toBe("var(--task-actions-size)");
 
     // ACT-FR-09: **one control, one strip.** The Editor holds this same strip
     // on `.editor__document`, because on an Editor tab that wrapper is the
-    // outermost thing of the document column. A draft tab renders the Editor inside
+    // outermost thing of the document column. A task tab renders the Editor inside
     // its own surface, so both fire for one control and the page stops two
     // strips above the column's foot — a band of empty field with nothing in it
     // but the control. The surface keeps it and the Editor's stands down.
     const nested = blocksFor(
-      sheet("components/the-drafts-tree.css"),
-      ".draft-editor .editor__document",
+      sheet("components/the-tasks-tree.css"),
+      ".task-editor .editor__document",
     );
     expect(nested).toHaveLength(1);
     expect(decl(nested[0], "padding-bottom")).toBe("0");
@@ -443,7 +443,7 @@ describe("the New Artifact tab's collapsed control never covers its page (NAW-FR
     // bar being the chrome the foot ends in and the control standing over it.
     // It is admitted by name and pinned to exactly nought, so it cannot grow
     // into a second number beside the clamp above.
-    const foot = blocksFor(css, '.draft-editor__surface[data-foot="bar"]');
+    const foot = blocksFor(css, '.task-editor__surface[data-foot="bar"]');
     expect(foot).toHaveLength(1);
     expect(decl(foot[0], "padding-bottom")).toBe("0");
 
@@ -455,7 +455,7 @@ describe("the New Artifact tab's collapsed control never covers its page (NAW-FR
     // discussion hidden, this column holding the tab's whole width.
     const beside = blocksFor(
       css,
-      '.dds-split[data-discussion="shown"] .draft-editor__surface',
+      '.dds-split[data-discussion="shown"] .task-editor__surface',
     );
     expect(beside).toHaveLength(1);
     expect(decl(beside[0], "padding-bottom")).toBe("0");
@@ -473,12 +473,12 @@ describe("the New Artifact tab's collapsed control never covers its page (NAW-FR
     // the behaviour this replaced, and it is still forbidden.
     for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const selector = m[1].trim().replace(/\s+/g, " ");
-      if (!selector.includes(".draft-editor__surface")) continue;
-      if (selector === ".draft-editor__surface") continue;
-      if (selector === '.draft-editor__surface[data-foot="bar"]') continue;
+      if (!selector.includes(".task-editor__surface")) continue;
+      if (selector === ".task-editor__surface") continue;
+      if (selector === '.task-editor__surface[data-foot="bar"]') continue;
       if (
         selector ===
-        '.dds-split[data-discussion="shown"] .draft-editor__surface'
+        '.dds-split[data-discussion="shown"] .task-editor__surface'
       ) {
         continue;
       }
@@ -497,11 +497,11 @@ describe("the New Artifact tab's collapsed control never covers its page (NAW-FR
     // the sheet's box — the box must not move, which is the guard above.
     const css = sheet("components.css");
     const scrollers = [
-      ".draft-editor[data-overlay=\"on\"] .editor",
-      ".draft-editor[data-overlay=\"on\"] .editor__source",
+      ".task-editor[data-overlay=\"on\"] .editor",
+      ".task-editor[data-overlay=\"on\"] .editor__source",
       // EFR-FR-DOQR: the find-highlight layer shares the textarea's box, so it
       // takes the clearance too or glyphs stop registering near the foot.
-      ".draft-editor[data-overlay=\"on\"] .editor__source-hl",
+      ".task-editor[data-overlay=\"on\"] .editor__source-hl",
     ];
     for (const selector of scrollers) {
       const block = blocksFor(css, selector);
@@ -522,7 +522,7 @@ describe("the New Artifact tab's collapsed control never covers its page (NAW-FR
     const band = blocksFor(sheet("kit.css"), ".editor__toolbar");
     expect(band).toHaveLength(1);
     const bandLayer = Number(decl(band[0], "z-index"));
-    for (const name of [".draft-actions__menu", ".draft-composer", ".draft-actions__toggle"]) {
+    for (const name of [".task-actions__menu", ".task-composer", ".task-actions__toggle"]) {
       const block = blocksFor(css, name);
       expect(block, `no rule for ${name}`).toHaveLength(1);
       expect(Number(decl(block[0], "z-index")), name).toBeGreaterThan(bandLayer);
@@ -530,7 +530,7 @@ describe("the New Artifact tab's collapsed control never covers its page (NAW-FR
     // And each is opaque where it meets the document, because there is now a
     // page behind it rather than field. The menu itself is only a column —
     // what has to cover the text is the entries in it.
-    for (const name of [".draft-actions__item", ".draft-composer", ".draft-actions__toggle"]) {
+    for (const name of [".task-actions__item", ".task-composer", ".task-actions__toggle"]) {
       const block = blocksFor(css, name);
       expect(decl(block[0], "background"), name).toBe("var(--bg-elevated)");
     }
@@ -538,7 +538,7 @@ describe("the New Artifact tab's collapsed control never covers its page (NAW-FR
 
   it("anchors the control and its menu to the field's trailing corner", () => {
     const css = sheet("components.css");
-    const toggle = blocksFor(css, ".draft-actions__toggle");
+    const toggle = blocksFor(css, ".task-actions__toggle");
     expect(toggle).toHaveLength(1);
     expect(decl(toggle[0], "position")).toBe("absolute");
     expect(decl(toggle[0], "right")).toBe("var(--sp-4)");
@@ -547,9 +547,9 @@ describe("the New Artifact tab's collapsed control never covers its page (NAW-FR
     // The menu stacks directly above the control, so it cannot be laid out
     // over it or drift away from its corner. The composer does not — see
     // below — it floats free of the control entirely.
-    const above = `calc(var(--sp-4) + var(--draft-actions-size) + var(--sp-2))`;
-    const menu = blocksFor(css, ".draft-actions__menu");
-    expect(menu, "no rule for .draft-actions__menu").toHaveLength(1);
+    const above = `calc(var(--sp-4) + var(--task-actions-size) + var(--sp-2))`;
+    const menu = blocksFor(css, ".task-actions__menu");
+    expect(menu, "no rule for .task-actions__menu").toHaveLength(1);
     expect(decl(menu[0], "position")).toBe("absolute");
     expect(decl(menu[0], "right")).toBe("var(--sp-4)");
     expect(decl(menu[0], "bottom")).toBe(above);
@@ -561,8 +561,8 @@ describe("the New Artifact tab's collapsed control never covers its page (NAW-FR
     // which host mounted it, escaping any local stacking context the tab
     // holds.
     const css = sheet("components.css");
-    const block = blocksFor(css, ".draft-composer");
-    expect(block, "no rule for .draft-composer").toHaveLength(1);
+    const block = blocksFor(css, ".task-composer");
+    expect(block, "no rule for .task-composer").toHaveLength(1);
     expect(decl(block[0], "position")).toBe("fixed");
     expect(decl(block[0], "left")).toBe("50%");
     // Its lower quarter rather than dead centre — clear of a page's own
@@ -581,10 +581,10 @@ describe("the New Artifact tab's collapsed control never covers its page (NAW-FR
     // `.comment-card__reply` carries a top margin for the case it was written
     // for (a reply footer under the comments above it, `kit.css`), and here,
     // where it is the only thing in the box, that margin lands on top of
-    // `.draft-composer`'s own padding and the field sits low in a box taller
+    // `.task-composer`'s own padding and the field sits low in a box taller
     // above it than below.
     const css = sheet("components.css");
-    const block = blocksFor(css, ".draft-composer > .comment-card__reply:first-child");
+    const block = blocksFor(css, ".task-composer > .comment-card__reply:first-child");
     expect(
       block,
       "no rule zeroing the reply footer's top margin in the composer",
@@ -593,7 +593,7 @@ describe("the New Artifact tab's collapsed control never covers its page (NAW-FR
     // `:first-child` and not the bare child selector: with the disabled-state
     // explanation above it (ACT-FR-17) that margin is the gap between the two
     // and has to stay.
-    expect(blocksFor(css, ".draft-composer > .comment-card__reply")).toHaveLength(0);
+    expect(blocksFor(css, ".task-composer > .comment-card__reply")).toHaveLength(0);
   });
 });
 
@@ -606,7 +606,7 @@ describe("the attach surface stays inside the discussion column (CMT-FR-45 / CMT
   // The discussion column scrolls within its own bounds and the detached
   // overlay is a fixed box, so the surface must hang from whichever of the control's edges has the
   // composer behind it. A control ending a control row
-  // (`.draft-composer__actions`, `justify-content: flex-end`) opens leftward;
+  // (`.task-composer__actions`, `justify-content: flex-end`) opens leftward;
   // one leading the inline field (CMT-FR-45) opens rightward. Get it backwards
   // and the container slices the entries off — which is exactly what the
   // inline field did while the anchor was still trailing-only.
@@ -746,7 +746,7 @@ describe("the attach surface stays inside the discussion column (CMT-FR-45 / CMT
 });
 
 describe("the Editor tab's discussion column stands beside the document column (EDT-FR-61)", () => {
-  // The grid is the draft tab's `.dds-split`, and the document column is the
+  // The grid is the task tab's `.dds-split`, and the document column is the
   // Editor's own. With `css: false` a component test sees the same DOM whether
   // the column can shrink or not, and whether the control's strip is held
   // open below the page or not. These rules are what the eye sees.
@@ -779,11 +779,11 @@ describe("the Editor tab's discussion column stands beside the document column (
       .map((b) => decl(b, "padding-bottom"))
       .filter((v): v is string => v !== null);
     expect(strips, "the page wrapper holds no strip, or holds two").toHaveLength(1);
-    const draftStrip = decl(
-      blocksFor(sheet("components.css"), ".draft-editor__surface")[0],
+    const taskStrip = decl(
+      blocksFor(sheet("components.css"), ".task-editor__surface")[0],
       "padding-bottom",
     );
-    expect(strips[0].replace(/\s+/g, " ")).toBe(draftStrip!.replace(/\s+/g, " "));
+    expect(strips[0].replace(/\s+/g, " ")).toBe(taskStrip!.replace(/\s+/g, " "));
 
     // DDS-FR-TGBX: with the discussion column shown, the control's corner falls
     // over that column, so nothing is held open below the page.
@@ -794,11 +794,11 @@ describe("the Editor tab's discussion column stands beside the document column (
     expect(shown).toHaveLength(1);
     expect(decl(shown[0], "padding-bottom")).toBe("0");
 
-    // One control, one strip: a draft's embedded Editor leaves the strip to
-    // the draft's own surface.
+    // One control, one strip: a task's embedded Editor leaves the strip to
+    // the task's own surface.
     const nested = blocksFor(
-      sheet("components/the-drafts-tree.css"),
-      ".draft-editor .editor__document",
+      sheet("components/the-tasks-tree.css"),
+      ".task-editor .editor__document",
     );
     expect(nested).toHaveLength(1);
     expect(decl(nested[0], "padding-bottom")).toBe("0");

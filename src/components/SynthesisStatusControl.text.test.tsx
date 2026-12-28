@@ -40,10 +40,10 @@ async function renderWith(status: SynthesisStatus) {
 
 describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
   it("SSC-FR-NBVE: migration running names the step", async () => {
-    await renderWith(withMigration({ state: "running", step: "Copying drafts" }));
+    await renderWith(withMigration({ state: "running", step: "Copying tasks" }));
     expect(
       await screen.findByRole("button", {
-        name: "Moving drafts to the synthesis branch: Copying drafts",
+        name: "Moving tasks to the synthesis branch: Copying tasks",
       }),
     ).toBeInTheDocument();
   });
@@ -67,8 +67,8 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
   });
 
   it.each([
-    ["failed", "Drafts not pushed, will retry"],
-    ["pushing", "Pushing drafts"],
+    ["failed", "Tasks not pushed, will retry"],
+    ["pushing", "Pushing tasks"],
   ] as const)("SSC-FR-NBVE: sync %s reads %s", async (state, words) => {
     await renderWith(withSync({ state }));
     expect(await screen.findByRole("status")).toHaveTextContent(words);
@@ -80,7 +80,7 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
       sync: { state: "failed", pendingCommits: 2 },
     });
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Moving drafts to the synthesis branch: Pushing the branch",
+      "Moving tasks to the synthesis branch: Pushing the branch",
     );
   });
 
@@ -93,54 +93,54 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
   });
 
   it.each([
-    [1, "Your change was replaced"],
-    [2, "2 of your changes were replaced"],
+    [1, "Your version was replaced"],
+    [2, "2 of your versions were replaced"],
   ])("SSC-FR-NBVE: %i notices show after the push of the author", async (notices, words) => {
-    await renderWith(withSync({ state: "synced", pendingCommits: 0, notices, heldDrafts: 1 }));
+    await renderWith(withSync({ state: "synced", pendingCommits: 0, notices, heldTasks: 1 }));
     expect((await screen.findByRole("status")).textContent).toBe(words);
   });
 
   it("SSC-FR-RJHO: pending shows the count of changes", async () => {
     await renderWith(withSync({ state: "pending", pendingCommits: 3 }));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "3 changes not pushed",
+      "3 commits not pushed",
     );
   });
 
   it("SSC-FR-RJHO: pending with one change uses the singular", async () => {
     await renderWith(withSync({ state: "pending", pendingCommits: 1 }));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      /^1 change not pushed$/,
+      /^1 commit not pushed$/,
     );
   });
 
   it.each([
-    [1, "1 draft only on this machine"],
-    [3, "3 drafts only on this machine"],
-  ])("SSC-FR-UJQC: %i held drafts", async (heldDrafts, words) => {
-    await renderWith(withSync({ state: "synced", heldDrafts }));
+    [1, "1 task only on this machine"],
+    [3, "3 tasks only on this machine"],
+  ])("SSC-FR-UJQC: %i held tasks", async (heldTasks, words) => {
+    await renderWith(withSync({ state: "synced", heldTasks }));
     expect((await screen.findByRole("status")).textContent).toBe(words);
   });
 
-  it("SSC-FR-RJHO, SSC-FR-UJQC: pending with no commit falls through to the held drafts", async () => {
-    await renderWith(withSync({ state: "pending", pendingCommits: 0, heldDrafts: 1 }));
-    expect((await screen.findByRole("status")).textContent).toBe("1 draft only on this machine");
+  it("SSC-FR-RJHO, SSC-FR-UJQC: pending with no commit falls through to the held tasks", async () => {
+    await renderWith(withSync({ state: "pending", pendingCommits: 0, heldTasks: 1 }));
+    expect((await screen.findByRole("status")).textContent).toBe("1 task only on this machine");
   });
 
   it("SSC-FR-NBVE: old copies name the branch that tracks them", async () => {
     await renderWith(withOldCopies());
     expect(await screen.findByRole("status")).toHaveTextContent(
-      /^Old draft copies on origin\/main$/,
+      /^Old task copies on origin\/main$/,
     );
   });
 
   it.each([
-    ["failed", "Drafts not pushed, will retry"],
-    ["pushing", "Pushing drafts"],
-    ["pending", "2 changes not pushed"],
-    ["local_only", "Old draft copies on origin/main"],
+    ["failed", "Tasks not pushed, will retry"],
+    ["pushing", "Pushing tasks"],
+    ["pending", "2 commits not pushed"],
+    ["local_only", "Old task copies on origin/main"],
   ] as const)("SSC-FR-NBVE: with old copies, sync %s reads %s", async (state, words) => {
-    await renderWith({ ...withOldCopies(), sync: { state, pendingCommits: 2, heldDrafts: 1 } });
+    await renderWith({ ...withOldCopies(), sync: { state, pendingCommits: 2, heldTasks: 1 } });
     expect((await screen.findByRole("status")).textContent).toBe(words);
   });
 });
@@ -167,7 +167,7 @@ describe("SynthesisStatusControl live region (SSC-FR-DLFI)", () => {
     await renderWith(withSync({ state: "failed" }));
     const region = await screen.findByRole("status");
     expect(region).toHaveAttribute("aria-live", "polite");
-    expect(region).toHaveTextContent("Drafts not pushed, will retry");
+    expect(region).toHaveTextContent("Tasks not pushed, will retry");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(document.activeElement).toBe(document.body);
   });

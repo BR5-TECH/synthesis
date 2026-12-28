@@ -70,19 +70,19 @@ fn subject(row: &MapPlanRow) -> String {
     let title = row.title().to_string();
     let result = row.result.as_ref();
     match (&row.fields, row.state) {
-        (RowFields::NewDraft(_), _) => format!("the new change \"{title}\""),
+        (RowFields::NewTask(_), _) => format!("the new task \"{title}\""),
         // MPR-FR-HXPF.
-        (RowFields::ModifyDraft(fields), RowState::Accepted) => {
-            format!("the change {} \"{title}\", which was updated", fields.draft_id)
+        (RowFields::ModifyTask(fields), RowState::Accepted) => {
+            format!("the task {} \"{title}\", which was updated", fields.task_id)
         }
-        (RowFields::DropDraft(fields), RowState::Accepted) => {
-            format!("the change {} \"{title}\", which was archived", fields.draft_id)
+        (RowFields::DropTask(fields), RowState::Accepted) => {
+            format!("the task {} \"{title}\", which was archived", fields.task_id)
         }
-        (RowFields::ModifyDraft(fields), _) => {
-            format!("the update of the change {} \"{title}\"", fields.draft_id)
+        (RowFields::ModifyTask(fields), _) => {
+            format!("the update of the task {} \"{title}\"", fields.task_id)
         }
-        (RowFields::DropDraft(fields), _) => {
-            format!("the drop of the change {} \"{title}\"", fields.draft_id)
+        (RowFields::DropTask(fields), _) => {
+            format!("the drop of the task {} \"{title}\"", fields.task_id)
         }
         (RowFields::CreateMilestone(_) | RowFields::ModifyMilestone(_), RowState::Accepted) => {
             let number = result.and_then(|r| r.milestone_number.clone());

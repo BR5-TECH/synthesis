@@ -15,7 +15,7 @@ import * as api from "../api";
 import { isImeComposing } from "../imeComposition";
 import { logInfo, logWarn } from "../logging";
 import type { ProtocolBackend, ProtocolBackendSettings } from "../types";
-import { Modal } from "./DraftsPanelParts";
+import { Modal } from "./TasksPanelParts";
 import { Field } from "./McpDialogFields";
 import {
   CapabilitiesGroup,

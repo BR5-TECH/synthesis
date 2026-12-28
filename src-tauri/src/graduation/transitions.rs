@@ -6,7 +6,7 @@ use crate::project_scope::ProjectStores;
 /// Move a run to `next`, durably, and tell every reader.
 ///
 /// Every state change goes through here, so the stage, the stream hold, the
-/// draft lock and the events are settled in one place rather than at each call
+/// task lock and the events are settled in one place rather than at each call
 /// site.
 pub fn transition<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -111,14 +111,11 @@ pub fn transition<R: tauri::Runtime>(
     // GRD-FR-ZHNV: the run is reported while it executes and in no other state.
     run_progress::sync(app, run);
 
-    // DRS-FR-KQTW: the draft's status follows the runs, so a run that ends
-    // releases the lock it held. A merge run holds no draft.
-    if (next.is_terminal() || next == GraduationRunState::Waiting) && !run.input.draft_id.is_empty()
+    // DRS-FR-KQTW: the task's status follows the runs, so a run that ends
+    // releases the lock it held. A merge run holds no task.
+    if (next.is_terminal() || next == GraduationRunState::Waiting) && !run.input.task_id.is_empty()
     {
-        crate::drafts::announce(
-            app,
-            crate::drafts::DraftChange::to(&run.input.draft_id, Vec::new()),
-        );
+        crate::tasks::announce(app, crate::tasks::TaskChange::to(&run.input.task_id, Vec::new()));
     }
     // WKS-FR-WULF: a stream's row names its merge run and that run's state, so a
     // change of the run is a change of the listing.

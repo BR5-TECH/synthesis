@@ -114,7 +114,7 @@ fn the_synthesis_folder_follows_the_same_eligibility_rules() {
     write_skill(root, ".synthesis/skills/deep", "nested", "name: n\ndescription: too deep", "");
     root.write_text_atomic(root.join(".synthesis/skills/loose.md"), "---\nname: l\n---\n").unwrap();
     // Other `.synthesis` folders hold no skills.
-    write_skill(root, ".synthesis/drafts", "draft", "name: d\ndescription: a draft", "");
+    write_skill(root, ".synthesis/drafts", "draft", "name: d\ndescription: a task", "");
 
     let (skills, excluded) = enumerate(root);
     assert_eq!(

@@ -31,7 +31,7 @@ export const FIELD_LABEL: Readonly<Record<EditField, string>> = {
 /** The words that name the row in the accessible name of a control. */
 function rowName(row: MapPlanRow): string {
   if (row.kind === "modify_issue") return `#${row.fields.number}`;
-  return row.kind === "new_draft" ? "new change" : "new issue";
+  return row.kind === "new_draft" ? "new task" : "new issue";
 }
 
 const changeOf = (row: MapPlanRow, field: string) =>
@@ -445,7 +445,7 @@ function otherFields(row: MapPlanRow): EditField[] {
   return editableFields(row).filter((f) => !shown.includes(f) && !["title", "name", "body", "prompt"].includes(f));
 }
 
-/** MPV-FR-FLED: the **Edit** control of the title, or of the name of a draft, beside the heading. */
+/** MPV-FR-FLED: the **Edit** control of the title, or of the name of a task, beside the heading. */
 export function HeadingEdit({ row }: { row: MapPlanRow }) {
   const ctx = useEdit();
   const [editing, setEditing] = useState(false);

@@ -107,7 +107,8 @@ pub struct RowResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub milestone_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub draft_id: Option<String>,
+    #[serde(rename = "draftId")]
+    pub task_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub applied_changes: Option<Vec<String>>,
     /// MPR-FR-EDST: the names of the fields that the author edited at the
@@ -136,7 +137,7 @@ pub enum ParentRef {
 
 /// MPR-FR-YLKL, MPR-FR-OUMM: the key of the row of the same proposal that a row
 /// names as the parent: the parent of a new issue, the new parent of a changed
-/// issue, or the new feature that a new change is a change request of.
+/// issue, or the new feature that a new task belongs to.
 pub fn parent_row_of(fields: &RowFields) -> Option<&str> {
     match fields {
         RowFields::CreateIssue(fields) => match &fields.parent {
@@ -149,7 +150,7 @@ pub fn parent_row_of(fields: &RowFields) -> Option<&str> {
             .find(|c| c.field == "parent")
             .and_then(|c| c.after.get("row"))
             .and_then(serde_json::Value::as_str),
-        RowFields::NewDraft(fields) => fields.parent_row.as_deref(),
+        RowFields::NewTask(fields) => fields.parent_row.as_deref(),
         _ => None,
     }
 }
@@ -257,26 +258,26 @@ pub struct ModifyMilestoneFields {
     pub changes: Vec<RowChange>,
 }
 
-/// MPR-FR-XPXP: the fields of a new draft.
+/// MPR-FR-XPXP: the fields of a new task.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct NewDraftFields {
+pub struct NewTaskFields {
     pub name: String,
     pub body: String,
-    /// PPT-FR-JCPZ: the plan item that the change is a change request of.
+    /// PPT-FR-JCPZ: the plan item that the task belongs to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub item: Option<ChangeItem>,
+    pub item: Option<TaskItem>,
     /// MPR-FR-OUMM: the key of the row of the proposal that makes the feature.
     /// Never together with `item`.
     #[serde(default, rename = "parentRow", skip_serializing_if = "Option::is_none")]
     pub parent_row: Option<String>,
-    /// MPR-FR-YQBK: what must merge before the change.
+    /// MPR-FR-YQBK: what must merge before the task.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub after: Vec<OrderRef>,
 }
 
 /// PPT-FR-JCPZ: a plan item with the name that it had at the proposal.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ChangeItem {
+pub struct TaskItem {
     pub id: String,
     pub name: String,
     /// `feature`, `task`, or `defect`. Absent in a row stored before the field.
@@ -285,33 +286,44 @@ pub struct ChangeItem {
 }
 
 /// MPR-FR-YQBK: one thing that must merge first: a row of the proposal, an
-/// unpublished change request, or a task or a defect of the plan.
+/// unpublished task, or a task or a defect of the plan.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum OrderRef {
-    Row { row: String },
-    Draft { draft: String, name: String },
-    Item { item: String, name: String },
+    Row {
+        row: String,
+    },
+    Task {
+        #[serde(rename = "draft")]
+        task: String,
+        name: String,
+    },
+    Item {
+        item: String,
+        name: String,
+    },
 }
 
-/// MPR-FR-GVOD: a change to one unpublished change request. A change has the
+/// MPR-FR-GVOD: a change to one unpublished task. A change has the
 /// field `name`, `body`, or `after`, whose values are lists of [`OrderRef`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ModifyDraftFields {
-    pub draft_id: String,
+pub struct ModifyTaskFields {
+    #[serde(rename = "draftId")]
+    pub task_id: String,
     pub name: String,
-    pub item: ChangeItem,
+    pub item: TaskItem,
     pub changes: Vec<RowChange>,
 }
 
-/// MPR-FR-GVOD: the drop of one unpublished change request.
+/// MPR-FR-GVOD: the drop of one unpublished task.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DropDraftFields {
-    pub draft_id: String,
+pub struct DropTaskFields {
+    #[serde(rename = "draftId")]
+    pub task_id: String,
     pub name: String,
-    pub item: ChangeItem,
+    pub item: TaskItem,
 }
 
 /// The fields of a row, by kind. On the wire the kind is the `kind` of the row
@@ -323,9 +335,12 @@ pub enum RowFields {
     ModifyIssue(ModifyIssueFields),
     CreateMilestone(CreateMilestoneFields),
     ModifyMilestone(ModifyMilestoneFields),
-    NewDraft(NewDraftFields),
-    ModifyDraft(ModifyDraftFields),
-    DropDraft(DropDraftFields),
+    #[serde(rename = "new_draft")]
+    NewTask(NewTaskFields),
+    #[serde(rename = "modify_draft")]
+    ModifyTask(ModifyTaskFields),
+    #[serde(rename = "drop_draft")]
+    DropTask(DropTaskFields),
 }
 
 /// MPR-FR-TQVZ: one row of a proposal.
@@ -374,16 +389,16 @@ pub struct MapPlanProposal {
 }
 
 impl MapPlanRow {
-    /// The title of the issue of the row, or the name of its draft.
+    /// The title of the issue of the row, or the name of its task.
     pub fn title(&self) -> &str {
         match &self.fields {
             RowFields::CreateIssue(fields) => &fields.title,
             RowFields::ModifyIssue(fields) => &fields.title,
             RowFields::CreateMilestone(fields) => &fields.title,
             RowFields::ModifyMilestone(fields) => &fields.title,
-            RowFields::NewDraft(fields) => &fields.name,
-            RowFields::ModifyDraft(fields) => &fields.name,
-            RowFields::DropDraft(fields) => &fields.name,
+            RowFields::NewTask(fields) => &fields.name,
+            RowFields::ModifyTask(fields) => &fields.name,
+            RowFields::DropTask(fields) => &fields.name,
         }
     }
 }

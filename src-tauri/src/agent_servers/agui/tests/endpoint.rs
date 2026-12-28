@@ -82,7 +82,7 @@ fn a_wrong_request_is_refused_and_adds_no_comment() {
             (
                 "an unknown surface",
                 client.post(url("/agui")).header("authorization", &token),
-                with_state(json!({ "surface": "draft:d9" })),
+                with_state(json!({ "surface": "task:d9" })),
                 400,
             ),
         ] {
@@ -162,11 +162,11 @@ fn a_thread_keeps_its_discussions() {
     run(async {
         for input in [
             on("mine", None, "one"),
-            on("mine", Some("draft:d1"), "two"),
+            on("mine", Some("task:d1"), "two"),
             on("mine", None, "three"),
-            on("mine", Some("draft:d1"), "four"),
-            on("old", Some("draft:d1"), "five"),
-            on("gerald", Some("draft:d1"), "six"),
+            on("mine", Some("task:d1"), "four"),
+            on("old", Some("task:d1"), "five"),
+            on("gerald", Some("task:d1"), "six"),
         ] {
             let events = Reader::open(&running, &input).await.rest().await;
             assert_eq!(types(&events), ["RUN_STARTED", "CUSTOM", "RUN_FINISHED"], "{input}");
@@ -177,13 +177,13 @@ fn a_thread_keeps_its_discussions() {
     let own = posts[2].1.clone();
     assert!(own.as_ref().is_some_and(|id| id != "mine"), "the project gives the id");
     let made = own.clone().unwrap();
-    assert_eq!(ids, [made.as_str(), "draft:d1", &made, "draft:d1", "old", "floor"]);
-    let draft = Place::Draft("d1".into());
+    assert_eq!(ids, [made.as_str(), "task:d1", &made, "task:d1", "old", "floor"]);
+    let task = Place::Task("d1".into());
     let expected = [
         (Place::Project, None, "one"),
-        (draft.clone(), None, "two"),
+        (task.clone(), None, "two"),
         (Place::Project, own, "three"),
-        (draft, Some("draft:d1".into()), "four"),
+        (task, Some("task:d1".into()), "four"),
         (Place::Project, Some("old".into()), "five"),
         (Place::Floor, Some("floor".into()), "six"),
     ]

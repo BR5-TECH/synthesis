@@ -1,5 +1,5 @@
 //! The tests of a Go on a package (`MPR-map-plan-proposals.md` MPR-FR-SDHR,
-//! MPR-FR-GOKE): a feature that an agent proposed, with its change requests.
+//! MPR-FR-GOKE): a feature that an agent proposed, with its tasks.
 
 use std::sync::Arc;
 
@@ -13,8 +13,8 @@ use super::tests::{go, go_of, seen_now, state};
 use crate::comments::{DiscussionTarget, FactorySurface, Participant};
 use crate::delivery::github::tests::fake::Harness;
 use crate::map_plan::{
-    ChangeItem, CreateIssueFields, MapPlanRow, ModifyDraftFields, NewDraftFields, OrderRef,
-    ParentRef, ProposalComment, RowEdits, RowFields, RowState,
+    CreateIssueFields, MapPlanRow, ModifyTaskFields, NewTaskFields, OrderRef, ParentRef,
+    ProposalComment, RowEdits, RowFields, RowState, TaskItem,
 };
 use crate::project_settings::factory_settings::{AutonomyLevel, MergeRule};
 
@@ -37,7 +37,7 @@ fn change(key: &str, name: &str, after: &[&str]) -> MapPlanRow {
 fn change_of(feature: &str, key: &str, name: &str, after: &[&str]) -> MapPlanRow {
     row(
         key,
-        RowFields::NewDraft(NewDraftFields {
+        RowFields::NewTask(NewTaskFields {
             name: name.into(),
             body: format!("What {name} does.\n"),
             parent_row: Some(feature.into()),
@@ -62,7 +62,7 @@ fn feature(title: &str) -> RowFields {
     })
 }
 
-/// A proposal with the defect `f` and its change request, and the scope of it.
+/// A proposal with the defect `f` and its task, and the scope of it.
 fn propose_defect(h: &Harness, parent: Option<u64>) -> GoScope {
     let RowFields::CreateIssue(mut fields) = feature("Alerts come twice") else { unreachable!() };
     fields.issue_type = Some("Bug".into());
@@ -71,9 +71,9 @@ fn propose_defect(h: &Harness, parent: Option<u64>) -> GoScope {
     propose_rows(h, vec![row("f", RowFields::CreateIssue(fields)), fix])
 }
 
-// MPR-FR-SDHR, FOR-FR-DITV, FOR-FR-GNME: one Go makes a defect with its change
-// request, approves it, and starts it. The author sees one line. Another text of
-// the change request is another thing than the author saw. The same Go continues
+// MPR-FR-SDHR, FOR-FR-DITV, FOR-FR-GNME: one Go makes a defect with its task
+// text, approves it, and starts it. The author sees one line. Another text of
+// the task is another thing than the author saw. The same Go continues
 // after each write that fails, and makes nothing twice. FOR-FR-RJSG: a defect
 // takes no merge rule.
 #[test]
@@ -200,7 +200,7 @@ fn propose_rows(h: &Harness, rows: Vec<MapPlanRow>) -> GoScope {
     }
 }
 
-// MPR-FR-GOKE, FOR-FR-URID, FOR-FR-MPXG: one Go makes the feature, its drafts,
+// MPR-FR-GOKE, FOR-FR-URID, FOR-FR-MPXG: one Go makes the feature, its tasks,
 // and its tasks in their order, approves them, and sets the merge rule and the
 // level of the new feature.
 #[test]
@@ -284,7 +284,7 @@ fn a_package_continues_after_a_failure() {
 }
 
 // FOR-FR-TNRU, FOR-FR-LPUN: a package that stopped, and whose new feature then
-// changed, goes on after the author reads it again. FOR-FR-IKPU: a change row
+// changed, goes on after the author reads it again. FOR-FR-IKPU: a task row
 // that the author cleared stays as it was.
 #[test]
 fn a_stopped_package_takes_a_new_look_of_the_author() {
@@ -393,8 +393,8 @@ fn two_packages(h: &Harness, named: MapPlanRow) -> (GoScope, GoScope) {
     (first, GoScope::Package { discussion_id, proposal_id, row_key: "g".into(), edits: vec![] })
 }
 
-// FOR-FR-VGKX, FOR-FR-WKUE, FOR-FR-URID, MPR-FR-YQBK: the change of one package
-// waits for the change of another package of the same proposal. Before the Go of
+// FOR-FR-VGKX, FOR-FR-WKUE, FOR-FR-URID, MPR-FR-YQBK: the task of one package
+// waits for the task of another package of the same proposal. Before the Go of
 // the first one, the Go of the second one is refused and writes nothing. After
 // it, the new task waits for the task of the first one, with the stored order and
 // with the order that the author sends.
@@ -440,13 +440,13 @@ fn a_named_row_counts_by_its_state() {
         let named = if rejected {
             change("a", "First", &[])
         } else {
-            let draft_id =
+            let task_id =
                 super::super::tests_create_tasks::change(&h, &fx, "issue-2", "Old", "Text.");
             let kind = Some("feature".into());
-            let item = ChangeItem { id: "issue-2".into(), name: "Checks".into(), kind };
+            let item = TaskItem { id: "issue-2".into(), name: "Checks".into(), kind };
             let changes = Vec::new();
-            let fields = ModifyDraftFields { draft_id, name: "Old".into(), item, changes };
-            row("a", RowFields::ModifyDraft(fields))
+            let fields = ModifyTaskFields { task_id, name: "Old".into(), item, changes };
+            row("a", RowFields::ModifyTask(fields))
         };
         let (_, second) = two_packages(&h, named);
         if rejected {

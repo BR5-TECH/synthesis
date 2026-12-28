@@ -31,14 +31,14 @@ vi.mock("../../logging", () => ({
 
 import { resetToasts } from "../../state/toasts";
 import { MapPlanReviewStore } from "../../state/mapPlan/reviewStore";
-import { draftRow, proposal, withRow } from "../../test/mapPlanFixtures";
+import { taskRow, proposal, withRow } from "../../test/mapPlanFixtures";
 import { backend, emit, fakeHost, type Backend } from "../../test/mapPlanReviewHarness";
 import type { ProposalUpdateCounts } from "../../types";
 import { MapPlanContext, MapPlanEntry, MapPlanReviewLayer, type MapPlanHost } from "./index";
 
 const EVENT = "map-plan-proposals-changed";
 
-const THREE = () => proposal([draftRow("a", "Alpha", "A."), draftRow("b", "Beta", "B."), draftRow("c", "Gamma", "C.")]);
+const THREE = () => proposal([taskRow("a", "Alpha", "A."), taskRow("b", "Beta", "B."), taskRow("c", "Gamma", "C.")]);
 
 function renderPair(
   b: Backend,
@@ -79,7 +79,7 @@ describe("update comments (MPV-FR-QZUD)", () => {
     renderPair(b, { update: { changed: 1, added: 0, withdrawn: 2 } });
     const second = screen.getByTestId("second");
     expect(await within(second).findByText("Updated: 1 changed, 2 removed")).toBeInTheDocument();
-    await within(screen.getByTestId("first")).findByText("3 change");
+    await within(screen.getByTestId("first")).findByText("3 task");
     const user = userEvent.setup();
     await user.click(within(second).getByTestId("map-plan-entry-toggle"));
     expect(await screen.findByTestId("pp-sheet")).toBeInTheDocument();
@@ -105,7 +105,7 @@ describe("the sheet opens on its own (MPV-FR-UWQL, MPV-FR-KHDP)", () => {
     const openWhenShown: boolean[] = [];
     const showDelivery = vi.fn(() => openWhenShown.push(screen.queryByTestId("pp-sheet") !== null));
     const { store } = renderPair(b, { host: fakeHost({ showDelivery }) });
-    await screen.findByText("3 change");
+    await screen.findByText("3 task");
     const composer = screen.getByLabelText("Composer");
     composer.focus();
     act(() => store.arrived("t1", "p1", showDelivery));
@@ -116,9 +116,9 @@ describe("the sheet opens on its own (MPV-FR-UWQL, MPV-FR-KHDP)", () => {
   });
 
   it("MPV-FR-UWQL: a proposal that is not read yet opens once its read lands", async () => {
-    const b = backend(invokeMock, proposal([draftRow("x", "Other", "X.")], { id: "p0" }));
+    const b = backend(invokeMock, proposal([taskRow("x", "Other", "X.")], { id: "p0" }));
     const { store } = renderPair(b);
-    await screen.findByText("1 change");
+    await screen.findByText("1 task");
     b.proposal = THREE();
     act(() => store.arrived("t1", "p1"));
     expect(await screen.findByTestId("pp-sheet")).toBeInTheDocument();
@@ -143,7 +143,7 @@ describe("an update redraws the sheet (MPV-FR-GRTP)", () => {
   it("MPV-FR-GRTP: a changed row redraws in place, an added row joins the list, and the selection stays", async () => {
     const b = backend(invokeMock, THREE());
     renderPair(b);
-    await screen.findByText("3 change");
+    await screen.findByText("3 task");
     const user = userEvent.setup();
     await user.click(screen.getByTestId("map-plan-entry-toggle"));
     await screen.findByTestId("pp-sheet");
@@ -151,7 +151,7 @@ describe("an update redraws the sheet (MPV-FR-GRTP)", () => {
     expect(nav()[1]).toHaveAttribute("aria-selected", "true");
     b.proposal = {
       ...THREE(),
-      rows: [draftRow("a", "Alpha two", "A."), draftRow("b", "Beta", "B."), draftRow("c", "Gamma", "C."), draftRow("d", "Delta", "D.")],
+      rows: [taskRow("a", "Alpha two", "A."), taskRow("b", "Beta", "B."), taskRow("c", "Gamma", "C."), taskRow("d", "Delta", "D.")],
     };
     emit(listeners, EVENT, { discussionId: "t1" });
     await waitFor(() => expect(nav()).toHaveLength(4));
@@ -178,14 +178,14 @@ describe("an update redraws the sheet (MPV-FR-GRTP)", () => {
 describe("a withdrawn selected row in the middle (MPV-FR-GRTP)", () => {
   it("MPV-FR-GRTP, MPV-FR-CAQL: the selection moves to the next pending row after the withdrawn one", async () => {
     const four = proposal([
-      draftRow("a", "Alpha", "A."),
-      draftRow("b", "Beta", "B."),
-      draftRow("c", "Gamma", "C."),
-      draftRow("d", "Delta", "D."),
+      taskRow("a", "Alpha", "A."),
+      taskRow("b", "Beta", "B."),
+      taskRow("c", "Gamma", "C."),
+      taskRow("d", "Delta", "D."),
     ]);
     const b = backend(invokeMock, four);
     renderPair(b);
-    await screen.findByText("4 change");
+    await screen.findByText("4 task");
     const user = userEvent.setup();
     await user.click(screen.getByTestId("map-plan-entry-toggle"));
     await screen.findByTestId("pp-sheet");
@@ -216,7 +216,7 @@ describe("the sheet closes on its own (MPV-FR-BBQY, MPV-FR-VXHC)", () => {
     const b = backend(invokeMock, THREE());
     b.reject = async ({ rowKey }) => (b.proposal = withRow(b.proposal, rowKey, { state: "rejected" }));
     renderPair(b);
-    await screen.findByText("3 change");
+    await screen.findByText("3 task");
     const user = userEvent.setup();
     await user.click(screen.getByTestId("map-plan-entry-toggle"));
     await screen.findByTestId("pp-sheet");
@@ -228,14 +228,14 @@ describe("the sheet closes on its own (MPV-FR-BBQY, MPV-FR-VXHC)", () => {
   it("MPV-FR-BBQY: a last decision that failed keeps the sheet open on the failed row", async () => {
     const b = backend(invokeMock, withRow(withRow(THREE(), "a", { state: "accepted" }), "b", { state: "rejected" }));
     b.accept = async ({ rowKey }) =>
-      (b.proposal = withRow(b.proposal, rowKey, { state: "failed", error: { code: "draft_create_failed", message: "No draft." } }));
+      (b.proposal = withRow(b.proposal, rowKey, { state: "failed", error: { code: "task_create_failed", message: "No task." } }));
     renderPair(b);
     await screen.findByText("2 of 3");
     const user = userEvent.setup();
     await user.click(screen.getByTestId("map-plan-entry-toggle"));
     await screen.findByTestId("pp-sheet");
     await user.click(within(screen.getByTestId("pp-detail")).getByRole("button", { name: /^Accept/ }));
-    expect(await within(screen.getByTestId("pp-detail")).findByText(/No draft\./)).toBeInTheDocument();
+    expect(await within(screen.getByTestId("pp-detail")).findByText(/No task\./)).toBeInTheDocument();
     expect(screen.getByTestId("pp-sheet")).toBeInTheDocument();
     expect(nav()[2]).toHaveAttribute("aria-selected", "true");
   });
@@ -245,7 +245,7 @@ describe("the sheet closes on its own (MPV-FR-BBQY, MPV-FR-VXHC)", () => {
     b.accept = async ({ rowKey }) =>
       (b.proposal = withRow(b.proposal, rowKey, rowKey === "b" ? { state: "failed", error: { code: "x", message: "No." } } : { state: "accepted" }));
     renderPair(b);
-    await screen.findByText("3 change");
+    await screen.findByText("3 task");
     const user = userEvent.setup();
     await user.click(screen.getByTestId("map-plan-entry-toggle"));
     await screen.findByTestId("pp-sheet");
@@ -273,9 +273,9 @@ describe("the sheet closes on its own (MPV-FR-BBQY, MPV-FR-VXHC)", () => {
 describe("code blocks in the body diff (MPV-FR-ZCWQ, MPV-FR-JVZN)", () => {
   it("MPV-FR-ZCWQ: a Mermaid block shows its source with each line and indentation, and its language", async () => {
     const body = "Intro.\n\n```mermaid\nflowchart LR\n    A --> B\n```\n";
-    const b = backend(invokeMock, proposal([draftRow("a", "Diagram", body)]));
+    const b = backend(invokeMock, proposal([taskRow("a", "Diagram", body)]));
     renderPair(b);
-    await screen.findByText("1 change");
+    await screen.findByText("1 task");
     const user = userEvent.setup();
     await user.click(screen.getByTestId("map-plan-entry-toggle"));
     const code = await screen.findByTestId("pp-code");
@@ -289,7 +289,7 @@ describe("code blocks in the body diff (MPV-FR-ZCWQ, MPV-FR-JVZN)", () => {
     const before = "```mermaid\nflowchart LR\n    A --> B\n```\n";
     const after = "```mermaid\nflowchart LR\n    A --> C\n```\n";
     const row = {
-      ...draftRow("m", "Diagram", ""),
+      ...taskRow("m", "Diagram", ""),
       kind: "modify_issue",
       fields: {
         number: 4,
@@ -297,7 +297,7 @@ describe("code blocks in the body diff (MPV-FR-ZCWQ, MPV-FR-JVZN)", () => {
         baseUpdatedAt: "2026-01-01T00:00:00Z",
         changes: [{ field: "body", before, after }],
       },
-    } as unknown as ReturnType<typeof draftRow>;
+    } as unknown as ReturnType<typeof taskRow>;
     const b = backend(invokeMock, proposal([row]));
     renderPair(b);
     await screen.findByText("#4, 1 changed");

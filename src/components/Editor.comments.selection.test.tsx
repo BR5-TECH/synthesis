@@ -136,7 +136,7 @@ afterEach(() => {
  * DDS-FR-QMBC: the column's opening composer, which the affordance opens for a
  * passage. The quote it carries is its own element.
  */
-const opening = () => screen.getByTestId("draft-open-discussion");
+const opening = () => screen.getByTestId("task-open-discussion");
 const openingQuote = () => screen.findByTestId("discussion-opening-fragment");
 const opener = () =>
   within(opening()).getByRole("textbox", { name: "Discuss this file" }) as HTMLTextAreaElement;

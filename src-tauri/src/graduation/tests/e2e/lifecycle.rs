@@ -12,17 +12,17 @@ use crate::graduation::{GraduationRunState, StandingWork};
 // GTE-FR-RZKC / GRD-FR-EWTN, GXD-FR-BJYT, GRD-FR-MDQZ, GRD-FR-DXWL: a discarded
 // run is terminal. Continue, the answers to the escalation it still records,
 // a pause and a second discard are each refused and change nothing, and the
-// draft is unlocked.
+// task is unlocked.
 #[test]
 fn a_discarded_run_refuses_continue_answers_pause_and_discard() {
     Scenario::named("refusals after a discard")
         .work_turn(Script::escalates(&["Which panel is meant?"]))
         .run()
         .expect_state(GraduationRunState::AwaitingAuthor)
-        .expect_draft_locked(true)
+        .expect_task_locked(true)
         .discarded()
         .expect_state(GraduationRunState::Discarded)
-        .expect_draft_locked(false)
+        .expect_task_locked(false)
         .refusing_continue("run_state_not_permitted")
         .refusing_answers(&["The editor's."], "run_state_not_permitted")
         .refusing_pause("run_state_not_permitted")
@@ -45,7 +45,7 @@ fn discarding_a_run_reverts_nothing_and_keeps_its_branch_and_working_copy() {
         .expect_branch_commits_since_base(1)
         .expect_working_copy_present()
         .worktree_holds("src/half-done.ts", "as far as it got\n")
-        .expect_draft_locked(false);
+        .expect_task_locked(false);
 }
 
 // GTE-FR-HWQM / GRD-FR-EWTN, GRL-FR-ZDKP: a turn in flight when the author
@@ -62,7 +62,7 @@ fn a_run_discarded_mid_turn_commits_nothing_and_leaves_the_work_uncommitted() {
         .expect_commits(0)
         .expect_branch_commits_since_base(0)
         .worktree_holds("src/panel.ts", "1\n")
-        .expect_draft_locked(false)
+        .expect_task_locked(false)
         .expect_stream_released();
 
     Scenario::named("discard during the review")
@@ -212,7 +212,7 @@ fn a_resting_or_discarded_run_that_made_commits_can_be_reverted() {
         .expect_branch_head_message_contains("Revert")
         .expect_worktree_lacks("src/half-done.ts")
         .expect_stream_released()
-        .expect_draft_locked(false)
+        .expect_task_locked(false)
         .refusing_continue("run_state_not_permitted");
 
     Scenario::named("revert of a discarded run")
@@ -300,5 +300,5 @@ fn a_completed_run_refuses_continue_pause_answers_and_discard() {
         .refusing_answers(&["Anything."], "run_state_not_permitted")
         .refusing_discard("run_state_not_permitted")
         .expect_commits(1)
-        .expect_draft_locked(true);
+        .expect_task_locked(true);
 }

@@ -6,13 +6,13 @@ use super::ops_control::{
     decide_impl, get_state_impl, pause_impl, record_queue_proposal, resume_impl, set_autonomy_impl,
 };
 use super::ops_items::{
-    approve_impl, link_change_request_impl, load_stories_impl, record_hld_review, revoke_impl,
+    approve_impl, link_task_text_impl, load_stories_impl, record_hld_review, revoke_impl,
     set_profile_impl,
 };
 use super::tests_fake::{flow_harness, FakeEffects, FLOW};
 use crate::agents::{Agent, AgentAvailability, AgentScope, ProjectAgent};
 use crate::delivery::github::tests::fake::{listen, Harness};
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::orchestrator::events::FACTORY_CHANGED;
 use crate::factory::orchestrator::model::{ProposalDecision, QueueStep};
 use crate::factory::orchestrator::store::{home, load};
@@ -28,8 +28,8 @@ fn approve(h: &Harness, fx: &FakeEffects, id: &str) -> super::model::FactoryItem
 }
 
 fn link(h: &Harness, fx: &FakeEffects, id: &str) {
-    let cr = ChangeRequestRef::Openspec { change: format!("c-{id}") };
-    link_change_request_impl(&h.handle(), &BUFFER, fx, id, cr).unwrap();
+    let task_text = TaskText::Openspec { change: format!("c-{id}") };
+    link_task_text_impl(&h.handle(), &BUFFER, fx, id, task_text).unwrap();
 }
 
 // FOR-FR-AXZY: each operation refuses with `no_project_open` when no project
@@ -83,7 +83,7 @@ fn a_stale_revision_refuses_and_writes_nothing() {
 }
 
 // FOR-FR-QIHM, FOR-FR-NYEM: a milestone is not approvable, a task with no
-// change request is refused, and an approval records the fingerprint and
+// text is refused, and an approval records the fingerprint and
 // the HLD hashes.
 #[test]
 fn approve_refuses_what_takes_no_approval() {
@@ -93,7 +93,7 @@ fn approve_refuses_what_takes_no_approval() {
     let app = h.handle();
     let rev = revision(&h, &fx);
     assert_eq!(approve_impl(&app, &BUFFER, &fx, "m1", &rev).unwrap_err().code, "not_approvable");
-    assert_eq!(approve_impl(&app, &BUFFER, &fx, "t1", &rev).unwrap_err().code, "no_change_request");
+    assert_eq!(approve_impl(&app, &BUFFER, &fx, "t1", &rev).unwrap_err().code, "no_text");
     assert_eq!(approve_impl(&app, &BUFFER, &fx, "zz", &rev).unwrap_err().code, "unknown_item");
     let item = approve(&h, &fx, "f1");
     assert_eq!(item.approval, ApprovalState::Approved);
@@ -128,61 +128,57 @@ fn revoke_removes_the_approval() {
 }
 
 // FOR-FR-SDXP, FOR-FR-VZGN: an OpenSpec change is linked in the Factory
-// state; a draft is linked by the plan's own `draftId`, which ends an
+// state; a task is linked by the plan's own `draftId`, which ends an
 // OpenSpec link. A container is refused.
 #[test]
-fn link_change_request_links_an_openspec_change_or_a_draft() {
+fn link_task_links_an_openspec_change_or_a_task() {
     let h = flow_harness();
     let fx = FakeEffects::default();
     let app = h.handle();
     link(&h, &fx, "t1");
     let state = get_state_impl(&app, &BUFFER, &fx).unwrap();
-    assert_eq!(
-        state.items[1].change_request,
-        Some(ChangeRequestRef::Openspec { change: "c-t1".into() })
-    );
-    let draft_id =
-        crate::drafts::create_draft_impl(&h.root(), Some("Work"), None).unwrap().draft.id;
-    let draft = ChangeRequestRef::Draft { draft_id: draft_id.clone() };
-    link_change_request_impl(&app, &BUFFER, &fx, "t1", draft).unwrap();
-    let linked = format!("\"draftId\": \"{draft_id}\"");
+    assert_eq!(state.items[1].task_text, Some(TaskText::Openspec { change: "c-t1".into() }));
+    let task_id = crate::tasks::create_task_impl(&h.root(), Some("Work"), None).unwrap().task.id;
+    let task = TaskText::Task { task_id: task_id.clone() };
+    link_task_text_impl(&app, &BUFFER, &fx, "t1", task).unwrap();
+    let linked = format!("\"draftId\": \"{task_id}\"");
     assert!(h.read(FLOW).contains(&linked), "{}", h.read(FLOW));
     assert!(load(&home(&app).unwrap()).unwrap().change_links.is_empty());
-    let container = ChangeRequestRef::Openspec { change: "c".into() };
+    let container = TaskText::Openspec { change: "c".into() };
     assert_eq!(
-        link_change_request_impl(&app, &BUFFER, &fx, "f1", container).unwrap_err().code,
+        link_task_text_impl(&app, &BUFFER, &fx, "f1", container).unwrap_err().code,
         "not_approvable"
     );
 }
 
 // FOR-FR-HUXS: a link to an OpenSpec change that is not in
 // `openspec/changes/` is refused with `unknown_change`, and a link to a
-// draft that does not exist with `unknown_draft`. A refused link writes
-// nothing: no change link, and no `draftId` in the Flow.
+// task that does not exist with `unknown_task`. A refused link writes
+// nothing: no change link, and no `taskId` in the Flow.
 #[test]
-fn link_change_request_refuses_an_unknown_change_or_draft() {
+fn link_task_refuses_an_unknown_change_or_task() {
     let h = flow_harness();
     let fx = FakeEffects::default();
     let app = h.handle();
     let flow = h.read(FLOW);
-    let change = ChangeRequestRef::Openspec { change: "c-none".into() };
-    let err = link_change_request_impl(&app, &BUFFER, &fx, "t1", change).unwrap_err();
+    let change = TaskText::Openspec { change: "c-none".into() };
+    let err = link_task_text_impl(&app, &BUFFER, &fx, "t1", change).unwrap_err();
     assert_eq!(err.code, "unknown_change");
-    let draft = ChangeRequestRef::Draft { draft_id: "draft-none".into() };
-    let err = link_change_request_impl(&app, &BUFFER, &fx, "t1", draft).unwrap_err();
-    assert_eq!(err.code, "unknown_draft");
+    let task = TaskText::Task { task_id: "task-none".into() };
+    let err = link_task_text_impl(&app, &BUFFER, &fx, "t1", task).unwrap_err();
+    assert_eq!(err.code, "unknown_task");
     // A file with the name of the change is not a change.
     h.write("openspec/changes/c-file", "not a folder\n");
-    let file = ChangeRequestRef::Openspec { change: "c-file".into() };
-    let err = link_change_request_impl(&app, &BUFFER, &fx, "t1", file).unwrap_err();
+    let file = TaskText::Openspec { change: "c-file".into() };
+    let err = link_task_text_impl(&app, &BUFFER, &fx, "t1", file).unwrap_err();
     assert_eq!(err.code, "unknown_change");
-    let bad = ChangeRequestRef::Openspec { change: "../c-t1".into() };
-    let err = link_change_request_impl(&app, &BUFFER, &fx, "t1", bad).unwrap_err();
+    let bad = TaskText::Openspec { change: "../c-t1".into() };
+    let err = link_task_text_impl(&app, &BUFFER, &fx, "t1", bad).unwrap_err();
     assert_eq!(err.code, "invalid_change_name");
     assert_eq!(h.read(FLOW), flow);
     assert!(load(&home(&app).unwrap()).unwrap().change_links.is_empty());
     let state = get_state_impl(&app, &BUFFER, &fx).unwrap();
-    assert_eq!(state.items.iter().find(|i| i.item_id == "t1").unwrap().change_request, None);
+    assert_eq!(state.items.iter().find(|i| i.item_id == "t1").unwrap().task_text, None);
 }
 
 // FOR-FR-KNKB, FOR-FR-TFKN: a profile override is stored per role, keeps

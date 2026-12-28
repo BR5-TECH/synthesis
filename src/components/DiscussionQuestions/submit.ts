@@ -16,7 +16,7 @@
  * than by resuming the turn that asked, which ended before there was an answer
  * (ADQ-FR-ZXAF).
  *
- * Modelled on `../DraftDiscussion/decisionDispatch.ts`, which dispatches on
+ * Modelled on `../TaskDiscussion/decisionDispatch.ts`, which dispatches on
  * exactly these terms for exactly this reason.
  */
 import { originFor } from "../../state/discussionOrigin";

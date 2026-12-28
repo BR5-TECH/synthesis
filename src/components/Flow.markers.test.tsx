@@ -57,7 +57,7 @@ describe("the status chip (FLO-FR-KQCE)", () => {
     b.delivery = {
       items: [
         itemState("t1", "not_started"),
-        itemState("t2", "drafting"),
+        itemState("t2", "written"),
         itemState("t3", "in_progress"),
         itemState("x1", "done"),
         itemState("f2", "dropped"),
@@ -68,7 +68,7 @@ describe("the status chip (FLO-FR-KQCE)", () => {
     await waitFor(() => expect(chipOf("t1")).not.toBeNull());
     const expected: Array<[string, keyof typeof STATE_LOOK]> = [
       ["t1", "not_started"],
-      ["t2", "drafting"],
+      ["t2", "written"],
       ["t3", "in_progress"],
       ["x1", "done"],
       ["f2", "dropped"],
@@ -98,7 +98,7 @@ describe("the Blocked marker (FLO-FR-IKMM)", () => {
   it("FLO-FR-IKMM: a blocked item carries a Blocked marker whose tooltip names its blockers", async () => {
     const b = flowBackend(samplePlan([blocks("e1", "t1", "t2"), blocks("e2", "x1", "t2")]), sampleLayout());
     b.delivery = {
-      items: [itemState("t2", "drafting", { blocked: true, blockedBy: ["t1", "x1"] })],
+      items: [itemState("t2", "written", { blocked: true, blockedBy: ["t1", "x1"] })],
     };
     await renderFlow(b);
 
@@ -111,7 +111,7 @@ describe("the Blocked marker (FLO-FR-IKMM)", () => {
   it("FLO-FR-IKMM: activating the marker selects the blocking items and changes nothing", async () => {
     const b = flowBackend(samplePlan([blocks("e1", "t1", "t2"), blocks("e2", "x1", "t2")]), sampleLayout());
     b.delivery = {
-      items: [itemState("t2", "drafting", { blocked: true, blockedBy: ["t1", "x1"] })],
+      items: [itemState("t2", "written", { blocked: true, blockedBy: ["t1", "x1"] })],
     };
     const { flows } = await renderFlow(b);
 
@@ -211,12 +211,12 @@ describe("when the canvas asks for the state (FLO-FR-STUN)", () => {
     expect(flows.hasPendingWrite(ID)).toBe(false);
   });
 
-  it("FLO-FR-STUN: a \"drafts changed\" or a \"graduation run changed\" event asks again", async () => {
+  it("FLO-FR-STUN: a \"tasks changed\" or a \"graduation run changed\" event asks again", async () => {
     const b = flowBackend(samplePlan(), sampleLayout());
     await renderFlow(b);
     await waitFor(() => expect(callsOf(b, "load_flow_delivery_state")).toHaveLength(1));
 
-    act(() => emitEvent("drafts-changed"));
+    act(() => emitEvent("tasks-changed"));
     await waitFor(() => expect(callsOf(b, "load_flow_delivery_state")).toHaveLength(2));
     act(() => emitEvent("graduation-run-changed", { runId: "r1" }));
     await waitFor(() => expect(callsOf(b, "load_flow_delivery_state")).toHaveLength(3));
@@ -229,7 +229,7 @@ describe("when the canvas asks for the state (FLO-FR-STUN)", () => {
     b.on.load_flow_delivery_state = () => new Promise((res) => pending.push(res));
     await renderFlow(b);
     await waitFor(() => expect(pending).toHaveLength(1));
-    act(() => emitEvent("drafts-changed"));
+    act(() => emitEvent("tasks-changed"));
     await waitFor(() => expect(pending).toHaveLength(2));
 
     await act(async () => pending[1]({ items: [itemState("t1", "done")] }));
@@ -244,7 +244,7 @@ describe("when the canvas asks for the state (FLO-FR-STUN)", () => {
     b.on.analyze_flow_overlap = () => new Promise((res) => pending.push(res));
     await renderFlow(b);
     await waitFor(() => expect(pending).toHaveLength(1));
-    act(() => emitEvent("drafts-changed"));
+    act(() => emitEvent("tasks-changed"));
     await waitFor(() => expect(pending).toHaveLength(2));
 
     await act(async () => pending[1]({ overlaps: [{ items: ["t1", "t3"], paths: ["src/a"] }] }));
@@ -273,8 +273,8 @@ describe("when the canvas asks for the state (FLO-FR-STUN)", () => {
     await advance(DELIVERY_REST_MS);
     expect(pending).toHaveLength(2);
     expect(callsOf(b, "load_flow_delivery_state")[1]).toEqual({ body: serializeFlowDocument(planOf(flows)) });
-    await act(async () => pending[1]({ items: [itemState("t1", "drafting")] }));
-    expect(chipOf("t1")).toHaveAttribute("data-state", "drafting");
+    await act(async () => pending[1]({ items: [itemState("t1", "written")] }));
+    expect(chipOf("t1")).toHaveAttribute("data-state", "written");
     await advance(AUTOSAVE_DELAY_MS);
     expect(flows.hasPendingWrite(ID)).toBe(false);
   });

@@ -46,7 +46,7 @@ pub(crate) fn project_root<R: tauri::Runtime>(
     app.open_project_state().ok_or_else(|| "no project open".to_string())?.require_root()
 }
 
-/// The synthesis root of the project of `app` (SBS-FR-HQEU): where drafts,
+/// The synthesis root of the project of `app` (SBS-FR-HQEU): where tasks,
 /// notes, agents and the project configuration are stored.
 pub(crate) fn synthesis_root<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,

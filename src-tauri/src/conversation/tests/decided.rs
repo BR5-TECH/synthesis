@@ -4,12 +4,12 @@ use crate::conversation::edits::{record_edits, record_edits_undone, EditsDecided
 use crate::conversation::{DecisionOutcome as O, Place, SubjectKind};
 use crate::factory::brief::ops::record_focus_proposal;
 use crate::factory::decided::Author;
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::orchestrator::go::model::{Go, GoScope};
 use crate::factory::orchestrator::go::preview::preview_impl;
 use crate::factory::orchestrator::model::{PauseReason, ProposalDecision, QueueStep};
 use crate::factory::orchestrator::ops_control::{get_state_impl, record_queue_proposal, set_pause};
-use crate::factory::orchestrator::ops_items::link_change_request_impl;
+use crate::factory::orchestrator::ops_items::link_task_text_impl;
 use crate::factory::orchestrator::tests_fake::{flow_harness, FakeEffects};
 use crate::factory::spend::model::{SpendLimit, SpendScope};
 use crate::flow_validation::model::Priority;
@@ -38,8 +38,8 @@ fn each_act_on_the_factory_writes_one_entry() {
     let mut seen = 0;
     let one = |words: &str, outcome| vec![(words.to_string(), outcome)];
     for id in ["t1", "t2"] {
-        let cr = ChangeRequestRef::Openspec { change: format!("c-{id}") };
-        link_change_request_impl(&app, &BUFFER, &fx, id, cr).unwrap();
+        let task_text = TaskText::Openspec { change: format!("c-{id}") };
+        link_task_text_impl(&app, &BUFFER, &fx, id, task_text).unwrap();
     }
 
     assert!(author.approve("t9", &revision()).is_err());
@@ -115,8 +115,8 @@ fn a_go_writes_one_entry_with_what_it_did() {
     let (app, fx): (App, _) = (w.h.handle(), FakeEffects::default());
     let author = Author { app: &app, buffer: &BUFFER, effects: &fx, place: Place::default() };
     for id in ["t1", "t2"] {
-        let cr = ChangeRequestRef::Openspec { change: format!("c-{id}") };
-        link_change_request_impl(&app, &BUFFER, &fx, id, cr).unwrap();
+        let task_text = TaskText::Openspec { change: format!("c-{id}") };
+        link_task_text_impl(&app, &BUFFER, &fx, id, task_text).unwrap();
     }
     let scope = GoScope::Feature { item_id: "f1".into() };
     let shown = preview_impl(&app, &BUFFER, &fx, &scope, &[]).unwrap();

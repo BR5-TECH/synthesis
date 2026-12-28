@@ -18,7 +18,7 @@ const change: Tab = {
   kind: "openspecChange",
   openspecChange: { location: { kind: "stream", streamId: "s1" }, name: "add-x", file: "proposal.md", openSeq: 2 },
 };
-const preview: Tab = { id: "draft-preview:p1", label: "Preview", kind: "draftPreview", proposalId: "p1" };
+const preview: Tab = { id: "task-preview:p1", label: "Preview", kind: "taskPreview", proposalId: "p1" };
 
 beforeEach(() => {
   resetTabScrollForTest();
@@ -36,8 +36,8 @@ describe("serializeStrip", () => {
     ]);
   });
 
-  it("TAB-FR-WQPN: never saves a draft preview tab, nor the derived dirty flag", () => {
-    const state = serializeStrip([editor, preview], "draft-preview:p1", new Set());
+  it("TAB-FR-WQPN: never saves a task preview tab, nor the derived dirty flag", () => {
+    const state = serializeStrip([editor, preview], "task-preview:p1", new Set());
     expect(state.tabs.map((t) => t.id)).toEqual(["art:docs/a.md"]);
     expect(JSON.parse(state.tabs[0].data)).toEqual({ artifactId: "docs/a.md", type: "spec" });
   });
@@ -75,7 +75,7 @@ describe("parseStrip", () => {
         { ...good, data: "{not json" },
         { id: "doc:1", kind: "document", label: "d", pinned: false, data: "{}", scroll: {} },
         { id: "x", kind: "no-such-kind", label: "x", pinned: false, data: "{}", scroll: {} },
-        { id: "draft-preview:p", kind: "draftPreview", label: "p", pinned: false, data: '{"proposalId":"p"}', scroll: {} },
+        { id: "task-preview:p", kind: "taskPreview", label: "p", pinned: false, data: '{"proposalId":"p"}', scroll: {} },
         good,
         good,
       ],
@@ -100,6 +100,14 @@ describe("parseStrip", () => {
     ];
     const parsed = parseStrip(serializeStrip(kinds, "x", new Set()));
     expect(parsed.map((p) => p.tab)).toEqual(kinds);
+    // PVC-FR-ODXM: the text that an earlier build saved.
+    const saved = { label: "S", pinned: false, scroll: {} };
+    expect(parseTab({ ...saved, id: "draft:d1", kind: "draft", data: '{"draftId":"d1"}' })?.tab.draftId).toBe("d1");
+    const feature = '{"factory":{"kind":"change_request","itemId":"f1"}}';
+    expect(parseTab({ ...saved, id: "factory:change-request:f1", kind: "factory", data: feature })?.tab.factory).toEqual({
+      kind: "change_request",
+      itemId: "f1",
+    });
     expect(parseTab({ id: "map:other", kind: "map", label: "Map", pinned: false, data: "{}", scroll: {} })).toBeNull();
   });
 });

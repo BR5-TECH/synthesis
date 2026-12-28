@@ -16,8 +16,8 @@ export interface MapPlanHost {
   itemOnCanvas: (issueNumber: number) => boolean;
   /** MPV-FR-NMYT / MDL-FR-WTTQ: select that item on the canvas and centre it. */
   selectItem: (issueNumber: number) => void;
-  /** MPV-FR-PIQU: open the draft a row created. */
-  openDraft?: (draftId: string) => void;
+  /** MPV-FR-PIQU: open the task a row created. */
+  openTask?: (taskId: string) => void;
   /** MPV-FR-PTUT: focus the composer, with the item of this issue number as the focus node, or the thread's focus. */
   discuss: (issueNumber: number | null) => void;
   /** MPV-FR-FNIS: show the Delivery lens, where the sheet shows. */

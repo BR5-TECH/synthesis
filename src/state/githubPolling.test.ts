@@ -10,7 +10,7 @@ import {
   intervalMs,
   newIssuesBody,
   newIssuesTitle,
-  readyTasksState,
+  readyIssuesState,
   refreshAvailable,
   refusalCode,
   timedPollingEnabled,
@@ -95,15 +95,15 @@ describe("polling rules", () => {
 
 describe("GIT-FR-HNGQ / GIT-FR-RUAH: the one state the section renders", () => {
   it("GIT-FR-HNGQ: names not configured, configuration error, loading, empty, and rows", () => {
-    expect(readyTasksState(null, false)).toBe("unread");
+    expect(readyIssuesState(null, false)).toBe("unread");
     expect(
-      readyTasksState(
+      readyIssuesState(
         pollingView({ settings: { projectNodeId: null, intervalMinutes: 5, readyStatus: null, inProgressStatus: null, blockedStatus: null } }),
         false,
       ),
     ).toBe("not-configured");
     expect(
-      readyTasksState(
+      readyIssuesState(
         pollingView({
           configuration: {
             state: "invalid",
@@ -117,22 +117,22 @@ describe("GIT-FR-HNGQ / GIT-FR-RUAH: the one state the section renders", () => {
       ),
     ).toBe("configuration-error");
     expect(
-      readyTasksState(pollingView({ tasks: [], lastSuccessAt: null, polling: true }), false),
+      readyIssuesState(pollingView({ readyIssues: [], lastSuccessAt: null, polling: true }), false),
     ).toBe("loading");
-    expect(readyTasksState(pollingView({ tasks: [], lastSuccessAt: null }), true)).toBe(
+    expect(readyIssuesState(pollingView({ readyIssues: [], lastSuccessAt: null }), true)).toBe(
       "loading",
     );
-    expect(readyTasksState(pollingView({ tasks: [] }), false)).toBe("empty");
-    expect(readyTasksState(pollingView({ tasks: [], lastSuccessAt: null }), false)).toBe(
+    expect(readyIssuesState(pollingView({ readyIssues: [] }), false)).toBe("empty");
+    expect(readyIssuesState(pollingView({ readyIssues: [], lastSuccessAt: null }), false)).toBe(
       "unpolled",
     );
-    expect(readyTasksState(pollingView(), false)).toBe("rows");
+    expect(readyIssuesState(pollingView(), false)).toBe("rows");
   });
 
   it("GIT-FR-RUAH: a stale result is never the empty state", () => {
     expect(
-      readyTasksState(
-        pollingView({ tasks: [], stale: true, lastErrorCode: "github_unreachable" }),
+      readyIssuesState(
+        pollingView({ readyIssues: [], stale: true, lastErrorCode: "github_unreachable" }),
         false,
       ),
     ).toBe("rows");
@@ -147,14 +147,14 @@ describe("NTF-FR-JLXL: the raise text", () => {
     expect(newIssuesBody([issue(1), issue(2), issue(3)])).toBe(
       "Task 1, Task 2, Task 3",
     );
-    expect(newIssuesTitle([issue(1)])).toBe("New ready task on GitHub");
+    expect(newIssuesTitle([issue(1)])).toBe("New ready issue on GitHub");
   });
 
   it("NTF-FR-JLXL: names the count of more than three new issues", () => {
     const four = [issue(1), issue(2), issue(3), issue(4)];
-    expect(newIssuesBody(four)).toBe("4 new ready tasks");
+    expect(newIssuesBody(four)).toBe("4 new ready issues");
     expect(newIssuesBody(four)).not.toContain("Task 1");
-    expect(newIssuesTitle(four)).toBe("4 new ready tasks on GitHub");
+    expect(newIssuesTitle(four)).toBe("4 new ready issues on GitHub");
   });
 });
 
@@ -162,7 +162,7 @@ describe("GIT-FR-NQTZ: refusal text", () => {
   it("GIT-FR-NQTZ: maps a bare typed code to displayable text", () => {
     expect(refusalCode("task_not_ready")).toBe("task_not_ready");
     expect(refusalCode("Error: claim_pending: detail")).toBe("claim_pending");
-    expect(githubPollingErrorMessage("task_not_ready")).toMatch(/no longer a ready Task/);
+    expect(githubPollingErrorMessage("task_not_ready")).toMatch(/no longer ready on GitHub/);
     expect(githubPollingErrorMessage("status_update_failed")).toMatch(/In Progress/);
     expect(githubPollingErrorMessage("something_new")).toContain("something_new");
   });

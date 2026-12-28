@@ -4,11 +4,11 @@
  *
  * One demo change, `add-logout-3f2a`, with all four artifacts and one delta of
  * each operation. It lives on the stream `s-1` (editor-work), where the seeded
- * completed propose run `g-50` of draft `d-os` wrote it, and in the active
+ * completed propose run `g-50` of task `d-os` wrote it, and in the active
  * worktree, for a Project panel click on `openspec/changes/add-logout-3f2a/`.
  *
- * Open the change from the Runs panel (select run g-50, then Open change) or
- * from the Drafts panel (the row "Add logout everywhere", then Open change).
+ * Open the change from the Runs panel (select run g-50, then Open OpenSpec change) or
+ * from the Tasks panel (the row "Add logout everywhere", then Open OpenSpec change).
  * `?openspecRead=<failure>` makes every read reject with that failure, for
  * example `?openspecRead=change_not_found` or
  * `?openspecRead=cli_unavailable:not_found` (see mock-openspec-failures.ts).
@@ -24,22 +24,22 @@ import { REQUEST_DISCUSSION } from "./mock-openspec-runs";
 import { PLAN_THREAD_ID, planDiscussion, planMode, planSetStands } from "./mock-openspec-plan";
 
 export const OPENSPEC_DEMO_CHANGE = "add-logout-3f2a";
-export const OPENSPEC_DEMO_DRAFT_ID = "d-os";
+export const OPENSPEC_DEMO_TASK_ID = "d-os";
 export const OPENSPEC_DEMO_RUN_ID = "g-50";
 export const OPENSPEC_DEMO_STREAM = { id: "s-1", name: "editor-work" };
 
-/** The Drafts panel row of the propose run's draft. */
-export const OPENSPEC_DEMO_DRAFT = {
-  id: OPENSPEC_DEMO_DRAFT_ID,
+/** The Tasks panel row of the propose run's task. */
+export const OPENSPEC_DEMO_TASK = {
+  id: OPENSPEC_DEMO_TASK_ID,
   name: "Add logout everywhere",
   status: "graduated",
   folder: "",
   updatedAt: "2026-09-07T10:00:00Z",
 };
 
-/** The draft record `open_draft` answers with. */
+/** The task record `open_task` answers with. */
 export const OPENSPEC_DEMO_RECORD = {
-  id: OPENSPEC_DEMO_DRAFT_ID,
+  id: OPENSPEC_DEMO_TASK_ID,
   name: "Add logout everywhere",
   promptPath: "Add logout everywhere.md",
   status: "graduated",
@@ -50,7 +50,7 @@ export const OPENSPEC_DEMO_RECORD = {
 /** GRD-FR-LKGC: the over-fields of the completed propose run. */
 export const OPENSPEC_DEMO_RUN_FIELDS = {
   id: OPENSPEC_DEMO_RUN_ID,
-  draftId: OPENSPEC_DEMO_DRAFT_ID,
+  taskId: OPENSPEC_DEMO_TASK_ID,
   streamId: OPENSPEC_DEMO_STREAM.id,
   streamName: OPENSPEC_DEMO_STREAM.name,
   state: "completed",
@@ -59,7 +59,7 @@ export const OPENSPEC_DEMO_RUN_FIELDS = {
   commits: ["5e1f0c2a9b8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f"],
   openspec: { phase: "propose", change: OPENSPEC_DEMO_CHANGE },
   input: {
-    draftId: OPENSPEC_DEMO_DRAFT_ID,
+    draftId: OPENSPEC_DEMO_TASK_ID,
     draftName: "Add logout everywhere",
     prompt: "Users need a way to log out from every page.",
     promptChecksum: "sha-p50",

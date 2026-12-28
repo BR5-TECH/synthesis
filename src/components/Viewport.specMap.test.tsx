@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 
 import { Viewport } from "./Viewport";
 import { EditSessionStore } from "../state/editSessions";
-import { DraftSessionStore } from "../state/draftSessions";
+import { TaskSessionStore } from "../state/taskSessions";
 import { FlowSessionStore } from "../state/flowSessions";
 import { SearchSessionStore } from "../state/searchSessions";
 import { SPEC_MAP_TAB } from "../hooks/shell/tabRecords";
@@ -41,16 +41,16 @@ async function renderMapTab(ops: Parameters<typeof makeStore>[1] = {}) {
       onOpenRuns={vi.fn()}
       sessions={new EditSessionStore()}
       flows={new FlowSessionStore()}
-      drafts={new DraftSessionStore()}
+      tasks={new TaskSessionStore()}
       onActivateSearchHit={vi.fn()}
       searches={new SearchSessionStore()}
-      onDraftChanged={vi.fn()}
-      draftsRevision={0}
+      onTaskChanged={vi.fn()}
+      tasksRevision={0}
       onGraduationStarted={vi.fn()}
       onOpenRun={vi.fn()}
-      onOpenDraft={vi.fn()}
+      onOpenTask={vi.fn()}
       onCloseTab={vi.fn()}
-      onDraftRenamed={vi.fn()}
+      onTaskRenamed={vi.fn()}
       specMap={store}
       onOverlayOpening={onOverlayOpening}
     />,

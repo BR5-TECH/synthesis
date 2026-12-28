@@ -26,9 +26,9 @@ fn a_recording_writes_two_files_beside_the_project_and_touches_no_artifact() {
     assert_eq!(f.artifact_body(), ORIGINAL, "the artifact is untouched");
     // PCP-FR-02: registered through `ensure_gitignored` when the folder is
     // created, so `git status` never sees a candidate. The entry is **anchored**
-    // (FSA-FR-08): unanchored it would also exclude every draft's own
-    // `proposals/` folder, which is committed draft-owned storage (per
-    // `DRS-draft-storage.md` DRS-FR-04, `DCP-draft-change-proposals.md`
+    // (FSA-FR-08): unanchored it would also exclude every task's own
+    // `proposals/` folder, which is committed task-owned storage (per
+    // `DRS-task-storage.md` DRS-FR-04, `DCP-task-change-proposals.md`
     // DCP-FR-02).
     let ignore = std::fs::read_to_string(f.root.path().join(".synthesis/.gitignore"))
         .expect("the ignore file");
@@ -340,7 +340,7 @@ fn a_converted_candidate_keeps_its_text_and_the_write_settles_the_line_endings()
         &f.root,
         crate::project_settings::ProjectConfig {
             line_endings: crate::project_settings::LineEndings::Crlf,
-            draft_template: None,
+            task_template: None,
             ..Default::default()
         },
     )

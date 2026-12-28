@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { appErrorMessage } from "./components/GithubApps";
 import { tokenErrorMessage } from "./components/GithubTokens";
-import { newDraftMessage } from "./components/DraftDiscussion/messages";
+import { newTaskMessage } from "./components/TaskDiscussion/messages";
 import { stackCauseWords } from "./components/CreatePullRequest/stackMessages";
 import { rejectionMessage } from "./components/Git/errors";
 import { identityBlockFor } from "./hooks/useComments";
@@ -32,14 +32,14 @@ describe("a GitHub rate limit in words (GTC-FR-HZXW)", () => {
     ["the Git panel", (e) => rejectionMessage(e)],
     ["the stack toast", (e) => stackCauseWords(e)],
     ["the main branch dialog", (e) => protectionCause(e)],
-    ["the ready tasks", (e) => githubPollingErrorMessage(e)],
+    ["the ready issues", (e) => githubPollingErrorMessage(e)],
     ["the publication", (e) => publicationErrorText(e)],
     ["the update of an issue", (e) => updateErrorText(e)],
     ["the tokens", (e) => tokenErrorMessage(e)],
     ["the Apps", (e) => appErrorMessage(e)],
     ["the Factory", (e) => factoryErrorMessage(e)],
     ["a Factory object", (e) => factoryErrorMessage({ code: "write", message: e })],
-    ["a decision", (e) => newDraftMessage(e, "fallback")],
+    ["a decision", (e) => newTaskMessage(e, "fallback")],
     ["the comments", (e) => identityBlockFor(e)?.message],
   ])("GTC-FR-HZXW: %s says that GitHub limits the requests, and until when", (_name, words) => {
     const text = words(WIRE);

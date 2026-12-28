@@ -29,8 +29,8 @@ pub(super) fn follow_up(id: &str, state: FState, at: &str) -> FollowUp {
         at: at.into(),
         state,
         decided_at: None,
-        draft_id: None,
-        change_request_feature_id: None,
+        task_id: None,
+        task_feature_id: None,
     }
 }
 
@@ -44,8 +44,8 @@ fn note(id: &str, level: Level, state: NoteState, text: &str, at: &str) -> Agent
         at: at.into(),
         state,
         acknowledged_at: None,
-        draft_id: None,
-        change_request_feature_id: None,
+        task_id: None,
+        task_feature_id: None,
     }
 }
 
@@ -121,7 +121,7 @@ fn a_proposed_follow_up_makes_an_item() {
 }
 
 // DIB-FR-ZAAZ: a follow-up is recommended with its reason. One whose title an
-// open plan item or an active draft has already is dismissed.
+// open plan item or an active task has already is dismissed.
 #[test]
 fn a_follow_up_that_exists_already_is_recommended_for_dismissal() {
     let mut fx = Fx::new();

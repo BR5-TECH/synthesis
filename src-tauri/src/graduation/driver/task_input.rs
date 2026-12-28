@@ -200,7 +200,7 @@ pub struct GraduationTaskInput {
     /// Which phase this turn is: `work`, `review`, or `semantic_merge`.
     pub part: String,
     pub purpose: String,
-    pub draft_name: String,
+    pub task_name: String,
     /// The captured prompt, whole.
     pub prompt: String,
     pub prompt_checksum: String,
@@ -547,7 +547,7 @@ pub fn compose_input(run: &GraduationRun, part: &str, purpose: &str) -> Graduati
         run_id: run.id.clone(),
         part: input_part.to_string(),
         purpose: purpose.to_string(),
-        draft_name: run.input.draft_name.clone(),
+        task_name: run.input.task_name.clone(),
         prompt: run.input.prompt.clone(),
         prompt_checksum: run.input.prompt_checksum.clone(),
         stream_name: run.target_label(),
@@ -594,7 +594,7 @@ pub fn compose_input(run: &GraduationRun, part: &str, purpose: &str) -> Graduati
 ///
 /// It carries the mode, the head and the base, the pinned head tip and merge
 /// base, and in `combine` mode the captured run summaries in landing order. Its
-/// `draft_name`, `prompt` and `stream_name` are empty. `None` where the run is
+/// `task_name`, `prompt` and `stream_name` are empty. `None` where the run is
 /// not a PR summary run.
 pub fn compose_pr_summary_input(run: &GraduationRun) -> Option<GraduationTaskInput> {
     let data = run.pr_summary.as_ref()?;

@@ -25,7 +25,7 @@ import {
   type ProposalHunks,
   type ReconcileFinding,
 } from "../../../types";
-import { dispatchDecision } from "../../DraftDiscussion/decisionDispatch";
+import { dispatchDecision } from "../../TaskDiscussion/decisionDispatch";
 
 export interface HldHunk {
   proposal: PromptChangeProposal | null;

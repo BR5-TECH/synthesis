@@ -1,4 +1,4 @@
-//! Diagram fences in a prompt (`DCP-draft-change-proposals.md` DCP-FR-WSLE,
+//! Diagram fences in a prompt (`DCP-task-change-proposals.md` DCP-FR-WSLE,
 //! DCP-FR-HXNP).
 //!
 //! A diagram hunk changes, adds, or removes one diagram fence: a Mermaid fence

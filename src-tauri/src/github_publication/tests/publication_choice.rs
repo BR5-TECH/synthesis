@@ -20,7 +20,7 @@ struct Fixture {
 fn fixture() -> Fixture {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&root, "Widget window");
+    let id = task(&root, "Widget window");
     save_prompt(&root, &id, "Do the thing.\n");
     Fixture { _dir: dir, root, id, github: FakeGithub::publishable() }
 }
@@ -824,8 +824,8 @@ fn the_saved_choice_survives_a_restart() {
 fn a_store_without_a_choice_reads_as_a_root_issue() {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let id = draft(&root, "widget");
-    let path = crate::drafts::draft_publication_path(&root, &id).unwrap();
+    let id = task(&root, "widget");
+    let path = crate::tasks::task_publication_path(&root, &id).unwrap();
     std::fs::write(
         &path,
         r#"

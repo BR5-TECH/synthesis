@@ -8,7 +8,7 @@ const doc = (items: Array<{ id: string; kind: string; parentId?: string }>) =>
   ({ version: 3, items: items.map((i) => ({ name: i.id, ...i })), edges: [] }) as unknown as FlowDocument;
 
 const state = (itemId: string, s: ItemDeliveryState["state"], blocked = false) =>
-  ({ itemId, state: s, blocked, blockedBy: [], draft: null, draftMissing: false, run: null, leafCounts: null }) as ItemDeliveryState;
+  ({ itemId, state: s, blocked, blockedBy: [], task: null, taskMissing: false, run: null, leafCounts: null }) as ItemDeliveryState;
 
 describe("leafRollup (MDL-FR-GDUP, FDL-FR-KWMT)", () => {
   it("MDL-FR-GDUP, FDL-FR-KWMT: the counts are of work items: a task, and a container that holds no item", () => {
@@ -52,7 +52,7 @@ describe("leafRollup (MDL-FR-GDUP, FDL-FR-KWMT)", () => {
       [
         state("a", "in_progress", true),
         state("b", "in_progress"),
-        state("c", "drafting", true),
+        state("c", "written", true),
         state("d", "done"),
         state("e", "not_started"),
       ].map((s) => [s.itemId, s]),

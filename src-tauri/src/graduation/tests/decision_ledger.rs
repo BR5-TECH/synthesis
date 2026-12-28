@@ -43,11 +43,11 @@ fn the_turn_of_an_entry_follows_the_origin_and_the_run_kind() {
 #[test]
 fn every_turn_kind_carries_the_whole_ledger() {
     let ledger = vec![decision("First?", "work", 1), decision("Second?", "review", 2)];
-    let mut draft = GraduationRun::new_for_test("g1", "d1", "2026-09-06T09:00:00Z");
-    draft.input.prompt = "Do it.".into();
+    let mut task = GraduationRun::new_for_test("g1", "d1", "2026-09-06T09:00:00Z");
+    task.input.prompt = "Do it.".into();
     let mut merge = super::merge_input::bare_merge_run();
 
-    for run in [&mut draft, &mut merge] {
+    for run in [&mut task, &mut merge] {
         for part in [driver::PART_WORK, driver::PART_REVIEW] {
             let empty = driver::compose_input(run, part, driver::PURPOSE_GENERATE).to_map();
             assert_eq!(empty.get("decisions"), Some(&serde_json::json!([])));

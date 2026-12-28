@@ -269,7 +269,7 @@ describe("the graduation start dialog (GSD-FR-YSMC)", () => {
     const reads = scriptedReads(mainGuard());
     const onStarted = vi.fn();
     render(
-      <GraduationStart draftId="d-1" draftName="artifact" onClose={vi.fn()} onStarted={onStarted} />,
+      <GraduationStart taskId="d-1" taskName="artifact" onClose={vi.fn()} onStarted={onStarted} />,
     );
     const graduate = screen.getByTestId("graduation-start-confirm");
     await chooseRunningStream();
@@ -286,7 +286,7 @@ describe("the graduation start dialog (GSD-FR-YSMC)", () => {
     direct("main");
     const onStarted = vi.fn();
     render(
-      <GraduationStart draftId="d-1" draftName="artifact" onClose={vi.fn()} onStarted={onStarted} />,
+      <GraduationStart taskId="d-1" taskName="artifact" onClose={vi.fn()} onStarted={onStarted} />,
     );
     await chooseDirectly();
     const section = await screen.findByTestId("main-branch-write-section");
@@ -306,7 +306,7 @@ describe("the graduation start dialog (GSD-FR-YSMC)", () => {
     scriptedReads(mainGuard({ isMain: false, isDefault: false, branch: "feature" }));
     direct("feature");
     render(
-      <GraduationStart draftId="d-1" draftName="artifact" onClose={vi.fn()} onStarted={vi.fn()} />,
+      <GraduationStart taskId="d-1" taskName="artifact" onClose={vi.fn()} onStarted={vi.fn()} />,
     );
     await chooseDirectly();
     const graduate = screen.getByTestId("graduation-start-confirm");
@@ -328,7 +328,7 @@ describe("the graduation start dialog (GSD-FR-YSMC)", () => {
     };
     const onStarted = vi.fn();
     render(
-      <GraduationStart draftId="d-1" draftName="artifact" onClose={vi.fn()} onStarted={onStarted} />,
+      <GraduationStart taskId="d-1" taskName="artifact" onClose={vi.fn()} onStarted={onStarted} />,
     );
     await chooseDirectly();
     const graduate = screen.getByTestId("graduation-start-confirm");

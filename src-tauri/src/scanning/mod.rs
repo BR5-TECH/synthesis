@@ -715,9 +715,9 @@ pub fn file_rel_paths(root: &crate::fs::RootFs) -> Vec<String> {
 /// `.synthesis/drafts/` are pruned like the gitignored `.synthesis/cache/`
 /// beside them even though all four are committed: their files are the
 /// module-owned storage of `NTC-notes-storage.md` (NTC-FR-16),
-/// `CMS-comments-storage.md` (CMS-FR-29), `DSS-draft-statistics-storage.md`
-/// (DSS-FR-KQVN), and `DRS-draft-storage.md` (DRS-FR-04), and surfacing them
-/// would put one Library node per note, per commented artifact, and per draft in
+/// `CMS-comments-storage.md` (CMS-FR-29), `DSS-task-statistics-storage.md`
+/// (DSS-FR-KQVN), and `DRS-task-storage.md` (DRS-FR-04), and surfacing them
+/// would put one Library node per note, per commented artifact, and per task in
 /// the tree. ASC-FR-SFCR: a `.git` entry at any depth is pruned too.
 pub(crate) fn is_pruned_dir(rel: &str) -> bool {
     const PRUNED: &[&str] = &[
@@ -914,7 +914,7 @@ pub(crate) fn is_atomic_tmp_name(rel: &str) -> bool {
 /// (`cache`, `drafts` via DRS-FR-28 and DRS-FR-42, `notes`, `comments`, and
 /// `statistics`,
 /// whose logs are read by folding them on demand rather than by watching them —
-/// `DSS-draft-statistics-storage.md` DSS-FR-YOVS), which would otherwise be
+/// `DSS-task-statistics-storage.md` DSS-FR-YOVS), which would otherwise be
 /// reported twice.
 /// A future consumer that needs one of those should read its owner's channel
 /// rather than widening this one.

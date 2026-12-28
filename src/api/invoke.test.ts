@@ -122,8 +122,8 @@ describe("the order of state writes (CEX-FR-QZPN)", () => {
     const second = runProvidersOnLaptop();
     await invoke("list_compute_providers");
     expect(coreInvoke).toHaveBeenLastCalledWith("list_compute_providers", { onLaptop: true }, undefined);
-    await invoke("list_drafts");
-    expect(coreInvoke).toHaveBeenLastCalledWith("list_drafts", { projectId: "remote://b01d/p" }, undefined);
+    await invoke("list_tasks");
+    expect(coreInvoke).toHaveBeenLastCalledWith("list_tasks", { projectId: "remote://b01d/p" }, undefined);
     // One surface that closes two times ends only its own hold.
     first();
     first();

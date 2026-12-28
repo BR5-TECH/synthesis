@@ -48,12 +48,12 @@ import {
   pngFile,
 } from "../test/newArtifactFixtures";
 import type { Discussion, Participant } from "../types";
-import { DraftSessionStore } from "../state/draftSessions";
+import { TaskSessionStore } from "../state/taskSessions";
 import { hunkCandidateBuffers } from "../state/candidateBuffers";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
 import {
-  draftDiscussionOrigin,
+  taskDiscussionOrigin,
 } from "../test/origins";
 
 const { stub, stubDiscussions } = makeStubs(invokeMock);
@@ -163,14 +163,14 @@ describe("New Artifact discussions: the surfaces, the event path, and what is st
     // DDS-FR-KTVW: both discussions are the column's, in the order they were
     // opened. The column reads one at a time and offers a chooser between them,
     // so what the arrival added is a second choice rather than a second card.
-    const column = await screen.findByTestId("draft-discussion-column");
+    const column = await screen.findByTestId("task-discussion-column");
     await waitFor(() =>
       expect(within(column).getAllByRole("tab")).toHaveLength(2),
     );
     await within(column).findByTestId("comment-thread-disc-1");
   });
 
-  it("CMT-FR-52, CMT-FR-53, CMT-FR-54, CMT-FR-55: a payload for another draft, or for an anchored thread, is ignored", async () => {
+  it("CMT-FR-52, CMT-FR-53, CMT-FR-54, CMT-FR-55: a payload for another task, or for an anchored thread, is ignored", async () => {
     stubDiscussions({
       existing: [
         discussionThread("disc-1", [
@@ -182,11 +182,11 @@ describe("New Artifact discussions: the surfaces, the event path, and what is st
     await screen.findByTestId("comment-thread-disc-1");
 
     await act(async () => {
-      // Another draft's discussion: nothing to do with this margin.
+      // Another task's discussion: nothing to do with this margin.
       fireBus(
         "discussion-changed",
         discussionThread(
-          "other-draft-disc",
+          "other-task-disc",
           [{ id: "cx", author: { kind: "human", login: "raver119" } as Participant, body: "elsewhere" }],
           { target: { kind: "draft", draftId: "d2" } },
         ),
@@ -211,7 +211,7 @@ describe("New Artifact discussions: the surfaces, the event path, and what is st
     expect(screen.queryByText("a passage")).not.toBeInTheDocument();
     // The column still holds exactly the one discussion it started with, so
     // neither payload reached it.
-    const column = screen.getByTestId("draft-discussion-column");
+    const column = screen.getByTestId("task-discussion-column");
     expect(within(column).getAllByRole("tab")).toHaveLength(1);
     expect(within(column).getByTestId("comment-thread-disc-1")).toBeInTheDocument();
   });
@@ -235,7 +235,7 @@ describe("New Artifact discussions: the surfaces, the event path, and what is st
           id: "turn-1",
           agentId: "a1",
           nickname: "arch",
-          origin: draftDiscussionOrigin("disc-1", "d1"),
+          origin: taskDiscussionOrigin("disc-1", "d1"),
           triggerCommentId: "c1",
           state: "running",
           failure: null,
@@ -254,7 +254,7 @@ describe("New Artifact discussions: the surfaces, the event path, and what is st
     const pending = await screen.findByTestId("dds-transient");
     expect(pending).toHaveTextContent("thinking");
     expect(pending).toHaveTextContent("arch");
-    // Never orphaned, however the draft's files are edited (CMT-FR-55).
+    // Never orphaned, however the task's files are edited (CMT-FR-55).
     expect(screen.queryByText("Orphaned")).not.toBeInTheDocument();
 
     // Cancelling it invokes the turn's own operation and leaves the comments.
@@ -284,7 +284,7 @@ describe("New Artifact discussions: the surfaces, the event path, and what is st
           id: "turn-1",
           agentId: "a1",
           nickname: "arch",
-          origin: draftDiscussionOrigin("disc-1", "d1"),
+          origin: taskDiscussionOrigin("disc-1", "d1"),
           triggerCommentId: "c1",
           state: "running",
           failure: null,
@@ -304,7 +304,7 @@ describe("New Artifact discussions: the surfaces, the event path, and what is st
         id: "turn-1",
         agentId: "a1",
         nickname: "arch",
-        origin: draftDiscussionOrigin("disc-1", "d1"),
+        origin: taskDiscussionOrigin("disc-1", "d1"),
         triggerCommentId: "c1",
         state: "failed",
         failure: "unreachable",
@@ -488,8 +488,8 @@ describe("New Artifact discussions: the surfaces, the event path, and what is st
     // store, which outlives the tab (DDS-FR-LPSC), and nothing but a project or
     // worktree change discards them.
     stubDiscussions({});
-    const drafts = new DraftSessionStore();
-    const first = renderWorkspace(drafts);
+    const tasks = new TaskSessionStore();
+    const first = renderWorkspace(tasks);
     const composer = await openComposer();
     fireEvent.change(composer, { target: { value: "with a picture" } });
     await act(async () => {
@@ -501,12 +501,12 @@ describe("New Artifact discussions: the surfaces, the event path, and what is st
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(
-      screen.getByRole("textbox", { name: "Discuss this change" }),
+      screen.getByRole("textbox", { name: "Discuss this task" }),
     ).toHaveValue("with a picture");
     expect(screen.getByText("chooser.png")).toBeInTheDocument();
 
     first.view.unmount();
-    renderWorkspace(drafts);
+    renderWorkspace(tasks);
     const afterReopen = await openComposer();
     expect(afterReopen).toHaveValue("with a picture");
     expect(screen.getByText("chooser.png")).toBeInTheDocument();

@@ -1,4 +1,4 @@
-/** What is known of an answer (`MMU-memory-ui.md`, `DDS-draft-discussion.md`). */
+/** What is known of an answer (`MMU-memory-ui.md`, `DDS-task-discussion.md`). */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

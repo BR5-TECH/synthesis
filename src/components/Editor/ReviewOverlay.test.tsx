@@ -1,13 +1,13 @@
 /**
  * The review overlay passes the author's asks to see a change on to the
- * document's scroll (`../../../specifications/ui/DDS-draft-discussion.md`
+ * document's scroll (`../../../specifications/ui/DDS-task-discussion.md`
  * DDS-FR-PBXN; `CMT-comments.md` CMT-FR-48).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 
 import { ReviewOverlay } from "./ReviewOverlay";
-import { HUNK_ATTR } from "../DraftDiscussion/hunkDecorations";
+import { HUNK_ATTR } from "../TaskDiscussion/hunkDecorations";
 import type { EditorReview } from "./props";
 
 afterEach(cleanup);

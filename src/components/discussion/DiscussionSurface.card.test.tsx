@@ -5,7 +5,7 @@
  * overlay, and the conversation tab render, so its message list, its composer,
  * its pending contributions, and its question block are tested here directly.
  * The last describe holds the opening composer of the discussion column
- * (`DDS-draft-discussion.md`), which took the place of the rail's draft card.
+ * (`DDS-task-discussion.md`), which took the place of the rail's draft card.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -34,7 +34,7 @@ import { resetDiscussionFocus } from "../../state/discussionFocus";
 import { clearAllDiscussionSessions } from "../../state/discussionSession";
 import { clearQuestionSets, publishSet } from "../../state/questionSets";
 import { forgetEveryDraft } from "../../state/questionAnswerDrafts";
-import { columnElement, discussionSaying } from "../../test/draftDiscussionFixtures";
+import { columnElement, discussionSaying } from "../../test/taskDiscussionFixtures";
 import { artifactCommentOrigin } from "../../test/origins";
 import { invoke } from "@tauri-apps/api/core";
 import { resetLogBufferForTest } from "../../logging";
@@ -678,13 +678,13 @@ describe("CTA-FR-NMNE: a composer that OPENS a conversation names no recipient",
       }),
     );
 
-    const opening = within(screen.getByTestId("draft-open-discussion")).getByRole("textbox", {
-      name: "Discuss this change",
+    const opening = within(screen.getByTestId("task-open-discussion")).getByRole("textbox", {
+      name: "Discuss this task",
     });
-    expect(opening).toHaveAttribute("placeholder", "Ask @Gerald about this change…");
-    expect(screen.getByTestId("draft-open-discussion").textContent ?? "").not.toContain("@arch");
+    expect(opening).toHaveAttribute("placeholder", "Ask @Gerald about this task…");
+    expect(screen.getByTestId("task-open-discussion").textContent ?? "").not.toContain("@arch");
     // CMT-FR-45: its Attach surface also opens from the leading edge.
-    const attach = screen.getByTestId("draft-open-discussion").querySelector(".comment-attach");
+    const attach = screen.getByTestId("task-open-discussion").querySelector(".comment-attach");
     expect(attach).toHaveAttribute("data-align", "leading");
   });
 });

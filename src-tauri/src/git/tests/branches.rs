@@ -318,7 +318,7 @@ fn the_branch_listing_is_the_same_from_every_worktree() {
 
 #[test]
 fn a_branch_with_a_worktree_is_still_a_valid_comparison_target() {
-    // CHC-FR-20: the Changes panel chooses what to diff
+    // CHC-FR-20: the Commits panel chooses what to diff
     // *against*, so a branch having a worktree neither qualifies nor
     // disqualifies it.
     let f = WorktreeFixture::new();

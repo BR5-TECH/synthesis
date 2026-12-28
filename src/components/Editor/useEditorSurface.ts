@@ -15,7 +15,7 @@ import type { Editor as TiptapEditor } from "@tiptap/react";
 import { getMarkdown, markdownExtensions } from "../markdownFidelity";
 import { CommentHighlight } from "../commentHighlight";
 import { FindHighlight } from "../findHighlight";
-import { HunkDecorations } from "../DraftDiscussion";
+import { HunkDecorations } from "../TaskDiscussion";
 import { MainBranchEditGate } from "./mainBranchEditGate";
 import type { LinkHost } from "../linkFollow";
 import { useHostImageDecorations } from "./useHostImageDecorations";

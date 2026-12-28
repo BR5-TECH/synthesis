@@ -1,5 +1,5 @@
-//! FOR-FR-NVRM to FOR-FR-YVYL: `create_feature_tasks`. One action of the
-//! author makes the tasks of all unpublished change requests of a feature,
+//! FOR-FR-NVRM to FOR-FR-YVYL: `add_feature_tasks`. One action of the
+//! author makes the tasks of all unpublished tasks of a feature,
 //! sets their order, and approves them.
 //!
 //! The Factory state keeps what each step made (FOR-FR-JWAH), so the same call
@@ -15,9 +15,9 @@ use crate::delivery::github::plan::{issue_id, parse_item_id, PlanRef};
 use crate::delivery::DeliveryError;
 use crate::factory::error::{
     ERR_DELIVERED_OUTSIDE, ERR_NOTHING_TO_CREATE, ERR_NOT_A_FEATURE, ERR_ORDER_CYCLE,
-    ERR_UNKNOWN_DRAFT, ERR_WAITS_FOR_LEFT_OUT,
+    ERR_UNKNOWN_TASK, ERR_WAITS_FOR_LEFT_OUT,
 };
-use crate::factory::hld::ChangeRequestRef;
+use crate::factory::hld::TaskText;
 use crate::factory::FactoryError;
 use crate::flow_validation::model::{EdgeType, Item, Kind};
 use crate::logging::LogBuffer;
@@ -25,109 +25,107 @@ use crate::logging::LogBuffer;
 use super::effects::FactoryEffects;
 use super::events::emit_if_changed;
 use super::model::{
-    ApprovalState, ChangeRequestOrder, FeatureTask, FeatureTasksAnswer, FeatureTasksError,
-    QueueStep,
+    ApprovalState, FeatureTask, FeatureTasksAnswer, FeatureTasksError, QueueStep, TaskOrder,
 };
 use super::oplog::Op;
-use super::ops_items::link_draft;
+use super::ops_items::link_task;
 use super::plan::{Plan, PlanSource};
 use super::queue_change::{apply_change, write_change, write_flow};
 use super::ready::approve_at_and_mark;
 use super::snapshot::Snapshot;
-use super::store::{update, FactoryHome, UnpublishedChangeRequest};
+use super::store::{update, FactoryHome, UnpublishedTask};
 
-/// The arguments of `create_feature_tasks`.
+/// The arguments of `add_feature_tasks`.
 #[derive(Clone, Copy)]
 pub struct CreateTasks<'a> {
     pub feature_id: &'a str,
     pub plan_revision: &'a str,
-    /// The order that the author confirmed. A change request with no entry
+    /// The order that the author confirmed. A task with no entry
     /// keeps its stored order.
-    pub order: &'a [ChangeRequestOrder],
-    /// FOR-FR-IKPU: the drafts that a Go covers. `None` takes each change
-    /// request of the feature.
+    pub order: &'a [TaskOrder],
+    /// FOR-FR-IKPU: the tasks that a Go covers. `None` takes each task
+    /// of the feature.
     pub only: Option<&'a HashSet<String>>,
     pub approve: bool,
 }
 
-/// A failure of one step, with the change request that it is about. Boxed, so
+/// A failure of one step, with the task that it is about. Boxed, so
 /// the steps return a small value.
 type StepError = Box<(FactoryError, Option<String>)>;
 
-/// A failure that is about no one change request.
+/// A failure that is about no one task.
 fn step(error: FactoryError) -> StepError {
     Box::new((error, None))
 }
 
-fn unknown_draft() -> FactoryError {
-    FactoryError::new(ERR_UNKNOWN_DRAFT, "This draft is not a change request of this feature.")
+fn unknown_task() -> FactoryError {
+    FactoryError::new(ERR_UNKNOWN_TASK, "This task is not a task of this feature.")
 }
 
-/// FOR-FR-NVRM, FOR-FR-LLEM: the change requests of the feature with the order
+/// FOR-FR-NVRM, FOR-FR-LLEM: the tasks of the feature with the order
 /// that `order` gives, each one after the ones that it waits for. An id that
-/// names no change request, and no task or defect of the plan, is left out.
+/// names no task, and no task or defect of the plan, is left out.
 pub(super) fn ordered(
-    set: Vec<UnpublishedChangeRequest>,
-    order: &[ChangeRequestOrder],
+    set: Vec<UnpublishedTask>,
+    order: &[TaskOrder],
     snapshot: &Snapshot,
-) -> Result<Vec<UnpublishedChangeRequest>, FactoryError> {
-    let ids: HashSet<String> = set.iter().map(|u| u.draft_id.clone()).collect();
-    if order.iter().any(|o| !ids.contains(&o.draft_id)) {
-        return Err(unknown_draft());
+) -> Result<Vec<UnpublishedTask>, FactoryError> {
+    let ids: HashSet<String> = set.iter().map(|u| u.task_id.clone()).collect();
+    if order.iter().any(|o| !ids.contains(&o.task_id)) {
+        return Err(unknown_task());
     }
-    let mut left: Vec<UnpublishedChangeRequest> = set
+    let mut left: Vec<UnpublishedTask> = set
         .into_iter()
         .map(|mut u| {
-            if let Some(given) = order.iter().find(|o| o.draft_id == u.draft_id) {
+            if let Some(given) = order.iter().find(|o| o.task_id == u.task_id) {
                 u.after = given.after.clone();
             }
             let mut seen = HashSet::new();
-            let (own, task) = (u.draft_id.clone(), u.item_id.clone());
+            let (own, plan_item) = (u.task_id.clone(), u.item_id.clone());
             u.after = snapshot.resolved(&u.after, &ids);
-            u.after.retain(|id| *id != own && Some(id) != task.as_ref() && seen.insert(id.clone()));
+            u.after.retain(|id| {
+                *id != own && Some(id) != plan_item.as_ref() && seen.insert(id.clone())
+            });
             u
         })
         .collect();
-    let mut out: Vec<UnpublishedChangeRequest> = Vec::with_capacity(left.len());
+    let mut out: Vec<UnpublishedTask> = Vec::with_capacity(left.len());
     while !left.is_empty() {
         let next = left.iter().position(|u| {
-            u.after.iter().all(|id| !ids.contains(id) || out.iter().any(|d| d.draft_id == *id))
+            u.after.iter().all(|id| !ids.contains(id) || out.iter().any(|d| d.task_id == *id))
         });
         match next {
             Some(at) => out.push(left.remove(at)),
             None => {
-                return Err(FactoryError::new(
-                    ERR_ORDER_CYCLE,
-                    "The change requests wait for each other.",
-                ));
+                return Err(FactoryError::new(ERR_ORDER_CYCLE, "The tasks wait for each other."));
             }
         }
     }
     Ok(out)
 }
 
-/// FOR-FR-WKUE, FOR-FR-NVRM: the change request `id` waits for one that gets no
+/// FOR-FR-WKUE, FOR-FR-NVRM: the task `id` waits for one that gets no
 /// task now.
 pub(super) fn waits_for_left_out(id: &str) -> FactoryError {
     FactoryError {
         key: Some(id.to_string()),
         ..FactoryError::new(
             ERR_WAITS_FOR_LEFT_OUT,
-            "A change request waits for one that has no task and is not part of this action.",
+            "A task waits for one that is not in the plan and is not part of this action.",
         )
     }
 }
 
 /// FOR-FR-LLEM: the `blocks` edges that the order asks for and that the plan
 /// does not hold. Pure.
-fn missing_edges(set: &[UnpublishedChangeRequest], plan: &Plan) -> Vec<QueueStep> {
-    let tasks: HashMap<&str, &str> =
-        set.iter().filter_map(|u| Some((u.draft_id.as_str(), u.item_id.as_deref()?))).collect();
+fn missing_edges(set: &[UnpublishedTask], plan: &Plan) -> Vec<QueueStep> {
+    let plan_items: HashMap<&str, &str> =
+        set.iter().filter_map(|u| Some((u.task_id.as_str(), u.item_id.as_deref()?))).collect();
     let mut steps = Vec::new();
     for change in set {
         let Some(to) = change.item_id.as_deref() else { continue };
         for id in &change.after {
-            let from = tasks.get(id.as_str()).copied().unwrap_or(id.as_str());
+            let from = plan_items.get(id.as_str()).copied().unwrap_or(id.as_str());
             let held = plan
                 .document
                 .edges
@@ -141,14 +139,14 @@ fn missing_edges(set: &[UnpublishedChangeRequest], plan: &Plan) -> Vec<QueueStep
     steps
 }
 
-/// FOR-FR-JWAH: change the record of one change request.
+/// FOR-FR-JWAH: change the record of one task.
 fn record(
     home: &FactoryHome,
-    draft_id: &str,
-    change: impl FnOnce(&mut UnpublishedChangeRequest),
+    task_id: &str,
+    change: impl FnOnce(&mut UnpublishedTask),
 ) -> Result<(), FactoryError> {
     update(home, |state| {
-        if let Some(u) = state.unpublished.iter_mut().find(|u| u.draft_id == draft_id) {
+        if let Some(u) = state.unpublished.iter_mut().find(|u| u.task_id == task_id) {
             change(u);
         }
         Ok(())
@@ -172,7 +170,7 @@ struct Action<'a, R: Runtime> {
     effects: &'a dyn FactoryEffects<R>,
     feature_id: &'a str,
     home: &'a FactoryHome,
-    set: Vec<UnpublishedChangeRequest>,
+    set: Vec<UnpublishedTask>,
 }
 
 impl<R: Runtime> Action<'_, R> {
@@ -180,15 +178,15 @@ impl<R: Runtime> Action<'_, R> {
         Snapshot::take(self.app, self.effects).map_err(step)
     }
 
-    /// FOR-FR-EWIO, FOR-FR-JWAH: the task of the change request at `at` on
-    /// GitHub, and then its draft link.
+    /// FOR-FR-EWIO, FOR-FR-JWAH: the plan item of the task at `at` on
+    /// GitHub, and then its task link.
     fn create_on_github(&mut self, at: usize, hld: &[String]) -> Result<(), StepError> {
-        let draft_id = self.set[at].draft_id.clone();
-        let fail = |e: FactoryError| StepError::new((e, Some(draft_id.clone())));
+        let task_id = self.set[at].task_id.clone();
+        let fail = |e: FactoryError| StepError::new((e, Some(task_id.clone())));
         if self.set[at].item_id.is_none() {
             let now = self.snapshot()?;
-            let prompt = crate::drafts::read_draft_prompt(&now.root, &draft_id)
-                .map_err(|_| fail(unknown_draft()))?;
+            let prompt = crate::tasks::read_task_prompt(&now.root, &task_id)
+                .map_err(|_| fail(unknown_task()))?;
             // GDP-FR-LQWE: a second attempt first looks for the issue that the
             // first one made.
             let resume = self.set[at].first_attempt_at.clone().map(|since| CreateResume {
@@ -198,19 +196,19 @@ impl<R: Runtime> Action<'_, R> {
             });
             let since = self.set[at].first_attempt_at.clone().unwrap_or_else(attempt_instant);
             let mut titles = self.set[at].attempt_titles.clone();
-            if !titles.contains(&prompt.draft.name) {
-                titles.push(prompt.draft.name.clone());
+            if !titles.contains(&prompt.task.name) {
+                titles.push(prompt.task.name.clone());
             }
-            record(self.home, &draft_id, |u| {
+            record(self.home, &task_id, |u| {
                 u.first_attempt_at = Some(since.clone());
                 u.attempt_titles = titles.clone();
             })
             .map_err(fail)?;
             self.set[at].first_attempt_at = Some(since);
             self.set[at].attempt_titles = titles;
-            let write = RowWrite::CreateTask(NewTaskRow {
+            let write = RowWrite::CreateTaskIssue(NewTaskRow {
                 feature_id: self.feature_id.to_string(),
-                title: prompt.draft.name.clone(),
+                title: prompt.task.name.clone(),
                 body: prompt.content.trim_end().to_string(),
                 hld: hld.to_vec(),
                 resume,
@@ -223,31 +221,29 @@ impl<R: Runtime> Action<'_, R> {
                 Err(e) => return Err(fail(self.keep_partial(at, e))),
             };
             let item_id = issue_id(number);
-            record(self.home, &draft_id, |u| u.item_id = Some(item_id.clone())).map_err(fail)?;
+            record(self.home, &task_id, |u| u.item_id = Some(item_id.clone())).map_err(fail)?;
             self.set[at].item_id = Some(item_id);
-            crate::synthesis_store::state::share_draft(self.app, &draft_id);
+            crate::synthesis_store::state::share_task(self.app, &task_id);
         }
         let item_id = self.set[at].item_id.clone().unwrap_or_default();
         let snapshot = self.snapshot()?;
-        let wanted = ChangeRequestRef::Draft { draft_id: draft_id.clone() };
-        let linked = snapshot
-            .view
-            .item(&item_id)
-            .is_some_and(|i| i.change_request.as_ref() == Some(&wanted));
+        let wanted = TaskText::Task { task_id: task_id.clone() };
+        let linked =
+            snapshot.view.item(&item_id).is_some_and(|i| i.task_text.as_ref() == Some(&wanted));
         if !linked {
-            link_draft(self.app, &snapshot, &item_id, &draft_id).map_err(fail)?;
+            link_task(self.app, &snapshot, &item_id, &task_id).map_err(fail)?;
         }
         Ok(())
     }
 
     /// GDP-FR-LQWE: the issues that a lookup never takes: those of the other
-    /// change requests of the set, and each one that has a change request.
+    /// tasks of the set, and each one that has a task.
     fn taken(&self, at: usize, now: &Snapshot) -> Vec<u64> {
         let issue = |id: &str| match parse_item_id(id) {
             Some(PlanRef::Issue(number)) => Some(number),
             _ => None,
         };
-        let linked = now.view.items.iter().filter(|i| i.change_request.is_some());
+        let linked = now.view.items.iter().filter(|i| i.task_text.is_some());
         self.set
             .iter()
             .enumerate()
@@ -268,8 +264,8 @@ impl<R: Runtime> Action<'_, R> {
     fn keep_partial(&mut self, at: usize, mut error: DeliveryError) -> FactoryError {
         let issue: Option<CreatedIssue> = error.take_partial().and_then(|p| p.issue);
         if let Some(issue) = issue {
-            let draft_id = self.set[at].draft_id.clone();
-            if let Err(e) = record(self.home, &draft_id, |u| u.issue = Some(issue.clone())) {
+            let task_id = self.set[at].task_id.clone();
+            if let Err(e) = record(self.home, &task_id, |u| u.issue = Some(issue.clone())) {
                 return e;
             }
             self.set[at].issue = Some(issue);
@@ -284,18 +280,18 @@ impl<R: Runtime> Action<'_, R> {
         let mut plan = snapshot.plan.clone();
         let mut set = self.set.clone();
         for change in set.iter_mut().filter(|u| u.item_id.is_none()) {
-            let prompt = crate::drafts::read_draft_prompt(&snapshot.root, &change.draft_id)
-                .map_err(|_| StepError::new((unknown_draft(), Some(change.draft_id.clone()))))?;
+            let prompt = crate::tasks::read_task_prompt(&snapshot.root, &change.task_id)
+                .map_err(|_| StepError::new((unknown_task(), Some(change.task_id.clone()))))?;
             let id = crate::map_plan::flow_rows::new_item_id(&plan.document, Kind::Task);
             let description = crate::map_plan::flow_rows::first_paragraph(&prompt.content);
             plan.document.items.push(Item {
                 id: id.clone(),
                 kind: Kind::Task,
-                name: prompt.draft.name.clone(),
+                name: prompt.task.name.clone(),
                 description: (!description.is_empty()).then_some(description),
                 artifact_ids: None,
                 parent_id: Some(self.feature_id.to_string()),
-                draft_id: Some(change.draft_id.clone()),
+                task_id: Some(change.task_id.clone()),
                 footprint: None,
                 due: None,
                 release: None,
@@ -311,10 +307,10 @@ impl<R: Runtime> Action<'_, R> {
         }
         write_flow(self.app, &after).map_err(step)?;
         let ids: Vec<(String, Option<String>)> =
-            set.iter().map(|u| (u.draft_id.clone(), u.item_id.clone())).collect();
+            set.iter().map(|u| (u.task_id.clone(), u.item_id.clone())).collect();
         update(self.home, |state| {
             for u in &mut state.unpublished {
-                if let Some((_, item)) = ids.iter().find(|(d, _)| *d == u.draft_id) {
+                if let Some((_, item)) = ids.iter().find(|(d, _)| *d == u.task_id) {
                     u.item_id = item.clone();
                 }
             }
@@ -322,8 +318,8 @@ impl<R: Runtime> Action<'_, R> {
         })
         .map_err(step)?;
         self.set = set;
-        for (draft_id, _) in &ids {
-            crate::synthesis_store::state::share_draft(self.app, draft_id);
+        for (task_id, _) in &ids {
+            crate::synthesis_store::state::share_task(self.app, task_id);
         }
         Ok(())
     }
@@ -352,12 +348,12 @@ impl<R: Runtime> Action<'_, R> {
         let mut status_error = None;
         if approve {
             // FOR-FR-FDHE: the feature first, then each task in its order.
-            let of_task = self.set.iter().filter_map(|u| Some((u.item_id.clone()?, &u.draft_id)));
+            let of_task = self.set.iter().filter_map(|u| Some((u.item_id.clone()?, &u.task_id)));
             let targets: Vec<(String, Option<String>)> =
                 std::iter::once((self.feature_id.to_string(), None))
-                    .chain(of_task.map(|(item, draft)| (item, Some(draft.clone()))))
+                    .chain(of_task.map(|(item, task)| (item, Some(task.clone()))))
                     .collect();
-            for (item_id, draft_id) in targets {
+            for (item_id, task_id) in targets {
                 let approved = self
                     .snapshot()?
                     .view
@@ -368,13 +364,13 @@ impl<R: Runtime> Action<'_, R> {
                 }
                 let answer =
                     approve_at_and_mark(self.app, self.buffer, self.effects, &item_id, None)
-                        .map_err(|e| StepError::new((e, draft_id)))?;
+                        .map_err(|e| StepError::new((e, task_id)))?;
                 status_error = status_error.or(answer.status_error);
             }
         }
-        let done: HashSet<&str> = self.set.iter().map(|u| u.draft_id.as_str()).collect();
+        let done: HashSet<&str> = self.set.iter().map(|u| u.task_id.as_str()).collect();
         update(self.home, |state| {
-            state.unpublished.retain(|u| !done.contains(u.draft_id.as_str()));
+            state.unpublished.retain(|u| !done.contains(u.task_id.as_str()));
             Ok(())
         })
         .map_err(step)?;
@@ -382,14 +378,14 @@ impl<R: Runtime> Action<'_, R> {
     }
 }
 
-/// `create_feature_tasks(feature_id, plan_revision, order, approve)`.
-pub fn create_feature_tasks_impl<R: Runtime>(
+/// `add_feature_tasks(feature_id, plan_revision, order, approve)`.
+pub fn add_feature_tasks_impl<R: Runtime>(
     app: &AppHandle<R>,
     buffer: &'static LogBuffer,
     effects: &dyn FactoryEffects<R>,
     args: CreateTasks<'_>,
 ) -> Result<FeatureTasksAnswer, FactoryError> {
-    let op = Op::start(app, buffer, "create_feature_tasks");
+    let op = Op::start(app, buffer, "add_feature_tasks");
     let run = || {
         let key = super::store::home(app)?.project_key;
         let lock = super::store::publish_lock_for(&key);
@@ -407,33 +403,33 @@ pub fn create_feature_tasks_impl<R: Runtime>(
                 "GitHub reports this feature as done.",
             ));
         }
-        let set: Vec<UnpublishedChangeRequest> = snapshot
+        let set: Vec<UnpublishedTask> = snapshot
             .unpublished()
             .into_iter()
             .filter(|u| u.feature_id == args.feature_id)
-            .filter(|u| args.only.is_none_or(|only| only.contains(&u.draft_id)))
+            .filter(|u| args.only.is_none_or(|only| only.contains(&u.task_id)))
             .collect();
         if set.is_empty() {
             return Err(FactoryError::new(
                 ERR_NOTHING_TO_CREATE,
-                "The feature has no change request without a task.",
+                "All tasks of this feature are in the plan.",
             ));
         }
         let set = ordered(set, args.order, &snapshot)?;
         // FOR-FR-NVRM: no edge can hold this order yet, and without it the work
         // would start too early.
-        let own: HashSet<&str> = set.iter().map(|u| u.draft_id.as_str()).collect();
-        let waits = |u: &&UnpublishedChangeRequest| {
+        let own: HashSet<&str> = set.iter().map(|u| u.task_id.as_str()).collect();
+        let waits = |u: &&UnpublishedTask| {
             u.after.iter().any(|id| !own.contains(id.as_str()) && snapshot.plan.item(id).is_none())
         };
         if let Some(found) = set.iter().find(waits) {
-            return Err(waits_for_left_out(&found.draft_id));
+            return Err(waits_for_left_out(&found.task_id));
         }
         // FOR-FR-JWAH: the order that the author confirmed is the one that a
         // second call continues with.
         update(&snapshot.home, |state| {
             for u in &mut state.unpublished {
-                if let Some(now) = set.iter().find(|s| s.draft_id == u.draft_id) {
+                if let Some(now) = set.iter().find(|s| s.task_id == u.task_id) {
                     u.after = now.after.clone();
                 }
             }
@@ -442,36 +438,35 @@ pub fn create_feature_tasks_impl<R: Runtime>(
         let mut action =
             Action { app, buffer, effects, feature_id: args.feature_id, home: &snapshot.home, set };
         let outcome = action.run(args.approve).map_err(|e| *e);
-        let tasks: Vec<FeatureTask> = action
+        let plan_items: Vec<FeatureTask> = action
             .set
             .iter()
-            .map(|u| FeatureTask { draft_id: u.draft_id.clone(), item_id: u.item_id.clone() })
+            .map(|u| FeatureTask { task_id: u.task_id.clone(), item_id: u.item_id.clone() })
             .collect();
         let answer = match outcome {
             Ok(status_error) => {
-                FeatureTasksAnswer { tasks, complete: true, error: None, status_error }
+                FeatureTasksAnswer { tasks: plan_items, complete: true, error: None, status_error }
             }
             // A failure before the first task is a refusal: nothing is written.
             Err((error, _))
                 if snapshot.plan.source != PlanSource::Github
-                    && tasks.iter().all(|t| t.item_id.is_none()) =>
+                    && plan_items.iter().all(|t| t.item_id.is_none()) =>
             {
                 return Err(error);
             }
-            Err((error, draft_id)) => {
+            Err((error, task_id)) => {
                 op.note(
                     "factory tasks of a feature are not complete",
                     crate::log_fields! {
                         "feature_id" => args.feature_id,
                         "code" => &error.code,
-                        "created" => tasks.iter().filter(|t| t.item_id.is_some()).count(),
-                        "count" => tasks.len(),
+                        "created" => plan_items.iter().filter(|t| t.item_id.is_some()).count(),
+                        "count" => plan_items.len(),
                     },
                 );
-                let error =
-                    FeatureTasksError { code: error.code, message: error.message, draft_id };
+                let error = FeatureTasksError { code: error.code, message: error.message, task_id };
                 FeatureTasksAnswer {
-                    tasks,
+                    tasks: plan_items,
                     complete: false,
                     error: Some(error),
                     status_error: None,

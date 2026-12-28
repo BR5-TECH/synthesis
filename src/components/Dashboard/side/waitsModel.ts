@@ -131,8 +131,8 @@ export function goFacts(item: InboxItem): string[] {
   return [
     go.scope.kind === "package" ? newWorkWords(go.makes) : null,
     item.from ? `From ${item.from}` : null,
-    requests > 0 ? `${requests} ${requests === 1 ? "change request" : "change requests"} to approve` : null,
-    go.withoutTask > 0 ? `${go.withoutTask} with no task yet` : null,
+    requests > 0 ? `${requests} ${requests === 1 ? "task" : "tasks"} to approve` : null,
+    go.withoutTask > 0 ? `${go.withoutTask} not in the plan` : null,
     go.starts.length > 0 ? `${go.starts.length} can start` : null,
   ].filter((part): part is string => part !== null);
 }

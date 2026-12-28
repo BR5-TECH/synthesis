@@ -1,7 +1,7 @@
 /**
  * A diagram hunk in the review of a file in its Editor tab, and its comparison
  * pop-up (`PCR-prompt-change-review.md` PCR-FR-DMXE, PCR-FR-TNQA, PCR-FR-GZSV;
- * `DCR-draft-change-review.md` DCR-FR-JKVA to DCR-FR-BYSX).
+ * `DCR-task-change-review.md` DCR-FR-JKVA to DCR-FR-BYSX).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -16,7 +16,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(async () => () => {}),
 }));
 const dispatchMock = vi.fn(async (..._args: unknown[]) => {});
-vi.mock("./DraftDiscussion/decisionDispatch", () => ({
+vi.mock("./TaskDiscussion/decisionDispatch", () => ({
   dispatchDecision: (...args: unknown[]) => dispatchMock(...args),
 }));
 
@@ -31,7 +31,7 @@ import { mainGuard, scriptedReads } from "../test/mainBranchWriteFixtures";
 import { EditSessionStore } from "../state/editSessions";
 import { resetPromptProposals } from "../state/promptProposals";
 import { promptHunkCandidateBuffers } from "../state/candidateBuffers";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { resetProposalHunks } from "../state/proposalHunks";
 import { resetLogBufferForTest } from "../logging";
 import { proposal as fixture } from "../test/promptProposalFixtures";
@@ -152,7 +152,7 @@ beforeEach(() => {
   resetLogBufferForTest();
   resetPromptProposals();
   resetProposalHunks();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   resetMermaidForTest();
   resetMermaidMock();
   resetDiagramEditorForTest();

@@ -1,8 +1,8 @@
-//! The update of a published draft's issue (`GHP-github-publication.md`
+//! The update of a published task's issue (`GHP-github-publication.md`
 //! GHP-FR-MZMW through GHP-FR-BCAV).
 //!
-//! An update edits the issue that the draft's **current record** names, and no
-//! other issue. It sends the draft's current name and prompt as the title and
+//! An update edits the issue that the task's **current record** names, and no
+//! other issue. It sends the task's current name and prompt as the title and
 //! the body, and nothing else, so the Type, the milestone, the parent, and the
 //! labels stay as GitHub holds them. It writes no attempt record: an update
 //! creates nothing, so there is no duplicate for a retry to find.
@@ -19,52 +19,52 @@ use crate::fs;
 use crate::log_fields;
 use crate::logging::{self, Domain};
 
-/// GHP-FR-MZMW: edit the issue of the draft's current record.
+/// GHP-FR-MZMW: edit the issue of the task's current record.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
-pub async fn update_draft_on_github(
-    draft_id: String,
+pub async fn update_task_on_github(
+    task_id: String,
     update_closed: bool,
     app: crate::runtime::AppHandle,
 ) -> Result<IssueUpdateOutcome, String> {
-    super::off_thread(move || update_draft_on_github_impl(&app, draft_id, update_closed)).await
+    super::off_thread(move || update_task_on_github_impl(&app, task_id, update_closed)).await
 }
 
-pub(super) fn update_draft_on_github_impl<R: tauri::Runtime>(
+pub(super) fn update_task_on_github_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    draft_id: String,
+    task_id: String,
     update_closed: bool,
 ) -> Result<IssueUpdateOutcome, String> {
     let project = app.open_project_state_or_default();
     let root = super::require_root(app, &project)?;
     let project_key = project.slot_key();
     // GHP-FR-LVVD: the refusals of a publication, before the first request.
-    super::require_publishable_draft(app, &root, &draft_id)?;
-    let machine = super::require_machine_store(app, &project, &draft_id)?;
-    let publication = store::read_store(&root, &machine, &draft_id)
-        .map_err(|code| super::fail(app, &draft_id, code))?;
+    super::require_publishable_task(app, &root, &task_id)?;
+    let machine = super::require_machine_store(app, &project, &task_id)?;
+    let publication = store::read_store(&root, &machine, &task_id)
+        .map_err(|code| super::fail(app, &task_id, code))?;
     if publication.attempt.is_some() {
-        return Err(super::fail(app, &draft_id, ERR_ATTEMPT_IN_PROGRESS.to_string()));
+        return Err(super::fail(app, &task_id, ERR_ATTEMPT_IN_PROGRESS.to_string()));
     }
-    super::require_no_local_assets(app, &root, &draft_id)?;
+    super::require_no_local_assets(app, &root, &task_id)?;
     let Some(current) = store::current_of(&publication) else {
-        return Err(super::fail(app, &draft_id, ERR_NO_PUBLICATION_RECORD.to_string()));
+        return Err(super::fail(app, &task_id, ERR_NO_PUBLICATION_RECORD.to_string()));
     };
     // GHP-FR-ZRPL: the record names the repository, and the project token must
     // belong to the host of that repository.
     let Some(token) = super::project_token(app, &project_key) else {
-        return Err(super::fail(app, &draft_id, ERR_TOKEN_UNAVAILABLE.to_string()));
+        return Err(super::fail(app, &task_id, ERR_TOKEN_UNAVAILABLE.to_string()));
     };
     if current.repository_host != token.host {
-        return Err(super::fail(app, &draft_id, ERR_HOST_MISMATCH.to_string()));
+        return Err(super::fail(app, &task_id, ERR_HOST_MISMATCH.to_string()));
     }
     logging::log_info(
         app,
         &logging::BUFFER,
         &[Domain::Backend, Domain::Remote],
-        "draft issue update started",
+        "task issue update started",
         log_fields! {
-            "draft_id" => &draft_id,
+            "task_id" => &task_id,
             "repository" => format!("{}/{}", current.repository_owner, current.repository_name),
             "issue" => current.issue_number,
             "update_closed" => update_closed,
@@ -74,7 +74,7 @@ pub(super) fn update_draft_on_github_impl<R: tauri::Runtime>(
     let outcome = update_current_issue(
         &root,
         &machine,
-        &draft_id,
+        &task_id,
         &current,
         update_closed,
         &token.secret,
@@ -86,11 +86,11 @@ pub(super) fn update_draft_on_github_impl<R: tauri::Runtime>(
                 app,
                 &logging::BUFFER,
                 &[Domain::Backend, Domain::Remote],
-                "draft issue updated on GitHub",
-                log_fields! { "draft_id" => &draft_id, "issue" => record.issue_number },
+                "task issue updated on GitHub",
+                log_fields! { "task_id" => &task_id, "issue" => record.issue_number },
             );
-            super::announce(app, &draft_id);
-            crate::synthesis_store::state::share_draft(app, &draft_id);
+            super::announce(app, &task_id);
+            crate::synthesis_store::state::share_task(app, &task_id);
             Ok(IssueUpdateOutcome::Updated { record })
         }
         Ok(closed) => {
@@ -98,8 +98,8 @@ pub(super) fn update_draft_on_github_impl<R: tauri::Runtime>(
                 app,
                 &logging::BUFFER,
                 &[Domain::Backend, Domain::Remote],
-                "draft issue update waits on a closed issue",
-                log_fields! { "draft_id" => &draft_id, "issue" => current.issue_number },
+                "task issue update waits on a closed issue",
+                log_fields! { "task_id" => &task_id, "issue" => current.issue_number },
             );
             Ok(closed)
         }
@@ -112,9 +112,9 @@ pub(super) fn update_draft_on_github_impl<R: tauri::Runtime>(
                 app,
                 &logging::BUFFER,
                 &[Domain::Backend, Domain::Remote],
-                "draft issue update failed",
+                "task issue update failed",
                 log_fields! {
-                    "draft_id" => &draft_id,
+                    "task_id" => &task_id,
                     "issue" => current.issue_number,
                     "refusal" => &code,
                 },
@@ -130,7 +130,7 @@ pub(super) fn update_draft_on_github_impl<R: tauri::Runtime>(
 pub fn update_current_issue(
     root: &fs::RootFs,
     machine: &fs::RootFs,
-    draft_id: &str,
+    task_id: &str,
     current: &PublicationRecord,
     update_closed: bool,
     secret: &str,
@@ -161,7 +161,7 @@ pub fn update_current_issue(
     }
     // GHP-FR-TCFV: the title and the body alone. Empty fields leave the Type
     // and the milestone out of the request, so GitHub keeps them.
-    let content = flow::issue_content(root, draft_id, &current.marker)?;
+    let content = flow::issue_content(root, task_id, &current.marker)?;
     let fields = IssueFields::default();
     let edit = IssueEdit { title: &content.title, body: &content.body, fields: &fields };
     client.update_issue(secret, owner, repo, current.issue_number, &edit)?;
@@ -169,7 +169,7 @@ pub fn update_current_issue(
     // adds the instant of the update.
     let record =
         PublicationRecord { updated_at: Some(crate::notes::now_rfc3339()), ..current.clone() };
-    let record = store::append_update(root, machine, draft_id, current, record)?;
+    let record = store::append_update(root, machine, task_id, current, record)?;
     Ok(IssueUpdateOutcome::Updated { record: Box::new(record) })
 }
 

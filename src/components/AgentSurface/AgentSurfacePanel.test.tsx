@@ -33,7 +33,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 }));
 
 const dispatchMock = vi.fn(async () => {});
-vi.mock("../DraftDiscussion/decisionDispatch", () => ({
+vi.mock("../TaskDiscussion/decisionDispatch", () => ({
   dispatchDecision: (...args: unknown[]) => dispatchMock(...(args as [])),
 }));
 
@@ -95,7 +95,7 @@ afterEach(() => {
 function publish(resolved = false) {
   publishThread({
     id: THREAD,
-    target: { kind: "draft", draftId: "draft-1" },
+    target: { kind: "draft", draftId: "task-1" },
     resolved,
     comments: [],
   } as unknown as Discussion);
@@ -240,7 +240,7 @@ describe("AgentSurfacePanel with the official renderer", () => {
     await act(async () => release({ surface: submitted(), commentId: "c-2" }));
     await waitFor(() => expect(dispatchMock).toHaveBeenCalledTimes(1));
     expect(dispatchMock.mock.calls[0]).toEqual([
-      { id: "s-1", threadId: THREAD, target: { kind: "draft", draftId: "draft-1" } },
+      { id: "s-1", threadId: THREAD, target: { kind: "draft", draftId: "task-1" } },
       { commentId: "c-2" },
       expect.objectContaining({ id: THREAD }),
       [],

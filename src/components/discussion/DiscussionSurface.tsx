@@ -19,8 +19,8 @@
  *   is set at. It is not a presentation mode and nothing moves a discussion
  *   between variants (CVP-FR-HBKV).
  *
- * Moved from `../CommentRail/ThreadCard.tsx`, with the draft column's reading
- * position from `../DraftDiscussion/DiscussionColumn.tsx`.
+ * Moved from `../CommentRail/ThreadCard.tsx`, with the task column's reading
+ * position from `../TaskDiscussion/DiscussionColumn.tsx`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -28,7 +28,7 @@ import { createPortal } from "react-dom";
 import { agentRoster } from "../agentTags";
 import { DiscussionQuestions } from "../DiscussionQuestions";
 import { submitQuestionAnswers } from "../DiscussionQuestions/submit";
-import { StreamMessages } from "../DraftDiscussion/stream";
+import { StreamMessages } from "../TaskDiscussion/stream";
 import { VoiceSessionBar } from "./VoiceSessionBar";
 import { agentVoiceOptions } from "../../voice/voiceOptions";
 import { useLiveBubbleNode } from "./LiveBubble";
@@ -56,7 +56,7 @@ import { useQuestionSet } from "../../state/questionSets";
 import { useVoiceState } from "../../state/voiceSession";
 import {
   AGENT_TURN_FAILURES,
-  discussionDraftId,
+  discussionTaskId,
   discussionFragment,
   type AgentTurn,
   type Discussion,
@@ -108,7 +108,7 @@ export interface DiscussionSurfaceProps {
   blocked?: boolean;
   /**
    * The measure the one markup is set at. `card` for a margin, `embedded` for a
-   * wide surface such as the conversation tab, `stream` for the draft column.
+   * wide surface such as the conversation tab, `stream` for the task column.
    * It changes where things are set and nothing about what a message says.
    */
   variant?: "card" | "embedded" | "stream";
@@ -131,7 +131,7 @@ export interface DiscussionSurfaceProps {
   onSetResolved: (discussionId: string, resolved: boolean) => Promise<void>;
   /**
    * DDS-FR-MZQJ: where the discussion's menu stands when the owner draws it
-   * outside the messages — the draft column's header. Absent, the menu stands
+   * outside the messages — the task column's header. Absent, the menu stands
    * on the opening comment (CMT-FR-15). `null` while the host is not mounted.
    */
   actionsHost?: HTMLElement | null;
@@ -523,7 +523,7 @@ export function DiscussionSurface(props: DiscussionSurfaceProps) {
               isOwn={(comment) => isOwnComment(comment.author, props.identity)}
               roster={roster}
               threadId={thread.id}
-              draftId={discussionDraftId(thread)}
+              taskId={discussionTaskId(thread)}
               targetKind={thread.target.kind}
               visibleFrom={props.visibleFrom ?? 0}
               beforeComment={beforeComment}

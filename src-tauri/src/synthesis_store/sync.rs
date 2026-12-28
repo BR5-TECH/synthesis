@@ -470,9 +470,9 @@ fn push_attempt(store_dir: &Path, remote_name: &str, token: Option<&str>, book: 
 pub enum Msg {
     /// A file under the storage root changed.
     Changed,
-    /// Share one draft now.
+    /// Share one task now.
     Share(String),
-    /// Share every held draft now.
+    /// Share every held task now.
     ShareAll,
     /// Commit and push what the author decided about conflicts (CFR-FR-QECI).
     Decided(Vec<arrive::Mark>, Vec<String>),
@@ -499,12 +499,12 @@ impl Worker {
         let _ = self.sender.send(Msg::Changed);
     }
 
-    /// Commit one draft now, then push. Never blocks and never fails.
-    pub fn share(&self, draft_id: &str) {
-        let _ = self.sender.send(Msg::Share(draft_id.to_string()));
+    /// Commit one task now, then push. Never blocks and never fails.
+    pub fn share(&self, task_id: &str) {
+        let _ = self.sender.send(Msg::Share(task_id.to_string()));
     }
 
-    /// Commit every held draft now, then push.
+    /// Commit every held task now, then push.
     pub fn share_all(&self) {
         let _ = self.sender.send(Msg::ShareAll);
     }
@@ -583,7 +583,7 @@ fn now_rfc3339() -> String {
     crate::notes::timestamps::now_rfc3339()
 }
 
-/// The state that the thread published last, with the count of held drafts.
+/// The state that the thread published last, with the count of held tasks.
 struct Board<H: Host> {
     host: H,
     last: SyncState,
@@ -598,7 +598,7 @@ impl<H: Host> Board<H> {
         let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
         let conflicts = count(self.ledger.open_in(&self.offset));
         let notices = count(self.ledger.notices_in(&self.offset));
-        self.last = SyncState { held_drafts: self.held, conflicts, notices, ..state };
+        self.last = SyncState { held_tasks: self.held, conflicts, notices, ..state };
         self.host.publish(self.last.clone());
     }
 
@@ -715,7 +715,7 @@ fn run(receiver: mpsc::Receiver<Msg>, config: WorkerConfig, host: impl Host) {
                         board.host.record(
                             logging::LogLevel::Info,
                             "synthesis branch committed",
-                            log_fields! { "held_drafts" => board.held },
+                            log_fields! { "held_tasks" => board.held },
                         );
                     }
                     if let Some(remote) = remote_name.as_deref() {

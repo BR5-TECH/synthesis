@@ -1,7 +1,7 @@
 /**
  * The docked discussion column of each Factory tab (`FFL-factory-floor.md`).
  *
- * The column is the discussion column of `DDS-draft-discussion.md`
+ * The column is the discussion column of `DDS-task-discussion.md`
  * (FFL-FR-KCTY), so its messages, composer, question sets, voice area, and
  * tail following are those of each other column. It adds the header that
  * names the agent (FFL-FR-KFHW), a second view where the host has one
@@ -24,10 +24,10 @@ import { factoryErrorCode } from "../../../state/factoryErrors";
 import { loadFactoryPlan } from "../../../state/factoryPlan";
 import { takeFactoryPost, useFactoryPostVersion } from "../../../state/factoryPosts";
 import type { Discussion, FactoryDiscussionTarget, FactorySelection } from "../../../types";
-import { DiscussionColumn, discussionsLoadFailures } from "../../DraftDiscussion/DiscussionColumn";
-import type { HunkOpening } from "../../DraftDiscussion/OpenDiscussion";
-import { useIsEmbedded } from "../../DraftDiscussion/embeddedSurface";
-import { CommentExtrasProvider } from "../../DraftDiscussion/stream/commentExtras";
+import { DiscussionColumn, discussionsLoadFailures } from "../../TaskDiscussion/DiscussionColumn";
+import type { HunkOpening } from "../../TaskDiscussion/OpenDiscussion";
+import { useIsEmbedded } from "../../TaskDiscussion/embeddedSurface";
+import { CommentExtrasProvider } from "../../TaskDiscussion/stream/commentExtras";
 import { ComposerPlaceholderContext } from "../../discussion/composerPlaceholder";
 import { SubjectChip } from "../../discussion/SubjectChip";
 import { nicknameOf } from "../../Editor/hld/useHldEditor";

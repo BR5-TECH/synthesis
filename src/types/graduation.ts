@@ -9,7 +9,7 @@
 import type { AssistRestReason, RunAssist } from "./assist";
 import type { GraduationObservability } from "./graduationObservability";
 import type { GraduationLogStream } from "./graduationLogs";
-import type { CliDiagnostic, DraftOpenspecChange, GraduationOpenspec } from "./openspec";
+import type { CliDiagnostic, TaskOpenspecChange, GraduationOpenspec } from "./openspec";
 import type {
   PlanRestFields,
   PlanRestReason,
@@ -79,9 +79,9 @@ export const AGENT_WORK_STATES: readonly GraduationRunState[] = [
 /** GRD-FR-FTBQ: the prompt a run answers, as it stood at capture. */
 export interface CapturedGraduationInput {
   draftId: string;
-  /** The draft's name at capture. */
+  /** The task's name at capture. */
   draftName: string;
-  /** The whole text of the draft's one prompt at capture. */
+  /** The whole text of the task's one prompt at capture. */
   prompt: string;
   promptChecksum: string;
   capturedAt: string;
@@ -525,8 +525,8 @@ export interface GraduationMergeRestart {
  * GRD-FR-MRNQ: what makes a run a merge run.
  *
  * A merge run is the only durable record of a stream merge Git could not
- * settle. It has no draft, so `name` is its title wherever a draft run shows
- * its draft's name (GRD-FR-VCTH).
+ * settle. It has no task, so `name` is its title wherever a task run shows
+ * its task's name (GRD-FR-VCTH).
  */
 export interface GraduationMergeData {
   /** `Merge <stream name>`, or `Pull <upstream> into <branch>` (GRD-FR-VCTH). */
@@ -618,14 +618,14 @@ export interface Landing {
 }
 
 /** GRD-FR-BHFP: the kind of a completed run of a branch. */
-export type CompletedRunKind = "draft" | "direct";
+export type CompletedRunKind = "task" | "direct";
 
 /** GRD-FR-BHFP: one completed run whose work is on a branch. */
 export interface BranchCompletedRun {
   runId: string;
   title: string;
-  draftId: string;
-  draftName: string;
+  taskId: string;
+  taskName: string;
   kind: CompletedRunKind;
   landing: Landing;
   runSummary?: RunSummary | null;
@@ -750,7 +750,7 @@ export interface GraduationRun {
   prSummary?: PrSummaryData | null;
   /** GRD-FR-LKGC: present on a propose run alone. */
   openspec?: GraduationOpenspec | null;
-  /** GRD-FR-UUGP: the run summary of a completed draft run's `ready` review. */
+  /** GRD-FR-UUGP: the run summary of a completed task run's `ready` review. */
   runSummary?: RunSummary | null;
   /** GRD-FR-NUSG: absent where no review gave one. */
   behaviors?: BehaviorCheck[];
@@ -818,7 +818,7 @@ export type ProofError =
 /** POD contract: `ProofRecord`, the `proof` of a run. */
 export interface ProofRecord {
   state: ProofState;
-  /** The source draft that keeps the proof of the run. */
+  /** The source task that keeps the proof of the run. */
   draftId?: string | null;
   /** Bytes; saved alone. */
   size?: number | null;
@@ -826,7 +826,7 @@ export interface ProofRecord {
   error?: ProofError | string | null;
 }
 
-/** POD-FR-PVYT, POD-FR-QNZY: the answer of `read_proof` and `read_draft_proof`. */
+/** POD-FR-PVYT, POD-FR-QNZY: the answer of `read_proof` and `read_task_proof`. */
 export interface ProofPage {
   html: string;
   size: number;
@@ -842,8 +842,8 @@ export type ProofStatusState = "none" | "making" | "saved" | "missing" | "not_he
 export interface ProofStatus {
   state: ProofStatusState;
   /** Each state but `none`. */
-  draftId?: string;
-  /** The run of the stored proof, where the draft holds one. */
+  taskId?: string;
+  /** The run of the stored proof, where the task holds one. */
   runId?: string;
   /** Missing alone. */
   error?: ProofError | string;
@@ -876,16 +876,16 @@ export interface GraduationCapacity {
   executorsFull?: boolean;
 }
 
-/** DRS-FR-18: what a draft's row is told about its run. */
-export interface DraftGraduation {
+/** DRS-FR-18: what a task's row is told about its run. */
+export interface TaskGraduation {
   runId: string;
   state: GraduationRunState;
-  /** DRS-FR-19: a non-terminal run holds the draft. */
+  /** DRS-FR-19: a non-terminal run holds the task. */
   locked: boolean;
-  /** DRS-FR-KQTW: a run of this draft committed and is not discarded. */
+  /** DRS-FR-KQTW: a run of this task committed and is not discarded. */
   graduated: boolean;
   /** DRS-FR-VHMB: the change a propose run writes, and the stream it lives on. */
-  openspecChange?: DraftOpenspecChange | null;
+  openspecChange?: TaskOpenspecChange | null;
 }
 
 /** GRD-FR-EFAU: what the queue-changed event carries. */

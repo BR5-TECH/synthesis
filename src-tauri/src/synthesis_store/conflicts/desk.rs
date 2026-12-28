@@ -297,7 +297,7 @@ fn check_file(disk: &Disk<'_>, conflict: &Conflict, value: Option<&Value>) -> Re
     }
     let Some(value) = value else { return Ok(()) };
     let bytes = disk.blob(value).ok_or(super::disk::ERR_WRITE)?;
-    let is_record = conflict.piece.key.first().is_some_and(|rel| rel == crate::drafts::RECORD_FILE);
+    let is_record = conflict.piece.key.first().is_some_and(|rel| rel == crate::tasks::RECORD_FILE);
     let is_valid = match (super::tree::rule_of(&conflict.unit.path).1, String::from_utf8(bytes)) {
         (Join::Plan, Ok(text)) => crate::flow_validation::model::parse_valid(&text).is_ok(),
         (Join::Record, Ok(text)) => text.parse::<toml_edit::Document>().is_ok(),

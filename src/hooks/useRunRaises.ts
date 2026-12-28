@@ -41,15 +41,15 @@ export function useRunRaises({
   projectKey,
   worktree,
   rootRef,
-  bumpDrafts,
+  bumpTasks,
   raise,
 }: {
   projectKey: string | null;
   worktree: string | null;
   /** Read at delivery time, so the subscription is made once. */
   rootRef: MutableRefObject<{ projectKey: string | null; worktree: string | null }>;
-  /** DRP-FR-35: every surface showing a draft's lock reads it again. */
-  bumpDrafts: () => void;
+  /** DRP-FR-35: every surface showing a task's lock reads it again. */
+  bumpTasks: () => void;
   /** NTF-FR-24: the shell's one caller of the notification facility. */
   raise: (raise: Raise) => void;
 }) {
@@ -83,9 +83,9 @@ export function useRunRaises({
     // that stays in the same rest raises nothing again.
     const raisedEntries = raisedEntriesRef.current;
     void onGraduationRunChanged((payload) => {
-      // DRP-FR-35 / NAW-FR-44: every surface showing a draft's lock re-reads it
+      // DRP-FR-35 / NAW-FR-44: every surface showing a task's lock re-reads it
       // on the same signal, so the panel and any open tab follow the run.
-      bumpDrafts();
+      bumpTasks();
       const { projectKey: key, worktree: tree } = rootRef.current;
       if (!key || !tree) return;
       void api

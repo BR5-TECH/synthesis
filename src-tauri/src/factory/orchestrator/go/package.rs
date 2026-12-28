@@ -37,12 +37,12 @@ impl Package {
     }
 
     /// FOR-FR-LPUN, FOR-FR-GNME: the fingerprint of the first row. A new
-    /// milestone that the Go also creates is part of it, and so is the change
-    /// request of a defect, which has no line of its own.
+    /// milestone that the Go also creates is part of it, and so is the task
+    /// text of a defect, which has no line of its own.
     pub fn head_fingerprint(&self) -> String {
         let of_head = |r: &&MapPlanRow| match r.fields {
             RowFields::CreateMilestone(_) => true,
-            RowFields::NewDraft(_) => self.makes == PackageKind::Defect,
+            RowFields::NewTask(_) => self.makes == PackageKind::Defect,
             _ => false,
         };
         let own = row_fingerprint(self.head());
@@ -52,12 +52,12 @@ impl Package {
         })
     }
 
-    /// The change rows of the package, in proposal order.
+    /// The task rows of the package, in proposal order.
     pub fn changes(&self) -> impl Iterator<Item = &MapPlanRow> {
         self.rows
             .iter()
             .filter_map(|key| self.row(key))
-            .filter(|r| matches!(r.fields, RowFields::NewDraft(_)))
+            .filter(|r| matches!(r.fields, RowFields::NewTask(_)))
     }
 }
 
@@ -106,12 +106,12 @@ pub fn package_of(
             r.key == row_key
                 || milestone.as_ref() == Some(&r.key)
                 || (r.state != RowState::Rejected
-                    && matches!(&r.fields, RowFields::NewDraft(f) if f.parent_row.as_deref() == Some(row_key)))
+                    && matches!(&r.fields, RowFields::NewTask(f) if f.parent_row.as_deref() == Some(row_key)))
         })
         .map(|r| r.key.clone())
         .collect();
     let package = Package { rows, head_row: row_key.to_string(), makes, proposal };
-    // A defect with no change request has nothing to start.
+    // A defect with no task has nothing to start.
     if makes == PackageKind::Defect && package.changes().next().is_none() {
         return Err(FactoryError::new(ERR_UNKNOWN_ITEM, "The proposal holds no such work."));
     }
@@ -144,9 +144,9 @@ pub fn made_by<R: Runtime>(
     Ok(row.and_then(|r| kind_of_row(r, &settings)))
 }
 
-/// The draft that an accepted change row made, or `None`.
-pub fn made_draft(row: &MapPlanRow) -> Option<String> {
-    row.result.as_ref()?.draft_id.clone()
+/// The task that an accepted change row made, or `None`.
+pub fn made_task(row: &MapPlanRow) -> Option<String> {
+    row.result.as_ref()?.task_id.clone()
 }
 
 /// FOR-FR-LPUN: the fingerprint of a row: the hash of what it proposes, with

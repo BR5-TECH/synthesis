@@ -198,7 +198,7 @@ function snapshot(): number {
  * One conversation by id, loading it on first use when nothing has published it.
  *
  * The load is kicked off from the subscribe callback rather than from an effect,
- * so a caller gets it by subscribing at all — the same shape `draftProposals`
+ * so a caller gets it by subscribing at all — the same shape `taskProposals`
  * uses, and for the same reason: every consumer wants the record.
  */
 export function useConversationThread(

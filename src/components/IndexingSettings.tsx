@@ -17,7 +17,7 @@ import * as api from "../api";
 import { useEmbeddingsStatus } from "../hooks/useEmbeddingsStatus";
 import { logInfo, logWarn } from "../logging";
 import type { EmbeddingModel, EmbeddingsSettings } from "../types";
-import { Modal } from "./DraftsPanelParts";
+import { Modal } from "./TasksPanelParts";
 import { DownloadProgress, JobProgress } from "./IndexingParts";
 
 function errorText(e: unknown): string {

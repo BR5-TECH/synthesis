@@ -178,8 +178,8 @@ pub fn question_set_lock(thread_id: &str) -> std::sync::MutexGuard<'static, ()> 
 /// borrowed scope on demand.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DiscussionRef {
-    Draft {
-        draft_id: String,
+    Task {
+        task_id: String,
     },
     Artifact {
         artifact_id: String,
@@ -212,7 +212,7 @@ impl DiscussionRef {
     /// The thread this discussion's log is reached by (CMS-FR-55).
     pub fn thread_ref(&self) -> ThreadRef<'_> {
         match self {
-            DiscussionRef::Draft { draft_id } => ThreadRef::discussion(draft_id),
+            DiscussionRef::Task { task_id } => ThreadRef::discussion(task_id),
             DiscussionRef::Artifact { artifact_id } => ThreadRef::artifact_discussion(artifact_id),
             DiscussionRef::Note { note_id } => ThreadRef::note_discussion(note_id),
             DiscussionRef::Map => ThreadRef::map_discussion(),
@@ -241,7 +241,7 @@ pub fn discussion_ref_of(discussion: &Discussion) -> Option<DiscussionRef> {
     }
     Some(match &discussion.target {
         DiscussionTarget::Note { note_id } => DiscussionRef::Note { note_id: note_id.clone() },
-        DiscussionTarget::Draft { draft_id } => DiscussionRef::Draft { draft_id: draft_id.clone() },
+        DiscussionTarget::Task { task_id } => DiscussionRef::Task { task_id: task_id.clone() },
         DiscussionTarget::Artifact { artifact_id } => {
             DiscussionRef::Artifact { artifact_id: artifact_id.clone() }
         }

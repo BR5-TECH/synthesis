@@ -1,6 +1,6 @@
 //! Decide prompt changes tool (`DPC-decide-prompt-changes-tool.md`).
 //!
-//! The twin of `decide_draft_changes` for a file the project already holds: a
+//! The twin of `decide_task_changes` for a file the project already holds: a
 //! published prompt or a project document. Each entry runs the operation of
 //! the matching chip of the file's review, through the same functions the
 //! chip's command calls (PCP-FR-MXSB). So a decision by tool is the author's

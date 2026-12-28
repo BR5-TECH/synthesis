@@ -68,7 +68,7 @@ export function useBottomPanelSurface(
       return;
     }
     let cancelled = false;
-    // DDS-FR-PNXR: how each draft's tab is split, restored per draft. It goes
+    // DDS-FR-PNXR: how each task's tab is split, restored per task. It goes
     // through its own store rather than being read out here, because that store
     // is also what writes it — and a ratio the author sets is written against
     // the same record this read returns.

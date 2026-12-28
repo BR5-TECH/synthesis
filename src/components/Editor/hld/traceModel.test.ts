@@ -14,7 +14,7 @@ const trace: HldTrace = {
     { itemId: "f1", kind: "feature", name: "Card capture", status: "waiting" },
     { itemId: "t1", kind: "task", name: "Tokenize", status: "awaiting_merge" },
   ],
-  changeRequests: [{ itemId: "t1", changeRequest: { kind: "draft", draftId: "d-t1" } }],
+  tasks: [{ itemId: "t1", taskText: { kind: "task", taskId: "d-t1" } }],
   runs: [{ itemId: "t1", runId: "r-t1", state: "reviewing" }],
   commits: [{ itemId: "t2", commit: "abc123" }],
 };
@@ -22,7 +22,7 @@ const trace: HldTrace = {
 describe("trace band", () => {
   it("HLE-FR-ZQZR: the words of each count", () => {
     expect(countWords("roadmap", 2)).toBe("2 roadmap items");
-    expect(countWords("change_requests", 1)).toBe("1 change request");
+    expect(countWords("tasks", 1)).toBe("1 task");
     expect(countWords("runs", 2)).toBe("2 runs");
     expect(countWords("merged", 1)).toBe("1 merged");
     expect(countWords("off_hld", 0)).toBe("off-HLD 0");
@@ -33,7 +33,7 @@ describe("trace band", () => {
     expect(rows.roadmap).toEqual([
       expect.objectContaining({ milestone: "Beta", label: "Card capture", status: "waiting", route: { kind: "plan_feature", itemId: "f1" } }),
     ]);
-    expect(rows.change_requests).toEqual([
+    expect(rows.tasks).toEqual([
       expect.objectContaining({ milestone: "Beta", label: "Tokenize", status: "awaiting merge", route: { kind: "change_request", itemId: "t1" } }),
     ]);
     expect(rows.runs[0]).toEqual(expect.objectContaining({ status: "reviewing", route: { kind: "run", runId: "r-t1", view: "run" } }));

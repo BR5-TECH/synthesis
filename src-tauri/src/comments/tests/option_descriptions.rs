@@ -5,13 +5,13 @@
 use super::question_sets::{answer_for, described_at, option_at, set_for, set_path};
 use super::*;
 
-/// One discussion of a fresh draft, for the tests below.
+/// One discussion of a fresh task, for the tests below.
 fn discussion() -> (tempfile::TempDir, String, Discussion) {
     let dir = temp_root();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let draft_id = make_draft(&root, "Ontology");
-    let thread = open_discussion(&root, &draft_id, "shall we?", "2026-09-10T11:00:00Z");
-    (dir, draft_id, thread)
+    let task_id = make_task(&root, "Ontology");
+    let thread = open_discussion(&root, &task_id, "shall we?", "2026-09-10T11:00:00Z");
+    (dir, task_id, thread)
 }
 
 fn submit(root: &crate::fs::RootFs, thread: &Discussion, set: &PendingQuestionSet) -> Discussion {
@@ -100,7 +100,7 @@ fn a_set_recorded_without_descriptions_still_submits() {
 /// `description` on any option, reads back with none.
 #[test]
 fn a_record_written_without_descriptions_reads_back() {
-    let (dir, draft_id, thread) = discussion();
+    let (dir, task_id, thread) = discussion();
     let root = crate::fs::RootFs::for_root(dir.path());
     let legacy = serde_json::json!({
         "setId": "s1",
@@ -112,7 +112,7 @@ fn a_record_written_without_descriptions_reads_back() {
             { "position": 2, "value": "two — paired specs" },
         ] }],
     });
-    let path = set_path(&root, &draft_id, &thread.id);
+    let path = set_path(&root, &task_id, &thread.id);
     root.create_file(&path, crate::fs::CreateMode::Exclusive).unwrap();
     root.write_bytes_atomic(&path, &serde_json::to_vec(&legacy).unwrap()).unwrap();
 
@@ -126,7 +126,7 @@ fn a_record_written_without_descriptions_reads_back() {
 /// disk, and an option without one writes no `description` key.
 #[test]
 fn a_recorded_set_keeps_its_descriptions_on_disk() {
-    let (dir, draft_id, thread) = discussion();
+    let (dir, task_id, thread) = discussion();
     let root = crate::fs::RootFs::for_root(dir.path());
     let mut set = set_for(&thread.id, "s1", &["one or two?"]);
     set.questions[0].options = vec![described_at(1, "One", "Easy to find."), option_at(2, "Two")];
@@ -134,7 +134,7 @@ fn a_recorded_set_keeps_its_descriptions_on_disk() {
 
     assert_eq!(read_question_set(&root, &root, &thread.id), Some(set));
     let raw: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(set_path(&root, &draft_id, &thread.id)).unwrap())
+        serde_json::from_slice(&std::fs::read(set_path(&root, &task_id, &thread.id)).unwrap())
             .unwrap();
     let options = &raw["questions"][0]["options"];
     assert_eq!(options[0]["description"], "Easy to find.");
@@ -146,12 +146,12 @@ fn a_recorded_set_keeps_its_descriptions_on_disk() {
 /// key folds to an empty list.
 #[test]
 fn the_log_line_carries_descriptions_only_where_there_are_some() {
-    let (dir, draft_id, thread) = discussion();
+    let (dir, task_id, thread) = discussion();
     let root = crate::fs::RootFs::for_root(dir.path());
     let set = set_for(&thread.id, "s1", &["one or two?"]);
     let folded = submit(&root, &thread, &set);
 
-    let lines: Vec<serde_json::Value> = discussion_log_lines(&root, &draft_id)
+    let lines: Vec<serde_json::Value> = discussion_log_lines(&root, &task_id)
         .iter()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
@@ -191,7 +191,7 @@ fn the_comment_wire_shape_names_the_descriptions() {
 /// submitted in one path, and its question comment carries no descriptions.
 #[test]
 fn a_record_written_without_descriptions_submits_end_to_end() {
-    let (dir, draft_id, thread) = discussion();
+    let (dir, task_id, thread) = discussion();
     let root = crate::fs::RootFs::for_root(dir.path());
     let legacy = serde_json::json!({
         "setId": "old",
@@ -203,7 +203,7 @@ fn a_record_written_without_descriptions_submits_end_to_end() {
             { "position": 2, "value": "two — paired specs" },
         ] }],
     });
-    let path = set_path(&root, &draft_id, &thread.id);
+    let path = set_path(&root, &task_id, &thread.id);
     root.create_file(&path, crate::fs::CreateMode::Exclusive).unwrap();
     root.write_bytes_atomic(&path, &serde_json::to_vec(&legacy).unwrap()).unwrap();
 

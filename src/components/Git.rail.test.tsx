@@ -3,8 +3,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { Git } from "./Git";
-import type { ReadyTasksBinding } from "./GitReadyTasks";
-import { pollingView, readyTask } from "../test/githubPollingFixtures";
+import type { ReadyIssuesBinding } from "./GitReadyIssues";
+import { pollingView, readyIssue } from "../test/githubPollingFixtures";
 
 // The left rail's section controls (GIT-FR-02, GIT-FR-WQHD).
 
@@ -22,9 +22,9 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const readyTasks: ReadyTasksBinding = {
+const readyIssues: ReadyIssuesBinding = {
   polling: {
-    view: pollingView({ tasks: [readyTask(), readyTask(), readyTask()] }),
+    view: pollingView({ readyIssues: [readyIssue(), readyIssue(), readyIssue()] }),
     readError: null,
     pollInFlight: false,
     refreshError: null,
@@ -47,7 +47,7 @@ describe("the section controls (GIT-FR-02, GIT-FR-WQHD)", () => {
       <Git
         onSwitchWorktree={vi.fn(async () => ({ ok: true as const }))}
         canCheckOutBranches
-        readyTasks={readyTasks}
+        readyIssues={readyIssues}
       />,
     );
     const tabs = screen.getAllByRole("tab");
@@ -55,7 +55,7 @@ describe("the section controls (GIT-FR-02, GIT-FR-WQHD)", () => {
       "Commits",
       "Branches",
       "PRs",
-      "Ready tasks3",
+      "Ready issues3",
       "Logs",
     ]);
     // Exactly one section shows at a time.
@@ -67,7 +67,7 @@ describe("the section controls (GIT-FR-02, GIT-FR-WQHD)", () => {
       <Git
         onSwitchWorktree={vi.fn(async () => ({ ok: true as const }))}
         canCheckOutBranches
-        readyTasks={readyTasks}
+        readyIssues={readyIssues}
       />,
     );
     const list = screen.getByRole("tablist", { name: "Git sections" });
@@ -86,7 +86,7 @@ describe("the section controls (GIT-FR-02, GIT-FR-WQHD)", () => {
       <Git
         onSwitchWorktree={vi.fn(async () => ({ ok: true as const }))}
         canCheckOutBranches
-        readyTasks={readyTasks}
+        readyIssues={readyIssues}
       />,
     );
     for (const name of ["Branches", "PRs", "Logs", "Commits"]) {
@@ -95,7 +95,7 @@ describe("the section controls (GIT-FR-02, GIT-FR-WQHD)", () => {
       await userEvent.keyboard("{Enter}");
       expect(tab).toHaveAttribute("aria-selected", "true");
     }
-    const ready = screen.getByRole("tab", { name: /Ready tasks/ });
+    const ready = screen.getByRole("tab", { name: /Ready issues/ });
     ready.focus();
     await userEvent.keyboard(" ");
     expect(ready).toHaveAttribute("aria-selected", "true");

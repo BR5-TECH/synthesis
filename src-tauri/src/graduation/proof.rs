@@ -1,8 +1,8 @@
 //! Proof of delivery (`POD-proof-of-delivery.md`).
 //!
-//! After a `ready` review a run of a draft makes one more agent turn, the proof
+//! After a `ready` review a run of a task makes one more agent turn, the proof
 //! step, that writes one HTML page about the work. The host stores that page
-//! beside the source draft of the run (DRS-FR-SIMY), so the proof outlives the
+//! beside the source task of the run (DRS-FR-SIMY), so the proof outlives the
 //! branch of the run. The proof is evidence, not a gate: a step that fails
 //! records a missing page and never takes committed work back. No agent
 //! receives the page (POD-FR-DEGH).
@@ -30,13 +30,13 @@ pub const ERR_PROOF_NOT_MISSING: &str = "proof_not_missing";
 pub const ERR_PROOF_TARGET_GONE: &str = "proof_target_gone";
 /// POD-FR-AKZX: another run holds the queue of the run.
 pub const ERR_QUEUE_BUSY: &str = "queue_busy";
-/// POD-FR-AKZX: the run has no source draft.
-pub const ERR_PROOF_NO_DRAFT: &str = "proof_no_draft";
-/// POD-FR-AKZX: the draft holds the proof of a run that was created later.
+/// POD-FR-AKZX: the run has no source task.
+pub const ERR_PROOF_NO_TASK: &str = "proof_no_task";
+/// POD-FR-AKZX: the task holds the proof of a run that was created later.
 pub const ERR_PROOF_SUPERSEDED: &str = "proof_superseded";
 /// POD-FR-PVYT, POD-FR-PPPU, POD-FR-QNZY: the page is not saved.
 pub const ERR_PROOF_NOT_SAVED: &str = "proof_not_saved";
-/// POD-FR-PVYT: the draft holds the proof of another run.
+/// POD-FR-PVYT: the task holds the proof of another run.
 pub const ERR_PROOF_REPLACED: &str = "proof_replaced";
 /// POD-FR-REEG: the proof is not yet on this machine.
 pub const ERR_PROOF_NOT_HERE: &str = "proof_not_here";
@@ -44,9 +44,9 @@ pub const ERR_PROOF_NOT_HERE: &str = "proof_not_here";
 pub const ERR_PAGES_NOT_CONFIGURED: &str = "pages_not_configured";
 
 /// POD-FR-LWJV: whether the proof step applies to the kind of `run`. It applies
-/// to a draft run on a stream and to an OpenSpec apply run, and to no direct,
+/// to a task run on a stream and to an OpenSpec apply run, and to no direct,
 /// merge, pull, PR summary, propose, or rework run. The run also needs a source
-/// draft ([`source_draft`]).
+/// task ([`source_task`]).
 pub fn applies_to(run: &GraduationRun) -> bool {
     if run.is_direct() || run.is_merge() || run.is_pull() || run.is_pr_summary() {
         return false;
@@ -57,10 +57,10 @@ pub fn applies_to(run: &GraduationRun) -> bool {
     }
 }
 
-/// POD-FR-WMGJ: the source draft of `run`, the draft that keeps its proof, or
-/// `None` where the step does not apply to the run or the draft is not in the
+/// POD-FR-WMGJ: the source task of `run`, the task that keeps its proof, or
+/// `None` where the step does not apply to the run or the task is not in the
 /// project.
-pub fn source_draft<R: tauri::Runtime>(
+pub fn source_task<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &GraduationRun,
 ) -> Option<String> {
@@ -68,11 +68,11 @@ pub fn source_draft<R: tauri::Runtime>(
         return None;
     }
     let id = match change_of(app, run) {
-        Some(change) => propose_draft(app, run, &change)?,
-        None => run.input.draft_id.clone(),
+        Some(change) => propose_task(app, run, &change)?,
+        None => run.input.task_id.clone(),
     };
     let root = crate::factory::settings::project_root(app).ok()?;
-    crate::drafts::draft_dir(&root, &id).ok().map(|_| id)
+    crate::tasks::task_dir(&root, &id).ok().map(|_| id)
 }
 
 /// POD-FR-WMGJ, POD-FR-YQXC: the OpenSpec change that `run` proves: the change
@@ -100,10 +100,10 @@ pub fn change_among(runs: &[GraduationRun], run: &GraduationRun) -> Option<Strin
     None
 }
 
-/// POD-FR-WMGJ: the draft of the newest propose run that wrote `change`, the
+/// POD-FR-WMGJ: the task of the newest propose run that wrote `change`, the
 /// change of `run`: on the stream of `run`, or with its commit at the head of
 /// that stream.
-fn propose_draft<R: tauri::Runtime>(
+fn propose_task<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run: &GraduationRun,
     change: &str,
@@ -115,7 +115,7 @@ fn propose_draft<R: tauri::Runtime>(
         .filter(|other| {
             other.state != GraduationRunState::Discarded
                 && !other.commits.is_empty()
-                && !other.input.draft_id.is_empty()
+                && !other.input.task_id.is_empty()
                 && other.openspec.as_ref().is_some_and(|data| {
                     data.phase == crate::graduation::openspec_start::PHASE_PROPOSE
                         && data.change == change
@@ -130,7 +130,7 @@ fn propose_draft<R: tauri::Runtime>(
             other.stream_id == run.stream_id
                 || head.as_deref().is_some_and(|worktree| git::head_holds(worktree, other))
         })
-        .map(|other| other.input.draft_id.clone())
+        .map(|other| other.input.task_id.clone())
 }
 
 /// POD-FR-AUVH: the test switch of the proof step.
@@ -168,7 +168,7 @@ pub fn setting_on<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
     }
 }
 
-/// POD-FR-LWJV, POD-FR-AUVH, POD-FR-JUWC: the source draft of the proof step
+/// POD-FR-LWJV, POD-FR-AUVH, POD-FR-JUWC: the source task of the proof step
 /// that `run` makes after the commit of its `ready` review, or `None` where it
 /// makes no step.
 pub fn step_applies<R: tauri::Runtime>(
@@ -178,13 +178,13 @@ pub fn step_applies<R: tauri::Runtime>(
     if !setting_on(app) {
         return None;
     }
-    let draft_id = source_draft(app, run);
-    if draft_id.is_none() && applies_to(run) {
+    let task_id = source_task(app, run);
+    if task_id.is_none() && applies_to(run) {
         let message = "proof of delivery makes no step";
-        let fields = log_fields! { "reason" => "no_source_draft" };
+        let fields = log_fields! { "reason" => "no_source_task" };
         log_step(app, crate::logging::LogLevel::Info, message, &run.id, fields);
     }
-    draft_id
+    task_id
 }
 
 /// POD-FR-IRCO: whether `bytes` start with an HTML document type or an `html`

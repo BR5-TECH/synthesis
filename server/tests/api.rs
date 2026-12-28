@@ -201,31 +201,31 @@ async fn the_conflict_rules_answer_over_the_surface() {
     );
 }
 
-// SAS-FR-GBWS, SAS-FR-JZAC: a draft is written, updated by revision, and
+// SAS-FR-GBWS, SAS-FR-JZAC: a task is written, updated by revision, and
 // refused when the revision is stale.
 #[tokio::test]
-async fn a_draft_is_written_and_updated_by_revision() {
+async fn a_task_is_written_and_updated_by_revision() {
     let api = Api::new();
     let project_id = api.post("/v1/projects", json!({"display_name": "A project"})).await.id();
 
     let created = api
         .post(
-            &format!("/v1/projects/{project_id}/drafts"),
-            json!({"title": "A draft", "content": "First"}),
+            &format!("/v1/projects/{project_id}/tasks"),
+            json!({"title": "A task", "content": "First"}),
         )
         .await;
     assert_eq!(created.status, StatusCode::CREATED);
-    let draft_id = created.id();
+    let task_id = created.id();
     assert_eq!(created.member("revision"), 1);
 
     let updated = api
-        .patch(&format!("/v1/drafts/{draft_id}"), json!({"revision": 1, "content": "Second"}))
+        .patch(&format!("/v1/tasks/{task_id}"), json!({"revision": 1, "content": "Second"}))
         .await;
     assert_eq!(updated.status, StatusCode::OK);
     assert_eq!(updated.member("revision"), 2);
 
     let stale = api
-        .patch(&format!("/v1/drafts/{draft_id}"), json!({"revision": 1, "content": "Third"}))
+        .patch(&format!("/v1/tasks/{task_id}"), json!({"revision": 1, "content": "Third"}))
         .await;
     assert_eq!(stale.status, StatusCode::CONFLICT);
     assert_eq!(stale.code(), "stale_revision");
@@ -286,7 +286,7 @@ async fn the_effective_permissions_are_read_over_the_surface() {
     assert_eq!(answer.member("user_id").as_str(), Some(user_id.as_str()));
     let permissions = answer.member("permissions").as_array().expect("a list");
     assert_eq!(permissions.len(), 10);
-    assert!(permissions.iter().any(|item| item == "draft.create"));
+    assert!(permissions.iter().any(|item| item == "task.create"));
     assert!(!permissions.iter().any(|item| item == "project.manage_acl"));
 }
 

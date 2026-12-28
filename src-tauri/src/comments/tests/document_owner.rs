@@ -172,10 +172,8 @@ fn a_document_fragment_path_is_the_document_id() {
         );
     }
     assert_eq!(validate_fragment(&document(), &fragment(3, 3)), Err(ERR_INVALID_FRAGMENT.into()));
-    let other_owner = FragmentTarget {
-        owner: DiscussionTarget::Draft { draft_id: "d".into() },
-        ..fragment(0, 2)
-    };
+    let other_owner =
+        FragmentTarget { owner: DiscussionTarget::Task { task_id: "d".into() }, ..fragment(0, 2) };
     assert_eq!(validate_fragment(&document(), &other_owner), Err(ERR_INVALID_FRAGMENT.into()));
 }
 

@@ -55,7 +55,7 @@ fn the_executor_is_not_reachable_from_the_frontend() {
 fn claude_codes_generated_invocation_is_exactly_the_descriptor() {
     let harness = harness_for("claude_code");
     let runtime = RecordingRuntime::replying(&valid_claude_stdout());
-    let outcome = run(&harness, runtime.clone(), task("revise the draft")).expect("runs");
+    let outcome = run(&harness, runtime.clone(), task("revise the task")).expect("runs");
 
     let recorded = runtime.only_run();
     let (uid, gid) = descriptor::host_ids();
@@ -146,7 +146,7 @@ fn claude_codes_generated_invocation_is_exactly_the_descriptor() {
     // EAC-FR-09: the serialized task, on stdin and nowhere else — carrying the
     // executor's response contract beside it (EAC-FR-35).
     let (sent, contract) = split_task_document(&recorded.stdin);
-    assert_eq!(sent.instruction, "revise the draft");
+    assert_eq!(sent.instruction, "revise the task");
     assert_eq!(contract, *RESPONSE_CONTRACT);
 
     assert_eq!(outcome.process_outcome, ProcessOutcome::Completed);

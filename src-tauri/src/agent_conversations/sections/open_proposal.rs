@@ -2,7 +2,7 @@
 //! (`AGC-agent-conversations.md` AGC-FR-EPNB, AGC-FR-TCCV).
 //!
 //! The author names a change by its place ("the second change"), and the
-//! agent maps that place to a hunk id for `decide_draft_changes` or
+//! agent maps that place to a hunk id for `decide_task_changes` or
 //! `decide_prompt_changes`. So the history ends with every hunk of the open
 //! proposal, in proposal order, each with its id, its place, its stored state,
 //! and a bounded excerpt of its text.
@@ -25,14 +25,14 @@ struct OpenHunk {
 }
 
 /// AGC-FR-TCCV: the open proposal of the target, read through
-/// `read_proposal_changes` (DCP-FR-HNWD) on a draft target and through
+/// `read_proposal_changes` (DCP-FR-HNWD) on a task target and through
 /// `read_prompt_proposal_changes` (PCP-FR-LQLT) on an artifact target. Both
 /// reads run no reconciliation and write nothing (CVL-FR-09).
 fn open_hunks(roots: Roots<'_>, target: &DiscussionTarget) -> Option<(String, Vec<OpenHunk>)> {
     match target {
-        DiscussionTarget::Draft { draft_id } => {
-            let open = crate::draft_proposals::pending_for(roots.synthesis, draft_id)?;
-            let proposal = crate::draft_proposals::read_proposal_changes(roots.synthesis, draft_id)
+        DiscussionTarget::Task { task_id } => {
+            let open = crate::task_proposals::pending_for(roots.synthesis, task_id)?;
+            let proposal = crate::task_proposals::read_proposal_changes(roots.synthesis, task_id)
                 .ok()?
                 .into_iter()
                 .find(|proposal| proposal.id == open.id)?;
@@ -66,8 +66,8 @@ fn open_hunks(roots: Roots<'_>, target: &DiscussionTarget) -> Option<(String, Ve
     }
 }
 
-fn open_hunk(change: crate::draft_proposals::ProposalChange) -> OpenHunk {
-    use crate::draft_proposals::hunks::HunkState;
+fn open_hunk(change: crate::task_proposals::ProposalChange) -> OpenHunk {
+    use crate::task_proposals::hunks::HunkState;
     // AGC-FR-EPNB: the **stored** state, so a held hunk reads as discussing.
     let state = match change.state {
         HunkState::Pending => "pending",

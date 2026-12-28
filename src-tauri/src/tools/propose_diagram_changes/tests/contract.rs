@@ -13,7 +13,7 @@ fn keys(value: &serde_json::Value) -> Vec<String> {
 // and no event of its own.
 #[test]
 fn it_is_a_portable_tool_with_no_command_or_event_of_its_own() {
-    let f = Fixture::new(Subject::Draft);
+    let f = Fixture::new(Subject::Task);
     let definition = rig::tool::tool_definition(&f.tool());
     assert_eq!(definition.name, "propose_diagram_changes");
     assert_eq!(definition.name, NAME);
@@ -33,7 +33,7 @@ fn it_is_a_portable_tool_with_no_command_or_event_of_its_own() {
 // because a call carries `diagrams` or `updates`.
 #[test]
 fn the_definition_is_the_fixed_text_with_four_arguments() {
-    let f = Fixture::new(Subject::Draft);
+    let f = Fixture::new(Subject::Task);
     let tool = f.tool();
     assert_eq!(tool.description(), DESCRIPTION);
     // PDM-FR-QNHY.
@@ -80,9 +80,9 @@ fn the_definition_is_the_fixed_text_with_four_arguments() {
 // conversation, by agent, or by project.
 #[test]
 fn the_definition_is_byte_identical_wherever_it_appears() {
-    let draft = Fixture::new(Subject::Draft);
+    let task = Fixture::new(Subject::Task);
     let artifact = Fixture::new(Subject::Artifact);
-    let one = rig::tool::tool_definition(&draft.tool());
+    let one = rig::tool::tool_definition(&task.tool());
     let two = rig::tool::tool_definition(&artifact.tool());
     let three = rig::tool::tool_definition(&artifact.tool_for(
         ConversationOrigin::stub_artifact("other-thread", "other.md", true),
@@ -95,7 +95,7 @@ fn the_definition_is_byte_identical_wherever_it_appears() {
     }
 }
 
-// PDM-FR-LJGN: no argument names a draft, an artifact, a conversation, a
+// PDM-FR-LJGN: no argument names a task, an artifact, a conversation, a
 // thread, a participant, or an agent.
 #[test]
 fn no_argument_names_a_conversation_an_agent_or_a_participant() {
@@ -106,7 +106,7 @@ fn no_argument_names_a_conversation_an_agent_or_a_participant() {
     }
     for forbidden in [
         "draft",
-        "draft_id",
+        "task_id",
         "artifact",
         "artifact_id",
         "thread",

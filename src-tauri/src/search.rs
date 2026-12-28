@@ -151,8 +151,8 @@ pub enum SearchGroup {
     Artifact,
     /// SCC-FR-UEDP: a document of the Documents collection (semantic mode).
     Document,
-    /// SCC-FR-UDOH: a draft (semantic mode).
-    Draft,
+    /// SCC-FR-UDOH: a task (semantic mode).
+    Task,
     Playbook,
     Workstream,
     Role,
@@ -201,9 +201,9 @@ pub struct SearchHit {
     /// Document group only: the document id (SCC-FR-UEDP).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub document_id: Option<String>,
-    /// Draft group only: the draft id (SCC-FR-UDOH).
+    /// Task group only: the task id (SCC-FR-UDOH).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub draft_id: Option<String>,
+    pub task_id: Option<String>,
     /// Conversation group only, with the three after it (SCC-FR-YRGR).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment_id: Option<String>,
@@ -518,7 +518,7 @@ pub fn hit_for(
         line,
         snippet,
         document_id: None,
-        draft_id: None,
+        task_id: None,
         comment_id: None,
         author: None,
         at: None,

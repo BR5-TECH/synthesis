@@ -1,7 +1,7 @@
 /**
- * The create dialog of the change request tab (`CRA-change-request-approval.md`
- * CRA-FR-UZPE to CRA-FR-IVNM): the author confirms the order of the change
- * requests that have no task yet, and one action creates their tasks.
+ * The create dialog of the task tab (`CRA-task-approval.md`
+ * CRA-FR-UZPE to CRA-FR-IVNM): the author confirms the order of the tasks
+ * that are not in the plan yet, and one action adds them to the plan.
  *
  * The dialog shows the set as it was when it opened, so a read of the state
  * while the action runs moves nothing under the author. An answer that is not
@@ -13,16 +13,16 @@ import * as api from "../../../api";
 import { logInfo, logWarn } from "../../../logging";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import type { FeatureTasksAnswer } from "../../../types/factory";
-import { Modal } from "../../DraftsPanelParts";
-import { createRefusal, createTasksLabel } from "./craModel";
+import { Modal } from "../../TasksPanelParts";
+import { createRefusal, createTasksLabel, createTasksTitle } from "./featureTasksModel";
 
-/** One change request with no task yet, or whose creation did not end. */
+/** One task that is not in the plan yet, or whose addition did not end. */
 export interface PendingChange {
-  draftId: string;
+  taskId: string;
   title: string;
   after: string[];
   itemId: string | null;
-  /** What the stored order names outside the feature: a plan item, or a change request with no task. They stay choices, so no order goes without a word. */
+  /** What the stored order names outside the feature: a plan item, or a task that is not in the plan. They stay choices, so no order goes without a word. */
   outside: { itemId: string; title: string }[];
 }
 
@@ -33,7 +33,7 @@ export interface CreateTasksDialogProps {
   /** CRA-FR-PPQR: an approved task that waits for nothing starts at once. */
   startsAtOnce: boolean;
   changes: readonly PendingChange[];
-  /** The open tasks of the feature, which a change request can wait for. */
+  /** The open tasks of the feature, which a task can wait for. */
   tasks: readonly { itemId: string; title: string }[];
   planRevision: string;
   onClose: () => void;
@@ -49,9 +49,9 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
   const [changes, setChanges] = useState(() => props.changes.map((c) => ({ ...c })));
   const [tasks] = useState(props.tasks);
   const [order, setOrder] = useState(() => {
-    const known = new Set([...props.changes.map((c) => c.draftId), ...props.tasks.map((t) => t.itemId)]);
+    const known = new Set([...props.changes.map((c) => c.taskId), ...props.tasks.map((t) => t.itemId)]);
     const names = (c: PendingChange, id: string) => known.has(id) || c.outside.some((o) => o.itemId === id);
-    return new Map(props.changes.map((c) => [c.draftId, c.after.filter((id) => id !== c.draftId && names(c, id))]));
+    return new Map(props.changes.map((c) => [c.taskId, c.after.filter((id) => id !== c.taskId && names(c, id))]));
   });
   const [approve, setApprove] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -68,10 +68,10 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
     if (refusal !== null && !busy) act.current?.focus();
   }, [refusal, busy]);
 
-  const toggle = (draftId: string, id: string) =>
+  const toggle = (taskId: string, id: string) =>
     setOrder((held) => {
-      const now = held.get(draftId) ?? [];
-      return new Map(held).set(draftId, now.includes(id) ? now.filter((x) => x !== id) : [...now, id]);
+      const now = held.get(taskId) ?? [];
+      return new Map(held).set(taskId, now.includes(id) ? now.filter((x) => x !== id) : [...now, id]);
     });
 
   const create = async () => {
@@ -82,10 +82,10 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
     try {
       // CRA-FR-DKZS: a second call names the plan as it is after the first one.
       const revision = again ? (await api.getFactoryState()).planRevision : props.planRevision;
-      const answer = await api.createFeatureTasks(
+      const answer = await api.addFeatureTasks(
         featureId,
         revision,
-        changes.map((c) => ({ draftId: c.draftId, after: order.get(c.draftId) ?? [] })),
+        changes.map((c) => ({ taskId: c.taskId, after: order.get(c.taskId) ?? [] })),
         approve,
       );
       if (answer.complete) {
@@ -94,8 +94,8 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
         return;
       }
       logWarn(["frontend"], "feature tasks not complete", { ...fields, outcome: answer.error?.code ?? "unknown" });
-      const made = new Map(answer.tasks.map((t) => [t.draftId, t.itemId]));
-      setChanges((held) => held.map((c) => ({ ...c, itemId: made.get(c.draftId) ?? c.itemId })));
+      const made = new Map(answer.tasks.map((t) => [t.taskId, t.itemId]));
+      setChanges((held) => held.map((c) => ({ ...c, itemId: made.get(c.taskId) ?? c.itemId })));
       setPartial(true);
       setRefusal(createRefusal(answer.error));
     } catch (e) {
@@ -112,7 +112,7 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
     if (!busy) onClose();
   };
 
-  const title = `${createTasksLabel(changes.length, false).replace("…", "")} of ${props.featureName}`;
+  const title = createTasksTitle(changes.length, props.featureName);
   return (
     <Modal label={title} onClose={close} returnFocus={props.returnFocus} closeOnScrim={false}>
       <div className="fac-create" data-testid="cra-create-dialog">
@@ -123,16 +123,16 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
           <ul className="fac-create__list">
             {changes.map((change) => {
               const options = [
-                ...changes.filter((c) => c.draftId !== change.draftId).map((c) => ({ id: c.draftId, name: c.title })),
+                ...changes.filter((c) => c.taskId !== change.taskId).map((c) => ({ id: c.taskId, name: c.title })),
                 ...tasks.filter((t) => t.itemId !== change.itemId).map((t) => ({ id: t.itemId, name: t.title })),
                 ...change.outside.map((t) => ({ id: t.itemId, name: t.title })),
               ];
-              const waits = order.get(change.draftId) ?? [];
+              const waits = order.get(change.taskId) ?? [];
               return (
-                <li key={change.draftId} className="fac-create__change" data-testid={`cra-create-${change.draftId}`}>
+                <li key={change.taskId} className="fac-create__task" data-testid={`cra-create-${change.taskId}`}>
                   <p className="fac-create__name">
                     <span>{change.title}</span>
-                    {change.itemId && <span className="badge badge--ok">created</span>}
+                    {change.itemId && <span className="badge badge--ok">in the plan</span>}
                   </p>
                   {options.length > 0 && (
                     <fieldset className="fac-create__waits" disabled={busy}>
@@ -141,7 +141,7 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
                       </legend>
                       {options.map((o) => (
                         <label key={o.id} className="fac-link__choice">
-                          <input type="checkbox" checked={waits.includes(o.id)} onChange={() => toggle(change.draftId, o.id)} />
+                          <input type="checkbox" checked={waits.includes(o.id)} onChange={() => toggle(change.taskId, o.id)} />
                           <span className="fac-link__name" title={o.name}>
                             {o.name}
                           </span>
@@ -176,7 +176,7 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
             {partial ? "Close" : "Cancel"}
           </button>
           <button ref={act} type="button" className="btn btn--primary" disabled={busy} onClick={() => void create()}>
-            {busy ? "Creating…" : partial ? "Continue" : createTasksLabel(changes.length, false).replace("…", "")}
+            {busy ? "Adding…" : partial ? "Continue" : createTasksLabel(changes.length, false).replace("…", "")}
           </button>
         </div>
       </div>

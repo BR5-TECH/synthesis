@@ -105,10 +105,10 @@ export function memoryCommand(cmd: string, a: Any): unknown {
       });
     }
     case "save_agent_memory_entry": {
-      if (/sk-|ghp_|password/i.test(`${a.draft.title} ${a.draft.body}`)) throw "memory_secret";
+      if (/sk-|ghp_|password/i.test(`${a.task.title} ${a.task.body}`)) throw "memory_secret";
       const now = new Date().toISOString();
-      const next = entry(found?.entry.id ?? `n${++seq}`, a.scope, a.draft.kind, a.draft.title, a.draft.body, {
-        expiresAt: a.draft.expiresAt ? `${a.draft.expiresAt}T23:59:59Z` : null,
+      const next = entry(found?.entry.id ?? `n${++seq}`, a.scope, a.task.kind, a.task.title, a.task.body, {
+        expiresAt: a.task.expiresAt ? `${a.task.expiresAt}T23:59:59Z` : null,
         updatedAt: now,
         confirmedAt: now,
       });

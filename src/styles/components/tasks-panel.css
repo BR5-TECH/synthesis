@@ -1,0 +1,178 @@
+/* ---------------------------------------------------------------------------
+   Tasks panel (DRP-tasks-panel.md) + New Artifact workspace
+   (NAW-new-artifact.md)
+   --------------------------------------------------------------------------- */
+
+/* DRP-FR-09: the whole row is the target — name, file count, timestamp and the
+   space around them — so the author aims at a row rather than at the one line
+   inside it that happened to carry a control. */
+.task-row {
+  position: relative;
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.task-row:hover { background: var(--bg-hover); }
+.task-row[aria-selected="true"] { background: var(--bg-active); }
+.task-row:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+/* The labels wrap below the name, so a row with many of them stays in the panel. */
+.task-row__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.task-row__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: min(10ch, 100%);
+  color: var(--fg-1);
+  text-align: left;
+}
+/* DRP non-functional: a long name truncates rather than widening the panel. */
+.task-row__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-row__rename { flex: 1; min-width: 0; }
+/* DRP-FR-11 / NAW-FR-26: a name the binding cannot honour is refused against
+   this field, which keeps the text the author typed. The panel is narrow, so the
+   refusal wraps beneath the field rather than sharing its line. */
+.task-row__rename-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.task-row__rename-error { margin: 0; color: var(--danger); overflow-wrap: anywhere; }
+/* Wraps rather than overflowing: at the panel's minimum width a deeply indented
+   row's meta line — file count, timestamp, and the pending-proposal marker —
+   is wider than what is left of the row, and a non-wrapping line would give the
+   whole panel a horizontal scrollbar (DRP non-functional requirements). */
+.task-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  min-width: 0;
+  color: var(--fg-3);
+  padding-left: 17px;
+}
+.task-row__meta > * { min-width: 0; }
+.task-row__match { padding-left: 17px; }
+
+
+/* NAW-FR-CBUJ / NAW-FR-XRLD: the publication tag in the tab's chrome row. It
+   takes the treatment every other tag in that row takes, because it states a
+   fact about the task on exactly the same terms. */
+.task-workspace__publication {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  padding: 1px var(--sp-1);
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--fg-2);
+}
+.task-workspace__publication[data-state="published"] { cursor: pointer; }
+.task-workspace__publication[data-state="published"]:hover { color: var(--fg-1); }
+/* The text alone carries the failure. The border stays quiet, so one tag in a
+   row of tags does not become the loudest thing in the tab. */
+.task-workspace__publication[data-state="failed"] { color: var(--danger); }
+
+/* NAW-FR-KVFM: the open part and the copy part show as one split control. The
+   wrapper carries the frame, and a divider separates the two parts. */
+.task-workspace__publication-split {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-sm);
+}
+.task-workspace__publication-split > .task-workspace__publication {
+  border: none;
+  border-radius: var(--r-sm) 0 0 var(--r-sm);
+}
+.task-workspace__publication-copy {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border: none;
+  border-left: 1px solid var(--border-2);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  background: none;
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.task-workspace__publication-copy:hover { color: var(--fg-1); }
+.task-workspace__publication-split > button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+/* NAW-FR-LQAF / NAW-FR-HZSW: the publication band under the chrome row, in the
+   geometry the graduation-lock note sets. */
+.task-workspace__publication-band {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 12px 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-1);
+  border-radius: var(--r-sm);
+  color: var(--fg-2);
+}
+.task-workspace__publication-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.task-workspace__publication-actions { display: inline-flex; gap: 6px; }
+.task-workspace__publication-error { color: var(--danger); margin: 0; }
+
+/* NAW-FR-RVGT: every configured remote, with a disabled entry's reason
+   directly beneath it rather than the entry being dropped. */
+.task-publication-picker__origin { color: var(--fg-3); margin: 0 0 8px; }
+.task-publication-picker__remotes { list-style: none; margin: 0; padding: 0; }
+.task-publication-picker__remotes > li { padding: 4px 0; }
+.task-publication-picker__remotes label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.task-publication-picker__url { color: var(--fg-3); }
+.task-publication-picker__reason {
+  margin: 2px 0 0 24px;
+  color: var(--fg-3);
+}
+.task-publication-picker__persist {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.task-publication-picker__name { color: var(--fg-1); }
+
+/* NAW-FR-HNVR: the publication chooser — the root option, the parent rows,
+   and the Type and milestone controls beneath the selected one. */
+.task-publication-chooser__options { display: flex; flex-direction: column; gap: 6px; }
+.task-publication-chooser__option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.task-publication-chooser__option > span { display: flex; flex-direction: column; gap: 2px; }
+.task-publication-chooser__summary { color: var(--fg-2); }
+.task-publication-chooser__detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 0 6px 24px;
+}
+.task-publication-chooser__field { display: flex; align-items: center; gap: 8px; }
+.task-publication-chooser__fixed { margin: 0; color: var(--fg-2); }
+.task-publication-chooser__notice { margin: 0; color: var(--fg-3); }
+.task-workspace__publication-choice { color: var(--fg-3); }
+
+/* DRP-FR-ZRJJ: the GitHub marker of a GitHub-shadow task, distinct from
+   every other marker. */
+.tasks-tree__badge--github {
+  display: inline-flex; align-items: center; gap: 3px;
+  color: var(--accent); background: var(--accent-soft);
+}

@@ -1,9 +1,9 @@
 import { recordEdit } from "../state/editHistory";
 import type { EditSessionStore } from "../state/editSessions";
-import type { DraftChangeProposal, ProjectHandle } from "../types";
+import type { TaskChangeProposal, ProjectHandle } from "../types";
 
 /** DCR-FR-33: a proposal of the outgoing content root. */
-export const pendingProposal: DraftChangeProposal = {
+export const pendingProposal: TaskChangeProposal = {
   id: "dp1",
   draftId: "d-out",
   path: "spec.md",

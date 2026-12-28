@@ -1,10 +1,10 @@
-//! The remote a draft publication reuses, stored in the project-local file.
+//! The remote a task publication reuses, stored in the project-local file.
 
 use serde::{Deserialize, Serialize};
 
 use super::{load_local, update_local, PUBLICATION_REMOTE_KEY};
 
-/// PSS-FR-TQFB: the remote a draft publication reuses — a configured Git
+/// PSS-FR-TQFB: the remote a task publication reuses — a configured Git
 /// remote's name together with its canonicalized URL.
 ///
 /// Both halves are stored because a name alone is not an identity: a remote

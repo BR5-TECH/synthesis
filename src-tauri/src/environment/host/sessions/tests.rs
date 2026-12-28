@@ -106,12 +106,12 @@ async fn the_events_for_a_laptop_that_is_away() {
     sessions.show("one", "w", "/p");
     sessions.leave(one.session, 10);
     sessions.event(NOTIFICATION, None, "{}", 11);
-    sessions.event("drafts-changed", Some("/other"), "{}", 12);
-    sessions.event("drafts-changed", Some("/p"), "{}", 13);
+    sessions.event("tasks-changed", Some("/other"), "{}", 12);
+    sessions.event("tasks-changed", Some("/p"), "{}", 13);
     let (back, outbox) = join(&mut sessions, "one", "a", 0, 14);
     assert!(back.continued);
     let project = Some("/p".to_string());
-    let event = Message::Event { name: "drafts-changed".to_string(), project, number: 1 };
+    let event = Message::Event { name: "tasks-changed".to_string(), project, number: 1 };
     assert_eq!(sent(&outbox).await, [event]);
 }
 

@@ -80,10 +80,10 @@ async fn no_record_holds_the_token() {
     assert!(!text.contains("another-token"), "{text}");
 }
 
-// The non-functional logging rule: no email address, no Draft content, and no
+// The non-functional logging rule: no email address, no Task content, and no
 // Conversation message body reaches a record.
 #[tokio::test]
-async fn no_record_holds_an_email_a_draft_content_or_a_message_body() {
+async fn no_record_holds_an_email_a_task_content_or_a_message_body() {
     let api = Api::new();
     let user = api
         .post("/v1/users", json!({"display_name": "A user", "email": "person@example.com"}))
@@ -95,13 +95,13 @@ async fn no_record_holds_an_email_a_draft_content_or_a_message_body() {
         .await;
     let project_id = project.id();
 
-    let draft = api
+    let task = api
         .post(
-            &format!("/v1/projects/{project_id}/drafts"),
-            json!({"title": "A draft", "content": "The secret draft content"}),
+            &format!("/v1/projects/{project_id}/tasks"),
+            json!({"title": "A task", "content": "The secret task content"}),
         )
         .await;
-    assert_eq!(draft.status, StatusCode::CREATED);
+    assert_eq!(task.status, StatusCode::CREATED);
 
     let conversation = api
         .post(
@@ -120,10 +120,10 @@ async fn no_record_holds_an_email_a_draft_content_or_a_message_body() {
 
     let text = api.logs.text();
     assert!(!text.contains("person@example.com"), "{text}");
-    assert!(!text.contains("The secret draft content"), "{text}");
+    assert!(!text.contains("The secret task content"), "{text}");
     assert!(!text.contains("The secret message body"), "{text}");
     // The title of a record is content as well: a record names identifiers.
-    assert!(!text.contains("A draft"), "{text}");
+    assert!(!text.contains("A task"), "{text}");
     assert!(!text.contains("A conversation"), "{text}");
 }
 

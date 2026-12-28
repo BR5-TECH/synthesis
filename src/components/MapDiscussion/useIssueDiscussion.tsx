@@ -23,7 +23,7 @@ import { mapThreadKey, sameMapNode } from "../../state/specMap/discussion";
 import { changesOnlyItem } from "../../state/mapPlan/derive";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
 import type { AttachmentInput, Discussion, DiscussionTarget, MapNodeRef, ProposalUpdateCounts } from "../../types";
-import { DiscussionColumn, discussionsLoadFailures } from "../DraftDiscussion/DiscussionColumn";
+import { DiscussionColumn, discussionsLoadFailures } from "../TaskDiscussion/DiscussionColumn";
 import type { IssueViewDiscussion } from "../Flow";
 import { OpenItemContext, useMapPlan, type OpenItem } from "../MapPlanProposal";
 import { mapTabLabel, openingCopy } from "./Column";

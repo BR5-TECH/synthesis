@@ -1,4 +1,4 @@
-//! Tests for the entry loop that `DDC-decide-draft-changes-tool.md` and
+//! Tests for the entry loop that `DDC-decide-task-changes-tool.md` and
 //! `DPC-decide-prompt-changes-tool.md` share, against a backend held in
 //! memory. The stores themselves are exercised in the tests of each tool.
 

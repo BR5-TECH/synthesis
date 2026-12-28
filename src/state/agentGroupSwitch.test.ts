@@ -194,7 +194,7 @@ describe("the rows of an agent group", () => {
     id: "turn-arch",
     nickname: "arch",
     group: { groupId: "g", role: "meta", skipped: null },
-    activeToolCalls: [{ id: "call-1", tool: "search_changes", activationSeq: 1, advisor: "sec" }],
+    activeToolCalls: [{ id: "call-1", tool: "search_tasks", activationSeq: 1, advisor: "sec" }],
   });
 
   it("CTA-FR-QXXR: an advisor turn has no pending contribution, and the Meta turn keeps its own", () => {
@@ -203,9 +203,9 @@ describe("the rows of an agent group", () => {
   });
 
   it("CTA-FR-QXXR: the Meta row names the advisor that requested the tool call it shows", () => {
-    expect(activityStatus(meta)).toBe("@sec: Searching changes…");
-    expect(activityStatus({ ...meta, activeToolCalls: [{ id: "c", tool: "search_changes", activationSeq: 1 }] })).toBe(
-      "Searching changes…",
+    expect(activityStatus(meta)).toBe("@sec: Searching tasks…");
+    expect(activityStatus({ ...meta, activeToolCalls: [{ id: "c", tool: "search_tasks", activationSeq: 1 }] })).toBe(
+      "Searching tasks…",
     );
   });
 

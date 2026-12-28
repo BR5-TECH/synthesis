@@ -843,7 +843,7 @@ async fn review_turn<R: tauri::Runtime>(
     }
     if verdict.verdict == ReviewOutcome::Ready || advisory {
         run.observability.settle_pass(&verdict, advisory, None, crate::notes::now_rfc3339());
-        // GRD-FR-AQNW: the counterpart of the commit of a draft run, for a merge
+        // GRD-FR-AQNW: the counterpart of the commit of a task run, for a merge
         // run, is the apply of the merge onto the base branch.
         if run.is_merge() {
             return merge_drive::finish_merge(app, run, worktree);
@@ -863,7 +863,7 @@ async fn review_turn<R: tauri::Runtime>(
                 }
             };
         }
-        // GRD-FR-UUGP: a draft run that is not a direct run keeps the run
+        // GRD-FR-UUGP: a task run that is not a direct run keeps the run
         // summary of its `ready` review. An advisory end is a `revise` verdict,
         // which carries none.
         let summary = summary.filter(|_| !run.is_direct() && !run.is_pr_summary());

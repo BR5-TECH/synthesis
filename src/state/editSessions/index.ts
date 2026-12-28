@@ -37,8 +37,8 @@ export function neverRead(s: EditSession): boolean {
 export class EditSessionStore {
   /**
    * How this store's documents are read and written. Artifacts by default; a
-   * store built over `draftTransport` holds draft files instead and behaves
-   * identically in every other respect, which is what lets a draft be edited in
+   * store built over `taskTransport` holds task files instead and behaves
+   * identically in every other respect, which is what lets a task be edited in
    * the Editor's own surface rather than a lookalike (NAW-FR-11).
    */
   readonly transport: DocumentTransport;
@@ -47,9 +47,9 @@ export class EditSessionStore {
    * EDT-FR-70: whether this store schedules a document's write itself.
    *
    * On for artifacts and plain text files, which write themselves. Off for the
-   * draft-file store a New Artifact tab mounts over: a draft's rest-after-typing
-   * schedule is that tab's own (NAW-FR-13), because writing a draft file also
-   * reports the write in the tab and refreshes the draft list — two things this
+   * task-file store a New Artifact tab mounts over: a task's rest-after-typing
+   * schedule is that tab's own (NAW-FR-13), because writing a task file also
+   * reports the write in the tab and refreshes the task list — two things this
    * store knows nothing about. Two schedules over one buffer would write it
    * twice.
    */
@@ -110,9 +110,9 @@ export class EditSessionStore {
    * it with no prompt.
    */
   watchExternalChanges(): () => void {
-    // Nothing watches a draft's folder, and the event's ids are project-relative
+    // Nothing watches a task's folder, and the event's ids are project-relative
     // paths — subscribing would let an unrelated artifact's change raise a
-    // blocking divergence modal over a draft file whose key happened to match.
+    // blocking divergence modal over a task file whose key happened to match.
     if (!this.transport.watchesExternalChanges) return () => {};
     this.watchCount += 1;
     if (this.watchCount === 1) {
@@ -417,7 +417,7 @@ export class EditSessionStore {
    * EDT-FR-24: adopt a load result as the artifact's new starting point — the
    * buffer, the history floor, and the divergence baseline all move to it. Used
    * for a first open, for "Load from filesystem" (EXC-FR-WDAV), and for a document
-   * rewritten wholesale by an act of the author's own — an accepted draft-change
+   * rewritten wholesale by an act of the author's own — an accepted task-change
    * proposal (`reload`, DCR-FR-12). Never for the revalidating load a reopen
    * performs (EDT-FR-29), which keeps the retained buffer.
    */
@@ -552,7 +552,7 @@ export class EditSessionStore {
    *
    * Distinct from `closeTab`, which retains a record carrying edits so a reopen
    * resumes it (EDT-FR-29). This is for a document that no longer exists — a
-   * deleted draft file (NAW-FR-09), or a draft that was graduated or deleted
+   * deleted task file (NAW-FR-09), or a task that was graduated or deleted
    * (NAW-FR-20 / DRP-FR-12) — where there is nothing left to resume and a
    * retained dirty buffer would be swept into the next teardown's flush and
    * written back to a path the author removed.
@@ -569,7 +569,7 @@ export class EditSessionStore {
    * currently holds.
    *
    * For a document whose bytes were replaced wholesale by an act of the author's
-   * — an accepted draft-change proposal (DCR-FR-12) — rather than one that is
+   * — an accepted task-change proposal (DCR-FR-12) — rather than one that is
    * gone (`forget`). The distinction is what the surface does next: a discarded
    * record leaves a mounted Editor with nothing to show, which is right for a
    * file that no longer exists and wrong for one that was just rewritten.
@@ -625,7 +625,7 @@ export class EditSessionStore {
   /**
    * Move a record to a new id, keeping its buffer, dirty flag, mode and history.
    *
-   * A draft file renamed within its draft is the same document under a new name
+   * A task file renamed within its task is the same document under a new name
    * (NAW-FR-09), so losing the unsaved buffer to the rename would be losing the
    * author's work to a filing decision. The baseline moves with it: the bytes on
    * disk did not change, only where they are.

@@ -16,7 +16,7 @@ import { factoryErrorCode, factoryErrorMessage } from "../../../state/factoryErr
 import { showFactoryDone } from "../../../state/factoryToasts";
 import type { Spend, SpendLimit, SpendScope } from "../../../types";
 import type { DecisionContext } from "../../../types/conversation";
-import { Modal } from "../../DraftsPanelParts";
+import { Modal } from "../../TasksPanelParts";
 import { formatMoney, spendAmount } from "../../Factory/factoryModel";
 
 /** The current milestone, with its release. */

@@ -26,19 +26,19 @@ const keepKey = (e: KeyboardEvent) => {
 export function CoverageCard({
   featureId,
   result,
-  hasChangeRequests,
+  hasTasks,
   agent,
   onCheck,
 }: {
   featureId: string;
   result: TaskCoverage | null | undefined;
   /** TCC-FR-FGIJ: a feature with nothing to compare shows no card. */
-  hasChangeRequests: boolean;
+  hasTasks: boolean;
   agent: string;
   onCheck: () => void;
 }) {
   const [all, setAll] = useState(false);
-  if (result === undefined || (result === null && !hasChangeRequests)) return null;
+  if (result === undefined || (result === null && !hasTasks)) return null;
   const rows = result ? coverageRows(result) : [];
   const gaps = rows.filter(isGap);
   const shown = all ? rows : gaps.slice(0, FIRST_GAPS);
@@ -60,7 +60,7 @@ export function CoverageCard({
             <span className={`badge badge--${badge.tone}`}>{badge.words}</span>
             {result.old && <span className="badge">old</span>}
           </p>
-          {result.old && <p className="fac-cov__line">The ticket or a change request changed after this check.</p>}
+          {result.old && <p className="fac-cov__line">The ticket or a task changed after this check.</p>}
           {rows.length > 0 && <p className="fac-cov__line">{coverageCount(result)}</p>}
           {shown.length > 0 && (
             <ul className="fac-cov__rows">

@@ -49,8 +49,8 @@ impl Eq for ConversationOrigin {}
 pub enum OriginKind {
     ArtifactComment,
     ArtifactDiscussion,
-    DraftComment,
-    DraftDiscussion,
+    TaskComment,
+    TaskDiscussion,
     NoteDiscussion,
     /// AGC-FR-UOPJ: a Map thread, the Map thread and a node thread alike. The
     /// Map has no fragment, so there is no comment kind of it.
@@ -91,8 +91,8 @@ impl ConversationOrigin {
         match (&self.target, self.fragment_target.is_some()) {
             (DiscussionTarget::Artifact { .. }, true) => OriginKind::ArtifactComment,
             (DiscussionTarget::Artifact { .. }, false) => OriginKind::ArtifactDiscussion,
-            (DiscussionTarget::Draft { .. }, true) => OriginKind::DraftComment,
-            (DiscussionTarget::Draft { .. }, false) => OriginKind::DraftDiscussion,
+            (DiscussionTarget::Task { .. }, true) => OriginKind::TaskComment,
+            (DiscussionTarget::Task { .. }, false) => OriginKind::TaskDiscussion,
             (DiscussionTarget::Note { .. }, _) => OriginKind::NoteDiscussion,
             (DiscussionTarget::Map, _) => OriginKind::MapDiscussion,
             (DiscussionTarget::Project, _) => OriginKind::ProjectDiscussion,
@@ -121,13 +121,13 @@ impl ConversationOrigin {
         }
     }
 
-    /// CVL-FR-08: whether this conversation is about a draft, which is what
+    /// CVL-FR-08: whether this conversation is about a task, which is what
     /// decides the ninth tool.
     ///
     /// A conversation about unpublished working material is one an agent may
     /// offer a rewrite of; one about a file already in the project is not.
     pub fn is_draft(&self) -> bool {
-        matches!(self.target, DiscussionTarget::Draft { .. })
+        matches!(self.target, DiscussionTarget::Task { .. })
     }
 
     /// CVL-FR-08: whether this conversation is about a file the project already
@@ -164,11 +164,11 @@ impl ConversationOrigin {
         self.fragment_target.is_none()
     }
 
-    /// The draft this conversation is about, for a caller that needs it without
+    /// The task this conversation is about, for a caller that needs it without
     /// re-matching on the shape.
-    pub fn draft_id(&self) -> Option<&str> {
+    pub fn task_id(&self) -> Option<&str> {
         match &self.target {
-            DiscussionTarget::Draft { draft_id } => Some(draft_id),
+            DiscussionTarget::Task { task_id } => Some(task_id),
             _ => None,
         }
     }
@@ -199,17 +199,17 @@ impl ConversationOrigin {
         }
     }
 
-    pub(crate) fn stub_draft(
+    pub(crate) fn stub_task(
         discussion_id: impl Into<String>,
-        draft_id: impl Into<String>,
+        task_id: impl Into<String>,
         fragment: bool,
     ) -> Self {
-        let draft_id = draft_id.into();
+        let task_id = task_id.into();
         Self {
             discussion_id: discussion_id.into(),
             fragment_target: fragment
-                .then(|| comments::FragmentTarget::in_draft(&draft_id, "a.md", 0, 1, "x")),
-            target: DiscussionTarget::Draft { draft_id },
+                .then(|| comments::FragmentTarget::in_task(&task_id, "a.md", 0, 1, "x")),
+            target: DiscussionTarget::Task { task_id },
         }
     }
 
@@ -260,8 +260,8 @@ impl OriginKind {
         match self {
             OriginKind::ArtifactComment => "artifact_comment",
             OriginKind::ArtifactDiscussion => "artifact_discussion",
-            OriginKind::DraftComment => "draft_comment",
-            OriginKind::DraftDiscussion => "draft_discussion",
+            OriginKind::TaskComment => "draft_comment",
+            OriginKind::TaskDiscussion => "draft_discussion",
             OriginKind::NoteDiscussion => "note_discussion",
             OriginKind::MapDiscussion => "map_discussion",
             OriginKind::ProjectDiscussion => "project_discussion",
@@ -533,7 +533,7 @@ pub const TAG_DISCUSSION_STATE: &str = "discussion_state";
 
 /// AGC-FR-06: the material tag of a **note** turn, which stands where
 /// [`TAG_ARTIFACT`] stands on the four origins whose subject is a file or a
-/// draft.
+/// task.
 ///
 /// Exactly one of the two occurs in any one input: a note turn carries no
 /// `artifact` section, so nothing offers the agent the artifact the note happens
@@ -541,12 +541,12 @@ pub const TAG_DISCUSSION_STATE: &str = "discussion_state";
 pub const TAG_NOTE_CONTEXT: &str = "note_context";
 
 /// AGC-FR-UOPJ: the material tag of a **map** turn. It stands where
-/// [`TAG_ARTIFACT`] stands on a file or a draft, and holds the focus of the turn,
+/// [`TAG_ARTIFACT`] stands on a file or a task, and holds the focus of the turn,
 /// the short summary of the delivery plan, and the plan proposals of the
 /// discussion with the state of each row (MPR-FR-NXDX).
 pub const TAG_MAP_CONTEXT: &str = "map_context";
 
-/// The tag vocabulary of a file-or-draft turn, in presentation order.
+/// The tag vocabulary of a file-or-task turn, in presentation order.
 pub const INPUT_TAGS: [&str; 3] = [TAG_ARTIFACT, TAG_DISCUSSION_HISTORY, TAG_CURRENT_COMMENT];
 
 /// The tag vocabulary of a note turn, in presentation order (AGC-FR-06).
@@ -669,7 +669,7 @@ pub enum InputPart {
 ///
 /// Both sources hand this module the **bytes themselves** rather than a handle:
 /// `read_prompt_images` returns each resolved image's data in its own entry
-/// (per `DAS-draft-assets.md` DAS-FR-22), and `read_attachment_bytes` returns an
+/// (per `DAS-task-assets.md` DAS-FR-22), and `read_attachment_bytes` returns an
 /// attachment's content on the same terms (per `CMS-comments-storage.md`
 /// CMS-FR-67), so assembling a turn takes no second fetch and no path composed
 /// here.

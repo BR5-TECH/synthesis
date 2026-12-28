@@ -207,7 +207,7 @@ pub(super) fn paths_between(
 pub fn commit_author_work(worktree: &Path, message: &str) -> Result<Option<String>, String> {
     let repo = git2::Repository::open(worktree).map_err(|e| e.to_string())?;
     // GTC-FR-19: this writes the worktree's own index, so it takes the hold the
-    // draft-event commit and an outside `git` are excluded by.
+    // task-event commit and an outside `git` are excluded by.
     let _lock = crate::git::index_lock::IndexLock::try_acquire(&repo)?
         .ok_or_else(|| "the repository index is held by another write".to_string())?;
     let mut status = git2::StatusOptions::new();

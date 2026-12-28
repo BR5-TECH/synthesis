@@ -151,7 +151,7 @@ describe("DelegationCard", () => {
     render(<Card record={record([task("3", { state: "failed" })], { id: "g2" })} />);
     expect(screen.getAllByRole("button", { name: "Cancel all" })).toHaveLength(1);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Cancel the task “Task 1” of @sec" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cancel the delegated work “Task 1” of @sec" }));
       fireEvent.click(screen.getByRole("button", { name: "Cancel all" }));
     });
     expect(calls).toEqual([
@@ -165,7 +165,7 @@ describe("DelegationCard", () => {
     render(<Card record={record([task("1", { state: "working" })])} />);
     fireEvent.click(screen.getByRole("button", { name: "Cancel all" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The task could not be cancelled. Try again.",
+      "The delegated work could not be cancelled. Try again.",
     );
     expect(states()).toEqual(["Working"]);
   });

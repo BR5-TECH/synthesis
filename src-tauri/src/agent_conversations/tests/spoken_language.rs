@@ -30,9 +30,9 @@ fn the_language_rules_fill_their_placeholder_in_every_prompt() {
     let agent = Agent { instructions: "Argue.".into(), ..Agent::default() };
     for kind in [
         OriginKind::ArtifactComment,
-        OriginKind::DraftComment,
+        OriginKind::TaskComment,
         OriginKind::ArtifactDiscussion,
-        OriginKind::DraftDiscussion,
+        OriginKind::TaskDiscussion,
         OriginKind::NoteDiscussion,
     ] {
         let with = compile_prompt_for(kind, &agent, rule);
@@ -109,15 +109,15 @@ fn each_target_kind_has_the_language_of_its_text() {
     let thread = h.seed_artifact_thread("spec.md", SPANISH);
     assert_eq!(document_language::document_language(roots, &thread.target, None).name, "Spanish");
     let (_, discussion) = seed_discussion(&h, &["@arch what now?"]);
-    let DiscussionTarget::Draft { draft_id } = &discussion.target else { unreachable!() };
-    let record = crate::drafts::read_draft_record(&root, draft_id).unwrap();
+    let DiscussionTarget::Task { task_id } = &discussion.target else { unreachable!() };
+    let record = crate::tasks::read_task_record(&root, task_id).unwrap();
     let prompt = record.prompt_path.clone().unwrap();
     assert_eq!(
         document_language::document_language(roots, &discussion.target, None).name,
         "English",
         "a short prompt"
     );
-    crate::drafts::save_draft_file_impl(&root, draft_id, &prompt, POLISH).unwrap();
+    crate::tasks::save_task_file_impl(&root, task_id, &prompt, POLISH).unwrap();
     assert_eq!(
         document_language::document_language(roots, &discussion.target, None).name,
         "Polish"

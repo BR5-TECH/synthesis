@@ -34,7 +34,7 @@ pub(crate) fn with_state(builder: tauri::Builder<AppRuntime>) -> tauri::Builder<
         // installation tokens of this process.
         .manage(github_apps::GithubApps::default())
         // GTC-FR-TTSV / GTC-FR-YWRZ: the session memory of the main branch
-        // write guard. The background draft-event committer reads the same
+        // write guard. The background task-event committer reads the same
         // memory (GTC-FR-TTSV).
         .manage(main_branch_write_guard())
         // AIC-FR-03 / AIC-FR-04: the filesystem probe detection and
@@ -80,7 +80,7 @@ pub(crate) fn with_state(builder: tauri::Builder<AppRuntime>) -> tauri::Builder<
         // registry (AGC-FR-23), the graduation state (GRD-FR-BNTC), the
         // sweeper (DAS-FR-14), the publication cache (GHP-FR-IQTK), the
         // polling and delivery state (GPP-FR-DATH, GDP-FR-RJFS), the scan
-        // baseline and candidates (ASC-FR-20, ASC-FR-17), the drafts watcher
+        // baseline and candidates (ASC-FR-20, ASC-FR-17), the tasks watcher
         // (DRS-FR-42), the progress registry
         // (PRG-FR-02), the indexer (BMI-FR-02), the documents (DCL-FR-QGLH),
         // the embeddings (EMB-FR-RFNF), the search (SCC-FR-12) and the MCP

@@ -51,9 +51,9 @@ export function coverageCount(result: TaskCoverage): string {
   return `${rows.filter((r) => !isGap(r)).length} of ${rows.length} requirements covered`;
 }
 
-/** The name of a source: its change request, or the path of a specification. */
+/** The name of a source: its task, or the path of a specification. */
 export const sourceName = (result: TaskCoverage, id: string): string =>
-  result.changeRequests.find((c) => c.id === id)?.name ?? id;
+  result.tasks.find((c) => c.id === id)?.name ?? id;
 
 /** TCC-FR-RBNZ: how many gaps the card shows at first. */
 export const FIRST_GAPS = 5;
@@ -67,10 +67,10 @@ export function coverageNotes(result: TaskCoverage): string[] {
     ...(found > 0 ? [`${found} ${found === 1 ? "requirement" : "requirements"} found by the agent in the text.`] : []),
     ...(quiet > 0 ? [`${quiet} ${quiet === 1 ? "entry asks" : "entries ask"} for nothing, as the agent read it.`] : []),
     ...result.unused.map((id) => `Serves no requirement: ${sourceName(result, id)}`),
-    ...result.notJudged.map((n) => `No change request to check: ${n.name}`),
+    ...result.notJudged.map((n) => `No text to check: ${n.name}`),
   ];
 }
 
 /** TCC-FR-GLYR: the text that asks for the check. */
 export const coverageRequest = (featureName: string): string =>
-  `Check if the change requests of "${featureName}" are enough for its whole ticket.`;
+  `Check if the tasks of "${featureName}" are enough for its whole ticket.`;

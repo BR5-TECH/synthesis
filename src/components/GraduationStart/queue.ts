@@ -5,7 +5,7 @@
  * The hook reads `list_graduation_queue` when the dialog opens and again on
  * every "graduation queue changed" event. A read that fails leaves the runs
  * unread, and the commit message then has no default. The dialog shows no
- * refusal for it. A draft that follows a run says that the run could not be
+ * refusal for it. A task that follows a run says that the run could not be
  * read (GSD-FR-ERPB).
  */
 
@@ -22,7 +22,7 @@ import type { GraduationRun } from "../../types";
  * unread. A late answer of an older read never replaces a newer one. `failed`
  * says that the newest read gave no runs.
  */
-export function useGraduationQueueRuns(draftId: string): {
+export function useGraduationQueueRuns(taskId: string): {
   runs: GraduationRun[] | null;
   failed: boolean;
 } {
@@ -38,7 +38,7 @@ export function useGraduationQueueRuns(draftId: string): {
       if (!live.current || mine !== sequence.current) return;
       if (!found || !Array.isArray(found.runs)) {
         logWarn(["frontend"], "the graduation queue read returned nothing", {
-          draftId,
+          taskId,
         });
         setFailed(true);
         return;
@@ -50,12 +50,12 @@ export function useGraduationQueueRuns(draftId: string): {
       // The typed code alone: a refusal's detail can carry project paths.
       const [code] = splitTyped(String(reason));
       logError(["frontend"], "the graduation queue could not be read", {
-        draftId,
+        taskId,
         code,
       });
       setFailed(true);
     }
-  }, [draftId]);
+  }, [taskId]);
 
   useEffect(() => {
     live.current = true;
@@ -68,14 +68,14 @@ export function useGraduationQueueRuns(draftId: string): {
       })
       .catch(() => {
         logWarn(["frontend"], "the graduation queue events could not be followed", {
-          draftId,
+          taskId,
         });
       });
     return () => {
       live.current = false;
       unlisten?.();
     };
-  }, [readQueue, draftId]);
+  }, [readQueue, taskId]);
 
   return { runs, failed };
 }

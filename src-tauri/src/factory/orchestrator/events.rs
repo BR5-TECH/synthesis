@@ -1,5 +1,5 @@
 //! FOR-FR-MDXF: `"factory changed"`, emitted where a status, the
-//! `delivered_outside` mark of an item, the unpublished change requests, or the
+//! `delivered_outside` mark of an item, the unpublished tasks, or the
 //! plan revision changed since the last emission of the project. FOR-FR-NUTN:
 //! also where the set of old coverage results changed.
 
@@ -13,7 +13,7 @@ use crate::project_scope::events::EmitToProject as _;
 
 use super::model::ItemStatus;
 use super::snapshot::Snapshot;
-use super::store::UnpublishedChangeRequest;
+use super::store::UnpublishedTask;
 
 /// FOR-FR-MDXF: `"factory changed"`, payload `{ revision }`.
 pub const FACTORY_CHANGED: &str = "factory-changed";
@@ -31,7 +31,7 @@ pub struct Emitted {
     /// FOR-FR-DQWM: the ids of the items delivered outside the Factory.
     pub delivered_outside: Vec<String>,
     /// FOR-FR-OBVS: a drop, an archive, or a restore changes this list alone.
-    pub unpublished: Vec<UnpublishedChangeRequest>,
+    pub unpublished: Vec<UnpublishedTask>,
     /// TCV-FR-XPHA: the features whose coverage result is old.
     pub old_coverage: Vec<String>,
     pub paused: bool,

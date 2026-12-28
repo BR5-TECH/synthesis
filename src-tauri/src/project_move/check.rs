@@ -51,13 +51,13 @@ pub fn check(ground: &Ground, active: &Path, app: Option<&AppHandle>) -> MoveChe
     }
     let store = Repository::open(Shelves::new(ground).store());
     if store.is_ok_and(|store| store.state() != RepositoryState::Clean) {
-        blockers.push(blocker("drafts_conflict"));
+        blockers.push(blocker("tasks_conflict"));
     }
     MoveCheck {
         blockers,
         goes: Goes {
             branches: branches(&primary),
-            drafts: drafts(ground),
+            tasks: tasks(ground),
             streams: contents.streams.len(),
             runs: contents.queue.runs.len(),
         },
@@ -118,7 +118,7 @@ fn live(ground: &Ground, app: &AppHandle, known: bool) -> Vec<Blocker> {
         found.push(Blocker { count: Some(machines), ..blocker("machine") });
     }
     if crate::synthesis_store::migrates(app) {
-        found.push(blocker("drafts_migration"));
+        found.push(blocker("tasks_migration"));
     }
     found
 }
@@ -149,8 +149,8 @@ fn branches(repo: &Repository) -> usize {
     })
 }
 
-fn drafts(ground: &Ground) -> usize {
-    let mut waiting = vec![Shelves::new(ground).drafts()];
+fn tasks(ground: &Ground) -> usize {
+    let mut waiting = vec![Shelves::new(ground).tasks()];
     let mut found = 0;
     while let Some(folder) = waiting.pop() {
         let entries = ground.fs.list_dir(&folder).unwrap_or_default();

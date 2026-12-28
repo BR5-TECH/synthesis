@@ -210,7 +210,7 @@ pub fn emit_discussion_changed<R: tauri::Runtime>(
 }
 
 /// CMS-FR-57: open a discussion over a target — a whole one, or about a fragment
-/// of an artifact or a draft prompt — and post its opening comment, both in one
+/// of an artifact or a task prompt — and post its opening comment, both in one
 /// append.
 ///
 /// A `note` target is `not_supported`: a note's discussion is created by
@@ -375,10 +375,10 @@ pub fn add_comment<R: tauri::Runtime>(
 ///
 /// `discussion_id` rather than a bare digest because it is what resolves the scope
 /// (CMS-FR-49) — the same digest can name a file in the project's folder and a
-/// different draft's, and serving the wrong one would leak a draft's private
+/// different task's, and serving the wrong one would leak a task's private
 /// review into a project surface.
 ///
-/// `draft_id` narrows *where the discussion is looked for first* and decides
+/// `task_id` narrows *where the discussion is looked for first* and decides
 /// nothing else: the scope served is still read off the folded discussion. It is
 /// here because locating a discussion by its id alone means reading and folding
 /// every log the scope holds, and this command is on the hot path — a card
@@ -388,13 +388,13 @@ pub fn add_comment<R: tauri::Runtime>(
 pub fn read_comment_attachment(
     discussion_id: String,
     digest: String,
-    draft_id: Option<String>,
+    task_id: Option<String>,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<AttachmentContent, String> {
     let root = project.require_store()?;
     let worktree = project.require_root()?;
     let discussion =
-        locate_discussion_for_attachment(&root, &worktree, &discussion_id, draft_id.as_deref())
+        locate_discussion_for_attachment(&root, &worktree, &discussion_id, task_id.as_deref())
             .ok_or(ERR_DISCUSSION_NOT_FOUND)?;
     read_attachment_in(&root, attachment_scope(&discussion), &discussion, &digest)
 }
@@ -402,11 +402,11 @@ pub fn read_comment_attachment(
 /// CMS-FR-49: which scope's attachment folder a discussion's blobs live in.
 ///
 /// Read off the folded discussion rather than off the caller, so a caller that
-/// named the wrong draft finds no discussion rather than being served another
+/// named the wrong task finds no discussion rather than being served another
 /// scope's file.
 pub(super) fn attachment_scope(discussion: &Discussion) -> LogScope<'_> {
     match &discussion.target {
-        DiscussionTarget::Draft { draft_id } => LogScope::Draft { draft_id },
+        DiscussionTarget::Task { task_id } => LogScope::Task { task_id },
         // CMS-FR-49: a note's blobs live in that note's own folder.
         DiscussionTarget::Note { note_id } => LogScope::NoteDiscussion { note_id },
         DiscussionTarget::Artifact { .. } => LogScope::Artifact,
@@ -426,16 +426,16 @@ pub(super) fn attachment_scope(discussion: &Discussion) -> LogScope<'_> {
     }
 }
 
-/// The discussion an attachment read is against. A `draft_id` hint is tried first
+/// The discussion an attachment read is against. A `task_id` hint is tried first
 /// and a miss falls through to the search over every owner.
 pub(super) fn locate_discussion_for_attachment(
     root: &crate::fs::RootFs,
     worktree: &crate::fs::RootFs,
     discussion_id: &str,
-    draft_id: Option<&str>,
+    task_id: Option<&str>,
 ) -> Option<Discussion> {
-    if let Some(draft_id) = draft_id {
-        let target = DiscussionTarget::Draft { draft_id: draft_id.to_string() };
+    if let Some(task_id) = task_id {
+        let target = DiscussionTarget::Task { task_id: task_id.to_string() };
         if let Some(found) = locate_discussion_of(root, &target, discussion_id) {
             return Some(found);
         }

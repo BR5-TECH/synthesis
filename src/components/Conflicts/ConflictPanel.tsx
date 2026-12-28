@@ -5,7 +5,7 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
-import { createDraft, saveDraftFileContents } from "../../api";
+import { createTask, saveTaskFileContents } from "../../api";
 import { logInfo, logWarn } from "../../logging";
 import { setMessageSubject } from "../../state/messageSubject";
 import {
@@ -116,7 +116,7 @@ export function ConflictPanel({ agent, isReading = false, openerOf, onDiscuss, o
           <div key={notice.id} className="cfl-row" data-notice data-testid="conflict-notice">
             <span className="cfl-row__main">
               <strong>
-                {shortName(notice.now.by)} decided over your change
+                {shortName(notice.now.by)} decided over your version
               </strong>
               <small>{noticeWords(notice.unit, notice.now.value, notice)}</small>
             </span>
@@ -294,10 +294,10 @@ function OpenRow({
     setIsMaking(true);
     try {
       if (!made.current) {
-        const task = await createDraft({ name: `${conflict.unit.name}, part 2`, folder: folderOfTask(conflict.unit.path) });
-        made.current = { id: task.draft.id, file: task.file };
+        const task = await createTask({ name: `${conflict.unit.name}, part 2`, folder: folderOfTask(conflict.unit.path) });
+        made.current = { id: task.task.id, file: task.file };
       }
-      await saveDraftFileContents(made.current.id, made.current.file, String(conflict.waiting.value ?? ""));
+      await saveTaskFileContents(made.current.id, made.current.file, String(conflict.waiting.value ?? ""));
       logInfo(["frontend"], "a task was made from the edits of a conflict", {});
       await take("in_use");
     } catch {

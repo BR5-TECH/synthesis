@@ -1,5 +1,5 @@
 /**
- * The text transformations behind the draft editor's formatting toolbar
+ * The text transformations behind the task editor's formatting toolbar
  * (`../../specifications/ui/NAW-new-artifact.md` NAW-FR-10).
  *
  * Kept pure and separate from the component: a formatting action is a function

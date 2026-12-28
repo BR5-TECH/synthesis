@@ -111,9 +111,9 @@ describe("SynthesisStatusControl details (SSC-FR-WQAN, SSC-FR-PGLB)", () => {
         lastAttemptAt: "2026-12-21T10:42:00Z",
       }),
     );
-    expect(within(panel).getByText("Drafts are not pushed")).toBeInTheDocument();
+    expect(within(panel).getByText("Tasks are not pushed")).toBeInTheDocument();
     expect(within(panel).getByText("The remote cannot be reached")).toBeInTheDocument();
-    expect(within(panel).getByText(/3 changes not pushed\./)).toBeInTheDocument();
+    expect(within(panel).getByText(/3 commits not pushed\./)).toBeInTheDocument();
     expect(within(panel).getByText(/Last attempt \d{2}:\d{2}/)).toBeInTheDocument();
   });
 
@@ -150,7 +150,7 @@ describe("SynthesisStatusControl actions (SSC-FR-TUEC, SSC-FR-BOHS, SSC-FR-NMZV)
   it("SSC-FR-TUEC: blocked shows the message, then the action, then Try again, which starts the migration", async () => {
     backend = createInvoke(BLOCKED);
     backend.answer("start_synthesis_migration", () =>
-      Promise.resolve(withMigration({ state: "running", step: "Copying drafts" })),
+      Promise.resolve(withMigration({ state: "running", step: "Copying tasks" })),
     );
     render(<SynthesisStatusControl />);
     await userEvent.click(await screen.findByRole("button"));
@@ -168,7 +168,7 @@ describe("SynthesisStatusControl actions (SSC-FR-TUEC, SSC-FR-BOHS, SSC-FR-NMZV)
 
     await userEvent.click(within(panel).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(backend.calls("start_synthesis_migration")).toBe(1));
-    expect(await screen.findByRole("status")).toHaveTextContent("Moving drafts to the synthesis branch: Copying drafts");
+    expect(await screen.findByRole("status")).toHaveTextContent("Moving tasks to the synthesis branch: Copying tasks");
   });
 
   it("SSC-FR-TUEC: a failed Try again shows an Error toast and logs", async () => {
@@ -195,7 +195,7 @@ describe("SynthesisStatusControl actions (SSC-FR-TUEC, SSC-FR-BOHS, SSC-FR-NMZV)
       expect(retry).toBeEnabled();
       await userEvent.click(retry);
       await waitFor(() => expect(backend.calls("retry_synthesis_sync")).toBe(1));
-      expect(await screen.findByRole("status")).toHaveTextContent("Pushing drafts");
+      expect(await screen.findByRole("status")).toHaveTextContent("Pushing tasks");
     },
   );
 
@@ -230,7 +230,7 @@ describe("SynthesisStatusControl actions (SSC-FR-TUEC, SSC-FR-BOHS, SSC-FR-NMZV)
     resetConflictsForTest();
     backend = createInvoke(withSync({ state: "synced", conflicts: 0, notices: 1 }));
     render(<SynthesisStatusControl />);
-    await userEvent.click(await screen.findByRole("button", { name: "Your change was replaced" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Your version was replaced" }));
     await userEvent.click(screen.getByRole("button", { name: "See what changed" }));
     expect(asked).toEqual(["conflicts", "conflicts"]);
     stop();
@@ -243,11 +243,11 @@ describe("SynthesisStatusControl old copies (SSC-FR-MJKT, SSC-FR-YVOA, SSC-FR-KE
   it.each([
     [234, "234 old copies"],
     [1, "1 old copy"],
-  ])("SSC-FR-MJKT: with %i the panel says where the drafts are and what stays", async (count, words) => {
+  ])("SSC-FR-MJKT: with %i the panel says where the tasks are and what stays", async (count, words) => {
     const { panel } = await renderOpen(withOldCopies({ count }));
     expect(
       within(panel).getByText(
-        `Your drafts are safe on the synthesis branch. origin/main still tracks ${words} that the application does not use.`,
+        `Your tasks are safe on the synthesis branch. origin/main still tracks ${words} that the application does not use.`,
       ),
     ).toBeInTheDocument();
   });
@@ -313,31 +313,31 @@ describe("SynthesisStatusControl old copies (SSC-FR-MJKT, SSC-FR-YVOA, SSC-FR-KE
   });
 });
 
-describe("SynthesisStatusControl held drafts (SSC-FR-BDZN)", () => {
-  it("SSC-FR-BDZN: Share drafts shares them, and the control goes when none is held", async () => {
-    backend = createInvoke(withSync({ state: "synced", heldDrafts: 2 }));
-    backend.answer("share_drafts", () =>
-      Promise.resolve(withSync({ state: "synced", heldDrafts: 2 })),
+describe("SynthesisStatusControl held tasks (SSC-FR-BDZN)", () => {
+  it("SSC-FR-BDZN: Share tasks shares them, and the control goes when none is held", async () => {
+    backend = createInvoke(withSync({ state: "synced", heldTasks: 2 }));
+    backend.answer("share_tasks", () =>
+      Promise.resolve(withSync({ state: "synced", heldTasks: 2 })),
     );
     render(<SynthesisStatusControl />);
     await userEvent.click(await screen.findByRole("button"));
     expect(
-      screen.getByText("2 drafts have changes that are only on this machine."),
+      screen.getByText("2 tasks have changes that are only on this machine."),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Share drafts" }));
-    await waitFor(() => expect(backend.calls("share_drafts")).toBe(1));
-    act(() => bus.emit("synthesis-status-changed", withSync({ state: "synced", heldDrafts: 0 })));
+    await userEvent.click(screen.getByRole("button", { name: "Share tasks" }));
+    await waitFor(() => expect(backend.calls("share_tasks")).toBe(1));
+    act(() => bus.emit("synthesis-status-changed", withSync({ state: "synced", heldTasks: 0 })));
     await waitFor(() =>
       expect(screen.queryByTestId("chrome-synthesis-status")).not.toBeInTheDocument(),
     );
   });
 
   it("SSC-FR-BDZN: a failed share shows an Error toast", async () => {
-    backend = createInvoke(withSync({ state: "synced", heldDrafts: 1 }));
-    backend.answer("share_drafts", () => Promise.reject(new Error("boom")));
+    backend = createInvoke(withSync({ state: "synced", heldTasks: 1 }));
+    backend.answer("share_tasks", () => Promise.reject(new Error("boom")));
     render(<SynthesisStatusControl />);
     await userEvent.click(await screen.findByRole("button"));
-    await userEvent.click(screen.getByRole("button", { name: "Share drafts" }));
+    await userEvent.click(screen.getByRole("button", { name: "Share tasks" }));
     await waitFor(() => expect(visibleToasts()).toHaveLength(1));
     expect(visibleToasts()[0].level).toBe("Error");
   });
@@ -346,25 +346,25 @@ describe("SynthesisStatusControl held drafts (SSC-FR-BDZN)", () => {
 describe("SynthesisStatusControl answers and events (SSC-FR-HYVR, SSC-FR-BDZN)", () => {
   it("SSC-FR-BDZN, SSC-FR-HYVR: the button waits for its call, and a newer event wins over the answer", async () => {
     let finish: (status: SynthesisStatus) => void = () => {};
-    backend = createInvoke(withSync({ state: "synced", heldDrafts: 1 }));
+    backend = createInvoke(withSync({ state: "synced", heldTasks: 1 }));
     backend.answer(
-      "share_drafts",
+      "share_tasks",
       () => new Promise<SynthesisStatus>((resolve) => (finish = resolve)),
     );
     render(<SynthesisStatusControl />);
     await userEvent.click(await screen.findByRole("button"));
     expect(
-      screen.getByText("1 draft has changes that are only on this machine."),
+      screen.getByText("1 task has changes that are only on this machine."),
     ).toBeInTheDocument();
-    const share = screen.getByRole("button", { name: "Share drafts" });
+    const share = screen.getByRole("button", { name: "Share tasks" });
     await userEvent.click(share);
     await waitFor(() => expect(share).toBeDisabled());
 
-    act(() => bus.emit("synthesis-status-changed", withSync({ state: "pushing", heldDrafts: 0 })));
-    expect(await screen.findByRole("status")).toHaveTextContent("Pushing drafts");
-    await act(async () => finish(withSync({ state: "synced", heldDrafts: 1 })));
+    act(() => bus.emit("synthesis-status-changed", withSync({ state: "pushing", heldTasks: 0 })));
+    expect(await screen.findByRole("status")).toHaveTextContent("Pushing tasks");
+    await act(async () => finish(withSync({ state: "synced", heldTasks: 1 })));
 
-    expect(screen.getByRole("status")).toHaveTextContent("Pushing drafts");
-    expect(screen.queryByRole("button", { name: "Share drafts" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Pushing tasks");
+    expect(screen.queryByRole("button", { name: "Share tasks" })).not.toBeInTheDocument();
   });
 });

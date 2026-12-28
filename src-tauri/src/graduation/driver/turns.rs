@@ -363,11 +363,11 @@ pub(super) fn finish<R: tauri::Runtime>(
         return false;
     }
     // GRD-FR-YTVE / POD-FR-JUWC: the proof step comes after the commit.
-    if let Some(draft_id) = crate::graduation::proof::step_applies(app, run) {
+    if let Some(task_id) = crate::graduation::proof::step_applies(app, run) {
         run.run_summary = summary;
         run.proof = crate::graduation::ProofRecord::of_state(
             crate::graduation::ProofState::Pending,
-            Some(draft_id),
+            Some(task_id),
         );
         return transitions::transition(app, run, GraduationRunState::Proving).is_ok();
     }
@@ -467,7 +467,7 @@ pub(super) fn commit_stopped_turn<R: tauri::Runtime>(
     // rework run does the same in its rework worktree (OCR-FR-HFLI).
     let owns_worktree = run.is_merge() || run.is_change_rework();
     if let Some(base) = run.base_commit.clone().filter(|_| pinned && !owns_worktree) {
-        // OCR-FR-IWOW: an apply run has no draft, so its title names it.
+        // OCR-FR-IWOW: an apply run has no task, so its title names it.
         let message = format!(
             "{ABANDONED_TITLE}\n\nThis turn of \"{}\" stopped before it was reviewed.",
             run.listing_name()
@@ -843,7 +843,7 @@ pub(super) fn resume_for(run: &GraduationRun, part: &str) -> Option<SessionRef> 
 ///
 /// A direct run commits under its own name alone, and an apply run under the
 /// message of OCR-FR-UZNC, and a send-back run under GRD-FR-WCPH. Every other run commits under the first line of its
-/// prompt, with the change named in the body.
+/// prompt, with the task named in the body.
 pub(super) fn graduation_message(run: &GraduationRun) -> String {
     const FALLBACK: &str = "Implementation run";
     // OCR-FR-UZNC: one line, with no body.
@@ -852,7 +852,7 @@ pub(super) fn graduation_message(run: &GraduationRun) -> String {
     }
     // A control character, a line break above all, would open a body.
     let name: String =
-        run.input.draft_name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+        run.input.task_name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let name = name.trim();
     // GRD-FR-WCPH: its prompt starts with the prompt of the run it corrects.
     if run.sent_back_from_run_id.is_some() {
@@ -863,7 +863,7 @@ pub(super) fn graduation_message(run: &GraduationRun) -> String {
     }
     let title = first_line(&run.input.prompt);
     let title = if title.is_empty() { FALLBACK.to_string() } else { title };
-    format!("{title}\n\nImplemented from the change \"{}\".", run.input.draft_name)
+    format!("{title}\n\nImplemented from the task \"{}\".", run.input.task_name)
 }
 
 pub(super) fn first_line(text: &str) -> String {

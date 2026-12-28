@@ -26,7 +26,7 @@ export function leafRollup(
   const counts: Record<FlowItemState, number> = {
     done: 0,
     in_progress: 0,
-    drafting: 0,
+    written: 0,
     not_started: 0,
     dropped: 0,
   };

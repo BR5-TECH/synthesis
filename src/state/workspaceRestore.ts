@@ -31,14 +31,14 @@ const editorPath = (tab: Tab): string | null =>
     : null;
 
 /** Each check answers the ids of the tabs whose target is gone. */
-const checks: Record<string, Check> = {
+const checks = {
   path: async (tabs) => {
     const paths = tabs.map((t) => editorPath(t) as string);
     const exists = await api.checkPathsExist(paths);
     return new Set(tabs.filter((_, i) => exists[i] === false).map((t) => t.id));
   },
-  draft: async (tabs) => {
-    const listed = new Set((await api.listDrafts()).drafts.map((d) => d.id));
+  task: async (tabs) => {
+    const listed = new Set((await api.listTasks()).tasks.map((d) => d.id));
     return new Set(tabs.filter((t) => !listed.has(t.draftId ?? "")).map((t) => t.id));
   },
   document: async (tabs) => {
@@ -66,14 +66,14 @@ const checks: Record<string, Check> = {
     const listed = new Set((await api.listAllNotes()).map((n) => n.note.id));
     return new Set(tabs.filter((t) => !listed.has(t.noteId ?? "")).map((t) => t.id));
   },
-};
+} satisfies Record<string, Check>;
 
 /** Which check a tab needs, or null for a tab that always comes back. */
 function checkOf(tab: Tab): keyof typeof checks | null {
   if (editorPath(tab)) return "path";
   switch (tab.kind) {
     case "draft":
-      return "draft";
+      return "task";
     case "document":
     case "pdf":
       return "document";

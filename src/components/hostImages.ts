@@ -4,7 +4,7 @@
  *
  * An image's destination is resolved by the tab that hosts the surface, not by
  * the surface itself: an Editor tab on a project file resolves nothing, and a
- * New Artifact tab resolves against the draft (per `NAW-new-artifact.md`
+ * New Artifact tab resolves against the task (per `NAW-new-artifact.md`
  * NAW-FR-52). Image data pasted or dropped is offered to the host first: an
  * Editor tab takes none, so pasting a picture into a project file is unchanged,
  * and a New Artifact tab takes it (NAW-FR-50).

@@ -2,7 +2,7 @@
 //! with the place of the change, and record nothing (PDC-FR-JJTZ,
 //! PPC-FR-NHUB). The diagram tool is the one way to change a diagram
 //! (PDM-FR-IGRM). Both text tools are reached through the fixture of this
-//! tool, so each scenario runs for a draft origin and for an artifact origin.
+//! tool, so each scenario runs for a task origin and for an artifact origin.
 
 use serde_json::json;
 
@@ -13,7 +13,7 @@ use super::*;
 /// The refusal text of the text tool of `subject`.
 fn inside(subject: Subject) -> &'static str {
     match subject {
-        Subject::Draft => crate::tools::propose_draft_changes::PROPOSAL_INSIDE_DIAGRAM,
+        Subject::Task => crate::tools::propose_task_changes::PROPOSAL_INSIDE_DIAGRAM,
         Subject::Artifact => crate::tools::propose_prompt_changes::PROPOSAL_INSIDE_DIAGRAM,
     }
 }

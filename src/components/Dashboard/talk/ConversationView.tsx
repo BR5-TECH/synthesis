@@ -19,7 +19,7 @@ import { identityBlockFor } from "../../../hooks/useComments";
 import { DiscussionSurface } from "../../discussion";
 import { ComposerPlaceholderContext } from "../../discussion/composerPlaceholder";
 import { SubjectChip } from "../../discussion/SubjectChip";
-import { ChangeCardProvider, CommentExtrasProvider, StreamNamesProvider, type StreamNames } from "../../DraftDiscussion/stream/commentExtras";
+import { ChangeCardProvider, CommentExtrasProvider, StreamNamesProvider, type StreamNames } from "../../TaskDiscussion/stream/commentExtras";
 import { useFactoryCards } from "../../Factory/floor/useFactoryCards";
 import { AgentMark } from "../AgentMark";
 import { clockOf, DecidedCard } from "../cards/CardParts";

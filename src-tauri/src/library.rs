@@ -623,9 +623,9 @@ pub const ERR_TYPED_FILE_NEEDS_A_TYPE: &str = "an artifact type is required to c
 /// caller is told the creation failed and is never asked to repair a
 /// half-completed one (`../ui/NTA-new-typed-artifact.md` NTA-FR-16).
 ///
-/// Creates no draft, reaches nothing under `.synthesis/drafts/`, and reads no
-/// draft template: this operation writes one project file and records one type
-/// (PST-FR-29, per `DRS-draft-storage.md` DRS-FR-39).
+/// Creates no task, reaches nothing under `.synthesis/drafts/`, and reads no
+/// task template: this operation writes one project file and records one type
+/// (PST-FR-29, per `DRS-task-storage.md` DRS-FR-39).
 fn create_typed_file_impl(
     root: &fs::RootFs,
     location: Option<&str>,

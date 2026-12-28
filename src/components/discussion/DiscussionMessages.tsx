@@ -22,7 +22,7 @@ import { answerStatus, LiveAnswer, useAnswerText } from "./LiveAnswer";
 import { splitAroundBubble } from "./LiveBubble";
 import type { AgentRoster } from "../agentTags";
 import {
-  discussionDraftId,
+  discussionTaskId,
   isLocalParticipant,
   participantTitle,
   type AgentTurn,
@@ -221,7 +221,7 @@ export function DiscussionMessages({
                   else as a named chip. */}
               <CommentAttachmentList
                 threadId={thread.id}
-                draftId={discussionDraftId(thread)}
+                taskId={discussionTaskId(thread)}
                 author={comment.author}
                 attachments={comment.attachments}
               />

@@ -394,7 +394,7 @@ impl<R: Runtime> Run<'_, R> {
         Ok(())
     }
 
-    /// DSR-FR-PTIT: the references, footprints, draft links, `relates` edges,
+    /// DSR-FR-PTIT: the references, footprints, task links, `relates` edges,
     /// milestone order, and layout of the Flow go into the per-machine state,
     /// under the ids of the created items.
     fn carry_machine_state(&self, doc: &FlowDocument) -> Result<(), DeliveryError> {
@@ -403,13 +403,13 @@ impl<R: Runtime> Run<'_, R> {
             read_delivery_overlay(self.app, github::buffer_of(self.app), &self.store, node)?;
         for item in &doc.items {
             let Some(id) = self.mapped(&item.id) else { continue };
-            if item.artifact_ids.is_none() && item.footprint.is_none() && item.draft_id.is_none() {
+            if item.artifact_ids.is_none() && item.footprint.is_none() && item.task_id.is_none() {
                 continue;
             }
             let entry = overlay.items.entry(id).or_default();
             entry.artifact_ids = item.artifact_ids.clone();
             entry.footprint = item.footprint.clone();
-            entry.draft_id = item.draft_id.clone();
+            entry.task_id = item.task_id.clone();
         }
         for edge in doc.edges.iter().filter(|e| e.edge_type == EdgeType::Relates) {
             if let (Some(from), Some(to)) = (self.mapped(&edge.from), self.mapped(&edge.to)) {

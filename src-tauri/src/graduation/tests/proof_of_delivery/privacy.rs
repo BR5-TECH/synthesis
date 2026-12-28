@@ -34,7 +34,7 @@ fn text_of(record: &crate::logging::LogRecord) -> String {
 /// review, and `proof`.
 fn driven_with(fx: &Fixture, proof: impl FnOnce(&str) -> Turn) -> GraduationRun {
     let stream = fx.stream("editor");
-    let run = enqueue_draft(fx, &stream, "Add the empty state to the panel.");
+    let run = enqueue_task(fx, &stream, "Add the empty state to the panel.");
     let dispatch = ScriptedDispatch::new(vec![
         Turn::work().writing(WORK_PATH, "1\n"),
         Turn::ready(),
@@ -189,9 +189,9 @@ fn only_the_proof_commands_read_a_stored_page() {
     let sources = production_sources();
     assert_eq!(
         files_with(&sources, "read_stored_proof("),
-        vec!["drafts/proof.rs".to_string(), "graduation/proof/commands.rs".to_string()],
+        vec!["graduation/proof/commands.rs".to_string(), "tasks/proof.rs".to_string()],
     );
-    for command in ["read_proof_impl(", "read_draft_proof_impl("] {
+    for command in ["read_proof_impl(", "read_task_proof_impl("] {
         assert_eq!(
             files_with(&sources, command),
             vec!["graduation/proof/commands.rs".to_string()],

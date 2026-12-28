@@ -31,8 +31,8 @@ export function readFailureKind(e: unknown): string {
  *
  * Owns:
  *  - the first load through the store's transport (EXC-FR-WCOM) — which is
- *    `load_artifact_contents_by_id` for an artifact and `load_draft_file_contents`
- *    for a draft file (NAW-FR-11) — and the revalidating load a reopen
+ *    `load_artifact_contents_by_id` for an artifact and `load_task_file_contents`
+ *    for a task file (NAW-FR-11) — and the revalidating load a reopen
  *    performs (EDT-FR-29);
  *  - the two resolutions for a divergence: reload-from-filesystem (EXC-FR-WDAV)
  *    and keep-mine (EXC-FR-WDEJ).

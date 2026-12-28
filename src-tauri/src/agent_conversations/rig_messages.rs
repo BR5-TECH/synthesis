@@ -115,7 +115,7 @@ pub(super) fn stable_head_text(
 /// stable head.
 ///
 /// The head is what the next turn of this conversation presents again unchanged:
-/// the artifact, the draft, or the note under discussion. What follows it is the
+/// the artifact, the task, or the note under discussion. What follows it is the
 /// discussion itself, which grows by a comment each turn, and the current
 /// comment, which is new every turn — so the head stops at the first of those
 /// two, wherever the builder put it. Read from the tags rather than from a fixed

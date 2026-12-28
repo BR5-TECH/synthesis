@@ -2,8 +2,8 @@
  * The read-only **Tasks** list of the Create a PR window
  * (`../../../specifications/ui/CPR-create-pull-request.md` CPR-FR-IDRP).
  *
- * It names the GitHub issue of each published draft whose run's work is on the
- * head branch. A draft that is not published is not listed.
+ * It names the GitHub issue of each published task whose run's work is on the
+ * head branch. A task that is not published is not listed.
  */
 import type { TasksRead } from "./reads";
 
@@ -27,9 +27,9 @@ export function TasksList({ read, labelId }: { read: TasksRead; labelId: string 
           {read.tasks.map((task) => {
             const ref = `${task.issue.owner}/${task.issue.repository}#${task.issue.number}`;
             return (
-              <li key={task.draftId} className="create-pr__task" title={ref}>
+              <li key={task.taskId} className="create-pr__task" title={ref}>
                 <span className="create-pr__task-ref">#{task.issue.number}</span>{" "}
-                <span className="create-pr__task-name">{task.draftName}</span>
+                <span className="create-pr__task-name">{task.taskName}</span>
               </li>
             );
           })}

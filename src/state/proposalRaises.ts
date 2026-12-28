@@ -1,6 +1,6 @@
 /**
  * What the shell raises and retracts when a proposal event arrives
- * (`../../specifications/ui/DCR-draft-change-review.md` DCR-FR-18,
+ * (`../../specifications/ui/DCR-task-change-review.md` DCR-FR-18,
  * DCR-FR-QXFU; `PCR-prompt-change-review.md` PCR-FR-17, PCR-FR-26;
  * `NTF-notifications.md` NTF-FR-24).
  *
@@ -9,8 +9,8 @@
  * notification facility, because a raise is made from that file alone.
  */
 import type {
-  NewDraftProposalsChangedPayload,
-  DraftChangeProposal,
+  NewTaskProposalsChangedPayload,
+  TaskChangeProposal,
   PromptChangeProposal,
   PromptProposalsChangedPayload,
   ProposalsChangedPayload,
@@ -35,9 +35,9 @@ function raisingCause(cause: string | undefined): boolean {
   return cause === undefined || cause === "recorded" || cause === "updated";
 }
 
-/** NTF-FR-07: the one key a draft's proposal raises under. */
-export function draftRaiseKey(draftId: string): string {
-  return `draft-proposal:${draftId}`;
+/** NTF-FR-07: the one key a task's proposal raises under. */
+export function taskRaiseKey(taskId: string): string {
+  return `task-proposal:${taskId}`;
 }
 
 /**
@@ -52,7 +52,7 @@ export function promptRaiseKey(proposalId: string): string {
 }
 
 /**
- * DCR-FR-18 / DCR-FR-QXFU: the raise for one `draft-change-proposals-changed`
+ * DCR-FR-18 / DCR-FR-QXFU: the raise for one `task-change-proposals-changed`
  * event, or `null` where it raises nothing.
  *
  * A recording raises, and so does an update that leaves the proposal open,
@@ -60,7 +60,7 @@ export function promptRaiseKey(proposalId: string): string {
  * decision and a hold raise nothing, and neither does an update that closes
  * the proposal.
  */
-export function draftProposalRaise(
+export function taskProposalRaise(
   payload: ProposalsChangedPayload,
   root: OpenRoot,
 ): Raise | null {
@@ -68,17 +68,17 @@ export function draftProposalRaise(
   if (!raisingCause(payload.cause)) return null;
   if (!root.projectKey || !root.worktree) return null;
   return {
-    // NTF-FR-07: one slot per draft, so an agent that proposes, is declined,
+    // NTF-FR-07: one slot per task, so an agent that proposes, is declined,
     // and proposes again replaces its own notification rather than stacking a
     // second beside it.
-    key: draftRaiseKey(payload.draftId),
+    key: taskRaiseKey(payload.taskId),
     // DCR-FR-18: a proposal waiting for review is Info.
     level: "Info",
     title: `${proposerHandle(payload.proposal)} proposed edits`,
     body: payload.proposal.path,
     address: mintAddress(root.projectKey, root.worktree, {
-      kind: "draft",
-      draftId: payload.draftId,
+      kind: "task",
+      taskId: payload.taskId,
     }),
   };
 }
@@ -140,17 +140,17 @@ function basename(path: string): string {
 }
 
 /** DCR-FR-18 / PCR-FR-17: who a raise says proposed the change. */
-function proposerHandle(proposal: DraftChangeProposal | PromptChangeProposal): string {
+function proposerHandle(proposal: TaskChangeProposal | PromptChangeProposal): string {
   return proposal.agent.kind === "agent" ? `@${proposal.agent.handle}` : proposal.agent.login;
 }
 
 /**
- * DCR-FR-QQLE: the raise for one `"new draft proposals changed"` event, or
+ * DCR-FR-QQLE: the raise for one `"new task proposals changed"` event, or
  * `null`. A recording, and an update that leaves the proposal pending, raise
- * at level Info with the draft's address. Nothing else raises.
+ * at level Info with the task's address. Nothing else raises.
  */
-export function newDraftProposalRaise(
-  payload: NewDraftProposalsChangedPayload,
+export function newTaskProposalRaise(
+  payload: NewTaskProposalsChangedPayload,
   root: OpenRoot,
 ): Raise | null {
   const proposal = payload.proposal;
@@ -159,13 +159,13 @@ export function newDraftProposalRaise(
   if (!root.projectKey || !root.worktree) return null;
   const who = proposal.agent.kind === "agent" ? `@${proposal.agent.handle}` : proposal.agent.login;
   return {
-    key: `new-draft-proposal:${payload.draftId}`,
+    key: `new-task-proposal:${payload.taskId}`,
     level: "Info",
-    title: `${who} proposed a new change`,
+    title: `${who} proposed a new task`,
     body: `Part ${proposal.position} of ${proposal.total} · ${proposal.name}`,
     address: mintAddress(root.projectKey, root.worktree, {
-      kind: "draft",
-      draftId: payload.draftId,
+      kind: "task",
+      taskId: payload.taskId,
     }),
   };
 }

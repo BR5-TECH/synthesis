@@ -4,17 +4,17 @@
  * NAW-FR-ZBZH).
  *
  * The copy is a write to the clipboard and nothing else. It invokes no backend
- * operation and changes nothing of the draft.
+ * operation and changes nothing of the task.
  */
 import { logError, logInfo } from "../../logging";
 import { showToast } from "../../state/toasts";
 
 /** NTF-FR-EPOA: the key of the toast a copy that succeeds shows. */
-export const LINK_COPIED_KEY = "draft-issue-link-copied";
+export const LINK_COPIED_KEY = "task-issue-link-copied";
 /** NTF-FR-EPOA: the title of that toast. */
 export const LINK_COPIED_TITLE = "Link copied";
 /** NTF-FR-RQFW: the key of the toast a copy that fails shows. */
-export const LINK_COPY_FAILED_KEY = "draft-issue-link-copy-failed";
+export const LINK_COPY_FAILED_KEY = "task-issue-link-copy-failed";
 /** NTF-FR-RQFW: the title of that toast. */
 export const LINK_COPY_FAILED_TITLE = "Link not copied";
 

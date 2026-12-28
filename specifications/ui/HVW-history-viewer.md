@@ -4,7 +4,7 @@
 **HLD:** ST-4
 
 ## Intent
-The past of one artifact, on two surfaces. The **version list** in the bottom panel shows the commits that changed the artifact of the active tab. The **History detail tab** in the main viewport shows one of these versions, read-only. The author compares a text version with another version, reads a Flow as its plan was, and restores a whole version as one new commit. Out of scope: a restore of a part of a version, the history of a workstream, a role, or a playbook, and the versions of a draft, which `NAW-new-artifact.md` owns.
+The past of one artifact, on two surfaces. The **version list** in the bottom panel shows the commits that changed the artifact of the active tab. The **History detail tab** in the main viewport shows one of these versions, read-only. The author compares a text version with another version, reads a Flow as its plan was, and restores a whole version as one new commit. Out of scope: a restore of a part of a version, the history of a workstream, a role, or a playbook, and the versions of a task, which `NAW-new-artifact.md` owns.
 
 ## Functional requirements
 1. **HVW-FR-01** While an Editor, a Flow, or a History detail tab is active, the History surface of the bottom panel lists the versions of its artifact, newest first. The list is headed by the artifact name in the case it has on disk (per `SNV-shell-navigation.md` SNV-FR-57). Its toggle follows SNV-FR-48. With no such tab, the panel asks for an open file.

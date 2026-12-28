@@ -264,7 +264,7 @@ fn a_plan_update_takes_only_the_steps_it_needs() {
 
 // OPU-FR-RFFH, ESU-FR-ATVP: a plan update from a turn that may not give one
 // is refused as `escalation_shape`, and the answer correction follows: the
-// work turn of a draft run, and the review turn of an apply run.
+// work turn of a task run, and the review turn of an apply run.
 #[test]
 fn a_plan_update_of_another_turn_is_refused_and_corrected() {
     let fx = Fixture::new();
@@ -532,7 +532,7 @@ fn a_minor_plan_finding_is_not_advisory() {
     assert_eq!(rested.rest.map(|r| r.reason).as_deref(), Some(plan::REST_PLAN_FINDINGS));
 }
 
-// OPU-FR-EPXL: a `plan` finding of a review of a draft run is read as
+// OPU-FR-EPXL: a `plan` finding of a review of a task run is read as
 // `work`, so two minor ones still end the loop as advisory remarks.
 #[test]
 fn a_plan_finding_of_another_run_is_read_as_work() {

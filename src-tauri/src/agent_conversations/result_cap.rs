@@ -30,7 +30,7 @@ pub(super) fn result_bound(context_size: u64, estimate: u64) -> usize {
 
 /// CVL-FR-ZJLK: the fixed line that ends a cut result of this tool.
 pub(super) fn cut_line(tool: &str, kept: usize, whole: usize) -> String {
-    let hint = if tool == crate::tools::file_read::NAME || tool == crate::tools::draft_read::NAME {
+    let hint = if tool == crate::tools::file_read::NAME || tool == crate::tools::task_read::NAME {
         " Read the rest in parts with offset and limit."
     } else if tool == crate::tools::document_get::NAME {
         " Read the rest in parts with line_offset and line_limit."

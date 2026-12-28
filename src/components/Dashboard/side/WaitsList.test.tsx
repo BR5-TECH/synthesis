@@ -99,7 +99,7 @@ describe("the list of what waits", () => {
     // INB-FR-PJWW: the title of a go row is its feature, so the line does not name it again.
     const a = screen.getByTestId("inbox-row-a");
     expect(within(a).getByText("go")).toHaveClass("badge--accent");
-    expect(within(a).getByText("1 change request to approve · 1 can start · 4 min")).toBeInTheDocument();
+    expect(within(a).getByText("1 task to approve · 1 can start · 4 min")).toBeInTheDocument();
     expect(within(a).getByRole("button", { name: "Review and go" })).toBeInTheDocument();
     cleanup();
     // The rows of a plan proposal that are in no package have no Go.

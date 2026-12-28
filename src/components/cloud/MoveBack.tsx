@@ -127,7 +127,7 @@ export function MoveBack({ host, environment, onClose }: MoveBackProps) {
       }
     >
       <p className="env-lead">
-        Each project comes to this computer with its branches, drafts, discussions, and run history.
+        Each project comes to this computer with its branches, tasks, discussions, and run history.
         The copies on {host.name} stay until you delete the VM.
       </p>
       {rows === null && (

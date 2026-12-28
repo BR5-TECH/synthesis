@@ -2,8 +2,8 @@
  * The Discussion column of the Map tab (`SMP-specification-map.md` SMP-FR-WNLR
  * .. SMP-FR-BOBB, `CMT-comments.md` CMT-FR-LVNQ).
  *
- * The column is the discussion column of the draft and the file
- * (`DDS-draft-discussion.md`): one tab for each open thread, the control that
+ * The column is the discussion column of the task and the file
+ * (`DDS-task-discussion.md`): one tab for each open thread, the control that
  * begins another, the resolved disclosure, the header menu that resolves and
  * reopens, and the shared surface and composer. What the Map adds is the name
  * of each tab, the node of a thread in the header, the Focus chip, and its own
@@ -27,8 +27,8 @@ import { MAP_COLUMN } from "../../state/discussionColumn";
 import { mapThreadKey, sameMapNode } from "../../state/specMap/discussion";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
 import type { AttachmentInput, Discussion, DiscussionTarget, MapNodeRef } from "../../types";
-import { DiscussionColumn, discussionsLoadFailures } from "../DraftDiscussion/DiscussionColumn";
-import type { OpeningCopy, OpenState } from "../DraftDiscussion/OpenDiscussion";
+import { DiscussionColumn, discussionsLoadFailures } from "../TaskDiscussion/DiscussionColumn";
+import type { OpeningCopy, OpenState } from "../TaskDiscussion/OpenDiscussion";
 import { Icon } from "../icons";
 import { FocusChip } from "./FocusChip";
 import { useMapPlan } from "../MapPlanProposal";

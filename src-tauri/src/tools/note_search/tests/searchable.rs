@@ -68,12 +68,12 @@ fn no_other_index_is_reachable_through_this_tool() {
         "name: digger\ndescription: opens a sarcophagus",
         "The sarcophagus opening procedure.",
     );
-    let draft = crate::drafts::create_draft_at_root(&fixture.root(), Some("sarcophagus"))
+    let task = crate::tasks::create_task_at_root(&fixture.root(), Some("sarcophagus"))
         .expect("the scaffold completes");
-    let prompt = draft.draft.prompt_path.clone().expect("a created draft holds its prompt");
-    crate::drafts::save_draft_file_impl(
+    let prompt = task.task.prompt_path.clone().expect("a created task holds its prompt");
+    crate::tasks::save_task_file_impl(
         &fixture.root(),
-        &draft.draft.id,
+        &task.task.id,
         &prompt,
         "# Plan\n\nOpen the sarcophagus and report.\n",
     )

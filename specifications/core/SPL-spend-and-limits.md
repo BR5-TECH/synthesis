@@ -4,7 +4,7 @@
 **HLD:** FA-10
 
 ## Intent
-The backend that records what the Factory spends and stops new work at the limit that the author set. It records the tokens of each agent turn always, and money only where the vendor reports it. It never estimates and never forecasts. It adds the spend up by plan item, milestone, release, and project, and it compares the spend of each milestone and release with its limit after each turn. At the first limit that is reached, it pauses new runs and asks the author; runs in flight continue. Out of scope: the draft statistics of `DSS-draft-statistics-storage.md`, which keep counting as they do, and any cost forecast.
+The backend that records what the Factory spends and stops new work at the limit that the author set. It records the tokens of each agent turn always, and money only where the vendor reports it. It never estimates and never forecasts. It adds the spend up by plan item, milestone, release, and project, and it compares the spend of each milestone and release with its limit after each turn. At the first limit that is reached, it pauses new runs and asks the author; runs in flight continue. Out of scope: the task statistics of `DSS-task-statistics-storage.md`, which keep counting as they do, and any cost forecast.
 
 ## Functional requirements
 1. **SPL-FR-VTQE** A **spend record** is written for each agent turn of a run of an item of `FOR-factory-orchestrator.md`: each work, review, proof, and merge turn. It holds the instant, the run id, the item id, the turn kind, the input and output tokens that the backend reported, and the money that the vendor reported, or none.

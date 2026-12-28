@@ -81,4 +81,4 @@ Scenario: support rejects a waiting refund
 
 ## A change of an existing body
 
-A new body replaces the whole body. Keep each story and each scenario that stays, with its number. Do not renumber the stories: the discussions and the change requests cite `S1`, `S2`.
+A new body replaces the whole body. Keep each story and each scenario that stays, with its number. Do not renumber the stories: the discussions and the tasks cite `S1`, `S2`.

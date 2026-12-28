@@ -1,6 +1,6 @@
 /**
  * The Editor as a tab of the main viewport. While its column shows the
- * Dashboard conversation (`DDS-draft-discussion.md` DDS-FR-BYRP), a question
+ * Dashboard conversation (`DDS-task-discussion.md` DDS-FR-BYRP), a question
  * about an edit or about a step of a diagram goes to that conversation
  * (`PCR-prompt-change-review.md` PCR-FR-LKWR), and opens no thread.
  */

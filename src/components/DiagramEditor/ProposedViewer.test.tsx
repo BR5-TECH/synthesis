@@ -1,6 +1,6 @@
 /**
  * The viewer of the new diagram of a diagram hunk (`EDT-editor.md` EDT-FR-QWNB;
- * `DCR-draft-change-review.md` DCR-FR-TLXH, DCR-FR-GAFN, DCR-FR-UKMP).
+ * `DCR-task-change-review.md` DCR-FR-TLXH, DCR-FR-GAFN, DCR-FR-UKMP).
  *
  * Driven through the store, as the review that owns the hunk drives it.
  */

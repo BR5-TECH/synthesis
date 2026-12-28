@@ -24,5 +24,5 @@
 ## After the author decided
 
 - When the author decided every row and accepted one or more, you get a comment of Synthesis with the results. It names each new issue with its number.
-- Then propose the next step that depends on these results, for example the change requests of a new feature, as `new_change` rows with `parent_issue` set to its new number.
+- Then propose the next step that depends on these results, for example the tasks of a new feature, as `new_task` rows with `parent_issue` set to its new number.
 - You do not have to propose. When the step is done, say so in one or two sentences, and stop.

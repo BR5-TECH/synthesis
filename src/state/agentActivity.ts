@@ -47,10 +47,10 @@ export const MCP_TOOL_PREFIX = "mcp__";
 export const WAITING_FOR_SPEECH = "Waiting for you to finish speaking…";
 
 /** CTA-FR-HEYB: the statuses that a current name and its legacy name share. */
-const SEARCHING_CHANGES = "Searching changes…";
-const READING_A_CHANGE = "Reading a change…";
-const PREPARING_CHANGE_EDITS = "Preparing change edits…";
-const DECIDING_CHANGE_EDITS = "Deciding change edits…";
+const SEARCHING_TASKS = "Searching tasks…";
+const READING_A_TASK = "Reading a task…";
+const PREPARING_TASK_EDITS = "Preparing task edits…";
+const DECIDING_TASK_EDITS = "Deciding task edits…";
 
 /**
  * CTA-FR-HEYB: the whole of the vocabulary a conversation needs — the tools a
@@ -63,8 +63,8 @@ const DECIDING_CHANGE_EDITS = "Deciding change edits…";
 export const TOOL_ACTIVITY_STATUS: Readonly<Record<string, string>> = {
   search_specifications: "Searching related specifications…",
   read_file: "Reading a project file…",
-  search_changes: SEARCHING_CHANGES,
-  read_change: READING_A_CHANGE,
+  search_tasks: SEARCHING_TASKS,
+  read_task: READING_A_TASK,
   search_notes: "Searching notes…",
   search_skills: "Searching available skills…",
   list_skills: "Listing available skills…",
@@ -73,18 +73,20 @@ export const TOOL_ACTIVITY_STATUS: Readonly<Record<string, string>> = {
   ask_advisors: "Asking the advisors…",
   delegate_tasks: "Delegating the work…",
   ask_discussion_questions: "Preparing questions for you…",
-  propose_change_edits: PREPARING_CHANGE_EDITS,
+  propose_task_edits: PREPARING_TASK_EDITS,
   propose_prompt_changes: "Preparing prompt changes…",
   propose_diagram_changes: "Preparing diagram changes…",
-  decide_change_edits: DECIDING_CHANGE_EDITS,
+  decide_task_edits: DECIDING_TASK_EDITS,
   decide_prompt_changes: "Deciding prompt changes…",
   "openrouter:web_search": "Searching the web…",
   "openrouter:web_fetch": "Fetching from the web…",
   // PVC-FR-JBPC: a call with a legacy name reads the status of its current name.
-  search_drafts: SEARCHING_CHANGES,
-  read_draft: READING_A_CHANGE,
-  propose_draft_changes: PREPARING_CHANGE_EDITS,
-  decide_draft_changes: DECIDING_CHANGE_EDITS,
+  search_drafts: SEARCHING_TASKS,
+  read_draft: READING_A_TASK,
+  propose_draft_changes: PREPARING_TASK_EDITS,
+  decide_draft_changes: DECIDING_TASK_EDITS,
+  search_changes: SEARCHING_TASKS,
+  read_change: READING_A_TASK,
 };
 
 /**

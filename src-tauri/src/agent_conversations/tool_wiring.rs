@@ -162,11 +162,11 @@ pub(super) fn openspec_read_tools<R: tauri::Runtime>(
 /// CVL-FR-HDQY: the tools of the plan-work set that no other rule attaches: the
 /// HLD read tools `read_hld_feature`, `list_hld_features`, and
 /// `list_specifications`, then `create_document`, and
-/// `propose_new_change`. Every turn is attached them, in this order, after the
-/// plan tools. `propose_new_change` is bound to this conversation, and refuses
-/// a call on a conversation that is not about a draft (PND-FR-YFES). A turn on
+/// `propose_new_task`. Every turn is attached them, in this order, after the
+/// plan tools. `propose_new_task` is bound to this conversation, and refuses
+/// a call on a conversation that is not about a task (PND-FR-YFES). A turn on
 /// an OpenSpec change is not attached it: `propose_new_openspec_change` does
-/// the same work there, and a stored call of `propose_new_change` must never
+/// the same work there, and a stored call of `propose_new_task` must never
 /// read as a call of that tool (PVC-FR-HMJD). The other plan-work tools are
 /// `read_file` and the plan tools.
 pub(super) fn plan_work_tools<R: tauri::Runtime>(
@@ -187,7 +187,7 @@ pub(super) fn plan_work_tools<R: tauri::Runtime>(
         )),
     ];
     if !origin.is_change() {
-        tools.push(erase_tool(crate::tools::propose_new_draft::ProposeNewDraftTool::new(
+        tools.push(erase_tool(crate::tools::propose_new_task::ProposeNewTaskTool::new(
             app.clone(),
             roots.owned(),
             origin.clone(),
@@ -239,7 +239,7 @@ pub(super) fn maintainer_cause<R: tauri::Runtime>(
 /// `read_file`, `ask_discussion_questions`, the Factory tools that the surface
 /// takes (FTL-FR-GDOQ, FTL-FR-CWDG), the plan tools while the delivery source
 /// allows them, and last the rest of the plan-work set: `read_file`, the two HLD
-/// read tools, and `propose_new_change`. Each surface also gets
+/// read tools, and `propose_new_task`. Each surface also gets
 /// `propose_prompt_changes` and `propose_diagram_changes`, which hold the files
 /// that each surface reaches (PPC-FR-XQMG). No other
 /// proposal tool or decision tool of CVL-FR-08, no execution tool, and no MCP
@@ -261,8 +261,8 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
     let ContributionFlags { asked, asked_questions, proposed, plan_card, cause } = flags;
     let mut tools = vec![
         erase_tool(crate::tools::spec_search::SpecSearchTool::new(app.clone())),
-        erase_tool(crate::tools::draft_search::DraftSearchTool::new(app.clone(), session)),
-        erase_tool(crate::tools::draft_read::DraftReadTool::new(app.clone(), session)),
+        erase_tool(crate::tools::task_search::TaskSearchTool::new(app.clone(), session)),
+        erase_tool(crate::tools::task_read::TaskReadTool::new(app.clone(), session)),
         erase_tool(crate::tools::note_search::NoteSearchTool::new(app.clone(), session)),
         erase_tool(crate::tools::document_search::SearchDocumentsTool::new(app.clone())),
         erase_tool(crate::tools::document_get::GetDocumentTool::new(app.clone())),
@@ -387,7 +387,7 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
 pub(crate) const WITHHELD_FROM_INTAKE: [&str; 6] = [
     crate::tools::ask_user_comment::NAME,
     crate::tools::factory_tools::PROPOSE_QUEUE_CHANGE,
-    crate::tools::propose_new_draft::NAME,
+    crate::tools::propose_new_task::NAME,
     crate::tools::factory_tools::REPORT_TASK_COVERAGE,
     crate::tools::create_document::NAME,
     crate::tools::propose_diagram_changes::NAME,

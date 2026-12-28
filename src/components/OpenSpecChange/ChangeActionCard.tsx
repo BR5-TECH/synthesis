@@ -41,8 +41,8 @@ import {
   type ChangeActionRequestState,
   type Comment,
 } from "../../types";
-import { dispatchDecision } from "../DraftDiscussion/decisionDispatch";
-import { TypeChip } from "../DraftDiscussion/stream/TypeChip";
+import { dispatchDecision } from "../TaskDiscussion/decisionDispatch";
+import { TypeChip } from "../TaskDiscussion/stream/TypeChip";
 import { formatRelative } from "../ProjectPicker";
 import { startRefusal, type StartRefusal } from "./changeRunStart";
 import { RefusalStatement } from "./ChangeRunActions";
@@ -172,7 +172,7 @@ export function ChangeActionCard({
 
   if (!request) {
     return (
-      <div className="dds-newdraft-ref" data-testid="change-action-card-unread">
+      <div className="dds-newtask-ref" data-testid="change-action-card-unread">
         <TypeChip kind="run" /> {actionWords(reference)}
       </div>
     );
@@ -219,7 +219,7 @@ export function ChangeActionCard({
     <article
       ref={cardRef}
       tabIndex={-1}
-      className="dds-question dds-newdraft openspec-action"
+      className="dds-question dds-newtask openspec-action"
       data-testid="change-action-card"
       data-state={request.state}
       aria-label={`Request: ${actionWords(request)}, ${state.word}`}
@@ -231,9 +231,9 @@ export function ChangeActionCard({
           {formatRelative(comment.createdAt)}
         </span>
       </div>
-      <div className="dds-newdraft__title">
-        <span className="dds-newdraft__name">{actionWords(request)}</span>
-        <span className="dds-newdraft__state" data-state={request.state}>
+      <div className="dds-newtask__title">
+        <span className="dds-newtask__name">{actionWords(request)}</span>
+        <span className="dds-newtask__state" data-state={request.state}>
           <span aria-hidden="true">{state.mark}</span> {state.word}
         </span>
       </div>
@@ -261,19 +261,19 @@ export function ChangeActionCard({
         </p>
       )}
       {request.state === "declined" && (
-        <p className="dds-newdraft__reason" data-testid="change-action-declined">
+        <p className="dds-newtask__reason" data-testid="change-action-declined">
           You declined this request.
         </p>
       )}
       {request.state === "failed" && (
-        <p className="dds-newdraft__reason" data-testid="change-action-failed">
+        <p className="dds-newtask__reason" data-testid="change-action-failed">
           {failureWords(request.lastRefusal)}
         </p>
       )}
       {request.state === "pending" && (
-        <div className="dds-newdraft__decide">
+        <div className="dds-newtask__decide">
           <input
-            className="dds-newdraft__feedback"
+            className="dds-newtask__feedback"
             type="text"
             value={feedback}
             disabled={busy}
@@ -281,7 +281,7 @@ export function ChangeActionCard({
             aria-label="Feedback for the agent if you decline (optional)"
             onChange={(e) => setFeedback(e.target.value)}
           />
-          <div className="dds-newdraft__actions">
+          <div className="dds-newtask__actions">
             {/* While a decision is in flight both are disabled but keep their
                 focus stop, so a decision by keyboard keeps the focus. */}
             <button
@@ -309,7 +309,7 @@ export function ChangeActionCard({
           surface="change_action_card"
           change={request.change}
           onRetry={() => decide(true)}
-          className="dds-newdraft__error"
+          className="dds-newtask__error"
           testId="change-action-refusal"
         />
       )}

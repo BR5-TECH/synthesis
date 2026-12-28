@@ -46,8 +46,8 @@ pub async fn run(
     }
 }
 
-/// How long a project that opens now can take to mount the branch of its drafts.
-const DRAFTS_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+/// How long a project that opens now can take to mount the branch of its tasks.
+const TASKS_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// How long the copy on this host can take to end a short operation.
 const REST_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
@@ -60,14 +60,14 @@ async fn open_rested(hub: &Arc<Hub>, app: &crate::runtime::AppHandle, args: &Val
     if !matches!(hub.open_for_move(project).await, Ok(true)) {
         return;
     }
-    let ends = tokio::time::Instant::now() + DRAFTS_WAIT;
+    let ends = tokio::time::Instant::now() + TASKS_WAIT;
     while tokio::time::Instant::now() < ends {
         let args = serde_json::json!({ "project": project });
         let Ok(Answer::Json(check)) = ops::run(app, "check_move", args, Vec::new()).await else {
             return;
         };
         let blockers = check["blockers"].as_array().cloned().unwrap_or_default();
-        if !blockers.iter().any(|one| one["kind"] == "drafts_migration") {
+        if !blockers.iter().any(|one| one["kind"] == "tasks_migration") {
             return;
         }
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;

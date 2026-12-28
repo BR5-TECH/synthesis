@@ -1,0 +1,165 @@
+---
+title: Implement a task
+description: Give a task to a coding agent, follow its work, answer its questions, and correct it while it runs.
+specs: [GSD, GRU, GRT, RTL, RPV, GEA, RSG, GLW, GRH, RUN, GRD, GRL, POD, RPR, SET]
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+An implementation run is the work of a coding agent on one task. The agent writes the files on a branch of its own, a second agent reviews them, and Synthesis commits the result and opens a pull request.
+
+**What you need**
+
+- A project in a Git repository.
+- A coding agent, for example Claude Code. See [Coding agents](/synthesis/setup/coding-agents/).
+- A place where the agent can work. See [Docker and the agent image](/synthesis/setup/agent-image/).
+- For the pull request: a remote on GitHub and a token. See [GitHub](/synthesis/setup/github/). Without them, the run keeps its commits on the branch.
+
+## Start a run
+
+<Steps>
+
+1. Open the task. Select the round button in the lower right corner, then **Implement**.
+2. Below **Where the run works**, keep **New stream**.
+3. If you want, enter a name. An empty field takes the name of the task.
+4. Select **Create stream and implement**.
+
+</Steps>
+
+The run goes into the queue and starts when there is room. You cannot edit the task while the run holds it. You can close it and do other work.
+
+<Shot
+  name="implement"
+  alt="The dialog that starts an implementation run, with the four places where the run can work"
+/>
+
+### Select where the run works
+
+A work stream is a branch with its own folder, so your own files stay as they are.
+
+| Choice | When to use it |
+| --- | --- |
+| **New stream** | Independent work. The stream starts from your current branch, and the pull request goes back to it |
+| **Running stream** | Work that needs what is already in a stream. The run waits until the stream is free. A stream with an open pull request is not free |
+| **Factory work queue** | Work that the [Factory](/synthesis/plan/factory/) starts for you |
+| **Work directly** | Small work in the folder and on the branch that you have open. The folder must have no uncommitted files. There is no pull request and no proof |
+
+If a run onto a **Running stream** must wait, the dialog asks what to do with uncommitted files in that stream. **Commit it first** is selected.
+
+If the project uses OpenSpec, the dialog first asks what the run must make. See [OpenSpec](/synthesis/plan/openspec/).
+
+## Follow the run
+
+Open **Runs** in the activity bar, then **Implementation**. The list at the left has your runs, and the buttons **In-flight**, **Completed**, **Archived**, and **All** filter it.
+
+<Shot
+  name="run"
+  alt="The Runs panel with the list of runs, and one run with its passes and the steps of its agent"
+/>
+
+A **pass** is one turn of work and one review of it. If the review finds problems, the next pass corrects them. If the work is good, Synthesis commits it.
+
+- The boxes at the top show the passes and what comes next.
+- Below them are the steps that the agent planned, the step where it is, and the findings of each review.
+- **Log** opens each message and each command of the agent for that part of the run.
+- **Changed** lists the files that differ. Select one to see the difference.
+
+| State | What it means |
+| --- | --- |
+| **Queued** | It waits for its stream, or for room in the project. The run says which |
+| **Working**, **In review** | An agent works or reviews |
+| **Proving** | The work is committed, and the agent makes the [proof of delivery](#read-the-proof-of-delivery) |
+| **Waiting on you** | It needs an answer or a decision |
+| **Interrupted**, **Blocked** | It stopped, and says why |
+| **Waiting** | The work is complete, and its pull request is open |
+| **Completed** | It ended. Its pull request is merged or closed, or it made none |
+| **Failed** | It cannot continue. It keeps its stream until you discard it |
+| **Discarded** | You ended it |
+
+Synthesis tells you when a run needs you or ends. To also get messages of your system, open **Settings**, **Look and behavior**, **Notifications**.
+
+## Answer a question of the agent
+
+<Shot
+  name="run-question"
+  alt="A run that waits for an answer, with the question of the agent and the answers that it proposes"
+/>
+
+<Steps>
+
+1. Select the run. To know the reason first, open **Why the run stopped**.
+2. Select one of the answers, or write your own.
+3. Select **Submit**.
+
+</Steps>
+
+An agent usually waits up to 30 minutes for your answer. After that, it stops. You can also answer later, and the run then continues.
+
+## Correct the agent while it works
+
+With most agents, the run has a field **Tell the agent what to change…**. Write what is wrong and select **Send**. The agent reads it at its next tool call.
+
+An agent that is connected through ACP or A2A has two buttons. **Send now** stops its current step, and **Send after current step** waits for it. Such an agent can also ask before it runs a command: select one of the buttons below **The agent asks for permission**.
+
+If there is no field, wait for the review, or discard the run.
+
+## Pause, continue, or discard a run
+
+| Button | What it does |
+| --- | --- |
+| **Pause** | Stops the agent and keeps its work. The run keeps its place, so runs behind it wait |
+| **Resume**, **Continue** | Continues a run that you paused, or that stopped for another reason |
+| **Discard run** | Asks first, then ends the run. You can edit the task again |
+| **Revert** | Takes back the commits of the run with new commits |
+| **Send back** | You write what is wrong with the result, and a new run [corrects it](/synthesis/work/review-and-merge/#correct-the-result) on the same branch |
+| **Restart** | Starts a new run from a discarded one, with the same text, on a stream that you select |
+| **Follow-up task** | Makes a new task that runs in the same stream. If the stream has an open pull request, the new run waits until that ends |
+
+<Aside type="caution" title="Discard also removes the runs that wait behind">
+  When other runs wait in the same stream, **Discard run** removes them. The question names each one. The commits of the discarded run stay on the branch, and the uncommitted files stay in the folder of the stream.
+</Aside>
+
+You cannot edit or implement an implemented task again: make a new one. To correct the work before its pull request is merged, see [Correct the result](/synthesis/work/review-and-merge/#correct-the-result).
+
+## Decide the order of the runs
+
+The runs of one stream work one after another, the oldest first. A run holds its stream until its pull request is merged or closed, or until you discard it. For work that must not wait, use another stream.
+
+To change the order, point at a queued run in the list and select the arrow **Move earlier** or **Move later** on its row. To let the runs behind it go first and keep its place, turn off its auto-start with the button beside the arrows.
+
+At the start, a project works on one run at a time. To allow more, open **Settings**, **Runs**, **Implementation**, and change **Concurrent implementation runs**.
+
+## Change the limits
+
+The limits are in **Settings**, **Runs**, **Implementation**:
+
+| Setting | Default | What happens at the limit |
+| --- | --- | --- |
+| **Passes per run** | 2 | The run waits on you, with the findings that are left. **Continue** gives it the same number of passes again |
+| **Time per turn** | 3 h | The turn stops. **Continue** starts it again |
+| **Total time per run** | 5 h | The run waits on you. **Continue** sets the used time to zero |
+| **Wait for an answer** | 30 min | The agent stops to wait. Your answer continues the run |
+
+The time in the queue, and the time when a run waits for you, do not count.
+
+## Read the proof of delivery
+
+After the commit, the agent writes one page that says what the work did, with the text before and after. To read it, select **Proof** above the task, or **Open proof** in the run.
+
+If the run says **Proof of delivery missing**, select **Make proof again**. The work is not affected. To make no proofs, open **Settings**, **Runs**, **Factory**, and turn off **Proof of delivery**.
+
+The next step is [Review and merge](/synthesis/work/review-and-merge/).
+
+## If a run stops
+
+The run says why it stopped. Frequent reasons:
+
+- **Stopped: the required checks did not pass**: the agent could not make your tests or checks pass. Read the log. Repair the cause, then select **Continue**.
+- **The turn reached its time limit**: select **Change the time limit**, then **Continue**.
+- **The agent turn could not start**: often Docker does not run, or the image is not there. Repair the cause that the run names, then select **Continue**.
+- **The application closed while it was working**: select **Continue**.
+- **Blocked**: correct what the run names, then select **Continue**.
+- **Failed**: the run cannot continue. Select **Discard run**, then **Restart**.
+
+For other cases, see [Troubleshooting](/synthesis/reference/troubleshooting/).

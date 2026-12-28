@@ -10,9 +10,9 @@ import Shot from "../../../components/Shot.astro";
 One project fills one window. The tabs in the middle hold what you read and write. The panels at the side and at the bottom hold lists. Select something in a list to open it in a tab.
 
 <Shot
-  name="change"
-  alt="The Synthesis window with the list of changes at the side, one change in a tab, and its discussion beside the text"
-  caption="A change in a tab, with the Changes panel at the side."
+  name="task"
+  alt="The Synthesis window with the list of tasks at the side, one task in a tab, and its discussion beside the text"
+  caption="A task in a tab, with the Tasks panel at the side."
 />
 
 ## The top bar
@@ -27,7 +27,7 @@ From the left:
 - **Agents**, a small robot with a number, lists the agents that you can address in this project.
 - **The theme button** selects light, dark, or the theme of your system.
 
-A message such as **1 draft only on this machine** is about your changes. See [Share your changes](/synthesis/work/write-a-change/#share-your-changes).
+A message such as **1 task only on this machine** is about your tasks. See [Share your tasks](/synthesis/work/write-a-task/#share-your-tasks).
 
 A project that is not a Git repository has no buttons for the branch, pull, push, and streams.
 
@@ -43,7 +43,7 @@ The upper group opens the side panel:
 | **Documents** | Reference documents, which can also be outside the project |
 | **Notes** | Short notes of your own, with reminders |
 | **Comments** | Every discussion of the project, active and resolved |
-| **Changes** | The changes that you write and discuss |
+| **Tasks** | The tasks that you write and discuss |
 | **Commits** | The changed files, to read, commit, and push |
 | **Terminals** | Your terminals, on macOS and Linux |
 
@@ -54,13 +54,13 @@ The lower group opens the bottom panel:
 | **Runs** | The implementation runs, and what their agents do |
 | **Logs** | The messages of Synthesis itself |
 | **History** | [The versions of the open file](/synthesis/work/editor-and-diagrams/#see-and-restore-an-earlier-version). The button works while a file or one of its versions is open |
-| **Git** | Commits, branches, pull requests, ready tasks of a GitHub Project, and the output of push and pull |
+| **Git** | Commits, branches, pull requests, ready issues of a GitHub Project, and the output of push and pull |
 
 To change the size of a panel, drag its edge. To show or hide the bottom panel, press <kbd>⌘ J</kbd>, or <kbd>Ctrl J</kbd> on Linux and Windows.
 
 ## Tabs
 
-The **Dashboard** is the first tab. If you close it, a home button takes its place. A file or a change has one tab: if you open it again, Synthesis goes to that tab.
+The **Dashboard** is the first tab. If you close it, a home button takes its place. A file or a task has one tab: if you open it again, Synthesis goes to that tab.
 
 - Synthesis saves your text by itself, a short time after you stop. <kbd>⌘ S</kbd>, or <kbd>Ctrl S</kbd>, saves it at once.
 - Drag a tab to move it.
@@ -91,7 +91,7 @@ The four buttons in the search field select how Synthesis reads your text:
 
 | Button | Mode | What it finds |
 | --- | --- | --- |
-| `≈` | **Semantic** | Specifications, documents, changes, and messages of the project conversation that fit your words |
+| `≈` | **Semantic** | Specifications, documents, tasks, and messages of the project conversation that fit your words |
 | `Aa` | **Case-insensitive** | The exact text in every file, in small or capital letters |
 | `aA` | **Smart case** | The same, but a capital letter in your text must match |
 | `.*` | **Regular expression** | A pattern in every file |
@@ -110,7 +110,7 @@ All panels read one folder of your repository at a time: the active worktree. Se
 - **To check out a branch**, select it below **Branches**, then **Check out here**. This list shows only in the main worktree of the repository.
 - **To make a worktree**, select **New worktree…**. Enter the branch, check the folder, then select **Create**. A branch name that does not exist makes a new branch.
 
-Synthesis then saves your text and closes your tabs. Your changes, notes, and discussions stay the same, because they belong to the project and not to a branch.
+Synthesis then saves your text and closes your tabs. Your tasks, notes, and discussions stay the same, because they belong to the project and not to a branch.
 
 To work in the folder of a work stream, select the streams button, then the stream. You cannot open a stream while a run holds it. To make a stream for your own work, select **New stream…** in the same list.
 

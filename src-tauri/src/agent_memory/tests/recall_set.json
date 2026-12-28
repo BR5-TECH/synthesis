@@ -8,7 +8,7 @@
     { "id": "button", "title": "Buttons that pay are green", "body": "Each button that starts a payment is green, and each other button is grey." },
     { "id": "release-day", "title": "Releases go out on Tuesday", "body": "A release goes out on Tuesday morning, so that the week is there for a correction." },
     { "id": "test-database", "title": "A restart helps when the test database is not reachable", "body": "Two runs stopped because the test database was not reachable, and a restart helped both times." },
-    { "id": "one-screen", "title": "One screen in each change request", "body": "The author splits a change request that holds more than one screen." },
+    { "id": "one-screen", "title": "One screen in each task", "body": "The author splits a task that holds more than one screen." },
     { "id": "importer", "title": "The importer reads CSV files alone", "body": "The venues send their halls as CSV. Excel files are converted by hand." },
     { "id": "languages", "title": "Polish and English texts", "body": "Each text of the shop exists in Polish and in English." },
     { "id": "hosting", "title": "The shop runs on Hetzner", "body": "The servers stand at Hetzner in Finland." }
@@ -21,7 +21,7 @@
     { "name": "one rare word", "comment": "Why not Stripe?", "gives": ["provider"], "not": ["button", "refund-card", "hosting"] },
     { "name": "a failed run", "comment": "The run stopped again, the database was not reachable.", "gives": ["test-database"], "not": ["receipt-mail", "languages"] },
     { "name": "the subject of a document", "comment": "What do you think?", "subject": "file specifications/IMP-importer.md", "gives": ["importer"], "not": ["hosting", "button", "release-day"] },
-    { "name": "a new change request", "comment": "Write the change request for the seat map.", "gives": ["one-screen", "seat-map"], "not": ["hosting", "languages", "release-day"] },
+    { "name": "a new task", "comment": "Write the task for the seat map.", "gives": ["one-screen", "seat-map"], "not": ["hosting", "languages", "release-day"] },
     { "name": "one word that many entries hold", "comment": "The payment page needs a photo of the hall.", "gives": ["seat-map"], "not": ["provider", "refund-card", "button", "hosting"] },
     { "name": "small talk", "comment": "Good morning! What is new today, and what should we look at first?", "gives": [], "not": ["refund-limit", "refund-card", "receipt-mail", "seat-map", "provider", "button", "release-day", "one-screen", "importer", "languages", "hosting"] },
     { "name": "another subject", "comment": "Can we add a dark theme to the shop?", "gives": [], "not": ["refund-limit", "receipt-mail", "provider", "test-database", "importer"] }

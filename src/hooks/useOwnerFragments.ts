@@ -1,6 +1,6 @@
 /**
  * The fragment discussions of one text of an owner, as its tab wires them
- * (`../../specifications/ui/DDS-draft-discussion.md` DDS-FR-QMBC,
+ * (`../../specifications/ui/DDS-task-discussion.md` DDS-FR-QMBC,
  * `NAW-new-artifact.md` NAW-FR-14, `DTV-document-text-viewer.md`
  * DTV-FR-GAEL, DTV-FR-ELRU). A draft's prompt and a document of the
  * collection are such texts.

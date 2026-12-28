@@ -166,11 +166,11 @@ pub(super) fn wait_for_event(
     panic!("no such event for {turn_id}");
 }
 
-/// Append a human comment to the seeded draft discussion, and answer its id.
-pub(super) fn post(h: &Harness, draft_id: &str, thread: &Discussion, body: &str) -> String {
+/// Append a human comment to the seeded task discussion, and answer its id.
+pub(super) fn post(h: &Harness, task_id: &str, thread: &Discussion, body: &str) -> String {
     let after = crate::comments::add_comment_to(
         &h.root(),
-        crate::comments::ThreadRef::discussion(draft_id),
+        crate::comments::ThreadRef::discussion(task_id),
         &thread.id,
         body.to_string(),
         Vec::new(),
@@ -185,8 +185,8 @@ pub(super) fn user_texts(exchange: &[rig::completion::Message]) -> Vec<String> {
     exchange.iter().map(rig_user_text).filter(|t| !t.is_empty()).collect()
 }
 
-pub(super) fn delivered_bodies(h: &Harness, draft_id: &str, thread_id: &str) -> Vec<String> {
-    let target = crate::comments::DiscussionTarget::Draft { draft_id: draft_id.to_string() };
+pub(super) fn delivered_bodies(h: &Harness, task_id: &str, thread_id: &str) -> Vec<String> {
+    let target = crate::comments::DiscussionTarget::Task { task_id: task_id.to_string() };
     crate::comments::list_discussions_in(&h.root(), &target)
         .into_iter()
         .find(|t| t.id == thread_id)
@@ -211,7 +211,7 @@ fn a_speech_registers_a_turn_that_holds_its_reply_until_the_speech_ends() {
         Ok(ScriptedReply::answer("Second.")),
         Ok(ScriptedReply::answer("Final.")),
     ]);
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let origin = ConversationOrigin::of(&thread);
     let turn = speak(&h, &origin, "s-1", "Please look at the first").expect("dispatch");
     assert_eq!(turn.state, AgentTurnState::Running);
@@ -234,7 +234,7 @@ fn a_speech_registers_a_turn_that_holds_its_reply_until_the_speech_ends() {
     assert_eq!(h.seam.call_count(), 2, "the held reply makes no call");
 
     let comment_id =
-        post(&h, &draft_id, &thread, "Please look at the first part and then the second part.");
+        post(&h, &task_id, &thread, "Please look at the first part and then the second part.");
     let ended = end(&h, "s-1", Some(&comment_id));
     assert_eq!(ended.len(), 1);
     assert_eq!(ended[0].id, turn.id);
@@ -269,7 +269,7 @@ fn a_speech_registers_a_turn_that_holds_its_reply_until_the_speech_ends() {
     assert!(final_message.starts_with(FULL_SPEECH_LINE), "{final_message}");
     assert!(final_message.contains("Please look at the first part and then the second part."));
     assert!(!final_message.contains(STEERING_PREFACE));
-    assert_eq!(delivered_bodies(&h, &draft_id, &thread.id), vec![said("Final.")]);
+    assert_eq!(delivered_bodies(&h, &task_id, &thread.id), vec![said("Final.")]);
 }
 
 // CVL-FR-VCYR, CVL-FR-WLTP, CVL-FR-APIT: the three fixed lines, byte for byte.
@@ -297,7 +297,7 @@ fn the_speech_lines_are_the_fixed_lines_of_the_spec() {
 #[test]
 fn a_speech_turn_carries_its_speech_on_the_wire() {
     let (h, gate) = gated(vec![Ok(ScriptedReply::answer("Held."))]);
-    let (_draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (_task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let turn = speak(&h, &ConversationOrigin::of(&thread), "s-wire", "Hello").expect("dispatch");
     let wire = serde_json::to_value(&turn).expect("serialise");
     assert_eq!(wire["speechId"], serde_json::json!("s-wire"));
@@ -316,7 +316,7 @@ fn a_speech_turn_carries_its_speech_on_the_wire() {
 fn a_chunk_is_never_written_to_disk_or_to_the_log() {
     let (h, gate) =
         gated(vec![Ok(ScriptedReply::answer("First.")), Ok(ScriptedReply::answer("x"))]);
-    let (_draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (_task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let turn =
         speak(&h, &ConversationOrigin::of(&thread), "s-disk", "zebra quartz one").expect("speak");
     gate.wait_entered(1);
@@ -345,7 +345,7 @@ fn a_chunk_is_never_written_to_disk_or_to_the_log() {
 #[test]
 fn a_chunk_never_registers_a_new_turn() {
     let (h, gate) = gated(vec![Ok(asks("Which part?"))]);
-    let (_draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (_task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let origin = ConversationOrigin::of(&thread);
     let turn = speak(&h, &origin, "s-ask", "Look at").expect("speak");
     assert!(steer(&h, "s-unknown", "nothing").is_empty());
@@ -365,7 +365,7 @@ fn a_chunk_never_registers_a_new_turn() {
 #[test]
 fn a_speech_with_no_comment_cancels_the_turn_it_registered() {
     let (h, gate) = gated(vec![Ok(ScriptedReply::answer("Never delivered."))]);
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let turn = speak(&h, &ConversationOrigin::of(&thread), "s-x", "Hmm").expect("speak");
     gate.wait_entered(1);
     gate.release();
@@ -376,7 +376,7 @@ fn a_speech_with_no_comment_cancels_the_turn_it_registered() {
     assert_eq!(ended[0].state, AgentTurnState::Cancelled);
     assert_eq!(wait_for_terminal(&h, &turn.id).state, AgentTurnState::Cancelled);
     h.settle();
-    assert!(delivered_bodies(&h, &draft_id, &thread.id).is_empty(), "no output is delivered");
+    assert!(delivered_bodies(&h, &task_id, &thread.id).is_empty(), "no output is delivered");
 }
 
 // AGC-FR-NFYK, CVL-FR-AEJO, AGC-FR-SJQP: a turn that ran before the first
@@ -388,7 +388,7 @@ fn an_earlier_turn_delivers_its_held_reply_when_the_speech_ends_with_no_comment(
         Ok(ScriptedReply::answer("First.")),
         Ok(ScriptedReply::answer("Second, as it stands.")),
     ]);
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let origin = ConversationOrigin::of(&thread);
     let turn = h.dispatch("arch", origin.clone(), &thread.comments[0].id).expect("dispatch");
     gate.wait_entered(1);
@@ -408,7 +408,7 @@ fn an_earlier_turn_delivers_its_held_reply_when_the_speech_ends_with_no_comment(
     assert_eq!(wait_for_terminal(&h, &turn.id).state, AgentTurnState::Delivered);
     h.settle();
     assert_eq!(h.seam.call_count(), 2);
-    assert_eq!(delivered_bodies(&h, &draft_id, &thread.id), vec![said("Second, as it stands.")],);
+    assert_eq!(delivered_bodies(&h, &task_id, &thread.id), vec![said("Second, as it stands.")],);
 }
 
 // AGC-FR-NFYK: at the end of a speech with no comment, an earlier turn drops
@@ -416,7 +416,7 @@ fn an_earlier_turn_delivers_its_held_reply_when_the_speech_ends_with_no_comment(
 #[test]
 fn an_earlier_turn_drops_the_chunks_it_did_not_read() {
     let (h, gate) = gated(vec![Ok(ScriptedReply::answer("First."))]);
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let origin = ConversationOrigin::of(&thread);
     let turn = h.dispatch("arch", origin.clone(), &thread.comments[0].id).expect("dispatch");
     gate.wait_entered(1);
@@ -427,7 +427,7 @@ fn an_earlier_turn_drops_the_chunks_it_did_not_read() {
     assert_eq!(wait_for_terminal(&h, &turn.id).state, AgentTurnState::Delivered);
     h.settle();
     assert_eq!(h.seam.call_count(), 1, "no call for a dropped chunk");
-    assert_eq!(delivered_bodies(&h, &draft_id, &thread.id), vec![said("First.")]);
+    assert_eq!(delivered_bodies(&h, &task_id, &thread.id), vec![said("First.")]);
 }
 
 // AGC-FR-FPYB, AGC-FR-TCDQ, CVL-FR-WLTP: at the end of a speech with a
@@ -436,11 +436,11 @@ fn an_earlier_turn_drops_the_chunks_it_did_not_read() {
 fn the_final_message_replaces_the_chunks_not_yet_appended() {
     let (h, gate) =
         gated(vec![Ok(ScriptedReply::answer("First.")), Ok(ScriptedReply::answer("Final."))]);
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let turn = speak(&h, &ConversationOrigin::of(&thread), "s-f", "Start").expect("speak");
     gate.wait_entered(1);
     steer(&h, "s-f", "chunk gamma");
-    let comment_id = post(&h, &draft_id, &thread, "Start and then the whole request.");
+    let comment_id = post(&h, &task_id, &thread, "Start and then the whole request.");
     assert_eq!(end(&h, "s-f", Some(&comment_id)).len(), 1);
     gate.release();
     gate.wait_entered(2);
@@ -458,13 +458,13 @@ fn the_final_message_replaces_the_chunks_not_yet_appended() {
 fn an_agent_whose_turn_ended_gets_a_new_turn_for_the_final_comment() {
     let (h, gate) =
         gated(vec![Ok(asks("Which part?")), Ok(ScriptedReply::answer("The new answer."))]);
-    let (draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let origin = ConversationOrigin::of(&thread);
     let turn = speak(&h, &origin, "s-v", "Look").expect("speak");
     gate.wait_entered(1);
     gate.release();
     assert_eq!(wait_for_terminal(&h, &turn.id).state, AgentTurnState::AwaitingReply);
-    let comment_id = post(&h, &draft_id, &thread, "Look at the second part.");
+    let comment_id = post(&h, &task_id, &thread, "Look at the second part.");
     let ended = end(&h, "s-v", Some(&comment_id));
     assert_eq!(ended.len(), 1);
     assert_ne!(ended[0].id, turn.id, "a new turn");
@@ -482,7 +482,7 @@ fn an_agent_whose_turn_ended_gets_a_new_turn_for_the_final_comment() {
 #[test]
 fn a_speech_ends_once_and_refuses_a_later_dispatch() {
     let (h, gate) = gated(vec![Ok(ScriptedReply::answer("Held."))]);
-    let (_draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (_task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let origin = ConversationOrigin::of(&thread);
     speak(&h, &origin, "s-once", "Hi").expect("speak");
     assert!(end(&h, "s-unknown", None).is_empty(), "an unknown speech changes nothing");
@@ -503,7 +503,7 @@ fn an_idle_speech_ends_after_two_minutes() {
     let (h, gate) = gated(vec![Ok(ScriptedReply::answer("Held."))]);
     let clock = Arc::new(ManualClock(Mutex::new(std::time::Instant::now())));
     h.turns().set_speech_clock(clock.clone());
-    let (_draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (_task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let origin = ConversationOrigin::of(&thread);
     let turn = speak(&h, &origin, "s-idle", "Hi").expect("speak");
     gate.wait_entered(1);
@@ -534,7 +534,7 @@ fn the_reply_of_the_last_call_under_the_bound_is_not_held() {
     let h = Harness::scripted(replies);
     h.mount();
     h.create_agent("arch", "");
-    let (_draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (_task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let turn = speak(&h, &ConversationOrigin::of(&thread), "s-bound", "Search").expect("speak");
     let terminal = wait_for_terminal(&h, &turn.id);
     assert_eq!(terminal.state, AgentTurnState::Delivered, "the open speech held nothing");
@@ -550,7 +550,7 @@ fn a_failed_speech_turn_offers_no_retry() {
     let h = Harness::scripted((0..6).map(|_| Err(FAIL_UNREACHABLE)).collect());
     h.mount();
     h.create_agent("arch", "");
-    let (_draft_id, thread) = seed_discussion(&h, &["@arch what now?"]);
+    let (_task_id, thread) = seed_discussion(&h, &["@arch what now?"]);
     let turn = speak(&h, &ConversationOrigin::of(&thread), "s-fail", "Hi").expect("speak");
     let terminal = wait_for_terminal(&h, &turn.id);
     assert_eq!(terminal.state, AgentTurnState::Failed);

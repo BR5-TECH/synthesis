@@ -35,13 +35,13 @@ vi.mock("@tauri-apps/api/event", () => ({
 /** Answer `list_work_streams` with `streams` and everything else with nothing. */
 function backend(
   streams: WorkStreamSummary[],
-  draftNames: Record<string, string> = {},
+  taskNames: Record<string, string> = {},
 ) {
   invokeMock.mockImplementation(async (cmd: string, args?: { runId?: string }) => {
     if (cmd === "list_work_streams") return streams;
-    // WSS-FR-PSXK: a busy row reads the run's record for its draft's name.
+    // WSS-FR-PSXK: a busy row reads the run's record for its task's name.
     if (cmd === "get_graduation_run") {
-      const name = draftNames[args?.runId ?? ""];
+      const name = taskNames[args?.runId ?? ""];
       if (name === undefined) throw new Error("unknown run");
       return { id: args?.runId, input: { draftName: name } };
     }
@@ -182,7 +182,7 @@ describe("the listing (WSS-FR-SOAS, WSS-FR-XZRD, WSS-FR-JBYF)", () => {
 });
 
 describe("a stream a run holds (WSS-FR-PSXK, WSS-FR-YCAL)", () => {
-  it("WSS-FR-PSXK, WSS-FR-SJKS, WSS-FR-FUHC: a busy stream names the draft of the run, does not count that run as queued, and offers no action", async () => {
+  it("WSS-FR-PSXK, WSS-FR-SJKS, WSS-FR-FUHC: a busy stream names the task of the run, does not count that run as queued, and offers no action", async () => {
     backend(
       [summary({ busyRunId: "g7" }, { aheadOfBase: 2, behindBase: 1, queuedRunCount: 1 })],
       { g7: "Editor scroll fix" },
@@ -197,7 +197,7 @@ describe("a stream a run holds (WSS-FR-PSXK, WSS-FR-YCAL)", () => {
     expect(within(within(menu).getByTestId("stream-row-w1")).queryAllByRole("button")).toEqual([]);
   });
 
-  it("WSS-FR-PSXK, WSS-FR-FUHC: a busy stream whose draft name cannot be read names no run id, and counts the runs that wait", async () => {
+  it("WSS-FR-PSXK, WSS-FR-FUHC: a busy stream whose task name cannot be read names no run id, and counts the runs that wait", async () => {
     backend([summary({ busyRunId: "g7" }, { queuedRunCount: 3 })]);
     renderSelector();
     const menu = await openMenu();

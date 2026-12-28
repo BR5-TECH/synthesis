@@ -2,8 +2,8 @@
 //! RMS-FR-XLTR).
 //!
 //! An earlier build committed the conversation logs and the statistics logs into
-//! the project itself, and kept each draft's publication store inside the
-//! draft's own folder. This pass copies what those hold into the repository
+//! the project itself, and kept each task's publication store inside the
+//! task's own folder. This pass copies what those hold into the repository
 //! machine store, so a project opened by this build reads the whole
 //! of its own history rather than only what it has recorded since.
 //!
@@ -22,21 +22,21 @@ use std::path::{Path, PathBuf};
 
 use crate::fs as fsa;
 
-use super::{COMMENTS_DIRNAME, DRAFTS_DIRNAME, STATISTICS_DIRNAME};
+use super::{COMMENTS_DIRNAME, STATISTICS_DIRNAME, TASKS_DIRNAME};
 
 /// The folders an earlier build committed the logs into (RMS-FR-JVEC).
 const LEGACY_COMMENTS_REL: &str = ".synthesis/comments";
 const LEGACY_STATISTICS_REL: &str = ".synthesis/statistics";
 
-/// The `comments/` folder inside a draft's own directory, which an earlier build
-/// kept that draft's review logs in.
-const LEGACY_DRAFT_COMMENTS_DIR: &str = "comments";
+/// The `comments/` folder inside a task's own directory, which an earlier build
+/// kept that task's review logs in.
+const LEGACY_TASK_COMMENTS_DIR: &str = "comments";
 
 /// RMS-FR-SUAK: the attributes file is a Git artifact and belongs to no store.
 const GITATTRIBUTES: &str = ".gitattributes";
 
 /// What one pass added. Counted rather than named, so a record of it carries no
-/// path and no draft identity.
+/// path and no task identity.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ImportOutcome {
     /// Log lines appended that the store did not already hold.
@@ -66,53 +66,52 @@ pub fn import_legacy_storage(store: &fsa::RootFs, worktree: &fsa::RootFs) -> Imp
         &store.path().join(COMMENTS_DIRNAME),
         &mut out,
     );
-    // The drafts the worktree still holds, which is what a statistics log has to
+    // The tasks the worktree still holds, which is what a statistics log has to
     // belong to before it is imported.
-    let drafts = crate::drafts::draft_locations(worktree);
-    let live: std::collections::HashSet<&str> = drafts.iter().map(|(id, _)| id.as_str()).collect();
-    // `DRS-draft-storage.md` DRS-FR-ZLBK: deleting a draft takes its statistics
+    let tasks = crate::tasks::task_locations(worktree);
+    let live: std::collections::HashSet<&str> = tasks.iter().map(|(id, _)| id.as_str()).collect();
+    // `DRS-task-storage.md` DRS-FR-ZLBK: deleting a task takes its statistics
     // log, and success means it is gone. The committed copy stays in the
     // worktree because the pass removes nothing (RMS-FR-XRPT), so importing it
-    // would resurrect the account of a draft nobody kept.
+    // would resurrect the account of a task nobody kept.
     import_tree_where(
         store,
         worktree,
         &worktree.path().join(LEGACY_STATISTICS_REL),
         &store.path().join(STATISTICS_DIRNAME),
         &mut out,
-        &|name| name.strip_suffix(".jsonl").is_some_and(|draft_id| live.contains(draft_id)),
+        &|name| name.strip_suffix(".jsonl").is_some_and(|task_id| live.contains(task_id)),
     );
-    for (draft_id, dir) in drafts {
+    for (task_id, dir) in tasks {
         import_tree(
             store,
             worktree,
-            &dir.join(LEGACY_DRAFT_COMMENTS_DIR),
-            &store.path().join(DRAFTS_DIRNAME).join(&draft_id).join(COMMENTS_DIRNAME),
+            &dir.join(LEGACY_TASK_COMMENTS_DIR),
+            &store.path().join(TASKS_DIRNAME).join(&task_id).join(COMMENTS_DIRNAME),
             &mut out,
         );
-        if import_publication(store, worktree, &draft_id, &dir) {
+        if import_publication(store, worktree, &task_id, &dir) {
             out.files += 1;
         }
     }
     out
 }
 
-/// RMS-FR-JVEC / RMS-FR-SUAK: copy one draft's legacy publication store
-/// (`DRS-draft-storage.md` DRS-FR-ULKN) into the store.
+/// RMS-FR-JVEC / RMS-FR-SUAK: copy one task's legacy publication store
+/// (`DRS-task-storage.md` DRS-FR-ULKN) into the store.
 ///
-/// Only where the store holds no publication store for that draft: a store
+/// Only where the store holds no publication store for that task: a store
 /// there is the newer one, and every write since the first one went to it.
-/// A legacy store that does not parse is left where it is, so the draft keeps
+/// A legacy store that does not parse is left where it is, so the task keeps
 /// reading it (and its error) rather than the store hiding it.
 fn import_publication(
     store: &fsa::RootFs,
     worktree: &fsa::RootFs,
-    draft_id: &str,
-    draft_dir: &Path,
+    task_id: &str,
+    task_dir: &Path,
 ) -> bool {
-    let src = draft_dir.join(crate::drafts::PUBLICATION_FILE);
-    let dest =
-        store.path().join(DRAFTS_DIRNAME).join(draft_id).join(crate::drafts::PUBLICATION_FILE);
+    let src = task_dir.join(crate::tasks::PUBLICATION_FILE);
+    let dest = store.path().join(TASKS_DIRNAME).join(task_id).join(crate::tasks::PUBLICATION_FILE);
     if worktree.read_toml::<crate::github_publication::PublicationStore>(&src).is_err() {
         return false;
     }
@@ -137,7 +136,7 @@ fn import_tree(
 /// [`import_tree`] over the entries of the **top level** a predicate admits.
 ///
 /// The predicate reaches the folder's own entries and no deeper: what it exists
-/// to decide is which per-draft statistics log belongs to a draft the worktree
+/// to decide is which per-task statistics log belongs to a task the worktree
 /// still holds, and that is a property of the filename.
 fn import_tree_where(
     store: &fsa::RootFs,
@@ -186,7 +185,7 @@ fn import_tree_where(
 ///
 /// Deduplicated on the event's own `event_id`, which every line of both log
 /// families carries (`CMS-comments-storage.md` CMS-FR-06,
-/// `DSS-draft-statistics-storage.md` DSS-FR-PNUE), so a pass run twice appends
+/// `DSS-task-statistics-storage.md` DSS-FR-PNUE), so a pass run twice appends
 /// nothing the second time. A line carrying no readable identity is deduplicated
 /// on its own text instead, which is the same guarantee for a line this build
 /// cannot parse.
@@ -295,7 +294,7 @@ where
         if outcome.is_empty() {
             return;
         }
-        // Counts alone: RMS-FR-XRPT keeps every path, draft identity, and line
+        // Counts alone: RMS-FR-XRPT keeps every path, task identity, and line
         // of content out of the record.
         crate::logging::log_info(
             &sink,

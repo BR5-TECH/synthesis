@@ -13,7 +13,7 @@
 import { Fragment, useEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { findNearest } from "../../state/commentAnchors";
-import { GutterMap, HUNK_ATTR, HUNK_CLASS, hunkLabel, type DecoratedHunk } from "../DraftDiscussion";
+import { GutterMap, HUNK_ATTR, HUNK_CLASS, hunkLabel, type DecoratedHunk } from "../TaskDiscussion";
 import { ReviewOverlay } from "./ReviewOverlay";
 import type { EditorReview, ReviewHunk } from "./props";
 

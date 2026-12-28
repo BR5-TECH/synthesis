@@ -96,17 +96,17 @@ describe("the rail (GRH-FR-NWBA)", () => {
 describe("the actions (GRU-FR-QHZO, GRU-FR-DSAJ, GRU-FR-UFPW)", () => {
   it("GRU-FR-DSAJ, GRU-FR-HNQE, GRU-FR-KTBD: a held pull request offers Refresh, and Create only where it closed", () => {
     const waiting = makeRun("r1", "waiting", { pullRequest: pr() });
-    expect(actionsFor(waiting)).toEqual(["open-draft", "refresh-pr", "send-back", "stop-assistance"]);
+    expect(actionsFor(waiting)).toEqual(["open-task", "refresh-pr", "send-back", "stop-assistance"]);
     expect(actionsFor(makeRun("r1", "completed", { pullRequest: pr({ state: "closed" }) }))).toEqual([
-      "open-draft",
+      "open-task",
       "create-pr",
       "refresh-pr",
     ]);
   });
 
   it("GRU-FR-RSNM, GRU-FR-UFPW: a note offers Create, and a run with neither offers neither", () => {
-    expect(actionsFor(makeRun("r1", "completed", { prNote: "push_failed" }))).toEqual(["open-draft", "create-pr"]);
-    expect(actionsFor(makeRun("r1", "completed"))).toEqual(["open-draft"]);
+    expect(actionsFor(makeRun("r1", "completed", { prNote: "push_failed" }))).toEqual(["open-task", "create-pr"]);
+    expect(actionsFor(makeRun("r1", "completed"))).toEqual(["open-task"]);
     expect(actionsFor(makeRun("r1", "working", { prNote: "push_failed" }))).not.toContain("create-pr");
   });
 });

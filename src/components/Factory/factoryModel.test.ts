@@ -107,7 +107,7 @@ describe("queueModel", () => {
     const label = (id: string) => `L-${id}`;
     const word = (extra: Partial<FactoryItem>) => statusWord(item("t", "task", extra), label);
     expect(word({ status: "not_approved" })).toBe("to approve");
-    expect(word({ status: "no_change_request" })).toBe("no change request");
+    expect(word({ status: "no_text" })).toBe("no text");
     expect(word({ status: "waiting", waitsOn: ["t1"] })).toBe("waits L-t1");
     expect(word({ status: "waiting", waitsOn: [] })).toBe("waits");
     const blocker = { title: "API v2", url: "https://github.com/acme/api/issues/7" };

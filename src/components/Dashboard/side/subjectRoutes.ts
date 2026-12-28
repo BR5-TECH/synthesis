@@ -1,7 +1,7 @@
 /**
  * What the author asks about in a document becomes the subject of the next
  * message of the Dashboard conversation (`DSD-dashboard-side.md` DSD-FR-OWCO,
- * DSD-FR-NELW, `DCR-draft-change-review.md` DCR-FR-JGBZ).
+ * DSD-FR-NELW, `DCR-task-change-review.md` DCR-FR-JGBZ).
  */
 import { setMessageSubject } from "../../../state/messageSubject";
 import type { EmbeddedEditor } from "../../Editor/hunkHost";

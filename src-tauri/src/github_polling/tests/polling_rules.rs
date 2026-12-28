@@ -20,7 +20,7 @@ fn only_open_ready_tasks_of_the_polling_repository_are_eligible() {
         item(8, Some("In Progress"), "OPEN", Some("Task"), "acme", "widgets"),
         item(9, None, "OPEN", Some("Task"), "acme", "widgets"),
         item(10, Some("Ready"), "OPEN", Some("Task"), "ACME", "Widgets"),
-        ProjectItem { item_id: "ITEM_draft".into(), status: Some("Ready".into()), issue: None },
+        ProjectItem { item_id: "ITEM_task".into(), status: Some("Ready".into()), issue: None },
     ];
     let numbers: Vec<u64> =
         eligible_tasks(&items, &repo(), READY).iter().map(|t| t.issue_number).collect();
@@ -34,7 +34,7 @@ fn a_kept_row_carries_everything_the_panel_renders() {
     let rows = eligible_tasks(&[ready(12)], &repo(), READY);
     assert_eq!(
         rows,
-        vec![GithubReadyTask {
+        vec![GithubReadyIssue {
             repository_host: "github.com".into(),
             repository_owner: "acme".into(),
             repository_name: "widgets".into(),
@@ -60,7 +60,7 @@ fn a_poll_validates_then_reads_and_keeps_eligible_issues() {
     let found =
         poll_once(&root, &fake, SECRET, &repo(), PROJECT, &StatusNames::default()).expect("a poll");
     assert_eq!(found.project_title, "Roadmap");
-    assert_eq!(found.tasks.iter().map(|t| t.issue_number).collect::<Vec<_>>(), vec![1, 2]);
+    assert_eq!(found.ready_issues.iter().map(|t| t.issue_number).collect::<Vec<_>>(), vec![1, 2]);
     assert_eq!(fake.calls(), vec![Call::Shape(PROJECT.into()), Call::Items(PROJECT.into())]);
 }
 
@@ -114,20 +114,20 @@ fn each_configuration_defect_is_named() {
     }
 }
 
-/// GPP-FR-QCAM: an issue a shadow draft or a pending claim names is not a
+/// GPP-FR-QCAM: an issue a shadow task or a pending claim names is not a
 /// snapshot row, by repository owner, name, and number.
 #[test]
-fn an_issue_a_shadow_draft_or_a_pending_claim_names_is_excluded() {
+fn an_issue_a_shadow_task_or_a_pending_claim_names_is_excluded() {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
-    crate::drafts::create_github_shadow_draft(&root, "Task 1", "body", link(1)).unwrap();
+    crate::tasks::create_github_shadow_task(&root, "Task 1", "body", link(1)).unwrap();
     crate::project_settings::save_github_pending_claims_to(&root, &[pending(2, None)]).unwrap();
     let fake = FakeProjects::with_items(vec![ready(1), ready(2), ready(3)]);
     let found = poll_once(&root, &fake, SECRET, &repo(), PROJECT, &StatusNames::default()).unwrap();
-    assert_eq!(found.tasks.iter().map(|t| t.issue_number).collect::<Vec<_>>(), vec![3]);
+    assert_eq!(found.ready_issues.iter().map(|t| t.issue_number).collect::<Vec<_>>(), vec![3]);
 
     // The same issue number in another repository is not excluded.
-    let other = vec![GithubReadyTask {
+    let other = vec![GithubReadyIssue {
         repository_host: "github.com".into(),
         repository_owner: "other".into(),
         repository_name: "widgets".into(),
@@ -143,17 +143,20 @@ fn an_issue_a_shadow_draft_or_a_pending_claim_names_is_excluded() {
 /// and only at a `github.com` issue address of the polling repository.
 #[test]
 fn only_a_listed_issue_of_the_polling_repository_opens() {
-    let tasks = eligible_tasks(&[ready(4)], &repo(), READY);
+    let ready_issues = eligible_tasks(&[ready(4)], &repo(), READY);
     let claims = vec![pending(9, Some("d1"))];
     assert_eq!(
-        listed_issue_url(4, &repo(), &tasks, &claims).unwrap(),
+        listed_issue_url(4, &repo(), &ready_issues, &claims).unwrap(),
         "https://github.com/acme/widgets/issues/4"
     );
     assert_eq!(
-        listed_issue_url(9, &repo(), &tasks, &claims).unwrap(),
+        listed_issue_url(9, &repo(), &ready_issues, &claims).unwrap(),
         "https://github.com/acme/widgets/issues/9"
     );
-    assert_eq!(listed_issue_url(5, &repo(), &tasks, &claims), Err(ERR_ISSUE_NOT_LISTED.into()));
+    assert_eq!(
+        listed_issue_url(5, &repo(), &ready_issues, &claims),
+        Err(ERR_ISSUE_NOT_LISTED.into())
+    );
 
     // A URL of another host, another repository, or another kind of page is
     // refused even when a row holds it.
@@ -164,7 +167,7 @@ fn only_a_listed_issue_of_the_polling_repository_opens() {
         "file:///etc/passwd",
         "https://user@github.com/acme/widgets/issues/4",
     ] {
-        let mut bad = tasks.clone();
+        let mut bad = ready_issues.clone();
         bad[0].url = url.into();
         assert_eq!(
             listed_issue_url(4, &repo(), &bad, &[]),
@@ -209,19 +212,19 @@ fn the_project_listing_has_no_duplicates() {
     );
 }
 
-/// GPP-FR-UBDE: every shadow draft is a row, whatever its status, with its
+/// GPP-FR-UBDE: every shadow task is a row, whatever its status, with its
 /// link and whether a graduation run holds it.
 #[test]
-fn every_shadow_draft_is_a_row() {
+fn every_shadow_task_is_a_row() {
     let dir = project();
     let root = crate::fs::RootFs::for_root(dir.path());
-    let shadow = crate::drafts::create_github_shadow_draft(&root, "Task 1", "b", link(1)).unwrap();
-    crate::drafts::create_draft_impl(&root, Some("ordinary"), None).unwrap();
-    let mut drafts = crate::drafts::list_drafts_impl(&root).drafts;
+    let shadow = crate::tasks::create_github_shadow_task(&root, "Task 1", "b", link(1)).unwrap();
+    crate::tasks::create_task_impl(&root, Some("ordinary"), None).unwrap();
+    let mut tasks = crate::tasks::list_tasks_impl(&root).tasks;
     // One locked by a run, as `attach_graduation` would report it.
-    for draft in &mut drafts {
-        if draft.id == shadow.draft.id {
-            draft.graduation = Some(crate::graduation::DraftGraduation {
+    for task in &mut tasks {
+        if task.id == shadow.task.id {
+            task.graduation = Some(crate::graduation::TaskGraduation {
                 run_id: "run-1".into(),
                 state: crate::graduation::GraduationRunState::Queued,
                 locked: true,
@@ -230,11 +233,11 @@ fn every_shadow_draft_is_a_row() {
             });
         }
     }
-    let rows = view::shadow_rows(&drafts);
+    let rows = view::shadow_rows(&tasks);
     assert_eq!(rows.len(), 1);
     let row = &rows[0];
-    assert_eq!(row.draft_id, shadow.draft.id);
-    assert_eq!(row.status, crate::drafts::DraftStatus::GithubShadow);
+    assert_eq!(row.task_id, shadow.task.id);
+    assert_eq!(row.status, crate::tasks::TaskStatus::GithubShadow);
     assert_eq!(row.issue_number, 1);
     assert_eq!(row.project_node_id, PROJECT);
     assert!(row.locked);
@@ -243,8 +246,8 @@ fn every_shadow_draft_is_a_row() {
     assert_eq!(json["issueUrl"], "https://github.com/acme/widgets/issues/1");
 
     // A graduated shadow reports `graduated`.
-    drafts.iter_mut().for_each(|d| d.status = crate::drafts::DraftStatus::Graduated);
-    assert_eq!(view::shadow_rows(&drafts)[0].status, crate::drafts::DraftStatus::Graduated);
+    tasks.iter_mut().for_each(|d| d.status = crate::tasks::TaskStatus::Graduated);
+    assert_eq!(view::shadow_rows(&tasks)[0].status, crate::tasks::TaskStatus::Graduated);
 }
 
 /// GPP-FR-HZDD: an interval is unset or one of 1, 5, 15, 30, 60.
@@ -308,7 +311,7 @@ fn the_error_vocabulary_is_exact() {
         (ERR_NO_PENDING_CLAIM, "no_pending_claim"),
         (ERR_STATUS_UPDATE_FAILED, "status_update_failed"),
         (ERR_PENDING_CLAIM_WRITE_FAILED, "pending_claim_write_failed"),
-        (ERR_SHADOW_CREATE_FAILED, "shadow_draft_create_failed"),
+        (ERR_SHADOW_CREATE_FAILED, "shadow_task_create_failed"),
         (ERR_ISSUE_NOT_LISTED, "issue_not_listed"),
     ];
     for (constant, spelled) in codes {

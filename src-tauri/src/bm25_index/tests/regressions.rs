@@ -163,8 +163,8 @@ fn a_teardown_landing_while_a_pass_finishes_is_not_overwritten_by_it() {
 fn the_indexer_holds_no_mechanism_for_deferring_a_pass_across_two_indexes() {
     // BMI-FR-20. A graduation used to be the one operation that touched both
     // halves at once, and it needed a hold so no pass observed a file in the
-    // project and in the draft it came from together. It no longer touches both:
-    // the draft stays where it is and the published files arrive on the
+    // project and in the task it came from together. It no longer touches both:
+    // the task stays where it is and the published files arrive on the
     // watcher's ordinary report. The hold is therefore gone, and its absence is
     // what says a graduation costs this module nothing of its own.
     let source = [

@@ -39,10 +39,10 @@ async fn until(laptop: &Laptop, cmd: &str, project: &str, good: impl Fn(&Value) 
     }
 }
 
-/// The drafts show when the branch for them is mounted, which comes after the open.
-async fn until_drafts(laptop: &Laptop, project: &str, names: &[&str]) {
+/// The tasks show when the branch for them is mounted, which comes after the open.
+async fn until_tasks(laptop: &Laptop, project: &str, names: &[&str]) {
     let has = |seen: &Value| names.iter().all(|name| seen.to_string().contains(name));
-    until(laptop, "list_drafts", project, has).await;
+    until(laptop, "list_tasks", project, has).await;
 }
 
 /// Start a move and wait for its end. `more` are other arguments.
@@ -93,7 +93,7 @@ const SECRET: &str = "t-mcp-SECRET-of-the-author";
 
 // PMV-FR-JCIW, PMV-FR-NGVA, PMV-FR-HZLH, PMV-FR-ALGR, PMV-FR-NTAL, PMV-FR-INMO, PMV-FR-MUGP,
 // PMV-FR-NEWP, PMV-FR-HILL, PMV-FR-VPTL, PMV-FR-IJQH, PMV-FR-LOAV, PMV-FR-FQKS, RNV-FR-ZDHX,
-// PMV-FR-EMHX, RNC-FR-SKSW: a project with commits on no remote, an unshared draft, and a work
+// PMV-FR-EMHX, RNC-FR-SKSW: a project with commits on no remote, an unshared task, and a work
 // stream goes to a host over a link that breaks, and comes back with the work of
 // the host.
 #[tokio::test(flavor = "multi_thread")]
@@ -129,7 +129,7 @@ async fn a_project_moves_to_a_host_and_back() {
     std::fs::write(Path::new(&own).join("large.bin"), noise(2, 9_000_000)).unwrap();
     git(&own, "add .");
     git(&own, "commit -qm Large");
-    // The application itself shares the branch of the drafts.
+    // The application itself shares the branch of the tasks.
     let refs = "for-each-ref --exclude=refs/heads/synthesis";
     let shared = git(&origin, refs);
 
@@ -146,7 +146,7 @@ async fn a_project_moves_to_a_host_and_back() {
         args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         args
     };
-    // A new project first gets the branch for its drafts.
+    // A new project first gets the branch for its tasks.
     let is_ready = |status: &Value| status["sync"]["state"] != json!("unavailable");
     until(&laptop, "get_synthesis_status", &own, is_ready).await;
     let transport = json!({
@@ -160,8 +160,8 @@ async fn a_project_moves_to_a_host_and_back() {
     let slot = server["secrets"][0]["slot"].clone();
     let secret = here(json!({ "id": server["id"], "slot": slot, "value": SECRET }));
     laptop.ask("main", "set_mcp_server_secret", secret).await;
-    let draft = here(json!({ "name": "Retries" }));
-    laptop.ask("main", "create_draft", draft).await;
+    let task = here(json!({ "name": "Retries" }));
+    laptop.ask("main", "create_task", task).await;
     let stream = laptop.ask("main", "create_work_stream", here(json!({ "name": "side" }))).await;
 
     // Work that is not committed stops the move.
@@ -174,7 +174,7 @@ async fn a_project_moves_to_a_host_and_back() {
     git(&own, "commit -qm New");
     let check = laptop.ask("main", "check_project_move", json!({ "project": own })).await;
     assert_eq!(check["blockers"], json!([]), "{check}");
-    assert_eq!(check["goes"], json!({ "branches": 1, "drafts": 1, "streams": 1, "runs": 0 }));
+    assert_eq!(check["goes"], json!({ "branches": 1, "tasks": 1, "streams": 1, "runs": 0 }));
 
     let head = git(&own, "rev-parse HEAD");
     // The link breaks after the first part, and the host is away until the move says so.
@@ -205,7 +205,7 @@ async fn a_project_moves_to_a_host_and_back() {
     let found = laptop.ask("main", "find_laptop_copy", json!({ "project": there })).await;
     assert_eq!(found, json!(own));
 
-    // The project goes on there, with the draft and the stream.
+    // The project goes on there, with the task and the stream.
     laptop.ask("main", "close_project", here(json!({}))).await;
     laptop.ask("main", "open_project_at_path", json!({ "path": there, "projectId": there })).await;
     let far = json!({ "projectId": there });
@@ -225,7 +225,7 @@ async fn a_project_moves_to_a_host_and_back() {
         }
         assert!(records.iter().all(|record| !record.to_string().contains(SECRET)));
     }
-    until_drafts(&laptop, there, &["Retries"]).await;
+    until_tasks(&laptop, there, &["Retries"]).await;
     let streams = laptop.ask("main", "list_work_streams", far.clone()).await;
     assert_eq!(streams[0]["stream"]["id"], stream["id"], "{streams}");
     let copy = streams[0]["stream"]["worktreePath"].as_str().unwrap();
@@ -235,7 +235,7 @@ async fn a_project_moves_to_a_host_and_back() {
     std::fs::write(Path::new(&path).join("host.txt"), "from the host").unwrap();
     git(&path, "add .");
     git(&path, "commit -qm Host");
-    laptop.ask("main", "create_draft", json!({ "projectId": there, "name": "Second" })).await;
+    laptop.ask("main", "create_task", json!({ "projectId": there, "name": "Second" })).await;
     let check = laptop.ask("main", "check_project_move", json!({ "project": there })).await;
     assert_eq!(check["laptopCopy"], json!({ "path": own, "behind": 1 }), "{check}");
     let ended = moved(&laptop, there, "laptop", None).await;
@@ -245,15 +245,15 @@ async fn a_project_moves_to_a_host_and_back() {
     assert!(left.contains("mcp_needs_secret"), "{left}");
     assert_eq!(std::fs::read_to_string(Path::new(&own).join("host.txt")).unwrap(), "from the host");
     laptop.ask("main", "open_project_at_path", json!({ "path": own, "projectId": own })).await;
-    until_drafts(&laptop, &own, &["Retries", "Second"]).await;
+    until_tasks(&laptop, &own, &["Retries", "Second"]).await;
 
-    // CLH-FR-CDLH: each commit, draft, and stream there is here too now, although no
+    // CLH-FR-CDLH: each commit, task, and stream there is here too now, although no
     // remote has them.
     let environment = synthesis_lib::environment::laptop::of(&laptop.app).environment(&id);
     let copies = json!({ "copies": synthesis_lib::project_move::copies_here(&laptop.app, &id) });
     let ends = tokio::time::Instant::now() + LIMIT;
     loop {
-        // The host can still write its drafts to their branch.
+        // The host can still write its tasks to their branch.
         let work = environment.ask("check_environment_work", copies.clone()).await.unwrap();
         if (&work["known"], &work["projects"]) == (&json!(true), &json!([])) {
             break;

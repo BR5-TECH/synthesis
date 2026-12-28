@@ -177,21 +177,21 @@ const layouts = new Map<string, Layout>([
   ],
 ]);
 
-type State = "not_started" | "drafting" | "in_progress" | "done" | "dropped";
+type State = "not_started" | "written" | "in_progress" | "done" | "dropped";
 
 const leafStates: Record<string, State> = {
   t1: "in_progress",
-  t2: "drafting",
+  t2: "written",
   t3: "not_started",
   t4: "not_started",
   t5: "not_started",
   t6: "not_started",
-  x1: "drafting",
-  t7: "drafting",
-  t8: "drafting",
+  x1: "written",
+  t7: "written",
+  t8: "written",
 };
 
-const draftNames: Record<string, string> = {
+const taskNames: Record<string, string> = {
   "d-tok": "tokenize-card-numbers",
   "d-card": "card-form",
   "d-decline": "decline-message",
@@ -227,13 +227,13 @@ export function deliveryStateOf(body: string) {
     const item = items.find((i) => i.id === id);
     if (!item) return "not_started";
     if (item.kind === "task" || item.kind === "defect") {
-      return leafStates[id] ?? (item.draftId ? "drafting" : "not_started");
+      return leafStates[id] ?? (item.draftId ? "written" : "not_started");
     }
     const ls = leaves(id).map(stateOf);
     if (ls.length === 0) return "not_started";
     if (ls.every((s) => s === "dropped")) return "dropped";
     if (ls.every((s) => s === "done" || s === "dropped")) return "done";
-    if (ls.some((s) => s === "drafting" || s === "in_progress" || s === "done")) return "in_progress";
+    if (ls.some((s) => s === "written" || s === "in_progress" || s === "done")) return "in_progress";
     return "not_started";
   };
   const ancestors = (id: string): string[] => {
@@ -254,12 +254,12 @@ export function deliveryStateOf(body: string) {
         .map((e) => e.from)
         .filter((from) => !["done", "dropped"].includes(stateOf(from)));
       const container = !(item.kind === "task" || item.kind === "defect");
-      const counts = { notStarted: 0, drafting: 0, inProgress: 0, done: 0, dropped: 0 };
+      const counts = { notStarted: 0, written: 0, inProgress: 0, done: 0, dropped: 0 };
       if (container) {
         for (const l of leaves(item.id)) {
           const s = stateOf(l);
           if (s === "not_started") counts.notStarted += 1;
-          if (s === "drafting") counts.drafting += 1;
+          if (s === "written") counts.written += 1;
           if (s === "in_progress") counts.inProgress += 1;
           if (s === "done") counts.done += 1;
           if (s === "dropped") counts.dropped += 1;
@@ -268,10 +268,10 @@ export function deliveryStateOf(body: string) {
       return {
         itemId: item.id,
         state,
-        draft: item.draftId
-          ? { id: item.draftId, name: draftNames[item.draftId] ?? item.draftId, status: "active" }
+        task: item.draftId
+          ? { id: item.draftId, name: taskNames[item.draftId] ?? item.draftId, status: "active" }
           : null,
-        draftMissing: false,
+        taskMissing: false,
         run: item.id === "t1" ? { runId: "run-tok", state: "working" } : null,
         blocked: blockedBy.length > 0 && state !== "done" && state !== "dropped",
         blockedBy,
@@ -309,7 +309,7 @@ export function flowPlanInvoke(cmd: string, a: Record<string, unknown>): unknown
       return undefined;
     case "open_tracker_link":
       return undefined;
-    case "find_flow_items_for_draft":
+    case "find_flow_items_for_task":
       return [];
     default:
       return NOT_HANDLED;

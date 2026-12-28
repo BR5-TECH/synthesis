@@ -98,7 +98,7 @@ fn the_last_decision_requests_a_reprepare_once() {
     let seen = watch(&plan);
     let d = plan.discussion.clone();
     let proposal =
-        record(&plan, vec![stale_row("m", 2), stale_row("n", 3), draft_row("d", "D", "x")]);
+        record(&plan, vec![stale_row("m", 2), stale_row("n", 3), task_row("d", "D", "x")]);
     let before = comments(&plan).len();
     let first = accept(&plan, &proposal, "m").unwrap();
     assert_eq!(row_of(&first, "m").error.as_ref().unwrap().code, "changed_on_tracker");
@@ -139,7 +139,7 @@ fn the_last_decision_requests_a_reprepare_once() {
 #[test]
 fn a_recorded_request_is_not_made_again() {
     let plan = setup();
-    let proposal = record(&plan, vec![stale_row("m", 2), draft_row("d", "D", "x")]);
+    let proposal = record(&plan, vec![stale_row("m", 2), task_row("d", "D", "x")]);
     reject(&plan, &proposal, "d").unwrap();
     accept(&plan, &proposal, "m").unwrap();
     assert_eq!(turns(&plan).len(), 1);
@@ -154,7 +154,7 @@ fn a_recorded_request_is_not_made_again() {
 #[test]
 fn other_failures_request_nothing_on_their_own() {
     let plan = setup();
-    let proposal = record(&plan, vec![bad_status_row("m", 2), draft_row("d", "D", "x")]);
+    let proposal = record(&plan, vec![bad_status_row("m", 2), task_row("d", "D", "x")]);
     accept(&plan, &proposal, "m").unwrap();
     let decided = reject(&plan, &proposal, "d").unwrap();
     assert!(turns(&plan).is_empty());
@@ -168,7 +168,7 @@ fn other_failures_request_nothing_on_their_own() {
 fn a_failed_dispatch_records_no_request() {
     let plan = setup();
     *plan.dispatch_failure.lock().unwrap() = Some("agent_not_found".into());
-    let proposal = record(&plan, vec![stale_row("m", 2), draft_row("d", "D", "x")]);
+    let proposal = record(&plan, vec![stale_row("m", 2), task_row("d", "D", "x")]);
     reject(&plan, &proposal, "d").unwrap();
     let before = comments(&plan).len();
     let decided = accept(&plan, &proposal, "m").unwrap();
@@ -188,7 +188,7 @@ fn a_failed_dispatch_records_no_request() {
 #[test]
 fn a_failed_comment_starts_no_turn() {
     let plan = setup();
-    let proposal = record(&plan, vec![stale_row("m", 2), draft_row("d", "D", "x")]);
+    let proposal = record(&plan, vec![stale_row("m", 2), task_row("d", "D", "x")]);
     reject(&plan, &proposal, "d").unwrap();
     crate::comments::set_resolution_to(
         &plan.store(),
@@ -242,10 +242,10 @@ fn the_author_requests_a_reprepare() {
 #[test]
 fn a_request_of_the_author_is_refused() {
     let plan = setup();
-    let none_failed = record(&plan, vec![draft_row("a", "A", "x")]);
+    let none_failed = record(&plan, vec![task_row("a", "A", "x")]);
     reject(&plan, &none_failed, "a").unwrap();
     assert_eq!(request(&plan, &none_failed).unwrap_err().code, "nothing_failed");
-    let open = record(&plan, vec![bad_status_row("m", 2), draft_row("d", "D", "x")]);
+    let open = record(&plan, vec![bad_status_row("m", 2), task_row("d", "D", "x")]);
     accept(&plan, &open, "m").unwrap();
     let before = comments(&plan).len();
     assert_eq!(request(&plan, &open).unwrap_err().code, "proposal_open");
@@ -290,16 +290,16 @@ fn the_request_names_each_failed_row() {
     };
     let mut created = create_row("c", new_issue("Docs"));
     fail(&mut created, "label_unknown");
-    let mut drafted = draft_row("d", "Relay", "x");
-    fail(&mut drafted, "draft_create_failed");
+    let mut drafted = task_row("d", "Relay", "x");
+    fail(&mut drafted, "task_create_failed");
     let mut other = bad_status_row("o", 5);
     fail(&mut other, "status_unknown");
     proposal.rows.iter_mut().for_each(|r| fail(r, "changed_on_tracker"));
-    proposal.rows.extend([created, drafted, other, draft_row("w", "Waits", "y")]);
+    proposal.rows.extend([created, drafted, other, task_row("w", "Waits", "y")]);
     assert_eq!(
         request_body(&proposal, "planner"),
         "#18 and #11 changed on GitHub after the proposal, so nothing was written. \
-         The new issue \"Docs\", the new change \"Relay\", and #5 could not be applied. \
+         The new issue \"Docs\", the new task \"Relay\", and #5 could not be applied. \
          @planner, read these issues again and propose the changes again."
     );
 }
@@ -309,7 +309,7 @@ fn the_request_names_each_failed_row() {
 #[test]
 fn a_proposal_without_a_request_has_no_field() {
     let plan = setup();
-    let proposal = record(&plan, vec![draft_row("a", "A", "x")]);
+    let proposal = record(&plan, vec![task_row("a", "A", "x")]);
     let wire = serde_json::to_value(&proposal).unwrap();
     assert!(wire.get("reprepareRequestedAt").is_none());
     let back: MapPlanProposal = serde_json::from_value(wire).unwrap();
@@ -414,19 +414,19 @@ fn a_request_to_an_external_agent_starts_no_turn() {
 }
 
 /// MPR-FR-NWEZ: the comment that a request appends names a failed new issue and
-/// a failed new draft by their titles, and a failed change by its number.
+/// a failed new task by their titles, and a failed change by its number.
 #[test]
-fn the_request_comment_names_new_issues_and_drafts_by_title() {
+fn the_request_comment_names_new_issues_and_tasks_by_title() {
     let plan = setup();
     let mut fields = new_issue("Docs");
     fields.labels = vec!["no-such-label".into()];
     let proposal = record(
         &plan,
-        vec![create_row("c", fields), draft_row("d", "Relay", "x"), bad_status_row("m", 2)],
+        vec![create_row("c", fields), task_row("d", "Relay", "x"), bad_status_row("m", 2)],
     );
     assert_eq!(state_of(&accept(&plan, &proposal, "c").unwrap(), "c"), RowState::Failed);
     assert_eq!(state_of(&accept(&plan, &proposal, "m").unwrap(), "m"), RowState::Failed);
-    // DRS-FR-39: a project settings file that cannot be read fails the draft.
+    // DRS-FR-39: a project settings file that cannot be read fails the task.
     let settings = ".synthesis/project.toml";
     let kept = std::fs::read_to_string(plan.h.dir.path().join(settings)).ok();
     plan.h.write(settings, "this is = not [ toml");
@@ -435,14 +435,14 @@ fn the_request_comment_names_new_issues_and_drafts_by_title() {
         Some(text) => plan.h.write(settings, &text),
         None => std::fs::remove_file(plan.h.dir.path().join(settings)).unwrap(),
     }
-    assert_eq!(row_of(&drafted, "d").error.as_ref().unwrap().code, "draft_create_failed");
+    assert_eq!(row_of(&drafted, "d").error.as_ref().unwrap().code, "task_create_failed");
     assert!(turns(&plan).is_empty(), "no row failed with changed_on_tracker");
     request(&plan, &proposal).unwrap();
     let asked = comments(&plan).pop().unwrap();
     assert_eq!(asked.id, turns(&plan)[0].trigger_comment_id);
     assert_eq!(
         asked.body,
-        "The new issue \"Docs\", the new change \"Relay\", and #2 could not be applied. \
+        "The new issue \"Docs\", the new task \"Relay\", and #2 could not be applied. \
          @planner, read these issues again and propose the changes again."
     );
 }

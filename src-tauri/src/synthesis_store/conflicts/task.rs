@@ -10,8 +10,8 @@ use serde_json::{json, Value};
 use super::pieces::{outcome, Clash, Outcome, Piece, PieceKind, Place};
 use super::tree::{text_of, whole, File, Unit, UnitKind};
 use super::{table, text};
-use crate::drafts::proof::{PROOF_PAGE_FILE, PROOF_RECORD_FILE};
-use crate::drafts::RECORD_FILE;
+use crate::tasks::proof::{PROOF_PAGE_FILE, PROOF_RECORD_FILE};
+use crate::tasks::RECORD_FILE;
 
 /// The folder of the text and the images of a task.
 const FILES: &str = "files/";

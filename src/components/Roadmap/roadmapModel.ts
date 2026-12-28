@@ -61,26 +61,26 @@ export interface FeatureCard {
   state: CardState;
   /** The plan item of an accepted row, or null. */
   itemId: string | null;
-  /** RMP-FR-KLYF: the change requests of the package, in their order. */
-  changes: PackageChange[];
+  /** RMP-FR-KLYF: the tasks of the package, in their order. */
+  changes: PackageTask[];
 }
 
-/** RMP-FR-KLYF: one change request of a package. */
-export interface PackageChange {
+/** RMP-FR-KLYF: one task of a package. */
+export interface PackageTask {
   key: string;
   name: string;
-  /** The prompt of the change, as Markdown. */
+  /** The text of the task, as Markdown. */
   body: string;
   /** What must merge first, in words, or null. */
   after: string | null;
 }
 
 /**
- * MPR-FR-SDHR, RMP-FR-KLYF: the change requests that name `featureKey` as
+ * MPR-FR-SDHR, RMP-FR-KLYF: the tasks that name `featureKey` as
  * their feature. Each one stands after the ones of the package that it waits
  * for. A rejected one is no part of the package.
  */
-export function packageChanges(proposal: MapPlanProposal, featureKey: string): PackageChange[] {
+export function packageTasks(proposal: MapPlanProposal, featureKey: string): PackageTask[] {
   const rows = proposal.rows.filter(
     (row): row is Extract<MapPlanRow, { kind: "new_draft" }> =>
       row.kind === "new_draft" && row.fields.parentRow === featureKey && row.state !== "rejected",
@@ -189,7 +189,7 @@ export function featureCards(proposals: readonly MapPlanProposal[]): FeatureCard
         doc: parseFeatureBody(body),
         state: cardState(row),
         itemId,
-        changes: row.kind === "create_issue" ? packageChanges(proposal, row.key) : [],
+        changes: row.kind === "create_issue" ? packageTasks(proposal, row.key) : [],
       });
     }
   }

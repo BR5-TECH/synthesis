@@ -5,23 +5,23 @@
 
 use super::*;
 
-/// Record one replacement against the draft's discussion and leave it standing.
+/// Record one replacement against the task's discussion and leave it standing.
 fn record_one(
     h: &Harness,
-    draft_id: &str,
+    task_id: &str,
     thread_id: &str,
     before: &str,
     after: &str,
-) -> crate::draft_proposals::DraftChangeProposal {
-    crate::draft_proposals::record_proposal(
+) -> crate::task_proposals::TaskChangeProposal {
+    crate::task_proposals::record_proposal(
         &h.app.handle().clone(),
         &h.root(),
         &h.root(),
-        crate::draft_proposals::NewProposal {
-            draft_id,
-            path: &crate::drafts::require_prompt(&h.root(), draft_id).expect("prompt"),
-            hunks: &[crate::draft_proposals::hunks::ProposedHunk {
-                kind: crate::draft_proposals::anchors::HunkKind::Replace,
+        crate::task_proposals::NewProposal {
+            task_id,
+            path: &crate::tasks::require_prompt(&h.root(), task_id).expect("prompt"),
+            hunks: &[crate::task_proposals::hunks::ProposedHunk {
+                kind: crate::task_proposals::anchors::HunkKind::Replace,
                 before: Some(before.into()),
                 after: Some(after.into()),
                 after_text: None,
@@ -39,7 +39,7 @@ fn record_one(
                 model: None,
                 title: None,
             },
-            target: crate::comments::ThreadRef::discussion(draft_id),
+            target: crate::comments::ThreadRef::discussion(task_id),
             thread_id,
         },
     )
@@ -51,7 +51,7 @@ fn record_one(
 /// folds last.
 fn comment_about(
     h: &Harness,
-    draft_id: &str,
+    task_id: &str,
     thread_id: &str,
     reference: crate::comments::AttachmentInput,
     body: &str,
@@ -59,7 +59,7 @@ fn comment_about(
 ) -> crate::comments::Discussion {
     crate::comments::add_comment_to(
         &h.root(),
-        crate::comments::ThreadRef::discussion(draft_id),
+        crate::comments::ThreadRef::discussion(task_id),
         thread_id,
         body.into(),
         Vec::new(),
@@ -70,14 +70,14 @@ fn comment_about(
 }
 
 fn reference_to(
-    proposal: &crate::draft_proposals::DraftChangeProposal,
+    proposal: &crate::task_proposals::TaskChangeProposal,
     hunk_id: &str,
 ) -> crate::comments::AttachmentInput {
     crate::comments::AttachmentInput::ProposalHunk {
         change: None,
         proposal_id: proposal.id.clone(),
         hunk_id: hunk_id.into(),
-        draft_id: Some(proposal.draft_id.clone()),
+        task_id: Some(proposal.task_id.clone()),
         artifact_id: None,
         path: proposal.path.clone(),
         step: None,
@@ -90,13 +90,13 @@ fn reference_to(
 #[test]
 fn a_proposal_hunk_names_its_change_in_the_history_and_on_the_current_comment() {
     let h = Harness::new(vec![]);
-    let (draft_id, thread) = seed_discussion(&h, &["@arch shape this up"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch shape this up"]);
     // The seeded prompt is `Loose notes.`.
-    let proposal = record_one(&h, &draft_id, &thread.id, "Loose", "Tidy");
+    let proposal = record_one(&h, &task_id, &thread.id, "Loose", "Tidy");
     let hunk_id = proposal.ledger[0].id.clone();
     comment_about(
         &h,
-        &draft_id,
+        &task_id,
         &thread.id,
         reference_to(&proposal, &hunk_id),
         "Not this one.",
@@ -104,7 +104,7 @@ fn a_proposal_hunk_names_its_change_in_the_history_and_on_the_current_comment() 
     );
     let thread = comment_about(
         &h,
-        &draft_id,
+        &task_id,
         &thread.id,
         reference_to(&proposal, &hunk_id),
         "@arch try again here",
@@ -128,10 +128,10 @@ fn a_proposal_hunk_names_its_change_in_the_history_and_on_the_current_comment() 
 #[test]
 fn a_proposal_hunk_names_the_state_its_change_holds_now() {
     let h = Harness::new(vec![]);
-    let (draft_id, thread) = seed_discussion(&h, &["@arch shape this up"]);
-    let proposal = record_one(&h, &draft_id, &thread.id, "notes", "records");
+    let (task_id, thread) = seed_discussion(&h, &["@arch shape this up"]);
+    let proposal = record_one(&h, &task_id, &thread.id, "notes", "records");
     let hunk_id = proposal.ledger[0].id.clone();
-    crate::draft_proposals::decline_for_test(
+    crate::task_proposals::decline_for_test(
         &h.app.handle().clone(),
         &h.root(),
         &h.root(),
@@ -141,7 +141,7 @@ fn a_proposal_hunk_names_the_state_its_change_holds_now() {
     .expect("declined");
     let thread = comment_about(
         &h,
-        &draft_id,
+        &task_id,
         &thread.id,
         reference_to(&proposal, &hunk_id),
         "@arch why this?",
@@ -165,16 +165,16 @@ fn a_proposal_hunk_names_the_state_its_change_holds_now() {
 #[test]
 fn a_proposal_hunk_that_cannot_be_read_keeps_a_bare_line_with_its_id() {
     let h = Harness::new(vec![]);
-    let (draft_id, thread) = seed_discussion(&h, &["@arch shape this up"]);
+    let (task_id, thread) = seed_discussion(&h, &["@arch shape this up"]);
     let thread = comment_about(
         &h,
-        &draft_id,
+        &task_id,
         &thread.id,
         crate::comments::AttachmentInput::ProposalHunk {
             change: None,
             proposal_id: "p-nonesuch".into(),
             hunk_id: "h-nonesuch".into(),
-            draft_id: Some(draft_id.clone()),
+            task_id: Some(task_id.clone()),
             artifact_id: None,
             path: "prompt.md".into(),
             step: None,
@@ -197,10 +197,10 @@ fn a_proposal_hunk_that_cannot_be_read_keeps_a_bare_line_with_its_id() {
 // no text names only the text it has.
 #[test]
 fn a_proposal_hunk_line_bounds_its_excerpts() {
-    use crate::draft_proposals::anchors::HunkKind;
-    use crate::draft_proposals::hunks::HunkState;
+    use crate::task_proposals::anchors::HunkKind;
+    use crate::task_proposals::hunks::HunkState;
     let long = "word ".repeat(200);
-    let change = crate::draft_proposals::ProposalChange {
+    let change = crate::task_proposals::ProposalChange {
         id: "h1".into(),
         kind: HunkKind::Del,
         state: HunkState::Accepted,

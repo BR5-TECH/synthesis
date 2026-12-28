@@ -3,7 +3,7 @@
  * (`../../specifications/ui/CPR-create-pull-request.md`).
  *
  * One window for every surface that opens a pull request: a work stream row,
- * the Changes panel footer, and the Git panel's PRs section. The opener gives
+ * the Commits panel footer, and the Git panel's PRs section. The opener gives
  * it a source (CPR-FR-JOIG). The window keeps what the author did for each
  * head branch for the application session, and a new opening restores it
  * instead of the source (CPR-FR-SSQI, `state/pullRequestSessions`).

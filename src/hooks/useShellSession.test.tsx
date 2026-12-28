@@ -8,7 +8,7 @@ import {
 import type { DiffTarget } from "../types";
 import type { DiscussionReveal } from "../state/revealDiscussion";
 import { resetPanelReveals } from "../state/panelReveal";
-import { resetDraftProposals } from "../state/draftProposals";
+import { resetTaskProposals } from "../state/taskProposals";
 import {
   discussionColumnState,
   fileColumn,
@@ -84,7 +84,7 @@ beforeEach(() => {
   resetPanelReveals();
   // Module-level for the same reason, and holding what the shell's teardown is
   // asserted to discard (DCR-FR-33).
-  resetDraftProposals();
+  resetTaskProposals();
   eventHandlers = [];
   failWrites = new Set();
   invokeMock.mockReset();
@@ -650,21 +650,21 @@ describe("routing a search result (SCH-FR-09)", () => {
     expect(result.current.tabs).toHaveLength(before);
   });
 
-  it("SCH-FR-09: a Draft result opens the draft as the Drafts panel opens it", async () => {
+  it("SCH-FR-09: a Task result opens the task as the Tasks panel opens it", async () => {
     const wired = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "open_draft") return { id: "d-1", name: "Search", status: "active", createdAt: "", updatedAt: "" };
+      if (cmd === "open_task") return { id: "d-1", name: "Search", status: "active", createdAt: "", updatedAt: "" };
       return wired(cmd, args as { id?: string });
     });
     const { result } = renderHook(() => useShellSession());
     await act(async () => {
       result.current.activateSearchHit(
-        hitFor({ id: "d-1", draftId: "d-1", name: "Search", path: "Core", group: "draft", matchKind: "content" }),
+        hitFor({ id: "d-1", taskId: "d-1", name: "Search", path: "Core", group: "task", matchKind: "content" }),
       );
       await Promise.resolve();
     });
     await waitFor(() => expect(result.current.tabs.some((t) => t.id === "draft:d-1")).toBe(true));
-    expect(invokeMock.mock.calls.find((c) => c[0] === "open_draft")?.[1]).toEqual({ id: "d-1" });
+    expect(invokeMock.mock.calls.find((c) => c[0] === "open_task")?.[1]).toEqual({ id: "d-1" });
   });
 
   it("a Run result opens the Runs bottom panel rather than a tab", () => {

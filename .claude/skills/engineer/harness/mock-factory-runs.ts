@@ -11,7 +11,7 @@
  * - `run-x1` failed after three passes that each said `revise` (the failure view).
  * - `run-t1` completed with a saved proof (Proof of delivery, Open proof). With
  *   `?factoryProofMissing` its proof is missing, so Make proof again shows.
- * - `g-proof` is a draft run in `proving` (Making the proof of delivery).
+ * - `g-proof` is a task run in `proving` (Making the proof of delivery).
  * - `run-t7` also holds two agent notes and two follow-ups (GRU-FR-LKDU through
  *   GRU-FR-VNOS), and the inbox lists its warning and its proposed follow-up.
  *   With `?runNotesLong` the warning and the proposed follow-up carry a long
@@ -20,12 +20,12 @@
  *   CLI turn (one Send button, RSG-FR-MOJT); with `?steerCli=off` it is a live
  *   CLI turn that takes no steering (RSG-FR-XAEI).
  *
- * The proof button of the draft tab and of the OpenSpec change tab (GRU-FR-RVPW):
- * `?proof=<state>` sets the state of every draft and change (`saved`, `making`,
+ * The proof button of the task tab and of the OpenSpec change tab (GRU-FR-RVPW):
+ * `?proof=<state>` sets the state of every task and change (`saved`, `making`,
  * `missing`, `not_here`, `none`), and `window.__setProof(state)` changes it
  * while the page runs. With no flag, `d-1`, `d-tok`, and each change hold a
- * saved proof, `d-proof` is making one, and each other draft has none.
- * `?proofRefuse=<code>` refuses `read_draft_proof` with that code (for example
+ * saved proof, `d-proof` is making one, and each other task has none.
+ * `?proofRefuse=<code>` refuses `read_task_proof` with that code (for example
  * `proof_replaced`), so the refusal beside the button shows (GRU-FR-PVLA).
  */
 
@@ -52,12 +52,12 @@ let proofState = new URLSearchParams(location.search).get("proof");
 };
 
 /** POD-FR-COMT: the status of a proof, with `fallback` where no flag sets one. */
-function proofStatus(draftId: string, runId: string, fallback: string) {
+function proofStatus(taskId: string, runId: string, fallback: string) {
   const state = proofState ?? fallback;
   if (state === "none") return { state };
   return {
     state,
-    draftId,
+    taskId,
     ...(state === "saved" ? { runId } : {}),
     ...(state === "missing" ? { error: "timed_out" } : {}),
   };
@@ -87,11 +87,11 @@ const cliTurn =
       }
     : null;
 
-const input = (draftId: string, draftName: string) => ({
-  draftId,
-  draftName,
-  prompt: `${draftName}.`,
-  promptChecksum: `sha-${draftId}`,
+const input = (taskId: string, taskName: string) => ({
+  draftId: taskId,
+  draftName: taskName,
+  prompt: `${taskName}.`,
+  promptChecksum: `sha-${taskId}`,
   capturedAt: minutesAgo(90),
 });
 
@@ -119,14 +119,14 @@ let proofMissing = flag("factoryProofMissing");
  * RNF-FR-HEJN / GRU-FR-LKDU..VNOS: the agent notes and the follow-ups of
  * `run-t7`. One warning that waits (an inbox `agent_note` row), one info
  * note that is acknowledged, one proposed task (an inbox `follow_up` row),
- * and one accepted defect with its draft.
+ * and one accepted defect with its task.
  */
 const LONG = flag("runNotesLong");
 const LONG_WORD = "src/risk/velocity/window/storage/atomicReplaceThroughFsAccessWithoutTemporaryFiles.ts";
 const LONG_NOTE =
   "The velocity tests skip the leap-second case, and the window code below the change has the same gap. " +
   `The file ${LONG_WORD} also writes the window without a sync. `.repeat(3) +
-  "I did not change it, because the change request names only the check.";
+  "I did not change it, because the task names only the check.";
 const LONG_TITLE =
   "Move the velocity window and its history to the shared SQLite store next to the run queue, so one transaction keeps both in step, " +
   `and remove ${LONG_WORD}`;
@@ -162,8 +162,8 @@ const T7_FOLLOW_UPS = (): Run[] => [
     title: LONG ? LONG_TITLE : "Move the velocity window to the shared store",
     description: "The window lives in a file of its own.\nMove it to the SQLite store next to the run queue, so one transaction keeps both in step.",
     reason: LONG
-      ? `Out of the scope of this task: the change request names only the check. ${LONG_WORD}`
-      : "Out of the scope of this task: the change request names only the check.",
+      ? `Out of the scope of this task: the task names only the check. ${LONG_WORD}`
+      : "Out of the scope of this task: the task names only the check.",
     turnKind: "review",
     pass: 1,
     at: minutesAgo(35),
@@ -212,8 +212,8 @@ export function runNoteInboxRows(): Run[] {
 
 /** What the run-note commands need of `mock-core.ts`. */
 export interface RunNoteHooks {
-  /** RNF-FR-OBWT: one draft in the root of the drafts folder. */
-  createDraft: (name: string, prompt: string) => { id: string };
+  /** RNF-FR-OBWT: one task in the root of the tasks folder. */
+  createTask: (name: string, prompt: string) => { id: string };
   /** RNF-FR-OEPU: the run changed, so the surfaces read it again. */
   changed: (run: Run) => void;
 }
@@ -222,7 +222,7 @@ export interface RunNoteHooks {
 export function factoryRunSeeds(make: (over: Run) => Run): Run[] {
   t7 = make({
     id: "run-t7",
-    draftId: "d-velocity",
+    taskId: "d-velocity",
     state: T7_RESTS ? "awaiting_author" : "working",
     streamId: "s-t7",
     streamName: "factory/t7",
@@ -236,7 +236,7 @@ export function factoryRunSeeds(make: (over: Run) => Run): Run[] {
       origin: "work",
       raisedAt: minutesAgo(4),
       ...(T7_LIVE_UNTIL ? { route: "tool", liveUntil: T7_LIVE_UNTIL } : {}),
-      reason: "The review asked for atomic writes of the velocity window. The change request says durable, but not where.",
+      reason: "The review asked for atomic writes of the velocity window. The task says durable, but not where.",
       questions: [
         {
           position: 1,
@@ -268,7 +268,7 @@ export function factoryRunSeeds(make: (over: Run) => Run): Run[] {
     t7,
     make({
       id: "run-x1",
-      draftId: "d-decline",
+      taskId: "d-decline",
       state: "failed",
       streamId: "s-x1",
       streamName: "factory/x1",
@@ -299,7 +299,7 @@ export function factoryRunSeeds(make: (over: Run) => Run): Run[] {
         { behavior: "The same card gives the same token for one merchant", state: "confirmed", note: "tokens.test.ts covers two calls." },
         { behavior: "The form keeps its text after a refused card", state: "not_clear", note: "No test shows it. Enter a card that is not valid and look at the form." },
       ],
-      draftId: "d-tok",
+      taskId: "d-tok",
       state: "completed",
       streamId: "s-t1",
       streamName: "factory/t1",
@@ -320,7 +320,7 @@ export function factoryRunSeeds(make: (over: Run) => Run): Run[] {
     }),
     make({
       id: "g-proof",
-      draftId: "d-proof",
+      taskId: "d-proof",
       state: "proving",
       input: input("d-proof", "Proof step demo"),
       commits: ["c0ffee3"],
@@ -353,7 +353,7 @@ const PROOF_PAGE = [
 
 /**
  * POD: `restart_proof_step`, the reads of a proof, and its status. RNF: `acknowledge_agent_note`,
- * `create_note_draft` and `decide_follow_up` for every seeded run. NOT_HANDLED for every other
+ * `create_note_task` and `decide_follow_up` for every seeded run. NOT_HANDLED for every other
  * command. `?runNotesRefuse=<code>` refuses each run-note command with that
  * code (for example `follow_up_decided`), so the inline refusal shows.
  */
@@ -379,19 +379,19 @@ export function factoryRunInvoke(
       }
       return { ...run };
     }
-    case "create_note_draft": {
+    case "create_note_task": {
       const refuse = new URLSearchParams(location.search).get("runNotesRefuse");
       if (refuse) return Promise.reject(refuse);
       const run = runs.find((r) => r.id === a.runId);
       if (!run) return Promise.reject("run_not_found");
       const note = (run.agentNotes ?? []).find((n: Run) => n.id === a.noteId);
       if (!note) return Promise.reject("unknown_note");
-      if (note.draftId) return Promise.reject("note_has_draft");
+      if (note.draftId) return Promise.reject("note_has_task");
       const line = String(note.text).split("\n").map((l) => l.trim()).find(Boolean) ?? "";
-      const draft = hooks.createDraft(line.slice(0, 80), note.text);
+      const task = hooks.createTask(line.slice(0, 80), note.text);
       note.acknowledgedAt ??= new Date().toISOString();
       note.state = "acknowledged";
-      note.draftId = draft.id;
+      note.draftId = task.id;
       if (run.id.startsWith("run-")) note.changeRequestFeatureId = "f3";
       hooks.changed(run);
       fireFactory("factory-inbox-changed");
@@ -407,10 +407,10 @@ export function factoryRunInvoke(
       if (followUp.state !== "proposed") return Promise.reject("follow_up_decided");
       followUp.decidedAt = new Date().toISOString();
       if (a.decision === "accept") {
-        const draft = hooks.createDraft(followUp.title, followUp.description);
+        const task = hooks.createTask(followUp.title, followUp.description);
         followUp.state = "accepted";
-        followUp.draftId = draft.id;
-        // RNF-FR-GWOJ: a run of a Factory item makes a change request of its feature.
+        followUp.draftId = task.id;
+        // RNF-FR-GWOJ: a run of a Factory item makes a task of its feature.
         if (run.id.startsWith("run-")) followUp.changeRequestFeatureId = "f3";
       } else {
         followUp.state = "dismissed";
@@ -426,15 +426,15 @@ export function factoryRunInvoke(
       if (run.proof?.state !== "saved") return Promise.reject("proof_not_saved");
       return { html: PROOF_PAGE, size: PROOF_PAGE.length, runId: run.id, runName: "Tokenize card numbers" };
     }
-    case "read_draft_proof": {
+    case "read_task_proof": {
       const refuse = new URLSearchParams(location.search).get("proofRefuse");
       if (refuse) return Promise.reject(refuse);
       return { html: PROOF_PAGE, size: PROOF_PAGE.length, runId: "run-t1", runName: "Tokenize card numbers" };
     }
-    case "get_draft_proof_status": {
-      const run = runs.find((r) => r.proof?.draftId === a.draftId && r.proof.state === "saved");
-      const fallback = a.draftId === "d-proof" ? "making" : run || a.draftId === "d-1" ? "saved" : "none";
-      return proofStatus(a.draftId, run?.id ?? "run-t1", fallback);
+    case "get_task_proof_status": {
+      const run = runs.find((r) => r.proof?.draftId === a.taskId && r.proof.state === "saved");
+      const fallback = a.taskId === "d-proof" ? "making" : run || a.taskId === "d-1" ? "saved" : "none";
+      return proofStatus(a.taskId, run?.id ?? "run-t1", fallback);
     }
     case "get_change_proof_status":
       return proofStatus("d-1", "run-t1", "saved");

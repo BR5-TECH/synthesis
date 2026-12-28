@@ -24,12 +24,12 @@ impl Fixture {
 
     fn start_on(
         &self,
-        draft: &str,
+        task: &str,
         stream: &crate::streams::WorkStream,
     ) -> Result<GraduationRun, String> {
         crate::graduation::start_graduation(
             self.app.clone(),
-            draft.to_string(),
+            task.to_string(),
             stream.id.clone(),
             StandingWork::Keep,
             None,
@@ -42,7 +42,7 @@ impl Fixture {
 
 /// GSU-FR-RQDS, GSU-FR-SQRC, GSU-FR-ELZO: a start whose project enables
 /// Docker-in-Docker is refused when the socket is missing. The refusal names the
-/// path, and no run, no queue entry and no draft lock exists.
+/// path, and no run, no queue entry and no task lock exists.
 #[test]
 fn a_missing_socket_refuses_the_start_and_creates_nothing() {
     let fx = Fixture::new();
@@ -51,15 +51,15 @@ fn a_missing_socket_refuses_the_start_and_creates_nothing() {
     let path = missing.to_string_lossy().into_owned();
     fx.docker_in_docker(true, &path);
     let stream = fx.stream("editor");
-    let draft = fx.draft("task");
+    let task = fx.task("task");
 
-    let refused = fx.start_on(&draft, &stream).unwrap_err();
+    let refused = fx.start_on(&task, &stream).unwrap_err();
 
     assert_eq!(refused, format!("{ERR_DOCKER_SOCKET_UNAVAILABLE}: {path}"));
     let queue = crate::graduation::list_graduation_queue(fx.app.clone(), Default::default())
         .expect("the queue");
     assert!(queue.runs.is_empty(), "no run exists");
-    assert!(crate::graduation::require_unlocked_draft(&fx.app, &draft).is_ok(), "no draft lock");
+    assert!(crate::graduation::require_unlocked_task(&fx.app, &task).is_ok(), "no task lock");
 }
 
 /// GSU-FR-RQDS: a path that exists and is not a Unix socket is refused the same
@@ -73,9 +73,9 @@ fn a_file_that_is_not_a_socket_refuses_the_start() {
     let path = plain.to_string_lossy().into_owned();
     fx.docker_in_docker(true, &path);
     let stream = fx.stream("editor");
-    let draft = fx.draft("task");
+    let task = fx.task("task");
 
-    let refused = fx.start_on(&draft, &stream).unwrap_err();
+    let refused = fx.start_on(&task, &stream).unwrap_err();
 
     assert_eq!(refused, format!("{ERR_DOCKER_SOCKET_UNAVAILABLE}: {path}"));
 }
@@ -89,10 +89,10 @@ fn a_disabled_setting_reads_no_path_and_a_real_socket_passes() {
     fx.allow_execution();
     let stream = fx.stream("editor");
     fx.hold_stream(&stream.id);
-    let draft = fx.draft("task");
+    let task = fx.task("task");
 
     fx.docker_in_docker(false, "/does/not/exist.sock");
-    let run = fx.start_on(&draft, &stream).expect("a disabled setting refuses nothing");
+    let run = fx.start_on(&task, &stream).expect("a disabled setting refuses nothing");
     crate::graduation::discard_graduation_run(
         fx.app.clone(),
         run.id.clone(),
@@ -105,7 +105,7 @@ fn a_disabled_setting_reads_no_path_and_a_real_socket_passes() {
     let socket = dir.path().join("docker.sock");
     let _listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
     fx.docker_in_docker(true, socket.to_str().unwrap());
-    fx.start_on(&draft, &stream).expect("a socket passes the preflight");
+    fx.start_on(&task, &stream).expect("a socket passes the preflight");
 }
 
 /// GSU-FR-RQDS: the direct start takes the same check, after the worktree
@@ -116,11 +116,11 @@ fn a_direct_start_is_refused_for_a_missing_socket() {
     fx.allow_execution();
     let path = fx.root().join("no-such.sock").to_string_lossy().into_owned();
     fx.docker_in_docker(true, &path);
-    let draft = fx.committed_draft("direct");
+    let task = fx.committed_task("direct");
 
     let refused = crate::graduation::start_direct_graduation(
         fx.app.clone(),
-        draft.clone(),
+        task.clone(),
         fx.root().to_string_lossy().into_owned(),
         fx.branch(),
         Default::default(),
@@ -131,7 +131,7 @@ fn a_direct_start_is_refused_for_a_missing_socket() {
     let queue = crate::graduation::list_graduation_queue(fx.app.clone(), Default::default())
         .expect("the queue");
     assert!(queue.runs.is_empty());
-    assert!(crate::graduation::require_unlocked_draft(&fx.app, &draft).is_ok());
+    assert!(crate::graduation::require_unlocked_task(&fx.app, &task).is_ok());
 }
 
 /// GSU-FR-RQDS, GSU-FR-IRAC: a restart takes the same check afresh, so a socket
@@ -144,8 +144,8 @@ fn a_restart_takes_the_socket_check_afresh() {
     fx.allow_execution();
     let stream = fx.stream("editor");
     fx.hold_stream(&stream.id);
-    let draft = fx.draft("task");
-    let first = fx.start_on(&draft, &stream).expect("a run");
+    let task = fx.task("task");
+    let first = fx.start_on(&task, &stream).expect("a run");
     let discarded = crate::graduation::discard_graduation_run(
         fx.app.clone(),
         first.id.clone(),
@@ -179,7 +179,7 @@ fn a_restart_takes_the_socket_check_afresh() {
         format!("[docker_in_docker]\nenabled = true\nsocketPath = {comma:?}\n"),
     )
     .unwrap();
-    let refused = fx.start_on(&fx.draft("another"), &stream).unwrap_err();
+    let refused = fx.start_on(&fx.task("another"), &stream).unwrap_err();
     assert_eq!(refused, format!("{ERR_DOCKER_SOCKET_UNAVAILABLE}: {comma}"));
 }
 
@@ -220,11 +220,11 @@ fn microsandbox_isolation_reads_no_socket_path() {
     fx.allow_execution();
     let stream = fx.stream("editor");
     fx.hold_stream(&stream.id);
-    let draft = fx.draft("task");
+    let task = fx.task("task");
     fx.under_microsandbox("/does/not/exist.sock", UnderMicrosandbox::VmDaemon);
     fx.microsandbox();
 
-    fx.start_on(&draft, &stream).expect("the VM mounts no host socket, so none is checked");
+    fx.start_on(&task, &stream).expect("the VM mounts no host socket, so none is checked");
 }
 
 /// GSU-FR-RQDS, EAC-FR-SNMS: under Microsandbox with the host socket choice,
@@ -236,12 +236,12 @@ fn the_host_socket_choice_under_microsandbox_checks_the_socket() {
     fx.allow_execution();
     let stream = fx.stream("editor");
     fx.hold_stream(&stream.id);
-    let draft = fx.draft("task");
+    let task = fx.task("task");
     let path = fx.root().join("gone.sock").to_string_lossy().into_owned();
     fx.under_microsandbox(&path, UnderMicrosandbox::HostSocket);
     fx.microsandbox();
 
-    let refused = fx.start_on(&draft, &stream).unwrap_err();
+    let refused = fx.start_on(&task, &stream).unwrap_err();
     assert_eq!(refused, format!("{ERR_DOCKER_SOCKET_UNAVAILABLE}: {path}"));
 }
 
@@ -254,12 +254,12 @@ fn the_host_socket_choice_with_a_socket_starts() {
     fx.allow_execution();
     let stream = fx.stream("editor");
     fx.hold_stream(&stream.id);
-    let draft = fx.draft("task");
+    let task = fx.task("task");
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("docker.sock");
     let _listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
     fx.under_microsandbox(path.to_str().unwrap(), UnderMicrosandbox::HostSocket);
     fx.microsandbox();
 
-    fx.start_on(&draft, &stream).expect("the socket exists");
+    fx.start_on(&task, &stream).expect("the socket exists");
 }

@@ -12,9 +12,9 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 import { CommentAttachmentList } from "./CommentAttachments";
-import { ChangeRow } from "./DraftDiscussion/stream/ChangeRow";
+import { ChangeRow } from "./TaskDiscussion/stream/ChangeRow";
 import { configureOpenSpecChangeRoutes } from "../state/openspec/changeRoutes";
-import { draftDiscussionState } from "../state/draftDiscussion";
+import { taskDiscussionState } from "../state/taskDiscussion";
 import { changeReviewKey } from "../state/openspec/changeProposals";
 import {
   CHANGE,
@@ -64,7 +64,7 @@ describe("a change_proposal reference", () => {
       file: "proposal.md",
     });
     // The review of the change is put on that hunk, and asked to show it.
-    expect(draftDiscussionState(changeReviewKey(STREAM_ID, CHANGE))).toMatchObject({
+    expect(taskDiscussionState(changeReviewKey(STREAM_ID, CHANGE))).toMatchObject({
       focusedHunkId: "h1",
       hunkReveal: 1,
     });

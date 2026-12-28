@@ -13,7 +13,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { logInfo } from "../../logging";
-import { Modal } from "../DraftsPanelParts";
+import { Modal } from "../TasksPanelParts";
 
 function changes(count: number): string {
   return count === 1 ? "1 undecided edit" : `${count} undecided edits`;

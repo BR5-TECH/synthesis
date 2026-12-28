@@ -4,7 +4,7 @@
  * sentence.
  */
 import type { MapPlanProposal, MapPlanRow, RowChange } from "../../types";
-import { closeReasonOf, isDraftRow } from "../../state/mapPlan/derive";
+import { closeReasonOf, isTaskRow } from "../../state/mapPlan/derive";
 
 /**
  * MPV-FR-FUQG / MPV-FR-YEIH / MPV-FR-MSWT: the block of a waiting row in words,
@@ -42,13 +42,13 @@ export function closedWord(change: RowChange): string {
 export function errorText(row: MapPlanRow): string {
   const error = row.error;
   if (error === null) return "The change failed. Nothing was sent.";
-  // MPV-FR-XNOL: a draft row sends nothing to GitHub.
-  if (isDraftRow(row) && error.code === "changed_on_tracker") {
+  // MPV-FR-XNOL: a task row sends nothing to GitHub.
+  if (isTaskRow(row) && error.code === "changed_on_tracker") {
     const what = error.conflict?.field === "name" ? "name" : "text";
-    return `The ${what} of the change was edited after the agent read it. Nothing was changed.`;
+    return `The ${what} of the task was edited after the agent read it. Nothing was changed.`;
   }
   if (error.code === "change_unavailable") {
-    return "This change is no longer a change request without a task. Nothing was changed.";
+    return "This task is in the plan already, or it is gone. Nothing was changed.";
   }
   if (error.code === "changed_on_tracker") {
     // MPV-FR-WQKV: the field that is not as the agent read it, and what GitHub has now.
@@ -108,8 +108,8 @@ export const FIELD_ORDER: readonly { field: RowChange["field"]; label: string }[
   { field: "close", label: "State" },
 ];
 
-/** MPV-FR-HSIW: the fields of a changed change request, in the order the grid shows them. */
-export const DRAFT_FIELD_ORDER: readonly { field: RowChange["field"]; label: string }[] = [
+/** MPV-FR-HSIW: the fields of a changed task, in the order the grid shows them. */
+export const TASK_FIELD_ORDER: readonly { field: RowChange["field"]; label: string }[] = [
   { field: "name", label: "Name" },
   { field: "after", label: "After" },
 ];
@@ -125,10 +125,10 @@ export const MILESTONE_FIELD_ORDER: readonly { field: RowChange["field"]; label:
 /** MPV-FR-PBAD: the count of rows, `4 issues` or `1 issue`. */
 export function issueCount(proposal: MapPlanProposal): string {
   const milestones = proposal.rows.filter((r) => r.kind === "create_milestone" || r.kind === "modify_milestone").length;
-  const changes = proposal.rows.filter(isDraftRow).length;
+  const changes = proposal.rows.filter(isTaskRow).length;
   const n = proposal.rows.length - milestones;
-  // A proposal about changes alone holds no issue.
-  if (changes > 0 && changes === proposal.rows.length) return `${changes} ${changes === 1 ? "change" : "changes"}`;
+  // A proposal about tasks alone holds no issue.
+  if (changes > 0 && changes === proposal.rows.length) return `${changes} ${changes === 1 ? "task" : "tasks"}`;
   const issues = `${n} ${n === 1 ? "issue" : "issues"}`;
   if (milestones === 0) return issues;
   const ms = `${milestones} ${milestones === 1 ? "milestone" : "milestones"}`;

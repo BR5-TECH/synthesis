@@ -16,7 +16,7 @@ use super::*;
 #[test]
 fn claude_code_runs_end_to_end_against_the_mock() {
     let harness = harness_for("claude_code");
-    let request = task("revise the draft");
+    let request = task("revise the task");
     let scenario = scenario_for(
         "claude_code",
         &stdin_for(&request),

@@ -86,7 +86,7 @@ pub fn assign_hld_feature_id(
 }
 
 /// HLI-FR-YBBI: `"load hld trace (feature_id)"`, with the statuses, the
-/// change requests, the runs, and the merge commits of the Factory state.
+/// tasks, the runs, and the merge commits of the Factory state.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
 pub fn load_hld_trace(app: AppHandle, feature_id: String) -> Result<HldTrace, FactoryError> {

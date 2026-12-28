@@ -60,7 +60,7 @@ export class WriteSchedule {
    * @param perform what to do when a document's rest elapses — the store's own
    *   write path, so every route to a write goes through the same guards.
    * @param enabled off for a store whose documents are written on someone
-   *   else's schedule (a draft file's is its New Artifact tab's, NAW-FR-13).
+   *   else's schedule (a task file's is its New Artifact tab's, NAW-FR-13).
    *   Two schedules over one buffer would write it twice.
    */
   constructor(

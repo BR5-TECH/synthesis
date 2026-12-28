@@ -231,7 +231,7 @@ mod tests {
             }],
         };
         assert_eq!(gate_merge_verdict(&merge_run(), revise.clone(), Some(&invalid())), revise);
-        let draft = GraduationRun::new_for_test("g2", "d2", "2026-11-10T09:00:00Z");
-        assert_eq!(gate_merge_verdict(&draft, ready(), Some(&invalid())), ready());
+        let task = GraduationRun::new_for_test("g2", "d2", "2026-11-10T09:00:00Z");
+        assert_eq!(gate_merge_verdict(&task, ready(), Some(&invalid())), ready());
     }
 }

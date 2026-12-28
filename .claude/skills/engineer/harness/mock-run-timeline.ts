@@ -230,14 +230,14 @@ export function timelineRunSeeds(makeRun: (over: Fields) => Fields): Fields[] {
   const make = (over: Fields) => makeRun({ enqueuedAt: at(100), createdAt: at(100), updatedAt: at(5), ...over });
   return [
     make({
-      id: "rt-work", draftId: "d-rt-work", state: "working", workTurns: 3, reviewTurns: 2,
+      id: "rt-work", taskId: "d-rt-work", state: "working", workTurns: 3, reviewTurns: 2,
       streamId: "s-rt", streamName: "session-refresh",
       input: input("rt-work", "Refresh a session"),
       checkpoint: checkpoint(3, { findings: ledger }),
       observability: observability("working", "active", [firstPass, secondPass, passRecord(3, 40, null)]),
     }),
     make({
-      id: "rt-review", draftId: "d-rt-review", state: "reviewing", workTurns: 3, reviewTurns: 2,
+      id: "rt-review", taskId: "d-rt-review", state: "reviewing", workTurns: 3, reviewTurns: 2,
       streamId: "s-rt", streamName: "session-refresh",
       input: input("rt-review", "Refresh a session in review"),
       checkpoint: checkpoint(3, { findings: ledger }),
@@ -246,7 +246,7 @@ export function timelineRunSeeds(makeRun: (over: Fields) => Fields): Fields[] {
       ]),
     }),
     make({
-      id: "rt-ask", draftId: "d-rt-ask", state: "awaiting_author", workTurns: 2, reviewTurns: 1,
+      id: "rt-ask", taskId: "d-rt-ask", state: "awaiting_author", workTurns: 2, reviewTurns: 1,
       streamId: "s-rt", streamName: "session-refresh",
       input: input("rt-ask", "Refresh a session with a question"),
       checkpoint: checkpoint(2, { findings: [entry(1, F.r11, "open"), entry(1, F.r12, "open"), entry(1, F.r13, "open")] }),
@@ -266,14 +266,14 @@ export function timelineRunSeeds(makeRun: (over: Fields) => Fields): Fields[] {
       observability: observability("working", "waiting", [firstPass, passRecord(2, 80, null)]),
     }),
     make({
-      id: "rt-spent", draftId: "d-rt-spent", state: "awaiting_author", workTurns: 2, reviewTurns: 2,
+      id: "rt-spent", taskId: "d-rt-spent", state: "awaiting_author", workTurns: 2, reviewTurns: 2,
       streamId: "s-rt", streamName: "session-refresh",
       input: input("rt-spent", "Refresh a session with a spent budget"),
       checkpoint: checkpoint(2, { passLimit: 2, findings: ledger }),
       observability: observability("review", "waiting", [firstPass, secondPass]),
     }),
     make({
-      id: "rt-done", draftId: "d-rt-done", state: "completed", workTurns: 2, reviewTurns: 2,
+      id: "rt-done", taskId: "d-rt-done", state: "completed", workTurns: 2, reviewTurns: 2,
       streamId: "s-rt", streamName: "session-refresh",
       input: input("rt-done", "Refresh a session, completed"),
       checkpoint: checkpoint(2, {
@@ -291,7 +291,7 @@ export function timelineRunSeeds(makeRun: (over: Fields) => Fields): Fields[] {
       ]),
     }),
     make({
-      id: "rt-merge", draftId: null, state: "working", workTurns: 2, reviewTurns: 1,
+      id: "rt-merge", taskId: null, state: "working", workTurns: 2, reviewTurns: 1,
       streamId: "s-rt", streamName: "session-refresh",
       input: input("rt-merge", "Merge session-refresh"),
       merge: mergeData(),
@@ -306,7 +306,7 @@ export function timelineRunSeeds(makeRun: (over: Fields) => Fields): Fields[] {
       ]),
     }),
     make({
-      id: "rt-merged", draftId: null, state: "completed", workTurns: 1, reviewTurns: 1,
+      id: "rt-merged", taskId: null, state: "completed", workTurns: 1, reviewTurns: 1,
       streamId: "s-rt", streamName: "session-refresh",
       input: input("rt-merged", "Pull origin/main into main"),
       merge: mergeData({

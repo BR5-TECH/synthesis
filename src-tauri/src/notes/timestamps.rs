@@ -69,7 +69,7 @@ pub fn now_rfc3339_millis() -> String {
 /// Render a filesystem instant as an RFC 3339 UTC timestamp with millisecond
 /// precision.
 ///
-/// What the prompt activity of a draft (`DRS-draft-storage.md` DRS-FR-41) is
+/// What the prompt activity of a task (`DRS-task-storage.md` DRS-FR-41) is
 /// reported as. Milliseconds rather than seconds because it orders a list, and
 /// two files written inside the same second must not read as the same instant.
 ///

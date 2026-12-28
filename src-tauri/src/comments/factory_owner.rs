@@ -31,7 +31,8 @@ pub enum FactorySurface {
     Floor,
     Roadmap,
     Feature,
-    ChangeRequest,
+    #[serde(rename = "change_request")]
+    FeatureTasks,
     Batch,
     Run,
     Failure,
@@ -46,7 +47,7 @@ impl FactorySurface {
         Self::Floor,
         Self::Roadmap,
         Self::Feature,
-        Self::ChangeRequest,
+        Self::FeatureTasks,
         Self::Batch,
         Self::Run,
         Self::Failure,
@@ -60,7 +61,7 @@ impl FactorySurface {
             Self::Floor => "floor",
             Self::Roadmap => "roadmap",
             Self::Feature => "feature",
-            Self::ChangeRequest => "change_request",
+            Self::FeatureTasks => "change_request",
             Self::Batch => "batch",
             Self::Run => "run",
             Self::Failure => "failure",
@@ -108,7 +109,7 @@ impl FactorySurface {
             Self::Floor | Self::Batch | Self::Run | Self::Failure | Self::Merge => {
                 FactorySlot::Floor
             }
-            Self::Roadmap | Self::Feature | Self::ChangeRequest | Self::Intake => {
+            Self::Roadmap | Self::Feature | Self::FeatureTasks | Self::Intake => {
                 FactorySlot::Planning
             }
             Self::Reconcile => FactorySlot::Reconcile,
@@ -123,9 +124,10 @@ impl FactorySurface {
 pub struct FactorySelection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item_id: Option<String>,
-    /// An unpublished change request of the feature of the surface.
+    /// An unpublished task of the feature of the surface.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub draft_id: Option<String>,
+    #[serde(rename = "draftId")]
+    pub task_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feature_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -363,7 +365,7 @@ pub fn open_factory_thread_in(
             discussion_id.clone(),
             EventBody::DiscussionOpened {
                 target: Some(target.clone()),
-                draft_id: None,
+                task_id: None,
                 fragment_target: None,
                 map_node: None,
             },

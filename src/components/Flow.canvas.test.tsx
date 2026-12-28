@@ -386,7 +386,7 @@ describe("containers (FLO-FR-38, FLO-FR-44, FLO-FR-45, FLO-FR-ZASL)", () => {
     const b = flowBackend(samplePlan(), sampleLayout());
     b.delivery = {
       items: [
-        itemState("f1", "in_progress", { leafCounts: { notStarted: 1, drafting: 0, inProgress: 1, done: 0, dropped: 0 } }),
+        itemState("f1", "in_progress", { leafCounts: { notStarted: 1, written: 0, inProgress: 1, done: 0, dropped: 0 } }),
       ],
     };
     const { flows } = await renderFlow(b);
@@ -478,7 +478,7 @@ describe("kind changes (FLO-FR-HGIY)", () => {
     expect(kindsOf("ep1")).toEqual(["epic"]);
   });
 
-  it("FLO-FR-HGIY: Cancel on the question keeps the kind, the draft link, and the footprint", async () => {
+  it("FLO-FR-HGIY: Cancel on the question keeps the kind, the task link, and the footprint", async () => {
     const b = flowBackend(plan([
       item("m1", "milestone"),
       item("x1", "defect", { parentId: "m1", draftId: "d-1", footprint: ["src/"] }),
@@ -489,7 +489,7 @@ describe("kind changes (FLO-FR-HGIY)", () => {
     selectItem("x1");
     await userEvent.selectOptions(within(panel()).getByRole("combobox", { name: "Kind" }), "epic");
     const ask = screen.getByTestId("flow-kind-confirm");
-    expect(ask).toHaveTextContent("Change X1 to epic? This removes its change link and its footprint.");
+    expect(ask).toHaveTextContent("Change X1 to epic? This removes its task text link and its footprint.");
     await userEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByTestId("flow-kind-confirm")).toBeNull();
     expect(planOf(flows)).toBe(before);
@@ -498,7 +498,7 @@ describe("kind changes (FLO-FR-HGIY)", () => {
     expect(flows.get(ID)!.dirty).toBe(false);
   });
 
-  it("FLO-FR-HGIY: a defect with a draft and a footprint asks before it becomes a feature; confirm removes them", async () => {
+  it("FLO-FR-HGIY: a defect with a task and a footprint asks before it becomes a feature; confirm removes them", async () => {
     const b = flowBackend(plan([
       item("m1", "milestone"),
       item("x1", "defect", { parentId: "m1", draftId: "d-1", footprint: ["src/"] }),
@@ -508,7 +508,7 @@ describe("kind changes (FLO-FR-HGIY)", () => {
     selectItem("x1");
     await userEvent.selectOptions(within(panel()).getByRole("combobox", { name: "Kind" }), "feature");
     const ask = screen.getByTestId("flow-kind-confirm");
-    expect(ask).toHaveTextContent("This removes its change link and its footprint.");
+    expect(ask).toHaveTextContent("This removes its task text link and its footprint.");
     expect(findItem(planOf(flows), "x1")!.kind).toBe("defect");
     await userEvent.click(within(ask).getByRole("button", { name: "Change kind" }));
     const x1 = findItem(planOf(flows), "x1")!;

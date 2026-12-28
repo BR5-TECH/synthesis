@@ -1,6 +1,6 @@
 /**
  * Which view the discussion column of each Editor tab shows
- * (`DDS-draft-discussion.md` DDS-FR-BYRP, DDS-FR-OUBJ): **Project**, the
+ * (`DDS-task-discussion.md` DDS-FR-BYRP, DDS-FR-OUBJ): **Project**, the
  * Dashboard conversation, or **This document**, the threads of the file. A
  * document that opens from the Dashboard shows **Project**. The choice of a
  * file is kept until the project closes.

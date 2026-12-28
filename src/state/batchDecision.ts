@@ -1,6 +1,6 @@
 /**
  * The open batch decision of the window (`BTD-batch-decision.md` BTD-FR-ZBAB,
- * BTD-FR-GKYS): the change requests that the open names, or null while the
+ * BTD-FR-GKYS): the tasks that the open names, or null while the
  * modal is closed.
  *
  * The opens come from the decision inbox and the work queue, several layers
@@ -43,7 +43,7 @@ function emit(): void {
   for (const listener of listeners) listener();
 }
 
-/** BTD-FR-ZBAB: open the modal on the change requests of `itemIds`. */
+/** BTD-FR-ZBAB: open the modal on the tasks of `itemIds`. */
 export function openBatchDecision(itemIds: string[]): void {
   if (itemIds.length === 0) return;
   current = { id: nextId++, itemIds: [...itemIds], go: null };

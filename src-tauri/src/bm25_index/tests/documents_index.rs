@@ -85,7 +85,7 @@ fn a_hit_carries_the_document_id() {
     assert_eq!(hits[0].document_id.as_deref(), Some("doc-0123"));
     assert_eq!(hits[0].path, "doc-0123");
     assert_eq!(hits[0].node_id, None);
-    assert_eq!(hits[0].draft_id, None);
+    assert_eq!(hits[0].task_id, None);
     assert_eq!(hits[0].note_id, None);
     let json = serde_json::to_value(&hits[0]).unwrap();
     assert_eq!(json["documentId"], "doc-0123");
@@ -137,11 +137,11 @@ fn a_documents_pass_replaces_adds_and_removes() {
     assert_eq!(third.file_count(IndexId::Documents), 1);
     assert!(search_snapshot(&third, &[IndexId::Documents], "numbat", 5).is_empty());
 
-    // A drafts-only pass sees no document source and removes none.
-    let fourth = pass(&third, Vec::new(), PassScope::DRAFTS);
+    // A tasks-only pass sees no document source and removes none.
+    let fourth = pass(&third, Vec::new(), PassScope::TASKS);
     assert_eq!(fourth.file_count(IndexId::Documents), 1);
     assert!(PassScope::DOCUMENTS.covers(IndexId::Documents));
-    assert!(!PassScope::DRAFTS.covers(IndexId::Documents));
+    assert!(!PassScope::TASKS.covers(IndexId::Documents));
     assert!(PassScope::ALL.covers(IndexId::Documents));
 }
 
@@ -200,7 +200,7 @@ fn the_documents_read_flag_goes_with_the_documents_part() {
     assert!(!full.documents_fed(), "no collection was read");
     full.documents_fed = true;
     assert!(full.only_documents().documents_fed());
-    assert!(pass(&full, Vec::new(), PassScope::DRAFTS).documents_fed());
+    assert!(pass(&full, Vec::new(), PassScope::TASKS).documents_fed());
 }
 
 /// A document source at `revision`, with `text` or, for `None`, the marker of a

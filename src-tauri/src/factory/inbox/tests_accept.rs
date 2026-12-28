@@ -147,7 +147,7 @@ fn each_recommendation_is_applied_by_its_owner() {
     let state = load(&home(&app).unwrap()).unwrap();
     assert_eq!(state.queue_proposals.len(), 1, "the refused one stays");
     assert!(state.focus_proposal.is_none());
-    assert_eq!(state.unpublished.len(), 1, "one draft, from the accepted follow-up");
+    assert_eq!(state.unpublished.len(), 1, "one task, from the accepted follow-up");
     let left: Vec<String> =
         list().into_iter().filter(|i| i.recommendation.is_some()).map(|i| i.id).collect();
     assert_eq!(left, [ids[2].clone()]);

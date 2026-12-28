@@ -84,12 +84,12 @@ pub(super) fn stage_attachment(
         // CMS-FR-43 / CMS-FR-TQVB: recorded verbatim. It holds no content, so
         // nothing is stored, and the change it names is neither read nor checked.
         // Only the shape is checked: a reference with an empty part names nothing.
-        // CMS-FR-TQVB: exactly one of `draft_id` and `artifact_id` names the
+        // CMS-FR-TQVB: exactly one of `task_id` and `artifact_id` names the
         // proposal's target. Neither, or both, names no one target.
         AttachmentInput::ProposalHunk {
             proposal_id,
             hunk_id,
-            draft_id,
+            task_id,
             artifact_id,
             change,
             path,
@@ -107,7 +107,7 @@ pub(super) fn stage_attachment(
             if step.as_ref().is_some_and(|step| !step.is_valid()) {
                 return Err(ERR_MALFORMED_ATTACHMENT.to_string());
             }
-            let targets = [named(&draft_id), named(&artifact_id), change.is_some()];
+            let targets = [named(&task_id), named(&artifact_id), change.is_some()];
             if targets.iter().filter(|t| **t).count() != 1 {
                 return Err(ERR_MALFORMED_ATTACHMENT.to_string());
             }
@@ -115,7 +115,7 @@ pub(super) fn stage_attachment(
                 attachment: Attachment::ProposalHunk {
                     proposal_id,
                     hunk_id,
-                    draft_id: draft_id.filter(|v| !v.trim().is_empty()),
+                    task_id: task_id.filter(|v| !v.trim().is_empty()),
                     artifact_id: artifact_id.filter(|v| !v.trim().is_empty()),
                     change,
                     path,
@@ -142,12 +142,12 @@ pub(super) fn stage_attachment(
             Ok(StagedAttachment { attachment: Attachment::MapNode { node }, bytes: None })
         }
         // CMS-FR-KAXQ: recorded verbatim; both ids must name something.
-        AttachmentInput::NewDraftSubject { proposal_id, draft_id } => {
-            if proposal_id.trim().is_empty() || draft_id.trim().is_empty() {
+        AttachmentInput::NewTaskSubject { proposal_id, task_id } => {
+            if proposal_id.trim().is_empty() || task_id.trim().is_empty() {
                 return Err(ERR_MALFORMED_ATTACHMENT.to_string());
             }
             Ok(StagedAttachment {
-                attachment: Attachment::NewDraftSubject { proposal_id, draft_id },
+                attachment: Attachment::NewTaskSubject { proposal_id, task_id },
                 bytes: None,
             })
         }
@@ -249,9 +249,9 @@ pub fn read_attachment_bytes(
     worktree: &crate::fs::RootFs,
     thread_id: &str,
     digest: &str,
-    draft_id: Option<&str>,
+    task_id: Option<&str>,
 ) -> Result<AttachmentContent, String> {
-    let thread = locate_discussion_for_attachment(root, worktree, thread_id, draft_id)
+    let thread = locate_discussion_for_attachment(root, worktree, thread_id, task_id)
         .ok_or(ERR_DISCUSSION_NOT_FOUND)?;
     read_attachment_in(root, attachment_scope(&thread), &thread, digest)
 }

@@ -2,9 +2,9 @@
 //!
 //! The log of one OpenSpec change is `changes/<stream-id>/<change>/statistics.jsonl`
 //! in the repository machine store (CST-FR-KGGT). Its lines have the envelope
-//! of `DSS-draft-statistics-storage.md` with `streamId` and `change` in place of
-//! `draftId` (CST-FR-WSQI). The fold is DSS's own fold: each line is read as the
-//! draft event it mirrors, so every rule of DSS-FR-GAWO through DSS-FR-DZQF
+//! of `DSS-task-statistics-storage.md` with `streamId` and `change` in place of
+//! `taskId` (CST-FR-WSQI). The fold is DSS's own fold: each line is read as the
+//! task event it mirrors, so every rule of DSS-FR-GAWO through DSS-FR-DZQF
 //! applies unchanged (CST-FR-NCLF).
 
 use crate::project::OpenProject as _;
@@ -93,10 +93,10 @@ fn line_of(stream_id: &str, change: &str, at: &str, body: &EventBody) -> Result<
     serde_json::to_string(&value).map_err(|e| e.to_string())
 }
 
-/// CST-FR-NCLF: a change line read as the draft line it mirrors, for DSS's fold.
+/// CST-FR-NCLF: a change line read as the task line it mirrors, for DSS's fold.
 /// A line that does not parse is passed through as it is, so the fold counts it
 /// unreadable on its own terms.
-fn as_draft_line(line: &str) -> String {
+fn as_task_line(line: &str) -> String {
     let Ok(mut value) = serde_json::from_str::<serde_json::Value>(line) else {
         return line.to_string();
     };
@@ -149,7 +149,7 @@ pub fn read_change_statistics_impl(
         Err(fsa::FsError::NotFound { .. }) => String::new(),
         Err(_) => return Err(ERR_READ_FAILED.to_string()),
     };
-    let mirrored: String = text.lines().map(as_draft_line).collect::<Vec<_>>().join("\n");
+    let mirrored: String = text.lines().map(as_task_line).collect::<Vec<_>>().join("\n");
     let folded = fold_log("change", &mirrored);
     let totals = folded.totals;
     let versions = match versions {
@@ -168,7 +168,7 @@ pub fn read_change_statistics_impl(
         conversation_tokens: totals.conversation_tokens,
         // CST-FR-HJGG, CST-FR-CGRU: the `agent_operation` and `token_usage`
         // events of scope `graduation` (CST-FR-RJPT), folded as DSS folds the
-        // bucket totals of a draft.
+        // bucket totals of a task.
         run_time_ms: totals.agent_time_ms.total,
         run_tokens: totals.agent_tokens.total,
         unreadable_lines: folded.unreadable_lines,

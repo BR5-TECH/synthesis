@@ -4,7 +4,7 @@
 //! author to **apply** the change or to **rework** it
 //! (`crate::tools::request_change_action`). A request is one record and one
 //! agent comment with a card. Only the author decides it, on the card or by an
-//! explicit instruction to `decide_change_edits`, and a confirmation starts the
+//! explicit instruction to `decide_task_edits`, and a confirmation starts the
 //! run through `crate::graduation` (`OCR-openspec-change-runs.md`).
 //!
 //! On-disk layout, in the repository machine store (CAR-FR-VQJC):

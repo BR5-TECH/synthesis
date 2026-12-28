@@ -33,7 +33,7 @@ pub const ERR_EDIT_REDIRECT_NOT_APPLICABLE: &str = "edit_redirect_not_applicable
 /// ERS: the event that tells a reader to ask `get_edit_redirect` again.
 pub const EDIT_REDIRECT_CHANGED: &str = "edit-redirect-changed";
 
-/// The folder of the project that holds drafts, notes and configuration.
+/// The folder of the project that holds tasks, notes and configuration.
 const SYNTHESIS_FOLDER: &str = ".synthesis";
 
 /// ERS-FR-IABE: the edit redirect of the open project, as the frontend reads it.

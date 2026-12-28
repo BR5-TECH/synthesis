@@ -19,7 +19,7 @@ describe("the words of the proof of delivery", () => {
     ["proof_not_missing", "The proof is not missing now."],
     [{ code: "proof_target_gone" }, "The branch of the run no longer exists."],
     ["queue_busy", "Another run holds the queue of this run. Try again when it ends."],
-    ["proof_no_draft", "The run has no source draft."],
+    ["proof_no_task", "The run has no source task."],
     ["proof_superseded", "A later run made the stored proof."],
     ["proof_not_saved", "The proof is not saved."],
     ["proof_replaced", "A later run replaced the proof."],

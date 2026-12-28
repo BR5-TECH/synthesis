@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import { makeStubs, renderWorkspace } from "../test/newArtifactFixtures";
-import { resetDraftDiscussions } from "../state/draftDiscussion";
+import { resetTaskDiscussions } from "../state/taskDiscussion";
 import { clearAllDiscussionSessions } from "../state/discussionSession";
 import { resetDiscussionFocus } from "../state/discussionFocus";
 import { resetToasts } from "../state/toasts";
@@ -26,7 +26,7 @@ const { stub } = makeStubs(invokeMock);
 
 beforeEach(() => {
   invokeMock.mockReset();
-  resetDraftDiscussions();
+  resetTaskDiscussions();
   clearAllDiscussionSessions();
   resetDiscussionFocus();
   resetToasts();
@@ -39,11 +39,11 @@ afterEach(() => {
 });
 
 describe("New Artifact workspace — page width ruler", () => {
-  it("EPW-FR-ADPJ: the draft's document page has the ruler below it, out of the zoom region", async () => {
+  it("EPW-FR-ADPJ: the task's document page has the ruler below it, out of the zoom region", async () => {
     stub();
     renderWorkspace();
     const ruler = await screen.findByTestId("page-width-ruler");
-    expect(ruler.closest(".draft-editor__surface")).not.toBeNull();
+    expect(ruler.closest(".task-editor__surface")).not.toBeNull();
     expect(ruler.closest(".editor-zoom")).toBeNull();
     expect(ruler.closest("[data-zoom-scroller]")).toBeNull();
     expect(screen.getByTestId("page-ruler-handle-left")).toHaveAttribute("aria-valuenow", "820");

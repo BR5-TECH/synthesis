@@ -110,7 +110,7 @@ where
         };
         match attachment {
             Attachment::Proposal { proposal_id: id, .. } => {
-                let found = crate::draft_proposals::find_proposal(synthesis, id);
+                let found = crate::task_proposals::find_proposal(synthesis, id);
                 let state = found.map(|(_, p)| {
                     of_counts(p.state.as_str(), p.counts.accepted, p.counts.rejected)
                 });
@@ -128,9 +128,9 @@ where
                     .map(|p| of_counts(p.state.as_str(), p.counts.accepted, p.counts.rejected));
                 view("openspec_change_edits", id, state)
             }
-            Attachment::NewDraftProposal { proposal_id: id, .. } => {
-                let found = crate::new_draft_proposals::find(synthesis, id);
-                view("new_change", id, found.map(|p| of_word(p.state.as_str())))
+            Attachment::NewTaskProposal { proposal_id: id, .. } => {
+                let found = crate::new_task_proposals::find(synthesis, id);
+                view("new_task", id, found.map(|p| of_word(p.state.as_str())))
             }
             Attachment::NewChangeProposal { proposal_id: id, stream_id, change, .. } => {
                 let all =

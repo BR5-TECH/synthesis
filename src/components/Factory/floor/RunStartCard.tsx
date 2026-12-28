@@ -9,7 +9,7 @@
 import { logInfo } from "../../../logging";
 import { openBatchDecision } from "../../../state/batchDecision";
 import type { FactoryState, FactorySurface } from "../../../types";
-import { TypeChip } from "../../DraftDiscussion/stream/TypeChip";
+import { TypeChip } from "../../TaskDiscussion/stream/TypeChip";
 import { needsStart, statusWord } from "../queueModel";
 import { citation } from "../tabs/tabModel";
 
@@ -32,7 +32,7 @@ export function RunStartCard({ itemIds, factory, label, surface, onDiscuss }: Ru
     const item = factory?.items.find((i) => i.itemId === id);
     return item ? citation(item, label(id)) : label(id);
   };
-  const title = itemIds.length === 1 ? `Start ${cited(itemIds[0])}` : `Start ${itemIds.length} change requests`;
+  const title = itemIds.length === 1 ? `Start ${cited(itemIds[0])}` : `Start ${itemIds.length} tasks`;
   const items = itemIds.map((id) => ({ id, item: factory?.items.find((i) => i.itemId === id) ?? null }));
   const ready = items.filter(({ item }) => item !== null && needsStart(item)).map(({ id }) => id);
 

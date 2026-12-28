@@ -66,7 +66,7 @@ describe("ordinary work raises nothing (NTF-FR-24)", () => {
     //    raise rather than making it, which is also what keeps the notification
     //    coming when the author closes that window before the delay elapses
     //    (NTF-FR-25, NTF-FR-17, GLS-FR-27); and
-    //  - a change an agent has proposed to a draft file (DCR-FR-18), which
+    //  - a change an agent has proposed to a task file (DCR-FR-18), which
     //    raises when the proposal is recorded, because it is a decision the
     //    author is now owed and the tab holding it may not be one they are
     //    looking at. Nothing raises when such a proposal is *decided*; and

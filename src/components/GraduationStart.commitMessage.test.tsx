@@ -42,18 +42,18 @@ const occupied = (id: string): WorkStreamSummary => ({
   branchMissing: false,
 });
 
-/** One run of a stream, named by the draft it captured. */
+/** One run of a stream, named by the task it captured. */
 const runOf = (
   id: string,
   streamId: string,
   state: GraduationRun["state"],
-  draftName: string,
+  taskName: string,
 ) =>
   makeRun(id, state, {
     streamId,
     input: {
-      draftId: `draft-${id}`,
-      draftName,
+      draftId: `task-${id}`,
+      draftName: taskName,
       prompt: "Fix it.",
       promptChecksum: "sha-1",
       capturedAt: "2026-09-06T09:00:00Z",
@@ -89,8 +89,8 @@ afterEach(cleanup);
 function draw() {
   render(
     <GraduationStart
-      draftId="d-1"
-      draftName="new-draft"
+      taskId="d-1"
+      taskName="new-task"
       onClose={vi.fn()}
       onStarted={vi.fn()}
     />,
@@ -132,7 +132,7 @@ describe("the pure default", () => {
 });
 
 describe("the commit message of a start on an existing stream", () => {
-  it("GSD-FR-HVDN, GSD-FR-MZTB: it is prefilled with the newest non-terminal run's name, not the new draft's", async () => {
+  it("GSD-FR-HVDN, GSD-FR-MZTB: it is prefilled with the newest non-terminal run's name, not the new task's", async () => {
     queue = makeQueue([
       runOf("r1", "alpha", "queued", "older"),
       runOf("r2", "alpha", "working", "newest live"),
@@ -158,7 +158,7 @@ describe("the commit message of a start on an existing stream", () => {
     await waitFor(() => expect(messageField()).toBeInTheDocument());
     await waitFor(() => expect(invoked.mock.calls.map(([c]) => c)).toContain("list_graduation_queue"));
     expect(messageField()).toHaveValue("");
-    expect(messageField()).toHaveAttribute("placeholder", "new-draft");
+    expect(messageField()).toHaveAttribute("placeholder", "new-task");
     await userEvent.click(screen.getByTestId("graduation-start-confirm"));
     await waitFor(() => expect(startCalls()).toHaveLength(1));
     expect(startCalls()[0][1]).toMatchObject({ standingWorkMessage: null });

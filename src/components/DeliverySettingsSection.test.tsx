@@ -85,6 +85,7 @@ const TREE: TreeNode = {
 let stored: DeliverySettings;
 let source: DeliverySource;
 let typeList: () => Promise<MetadataList<PublicationIssueType>>;
+const PLAN: DeliverySource = { kind: "file", flowId: ".synthesis/plan.flow", path: ".synthesis/plan.flow" };
 let setImpl: (settings: DeliverySettings) => Promise<DeliverySettings>;
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd);
 const writes = () => calls("set_delivery_settings").map((c) => (c[1] as { settings: DeliverySettings }).settings);
@@ -101,7 +102,8 @@ beforeEach(() => {
   setImpl = async (settings) => {
     stored = settings;
     if (settings.source.kind === "file") {
-      source = { kind: "file", flowId: settings.source.flowId, path: settings.source.flowId };
+      source = PLAN;
+      stored = { ...settings, source: { kind: "file" } };
     }
     return stored;
   };
@@ -133,27 +135,25 @@ async function renderSection() {
 }
 
 describe("the Source choice (SET-FR-WDYJ / SET-FR-XUKD)", () => {
-  it("SET-FR-WDYJ: offers Automatic, GitHub Project, and Flow file, and reads the stored choice and the resolved source on mount", async () => {
+  it("SET-FR-WDYJ: offers Automatic, GitHub Project, and In this project, and reads the stored choice and the resolved source on mount", async () => {
     await renderSection();
     expect(radio("Automatic").checked).toBe(true);
     expect(radio("GitHub Project").checked).toBe(false);
-    expect(radio("Flow file").checked).toBe(false);
+    expect(radio("In this project").checked).toBe(false);
     expect(await screen.findByTestId("delivery-resolved-source")).toHaveTextContent(
       "The delivery is the GitHub Project “Payments” (acme #7).",
     );
     expect(calls("get_delivery_settings")).toHaveLength(1);
     expect(calls("get_delivery_source")).toHaveLength(1);
-    expect(screen.queryByLabelText("Flow file", { selector: "select" })).toBeNull();
+    expect(screen.queryByLabelText("Import a Flow file")).toBeNull();
   });
 
   it("SET-FR-WDYJ: states each resolved source in words", () => {
-    expect(describeSource({ kind: "file", flowId: "f", path: "flows/release.flow.md" })).toBe(
-      "The delivery is the Flow file flows/release.flow.md.",
-    );
+    expect(describeSource(PLAN)).toBe("The plan is in this project, on the synthesis branch.");
     expect(describeSource({ kind: "none", reason: "no_source" })).toMatch(/^The project has no delivery\./);
     expect(describeSource({ kind: "none", reason: "github_project_unset" })).toMatch(/no GitHub Project is selected/);
     expect(describeSource({ kind: "none", reason: "delivery_file_missing", flowId: "f" })).toMatch(
-      /chosen Flow file is missing/,
+      /its plan is missing/,
     );
   });
 
@@ -174,42 +174,43 @@ describe("the Source choice (SET-FR-WDYJ / SET-FR-XUKD)", () => {
     await waitFor(() => expect(calls("get_delivery_source")).toHaveLength(2));
   });
 
-  it("SET-FR-WDYJ: Flow file shows the picker and writes nothing until a file is picked", async () => {
+  it("SET-FR-WDYJ, DSR-FR-NFFP: In this project keeps the plan there at once, and then offers the project's Flow files to import", async () => {
     await renderSection();
-    await userEvent.click(radio("Flow file"));
-    const picker = (await screen.findByLabelText("Flow file", { selector: "select" })) as HTMLSelectElement;
-    expect(writes()).toHaveLength(0);
-    await waitFor(() =>
-      expect([...picker.options].map((o) => o.textContent)).toEqual([
-        "Choose a Flow file…",
-        "flows/release.flow.md",
-        "roadmap.flow.md",
-      ]),
-    );
-    expect(picker.options[0].disabled).toBe(true);
-    await userEvent.selectOptions(picker, "roadmap.flow.md");
-    await waitFor(() => expect(writes()).toHaveLength(1));
-    expect(writes()[0].source).toEqual({ kind: "file", flowId: "roadmap.flow.md" });
-    expect(await screen.findByTestId("delivery-resolved-source")).toHaveTextContent(
-      "The delivery is the Flow file roadmap.flow.md.",
-    );
+    await userEvent.click(radio("In this project"));
+    await waitFor(() => expect(writes()).toEqual([{ ...DEFAULTS, source: { kind: "file" } }]));
+    expect(await screen.findByText("The plan is in this project, on the synthesis branch.")).toBeInTheDocument();
+    expect([...select("Import a Flow file").options].map((o) => o.textContent)).toEqual([
+      "Choose a file to copy…",
+      "flows/release.flow.md",
+      "roadmap.flow.md",
+    ]);
   });
 
-  it("SET-FR-WDYJ: a stored Flow file that the tree does not hold stays offered and selected", async () => {
-    stored = { ...DEFAULTS, source: { kind: "file", flowId: "gone.flow.md" } };
-    source = { kind: "none", reason: "delivery_file_missing", flowId: "gone.flow.md" };
+  it("SET-FR-WDYJ, DSR-FR-ORCL: an import asks before it replaces a plan; Cancel writes nothing", async () => {
+    stored = { ...DEFAULTS, source: { kind: "file" } };
+    source = PLAN;
     await renderSection();
-    expect(radio("Flow file").checked).toBe(true);
-    const picker = screen.getByLabelText("Flow file", { selector: "select" }) as HTMLSelectElement;
-    await waitFor(() =>
-      expect([...picker.options].map((o) => o.value)).toEqual([
-        "gone.flow.md",
-        "flows/release.flow.md",
-        "roadmap.flow.md",
-      ]),
-    );
-    expect(picker.value).toBe("gone.flow.md");
-    expect(await screen.findByTestId("delivery-resolved-source")).toHaveTextContent(/missing/);
+    await screen.findByText("The plan is in this project, on the synthesis branch.");
+    const picker = await screen.findByLabelText("Import a Flow file");
+    await userEvent.selectOptions(picker, "roadmap.flow.md");
+    expect(screen.getByTestId("delivery-import-question")).toHaveTextContent("This replaces the plan of the project with roadmap.flow.md.");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("delivery-import-question")).toBeNull();
+    expect(writes()).toEqual([]);
+
+    await userEvent.selectOptions(picker, "roadmap.flow.md");
+    await userEvent.click(screen.getByRole("button", { name: "Replace the plan" }));
+    await waitFor(() => expect(writes().map((w) => w.source)).toEqual([{ kind: "file", importFrom: "roadmap.flow.md" }]));
+    await waitFor(() => expect(screen.queryByTestId("delivery-import-question")).toBeNull());
+  });
+
+  it("SET-FR-WDYJ: a missing plan has nothing to replace, so its import asks nothing", async () => {
+    stored = { ...DEFAULTS, source: { kind: "file" } };
+    source = { kind: "none", reason: "delivery_file_missing", flowId: ".synthesis/plan.flow" };
+    await renderSection();
+    await screen.findByText(/its plan is missing/);
+    await userEvent.selectOptions(await screen.findByLabelText("Import a Flow file"), "roadmap.flow.md");
+    await waitFor(() => expect(writes().map((w) => w.source)).toEqual([{ kind: "file", importFrom: "roadmap.flow.md" }]));
   });
 
   it("SET-FR-XUKD: a refused write keeps the previous value and shows the error beside the control", async () => {

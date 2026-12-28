@@ -19,6 +19,7 @@ import {
   settleMainBranchWrite,
 } from ".";
 import { mainGuard, scriptedReads } from "../../test/mainBranchWriteFixtures";
+import { PLAN_FLOW_ID } from "../../types/delivery";
 import { otherCommand } from "../../test/invokeMocks";
 import { resetLogBufferForTest } from "../../logging";
 
@@ -137,6 +138,13 @@ describe("the hold of the first change (EDT-FR-QXEK, EDT-FR-UPNU)", () => {
     expect(session.dirty).toBe(false);
     expect(currentMainBranchWrite()?.write).toBe("edit_file");
     settleMainBranchWrite(false);
+
+    // MBW-FR-QWNS, DSR-FR-KKTH: the plan is on the branch `synthesis`, so it waits for nothing.
+    const plan = store.ensure(PLAN_FLOW_ID);
+    plan.doc = { version: 3, name: "", references: [], items: [], edges: [] };
+    expect(store.applyEdit(PLAN_FLOW_ID, (doc) => ({ ...doc, name: "changed" }))).toBe(true);
+    expect(currentMainBranchWrite()).toBeNull();
+    store.clear();
   });
 
   it("MBW-FR-KDCM: an autosave that the backend refuses for the check shows no confirmation", async () => {

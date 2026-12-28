@@ -5,6 +5,7 @@ import { logError, logWarn } from "../logging";
 import type { ArtifactChangedPayload, FlowValidationReport, FlowViolation } from "../types";
 import type { FlushResult } from "./editSessions";
 import { WriteSchedule } from "./writeSchedule";
+import { PLAN_FLOW_ID } from "../types/delivery";
 import { holdEdit, mainBranchSaveRefusal } from "./mainBranchWrite";
 import { FlowLayoutStore } from "./flowLayouts";
 import {
@@ -381,8 +382,9 @@ export class FlowSessionStore {
     const s = this.ensure(flowId);
     if (!s.doc) return false;
     // EDT-FR-UPNU: the canvas saves through "save artifact contents", so its
-    // first change on an unconfirmed main branch is held too.
-    if (holdEdit()) return false;
+    // first change on an unconfirmed main branch is held too. The plan is on the
+    // branch `synthesis`, so it waits for nothing (MBW-FR-QWNS).
+    if (flowId !== PLAN_FLOW_ID && holdEdit()) return false;
     const next = edit(s.doc);
     // An edit that produced the very same document changed nothing, and every
     // mutator returns a new object when it changes anything — so this is a

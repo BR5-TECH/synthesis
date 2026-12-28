@@ -83,10 +83,10 @@ async function chooseEntry(name: string) {
   await userEvent.click(screen.getByRole("menuitem", { name }));
 }
 
-describe("focus after an Export to file dialog (MDL-FR-QIXG)", () => {
+describe("focus after the dialog that moves the plan (MDL-FR-QIXG)", () => {
   it("MDL-FR-QIXG: Escape closes the dialog and focus goes to the band menu trigger", async () => {
     await openGithub();
-    await chooseEntry("Export to file");
+    await chooseEntry("Move the plan into the project");
     const dialog = screen.getByTestId("delivery-export-dialog");
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
     await userEvent.keyboard("{Escape}");
@@ -96,7 +96,7 @@ describe("focus after an Export to file dialog (MDL-FR-QIXG)", () => {
 
   it("MDL-FR-QIXG: Cancel closes the dialog and focus goes to the band menu trigger", async () => {
     await openGithub();
-    await chooseEntry("Export to file");
+    await chooseEntry("Move the plan into the project");
     await userEvent.click(within(screen.getByTestId("delivery-export-dialog")).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByTestId("delivery-export-dialog")).toBeNull();
     expect(trigger()).toHaveFocus();
@@ -107,12 +107,12 @@ describe("focus after an Export to file dialog (MDL-FR-QIXG)", () => {
     await userEvent.click(trigger());
     (document.activeElement as HTMLElement | null)?.blur();
     expect(document.activeElement).toBe(document.body);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Export to file" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move the plan into the project" }));
     await userEvent.keyboard("{Escape}");
     expect(trigger()).toHaveFocus();
   });
 
-  it("MDL-FR-QIXG: after an export makes the file the source, focus goes to the band menu trigger of the file's lens", async () => {
+  it("MDL-FR-QIXG: after the plan moved into the project, focus goes to the band menu trigger of the file's lens", async () => {
     let source: DeliverySource = githubSource();
     b.on.export_delivery_to_file = () => {
       source = fileSource(FLOW);
@@ -120,8 +120,8 @@ describe("focus after an Export to file dialog (MDL-FR-QIXG)", () => {
     };
     await openGithub(() => source);
     const githubTrigger = trigger();
-    await chooseEntry("Export to file");
-    await userEvent.click(within(screen.getByTestId("delivery-export-dialog")).getByRole("button", { name: "Export" }));
+    await chooseEntry("Move the plan into the project");
+    await userEvent.click(within(screen.getByTestId("delivery-export-dialog")).getByRole("button", { name: "Move the plan" }));
     await screen.findByTestId("flow-item-t1");
     expect(githubTrigger).not.toBeInTheDocument();
     await waitFor(() => expect(trigger()).toHaveFocus());

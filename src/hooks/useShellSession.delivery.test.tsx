@@ -2,7 +2,7 @@
 // Flow file to the Map tab (MDL-FR-YSMB), the requests to show a
 // delivery item (MDL-FR-JIKK, NAW-FR-PHGO), the Map tab as the
 // Flow tab of that file (MDL-FR-VLQJ, SMP-FR-SWUL, SNV-FR-GNQB, SNV-FR-31),
-// the close of a Flow tab whose file becomes the delivery (MDL-FR-EFQF), and
+// the notice of a plan that moved (MDL-FR-DZTN), and
 // the session's reset (SMP-FR-MEZK).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
@@ -10,7 +10,7 @@ import { useShellSession } from "./useShellSession";
 import { SPEC_MAP_TAB } from "./shell/tabRecords";
 import { createLifecycleActions, type LifecycleDeps } from "./shell/lifecycleActions";
 import { deliveryFlowId, useDeliveryShell } from "./shell/useDeliveryShell";
-import { resetToasts } from "../state/toasts";
+import { resetToasts, visibleToasts } from "../state/toasts";
 import { resetPanelReveals } from "../state/panelReveal";
 import { SearchSessionStore } from "../state/searchSessions";
 import { EditSessionStore } from "../state/editSessions";
@@ -253,75 +253,17 @@ describe("the Map tab as the Flow tab of the delivery (MDL-FR-VLQJ, SMP-FR-SWUL,
   });
 });
 
-describe("a Flow tab of the file that becomes the delivery (MDL-FR-EFQF)", () => {
-  /**
-   * An open project with no delivery, and a dirty Flow tab of FLOW. The shell
-   * follows the delivery only while a project is open, so the project opens
-   * first; the source it reads is `current`.
-   */
-  async function dirtyFlowTab() {
-    let current: DeliverySource = { kind: "none", reason: "no_source" };
-    const { store } = makeStore(undefined, { getDeliverySource: vi.fn(async () => current) });
-    await store.load();
-    const flows = new FlowSessionStore();
-    stores.push(flows);
-    const hook = renderHook(() => useShellSession({ specMap: store, flows }));
-    await act(async () => hook.result.current.loadProject(handle("p", "/p")));
-    await waitFor(() => expect(store.snapshot().deliverySource).toEqual(current));
-    const s = {
-      store,
-      flows,
-      result: hook.result,
-      becomeDelivery: () => {
-        current = FILE;
-        store.setDeliverySource(FILE);
-      },
-    };
-    act(() => s.result.current.activateLibraryFile({ id: FLOW, name: "release.flow", artifactType: "flow" }));
-    expect(flowTabs(s.result.current.tabs)).toHaveLength(1);
-    await dirtyFlow(s.flows);
-    return s;
-  }
-
-  it("MDL-FR-EFQF: the open Flow tab of the new delivery file writes its changes and closes", async () => {
-    const { flows, result, becomeDelivery } = await dirtyFlowTab();
-    expect(writes).toHaveLength(0);
-    act(() => becomeDelivery());
-    await waitFor(() => expect(flowTabs(result.current.tabs)).toHaveLength(0));
-    expect(writes).toHaveLength(1);
-    expect(writes[0].body).toContain("Edited");
-    expect(flows.get(FLOW)?.dirty ?? false).toBe(false);
-  });
-
-  it("MDL-FR-EFQF, FLO-FR-28: a refused write keeps the Flow tab open and dirty", async () => {
-    const { flows, result, becomeDelivery } = await dirtyFlowTab();
-    refuseWrites = true;
-    act(() => becomeDelivery());
-    const saves = () => invokeMock.mock.calls.filter((c) => c[0] === "save_artifact_contents");
-    await waitFor(() => expect(saves()).toHaveLength(1));
-    // Let the refusal reach the close, which then keeps the tab: a macrotask
-    // runs only after every microtask of the refusal ran.
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    expect(flowTabs(result.current.tabs)).toHaveLength(1);
-    expect(flows.get(FLOW)?.dirty).toBe(true);
-    expect(writes).toHaveLength(0);
-    expect(saves()).toHaveLength(1);
-  });
-
-  it("MDL-FR-EFQF: a source that names another file, or no file, closes no tab", async () => {
+describe("the delivery of an open project", () => {
+  it("MDL-FR-DZTN, DSR-FR-AKUD: the move of the plan of an older version is told with the file that can go", async () => {
     const { store } = makeStore();
     const flows = new FlowSessionStore();
     stores.push(flows);
-    const tab: Tab = { id: `art:${FLOW}`, label: "release.flow", kind: "flow", artifactId: FLOW };
-    const closeTab = vi.fn(async () => true);
-    renderHook(() =>
-      useDeliveryShell({ active: true, projectKey: "/p", contentRootEpoch: 0, specMap: store, flows, tabs: [tab], closeTab }),
-    );
-    act(() => store.setDeliverySource({ kind: "file", flowId: OTHER, path: OTHER }));
-    act(() => store.setDeliverySource({ kind: "none", reason: "no_source" }));
-    expect(closeTab).not.toHaveBeenCalled();
+    renderHook(() => useDeliveryShell({ active: true, projectKey: "/p", contentRootEpoch: 0, specMap: store, flows }));
+    await waitFor(() => expect(listeners.get("delivery-plan-moved")).toHaveLength(1));
+    act(() => listeners.get("delivery-plan-moved")![0]({ payload: { from: "plans/a.flow" } }));
+    expect(visibleToasts()).toHaveLength(1);
+    expect(visibleToasts()[0]).toMatchObject({ level: "Info", title: "Your plan moved" });
+    expect(visibleToasts()[0].body).toContain("The file plans/a.flow has no function any more");
   });
 
   it("MDL-FR-YSMB: an open project reads the source at once and again on delivery source changed", async () => {
@@ -330,7 +272,7 @@ describe("a Flow tab of the file that becomes the delivery (MDL-FR-EFQF)", () =>
     const flows = new FlowSessionStore();
     stores.push(flows);
     renderHook(() =>
-      useDeliveryShell({ active: true, projectKey: "/p", contentRootEpoch: 0, specMap: store, flows, tabs: [], closeTab: vi.fn() }),
+      useDeliveryShell({ active: true, projectKey: "/p", contentRootEpoch: 0, specMap: store, flows }),
     );
     await waitFor(() => expect(store.snapshot().deliverySource).toEqual(FILE));
     await waitFor(() => expect(listeners.get("delivery-source-changed")?.length).toBe(1));

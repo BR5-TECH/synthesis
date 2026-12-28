@@ -116,7 +116,7 @@ describe("the source (MDL-FR-YTAP, MDL-FR-XMQU, MDL-FR-WAOZ)", () => {
     const source: DeliverySource = { kind: "none", reason: "delivery_file_missing", flowId: FLOW };
     const r = await renderLens({ source: githubSource() });
     act(() => r.store.setDeliverySource(source));
-    expect(await screen.findByTestId("delivery-empty")).toHaveTextContent("the chosen Flow file is missing");
+    expect(await screen.findByTestId("delivery-empty")).toHaveTextContent("its plan is missing");
   });
 
   it("MDL-FR-WAOZ, GDP-FR-QSHX: an unchecked configuration (as after a restart) loads the plan and needs no visit to the settings", async () => {
@@ -195,15 +195,10 @@ describe("a Flow file source (MDL-FR-VLQJ, MDL-FR-NTVL, MDL-FR-GDUP)", () => {
     expect(r.host.flows.get(FLOW)?.dirty).toBe(true);
   });
 
-  it("MDL-FR-DHHW: the band shows the Flow's path as a link that reveals the file in the Project panel and opens no tab", async () => {
-    const onRevealInProject = vi.fn();
-    const r = await openFile({ onRevealInProject });
-    const link = screen.getByRole("button", { name: FLOW });
-    expect(link).toHaveAttribute("data-testid", "delivery-band-path");
-    link.focus();
-    await userEvent.keyboard("{Enter}");
-    expect(onRevealInProject).toHaveBeenCalledWith(FLOW);
-    expect(r.onOpenArtifact).not.toHaveBeenCalled();
+  it("MDL-FR-DHHW: the band says that the plan is in the project, with no link", async () => {
+    await openFile();
+    expect(screen.getByTestId("delivery-band-path")).toHaveTextContent("Plan in this project");
+    expect(screen.queryByRole("button", { name: "Plan in this project" })).toBeNull();
   });
 
   it("MDL-FR-GDUP: the roll-up counts the leaves of the file by their state", async () => {

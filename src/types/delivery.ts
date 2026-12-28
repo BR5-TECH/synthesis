@@ -47,6 +47,9 @@ export type DeliveryNoneReason =
   | "github_project_unset"
   | "delivery_file_missing";
 
+/** DSR-FR-KKTH: the plan file, on the branch `synthesis` and in no tree of the project. */
+export const PLAN_FLOW_ID = ".synthesis/plan.flow";
+
 /** DSR-FR-AECK, DSR-FR-EDHP, DSR-FR-RHUM, DSR-FR-ZKGG: the resolved source. */
 export type DeliverySource =
   | {

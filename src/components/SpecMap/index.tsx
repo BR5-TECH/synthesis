@@ -126,7 +126,7 @@ export function SpecMap({
     () => ({ store: reviewStore, host: planHost }),
     [reviewStore, planHost],
   );
-  const discussion = <DiscussionPane store={store} selected={selected} planTool={planTool} />;
+  const discussion = <DiscussionPane store={store} selected={selected} planTool={planTool || plan.source?.kind === "file"} />;
 
   // SMP-FR-JVCU / SMP-FR-TKUS: the first render of a map session reads the
   // saved view, and asks for the default lens where none is saved.

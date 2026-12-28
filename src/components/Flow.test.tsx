@@ -167,7 +167,7 @@ describe("opening a Flow", () => {
     expect(itemEl("t1")).toHaveAccessibleName("Task T1");
     fireEvent.pointerDown(within(itemEl("t1")).getByLabelText("Connect from T1"), { pointerId: 1, buttons: 1 });
     fireEvent.pointerUp(itemEl("t2"), { pointerId: 1 });
-    expect(planOf(flows).edges).toEqual([{ id: "e1", from: "t1", to: "t2", type: "blocks" }]);
+    expect(planOf(flows).edges).toEqual([{ id: expect.any(String), from: "t1", to: "t2", type: "blocks" }]);
   });
 });
 

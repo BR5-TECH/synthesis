@@ -287,7 +287,7 @@ export function DeliverySettingsSection() {
             {storedKind === "file" && files.length > 0 && (
               <div className="set-field" style={{ marginTop: 10, marginLeft: 22 }}>
                 <label className="t-ui-sm" htmlFor="delivery-flow-file">
-                  Import a Flow file…
+                  Import a Flow file
                 </label>
                 <select
                   id="delivery-flow-file"
@@ -307,19 +307,19 @@ export function DeliverySettingsSection() {
                     </option>
                   ))}
                 </select>
-                {importing && (
-                  <div role="alert" data-testid="delivery-import-question">
-                    <p className="t-ui-sm" style={{ margin: "6px 0" }}>
-                      This replaces the plan of the project with {importing}. The file itself stays as it is.
-                    </p>
-                    <button type="button" className="btn btn--primary btn--sm" disabled={saving} onClick={() => importFile(importing)}>
-                      Replace the plan
-                    </button>{" "}
-                    <button type="button" className="btn btn--ghost btn--sm" disabled={saving} onClick={() => setImporting(null)}>
-                      Cancel
-                    </button>
-                  </div>
-                )}
+              </div>
+            )}
+            {storedKind === "file" && importing && (
+              <div role="alert" data-testid="delivery-import-question" style={{ marginTop: 6, marginLeft: 22 }}>
+                <p className="t-ui-sm" style={{ margin: "6px 0" }}>
+                  This replaces the plan of the project with {importing}. The file itself stays as it is.
+                </p>
+                <button type="button" className="btn btn--primary btn--sm" disabled={saving} onClick={() => importFile(importing)}>
+                  Replace the plan
+                </button>{" "}
+                <button type="button" className="btn btn--ghost btn--sm" disabled={saving} onClick={() => setImporting(null)}>
+                  Cancel
+                </button>
               </div>
             )}
           </SettingsRow>

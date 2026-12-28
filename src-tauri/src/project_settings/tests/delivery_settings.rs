@@ -24,7 +24,7 @@ fn write_toml(dir: &TempDir, text: &str) {
 
 fn custom() -> DeliverySettings {
     DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: "plans/beta.flow".into() },
+        source: DeliverySourceChoice::plan(),
         create_types: CreateTypes {
             epic: "Initiative".into(),
             feature: "Feature".into(),
@@ -72,7 +72,7 @@ fn the_delivery_settings_round_trip_in_their_own_table() {
     let written: toml::Table = text.parse().unwrap_or_else(|e| panic!("{e}: {text}"));
     assert_eq!(written.keys().collect::<Vec<_>>(), vec!["delivery"], "{text}");
     assert_eq!(written["delivery"]["source"]["kind"].as_str(), Some("file"));
-    assert_eq!(written["delivery"]["source"]["flowId"].as_str(), Some("plans/beta.flow"));
+    assert_eq!(written["delivery"]["source"]["flowId"].as_str(), Some(".synthesis/plan.flow"));
     assert_eq!(written["delivery"]["createTypes"]["task"].as_str(), Some("Chore"));
     assert!(!dir.path().join(".synthesis/local.toml").exists());
 
@@ -97,8 +97,7 @@ fn the_delivery_settings_round_trip_in_their_own_table() {
 }
 
 /// PSS-FR-KZGG: a value that is not valid reads as its default, one field at
-/// a time: a blank or non-string create Type, a source of another kind, a
-/// `file` choice with no artifact id, a read entry without a Type or with a
+/// a time: a blank or non-string create Type, a source of another kind, a read entry without a Type or with a
 /// kind outside the enumeration, and an untyped choice outside it.
 #[test]
 fn an_invalid_delivery_value_reads_as_its_default() {
@@ -113,7 +112,7 @@ fn an_invalid_delivery_value_reads_as_its_default() {
          [[delivery.readEntries]]\ntype = \"Spike\"\nkind = \"milestone\"\n",
     );
     let settings = load_delivery_settings_from(&root).unwrap();
-    assert_eq!(settings.source, DeliverySourceChoice::Automatic);
+    assert_eq!(settings.source, DeliverySourceChoice::plan());
     assert_eq!(settings.create_types.epic, "Epic");
     assert_eq!(settings.create_types.feature, "Feature");
     assert_eq!(settings.create_types.task, "Chore");
@@ -126,6 +125,12 @@ fn an_invalid_delivery_value_reads_as_its_default() {
 
     write_toml(&dir, "[delivery]\nsource = \"github\"\n");
     assert_eq!(load_delivery_settings_from(&root).unwrap().source, DeliverySourceChoice::Automatic);
+    // DSR-FR-WTTJ: another file than the plan file comes from an older version.
+    write_toml(&dir, "[delivery.source]\nkind = \"file\"\nflowId = \"plans/a.flow\"\n");
+    assert_eq!(
+        load_delivery_settings_from(&root).unwrap().source,
+        DeliverySourceChoice::File { import_from: Some("plans/a.flow".into()) }
+    );
     write_toml(&dir, "[delivery.source]\nkind = \"jira\"\n");
     assert_eq!(load_delivery_settings_from(&root).unwrap().source, DeliverySourceChoice::Automatic);
     write_toml(&dir, "delivery = 7\n");

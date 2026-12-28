@@ -233,6 +233,7 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
         reason: &str,
     ) {
         self.clear_store_root(project);
+        crate::delivery::plan_file::on_store_settled(self.app, project);
         state.install_worker(None);
         state.install_watch(None);
         state.set(self.app, |status| {
@@ -502,6 +503,7 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
         } else {
             crate::project::remount_drafts_watcher(self.app, project);
         }
+        crate::delivery::plan_file::on_store_settled(self.app, project);
         let host = AppHost {
             app: self.app.clone(),
             project_key: project.slot_key(),

@@ -1,6 +1,5 @@
 //! MPR-FR-VMXC, MPR-FR-BUTS, MPR-FR-GZSQ: the source of an accept, and the one
-//! write of the Flow file for an accepted row of a `file` source, after the
-//! stories file of a new feature.
+//! write of the plan file for an accepted row of a `file` source.
 
 use super::applying::Applied;
 use super::errors::{
@@ -79,8 +78,8 @@ pub(super) fn apply_flow_row<R: tauri::Runtime>(
             return failed(ERR_FLOW_INVALID, message);
         }
     };
-    let outcome = match super::flow_rows::apply_to_document(&mut doc, &settings, proposal, at) {
-        Ok(outcome) => outcome,
+    let result = match super::flow_rows::apply_to_document(&mut doc, &settings, proposal, at) {
+        Ok(result) => result,
         Err(row_error) => {
             log(app, "refused", &row_error.code);
             return Applied::Failed(row_error, None);
@@ -96,24 +95,12 @@ pub(super) fn apply_flow_row<R: tauri::Runtime>(
         log(app, "invalid", ERR_FLOW_INVALID);
         return failed(ERR_FLOW_INVALID, report_message(&report));
     }
-    // MPR-FR-GZSQ: the stories file of a new feature is written before the
-    // Flow, so the Flow never names a file that is not on disk.
-    if let Some(file) = &outcome.file {
-        if let Err(reason) =
-            crate::artifacts::save_artifact_contents_blocking(app, &file.path, &file.body)
-        {
-            log(app, "file_write_failed", ERR_FLOW_WRITE_FAILED);
-            return failed(ERR_FLOW_WRITE_FAILED, reason);
-        }
-    }
-    if let Err(reason) =
-        crate::artifacts::save_artifact_contents_blocking(app, flow_id, &format!("{body}\n"))
-    {
+    if let Err(reason) = crate::delivery::plan_file::save(app, &format!("{body}\n")) {
         log(app, "write_failed", ERR_FLOW_WRITE_FAILED);
         return failed(ERR_FLOW_WRITE_FAILED, reason);
     }
     log(app, "written", "");
-    Applied::Done(Box::new(outcome.result))
+    Applied::Done(Box::new(result))
 }
 
 /// One record of a Flow write. It names the outcome and the code, and never an

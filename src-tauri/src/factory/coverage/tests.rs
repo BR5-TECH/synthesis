@@ -163,7 +163,7 @@ fn a_changed_path_reaches_the_results_that_rest_on_it() {
     let (h, fx, _) = project();
     let touched = |path: &str| {
         let before = recompute::scheduled_for_test();
-        recompute::note_changed_paths(&h.handle(), &h.root(), &[path.to_string()]);
+        recompute::note_changed_paths(&h.handle(), &[path.to_string()]);
         recompute::scheduled_for_test() > before
     };
     assert!(!touched("stories/f1.md"), "no result yet");

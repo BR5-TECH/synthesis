@@ -36,9 +36,8 @@ export const getDeliverySource = () => invoke<DeliverySource>("get_delivery_sour
 export const publishDeliveryToGithub = () =>
   invoke<PublishResult>("publish_delivery_to_github");
 
-/** DSR-FR-OIAS: `"export delivery to file (path)"`. */
-export const exportDeliveryToFile = (path: string) =>
-  invoke<DeliveryExportResult>("export_delivery_to_file", { path });
+/** DSR-FR-OIAS: `"export delivery to file"`. */
+export const exportDeliveryToFile = () => invoke<DeliveryExportResult>("export_delivery_to_file");
 
 /** DSR-FR-OJLB: `"load delivery milestones (refresh)"`. */
 export const loadDeliveryMilestones = (refresh: boolean) =>

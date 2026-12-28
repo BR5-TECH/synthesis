@@ -29,7 +29,6 @@ import type { BoardStatusFilter } from "../Flow/boardFilter";
 import { BandMenu, GithubBandFacts } from "./BandMenu";
 import {
   ExportDialog,
-  exportPathFor,
   MapTypesDialog,
   RemoveDialog,
   type RemoveMode,
@@ -291,18 +290,18 @@ export function GithubLens(props: GithubLensProps) {
     void session.load(false);
   };
 
-  const exportTo = async (path: string) => {
+  const moveIntoProject = async () => {
     setDialog({ kind: "export", busy: true, error: null });
     try {
-      const result = await api.exportDeliveryToFile(path);
+      await api.exportDeliveryToFile();
       setDialog(null);
       logInfo(["frontend"], "delivery exported to a flow file", {});
       showToast(
         {
           key: "delivery-export",
           level: "Info",
-          title: "Plan exported",
-          body: `The delivery is now the Flow file ${result.path}.`,
+          title: "Plan moved",
+          body: "The plan is in the project now, on the synthesis branch.",
           address: null,
         },
         { priority: true },
@@ -380,7 +379,7 @@ export function GithubLens(props: GithubLensProps) {
             <BandMenu
               entries={[
                 {
-                  label: "Export to file",
+                  label: "Move the plan into the project",
                   onSelect: () => open({ kind: "export", busy: false, error: null }),
                 },
                 {
@@ -474,10 +473,9 @@ export function GithubLens(props: GithubLensProps) {
       )}
       {dialog?.kind === "export" && (
         <ExportDialog
-          initialPath={exportPathFor(source.project.title)}
           busy={dialog.busy}
           error={dialog.error}
-          onConfirm={(path) => void exportTo(path)}
+          onConfirm={() => void moveIntoProject()}
           onCancel={() => setDialog(null)}
         />
       )}

@@ -133,6 +133,21 @@ fn library_toml_is_read_and_written_in_the_store_root() {
     assert_eq!(crate::scanning::load_assignments(&content).assignments.len(), 1);
 }
 
+// SBS-FR-NDTZ, DSR-FR-KKTH, PST-FR-BTJK: the plan is in the store root, and each
+// other Flow file is in the content root.
+#[test]
+fn the_plan_is_in_the_store_root_alone() {
+    use crate::delivery::plan_file::{exists, put, read, root_of, PLAN_FLOW_ID};
+    let fx = Fixture::new();
+    let content = fx.project.require_root().unwrap();
+    assert!(!exists(&content));
+    put(&content, "{}\n").unwrap();
+    assert!(fx.store_has(PLAN_FLOW_ID) && !fx.content_has(PLAN_FLOW_ID));
+    assert_eq!(read(&content).as_deref(), Some("{}\n"));
+    assert_eq!(root_of(&content, PLAN_FLOW_ID).path(), fx.store.path());
+    assert_eq!(root_of(&content, "plans/a.flow").path(), fx.content.path());
+}
+
 // SBS-FR-HQEU: with no store, the content root keeps everything, as before.
 #[test]
 fn without_a_store_the_content_root_holds_the_moved_set() {

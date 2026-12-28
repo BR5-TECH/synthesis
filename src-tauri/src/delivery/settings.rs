@@ -24,14 +24,21 @@ pub enum DeliverySourceChoice {
     #[default]
     Automatic,
     Github,
+    /// The plan file of the project (DSR-FR-KKTH).
     File {
-        /// The artifact id of one `flow`-typed file.
-        #[serde(rename = "flowId")]
-        flow_id: String,
+        /// DSR-FR-ORCL, DSR-FR-WTTJ: the Flow file of the project that becomes the
+        /// plan. A stored value comes from a version that kept the plan there.
+        #[serde(default, rename = "importFrom", skip_serializing_if = "Option::is_none")]
+        import_from: Option<String>,
     },
 }
 
 impl DeliverySourceChoice {
+    /// The plan file, with nothing to import.
+    pub fn plan() -> Self {
+        Self::File { import_from: None }
+    }
+
     /// The stored name of the choice.
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -226,7 +233,7 @@ mod tests {
     #[test]
     fn a_file_choice_and_a_mapping_round_trip() {
         let value = json!({
-            "source": { "kind": "file", "flowId": "plans/beta.flow" },
+            "source": { "kind": "file", "importFrom": "plans/beta.flow" },
             "createTypes": { "epic": "Initiative", "feature": "Feature", "task": "Chore",
                              "defect": "Defect" },
             "readEntries": [ { "type": "Story", "kind": "feature" },
@@ -236,13 +243,17 @@ mod tests {
         let settings: DeliverySettings = serde_json::from_value(value.clone()).unwrap();
         assert_eq!(
             settings.source,
-            DeliverySourceChoice::File { flow_id: "plans/beta.flow".into() }
+            DeliverySourceChoice::File { import_from: Some("plans/beta.flow".into()) }
         );
         assert_eq!(settings.create_types.of(IssueKind::Task), "Chore");
         assert_eq!(settings.read_entries[1].kind, MappedKind::Exclude);
         assert_eq!(settings.untyped, Some(MappedKind::Task));
         assert_eq!(serde_json::to_value(&settings).unwrap(), value);
 
+        let plan: DeliverySettings =
+            serde_json::from_value(json!({ "source": { "kind": "file" } })).unwrap();
+        assert_eq!(plan.source, DeliverySourceChoice::plan());
+        assert_eq!(serde_json::to_value(&plan.source).unwrap(), json!({ "kind": "file" }));
         let github: DeliverySettings =
             serde_json::from_value(json!({ "source": { "kind": "github" } })).unwrap();
         assert_eq!(github.source, DeliverySourceChoice::Github);

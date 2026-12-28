@@ -157,6 +157,7 @@ pub(super) fn flow_reference_ids(
     worktree: &crate::fs::RootFs,
     flow_id: &str,
 ) -> Result<Vec<String>, &'static str> {
+    let worktree = crate::delivery::plan_file::root_of(worktree, flow_id);
     let path = crate::fs::resolve_under(worktree.path(), flow_id).map_err(|_| "flow_path")?;
     let body = worktree.read_text(path).map_err(|e| read_error_code(&e))?;
     let value = serde_json::from_str::<serde_json::Value>(&body).map_err(|_| "flow_not_json")?;

@@ -22,15 +22,12 @@ fn file_source(h: &Harness, references: &[&str]) {
     let refs = serde_json::to_string(references).unwrap();
     write(
         h,
-        "plans/a.flow",
+        ".synthesis/plan.flow",
         &format!(r#"{{"version":3,"references":{refs},"items":[],"edges":[]}}"#),
     );
     crate::project_settings::save_delivery_settings_to(
         &h.root(),
-        &DeliverySettings {
-            source: DeliverySourceChoice::File { flow_id: "plans/a.flow".into() },
-            ..DeliverySettings::default()
-        },
+        &DeliverySettings { source: DeliverySourceChoice::plan(), ..DeliverySettings::default() },
     )
     .unwrap();
 }

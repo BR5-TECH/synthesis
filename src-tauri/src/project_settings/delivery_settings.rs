@@ -9,6 +9,7 @@
 //! The model is `crate::delivery::settings`. `DSR-delivery-source.md` is the
 //! only caller, and no function here is a Tauri command.
 
+use crate::delivery::plan_file::PLAN_FLOW_ID;
 use crate::delivery::settings::{
     CreateTypes, DeliverySettings, DeliverySourceChoice, MappedKind, ReadEntry,
 };
@@ -42,17 +43,19 @@ fn text(value: Option<&toml::Value>) -> Option<&str> {
     value.and_then(toml::Value::as_str).map(str::trim).filter(|s| !s.is_empty())
 }
 
-/// PSS-FR-KZGG: the source choice. An unset or unreadable choice, and a
-/// `file` choice that names no artifact, read as `automatic`.
+/// PSS-FR-KZGG: the source choice. An unset or unreadable choice reads as
+/// `automatic`. A `file` choice that names another file than the plan file is one
+/// of an older version (DSR-FR-WTTJ).
 fn read_source(value: Option<&toml::Value>) -> DeliverySourceChoice {
     let Some(table) = value.and_then(toml::Value::as_table) else {
         return DeliverySourceChoice::Automatic;
     };
     match text(table.get(SOURCE_KIND_KEY)) {
         Some("github") => DeliverySourceChoice::Github,
-        Some("file") => match text(table.get(SOURCE_FLOW_ID_KEY)) {
-            Some(flow_id) => DeliverySourceChoice::File { flow_id: flow_id.to_string() },
-            None => DeliverySourceChoice::Automatic,
+        Some("file") => DeliverySourceChoice::File {
+            import_from: text(table.get(SOURCE_FLOW_ID_KEY))
+                .filter(|id| *id != PLAN_FLOW_ID)
+                .map(str::to_string),
         },
         _ => DeliverySourceChoice::Automatic,
     }
@@ -114,8 +117,11 @@ pub fn save_delivery_settings_to(
 
     let mut source = toml::Table::new();
     source.insert(SOURCE_KIND_KEY.into(), toml::Value::String(settings.source.as_str().into()));
-    if let DeliverySourceChoice::File { flow_id } = &settings.source {
-        source.insert(SOURCE_FLOW_ID_KEY.into(), toml::Value::String(flow_id.clone()));
+    // The id stays in the file for an older version, which finds no such file in
+    // the project and then shows no plan, and not an old one.
+    if let DeliverySourceChoice::File { import_from } = &settings.source {
+        let id = import_from.as_deref().unwrap_or(PLAN_FLOW_ID);
+        source.insert(SOURCE_FLOW_ID_KEY.into(), toml::Value::String(id.into()));
     }
     section.insert(SOURCE_KEY.into(), toml::Value::Table(source));
 

@@ -24,7 +24,8 @@ export type IssueKind = "epic" | "feature" | "task" | "defect";
 export type DeliverySourceChoice =
   | { kind: "automatic" }
   | { kind: "github" }
-  | { kind: "file"; flowId: string };
+  /** DSR-FR-KKTH, DSR-FR-ORCL: the plan in the project, and the Flow file to copy into it. */
+  | { kind: "file"; importFrom?: string };
 
 /** DSR-FR-ZJMC: one read entry of the Type mapping. */
 export interface DeliveryReadEntry {

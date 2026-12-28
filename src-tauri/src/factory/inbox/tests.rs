@@ -502,9 +502,7 @@ fn list_reads_the_project_and_logs_counts() {
         &crate::factory::orchestrator::tests_fake::plan_body().to_string(),
     );
     h.save_delivery_settings(&crate::delivery::settings::DeliverySettings {
-        source: crate::delivery::settings::DeliverySourceChoice::File {
-            flow_id: crate::factory::orchestrator::tests_fake::FLOW.into(),
-        },
+        source: crate::delivery::settings::DeliverySourceChoice::plan(),
         ..Default::default()
     });
     h.write("docs/HLD.md", "- **A-1 Cited.** x\n- **A-9 Free.** y\n");

@@ -34,6 +34,7 @@ pub mod live_work;
 pub mod migration;
 pub mod mount;
 pub mod old_copies;
+mod plan_merge;
 pub mod repo;
 pub mod shares;
 pub mod state;
@@ -62,7 +63,8 @@ pub const STORE_DIRNAME: &str = "sy";
 
 /// The paths, relative to a project's `.synthesis/` folder, that live on the
 /// `synthesis` branch.
-pub const MOVED: [&str; 5] = ["drafts", "notes", "agents", "project.toml", "library.toml"];
+pub const MOVED: [&str; 6] =
+    ["drafts", "notes", "agents", "project.toml", "library.toml", "plan.flow"];
 
 /// The event the status travels on.
 pub const STATUS_CHANGED: &str = "synthesis-status-changed";

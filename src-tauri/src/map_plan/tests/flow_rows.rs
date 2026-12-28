@@ -6,7 +6,7 @@ use crate::delivery::settings::{DeliverySettings, DeliverySourceChoice};
 use crate::flow_validation::model::{FlowDocument, Kind, Priority};
 use crate::map_plan::{CreateMilestoneFields, ModifyMilestoneFields, PlanSource};
 
-const FLOW: &str = "plans/p.flow";
+const FLOW: &str = ".synthesis/plan.flow";
 
 /// A milestone `m1` with a feature `f1` and a task `t1` under it.
 const BODY: &str = r#"{
@@ -24,7 +24,7 @@ fn flow_plan() -> Plan {
     let plan = setup();
     plan.h.write(FLOW, BODY);
     plan.h.save_delivery_settings(&DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: FLOW.into() },
+        source: DeliverySourceChoice::plan(),
         ..DeliverySettings::default()
     });
     plan
@@ -37,6 +37,11 @@ fn record_flow(plan: &Plan, rows: Vec<MapPlanRow>) -> MapPlanProposal {
 
 fn doc(plan: &Plan) -> FlowDocument {
     serde_json::from_str(&plan.h.read(FLOW)).unwrap()
+}
+
+/// The item with this name.
+fn made<'a>(doc: &'a FlowDocument, name: &str) -> &'a crate::flow_validation::model::Item {
+    doc.items.iter().find(|i| i.name == name).unwrap_or_else(|| panic!("no item {name}"))
 }
 
 fn flow_change(field: &str, before: Value, after: Value) -> RowChange {
@@ -89,20 +94,31 @@ fn accepted_create_rows_add_items_to_the_flow() {
     assert_eq!(serde_json::to_value(&proposal).unwrap()["source"], json!("file"));
     accept(&plan, &proposal, "m").unwrap();
     let done = accept(&plan, &proposal, "i").unwrap();
-    assert_eq!(row_of(&done, "m").result.as_ref().unwrap().milestone_number, Some("m2".into()));
-    assert_eq!(row_of(&done, "i").result.as_ref().unwrap().issue_number, Some("x1".into()));
+    let result = |key: &str| row_of(&done, key).result.clone().unwrap();
     let doc = doc(&plan);
-    let m2 = doc.items.iter().find(|i| i.id == "m2").unwrap();
+    let m2 = made(&doc, "Second");
+    assert_eq!(result("m").milestone_number, Some(m2.id.as_str().into()));
+    // FGV-FR-ZOTK: two people who work at the same time get no id twice.
+    let random = |id: &str, prefix: &str| {
+        let rest = id.strip_prefix(prefix).unwrap_or_else(|| panic!("{id}"));
+        assert!(
+            rest.len() == 6 && rest.chars().all(|c| "abcdefghijkmnpqrstuvwxyz23456789".contains(c)),
+            "{id}"
+        );
+    };
+    random(&m2.id, "m-");
     assert_eq!(m2.kind, Kind::Milestone);
     assert_eq!(m2.name, "Second");
     assert_eq!(m2.description.as_deref(), Some("Ship it"));
     assert_eq!(m2.due.as_deref(), Some("2027-02-03"));
     assert_eq!(m2.release.as_deref(), Some("R2"));
-    let x1 = doc.items.iter().find(|i| i.id == "x1").unwrap();
+    let x1 = made(&doc, "Crash on save");
+    assert_eq!(result("i").issue_number, Some(x1.id.as_str().into()));
+    random(&x1.id, "x-");
     assert_eq!(x1.kind, Kind::Defect);
     assert_eq!(x1.name, "Crash on save");
     assert_eq!(x1.description.as_deref(), Some("It crashes."));
-    assert_eq!(x1.parent_id.as_deref(), Some("m2"));
+    assert_eq!(x1.parent_id.as_deref(), Some(m2.id.as_str()));
     assert_eq!(x1.release.as_deref(), Some("R2"));
     assert_eq!(x1.priority, Some(Priority::High));
     assert_eq!(x1.hld.as_deref(), Some(&["PAY-1".to_string()][..]));
@@ -120,7 +136,7 @@ fn a_new_item_sits_under_its_parent_item() {
     let proposal = record_flow(&plan, vec![create_row("a", issue)]);
     accept(&plan, &proposal, "a").unwrap();
     let doc = doc(&plan);
-    let t2 = doc.items.iter().find(|i| i.id == "t2").unwrap();
+    let t2 = made(&doc, "Field");
     assert_eq!((t2.kind, t2.parent_id.as_deref()), (Kind::Task, Some("f1")));
 }
 
@@ -135,7 +151,7 @@ fn a_row_with_no_type_takes_the_untyped_choice_or_task() {
     );
     accept(&plan, &proposal, "a").unwrap();
     plan.h.save_delivery_settings(&DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: FLOW.into() },
+        source: DeliverySourceChoice::plan(),
         untyped: Some(crate::delivery::settings::MappedKind::Defect),
         ..DeliverySettings::default()
     });
@@ -307,71 +323,47 @@ fn the_catalog_refuses_a_missing_source() {
     assert_eq!(refused.code, "no_delivery_source");
 }
 
-/// MPR-FR-GZSQ: the body of a new Flow feature goes to the Markdown file
-/// `plan/features/<id>.md`. The file is the only artifact of the item, and the
-/// description holds the first paragraph of the body.
+/// MPR-FR-GZSQ, MPR-FR-PKMR, MPR-FR-BUTS: a new item of each kind keeps its whole
+/// body as its description, so an accept writes the plan and no other file. A
+/// result that is not valid writes nothing.
 #[test]
-fn an_accepted_feature_row_writes_its_body_to_a_stories_file() {
+fn an_accept_keeps_the_whole_body_in_the_plan() {
+    const STORIES: &str = "\nThe user signs in.\n\n## Stories\n\nGiven a user";
     let plan = flow_plan();
-    let mut feature = new_issue("Sign in");
-    feature.issue_type = Some("Feature".into());
-    feature.body = Some("\nThe user signs in.\nWith a token.\n\n## Stories\n\nGiven a user".into());
-    feature.milestone = Some(MilestoneRef { number: "m1".into(), title: "First".into() });
-    let proposal = record_flow(&plan, vec![create_row("a", feature)]);
-    let done = accept(&plan, &proposal, "a").unwrap();
-    assert_eq!(row_of(&done, "a").result.as_ref().unwrap().issue_number, Some("f2".into()));
-    let doc = doc(&plan);
-    let f2 = doc.items.iter().find(|i| i.id == "f2").unwrap();
-    assert_eq!(f2.kind, Kind::Feature);
-    assert_eq!(f2.artifact_ids.as_deref(), Some(&["plan/features/f2.md".to_string()][..]));
-    assert_eq!(f2.description.as_deref(), Some("The user signs in.\nWith a token."));
-    assert_eq!(
-        plan.h.read("plan/features/f2.md"),
-        "\nThe user signs in.\nWith a token.\n\n## Stories\n\nGiven a user\n"
-    );
-}
-
-/// MPR-FR-GZSQ, MPR-FR-PKMR: a task keeps its whole body as its description
-/// and gets no file. A feature with no body gets no file and no artifact.
-#[test]
-fn only_a_feature_with_a_body_gets_a_stories_file() {
-    let plan = flow_plan();
-    let mut task = new_issue("Field");
-    task.issue_type = Some("Task".into());
-    task.body = Some("First.\n\nSecond.".into());
-    let mut feature = new_issue("Empty");
-    feature.issue_type = Some("Feature".into());
-    let proposal = record_flow(&plan, vec![create_row("a", task), create_row("b", feature)]);
-    accept(&plan, &proposal, "a").unwrap();
-    accept(&plan, &proposal, "b").unwrap();
-    let doc = doc(&plan);
-    let t2 = doc.items.iter().find(|i| i.id == "t2").unwrap();
-    assert_eq!(t2.description.as_deref(), Some("First.\n\nSecond."));
-    assert_eq!(t2.artifact_ids, None);
-    let f2 = doc.items.iter().find(|i| i.id == "f2").unwrap();
-    assert_eq!((f2.description.as_deref(), f2.artifact_ids.as_deref()), (None, None));
-    assert!(!plan.h.root().path().join("plan/features").exists());
-}
-
-/// MPR-FR-GZSQ, MPR-FR-BUTS: a feature row that makes the Flow invalid
-/// writes no stories file and does not change the Flow.
-#[test]
-fn an_invalid_feature_row_writes_no_stories_file() {
-    let plan = flow_plan();
-    let mut feature = new_issue("Sign in");
-    feature.issue_type = Some("Feature".into());
-    feature.body = Some("The user signs in.".into());
+    let typed = |title: &str, issue_type: &str, body: Option<&str>| CreateIssueFields {
+        issue_type: Some(issue_type.into()),
+        body: body.map(str::to_string),
+        ..new_issue(title)
+    };
+    let mut refused = typed("Bad", "Feature", None);
     // A feature carries no release (FGV-FR-ZUMC).
-    feature.release = Some("R1".into());
-    let proposal = record_flow(&plan, vec![create_row("a", feature)]);
-    let before = plan.h.read(FLOW);
-    let failed = accept(&plan, &proposal, "a").unwrap();
-    assert_eq!(row_of(&failed, "a").error.as_ref().unwrap().code, "flow_invalid");
-    assert_eq!(plan.h.read(FLOW), before);
-    assert!(!plan.h.root().path().join("plan/features").exists());
+    refused.release = Some("R1".into());
+    let rows = vec![
+        create_row("a", typed("Sign in", "Feature", Some(STORIES))),
+        create_row("b", typed("Field", "Task", Some("First.\n\nSecond."))),
+        create_row("c", typed("Empty", "Feature", None)),
+        create_row("d", refused),
+    ];
+    let proposal = record_flow(&plan, rows);
+    for key in ["a", "b", "c"] {
+        let done = accept(&plan, &proposal, key).unwrap();
+        assert_eq!(row_of(&done, key).state, RowState::Accepted, "{key}");
+    }
+    let now = doc(&plan);
+    for (name, description) in
+        [("Sign in", Some(STORIES)), ("Field", Some("First.\n\nSecond.")), ("Empty", None)]
+    {
+        let item = made(&now, name);
+        assert_eq!((item.description.as_deref(), &item.artifact_ids), (description, &None));
+    }
+    assert!(!plan.h.root().path().join("plan").exists());
+
+    let failed = accept(&plan, &proposal, "d").unwrap();
+    assert_eq!(row_of(&failed, "d").error.as_ref().unwrap().code, "flow_invalid");
+    assert_eq!(doc(&plan), now);
 }
 
-/// MPR-FR-GZSQ: the first paragraph is the lines up to the first blank line,
+/// FOR-FR-YVYL: the first paragraph is the lines up to the first blank line,
 /// after the blank lines at the start.
 #[test]
 fn the_first_paragraph_ends_at_the_first_blank_line() {

@@ -26,6 +26,7 @@ use crate::runtime::AppHandle;
 use serde::Serialize;
 use tauri::Runtime;
 
+use crate::delivery::plan_file::{self, PLAN_FLOW_ID};
 use crate::delivery::settings::{DeliverySettings, DeliverySourceChoice, IssueKind, ReadEntry};
 use crate::delivery::DeliveryError;
 use crate::fs::RootFs;
@@ -43,8 +44,6 @@ pub const ERR_NOT_FILE_SOURCE: &str = "not_file_source";
 pub const ERR_NOT_GITHUB_SOURCE: &str = "not_github_source";
 /// DSR-FR-GXSE, DSR-FR-SKPX.
 pub const ERR_FLOW_INVALID: &str = "flow_invalid";
-/// DSR-FR-OIAS.
-pub const ERR_PATH_EXISTS: &str = "path_exists";
 /// The project settings file cannot be read (PSS-FR-10).
 pub const ERR_SETTINGS_UNREADABLE: &str = "project_settings_unreadable";
 
@@ -116,12 +115,12 @@ pub enum Resolved {
 }
 
 /// DSR-FR-AECK, DSR-FR-EDHP, DSR-FR-RHUM, DSR-FR-ZKGG: resolve `choice`.
-/// `project_node_id` is the selected GitHub Project, and `is_flow` tells
-/// whether an artifact id names a `flow`-typed file. Pure.
+/// `project_node_id` is the selected GitHub Project, and `has_plan` tells
+/// whether the project has a plan file. Pure.
 pub fn resolve_choice(
     choice: &DeliverySourceChoice,
     project_node_id: Option<&str>,
-    is_flow: impl Fn(&str) -> bool,
+    has_plan: bool,
 ) -> Resolved {
     let project = project_node_id.filter(|p| !p.trim().is_empty());
     match choice {
@@ -133,17 +132,18 @@ pub fn resolve_choice(
             Some(p) => Resolved::Github { project_node_id: p.trim().to_string() },
             None => Resolved::None { reason: NoneReason::NoSource, flow_id: None },
         },
-        DeliverySourceChoice::File { flow_id } => match is_flow(flow_id) {
-            true => Resolved::File { flow_id: flow_id.clone() },
-            false => Resolved::None {
-                reason: NoneReason::DeliveryFileMissing,
-                flow_id: Some(flow_id.clone()),
-            },
+        DeliverySourceChoice::File { import_from: None } if has_plan => {
+            Resolved::File { flow_id: PLAN_FLOW_ID.to_string() }
+        }
+        // DSR-FR-WTTJ: a file of an older version is no plan until it is copied.
+        DeliverySourceChoice::File { import_from } => Resolved::None {
+            reason: NoneReason::DeliveryFileMissing,
+            flow_id: Some(import_from.clone().unwrap_or_else(|| PLAN_FLOW_ID.to_string())),
         },
     }
 }
 
-/// DSR-FR-RHUM, DSR-FR-NFFP: whether `flow_id` names a file of the project
+/// DSR-FR-ORCL, DSR-FR-WTTJ: whether `flow_id` names a file of the project
 /// whose resolved type is `flow` (ASC-FR-06).
 pub fn is_flow_file(root: &RootFs, flow_id: &str) -> bool {
     let Ok(path) = crate::fs::resolve_under(root.path(), flow_id) else { return false };
@@ -164,9 +164,8 @@ pub fn resolve_local(root: &RootFs) -> Result<(DeliverySettings, Resolved), Deli
     let settings = load_settings(root)?;
     let polling = crate::project_settings::load_github_polling_settings_from(root)
         .map_err(|reason| DeliveryError::new(ERR_SETTINGS_UNREADABLE, reason))?;
-    let resolved = resolve_choice(&settings.source, polling.project_node_id.as_deref(), |id| {
-        is_flow_file(root, id)
-    });
+    let has_plan = plan_file::exists(root);
+    let resolved = resolve_choice(&settings.source, polling.project_node_id.as_deref(), has_plan);
     Ok((settings, resolved))
 }
 
@@ -202,8 +201,9 @@ pub fn validate_settings(settings: &DeliverySettings) -> Result<DeliverySettings
             return Err(invalid("A read entry repeats a create Type."));
         }
     }
-    if let DeliverySourceChoice::File { flow_id } = &mut out.source {
-        *flow_id = flow_id.trim().to_string();
+    if let DeliverySourceChoice::File { import_from } = &mut out.source {
+        *import_from =
+            import_from.as_deref().map(str::trim).filter(|p| !p.is_empty()).map(str::to_string);
     }
     Ok(out)
 }
@@ -358,6 +358,28 @@ pub fn get_settings_impl<R: Runtime>(
     Ok(settings)
 }
 
+/// The plan file could not be written.
+pub(crate) fn write_failed(reason: String) -> DeliveryError {
+    DeliveryError::new(export::ERR_WRITE_FAILED, reason)
+}
+
+/// DSR-FR-NFFP, DSR-FR-ORCL: the plan file of a `file` choice: the copy of the
+/// Flow file `from`, or the one that is there, or an empty one.
+fn take_plan<R: Runtime>(
+    app: &AppHandle<R>,
+    root: &RootFs,
+    from: Option<&str>,
+) -> Result<(), DeliveryError> {
+    let Some(from) = from else { return plan_file::ensure(root).map_err(write_failed) };
+    let body = plan_file::text_of(root, from)?;
+    plan_file::put(root, &body).map_err(write_failed)?;
+    if let Some(project) = plan_file::open_project(app) {
+        plan_file::copy_layout(app, &project, from);
+    }
+    plan_file::announce_text(app, &crate::fs::sha256_bytes(body.as_bytes()));
+    Ok(())
+}
+
 /// DSR-FR-NFFP, DSR-FR-CPYM, DSR-FR-EGFF: validate and store the settings.
 pub fn set_settings_impl<R: Runtime>(
     app: &AppHandle<R>,
@@ -367,13 +389,10 @@ pub fn set_settings_impl<R: Runtime>(
     let op = "set_delivery_settings";
     log(app, LogLevel::Debug, false, "delivery settings write started", Fields::new());
     let root = project_root(app).map_err(|e| refuse(app, op, started, e))?;
-    let settings = validate_settings(&settings).map_err(|e| refuse(app, op, started, e))?;
-    if let DeliverySourceChoice::File { flow_id } = &settings.source {
-        if !is_flow_file(&root, flow_id) {
-            let error =
-                DeliveryError::new(ERR_NOT_A_FLOW, "The file is not a Flow of the project.");
-            return Err(refuse(app, op, started, error));
-        }
+    let mut settings = validate_settings(&settings).map_err(|e| refuse(app, op, started, e))?;
+    if let DeliverySourceChoice::File { import_from } = settings.source.clone() {
+        take_plan(app, &root, import_from.as_deref()).map_err(|e| refuse(app, op, started, e))?;
+        settings.source = DeliverySourceChoice::plan();
     }
     store_settings(&root, &settings).map_err(|e| refuse(app, op, started, e))?;
     log(

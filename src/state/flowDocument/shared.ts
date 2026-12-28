@@ -2,15 +2,20 @@
 
 import type { FlowDocument, FlowItem, FlowItemKind } from "./types";
 
+/** The characters of a new id. `0`, `1`, `l`, and `o` read like each other. */
+const ID_CHARS = "abcdefghijkmnpqrstuvwxyz23456789";
+const ID_LENGTH = 6;
+
 /**
- * Make an id with `prefix` that `taken` does not hold. The search starts at
- * `from` and is checked against the ids the document holds, not its size, so
- * a removal followed by an add cannot make an id that is in use.
+ * FGV-FR-ZOTK: make an id with `prefix` and six random characters that `taken`
+ * does not hold. Two people who work at the same time so give no id twice.
  */
-export function mintId(prefix: string, taken: ReadonlySet<string>, from: number): string {
-  let n = Math.max(1, from);
-  while (taken.has(`${prefix}${n}`)) n += 1;
-  return `${prefix}${n}`;
+export function mintId(prefix: string, taken: ReadonlySet<string>): string {
+  for (;;) {
+    const random = crypto.getRandomValues(new Uint8Array(ID_LENGTH));
+    const id = `${prefix}-${Array.from(random, (b) => ID_CHARS[b % ID_CHARS.length]).join("")}`;
+    if (!taken.has(id)) return id;
+  }
 }
 
 /** The id prefix of each kind, as in the FGV-FR-01 example. */

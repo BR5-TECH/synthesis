@@ -233,6 +233,7 @@ pub fn join_remote(repo: &Repository, remote_name: &str) -> Result<JoinOutcome, 
     checkout.safe();
     repo.merge(&[&annotated], Some(&mut merge_options), Some(&mut checkout))
         .map_err(|e| format!("merge: {e}"))?;
+    merge_plans(repo, annotated.id()).map_err(|e| format!("plan: {e}"))?;
     let mut index = repo.index().map_err(|e| format!("index: {e}"))?;
     if index.has_conflicts() {
         return Ok(JoinOutcome::Conflict);
@@ -256,6 +257,82 @@ pub fn join_remote(repo: &Repository, remote_name: &str) -> Result<JoinOutcome, 
     .map_err(|e| format!("merge commit: {e}"))?;
     repo.cleanup_state().map_err(|e| format!("cleanup: {e}"))?;
     Ok(JoinOutcome::Merged)
+}
+
+/// SBY-FR-HVQI: merge each plan file that both sides changed by its items, in
+/// place of what the merge of its text gave. SBY-FR-UVHN: a plan with a conflict
+/// keeps the text of this computer on the disk, and the conflict in the index.
+fn merge_plans(repo: &Repository, theirs: Oid) -> Result<(), git2::Error> {
+    let ours = repo.head()?.peel_to_commit()?;
+    let base = repo.find_commit(repo.merge_base(ours.id(), theirs)?)?.tree()?;
+    let (our_tree, their_tree) = (ours.tree()?, repo.find_commit(theirs)?.tree()?);
+    let changed = repo.diff_tree_to_tree(Some(&base), Some(&their_tree), None)?;
+    let paths = changed.deltas().filter_map(|d| d.new_file().path().map(Path::to_path_buf));
+    for path in paths.filter(|p| p.ends_with(crate::delivery::plan_file::PLAN_FLOW_ID)) {
+        let entry = |tree: &git2::Tree<'_>| tree.get_path(&path).ok().map(|e| e.id());
+        let (was, here, there) = (entry(&base), entry(&our_tree), entry(&their_tree));
+        let (Some(here), Some(there)) = (here, there) else { continue };
+        if was == Some(here) || here == there {
+            continue;
+        }
+        let text = |id: Option<Oid>| match id {
+            None => Ok(String::new()),
+            Some(id) => {
+                repo.find_blob(id).map(|blob| String::from_utf8_lossy(blob.content()).into_owned())
+            }
+        };
+        let merged = super::plan_merge::merge(&text(was)?, &text(Some(here))?, &text(Some(there))?);
+        let mut index = repo.index()?;
+        // A clean text merge has no conflict to remove.
+        let _ = index.conflict_remove(&path);
+        let mut checkout = git2::build::CheckoutBuilder::new();
+        checkout.force().path(&path);
+        match merged {
+            Ok(text) => {
+                index.add(&index_entry(&path, repo.blob(text.as_bytes())?, 0))?;
+                index.write()?;
+                repo.checkout_index(Some(&mut index), Some(&mut checkout))?;
+            }
+            Err(conflicts) => {
+                index.add(&index_entry(&path, here, 0))?;
+                repo.checkout_index(Some(&mut index), Some(&mut checkout))?;
+                // The three sides stand in the index as Git leaves a conflict.
+                index.remove(&path, 0)?;
+                for (id, stage) in [(was, 1), (Some(here), 2), (Some(there), 3)] {
+                    if let Some(id) = id {
+                        index.add(&index_entry(&path, id, stage))?;
+                    }
+                }
+                index.write()?;
+                logging::log_warn(
+                    &logging::Unpublished,
+                    &logging::BUFFER,
+                    DOMAINS,
+                    "the plan has a conflict",
+                    log_fields! { "conflicts" => conflicts },
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// An index entry of a file, with the stage of its side.
+fn index_entry(path: &Path, id: Oid, stage: u16) -> git2::IndexEntry {
+    git2::IndexEntry {
+        ctime: git2::IndexTime::new(0, 0),
+        mtime: git2::IndexTime::new(0, 0),
+        dev: 0,
+        ino: 0,
+        mode: 0o100_644,
+        uid: 0,
+        gid: 0,
+        file_size: 0,
+        id,
+        flags: stage << 12,
+        flags_extended: 0,
+        path: path.to_string_lossy().replace('\\', "/").into_bytes(),
+    }
 }
 
 /// Move the local branch and the worktree to `target`, which holds the local

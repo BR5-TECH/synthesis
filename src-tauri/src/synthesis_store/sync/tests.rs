@@ -155,6 +155,48 @@ fn a_conflict_stays_in_the_hidden_worktree_and_nothing_is_forced() {
     assert_eq!(tip.message().unwrap(), "colleague");
 }
 
+// SBY-FR-HVQI, SBY-FR-UVHN, DSR-FR-KKTH: two people change the plan. Changes of
+// different items join, where the text of the file has a conflict too. A conflict of
+// one field keeps the plan of this computer whole, and the merge state stays.
+#[test]
+fn two_changes_of_the_plan_join_by_item() {
+    let item =
+        |id: &str, name: &str| format!(r#"{{ "id": "{id}", "kind": "task", "name": "{name}" }}"#);
+    let plan = |items: &[String]| {
+        format!(r#"{{ "version": 3, "items": [{}], "edges": [] }}"#, items.join(","))
+    };
+    const PLAN: &str = crate::delivery::plan_file::PLAN_FLOW_ID;
+    let run = |ours: &str, theirs: &str| {
+        let (world, dir) = with_store();
+        let bare = add_bare_remote(&world.repo(), world.dir.path());
+        let store = open_store(&dir).unwrap();
+        write_in(&dir, PLAN, &plan(&[item("t1", "A")]));
+        commit_all(&store).unwrap();
+        assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
+        colleague_pushes(&bare, world.dir.path(), PLAN, theirs);
+        write_in(&dir, PLAN, ours);
+        commit_all(&store).unwrap();
+        let end = push_step(&dir, "origin", None);
+        let here = std::fs::read_to_string(dir.join(PLAN)).unwrap();
+        let clean = open_store(&dir).unwrap().state() == RepositoryState::Clean;
+        (end, here, remote_text(&bare, PLAN).unwrap(), clean)
+    };
+    let ours = plan(&[item("t1", "A"), item("t-ours", "Mine")]);
+    let theirs = plan(&[item("t1", "A"), item("t-theirs", "Yours")]);
+    let (end, here, remote, clean) = run(&ours, &theirs);
+    assert_eq!((end, clean), (PushEnd::Synced, true));
+    assert_eq!(here, remote);
+    let joined = crate::flow_validation::model::parse_valid(&here).unwrap();
+    let ids: Vec<&str> = joined.items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, ["t1", "t-theirs", "t-ours"]);
+
+    let ours = plan(&[item("t1", "Mine")]);
+    let theirs = plan(&[item("t1", "Yours")]);
+    let (end, here, remote, clean) = run(&ours, &theirs);
+    assert_eq!((end, clean), (PushEnd::Conflict, false));
+    assert_eq!((here, remote), (ours, theirs));
+}
+
 // SBY-FR-CVJD, SBY-FR-OQNH:
 #[test]
 fn a_push_to_a_remote_that_is_gone_fails_with_a_code() {

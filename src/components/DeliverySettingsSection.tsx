@@ -77,15 +77,15 @@ export function describeSource(source: DeliverySource): string {
     case "github":
       return `The delivery is the GitHub Project “${source.project.title}” (${source.project.ownerLogin} #${source.project.number}).`;
     case "file":
-      return `The delivery is the Flow file ${source.path}.`;
+      return "The plan is in this project, on the synthesis branch.";
     case "none":
       switch (source.reason) {
         case "github_project_unset":
           return "The project has no delivery: no GitHub Project is selected. Select one in GitHub Project settings.";
         case "delivery_file_missing":
-          return "The project has no delivery: the chosen Flow file is missing, or it is not a Flow file.";
+          return "The project has no delivery: its plan is missing. Choose In this project again to start an empty plan, or import a Flow file.";
         default:
-          return "The project has no delivery. Select a GitHub Project in GitHub Project settings, or choose a Flow file.";
+          return "The project has no delivery. Select a GitHub Project in GitHub Project settings, or keep the plan in this project.";
       }
   }
 }
@@ -100,7 +100,7 @@ const SOURCE_CHOICES = [
     label: "GitHub Project",
     note: "The GitHub Project selected in GitHub Project settings.",
   },
-  { value: "file", label: "Flow file", note: "One Flow file of this project." },
+  { value: "file", label: "In this project", note: "Synthesis keeps the plan on its own branch and commits each change." },
 ] as const;
 
 /**
@@ -121,9 +121,9 @@ export function DeliverySettingsSection() {
   const [source, setSource] = useState<DeliverySource | null>(null);
   const [types, setTypes] = useState<TypeRead>({ kind: "loading" });
   const [files, setFiles] = useState<FlowFile[]>([]);
-  // SET-FR-WDYJ: Flow file chosen while no file is stored shows the picker and
-  // writes nothing until a file is picked.
-  const [fileMode, setFileMode] = useState(false);
+  // SET-FR-WDYJ: the file that waits for the answer of the author, because its
+  // import replaces the plan that is there.
+  const [importing, setImporting] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<{ control: Control; message: string } | null>(null);
 
@@ -206,7 +206,7 @@ export function DeliverySettingsSection() {
     try {
       const stored = await api.setDeliverySettings(next);
       setSettings(stored);
-      if (stored.source.kind !== "file") setFileMode(false);
+      setImporting(null);
       logInfo(["frontend"], "delivery settings saved", { control, source: stored.source.kind });
       void loadSource();
     } catch (e) {
@@ -235,22 +235,11 @@ export function DeliverySettingsSection() {
     ) : null;
 
   const storedKind = settings?.source.kind ?? "automatic";
-  const shownKind = fileMode && storedKind !== "file" ? "file" : storedKind;
-  const storedFlowId = settings?.source.kind === "file" ? settings.source.flowId : null;
-  const fileChoices =
-    storedFlowId && !files.some((f) => f.id === storedFlowId)
-      ? [{ id: storedFlowId, path: storedFlowId }, ...files]
-      : files;
-
+  const importFile = (importFrom: string) => {
+    if (settings) void save({ ...settings, source: { kind: "file", importFrom } }, "source");
+  };
   const chooseSource = (kind: "automatic" | "github" | "file") => {
-    if (!settings) return;
-    if (kind === "file") {
-      setFileMode(true);
-      setSaveError(null);
-      return;
-    }
-    setFileMode(false);
-    void save({ ...settings, source: { kind } }, "source");
+    if (settings) void save({ ...settings, source: { kind } }, "source");
   };
 
   const setEntry = (index: number, entry: DeliveryReadEntry) => {
@@ -290,37 +279,47 @@ export function DeliverySettingsSection() {
             <SettingsChoices
               name="delivery-source"
               labelledBy="delivery-source-label"
-              value={shownKind}
+              value={storedKind}
               choices={SOURCE_CHOICES}
               disabled={saving}
               onChange={chooseSource}
             />
-            {shownKind === "file" && (
+            {storedKind === "file" && files.length > 0 && (
               <div className="set-field" style={{ marginTop: 10, marginLeft: 22 }}>
                 <label className="t-ui-sm" htmlFor="delivery-flow-file">
-                  Flow file
+                  Import a Flow file…
                 </label>
                 <select
                   id="delivery-flow-file"
                   className="select select--sm"
-                  value={storedFlowId ?? ""}
+                  value={importing ?? ""}
                   disabled={saving}
-                  onChange={(e) =>
-                    e.target.value !== "" &&
-                    void save({ ...settings, source: { kind: "file", flowId: e.target.value } }, "source")
-                  }
+                  onChange={(e) => {
+                    // SET-FR-WDYJ: only a plan that is there needs the question.
+                    if (source?.kind === "file") setImporting(e.target.value || null);
+                    else if (e.target.value !== "") importFile(e.target.value);
+                  }}
                 >
-                  {storedFlowId === null && (
-                    <option value="" disabled>
-                      {files.length === 0 ? "No Flow file in this project" : "Choose a Flow file…"}
-                    </option>
-                  )}
-                  {fileChoices.map((f) => (
+                  <option value="">Choose a file to copy…</option>
+                  {files.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.path}
                     </option>
                   ))}
                 </select>
+                {importing && (
+                  <div role="alert" data-testid="delivery-import-question">
+                    <p className="t-ui-sm" style={{ margin: "6px 0" }}>
+                      This replaces the plan of the project with {importing}. The file itself stays as it is.
+                    </p>
+                    <button type="button" className="btn btn--primary btn--sm" disabled={saving} onClick={() => importFile(importing)}>
+                      Replace the plan
+                    </button>{" "}
+                    <button type="button" className="btn btn--ghost btn--sm" disabled={saving} onClick={() => setImporting(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </SettingsRow>

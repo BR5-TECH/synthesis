@@ -17,6 +17,7 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 
+use crate::delivery::plan_file::{self, PLAN_FLOW_ID};
 use crate::fs;
 use crate::project::ProjectState;
 use crate::project_settings;
@@ -185,10 +186,11 @@ pub fn load_artifact_contents_by_id(
     tracker: crate::project_scope::Scoped<'_, ContentTracker>,
 ) -> Result<ArtifactContents, String> {
     // ERS-FR-DOWW: with a stream, the path resolves in the working copy of that stream.
-    if let Some(stream_id) = stream_id {
+    if let Some(stream_id) = stream_id.filter(|_| id != PLAN_FLOW_ID) {
         return crate::edit_redirect::load_in_stream(&app, &stream_id, &id);
     }
-    let root = project.require_root()?;
+    // PST-FR-BTJK.
+    let root = plan_file::root_of(&project.require_root()?, &id);
     // PST-FR-26: an `id` is a project-relative path (ASC-FR-13) and is checked
     // explicitly before any primitive runs, exactly as the mutation commands'
     // path arguments are. PST-FR-27: a symlinked id is refused on the same
@@ -217,7 +219,8 @@ where
 {
     // The check can read GitHub, so the command runs off the main thread.
     crate::git::write_guard::off_main::run_write(app, "save_artifact_contents", move |app| {
-        match stream_id {
+        // PST-FR-BTJK: the plan is no file of a stream.
+        match stream_id.filter(|_| id != PLAN_FLOW_ID) {
             // ERS-FR-ZQIO: a save into a stream writes no main branch, so no check runs.
             Some(stream_id) => crate::edit_redirect::save_in_stream(&app, &stream_id, &id, &body),
             None => save_artifact_contents_blocking(&app, &id, &body),
@@ -238,7 +241,7 @@ pub(crate) fn save_artifact_contents_blocking<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
-    let root = crate::git::write_guard::off_main::project_root(app)?;
+    let root = plan_file::root_of(&crate::git::write_guard::off_main::project_root(app)?, id);
     let tracker = app
         .try_project_store::<ContentTracker>()
         .ok_or_else(|| "content tracker unavailable".to_string())?;
@@ -247,11 +250,14 @@ where
     crate::library::ensure_inside_root(app, &root, "save_artifact_contents", id)?;
     // PST-FR-ZHVE: the main branch write check, before the write.
     // The check logs its refusal at WARN, as an expected outcome.
-    crate::git::write_guard::commands::require_active_branch_write(
-        app,
-        &root,
-        "save_artifact_contents",
-    )?;
+    // PST-FR-BTJK: the plan is on the branch `synthesis`, so it needs none.
+    if id != PLAN_FLOW_ID {
+        crate::git::write_guard::commands::require_active_branch_write(
+            app,
+            &root,
+            "save_artifact_contents",
+        )?;
+    }
     let _sequence = crate::git::write_guard::off_main::in_sequence();
     let outcome = save_validated_artifact(&root, id, body, &tracker);
     if let Err(reason) = &outcome {
@@ -456,7 +462,7 @@ pub fn open_artifact_by_id(
     id: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<OpenedArtifact, String> {
-    let root = project.require_root()?;
+    let root = plan_file::root_of(&project.require_root()?, &id);
     open_artifact_by_id_impl(&root, &id)
 }
 

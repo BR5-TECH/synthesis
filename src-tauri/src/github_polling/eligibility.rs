@@ -193,18 +193,18 @@ pub fn eligible_tasks(
 /// GPP-FR-QCAM: drop every issue a GitHub-shadow draft or a pending claim
 /// already names.
 pub fn exclude_claimed(
-    tasks: Vec<GithubReadyTask>,
+    ready_issues: Vec<GithubReadyTask>,
     shadows: &[GithubIssueLink],
     pending: &[GithubPendingClaim],
 ) -> Vec<GithubReadyTask> {
-    tasks
+    ready_issues
         .into_iter()
-        .filter(|task| {
+        .filter(|ready_issue| {
             let (host, owner, name, number) = (
-                &task.repository_host,
-                &task.repository_owner,
-                &task.repository_name,
-                task.issue_number,
+                &ready_issue.repository_host,
+                &ready_issue.repository_owner,
+                &ready_issue.repository_name,
+                ready_issue.issue_number,
             );
             !shadows.iter().any(|link| link.names(host, owner, name, number))
                 && !pending.iter().any(|claim| claim.names(host, owner, name, number))
@@ -218,7 +218,7 @@ pub struct PollSuccess {
     pub repository: RepositoryRef,
     pub project_title: String,
     /// Eligible, and not named by a shadow draft or a pending claim.
-    pub tasks: Vec<GithubReadyTask>,
+    pub ready_issues: Vec<GithubReadyTask>,
     /// The item page cap stopped the read before the last page.
     pub truncated: bool,
 }
@@ -245,7 +245,7 @@ pub fn poll_once(
     Ok(PollSuccess {
         repository: repository.clone(),
         project_title: configuration.title,
-        tasks: exclude_claimed(
+        ready_issues: exclude_claimed(
             eligible_tasks(&read.items, repository, &configuration.ready_name),
             &shadows,
             &pending,
@@ -261,10 +261,10 @@ pub fn poll_once(
 pub fn listed_issue_url(
     number: u64,
     repository: &RepositoryRef,
-    tasks: &[GithubReadyTask],
+    ready_issues: &[GithubReadyTask],
     pending: &[GithubPendingClaim],
 ) -> Result<String, String> {
-    let from_tasks = tasks
+    let from_tasks = ready_issues
         .iter()
         .find(|t| {
             t.issue_number == number

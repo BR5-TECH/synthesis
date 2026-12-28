@@ -283,7 +283,7 @@ struct Writer {
 
 #[derive(Default)]
 struct WriterQueue {
-    tasks: VecDeque<Task>,
+    jobs: VecDeque<Task>,
     /// Whether a task is being run right now, so a waiter can tell a queue that
     /// is empty from one that is merely between tasks.
     running: bool,
@@ -306,24 +306,24 @@ fn ensure_thread() {
             .name("draft-statistics-writer".to_string())
             .spawn(|| loop {
                 let writer = writer();
-                let task = {
+                let job = {
                     let mut queue = writer.queue.lock().unwrap_or_else(|e| e.into_inner());
                     loop {
-                        if let Some(task) = queue.tasks.pop_front() {
+                        if let Some(job) = queue.jobs.pop_front() {
                             queue.running = true;
-                            break Some(task);
+                            break Some(job);
                         }
                         queue.running = false;
                         writer.idle.notify_all();
                         queue = writer.idle.wait(queue).unwrap_or_else(|e| e.into_inner());
                     }
                 };
-                if let Some(task) = task {
+                if let Some(job) = job {
                     // A panic in one batch must not take the writer with it:
                     // every later event would then be dropped silently for the
                     // rest of the session.
                     // The panic is logged, so a lost batch can be explained.
-                    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(task)).is_err() {
+                    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).is_err() {
                         log_writer_failure("a draft statistics batch panicked and was lost");
                     }
                 }
@@ -348,19 +348,19 @@ fn log_writer_failure(message: &str) {
 
 /// Hand a batch to the writer and return. Reports how many batches the bound has
 /// dropped so far, so the caller can name them in a `WARN`.
-pub(crate) fn enqueue(task: Task) -> u64 {
+pub(crate) fn enqueue(job: Task) -> u64 {
     ensure_thread();
     // The writer thread has no project of its own. The batch carries the
     // project of the caller, so the event that it emits reaches that project
     // only (PWN-FR-CTXT).
-    let task: Task = Box::new(crate::project_scope::context::wrap_fn(task));
+    let job: Task = Box::new(crate::project_scope::context::wrap_fn(job));
     let writer = writer();
     let mut queue = writer.queue.lock().unwrap_or_else(|e| e.into_inner());
-    while queue.tasks.len() >= QUEUE_BOUND {
-        queue.tasks.pop_front();
+    while queue.jobs.len() >= QUEUE_BOUND {
+        queue.jobs.pop_front();
         queue.dropped += 1;
     }
-    queue.tasks.push_back(task);
+    queue.jobs.push_back(job);
     let dropped = queue.dropped;
     writer.idle.notify_all();
     dropped
@@ -375,7 +375,7 @@ pub fn wait_for_writer() {
     ensure_thread();
     let writer = writer();
     let mut queue = writer.queue.lock().unwrap_or_else(|e| e.into_inner());
-    while !queue.tasks.is_empty() || queue.running {
+    while !queue.jobs.is_empty() || queue.running {
         queue = writer.idle.wait(queue).unwrap_or_else(|e| e.into_inner());
     }
 }

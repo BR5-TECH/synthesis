@@ -307,12 +307,12 @@ impl<'a> Work<'a> {
         let mut at_of: HashMap<String, String> = HashMap::new();
         for row in package.changes() {
             let draft = package::made_draft(row);
-            let task = draft.as_ref().and_then(|d| {
+            let plan_item = draft.as_ref().and_then(|d| {
                 let waiting = unpublished.iter().find(|u| u.draft_id == *d);
                 waiting.and_then(|u| u.item_id.clone()).or_else(|| self.snapshot.task_of(d))
             });
-            let task = task.filter(|id| self.snapshot.plan.item(id).is_some());
-            at_of.insert(row.key.clone(), task.unwrap_or_else(|| at_row(&row.key)));
+            let plan_item = plan_item.filter(|id| self.snapshot.plan.item(id).is_some());
+            at_of.insert(row.key.clone(), plan_item.unwrap_or_else(|| at_row(&row.key)));
         }
         for row in package.changes() {
             let RowFields::NewDraft(fields) = &row.fields else { continue };

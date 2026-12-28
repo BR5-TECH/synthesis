@@ -18,7 +18,7 @@ fn begun(h: &Harness) -> super::super::Begun<Mock> {
 }
 
 fn numbers(view: &GithubPollingView) -> Vec<u64> {
-    view.tasks.iter().map(|t| t.issue_number).collect()
+    view.ready_issues.iter().map(|t| t.issue_number).collect()
 }
 
 /// GPP-FR-ELWS / GPP-FR-DATH: a poll that settles after the project switched
@@ -45,7 +45,7 @@ fn a_poll_settling_after_a_project_switch_leaves_the_new_session_alone() {
     h.view();
 
     let view = finish_poll(&h.handle(), started, outcome).expect("the live view");
-    assert!(view.tasks.is_empty(), "the old project's rows did not land");
+    assert!(view.ready_issues.is_empty(), "the old project's rows did not land");
     let handle = h.handle();
     let state = handle.state::<super::super::GithubPollingState>();
     let slot = state.slot();
@@ -82,7 +82,7 @@ fn a_settings_write_during_a_poll_discards_its_result() {
     h.select(Some(PROJECT));
     let outcome = fetch_poll(&h.handle(), &started);
     let view = finish_poll(&h.handle(), started, outcome).unwrap();
-    assert!(view.tasks.is_empty());
+    assert!(view.ready_issues.is_empty());
     assert!(!view.polling);
 }
 

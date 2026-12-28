@@ -97,7 +97,8 @@ mod tests {
         let draft = |name: &str| {
             crate::drafts::create_draft_impl(&root, Some(name), None).unwrap().draft.id
         };
-        let (one, two, task, other) = (draft("One"), draft("Two"), draft("Task"), draft("Other"));
+        let (one, two, plan_item, other) =
+            (draft("One"), draft("Two"), draft("Task"), draft("Other"));
         for id in [&one, &two] {
             record_unpublished_change_request(&app, &BUFFER, &LiveEffects, "f1", id).unwrap();
         }
@@ -109,16 +110,16 @@ mod tests {
             vec!["d-dropped".into(), one.clone()],
         )
         .unwrap();
-        attach_change_request(&app, &BUFFER, &LiveEffects, "t1", &task).unwrap();
+        attach_change_request(&app, &BUFFER, &LiveEffects, "t1", &plan_item).unwrap();
         let of_one = change_feature(&app, &one).unwrap();
         assert_eq!((of_one.id.as_str(), of_one.name.as_str()), ("f1", "Secret feature"));
         assert!(of_one.stories.contains("Given a story"));
         let lines = [
             format!("- change {two} \"Two\", no task yet, after {one}"),
-            format!("- change {task} \"Task\", task t1"),
+            format!("- change {plan_item} \"Task\", task t1"),
         ];
         assert_eq!(of_one.siblings, lines);
-        let of_task = change_feature(&app, &task).unwrap();
+        let of_task = change_feature(&app, &plan_item).unwrap();
         assert_eq!(of_task.siblings[0], format!("- change {one} \"One\", no task yet"));
         assert_eq!(change_feature(&app, &other), None);
     }

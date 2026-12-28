@@ -57,15 +57,15 @@ pub fn build_view(
             claim_state: crate::drafts::GithubClaimState::Claimed,
         })
         .collect();
-    let tasks = session
-        .map(|s| exclude_claimed(s.tasks.clone(), &links, &pending_claims))
+    let ready_issues = session
+        .map(|s| exclude_claimed(s.ready_issues.clone(), &links, &pending_claims))
         .unwrap_or_default();
     GithubPollingView {
         settings,
         configuration,
         repository: session.and_then(|s| s.repository.clone()),
         polling: session.is_some_and(|s| s.in_flight.is_some()),
-        tasks,
+        ready_issues,
         stale: session.is_some_and(|s| s.stale),
         last_error_code: session.and_then(|s| s.last_error_code.clone()),
         last_error: session.and_then(|s| s.last_error.clone()),

@@ -5,7 +5,7 @@
 
 use serde_json::json;
 
-use super::tests::{container, doc, draft, shadow_draft, skeleton, state_of, task};
+use super::tests::{container, doc, draft, plan_item, shadow_draft, skeleton, state_of};
 use super::*;
 
 fn issue(number: u64) -> Option<IssueReference> {
@@ -37,10 +37,10 @@ fn facts(entries: Vec<(&str, ItemTrackerFacts)>) -> TrackerFacts {
 fn a_github_leaf_takes_the_shadow_draft_of_its_issue() {
     let d = doc(
         skeleton(vec![
-            task("t1", "f1", None),
-            task("t2", "f1", None),
-            task("t3", "f2", Some("a")),
-            task("t4", "f2", None),
+            plan_item("t1", "f1", None),
+            plan_item("t2", "f1", None),
+            plan_item("t3", "f2", Some("a")),
+            plan_item("t4", "f2", None),
         ]),
         json!([]),
     );
@@ -70,10 +70,10 @@ fn a_github_leaf_takes_the_shadow_draft_of_its_issue() {
 fn a_closed_item_is_done_or_dropped_by_its_close_reason() {
     let d = doc(
         skeleton(vec![
-            task("t1", "f1", Some("a")),
-            task("t2", "f1", Some("b")),
-            task("t3", "f2", None),
-            task("t4", "f2", Some("c")),
+            plan_item("t1", "f1", Some("a")),
+            plan_item("t2", "f1", Some("b")),
+            plan_item("t3", "f2", None),
+            plan_item("t4", "f2", Some("c")),
         ]),
         json!([]),
     );
@@ -122,12 +122,12 @@ fn a_closed_item_is_done_or_dropped_by_its_close_reason() {
 fn an_open_leaf_on_the_in_progress_status_is_in_progress() {
     let d = doc(
         skeleton(vec![
-            task("t1", "f1", None),
-            task("t2", "f1", Some("a")),
-            task("t3", "f1", Some("b")),
-            task("t4", "f2", Some("c")),
-            task("t5", "f2", None),
-            task("t6", "f2", None),
+            plan_item("t1", "f1", None),
+            plan_item("t2", "f1", Some("a")),
+            plan_item("t3", "f1", Some("b")),
+            plan_item("t4", "f2", Some("c")),
+            plan_item("t5", "f2", None),
+            plan_item("t6", "f2", None),
         ]),
         json!([]),
     );
@@ -171,7 +171,7 @@ fn an_open_leaf_on_the_in_progress_status_is_in_progress() {
 
     // A container on the In Progress option whose leaves have not started
     // stays `not_started`: FDL-FR-WPSZ is for leaves alone.
-    let quiet = doc(skeleton(vec![task("t1", "f1", None)]), json!([]));
+    let quiet = doc(skeleton(vec![plan_item("t1", "f1", None)]), json!([]));
     let tracker = facts(vec![("f1", on_board("In Progress", true))]);
     let s = delivery_state_with_tracker(&quiet, &tracker, &[]);
     assert_eq!(state_of(&s, "f1").state, ItemState::NotStarted);
@@ -184,7 +184,11 @@ fn an_open_leaf_on_the_in_progress_status_is_in_progress() {
 #[test]
 fn an_open_external_blocker_blocks_an_unfinished_item() {
     let d = doc(
-        skeleton(vec![task("t1", "f1", None), task("t2", "f2", None), task("t3", "f2", None)]),
+        skeleton(vec![
+            plan_item("t1", "f1", None),
+            plan_item("t2", "f2", None),
+            plan_item("t3", "f2", None),
+        ]),
         json!([{ "id": "e1", "from": "t1", "to": "t3", "type": "blocks" }]),
     );
     let blocked_outside = |count: usize| ItemTrackerFacts {
@@ -214,7 +218,7 @@ fn an_open_external_blocker_blocks_an_unfinished_item() {
 /// answer; and with no tracker facts the answer is that of a Flow file.
 #[test]
 fn the_tracker_answer_is_pure_and_matches_a_file_without_facts() {
-    let d = doc(skeleton(vec![task("t1", "f1", Some("a"))]), json!([]));
+    let d = doc(skeleton(vec![plan_item("t1", "f1", Some("a"))]), json!([]));
     let drafts = vec![draft("a", DraftStatus::Active, Some(GraduationRunState::Working))];
     let tracker = facts(vec![("t1", closed(None))]);
     assert_eq!(
@@ -234,7 +238,7 @@ fn the_tracker_answer_is_pure_and_matches_a_file_without_facts() {
 #[test]
 fn a_closed_blocker_blocks_nothing_and_a_closed_container_is_finished() {
     let d = doc(
-        skeleton(vec![task("t1", "f1", None), task("t2", "f2", None)]),
+        skeleton(vec![plan_item("t1", "f1", None), plan_item("t2", "f2", None)]),
         json!([{ "id": "e1", "from": "t1", "to": "t2", "type": "blocks" }]),
     );
     let mut dropped_blocked = closed(Some(CloseReason::NotPlanned));
@@ -255,7 +259,7 @@ fn a_closed_blocker_blocks_nothing_and_a_closed_container_is_finished() {
 /// (FDL-FR-PXHL).
 #[test]
 fn an_external_blocker_of_a_container_does_not_block_its_leaves() {
-    let d = doc(skeleton(vec![task("t1", "f1", None)]), json!([]));
+    let d = doc(skeleton(vec![plan_item("t1", "f1", None)]), json!([]));
     let tracker = facts(vec![(
         "f1",
         ItemTrackerFacts { open_external_blockers: 1, ..ItemTrackerFacts::default() },
@@ -269,7 +273,7 @@ fn an_external_blocker_of_a_container_does_not_block_its_leaves() {
 /// `draft_missing`, and does not fall back to the shadow draft of its issue.
 #[test]
 fn a_missing_draft_id_does_not_fall_back_to_the_shadow_draft() {
-    let d = doc(skeleton(vec![task("t1", "f1", Some("gone"))]), json!([]));
+    let d = doc(skeleton(vec![plan_item("t1", "f1", Some("gone"))]), json!([]));
     let tracker = facts(vec![("t1", open_issue(51))]);
     let s = delivery_state_with_tracker(&d, &tracker, &[shadow_draft("s", 51)]);
     let t1 = state_of(&s, "t1");

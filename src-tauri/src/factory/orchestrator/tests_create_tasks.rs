@@ -225,8 +225,8 @@ fn one_action_creates_orders_and_approves_the_tasks() {
         assert_eq!(blockers, [one]);
     }
     let state = get_state_impl(&app, &BUFFER, &fx).unwrap();
-    for (task, draft_id) in [(one, &first), (two, &second)] {
-        let item = state.items.iter().find(|i| i.item_id == format!("issue-{task}")).unwrap();
+    for (plan_item, draft_id) in [(one, &first), (two, &second)] {
+        let item = state.items.iter().find(|i| i.item_id == format!("issue-{plan_item}")).unwrap();
         let wanted = ChangeRequestRef::Draft { draft_id: draft_id.clone() };
         assert_eq!(item.change_request, Some(wanted));
         assert_eq!(item.approval, ApprovalState::Approved);
@@ -245,11 +245,11 @@ fn the_author_can_create_without_an_approval() {
     let fx = FakeEffects::default();
     let id = change(&h, &fx, "issue-2", "A", "Text.");
     let answer = create(&h, &fx, "issue-2", &[waits(&id, &["issue-3"])], false).unwrap();
-    let task = answer.tasks[0].item_id.clone().unwrap();
-    assert_eq!(approval(&h, &fx, &task), ApprovalState::Proposed);
+    let plan_item = answer.tasks[0].item_id.clone().unwrap();
+    assert_eq!(approval(&h, &fx, &plan_item), ApprovalState::Proposed);
     assert_eq!(approval(&h, &fx, "issue-2"), ApprovalState::Proposed);
     let state = get_state_impl(&h.handle(), &BUFFER, &fx).unwrap();
-    let item = state.items.iter().find(|i| i.item_id == task).unwrap();
+    let item = state.items.iter().find(|i| i.item_id == plan_item).unwrap();
     assert_eq!(item.waits_on, ["issue-3"]);
 }
 
@@ -396,12 +396,12 @@ fn an_order_between_two_features_becomes_an_edge() {
     let all = unpublished(&h, &fx);
     assert_eq!(all.iter().find(|u| u.draft_id == later).unwrap().after, [first]);
 
-    let task = create(&h, &fx, "f1", &[], true).unwrap().tasks[0].item_id.clone().unwrap();
+    let plan_item = create(&h, &fx, "f1", &[], true).unwrap().tasks[0].item_id.clone().unwrap();
     // The surfaces send back the order that they read.
     let all = unpublished(&h, &fx);
-    assert_eq!(all[0].after, std::slice::from_ref(&task));
+    assert_eq!(all[0].after, std::slice::from_ref(&plan_item));
     let made = create(&h, &fx, "f2", &[], true).unwrap().tasks[0].item_id.clone().unwrap();
-    assert_eq!(blockers(&h, &made), [task]);
+    assert_eq!(blockers(&h, &made), [plan_item]);
 }
 
 /// The Flow plan of the tests with one more feature, `f2`, in the milestone.

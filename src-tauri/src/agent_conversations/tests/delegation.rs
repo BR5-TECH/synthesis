@@ -21,25 +21,25 @@ use crate::delegation::{DelegationRun, Delegations};
 const SUB_AGENT_MARK: &str = "Another agent gave you one part of a larger piece of work";
 
 /// The call of `delegate_tasks` with one task for each `(agent, title)`.
-fn delegate(tasks: &[(&str, &str)]) -> ModelReply {
-    let tasks: Vec<_> = tasks
+fn delegate(jobs: &[(&str, &str)]) -> ModelReply {
+    let jobs: Vec<_> = jobs
         .iter()
         .map(|(agent, title)| json!({ "agent": agent, "title": title, "brief": format!("BRIEF {title}") }))
         .collect();
-    tool_reply("delegate_tasks", json!({ "tasks": tasks }))
+    tool_reply("delegate_tasks", json!({ "tasks": jobs }))
 }
 
 /// The coordinator `arch` delegates `tasks` on its first call and then answers.
 /// `sub` answers each call of a sub-agent.
 fn coordinating(
-    tasks: &'static [(&'static str, &'static str)],
+    jobs: &'static [(&'static str, &'static str)],
     sub: impl Fn(&AgentRequest, usize) -> Result<ModelReply, &'static str> + Send + Sync + 'static,
 ) -> Arc<RoutedSeam> {
     RoutedSeam::replying(move |request, exchange| {
         if request.instructions.contains(SUB_AGENT_MARK) {
             sub(request, exchange)
         } else if exchange <= 1 {
-            Ok(delegate(tasks))
+            Ok(delegate(jobs))
         } else {
             Ok(text_reply(said("Merged.")))
         }
@@ -201,12 +201,12 @@ fn a_failed_sub_agent_is_named_with_its_reason() {
 
 /// A seam where the sub-agent `held` waits for the latch.
 fn holding(
-    tasks: &'static [(&'static str, &'static str)],
+    jobs: &'static [(&'static str, &'static str)],
     held: &'static [&'static str],
 ) -> (Arc<RoutedSeam>, Arc<Latch>) {
     let latch = Arc::new(Latch::default());
     let gate = Arc::clone(&latch);
-    let seam = coordinating(tasks, move |r, _| {
+    let seam = coordinating(jobs, move |r, _| {
         if held.contains(&persona_of(r)) {
             gate.wait();
         }
@@ -223,13 +223,13 @@ fn live_run(h: &Harness, thread: &Discussion) -> (Arc<DelegationRun>, Delegation
 }
 
 /// How the sub-agent turn of `task_id` ended, where it did.
-fn turn_end(h: &Harness, run: &DelegationRun, task_id: &str) -> Option<AgentTurnState> {
-    h.turns().terminated(&run.turn_of(task_id).expect("a turn")).map(|t| t.state)
+fn turn_end(h: &Harness, run: &DelegationRun, job_id: &str) -> Option<AgentTurnState> {
+    h.turns().terminated(&run.turn_of(job_id).expect("a turn")).map(|t| t.state)
 }
 
 /// Wait until the sub-agent turn of `task_id` reads cancelled.
-fn wait_for_cancelled_turn(h: &Harness, run: &DelegationRun, task_id: &str) {
-    while turn_end(h, run, task_id) != Some(AgentTurnState::Cancelled) {
+fn wait_for_cancelled_turn(h: &Harness, run: &DelegationRun, job_id: &str) {
+    while turn_end(h, run, job_id) != Some(AgentTurnState::Cancelled) {
         std::thread::yield_now();
     }
 }
@@ -270,8 +270,8 @@ fn a_cancel_of_the_turn_and_a_project_close_stop_the_sub_agents() {
             cancel_impl(&app, &h.turns(), &h.progress(), &turn.id).expect("cancel");
         }
         wait_for_states(&h, &thread, |s| s == [want, want]);
-        for task in &delegation.tasks {
-            wait_for_cancelled_turn(&h, &run, &task.id);
+        for job in &delegation.tasks {
+            wait_for_cancelled_turn(&h, &run, &job.id);
         }
         latch.open();
         h.settle();
@@ -333,8 +333,8 @@ fn a_task_past_its_time_limit_fails_as_timed_out() {
     save_time_limit(&h, 0);
     ask(&h, &thread);
     h.settle();
-    for task in &records(&h, &thread)[0].tasks {
-        assert_eq!((task.state, task.failure), (TaskState::Failed, Some(TaskFailure::TimedOut)));
+    for job in &records(&h, &thread)[0].tasks {
+        assert_eq!((job.state, job.failure), (TaskState::Failed, Some(TaskFailure::TimedOut)));
     }
     let last = seam.exchanges().pop().expect("the merging call");
     assert!(last.contains("timed_out"), "{last}");
@@ -345,14 +345,14 @@ fn a_task_past_its_time_limit_fails_as_timed_out() {
 // to a copy of itself, which gets its brief and the skill that the task names.
 #[test]
 fn a_single_agent_delegates_to_a_copy_of_itself() {
-    let task = |skill: &str| json!({ "title": "Part", "brief": "BRIEF Part", "skill": skill });
+    let job = |skill: &str| json!({ "title": "Part", "brief": "BRIEF Part", "skill": skill });
     let seam = RoutedSeam::replying(move |request, exchange| {
         Ok(if request.instructions.contains(SUB_AGENT_MARK) {
             text_reply("The part.".into())
         } else if exchange <= 1 {
-            tool_reply("delegate_tasks", json!({ "tasks": [task("builtin:nothing")] }))
+            tool_reply("delegate_tasks", json!({ "tasks": [job("builtin:nothing")] }))
         } else if exchange <= 3 {
-            tool_reply("delegate_tasks", json!({ "tasks": [task("builtin:mermaid/SKILL.md")] }))
+            tool_reply("delegate_tasks", json!({ "tasks": [job("builtin:mermaid/SKILL.md")] }))
         } else {
             text_reply(said("Merged."))
         })

@@ -228,12 +228,15 @@ fn a_go_creates_the_tasks_in_their_order() {
     let answer = go(&h, &fx, request).unwrap();
     assert!(answer.complete, "{:?}", answer.error);
     assert!(answer.state.unpublished.is_empty());
-    let task = |draft: &str| {
+    let plan_item = |draft: &str| {
         let wanted = Some(ChangeRequestRef::Draft { draft_id: draft.to_string() });
         answer.state.items.iter().find(|i| i.change_request == wanted).unwrap().clone()
     };
-    assert_eq!((task(&a).status, task(&b).status), (ItemStatus::Ready, ItemStatus::Waiting));
-    assert_eq!(task(&b).waits_on, [task(&a).item_id]);
+    assert_eq!(
+        (plan_item(&a).status, plan_item(&b).status),
+        (ItemStatus::Ready, ItemStatus::Waiting)
+    );
+    assert_eq!(plan_item(&b).waits_on, [plan_item(&a).item_id]);
 }
 
 // FOR-FR-IKPU: a cleared change request gets no task, and the others do.
@@ -501,12 +504,12 @@ fn a_go_keeps_the_order_between_two_features() {
 
     let answer = go(&h, &fx, go_of(&both, &seen_now(&h, &fx, &both))).unwrap();
     assert!(answer.complete, "{:?}", answer.error);
-    let task = |draft: &str| {
+    let plan_item = |draft: &str| {
         let wanted = Some(ChangeRequestRef::Draft { draft_id: draft.to_string() });
         answer.state.items.iter().find(|i| i.change_request == wanted).unwrap().item_id.clone()
     };
     for (id, blocker) in [(&a1, &b1), (&b2, &a1), (&a2, &b2)] {
-        assert_eq!(blockers(&h, &task(id)), [task(blocker)]);
+        assert_eq!(blockers(&h, &plan_item(id)), [plan_item(blocker)]);
     }
-    assert!(blockers(&h, &task(&b1)).is_empty());
+    assert!(blockers(&h, &plan_item(&b1)).is_empty());
 }

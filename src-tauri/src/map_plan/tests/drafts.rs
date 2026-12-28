@@ -129,8 +129,8 @@ fn a_draft_row_becomes_a_change_request_of_the_item_that_it_names() {
             &crate::factory::orchestrator::effects::LiveEffects,
         )
         .unwrap();
-        let task = state.items.into_iter().find(|i| i.item_id == "issue-3").unwrap();
-        serde_json::to_value(task.change_request).unwrap()
+        let plan_item = state.items.into_iter().find(|i| i.item_id == "issue-3").unwrap();
+        serde_json::to_value(plan_item.change_request).unwrap()
     };
     let of_feature = accepted("a");
     assert_eq!(recorded(&plan), [("issue-2".to_string(), of_feature)]);

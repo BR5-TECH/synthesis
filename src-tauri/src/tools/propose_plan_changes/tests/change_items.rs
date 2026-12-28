@@ -124,7 +124,7 @@ fn open_change_with(f: &Fixture, name: &str, prompt: &str) -> String {
 #[test]
 fn a_task_of_a_feature_needs_a_change_request() {
     let f = Fixture::new();
-    let task = |key: &str, more: Value| {
+    let plan_item = |key: &str, more: Value| {
         let mut row = create(key, "Task");
         row["type"] = json!("Task");
         row.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -133,16 +133,16 @@ fn a_task_of_a_feature_needs_a_change_request() {
     let mut feature = create("f", "New feature");
     feature["type"] = json!("Feature");
     let code = "task_needs_change_request";
-    let under_plan = f.rows(json!([task("a", json!({ "parent_issue": 2 }))]));
+    let under_plan = f.rows(json!([plan_item("a", json!({ "parent_issue": 2 }))]));
     assert_eq!(refused(under_plan).code, code);
-    let under_row = f.rows(json!([feature, task("a", json!({ "parent_row": "f" }))]));
+    let under_row = f.rows(json!([feature, plan_item("a", json!({ "parent_row": "f" }))]));
     assert_eq!(refused(under_row).code, code);
     let untyped = json!({ "key": "a", "op": "create_issue", "title": "T", "parent_issue": 2 });
     assert_eq!(refused(f.rows(json!([untyped]))).code, code);
     f.rows(json!([
-        task("a", json!({ "parent_issue": 2, "ticket_only": true })),
-        task("b", json!({ "parent_issue": 1 })),
-        task("c", json!({})),
+        plan_item("a", json!({ "parent_issue": 2, "ticket_only": true })),
+        plan_item("b", json!({ "parent_issue": 1 })),
+        plan_item("c", json!({})),
     ]))
     .unwrap();
 }
@@ -176,8 +176,9 @@ fn the_change_requests_of_a_feature_can_be_reworked() {
     assert_eq!((&m["kind"], &m["fields"]["draftId"]), (&json!("modify_draft"), &json!(a)));
     assert_eq!(m["fields"]["item"]["id"], json!("issue-2"));
     // The name is the same, so it is no change. An empty list removes the order.
-    let task = &f.plan.h.fake.lock().issues.iter().find(|i| i.number == 3).unwrap().title.clone();
-    let order = json!([{ "draft": b, "name": "B" }, { "item": "issue-3", "name": task }]);
+    let plan_item =
+        &f.plan.h.fake.lock().issues.iter().find(|i| i.number == 3).unwrap().title.clone();
+    let order = json!([{ "draft": b, "name": "B" }, { "item": "issue-3", "name": plan_item }]);
     let expected = json!([
         { "field": "body", "before": "Old.\n", "after": "New.\n" },
         { "field": "after", "before": order, "after": [] },
@@ -318,9 +319,9 @@ fn an_update_reads_the_change_rows_that_the_proposal_keeps() {
     second["after"] = json!(["n1"]);
     let modify = json!({ "key": "m", "op": "modify_change", "change": a, "name": "A2" });
     f.rows(json!([feature, draft("n1"), second, modify])).unwrap();
-    let mut task = create("t", "Task");
-    task["type"] = json!("Task");
-    task["parent_row"] = json!("f");
+    let mut plan_item = create("t", "Task");
+    plan_item["type"] = json!("Task");
+    plan_item["parent_row"] = json!("f");
     let after = |key: &str| {
         let mut row = draft("x");
         row["after"] = json!([key]);
@@ -334,7 +335,7 @@ fn an_update_reads_the_change_rows_that_the_proposal_keeps() {
         ("a change that a kept row names", json!([action("add", "d", drop)]), "bad_rows"),
         (
             "a task under a kept feature row",
-            json!([action("add", "t", task)]),
+            json!([action("add", "t", plan_item)]),
             "task_needs_change_request",
         ),
         (

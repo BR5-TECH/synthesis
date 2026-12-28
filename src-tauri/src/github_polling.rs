@@ -850,14 +850,16 @@ fn listed_issue_url_impl<R: Runtime>(app: &AppHandle<R>, number: u64) -> Result<
     let ctx = context(app)?;
     let token = project_token(app, &ctx.project_key);
     let repository = session_repository(app, &ctx, token.as_ref()).map_err(|c| fail(&c))?;
-    let (tasks, held) = {
+    let (ready_issues, held) = {
         let state = state(app);
         let slot = state.slot();
-        let tasks = slot.session_for(&ctx.key).map(|s| s.tasks.clone()).unwrap_or_default();
-        (tasks, slot.unsaved_claims(&ctx.key))
+        let ready_issues =
+            slot.session_for(&ctx.key).map(|s| s.ready_issues.clone()).unwrap_or_default();
+        (ready_issues, slot.unsaved_claims(&ctx.key))
     };
     let pending = all_pending_claims(&ctx.root, held);
-    eligibility::listed_issue_url(number, &repository, &tasks, &pending).map_err(|c| fail(&c))
+    eligibility::listed_issue_url(number, &repository, &ready_issues, &pending)
+        .map_err(|c| fail(&c))
 }
 
 #[cfg(test)]

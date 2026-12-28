@@ -44,7 +44,7 @@ pub(super) fn container(id: &str, kind: &str, parent: Option<&str>) -> Value {
     v
 }
 
-pub(super) fn task(id: &str, parent: &str, draft: Option<&str>) -> Value {
+pub(super) fn plan_item(id: &str, parent: &str, draft: Option<&str>) -> Value {
     let mut v = json!({ "id": id, "kind": "task", "name": id, "parentId": parent });
     if let Some(d) = draft {
         v["draftId"] = json!(d);
@@ -76,12 +76,12 @@ pub(super) fn state_of<'a>(s: &'a FlowDeliveryState, id: &str) -> &'a ItemDelive
 fn leaf_states_follow_draft_and_run() {
     let d = doc(
         skeleton(vec![
-            task("t0", "f1", None),
-            task("t1", "f1", Some("a")),
-            task("t2", "f1", Some("b")),
-            task("t3", "f1", Some("c")),
-            task("t4", "f1", Some("e")),
-            task("t5", "f2", Some("f")),
+            plan_item("t0", "f1", None),
+            plan_item("t1", "f1", Some("a")),
+            plan_item("t2", "f1", Some("b")),
+            plan_item("t3", "f1", Some("c")),
+            plan_item("t4", "f1", Some("e")),
+            plan_item("t5", "f2", Some("f")),
         ]),
         json!([]),
     );
@@ -117,7 +117,10 @@ fn leaf_states_follow_draft_and_run() {
 /// GitHub-shadow draft exists.
 #[test]
 fn missing_drafts_and_no_shadow_for_a_file() {
-    let d = doc(skeleton(vec![task("t1", "f1", None), task("t2", "f1", Some("gone"))]), json!([]));
+    let d = doc(
+        skeleton(vec![plan_item("t1", "f1", None), plan_item("t2", "f1", Some("gone"))]),
+        json!([]),
+    );
     let s = delivery_state(&d, &[shadow_draft("s", 51)]);
     assert!(state_of(&s, "t1").draft.is_none());
     assert_eq!(state_of(&s, "t1").state, ItemState::NotStarted);
@@ -146,9 +149,9 @@ pub(super) fn shadow_draft(id: &str, number: u64) -> DraftSummary {
 fn container_states_and_counts() {
     let d = doc(
         skeleton(vec![
-            task("t1", "f1", Some("a")),
-            task("t2", "f1", Some("b")),
-            task("t3", "f2", Some("c")),
+            plan_item("t1", "f1", Some("a")),
+            plan_item("t2", "f1", Some("b")),
+            plan_item("t3", "f2", Some("c")),
         ]),
         json!([]),
     );
@@ -168,7 +171,10 @@ fn container_states_and_counts() {
     let empty = doc(vec![container("m9", "milestone", None)], json!([]));
     assert_eq!(state_of(&delivery_state(&empty, &[]), "m9").state, ItemState::NotStarted);
 
-    let mixed = doc(skeleton(vec![task("t1", "f1", None), task("t2", "f1", Some("a"))]), json!([]));
+    let mixed = doc(
+        skeleton(vec![plan_item("t1", "f1", None), plan_item("t2", "f1", Some("a"))]),
+        json!([]),
+    );
     let s = delivery_state(&mixed, &[draft("a", DraftStatus::Graduated, None)]);
     assert_eq!(state_of(&s, "f1").state, ItemState::InProgress);
 }
@@ -210,7 +216,7 @@ fn a_container_with_work_but_no_done_leaf_is_in_progress() {
     for (name, leaves) in cases {
         let items: Vec<Value> = leaves
             .iter()
-            .map(|(id, d)| task(&format!("t{id}"), "f1", d.as_ref().map(|_| *id)))
+            .map(|(id, d)| plan_item(&format!("t{id}"), "f1", d.as_ref().map(|_| *id)))
             .collect();
         let drafts: Vec<DraftSummary> = leaves.into_iter().filter_map(|(_, d)| d).collect();
         let s = delivery_state(&doc(skeleton(items), json!([])), &drafts);
@@ -228,9 +234,9 @@ fn a_container_with_work_but_no_done_leaf_is_in_progress() {
 fn blocked_items() {
     let d = doc(
         skeleton(vec![
-            task("t1", "f1", Some("a")),
-            task("t2", "f2", None),
-            task("t3", "f2", Some("c")),
+            plan_item("t1", "f1", Some("a")),
+            plan_item("t2", "f2", None),
+            plan_item("t3", "f2", Some("c")),
         ]),
         json!([
             { "id": "e1", "from": "f1", "to": "f2", "type": "blocks" },
@@ -257,7 +263,7 @@ fn blocked_items() {
     assert!(!state_of(&s, "t2").blocked, "a dropped blocker blocks nothing");
 
     let related = doc(
-        skeleton(vec![task("t1", "f1", None), task("t2", "f2", None)]),
+        skeleton(vec![plan_item("t1", "f1", None), plan_item("t2", "f2", None)]),
         json!([{ "id": "e1", "from": "t1", "to": "t2", "type": "relates" }]),
     );
     assert!(!state_of(&delivery_state(&related, &[]), "t2").blocked);
@@ -266,7 +272,7 @@ fn blocked_items() {
 /// FDL-FR-PBSD: the same inputs give the same answer, in document order.
 #[test]
 fn pure_and_in_document_order() {
-    let d = doc(skeleton(vec![task("t1", "f1", None)]), json!([]));
+    let d = doc(skeleton(vec![plan_item("t1", "f1", None)]), json!([]));
     let a = delivery_state(&d, &[]);
     assert_eq!(a, delivery_state(&d, &[]));
     let ids: Vec<_> = a.items.iter().map(|i| i.item_id.as_str()).collect();
@@ -280,8 +286,8 @@ fn pure_and_in_document_order() {
 #[test]
 fn items_for_a_draft_across_flows() {
     let body = |name: &str, draft_id: &str| {
-        let mut items = skeleton(vec![task("t1", "f1", Some(draft_id))]);
-        items.push(task("t9", "f2", None));
+        let mut items = skeleton(vec![plan_item("t1", "f1", Some(draft_id))]);
+        items.push(plan_item("t9", "f2", None));
         json!({ "version": 3, "name": name, "items": items, "edges": [] }).to_string()
     };
     let flows = vec![

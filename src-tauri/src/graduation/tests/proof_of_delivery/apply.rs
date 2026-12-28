@@ -28,11 +28,11 @@ fn an_apply_run_stores_the_proof_beside_the_draft_of_its_change() {
     fx.app.state::<GraduationState>().set_loop_enabled(false);
     let run = start_apply(&fx, &stream).expect("an apply start");
     fx.app.state::<GraduationState>().set_loop_enabled(true);
-    let tasks = format!("openspec/changes/{CHANGE}/tasks.md");
+    let turn_tasks = format!("openspec/changes/{CHANGE}/tasks.md");
     let dispatch = ScriptedDispatch::new(vec![
         Turn::work()
             .writing("src/logout.ts", "1\n")
-            .writing(&tasks, "- [x] Add the button\n- [x] Wire the call\n"),
+            .writing(&turn_tasks, "- [x] Add the button\n- [x] Wire the call\n"),
         Turn::ready(),
         proof_writing(&run.id, PAGE),
     ]);

@@ -291,7 +291,7 @@ pub(super) fn success(numbers: &[u64]) -> PollSuccess {
     PollSuccess {
         repository: repo(),
         project_title: "Roadmap".into(),
-        tasks: eligible_tasks(&items, &repo(), READY),
+        ready_issues: eligible_tasks(&items, &repo(), READY),
         truncated: false,
     }
 }

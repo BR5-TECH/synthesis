@@ -519,7 +519,7 @@ fn change_set_entries<R: Runtime>(
     let held = out.first().map(|a| a.text.clone()).unwrap_or_default();
     out.extend(stories_entry(reader, feature_id).filter(|s| !held.contains(s.text.trim())));
     let Some(s) = reader.snapshot.as_ref() else { return out };
-    let tasks: Vec<String> = s
+    let plan_items: Vec<String> = s
         .plan
         .document
         .items
@@ -533,7 +533,7 @@ fn change_set_entries<R: Runtime>(
         let selected = selection.draft_id.as_deref() == Some(change.draft_id.as_str());
         set.extend(unpublished_entry(s, change).map(|e| (selected, e)));
     }
-    for id in &tasks {
+    for id in &plan_items {
         let entry = change_request_entry(reader, id).or_else(|| item_entry(reader, id));
         set.extend(entry.map(|e| (selection.item_id.as_deref() == Some(id.as_str()), e)));
     }
@@ -549,7 +549,7 @@ fn change_set_entries<R: Runtime>(
         .document
         .edges
         .iter()
-        .filter(|e| tasks.contains(&e.from) || tasks.contains(&e.to))
+        .filter(|e| plan_items.contains(&e.from) || plan_items.contains(&e.to))
         .map(|e| format!("- {} {} {}\n", e.from, word(&e.edge_type), e.to))
         .collect();
     out.push(entry(
@@ -558,7 +558,7 @@ fn change_set_entries<R: Runtime>(
         Some(feature_id.to_string()),
         edges.concat(),
     ));
-    out.extend(overlap_entry(reader, &tasks));
+    out.extend(overlap_entry(reader, &plan_items));
     for feature in cited(reader, feature_id) {
         out.extend(hld_entry(reader, &feature));
     }

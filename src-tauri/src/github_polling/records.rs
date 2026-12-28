@@ -251,7 +251,7 @@ pub struct GithubPollingView {
     pub configuration: GithubPollingConfiguration,
     pub repository: Option<RepositoryRef>,
     pub polling: bool,
-    pub tasks: Vec<GithubReadyTask>,
+    pub ready_issues: Vec<GithubReadyTask>,
     pub stale: bool,
     pub last_error_code: Option<String>,
     pub last_error: Option<String>,
@@ -303,12 +303,12 @@ impl IssueKey {
         }
     }
 
-    pub fn of_task(task: &GithubReadyTask) -> Self {
+    pub fn of_task(ready_issue: &GithubReadyTask) -> Self {
         Self::new(
-            &task.repository_host,
-            &task.repository_owner,
-            &task.repository_name,
-            task.issue_number,
+            &ready_issue.repository_host,
+            &ready_issue.repository_owner,
+            &ready_issue.repository_name,
+            ready_issue.issue_number,
         )
     }
 }

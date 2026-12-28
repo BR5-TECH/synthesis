@@ -82,9 +82,11 @@ pub(super) fn ordered(
                 u.after = given.after.clone();
             }
             let mut seen = HashSet::new();
-            let (own, task) = (u.draft_id.clone(), u.item_id.clone());
+            let (own, plan_item) = (u.draft_id.clone(), u.item_id.clone());
             u.after = snapshot.resolved(&u.after, &ids);
-            u.after.retain(|id| *id != own && Some(id) != task.as_ref() && seen.insert(id.clone()));
+            u.after.retain(|id| {
+                *id != own && Some(id) != plan_item.as_ref() && seen.insert(id.clone())
+            });
             u
         })
         .collect();
@@ -121,13 +123,13 @@ pub(super) fn waits_for_left_out(id: &str) -> FactoryError {
 /// FOR-FR-LLEM: the `blocks` edges that the order asks for and that the plan
 /// does not hold. Pure.
 fn missing_edges(set: &[UnpublishedChangeRequest], plan: &Plan) -> Vec<QueueStep> {
-    let tasks: HashMap<&str, &str> =
+    let plan_items: HashMap<&str, &str> =
         set.iter().filter_map(|u| Some((u.draft_id.as_str(), u.item_id.as_deref()?))).collect();
     let mut steps = Vec::new();
     for change in set {
         let Some(to) = change.item_id.as_deref() else { continue };
         for id in &change.after {
-            let from = tasks.get(id.as_str()).copied().unwrap_or(id.as_str());
+            let from = plan_items.get(id.as_str()).copied().unwrap_or(id.as_str());
             let held = plan
                 .document
                 .edges
@@ -443,19 +445,19 @@ pub fn create_feature_tasks_impl<R: Runtime>(
         let mut action =
             Action { app, buffer, effects, feature_id: args.feature_id, home: &snapshot.home, set };
         let outcome = action.run(args.approve).map_err(|e| *e);
-        let tasks: Vec<FeatureTask> = action
+        let plan_items: Vec<FeatureTask> = action
             .set
             .iter()
             .map(|u| FeatureTask { draft_id: u.draft_id.clone(), item_id: u.item_id.clone() })
             .collect();
         let answer = match outcome {
             Ok(status_error) => {
-                FeatureTasksAnswer { tasks, complete: true, error: None, status_error }
+                FeatureTasksAnswer { tasks: plan_items, complete: true, error: None, status_error }
             }
             // A failure before the first task is a refusal: nothing is written.
             Err((error, _))
                 if snapshot.plan.source != PlanSource::Github
-                    && tasks.iter().all(|t| t.item_id.is_none()) =>
+                    && plan_items.iter().all(|t| t.item_id.is_none()) =>
             {
                 return Err(error);
             }
@@ -465,14 +467,14 @@ pub fn create_feature_tasks_impl<R: Runtime>(
                     crate::log_fields! {
                         "feature_id" => args.feature_id,
                         "code" => &error.code,
-                        "created" => tasks.iter().filter(|t| t.item_id.is_some()).count(),
-                        "count" => tasks.len(),
+                        "created" => plan_items.iter().filter(|t| t.item_id.is_some()).count(),
+                        "count" => plan_items.len(),
                     },
                 );
                 let error =
                     FeatureTasksError { code: error.code, message: error.message, draft_id };
                 FeatureTasksAnswer {
-                    tasks,
+                    tasks: plan_items,
                     complete: false,
                     error: Some(error),
                     status_error: None,

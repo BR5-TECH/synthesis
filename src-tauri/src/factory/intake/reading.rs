@@ -124,8 +124,8 @@ fn of_draft(
     unpublished: &[crate::factory::orchestrator::store::UnpublishedChangeRequest],
     draft_id: &str,
 ) -> Option<Work> {
-    if let Some(task) = snapshot.task_of(draft_id) {
-        return of_item(snapshot, &task);
+    if let Some(plan_item) = snapshot.task_of(draft_id) {
+        return of_item(snapshot, &plan_item);
     }
     let draft = crate::drafts::draft_record(&snapshot.root, draft_id).ok()?;
     let live = draft.status == crate::drafts::DraftStatus::Active

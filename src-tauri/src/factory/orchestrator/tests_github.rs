@@ -149,8 +149,8 @@ fn link_change_request_links_a_draft_by_the_link_draft_edit() {
     link_change_request_impl(&app, &BUFFER, &fx, "issue-3", draft).unwrap();
     assert!(h.fake.writes().is_empty(), "an overlay edit: {:?}", h.fake.writes());
     let plan = load_plan_impl(&app, false).unwrap();
-    let task = plan.document.items.iter().find(|i| i.id == "issue-3").unwrap();
-    assert_eq!(task.draft_id.as_deref(), Some(draft_id.as_str()));
+    let plan_item = plan.document.items.iter().find(|i| i.id == "issue-3").unwrap();
+    assert_eq!(plan_item.draft_id.as_deref(), Some(draft_id.as_str()));
     assert!(load(&home(&app).unwrap()).unwrap().change_links.is_empty());
     for container in ["issue-2", "issue-1", "milestone-1"] {
         let cr = ChangeRequestRef::Openspec { change: "c".into() };
@@ -193,8 +193,8 @@ fn a_queue_change_writes_the_github_edits_in_step_order() {
         assert_eq!(item.approval, ApprovalState::Approved, "{id}");
     }
     let plan = load_plan_impl(&app, false).unwrap();
-    let task = plan.document.items.iter().find(|i| i.id == "issue-3").unwrap();
-    assert_eq!(task.priority, Some(Priority::High));
+    let plan_item = plan.document.items.iter().find(|i| i.id == "issue-3").unwrap();
+    assert_eq!(plan_item.priority, Some(Priority::High));
     let defect = plan.document.items.iter().find(|i| i.id == "issue-4").unwrap();
     assert_eq!(defect.parent_id.as_deref(), Some("milestone-1"));
     assert!(plan.document.edges.iter().any(|e| e.from == "issue-4" && e.to == "issue-3"));
@@ -314,8 +314,8 @@ fn a_queue_change_makes_an_item_wait_for_another_project() {
     assert_eq!(on(), [(true, "Token endpoint".to_string())]);
     let states = |state: &str| {
         let mut fake = h.fake.lock();
-        let task = fake.issues.iter_mut().find(|i| i.number == 3).unwrap();
-        task.blocked_by.iter_mut().for_each(|link| link.state = state.into());
+        let plan_item = fake.issues.iter_mut().find(|i| i.number == 3).unwrap();
+        plan_item.blocked_by.iter_mut().for_each(|link| link.state = state.into());
     };
     states("closed");
     read();

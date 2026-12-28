@@ -60,7 +60,7 @@ fn a_poll_validates_then_reads_and_keeps_eligible_issues() {
     let found =
         poll_once(&root, &fake, SECRET, &repo(), PROJECT, &StatusNames::default()).expect("a poll");
     assert_eq!(found.project_title, "Roadmap");
-    assert_eq!(found.tasks.iter().map(|t| t.issue_number).collect::<Vec<_>>(), vec![1, 2]);
+    assert_eq!(found.ready_issues.iter().map(|t| t.issue_number).collect::<Vec<_>>(), vec![1, 2]);
     assert_eq!(fake.calls(), vec![Call::Shape(PROJECT.into()), Call::Items(PROJECT.into())]);
 }
 
@@ -124,7 +124,7 @@ fn an_issue_a_shadow_draft_or_a_pending_claim_names_is_excluded() {
     crate::project_settings::save_github_pending_claims_to(&root, &[pending(2, None)]).unwrap();
     let fake = FakeProjects::with_items(vec![ready(1), ready(2), ready(3)]);
     let found = poll_once(&root, &fake, SECRET, &repo(), PROJECT, &StatusNames::default()).unwrap();
-    assert_eq!(found.tasks.iter().map(|t| t.issue_number).collect::<Vec<_>>(), vec![3]);
+    assert_eq!(found.ready_issues.iter().map(|t| t.issue_number).collect::<Vec<_>>(), vec![3]);
 
     // The same issue number in another repository is not excluded.
     let other = vec![GithubReadyTask {
@@ -143,17 +143,20 @@ fn an_issue_a_shadow_draft_or_a_pending_claim_names_is_excluded() {
 /// and only at a `github.com` issue address of the polling repository.
 #[test]
 fn only_a_listed_issue_of_the_polling_repository_opens() {
-    let tasks = eligible_tasks(&[ready(4)], &repo(), READY);
+    let ready_issues = eligible_tasks(&[ready(4)], &repo(), READY);
     let claims = vec![pending(9, Some("d1"))];
     assert_eq!(
-        listed_issue_url(4, &repo(), &tasks, &claims).unwrap(),
+        listed_issue_url(4, &repo(), &ready_issues, &claims).unwrap(),
         "https://github.com/acme/widgets/issues/4"
     );
     assert_eq!(
-        listed_issue_url(9, &repo(), &tasks, &claims).unwrap(),
+        listed_issue_url(9, &repo(), &ready_issues, &claims).unwrap(),
         "https://github.com/acme/widgets/issues/9"
     );
-    assert_eq!(listed_issue_url(5, &repo(), &tasks, &claims), Err(ERR_ISSUE_NOT_LISTED.into()));
+    assert_eq!(
+        listed_issue_url(5, &repo(), &ready_issues, &claims),
+        Err(ERR_ISSUE_NOT_LISTED.into())
+    );
 
     // A URL of another host, another repository, or another kind of page is
     // refused even when a row holds it.
@@ -164,7 +167,7 @@ fn only_a_listed_issue_of_the_polling_repository_opens() {
         "file:///etc/passwd",
         "https://user@github.com/acme/widgets/issues/4",
     ] {
-        let mut bad = tasks.clone();
+        let mut bad = ready_issues.clone();
         bad[0].url = url.into();
         assert_eq!(
             listed_issue_url(4, &repo(), &bad, &[]),

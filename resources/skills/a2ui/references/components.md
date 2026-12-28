@@ -24,11 +24,12 @@ A template repeats one component for each item of a list: `"children": { "compon
 | `Icon` | `name!` | A small icon, for example `info`, `warning`, `check`. |
 | `Table` | `columns!`: `[{ key, title }]`, `rows!`, `caption` | A table. `rows` is a list of objects, literal or bound. A cell shows `row[key]`. |
 | `Diagram` | `kind!` (`mermaid`, `calm`), `source!`, `caption` | A drawing of a Mermaid or CALM source. The author can open it large. Put several diagrams one below the other in a `Column`, and give each a `caption`. |
+| `Document` | `title!`, `source!` | A report in Markdown, as a card that the author opens large. Read `references/documents.md`. |
 | `Image` | `url!`, `fit`, `variant` | An image. |
 | `Video` | `url!` | A video. It plays when the author presses play. |
 | `AudioPlayer` | `url!`, `description` | An audio clip. It plays when the author presses play. |
 
-The `source` of a `Diagram` is a literal string: a binding is refused. Write each line break of the source as `\n` in the JSON.
+The `source` of a `Diagram` and of a `Document` is a literal string: a binding is refused. Write each line break of the source as `\n` in the JSON.
 
 A media `url` is one of these:
 

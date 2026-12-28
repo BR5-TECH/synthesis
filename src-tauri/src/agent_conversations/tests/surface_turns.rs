@@ -62,6 +62,60 @@ fn a_shown_surface_ends_the_turn_and_a_second_is_not_carried_out() {
     assert_eq!(recorded_surfaces(&h), 1);
 }
 
+// SSF-FR-BZDF / CVL-FR-CKMJ / AGC-FR-JWMZ: a report asks nothing, so its turn
+// ends delivered and nobody waits. It still ends the turn on the call.
+#[test]
+fn a_shown_report_ends_the_turn_delivered() {
+    let report = serde_json::json!([
+        {"id":"root","component":"Document","title":"Coverage","source":"# Coverage\n\nGood."}
+    ]);
+    let h = Harness::scripted(vec![Ok(shows(report)), Ok(ScriptedReply::answer("unreachable"))]);
+    h.mount();
+    h.create_agent("arch", "");
+    let (turn, task_id, thread) = run_task_turn(&h, "arch");
+
+    assert_eq!((turn.state, turn.failure), (AgentTurnState::Delivered, None));
+    assert_eq!(h.seam.requests().len(), 1, "the turn ended on its first reply");
+    let thread = folded_discussion(&h, &task_id, &thread.id);
+    assert_eq!(thread.comments.len(), 2, "one contribution");
+    assert_eq!(recorded_surfaces(&h), 1);
+}
+
+// FDS-FR-IWBN, SSF-FR-DNZK, CVL-FR-ETSC: in the Dashboard conversation the button of
+// a panel of the default agent brings it back. The window starts the turn of each
+// other agent, so a press starts one turn and not two.
+#[test]
+fn a_pressed_panel_on_the_dashboard_starts_one_answer() {
+    let confirm = serde_json::json!([{
+        "id": "root", "component": "ConfirmCard", "title": "Go?",
+        "confirm": { "label": "Go", "name": "go" },
+    }]);
+    for (agent, calls) in [("Gerald", 2), ("arch", 1)] {
+        let script = vec![Ok(shows(confirm.clone())), Ok(ScriptedReply::answer("Good."))];
+        let w = super::dreaming::world(script);
+        let floor = ConversationOrigin::of(&w.thread);
+        let turn = w.h.dispatch(agent, floor, &w.thread.comments[0].id).expect("dispatch");
+        assert_eq!(wait_for_terminal(&w.h, &turn.id).state, AgentTurnState::AwaitingReply);
+        let folder = std::fs::read_dir(w.h.root.path().join(SURFACES_DIR)).unwrap();
+        let file = folder.map(|f| f.unwrap().path()).next().expect("the panel");
+        crate::agent_surfaces::commands::submit_and_route(
+            w.h.app.handle(),
+            &w.h.root(),
+            file.file_stem().unwrap().to_str().unwrap(),
+            SurfaceAction {
+                name: "go".into(),
+                source_component_id: "root".into(),
+                context: serde_json::json!({}),
+                data_model: serde_json::json!({}),
+            },
+            &human("ada"),
+        )
+        .expect("accepted");
+        w.h.join_turns();
+        assert_eq!(w.h.seam.call_count(), calls, "{agent}");
+    }
+}
+
 // SSF-FR-YIXE / CVL-FR-15: where the first call refused, the second call in
 // the reply gets the one at a time refusal, and the loop goes on.
 #[test]

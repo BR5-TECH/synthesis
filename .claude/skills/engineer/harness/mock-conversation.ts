@@ -20,6 +20,7 @@
  * - `?talkFails` refuses to open the conversation one time.
  */
 import { diagramComments } from "./mock-diagrams";
+import { reportComments } from "./mock-report";
 import { NOT_HANDLED } from "./mock-github-polling";
 import { intakeDecisions } from "./mock-intake";
 
@@ -168,6 +169,7 @@ function seed(): any[] {
         ]
       : []),
     ...(flag("diagrams") ? diagramComments("factory-floor-1", GERALD, before(last)) : []),
+    ...(flag("report") ? reportComments("factory-floor-1", GERALD, before(last)) : []),
   ];
 }
 

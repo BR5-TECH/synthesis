@@ -77,6 +77,31 @@ fn a_question_that_is_a_comment_ends_the_run_with_an_interrupt() {
     assert_eq!(texts.last().unwrap(), message, "the client has it as a message too");
 }
 
+// AGS-FR-VINC, AGS-FR-ZXCG, AGS-FR-THFK, AUI-FR-RCFW: a report of the agent reaches
+// the client from the store of the project, now and in the history, and nothing
+// waits after it.
+#[test]
+fn a_report_reaches_the_client() {
+    let report = json!({
+        "message": said("Coverage is good."),
+        "components": [
+            { "id": "root", "component": "Document", "title": "Coverage", "source": "Good." }
+        ],
+    });
+    let w = world(vec![Ok(ScriptedReply::calls("show_surface", report))]);
+    let (events, texts) = ask(&w, &says("gerald", "Write a report."));
+    assert_eq!(last(&events)["outcome"], json!({ "type": "success" }), "{events:?}");
+    assert!(texts.last().unwrap().starts_with("Coverage is good."), "{texts:?}");
+    let kinds = types(&events);
+    let panel = kinds.iter().position(|kind| *kind == "ACTIVITY_SNAPSHOT").expect("the panel");
+    assert!(kinds[..panel].contains(&"TEXT_MESSAGE_END"), "after its comment: {kinds:?}");
+    let first = &events[panel]["content"]["a2ui_operations"][0]["createSurface"];
+    assert_eq!(first["components"][0]["source"], "Good.");
+    let (events, _) = ask(&w, &starts(json!({ "start": "history" })));
+    let snapshot = events.iter().find(|e| e["type"] == "MESSAGES_SNAPSHOT").unwrap();
+    assert_eq!(snapshot["messages"].as_array().unwrap().last().unwrap()["role"], "activity");
+}
+
 // AGS-FR-NDVT, AGS-FR-RQZE, MNT-FR-XHNT, MNT-FR-QUKN: a test event gets the triage. The
 // turn that it starts can not touch a run.
 #[test]

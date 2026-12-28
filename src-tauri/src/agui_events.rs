@@ -52,6 +52,13 @@ pub enum Event {
         tool_call_id: String,
         content: String,
     },
+    /// AGS-FR-VINC: something that a client draws as its own part.
+    ActivitySnapshot {
+        message_id: String,
+        activity_type: String,
+        content: Value,
+        replace: bool,
+    },
     /// The whole conversation, in the message shapes of the protocol.
     MessagesSnapshot {
         messages: Vec<Value>,

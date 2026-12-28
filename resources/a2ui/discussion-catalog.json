@@ -5,7 +5,7 @@
   "protocolVersion": "1.0",
   "title": "Synthesis discussion catalog",
   "basedOn": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
-  "instructions": "Load the `a2ui` skill with `load_skill` before you compose a panel: it has the rules and examples. The essentials: `components` is a flat list; each component has a unique `id` and a `component` type, and exactly one has the id `root`. A container names its children by id. Bind a value with {\"@path\": \"/pointer\"} and give start values in `data_model`. Text is Markdown. An image, video, or audio `url` is an https address, `project:<path>`, or `attachment:<digest>`. A `Diagram` holds the source of one Mermaid or CALM diagram, with no fence. For a common case use one card as `root`: ChoiceCard for a question with options, ConfirmCard for a yes or no decision, ComparisonCard for options against criteria, ChecklistCard for a set of items to keep. Example: [{\"id\":\"root\",\"component\":\"ConfirmCard\",\"title\":\"Apply the migration?\",\"confirm\":{\"label\":\"Apply\",\"name\":\"apply\"},\"decline\":{\"label\":\"Not now\",\"name\":\"skip\"}}]",
+  "instructions": "Load the `a2ui` skill with `load_skill` before you compose a panel: it has the rules and examples. The essentials: `components` is a flat list; each component has a unique `id` and a `component` type, and exactly one has the id `root`. A container names its children by id. Bind a value with {\"@path\": \"/pointer\"} and give start values in `data_model`. Text is Markdown. An image, video, or audio `url` is an https address, `project:<path>`, or `attachment:<digest>`. A `Diagram` holds the source of one Mermaid or CALM diagram, with no fence. A `Document` holds a whole report in Markdown: use it alone as `root`. For a common case use one card as `root`: ChoiceCard for a question with options, ConfirmCard for a yes or no decision, ComparisonCard for options against criteria, ChecklistCard for a set of items to keep. Example: [{\"id\":\"root\",\"component\":\"ConfirmCard\",\"title\":\"Apply the migration?\",\"confirm\":{\"label\":\"Apply\",\"name\":\"apply\"},\"decline\":{\"label\":\"Not now\",\"name\":\"skip\"}}]",
   "components": {
     "Text": {
       "type": "object",
@@ -867,6 +867,34 @@
       "required": [
         "component",
         "kind",
+        "source"
+      ]
+    },
+    "Document": {
+      "type": "object",
+      "description": "A report as a card that the author opens large, saves in the project, or exports. source is the whole Markdown text, with mermaid and calm fences where a drawing helps. It asks nothing. Not in the content of a Modal.",
+      "properties": {
+        "component": {
+          "const": "Document"
+        },
+        "weight": {
+          "$ref": "#/$defs/Weight"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "component",
+        "title",
         "source"
       ]
     },
@@ -2181,6 +2209,9 @@
         },
         {
           "$ref": "#/components/Diagram"
+        },
+        {
+          "$ref": "#/components/Document"
         },
         {
           "$ref": "#/components/ChoiceCard"

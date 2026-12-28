@@ -697,6 +697,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     openNewFile,
     openNewTypedArtifact,
     submitNewFile,
+    showNewFile,
     submitNewFolder,
     submitNewTypedArtifact,
   } = createCreationActions({
@@ -949,6 +950,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     newFileSeed,
     openNewFile,
     submitNewFile,
+    showNewFile,
     setNewFileSeed,
 
     // new (typed) artifact modal (NTA)

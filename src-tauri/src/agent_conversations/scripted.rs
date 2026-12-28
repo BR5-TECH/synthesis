@@ -667,7 +667,14 @@ impl CompletionSeam for ScriptedCompletion {
             crate::tools::conflict_tools::READ_CONFLICTS,
             crate::tools::conflict_tools::SUGGEST_CONFLICT_ANSWERS,
         ]);
-        for mut set in [factory, floor, dashboard] {
+        // CVL-FR-ETSC: a comparison and a request from outside show no panel.
+        let with_panel = |set: &Vec<&'static str>| {
+            let mut set = set.clone();
+            set.push(crate::tools::show_surface::NAME);
+            set
+        };
+        let panels = [&factory, &floor, &dashboard].map(with_panel);
+        for mut set in panels.into_iter().chain([factory]) {
             set.push(crate::tools::propose_prompt_changes::NAME);
             set.push(crate::tools::propose_diagram_changes::NAME);
             let mut with_plan = set.clone();

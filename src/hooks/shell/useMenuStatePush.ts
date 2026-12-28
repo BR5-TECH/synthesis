@@ -15,6 +15,7 @@
 import { useEffect, useRef } from "react";
 import * as api from "../../api";
 import { logDebug, logWarn } from "../../logging";
+import { useSurfaceDocumentViewOpen } from "../../state/surfaceDocument";
 
 export interface MenuState {
   save: boolean;
@@ -23,7 +24,11 @@ export interface MenuState {
   findReplace: boolean;
 }
 
-export function useMenuStatePush(state: MenuState): void {
+export function useMenuStatePush(tabState: MenuState): void {
+  // SDV-FR-CWGF: Find reaches the document view while it is open, also over a
+  // tab that has no Find.
+  const viewOpen = useSurfaceDocumentViewOpen();
+  const state = viewOpen ? { ...tabState, find: true, findReplace: false } : tabState;
   const latest = useRef(state);
   latest.current = state;
   /** True after a `blur` with no `focus` since. */

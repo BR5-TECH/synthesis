@@ -20,6 +20,7 @@ import {
   typeSourceAt,
 } from "./mock-documents";
 import { terminalsInvoke } from "./mock-terminals";
+import { REPORT_SURFACE_PREFIX, reportComments, reportComponents } from "./mock-report";
 import { DIAGRAM_COMPONENTS, DIAGRAM_SURFACE_PREFIX, diagramComments } from "./mock-diagrams";
 import { embeddingsInvoke } from "./mock-embeddings";
 import { mcpInvoke } from "./mock-mcp";
@@ -1975,6 +1976,7 @@ function thread(id: string, over: Record<string, unknown> = {}) {
         : []),
       ...spokenComments(id),
       ...(harnessFlag("diagrams") ? diagramComments(id, agent) : []),
+      ...(harnessFlag("report") ? reportComments(id, agent) : []),
     ],
     locked: false,
     resolved: false,
@@ -2083,6 +2085,7 @@ function discussion(id: string, taskId: string, over: Record<string, unknown> = 
       ...surfaceComments(id),
       ...spokenComments(id),
       ...(harnessFlag("diagrams") ? diagramComments(id, agent) : []),
+      ...(harnessFlag("report") ? reportComments(id, agent) : []),
       // MPV-FR-HGLN: `?planProposal` adds a plan proposal comment (mock-map-discussions.ts).
       ...planProposalComments(id),
       ...(harnessFlag("goneProposal")
@@ -2177,6 +2180,7 @@ function noteDiscussion(id: string, noteId: string, over: Record<string, unknown
       },
       ...spokenComments(id),
       ...(harnessFlag("diagrams") ? diagramComments(id, agent) : []),
+      ...(harnessFlag("report") ? reportComments(id, agent) : []),
       ...planProposalComments(id),
     ],
     createdAt: "2026-08-02T10:02:00Z",
@@ -4743,7 +4747,8 @@ let exportPreference: { format: string; folder: string } | null = null;
 const agentSurfaces: Record<string, any> = {};
 function seededSurface(id: string): any {
   const diagrams = id.startsWith(DIAGRAM_SURFACE_PREFIX);
-  const discussionId = id.replace(diagrams ? DIAGRAM_SURFACE_PREFIX : /^surf-/, "");
+  const report = id.startsWith(REPORT_SURFACE_PREFIX);
+  const discussionId = id.replace(diagrams ? DIAGRAM_SURFACE_PREFIX : report ? /^surf-report-(long|short)-/ : /^surf-/, "");
   return {
     id,
     discussionId,
@@ -4753,7 +4758,7 @@ function seededSurface(id: string): any {
         : { kind: "draft", draftId: "d-1" },
     commentId: `${discussionId}-surf`,
     catalogId: "synthesis:a2ui/v1",
-    messages: [{ version: "1.0", createSurface: { surfaceId: id, catalogId: "synthesis:a2ui/v1", dataModel: { choice: [], note: "" }, components: diagrams ? DIAGRAM_COMPONENTS : [
+    messages: [{ version: "1.0", createSurface: { surfaceId: id, catalogId: "synthesis:a2ui/v1", dataModel: { choice: [], note: "" }, components: report ? reportComponents(id) : diagrams ? DIAGRAM_COMPONENTS : [
       { id: "root", component: "Column", children: ["intro", "icon", "q", "pick", "note", "tabs", "shot", "more", "send"] },
       { id: "q", component: "Text", text: "Which storage do you want for the cleanup log?" },
       {
@@ -10087,6 +10092,12 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
     case "create_file":
     case "create_folder":
       return tree();
+    // AUI-FR-DEVS: a report becomes a file. `taken.md` is a name that is taken.
+    case "save_surface_document": {
+      // eslint-disable-next-line no-throw-literal
+      if (a.name === "taken.md") throw "already_exists";
+      return invoke("create_typed_file", { ...a, artifactType: "doc" });
+    }
     // PST-FR-29 / NTA-new-typed-artifact.md: one empty file plus its file-scope
     // type assignment, as one transaction. The returned node carries the type
     // the caller chose with `type_source = "assigned"`, which is what routes the

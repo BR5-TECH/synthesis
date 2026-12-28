@@ -19,10 +19,10 @@ use super::convert::diagrams::{self, DiagramFailure, DiagramRenderer};
 use super::convert::docx_page::{Margins, PageSetup};
 use super::convert::model::DiagramKind;
 use super::convert::{self, calm_raster, Format, Input, Picture, Stage};
-use super::source::check_doc_artifact;
+use super::source::{read_source, ExportRoots, ExportSource};
 use super::{
-    ERR_CONVERSION_FAILED, ERR_INVALID_DESTINATION, ERR_INVALID_FORMAT, ERR_NOT_FOUND,
-    ERR_NO_PROJECT_OPEN, ERR_READ_FAILED, ERR_WRITE_FAILED,
+    ERR_CONVERSION_FAILED, ERR_INVALID_DESTINATION, ERR_INVALID_FORMAT, ERR_NO_PROJECT_OPEN,
+    ERR_READ_FAILED, ERR_WRITE_FAILED,
 };
 use crate::fs::{self, RootFs, UserChosenPath};
 use crate::global_settings::{AppPreferences, GlobalSettingsStore};
@@ -74,7 +74,7 @@ pub struct CalmPicture {
 /// One export, as the command was given it.
 #[derive(Clone, Debug)]
 pub struct ExportJob {
-    pub path: String,
+    pub source: ExportSource,
     pub format: Format,
     pub include_frontmatter: bool,
     pub destination: String,
@@ -106,12 +106,12 @@ pub fn diagram_renderer<'a>(
     }
 }
 
-/// DXP-FR-IEQA: export the DOC artifact at `path` to `destination`.
+/// DXP-FR-IEQA: export the document that `source` names to `destination`.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn export_document<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-    path: String,
+    source: ExportSource,
     format: String,
     include_frontmatter: bool,
     destination: String,
@@ -130,19 +130,22 @@ pub async fn export_document<R: tauri::Runtime>(
         return Err(ERR_INVALID_FORMAT.to_string());
     };
     let docx_pages = docx_page_setup(&app);
-    let job = ExportJob { path, format, include_frontmatter, destination, export_id, docx_pages };
+    let job = ExportJob { source, format, include_frontmatter, destination, export_id, docx_pages };
     // DXP-FR-WLGE: the managed state is read on the worker thread too, because
     // a `State` can not cross onto it and the `AppHandle` can.
     let worker = app.clone();
     let joined = crate::project_scope::context::spawn_blocking(move || {
-        let root = worker.open_project_state().and_then(|p| p.require_root().ok());
+        let project = worker.open_project_state();
+        let root = project.as_ref().and_then(|p| p.require_root().ok());
+        let store = project.as_ref().and_then(|p| p.require_store().ok());
+        let roots = root.as_ref().map(|project| ExportRoots { project, store: store.as_ref() });
         let emitter = worker.clone();
         let emit = move |progress: ExportProgress| {
             let _ = emitter.emit_project(DOCUMENT_EXPORT_PROGRESS, progress);
         };
         let pictures = calm_pictures.unwrap_or_default();
         let render = diagram_renderer(&pictures, &diagrams::render_png);
-        run_export(&worker, &BUFFER, root.as_ref(), &job, &render, &emit)
+        run_export(&worker, &BUFFER, roots, &job, &render, &emit)
     })
     .await
     .join_logged(&crate::logging::Unpublished, "document_export::commands::export_document");
@@ -196,15 +199,13 @@ pub(super) fn docx_page_setup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> P
     }
 }
 
-/// DXP-FR-TQCQ: the CALM sources of the saved DOC artifact at `path`, each
-/// one time, in document order. `root` is `None` with no project open.
-pub fn calm_sources_of(root: Option<&RootFs>, path: &str) -> Result<Vec<String>, &'static str> {
-    let root = root.ok_or(ERR_NO_PROJECT_OPEN)?;
-    let rel = check_doc_artifact(root, path)?;
-    let text = root.read_text(&rel).map_err(|error| match error {
-        fs::FsError::NotFound { .. } => ERR_NOT_FOUND,
-        _ => ERR_READ_FAILED,
-    })?;
+/// DXP-FR-TQCQ: the CALM sources of the export source, each one time, in
+/// document order. `roots` is `None` with no project open.
+pub fn calm_sources_of(
+    roots: Option<ExportRoots<'_>>,
+    source: &ExportSource,
+) -> Result<Vec<String>, &'static str> {
+    let text = read_source(roots.ok_or(ERR_NO_PROJECT_OPEN)?, source)?.text;
     // The frontmatter holds no fence, so it is left out either way.
     Ok(diagrams::calm_sources(&convert::document_of(&text, false)))
 }
@@ -214,10 +215,10 @@ pub fn calm_sources_of(root: Option<&RootFs>, path: &str) -> Result<Vec<String>,
 pub fn run_list_calm_sources<S: LogSink + Clone + Send + 'static>(
     sink: &S,
     buffer: &'static LogBuffer,
-    root: Option<&RootFs>,
-    path: &str,
+    roots: Option<ExportRoots<'_>>,
+    source: &ExportSource,
 ) -> Result<Vec<String>, &'static str> {
-    let outcome = calm_sources_of(root, path);
+    let outcome = calm_sources_of(roots, source);
     match &outcome {
         Ok(sources) => logging::log_debug(
             sink,
@@ -237,17 +238,20 @@ pub fn run_list_calm_sources<S: LogSink + Clone + Send + 'static>(
     outcome
 }
 
-/// DXP-FR-TQCQ: list the CALM sources of the DOC artifact at `path`.
+/// DXP-FR-TQCQ: list the CALM sources of the document that `source` names.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
 pub async fn list_export_calm_sources<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-    path: String,
+    source: ExportSource,
 ) -> Result<Vec<String>, String> {
     let worker = app.clone();
     let joined = crate::project_scope::context::spawn_blocking(move || {
-        let root = worker.open_project_state().and_then(|p| p.require_root().ok());
-        run_list_calm_sources(&worker, &BUFFER, root.as_ref(), &path)
+        let project = worker.open_project_state();
+        let root = project.as_ref().and_then(|p| p.require_root().ok());
+        let store = project.as_ref().and_then(|p| p.require_store().ok());
+        let roots = root.as_ref().map(|project| ExportRoots { project, store: store.as_ref() });
+        run_list_calm_sources(&worker, &BUFFER, roots, &source)
     })
     .await
     .join_logged(
@@ -260,12 +264,12 @@ pub async fn list_export_calm_sources<R: tauri::Runtime>(
     }
 }
 
-/// The whole export with its logging (DXP-FR-NGUG). `root` is `None` with no
+/// The whole export with its logging (DXP-FR-NGUG). `roots` is `None` with no
 /// project open. `emit` receives every progress event (DXP-FR-LSYA).
 pub fn run_export<S: LogSink + Clone + Send + 'static>(
     sink: &S,
     buffer: &'static LogBuffer,
-    root: Option<&RootFs>,
+    roots: Option<ExportRoots<'_>>,
     job: &ExportJob,
     render_diagram: DiagramRenderer<'_>,
     emit: &dyn Fn(ExportProgress),
@@ -278,7 +282,7 @@ pub fn run_export<S: LogSink + Clone + Send + 'static>(
     };
     logging::log_info(sink, buffer, &[Domain::Backend], "document export started", base.clone());
     let mut diagram_count = 0;
-    let outcome = export(sink, buffer, root, job, render_diagram, emit, &mut diagram_count);
+    let outcome = export(sink, buffer, roots, job, render_diagram, emit, &mut diagram_count);
     let mut fields = base;
     fields.insert("diagrams".into(), serde_json::json!(diagram_count));
     fields.insert("durationMs".into(), serde_json::json!(started.elapsed().as_millis() as u64));
@@ -307,7 +311,7 @@ pub fn run_export<S: LogSink + Clone + Send + 'static>(
 fn export<S: LogSink + Clone + Send + 'static>(
     sink: &S,
     buffer: &'static LogBuffer,
-    root: Option<&RootFs>,
+    roots: Option<ExportRoots<'_>>,
     job: &ExportJob,
     render_diagram: DiagramRenderer<'_>,
     emit: &dyn Fn(ExportProgress),
@@ -321,28 +325,23 @@ fn export<S: LogSink + Clone + Send + 'static>(
             total,
         })
     };
-    let root = root.ok_or(ERR_NO_PROJECT_OPEN)?;
+    let roots = roots.ok_or(ERR_NO_PROJECT_OPEN)?;
+    let root = roots.project;
     // DXP-FR-XRAI: a destination that is not absolute did not come from the
     // save dialog, so there is no choice of the author to honour.
     let chosen = UserChosenPath::from_frontend_response(PathBuf::from(&job.destination))
         .ok_or(ERR_INVALID_DESTINATION)?;
     progress(Stage::Reading, 0, 0);
-    let rel = check_doc_artifact(root, &job.path)?;
-    // DXP-FR-IEQA: the file on disk, never an editor buffer.
-    let text = root.read_text(&rel).map_err(|error| match error {
-        fs::FsError::NotFound { .. } => ERR_NOT_FOUND,
-        _ => ERR_READ_FAILED,
-    })?;
+    let read = read_source(roots, &job.source)?;
     let pictures = pictures_dir(root, &job.export_id)?;
-    let file_dir = Path::new(&rel).parent().map(Path::to_path_buf).unwrap_or_default();
-    let load_image = |url: &str| load_project_image(root, &file_dir, url);
+    let load_image = |url: &str| load_project_image(root, &read.folder, url);
     let access = root.access();
     let write_file = |name: &str, bytes: &[u8]| {
         let target = pictures.join(name);
         access.write_bytes_atomic(&target, bytes).ok().map(|_| target)
     };
     let input = Input {
-        text: &text,
+        text: &read.text,
         format: job.format,
         include_frontmatter: job.include_frontmatter,
         load_image: &load_image,

@@ -24,6 +24,7 @@ import type {
   NewFolderSeed,
   NewTypedArtifactSeed,
   OpenableArtifact,
+  TreeNode,
 } from "../../types";
 
 export interface CreationActionDeps {
@@ -41,6 +42,8 @@ export interface CreationActions {
   openNewFile: (seed: NewFileSeed) => void;
   openNewTypedArtifact: (seed: NewTypedArtifactSeed) => void;
   submitNewFile: (payload: NewFilePayload) => Promise<SubmitResult>;
+  /** NFI-FR-12, SDV-FR-ORCD: open a new file and show it in the Project panel. */
+  showNewFile: (node: TreeNode) => void;
   submitNewFolder: (payload: NewFolderPayload) => Promise<SubmitResult>;
   submitNewTypedArtifact: (
     payload: NewTypedArtifactPayload,
@@ -96,6 +99,12 @@ export function createCreationActions(
     setNewTypedArtifactSeed(seed);
   };
 
+  /** NFI-FR-12: the file opens in its natural surface, and the Project panel shows it. */
+  const showNewFile = (node: TreeNode) => {
+    openArtifact({ id: node.id, name: node.name, artifactType: node.artifactType });
+    setRevealArtifactId(node.id);
+  };
+
   /**
    * NFI-FR-09 / NFI-FR-12 / NFI-FR-14: perform the plain-file creation. On success
    * the modal closes, the new file opens in its natural surface, and its id is
@@ -124,12 +133,7 @@ export function createCreationActions(
         setNewFileSeed(null);
         return { ok: true };
       }
-      openArtifact({
-        id: node.id,
-        name: node.name,
-        artifactType: node.artifactType,
-      });
-      setRevealArtifactId(node.id);
+      showNewFile(node);
       setNewFileSeed(null);
       return { ok: true };
     } catch (e) {
@@ -221,6 +225,7 @@ export function createCreationActions(
     openNewFile,
     openNewTypedArtifact,
     submitNewFile,
+    showNewFile,
     submitNewFolder,
     submitNewTypedArtifact,
   };

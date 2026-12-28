@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { OpenableArtifact, Tab } from "../types";
 import { TerminalTab } from "./Terminals/TerminalTab";
 import { TaskPreviewView } from "./TaskPreview";
@@ -22,7 +23,7 @@ import { PdfViewer } from "./PdfViewer";
 import { OpenSpecChangeWorkspace } from "./OpenSpecChange";
 import { FactoryTabView } from "./Factory/tabs/FactoryTabView";
 import { InPlaceReviewScope } from "./MapPlanProposal";
-import { LinkOpenerContext } from "./linkFollow";
+import { LinkOpenerContext, setWindowLinkOpener } from "./linkFollow";
 import { useViewportLinkOpener } from "../hooks/shell/useFileLinkOpener";
 import type { Discussion, SearchHit } from "../types";
 
@@ -143,6 +144,11 @@ export function Viewport(props: ViewportProps) {
     activeT?.artifactId ?? null,
     activeTab,
   );
+  // SDV-FR-SCQM: the document view stands outside the viewport.
+  useEffect(() => {
+    setWindowLinkOpener(linkOpener);
+    return () => setWindowLinkOpener(null);
+  }, [linkOpener]);
   const surface = (
     <LinkOpenerContext.Provider value={linkOpener}>
       <ViewportSurface {...props} />

@@ -162,3 +162,25 @@ fn a_restore_on_an_unconfirmed_main_branch_changes_nothing() {
     assert_eq!(head_of(&dir), before, "the refused restore moved HEAD");
     assert_eq!(std::fs::read_to_string(dir.path().join("README.md")).unwrap(), "second\n");
 }
+
+// AUI-FR-TZTN: the save of a report on an unconfirmed main branch is refused,
+// and no file is made.
+#[test]
+fn a_report_is_not_saved_on_an_unconfirmed_main_branch() {
+    let (dir, app) = guarded_app();
+    let surface = crate::agent_servers::fake_desk::panel("s1");
+    let folder = dir.path().join(crate::agent_surfaces::SURFACES_DIR);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("s1.json"), serde_json::to_string(&surface).unwrap()).unwrap();
+
+    assert_unconfirmed(crate::agent_surfaces::commands::save_document_of(
+        app.handle(),
+        &app.state::<ProjectState>(),
+        &serde_json::from_value(serde_json::json!({ "surfaceId": "s1", "componentId": "root" }))
+            .unwrap(),
+        None,
+        "report.md",
+    ));
+
+    assert!(!dir.path().join("report.md").exists());
+}

@@ -140,15 +140,18 @@ export function conversationTargets(thread: Thread, roster: Roster): string[] {
 /**
  * CTA-FR-QNBS: who the author's comments of one act reach, which `thread` holds
  * already and `bodies` gives: a decision, or the answers to a question set.
+ * `askedBy` is the nickname of the agent that showed a panel, where the act is one
+ * on it. The comments of a question set name their agent themselves.
  */
 export function replyTargets(
   thread: Thread,
   bodies: readonly string[],
   roster: Roster,
+  askedBy?: string,
 ): string[] {
   const named = bodies.flatMap((body) => addressedNicknames(body, roster));
   if (thread.target?.kind === "factory" && thread.target.surface === "floor") {
-    return floorReplyTargets(thread, [...new Set(named)], roster);
+    return floorReplyTargets(thread, [...new Set(named)], roster, askedBy);
   }
   return conversationTargets(thread, roster);
 }
@@ -159,11 +162,17 @@ export function replyTargets(
  * counts, and else the agent that asked. The backend starts the turn where that is
  * the default agent.
  */
-function floorReplyTargets(thread: Thread, named: string[], roster: Roster): string[] {
+function floorReplyTargets(
+  thread: Thread,
+  named: string[],
+  roster: Roster,
+  askedBy: string | undefined,
+): string[] {
   if (named.length > 0) return named;
   const set = thread.comments[thread.comments.length - 1]?.id.split(":")[0] ?? "";
   const question = thread.comments.find((c) => c.id.startsWith(`${set}:`) && c.author.kind === "agent");
-  const asker = question?.author.kind === "agent" ? question.author.handle : null;
+  const asker =
+    askedBy ?? (question?.author.kind === "agent" ? question.author.handle : null);
   const { nicknames, fallback } = rosterOf(roster);
   return asker !== null && asker !== fallback && nicknames.includes(asker) ? [asker] : [];
 }
@@ -221,9 +230,10 @@ export function decisionTargets(
   decisionCommentId: string,
   feedback: string,
   roster: Roster,
+  askedBy?: string,
 ): string[] {
   const landed = thread?.comments.find((c) => c.id === decisionCommentId);
-  if (thread && landed) return replyTargets(thread, [landed.body], roster);
+  if (thread && landed) return replyTargets(thread, [landed.body], roster, askedBy);
   return commentTargets(thread ?? { comments: [] }, feedback, roster);
 }
 

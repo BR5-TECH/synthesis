@@ -9,18 +9,21 @@
 import { listExportCalmSources } from "../../api";
 import { readCalm } from "../../calm/read";
 import { logDebug, logWarn } from "../../logging";
-import type { CalmPicture } from "../../types";
+import type { CalmPicture, ExportSource } from "../../types";
 
 /** EXD-FR-QWZO: the count of sources drawn, of all sources. */
 export type DrawProgress = (done: number, total: number) => void;
 
 /**
- * EXD-FR-UKLK: the print drawing of each CALM source of the saved file at
- * `path`. A list call that fails rejects with its typed error.
+ * EXD-FR-UKLK: the print drawing of each CALM source of the document that
+ * `from` names. A list call that fails rejects with its typed error.
  */
-export async function drawCalmPictures(path: string, progress: DrawProgress): Promise<CalmPicture[]> {
+export async function drawCalmPictures(
+  from: ExportSource,
+  progress: DrawProgress,
+): Promise<CalmPicture[]> {
   const started = Date.now();
-  const sources = await listExportCalmSources(path);
+  const sources = await listExportCalmSources(from);
   const pictures: CalmPicture[] = [];
   progress(0, sources.length);
   if (sources.length > 0) {

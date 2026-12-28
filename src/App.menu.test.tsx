@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { listen } from "@tauri-apps/api/event";
 
 import App from "./App";
+import { openSurfaceDocument, resetSurfaceDocumentForTest } from "./state/surfaceDocument";
 import { emptyConversation } from "./test/emptyConversation";
 import { treeCommand } from "./test/treeCommands";
 import type { TreeNode } from "./types";
@@ -349,6 +350,15 @@ describe("File menu wiring (SNV-FR-23..26)", () => {
     // SNV-FR-IPCN: an item that comes anyway changes nothing.
     await fireMenu("menu:zoom-in");
     expect(document.documentElement.style.getPropertyValue("--editor-zoom")).not.toBe("1.1");
+    // SDV-FR-CWGF: a document view is a zoom region over each tab.
+    act(() =>
+      openSurfaceDocument({ surfaceId: "s", componentId: "root", title: "T", source: "x" }, null),
+    );
+    await waitFor(() => {
+      const pushes = invokeMock.mock.calls.filter((c) => c[0] === "set_zoom_menu_state");
+      expect(pushes[pushes.length - 1]?.[1]).toMatchObject({ enabled: true });
+    });
+    act(() => resetSurfaceDocumentForTest());
     vi.restoreAllMocks();
   });
 

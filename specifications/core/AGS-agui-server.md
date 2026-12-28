@@ -4,7 +4,7 @@
 **HLD:** none
 
 ## Intent
-A development endpoint that lets a program outside the application talk to the agents over AG-UI 1.0, with the text as the model writes it. It exists to **test the agents**: a developer or a coding agent sends a message from a command line and reads the answer, the tool calls, and the tokens. The default agent has one conversation that never ends, a memory, and work that it starts itself, so the endpoint reaches that conversation and that work, and not only new discussions. It is off unless a start option turns it on. Out of scope: a user interface on this endpoint, access from another computer, tools of the client, and signals of real runs of the Factory (`MNT-maintainer.md`).
+A development endpoint that lets a program outside the application talk to the agents over AG-UI 1.0, with the text as the model writes it. It exists to **test the agents**: a developer or a coding agent sends a message from a command line and reads the answer, the tool calls, and the tokens. The default agent has one conversation that never ends, a memory, and work that it starts itself, so the endpoint reaches that conversation and that work, and not only new discussions. It is off unless a start option turns it on. Out of scope: a user interface on this endpoint, the press of a button of a panel, access from another computer, tools of the client, and signals of real runs of the Factory (`MNT-maintainer.md`).
 
 ## Functional requirements
 
@@ -44,7 +44,10 @@ A development endpoint that lets a program outside the application talk to the a
 22. **AGS-FR-TOKJ** With `live` false in `state`, the run sends no preview, and each stored comment is one message.
     - *Why:* a client that adds up all text of a run also counts text that was set aside.
 23. **AGS-FR-KYVA** Each tool call of a turn is sent with its name, its key input as `{"input": …}` in its arguments, and `done` or `failed` as its result. The arguments and the result of a tool are not sent.
-24. **AGS-FR-THFK** A turn that waits for the author ends the run with the outcome `interrupt`. Its message is the text of `APS-acp-server.md` APS-FR-QVWX for a question set or a proposal. Where the question is a comment of the agent, its message is the text of that comment. Its answer is a text.
+23. **AGS-FR-VINC** After each comment that carries an agent surface (per `AUI-agent-ui-surfaces.md` AUI-FR-QRCX), the run sends the surface as one `ACTIVITY_SNAPSHOT` with the surface id as its `messageId`. Its `activityType` is `a2ui-surface`, and its `content` holds the message log of the record as `a2ui_operations` and the state of the record.
+   - *Why:* AG-UI states no rule for A2UI, and this is the form that other programs of both protocols use.
+23. **AGS-FR-ZXCG** Each `MESSAGES_SNAPSHOT`, that of `history` (AGS-FR-GTBB) included, holds the surface of a comment as an `activity` message directly after that comment. A surface whose record does not read is left out.
+24. **AGS-FR-THFK** A turn that waits for the author ends the run with the outcome `interrupt`. A panel that asks nothing does not wait (per `AUI-agent-ui-surfaces.md` AUI-FR-RCFW). The message of the interrupt is the text of `APS-acp-server.md` APS-FR-QVWX for a question set or a proposal. Where the question is a comment of the agent, its message is the text of that comment. Its answer is a text.
 25. **AGS-FR-OKNG** A run whose turns were cancelled ends with the outcome `cancelled`. Where one turn failed, the run ends with `RUN_ERROR`.
 26. **AGS-FR-VFYD** `RUN_FINISHED` carries `usage`: one entry for each answer of the run whose tokens are known, with the input tokens, the part that the provider cache served, and the output tokens.
 27. **AGS-FR-FEKC** Each event is valid against the JSON schema of AG-UI 1.0.
@@ -77,6 +80,9 @@ POST /agui     RunAgentInput
 CUSTOM synthesis.discussion { id }
 CUSTOM synthesis.quiet      { reason }
 CUSTOM synthesis.dream      Dream          // of `DRM-dreaming.md`
+
+ACTIVITY_SNAPSHOT { messageId, activityType: "a2ui-surface", content, replace: true }
+  content         { a2ui_operations: A2uiMessage[], state: "open" | "submitted" }   // of `AUI-agent-ui-surfaces.md`
 ```
 
 The module registers no Tauri command. The folder `tools/agent-test/` holds a script that runs a scratch environment service for tests, and the skill `test-agent` of the repository tells a coding agent how to use both with `actl`.

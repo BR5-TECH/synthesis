@@ -12,6 +12,7 @@ use super::*;
 /// events of the application itself.
 pub(crate) struct FakeDesk {
     pub held: Mutex<Vec<Discussion>>,
+    pub surfaces: Mutex<Vec<AgentSurface>>,
     pub posts: Mutex<Vec<(Place, Option<String>, String)>>,
     pub cancelled: Mutex<Vec<String>>,
     pub turns: Mutex<Result<Vec<String>, String>>,
@@ -42,6 +43,24 @@ pub(crate) fn from_agent(id: &str, body: &str) -> Value {
     comment(id, json!({ "kind": "agent", "agentId": "gerald", "handle": "Gerald" }), body)
 }
 
+/// A comment of the agent that carries the panel `surface`.
+pub(crate) fn with_panel(id: &str, body: &str, surface: &str) -> Value {
+    let mut comment = from_agent(id, body);
+    comment["attachments"] = json!([{ "kind": "agentSurface", "surfaceId": surface }]);
+    comment
+}
+
+pub(crate) fn panel(id: &str) -> AgentSurface {
+    let report = json!({ "id": "root", "component": "Document", "title": "T", "source": "Text." });
+    serde_json::from_value(json!({
+        "id": id, "discussionId": "floor", "target": { "kind": "project" }, "commentId": "c",
+        "catalogId": "synthesis:a2ui/v1", "createdAt": AT, "state": "open",
+        "authoredBy": { "kind": "agent", "agentId": "gerald", "handle": "Gerald" },
+        "messages": [crate::agent_surfaces::log::create_surface(id, &[report], &json!({}))],
+    }))
+    .expect("surface")
+}
+
 pub(crate) fn discussion(id: &str, comments: Vec<Value>) -> Discussion {
     serde_json::from_value(json!({
         "id": id, "target": { "kind": "project" }, "comments": comments,
@@ -64,6 +83,7 @@ impl FakeDesk {
     pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self {
             held: Mutex::default(),
+            surfaces: Mutex::default(),
             posts: Mutex::default(),
             cancelled: Mutex::default(),
             turns: Mutex::new(Ok(vec!["t1".into()])),
@@ -156,6 +176,9 @@ impl Desk for FakeDesk {
     }
     fn sessions(&self) -> Vec<(String, Discussion)> {
         self.held.lock().unwrap().iter().map(|d| ("/work/demo".into(), d.clone())).collect()
+    }
+    fn surface(&self, _project: &str, id: &str) -> Option<AgentSurface> {
+        self.surfaces.lock().unwrap().iter().find(|s| s.id == id).cloned()
     }
     fn waiting(&self, _project: &str, _discussion: &Discussion) -> String {
         self.waits.lock().unwrap().clone()

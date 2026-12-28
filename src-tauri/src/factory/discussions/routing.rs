@@ -90,6 +90,22 @@ pub fn route_answers<R: Runtime>(
     set_id: &str,
     comment_id: &str,
 ) {
+    let answers = format!("{set_id}:");
+    let asked = |c: &&comments::Comment| {
+        c.id.starts_with(&answers) && matches!(c.author, Participant::Agent { .. })
+    };
+    let asked_by = discussion.comments.iter().find(asked).map(|c| &c.author);
+    route_reply(app, discussion, (set_id, comment_id), asked_by);
+}
+
+/// FDS-FR-IWBN: the reply of the author to what `asked_by` asked, on the terms of
+/// [`route_answers`].
+fn route_reply<R: Runtime>(
+    app: &AppHandle<R>,
+    discussion: &Discussion,
+    (set_id, comment_id): (&str, &str),
+    asked_by: Option<&Participant>,
+) {
     if discussion.target.factory_owner().is_none() {
         return;
     }
@@ -103,11 +119,8 @@ pub fn route_answers<R: Runtime>(
     // and else the agent that asked.
     let floor = discussion.target.is_floor();
     let of_this_act = |c: &comments::Comment| c.id.starts_with(&answers) || c.id == comment_id;
-    let asked_by_another = discussion.comments.iter().any(|c| {
-        c.id.starts_with(&answers)
-            && matches!(&c.author, Participant::Agent { agent_id, .. }
-                if agent_id != crate::agents::DEFAULT_AGENT_ID)
-    });
+    let asked_by_another = matches!(asked_by, Some(Participant::Agent { agent_id, .. })
+        if agent_id != crate::agents::DEFAULT_AGENT_ID);
     let taken = said.any(|c| (!floor || of_this_act(c)) && elsewhere(c));
     if !(taken || floor && asked_by_another) {
         // The outcome is logged by the dispatch.
@@ -119,6 +132,25 @@ pub fn route_answers<R: Runtime>(
 /// FDS-FR-IWBN, PCR-FR-14: route the comment of a decision on edits of a file, on the
 /// terms of [`route_answers`].
 pub fn route_decision<R: Runtime>(app: &AppHandle<R>, thread_id: &str, comment_id: &str) {
+    route_act(app, thread_id, comment_id, None);
+}
+
+/// FDS-FR-IWBN: route the comment of an action on a panel that `shown_by` showed.
+pub fn route_surface_action<R: Runtime>(
+    app: &AppHandle<R>,
+    thread_id: &str,
+    comment_id: &str,
+    shown_by: &Participant,
+) {
+    route_act(app, thread_id, comment_id, Some(shown_by));
+}
+
+fn route_act<R: Runtime>(
+    app: &AppHandle<R>,
+    thread_id: &str,
+    comment_id: &str,
+    asked_by: Option<&Participant>,
+) {
     let Some(project) = app.open_project_state() else { return };
     let (Ok(worktree), Ok(store)) = (project.require_root(), project.require_store()) else {
         return;
@@ -127,7 +159,7 @@ pub fn route_decision<R: Runtime>(app: &AppHandle<R>, thread_id: &str, comment_i
     let thread = comments::locate_discussion_of(&store, &DiscussionTarget::floor(), thread_id)
         .or_else(|| comments::read_discussion_by_id(&store, &worktree, thread_id));
     if let Some(thread) = thread {
-        route_answers(app, &thread, comment_id, comment_id);
+        route_reply(app, &thread, (comment_id, comment_id), asked_by);
     }
 }
 

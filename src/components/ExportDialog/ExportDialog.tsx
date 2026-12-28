@@ -397,11 +397,11 @@ export function ExportDialog({ opening }: { opening: ExportDialogRequest }) {
     });
     try {
       // EXD-FR-UKLK: the CALM pictures come first, from the saved file.
-      const calmPictures = await drawCalmPictures(opening.path, (done, total) =>
+      const calmPictures = await drawCalmPictures(opening.source, (done, total) =>
         setDrawing({ done, total }),
       );
       const result = await exportDocument({
-        path: opening.path,
+        source: opening.source,
         format,
         includeFrontmatter,
         destination,

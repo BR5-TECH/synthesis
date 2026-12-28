@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 
 use super::super::{Outcome as Ended, ToolState};
 use super::input::RunInput;
+use crate::agent_surfaces::AgentSurface;
 use crate::agui_events::{
     Event, Interrupt, LiveBatch, Outcome, Role, TokenUsage, PROTOCOL_VERSION,
 };
@@ -15,6 +16,8 @@ use crate::comments::{self, AnswerUsage, Discussion, Participant};
 
 /// AGS-FR-GTBB.
 const HISTORY: usize = 50;
+/// AGS-FR-VINC: the type that other programs of AG-UI and A2UI use.
+const PANEL_ACTIVITY: &str = "a2ui-surface";
 
 /// The preview of one turn.
 #[derive(Default)]
@@ -62,6 +65,15 @@ fn assistant(id: &str, name: Option<&str>, text: &str) -> Value {
         message["name"] = json!(name);
     }
     message
+}
+
+/// AGS-FR-VINC: the content of a panel: its A2UI messages, and its state.
+fn panel_content(surface: &AgentSurface) -> Value {
+    json!({ "a2ui_operations": surface.messages, "state": surface.state })
+}
+
+fn activity(id: &str, content: &Value) -> Value {
+    json!({ "id": id, "role": "activity", "activityType": PANEL_ACTIVITY, "content": content })
 }
 
 impl Encoder {
@@ -257,8 +269,24 @@ impl Encoder {
         });
     }
 
-    /// AGS-FR-GTBB.
-    pub fn history(&mut self, discussion: &Discussion) -> Event {
+    /// AGS-FR-VINC: the panel of the last comment.
+    pub fn panel(&mut self, surface: &AgentSurface) -> Event {
+        let content = panel_content(surface);
+        self.messages.push(activity(&surface.id, &content));
+        Event::ActivitySnapshot {
+            message_id: surface.id.clone(),
+            activity_type: PANEL_ACTIVITY.to_string(),
+            content,
+            replace: true,
+        }
+    }
+
+    /// AGS-FR-GTBB, AGS-FR-ZXCG: `surface` reads the record of a panel.
+    pub fn history(
+        &mut self,
+        discussion: &Discussion,
+        surface: impl Fn(&str) -> Option<AgentSurface>,
+    ) -> Event {
         let shown = discussion.comments.iter().rev();
         let shown =
             shown.filter(|c| !crate::factory::discussions::is_opening_line(c)).take(HISTORY);
@@ -271,8 +299,17 @@ impl Encoder {
                 Participant::Agent { handle, .. } => assistant(&c.id, Some(handle), text.trim()),
             }
         };
-        self.messages = shown.map(message).collect();
-        self.messages.reverse();
+        let mut shown: Vec<&comments::Comment> = shown.collect();
+        shown.reverse();
+        self.messages.clear();
+        for comment in shown {
+            self.messages.push(message(comment));
+            let panels = comment.attachments.iter().filter_map(|a| match a {
+                comments::Attachment::AgentSurface { surface_id } => surface(surface_id),
+                _ => None,
+            });
+            self.messages.extend(panels.map(|s| activity(&s.id, &panel_content(&s))));
+        }
         self.snapshot()
     }
 

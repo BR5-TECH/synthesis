@@ -27,8 +27,15 @@ const BASIC_COMPONENTS: [&str; 18] = [
 ];
 
 /// AUI-FR-PMXJ: the extension components of the application.
-const EXTENSIONS: [&str; 6] =
-    ["Table", "Diagram", "ChoiceCard", "ConfirmCard", "ComparisonCard", "ChecklistCard"];
+const EXTENSIONS: [&str; 7] = [
+    "Table",
+    "Diagram",
+    "Document",
+    "ChoiceCard",
+    "ConfirmCard",
+    "ComparisonCard",
+    "ChecklistCard",
+];
 
 /// AUI-FR-PXGX: the functions of the official A2UI v1.0 basic catalog.
 const BASIC_FUNCTIONS: [&str; 14] = [

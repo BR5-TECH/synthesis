@@ -133,7 +133,8 @@ fn set_of(groups: &[&[&str]]) -> BTreeSet<String> {
 // `change_request` surface is offered the same set without
 // `propose_run_start` and `pause_factory_runs`. The surface `floor` alone is
 // offered `show_decisions` (FTL-FR-CWDG). The surface `intake` is offered fewer
-// (FDS-FR-OLLE). Each one is offered
+// (FDS-FR-OLLE). Each one but `reconcile` and `intake` is offered `show_surface`.
+// Each one is offered
 // `propose_prompt_changes` and `propose_diagram_changes` (CVL-FR-PWEK). No other
 // tool, so no tool that approves, starts, resumes, sets a level or a limit, answers a run question, merges, or writes
 // to a main branch.
@@ -166,6 +167,10 @@ fn a_factory_turn_is_offered_exactly_its_tools() {
         if surface == FactorySurface::Floor {
             groups.push(&CARDS);
         }
+        // SSF-FR-DNZK.
+        if !matches!(surface, FactorySurface::Reconcile | FactorySurface::Intake) {
+            groups.push(&["show_surface"]);
+        }
         let mut expected = set_of(&groups);
         if surface == FactorySurface::Intake {
             expected.retain(|name| !WITHHELD_FROM_INTAKE.contains(&name.as_str()));
@@ -191,6 +196,7 @@ fn a_factory_turn_with_a_plan_is_offered_exactly_its_tools_and_the_plan_tools() 
             &FACTORY,
             &PAUSE,
             &CARDS,
+            &["show_surface"],
             &PLAN,
             &PLAN_WORK,
             &DOCUMENT_EDITS

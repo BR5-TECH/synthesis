@@ -2,7 +2,9 @@
 
 use serde_json::{json, Value};
 
-use crate::agent_surfaces::validate::{validate_surface, MAX_BYTES, MAX_COMPONENTS, MAX_DEPTH};
+use crate::agent_surfaces::validate::{
+    validate_surface, waits_for_author, MAX_BYTES, MAX_COMPONENTS, MAX_DEPTH, MAX_DOCUMENT_BYTES,
+};
 
 /// A valid form: a choice, a note, and a Send button.
 pub(crate) fn form() -> Vec<Value> {
@@ -55,7 +57,7 @@ fn the_example_of_the_instructions_is_valid() {
 fn every_component_of_the_catalog_can_be_used() {
     let components: Vec<Value> = serde_json::from_value(json!([
         {"id":"root","component":"Tabs","tabs":[{"title":"One","child":"col"},{"title":"Two","child":"card"}]},
-        {"id":"col","component":"Column","justify":"start","align":"stretch","children":["row","list","table","diagram"]},
+        {"id":"col","component":"Column","justify":"start","align":"stretch","children":["row","list","table","diagram","report"]},
         {"id":"row","component":"Row","children":["icon","div","slider"]},
         {"id":"icon","component":"Icon","name":"info"},
         {"id":"div","component":"Divider","axis":"vertical"},
@@ -64,6 +66,7 @@ fn every_component_of_the_catalog_can_be_used() {
         {"id":"item","component":"Text","text":{"@path":"name"},"variant":"caption"},
         {"id":"table","component":"Table","columns":[{"key":"a","title":"A"}],"rows":[{"a":"1"}],"caption":"T"},
         {"id":"diagram","component":"Diagram","kind":"mermaid","source":"flowchart TD\n  A --> B","caption":{"@path":"/when"}},
+        {"id":"report","component":"Document","title":"Report","source":"# Report\n\nText."},
         {"id":"card","component":"Card","child":"inner"},
         {"id":"inner","component":"Column","children":["check","date","btn"]},
         {"id":"check","component":"CheckBox","label":"Ok","value":{"@path":"/ok"}},
@@ -660,5 +663,95 @@ fn the_source_of_a_diagram_is_checked_by_its_kind() {
         let mut component = json!({"id":"root","component":"Diagram"});
         component.as_object_mut().unwrap().extend(diagram.as_object().unwrap().clone());
         assert_eq!(rule_of(&card(component), &json!({"d": mermaid})), rule, "{name}");
+    }
+}
+
+/// A surface with one document.
+fn document(source: &str) -> Vec<Value> {
+    vec![json!({"id":"root","component":"Document","title":"Report","source":source})]
+}
+
+// AUI-FR-FRES / AUI-FR-IAGR: the source of a document has a bound of its own,
+// which all documents of a surface share. It does not count in the bound of the
+// other parts.
+#[test]
+fn a_document_can_be_larger_than_the_rest_of_a_surface() {
+    // Each quote takes two bytes in JSON, so the escaped size also stays apart.
+    let large = "\"".repeat(MAX_DOCUMENT_BYTES);
+    validate_surface(&document(&large), &json!({})).expect("at the bound");
+    let violation = validate_surface(&document(&format!("{large}x")), &json!({})).unwrap_err();
+    assert_eq!(
+        (violation.rule, violation.property.as_deref()),
+        ("document_too_large", Some("source"))
+    );
+    let half = "x".repeat(MAX_DOCUMENT_BYTES / 2 + 1);
+    let two: Vec<Value> = serde_json::from_value(json!([
+        {"id":"root","component":"Column","children":["a","b"]},
+        {"id":"a","component":"Document","title":"A","source":half},
+        {"id":"b","component":"Document","title":"B","source":half}
+    ]))
+    .unwrap();
+    let violation = validate_surface(&two, &json!({})).unwrap_err();
+    assert_eq!(
+        (violation.rule, violation.component_id.as_deref()),
+        ("document_too_large", Some("b"))
+    );
+    assert_eq!(rule_of(&document(&large), &json!({"big": "a".repeat(MAX_BYTES)})), "too_large");
+}
+
+// AUI-FR-PMXJ / AUI-FR-XSQX / AUI-FR-FTZH: what a document can hold, and where
+// it can stand.
+#[test]
+fn a_document_is_checked() {
+    let good = "# Flow\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\n```rust\nfn main( {{\n```\n";
+    validate_surface(&document(good), &json!({})).expect("a report with a diagram");
+    let broken =
+        "```mermaid\nflowchart TD\n  A --> B\n```\n\n```mermaid\nflowchart TD\n  A --> ]B[\n```\n";
+    let violation = validate_surface(&document(broken), &json!({})).unwrap_err();
+    assert_eq!((violation.rule, violation.property.as_deref()), ("bad_diagram", Some("source")));
+    assert!(violation.expected.contains("Diagram 2 of 2"), "{}", violation.expected);
+    for (name, change, rule) in [
+        ("a bound source", json!({"source":{"@path":"/d"}}), "invalid_value"),
+        ("a blank source", json!({"source":" \n"}), "invalid_value"),
+        ("a blank title", json!({"title":" "}), "invalid_value"),
+        ("a long title", json!({"title":"t".repeat(201)}), "invalid_value"),
+    ] {
+        let mut components = document("Text.");
+        components[0].as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
+        assert_eq!(rule_of(&components, &json!({})), rule, "{name}");
+    }
+    let in_modal: Vec<Value> = serde_json::from_value(json!([
+        {"id":"root","component":"Modal","trigger":"open","content":"body"},
+        {"id":"open","component":"Text","text":"Open"},
+        {"id":"body","component":"Column","children":["report"]},
+        {"id":"report","component":"Document","title":"Report","source":"Text."}
+    ]))
+    .unwrap();
+    let violation = validate_surface(&in_modal, &json!({})).unwrap_err();
+    assert_eq!(
+        (violation.rule, violation.component_id.as_deref()),
+        ("document_in_modal", Some("report"))
+    );
+}
+
+// AUI-FR-RCFW: a surface waits for the author where it can send something.
+#[test]
+fn a_surface_waits_where_it_asks_something() {
+    let button = |action: Value| {
+        vec![
+            json!({"id":"root","component":"Button","child":"l","action":action}),
+            json!({"id":"l","component":"Text","text":"Go"}),
+        ]
+    };
+    let link = json!({"functionCall":{"@call":"openUrl","args":{"url":"https://example.com"}}});
+    let confirm = json!({"id":"root","component":"ConfirmCard","title":"Go?","confirm":{"label":"Go","name":"go"}});
+    for (name, components, waits) in [
+        ("a report", document("Text."), false),
+        ("a link", button(link), false),
+        ("an event", button(json!({"event":{"name":"go"}})), true),
+        ("a card", vec![confirm], true),
+        ("a form", form(), true),
+    ] {
+        assert_eq!(waits_for_author(&components), waits, "{name}");
     }
 }

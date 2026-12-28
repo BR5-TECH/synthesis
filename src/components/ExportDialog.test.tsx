@@ -193,7 +193,7 @@ describe("the dialog", () => {
       expect(invokeMock).toHaveBeenCalledWith(
         "export_document",
         expect.objectContaining({
-          path: PATH,
+          source: { path: PATH },
           format: "pdf",
           includeFrontmatter: true,
           destination: DEST,

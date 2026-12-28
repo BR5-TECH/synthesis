@@ -12,6 +12,11 @@ import {
   openExportDialog,
   resetExportDialogForTest,
 } from "../state/exportDialog";
+import {
+  openSurfaceDocument,
+  resetSurfaceDocumentForTest,
+  surfaceDocumentRequest,
+} from "../state/surfaceDocument";
 import { otherCommand } from "../test/invokeMocks";
 import { resetLogBufferForTest } from "../logging";
 
@@ -25,6 +30,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 beforeEach(() => {
   resetLogBufferForTest();
+  resetSurfaceDocumentForTest();
   resetExportDialogForTest();
 });
 afterEach(() => {
@@ -63,6 +69,25 @@ describe("the Export dialog among the shell's overlays (SNV-FR-56)", () => {
     act(() => result.current.openAbout());
     expect(exportDialogRequest()).toBeNull();
     expect(result.current.aboutOpen).toBe(true);
+  });
+
+  it("SNV-FR-56, SDV-FR-LXJW: the document view closes the dialog, and the next overlay or project closes the view", async () => {
+    const { session, stubs } = shell();
+    const { result, rerender } = renderHook(() => useAppOverlays(session));
+    const open = () =>
+      act(() => openSurfaceDocument({ surfaceId: "s", componentId: "root", title: "T", source: "x" }, null));
+    await act(async () => {
+      await openExportDialog("docs/guide.md");
+    });
+    open();
+    expect(exportDialogRequest()).toBeNull();
+    expect(surfaceDocumentRequest()).not.toBeNull();
+    act(() => result.current.openAbout());
+    expect(surfaceDocumentRequest()).toBeNull();
+    open();
+    stubs.set("projectPath", "/q");
+    rerender();
+    expect(surfaceDocumentRequest()).toBeNull();
   });
 
   it("SNV-FR-56, EXD-FR-OOTQ: a project switch closes the dialog", async () => {

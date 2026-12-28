@@ -10,9 +10,14 @@ const api = vi.hoisted(() => ({
   setFindMenuState: vi.fn(async (_find: boolean, _findReplace: boolean) => {}),
 }));
 vi.mock("../../api", () => api);
-vi.mock("../../logging", () => ({ logDebug: vi.fn(), logWarn: vi.fn() }));
+vi.mock("../../logging", () => ({ logDebug: vi.fn(), logInfo: vi.fn(), logWarn: vi.fn() }));
 
 import { logWarn } from "../../logging";
+import {
+  closeSurfaceDocument,
+  openSurfaceDocument,
+  resetSurfaceDocumentForTest,
+} from "../../state/surfaceDocument";
 import { useMenuStatePush, type MenuState } from "./useMenuStatePush";
 
 const IDLE: MenuState = { save: false, saveAll: false, find: false, findReplace: false };
@@ -21,6 +26,7 @@ const EDITOR: MenuState = { save: true, saveAll: true, find: true, findReplace: 
 let hasFocus: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
+  resetSurfaceDocumentForTest();
   api.setSaveMenuState.mockClear();
   api.setFindMenuState.mockClear();
   vi.mocked(logWarn).mockClear();
@@ -45,6 +51,19 @@ describe("useMenuStatePush (SNV-FR-KYRO)", () => {
     expect(api.setFindMenuState).toHaveBeenLastCalledWith(true, false);
     // Save did not change, so it is not pushed again.
     expect(api.setSaveMenuState).toHaveBeenCalledTimes(1);
+  });
+
+  it("SDV-FR-CWGF: an open document view enables Find alone, over each tab", () => {
+    for (const tab of [IDLE, EDITOR]) {
+      const { unmount } = renderHook(() => useMenuStatePush(tab));
+      act(() =>
+        openSurfaceDocument({ surfaceId: "s", componentId: "root", title: "T", source: "x" }, null),
+      );
+      expect(api.setFindMenuState).toHaveBeenLastCalledWith(true, false);
+      act(() => closeSurfaceDocument("close"));
+      expect(api.setFindMenuState).toHaveBeenLastCalledWith(tab.find, tab.findReplace);
+      unmount();
+    }
   });
 
   it("SNV-FR-KYRO: a window without focus changes none of the items", () => {

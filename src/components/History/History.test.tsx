@@ -13,7 +13,16 @@ import { resetDiffModes } from "../../state/diffModes";
 import { EditSessionStore } from "../../state/editSessions";
 import { FlowSessionStore } from "../../state/flowSessions";
 import { otherCommand } from "../../test/invokeMocks";
-import type { HistoryEntity, EntityVersion, EntityVersions, VersionDetail } from "../../types";
+import { item, plan } from "../../test/flowPlanFixtures";
+import { treeCommand } from "../../test/treeCommands";
+import type {
+  EntityVersion,
+  EntityVersions,
+  HistoryEntity,
+  OpenableArtifact,
+  TreeNode,
+  VersionDetail,
+} from "../../types";
 import { HistoryPanel } from "./HistoryPanel";
 import { VersionView, type RestoreVersion } from "./VersionView";
 import { restoreBlock } from "./words";
@@ -139,10 +148,16 @@ describe("the version list", () => {
 
 const TARGET = { entityId: "docs/a.md", name: "a.md", hash: version(2).hash, shortHash: "2222222" };
 
-function renderView(onRestore: RestoreVersion = vi.fn(async () => null), target = TARGET) {
+function renderView(
+  onRestore: RestoreVersion = vi.fn(async () => null),
+  target = TARGET,
+  onOpenArtifact?: (artifact: OpenableArtifact) => void,
+) {
   const sessions = new EditSessionStore();
   const flows = new FlowSessionStore();
-  render(<VersionView target={target} sessions={sessions} flows={flows} onRestore={onRestore} />);
+  render(
+    <VersionView target={target} sessions={sessions} flows={flows} onRestore={onRestore} onOpenArtifact={onOpenArtifact} />,
+  );
   return { sessions, flows };
 }
 
@@ -178,35 +193,45 @@ describe("the History detail tab", () => {
   });
 
   it("HVW-FR-05, HVW-FR-LBQI: a Flow opens as a read-only plan with the references of the version", async () => {
-    const body = JSON.stringify({
-      version: 3,
-      name: "Plan of May",
-      references: ["gone.md", "held.md"],
-      items: [],
-      edges: [],
+    const file = (name: string): TreeNode => ({ id: name, name, path: name, nodeKind: "file", artifactType: "doc" });
+    const tree: TreeNode = { id: "", name: "acme", path: "", nodeKind: "folder", children: [file("now.md")] };
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation((cmd: string, args: { compareTo: string }) => {
+      if (cmd === "open_artifact_by_id") return Promise.resolve({ key: "now.md", kind: "document" });
+      return treeCommand(cmd, args, tree) ?? answer(cmd, args);
     });
+    const onOpenArtifact = vi.fn();
     detail = () =>
       text({
         kind: "flow",
-        body,
-        references: [
-          { id: "gone.md", present: false },
-          { id: "held.md", present: true },
-        ],
+        body: JSON.stringify(
+          plan([item("f1", "feature"), item("t1", "task", { parentId: "f1" })], [], {
+            name: "Plan of May",
+            references: ["gone.md", "held.md", "now.md"],
+          }),
+        ),
+        references: ["gone.md", "held.md", "now.md"].map((id) => ({ id, present: id !== "gone.md" })),
       });
-    renderView();
+    renderView(undefined, TARGET, onOpenArtifact);
     const name = await screen.findByRole("textbox", { name: "Flow name" });
     expect(name).toHaveValue("Plan of May");
     expect(name).toBeDisabled();
-    expect(screen.getByTestId("flow-ref-unresolved")).toHaveTextContent("gone.md");
-    // The project does not hold it now, so the row has no button.
+    // The version did not hold the first one. The project does not hold the second one now.
+    expect(await screen.findByTestId("flow-ref-unresolved")).toHaveTextContent("gone.md");
     expect(screen.getByText("held.md").closest("button")).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: /now\.md/ }));
+    await waitFor(() => expect(onOpenArtifact).toHaveBeenCalledWith(expect.objectContaining({ id: "now.md" })));
     expect(screen.queryByRole("combobox", { name: "Compare with" })).toBeNull();
+
+    // The view has a layout of its own, which no act writes to the project.
+    await userEvent.click(screen.getByRole("button", { name: "Collapse F1" }));
+    expect(await screen.findByRole("button", { name: "Expand F1" })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("radio", { name: "Comparison" }));
     expect(screen.getByRole("combobox", { name: "Compare with" })).toBeInTheDocument();
     expect(screen.queryByTestId("flow-band")).toBeNull();
     expect(calls("save_delivery_layout")).toEqual([]);
+    expect(calls("load_delivery_layout")).toEqual([]);
   });
 
   it("HVW-FR-ZKTM: a Flow that does not parse says why and keeps the comparison", async () => {

@@ -44,6 +44,13 @@ impl Shown {
                 assert!(self.0.iter().all(|m| m["open"] != true), "a snapshot closes first");
                 self.0 = event["messages"].as_array().unwrap().clone();
             }
+            "ACTIVITY_SNAPSHOT" => {
+                assert!(at(&self.0, &event["messageId"]).is_none(), "one panel: {event}");
+                self.0.push(json!({
+                    "id": event["messageId"], "role": "activity",
+                    "activityType": event["activityType"], "content": event["content"],
+                }));
+            }
             "RUN_FINISHED" | "RUN_ERROR" => {
                 assert!(self.0.iter().all(|m| m["open"] != true), "the end closes first");
             }

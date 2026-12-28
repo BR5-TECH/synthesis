@@ -9,17 +9,15 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use super::propose_prompt_changes::is_project_relative;
 use super::refusals::FixedKind;
 use super::{
     bounded_argument, log_tool_refusal_with, log_tool_success, require_open_project, ToolRefusal,
 };
 use crate::agent_conversations::OwnedRoots;
 use crate::diagram_source::{broken_in_file, broken_lines};
-use crate::fs::{CreateMode, FsError, RootFs};
 use crate::log_fields;
 use crate::logging::{LogBuffer, BUFFER};
-use crate::scanning::{self, ArtifactType, Scope};
+use crate::new_document::{self, NewDocumentError};
 
 #[cfg(test)]
 mod tests;
@@ -102,30 +100,14 @@ pub struct CreateDocumentTool<R: tauri::Runtime> {
     buffer: &'static LogBuffer,
 }
 
-/// CDT-FR-WNAY: a path of the project outside the folder with the data of the
-/// application. `FsAccess` refuses the Git metadata itself (FSA-FR-MJWX).
-fn is_document_path(path: &str) -> bool {
-    let first = path.split(['/', '\\']).next().unwrap_or_default();
-    let is_own = first.trim_end_matches(['.', ' ']).eq_ignore_ascii_case(".synthesis");
-    is_project_relative(path) && !is_own
-}
-
-/// CDT-FR-GVTB: make the file with its text. It fails where something stands at
-/// the path, and it leaves nothing after another failure.
-fn write_new(root: &RootFs, path: &str, content: &str) -> Result<(), ToolRefusal> {
-    root.create_file(path, CreateMode::Exclusive).map_err(|error| match error {
-        FsError::AlreadyExists { .. } => EXISTS,
-        FsError::GitMetadata { .. } => BAD_PATH,
-        _ => NOT_CREATED,
-    })?;
-    if content.is_empty() {
-        return Ok(());
+impl From<NewDocumentError> for ToolRefusal {
+    fn from(error: NewDocumentError) -> Self {
+        match error {
+            NewDocumentError::BadPath => BAD_PATH,
+            NewDocumentError::Exists => EXISTS,
+            NewDocumentError::Failed => NOT_CREATED,
+        }
     }
-    let text = crate::project_settings::line_endings_for(root).normalize(content);
-    root.write_text_atomic(path, &text).map_err(|_| {
-        let _ = root.delete_under(root.path(), path, false);
-        NOT_CREATED
-    })
 }
 
 impl<R: tauri::Runtime> CreateDocumentTool<R> {
@@ -142,16 +124,13 @@ impl<R: tauri::Runtime> CreateDocumentTool<R> {
             return crate::factory::settings::add_hld_file(&self.app, self.buffer, path)
                 .map_err(|_| ());
         }
-        if crate::artifacts::resolved_type(root, path).is_some() {
-            return Ok(());
-        }
-        scanning::assign(root, path, ArtifactType::Doc, Scope::File).map_err(|_| ())
+        new_document::type_as_document(root, path).map_err(|_| ())
     }
 
     fn create(&self, args: &CreateDocumentArgs) -> Result<CreateDocumentOutput, ToolRefusal> {
         require_open_project(&self.app)?;
         let path = args.path.trim().trim_start_matches("./");
-        if !is_document_path(path) {
+        if !new_document::is_document_path(path) {
             return Err(BAD_PATH);
         }
         let content = args.content.as_deref().unwrap_or_default();
@@ -164,9 +143,9 @@ impl<R: tauri::Runtime> CreateDocumentTool<R> {
             });
         }
         let root = &self.roots.worktree;
-        write_new(root, path, content)?;
+        new_document::write_new(root, path, content)?;
         self.classify(path, args.hld).map_err(|()| {
-            let _ = root.delete_under(root.path(), path, false);
+            new_document::remove(root, path);
             NOT_CREATED
         })?;
         Ok(CreateDocumentOutput { created: true, path: path.to_string() })

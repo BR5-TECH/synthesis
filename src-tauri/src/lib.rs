@@ -84,6 +84,7 @@ pub mod model_downgrades;
 #[cfg(feature = "desktop")]
 mod navigation_guard;
 pub mod new_change_proposals;
+pub mod new_document;
 pub mod new_task_proposals;
 pub mod notes;
 pub mod notifications;
@@ -768,6 +769,7 @@ pub(crate) fn commands(
         agent_surfaces::commands::get_agent_surface,
         agent_surfaces::commands::submit_surface_action,
         agent_surfaces::commands::read_surface_media,
+        agent_surfaces::commands::save_surface_document,
         // Embeddings index (EMB-embeddings-index.md).
         embeddings::load_embeddings_settings,
         embeddings::save_embeddings_settings,

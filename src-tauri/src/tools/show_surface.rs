@@ -30,7 +30,7 @@ pub const NAME: &str = "show_surface";
 
 /// SSF-FR-FKWS: the fixed description of the contract surface. The catalog's
 /// instructions follow it.
-pub const DESCRIPTION: &str = "Show the author a small interactive panel in the conversation: a table that compares options, a checklist, a short form, a diagram beside a decision, or a set of choices. Use it when the author must see structured information side by side, or must give you several values at once, and plain text or one question is not enough. Before you compose a panel, load the `a2ui` skill with `load_skill`: it has the rules, the cards, and examples. For a common case use one card: `ChoiceCard`, `ConfirmCard`, `ComparisonCard`, or `ChecklistCard`, as the only component with the id `root`. A `Diagram` draws a Mermaid or CALM source, for example above a `ChoiceCard`: load the `mermaid` or the `calm` skill before you write it. A diagram that asks nothing goes in your reply as a fenced code block, not in a panel. Text is Markdown. An image, a video, or an audio `url` is an `https` address, `project:<path>`, or `attachment:<digest>`. Build the panel in `components` as a flat list from the components of the catalog below. Each entry has a unique `id` and a `component` type, and a container names its children by id. Exactly one entry has the id `root`. Bind a value to the data model with `{\"@path\": \"/name\"}`, and give the start values in `data_model`. An input needs a Button. A Button has `action.event.name` and a `context` that names the values it sends back, usually with `@path`. When the author presses a button, the panel locks, and the button and its values come back to you in the conversation as the author's comment. Tell the author in `message`, in a sentence or two, what the panel is for. Put one `<spoken>…</spoken>` tag in `message`: one short sentence that a voice can read aloud. A message with no tag is refused. Your turn ends when the panel is posted. To ask one question, use `ask_user_comment`. To propose an edit to a task, a prompt, an OpenSpec change, or a plan, use its proposal tool.";
+pub const DESCRIPTION: &str = "Show the author a small interactive panel in the conversation: a table that compares options, a checklist, a short form, a diagram beside a decision, a set of choices, or a report. Use it when the author must see structured information side by side, must give you several values at once, or asks for a report, and plain text or one question is not enough. Before you compose a panel, load the `a2ui` skill with `load_skill`: it has the rules, the cards, and examples. For a common case use one card: `ChoiceCard`, `ConfirmCard`, `ComparisonCard`, or `ChecklistCard`, as the only component with the id `root`. A `Diagram` draws a Mermaid or CALM source, for example above a `ChoiceCard`: load the `mermaid` or the `calm` skill before you write it. A diagram that asks nothing goes in your reply as a fenced code block, not in a panel. A `Document` shows a report, an analysis, or another long result: the whole Markdown text goes in `source`, with `mermaid` and `calm` fences where a drawing helps, and the author opens it large, saves it in the project, or exports it. Use it as the only component, with these properties and no other: `{\"id\": \"root\", \"component\": \"Document\", \"title\": \"…\", \"source\": \"…\"}`. Give the main point in `message`. Text is Markdown. An image, a video, or an audio `url` is an `https` address, `project:<path>`, or `attachment:<digest>`. Build the panel in `components` as a flat list from the components of the catalog below. Each entry has a unique `id` and a `component` type, and a container names its children by id. Exactly one entry has the id `root`. Bind a value to the data model with `{\"@path\": \"/name\"}`, and give the start values in `data_model`. An input needs a Button. A Button has `action.event.name` and a `context` that names the values it sends back, usually with `@path`. When the author presses a button, the panel locks, and the button and its values come back to you in the conversation as the author's comment. Tell the author in `message`, in a sentence or two, what the panel is for. Put one `<spoken>…</spoken>` tag in `message`: one short sentence that a voice can read aloud. A message with no tag is refused. Your turn ends when the panel is posted. To ask one question, use `ask_user_comment`. To propose an edit to a task, a prompt, an OpenSpec change, or a plan, use its proposal tool.";
 
 const MESSAGE_DESCRIPTION: &str = "What the panel is for, in a sentence or two. It holds one `<spoken>…</spoken>` tag with one short sentence that a voice can read aloud.";
 const COMPONENTS_DESCRIPTION: &str = "The panel as a flat list of components of the catalog. Each has a unique `id` and a `component` type, and exactly one has the id `root`. A container names its children by id.";
@@ -61,6 +61,14 @@ pub struct ShowSurfaceArgs {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ShowSurfaceOutput {
     pub shown: bool,
+    /// SSF-FR-BZDF: the panel asks something, so the turn waits.
+    pub waits: bool,
+}
+
+/// SSF-FR-BZDF, CVL-FR-CKMJ: whether the result of a call that showed a panel
+/// says that the panel asks nothing.
+pub fn asks_nothing(result: &str) -> bool {
+    serde_json::from_str::<Value>(result).is_ok_and(|r| r["waits"] == Value::Bool(false))
 }
 
 /// SSF-FR-FKWS: the description, the compact catalog, and the catalog's
@@ -273,7 +281,10 @@ where
         })?;
         // CVL-FR-15: set only after the record and its comment both landed.
         self.asked.store(true, Ordering::SeqCst);
-        Ok(ShowSurfaceOutput { shown: true })
+        Ok(ShowSurfaceOutput {
+            shown: true,
+            waits: crate::agent_surfaces::validate::waits_for_author(&args.components),
+        })
     }
 }
 

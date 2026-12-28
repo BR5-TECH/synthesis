@@ -17,6 +17,11 @@ import { TaskSessionStore } from "../../state/taskSessions";
 import { resetViewFindForTest, viewFindOf } from "../../state/viewFind";
 import { documentReaderSessions } from "../../state/documentReader";
 import type { Tab } from "../../types";
+import {
+  isSurfaceDocumentFindOpen,
+  openSurfaceDocument,
+  resetSurfaceDocumentForTest,
+} from "../../state/surfaceDocument";
 import { createSaveActions } from "./saveActions";
 
 let sessions: EditSessionStore;
@@ -24,6 +29,7 @@ let tasks: TaskSessionStore;
 
 beforeEach(() => {
   resetViewFindForTest();
+  resetSurfaceDocumentForTest();
   for (const key of documentReaderSessions.allIds()) documentReaderSessions.forget(key);
   sessions = new EditSessionStore(undefined, false);
   tasks = new TaskSessionStore();
@@ -78,6 +84,18 @@ describe("Find menu routing (SNV-FR-LMSB, SNV-FR-DXPS)", () => {
     a.requestFind("find");
     expect(viewFindOf("tab-1").form).toBeNull();
     expect(viewFindOf("dashboard").form).toBeNull();
+  });
+
+  it("SDV-FR-CWGF: while the document view is open, Find is for the view and not for the tab", () => {
+    const a = actionsFor(tab({ kind: "editor", artifactId: "a.md" }));
+    openSurfaceDocument({ surfaceId: "s", componentId: "root", title: "T", source: "x" }, null);
+    a.requestFind("replace");
+    expect(isSurfaceDocumentFindOpen()).toBe(false);
+    a.requestFind("find");
+    expect(isSurfaceDocumentFindOpen()).toBe(true);
+    a.requestFind("find");
+    expect(isSurfaceDocumentFindOpen()).toBe(false);
+    expect(sessions.get("a.md")?.find.form ?? null).toBeNull();
   });
 
   it("SNV-FR-43, SNV-FR-DXPS, SNV-FR-KVPO: an Editor tab enables both, and each item opens its own panel", () => {

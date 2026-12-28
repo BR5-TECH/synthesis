@@ -352,6 +352,19 @@ pub(super) fn factory_turn_tools<R: tauri::Runtime>(
             app.clone(),
         )));
     }
+    // CVL-FR-ETSC, SSF-FR-DNZK: a panel, such as a report, on each surface where
+    // the author reads. A comparison ends with its result, and a request from
+    // outside has no author.
+    use comments::FactorySurface::{Intake, Reconcile};
+    if !matches!(surface, Some(Intake | Reconcile)) {
+        tools.push(erase_tool(crate::tools::show_surface::ShowSurfaceTool::new(
+            app.clone(),
+            roots.owned(),
+            origin.clone(),
+            author.clone(),
+            Arc::clone(asked),
+        )));
+    }
     // CVL-FR-PWEK: a turn of each surface proposes edits of documents and of
     // their diagrams.
     tools.push(erase_tool(crate::tools::propose_prompt_changes::ProposePromptChangesTool::new(

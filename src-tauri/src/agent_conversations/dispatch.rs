@@ -933,7 +933,8 @@ pub(super) fn run_turn<R: tauri::Runtime>(app: &tauri::AppHandle<R>, plan: TurnP
             (AgentTurnState::AwaitingReply, None, false)
         }
         // AGC-FR-GNMP: the advice went to the group, and nothing was appended.
-        Err(TurnEnd::Advised) => (AgentTurnState::Delivered, None, false),
+        // AGC-FR-JWMZ: the tool announced the comment with the surface itself.
+        Err(TurnEnd::Advised | TurnEnd::Shown) => (AgentTurnState::Delivered, None, false),
         Err(TurnEnd::Failed(reason)) => {
             // AGC-FR-MPWR: the provider's message is written to the live turn
             // first, so the terminal event and the recovery registry carry it.

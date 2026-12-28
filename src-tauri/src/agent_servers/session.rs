@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::{Outcome, Place, Posted, SessionEvent, ToolState};
 use crate::agent_conversations::{AgentTurn, AgentTurnState, GroupRole, ToolCallState};
-use crate::comments::{visible_body, Discussion, Participant};
+use crate::comments::{visible_body, Attachment, Discussion, Participant};
 
 pub struct Session {
     pub project: String,
@@ -88,6 +88,12 @@ impl Session {
                     usage: comment.facts.usage,
                 },
             });
+            out.extend(comment.attachments.iter().filter_map(|attachment| match attachment {
+                Attachment::AgentSurface { surface_id } => {
+                    Some(SessionEvent::Panel { surface_id: surface_id.clone() })
+                }
+                _ => None,
+            }));
         }
         out
     }

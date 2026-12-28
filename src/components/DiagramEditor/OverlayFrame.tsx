@@ -62,6 +62,11 @@ export interface OverlayFrameProps {
    * does. Elsewhere a press on the scrim does nothing (EDT-FR-SJGJ).
    */
   closeOnScrim?: boolean;
+  /**
+   * True for a part of the overlay that answers Escape itself while it is open,
+   * such as a list. The overlay then leaves the key to it.
+   */
+  keepsEscape?: (target: Element) => boolean;
   /** The Close control or Escape closes the overlay (EDT-FR-SRXG, EDT-FR-ELUJ). */
   onClose: (reason: "close" | "escape") => void;
   /** A key pressed inside the overlay, before the window could see it. */
@@ -84,6 +89,7 @@ export function OverlayFrame({
   closeRef: closeButtonRef,
   controls,
   closeOnScrim,
+  keepsEscape,
   onClose,
   onKeyDown,
   suspended,
@@ -93,6 +99,8 @@ export function OverlayFrame({
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const keepsEscapeRef = useRef(keepsEscape);
+  keepsEscapeRef.current = keepsEscape;
   const suspendedRef = useRef(suspended);
   suspendedRef.current = suspended;
 
@@ -116,6 +124,7 @@ export function OverlayFrame({
         return;
       }
       if (e.key === "Escape" && !isImeComposing(e)) {
+        if (e.target instanceof Element && keepsEscapeRef.current?.(e.target)) return;
         e.preventDefault();
         e.stopImmediatePropagation();
         closeRef.current("escape");
@@ -239,7 +248,9 @@ export function OverlayFrame({
           className={`modal__head diagram-overlay__head ${className}__head`}
           onPointerDown={onTitlePointerDown}
         >
-          <div className="modal__title">{label}</div>
+          <div className="modal__title" title={label}>
+            {label}
+          </div>
           <div className="diagram-overlay__controls">
             {controls}
             <button

@@ -225,6 +225,11 @@ function Node({ node }: { node: DocNode }) {
 
 function DocumentMarkdownView({ text }: { text: string }) {
   const nodes = useMemo(() => buildDocument(text), [text]);
+  return <DocumentNodes nodes={nodes} />;
+}
+
+/** The rendered nodes, for a surface that shows a part of a document. */
+export function DocumentNodes({ nodes }: { nodes: readonly DocNode[] }) {
   return (
     <>
       {nodes.map((node, index) => (

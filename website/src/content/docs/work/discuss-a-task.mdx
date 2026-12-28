@@ -1,7 +1,7 @@
 ---
 title: Discuss a task
 description: Talk to an agent until the text of the task says what you want. The agent proposes edits, and only you accept them.
-specs: [DDS, CMT, DCR, DQA, CTA, CMP, AGT, DCP, NTS, CVP, SET]
+specs: [DDS, CMT, DCR, DQA, CTA, CMP, AGT, DCP, NTS, CVP, SET, ASF, SDV]
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
@@ -109,6 +109,25 @@ When an agent needs a decision, it asks. Its questions stand above the comment f
 </Steps>
 
 The agent gets all your answers at the same time and continues.
+
+## Get a report
+
+Ask for a report, an analysis, or an overview, for example "Write a report about the open risks of the payment task". The agent shows it as a card with the title and the first lines.
+
+<Shot
+  name="report"
+  width={640}
+  alt="A report of an agent as a card in the conversation, with its title, its first lines, a diagram, and the button View document at the right"
+/>
+
+Select the card, or **View document** in its corner, to read the report in a large window. It shows headings, tables, and diagrams as a document of your project does. The buttons at the right give you a table of contents and the Markdown source, and <kbd>⌘ F</kbd>, or <kbd>Ctrl F</kbd> on Linux and Windows, finds a word.
+
+A report is only in its conversation. To keep it or to give it to somebody, use the buttons at the top of the window:
+
+- **Save to project** makes a Markdown file of the type **Document**. Select a folder and a name, then **Save**. The file opens, and you can edit it. Synthesis does not commit it.
+- **Export…** makes a PDF or a DOCX file. See [Export to PDF or DOCX](/synthesis/work/editor-and-diagrams/#export-to-pdf-or-docx).
+
+You cannot change a report in its window. Write to the agent what must be different, and it shows the whole report again. A picture from a file of your project shows only after you save or export the report.
 
 ## End a discussion
 

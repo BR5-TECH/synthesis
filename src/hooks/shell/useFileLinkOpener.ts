@@ -37,7 +37,7 @@ export function useFileLinkOpener(
   return useMemo<LinkOpener>(
     () => ({
       roots: rootsKey === "" ? [] : rootsKey.split("\n"),
-      openFile: (path, fragment) => {
+      openFile: (path, fragment, opening) => {
         pending.current = null;
         const mine = ++generation.current;
         if (path === "") {
@@ -60,6 +60,7 @@ export function useFileLinkOpener(
               fragment: fragment !== null,
               rule: "EDT-FR-GEHE",
             });
+            opening?.();
             openRef.current({ id: path, name: nameOf(path), artifactType: opened?.artifactType });
           },
           (e: unknown) => {

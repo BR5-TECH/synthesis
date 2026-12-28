@@ -14,16 +14,17 @@ import type {
   ExportRequest,
   ExportResolution,
   ExportResult,
+  ExportSource,
 } from "../types";
 
 /**
- * DXP-FR-IEQA: convert the saved file at the project-relative `path` and write
- * it to `destination`. Progress arrives on `"document export progress"` for
+ * DXP-FR-IEQA: convert the document that `source` names and write it to
+ * `destination`. Progress arrives on `"document export progress"` for
  * `exportId` (DXP-FR-LSYA). `calmPictures` holds the print drawing of each
  * CALM source (DXP-FR-VMPP).
  */
 export const exportDocument = (request: {
-  path: string;
+  source: ExportSource;
   format: ExportFormat;
   includeFrontmatter: boolean;
   destination: string;
@@ -31,9 +32,9 @@ export const exportDocument = (request: {
   calmPictures: CalmPicture[];
 }) => invoke<ExportResult>("export_document", request);
 
-/** DXP-FR-TQCQ: the CALM sources of the saved file at `path`, in order. */
-export const listExportCalmSources = (path: string) =>
-  invoke<string[]>("list_export_calm_sources", { path });
+/** DXP-FR-TQCQ: the CALM sources of the document that `source` names, in order. */
+export const listExportCalmSources = (source: ExportSource) =>
+  invoke<string[]>("list_export_calm_sources", { source });
 
 /**
  * DXP-FR-LRWR: the format and the destination that the last export of the

@@ -1,0 +1,115 @@
+/* ASF-FR-AQSG: the document card of an agent surface, and SDV: the document
+   view and its save dialog. The card is a sheet on the sunken panel: the paper
+   of a document, cut at the end where there is more to read. */
+
+.agent-surface--document {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.surface-document-card {
+  align-self: stretch;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--border-1);
+  border-radius: var(--r-sm);
+  background: var(--bg-canvas);
+  overflow: hidden;
+}
+
+.surface-document-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1-5) var(--sp-1-5) var(--sp-1-5) var(--sp-3);
+  border-bottom: 1px solid var(--border-1);
+  color: var(--fg-3);
+}
+.surface-document-card__head > .icon { flex: none; }
+
+.surface-document-card__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--fw-semi);
+  color: var(--fg-1);
+}
+
+.surface-document-card__view {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  color: var(--fg-3);
+  cursor: pointer;
+}
+.surface-document-card__view:hover,
+.surface-document-card:has(.surface-document-card__preview:hover) .surface-document-card__view {
+  border-color: var(--border-2);
+  color: var(--fg-1);
+}
+.surface-document-card__view:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+/* ASF-FR-UDLC. */
+.surface-document-card__preview {
+  position: relative;
+  max-height: 260px;
+  overflow: hidden;
+  cursor: pointer;
+}
+.surface-document-card__preview[data-faded]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 72px;
+  background: linear-gradient(to bottom, transparent, var(--bg-canvas));
+  pointer-events: none;
+}
+.surface-document-card__text { padding: var(--sp-3); overflow-wrap: anywhere; }
+.surface-document-card__text.doc table { font-size: inherit; }
+.surface-document-card__text.doc :is(th, td) { padding: var(--sp-1) var(--sp-2); }
+.surface-document-card__text > :first-child { margin-top: 0; }
+.surface-document-card__text > :last-child { margin-bottom: 0; }
+
+/* SDV-FR-LXJW: the edges that resize the view sit across its border. */
+.modal.surface-document { overflow: visible; }
+.surface-document__head > .modal__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.surface-document__head > .diagram-overlay__controls { flex: none; }
+
+.surface-document__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  background: var(--bg-canvas);
+}
+.surface-document__body:focus { outline: none; }
+.surface-document__body > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* No control floats over the text of the view, so it keeps no room for one. */
+.surface-document__body .editor__document { padding-bottom: 0; }
+
+.surface-document__error {
+  font-size: var(--fs-ui-sm);
+  color: var(--danger);
+}

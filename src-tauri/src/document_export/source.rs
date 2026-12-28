@@ -1,15 +1,70 @@
-//! The file an export reads: a DOC artifact of the active worktree
-//! (DXP-FR-LNCQ), named by its path or by its Documents id (DXP-FR-PKDB).
+//! What an export reads (DXP-FR-OWLQ): a DOC artifact of the active worktree
+//! (DXP-FR-LNCQ), named by its path or by its Documents id (DXP-FR-PKDB), or
+//! the document of an agent surface.
 
 use crate::project::OpenProject as _;
 use crate::project_scope::ProjectStores;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
 
 use super::ERR_OUTSIDE_PROJECT;
-use super::{ERR_NOT_DOC_ARTIFACT, ERR_NOT_FOUND, ERR_NOT_MARKDOWN, ERR_NO_PROJECT_OPEN};
+use super::{
+    ERR_NOT_DOC_ARTIFACT, ERR_NOT_FOUND, ERR_NOT_MARKDOWN, ERR_NO_PROJECT_OPEN, ERR_READ_FAILED,
+};
+use crate::agent_surfaces::documents::{surface_document, SurfaceDocumentRef};
 use crate::documents::{DocumentsCollection, DocumentsSnapshot};
 use crate::fs::{self, EntryKind, RootFs};
 use crate::scanning::ArtifactType;
+
+/// DXP-FR-OWLQ: the export source.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum ExportSource {
+    File { path: String },
+    Surface(SurfaceDocumentRef),
+}
+
+/// The folders an export reads from.
+#[derive(Clone, Copy)]
+pub struct ExportRoots<'a> {
+    /// The active worktree.
+    pub project: &'a RootFs,
+    /// The store of the conversations.
+    pub store: Option<&'a RootFs>,
+}
+
+/// The Markdown of an export source, and the folder that its relative images
+/// start from (DXP-FR-JYHX).
+#[derive(Debug, PartialEq, Eq)]
+pub struct ExportText {
+    pub text: String,
+    pub folder: PathBuf,
+}
+
+/// DXP-FR-IEQA, DXP-FR-OWLQ: read the source: the file on disk, never an editor
+/// buffer, or the document in the record of its surface.
+pub fn read_source(
+    roots: ExportRoots<'_>,
+    source: &ExportSource,
+) -> Result<ExportText, &'static str> {
+    match source {
+        ExportSource::File { path } => {
+            let rel = check_doc_artifact(roots.project, path)?;
+            let text = roots.project.read_text(&rel).map_err(|error| match error {
+                fs::FsError::NotFound { .. } => ERR_NOT_FOUND,
+                _ => ERR_READ_FAILED,
+            })?;
+            let folder = Path::new(&rel).parent().map(Path::to_path_buf).unwrap_or_default();
+            Ok(ExportText { text, folder })
+        }
+        ExportSource::Surface(named) => {
+            let document = roots.store.and_then(|store| surface_document(store, named).ok());
+            let document = document.ok_or(ERR_NOT_FOUND)?;
+            Ok(ExportText { text: document.source, folder: PathBuf::new() })
+        }
+    }
+}
 
 /// DXP-FR-LNCQ: check that `path` names a DOC artifact of `root`, and return
 /// it as a normalised project-relative path with `/` separators.

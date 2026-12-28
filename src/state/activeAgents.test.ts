@@ -368,6 +368,10 @@ describe("CTA-FR-IXTC, CTA-FR-QNBS: the default agent answers where nobody is na
     expect(reachesByDefault(thread, body, WITH_DEFAULT)).toBe(false);
     const decided = { ...thread, comments: [comment("c9", human, "Accepted.")] };
     expect(decisionTargets(decided, "c9", "", WITH_DEFAULT)).toEqual([]);
+    // An action on a panel reaches the agent that showed it. The backend starts the
+    // turn of the default agent.
+    expect(decisionTargets(decided, "c9", "", WITH_DEFAULT, "Gerald")).toEqual([]);
+    expect(decisionTargets(decided, "c9", "", WITH_DEFAULT, "arch")).toEqual(["arch"]);
   });
 
   it("CTA-FR-SSUZ: a decision in a conversation with no active agent reaches it too", () => {

@@ -9,7 +9,9 @@ use super::super::start;
 use super::{post, says, starts, types, Reader};
 use crate::agent_conversations::{AgentTurn, DreamCall, ToolCallState};
 use crate::agent_memory::model::{Dream, DreamOutcome, DreamRecord};
-use crate::agent_servers::fake_desk::{discussion, from_agent, from_author, turn, FakeDesk};
+use crate::agent_servers::fake_desk::{
+    discussion, from_agent, from_author, panel, turn, with_panel, FakeDesk,
+};
 use crate::agent_servers::{Desk as _, DeskEvent, Place, Running, Woken};
 use crate::factory::maintainer::wake::{EVENT_LEAD, QUIET_LEAD};
 
@@ -262,6 +264,44 @@ fn a_client_that_goes_cancels_its_own_turn_alone() {
         assert_eq!(last["outcome"]["type"], "cancelled", "the run of the other message ends");
     });
     assert_eq!(*desk.cancelled.lock().unwrap(), ["t1"]);
+}
+
+// AGS-FR-VINC, AGS-FR-ZXCG, AGS-FR-THFK: a panel follows its comment, also in the
+// history, and a report leaves nothing to answer. A panel with no record is left out.
+#[test]
+fn a_panel_follows_its_comment() {
+    let desk = FakeDesk::new();
+    desk.hold(discussion("floor", vec![with_panel("a1", "Old.", "s0"), from_author("a2", "Ok")]));
+    *desk.surfaces.lock().unwrap() = vec![panel("s0"), panel("s1")];
+    let running = server(&desk);
+    run(async {
+        let mut client = Reader::open(&running, &says("gerald", "Report")).await;
+        client.until("CUSTOM").await;
+        wait_for(|| !desk.posts.lock().unwrap().is_empty());
+        let mut stands = desk.discussion("demo", "floor").unwrap();
+        let news = vec![with_panel("b1", "Here.", "s1"), with_panel("b2", "Lost.", "gone")];
+        stands.comments.extend(discussion("x", news).comments);
+        desk.hold(stands);
+        desk.turn(started_by("c1", "t1", "floor", "delivered"));
+        let events = client.rest().await;
+        let panels: Vec<&Value> =
+            events.iter().filter(|e| e["type"] == "ACTIVITY_SNAPSHOT").collect();
+        assert_eq!(panels.len(), 1, "{events:?}");
+        assert_eq!((&panels[0]["messageId"], &panels[0]["replace"]), (&json!("s1"), &json!(true)));
+        assert_eq!(panels[0]["activityType"], "a2ui-surface");
+        assert_eq!(
+            panels[0]["content"],
+            json!({ "a2ui_operations": panel("s1").messages, "state": "open" })
+        );
+        assert_eq!(events.last().unwrap()["outcome"]["type"], "success");
+
+        let mut client = Reader::open(&running, &starts(json!({ "start": "history" }))).await;
+        client.rest().await;
+        let ids: Vec<&str> = client.shown.0.iter().map(|m| m["id"].as_str().unwrap()).collect();
+        let at = ids.iter().position(|id| *id == "b1").unwrap();
+        assert_eq!(ids[..2], ["a1", "s0"]);
+        assert_eq!(ids[at..], ["b1", "s1", "b2"]);
+    });
 }
 
 // AGS-FR-GTBB: the history is one snapshot of the newest comments, with no opening line.

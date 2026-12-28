@@ -185,8 +185,8 @@ fn a_call_records_one_surface_and_one_comment_and_ends_the_turn() {
     let f = Fixture::new();
     let before = f.thread().comments.len();
     let output = f.call(args()).expect("shown");
-    assert_eq!(output, ShowSurfaceOutput { shown: true });
-    assert_eq!(serde_json::to_value(&output).unwrap(), json!({ "shown": true }));
+    assert_eq!(output, ShowSurfaceOutput { shown: true, waits: true });
+    assert_eq!(serde_json::to_value(&output).unwrap(), json!({ "shown": true, "waits": true }));
     assert!(f.asked.load(Ordering::SeqCst));
     let thread = f.thread();
     assert_eq!(thread.comments.len(), before + 1);

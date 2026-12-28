@@ -443,7 +443,8 @@ fn contributed<E>(
     plan: &TurnPlan,
     outcome: &Result<Result<comments::Discussion, TurnEnd>, E>,
 ) -> bool {
-    let posted = matches!(outcome, Ok(Ok(_) | Err(TurnEnd::Asked | TurnEnd::Proposed)));
+    let posted =
+        matches!(outcome, Ok(Ok(_) | Err(TurnEnd::Asked | TurnEnd::Shown | TurnEnd::Proposed)));
     let advises = matches!(role_of(plan), Some(GroupRole::Advisor));
     posted && !advises && plan.sub_agent.is_none()
 }

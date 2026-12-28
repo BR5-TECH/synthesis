@@ -16,6 +16,7 @@ The default agent is present on each tab, not only on the Dashboard. One small c
 6. **GPR-FR-AAVO** The small window puts the document, the task, the change, or the run of the tab in the composer as the subject chip. The author can remove it.
 7. **GPR-FR-GEPV** Its header holds **Open the Dashboard** and **Close**. A link in it opens its tab and closes the window. Text that is not sent stays in the conversation (per `CVP-conversation-presentation.md`).
 7. **GPR-FR-ILUL** The View button of a diagram in the small window opens the diagram viewer overlay in place of the window (per `EDT-editor.md` EDT-FR-VKHL). When the author closes the viewer, the window opens again, with the focus in its composer.
+7. **GPR-FR-QOLQ** The View button of a document card in the small window opens the document view in place of the window, on the terms of GPR-FR-ILUL (per `SDV-surface-document-view.md` SDV-FR-OTNY).
 8. **GPR-FR-ORDX** Voice mode works in the small window as in the Dashboard. Closing the window does not end it (per `VOM-voice-mode.md` VOM-FR-BCRD).
 9. **GPR-FR-KTBU** The accessible name of the control states the nickname, the state, and the count in words.
 10. **GPR-FR-OOMZ** The control follows `"factory inbox changed"` and the turn events of the conversation. With no project open it is not shown.

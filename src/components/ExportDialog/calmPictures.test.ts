@@ -43,7 +43,7 @@ describe("the drawing of the CALM pictures", () => {
     async () => {
       listing([sourceOf("minimal"), "not json", sourceOf("flow")]);
       const seen: Array<[number, number]> = [];
-      const pictures = await drawCalmPictures("docs/a.md", (done, total) => seen.push([done, total]));
+      const pictures = await drawCalmPictures({ path: "docs/a.md" }, (done, total) => seen.push([done, total]));
       expect(seen).toEqual([
         [0, 3],
         [1, 3],
@@ -59,13 +59,13 @@ describe("the drawing of the CALM pictures", () => {
   it("EXD-FR-UKLK: a file with no CALM source gives no picture", async () => {
     listing([]);
     const seen: Array<[number, number]> = [];
-    expect(await drawCalmPictures("docs/a.md", (done, total) => seen.push([done, total]))).toEqual([]);
+    expect(await drawCalmPictures({ path: "docs/a.md" }, (done, total) => seen.push([done, total]))).toEqual([]);
     expect(seen).toEqual([[0, 0]]);
   });
 
   it("EXD-FR-UKLK: a list call that fails rejects with its typed error", async () => {
     invokeMock.mockImplementation(async () => Promise.reject("not_doc_artifact"));
-    await expect(drawCalmPictures("docs/a.md", () => {})).rejects.toBe("not_doc_artifact");
+    await expect(drawCalmPictures({ path: "docs/a.md" }, () => {})).rejects.toBe("not_doc_artifact");
   });
 
   it("EXD-FR-UKLK, EXD-FR-ZQMX: a drawing that fails gives no picture, logs the step, and the next source is still drawn", async () => {
@@ -89,7 +89,7 @@ describe("the drawing of the CALM pictures", () => {
       const logging = await import("../../logging");
       listing([sourceOf("minimal"), sourceOf("flow")]);
       const seen: Array<[number, number]> = [];
-      const pictures = await fresh.drawCalmPictures("docs/a.md", (done, total) => seen.push([done, total]));
+      const pictures = await fresh.drawCalmPictures({ path: "docs/a.md" }, (done, total) => seen.push([done, total]));
       expect(pictures.map((p) => p.source)).toEqual([sourceOf("flow")]);
       expect(seen).toEqual([
         [0, 2],
@@ -109,7 +109,7 @@ describe("the drawing of the CALM pictures", () => {
 
   it("EXD-FR-ZQMX: a source with an error logs its step alone", async () => {
     listing(["not json"]);
-    expect(await drawCalmPictures("docs/a.md", () => {})).toEqual([]);
+    expect(await drawCalmPictures({ path: "docs/a.md" }, () => {})).toEqual([]);
     expect(logWarn).toHaveBeenCalledWith(["frontend"], "a CALM diagram of a document export has no picture", {
       step: "parse",
     });

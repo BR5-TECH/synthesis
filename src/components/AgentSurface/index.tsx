@@ -236,7 +236,12 @@ function LoadedPanel({
           onSurface(result.surface);
           // ASF-FR-DHGO: the agents come back as they do after a decision.
           void dispatchDecision(
-            { id: surface.id, threadId: surface.discussionId, target: surface.target },
+            {
+              id: surface.id,
+              threadId: surface.discussionId,
+              target: surface.target,
+              askedBy: surface.authoredBy.kind === "agent" ? surface.authoredBy.handle : undefined,
+            },
             { commentId: result.commentId },
             thread,
             [],
@@ -273,8 +278,14 @@ function LoadedPanel({
   );
 
   const state = submission ? "submitted" : resolved ? "resolved" : pending ? "sending" : "open";
+  // ASF-FR-AQSG: a document card alone is its own block, with no panel around it.
+  const isDocument = byId.get("root")?.component === "Document";
   return (
-    <div className="agent-surface" data-testid="agent-surface" data-state={state}>
+    <div
+      className={isDocument ? "agent-surface agent-surface--document" : "agent-surface"}
+      data-testid="agent-surface"
+      data-state={state}
+    >
       <Suspense fallback={<span className="agent-surface__loading">Loading the panel…</span>}>
         <SurfaceRenderer record={surface} readOnly={readOnly} onAction={submit} sendCard={sendCard} />
       </Suspense>

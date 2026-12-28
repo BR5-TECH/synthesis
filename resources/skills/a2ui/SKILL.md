@@ -1,6 +1,6 @@
 ---
 name: a2ui
-description: Show the author an interactive panel in a conversation with the show_surface tool - a choice with options, a yes or no confirmation, a comparison of options against criteria, a checklist, a short form, or a table. The panel uses the A2UI v1.0 format and the discussion catalog of the application.
+description: Show the author an interactive panel in a conversation with the show_surface tool - a choice with options, a yes or no confirmation, a comparison of options against criteria, a checklist, a short form, a table, or a report that the author reads as a document. The panel uses the A2UI v1.0 format and the discussion catalog of the application.
 ---
 
 # Panels (A2UI)
@@ -13,6 +13,7 @@ This skill tells you how to show the author a panel with the `show_surface` tool
 - Do not show a panel for one open question. Ask it in your reply, or with `ask_user_comment`.
 - Do not show a panel to propose an edit to a task, a prompt, an OpenSpec change, or a plan. Use the proposal tool of that material.
 - Do not show a panel for a diagram that asks nothing. Put it in your reply as a `mermaid` or `calm` fenced code block: a panel ends your turn.
+- Show a `Document` for a report, an analysis, or another long result. It asks nothing, so nobody waits for an answer.
 - Show one panel for one purpose. Keep it small.
 
 ## Procedure
@@ -30,6 +31,7 @@ This skill tells you how to show the author a panel with the `show_surface` tool
 | Options against criteria | `ComparisonCard` | `references/cards.md` |
 | Items the author keeps or drops | `ChecklistCard` | `references/cards.md` |
 | Two or more diagrams to choose between, or a diagram beside a question | `Diagram` in a `Column`, then a card | `references/examples.md` |
+| A report or another long text to read | `Document` alone as `root` | `references/documents.md` |
 | A form, a table, tabs, media, a dialog, or any other layout | the components | `references/components.md` |
 | Complete panels to start from | examples | `references/examples.md` |
 
@@ -44,4 +46,5 @@ This skill tells you how to show the author a panel with the `show_surface` tool
 - Text is simple Markdown: emphasis, lists, inline code, and links. HTML does not render. Use `Image`, `Video`, and `AudioPlayer` for media.
 - A media `url` is `https://…`, `project:<path>`, or `attachment:<digest>`. Any other address is refused.
 - The `source` of a `Diagram` is a plain string with the whole source and no code fence. Load the `mermaid` or the `calm` skill before you write it. A source that does not parse is refused, with the reason.
+- The `source` of a `Document` is a plain string with the whole Markdown text. Each `mermaid` and `calm` fence in it is checked too.
 - The values the author sends are not secret. Do not ask for a password, a token, or a key in a panel.

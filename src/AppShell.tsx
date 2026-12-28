@@ -29,7 +29,8 @@ import { StatusBar } from "./components/StatusBar";
 import { NewFileModal } from "./components/NewFileModal";
 import { AboutPanel } from "./components/AboutPanel";
 import { DiagnosticsPanel } from "./components/DiagnosticsPanel";
-import { DiagramComparisonHost, DiagramEditorHost, DiagramSourceHost } from "./components/DiagramEditor";
+import { DiagramComparisonHost, DiagramEditorHost } from "./components/DiagramEditor";
+import { ConversationViewHosts } from "./components/SurfaceDocument";
 import { ExportDialogHost } from "./components/ExportDialog";
 import { ProofOverlayHost } from "./components/ProofOverlay";
 import { NewFolderModal } from "./components/NewFolderModal";
@@ -816,8 +817,7 @@ export function AppShell(props: AppShellProps) {
           Before the confirmation of a main branch write in the document, so
           the confirmation shows above it (PCR-FR-TNQA). */}
       <DiagramComparisonHost />
-      {/* EDT-FR-VKHL: the viewer of a diagram of a conversation. */}
-      <DiagramSourceHost />
+      <ConversationViewHosts projectFolders={projectFolders} onSaved={s.showNewFile} />
       <MainBranchWriteHost />
       {/* EDR-FR-BNWF: the choice of where the first change of a file goes. One
           of the floating overlays of SNV-FR-56. */}
@@ -835,9 +835,7 @@ export function AppShell(props: AppShellProps) {
           of the floating overlays of SNV-FR-56. */}
       <ProofOverlayHost />
 
-      {/* NFI-new-file.md: the New File modal, mounted only while creating (a
-          closed modal is unmounted so it re-centers fresh on each open,
-          NFI-FR-02). */}
+      {/* NFI-FR-02: the New File modal, which re-centers fresh on each open. */}
       {s.newFileSeed && (
         <NewFileModal
           seed={s.newFileSeed}
@@ -847,9 +845,7 @@ export function AppShell(props: AppShellProps) {
         />
       )}
 
-      {/* NFW-new-folder.md: the New Folder modal, mounted only while creating (a
-          closed modal is unmounted so it re-centers fresh on each open,
-          NFW-FR-02). */}
+      {/* NFW-FR-02: the New Folder modal, which re-centers fresh on each open. */}
       {s.newFolderSeed && (
         <NewFolderModal
           seed={s.newFolderSeed}

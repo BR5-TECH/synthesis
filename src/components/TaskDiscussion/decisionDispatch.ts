@@ -32,7 +32,11 @@ export type DispatchableProposal = { id: string; threadId: string } & (
   | { draftId: string }
   | { artifactId: string }
   /** EXD-FR-VFFP: an export request names its conversation's target itself. */
-  | { target: DiscussionTarget }
+  | {
+      target: DiscussionTarget;
+      /** FDS-FR-IWBN: the nickname of the agent that showed the panel. */
+      askedBy?: string;
+    }
 );
 
 /** What a dispatch reads of a decision's outcome. */
@@ -95,7 +99,15 @@ export async function dispatchDecision(
   ]);
   const thread = refreshed ?? held;
   const roster = agentRoster([...enrolled]);
-  const targets = decisionTargets(thread, outcome.commentId, feedback, roster);
+  // FDS-FR-IWBN: the backend answers in a discussion of the Factory where the act
+  // reaches no named agent. Only the act itself says that, so a thread that does
+  // not hold it yet dispatches nobody, and no act gets two answers.
+  const landed = thread?.comments.some((c) => c.id === outcome.commentId) === true;
+  const unread = targetOf(proposal).kind === "factory" && !landed;
+  const askedBy = "askedBy" in proposal ? proposal.askedBy : undefined;
+  const targets = unread
+    ? []
+    : decisionTargets(thread, outcome.commentId, feedback, roster, askedBy);
   if (targets.length === 0) {
     // DCR-FR-15: an ordinary outcome rather than a failure — the decision is not
     // refused or retried on this account. Recorded because a decision that told

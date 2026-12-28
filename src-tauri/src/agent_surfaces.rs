@@ -21,6 +21,7 @@ use crate::comments::{DiscussionTarget, Participant};
 pub mod actions;
 pub mod catalog;
 pub mod commands;
+pub mod documents;
 pub mod log;
 pub mod media;
 pub mod store;

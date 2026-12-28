@@ -18,6 +18,7 @@ import { setModalOpening } from "../state/modalOpening";
 import { configureRunRoute } from "../state/graduation/runRoute";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
+import { closeSurfaceDocument, setSurfaceDocumentOpening } from "../state/surfaceDocument";
 import {
   closeDiagramEditor,
   setDiagramEditorOpening,
@@ -147,6 +148,8 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     closeExportDialog("window");
     // GRU-FR-ROBY: the proof overlay closes with its window too.
     closeProofOverlay("window");
+    // SDV-FR-LXJW: and the document view of a conversation.
+    closeSurfaceDocument("window");
   }, [s.screen, s.projectPath]);
 
   /**
@@ -212,6 +215,8 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     closeExportDialog("other-overlay");
     // GRU-FR-ROBY: and the proof overlay.
     closeProofOverlay("other-overlay");
+    // SDV-FR-LXJW: and the document view with its save dialog.
+    closeSurfaceDocument("other-overlay");
   };
 
 
@@ -664,6 +669,8 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     setExportDialogOpening(() => openingDiagramEditor.current());
     // GRU-FR-ROBY / SNV-FR-56: the proof overlay closes every other overlay.
     setProofOverlayOpening(() => openingDiagramEditor.current());
+    // SDV-FR-LXJW / SNV-FR-56: the document view closes every other overlay.
+    setSurfaceDocumentOpening(() => openingDiagramEditor.current());
     // MBW-FR-GYVD / SNV-FR-56: the confirmation closes every other overlay.
     setMainBranchWriteOpening(() => openingDiagramEditor.current());
     // EDR-FR-BNWF / SNV-FR-56: the edit redirect choice closes every other overlay.
@@ -674,6 +681,7 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
       setDiagramEditorOpening(null);
       setExportDialogOpening(null);
       setProofOverlayOpening(null);
+      setSurfaceDocumentOpening(null);
       setMainBranchWriteOpening(null);
       setEditRedirectOpening(null);
       setModalOpening(null);

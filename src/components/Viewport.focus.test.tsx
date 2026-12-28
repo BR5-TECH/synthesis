@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 
+import { windowLinkOpener } from "./linkFollow";
 import { Viewport } from "./Viewport";
 import { EditSessionStore } from "../state/editSessions";
 import { TaskSessionStore } from "../state/taskSessions";
@@ -87,6 +88,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("CMP-FR-11 / CMT-FR-36: the focus reaches only the artifact it names", () => {
+  it("SDV-FR-SCQM: gives its link opener to the window while it is mounted", () => {
+    renderViewport("a.md", null);
+    expect(windowLinkOpener()).not.toBeNull();
+    cleanup();
+    expect(windowLinkOpener()).toBeNull();
+  });
+
   it("hands the thread id to the Editor for the artifact the panel named", () => {
     renderViewport("specs/onboarding.md", {
       artifactId: "specs/onboarding.md",

@@ -124,7 +124,7 @@ describe("the request tab", () => {
     expect(await screen.findByRole("heading", { name: "Send one alert" })).toBeInTheDocument();
     expect(screen.getByText("From claude")).toBeInTheDocument();
     expect(screen.getByTestId("rqt-state")).toHaveTextContent("Planned");
-    expect(routes.relabel).toHaveBeenCalledWith(TARGET, "Send one alert");
+    await waitFor(() => expect(routes.relabel).toHaveBeenCalledWith(TARGET, "Send one alert"));
     for (const [event, state, words] of [
       ["intake-changed", "waits_for_go", "Waits for your Go"],
       ["map-plan-proposals-changed", "declined", "Declined"],

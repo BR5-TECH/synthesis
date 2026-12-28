@@ -277,6 +277,32 @@ fn the_argument_refusals_record_nothing() {
     assert!(!f.proposed.load(Ordering::SeqCst));
 }
 
+// PND-FR-VPXH: the prompt of a new proposal and of an update holds no broken
+// diagram. A refused call records and changes nothing.
+#[test]
+fn a_prompt_with_a_broken_diagram_is_refused() {
+    let f = Fixture::new();
+    let body = "# Part\n\n```mermaid\nsequenceDiagram\n  A->>: hi ->>\n```\n";
+    let broken = |mut args: serde_json::Value| {
+        args["body"] = serde_json::json!(body);
+        let refused = f.call(args).unwrap_err();
+        assert_eq!(refused.reason(), "broken_diagram");
+        assert_eq!(refused.kind(), ToolErrorKind::InvalidArgs);
+        assert!(refused.retryable());
+        let text = refused.to_string();
+        let start = "A diagram in the new change does not draw.\n- Diagram 1 of 1 (`mermaid`, ";
+        assert!(text.starts_with(start), "{text}");
+    };
+    broken(new_draft("a", 1, 2));
+    assert!(f.proposals().is_empty());
+    assert!(!f.proposed.load(Ordering::SeqCst));
+
+    f.call(new_draft("a", 1, 2)).unwrap();
+    let (before, comments) = (f.proposals(), f.comments());
+    broken(serde_json::json!({ "rationale": RATIONALE, "update": { "action": "change" } }));
+    assert_eq!((f.proposals(), f.comments()), (before, comments));
+}
+
 // PND-FR-AFEX: an earlier proposal at the same position refuses no call.
 #[test]
 fn the_same_position_can_be_proposed_again_after_a_rejection() {

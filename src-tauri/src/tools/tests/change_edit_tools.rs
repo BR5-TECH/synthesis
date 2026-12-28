@@ -169,6 +169,19 @@ fn hunk(path: &str, before: Option<&str>, after: &str) -> ChangeHunkArg {
     }
 }
 
+/// A Mermaid fence that does not draw.
+pub(super) const BROKEN_FENCE: &str = "```mermaid\nsequenceDiagram\n  A->>: hi ->>\n```\n";
+
+/// A retryable `InvalidArgs` refusal of a diagram of `place`, with `line`.
+pub(super) fn assert_broken_diagram(refused: &ToolRefusal, place: &str, line: &str) {
+    assert_eq!(refused.reason(), "broken_diagram");
+    assert_eq!(refused.kind(), ToolErrorKind::InvalidArgs);
+    assert!(refused.retryable());
+    let text = refused.to_string();
+    let start = format!("A diagram in the {place} does not draw.\n{line}");
+    assert!(text.starts_with(&start), "{text}");
+}
+
 fn two_files() -> ProposeChangeEditsArgs {
     ProposeChangeEditsArgs {
         hunks: Some(vec![
@@ -270,6 +283,13 @@ fn pce_refusals_carry_the_kinds_of_ppc() {
     assert!(refused.retryable());
     assert!(matches!(refused, ToolRefusal::InvalidArgumentsAt { at: 2, of: 2, .. }));
 
+    // PCE-FR-SXGX: so is a diagram that does not draw, named with its file.
+    let mut broken = two_files();
+    broken.hunks.as_mut().expect("hunks")[1].after = Some(BROKEN_FENCE.into());
+    let refused = f.propose(broken).unwrap_err();
+    assert_broken_diagram(&refused, "OpenSpec change", "In `design.md`:\n- Diagram 1 of 1 ");
+    assert!(!f.proposed.load(Ordering::SeqCst));
+
     f.propose(two_files()).expect("recorded");
     let pending = f.propose(two_files()).unwrap_err();
     assert_eq!(pending.reason(), "proposal_pending");
@@ -361,6 +381,15 @@ fn pce_updates_the_open_proposal() {
         rationale: RATIONALE.into(),
     };
     assert!(matches!(f.propose(missing), Err(ToolRefusal::InvalidUpdateAt { at: 1, .. })));
+    // PCE-FR-SXGX.
+    let mut broken = update("add", None, Some("notes.md"));
+    broken.update.after = Some(BROKEN_FENCE.into());
+    let broken = ProposeChangeEditsArgs {
+        hunks: None,
+        updates: Some(vec![broken]),
+        rationale: RATIONALE.into(),
+    };
+    assert_broken_diagram(&f.propose(broken).unwrap_err(), "OpenSpec change", "In `notes.md`:");
 }
 
 // PCE-FR-CUSY: a resolved conversation is the not retryable PermissionDenied

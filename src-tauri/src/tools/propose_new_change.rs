@@ -19,6 +19,7 @@ use super::{
 use crate::agent_conversations::{ConversationOrigin, OwnedRoots};
 use crate::change_proposals::{AppSites, SiteResolver};
 use crate::comments::Participant;
+use crate::diagram_source::{broken_file_lines, WrittenFile};
 use crate::log_fields;
 use crate::logging::{LogBuffer, LogSink, BUFFER};
 use crate::new_change_proposals::{
@@ -171,6 +172,16 @@ fn refusal_for(code: &str) -> ToolRefusal {
     }
 }
 
+/// PNC-FR-JYPV: refuse the files that hold a broken diagram.
+fn check_diagrams(files: &[ProposedFile]) -> Result<(), ToolRefusal> {
+    let written: Vec<WrittenFile<'_>> =
+        files.iter().map(|f| WrittenFile { path: &f.path, content: &f.text, known: &[] }).collect();
+    match broken_file_lines(&written) {
+        Some(lines) => Err(ToolRefusal::BrokenDiagram { place: "new OpenSpec change", lines }),
+        None => Ok(()),
+    }
+}
+
 /// PNC-FR-RTSB: `propose_new_openspec_change` as a `rig` portable tool.
 pub struct ProposeNewChangeTool<R: tauri::Runtime> {
     app: tauri::AppHandle<R>,
@@ -277,6 +288,7 @@ where
                         "fields_missing",
                     ));
                 };
+                check_diagrams(files)?;
                 ncp::record_new_change_proposal(
                     &self.app,
                     &self.roots.store,
@@ -302,12 +314,15 @@ where
                     || args.total.is_some();
                 let action = match update.action.as_deref() {
                     Some("withdraw") if !carries_fields => NewChangeUpdateAction::Withdraw,
-                    Some("change") if carries_fields => NewChangeUpdateAction::Change {
-                        name: args.name.as_deref().map(|n| n.trim().to_string()),
-                        files,
-                        position: to_u32(args.position),
-                        total: to_u32(args.total),
-                    },
+                    Some("change") if carries_fields => {
+                        check_diagrams(files.as_deref().unwrap_or_default())?;
+                        NewChangeUpdateAction::Change {
+                            name: args.name.as_deref().map(|n| n.trim().to_string()),
+                            files,
+                            position: to_u32(args.position),
+                            total: to_u32(args.total),
+                        }
+                    }
                     _ => {
                         return Err(invalid(
                             "`update` gives `action`: `change` with at least one of `name`, `files`, `position`, and `total`, or `withdraw` with none of them.",

@@ -410,6 +410,9 @@ fn the_deadline_spans_the_whole_turn_rather_than_each_call_within_it() {
     // that reading every call here is comfortably inside it and the turn runs to
     // the model-call bound instead, delivering or failing `empty_reply`.
     //
+    // CVL-FR-OOOL: the turn has its closing time too, which is as long as the
+    // deadline here, and it ends `timed_out` with no answer at the end of it.
+    //
     // One clause of CVL-FR-16 is reached only indirectly here, and knowingly: "a
     // tool call in flight is abandoned and its result discarded". This test
     // establishes that the deadline ends a turn that is looping through tools and

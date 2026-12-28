@@ -10,6 +10,7 @@ use std::sync::atomic::AtomicUsize;
 use serde_json::json;
 
 use super::agent_groups::*;
+use super::closing_time::{end_time_of, LateApp};
 use super::plan_chaining::plan_project;
 use super::speech_turns::{end, speak_to};
 use super::*;
@@ -344,6 +345,29 @@ fn a_task_past_its_time_limit_fails_as_timed_out() {
     }
     let last = seam.exchanges().pop().expect("the merging call");
     assert!(last.contains("timed_out"), "{last}");
+}
+
+// DLG-FR-GIZG, CVL-FR-OOOL: a sub-agent that gathered something when its time ends
+// reports it, and the coordinator reads it. The model of the test ends the time.
+#[test]
+fn a_sub_agent_reports_what_it_has_when_its_time_ends() {
+    let app = LateApp::default();
+    let late = Arc::clone(&app);
+    let seam = coordinating(&[("sec", "Security")], move |_, exchange| {
+        if exchange > 1 {
+            return Ok(text_reply("Summary: one source.".into()));
+        }
+        end_time_of(&late, "sec");
+        Ok(tool_reply("search_notes", json!({ "query": "secret" })))
+    });
+    let (h, thread) = group_harness(seam.clone());
+    app.set(h.app.handle().clone()).expect("one application");
+    ask(&h, &thread);
+    h.settle();
+    let task = &records(&h, &thread)[0].tasks[0];
+    assert_eq!((task.state, task.failure), (DelegatedTaskState::Done, None));
+    let last = seam.exchanges().pop().expect("the merging call");
+    assert!(last.contains("Summary: one source."), "{last}");
 }
 
 // DLG-FR-DJSK, DLG-FR-TBQN, DLG-FR-IBEU, DLG-FR-OBSL, DLT-FR-BMAJ, AGC-FR-JFBZ:

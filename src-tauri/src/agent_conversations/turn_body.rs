@@ -101,10 +101,10 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
 ) -> Result<comments::Discussion, TurnEnd> {
     // DLG-FR-VAXG: a sub-agent waits for a slot of the delegation and not for
     // one of AGC-FR-25, which its waiting parent gave up.
-    let (_slot, _sub_agent_slot, time_limit) = match &plan.sub_agent {
+    let (_slot, _sub_agent_slot, limit_ends) = match &plan.sub_agent {
         Some(task) => {
-            let (slot, limit) = task.start_work(app, store, &plan.project_key, &plan.cancelled)?;
-            (None, Some(slot), Some(limit))
+            let (slot, ends) = task.start_work(app, store, &plan.project_key, &plan.cancelled)?;
+            (None, Some(slot), Some(ends))
         }
         None => (Some(wait_for_call_slot(app, turns, plan)?), None, None),
     };
@@ -215,9 +215,10 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
     // CVL-FR-PDXK: the bounds are read before the turn and bound it whole, so a
     // provider or a project that raised its turn timeout raises this turn's.
     let mut bounds = turns.bounds_for_turn(app, endpoint.turn_timeout_ms);
-    // DLG-FR-GIZG: the time limit of the task bounds a sub-agent turn.
-    if let Some(limit) = time_limit {
-        bounds.timeout = limit;
+    // DLG-FR-GIZG: the time limit of the task bounds a sub-agent turn. It counts from
+    // the start of the work, so the turn never outlives the clock of the record.
+    if let Some(ends) = limit_ends {
+        bounds.timeout = ends.saturating_duration_since(std::time::Instant::now());
     }
     // AGC-FR-URXV: the deadline starts here, once the turn holds its slot, and
     // the turn record carries it. CVL-FR-SZDM: a steering message restarts it,
@@ -241,6 +242,8 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
     // CVL-FR-LQDM: a turn recovers from a context overflow at most once.
     let mut recovered = false;
     let mut corrections = diagram_corrections::DiagramCorrections::default();
+    // CVL-FR-OOOL: whether a tool result of this turn stands in the exchange.
+    let mut gathered = false;
 
     let answer = loop {
         // AGC-FR-YLJW: an idle speech ends here too, so a turn that it
@@ -255,12 +258,14 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         // CVL-FR-EZKC / CVL-FR-YNOE: the steering messages the turn took go into
         // the exchange before the next call. Before the last call under the
         // logical bound, the turn first stops taking more.
-        let last_call = model_calls + 1 >= plan.max_model_calls;
+        let closing = closing_time(bounds.timeout, gathered);
+        let is_over = || deadline_now() <= std::time::Instant::now();
+        let last_call = model_calls + 1 >= plan.max_model_calls || (gathered && is_over());
         if append_steering(app, turns, plan, &mut conversation, last_call) > 0 {
             corrections.forget();
         }
         let deadline = deadline_now();
-        if deadline.saturating_duration_since(std::time::Instant::now()).is_zero() {
+        if (deadline + closing).saturating_duration_since(std::time::Instant::now()).is_zero() {
             log_turn_out_of_time(app, turns, plan, model_calls);
             // CVL-FR-PFIN: a reply that waits for its correction is the answer.
             match corrections.answer_for(turns, plan, &TurnEnd::TimedOut) {
@@ -281,6 +286,8 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             ModelCall {
                 policy: bounds.retry,
                 deadline,
+                closing,
+                answer_waits: false,
                 model_calls: model_calls + 1,
                 at_bound: false,
                 compaction: true,
@@ -299,8 +306,13 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         // CVL-FR-FSAY: the last invocation under the bound is told so, after the
         // steering messages and after any compaction, so the line stays in the
         // exchange that call carries.
+        // CVL-FR-YLCI: so is the one of a turn whose time is over.
+        let time_over = gathered && is_over();
         if model_calls + 1 == plan.max_model_calls {
             conversation.exchange.push(rig::completion::Message::user(LAST_CALL_LINE));
+        } else if time_over {
+            conversation.exchange.push(rig::completion::Message::user(TIME_OVER_LINE));
+            log_closing(app, turns, plan, model_calls, closing);
         }
 
         model_calls += 1;
@@ -309,13 +321,15 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         // which is what decides whether a reply asking for tools carries usable
         // content. At the bound those calls are never dispatched, so prose is
         // the whole of what such a reply could still contribute.
-        let at_bound = model_calls >= plan.max_model_calls;
+        let at_bound = model_calls >= plan.max_model_calls || time_over;
         // CVL-FR-KPOY, CVL-FR-WHEY: a call below the bound, made while the turn
         // is bound to an open speech, can return a placeholder.
         let speech_open = !at_bound && turns.bound_to_open_speech(&plan.turn_id);
         let model_call = ModelCall {
             policy: bounds.retry,
             deadline,
+            closing,
+            answer_waits: corrections.answer_waits(),
             model_calls,
             at_bound,
             compaction: false,
@@ -393,7 +407,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             // CVL-FR-SZKK: a turn bound to an open speech holds the reply until
             // it takes a steering message or the speech ends. CVL-FR-WHEY: the
             // reply of the last call under the bound is not held.
-            let held = model_calls < plan.max_model_calls
+            let held = !at_bound
                 && !turns.has_steering(&plan.turn_id)
                 && turns.wait_for_speech(app, &plan.turn_id, HoldUntil::AnyMessage);
             // AGC-FR-NFYK: a speech with no comment cancels the turn it
@@ -406,7 +420,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             // in the exchange and calls again with the message.
             // CVL-FR-AEJO: a held reply whose wait ended with no steering
             // message to append is delivered as it stands.
-            if model_calls < plan.max_model_calls && turns.has_steering(&plan.turn_id) {
+            if !at_bound && turns.has_steering(&plan.turn_id) {
                 logging::log_debug(
                     app,
                     turns.buffer(),
@@ -427,7 +441,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
                 continue;
             }
             // CVL-FR-KGDP: a diagram that does not draw goes back to the agent.
-            let can_call = model_calls < plan.max_model_calls;
+            let can_call = !at_bound && !is_over();
             if corrections.set_aside(app, turns, plan, &mut conversation, &reply, can_call) {
                 continue;
             }
@@ -438,7 +452,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         // CVL-FR-13: at the bound the turn delivers whatever prose this reply
         // carried and dispatches no tool it asked for, so an agent that spent
         // its budget searching still contributes what it had concluded.
-        if model_calls >= plan.max_model_calls {
+        if at_bound {
             logging::log_warn(
                 app,
                 turns.buffer(),
@@ -456,6 +470,10 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
         }
 
         conversation.exchange.push(assistant_message(&reply));
+        corrections.keep_beside(&reply);
+        gathered = true;
+        // CVL-FR-OOOL: a reply that arrives after the bound starts no new work.
+        let closing = closing_time(bounds.timeout, gathered);
 
         // CVL-FR-33: every call this reply asked for is reported begun here —
         // in the order the reply asked for them and before any of their results
@@ -501,7 +519,8 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
                 return Err(end);
             }
             let call = &reply.tool_calls[index];
-            let remaining = deadline_now().saturating_duration_since(std::time::Instant::now());
+            let remaining =
+                (deadline_now() + closing).saturating_duration_since(std::time::Instant::now());
             // AGC-FR-YBJC: a comment this call appends saves it as done.
             turns.set_dispatching(&plan.turn_id, activity.ids.get(index).cloned().flatten());
             let (result, outcome) = dispatch_tool(app, turns, plan, call, remaining);
@@ -573,42 +592,20 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             // left with an unanswered call. This is also what a reply asking for
             // one of each reaches, the first having been dispatched above.
             let edits = plan_card::edits_document(&call.function.name);
-            let one_at_a_time = if card_posted && ends_turn(&call.function.name) && !edits {
+            let refusal = if card_posted && ends_turn(&call.function.name) && !edits {
                 Some(CARD_POSTED_ASK_IN_REPLY)
             } else if synthesis_needs_text && ends_turn(&call.function.name) {
                 // AGC-FR-WZUL: the call waits for the text of the Synthesis.
                 Some(SYNTHESIS_NEEDS_TEXT)
             } else if plan_went_first && ends_turn(&call.function.name) {
                 Some(PLAN_FIRST)
-            } else if call.function.name == crate::tools::ask_user_comment::NAME {
-                Some(crate::tools::ask_user_comment::ONE_AT_A_TIME)
-            } else if call.function.name == crate::tools::ask_discussion_questions::NAME {
-                Some(crate::tools::ask_discussion_questions::ONE_AT_A_TIME)
-            } else if call.function.name == crate::tools::propose_task_changes::NAME {
-                Some(crate::tools::propose_task_changes::ONE_AT_A_TIME)
-            } else if call.function.name == crate::tools::propose_new_task::NAME {
-                Some(crate::tools::propose_new_task::ONE_AT_A_TIME)
-            } else if call.function.name == crate::tools::propose_diagram_changes::NAME {
-                // CVL-FR-15, PDM-FR-JLYU: one proposal per turn.
-                Some(crate::tools::propose_diagram_changes::ONE_AT_A_TIME)
-            } else if call.function.name == crate::tools::propose_prompt_changes::NAME
-                || call.function.name == crate::tools::propose_change_edits::NAME
-                || call.function.name == crate::tools::propose_new_change::NAME
-            {
-                // CVL-FR-15: one proposal per turn, whichever store it is for.
-                Some(crate::tools::propose_prompt_changes::ONE_AT_A_TIME)
-            } else if call.function.name == crate::tools::request_document_export::NAME {
-                Some(crate::tools::request_document_export::ONE_AT_A_TIME)
-            } else if call.function.name == crate::tools::show_surface::NAME {
-                // SSF-FR-YIXE: one turn records at most one surface.
-                Some(crate::tools::show_surface::ONE_AT_A_TIME)
-            } else if call.function.name == crate::tools::request_change_action::NAME {
-                // RCA-FR-ABXT: one turn records at most one request.
-                Some(crate::tools::request_change_action::ONE_AT_A_TIME)
+            } else if is_over() && !runs_in_closing_time(&call.function.name) {
+                // CVL-FR-OOOL
+                Some(TIME_OVER_NOT_RUN)
             } else {
-                None
+                one_at_a_time(&call.function.name)
             };
-            if let Some(message) = one_at_a_time {
+            if let Some(message) = refusal {
                 result_cap::push_tool_result(
                     app,
                     turns,
@@ -629,7 +626,13 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
                 activity.finish_all(app, turns, &plan.turn_id);
                 return Err(end);
             }
-            let remaining = deadline_now().saturating_duration_since(std::time::Instant::now());
+            // CVL-FR-OOOL: a call that gives the answer has the closing time too.
+            let extra = match runs_in_closing_time(&call.function.name) {
+                true => closing,
+                false => Duration::ZERO,
+            };
+            let remaining =
+                (deadline_now() + extra).saturating_duration_since(std::time::Instant::now());
             // AGC-FR-YBJC: a comment this call appends saves it as done.
             turns.set_dispatching(&plan.turn_id, activity.ids.get(index).cloned().flatten());
             let (result, outcome) = dispatch_tool(app, turns, plan, call, remaining);

@@ -97,10 +97,13 @@ impl Desk {
     /// The desk of the open project.
     pub fn open<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<Desk, String> {
         let project = app.open_project_state().ok_or("no project open")?;
-        let dir = mount::open_store_dir(app).ok_or(ERR_NO_STORE)?;
-        let repo = repo::open_store(&dir).map_err(|_| ERR_NO_STORE)?;
+        let offset = project.root_offset();
+        // The store root is the folder of the project in the hidden worktree.
+        let root = project.store_root().ok_or(ERR_NO_STORE)?;
+        let dir = root.ancestors().nth(offset.components().count()).ok_or(ERR_NO_STORE)?;
+        let repo = repo::open_store(dir).map_err(|_| ERR_NO_STORE)?;
         let book = Book::new(project.require_store().ok());
-        Ok(Desk { book, repo, offset: mount::offset_text(&project.root_offset()) })
+        Ok(Desk { book, repo, offset: mount::offset_text(&offset) })
     }
 
     fn disk(&self) -> Result<Disk<'_>, String> {
@@ -301,6 +304,15 @@ fn announce<R: tauri::Runtime>(app: &tauri::AppHandle<R>, list: &ConflictList) {
     let state = app.project_store::<SynthesisState>();
     state.set(app, |status| status.sync.conflicts = u32::try_from(open).unwrap_or(u32::MAX));
     let _ = app.emit_project(CHANGED, Changed { open });
+    // DIB-FR-YWOK: the pass emits the change of the decision inbox.
+    crate::factory::orchestrator::recompute::schedule(app);
+}
+
+/// The agent suggested answers.
+pub fn announce_now<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Ok(list) = Desk::open(app).and_then(|desk| desk.list()) {
+        announce(app, &list);
+    }
 }
 
 /// CFR-FR-NZAS, CFR-FR-CKAE: the background thread found another list. `new` counts the

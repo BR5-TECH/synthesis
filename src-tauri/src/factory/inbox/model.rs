@@ -32,12 +32,13 @@ pub enum InboxKind {
     QueueProposal,
     FocusProposal,
     FollowUp,
+    Conflict,
     Merge,
 }
 
 impl InboxKind {
     /// Each kind, in the order of DIB-FR-WQQN.
-    pub const ALL: [InboxKind; 10] = [
+    pub const ALL: [InboxKind; 11] = [
         Self::RunQuestion,
         Self::FailedRun,
         Self::CostGate,
@@ -47,6 +48,7 @@ impl InboxKind {
         Self::QueueProposal,
         Self::FocusProposal,
         Self::FollowUp,
+        Self::Conflict,
         Self::Merge,
     ];
 
@@ -61,6 +63,7 @@ impl InboxKind {
             Self::QueueProposal => "queue_proposal",
             Self::FocusProposal => "focus_proposal",
             Self::FollowUp => "follow_up",
+            Self::Conflict => "conflict",
             Self::Merge => "merge",
         }
     }
@@ -74,7 +77,8 @@ impl InboxKind {
             | Self::HldHunk
             | Self::QueueProposal
             | Self::FocusProposal
-            | Self::FollowUp => InboxGroup::Approvals,
+            | Self::FollowUp
+            | Self::Conflict => InboxGroup::Approvals,
             Self::Merge => InboxGroup::Merges,
         }
     }
@@ -112,6 +116,24 @@ pub struct RequestEntry {
     pub discussion_id: String,
     /// The count of the questions that wait.
     pub questions: usize,
+}
+
+/// DIB-FR-QWEN: the conflicts of the `synthesis` branch that wait.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictEntry {
+    pub open: usize,
+    /// Those with an answer of the default agent.
+    pub suggested: usize,
+}
+
+/// DIB-FR-QWEN: what the adapter reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WaitingConflicts {
+    pub entry: ConflictEntry,
+    /// The other persons, each one time.
+    pub names: Vec<String>,
+    pub since: String,
 }
 
 /// DIB-FR-ZAAZ: the recommended answer.
@@ -157,6 +179,9 @@ pub struct InboxItem {
     /// DIB-FR-HYGC: on a request question item alone.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request: Option<RequestEntry>,
+    /// DIB-FR-QWEN: on a conflict item alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<ConflictEntry>,
     pub asked_by: Option<String>,
     pub waiting_count: usize,
     /// DIB-FR-VRDP: RFC 3339 UTC while the agent of a run question waits for
@@ -266,6 +291,7 @@ pub fn derive(inputs: &InboxInputs<'_>) -> Vec<InboxItem> {
         live_questions: &live,
         run_entries: &entries,
         waiting_requests: &[],
+        conflicts: None,
     };
     assemble(&sources, &Reads::default()).items
 }

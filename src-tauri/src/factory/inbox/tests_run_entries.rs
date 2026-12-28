@@ -67,6 +67,7 @@ impl Fx {
                 live_questions: &live,
                 run_entries,
                 waiting_requests: &[],
+                conflicts: None,
             };
             assemble(&sources, reads)
         }

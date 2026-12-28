@@ -649,7 +649,12 @@ impl CompletionSeam for ScriptedCompletion {
             crate::tools::factory_tools::HOLD_ITEM,
         ]);
         let mut dashboard = floor.clone();
-        dashboard.push(crate::tools::factory_tools::SHOW_DECISIONS);
+        dashboard.extend([
+            crate::tools::factory_tools::SHOW_DECISIONS,
+            // CFT-FR-YXYG.
+            crate::tools::conflict_tools::READ_CONFLICTS,
+            crate::tools::conflict_tools::SUGGEST_CONFLICT_ANSWERS,
+        ]);
         for mut set in [factory, floor, dashboard] {
             set.push(crate::tools::propose_prompt_changes::NAME);
             set.push(crate::tools::propose_diagram_changes::NAME);

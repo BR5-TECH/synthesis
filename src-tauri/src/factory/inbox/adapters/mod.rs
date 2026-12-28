@@ -7,11 +7,13 @@
 use std::collections::HashMap;
 
 use super::model::{
-    GoEntry, InboxInputs, InboxKind, ProposalRef, Recommendation, RecommendedAnswer, RequestEntry,
+    ConflictEntry, GoEntry, InboxInputs, InboxKind, ProposalRef, Recommendation, RecommendedAnswer,
+    RequestEntry, WaitingConflicts,
 };
 use crate::factory::intake::model::WaitingRequest;
 use crate::factory::merge_rule::model::MergeState;
 
+mod conflicts;
 mod cost_gate;
 mod focus_proposals;
 mod go;
@@ -35,6 +37,7 @@ pub const QUEUE_PROPOSALS: &str = "queue_proposals";
 pub const FOCUS_PROPOSALS: &str = "focus_proposals";
 pub const MERGES: &str = "merges";
 pub const FOLLOW_UPS: &str = "follow_ups";
+pub const CONFLICTS: &str = "conflicts";
 
 /// DIB-FR-VRDP: an open tool-form escalation of a `working` or `reviewing`
 /// run (per GXD-FR-QPXW).
@@ -52,6 +55,7 @@ pub struct AdapterInputs<'a> {
     pub live_questions: &'a HashMap<String, LiveQuestion>,
     pub run_entries: &'a HashMap<String, RunEntries>,
     pub waiting_requests: &'a [WaitingRequest],
+    pub conflicts: Option<&'a WaitingConflicts>,
 }
 
 /// DIB-FR-YAIQ: one inbound adapter.
@@ -64,7 +68,7 @@ pub struct Adapter {
 }
 
 /// DIB-FR-YAIQ: the registry. A new source of decisions adds one entry.
-pub const ADAPTERS: [Adapter; 10] = [
+pub const ADAPTERS: [Adapter; 11] = [
     Adapter { name: RUN_QUESTIONS, kinds: &[InboxKind::RunQuestion], items: runs::run_questions },
     Adapter { name: FAILED_RUNS, kinds: &[InboxKind::FailedRun], items: runs::failed_runs },
     Adapter { name: COST_GATE, kinds: &[InboxKind::CostGate], items: cost_gate::items },
@@ -83,6 +87,7 @@ pub const ADAPTERS: [Adapter; 10] = [
     },
     Adapter { name: MERGES, kinds: &[InboxKind::Merge], items: runs::merges },
     Adapter { name: FOLLOW_UPS, kinds: &[InboxKind::FollowUp], items: run_entries::follow_ups },
+    Adapter { name: CONFLICTS, kinds: &[InboxKind::Conflict], items: conflicts::items },
 ];
 
 /// What an adapter returns for one item: every field of an `InboxItem`
@@ -101,6 +106,7 @@ pub struct InboundItem {
     pub proposal_ref: Option<ProposalRef>,
     pub from: Option<String>,
     pub request: Option<RequestEntry>,
+    pub conflict: Option<ConflictEntry>,
     pub asked_by: Option<String>,
     pub waiting_count: usize,
     pub live_until: Option<String>,
@@ -127,6 +133,7 @@ impl InboundItem {
             proposal_ref: None,
             from: None,
             request: None,
+            conflict: None,
             asked_by: None,
             waiting_count: 0,
             live_until: None,

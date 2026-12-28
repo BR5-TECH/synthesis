@@ -1,5 +1,5 @@
 // The project's delivery through the shell: the routing of the delivery's
-// Flow file to the Map tab (LIB-FR-JTXR, MDL-FR-YSMB), the requests to show a
+// Flow file to the Map tab (MDL-FR-YSMB), the requests to show a
 // delivery item (MDL-FR-JIKK, NAW-FR-PHGO), the Map tab as the
 // Flow tab of that file (MDL-FR-VLQJ, SMP-FR-SWUL, SNV-FR-GNQB, SNV-FR-31),
 // the close of a Flow tab whose file becomes the delivery (MDL-FR-EFQF), and
@@ -105,8 +105,8 @@ async function dirtyFlow(flows: FlowSessionStore, flowId = FLOW) {
 
 const flowTabs = (tabs: Tab[]) => tabs.filter((t) => t.kind === "flow");
 
-describe("the delivery's Flow file opens the Map tab (LIB-FR-JTXR, MDL-FR-YSMB)", () => {
-  it("LIB-FR-JTXR: a Project panel click on the delivery's Flow opens the Map tab on its Delivery lens and no Flow tab", async () => {
+describe("the delivery's Flow file opens the Map tab (MDL-FR-YSMB)", () => {
+  it("MDL-FR-YSMB: a Project panel click on the delivery's Flow opens the Map tab on its Delivery lens and no Flow tab", async () => {
     const { store, result } = await shell();
     act(() => result.current.activateLibraryFile({ id: FLOW, name: "release.flow", artifactType: "flow" }));
     expect(result.current.activeTab).toBe(SPEC_MAP_TAB.id);
@@ -324,7 +324,7 @@ describe("a Flow tab of the file that becomes the delivery (MDL-FR-EFQF)", () =>
     expect(closeTab).not.toHaveBeenCalled();
   });
 
-  it("LIB-FR-JTXR: an open project reads the source at once and again on delivery source changed", async () => {
+  it("MDL-FR-YSMB: an open project reads the source at once and again on delivery source changed", async () => {
     const getDeliverySource = vi.fn(async () => FILE);
     const { store } = makeStore(undefined, { getDeliverySource });
     const flows = new FlowSessionStore();

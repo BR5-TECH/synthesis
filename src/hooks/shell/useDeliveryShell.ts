@@ -2,7 +2,7 @@
  * What the shell does for the project's delivery while a project is open
  * (`MDL-map-delivery-lens.md`, `SMP-specification-map.md`):
  *
- * - LIB-FR-JTXR / MDL-FR-YSMB: it keeps the resolved delivery source in the map
+ * - MDL-FR-YSMB: it keeps the resolved delivery source in the map
  *   session, so a request to open the delivery's Flow file is routed to the
  *   Map tab at once.
  * - MDL-FR-EFQF: an open Flow tab of the file that becomes the delivery writes
@@ -22,7 +22,7 @@ import type { SpecMapSessionStore } from "../../state/specMap/session";
 import type { Tab } from "../../types";
 import type { DeliverySource } from "../../types/delivery";
 
-/** LIB-FR-JTXR: the Flow file that is the project's delivery, or null. */
+/** MDL-FR-YSMB: the Flow file that is the project's delivery, or null. */
 export function deliveryFlowId(source: DeliverySource | null): string | null {
   return source?.kind === "file" ? source.flowId : null;
 }
@@ -43,7 +43,7 @@ export function useDeliveryShell(deps: DeliveryShellDeps): void {
   const latest = useRef(deps);
   latest.current = deps;
 
-  // LIB-FR-JTXR: read the source when the project or its content root opens,
+  // MDL-FR-YSMB: read the source when the project or its content root opens,
   // and again on each change of the settings or of the tree.
   useEffect(() => {
     if (!active) return;

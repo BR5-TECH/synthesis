@@ -23,7 +23,7 @@ The product follows these principles:
 - **One orchestrator drives delivery.** The Factory orchestrator is deterministic code. It decides when approved work may start. Agents plan, implement, and review, but they never orchestrate.
 - **AI is isolated during the discussion.** A discussion agent has no access to the source code, the raw files, or a shell. It uses only the tools that the application supplies. The planning agents of the Factory follow the same rule.
 - **Execution is unattended, but reviewed.** A coding agent works in an isolated sandbox. A second agent session reviews the work before the application commits it. After the review, a proof of delivery shows what changed.
-- **All work stays in Git.** The HLD, drafts, notes, change requests, and results are committed to the repository. A plan in a Flow file is committed too, and a plan in a tracker stays in the tracker. The team gets the work with a normal checkout.
+- **All work stays in Git.** The HLD, drafts, notes, change requests, and results are committed to the repository. A plan in the project is committed to the `synthesis` branch, and a plan in a tracker stays in the tracker. The team gets the work with a normal checkout.
 - **The work continues when the author is away.** In a remote environment, runs continue while the laptop is closed (RE-2). The author sees, decides, and controls the work of the IDE from a phone. The relay that carries this traffic cannot read it.
 
 <!-- %%% -->
@@ -73,7 +73,7 @@ These are the extension points:
 - **Implementation agent.** A CLI backend (Claude Code, Codex, or Mistral Vibe) or a protocol agent (A2A or ACP).
 - **Review agent.** The same contract as the implementation agent, with a different role. One run can use several review agents in parallel.
 - **Planning agent and AI provider.** An agent with a model, on OpenRouter, Anthropic, OpenAI, or a custom gateway.
-- **Plan tracker.** A GitHub Project, a Flow file, or another tracker through one adapter.
+- **Plan tracker.** A GitHub Project, the plan in the project, or another tracker through one adapter.
 - **Change-request format.** An OpenSpec change or a draft.
 - **Sandbox runtime.** Docker, Microsandbox, or the dev container of the project.
 - **Voice provider and MCP tools.**
@@ -907,9 +907,9 @@ The Factory is the lead capability. It is built on the other capabilities. It ad
 - **FA-11 Factory on the Dashboard.** The Factory has no tab of its own. The Dashboard is the first tab of a project, and its page is the conversation of the author with the default agent (FA-14). One line on top shows the way from the HLD through each milestone to the last release, with one mark for each task: merged, with the author, with an agent, waiting, failed, or not started. The goal of the author stands above it. A document, a feature, a milestone, or the list of what waits opens beside the conversation when it is needed. The autonomy level, the spend with its limit, and the pause are in the menu of the line. The Map tab, the Runs panel, and the Changes panel show the same work in more detail. A Factory in a background project keeps working, like each background project.
   - **Brief.** The brief answers the question "where are we?". It shows what changed since the last visit of the author, what runs, what waits for the author, what is stuck and why, and what comes next. The core makes it from data, with no AI. It also shows the work that merged outside the Factory, so the plan can follow it, and what the agent did alone (FA-20). The Dashboard shows it after each pause of the author. An external agent reads the same brief (KN-6).
   - **Focus.** The author keeps the short-term goals of the project in one short text. An agent can propose a new text. Each Factory agent reads it. The focus changes no order and blocks nothing.
-- **FA-12 Roadmap in the tracker of the project.** The roadmap is the delivery plan. The author chooses its home for each project: a GitHub Project or a Flow file in Git. A tracker such as Jira or Linear needs only one adapter. The Factory works in the same way with each tracker.
+- **FA-12 Roadmap in the tracker of the project.** The roadmap is the delivery plan. The author chooses its home for each project: a GitHub Project, or the project itself. A plan in the project lives on the `synthesis` branch, and each change of it is committed there with no act of the author and with no change of a code branch. A tracker such as Jira or Linear needs only one adapter. The Factory works in the same way with each tracker.
 - **FA-13 Work queue.** Each milestone on the Dashboard opens its work queue: the features, tasks, and defects, with their state. One view shows who has each task: the author, an agent, or other work that must end first. The other view shows the order. The queue is a view of the delivery plan. It is not a second list. An agent proposes the order from the requirements of the features, and the author decides each dependency edge.
-  - **Order.** Dependency edges set the order. A priority breaks ties. Edges and priorities are in the shared plan, so each member of the team sees the same queue. A Flow file stores the priority as a field of the item. A GitHub Project stores it in its `Priority` field where the Project has one, and in a `priority:` label otherwise; the edges are blocked-by relations.
+  - **Order.** Dependency edges set the order. A priority breaks ties. Edges and priorities are in the shared plan, so each member of the team sees the same queue. A plan in the project stores the priority as a field of the item. A GitHub Project stores it in its `Priority` field where the Project has one, and in a `priority:` label otherwise; the edges are blocked-by relations.
   - **Rearrange.** The author moves items, edges, and priorities. The queue shows the effect of a move before the author confirms it, including new overlaps. A change of order keeps the approval of an item. A change of scope resets it.
   - **Views.** Compact lanes are the default view. The full Flow graph is optional. The lanes are also the phone view.
   - **Shelf.** The author can put a plan item or an HLD feature on the shelf, with a note and a date to look at it again. An item on the shelf starts nothing, asks for nothing, and is not a gap. It keeps its approval. The team shares the shelf.
@@ -1193,7 +1193,7 @@ flowchart TD
 
 **Value:** the architect sees what the project delivers, in which order, how far each part is, and which tasks can conflict. The plan and the specifications link to each other.
 
-- **DL-1 One delivery plan.** The Map tab shows the plan of milestones, epics, features, tasks, and defects. The plan comes from the tracker that the project selects: a GitHub Project or one Flow file. Another tracker, such as Jira or Linear, needs only one adapter. Each edit on a tracker plan goes to the tracker at once.
+- **DL-1 One delivery plan.** The Map tab shows the plan of milestones, epics, features, tasks, and defects. The plan comes from the tracker that the project selects: a GitHub Project or the plan in the project. Another tracker, such as Jira or Linear, needs only one adapter. Each edit on a tracker plan goes to the tracker at once.
 - **DL-2 State of the plan.** Each item shows its state from its drafts, its runs, and its issue. The plan shows what is blocked.
 - **DL-3 Overlap analysis.** Two tasks that no edge orders and that change the same files are an overlap. Before the work starts, the plan estimates overlaps from the areas that the requirements name. After a run, the real changed files make the result exact.
 - **DL-4 Specifications lens.** The specification map shows each area of the specifications and how complete it is. It links each specification to the plan items that deliver it.
@@ -1397,7 +1397,7 @@ sequenceDiagram
 - The proof of delivery of each draft, beside the draft on the `synthesis` branch.
 - Project settings, agent images, team MCP servers, the autonomy level, and the cost limits in `.synthesis/project.toml` of the `synthesis` branch. Each contributor runs agents in the same image.
 - Artifact type overrides in `.synthesis/library.toml` of the `synthesis` branch.
-- The HLD and the change requests (OpenSpec changes or drafts), as files in the repository. The delivery plan, in a Flow file. A plan in a tracker, such as a GitHub Project, is shared through the tracker. The plan has one source, so it has no merge conflicts. The plan also holds the dependency edges and the priorities of the work queue.
+- The HLD and the change requests (OpenSpec changes or drafts), as files in the repository. The delivery plan, on the `synthesis` branch. A plan in a tracker, such as a GitHub Project, is shared through the tracker. Changes of different items of a plan join with no act of a person. Two changes of one field are a conflict, which a person resolves. The plan also holds the dependency edges and the priorities of the work queue.
 
 **Private to the machine:**
 

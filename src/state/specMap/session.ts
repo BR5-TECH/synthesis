@@ -414,7 +414,7 @@ export class SpecMapSessionStore {
   };
 
   /**
-   * MDL-FR-YTAP / LIB-FR-JTXR: read the delivery source again and record it.
+   * MDL-FR-YTAP: read the delivery source again and record it.
    * A call while a read is in flight makes one more read after it, so the
    * newest answer is the one kept. A failed read keeps the last answer.
    */

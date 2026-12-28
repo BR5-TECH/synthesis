@@ -476,7 +476,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     closeTab,
     setTabPinned: setStripTabPinned,
   });
-  // LIB-FR-JTXR / MDL-FR-EFQF / SMP-FR-SWUL: the delivery source, the routing
+  // MDL-FR-YSMB / MDL-FR-EFQF / SMP-FR-SWUL: the delivery source, the routing
   // of its Flow file, and the Map tab's dirty indicator.
   useDeliveryShell({
     active: screen === "ide",

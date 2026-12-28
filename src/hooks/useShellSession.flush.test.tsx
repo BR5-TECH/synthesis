@@ -300,7 +300,7 @@ describe("useShellSession teardown flush (EDT-FR-33)", () => {
     // chrome's worktree selector makes when a project opens (WTS-FR-03); and
     // `open_artifact_by_id`, the type read of a tab opened with no type
     // (TAB-FR-SZGD); and `get_delivery_source`, the read of the delivery
-    // source an open project makes (LIB-FR-JTXR); and `list_terminals`, the
+    // source an open project makes (MDL-FR-YSMB); and `list_terminals`, the
     // read of the Terminals list an open project makes (TRM-FR-LAZH); and
     // `terminal_persistence_status`, read beside it (TRM-FR-PJXV); and
     // `load_workspace_state`, the read of the saved strip (TAB-FR-HRVA).

@@ -32,25 +32,12 @@ function openProject(url: string): void {
     });
 }
 
-/**
- * MDL-FR-DHHW: the Flow's path in the band of a file source. Activating it
- * reveals the file in the Project panel and opens no tab.
- */
-export function FlowPathLink({ path, onReveal }: { path: string; onReveal?: () => void }) {
+/** MDL-FR-DHHW: where the plan of a file source is. */
+export function PlanPlace() {
   return (
-    <button
-      type="button"
-      className="dlens-band__repo dlens-band__link"
-      data-testid="delivery-band-path"
-      title="Show the Flow file in the Project panel"
-      disabled={!onReveal}
-      onClick={() => {
-        logInfo(["frontend"], "delivery band reveals the flow file", {});
-        onReveal?.();
-      }}
-    >
-      {path}
-    </button>
+    <span className="dlens-band__repo" data-testid="delivery-band-path">
+      Plan in this project
+    </span>
   );
 }
 

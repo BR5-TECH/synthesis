@@ -16,6 +16,7 @@ use std::time::Instant;
 
 use serde::Serialize;
 
+use crate::delivery::plan_file::PLAN_FLOW_ID;
 use crate::delivery::settings::DeliverySourceChoice;
 use crate::drafts::{DraftStatus, DraftSummary};
 use crate::flow_validation::model::{
@@ -616,9 +617,17 @@ pub(crate) fn find_items_for_draft_in<R: tauri::Runtime>(
     root: &crate::fs::RootFs,
     draft_id: &str,
 ) -> Vec<FlowItemMatch> {
-    let flows = crate::artifacts::flow_bodies(app, root);
+    let mut flows = crate::artifacts::flow_bodies(app, root);
     let drafts = crate::drafts::list_drafts_impl(root).drafts;
     let delivery = delivery_flow_id(app, root);
+    // DSR-FR-KKTH: the plan is no file of the project. The scan finds it where the
+    // project has no storage root of its own.
+    flows.retain(|(id, _)| id != PLAN_FLOW_ID);
+    if delivery.is_some() {
+        flows.extend(
+            crate::delivery::plan_file::read(root).map(|body| (PLAN_FLOW_ID.to_string(), body)),
+        );
+    }
     let mut matches = items_for_draft(&flows, &drafts, draft_id, delivery.as_deref());
     // FDL-FR-JLUJ: the plan of the GitHub read cache comes after the files,
     // and no request is made.
@@ -650,7 +659,7 @@ fn delivery_flow_id<R: tauri::Runtime>(
 ) -> Option<String> {
     match crate::project_settings::load_delivery_settings_from(root) {
         Ok(settings) => match settings.source {
-            DeliverySourceChoice::File { flow_id } => Some(flow_id),
+            DeliverySourceChoice::File { .. } => Some(PLAN_FLOW_ID.to_string()),
             DeliverySourceChoice::Automatic | DeliverySourceChoice::Github => None,
         },
         Err(reason) => {

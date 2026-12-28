@@ -35,9 +35,9 @@ fn flow_source(h: &Harness) {
         { "id": "t1", "kind": "task", "name": "T1", "parentId": "f1" },
         { "id": "t2", "kind": "task", "name": "T2", "hld": ["Q-7"] }
     ] });
-    h.write("plans/delivery.flow", &body.to_string());
+    h.write(".synthesis/plan.flow", &body.to_string());
     h.save_delivery_settings(&DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: "plans/delivery.flow".into() },
+        source: DeliverySourceChoice::plan(),
         ..DeliverySettings::default()
     });
 }
@@ -95,7 +95,7 @@ fn the_trace_and_the_gaps_read_the_delivery_plan() {
     assert_eq!(refused.code, crate::factory::error::ERR_UNKNOWN_FEATURE);
 
     // A Flow that fails validation refuses with the error of the plan read.
-    h.write("plans/delivery.flow", "{ \"version\": 2 }");
+    h.write(".synthesis/plan.flow", "{ \"version\": 2 }");
     let refused = load_gaps_impl(&h.handle(), &BUFFER, &PlanFacts).unwrap_err();
     assert_eq!(refused.code, "flow_invalid");
 }
@@ -107,7 +107,7 @@ fn the_trace_and_the_gaps_refuse_with_the_plan_read_error() {
     let h = Harness::new();
     h.write("docs/HLD.md", &hld_text());
     flow_source(&h);
-    h.write("plans/delivery.flow", "{ \"version\": 2 }");
+    h.write(".synthesis/plan.flow", "{ \"version\": 2 }");
     let trace = load_trace_impl(&h.handle(), &BUFFER, &PlanFacts, "A-1").unwrap_err();
     assert_eq!(trace.code, "flow_invalid");
     assert!(trace.report.is_some(), "the refusal carries the report");
@@ -226,9 +226,9 @@ fn an_assignment_writes_one_marker_and_reuses_no_id() {
     let body = json!({ "version": 3, "name": "Plan", "items": [
         { "id": "f1", "kind": "feature", "name": "F1", "hld": ["A-6"] }
     ] });
-    h.write("plans/delivery.flow", &body.to_string());
+    h.write(".synthesis/plan.flow", &body.to_string());
     h.save_delivery_settings(&DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: "plans/delivery.flow".into() },
+        source: DeliverySourceChoice::plan(),
         ..DeliverySettings::default()
     });
     let id = assign_impl(&app, &BUFFER, "docs/HLD.md", 4, "Fresh").unwrap().id;

@@ -80,7 +80,7 @@ fn the_save_and_the_starts_run_the_check() {
     let artifacts = include_str!("../../artifacts.rs");
     let save = "save_validated_artifact(";
     let active = "require_active_branch_write";
-    assert_checked_before(artifacts, "save_artifact_contents_blocking", active, save);
+    assert_checked_before(artifacts, "save_on_base", active, save);
     let commands = include_str!("../../graduation/commands.rs");
     assert_checked_before(commands, "start_graduation", "require_stream_write", "save_run(");
     assert_checked_before(commands, "restart_graduation_run", "require_direct_write", "save_run(");

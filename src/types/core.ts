@@ -136,6 +136,11 @@ export interface ArtifactContents {
 
 export interface SaveResult {
   checksum: string;
+  /**
+   * PST-FR-HQXB: what a save of the plan did with a change of somebody else: the
+   * file holds both (`joined`), or the body alone (`replaced`).
+   */
+  others?: "joined" | "replaced";
 }
 
 /**

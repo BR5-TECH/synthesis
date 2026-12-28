@@ -49,7 +49,7 @@ describe("drawing a connection (FLO-FR-15, FLO-FR-CEVI, FLO-FR-32, FLO-FR-33)", 
     const { flows } = await renderFlow(b);
 
     connectItems("t1", "t3");
-    expect(planOf(flows).edges).toEqual([{ id: "e1", from: "t1", to: "t3", type: "blocks" }]);
+    expect(planOf(flows).edges).toEqual([{ id: expect.any(String), from: "t1", to: "t3", type: "blocks" }]);
     expect(flows.get(ID)!.dirty).toBe(true);
   });
 
@@ -102,7 +102,7 @@ describe("drawing a connection (FLO-FR-15, FLO-FR-CEVI, FLO-FR-32, FLO-FR-33)", 
     expect(itemEl("t3")).toHaveAttribute("data-magnet", "true");
     expect(screen.getByTestId("flow-connection")).toHaveAttribute("data-magnet", "true");
     fireEvent.pointerUp(canvas(), { pointerId: 1 });
-    expect(planOf(flows).edges).toEqual([blocks("e1", "t1", "t3")]);
+    expect(planOf(flows).edges).toEqual([{ ...blocks("e1", "t1", "t3"), id: expect.any(String) }]);
   });
 
   it("FLO-FR-33: an item the rules would refuse is never highlighted", async () => {
@@ -172,7 +172,7 @@ describe("drawing a connection (FLO-FR-15, FLO-FR-CEVI, FLO-FR-32, FLO-FR-33)", 
     fireEvent.pointerDown(port, { pointerId: 1, buttons: 1, ...client({ x: 220, y: 140 }) });
     fireEvent.pointerMove(canvas(), { pointerId: 1, buttons: 1, ...client({ x: 105, y: 496 + MAGNET_RADIUS - 10 }) });
     fireEvent.pointerUp(canvas(), { pointerId: 1 });
-    expect(planOf(flows).edges).toEqual([blocks("e1", "t1", "x1")]);
+    expect(planOf(flows).edges).toEqual([{ ...blocks("e1", "t1", "x1"), id: expect.any(String) }]);
   });
 
   it("FLO-FR-33: a release the canvas never sees abandons the drag", async () => {
@@ -241,7 +241,7 @@ describe("refused connections (FLO-FR-16, FLO-FR-17, FLO-FR-ZEPI, FLO-FR-GZCH)",
     // An edge already joins them, so try one step further away.
     connectItems("t2", "t3");
     connectItems("t3", "t1");
-    expect(planOf(flows).edges.map((e) => e.id)).toEqual(["e1", "e2"]);
+    expect(planOf(flows).edges.map((e) => [e.from, e.to])).toEqual([["t1", "t2"], ["t2", "t3"]]);
     expect(refusal()).toHaveTextContent("This edge makes a cycle: T1 → T2 → T3 → T1.");
     expect(screen.getByTestId("flow-edge-refused")).toBeInTheDocument();
   });

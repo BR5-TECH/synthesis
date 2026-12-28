@@ -555,6 +555,10 @@ pub fn remount_drafts_watcher<R: tauri::Runtime>(
             Err(_) => drafts_watcher.stop(),
         }
     }
+    // PST-FR-JIVM: the plan file is in the same root.
+    if let Ok(root) = project.require_root() {
+        crate::delivery::plan_watch::start(app, &root);
+    }
 }
 
 /// Mark `path` as the open project and (re)start the filesystem watcher on it.

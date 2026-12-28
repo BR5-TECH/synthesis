@@ -193,7 +193,7 @@ pub(super) fn link_draft<R: Runtime>(
     draft_id: &str,
 ) -> Result<(), FactoryError> {
     match &snapshot.plan.source {
-        PlanSource::File { flow_id } => {
+        PlanSource::File { .. } => {
             let mut document = snapshot.plan.document.clone();
             let item = document
                 .items
@@ -201,7 +201,7 @@ pub(super) fn link_draft<R: Runtime>(
                 .find(|i| i.id == item_id)
                 .ok_or_else(FactoryError::unknown_item)?;
             item.draft_id = Some(draft_id.to_string());
-            super::queue_change::write_flow(app, flow_id, &document)
+            super::queue_change::write_flow(app, &document)
         }
         PlanSource::Github => crate::delivery::github::edits::apply_edit_impl(
             app,

@@ -11,12 +11,12 @@ use crate::delivery::github::tests::fake::*;
 use crate::delivery::machine_state::read_publish_journal;
 use crate::github_polling::records::ERR_REQUEST_FAILED;
 
-const FLOW: &str = "plans/resume.flow";
+const FLOW: &str = ".synthesis/plan.flow";
 
 fn file_source(h: &Harness, body: &serde_json::Value) {
     h.write(FLOW, &body.to_string());
     h.save_delivery_settings(&DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: FLOW.into() },
+        source: DeliverySourceChoice::plan(),
         ..DeliverySettings::default()
     });
 }
@@ -402,7 +402,7 @@ fn a_failure_between_two_relations_resumes_with_the_second() {
     assert_eq!(kept.items.len(), 3);
     assert!(kept.items.values().all(|e| e.complete));
     assert_eq!(kept.edges.keys().collect::<Vec<_>>(), ["b1"], "the first relation is journalled");
-    assert_eq!(h.delivery_settings().source, DeliverySourceChoice::File { flow_id: FLOW.into() });
+    assert_eq!(h.delivery_settings().source, DeliverySourceChoice::plan());
 
     h.fake.lock().writes_before_failure = None;
     h.fake.lock().calls.clear();
@@ -477,8 +477,8 @@ fn a_github_plan_answers_and_exports_its_milestones_in_milestone_order() {
         [id("Early")]
     );
 
-    super::export::export_impl(&h.handle(), "plans/back.flow").unwrap();
-    let body = h.read("plans/back.flow");
+    super::export::export_impl(&h.handle()).unwrap();
+    let body = h.read(".synthesis/plan.flow");
     let doc = crate::flow_validation::model::parse_valid(&body).unwrap();
     let exported: Vec<&str> = doc
         .items

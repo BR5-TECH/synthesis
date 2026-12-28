@@ -503,7 +503,7 @@ fn the_operations_log_the_surface_and_no_text() {
     let h = Harness::with_buffer(&LOG);
     h.write(FLOW, &crate::factory::orchestrator::tests_fake::plan_body().to_string());
     h.save_delivery_settings(&crate::delivery::settings::DeliverySettings {
-        source: crate::delivery::settings::DeliverySourceChoice::File { flow_id: FLOW.into() },
+        source: crate::delivery::settings::DeliverySourceChoice::plan(),
         ..Default::default()
     });
     let fx = FakeEffects::default();

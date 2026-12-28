@@ -50,8 +50,7 @@ export function addItem(
     return refuse("invalid_parent_kind", { permitted: PERMITTED_PARENTS[kind] });
   }
   const taken = new Set(doc.items.map((i) => i.id));
-  const sameKind = doc.items.filter((i) => i.kind === kind).length;
-  const id = mintId(ITEM_ID_PREFIX[kind], taken, sameKind + 1);
+  const id = mintId(ITEM_ID_PREFIX[kind], taken);
   const item: FlowItem = {
     id,
     kind,

@@ -9,9 +9,9 @@ use crate::delivery::settings::{DeliverySettings, DeliverySourceChoice};
 #[test]
 fn another_source_refuses_an_issue_row() {
     let plan = setup();
-    plan.h.write("plans/a.flow", "");
+    plan.h.write(".synthesis/plan.flow", "");
     plan.h.save_delivery_settings(&DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: "plans/a.flow".into() },
+        source: DeliverySourceChoice::plan(),
         ..DeliverySettings::default()
     });
     let proposal = record(

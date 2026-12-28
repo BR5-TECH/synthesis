@@ -191,7 +191,7 @@ pub fn plan_body() -> serde_json::Value {
     ], "edges": [ { "id": "e1", "from": "t1", "to": "t2", "type": "blocks" } ] })
 }
 
-pub const FLOW: &str = "plans/delivery.flow";
+pub const FLOW: &str = ".synthesis/plan.flow";
 
 /// FOR-FR-HUXS: make the empty folder of each OpenSpec change in `names`, so
 /// that a link to it is not refused. An empty folder hashes as no file.
@@ -209,7 +209,7 @@ pub fn flow_harness() -> Harness {
     h.write("stories/f1.md", "Given a story\n");
     openspec_changes(&h, &["c-t1", "c-t2", "c-d1"]);
     h.save_delivery_settings(&DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: FLOW.into() },
+        source: DeliverySourceChoice::plan(),
         ..DeliverySettings::default()
     });
     h

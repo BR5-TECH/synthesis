@@ -189,11 +189,14 @@ export const loadArtifactContentsById = (id: string, streamId?: string) =>
 export const openArtifactById = (id: string) =>
   invoke<OpenedArtifact>("open_artifact_by_id", { id });
 
-export const saveArtifactContents = (id: string, body: string, streamId?: string) =>
-  invoke<SaveResult>(
-    "save_artifact_contents",
-    streamId ? { id, body, streamId } : { id, body },
-  );
+/** `base` is the text that the body of a plan started from (PST-FR-HQXB). */
+export const saveArtifactContents = (id: string, body: string, streamId?: string, base?: string) =>
+  invoke<SaveResult>("save_artifact_contents", {
+    id,
+    body,
+    ...(streamId ? { streamId } : {}),
+    ...(base === undefined ? {} : { base }),
+  });
 
 /**
  * FGV-FR-02: judge a body against the Flow schema and the graph's structural

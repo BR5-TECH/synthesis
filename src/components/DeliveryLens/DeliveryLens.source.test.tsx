@@ -116,7 +116,7 @@ describe("the source (MDL-FR-YTAP, MDL-FR-XMQU, MDL-FR-WAOZ)", () => {
     const source: DeliverySource = { kind: "none", reason: "delivery_file_missing", flowId: FLOW };
     const r = await renderLens({ source: githubSource() });
     act(() => r.store.setDeliverySource(source));
-    expect(await screen.findByTestId("delivery-empty")).toHaveTextContent("the chosen Flow file is missing");
+    expect(await screen.findByTestId("delivery-empty")).toHaveTextContent("its plan is missing");
   });
 
   it("MDL-FR-WAOZ, GDP-FR-QSHX: an unchecked configuration (as after a restart) loads the plan and needs no visit to the settings", async () => {
@@ -195,15 +195,10 @@ describe("a Flow file source (MDL-FR-VLQJ, MDL-FR-NTVL, MDL-FR-GDUP)", () => {
     expect(r.host.flows.get(FLOW)?.dirty).toBe(true);
   });
 
-  it("MDL-FR-DHHW: the band shows the Flow's path as a link that reveals the file in the Project panel and opens no tab", async () => {
-    const onRevealInProject = vi.fn();
-    const r = await openFile({ onRevealInProject });
-    const link = screen.getByRole("button", { name: FLOW });
-    expect(link).toHaveAttribute("data-testid", "delivery-band-path");
-    link.focus();
-    await userEvent.keyboard("{Enter}");
-    expect(onRevealInProject).toHaveBeenCalledWith(FLOW);
-    expect(r.onOpenArtifact).not.toHaveBeenCalled();
+  it("MDL-FR-DHHW: the band says that the plan is in the project, with no link", async () => {
+    await openFile();
+    expect(screen.getByTestId("delivery-band-path")).toHaveTextContent("Plan in this project");
+    expect(screen.queryByRole("button", { name: "Plan in this project" })).toBeNull();
   });
 
   it("MDL-FR-GDUP: the roll-up counts the leaves of the file by their state", async () => {
@@ -267,7 +262,7 @@ describe("Publish to GitHub (MDL-FR-JRGK, MDL-FR-WMGU)", () => {
     expect(r.onOverlayOpening).toHaveBeenCalled();
     const dialog = screen.getByTestId("delivery-publish-dialog");
     expect(dialog).toHaveTextContent("GitHub becomes the source of the delivery");
-    expect(dialog).toHaveTextContent("The Flow file stays on disk unchanged");
+    expect(dialog).toHaveTextContent("The plan in this project stays as it is");
     // Nothing is written before the author confirms.
     expect(callsOf(b, "save_artifact_contents")).toHaveLength(0);
     expect(r.host.flows.get(FLOW)?.dirty).toBe(true);
@@ -340,7 +335,7 @@ describe("Publish to GitHub (MDL-FR-JRGK, MDL-FR-WMGU)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Plan actions" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Publish to GitHub" }));
     await userEvent.click(within(screen.getByTestId("delivery-publish-dialog")).getByRole("button", { name: "Publish" }));
-    expect(await screen.findByText("The Flow file was not written, so nothing was published.")).toBeInTheDocument();
+    expect(await screen.findByText("Your last changes of the plan were not saved, so nothing was published.")).toBeInTheDocument();
     expect(callsOf(b, "save_artifact_contents")).toHaveLength(1);
     expect(callsOf(b, "publish_delivery_to_github")).toHaveLength(0);
   });

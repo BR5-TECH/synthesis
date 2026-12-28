@@ -113,6 +113,8 @@ The state is in the top bar. Select the text to see the reason and the actions. 
 | `A newer draft waits` | A teammate changed the same change. Your text stays. Share your drafts to get theirs |
 | `Drafts conflict with the remote` | Run `git worktree list` in the repository and go to the folder on the branch `synthesis`. Resolve the merge there with Git, and commit |
 
+If `git status` in that folder names `.synthesis/plan.flow`, two people changed the same field of the plan. The file has your version. To keep it, run `git add .synthesis/plan.flow` and `git commit --no-edit`. To take the version of the other person, first run `git checkout --theirs .synthesis/plan.flow`.
+
 ## Get the logs
 
 ### The log of the application

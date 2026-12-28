@@ -410,7 +410,7 @@ fn the_operations_log_no_item_name() {
     let h = Harness::with_buffer(&LOG);
     h.write(FLOW, &super::tests_fake::plan_body().to_string());
     h.save_delivery_settings(&crate::delivery::settings::DeliverySettings {
-        source: crate::delivery::settings::DeliverySourceChoice::File { flow_id: FLOW.into() },
+        source: crate::delivery::settings::DeliverySourceChoice::plan(),
         ..Default::default()
     });
     let fx = FakeEffects::default();

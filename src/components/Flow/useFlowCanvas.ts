@@ -328,11 +328,18 @@ export function useFlowCanvas({
       x: Math.round(centre.x - extent.width / 2),
       y: Math.round(centre.y - extent.height / 2),
     });
-    const first = addItem(doc, kind, parentId);
-    if (!tryEdit((d) => addItem(d, kind, parentId), "add", kind) || !first.ok) return;
+    // FGV-FR-ZOTK: each run draws another id, so the one that the edit ran last counts.
+    const made: { doc: FlowDocument; itemId: string }[] = [];
+    const add = (d: FlowDocument) => {
+      const added = addItem(d, kind, parentId);
+      if (added.ok) made.push(added);
+      return added;
+    };
+    if (!tryEdit(add, "add", kind)) return;
+    const { doc: next, itemId } = made[made.length - 1];
     // FLO-FR-21: the new item sits where the author sees it, in the layout.
-    commitLayout(placeItem(first.doc, layout, first.itemId, at));
-    setSelection([first.itemId]);
+    commitLayout(placeItem(next, layout, itemId, at));
+    setSelection([itemId]);
     setSelectedEdge(null);
   };
 

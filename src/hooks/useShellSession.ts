@@ -476,7 +476,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     closeTab,
     setTabPinned: setStripTabPinned,
   });
-  // LIB-FR-JTXR / MDL-FR-EFQF / SMP-FR-SWUL: the delivery source, the routing
+  // MDL-FR-YSMB / MDL-FR-DZTN / SMP-FR-SWUL: the delivery source, the routing
   // of its Flow file, and the Map tab's dirty indicator.
   useDeliveryShell({
     active: screen === "ide",
@@ -484,8 +484,6 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     contentRootEpoch,
     specMap,
     flows,
-    tabs,
-    closeTab,
   });
   /**
    * Focus the tab showing the content whose write was blocked, so the user sees

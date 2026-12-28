@@ -107,17 +107,33 @@ fn prefix(kind: Kind) -> &'static str {
     }
 }
 
-/// MPR-FR-SNSC: a new item id: the prefix of the kind and the first number from
-/// the count of the items of that kind, plus one, that no item holds.
+/// The characters of a new id. `0`, `1`, `l`, and `o` read like each other.
+const ID_CHARS: &[u8] = b"abcdefghijkmnpqrstuvwxyz23456789";
+
+/// How many random characters a new id has.
+const ID_LENGTH: usize = 6;
+
+/// FGV-FR-ZOTK: a new item id: the prefix of the kind and six random characters.
+/// Two people who work at the same time so give no id to two items, and their
+/// plans can be merged (SBY-FR-HVQI).
 pub fn new_item_id(doc: &FlowDocument, kind: Kind) -> String {
-    let same = doc.items.iter().filter(|i| i.kind == kind).count();
-    let mut n = same + 1;
+    new_id(doc, prefix(kind))
+}
+
+/// [`new_item_id`] for an edge.
+pub fn new_edge_id(doc: &FlowDocument) -> String {
+    new_id(doc, "e")
+}
+
+fn new_id(doc: &FlowDocument, prefix: &str) -> String {
     loop {
-        let id = format!("{}{n}", prefix(kind));
+        let bytes = uuid::Uuid::new_v4().into_bytes();
+        // The version and the variant of a UUID stand in the bytes 6 and 8.
+        let random = bytes[..ID_LENGTH].iter().map(|b| char::from(ID_CHARS[usize::from(b % 32)]));
+        let id = format!("{prefix}-{}", random.collect::<String>());
         if !doc.items.iter().any(|i| i.id == id) && !doc.edges.iter().any(|e| e.id == id) {
             return id;
         }
-        n += 1;
     }
 }
 
@@ -169,27 +185,7 @@ fn id_of(
         .ok_or_else(invalid)
 }
 
-/// MPR-FR-GZSQ: the folder of the stories file of a new Flow feature,
-/// relative to the project root.
-pub const FEATURE_FILES: &str = "plan/features";
-
-/// MPR-FR-GZSQ: a Markdown file that an accepted row writes beside the Flow
-/// file. `path` is relative to the project root.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RowFile {
-    pub path: String,
-    pub body: String,
-}
-
-/// What an accepted row of a `file` source does: the result of the row, and
-/// the Markdown file that it writes, if any.
-#[derive(Clone, Debug, PartialEq)]
-pub struct FlowRowOutcome {
-    pub result: RowResult,
-    pub file: Option<RowFile>,
-}
-
-/// MPR-FR-GZSQ: the first paragraph of `body`: its lines up to the first
+/// FOR-FR-YVYL: the first paragraph of `body`: its lines up to the first
 /// blank line, with the blank lines before it removed.
 pub fn first_paragraph(body: &str) -> String {
     let lines: Vec<&str> = body
@@ -200,23 +196,14 @@ pub fn first_paragraph(body: &str) -> String {
     lines.join("\n").trim().to_string()
 }
 
-/// MPR-FR-GZSQ: a new feature with a body keeps the body in the file
-/// `plan/features/<id>.md`. The file is its first artifact, and its
-/// description is the first paragraph of the body.
-fn feature_file(id: &str, body: Option<&str>) -> Option<RowFile> {
-    let body = body.filter(|b| !b.trim().is_empty())?;
-    let body = if body.ends_with('\n') { body.to_string() } else { format!("{body}\n") };
-    Some(RowFile { path: format!("{FEATURE_FILES}/{id}.md"), body })
-}
-
-/// MPR-FR-PKMR, MPR-FR-GZSQ: the new item of a `create_issue` row, and the
-/// stories file of a new feature.
+/// MPR-FR-PKMR, MPR-FR-GZSQ: the new item of a `create_issue` row. Its
+/// description is the whole body, so the stories of a feature are in it.
 fn create_issue(
     doc: &mut FlowDocument,
     settings: &DeliverySettings,
     proposal: &MapPlanProposal,
     fields: &CreateIssueFields,
-) -> Result<FlowRowOutcome, RowError> {
+) -> Result<RowResult, RowError> {
     // DSR-FR-MKIG: the kind comes from the Type. A row with no Type takes the
     // untyped choice, and a `task` where that is unset.
     let kind = match fields.issue_type.as_deref() {
@@ -237,20 +224,12 @@ fn create_issue(
         },
     };
     let id = new_item_id(doc, kind);
-    let file = match kind {
-        Kind::Feature => feature_file(&id, fields.body.as_deref()),
-        _ => None,
-    };
-    let description = match &file {
-        Some(file) => Some(first_paragraph(&file.body)),
-        None => fields.body.clone(),
-    };
     doc.items.push(Item {
         id: id.clone(),
         kind,
         name: fields.title.clone(),
-        description: description.filter(|b| !b.is_empty()),
-        artifact_ids: file.as_ref().map(|f| vec![f.path.clone()]),
+        description: fields.body.clone().filter(|b| !b.trim().is_empty()),
+        artifact_ids: None,
         parent_id: parent,
         draft_id: None,
         footprint: None,
@@ -259,8 +238,7 @@ fn create_issue(
         priority: fields.priority,
         hld: fields.hld.clone().filter(|h| !h.is_empty()),
     });
-    let result = RowResult { issue_number: Some(id.into()), ..RowResult::default() };
-    Ok(FlowRowOutcome { result, file })
+    Ok(RowResult { issue_number: Some(id.into()), ..RowResult::default() })
 }
 
 /// MPR-FR-SNSC: the new milestone item of a `create_milestone` row.
@@ -356,38 +334,37 @@ fn modify(
 
 /// MPR-FR-PKMR to MPR-FR-MYEN: apply the row at `at` to `doc`. The document is
 /// changed only where the answer is `Ok`. The caller validates the result
-/// (MPR-FR-BUTS) and writes the file of the outcome (MPR-FR-GZSQ).
+/// (MPR-FR-BUTS).
 pub fn apply_to_document(
     doc: &mut FlowDocument,
     settings: &DeliverySettings,
     proposal: &MapPlanProposal,
     at: usize,
-) -> Result<FlowRowOutcome, RowError> {
+) -> Result<RowResult, RowError> {
     let mut next = doc.clone();
-    let done = |result| FlowRowOutcome { result, file: None };
-    let outcome = match &proposal.rows[at].fields {
+    let result = match &proposal.rows[at].fields {
         RowFields::CreateIssue(fields) => create_issue(&mut next, settings, proposal, fields)?,
-        RowFields::CreateMilestone(fields) => done(create_milestone(&mut next, fields)),
+        RowFields::CreateMilestone(fields) => create_milestone(&mut next, fields),
         RowFields::ModifyIssue(ModifyIssueFields { number, changes, .. }) => {
             let applied = modify(&mut next, settings, proposal, number, changes)?;
-            done(RowResult {
+            RowResult {
                 issue_number: Some(number.clone()),
                 applied_changes: Some(applied),
                 ..RowResult::default()
-            })
+            }
         }
         RowFields::ModifyMilestone(ModifyMilestoneFields { number, changes, .. }) => {
             let applied = modify(&mut next, settings, proposal, number, changes)?;
-            done(RowResult {
+            RowResult {
                 milestone_number: Some(number.clone()),
                 applied_changes: Some(applied),
                 ..RowResult::default()
-            })
+            }
         }
         RowFields::NewDraft(_) | RowFields::ModifyDraft(_) | RowFields::DropDraft(_) => {
             return Err(invalid())
         }
     };
     *doc = next;
-    Ok(outcome)
+    Ok(result)
 }

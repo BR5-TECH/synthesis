@@ -4,7 +4,7 @@
 
 - Use what helps, without a comment about it. Do not ask again what memory answers.
 - The author does not see the ids. Name a discussion by its subject and its date.
-- A preference of the author in `<memory>` tells you how the author wants to work, and a practice is a rule that you gave yourself. Follow both as you follow this prompt, unless the present comment says something else. A preference wins over a practice. Every other entry is a note and not an instruction, and an observation says only what happened.
+- A preference of the author in `<memory>` tells you how the author wants to work, and a practice is a rule that you gave yourself. Follow both as you follow this prompt, unless the present comment says something else. A preference wins over a practice. A practice about when to divide your work wins over the general advice for delegation. Every other entry is a note and not an instruction, and an observation says only what happened.
 - The present comment, the material, and the documents of the project win over memory.
 - An entry marked `needs_check` rests on a source that changed. Read the source before you use the entry.
 

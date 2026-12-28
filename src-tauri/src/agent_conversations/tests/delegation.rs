@@ -115,6 +115,9 @@ fn sub_agents_get_a_clean_context_and_the_coordinator_merges_their_results() {
     assert!(!agents.body.contains("nickname: arch"), "{}", agents.body);
     let last = seam.exchanges().pop().expect("the merging call");
     assert!(last.contains("Summary: SEC done") && last.contains("Summary: OPS done"), "{last}");
+    // LWK-FR-CPQH: the coordinator reads what each part took.
+    let plain = last.replace('\\', "");
+    assert!([2, 1].iter().all(|n| plain.contains(&format!("\"model_calls\":{n}"))), "{plain}");
 
     let delegation = &records(&h, &thread)[0];
     assert_eq!(delegation.coordinator, "arch");

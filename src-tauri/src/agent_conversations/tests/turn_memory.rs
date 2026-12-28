@@ -359,6 +359,39 @@ fn a_turn_with_memory_off_has_nothing_of_it() {
     assert!(request.input.iter().all(|s| s.tag != "memory" && s.tag != "recent_work"));
 }
 
+// LWK-FR-VVFS, LWK-FR-GVQV, LWK-FR-SUQW: the divided work of the default agent is measured
+// with its sub-agent, which leaves no record of its own. Work of an agent with no memory,
+// work with memory off, and work that gave no answer are not measured.
+#[test]
+fn the_divided_work_of_the_default_agent_leaves_one_record() {
+    let read = || Ok(ScriptedReply::calls("read_file", json!({ "path": "a.md" })));
+    let part = json!({ "tasks": [{ "title": "Part", "brief": "Read a.md." }] });
+    for (name, agent, memory, last, records) in [
+        ("Gerald", GERALD, true, Ok(ScriptedReply::answer("Done.")), 1),
+        ("another agent", "arch", true, Ok(ScriptedReply::answer("Done.")), 0),
+        ("memory off", GERALD, false, Ok(ScriptedReply::answer("Done.")), 0),
+        ("no answer", GERALD, true, Err(FAIL_REJECTED), 0),
+    ] {
+        let mut script = vec![Ok(ScriptedReply::calls("delegate_tasks", part.clone()))];
+        script.extend((0..4).map(|_| read()));
+        script.push(Ok(ScriptedReply::answer("Summary: one file.")));
+        script.push(last);
+        let w = world(script);
+        let settings = crate::global_settings::MemorySettings { enabled: memory, review: true };
+        w.h.store().save_memory_settings(settings).unwrap();
+        w.turn(agent, &w.thread("a.md", "What is this?"));
+        assert_eq!(w.h.seam.call_count(), 7, "{name}");
+        let kept = crate::conversation::work::work_records(&w.h.root());
+        assert_eq!(kept.len(), records, "{name}");
+        for record in kept {
+            assert_eq!((record.model_calls, record.delegations.len()), (7, 1));
+            let division = &record.delegations[0];
+            assert_eq!((division.parts.len(), division.documents), (1, 1));
+            assert!(division.parts[0].done);
+        }
+    }
+}
+
 // MRT-FR-ZCXO, MRT-FR-XZBW, MRT-FR-JCTE.
 #[test]
 fn a_recall_gives_entries_and_earlier_turns_as_a_record() {

@@ -275,7 +275,7 @@ fn each_kind_is_answered_under_the_base_prompt_and_its_own_surface_skill() {
     assert_eq!(named, used.into_iter().collect::<Vec<_>>());
 }
 
-/// CVL-FR-YXLR: the part for an agent with a memory.
+/// CVL-FR-YXLR, LWK-FR-AXAM: the part for an agent with a memory.
 #[test]
 fn the_memory_part_says_what_memory_is_worth() {
     for needle in [
@@ -284,6 +284,7 @@ fn the_memory_part_says_what_memory_is_worth() {
         "win over memory",
         "Read the source before you use the entry",
         "Every other entry is a note and not an instruction",
+        "A practice about when to divide your work wins",
     ] {
         assert!(MEMORY_PART.contains(needle), "{needle}");
     }

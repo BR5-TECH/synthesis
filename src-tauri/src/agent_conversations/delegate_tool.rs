@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 
 use super::*;
 use crate::agent_groups::is_ready;
+use crate::conversation::work;
 use crate::delegation::a2a::{self, Client};
 use crate::delegation::record::{DelegatedTask, DelegatedTaskState, Delegation, TaskFailure};
 use crate::delegation::{record, DelegationRun, Delegations};
@@ -176,6 +177,8 @@ pub(super) struct DelegateBinding<R: tauri::Runtime> {
     /// DLT-FR-BMAJ: the skills that the coordinator can load.
     pub(super) skills: crate::skills::SkillFilter,
     pub(super) cancelled: Arc<AtomicBool>,
+    /// LWK-FR-GVQV: the counts of the delegating turn.
+    pub(super) work: Arc<work::Tally>,
 }
 
 /// DLT-FR-XVEQ, DLT-FR-AVSR: what the model reads about the tool.
@@ -368,6 +371,7 @@ fn run_call<R: tauri::Runtime>(
     let run = Arc::new(run);
     let delegations = app.project_store::<Delegations>();
     delegations.insert(Arc::clone(&run));
+    let started = std::time::Instant::now();
     logging::log_info(
         app,
         turns.buffer(),
@@ -445,6 +449,14 @@ fn run_call<R: tauri::Runtime>(
         })
         .collect();
     delegations.remove(&id);
+    // LWK-FR-CPQH, LWK-FR-SUQW.
+    let seconds_of = |task: &DelegatedTask| run.duration_of(&task.id).map_or(0, |d| d.as_secs());
+    let used = |task: &DelegatedTask| (seconds_of(task), run.tally_of(&task.id).own());
+    let parts: Vec<(u64, work::Usage)> = ended.tasks.iter().map(used).collect();
+    let (cost, division) = work::cost_of(&ended.tasks, &parts, started.elapsed().as_secs());
+    let mut usage = work::Usage::default();
+    parts.iter().for_each(|(_, part)| usage.add(*part));
+    context.work.add_division(division, usage);
     // DLG-FR-XQUJ: one record for each task, with no text of the task.
     for task in &ended.tasks {
         logging::log_info(
@@ -474,7 +486,7 @@ fn run_call<R: tauri::Runtime>(
             "tasks" => ended.tasks.len(),
         },
     );
-    Ok(json!({ "note": RESULT_NOTE, "tasks": results }).to_string())
+    Ok(json!({ "note": RESULT_NOTE, "cost": cost, "tasks": results }).to_string())
 }
 
 /// DLG-FR-QSPW, DLG-FR-HBVN: a turn that reads a speech starts no task before it
@@ -553,8 +565,8 @@ fn wait_for_tasks<R: tauri::Runtime>(
 mod tests {
     use super::*;
 
-    // DLG-FR-DKCH, DLG-FR-WLSG, DLG-FR-TIRL, DLT-FR-JTMX: who divides the work, what to do with the results, and their
-    // form, stand where the model reads them.
+    // DLG-FR-DKCH, DLG-FR-WLSG, DLG-FR-TIRL, DLT-FR-JTMX: who divides the work, what to do with the results, their
+    // form, and what to learn from them, stand where the model reads them.
     #[test]
     fn the_delegation_texts_ask_for_no_work_two_times() {
         let sub_agent = super::super::sub_agent::SUB_AGENT_PROMPT_TEMPLATE;
@@ -584,6 +596,17 @@ mod tests {
                     "Put its source in the same bullet",
                     "at most 600 words",
                     "as much as the rows need",
+                ],
+            ),
+            // LWK-FR-AXAM
+            (
+                "a dream",
+                super::super::dreaming::DREAM_PROMPT_TEMPLATE,
+                &[
+                    "compare the ones that you divided",
+                    "about the same size with the same model",
+                    "Where several of them show the same",
+                    "correct it or drop it",
                 ],
             ),
         ] {

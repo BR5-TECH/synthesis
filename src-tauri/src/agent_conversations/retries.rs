@@ -697,6 +697,12 @@ fn count_answered_call<R: tauri::Runtime>(
         plan.uncached_input_tokens.fetch_add(tokens.uncached, Ordering::SeqCst);
         plan.tokens_reported.store(true, Ordering::SeqCst);
     }
+    plan.work.add_call(
+        reply.prompt_tokens.unwrap_or(0),
+        reply.input_tokens.map_or(0, |tokens| tokens.cached),
+        reply.output_tokens.unwrap_or(0),
+        reply.reported_money,
+    );
     // CMS-FR-HBDL. A sub-agent answers in no comment, and an advisor counts for its own turn.
     if let (Some(input), None) = (reply.prompt_tokens, &plan.sub_agent) {
         let usage = comments::AnswerUsage {

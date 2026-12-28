@@ -11,6 +11,7 @@ use crate::agent_conversations::dreaming::{dream_now, look, stop_dream};
 use crate::agent_memory::model::{DreamOutcome, DreamRecord, Episode, Kind, Scope};
 use crate::agent_memory::{default_identity, memory_of, AgentMemory, MemoryHost, StoreChoice};
 use crate::conversation::decisions::{self, Decided, DecisionKind, DecisionSubject, Place};
+use crate::conversation::work;
 use crate::tools::memory_tools::{FORGET, RECALL, REMEMBER, WRITING};
 
 const ASKED: &str = "Give me one option, not three.";
@@ -238,6 +239,68 @@ fn ended(input_tokens: u64) -> DreamRecord {
         calls: 1,
         input_tokens,
     }
+}
+
+/// Large work of the agent on the first comment of the conversation.
+fn large_work(w: &World, id: &str) -> work::WorkRecord {
+    work::WorkRecord {
+        id: id.into(),
+        at: now_rfc3339(),
+        discussion_id: w.thread.id.clone(),
+        comment_id: w.thread.comments[0].id.clone(),
+        model: "m".into(),
+        seconds: 90,
+        model_calls: 8,
+        input_tokens: 900,
+        cached_input_tokens: 700,
+        output_tokens: 11,
+        money: None,
+        delegations: Vec::new(),
+    }
+}
+
+// LWK-FR-GFKW, LWK-FR-VNRM, DRM-FR-YPGU, DRM-FR-LDDW, DRM-FR-RHLV: a dream gets the measures
+// of large work together from the third new one on, with the older ones, and a practice can
+// rest on one.
+#[test]
+fn a_dream_compares_the_large_work_of_the_agent() {
+    let w = world(vec![]);
+    let note = |record| work::note_work(&w.h.root(), &record).unwrap();
+    let end = || Ok(ScriptedReply::calls("end_dream", json!({ "next_in_hours": 1 })));
+    let dreams = |replies: Vec<Result<ScriptedReply, &'static str>>| {
+        let before = w.h.seam.requests().len();
+        replies.into_iter().for_each(|reply| w.h.seam.push(reply));
+        let nobody: crate::agent_conversations::DreamObserver = Box::new(|_| {});
+        dream_now(w.h.app.handle(), &nobody).unwrap();
+        render_sections(&w.h.seam.requests()[before].0.input)
+    };
+    note(large_work(&w, "w-0"));
+    note(large_work(&w, "w-1"));
+    note(work::WorkRecord { comment_id: "gone".into(), ..large_work(&w, "w-lost") });
+    let given = dreams(vec![end()]);
+    assert!(!given.contains("large pieces of work"), "two are too few: {given}");
+
+    note(large_work(&w, "w-2"));
+    let practice = json!({
+        "scope": "project", "kind": "practice", "title": "Divide less",
+        "body": "Do a comparison of relays alone.", "reason": "The parts read the same.",
+        "basis": { "kind": "outcome", "ref": "w-2" },
+    });
+    let given = dreams(vec![Ok(ScriptedReply::calls(REMEMBER, practice)), end()]);
+    for part in ["- outcome w-0,", "- outcome w-2,", ASKED] {
+        assert!(given.contains(part), "{part}: {given}");
+    }
+    assert!(!given.contains("w-lost"), "{given}");
+    assert!(w.saved().contains(&"Divide less".to_string()));
+
+    w.asks("One more thing.");
+    w.answers("c9", "Noted.", r#"{"title":"Third","state":"decided"}"#);
+    assert!(!dreams(vec![end()]).contains("large pieces of work"), "it was read");
+
+    (3..21).for_each(|at| note(large_work(&w, &format!("w-{at}"))));
+    let given = dreams(vec![end()]);
+    assert!(given.contains("- outcome w-1,") && given.contains("- outcome w-20,"), "{given}");
+    assert!(!given.contains("- outcome w-0,"), "only the newest twenty: {given}");
 }
 
 // DRM-FR-YPGU, DRM-FR-NUDI, DRM-FR-EHLG, DRM-FR-KAYU, DRM-FR-WKEQ, DRM-FR-AMOT,
@@ -624,6 +687,10 @@ fn a_dream_does_not_read_a_talk_from_before_an_erase() {
     let words = "You decided: 60 days";
     let decided = Decided::new(DecisionKind::Answer, DecisionSubject::project(), words, place);
     decisions::record_author_decision(w.h.app.handle(), decided).unwrap();
+    // LWK-FR-GFKW: work from before the erase is no material too.
+    for id in ["w-1", "w-2", "w-3"] {
+        work::note_work(&w.h.root(), &large_work(&w, id)).unwrap();
+    }
     let draft = crate::agent_memory::model::Draft {
         kind: Kind::Practice,
         title: "One option".into(),

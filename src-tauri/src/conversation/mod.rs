@@ -18,6 +18,7 @@ pub mod standing;
 pub mod timeline;
 pub mod topics;
 pub mod turn_topics;
+pub mod work;
 
 #[cfg(test)]
 mod tests;

@@ -293,26 +293,19 @@ pub(super) fn compacted_request(
 }
 
 /// CVL-FR-BSMY: the compacted exchange — the new input message, then the
-/// latest round unchanged. Every older message is removed.
-#[cfg(test)]
-pub(super) fn compacted_exchange(
-    compacted: &AgentRequest,
-    with_images: bool,
-    exchange: &[Message],
-) -> Vec<Message> {
-    compacted_exchange_after(compacted, with_images, exchange, 0)
-}
-
-/// [`compacted_exchange`] of an exchange whose input message stands at
-/// `opening` (ERP-FR-DSAP).
+/// latest round, less the thinking that `provider` binds to the older messages
+/// (ERP-FR-GARD). Every older message is removed. The input message of
+/// `exchange` stands at `opening` (ERP-FR-DSAP).
 pub(super) fn compacted_exchange_after(
+    provider: &str,
     compacted: &AgentRequest,
     with_images: bool,
     exchange: &[Message],
     opening: usize,
 ) -> Vec<Message> {
     let mut out = rig_messages::opening_exchange(compacted, with_images);
-    out.extend_from_slice(&exchange[latest_round_start_after(exchange, opening)..]);
+    let latest = exchange[latest_round_start_after(exchange, opening)..].to_vec();
+    out.extend(replay::without_bound_thinking(provider, latest));
     out
 }
 
@@ -420,6 +413,7 @@ pub(super) fn compact<R: tauri::Runtime>(
                 plan.document_budget.history_bound_of(&plan.origin.target),
             );
             conversation.exchange = compacted_exchange_after(
+                &endpoint.provider,
                 &compacted,
                 conversation.with_images,
                 &conversation.exchange,

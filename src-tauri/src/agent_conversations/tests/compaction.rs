@@ -171,7 +171,7 @@ fn the_summary_replaces_the_older_history_and_the_latest_round_stays() {
     exchange.extend(tool_round("c1", "OLDER"));
     let latest = tool_round("c2", "LATEST");
     exchange.extend(latest.clone());
-    let out = compacted_exchange(&compacted, false, &exchange);
+    let out = compacted_exchange_after("custom", &compacted, false, &exchange, 0);
     assert_eq!(out.len(), 3);
     assert_eq!(&out[1..], &latest[..]);
     assert_eq!(out[0], opening_exchange(&compacted, false)[0]);
@@ -193,15 +193,25 @@ pub(super) fn sized_harness(
     detected: Option<u64>,
     max_context_size: Option<u64>,
 ) -> Harness {
+    sized_harness_on("custom", replies, detected, max_context_size)
+}
+
+/// [`sized_harness`] on another provider.
+fn sized_harness_on(
+    provider: &str,
+    replies: Vec<Result<ScriptedReply, &'static str>>,
+    detected: Option<u64>,
+    max_context_size: Option<u64>,
+) -> Harness {
     let h = Harness::scripted(replies);
     h.mount();
-    h.seed_second_provider("custom");
+    h.seed_second_provider(provider);
     let mut records = h.store().load_ai_api_registry().unwrap().0;
-    let custom = records.iter_mut().find(|r| r.provider == "custom").unwrap();
-    custom.models =
+    let record = records.iter_mut().find(|r| r.provider == provider).unwrap();
+    record.models =
         vec![ModelOption { detected_context_size: detected, ..ModelOption::new("m", "m") }];
-    custom.max_context_size = max_context_size;
-    h.store().save_ai_api_registry(records, Some("custom".into())).unwrap();
+    record.max_context_size = max_context_size;
+    h.store().save_ai_api_registry(records, Some(provider.into())).unwrap();
     h.create_plain_agent("arch");
     h
 }
@@ -284,6 +294,36 @@ fn a_call_over_the_budget_is_preceded_by_a_compaction_call() {
             !format!("{record:?}").contains("SUMMARY-OF-OLDER-ROUNDS"),
             "no summary in a record"
         );
+    }
+}
+
+// CVL-FR-BSMY, CVL-FR-ETAH: a compaction replaces the messages before the latest
+// round, so on `anthropic` that round loses its thinking. It keeps its call and
+// its result on every provider.
+#[test]
+fn a_compaction_on_anthropic_drops_the_thinking_of_the_latest_round() {
+    use rig::completion::AssistantContent;
+    for (provider, thoughts) in [("anthropic", 0), ("custom", 1)] {
+        let script = vec![
+            Ok(big_tool_reply(400_000)),
+            Ok(big_tool_reply(400_001).after_thinking("I read it again.")),
+            Ok(ScriptedReply::unspoken("SUMMARY")),
+            Ok(ScriptedReply::answer("Final.")),
+        ];
+        let h = sized_harness_on(provider, script, Some(200_000), None);
+        let (terminal, _) = run_one(&h, "arch");
+        assert_eq!(terminal.state, AgentTurnState::Delivered, "{provider}");
+
+        let compacted = &h.seam.exchanges()[3];
+        assert_eq!(h.seam.requests()[3].1.provider, provider);
+        assert_eq!(compacted.len(), 3, "{provider}: the input, then the latest round");
+        let Message::Assistant(reply) = &compacted[1] else { panic!("the reply") };
+        let count = |wanted: fn(&AssistantContent) -> bool| {
+            reply.content.iter().filter(|part| wanted(part)).count()
+        };
+        assert_eq!(count(|p| matches!(p, AssistantContent::Reasoning(_))), thoughts, "{provider}");
+        assert_eq!(count(|p| matches!(p, AssistantContent::ToolCall(_))), 1, "{provider}");
+        assert_eq!(tool_results(compacted).len(), 1, "{provider}");
     }
 }
 

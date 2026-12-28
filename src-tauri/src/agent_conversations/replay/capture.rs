@@ -5,7 +5,7 @@
 use super::super::*;
 use super::layout::{plan_replay, ReplayInputs, ReplayPlan};
 use super::memory::{ReplayEntry, ReplayKey, ReplayMemory};
-use super::rounds::ending_results;
+use super::rounds::{ending_results, without_bound_thinking};
 
 /// What the dispatch of a turn hands its replay.
 pub(in crate::agent_conversations) struct DispatchReplay<'a> {
@@ -146,8 +146,9 @@ fn is_tool_round(message: &rig::completion::Message) -> bool {
     }
 }
 
-/// ERP-FR-GWPG, ERP-FR-QZNV, ERP-FR-SOOU: the rounds of a turn: its messages after its
-/// input, less the line of CVL-FR-FSAY, with the results of an ending reply.
+/// ERP-FR-GWPG, ERP-FR-GARD, ERP-FR-QZNV, ERP-FR-SOOU: the rounds of a turn: its
+/// messages after its input, less the line of CVL-FR-FSAY and the thinking that is
+/// bound to them, with the results of an ending reply.
 pub(in crate::agent_conversations) fn rounds_of(
     plan: &TurnPlan,
     conversation: &compaction::Conversation,
@@ -167,7 +168,7 @@ pub(in crate::agent_conversations) fn rounds_of(
     if let CaptureEnd::Contribution { calls, ending, result } = end {
         rounds.extend(ending_results(calls, *ending, result));
     }
-    rounds
+    without_bound_thinking(&plan.provider, rounds)
 }
 
 /// ERP-FR-FEAD: capture a turn that ended on the terms of `end` into the

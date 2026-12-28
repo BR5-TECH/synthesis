@@ -424,14 +424,19 @@ impl Harness {
     /// A verified OpenRouter offering one reasoning-capable model, so an agent
     /// created against it reads `ready`.
     fn seed_verified_provider(&self) {
+        self.seed_verified("openrouter", "https://openrouter.example/api/v1");
+    }
+
+    /// The same record for another provider.
+    fn seed_verified(&self, provider: &str, base_url: &str) {
         self.store()
             .save_ai_api_registry(
                 vec![AiApiRecord {
                     max_output_tokens: None,
                     max_context_size: None,
                     turn_timeout_ms: None,
-                    provider: "openrouter".into(),
-                    base_url: Some("https://openrouter.example/api/v1".into()),
+                    provider: provider.into(),
+                    base_url: Some(base_url.into()),
                     masked_hint: Some("cdef".into()),
                     verified_at: Some("2026-01-01T00:00:00Z".into()),
                     selected_model: Some("provider-default-model".into()),

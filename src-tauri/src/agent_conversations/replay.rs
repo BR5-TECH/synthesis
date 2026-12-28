@@ -12,5 +12,6 @@ pub(super) use capture::*;
 pub(super) use layout::{plan_replay, ReplayInputs, ReplayPlan};
 pub use memory::ReplayMemory;
 pub(super) use memory::{rounds_chars, ReplayKey};
+pub(super) use rounds::without_bound_thinking;
 pub(super) use sources::*;
 pub(super) use trace::*;

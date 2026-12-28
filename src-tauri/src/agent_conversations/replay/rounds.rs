@@ -1,6 +1,6 @@
 //! What a replay does to the rounds of an entry (`ERP-exchange-replay.md`
-//! ERP-FR-QZNV, ERP-FR-RVYX, ERP-FR-GVHU, ERP-FR-UGII, ERP-FR-LXFF,
-//! ERP-FR-XJGI), and the current names of the tools that its calls name
+//! ERP-FR-GARD, ERP-FR-QZNV, ERP-FR-RVYX, ERP-FR-GVHU, ERP-FR-UGII,
+//! ERP-FR-LXFF, ERP-FR-XJGI), and the current names of the tools that its calls name
 //! (`PVC-product-vocabulary.md` PVC-FR-LGYT). Every function here is pure.
 
 use super::super::*;
@@ -31,6 +31,26 @@ fn calls_of(message: &Message) -> Vec<&rig::completion::message::ToolCall> {
             .collect(),
         _ => Vec::new(),
     }
+}
+
+/// ERP-FR-GARD, CVL-FR-BSMY: `messages` as they can stand after a conversation
+/// that is not the one they were made in. An Anthropic model can bind its
+/// thinking to each byte before it, so on that provider the thinking goes, and
+/// a reply that held nothing else goes with it. No model is named here: a model
+/// that is newer than the catalog of the framework binds its thinking too.
+pub(in crate::agent_conversations) fn without_bound_thinking(
+    provider: &str,
+    mut messages: Vec<Message>,
+) -> Vec<Message> {
+    if provider != "anthropic" {
+        return messages;
+    }
+    messages.retain_mut(|message| {
+        let Message::Assistant(reply) = message else { return true };
+        reply.content.retain(|part| !matches!(part, AssistantContent::Reasoning(_)));
+        !reply.content.is_empty()
+    });
+    messages
 }
 
 /// ERP-FR-RVYX: replace the text of the result of the call `call_id` with
@@ -395,6 +415,26 @@ mod tests {
             if matches!(&content[0], UserContent::Text(t) if t.text.contains("ISSUES"))));
         assert_eq!(calls_of(&out[2]).len(), 1, "the second round stays native");
         assert_eq!(out[3], rounds[3]);
+    }
+
+    // ERP-FR-GARD, CVL-FR-BSMY: on `anthropic` the thinking goes, a reply with
+    // nothing else goes with it, and the text, the calls, and their ids stay.
+    // Every other provider keeps its thinking.
+    #[test]
+    fn only_anthropic_rounds_lose_their_thinking() {
+        let think =
+            || AssistantContent::Reasoning(rig::completion::message::Reasoning::new("think"));
+        let plain = round("toolu_1", "read_file", "FILE");
+        let mut thought = plain.clone();
+        let Message::Assistant(reply) = &mut thought[0] else { panic!("assistant") };
+        reply.content.insert(0, think());
+        reply.content.push(think());
+        thought.push(Message::Assistant(AssistantMessage::new(vec![think()])));
+
+        assert_eq!(without_bound_thinking("anthropic", thought.clone()), plain);
+        for provider in ["openai", "openrouter", "custom"] {
+            assert_eq!(without_bound_thinking(provider, thought.clone()), thought, "{provider}");
+        }
     }
 
     // ERP-FR-LXFF: under the same provider and model, the rounds stay as

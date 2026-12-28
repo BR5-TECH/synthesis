@@ -299,6 +299,16 @@ pub fn join_texts(join: Join, before: &str, here: &str, there: &str) -> Option<J
     }
 }
 
+/// The thing at a path of a version of the branch.
+pub fn unit_at(repo: &Repository, tree: &Tree<'_>, path: &str) -> Option<Unit> {
+    if let Place::Draft { id, dir, .. } = place(&format!("{path}/")) {
+        let side = Side::of(Some(tree)).ok()?.tasks.remove(id)?;
+        return Some(Unit { path: dir.to_string(), ..task::unit(repo, id, Some(&side)) });
+    }
+    let entry = tree.get_path(std::path::Path::new(path)).ok()?;
+    Some(unit_of(repo, rule_of(path).0, path, Some((entry.id(), entry.filemode()))))
+}
+
 fn unit_of(repo: &Repository, kind: UnitKind, path: &str, file: Option<File>) -> Unit {
     let stem = path.rsplit('/').next().unwrap_or(path);
     let id = matches!(kind, UnitKind::Note | UnitKind::Agent)

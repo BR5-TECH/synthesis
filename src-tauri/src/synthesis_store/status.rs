@@ -85,12 +85,6 @@ pub enum SyncPhase {
     Pushing,
     /// The last commit or push failed. The application retries.
     Failed,
-    /// The remote changed a draft that has unshared changes here. Nothing was
-    /// merged. A share of the draft lets the merge run.
-    Waiting,
-    /// The remote branch diverged and Git could not merge it. The conflict
-    /// stays in the hidden worktree for ordinary Git handling.
-    Conflict,
 }
 
 /// The push part of the status.
@@ -100,6 +94,9 @@ pub struct SyncState {
     pub state: SyncPhase,
     /// How many commits of the branch are not on the remote.
     pub pending_commits: u32,
+    /// How many things of the project wait for a decision about two versions
+    /// (CFR-FR-YDQW).
+    pub conflicts: u32,
     /// How many drafts have content that is only on this machine.
     pub held_drafts: u32,
     /// A fixed code of the last failure.
@@ -128,8 +125,6 @@ impl SynthesisStatus {
             SyncPhase::Pending => "Drafts wait to be pushed.",
             SyncPhase::Pushing => "Drafts are being pushed.",
             SyncPhase::Failed => "The push of drafts failed. It will be tried again.",
-            SyncPhase::Waiting => "The remote has a newer version of a draft that you changed.",
-            SyncPhase::Conflict => "The synthesis branch has a conflict that Git must settle.",
         }
     }
 }

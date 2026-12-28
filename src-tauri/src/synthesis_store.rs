@@ -35,7 +35,6 @@ pub mod live_work;
 pub mod migration;
 pub mod mount;
 pub mod old_copies;
-pub(crate) mod plan_merge;
 pub mod repo;
 pub mod shares;
 pub mod state;

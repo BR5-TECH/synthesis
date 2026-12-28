@@ -14,6 +14,14 @@ pub(crate) fn with_store() -> (World, std::path::PathBuf) {
     (world, dir)
 }
 
+/// The ledger of the computer whose hidden worktree is `dir`.
+pub(crate) fn book_of(dir: &std::path::Path) -> Book {
+    let base = dir.parent().and_then(std::path::Path::parent).unwrap();
+    let store = base.join("machine");
+    std::fs::create_dir_all(&store).unwrap();
+    Book::new(Some(crate::fs::RootFs::for_root(base).rerooted(store)))
+}
+
 pub(crate) fn write_in(dir: &std::path::Path, rel: &str, text: &str) {
     let path = dir.join(rel);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -63,7 +71,7 @@ fn the_branch_is_pushed_and_the_pending_count_falls_to_zero() {
     write_in(&dir, ".synthesis/drafts/a/draft.toml", "id = 'a'\n");
     commit_all(&store).unwrap();
     assert_eq!(pending_commits(&store, "origin"), 2);
-    assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
+    assert_eq!(push_step(&dir, "origin", None, &book_of(&dir)), PushEnd::Synced);
     assert_eq!(pending_commits(&store, "origin"), 0);
     let remote = git2::Repository::open_bare(&bare).unwrap();
     assert!(remote.find_reference("refs/heads/synthesis").is_ok());
@@ -120,11 +128,11 @@ fn a_diverged_remote_is_joined_and_never_forced() {
     let store = open_store(&dir).unwrap();
     write_in(&dir, ".synthesis/drafts/a/draft.toml", "id = 'a'\n");
     commit_all(&store).unwrap();
-    assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
+    assert_eq!(push_step(&dir, "origin", None, &book_of(&dir)), PushEnd::Synced);
     colleague_pushes(&bare, world.dir.path(), ".synthesis/drafts/c/draft.toml", "id = 'c'\n");
     write_in(&dir, ".synthesis/drafts/b/draft.toml", "id = 'b'\n");
     commit_all(&store).unwrap();
-    assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
+    assert_eq!(push_step(&dir, "origin", None, &book_of(&dir)), PushEnd::Synced);
     let remote = git2::Repository::open_bare(&bare).unwrap();
     let tip = remote.find_reference("refs/heads/synthesis").unwrap().peel_to_commit().unwrap();
     let tree = tip.tree().unwrap();
@@ -135,26 +143,72 @@ fn a_diverged_remote_is_joined_and_never_forced() {
     assert!(dir.join(".synthesis/drafts/c/draft.toml").exists());
 }
 
-// SBY-FR-OBYW:
+// SBY-FR-OBYW, CFR-FR-FLBQ: two versions of one file stop nothing. The shared one is
+// in use, and the other one waits.
 #[test]
-fn a_conflict_stays_in_the_hidden_worktree_and_nothing_is_forced() {
+fn a_conflict_waits_and_the_push_goes_on() {
     let (world, dir) = with_store();
     let repo = world.repo();
     let bare = add_bare_remote(&repo, world.dir.path());
     let store = open_store(&dir).unwrap();
     write_in(&dir, ".synthesis/notes/n.md", "base\n");
     commit_all(&store).unwrap();
-    assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
+    assert_eq!(push_step(&dir, "origin", None, &book_of(&dir)), PushEnd::Synced);
     colleague_pushes(&bare, world.dir.path(), ".synthesis/notes/n.md", "theirs\n");
     write_in(&dir, ".synthesis/notes/n.md", "mine\n");
+    write_in(&dir, ".synthesis/notes/other.md", "other\n");
     commit_all(&store).unwrap();
-    assert_eq!(push_step(&dir, "origin", None), PushEnd::Conflict);
-    assert_ne!(open_store(&dir).unwrap().state(), RepositoryState::Clean);
-    // The step waits for the author and never commits into the merge.
-    assert_eq!(commit_all(&open_store(&dir).unwrap()), Err(REASON_CONFLICT.to_string()));
-    let remote = git2::Repository::open_bare(&bare).unwrap();
-    let tip = remote.find_reference("refs/heads/synthesis").unwrap().peel_to_commit().unwrap();
-    assert_eq!(tip.message().unwrap(), "colleague");
+
+    assert_eq!(push_step(&dir, "origin", None, &book_of(&dir)), PushEnd::Synced);
+
+    assert_eq!(open_store(&dir).unwrap().state(), RepositoryState::Clean);
+    assert_eq!(remote_text(&bare, ".synthesis/notes/n.md").as_deref(), Some("theirs\n"));
+    assert_eq!(remote_text(&bare, ".synthesis/notes/other.md").as_deref(), Some("other\n"));
+    assert_eq!(std::fs::read_to_string(dir.join(".synthesis/notes/n.md")).unwrap(), "theirs\n");
+    let ledger = book_of(&dir).read().unwrap();
+    let [conflict] = &ledger.conflicts[..] else { panic!("{ledger:?}") };
+    assert_eq!(conflict.waiting.value.as_ref().unwrap()["text"], json!("mine\n"));
+    // CFR-FR-TDYW.
+    assert_eq!((conflict.in_use.by.as_str(), conflict.in_use.you), ("Colleague", false));
+    assert!(conflict.waiting.you && !conflict.waiting.at.is_empty());
+}
+
+// CFR-FR-DCEB: an older build left the merge of Git open. The file with markers takes
+// the version of this computer, the repaired one stays, and the join runs again.
+#[test]
+fn an_open_merge_of_an_older_build_is_ended() {
+    let (world, dir) = with_store();
+    let bare = add_bare_remote(&world.repo(), world.dir.path());
+    let store = open_store(&dir).unwrap();
+    let (one, two) = (".synthesis/notes/one.md", ".synthesis/notes/two.md");
+    for note in [one, two] {
+        write_in(&dir, note, "base\n");
+    }
+    commit_all(&store).unwrap();
+    assert_eq!(push_step(&dir, "origin", None, &book_of(&dir)), PushEnd::Synced);
+    colleague_does(&bare, world.dir.path(), |clone| {
+        [one, two].iter().for_each(|note| write_in(clone, note, "theirs\n"));
+    });
+    [one, two].iter().for_each(|note| write_in(&dir, note, "mine\n"));
+    commit_all(&store).unwrap();
+    let tip = crate::synthesis_store::repo::fetch_branch(&store, "origin", None).unwrap().unwrap();
+    let theirs = store.find_annotated_commit(tip).unwrap();
+    store.merge(&[&theirs], None, None).unwrap();
+    assert_eq!(store.state(), RepositoryState::Merge);
+    write_in(&dir, two, "repaired\n");
+
+    end_open_merge(&store, &book_of(&dir)).unwrap();
+    assert_eq!(std::fs::read_to_string(dir.join(one)).unwrap(), "mine\n");
+    assert_eq!(push_step(&dir, "origin", None, &book_of(&dir)), PushEnd::Synced);
+
+    let ledger = book_of(&dir).read().unwrap();
+    let mut waiting: Vec<_> = ledger
+        .conflicts
+        .iter()
+        .map(|c| c.waiting.value.as_ref().unwrap()["text"].clone())
+        .collect();
+    waiting.sort_by_key(ToString::to_string);
+    assert_eq!(waiting, [json!("mine\n"), json!("repaired\n")]);
 }
 
 /// What two computers have in common before each one changes the plan.
@@ -253,7 +307,7 @@ fn two_changes_of_the_plan_join_by_item() {
                 write_in(&dir, PLAN, &base);
                 commit_all(&store).unwrap();
             }
-            assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced, "{case}");
+            assert_eq!(push_step(&dir, "origin", None, &book_of(&dir)), PushEnd::Synced, "{case}");
             if common == Common::OldPlan {
                 write_in(&dir, PLAN, &base);
                 commit_all(&store).unwrap();
@@ -264,7 +318,7 @@ fn two_changes_of_the_plan_join_by_item() {
         write_in(&dir, PLAN, &ours);
         commit_all(&store).unwrap();
 
-        let end = push_step(&dir, "origin", None);
+        let end = push_step(&dir, "origin", None, &book_of(&dir));
 
         let here = std::fs::read_to_string(dir.join(PLAN)).unwrap();
         let remote = remote_text(&bare, PLAN).unwrap();
@@ -277,9 +331,12 @@ fn two_changes_of_the_plan_join_by_item() {
                 let ids: Vec<&str> = plan.items.iter().map(|i| i.id.as_str()).collect();
                 assert_eq!(ids, joined, "{case}");
             }
+            // SBY-FR-UVHN: the plan is valid everywhere, and the other version waits.
             None => {
-                assert_eq!((end, clean), (PushEnd::Conflict, false), "{case}");
-                assert_eq!((here, remote), (ours, theirs), "{case}");
+                assert_eq!((end, clean), (PushEnd::Synced, true), "{case}");
+                assert_eq!(here, remote, "{case}");
+                assert!(crate::flow_validation::validate(&here).valid, "{case}");
+                assert!(!book_of(&dir).read().unwrap().conflicts.is_empty(), "{case}");
             }
         }
     }
@@ -292,7 +349,7 @@ fn a_push_to_a_remote_that_is_gone_fails_with_a_code() {
     let repo = world.repo();
     let bare = add_bare_remote(&repo, world.dir.path());
     std::fs::remove_dir_all(&bare).unwrap();
-    assert!(matches!(push_step(&dir, "origin", None), PushEnd::Failed(_)));
+    assert!(matches!(push_step(&dir, "origin", None, &book_of(&dir)), PushEnd::Failed(_)));
 }
 
 // SBY-FR-LRXU:
@@ -314,13 +371,13 @@ fn a_write_before_the_join_is_committed_and_kept() {
     let store = open_store(&dir).unwrap();
     write_in(&dir, ".synthesis/drafts/a/draft.toml", "id = 'a'\n");
     commit_all(&store).unwrap();
-    assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
+    assert_eq!(push_step(&dir, "origin", None, &book_of(&dir)), PushEnd::Synced);
     colleague_pushes(&bare, world.dir.path(), ".synthesis/drafts/c/draft.toml", "id = 'c'\n");
     crate::synthesis_store::repo::fetch_branch(&store, "origin", None).unwrap();
     // The write lands after the last commit and before the join.
     write_in(&dir, ".synthesis/notes/late.md", "late\n");
 
-    join_remote(&store, "origin").unwrap();
+    join_remote(&store, "origin", &book_of(&dir)).unwrap();
 
     assert_eq!(std::fs::read_to_string(dir.join(".synthesis/notes/late.md")).unwrap(), "late\n");
     let tree = store.head().unwrap().peel_to_commit().unwrap().tree().unwrap();
@@ -328,29 +385,27 @@ fn a_write_before_the_join_is_committed_and_kept() {
     assert!(dir.join(".synthesis/drafts/c/draft.toml").exists());
 }
 
-// SBY-FR-EAIK: the fast-forward never overwrites a file that has a change the
+// SBY-FR-EAIK: the checkout of a join never overwrites a file that has a change the
 // branch does not hold. It fails, the branch stays, and the file stays.
 #[test]
-fn a_fast_forward_does_not_overwrite_a_dirty_file() {
+fn the_checkout_of_a_join_does_not_overwrite_a_dirty_file() {
     let (world, dir) = with_store();
     let repo = world.repo();
     let bare = add_bare_remote(&repo, world.dir.path());
     let store = open_store(&dir).unwrap();
     write_in(&dir, ".synthesis/notes/n.md", "base\n");
     commit_all(&store).unwrap();
-    assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
+    assert_eq!(push_step(&dir, "origin", None, &book_of(&dir)), PushEnd::Synced);
     let before = store.head().unwrap().peel_to_commit().unwrap().id();
     colleague_pushes(&bare, world.dir.path(), ".synthesis/notes/n.md", "theirs\n");
     crate::synthesis_store::repo::fetch_branch(&store, "origin", None).unwrap();
-    let theirs = store
-        .find_reference("refs/remotes/origin/synthesis")
-        .unwrap()
-        .peel_to_commit()
-        .unwrap()
-        .id();
+    let theirs =
+        store.find_reference("refs/remotes/origin/synthesis").unwrap().peel_to_tree().unwrap();
     write_in(&dir, ".synthesis/notes/n.md", "mine\n");
 
-    assert!(fast_forward_safely(&store, theirs).is_err());
+    let ours = store.head().unwrap().peel_to_tree().unwrap();
+    let changed = store.diff_tree_to_tree(Some(&ours), Some(&theirs), None).unwrap();
+    assert!(checkout_joined(&store, &changed, &theirs, &Default::default()).is_err());
 
     assert_eq!(std::fs::read_to_string(dir.join(".synthesis/notes/n.md")).unwrap(), "mine\n");
     assert_eq!(store.head().unwrap().peel_to_commit().unwrap().id(), before);
@@ -367,11 +422,11 @@ fn a_fast_forward_of_a_clean_tree_moves_the_files_and_the_branch() {
     let store = open_store(&dir).unwrap();
     write_in(&dir, ".synthesis/notes/n.md", "base\n");
     commit_all(&store).unwrap();
-    assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
+    assert_eq!(push_step(&dir, "origin", None, &book_of(&dir)), PushEnd::Synced);
     colleague_pushes(&bare, world.dir.path(), ".synthesis/notes/n.md", "theirs\n");
     crate::synthesis_store::repo::fetch_branch(&store, "origin", None).unwrap();
 
-    assert_eq!(join_remote(&store, "origin").unwrap(), JoinOutcome::FastForwarded);
+    assert_eq!(join_remote(&store, "origin", &book_of(&dir)).unwrap(), JoinOutcome::FastForwarded);
 
     assert_eq!(std::fs::read_to_string(dir.join(".synthesis/notes/n.md")).unwrap(), "theirs\n");
     assert_eq!(commit_all(&store).unwrap(), CommitOutcome::Nothing);
@@ -387,15 +442,15 @@ fn a_join_keeps_an_uncommitted_note_that_the_remote_also_changes() {
     let store = open_store(&dir).unwrap();
     write_in(&dir, ".synthesis/notes/n.md", "base\n");
     commit_all(&store).unwrap();
-    assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
+    assert_eq!(push_step(&dir, "origin", None, &book_of(&dir)), PushEnd::Synced);
     colleague_pushes(&bare, world.dir.path(), ".synthesis/notes/n.md", "theirs\n");
     crate::synthesis_store::repo::fetch_branch(&store, "origin", None).unwrap();
     write_in(&dir, ".synthesis/notes/late.md", "late\n");
     write_in(&dir, ".synthesis/notes/n.md", "mine\n");
 
-    let outcome = join_remote(&store, "origin").unwrap();
+    let outcome = join_remote(&store, "origin", &book_of(&dir)).unwrap();
 
-    assert!(matches!(outcome, JoinOutcome::Merged | JoinOutcome::Conflict), "{outcome:?}");
+    assert_eq!(outcome, JoinOutcome::Merged);
     assert_eq!(std::fs::read_to_string(dir.join(".synthesis/notes/late.md")).unwrap(), "late\n");
     let tree = store.head().unwrap().peel_to_commit().unwrap().tree().unwrap();
     assert!(tree.get_path(std::path::Path::new(".synthesis/notes/late.md")).is_ok());
@@ -416,6 +471,7 @@ impl Host for TestHost {
     fn publish(&self, state: SyncState) {
         let _ = self.0.lock().unwrap().send(state);
     }
+    fn conflicts_changed(&self, _: usize) {}
     fn record(&self, _: logging::LogLevel, _: &str, _: logging::Fields) {}
 }
 
@@ -436,6 +492,8 @@ impl Running {
             store_dir: dir.to_path_buf(),
             remote_name: remote.map(str::to_string),
             timing,
+            book: book_of(dir),
+            offset: String::new(),
         };
         Running { worker: spawn(config, TestHost(std::sync::Mutex::new(sender))), states }
     }
@@ -494,50 +552,30 @@ fn the_thread_holds_a_draft_until_it_is_shared() {
     assert_eq!(remote_text(&bare, &format!("{DRAFT}/files/x.md")).as_deref(), Some("text\n"));
 }
 
-// SBY-FR-LEGR: a held draft that the remote changes stops the merge. The share
-// starts it, and Git reports the conflict.
+// SBY-FR-LEGR, CFR-FR-GNVQ, CFR-FR-DZHJ: the remote changes a task that is not shared.
+// The text on the disk keeps the words of the author. The share gives the shared
+// version its place, and the other one waits.
 #[test]
-fn the_thread_waits_for_a_share_when_the_remote_changes_a_held_draft() {
+fn a_held_draft_that_the_remote_changes_has_a_conflict_and_stops_nothing() {
     let (world, dir) = with_store();
-    let bare = add_bare_remote(&world.repo(), world.dir.path());
+    let bare = shared_draft(&world, &dir);
     let prompt = format!("{DRAFT}/files/x.md");
-    write_in(&dir, &format!("{DRAFT}/draft.toml"), "name = 'x'\n");
-    write_in(&dir, &prompt, "base\n");
-    commit_all(&open_store(&dir).unwrap()).unwrap();
-    assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
     colleague_pushes(&bare, world.dir.path(), &prompt, "theirs\n");
     write_in(&dir, &prompt, "mine\n");
     let running = Running::start(&dir);
 
-    let state = running.wait_for(|state| state.state == SyncPhase::Waiting);
+    let state = running.wait_for(|state| state.state == SyncPhase::Synced && state.conflicts == 1);
     assert_eq!(state.held_drafts, 1);
     assert_eq!(std::fs::read_to_string(dir.join(&prompt)).unwrap(), "mine\n");
+    assert!(!book_of(&dir).read().unwrap().conflicts[0].shared);
 
     running.worker.share_all();
-    running.wait_for(|state| state.state == SyncPhase::Conflict);
+    running.wait_for(|state| state.state == SyncPhase::Synced && state.held_drafts == 0);
     assert_eq!(remote_text(&bare, &prompt).as_deref(), Some("theirs\n"));
-    // The text of the author is in the local commit and in the file.
-    let store = open_store(&dir).unwrap();
-    let tree = store.head().unwrap().peel_to_tree().unwrap();
-    let blob = store.find_blob(tree.get_path(std::path::Path::new(&prompt)).unwrap().id()).unwrap();
-    assert_eq!(blob.content(), b"mine\n");
-    assert!(std::fs::read_to_string(dir.join(&prompt)).unwrap().contains("mine"));
-
-    // SBY-FR-NDLS: the author ends the merge, and the sync goes on.
-    write_in(&dir, &prompt, "both\n");
-    let theirs = store.find_reference("refs/remotes/origin/synthesis").unwrap();
-    let theirs = theirs.peel_to_commit().unwrap();
-    let ours = store.head().unwrap().peel_to_commit().unwrap();
-    let mut index = store.index().unwrap();
-    index.add_path(std::path::Path::new(&prompt)).unwrap();
-    index.write().unwrap();
-    let tree = store.find_tree(index.write_tree().unwrap()).unwrap();
-    let author = store.signature().unwrap();
-    store.commit(Some("HEAD"), &author, &author, "merge", &tree, &[&ours, &theirs]).unwrap();
-    store.cleanup_state().unwrap();
-    running.worker.changed();
-    running.wait_for(|state| state.state == SyncPhase::Synced);
-    assert_eq!(remote_text(&bare, &prompt).as_deref(), Some("both\n"));
+    assert_eq!(std::fs::read_to_string(dir.join(&prompt)).unwrap(), "theirs\n");
+    let ledger = book_of(&dir).read().unwrap();
+    assert_eq!(ledger.conflicts[0].waiting.value, Some(json!("mine\n")));
+    assert!(ledger.conflicts[0].shared && ledger.conflicts[0].is_open());
 }
 
 /// The draft `DRAFT` on the branch and on the remote.
@@ -546,31 +584,30 @@ fn shared_draft(world: &World, dir: &std::path::Path) -> std::path::PathBuf {
     write_in(dir, &format!("{DRAFT}/draft.toml"), "name = 'x'\n");
     write_in(dir, &format!("{DRAFT}/files/x.md"), "base\n");
     commit_all(&open_store(dir).unwrap()).unwrap();
-    assert_eq!(push_step(dir, "origin", None), PushEnd::Synced);
+    assert_eq!(push_step(dir, "origin", None, &book_of(dir)), PushEnd::Synced);
     bare
 }
 
-// SBY-FR-LEGR, SBY-FR-EAIK: after the share, changes of different files merge.
+// SBY-FR-LEGR, CFR-FR-GNVQ: what the remote did to another part of the task comes at
+// once, and the text of the author stays only on this computer.
 #[test]
-fn a_share_after_the_wait_merges_changes_of_different_files() {
+fn a_held_draft_takes_what_fits_from_the_remote() {
     let (world, dir) = with_store();
     let bare = shared_draft(&world, &dir);
-    let image = format!("{DRAFT}/assets/a.png");
+    let (image, prompt) = (format!("{DRAFT}/assets/a.png"), format!("{DRAFT}/files/x.md"));
     colleague_pushes(&bare, world.dir.path(), &image, "image\n");
-    write_in(&dir, &format!("{DRAFT}/files/x.md"), "mine\n");
+    write_in(&dir, &prompt, "mine\n");
     let running = Running::start(&dir);
-    running.wait_for(|state| state.state == SyncPhase::Waiting);
-    // A retry tries again and moves nothing.
-    running.worker.retry();
-    running.wait_for(|state| state.state == SyncPhase::Pushing);
-    running.wait_for(|state| state.state == SyncPhase::Waiting);
+    running.wait_for(|state| state.state == SyncPhase::Synced && state.held_drafts == 1);
+    assert_eq!(std::fs::read_to_string(dir.join(&image)).unwrap(), "image\n");
+    assert_eq!(remote_text(&bare, &prompt).as_deref(), Some("base\n"));
 
     running.worker.share("1a0773af064-0000-5406e765");
 
-    running.wait_for(|state| state.state == SyncPhase::Synced);
+    running.wait_for(|state| state.state == SyncPhase::Synced && state.held_drafts == 0);
     assert_eq!(remote_text(&bare, &image).as_deref(), Some("image\n"));
-    assert_eq!(remote_text(&bare, &format!("{DRAFT}/files/x.md")).as_deref(), Some("mine\n"));
-    assert!(dir.join(&image).exists());
+    assert_eq!(remote_text(&bare, &prompt).as_deref(), Some("mine\n"));
+    assert_eq!(book_of(&dir).read().unwrap().conflicts, []);
 }
 
 // SBY-FR-KDUW, SBY-FR-FBSE: the count moves while a failed push waits.

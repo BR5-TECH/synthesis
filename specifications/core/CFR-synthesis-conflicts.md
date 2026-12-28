@@ -34,7 +34,7 @@ Joins the `synthesis` branch of several computers, and keeps each question that 
 
 ### Edits that are not shared
 20. **CFR-FR-GNVQ** Where the remote changes a held task (per `SBY-synthesis-branch-sync.md` SBY-FR-KDUW), the branch takes the version of the remote, and the text on disk takes each of its changes that fits. A piece with two values keeps the value on disk, and the conflict says that this value is in use on this computer alone.
-21. **CFR-FR-DZHJ** When the author shares a task that has such a conflict, the commit takes the remote value of that piece, and the value of this computer waits as CFR-FR-FLBQ says.
+21. **CFR-FR-DZHJ** When the author shares a task that has such a conflict, the commit takes the remote value of that piece, and the value of this computer waits as CFR-FR-FLBQ says. A task that the remote deleted stays, and the share decides that conflict.
 
 ### The conflicts
 22. **CFR-FR-YDQW** The conflicts of a repository are kept in its machine store (per `RMS-repository-machine-storage.md`), one record for each conflict. They are never committed and stay after a restart. A record holds the unit, the piece, the value before, both values with the name of the person and the time, which value is in use, a suggestion, and a decision.
@@ -42,7 +42,7 @@ Joins the `synthesis` branch of several computers, and keeps each question that 
 24. **CFR-FR-HJGR** A later join that changes the value in use of an open conflict updates that conflict. A join that brings the waiting value into use closes it.
 25. **CFR-FR-QECI** `decide_synthesis_conflicts` takes for each conflict the value in use, the waiting value, or a text of the author. It writes the piece into the present file, and each other part of that file stays. All decisions of one call go into one commit, which is pushed at once.
 26. **CFR-FR-IERM** Each decision names the value in use that the author saw. Where the file holds another one now, that decision writes nothing, the conflict takes the present value, and the answer names it as `renewed`. The other decisions of the call are saved.
-27. **CFR-FR-UMFR** A decision that would make a file invalid writes nothing and returns `conflict_result_invalid` with the reason in words. The conflict stays open.
+27. **CFR-FR-UMFR** A decision that would make a file invalid writes nothing, and the answer names it in `refused` with `conflict_result_invalid`. The conflict stays open, and the other decisions of the call are saved.
 28. **CFR-FR-SEBT** A decision about a held task changes the text on disk alone. It shares nothing.
 29. **CFR-FR-YCUT** `undo_synthesis_conflict` puts back the value that the decision replaced, on the terms of CFR-FR-IERM, and opens the conflict again.
 30. **CFR-FR-CNKG** A decided conflict stays in the list until `close_synthesis_conflicts` removes the decided ones. An open conflict is never removed by it.
@@ -63,8 +63,8 @@ Joins the `synthesis` branch of several computers, and keeps each question that 
 
 ### Tauri commands
 - `"list synthesis conflicts"` → `list_synthesis_conflicts(project_id)` → `ConflictList`.
-- `"decide synthesis conflicts"` → `decide_synthesis_conflicts(project_id, decisions: Decision[])` → `{ list: ConflictList, renewed: id[] }`.
-- `"undo synthesis conflict"` → `undo_synthesis_conflict(project_id, id)` → `{ list: ConflictList, renewed: id[] }`.
+- `"decide synthesis conflicts"` → `decide_synthesis_conflicts(project_id, decisions: Decision[])` → `{ list: ConflictList, renewed: id[], refused: { id, reason }[] }`.
+- `"undo synthesis conflict"` → `undo_synthesis_conflict(project_id, id)` → `{ list: ConflictList, renewed: id[], refused: { id, reason }[] }`.
 - `"close synthesis conflicts"` → `close_synthesis_conflicts(project_id)` → `ConflictList`.
 - `"read synthesis conflict image"` → `read_synthesis_conflict_image(project_id, id, side)` → the image as a data URL.
 
@@ -77,11 +77,16 @@ Joins the `synthesis` branch of several computers, and keeps each question that 
 
 ### Record shapes
 ```
-ConflictList { conflicts: Conflict[], notices: Notice[], joined }   // joined: changes of the last join that fitted
+ConflictList {
+  conflicts: Conflict[], notices: Notice[],
+  joined,                             // changes of the last join that fitted
+  plan: { id, kind, name, parentId?, due? }[]   // the items of the plan, where a conflict is about it
+}
 Conflict {
   id,
   unit:  { kind, id?, name, path },   // kind: "plan" | "task" | "setting" | "agent" | "note" | "file_type" | "other"
-  piece: { kind, key, item? },        // kind: "value" | "text" | "place" | "presence" | "links" | "image" | "edits" | "file"
+  piece: { kind, key: string[], passage?: { text, span } },
+                                            // kind: "value" | "text" | "place" | "presence" | "links" | "image" | "edits" | "file"
   before?: Value,
   inUse:   Version,
   waiting: Version,
@@ -92,7 +97,6 @@ Conflict {
 Version  { value: Value | null, by, you, at }    // null: this side has no such unit, item, or key
 Decision { id, use, text?, seen }                // use: "in_use" | "waiting" | "text"
 Notice   { id, unit, piece, was: Version, now: Version }
-item     { id, kind, name, parents: { kind, name }[] }
 ```
 
 ## Non-functional requirements

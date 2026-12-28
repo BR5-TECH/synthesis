@@ -331,10 +331,11 @@ where
     if there == endings.normalize(base) || there == endings.normalize(body) {
         return None;
     }
-    let joined = crate::synthesis_store::plan_merge::join(base, body, &there);
+    // The other order: a field that both changed keeps the value of the body.
+    let joined = crate::synthesis_store::conflicts::plan::join(base, &there, body);
     let fields = crate::log_fields! {
         "joined" => joined.is_some(),
-        "own_values" => joined.as_ref().map_or(0, |(_, conflicts)| *conflicts),
+        "own_values" => joined.as_ref().map_or(0, |joined| joined.clashes.len()),
     };
     let domains = &[crate::logging::Domain::Backend];
     crate::logging::log_info(
@@ -344,7 +345,7 @@ where
         "the plan was saved over the change of somebody else",
         fields,
     );
-    Some(joined.map(|(text, _)| text))
+    Some(joined.map(|joined| joined.text))
 }
 
 /// PST-FR-15 + PST-FR-28 core: validate what needs validating, then write.

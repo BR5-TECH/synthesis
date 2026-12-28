@@ -40,10 +40,16 @@ impl Side {
         text_of(repo, self.files.get(RECORD_FILE)?.0)
     }
 
-    /// The path of the text in the folder of the task.
+    /// The path of the text in the folder of the task. A record of an older build does
+    /// not name it, and then it is the one text that the task has.
     fn prompt(&self, record: &str) -> Option<String> {
-        let path = format!("{FILES}{}", word(record, PROMPT)?);
-        self.files.contains_key(&path).then_some(path)
+        if let Some(name) = word(record, PROMPT) {
+            let path = format!("{FILES}{name}");
+            return self.files.contains_key(&path).then_some(path);
+        }
+        let is_text = |rel: &&String| rel.starts_with(FILES) && rel.ends_with(".md");
+        let mut texts = self.files.keys().filter(is_text);
+        texts.next().filter(|_| texts.next().is_none()).cloned()
     }
 }
 
@@ -179,7 +185,9 @@ impl Work<'_> {
         let from_here = word(&record, NAME) == word(&rh, NAME);
         let path = if from_here { &ph } else { &pt };
         let kept = Value::from(path.trim_start_matches(FILES));
-        record = table::put(&record, &[PROMPT.to_string()], Some(&kept)).unwrap_or(record);
+        if word(&record, PROMPT).is_some() {
+            record = table::put(&record, &[PROMPT.to_string()], Some(&kept)).unwrap_or(record);
+        }
         let is_path = |clash: &Clash| clash.piece.key == [PROMPT];
         joined.clashes.into_iter().filter(|clash| !is_path(clash)).for_each(|c| self.found(c));
 

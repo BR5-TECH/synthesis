@@ -1,0 +1,415 @@
+//! What the window and the agent do with the conflicts of the open project
+//! (`CFR-synthesis-conflicts.md`): list them, decide, undo, and close.
+
+use git2::Repository;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::arrive::{refresh, Mark};
+use super::disk::{same, Disk};
+use super::ledger::{Book, Conflict, Decided, Ledger, Notice, Use};
+use super::tree::UnitKind;
+use crate::log_fields;
+use crate::logging::{self, Domain};
+use crate::notes::timestamps::now_rfc3339;
+use crate::project::OpenProject as _;
+use crate::project_scope::events::EmitToProject as _;
+use crate::project_scope::ProjectStores as _;
+use crate::synthesis_store::state::SynthesisState;
+use crate::synthesis_store::{mount, repo};
+
+/// CFR-FR-NZAS: the list of the project changed.
+pub const CHANGED: &str = "synthesis-conflicts-changed";
+
+/// The project has no `synthesis` branch.
+pub const ERR_NO_STORE: &str = "synthesis_store_unavailable";
+/// No open conflict has the id.
+pub const ERR_UNKNOWN: &str = "conflict_not_found";
+
+/// One item of the plan, for the names and the places that a view shows.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanEntry {
+    pub id: String,
+    pub kind: Value,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due: Option<String>,
+}
+
+/// The list as the window reads it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictList {
+    pub conflicts: Vec<Conflict>,
+    pub notices: Vec<Notice>,
+    pub joined: usize,
+    /// The items of the plan, where a conflict is about the plan.
+    pub plan: Vec<PlanEntry>,
+}
+
+/// One answer of the author.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Decision {
+    pub id: String,
+    #[serde(rename = "use")]
+    pub answer: Use,
+    #[serde(default)]
+    pub text: Option<String>,
+    /// CFR-FR-IERM: the value in use that the author saw.
+    #[serde(default)]
+    pub seen: Option<Value>,
+}
+
+/// A decision that was not written, and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Refused {
+    pub id: String,
+    pub reason: String,
+}
+
+/// What a call did.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Outcome {
+    pub list: ConflictList,
+    pub renewed: Vec<String>,
+    pub refused: Vec<Refused>,
+}
+
+/// What the commit of the decisions needs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Written {
+    pub marks: Vec<Mark>,
+    pub tasks: Vec<String>,
+    pub any: bool,
+}
+
+/// The conflicts of one project: its ledger, its hidden worktree, and its folder.
+pub struct Desk {
+    pub book: Book,
+    pub repo: Repository,
+    pub offset: String,
+}
+
+impl Desk {
+    /// The desk of the open project.
+    pub fn open<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<Desk, String> {
+        let project = app.open_project_state().ok_or("no project open")?;
+        let dir = mount::open_store_dir(app).ok_or(ERR_NO_STORE)?;
+        let repo = repo::open_store(&dir).map_err(|_| ERR_NO_STORE)?;
+        let book = Book::new(project.require_store().ok());
+        Ok(Desk { book, repo, offset: mount::offset_text(&project.root_offset()) })
+    }
+
+    fn disk(&self) -> Result<Disk<'_>, String> {
+        let root = self.repo.workdir().ok_or(ERR_NO_STORE)?;
+        Ok(Disk { repo: &self.repo, root: self.book.reach(root)? })
+    }
+
+    fn view(&self, disk: &Disk<'_>, ledger: &Ledger) -> ConflictList {
+        let is_mine = |path: &str| path.starts_with(&format!("{}.synthesis/", self.offset));
+        let conflicts: Vec<Conflict> =
+            ledger.conflicts.iter().filter(|c| is_mine(&c.unit.path)).cloned().collect();
+        let plan = match conflicts.iter().find(|c| c.unit.kind == UnitKind::Plan) {
+            Some(conflict) => plan_entries(disk, &conflict.unit.path),
+            None => Vec::new(),
+        };
+        let notices = ledger.notices.iter().filter(|n| is_mine(&n.unit.path)).cloned().collect();
+        ConflictList { conflicts, notices, joined: ledger.joined, plan }
+    }
+
+    /// The list, brought to the files as they are now (CFR-FR-HJGR).
+    pub fn list(&self) -> Result<ConflictList, String> {
+        let disk = self.disk()?;
+        self.book.change(|ledger| {
+            refresh(&disk, ledger, None);
+            Ok(self.view(&disk, ledger))
+        })
+    }
+
+    /// CFR-FR-QECI, CFR-FR-IERM, CFR-FR-UMFR: write the answers of the author.
+    pub fn decide(&self, decisions: Vec<Decision>) -> Result<(Outcome, Written), String> {
+        let _sequence = crate::git::write_guard::off_main::in_sequence();
+        let disk = self.disk()?;
+        self.book.change(|ledger| {
+            let (mut outcome, mut written) = (Outcome::default(), Written::default());
+            for decision in decisions {
+                let id = decision.id.clone();
+                let conflict = ledger.find(&id).filter(|c| c.is_open() && c.is_in(&self.offset));
+                let result = match conflict {
+                    Some(conflict) => decide_one(&disk, conflict, decision),
+                    None => Err(ERR_UNKNOWN.to_string()),
+                };
+                match result {
+                    Ok(Some(done)) => {
+                        written.any |= done.any;
+                        written.marks.extend(done.marks);
+                        written.tasks.extend(done.tasks);
+                    }
+                    Ok(None) => outcome.renewed.push(id),
+                    Err(reason) => outcome.refused.push(Refused { id, reason }),
+                }
+            }
+            outcome.list = self.view(&disk, ledger);
+            Ok((outcome, written))
+        })
+    }
+
+    /// CFR-FR-YCUT: put back what a decision replaced.
+    pub fn undo(&self, id: &str) -> Result<(Outcome, Written), String> {
+        let _sequence = crate::git::write_guard::off_main::in_sequence();
+        let disk = self.disk()?;
+        self.book.change(|ledger| {
+            let (mut outcome, mut written) = (Outcome::default(), Written::default());
+            let offset = &self.offset;
+            let conflict = ledger.find(id).filter(|c| !c.is_open() && c.is_in(offset));
+            let conflict = conflict.ok_or(ERR_UNKNOWN)?;
+            let (piece, now) = disk.now(conflict);
+            let decided = conflict.decision.clone().ok_or(ERR_UNKNOWN)?;
+            if !same(now.as_ref(), decided.value.as_ref()) {
+                conflict.in_use.value = now;
+                conflict.in_use.at = now_rfc3339();
+                conflict.piece = piece;
+                outcome.renewed.push(id.to_string());
+            } else if decided.answer != Use::InUse {
+                conflict.piece = disk.write(conflict, &piece, conflict.in_use.value.as_ref())?;
+                written = written_of(conflict, false);
+            } else {
+                conflict.piece = piece;
+            }
+            conflict.decision = None;
+            outcome.list = self.view(&disk, ledger);
+            Ok((outcome, written))
+        })
+    }
+
+    /// CFR-FR-CNKG: remove what is done.
+    pub fn close(&self) -> Result<ConflictList, String> {
+        let disk = self.disk()?;
+        self.book.change(|ledger| {
+            let path = format!("{}.synthesis/", self.offset);
+            let done = ledger.conflicts.iter().filter(|c| !c.is_open() && c.is_in(&self.offset));
+            done.for_each(|conflict| super::arrive::let_go(&self.repo, conflict));
+            ledger.conflicts.retain(|c| c.is_open() || !c.is_in(&self.offset));
+            ledger.notices.retain(|notice| !notice.unit.path.starts_with(&path));
+            Ok(self.view(&disk, ledger))
+        })
+    }
+}
+
+/// `None` is a conflict whose value in use is another one than the author saw.
+fn decide_one(
+    disk: &Disk<'_>,
+    conflict: &mut Conflict,
+    decision: Decision,
+) -> Result<Option<Written>, String> {
+    let (piece, now) = disk.now(conflict);
+    let is_link = conflict.piece.kind == super::pieces::PieceKind::Links;
+    if !is_link && !same(now.as_ref(), decision.seen.as_ref()) {
+        conflict.in_use.value = now;
+        conflict.in_use.at = now_rfc3339();
+        conflict.piece = piece;
+        return Ok(None);
+    }
+    let value = match decision.answer {
+        Use::InUse => now,
+        Use::Waiting => conflict.waiting.value.clone(),
+        Use::Text => Some(typed(decision.text.as_deref(), conflict)?),
+    };
+    let mut written = Written::default();
+    let mut stands = piece;
+    if decision.answer != Use::InUse {
+        stands = disk.write(conflict, &stands, value.as_ref())?;
+        written = written_of(conflict, true);
+    }
+    conflict.decision = Some(Decided {
+        answer: decision.answer,
+        text: decision.text,
+        at: now_rfc3339(),
+        value,
+        piece: stands.clone(),
+    });
+    // A text can change on its way to the file, for example its last line end.
+    let on_disk = disk.now(conflict).1;
+    if let (Some(decided), false) = (conflict.decision.as_mut(), is_link) {
+        decided.value = on_disk;
+    }
+    Ok(Some(written))
+}
+
+/// CFR-FR-SEBT: a task that is not shared stays so.
+fn written_of(conflict: &Conflict, mark: bool) -> Written {
+    let is_task = conflict.unit.kind == UnitKind::Task;
+    Written {
+        marks: Mark::of(conflict).filter(|_| mark && conflict.shared).into_iter().collect(),
+        tasks: conflict
+            .unit
+            .id
+            .clone()
+            .filter(|_| is_task && conflict.shared)
+            .into_iter()
+            .collect(),
+        any: conflict.shared,
+    }
+}
+
+/// A value that the author typed, in the type of the two versions.
+fn typed(text: Option<&str>, conflict: &Conflict) -> Result<Value, String> {
+    let text = text.ok_or(super::disk::ERR_INVALID)?;
+    let is_number = [&conflict.in_use.value, &conflict.waiting.value]
+        .iter()
+        .any(|value| value.as_ref().is_some_and(Value::is_number));
+    if is_number {
+        let number: Value =
+            serde_json::from_str(text.trim()).map_err(|_| super::disk::ERR_INVALID)?;
+        return number.is_number().then_some(number).ok_or(super::disk::ERR_INVALID.to_string());
+    }
+    Ok(Value::from(text))
+}
+
+fn plan_entries(disk: &Disk<'_>, path: &str) -> Vec<PlanEntry> {
+    let text = disk.root.read_text(path).unwrap_or_default();
+    let Ok(plan) = crate::flow_validation::model::parse_valid(&text) else { return Vec::new() };
+    let entry = |item: crate::flow_validation::model::Item| PlanEntry {
+        id: item.id,
+        kind: serde_json::to_value(item.kind).unwrap_or_default(),
+        name: item.name,
+        parent_id: item.parent_id,
+        due: item.due,
+    };
+    plan.items.into_iter().map(entry).collect()
+}
+
+// ---- The open project ------------------------------------------------------------
+
+#[derive(Clone, Serialize)]
+struct Changed {
+    open: usize,
+}
+
+/// Tell the window and the status about the list.
+fn announce<R: tauri::Runtime>(app: &tauri::AppHandle<R>, list: &ConflictList) {
+    let open = list.conflicts.iter().filter(|conflict| conflict.is_open()).count();
+    let state = app.project_store::<SynthesisState>();
+    state.set(app, |status| status.sync.conflicts = u32::try_from(open).unwrap_or(u32::MAX));
+    let _ = app.emit_project(CHANGED, Changed { open });
+}
+
+/// CFR-FR-NZAS, CFR-FR-CKAE: the background thread found another list. `new` counts the
+/// conflicts that a join brought.
+pub fn on_join<R: tauri::Runtime>(app: &tauri::AppHandle<R>, new: usize) {
+    if let Ok(list) = Desk::open(app).and_then(|desk| desk.list()) {
+        announce(app, &list);
+    }
+    if new > 0 {
+        super::agent::wake(app, new);
+    }
+}
+
+fn finish<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    act: &str,
+    (outcome, written): (Outcome, Written),
+) -> Outcome {
+    let state = app.project_store::<SynthesisState>();
+    if let Some(worker) = state.worker().filter(|_| written.any) {
+        worker.decided(written.marks, written.tasks);
+    }
+    announce(app, &outcome.list);
+    logging::log_info(
+        app,
+        &logging::BUFFER,
+        &[Domain::Backend],
+        "conflicts of the synthesis branch were answered",
+        log_fields! {
+            "act" => act.to_string(),
+            "renewed" => outcome.renewed.len(),
+            "refused" => outcome.refused.len(),
+        },
+    );
+    outcome
+}
+
+/// The conflicts and the notices of the project.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn list_synthesis_conflicts<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<ConflictList, String> {
+    match Desk::open(&app) {
+        Ok(desk) => desk.list(),
+        // A project with no branch has nothing that waits.
+        Err(reason) if reason == ERR_NO_STORE => Ok(ConflictList::default()),
+        Err(reason) => Err(reason),
+    }
+}
+
+/// Write the answers of the author, and share them.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn decide_synthesis_conflicts<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    decisions: Vec<Decision>,
+) -> Result<Outcome, String> {
+    let done = Desk::open(&app)?.decide(decisions)?;
+    Ok(finish(&app, "decide", done))
+}
+
+/// Put back what one decision replaced.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn undo_synthesis_conflict<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    id: String,
+) -> Result<Outcome, String> {
+    let done = Desk::open(&app)?.undo(&id)?;
+    Ok(finish(&app, "undo", done))
+}
+
+/// Remove the decided conflicts and the notices.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn close_synthesis_conflicts<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<ConflictList, String> {
+    let list = Desk::open(&app)?.close()?;
+    announce(&app, &list);
+    Ok(list)
+}
+
+/// One image of a conflict as a data URL. `side` is `before`, `in_use`, or `waiting`.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn read_synthesis_conflict_image<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    id: String,
+    side: String,
+) -> Result<String, String> {
+    use base64::Engine as _;
+    let desk = Desk::open(&app)?;
+    let mut ledger = desk.book.read()?;
+    let conflict = ledger.find(&id).filter(|c| c.is_in(&desk.offset)).ok_or(ERR_UNKNOWN)?;
+    let value = match side.as_str() {
+        "before" => conflict.before.as_ref(),
+        "in_use" => conflict.in_use.value.as_ref(),
+        _ => conflict.waiting.value.as_ref(),
+    };
+    let bytes = value.and_then(|value| desk.disk().ok()?.blob(value)).ok_or(ERR_UNKNOWN)?;
+    let name = conflict.piece.key.first().map(String::as_str).unwrap_or_default();
+    let kind = match name.rsplit('.').next().unwrap_or_default().to_ascii_lowercase().as_str() {
+        "jpg" | "jpeg" => "jpeg",
+        "gif" => "gif",
+        "webp" => "webp",
+        "svg" => "svg+xml",
+        "avif" => "avif",
+        "bmp" => "bmp",
+        _ => "png",
+    };
+    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Ok(format!("data:image/{kind};base64,{data}"))
+}
+
+#[cfg(test)]
+mod tests;

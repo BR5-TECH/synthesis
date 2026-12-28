@@ -15,7 +15,8 @@ use std::path::Path;
 
 use git2::{IndexEntry, ObjectType, Oid, Repository, RepositoryState, Status};
 
-use super::sync::{CommitOutcome, REASON_CONFLICT, REASON_NO_IDENTITY};
+use super::conflicts::arrive::Mark;
+use super::sync::{CommitOutcome, REASON_MERGE, REASON_NO_IDENTITY};
 use crate::drafts::is_draft_event_rel;
 use crate::drafts::proof::{PROOF_PAGE_FILE, PROOF_RECORD_FILE};
 
@@ -32,9 +33,21 @@ pub struct Shares {
     /// The drafts roots of the projects whose every draft is shared.
     roots: BTreeSet<String>,
     all: bool,
+    /// The decisions about conflicts that the commit holds.
+    decided: BTreeSet<Mark>,
 }
 
 impl Shares {
+    /// Name the decisions of the author in the next commit.
+    pub fn decide(&mut self, marks: Vec<Mark>) {
+        self.decided.extend(marks);
+    }
+
+    /// Whether a task is shared.
+    pub fn any_task(&self) -> bool {
+        self.all || !self.ids.is_empty() || !self.roots.is_empty()
+    }
+
     /// Share one draft.
     pub fn add(&mut self, id: String) {
         self.ids.insert(id);
@@ -51,7 +64,7 @@ impl Shares {
         Shares { roots: BTreeSet::from([root]), ..Shares::default() }
     }
 
-    fn holds(&self, id: &str, dir: &str) -> bool {
+    pub fn holds(&self, id: &str, dir: &str) -> bool {
         self.all || self.ids.contains(id) || self.roots.iter().any(|root| dir.starts_with(root))
     }
 }
@@ -127,7 +140,7 @@ fn add_present(index: &mut git2::Index, path: &str) -> Result<(), git2::Error> {
 }
 
 /// Whether a file inside a draft's folder is committed draft storage.
-fn is_public(id: &str, rel: &str) -> bool {
+pub(in crate::synthesis_store) fn is_public(id: &str, rel: &str) -> bool {
     is_draft_event_rel(&format!("{id}/{rel}"), id, false)
 }
 
@@ -154,7 +167,7 @@ type Changes = BTreeMap<String, Vec<(String, bool)>>;
 /// nothing staged for the next one.
 pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String> {
     if repo.state() != RepositoryState::Clean {
-        return Err(REASON_CONFLICT.to_string());
+        return Err(REASON_MERGE.to_string());
     }
     let text = |step: &'static str| move |e: git2::Error| format!("{step}: {:?}", e.code());
     let signature = repo.signature().map_err(|_| REASON_NO_IDENTITY.to_string())?;
@@ -244,7 +257,11 @@ pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String>
         .diff_tree_to_tree(Some(&parent_tree), Some(&tree), None)
         .map(|diff| diff.deltas().len())
         .unwrap_or(0);
-    let message = format!("synthesis: update {count} files");
+    let mut message = format!("synthesis: update {count} files");
+    if !shares.decided.is_empty() {
+        let lines: Vec<String> = shares.decided.iter().map(Mark::line).collect();
+        message = format!("{message}\n\n{}", lines.join("\n"));
+    }
     repo.commit(Some("HEAD"), &signature, &signature, &message, &tree, &[&parent])
         .map_err(text("commit"))?;
     Ok(Pass { outcome: CommitOutcome::Committed, held })
@@ -434,30 +451,22 @@ fn copy_of(entry: &IndexEntry) -> IndexEntry {
     }
 }
 
-/// Whether `theirs` changes a draft of `held` since it left the local tip
-/// (SBY-FR-LEGR).
-pub fn changes_held(
-    repo: &Repository,
-    theirs: Oid,
-    held: &BTreeSet<String>,
-) -> Result<bool, git2::Error> {
-    if held.is_empty() {
-        return Ok(false);
-    }
-    let ours = repo.head()?.peel_to_commit()?.id();
-    let base = match repo.merge_base(ours, theirs) {
-        Ok(base) => Some(repo.find_commit(base)?.tree()?),
-        Err(e) if e.code() == git2::ErrorCode::NotFound => None,
-        Err(e) => return Err(e),
+/// Whether a file of the hidden worktree belongs to a task of `held`.
+pub fn is_held(path: &Path, held: &BTreeSet<String>) -> bool {
+    let id = |path: &str| match place(path) {
+        Place::Draft { id, .. } => Some(id.to_string()),
+        _ => None,
     };
-    let target = repo.find_commit(theirs)?.tree()?;
-    let diff = repo.diff_tree_to_tree(base.as_ref(), Some(&target), None)?;
-    let touches = |file: git2::DiffFile<'_>| {
-        file.path()
-            .and_then(Path::to_str)
-            .is_some_and(|path| matches!(place(path), Place::Draft { id, .. } if held.contains(id)))
+    path.to_str().and_then(|path| id(&path.replace('\\', "/"))).is_some_and(|id| held.contains(&id))
+}
+
+/// The tasks of `held` that a join changes (SBY-FR-LEGR).
+pub fn touched(changed: &git2::Diff<'_>, held: &BTreeSet<String>) -> BTreeSet<String> {
+    let of = |file: git2::DiffFile<'_>| match place(file.path()?.to_str()?) {
+        Place::Draft { id, .. } => held.get(id).cloned(),
+        _ => None,
     };
-    Ok(diff.deltas().any(|delta| touches(delta.old_file()) || touches(delta.new_file())))
+    changed.deltas().flat_map(|d| [of(d.old_file()), of(d.new_file())]).flatten().collect()
 }
 
 #[cfg(test)]

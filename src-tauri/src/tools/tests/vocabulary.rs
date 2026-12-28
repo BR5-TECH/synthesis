@@ -40,15 +40,15 @@ fn no_definition_carries_an_internal_word() {
         crate::tools::decide_task_changes::NAME,
         crate::tools::propose_new_task::NAME,
     ] {
-        assert!(name.contains("change") && !name.contains("openspec"), "{name}");
+        assert!(name.contains("task") && !name.contains("openspec"), "{name}");
     }
 }
 
-// PVC-FR-SQAF: `read_task` and `measure_document` take `change_id`, and
-// still accept `task_id` and the camelCase spellings.
+// PVC-FR-SQAF: `read_task` and `measure_document` take `task_id`, and still
+// accept the earlier names and the camelCase spellings.
 #[test]
-fn the_change_id_has_its_aliases() {
-    for key in ["change_id", "draft_id", "changeId", "draftId"] {
+fn the_task_id_has_its_aliases() {
+    for key in ["task_id", "taskId", "change_id", "changeId", "draft_id", "draftId"] {
         let read: task_read::ReadTaskArgs =
             serde_json::from_value(serde_json::json!({ key: "d-1" })).expect(key);
         assert_eq!(read.task_id, "d-1", "{key}");
@@ -58,16 +58,18 @@ fn the_change_id_has_its_aliases() {
     }
 }
 
-// PVC-FR-SQAF: the schema that a model receives names `change_id` alone.
+// PVC-FR-SQAF: the schema that a model receives names `task_id` alone.
 #[test]
-fn the_schemas_name_change_id_alone() {
+fn the_schemas_name_task_id_alone() {
     for schema in [task_read::parameters(), measure_document::parameters()] {
         let properties = schema["properties"].as_object().expect("an object");
-        assert!(properties.contains_key("change_id"), "{schema}");
-        for alias in ["draft_id", "draftId", "changeId"] {
+        assert!(properties.contains_key("task_id"), "{schema}");
+        for alias in ["change_id", "changeId", "draft_id", "draftId"] {
             assert!(!properties.contains_key(alias), "{alias} in {schema}");
         }
-        assert!(!schema.to_string().contains("task_id"), "{schema}");
+        for alias in ["change_id", "draft_id"] {
+            assert!(!schema.to_string().contains(alias), "{schema}");
+        }
     }
 }
 
@@ -223,16 +225,16 @@ fn the_literal_scan_reads_strings_and_skips_comments() {
     assert_eq!(string_literals(source), vec!["one \"two\"".to_string(), "raw \"x\"".to_string()]);
 }
 
-// PVC-FR-SQAF, TLC-FR-14: a call that gives both `change_id` and its alias
-// `task_id` names one argument twice. It does not decode, so the dispatcher
+// PVC-FR-SQAF, TLC-FR-14: a call that gives both `task_id` and its alias
+// `change_id` names one argument twice. It does not decode, so the dispatcher
 // refuses it with the retryable "arguments undecodable" refusal before the tool
 // runs. Neither value wins, whatever the order of the keys.
 #[test]
-fn a_call_with_change_id_and_task_id_does_not_decode() {
+fn a_call_with_two_names_of_the_task_id_does_not_decode() {
     for both in [
-        serde_json::json!({ "change_id": "d-1", "task_id": "d-2" }),
-        serde_json::json!({ "task_id": "d-2", "change_id": "d-1" }),
-        serde_json::json!({ "changeId": "d-1", "task_id": "d-2" }),
+        serde_json::json!({ "task_id": "d-1", "change_id": "d-2" }),
+        serde_json::json!({ "change_id": "d-2", "task_id": "d-1" }),
+        serde_json::json!({ "changeId": "d-1", "draft_id": "d-2" }),
     ] {
         let read = serde_json::from_value::<task_read::ReadTaskArgs>(both.clone());
         assert!(read.unwrap_err().to_string().contains("duplicate field"), "{both}");

@@ -112,6 +112,6 @@ mod tests {
         assert_eq!(whole.owner.unwrap().fragment_file, None);
         assert_eq!(target_of(None), DiscussionTarget::Map);
         let text = serde_json::to_string(&owner).unwrap();
-        assert_eq!(text, r#"{"target":{"kind":"draft","taskId":"dr"},"fragmentFile":"a.md"}"#);
+        assert_eq!(text, r#"{"target":{"kind":"draft","draftId":"dr"},"fragmentFile":"a.md"}"#);
     }
 }

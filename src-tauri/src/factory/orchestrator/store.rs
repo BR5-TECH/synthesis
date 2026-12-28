@@ -201,7 +201,11 @@ pub struct StateFile {
     pub gos: Vec<super::go::model::GoRecord>,
     /// FBR-FR-CJCH: the statuses of the last computation. `None` before the
     /// first one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::factory::brief::journal::store_statuses"
+    )]
     pub last_statuses: Option<crate::factory::brief::journal::Statuses>,
     /// FBR-FR-ESSI: the last visit of the author.
     #[serde(default, skip_serializing_if = "Option::is_none")]

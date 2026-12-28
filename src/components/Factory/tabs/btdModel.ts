@@ -130,7 +130,7 @@ export function refusalWords(reason: string): string {
       return "A cost limit of its milestone or release is reached.";
     case "not_approved":
       return "The task is not approved.";
-    case "no_change_request":
+    case "no_text":
       return "The task has no task.";
     case "waiting":
       return "The task waits for another task to merge.";

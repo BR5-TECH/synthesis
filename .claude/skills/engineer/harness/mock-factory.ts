@@ -34,7 +34,7 @@ import { NOT_HANDLED } from "./mock-github-polling";
 import { createGithubTask } from "./mock-github-plan";
 import { T7_LIVE_UNTIL, T7_RESTS, runNoteInboxRows } from "./mock-factory-runs";
 
-/** The names of the tasks of `mock-core.ts` that are tasks with no task. */
+/** The names of the tasks of `mock-core.ts` that are tasks that are not in the plan. */
 const TASK_NAMES: Record<string, string> = { "d-1": "NAW-new-artifact", "d-2": "Comments export" };
 
 /** `?factoryCreatePartial`: whether the first call of `create_feature_tasks` still stops. */
@@ -402,7 +402,7 @@ if (flag("factoryNextGate")) {
   for (const i of state.items) if (i.level === "step") i.level = "next_gate";
 }
 
-/** MPR-FR-GVOD / FOR-FR-KZHC: set the order of a task with no task, add it, or drop it (`after` null). */
+/** MPR-FR-GVOD / FOR-FR-KZHC: set the order of a task that is not in the plan, add it, or drop it (`after` null). */
 export function reworkUnpublished(featureId: string, taskId: string, after: string[] | null): void {
   const kept = state.unpublished.filter((u: Item) => u.taskId !== taskId);
   const held = state.unpublished.find((u: Item) => u.taskId === taskId);

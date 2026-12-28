@@ -168,7 +168,7 @@ pub const TASK_PROMPT_UNREADABLE: &str = "That change's prompt could not be read
 
 /// MDT-FR-OTUZ: a call carrying both targets, or neither.
 pub const MEASURE_NOT_ONE_TARGET: &str =
-    "Pass exactly one of `path`, for a project file, or `change_id`, for a change.";
+    "Pass exactly one of `path`, for a project file, or `task_id`, for a change.";
 
 /// MDT-FR-TWVZ: a path naming no file of the project.
 pub const MEASURE_FILE_NOT_FOUND: &str =

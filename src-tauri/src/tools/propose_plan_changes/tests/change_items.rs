@@ -1,8 +1,8 @@
-//! PPT-FR-JCPZ: the plan item of a `new_change` row.
+//! PPT-FR-JCPZ: the plan item of a `new_task` row.
 
 use super::*;
 
-// PPT-FR-QCTM, PPT-FR-JCPZ: a `new_change` row names the feature or the open
+// PPT-FR-QCTM, PPT-FR-JCPZ: a `new_task` row names the feature or the open
 // task that it is a task of, by number or by item id. Another item, an
 // item that is not in the plan is refused.
 #[test]
@@ -68,11 +68,11 @@ fn a_new_change_names_the_row_of_new_work() {
     for (name, rows, code) in [
         ("a later row", json!([change("a", json!({})), feature()]), "bad_parent_row"),
         ("a task", json!([of_type("Task"), change("a", json!({}))]), "bad_parent_row"),
-        ("a second change", second, "one_change_for_a_defect"),
+        ("a second change", second, "one_task_for_a_defect"),
         (
             "an order",
             json!([defect(), change("a", json!({ "after": [3] }))]),
-            "one_change_for_a_defect",
+            "one_task_for_a_defect",
         ),
         ("both", json!([feature(), change("a", json!({ "parent_issue": 2 }))]), "bad_rows"),
     ] {
@@ -91,7 +91,7 @@ fn a_new_change_names_the_row_of_new_work() {
     f.rows(json!([defect(), change("a", json!({}))])).unwrap();
     let thread = f.proposals().pop().unwrap();
     let add = || json!([{ "action": "add", "key": "b", "row": change("b", json!({})) }]);
-    assert_eq!(refused(f.updates(add())).code, "one_change_for_a_defect");
+    assert_eq!(refused(f.updates(add())).code, "one_task_for_a_defect");
     crate::map_plan::reject_row(&f.plan.app(), &thread.discussion_id, &thread.id, "a").unwrap();
     f.updates(add()).unwrap();
 }
@@ -166,8 +166,8 @@ fn the_tasks_of_a_feature_can_be_reworked() {
     new["parent_issue"] = json!(2);
     new["after"] = json!(["m", b.clone(), 3]);
     f.rows(json!([
-        { "key": "m", "op": "modify_change", "change": a, "name": "A", "body": "New.\n", "after": [] },
-        { "key": "d", "op": "drop_change", "change": b },
+        { "key": "m", "op": "modify_task", "change": a, "name": "A", "body": "New.\n", "after": [] },
+        { "key": "d", "op": "drop_task", "change": b },
         new,
     ]))
     .unwrap();
@@ -200,11 +200,11 @@ fn a_bad_rework_is_refused() {
     let f = Fixture::new();
     let a = open_change(&f, "A");
     let modify = |key: &str, more: Value| {
-        let mut row = json!({ "key": key, "op": "modify_change", "change": a });
+        let mut row = json!({ "key": key, "op": "modify_task", "change": a });
         row.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         row
     };
-    let drop = json!({ "key": "d", "op": "drop_change", "change": a });
+    let drop = json!({ "key": "d", "op": "drop_task", "change": a });
     let mut stray = drop.clone();
     stray["name"] = json!("X");
     let mut of_issue = create("i", "Issue");
@@ -217,7 +217,7 @@ fn a_bad_rework_is_refused() {
         ),
         (
             "a drop of another task",
-            json!([{ "key": "d", "op": "drop_change", "change": "d-x" }]),
+            json!([{ "key": "d", "op": "drop_task", "change": "d-x" }]),
             "not_an_open_task",
         ),
         ("nothing", json!([modify("m", json!({}))]), "no_change"),
@@ -244,7 +244,7 @@ fn a_prompt_with_a_broken_diagram_is_refused() {
     let (own, broken) = (fence("A->>: hi ->>"), fence("B->>: no ->>"));
     let a = open_change_with(&f, "A", &own);
     let modify =
-        |body: String| json!({ "key": "m", "op": "modify_change", "change": a, "body": body });
+        |body: String| json!({ "key": "m", "op": "modify_task", "change": a, "body": body });
     let mut new = task("n");
     new["body"] = json!(broken);
 
@@ -265,7 +265,7 @@ fn a_prompt_with_a_broken_diagram_is_refused() {
         assert!(refusal.message.starts_with(place), "{name}: {}", refusal.message);
         assert_eq!(refusal.message.lines().count(), 1, "{name}");
     }
-    let both = refused(f.rows(json!([new, { "key": "b", "op": "new_change", "name": "n" }])));
+    let both = refused(f.rows(json!([new, { "key": "b", "op": "new_task", "name": "n" }])));
     assert_eq!((both.code, rows::refused_count(&both)), ("rows_refused", 2));
     assert!(f.proposals().is_empty());
 
@@ -279,7 +279,7 @@ fn a_prompt_with_a_broken_diagram_is_refused() {
     assert!(refusal.message.starts_with("Update 1 of 1: "), "{}", refusal.message);
 }
 
-// PPT-FR-NSTR: in a discussion of a feature, a `new_change` row with no
+// PPT-FR-NSTR: in a discussion of a feature, a `new_task` row with no
 // `parent_issue` records the feature of the discussion.
 #[test]
 fn a_new_change_in_a_discussion_of_a_feature_belongs_to_it() {
@@ -317,7 +317,7 @@ fn an_update_reads_the_change_rows_that_the_proposal_keeps() {
     feature["type"] = json!("Feature");
     let mut second = task("n2");
     second["after"] = json!(["n1"]);
-    let modify = json!({ "key": "m", "op": "modify_change", "change": a, "name": "A2" });
+    let modify = json!({ "key": "m", "op": "modify_task", "change": a, "name": "A2" });
     f.rows(json!([feature, task("n1"), second, modify])).unwrap();
     let mut plan_item = create("t", "Task");
     plan_item["type"] = json!("Task");
@@ -327,7 +327,7 @@ fn an_update_reads_the_change_rows_that_the_proposal_keeps() {
         row["after"] = json!([key]);
         row
     };
-    let drop = json!({ "op": "drop_change", "change": a });
+    let drop = json!({ "op": "drop_task", "change": a });
     let action =
         |action: &str, key: &str, row: Value| json!({ "action": action, "key": key, "row": row });
     let withdraw = json!({ "action": "withdraw", "key": "n1" });

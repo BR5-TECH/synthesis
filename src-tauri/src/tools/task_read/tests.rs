@@ -87,7 +87,7 @@ fn the_description_says_what_the_stored_status_means_and_is_the_spec_quote() {
 }
 
 /// RDT-FR-02, PVC-FR-SQAF: the fixed description, and a schema declaring
-/// `change_id`, `offset`, and `limit` alone. The alias `task_id` is not in it.
+/// `task_id`, `offset`, and `limit` alone. The alias `task_id` is not in it.
 #[test]
 fn definition_declares_three_parameters_and_no_other() {
     let fixture = TaskFixture::new();
@@ -95,8 +95,8 @@ fn definition_declares_three_parameters_and_no_other() {
     assert_eq!(definition.description, DESCRIPTION);
 
     let schema = definition.parameters;
-    assert_eq!(schema["required"], serde_json::json!(["change_id"]));
-    assert_eq!(schema["properties"]["change_id"]["description"], CHANGE_ID_DESCRIPTION);
+    assert_eq!(schema["required"], serde_json::json!(["task_id"]));
+    assert_eq!(schema["properties"]["task_id"]["description"], TASK_ID_DESCRIPTION);
     assert_eq!(schema["properties"]["offset"]["description"], OFFSET_DESCRIPTION);
     assert_eq!(schema["properties"]["limit"]["description"], LIMIT_DESCRIPTION);
     assert_eq!(schema["properties"]["offset"]["type"], "integer");
@@ -105,8 +105,16 @@ fn definition_declares_three_parameters_and_no_other() {
     let properties = schema["properties"].as_object().expect("an object");
     assert_eq!(properties.len(), 3, "three parameters and no other");
     for absent in [
-        "version", "entryId", "entry_id", "revision", "at", "path", "draftId", "draft_id",
+        "version",
+        "entryId",
+        "entry_id",
+        "revision",
+        "at",
+        "path",
+        "draftId",
+        "draft_id",
         "changeId",
+        "change_id",
     ] {
         assert!(properties.get(absent).is_none(), "{absent} is not a parameter");
     }
@@ -199,7 +207,7 @@ fn never_returns_sibling_storage() {
 // ---------------------------------------------------------------------------
 
 /// RDT-FR-05, RDT-FR-07: a structured record carrying exactly the five documented fields.
-// PVC-FR-TKJW, RDT-FR-01: the id of the change is `change_id` on the wire.
+// PVC-FR-TKJW, RDT-FR-01: the id of the change is `task_id` on the wire.
 #[test]
 fn output_is_a_record_of_exactly_five_fields() {
     let fixture = TaskFixture::new();
@@ -208,8 +216,8 @@ fn output_is_a_record_of_exactly_five_fields() {
     let json = serde_json::to_value(fixture.read(&id).expect("reads")).expect("serialises");
     let mut keys: Vec<_> = json.as_object().expect("an object").keys().cloned().collect();
     keys.sort();
-    assert_eq!(keys, vec!["change_id", "content", "name", "prompt_path", "status"]);
-    assert_eq!(json["change_id"], serde_json::json!(id));
+    assert_eq!(keys, vec!["content", "name", "prompt_path", "status", "task_id"]);
+    assert_eq!(json["task_id"], serde_json::json!(id));
     assert_eq!(json["name"], serde_json::json!("shape"));
     assert_eq!(json["prompt_path"], serde_json::json!("shape.md"));
     // RDT-FR-05, RDT-FR-07: `status` serialises as the wire spelling a model reads, not as
@@ -638,7 +646,7 @@ fn logs_the_task_id_and_no_returned_material() {
     assert_eq!(refusal.fields["reason"], serde_json::json!("task_not_found"));
     assert_eq!(
         crate::tools::tests::sorted_keys(refusal),
-        vec!["task_id", "reason", "retryable", "tool"],
+        vec!["reason", "retryable", "task_id", "tool"],
     );
     assert_eq!(
         refusal.fields["task_id"],

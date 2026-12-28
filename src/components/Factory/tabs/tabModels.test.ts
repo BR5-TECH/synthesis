@@ -151,7 +151,7 @@ describe("the task model", () => {
     expect(countLine([item("a", "task"), item("b", "task", { approval: "proposed" })])).toBe("2 tasks · 1 approved");
   });
 
-  it("CRA-FR-DICC, CRA-FR-RCBB: the count line names the tasks with no task where any, and their rows have ids of their own", () => {
+  it("CRA-FR-DICC, CRA-FR-RCBB: the count line names the tasks that are not in the plan where any, and their rows have ids of their own", () => {
     const items = [item("a", "task"), item("b", "task", { approval: "proposed" })];
     expect(countLine(items, 2)).toBe("2 tasks · 1 approved · 2 with no task yet");
     expect(unpublishedRowId("d-1")).toBe("task:d-1");
@@ -200,7 +200,7 @@ describe("the task model", () => {
     expect(taskPath({ kind: "openspec", change: "add-x" })).toBe("openspec/changes/add-x");
     expect(taskKind({ kind: "openspec", change: "add-x" })).toBe("OpenSpec change");
     expect(approvalRefusal({ code: "stale_plan" })).toContain("The plan changed since you read it");
-    expect(approvalRefusal("no_change_request")).toBe("This task has no task yet");
+    expect(approvalRefusal("no_text")).toBe("This task has no task yet");
     expect(approvalRefusal({ code: "not_approvable" })).toBe("This item cannot be approved");
   });
 

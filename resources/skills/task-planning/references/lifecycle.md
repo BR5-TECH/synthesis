@@ -2,8 +2,8 @@
 
 Each step below has one owner. You propose. The author decides. The Factory runs only what the author approved and started.
 
-1. **Proposed.** You record a `new_change` row of `propose_plan_changes`. Nothing is created yet. The author accepts or rejects the row on its card, or asks you for another split.
-2. **No task yet.** On the accept, the application creates a change of the feature, and no task. The feature is the one that the row names in `parent_issue`, or else the feature of the discussion. A row that names a defect or a task links the change to it at once, and step 3 does not apply. The task list of the feature shows it with the mark `no task yet`. The author refines the text in the tab of the change, and reworks the set with you in the task tab: you propose `modify_change`, `drop_change`, and `new_change` rows.
+1. **Proposed.** You record a `new_task` row of `propose_plan_changes`. Nothing is created yet. The author accepts or rejects the row on its card, or asks you for another split.
+2. **No task yet.** On the accept, the application creates a change of the feature, and no task. The feature is the one that the row names in `parent_issue`, or else the feature of the discussion. A row that names a defect or a task links the change to it at once, and step 3 does not apply. The task list of the feature shows it with the mark `no task yet`. The author refines the text in the tab of the change, and reworks the set with you in the task tab: you propose `modify_task`, `drop_task`, and `new_task` rows.
 3. **Task created.** When the author agrees with the scope, **Create tasks** makes the tasks of all tasks of the feature in one action: the name as the title, the prompt as the body, the feature as its parent, and the HLD IDs of the feature. It links each change to its task and adds the dependency edges.
 4. **Approved.** The same action approves the tasks and the feature, unless the author turns that off. The author can also approve a task later. A task of a feature that is not approved cannot be approved to run. When the text of the task changes after the approval, the approval no longer matches, and the task waits for a new approval.
 5. **Ready and started.** A task is ready when it is approved and each task that blocks it is merged or dropped. The author starts it, alone or in a batch, or the autonomy level starts it. Then a run implements it on its own branch.
@@ -23,7 +23,7 @@ When OpenSpec mode is on, the task of a task is an OpenSpec change, and the auth
 Read the status of the task in the Factory state and tell the author the reason:
 
 - `not_approved`: the task or its feature waits for the approval of the author.
-- `no_task_text`: the task has no linked task.
+- `no_text`: the task has no linked task.
 - `waiting`: a task that it waits on is not merged or dropped yet.
 - `held`: the author held it until another task merges.
 - `ready`: it can start. The author starts it, or the autonomy level does.

@@ -160,7 +160,7 @@ fn a_feature_sees_its_stories_its_hld_and_its_release() {
 }
 
 // FDS-FR-YUXW, FDS-FR-ZAOO, FDS-FR-ORXA: the task surface of a
-// feature sees the feature with its stories, each task with no task
+// feature sees the feature with its stories, each task that is not in the plan
 // and its id, the one of each task, the edges, and the HLD. The selected one
 // comes first after the stories.
 #[test]
@@ -407,10 +407,10 @@ fn the_planning_prompt_says_how_a_task_is_written() {
     const REWORK: &str = "the author creates the tasks with **Create tasks**";
     let planning = prompt_template(OriginKind::FactoryDiscussion(FactorySlot::Planning));
     for needle in [
-        "`new_change` row",
+        "`new_task` row",
         "as few tasks as",
-        "`modify_change` to change",
-        "`drop_change` to remove",
+        "`modify_task` to change",
+        "`drop_task` to remove",
         REWORK,
     ] {
         assert!(planning.contains(needle), "the planning prompt lacks {needle}");

@@ -44,7 +44,7 @@ export const unpublishedRowId = (taskId: string): string => `task:${taskId}`;
 export const taskOfRowId = (rowId: string | null): string | null =>
   rowId?.startsWith("task:") ? rowId.slice("task:".length) : null;
 
-/** CRA-FR-RCBB: the mark of a task with no task. */
+/** CRA-FR-RCBB: the mark of a task that is not in the plan. */
 export const NOT_IN_PLAN_MARK = "no task yet";
 
 /** CRA-FR-RFPI: the button at the foot of the list, and the act of the dialog without its ellipsis. */
@@ -114,7 +114,7 @@ export function approvalRefusal(reason: unknown): string {
   switch (factoryErrorCode(reason)) {
     case "stale_plan":
       return STALE_PLAN;
-    case "no_change_request":
+    case "no_text":
       return "This task has no task yet";
     case "not_approvable":
       return "This item cannot be approved";

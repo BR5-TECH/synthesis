@@ -37,7 +37,7 @@ export function goFeatures(preview: GoPreview, plan: FactoryPlan | null): Set<st
 }
 
 /**
- * BTD-FR-SKQS: clear or select a row. A task with no task that waits
+ * BTD-FR-SKQS: clear or select a row. A task that is not in the plan that waits
  * for a cleared one has no order without it, so it is cleared too. A selected
  * one selects what it waits for.
  */
@@ -127,7 +127,7 @@ export function goStarts(
 
 const LEFT_OUT: Readonly<Record<GoLeftOutReason, (n: number) => string>> = {
   shelved: (n) => `${n} on the shelf`,
-  no_change_request: (n) => `${n} ${n === 1 ? "has" : "have"} no task yet`,
+  no_text: (n) => `${n} ${n === 1 ? "has" : "have"} no task yet`,
   delivered_outside: (n) => `${n} done outside the Factory`,
   finished: (n) => `${n} finished`,
 };

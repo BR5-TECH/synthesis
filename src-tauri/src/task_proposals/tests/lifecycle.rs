@@ -208,7 +208,7 @@ fn recording_a_proposal_announces_it_as_pending() {
 
     let events = seen.lock().unwrap_or_else(|e| e.into_inner()).clone();
     assert_eq!(events.len(), 1, "one event, on the recording");
-    assert_eq!(events[0]["draftId"], f.task_id.as_str());
+    assert_eq!(events[0]["taskId"], f.task_id.as_str());
     assert_eq!(events[0]["proposal"]["id"], proposal.id.as_str());
     assert_eq!(
         events[0]["proposal"]["state"], "pending",

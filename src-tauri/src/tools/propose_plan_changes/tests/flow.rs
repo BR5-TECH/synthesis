@@ -118,7 +118,7 @@ fn the_plan_fields_are_checked() {
     assert_eq!(refusal.code, "release_not_allowed");
     assert_eq!(refusal.message, "Row 1: only a milestone or a defect has a release.");
     let refusal = refused(f.rows(
-        json!([{ "key": "a", "op": "new_change", "name": "N", "body": "B", "release": "R1" }]),
+        json!([{ "key": "a", "op": "new_task", "name": "N", "body": "B", "release": "R1" }]),
     ));
     assert_eq!(refusal.code, "release_not_allowed");
     // A defect and a milestone take a release.
@@ -202,7 +202,7 @@ fn an_update_of_a_flow_proposal_reads_the_flow() {
     assert_eq!(refusal.code, "source_changed");
 }
 
-/// PPT-FR-JCPZ: a `new_change` row of a Flow plan names its item by id.
+/// PPT-FR-JCPZ: a `new_task` row of a Flow plan names its item by id.
 #[test]
 fn a_new_change_of_a_flow_names_an_item_by_its_id() {
     let f = flow_fixture();

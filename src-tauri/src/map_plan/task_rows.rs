@@ -20,7 +20,7 @@ fn unavailable() -> Applied {
     failed(ERR_CHANGE_UNAVAILABLE, "The change is no task without a task any more.")
 }
 
-/// MPR-FR-INZT: whether the task is an unpublished task with no task
+/// MPR-FR-INZT: whether the task is an unpublished task that is not in the plan
 /// and no issue of a failed create, and no run holds it.
 fn is_open<R: tauri::Runtime>(app: &tauri::AppHandle<R>, task_id: &str) -> bool {
     let recorded = Snapshot::take(app, &LiveEffects).is_ok_and(|s| {

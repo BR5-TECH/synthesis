@@ -126,20 +126,19 @@ fn lenient_limit<'de, D: serde::Deserializer<'de>>(
 
 /// One ranked task (DST-FR-10).
 ///
-/// Exactly `change_id`, `name`, `status`, `prompt_path`, `excerpt`, and `score`.
+/// Exactly `task_id`, `name`, `status`, `prompt_path`, `excerpt`, and `score`.
 /// The `index` the underlying hit carries is constant across every match this
 /// tool can return, its `path` is the record's own `prompt_path` said twice, and
 /// a model can act on neither `node_id` nor `chunk_ordinal`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TaskSearchMatch {
-    /// The DST contract surface names this field `change_id` (PVC-FR-HMJD).
+    /// The DST contract surface names this field `task_id` (PVC-FR-HMJD).
     /// The Rust field keeps its internal name (PVC-FR-ODXM).
-    #[serde(rename = "change_id")]
     pub task_id: String,
     pub name: String,
     pub status: TaskStatus,
     /// DST-FR-11: task-relative and informational. Not a path `read_file`
-    /// resolves to this prompt — what the model carries forward is `change_id`.
+    /// resolves to this prompt — what the model carries forward is `task_id`.
     pub prompt_path: String,
     pub excerpt: String,
     pub score: f32,
@@ -150,7 +149,6 @@ pub struct TaskSearchMatch {
 pub struct TaskSearchOutput {
     /// PVC-FR-TKJW, DST-FR-01: the model reads this list as `changes`. The
     /// Rust field keeps its internal name (PVC-FR-ODXM).
-    #[serde(rename = "changes")]
     pub tasks: Vec<TaskSearchMatch>,
 }
 

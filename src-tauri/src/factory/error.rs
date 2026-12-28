@@ -42,7 +42,7 @@ pub const ERR_NOT_APPROVABLE: &str = "not_approvable";
 /// FOR-FR-RBYU.
 pub const ERR_DELIVERED_OUTSIDE: &str = "delivered_outside";
 /// FOR-FR-QIHM.
-pub const ERR_NO_TASK_TEXT: &str = "no_change_request";
+pub const ERR_NO_TASK_TEXT: &str = "no_text";
 /// The item is not in the plan.
 pub const ERR_UNKNOWN_ITEM: &str = "unknown_item";
 /// FOR-FR-OEMA.

@@ -10,9 +10,9 @@ pub(super) const KEY_INPUT_MAX_CHARS: usize = 200;
 /// CVL-FR-DUUO: the arguments that identify a call of each tool, in the order
 /// they are tried. A tool that this table does not name has no key input.
 ///
-/// The tools carry their current names (PVC-FR-RWDM). `task_id`, `changeId`,
-/// and `taskId` are the aliases of `change_id` that `read_task` and
-/// `measure_document` still accept (PVC-FR-SQAF).
+/// The tools carry their current names (PVC-FR-RWDM). `task_id`,
+/// `draft_id`, and their camelCase forms are the aliases of `task_id` that
+/// `read_task` and `measure_document` still accept (PVC-FR-SQAF).
 fn key_arguments(tool: &str) -> &'static [&'static str] {
     match tool {
         "search_specifications"
@@ -21,8 +21,8 @@ fn key_arguments(tool: &str) -> &'static [&'static str] {
         | "search_documents"
         | "search_skills" => &["query"],
         "read_file" | "create_document" => &["path"],
-        "measure_document" => &["path", "change_id", "draft_id", "changeId", "draftId"],
-        "read_change" => &["change_id", "draft_id", "changeId", "draftId"],
+        "measure_document" => &["path", "task_id", "change_id", "draft_id", "changeId", "draftId"],
+        "read_task" => &["task_id", "change_id", "draft_id", "changeId", "draftId"],
         "get_document" => &["id"],
         "load_skill" | "propose_new_task" => &["name"],
         // MRT-FR-NFTM.
@@ -111,6 +111,7 @@ mod tests {
             ("read_file", serde_json::json!({ "path": "src/a.rs" }), "src/a.rs"),
             ("create_document", serde_json::json!({ "path": "./docs/HLD.md" }), "docs/HLD.md"),
             ("measure_document", serde_json::json!({ "path": "doc.md" }), "doc.md"),
+            ("measure_document", serde_json::json!({ "task_id": "d-0" }), "d-0"),
             ("measure_document", serde_json::json!({ "change_id": "d-1" }), "d-1"),
             ("measure_document", serde_json::json!({ "task_id": "d-3" }), "d-3"),
             ("read_task", serde_json::json!({ "change_id": "d-2" }), "d-2"),

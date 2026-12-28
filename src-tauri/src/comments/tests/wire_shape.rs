@@ -224,7 +224,7 @@ fn an_artifact_proposal_hunk_and_a_stored_task_one_both_parse() {
     );
     assert_eq!(serde_json::from_value::<Attachment>(json).unwrap(), stored);
 
-    let older = r#"{"kind":"proposalHunk","proposalId":"p1","hunkId":"h2","taskId":"d3","path":"prompt.md"}"#;
+    let older = r#"{"kind":"proposalHunk","proposalId":"p1","hunkId":"h2","draftId":"d3","path":"prompt.md"}"#;
     let parsed: Attachment = serde_json::from_str(older).unwrap();
     assert_eq!(
         parsed,

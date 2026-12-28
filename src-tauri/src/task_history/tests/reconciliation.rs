@@ -365,7 +365,7 @@ fn a_rolled_back_acceptance_withdraws_its_entry_and_a_refusal_announces_nothing(
 
     let events = seen.lock().unwrap_or_else(|e| e.into_inner()).clone();
     assert_eq!(events.len(), 1);
-    assert_eq!(events[0]["draftId"], f.task_id);
+    assert_eq!(events[0]["taskId"], f.task_id);
     assert!(events[0]["entry"].is_null());
 
     // A refusal announces nothing.
@@ -387,7 +387,7 @@ fn the_event_carries_an_entry_when_one_becomes_visible_and_null_when_one_is_with
     // DHS-FR-07 / DHS-FR-22: a first acceptance exposes two versions, oldest
     // first — the `Original` it settled and the version it produced.
     assert_eq!(events.len(), 2, "one event per version that became visible");
-    assert_eq!(events[0]["draftId"], f.task_id);
+    assert_eq!(events[0]["taskId"], f.task_id);
     assert_eq!(events[0]["entry"]["id"], original.id);
     assert_eq!(events[0]["entry"]["seq"], 1);
     assert_eq!(events[0]["entry"]["source"]["kind"], "original");

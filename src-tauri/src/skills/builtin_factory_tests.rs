@@ -11,7 +11,7 @@ use super::*;
 use crate::agent_conversations::{prompt_template, OriginKind};
 use crate::comments::FactorySlot;
 use crate::factory::orchestrator::model::ItemStatus;
-use crate::tools::propose_plan_changes::rows::{self, OP_CREATE, OP_TASK, OP_TASK_ALIAS};
+use crate::tools::propose_plan_changes::rows::{self, OP_ALIASES, OP_CREATE, OP_TASK};
 use crate::tools::{
     ask_discussion_questions, create_document, factory_tools, plan_issue_read,
     propose_plan_changes, propose_prompt_changes,
@@ -187,7 +187,7 @@ fn the_feature_body_example_follows_the_feature_form() {
     assert!(text.contains(&format!("`{OP_CREATE}` row of `{}`", propose_plan_changes::NAME)));
 }
 
-// DSL-FR-YEDR, DSL-FR-XESR, FDS-FR-ZGXD: a task is one `new_change`
+// DSL-FR-YEDR, DSL-FR-XESR, FDS-FR-ZGXD: a task is one `new_task`
 // row with a name and a body, never a `create_issue` row for its task, because
 // the author creates the task (per `FOR-factory-orchestrator.md` FOR-FR-EWIO).
 // The skills and the prompts that plan a feature ask for few of them.
@@ -211,7 +211,9 @@ fn the_tasks_skill_writes_a_task_as_a_new_change_row() {
     }
     for (name, _) in SKILLS {
         for (path, body) in skill_texts(name) {
-            assert!(!body.contains(OP_TASK_ALIAS), "{path} names the internal row kind");
+            for (alias, _) in OP_ALIASES {
+                assert!(!body.contains(alias), "{path} names the earlier `op` {alias}");
+            }
         }
     }
 }
@@ -311,7 +313,7 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
     // The gap kinds of the HLD index (per `HLI-hld-index.md` HLI-FR-KMWT,
     // HLI-FR-XBRW).
     let gap_kinds = ["changed_since_planned", "off_hld", "unknown_citations"];
-    // PPT-FR-JCPZ: the field of a `new_change` row that names its item.
+    // PPT-FR-JCPZ: the field of a `new_task` row that names its item.
     // TCV-FR-GRJP: the state of an answer that is not one word.
     // RST-FR-MWAE: a mode of a message.
     let row_fields = ["parent_issue", "ticket_only", "not_covered", "asks_nothing", "after_step"];

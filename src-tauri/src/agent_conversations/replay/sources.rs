@@ -61,16 +61,18 @@ fn argument(call: &rig::completion::message::ToolCall, name: &str) -> Option<Str
     (!value.is_empty()).then(|| value.to_string())
 }
 
-/// PVC-FR-SQAF: the id of the change a call names, under `change_id` or one of
+/// PVC-FR-SQAF: the id of the task a call names, under `task_id` or one of
 /// the aliases that the tools accept.
-fn change_id(call: &rig::completion::message::ToolCall) -> Option<String> {
-    ["change_id", "draft_id", "changeId", "draftId"].into_iter().find_map(|n| argument(call, n))
+fn task_id(call: &rig::completion::message::ToolCall) -> Option<String> {
+    ["task_id", "change_id", "draft_id", "changeId", "draftId"]
+        .into_iter()
+        .find_map(|n| argument(call, n))
 }
 
 /// ERP-FR-NKLF: the source a call reads, where the tool reads one file and its
 /// call names a file. `load_skill` and `read_implementation_file` name a skill
 /// and a file of an implementation run, which this turn does not resolve, so
-/// they get no stamp. A change is named by `change_id`, or by its alias
+/// they get no stamp. A task is named by `task_id`, or by its alias
 /// `task_id` (PVC-FR-SQAF). Pure.
 pub(in crate::agent_conversations) fn source_of(
     call: &rig::completion::message::ToolCall,
@@ -79,9 +81,9 @@ pub(in crate::agent_conversations) fn source_of(
         "read_file" => argument(call, "path").map(Source::Worktree),
         "measure_document" => match argument(call, "path") {
             Some(path) => Some(Source::Worktree(path)),
-            None => change_id(call).map(Source::TaskPrompt),
+            None => task_id(call).map(Source::TaskPrompt),
         },
-        "read_task" => change_id(call).map(Source::TaskPrompt),
+        "read_task" => task_id(call).map(Source::TaskPrompt),
         "read_openspec_spec" => argument(call, "capability")
             .filter(|c| !c.contains('/') && !c.contains(".."))
             .map(|c| Source::Worktree(format!("openspec/specs/{c}/spec.md"))),
@@ -127,8 +129,9 @@ mod tests {
             source_of(&call("measure_document", path)),
             Some(Source::Worktree("docs/a.md".into()))
         );
-        // PVC-FR-SQAF: a change is named by `change_id` or by its alias.
+        // PVC-FR-SQAF: a task is named by `task_id` or by its alias.
         for task in [
+            serde_json::json!({ "task_id": "d1" }),
             serde_json::json!({ "change_id": "d1" }),
             serde_json::json!({ "task_id": "d1" }),
             serde_json::json!({ "draftId": "d1" }),

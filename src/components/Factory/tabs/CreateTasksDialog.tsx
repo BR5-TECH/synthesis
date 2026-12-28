@@ -16,13 +16,13 @@ import type { FeatureTasksAnswer } from "../../../types/factory";
 import { Modal } from "../../TasksPanelParts";
 import { createRefusal, createTasksLabel } from "./featureTasksModel";
 
-/** One task with no task yet, or whose creation did not end. */
+/** One task that is not in the plan yet, or whose creation did not end. */
 export interface PendingChange {
   taskId: string;
   title: string;
   after: string[];
   itemId: string | null;
-  /** What the stored order names outside the feature: a plan item, or a task with no task. They stay choices, so no order goes without a word. */
+  /** What the stored order names outside the feature: a plan item, or a task that is not in the plan. They stay choices, so no order goes without a word. */
   outside: { itemId: string; title: string }[];
 }
 

@@ -592,7 +592,7 @@ fn replayed_calls(plan: &ReplayPlan) -> Vec<String> {
 }
 
 /// The plan of a turn on a discussion of `target` in `root`, where arch
-/// answered T1 with one stored call of `propose_task_edits`, and both
+/// answered T1 with one stored call of `propose_change_edits`, and both
 /// `propose_task_edits` and `propose_openspec_change_edits` are offered.
 fn plan_on(root: &crate::fs::RootFs, target: &DiscussionTarget) -> ReplayPlan {
     let thread = crate::comments::open_discussion_unchecked(
@@ -627,7 +627,7 @@ fn plan_on(root: &crate::fs::RootFs, target: &DiscussionTarget) -> ReplayPlan {
     let memory = ReplayMemory::default();
     memory.capture(
         memory_key(&thread),
-        entry(&t1, Some(&a1), call_round("c1", crate::tools::propose_task_changes::NAME)),
+        entry(&t1, Some(&a1), call_round("c1", "propose_change_edits")),
     );
     let offered =
         [crate::tools::propose_task_changes::NAME, crate::tools::propose_change_edits::NAME]
@@ -652,9 +652,8 @@ fn plan_on(root: &crate::fs::RootFs, target: &DiscussionTarget) -> ReplayPlan {
 }
 
 // PVC-FR-LGYT, PVC-FR-PXOE: on an OpenSpec change discussion, a stored call of
-// `propose_task_edits` is an old call of the OpenSpec tool, so the replay
-// gives it the current name. On a change of the Changes panel, the same entry
-// is a call of the change tool and keeps its name.
+// `propose_change_edits` is an old call of the OpenSpec tool. On a task of the
+// Tasks panel, the same entry is an old call of the task tool.
 #[test]
 fn the_target_kind_tells_the_current_name_of_a_replayed_call() {
     assert_eq!(crate::tools::propose_task_changes::NAME, "propose_task_edits");

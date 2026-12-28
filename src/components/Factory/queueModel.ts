@@ -58,7 +58,7 @@ export function statusWord(item: FactoryItem, labelOf: (itemId: string) => strin
   switch (item.status) {
     case "not_approved":
       return "to approve";
-    case "no_change_request":
+    case "no_text":
       return "no task";
     case "shelved":
       return "on the shelf";

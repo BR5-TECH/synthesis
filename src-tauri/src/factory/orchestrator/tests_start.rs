@@ -497,8 +497,5 @@ fn a_task_link_that_names_no_task_is_no_task() {
     let state = get_state_impl(&app, &BUFFER, &fx).unwrap();
     let item = state.items.iter().find(|i| i.item_id == "d1").unwrap();
     assert_eq!(item.task_text, None);
-    assert_eq!(
-        approve_impl(&app, &BUFFER, &fx, "d1", &rev(&h, &fx)).unwrap_err().code,
-        "no_change_request"
-    );
+    assert_eq!(approve_impl(&app, &BUFFER, &fx, "d1", &rev(&h, &fx)).unwrap_err().code, "no_text");
 }

@@ -307,7 +307,7 @@ fn the_view_excludes_rows_claimed_since_the_poll() {
         "configuration",
         "repository",
         "polling",
-        "tasks",
+        "readyIssues",
         "stale",
         "lastErrorCode",
         "lastError",

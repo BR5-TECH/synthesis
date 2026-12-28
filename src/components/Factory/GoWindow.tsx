@@ -332,7 +332,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
           )}
           {areas.length > 0 && <span className="fac-go__areas">{areas.join(", ")}</span>}
         </span>
-        {/* BTD-FR-GKVX: only a task with no task has an order that is still open. */}
+        {/* BTD-FR-GKVX: only a task that is not in the plan has an order that is still open. */}
         {row.creates && !off && others.length > 0 && !(isPackage && row.creates.taskId === null) && (
           <details className="fac-go__waits">
             <summary>Waits for</summary>

@@ -391,7 +391,7 @@ mod tests {
         let s = std::sync::Arc::clone(&seen);
         app.listen(TASK_PROMPT_CHANGED, move |event| {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(event.payload()) {
-                let id = v.get("draftId").and_then(|x| x.as_str()).unwrap_or("");
+                let id = v.get("taskId").and_then(|x| x.as_str()).unwrap_or("");
                 let at = v.get("promptActivityAt").and_then(|x| x.as_str()).unwrap_or("");
                 s.lock().unwrap().push((id.to_string(), at.to_string()));
             }

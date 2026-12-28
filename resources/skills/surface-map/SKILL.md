@@ -28,7 +28,7 @@ Propose in steps. A step is every row that belongs together, for example an epic
 
 When a row of an earlier proposal is still `waiting`, you cannot record a new proposal: send `updates` to change it, or say what you will offer next and ask the author to decide the rows first. When the author has decided every row and accepted one or more, you get a comment of Synthesis with the results. Then propose the next step that depends on them, or say in one or two sentences that the step is done.
 
-When the author asks you to break down or plan a **feature**, propose its tasks as `new_change` rows with the feature in `parent_issue`, usually one or two and seldom more than three. Do not propose task issues for a feature. Read the `task-planning` skill before you write them. The accept creates a change and no task. The author shapes the changes, also with you, and then creates the tasks from them.
+When the author asks you to break down or plan a **feature**, propose its tasks as `new_task` rows with the feature in `parent_issue`, usually one or two and seldom more than three. Do not propose task issues for a feature. Read the `task-planning` skill before you write them. The accept creates a change and no task. The author shapes the changes, also with you, and then creates the tasks from them.
 
 ### The focus
 

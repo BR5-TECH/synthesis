@@ -20,7 +20,7 @@ export interface RequestWork {
   kind: "feature" | "task" | "defect" | "change";
   id: string;
   title: string;
-  /** `no_task` is a task with no task yet. */
+  /** `no_task` is a task that is not in the plan yet. */
   status: FactoryItemStatus | "no_task";
   pullRequest: { url: string; state: "open" | "merged" | "closed" } | null;
 }

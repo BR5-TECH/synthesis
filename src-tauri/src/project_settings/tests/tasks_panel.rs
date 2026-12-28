@@ -44,7 +44,7 @@ fn one_damaged_tasks_field_does_not_cost_the_other() {
     std::fs::create_dir_all(dir.path().join(".synthesis")).unwrap();
     std::fs::write(
         dir.path().join(".synthesis/local.toml"),
-        "[tasks_panel]\nstatusFilter = \"constellation\"\ntextFilter = \"spec\"\nexpandedFolders = [\"UI\"]\n",
+        "[drafts_panel]\nstatusFilter = \"constellation\"\ntextFilter = \"spec\"\nexpandedFolders = [\"UI\"]\n",
     )
     .unwrap();
 

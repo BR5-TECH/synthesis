@@ -209,7 +209,7 @@ describe("feature tab", () => {
     expect(discussionColumnState(factoryKindColumn("feature")).ratio).not.toEqual(before);
   });
 
-  it("RMP-FR-NTCR: the outline lists the tasks of the feature and its tasks with no task, and an entry opens the task tab on it", async () => {
+  it("RMP-FR-NTCR: the outline lists the tasks of the feature and its tasks that are not in the plan, and an entry opens the task tab on it", async () => {
     renderTab();
     const outline = await screen.findByRole("navigation", { name: "Feature outline" });
     expect(await within(outline).findByText("Tasks · 2")).toBeInTheDocument();

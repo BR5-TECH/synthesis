@@ -98,7 +98,7 @@ pub struct GoEntry {
     pub approves: Vec<String>,
     /// The items that can start.
     pub starts: Vec<String>,
-    /// The count of the tasks with no task.
+    /// The count of the tasks that are not in the plan.
     pub without_task: usize,
     /// DIB-FR-LREH: what a package makes. `None` for work of the plan.
     pub makes: Option<PackageKind>,
@@ -195,7 +195,7 @@ pub struct PackageFact {
     /// DIB-FR-FSBB: the title of the feature row.
     pub title: String,
     pub feature_ids: Vec<String>,
-    /// The count of its tasks with no task.
+    /// The count of its tasks that are not in the plan.
     pub changes: usize,
     pub makes: Option<PackageKind>,
 }

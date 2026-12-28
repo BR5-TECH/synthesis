@@ -20,9 +20,9 @@ export type MarkKind = "merged" | "you" | "agent" | "waits" | "failed" | "none";
 
 /** PRL-FR-SMRG: one mark, which is one task. */
 export interface TaskMark {
-  /** The plan item or the ad-hoc item. A task with no task has the id of its task. */
+  /** The plan item or the ad-hoc item. A task that is not in the plan has the id of its task. */
   id: string;
-  /** The item of the Factory, or null for a task with no task. */
+  /** The item of the Factory, or null for a task that is not in the plan. */
   itemId: string | null;
   name: string;
   kind: MarkKind;
@@ -105,7 +105,7 @@ export function markOf(item: FactoryItem, nameOf: (id: string) => string): { kin
       return { kind: "agent", next: item.latestRun ? `pass ${item.latestRun.pass}` : "runs" };
     case "not_approved":
       return item.taskText ? { kind: "you", next: "approve it" } : { kind: "none", next: "no task yet" };
-    case "no_change_request":
+    case "no_text":
       return { kind: "none", next: "no task yet" };
     case "ready":
       if (item.waitsForSlot) return { kind: "waits", next: "waits for a free slot" };

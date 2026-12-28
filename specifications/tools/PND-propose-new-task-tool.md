@@ -86,8 +86,8 @@ The `rationale` as the model wrote it, its spoken part hidden (per `../ui/CMT-co
 - **decomposition confirmed** — kind `PermissionDenied`, not retryable: *"The author confirmed the decomposition of this change, so it takes no new proposals. Tell the author; asking again will not succeed."*
 - **a proposal is open** — kind `PermissionDenied`, retryable: *"A new change you proposed is still waiting on the author. Wait for their decision, or change it with `update`. Nothing was proposed."*
 - **conversation resolved** — kind `PermissionDenied`, not retryable: *"This conversation is resolved and takes no further comments, so nothing was proposed. Answer with what you already have; proposing again will not succeed."*
-- **blank name** — kind `InvalidArgs`, retryable: *"Give the new change a name."*
-- **blank body** — kind `InvalidArgs`, retryable: *"Give the full prompt of the new change in `body`."*
+- **blank name** — kind `InvalidArgs`, retryable: *"Give the new task a name."*
+- **blank body** — kind `InvalidArgs`, retryable: *"Give the full text of the new task in `body`."*
 - **broken diagram** — kind `InvalidArgs`, retryable: *"A diagram in the new change does not draw. <each broken diagram as the correction message names it>. Correct it, or leave it out, and call again."* (per `../ai/CVL-conversation-loop.md` CVL-FR-EFYJ)
 - **bad position** — kind `InvalidArgs`, retryable: *"`position` starts at 1 and can not be more than `total`."*
 - **blank rationale** — kind `InvalidArgs`, retryable: *"Say why this change is the right next part. The author reads this beside the proposal."*

@@ -182,7 +182,7 @@ fn a_second_move_knows_which_side_changed() {
     laptop.put(stacks, "a = 4\n");
     let diverged = laptop.take(&host);
     let names: Vec<_> = diverged.iter().map(|one| (one.kind.as_str(), one.name.as_str())).collect();
-    assert_eq!(names, [("draft", "Three"), ("record", "record of the project")]);
+    assert_eq!(names, [("task", "Three"), ("record", "record of the project")]);
     assert_eq!(laptop.get(&task).as_deref(), Some("name = \"Four\"\n"));
 
     // A task that went away on the source, and that nobody changed here.

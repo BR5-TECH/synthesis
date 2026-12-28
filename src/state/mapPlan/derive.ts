@@ -129,7 +129,7 @@ export function rowTitle(row: MapPlanRow): string {
   return isTaskRow(row) ? row.fields.name : row.fields.title;
 }
 
-/** A row about a change: a new one, or the rework of a task that has no task yet. */
+/** A row about a change: a new one, or the rework of a task that is not in the plan yet. */
 export function isTaskRow(
   row: MapPlanRow,
 ): row is Extract<MapPlanRow, { kind: "new_draft" | "modify_draft" | "drop_draft" }> {

@@ -85,7 +85,7 @@ fn unfenced(text: &str) -> String {
 }
 
 /// The words of `text` that use an internal name of PVC-FR-HMJD or
-/// PVC-FR-ZQRE. A GitHub draft pull request keeps its GitHub name
+/// PVC-FR-ZQRE, or the earlier name of PVC-FR-YHBG. A GitHub draft pull request keeps its GitHub name
 /// (PVC-FR-UFTN).
 pub(crate) fn internal_words(text: &str) -> Vec<String> {
     let mut prose = String::new();
@@ -101,11 +101,13 @@ pub(crate) fn internal_words(text: &str) -> Vec<String> {
         prose = prose.replace(tag, " ");
     }
     prose = prose.replace("draft pull request", " ");
+    let requests = prose.matches("change request").map(str::to_string);
     prose
         .split(|c: char| !(c.is_alphanumeric() || c == '_'))
         .filter(|word| !word.contains('_'))
         .filter(|word| word.starts_with("draft") || word.contains("graduat"))
         .map(str::to_string)
+        .chain(requests)
         .collect()
 }
 
@@ -219,7 +221,7 @@ fn the_checked_prompts_are_every_prompt_file() {
 // draft pull request.
 #[test]
 fn the_vocabulary_check_reads_prose_and_skips_identifiers() {
-    assert_eq!(internal_words("Graduate the Task."), vec!["graduate", "draft"]);
+    assert_eq!(internal_words("Graduate the Draft."), vec!["graduate", "draft"]);
     assert_eq!(internal_words("Drafting goes on."), vec!["drafting"]);
     for clean in [
         "Read `read_task` and `task_id`.",
@@ -230,8 +232,10 @@ fn the_vocabulary_check_reads_prose_and_skips_identifiers() {
     ] {
         assert!(internal_words(clean).is_empty(), "{clean}");
     }
-    // No builder emits a `<task>` tag, so in prose it is an internal word.
-    assert_eq!(internal_words("The <task> tag holds a change."), vec!["draft"]);
+    // No builder emits a `<draft>` tag, so in prose it is an internal word.
+    assert_eq!(internal_words("The <draft> tag holds a task."), vec!["draft"]);
+    // PVC-FR-YHBG: a task of the Factory has one name.
+    assert_eq!(internal_words("A Change request waits."), vec!["change request"]);
     let commented = instruction_text("<!-- graduation notes -->\nA change.\n");
     assert!(internal_words(&commented).is_empty(), "{commented}");
 }
@@ -242,7 +246,7 @@ fn the_vocabulary_check_reads_prose_and_skips_identifiers() {
 #[test]
 fn the_vocabulary_check_reads_the_prose_of_a_fenced_block() {
     let text =
-        "Answer like this:\n\n```json\n{ \"title\": \"Graduate the task\" }\n```\n\nThen tasks.\n";
+        "Answer like this:\n\n```json\n{ \"title\": \"Graduate the draft\" }\n```\n\nThen drafts.\n";
     assert_eq!(internal_words(text), vec!["graduate", "draft", "drafts"]);
     let fenced_code = "```\nCall `read_task`.\n```\nA change.\n";
     assert!(internal_words(fenced_code).is_empty(), "{fenced_code}");
@@ -253,7 +257,7 @@ fn the_vocabulary_check_reads_the_prose_of_a_fenced_block() {
 // implementation of a change first writes an OpenSpec change.
 #[test]
 fn the_change_discussion_prompt_names_a_change_its_edits_and_the_openspec_step() {
-    let text = instruction_text(surface_skill_body("draft").unwrap());
+    let text = instruction_text(surface_skill_body("task").unwrap());
     for needle in [
         "You are in a discussion about a change.",
         "In OpenSpec mode, the implementation of a change first writes an OpenSpec change.",
@@ -270,7 +274,7 @@ fn the_change_discussion_prompt_names_a_change_its_edits_and_the_openspec_step()
 // them.
 #[test]
 fn the_change_discussion_prompt_asks_for_the_target_state_and_not_the_method() {
-    let text = instruction_text(surface_skill_body("draft").unwrap());
+    let text = instruction_text(surface_skill_body("task").unwrap());
     for (needle, missing) in [
         (
             "A complete prompt states the target state of the feature: the intent, the users and their stories, the functional and non-functional requirements, the scope, and the definition of done.",

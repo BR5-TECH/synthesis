@@ -169,7 +169,7 @@ const TOOL_DOMAINS: [Domain; 2] = [Domain::Ai, Domain::Backend];
 /// `search_specifications`'s `query` (SPS-FR-19), `propose_task_edits`'s
 /// `path` (PDC-FR-18), `propose_prompt_changes`'s `path` (PPC-FR-19),
 /// `search_tasks`'s `query` (DST-FR-21), and `read_task`'s
-/// `change_id` (RDT-FR-17) are the arguments named today. Every one of them is a
+/// `task_id` (RDT-FR-17) are the arguments named today. Every one of them is a
 /// string a model composed, which is why they are bounded here:
 /// `LGC-logging.md`'s per-record ceiling (LGC-FR-08) replaces a whole record's
 /// fields when one of them makes it oversized, so an unbounded 20 KB argument

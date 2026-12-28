@@ -117,7 +117,7 @@ fn a_stray_field_on_a_milestone_row_is_refused() {
         change_milestone("m", 1, json!({ "close_reason": "completed" })),
         json!({ "key": "m", "op": "create_issue", "title": "T", "due": "2027-01-01" }),
         modify("m", 2, json!({ "state": "closed" })),
-        json!({ "key": "m", "op": "new_change", "name": "n", "body": "b", "description": "d" }),
+        json!({ "key": "m", "op": "new_task", "name": "n", "body": "b", "description": "d" }),
     ] {
         assert_eq!(refused(f.rows(json!([row.clone()]))).code, "bad_rows", "{row}");
     }

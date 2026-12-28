@@ -189,7 +189,7 @@ fn only_the_proof_commands_read_a_stored_page() {
     let sources = production_sources();
     assert_eq!(
         files_with(&sources, "read_stored_proof("),
-        vec!["tasks/proof.rs".to_string(), "graduation/proof/commands.rs".to_string()],
+        vec!["graduation/proof/commands.rs".to_string(), "tasks/proof.rs".to_string()],
     );
     for command in ["read_proof_impl(", "read_task_proof_impl("] {
         assert_eq!(

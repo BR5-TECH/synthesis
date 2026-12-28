@@ -207,21 +207,21 @@ fn ts_hmdr_racing_boundaries_converge_on_the_earlier() {
     f.append_raw(
         TASK,
         &format!(
-            r#"{{"v":1,"eventId":"b-late","taskId":"{TASK}","at":"{}","type":"telemetry_activated"}}"#,
+            r#"{{"v":1,"eventId":"b-late","draftId":"{TASK}","at":"{}","type":"telemetry_activated"}}"#,
             at(minutes(10))
         ),
     );
     f.append_raw(
         TASK,
         &format!(
-            r#"{{"v":1,"eventId":"b-early","taskId":"{TASK}","at":"{}","type":"telemetry_activated"}}"#,
+            r#"{{"v":1,"eventId":"b-early","draftId":"{TASK}","at":"{}","type":"telemetry_activated"}}"#,
             at(0)
         ),
     );
     f.append_raw(
         TASK,
         &format!(
-            r#"{{"v":1,"eventId":"e1","taskId":"{TASK}","at":"{}","type":"proposal_decision","proposalId":"p1","decision":"accepted"}}"#,
+            r#"{{"v":1,"eventId":"e1","draftId":"{TASK}","at":"{}","type":"proposal_decision","proposalId":"p1","decision":"accepted"}}"#,
             at(minutes(1))
         ),
     );
@@ -314,15 +314,15 @@ fn ts_qeip_a_damaged_line_is_skipped_counted_and_left_in_place() {
     f.append_raw(TASK, "not json at all");
     f.append_raw(
         TASK,
-        &format!(r#"{{"v":1,"eventId":"x1","taskId":"{TASK}","at":"{T}","type":"invented"}}"#),
+        &format!(r#"{{"v":1,"eventId":"x1","draftId":"{TASK}","at":"{T}","type":"invented"}}"#),
     );
     f.append_raw(
         TASK,
-        &format!(r#"{{"v":2,"eventId":"x2","taskId":"{TASK}","at":"{T}","type":"proposal_decision","proposalId":"p","decision":"accepted"}}"#),
+        &format!(r#"{{"v":2,"eventId":"x2","draftId":"{TASK}","at":"{T}","type":"proposal_decision","proposalId":"p","decision":"accepted"}}"#),
     );
     f.append_raw(
         TASK,
-        &format!(r#"{{"v":1,"eventId":"x3","taskId":"{TASK}","at":"{T}","type":"draft_history_entry","seq":2}}"#),
+        &format!(r#"{{"v":1,"eventId":"x3","draftId":"{TASK}","at":"{T}","type":"draft_history_entry","seq":2}}"#),
     );
 
     let stats = f.read(TASK);
@@ -359,7 +359,7 @@ fn ts_qeip_damage_reaches_the_family_the_unreadable_line_belongs_to_and_no_other
     // Readable as a family, unreadable as an event: no `entryId`.
     f.append_raw(
         TASK,
-        &format!(r#"{{"v":1,"eventId":"x1","taskId":"{TASK}","at":"{T}","type":"draft_history_entry","seq":9}}"#),
+        &format!(r#"{{"v":1,"eventId":"x1","draftId":"{TASK}","at":"{T}","type":"draft_history_entry","seq":9}}"#),
     );
 
     let stats = f.read(TASK);
@@ -397,7 +397,7 @@ fn ts_qeip_damage_naming_one_bucket_leaves_the_other_five_alone() {
     );
     f.append_raw(
         TASK,
-        &format!(r#"{{"v":1,"eventId":"x1","taskId":"{TASK}","at":"{T}","type":"agent_operation","bucket":"reviews"}}"#),
+        &format!(r#"{{"v":1,"eventId":"x1","draftId":"{TASK}","at":"{T}","type":"agent_operation","bucket":"reviews"}}"#),
     );
 
     let times = f.read(TASK).totals.agent_time_ms;
@@ -612,21 +612,21 @@ fn ts_ruap_a_pre_boundary_decision_contributes_nothing_and_marks_nothing_incompl
     f.append_raw(
         TASK,
         &format!(
-            r#"{{"v":1,"eventId":"b","taskId":"{TASK}","at":"{}","type":"telemetry_activated"}}"#,
+            r#"{{"v":1,"eventId":"b","draftId":"{TASK}","at":"{}","type":"telemetry_activated"}}"#,
             at(0)
         ),
     );
     f.append_raw(
         TASK,
         &format!(
-            r#"{{"v":1,"eventId":"old","taskId":"{TASK}","at":"{}","type":"proposal_decision","proposalId":"p-old","decision":"accepted"}}"#,
+            r#"{{"v":1,"eventId":"old","draftId":"{TASK}","at":"{}","type":"proposal_decision","proposalId":"p-old","decision":"accepted"}}"#,
             at(-minutes(5))
         ),
     );
     f.append_raw(
         TASK,
         &format!(
-            r#"{{"v":1,"eventId":"new","taskId":"{TASK}","at":"{}","type":"proposal_decision","proposalId":"p-new","decision":"accepted"}}"#,
+            r#"{{"v":1,"eventId":"new","draftId":"{TASK}","at":"{}","type":"proposal_decision","proposalId":"p-new","decision":"accepted"}}"#,
             at(minutes(5))
         ),
     );

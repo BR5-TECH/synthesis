@@ -31,11 +31,11 @@ mod tests;
 pub const NAME: &str = "measure_document";
 
 /// MDT-FR-YFZQ: the fixed text the model reads, compiled into the binary.
-pub const DESCRIPTION: &str = "Measure the size of a project file or of a change's prompt without reading it. Use this before you decide to read a whole document: it tells you how many lines and characters the document holds, an estimate of how many tokens it takes, and whether it is above the size limit for documents in this conversation. Pass `path` for a project file or `change_id` for a change, not both. The token count is an estimate, not an exact count. When the document is above the limit, do not read it whole: read only the parts you need, with `offset` and `limit`. It returns no text of the document and changes nothing.";
+pub const DESCRIPTION: &str = "Measure the size of a project file or of a change's prompt without reading it. Use this before you decide to read a whole document: it tells you how many lines and characters the document holds, an estimate of how many tokens it takes, and whether it is above the size limit for documents in this conversation. Pass `path` for a project file or `task_id` for a change, not both. The token count is an estimate, not an exact count. When the document is above the limit, do not read it whole: read only the parts you need, with `offset` and `limit`. It returns no text of the document and changes nothing.";
 
-const PATH_DESCRIPTION: &str = "The project-relative path of a file to measure, exactly as it was reported to you. Leave it out when you pass `change_id`.";
+const PATH_DESCRIPTION: &str = "The project-relative path of a file to measure, exactly as it was reported to you. Leave it out when you pass `task_id`.";
 
-const CHANGE_ID_DESCRIPTION: &str =
+const TASK_ID_DESCRIPTION: &str =
     "The ID of a change to measure; its current prompt is measured. Leave it out when you pass `path`.";
 
 /// The arguments, as the model composed them. Unknown fields are ignored
@@ -44,14 +44,14 @@ const CHANGE_ID_DESCRIPTION: &str =
 pub struct MeasureDocumentArgs {
     #[serde(default)]
     pub path: Option<String>,
-    /// `change_id` in the schema (PVC-FR-SQAF). `task_id` is the earlier
-    /// name, which a stored call of an earlier turn carries, and the schema
-    /// does not show it. The Rust field keeps its internal name (PVC-FR-ODXM).
+    /// The aliases are the earlier names of the argument, which a stored call of
+    /// an earlier turn carries (PVC-FR-SQAF). The schema does not show them.
     #[serde(
         default,
-        rename = "change_id",
-        alias = "draft_id",
+        alias = "taskId",
+        alias = "change_id",
         alias = "changeId",
+        alias = "draft_id",
         alias = "draftId"
     )]
     pub task_id: Option<String>,
@@ -63,7 +63,7 @@ pub fn parameters() -> serde_json::Value {
         "type": "object",
         "properties": {
             "path": { "type": "string", "description": PATH_DESCRIPTION },
-            "change_id": { "type": "string", "description": CHANGE_ID_DESCRIPTION },
+            "task_id": { "type": "string", "description": TASK_ID_DESCRIPTION },
         },
         // MDT-FR-OTUZ: exactly one is needed, which no schema keyword states,
         // so neither is listed as required.

@@ -80,7 +80,7 @@ fn fr8_merge_gitignore_removes_the_superseded_entries_byte_for_byte() {
     // silently rewrite both.
     assert_eq!(
         merge_gitignore(
-            "# mine\r\n/cache/\r\ntasks/\r\n/local.toml\r\n/proposals/\r\n",
+            "# mine\r\n/cache/\r\ndrafts/\r\n/local.toml\r\n/proposals/\r\n",
             REQUIRED_GITIGNORE_ENTRIES,
         ),
         "# mine\r\n/cache/\r\n/local.toml\r\n/proposals/\r\n",
@@ -89,7 +89,7 @@ fn fr8_merge_gitignore_removes_the_superseded_entries_byte_for_byte() {
     // own bytes and no other line was rewritten.
     assert_eq!(
         merge_gitignore(
-            "tasks/\n/cache/\n/local.toml\n/proposals/\nnode_modules/",
+            "drafts/\n/cache/\n/local.toml\n/proposals/\nnode_modules/",
             REQUIRED_GITIGNORE_ENTRIES,
         ),
         "/cache/\n/local.toml\n/proposals/\nnode_modules/",
@@ -97,7 +97,7 @@ fn fr8_merge_gitignore_removes_the_superseded_entries_byte_for_byte() {
     // A file whose only line ignored the tasks gains the required entries
     // and nothing else.
     assert_eq!(
-        merge_gitignore("tasks/\n", REQUIRED_GITIGNORE_ENTRIES),
+        merge_gitignore("drafts/\n", REQUIRED_GITIGNORE_ENTRIES),
         "/cache/\n/local.toml\n/proposals/\n",
     );
     // A negation ignores nothing, so it is the author's own line and stays;
@@ -105,10 +105,10 @@ fn fr8_merge_gitignore_removes_the_superseded_entries_byte_for_byte() {
     // differently named folder.
     assert_eq!(
         merge_gitignore(
-            "/cache/\n/local.toml\n/proposals/\n!tasks/\n  tasks/\n",
+            "/cache/\n/local.toml\n/proposals/\n!drafts/\n  drafts/\n",
             REQUIRED_GITIGNORE_ENTRIES,
         ),
-        "/cache/\n/local.toml\n/proposals/\n!tasks/\n  tasks/\n",
+        "/cache/\n/local.toml\n/proposals/\n!drafts/\n  drafts/\n",
     );
 }
 

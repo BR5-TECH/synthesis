@@ -91,7 +91,7 @@ fn an_attribute_value_cannot_close_its_own_tag() {
         instructions: String::new(),
         input: vec![InputSection {
             tag: TAG_ARTIFACT.into(),
-            attributes: vec![("draft".into(), r#"Spec "v2" & notes"#.into())],
+            attributes: vec![("task".into(), r#"Spec "v2" & notes"#.into())],
             body: "b".into(),
             truncated: false,
             parts: Vec::new(),
@@ -587,7 +587,7 @@ fn the_task_builder_names_attachments_on_the_same_terms() {
     let encoded = base64::engine::general_purpose::STANDARD.encode(png);
 
     let h = Harness::new(vec![]);
-    let created = crate::tasks::create_task_at_root(&h.root(), Some("Review me")).expect("draft");
+    let created = crate::tasks::create_task_at_root(&h.root(), Some("Review me")).expect("task");
     let task_id = created.task.id.clone();
     let file_rel = created.file.clone();
     let thread = seed_task_thread(&h, &task_id, &file_rel);

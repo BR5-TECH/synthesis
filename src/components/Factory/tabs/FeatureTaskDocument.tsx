@@ -198,7 +198,7 @@ export function FeatureTaskDocument({
 }: {
   item: Pick<FactoryItem, "taskText" | "hld" | "approval">;
   fallbackTitle: string;
-  /** CRA-FR-WOSI: **Link task…** and **Discuss with @agent** of a task with no task. */
+  /** CRA-FR-WOSI: **Link task…** and **Discuss with @agent** of a task that is not in the plan. */
   emptyActions?: ReactNode;
 }) {
   const ref = item.taskText;

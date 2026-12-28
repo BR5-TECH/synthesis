@@ -343,7 +343,7 @@ fn a_row_that_sets_ready_asks_for_the_approval() {
     let row = row_of(&accept(&plan, &proposal, "task").unwrap(), "task").clone();
     assert_eq!(row.state, RowState::Accepted);
     let result = serde_json::to_value(row.result.unwrap()).unwrap();
-    assert_eq!(result["approvalError"]["code"], "no_change_request");
+    assert_eq!(result["approvalError"]["code"], "no_text");
     assert_eq!(approved(), ["issue-2"]);
     let back = vec![modify_row(
         "back",

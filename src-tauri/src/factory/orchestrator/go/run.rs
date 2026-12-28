@@ -191,7 +191,7 @@ impl<R: Runtime> Action<'_, R> {
         self.made(row_key).map(|m| m.id.clone())
     }
 
-    /// The plan item, or the task with no task yet, that `id` of the author's
+    /// The plan item, or the task that is not in the plan yet, that `id` of the author's
     /// surface names, with the fingerprint that the author saw.
     fn resolve(&self, id: &str) -> (String, String) {
         match self.made(id) {

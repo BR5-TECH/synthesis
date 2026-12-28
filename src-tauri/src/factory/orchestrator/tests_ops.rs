@@ -93,7 +93,7 @@ fn approve_refuses_what_takes_no_approval() {
     let app = h.handle();
     let rev = revision(&h, &fx);
     assert_eq!(approve_impl(&app, &BUFFER, &fx, "m1", &rev).unwrap_err().code, "not_approvable");
-    assert_eq!(approve_impl(&app, &BUFFER, &fx, "t1", &rev).unwrap_err().code, "no_change_request");
+    assert_eq!(approve_impl(&app, &BUFFER, &fx, "t1", &rev).unwrap_err().code, "no_text");
     assert_eq!(approve_impl(&app, &BUFFER, &fx, "zz", &rev).unwrap_err().code, "unknown_item");
     let item = approve(&h, &fx, "f1");
     assert_eq!(item.approval, ApprovalState::Approved);
@@ -128,7 +128,7 @@ fn revoke_removes_the_approval() {
 }
 
 // FOR-FR-SDXP, FOR-FR-VZGN: an OpenSpec change is linked in the Factory
-// state; a task is linked by the plan's own `taskId`, which ends an
+// state; a task is linked by the plan's own `draftId`, which ends an
 // OpenSpec link. A container is refused.
 #[test]
 fn link_task_links_an_openspec_change_or_a_task() {
@@ -141,7 +141,7 @@ fn link_task_links_an_openspec_change_or_a_task() {
     let task_id = crate::tasks::create_task_impl(&h.root(), Some("Work"), None).unwrap().task.id;
     let task = TaskText::Task { task_id: task_id.clone() };
     link_task_text_impl(&app, &BUFFER, &fx, "t1", task).unwrap();
-    let linked = format!("\"taskId\": \"{task_id}\"");
+    let linked = format!("\"draftId\": \"{task_id}\"");
     assert!(h.read(FLOW).contains(&linked), "{}", h.read(FLOW));
     assert!(load(&home(&app).unwrap()).unwrap().change_links.is_empty());
     let container = TaskText::Openspec { change: "c".into() };

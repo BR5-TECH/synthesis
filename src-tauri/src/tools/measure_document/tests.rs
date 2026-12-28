@@ -80,12 +80,9 @@ fn is_a_portable_tool_with_two_optional_parameters() {
     let properties = definition.parameters["properties"].as_object().expect("an object");
     assert_eq!(properties.len(), 2);
     assert_eq!(definition.parameters["properties"]["path"]["description"], PATH_DESCRIPTION);
-    // PVC-FR-SQAF: the schema names `change_id` alone, not its alias.
-    assert_eq!(
-        definition.parameters["properties"]["change_id"]["description"],
-        CHANGE_ID_DESCRIPTION
-    );
-    assert!(definition.parameters["properties"].get("task_id").is_none());
+    // PVC-FR-SQAF: the schema names `task_id` alone, not its alias.
+    assert_eq!(definition.parameters["properties"]["task_id"]["description"], TASK_ID_DESCRIPTION);
+    assert!(definition.parameters["properties"].get("change_id").is_none());
     assert_eq!(definition.parameters["required"], serde_json::json!([]), "neither alone");
     // MDT-FR-QYLP: the description calls the count an estimate.
     assert!(DESCRIPTION.contains("estimate"));

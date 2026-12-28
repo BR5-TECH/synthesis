@@ -92,7 +92,7 @@ describe("the whole line", () => {
     expect(line.milestones.map((m) => m.name)).toEqual(["GA"]);
   });
 
-  it("PRL-FR-SMRG, PRL-FR-AOUG: a task with no task has a mark, and a feature that is delivered outside has one mark", () => {
+  it("PRL-FR-SMRG, PRL-FR-AOUG: a task that is not in the plan has a mark, and a feature that is delivered outside has one mark", () => {
     const state = factoryState({
       unpublished: [{ taskId: "d-9", featureId: "f2", itemId: null }] as unknown as FactoryState["unpublished"],
       items: factoryState().items.map((i) => (i.itemId === "f1" ? { ...i, deliveredOutside: true } : i)),

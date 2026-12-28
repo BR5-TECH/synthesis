@@ -136,7 +136,7 @@ fn a_folder_created_inside_a_typed_folder_inherits_that_type() {
     let stored = scanning::load_assignments(root);
     let a = stored
         .assignments
-        .get("prompts/tasks")
+        .get("prompts/drafts")
         .expect("the inherited type is recorded on the new folder");
     assert_eq!(a.artifact_type, scanning::ArtifactType::Prompt);
     assert_eq!(a.scope, scanning::Scope::Folder);

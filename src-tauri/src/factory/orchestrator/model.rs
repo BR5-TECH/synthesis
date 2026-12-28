@@ -25,7 +25,7 @@ pub enum ApprovalState {
 #[serde(rename_all = "snake_case")]
 pub enum ItemStatus {
     NotApproved,
-    #[serde(rename = "no_change_request")]
+    #[serde(rename = "no_text", alias = "no_change_request")]
     NoTaskText,
     /// FOR-FR-RUMU: the item, or a container of it, is on the shelf.
     Shelved,
@@ -44,7 +44,7 @@ impl ItemStatus {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::NotApproved => "not_approved",
-            Self::NoTaskText => "no_change_request",
+            Self::NoTaskText => "no_text",
             Self::Shelved => "shelved",
             Self::Waiting => "waiting",
             Self::Ready => "ready",

@@ -246,7 +246,7 @@ fn shared_tasks_join_or_stop_the_move() {
         }
         let repo = Repository::open(&target.ground.anchor).unwrap();
         let tip = tasks::repo::local_tip(&repo);
-        assert_eq!(bring(&source, &target).unwrap_err().kind, "drafts", "{is_shared}");
+        assert_eq!(bring(&source, &target).unwrap_err().kind, "tasks", "{is_shared}");
         assert_eq!(target.get(ONE).as_deref(), Some("name = \"Here\"\n"));
         assert_eq!(tasks::repo::local_tip(&repo), tip);
     }

@@ -190,7 +190,7 @@ fn the_listing_keeps_reached_landings_in_landing_order() {
     assert!(listed[1].run_summary.is_none());
     let wire = serde_json::to_value(&listed[0]).unwrap();
     assert_eq!(wire["runId"], "g-early");
-    assert_eq!(wire["draftName"], "draft-g-early");
+    assert_eq!(wire["taskName"], "task-g-early");
     assert_eq!(wire["kind"], "draft");
     assert_eq!(wire["landing"]["branch"], "feature/x");
     assert_eq!(wire["runSummary"]["title"], "Early");

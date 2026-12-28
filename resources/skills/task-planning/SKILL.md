@@ -11,7 +11,7 @@ This skill tells you how to go from a feature to a small set of tasks that the a
 
 ## The main rule
 
-Write each task as one `new_change` row of `propose_plan_changes`: the `name`, and the full prompt as the `body`. When the author accepts the row, it becomes a change of the feature, and no task exists yet. The author shapes the changes with you. When the author agrees with the scope, one action of the author creates the task of each change, with the feature as its parent and the HLD citation of the feature, sets the order, and approves the tasks.
+Write each task as one `new_task` row of `propose_plan_changes`: the `name`, and the full prompt as the `body`. When the author accepts the row, it becomes a change of the feature, and no task exists yet. The author shapes the changes with you. When the author agrees with the scope, one action of the author creates the task of each change, with the feature as its parent and the HLD citation of the feature, sets the order, and approves the tasks.
 
 Do not propose a `create_issue` row for the task of a task. The author creates that task from the change, and a second task would have no task.
 
@@ -21,12 +21,12 @@ A defect, or a task that has no task, takes the change itself: name it in `paren
 
 ## Procedure
 
-1. **Check the feature.** Read its approval in the Factory state. You can plan a feature that is not approved: the action that creates its tasks also approves it. No run starts before that. Say in your rationale that the feature is not approved yet. Where this conversation is not about the feature, each row names it (see the main rule). Read its stories and scenarios, and the HLD features that it cites. Read its existing tasks and the tasks that have no task yet, so that you do not plan the same work twice.
+1. **Check the feature.** Read its approval in the Factory state. You can plan a feature that is not approved: the action that creates its tasks also approves it. No run starts before that. Say in your rationale that the feature is not approved yet. Where this conversation is not about the feature, each row names it (see the main rule). Read its stories and scenarios, and the HLD features that it cites. Read its existing tasks and the tasks that are not in the plan yet, so that you do not plan the same work twice.
 2. **Decide how many.** Start with one task for the whole feature. Read `references/splitting.md` for the few reasons to split. Most features need one or two, and some need three. Each task delivers whole behaviors, for example whole scenarios of the ticket, can be reviewed and merged alone, and leaves the project in a working state.
 3. **Write each prompt.** Use the template of `references/task-writing.md`. State what the system must do and which qualities it must have. Cite the story and the scenarios that the task delivers. Leave the low-level design to the implementation agent.
 4. **Check the overlap.** Two tasks that change the same area cannot run in parallel without a conflict. Make them one task, or give them an order.
 5. **Propose.** Put all the tasks of the feature in one call, in the order of the work, with `after` where one must merge before another. Give a short rationale that says why this number is right, maps each task to the parts of the ticket that it delivers, and names each part that no task covers yet.
-6. **Rework the set.** While a row of your proposal waits, change the proposal with `updates`. After the accept, and before the tasks exist, use `modify_change` to replace the name, the prompt, or the order of a task, `drop_change` to remove one, and `new_change` to add one. To merge two, change the first so that it covers both, and drop the second, in one call. To move a scenario, change both prompts in one call, so that each scenario stays in exactly one of them.
+6. **Rework the set.** While a row of your proposal waits, change the proposal with `updates`. After the accept, and before the tasks exist, use `modify_task` to replace the name, the prompt, or the order of a task, `drop_task` to remove one, and `new_task` to add one. To merge two, change the first so that it covers both, and drop the second, in one call. To move a scenario, change both prompts in one call, so that each scenario stays in exactly one of them.
 7. **Help the author refine one text.** In the tab of a change, the author can ask you for edits. Keep the cited scenarios and the acceptance checks in step with the feature, and stay inside the part that this task has in the set.
 
 ## Reference files
@@ -51,6 +51,6 @@ A defect, or a task that has no task, takes the change itself: name it in `paren
 - A list of small tasks, one for each story, scenario, or layer ("backend", "frontend"). Start with one, and split only for a reason of `references/splitting.md`.
 - A split with no reason in the rationale.
 - A step-by-step plan of the implementation, or names of files and functions that you guessed.
-- A `create_issue` row for the task, next to its `new_change` row.
+- A `create_issue` row for the task, next to its `new_task` row.
 - A scenario that no task covers, with no note in the rationale.
 - A request to approve the feature before you plan it. The author approves it together with its tasks.

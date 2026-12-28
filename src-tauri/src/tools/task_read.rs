@@ -55,7 +55,7 @@ pub const NAME: &str = "read_task";
 /// RDT-FR-02: the fixed text the model reads, compiled into the binary.
 pub const DESCRIPTION: &str = "Read the current live prompt of a known change. Use this after `search_tasks` gives you a change ID, or when you already know that ID. It returns the change's stable metadata together with its full current prompt by default; pass `offset` and `limit` to read a range of lines instead, which is what you want for a prompt too large to be worth reading whole. A status of `graduated` means the change is implemented. Use the returned prompt path only as information, not as an argument to `read_file`. It never returns an accepted-history snapshot or another version, does not search for changes, and changes nothing.";
 
-const CHANGE_ID_DESCRIPTION: &str = "The change ID returned by `search_tasks` or otherwise already known. This is not a file path, prompt path, history-entry ID, or version selector.";
+const TASK_ID_DESCRIPTION: &str = "The change ID returned by `search_tasks` or otherwise already known. This is not a file path, prompt path, history-entry ID, or version selector.";
 
 const OFFSET_DESCRIPTION: &str = "The first line of the prompt to return, counting from 0. Defaults to 0, the start of the prompt. Use it with `limit` to read part of a large prompt; an offset past the end of the prompt returns no text.";
 
@@ -68,17 +68,18 @@ const LIMIT_DESCRIPTION: &str = "How many lines to return, starting at `offset`.
 /// (RDT-FR-VQYO).
 #[derive(Debug, Clone, Deserialize)]
 pub struct ReadTaskArgs {
-    /// `change_id` is the schema's spelling and the one the description uses
-    /// (PVC-FR-SQAF). The Rust field keeps its internal name (PVC-FR-ODXM).
-    ///
-    /// The aliases are TLC-FR-07's forgiveness applied to a name rather than
-    /// to a value. `task_id` is the earlier name of the argument, which a
-    /// stored call of an earlier turn carries (PVC-FR-SQAF), and the schema
-    /// does not show it. A model that reached for a camelCase spelling anyway
-    /// has made a mistake no answer of ours improves on by refusing. Without
-    /// them serde fails the decode as a missing field, which never reaches this
-    /// tool and so cannot even produce a clean `InvalidArgs`.
-    #[serde(rename = "change_id", alias = "draft_id", alias = "changeId", alias = "draftId")]
+    /// The aliases are the earlier names of the argument, which a stored call of
+    /// an earlier turn carries (PVC-FR-SQAF), and their camelCase spellings, on
+    /// the terms of TLC-FR-07. The schema shows `task_id` alone. Without them
+    /// serde fails the decode as a missing field, which never reaches this tool
+    /// and so cannot even produce a clean `InvalidArgs`.
+    #[serde(
+        alias = "taskId",
+        alias = "change_id",
+        alias = "changeId",
+        alias = "draft_id",
+        alias = "draftId"
+    )]
     pub task_id: String,
     #[serde(default, deserialize_with = "super::file_read::lenient_integer")]
     pub offset: Option<i64>,
@@ -94,9 +95,9 @@ pub fn parameters() -> serde_json::Value {
     serde_json::json!({
         "type": "object",
         "properties": {
-            "change_id": {
+            "task_id": {
                 "type": "string",
-                "description": CHANGE_ID_DESCRIPTION,
+                "description": TASK_ID_DESCRIPTION,
             },
             "offset": {
                 "type": "integer",
@@ -107,7 +108,7 @@ pub fn parameters() -> serde_json::Value {
                 "description": LIMIT_DESCRIPTION,
             },
         },
-        "required": ["change_id"],
+        "required": ["task_id"],
     })
 }
 
@@ -120,9 +121,7 @@ pub fn parameters() -> serde_json::Value {
 /// model can act on none of them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReadTaskOutput {
-    /// PVC-FR-TKJW, RDT-FR-01: the model reads this field as `change_id`. The
-    /// Rust field keeps its internal name (PVC-FR-ODXM).
-    #[serde(rename = "change_id")]
+    /// PVC-FR-TKJW, RDT-FR-01.
     pub task_id: String,
     pub name: String,
     pub status: TaskStatus,

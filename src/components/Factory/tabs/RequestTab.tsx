@@ -136,7 +136,7 @@ export function RequestTab({ target }: { target: RequestTarget }) {
                       {request.work.map((work) => (
                         <li key={work.id} className="fac-rqt__row">
                           <span className="fac-rqt__kind">{WORK_KIND[work.kind]}</span>
-                          {/* A task with no task has no tab of its own. */}
+                          {/* A task that is not in the plan has no tab of its own. */}
                           {work.status === "no_task" ? (
                             <span>{work.title}</span>
                           ) : (

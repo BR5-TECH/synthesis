@@ -130,7 +130,7 @@ where
             }
             Attachment::NewTaskProposal { proposal_id: id, .. } => {
                 let found = crate::new_task_proposals::find(synthesis, id);
-                view("new_change", id, found.map(|p| of_word(p.state.as_str())))
+                view("new_task", id, found.map(|p| of_word(p.state.as_str())))
             }
             Attachment::NewChangeProposal { proposal_id: id, stream_id, change, .. } => {
                 let all =

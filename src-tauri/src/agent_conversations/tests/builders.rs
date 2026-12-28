@@ -13,7 +13,7 @@ use super::*;
 fn the_task_builder_gathers_the_one_prompt_the_thread_is_anchored_in() {
     // AGC-FR-06, AGC-FR-07.
     let h = Harness::new(vec![]);
-    let created = crate::tasks::create_task_at_root(&h.root(), Some("Review me")).expect("draft");
+    let created = crate::tasks::create_task_at_root(&h.root(), Some("Review me")).expect("task");
     let task_id = created.task.id.clone();
     let file_rel = created.file.clone();
     crate::tasks::save_task_file_impl(&h.root(), &task_id, &file_rel, "Hello from the anchor.")
@@ -32,10 +32,7 @@ fn the_task_builder_gathers_the_one_prompt_the_thread_is_anchored_in() {
     let artifact = section_of(&sections, TAG_ARTIFACT);
     assert_eq!(
         artifact.attributes,
-        vec![
-            ("draft".to_string(), "Review me".to_string()),
-            ("path".to_string(), file_rel.clone()),
-        ],
+        vec![("task".to_string(), "Review me".to_string()), ("path".to_string(), file_rel.clone()),],
     );
     assert!(artifact.body.contains("Hello from the anchor."));
 
@@ -64,7 +61,7 @@ fn the_discussion_builder_gathers_the_prompt_and_no_anchor() {
     let artifact = section_of(&sections, TAG_ARTIFACT);
     assert_eq!(
         artifact.attributes,
-        vec![("draft".to_string(), "artifact-window".to_string())],
+        vec![("task".to_string(), "artifact-window".to_string())],
         "the task is named; no one file is, because no one file is the subject",
     );
     // The prompt, named by its task-relative path so an agent asked to change
@@ -259,8 +256,7 @@ fn a_tasks_sections_name_the_type_its_own_prompt_declares() {
     let h = Harness::new(vec![]);
     let root = h.root();
     // A prompt that declares its own type names it, wherever the task sits.
-    let created =
-        crate::tasks::create_task_at_root(&root, Some("NAW-new-artifact")).expect("draft");
+    let created = crate::tasks::create_task_at_root(&root, Some("NAW-new-artifact")).expect("task");
     let task_id = created.task.id.clone();
     crate::tasks::save_task_file_impl(
         &root,
@@ -288,7 +284,7 @@ fn a_tasks_sections_name_the_type_its_own_prompt_declares() {
     assert_eq!(
         section_of(&whole_task, TAG_ARTIFACT).attributes,
         vec![
-            ("draft".to_string(), "NAW-new-artifact".to_string()),
+            ("task".to_string(), "NAW-new-artifact".to_string()),
             ("type".to_string(), "spec".to_string()),
         ],
     );
@@ -306,7 +302,7 @@ fn a_tasks_sections_name_the_type_its_own_prompt_declares() {
 
     // A prompt that declares nothing is classified by nothing, and says so by
     // carrying no attribute rather than a ninth value standing for the absence.
-    let loose = crate::tasks::create_task_at_root(&root, Some("stray")).expect("draft");
+    let loose = crate::tasks::create_task_at_root(&root, Some("stray")).expect("task");
     crate::tasks::save_task_file_impl(&root, &loose.task.id, &loose.file, "Just prose.")
         .expect("write");
     let stray = crate::comments::open_discussion_in(
@@ -439,7 +435,7 @@ fn a_discussions_attachments_are_named_and_never_carried() {
     let h = Harness::new(vec![Ok("ok".into())]);
     h.create_agent("arch", "Argue about structure.");
     let created =
-        crate::tasks::create_task_at_root(&h.root(), Some("artifact-window")).expect("draft");
+        crate::tasks::create_task_at_root(&h.root(), Some("artifact-window")).expect("task");
     let task_id = created.task.id.clone();
     crate::tasks::save_task_file_impl(&h.root(), &task_id, &created.file, POISON).expect("write");
     let thread = crate::comments::open_discussion_in(

@@ -176,7 +176,7 @@ pub enum WorkKind {
     Feature,
     Task,
     Defect,
-    /// A task with no task yet.
+    /// A task that is not in the plan yet.
     Change,
 }
 
@@ -186,7 +186,7 @@ pub struct WorkPullRequest {
     pub state: crate::graduation::PullRequestState,
 }
 
-/// The status of a task with no task.
+/// The status of a task that is not in the plan.
 pub const NO_TASK: &str = "no_task";
 
 /// FIN-FR-NPHH, FIN-FR-UFOZ.

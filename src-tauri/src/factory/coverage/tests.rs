@@ -72,7 +72,7 @@ fn a_report_gives_one_result_of_the_feature() {
     assert_eq!(ids, ["S1.1", "S1.2"]);
     let names = json!([
         { "id": "c-t1", "kind": "openspec", "itemId": "t1", "name": "c-t1" },
-        { "id": task, "kind": "draft", "itemId": null, "name": "Two" },
+        { "id": task, "kind": "task", "itemId": null, "name": "Two" },
     ]);
     assert_eq!(serde_json::to_value(&input.tasks).unwrap(), names);
     assert_eq!(input.not_judged[0].item_id, "t2");

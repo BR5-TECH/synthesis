@@ -116,7 +116,7 @@ fn a_ready_status_of_github_or_of_an_epic_approves_nothing() {
     assert_eq!(set(&h, &fx, "issue-1", Some("Todo"), "Ready").approval_error, None);
 }
 
-// FOR-FR-MQAK, GDP-FR-FDHQ: a task with no task takes the status, and
+// FOR-FR-MQAK, GDP-FR-FDHQ: a task that is not in the plan takes the status, and
 // the answer says why it is not approved. The frontend reads `approvalError`
 // beside the plan.
 #[test]
@@ -127,7 +127,7 @@ fn a_refused_approval_keeps_the_status() {
     assert_eq!(status_on_github(&h, 3).as_deref(), Some("Ready"));
     assert_eq!(approval(&h, &fx, "issue-3"), ApprovalState::Proposed);
     let json = serde_json::to_value(&answer).unwrap();
-    assert_eq!(json["approvalError"]["code"], "no_change_request");
+    assert_eq!(json["approvalError"]["code"], "no_text");
     assert!(json["tracker"].is_array(), "the plan is the answer itself");
     // The same status again approves it once the task has its task.
     link(&h, &fx);
@@ -264,7 +264,7 @@ fn the_effect_of_ready_follows_the_orchestrator() {
         (e.approves, e.starts_run)
     };
     assert_eq!(effect("issue-1"), (false, false), "an epic");
-    assert_eq!(effect("issue-3"), (false, false), "a task with no task");
+    assert_eq!(effect("issue-3"), (false, false), "a task that is not in the plan");
     link(&h, &fx);
     assert_eq!(effect("issue-3"), (true, false), "the level step");
     set_autonomy_impl(&app, &BUFFER, &fx, AutonomyScope::Project, Some(AutonomyLevel::NextGate))

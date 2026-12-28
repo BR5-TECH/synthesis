@@ -94,7 +94,7 @@ fn the_status_of_a_task_follows_the_first_rule_that_holds() {
     assert_eq!(saved.error, None);
     // POD contract surface `ProofStatus`, as the frontend reads it.
     let wire = serde_json::to_value(&saved).unwrap();
-    assert_eq!((&wire["state"], &wire["draftId"]), (&"saved".into(), &task.as_str().into()));
+    assert_eq!((&wire["state"], &wire["taskId"]), (&"saved".into(), &task.as_str().into()));
     assert_eq!(wire["runId"], run.id.as_str());
     assert_eq!(serde_json::to_value(S::NotHere).unwrap(), "not_here");
 

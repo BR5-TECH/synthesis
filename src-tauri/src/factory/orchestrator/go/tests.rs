@@ -187,7 +187,7 @@ fn a_go_keeps_the_holds_and_the_pause() {
     assert!(start_due(&h.handle(), &BUFFER, &fx).unwrap().is_empty());
 }
 
-// FOR-FR-URID, FOR-FR-MPXG, FOR-FR-LPUN: tasks with no task get their
+// FOR-FR-URID, FOR-FR-MPXG, FOR-FR-LPUN: tasks that are not in the plan get their
 // tasks, in the order that the author set. The preview says what starts with
 // that order.
 #[test]
@@ -206,7 +206,7 @@ fn a_go_creates_the_tasks_in_their_order() {
     assert_eq!(shown.waits[0].on[0].id.as_deref(), Some(a.as_str()));
     assert_eq!(shown.waits[0].on[0].label, "First");
     let left: BTreeSet<_> = shown.left_out.iter().map(|l| l.id.as_str()).collect();
-    assert_eq!(left, BTreeSet::from(["issue-3"]), "a task with no task");
+    assert_eq!(left, BTreeSet::from(["issue-3"]), "a task that is not in the plan");
     assert!(h.fake.writes().is_empty(), "a preview writes nothing");
 
     // FOR-FR-WKUE: the author clears the first one, and the second one waits for it.

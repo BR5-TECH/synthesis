@@ -74,12 +74,12 @@ fn logs_the_named_arguments_and_no_returned_material() {
     assert_eq!(success.fields["query"], serde_json::json!("teardown"));
     assert_eq!(success.fields["limit"], serde_json::json!(2));
     assert_eq!(success.fields["limitApplied"], serde_json::json!(2));
-    assert_eq!(success.fields["drafts"], serde_json::json!(1));
+    assert_eq!(success.fields["tasks"], serde_json::json!(1));
     // Pin the exact key set, so a field added to the shared helpers for another
     // tool cannot silently widen what this one records.
     assert_eq!(
         crate::tools::tests::sorted_keys(success),
-        vec!["drafts", "limit", "limitApplied", "query", "tool"],
+        vec!["limit", "limitApplied", "query", "tasks", "tool"],
     );
 
     let refusal = records.iter().find(|r| r.level == LogLevel::Warn).expect("a WARN record");
@@ -126,7 +126,7 @@ fn logs_a_bounded_query() {
     assert_eq!(logged.chars().count(), 513, "512 characters and the ellipsis");
     assert!(logged.ends_with('…'));
     assert_eq!(record.fields["tool"], serde_json::json!(NAME));
-    assert_eq!(record.fields["drafts"], serde_json::json!(0));
+    assert_eq!(record.fields["tasks"], serde_json::json!(0));
     // A clamped limit is readable as both the number sent and the one applied.
     assert_eq!(record.fields["limit"], serde_json::json!(1000));
     assert_eq!(record.fields["limitApplied"], serde_json::json!(20));

@@ -140,7 +140,7 @@ fn each_surface_skill_states_what_is_special_to_its_target() {
         ),
         // CVL-FR-MZTK.
         (
-            "draft",
+            "task",
             &[
                 "**in full**",
                 "### How to work",
@@ -219,7 +219,7 @@ fn each_kind_is_answered_under_the_base_prompt_and_its_own_surface_skill() {
         "comment",
         "artifact",
         "comment",
-        "draft",
+        "task",
         "note",
         "comment",
         "change",
@@ -335,7 +335,7 @@ fn the_plan_work_skill_describes_the_tools_and_both_ways() {
         "Nothing reaches GitHub, and no change is created, before the author accepts the row that does it.",
         "search the plan, so that you do not propose an issue that the plan holds already",
         "## From the HLD to a new plan",
-        "start as `new_change` rows, usually one or two",
+        "start as `new_task` rows, usually one or two",
         "Plan only the part that they do not state",
         "## From an existing plan to the HLD",
         "Compare each open issue with the specifications",

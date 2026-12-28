@@ -41,7 +41,7 @@ export interface GoWait {
   on: { kind: "item" | "external" | "author"; id: string | null; label: string }[];
 }
 
-export type GoLeftOutReason = "shelved" | "no_change_request" | "delivered_outside" | "finished";
+export type GoLeftOutReason = "shelved" | "no_text" | "delivered_outside" | "finished";
 
 /** FOR contract surface: `GoPreview`. */
 export interface GoPreview {

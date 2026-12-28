@@ -41,7 +41,7 @@ pub struct Cover {
     pub overlaps: Vec<Overlap>,
 }
 
-/// One feature, task, defect, or task with no task, of the scope.
+/// One feature, task, defect, or task that is not in the plan, of the scope.
 struct Unit {
     /// The id that the author's surface knows: an item id, a task id, or a
     /// row key.
@@ -51,7 +51,7 @@ struct Unit {
     fingerprint: String,
     /// The feature that holds it, as its id in the copy of the plan.
     feature: Option<String>,
-    /// Set for a task with no task.
+    /// Set for a task that is not in the plan.
     creates: Option<Creates>,
 }
 
@@ -78,7 +78,7 @@ struct Work<'a> {
     outside: HashMap<String, (String, String)>,
 }
 
-/// FOR-FR-LPUN: the fingerprint of a task with no task. It is the one
+/// FOR-FR-LPUN: the fingerprint of a task that is not in the plan. It is the one
 /// that its task gets (FOR-FR-PGML), from the name and the text of the task.
 pub fn text_fingerprint(snapshot: &Snapshot, task_id: &str) -> Option<(String, String)> {
     let name = crate::tasks::task_record(&snapshot.root, task_id).ok()?.name;
@@ -662,7 +662,7 @@ fn require_kind(plan: &Plan, id: &str, wanted: &[Kind]) -> Result<(), FactoryErr
 }
 
 /// FOR-FR-UBZD: what a Go on `scope` covers now, with the order that the author
-/// set for the tasks with no task.
+/// set for the tasks that are not in the plan.
 pub fn cover<R: Runtime>(
     app: &AppHandle<R>,
     snapshot: &Snapshot,

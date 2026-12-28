@@ -218,7 +218,7 @@ fn a_feature_with_no_task_waits() {
 }
 
 // FOR-FR-LAQQ: `dropped`, then `not_approved` (the item or its feature), then
-// `no_change_request`, in this order.
+// `no_text`, in this order.
 #[test]
 fn dropped_then_not_approved_then_no_task() {
     let mut fx = Fx::new(plan());

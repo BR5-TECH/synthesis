@@ -163,10 +163,10 @@ export interface ChangeItem {
   kind?: "feature" | "task" | "defect";
 }
 
-/** MPR-FR-YQBK: a row of the proposal, a task with no task, or a task or a defect of the plan. */
+/** MPR-FR-YQBK: a row of the proposal, a task that is not in the plan, or a task or a defect of the plan. */
 export type OrderRef = { row: string } | { task: string; name: string } | { item: string; name: string };
 
-/** MPR-FR-GVOD: a change to a task that has no task yet: `name`, `body`, and `after`. */
+/** MPR-FR-GVOD: a change to a task that is not in the plan yet: `name`, `body`, and `after`. */
 export interface ModifyTaskFields {
   draftId: string;
   name: string;
@@ -174,7 +174,7 @@ export interface ModifyTaskFields {
   changes: RowChange[];
 }
 
-/** MPR-FR-GVOD: the drop of a task that has no task yet. */
+/** MPR-FR-GVOD: the drop of a task that is not in the plan yet. */
 export interface DropTaskFields {
   draftId: string;
   name: string;

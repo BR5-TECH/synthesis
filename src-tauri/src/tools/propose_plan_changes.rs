@@ -50,7 +50,7 @@ pub const NAME: &str = "propose_plan_changes";
 pub const MAX_ROWS: usize = 20;
 
 /// PPT-FR-FFML: the fixed description of the contract surface.
-pub const DESCRIPTION: &str = "Propose work on the delivery plan: new issues, edits to plan issues, milestones, and new changes. One call carries a batch of rows. Each row is `create_issue`, `modify_issue`, `create_milestone`, `modify_milestone`, `new_change`, `modify_change`, or `drop_change`. Plan the tasks of a feature as `new_change` rows, usually one or two and seldom more than three, and never as `create_issue` rows: the author creates the tasks from the changes later. Rework the changes of a feature that have no task yet with `modify_change` and `drop_change`. The author accepts or rejects each row on its own, and nothing is written to GitHub and no change is created until they accept. A new issue can set title, body, Type, milestone, parent, and labels. A change can set title, body, Type, milestone, parent, labels to add and to remove, a close reason, and the Status. Use only labels, Types, milestones, and Status options that exist: read them with `list_plan_issues`. A parent can be a plan issue (`parent_issue`), or the new issue of an earlier `create_issue` row of the same call (`parent_row`), for a new issue and for a change. You can also plan milestones. A `create_milestone` row carries `title`, and optionally `description` and `due` as `YYYY-MM-DD`. A `modify_milestone` row carries `number` and at least one of `title`, `description`, `due` (`null` removes it), and `state` (`closed` closes it and `open` reopens it). Read the milestones, with their state and their issue counts, with `list_plan_milestones`, and the issues with `list_plan_issues`. A milestone title must be new: GitHub refuses a duplicate. A new issue, or a change to an issue, can name a `create_milestone` row of the same call with `milestone_row`, in place of `milestone`. Plan a milestone and its issues in one batch: put the milestone row first. The author accepts the milestone row first, and then the issues use the real milestone. A milestone with open plan issues cannot be closed: you cannot propose it. Tell the author which issues are open, and propose rows that close those issues in the same batch. A row of the same batch that closes an issue counts as closed. Where a feature exists but is not fully built, propose a `new_change` that finishes it, in place of an issue. Name in its `parent_issue` the feature that the change belongs to, or the task or the defect that has no task yet: on the accept, the change becomes a task of that item. To plan new work, send one package in one call: a `create_issue` row for the feature, and each of its changes as a `new_change` row that names it in `parent_row`, with the order in `after`. A fix that belongs to no feature is a package too: a `create_issue` row of a defect Type, and its one change, which names it in `parent_row` and has no `after`. Keep the discussion on one topic. Propose one complete step in one call: every row that the step needs, up to 20. A step of 5 to 10 related rows is normal. Do not split one step into several calls of a few rows, and do not propose the work of later steps before the author decided this one. While a row of your proposal still waits and the discussion asks for a different change, send `updates` in place of `rows`. Each update gives `action`: `change` with the `key` of a row and the full new row, `add` with a new row and a new `key`, or `withdraw` with the `key` of a row you no longer offer. A rejected row can be changed, and the author decides it again. The author may edit the fields of a row before they accept it. You do not see that edit before the accept. An update of a row discards the edit of the author for that row. An accepted or failed row can not be updated. Say what you propose and why, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. A rationale with no tag is refused. Your turn continues after a successful call: you can read issues and send `updates` to the same proposal. Only the first successful call of a turn posts its rationale. End the turn with a short reply. It is posted only where you changed the proposal after its rationale. A row can also set `release`, `priority`, and `hld`. Where the plan is a Flow file, an issue is a Flow item, `number` is its item id, and labels, Status, close, and milestone state do not apply.";
+pub const DESCRIPTION: &str = "Propose work on the delivery plan: new issues, edits to plan issues, milestones, and new tasks. One call carries a batch of rows. Each row is `create_issue`, `modify_issue`, `create_milestone`, `modify_milestone`, `new_task`, `modify_task`, or `drop_task`. Plan the tasks of a feature as `new_task` rows, usually one or two and seldom more than three, and never as `create_issue` rows: the author adds the tasks to the plan later. Rework the tasks of a feature that are not in the plan yet with `modify_task` and `drop_task`. The author accepts or rejects each row on its own, and nothing is written to GitHub and no task is created until they accept. A new issue can set title, body, Type, milestone, parent, and labels. An edit of an issue can set title, body, Type, milestone, parent, labels to add and to remove, a close reason, and the Status. Use only labels, Types, milestones, and Status options that exist: read them with `list_plan_issues`. A parent can be a plan issue (`parent_issue`), or the new issue of an earlier `create_issue` row of the same call (`parent_row`), for a new issue and for an edit of one. You can also plan milestones. A `create_milestone` row carries `title`, and optionally `description` and `due` as `YYYY-MM-DD`. A `modify_milestone` row carries `number` and at least one of `title`, `description`, `due` (`null` removes it), and `state` (`closed` closes it and `open` reopens it). Read the milestones, with their state and their issue counts, with `list_plan_milestones`, and the issues with `list_plan_issues`. A milestone title must be new: GitHub refuses a duplicate. A new issue, or a change to an issue, can name a `create_milestone` row of the same call with `milestone_row`, in place of `milestone`. Plan a milestone and its issues in one batch: put the milestone row first. The author accepts the milestone row first, and then the issues use the real milestone. A milestone with open plan issues cannot be closed: you cannot propose it. Tell the author which issues are open, and propose rows that close those issues in the same batch. A row of the same batch that closes an issue counts as closed. Where a feature exists but is not fully built, propose a `new_task` that finishes it, in place of an issue. Name in its `parent_issue` the feature that the task belongs to, or the task issue or the defect that has no text yet: on the accept, the new task becomes the text of that item. To plan new work, send one package in one call: a `create_issue` row for the feature, and each of its tasks as a `new_task` row that names it in `parent_row`, with the order in `after`. A fix that belongs to no feature is a package too: a `create_issue` row of a defect Type, and its one task, which names it in `parent_row` and has no `after`. Keep the discussion on one topic. Propose one complete step in one call: every row that the step needs, up to 20. A step of 5 to 10 related rows is normal. Do not split one step into several calls of a few rows, and do not propose the work of later steps before the author decided this one. While a row of your proposal still waits and the discussion asks for a different change, send `updates` in place of `rows`. Each update gives `action`: `change` with the `key` of a row and the full new row, `add` with a new row and a new `key`, or `withdraw` with the `key` of a row you no longer offer. A rejected row can be changed, and the author decides it again. The author may edit the fields of a row before they accept it. You do not see that edit before the accept. An update of a row discards the edit of the author for that row. An accepted or failed row can not be updated. Say what you propose and why, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. A rationale with no tag is refused. Your turn continues after a successful call: you can read issues and send `updates` to the same proposal. Only the first successful call of a turn posts its rationale. End the turn with a short reply. It is posted only where you changed the proposal after its rationale. A row can also set `release`, `priority`, and `hld`. Where the plan is a Flow file, an issue is a Flow item, `number` is its item id, and labels, Status, close, and milestone state do not apply.";
 
 const RATIONALE_DESCRIPTION: &str = "What you propose and why, in a sentence or two as you would put it to a colleague. The author reads this as your comment. It holds one `<spoken>…</spoken>` tag with one or two short sentences that a voice can read aloud. Required on the first successful call of a turn; a later call of the turn does not post it.";
 const ROWS_DESCRIPTION: &str = "The rows of a new proposal, 1 to 20. The author decides each row on its own. Leave it out when you pass `updates`.";
@@ -62,9 +62,9 @@ const UPDATE_KEY_DESCRIPTION: &str =
 const UPDATE_ROW_DESCRIPTION: &str = "The full row, with the fields of a row of `rows`. Its `key` is the `key` of the update. For `change` and `add` only.";
 const KEY_DESCRIPTION: &str =
     "A name for the row that no other row of the call has. `parent_row` uses it.";
-const OP_DESCRIPTION: &str = "`create_issue` proposes a new issue, `modify_issue` proposes an edit to a plan issue, `new_change` proposes a new change, `modify_change` proposes an edit to a task that has no task yet, and `drop_change` proposes to archive one.";
+const OP_DESCRIPTION: &str = "`create_issue` proposes a new issue, `modify_issue` proposes an edit to a plan issue, `new_task` proposes a new task for an agent, `modify_task` proposes an edit to a task that is not in the plan yet, and `drop_task` proposes to archive one.";
 const TITLE_DESCRIPTION: &str = "The title of the issue. Required for `create_issue`. On `modify_issue`, give it only to replace the title.";
-const BODY_DESCRIPTION: &str = "The body of the issue in Markdown. For `new_change`, the full prompt of the change, which is required. For `modify_change`, the whole new prompt. On `modify_issue`, give it only to replace the whole body.";
+const BODY_DESCRIPTION: &str = "The body of the issue in Markdown. For `new_task`, the full text of the task, which is required. For `modify_task`, the whole new text. On `modify_issue`, give it only to replace the whole body.";
 const TYPE_DESCRIPTION: &str =
     "The Type of the issue. It must be a Type that the repository offers.";
 const MILESTONE_DESCRIPTION: &str = "The exact title of a milestone of the plan. `null` removes the milestone of an existing issue. Do not give it with `milestone_row`.";
@@ -74,8 +74,8 @@ const DESCRIPTION_FIELD_DESCRIPTION: &str =
     "The description of the milestone. `create_milestone` and `modify_milestone` only.";
 const DUE_DESCRIPTION: &str = "The due date of the milestone in the form YYYY-MM-DD. On `modify_milestone`, `null` removes it. Milestone rows only.";
 const STATE_DESCRIPTION: &str = "`closed` closes the milestone and `open` reopens it. A milestone with open plan issues cannot be closed. `modify_milestone` only.";
-const PARENT_ISSUE_DESCRIPTION: &str = "The number of a plan issue to set as the parent, or its item id where the plan is a Flow file. `null` removes the parent of an existing issue. Do not give it with `parent_row`. On `new_change`, the plan item that the change is a task of.";
-const PARENT_ROW_DESCRIPTION: &str = "The `key` of an earlier `create_issue` row of this call: the parent of a new issue, the new parent of a changed issue, or the new feature that a `new_change` is a task of. Do not give it with `parent_issue`.";
+const PARENT_ISSUE_DESCRIPTION: &str = "The number of a plan issue to set as the parent, or its item id where the plan is a Flow file. `null` removes the parent of an existing issue. Do not give it with `parent_row`. On `new_task`, the plan item that the task belongs to.";
+const PARENT_ROW_DESCRIPTION: &str = "The `key` of an earlier `create_issue` row of this call: the parent of a new issue, the new parent of a changed issue, or the new feature that a `new_task` belongs to. Do not give it with `parent_issue`.";
 const LABELS_DESCRIPTION: &str =
     "Labels of the new issue. Each must already exist in the repository. `create_issue` only.";
 const NUMBER_DESCRIPTION: &str = "The number of the plan issue to change for `modify_issue`, or the number of the milestone to change for `modify_milestone`. Where the plan is a Flow file, the item id.";
@@ -89,11 +89,11 @@ const LABELS_REMOVE_DESCRIPTION: &str =
 const CLOSE_REASON_DESCRIPTION: &str = "Closes the issue with this reason.";
 const STATUS_DESCRIPTION: &str =
     "The Status of the issue on the Project. It must be an option of the Status field.";
-const NAME_DESCRIPTION: &str = "The name of the new change, or the new name of a changed one. `new_change` and `modify_change` only. The prompt is `body`.";
-const CHANGE_DESCRIPTION: &str =
-    "The id of a task of a feature that has no task yet. `modify_change` and `drop_change` only.";
-const AFTER_DESCRIPTION: &str = "What must merge before this change: the `key` of another change row of the proposal, the id of a task that has no task yet, or a task or a defect of the plan. An empty list removes the order. `new_change` and `modify_change` only.";
-const TICKET_ONLY_DESCRIPTION: &str = "True for a task under a feature that gets no task. Set it only where the author asked for a ticket alone. `create_issue` only.";
+const NAME_DESCRIPTION: &str = "The name of the new task, or the new name of a changed one. `new_task` and `modify_task` only. The text is `body`.";
+const TASK_DESCRIPTION: &str =
+    "The id of a task of a feature that is not in the plan yet. `modify_task` and `drop_task` only.";
+const AFTER_DESCRIPTION: &str = "What must merge before this task: the `key` of another task row of the proposal, the id of a task that is not in the plan yet, or a task or a defect of the plan. An empty list removes the order. `new_task` and `modify_task` only.";
+const TICKET_ONLY_DESCRIPTION: &str = "True for an issue of a task Type under a feature that gets no text for an agent. Set it only where the author asked for a ticket alone. `create_issue` only.";
 
 // PPT contract surface, "Refusals".
 pub const PLAN_UNAVAILABLE: &str = "The project has no valid GitHub Project or valid Flow file for its plan. Tell the author; asking again will not succeed.";
@@ -117,14 +117,16 @@ where
     Option::<T>::deserialize(deserializer).map(Some)
 }
 
-/// PVC-FR-SQAF: the `op` of a row, with the alias `new_draft` read as
-/// `new_change`. Every other value stays as the model sent it.
+/// PVC-FR-SQAF: the `op` of a row, with an earlier spelling read as the current
+/// one. Every other value stays as the model sent it.
 fn plan_op<'de, D>(deserializer: D) -> Result<String, D::Error>
 where
     D: Deserializer<'de>,
 {
     let op = String::deserialize(deserializer)?;
-    Ok(if op == rows::OP_TASK_ALIAS { rows::OP_TASK.to_string() } else { op })
+    let current =
+        rows::OP_ALIASES.iter().find(|(alias, _)| *alias == op).map(|(_, current)| *current);
+    Ok(current.map_or(op, str::to_string))
 }
 
 /// One row, as the model composed it. Unknown fields are ignored (TLC-FR-07).
@@ -170,13 +172,13 @@ pub struct PlanRowArg {
     pub status: Option<String>,
     #[serde(default)]
     pub name: Option<String>,
-    /// PPT-FR-PGIA, PPT-FR-UTGK: the id of a task with no task.
-    #[serde(default)]
-    pub change: Option<String>,
+    /// PPT-FR-PGIA, PPT-FR-UTGK: the id of a task that is not in the plan.
+    #[serde(default, alias = "change")]
+    pub task: Option<String>,
     /// PPT-FR-WSPA: row keys, change ids, and plan items.
     #[serde(default)]
     pub after: Option<Vec<ItemArg>>,
-    /// PPT-FR-IOEE: a task with no task.
+    /// PPT-FR-IOEE: a task that is not in the plan.
     #[serde(default)]
     pub ticket_only: Option<bool>,
     /// PPT-FR-CKTB: `null` removes the release.
@@ -300,7 +302,7 @@ fn row_schema() -> serde_json::Value {
             "close_reason": { "type": "string", "enum": ["completed", "not_planned"], "description": CLOSE_REASON_DESCRIPTION },
             "status": { "type": "string", "description": STATUS_DESCRIPTION },
             "name": { "type": "string", "description": NAME_DESCRIPTION },
-            "change": { "type": "string", "description": CHANGE_DESCRIPTION },
+            "task": { "type": "string", "description": TASK_DESCRIPTION },
             "after": { "type": "array", "items": { "type": ["string", "integer"] }, "description": AFTER_DESCRIPTION },
             "ticket_only": { "type": "boolean", "description": TICKET_ONLY_DESCRIPTION },
             "release": { "type": ["string", "null"], "description": RELEASE_DESCRIPTION },

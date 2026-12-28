@@ -364,7 +364,7 @@ describe("the document column", () => {
     expect(await screen.findByTestId("cra-scope-changed")).toHaveTextContent("Approve it again");
   });
 
-  it("CRA-FR-WOSI: a task with no task says so, offers Link task… and Discuss, and no Approve", async () => {
+  it("CRA-FR-WOSI: a task that is not in the plan says so, offers Link task… and Discuss, and no Approve", async () => {
     state.items[2] = { ...state.items[2], taskText: null };
     renderTab();
     expect(await row("t2")).toHaveTextContent("no task");
@@ -545,7 +545,7 @@ describe("the discussion and the keys", () => {
   });
 });
 
-describe("tasks with no task", () => {
+describe("tasks that are not in the plan", () => {
   let createAnswers: ((args: Record<string, unknown>) => unknown)[];
   const TASK_OF: Record<string, string> = { "d-new": "t9", "d-two": "t10" };
   /** FOR-FR-EWIO: the task becomes the task of a new task of the feature, once. */
@@ -586,7 +586,7 @@ describe("tasks with no task", () => {
     return screen.findByRole("dialog");
   };
 
-  it("CRA-FR-RCBB, CRA-FR-DICC, CRA-FR-RFPI: the list shows each task with no task after the tasks, with its order, the count line, and the create button", async () => {
+  it("CRA-FR-RCBB, CRA-FR-DICC, CRA-FR-RFPI: the list shows each task that is not in the plan after the tasks, with its order, the count line, and the create button", async () => {
     renderTab();
     const first = await row("task:d-new");
     expect(within(first).getByText("no task yet")).toHaveClass("badge--warn");
@@ -600,7 +600,7 @@ describe("tasks with no task", () => {
     expect(screen.getByTestId("cra-create")).toHaveTextContent("Create 2 tasks…");
   });
 
-  it("CRA-FR-DBOX, CRA-FR-SHLH: a selected task with no task shows its task with Edit, no Reject or Approve, and is the subject of the next message", async () => {
+  it("CRA-FR-DBOX, CRA-FR-SHLH: a selected task that is not in the plan shows its task with Edit, no Reject or Approve, and is the subject of the next message", async () => {
     answerDiscussion();
     renderTab();
     await userEvent.click(await row("task:d-new"));
@@ -796,7 +796,7 @@ describe("tasks with no task", () => {
     expect(taskRow).toHaveAttribute("aria-selected", "false");
   });
 
-  it("CRA-FR-TSGD: an open that names a task with no task selects it", async () => {
+  it("CRA-FR-TSGD: an open that names a task that is not in the plan selects it", async () => {
     requestTabView(factoryTabId(TARGET), "task:d-new");
     renderTab();
     const taskRow = await row("task:d-new");

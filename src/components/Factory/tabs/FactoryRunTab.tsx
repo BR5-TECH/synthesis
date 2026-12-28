@@ -83,7 +83,7 @@ const RESTARTABLE: ReadonlySet<string> = new Set(["ready", "running", "awaiting_
 /** FOR-FR-EMCT: the refusals of a restart that leave the current run as it is. "unknown" says nothing of the run. */
 const REFUSED_BEFORE_DISCARD: ReadonlySet<string> = new Set([
   "paused", "cost_gate", "unknown_item", "unknown", "no_project_open", "run_state_not_permitted",
-  "not_approved", "no_change_request", "waiting", "held", "awaiting_merge", "merged", "dropped",
+  "not_approved", "no_text", "waiting", "held", "awaiting_merge", "merged", "dropped",
 ]);
 
 export function FactoryRunTab({ target }: { target: RunTarget }) {

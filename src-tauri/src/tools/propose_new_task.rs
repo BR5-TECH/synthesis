@@ -51,8 +51,8 @@ pub const TASK_GITHUB_ISSUE: &str = "This change mirrors a GitHub issue, so it c
 pub const DECOMPOSITION_CONFIRMED: &str = "The author confirmed the decomposition of this change, so it takes no new proposals. Tell the author; asking again will not succeed.";
 pub const PROPOSAL_OPEN: &str = "A new change you proposed is still waiting on the author. Wait for their decision, or change it with `update`. Nothing was proposed.";
 pub const CONVERSATION_RESOLVED: &str = "This conversation is resolved and takes no further comments, so nothing was proposed. Answer with what you already have; proposing again will not succeed.";
-pub const BLANK_NAME: &str = "Give the new change a name.";
-pub const BLANK_BODY: &str = "Give the full prompt of the new change in `body`.";
+pub const BLANK_NAME: &str = "Give the new task a name.";
+pub const BLANK_BODY: &str = "Give the full text of the new task in `body`.";
 pub const BAD_POSITION: &str = "`position` starts at 1 and can not be more than `total`.";
 pub const BLANK_RATIONALE: &str =
     "Say why this change is the right next part. The author reads this beside the proposal.";

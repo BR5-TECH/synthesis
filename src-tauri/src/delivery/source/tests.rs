@@ -31,7 +31,7 @@ fn flow_body() -> String {
         "items": [
             { "id": "t2", "kind": "task", "name": "Second", "footprint": ["src/b/"] },
             { "id": "t1", "kind": "task", "name": "First", "parentId": "e1",
-              "artifactIds": ["specs/a.md"], "draftId": "draft-1" },
+              "artifactIds": ["specs/a.md"], "draftId": "task-1" },
             { "id": "e1", "kind": "epic", "name": "Epic", "parentId": "m1" },
             { "id": "m1", "kind": "milestone", "name": "Beta", "due": "2027-01-01" }
         ],

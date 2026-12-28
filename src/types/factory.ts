@@ -21,7 +21,7 @@ export type FactoryApproval = "proposed" | "approved" | "scope_changed";
 /** FOR-FR-BUXI: the status of an item that is not a milestone or an epic. */
 export type FactoryItemStatus =
   | "not_approved"
-  | "no_change_request"
+  | "no_text"
   /** FOR-FR-RUMU: the item, or a container of it, is on the shelf. */
   | "shelved"
   | "waiting"
@@ -338,7 +338,7 @@ export interface InboxGo {
   approves: string[];
   /** The items that can start. */
   starts: string[];
-  /** The count of the tasks with no task. */
+  /** The count of the tasks that are not in the plan. */
   withoutTask: number;
   /** DIB-FR-LREH: what a package makes. Null for work of the plan, and absent from an older backend. */
   makes?: PackageKind | null;

@@ -68,7 +68,7 @@ pub(in crate::factory::orchestrator) fn change(
 
 /// The order as the frontend sends it.
 pub(in crate::factory::orchestrator) fn waits(task_id: &str, after: &[&str]) -> TaskOrder {
-    serde_json::from_value(serde_json::json!({ "draftId": task_id, "after": after })).unwrap()
+    serde_json::from_value(serde_json::json!({ "taskId": task_id, "after": after })).unwrap()
 }
 
 /// The action with the revision of the plan now.
@@ -281,11 +281,11 @@ fn a_create_that_stops_continues_and_makes_no_second_task() {
             break;
         }
         // The task that the failure is about, or none for an edge.
-        stops.push(wire["error"]["draftId"].as_str().map(|id| if id == a { "a" } else { "b" }));
+        stops.push(wire["error"]["taskId"].as_str().map(|id| if id == a { "a" } else { "b" }));
         assert_eq!(approval(&h, &fx, "issue-2"), ApprovalState::Proposed, "after {writes} writes");
         let held = serde_json::to_value(unpublished(&h, &fx)).unwrap();
         for (at, task_id) in [&a, &b].into_iter().enumerate() {
-            assert_eq!(held[at]["draftId"], serde_json::json!(task_id), "after {writes} writes");
+            assert_eq!(held[at]["taskId"], serde_json::json!(task_id), "after {writes} writes");
             assert_eq!(held[at]["itemId"], wire["tasks"][at]["itemId"], "after {writes} writes");
         }
         load_plan_impl(&h.handle(), true).unwrap();

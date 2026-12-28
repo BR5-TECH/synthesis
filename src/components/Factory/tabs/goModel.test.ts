@@ -19,8 +19,8 @@ const PREVIEW: GoPreview = {
   ],
   leftOut: [
     { id: "x", reason: "shelved" },
-    { id: "y", reason: "no_change_request" },
-    { id: "z", reason: "no_change_request" },
+    { id: "y", reason: "no_text" },
+    { id: "z", reason: "no_text" },
   ],
   overlaps: [],
   mergeRule: "ask",

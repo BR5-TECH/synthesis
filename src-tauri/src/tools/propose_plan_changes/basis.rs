@@ -34,9 +34,9 @@ pub struct Basis {
     /// `dropped`. Empty for GitHub.
     pub closed_items: HashSet<String>,
     /// PPT-FR-JCPZ: the features, tasks, and defects of the plan. Read only
-    /// where a `new_change` row names one.
+    /// where a `new_task` row names one.
     pub change_items: HashMap<String, ChangeTarget>,
-    /// PPT-FR-PGIA: the unpublished tasks with no task, by task id.
+    /// PPT-FR-PGIA: the unpublished tasks that are not in the plan, by task id.
     pub open_changes: HashMap<String, OpenChange>,
     /// PPT-FR-WSPA: the keys of the rows of the proposal that `after` can name.
     pub change_keys: HashSet<String>,
@@ -56,7 +56,7 @@ pub struct ChangeTarget {
     pub open: bool,
 }
 
-/// The items of the plan and the tasks with no task.
+/// The items of the plan and the tasks that are not in the plan.
 pub type FactoryFacts = (HashMap<String, ChangeTarget>, HashMap<String, OpenChange>);
 
 /// PPT-FR-JCPZ, PPT-FR-PGIA: the items of the plan as the Factory reads them,

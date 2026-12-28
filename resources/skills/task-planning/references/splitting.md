@@ -29,7 +29,7 @@ When you are not sure, do not split. The author can ask for a split later, and t
 
 ## Order and parallel work
 
-- Give the order in `after` of the row: the `key` of another change row, the id of a task that has no task yet, or a task of the plan. The order becomes a dependency edge when the author creates the tasks.
+- Give the order in `after` of the row: the `key` of another change row, the id of a task that is not in the plan yet, or a task of the plan. The order becomes a dependency edge when the author creates the tasks.
 - Two tasks with no order can run in parallel. This is faster, but only when they change different areas. Where they probably change the same area, give them an order, or make them one task.
 - Do not add an order only to make the set look neat. Each edge makes the work slower.
 - For tasks that exist already, propose the edge with `propose_queue_change`.

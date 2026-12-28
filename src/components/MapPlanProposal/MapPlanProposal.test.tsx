@@ -344,7 +344,7 @@ describe("decisions (MPV-FR-XYDR .. MPV-FR-JHCG)", () => {
   });
 
   it("MPV-FR-PIQU, MPV-FR-YZIZ: an applied row says so, links its issue, and says why the item is not approved", async () => {
-    const approvalError = { code: "no_change_request", message: "The item has no task." };
+    const approvalError = { code: "no_text", message: "The item has no task." };
     const p = withRow(FOUR(), "r18", { state: "accepted", result: { issueUrl: "https://github.com/acme/app/issues/18", approvalError } });
     await renderReview(backend(invokeMock, p));
     await screen.findByText("1 of 4");

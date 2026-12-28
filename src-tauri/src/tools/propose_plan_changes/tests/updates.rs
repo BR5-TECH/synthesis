@@ -81,7 +81,7 @@ fn a_rejected_row_can_be_changed() {
     crate::map_plan::reject_row(&f.plan.app(), &f.plan.discussion_id, &proposal.id, "a").unwrap();
     f.updates(json!([change(
         "a",
-        json!({ "op": "new_change", "name": "Better", "body": "A better prompt." })
+        json!({ "op": "new_task", "name": "Better", "body": "A better prompt." })
     )]))
     .unwrap();
     assert_eq!(f.row("a").state, RowState::Waiting);
@@ -298,7 +298,7 @@ fn an_update_is_logged_with_counts() {
         "rationale": "ZEBRA-RATIONALE <spoken>x</spoken>",
         "updates": [
             withdraw("a"),
-            add("c", json!({ "op": "new_change", "name": "ZEBRA-NAME", "body": "ZEBRA-PROMPT" })),
+            add("c", json!({ "op": "new_task", "name": "ZEBRA-NAME", "body": "ZEBRA-PROMPT" })),
         ],
     });
     run(&f.tool().with_buffer(&BUFFER), args).unwrap();
@@ -357,8 +357,8 @@ fn a_failed_row_is_settled() {
 }
 
 // PVC-FR-SQAF: the row of an update takes `new_draft` as an alias of
-// `new_change`, for `change` and for `add`. The schema of an update row names
-// `new_change` alone.
+// `new_task`, for `change` and for `add`. The schema of an update row names
+// `new_task` alone.
 #[test]
 fn an_update_row_takes_the_alias_of_new_change() {
     let f = Fixture::new();
@@ -382,9 +382,9 @@ fn an_update_row_takes_the_alias_of_new_change() {
             "modify_issue",
             "create_milestone",
             "modify_milestone",
-            "new_change",
-            "modify_change",
-            "drop_change"
+            "new_task",
+            "modify_task",
+            "drop_task"
         ])
     );
     assert!(!row.to_string().contains("new_draft"), "{row}");

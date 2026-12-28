@@ -709,9 +709,9 @@ fn the_one_data_with_document_output_is_a_json_object_carrying_its_document() {
     // The document sits under a named field beside the metadata it cannot be
     // acted on without — which is the whole justification for the exception.
     assert_eq!(json["content"], serde_json::json!(body));
-    // PVC-FR-TKJW, RDT-FR-01: the id of the change is `change_id` on the wire.
-    assert_eq!(json["change_id"], serde_json::json!(created.task.id));
-    assert!(json.get("task_id").is_none());
+    // PVC-FR-TKJW, RDT-FR-01: the id of the change is `task_id` on the wire.
+    assert_eq!(json["task_id"], serde_json::json!(created.task.id));
+    assert!(json.get("change_id").is_none());
     assert!(json.get("name").is_some() && json.get("status").is_some());
 }
 

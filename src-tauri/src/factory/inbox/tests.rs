@@ -300,7 +300,7 @@ fn the_cost_gate_makes_one_item() {
 
 // DIB-FR-OSKZ, DIB-FR-WLAM, DIB-FR-FSBB: one feature is one go item, from its
 // approval to its start. It names what the Go approves, what starts, and the
-// count of the tasks with no task, and waits since the newest of them.
+// count of the tasks that are not in the plan, and waits since the newest of them.
 #[test]
 fn a_feature_makes_one_go_item() {
     use crate::factory::orchestrator::store::UnpublishedTask as Change;
@@ -354,7 +354,7 @@ fn work_on_the_shelf_or_done_outside_makes_no_go_item() {
 }
 
 // DIB-FR-UJNE: a defect and an ad-hoc item with no feature are items of their
-// own. A task with no task is not one: the brief names it.
+// own. A task that is not in the plan is not one: the brief names it.
 #[test]
 fn what_has_no_feature_makes_its_own_go_item() {
     use ApprovalState::*;

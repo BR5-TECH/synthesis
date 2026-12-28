@@ -143,7 +143,7 @@ describe("changes of a property (MIV-FR-VRXV, MIV-FR-AAXE, MIV-FR-UBZD)", () => 
     b.on.get_ready_effect = () => ({ status: "Ready", approves: true, startsRun: false });
     b.apply = () => ({
       ...githubAnswer(DOC, { tracker }),
-      approvalError: { code: "no_change_request", message: "The item has no task." },
+      approvalError: { code: "no_text", message: "The item has no task." },
     });
     await open();
     openPicker("Status");

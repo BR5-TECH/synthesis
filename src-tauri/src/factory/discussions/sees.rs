@@ -565,8 +565,8 @@ fn change_set_entries<R: Runtime>(
     out
 }
 
-/// FDS-FR-YUXW: a task that has no task yet, with its id, which the
-/// rows `modify_change` and `drop_change` name.
+/// FDS-FR-YUXW: a task that is not in the plan yet, with its id, which the
+/// rows `modify_task` and `drop_task` name.
 fn unpublished_entry(
     s: &Snapshot,
     change: &crate::factory::orchestrator::store::UnpublishedTask,

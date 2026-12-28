@@ -88,7 +88,7 @@ describe("FeatureTag", () => {
     resetTabViewsForTest();
   });
 
-  it("NAW-FR-CQDF: a task with no task names its feature and its place, and opens the task tab on it", async () => {
+  it("NAW-FR-CQDF: a task that is not in the plan names its feature and its place, and opens the task tab on it", async () => {
     wire([waiting("f1", "d1"), waiting("f2", "d3"), waiting("f1", "d2")]);
     const openTab = vi.fn();
     configureFactoryShell({ openTab } as unknown as FactoryShellRoutes);

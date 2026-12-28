@@ -38,24 +38,29 @@ pub const OPS: [&str; 7] = [
     OP_CREATE_MILESTONE,
     OP_MODIFY_MILESTONE,
     OP_TASK,
-    OP_MODIFY_CHANGE,
-    OP_DROP_CHANGE,
+    OP_MODIFY_TASK,
+    OP_DROP_TASK,
 ];
-/// PPT-FR-PGIA, PPT-FR-UTGK: the rework of a task that has no task.
-pub const OP_MODIFY_CHANGE: &str = "modify_change";
-pub const OP_DROP_CHANGE: &str = "drop_change";
-/// PVC-FR-RWDM: the `op` a model sends for a new change. The stored row kind
-/// stays `RowFields::NewTask` (PVC-FR-ODXM).
-pub const OP_TASK: &str = "new_change";
-/// PVC-FR-SQAF: the earlier spelling of [`OP_TASK`], still accepted and
-/// absent from the schema.
-pub const OP_TASK_ALIAS: &str = "new_draft";
+/// PPT-FR-PGIA, PPT-FR-UTGK: the rework of a task that is not in the plan.
+pub const OP_MODIFY_TASK: &str = "modify_task";
+pub const OP_DROP_TASK: &str = "drop_task";
+/// PVC-FR-RWDM: the `op` a model sends for a new task. The stored row kind keeps
+/// its stored name (PVC-FR-ODXM).
+pub const OP_TASK: &str = "new_task";
+/// PVC-FR-SQAF: the earlier spellings of an `op`, still accepted and absent
+/// from the schema, with the current one.
+pub const OP_ALIASES: [(&str, &str); 4] = [
+    ("new_change", OP_TASK),
+    ("new_draft", OP_TASK),
+    ("modify_change", OP_MODIFY_TASK),
+    ("drop_change", OP_DROP_TASK),
+];
 
 // PPT contract surface, "Refusals".
 pub const BAD_ROWS: &str = "Give 1 to 20 rows, each with its own `key` and an `op`, and no label in both `labels_add` and `labels_remove`.";
 pub const BLANK_TITLE: &str = "Give the row a title.";
-pub const BLANK_NAME: &str = "Give the new change a name.";
-pub const BLANK_BODY: &str = "Give the full prompt of the new change in `body`.";
+pub const BLANK_NAME: &str = "Give the new task a name.";
+pub const BLANK_BODY: &str = "Give the full text of the new task in `body`.";
 pub const BAD_CLOSE_REASON: &str = "`close_reason` is `completed` or `not_planned`.";
 
 /// The longest name of the model that a refusal repeats, in characters.
@@ -198,18 +203,18 @@ pub(super) fn given(text: &Option<String>) -> Option<&str> {
 
 /// A field that only another kind of row has.
 fn has_stray_field(op: &str, row: &PlanRowArg) -> bool {
-    let change_only = row.change.is_some() || row.after.is_some();
+    let change_only = row.task.is_some() || row.after.is_some();
     if (change_only && !changes::is_change_op(op)) || (row.ticket_only.is_some() && op != OP_CREATE)
     {
         return true;
     }
-    if op == OP_TASK && row.change.is_some() {
+    if op == OP_TASK && row.task.is_some() {
         return true;
     }
-    if op == OP_DROP_CHANGE && (row.name.is_some() || row.body.is_some() || row.after.is_some()) {
+    if op == OP_DROP_TASK && (row.name.is_some() || row.body.is_some() || row.after.is_some()) {
         return true;
     }
-    if matches!(op, OP_MODIFY_CHANGE | OP_DROP_CHANGE)
+    if matches!(op, OP_MODIFY_TASK | OP_DROP_TASK)
         && (row.parent_issue.is_some() || row.title.is_some() || row.type_name.is_some())
     {
         return true;
@@ -269,7 +274,7 @@ pub fn check_shape_for(rows: &[PlanRowArg], flow: bool) -> Result<(Needs, Refuse
             return Err(bad_rows());
         }
     }
-    if changes::names_a_change_twice(rows.iter().filter_map(|r| r.change.as_deref())) {
+    if changes::names_a_change_twice(rows.iter().filter_map(|r| r.task.as_deref())) {
         return Err(changes::named_twice());
     }
     let mut needs = Needs::default();

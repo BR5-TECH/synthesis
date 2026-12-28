@@ -52,11 +52,9 @@ fn read_source(value: Option<&toml::Value>) -> DeliverySourceChoice {
     };
     match text(table.get(SOURCE_KIND_KEY)) {
         Some("github") => DeliverySourceChoice::Github,
-        Some("file") => DeliverySourceChoice::File {
-            import_from: text(table.get(SOURCE_FLOW_ID_KEY))
-                .filter(|id| *id != PLAN_FLOW_ID)
-                .map(str::to_string),
-        },
+        Some("file") => text(table.get(SOURCE_FLOW_ID_KEY))
+            .filter(|id| *id != PLAN_FLOW_ID)
+            .map_or_else(DeliverySourceChoice::plan, DeliverySourceChoice::old),
         _ => DeliverySourceChoice::Automatic,
     }
 }
@@ -119,8 +117,8 @@ pub fn save_delivery_settings_to(
     source.insert(SOURCE_KIND_KEY.into(), toml::Value::String(settings.source.as_str().into()));
     // The id stays in the file for an older version, which finds no such file in
     // the project and then shows no plan, and not an old one.
-    if let DeliverySourceChoice::File { import_from } = &settings.source {
-        let id = import_from.as_deref().unwrap_or(PLAN_FLOW_ID);
+    if let DeliverySourceChoice::File { old_file, .. } = &settings.source {
+        let id = old_file.as_deref().unwrap_or(PLAN_FLOW_ID);
         source.insert(SOURCE_FLOW_ID_KEY.into(), toml::Value::String(id.into()));
     }
     section.insert(SOURCE_KEY.into(), toml::Value::Table(source));

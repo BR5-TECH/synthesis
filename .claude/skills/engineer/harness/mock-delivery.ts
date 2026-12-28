@@ -30,7 +30,7 @@ export const PLAN_ID = ".synthesis/plan.flow";
 const flag = (name: string) => new URLSearchParams(location.search).has(name);
 
 type Settings = {
-  source: { kind: "automatic" } | { kind: "github" } | { kind: "file"; importFrom?: string };
+  source: { kind: "automatic" } | { kind: "github" } | { kind: "file"; importFrom?: string; oldFile?: string };
   createTypes: { epic: string; feature: string; task: string; defect: string };
   readEntries: { type: string; kind: string }[];
   untyped: string | null;
@@ -49,7 +49,7 @@ let settings: Settings = {
 
 /** Whether the project has a plan file. */
 let hasPlan = !flag("deliveryPlanMissing");
-if (flag("deliveryPlanMoved")) setTimeout(() => fire("delivery-plan-moved", { from: "plans/delivery.flow" }), 1500);
+let planNotice = flag("deliveryPlanMoved") ? { from: "plans/delivery.flow" } : null;
 /** A GitHub Project is selected once `?deliveryGithub` or a publish chose one. */
 let githubSelected = flag("deliveryGithub");
 let publishAttempts = 0;
@@ -223,6 +223,11 @@ export function deliveryInvoke(
       // DSR-FR-EGFF: each stored change emits the resolved source.
       fire("delivery-source-changed", resolvedSource());
       return structuredClone(settings);
+    }
+    case "take_delivery_plan_notice": {
+      const notice = planNotice;
+      planNotice = null;
+      return notice;
     }
     case "get_delivery_source":
       return resolvedSource();

@@ -139,7 +139,7 @@ describe("the hold of the first change (EDT-FR-QXEK, EDT-FR-UPNU)", () => {
     expect(currentMainBranchWrite()?.write).toBe("edit_file");
     settleMainBranchWrite(false);
 
-    // MBW-FR-QWNS, DSR-FR-KKTH: the plan is on the branch `synthesis`, so it waits for nothing.
+    // MBW-FR-QWNS: the plan is on the branch `synthesis`, so it waits for nothing.
     const plan = store.ensure(PLAN_FLOW_ID);
     plan.doc = { version: 3, name: "", references: [], items: [], edges: [] };
     expect(store.applyEdit(PLAN_FLOW_ID, (doc) => ({ ...doc, name: "changed" }))).toBe(true);

@@ -36,7 +36,9 @@ vi.mock("@tauri-apps/api/event", () => ({
 /** What `load_artifact_contents_by_id` serves, per id. */
 let disk: Record<string, { body: string; checksum: string }> = {};
 /** Writes, in order, as `save_artifact_contents` received them. */
-let writes: Array<{ id: string; body: string }> = [];
+let writes: Array<{ id: string; body: string; base?: string }> = [];
+/** PST-FR-HQXB: what the file holds after a save that joined two plans. */
+let joinedInto: string | null = null;
 /** Ids whose write should be rejected. */
 let failWrites = new Set<string>();
 /**
@@ -63,6 +65,7 @@ beforeEach(() => {
   disk = {};
   holdWrites = null;
   writes = [];
+  joinedInto = null;
   failWrites = new Set();
   validation = { valid: true, violations: [] };
   invokeMock.mockImplementation(
@@ -78,9 +81,10 @@ beforeEach(() => {
       if (cmd === "save_artifact_contents") {
         if (failWrites.has(args.id)) throw new Error("disk full");
         if (holdWrites) await holdWrites();
-        writes.push({ id: args.id, body: args.body });
-        disk[args.id] = { body: args.body, checksum: `ck-${writes.length}` };
-        return { checksum: `ck-${writes.length}` };
+        writes.push({ id: args.id, body: args.body, ...(args.base === undefined ? {} : { base: args.base }) });
+        const checksum = `ck-${writes.length}`;
+        disk[args.id] = { body: joinedInto ?? args.body, checksum };
+        return joinedInto === null ? { checksum } : { checksum, joined: true };
       }
       // An async function: this is a rejected promise, not a synchronous throw.
       throw new Error(`unexpected invoke ${cmd}`);
@@ -444,6 +448,35 @@ describe("external changes (FLO-FR-31)", () => {
     // …and the next write replaces the file with the graph the user kept.
     await store.flush("f.flow");
     expect(JSON.parse(writes[0].body).items[0].name).toBe("mine");
+  });
+
+  it("FLO-FR-31, PST-FR-HQXB: a write of the plan sends the text that it started from, and the canvas shows the joined plan", async () => {
+    const plan = ".synthesis/plan.flow";
+    const store = new FlowSessionStore();
+    const names = () => store.get(plan)?.doc?.items.map((i) => i.name);
+    disk[plan] = { body: TWO_NODES, checksum: "ck1" };
+    await opened(store, plan);
+    store.applyEdit(plan, (d) => renameItem(d, "n1", "mine"));
+    joinedInto = TWO_NODES.replace('"A"', '"mine"').replace('"B"', '"theirs"');
+    await store.flush(plan);
+    await store.get(plan)?.pendingLoad;
+    expect(writes[0].base).toBe(TWO_NODES);
+    expect(names()).toEqual(["mine", "theirs"]);
+
+    // An edit while the write runs stays, and starts from the text of that write.
+    let release: (() => void) | null = null;
+    holdWrites = () => new Promise((resolve) => (release = resolve));
+    store.applyEdit(plan, (d) => renameItem(d, "n1", "second"));
+    const second = store.flush(plan);
+    await until(() => release !== null, "the write");
+    store.applyEdit(plan, (d) => renameItem(d, "n1", "third"));
+    holdWrites = null;
+    release!();
+    await second;
+    await store.get(plan)?.pendingLoad;
+    expect([names()?.[0], store.get(plan)?.dirty]).toEqual(["third", true]);
+    await store.flush(plan);
+    expect(writes[2].base).toBe(writes[1].body);
   });
 
   it("ignores the echo of its own write and events for Flows it holds nothing for", async () => {

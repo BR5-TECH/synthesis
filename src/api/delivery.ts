@@ -32,6 +32,10 @@ export const setDeliverySettings = (settings: DeliverySettings) =>
 /** DSR-FR-AECK: `"get delivery source"`. */
 export const getDeliverySource = () => invoke<DeliverySource>("get_delivery_source");
 
+/** DSR-FR-AKUD: `"take delivery plan notice"`. It answers a notice one time. */
+export const takeDeliveryPlanNotice = () =>
+  invoke<{ from: string } | null>("take_delivery_plan_notice");
+
 /** DSR-FR-RCLA: `"publish delivery to github"`. */
 export const publishDeliveryToGithub = () =>
   invoke<PublishResult>("publish_delivery_to_github");

@@ -262,7 +262,7 @@ describe("Publish to GitHub (MDL-FR-JRGK, MDL-FR-WMGU)", () => {
     expect(r.onOverlayOpening).toHaveBeenCalled();
     const dialog = screen.getByTestId("delivery-publish-dialog");
     expect(dialog).toHaveTextContent("GitHub becomes the source of the delivery");
-    expect(dialog).toHaveTextContent("The Flow file stays on disk unchanged");
+    expect(dialog).toHaveTextContent("The plan in this project stays as it is");
     // Nothing is written before the author confirms.
     expect(callsOf(b, "save_artifact_contents")).toHaveLength(0);
     expect(r.host.flows.get(FLOW)?.dirty).toBe(true);
@@ -335,7 +335,7 @@ describe("Publish to GitHub (MDL-FR-JRGK, MDL-FR-WMGU)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Plan actions" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Publish to GitHub" }));
     await userEvent.click(within(screen.getByTestId("delivery-publish-dialog")).getByRole("button", { name: "Publish" }));
-    expect(await screen.findByText("The Flow file was not written, so nothing was published.")).toBeInTheDocument();
+    expect(await screen.findByText("Your last changes of the plan were not saved, so nothing was published.")).toBeInTheDocument();
     expect(callsOf(b, "save_artifact_contents")).toHaveLength(1);
     expect(callsOf(b, "publish_delivery_to_github")).toHaveLength(0);
   });

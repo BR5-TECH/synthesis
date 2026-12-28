@@ -26,17 +26,30 @@ pub enum DeliverySourceChoice {
     Github,
     /// The plan file of the project (DSR-FR-KKTH).
     File {
-        /// DSR-FR-ORCL, DSR-FR-WTTJ: the Flow file of the project that becomes the
-        /// plan. A stored value comes from a version that kept the plan there.
+        /// DSR-FR-ORCL: the Flow file of the project to copy into the plan. It is
+        /// never stored.
         #[serde(default, rename = "importFrom", skip_serializing_if = "Option::is_none")]
         import_from: Option<String>,
+        /// DSR-FR-WTTJ: the plan of an older version, which was not copied yet.
+        #[serde(default, rename = "oldFile", skip_serializing_if = "Option::is_none")]
+        old_file: Option<String>,
     },
 }
 
 impl DeliverySourceChoice {
     /// The plan file, with nothing to import.
     pub fn plan() -> Self {
-        Self::File { import_from: None }
+        Self::File { import_from: None, old_file: None }
+    }
+
+    /// The plan is the copy of the Flow file `from`.
+    pub fn import(from: &str) -> Self {
+        Self::File { import_from: Some(from.to_string()), old_file: None }
+    }
+
+    /// The choice of an older version, with its plan at `path`.
+    pub fn old(path: &str) -> Self {
+        Self::File { import_from: None, old_file: Some(path.to_string()) }
     }
 
     /// The stored name of the choice.
@@ -241,10 +254,7 @@ mod tests {
             "untyped": "task"
         });
         let settings: DeliverySettings = serde_json::from_value(value.clone()).unwrap();
-        assert_eq!(
-            settings.source,
-            DeliverySourceChoice::File { import_from: Some("plans/beta.flow".into()) }
-        );
+        assert_eq!(settings.source, DeliverySourceChoice::import("plans/beta.flow"));
         assert_eq!(settings.create_types.of(IssueKind::Task), "Chore");
         assert_eq!(settings.read_entries[1].kind, MappedKind::Exclude);
         assert_eq!(settings.untyped, Some(MappedKind::Task));

@@ -19,6 +19,7 @@ pub mod publish;
 use crate::project::OpenProject as _;
 use crate::project_scope::context::JoinLogged as _;
 use crate::project_scope::events::EmitToProject;
+use crate::project_scope::ProjectStores as _;
 use std::collections::HashSet;
 use std::time::Instant;
 
@@ -132,13 +133,13 @@ pub fn resolve_choice(
             Some(p) => Resolved::Github { project_node_id: p.trim().to_string() },
             None => Resolved::None { reason: NoneReason::NoSource, flow_id: None },
         },
-        DeliverySourceChoice::File { import_from: None } if has_plan => {
+        DeliverySourceChoice::File { old_file: None, .. } if has_plan => {
             Resolved::File { flow_id: PLAN_FLOW_ID.to_string() }
         }
         // DSR-FR-WTTJ: a file of an older version is no plan until it is copied.
-        DeliverySourceChoice::File { import_from } => Resolved::None {
+        DeliverySourceChoice::File { old_file, .. } => Resolved::None {
             reason: NoneReason::DeliveryFileMissing,
-            flow_id: Some(import_from.clone().unwrap_or_else(|| PLAN_FLOW_ID.to_string())),
+            flow_id: Some(old_file.clone().unwrap_or_else(|| PLAN_FLOW_ID.to_string())),
         },
     }
 }
@@ -201,7 +202,7 @@ pub fn validate_settings(settings: &DeliverySettings) -> Result<DeliverySettings
             return Err(invalid("A read entry repeats a create Type."));
         }
     }
-    if let DeliverySourceChoice::File { import_from } = &mut out.source {
+    if let DeliverySourceChoice::File { import_from, .. } = &mut out.source {
         *import_from =
             import_from.as_deref().map(str::trim).filter(|p| !p.is_empty()).map(str::to_string);
     }
@@ -390,9 +391,17 @@ pub fn set_settings_impl<R: Runtime>(
     log(app, LogLevel::Debug, false, "delivery settings write started", Fields::new());
     let root = project_root(app).map_err(|e| refuse(app, op, started, e))?;
     let mut settings = validate_settings(&settings).map_err(|e| refuse(app, op, started, e))?;
-    if let DeliverySourceChoice::File { import_from } = settings.source.clone() {
-        take_plan(app, &root, import_from.as_deref()).map_err(|e| refuse(app, op, started, e))?;
-        settings.source = DeliverySourceChoice::plan();
+    if let DeliverySourceChoice::File { import_from, .. } = settings.source.clone() {
+        // DSR-FR-RQDU: a plan that was not copied yet waits for a choice of its own.
+        let waits = import_from.is_none()
+            && load_settings(&root).is_ok_and(|stored| {
+                stored.source == settings.source && stored.source != DeliverySourceChoice::plan()
+            });
+        if !waits {
+            take_plan(app, &root, import_from.as_deref())
+                .map_err(|e| refuse(app, op, started, e))?;
+            settings.source = DeliverySourceChoice::plan();
+        }
     }
     store_settings(&root, &settings).map_err(|e| refuse(app, op, started, e))?;
     log(
@@ -465,6 +474,13 @@ pub async fn set_delivery_settings(
     off_thread(move || set_settings_impl(&app, settings)).await
 }
 
+/// DSR contract surface: `"take delivery plan notice"` (DSR-FR-AKUD).
+#[project_scope_macros::project_scoped]
+#[tauri::command]
+pub fn take_delivery_plan_notice(app: AppHandle) -> Option<plan_file::PlanMoved> {
+    app.try_project_store::<super::plan_watch::PlanWatcher>()?.take_notice()
+}
+
 /// DSR contract surface: `"get delivery source"`.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
@@ -474,6 +490,8 @@ pub async fn get_delivery_source(app: AppHandle) -> Result<DeliverySource, Deliv
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_plan;
 #[cfg(test)]
 mod tests_publish;
 #[cfg(test)]

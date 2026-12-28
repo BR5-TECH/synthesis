@@ -358,7 +358,7 @@ describe("Move the plan into the project (MDL-FR-QIXG)", () => {
   it("MDL-FR-QIXG: the dialog says what happens, and Confirm invokes the export", async () => {
     b.on.export_delivery_to_file = () => ({ flowId: ".synthesis/plan.flow", path: ".synthesis/plan.flow" });
     const dialog = await openDialog();
-    expect(dialog.getByText(/It replaces an earlier plan in the project\. Nothing changes on GitHub\./)).toBeInTheDocument();
+    expect(dialog.getByText(/If the project has an earlier plan, the copy replaces it\. Nothing changes on GitHub\./)).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Move the plan" }));
     await waitFor(() => expect(screen.queryByTestId("delivery-export-dialog")).toBeNull());
     expect(callsOf(b, "export_delivery_to_file")).toHaveLength(1);

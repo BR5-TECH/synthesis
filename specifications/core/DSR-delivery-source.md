@@ -14,9 +14,10 @@ The backend that decides where the project's one delivery plan lives, and that m
 4. **DSR-FR-RHUM** A `file` source carries the id and the path of the plan file. A choice `file` with no plan file on disk resolves to `none` with the reason `delivery_file_missing`.
 5. **DSR-FR-ZKGG** A `none` source carries its reason: `no_source` for the choice `automatic` with no selected Project, `github_project_unset`, or `delivery_file_missing`.
 6. **DSR-FR-NFFP** `set_delivery_settings(settings)` stores the settings and returns them. A choice `file` with no plan file on disk creates an empty one. A change of the source choice moves no other plan data.
+6. **DSR-FR-RQDU** Settings with an `old_file` that is also the stored one keep the choice as it is: the operation stores the other values, makes no plan, and copies no file. So a change of the Type mapping never decides about the plan. An `old_file` that is not the stored one has no effect.
 6. **DSR-FR-ORCL** A choice `file` can name in `import_from` the path of one `flow`-typed file of the project. The operation then copies that file to the plan file, and the file stays as it is. A plan file that exists is replaced, and its earlier text stays in the history of `synthesis`. A path that names no `flow`-typed file is refused with `not_a_flow`, a Flow that is not valid is refused with `flow_invalid` and its report, and nothing is written.
-6. **DSR-FR-WTTJ** Settings that name another Flow file as the source come from a version that kept the plan in the project. When the project opens and its store is mounted, the module copies that file to the plan file, copies the layout of its scope (per `DMS-delivery-machine-state.md`), and stores the choice `file`. A plan file that exists stays as it is. A named file that is missing or not valid changes nothing, and the source is `none` with `delivery_file_missing`.
-6. **DSR-FR-AKUD** An adoption deletes, moves, and commits nothing on a branch of the author. It emits `"delivery plan moved"` one time with the path of the old file, which has no function any more.
+6. **DSR-FR-WTTJ** Settings that name another Flow file as the source come from a version that kept the plan in the project. When the project opens and its store is mounted, the module copies that file to the plan file, copies the layout of its scope (per `DMS-delivery-machine-state.md`), and stores the choice `file`. A plan file that exists stays as it is. A named file that is missing or not valid changes nothing: the source is `none` with `delivery_file_missing`, the settings carry the path in `old_file`, and the next open tries again.
+6. **DSR-FR-AKUD** An adoption deletes, moves, and commits nothing on a branch of the author. It keeps a **notice** with the path of the old file, which has no function any more, and emits `"delivery plan moved"`. `take_delivery_plan_notice()` returns the notice one time and `null` after that, so a window that starts after the adoption gets it too.
 7. **DSR-FR-EGFF** Each stored change of the delivery settings, each completed publish (DSR-FR-WEVP), and each completed export (DSR-FR-JWYO) emits `"delivery source changed"` with the resolved source.
 8. **DSR-FR-ZJMC** The **Type mapping** holds the **create Type** of each issue kind, which is `Epic`, `Feature`, `Task`, and `Bug` while unset; any number of **read entries**, each a Type name with a kind or `exclude`; and the **untyped choice**, which is a kind, `exclude`, or unset.
 9. **DSR-FR-MKIG** An issue's kind is the kind whose create Type equals the issue's Type, else the kind of the read entry whose Type equals it. An issue with no Type takes the untyped choice. Names compare exactly. An issue is **unmapped** when its Type maps to nothing, or when it has no Type and the untyped choice is unset.
@@ -43,6 +44,7 @@ The backend that decides where the project's one delivery plan lives, and that m
 ### Tauri commands
 - `"get delivery settings"` → `get_delivery_settings()` → `DeliverySettings`, with defaults applied. Invoked by `../ui/SET-project-settings.md` (SET-FR-WDYJ).
 - `"set delivery settings (settings)"` → `set_delivery_settings(settings)` → `DeliverySettings`. Invoked by `../ui/SET-project-settings.md` (SET-FR-XUKD) and `../ui/MDL-map-delivery-lens.md` (MDL-FR-XUJY).
+- `"take delivery plan notice"` → `take_delivery_plan_notice()` → `{ from } | null`, where `from` is the project-relative path of the old file. Invoked by `../ui/MDL-map-delivery-lens.md` (MDL-FR-DZTN).
 - `"get delivery source"` → `get_delivery_source()` → `DeliverySource`. Invoked by `../ui/MDL-map-delivery-lens.md` (MDL-FR-YTAP), `../ui/SMP-specification-map.md` (SMP-FR-TKUS), and `../ui/SET-project-settings.md` (SET-FR-WDYJ).
 - `"publish delivery to github"` → `publish_delivery_to_github()` → `PublishResult`. Invoked by `../ui/MDL-map-delivery-lens.md` (MDL-FR-JRGK).
 - `"export delivery to file"` → `export_delivery_to_file()` → `{ flow_id, path }`. Invoked by `../ui/MDL-map-delivery-lens.md` (MDL-FR-QIXG).
@@ -50,14 +52,14 @@ The backend that decides where the project's one delivery plan lives, and that m
 
 ### Events
 - `"delivery source changed"` — payload `DeliverySource` (DSR-FR-EGFF).
-- `"delivery plan moved"` — payload `{ from }`, the project-relative path of the old file (DSR-FR-AKUD). Consumed by `../ui/MDL-map-delivery-lens.md` (MDL-FR-DZTN).
+- `"delivery plan moved"` — no payload: a notice waits (DSR-FR-AKUD). Consumed by `../ui/MDL-map-delivery-lens.md` (MDL-FR-DZTN).
 
 ```
 DeliveryKind = "milestone" | "epic" | "feature" | "task" | "defect"
 IssueKind = "epic" | "feature" | "task" | "defect"
 
 DeliverySettings {
-  source,            // { kind: "automatic" } | { kind: "github" } | { kind: "file", import_from? }
+  source,            // { kind: "automatic" } | { kind: "github" } | { kind: "file", import_from?, old_file? }
   create_types,      // { epic, feature, task, defect } — Type names (DSR-FR-ZJMC)
   read_entries,      // { type, kind: IssueKind | "exclude" }[]
   untyped            // IssueKind | "exclude" | null

@@ -129,7 +129,7 @@ fn an_invalid_delivery_value_reads_as_its_default() {
     write_toml(&dir, "[delivery.source]\nkind = \"file\"\nflowId = \"plans/a.flow\"\n");
     assert_eq!(
         load_delivery_settings_from(&root).unwrap().source,
-        DeliverySourceChoice::File { import_from: Some("plans/a.flow".into()) }
+        DeliverySourceChoice::old("plans/a.flow")
     );
     write_toml(&dir, "[delivery.source]\nkind = \"jira\"\n");
     assert_eq!(load_delivery_settings_from(&root).unwrap().source, DeliverySourceChoice::Automatic);

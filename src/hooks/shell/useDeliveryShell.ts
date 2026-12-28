@@ -11,10 +11,12 @@
  *   lens unmounts on a tab switch and a write can land after that.
  */
 import { useEffect } from "react";
+import * as api from "../../api";
 import { listenProject } from "../../projectEvents";
 
 import * as events from "../../events";
-import { logInfo } from "../../logging";
+import { errorLogCode } from "../../errorLogCode";
+import { logInfo, logWarn } from "../../logging";
 import { onResync } from "../../state/resync";
 import { showToast } from "../../state/toasts";
 import type { FlowSessionStore } from "../../state/flowSessions";
@@ -61,23 +63,32 @@ export function useDeliveryShell(deps: DeliveryShellDeps): void {
     };
   }, [active, projectKey, contentRootEpoch, specMap]);
 
-  // MDL-FR-DZTN: the plan of an older version is on the synthesis branch now.
+  // MDL-FR-DZTN: the plan of an older version is on the synthesis branch now. The
+  // move can come before this window listens, so the window also asks one time.
   useEffect(() => {
     if (!active) return;
-    const pending = listenProject<{ from: string }>(events.DELIVERY_PLAN_MOVED, ({ payload }) => {
-      logInfo(["frontend"], "delivery plan moved", {});
-      showToast({
-        key: "delivery-plan-moved",
-        level: "Info",
-        title: "Your plan moved",
-        body: `Synthesis keeps the plan on its own branch now. The file ${payload.from} has no function any more, and you can delete it.`,
-        address: null,
-      });
-    });
+    const tell = async () => {
+      try {
+        const notice = await api.takeDeliveryPlanNotice();
+        if (!notice) return;
+        logInfo(["frontend"], "delivery plan moved", {});
+        showToast({
+          key: "delivery-plan-moved",
+          level: "Info",
+          title: "Your plan moved",
+          body: `Synthesis keeps the plan on its own branch now. The file ${notice.from} has no function any more, and you can delete it.`,
+          address: null,
+        });
+      } catch (e) {
+        logWarn(["frontend"], "delivery plan notice could not be read", { code: errorLogCode(e) });
+      }
+    };
+    const pending = listenProject(events.DELIVERY_PLAN_MOVED, () => void tell());
+    void tell();
     return () => {
       void pending.then((off) => off()).catch(() => {});
     };
-  }, [active]);
+  }, [active, projectKey]);
 
   // SMP-FR-SWUL / SNV-FR-GNQB: the dirty indicator and the Save of the Map tab.
   useEffect(() => {

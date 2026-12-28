@@ -12,6 +12,7 @@ use crate::fs::RootFs;
 use crate::logging::{Domain, BUFFER};
 use crate::project::{OpenProject as _, ProjectState};
 use crate::project_scope::events::EmitToProject as _;
+use crate::project_scope::ProjectStores as _;
 
 /// DSR-FR-KKTH: the id and the path of the plan file. It is a part of the moved
 /// set (SBS-FR-NDTZ).
@@ -20,7 +21,7 @@ pub const PLAN_FLOW_ID: &str = ".synthesis/plan.flow";
 /// The name of the plan file in `.synthesis/`.
 pub const PLAN_FILE_NAME: &str = "plan.flow";
 
-/// DSR-FR-AKUD: the plan of an older version is in the plan file now.
+/// DSR-FR-AKUD: a [`PlanMoved`] waits for the window.
 pub const DELIVERY_PLAN_MOVED: &str = "delivery-plan-moved";
 
 /// DSR-FR-AKUD.
@@ -107,7 +108,7 @@ pub fn text_of(root: &RootFs, from: &str) -> Result<String, DeliveryError> {
 pub fn on_store_settled<R: Runtime>(app: &AppHandle<R>, project: &ProjectState) {
     let Ok(root) = project.require_root() else { return };
     let Ok(mut settings) = source::load_settings(&root) else { return };
-    let DeliverySourceChoice::File { import_from: Some(from) } = settings.source.clone() else {
+    let DeliverySourceChoice::File { old_file: Some(from), .. } = settings.source.clone() else {
         return;
     };
     let log = |outcome: &str, code: &str| {
@@ -128,7 +129,10 @@ pub fn on_store_settled<R: Runtime>(app: &AppHandle<R>, project: &ProjectState) 
     }
     log("adopted", "");
     source::announce(app);
-    let _ = app.emit_project(DELIVERY_PLAN_MOVED, PlanMoved { from });
+    if let Some(watch) = app.try_project_store::<super::plan_watch::PlanWatcher>() {
+        watch.set_notice(PlanMoved { from });
+    }
+    let _ = app.emit_project(DELIVERY_PLAN_MOVED, ());
 }
 
 /// The layout of the old file belongs to the plan file now (DMS-FR-DMWD). A

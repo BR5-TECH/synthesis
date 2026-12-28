@@ -12,9 +12,17 @@ const LISTS: [&str; 2] = ["items", "edges"];
 /// Merge `ours` and `theirs`, which both come from `base`. `Err` holds the number
 /// of the conflicts, which a person decides.
 pub fn merge(base: &str, ours: &str, theirs: &str) -> Result<String, usize> {
-    let (Some(base), Some(ours), Some(theirs)) = (read(base), read(ours), read(theirs)) else {
-        return Err(1);
-    };
+    match join(base, ours, theirs) {
+        Some((text, 0)) => Ok(text),
+        Some((_, conflicts)) => Err(conflicts),
+        None => Err(1),
+    }
+}
+
+/// PST-FR-HQXB: the same merge, where each conflict takes the value of `ours`, with
+/// the number of the conflicts. `None` where the result is no valid plan.
+pub fn join(base: &str, ours: &str, theirs: &str) -> Option<(String, usize)> {
+    let (base, ours, theirs) = (read(base)?, read(ours)?, read(theirs)?);
     let mut conflicts = 0;
     let mut merged = fields(&base, &ours, &theirs, &LISTS, &mut conflicts);
     for list in LISTS {
@@ -28,17 +36,10 @@ pub fn merge(base: &str, ours: &str, theirs: &str) -> Result<String, usize> {
     if let Some(Value::Array(edges)) = merged.get_mut("edges") {
         drop_repeats(edges);
     }
-    if conflicts > 0 {
-        return Err(conflicts);
-    }
     // The document gives the fields their order.
-    let document: FlowDocument =
-        serde_json::from_value(Value::Object(merged)).map_err(|_| 1usize)?;
-    let text = serde_json::to_string_pretty(&document).map_err(|_| 1usize)? + "\n";
-    match crate::flow_validation::validate(&text).valid {
-        true => Ok(text),
-        false => Err(1),
-    }
+    let document: FlowDocument = serde_json::from_value(Value::Object(merged)).ok()?;
+    let text = serde_json::to_string_pretty(&document).ok()? + "\n";
+    crate::flow_validation::validate(&text).valid.then_some((text, conflicts))
 }
 
 /// SBY-FR-HVQI: both sides can draw one relation, each with an id of its own. The
@@ -136,7 +137,7 @@ fn entries_of(
                 Some(was) if was == one => None,
                 Some(_) => {
                     *conflicts += 1;
-                    None
+                    find(ours, id).cloned()
                 }
             },
             (None, None) => None,
@@ -268,6 +269,17 @@ mod tests {
             merge(&of(json!([])), &of(json!([edge("e1")])), &of(json!([edge("e2")]))).unwrap();
         assert_eq!(text.matches(r#""type": "blocks""#).count(), 1);
         assert!(merge("", &plan(json!([a]), json!([])), &plan(json!([b]), json!([]))).is_ok());
+        // The fields of the document.
+        let named = |name: &str, references: Value| {
+            json!({ "version": 3, "name": name, "references": references,
+                    "items": [], "edges": [] })
+            .to_string()
+        };
+        let (base, none) = (named("P", json!([])), json!([]));
+        let text = merge(&base, &named("Mine", none.clone()), &named("P", json!(["a.md"])));
+        let doc: Value = serde_json::from_str(&text.unwrap()).unwrap();
+        assert_eq!((&doc["name"], &doc["references"]), (&json!("Mine"), &json!(["a.md"])));
+        assert_eq!(merge(&base, &named("Mine", none.clone()), &named("Yours", none)), Err(1));
     }
 
     // SBY-FR-UVHN: a person decides these.
@@ -277,6 +289,13 @@ mod tests {
         let feature = json!({ "id": "f1", "kind": "feature", "name": "F" });
         for (case, base, ours, theirs, conflicts) in [
             ("one field", json!([a]), json!([task("t1", "X")]), json!([task("t1", "Y")]), 1),
+            (
+                "two questions",
+                json!([a, task("t2", "B")]),
+                json!([task("t1", "X"), task("t2", "X")]),
+                json!([task("t1", "Y"), task("t2", "Y")]),
+                2,
+            ),
             ("removed and changed", json!([a]), json!([]), json!([task("t1", "Y")]), 1),
             ("changed and removed", json!([a]), json!([task("t1", "X")]), json!([]), 1),
             ("one id for two items", json!([]), json!([a]), json!([task("t1", "Y")]), 1),

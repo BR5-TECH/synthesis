@@ -136,6 +136,8 @@ export interface ArtifactContents {
 
 export interface SaveResult {
   checksum: string;
+  /** PST-FR-HQXB: the file holds more than the body: the change of somebody else. */
+  joined?: boolean;
 }
 
 /**

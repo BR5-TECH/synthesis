@@ -264,13 +264,19 @@ pub fn join_remote(repo: &Repository, remote_name: &str) -> Result<JoinOutcome, 
 /// keeps the text of this computer on the disk, and the conflict in the index.
 fn merge_plans(repo: &Repository, theirs: Oid) -> Result<(), git2::Error> {
     let ours = repo.head()?.peel_to_commit()?;
-    let base = repo.find_commit(repo.merge_base(ours.id(), theirs)?)?.tree()?;
+    // Two computers can each start the branch, and then no commit is common.
+    let base = match repo.merge_base(ours.id(), theirs) {
+        Ok(id) => Some(repo.find_commit(id)?.tree()?),
+        Err(e) if e.code() == git2::ErrorCode::NotFound => None,
+        Err(e) => return Err(e),
+    };
     let (our_tree, their_tree) = (ours.tree()?, repo.find_commit(theirs)?.tree()?);
-    let changed = repo.diff_tree_to_tree(Some(&base), Some(&their_tree), None)?;
+    let changed = repo.diff_tree_to_tree(base.as_ref(), Some(&their_tree), None)?;
     let paths = changed.deltas().filter_map(|d| d.new_file().path().map(Path::to_path_buf));
     for path in paths.filter(|p| p.ends_with(crate::delivery::plan_file::PLAN_FLOW_ID)) {
         let entry = |tree: &git2::Tree<'_>| tree.get_path(&path).ok().map(|e| e.id());
-        let (was, here, there) = (entry(&base), entry(&our_tree), entry(&their_tree));
+        let (was, here, there) =
+            (base.as_ref().and_then(entry), entry(&our_tree), entry(&their_tree));
         let (Some(here), Some(there)) = (here, there) else { continue };
         if was == Some(here) || here == there {
             continue;
@@ -292,6 +298,13 @@ fn merge_plans(repo: &Repository, theirs: Oid) -> Result<(), git2::Error> {
                 index.add(&index_entry(&path, repo.blob(text.as_bytes())?, 0))?;
                 index.write()?;
                 repo.checkout_index(Some(&mut index), Some(&mut checkout))?;
+                logging::log_info(
+                    &logging::Unpublished,
+                    &logging::BUFFER,
+                    DOMAINS,
+                    "the plan of two computers was merged",
+                    log_fields! { "bytes" => text.len(), "common" => was.is_some() },
+                );
             }
             Err(conflicts) => {
                 index.add(&index_entry(&path, here, 0))?;

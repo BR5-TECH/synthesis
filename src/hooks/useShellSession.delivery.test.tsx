@@ -19,8 +19,8 @@ import { DraftSessionStore } from "../state/draftSessions";
 import { makeStore } from "../test/specMapRender";
 import { githubSource } from "../test/deliveryLensHarness";
 import { handle } from "../test/shellSessionFixtures";
-import type { DeliverySource } from "../types/delivery";
-import type { SearchHit, Tab } from "../types";
+import { PLAN_FLOW_ID, type DeliverySource } from "../types/delivery";
+import type { Tab } from "../types";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -42,12 +42,14 @@ vi.mock("../logging", () => ({
   flushLogs: vi.fn(),
 }));
 
-const FLOW = "plans/release.flow";
+const FLOW = PLAN_FLOW_ID;
 const OTHER = "plans/other.flow";
 const FILE: DeliverySource = { kind: "file", flowId: FLOW, path: FLOW };
 
 let writes: Array<{ id: string; body: string }>;
 let refuseWrites: boolean;
+/** DSR-FR-AKUD: the notice that waits. The backend gives it one time. */
+let notice: { from: string } | null;
 
 beforeEach(() => {
   resetToasts();
@@ -55,6 +57,7 @@ beforeEach(() => {
   listeners.clear();
   writes = [];
   refuseWrites = false;
+  notice = null;
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
     switch (cmd) {
@@ -62,6 +65,11 @@ beforeEach(() => {
       case "set_save_menu_state":
       case "set_find_menu_state":
         return Promise.resolve(null);
+      case "take_delivery_plan_notice": {
+        const answer = notice;
+        notice = null;
+        return Promise.resolve(answer);
+      }
       case "load_artifact_contents_by_id":
         return Promise.resolve({ body: "", checksum: "ck" });
       case "validate_flow_document":
@@ -105,31 +113,20 @@ async function dirtyFlow(flows: FlowSessionStore, flowId = FLOW) {
 
 const flowTabs = (tabs: Tab[]) => tabs.filter((t) => t.kind === "flow");
 
-describe("the delivery's Flow file opens the Map tab (MDL-FR-YSMB)", () => {
-  it("MDL-FR-YSMB: a Project panel click on the delivery's Flow opens the Map tab on its Delivery lens and no Flow tab", async () => {
+describe("the plan opens the Map tab (MDL-FR-YSMB)", () => {
+  it("MDL-FR-YSMB: a plan tag opens the Map tab on its Delivery lens and no Flow tab", async () => {
     const { store, result } = await shell();
-    act(() => result.current.activateLibraryFile({ id: FLOW, name: "release.flow", artifactType: "flow" }));
+    // NAW-FR-TXKN takes the shell's open route.
+    act(() => result.current.openArtifact({ id: FLOW, name: "plan.flow", artifactType: "flow" }));
     expect(result.current.activeTab).toBe(SPEC_MAP_TAB.id);
     expect(store.snapshot().lens).toBe("delivery");
-    expect(flowTabs(result.current.tabs)).toHaveLength(0);
-  });
-
-  it("MDL-FR-YSMB: a Search hit or a plan tag of the delivery's Flow opens the Map tab and no Flow tab", async () => {
-    const { result } = await shell();
-    const hit = { id: FLOW, name: "release.flow", group: "flow", kind: "artifact", artifactType: "flow" } as unknown as SearchHit;
-    act(() => result.current.activateSearchHit(hit));
-    expect(result.current.activeTab).toBe(SPEC_MAP_TAB.id);
     act(() => result.current.activateTab("dashboard"));
-    // NAW-FR-TXKN takes the shell's open route.
-    act(() => result.current.openArtifact({ id: FLOW, name: "release.flow", artifactType: "flow" }));
-    expect(result.current.activeTab).toBe(SPEC_MAP_TAB.id);
-    act(() => result.current.activateTab("dashboard"));
-    act(() => result.current.openArtifact({ id: FLOW, name: "release.flow" }));
+    act(() => result.current.openArtifact({ id: FLOW, name: "plan.flow" }));
     expect(result.current.activeTab).toBe(SPEC_MAP_TAB.id);
     expect(flowTabs(result.current.tabs)).toHaveLength(0);
   });
 
-  it("LIB-FR-03: a Flow that is not the delivery opens its Flow tab", async () => {
+  it("LIB-FR-03, FLO-FR-01: a Flow that is not the delivery opens its Flow tab", async () => {
     const { result } = await shell();
     act(() => result.current.activateLibraryFile({ id: OTHER, name: "other.flow", artifactType: "flow" }));
     expect(result.current.activeTab).toBe(`art:${OTHER}`);
@@ -254,19 +251,21 @@ describe("the Map tab as the Flow tab of the delivery (MDL-FR-VLQJ, SMP-FR-SWUL,
 });
 
 describe("the delivery of an open project", () => {
-  it("MDL-FR-DZTN, DSR-FR-AKUD: the move of the plan of an older version is told with the file that can go", async () => {
+  it.each(["before", "after"])("MDL-FR-DZTN: a plan that moved %s the window opened is told one time, with the file that can go", async (moved) => {
+    notice = moved === "before" ? { from: "plans/a.flow" } : null;
     const { store } = makeStore();
     const flows = new FlowSessionStore();
     stores.push(flows);
     renderHook(() => useDeliveryShell({ active: true, projectKey: "/p", contentRootEpoch: 0, specMap: store, flows }));
     await waitFor(() => expect(listeners.get("delivery-plan-moved")).toHaveLength(1));
-    act(() => listeners.get("delivery-plan-moved")![0]({ payload: { from: "plans/a.flow" } }));
-    expect(visibleToasts()).toHaveLength(1);
+    if (moved === "after") notice = { from: "plans/a.flow" };
+    act(() => listeners.get("delivery-plan-moved")![0]({ payload: null }));
+    await waitFor(() => expect(visibleToasts()).toHaveLength(1));
     expect(visibleToasts()[0]).toMatchObject({ level: "Info", title: "Your plan moved" });
     expect(visibleToasts()[0].body).toContain("The file plans/a.flow has no function any more");
   });
 
-  it("MDL-FR-YSMB: an open project reads the source at once and again on delivery source changed", async () => {
+  it("MDL-FR-YTAP: an open project reads the source at once and again on delivery source changed", async () => {
     const getDeliverySource = vi.fn(async () => FILE);
     const { store } = makeStore(undefined, { getDeliverySource });
     const flows = new FlowSessionStore();

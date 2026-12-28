@@ -84,6 +84,8 @@ const TREE: TreeNode = {
 
 let stored: DeliverySettings;
 let source: DeliverySource;
+/** A read of the source with another answer than `source`. */
+let sourceRead: (() => Promise<DeliverySource>) | null;
 let typeList: () => Promise<MetadataList<PublicationIssueType>>;
 const PLAN: DeliverySource = { kind: "file", flowId: ".synthesis/plan.flow", path: ".synthesis/plan.flow" };
 let setImpl: (settings: DeliverySettings) => Promise<DeliverySettings>;
@@ -98,6 +100,7 @@ beforeEach(() => {
   for (const k in listeners) delete listeners[k];
   stored = structuredClone(DEFAULTS);
   source = GITHUB_SOURCE;
+  sourceRead = null;
   typeList = async () => types("Epic", "Feature", "Task", "Bug", "Spike", "Chore");
   setImpl = async (settings) => {
     stored = settings;
@@ -115,7 +118,7 @@ beforeEach(() => {
       case "get_delivery_settings":
         return Promise.resolve(structuredClone(stored));
       case "get_delivery_source":
-        return Promise.resolve(source);
+        return sourceRead ? sourceRead() : Promise.resolve(source);
       case "set_delivery_settings":
         return setImpl((args as { settings: DeliverySettings }).settings);
       case "list_github_issue_types":
@@ -174,19 +177,20 @@ describe("the Source choice (SET-FR-WDYJ / SET-FR-XUKD)", () => {
     await waitFor(() => expect(calls("get_delivery_source")).toHaveLength(2));
   });
 
-  it("SET-FR-WDYJ, DSR-FR-NFFP: In this project keeps the plan there at once, and then offers the project's Flow files to import", async () => {
+  it("SET-FR-WDYJ: In this project keeps the plan there at once, and then offers the project's Flow files to import", async () => {
     await renderSection();
     await userEvent.click(radio("In this project"));
     await waitFor(() => expect(writes()).toEqual([{ ...DEFAULTS, source: { kind: "file" } }]));
     expect(await screen.findByText("The plan is in this project, on the synthesis branch.")).toBeInTheDocument();
-    expect([...select("Import a Flow file").options].map((o) => o.textContent)).toEqual([
+    const picker = (await screen.findByLabelText("Import a Flow file")) as HTMLSelectElement;
+    expect([...picker.options].map((o) => o.textContent)).toEqual([
       "Choose a file to copy…",
       "flows/release.flow.md",
       "roadmap.flow.md",
     ]);
   });
 
-  it("SET-FR-WDYJ, DSR-FR-ORCL: an import asks before it replaces a plan; Cancel writes nothing", async () => {
+  it("SET-FR-WDYJ: an import asks before it replaces a plan; Cancel writes nothing", async () => {
     stored = { ...DEFAULTS, source: { kind: "file" } };
     source = PLAN;
     await renderSection();
@@ -197,20 +201,42 @@ describe("the Source choice (SET-FR-WDYJ / SET-FR-XUKD)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByTestId("delivery-import-question")).toBeNull();
     expect(writes()).toEqual([]);
+    expect(picker).toHaveFocus();
 
     await userEvent.selectOptions(picker, "roadmap.flow.md");
     await userEvent.click(screen.getByRole("button", { name: "Replace the plan" }));
     await waitFor(() => expect(writes().map((w) => w.source)).toEqual([{ kind: "file", importFrom: "roadmap.flow.md" }]));
     await waitFor(() => expect(screen.queryByTestId("delivery-import-question")).toBeNull());
+    await waitFor(() => expect(picker).toHaveFocus());
+    expect(await screen.findByText(/It is a copy of roadmap\.flow\.md\./)).toBeInTheDocument();
   });
 
-  it("SET-FR-WDYJ: a missing plan has nothing to replace, so its import asks nothing", async () => {
+  const MISSING: DeliverySource = { kind: "none", reason: "delivery_file_missing", flowId: ".synthesis/plan.flow" };
+  it.each<[string, () => Promise<DeliverySource>, boolean]>([
+    ["a missing plan asks nothing", async () => MISSING, false],
+    ["a source that cannot be read asks", async () => Promise.reject({ code: "io", message: "No." }), true],
+    ["a source that is not read yet asks", () => new Promise(() => {}), true],
+  ])("SET-FR-WDYJ: an import where %s", async (_, read, asks) => {
     stored = { ...DEFAULTS, source: { kind: "file" } };
-    source = { kind: "none", reason: "delivery_file_missing", flowId: ".synthesis/plan.flow" };
+    sourceRead = read;
     await renderSection();
-    await screen.findByText(/its plan is missing/);
+    if (!asks) await screen.findByText(/its plan is missing/);
     await userEvent.selectOptions(await screen.findByLabelText("Import a Flow file"), "roadmap.flow.md");
-    await waitFor(() => expect(writes().map((w) => w.source)).toEqual([{ kind: "file", importFrom: "roadmap.flow.md" }]));
+    if (asks) {
+      expect(await screen.findByTestId("delivery-import-question")).toBeInTheDocument();
+      expect(writes()).toEqual([]);
+    } else {
+      await waitFor(() => expect(writes().map((w) => w.source)).toEqual([{ kind: "file", importFrom: "roadmap.flow.md" }]));
+    }
+  });
+
+  it("SET-FR-WDYJ: a missing plan can start empty", async () => {
+    stored = { ...DEFAULTS, source: { kind: "file", oldFile: "plans/a.flow" } };
+    source = MISSING;
+    await renderSection();
+    await userEvent.click(await screen.findByRole("button", { name: "Start an empty plan" }));
+    await waitFor(() => expect(writes().map((w) => w.source)).toEqual([{ kind: "file" }]));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Start an empty plan" })).toBeNull());
   });
 
   it("SET-FR-XUKD: a refused write keeps the previous value and shows the error beside the control", async () => {

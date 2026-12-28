@@ -134,6 +134,9 @@ export function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
       return { source: "demo" };
     // DSR-FR-ZKGG / SMP-FR-TKUS: no delivery source, so the Map tab opens on
     // the Specifications lens.
+    // DSR-FR-AKUD: no plan of an older version moved.
+    case "take_delivery_plan_notice":
+      return null;
     case "get_delivery_source":
       return { kind: "none", reason: "no_source" };
     // PRL-FR-FZXI: the project line reads no milestones.

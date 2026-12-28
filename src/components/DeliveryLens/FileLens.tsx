@@ -71,7 +71,7 @@ export function FileLens(props: FileLensProps) {
       logWarn(["frontend"], "delivery publish stopped: the flow was not written", {});
       setPublish({
         phase: "failed",
-        error: "The Flow file was not written, so nothing was published.",
+        error: "Your last changes of the plan were not saved, so nothing was published.",
         createdUrls: [],
       });
       return;

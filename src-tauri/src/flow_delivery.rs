@@ -620,7 +620,9 @@ pub(crate) fn find_items_for_draft_in<R: tauri::Runtime>(
     let mut flows = crate::artifacts::flow_bodies(app, root);
     let drafts = crate::drafts::list_drafts_impl(root).drafts;
     let delivery = delivery_flow_id(app, root);
-    // DSR-FR-KKTH: the plan is no file of the project scan.
+    // DSR-FR-KKTH: the plan is no file of the project. The scan finds it where the
+    // project has no storage root of its own.
+    flows.retain(|(id, _)| id != PLAN_FLOW_ID);
     if delivery.is_some() {
         flows.extend(
             crate::delivery::plan_file::read(root).map(|body| (PLAN_FLOW_ID.to_string(), body)),

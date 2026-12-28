@@ -73,19 +73,11 @@ export function LensDialog({
       if (e.key !== "Tab" || !el) return;
       const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)];
       if (items.length === 0) return;
-      const head = items[0];
-      const last = items[items.length - 1];
-      const current = document.activeElement;
-      if (!el.contains(current)) {
-        e.preventDefault();
-        head.focus();
-      } else if (e.shiftKey && current === head) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && current === last) {
-        e.preventDefault();
-        head.focus();
-      }
+      // WebKit skips buttons on Tab, so each step is made here.
+      e.preventDefault();
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      const next = at < 0 ? 0 : at + (e.shiftKey ? -1 : 1);
+      items[(next + items.length) % items.length].focus();
     };
     document.addEventListener("keydown", onKey, true);
     return () => {
@@ -329,7 +321,7 @@ export function PublishDialog({
     >
       <p className="dlens-dialog__line">
         The plan is written to {projectTitle ? `the GitHub Project “${projectTitle}”` : "GitHub"}, and
-        GitHub becomes the source of the delivery. The Flow file stays on disk unchanged.
+        GitHub becomes the source of the delivery. The plan in this project stays as it is.
       </p>
       {running && (
         <p className="dlens-dialog__progress" role="status">
@@ -391,8 +383,8 @@ export function ExportDialog({
       }
     >
       <p className="dlens-dialog__hint">
-        Synthesis copies the plan from GitHub and works with the copy from now on. It replaces an earlier plan in the
-        project. Nothing changes on GitHub.
+        Synthesis copies the plan from GitHub and works with the copy from now on. If the
+        project has an earlier plan, the copy replaces it. Nothing changes on GitHub.
       </p>
       {error && (
         <p className="dlens-dialog__error" role="alert">

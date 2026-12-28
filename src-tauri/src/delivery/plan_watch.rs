@@ -9,7 +9,7 @@ use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{new_debouncer, DebounceEventResult, Debouncer};
 use tauri::{AppHandle, Runtime};
 
-use super::plan_file::{announce_text, PLAN_FILE_NAME, PLAN_FLOW_ID};
+use super::plan_file::{announce_text, PlanMoved, PLAN_FILE_NAME, PLAN_FLOW_ID};
 use crate::fs::RootFs;
 use crate::logging::{Domain, BUFFER};
 use crate::project_scope::ProjectStores as _;
@@ -19,15 +19,27 @@ const DEBOUNCE: Duration = Duration::from_millis(300);
 
 /// The watch of the open project. A new one replaces it.
 #[derive(Default)]
-pub struct PlanWatcher(Mutex<Option<Debouncer<RecommendedWatcher>>>);
+pub struct PlanWatcher {
+    watch: Mutex<Option<Debouncer<RecommendedWatcher>>>,
+    /// DSR-FR-AKUD: an adoption that no window told yet.
+    notice: Mutex<Option<PlanMoved>>,
+}
 
 impl PlanWatcher {
     fn set(&self, watch: Option<Debouncer<RecommendedWatcher>>) {
-        *self.0.lock().unwrap_or_else(|p| p.into_inner()) = watch;
+        *self.watch.lock().unwrap_or_else(|p| p.into_inner()) = watch;
     }
 
     pub fn stop(&self) {
         self.set(None);
+    }
+
+    pub fn set_notice(&self, moved: PlanMoved) {
+        *self.notice.lock().unwrap_or_else(|p| p.into_inner()) = Some(moved);
+    }
+
+    pub fn take_notice(&self) -> Option<PlanMoved> {
+        self.notice.lock().unwrap_or_else(|p| p.into_inner()).take()
     }
 }
 

@@ -1,3 +1,5 @@
+use serde_json::{json, Value};
+
 use super::*;
 use crate::synthesis_store::repo::{create_orphan_branch, ensure_worktree};
 use crate::synthesis_store::tests::{add_bare_remote, World};
@@ -155,46 +157,117 @@ fn a_conflict_stays_in_the_hidden_worktree_and_nothing_is_forced() {
     assert_eq!(tip.message().unwrap(), "colleague");
 }
 
-// SBY-FR-HVQI, SBY-FR-UVHN, DSR-FR-KKTH: two people change the plan. Changes of
-// different items join, where the text of the file has a conflict too. A conflict of
-// one field keeps the plan of this computer whole, and the merge state stays.
+/// What two computers have in common before each one changes the plan.
+#[derive(Clone, Copy, PartialEq)]
+enum Common {
+    Plan,
+    NoPlan,
+    /// Each one started the branch, so no commit is common.
+    Nothing,
+}
+
+// SBY-FR-HVQI, SBY-FR-UVHN: two people change the plan. Changes of different items
+// join, where the text of the file has a conflict too, and where the two have no
+// earlier plan. A conflict keeps the plan of this computer whole, also where Git finds
+// none in the text, and the merge state stays.
 #[test]
 fn two_changes_of_the_plan_join_by_item() {
-    let item =
-        |id: &str, name: &str| format!(r#"{{ "id": "{id}", "kind": "task", "name": "{name}" }}"#);
-    let plan = |items: &[String]| {
-        format!(r#"{{ "version": 3, "items": [{}], "edges": [] }}"#, items.join(","))
-    };
     const PLAN: &str = crate::delivery::plan_file::PLAN_FLOW_ID;
-    let run = |ours: &str, theirs: &str| {
+    let task = |id: &str, name: &str| json!({ "id": id, "kind": "task", "name": name });
+    let feature = |id: &str| json!({ "id": id, "kind": "feature", "name": id });
+    let child = json!({ "id": "t9", "kind": "task", "name": "Child", "parentId": "f1" });
+    // One line has a conflict of the text on each change. Many lines have none.
+    let line = |items: &[Value]| json!({ "version": 3, "items": items, "edges": [] }).to_string();
+    let lines = |items: &[Value]| {
+        let plan = json!({ "version": 3, "items": items, "edges": [] });
+        serde_json::to_string_pretty(&plan).unwrap() + "\n"
+    };
+    let far = [task("t1", "A"), task("t2", "B"), task("t3", "C"), task("t4", "D")];
+    let with = |first: &[Value], last: &[Value]| [first, &far[..], last].concat();
+    let a = task("t1", "A");
+    for (case, common, base, ours, theirs, joined) in [
+        (
+            "two items",
+            Common::Plan,
+            line(&[a.clone()]),
+            line(&[a.clone(), task("t-ours", "Mine")]),
+            line(&[a.clone(), task("t-theirs", "Yours")]),
+            Some(vec!["t1", "t-theirs", "t-ours"]),
+        ),
+        (
+            "one field",
+            Common::Plan,
+            line(&[a.clone()]),
+            line(&[task("t1", "Mine")]),
+            line(&[task("t1", "Yours")]),
+            None,
+        ),
+        (
+            "a child of a feature that goes",
+            Common::Plan,
+            lines(&with(&[feature("f1")], &[])),
+            lines(&with(&[], &[])),
+            lines(&with(&[feature("f1")], &[child])),
+            None,
+        ),
+        (
+            "each makes a plan",
+            Common::NoPlan,
+            String::new(),
+            line(&[task("t-ours", "Mine")]),
+            line(&[task("t-theirs", "Yours")]),
+            Some(vec!["t-theirs", "t-ours"]),
+        ),
+        (
+            "each starts the branch",
+            Common::Nothing,
+            String::new(),
+            line(&[task("t-ours", "Mine")]),
+            line(&[task("t-theirs", "Yours")]),
+            Some(vec!["t-theirs", "t-ours"]),
+        ),
+    ] {
         let (world, dir) = with_store();
         let bare = add_bare_remote(&world.repo(), world.dir.path());
         let store = open_store(&dir).unwrap();
-        write_in(&dir, PLAN, &plan(&[item("t1", "A")]));
+        if common == Common::Nothing {
+            let other_dir = world.dir.path().join("other");
+            let other = crate::synthesis_store::tests::init_repo(&other_dir);
+            write_in(&other_dir, PLAN, &theirs);
+            crate::synthesis_store::tests::commit_everything(&other, "colleague");
+            let head = other.head().unwrap().name().unwrap().to_string();
+            let mut remote = other.remote("origin", bare.to_str().unwrap()).unwrap();
+            remote.push(&[&format!("{head}:refs/heads/synthesis")], None).unwrap();
+        } else {
+            if common == Common::Plan {
+                write_in(&dir, PLAN, &base);
+                commit_all(&store).unwrap();
+            }
+            assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced, "{case}");
+            colleague_pushes(&bare, world.dir.path(), PLAN, &theirs);
+        }
+        write_in(&dir, PLAN, &ours);
         commit_all(&store).unwrap();
-        assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced);
-        colleague_pushes(&bare, world.dir.path(), PLAN, theirs);
-        write_in(&dir, PLAN, ours);
-        commit_all(&store).unwrap();
-        let end = push_step(&dir, "origin", None);
-        let here = std::fs::read_to_string(dir.join(PLAN)).unwrap();
-        let clean = open_store(&dir).unwrap().state() == RepositoryState::Clean;
-        (end, here, remote_text(&bare, PLAN).unwrap(), clean)
-    };
-    let ours = plan(&[item("t1", "A"), item("t-ours", "Mine")]);
-    let theirs = plan(&[item("t1", "A"), item("t-theirs", "Yours")]);
-    let (end, here, remote, clean) = run(&ours, &theirs);
-    assert_eq!((end, clean), (PushEnd::Synced, true));
-    assert_eq!(here, remote);
-    let joined = crate::flow_validation::model::parse_valid(&here).unwrap();
-    let ids: Vec<&str> = joined.items.iter().map(|i| i.id.as_str()).collect();
-    assert_eq!(ids, ["t1", "t-theirs", "t-ours"]);
 
-    let ours = plan(&[item("t1", "Mine")]);
-    let theirs = plan(&[item("t1", "Yours")]);
-    let (end, here, remote, clean) = run(&ours, &theirs);
-    assert_eq!((end, clean), (PushEnd::Conflict, false));
-    assert_eq!((here, remote), (ours, theirs));
+        let end = push_step(&dir, "origin", None);
+
+        let here = std::fs::read_to_string(dir.join(PLAN)).unwrap();
+        let remote = remote_text(&bare, PLAN).unwrap();
+        let clean = open_store(&dir).unwrap().state() == RepositoryState::Clean;
+        match joined {
+            Some(joined) => {
+                assert_eq!((end, clean), (PushEnd::Synced, true), "{case}");
+                assert_eq!(here, remote, "{case}");
+                let plan = crate::flow_validation::model::parse_valid(&here).unwrap();
+                let ids: Vec<&str> = plan.items.iter().map(|i| i.id.as_str()).collect();
+                assert_eq!(ids, joined, "{case}");
+            }
+            None => {
+                assert_eq!((end, clean), (PushEnd::Conflict, false), "{case}");
+                assert_eq!((here, remote), (ours, theirs), "{case}");
+            }
+        }
+    }
 }
 
 // SBY-FR-CVJD, SBY-FR-OQNH:

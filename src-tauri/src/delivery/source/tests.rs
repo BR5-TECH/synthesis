@@ -4,7 +4,6 @@
 //! network.
 
 use serde_json::json;
-use tauri::Manager as _;
 
 use super::export::export_impl;
 use super::milestones::{milestone_order, milestones_impl, milestones_of};
@@ -67,7 +66,7 @@ fn each_choice_resolves() {
     let none =
         |reason, id: Option<&str>| Resolved::None { reason, flow_id: id.map(str::to_string) };
     let missing = |id| none(NoneReason::DeliveryFileMissing, Some(id));
-    let old = DeliverySourceChoice::File { import_from: Some("plans/a.flow".into()) };
+    let old = DeliverySourceChoice::old("plans/a.flow");
     let (automatic, on_github) = (DeliverySourceChoice::Automatic, DeliverySourceChoice::Github);
     for (choice, project, has_plan, resolved) in [
         (&automatic, Some("P1"), true, github("P1")),
@@ -182,7 +181,7 @@ fn settings_are_stored_and_announced() {
     let before = std::fs::read_to_string(h.dir.path().join(".synthesis/project.toml")).ok();
     h.write("plans/bad.flow", "{ \"version\": 2 }");
     let import = |from: &str| DeliverySettings {
-        source: DeliverySourceChoice::File { import_from: Some(from.into()) },
+        source: DeliverySourceChoice::import(from),
         ..Default::default()
     };
     for (from, code) in [
@@ -211,78 +210,6 @@ fn settings_are_stored_and_announced() {
     let seen = events.lock().unwrap().clone();
     assert_eq!(seen.len(), 1);
     assert_eq!(serde_json::from_str::<serde_json::Value>(&seen[0]).unwrap()["kind"], "file");
-}
-
-/// DSR-FR-NFFP, DSR-FR-ORCL: the choice `file` makes an empty plan where there is
-/// none. An import copies a Flow file with its layout, replaces the plan, and keeps
-/// the file.
-#[test]
-fn a_file_choice_makes_or_imports_the_plan() {
-    let h = Harness::new();
-    let app = h.handle();
-    let choose = |import_from: Option<&str>| {
-        let source = DeliverySourceChoice::File { import_from: import_from.map(str::to_string) };
-        set_settings_impl(&app, DeliverySettings { source, ..Default::default() }).unwrap()
-    };
-    assert_eq!(choose(None).source, DeliverySourceChoice::plan());
-    assert_eq!(h.read(FLOW), "");
-
-    h.write("plans/a.flow", &flow_body());
-    let mut layout = DeliveryLayout::default();
-    let entry = LayoutEntry { collapsed: Some(true), ..Default::default() };
-    layout.items.insert("t1".into(), entry);
-    save_layout(&h.machine_store(), "flow:plans/a.flow", &layout).unwrap();
-    assert_eq!(choose(Some("plans/a.flow")).source, DeliverySourceChoice::plan());
-    assert_eq!((h.read(FLOW), h.read("plans/a.flow")), (flow_body(), flow_body()));
-    let scope = format!("flow:{FLOW}");
-    let copied = load_layout(&app, &crate::logging::BUFFER, &h.machine_store(), &scope).unwrap();
-    assert_eq!(copied, layout);
-    // A choice with no import keeps the plan that is there.
-    choose(None);
-    assert_eq!(h.read(FLOW), flow_body());
-}
-
-/// DSR-FR-WTTJ, DSR-FR-AKUD: a plan of an older version is copied one time, and the
-/// old file stays. A plan that exists wins. A file that is no plan changes nothing.
-#[test]
-fn the_plan_of_an_older_version_is_adopted_one_time() {
-    let old = |h: &Harness| {
-        h.save_delivery_settings(&DeliverySettings {
-            source: DeliverySourceChoice::File { import_from: Some("plans/a.flow".into()) },
-            ..Default::default()
-        });
-    };
-    let settle = |h: &Harness| {
-        let project = h.app.state::<crate::project::ProjectState>();
-        crate::delivery::plan_file::on_store_settled(&h.handle(), &project);
-    };
-    let h = Harness::new();
-    let moved = listen(&h.handle(), crate::delivery::plan_file::DELIVERY_PLAN_MOVED);
-    h.write("plans/a.flow", &flow_body());
-    old(&h);
-    settle(&h);
-    settle(&h);
-    assert_eq!(h.delivery_settings().source, DeliverySourceChoice::plan());
-    assert_eq!((h.read(FLOW), h.read("plans/a.flow")), (flow_body(), flow_body()));
-    let moved = moved.lock().unwrap().clone();
-    assert_eq!(moved.len(), 1);
-    assert!(moved[0].contains(r#""from":"plans/a.flow""#), "{}", moved[0]);
-
-    let h = Harness::new();
-    h.write(FLOW, "");
-    h.write("plans/a.flow", &flow_body());
-    old(&h);
-    settle(&h);
-    assert_eq!(
-        (h.read(FLOW).as_str(), h.delivery_settings().source),
-        ("", DeliverySourceChoice::plan())
-    );
-
-    let h = Harness::new();
-    old(&h);
-    settle(&h);
-    assert_ne!(h.delivery_settings().source, DeliverySourceChoice::plan());
-    assert!(!h.dir.path().join(FLOW).exists());
 }
 
 /// DSR-FR-CFQA, DSR-FR-LYMF: each operation refuses with `no_project_open`
@@ -867,14 +794,21 @@ fn the_github_cache_is_searched_for_a_draft() {
     );
     assert_eq!(find("other"), json!([]));
     assert!(h.fake.calls().is_empty(), "no request: {:?}", h.fake.calls());
-    // A file source searches no GitHub plan.
-    file_source(&h, "");
+    // A file source searches the plan, and no GitHub plan.
+    let plan = json!({ "version": 3, "name": "Plan", "items": [
+        { "id": "p1", "kind": "task", "name": "Planned", "draftId": linked }
+    ], "edges": [] });
+    file_source(&h, &plan.to_string());
     assert!(crate::delivery::github::cached_delivery_plan(&h.handle(), &root).is_none());
     assert_eq!(
         find(&linked),
-        json!([{ "flowId": "plans/side.flow", "flowName": "Side", "delivery": false,
-                 "itemId": "s1", "itemName": "Side task", "kind": "task" }]),
-        "the Flow files alone"
+        json!([
+            { "flowId": "plans/side.flow", "flowName": "Side", "delivery": false,
+              "itemId": "s1", "itemName": "Side task", "kind": "task" },
+            { "flowId": FLOW, "flowName": "Plan", "delivery": true,
+              "itemId": "p1", "itemName": "Planned", "kind": "task" }
+        ]),
+        "the Flow files and the plan"
     );
 }
 
@@ -923,28 +857,4 @@ fn a_source_change_moves_no_plan_data() {
     };
     set_settings_impl(&h.handle(), unknown_type).expect("a Type is not checked against GitHub");
     assert!(h.fake.calls().is_empty(), "no GitHub request: {:?}", h.fake.calls());
-}
-
-/// DSR-FR-KKTH, PST-FR-BTJK, MBW-FR-QWNS: on a main branch that the author did not
-/// confirm, the plan is written, and a file of the project is not.
-#[test]
-fn a_change_of_the_plan_needs_no_confirmation_of_the_main_branch() {
-    let h = Harness::new();
-    let app = h.handle();
-    let repo = git2::Repository::open(h.dir.path()).unwrap();
-    repo.set_head("refs/heads/main").unwrap();
-    let tree = repo.find_tree(repo.index().unwrap().write_tree().unwrap()).unwrap();
-    let by = git2::Signature::now("Test", "test@example.com").unwrap();
-    repo.commit(Some("HEAD"), &by, &by, "seed", &tree, &[]).unwrap();
-    h.app.manage(crate::git::write_guard::commands::WriteGuardState::offline());
-    h.app.manage(crate::global_settings::GlobalSettingsStore::in_memory());
-    h.app.manage(crate::github_tokens::GithubTokens::default());
-    let told = listen(&app, crate::watcher::ARTIFACT_CHANGED_EXTERNALLY);
-
-    let other = crate::artifacts::save_artifact_contents_blocking(&app, "plans/a.flow", "");
-    assert!(other.unwrap_err().starts_with(crate::git::ERR_MAIN_BRANCH_WRITE_UNCONFIRMED));
-    crate::delivery::plan_file::save(&app, &flow_body()).unwrap();
-    assert_eq!(h.read(FLOW), flow_body());
-    // PST-FR-JIVM: an open Map tab shows it.
-    assert_eq!(told.lock().unwrap().len(), 1);
 }

@@ -406,3 +406,33 @@ fn a_share_reaches_the_thread_of_the_store() {
     wait_for("two\n");
     opened.stop();
 }
+
+// DSR-FR-WTTJ, DSR-FR-AKUD, DSR-FR-KKTH: the open of a project whose plan is a file on
+// the branch of the author copies it to the storage root, and changes nothing there.
+#[test]
+fn an_open_takes_the_plan_of_an_older_version() {
+    const PLAN: &str = crate::delivery::plan_file::PLAN_FLOW_ID;
+    let world = legacy_world();
+    let text = r#"{ "version": 3, "items": [], "edges": [] }"#;
+    world.write("plans/a.flow", text);
+    world.write(
+        ".synthesis/project.toml",
+        "[delivery.source]\nkind = 'file'\nflowId = 'plans/a.flow'\n",
+    );
+    world.commit_all("a plan in the project");
+    let head = || world.repo().head().unwrap().peel_to_commit().unwrap().id();
+    let before = head();
+    let opened = open(&world);
+
+    opened.mount(&world);
+    opened.stop();
+
+    let store = opened.project().store_root().expect("the storage root is the worktree");
+    assert_eq!(std::fs::read_to_string(store.join(PLAN)).unwrap(), text);
+    let root = opened.project().require_root().unwrap();
+    let settings = crate::project_settings::load_delivery_settings_from(&root).unwrap();
+    assert_eq!(settings.source, crate::delivery::settings::DeliverySourceChoice::plan());
+    assert_eq!(head(), before);
+    assert_eq!(std::fs::read_to_string(world.repo_path.join("plans/a.flow")).unwrap(), text);
+    assert!(!world.repo_path.join(PLAN).exists());
+}

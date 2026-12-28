@@ -10,7 +10,7 @@
  * control that made the change.
  */
 import { SettingsCard, SettingsChoices, SettingsRow } from "./settings/SettingsRow";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listenProject } from "../projectEvents";
 
 import * as api from "../api";
@@ -83,7 +83,7 @@ export function describeSource(source: DeliverySource): string {
         case "github_project_unset":
           return "The project has no delivery: no GitHub Project is selected. Select one in GitHub Project settings.";
         case "delivery_file_missing":
-          return "The project has no delivery: its plan is missing. Choose In this project again to start an empty plan, or import a Flow file.";
+          return "The project has no delivery: its plan is missing. Start an empty plan, or import a Flow file.";
         default:
           return "The project has no delivery. Select a GitHub Project in GitHub Project settings, or keep the plan in this project.";
       }
@@ -124,6 +124,10 @@ export function DeliverySettingsSection() {
   // SET-FR-WDYJ: the file that waits for the answer of the author, because its
   // import replaces the plan that is there.
   const [importing, setImporting] = useState<string | null>(null);
+  const [imported, setImported] = useState<string | null>(null);
+  const picker = useRef<HTMLSelectElement>(null);
+  /** An answer took its own button away, so the focus goes to the picker. */
+  const answered = useRef(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<{ control: Control; message: string } | null>(null);
 
@@ -203,10 +207,12 @@ export function DeliverySettingsSection() {
   const save = async (next: DeliverySettings, control: Control) => {
     setSaving(true);
     setSaveError(null);
+    setImported(null);
     try {
       const stored = await api.setDeliverySettings(next);
       setSettings(stored);
       setImporting(null);
+      if (next.source.kind === "file") setImported(next.source.importFrom ?? null);
       logInfo(["frontend"], "delivery settings saved", { control, source: stored.source.kind });
       void loadSource();
     } catch (e) {
@@ -235,12 +241,29 @@ export function DeliverySettingsSection() {
     ) : null;
 
   const storedKind = settings?.source.kind ?? "automatic";
+  // SET-FR-WDYJ: only this answer says that there is nothing to replace. A source
+  // that is not read yet, or that cannot be read, does not.
+  const planMissing = source?.kind === "none" && source.reason === "delivery_file_missing";
   const importFile = (importFrom: string) => {
+    answered.current = true;
     if (settings) void save({ ...settings, source: { kind: "file", importFrom } }, "source");
   };
   const chooseSource = (kind: "automatic" | "github" | "file") => {
     if (settings) void save({ ...settings, source: { kind } }, "source");
   };
+
+  const cancelImport = () => {
+    answered.current = true;
+    setImporting(null);
+  };
+  // The picker is disabled while a write runs, so the focus waits for the end.
+  useEffect(() => {
+    if (saving || !answered.current) return;
+    answered.current = false;
+    // A project with no Flow file has no picker.
+    const choice = document.querySelector<HTMLElement>('input[name="delivery-source"]:checked');
+    (picker.current ?? choice)?.focus();
+  }, [saving, importing]);
 
   const setEntry = (index: number, entry: DeliveryReadEntry) => {
     if (!settings) return;
@@ -271,6 +294,7 @@ export function DeliverySettingsSection() {
                 {source && (
                   <p className="t-ui-sm" role="status" data-testid="delivery-resolved-source" style={{ margin: 0 }}>
                     {describeSource(source)}
+                    {imported && ` It is a copy of ${imported}.`}
                   </p>
                 )}
               </>
@@ -284,6 +308,16 @@ export function DeliverySettingsSection() {
               disabled={saving}
               onChange={chooseSource}
             />
+            {storedKind === "file" && planMissing && (
+              <div style={{ marginTop: 10, marginLeft: 22 }}>
+                <button type="button" className="btn btn--sm" disabled={saving} onClick={() => {
+                    answered.current = true;
+                    chooseSource("file");
+                  }}>
+                  Start an empty plan
+                </button>
+              </div>
+            )}
             {storedKind === "file" && files.length > 0 && (
               <div className="set-field" style={{ marginTop: 10, marginLeft: 22 }}>
                 <label className="t-ui-sm" htmlFor="delivery-flow-file">
@@ -291,12 +325,12 @@ export function DeliverySettingsSection() {
                 </label>
                 <select
                   id="delivery-flow-file"
+                  ref={picker}
                   className="select select--sm"
                   value={importing ?? ""}
                   disabled={saving}
                   onChange={(e) => {
-                    // SET-FR-WDYJ: only a plan that is there needs the question.
-                    if (source?.kind === "file") setImporting(e.target.value || null);
+                    if (!planMissing) setImporting(e.target.value || null);
                     else if (e.target.value !== "") importFile(e.target.value);
                   }}
                 >
@@ -310,14 +344,23 @@ export function DeliverySettingsSection() {
               </div>
             )}
             {storedKind === "file" && importing && (
-              <div role="alert" data-testid="delivery-import-question" style={{ marginTop: 6, marginLeft: 22 }}>
+              <div
+                role="alert"
+                data-testid="delivery-import-question"
+                style={{ marginTop: 6, marginLeft: 22 }}
+                onKeyDown={(e) => {
+                  if (e.key !== "Escape") return;
+                  e.stopPropagation();
+                  cancelImport();
+                }}
+              >
                 <p className="t-ui-sm" style={{ margin: "6px 0" }}>
                   This replaces the plan of the project with {importing}. The file itself stays as it is.
                 </p>
                 <button type="button" className="btn btn--primary btn--sm" disabled={saving} onClick={() => importFile(importing)}>
                   Replace the plan
                 </button>{" "}
-                <button type="button" className="btn btn--ghost btn--sm" disabled={saving} onClick={() => setImporting(null)}>
+                <button type="button" className="btn btn--ghost btn--sm" disabled={saving} onClick={cancelImport}>
                   Cancel
                 </button>
               </div>

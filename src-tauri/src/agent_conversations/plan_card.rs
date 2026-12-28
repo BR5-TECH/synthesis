@@ -17,6 +17,30 @@ pub(super) const CARD_POSTED_ASK_IN_REPLY: &str = "This turn already posted a pl
 /// plan proposal went before an edit of a document.
 pub(super) const PLAN_FIRST: &str = "The plan proposal of the same reply went first, so this call recorded nothing. Send this call again now, in a reply of its own.";
 
+/// CVL-FR-15: what a second call of a tool that a turn can use one time is told.
+/// The three proposal tools of a document, a task text, and a new task share one
+/// text, because a turn makes one proposal, whichever store it is for.
+pub(super) fn one_at_a_time(tool: &str) -> Option<&'static str> {
+    use crate::tools::*;
+    Some(match tool {
+        ask_user_comment::NAME => ask_user_comment::ONE_AT_A_TIME,
+        ask_discussion_questions::NAME => ask_discussion_questions::ONE_AT_A_TIME,
+        propose_task_changes::NAME => propose_task_changes::ONE_AT_A_TIME,
+        propose_new_task::NAME => propose_new_task::ONE_AT_A_TIME,
+        // PDM-FR-JLYU
+        propose_diagram_changes::NAME => propose_diagram_changes::ONE_AT_A_TIME,
+        propose_prompt_changes::NAME | propose_change_edits::NAME | propose_new_change::NAME => {
+            propose_prompt_changes::ONE_AT_A_TIME
+        }
+        request_document_export::NAME => request_document_export::ONE_AT_A_TIME,
+        // SSF-FR-YIXE: one turn records at most one surface.
+        show_surface::NAME => show_surface::ONE_AT_A_TIME,
+        // RCA-FR-ABXT: one turn records at most one request.
+        request_change_action::NAME => request_change_action::ONE_AT_A_TIME,
+        _ => return None,
+    })
+}
+
 /// CVL-FR-LQDW: whether the tool proposes an edit of a document.
 pub(super) fn edits_document(tool: &str) -> bool {
     [crate::tools::propose_prompt_changes::NAME, crate::tools::propose_diagram_changes::NAME]

@@ -95,6 +95,37 @@ fn a_later_turn_replays_the_earlier_read_natively() {
     assert!(text_of(&turn2[0]).contains(SOURCE), "the first opening holds the material");
 }
 
+// ERP-FR-GARD, ERP-FR-LXFF, CVL-FR-ETAH: thinking goes back in its own turn. A
+// later turn replays it on every provider but `anthropic`, which refuses it after
+// the changed opening. The read and its result are replayed on each.
+#[test]
+fn a_later_turn_replays_no_thinking_to_anthropic() {
+    use rig::completion::message::AssistantContent;
+    let thoughts = |exchange: &[rig::completion::Message]| {
+        exchange
+            .iter()
+            .filter(|m| {
+                matches!(m, rig::completion::Message::Assistant(a)
+                    if a.content.iter().any(|c| matches!(c, AssistantContent::Reasoning(_))))
+            })
+            .count()
+    };
+    for (provider, replayed) in [("anthropic", 0), ("openai", 1)] {
+        let mut script = two_turns();
+        script[0] = script[0].clone().map(|reply| reply.after_thinking("I read it first."));
+        let h = harness(script);
+        h.seed_verified(provider, "https://provider.example/v1");
+        let (thread, _) = first_turn(&h);
+        next_turn(&h, &thread, "@arch and now?", 5);
+
+        assert_eq!(h.seam.requests()[2].1.provider, provider);
+        let exchanges = h.seam.exchanges();
+        assert_eq!(thoughts(&exchanges[1]), 1, "{provider}: the same turn keeps it");
+        assert_eq!(thoughts(&exchanges[2]), replayed, "{provider}: the later turn");
+        assert_eq!(tool_results(&exchanges[2]).len(), 1, "{provider}: the read is replayed");
+    }
+}
+
 // ERP-FR-IVGL, CVL-FR-23: the last request of turn 1 is a byte-for-byte
 // prefix of the first request of turn 2.
 #[test]

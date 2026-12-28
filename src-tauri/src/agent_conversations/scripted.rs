@@ -58,6 +58,9 @@ pub struct ScriptedReply {
     /// CVL-FR-XBMT: the model id the response reports. `None` stands for a
     /// response that names no model, which is what `rig`'s mock yields.
     pub response_model: Option<String>,
+    /// CVL-FR-ETAH: the thinking that stands before the text and the calls of a
+    /// reply that asks for tools.
+    pub thinking: Option<String>,
 }
 
 /// CVL-FR-31: one tool a scripted provider ran for itself.
@@ -104,6 +107,7 @@ impl ScriptedReply {
             prompt_tokens: None,
             call_id_prefix: None,
             response_model: None,
+            thinking: None,
         }
     }
 
@@ -119,6 +123,7 @@ impl ScriptedReply {
             prompt_tokens: None,
             call_id_prefix: None,
             response_model: None,
+            thinking: None,
         }
     }
 
@@ -195,6 +200,13 @@ impl ScriptedReply {
     /// turns on at the bound.
     pub fn with_text(mut self, text: impl Into<String>) -> Self {
         self.text = text.into();
+        self
+    }
+
+    /// CVL-FR-ETAH: a reply that thought before it asked for its tools.
+    pub fn after_thinking(mut self, thinking: &str) -> Self {
+        assert!(!self.tools.is_empty(), "only a reply with tools goes back with its thinking");
+        self.thinking = Some(thinking.to_string());
         self
     }
 
@@ -782,7 +794,9 @@ impl CompletionSeam for ScriptedCompletion {
                     // The mock returns the assistant content verbatim, so the
                     // tool calls travel through `run_model`'s own extraction
                     // rather than around it.
-                    let mut parts = Vec::new();
+                    use rig::completion::message::{AssistantContent, Reasoning};
+                    let think = |text| AssistantContent::Reasoning(Reasoning::new(text));
+                    let mut parts: Vec<_> = reply.thinking.iter().map(think).collect();
                     if !reply.text.is_empty() {
                         parts.push(rig::completion::message::AssistantContent::text(&reply.text));
                     }

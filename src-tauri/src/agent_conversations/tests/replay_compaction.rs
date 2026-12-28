@@ -76,7 +76,8 @@ fn a_compacted_request_carries_no_replay() {
     assert_eq!(compacted.input[0].tag, TAG_ARTIFACT);
     assert_eq!(compacted.stable_head_sections, 1);
     assert!(section_of(&compacted.input, TAG_DISCUSSION_HISTORY).body.contains("THE SUMMARY"));
-    let out = compacted_exchange_after(&compacted, false, &exchange, opening_of(&request));
+    let opening = opening_of(&request);
+    let out = compacted_exchange_after("custom", &compacted, false, &exchange, opening);
     assert_eq!(out.len(), 3, "the input, then the latest round");
     assert_eq!(tool_results(&out), vec!["NEW".to_string()]);
 }

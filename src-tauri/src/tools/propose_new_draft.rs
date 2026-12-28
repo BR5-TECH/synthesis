@@ -18,6 +18,7 @@ use super::{
 
 use crate::agent_conversations::ConversationOrigin;
 use crate::comments::{self, Participant, ThreadRef};
+use crate::diagram_source::{broken_diagrams, broken_lines};
 use crate::log_fields;
 use crate::logging::{LogBuffer, LogSink, BUFFER};
 use crate::new_draft_proposals::{self as nd, NewDraftInput, NewDraftUpdate};
@@ -163,6 +164,15 @@ fn refusal_code(refusal: &ToolRefusal) -> Option<&'static str> {
     })
 }
 
+/// PND-FR-VPXH: refuse a prompt that holds a broken diagram.
+fn check_diagrams(body: Option<&str>) -> Result<(), ToolRefusal> {
+    let broken = broken_diagrams(body.unwrap_or_default());
+    if broken.is_empty() {
+        return Ok(());
+    }
+    Err(ToolRefusal::BrokenDiagram { place: "new change", lines: broken_lines(&broken) })
+}
+
 /// PND-FR-UXPK: `propose_new_draft` as a `rig` portable tool. `proposed` is
 /// how the loop learns that a proposal went out and the turn ends (CVL-FR-15).
 pub struct ProposeNewDraftTool<R: tauri::Runtime> {
@@ -252,6 +262,7 @@ where
         let store = &self.roots.store;
         match &args.update {
             None => {
+                check_diagrams(args.body.as_deref())?;
                 // PND-FR-INGY / PND-FR-AUFP / PND-FR-AFEX: the checks the core
                 // applies are the refusals of the contract surface.
                 let input = NewDraftInput {
@@ -270,6 +281,7 @@ where
             }
             Some(update) => {
                 let update = Self::update_of(update, &args)?;
+                check_diagrams(args.body.as_deref())?;
                 nd::update_new_draft_proposal(
                     &self.app,
                     worktree,

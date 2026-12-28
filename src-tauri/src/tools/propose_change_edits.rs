@@ -230,6 +230,11 @@ fn gone_refusal() -> ToolRefusal {
     }
 }
 
+/// PCE-FR-SXGX.
+fn broken_diagram(lines: String) -> ToolRefusal {
+    ToolRefusal::BrokenDiagram { place: "OpenSpec change", lines }
+}
+
 /// PCE-FR-FEAK: the store's refusals in this tool's terms.
 fn refusal_for(refusal: RecordRefusal) -> ToolRefusal {
     let at = |message: &'static str, at: usize, of: usize| ToolRefusal::InvalidArgumentsAt {
@@ -249,6 +254,7 @@ fn refusal_for(refusal: RecordRefusal) -> ToolRefusal {
         RecordRefusal::HunkAmbiguous { at: n, of } => at(PROPOSAL_TEXT_NOT_UNIQUE, n, of),
         RecordRefusal::HunkOverlap { at: n, of } => at(PROPOSAL_HUNKS_OVERLAP, n, of),
         RecordRefusal::HunkContextTooLong { at: n, of, side } => at(context_too_long(side), n, of),
+        RecordRefusal::BrokenDiagram { lines } => broken_diagram(lines),
         RecordRefusal::ThreadResolved => ToolRefusal::ProposalConversationResolved,
         RecordRefusal::NotRecorded => ToolRefusal::ProposalNotRecorded,
     }
@@ -276,6 +282,7 @@ fn update_refusal_for(refusal: UpdateRefusal) -> ToolRefusal {
         UpdateRefusal::HunkAmbiguous { at: n, of } => at(PROPOSAL_TEXT_NOT_UNIQUE, n, of),
         UpdateRefusal::HunkOverlap { at: n, of } => at(PROPOSAL_HUNKS_OVERLAP, n, of),
         UpdateRefusal::HunkContextTooLong { at: n, of, side } => at(context_too_long(side), n, of),
+        UpdateRefusal::BrokenDiagram { lines } => broken_diagram(lines),
         UpdateRefusal::ThreadResolved => ToolRefusal::ProposalConversationResolved,
         UpdateRefusal::NotRecorded => ToolRefusal::ProposalNotRecorded,
     }

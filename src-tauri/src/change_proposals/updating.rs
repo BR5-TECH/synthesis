@@ -1,6 +1,7 @@
 //! Updating the open proposal of a change (CEP-FR-AXEV), with the semantics
 //! and the refusals of PCP-FR-RVSN and PCP-FR-RKJI.
 
+use super::diagrams::{broken_lines_of, ChangedFile};
 use super::*;
 use crate::comments::ProposalUpdateCounts;
 use crate::prompt_proposals::HunkState;
@@ -26,7 +27,7 @@ pub struct ChangeProposalUpdate<'a> {
 }
 
 /// Why [`update_change_proposal`] wrote nothing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UpdateRefusal {
     NoOpenProposal,
     /// CEP-FR-OIZT, PCE-FR-MVKT.
@@ -75,6 +76,10 @@ pub enum UpdateRefusal {
         of: usize,
         side: ContextSide,
     },
+    /// CEP-FR-TKHR: the lines that name each broken diagram and its file.
+    BrokenDiagram {
+        lines: String,
+    },
     ThreadResolved,
     NotRecorded,
 }
@@ -101,7 +106,7 @@ impl UpdateRefusal {
     }
 
     /// A stable code for the log record (CEP-FR-MZFF).
-    pub fn code(self) -> &'static str {
+    pub fn code(&self) -> &'static str {
         match self {
             Self::NoOpenProposal => "no_open_proposal",
             Self::ReworkRunning => ERR_REWORK_RUNNING,
@@ -118,6 +123,7 @@ impl UpdateRefusal {
             Self::HunkAmbiguous { .. } => "hunk_ambiguous",
             Self::HunkOverlap { .. } => "hunk_overlap",
             Self::HunkContextTooLong { .. } => "hunk_context_too_long",
+            Self::BrokenDiagram { .. } => "broken_diagram",
             Self::ThreadResolved => comments::ERR_DISCUSSION_RESOLVED,
             Self::NotRecorded => ERR_WRITE_FAILED,
         }
@@ -239,6 +245,7 @@ where
     let mut changed: Vec<String> = Vec::new();
     let mut added: Vec<(String, bool, String)> = Vec::new();
     let mut withdrawn: Vec<String> = Vec::new();
+    let mut written: Vec<ChangedFile> = Vec::new();
     for group in &groups {
         let (current, doc, new_file) = match group.file {
             Some(i) => {
@@ -272,6 +279,14 @@ where
         }
         let plan = updates::plan_update(&current, &doc, standing, &group.entries, new_note_id)
             .map_err(|error| UpdateRefusal::of_plan(error, &group.places, of))?;
+        let undecided = |id: &str| record.row(id).is_some_and(|row| row.state.is_undecided());
+        let left: Vec<_> = doc.hunks.iter().filter(|h| undecided(&h.id)).collect();
+        let next = plan.doc.hunks.iter().filter(|h| {
+            let named = plan.changed.contains(&h.id) || plan.added.contains(&h.id);
+            named || (undecided(&h.id) && !plan.withdrawn.contains(&h.id))
+        });
+        let next: Vec<_> = next.collect();
+        written.push(ChangedFile::new(&group.path, current, &left, &next));
         changed.extend(plan.changed.iter().cloned());
         withdrawn.extend(plan.withdrawn.iter().cloned());
         for id in &plan.added {
@@ -291,6 +306,9 @@ where
         .map_err(|_| UpdateRefusal::NotRecorded)?;
     if thread.resolved {
         return Err(UpdateRefusal::ThreadResolved);
+    }
+    if let Some(lines) = broken_lines_of(&written) {
+        return Err(UpdateRefusal::BrokenDiagram { lines });
     }
 
     // PCP-FR-RVSN: the ledger follows the plan.

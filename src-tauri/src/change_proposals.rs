@@ -44,6 +44,8 @@ mod commands;
 mod committing;
 /// Deciding hunks: accept, reject, decline, hold, edit.
 mod deciding;
+/// CEP-FR-TKHR: the broken diagrams of the changed files.
+mod diagrams;
 /// CEP-FR-KLWZ: the decision functions that the tool calls in-process.
 mod in_process;
 /// The ledger, its derived state, and the decision body.

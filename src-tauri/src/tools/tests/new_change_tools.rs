@@ -7,7 +7,8 @@ use std::sync::Arc;
 use rig::tool::{PortableTool, ToolErrorKind};
 
 use super::change_edit_tools::{
-    agent, decisions, human, Fixture, CHANGE, QUIET, RATIONALE, STREAM,
+    agent, assert_broken_diagram, decisions, human, Fixture, BROKEN_FENCE, CHANGE, QUIET,
+    RATIONALE, STREAM,
 };
 use crate::agent_conversations::ConversationOrigin;
 use crate::comments::{self, DiscussionTarget};
@@ -121,6 +122,35 @@ fn pnc_refuses_bad_fields_and_a_second_pending_proposal() {
     assert_eq!(pending.reason(), "new_change_proposal_pending");
     assert_eq!(pending.kind(), ToolErrorKind::PermissionDenied);
     assert!(pending.retryable());
+}
+
+// PNC-FR-JYPV: the files of a new proposal and of an update hold no broken
+// diagram. A refused call records and changes nothing.
+#[test]
+fn pnc_refuses_a_file_with_a_broken_diagram() {
+    let f = Fixture::new();
+    let proposal = || FileArg { path: "proposal.md".into(), text: "## Why\n\nPart.\n".into() };
+    let with = |path: &str, text: &str| {
+        Some(vec![proposal(), FileArg { path: path.into(), text: text.into() }])
+    };
+    let place = "new OpenSpec change";
+    let new = |files| ProposeNewChangeArgs { files, ..args("part-one") };
+    let refused = propose(&f, new(with("design.md", BROKEN_FENCE))).unwrap_err();
+    assert_broken_diagram(&refused, place, "In `design.md`:\n- Diagram 1 of 1 ");
+    assert!(ncp::list_proposals_impl(&f.store(), STREAM, CHANGE).is_empty());
+    assert!(!f.proposed.load(Ordering::SeqCst));
+
+    propose(&f, args("part-one")).expect("recorded");
+    let before = ncp::list_proposals_impl(&f.store(), STREAM, CHANGE);
+    let update = ProposeNewChangeArgs {
+        name: None,
+        position: None,
+        total: None,
+        update: Some(UpdateArg { action: Some("change".into()) }),
+        ..new(with("design.md", BROKEN_FENCE))
+    };
+    assert_broken_diagram(&propose(&f, update).unwrap_err(), place, "In `design.md`:");
+    assert_eq!(ncp::list_proposals_impl(&f.store(), STREAM, CHANGE), before);
 }
 
 // PNC-FR-SWWQ: `update` changes or withdraws the open proposal; a malformed

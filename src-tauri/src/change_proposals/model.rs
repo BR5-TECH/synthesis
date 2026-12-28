@@ -326,6 +326,10 @@ pub enum RecordRefusal {
         of: usize,
         side: crate::text_hunks::hunks::ContextSide,
     },
+    /// CEP-FR-TKHR: the lines that name each broken diagram and its file.
+    BrokenDiagram {
+        lines: String,
+    },
     ThreadResolved,
     NotRecorded,
 }
@@ -346,6 +350,7 @@ impl RecordRefusal {
             Self::HunkAmbiguous { .. } => "hunk_ambiguous",
             Self::HunkOverlap { .. } => "hunk_overlap",
             Self::HunkContextTooLong { .. } => "hunk_context_too_long",
+            Self::BrokenDiagram { .. } => "broken_diagram",
             Self::ThreadResolved => comments::ERR_DISCUSSION_RESOLVED,
             Self::NotRecorded => ERR_WRITE_FAILED,
         }

@@ -117,7 +117,7 @@ impl Project {
 fn project() -> Project {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    type_every_file(root);
+    type_every_file(&crate::fs::RootFs::for_root(root));
     write(root, "src/a.ts", "export const a = 1;\n");
     write(root, "src/nested/deep.ts", "// deep\n");
     write(root, "long.txt", &hundred_lines());

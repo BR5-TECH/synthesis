@@ -4,7 +4,6 @@
 //! at once in `../tests/`. What is here is this tool's own behaviour.
 
 use rig::tool::PortableTool;
-use tauri::Manager;
 
 use super::*;
 use crate::logging::{LogFilter, LogLevel};
@@ -13,21 +12,22 @@ use crate::tools::tests::{agent_session, block_on, type_every_file};
 struct MeasureFixture {
     fixture: crate::tools::tests::Fixture,
     session: String,
+    stored: crate::fs::RootFs,
+    _store: tempfile::TempDir,
 }
 
 impl MeasureFixture {
     fn new() -> Self {
         let fixture = crate::tools::tests::empty_project();
-        let root = fixture.app.state::<crate::bm25_index::Bm25Indexer>().root().expect("mounted");
-        type_every_file(&root);
-        let session = agent_session(&fixture.app, &root, "measure");
-        MeasureFixture { fixture, session }
+        // SBS-FR-NDTZ: in a store that the agent session does not reach.
+        let (stored, store) = crate::tools::tests::mount_with_store(&fixture.app);
+        type_every_file(&stored);
+        let session = agent_session(&fixture.app, stored.path(), "measure");
+        MeasureFixture { fixture, session, stored, _store: store }
     }
 
     fn root(&self) -> crate::fs::RootFs {
-        let root =
-            self.fixture.app.state::<crate::bm25_index::Bm25Indexer>().root().expect("mounted");
-        crate::fs::RootFs::for_root(&root)
+        self.stored.clone()
     }
 
     fn file(&self, rel: &str, body: &[u8]) {
@@ -268,8 +268,8 @@ fn a_file_with_no_type_is_not_measured() {
     let fixture = MeasureFixture::new();
     fixture.file("src/a.ts", b"export const a = 1;\n");
     fixture.file("guides/setup.md", b"# Setup\n");
-    let (root, _store) = crate::tools::tests::mount_with_store(&fixture.fixture);
-    assign(&root, "guides", ArtifactType::Doc, Scope::Folder).unwrap();
+    crate::scanning::clear(&fixture.root(), "").unwrap();
+    assign(&fixture.root(), "guides", ArtifactType::Doc, Scope::Folder).unwrap();
     let measured = |path: &str| fixture.call(None, serde_json::json!({ "path": path }));
 
     assert_eq!(measured("guides/setup.md").expect("a document").lines, 1);
@@ -330,26 +330,16 @@ fn a_file_that_is_not_text_is_unreadable() {
     assert_eq!(error.retryable(), Some(true));
 }
 
-// MDT-FR-OPKM: with no project open, the shared refusal.
-#[test]
-fn no_open_project_is_the_shared_refusal() {
-    let app = crate::tools::tests::closed_project();
-    let tool =
-        MeasureDocumentTool::new(app.handle().clone(), "x", DocumentBudget::default_window());
-    let args = MeasureDocumentArgs { path: Some("a.md".into()), draft_id: None };
-    assert_eq!(block_on(tool.call(args)), Err(ToolRefusal::NoProjectOpen));
-}
-
 // MDT-FR-CGXO, CVL-FR-09: measuring changes nothing on disk.
 #[test]
 fn measuring_changes_nothing() {
     let fixture = MeasureFixture::new();
     fixture.file("doc.md", b"hello\n");
     let id = fixture.draft("prompt\n");
-    let before = crate::tools::tests::tree_snapshot(fixture.root().path());
+    let before = crate::tools::tests::both_snapshots(&fixture.root());
     fixture.call(None, serde_json::json!({ "path": "doc.md" })).expect("ok");
     fixture.call(None, serde_json::json!({ "draft_id": id })).expect("ok");
-    assert_eq!(crate::tools::tests::tree_snapshot(fixture.root().path()), before);
+    assert_eq!(crate::tools::tests::both_snapshots(&fixture.root()), before);
 }
 
 static MDT_BUFFER: LogBuffer = LogBuffer::new();

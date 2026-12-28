@@ -35,7 +35,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    bounded_argument, log_tool_refusal_with, log_tool_success, require_project_root, ToolRefusal,
+    bounded_argument, log_tool_refusal_with, log_tool_success, require_stored_root, ToolRefusal,
     DRAFT_ID_BLANK,
 };
 use crate::drafts::DraftStatus;
@@ -223,10 +223,9 @@ fn logged_draft_id(draft_id: &str) -> String {
 /// Unlike `propose_change_edits`, nothing binds this tool to a conversation or
 /// to a draft: it reads any draft the worktree holds from any origin kind, and
 /// it changes nothing, so there is no effect that could land somewhere the model
-/// did not intend (CVL-FR-08). `session` names the agent session whose
-/// `FsAccess` the read runs through (FSA-FR-29), bound here for the reason
-/// `read_file` binds its own: an agent's whole filesystem reach is one instance,
-/// discarded with the turn.
+/// did not intend (CVL-FR-08). `session` names the agent session of the
+/// turn: the tool answers only while it is open. The read runs through the
+/// application's own root ([`super::require_stored_root`]).
 pub struct DraftReadTool<R: tauri::Runtime> {
     app: tauri::AppHandle<R>,
     session: String,
@@ -254,7 +253,7 @@ impl<R: tauri::Runtime> DraftReadTool<R> {
         // RDT-FR-14: no project, no worktree to resolve a draft in, so the
         // shared refusal rather than an attempt against nothing.
         let outcome =
-            require_project_root(&self.app, &self.session).and_then(|root| read(&root, &args));
+            require_stored_root(&self.app, &self.session).and_then(|root| read(&root, &args));
         match &outcome {
             // RDT-FR-17: the id asked for and the size of what came back. Not
             // the prompt, not the name, not the status, not the prompt path —

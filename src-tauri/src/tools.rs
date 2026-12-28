@@ -417,9 +417,7 @@ pub fn require_open_project<'a, R: tauri::Runtime>(
 /// tool minting its own allowlist would be a tool opting out of the gate. It is
 /// resolved per call rather than held, for the reason `read_file` resolves its
 /// own per call — a tool holding an `Arc` would keep read reach into a checkout
-/// the application has stopped showing. That is also what makes the two draft
-/// tools stateless in the sense TLC-FR-15 means: nothing about a project is
-/// captured at construction.
+/// the application has stopped showing.
 pub fn require_project_root<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     session: &str,
@@ -433,4 +431,22 @@ pub fn require_project_root<R: tauri::Runtime>(
         .agent_session(session)
         .ok_or(ToolRefusal::NoProjectOpen)?;
     Ok(crate::fs::RootFs::new(root, access))
+}
+
+/// The open project with the root of its changes, its notes, and its settings, or
+/// the shared refusal (TLC-FR-13).
+///
+/// Those files are on the `synthesis` branch (SBS-FR-NDTZ), which an agent session
+/// does not reach (FSA-FR-29). So a tool that takes the id of a change or a note,
+/// or that depends on a setting, reads through the application's own root
+/// (SBS-FR-VOTB). A tool that takes a
+/// path uses [`require_project_root`] instead: the model never composes a path
+/// for this root. The session must be open here too, so a tool of an ended turn
+/// answers nothing.
+pub fn require_stored_root<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    session: &str,
+) -> Result<crate::fs::RootFs, ToolRefusal> {
+    require_project_root(app, session)?;
+    require_open_project(app)?.root_fs().ok_or(ToolRefusal::NoProjectOpen)
 }

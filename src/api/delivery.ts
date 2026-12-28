@@ -34,7 +34,7 @@ export const getDeliverySource = () => invoke<DeliverySource>("get_delivery_sour
 
 /** DSR-FR-AKUD: `"take delivery plan notice"`. It answers a notice one time. */
 export const takeDeliveryPlanNotice = () =>
-  invoke<{ from: string } | null>("take_delivery_plan_notice");
+  invoke<{ from: string; differs: boolean } | null>("take_delivery_plan_notice");
 
 /** DSR-FR-RCLA: `"publish delivery to github"`. */
 export const publishDeliveryToGithub = () =>

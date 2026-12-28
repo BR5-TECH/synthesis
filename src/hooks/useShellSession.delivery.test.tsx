@@ -49,7 +49,7 @@ const FILE: DeliverySource = { kind: "file", flowId: FLOW, path: FLOW };
 let writes: Array<{ id: string; body: string }>;
 let refuseWrites: boolean;
 /** DSR-FR-AKUD: the notice that waits. The backend gives it one time. */
-let notice: { from: string } | null;
+let notice: { from: string; differs: boolean } | null;
 
 beforeEach(() => {
   resetToasts();
@@ -251,18 +251,23 @@ describe("the Map tab as the Flow tab of the delivery (MDL-FR-VLQJ, SMP-FR-SWUL,
 });
 
 describe("the delivery of an open project", () => {
-  it.each(["before", "after"])("MDL-FR-DZTN: a plan that moved %s the window opened is told one time, with the file that can go", async (moved) => {
-    notice = moved === "before" ? { from: "plans/a.flow" } : null;
+  it.each([
+    ["before", false, "you can delete it"],
+    ["after", true, "it can hold changes that are not in the plan"],
+  ])("MDL-FR-DZTN: a plan that moved %s the window opened is told one time, with its old file (another text: %s)", async (moved, differs, words) => {
+    const moves = { from: "plans/a.flow", differs };
+    notice = moved === "before" ? moves : null;
     const { store } = makeStore();
     const flows = new FlowSessionStore();
     stores.push(flows);
     renderHook(() => useDeliveryShell({ active: true, projectKey: "/p", contentRootEpoch: 0, specMap: store, flows }));
     await waitFor(() => expect(listeners.get("delivery-plan-moved")).toHaveLength(1));
-    if (moved === "after") notice = { from: "plans/a.flow" };
+    if (moved === "after") notice = moves;
     act(() => listeners.get("delivery-plan-moved")![0]({ payload: null }));
     await waitFor(() => expect(visibleToasts()).toHaveLength(1));
     expect(visibleToasts()[0]).toMatchObject({ level: "Info", title: "Your plan moved" });
     expect(visibleToasts()[0].body).toContain("The file plans/a.flow has no function any more");
+    expect(visibleToasts()[0].body).toContain(words);
   });
 
   it("MDL-FR-YTAP: an open project reads the source at once and again on delivery source changed", async () => {

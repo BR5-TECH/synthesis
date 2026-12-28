@@ -216,9 +216,9 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
     }
 
     /// DSR-FR-WTTJ: take the plan of an older version into the storage root. Another
-    /// computer can have done it, so the remote is asked first. The commit follows at
-    /// once: the text that both computers started from is then in the history, and a
-    /// later join finds it.
+    /// computer can have done it, and can have changed the settings after that, so the
+    /// remote branch is joined first. The commit follows at once: the text that both
+    /// computers started from is then in the history, and a later join finds it.
     fn settle_plan(
         &self,
         project: &crate::project::ProjectState,
@@ -226,19 +226,36 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
         offset: &std::path::Path,
         remote: Option<&str>,
     ) {
-        use crate::delivery::plan_file::{on_store_settled, waits, PLAN_FLOW_ID};
+        use crate::delivery::plan_file::{on_store_settled, took_over, waits, PLAN_FLOW_ID};
         let Ok(root) = project.require_root() else { return };
         let store = repo::open_store(store_dir);
-        let there = remote.zip(store.as_ref().ok()).filter(|_| waits(&root)).and_then(
-            |(remote_name, store)| {
-                let token = self.token(store, remote_name, &project.slot_key());
-                let tip = repo::fetch_branch(store, remote_name, token.as_deref()).ok()??;
+        let mut there = None;
+        if let (Some(from), Some(remote_name), Ok(store)) = (waits(&root), remote, &store) {
+            let token = self.token(store, remote_name, &project.slot_key());
+            let tip = repo::fetch_branch(store, remote_name, token.as_deref()).ok().flatten();
+            let clean = store.state() == git2::RepositoryState::Clean;
+            let joined = tip.filter(|_| clean).map(|_| sync::join_remote(store, remote_name));
+            self.record(
+                logging::LogLevel::Info,
+                "the remote branch was asked for the plan",
+                log_fields! {
+                    "found" => tip.is_some(),
+                    "joined" => joined.is_some_and(|end| end.is_ok()),
+                },
+            );
+            if waits(&root).is_none() {
+                took_over(self.app, project, from);
+                crate::delivery::source::announce(self.app);
+                return;
+            }
+            // A join that waits for the author leaves the plan of the remote unused.
+            there = tip.and_then(|tip| {
                 let tree = store.find_commit(tip).ok()?.tree().ok()?;
                 let entry = tree.get_path(&offset.join(PLAN_FLOW_ID)).ok()?;
                 let blob = store.find_blob(entry.id()).ok()?;
                 String::from_utf8(blob.content().to_vec()).ok()
-            },
-        );
+            });
+        }
         if on_store_settled(self.app, project, there) {
             let committed =
                 store.and_then(|store| super::shares::commit_shared(&store, &Default::default()));
@@ -272,7 +289,11 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
         self.clear_store_root(project);
         // DSR-FR-WTTJ: a project with no Git keeps its storage in its own folder. In
         // each other case that folder is a checkout of the author.
-        if reason == "not_git" {
+        let no_git = project.require_root().is_ok_and(|root| {
+            git2::Repository::discover(root.path())
+                .is_err_and(|e| e.code() == git2::ErrorCode::NotFound)
+        });
+        if no_git {
             crate::delivery::plan_file::on_store_settled(self.app, project, None);
         }
         state.install_worker(None);

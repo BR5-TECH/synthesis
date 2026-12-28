@@ -12,6 +12,7 @@ use crate::delivery::machine_state::{
     load_layout, read_publish_journal, save_layout, write_publish_journal, DeliveryLayout,
     LayoutEntry, PublishJournal,
 };
+use crate::delivery::plan_file::PlanMoved;
 use crate::delivery::plan_watch::PlanWatcher;
 use crate::delivery::settings::MappedKind;
 use crate::flow_validation::model::parse_valid;
@@ -141,7 +142,9 @@ fn the_plan_of_an_older_version_is_adopted_one_time() {
         let moved = adopted && there.is_none();
         assert_eq!(told.lock().unwrap().len(), usize::from(moved), "{case}");
         let watch = h.app.state::<PlanWatcher>();
-        assert_eq!(watch.take_notice().map(|n| n.from), moved.then(|| "plans/a.flow".into()));
+        let notice =
+            PlanMoved { from: "plans/a.flow".into(), differs: case == "the other computer wins" };
+        assert_eq!(watch.take_notice(), moved.then_some(notice), "{case}");
         assert_eq!(watch.take_notice(), None, "{case}: one time");
         if case == "copied" {
             assert_eq!(plan_layout(&h), layout);

@@ -29,6 +29,9 @@ pub const DELIVERY_PLAN_MOVED: &str = "delivery-plan-moved";
 pub struct PlanMoved {
     /// The project-relative path of the old file.
     pub from: String,
+    /// The old file is there and has another text than the plan, because the plan
+    /// came from another computer.
+    pub differs: bool,
 }
 
 /// PST-FR-BTJK: the root in which the file `id` of a project is: the synthesis
@@ -101,13 +104,38 @@ pub fn text_of(root: &RootFs, from: &str) -> Result<String, DeliveryError> {
     }
 }
 
-/// DSR-FR-WTTJ: whether the settings name a plan of an older version and the project
-/// has no plan file, so [`on_store_settled`] copies one.
-pub fn waits(root: &RootFs) -> bool {
-    let old = |s: super::settings::DeliverySettings| {
-        matches!(s.source, DeliverySourceChoice::File { old_file: Some(_), .. })
-    };
-    !exists(root) && source::load_settings(root).is_ok_and(old)
+/// DSR-FR-WTTJ: the plan of an older version that the settings name, where the project
+/// has no plan file, so that [`on_store_settled`] copies it.
+pub fn waits(root: &RootFs) -> Option<String> {
+    match source::load_settings(root).ok()?.source {
+        DeliverySourceChoice::File { old_file, .. } if !exists(root) => old_file,
+        _ => None,
+    }
+}
+
+/// DSR-FR-WTTJ, DSR-FR-AKUD: the plan file is there now in place of the Flow file
+/// `from`. What this computer keeps about the old file goes to the plan, and the
+/// author gets a notice where the plan is the source.
+pub fn took_over<R: Runtime>(app: &AppHandle<R>, project: &ProjectState, from: String) {
+    let Ok(root) = project.require_root() else { return };
+    let Some(plan) = read(&root) else { return };
+    take_machine_state(app, project, &from);
+    // CMS-FR-24: what was said about the old file is about the plan.
+    if let Ok(store) = project.require_store() {
+        crate::comments::follow_rename(&store, &root.synthesis_root(), &from, PLAN_FLOW_ID);
+    }
+    if !source::load_settings(&root).is_ok_and(|s| s.source == DeliverySourceChoice::plan()) {
+        return;
+    }
+    let endings = crate::project_settings::line_endings_for(&root);
+    let old = crate::fs::resolve_under(root.path(), &from)
+        .ok()
+        .and_then(|path| root.read_text(path).ok());
+    let differs = old.is_some_and(|old| endings.normalize(&old) != plan);
+    if let Some(watch) = app.try_project_store::<super::plan_watch::PlanWatcher>() {
+        watch.set_notice(PlanMoved { from, differs });
+    }
+    let _ = app.emit_project(DELIVERY_PLAN_MOVED, ());
 }
 
 /// DSR-FR-WTTJ: the store of the project settled. Settings that name another Flow
@@ -139,12 +167,6 @@ pub fn on_store_settled<R: Runtime>(
             log("refused", &e.code);
             return false;
         }
-        take_machine_state(app, project, &from);
-        // CMS-FR-24: what was said about the old file is about the plan.
-        if let Ok(store) = project.require_store() {
-            let plan_root = root.synthesis_root();
-            crate::comments::follow_rename(&store, &plan_root, &from, PLAN_FLOW_ID);
-        }
     }
     settings.source = DeliverySourceChoice::plan();
     if let Err(e) = source::store_settings(&root, &settings) {
@@ -154,13 +176,9 @@ pub fn on_store_settled<R: Runtime>(
     log("adopted", "");
     source::announce(app);
     // A plan that was there already did not move.
-    if !copies {
-        return true;
+    if copies {
+        took_over(app, project, from);
     }
-    if let Some(watch) = app.try_project_store::<super::plan_watch::PlanWatcher>() {
-        watch.set_notice(PlanMoved { from });
-    }
-    let _ = app.emit_project(DELIVERY_PLAN_MOVED, ());
     true
 }
 

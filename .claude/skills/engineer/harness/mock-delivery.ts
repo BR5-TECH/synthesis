@@ -49,7 +49,7 @@ let settings: Settings = {
 
 /** Whether the project has a plan file. */
 let hasPlan = !flag("deliveryPlanMissing");
-let planNotice = flag("deliveryPlanMoved") ? { from: "plans/delivery.flow" } : null;
+let planNotice = flag("deliveryPlanMoved") ? { from: "plans/delivery.flow", differs: false } : null;
 /** A GitHub Project is selected once `?deliveryGithub` or a publish chose one. */
 let githubSelected = flag("deliveryGithub");
 let publishAttempts = 0;

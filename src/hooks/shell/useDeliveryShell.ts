@@ -76,7 +76,9 @@ export function useDeliveryShell(deps: DeliveryShellDeps): void {
           key: "delivery-plan-moved",
           level: "Info",
           title: "Your plan moved",
-          body: `Synthesis keeps the plan in its own storage now. The file ${notice.from} has no function any more, and you can delete it.`,
+          body: notice.differs
+            ? `Synthesis keeps the plan in its own storage now, and it took the plan of another computer. The file ${notice.from} has no function any more, but it can hold changes that are not in the plan.`
+            : `Synthesis keeps the plan in its own storage now. The file ${notice.from} has no function any more, and you can delete it.`,
           address: null,
         });
       } catch (e) {

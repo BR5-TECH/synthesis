@@ -437,40 +437,52 @@ fn an_open_takes_the_plan_of_an_older_version() {
     assert!(!world.repo_path.join(PLAN).exists());
 }
 
-// DSR-FR-WTTJ, SBY-FR-HVQI: another computer took over the old plan and changed it. The
-// open here takes that plan, so the two never have a conflict.
+// DSR-FR-WTTJ, DSR-FR-AKUD, SBY-FR-HVQI: another computer took over the old plan and
+// changed it, or then moved the plan to GitHub. The open here joins that first, so the
+// two have no conflict, and only a plan in the project makes a notice.
 #[test]
-fn an_open_takes_the_plan_that_another_computer_made() {
-    use crate::synthesis_store::sync::tests::{colleague_pushes, write_in};
+fn an_open_joins_what_another_computer_did_with_the_plan() {
+    use crate::synthesis_store::sync::tests::{colleague_does, write_in};
     const PLAN: &str = crate::delivery::plan_file::PLAN_FLOW_ID;
-    let world = World::new();
+    const SETTINGS: &str = ".synthesis/project.toml";
     let task = |name: &str| {
-        format!(
-            r#"{{ "version": 3, "edges": [], "items": [
-                {{ "id": "t1", "kind": "task", "name": "{name}" }}] }}"#
-        )
+        let item = serde_json::json!({ "id": "t1", "kind": "task", "name": name });
+        serde_json::json!({ "version": 3, "edges": [], "items": [item] }).to_string()
     };
-    world.write("plans/a.flow", &task("Old"));
-    world.commit_all("a plan in the project");
-    let (repo, dir) = (world.repo(), world.store_dir());
-    create_orphan_branch(&repo).unwrap();
-    ensure_worktree(world.content.access(), &repo, &dir).unwrap();
-    write_in(
-        &dir,
-        ".synthesis/project.toml",
-        "[delivery.source]\nkind = 'file'\nflowId = 'plans/a.flow'\n",
-    );
-    let store = crate::synthesis_store::repo::open_store(&dir).unwrap();
-    crate::synthesis_store::sync::commit_all(&store).unwrap();
-    let bare = add_bare_remote(&repo, world.dir.path());
-    crate::synthesis_store::sync::push_branch(&store, "origin", None).unwrap();
-    colleague_pushes(&bare, world.dir.path(), PLAN, &task("Theirs"));
+    let old = "[delivery.source]\nkind = 'file'\nflowId = 'plans/a.flow'\n";
+    for (kind, theirs) in [
+        ("file", "[delivery.source]\nkind = 'file'\nflowId = '.synthesis/plan.flow'\n"),
+        ("github", "[delivery.source]\nkind = 'github'\n"),
+    ] {
+        let world = World::new();
+        world.write("plans/a.flow", &task("Old"));
+        world.commit_all("a plan in the project");
+        let (repo, dir) = (world.repo(), world.store_dir());
+        create_orphan_branch(&repo).unwrap();
+        ensure_worktree(world.content.access(), &repo, &dir).unwrap();
+        write_in(&dir, SETTINGS, old);
+        let store = crate::synthesis_store::repo::open_store(&dir).unwrap();
+        crate::synthesis_store::sync::commit_all(&store).unwrap();
+        let bare = add_bare_remote(&repo, world.dir.path());
+        crate::synthesis_store::sync::push_branch(&store, "origin", None).unwrap();
+        colleague_does(&bare, world.dir.path(), |clone| {
+            write_in(clone, PLAN, &task("Theirs"));
+            write_in(clone, SETTINGS, theirs);
+        });
 
-    let opened = open(&world);
-    opened.mount(&world);
-    opened.stop();
+        let opened = open(&world);
+        opened.app.manage(crate::delivery::plan_watch::PlanWatcher::default());
+        opened.mount(&world);
+        opened.stop();
 
-    assert_eq!(std::fs::read_to_string(dir.join(PLAN)).unwrap(), task("Theirs"));
-    let tip = repo.find_commit(local_tip(&repo).unwrap()).unwrap().tree().unwrap();
-    assert!(tip.get_path(std::path::Path::new(PLAN)).is_ok(), "it is committed at once");
+        assert_eq!(std::fs::read_to_string(dir.join(PLAN)).unwrap(), task("Theirs"), "{kind}");
+        let root = opened.project().require_root().unwrap();
+        let settings = crate::project_settings::load_delivery_settings_from(&root).unwrap();
+        assert_eq!(settings.source.as_str(), kind);
+        assert_eq!(store.state(), git2::RepositoryState::Clean, "{kind}");
+        let watch = opened.app.state::<crate::delivery::plan_watch::PlanWatcher>();
+        let told = watch.take_notice().map(|notice| notice.differs);
+        assert_eq!(told, (kind == "file").then_some(true), "{kind}");
+        watch.stop();
+    }
 }

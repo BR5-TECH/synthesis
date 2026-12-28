@@ -149,7 +149,10 @@ fn provider_of<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<ProviderRecor
     };
     let providers = providers.map_err(|error| ComputeError::new(ERR_STORE, error))?;
     providers.into_iter().find(|provider| provider.id == id).ok_or_else(|| {
-        ComputeError::new(ERR_PROVIDER_MISSING, "This compute provider is not in Settings → Machines → Compute.")
+        ComputeError::new(
+            ERR_PROVIDER_MISSING,
+            "This compute provider is not in Settings → Machines → Compute.",
+        )
     })
 }
 

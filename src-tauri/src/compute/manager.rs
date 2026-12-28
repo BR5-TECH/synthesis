@@ -579,9 +579,7 @@ impl ComputeManager {
         provider.confirmed_price.clone().ok_or_else(|| {
             let place = match provider.sized_by_project {
                 // MSZ-FR-EMUD.
-                true => {
-                    "of the VM size of this project in Settings → Runs → Execution"
-                }
+                true => "of the VM size of this project in Settings → Runs → Execution",
                 false => "and the limits in Settings → Machines → Compute",
             };
             ComputeError::new(ERR_SPEND, format!("Confirm the price {place}."))

@@ -421,7 +421,7 @@ mod tests {
         let (state, reason) = fleet.state(Some("vms"), None);
         assert_eq!(state, ExecutorState::NotEligible);
         assert!(reason.is_some_and(|(code, reason)| {
-            code == ERR_SPEND && reason.contains("Execution section")
+            code == ERR_SPEND && reason.contains("Settings → Runs → Execution")
         }));
     }
 }

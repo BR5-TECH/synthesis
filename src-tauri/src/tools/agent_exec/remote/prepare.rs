@@ -121,7 +121,9 @@ pub(super) fn check_architecture(
     }
     let image = &local.architecture;
     let other = match provisioned {
-        true => format!(", or a server type with the architecture {image} in Settings → Machines → Compute"),
+        true => format!(
+            ", or a server type with the architecture {image} in Settings → Machines → Compute"
+        ),
         false => String::new(),
     };
     Err(ComputeError::new(

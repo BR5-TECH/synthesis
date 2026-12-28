@@ -158,4 +158,40 @@ mod tests {
         let open = broken_diagrams("```mermaid\nflowchart TD\n  A --> B\n\nAnd so it goes on.");
         assert!(broken_lines(&open).contains("no closing line"), "{open:?}");
     }
+
+    // CEP-FR-TKHR: a diagram that a known text holds is not new, and each other
+    // broken one is named under its file.
+    #[test]
+    fn only_the_new_broken_diagrams_of_the_files_are_named() {
+        let own = "```mermaid\nsequenceDiagram\n  A->>: hi ->>\n```\n";
+        let new = "```mermaid\nsequenceDiagram\n  B->>: no ->>\n```\n";
+        let (both, crlf) = (format!("{own}\n{new}"), own.replace('\n', "\r\n"));
+        let (calm, other) = ("{\"nodes\": [{}]}", "{\"nodes\": [{}, {}]}");
+        for (name, path, known, content, place) in [
+            ("the same", "a.md", own, own, None),
+            ("other line ends", "a.md", crlf.as_str(), own, None),
+            ("a new one", "a.md", own, both.as_str(), Some("- Diagram 2 of 2 (`mermaid`")),
+            ("the same file", "a.calm.json", calm, calm, None),
+            ("a changed file", "a.calm.json", calm, other, Some("- Diagram 1 of 1 (`calm`")),
+        ] {
+            let lines = broken_file_lines(&[WrittenFile { path, content, known: &[known] }]);
+            match (&lines, place) {
+                (None, None) => {}
+                (Some(lines), Some(place)) => {
+                    assert!(
+                        lines.starts_with(&format!("In `{path}`:\n{place}")),
+                        "{name}: {lines}"
+                    );
+                    assert_eq!(lines.matches("- Diagram").count(), 1, "{name}: {lines}");
+                }
+                _ => panic!("{name}: {lines:?}"),
+            }
+        }
+        let file = |path| WrittenFile { path, content: own, known: &[] };
+        let lines = broken_file_lines(&[file("a.md"), file("b.md")]).expect("broken");
+        assert!(
+            lines.starts_with("In `a.md`:\n- ") && lines.contains("\nIn `b.md`:\n- "),
+            "{lines}"
+        );
+    }
 }

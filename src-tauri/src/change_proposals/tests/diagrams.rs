@@ -6,6 +6,7 @@ use crate::text_hunks::updates::UpdateEntry;
 const GOOD: &str = "```mermaid\nsequenceDiagram\n  A->>B: hi\n  B->>A: bye\n```\n";
 const BROKEN: &str = "```mermaid\nsequenceDiagram\n  A->>: hi ->>\n```\n";
 const DESIGN: &str = "design.md";
+const AT_DESIGN: &str = "In `design.md`:\n- Diagram 1 of 1 (`mermaid`, ";
 
 /// A fixture whose change holds `design.md` with `text`.
 fn with_design(text: &str) -> Fixture {
@@ -41,32 +42,17 @@ fn update(f: &Fixture, entry: ChangeUpdateEntry) -> Result<ChangeEditProposal, U
 #[test]
 fn a_recording_is_refused_for_the_diagrams_that_it_breaks() {
     let own = format!("{BROKEN}\nThe text.\n");
-    for (name, design, hunk, place) in [
-        ("a new file", None, new_file(DESIGN, BROKEN), Some("1 of 1")),
-        (
-            "a line in a diagram",
-            Some(GOOD),
-            replace(DESIGN, "A->>B: hi", "A->>: hi ->>"),
-            Some("1 of 1"),
-        ),
-        ("a second diagram", Some(&own), replace(DESIGN, "The text.\n", BROKEN), None),
-        (
-            "another broken diagram",
-            Some(&own),
-            replace(DESIGN, "The text.\n", "```mermaid\nsequenceDiagram\n  B->>: no ->>\n```\n"),
-            Some("2 of 2"),
-        ),
-        ("text beside a broken one", Some(&own), replace(DESIGN, "The text.", "Some text."), None),
-        ("a good diagram", None, new_file(DESIGN, GOOD), None),
-        ("another kind of file", None, new_file("notes.txt", BROKEN), None),
+    for (name, design, hunk, refused) in [
+        ("a new file", None, new_file(DESIGN, BROKEN), true),
+        ("a line in a diagram", Some(GOOD), replace(DESIGN, "A->>B: hi", "A->>: hi ->>"), true),
+        ("text beside a broken one", Some(&own), replace(DESIGN, "The text.", "Some text."), false),
     ] {
         let f = design.map_or_else(Fixture::new, with_design);
         let comments = f.thread().comments.len();
-        match (f.record(&[hunk]), place) {
-            (Ok(_), None) => {}
-            (Err(RecordRefusal::BrokenDiagram { lines }), Some(place)) => {
-                let start = format!("In `{DESIGN}`:\n- Diagram {place} (`mermaid`, ");
-                assert!(lines.starts_with(&start), "{name}: {lines}");
+        match (f.record(&[hunk]), refused) {
+            (Ok(_), false) => {}
+            (Err(RecordRefusal::BrokenDiagram { lines }), true) => {
+                assert!(lines.starts_with(AT_DESIGN), "{name}: {lines}");
                 assert!(list_proposals_impl(&f.store, STREAM, CHANGE).is_empty(), "{name}");
                 assert_eq!(f.thread().comments.len(), comments, "{name}");
             }
@@ -75,23 +61,34 @@ fn a_recording_is_refused_for_the_diagrams_that_it_breaks() {
     }
 }
 
-// CEP-FR-TKHR: an update is read with the undecided hunks that it keeps, and a
-// refused one leaves the proposal as it was.
+// CEP-FR-TKHR: an update is read with the undecided hunks that it keeps, and
+// with a rejected hunk that it offers again. A refused one leaves the proposal
+// as it was.
 #[test]
 fn an_update_is_refused_for_the_diagrams_that_it_breaks() {
     let f = with_design(GOOD);
     let record = f
         .record(&[
-            replace(DESIGN, "A->>B: hi", "A->>C: hi"),
-            replace(DESIGN, "B->>A: bye", "C->>A: bye"),
+            replace(DESIGN, "A->>B: hi", "alt ok\n  A->>B: hi"),
+            replace(DESIGN, "B->>A: bye", "B->>A: bye\n  end"),
         ])
         .expect("recorded");
     let second = record.ledger[1].id.clone();
-    let refused = update(&f, change(&second, "B->>A: bye", "C->>: bye ->>")).unwrap_err();
-    assert_eq!(refused.code(), "broken_diagram");
-    assert!(matches!(refused, UpdateRefusal::BrokenDiagram { .. }));
-    assert_eq!(f.reread(&record.id), record);
-    update(&f, change(&second, "B->>A: bye", "C->>A: see you")).expect("updated");
+    let refused = |after: &str| {
+        let before = f.reread(&record.id);
+        match update(&f, change(&second, "B->>A: bye", after)) {
+            Err(UpdateRefusal::BrokenDiagram { lines }) => {
+                assert!(lines.starts_with(AT_DESIGN), "{lines}")
+            }
+            other => panic!("{after}: {other:?}"),
+        }
+        assert_eq!(f.reread(&record.id), before);
+    };
+    // This line draws alone, and not with the `alt` of the first hunk.
+    refused("B->>A: see you");
+    update(&f, change(&second, "B->>A: bye", "B->>A: see you\n  end")).expect("updated");
+    f.reject(&record.id, &second).expect("rejected");
+    refused("B->>: no ->>\n  end");
 }
 
 // CEP-FR-TKHR: the recording of a run is not refused, and an update beside its

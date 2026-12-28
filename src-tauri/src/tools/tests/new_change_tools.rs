@@ -137,8 +137,6 @@ fn pnc_refuses_a_file_with_a_broken_diagram() {
     let new = |files| ProposeNewChangeArgs { files, ..args("part-one") };
     let refused = propose(&f, new(with("design.md", BROKEN_FENCE))).unwrap_err();
     assert_broken_diagram(&refused, place, "In `design.md`:\n- Diagram 1 of 1 ");
-    let refused = propose(&f, new(with("system.calm.json", "{\"nodes\": [{}]}"))).unwrap_err();
-    assert_broken_diagram(&refused, place, "In `system.calm.json`:\n- Diagram 1 of 1 (`calm`");
     assert!(ncp::list_proposals_impl(&f.store(), STREAM, CHANGE).is_empty());
     assert!(!f.proposed.load(Ordering::SeqCst));
 

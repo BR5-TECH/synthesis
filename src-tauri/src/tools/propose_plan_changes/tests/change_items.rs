@@ -268,7 +268,10 @@ fn a_prompt_with_a_broken_diagram_is_refused() {
     assert_eq!((both.code, rows::refused_count(&both)), ("rows_refused", 2));
     assert!(f.proposals().is_empty());
 
-    f.rows(json!([draft("n"), modify(format!("More.\n\n{own}"))])).unwrap();
+    // The body of an issue row is not checked.
+    let mut issue = create("i", "Issue");
+    issue["body"] = json!(broken);
+    f.rows(json!([issue, draft("n"), modify(format!("More.\n\n{own}"))])).unwrap();
     let change = json!([{ "action": "change", "key": "n", "row": new }]);
     let refusal = refused(f.updates(change));
     assert_eq!(refusal.code, "broken_diagram");

@@ -248,7 +248,7 @@ export function switchNoteText(entry: McpServerEntry): string | null {
   if (entry.scope !== "team" || !entry.record) return null;
   if (entry.enabledHere === entry.record.enabled) return null;
   return entry.enabledHere
-    ? "On on this computer. The team has it off."
+    ? "Use on this computer. The team has it off."
     : "Off on this computer. The team has it on.";
 }
 

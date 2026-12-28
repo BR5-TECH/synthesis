@@ -252,7 +252,7 @@ fn the_refresh_command_refuses_with_no_selected_github_project() {
     let answer = tauri::async_runtime::block_on(mr::refresh_and_wait(&s.handle())).unwrap();
     assert_eq!(answer.outcome, RefreshOutcomeKind::Failed);
     assert_eq!(answer.error_code.as_deref(), Some(ERR_GITHUB_PROJECT_NOT_SELECTED));
-    assert_eq!(answer.error.as_deref(), Some("No GitHub Project is selected in Project settings."));
+    assert_eq!(answer.error.as_deref(), Some("No GitHub Project is selected in Settings → GitHub and delivery → GitHub Project settings."));
     assert!(s.fake.calls().is_empty());
 }
 

@@ -172,7 +172,7 @@ export function Settings({
                 {binding === null && !tokenError && <span className="t-muted">Loading…</span>}
                 {binding?.resolution === "none_stored" && (
                   <span data-testid="github-token-none">
-                    No token is stored. Add one in Global settings → GitHub.
+                    No token is stored. Add one in Settings → GitHub and delivery → GitHub.
                   </span>
                 )}
                 {binding?.resolution === "selection_required" && (

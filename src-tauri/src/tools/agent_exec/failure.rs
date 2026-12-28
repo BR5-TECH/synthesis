@@ -51,7 +51,7 @@ impl From<AgentExecutionError> for TurnFailure {
             // author's own Docker-in-Docker setting, never a credential or user
             // content.
             AgentExecutionError::DockerSocketUnavailable(path) => format!(
-                "The Docker socket is not available at {path}. Start Docker or restore the socket at that path, or correct the Docker-in-Docker socket path in Project settings, in the Docker section. Then use Continue."
+                "The Docker socket is not available at {path}. Start Docker or restore the socket at that path, or correct the Docker-in-Docker socket path in Settings → Machines → Docker. Then use Continue."
             ),
             // GXD-FR-QUCP: the sandbox cause in words, then the runtime's own
             // message on one line, which tells the author which fault to
@@ -62,10 +62,10 @@ impl From<AgentExecutionError> for TurnFailure {
             AgentExecutionError::SandboxLaunchFailed(failure) => {
                 let correction = match failure.cause {
                     SandboxFailureCause::DockerDaemonUnavailable => {
-                        "Add dockerd to the project's image, or select No isolation for Docker-in-Docker in Project settings, in the Docker section."
+                        "Add dockerd to the project's image, or select No isolation for Docker-in-Docker in Settings → Machines → Docker."
                     }
                     SandboxFailureCause::DockerBackendUnavailable => "Start Docker.",
-                    _ => "Correct the cause, or choose None in Global settings, in the Isolation section.",
+                    _ => "Correct the cause, or choose None in Settings → Runs → Isolation.",
                 };
                 format!(
                     "The Microsandbox VM could not start: {}. {correction} Then use Continue.{}",
@@ -89,7 +89,7 @@ impl From<AgentExecutionError> for TurnFailure {
                 "The agent's container could not be started.".to_string()
             }
             AgentExecutionError::VendorImageUnresolved(_) => {
-                "The project names no container image for its agent. Set one in Project settings, in the Docker section.".to_string()
+                "The project names no container image for its agent. Set one in Settings → Machines → Docker.".to_string()
             }
             AgentExecutionError::SessionStateUnavailable(_) => {
                 "The agent's session directory could not be prepared.".to_string()
@@ -124,13 +124,13 @@ pub(super) fn of_cli(vendor: &str, error: AgentExecutionError) -> TurnFailure {
 fn credential_detail(code: &str) -> &'static str {
     match code {
         crate::agentic::ERR_TOKEN_MISSING => {
-            "The project's agentic integration has no stored token. Add one in Global settings, in the Agentic AI section. Then use Continue."
+            "The project's agentic integration has no stored token. Add one in Settings → AI providers → Agentic AI. Then use Continue."
         }
         crate::agentic::ERR_KEYCHAIN_UNAVAILABLE => {
             "The system keychain is not available, so the credential of the project's agentic integration could not be read. Make the keychain available, then use Continue."
         }
         crate::agentic::ERR_REGISTRY_UNAVAILABLE => {
-            "The settings of the project's agentic integration cannot be read. Check the integration in Global settings, in the Agentic AI section. Then use Continue."
+            "The settings of the project's agentic integration cannot be read. Check the integration in Settings → AI providers → Agentic AI. Then use Continue."
         }
         crate::agentic::ERR_LOGIN_FOLDER_MISSING => {
             "The CLI of the project's agentic integration is not signed in on this machine. Sign in with it in a terminal, then use Continue."
@@ -144,11 +144,11 @@ fn credential_detail(code: &str) -> &'static str {
 fn devcontainer_detail(failure: &DevcontainerFailure) -> String {
     match failure {
         DevcontainerFailure::StartFailed(message) => format!(
-            "The dev container could not start. Correct the cause, or choose Vendor images in Project settings, in the Docker section. Then use Continue.{}",
+            "The dev container could not start. Correct the cause, or choose Vendor images in Settings → Machines → Docker. Then use Continue.{}",
             reported_by("The dev container CLI", message)
         ),
         DevcontainerFailure::AgentCliMissing(cli) => format!(
-            "The dev container does not hold the agent CLI `{cli}`. Add it in Project settings, in the Docker section, and build the dev container again. Then use Continue."
+            "The dev container does not hold the agent CLI `{cli}`. Add it in Settings → Machines → Docker, and build the dev container again. Then use Continue."
         ),
     }
 }

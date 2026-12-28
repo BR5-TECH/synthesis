@@ -101,7 +101,7 @@ export function ReconcileDetail(props: ReconcileDetailProps) {
         ) : (
           <div className="fac-rct__actions">
             <button type="button" className="btn btn--primary btn--sm" disabled={busy || !h || !hunk.undecided} onClick={() => void hunk.accept()}>
-              Accept hunk
+              Accept edit
             </button>
             <button type="button" className="btn btn--ghost btn--sm" disabled={busy || !h || !hunk.undecided} onClick={() => void hunk.reject()}>
               Reject

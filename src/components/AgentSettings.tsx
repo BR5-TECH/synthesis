@@ -362,7 +362,7 @@ export function AgentsSection({
       <p className="t-p" style={{ marginBottom: 16 }}>
         {personal
           ? "Your AI collaborators. A Personal agent is stored on this machine and is available in every project."
-          : "Agents of this project. They are saved in the project’s .synthesis/ folder and are shared with the other contributors when you commit them."}
+          : "Agents of this project. They are saved in the project’s .synthesis/ folder and Synthesis shares them with the other contributors."}
       </p>
 
       {entries === null && <div className="t-muted">Loading…</div>}
@@ -382,8 +382,8 @@ export function AgentsSection({
           style={{ padding: "24px 20px", color: "var(--fg-3)" }}
         >
           {active.resolution === "none_configured"
-            ? "No AI API provider is configured yet. Configure one in Global settings → AI API, and agents can be described here."
-            : "No AI API provider is active for this project. Verify and activate one in Global settings → AI API, and agents can be described here."}
+            ? "No AI API provider is configured yet. Configure one in Settings → AI providers → AI API, and agents can be described here."
+            : "No AI API provider is active for this project. Verify and activate one in Settings → AI providers → AI API, and agents can be described here."}
         </div>
       )}
 

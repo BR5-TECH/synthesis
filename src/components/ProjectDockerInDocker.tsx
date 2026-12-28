@@ -260,7 +260,7 @@ export function ProjectDockerInDocker() {
             {sandboxed && active && (
               <fieldset className="docker-in-docker__choices" data-isolation="microsandbox">
                 <legend className="docker-in-docker__legend">
-                  Isolation is Microsandbox in Global settings. Choose how the agent
+                  Isolation is Microsandbox in Settings → Runs → Isolation. Choose how the agent
                   gets Docker:
                 </legend>
                 {UNDER_MICROSANDBOX_CHOICES.map(([value, label, tradeOff]) => (

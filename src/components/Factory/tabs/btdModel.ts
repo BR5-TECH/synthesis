@@ -25,7 +25,7 @@ export function batchTitle(count: number, oneTitle: string | null): string {
 const LEVEL_WORDS: Readonly<Record<FactoryLevel, string>> = {
   step: "Step by step",
   batch: "Batch",
-  next_gate: "Run to the next gate",
+  next_gate: "Run to next gate",
 };
 
 /** BTD-FR-UXFX: the autonomy line. */

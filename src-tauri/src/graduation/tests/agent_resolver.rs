@@ -195,6 +195,6 @@ fn a_run_with_no_agent_rests_with_the_correction() {
     assert_eq!(rested.state, GraduationRunState::Interrupted);
     let stop = rested.interruption.expect("a stop");
     assert_eq!(stop.reason, GraduationInterruptionReason::LaunchFailed);
-    assert!(stop.detail.contains("Choose one in Project settings"), "{}", stop.detail);
+    assert!(stop.detail.contains("Choose one in Settings → Project basics → Project"), "{}", stop.detail);
     assert!(rested.live_turn.is_none() && rested.work_backend.is_none());
 }

@@ -436,7 +436,7 @@ describe("the remote branch (GIT-FR-CTHN)", () => {
     await userEvent.click(within(dialog).getByRole("checkbox"));
     await userEvent.click(confirmButton(dialog));
     expect(await within(dialog).findByTestId("git-delete-error")).toHaveTextContent(
-      "No GitHub token is stored. Add one in Global settings → GitHub.",
+      "No GitHub token is stored. Add one in Settings → GitHub and delivery → GitHub.",
     );
     expect(screen.queryByTestId("git-delete-result")).toBeNull();
   });

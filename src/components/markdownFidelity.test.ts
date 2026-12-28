@@ -178,3 +178,14 @@ describe("how many lines the frontmatter holds (EDT-FR-18)", () => {
     expect(frontmatterLineCount("---\r\ntitle: x\r\n---\r\nbody\r\n")).toBe(3);
   });
 });
+
+describe("the keys of the application (SNV-FR-30)", () => {
+  it.each([{ metaKey: true }, { ctrlKey: true }])("SNV-FR-30: Save All strikes no text (%o)", (modifier) => {
+    const editor = new Editor({ extensions: markdownExtensions(), content: "some text" });
+    editor.commands.selectAll();
+    const event = new KeyboardEvent("keydown", { key: "s", code: "KeyS", shiftKey: true, cancelable: true, ...modifier });
+    editor.view.someProp("handleKeyDown", (handle) => handle(editor.view, event));
+    expect(editor.isActive("strike")).toBe(false);
+    editor.destroy();
+  });
+});

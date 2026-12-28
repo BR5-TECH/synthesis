@@ -545,17 +545,17 @@ describe("Discuss (SMP-FR-IHFM)", () => {
 });
 
 describe("the opening composer of a whole-map thread (SMP-FR-XGBI)", () => {
-  it("SMP-FR-XGBI: tells the author that the agent reads the plan and proposes changes only while a GitHub Project is the delivery source", async () => {
+  it("SMP-FR-XGBI: with a plan, tells the author that the agent reads it and can propose changes", async () => {
     backend();
     await renderColumn({ planTool: true });
-    const note = await screen.findByText(/The agent reads the plan and proposes changes only while a GitHub Project is the delivery source\./);
-    expect(note).not.toHaveTextContent("has no plan tool");
+    const note = await screen.findByText(/The agent reads the plan of this project/);
+    expect(note).not.toHaveTextContent("can propose no change");
   });
 
-  it("SMP-FR-XGBI: with another delivery source the column says that the agent has no plan tool", async () => {
+  it("SMP-FR-XGBI: with no plan the column says that the agent can propose no change to it, and which sources give one", async () => {
     backend();
     await renderColumn({ planTool: false });
-    expect(await screen.findByText(/the agent has no plan tool/)).toBeInTheDocument();
+    expect(await screen.findByText(/can propose no change to it\. Select a GitHub Project or a Flow file first/)).toBeInTheDocument();
   });
 });
 

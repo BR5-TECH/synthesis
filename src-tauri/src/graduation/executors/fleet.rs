@@ -152,7 +152,7 @@ impl Fleet {
         let Some(provider) = self.provider(id) else {
             return Some((
                 ERR_PROVIDER_MISSING,
-                "This executor is not in Global settings.".to_string(),
+                "This executor is not in Settings → Machines → Compute.".to_string(),
             ));
         };
         if let Some(refusal) = &self.refusal {
@@ -160,13 +160,13 @@ impl Fleet {
         }
         let unconfirmed = match provider.kind.provisions() {
             true if provider.sized_by_project => provider.confirmed_price.is_none().then_some(
-                "The price of the VM size of this project is not confirmed. Confirm it in Project settings, in the Execution section.",
+                "The price of the VM size of this project is not confirmed. Confirm it in Settings → Runs → Execution.",
             ),
             true => provider.confirmed_price.is_none().then_some(
-                "The spend is not confirmed. Confirm it in Global settings, in the Compute section.",
+                "The spend is not confirmed. Confirm it in Settings → Machines → Compute.",
             ),
             false => provider.host_fingerprint.is_none().then_some(
-                "The host key is not confirmed. Confirm it in Global settings, in the Compute section.",
+                "The host key is not confirmed. Confirm it in Settings → Machines → Compute.",
             ),
         };
         let code = if provider.kind.provisions() { ERR_SPEND } else { ERR_HOST_KEY_UNCONFIRMED };

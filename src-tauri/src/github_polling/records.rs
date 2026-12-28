@@ -62,8 +62,8 @@ pub fn error_text(code: &str) -> String {
              another Project, or give the token access to it."
         }
         ERR_STATUS_FIELD_MISSING => {
-            "The selected GitHub Project has no single-select field named \"Status\". Add it in \
-             the Project settings."
+            "The selected GitHub Project has no single-select field named \"Status\". Add it to \
+             the GitHub Project."
         }
         ERR_READY_OPTION_MISSING => {
             "The Ready status is not an option of the \"Status\" field of the selected GitHub \
@@ -78,7 +78,7 @@ pub fn error_text(code: &str) -> String {
         }
         ERR_UNCONFIGURED => "No GitHub Project is selected for polling.",
         ERR_CONFIGURATION_INVALID => {
-            "The GitHub Project configuration is not valid. Correct it in Project settings."
+            "The GitHub Project configuration is not valid. Correct it in Settings → GitHub and delivery → GitHub Project settings."
         }
         ERR_INVALID_INTERVAL => "The polling interval must be 1, 5, 15, 30, or 60 minutes.",
         ERR_GITHUB_UNREACHABLE => "GitHub cannot be reached.",

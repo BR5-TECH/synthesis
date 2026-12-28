@@ -30,7 +30,7 @@ import type {
 const LEVELS: { level: FactoryLevel; label: string }[] = [
   { level: "step", label: "Step by step" },
   { level: "batch", label: "Batch" },
-  { level: "next_gate", label: "Run to the next gate" },
+  { level: "next_gate", label: "Run to next gate" },
 ];
 
 /** SET-FR-YPVJ: the four role slots, in order. */

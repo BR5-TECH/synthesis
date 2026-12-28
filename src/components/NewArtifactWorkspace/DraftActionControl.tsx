@@ -119,7 +119,7 @@ export function DraftActionControl({
           ? graduated
             ? "This change has already been implemented"
             : "An implementation run is already working on this change"
-          : "Write the specification this prompt describes",
+          : "Give this work to a coding agent",
       }}
       copySource={{
         label: "Copy as Source",

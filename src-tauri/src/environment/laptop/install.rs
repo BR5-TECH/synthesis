@@ -234,7 +234,7 @@ fn package(app: &crate::runtime::AppHandle, target: &str) -> Result<PathBuf, Fai
     let read = |file: &str| {
         crate::http::Request::get(&format!("{base}/{file}"), DOWNLOAD_LIMIT)
             .send()
-            .map_err(|_| missing("No release of this version has it."))
+            .map_err(|_| missing("No release of this version has it. A computer that built Synthesis from source makes it with `task build:host:linux`."))
     };
     let sum = read(&format!("{name}.sha256"))?;
     let expected = sum.text().ok().and_then(|text| text.split_whitespace().next()).unwrap_or("");

@@ -82,7 +82,7 @@ function backend(
 }
 
 /** SET-FR-FCGN: the disabled entry of an empty Protocol backends group. */
-const NO_BACKENDS = "Add backends in Global settings → Agentic AI";
+const NO_BACKENDS = "Add backends in Settings → AI providers → Agentic AI";
 
 const row = (stage: "work" | "review") =>
   within(screen.getByTestId(`graduation-stage-${stage}`));
@@ -147,7 +147,7 @@ describe("GraduationStageClis", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/applies to your own runs only/)).toBeInTheDocument();
     expect(screen.getByText(/protocol backend accepts steering while it runs/)).toBeInTheDocument();
-    expect(screen.getByText(/own model and\s+effort from Global settings/)).toBeInTheDocument();
+    expect(screen.getByText(/own model and\s+effort from Settings → AI providers → Agentic AI/)).toBeInTheDocument();
   });
 
   it("SET-FR-NCSF: a choice persists at once, and Same as project sends no vendor", async () => {

@@ -21,7 +21,7 @@ use crate::tools::agent_exec::adapter::{CliAdapter, CliSelection, Executors, Pro
 pub fn unresolved(code: &str) -> TurnFailure {
     TurnFailure::not_started(
         "integration_unresolved",
-        "The project has no agentic integration to run the turn with. Choose one in Project settings.",
+        "The project has no agentic integration to run the turn with. Choose one in Settings → Project basics → Project.",
         &format_args!("IntegrationUnresolved({code:?})"),
     )
 }

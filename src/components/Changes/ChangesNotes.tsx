@@ -46,7 +46,7 @@ export function ChangesNotes({
                 className="btn btn--ghost btn--sm"
                 onClick={() => onOpenGlobalSettings()}
               >
-                Open Global settings → GitHub
+                Open Settings → GitHub and delivery → GitHub
               </button>
             </>
           )}

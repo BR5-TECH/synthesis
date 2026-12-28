@@ -81,7 +81,8 @@ impl Autostart {
     }
 }
 
-/// Bring the unit of the user in line with what the settings want.
+/// Bring the unit of the user in line with what the settings want. With no
+/// start wanted, no unit stays (RNV-FR-UNST).
 pub fn follow(home: &Home, wanted: bool) -> Autostart {
     // Another folder is a test, or a second environment that the user starts.
     if !cfg!(target_os = "linux") || !home.is_usual() {
@@ -90,8 +91,11 @@ pub fn follow(home: &Home, wanted: bool) -> Autostart {
     let Some(folder) = unit_folder() else { return Autostart::NotAvailable };
     let unit = folder.join(UNIT);
     if !wanted {
+        // A unit that stays would name a program that can be gone.
         if crate::fs::probe_exists(&unit) {
             systemctl(&["disable", UNIT]);
+            let _ = crate::fs::remove_private_file(&unit);
+            systemctl(&["daemon-reload"]);
         }
         return Autostart::Off;
     }

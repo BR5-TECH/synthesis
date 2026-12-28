@@ -85,12 +85,12 @@ describe("FactorySettingsSection", () => {
     const step = await screen.findByRole("radio", { name: "Step by step" });
     expect(step).toBeChecked();
     expect(screen.getByRole("radio", { name: "Batch" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Run to the next gate" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Run to next gate" }));
     expect(invokeMock.mock.calls.find((c) => c[0] === "set_factory_autonomy")?.[1]).toEqual({
       scope: { kind: "project" },
       level: "next_gate",
     });
-    await waitFor(() => expect(screen.getByRole("radio", { name: "Run to the next gate" })).toBeChecked());
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Run to next gate" })).toBeChecked());
   });
 
   it("SET-FR-PIPZ: Merge stores the rule of the project, and a refusal keeps the old one", async () => {
@@ -214,7 +214,7 @@ describe("FactorySettingsSection", () => {
     const proof = () => screen.getByRole("checkbox", { name: /Proof of delivery/ });
     const box = await screen.findByRole("checkbox", { name: /Proof of delivery/ });
     expect(box).toBeChecked();
-    expect(screen.getByText("Each run then makes one HTML brief of its change.")).toBeInTheDocument();
+    expect(screen.getByText("Each run then makes one HTML page that shows its result.")).toBeInTheDocument();
     await userEvent.click(box);
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0].proofOfDelivery).toBe(false);

@@ -192,7 +192,7 @@ export function McpServerRow({ entry, test, error, busy = false, ...actions }: M
               disabled={record === null}
               onChange={(event) => actions.onToggleEnabled(event.target.checked)}
             />
-            On on this computer
+            Use on this computer
           </label>
         )}
         {status.state === "untrusted" && (

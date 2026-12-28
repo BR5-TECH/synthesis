@@ -653,7 +653,7 @@ describe("committing and pushing", () => {
     expect(await screen.findByText(/needs a GitHub token/)).toBeInTheDocument();
     expect(onRequestGithubToken).not.toHaveBeenCalled();
     await userEvent.click(
-      screen.getByRole("button", { name: /Global settings/ }),
+      screen.getByRole("button", { name: /Settings → GitHub and delivery → GitHub/ }),
     );
     expect(onOpenGlobalSettings).toHaveBeenCalled();
   });

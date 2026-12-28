@@ -581,7 +581,7 @@ export function Dashboard({
         <FirstText
           agent={agent}
           hasHld={hasHld}
-          onReadRepository={() => ask("Read the repository, and tell me what this project is. Then help me to write its high-level design.")}
+          onReadDocuments={() => ask("Read the documents of this project, and tell me what it is. Then help me to write its high-level design.")}
           onStartFromDocument={() => page.current?.querySelector<HTMLInputElement>(".comment-attach input[type=file]")?.click()}
         />
       )}

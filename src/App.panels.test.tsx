@@ -372,7 +372,7 @@ describe("the History toggle against the active tab (SNV-FR-48)", () => {
   it("SNV-FR-48, HVW-FR-01: is disabled on the Dashboard and enabled on an Editor tab, and the panel stays on History when the tab changes", async () => {
     render(<App />);
     await enterIde();
-    expect(toggle("History — requires an open artifact")).toBeDisabled();
+    expect(toggle("History: open a document or a Flow first")).toBeDisabled();
     expect(bottomPanel()).toBeNull();
 
     // Open an artifact: the toggle comes alive.
@@ -389,9 +389,9 @@ describe("the History toggle against the active tab (SNV-FR-48)", () => {
     const strip = screen.getByTestId("tabstrip");
     await userEvent.click(within(strip).getByText("Dashboard"));
     await waitFor(() =>
-      expect(toggle("History — requires an open artifact")).toBeDisabled(),
+      expect(toggle("History: open a document or a Flow first")).toBeDisabled(),
     );
-    const greyed = toggle("History — requires an open artifact");
+    const greyed = toggle("History: open a document or a Flow first");
     expect(greyed).toBeDisabled();
     expect(greyed).toHaveAttribute("data-active", "true");
     expect(screen.getByTestId("bottom-panel-title")).toHaveTextContent(
@@ -448,12 +448,12 @@ describe("every activity-bar toggle carries a tooltip (SNV-FR-49)", () => {
       await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
     }
 
-    const greyed = toggle("History — requires an open artifact");
+    const greyed = toggle("History: open a document or a Flow first");
     greyed.focus();
     // A disabled button does not take focus, so hover is the route the user has.
     await userEvent.hover(greyed);
     const tip = await screen.findByRole("tooltip", {}, { timeout: 2000 });
-    expect(tip).toHaveTextContent("requires an open artifact");
+    expect(tip).toHaveTextContent("open a document or a Flow first");
   });
 });
 

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { SETTINGS_TOPICS } from "../settingsCatalog";
 
 /**
  * Structural invariants for two deletions.
@@ -112,5 +113,32 @@ describe("injection is out of the UI", () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("a text names a settings section by its place in the window (SWN-FR-WADR)", () => {
+  /** Non-test sources of one side, without their comment lines. */
+  const textOf = (dir: string, extension: RegExp): string[] => {
+    const walk = (at: string): string[] =>
+      readdirSync(at, { withFileTypes: true }).flatMap((entry) => {
+        const path = join(at, entry.name);
+        if (entry.isDirectory()) return /^(tests?|fixtures)$/.test(entry.name) ? [] : walk(path);
+        return extension.test(path) && !/(\.test\.tsx?|tests\.rs)$/.test(path) ? [path] : [];
+      });
+    return walk(dir).flatMap((path) => {
+      const code = readFileSync(path, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/^\s*\/\/.*$/gm, "")
+        .replace(/log(Debug|Info|Warn|Error)\([^;]*;/g, "");
+      return [...code.matchAll(/Settings\s→\s([^→\n"`]+?)\s→\s|\b(?:Global|Project) settings\b(?! section was requested)/g)]
+        .filter((found) => !/GitHub $/.test(code.slice(0, found.index)))
+        .filter((found) => found[1] === undefined || !topics.has(found[1]))
+        .map((found) => `${path}: ${found[0]}`);
+    });
+  };
+  const topics = new Set(SETTINGS_TOPICS.map((topic) => topic.label));
+
+  it("SWN-FR-WADR: no text names a group of the window or a topic that is not there", () => {
+    expect([...textOf("src", /\.tsx?$/), ...textOf("src-tauri/src", /\.rs$/)]).toEqual([]);
   });
 });

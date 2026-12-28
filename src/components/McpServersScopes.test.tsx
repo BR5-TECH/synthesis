@@ -216,7 +216,7 @@ describe("MCP servers section: team servers and your servers", () => {
     refuse.set_mcp_server_enabled = "keychain_unavailable";
     render(<McpServersSettings />);
     const row = await screen.findByRole("listitem", { name: "My notes" });
-    const toggle = within(row).getByRole("switch", { name: "On on this computer" });
+    const toggle = within(row).getByRole("switch", { name: "Use on this computer" });
     await userEvent.click(toggle);
     expect(await within(row).findByTestId("mcp-row-error")).toHaveTextContent(
       "The system keychain is not available.",
@@ -243,8 +243,8 @@ describe("MCP servers section: team servers and your servers", () => {
     keepStatus = true;
     render(<McpServersSettings />);
     const row = await screen.findByRole("listitem", { name: "My notes" });
-    await userEvent.click(within(row).getByRole("switch", { name: "On on this computer" }));
-    expect(within(row).getByRole("switch", { name: "On on this computer" })).not.toBeChecked();
+    await userEvent.click(within(row).getByRole("switch", { name: "Use on this computer" }));
+    expect(within(row).getByRole("switch", { name: "Use on this computer" })).not.toBeChecked();
     // A personal row has no team value to differ from.
     expect(within(row).queryByTestId("mcp-switch-note")).toBeNull();
     await userEvent.click(within(row).getByRole("button", { name: /Tools \(1\)/ }));

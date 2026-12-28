@@ -53,9 +53,9 @@ export function mapTabLabel(thread: Discussion): string {
 /** SMP-FR-XGBI: what the opening composer of a whole-map thread says of the plan tools. */
 function planToolNote(planTool: boolean): string {
   return planTool
-    ? "The agent reads the plan and proposes changes only while a GitHub Project is the delivery source."
-    : "The agent reads the plan and proposes changes only while a GitHub Project is the delivery source. " +
-        "The delivery source is not a GitHub Project now, so the agent has no plan tool.";
+    ? "The agent reads the plan of this project and can propose changes to it."
+    : "This project has no plan that the agent can read, so the agent can propose no change to it. " +
+        "Select a GitHub Project or a Flow file first.";
 }
 
 /** SMP-FR-XGBI / SMP-FR-IHFM: the words of the opening composer. */

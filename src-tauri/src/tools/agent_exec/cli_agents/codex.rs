@@ -113,7 +113,7 @@ impl CliAgent for Codex {
     fn local_credential(&self, mode: Option<&str>) -> Option<(&'static str, &'static str)> {
         (mode == Some(CodexAuthMode::LoginFolder.as_str())).then_some((
             crate::compute::ERR_CODEX_LOGIN,
-            "Codex in login folder mode cannot run remotely. Change it to an access token in Global settings, in the Agentic AI section.",
+            "Codex in login folder mode cannot run remotely. Change it to an access token in Settings → AI providers → Agentic AI.",
         ))
     }
 

@@ -109,7 +109,7 @@ export function buildRefusalMessage(error: unknown): string {
     ],
     [
       "docker_backend_unverified",
-      "Verify the Docker backend in Global settings first.",
+      "Verify the Docker backend in Settings → Machines → Docker first.",
     ],
     ["build_context_not_a_directory", BUILD_CONTEXT_PROBLEM],
   ];
@@ -694,7 +694,7 @@ export function ProjectDockerImages({ contentRoot = "" }: ProjectDockerImagesPro
           className="docker-backend__link"
           onClick={openBackendSettings}
         >
-          Global settings → Docker
+          Settings → Machines → Docker
         </button>
       </div>
 
@@ -889,7 +889,7 @@ export function ProjectDockerImages({ contentRoot = "" }: ProjectDockerImagesPro
                   ? "Name a Dockerfile to build one."
                   : draft.imageName.trim() === ""
                     ? "An image name is required: it is what the build produces."
-                    : "Verify the Docker backend in Global settings first."}
+                    : "Verify the Docker backend in Settings → Machines → Docker first."}
               </span>
             )}
           </div>

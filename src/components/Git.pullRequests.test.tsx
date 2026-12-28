@@ -505,7 +505,7 @@ describe("the GitHub token (GIT-FR-10, GIT-FR-LKRX)", () => {
     const picker = vi.fn(async () => true);
     await openPrs(picker);
     expect(await screen.findByTestId("git-prs-error")).toHaveTextContent(
-      "No GitHub token is stored. Add one in Global settings → GitHub.",
+      "No GitHub token is stored. Add one in Settings → GitHub and delivery → GitHub.",
     );
     expect(picker).not.toHaveBeenCalled();
   });

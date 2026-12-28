@@ -15,7 +15,7 @@ import { shortForm, toOpenSpecFailure } from "../openspec/failureNotice";
  */
 export function dockerSocketUnavailableMessage(path: string | null): string {
   const where = path ? `at ${path}` : "at the configured path";
-  return `The Docker socket is not available ${where}. Start Docker or restore the socket at that path, or correct the Docker-in-Docker socket path in Project settings, in the Docker section. Then start the run again.`;
+  return `The Docker socket is not available ${where}. Start Docker or restore the socket at that path, or correct the Docker-in-Docker socket path in Settings → Machines → Docker. Then start the run again.`;
 }
 
 /**
@@ -94,15 +94,15 @@ export function graduationErrorMessage(error: string): string {
       return dockerSocketUnavailableMessage(detail);
     // GSU-FR-SQRC / DVC-FR-ETQN: the five refusals of a dev container.
     case "devcontainer_config_missing":
-      return "This project selects no devcontainer.json. Choose one in Project settings, in the Docker section.";
+      return "This project selects no devcontainer.json. Choose one in Settings → Machines → Docker.";
     case "devcontainer_config_invalid":
       return "This project's devcontainer.json is not valid JSON with comments. Correct the file, then start again.";
     case "devcontainer_cli_missing":
-      return "The dev container CLI is not verified. Verify it in Global settings, in the Docker section.";
+      return "The dev container CLI is not verified. Verify it in Settings → Machines → Docker.";
     case "docker_cli_required":
-      return "No Docker CLI was found. The dev container CLI needs one. Set it in Global settings, in the Docker section.";
+      return "No Docker CLI was found. The dev container CLI needs one. Set it in Settings → Machines → Docker.";
     case "devcontainer_agent_cli_missing":
-      return "The dev container does not hold the active agent's CLI. Add it in Project settings, in the Docker section, and build again.";
+      return "The dev container does not hold the active agent's CLI. Add it in Settings → Machines → Docker, and build again.";
     case "stream_busy":
       return "A run holds that work stream.";
     case "stream_dirty":

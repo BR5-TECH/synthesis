@@ -124,6 +124,13 @@ fn version(
     of(id).unwrap_or_else(|| Version { value, at: now_rfc3339(), ..Version::default() })
 }
 
+/// Who wrote the newest version of a file, and when.
+pub fn version_of(repo: &Repository, tip: Oid, path: &str) -> Version {
+    let unit =
+        Unit { kind: UnitKind::Other, id: None, name: String::new(), path: path.to_string() };
+    version(repo, Line { tip, common: None }, &unit, &Piece::new(PieceKind::File, &[]), None)
+}
+
 /// The records of the conflicts of a join.
 pub fn records(repo: &Repository, here: Line, there: Line, found: Vec<Found>) -> Vec<Conflict> {
     let of = |found: Found| {
@@ -250,7 +257,7 @@ fn write_side(disk: &Disk<'_>, was: &task::Side, now: &task::Side) -> Result<(),
 
 /// Where a file that is in no commit is kept until its conflict is closed. Git
 /// removes an object that nothing names. The push sends no such reference.
-fn keep(repo: &Repository, value: Option<&Value>, on: bool) {
+pub fn keep(repo: &Repository, value: Option<&Value>, on: bool) {
     let Some(id) = value.and_then(|v| v.get("blob")).and_then(Value::as_str) else { return };
     let name = format!("refs/synthesis-kept/{id}");
     let _ = match (Oid::from_str(id), on) {

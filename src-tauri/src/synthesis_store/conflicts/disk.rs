@@ -26,10 +26,13 @@ pub struct Disk<'a> {
     pub root: RootFs,
 }
 
-/// Whether two values are one. A file is its content.
+/// Whether two values are one. A file is its content, and a whole task is there or it
+/// is not.
 pub fn same(a: Option<&Value>, b: Option<&Value>) -> bool {
-    let content =
-        |value: Option<&Value>| value.and_then(|v| v.get("blob").or(v.get("files"))).cloned();
+    let content = |value: Option<&Value>| match value? {
+        Value::Object(entries) if entries.contains_key("dir") => Some(Value::Bool(true)),
+        value => value.get("blob").cloned(),
+    };
     match (content(a), content(b)) {
         (Some(a), Some(b)) => a == b,
         _ => a == b,

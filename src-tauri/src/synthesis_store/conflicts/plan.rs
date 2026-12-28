@@ -197,7 +197,14 @@ fn take_back(
     {
         steps.push(key(&[ITEMS, id]));
     }
-    let undo = |plan: &Entry, step: &[String]| with(plan, step, value_at(there, step));
+    let undo = |plan: &Entry, step: &[String]| {
+        let next = with(plan, step, value_at(there, step));
+        if step.len() == 2 {
+            in_order_of(next, there, step)
+        } else {
+            next
+        }
+    };
     let mut result = plan.clone();
     let mut taken = Vec::new();
     for step in &steps {
@@ -236,6 +243,20 @@ fn take_back(
         found.clash(kind, &parts, value_at(before, step), value_at(here, step), now);
     }
     Some(result)
+}
+
+/// Put an entry behind the one that it follows in `like`.
+fn in_order_of(mut plan: Entry, like: &Entry, key: &[String]) -> Entry {
+    let (list, id) = (&key[0], &key[1]);
+    let order = entries(like, list);
+    let mut all = entries(&plan, list);
+    let at = |all: &[Entry], id: &str| all.iter().position(|entry| id_of(entry) == Some(id));
+    let (Some(from), Some(place)) = (at(&all, id), at(&order, id)) else { return plan };
+    let entry = all.remove(from);
+    let above = order[..place].iter().rev().filter_map(id_of).find_map(|id| at(&all, id));
+    all.insert(above.map_or(0, |above| above + 1), entry);
+    plan.insert(list.clone(), Value::Array(all.into_iter().map(Value::Object).collect()));
+    plan
 }
 
 /// CFR-FR-GHSF: both sides can draw one relation, each with an id of its own. The

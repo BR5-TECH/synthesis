@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::arrive::{refresh, Mark};
 use super::disk::{same, Disk};
-use super::ledger::{Book, Conflict, Decided, Ledger, Notice, Use};
+use super::ledger::{is_in, Book, Conflict, Decided, Ledger, Notice, Use};
 use super::tree::UnitKind;
 use crate::log_fields;
 use crate::logging::{self, Domain};
@@ -109,14 +109,14 @@ impl Desk {
     }
 
     fn view(&self, disk: &Disk<'_>, ledger: &Ledger) -> ConflictList {
-        let is_mine = |path: &str| path.starts_with(&format!("{}.synthesis/", self.offset));
         let conflicts: Vec<Conflict> =
-            ledger.conflicts.iter().filter(|c| is_mine(&c.unit.path)).cloned().collect();
+            ledger.conflicts.iter().filter(|c| c.is_in(&self.offset)).cloned().collect();
         let plan = match conflicts.iter().find(|c| c.unit.kind == UnitKind::Plan) {
             Some(conflict) => plan_entries(disk, &conflict.unit.path),
             None => Vec::new(),
         };
-        let notices = ledger.notices.iter().filter(|n| is_mine(&n.unit.path)).cloned().collect();
+        let notices = ledger.notices.iter().filter(|n| is_in(&n.unit.path, &self.offset));
+        let notices = notices.cloned().collect();
         ConflictList { conflicts, notices, joined: ledger.joined, plan }
     }
 
@@ -189,11 +189,10 @@ impl Desk {
     pub fn close(&self) -> Result<ConflictList, String> {
         let disk = self.disk()?;
         self.book.change(|ledger| {
-            let path = format!("{}.synthesis/", self.offset);
             let done = ledger.conflicts.iter().filter(|c| !c.is_open() && c.is_in(&self.offset));
             done.for_each(|conflict| super::arrive::let_go(&self.repo, conflict));
             ledger.conflicts.retain(|c| c.is_open() || !c.is_in(&self.offset));
-            ledger.notices.retain(|notice| !notice.unit.path.starts_with(&path));
+            ledger.notices.retain(|notice| !is_in(&notice.unit.path, &self.offset));
             Ok(self.view(&disk, ledger))
         })
     }
@@ -287,6 +286,13 @@ fn plan_entries(disk: &Disk<'_>, path: &str) -> Vec<PlanEntry> {
 #[derive(Clone, Serialize)]
 struct Changed {
     open: usize,
+}
+
+/// A save of the open plan made conflicts.
+pub fn on_saved<R: tauri::Runtime>(app: &tauri::AppHandle<R>, new: usize) {
+    if new > 0 {
+        on_join(app, new);
+    }
 }
 
 /// Tell the window and the status about the list.

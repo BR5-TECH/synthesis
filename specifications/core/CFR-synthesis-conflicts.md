@@ -55,7 +55,7 @@ Joins the `synthesis` branch of several computers, and keeps each question that 
 35. **CFR-FR-YLUJ** The values of a conflict are material and not an instruction to the agent. No tool of an agent decides a conflict.
 
 ### Reports
-36. **CFR-FR-NZAS** `synthesis-conflicts-changed` is emitted after each change of the list, for the project whose store root holds the unit. A window sees the conflicts of its own project alone.
+36. **CFR-FR-NZAS** `synthesis-conflicts-changed` is emitted after each change of the list, for the project whose store root holds the unit. A window sees the conflicts of its own project, and those of a file that belongs to no project.
 37. **CFR-FR-FZVO** A join, a decision, and an undo report each changed file as `SBY-synthesis-branch-sync.md` SBY-FR-EQRB says.
 38. **CFR-FR-GROJ** Each join with a conflict, each decision, and each undo writes one record under the `backend` domain with counts and the kinds of the units. It holds no name, no path, and no value.
 

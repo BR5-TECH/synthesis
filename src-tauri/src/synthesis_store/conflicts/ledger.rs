@@ -101,10 +101,17 @@ impl Conflict {
         same_unit && self.piece.key == piece.key && self.piece.passage == piece.passage
     }
 
-    /// Whether the thing stands in the project at `offset` of the repository.
+    /// Whether the thing is one of the project at `offset` of the repository.
     pub fn is_in(&self, offset: &str) -> bool {
-        self.unit.path.starts_with(&format!("{offset}.synthesis/"))
+        is_in(&self.unit.path, offset)
     }
+}
+
+/// CFR-FR-NZAS: whether a path is for the project at `offset`. A path that belongs to
+/// no project is for each one, so it never waits where nobody sees it.
+pub fn is_in(path: &str, offset: &str) -> bool {
+    path.starts_with(&format!("{offset}.synthesis/"))
+        || !(path.starts_with(".synthesis/") || path.contains("/.synthesis/"))
 }
 
 /// CFR-FR-CNTL: another person decided about a value that this person shared.

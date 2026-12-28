@@ -94,6 +94,9 @@ pub struct SaveResult {
     /// PST-FR-HQXB: what the save did with a change of somebody else in the plan.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub others: Option<OthersChange>,
+    /// PST-FR-XJVD: the conflicts that the join of the two made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conflicts: Option<usize>,
 }
 
 /// PST-FR-HQXB: the change of somebody else in the plan that a save found.
@@ -102,8 +105,6 @@ pub struct SaveResult {
 pub enum OthersChange {
     /// The file holds the body and that change.
     Joined,
-    /// The two make no valid plan together, so the file holds the body alone.
-    Replaced,
 }
 
 /// Payload of the `"artifact changed externally"` event (PST-FR-16).
@@ -185,7 +186,7 @@ fn save_artifact_contents_impl(
         }
         return Err(e.to_string());
     }
-    Ok(SaveResult { checksum, others: None })
+    Ok(SaveResult { checksum, others: None, conflicts: None })
 }
 
 /// PST-FR-15: load a markdown artifact's body + baseline checksum (EXC-FR-WCOM).
@@ -287,13 +288,15 @@ where
     }
     let _sequence = crate::git::write_guard::off_main::in_sequence();
     let joined = base.filter(|_| id == PLAN_FLOW_ID).and_then(|b| join_plan(app, &root, b, body));
-    let text = joined.as_ref().and_then(|text| text.as_deref()).unwrap_or(body);
-    let others = joined.as_ref().map(|text| match text {
-        Some(_) => OthersChange::Joined,
-        None => OthersChange::Replaced,
+    let text = joined.as_ref().map_or(body, |joined| joined.text.as_str());
+    let outcome = save_validated_artifact(&root, id, text, &tracker).map(|saved| SaveResult {
+        others: joined.as_ref().map(|_| OthersChange::Joined),
+        conflicts: joined.as_ref().map(|joined| joined.conflicts).filter(|count| *count > 0),
+        ..saved
     });
-    let outcome = save_validated_artifact(&root, id, text, &tracker)
-        .map(|saved| SaveResult { others, ..saved });
+    if let (Ok(_), Some(joined)) = (&outcome, &joined) {
+        crate::synthesis_store::conflicts::desk::on_saved(app, joined.conflicts);
+    }
     if let Err(reason) = &outcome {
         // A refused write is the one thing about a save a reader will come to
         // the Logs panel for, and the PST-FR-28 refusal is invisible otherwise:
@@ -315,37 +318,38 @@ where
 }
 
 /// PST-FR-HQXB: the plan of `body` with what somebody else changed in the file
-/// since `base`, or `None` where nobody did. The inner `None` is two changes that make
-/// no valid plan together.
+/// since `base`, or `None` where nobody did.
 fn join_plan<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     root: &fs::RootFs,
     base: &str,
     body: &str,
-) -> Option<Option<String>>
+) -> Option<crate::synthesis_store::conflicts::saved::Saved>
 where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
+    use crate::synthesis_store::conflicts::{desk::Desk, plan, saved};
     let there = plan_file::read(root)?;
     let endings = project_settings::line_endings_for(root);
     if there == endings.normalize(base) || there == endings.normalize(body) {
         return None;
     }
-    // The other order: a field that both changed keeps the value of the body.
-    let joined = crate::synthesis_store::conflicts::plan::join(base, &there, body);
-    let fields = crate::log_fields! {
-        "joined" => joined.is_some(),
-        "own_values" => joined.as_ref().map_or(0, |joined| joined.clashes.len()),
+    let joined = match Desk::open(app) {
+        Ok(desk) => saved::join_plan(&desk, base, body, &there),
+        // A project with no branch has one writer: this computer.
+        Err(_) => saved::Saved {
+            text: plan::join(base, &there, body).map_or(body.to_string(), |joined| joined.text),
+            conflicts: 0,
+        },
     };
-    let domains = &[crate::logging::Domain::Backend];
     crate::logging::log_info(
         app,
         &crate::logging::BUFFER,
-        domains,
+        &[crate::logging::Domain::Backend],
         "the plan was saved over the change of somebody else",
-        fields,
+        crate::log_fields! { "conflicts" => joined.conflicts },
     );
-    Some(joined.map(|joined| joined.text))
+    Some(joined)
 }
 
 /// PST-FR-15 + PST-FR-28 core: validate what needs validating, then write.
@@ -410,7 +414,7 @@ pub(crate) fn save_validated_untracked(
     let body = project_settings::line_endings_for(root).normalize(body);
     let checksum = fs::sha256_bytes(body.as_bytes());
     root.write_text_atomic(&path, &body).map_err(|e| e.to_string())?;
-    Ok(SaveResult { checksum, others: None })
+    Ok(SaveResult { checksum, others: None, conflicts: None })
 }
 
 /// The kind hint the UI routes on (PST-FR-08): a

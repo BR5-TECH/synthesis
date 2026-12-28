@@ -11,6 +11,7 @@ pub mod disk;
 pub mod ledger;
 pub mod pieces;
 pub mod plan;
+pub mod saved;
 pub mod table;
 pub mod task;
 pub mod text;

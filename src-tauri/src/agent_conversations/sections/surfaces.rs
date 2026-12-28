@@ -19,6 +19,9 @@ const DIAGRAM_MAX_CHARS: usize = 8_000;
 /// AGC-FR-YRPZ: the most characters of the source of a `Document`. The agent
 /// needs its own report to talk about it and to write it again.
 const DOCUMENT_MAX_CHARS: usize = 24_000;
+/// AGC-FR-YRPZ: a model that sees its report in this form can write the next one
+/// in the same form, which reaches the author as plain text.
+const DOCUMENT_NOTE: &str = "\n[This is a note of the application. The author saw a card. To show a changed document, call `show_surface` with its whole text. Never write these lines in a reply.]";
 /// The most characters of one JSON value in the rendering.
 const JSON_MAX_CHARS: usize = 2_000;
 
@@ -71,6 +74,9 @@ pub(in crate::agent_conversations) fn surface_line(
         ));
     }
     out.push_str("\n[end of agent surface]");
+    if current.components.iter().any(|c| c["component"] == "Document") {
+        out.push_str(DOCUMENT_NOTE);
+    }
     out
 }
 

@@ -122,6 +122,7 @@ fn the_base_prompt_states_each_rule_that_holds_on_every_target() {
             &[
                 "give it as a document in a panel (`a2ui`)",
                 "A short answer stays a reply.",
+                "To change a report, show the whole new one in a new panel",
                 "When the author wants a file of the project, create the document",
             ],
         ),

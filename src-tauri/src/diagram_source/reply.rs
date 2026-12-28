@@ -1,11 +1,12 @@
 //! The broken diagrams of a text that an agent wrote: a comment
-//! (`CVL-conversation-loop.md` CVL-FR-KGDP, CVL-FR-EFYJ) or a new document
-//! (`CDT-create-document-tool.md` CDT-FR-WWNK).
+//! (`CVL-conversation-loop.md` CVL-FR-KGDP, CVL-FR-EFYJ), a new document
+//! (`CDT-create-document-tool.md` CDT-FR-WWNK), or a proposal of new or changed
+//! files.
 
 use std::time::Instant;
 
 use super::{check_calm, check_source_within, SourceFault, PARSE_DEADLINE};
-use crate::text_hunks::fences::{find_fences, DiagramKind};
+use crate::text_hunks::fences::{comparable, find_fences, DiagramKind, Fence};
 
 /// The most characters of the first line of a source in a correction.
 const FIRST_LINE_CHARS: usize = 80;
@@ -25,12 +26,23 @@ pub struct BrokenDiagram {
 /// CVL-FR-KGDP: the diagrams of `body` that fail the check of their kind. The
 /// checks of one comment share one deadline, and a diagram after it passes.
 pub fn broken_diagrams(body: &str) -> Vec<BrokenDiagram> {
+    new_broken_diagrams(body, &[])
+}
+
+/// The same, less the diagrams that one of the texts in `known` holds already.
+pub fn new_broken_diagrams(body: &str, known: &[&str]) -> Vec<BrokenDiagram> {
+    broken_fences(body, known, Instant::now())
+}
+
+fn broken_fences(body: &str, known: &[&str], started: Instant) -> Vec<BrokenDiagram> {
+    let identity = |f: &Fence| (f.kind, f.closed, comparable(&f.source));
+    let known: Vec<_> = known.iter().flat_map(|t| find_fences(t)).map(|f| identity(&f)).collect();
     let fences = find_fences(body);
     let of = fences.len();
-    let started = Instant::now();
     fences
         .into_iter()
         .enumerate()
+        .filter(|(_, fence)| !known.contains(&identity(fence)))
         .filter_map(|(index, fence)| {
             let left = PARSE_DEADLINE.checked_sub(started.elapsed())?;
             let fault = match fence.kind {
@@ -72,10 +84,40 @@ fn broken(
 /// CDT-FR-WWNK: the broken diagrams of a new file with the text `content`: the
 /// fences of a Markdown file, and the whole text of an architecture file.
 pub fn broken_in_file(path: &str, content: &str) -> Vec<BrokenDiagram> {
+    new_broken_in_file(&WrittenFile { path, content, known: &[] }, Instant::now())
+}
+
+/// One file of a proposal, as the proposal leaves it.
+pub struct WrittenFile<'a> {
+    pub path: &'a str,
+    pub content: &'a str,
+    /// The texts whose diagrams are not new in `content`.
+    pub known: &'a [&'a str],
+}
+
+/// The lines that name the new broken diagrams of `files`, under the path of
+/// each file, or `None` where each new diagram draws. The checks of one
+/// proposal share one deadline.
+pub fn broken_file_lines(files: &[WrittenFile<'_>]) -> Option<String> {
+    let started = Instant::now();
+    let blocks: Vec<String> = files
+        .iter()
+        .map(|file| (file.path, new_broken_in_file(file, started)))
+        .filter(|(_, broken)| !broken.is_empty())
+        .map(|(path, broken)| format!("In `{path}`:\n{}", broken_lines(&broken)))
+        .collect();
+    (!blocks.is_empty()).then(|| blocks.join("\n"))
+}
+
+fn new_broken_in_file(file: &WrittenFile<'_>, started: Instant) -> Vec<BrokenDiagram> {
+    let WrittenFile { path, content, known } = *file;
     let name = path.to_ascii_lowercase();
     if name.ends_with(".md") || name.ends_with(".markdown") {
-        broken_diagrams(content)
+        broken_fences(content, known, started)
     } else if name.ends_with(".calm.json") && !content.is_empty() {
+        if known.iter().any(|text| comparable(text) == comparable(content)) {
+            return Vec::new();
+        }
         let fault = check_calm(content, false).err();
         fault.map(|fault| broken(DiagramKind::Calm, content, fault, (1, 1))).into_iter().collect()
     } else {

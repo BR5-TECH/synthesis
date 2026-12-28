@@ -15,6 +15,7 @@ use super::rows::{
 };
 use super::PlanRowArg;
 use crate::delivery::settings::{IssueKind, TypeMapping};
+use crate::diagram_source::{broken_lines, new_broken_diagrams};
 use crate::map_plan::{
     ChangeItem, DropDraftFields, ItemArg, ModifyDraftFields, NewDraftFields, OrderRef, ParentRef,
     RowChange, RowFields,
@@ -80,6 +81,25 @@ fn needs_change_request(at: usize) -> PlanRefusal {
     )
 }
 
+/// PPT-FR-CAGU: refuse a prompt with a broken diagram that `known`, the prompt
+/// as it stands, does not hold. The message is one line, because a **rows
+/// refused** refusal lists one line for each row (PPT-FR-ELJI).
+fn check_diagrams(body: &str, known: &str, at: usize) -> Result<(), PlanRefusal> {
+    let broken = new_broken_diagrams(body, &[known]);
+    if broken.is_empty() {
+        return Ok(());
+    }
+    let lines = broken_lines(&broken);
+    let lines: Vec<&str> = lines.lines().map(str::trim).collect();
+    Err(invalid(
+        "broken_diagram",
+        format!(
+            "Row {at}: a diagram in `body` does not draw. {} Correct it, or leave it out, and call again.",
+            lines.join(" ")
+        ),
+    ))
+}
+
 /// PPT-FR-GEYG: two rows of a proposal name the same change.
 pub fn names_a_change_twice<'a>(changes: impl Iterator<Item = &'a str>) -> bool {
     let mut seen = HashSet::new();
@@ -97,6 +117,7 @@ pub fn check_shape(row: &PlanRowArg, at: usize, needs: &mut Needs) -> Result<(),
         if given(&row.body).is_none() {
             return Err(invalid("blank_body", BLANK_BODY));
         }
+        check_diagrams(row.body.as_deref().unwrap_or_default(), "", at)?;
         needs.change_items |= matches!(row.parent_issue, Some(Some(_)));
         return Ok(());
     }
@@ -258,6 +279,7 @@ fn modify(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<ModifyDraftField
         changes.push(change("name", json!(open.name), json!(name)));
     }
     if let Some(body) = row.body.as_ref().filter(|b| **b != open.body) {
+        check_diagrams(body, &open.body, at)?;
         changes.push(change("body", json!(open.body), json!(body)));
     }
     if let Some(after) = order_of(row, at, basis)?.filter(|a| *a != open.after) {

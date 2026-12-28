@@ -1,6 +1,7 @@
 //! Recording a change edit proposal — the only path by which one comes into
 //! existence (CEP-FR-QDJH).
 
+use super::diagrams::{broken_lines_of, ChangedFile};
 use super::*;
 use crate::text_hunks::hunks::{self as text, PlanError, ProposedHunk};
 
@@ -248,6 +249,23 @@ where
         .map_err(|_| RecordRefusal::NotRecorded)?;
     if thread.resolved {
         return Err(RecordRefusal::ThreadResolved);
+    }
+    // CEP-FR-TKHR: nobody corrects a diagram that a run wrote at its end.
+    if own_run_id.is_none() {
+        let written: Vec<ChangedFile> = files
+            .iter()
+            .map(|file| {
+                let current = match file.new_file {
+                    true => String::new(),
+                    false => site.read_file(&file.path).unwrap_or_default(),
+                };
+                let hunks: Vec<_> = file.document.hunks.iter().collect();
+                ChangedFile::new(&file.path, current, &[], &hunks)
+            })
+            .collect();
+        if let Some(lines) = broken_lines_of(&written) {
+            return Err(RecordRefusal::BrokenDiagram { lines });
+        }
     }
 
     let dir =

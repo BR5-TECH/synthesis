@@ -98,10 +98,14 @@ fn a_new_change_names_the_row_of_new_work() {
 
 /// An unpublished change request of the feature `issue-2`.
 fn open_change(f: &Fixture, name: &str) -> String {
+    open_change_with(f, name, "Old.\n")
+}
+
+fn open_change_with(f: &Fixture, name: &str, prompt: &str) -> String {
     let root = f.plan.h.root();
     let made = crate::drafts::create_draft_impl(&root, Some(name), None).unwrap();
     let id = made.draft.id;
-    crate::drafts::save_draft_file_impl(&root, &id, &made.file, "Old.\n").unwrap();
+    crate::drafts::save_draft_file_impl(&root, &id, &made.file, prompt).unwrap();
     crate::factory::orchestrator::ops_publish::attach_change_request(
         &f.plan.app(),
         &crate::logging::BUFFER,
@@ -227,6 +231,48 @@ fn a_bad_rework_is_refused() {
     ] {
         assert_eq!(refused(f.rows(rows)).code, code, "{name}");
     }
+}
+
+// PPT-FR-CAGU, PPT-FR-ELJI: a broken diagram of a prompt is refused in one
+// line, for a new change, a changed one, and an update. A diagram that the
+// change request holds already is not.
+#[test]
+fn a_prompt_with_a_broken_diagram_is_refused() {
+    let f = Fixture::new();
+    let fence = |line: &str| format!("```mermaid\nsequenceDiagram\n  {line}\n```\n");
+    let (own, broken) = (fence("A->>: hi ->>"), fence("B->>: no ->>"));
+    let a = open_change_with(&f, "A", &own);
+    let modify =
+        |body: String| json!({ "key": "m", "op": "modify_change", "change": a, "body": body });
+    let mut new = draft("n");
+    new["body"] = json!(broken);
+
+    for (name, rows, place) in [
+        (
+            "a new change",
+            json!([draft("x"), new]),
+            "Row 2: a diagram in `body` does not draw. - Diagram 1 of 1 ",
+        ),
+        (
+            "a changed one",
+            json!([modify(format!("{own}\n{broken}"))]),
+            "Row 1: a diagram in `body` does not draw. - Diagram 2 of 2 ",
+        ),
+    ] {
+        let refusal = refused(f.rows(rows));
+        assert_eq!((refusal.code, refusal.retryable), ("broken_diagram", true), "{name}");
+        assert!(refusal.message.starts_with(place), "{name}: {}", refusal.message);
+        assert_eq!(refusal.message.lines().count(), 1, "{name}");
+    }
+    let both = refused(f.rows(json!([new, { "key": "b", "op": "new_change", "name": "n" }])));
+    assert_eq!((both.code, rows::refused_count(&both)), ("rows_refused", 2));
+    assert!(f.proposals().is_empty());
+
+    f.rows(json!([draft("n"), modify(format!("More.\n\n{own}"))])).unwrap();
+    let change = json!([{ "action": "change", "key": "n", "row": new }]);
+    let refusal = refused(f.updates(change));
+    assert_eq!(refusal.code, "broken_diagram");
+    assert!(refusal.message.starts_with("Update 1 of 1: "), "{}", refusal.message);
 }
 
 // PPT-FR-NSTR: in a discussion of a feature, a `new_change` row with no

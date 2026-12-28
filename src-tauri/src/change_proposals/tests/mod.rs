@@ -17,6 +17,7 @@ use crate::text_hunks::hunks::ProposedHunk;
 
 mod committing;
 mod deciding;
+mod diagrams;
 mod recording;
 mod updating;
 

@@ -13,6 +13,7 @@ The tool an agent uses when the draft under discussion is too big and the author
 4. **PND-FR-YFES** The tool is attached to every turn except a turn on an OpenSpec change, which has `propose_new_openspec_change` in its place (per `../ai/CVL-conversation-loop.md` CVL-FR-HDQY). A call on a turn whose origin kind is not a draft conversation is the **not a draft conversation** refusal: `PermissionDenied`, not retryable. With no project open the call is the shared **no open project** refusal (per TLC-FR-13).
 5. **PND-FR-INGY** A call without `update` proposes one new draft. It carries `name`, `body`, `position`, `total`, and `rationale`, and records them through `../core/DCP-draft-change-proposals.md`'s recording path (DCP-FR-TGRN). The tool writes no file and appends no comment itself.
 6. **PND-FR-AUFP** A `name` that is blank once trimmed is the **blank name** refusal, and a `body` that is blank once trimmed is the **blank body** refusal. A name is not required to be unique (per `../core/DRS-draft-storage.md` DRS-FR-09).
+6. **PND-FR-VPXH** A `body` with a broken diagram (per `../ai/CVL-conversation-loop.md` CVL-FR-KGDP) is the **broken diagram** refusal, for a new proposal and for a `change` update.
 7. **PND-FR-AFEX** `position` and `total` are whole numbers. A `position` less than 1 and a `total` less than `position` are each the **bad position** refusal. Nothing else about them is checked: an earlier proposal of the same position does not refuse a call.
    - *Why:* After a rejection the agent can propose a replacement at the same position, so a rejected position does not move the numbers of the other drafts.
 8. **PND-FR-DDUJ** A `rationale` that is blank once trimmed is the **blank rationale** refusal. A `rationale` with no spoken part (per `../ai/CVL-conversation-loop.md` CVL-FR-AGNN) is the **no spoken part** refusal. Both rules hold for a call with `update` too.
@@ -87,6 +88,7 @@ The `rationale` as the model wrote it, its spoken part hidden (per `../ui/CMT-co
 - **conversation resolved** — kind `PermissionDenied`, not retryable: *"This conversation is resolved and takes no further comments, so nothing was proposed. Answer with what you already have; proposing again will not succeed."*
 - **blank name** — kind `InvalidArgs`, retryable: *"Give the new change a name."*
 - **blank body** — kind `InvalidArgs`, retryable: *"Give the full prompt of the new change in `body`."*
+- **broken diagram** — kind `InvalidArgs`, retryable: *"A diagram in the new change does not draw. <each broken diagram as the correction message names it>. Correct it, or leave it out, and call again."* (per `../ai/CVL-conversation-loop.md` CVL-FR-EFYJ)
 - **bad position** — kind `InvalidArgs`, retryable: *"`position` starts at 1 and can not be more than `total`."*
 - **blank rationale** — kind `InvalidArgs`, retryable: *"Say why this change is the right next part. The author reads this beside the proposal."*
 - **no spoken part** — kind `InvalidArgs`, retryable: *"The rationale has no spoken part. Put one or two short sentences in one `<spoken>…</spoken>` tag in `rationale`."*

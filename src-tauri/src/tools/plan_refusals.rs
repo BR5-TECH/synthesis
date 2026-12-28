@@ -4,7 +4,8 @@
 //! The plan tools name a number, a row, or a label in some refusals, so their
 //! messages are not all fixed text. `PlanRefusal` holds the message as an owned
 //! string. A message holds an integer that the model sent, or a name that the
-//! plan tools check against the plan, and never any other text of the model.
+//! plan tools check against the plan, or the first line of a diagram that does
+//! not draw, and never any other text of the model.
 
 use rig::tool::{ToolErrorKind, ToolExecutionError};
 

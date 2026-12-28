@@ -1,0 +1,86 @@
+---
+title: GitHub
+description: Give Synthesis a GitHub token, so that a run can end in a pull request. You can also let the agents work under a name of their own.
+specs: [GHA, GTS, GAC, SET, RPR, GHP, GPP]
+---
+
+import { Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+## What works with GitHub
+
+| Function | More about it |
+| --- | --- |
+| A run pushes its branch and creates a pull request | [Review and merge](/synthesis/work/review-and-merge/) |
+| You read pull requests and their conversations in the Git panel | [Review and merge](/synthesis/work/review-and-merge/) |
+| You publish a change as an issue | [Write a change](/synthesis/work/write-a-change/) |
+| You take ready tasks from a GitHub Project, and see its plan on the Map | [The Map and GitHub Projects](/synthesis/plan/map/) |
+| Your comments carry the name of your GitHub account | [Discuss a change](/synthesis/work/discuss-a-change/) |
+
+Without a token you can still write, discuss, and implement changes. A run then leaves its work on the branch of its stream and creates no pull request.
+
+## Add a token
+
+<Steps>
+
+1. Open **Settings**, **GitHub and delivery**, **GitHub**.
+2. Select **Add token**.
+3. For GitHub Enterprise, enter the domain of your server. For github.com, leave the field empty.
+4. Select **Open GitHub token page**. Your browser opens the page for a new token, with the necessary scopes already selected.
+5. Create the token on GitHub and copy it.
+6. Enter it in Synthesis and select **Add**.
+
+</Steps>
+
+Synthesis checks the token with GitHub before it stores it. The list then shows the account, the scopes, and the last four characters.
+
+<Shot name="settings-github" alt="The GitHub settings with the stored tokens and the list of GitHub Apps for agents" />
+
+### Permissions
+
+The page opens with these scopes of a classic token:
+
+| Scope | Why |
+| --- | --- |
+| `repo` | To push over HTTPS, and to read and create pull requests and issues |
+| `workflow` | To push a change of a GitHub Actions workflow |
+| `project` | To read a [GitHub Project](/synthesis/plan/map/) and to change the status of its issues |
+
+You can also use a fine-grained token. It needs write access to **Contents**, **Pull requests**, **Issues**, and **Workflows** of your repositories, and to **Projects** of the organization if you use a GitHub Project. Synthesis cannot read the permissions of such a token before it uses them, so a missing one shows as an error in the function that needs it.
+
+## Choose the token of a project
+
+With one stored token, each project uses it. With more, Synthesis asks one time for each project and remembers the answer.
+
+To change it, open **Settings**, **Project basics**, **Project**, and select **Change…** at **GitHub token**.
+
+## Give the agents their own name
+
+During a run, a coding agent can open a pull request, change it, and comment on it. With only a token, this carries your name. With a GitHub App, it carries the name `your-app[bot]`. The pull request that Synthesis creates at the end of a run, and all other work, uses your token.
+
+<Steps>
+
+1. On GitHub, create a GitHub App. You can create it for your account or for your organization.
+2. Give it these repository permissions: **Pull requests: write**, **Issues: write**, **Contents: write**, **Checks: read**, **Commit statuses: read**.
+3. Install the App on your repositories.
+4. Make a private key for the App and download the `.pem` file.
+5. In Synthesis, open **Settings**, **GitHub and delivery**, **GitHub**, and select **Add GitHub App**.
+6. Enter the **App ID**, choose the `.pem` file, and select **Add**.
+
+</Steps>
+
+If something is missing, the dialog says that the App is not ready and names each problem with a link. Solve it on GitHub, and select **Check again**.
+
+## Remove a token
+
+Select **Remove** on its row. The projects that used it ask for another one. The token stays valid on GitHub until you delete it there.
+
+## If it does not work
+
+| You see | Do this |
+| --- | --- |
+| `GitHub rejected that token.` | Copy the whole token again, and check its expiry date on GitHub |
+| `No pull request was made: no GitHub token is set.` | Add a token. Then select **Create pull request** in the run |
+| `No pull request was made: the remote is not on GitHub.` | Synthesis creates pull requests only on GitHub. Merge the branch of the stream yourself |
+| `The project token belongs to another GitHub host than this remote.` | Add a token for the host of the repository, and choose it for the project |
+| `GitHub refused the App.` | Check that the App ID and the key belong together, and that the clock of your computer is correct |

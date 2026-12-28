@@ -1,0 +1,117 @@
+---
+title: Coding agents
+description: Connect Claude Code, Codex, or Mistral Vibe with your own account. It writes the code of an implementation run, and it reviews it.
+specs: [AII, AIC, PAS, PAB, SET, CCP, CDX, MVC]
+---
+
+import { Steps, Tabs, TabItem } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+A coding agent works in a container that Synthesis starts. It cannot open a browser there to sign in, so you give Synthesis its token, its key, or its login folder.
+
+## Connect a coding agent
+
+**What you need**: the command-line program of the agent on your computer. Synthesis uses it to check the installation. The run uses the program in the [agent image](/synthesis/setup/agent-image/). A gateway for Claude Code does not need the program on your computer.
+
+Open **Settings**, **AI providers**, **Agentic AI**, and select the tab of your agent.
+
+<Tabs syncKey="coding-agent">
+<TabItem label="Claude Code">
+
+With a Claude subscription:
+
+1. Keep **Subscription** selected. Synthesis finds the program and fills in **Binary**. If the field is empty, select **Browse…**.
+2. In a terminal, make a token for Claude Code:
+
+   ```bash
+   claude setup-token
+   ```
+
+3. Enter the token in **OAuth token**. It starts with `sk-ant-oat01-`.
+4. Select **Verify**. The line below shows the version.
+
+With a gateway of your company that serves the Amazon Bedrock API:
+
+1. Select **Custom Gateway**.
+2. Enter the **Base URL**, with the path that the gateway uses for Bedrock.
+3. Enter the token. If the gateway needs another name for it than `ANTHROPIC_AUTH_TOKEN`, change the name on the left.
+4. If the gateway needs a region or its own model names, enter them in **Environment variables**, one `NAME=value` on each line. The note below the field names the variables.
+5. Select **Verify**. This checks the form of the values. It sends no request to the gateway, so the first run shows if the gateway accepts them.
+
+There is no field for a normal key of the Anthropic API.
+
+</TabItem>
+<TabItem label="Codex">
+
+With the login on this computer:
+
+1. In a terminal, run `codex login`, if you did not do it before.
+2. In Synthesis, keep **Login folder** selected.
+3. Select **Verify**. The line below shows the version.
+
+A run gets your folder `~/.codex` and can write to it.
+
+With a token of a ChatGPT Business or Enterprise workspace:
+
+1. Select **Access token**.
+2. Make a token in the access-token settings of the workspace, and enter it.
+3. Select **Verify**.
+
+</TabItem>
+<TabItem label="Mistral Vibe">
+
+1. Select the link in the note below **API key**. The page of your Mistral account opens.
+2. Make a key there, and enter it in **API key**.
+3. Select **Verify**. The line below shows the version.
+
+</TabItem>
+</Tabs>
+
+If more than one agent is verified, select **Use this integration** on the one that you want. Only one is active at a time. The **OpenCode** tab is there, but you cannot configure it.
+
+<Shot name="settings-coding-agents" alt="The Agentic AI settings with one tab for each coding agent, its login, its model, and its effort" />
+
+Next, give the project an [agent image](/synthesis/setup/agent-image/). Without one, a run cannot start.
+
+## Choose the model and the effort
+
+**Model** and **Reasoning effort** hold for all work of this agent. A choice applies at once, without **Verify**.
+
+To use another model for one kind of work, open **Per task**:
+
+| Task | What it is |
+| --- | --- |
+| **Work** | The coding agent changes the code |
+| **Review** | A new session reads the result |
+| **Reconciliation** | The agent joins two versions that Git cannot join |
+| **PR maintenance** | The agent repairs a failed check or a conflict of an open pull request |
+
+## Use another agent in one project
+
+In **Settings**, **Project basics**, **Project**, select **Change…** at **Agentic integration**, and select a verified agent.
+
+You can also give the review to another agent than the work. In **Settings**, **Runs**, **Implementation**, select a **Work agent** and a **Review agent**. The rows show only when a second agent is verified. The project needs an image for each agent that it uses.
+
+## Connect an agent through A2A or ACP
+
+An agent that is not a program on this list can do the work or the review through a protocol. Synthesis supports A2A and ACP.
+
+<Steps>
+
+1. In **Agentic AI**, go to **Protocol backends** and select **Add backend**.
+2. Enter a **Name**, and select **A2A** or **ACP**.
+3. For A2A, enter the **Agent URL**. For ACP, select a **Transport**: **WebSocket** or **Streamable HTTP** with an **Endpoint**, or **Container (stdio)** with an **Image** and a **Command**.
+4. If the agent needs a token, select **Bearer token** at **Authentication**.
+5. Select **Verify**. Synthesis shows what the agent can do.
+6. At **Stages**, turn on **Work**, **Review**, or both. Then select **Done**.
+7. In the project, select the agent as **Work agent** or **Review agent** in **Settings**, **Runs**, **Implementation**.
+
+</Steps>
+
+An A2A agent gets the code through a branch on GitHub, with its own access. An ACP agent can work on the files of the run, or use a branch too: select this at **Code exchange**.
+
+## If it does not work
+
+- **The token is refused before you select Verify.** You entered another kind of token. The one of a Claude subscription starts with `sk-ant-oat01-`.
+- **A run fails because the agent is not signed in.** The token expired or was removed. Make a new one, enter it, and select **Verify**.
+- **The program is not found.** Install it, or select its file with **Browse…**. If you moved it, verify again.

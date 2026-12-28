@@ -1,0 +1,156 @@
+---
+title: Review and merge
+description: Read what a run did, correct it, merge its pull request, and commit and push your own work.
+specs: [CHG, CMW, DFV, WSS, WKS, CPR, RPR, GIT, UFM, WTS, MBW, EDR, AWK, GRU]
+---
+
+import { Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+When a run ends, its work is on the branch of its stream, and a pull request is open. You read the work, and you merge the pull request on GitHub.
+
+## Read and merge the work of a run
+
+<Steps>
+
+1. Open **Runs**, **Implementation**, and select the run. Its state is **Waiting**.
+2. Select **Open proof** to read what the run did, if it made a [proof of delivery](/synthesis/work/implement-a-change/#read-the-proof-of-delivery).
+3. Open **Changed** and select a file to see the difference.
+4. Open the pull request on GitHub and merge it there. The run shows its address.
+5. In the top bar, select the pull button beside the branch name to get the merged work.
+
+</Steps>
+
+Synthesis sees the merge after some minutes and removes the stream. To let it look at once, select **Refresh pull request** in the run. A stream stays while you have its folder open, or while it has uncommitted files.
+
+If you close the pull request without a merge, the stream stays, and **Create pull request** opens another one.
+
+For work of the [Factory](/synthesis/plan/factory/), you can also merge in Synthesis. See [Decisions and limits](/synthesis/plan/decisions-and-limits/).
+
+### Correct the result
+
+While the pull request is open, you work on the same branch from a terminal:
+
+<Steps>
+
+1. Select the run, then **Open terminal**.
+2. Select **Host shell** for a shell, or **Agent CLI** for a new session of the coding agent.
+3. Make the correction, commit it, and push it. The pull request gets the commit.
+
+</Steps>
+
+On Windows, use your own terminal. For a correction that can wait until after the merge, make a new change.
+
+### If there is no pull request
+
+The run says why, and its commits stay on the branch of the stream:
+
+- **The project has no remote**, or **the remote is not on GitHub**: merge the branch with Git.
+- **No GitHub token is set**: [add a token](/synthesis/setup/github/), then select **Create pull request**.
+- **The push failed**, or **GitHub refused the pull request**: correct the cause, then select **Create pull request**.
+
+## Let agents keep pull requests ready
+
+**Assisted work** watches the open pull requests of your runs. When the branch must be updated, Synthesis updates it. When a check fails or a conflict occurs, an agent corrects it and pushes the result.
+
+To use it, open **Settings**, **Runs**, **Implementation**, and turn on **Assisted work**. **Attempts per PR** limits how often an agent tries. The default is 3.
+
+It never merges a pull request, and it never reacts to comments or reviews. To stop it for one run, select **Stop assistance**.
+
+## Read a difference
+
+A difference opens in a tab. The buttons above it have these names when you point at them:
+
+- **Unified** shows only the changed parts. **Side-by-side** shows the old and the new file. **Final** shows the new file with the changes marked.
+- **Source** shows the text of the file. **Rich** shows a Markdown document as you read it, with its diagrams.
+
+You can edit the new version directly in the difference.
+
+To read older commits, open **Git** in the activity bar, then **Commits**. Select a commit, then a file. The section **PRs** shows the description and the conversation of each pull request.
+
+<Shot name="git-panel" alt="The Git panel with a list of commits, the files of the selected commit, and the difference of one file" />
+
+## Commit and push your own work
+
+<Shot
+  name="commits"
+  width={420}
+  alt="The Commits panel with changed files to select and the commit button"
+/>
+
+<Steps>
+
+1. Open **Commits** in the activity bar and select **Uncommitted**.
+2. In the row of filters, select **Files** to see every changed file. At the start, the panel shows only specifications, documents, and other files with a type.
+3. Select the files. Nothing is selected for you.
+4. Select **Commit**. The arrow beside it changes the button to **Commit & Push** or **Push**.
+5. Write the message and select **Commit**.
+
+</Steps>
+
+**Branch** in place of **Uncommitted** shows what differs from another branch.
+
+To throw changes away, select the files, then the button **Discard selected files**. You cannot undo this. New files are deleted.
+
+### When you work on the main branch
+
+Before you change the default branch, or a branch that GitHub protects, Synthesis asks:
+
+- When you edit a file: **New stream**, **In-flight stream** (a stream that exists), or **Write to** the branch. With a stream, your edit goes into the folder of that stream, and the tab says so.
+- When you commit or push: **Confirm write to** the branch. Synthesis then does not ask again for this branch until you restart it.
+
+## Open a pull request yourself
+
+For your own branch, select **Create a PR** in the **Commits** panel. For a stream with no open pull request, select the streams button, then **Create a PR** on its row.
+
+<Shot
+  name="pull-request"
+  alt="The window that opens a pull request, with the title, the description, the base branch, and the Generate button"
+/>
+
+<Steps>
+
+1. Enter the title and the description. **Generate** lets an agent write both from the difference.
+2. Check **Base branch**. Turn on **Draft** if the work is not ready for review.
+3. Select **Submit**. If the branch is not on GitHub yet, Synthesis pushes it first.
+
+</Steps>
+
+If **Submit** is not available, the window says why, for example uncommitted files.
+
+## Bring in changes from other people
+
+### Pull your branch
+
+Select the pull button in the top bar. If your branch and the remote both have new commits, Synthesis asks how to join them: **Merge** makes one merge commit, and **Rebase** puts your commits after those of the remote.
+
+### Update your branch from the default branch
+
+If the top bar has a button such as `main +3`, the default branch has commits that your branch does not have. Select the button, then **Merge main into branch** or **Rebase branch onto main**. Rebase is not available when it would rewrite commits that are already on the remote.
+
+### Update a stream
+
+<Steps>
+
+1. Select the streams button in the top bar.
+2. On the row of the stream, select **Update stream**.
+3. Select **Merge source into stream** or **Rebase stream onto source**.
+
+</Steps>
+
+Commit first: the folder of the stream and the folder of its base branch must have no uncommitted files.
+
+The button works only for a stream that no run holds and no run waits for. While its pull request is open, a run holds the stream. Then use Assisted work, or update the branch on GitHub.
+
+### If there is a conflict
+
+When Git cannot join the two sides, an agent does it:
+
+- **For a pull, or an update from the default branch**, a run opens in **Runs**. A second agent reviews its result before anything changes in your branch.
+- **For a stream**, the row of the stream shows the progress. If the agent cannot decide, the row shows **Answer…**. If the update stopped, it shows **Review update…**.
+
+Until the result is ready, your branch stays as it was.
+
+## Remove a stream
+
+Synthesis removes a stream when its pull request is merged. To remove another one, select the streams button, then **Delete stream** on its row. If it has commits or files that exist nowhere else, Synthesis says so first.

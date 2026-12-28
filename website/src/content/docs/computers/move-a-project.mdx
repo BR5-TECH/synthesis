@@ -1,0 +1,96 @@
+---
+title: Move a project
+description: Take a project to another computer and back, with its branches, changes, discussions, and runs.
+specs: [MPU, PMV, RNU, CLH]
+---
+
+import { Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+A move copies an open project to another computer, with the work that is not on your Git remote. A clone has only what you pushed.
+
+## What you need
+
+- A project in a Git repository, with at least one commit.
+- A destination: a [remote environment](/synthesis/computers/remote-environments/), a host that you can reach over SSH, or a new [cloud machine](/synthesis/computers/cloud-machines/).
+- The [service package](/synthesis/computers/remote-environments/#make-the-service-package) for the destination.
+
+## Move to a host
+
+<Steps>
+
+1. In the status bar, select **This computer**, and then **Move project…**. The File menu and the project switcher have it too.
+2. Select a computer below **Your computers**, or select **New VM** and [the machine that you need](/synthesis/computers/cloud-machines/#make-a-vm).
+3. Read **Goes along** and **Stays here**.
+4. Select the button with the name of the destination, such as **Move to build**. For a VM, the button shows the price.
+
+</Steps>
+
+The dialog shows each step. At the end, the same window shows the project on the destination.
+
+<Shot name="move-project" alt="The dialog that moves a project, with the list of destinations and what goes along and what stays." width={560} />
+
+The copy on your computer stays as it is. It has no connection to the other one.
+
+If the connection breaks, the copy continues where it stopped. **Cancel** leaves your project as it was.
+
+If a move to a new VM fails, the VM stays and costs money. Select **Try again**, or **Delete the VM**.
+
+## Move back
+
+<Steps>
+
+1. In the window of the project on the host, select the name of the environment in the status bar, and then **Move project…**.
+2. Select **This computer**.
+3. Select **Move to this computer**.
+
+</Steps>
+
+If your computer still has its copy, that copy gets the new work. The copy on the host stays.
+
+A move from one host to another works in the same way. It goes through your computer, so keep it on.
+
+## What goes along
+
+| Goes along | Stays |
+| --- | --- |
+| Each branch and tag, with commits that are not pushed | Files that Git ignores, such as `.env` |
+| Each change that you wrote, and its discussion | Stashes |
+| Work streams, and the history of finished runs | Terminals |
+| The state of the Factory | Uncommitted files of other worktrees |
+| The settings of the project | Your key that signs commits |
+
+Synthesis pushes nothing to your Git remote. It sends the commits over its own connection. Files of Git LFS are the exception: the destination gets them from the remote, so push them first.
+
+The destination needs free space for two times the size of the transfer, and 2 GB more.
+
+## After the move
+
+A message lists what you must do again on the destination, with a button for each one:
+
+- Trust the MCP servers of the project. After a move from a host, also enter their secrets again.
+- Select the GitHub token, if the destination does not have it.
+- Set up the machines for runs that the destination does not know.
+- Sign in, if an agent needs it.
+
+## If something stops the move
+
+Work in progress stops a move. The dialog lists what is open. Each line goes away when it is done, and the last one brings the destinations back.
+
+| What the dialog says | What to do |
+| --- | --- |
+| Files are not committed | Select **Commit…**. For a file of a work stream, commit it there |
+| A run did not end | Wait for its end, or discard it. A run that waits only for its merge is no problem |
+| A run waits for your answer | Select **Answer** |
+| The Factory is on | Select **Pause** |
+| A machine for runs holds work of this project | Continue the run, or wait for its end |
+| A merge or a rebase is not complete | Complete it with Git |
+
+## If both copies changed
+
+The two copies are independent. If you worked in both, a move finds new commits on the same branch, or two versions of the same change. Synthesis does not join them, and changes neither copy. The dialog lists what differs.
+
+- To keep both, select **Move to a new folder**.
+- To join them, push and merge the branches with Git first. Then move the project again.
+
+To prevent this, work in one copy at a time.

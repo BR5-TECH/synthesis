@@ -1,0 +1,113 @@
+---
+title: The Factory
+description: The Factory builds a whole product from a design document. You decide what to build and when work starts. Agents plan it, build it, and review it.
+specs: [DSH, PRL, DSD, FFL, TLN, GPR, FBR, DCC, INB]
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+You describe the product. Gerald, the agent of Synthesis, divides it into features. Each feature gets *change requests*: short texts, one for each piece of work. You read them and say **Go**. Synthesis then builds them in the correct order, and each one ends in a pull request.
+
+For example, your design says that a shop can refund a payment. Gerald proposes the feature *Refunds* with two change requests: the API, and the screen that uses it. You select **Go**. An agent builds the API. When you merge its pull request, the work on the screen starts on its own.
+
+## When to use it
+
+| You have | Use |
+| --- | --- |
+| One idea that fits in one pull request | [A change](/synthesis/work/write-a-change/), which you [implement](/synthesis/work/implement-a-change/) yourself |
+| A product or a large feature, with parts that depend on each other | The Factory |
+
+You can use both in one project. The Factory does not touch the changes that you implement yourself.
+
+## Start
+
+**What you need**: an [AI provider](/synthesis/setup/ai-providers/) for Gerald, a [coding agent](/synthesis/setup/coding-agents/) for the runs, and [GitHub](/synthesis/setup/github/) for the pull requests. If you did not use Synthesis before, do [Your first change](/synthesis/start/first-change/) first.
+
+<Steps>
+
+1. [Select where the plan is](/synthesis/plan/map/#select-the-source-of-the-plan): a GitHub Project, or a file in your repository.
+
+2. Open the **Dashboard**, the first tab of the project. Tell Gerald what you want to build, and ask for a high-level design. To start from a text that you have, select **Start from a document…**.
+
+3. [Read the design](/synthesis/plan/roadmap/#write-the-design) and correct it with Gerald.
+
+4. Ask Gerald for a [roadmap](/synthesis/plan/roadmap/#make-a-roadmap). Accept the features that you want.
+
+5. Open the first feature, and let Gerald [plan its change requests](/synthesis/plan/change-requests/#plan-the-change-requests-of-a-feature). Read them.
+
+6. Select [**Go…**](/synthesis/plan/change-requests/#give-the-go). The first run starts.
+
+7. [Decide what waits for you](/synthesis/plan/decisions-and-limits/#decide-what-waits-for-you): questions of the runs, and merges.
+
+</Steps>
+
+You can start with one small feature. The rest of the plan can come later.
+
+<Aside title="Nothing runs without you">
+Gerald proposes, and you decide. No agent can approve work, start new work, or merge it. A project also merges nothing on its own until you [change the merge rule](/synthesis/plan/decisions-and-limits/#merge-the-work).
+</Aside>
+
+## The steps of the work
+
+| Step | What it gives | Who decides |
+| --- | --- | --- |
+| [Design](/synthesis/plan/roadmap/#write-the-design) | The high-level design (HLD): one or more documents that say what the product must be | You accept each edit |
+| [Roadmap](/synthesis/plan/roadmap/#make-a-roadmap) | Milestones with features | You accept each feature |
+| [Change requests](/synthesis/plan/change-requests/) | The text of each piece of work. With the Go, each one becomes a *task* of the plan | You give the **Go** |
+| Implementation | One run and one pull request for each task | You answer the questions of a run |
+| [Merge](/synthesis/plan/decisions-and-limits/#merge-the-work) | The work in your target branch | You, or a rule that you set |
+| [Reconcile](/synthesis/plan/roadmap/#keep-the-design-true-after-a-merge) | A design that agrees with what was built | You accept each edit |
+
+The milestones, features, and tasks are the *delivery plan*. A design is not necessary for a plan, and a [defect](/synthesis/plan/change-requests/#add-a-defect-or-a-small-task) needs no feature.
+
+## The Dashboard
+
+You drive the Factory from the **Dashboard**. The project line is at the top, and the conversation with Gerald is below it.
+
+<Shot name="dashboard" alt="The Dashboard: the project line at the top, and the conversation with Gerald below it" />
+
+### The project line
+
+The line goes from **HLD** through each milestone and its features. Each task of a feature is one mark. Finished milestones fold into one stop.
+
+| Mark | Meaning |
+| --- | --- |
+| Filled green | Merged |
+| Filled blue | With you: approve it, start it, answer it, or merge it |
+| Filled orange | An agent works on it |
+| Dashed outline | It waits for other work, for a free slot, or on the shelf |
+| Red outline | Its run failed |
+| Thin outline | Not started, or not planned |
+
+Point at a stop to see its tasks and what comes next. Select it to open the feature, the milestone, or the design beside the conversation. Defects and small tasks with no feature are in **Other work**.
+
+The **…** button at the end of the line is **Project controls**. This menu has what applies to the whole Factory: how work starts, the pause, the spend and the limit, and the Factory settings.
+
+### The goal
+
+Select **Set a goal** above the line, and write what must be ready next. You can add milestones and features of the plan. Gerald then proposes the work of the goal first. The goal does not change the order of the tasks, and it approves nothing.
+
+### The conversation with Gerald
+
+The project has one conversation, and it does not end. Ask where the project is, or ask for a design, a plan, or an explanation. Gerald reads your documents, the plan, and the results of the runs, but no source code.
+
+A decision is a card in the conversation with the facts and the buttons. After you decide, the card folds to one line.
+
+The marks at the left of the conversation are the way back. A filled blue mark is a decision, a blue outline is an open question, and a grey dash is a talk with no decision. Select a mark to go there.
+
+On another tab, select **Gerald** at the top of the window to open the same conversation. The number on this button is the count of items that wait for you.
+
+### What opens beside it
+
+A document, a feature, a milestone, or a run opens at the right of the conversation. When you ask Gerald to change a document, it opens there with the edits in its text. To give it the full width, select **Open in a tab**.
+
+### Waits for you
+
+**Waits for you** lists each decision that only you can make. What stops work comes first. Open it from **Project controls**, or select **Gerald** at the top of the window while the Dashboard shows. [Decisions and limits](/synthesis/plan/decisions-and-limits/) explains each kind.
+
+### After a pause
+
+When the last message is four hours old, the Dashboard hides the messages behind a line with the day. Select that line to read them again.
+
+Below the line you see what happened since your last visit: what asks you, failed, can merge, was merged, or started. **Still open** lists the subjects that you did not finish. Select **Continue** or **Decide** to go to one.

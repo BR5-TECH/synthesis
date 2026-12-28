@@ -1,0 +1,116 @@
+---
+title: Change requests and Go
+description: Divide a feature into change requests, check that they cover it, and start all of the work with one decision.
+specs: [CRA, BTD, TCC, TCV, WQU, FOR]
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+A change request is the text of one piece of work in the Factory. It is a [change](/synthesis/work/write-a-change/) that belongs to a feature or a defect. One implementation run builds it, and it ends in one pull request.
+
+**What you need**: a feature in the plan (see [From the design to a roadmap](/synthesis/plan/roadmap/)), a [coding agent](/synthesis/setup/coding-agents/) for the runs, and [GitHub](/synthesis/setup/github/) for the pull requests.
+
+## Plan the change requests of a feature
+
+<Steps>
+
+1. Select the feature on the project line of the **Dashboard**, and then **Plan with @Gerald…**. If the feature has work already, the button is **Change requests**.
+
+2. A tab for the change requests opens, with a request to Gerald in its discussion. Send it with <kbd>⌘ Enter</kbd>, or <kbd>Ctrl Enter</kbd> on Linux and Windows.
+
+3. Gerald proposes the change requests and their order, usually one to three. Select **Review** on the card. Read each one, and select **Accept** or **Reject**.
+
+4. The accepted ones are in the list at the left. Select a row to read its text. **Edit** opens it as a change, where you [discuss it](/synthesis/work/discuss-a-change/) as usual.
+
+5. When the texts say what you want, select **Go…** below the list.
+
+</Steps>
+
+A new change request shows `no task yet`. It becomes a *task* of the plan with the Go. To make the tasks and start nothing, select **Create task…**, or **Create 2 tasks…** for two of them. Then clear **Approve the tasks** in the dialog.
+
+Gerald can also propose a new feature or a defect together with its change requests. This is a *package*. You can give the Go on the whole package, and its feature then joins the plan too.
+
+### Set the order
+
+The order of tasks is in **Dependency edges**, below the list of the same tab. An arrow means that one task waits until the other is merged. A dashed line means that two tasks can change the same files and have no order.
+
+- To accept the arrows that Gerald proposed, select **Accept edges**.
+- To add one, select **Add edge…**. **Preview** shows the new order before you confirm it.
+
+For change requests with no task, you set the order at **Waits for** in the Go window.
+
+### Check that nothing is missing
+
+**Task coverage** compares the change requests with the stories and scenarios of the feature. Select **Check with @Gerald…**, and send the request.
+
+The card says `tasks are enough`, or it counts the gaps and names what is missing. After you change a text, it shows `old`, and you can check again. The result is advice and blocks nothing.
+
+## Give the Go
+
+<Shot name="factory-go" alt="The Go window: the change requests of a feature, when each one starts, and the Go button" />
+
+<Steps>
+
+1. Read the first line. It says what this Go approves, creates, and starts.
+
+2. Open each row to read its text. Clear the checkbox of a row that must not start.
+
+3. If two tasks can change the same files, select which way to go: hold one until the other merges, or run both and resolve the conflict in the pull requests.
+
+4. For a feature, select its **Merge** rule: the project rule, **Ask me**, or **Merge when green**.
+
+5. Select **Go**.
+
+</Steps>
+
+A Go approves the rows that it shows, makes their tasks, and starts what waits for nothing. The rest of these tasks starts on its own when the work before it is merged. Work that joins the feature later still needs your approval.
+
+If a text changed while you read it, the window marks the row with `changed` and approves nothing. Read it, and select **Go** again.
+
+To give a Go for a whole milestone, select the milestone on the project line, then **Order**, and **Go…**. For its release, use the menu beside that button.
+
+**Start ready only** in the Go window starts the approved work that can start now, and approves nothing.
+
+<Aside title="Only you approve">
+No agent can give a Go or approve work. If the text of an approved change request changes, its approval ends, and you approve it again.
+</Aside>
+
+## Set how work starts
+
+The level says what approved work does when it is ready.
+
+| Level | What happens |
+| --- | --- |
+| **Step by step**, **Batch** | Nothing starts on its own. You start one task, or a group of tasks. **Step by step** is the level of a new project |
+| **Run to next gate** | Each approved task starts when the work before it is merged and a slot is free |
+
+Set the level of the project in **Project controls**, which is the **…** button at the end of the project line. A milestone, a feature, or a task can have its own level. Open the milestone and select **Order**. The level of the milestone is at the top, and each row has a menu.
+
+A Go sets **Run to next gate** for what it covers. No level passes a *gate*: an approval, a question of a run, a failed run, a merge that needs you, a spend limit, or a pause.
+
+To start one approved task yourself, select **Start** beside it in **Order**.
+
+### Let more runs work at the same time
+
+A *slot* is the place of one run. A project has one slot at the start, so the tasks work one after another. To have more, open **Settings**, **Runs**, **Implementation**, and change **Concurrent implementation runs**.
+
+## Follow the work of a milestone
+
+<Shot name="factory-queue" alt="A milestone beside the conversation, with its work in groups" />
+
+Select a milestone on the project line. **Who has it** groups the work: with you, with agents, waits for other work, not started, and merged.
+
+**Order** shows the tasks in the order in which they start. To make a row wait for another one, drag it onto that row. You see the effect first, and select **Confirm** or **Cancel**.
+
+When the plan is a GitHub Project, a task can wait for an issue of another repository. In the menu of the task, select **Waits for another project…** and enter the address of the issue. The task can start after that issue closes.
+
+## Add a defect or a small task
+
+You do not need a design or a feature for this. The first two ways need a [source of the plan](/synthesis/plan/map/#select-the-source-of-the-plan).
+
+- **Tell Gerald.** Describe the defect on the Dashboard. Gerald proposes it with one change request, and you give the Go.
+- **Plan a note or a change.** In the menu of a note or a change, select **Plan this with @Gerald**.
+- **Use a change that is ready.** Select **Implement** on the change, then **Factory work queue**. This approves the change. It starts by the level of the project, and it needs no plan.
+
+Agents outside Synthesis can also send requests. See [External agents](/synthesis/extend/external-agents/).

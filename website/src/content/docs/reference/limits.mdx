@@ -1,0 +1,80 @@
+---
+title: Known limits
+description: What Synthesis cannot do today, the sizes that it accepts, and a way around each limit where there is one.
+specs: [PST, PPK, PLG, ADP, AIC, HVW, TRM, TRS, RXU, REX, RNB, CMS, NTC, DCL, BMI, LGC, WST, WFT, RFT, FLO, GTC, AWK, GSS]
+---
+
+## Installation
+
+| Limit | What you can do |
+| --- | --- |
+| There are no releases to download, and the application does not update itself | Build it from its source. See [Install](/synthesis/start/install/). To update, get the newest source and build again |
+| There are no finished agent images to download | Build an image once. See [Docker and the agent image](/synthesis/setup/agent-image/) |
+
+## Systems
+
+| System | Limit | What you can do |
+| --- | --- | --- |
+| Windows | There are no terminals in Synthesis | Use a terminal of the system |
+| Windows | **Docker-in-Docker** and **Microsandbox** do not work | Run the agents in Docker containers, which is the default |
+| Windows | It cannot be the host of a remote environment | Use WSL 2, or a computer with Linux or macOS |
+| Mac with an Intel processor | **Microsandbox** does not work. As the host of a remote environment, it also has no semantic search and no automatic voice detection | Use Docker containers. The usual search works |
+| Linux | **Microsandbox** needs KVM, and your user must have access to `/dev/kvm` | Add your user to the group that owns it |
+| Linux | Echo cancellation has no effect, so an agent can hear its own voice | Use headphones for voice mode |
+
+## Parts that are not complete
+
+| Part | What it does today | What you can do |
+| --- | --- | --- |
+| **Open from Git URL** in the project picker | It does not clone the repository. It opens the folder `dev/<name>` in your home folder, with the last part of the address as the name | Clone the repository with Git. Then use **Browse folder…** |
+| **Create new project**, with the modes **Standalone** and **Co-located** | Both modes do the same | Select any of them |
+| **History**, in the bottom panel | It shows sample rows, and not the history of your file | Use the log in the **Git** panel |
+| **Target repo bindings** and **Agent adapters**, in the settings of a project | They have no controls | Nothing. No other part needs them |
+| Plugins and adapters | **Install plugin…** and **Install adapter…** only keep a name in a list. Nothing is loaded | Use [skills](/synthesis/extend/skills/) and [MCP servers](/synthesis/extend/mcp-servers/) |
+| **OpenCode** as a coding agent of a run | Its page in the settings has no working controls. You can start it in a terminal | Use Claude Code, Codex, or Mistral Vibe |
+| **Remote connectivity** | It checks the address of a relay, and nothing more. You cannot connect a phone | Nothing |
+
+## Agents
+
+| Limit | What you can do |
+| --- | --- |
+| Agents in a discussion do not read source code | Give a document the type **Document** in the **Project** panel, and agents can read it. For questions about code, use a coding agent in a [terminal](/synthesis/work/terminals/) |
+| Only an agent on OpenRouter can search the web and read web pages | Select OpenRouter in **AI API**, or add an [MCP server](/synthesis/extend/mcp-servers/) with a search |
+| Scanned PDF files have no text for an agent | Make a PDF with text in it, or attach the page as a picture |
+| No comment or review on a pull request reaches an agent | Write what is wrong to the agent, or in a new change |
+| Codex in the mode **Login folder** cannot run on another machine | Use an access token for Codex |
+| A dev container cannot run on another machine | Use an agent image |
+
+## Implementation runs
+
+| Limit | What you can do |
+| --- | --- |
+| A work stream runs one implementation at a time. The others wait in its queue | Use more than one work stream |
+| A project runs one implementation at a time by default | Raise **Concurrent implementation runs** in **Settings**, **Runs**, **Implementation** |
+| A run stops when you quit Synthesis or close its project | Open the project again and select **Continue**. For work without your computer, use a [remote environment](/synthesis/computers/remote-environments/) |
+| A run in a dev container does not use **Microsandbox** | Select **Vendor images** as the agent environment |
+| The logs of finished runs stay on your disk, with no size limit | They are below `~/.synthesis/` |
+
+## GitHub
+
+| Limit | What you can do |
+| --- | --- |
+| Pull requests, issues, and GitHub Projects need `github.com` or GitHub Enterprise | With another host, push the branch and open the request there |
+| You cannot publish a change that has local pictures as an issue | Remove the pictures, or use web addresses for them |
+| Discussions are only on the computer where you had them | [Move the project](/synthesis/computers/move-a-project/) to take them to another computer |
+
+## Sizes
+
+| What | The most |
+| --- | --- |
+| Attachment of a comment | 10 MB for each file: a picture, or a PDF, DOCX, Markdown, or text file |
+| Text of one attached PDF or DOCX file | The **Extracted text limit** in the settings of the AI API |
+| Document in the **Documents** panel | 64 MB. The text of a PDF is read up to 32 MB |
+| Text file in the search | 2 MB. A larger file is not in the results by its content |
+| Note | 1024 bytes, which is about 1000 letters |
+| Message to a run that works | 8000 characters |
+| Terminals | 16 for each project, with 10,000 lines each |
+| Picture that you paste into a terminal | 20 MB |
+| Log of the application | The last 20,000 records since the start |
+
+A larger document than the model can take does not stop an agent. It gets a part of it.

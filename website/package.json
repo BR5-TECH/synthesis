@@ -1,0 +1,29 @@
+{
+  "name": "synthesis-docs",
+  "private": true,
+  "license": "BUSL-1.1",
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "check": "node scripts/check-pages.mjs && node --test scripts/ && astro check",
+    "build": "astro build && node scripts/check-dist.mjs",
+    "preview": "astro preview",
+    "affected": "node scripts/affected.mjs",
+    "shots": "node scripts/screenshots.mjs"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.4",
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/jetbrains-mono": "^6.0.0",
+    "astro": "^7.5.3",
+    "sharp": "^0.35.6",
+    "starlight-links-validator": "^0.27.2",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "playwright": "1.62.1",
+    "typescript": "^6.0.3"
+  }
+}

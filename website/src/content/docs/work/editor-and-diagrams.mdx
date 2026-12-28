@@ -1,0 +1,114 @@
+---
+title: Editor and diagrams
+description: Write Markdown as rich text or as source, draw diagrams from text, and export a document to PDF or DOCX.
+specs: [EDT, ESH, EFR, EPW, EZM, CAD, OAV, FLO, EXD, DXP]
+---
+
+import { Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+Select a file in the **Project** panel to open it. Select **Files** above the list to see source code and each other file. A Markdown file (`.md`) opens as rich text. Each other text file opens as source text, with colors for its language.
+
+Synthesis saves the file a short time after you stop typing. To save it at once, press <kbd>⌘ S</kbd>, or <kbd>Ctrl S</kbd> on Linux and Windows. On the main branch, your first change asks [where to write it](/synthesis/work/review-and-merge/#when-you-work-on-the-main-branch).
+
+<Shot
+  name="editor-diagram"
+  alt="A document with a diagram in the editor, below the formatting toolbar"
+  caption="A Markdown document as rich text. The diagram is text in the file."
+/>
+
+## Change between rich text and source
+
+A button at the top of the tab changes the mode. Its tooltip is **Edit as Markdown source** or **Edit as rich text**. Both modes edit the same text and have one undo history.
+
+While an edit of an agent waits for your decision, the tab stays in rich text.
+
+## Format the text
+
+The toolbar shows above rich text. It has bold, italic, inline code, lists, and quotes, and three menus:
+
+| Menu | What it does |
+| --- | --- |
+| **Hx** | Makes the block a heading of level 1 to 4. Select the same level again to make it a paragraph |
+| **Vx** | Adds vertical space above the block, in four sizes |
+| **Ax** | Aligns the block left, center, or right |
+
+To follow a link in a text that you can edit, hold <kbd>⌘</kbd>, or <kbd>Ctrl</kbd> on Linux and Windows, and select the link. To go to a heading, open **Table of contents** at the top of the tab.
+
+### The marks for space and alignment
+
+The editor writes space and alignment as HTML comments, so other Markdown tools ignore them. You can also type them in the source:
+
+| Mark | Effect |
+| --- | --- |
+| `<!-- % -->` | **V1**, 16 lines of space, or a new page in an export |
+| `<!-- %% -->`, `<!-- %%% -->`, `<!-- %%%% -->` | **V2**, **V3**, **V4**: 10, 6, and 3 lines of space |
+| `<!-- center -->`, `<!-- right -->` | Aligns the block on the next line |
+
+Put each mark on a line of its own, outside lists and quotes. Leave no blank line between an alignment mark and its block. Another HTML comment shows as a small mark in rich text. Point at it to read it.
+
+## Find and replace
+
+- <kbd>⌘ F</kbd>, or <kbd>Ctrl F</kbd>, opens **Find**. <kbd>Enter</kbd> goes to the next match, and <kbd>⇧ Enter</kbd> to the previous one.
+- <kbd>⌘ R</kbd>, or <kbd>Ctrl R</kbd>, opens **Find & Replace**.
+
+Three buttons in the search field set how the text matches: without regard to case, smart case, or a regular expression. **Replace All** is one step for undo.
+
+## Set the page width and the zoom
+
+- **Page width**: drag a handle on the ruler below the document. Double-click a handle for the default width.
+- **Zoom**: press <kbd>⌘ =</kbd> and <kbd>⌘ -</kbd>, or <kbd>Ctrl =</kbd> and <kbd>Ctrl -</kbd>. Press <kbd>⌘ 0</kbd>, or <kbd>Ctrl 0</kbd>, for 100%. You can also pinch on a trackpad, or select a level in the status bar.
+
+Both apply to each document, and they stay after a restart.
+
+## Draw a diagram
+
+Synthesis draws a `mermaid` code block as a [Mermaid](https://mermaid.js.org) diagram, with no network.
+
+<Steps>
+
+1. Put the cursor where the diagram must be.
+2. Select **Insert diagram** in the toolbar, and then a type, such as a flowchart or a sequence diagram. An example of that type appears as text.
+3. Select **Edit diagram** in the corner of the block. A window opens with the text on the left, the diagram on the right, and the syntax of that type below.
+4. Change the text. The diagram follows while you type.
+5. Close the window. Your changes are in the document.
+
+</Steps>
+
+To read a large diagram, select **View diagram**. Zoom with <kbd>+</kbd> and <kbd>-</kbd>, drag to move, and press <kbd>0</kbd> to fit it again. If the text has an error, the block shows the text and the reason below it.
+
+You can also ask an agent for a diagram, or for a change to one. See [Discuss a change](/synthesis/work/discuss-a-change/).
+
+## Describe an architecture with CALM
+
+[CALM](https://calm.finos.org) describes an architecture as JSON, and Synthesis draws it.
+
+- **In a document**: select **Insert CALM architecture** in the toolbar, and then a template. The block has the language `calm`.
+- **As a file**: give the file a name that ends with `.calm.json`. It opens as a diagram. The button at the top of the tab changes between **Show architecture source** and **Show architecture diagram**.
+
+In a file, and in **View diagram**, select a node or a connection to read its details. If the architecture has flows, select one to see its steps in order. You change the architecture in the source, not in the diagram.
+
+## Other files with a view of their own
+
+- **OpenAPI**: a JSON or YAML file with an OpenAPI description opens as a page that you can read. **Show OpenAPI source** shows the text.
+- **Flow**: a file of the type **Flow** is a plan on a canvas. **Add to plan** adds a milestone, an epic, a feature, a task, or a defect. Drag from the handle of one item to another item to say that the first one blocks the second. A Flow can be the plan of the project. See [The Map and GitHub Projects](/synthesis/plan/map/).
+
+## Export to PDF or DOCX
+
+You can export a Markdown file of the type **Document**. To give a file this type, see [Notes and documents](/synthesis/work/notes-and-documents/#let-agents-read-and-change-a-project-file).
+
+<Steps>
+
+1. Open the file. Select the round button in the lower right corner, and then **Export to...**.
+2. Select `.pdf` or `.docx`.
+3. To put the YAML block at the start of the file into the export, select **Include frontmatter as a metadata table**.
+4. Select **Choose…** and a place for the file. Synthesis proposes the folder of your last export.
+5. Select **Export**.
+
+</Steps>
+
+<Shot name="export" width={560} alt="The export dialog, with the format, the place of the file, and the button Export" />
+
+Diagrams become pictures. If one cannot be drawn, it stays as code, and the dialog names it. An image from the internet is not loaded: its alternative text shows in its place.
+
+The margins of a DOCX file, and landscape pages for wide diagrams, are in **Settings**, **Look and behavior**, **Documents**.

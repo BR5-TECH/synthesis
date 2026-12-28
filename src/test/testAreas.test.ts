@@ -38,7 +38,9 @@ function vitestList(): Listed[] {
  * Every file that looks like a test file, in the shapes of Vitest's default
  * include. A file of these shapes that no area holds runs nowhere.
  */
-const SKIPPED_DIRS = new Set(["node_modules", ".git", "target", "dist", "coverage"]);
+// `website` is a project of its own, and the `docs` lane runs its tests
+// (CIP-FR-DCSL).
+const SKIPPED_DIRS = new Set(["node_modules", ".git", "target", "dist", "coverage", "website"]);
 const testLikeFiles = (): string[] =>
   globSync("**/*.{test,spec}.{js,jsx,ts,tsx,cjs,cjsx,mjs,mjsx,cts,ctsx,mts,mtsx}", {
     cwd: ROOT,

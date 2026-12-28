@@ -1,0 +1,150 @@
+---
+title: Troubleshooting
+description: Find the message or the state that you see, and what to do. The last parts say how to get the logs and what to write in a bug report.
+specs: [GRU, GXD, GSU, GHA, CPR, CTA, AAP, GLS, SET, RNU, RNC, SBY, SSC, DGN, DGC, LOG, LGC, PPK]
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+Use the search of your browser for a part of the text that you see. Some messages name a place as "Global settings" or "Project settings". Both are in the window **Settings**: a section with the word **Global** is for all projects, and one with **Project** is for the open project.
+
+## The application does not build or start
+
+See [Install](/synthesis/start/install/#if-it-does-not-work). If the window opens and the project does not, read the message below the button that you selected. **Open from Git URL** does not clone: see [Known limits](/synthesis/reference/limits/).
+
+## No agent answers in a discussion
+
+| You see | Do this |
+| --- | --- |
+| `No AI API provider is configured.`, or `No AI API provider is active for this project.` | [Connect a provider](/synthesis/setup/ai-providers/), select **Verify**, and then **Use this integration** |
+| `The active AI API provider does not offer this model.` | Select another model for the agent |
+| `The agent's provider refused the credentials.` | The key is wrong or expired. Enter it again and select **Verify** |
+| `The agent's provider could not be reached.` | Check the network. For a server of your own, check that it runs and that its address is correct |
+| `The agent did not answer in time.` | Try again. If it comes often, use a faster model, or raise the time limit of the provider |
+| `The agent used its whole output limit before it answered.` | Lower the reasoning effort of the model. On **Custom**, you can also raise **Max output tokens** |
+| `The system keychain is unavailable` | Unlock the keychain. On Linux, start a keyring service such as GNOME Keyring |
+| An agent says that it cannot read a file | Give the file the type **Document** in the **Project** panel. Agents in a discussion do not read source code |
+
+No answer and no message: you possibly posted the comment with <kbd>⇧ ⌘ Enter</kbd>, or <kbd>Ctrl Shift Enter</kbd> on Linux and Windows. Such a comment asks nobody.
+
+## Docker or the agent image is missing
+
+Start with **Settings**, **Machines**, the global tab **Docker**, and select **Verify**.
+
+| You see | Do this |
+| --- | --- |
+| `The Docker daemon did not answer. Start Docker, then verify again.` | Start Docker Desktop, or the Docker service on Linux |
+| It does not work on Linux, and `docker ps` works only with `sudo` | Add your user to the group `docker`. Then sign out and in |
+| `Docker is not ready for the agents.` | Select **Verify**. Each change of a Docker setting clears the result |
+| `This project has no agent image configured for the active agent.` | [Give the project an image](/synthesis/setup/agent-image/#give-the-project-an-image) |
+| `The agent's container image could not be found or pulled.` | Compare the name and the tag with the output of `docker images`. Build the image if it is not there |
+| `The dev container could not start.` | The end of the message is the text of the dev container program. Correct that, then select **Continue** |
+
+## A run waits
+
+The line below the name of the run says what it waits for.
+
+| You see | Do this |
+| --- | --- |
+| `Next in the stream`, or a number of runs ahead of it | Wait, or use another work stream. A run holds its stream until its pull request is merged or closed |
+| `Waiting for a project slot` | Wait, or raise **Concurrent implementation runs** in **Settings**, **Runs**, **Implementation** |
+| `auto-start off, so it will not start on its own` | Turn on auto-start for the run |
+| `Waiting for your answer` | Answer the question of the agent in the run |
+| `Waiting for your decision` | The review still has findings after the last pass. Read them. Then select **Continue** for more passes, or **Discard run** |
+| `waiting for your permission` | Allow or refuse the step in the run |
+| `Waiting for the pull request`, `Waits for checks`, or `Waits for review` | The work is done. The pull request waits on GitHub |
+| `A check failed`, or `The pull request has a merge conflict` | Correct the branch, or turn on **Assisted work** in **Settings**, **Runs**, **Implementation** |
+
+## A run stops or fails
+
+Correct the cause first. Then select **Continue**: the run goes on from the place where it stopped.
+
+| You see | Do this |
+| --- | --- |
+| `Stopped when the application closed` | Select **Continue** |
+| `Stopped — the agent turn could not start` | The text after it names the cause: Docker, the image, or the credential |
+| `Stopped — the turn reached its time limit`, or `Stopped at the total time limit` | Select **Change the time limit**, or make the change smaller |
+| `Stopped — the agent process exited` | Read the last lines of the log. Often the service of the agent refused the work, for example an expired token or a usage limit. A new token goes in **Settings**, **AI providers**, **Agentic AI** |
+| `Codex is not signed in on this machine.` | Run `codex login` in a terminal |
+| `Stopped: the required checks did not pass` | The run lists the checks. Correct the cause, or the image when a tool is missing |
+| `Stopped twice on the same thing`, or `Blocked — …` | The text says what blocks the run, and what to do |
+| `The work stream holds uncommitted work` | Commit or discard that work in the working copy of the stream |
+| `The active worktree holds uncommitted work.` | Commit or discard it, then implement again. Or use a work stream |
+| `The Microsandbox VM could not start: …` | Correct the cause in the message. To work without it, select **None** in **Settings**, **Runs**, **Isolation** |
+| `Failed` | This run cannot continue. Read the reason and the log. Then select **Discard run**, and **Restart** |
+
+[Implement a change](/synthesis/work/implement-a-change/) explains each button of a run.
+
+## GitHub refuses the work
+
+| You see | Do this |
+| --- | --- |
+| `GitHub rejected that token.`, or `GitHub rejected the token of this project.` | Check on GitHub that the token did not expire. If your organization uses single sign-on, permit the token there |
+| `No GitHub token is stored.` | Add one in **Settings**, **GitHub and delivery**, **GitHub** |
+| `Choose which GitHub token this project should use.` | Choose it at **GitHub token** in **Settings**, **Project basics**, **Project** |
+| `GitHub limits the requests of this token.` | Wait until the time in the message |
+| `GitHub does not let the token read the checks` | The token has too few permissions. See [GitHub](/synthesis/setup/github/#add-a-token) |
+| `… uncommitted files (…). Commit first.` | Commit the files in the **Commits** panel, or discard them |
+| `The remote refused the push of …` | The end of the message is the reason. Often the branch on the remote has newer commits: pull first |
+| `GitHub refused the pull request: …` | The end of the message is the reason. Often the token has no permission to write pull requests |
+| `No pull request was made: …`, in a run | The work is on the branch of the stream. Correct the cause, then select **Create pull request** in the run |
+
+## A remote environment does not connect
+
+| You see | Do this |
+| --- | --- |
+| `No connection to …. Runs continue there.` | Check the network. Synthesis tries again by itself. **Try now** does not wait |
+| `No SSH connection to … Check the host and the network.` | Run `ssh <host>` in a terminal. When that works, try again |
+| `… answers with another key than before.` | The host was installed again, or somebody is between you and it. Select **Trust the new key** only if you know why the key changed |
+| `The service program for this host (…) was not found.` | [Make the service package](/synthesis/computers/remote-environments/#make-the-service-package) with the command in the message, then try again |
+| `The service on … is newer than this application.` | Update Synthesis on this computer |
+| `The secrets of … are locked, and this computer has no key.` | Connect from a computer that you used with this host before |
+| `The Synthesis application on … has this project open. Close it there first.` | The application on the host has the project open. Close it there |
+
+## Changes and notes are not pushed
+
+The state is in the top bar. Select the text to see the reason and the actions. The messages call a change a "draft".
+
+| You see | Do this |
+| --- | --- |
+| `1 draft only on this machine` | This is normal for a change that you still write. **Share drafts** pushes it |
+| `Drafts not pushed, will retry` | Read the reason in the panel. For `The remote refused the sign-in`, correct the GitHub token. Then select **Retry now** |
+| `Git has no author name or email` | Set `git config --global user.name` and `user.email` |
+| `A newer draft waits` | A teammate changed the same change. Your text stays. Share your drafts to get theirs |
+| `Drafts conflict with the remote` | Run `git worktree list` in the repository and go to the folder on the branch `synthesis`. Resolve the merge there with Git, and commit |
+
+## Get the logs
+
+### The log of the application
+
+<Steps>
+
+1. Select **Logs** in the lower part of the activity bar.
+2. Do again what did not work. The log starts empty when you start the application, close the last project, or go to another worktree.
+3. To see only problems, set **Level** to **WARN**. For a bug report, keep **DEBUG**.
+4. Select **Export**, and choose where to save `synthesis-logs.jsonl`.
+
+</Steps>
+
+**Export** writes all records that agree with the filter. To copy some of them, select their rows and then **Copy**.
+
+### The log of a run
+
+Open **Runs** in the activity bar, select the run, and open its log. It has each step of the coding agent, and it stays after the end of the run.
+
+### Diagnostics
+
+Select **Help**, **Diagnostics…** in the menu of the application. It shows your version, your system, and the state of the terminals. **Copy report** copies it as text.
+
+## Report a bug
+
+Open an issue in the [Synthesis repository](https://github.com/BR5-TECH/synthesis/issues). Write:
+
+- What you did, step by step, and what you expected.
+- The exact text of the message.
+- The report of **Diagnostics**.
+- The commit that you built, from `git rev-parse HEAD` in the folder of the source.
+- For a run: the coding agent, and if you use Docker, Microsandbox, or a dev container.
+- The log, or the part of it from the time of the fault.
+
+The log can hold text and commands from your project. Read it, and remove what is private, before you attach it. The report of **Diagnostics** has no names and no paths of your project.

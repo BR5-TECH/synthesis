@@ -55,3 +55,7 @@ rustc-ice-*.txt
 # The builds of the environment service (RNB-remote-service-build.md).
 /host/target
 /host/dist
+
+# The build of the documentation site (DOC-documentation-site.md).
+/website/dist
+/website/.astro

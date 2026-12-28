@@ -1,0 +1,26 @@
+---
+// DOC-FR-NVEB: the title, and below it the description of the page.
+// The home page writes its own title.
+const { id, data } = Astro.locals.starlightRoute.entry;
+const home = id === "index" || id === "";
+---
+
+{!home && <h1 id="_top">{data.title}</h1>}
+{!home && data.description && <p>{data.description}</p>}
+
+<style>
+  h1 {
+    margin: 0;
+    font-size: var(--sl-text-h1);
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--fg-1);
+  }
+  p {
+    margin: 0.75rem 0 0;
+    font-size: 1.125rem;
+    line-height: 1.55;
+    text-wrap: pretty;
+  }
+</style>

@@ -1,0 +1,107 @@
+---
+title: OpenSpec
+description: Use Synthesis in a project that keeps its specifications with OpenSpec. An agent proposes an OpenSpec change, you agree on it, and a run applies it.
+specs: [OSM, OCW, OCR, OAR, NCP]
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Shot from "../../../components/Shot.astro";
+
+[OpenSpec](https://github.com/Fission-AI/OpenSpec) keeps the specifications of a project in `openspec/specs/`, and each planned change of them in `openspec/changes/`. In OpenSpec mode, Synthesis adds one step before the code: an agent writes an OpenSpec change, and you read it and agree first.
+
+An *OpenSpec change* is a folder with a proposal, the edits of the requirements, a design, and a list of tasks. It is not the same as a [change](/synthesis/work/write-a-change/) in Synthesis, which is where it starts.
+
+## Turn it on
+
+**What you need**: the OpenSpec CLI, version 1.0 or later, on your computer.
+
+<Steps>
+
+1. Install the CLI:
+
+   ```sh
+   npm install -g @fission-ai/openspec
+   ```
+
+2. If the project does not use OpenSpec yet, run this in its folder:
+
+   ```sh
+   openspec init
+   ```
+
+3. Open **Settings**, **Project basics**, **OpenSpec**. It must say **OpenSpec mode is active.** and show the version of the CLI. If you installed the CLI while Synthesis was open, select **Check again**.
+
+</Steps>
+
+**Use OpenSpec mode** is on in each project. The mode is active when the project has the file `openspec/config.yaml` or a specification in `openspec/specs/`. To work without it, turn off **Use OpenSpec mode**. Your files stay as they are, and the setting applies to your whole team.
+
+The agent image also needs the CLI. An image that you build from the Synthesis repository has it. For your own image, install Node 22.12.0 or later and the CLI. See [Docker and the agent image](/synthesis/setup/agent-image/).
+
+## Propose an OpenSpec change
+
+<Steps>
+
+1. Write a change that says what you want, and select **Implement**.
+
+2. At **Implement as**, keep **Propose OpenSpec change**. **Implement directly** skips OpenSpec for this change.
+
+3. Check the **OpenSpec change name**, and select where the run works. Then select **Propose OpenSpec change** at the foot of the dialog.
+
+4. When the work of the run is done, select **Open OpenSpec change** on the run or on the change.
+
+</Steps>
+
+This run writes the files of the OpenSpec change and no code.
+
+## Read and discuss it
+
+<Shot name="openspec-change" alt="An OpenSpec change: its parts at the left, and the edits of the requirements in the middle" />
+
+The list at the left has each part. For the requirements, you see what is added, changed, removed, or renamed. A changed requirement stands beside the text of today.
+
+Write in the discussion to ask a question or to ask for an edit. An agent proposes edits, and you decide each one in the **Source** view of its file. **History** shows the earlier versions.
+
+### Have it reworked
+
+For a larger correction, select **Rework…**, write what must be different, and select **Start rework**. A coding agent works on the files. The result is a proposal of edits, and you decide each one.
+
+### Split it
+
+If the OpenSpec change is too large, ask the agent in the discussion to split it. It proposes one smaller OpenSpec change at a time. Select **Accept** or **Reject** on each card. When you have all parts, select **Confirm split**. The original stays as it is, so do not apply it too.
+
+## Apply it
+
+<Steps>
+
+1. Decide each edit that waits.
+
+2. Select **Apply**. A run does the tasks and shows how many are done. A review then checks the work against the OpenSpec change.
+
+3. If the agent finds that the plan is wrong, the run stops and asks you. Select **Show thread**, answer the questions, decide the edits, and select **Continue**.
+
+4. [Review and merge](/synthesis/work/review-and-merge/) the pull request.
+
+</Steps>
+
+An agent in the discussion can also ask to apply or to rework. The run starts only after you select **Confirm** on its card.
+
+<Aside type="caution" title="Apply before you merge">
+The proposal and its code use one work stream and one pull request. If you merge that pull request after the proposal alone, Synthesis removes the work stream. The files of the OpenSpec change are then in your target branch, but you cannot **Apply** them from Synthesis.
+</Aside>
+
+## Archive
+
+You do not archive by hand. When an apply run is done, Synthesis archives the OpenSpec change on the branch before it makes the pull request. The merge then updates `openspec/specs/` together with the code. The change moves to `openspec/changes/archive/`.
+
+## Use it with the Factory
+
+A [change request](/synthesis/plan/change-requests/) can be an OpenSpec change. In the list of change requests, select a task that has none, and then **Link change request…**. Enter the name of the OpenSpec change.
+
+## If it does not work
+
+- **"OpenSpec mode is not active."** The project has no OpenSpec files, or **Use OpenSpec mode** is off.
+- **"The OpenSpec CLI is not installed on this machine."** Install it, or update a version that is not supported. Then select **Check again**.
+- **"The agent image of this project does not hold the OpenSpec CLI."** Add the CLI to the image, and build it again.
+- **Apply is unavailable.** The line below the header says why: a run works on this OpenSpec change, a part is missing, or edits wait for your decision.
+- **"The archive step was refused."** The work stays on the branch. Decide each edit and each request that waits, finish each task, and select **Create pull request**.
+- **You see no discussion.** You opened the files of the folder that you work in. Open the OpenSpec change from its run or its change.

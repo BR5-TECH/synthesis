@@ -1,0 +1,141 @@
+---
+title: Tailscale and other networks
+description: Reach a host through Tailscale, a tunnel, or a VPN, or connect to it with no SSH at all.
+specs: [TSC, RNC, RNU, CPV, RXU, RNV]
+---
+
+import { Aside, Steps, Tabs, TabItem } from "@astrojs/starlight/components";
+
+Synthesis uses the network that you have. It changes nothing in it, and stores no key of it.
+
+| Your host | What to use |
+| --- | --- |
+| Is in your `~/.ssh/config` | Nothing more. Select it in the list of hosts |
+| Has Tailscale | [Tailscale](#use-tailscale) |
+| Is behind another SSH host | A [jump host](#use-a-jump-host) |
+| Is behind a tunnel, such as Cloudflare Tunnel | A [proxy command](#use-a-proxy-command) |
+| Has no SSH server | A [pairing code](#connect-with-no-ssh) |
+| Is behind a VPN or a forwarded port | [Your own address](#use-another-vpn-or-a-forwarded-port) |
+
+These ways are for [remote environments](/synthesis/computers/remote-environments/). The first four also work for the SSH hosts of [executors](/synthesis/computers/executors/).
+
+## Use Tailscale
+
+<Steps>
+
+1. Install Tailscale on your computer and on the host, and sign in on both.
+2. In Synthesis, open the list of hosts, and select the computer below **From Tailscale**.
+3. If the host refuses your user, enter the correct one and select **Try again**.
+
+</Steps>
+
+### Sign in with no key
+
+Tailscale SSH signs you in with your place in the Tailscale network. Turn it on on the host:
+
+```bash
+tailscale set --ssh
+```
+
+The host must have Linux, or be a Mac with the open source `tailscaled`. For another host, use a usual SSH key. When you select a computer with Tailscale SSH, Synthesis uses **Tailscale SSH, with no key** by itself.
+
+### Approve a connection
+
+If the rules of your Tailscale network have the action `check`, the host asks for an approval. Select **Open in browser**, and approve it there. The connection then continues.
+
+A run cannot wait for you. If its executor asks for an approval, select **Approve the connection** on the run. Or select **Test connection** of the host in **Settings**, **Machines**, **Compute**. To prevent the question, change the rule to `accept`.
+
+## Use a jump host
+
+If your `~/.ssh/config` has a `ProxyJump` for the host, select the host in the list. Synthesis uses the jump host.
+
+Otherwise, first save the jump host as an SSH host. Then, for the second host, select **Another host…**, **Options**, and select it in **Jump host**.
+
+## Use a proxy command
+
+A program on your computer can make the SSH connection, as `ProxyCommand` does for `ssh`. Select a host of `~/.ssh/config` that has one. Or select **Another host…**, **Options**, and enter it in **Proxy command**:
+
+| Way | Proxy command |
+| --- | --- |
+| Cloudflare Tunnel | `cloudflared access ssh --hostname %h` |
+| AWS Session Manager | `aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p` |
+| A SOCKS proxy | `nc -X 5 -x 127.0.0.1:1080 %h %p` |
+
+`%h` is the host, `%p` is the port, and `%r` is the user.
+
+- **Sign in first.** If the program needs a sign-in, do it in a terminal, for example with `cloudflared access login`. A connection waits only 20 seconds.
+- **Enter no password in the command.** Synthesis stores the command with no encryption.
+
+A host has a jump host or a proxy command, not both.
+
+## Connect with no SSH
+
+A computer on the same network can connect to the service directly. This is off until you turn it on. Each computer needs a pairing code one time.
+
+<Aside type="caution" title="A paired computer has all your rights on the host">
+It can do all that your account can do there, terminals included. Use this only on a network that you trust.
+</Aside>
+
+<Tabs>
+<TabItem label="The host has SSH">
+
+Use this when one computer reaches the host with SSH.
+
+1. In **Settings**, **Machines**, **Environments**, find the environment, and turn on **Accept connections from the network**. This computer is then paired.
+2. For another computer, select **Pair another computer…** and copy the code.
+3. On the other computer, select **Connect to a remote environment…**, **Pairing code…**. Paste the code and select **Pair**.
+
+</TabItem>
+<TabItem label="The host has no SSH">
+
+1. Make the [service package](/synthesis/computers/remote-environments/#make-the-service-package). It is a `.tar.gz` file in `host/dist`.
+2. Copy it to the host and unpack it in a folder.
+3. In that folder, run `./synthesis-host pair 0.0.0.0:7421`. It installs the service, starts it, and shows a code. `0.0.0.0` is each network of the host.
+4. On your computer, select **Connect to a remote environment…**, **Pairing code…**. Paste the code and select **Pair**.
+
+</TabItem>
+</Tabs>
+
+A code works one time, for 10 minutes. To take the access away, select **Remove** beside the computer in the settings of the environment.
+
+With no SSH, two things are different:
+
+- **After a restart of the host:** a Linux host starts the service by itself. On another host, run `~/.synthesis-host/bin/current/synthesis-host install`.
+- **After an update of Synthesis:** unpack the new package on the host and run `./synthesis-host install` there.
+
+### Select the network
+
+**Listen on** says who can reach the service:
+
+- **Each network:** each computer that reaches the host. If the host also has Tailscale, the same environment works in the office and away.
+- **Only Tailscale:** only your Tailscale network. With no SSH, run `./synthesis-host pair tailscale` on the host.
+- **One address:** one network of the host.
+
+The port is 7421. You can change it beside **Listen on**.
+
+### Select the connection
+
+**Connection** in the settings of the environment is **Automatic: direct first, then SSH**. So a laptop can go between the office and home with no change. **Only SSH** and **Only direct** use one way alone.
+
+## Use another VPN or a forwarded port
+
+The host does not know each address that leads to it. Tell Synthesis the address:
+
+<Steps>
+
+1. Turn on [direct connections](#connect-with-no-ssh) for this computer.
+2. In **Settings**, **Machines**, **Environments**, enter the address in **Your addresses for the direct connection**, for example `box.example.com:17421`. Put a comma between two addresses.
+
+</Steps>
+
+For a new pairing, enter it in **Address of the host**, below the code.
+
+If you only need SSH through the VPN or the port, do not do this. Enter the address as the address of the SSH host.
+
+## If it does not work
+
+- **From Tailscale is not in the list:** a line below the list says if Tailscale is stopped or needs a sign-in. With no line, Tailscale is not installed on this computer.
+- **A computer is "Offline":** turn it on, or start Tailscale there.
+- **"Tailscale is not connected on the host now":** start Tailscale on the host. With **Only Tailscale**, the service waits for it.
+- **The pairing code does not work:** it is older than 10 minutes, or another computer used it. Make a new one.
+- **The host is not reached with a proxy command:** the message has the last line of the program. Run the same command in a terminal to see more.

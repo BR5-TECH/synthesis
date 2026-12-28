@@ -1,0 +1,73 @@
+name: Documentation
+
+# CIP-FR-PGWB: the documentation site, published to GitHub Pages from `main`. It
+# is apart from `CI` for the reasons that server-image.yml gives: it runs on no
+# pull request, and it holds a token that can publish.
+on:
+  push:
+    branches: [main]
+    paths:
+      - website/**
+      - src/settingsCatalog.ts
+      - .github/workflows/docs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# CIP-FR-DPLY: one deployment at a time. A run that deploys is never cancelled, so
+# the site is never half published.
+concurrency:
+  group: documentation
+  cancel-in-progress: false
+
+jobs:
+  # The commands of the `docs` lane, with a read-only token.
+  build:
+    # A manual start on another branch publishes nothing (DOC-FR-TKNG).
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: website/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check the pages
+        run: pnpm check
+
+      - name: Build the site and check the links
+        run: pnpm build
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: website/dist
+
+  # Runs no code of the repository, so the token that can publish meets none.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

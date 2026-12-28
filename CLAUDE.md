@@ -10,6 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Always use `analyst` skill when adjusting or creating specifications in the project.
 - Always use `engineer` skill when implementing specifications or in any other way adjusting the code.
 - Always use `frontend-design` skill when working on UI/UX components.
+- Always use `documentarian` skill when a change alters what a user sees or does (a screen, a label, a setting, a shortcut, an install step, a limit). The user documentation in `website/` changes in the same pull request.
 - Always use `maintainer` skill when creating or updating a pull request. The skill also covers the steps after the PR: watch the checks, keep the PR mergeable, and, after the merge, clean the build output of the worktree and update the local `main`.
 - Use `test-agent` skill to test a change of a conversation agent (prompt, tool, surface skill, memory, dream, event) with a real model and no window.
 
@@ -36,11 +37,12 @@ Package manager: **pnpm** (v10+). Install with `pnpm install`.
 - `cd src-tauri && cargo clippy --all-targets -- -D warnings` — Clippy with every warning denied. A finding that the code cannot avoid gets `#[allow(clippy::<lint>)]` on the smallest item, with a comment that gives the reason; never a crate-level allow.
 - `task lint` — format check and Clippy for all three Rust crates (`src-tauri/`, `tools/agentic-cli-mock/`, `server/`).
 - `task specs` — the specification consistency check: `python3 -m unittest discover -s tools/spec-check`, then `python3 tools/spec-check/spec_check.py`. It takes a few seconds and needs neither Node nor Rust.
+- `cd website && pnpm check && pnpm build` — the check of the documentation site: the frontmatter of the pages, the links, and a text for each setting. Install its packages first with `pnpm install` in `website/`. `task docs` runs both.
 - `cd src-tauri && cargo build` — compile the Rust binary alone.
 
 Run narrow checks while you work: one `cargo nextest run <filter>`, or `pnpm exec vitest related <changed source files> --run`, which runs only the test files that import those files. Run the full definition of done once at the end and record the results in a file. A review sub-agent runs no check command: it reads that file. Run long commands in the foreground; never poll a background job with `sleep` loops.
 
-Definition-of-done for any frontend change: `pnpm test` green, `pnpm build` green, AND `pnpm exec tsc -p tsconfig.test.json --noEmit` clean. For any backend change: `cargo fmt --check` clean, `cargo clippy --all-targets -- -D warnings` clean, and `cargo nextest run` green. For any change that touches `specifications/`, and for any merge that brings in such a change: both commands of `task specs` green, run and recorded with the other checks.
+Definition-of-done for any frontend change: `pnpm test` green, `pnpm build` green, AND `pnpm exec tsc -p tsconfig.test.json --noEmit` clean. For any backend change: `cargo fmt --check` clean, `cargo clippy --all-targets -- -D warnings` clean, and `cargo nextest run` green. For any change that touches `website/`, `src/settingsCatalog.ts`, the colours in `src/styles/colors_and_type.css`, or the code of a specification (a new, removed, split, or renamed one): `task docs` green. The pages name specification codes in `specs`, and `website/src/styles/tokens.css` has a copy of the colours. For any change that touches `specifications/`, and for any merge that brings in such a change: both commands of `task specs` green, run and recorded with the other checks.
 
 ## Test layers
 
@@ -80,6 +82,8 @@ Two-process Tauri 2 application:
 - **Backend** (`src-tauri/`) — Rust library + thin `main.rs` binary. The library crate is named `synthesis_lib` (the `_lib` suffix is required to avoid a name clash with the binary on Windows — do not rename). Each `#[tauri::command]` function lives in its domain module (for example `src-tauri/src/graduation/commands.rs`). `src-tauri/src/lib.rs` registers all of them in `tauri::Builder` via `invoke_handler(tauri::generate_handler![...])`. Every new command must be added to that macro call or the frontend's `invoke()` will fail at runtime, and to the list in `src-tauri/src/command_names.rs`, which `lib_tests.rs` checks.
 
 Cross-process contract: each frontend `invoke("name", { args })` maps to a Rust function annotated `#[tauri::command]` with matching parameter names (camelCase on the JS side becomes snake_case on the Rust side automatically).
+
+The **documentation site** (`website/`) is apart from both. It is the public user documentation, made with Astro Starlight and published to GitHub Pages from `main`. It is a Node project of its own. `docs/` holds only `docs/HLD.md`.
 
 ## Filesystem access (backend)
 

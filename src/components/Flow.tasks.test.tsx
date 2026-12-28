@@ -301,7 +301,7 @@ describe("Use an existing task (FLO-FR-RMVR)", () => {
     expect(panel()).toBeInTheDocument();
   });
 
-  it("FLO-FR-RMVR: a task that is not in the plan offers no Unlink", async () => {
+  it("FLO-FR-RMVR: a plan item with no text offers no Unlink", async () => {
     const b = flowBackend(twoTasks());
     await renderFlow(b);
 

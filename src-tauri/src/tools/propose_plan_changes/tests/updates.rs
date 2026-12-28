@@ -360,7 +360,7 @@ fn a_failed_row_is_settled() {
 // `new_task`, for `change` and for `add`. The schema of an update row names
 // `new_task` alone.
 #[test]
-fn an_update_row_takes_the_alias_of_new_change() {
+fn an_update_row_takes_the_alias_of_new_task() {
     let f = Fixture::new();
     f.rows(json!([task("a")])).unwrap();
     f.updates(json!([

@@ -31,7 +31,7 @@ pub fn schedule_task_sweep<R: tauri::Runtime>(
             &BUFFER,
             &[Domain::Backend],
             "task asset sweep coalesced",
-            log_fields! { "draftId" => task_id },
+            log_fields! { "taskId" => task_id },
         );
         return answer;
     }
@@ -95,7 +95,7 @@ pub(super) fn report_sweep<R: tauri::Runtime>(
     sweep: &TaskAssetSweep,
 ) {
     let fields = log_fields! {
-        "draftId" => task_id,
+        "taskId" => task_id,
         "scanned" => sweep.scanned,
         "removed" => sweep.removed,
         "retained" => sweep.retained,

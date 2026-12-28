@@ -119,7 +119,7 @@ fn the_log_names_the_task_and_the_entry_and_carries_no_composed_text() {
 
     let mine: Vec<_> = records
         .iter()
-        .filter(|r| r.fields.get("draftId") == Some(&serde_json::Value::String(f.task_id.clone())))
+        .filter(|r| r.fields.get("taskId") == Some(&serde_json::Value::String(f.task_id.clone())))
         .collect();
     // DHS-FR-26: one record per entry the acceptance created — two for a first
     // acceptance, which settles the `Original` as well (DHS-FR-07). A record for

@@ -113,7 +113,7 @@ function row(id: string, state = "pending") {
 function proposal(over: Record<string, unknown> = {}) {
   return {
     id: "p1",
-    taskId: "d1",
+    draftId: "d1",
     path: PROMPT,
     agent: AGENT,
     rationale: "Three things to tighten.",

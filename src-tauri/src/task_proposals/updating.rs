@@ -293,7 +293,7 @@ where
         &[Domain::Backend],
         "task change proposal updated",
         log_fields! {
-            "draftId" => task_id,
+            "taskId" => task_id,
             "proposalId" => &proposal_id,
             "changed" => plan.changed.len(),
             "added" => plan.added.len(),

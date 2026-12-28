@@ -64,7 +64,7 @@ const BODY = "# Spec\n\nThe first line.\n\nThe second line.\n";
 
 const PROPOSAL = {
   id: "p1",
-  taskId: "d1",
+  draftId: "d1",
   path: PROMPT,
   agent: { kind: "agent", agentId: "a1", handle: "arch", model: "m" },
   rationale: "Two things to tighten.",

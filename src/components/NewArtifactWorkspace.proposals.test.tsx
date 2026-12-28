@@ -81,7 +81,7 @@ afterEach(cleanup);
 describe("a proposed change (NAW-FR-35)", () => {
   const PROPOSAL = {
     id: "p1",
-    taskId: "d1",
+    draftId: "d1",
     path: PROMPT,
     agent: { kind: "agent", agentId: "a1", handle: "arch", model: "m" },
     rationale: "The Intent buries what the tab is.",

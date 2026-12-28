@@ -529,7 +529,7 @@ impl<R: tauri::Runtime> ProposeTaskChangesTool<R> {
             "rationaleChars" => args.rationale.trim().chars().count(),
         };
         if let Ok((task_id, _)) = task_of(&self.origin) {
-            fields.insert("draftId".to_string(), serde_json::json!(task_id));
+            fields.insert("taskId".to_string(), serde_json::json!(task_id));
         }
         // PDC-FR-18: for an update, the number of updates of each action.
         if let Some(updates) = &args.updates {

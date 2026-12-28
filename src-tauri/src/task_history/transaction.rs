@@ -437,7 +437,7 @@ where
         &[Domain::Backend],
         "task acceptance committed",
         log_fields! {
-            "draftId" => task_id,
+            "taskId" => task_id,
             "proposalId" => &journal.proposal_id,
             "operationId" => &journal.operation_id,
             "entryId" => journal.entry_id.clone().unwrap_or_default(),

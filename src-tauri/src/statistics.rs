@@ -437,7 +437,7 @@ pub fn record_statistics_events<R: tauri::Runtime>(
                 &[Domain::Backend],
                 "task statistics events dropped for a task that is gone",
                 log_fields! {
-                    "draftId" => &task_id,
+                    "taskId" => &task_id,
                     "events" => pending.len(),
                     "types" => &types,
                 },
@@ -455,7 +455,7 @@ pub fn record_statistics_events<R: tauri::Runtime>(
                     &[Domain::Backend],
                     "task statistics events appended",
                     log_fields! {
-                        "draftId" => &task_id,
+                        "taskId" => &task_id,
                         "events" => pending.len(),
                         "types" => &types,
                     },
@@ -477,7 +477,7 @@ pub fn record_statistics_events<R: tauri::Runtime>(
                     &[Domain::Backend],
                     "task statistics append dropped",
                     log_fields! {
-                        "draftId" => &task_id,
+                        "taskId" => &task_id,
                         "events" => pending.len(),
                         "types" => &types,
                         "reason" => reason,
@@ -492,7 +492,7 @@ pub fn record_statistics_events<R: tauri::Runtime>(
             &BUFFER,
             &[Domain::Backend],
             "task statistics writer queue is at its bound",
-            log_fields! { "draftId" => &queued_for, "droppedBatches" => dropped },
+            log_fields! { "taskId" => &queued_for, "droppedBatches" => dropped },
         );
     }
 }

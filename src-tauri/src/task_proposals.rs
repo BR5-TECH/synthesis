@@ -928,7 +928,7 @@ pub(crate) fn announce<R: tauri::Runtime>(
         &[Domain::Backend],
         "task change proposal changed",
         log_fields! {
-            "draftId" => &proposal.task_id,
+            "taskId" => &proposal.task_id,
             "proposalId" => &proposal.id,
             "path" => &proposal.path,
             "state" => proposal.state.as_str(),

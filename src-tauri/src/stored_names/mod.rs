@@ -55,6 +55,7 @@ fn each_stored_record_is_read_and_written_with_its_stored_names() {
     kept::<crate::graduation::QueueIndexEntry>(&all, "queue_entry");
     kept::<crate::delivery::machine_state::overlay::DeliveryOverlay>(&all, "delivery_overlay");
     kept::<crate::factory::orchestrator::store::StateFile>(&all, "factory_state");
+    kept::<crate::factory::brief::journal::JournalRecord>(&all, "journal_record");
     for name in ["plan_row_new", "plan_row_modify", "plan_row_drop"] {
         kept::<crate::map_plan::RowFields>(&all, name);
     }

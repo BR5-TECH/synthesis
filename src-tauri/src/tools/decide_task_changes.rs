@@ -131,7 +131,7 @@ where
     fn run(&self, args: DecideChangesArgs) -> Result<DecideChangesOutput, CallRefusal> {
         let outcome = self.decide(&args);
         let task = self.origin.task_id().unwrap_or("");
-        decide_changes::log_call(&self.app, self.buffer, NAME, ("draftId", task), &outcome);
+        decide_changes::log_call(&self.app, self.buffer, NAME, ("taskId", task), &outcome);
         outcome
     }
 

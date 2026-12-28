@@ -218,7 +218,7 @@ where
             "rationaleChars" => args.rationale.trim().chars().count(),
         };
         if let Some(task_id) = self.origin.task_id() {
-            fields.insert("draftId".into(), serde_json::json!(task_id));
+            fields.insert("taskId".into(), serde_json::json!(task_id));
         }
         if let Some(update) = &args.update {
             // PND-FR-HGCC: a kind, never the text the model wrote.

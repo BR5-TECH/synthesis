@@ -459,7 +459,7 @@ describe("a change reference is one row (DDS-FR-XHRB, DDS-FR-MCUP, DDS-FR-YSNB)"
       taskId: TASK,
       proposal: {
         id: "p1",
-        taskId: TASK,
+        draftId: TASK,
         path: "Post task to Github.md",
         agent: HELGA,
         rationale: "two changes",

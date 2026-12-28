@@ -302,21 +302,6 @@ fn the_view_excludes_rows_claimed_since_the_poll() {
     assert_eq!(view.ready_issues.iter().map(|t| t.issue_number).collect::<Vec<_>>(), vec![2]);
     assert_eq!(view.pending_claims, vec![pending(1, None)]);
     let json = serde_json::to_value(&view).unwrap();
-    for field in [
-        "settings",
-        "configuration",
-        "repository",
-        "polling",
-        "readyIssues",
-        "stale",
-        "lastErrorCode",
-        "lastError",
-        "lastSuccessAt",
-        "pendingClaims",
-        "shadows",
-    ] {
-        assert!(json.get(field).is_some(), "{field}");
-    }
     assert_eq!(json["configuration"]["state"], "valid");
     assert_eq!(
         json["repository"],

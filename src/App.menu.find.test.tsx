@@ -508,7 +508,7 @@ describe("Edit menu find wiring (SNV-FR-43)", () => {
           entries: [
             {
               id: "e1",
-              taskId: "d1",
+              draftId: "d1",
               seq: 1,
               path: "Untitled.md",
               createdAt: "2026-07-31T09:00:00Z",

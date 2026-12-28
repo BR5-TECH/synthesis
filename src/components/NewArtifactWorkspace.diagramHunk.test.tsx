@@ -96,7 +96,7 @@ function proposal(hunks: Hunk[], state: HunkState = "pending") {
   counts[state] += hunks.length;
   return {
     id: "p1",
-    taskId: "d1",
+    draftId: "d1",
     path: PROMPT,
     agent: AGENT,
     rationale: "A diagram changes.",

@@ -141,7 +141,7 @@ place                                       stored names
 project.toml, local.toml                    draftTemplate, drafts_panel, draftId
 app data folder of a repository             drafts/<id>/comments/
 comment and statistics logs                 target kind draft, draftId,
-                                              new_draft_proposal, new_draft_subject,
+                                              newDraftProposal, newDraftSubject,
                                               draft_history_entry
 proposals, history, publications            draftId, createdDraftId, new_draft,
                                               draft_discussion, draft_comment

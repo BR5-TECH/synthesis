@@ -32,9 +32,9 @@ const FEATURE: ChangeItem = { id: "f1", name: "Agent profiles", kind: "feature" 
 const base = { state: "waiting", blockedBy: null, error: null, result: null } as const;
 
 const modify = (key: string, name: string, changes: RowChange[], over: Partial<MapPlanRow> = {}): MapPlanRow =>
-  ({ ...base, key, kind: "modify_draft", fields: { taskId: `d-${key}`, name, item: FEATURE, changes }, ...over }) as MapPlanRow;
+  ({ ...base, key, kind: "modify_draft", fields: { draftId: `d-${key}`, name, item: FEATURE, changes }, ...over }) as MapPlanRow;
 const drop = (key: string, name: string, over: Partial<MapPlanRow> = {}): MapPlanRow =>
-  ({ ...base, key, kind: "drop_draft", fields: { taskId: `d-${key}`, name, item: FEATURE }, ...over }) as MapPlanRow;
+  ({ ...base, key, kind: "drop_draft", fields: { draftId: `d-${key}`, name, item: FEATURE }, ...over }) as MapPlanRow;
 const added = (key: string, name: string, over: Partial<MapPlanRow> = {}, fields = {}): MapPlanRow =>
   ({ ...taskRow(key, name, "The prompt."), fields: { name, body: "The prompt.", item: FEATURE, ...fields }, ...over }) as MapPlanRow;
 

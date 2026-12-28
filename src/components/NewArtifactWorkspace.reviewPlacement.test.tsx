@@ -97,7 +97,7 @@ const ABSENT = {
 function backend(hunks: { id: string }[], body = BODY) {
   const proposal = {
     id: "p1",
-    taskId: "d1",
+    draftId: "d1",
     path: PROMPT,
     agent: AGENT,
     rationale: "Record the decisions.",

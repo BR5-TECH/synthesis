@@ -334,7 +334,7 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
       taskId: "d1",
       proposal: {
         id: "p1",
-        taskId: "d1",
+        draftId: "d1",
         path: "prompt.md",
         agent: { kind: "agent", handle: "arch", name: "Arch" },
         rationale: "Tightened the second paragraph.",
@@ -647,7 +647,7 @@ describe("task proposal events by cause (DCR-FR-18 / DCR-FR-QXFU)", () => {
       cause,
       proposal: {
         id: `p-${taskId}`,
-        taskId,
+        draftId: taskId,
         path: "prompt.md",
         agent: { kind: "agent", agentId: "a1", handle: "arch" },
         rationale: "Tightened the second paragraph.",

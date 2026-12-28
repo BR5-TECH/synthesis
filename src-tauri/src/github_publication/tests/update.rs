@@ -294,7 +294,11 @@ fn a_successful_update_announces_the_change() {
     let bytes = instant.as_bytes();
     assert_eq!(instant.len(), 20, "{instant}");
     assert_eq!((bytes[4], bytes[10], bytes[13], bytes[19]), (b'-', b'T', b':', b'Z'), "{instant}");
-    assert!(seen.lock().unwrap().iter().any(|payload| payload.contains(&s.id)));
+    assert!(seen
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|payload| payload.contains(&format!("\"taskId\":\"{}\"", s.id))));
 }
 
 /// GHP-FR-BCAV: an edit GitHub accepted, followed by a store write that

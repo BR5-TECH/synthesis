@@ -238,7 +238,7 @@ pub(crate) fn announce<R: tauri::Runtime>(
             cause,
         },
     );
-    let mut fields = log_fields! { "draftId" => task_id, "cause" => cause.as_str() };
+    let mut fields = log_fields! { "taskId" => task_id, "cause" => cause.as_str() };
     if let Some(p) = proposal {
         fields.insert("proposalId".into(), serde_json::json!(p.id));
         fields.insert("setId".into(), serde_json::json!(p.set_id));
@@ -290,7 +290,7 @@ pub(crate) fn log_refusal<R: tauri::Runtime>(
         "new task proposal operation refused",
         log_fields! {
             "operation" => operation,
-            "draftId" => task_id,
+            "taskId" => task_id,
             "reason" => typed_reason(reason),
         },
     );

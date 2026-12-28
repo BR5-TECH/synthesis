@@ -123,6 +123,8 @@ describe("the address grammar (NTF-FR-03)", () => {
       mintAddress(PROJECT, WORKTREE, { kind: "task", taskId }),
     );
     expect(task!.target).toEqual({ kind: "task", taskId });
+    // PVC-FR-ODXM: an address that an earlier build gave to a notification.
+    expect(parseAddress("synthesis://p/w/draft/d1")?.target).toEqual({ kind: "task", taskId: "d1" });
   });
 
   it("keeps nested file paths whole", () => {
@@ -150,7 +152,7 @@ describe("addresses that are not addresses (NTF-FR-19)", () => {
       "synthesis://project/worktree/bottom/library", // right shape, wrong zone
       "synthesis://project/worktree/panel/runs", // and the converse
       "synthesis://project/worktree/settings/nope",
-      "synthesis://project/worktree/task", // a task with no id
+      "synthesis://project/worktree/draft", // a task with no id
       "synthesis://project/worktree/file", // a file with no path
       "synthesis://project/worktree/dashboard/extra",
       "synthesis://project/worktree/draft/a/b", // a task id is one segment

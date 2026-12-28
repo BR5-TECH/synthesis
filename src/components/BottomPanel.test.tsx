@@ -356,7 +356,7 @@ describe("the graduation section's count (RUN-FR-10)", () => {
       state,
       queue,
       input: {
-        taskId: `task-${id}`,
+        draftId: `task-${id}`,
         draftName: id,
         prompt: "p",
         promptChecksum: "sha",

@@ -166,8 +166,8 @@ fn the_tasks_of_a_feature_can_be_reworked() {
     new["parent_issue"] = json!(2);
     new["after"] = json!(["m", b.clone(), 3]);
     f.rows(json!([
-        { "key": "m", "op": "modify_task", "change": a, "name": "A", "body": "New.\n", "after": [] },
-        { "key": "d", "op": "drop_task", "change": b },
+        { "key": "m", "op": "modify_task", "task": a, "name": "A", "body": "New.\n", "after": [] },
+        { "key": "d", "op": "drop_task", "task": b },
         new,
     ]))
     .unwrap();
@@ -200,11 +200,11 @@ fn a_bad_rework_is_refused() {
     let f = Fixture::new();
     let a = open_task(&f, "A");
     let modify = |key: &str, more: Value| {
-        let mut row = json!({ "key": key, "op": "modify_task", "change": a });
+        let mut row = json!({ "key": key, "op": "modify_task", "task": a });
         row.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         row
     };
-    let drop = json!({ "key": "d", "op": "drop_task", "change": a });
+    let drop = json!({ "key": "d", "op": "drop_task", "task": a });
     let mut stray = drop.clone();
     stray["name"] = json!("X");
     let mut of_issue = create("i", "Issue");
@@ -212,12 +212,12 @@ fn a_bad_rework_is_refused() {
     for (name, rows, code) in [
         (
             "another task",
-            json!([modify("m", json!({ "change": "d-x", "name": "X" }))]),
+            json!([modify("m", json!({ "task": "d-x", "name": "X" }))]),
             "not_an_open_task",
         ),
         (
             "a drop of another task",
-            json!([{ "key": "d", "op": "drop_task", "change": "d-x" }]),
+            json!([{ "key": "d", "op": "drop_task", "task": "d-x" }]),
             "not_an_open_task",
         ),
         ("nothing", json!([modify("m", json!({}))]), "no_change"),
@@ -243,8 +243,7 @@ fn a_prompt_with_a_broken_diagram_is_refused() {
     let fence = |line: &str| format!("```mermaid\nsequenceDiagram\n  {line}\n```\n");
     let (own, broken) = (fence("A->>: hi ->>"), fence("B->>: no ->>"));
     let a = open_task_with(&f, "A", &own);
-    let modify =
-        |body: String| json!({ "key": "m", "op": "modify_task", "change": a, "body": body });
+    let modify = |body: String| json!({ "key": "m", "op": "modify_task", "task": a, "body": body });
     let mut new = task("n");
     new["body"] = json!(broken);
 
@@ -317,7 +316,7 @@ fn an_update_reads_the_change_rows_that_the_proposal_keeps() {
     feature["type"] = json!("Feature");
     let mut second = task("n2");
     second["after"] = json!(["n1"]);
-    let modify = json!({ "key": "m", "op": "modify_task", "change": a, "name": "A2" });
+    let modify = json!({ "key": "m", "op": "modify_task", "task": a, "name": "A2" });
     f.rows(json!([feature, task("n1"), second, modify])).unwrap();
     let mut plan_item = create("t", "Task");
     plan_item["type"] = json!("Task");
@@ -327,7 +326,7 @@ fn an_update_reads_the_change_rows_that_the_proposal_keeps() {
         row["after"] = json!([key]);
         row
     };
-    let drop = json!({ "op": "drop_task", "change": a });
+    let drop = json!({ "op": "drop_task", "task": a });
     let action =
         |action: &str, key: &str, row: Value| json!({ "action": action, "key": key, "row": row });
     let withdraw = json!({ "action": "withdraw", "key": "n1" });

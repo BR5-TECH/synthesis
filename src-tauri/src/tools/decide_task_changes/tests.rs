@@ -694,7 +694,7 @@ fn each_call_logs_one_info_record_and_one_warn_record_per_refused_entry() {
     assert!(info[0].domains.contains(&Domain::Backend));
     let fields = serde_json::to_value(&info[0].fields).expect("fields");
     assert_eq!(fields["tool"], NAME);
-    assert_eq!(fields["draftId"], f.task_id);
+    assert_eq!(fields["taskId"], f.task_id);
     assert_eq!(fields["accepted"], 1);
     assert_eq!(fields["refused"], 1);
     assert_eq!(fields["discussion_opened"], 1);

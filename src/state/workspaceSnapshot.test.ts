@@ -100,6 +100,14 @@ describe("parseStrip", () => {
     ];
     const parsed = parseStrip(serializeStrip(kinds, "x", new Set()));
     expect(parsed.map((p) => p.tab)).toEqual(kinds);
+    // PVC-FR-ODXM: the text that an earlier build saved.
+    const saved = { label: "S", pinned: false, scroll: {} };
+    expect(parseTab({ ...saved, id: "draft:d1", kind: "draft", data: '{"draftId":"d1"}' })?.tab.draftId).toBe("d1");
+    const feature = '{"factory":{"kind":"change_request","itemId":"f1"}}';
+    expect(parseTab({ ...saved, id: "factory:change-request:f1", kind: "factory", data: feature })?.tab.factory).toEqual({
+      kind: "change_request",
+      itemId: "f1",
+    });
     expect(parseTab({ id: "map:other", kind: "map", label: "Map", pinned: false, data: "{}", scroll: {} })).toBeNull();
   });
 });

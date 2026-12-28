@@ -75,7 +75,7 @@ function proposal(states: [string, string, string], state = "pending") {
   const count = (s: string) => states.filter((x) => x === s).length;
   return {
     id: "p1",
-    taskId: "d1",
+    draftId: "d1",
     path: PROMPT,
     agent: AGENT,
     rationale: "Three things to tighten.",

@@ -279,7 +279,7 @@ fn no_argument_reaches_a_task_the_turn_was_not_asked_about() {
     let f = Fixture::new();
     let schema = f.tool().parameters();
     let keys = schema_keys(&schema["properties"]);
-    for forbidden in ["draft", "draftId", "thread", "threadId", "conversation"] {
+    for forbidden in ["task", "task_id", "taskId", "thread", "threadId", "conversation"] {
         assert!(
             !keys.contains(&forbidden.to_string()),
             "no parameter names a conversation: {keys:?}",

@@ -561,7 +561,7 @@ pub fn announce_entry<R: tauri::Runtime>(
             &[Domain::Backend],
             "task history entry created",
             log_fields! {
-                "draftId" => task_id,
+                "taskId" => task_id,
                 "entryId" => &entry.id,
                 "seq" => entry.seq,
                 "source" => match entry.source {
@@ -593,7 +593,7 @@ fn log_recovery<R: tauri::Runtime>(
         &[Domain::Backend],
         "task acceptance reconciled",
         log_fields! {
-            "draftId" => task_id,
+            "taskId" => task_id,
             "proposalId" => &journal.proposal_id,
             "operationId" => &journal.operation_id,
             "entryId" => journal.entry_id.clone().unwrap_or_default(),

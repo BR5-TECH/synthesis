@@ -103,7 +103,7 @@ pub fn store_task_image<R: tauri::Runtime>(
                 &[Domain::Backend],
                 "task image stored",
                 log_fields! {
-                    "draftId" => task_id,
+                    "taskId" => task_id,
                     "mediaType" => asset.media_type,
                     "bytes" => asset.bytes,
                 },
@@ -128,7 +128,7 @@ pub fn store_task_image<R: tauri::Runtime>(
                 // bytes, its supplied filename, and the prompt around it are
                 // the author's content and reach no record here.
                 log_fields! {
-                    "draftId" => task_id,
+                    "taskId" => task_id,
                     "error" => error,
                     "mediaType" => media_base(&media_type),
                 },
@@ -159,7 +159,7 @@ pub fn read_task_image<R: tauri::Runtime>(
             // The typed value alone: the destination the caller named is the
             // author's own text, and a path that left the task is precisely
             // what must not reach a record (DAS-FR-27).
-            log_fields! { "draftId" => task_id, "error" => error },
+            log_fields! { "taskId" => task_id, "error" => error },
         );
     }
     result
@@ -187,7 +187,7 @@ pub fn discard_task_image<R: tauri::Runtime>(
             &[Domain::Backend],
             "task image discarded",
             log_fields! {
-                "draftId" => task_id,
+                "taskId" => task_id,
                 "discarded" => outcome.discarded,
                 "retained" => outcome.retained,
             },
@@ -197,7 +197,7 @@ pub fn discard_task_image<R: tauri::Runtime>(
             &BUFFER,
             &[Domain::Backend],
             "task image discard refused",
-            log_fields! { "draftId" => task_id, "error" => error },
+            log_fields! { "taskId" => task_id, "error" => error },
         ),
     }
     result

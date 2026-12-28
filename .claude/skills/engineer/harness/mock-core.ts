@@ -54,7 +54,7 @@ import {
 import { FLOW_PLAN_BODY, flowPlanInvoke, validateFlowPlan } from "./mock-flow-plan";
 import { deliveryInvoke, PLAN_ID } from "./mock-delivery";
 import { factoryInvoke } from "./mock-factory";
-import { conflictsCommand, openConflicts } from "./mock-conflicts";
+import { conflictsCommand, noticeCount, openConflicts } from "./mock-conflicts";
 import { factoryRunInvoke, factoryRunSeeds } from "./mock-factory-runs";
 import { assistedWorkSeeds, setAssistanceStopped } from "./mock-assisted-work";
 import { installRunLogHooks, readCallDetail, readOutline, readRows, runLogRun, runLogSeeds } from "./mock-run-log";
@@ -192,7 +192,7 @@ function mockSynthesisStatus() {
     : undefined;
   return {
     migration: { state: "done", oldCopies },
-    sync: { state: "synced", pendingCommits: 0, conflicts: openConflicts(), heldDrafts: heldDrafts() },
+    sync: { state: "synced", pendingCommits: 0, conflicts: openConflicts(), notices: noticeCount(), heldDrafts: heldDrafts() },
   };
 }
 

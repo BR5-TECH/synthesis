@@ -365,6 +365,7 @@ fn a_replaced_value_makes_a_notice_for_the_person_who_shared_it() {
     let [notice] = &ledger.notices[..] else { panic!("{ledger:?}") };
     assert_eq!((&notice.was.value, &notice.now.value), (&Some(json!(2)), &Some(json!(6))));
     assert_eq!(notice.piece.key, ["runs"]);
+    assert_eq!((ledger.notices_in(""), ledger.notices_in("server")), (1, 0));
     assert_ne!(notice.now.by, "Colleague");
     assert_eq!(ledger.conflicts, []);
     // Nobody here gets a notice of an own decision.

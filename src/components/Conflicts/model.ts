@@ -98,12 +98,12 @@ const nameIn = (plan: readonly ConflictPlanEntry[], id: unknown): string | null 
   typeof id === "string" ? (plan.find((item) => item.id === id)?.name ?? id) : null;
 
 /** The day in the words of the reader, with the year only where it is another one. */
-export function dayWords(iso: string, now = new Date()): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
+export function dayWords(iso: string, now = new Date(), month: "long" | "short" = "long"): string {
+  const [year, at, day] = iso.split("-").map(Number);
+  const date = new Date(year, at - 1, day);
   if (Number.isNaN(date.getTime())) return iso;
   const withYear = year !== now.getFullYear();
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(withYear ? { year: "numeric" } : {}) });
+  return date.toLocaleDateString("en-GB", { day: "numeric", month, ...(withYear ? { year: "numeric" } : {}) });
 }
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;

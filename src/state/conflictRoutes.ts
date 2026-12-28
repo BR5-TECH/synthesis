@@ -5,7 +5,7 @@
  */
 import type { Conflict } from "../types";
 import { requestDashboardConflicts } from "./dashboardRequests";
-import { openConflict } from "./conflicts";
+import { askConflictFocus, openConflict } from "./conflicts";
 import { settingSectionOf } from "./settingNames";
 
 export interface ConflictShellRoutes {
@@ -47,5 +47,6 @@ export function conflictOpener({ unit, piece }: Pick<Conflict, "unit" | "piece">
 /** CFP-FR-OJZC: show the panel beside the conversation, at one conflict or at the open one. */
 export function showConflicts(id: string | null = null): void {
   if (id !== null) openConflict(id);
+  askConflictFocus();
   requestDashboardConflicts();
 }

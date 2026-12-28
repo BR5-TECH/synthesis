@@ -191,7 +191,7 @@ function DateView(props: ViewProps) {
               <span key={m.kind + m.iso} className="cfl-dates__mark" data-kind={m.kind} data-best={m.kind === best || undefined} style={{ left: `${m.at}%` }}>
                 <b>{m.label}</b>
                 <i />
-                <span>{dayWords(m.iso)}</span>
+                <span>{dayWords(m.iso, new Date(), "short")}</span>
               </span>
             ))}
           </div>

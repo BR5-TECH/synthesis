@@ -92,6 +92,14 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
     expect((await screen.findByRole("status")).textContent).toBe(words);
   });
 
+  it.each([
+    [1, "Your change was replaced"],
+    [2, "2 of your changes were replaced"],
+  ])("SSC-FR-NBVE: %i notices show after the push of the author", async (notices, words) => {
+    await renderWith(withSync({ state: "synced", pendingCommits: 0, notices, heldDrafts: 1 }));
+    expect((await screen.findByRole("status")).textContent).toBe(words);
+  });
+
   it("SSC-FR-RJHO: pending shows the count of changes", async () => {
     await renderWith(withSync({ state: "pending", pendingCommits: 3 }));
     expect(await screen.findByRole("status")).toHaveTextContent(

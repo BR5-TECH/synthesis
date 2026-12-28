@@ -29,6 +29,8 @@ export function synthesisStatusText(status: SynthesisStatus | null): string {
         ? "1 change not pushed"
         : `${sync.pendingCommits} changes not pushed`;
   }
+  const notices = sync.notices ?? 0;
+  if (notices > 0) return synthesisNoticeWords(notices);
   if (migration.oldCopies) return `Old draft copies on ${migration.oldCopies.base}`;
   const held = sync.heldDrafts ?? 0;
   if (held === 0) return "";
@@ -37,6 +39,10 @@ export function synthesisStatusText(status: SynthesisStatus | null): string {
     ? "1 draft only on this machine"
     : `${held} drafts only on this machine`;
 }
+
+/** SSC-FR-NMZV: a colleague decided over a shared change of this person. */
+export const synthesisNoticeWords = (count: number): string =>
+  count === 1 ? "Your change was replaced" : `${count} of your changes were replaced`;
 
 /** SSC-FR-PGLB: the reason of a failed push, in words. */
 export function synthesisReasonWords(reason: string): string {

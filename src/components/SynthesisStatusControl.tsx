@@ -7,6 +7,7 @@ import {
 } from "../api";
 import { useSynthesisStatus } from "../hooks/useSynthesisStatus";
 import { logError } from "../logging";
+import { showConflicts } from "../state/conflictRoutes";
 import { showToast } from "../state/toasts";
 import { ConflictsSummary } from "./Conflicts/ConflictsSummary";
 import {
@@ -120,6 +121,7 @@ export function SynthesisStatusControl({
   const oldCopies = migration.oldCopies;
   const held = sync.heldDrafts ?? 0;
   const conflicts = migration.state === "running" || blocked ? 0 : (sync.conflicts ?? 0);
+  const notices = conflicts > 0 || migration.state === "running" || blocked ? 0 : (sync.notices ?? 0);
   const attempt = synthesisAttemptTime(sync.lastAttemptAt);
   const canRetry =
     sync.state === "failed" ||
@@ -157,6 +159,23 @@ export function SynthesisStatusControl({
             <ConflictsSummary onDone={() => setOpen(false)} />
           ) : (
             <p className="t-ui-sm synthesis-status__line">{text}</p>
+          )}
+          {notices > 0 && (
+            <>
+              <p className="t-ui-sm synthesis-status__line">Somebody else decided about something that you shared.</p>
+              <div className="synthesis-status__actions">
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  onClick={() => {
+                    setOpen(false);
+                    showConflicts();
+                  }}
+                >
+                  See what changed
+                </button>
+              </div>
+            </>
           )}
 
           <p className="t-ui-sm t-muted synthesis-status__line">

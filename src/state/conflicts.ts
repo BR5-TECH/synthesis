@@ -50,6 +50,8 @@ let isLeftClosed = false;
 const listeners = new Set<() => void>();
 let stop: (() => void) | null = null;
 let reads = 0;
+/** The author opened the panel, and it has not taken the focus yet. */
+let isFocusAsked = false;
 /** Counts the projects of this window: an answer about the last project is dropped. */
 let project = 0;
 
@@ -114,6 +116,18 @@ export function useConflicts(): ConflictsView {
 export function openConflict(id: string | null): void {
   isLeftClosed = id === null;
   set({ openId: id, moved: view.moved + 1 });
+}
+
+/** CFP-FR-OJZC: the author opens the panel, so the focus goes into it. */
+export function askConflictFocus(): void {
+  isFocusAsked = true;
+  set({ moved: view.moved + 1 });
+}
+
+export const isConflictFocusAsked = (): boolean => isFocusAsked;
+
+export function endConflictFocus(): void {
+  isFocusAsked = false;
 }
 
 const without = (all: ReadonlySet<string>, ids: string[]) => new Set([...all].filter((id) => !ids.includes(id)));
@@ -214,5 +228,6 @@ export function resetConflictsForTest(): void {
   listeners.clear();
   view = EMPTY;
   isLeftClosed = false;
+  isFocusAsked = false;
   reads = 0;
 }

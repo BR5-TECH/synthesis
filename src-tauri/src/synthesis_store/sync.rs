@@ -569,8 +569,10 @@ struct Board<H: Host> {
 
 impl<H: Host> Board<H> {
     fn publish(&mut self, state: SyncState) {
-        let conflicts = u32::try_from(self.ledger.open_in(&self.offset)).unwrap_or(u32::MAX);
-        self.last = SyncState { held_drafts: self.held, conflicts, ..state };
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let conflicts = count(self.ledger.open_in(&self.offset));
+        let notices = count(self.ledger.notices_in(&self.offset));
+        self.last = SyncState { held_drafts: self.held, conflicts, notices, ..state };
         self.host.publish(self.last.clone());
     }
 

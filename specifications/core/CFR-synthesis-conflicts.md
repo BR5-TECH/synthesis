@@ -46,7 +46,7 @@ Joins the `synthesis` branch of several computers, and keeps each question that 
 28. **CFR-FR-SEBT** A decision about a held task changes the text on disk alone. It shares nothing.
 29. **CFR-FR-YCUT** `undo_synthesis_conflict` puts back the value that the decision replaced, on the terms of CFR-FR-IERM, and opens the conflict again.
 30. **CFR-FR-CNKG** A decided conflict stays in the list until `close_synthesis_conflicts` removes the decided ones. An open conflict is never removed by it.
-31. **CFR-FR-CNTL** A decision that replaced a shared value makes a **notice** on the computer of the person who shared it, when that computer joins the commit. The notice names the unit, the piece, both values, and the person who decided. `close_synthesis_conflicts` removes it.
+31. **CFR-FR-CNTL** A decision that replaced a shared value makes a **notice** on the computer of the person who shared it, when that computer joins the commit. The notice names the unit, the piece, both values, and the person who decided. The status of the branch counts the notices of the project. `close_synthesis_conflicts` removes them.
 32. **CFR-FR-DCEB** A merge that an older build left open in the hidden worktree is ended when the store is mounted. A file with conflict markers takes the version of this computer, a file that the author repaired stays as it is, and the join of this module runs.
 
 ### Suggestions

@@ -137,6 +137,9 @@ describe("ConflictPanel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("changed in the meantime");
     next = { renewed: [], refused: [{ id: "a", reason: "conflict_result_invalid" }] };
     await userEvent.click(screen.getByRole("button", { name: "Another number…" }));
+    await userEvent.keyboard("{Escape}");
+    expect(within(opened()).getByRole("heading")).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Another number…" }));
     const field = screen.getByRole("spinbutton", { name: "Your number" });
     await userEvent.clear(field);
     await userEvent.type(field, "13{Enter}");
@@ -152,6 +155,7 @@ describe("ConflictPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: /Which title does Helga have/ }));
     opened().querySelector("button")?.focus();
     await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: /Which title does Helga have/ })).toHaveFocus();
     expect(screen.getAllByTestId("conflict-row")).toHaveLength(2);
     expect(decided()).toEqual([]);
   });

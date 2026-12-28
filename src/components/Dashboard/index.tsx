@@ -36,7 +36,7 @@ import type { TaskMark } from "./line/projectLineModel";
 import { ConflictPanel } from "../Conflicts/ConflictPanel";
 import { headOf } from "../Conflicts/model";
 import { useConflictAgent } from "../Conflicts/useConflictAgent";
-import { conflictOpener } from "../../state/conflictRoutes";
+import { conflictOpener, showConflicts } from "../../state/conflictRoutes";
 import { useConflicts } from "../../state/conflicts";
 import { DocumentPager, documentsWith } from "./side/DocumentPager";
 import { DocumentView } from "./side/DocumentView";
@@ -401,7 +401,7 @@ export function Dashboard({
   const openCard = useCallback(
     (item: InboxItem) => {
       // INB-FR-HOTX: the panel is the place of the decision, and not a card.
-      if (item.kind === "conflict") return openSide({ kind: "conflicts" });
+      if (item.kind === "conflict") return showConflicts();
       if (hasNoCard(item)) {
         routeFactory({ kind: "roadmap_proposal", itemId: null }, targets);
         return;

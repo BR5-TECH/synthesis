@@ -97,6 +97,9 @@ pub struct SyncState {
     /// How many things of the project wait for a decision about two versions
     /// (CFR-FR-YDQW).
     pub conflicts: u32,
+    /// How many shared values of this person a colleague replaced with a decision, and
+    /// the author did not close yet (CFR-FR-CNTL).
+    pub notices: u32,
     /// How many drafts have content that is only on this machine.
     pub held_drafts: u32,
     /// A fixed code of the last failure.

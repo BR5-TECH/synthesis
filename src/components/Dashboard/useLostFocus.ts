@@ -21,8 +21,9 @@ export function useLostFocus(
       if (!button || button.isConnected) return;
       clicked.current = null;
       const active = document.activeElement;
-      // A frame that takes the focus for its text is no control.
-      const free = active === null || active === document.body || (active.getAttribute("tabindex") === "-1" && root.contains(active));
+      // A frame that takes the focus for its text is no control. A part that moved the
+      // focus on its own says so (CFP-FR-VIUZ).
+      const free = active === null || active === document.body || (active.getAttribute("tabindex") === "-1" && root.contains(active) && !active.closest("[data-takes-focus]"));
       if (free) onLost.current();
     };
     const observer = new MutationObserver(() => {

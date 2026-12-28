@@ -302,7 +302,11 @@ pub fn on_saved<R: tauri::Runtime>(app: &tauri::AppHandle<R>, new: usize) {
 fn announce<R: tauri::Runtime>(app: &tauri::AppHandle<R>, list: &ConflictList) {
     let open = list.conflicts.iter().filter(|conflict| conflict.is_open()).count();
     let state = app.project_store::<SynthesisState>();
-    state.set(app, |status| status.sync.conflicts = u32::try_from(open).unwrap_or(u32::MAX));
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    state.set(app, |status| {
+        status.sync.conflicts = count(open);
+        status.sync.notices = count(list.notices.len());
+    });
     let _ = app.emit_project(CHANGED, Changed { open });
     // DIB-FR-YWOK: the pass emits the change of the decision inbox.
     crate::factory::orchestrator::recompute::schedule(app);

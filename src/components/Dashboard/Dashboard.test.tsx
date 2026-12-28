@@ -516,6 +516,7 @@ describe("requests of other surfaces", () => {
     const side = await screen.findByRole("complementary", { name: "Waits for you" });
     await userEvent.click(await within(side).findByRole("option", { name: /1 conflict with Anna Weber/ }));
     const panel = await screen.findByRole("complementary", { name: "1 conflict with Anna" });
+    await waitFor(() => expect(within(panel).getByRole("heading", { level: 3 })).toHaveFocus());
     expect(screen.queryByTestId("current-card")).not.toBeInTheDocument();
     await userEvent.click(within(panel).getByRole("button", { name: "Discuss" }));
     expect(screen.getByPlaceholderText("Message Gerald")).toHaveFocus();

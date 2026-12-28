@@ -147,6 +147,10 @@ impl Ledger {
         self.conflicts.iter().filter(|c| c.is_open() && c.is_in(offset)).count()
     }
 
+    pub fn notices_in(&self, offset: &str) -> usize {
+        self.notices.iter().filter(|notice| is_in(&notice.unit.path, offset)).count()
+    }
+
     pub fn find(&mut self, id: &str) -> Option<&mut Conflict> {
         self.conflicts.iter_mut().find(|conflict| conflict.id == id)
     }

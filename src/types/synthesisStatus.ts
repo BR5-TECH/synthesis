@@ -56,6 +56,8 @@ export interface SynthesisSyncState {
   pendingCommits: number;
   /** CFR-FR-YDQW: how many things of the project have two versions. */
   conflicts?: number;
+  /** CFR-FR-CNTL: how many shared values of this person a colleague replaced. */
+  notices?: number;
   /** SBY-FR-KDUW: how many drafts have content that is only on this machine. */
   heldDrafts?: number;
   /** A fixed code of the last failure. */

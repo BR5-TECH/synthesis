@@ -102,6 +102,8 @@ let notices: Item[] =
 const isOpen = (c: Item) => !c.decision;
 export const openConflicts = () => conflicts.filter(isOpen).length;
 
+export const noticeCount = () => notices.length;
+
 export function conflictInbox(): Item[] {
   const open = conflicts.filter(isOpen);
   if (open.length === 0) return [];

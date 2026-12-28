@@ -27,6 +27,7 @@ SynthesisStatus {
                    //   | "pushing" | "failed"
     pendingCommits,   // commits of synthesis that the remote does not hold
     conflicts,        // open conflicts of the project (CFR-synthesis-conflicts.md)
+    notices,          // notices of the project (CFR-synthesis-conflicts.md)
     heldDrafts,       // number of held drafts (SBY-FR-KDUW)
     reason?,       // typed reason code (SBY-FR-OQNH)
     lastAttemptAt? // RFC 3339 UTC of the last push attempt

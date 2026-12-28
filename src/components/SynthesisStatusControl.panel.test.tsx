@@ -225,6 +225,14 @@ describe("SynthesisStatusControl actions (SSC-FR-TUEC, SSC-FR-BOHS, SSC-FR-NMZV)
     await userEvent.click(button);
     await userEvent.click(screen.getByRole("button", { name: "Decide now" }));
     expect(asked).toEqual(["conflicts"]);
+    // A notice alone has the same way, with no decision.
+    cleanup();
+    resetConflictsForTest();
+    backend = createInvoke(withSync({ state: "synced", conflicts: 0, notices: 1 }));
+    render(<SynthesisStatusControl />);
+    await userEvent.click(await screen.findByRole("button", { name: "Your change was replaced" }));
+    await userEvent.click(screen.getByRole("button", { name: "See what changed" }));
+    expect(asked).toEqual(["conflicts", "conflicts"]);
     stop();
   });
 });

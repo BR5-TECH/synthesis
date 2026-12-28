@@ -12,6 +12,8 @@ import {
   answered,
   closeConflicts,
   decideConflicts,
+  endConflictFocus,
+  isConflictFocusAsked,
   isOpen,
   openConflict,
   refreshConflicts,
@@ -56,14 +58,25 @@ export function ConflictPanel({ agent, isReading = false, openerOf, onDiscuss, o
   const view = useConflicts();
   const root = useRef<HTMLDivElement>(null);
   const { list, moved } = view;
-  // CFP-FR-VIUZ: after an act the focus goes to the open question, or to the panel.
+  // CFP-FR-VIUZ, CFP-FR-OJZC: after an act, and when the author opens the panel, the
+  // focus goes to the open question, or to the panel.
   const seen = useRef(moved);
+  const lastOpen = useRef(view.openId);
+  const isRead = list !== null;
   useEffect(() => {
-    if (seen.current === moved) return;
+    if (!isRead || (seen.current === moved && !isConflictFocusAsked())) return;
     seen.current = moved;
-    const target = root.current?.querySelector<HTMLElement>(".cfl-open__question") ?? root.current;
+    const find = (selector: string) => root.current?.querySelector<HTMLElement>(selector);
+    const closed = view.openId === null && lastOpen.current ? find(`[data-conflict="${CSS.escape(lastOpen.current)}"]`) : null;
+    const target = find(".cfl-open__question") ?? closed ?? root.current;
     target?.focus();
-  }, [moved]);
+    // A panel behind another tab takes no focus, so the one in view still can.
+    if (target && document.activeElement === target) endConflictFocus();
+  }, [moved, isRead, view.openId]);
+  // CFP-FR-OBDO: a row that the author closed keeps the focus.
+  useEffect(() => {
+    if (view.openId !== null) lastOpen.current = view.openId;
+  }, [view.openId]);
 
   if (list === null) {
     return (
@@ -88,7 +101,7 @@ export function ConflictPanel({ agent, isReading = false, openerOf, onDiscuss, o
   const answers = agent ? answered(list) : [];
   const allBusy = answers.some((c) => view.busy.has(c.id));
   return (
-    <div className="cfl" ref={root} tabIndex={-1} data-testid="conflicts">
+    <div className="cfl" ref={root} tabIndex={-1} data-takes-focus data-testid="conflicts">
       <p className="sr-only" role="status" aria-live="polite">
         {view.said}
       </p>
@@ -190,7 +203,7 @@ const smallPlace = (conflict: Conflict, list: ConflictList) => placeOf(conflict,
 function ClosedRow({ conflict, list, agent, isReading }: { conflict: Conflict; list: ConflictList; agent: string | null; isReading: boolean }) {
   const answer = agent ? answerWords(conflict, list.plan) : null;
   return (
-    <button type="button" className="cfl-row" aria-expanded={false} data-testid="conflict-row" onClick={() => openConflict(conflict.id)}>
+    <button type="button" className="cfl-row" aria-expanded={false} data-conflict={conflict.id} data-testid="conflict-row" onClick={() => openConflict(conflict.id)}>
       <span className="cfl-row__main">
         <strong>{questionOf(conflict, list.plan)}</strong>
         <small>{smallPlace(conflict, list)}</small>
@@ -252,6 +265,12 @@ function OpenRow({
   const id = useId();
   const [own, setOwn] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // The field goes, so the focus goes back to the question.
+  const leaveOwn = () => {
+    setOwn(null);
+    heading.current?.focus();
+  };
   const { plan } = list;
   const place = placeOf(conflict, itemOf(conflict, plan));
   const { section } = aroundPassage(conflict);
@@ -292,7 +311,7 @@ function OpenRow({
         if (e.key !== "Escape" || e.defaultPrevented) return;
         e.preventDefault();
         e.stopPropagation();
-        if (own !== null) setOwn(null);
+        if (own !== null) leaveOwn();
         else openConflict(null);
       }}
     >
@@ -308,7 +327,7 @@ function OpenRow({
           <span>{placeText}</span>
         )}
       </p>
-      <h3 className="cfl-open__question" id={id} tabIndex={-1}>
+      <h3 className="cfl-open__question" ref={heading} id={id} tabIndex={-1}>
         {question}
       </h3>
       {suggestion ? (
@@ -348,7 +367,7 @@ function OpenRow({
           value={own}
           onChange={setOwn}
           isBusy={isBusy}
-          onCancel={() => setOwn(null)}
+          onCancel={leaveOwn}
           onSave={() => take("text", own)}
         />
       ) : (

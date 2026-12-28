@@ -50,6 +50,7 @@ import { createSaveActions } from "./shell/saveActions";
 import { useDeliveryShell } from "./shell/useDeliveryShell";
 import { createTabClosures } from "./shell/tabClosures";
 import { createOpenActions } from "./shell/openActions";
+import { createVersionActions, hasHistory, historyEntityOf } from "./shell/versionActions";
 import { useDashboardRoute } from "./shell/useDashboardRoute";
 import { createTabStripActions, eligibleMassCloseTargets } from "./shell/tabStripActions";
 import { createNavigationActions } from "./shell/navigationActions";
@@ -439,6 +440,13 @@ export function useShellSession(stores: ShellSessionStores = {}) {
       openChange(location, name, { file, streamName });
     },
   });
+  // HVW-FR-02 / HVW-FR-06: the History detail tabs and the restore of a version.
+  const { openVersion, restoreVersion } = createVersionActions({
+    setTabs,
+    activateTab,
+    sessions,
+    flows,
+  });
   /**
    * TAB-FR-37 / TAB-FR-39: the eligible set, held here so the strip's menu can
    * read the same rule the close will run by without a fresh function on every
@@ -807,16 +815,9 @@ export function useShellSession(stores: ShellSessionStores = {}) {
   });
 
   const activeT = tabsView.find((t) => t.id === activeTab);
-  const activeEntity =
-    activeT && activeT.id.startsWith("art:") ? activeT.label : null;
-  /**
-   * SNV-FR-48 / HVW-FR-01: whether the History toggle is live. The version list
-   * describes the active tab's artifact, so only a tab that *has* one — an
-   * Editor or a Flow tab — gives it something to describe. A Diff or Search
-   * tab is derived from artifacts without being bound to one, and the
-   * Dashboard is bound to nothing at all.
-   */
-  const historyEnabled = activeT?.kind === "editor" || activeT?.kind === "flow";
+  // SNV-FR-48 / HVW-FR-01: whether the History toggle is live, and for which file.
+  const historyEnabled = hasHistory(activeT);
+  const activeEntity = historyEntityOf(activeT);
   useBottomPanelShortcut({
     active: screen === "ide",
     visible: bottomVisible,
@@ -924,6 +925,8 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     hideBottom,
     activeEntity,
     historyEnabled,
+    openVersion,
+    restoreVersion,
     openRuns,
     openGit,
     // search

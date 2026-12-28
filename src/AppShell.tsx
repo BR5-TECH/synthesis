@@ -625,6 +625,7 @@ export function AppShell(props: AppShellProps) {
                 projectRoots={[s.activeWorktree?.path ?? "", s.projectPath]}
                 projectKey={s.projectPath}
                 onOpenRuns={s.openRuns}
+                onRestoreVersion={s.restoreVersion}
                 sessions={s.sessions}
                 flows={s.flows}
                 drafts={s.drafts}
@@ -689,6 +690,8 @@ export function AppShell(props: AppShellProps) {
             // GIT-FR-SLKV / RUN-FR-10: the key of the saved Git and Runs sections.
             projectKey={s.projectPath}
             activeEntity={s.activeEntity}
+            // HVW-FR-02: a version opens its History detail tab.
+            onOpenVersion={s.openVersion}
             // SNV-FR-50: the drag handle on the panel's top edge.
             resizer={
               <BottomPanelResizer

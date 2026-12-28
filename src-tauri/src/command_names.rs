@@ -555,6 +555,10 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("list_commit_history", ENVIRONMENT),
     ("list_commit_files", ENVIRONMENT),
     ("get_commit_file_diff", ENVIRONMENT),
+    // HIS-history.md.
+    ("list_versions_for_entity", ENVIRONMENT),
+    ("load_version_detail", ENVIRONMENT),
+    ("restore_version", ENVIRONMENT),
     // GTC-git.md GTC-FR-YQVD / GTC-FR-PYVV.
     ("list_branch_compare_files", ENVIRONMENT),
     ("get_branch_compare_file_diff", ENVIRONMENT),

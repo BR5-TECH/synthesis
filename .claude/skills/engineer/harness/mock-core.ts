@@ -30,6 +30,7 @@ import {
   protocolStageChoices,
 } from "./mock-protocol-backends";
 import { gitPanelInvoke } from "./mock-git-panel";
+import { historyInvoke } from "./mock-history";
 import { recentsInvoke } from "./mock-recents";
 import {
   OPENSPEC_DEMO_DRAFT,
@@ -9563,6 +9564,14 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
   // GIT-git.md: the Git panel's history, branch and pull request commands.
   const gitPanel = gitPanelInvoke(cmd, a);
   if (gitPanel !== NOT_HANDLED) return gitPanel;
+  // HIS-history.md: the versions of an artifact.
+  const versions = historyInvoke(
+    cmd,
+    a,
+    (name) => new URLSearchParams(window.location.search).get(name),
+    FLOW_PLAN_BODY,
+  );
+  if (versions !== undefined) return versions;
   // PPK-project-picker.md: the recent list, with Pin, Unpin, and Hide state.
   const recents = recentsInvoke(cmd, a);
   if (recents !== NOT_HANDLED) return recents;

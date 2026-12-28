@@ -128,6 +128,11 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
     [project.artifacts],
   );
 
+  /** FLO-FR-11 / HVW-FR-LBQI: the references of the plan or of an item. */
+  const held = props.binding.kind === "plan" ? props.binding.heldReferences : undefined;
+  const refsOf = (ids: readonly string[] | undefined) =>
+    resolveReferences(ids, byId, project.loaded, held);
+
   /** FLO-FR-KWFH: each leaf's overlaps, the other items and the shared paths. */
   const overlapByItem = useMemo(() => {
     const out = new Map<string, { ids: Set<string>; paths: Set<string> }>();
@@ -186,7 +191,7 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
       ...(source.proposal.marks.has(item.id) ? { proposal: source.proposal.marks.get(item.id) } : {}),
       ...(source.proposal.ghosts.has(item.id) ? { ghost: source.proposal.ghosts.get(item.id) } : {}),
       ...(source.itemErrors[item.id] ? { error: source.itemErrors[item.id] } : {}),
-      references: resolveReferences(item.artifactIds, byId, project.loaded),
+      references: refsOf(item.artifactIds),
     };
   };
 
@@ -364,7 +369,7 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
       ].join(" · ")
     : "";
 
-  const flowRefs = doc ? resolveReferences(doc.references, byId, project.loaded) : [];
+  const flowRefs = doc ? refsOf(doc.references) : [];
 
   const ready = source.loaded && doc !== null && c.layoutReady;
   // FLO-FR-MGJH / FLO-FR-MFPM: the canvas element exists only while the plan
@@ -640,7 +645,7 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
                 doc={doc}
                 item={c.selected}
                 state={delivery.states?.get(c.selected.id)}
-                references={resolveReferences(c.selected.artifactIds, byId, project.loaded)}
+                references={refsOf(c.selected.artifactIds)}
                 artifacts={project.referenceable}
                 treeLoaded={project.loaded}
                 inert={inert}
@@ -661,7 +666,7 @@ export function FlowCanvas(props: FlowCanvasProps & { ref?: Ref<FlowCanvasHandle
                 doc={doc}
                 item={viewItem}
                 facts={factsOf(viewItem)}
-                references={resolveReferences(viewItem.artifactIds, byId, project.loaded)}
+                references={refsOf(viewItem.artifactIds)}
                 artifacts={project.referenceable}
                 treeLoaded={project.loaded}
                 inert={inert}

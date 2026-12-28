@@ -92,6 +92,8 @@ impl Version {
             ) => vec![json!({
                 "sessionUpdate": "agent_message", "messageId": id, "content": [text(body)],
             })],
+            // A client of this protocol gets the comment of a panel, and not the panel.
+            (_, SessionEvent::Panel { .. }) => Vec::new(),
             (_, SessionEvent::ToolCall { id, name, input, state, new }) => {
                 let status = match state {
                     ToolState::Running => "in_progress",

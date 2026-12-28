@@ -23,6 +23,7 @@ import { logWarn } from "../../../logging";
 import { CommentMarkdown } from "../../CommentMarkdown";
 import { Modal as AppModal } from "../../TasksPanelParts";
 import { MessageDiagram } from "../../discussion/MessageDiagram";
+import { DocumentPart } from "./DocumentPart";
 import { InDialogContext, useSurfaceHost } from "./host";
 import { openLink } from "./links";
 
@@ -281,7 +282,7 @@ export function SurfaceMarkdown({ markdown }: { markdown: string }) {
   );
 }
 
-export const APP_PARTS = [Button, Image, Video, AudioPlayer, Modal, Table, Diagram];
+export const APP_PARTS = [Button, Image, Video, AudioPlayer, Modal, Table, Diagram, DocumentPart];
 
 /** For tests: the names the application draws itself. */
 export const APP_PART_NAMES = APP_PARTS.map((part) => part.name);

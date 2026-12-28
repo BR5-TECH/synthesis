@@ -98,6 +98,11 @@ export function pruneTabScroll(openTabIds: ReadonlySet<string>): void {
   }
 }
 
+/** Forget the offsets of one tab, or of a view that keeps its own. */
+export function forgetTabScroll(tabId: string): void {
+  offsets.delete(tabId);
+}
+
 /** Forget everything. Tests only. */
 export function resetTabScrollForTest(): void {
   offsets.clear();

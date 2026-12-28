@@ -7,6 +7,7 @@ use crate::comments;
 use crate::global_settings::GlobalSettingsStore;
 use crate::logging::{LogSink, BUFFER};
 use crate::project::ProjectState;
+use crate::project_scope::ProjectStores;
 
 /// AUI contract surface: `"get agent surface (id)"` (AUI-FR-QBXZ).
 #[project_scope_macros::project_scoped]
@@ -79,4 +80,40 @@ where
         );
     }
     outcome
+}
+
+/// AUI contract surface: `"save surface document (surface, component, location,
+/// name)"` (AUI-FR-DEVS).
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn save_surface_document(
+    app: crate::runtime::AppHandle,
+    surface_id: String,
+    component_id: String,
+    location: Option<String>,
+    name: String,
+    project: crate::project_scope::Scoped<'_, ProjectState>,
+) -> Result<crate::scanning::TreeNode, String> {
+    let named = documents::SurfaceDocumentRef { surface_id, component_id };
+    let node = documents::save_with(&app, &BUFFER, &named, || {
+        let store = project.require_store().ok();
+        let store = open_store(store.as_ref())?;
+        let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
+        // AUI-FR-TZTN: the main branch write check, before anything is written.
+        crate::git::write_guard::commands::require_project_branch_write(
+            &app,
+            "save_surface_document",
+        )?;
+        documents::save_in(store, &root, &named, location.as_deref(), &name)
+    })?;
+    // AUI-FR-WFEN: the type of the file is an assignment of the project.
+    if let Ok(root) = project.require_root() {
+        crate::library::republish_classification(
+            &app,
+            &root,
+            &app.project_store::<crate::scanning::CandidateStore>(),
+            &node.path,
+        );
+    }
+    Ok(node)
 }

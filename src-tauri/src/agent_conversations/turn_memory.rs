@@ -443,7 +443,8 @@ pub(super) fn note_episode<R: tauri::Runtime, E>(
     plan: &TurnPlan,
     outcome: &Result<Result<comments::Discussion, TurnEnd>, E>,
 ) {
-    let posted = matches!(outcome, Ok(Ok(_) | Err(TurnEnd::Asked | TurnEnd::Proposed)));
+    let posted =
+        matches!(outcome, Ok(Ok(_) | Err(TurnEnd::Asked | TurnEnd::Shown | TurnEnd::Proposed)));
     let advises = matches!(role_of(plan), Some(GroupRole::Advisor));
     let notes = posted && !advises && plan.sub_agent.is_none();
     if !notes || !crate::agent_memory::is_on(app) {

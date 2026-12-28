@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Map, Value};
 
 use super::catalog::{catalog, SchemaFailure};
-use crate::diagram_source::{check_calm, check_source, SourceFault};
+use crate::diagram_source::{broken_diagrams, broken_lines, check_calm, check_source, SourceFault};
 
 /// AUI-FR-ZEXT: the most components a surface holds.
 pub const MAX_COMPONENTS: usize = 100;
@@ -19,6 +19,8 @@ pub const MAX_COMPONENTS: usize = 100;
 pub const MAX_DEPTH: usize = 8;
 /// AUI-FR-IAGR: the most bytes that the components and the data model take.
 pub const MAX_BYTES: usize = 32 * 1024;
+/// AUI-FR-FRES: the most bytes that the sources of all documents take.
+pub const MAX_DOCUMENT_BYTES: usize = 128 * 1024;
 
 /// AUI-FR-MTMS: the components that take input.
 pub const INPUT_COMPONENTS: [&str; 5] =
@@ -76,8 +78,8 @@ pub fn validate_surface(components: &[Value], data_model: &Value) -> Result<(), 
         ));
     }
     // AUI-FR-IAGR.
-    let bytes = serde_json::to_vec(components).map(|v| v.len()).unwrap_or(usize::MAX)
-        + serde_json::to_vec(data_model).map(|v| v.len()).unwrap_or(usize::MAX);
+    let bytes = bytes_without_documents(components)
+        + serde_json::to_vec(data_model).map(|v| v.len()).unwrap_or(usize::MAX / 2);
     if bytes > MAX_BYTES {
         return Err(SurfaceViolation::new(
             "too_large",
@@ -97,6 +99,7 @@ pub fn validate_surface(components: &[Value], data_model: &Value) -> Result<(), 
         check_unique_values(id, object)?;
         check_comparison_values(id, object)?;
     }
+    check_documents(&objects, &tree)?;
     let in_template = tree.template_members();
     for (id, object) in &objects {
         check_values(id, object, in_template.contains(id.as_str()))?;
@@ -113,8 +116,39 @@ pub fn validate_surface(components: &[Value], data_model: &Value) -> Result<(), 
     // The parse of a diagram costs the most, so it comes last.
     for (id, object) in &objects {
         check_diagram(id, object)?;
+        check_document_diagrams(id, object)?;
     }
     Ok(())
+}
+
+/// AUI-FR-IAGR: the JSON size of the components less the source of each
+/// document, which has a bound of its own (AUI-FR-FRES).
+fn bytes_without_documents(components: &[Value]) -> usize {
+    let size = |component: &Value| {
+        let whole = serde_json::to_vec(component).map(|v| v.len()).unwrap_or(usize::MAX / 1024);
+        let source = document_source(component)
+            .and_then(|source| serde_json::to_vec(source).ok())
+            .map_or(0, |v| v.len());
+        // One byte for the comma of the list.
+        whole - source + 1
+    };
+    components.iter().map(size).sum::<usize>() + 1
+}
+
+/// The source of a `Document`.
+fn document_source(component: &Value) -> Option<&str> {
+    let is_document = component.get("component").and_then(Value::as_str) == Some("Document");
+    is_document.then(|| component.get("source").and_then(Value::as_str)).flatten()
+}
+
+/// AUI-FR-RCFW: whether the surface asks the author something: a card, or a
+/// `Button` that sends an event.
+pub fn waits_for_author(components: &[Value]) -> bool {
+    components.iter().any(|component| {
+        let kind = component.get("component").and_then(Value::as_str).unwrap_or_default();
+        CARD_COMPONENTS.contains(&kind)
+            || (kind == "Button" && component.pointer("/action/event").is_some())
+    })
 }
 
 fn kind_of(object: &Map<String, Value>) -> Option<&str> {
@@ -322,14 +356,33 @@ impl Tree {
     }
 
     fn template_members(&self) -> HashSet<&str> {
+        self.members_from(
+            self.children
+                .values()
+                .flatten()
+                .filter(|(_, template)| *template)
+                .map(|(id, _)| id.as_str())
+                .collect(),
+        )
+    }
+
+    /// AUI-FR-FTZH: the content of each `Modal`, and everything inside it.
+    fn modal_members<'a>(
+        &'a self,
+        objects: &'a [(String, &'a Map<String, Value>)],
+    ) -> HashSet<&'a str> {
+        self.members_from(
+            objects
+                .iter()
+                .filter(|(_, o)| kind_of(o) == Some("Modal"))
+                .filter_map(|(_, o)| o.get("content").and_then(Value::as_str))
+                .collect(),
+        )
+    }
+
+    /// `pending`, and everything that it reaches.
+    fn members_from<'a>(&'a self, mut pending: Vec<&'a str>) -> HashSet<&'a str> {
         let mut members = HashSet::new();
-        let mut pending: Vec<&str> = self
-            .children
-            .values()
-            .flatten()
-            .filter(|(_, template)| *template)
-            .map(|(id, _)| id.as_str())
-            .collect();
         while let Some(id) = pending.pop() {
             if members.insert(id) {
                 if let Some(children) = self.children.get(id) {
@@ -463,6 +516,54 @@ fn check_diagram(id: &str, object: &Map<String, Value>) -> Result<(), SurfaceVio
         }
     };
     Err(SurfaceViolation::new("bad_diagram", expected).at(id).on("source"))
+}
+
+/// AUI-FR-FRES / AUI-FR-FTZH: the size of the documents, and where they stand.
+fn check_documents(
+    objects: &[(String, &Map<String, Value>)],
+    tree: &Tree,
+) -> Result<(), SurfaceViolation> {
+    let in_modal = tree.modal_members(objects);
+    let mut bytes = 0;
+    for (id, object) in objects.iter().filter(|(_, o)| kind_of(o) == Some("Document")) {
+        if in_modal.contains(id.as_str()) {
+            return Err(SurfaceViolation::new(
+                "document_in_modal",
+                "a Document outside the content of a Modal, because it opens a view of its own",
+            )
+            .at(id));
+        }
+        bytes += object.get("source").and_then(Value::as_str).map_or(0, str::len);
+        if bytes > MAX_DOCUMENT_BYTES {
+            return Err(SurfaceViolation::new(
+                "document_too_large",
+                format!(
+                    "the documents of a panel together take at most {MAX_DOCUMENT_BYTES} bytes of text"
+                ),
+            )
+            .at(id)
+            .on("source"));
+        }
+    }
+    Ok(())
+}
+
+/// AUI-FR-XSQX: each diagram of a `Document` draws.
+fn check_document_diagrams(id: &str, object: &Map<String, Value>) -> Result<(), SurfaceViolation> {
+    if kind_of(object) != Some("Document") {
+        return Ok(());
+    }
+    let broken = broken_diagrams(object.get("source").and_then(Value::as_str).unwrap_or_default());
+    if broken.is_empty() {
+        return Ok(());
+    }
+    let lines = broken_lines(&broken);
+    Err(SurfaceViolation::new(
+        "bad_diagram",
+        format!("Markdown in which each diagram draws. These do not:\n{lines}\nCorrect each one, or leave it out"),
+    )
+    .at(id)
+    .on("source"))
 }
 
 /// AUI-FR-JLHW: a context key is an identifier.

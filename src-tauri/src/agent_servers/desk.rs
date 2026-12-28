@@ -12,6 +12,7 @@ use crate::agent_conversations::{
     AGENT_TURN_STATE_CHANGED, LIVE_TEXT,
 };
 use crate::agent_memory::model::Dream;
+use crate::agent_surfaces::AgentSurface;
 use crate::agents::{AgentAvailability, DEFAULT_AGENT_NICKNAME, RESERVED_NICKNAME};
 use crate::comments::{
     self, CommentParts, Discussion, DiscussionTarget, FactorySurface, Participant, Stamp,
@@ -347,6 +348,12 @@ impl<R: Runtime> Desk for AppDesk<R> {
             out.extend(found.into_iter().map(|d| (path.clone(), d)));
         });
         out
+    }
+
+    fn surface(&self, project: &str, id: &str) -> Option<AgentSurface> {
+        context::run_in(project, || {
+            crate::agent_surfaces::store::get_impl(&self.ground().ok()?.store, id).ok()
+        })
     }
 
     fn waiting(&self, project: &str, discussion: &Discussion) -> String {

@@ -787,6 +787,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("get_agent_surface", ENVIRONMENT),
     ("submit_surface_action", ENVIRONMENT),
     ("read_surface_media", ENVIRONMENT),
+    ("save_surface_document", ENVIRONMENT),
     // Embeddings index (EMB-embeddings-index.md).
     ("load_embeddings_settings", ENVIRONMENT),
     ("save_embeddings_settings", ENVIRONMENT),

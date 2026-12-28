@@ -16,6 +16,9 @@ const TEXT_MAX_CHARS: usize = 200;
 /// AGC-FR-EEYM: the most characters of the source of a `Diagram`. The agent
 /// needs all of a usual source to change its own diagram.
 const DIAGRAM_MAX_CHARS: usize = 8_000;
+/// AGC-FR-YRPZ: the most characters of the source of a `Document`. The agent
+/// needs its own report to talk about it and to write it again.
+const DOCUMENT_MAX_CHARS: usize = 24_000;
 /// The most characters of one JSON value in the rendering.
 const JSON_MAX_CHARS: usize = 2_000;
 
@@ -81,8 +84,10 @@ fn component_line(component: &Value) -> String {
     if let Some(rows) = component.get("rows").filter(|rows| rows.is_array()) {
         texts.push(format!("rows {}", compact(rows)));
     }
+    if kind == "Document" {
+        texts.push(format!("Markdown source\n{}\n", document_text(component)));
     // AGC-FR-EEYM.
-    if let Some(source) = component.get("source").and_then(Value::as_str) {
+    } else if let Some(source) = component.get("source").and_then(Value::as_str) {
         let diagram = component.get("kind").and_then(Value::as_str).unwrap_or("?");
         texts.push(format!("{diagram} source\n{}\n", bounded(source, DIAGRAM_MAX_CHARS)));
     }
@@ -119,6 +124,20 @@ fn collect_texts(value: &Value, texts: &mut Vec<String>) {
     }
 }
 
+/// AGC-FR-YRPZ: the source of a `Document`, with a line that says where it is
+/// cut.
+fn document_text(component: &Value) -> String {
+    let source = component.get("source").and_then(Value::as_str).unwrap_or_default();
+    let all = source.chars().count();
+    let mut text = bounded(source, DOCUMENT_MAX_CHARS);
+    if all > DOCUMENT_MAX_CHARS {
+        text.push_str(&format!(
+            "\n[The rest of this document is left out: it has {all} characters.]"
+        ));
+    }
+    text
+}
+
 fn bounded(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         return text.to_string();
@@ -153,5 +172,26 @@ mod tests {
         let whole = "x".repeat(8_000);
         assert!(line(&whole).ends_with(&format!("\n{whole}\n")));
         assert!(line(&format!("{whole}y")).ends_with(&format!("\n{whole}…\n")));
+    }
+
+    // AGC-FR-YRPZ: a report reads whole up to its bound. A longer one says that
+    // it is cut.
+    #[test]
+    fn a_document_reads_with_its_source() {
+        let line = |source: &str| {
+            component_line(&serde_json::json!({
+                "id": "root", "component": "Document", "title": "Coverage", "source": source,
+            }))
+        };
+        assert_eq!(
+            line("# One\n\nText."),
+            "- root Document: \"Coverage\", Markdown source\n# One\n\nText.\n"
+        );
+        let whole = "x".repeat(DOCUMENT_MAX_CHARS);
+        assert!(line(&whole).ends_with(&format!("\n{whole}\n")));
+        let cut = line(&format!("{whole}y"));
+        assert!(
+            cut.ends_with("…\n[The rest of this document is left out: it has 24001 characters.]\n")
+        );
     }
 }

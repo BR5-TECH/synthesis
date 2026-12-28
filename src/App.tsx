@@ -47,6 +47,7 @@ import { useTerminalThemeSync } from "./hooks/useTerminalThemeSync";
 import { useEditorZoomGestures } from "./hooks/useEditorZoomGestures";
 import { useEditorZoomMenu } from "./hooks/useEditorZoomMenu";
 import { isZoomableTab } from "./state/editorZoom";
+import { useSurfaceDocumentViewOpen } from "./state/surfaceDocument";
 import { useShellSession } from "./hooks/useShellSession";
 import { useVerticalPanel } from "./hooks/useVerticalPanel";
 import { useBottomPanel } from "./hooks/useBottomPanel";
@@ -223,7 +224,9 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
 
   // SNV-FR-QHMA / SNV-FR-IPCN: the Zoom submenu shows the level, and its items
   // are enabled only while the active tab is zoomable (EZM-FR-JGRP).
-  useEditorZoomMenu(isZoomableTab(s.activeT));
+  // SDV-FR-LGNV: the document view is a zoom region over each tab.
+  const documentViewOpen = useSurfaceDocumentViewOpen();
+  useEditorZoomMenu(isZoomableTab(s.activeT) || documentViewOpen);
 
   // SNV-FR-08..13 / SNV-FR-38..40: once the main shell is mounted, restore the
   // persisted main-window dimensions/maximized state — or default to maximized

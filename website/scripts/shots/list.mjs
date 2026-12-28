@@ -126,6 +126,18 @@ export const SHOTS = {
     height: 930,
     steps: openProject,
   },
+  report: {
+    query: { talkNow: "1", side: "0", report: "" },
+    width: 1000,
+    height: 930,
+    async steps(page) {
+      await openProject(page);
+      const card = page.locator(".surface-document-card").last();
+      await card.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(1000);
+      return card;
+    },
+  },
   conflicts: {
     query: { talkNow: "1", side: "0", conflicts: "" },
     width: 1180,

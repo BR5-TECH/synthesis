@@ -381,7 +381,7 @@ fn a_surface_of_a_group_agent_is_recorded_on_its_own_turn() {
     h.join_turns();
     assert_eq!(group.mode, "synthesis");
     let arch = h.terminal.lock().unwrap().iter().find(|t| t.nickname == "arch").cloned().unwrap();
-    assert_eq!(arch.state, AgentTurnState::AwaitingReply);
+    assert_eq!(arch.state, AgentTurnState::Delivered);
     let folded = folded_discussion(&h, &task_id, &thread.id);
     let shown: Vec<_> = folded
         .comments

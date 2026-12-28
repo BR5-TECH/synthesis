@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use super::super::encode::{Encoder, Said};
 use super::super::input::parse;
 use super::{says, types, Shown};
+use crate::agent_servers::fake_desk::panel;
 use crate::agent_servers::{Outcome, ToolState};
 use crate::agui_events::{Event, LiveBatch};
 use crate::comments::AnswerUsage;
@@ -187,6 +188,23 @@ fn a_tool_call_is_told_one_time_and_stays() {
     assert_eq!(results, ["done", "failed"]);
     let ids: Vec<&Value> = p.shown.0.iter().map(|m| &m["id"]).collect();
     assert_eq!(ids, ["u1", "k1", "k1-r", "k2"], "the snapshot of the text");
+}
+
+// AGS-FR-ZXCG: text that is set aside after a panel leaves the panel.
+#[test]
+fn a_snapshot_keeps_the_panels() {
+    let mut p = pair(true);
+    p.stored("c1", "arch", "Look.");
+    let event = p.encoder.panel(&panel("s1"));
+    p.read(vec![event]);
+    p.live(0, text("m1", "Hm"));
+    p.live(1, end("m1"));
+    p.live(2, aside());
+    let kept: Vec<_> = p.shown.0.iter().map(|m| (&m["id"], &m["role"])).collect();
+    assert_eq!(
+        kept[1..],
+        [(&json!("c1"), &json!("assistant")), (&json!("s1"), &json!("activity"))]
+    );
 }
 
 // AGS-FR-OKNG, AGS-FR-THFK, AGS-FR-VFYD, AGS-FR-IWYH, AGS-FR-VKKQ.

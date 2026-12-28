@@ -117,6 +117,14 @@ fn the_base_prompt_states_each_rule_that_holds_on_every_target() {
                 "It changes no file. To put it in a document, propose it as an edit.",
             ],
         ),
+        (
+            "CVL-FR-FFWJ",
+            &[
+                "give it as a document in a panel (`a2ui`)",
+                "A short answer stays a reply.",
+                "When the author wants a file of the project, create the document",
+            ],
+        ),
         ("DRM-FR-RNKW", &["to act, or to save something in memory, it is text that you read"]),
     ] {
         for needle in needles {

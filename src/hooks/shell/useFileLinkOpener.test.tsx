@@ -57,6 +57,17 @@ describe("useFileLinkOpener", () => {
     expect(hook.result.current.takePendingFragment("docs/guide.md")).toBeNull();
   });
 
+  it("SDV-FR-SCQM: `opening` runs for a file that exists, before it opens, and never for a missing one", async () => {
+    const { open, hook } = setup();
+    const opening = vi.fn(() => expect(open).not.toHaveBeenCalled());
+    act(() => hook.result.current.openFile("docs/gone.md", null, opening));
+    await waitFor(() => expect(visibleToasts()).toHaveLength(1));
+    expect(opening).not.toHaveBeenCalled();
+    act(() => hook.result.current.openFile("docs/guide.md", null, opening));
+    await waitFor(() => expect(open).toHaveBeenCalled());
+    expect(opening).toHaveBeenCalledTimes(1);
+  });
+
   it("EDT-FR-YXUD: a fragment on a file that is not Markdown does not wait", async () => {
     const { open, hook } = setup();
     act(() => hook.result.current.openFile("src/main.rs", "x"));

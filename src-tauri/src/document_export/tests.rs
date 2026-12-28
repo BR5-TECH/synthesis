@@ -7,7 +7,7 @@ use tempfile::TempDir;
 
 use super::commands::{run_export, ExportJob, ExportProgress};
 use super::convert::Format;
-use super::source::{check_doc_artifact, resolve_identifier};
+use super::source::{check_doc_artifact, resolve_identifier, ExportRoots, ExportSource};
 use super::*;
 use crate::fs::RootFs;
 use crate::logging::{Domain, LogBuffer, LogFilter, LogLevel};
@@ -36,7 +36,7 @@ impl Project {
 
     fn job(&self, path: &str, destination: String) -> ExportJob {
         ExportJob {
-            path: path.into(),
+            source: file(path),
             format: Format::Docx,
             include_frontmatter: false,
             destination,
@@ -48,6 +48,14 @@ impl Project {
     fn destination(&self, name: &str) -> String {
         self.out.path().join(name).to_string_lossy().into_owned()
     }
+}
+
+fn file(path: &str) -> ExportSource {
+    ExportSource::File { path: path.into() }
+}
+
+fn roots(project: &RootFs) -> ExportRoots<'_> {
+    ExportRoots { project, store: Some(project) }
 }
 
 fn no_diagram(
@@ -65,7 +73,7 @@ fn run(
     let app = tauri::test::mock_app();
     let seen = Mutex::new(Vec::new());
     let emit = |p: ExportProgress| seen.lock().unwrap().push(p);
-    let outcome = run_export(app.handle(), buffer, root, job, &no_diagram, &emit);
+    let outcome = run_export(app.handle(), buffer, root.map(roots), job, &no_diagram, &emit);
     (outcome, seen.into_inner().unwrap())
 }
 
@@ -277,7 +285,7 @@ fn an_unknown_format_is_invalid_format() {
     let destination = p.destination("guide.html");
     let outcome = tauri::async_runtime::block_on(commands::export_document(
         app.handle().clone(),
-        "docs/guide.md".into(),
+        file("docs/guide.md"),
         "html".into(),
         false,
         destination.clone(),
@@ -291,6 +299,45 @@ fn an_unknown_format_is_invalid_format() {
     assert_eq!(Format::parse("Docx"), Some(Format::Docx));
 }
 
+// DXP-FR-OWLQ, DXP-FR-JYHX: the document of an agent surface exports as a file
+// does, and its relative images start at the root of the worktree.
+#[test]
+fn the_document_of_a_surface_is_an_export_source() {
+    static BUFFER: LogBuffer = LogBuffer::new();
+    let p = Project::new();
+    let store = TempDir::new().unwrap();
+    let store = RootFs::for_root(crate::changes::canonicalize_lenient(store.path()));
+    let mut surface = crate::agent_servers::fake_desk::panel("s1");
+    let source = "# Report\n\n```calm\n{\"node\": 1}\n```\n";
+    surface.messages[0]["createSurface"]["components"][0]["source"] = serde_json::json!(source);
+    let record = serde_json::to_string(&surface).unwrap();
+    store.write_text_atomic("agent-surfaces/s1.json", &record).unwrap();
+    let named = |surface: &str, component: &str| -> ExportSource {
+        let named = serde_json::json!({ "surfaceId": surface, "componentId": component });
+        serde_json::from_value(named).unwrap()
+    };
+    let roots = ExportRoots { project: &p.root, store: Some(&store) };
+    let read = super::source::read_source(roots, &named("s1", "root")).unwrap();
+    assert_eq!((read.text.as_str(), read.folder.as_os_str().is_empty()), (source, true));
+    for (name, roots, source) in [
+        ("another surface", roots, named("s2", "root")),
+        ("another component", roots, named("s1", "other")),
+        ("no store", ExportRoots { store: None, ..roots }, named("s1", "root")),
+    ] {
+        assert_eq!(super::source::read_source(roots, &source), Err(ERR_NOT_FOUND), "{name}");
+    }
+
+    let app = tauri::test::mock_app();
+    let source = named("s1", "root");
+    let calm = commands::run_list_calm_sources(app.handle(), &BUFFER, Some(roots), &source);
+    assert_eq!(calm, Ok(vec!["{\"node\": 1}".to_string()]));
+    let destination = p.destination("report.docx");
+    let job = ExportJob { source, ..p.job("", destination.clone()) };
+    let done = run_export(app.handle(), &BUFFER, Some(roots), &job, &no_diagram, &|_| {});
+    assert_eq!(done.unwrap().warnings.len(), 1, "the diagram without a picture");
+    assert!(std::fs::metadata(destination).unwrap().len() > 0);
+}
+
 // DXP-FR-TQCQ: the CALM sources of the saved file, each one time and in
 // order, with one DEBUG record that holds the count and no source text.
 #[test]
@@ -300,8 +347,12 @@ fn the_calm_sources_of_a_doc_artifact_are_listed() {
     let text = "# Guide\n\n```calm\n{\"secret-node\": 1}\n```\n\n- step\n\n  ```calm\n  {\"other\": 2}\n  ```\n\n```calm\n{\"secret-node\": 1}\n```\n";
     p.root.write_text_atomic("docs/arch.md", text).unwrap();
     let app = tauri::test::mock_app();
-    let sources =
-        commands::run_list_calm_sources(app.handle(), &BUFFER, Some(&p.root), "docs/arch.md");
+    let sources = commands::run_list_calm_sources(
+        app.handle(),
+        &BUFFER,
+        Some(roots(&p.root)),
+        &file("docs/arch.md"),
+    );
     assert_eq!(sources, Ok(vec!["{\"secret-node\": 1}".to_string(), "{\"other\": 2}".to_string()]));
     let records = backend_records(&BUFFER);
     let listed: Vec<_> = records
@@ -324,7 +375,7 @@ fn the_calm_sources_need_a_doc_artifact_and_a_project() {
     let p = Project::new();
     let app = tauri::test::mock_app();
     let list = |root: Option<&RootFs>, path: &str| {
-        commands::run_list_calm_sources(app.handle(), &BUFFER, root, path)
+        commands::run_list_calm_sources(app.handle(), &BUFFER, root.map(roots), &file(path))
     };
     assert_eq!(list(None, "docs/guide.md"), Err(ERR_NO_PROJECT_OPEN));
     assert_eq!(list(Some(&p.root), "notes/plain.md"), Err(ERR_NOT_DOC_ARTIFACT));

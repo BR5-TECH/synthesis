@@ -62,6 +62,25 @@ fn a_shown_surface_ends_the_turn_and_a_second_is_not_carried_out() {
     assert_eq!(recorded_surfaces(&h), 1);
 }
 
+// SSF-FR-BZDF / CVL-FR-CKMJ / AGC-FR-JWMZ: a report asks nothing, so its turn
+// ends delivered and nobody waits. It still ends the turn on the call.
+#[test]
+fn a_shown_report_ends_the_turn_delivered() {
+    let report = serde_json::json!([
+        {"id":"root","component":"Document","title":"Coverage","source":"# Coverage\n\nGood."}
+    ]);
+    let h = Harness::scripted(vec![Ok(shows(report)), Ok(ScriptedReply::answer("unreachable"))]);
+    h.mount();
+    h.create_agent("arch", "");
+    let (turn, task_id, thread) = run_task_turn(&h, "arch");
+
+    assert_eq!((turn.state, turn.failure), (AgentTurnState::Delivered, None));
+    assert_eq!(h.seam.requests().len(), 1, "the turn ended on its first reply");
+    let thread = folded_discussion(&h, &task_id, &thread.id);
+    assert_eq!(thread.comments.len(), 2, "one contribution");
+    assert_eq!(recorded_surfaces(&h), 1);
+}
+
 // SSF-FR-YIXE / CVL-FR-15: where the first call refused, the second call in
 // the reply gets the one at a time refusal, and the loop goes on.
 #[test]

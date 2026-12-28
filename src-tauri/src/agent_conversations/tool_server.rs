@@ -97,9 +97,11 @@ pub(super) fn serve_turn_tools(
 
 /// CVL-FR-15: how a turn ends on a call of this name, and the log message of
 /// that end. The result of the call says whether the turn ends.
-pub(super) fn end_of(name: &str) -> (TurnEnd, &'static str) {
+pub(super) fn end_of(name: &str, result: &str) -> (TurnEnd, &'static str) {
     use crate::tools as t;
-    if name == t::ask_discussion_questions::NAME {
+    if name == t::show_surface::NAME && t::show_surface::asks_nothing(result) {
+        (TurnEnd::Shown, "agent showed the author a document")
+    } else if name == t::ask_discussion_questions::NAME {
         // Told apart from the others in the record as well as in the state:
         // this turn left a durable set and no comment.
         (TurnEnd::AskedQuestions, "agent recorded a question set")

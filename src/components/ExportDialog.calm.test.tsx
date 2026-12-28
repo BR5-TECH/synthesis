@@ -198,7 +198,7 @@ describe("the CALM pictures of an export", () => {
       handlers.export_document = () => pending.promise;
       await startExport();
       const call = await exportCall();
-      expect(invokeMock).toHaveBeenCalledWith("list_export_calm_sources", { path: PATH });
+      expect(invokeMock).toHaveBeenCalledWith("list_export_calm_sources", { source: { path: PATH } });
       const list = invokeMock.mock.calls.findIndex((c) => c[0] === "list_export_calm_sources");
       const run = invokeMock.mock.calls.findIndex((c) => c[0] === "export_document");
       expect(list).toBeLessThan(run);

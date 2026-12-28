@@ -14,7 +14,13 @@ import { loadExportPreference } from "../api";
 import { getWindowProjectId } from "../api/invoke";
 import { logInfo, logWarn } from "../logging";
 import { showToast } from "./toasts";
-import type { ExportDefaults, ExportFormat, ExportRequest } from "../types";
+import type {
+  ExportDefaults,
+  ExportFormat,
+  ExportRequest,
+  ExportSource,
+  SurfaceDocumentName,
+} from "../types";
 import type { FlushResult } from "./editSessions/types";
 
 /** What the store needs of an edit session store (EDT-FR-70). */
@@ -27,8 +33,13 @@ export interface ExportSessions {
 export interface ExportDialogRequest {
   /** A new number for each opening, so each opening starts fresh. */
   id: number;
-  /** The project-relative path of the DOC artifact. */
+  /**
+   * The project-relative path of the DOC artifact, or the file name of a
+   * document of an agent surface (EXD-FR-ANGI).
+   */
   path: string;
+  /** DXP-FR-OWLQ: what the export reads. */
+  source: ExportSource;
   /** EXD-FR-WSDJ: the project of the window when the dialog opened. */
   projectId: string | null;
   /** EXD-FR-IVAE: the format the dialog opens with. */
@@ -42,6 +53,8 @@ export interface ExportDialogRequest {
   request: ExportRequest | null;
   /** Where focus goes back when the dialog closes. */
   opener: HTMLElement | null;
+  /** SDV-FR-SBAF: runs when the author closes the dialog, or the export ends in it. */
+  onClosed: (() => void) | null;
 }
 
 /** Why the dialog closed. Only for the log. */
@@ -133,11 +146,14 @@ export async function openExportDialog(
     request?: ExportRequest | null;
     sessions?: ExportSessions;
     opener?: HTMLElement | null;
+    /** EXD-FR-ANGI: a document of an agent surface, which has no buffer to write. */
+    surface?: SurfaceDocumentName;
+    onClosed?: () => void;
   } = {},
 ): Promise<boolean> {
   const projectId = getWindowProjectId();
   const call = ++latestCall;
-  const sessions = options.sessions ?? shellSessions;
+  const sessions = options.surface ? null : (options.sessions ?? shellSessions);
   if (sessions) {
     let result: FlushResult;
     try {
@@ -177,11 +193,13 @@ export async function openExportDialog(
   current = {
     id: nextId++,
     path,
+    source: options.surface ?? { path },
     projectId,
     format: options.format ?? options.request?.format ?? preference?.format ?? "pdf",
     destination: preference?.destination ?? null,
     request: options.request ?? null,
     opener: options.opener ?? null,
+    onClosed: options.onClosed ?? null,
   };
   logInfo(["frontend"], "export dialog opened", {
     fromRequest: options.request != null,
@@ -197,13 +215,16 @@ export async function openExportDialog(
  */
 export function closeExportDialog(reason: ExportCloseReason): void {
   if (current === null) return;
-  const opener = current.opener;
+  const { opener, onClosed } = current;
   const handler = closeHandler?.id === current.id ? closeHandler : null;
   current = null;
   if (handler !== null) closeHandler = null;
   if (reason === "other-overlay" || reason === "window") handler?.handle();
   emit();
-  if (reason === "done" || reason === "cancel") opener?.focus?.();
+  if (reason === "done" || reason === "cancel") {
+    opener?.focus?.();
+    onClosed?.();
+  }
 }
 
 /** Test support: forget every opening and every registration. */

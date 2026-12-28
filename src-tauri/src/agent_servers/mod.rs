@@ -24,6 +24,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::agent_conversations::{AgentTurn, DreamObserver};
 use crate::agent_memory::model::Dream;
+use crate::agent_surfaces::AgentSurface;
 use crate::agui_events::LiveBatch;
 use crate::comments::{AnswerUsage, Discussion};
 
@@ -151,6 +152,8 @@ pub trait Desk: Send + Sync + 'static {
     fn discussion(&self, project: &str, id: &str) -> Option<Discussion>;
     /// APS-FR-GXAI: the discussions about each open project, with its path.
     fn sessions(&self) -> Vec<(String, Discussion)>;
+    /// AGS-FR-VINC: the record of an agent surface.
+    fn surface(&self, project: &str, id: &str) -> Option<AgentSurface>;
     /// APS-FR-QVWX: what waits for the author in the discussion, as text.
     fn waiting(&self, project: &str, discussion: &Discussion) -> String;
     fn subscribe(&self) -> UnboundedReceiver<DeskEvent>;
@@ -178,6 +181,10 @@ pub enum SessionEvent {
         model: Option<String>,
         text: String,
         usage: Option<AnswerUsage>,
+    },
+    /// AGS-FR-VINC: the last message carries this agent surface.
+    Panel {
+        surface_id: String,
     },
     /// APS-FR-QVWX: what a turn left for the author to answer.
     Waiting {

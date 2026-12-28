@@ -406,7 +406,7 @@ pub const NOT_AN_HLD_FILE: &str = "This path is not an HLD file of the project. 
 /// An absolute path, a path escaping the project root, a path with an empty part
 /// (a second name for the same file), and a path with no content are each the same answer as a path naming nothing: `resolve_under`
 /// would refuse them, and this says so before a byte is read.
-pub(super) fn is_project_relative(path: &str) -> bool {
+pub(crate) fn is_project_relative(path: &str) -> bool {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return false;

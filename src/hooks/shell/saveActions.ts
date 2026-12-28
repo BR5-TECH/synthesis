@@ -17,6 +17,7 @@ import type { FlowSessionStore } from "../../state/flowSessions";
 import type { TaskSessionStore } from "../../state/taskSessions";
 import type { SpecMapSessionStore } from "../../state/specMap/session";
 import { nextFindForm, type FindForm } from "../../state/findState";
+import { isSurfaceDocumentViewOpen, toggleSurfaceDocumentFind } from "../../state/surfaceDocument";
 import { toggleViewFind } from "../../state/viewFind";
 import { documentReaderSessions, documentSessionKey } from "../../state/documentReader";
 import type { Tab } from "../../types";
@@ -157,6 +158,12 @@ export function createSaveActions(deps: SaveActionDeps): SaveActions {
     // author typed: the query is their own content, so what is recorded is the
     // form asked for, the kind of tab it reached, and the outcome.
     const tabKind = activeSaveTab?.kind ?? "none";
+    // SDV-FR-CWGF: the document view covers the tab, so Find is for the view.
+    if (isSurfaceDocumentViewOpen()) {
+      if (requested === "find") toggleSurfaceDocumentFind();
+      logDebug(["frontend"], "find request routed to the document view", { requested });
+      return;
+    }
     if (findTarget?.kind === "view") {
       // EFR-FR-SOQM: ⌘R opens nothing over a read-only view.
       if (requested === "replace") {

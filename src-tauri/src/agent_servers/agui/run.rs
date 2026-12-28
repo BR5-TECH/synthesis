@@ -1,6 +1,6 @@
 //! One run: from its start to the end of the work that it follows.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,6 +17,7 @@ use super::threads::{Ground, Threads};
 use crate::agent_conversations::{AgentTurnState, ToolCallState};
 use crate::agent_memory::model::DreamOutcome;
 use crate::agui_events::Event;
+use crate::comments::Attachment;
 use crate::factory::maintainer::wake::quiet_reason;
 use crate::factory::FactoryError;
 use crate::logging::{log_info, log_warn, Unpublished, BUFFER};
@@ -169,14 +170,27 @@ impl Run {
         }
         self.comment = Some(posted.comment_id.clone());
         let told = session.posted(&posted);
-        self.tell(told);
+        self.tell(told).await;
         self.follow(session, events, None).await
     }
 
     /// AGS-FR-GTBB.
     async fn history(&mut self) -> Result<Option<Outcome>, String> {
         if let Some(discussion) = &self.ground.discussion {
-            let snapshot = self.encoder.history(discussion);
+            let (project, read) = (self.ground.project.clone(), discussion.clone());
+            let surfaces = blocking(&self.desk, move |desk| {
+                let ids = read.comments.iter().flat_map(|c| &c.attachments);
+                let ids = ids.filter_map(|a| match a {
+                    Attachment::AgentSurface { surface_id } => Some(surface_id),
+                    _ => None,
+                });
+                Ok(ids
+                    .filter_map(|id| desk.surface(&project, id))
+                    .map(|surface| (surface.id.clone(), surface))
+                    .collect::<HashMap<_, _>>())
+            });
+            let surfaces = surfaces.await?;
+            let snapshot = self.encoder.history(discussion, |id| surfaces.get(id).cloned());
             self.send([snapshot]);
         }
         Ok(Some(Outcome::EndTurn))
@@ -197,7 +211,7 @@ impl Run {
     }
 
     /// Send what the session tells, up to the end of its turns.
-    fn tell(&mut self, told: Vec<SessionEvent>) {
+    async fn tell(&mut self, told: Vec<SessionEvent>) {
         for event in told {
             let events = match &event {
                 SessionEvent::UserMessage { .. } | SessionEvent::TurnStarted => Vec::new(),
@@ -209,6 +223,12 @@ impl Run {
                         events.push(Encoder::custom("quiet", json!({ "reason": reason })));
                     }
                     events
+                }
+                SessionEvent::Panel { surface_id } => {
+                    let (project, id) = (self.ground.project.clone(), surface_id.clone());
+                    let read = blocking(&self.desk, move |desk| Ok(desk.surface(&project, &id)));
+                    let surface = read.await.ok().flatten();
+                    surface.map(|surface| self.encoder.panel(&surface)).into_iter().collect()
                 }
                 SessionEvent::Waiting { id, text, .. } => {
                     self.encoder.waits(id, text);
@@ -236,7 +256,7 @@ impl Run {
             }
             DeskEvent::Discussion(discussion) => {
                 let told = session.on_discussion(&discussion);
-                self.tell(told);
+                self.tell(told).await;
             }
             DeskEvent::Turn(turn) => {
                 self.encoder.name_turn(&turn.id, &turn.nickname);
@@ -269,7 +289,7 @@ impl Run {
                     // A turn that runs again is not idle.
                     self.idle = None;
                 }
-                self.tell(told);
+                self.tell(told).await;
                 if turn.state != AgentTurnState::Running {
                     let events = self.encoder.end_preview(&turn.id);
                     self.send(events);
@@ -319,7 +339,7 @@ impl Run {
                         Woken::Nobody => {
                             // The event of its comment can come later.
                             let after = self.join_again(&mut session).await?;
-                            self.tell(after);
+                            self.tell(after).await;
                             self.quiet = true;
                         }
                     }

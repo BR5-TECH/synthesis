@@ -38,6 +38,9 @@ pub(super) enum TurnEnd {
     /// because the tool announced the one it posted into itself — the loop's own
     /// announcement is for an answer this turn now never delivers.
     Asked,
+    /// CVL-FR-CKMJ, AGC-FR-JWMZ: the turn showed a surface that asks nothing,
+    /// such as a report. Nobody waits, so the turn ends `delivered`.
+    Shown,
     /// CVL-FR-15: the turn proposed a change and ended on it — to a task's
     /// prompt, or to a prompt artifact the project holds, whichever its origin
     /// kind gave it the tool for (CVL-FR-08).
@@ -510,7 +513,7 @@ pub(super) fn run_turn_body<R: tauri::Runtime>(
             // Read from the result rather than inferred from the call's name:
             // the name says what the model asked for, and only the result says
             // whether it actually went out (CVL-FR-15).
-            let ended = plan.tool_server.ended().then(|| end_of(&call.function.name));
+            let ended = plan.tool_server.ended().then(|| end_of(&call.function.name, &result));
             if let Some((end, message)) = ended {
                 logging::log_info(
                     app,

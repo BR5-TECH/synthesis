@@ -137,7 +137,12 @@ fn the_a2ui_skill_names_its_references_and_its_examples_are_valid() {
     named.dedup();
     assert_eq!(
         named,
-        ["references/cards.md", "references/components.md", "references/examples.md"]
+        [
+            "references/cards.md",
+            "references/components.md",
+            "references/documents.md",
+            "references/examples.md"
+        ]
     );
     let mut examples = 0;
     for file in std::iter::once("SKILL.md").chain(named.iter().copied()) {
@@ -155,7 +160,7 @@ fn the_a2ui_skill_names_its_references_and_its_examples_are_valid() {
     }
     assert!(examples >= 7, "one example for each card and the examples file: {examples}");
     let description = skill.lines().find(|l| l.starts_with("description:")).unwrap().to_lowercase();
-    for word in ["panel", "form", "choice", "checklist", "comparison", "a2ui"] {
+    for word in ["panel", "form", "choice", "checklist", "comparison", "report", "a2ui"] {
         assert!(description.contains(word), "{word}");
     }
     for word in ["diagram", "chart"] {

@@ -52,7 +52,7 @@ export function connect(
 ): FlowEditResult<{ edgeId: string }> {
   const refusal = connectRefusal(doc, from, to);
   if (refusal) return { ok: false, refusal };
-  const id = mintId("e", new Set(doc.edges.map((e) => e.id)), doc.edges.length + 1);
+  const id = mintId("e", new Set(doc.edges.map((e) => e.id)));
   const edge: FlowEdge = { id, from, to, type: "blocks" };
   return { ok: true, doc: { ...doc, edges: [...doc.edges, edge] }, edgeId: id };
 }

@@ -15,7 +15,7 @@ import type { ItemDeliveryState, OpenableArtifact } from "../../types";
 import type { FlowItem } from "../../state/flowDocument";
 import { FlowCanvas, fileBinding, type FlowCanvasHandle, type FlowViewState, type IssueViewHost } from "../Flow";
 import type { BoardStatusFilter } from "../Flow/boardFilter";
-import { BandMenu, FlowPathLink, type BandMenuEntry } from "./BandMenu";
+import { BandMenu, PlanPlace, type BandMenuEntry } from "./BandMenu";
 import { PublishDialog, type PublishState } from "./dialogs";
 import type { DeliveryHost } from "./host";
 
@@ -71,7 +71,7 @@ export function FileLens(props: FileLensProps) {
       logWarn(["frontend"], "delivery publish stopped: the flow was not written", {});
       setPublish({
         phase: "failed",
-        error: "The Flow file was not written, so nothing was published.",
+        error: "Your last changes of the plan were not saved, so nothing was published.",
         createdUrls: [],
       });
       return;
@@ -149,12 +149,7 @@ export function FileLens(props: FileLensProps) {
           onOpenDraftById={host.onOpenDraftById}
           bandExtras={
             <>
-              <FlowPathLink
-                path={props.source.path}
-                {...(host.onRevealInProject
-                  ? { onReveal: () => host.onRevealInProject?.(props.source.flowId) }
-                  : {})}
-              />
+              <PlanPlace />
               <BandMenu entries={entries} />
             </>
           }

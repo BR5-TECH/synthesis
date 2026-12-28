@@ -307,7 +307,7 @@ fn reconcile_writes_no_plan_and_logs_counts() {
     let h = Harness::with_buffer(&LOG);
     h.write(FLOW, &crate::factory::orchestrator::tests_fake::plan_body().to_string());
     h.save_delivery_settings(&crate::delivery::settings::DeliverySettings {
-        source: crate::delivery::settings::DeliverySourceChoice::File { flow_id: FLOW.into() },
+        source: crate::delivery::settings::DeliverySourceChoice::plan(),
         ..Default::default()
     });
     let fx = FakeEffects::default();

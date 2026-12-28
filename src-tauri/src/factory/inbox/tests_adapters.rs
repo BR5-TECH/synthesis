@@ -402,7 +402,7 @@ fn an_unreadable_source_logs_one_warning_and_the_list_still_answers() {
     let flow = crate::factory::orchestrator::tests_fake::FLOW;
     h.write(flow, &crate::factory::orchestrator::tests_fake::plan_body().to_string());
     h.save_delivery_settings(&crate::delivery::settings::DeliverySettings {
-        source: crate::delivery::settings::DeliverySourceChoice::File { flow_id: flow.into() },
+        source: crate::delivery::settings::DeliverySourceChoice::plan(),
         ..Default::default()
     });
     h.write("docs/HLD.md", "- **A-1 Cited.** x\n");

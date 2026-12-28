@@ -11,12 +11,12 @@ use crate::delivery::github::tests::fake::*;
 use crate::delivery::machine_state::read_publish_journal;
 use crate::flow_validation::model::{Item, Kind, Priority};
 
-const FLOW: &str = "plans/fields.flow";
+const FLOW: &str = ".synthesis/plan.flow";
 
 fn file_source(h: &Harness, body: &serde_json::Value) {
     h.write(FLOW, &body.to_string());
     h.save_delivery_settings(&DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: FLOW.into() },
+        source: DeliverySourceChoice::plan(),
         ..DeliverySettings::default()
     });
 }

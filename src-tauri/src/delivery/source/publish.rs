@@ -63,6 +63,7 @@ pub fn containers_first(doc: &FlowDocument) -> Vec<&Item> {
 /// The body of the Flow file `flow_id`.
 fn read_flow(root: &crate::fs::RootFs, flow_id: &str) -> Result<String, DeliveryError> {
     let missing = || DeliveryError::new(ERR_NOT_A_FLOW, "The delivery file cannot be read.");
+    let root = crate::delivery::plan_file::root_of(root, flow_id);
     let path = crate::fs::resolve_under(root.path(), flow_id).map_err(|_| missing())?;
     root.read_text(&path).map_err(|_| missing())
 }

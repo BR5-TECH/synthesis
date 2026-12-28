@@ -86,6 +86,7 @@ fn a_save_on_an_unconfirmed_main_branch_keeps_the_bytes() {
         "spec.md".to_string(),
         "# Changed\n".to_string(),
         None,
+        None,
         Default::default(),
     )));
 

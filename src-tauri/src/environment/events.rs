@@ -23,6 +23,7 @@ pub const ENVIRONMENT_EVENTS: &[&str] = &[
     "conversation-topics-changed",
     "delegation-changed",
     "delivery-source-changed",
+    "delivery-plan-moved",
     "devcontainer-build-finished",
     "devcontainer-build-progress",
     "discussion-changed",

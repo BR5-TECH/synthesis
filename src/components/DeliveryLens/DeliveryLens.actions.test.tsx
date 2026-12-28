@@ -346,35 +346,30 @@ describe("Add existing issue (MDL-FR-PUKL)", () => {
   });
 });
 
-describe("Export to file (MDL-FR-QIXG)", () => {
-  it("MDL-FR-QIXG: the band menu offers Export to file, prefilled from the Project title, and Confirm invokes the export", async () => {
-    b.on.export_delivery_to_file = (args) => ({ flowId: String(args.path), path: String(args.path) });
+describe("Move the plan into the project (MDL-FR-QIXG)", () => {
+  const openDialog = async () => {
     const r = await openPlan();
     await userEvent.click(screen.getByRole("button", { name: "Plan actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Export to file" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Move the plan into the project" }));
     expect(r.onOverlayOpening).toHaveBeenCalled();
-    const dialog = screen.getByTestId("delivery-export-dialog");
-    const field = within(dialog).getByRole("textbox");
-    expect(field).toHaveValue("payments-board.flow");
-    await userEvent.clear(field);
-    await userEvent.type(field, "plans/delivery.txt");
-    expect(within(dialog).getByRole("button", { name: "Export" })).toBeDisabled();
-    await userEvent.clear(field);
-    await userEvent.type(field, "plans/delivery.flow");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Export" }));
+    return within(screen.getByTestId("delivery-export-dialog"));
+  };
+
+  it("MDL-FR-QIXG: the dialog says what happens, and Confirm invokes the export", async () => {
+    b.on.export_delivery_to_file = () => ({ flowId: ".synthesis/plan.flow", path: ".synthesis/plan.flow" });
+    const dialog = await openDialog();
+    expect(dialog.getByText(/If the project has an earlier plan, the copy replaces it\. Nothing changes on GitHub\./)).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Move the plan" }));
     await waitFor(() => expect(screen.queryByTestId("delivery-export-dialog")).toBeNull());
-    expect(callsOf(b, "export_delivery_to_file")).toEqual([{ path: "plans/delivery.flow" }]);
-    expect(visibleToasts()[0]).toMatchObject({ level: "Info", title: "Plan exported" });
+    expect(callsOf(b, "export_delivery_to_file")).toHaveLength(1);
+    expect(visibleToasts()[0]).toMatchObject({ level: "Info", title: "Plan moved" });
   });
 
   it("MDL-FR-QIXG: a refusal shows its error text in the dialog", async () => {
-    b.on.export_delivery_to_file = () => Promise.reject({ code: "path_exists", message: "A file is at that path." });
-    await openPlan();
-    await userEvent.click(screen.getByRole("button", { name: "Plan actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Export to file" }));
-    const dialog = screen.getByTestId("delivery-export-dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Export" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("A file is at that path.");
+    b.on.export_delivery_to_file = () => Promise.reject({ code: "write_failed", message: "The plan could not be written." });
+    const dialog = await openDialog();
+    await userEvent.click(dialog.getByRole("button", { name: "Move the plan" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("The plan could not be written.");
   });
 });
 

@@ -53,7 +53,7 @@ import {
   planQuestionSet,
 } from "./mock-openspec-plan";
 import { FLOW_PLAN_BODY, flowPlanInvoke, validateFlowPlan } from "./mock-flow-plan";
-import { deliveryInvoke } from "./mock-delivery";
+import { deliveryInvoke, PLAN_ID } from "./mock-delivery";
 import { factoryInvoke } from "./mock-factory";
 import { factoryRunInvoke, factoryRunSeeds } from "./mock-factory-runs";
 import { assistedWorkSeeds, setAssistanceStopped } from "./mock-assisted-work";
@@ -10171,7 +10171,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         return { body: longDiffRevisions().new, checksum: "sha-1" };
       // EDT-FR-73: a file whose name is not `.md` is a source file, and serving
       // it Markdown would hide the whole of what its surface does.
-      return { body: seededArtifactBody(String(a.id)), checksum: "sha-1" };
+      // DSR-FR-KKTH: the plan has the text of the seeded Flow file.
+      return { body: seededArtifactBody(a.id === PLAN_ID ? "flows/release.flow.md" : String(a.id)), checksum: "sha-1" };
     }
     case "open_artifact_by_id": {
       // PST-FR-QQAE: the answer carries the resolved type of the file, which

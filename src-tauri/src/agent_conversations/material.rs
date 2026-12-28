@@ -208,18 +208,17 @@ pub(super) fn material_of(
     match target {
         DiscussionTarget::Artifact { artifact_id } => {
             // AGC-FR-12: a file that cannot be read is omitted.
-            let Ok(path) = crate::fs::resolve_under(roots.worktree, artifact_id) else {
+            // PST-FR-BTJK: the plan file is in the synthesis root.
+            let root = &crate::delivery::plan_file::root_of(roots.worktree, artifact_id);
+            let Ok(path) = crate::fs::resolve_under(root, artifact_id) else {
                 return Material::default();
             };
-            let Ok(text) = roots.worktree.read_text(&path) else {
+            let Ok(text) = root.read_text(&path) else {
                 return Material::default();
             };
             let mut attributes = vec![("path".to_string(), artifact_id.to_string())];
             // AGC-FR-07: the type the Library shows for this same path.
-            attributes.extend(type_attribute(crate::artifacts::resolved_type(
-                roots.worktree,
-                artifact_id,
-            )));
+            attributes.extend(type_attribute(crate::artifacts::resolved_type(root, artifact_id)));
             fitted(&text, span, budget, attributes, &text_parts, ("", ""))
         }
         DiscussionTarget::Draft { draft_id } => match fragment {
@@ -303,4 +302,11 @@ fn draft_material(roots: Roots<'_>, draft_id: &str, budget: &DocumentBudget) -> 
     // say which file it means in a `propose_draft_changes` call.
     let prefix = format!("--- {path} ---\n");
     fitted(&contents.body, None, budget, attributes, &parts, (&prefix, "\n\n"))
+}
+
+/// The text that a turn about `target` gets, for the test of the root it comes from.
+#[cfg(test)]
+pub(crate) fn artifact_text_for_test(roots: Roots<'_>, target: &DiscussionTarget) -> String {
+    let material = material_of(roots, target, None, &DocumentBudget::default_window());
+    material.section.map(|section| section.body).unwrap_or_default()
 }

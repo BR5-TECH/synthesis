@@ -393,6 +393,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("get_delivery_settings", ENVIRONMENT),
     ("set_delivery_settings", ENVIRONMENT),
     ("get_delivery_source", ENVIRONMENT),
+    ("take_delivery_plan_notice", ENVIRONMENT),
     ("publish_delivery_to_github", ENVIRONMENT),
     ("export_delivery_to_file", ENVIRONMENT),
     ("load_delivery_milestones", ENVIRONMENT),

@@ -132,6 +132,9 @@ export function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
     // SMP-FR-HWIC / OSI-FR-OSWD: a project not in OpenSpec mode has no index.
     case "load_specification_map":
       return { source: "none" };
+    // DSR-FR-AKUD: no plan of an older version moved.
+    case "take_delivery_plan_notice":
+      return null;
     // DSR-FR-ZKGG / SMP-FR-TKUS: no delivery source, so the Map tab opens on
     // the Delivery lens.
     case "get_delivery_source":

@@ -355,12 +355,10 @@ fn the_delivery_file_comes_from_the_stored_settings() {
     let root = crate::fs::RootFs::for_root(dir.path());
     assert_eq!(delivery_flow_id(app.handle(), &root), None, "no stored choice");
 
-    let mut settings = DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: "plans/beta.flow".into() },
-        ..DeliverySettings::default()
-    };
+    let mut settings =
+        DeliverySettings { source: DeliverySourceChoice::plan(), ..DeliverySettings::default() };
     crate::project_settings::save_delivery_settings_to(&root, &settings).unwrap();
-    assert_eq!(delivery_flow_id(app.handle(), &root).as_deref(), Some("plans/beta.flow"));
+    assert_eq!(delivery_flow_id(app.handle(), &root).as_deref(), Some(".synthesis/plan.flow"));
 
     settings.source = DeliverySourceChoice::Github;
     crate::project_settings::save_delivery_settings_to(&root, &settings).unwrap();

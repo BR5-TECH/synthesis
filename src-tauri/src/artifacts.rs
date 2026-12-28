@@ -17,6 +17,7 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 
+use crate::delivery::plan_file::{self, PLAN_FLOW_ID};
 use crate::fs;
 use crate::project::ProjectState;
 use crate::project_settings;
@@ -90,6 +91,19 @@ pub struct ArtifactContents {
 #[serde(rename_all = "camelCase")]
 pub struct SaveResult {
     pub checksum: String,
+    /// PST-FR-HQXB: what the save did with a change of somebody else in the plan.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub others: Option<OthersChange>,
+}
+
+/// PST-FR-HQXB: the change of somebody else in the plan that a save found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OthersChange {
+    /// The file holds the body and that change.
+    Joined,
+    /// The two make no valid plan together, so the file holds the body alone.
+    Replaced,
 }
 
 /// Payload of the `"artifact changed externally"` event (PST-FR-16).
@@ -171,7 +185,7 @@ fn save_artifact_contents_impl(
         }
         return Err(e.to_string());
     }
-    Ok(SaveResult { checksum })
+    Ok(SaveResult { checksum, others: None })
 }
 
 /// PST-FR-15: load a markdown artifact's body + baseline checksum (EXC-FR-WCOM).
@@ -185,10 +199,11 @@ pub fn load_artifact_contents_by_id(
     tracker: crate::project_scope::Scoped<'_, ContentTracker>,
 ) -> Result<ArtifactContents, String> {
     // ERS-FR-DOWW: with a stream, the path resolves in the working copy of that stream.
-    if let Some(stream_id) = stream_id {
+    if let Some(stream_id) = stream_id.filter(|_| id != PLAN_FLOW_ID) {
         return crate::edit_redirect::load_in_stream(&app, &stream_id, &id);
     }
-    let root = project.require_root()?;
+    // PST-FR-BTJK.
+    let root = plan_file::root_of(&project.require_root()?, &id);
     // PST-FR-26: an `id` is a project-relative path (ASC-FR-13) and is checked
     // explicitly before any primitive runs, exactly as the mutation commands'
     // path arguments are. PST-FR-27: a symlinked id is refused on the same
@@ -211,16 +226,18 @@ pub async fn save_artifact_contents<R: tauri::Runtime>(
     id: String,
     body: String,
     stream_id: Option<String>,
+    base: Option<String>,
 ) -> Result<SaveResult, String>
 where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
     // The check can read GitHub, so the command runs off the main thread.
     crate::git::write_guard::off_main::run_write(app, "save_artifact_contents", move |app| {
-        match stream_id {
+        // PST-FR-BTJK: the plan is no file of a stream.
+        match stream_id.filter(|_| id != PLAN_FLOW_ID) {
             // ERS-FR-ZQIO: a save into a stream writes no main branch, so no check runs.
             Some(stream_id) => crate::edit_redirect::save_in_stream(&app, &stream_id, &id, &body),
-            None => save_artifact_contents_blocking(&app, &id, &body),
+            None => save_on_base(&app, &id, &body, base.as_deref()),
         }
     })
     .await
@@ -238,7 +255,20 @@ pub(crate) fn save_artifact_contents_blocking<R: tauri::Runtime>(
 where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
-    let root = crate::git::write_guard::off_main::project_root(app)?;
+    save_on_base(app, id, body, None)
+}
+
+/// PST-FR-HQXB: the save of a body that started from the text `base`.
+fn save_on_base<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    id: &str,
+    body: &str,
+    base: Option<&str>,
+) -> Result<SaveResult, String>
+where
+    tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
+{
+    let root = plan_file::root_of(&crate::git::write_guard::off_main::project_root(app)?, id);
     let tracker = app
         .try_project_store::<ContentTracker>()
         .ok_or_else(|| "content tracker unavailable".to_string())?;
@@ -247,13 +277,23 @@ where
     crate::library::ensure_inside_root(app, &root, "save_artifact_contents", id)?;
     // PST-FR-ZHVE: the main branch write check, before the write.
     // The check logs its refusal at WARN, as an expected outcome.
-    crate::git::write_guard::commands::require_active_branch_write(
-        app,
-        &root,
-        "save_artifact_contents",
-    )?;
+    // PST-FR-BTJK: the plan is on the branch `synthesis`, so it needs none.
+    if id != PLAN_FLOW_ID {
+        crate::git::write_guard::commands::require_active_branch_write(
+            app,
+            &root,
+            "save_artifact_contents",
+        )?;
+    }
     let _sequence = crate::git::write_guard::off_main::in_sequence();
-    let outcome = save_validated_artifact(&root, id, body, &tracker);
+    let joined = base.filter(|_| id == PLAN_FLOW_ID).and_then(|b| join_plan(app, &root, b, body));
+    let text = joined.as_ref().and_then(|text| text.as_deref()).unwrap_or(body);
+    let others = joined.as_ref().map(|text| match text {
+        Some(_) => OthersChange::Joined,
+        None => OthersChange::Replaced,
+    });
+    let outcome = save_validated_artifact(&root, id, text, &tracker)
+        .map(|saved| SaveResult { others, ..saved });
     if let Err(reason) = &outcome {
         // A refused write is the one thing about a save a reader will come to
         // the Logs panel for, and the PST-FR-28 refusal is invisible otherwise:
@@ -272,6 +312,39 @@ where
         );
     }
     outcome
+}
+
+/// PST-FR-HQXB: the plan of `body` with what somebody else changed in the file
+/// since `base`, or `None` where nobody did. The inner `None` is two changes that make
+/// no valid plan together.
+fn join_plan<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    root: &fs::RootFs,
+    base: &str,
+    body: &str,
+) -> Option<Option<String>>
+where
+    tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
+{
+    let there = plan_file::read(root)?;
+    let endings = project_settings::line_endings_for(root);
+    if there == endings.normalize(base) || there == endings.normalize(body) {
+        return None;
+    }
+    let joined = crate::synthesis_store::plan_merge::join(base, body, &there);
+    let fields = crate::log_fields! {
+        "joined" => joined.is_some(),
+        "own_values" => joined.as_ref().map_or(0, |(_, conflicts)| *conflicts),
+    };
+    let domains = &[crate::logging::Domain::Backend];
+    crate::logging::log_info(
+        app,
+        &crate::logging::BUFFER,
+        domains,
+        "the plan was saved over the change of somebody else",
+        fields,
+    );
+    Some(joined.map(|(text, _)| text))
 }
 
 /// PST-FR-15 + PST-FR-28 core: validate what needs validating, then write.
@@ -336,7 +409,7 @@ pub(crate) fn save_validated_untracked(
     let body = project_settings::line_endings_for(root).normalize(body);
     let checksum = fs::sha256_bytes(body.as_bytes());
     root.write_text_atomic(&path, &body).map_err(|e| e.to_string())?;
-    Ok(SaveResult { checksum })
+    Ok(SaveResult { checksum, others: None })
 }
 
 /// The kind hint the UI routes on (PST-FR-08): a
@@ -456,7 +529,7 @@ pub fn open_artifact_by_id(
     id: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<OpenedArtifact, String> {
-    let root = project.require_root()?;
+    let root = plan_file::root_of(&project.require_root()?, &id);
     open_artifact_by_id_impl(&root, &id)
 }
 

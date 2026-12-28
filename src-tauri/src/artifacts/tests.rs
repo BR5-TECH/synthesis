@@ -80,7 +80,7 @@ fn artifact_contents_wire_shapes_are_camelcase() {
     let c =
         serde_json::to_value(ArtifactContents { body: "b".into(), checksum: "c".into() }).unwrap();
     assert!(c.get("body").is_some() && c.get("checksum").is_some());
-    let s = serde_json::to_value(SaveResult { checksum: "c".into() }).unwrap();
+    let s = serde_json::to_value(SaveResult { checksum: "c".into(), others: None }).unwrap();
     assert!(s.get("checksum").is_some());
     // The event payload speaks camelCase (`artifactId`) — pin it.
     let e = serde_json::to_value(ArtifactChangedPayload {

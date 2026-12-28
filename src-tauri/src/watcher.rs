@@ -299,12 +299,8 @@ pub fn start_watching<R: tauri::Runtime>(
             // checkout, a pull, a ref write — so the root branch tip, the
             // branch, or the HEAD may have moved. The count holds the
             // working-tree paths plus the Git-directory paths.
-            // FOR-FR-MDXF: a change of the plan's Flow file.
-            crate::factory::orchestrator::recompute::note_changed_paths(
-                &app_handle,
-                &root_owned,
-                &changed,
-            );
+            // TCV-FR-EPRR.
+            crate::factory::orchestrator::recompute::note_changed_paths(&app_handle, &changed);
             if changes_count > changed.len() {
                 crate::embeddings::note_root_tip_check(&app_handle);
                 // SBM-FR-HAUC: the code branch can have lost its old copies.

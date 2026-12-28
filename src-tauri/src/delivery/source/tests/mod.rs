@@ -4,7 +4,6 @@
 //! network.
 
 use serde_json::json;
-use tauri::Manager as _;
 
 use super::export::export_impl;
 use super::milestones::{milestone_order, milestones_impl, milestones_of};
@@ -19,7 +18,9 @@ use crate::delivery::settings::{CreateTypes, MappedKind};
 use crate::flow_validation::model::parse_valid;
 use crate::logging::{LogBuffer, LogFilter};
 
-const FLOW: &str = "plans/delivery.flow";
+mod plan;
+
+const FLOW: &str = ".synthesis/plan.flow";
 
 /// A Flow of a milestone, an epic in it, a task in the epic, a second task,
 /// a `blocks` edge, and a `relates` edge.
@@ -46,7 +47,7 @@ fn flow_body() -> String {
 fn file_source(h: &Harness, body: &str) {
     h.write(FLOW, body);
     h.save_delivery_settings(&DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: FLOW.into() },
+        source: DeliverySourceChoice::plan(),
         ..DeliverySettings::default()
     });
 }
@@ -58,49 +59,28 @@ fn records(buffer: &LogBuffer) -> String {
     serde_json::to_string(&page.records).unwrap()
 }
 
-/// DSR-FR-AECK, DSR-FR-EDHP, DSR-FR-RHUM, DSR-FR-ZKGG: the resolution of each
-/// choice.
+/// DSR-FR-AECK, DSR-FR-EDHP, DSR-FR-RHUM, DSR-FR-ZKGG, DSR-FR-WTTJ, GPP-FR-OVOS: the
+/// resolution of each choice, with and without a plan file. A file of an older
+/// version is no plan until it is copied.
 #[test]
 fn each_choice_resolves() {
-    let flow = |id: &str| id == "a.flow";
     let github = |p: &str| Resolved::Github { project_node_id: p.into() };
     let none =
         |reason, id: Option<&str>| Resolved::None { reason, flow_id: id.map(str::to_string) };
-    assert_eq!(resolve_choice(&DeliverySourceChoice::Automatic, Some("P"), flow), github("P"));
-    assert_eq!(
-        resolve_choice(&DeliverySourceChoice::Automatic, None, flow),
-        none(NoneReason::NoSource, None)
-    );
-    assert_eq!(resolve_choice(&DeliverySourceChoice::Github, Some("P"), flow), github("P"));
-    assert_eq!(
-        resolve_choice(&DeliverySourceChoice::Github, Some("  "), flow),
-        none(NoneReason::GithubProjectUnset, None)
-    );
-    let file = |id: &str| DeliverySourceChoice::File { flow_id: id.into() };
-    assert_eq!(
-        resolve_choice(&file("a.flow"), None, flow),
-        Resolved::File { flow_id: "a.flow".into() }
-    );
-    assert_eq!(
-        resolve_choice(&file("b.md"), Some("P"), flow),
-        none(NoneReason::DeliveryFileMissing, Some("b.md"))
-    );
-}
-
-/// GPP-FR-OVOS, DSR-FR-AECK: the selected GitHub Project is the delivery, so
-/// a change of the selection changes which plan the source names.
-#[test]
-fn the_selected_project_is_the_delivery() {
-    let flow = |_: &str| false;
-    for choice in [DeliverySourceChoice::Automatic, DeliverySourceChoice::Github] {
-        assert_eq!(
-            resolve_choice(&choice, Some("P1"), flow),
-            Resolved::Github { project_node_id: "P1".into() }
-        );
-        assert_eq!(
-            resolve_choice(&choice, Some("P2"), flow),
-            Resolved::Github { project_node_id: "P2".into() }
-        );
+    let missing = |id| none(NoneReason::DeliveryFileMissing, Some(id));
+    let old = DeliverySourceChoice::old("plans/a.flow");
+    let (automatic, on_github) = (DeliverySourceChoice::Automatic, DeliverySourceChoice::Github);
+    for (choice, project, has_plan, resolved) in [
+        (&automatic, Some("P1"), true, github("P1")),
+        (&automatic, Some("P2"), false, github("P2")),
+        (&automatic, None, true, none(NoneReason::NoSource, None)),
+        (&on_github, Some("P1"), true, github("P1")),
+        (&on_github, Some("  "), true, none(NoneReason::GithubProjectUnset, None)),
+        (&DeliverySourceChoice::plan(), Some("P1"), true, Resolved::File { flow_id: FLOW.into() }),
+        (&DeliverySourceChoice::plan(), Some("P1"), false, missing(FLOW)),
+        (&old, None, true, missing("plans/a.flow")),
+    ] {
+        assert_eq!(resolve_choice(choice, project, has_plan), resolved, "{choice:?} {project:?}");
     }
 }
 
@@ -127,14 +107,10 @@ fn the_source_resolves_in_the_frontend_shape() {
         serde_json::to_value(get_source_impl(&app).unwrap()).unwrap(),
         json!({ "kind": "file", "flowId": FLOW, "path": FLOW })
     );
-    h.write("notes/x.md", "# x");
-    h.save_delivery_settings(&DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: "notes/x.md".into() },
-        ..Default::default()
-    });
+    std::fs::remove_file(h.dir.path().join(FLOW)).unwrap();
     assert_eq!(
         serde_json::to_value(get_source_impl(&app).unwrap()).unwrap(),
-        json!({ "kind": "none", "reason": "delivery_file_missing", "flowId": "notes/x.md" })
+        json!({ "kind": "none", "reason": "delivery_file_missing", "flowId": FLOW })
     );
 
     // DSR-FR-EDHP: a GitHub source with its Project, repository, and
@@ -194,9 +170,9 @@ fn settings_validation_refuses_shared_types() {
 }
 
 /// DSR-FR-HOEW, DSR-FR-ZJMC, DSR-FR-NFFP, DSR-FR-EGFF: the settings are
-/// stored and returned, with defaults applied; a `file` choice that is no Flow
-/// is `not_a_flow` and writes nothing; each stored change emits the resolved
-/// source.
+/// stored and returned, with defaults applied; each stored change emits the
+/// resolved source. DSR-FR-ORCL: an import of a file that is no plan is refused
+/// and writes nothing.
 #[test]
 fn settings_are_stored_and_announced() {
     let h = Harness::new();
@@ -205,15 +181,18 @@ fn settings_are_stored_and_announced() {
     assert_eq!(get_settings_impl(&app).unwrap(), DeliverySettings::default());
     h.write("notes/x.md", "# x");
     let before = std::fs::read_to_string(h.dir.path().join(".synthesis/project.toml")).ok();
-    let refused = set_settings_impl(
-        &app,
-        DeliverySettings {
-            source: DeliverySourceChoice::File { flow_id: "notes/x.md".into() },
-            ..Default::default()
-        },
-    )
-    .unwrap_err();
-    assert_eq!(refused.code, ERR_NOT_A_FLOW);
+    h.write("plans/bad.flow", "{ \"version\": 2 }");
+    let import = |from: &str| DeliverySettings {
+        source: DeliverySourceChoice::import(from),
+        ..Default::default()
+    };
+    for (from, code) in [
+        ("notes/x.md", ERR_NOT_A_FLOW),
+        ("plans/none.flow", ERR_NOT_A_FLOW),
+        ("plans/bad.flow", ERR_FLOW_INVALID),
+    ] {
+        assert_eq!(set_settings_impl(&app, import(from)).unwrap_err().code, code, "{from}");
+    }
     let invalid = DeliverySettings {
         create_types: CreateTypes { epic: "".into(), ..Default::default() },
         ..Default::default()
@@ -221,10 +200,10 @@ fn settings_are_stored_and_announced() {
     assert_eq!(set_settings_impl(&app, invalid).unwrap_err().code, ERR_INVALID_SETTINGS);
     assert_eq!(std::fs::read_to_string(h.dir.path().join(".synthesis/project.toml")).ok(), before);
     assert!(events.lock().unwrap().is_empty(), "a refusal announces nothing");
+    assert!(!h.dir.path().join(FLOW).exists(), "a refusal makes no plan");
 
-    h.write(FLOW, "");
     let wanted = DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: FLOW.into() },
+        source: DeliverySourceChoice::plan(),
         untyped: Some(MappedKind::Task),
         ..Default::default()
     };
@@ -250,7 +229,7 @@ fn no_project_is_refused() {
     );
     assert_eq!(get_source_impl(&app).unwrap_err().code, "no_project_open");
     assert_eq!(publish_impl(&app).unwrap_err().code, "no_project_open");
-    assert_eq!(export_impl(&app, "a.flow").unwrap_err().code, "no_project_open");
+    assert_eq!(export_impl(&app).unwrap_err().code, "no_project_open");
     assert_eq!(milestones_impl(&app, false).unwrap_err().code, "no_project_open");
     let text = records(&LOG);
     for op in [
@@ -278,7 +257,7 @@ fn a_publish_needs_a_file_source_and_a_valid_configuration() {
     h.fake.lock().status_field = None;
     assert_eq!(publish_impl(&h.handle()).unwrap_err().code, "status_field_missing");
     assert!(h.fake.writes().is_empty(), "a refused publish changes nothing");
-    assert_eq!(h.delivery_settings().source, DeliverySourceChoice::File { flow_id: FLOW.into() });
+    assert_eq!(h.delivery_settings().source, DeliverySourceChoice::plan());
 }
 
 /// DSR-FR-GXSE: an invalid Flow is `flow_invalid` with its report; a `blocks`
@@ -401,7 +380,7 @@ fn a_failed_publish_resumes_from_its_journal() {
     assert_eq!(journal.items.len(), 2);
     assert_eq!((journal.items["t2"].number, journal.items["m1"].number), (101, 1));
     assert!(journal.items.values().all(|e| e.complete), "each create was whole");
-    assert_eq!(h.delivery_settings().source, DeliverySourceChoice::File { flow_id: FLOW.into() });
+    assert_eq!(h.delivery_settings().source, DeliverySourceChoice::plan());
 
     h.fake.lock().writes_before_failure = None;
     h.fake.lock().calls.clear();
@@ -419,20 +398,17 @@ fn a_failed_publish_resumes_from_its_journal() {
     assert_eq!(h.fake.lock().issues.len(), 3, "no second issue of t2");
 }
 
-/// DSR-FR-OIAS: a source that is not `github`, and a path that exists, are
-/// refused; a read that fails is the export's error.
+/// DSR-FR-OIAS: a source that is not `github` is refused; a read that fails is the
+/// export's error.
 #[test]
-fn an_export_needs_a_github_source_and_a_new_path() {
+fn an_export_needs_a_github_source() {
     let h = Harness::new();
-    assert_eq!(export_impl(&h.handle(), "a.flow").unwrap_err().code, ERR_NOT_GITHUB_SOURCE);
+    assert_eq!(export_impl(&h.handle()).unwrap_err().code, ERR_NOT_GITHUB_SOURCE);
     let h = Harness::github_plan();
-    h.write("plans/old.flow", "");
-    assert_eq!(export_impl(&h.handle(), "plans/old.flow").unwrap_err().code, ERR_PATH_EXISTS);
-    assert_eq!(export_impl(&h.handle(), "plans/x.md").unwrap_err().code, ERR_NOT_A_FLOW);
     h.fake.lock().read_error = Some("github_unreachable".into());
-    assert_eq!(export_impl(&h.handle(), "plans/new.flow").unwrap_err().code, "github_unreachable");
+    assert_eq!(export_impl(&h.handle()).unwrap_err().code, "github_unreachable");
     crate::delivery::github::load_plan_impl(&h.handle(), false).unwrap_err();
-    assert!(!h.dir.path().join("plans/new.flow").exists());
+    assert!(!h.dir.path().join(FLOW).exists());
 
     // A read cache exists: the failed read answers a stale plan, and the
     // export refuses it with the error of the read and writes nothing.
@@ -441,52 +417,46 @@ fn an_export_needs_a_github_source_and_a_new_path() {
     h.fake.lock().read_error = Some("github_unreachable".into());
     let stale = crate::delivery::github::load_plan_impl(&h.handle(), true).unwrap();
     assert!(stale.stale, "a load answers stale");
-    assert_eq!(export_impl(&h.handle(), "plans/new.flow").unwrap_err().code, "github_unreachable");
-    assert!(!h.dir.path().join("plans/new.flow").exists());
+    assert_eq!(export_impl(&h.handle()).unwrap_err().code, "github_unreachable");
+    assert!(!h.dir.path().join(FLOW).exists());
     assert_eq!(h.delivery_settings().source, DeliverySourceChoice::Automatic);
     let layout = load_layout(
         &h.handle(),
         &crate::logging::BUFFER,
         &h.machine_store(),
-        "flow:plans/new.flow",
+        &format!("flow:{FLOW}"),
     )
     .unwrap();
     assert!(layout.items.is_empty(), "no layout is copied");
 }
 
-/// DSR-FR-RZUH, DSR-FR-JWYO: an export whose settings write fails removes the
-/// file it wrote, so the source stays GitHub and a retry does not get
-/// `path_exists`. The retry completes.
+/// DSR-FR-JWYO: an export that fails leaves the plan file as it was, and the source
+/// stays GitHub.
 #[cfg(unix)]
 #[test]
-fn a_failed_export_leaves_no_file_that_blocks_a_retry() {
+fn a_failed_export_keeps_the_plan_file() {
     use std::os::unix::fs::PermissionsExt;
     let h = Harness::github_plan();
+    h.write(FLOW, "");
     crate::delivery::github::load_plan_impl(&h.handle(), true).unwrap();
-    let settings_dir = h.dir.path().join(".synthesis");
-    assert!(settings_dir.is_dir(), "the settings folder exists");
+    let folder = h.dir.path().join(".synthesis");
+    let mode =
+        |m: u32| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(m)).unwrap();
     let before = h.delivery_settings().source;
-    let mode = |m: u32| {
-        std::fs::set_permissions(&settings_dir, std::fs::Permissions::from_mode(m)).unwrap()
-    };
-    // The settings folder refuses new files: the settings write fails.
     mode(0o555);
-    let failed = export_impl(&h.handle(), "plans/out.flow");
+    let failed = export_impl(&h.handle());
     mode(0o755);
-    assert_eq!(failed.unwrap_err().code, ERR_SETTINGS_UNREADABLE);
-    assert!(!h.dir.path().join("plans/out.flow").exists(), "the new file is removed");
-    assert_eq!(h.delivery_settings().source, before, "the source does not change");
-    let handle = h.handle();
-    let tracker = handle.state::<crate::artifacts::ContentTracker>();
-    assert_eq!(tracker.current("plans/out.flow"), None, "the tracker forgets the file");
+    assert_eq!(failed.unwrap_err().code, export::ERR_WRITE_FAILED);
+    assert_eq!((h.read(FLOW).as_str(), h.delivery_settings().source), ("", before));
 
-    let result = export_impl(&h.handle(), "plans/out.flow").expect("the retry completes");
-    assert_eq!(result.flow_id, "plans/out.flow");
-    assert!(h.dir.path().join("plans/out.flow").exists());
-    assert_eq!(
-        h.delivery_settings().source,
-        DeliverySourceChoice::File { flow_id: "plans/out.flow".into() }
-    );
+    // The settings are the last step: where they fail, the text goes back.
+    for before in [Some("{}"), None] {
+        h.write(FLOW, "new");
+        export::restore(&h.handle(), &h.root(), before.map(str::to_string));
+        assert_eq!(crate::delivery::plan_file::read(&h.root()).as_deref(), before);
+    }
+    export_impl(&h.handle()).expect("the retry completes");
+    assert_eq!(h.delivery_settings().source, DeliverySourceChoice::plan());
 }
 
 /// DSR-FR-RZUH, DSR-FR-JWYO, DSR-FR-EGFF: an export writes a version 3 Flow
@@ -526,12 +496,9 @@ fn an_export_moves_the_plan_to_a_file() {
     let events = listen(&h.handle(), DELIVERY_SOURCE_CHANGED);
     h.fake.lock().calls.clear();
 
-    let result = export_impl(&h.handle(), "plans/out.flow").unwrap();
-    assert_eq!(
-        serde_json::to_value(&result).unwrap(),
-        json!({ "flowId": "plans/out.flow", "path": "plans/out.flow" })
-    );
-    let body = std::fs::read_to_string(h.dir.path().join("plans/out.flow")).unwrap();
+    let result = export_impl(&h.handle()).unwrap();
+    assert_eq!(serde_json::to_value(&result).unwrap(), json!({ "flowId": FLOW, "path": FLOW }));
+    let body = std::fs::read_to_string(h.dir.path().join(FLOW)).unwrap();
     let doc = parse_valid(&body).expect("a valid Flow");
     assert_eq!((doc.version, doc.name.as_deref()), (3, Some("Roadmap")));
     assert_eq!(doc.items.len(), 5);
@@ -542,12 +509,9 @@ fn an_export_moves_the_plan_to_a_file() {
     );
     assert!(!body.contains("https://"), "no tracker reference");
     let copied =
-        load_layout(&h.handle(), &crate::logging::BUFFER, &store, "flow:plans/out.flow").unwrap();
+        load_layout(&h.handle(), &crate::logging::BUFFER, &store, &format!("flow:{FLOW}")).unwrap();
     assert_eq!(copied, layout);
-    assert_eq!(
-        h.delivery_settings().source,
-        DeliverySourceChoice::File { flow_id: "plans/out.flow".into() }
-    );
+    assert_eq!(h.delivery_settings().source, DeliverySourceChoice::plan());
     assert!(h.fake.writes().is_empty(), "nothing changes on GitHub");
     assert_eq!(
         read_delivery_overlay(&h.handle(), &crate::logging::BUFFER, &store, PROJECT).unwrap(),
@@ -700,9 +664,8 @@ fn operations_log_without_content() {
     set_settings_impl(&h.handle(), stored).unwrap();
     publish_impl(&h.handle()).unwrap();
     milestones_impl(&h.handle(), false).unwrap();
-    h.write("plans/taken.flow", "");
-    export_impl(&h.handle(), "plans/taken.flow").unwrap_err();
-    export_impl(&h.handle(), "plans/out.flow").unwrap();
+    export_impl(&h.handle()).unwrap();
+    export_impl(&h.handle()).unwrap_err();
 
     let list = record_list(&LOG);
     let one = |message: &str| {
@@ -743,7 +706,7 @@ fn operations_log_without_content() {
         .expect("the refused export is logged");
     assert_eq!(
         (refused.level, field(refused, "code")),
-        (LogLevel::Warn, Some(json!(ERR_PATH_EXISTS)))
+        (LogLevel::Warn, Some(json!(ERR_NOT_GITHUB_SOURCE)))
     );
     let text = serde_json::to_string(&list).unwrap();
     for (index, marker) in [
@@ -833,14 +796,21 @@ fn the_github_cache_is_searched_for_a_draft() {
     );
     assert_eq!(find("other"), json!([]));
     assert!(h.fake.calls().is_empty(), "no request: {:?}", h.fake.calls());
-    // A file source searches no GitHub plan.
-    file_source(&h, "");
+    // A file source searches the plan, and no GitHub plan.
+    let plan = json!({ "version": 3, "name": "Plan", "items": [
+        { "id": "p1", "kind": "task", "name": "Planned", "draftId": linked }
+    ], "edges": [] });
+    file_source(&h, &plan.to_string());
     assert!(crate::delivery::github::cached_delivery_plan(&h.handle(), &root).is_none());
     assert_eq!(
         find(&linked),
-        json!([{ "flowId": "plans/side.flow", "flowName": "Side", "delivery": false,
-                 "itemId": "s1", "itemName": "Side task", "kind": "task" }]),
-        "the Flow files alone"
+        json!([
+            { "flowId": "plans/side.flow", "flowName": "Side", "delivery": false,
+              "itemId": "s1", "itemName": "Side task", "kind": "task" },
+            { "flowId": FLOW, "flowName": "Plan", "delivery": true,
+              "itemId": "p1", "itemName": "Planned", "kind": "task" }
+        ]),
+        "the Flow files and the plan"
     );
 }
 
@@ -870,10 +840,8 @@ fn a_source_change_moves_no_plan_data() {
     };
     let before = snapshot(&h);
     h.fake.lock().calls.clear();
-    let to_file = DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: FLOW.into() },
-        ..DeliverySettings::default()
-    };
+    let to_file =
+        DeliverySettings { source: DeliverySourceChoice::plan(), ..DeliverySettings::default() };
     set_settings_impl(&h.handle(), to_file).unwrap();
     assert_eq!(snapshot(&h), before, "the file choice moves nothing");
     let to_github =

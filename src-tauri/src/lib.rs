@@ -452,6 +452,7 @@ pub(crate) fn commands(
         delivery::source::get_delivery_settings,
         delivery::source::set_delivery_settings,
         delivery::source::get_delivery_source,
+        delivery::source::take_delivery_plan_notice,
         delivery::source::publish::publish_delivery_to_github,
         delivery::source::export::export_delivery_to_file,
         delivery::source::milestones::load_delivery_milestones,

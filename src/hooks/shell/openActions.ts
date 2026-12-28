@@ -90,7 +90,7 @@ export function createOpenActions(deps: OpenActionDeps): OpenActions {
   const openRuns = () => showBottom("runs");
 
   const openArtifact = (item: OpenableArtifact) => {
-    // LIB-FR-JTXR / MDL-FR-YSMB: the delivery's Flow file opens the Map tab on
+    // MDL-FR-YSMB: the delivery's Flow file opens the Map tab on
     // its Delivery lens, and no Flow tab, whichever surface asks.
     if (item.id && item.id === deliveryFlowId(specMap.snapshot().deliverySource)) {
       logDebug(["frontend"], "delivery flow routed to the map", { rule: "MDL-FR-YSMB" });

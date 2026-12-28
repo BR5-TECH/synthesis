@@ -5,7 +5,7 @@ use super::*;
 use crate::delivery::settings::DeliverySourceChoice;
 use crate::tools::plan_issue_read::milestones::ListPlanMilestonesTool;
 
-const FLOW: &str = "plans/p.flow";
+const FLOW: &str = ".synthesis/plan.flow";
 
 const BODY: &str = r#"{
   "version": 3,
@@ -22,7 +22,7 @@ fn flow_fixture() -> PlanFixture {
     let f = PlanFixture::new();
     f.h.write(FLOW, BODY);
     f.h.save_delivery_settings(&DeliverySettings {
-        source: DeliverySourceChoice::File { flow_id: FLOW.into() },
+        source: DeliverySourceChoice::plan(),
         ..DeliverySettings::default()
     });
     f.h.fake.lock().calls.clear();

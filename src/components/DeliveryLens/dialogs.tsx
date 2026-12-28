@@ -1,7 +1,7 @@
 /**
  * The dialogs of the Delivery lens (`MDL-map-delivery-lens.md`): the remove
  * dialog of a GitHub plan (MDL-FR-XQGD), Map Types (MDL-FR-XUJY), Publish to
- * GitHub (MDL-FR-JRGK, MDL-FR-WMGU), and Export to file (MDL-FR-QIXG).
+ * GitHub (MDL-FR-JRGK, MDL-FR-WMGU), and Move the plan into the project (MDL-FR-QIXG).
  *
  * Each is a floating overlay of the main window (SNV-FR-56): the lens closes
  * every other overlay before it opens one. Each is modal: focus starts in it,
@@ -73,19 +73,11 @@ export function LensDialog({
       if (e.key !== "Tab" || !el) return;
       const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)];
       if (items.length === 0) return;
-      const head = items[0];
-      const last = items[items.length - 1];
-      const current = document.activeElement;
-      if (!el.contains(current)) {
-        e.preventDefault();
-        head.focus();
-      } else if (e.shiftKey && current === head) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && current === last) {
-        e.preventDefault();
-        head.focus();
-      }
+      // WebKit skips buttons on Tab, so each step is made here.
+      e.preventDefault();
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      const next = at < 0 ? 0 : at + (e.shiftKey ? -1 : 1);
+      items[(next + items.length) % items.length].focus();
     };
     document.addEventListener("keydown", onKey, true);
     return () => {
@@ -329,7 +321,7 @@ export function PublishDialog({
     >
       <p className="dlens-dialog__line">
         The plan is written to {projectTitle ? `the GitHub Project “${projectTitle}”` : "GitHub"}, and
-        GitHub becomes the source of the delivery. The Flow file stays on disk unchanged.
+        GitHub becomes the source of the delivery. The plan in this project stays as it is.
       </p>
       {running && (
         <p className="dlens-dialog__progress" role="status">
@@ -362,80 +354,38 @@ export function PublishDialog({
   );
 }
 
-/** MDL-FR-QIXG: a project-relative path that ends in `.flow`. */
-export function isFlowPath(path: string): boolean {
-  const p = path.trim();
-  return p.endsWith(".flow") && p.length > ".flow".length && !p.startsWith("/") && !p.split("/").includes("..");
-}
-
-/** MDL-FR-QIXG: the path the Export dialog starts with, from the Project title. */
-export function exportPathFor(title: string): string {
-  const slug = title
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return `${slug || "delivery"}.flow`;
-}
-
-/** MDL-FR-QIXG: Export to file. */
+/** MDL-FR-QIXG: Move the plan into the project. */
 export function ExportDialog({
-  initialPath,
   busy,
   error,
   onConfirm,
   onCancel,
 }: {
-  initialPath: string;
   busy: boolean;
   error: string | null;
-  onConfirm: (path: string) => void;
+  onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const [path, setPath] = useState(initialPath);
-  const inputId = useId();
-  const valid = isFlowPath(path);
   return (
     <LensDialog
-      title="Export to file"
+      title="Move the plan into the project"
       testId="delivery-export-dialog"
       onCancel={onCancel}
-      initialFocus="input"
       actions={
         <>
           <button type="button" className="btn btn--sm" onClick={onCancel}>
             Cancel
           </button>
-          <button
-            type="button"
-            className="btn btn--sm btn--primary"
-            disabled={!valid || busy}
-            onClick={() => onConfirm(path.trim())}
-          >
-            {busy ? "Exporting…" : "Export"}
+          <button type="button" className="btn btn--sm btn--primary" disabled={busy} onClick={onConfirm}>
+            {busy ? "Moving…" : "Move the plan"}
           </button>
         </>
       }
     >
       <p className="dlens-dialog__hint">
-        The plan is written to a new Flow file, and the file becomes the source of the delivery.
-        Nothing changes on GitHub.
+        Synthesis copies the plan from GitHub and works with the copy from now on. If the
+        project has an earlier plan, the copy replaces it. Nothing changes on GitHub.
       </p>
-      <label className="dlens-field" htmlFor={inputId}>
-        <span className="dlens-field__label">Path in the project</span>
-        <input
-          id={inputId}
-          className="input input--mono"
-          value={path}
-          spellCheck={false}
-          aria-invalid={!valid}
-          onChange={(e) => setPath(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !isImeComposing(e) && valid && !busy) onConfirm(path.trim());
-          }}
-        />
-      </label>
-      {!valid && <p className="dlens-dialog__hint">The path must end in .flow.</p>}
       {error && (
         <p className="dlens-dialog__error" role="alert">
           {error}

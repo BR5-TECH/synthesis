@@ -19,20 +19,21 @@ use crate::tools::tests::{agent_session, block_on};
 struct DraftFixture {
     fixture: crate::tools::tests::Fixture,
     session: String,
+    stored: crate::fs::RootFs,
+    _store: tempfile::TempDir,
 }
 
 impl DraftFixture {
     fn new() -> Self {
         let fixture = crate::tools::tests::empty_project();
-        let root = fixture.app.state::<crate::bm25_index::Bm25Indexer>().root().expect("mounted");
-        let session = agent_session(&fixture.app, &root, "draft-read");
-        DraftFixture { fixture, session }
+        // SBS-FR-NDTZ: in a store that the agent session does not reach.
+        let (stored, store) = crate::tools::tests::mount_with_store(&fixture.app);
+        let session = agent_session(&fixture.app, stored.path(), "draft-read");
+        DraftFixture { fixture, session, stored, _store: store }
     }
 
     fn root(&self) -> crate::fs::RootFs {
-        let root =
-            self.fixture.app.state::<crate::bm25_index::Bm25Indexer>().root().expect("mounted");
-        crate::fs::RootFs::for_root(&root)
+        self.stored.clone()
     }
 
     fn draft(&self, name: &str, body: &str) -> String {
@@ -525,11 +526,12 @@ fn a_draft_of_another_worktree_is_not_found() {
     let error = fixture.read(&foreign).expect_err("a foreign draft is not found here");
     assert_eq!(error, ToolRefusal::DraftNotFound);
     // And nothing was created under this worktree's drafts root in the attempt.
-    let strays = std::fs::read_dir(fixture.root().path().join(".synthesis/drafts"))
-        .expect("the drafts root exists")
-        .filter_map(Result::ok)
-        .filter(|e| e.file_name().to_string_lossy() == foreign)
-        .count();
+    let strays =
+        std::fs::read_dir(fixture.root().synthesis_root().path().join(".synthesis/drafts"))
+            .expect("the drafts root exists")
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy() == foreign)
+            .count();
     assert_eq!(strays, 0, "no directory was composed from the id");
 }
 
@@ -541,23 +543,6 @@ fn an_empty_prompt_reads_as_empty_content() {
     let output = fixture.read(&id).expect("an empty prompt is not a failure");
     assert_eq!(output.content, "");
     assert_eq!(output.prompt_path, "blank.md");
-}
-
-/// RDT-FR-14: with no project open, the shared refusal.
-#[test]
-fn no_open_project_refuses() {
-    let app = crate::tools::tests::closed_project();
-    let tool = DraftReadTool::new(app.handle().clone(), "closed");
-    let error = block_on(tool.call(ReadDraftArgs {
-        draft_id: "anything".into(),
-        offset: None,
-        limit: None,
-    }))
-    .expect_err("a closed project refuses");
-    assert_eq!(error, ToolRefusal::NoProjectOpen);
-    let execution = error.to_execution_error();
-    assert_eq!(execution.kind(), rig::tool::ToolErrorKind::NotFound);
-    assert_eq!(execution.retryable(), Some(false), "no argument opens a project");
 }
 
 /// RDT-FR-15: a draft created since the last pass reads, and one deleted since a
@@ -588,15 +573,15 @@ fn is_read_only() {
     let root = fixture.root();
     let updated_before = crate::drafts::draft_record(&root, &a).expect("resolves").updated_at;
 
-    let before = crate::tools::tests::tree_snapshot(root.path());
+    let before = crate::tools::tests::both_snapshots(&root);
     for _ in 0..5 {
-        let _ = fixture.read(&a);
-        let _ = fixture.read(&b);
+        fixture.read(&a).expect("reads");
+        fixture.read(&b).expect("reads");
         let _ = fixture.read("nope");
     }
     assert_eq!(
         before,
-        crate::tools::tests::tree_snapshot(root.path()),
+        crate::tools::tests::both_snapshots(&root),
         "no prompt, record, history, proposal, comment log, or conversation changed"
     );
     assert_eq!(

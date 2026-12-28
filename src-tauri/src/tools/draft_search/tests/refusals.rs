@@ -25,20 +25,6 @@ fn blank_query_refuses_rather_than_returning_nothing() {
     }
 }
 
-/// DST-FR-16: with no project open the shared refusal, not the empty list the
-/// index would answer with.
-#[test]
-fn no_open_project_refuses() {
-    let app = crate::tools::tests::closed_project();
-    let tool = DraftSearchTool::new(app.handle().clone(), "closed");
-    let error = block_on(tool.call(DraftSearchArgs { query: "teardown".into(), limit: None }))
-        .expect_err("a closed project refuses");
-    assert_eq!(error, ToolRefusal::NoProjectOpen);
-    let execution = error.to_execution_error();
-    assert_eq!(execution.kind(), rig::tool::ToolErrorKind::NotFound);
-    assert_eq!(execution.retryable(), Some(false), "no argument opens a project");
-}
-
 /// DST-FR-17: nothing matching, and a worktree holding no draft at all, are
 /// each a success carrying an empty list.
 #[test]

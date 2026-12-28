@@ -19,7 +19,7 @@ struct Typed {
 
 fn typed() -> Typed {
     let project = project();
-    let (root, store) = mount_with_store(&project.fixture);
+    let (root, store) = mount_with_store(&project.fixture.app);
     for (rel, body) in [
         ("specifications/pay.md", "# Pay\n"),
         ("prompts/marked.md", "---\ntype: prompt\n---\n"),

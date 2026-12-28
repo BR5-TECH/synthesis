@@ -323,9 +323,9 @@ impl Fixture {
         // is invisible however many times it runs.
         self.app.state::<crate::scanning::CandidateStore>().invalidate();
         let indexer = self.app.state::<Bm25Indexer>();
-        let root = indexer.root().expect("mounted");
+        let root = indexer.root_fs().expect("mounted");
         let generation = indexer.generation();
-        indexer.run_pass(&handle, &crate::fs::RootFs::for_root(&root), PassScope::ALL, generation);
+        indexer.run_pass(&handle, &root, PassScope::ALL, generation).expect("the pass publishes");
     }
 }
 
@@ -345,21 +345,22 @@ pub(crate) fn mounted(dir: TempDir) -> Fixture {
     Fixture { app, _dir: dir }
 }
 
-/// Give every file below `root` the type `doc`, for a test of how a tool reads
+/// Give every file of the project of `root` the type `doc`, for a test of how a tool reads
 /// and not of which files it reads (RFT-FR-KVTB).
-pub(crate) fn type_every_file(root: &std::path::Path) {
+pub(crate) fn type_every_file(root: &crate::fs::RootFs) {
     use crate::scanning::{assign, ArtifactType, Scope};
-    assign(&crate::fs::RootFs::for_root(root), "", ArtifactType::Doc, Scope::Folder)
-        .expect("the type is stored");
+    assign(root, "", ArtifactType::Doc, Scope::Folder).expect("the type is stored");
 }
 
-/// Mount `fixture` again with a store root of its own, as the `synthesis` branch
+/// Mount the project of `app` again with a store root of its own, as the `synthesis` branch
 /// keeps the types and the settings of a project. An agent session does not reach
 /// that root.
-pub(crate) fn mount_with_store(fixture: &Fixture) -> (crate::fs::RootFs, TempDir) {
+pub(crate) fn mount_with_store(
+    app: &tauri::App<tauri::test::MockRuntime>,
+) -> (crate::fs::RootFs, TempDir) {
     let store = TempDir::new().unwrap();
     let store_path = crate::changes::canonicalize_lenient(store.path());
-    let indexer = fixture.app.state::<Bm25Indexer>();
+    let indexer = app.state::<Bm25Indexer>();
     let project = indexer.root().expect("mounted");
     let access = crate::fs::FsAccess::builder()
         .required_root(&project)
@@ -522,6 +523,12 @@ pub(crate) fn sorted_keys(record: &crate::logging::LogRecord) -> Vec<&str> {
     keys
 }
 
+/// [`tree_snapshot`] of the content root and then of the root that holds the
+/// changes and the notes, which can be another folder (SBS-FR-HQEU).
+pub(crate) fn both_snapshots(root: &crate::fs::RootFs) -> [Vec<(String, Vec<u8>)>; 2] {
+    [tree_snapshot(root.path()), tree_snapshot(root.synthesis_root().path())]
+}
+
 /// Every path under `root` with its contents, for the read-only assertion.
 pub(crate) fn tree_snapshot(root: &std::path::Path) -> Vec<(String, Vec<u8>)> {
     fn walk(dir: &std::path::Path, base: &std::path::Path, out: &mut Vec<(String, Vec<u8>)>) {
@@ -551,6 +558,7 @@ mod native;
 mod new_change_tools;
 mod refusals;
 mod skill_filter;
+mod stored_root;
 mod surface;
 mod synthesis_skills;
 mod vocabulary;

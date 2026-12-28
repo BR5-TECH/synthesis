@@ -39,7 +39,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     bounded_argument, log_tool_refusal_with, log_tool_success, require_open_project,
-    require_project_root, ToolRefusal, EMPTY_NOTE_QUERY,
+    require_stored_root, ToolRefusal, EMPTY_NOTE_QUERY,
 };
 use crate::bm25_index::{self, Bm25Indexer, IndexId};
 use crate::log_fields;
@@ -300,10 +300,9 @@ fn logged_arguments(args: &NoteSearchArgs) -> Fields {
 ///
 /// Holds the app handle rather than the indexes or a root, so a project opened
 /// after the tool was constructed is visible to it and one closed since is not
-/// (TLC-FR-15). `session` names the agent session whose `FsAccess` the record
-/// reads run through (FSA-FR-29), bound here for the reason the draft tools bind
-/// their own: an agent's whole filesystem reach is one instance, discarded with
-/// the turn.
+/// (TLC-FR-15). `session` names the agent session of the turn: the tool answers
+/// only while it is open. The record reads run through the application's own
+/// root ([`super::require_stored_root`]).
 pub struct NoteSearchTool<R: tauri::Runtime> {
     app: tauri::AppHandle<R>,
     session: String,
@@ -332,7 +331,7 @@ impl<R: tauri::Runtime> NoteSearchTool<R> {
         // empty list `bm25_index::search` answers with — a model told "no note
         // matched" would conclude the project has none and stop looking.
         let outcome = require_open_project(&self.app).and_then(|indexer| {
-            let root = require_project_root(&self.app, &self.session)?;
+            let root = require_stored_root(&self.app, &self.session)?;
             search(&indexer, &root, &args)
         });
         match &outcome {

@@ -54,7 +54,7 @@ const IMAGE_CONFIGURE: Record<string, string> = {
   [CHANGE_RUN_ERRORS.executionUnsupported]:
     "Choose an agent that can run in a container in Settings → Project basics → Project, then start again.",
   [CHANGE_RUN_ERRORS.dockerUnverified]:
-    "Verify the Docker backend of this machine in Settings, then start again.",
+    "Verify the Docker backend of this machine in Settings → Machines → Docker, then start again.",
   [CHANGE_RUN_ERRORS.devcontainerConfigMissing]:
     "Choose a devcontainer.json in Settings → Machines → Docker, then start again.",
   [CHANGE_RUN_ERRORS.devcontainerConfigInvalid]:

@@ -5,6 +5,7 @@
 .history__note p { margin: 0 0 8px; }
 .history__list { list-style: none; margin: 0; padding: 0; }
 .history__row {
+  box-sizing: border-box;
   display: flex; align-items: center; gap: 12px;
   width: 100%; padding: 5px 16px; border: 0; background: transparent;
   color: inherit; font: inherit; font-size: var(--fs-ui-sm); text-align: left; cursor: pointer;

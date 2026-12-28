@@ -130,7 +130,7 @@ describe("a text names a settings section by its place in the window (SWN-FR-WAD
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/^\s*\/\/.*$/gm, "")
         .replace(/log(Debug|Info|Warn|Error)\([^;]*;/g, "");
-      return [...code.matchAll(/Settings\s→\s([^→\n"`]+?)\s→\s|\b(?:Global|Project) settings\b(?! section was requested)/g)]
+      return [...code.matchAll(/Settings\s→\s([^→\n"`]+?)\s→\s|\b(?:Global|Project) settings\b(?! section was requested)|\b[Ii]n Settings, |\bOpen Settings, /g)]
         .filter((found) => !/GitHub $/.test(code.slice(0, found.index)))
         .filter((found) => found[1] === undefined || !topics.has(found[1]))
         .map((found) => `${path}: ${found[0]}`);

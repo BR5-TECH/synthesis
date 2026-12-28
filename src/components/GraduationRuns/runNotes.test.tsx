@@ -244,7 +244,7 @@ describe("Create follow-up", () => {
     expect(onOpenTask.mock.calls).toEqual([["d-9"]]);
     expect(visibleToasts()[0]).toMatchObject({
       level: "Info",
-      body: "The task of the note is also a task of the feature PAY-3.",
+      body: "The task of the note now belongs to the feature PAY-3.",
     });
   });
 
@@ -455,7 +455,7 @@ describe("Follow-ups", () => {
     await screen.findByText("task created");
     expect(visibleToasts()[0]).toMatchObject({
       level: "Info",
-      body: 'The task "Move the window to the store" is created. It is also a task of the feature f3.',
+      body: 'The task "Move the window to the store" is created in the feature f3.',
     });
   });
 

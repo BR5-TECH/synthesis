@@ -180,7 +180,7 @@ export function AgentCardFields({
     return (
       <span className="t-ui-sm t-muted" data-testid="agent-card-later">
         The agent card is made after you save the agent. Other agents read it to
-        choose who gets a delegated task.
+        choose who gets delegated work.
       </span>
     );
   }
@@ -201,7 +201,7 @@ export function AgentCardFields({
         Agent card
       </legend>
       <span className="t-ui-sm t-muted">
-        Other agents read this card to choose who gets a delegated task. Do not
+        Other agents read this card to choose who gets delegated work. Do not
         put a password or a key in it.
       </span>
       <CardField

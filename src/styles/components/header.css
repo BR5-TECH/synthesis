@@ -551,7 +551,7 @@
 
 /* Lifecycle status dot */
 .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
-.dot--task    { background: var(--fg-4); }
+.dot--idle    { background: var(--fg-4); }
 .dot--active   { background: var(--ok); }
 .dot--inactive { background: var(--fg-4); opacity: 0.5; }
 .dot--deleted  { background: var(--danger); opacity: 0.6; }

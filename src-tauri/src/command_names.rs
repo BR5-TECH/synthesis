@@ -475,19 +475,19 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("set_zoom_menu_state", LAPTOP),
     // The due reminders (PST-project-storage.md).
     ("list_due_reminders", ENVIRONMENT),
-    // Changes panel (CHC-changes.md / CHG-changes.md).
+    // Commits panel (CHC-changes.md / CHG-changes.md).
     ("list_uncommitted_changes", ENVIRONMENT),
     ("list_branch_changes", ENVIRONMENT),
     ("get_default_branch", ENVIRONMENT),
     ("list_comparison_branches", ENVIRONMENT),
     // Uncommitted diff totals for the status bar (CHC-FR-21 / STB-FR-25).
     ("get_uncommitted_diff_totals", ENVIRONMENT),
-    // Diff payload for the Changes panel's Diff tab (GTC-git.md).
+    // Diff payload for the Commits panel's Diff tab (GTC-git.md).
     ("get_diff", ENVIRONMENT),
     // Whole-file revisions for the Diff tab's side-by-side, final, and rich
     // modes (GTC-FR-16 / DFV-FR-25).
     ("get_file_revisions", ENVIRONMENT),
-    // Changes panel state, project-local scope (PSS-project-settings-storage.md).
+    // Commits panel state, project-local scope (PSS-project-settings-storage.md).
     ("load_changes_panel_state", ENVIRONMENT),
     ("save_changes_panel_state", ENVIRONMENT),
     // Library panel state, project-local scope (PSS-FR-18 / LIB-FR-14).
@@ -585,13 +585,13 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("get_working_tree_status", ENVIRONMENT),
     // The path-scoped commit the application makes (GTC-FR-19 / CMW-FR-07).
     ("commit_paths", ENVIRONMENT),
-    // The path-scoped rollback the Changes panel performs (GTC-FR-23 /
+    // The path-scoped rollback the Commits panel performs (GTC-FR-23 /
     // CHG-FR-62).
     ("rollback_paths", ENVIRONMENT),
     // Whether the branch holds commits the remote does not (GTC-FR-21 /
     // CHG-FR-37).
     ("get_upstream_sync_state", ENVIRONMENT),
-    // The push both the Git panel and the Changes panel perform (GTC-FR-22).
+    // The push both the Git panel and the Commits panel perform (GTC-FR-22).
     ("push_current_branch", ENVIRONMENT),
     // The push of a named branch the Create a PR window performs (GTC-FR-RZNQ).
     ("push_branch", ENVIRONMENT),

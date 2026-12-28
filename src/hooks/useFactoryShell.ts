@@ -30,7 +30,7 @@ export function useFactoryShell(
         latest.current.s.specMap.requestPlanAdd(milestoneId, kind);
         latest.current.s.openSpecMap();
       },
-      // MGD-FR-LNQZ: the Changes panel.
+      // MGD-FR-LNQZ: the Commits panel.
       openChanges: () => latest.current.s.setPanelSurface("changes"),
     });
     return () => configureFactoryShell(null);

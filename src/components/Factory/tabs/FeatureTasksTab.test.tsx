@@ -819,7 +819,7 @@ describe("tasks that are not in the plan", () => {
       </InPlaceReviewScope>,
     );
     await row("t1");
-    const column = document.querySelector(".fac-cr__column") as HTMLElement;
+    const column = document.querySelector(".fac-tasks__column") as HTMLElement;
     expect(within(column).getByTestId("map-plan-announcement")).toBeInTheDocument();
   });
 });

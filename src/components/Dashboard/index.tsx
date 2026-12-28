@@ -32,7 +32,7 @@ import { featureComponents, inComponent } from "../Factory/factoryModel";
 import { useWidget } from "../dashboardWidget";
 import { ProjectLine, type LimitAsked } from "./line/ProjectLine";
 import { projectLine, unnamedRequests } from "./line/projectLineModel";
-import { useTaskNames } from "../Factory/tabs/useCrTitles";
+import { useTaskNames } from "../Factory/tabs/useTaskTitles";
 import type { TaskMark } from "./line/projectLineModel";
 import { DocumentPager, documentsWith } from "./side/DocumentPager";
 import { DocumentView } from "./side/DocumentView";

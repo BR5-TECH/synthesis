@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * A proposed text drawn in a real editing surface
- * (`../../../specifications/ui/DCR-draft-change-review.md` DCR-FR-02,
+ * (`../../../specifications/ui/DCR-task-change-review.md` DCR-FR-02,
  * DCR-FR-09, DCR-FR-12, DCR-FR-24).
  *
  * The unit cases call a widget's `toDOM` and `destroy` by hand. These put the

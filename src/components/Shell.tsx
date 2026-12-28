@@ -237,7 +237,7 @@ export function TopChrome({
         )}
         {/* GIT-FR-XXLE / SNV-FR-32: immediately after the refresh control and
             before the work stream selector, under the condition the selector is
-            rendered. It starts the one push the Git and Changes panels share. */}
+            rendered. It starts the one push the Git and Commits panels share. */}
         <PushControl
           inRepository={activeWorktree !== null}
           onRequestGithubToken={onRequestGithubToken}
@@ -742,7 +742,7 @@ interface VPanelProps {
   onOpenGlobalSettings?: () => void;
   // CHG-FR-UPFP: open the Create a PR window for the current branch.
   onCreatePullRequest?: (source: PullRequestSource) => void;
-  // SNV-FR-67: the Changes panel publishes each comparison it loads, so the
+  // SNV-FR-67: the Commits panel publishes each comparison it loads, so the
   // shell can resolve a Diff tab's file before activating that panel.
   onChangeSetLoaded?: (paths: string[]) => void;
   // LIB-FR-VMAQ: the Project panel's View map button opens the Map tab.

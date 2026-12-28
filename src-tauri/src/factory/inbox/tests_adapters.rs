@@ -342,8 +342,8 @@ pub(super) fn started_t1() -> (crate::delivery::github::tests::fake::Harness, Fa
     let fx = FakeEffects::default();
     let app = h.handle();
     h.write("openspec/changes/c-t1/proposal.md", "## Why\nA reason.\n");
-    let cr = TaskText::Openspec { change: "c-t1".into() };
-    link_task_text_impl(&app, &BUFFER, &fx, "t1", cr).unwrap();
+    let task_text = TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&app, &BUFFER, &fx, "t1", task_text).unwrap();
     for id in ["f1", "t1"] {
         let revision = get_state_impl(&app, &BUFFER, &fx).unwrap().plan_revision;
         approve_impl(&app, &BUFFER, &fx, id, &revision).unwrap();
@@ -408,9 +408,15 @@ fn an_unreadable_source_logs_one_warning_and_the_list_still_answers() {
     h.write("docs/HLD.md", "- **A-1 Cited.** x\n");
     let fx = FakeEffects::default();
     h.write("openspec/changes/c-t1/proposal.md", "## Why\nA reason.\n");
-    let cr = crate::factory::hld::TaskText::Openspec { change: "c-t1".into() };
-    crate::factory::orchestrator::ops_items::link_task_text_impl(&h.handle(), &LOG, &fx, "t1", cr)
-        .unwrap();
+    let task_text = crate::factory::hld::TaskText::Openspec { change: "c-t1".into() };
+    crate::factory::orchestrator::ops_items::link_task_text_impl(
+        &h.handle(),
+        &LOG,
+        &fx,
+        "t1",
+        task_text,
+    )
+    .unwrap();
     list_impl(&h.handle(), &LOG, &fx).unwrap();
     assert!(!records(&LOG).iter().any(|r| r.message == ADAPTER_FAILED));
     h.root().write_bytes_atomic("docs/HLD.md", &[0xff, 0xfe, 0x41]).unwrap();

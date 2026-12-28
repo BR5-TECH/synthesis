@@ -24,7 +24,7 @@ import { GoalLine } from "./GoalLine";
 import { LineMenu } from "./LineMenu";
 import { LineTrack, type LineTarget } from "./LineTrack";
 import { projectLine, unnamedRequests } from "./projectLineModel";
-import { useTaskNames } from "../../Factory/tabs/useCrTitles";
+import { useTaskNames } from "../../Factory/tabs/useTaskTitles";
 import { SpendDialog } from "./SpendDialog";
 
 /** DCC-FR-LLJC: a card asked for the dialog of the limit, once for each number, and where the author decides. */

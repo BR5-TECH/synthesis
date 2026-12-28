@@ -184,8 +184,8 @@ fn a_link_is_refused_and_a_profile_is_kept() {
     let h = flow_harness();
     let fx = FakeEffects::default();
     add(&h, &fx, &new_draft(&h, "Work"), "Fix").unwrap();
-    let cr = TaskText::Openspec { change: "c-t1".into() };
-    let err = link_task_text_impl(&h.handle(), &BUFFER, &fx, "AH-1", cr).unwrap_err();
+    let task_text = TaskText::Openspec { change: "c-t1".into() };
+    let err = link_task_text_impl(&h.handle(), &BUFFER, &fx, "AH-1", task_text).unwrap_err();
     assert_eq!(err.code, "not_approvable");
     let set = set_profile_impl(
         &h.handle(),
@@ -274,8 +274,8 @@ fn holds_apply_to_adhoc_items() {
     assert_eq!((held.status, held.held_for.clone()), (ItemStatus::Held, vec!["t1".to_string()]));
     assert!(fx.calls().is_empty());
     // The merge of the task ends the hold: the item is ready again.
-    let cr = TaskText::Openspec { change: "c-t1".into() };
-    link_task_text_impl(&app, &BUFFER, &fx, "t1", cr).unwrap();
+    let task_text = TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&app, &BUFFER, &fx, "t1", task_text).unwrap();
     for id in ["f1", "t1"] {
         approve_impl(&app, &BUFFER, &fx, id, &state_of(&h, &fx).plan_revision).unwrap();
     }
@@ -288,8 +288,8 @@ fn holds_apply_to_adhoc_items() {
     assert_eq!(item(&h, &fx, "AH-1").status, ItemStatus::Ready);
     // A plan item that is held for the ad-hoc item is held until it is merged.
     let hold = Hold { item_id: "d1".into(), until: vec!["AH-1".into()], ..Hold::default() };
-    let cr = TaskText::Openspec { change: "c-d1".into() };
-    link_task_text_impl(&app, &BUFFER, &fx, "d1", cr).unwrap();
+    let task_text = TaskText::Openspec { change: "c-d1".into() };
+    link_task_text_impl(&app, &BUFFER, &fx, "d1", task_text).unwrap();
     approve_impl(&app, &BUFFER, &fx, "d1", &state_of(&h, &fx).plan_revision).unwrap();
     let result =
         start_factory_runs_impl(&app, &BUFFER, &fx, vec!["d1".into()], vec![hold]).unwrap();

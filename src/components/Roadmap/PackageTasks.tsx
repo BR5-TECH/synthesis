@@ -3,9 +3,9 @@
  * their names in their order. Each one opens its text in place.
  */
 import { DocumentMarkdown } from "../DocumentViewer/DocumentMarkdown";
-import type { PackageChange } from "./roadmapModel";
+import type { PackageTask } from "./roadmapModel";
 
-export function PackageChanges({ changes }: { changes: readonly PackageChange[] }) {
+export function PackageTasks({ changes }: { changes: readonly PackageTask[] }) {
   if (changes.length === 0) return null;
   return (
     <section className="rmp-package" aria-label="Tasks of the package">

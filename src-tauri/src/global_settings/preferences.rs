@@ -384,7 +384,7 @@ fn lenient_vad_sensitivity<'de, D: Deserializer<'de>>(
     })
 }
 
-/// Which of the Changes panel's three footer actions is selected (GSS-FR-25).
+/// Which of the Commits panel's three footer actions is selected (GSS-FR-25).
 ///
 /// Stored whatever the repository can do at this moment: the selection
 /// describes the author's habit, and its availability is decided by the panel
@@ -454,7 +454,7 @@ pub struct FontSettings {
 /// caller supplies every field, changed or not. The Appearance section
 /// (`GLS-global-settings.md` GLS-FR-14) edits `theme` and `fonts` and carries
 /// the rest through untouched; the shell, the search input, a Diff tab, and the
-/// Changes panel each do the same for the fields they do not own.
+/// Commits panel each do the same for the fields they do not own.
 // Not `Eq`: `FontRole` carries a size and a line height as floats, and a font
 // size is a measurement rather than a token — a value the user typed, not one
 // of a fixed set. `PartialEq` is all this record is ever compared with. They are
@@ -494,7 +494,7 @@ pub struct AppPreferences {
     /// GSS-FR-24: whether a Diff tab renders source or rich, `source` when
     /// unset.
     pub diff_rendering_mode: DiffRenderingMode,
-    /// GSS-FR-25: the action the Changes panel's footer control performs,
+    /// GSS-FR-25: the action the Commits panel's footer control performs,
     /// `commit` when unset. User-global rather than project-scoped because it
     /// describes the author's committing habit rather than anything about a
     /// project; the panel reads it on mount and writes it whenever the author

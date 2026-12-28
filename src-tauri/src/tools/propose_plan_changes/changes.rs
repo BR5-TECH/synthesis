@@ -17,16 +17,16 @@ use super::PlanRowArg;
 use crate::delivery::settings::{IssueKind, TypeMapping};
 use crate::diagram_source::{broken_lines, new_broken_diagrams};
 use crate::map_plan::{
-    ChangeItem, DropTaskFields, ItemArg, ModifyTaskFields, NewTaskFields, OrderRef, ParentRef,
-    RowChange, RowFields,
+    DropTaskFields, ItemArg, ModifyTaskFields, NewTaskFields, OrderRef, ParentRef, RowChange,
+    RowFields, TaskItem,
 };
 use crate::tools::plan_refusals::PlanRefusal;
 
 /// PPT-FR-PGIA: an unpublished task that is not in the plan, as the Factory
 /// state and its task hold it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OpenChange {
-    pub item: ChangeItem,
+pub struct OpenTask {
+    pub item: TaskItem,
     pub name: String,
     pub body: String,
     /// The stored order, with a name for each id.
@@ -34,7 +34,7 @@ pub struct OpenChange {
 }
 
 /// Whether the `op` is one of a change row.
-pub fn is_change_op(op: &str) -> bool {
+pub fn is_task_op(op: &str) -> bool {
     matches!(op, OP_TASK | OP_MODIFY_TASK | OP_DROP_TASK)
 }
 
@@ -101,7 +101,7 @@ fn check_diagrams(body: &str, known: &str, at: usize) -> Result<(), PlanRefusal>
 }
 
 /// PPT-FR-GEYG: two rows of a proposal name the same change.
-pub fn names_a_change_twice<'a>(changes: impl Iterator<Item = &'a str>) -> bool {
+pub fn names_a_task_twice<'a>(changes: impl Iterator<Item = &'a str>) -> bool {
     let mut seen = HashSet::new();
     changes.map(str::trim).any(|id| !seen.insert(id))
 }
@@ -109,7 +109,7 @@ pub fn names_a_change_twice<'a>(changes: impl Iterator<Item = &'a str>) -> bool 
 /// PPT-FR-QCTM, PPT-FR-PGIA, PPT-FR-UTGK: what the arguments of a change row
 /// alone decide.
 pub fn check_shape(row: &PlanRowArg, at: usize, needs: &mut Needs) -> Result<(), PlanRefusal> {
-    needs.change_items |= row.after.as_ref().is_some_and(|a| !a.is_empty());
+    needs.task_items |= row.after.as_ref().is_some_and(|a| !a.is_empty());
     if row.op == OP_TASK {
         if given(&row.name).is_none() {
             return Err(invalid("blank_name", BLANK_NAME));
@@ -118,10 +118,10 @@ pub fn check_shape(row: &PlanRowArg, at: usize, needs: &mut Needs) -> Result<(),
             return Err(invalid("blank_body", BLANK_BODY));
         }
         check_diagrams(row.body.as_deref().unwrap_or_default(), "", at)?;
-        needs.change_items |= matches!(row.parent_issue, Some(Some(_)));
+        needs.task_items |= matches!(row.parent_issue, Some(Some(_)));
         return Ok(());
     }
-    needs.change_items = true;
+    needs.task_items = true;
     if given(&row.task).is_none() {
         return Err(not_open(at, ""));
     }
@@ -141,7 +141,7 @@ pub fn build(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<RowFields, Pl
     match row.op.as_str() {
         OP_MODIFY_TASK => modify(row, at, basis).map(RowFields::ModifyTask),
         OP_DROP_TASK => {
-            let (id, open) = open_change(row, at, basis)?;
+            let (id, open) = open_task(row, at, basis)?;
             Ok(RowFields::DropTask(DropTaskFields {
                 task_id: id,
                 name: open.name.clone(),
@@ -163,7 +163,7 @@ fn new_task(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<NewTaskFields,
         match made.flatten() {
             Some(IssueKind::Feature) => {}
             Some(IssueKind::Defect) => {
-                let first = basis.first_changes.get(key).map(String::as_str);
+                let first = basis.first_tasks.get(key).map(String::as_str);
                 let ordered = row.after.as_ref().is_some_and(|a| !a.is_empty());
                 if ordered || first != Some(row.key.trim()) {
                     return Err(one_for_a_defect(at));
@@ -174,11 +174,11 @@ fn new_task(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<NewTaskFields,
     }
     let item = match &row.parent_issue {
         _ if parent_row.is_some() => None,
-        Some(Some(named)) => Some(change_item(named, at, basis)?),
+        Some(Some(named)) => Some(task_item(named, at, basis)?),
         _ => basis
             .subject
             .as_ref()
-            .and_then(|id| basis.change_items.get(id))
+            .and_then(|id| basis.task_items.get(id))
             .filter(|target| target.open)
             .map(|target| target.item.clone()),
     };
@@ -210,9 +210,9 @@ fn item_id(named: &ItemArg, basis: &Basis) -> (String, bool) {
     }
 }
 
-fn change_item(named: &ItemArg, at: usize, basis: &Basis) -> Result<ChangeItem, PlanRefusal> {
+fn task_item(named: &ItemArg, at: usize, basis: &Basis) -> Result<TaskItem, PlanRefusal> {
     let (id, in_plan) = item_id(named, basis);
-    match basis.change_items.get(&id) {
+    match basis.task_items.get(&id) {
         Some(target) if target.open => Ok(target.item.clone()),
         None if !in_plan => Err(not_a_plan_issue(named)),
         _ => Err(invalid(
@@ -222,13 +222,13 @@ fn change_item(named: &ItemArg, at: usize, basis: &Basis) -> Result<ChangeItem, 
     }
 }
 
-fn open_change<'a>(
+fn open_task<'a>(
     row: &PlanRowArg,
     at: usize,
     basis: &'a Basis,
-) -> Result<(String, &'a OpenChange), PlanRefusal> {
+) -> Result<(String, &'a OpenTask), PlanRefusal> {
     let id = given(&row.task).unwrap_or_default();
-    let open = basis.open_changes.get(id).ok_or_else(|| not_open(at, id))?;
+    let open = basis.open_tasks.get(id).ok_or_else(|| not_open(at, id))?;
     Ok((id.to_string(), open))
 }
 
@@ -244,13 +244,13 @@ fn order_of(
         let text = named.as_id();
         let found = if basis.change_keys.contains(&text) {
             (text != row.key.trim()).then_some(OrderRef::Row { row: text })
-        } else if let Some(open) = basis.open_changes.get(&text) {
+        } else if let Some(open) = basis.open_tasks.get(&text) {
             (given(&row.task) != Some(text.as_str()))
                 .then(|| OrderRef::Task { name: open.name.clone(), task: text })
         } else {
             let (id, _) = item_id(named, basis);
             basis
-                .change_items
+                .task_items
                 .get(&id)
                 .filter(|t| t.item.kind.as_deref() != Some("feature"))
                 .map(|t| OrderRef::Item { name: t.item.name.clone(), item: id })
@@ -265,7 +265,7 @@ fn order_of(
 
 /// PPT-FR-PGIA: the changed fields of a task, with the values before.
 fn modify(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<ModifyTaskFields, PlanRefusal> {
-    let (task_id, open) = open_change(row, at, basis)?;
+    let (task_id, open) = open_task(row, at, basis)?;
     let change = |field: &str, before, after| RowChange {
         field: field.to_string(),
         before,
@@ -315,7 +315,7 @@ pub fn check_ticket(
                 Some(n) => format!("issue-{n}"),
                 None => number.as_id().unwrap_or_default().to_string(),
             };
-            basis.change_items.get(&id).is_some_and(|t| t.item.kind.as_deref() == Some("feature"))
+            basis.task_items.get(&id).is_some_and(|t| t.item.kind.as_deref() == Some("feature"))
         }
         Some(ParentRef::Row(key)) => basis
             .create_types
@@ -358,7 +358,7 @@ pub fn note_row(row: &RowFacts<'_>, needs: &mut Needs) {
         needs.change_keys.insert(key.clone());
     }
     if let (OP_TASK, Some(parent)) = (row.op, row.parent_row) {
-        needs.first_changes.entry(parent.trim().to_string()).or_insert_with(|| key.clone());
+        needs.first_tasks.entry(parent.trim().to_string()).or_insert_with(|| key.clone());
     }
     if row.op == OP_CREATE {
         needs.create_types.insert(key, row.issue_type.map(|t| t.trim().to_string()));

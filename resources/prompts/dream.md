@@ -44,7 +44,7 @@ When two entries contradict each other, the newest words or the newest decision 
 
 ## Reason and basis
 
-Each change needs a reason and a basis. The author sees the reason beside the task and can take the change back, so say it in one plain sentence.
+Each change needs a reason and a basis. The author sees the reason beside the change and can take the change back, so say it in one plain sentence.
 
 - `author_words`: the id of the discussion, and a part of a comment of the author there, copied character for character.
 - `decision`: the id of a decision in the material.

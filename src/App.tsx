@@ -320,7 +320,7 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
    * be a backend round-trip per activation for no change at all.
    */
   /**
-   * SNV-FR-67: the paths the Changes panel's last-loaded comparison held, so the
+   * SNV-FR-67: the paths the Commits panel's last-loaded comparison held, so the
    * shell can tell whether a Diff tab's file is in it without mounting the
    * panel. `null` until that panel has published one — see `revealTargetMissing`
    * on why that is not the same as an empty set.
@@ -538,7 +538,7 @@ function App({ projectWindowBoot = null }: AppProps = {}) {
 
   // GIT-FR-QMYB: the window's one push — running state, transcript, and the
   // branch's standing — lives above the keyed shell subtree, so the top-chrome
-  // control, the Git panel, and the Changes panel share it, and a push started
+  // control, the Git panel, and the Commits panel share it, and a push started
   // with the Git panel closed is in its output area when it opens. A project or
   // worktree change discards it (GIT-FR-09).
   const gitTransfer = useGitTransferState({

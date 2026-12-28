@@ -14,11 +14,11 @@ use crate::tools::tests::plan_fixture::{agent, human, PlanFixture};
 mod batch;
 mod cache_reads;
 mod chaining;
-mod change_items;
 mod flow;
 mod milestones;
 mod other_discussions;
 mod plan_fields;
+mod task_items;
 mod updates;
 
 type Tool = ProposePlanChangesTool<Mock>;

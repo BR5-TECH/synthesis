@@ -268,7 +268,7 @@ export function MergeTab({ target }: { target: MergeTarget }) {
               </span>
             )}
           </span>
-          {/* MGD-FR-LNQZ: the Changes panel in its branch mode, against the target branch of the run. */}
+          {/* MGD-FR-LNQZ: the Commits panel in its branch mode, against the target branch of the run. */}
           <button
             type="button"
             className="btn btn--ghost btn--sm"

@@ -157,7 +157,7 @@ describe("the new-task card", () => {
   it("DCR-FR-RDLK, DCR-FR-QWXP, DCR-FR-LFDJ, DCR-FR-FKNQ, PVC-FR-NEXL: the card reads its proposal and names its place, name, and state", async () => {
     renderCard();
     const card = await screen.findByTestId("new-task-card");
-    // DCR-FR-FKNQ: a change of the Changes panel is a bare "change", and
+    // DCR-FR-FKNQ: a change of the Commits panel is a bare "change", and
     // never an OpenSpec change.
     expect(card).toHaveAccessibleName("Proposed task, part 1 of 3, relay-auth, Waiting for you");
     expect(card).toHaveTextContent("Part 1 of 3 · relay-auth");

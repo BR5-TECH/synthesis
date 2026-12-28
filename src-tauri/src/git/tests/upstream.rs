@@ -102,7 +102,7 @@ fn upstream_sync_state_reports_an_unborn_branch_as_tracking_nothing() {
 
 #[test]
 fn upstream_sync_state_outside_a_repository_is_the_typed_error() {
-    // GTC-FR-02: what the Changes panel's inline state is keyed on.
+    // GTC-FR-02: what the Commits panel's inline state is keyed on.
     let dir = TempDir::new().unwrap();
     assert_eq!(upstream_sync_state(dir.path()).unwrap_err(), ERR_NOT_A_REPO);
 }

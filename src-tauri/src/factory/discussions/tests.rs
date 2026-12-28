@@ -170,8 +170,8 @@ fn the_task_surface_sees_the_feature_and_its_tasks() {
     let fx = FakeEffects::default();
     let app = h.handle();
     h.write("openspec/changes/c-t1/proposal.md", "Add the login form.\n");
-    let cr = crate::factory::hld::TaskText::Openspec { change: "c-t1".into() };
-    link_task_text_impl(&app, &BUFFER, &fx, "t1", cr).unwrap();
+    let task_text = crate::factory::hld::TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&app, &BUFFER, &fx, "t1", task_text).unwrap();
     let ids: Vec<String> = ["One", "Two"]
         .into_iter()
         .map(|name| {
@@ -226,8 +226,8 @@ fn a_task_sees_its_text_feature_edges_and_overlaps() {
     let h = harness();
     let fx = FakeEffects::default();
     h.write("openspec/changes/c-t1/proposal.md", "Add the login form.\n");
-    let cr = crate::factory::hld::TaskText::Openspec { change: "c-t1".into() };
-    link_task_text_impl(&h.handle(), &BUFFER, &fx, "t1", cr).unwrap();
+    let task_text = crate::factory::hld::TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&h.handle(), &BUFFER, &fx, "t1", task_text).unwrap();
     let t = target(S::FeatureTasks, Some("t1"));
     assert_eq!(
         kinds(&h, &fx, &t, &FactorySelection::default()),
@@ -405,7 +405,7 @@ fn each_slot_prompt_states_the_limits() {
 // the plan.
 #[test]
 fn the_planning_prompt_says_how_a_task_is_written() {
-    const REWORK: &str = "the author adds the tasks to the plan with **Add to the plan**";
+    const REWORK: &str = "the author adds the tasks to the plan with **Add tasks to the plan…**";
     let planning = prompt_template(OriginKind::FactoryDiscussion(FactorySlot::Planning));
     for needle in [
         "`new_task` row",

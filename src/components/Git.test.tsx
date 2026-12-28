@@ -692,9 +692,9 @@ describe("the push/pull output area (GIT-FR-PZIE)", () => {
     return screen.findByTestId("git-transfer-output");
   };
 
-  it("GIT-FR-PZIE, GTC-FR-22 records a push started from the Changes panel, indistinguishably", async () => {
+  it("GIT-FR-PZIE, GTC-FR-22 records a push started from the Commits panel, indistinguishably", async () => {
     // GTC-FR-22: both channels are surface-agnostic, so a push the author began
-    // in the Changes panel streams into this area exactly as one begun here.
+    // in the Commits panel streams into this area exactly as one begun here.
     const area = await openOutput();
     expect(area).toHaveTextContent("No transfers yet.");
 
@@ -748,7 +748,7 @@ describe("what the Git panel no longer offers", () => {
       );
       for (const label of labels) expect(label).not.toMatch(forbidden);
       // And no message editor at all: authoring a commit belongs to the commit
-      // message window the Changes panel opens (CMW-FR-03).
+      // message window the Commits panel opens (CMW-FR-03).
       expect(container.querySelector("textarea")).toBeNull();
     }
     // Nor does the panel reach for any of those commands.
@@ -892,7 +892,7 @@ describe("the Logs section's Push control (GIT-FR-KLNK)", () => {
     });
     await waitFor(() => expect(pushButton()).toBeDisabled());
 
-    // A commit made from the Changes panel announces itself on this channel.
+    // A commit made from the Commits panel announces itself on this channel.
     sync = { hasRemote: true, hasUpstream: true, ahead: 1, behind: 0, repositories: [] };
     await act(async () => {
       handlers
@@ -903,7 +903,7 @@ describe("the Logs section's Push control (GIT-FR-KLNK)", () => {
   });
 
   it("GIT-FR-KLNK: does not offer a second push while one started elsewhere is running", async () => {
-    // The output area records a push begun in the Changes panel; a concurrent
+    // The output area records a push begun in the Commits panel; a concurrent
     // second push of the same branch must not be reachable from here.
     await openBranchesWith({
       hasRemote: true,

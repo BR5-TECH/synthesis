@@ -5412,7 +5412,7 @@ const diffPayload = {
 let prefs: Record<string, unknown> = {
   // `?theme=dark` starts in the dark theme.
   theme: harnessValue("theme") ?? "light",
-  // GSS-FR-25 / CHG-FR-34: the Changes panel's footer action, which the
+  // GSS-FR-25 / CHG-FR-34: the Commits panel's footer action, which the
   // graduation start preflight opens its own control on and never writes back
   //. Seeded so both branches are reachable in one step:
   // `?commitAction=push` opens the preflight on a Push it cannot perform.
@@ -5454,7 +5454,7 @@ let layout: Record<string, unknown> | null = null;
 const workspaceStates = new Map<string, unknown>();
 let openProjectPath = "/Users/demo/dev/acme";
 (globalThis as Record<string, unknown>).__workspaceStates = workspaceStates;
-// CHG-FR-07: the Changes panel state the harness project holds.
+// CHG-FR-07: the Commits panel state the harness project holds.
 let changesPanelState: Record<string, unknown> = { mode: "uncommitted" };
 // PSS-FR-21: the project-public store, including the optional task template.
 // `draftTemplate: null` is the UNSET state, which is what `create_task` reads

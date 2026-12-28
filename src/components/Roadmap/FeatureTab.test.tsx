@@ -213,12 +213,12 @@ describe("feature tab", () => {
     renderTab();
     const outline = await screen.findByRole("navigation", { name: "Feature outline" });
     expect(await within(outline).findByText("Tasks · 2")).toBeInTheDocument();
-    const planned = await within(outline).findByTestId("rmp-cr-t1");
+    const planned = await within(outline).findByTestId("rmp-task-t1");
     await waitFor(() => expect(planned).toHaveTextContent("Tokenize the card"));
-    const task = within(outline).getByTestId("rmp-cr-task:d-cov");
+    const task = within(outline).getByTestId("rmp-task-task:d-cov");
     await waitFor(() => expect(task).toHaveTextContent("Coverage check"));
     expect(task).toHaveTextContent("not in the plan");
-    expect(within(outline).queryByTestId("rmp-cr-task:d-other")).toBeNull();
+    expect(within(outline).queryByTestId("rmp-task-task:d-other")).toBeNull();
     await userEvent.click(task);
     const target: FactoryTabTarget = { kind: "change_request", itemId: "f1" };
     expect(routes.openTab).toHaveBeenCalledWith(target, "Task");
@@ -228,7 +228,7 @@ describe("feature tab", () => {
   it("RMP-FR-NTCR: a task entry opens the task tab on that task", async () => {
     renderTab();
     const outline = await screen.findByRole("navigation", { name: "Feature outline" });
-    await userEvent.click(await within(outline).findByTestId("rmp-cr-t1"));
+    await userEvent.click(await within(outline).findByTestId("rmp-task-t1"));
     expect(takeTabView(factoryTabId({ kind: "change_request", itemId: "f1" }))).toBe("t1");
   });
 

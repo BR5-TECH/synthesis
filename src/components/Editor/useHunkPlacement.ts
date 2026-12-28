@@ -1,6 +1,6 @@
 /**
  * Placing a proposal's changes in the document the author is looking at
- * (`../../../specifications/ui/DCR-draft-change-review.md` DCR-FR-05,
+ * (`../../../specifications/ui/DCR-task-change-review.md` DCR-FR-05,
  * DCR-FR-06).
  *
  * A change names the text it alters rather than a position (DCP-FR-HRQN), so it

@@ -8,7 +8,7 @@ import type { DiffTotals } from "../types";
  * STB-FR-25–STB-FR-30: the status bar's uncommitted diff summary.
  *
  * Always the *uncommitted* comparison of the active worktree, whatever mode the
- * Changes panel is in and whatever target branch it is configured against
+ * Commits panel is in and whatever target branch it is configured against
  * (STB-FR-26) — the two read different backend operations, so the panel's mode
  * cannot leak in here.
  *
@@ -58,7 +58,7 @@ export function useDiffTotals(epoch: number): DiffTotals | null {
     const runner = coalescedRun(load);
     runner.run();
     // STB-FR-27: the totals track edits made in the app and by external
-    // processes alike, and do not depend on the Changes panel ever having been
+    // processes alike, and do not depend on the Commits panel ever having been
     // opened — this subscription is the status bar's own.
     void onChangesUpdated(() => runner.run()).then((fn) => {
       if (cancelled) fn();

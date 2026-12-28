@@ -2,7 +2,7 @@
  * The commit message window (`../specifications/ui/CMW-commit-message.md`).
  *
  * The single place a commit is authored in the application (CMW-FR-03): it
- * opens from the Changes panel's **Commit** and **Commit & Push** actions
+ * opens from the Commits panel's **Commit** and **Commit & Push** actions
  * carrying that panel's commit set, shows the set so the author can tell the
  * message and the change agree, and refuses to commit until a message has been
  * written (CMW-FR-05).
@@ -28,7 +28,7 @@ export interface CommitRepository {
   label: string;
 }
 
-/** One entry of the commit set, as the Changes panel hands it over. */
+/** One entry of the commit set, as the Commits panel hands it over. */
 export interface CommitFile {
   /** Project-relative path — what `commit_paths` is called with. */
   path: string;
@@ -162,7 +162,7 @@ interface CommitMessageModalProps {
   /** CMW-FR-06: the fixed set, rendered read-only. */
   files: CommitFile[];
   /**
-   * CHG-FR-48: the changed files the Changes panel's filters were hiding when
+   * CHG-FR-48: the changed files the Commits panel's filters were hiding when
    * the window opened. Non-empty means the window opens on its inclusion step
    * (CMW-FR-13) so a commit of a Spec does not silently leave behind the code
    * and tests written from it. Empty — the ordinary case — means it opens
@@ -190,7 +190,7 @@ interface CommitMessageModalProps {
    * preflight handed this window, which it submits unread so the commit lands in
    * the checkout the author was shown or in none at all (GTC-FR-31).
    *
-   * Absent from the Changes panel's route, which commits the checkout it is
+   * Absent from the Commits panel's route, which commits the checkout it is
    * rendering at that moment and is served exactly as before.
    */
   expectedWorktree?: string;

@@ -267,7 +267,7 @@ export function ContextMenu({
   // here — the whole creation cluster included — would be dead to a real mouse
   // while still working under a synthetic `click`. Stopping propagation on the
   // frame's `onClick` does not help, because it is the `mousedown` that arrives
-  // first. The Drafts panel's menus and the tab strip's guard the same way.
+  // first. The Tasks panel's menus and the tab strip's guard the same way.
   useEffect(() => {
     const onPointer = (e: MouseEvent) => {
       if (pressLandsOutside(e.target as Node | null, frameRef.current))

@@ -48,7 +48,7 @@ describe("SynthesisStatusControl events (SSC-FR-HYVR)", () => {
       }),
     );
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "2 changes not pushed",
+      "2 commits not pushed",
     );
   });
 

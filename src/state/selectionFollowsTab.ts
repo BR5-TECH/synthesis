@@ -21,7 +21,7 @@ import type { PanelSurface, Tab } from "../types";
  * The item a tab is a view onto, and the panel it lives in (SNV-FR-66).
  *
  * `id` is whatever that panel reveals by: the Project panel's path-derived
- * stable key (ASC-FR-13), the Tasks panel's task id, the Changes panel's
+ * stable key (ASC-FR-13), the Tasks panel's task id, the Commits panel's
  * project-relative path.
  */
 export interface FollowTarget {
@@ -52,7 +52,7 @@ export function followTargetForTab(tab: Tab | undefined): FollowTarget | null {
 
   // A Diff tab selects by the file half of the pair identifying it (DFV-FR-04).
   // The comparison half names which change set the tab is about, which the
-  // Changes panel decides for itself and a reveal never changes (CHG-FR-54).
+  // Commits panel decides for itself and a reveal never changes (CHG-FR-54).
   if (tab.kind === "diff") {
     return tab.diff?.path ? { panel: "changes", id: tab.diff.path } : null;
   }

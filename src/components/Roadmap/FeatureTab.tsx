@@ -31,7 +31,7 @@ import { coverageRequest } from "../Factory/taskCoverage/coverageModel";
 import { useFactoryLoad } from "../Factory/useFactoryLoad";
 import { NOT_IN_PLAN_MARK, planRequest, unpublishedRowId } from "../Factory/tabs/featureTasksModel";
 import { tasksOf } from "../Factory/tabs/tabModel";
-import { useCrTitles, useTaskNames } from "../Factory/tabs/useCrTitles";
+import { useTaskTitles, useTaskNames } from "../Factory/tabs/useTaskTitles";
 import { useDiscussionSplit } from "../TaskDiscussion";
 import { SplitControls } from "../TaskDiscussion/SplitControls";
 import { MapPlanReviewLayer } from "../MapPlanProposal";
@@ -147,7 +147,7 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
     () => (state.data ? tasksOf(state.data, plan.data, itemId) : []),
     [state.data, plan.data, itemId],
   );
-  const titles = useCrTitles(planned);
+  const titles = useTaskTitles(planned);
   const taskIds = useMemo(
     () => (state.data?.unpublished ?? []).filter((u) => u.featureId === itemId && u.itemId === null).map((u) => u.taskId),
     [state.data, itemId],
@@ -164,7 +164,7 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
   const subject = useMemo<FeatureSubject | null>(() => {
     if (!stories.data) return null;
     return {
-      state: "in plan",
+      state: "in the plan",
       label: itemId,
       name,
       meta: item && item.hld.length > 0 ? `cites ${item.hld.join(", ")}` : "",

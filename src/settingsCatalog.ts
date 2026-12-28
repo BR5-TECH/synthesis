@@ -382,8 +382,8 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           },
           {
             item: "delegation-time-limit",
-            label: "Time limit per task",
-            note: "For each sub-agent task that starts after you change it. The time in the queue does not count.",
+            label: "Time limit for delegated work",
+            note: "For each part that a sub-agent starts after you change it. The time in the queue does not count.",
             words: "delegation sub-agent seconds timeout",
           },
         ],

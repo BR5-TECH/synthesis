@@ -134,7 +134,8 @@ fn an_unknown_line_ending_value_falls_back_to_the_default() {
     // bar: the file parses, so it is not damaged — only this key is unknown.
     let dir = TempDir::new().unwrap();
     std::fs::create_dir_all(dir.path().join(".synthesis")).unwrap();
-    std::fs::write(dir.path().join(".synthesis/project.toml"), "lineEndings = \"cr\"\n").unwrap();
+    std::fs::write(dir.path().join(".synthesis/project.toml"), "lineEndings = \"task_text\"\n")
+        .unwrap();
     assert_eq!(
         load_project_config_from(&crate::fs::RootFs::for_root(dir.path())).unwrap().line_endings,
         LineEndings::Lf

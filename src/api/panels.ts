@@ -73,7 +73,7 @@ export const loadProjectConfig = () =>
 export const saveProjectConfig = (config: ProjectConfigPatch) =>
   invoke<void>("save_project_config", { config });
 
-// --- Changes panel state (project_settings.rs) ----------------------------
+// --- Commits panel state (project_settings.rs) ----------------------------
 
 /** PSS-FR-15: the persisted mode + target branch (project-local scope). */
 export const loadChangesPanelState = () =>

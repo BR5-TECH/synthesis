@@ -3,7 +3,7 @@
  * (`../../specifications/ui/GSD-graduation-start-dialog.md`).
  *
  * It opens from a task's own **Implement** action, from the **Implement**
- * entry of a GitHub-shadow row in the Changes panel, and from the Ready issues
+ * entry of a GitHub-shadow row in the Commits panel, and from the Ready issues
  * section of the Git panel, and from nowhere else (GSD-FR-QMTF). A GitHub-shadow
  * task gets the same dialog with the same questions (GSD-FR-LXAF). It asks
  * where the run is assigned (GSD-FR-BZHW): a new stream that it creates from

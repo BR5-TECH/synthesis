@@ -130,7 +130,7 @@ export type PanelSurface =
  * local filters would hide it (LIB-FR-18, DRP-FR-34, CHG-FR-54).
  *
  * `id` is whatever the named panel reveals by: the Project panel's path-derived
- * stable key, the Tasks panel's task id, the Changes panel's project-relative
+ * stable key, the Tasks panel's task id, the Commits panel's project-relative
  * path. `nonce` is what makes two consecutive requests for the *same* item
  * distinct, so a panel keyed on it re-reveals rather than treating the second as
  * a no-op — while still ignoring the panel's own reloads, which do not move it.
@@ -236,7 +236,7 @@ export interface AppPreferences {
   /** GSS-FR-24 / DFV-FR-23: source or rich, on the same terms. */
   diffRenderingMode?: DiffRenderingMode;
   /**
-   * GSS-FR-25 / CHG-FR-34: which of the Changes panel's three footer actions is
+   * GSS-FR-25 / CHG-FR-34: which of the Commits panel's three footer actions is
    * selected. User-global rather than project-scoped because it describes the
    * author's committing habit rather than anything about a project. Stored
    * whatever the repository can do at this moment — availability is the panel's

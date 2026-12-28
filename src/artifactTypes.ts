@@ -2,7 +2,7 @@
  * The fixed built-in artifact-type set (ASC-FR-02) and the artifact-type filter
  * lens shared by every surface that offers one.
  *
- * The Project and the Changes panel must offer the *same* option list and the
+ * The Project and the Commits panel must offer the *same* option list and the
  * same matching regimes (CHG-FR-14), and both default to the "All artifacts"
  * lens (LIB-FR-12 / CHG-FR-15). Keeping the table and the matcher here is what
  * makes that structural rather than a duplication two files apart.

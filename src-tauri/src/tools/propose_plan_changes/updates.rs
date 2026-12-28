@@ -265,7 +265,7 @@ fn check_rows_left(
             _ => None,
         }
     });
-    if super::changes::names_a_change_twice(named) {
+    if super::changes::names_a_task_twice(named) {
         return Err(super::changes::named_twice());
     }
     let mut needs = Needs::default();

@@ -209,7 +209,7 @@ export function ReconcileTab() {
           />
         </div>
       </div>
-      <div className="fac-cr__body">
+      <div className="fac-tasks__body">
         {rail}
         <div
           className="dds-split rmp-tab__split"

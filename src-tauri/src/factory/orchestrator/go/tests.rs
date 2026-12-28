@@ -52,8 +52,8 @@ fn feature(id: &str) -> GoScope {
 
 fn link(h: &Harness, fx: &FakeEffects, ids: &[&str]) {
     for id in ids {
-        let cr = TaskText::Openspec { change: format!("c-{id}") };
-        link_task_text_impl(&h.handle(), &BUFFER, fx, id, cr).unwrap();
+        let task_text = TaskText::Openspec { change: format!("c-{id}") };
+        link_task_text_impl(&h.handle(), &BUFFER, fx, id, task_text).unwrap();
     }
 }
 

@@ -1,5 +1,5 @@
 /**
- * The Changes panel over a project with git submodules: the repository groups
+ * The Commits panel over a project with git submodules: the repository groups
  * (CHG-FR-BYWJ, CHG-FR-IGSD, CHG-FR-UMCU, CHG-FR-EQYC), the pointer row and
  * its implied check (CHG-FR-GBTE, CHG-FR-AYTR, CHG-FR-DGHI), the reveal of a
  * file of a submodule (CHG-FR-54), Push over more than one repository

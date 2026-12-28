@@ -1,4 +1,4 @@
-// Changes panel (CHG-changes.md / CHC-changes.md)
+// Commits panel (CHG-changes.md / CHC-changes.md)
 //
 // Split out of one `types.ts` that had grown past four thousand lines.
 // Every name is re-exported from `./index`, so `from "../types"` still
@@ -7,7 +7,7 @@
 import { ArtifactType, TypeSource } from "./core";
 
 // ---------------------------------------------------------------------------
-// Changes panel (CHG-changes.md / CHC-changes.md)
+// Commits panel (CHG-changes.md / CHC-changes.md)
 // ---------------------------------------------------------------------------
 
 /** How Git sees a changed file (CHC-FR-06 / CHC-FR-09). */
@@ -284,7 +284,7 @@ export interface NoteFields {
 }
 
 /**
- * The three actions the Changes panel's footer split control offers
+ * The three actions the Commits panel's footer split control offers
  * (CHG-FR-33). Persisted user-global (GSS-FR-25) as the author's habit, so an
  * action stays selected even while it is unavailable (CHG-FR-35).
  */

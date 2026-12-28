@@ -201,7 +201,7 @@ async function enterIde() {
   await screen.findByRole("button", { name: "Settings" });
 }
 
-/** Open the Changes panel and press its footer's Create a PR. */
+/** Open the Commits panel and press its footer's Create a PR. */
 async function openFromChanges() {
   await userEvent.click(screen.getByRole("button", { name: "Commits" }));
   const button = await screen.findByTestId("changes-create-pr");

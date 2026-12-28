@@ -8,8 +8,8 @@ use crate::factory::orchestrator::ops_control::get_state_impl;
 use crate::factory::orchestrator::ops_publish::record_unpublished_task;
 use crate::logging::BUFFER;
 
-fn feature() -> ChangeItem {
-    ChangeItem { id: "issue-2".into(), name: "Feature".into(), kind: Some("feature".into()) }
+fn feature() -> TaskItem {
+    TaskItem { id: "issue-2".into(), name: "Feature".into(), kind: Some("feature".into()) }
 }
 
 /// An unpublished task of the feature `issue-2`.

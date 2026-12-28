@@ -265,7 +265,7 @@ pub struct NewTaskFields {
     pub body: String,
     /// PPT-FR-JCPZ: the plan item that the task belongs to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub item: Option<ChangeItem>,
+    pub item: Option<TaskItem>,
     /// MPR-FR-OUMM: the key of the row of the proposal that makes the feature.
     /// Never together with `item`.
     #[serde(default, rename = "parentRow", skip_serializing_if = "Option::is_none")]
@@ -277,7 +277,7 @@ pub struct NewTaskFields {
 
 /// PPT-FR-JCPZ: a plan item with the name that it had at the proposal.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ChangeItem {
+pub struct TaskItem {
     pub id: String,
     pub name: String,
     /// `feature`, `task`, or `defect`. Absent in a row stored before the field.
@@ -312,7 +312,7 @@ pub struct ModifyTaskFields {
     #[serde(rename = "draftId")]
     pub task_id: String,
     pub name: String,
-    pub item: ChangeItem,
+    pub item: TaskItem,
     pub changes: Vec<RowChange>,
 }
 
@@ -323,7 +323,7 @@ pub struct DropTaskFields {
     #[serde(rename = "draftId")]
     pub task_id: String,
     pub name: String,
-    pub item: ChangeItem,
+    pub item: TaskItem,
 }
 
 /// The fields of a row, by kind. On the wire the kind is the `kind` of the row

@@ -141,11 +141,11 @@ export function LinkTaskDialog({
           </fieldset>
           {openspec && (
             <div className="picker-field">
-              <label className="picker-field__label" htmlFor="cra-link-change">
+              <label className="picker-field__label" htmlFor="cra-link-text">
                 OpenSpec change name
               </label>
               <input
-                id="cra-link-change"
+                id="cra-link-text"
                 className="input input--mono"
                 value={change}
                 spellCheck={false}

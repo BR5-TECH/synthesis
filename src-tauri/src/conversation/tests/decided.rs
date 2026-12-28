@@ -38,8 +38,8 @@ fn each_act_on_the_factory_writes_one_entry() {
     let mut seen = 0;
     let one = |words: &str, outcome| vec![(words.to_string(), outcome)];
     for id in ["t1", "t2"] {
-        let cr = TaskText::Openspec { change: format!("c-{id}") };
-        link_task_text_impl(&app, &BUFFER, &fx, id, cr).unwrap();
+        let task_text = TaskText::Openspec { change: format!("c-{id}") };
+        link_task_text_impl(&app, &BUFFER, &fx, id, task_text).unwrap();
     }
 
     assert!(author.approve("t9", &revision()).is_err());
@@ -115,8 +115,8 @@ fn a_go_writes_one_entry_with_what_it_did() {
     let (app, fx): (App, _) = (w.h.handle(), FakeEffects::default());
     let author = Author { app: &app, buffer: &BUFFER, effects: &fx, place: Place::default() };
     for id in ["t1", "t2"] {
-        let cr = TaskText::Openspec { change: format!("c-{id}") };
-        link_task_text_impl(&app, &BUFFER, &fx, id, cr).unwrap();
+        let task_text = TaskText::Openspec { change: format!("c-{id}") };
+        link_task_text_impl(&app, &BUFFER, &fx, id, task_text).unwrap();
     }
     let scope = GoScope::Feature { item_id: "f1".into() };
     let shown = preview_impl(&app, &BUFFER, &fx, &scope, &[]).unwrap();

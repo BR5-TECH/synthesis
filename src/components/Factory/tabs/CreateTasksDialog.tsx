@@ -129,7 +129,7 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
               ];
               const waits = order.get(change.taskId) ?? [];
               return (
-                <li key={change.taskId} className="fac-create__change" data-testid={`cra-create-${change.taskId}`}>
+                <li key={change.taskId} className="fac-create__task" data-testid={`cra-create-${change.taskId}`}>
                   <p className="fac-create__name">
                     <span>{change.title}</span>
                     {change.itemId && <span className="badge badge--ok">in the plan</span>}

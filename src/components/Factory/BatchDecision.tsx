@@ -35,7 +35,7 @@ import {
 } from "./tabs/btdModel";
 import { FactoryFloorColumn } from "./floor/FactoryFloorColumn";
 import { citation, itemName, overlapsAmong, profileOf, taskLabels, edgesAmong } from "./tabs/tabModel";
-import { useCrTitles } from "./tabs/useCrTitles";
+import { useTaskTitles } from "./tabs/useTaskTitles";
 import { useFactoryLoad } from "./useFactoryLoad";
 
 function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
@@ -78,7 +78,7 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
   const ids = useMemo(() => rows.map((r) => r.itemId), [rows]);
   const labels = useMemo(() => (state.data ? taskLabels(state.data, plan.data) : new Map<string, string>()), [state.data, plan.data]);
   const label = (id: string) => labels.get(id) ?? id;
-  const titles = useCrTitles(rows);
+  const titles = useTaskTitles(rows);
   // FOR-FR-VSBY: an ad-hoc item has the name that the author gave it.
   const titleOf = (id: string) => rows.find((r) => r.itemId === id && r.kind === "adhoc")?.name ?? titles.get(id) ?? itemName(plan.data, state.data, id);
   const overlaps = useMemo(

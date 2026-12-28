@@ -108,7 +108,7 @@ describe("SynthesisStatusControl details (SSC-FR-WQAN, SSC-FR-PGLB)", () => {
     );
     expect(within(panel).getByText("Tasks are not pushed")).toBeInTheDocument();
     expect(within(panel).getByText("The remote cannot be reached")).toBeInTheDocument();
-    expect(within(panel).getByText(/3 changes not pushed\./)).toBeInTheDocument();
+    expect(within(panel).getByText(/3 commits not pushed\./)).toBeInTheDocument();
     expect(within(panel).getByText(/Last attempt \d{2}:\d{2}/)).toBeInTheDocument();
   });
 

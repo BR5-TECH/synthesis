@@ -29,7 +29,7 @@ import {
 } from "./GitReadyIssues";
 
 // GIT-FR-02: the panel's five sections. There is no working-tree section:
-// authoring a commit belongs to the Changes panel and the commit message window
+// authoring a commit belongs to the Commits panel and the commit message window
 // it opens (GIT-FR-08 / CHG-FR-21). GIT-FR-OGHO: Ready issues is a section of
 // this panel and adds no bottom-panel surface. GIT-FR-PZIE: Logs holds the
 // push/pull output area.
@@ -147,7 +147,7 @@ export function Git({
    * GIT-FR-PZIE / GIT-FR-QMYB: the push/pull output area, the running state, and
    * the branch's standing against its upstream all belong to the main window
    * rather than to this panel, so a push started from the top chrome or from
-   * the Changes panel while this panel is closed is already in the area when it
+   * the Commits panel while this panel is closed is already in the area when it
    * opens. One reading of the standing (CHG-FR-37) serves every Push control, so
    * none offers a push another refuses. No line carries a token secret, and a
    * remote URL echoed by the transport arrives with its credential redacted

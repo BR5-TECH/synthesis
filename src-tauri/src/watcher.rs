@@ -250,7 +250,7 @@ pub fn start_watching<R: tauri::Runtime>(
     }
     let app_handle = app.clone();
     let root_owned = root.clone();
-    // CHC-FR-16: the Changes panel watches the repository's Git directory too —
+    // CHC-FR-16: the Commits panel watches the repository's Git directory too —
     // a commit or a checkout alters every diff while touching no working-tree
     // file.
     let (git_dir_owned, extra_git_watch) = git_watch_targets(root);
@@ -271,7 +271,7 @@ pub fn start_watching<R: tauri::Runtime>(
             //     (ASC-FR-10). An untracked file's content edit also reloads the
             //     tree, which is correct: its content may have just become
             //     classifiable (content tiebreak, ASC-FR-04).
-            // CHC-FR-16: the Changes panel's change set is sensitive to more
+            // CHC-FR-16: the Commits panel's change set is sensitive to more
             // than the tree's shape — a content edit alters a diff without
             // altering the tree, and a commit alters every diff while touching
             // no working-tree file at all. So it gets its own count over both

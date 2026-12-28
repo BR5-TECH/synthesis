@@ -442,7 +442,7 @@ export const onChangeActionRequestsChanged = (
 
 /**
  * CHG-FR-21 / CHC-FR-16: the current change set may have changed (debounced
- * upstream, so a burst arrives as one event). The Changes panel reloads its
+ * upstream, so a burst arrives as one event). The Commits panel reloads its
  * active mode; an open Diff tab re-fetches its payload (CHG-FR-22).
  */
 export const onChangesUpdated = (
@@ -503,7 +503,7 @@ export const onGithubPollingChanged = (
 
 /**
  * GTC-FR-04 / GIT-FR-PZIE: a line of push output. Surface-agnostic on purpose —
- * a push started from the Changes panel's action control emits on this same
+ * a push started from the Commits panel's action control emits on this same
  * channel as one started from the Git panel's branches section, because a push
  * is one operation however it was reached (GTC-FR-22). That is what makes the
  * Git panel's output area the record of every transfer, wherever it began.

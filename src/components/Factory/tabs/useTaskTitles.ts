@@ -11,7 +11,7 @@ import type { FactoryItem } from "../../../types";
 import { readTaskText } from "./FeatureTaskDocument";
 import { useTasksRevision } from "./useTasksRevision";
 
-export function useCrTitles(tasks: readonly FactoryItem[]): Map<string, string> {
+export function useTaskTitles(tasks: readonly FactoryItem[]): Map<string, string> {
   const [titles, setTitles] = useState(new Map<string, string>());
   const key = tasks.map((t) => `${t.itemId}=${JSON.stringify(t.taskText)}`).join("|");
   useEffect(() => {

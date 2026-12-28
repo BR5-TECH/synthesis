@@ -227,7 +227,7 @@ describe("handing over what the filters hide (CHG-FR-48)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// SNV-FR-58: the Changes panel is the one with three narrowing
+// SNV-FR-58: the Commits panel is the one with three narrowing
 // controls, so it is where their order is worth pinning down.
 // ---------------------------------------------------------------------------
 

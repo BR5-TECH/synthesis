@@ -57,7 +57,7 @@ function reads() {
 }
 
 describe("loading the totals (STB-FR-25 / STB-FR-27)", () => {
-  it("reads them on mount, independently of the Changes panel", async () => {
+  it("reads them on mount, independently of the Commits panel", async () => {
     const { result } = renderHook(() => useDiffTotals(0));
     await waitFor(() =>
       expect(result.current).toEqual({

@@ -1,4 +1,4 @@
-//! The Changes panel state (PSS-FR-15) and its wire shape.
+//! The Commits panel state (PSS-FR-15) and its wire shape.
 //!
 //! One part of `../tests/mod.rs`, which holds the fixtures these run against.
 

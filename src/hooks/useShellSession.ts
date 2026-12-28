@@ -164,7 +164,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
    *
    * A counter rather than the worktree's path, because an **in-place checkout**
    * re-roots onto the *same directory* with different content — the path alone
-   * would leave the Library, the Changes panel and the Git panel showing the
+   * would leave the Library, the Commits panel and the Git panel showing the
    * previous branch's state.
    */
   const [contentRootEpoch, setContentRootEpoch] = useState(0);

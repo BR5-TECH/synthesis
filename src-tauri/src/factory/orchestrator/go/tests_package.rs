@@ -13,8 +13,8 @@ use super::tests::{go, go_of, seen_now, state};
 use crate::comments::{DiscussionTarget, FactorySurface, Participant};
 use crate::delivery::github::tests::fake::Harness;
 use crate::map_plan::{
-    ChangeItem, CreateIssueFields, MapPlanRow, ModifyTaskFields, NewTaskFields, OrderRef,
-    ParentRef, ProposalComment, RowEdits, RowFields, RowState,
+    CreateIssueFields, MapPlanRow, ModifyTaskFields, NewTaskFields, OrderRef, ParentRef,
+    ProposalComment, RowEdits, RowFields, RowState, TaskItem,
 };
 use crate::project_settings::factory_settings::{AutonomyLevel, MergeRule};
 
@@ -443,7 +443,7 @@ fn a_named_row_counts_by_its_state() {
             let task_id =
                 super::super::tests_create_tasks::change(&h, &fx, "issue-2", "Old", "Text.");
             let kind = Some("feature".into());
-            let item = ChangeItem { id: "issue-2".into(), name: "Checks".into(), kind };
+            let item = TaskItem { id: "issue-2".into(), name: "Checks".into(), kind };
             let changes = Vec::new();
             let fields = ModifyTaskFields { task_id, name: "Old".into(), item, changes };
             row("a", RowFields::ModifyTask(fields))

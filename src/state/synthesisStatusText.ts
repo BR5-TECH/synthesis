@@ -28,8 +28,8 @@ export function synthesisStatusText(status: SynthesisStatus | null): string {
     case "pending":
       if (sync.pendingCommits === 0) break;
       return sync.pendingCommits === 1
-        ? "1 change not pushed"
-        : `${sync.pendingCommits} changes not pushed`;
+        ? "1 commit not pushed"
+        : `${sync.pendingCommits} commits not pushed`;
   }
   if (migration.oldCopies) return `Old task copies on ${migration.oldCopies.base}`;
   const held = sync.heldTasks ?? 0;

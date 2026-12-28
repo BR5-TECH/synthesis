@@ -205,33 +205,33 @@ export function FeatureTaskDocument({
   const { text, error } = useCrText(ref);
   if (!ref) {
     return (
-      <div className="fac-cr__empty" data-testid="cra-no-task">
-        <p className="fac-cr__empty-line">No text yet</p>
-        <p className="fac-cr__note">Choose a task or an OpenSpec change, or ask the planning agent to write one.</p>
-        {emptyActions && <div className="fac-cr__empty-actions">{emptyActions}</div>}
+      <div className="fac-tasks__empty" data-testid="cra-no-task">
+        <p className="fac-tasks__empty-line">No text yet</p>
+        <p className="fac-tasks__note">Choose a task or an OpenSpec change, or ask the planning agent to write one.</p>
+        {emptyActions && <div className="fac-tasks__empty-actions">{emptyActions}</div>}
       </div>
     );
   }
   return (
-    <article className="fac-cr__doc" data-testid="cra-document">
-      <header className="fac-cr__head">
-        <span className="fac-cr__path">{taskPath(ref)}</span>
+    <article className="fac-tasks__doc" data-testid="cra-document">
+      <header className="fac-tasks__head">
+        <span className="fac-tasks__path">{taskPath(ref)}</span>
         <span className="badge">{taskKind(ref)}</span>
         {item.hld.length > 0 && <span className="badge">cites {item.hld.join(", ")}</span>}
-        <span className="fac-cr__spacer" />
+        <span className="fac-tasks__spacer" />
         <button type="button" className="btn btn--sm" onClick={() => editTaskText(ref)}>
           Edit
         </button>
       </header>
-      <h2 className="fac-cr__title">{text?.title ?? fallbackTitle}</h2>
+      <h2 className="fac-tasks__title">{text?.title ?? fallbackTitle}</h2>
       {item.approval === "scope_changed" && (
-        <p className="fac-cr__scope" role="note" data-testid="cra-scope-changed">
+        <p className="fac-tasks__scope" role="note" data-testid="cra-scope-changed">
           The text changed after the approval. Approve it again.
         </p>
       )}
-      <div className="fac-cr__page doc">
-        {error && <p className="fac-cr__note">{error}</p>}
-        {!error && !text && <p className="fac-cr__note">Reading the task…</p>}
+      <div className="fac-tasks__page doc">
+        {error && <p className="fac-tasks__note">{error}</p>}
+        {!error && !text && <p className="fac-tasks__note">Reading the task…</p>}
         {text?.parts.map((part, i) => (
           <section key={`${part.heading ?? ""}:${i}`}>
             {part.heading && <p className="t-eyebrow">{part.heading}</p>}

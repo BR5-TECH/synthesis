@@ -3,7 +3,7 @@
 //!
 //! The project-local store — `<project_root>/.synthesis/local.toml`, gitignored
 //! (PSS-FR-03) — holds the per-machine state for the open project: the
-//! **Changes panel state**, the panel's selected mode and its configured target
+//! **Commits panel state**, the panel's selected mode and its configured target
 //! branch (PSS-FR-15), and the **Library panel state**, which folders the tree
 //! renders expanded plus its two local filters (PSS-FR-18). Both are kept out of
 //! the committed `project.toml` so each machine — and each worktree — keeps its
@@ -67,7 +67,7 @@ pub use publication_settings::*;
 // Wire + on-disk shapes
 // ---------------------------------------------------------------------------
 
-/// Which comparison the Changes panel is showing (CHG-FR-02).
+/// Which comparison the Commits panel is showing (CHG-FR-02).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ChangesMode {
@@ -79,7 +79,7 @@ pub enum ChangesMode {
     Branch,
 }
 
-/// The Changes panel's persisted state (PSS-FR-15).
+/// The Commits panel's persisted state (PSS-FR-15).
 ///
 /// This store never validates that `target_branch` still exists; a branch that
 /// was deleted since it was persisted surfaces in the UI per CHG-FR-27 rather
@@ -379,7 +379,7 @@ where
 /// `../ui/SET-project-settings.md` surfaces inline.
 pub const ERR_MALFORMED_PROJECT_CONFIG: &str = "malformed project config";
 
-/// The key the Changes panel's state lives under in `.synthesis/local.toml`.
+/// The key the Commits panel's state lives under in `.synthesis/local.toml`.
 const CHANGES_PANEL_KEY: &str = "changes_panel";
 
 /// The key an earlier layout of this store wrote a recently-edited MRU under
@@ -678,7 +678,7 @@ pub fn cancel_project_vendor_image_build(
 }
 
 // ---------------------------------------------------------------------------
-// Changes panel state (PSS-FR-15)
+// Commits panel state (PSS-FR-15)
 // ---------------------------------------------------------------------------
 
 /// PSS-FR-15: the persisted mode and target branch, or the `uncommitted`

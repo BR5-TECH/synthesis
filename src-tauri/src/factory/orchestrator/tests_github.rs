@@ -59,8 +59,8 @@ fn approval(h: &Harness, fx: &FakeEffects, id: &str) -> ApprovalState {
 
 fn link_openspec(h: &Harness, fx: &FakeEffects, id: &str) {
     super::tests_fake::openspec_changes(h, &[&format!("c-{id}")]);
-    let cr = TaskText::Openspec { change: format!("c-{id}") };
-    link_task_text_impl(&h.handle(), &BUFFER, fx, id, cr).unwrap();
+    let task_text = TaskText::Openspec { change: format!("c-{id}") };
+    link_task_text_impl(&h.handle(), &BUFFER, fx, id, task_text).unwrap();
 }
 
 fn approve(h: &Harness, fx: &FakeEffects, id: &str) {
@@ -152,8 +152,8 @@ fn link_task_links_a_task_by_the_link_task_edit() {
     assert_eq!(plan_item.task_id.as_deref(), Some(task_id.as_str()));
     assert!(load(&home(&app).unwrap()).unwrap().change_links.is_empty());
     for container in ["issue-2", "issue-1", "milestone-1"] {
-        let cr = TaskText::Openspec { change: "c".into() };
-        let err = link_task_text_impl(&app, &BUFFER, &fx, container, cr).unwrap_err();
+        let task_text = TaskText::Openspec { change: "c".into() };
+        let err = link_task_text_impl(&app, &BUFFER, &fx, container, task_text).unwrap_err();
         assert_eq!(err.code, "not_approvable", "{container}");
     }
     assert!(h.fake.writes().is_empty(), "{:?}", h.fake.writes());
@@ -289,10 +289,10 @@ fn a_queue_change_makes_an_item_wait_for_another_project() {
     // FOR-FR-XMOT, FOR-FR-URID: the Go says what the task waits for, and the wait
     // ends when the other project closes its issue.
     let app = h.handle();
-    let cr = crate::factory::hld::TaskText::Task {
+    let task_text = crate::factory::hld::TaskText::Task {
         task_id: super::tests_create_tasks::task(&h, "Work", "Do it."),
     };
-    super::ops_items::link_task_text_impl(&app, &BUFFER, &fx, "issue-3", cr).unwrap();
+    super::ops_items::link_task_text_impl(&app, &BUFFER, &fx, "issue-3", task_text).unwrap();
     let on = || {
         use super::go::model::{GoScope, WaitKind};
         let scope = GoScope::Items { item_ids: vec!["issue-3".into()] };

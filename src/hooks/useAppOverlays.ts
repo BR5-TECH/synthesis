@@ -253,7 +253,7 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
   /**
    * CMW-commit-message.md: the commit message window.
    *
-   * Mounted here rather than inside the Changes panel because it is a modal
+   * Mounted here rather than inside the Commits panel because it is a modal
    * action surface of the main window (OVW-FR-06) and is mutually exclusive
    * with the other overlays (CMW-FR-01) — a rule enforced at the opening site,
    * as every other overlay in this shell enforces it. `settle` is how the panel
@@ -306,7 +306,7 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
    * / CHG-FR-43 / CHG-FR-45: the push half of a graduation's
    * **Commit & Push**.
    *
-   * It is the push the Changes panel performs and nothing else — the same
+   * It is the push the Commits panel performs and nothing else — the same
    * operation, the same transcript in the Git panel's output area, and the same
    * two token causes, one of which opens the picker and runs the push on
    * confirmation. What differs is where it is reported: the publication choice
@@ -389,7 +389,7 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     return () => configureRunRoute(null);
   }, []);
   // Mirrored in a ref for the same reason the picker's is: a caller left
-  // unsettled is a promise the Changes panel awaits forever.
+  // unsettled is a promise the Commits panel awaits forever.
   const commitRef = useRef<PendingCommit | null>(null);
   /**
    * CMW-FR-09: a commit is running inside the window right now, so nothing may
@@ -420,7 +420,7 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
 
   const dismissCommitWindow = () => {
     // CMW-FR-09: dismissal is unavailable while a commit is in flight. Tearing
-    // the window down here would answer the Changes panel with "nothing was
+    // the window down here would answer the Commits panel with "nothing was
     // committed" while the commit was landing — and, for **Commit & Push**,
     // silently skip the push of a commit that really happened (CHG-FR-42).
     if (commitRef.current && !committingRef.current) settleCommitWindow(null);
@@ -432,7 +432,7 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
    * Modelled exactly as the commit window is, and for the same reason: it is a
    * floating overlay of the main window and is mutually exclusive with the
    * others (SNV-FR-56), so opening it closes whatever else was open. `settle`
-   * is how the Changes panel learns the answer — `false` for every dismissal,
+   * is how the Commits panel learns the answer — `false` for every dismissal,
    * which performs no operation at all.
    */
   interface PendingRollback {
@@ -443,7 +443,7 @@ export function useAppOverlays(s: ReturnType<typeof useShellSession>) {
     null,
   );
   // Mirrored in a ref for the same reason the commit window's is: a caller left
-  // unsettled is a promise the Changes panel awaits forever.
+  // unsettled is a promise the Commits panel awaits forever.
   const rollbackRef = useRef<PendingRollback | null>(null);
 
   const settleRollbackWindow = (confirmed: boolean) => {

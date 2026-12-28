@@ -29,7 +29,7 @@ export interface FactoryShellRoutes extends FactoryRouteTargets {
   relabel: (target: FactoryTabTarget, label: string) => void;
   /** RMP-FR-DNBG: close the open tab of a subject, if any. */
   close: (target: FactoryTabTarget) => void;
-  /** MGD-FR-LNQZ: show the Changes panel. */
+  /** MGD-FR-LNQZ: show the Commits panel. */
   openChanges?: () => void;
 }
 
@@ -106,7 +106,7 @@ export function openProjectFile(path: string): void {
 }
 
 /**
- * MGD-FR-LNQZ: show the Changes panel in its branch mode against `base`. The
+ * MGD-FR-LNQZ: show the Commits panel in its branch mode against `base`. The
  * other fields of the panel record stay as stored.
  */
 export async function openBranchChanges(base: string): Promise<void> {

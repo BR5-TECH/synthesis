@@ -2,7 +2,7 @@
  * The split action control: one primary half that performs the selected action
  * and one dropdown half that changes which action that is.
  *
- * It is the Changes panel's commit control (`CHG-changes.md` CHG-FR-33,
+ * It is the Commits panel's commit control (`CHG-changes.md` CHG-FR-33,
  * CHG-FR-35, CHG-FR-49), lifted out of that panel so the graduation publication
  * choice can be the same control rather than a second one that looks like it
  *. Everything the panel's own control

@@ -5,14 +5,14 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::changes::OpenChange;
+use super::changes::OpenTask;
 use crate::delivery::github::plan_reads::PlanFacts;
 use crate::delivery::settings::DeliverySettings;
 use crate::delivery::source::{load_settings, resolve_local, Resolved};
 use crate::delivery::DeliveryError;
 use crate::flow_validation::model::FlowDocument;
 use crate::fs::RootFs;
-use crate::map_plan::{ChangeItem, OrderRef, PlanSource};
+use crate::map_plan::{OrderRef, PlanSource, TaskItem};
 
 /// The plan of the delivery source.
 #[derive(Debug)]
@@ -35,15 +35,15 @@ pub struct Basis {
     pub closed_items: HashSet<String>,
     /// PPT-FR-JCPZ: the features, tasks, and defects of the plan. Read only
     /// where a `new_task` row names one.
-    pub change_items: HashMap<String, ChangeTarget>,
+    pub task_items: HashMap<String, TaskTarget>,
     /// PPT-FR-PGIA: the unpublished tasks that are not in the plan, by task id.
-    pub open_changes: HashMap<String, OpenChange>,
+    pub open_tasks: HashMap<String, OpenTask>,
     /// PPT-FR-WSPA: the keys of the rows of the proposal that `after` can name.
     pub change_keys: HashSet<String>,
     /// PPT-FR-IOEE: the Type of each `create_issue` row of the proposal.
     pub create_types: HashMap<String, Option<String>>,
     /// PPT-FR-XVUJ: the key of the first new task of each parent row.
-    pub first_changes: HashMap<String, String>,
+    pub first_tasks: HashMap<String, String>,
     /// MPR-FR-HNNV: the feature of the discussion, where it is about one.
     pub subject: Option<String>,
 }
@@ -51,13 +51,13 @@ pub struct Basis {
 /// PPT-FR-JCPZ: a feature, a task, or a defect, and whether it can take a new
 /// task.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ChangeTarget {
-    pub item: ChangeItem,
+pub struct TaskTarget {
+    pub item: TaskItem,
     pub open: bool,
 }
 
 /// The items of the plan and the tasks that are not in the plan.
-pub type FactoryFacts = (HashMap<String, ChangeTarget>, HashMap<String, OpenChange>);
+pub type FactoryFacts = (HashMap<String, TaskTarget>, HashMap<String, OpenTask>);
 
 /// PPT-FR-JCPZ, PPT-FR-PGIA: the items of the plan as the Factory reads them,
 /// and the tasks that are not in the plan. A feature takes each new
@@ -69,7 +69,7 @@ pub fn factory_facts<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> FactoryFac
         return FactoryFacts::default();
     };
     let items = snapshot.view.items.iter().filter(|i| i.kind != FactoryItemKind::Adhoc);
-    let targets: HashMap<String, ChangeTarget> = items
+    let targets: HashMap<String, TaskTarget> = items
         .filter_map(|i| {
             let name = snapshot.plan.item(&i.item_id)?.name.clone();
             let open = i.kind == FactoryItemKind::Feature || i.task_text.is_none();
@@ -78,8 +78,8 @@ pub fn factory_facts<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> FactoryFac
                 FactoryItemKind::Defect => "defect",
                 _ => "task",
             };
-            let item = ChangeItem { id: i.item_id.clone(), name, kind: Some(kind.to_string()) };
-            Some((i.item_id.clone(), ChangeTarget { item, open }))
+            let item = TaskItem { id: i.item_id.clone(), name, kind: Some(kind.to_string()) };
+            Some((i.item_id.clone(), TaskTarget { item, open }))
         })
         .collect();
     // MPR-FR-INZT: an accept refuses a rework once the task or its issue exists.
@@ -104,7 +104,7 @@ pub fn factory_facts<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> FactoryFac
         .iter()
         .filter_map(|u| {
             let prompt = prompts.get(&u.task_id)?;
-            let open = OpenChange {
+            let open = OpenTask {
                 item: targets.get(&u.feature_id)?.item.clone(),
                 name: prompt.task.name.clone(),
                 body: prompt.content.clone(),
@@ -124,11 +124,11 @@ impl Basis {
             settings: DeliverySettings::default(),
             hld_ids: HashSet::new(),
             closed_items: HashSet::new(),
-            change_items: HashMap::new(),
-            open_changes: HashMap::new(),
+            task_items: HashMap::new(),
+            open_tasks: HashMap::new(),
             change_keys: HashSet::new(),
             create_types: HashMap::new(),
-            first_changes: HashMap::new(),
+            first_tasks: HashMap::new(),
             subject: None,
         }
     }

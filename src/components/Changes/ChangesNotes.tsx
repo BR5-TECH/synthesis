@@ -1,5 +1,5 @@
 /**
- * What the Changes panel states inline beneath its tree: how a push or a
+ * What the Commits panel states inline beneath its tree: how a push or a
  * commit ended (CHG-FR-43, CHG-FR-46), the repositories a push skipped
  * (CHG-FR-NUZB), and the paths a rollback could not reach (CHG-FR-65).
  */

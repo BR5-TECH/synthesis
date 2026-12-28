@@ -88,7 +88,7 @@ describe("diff modes store (DFV-FR-23 / DFV-FR-24)", () => {
       searchQueryMode: "regex",
       diffVisualizationMode: "side_by_side",
       diffRenderingMode: "source",
-      // GSS-FR-25: the Changes panel's action is carried through untouched too.
+      // GSS-FR-25: the Commits panel's action is carried through untouched too.
       changesCommitAction: "commit",
       notificationsEnabled: true,
       selectionFollowsTab: true,

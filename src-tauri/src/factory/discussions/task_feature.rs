@@ -13,7 +13,7 @@ use crate::logging::BUFFER;
 /// The feature of a task, with its stories and one line for each
 /// other task of the feature.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ChangeFeature {
+pub struct TaskFeature {
     pub id: String,
     pub name: String,
     pub stories: String,
@@ -22,13 +22,13 @@ pub struct ChangeFeature {
 
 /// The feature of the task, or `None` where it belongs to none or the Factory
 /// state cannot be read.
-pub fn change_feature<R: Runtime>(app: &AppHandle<R>, task_id: &str) -> Option<ChangeFeature> {
+pub fn task_feature<R: Runtime>(app: &AppHandle<R>, task_id: &str) -> Option<TaskFeature> {
     let snapshot = Snapshot::take(app, &LiveEffects).ok()?;
     let id = feature_of(&snapshot, task_id)?;
     let name = snapshot.plan.item(&id).map(|i| i.name.clone()).unwrap_or_default();
     let stories = load_stories_impl(app, &BUFFER, &id).map(|s| s.text).unwrap_or_default();
     let siblings = siblings(&snapshot, &id, task_id);
-    Some(ChangeFeature { id, name, stories, siblings })
+    Some(TaskFeature { id, name, stories, siblings })
 }
 
 /// The feature that the task belongs to: from the record of an unpublished
@@ -104,7 +104,7 @@ mod tests {
         set_task_order(&app, &BUFFER, &LiveEffects, &two, vec!["d-dropped".into(), one.clone()])
             .unwrap();
         attach_task(&app, &BUFFER, &LiveEffects, "t1", &plan_item).unwrap();
-        let of_one = change_feature(&app, &one).unwrap();
+        let of_one = task_feature(&app, &one).unwrap();
         assert_eq!((of_one.id.as_str(), of_one.name.as_str()), ("f1", "Secret feature"));
         assert!(of_one.stories.contains("Given a story"));
         let lines = [
@@ -112,8 +112,8 @@ mod tests {
             format!("- task {plan_item} \"Task\", plan item t1"),
         ];
         assert_eq!(of_one.siblings, lines);
-        let of_task = change_feature(&app, &plan_item).unwrap();
+        let of_task = task_feature(&app, &plan_item).unwrap();
         assert_eq!(of_task.siblings[0], format!("- task {one} \"One\", not in the plan"));
-        assert_eq!(change_feature(&app, &other), None);
+        assert_eq!(task_feature(&app, &other), None);
     }
 }

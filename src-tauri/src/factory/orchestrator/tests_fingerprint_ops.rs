@@ -34,8 +34,8 @@ fn approved_task() -> (Harness, FakeEffects) {
     let h = flow_harness();
     let fx = FakeEffects::default();
     h.write(PROPOSAL, "## Why\nA reason.\n");
-    let cr = TaskText::Openspec { change: "c-t1".into() };
-    link_task_text_impl(&h.handle(), &BUFFER, &fx, "t1", cr).unwrap();
+    let task_text = TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&h.handle(), &BUFFER, &fx, "t1", task_text).unwrap();
     approve(&h, &fx, "f1");
     approve(&h, &fx, "t1");
     assert_eq!(item(&h, &fx, "t1").approval, ApprovalState::Approved);

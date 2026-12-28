@@ -61,7 +61,7 @@ button.dash-done__open:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 .dash-side__space { flex: 1 0 4px; }
 .dash-side__head .btn { flex: none; }
 /* DSD-FR-YRMU: the side shows one thing, so the list of the others and the page ruler stay in the tab. */
-.dash-side .fac-cr__list, .dash-side .fac-run__rail, .dash-side .page-ruler { display: none; }
+.dash-side .fac-tasks__list, .dash-side .fac-run__rail, .dash-side .page-ruler { display: none; }
 .dash-side .rmp-tab__toolbar:not(:has(button)) { display: none; }
 .dash-side__body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .dash-side__body > * { flex: 1; min-height: 0; }

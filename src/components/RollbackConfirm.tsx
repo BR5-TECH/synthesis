@@ -12,11 +12,11 @@
  *
  * It is a floating overlay of the main window and is mutually exclusive with the
  * others (per `SNV-shell-navigation.md` SNV-FR-56), so the shell mounts it — the
- * Changes panel asks for it rather than rendering it.
+ * Commits panel asks for it rather than rendering it.
  */
 import { useEffect, useRef } from "react";
 
-/** One entry of the rollback set, as the Changes panel hands it over. */
+/** One entry of the rollback set, as the Commits panel hands it over. */
 export interface RollbackFile {
   /** Project-relative path — what `rollback_paths` is called with. */
   path: string;

@@ -443,7 +443,7 @@ describe("progress (STB-FR-15 / STB-FR-12)", () => {
 });
 
 describe("the diff summary (STB-FR-25 / STB-FR-27 / STB-FR-29)", () => {
-  it("STB-FR-25, STB-FR-27: loads the totals with the Changes panel never opened, and again on `changes updated`", async () => {
+  it("STB-FR-25, STB-FR-27: loads the totals with the Commits panel never opened, and again on `changes updated`", async () => {
     // The summary holds no change set of its own and does not use the panel.
     render(<App />);
     await enterIde();
@@ -567,7 +567,7 @@ describe("the shared line-ending preference (STB-FR-16–STB-FR-19 / SET-FR-10 /
 });
 
 describe("the diff summary is always the uncommitted one (STB-FR-26)", () => {
-  it("ignores the Changes panel's mode and target branch", async () => {
+  it("ignores the Commits panel's mode and target branch", async () => {
     // The panel is configured in Branch mode against `main`; the status bar
     // must still report the uncommitted totals. Structurally they read different
     // backend operations, and this pins that: the branch command's answer is
@@ -601,7 +601,7 @@ describe("the diff summary is always the uncommitted one (STB-FR-26)", () => {
     render(<App />);
     await enterIde();
 
-    // Open the Changes panel so its branch-mode load actually runs.
+    // Open the Commits panel so its branch-mode load actually runs.
     await userEvent.click(screen.getByRole("button", { name: "Commits" }));
     await waitFor(() => expect(invoked()).toContain("list_branch_changes"));
 

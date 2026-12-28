@@ -82,10 +82,11 @@ fn a_task_row_of_a_feature_discussion_belongs_to_the_feature() {
     let mut expected = Vec::new();
     for surface in [FactorySurface::Feature, FactorySurface::FeatureTasks] {
         let origin = factory_discussion(&plan, surface);
-        let rows = vec![task_row("cr", "Coverage", "What the system must do.\n")];
+        let rows = vec![task_row("task_text", "Coverage", "What the system must do.\n")];
         let proposal = record_map_plan_proposal(&plan.app(), &origin, rows, comment()).unwrap();
-        let decided = accept_row(&plan.app(), origin.discussion_id(), &proposal.id, "cr").unwrap();
-        let id = row_of(&decided, "cr").result.clone().unwrap().task_id.unwrap();
+        let decided =
+            accept_row(&plan.app(), origin.discussion_id(), &proposal.id, "task_text").unwrap();
+        let id = row_of(&decided, "task_text").result.clone().unwrap().task_id.unwrap();
         expected.push(("issue-2".to_string(), id));
         assert_eq!(recorded(&plan), expected, "{surface:?}");
     }
@@ -111,7 +112,7 @@ fn a_task_row_belongs_to_the_item_that_it_names() {
     let named = |key: &str, id: &str| {
         let mut row = task_row(key, key, "What the system must do.\n");
         let RowFields::NewTask(fields) = &mut row.fields else { unreachable!() };
-        fields.item = Some(ChangeItem { id: id.into(), name: "Item".into(), kind: None });
+        fields.item = Some(TaskItem { id: id.into(), name: "Item".into(), kind: None });
         row
     };
     let rows = vec![named("a", "issue-2"), named("b", "issue-3"), named("c", "issue-3")];

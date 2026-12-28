@@ -1,7 +1,7 @@
 /**
  * The writes the author asks for outside an open overlay. **Push** shows the
  * standalone confirmation first (MBW-FR-DBGA, CHG-FR-ATLJ). The actions of the
- * Changes panel write the `synthesis` branch alone and show none (MBW-FR-QWNS,
+ * Commits panel write the `synthesis` branch alone and show none (MBW-FR-QWNS,
  * DRP-FR-MKCP).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -91,7 +91,7 @@ function taskActions(over: Partial<TaskActionDeps> = {}) {
   return createTaskActions(deps);
 }
 
-describe("the Changes panel on an unconfirmed main branch (DRP-FR-MKCP)", () => {
+describe("the Commits panel on an unconfirmed main branch (DRP-FR-MKCP)", () => {
   const task = { id: "d-1", name: "Untitled", status: "active" } as TaskSummary;
   const inline = (value: unknown) =>
     taskActions({ tasks: [task], inline: value, inlineText: "New" } as Partial<TaskActionDeps>);

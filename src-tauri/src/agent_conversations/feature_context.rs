@@ -7,7 +7,7 @@
 //! after the input is built.
 
 use super::*;
-use crate::factory::discussions::change_feature::{change_feature, ChangeFeature};
+use crate::factory::discussions::task_feature::{task_feature, TaskFeature};
 
 /// AGC-FR-HCCN: the most characters of the feature part.
 const FEATURE_MAX_CHARS: usize = 12_000;
@@ -41,13 +41,13 @@ fn text_of((id, name): (&str, &str), stories: &str, siblings: &[String]) -> (Str
 /// AGC-FR-GLYA: add the feature of the task to the start of
 /// `discussion_state`. A task that belongs to no feature, and a Factory state
 /// that cannot be read, add nothing.
-pub(super) fn extend_change_feature<R: tauri::Runtime>(
+pub(super) fn extend_task_feature<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     origin: &ConversationOrigin,
     sections: &mut Vec<InputSection>,
 ) {
     let DiscussionTarget::Task { task_id } = &origin.target else { return };
-    let Some(ChangeFeature { id, name, stories, siblings }) = change_feature(app, task_id) else {
+    let Some(TaskFeature { id, name, stories, siblings }) = task_feature(app, task_id) else {
         return;
     };
     let (text, cut) = text_of((&id, &name), &stories, &siblings);
@@ -103,7 +103,7 @@ mod tests {
             )
             .unwrap();
             let mut sections = vec![state_section_for_test("The open proposal.\n")];
-            extend_change_feature(&app, &ConversationOrigin::of(&thread), &mut sections);
+            extend_task_feature(&app, &ConversationOrigin::of(&thread), &mut sections);
             sections.remove(0).body
         };
         let of = |id: &str| DiscussionTarget::Task { task_id: id.to_string() };

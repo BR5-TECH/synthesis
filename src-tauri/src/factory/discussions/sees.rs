@@ -590,16 +590,16 @@ fn unpublished_entry(
 fn task_entry<R: Runtime>(reader: &Reader<'_, R>, item_id: &str) -> Option<Assembled> {
     let s = reader.snapshot.as_ref()?;
     let state = s.plan.state(item_id)?;
-    let cr = OrchestratorFacts::of(s).task_text(state)?;
-    let text = task_text_body(&s.root, &cr)?;
+    let task_text = OrchestratorFacts::of(s).task_text(state)?;
+    let text = task_text_body(&s.root, &task_text)?;
     let name = s.plan.item(item_id).map(|i| i.name.clone()).unwrap_or_else(|| item_id.to_string());
     Some(entry("task_text", format!("Text of {name}"), Some(item_id.to_string()), text))
 }
 
 /// The text of a task: the prompt of a task, or the proposal of an
 /// OpenSpec change.
-pub fn task_text_body(root: &crate::fs::RootFs, cr: &TaskText) -> Option<String> {
-    match cr {
+pub fn task_text_body(root: &crate::fs::RootFs, task_text: &TaskText) -> Option<String> {
+    match task_text {
         TaskText::Task { task_id } => {
             let record = crate::tasks::read_task_record(root, task_id).ok()?;
             let path = record.prompt_path?;

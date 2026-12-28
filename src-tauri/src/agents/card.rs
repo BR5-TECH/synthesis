@@ -1,6 +1,6 @@
 //! The agent card of a persona (AGR-FR-KPNV and the requirements around it):
 //! a name, a description, and skills. The conversation agent reads the cards to
-//! choose who gets a delegated task.
+//! choose who gets delegated work.
 
 use serde::{Deserialize, Serialize};
 

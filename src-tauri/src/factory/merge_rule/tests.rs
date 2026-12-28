@@ -236,8 +236,8 @@ fn a_refusal_of_github_counts_for_one_head() {
 /// `t1` with a completed run `run-1`, whose pull request is open and green.
 fn waiting(h: &Harness, fx: &FakeEffects) {
     let app = h.handle();
-    let cr = TaskText::Openspec { change: "c-t1".into() };
-    link_task_text_impl(&app, &BUFFER, fx, "t1", cr).unwrap();
+    let task_text = TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&app, &BUFFER, fx, "t1", task_text).unwrap();
     for id in ["f1", "t1"] {
         let revision = get_state_impl(&app, &BUFFER, fx).unwrap().plan_revision;
         approve_impl(&app, &BUFFER, fx, id, &revision).unwrap();

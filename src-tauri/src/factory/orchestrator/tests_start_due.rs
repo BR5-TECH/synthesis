@@ -25,8 +25,8 @@ fn rev(h: &Harness, fx: &FakeEffects) -> String {
 pub(crate) fn ready(h: &Harness, fx: &FakeEffects) {
     let app = h.handle();
     for id in ["t1", "t2", "d1"] {
-        let cr = TaskText::Openspec { change: format!("c-{id}") };
-        link_task_text_impl(&app, &BUFFER, fx, id, cr).unwrap();
+        let task_text = TaskText::Openspec { change: format!("c-{id}") };
+        link_task_text_impl(&app, &BUFFER, fx, id, task_text).unwrap();
     }
     for id in ["f1", "t1", "t2", "d1"] {
         approve_impl(&app, &BUFFER, fx, id, &rev(h, fx)).unwrap();
@@ -107,8 +107,8 @@ fn a_hold_of_an_item_that_cannot_be_held_is_refused_with_its_status() {
     let h = flow_harness();
     let fx = FakeEffects::default();
     let app = h.handle();
-    let cr = TaskText::Openspec { change: "c-d1".into() };
-    link_task_text_impl(&app, &BUFFER, &fx, "d1", cr).unwrap();
+    let task_text = TaskText::Openspec { change: "c-d1".into() };
+    link_task_text_impl(&app, &BUFFER, &fx, "d1", task_text).unwrap();
     let result = start_factory_runs_impl(&app, &BUFFER, &fx, vec![], hold("d1", "t1")).unwrap();
     assert_eq!(result.refused, [refused("d1", "not_approved")]);
     ready(&h, &fx);
@@ -210,9 +210,9 @@ fn a_task_task_starts_the_task_run() {
     let app = h.handle();
     let task = crate::tasks::create_task_impl(&h.root(), Some("Work"), None).unwrap();
     let id = task.task.id.clone();
-    let cr = TaskText::Task { task_id: id.clone() };
-    let item = link_task_text_impl(&app, &BUFFER, &fx, "d1", cr.clone()).unwrap();
-    assert_eq!(item.task_text, Some(cr));
+    let task_text = TaskText::Task { task_id: id.clone() };
+    let item = link_task_text_impl(&app, &BUFFER, &fx, "d1", task_text.clone()).unwrap();
+    assert_eq!(item.task_text, Some(task_text));
     approve_impl(&app, &BUFFER, &fx, "d1", &rev(&h, &fx)).unwrap();
     let result = start_factory_runs_impl(&app, &BUFFER, &fx, vec!["d1".into()], vec![]).unwrap();
     assert_eq!(result.started, ["d1"]);

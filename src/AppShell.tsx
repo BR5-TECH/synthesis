@@ -496,7 +496,7 @@ export function AppShell(props: AppShellProps) {
             onChangeSetLoaded={(paths) => {
               changePaths.current = new Set(paths);
             }}
-            // CHG-FR-18: a click in the Changes panel opens the file's diff as
+            // CHG-FR-18: a click in the Commits panel opens the file's diff as
             // a main-viewport tab.
             onOpenDiff={s.openDiff}
             // CHG-FR-39 / CMW-FR-03: the panel's Commit and Commit & Push

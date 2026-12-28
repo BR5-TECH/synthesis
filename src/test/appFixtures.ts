@@ -235,7 +235,7 @@ export function defaultInvoke(cmd: string, args?: Record<string, unknown>) {
     case "list_project_notes":
     case "list_all_notes":
       return [];
-    // Changes panel (CHG-changes.md). The App-level tests only need it to
+    // Commits panel (CHG-changes.md). The App-level tests only need it to
     // mount without erroring; its own suite covers the behaviour.
     case "load_changes_panel_state":
       return { mode: "uncommitted" };

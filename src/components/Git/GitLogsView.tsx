@@ -6,7 +6,7 @@ import { Icon } from "../icons";
  * GIT-FR-PZIE, GIT-FR-KLNK: the Logs section's large view. It holds the
  * section's **Pull** and **Push** controls and the push/pull output area, the
  * record of every transfer the author invokes anywhere in the application. A
- * push started here, from the Changes panel, or from the top chrome is one
+ * push started here, from the Commits panel, or from the top chrome is one
  * operation and lands in the same transcript (GIT-FR-QMYB).
  */
 export function LogsView({

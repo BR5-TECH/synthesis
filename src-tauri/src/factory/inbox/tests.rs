@@ -513,8 +513,8 @@ fn list_reads_the_project_and_logs_counts() {
     // DIB-FR-WLAM: a feature with no task is work to plan, and not a Go.
     assert!(items.is_empty(), "{items:?}");
     h.write("openspec/changes/c-t1/proposal.md", "## Why\nA reason.\n");
-    let cr = TaskText::Openspec { change: "c-t1".into() };
-    link_task_text_impl(&h.handle(), &LOG, &fx, "t1", cr).unwrap();
+    let task_text = TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&h.handle(), &LOG, &fx, "t1", task_text).unwrap();
     let items = list_impl(&h.handle(), &LOG, &fx).unwrap();
     assert_eq!(items[0].go.as_ref().unwrap().approves, ["f1", "t1"]);
     let page = LOG
@@ -562,8 +562,8 @@ fn an_item_leaves_the_list_when_its_source_changes() {
         list_impl(&app, &BUFFER, fx).unwrap().into_iter().map(|i| i.id).collect()
     };
     assert!(ids(&fx).is_empty(), "no task, so nothing to decide");
-    let cr = TaskText::Openspec { change: "c-t1".into() };
-    link_task_text_impl(&app, &BUFFER, &fx, "t1", cr).unwrap();
+    let task_text = TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&app, &BUFFER, &fx, "t1", task_text).unwrap();
     // A read does not decide: the item stays, and the plan is not written.
     let flow = h.read(crate::factory::orchestrator::tests_fake::FLOW);
     let go = |fx: &FakeEffects| {

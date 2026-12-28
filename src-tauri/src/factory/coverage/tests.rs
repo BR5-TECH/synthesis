@@ -27,8 +27,8 @@ fn project() -> (Harness, FakeEffects, String) {
     h.write("stories/f1.md", TICKET);
     h.write("openspec/changes/c-t1/proposal.md", "Do one. A secret quote of the change.\n");
     let app = h.handle();
-    let cr = TaskText::Openspec { change: "c-t1".into() };
-    link_task_text_impl(&app, &BUFFER, &fx, "t1", cr).unwrap();
+    let task_text = TaskText::Openspec { change: "c-t1".into() };
+    link_task_text_impl(&app, &BUFFER, &fx, "t1", task_text).unwrap();
     let made = crate::tasks::create_task_impl(&h.root(), Some("Two"), None).unwrap();
     let task = made.task.id;
     crate::tasks::save_task_file_impl(&h.root(), &task, &made.file, "Do two.\n").unwrap();

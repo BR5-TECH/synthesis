@@ -8,8 +8,8 @@ A quiet control in the top chrome that tells the author, in words, how the `synt
 
 ## Functional requirements
 1. **SSC-FR-AXMD** The top chrome's trailing cluster holds the synthesis status control immediately before the agents control (per `SNV-shell-navigation.md` SNV-FR-59). The control is rendered only while its text is not empty (SSC-FR-NBVE). With no text, no element of it is in the page.
-2. **SSC-FR-NBVE** The first rule that holds gives the text. Migration `running`: "Moving tasks to the synthesis branch: <step>"; `blocked`: the blocker message. Sync `conflict`: "Tasks conflict with the remote". `waiting`: "A newer task waits"; `failed`: "Tasks not pushed, will retry"; `pushing`: "Pushing tasks"; `pending`: "<n> changes not pushed". `migration.oldCopies` present: "Old task copies on <base>". `heldTasks` above 0: SSC-FR-UJQC. Else: empty.
-3. **SSC-FR-RJHO** For sync `pending`, `<n>` is `pendingCommits`. The text uses the singular "1 change not pushed" when `pendingCommits` is 1. With 0, the rule of `pending` does not hold.
+2. **SSC-FR-NBVE** The first rule that holds gives the text. Migration `running`: "Moving tasks to the synthesis branch: <step>"; `blocked`: the blocker message. Sync `conflict`: "Tasks conflict with the remote". `waiting`: "A newer task waits"; `failed`: "Tasks not pushed, will retry"; `pushing`: "Pushing tasks"; `pending`: "<n> commits not pushed". `migration.oldCopies` present: "Old task copies on <base>". `heldTasks` above 0: SSC-FR-UJQC. Else: empty.
+3. **SSC-FR-RJHO** For sync `pending`, `<n>` is `pendingCommits`. The text uses the singular "1 commit not pushed" when `pendingCommits` is 1. With 0, the rule of `pending` does not hold.
 3. **SSC-FR-UJQC** With `heldTasks` above 0, the control text is "<n> tasks only on this machine", with the singular "1 task only on this machine". A task counts also when the branch holds an older version of it.
 4. **SSC-FR-KDZY** The control is one button in the tab order of the top chrome. Enter and Space open a details panel anchored to it. Escape closes the panel and returns focus to the button. The panel is a floating overlay in the sense of `SNV-shell-navigation.md` SNV-FR-56.
 5. **SSC-FR-WQAN** The details panel shows the full status in words: the migration state and step, the blocker message and its action, the sync state, the reason in words (SSC-FR-PGLB), the count of unpushed changes, and the time of the last attempt.
@@ -38,7 +38,7 @@ A quiet control in the top chrome that tells the author, in words, how the `synt
  ┌────────────────────────────────────────────┐
  │ Tasks not pushed, will retry               │
  │ The remote cannot be reached               │
- │ 3 changes not pushed. Last attempt 10:42   │
+ │ 3 commits not pushed. Last attempt 10:42   │
  │                              [ Retry now ] │
  └────────────────────────────────────────────┘
 ```

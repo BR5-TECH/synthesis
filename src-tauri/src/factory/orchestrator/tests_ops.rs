@@ -28,8 +28,8 @@ fn approve(h: &Harness, fx: &FakeEffects, id: &str) -> super::model::FactoryItem
 }
 
 fn link(h: &Harness, fx: &FakeEffects, id: &str) {
-    let cr = TaskText::Openspec { change: format!("c-{id}") };
-    link_task_text_impl(&h.handle(), &BUFFER, fx, id, cr).unwrap();
+    let task_text = TaskText::Openspec { change: format!("c-{id}") };
+    link_task_text_impl(&h.handle(), &BUFFER, fx, id, task_text).unwrap();
 }
 
 // FOR-FR-AXZY: each operation refuses with `no_project_open` when no project

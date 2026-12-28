@@ -171,13 +171,13 @@ pub struct Needs {
     pub hld: bool,
     /// PPT-FR-JCPZ, PPT-FR-IOEE to PPT-FR-WSPA: a row names an item of the
     /// Factory state, so that state is read.
-    pub change_items: bool,
+    pub task_items: bool,
     /// PPT-FR-WSPA: the keys of the rows that `after` can name.
     pub change_keys: HashSet<String>,
     /// PPT-FR-IOEE: the Type of each `create_issue` row.
     pub create_types: HashMap<String, Option<String>>,
     /// PPT-FR-XVUJ: the key of the first new task of each parent row.
-    pub first_changes: HashMap<String, String>,
+    pub first_tasks: HashMap<String, String>,
 }
 
 /// What the rows before a row hold: the keys of the `create_issue` rows, which
@@ -203,9 +203,8 @@ pub(super) fn given(text: &Option<String>) -> Option<&str> {
 
 /// A field that only another kind of row has.
 fn has_stray_field(op: &str, row: &PlanRowArg) -> bool {
-    let change_only = row.task.is_some() || row.after.is_some();
-    if (change_only && !changes::is_change_op(op)) || (row.ticket_only.is_some() && op != OP_CREATE)
-    {
+    let task_only = row.task.is_some() || row.after.is_some();
+    if (task_only && !changes::is_task_op(op)) || (row.ticket_only.is_some() && op != OP_CREATE) {
         return true;
     }
     if op == OP_TASK && row.task.is_some() {
@@ -274,7 +273,7 @@ pub fn check_shape_for(rows: &[PlanRowArg], flow: bool) -> Result<(Needs, Refuse
             return Err(bad_rows());
         }
     }
-    if changes::names_a_change_twice(rows.iter().filter_map(|r| r.task.as_deref())) {
+    if changes::names_a_task_twice(rows.iter().filter_map(|r| r.task.as_deref())) {
         return Err(changes::named_twice());
     }
     let mut needs = Needs::default();
@@ -327,7 +326,7 @@ pub fn check_row(
     if op == OP_CREATE_MILESTONE || op == OP_MODIFY_MILESTONE {
         return milestones::check_milestone_row(op, row, earlier, needs);
     }
-    if changes::is_change_op(op) {
+    if changes::is_task_op(op) {
         // PPT-FR-WFCQ: a new task names an item of the plan or an earlier row,
         // never both.
         if let Some(parent) = &row.parent_row {
@@ -387,7 +386,7 @@ fn check_issue_row(
     }
     if op == OP_CREATE {
         // PPT-FR-IOEE: whether the parent is a feature.
-        needs.change_items |= row.ticket_only != Some(true) && row.parent_issue.is_some();
+        needs.task_items |= row.ticket_only != Some(true) && row.parent_issue.is_some();
         return Ok(());
     }
     // PPT-FR-DNJA: a Flow row names an item id, read from the Flow file.
@@ -541,7 +540,7 @@ pub fn build_row(
     basis: &Basis,
     closing: &HashSet<u64>,
 ) -> Result<MapPlanRow, PlanRefusal> {
-    if changes::is_change_op(&row.op) {
+    if changes::is_task_op(&row.op) {
         return changes::build(row, at, basis).map(|fields| waiting(&row.key, fields));
     }
     let facts = match &basis.plan {

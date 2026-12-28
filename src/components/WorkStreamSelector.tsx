@@ -51,7 +51,7 @@ export interface WorkStreamSelectorProps {
    * ordering has one implementation (per `WTS-worktree-selector.md` WTS-FR-22).
    */
   onActivate: (path: string) => Promise<{ ok: true } | { ok: false; error?: string }>;
-  /** WSS-FR-QSAF: route to the Changes panel, where uncommitted work is settled. */
+  /** WSS-FR-QSAF: route to the Commits panel, where uncommitted work is settled. */
   onOpenChanges?: () => void;
   /**
    * WSS-FR-AWRS: open the bottom panel on the Runs surface with its graduation
@@ -401,7 +401,7 @@ export function WorkStreamSelector({
       streamId: id,
       reason: code || "unknown",
     });
-    // WSS-FR-QSAF: an uncommitted worktree is settled in the Changes panel, and
+    // WSS-FR-QSAF: an uncommitted worktree is settled in the Commits panel, and
     // the refusal names which of the two worktrees holds that work.
     if (
       code === STREAM_ERRORS.dirty ||

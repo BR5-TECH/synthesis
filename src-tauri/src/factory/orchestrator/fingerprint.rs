@@ -149,8 +149,8 @@ pub fn fingerprint_of(
             Some(feature_fingerprint(item, &stories_of(root, &plan.source, item).text))
         }
         Kind::Task | Kind::Defect => {
-            let cr = task_text_of(item, plan.state(&item.id), store);
-            let hash = cr.map(|c| task_text_hash(root, &c)).unwrap_or_default();
+            let task_text = task_text_of(item, plan.state(&item.id), store);
+            let hash = task_text.map(|c| task_text_hash(root, &c)).unwrap_or_default();
             Some(task_fingerprint(item, &hash))
         }
         Kind::Milestone | Kind::Epic => None,

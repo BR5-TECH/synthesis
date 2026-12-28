@@ -88,8 +88,8 @@ function AddEdge({
     (o) => ids.has(o.items[0]) && ids.has(o.items[1]) && !(o.items.includes(from) && o.items.includes(to)),
   );
   return (
-    <div className="fac-cr__add" data-testid="cra-add-edge">
-      <div className="fac-cr__add-row">
+    <div className="fac-tasks__add" data-testid="cra-add-edge">
+      <div className="fac-tasks__add-row">
         <select className="input input--sm" aria-label="Blocking task" value={from} onChange={(e) => (setFrom(e.target.value), setPreview(null))}>
           {tasks.map((t) => (
             <option key={t.itemId} value={t.itemId}>
@@ -109,24 +109,24 @@ function AddEdge({
           Preview
         </button>
       </div>
-      {error && <p className="fac-cr__notice" role="alert">{error}</p>}
+      {error && <p className="fac-tasks__notice" role="alert">{error}</p>}
       {preview && (
-        <div className="fac-cr__preview" data-testid="cra-edge-preview">
-          <p className="fac-cr__preview-line">
+        <div className="fac-tasks__preview" data-testid="cra-edge-preview">
+          <p className="fac-tasks__preview-line">
             New order: {preview.order.filter((id) => ids.has(id)).map(label).join(", ")}
           </p>
           {remaining.length === 0 ? (
-            <p className="fac-cr__preview-line">No overlap remains.</p>
+            <p className="fac-tasks__preview-line">No overlap remains.</p>
           ) : (
             remaining.map((o) => (
-              <p key={`${o.items[0]}:${o.items[1]}`} className="fac-cr__preview-line fac-cr__preview-line--warn">
+              <p key={`${o.items[0]}:${o.items[1]}`} className="fac-tasks__preview-line fac-tasks__preview-line--warn">
                 Overlap remains: {label(o.items[0])} and {label(o.items[1])} both change {o.paths.join(", ")}.
               </p>
             ))
           )}
         </div>
       )}
-      <div className="fac-cr__add-row">
+      <div className="fac-tasks__add-row">
         <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
           Cancel
         </button>
@@ -169,16 +169,16 @@ export function FeatureTaskList({
   const label = (id: string) => labels.get(id) ?? id;
   const overlapOf = (id: string) => overlaps.filter((o) => o.a === id || o.b === id).map((o) => (o.a === id ? o.b : o.a));
   return (
-    <aside className="fac-cr__list" aria-label="Tasks" onKeyDown={onKeyDown}>
-      <div className="fac-cr__list-head">
-        <p className="t-eyebrow fac-cr__feature">
+    <aside className="fac-tasks__list" aria-label="Tasks" onKeyDown={onKeyDown}>
+      <div className="fac-tasks__list-head">
+        <p className="t-eyebrow fac-tasks__feature">
           {head.cite} {head.name}
         </p>
-        <p className="fac-cr__count" data-testid="cra-count">
+        <p className="fac-tasks__count" data-testid="cra-count">
           {countLine(tasks, unpublished.length)}
         </p>
       </div>
-      <ul ref={rows} className="fac-cr__rows" role="listbox" aria-label="Tasks of the feature">
+      <ul ref={rows} className="fac-tasks__rows" role="listbox" aria-label="Tasks of the feature">
         {tasks.map((task) => {
           const badge = taskBadge(task);
           const others = overlapOf(task.itemId);
@@ -188,20 +188,20 @@ export function FeatureTaskList({
                 type="button"
                 role="option"
                 aria-selected={task.itemId === selectedId}
-                className="fac-cr__row"
+                className="fac-tasks__row"
                 data-testid={`cra-row-${task.itemId}`}
                 onClick={() => onSelect(task.itemId)}
               >
-                <span className="fac-cr__row-head">
+                <span className="fac-tasks__row-head">
                   <span className={badgeClass(badge)}>{badge}</span>
-                  <span className="fac-cr__task">{label(task.itemId)}</span>
+                  <span className="fac-tasks__task">{label(task.itemId)}</span>
                   {others.map((o) => (
                     <span key={o} className="badge badge--warn">
                       overlap {label(o)}
                     </span>
                   ))}
                 </span>
-                <span className="fac-cr__row-title">{titles.get(task.itemId) ?? task.itemId}</span>
+                <span className="fac-tasks__row-title">{titles.get(task.itemId) ?? task.itemId}</span>
               </button>
             </li>
           );
@@ -214,15 +214,15 @@ export function FeatureTaskList({
                 type="button"
                 role="option"
                 aria-selected={rowId === selectedId}
-                className="fac-cr__row"
+                className="fac-tasks__row"
                 data-testid={`cra-row-${rowId}`}
                 onClick={() => onSelect(rowId)}
               >
-                <span className="fac-cr__row-head">
+                <span className="fac-tasks__row-head">
                   <span className="badge badge--warn">{NOT_IN_PLAN_MARK}</span>
                 </span>
-                <span className="fac-cr__row-title">{cr.title}</span>
-                {cr.after.length > 0 && <span className="fac-cr__row-after">after {cr.after.join(", ")}</span>}
+                <span className="fac-tasks__row-title">{cr.title}</span>
+                {cr.after.length > 0 && <span className="fac-tasks__row-after">after {cr.after.join(", ")}</span>}
               </button>
             </li>
           );
@@ -231,7 +231,7 @@ export function FeatureTaskList({
       {create && (
         <button
           type="button"
-          className="btn btn--sm fac-cr__create"
+          className="btn btn--sm fac-tasks__create"
           onClick={(e) => create.onOpen(e.currentTarget)}
           data-testid="cra-create"
         >
@@ -240,12 +240,12 @@ export function FeatureTaskList({
       )}
       {/* CRA-FR-IOHG: approve, create, and start in one step. */}
       {onGo && (
-        <button type="button" className="btn btn--primary btn--sm fac-cr__create" onClick={onGo} data-testid="cra-go">
+        <button type="button" className="btn btn--primary btn--sm fac-tasks__create" onClick={onGo} data-testid="cra-go">
           Go…
         </button>
       )}
       {coverage}
-      <section className="fac-cr__edges" aria-label="Dependency edges">
+      <section className="fac-tasks__edges" aria-label="Dependency edges">
         <p className="t-eyebrow">Dependency edges{proposed.length > 0 ? " · proposed" : ""}</p>
         <EdgeDiagram
           nodes={tasks.map((t) => ({ id: t.itemId, label: label(t.itemId) }))}
@@ -258,11 +258,11 @@ export function FeatureTaskList({
           onAccept={(edge) => onApply([edge], "accept")}
         />
         {notice && (
-          <p className="fac-cr__notice" role="status" data-testid="cra-edge-notice">
+          <p className="fac-tasks__notice" role="status" data-testid="cra-edge-notice">
             {notice}
           </p>
         )}
-        <div className="fac-cr__edge-actions">
+        <div className="fac-tasks__edge-actions">
           <button
             type="button"
             className="btn btn--sm"

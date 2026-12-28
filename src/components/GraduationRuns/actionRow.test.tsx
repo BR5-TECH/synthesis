@@ -234,7 +234,7 @@ describe("the selected run's action row", () => {
     expect(confirm).toHaveTextContent("Run r2");
     expect(confirm).toHaveTextContent("Run r3");
     expect(confirm).not.toHaveTextContent("Run r0");
-    expect(confirm).toHaveTextContent("Their tasks return to the active tasks, not implemented.");
+    expect(confirm).toHaveTextContent("Their tasks are active again and are not implemented.");
     expect(commands()).not.toContain("discard_graduation_run");
 
     await userEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));

@@ -509,7 +509,7 @@ where
         let (app, source) = (self.app.clone(), source.clone());
         let wants_hld = needs.hld;
         let subject = self.feature_of_discussion();
-        let wants_items = needs.change_items || subject.is_some();
+        let wants_items = needs.task_items || subject.is_some();
         let local = crate::project_scope::context::spawn_blocking(move || {
             let root = crate::delivery::source::project_root(&app)?;
             let settings = basis::settings_of(&root)?;
@@ -529,7 +529,7 @@ where
         .join_logged(&crate::logging::Unpublished, "propose_plan_changes::basis")
         .map_err(|_| not_recorded())?
         .map_err(|e| plan_refusal(&e))?;
-        let (settings, hld_ids, (change_items, open_changes), flow) = local;
+        let (settings, hld_ids, (task_items, open_tasks), flow) = local;
         let (plan, closed_items) = match flow {
             Some((doc, closed)) => (basis::Plan::Flow(doc), closed),
             None => {
@@ -553,11 +553,11 @@ where
             settings,
             hld_ids,
             closed_items,
-            change_items,
-            open_changes,
+            task_items,
+            open_tasks,
             change_keys: needs.change_keys,
             create_types: needs.create_types,
-            first_changes: needs.first_changes,
+            first_tasks: needs.first_tasks,
             subject,
         })
     }

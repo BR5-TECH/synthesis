@@ -317,7 +317,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
           />
         </div>
       </div>
-      <div className="fac-cr__body">
+      <div className="fac-tasks__body">
         <RunRail
           milestoneName={milestoneName}
           capacity={data.capacity}
@@ -343,7 +343,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                 <span className="fac-run__meta">{[cite, item?.taskBranch].filter(Boolean).join(" · ")}</span>
                 {/* FRT-FR-AHWO: an ad-hoc item cites no HLD feature. */}
                 {isAdhoc(item) && <span className="badge badge--warn">off-HLD</span>}
-                <span className="fac-cr__spacer" />
+                <span className="fac-tasks__spacer" />
                 <button type="button" className="btn btn--sm" disabled={busy || !canPause(run)} onClick={() => void act("Paused the run.", () => api.pauseGraduationRun(selectedRunId))}>
                   Pause
                 </button>

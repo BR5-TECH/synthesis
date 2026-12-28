@@ -257,7 +257,7 @@ function announceTask(followUp: FollowUp, openTask: (taskId: string) => void): v
       level: "Info",
       title: "Task created",
       body: feature
-        ? `The task "${followUp.title}" is created. It is also a task of the feature ${feature}.`
+        ? `The task "${followUp.title}" is created in the feature ${feature}.`
         : `The task "${followUp.title}" is created.`,
       address: null,
       link: taskId ? { label: "Open task", onActivate: () => openTask(taskId) } : null,
@@ -273,7 +273,7 @@ function announceFeatureTask(runId: string, noteId: string, feature: string): vo
       key: `note-task:${runId}:${noteId}`,
       level: "Info",
       title: "Task created",
-      body: `The task of the note is also a task of the feature ${feature}.`,
+      body: `The task of the note now belongs to the feature ${feature}.`,
       address: null,
       link: null,
     },

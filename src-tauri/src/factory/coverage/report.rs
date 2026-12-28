@@ -36,10 +36,10 @@ impl Sources<'_> {
     /// TCV-FR-KGXZ: the id of a source, or what is wrong with it.
     fn resolve(&self, named: &str) -> Result<String, String> {
         let name = named.trim();
-        if let Some(cr) =
+        if let Some(task_text) =
             self.tasks.iter().find(|c| c.id == name || c.item_id.as_deref() == Some(name))
         {
-            return Ok(cr.id.clone());
+            return Ok(task_text.id.clone());
         }
         if self.specifications.contains(name) {
             return Ok(name.to_string());

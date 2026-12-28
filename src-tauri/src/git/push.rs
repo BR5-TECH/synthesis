@@ -534,7 +534,7 @@ where
         Ok(()) => {
             let mut fields = fields;
             // Whether the push published a branch that had never been published
-            // before — the state change behind a Changes panel that stops
+            // before — the state change behind a Commits panel that stops
             // offering "publish" and starts offering "push" (CHG-FR-37).
             fields.insert("upstreamSet".to_string(), serde_json::json!(upstream_set));
             log_ok(sink, buffer, LogLevel::Info, TRANSFER, "branch pushed", fields);

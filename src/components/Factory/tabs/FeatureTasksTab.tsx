@@ -46,7 +46,7 @@ import { CreateTasksDialog } from "./CreateTasksDialog";
 import { FeatureTaskList } from "./FeatureTaskList";
 import { LinkTaskDialog } from "./LinkTaskDialog";
 import { FactoryFloorColumn } from "../floor/FactoryFloorColumn";
-import { useCrTitles, useTaskNames } from "./useCrTitles";
+import { useTaskTitles, useTaskNames } from "./useTaskTitles";
 import { citation, edgesAmong, overlapsAmong, proposedAmong, taskLabels, tasksOf, type Edge } from "./tabModel";
 
 type TaskTarget = Extract<FactoryTabTarget, { kind: "change_request" }>;
@@ -104,7 +104,7 @@ export function FeatureTasksTab({ target }: { target: TaskTarget }) {
     [state.data, plan.data, subject],
   );
   const labels = useMemo(() => (state.data ? taskLabels(state.data, plan.data) : new Map<string, string>()), [state.data, plan.data]);
-  const titles = useCrTitles(tasks);
+  const titles = useTaskTitles(tasks);
   // CRA-FR-RCBB: the tasks of the feature that are not all in the plan.
   const pending = useMemo(
     () => (state.data?.unpublished ?? []).filter((u) => u.featureId === subject),
@@ -343,7 +343,7 @@ export function FeatureTasksTab({ target }: { target: TaskTarget }) {
 
   const selectedLabel = selected ? labels.get(selected.itemId) ?? selected.itemId : null;
   return (
-    <div className="rmp-tab fac-cr" data-testid="task-tab">
+    <div className="rmp-tab fac-tasks" data-testid="task-tab">
       <div className="editor__toolbar rmp-tab__toolbar">
         <div className="editor__band-surface" />
         <div className="editor__actions">
@@ -356,7 +356,7 @@ export function FeatureTasksTab({ target }: { target: TaskTarget }) {
           />
         </div>
       </div>
-      <div className="fac-cr__body">
+      <div className="fac-tasks__body">
         <FeatureTaskList
           head={head}
           tasks={tasks}
@@ -403,8 +403,8 @@ export function FeatureTasksTab({ target }: { target: TaskTarget }) {
           style={{ gridTemplateColumns: split.view.hidden ? "1fr" : gridTemplate(split.view.ratio) }}
           data-discussion={split.view.hidden ? "hidden" : "shown"}
         >
-          <div className="rmp-tab__doc fac-cr__column" onKeyDown={onKeyDown} tabIndex={-1}>
-            <div className="fac-cr__scroll">
+          <div className="rmp-tab__doc fac-tasks__column" onKeyDown={onKeyDown} tabIndex={-1}>
+            <div className="fac-tasks__scroll">
               {selectedTask ? (
                 <FeatureTaskDocument
                   item={{ taskText: { kind: "task", taskId: selectedTask }, hld: subjectItem?.hld ?? [], approval: "proposed" }}
@@ -440,13 +440,13 @@ export function FeatureTasksTab({ target }: { target: TaskTarget }) {
                 </>
               ) : (
                 plan.data && (
-                  <div className="fac-cr__empty" data-testid="cra-nothing-planned">
-                    <p className="fac-cr__empty-line">This feature has no task yet.</p>
-                    <p className="fac-cr__note">
+                  <div className="fac-tasks__empty" data-testid="cra-nothing-planned">
+                    <p className="fac-tasks__empty-line">This feature has no task yet.</p>
+                    <p className="fac-tasks__note">
                       Ask @{planner} for a proposal. You shape the tasks first, and add them to the plan when you
                       agree with them.
                     </p>
-                    <div className="fac-cr__empty-actions">
+                    <div className="fac-tasks__empty-actions">
                       <button
                         type="button"
                         className="btn btn--primary btn--sm"
@@ -459,10 +459,10 @@ export function FeatureTasksTab({ target }: { target: TaskTarget }) {
                 )
               )}
             </div>
-            <footer className="modal__actions fac-cr__bar" data-testid="cra-decision-bar">
-              <p className="fac-cr__bar-line">{SCOPE_LINE}</p>
+            <footer className="modal__actions fac-tasks__bar" data-testid="cra-decision-bar">
+              <p className="fac-tasks__bar-line">{SCOPE_LINE}</p>
               {refusal && (
-                <p className="fac-cr__refusal" role="alert" data-testid="cra-refusal">
+                <p className="fac-tasks__refusal" role="alert" data-testid="cra-refusal">
                   {refusal}
                 </p>
               )}

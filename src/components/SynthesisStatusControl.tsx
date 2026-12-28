@@ -193,7 +193,7 @@ export function SynthesisStatusControl({
           {(sync.pendingCommits > 0 || attempt !== null) && (
             <p className="t-ui-sm t-muted synthesis-status__line">
               {sync.pendingCommits > 0
-                ? `${sync.pendingCommits} ${sync.pendingCommits === 1 ? "change" : "changes"} not pushed.`
+                ? `${sync.pendingCommits} ${sync.pendingCommits === 1 ? "commit" : "commits"} not pushed.`
                 : ""}
               {sync.pendingCommits > 0 && attempt !== null ? " " : ""}
               {attempt !== null ? `Last attempt ${attempt}` : ""}

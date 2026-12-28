@@ -223,7 +223,7 @@ describe("the proof", () => {
     expect(within(await bar()).getByRole("button", { name: "Publish proof to Pages" })).toBeDisabled();
   });
 
-  it("MGD-FR-LNQZ: Open diff shows the Changes panel in its branch mode against the target branch of the run", async () => {
+  it("MGD-FR-LNQZ: Open diff shows the Commits panel in its branch mode against the target branch of the run", async () => {
     renderTab();
     await waitFor(() => expect(screen.getByRole("button", { name: "Open diff" })).toBeEnabled());
     await userEvent.click(screen.getByRole("button", { name: "Open diff" }));

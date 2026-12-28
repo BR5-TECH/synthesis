@@ -23,7 +23,7 @@ import { STATE_TONE, type CardState } from "./roadmapModel";
 
 /** What the view shows of one feature. */
 export interface FeatureSubject {
-  state: CardState | "in plan";
+  state: CardState | "in the plan";
   label: string;
   name: string;
   /** RMP-FR-EHXP: `@<agent> · <milestone> · after <item> · cites <IDs>`. */
@@ -269,7 +269,7 @@ export function FeatureView({
               type="button"
               className="rmp-fv__entry rmp-fv__entry--story"
               onClick={() => tasks.onOpen(entry.key)}
-              data-testid={`rmp-cr-${entry.key}`}
+              data-testid={`rmp-task-${entry.key}`}
               title={entry.title}
             >
               <span className="rmp-fv__cr-title">{entry.title}</span>
@@ -330,7 +330,7 @@ export function FeatureView({
       data-testid="rmp-feature-view"
     >
       <header className="modal__head rmp-fv__head">
-        {subject && <span className={`badge badge--${subject.state === "in plan" ? "accent" : STATE_TONE[subject.state]}`}>{subject.state}</span>}
+        {subject && <span className={`badge badge--${subject.state === "in the plan" ? "accent" : STATE_TONE[subject.state]}`}>{subject.state}</span>}
         {subject && <span className="rmp-fv__id">{subject.label}</span>}
         <span className="rmp-fv__name">{subject?.name ?? "Feature"}</span>
         {subject && <span className="rmp-fv__meta">{subject.meta}</span>}

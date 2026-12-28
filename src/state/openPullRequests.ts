@@ -4,7 +4,7 @@
  * CPR-FR-RWOE, CPR-FR-TJYF; `CHG-changes.md` CHG-FR-NKGY; `GIT-git.md`
  * GIT-FR-HMRW; `WSS-work-stream-selector.md` WSS-FR-OBZK).
  *
- * One read serves every opener, so the Changes panel, the Git panel and the
+ * One read serves every opener, so the Commits panel, the Git panel and the
  * stream rows offer **Create a PR** on the same terms. A read that runs is
  * shared by every caller that asks while it runs. A read that fails, or that
  * still runs, names no pull request, so it blocks nothing.

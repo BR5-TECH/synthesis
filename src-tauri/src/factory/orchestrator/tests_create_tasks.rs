@@ -141,8 +141,8 @@ fn the_state_leaves_out_a_task_that_is_gone_archived_or_linked() {
         .unwrap();
     pass();
     assert_eq!(seen.lock().unwrap().len(), 1);
-    let cr = TaskText::Task { task_id: linked.clone() };
-    link_task_text_impl(&app, &BUFFER, &fx, "issue-3", cr).unwrap();
+    let task_text = TaskText::Task { task_id: linked.clone() };
+    link_task_text_impl(&app, &BUFFER, &fx, "issue-3", task_text).unwrap();
     assert_eq!(unpublished(&h, &fx), vec![view("issue-2", &kept)]);
 }
 

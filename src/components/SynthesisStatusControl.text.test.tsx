@@ -95,14 +95,14 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
   it("SSC-FR-RJHO: pending shows the count of changes", async () => {
     await renderWith(withSync({ state: "pending", pendingCommits: 3 }));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "3 changes not pushed",
+      "3 commits not pushed",
     );
   });
 
   it("SSC-FR-RJHO: pending with one change uses the singular", async () => {
     await renderWith(withSync({ state: "pending", pendingCommits: 1 }));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      /^1 change not pushed$/,
+      /^1 commit not pushed$/,
     );
   });
 
@@ -135,7 +135,7 @@ describe("SynthesisStatusControl text (SSC-FR-NBVE)", () => {
     ["conflict", "Tasks conflict with the remote"],
     ["failed", "Tasks not pushed, will retry"],
     ["pushing", "Pushing tasks"],
-    ["pending", "2 changes not pushed"],
+    ["pending", "2 commits not pushed"],
     ["waiting", "A newer task waits"],
     ["local_only", "Old task copies on origin/main"],
   ] as const)("SSC-FR-NBVE: with old copies, sync %s reads %s", async (state, words) => {

@@ -24,8 +24,8 @@ fn rev(h: &Harness, fx: &FakeEffects) -> String {
 fn ready(h: &Harness, fx: &FakeEffects) {
     let app = h.handle();
     for id in ["t1", "t2", "d1"] {
-        let cr = TaskText::Openspec { change: format!("c-{id}") };
-        link_task_text_impl(&app, &BUFFER, fx, id, cr).unwrap();
+        let task_text = TaskText::Openspec { change: format!("c-{id}") };
+        link_task_text_impl(&app, &BUFFER, fx, id, task_text).unwrap();
     }
     for id in ["f1", "t1", "t2", "d1"] {
         approve_impl(&app, &BUFFER, fx, id, &rev(h, fx)).unwrap();

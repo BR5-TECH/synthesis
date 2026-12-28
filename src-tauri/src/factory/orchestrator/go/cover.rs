@@ -82,8 +82,8 @@ struct Work<'a> {
 /// that its task gets (FOR-FR-PGML), from the name and the text of the task.
 pub fn text_fingerprint(snapshot: &Snapshot, task_id: &str) -> Option<(String, String)> {
     let name = crate::tasks::task_record(&snapshot.root, task_id).ok()?.name;
-    let cr = crate::factory::hld::TaskText::Task { task_id: task_id.to_string() };
-    let hash = task_text_hash(&snapshot.root, &cr);
+    let task_text = crate::factory::hld::TaskText::Task { task_id: task_id.to_string() };
+    let hash = task_text_hash(&snapshot.root, &task_text);
     let fingerprint = sha_of_task(&name, &hash);
     Some((name, fingerprint))
 }

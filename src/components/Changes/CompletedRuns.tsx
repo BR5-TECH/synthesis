@@ -1,5 +1,5 @@
 /**
- * The read-only **Completed runs** list below the Changes panel's footer
+ * The read-only **Completed runs** list below the Commits panel's footer
  * (`../../../specifications/ui/CHG-changes.md` CHG-FR-QLZO, CHG-FR-SUTJ,
  * CHG-FR-GXNP, CHG-FR-KIPM).
  *

@@ -47,8 +47,8 @@ fn status_on_github(h: &Harness, number: u64) -> Option<String> {
 
 fn link(h: &Harness, fx: &FakeEffects) {
     openspec_changes(h, &["c-3"]);
-    let cr = TaskText::Openspec { change: "c-3".into() };
-    link_task_text_impl(&h.handle(), &BUFFER, fx, "issue-3", cr).unwrap();
+    let task_text = TaskText::Openspec { change: "c-3".into() };
+    link_task_text_impl(&h.handle(), &BUFFER, fx, "issue-3", task_text).unwrap();
 }
 
 fn set(h: &Harness, fx: &FakeEffects, id: &str, seen: Option<&str>, status: &str) -> EditAnswer {

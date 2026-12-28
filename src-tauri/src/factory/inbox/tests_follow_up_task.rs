@@ -37,8 +37,8 @@ fn new_work_of_a_finished_feature_waits_for_its_go() {
     let (h, fx) = started_t1();
     let app = h.handle();
     let state = || get_state_impl(&app, &BUFFER, &fx).unwrap();
-    let cr = TaskText::Openspec { change: "c-t2".into() };
-    link_task_text_impl(&app, &BUFFER, &fx, "t2", cr).unwrap();
+    let task_text = TaskText::Openspec { change: "c-t2".into() };
+    link_task_text_impl(&app, &BUFFER, &fx, "t2", task_text).unwrap();
     approve_impl(&app, &BUFFER, &fx, "t2", &state().plan_revision).unwrap();
     update(&home(&app).unwrap(), |state| {
         state.task_mut("t1").merged = true;

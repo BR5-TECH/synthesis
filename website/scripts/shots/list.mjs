@@ -126,6 +126,17 @@ export const SHOTS = {
     height: 930,
     steps: openProject,
   },
+  conflicts: {
+    query: { talkNow: "1", side: "0", conflicts: "" },
+    width: 1180,
+    height: 800,
+    async steps(page) {
+      await openProject(page);
+      await page.getByRole("button", { name: "4 conflicts" }).click();
+      await press(page, "Decide now");
+      await page.waitForTimeout(800);
+    },
+  },
   "project-picker": {
     width: 900,
     height: 560,

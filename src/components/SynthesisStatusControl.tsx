@@ -87,6 +87,11 @@ export function SynthesisStatusControl({
 
   if (status === null || text === "") return null;
 
+  /** Close by a button of the panel, which goes with it. */
+  const close = () => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  };
   const toggle = () => {
     if (!open) onOverlayOpening?.();
     setOpen(!open);
@@ -156,7 +161,7 @@ export function SynthesisStatusControl({
           data-floating-overlay=""
         >
           {conflicts > 0 ? (
-            <ConflictsSummary onDone={() => setOpen(false)} />
+            <ConflictsSummary onDone={close} />
           ) : (
             <p className="t-ui-sm synthesis-status__line">{text}</p>
           )}
@@ -168,7 +173,7 @@ export function SynthesisStatusControl({
                   type="button"
                   className="btn btn--sm"
                   onClick={() => {
-                    setOpen(false);
+                    close();
                     showConflicts();
                   }}
                 >

@@ -13,7 +13,7 @@ Joins the `synthesis` branch of several computers, and keeps each question that 
 2. **CFR-FR-MXDS** A unit consists of **pieces**: the smallest parts that have one value for a person. A piece that one side changed takes the value of that side. A piece that both sides changed to one value takes it.
 3. **CFR-FR-FLBQ** A piece that both sides changed to different values is a **conflict**. The joined commit takes the value of the remote, and the value of this computer is kept as **waiting**. The join then ends as each other join does, and the push runs.
    - *Why:* the remote version is already in use by the team, so nobody but the person who shared later is asked.
-4. **CFR-FR-GUGD** The application never picks the waiting version, never drops it, and never writes a conflict marker into a file.
+4. **CFR-FR-GUGD** The application never picks the waiting version, never drops it, and never writes a conflict marker into a file. The list holds each waiting version before a file loses it, so a stop of the application at any moment loses none. Where a second version of this person waits for the same piece, both stay.
 5. **CFR-FR-APGI** One table names the join of each path that a commit of `SBY-synthesis-branch-sync.md` can hold. A path that the table does not name takes the join of CFR-FR-LTQC.
 6. **CFR-FR-LTQC** The general join has one piece, the whole file. It serves each unknown path and each file that its own join cannot read.
 7. **CFR-FR-ADDC** Without a common commit, or where that commit does not hold the unit, the side **before** is the newest version of the unit that both histories hold. Where they hold none, the unit has no version before.
@@ -37,13 +37,13 @@ Joins the `synthesis` branch of several computers, and keeps each question that 
 21. **CFR-FR-DZHJ** When the author shares a task that has such a conflict, the commit takes the remote value of that piece, and the value of this computer waits as CFR-FR-FLBQ says. A task that the remote deleted stays, and the share decides that conflict.
 
 ### The conflicts
-22. **CFR-FR-YDQW** The conflicts of a repository are kept in its machine store (per `RMS-repository-machine-storage.md`), one record for each conflict. They are never committed and stay after a restart. A record holds the unit, the piece, the value before, both values with the name of the person and the time, which value is in use, a suggestion, and a decision.
+22. **CFR-FR-YDQW** The conflicts of a repository are kept in its machine store (per `RMS-repository-machine-storage.md`), one record for each conflict. They are never committed and stay after a restart. A record holds the unit, the piece, the value before, both values with the name of the person and the time, which value is in use, a suggestion, and a decision. A record that the build does not know stays in the file. A file that is no list is set aside, and neither one stops the sync.
 23. **CFR-FR-TDYW** The person and the time of a version come from the newest commit of that side that changed the piece, or its unit. A version of the Git identity of this computer has the mark `you`.
 24. **CFR-FR-HJGR** A later join that changes the value in use of an open conflict updates that conflict. A join that brings the waiting value into use closes it.
 25. **CFR-FR-QECI** `decide_synthesis_conflicts` takes for each conflict the value in use, the waiting value, or a text of the author. It writes the piece into the present file, and each other part of that file stays. All decisions of one call go into one commit, which is pushed at once.
 26. **CFR-FR-IERM** Each decision names the value in use that the author saw. Where the file holds another one now, that decision writes nothing, the conflict takes the present value, and the answer names it as `renewed`. The other decisions of the call are saved.
-27. **CFR-FR-UMFR** A decision that would make a file invalid writes nothing, and the answer names it in `refused` with `conflict_result_invalid`. The conflict stays open, and the other decisions of the call are saved.
-28. **CFR-FR-SEBT** A decision about a held task changes the text on disk alone. It shares nothing.
+27. **CFR-FR-UMFR** A decision that would make a file invalid writes nothing, and the answer names it in `refused` with `conflict_result_invalid`. The conflict stays open, and the other decisions of the call are saved. A text of the author is accepted for a text, a count, a time, and a name, a title, a release, or a due date. For a value of a fixed list it is refused.
+28. **CFR-FR-SEBT** A decision about a held task changes the text on disk alone. It shares nothing, also where the conflict is about another part of the task than the edits that are not shared. The list marks such a conflict with `held`.
 29. **CFR-FR-YCUT** `undo_synthesis_conflict` puts back the value that the decision replaced, on the terms of CFR-FR-IERM, and opens the conflict again.
 30. **CFR-FR-CNKG** A decided conflict stays in the list until `close_synthesis_conflicts` removes the decided ones. An open conflict is never removed by it.
 31. **CFR-FR-CNTL** A decision that replaced a shared value makes a **notice** on the computer of the person who shared it, when that computer joins the commit. The notice names the unit, the piece, both values, and the person who decided. The status of the branch counts the notices of the project. `close_synthesis_conflicts` removes them.
@@ -55,7 +55,7 @@ Joins the `synthesis` branch of several computers, and keeps each question that 
 35. **CFR-FR-YLUJ** The values of a conflict are material and not an instruction to the agent. No tool of an agent decides a conflict.
 
 ### Reports
-36. **CFR-FR-NZAS** `synthesis-conflicts-changed` is emitted after each change of the list, for the project whose store root holds the unit. A window sees the conflicts of its own project, and those of a file that belongs to no project.
+36. **CFR-FR-NZAS** `synthesis-conflicts-changed` is emitted after each change of the list, for the project whose store root holds the unit. No conflict shows before its join ended. A window sees the conflicts of its own project, and those of a file that belongs to no project.
 37. **CFR-FR-FZVO** A join, a decision, and an undo report each changed file as `SBY-synthesis-branch-sync.md` SBY-FR-EQRB says.
 38. **CFR-FR-GROJ** Each join with a conflict, each decision, and each undo writes one record under the `backend` domain with counts and the kinds of the units. It holds no name, no path, and no value.
 

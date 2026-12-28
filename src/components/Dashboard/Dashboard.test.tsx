@@ -30,9 +30,8 @@ import { foldLiveBatch } from "../../state/liveText";
 import { EditSessionStore } from "../../state/editSessions";
 import { editorViewOf } from "../../state/editorViews";
 import { resetLayoutPreferencesCache } from "../../state/layoutPreferences";
-import { publishProjectAgents, resetAgentRegistry } from "../../state/agentRegistry";
+import { publishProjectAgents } from "../../state/agentRegistry";
 import { projectAgent } from "../../test/editorAgentsFixtures";
-import { resetConflictsForTest } from "../../state/conflicts";
 import { conflictOf, listOf } from "../../test/conflicts";
 import { ago, dashboardBackend, NOW, refuse, said, THREAD_ID, type DashboardBackend } from "../../test/dashboardFixtures";
 import { factoryState, inboxItem } from "../../test/factoryFixtures";
@@ -182,11 +181,16 @@ describe("the conversation", () => {
     const early = said("me", "Which fraud rules?", 60);
     backend.answers.read_discussion_page = { discussion: { ...backend.thread(), comments: [] }, comments: [early], earlier: 0, later: 1 };
     renderPage();
-    const list = (await screen.findByText("Card form is next.")).closest(".comment-card__messages")!;
-    fireEvent.scroll(list);
+    await screen.findByText("Card form is next.");
+    const messages = () => screen.getByText("Card form is next.").closest(".comment-card__messages")!;
+    // The page can still draw its parts, and then the list is another element.
+    await waitFor(() => {
+      fireEvent.scroll(messages());
+      expect(backend.calls("read_discussion_page")).not.toEqual([]);
+    });
     expect(await screen.findByText("Which fraud rules?")).toBeInTheDocument();
     expect(backend.calls("read_discussion_page")[0]).toMatchObject({ before: backend.comments[0].id });
-    expect([...list.querySelectorAll("[data-comment-id]")].map((el) => el.getAttribute("data-comment-id"))).toEqual([early.id, backend.comments[0].id]);
+    expect([...messages().querySelectorAll("[data-comment-id]")].map((el) => el.getAttribute("data-comment-id"))).toEqual([early.id, backend.comments[0].id]);
   });
 
   const questions = {
@@ -506,7 +510,6 @@ describe("requests of other surfaces", () => {
   });
 
   it("CFP-FR-OJZC, INB-FR-HOTX, CFP-FR-GDMT, CFP-FR-YMCK: the row of the conflicts opens the panel in the side, and Discuss makes a conflict the subject", async () => {
-    resetConflictsForTest();
     backend.comments = [said("gerald", "Card form is next.", 4)];
     publishProjectAgents([{ ...projectAgent("Gerald", "g"), scope: "builtin" }]);
     backend.answers.list_synthesis_conflicts = listOf([conflictOf({ suggestion: { use: "in_use", reason: "It is the limit of the plan." } })]);
@@ -520,7 +523,6 @@ describe("requests of other surfaces", () => {
     expect(screen.queryByTestId("current-card")).not.toBeInTheDocument();
     await userEvent.click(within(panel).getByRole("button", { name: "Discuss" }));
     expect(screen.getByPlaceholderText("Message Gerald")).toHaveFocus();
-    resetAgentRegistry();
   });
 });
 

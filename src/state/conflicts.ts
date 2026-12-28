@@ -52,6 +52,8 @@ let stop: (() => void) | null = null;
 let reads = 0;
 /** The author opened the panel, and it has not taken the focus yet. */
 let isFocusAsked = false;
+/** Counts the events of the backend, so that an act sees one that came while it ran. */
+let events = 0;
 /** Counts the projects of this window: an answer about the last project is dropped. */
 let project = 0;
 
@@ -85,7 +87,10 @@ export async function refreshConflicts(): Promise<void> {
 
 function start(): void {
   let live = true;
-  const unlisten = onSynthesisConflictsChanged(() => void refreshConflicts());
+  const unlisten = onSynthesisConflictsChanged(() => {
+    events += 1;
+    void refreshConflicts();
+  });
   void refreshConflicts();
   stop = () => {
     if (!live) return;
@@ -121,7 +126,8 @@ export function openConflict(id: string | null): void {
 /** CFP-FR-OJZC: the author opens the panel, so the focus goes into it. */
 export function askConflictFocus(): void {
   isFocusAsked = true;
-  set({ moved: view.moved + 1 });
+  isLeftClosed = false;
+  set({ moved: view.moved + 1, openId: view.openId ?? firstOpen(view.list) });
 }
 
 export const isConflictFocusAsked = (): boolean => isFocusAsked;
@@ -137,24 +143,31 @@ async function act(ids: string[], kind: string, call: () => Promise<ConflictOutc
   const at = project;
   // CFP-FR-DBKE: kinds alone, with no name and no value.
   const kinds = [...new Set((view.list?.conflicts ?? []).filter((c) => ids.includes(c.id)).map((c) => `${c.unit.kind}/${c.piece.kind}`))].join(" ");
-  const refused = new Map([...view.refused].filter(([id]) => !ids.includes(id)));
-  set({ busy: new Set([...view.busy, ...ids]), renewed: without(view.renewed, ids), refused });
+  const eventsBefore = events;
+  // Another answer can end while this one runs, so each read is of the present view.
+  const others = () => new Map([...view.refused].filter(([id]) => !ids.includes(id)));
+  set({ busy: new Set([...view.busy, ...ids]), renewed: without(view.renewed, ids), refused: others() });
   try {
     const outcome = await call();
     if (at !== project) return true;
     reads += 1;
+    const refused = others();
     outcome.refused.forEach(({ id, reason }) => refused.set(id, reason));
+    const { conflicts } = outcome.list;
+    const decided = conflicts.filter((c) => c.decision).length;
     const stays = [...outcome.renewed, ...outcome.refused.map((r) => r.id)];
     isLeftClosed = false;
     set({
       busy: without(view.busy, ids),
       renewed: new Set([...view.renewed, ...outcome.renewed]),
-      refused: new Map(refused),
+      refused,
       openId: stays[0] ?? (kind === "undo" ? ids[0] : null),
-      said: stays.length > 0 ? "The answer was not saved. The row says why." : done,
+      said: stays.length > 0 ? "The answer was not saved. The row says why." : `${done} ${decided} of ${conflicts.length} decided.`,
       moved: view.moved + 1,
     });
     take(outcome.list);
+    // The list of the answer can be older than the change that the event told.
+    if (events !== eventsBefore) void refreshConflicts();
     logInfo(["frontend"], "conflicts answered", {
       act: kind,
       kinds,
@@ -166,8 +179,9 @@ async function act(ids: string[], kind: string, call: () => Promise<ConflictOutc
   } catch (e) {
     if (at !== project) return false;
     const reason = typeof e === "string" ? e : "conflict_write_failed";
+    const refused = others();
     ids.forEach((id) => refused.set(id, reason));
-    set({ busy: without(view.busy, ids), refused: new Map(refused), said: "The answer was not saved. The row says why." });
+    set({ busy: without(view.busy, ids), refused, said: "The answer was not saved. The row says why." });
     logWarn(["frontend", "backend"], "a conflict was not answered", { act: kind, kinds });
     return false;
   }
@@ -229,5 +243,6 @@ export function resetConflictsForTest(): void {
   view = EMPTY;
   isLeftClosed = false;
   isFocusAsked = false;
-  reads = 0;
+  events = 0;
+  reads += 1;
 }

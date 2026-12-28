@@ -278,7 +278,10 @@ function chosenWords(conflict: Conflict, version: ConflictVersion, plan: readonl
 export function decidedWords(conflict: Conflict, plan: readonly ConflictPlanEntry[]): string {
   const { decision } = conflict;
   if (!decision) return "";
-  if (decision.use === "text") return conflict.piece.kind === "text" ? "A text of your own" : (decision.text ?? "");
+  if (decision.use === "text") {
+    if (conflict.piece.kind !== "text") return valueWords(conflict, decision.value ?? decision.text, plan);
+    return conflict.suggestion?.use === "text" && conflict.suggestion.text === decision.text ? "Both, in one text" : "A text of your own";
+  }
   const version = decision.use === "in_use" ? conflict.inUse : conflict.waiting;
   return capital(chosenWords(conflict, version, plan));
 }

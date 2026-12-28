@@ -8,7 +8,6 @@ pub fn items(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
     let Some(waiting) = inputs.conflicts else { return Vec::new() };
     let title = waiting.names.join(", ");
     let mut item = InboundItem::new(InboxKind::Conflict, None, title, waiting.since.clone());
-    item.waiting_count = waiting.entry.open;
     item.conflict = Some(waiting.entry.clone());
     vec![item]
 }

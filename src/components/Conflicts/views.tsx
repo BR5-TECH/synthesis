@@ -44,6 +44,7 @@ function VersionRow({
   sub,
   best = false,
   before = false,
+  isLong = false,
   action,
   children,
 }: {
@@ -51,6 +52,8 @@ function VersionRow({
   sub?: string;
   best?: boolean;
   before?: boolean;
+  /** A text that needs more than the window. */
+  isLong?: boolean;
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -60,7 +63,9 @@ function VersionRow({
         {who}
         {sub && <small>{sub}</small>}
       </div>
-      <div className="cfl-version__value">{children}</div>
+      <div className="cfl-version__value" data-long={isLong || undefined} tabIndex={isLong ? 0 : undefined}>
+        {children}
+      </div>
       {action}
     </div>
   );
@@ -113,6 +118,7 @@ function VersionRows({
           who={version.you ? "You" : shortName(version.by)}
           sub={subOf(conflict, version)}
           best={best === use}
+          isLong={isLongText(version.value)}
           action={<TakeButton label={takeWords(conflict, version, plan)} best={best === use} isBusy={isBusy} onClick={() => onTake(use)} />}
         >
           {render(version)}
@@ -123,6 +129,7 @@ function VersionRows({
           who={conflict.piece.kind === "text" ? "Both" : "New"}
           sub={agent ? `written by ${agent}` : undefined}
           best
+          isLong={isLongText(conflict.suggestion?.text)}
           action={
             <TakeButton
               label={conflict.piece.kind === "text" ? "Use both" : "Use this"}
@@ -138,6 +145,8 @@ function VersionRows({
     </div>
   );
 }
+
+const isLongText = (value: unknown) => typeof value === "string" && (value.length > 1500 || value.split("\n").length > 20);
 
 const joinedText = (conflict: Conflict) => (conflict.suggestion?.use === "text" ? (conflict.suggestion.text ?? null) : null);
 
@@ -353,10 +362,11 @@ function TextView(props: ViewProps) {
   );
 }
 
-function ConflictImage({ id, side, label }: { id: string; side: "in_use" | "waiting"; label: string }) {
+function ConflictImage({ id, side, label, blob }: { id: string; side: "in_use" | "waiting"; label: string; blob: string }) {
   const [state, setState] = useState<{ url: string | null; failed: boolean }>({ url: null, failed: false });
   useEffect(() => {
     let live = true;
+    setState({ url: null, failed: false });
     readSynthesisConflictImage(id, side).then(
       (url) => live && setState({ url, failed: false }),
       () => live && setState({ url: null, failed: true }),
@@ -364,7 +374,8 @@ function ConflictImage({ id, side, label }: { id: string; side: "in_use" | "wait
     return () => {
       live = false;
     };
-  }, [id, side]);
+    // CFR-FR-IERM: a new picture in use is another one than the author sees.
+  }, [id, side, blob]);
   if (state.failed) return <p className="cfl-pair__none">The picture could not be read.</p>;
   return <div className="cfl-image">{state.url && <img src={state.url} alt={label} />}</div>;
 }
@@ -378,7 +389,7 @@ function ImageView(props: ViewProps) {
         version.value === null ? (
           <p className="cfl-pair__none">Removed</p>
         ) : (
-          <ConflictImage id={conflict.id} side={use} label={`The picture of ${whoOf(version) === "You" ? "you" : version.by}`} />
+          <ConflictImage id={conflict.id} side={use} blob={String((version.value as { blob?: unknown }).blob ?? "")} label={`The picture of ${whoOf(version) === "You" ? "you" : version.by}`} />
         )
       }
     />
@@ -419,13 +430,15 @@ function FallbackView(props: ViewProps) {
 function EditsView({ conflict, isBusy, onTake, onNewTask }: ViewProps & { onNewTask?: () => void }) {
   const before = typeof conflict.before === "string" ? conflict.before : null;
   const who = conflict.waiting.you ? "You" : shortName(conflict.waiting.by);
+  // CFP-FR-WJFO: the accent marks what the agent suggested, and nothing else.
+  const keepsEdits = conflict.suggestion?.use === "waiting";
   return (
     <div className="cfl-versions" role="list" aria-label="What can happen with the edits">
       <VersionRow who={who} sub={subOf(conflict, conflict.waiting)}>
         <MarkedText text={changedLines(asText(conflict.waiting.value), before ?? "")} before={before} />
       </VersionRow>
       {onNewTask && (
-        <VersionRow who="" best action={<TakeButton label="Make a new task" best isBusy={isBusy} onClick={onNewTask} />}>
+        <VersionRow who="" best={keepsEdits} action={<TakeButton label="Make a new task" best={keepsEdits} isBusy={isBusy} onClick={onNewTask} />}>
           Keep the edits as a new task
           <small>The new task has the edited text. The implemented one stays as it was built.</small>
         </VersionRow>

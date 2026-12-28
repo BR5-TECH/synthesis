@@ -16,7 +16,7 @@ The one place where the author decides about two versions of the same thing on t
 3. **CFP-FR-RXVD** The panel shows each conflict as one row in the order of the backend, with its question, the place of the thing, and at the trailing edge the answer of the agent, or "needs your answer". One row at most is open, and the first open conflict is open at first.
 4. **CFP-FR-REKF** The header names the other person where all conflicts are with one: "4 conflicts with Anna". Otherwise it says "4 conflicts". After a decision it says how many are left, and at the end "No conflicts left".
 5. **CFP-FR-DNOL** While conflicts are open, one line says that everybody uses the shared version, that the version of the author waits until the decision, and how many other changes joined with no conflict.
-6. **CFP-FR-VIUZ** After a decision, the row closes and shows the chosen value and **Undo**, and the next open conflict opens. Focus goes to the question of that conflict, or to the header after the last one.
+6. **CFP-FR-VIUZ** After a decision, the row closes and shows the chosen value and **Undo**, and the next open conflict opens. Focus goes to the question of that conflict, or to the header after the last one. The open row comes into view with its buttons where they fit.
 7. **CFP-FR-XMAB** **Decide later** closes the row and changes nothing. The conflict stays in the list.
 8. **CFP-FR-PUSD** The foot says how many are decided. While at least one open conflict has an answer of the agent, it offers one button that takes them all: "Use the 3 answers of Gerald". **Close** at the end removes the decided rows and closes the panel.
 
@@ -25,10 +25,10 @@ The one place where the author decides about two versions of the same thing on t
 10. **CFP-FR-STJB** Above the question stand the type of the thing and its place, for example "Map, feature Refunds" or "Settings → Runs → Implementation". The place is a link that opens the thing in its tab.
 11. **CFP-FR-JBAB** Below it stands one row for each version: the person, the time, and "in use" or "waits"; the value; and one button that takes it. The version before stands above them where it helps to compare. The version of this computer is named "You".
 12. **CFP-FR-SQKZ** A button names what it does with the value where the value is short, for example "Use 15 March" or "Keep it". Otherwise it says "Use mine" or "Use Anna’s".
-13. **CFP-FR-SQJW** Where the piece is a text, a date, or a number, the author can also give a value of their own. It is checked as in the place where the value normally stands.
+13. **CFP-FR-SQJW** Where the piece is a text, a date, a number, a time, or a name, the author can also give a value of their own. A time is given in minutes. It is checked as in the place where the value normally stands.
 14. **CFP-FR-UFXZ** Where the backend answers that a conflict was renewed, the row stays open with the present value, and one line says that the value changed in the meantime.
 15. **CFP-FR-JMXC** A refused decision shows its reason in the row. Both versions stay on the screen.
-16. **CFP-FR-PYKA** For a task that is not shared, the row says that the answer changes only the text of the author, and that nothing is shared.
+16. **CFP-FR-PYKA** For a task that is not shared, or that has other edits that are not shared, the row says that the answer changes only the text of the author, and that nothing is shared.
 
 ### The view of each kind
 17. **CFP-FR-YKPU** One table maps each kind of piece and each field to its view. A kind that the table does not have takes the view of CFP-FR-ULSH, so the panel never shows a conflict with no view.

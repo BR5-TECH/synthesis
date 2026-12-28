@@ -21,9 +21,8 @@ import { EditSessionStore } from "../../../state/editSessions";
 import { configureFactoryShell, type FactoryShellRoutes } from "../../../state/factoryTabs";
 import { clearQuestionSets } from "../../../state/questionSets";
 import { dashboardBackend, refuse, THREAD_ID, type DashboardBackend } from "../../../test/dashboardFixtures";
-import { publishProjectAgents, resetAgentRegistry } from "../../../state/agentRegistry";
+import { publishProjectAgents } from "../../../state/agentRegistry";
 import { projectAgent } from "../../../test/editorAgentsFixtures";
-import { resetConflictsForTest } from "../../../state/conflicts";
 import { takeDashboardRequest } from "../../../state/dashboardRequests";
 import { EACH_KIND, conflictOf, listOf } from "../../../test/conflicts";
 import { factoryState, hldIndex, inboxItem, item, plan, spend } from "../../../test/factoryFixtures";
@@ -70,7 +69,6 @@ const at = (inboxId: string) => ({ decidedAt: { ...DECIDED_AT, inboxId } });
 
 describe("the card of the conflicts", () => {
   it("DCC-FR-NLUZ: it lists each conflict with the answer of the agent, takes the answers in one act, and opens the panel", async () => {
-    resetConflictsForTest();
     publishProjectAgents([{ ...projectAgent("Gerald", "g"), scope: "builtin" }]);
     const suggested = conflictOf({ id: "a", suggestion: { use: "in_use", reason: "r" } });
     const list = listOf([suggested, { ...EACH_KIND.agent, id: "b" }]);
@@ -88,8 +86,6 @@ describe("the card of the conflicts", () => {
     expect(backend.calls("decide_synthesis_conflicts")).toMatchObject([{ decisions: [{ id: "a", use: "in_use", seen: 2 }] }]);
     await press("Open the conflicts");
     expect(takeDashboardRequest()).toEqual({ kind: "conflicts" });
-    cleanup();
-    resetAgentRegistry();
   });
 });
 

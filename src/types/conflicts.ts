@@ -52,6 +52,8 @@ export interface Conflict {
   waiting: ConflictVersion;
   /** False while the value in use is on this computer alone. */
   shared: boolean;
+  /** CFR-FR-SEBT: the task has other edits that are not shared, so a decision stays here. */
+  held?: boolean;
   suggestion?: ConflictSuggestion;
   decision?: { use: ConflictUse; text?: string; at: string; value: unknown };
 }

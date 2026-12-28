@@ -29,7 +29,7 @@ export function ConflictsCard({ onDecided, onClose }: Pick<WorkCardProps, "onDec
               type="button"
               className="btn btn--primary btn--sm"
               disabled={isBusy}
-              onClick={() => void takeAnswersOfAgent().then(() => onDecided?.())}
+              onClick={() => void takeAnswersOfAgent().then((saved) => saved && onDecided?.())}
             >
               {answers.length === 1 ? "Use the answer" : `Use the ${answers.length} answers`}
             </button>

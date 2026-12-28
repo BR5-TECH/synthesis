@@ -10,6 +10,7 @@ import { logInfo, logWarn } from "../../logging";
 import { setMessageSubject } from "../../state/messageSubject";
 import {
   answered,
+  askConflictFocus,
   closeConflicts,
   decideConflicts,
   endConflictFocus,
@@ -68,11 +69,15 @@ export function ConflictPanel({ agent, isReading = false, openerOf, onDiscuss, o
     seen.current = moved;
     const find = (selector: string) => root.current?.querySelector<HTMLElement>(selector);
     const closed = view.openId === null && lastOpen.current ? find(`[data-conflict="${CSS.escape(lastOpen.current)}"]`) : null;
-    const target = find(".cfl-open__question") ?? closed ?? root.current;
+    const field = view.refused.size > 0 ? find(".cfl-own :is(input, textarea)") : null;
+    const target = field ?? find(".cfl-open__question") ?? closed ?? root.current;
+    // The answers of the row come into view, and then its question where not all fits.
+    find(".cfl-open")?.scrollIntoView?.({ block: "nearest" });
     target?.focus();
+    target?.scrollIntoView?.({ block: "nearest" });
     // A panel behind another tab takes no focus, so the one in view still can.
     if (target && document.activeElement === target) endConflictFocus();
-  }, [moved, isRead, view.openId]);
+  }, [moved, isRead, view.openId, view.refused]);
   // CFP-FR-OBDO: a row that the author closed keeps the focus.
   useEffect(() => {
     if (view.openId !== null) lastOpen.current = view.openId;
@@ -277,20 +282,29 @@ function OpenRow({
   const placeText = section ? `${place.text}, ${section}` : place.text;
   const question = questionOf(conflict, plan);
   const suggestion = agent ? conflict.suggestion : undefined;
-  const take = (use: ConflictUse, text?: string) => void decideConflicts([{ conflict, use, text }]);
+  const take = (use: ConflictUse, text?: string) => decideConflicts([{ conflict, use, text }]);
   const ownKind = ownKindOf(conflict);
 
-  // CFP-FR-USVT: the edits get a task of their own, and the implemented text stays.
+  // CFP-FR-USVT: the edits get a task of their own, and the implemented text stays. A
+  // second try writes into the task of the first one.
+  const [isMaking, setIsMaking] = useState(false);
+  const made = useRef<{ id: string; file: string } | null>(null);
   const newTask = async () => {
     setFailed(false);
+    setIsMaking(true);
     try {
-      const made = await createDraft({ name: `${conflict.unit.name}, part 2`, folder: folderOfTask(conflict.unit.path) });
-      await saveDraftFileContents(made.draft.id, made.file, String(conflict.waiting.value ?? ""));
+      if (!made.current) {
+        const task = await createDraft({ name: `${conflict.unit.name}, part 2`, folder: folderOfTask(conflict.unit.path) });
+        made.current = { id: task.draft.id, file: task.file };
+      }
+      await saveDraftFileContents(made.current.id, made.current.file, String(conflict.waiting.value ?? ""));
       logInfo(["frontend"], "a task was made from the edits of a conflict", {});
-      take("in_use");
+      await take("in_use");
     } catch {
       logWarn(["frontend", "backend"], "the task for the edits of a conflict was not made", {});
       setFailed(true);
+    } finally {
+      setIsMaking(false);
     }
   };
 
@@ -357,8 +371,8 @@ function OpenRow({
           {failed ? "The new task could not be made. The edits still wait here." : refusalWords(refused ?? "")}
         </p>
       )}
-      <ConflictBody conflict={agent ? conflict : { ...conflict, suggestion: undefined }} plan={plan} agent={agent} isBusy={isBusy} onTake={take} onNewTask={() => void newTask()} />
-      {!conflict.shared && (
+      <ConflictBody conflict={agent ? conflict : { ...conflict, suggestion: undefined }} plan={plan} agent={agent} isBusy={isBusy || isMaking} onTake={(use, text) => void take(use, text)} onNewTask={() => void newTask()} />
+      {(!conflict.shared || conflict.held) && (
         <p className="cfl-open__held">Your answer changes only your text. Nothing of this task is shared until you share it.</p>
       )}
       {own !== null ? (
@@ -368,7 +382,7 @@ function OpenRow({
           onChange={setOwn}
           isBusy={isBusy}
           onCancel={leaveOwn}
-          onSave={() => take("text", own)}
+          onSave={() => void take("text", ownKind === "minutes" ? String(Math.round(Number(own) * MINUTE)) : own)}
         />
       ) : (
         <div className="cfl-open__acts">
@@ -385,9 +399,12 @@ function OpenRow({
               type="button"
               className="btn btn--ghost btn--sm"
               disabled={isBusy}
-              onClick={() => setOwn(String(suggestion?.text ?? conflict.waiting.value ?? conflict.inUse.value ?? ""))}
+              onClick={() => {
+                const value = suggestion?.text ?? conflict.waiting.value ?? conflict.inUse.value ?? "";
+                setOwn(String(ownKind === "minutes" ? Number(value) / MINUTE : value));
+              }}
             >
-              {ownKind === "text" ? "Edit the text…" : ownKind === "date" ? "Another date…" : ownKind === "number" ? "Another number…" : "Another value…"}
+              {OWN[ownKind].button}
             </button>
           )}
         </div>
@@ -402,7 +419,17 @@ const plainValue = (conflict: Conflict, value: unknown, list: ConflictList): str
   return value === null && conflict.piece.kind === "presence" ? "removed it" : valueWords(conflict, value, list.plan);
 };
 
-type OwnKind = "text" | "date" | "number" | "line";
+type OwnKind = "text" | "date" | "number" | "minutes" | "line";
+
+const MINUTE = 60_000;
+
+const OWN: Record<OwnKind, { button: string; label: string; type: string }> = {
+  text: { button: "Edit the text…", label: "Your text", type: "text" },
+  date: { button: "Another date…", label: "Your date", type: "date" },
+  number: { button: "Another number…", label: "Your number", type: "number" },
+  minutes: { button: "Another time…", label: "Your time, in minutes", type: "number" },
+  line: { button: "Another value…", label: "Your value", type: "text" },
+};
 
 /** CFP-FR-SQJW: the pieces that take a value of the author. */
 function ownKindOf(conflict: Conflict): OwnKind | null {
@@ -410,8 +437,8 @@ function ownKindOf(conflict: Conflict): OwnKind | null {
   if (conflict.piece.kind !== "value") return null;
   if (viewOf(conflict) === "date") return "date";
   const values = [conflict.inUse.value, conflict.waiting.value];
-  if (values.some((value) => typeof value === "number")) return "number";
   const key = conflict.piece.key[conflict.piece.key.length - 1];
+  if (values.some((value) => typeof value === "number")) return key.endsWith("Ms") ? "minutes" : "number";
   return conflict.unit.kind !== "file_type" && ["name", "nickname", "title", "release"].includes(key) ? "line" : null;
 }
 
@@ -430,19 +457,24 @@ function OwnValue({
   onCancel: () => void;
   onSave: () => void;
 }) {
-  const label = kind === "text" ? "Your text" : kind === "date" ? "Your date" : kind === "number" ? "Your number" : "Your value";
+  const { label, type } = OWN[kind];
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    // A new engine answers a promise, which is no clean-up of an effect.
+    void form.current?.scrollIntoView?.({ block: "nearest" });
+  }, []);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (value.trim() !== "") onSave();
   };
   return (
-    <form className="cfl-own" onSubmit={submit}>
+    <form ref={form} className="cfl-own" onSubmit={submit}>
       <label>
         <span>{label}</span>
         {kind === "text" ? (
           <textarea className="textarea" rows={5} value={value} autoFocus onChange={(e) => onChange(e.target.value)} />
         ) : (
-          <input className="input" type={kind === "date" ? "date" : kind === "number" ? "number" : "text"} value={value} autoFocus onChange={(e) => onChange(e.target.value)} />
+          <input className="input" type={type} step={kind === "minutes" ? "any" : undefined} value={value} autoFocus onChange={(e) => onChange(e.target.value)} />
         )}
       </label>
       <div className="cfl-own__acts">
@@ -460,6 +492,7 @@ function OwnValue({
 /** CFP-FR-OJZC: the panel in a tab of its own, with its name on top. */
 export function ConflictsTab({ agent, ...props }: ConflictPanelProps) {
   const { list } = useConflicts();
+  useEffect(() => askConflictFocus(), []);
   return (
     <div className="cfl-tab" data-testid="conflicts-tab">
       <h2 className="cfl-tab__title">{headOf(list)}</h2>

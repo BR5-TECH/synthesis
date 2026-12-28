@@ -2,8 +2,9 @@
  * CFP-FR-OJZC: the conflict panel in its tab. **Discuss** shows the panel beside the
  * conversation, because the tab has none.
  */
-import { requestDashboardAttention } from "../../state/dashboardRequests";
-import { conflictOpener, showConflicts } from "../../state/conflictRoutes";
+import { conflictOpener } from "../../state/conflictRoutes";
+import { requestDashboardConflicts } from "../../state/dashboardRequests";
+import { closeFactoryTab } from "../../state/factoryTabs";
 import { ConflictsTab } from "./ConflictPanel";
 import { useConflictAgent } from "./useConflictAgent";
 
@@ -13,10 +14,8 @@ export function ConflictsHere() {
     <ConflictsTab
       agent={agent}
       openerOf={conflictOpener}
-      onDiscuss={() => {
-        showConflicts();
-        requestDashboardAttention(false);
-      }}
+      onDiscuss={() => requestDashboardConflicts(true)}
+      onClose={() => closeFactoryTab({ kind: "conflicts" })}
     />
   );
 }

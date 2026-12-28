@@ -3,7 +3,7 @@
  * time, with its name, the way back, its tab, and **Close**. The content of a
  * thing is that of its tab, with no discussion column (DSD-FR-YRMU).
  */
-import { useCallback, useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 
 import { logDebug } from "../../../logging";
 import { MAX_SIDE_SHARE, MIN_SIDE_SHARE, type SideThing } from "../../../state/dashboardView";
@@ -72,11 +72,12 @@ export function Side({
   children?: ReactNode;
 }) {
   const root = useRef<HTMLElement>(null);
+  // Read before the content mounts, because the content can take the focus.
+  const [opened] = useState(() => document.activeElement);
   const opener = useRef<HTMLElement | null>(null);
   // DSD-FR-FXZT: the focus goes back to where the side was opened.
   useEffect(() => {
-    const focused = document.activeElement;
-    opener.current = focused instanceof HTMLElement && focused !== document.body ? focused : (clicked?.current ?? null);
+    opener.current = opened instanceof HTMLElement && opened !== document.body ? opened : (clicked?.current ?? null);
     return () => {
       const back = opener.current;
       if (back?.isConnected && (document.activeElement === document.body || document.activeElement === null)) back.focus();

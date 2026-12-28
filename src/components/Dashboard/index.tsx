@@ -16,7 +16,7 @@ import { logDebug, logInfo, logWarn } from "../../logging";
 import { subscribeDashboardRequests, takeDashboardRequest, useConversationSearch } from "../../state/dashboardRequests";
 import { noteConversationRead, useDashboardView, type SideThing } from "../../state/dashboardView";
 import { useDefaultAgentName } from "../../state/defaultAgentName";
-import { focusDiscussion } from "../../state/discussionFocus";
+import { focusDiscussion, requestPendingFocus } from "../../state/discussionFocus";
 import { getDiscussionSession, setComposerBody, useDiscussionSessionPart } from "../../state/discussionSession";
 import type { EditSessionStore } from "../../state/editSessions";
 import { factoryErrorCode } from "../../state/factoryErrors";
@@ -216,7 +216,8 @@ export function Dashboard({
   // ---- the agent, the composer, and the side ----
   const threadId = thread?.id ?? null;
   const focusComposer = useCallback(() => {
-    if (threadId) focusDiscussion(threadId, "composer");
+    // A page that just mounted has no composer yet, so the request waits for it.
+    if (threadId && focusDiscussion(threadId, "composer") === "closed") requestPendingFocus(threadId, "composer");
   }, [threadId]);
   lostFocus.current = focusComposer;
   const quote = useCallback(
@@ -319,8 +320,12 @@ export function Dashboard({
         focusComposer();
       }
       else if (request?.kind === "waits") openSide({ kind: "waits" });
-      else if (request?.kind === "conflicts") openSide({ kind: "conflicts" });
-      else if (request?.kind === "composer") focusComposer();
+      else if (request?.kind === "conflicts") {
+        openSide({ kind: "conflicts" });
+        // A page behind another tab takes no focus, and this request brings it to the front.
+        if (request.compose) requestAnimationFrame(focusComposer);
+      }
+      else if (request?.kind === "composer") requestAnimationFrame(focusComposer);
     };
     take();
     return subscribeDashboardRequests(take);
@@ -329,11 +334,14 @@ export function Dashboard({
   // TLN-FR-GSLE: the message in the middle of the view.
   const { loadEarlier, loadLater } = conversation;
   useEffect(() => {
-    const list = page.current?.querySelector<HTMLElement>(".comment-card__messages");
-    if (!list) return;
+    const root = page.current;
+    if (!root) return;
+    const messages = () => root.querySelector<HTMLElement>(".comment-card__messages");
     let frame = 0;
     const read = () => {
       frame = 0;
+      const list = messages();
+      if (!list) return;
       const box = list.getBoundingClientRect();
       const foot = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
       if (list.scrollTop < 400 && visibleFrom === 0) {
@@ -359,15 +367,17 @@ export function Dashboard({
       }
       setReadAt(comments.find((c) => c.id === id)?.createdAt ?? null);
     };
-    const onScroll = () => {
+    const onScroll = (e?: Event) => {
+      if (e && e.target !== messages()) return;
       if (frame === 0) frame = requestAnimationFrame(read);
     };
     // A jump to a message can leave the place of the scroll as it was.
     if (visibleFrom === 0) onScroll();
-    list.addEventListener("scroll", onScroll, { passive: true });
+    // The list can appear after the last change of the page, so the page listens for it.
+    root.addEventListener("scroll", onScroll, { passive: true, capture: true });
     return () => {
       cancelAnimationFrame(frame);
-      list.removeEventListener("scroll", onScroll);
+      root.removeEventListener("scroll", onScroll, { capture: true });
     };
   }, [comments, visibleFrom, loadEarlier, loadLater, rest]);
 

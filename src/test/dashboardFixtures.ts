@@ -8,6 +8,7 @@ import type { Mock } from "vitest";
 
 import { resetAgentRegistry } from "../state/agentRegistry";
 import { resetBatchDecisionForTest } from "../state/batchDecision";
+import { resetConflictsForTest } from "../state/conflicts";
 import { resetDashboardRequestsForTest } from "../state/dashboardRequests";
 import { resetDashboardViewForTest } from "../state/dashboardView";
 import { resetDiscussionFocus } from "../state/discussionFocus";
@@ -77,6 +78,7 @@ export function dashboardBackend(invokeMock: Mock, listeners: Listeners): Dashbo
   resetLogBufferForTest();
   resetAgentRegistry();
   resetBatchDecisionForTest();
+  resetConflictsForTest();
   resetDashboardRequestsForTest();
   resetDashboardViewForTest();
   resetDiscussionFocus();
@@ -158,6 +160,7 @@ export function dashboardBackend(invokeMock: Mock, listeners: Listeners): Dashbo
     list_recoverable_agent_turn_failures: () => [],
     list_agent_turn_image_notices: () => [],
     list_map_plan_proposals: () => [],
+    list_synthesis_conflicts: () => ({ conflicts: [], notices: [], joined: 0, plan: [] }),
     get_graduation_capacity: () => ({ limit: 2, inUse: 0, waitingForSlot: [] }),
     add_comment: (args) => {
       backend.comments = [...backend.comments, said("me", String(args.body), 0)];

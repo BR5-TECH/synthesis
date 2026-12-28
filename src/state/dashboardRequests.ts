@@ -22,7 +22,7 @@ export type DashboardRequest =
   | { kind: "waits" }
   | { kind: "composer" }
   /** CFP-FR-OJZC: show the conflicts in the side. */
-  | { kind: "conflicts" }
+  | { kind: "conflicts"; compose?: boolean }
   | { kind: "ask"; text: string };
 
 let request: DashboardRequest | null = null;
@@ -51,9 +51,10 @@ export function requestDashboardAttention(waiting: boolean): void {
   publish({ kind: waiting ? "waits" : "composer" });
 }
 
-/** CFP-FR-OJZC: a surface outside the Dashboard asks for the conflicts. */
-export function requestDashboardConflicts(): void {
-  publish({ kind: "conflicts" });
+/** CFP-FR-OJZC, CFP-FR-YMCK: a surface outside the Dashboard asks for the conflicts, and for
+ * the composer where the author discusses one. */
+export function requestDashboardConflicts(compose = false): void {
+  publish(compose ? { kind: "conflicts", compose } : { kind: "conflicts" });
 }
 
 /** The request that waits, taken. Null where there is none. */

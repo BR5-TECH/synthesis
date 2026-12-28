@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { Conflict, ConflictDecision, ConflictList } from "../../types";
 
 let list: ConflictList;
 let logged: string[] = [];
+let saveFails = false;
 let calls: { cmd: string; args: Record<string, unknown> }[] = [];
 /** What the next answer of `decide` renews or refuses. */
 let next: { renewed: string[]; refused: { id: string; reason: string }[] } = { renewed: [], refused: [] };
@@ -41,6 +42,7 @@ vi.mock("@tauri-apps/api/core", () => ({
       case "create_draft":
         return { draft: { id: "new" }, file: "Refunds, part 2.md" };
       case "save_draft_file_contents":
+        if (saveFails) throw new Error("io");
         return { checksum: "c" };
       default:
         throw new Error(`unexpected ${cmd}`);
@@ -55,11 +57,15 @@ vi.mock("@tauri-apps/api/event", () => ({
   emit: () => Promise.resolve(),
 }));
 
+import { invoke } from "@tauri-apps/api/core";
+
 import { flushLogs, resetLogBufferForTest } from "../../logging";
 import { forgetConflicts, resetConflictsForTest } from "../../state/conflicts";
+import { configureFactoryShell } from "../../state/factoryTabs";
 import { readMessageSubject, setMessageSubject } from "../../state/messageSubject";
 import { EACH_KIND, anna, conflictOf, listOf } from "../../test/conflicts";
 import { ConflictPanel } from "./ConflictPanel";
+import { ConflictsHere } from "./ConflictsHere";
 
 beforeEach(() => {
   resetLogBufferForTest();
@@ -67,6 +73,7 @@ beforeEach(() => {
   setMessageSubject(null);
   calls = [];
   logged = [];
+  saveFails = false;
   next = { renewed: [], refused: [] };
 });
 afterEach(cleanup);
@@ -77,7 +84,7 @@ const agentName = (id: string, over: Partial<Conflict> = {}): Conflict => ({ ...
 async function show(conflicts: Conflict[], props: Partial<Parameters<typeof ConflictPanel>[0]> = {}, over: Partial<ConflictList> = {}) {
   list = listOf(conflicts, over);
   render(<ConflictPanel agent="Gerald" {...props} />);
-  await screen.findByRole("contentinfo").catch(() => undefined);
+  await waitFor(() => expect(screen.queryByText("Reading…")).not.toBeInTheDocument());
 }
 const opened = () => screen.getByTestId("conflict-open");
 const decided = () => calls.filter((c) => c.cmd === "decide_synthesis_conflicts").map((c) => c.args.decisions);
@@ -94,7 +101,8 @@ describe("ConflictPanel", () => {
     expect(await screen.findByTestId("conflict-decided")).toHaveTextContent("6");
     const heading = within(opened()).getByRole("heading", { name: "Which title does Helga have?" });
     await waitFor(() => expect(heading).toHaveFocus());
-    expect(screen.getByRole("status")).toHaveTextContent("Saved.");
+    // Each act says another text, or a screen reader says the second one not at all.
+    expect(screen.getByRole("status")).toHaveTextContent("Saved. 1 of 2 decided.");
     expect(screen.getByRole("contentinfo")).toHaveTextContent("1 of 2 decided");
 
     await userEvent.click(screen.getByRole("button", { name: /^Undo/ }));
@@ -148,6 +156,50 @@ describe("ConflictPanel", () => {
     expect(screen.queryByText(/in the meantime/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["limit", "Another time…", "90", "15", String(15 * 60_000)],
+    ["date", "Another date…", "2027-02-28", "2027-04-02", "2027-04-02"],
+    ["agent", "Another value…", "Engineer", "Lead", "Lead"],
+    ["note", "Edit the text…", "Ask the bank", "Ask both", "Ask both"],
+  ])("CFP-FR-SQJW: %s takes a value of the author, in the unit that the view shows", async (kind, button, shown, typed, text) => {
+    await show([EACH_KIND[kind]]);
+    await userEvent.click(screen.getByRole("button", { name: button }));
+    const field = screen.getByLabelText(/^Your/);
+    expect(field).toHaveValue(kind === "limit" ? Number(shown) : shown);
+    fireEvent.change(field, { target: { value: typed } });
+    await userEvent.click(screen.getByRole("button", { name: "Use this" }));
+    expect(decided()).toMatchObject([[{ use: "text", text }]]);
+  });
+
+  it("CFP-FR-JMXC: an answer that ends later does not take away the reason of another row", async () => {
+    await show([setting("a"), agentName("b")]);
+    const api = vi.mocked(invoke);
+    const usual = api.getMockImplementation() as NonNullable<ReturnType<typeof api.getMockImplementation>>;
+    let end: (value: unknown) => void = () => undefined;
+    const slow = new Promise((resolve) => (end = resolve));
+    api.mockImplementationOnce(() => slow as never);
+    await userEvent.click(screen.getByRole("button", { name: "Use 6" }));
+    await userEvent.click(screen.getByRole("button", { name: /Which title does Helga have/ }));
+    next = { renewed: [], refused: [{ id: "b", reason: "conflict_write_failed" }] };
+    await userEvent.click(screen.getByRole("button", { name: "Use Engineer" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be written");
+    await act(async () => end({ list, renewed: [], refused: [] }));
+    await userEvent.click(screen.getByRole("button", { name: /Which title does Helga have/ })).catch(() => undefined);
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be written");
+    api.mockImplementation(usual);
+  });
+
+  it("CFP-FR-PUSD, CFP-FR-OJZC: Close in the tab closes the tab", async () => {
+    list = listOf([{ ...EACH_KIND.date, decision: { use: "text", text: "2027-04-02", value: "2027-04-02", at: "" } }]);
+    const close = vi.fn();
+    configureFactoryShell({ close } as never);
+    render(<ConflictsHere />);
+    expect(await screen.findByTestId("conflict-decided")).toHaveTextContent("2 April 2027");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(close).toHaveBeenCalledWith({ kind: "conflicts" });
+    configureFactoryShell(null);
+  });
+
   it("CFP-FR-XMAB, CFP-FR-OBDO: Decide later and Escape close the row, and nothing opens in its place", async () => {
     await show([setting("a"), agentName("b")]);
     await userEvent.click(screen.getByRole("button", { name: "Decide later" }));
@@ -192,6 +244,13 @@ describe("ConflictPanel", () => {
 
   it("CFP-FR-USVT: the edits of an implemented task get a task of their own", async () => {
     await show([EACH_KIND.edits]);
+    // The text is not saved, so the edits still wait. The second try makes no second task.
+    saveFails = true;
+    await userEvent.click(screen.getByRole("button", { name: "Make a new task" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The edits still wait here.");
+    expect(decided()).toEqual([]);
+    saveFails = false;
+    calls = calls.filter((c) => c.cmd !== "save_draft_file_contents");
     await userEvent.click(screen.getByRole("button", { name: "Make a new task" }));
     await waitFor(() => expect(decided()).toHaveLength(1));
     expect(calls.filter((c) => /draft/.test(c.cmd)).map((c) => c.args)).toEqual([
@@ -217,7 +276,7 @@ describe("ConflictPanel", () => {
       binary: (el) => expect(el).toHaveTextContent("A file of 1,200 bytes"),
     };
     for (const [kind, check] of Object.entries(look)) {
-      await show([{ ...EACH_KIND[kind], shared: false }]);
+      await show([{ ...EACH_KIND[kind], ...(kind === "tree" ? { held: true } : { shared: false }) }]);
       await waitFor(() => check(opened()));
       expect(opened()).toHaveTextContent("Your answer changes only your text.");
       expect(opened()).not.toHaveTextContent("same = 1");

@@ -53,6 +53,11 @@ fn the_agent_suggests_and_the_author_decides() {
         let blob = bare.find_blob(entry.id()).unwrap();
         Some(String::from_utf8(blob.content().to_vec()).unwrap())
     };
+    let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let sink = heard.clone();
+    tauri::Listener::listen_any(&app, CHANGED, move |event| {
+        sink.lock().unwrap().push(serde_json::from_str(event.payload()).unwrap());
+    });
     write_in(&dir, SETTINGS, "runs = 4\n");
     write_in(&dir, NOTE, &note("ask"));
     crate::synthesis_store::commands::retry_synthesis_sync(app.clone(), Default::default())
@@ -127,13 +132,14 @@ fn the_agent_suggests_and_the_author_decides() {
     let outcome =
         decide_synthesis_conflicts(app.clone(), vec![answer], Default::default()).unwrap();
     assert_eq!((outcome.renewed.len(), outcome.refused.len()), (0, 0));
-    assert_eq!(status().sync.conflicts, 1);
+    wait_until(|| status().sync.conflicts == 1);
     let here = || std::fs::read_to_string(dir.join(NOTE)).unwrap();
     assert!(here().contains("ask Ben and the bank"));
+    // CFR-FR-NZAS: the window hears each change, with the project that it is about.
+    let heard = heard.lock().unwrap().clone();
+    assert!(heard.iter().any(|event| event["open"] == 1 && event["projectId"].is_string()), "{heard:?}");
     undo_synthesis_conflict(app.clone(), id(text), Default::default()).unwrap();
     assert!(here().contains("ask Ben\n"));
-    assert_eq!(CHANGED, "synthesis-conflicts-changed");
-
     // The records have kinds and counts, and no value, name, or path.
     let filter = serde_json::from_value(json!({})).unwrap();
     let records = logging::BUFFER.query(&filter, None, 5000).unwrap().records;

@@ -15,6 +15,7 @@ export function ConflictsSummary({ onDone }: { onDone: () => void }) {
   const others = othersOf(open).map(shortName);
   const who = others.length === 1 ? `You and ${others[0]}` : "You and others";
   const what = open.length === 1 ? "the same thing" : `the same ${open.length} things`;
+  // The control gets the focus first, so that the side can give it back (DSD-FR-FXZT).
   const go = (id: string | null) => {
     onDone();
     showConflicts(id);

@@ -83,11 +83,11 @@ export function stageChoiceError(e: unknown): string {
     case AI_ERRORS.unknownBackend:
       return "That protocol backend no longer exists. Choose another agent.";
     case AI_ERRORS.stageNotServed:
-      return "That protocol backend does not serve this stage. Bind it in Global settings → Agentic AI.";
+      return "That protocol backend does not serve this stage. Bind it in Settings → AI providers → Agentic AI.";
     case AI_ERRORS.stageBackendUnavailable:
       return "The protocol backend of this stage does not serve it now. Choose another agent.";
     case AI_ERRORS.notVerified:
-      return "That protocol backend is not verified. Verify it in Global settings → Agentic AI.";
+      return "That protocol backend is not verified. Verify it in Settings → AI providers → Agentic AI.";
     case AI_ERRORS.unknownStage:
       return "This stage is not known to this version.";
     default:
@@ -197,7 +197,7 @@ function StageRow(props: {
           {/* SET-FR-FCGN: the empty group says where backends come from. */}
           {backends.length === 0 && !storedBackendGone && (
             <option value={NO_BACKENDS} disabled>
-              Add backends in Global settings → Agentic AI
+              Add backends in Settings → AI providers → Agentic AI
             </option>
           )}
         </optgroup>
@@ -301,7 +301,7 @@ export function GraduationStageClis() {
       ))}
       <p id="graduation-stage-clis-note" className="set-card__block t-ui-xs t-muted" style={{ margin: 0 }}>
         The Work agent writes the change and the Review agent reviews it. A protocol backend
-        accepts steering while it runs. Each uses its own model and effort from Global settings.
+        accepts steering while it runs. Each uses its own model and effort from Settings → AI providers → Agentic AI.
         This choice applies to your own runs only.
       </p>
     </div>

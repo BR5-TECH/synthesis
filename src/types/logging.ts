@@ -471,18 +471,6 @@ export interface RecentProject {
   missing?: boolean;
 }
 
-export interface InstalledPlugin {
-  id: string;
-  name: string;
-  source: string;
-}
-
-export interface InstalledAdapter {
-  id: string;
-  name: string;
-  source: string;
-}
-
 /**
  * What an open/create returns (PST-FR-01 / `WTC-worktree-context.md` WTC-FR-18).
  *

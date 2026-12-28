@@ -24,20 +24,20 @@ import type {
 const ERROR_TEXT: Record<string, string> = {
   no_project_open: "No project is open.",
   polling_unconfigured:
-    "No GitHub Project is selected for polling. Select one in Project settings → GitHub Project settings.",
+    "No GitHub Project is selected for polling. Select one in Settings → GitHub and delivery → GitHub Project settings.",
   polling_configuration_invalid:
-    "The GitHub polling configuration has an error. Fix it in Project settings → GitHub Project settings.",
+    "The GitHub polling configuration has an error. Fix it in Settings → GitHub and delivery → GitHub Project settings.",
   invalid_interval: "That polling interval is not available.",
   duplicate_status_option:
     "The Ready, In Progress, and Blocked statuses must be different options.",
   project_unavailable:
-    "The selected GitHub Project is missing or the GitHub token cannot read it. Select another Project in Project settings.",
+    "The selected GitHub Project is missing or the GitHub token cannot read it. Select another Project in Settings → GitHub and delivery → GitHub Project settings.",
   status_field_missing:
-    "The selected GitHub Project has no single-select field named “Status”. Add it, or select another Project in Project settings.",
+    "The selected GitHub Project has no single-select field named “Status”. Add it, or select another Project in Settings → GitHub and delivery → GitHub Project settings.",
   ready_option_missing:
-    "The Ready status is not an option of the “Status” field of the selected GitHub Project. Choose an option in Project settings → GitHub Project settings.",
+    "The Ready status is not an option of the “Status” field of the selected GitHub Project. Choose an option in Settings → GitHub and delivery → GitHub Project settings.",
   in_progress_option_missing:
-    "The In Progress status is not an option of the “Status” field of the selected GitHub Project. Choose an option in Project settings → GitHub Project settings.",
+    "The In Progress status is not an option of the “Status” field of the selected GitHub Project. Choose an option in Settings → GitHub and delivery → GitHub Project settings.",
   no_remote_configured: "This repository has no remote, so there is no GitHub repository to poll.",
   no_github_remote: "No remote of this repository is on a GitHub host.",
   github_host_mismatch:
@@ -289,7 +289,7 @@ export function configurationErrorBody(
         ? "In Progress"
         : null;
   if (which && configuration.missingStatus) {
-    return `The ${which} status “${configuration.missingStatus}” is not an option in ${project}. Choose an option in GitHub Project settings.`;
+    return `The ${which} status “${configuration.missingStatus}” is not an option in ${project}. Choose an option in Settings → GitHub and delivery → GitHub Project settings.`;
   }
   return (
     configuration.error ??

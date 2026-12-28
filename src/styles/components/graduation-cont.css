@@ -726,6 +726,8 @@
   max-height: 50%;
   overflow-y: auto;
 }
+/* GRU-FR-WPZN: the author writes here, so the field and its buttons come first. */
+.graduation__foot:has(.fac-mgd__send-back, .graduation-restart) { max-height: 90%; }
 /* GRU-FR-OZAR / GRU-FR-NBRO: a control the keyboard moves to is scrolled
    clear of the foot bar rather than under it. The value is the height of a
    foot with one row of buttons. */

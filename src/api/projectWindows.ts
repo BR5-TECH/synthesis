@@ -56,8 +56,8 @@ export const setProjectWindowAttention = (projectId: string, needsAttention: boo
 export const resolveProjectAtPath = (path: string) =>
   invoke<ProjectHandle>("resolve_project_at_path", { path });
 
-export const resolveProjectFromGitUrl = (url: string) =>
-  invoke<ProjectHandle>("resolve_project_from_git_url", { url });
+export const resolveProjectFromGitUrl = (url: string, folder: string) =>
+  invoke<ProjectHandle>("resolve_project_from_git_url", { url, folder });
 
 export const resolveNewProject = (name: string, mode: CreateMode, targetPath: string) =>
   invoke<ProjectHandle>("resolve_new_project", { name, mode, targetPath });

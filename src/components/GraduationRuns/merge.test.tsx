@@ -560,6 +560,7 @@ describe("the controls every run has (GRU-FR-TOKG)", () => {
   it("GRU-FR-TOKG: Discard run invokes discard_graduation_run against the merge run", async () => {
     await serve(makeMergeRun("m1", "interrupted"));
     await press("Discard run");
+    await userEvent.click(within(await screen.findByTestId("graduation-removal-confirm")).getByRole("button", { name: "Discard run" }));
     await waitFor(() => expect(calls("discard_graduation_run")).toHaveLength(1));
     expect(calls("discard_graduation_run")[0][1]).toEqual({ runId: "m1" });
   });
@@ -588,6 +589,7 @@ describe("the controls every run has (GRU-FR-TOKG)", () => {
     refusals.discard_graduation_run = "run_state_not_permitted";
     await serve(makeMergeRun("m1", "interrupted"));
     await press("Discard run");
+    await userEvent.click(within(await screen.findByTestId("graduation-removal-confirm")).getByRole("button", { name: "Discard run" }));
 
     expect(await screen.findByTestId("graduation-action-refusal")).toBeInTheDocument();
   });
@@ -686,8 +688,9 @@ describe("a branch that moved (GRU-FR-SUVY, GRU-FR-QMWX, GRU-FR-EMNV)", () => {
     await screen.findByTestId("graduation-failure");
     expect(screen.queryByTestId("graduation-failed-hold")).toBeNull();
     await userEvent.click(within(region()).getByRole("button", { name: "Discard run" }));
-    await waitFor(() => expect(commands()).toContain("discard_graduation_run"));
-    expect(screen.queryByTestId("graduation-removal-confirm")).toBeNull();
+    expect(await screen.findByTestId("graduation-removal-confirm")).not.toHaveTextContent(
+      "queued behind it",
+    );
   });
 
   it("GRU-FR-EMNV: Continue of a resting merge run is offered and sends the request", async () => {

@@ -79,7 +79,7 @@ function ProjectIntegrationControl<Id extends string>(props: {
       )}
       {resolved.resolution === "none_selected" && (
         <span>
-          Nothing is active. Choose one for this project, or activate one in Global settings →{" "}
+          Nothing is active. Choose one for this project, or activate one in Settings → AI providers →{" "}
           {props.settingsSection}.
         </span>
       )}
@@ -87,7 +87,7 @@ function ProjectIntegrationControl<Id extends string>(props: {
           exactly as the GitHub token control names its own section. */}
       {resolved.resolution === "none_configured" && (
         <span data-testid={`${props.testId}-none`}>
-          None is configured. Set one up in Global settings → {props.settingsSection}.
+          None is configured. Set one up in Settings → AI providers → {props.settingsSection}.
         </span>
       )}
     </div>

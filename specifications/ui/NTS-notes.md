@@ -78,7 +78,7 @@ Notes panel — all-notes position
 1. **NTS-FR-01** Notes is a vertical-panel surface.
 2. **NTS-FR-02** In the panel's **entity** scope position, the panel shows the notes scoped to the entity the active tab is bound to (artifact, Flow, etc.), served by `"list notes for entity"`.
 3. **NTS-FR-03** In the panel's **project-wide** scope position, the panel shows only the notes scoped to the project itself, served by `"list project-wide notes"`. This is also the position the panel occupies whenever no entity-scoped tab is active, because the entity position has nothing to bind to and is unavailable.
-4. **NTS-FR-04** The user can create a note from the panel. A new note attaches to the entity the active tab is bound to, or to the project when no tab is entity-bound — in every scope position, including the all-notes position, whose grouping is a view rather than a writable scope.
+4. **NTS-FR-04** The user can create a note from the panel. A new note attaches to the entity the active tab is bound to, or to the project when no tab is entity-bound or when the **Project** scope position is selected. The all-notes position follows the active tab, because its grouping is a view rather than a writable scope.
 5. **NTS-FR-05** The user can edit and delete existing notes from the panel, without opening any other surface.
 6. **NTS-FR-06** A note may carry an optional scheduled reminder, settable at create time and from the row's overflow menu (NTS-FR-20). A note carrying one renders a reminder indicator in its footer.
 7. **NTS-FR-07** Notes attached to a historical revision of an entity render with a visual distinction from notes attached to the current version. The history-attachment workflow itself is covered by `HVW-history-viewer.md`.

@@ -67,7 +67,7 @@ fn each_state_says_what_is_next() {
 #[test]
 fn each_refusal_says_what_to_do() {
     for (code, retryable, says) in [
-        (ERR_NO_PLAN, false, "Settings, Delivery"),
+        (ERR_NO_PLAN, false, "Settings → GitHub and delivery → Delivery"),
         (ERR_REQUEST_CLOSED, false, "Send a new request"),
         (ERR_NO_OPEN_QUESTIONS, true, "Read the request again"),
         (ERR_QUESTIONS_OPEN, true, "send `answers`"),

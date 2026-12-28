@@ -82,7 +82,6 @@ async fn the_author_works_on_a_host() {
     let make = |name: &str| json!({ "environment": id, "folder": listed["path"], "name": name });
     let made = laptop.ask("main", "create_environment_folder", make("fresh")).await;
     assert!(Path::new(made["path"].as_str().unwrap()).is_dir(), "{made}");
-    std::fs::create_dir(host.home.join("fresh/.git")).unwrap();
     for refused in ["fresh", "../out", ""] {
         let answer = invoke(&laptop.app, "main", "create_environment_folder", make(refused)).await;
         assert!(answer.is_err(), "{refused}");

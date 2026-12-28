@@ -33,8 +33,8 @@ The **MCP servers** section of the Project group of the Settings window (per `SE
 7. **MSS-FR-CLQR** The section subscribes to `mcp-server-status-changed` while it is open and updates the chip and the failure line of that row at once, with no reload of the list.
 
 ### Row actions
-8. **MSS-FR-GBOM** Each row has an `On on this computer` switch, a `Test` button, an `Edit` button, and a `Remove` button. The switch shows `enabledHere`, calls `set_mcp_server_enabled` with the new value, and goes back to its last value when the call is refused. The switch of an `invalid` row is disabled. A personal row that is `invalid` with `duplicate_id` has the `Remove` button alone (MSS-FR-RAYC).
-8. **MSS-FR-OOUI** A `team` row whose switch is not the `enabled` value of its record shows one line under it: `Off on this computer. The team has it on.` or `On on this computer. The team has it off.`
+8. **MSS-FR-GBOM** Each row has an `Use on this computer` switch, a `Test` button, an `Edit` button, and a `Remove` button. The switch shows `enabledHere`, calls `set_mcp_server_enabled` with the new value, and goes back to its last value when the call is refused. The switch of an `invalid` row is disabled. A personal row that is `invalid` with `duplicate_id` has the `Remove` button alone (MSS-FR-RAYC).
+8. **MSS-FR-OOUI** A `team` row whose switch is not the `enabled` value of its record shows one line under it: `Off on this computer. The team has it on.` or `Use on this computer. The team has it off.`
 9. **MSS-FR-YFPL** A row with the status `untrusted` has a `Trust…` button, for a `Local command` and for a `Remote (HTTP)` server alike. It opens the trust dialog (MSS-FR-VJPZ, MSS-FR-SCFN).
 10. **MSS-FR-HXVP** A row with the status `needs_sign_in`, or `failed` with `oauth_failed` or `rejected` where `auth` is `oauth2`, has a `Sign in` button. It calls `start_mcp_sign_in`. A row with the status `signing_in` shows `Waiting for the browser…` and a `Cancel` button that calls `cancel_mcp_sign_in`.
 11. **MSS-FR-ANUU** A row of a server with `auth = oauth2` that is `ready` has a `Sign out` button that calls `sign_out_mcp_server`.

@@ -82,7 +82,7 @@ describe("OpenProjectDialog Remember my choice (PJT-FR-RMCB)", () => {
     const box = screen.getByRole("checkbox", { name: "Remember my choice" });
     expect(box).not.toBeChecked();
     expect(box).toHaveAccessibleDescription(
-      "From now on, projects open this way with no question. You can change this in Settings → Navigation.",
+      "From now on, projects open this way with no question. You can change this in Settings → Look and behavior → Navigation.",
     );
   });
 

@@ -39,7 +39,7 @@ describe("the Protocol backends part", () => {
     render(<ProtocolBackends />);
     expect(part().getByRole("heading", { name: "Protocol backends" })).toBeInTheDocument();
     expect(part().getByRole("button", { name: "Add backend" })).toBeInTheDocument();
-    expect(part().getByText(/Project settings → Implementation/)).toBeInTheDocument();
+    expect(part().getByText(/Settings → Runs → Implementation/)).toBeInTheDocument();
     await screen.findByTestId("protocol-backends-empty");
   });
 

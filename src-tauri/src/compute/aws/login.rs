@@ -113,7 +113,7 @@ pub struct Login {
 pub fn login_required() -> ComputeError {
     ComputeError::new(
         ERR_LOGIN,
-        "The AWS sign-in is not valid any more. Sign in again in Global settings, in the Compute section.",
+        "The AWS sign-in is not valid any more. Sign in again in Settings → Machines → Compute.",
     )
 }
 

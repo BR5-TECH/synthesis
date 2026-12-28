@@ -47,7 +47,7 @@ const KEYS: readonly [key: string, section: string, item: string | null][] = [
 
 export interface SettingName {
   label: string;
-  /** `Settings → Runs → Implementation`. */
+  /** SWN-FR-WADR: `Settings → Runs → Implementation`, from the labels of the window. */
   place: string;
 }
 
@@ -85,6 +85,6 @@ export function settingName(key: readonly string[]): SettingName {
   const rest = key.slice(stored.split(".").length);
   return {
     label: rest.length > 0 ? `${label}, ${rest.map(asWords).join(", ").toLowerCase()}` : label,
-    place: at ? `Settings → ${at.topic.label} → ${at.section.label}` : "Settings",
+    place: at ? ["Settings", at.topic.label, at.section.label].join(" → ") : "Settings",
   };
 }

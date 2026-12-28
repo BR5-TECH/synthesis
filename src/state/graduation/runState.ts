@@ -4,11 +4,11 @@
  */
 
 import type { GraduationRun, GraduationRunState } from "../../types/graduation";
-import { holdsQueue, isAgentWork, isTerminalRun, isWorkDone } from "../../types/graduation";
+import { holdsQueue, isAgentWork, isDoneState, isTerminalRun, isWorkDone } from "../../types/graduation";
 import { holdsOpenPullRequest } from "./assist";
 import { isMergeRun, mergeProvenanceLine } from "./merge";
 import { isPrSummaryRun, prSummaryProvenanceLine } from "./prSummary";
-import { isChangeRun } from "./openspecRuns";
+import { changeRunPhase, isChangeRun } from "./openspecRuns";
 import { hasPullRequestEnd } from "./pullRequest";
 
 export { holdsQueue, isAgentWork, isTerminalRun };
@@ -73,6 +73,7 @@ export type RunAction =
   | "answer"
   | "create-pr"
   | "refresh-pr"
+  | "send-back"
   | "stop-assistance"
   | "resume-assistance"
   | "revert"
@@ -87,6 +88,7 @@ const ACTION_ORDER: RunAction[] = [
   "answer",
   "create-pr",
   "refresh-pr",
+  "send-back",
   "stop-assistance",
   "resume-assistance",
   "revert",
@@ -171,6 +173,9 @@ export function actionsFor(run: GraduationRun): RunAction[] {
       // GRU-FR-DSAJ: also a run at rest on assisted work reads its pull request.
       offered.add("refresh-pr");
       offered.add(run.assist?.stopped ? "resume-assistance" : "stop-assistance");
+      // GRU-FR-WPZN: as GRD-FR-BWZO accepts it.
+      const corrects = !draftless && !isDirectRun(run) && changeRunPhase(run) !== "rework";
+      if (corrects && run.streamId && isDoneState(run.state)) offered.add("send-back");
     }
   }
   // GRU-FR-DVWY / GRD-FR-BLCR: revert is offered for every run that made

@@ -613,6 +613,8 @@ export function TabStrip({
                   // settings gear every chip-less tab would otherwise fall back
                   // to.
                   <Icon.Branch size={12} />
+                ) : t.kind === "history" ? (
+                  <Icon.History size={12} data-icon="history" />
                 ) : t.kind === "map" ? (
                   // SMP-FR-KQTD: the layers icon in front of the Map tab's label.
                   <Icon.Layers size={12} data-icon="layers" />

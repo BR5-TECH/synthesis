@@ -420,12 +420,6 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
         "token credential pat app authentication",
       ),
       p(
-        "bindings",
-        "Target repo bindings",
-        "Where this project's artifacts are published.",
-        "repository publish",
-      ),
-      p(
         "github-polling",
         "GitHub Project settings",
         "Which GitHub Project the Git panel reads ready tasks from, how often, and how changes are published as issues.",
@@ -587,7 +581,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           {
             item: "merge",
             label: "Merge",
-            note: "Merge when green merges a pull request after its review is ready, each check passes, each behavior is clear, and nobody asks for changes. A feature can have its own rule.",
+            note: "Merge when green merges a pull request after its review is ready, each check passes, each behavior is clear, and nobody asks for changes. In a repository with no checks, you merge each pull request yourself. A feature can have its own rule.",
             words: "pull request automatic auto-merge rule green checks",
           },
           { item: "hld-files", label: "HLD files", words: "high level design document architecture" },
@@ -607,7 +601,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           {
             item: "proof",
             label: "Proof of delivery",
-            note: "Each run then makes one HTML brief of its change.",
+            note: "Each run then makes one HTML page that shows its result.",
             words: "report brief evidence",
           },
         ],
@@ -721,7 +715,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
       g(
         "remote",
         "Remote connectivity",
-        "The relay your phone reaches this machine through. The relay reads nothing it carries.",
+        "The address of a relay for a client on another device. No such client exists yet: Synthesis only checks the address.",
         "phone mobile",
         [
           {
@@ -787,27 +781,6 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           { item: "reindex", label: "Index", words: "reindex rebuild embeddings status" },
         ],
       ),
-    ],
-  },
-  {
-    key: "extensions",
-    label: "Plugins and adapters",
-    icon: "Layers",
-    sections: [
-      g(
-        "plugins",
-        "Installed plugins",
-        "Plugins installed for this machine. Each project turns them on in its own Plugins section.",
-        "extension install",
-      ),
-      p("plugins", "Plugins", "Manage plugins for this project.", "extension enable"),
-      g(
-        "adapters",
-        "Installed adapters",
-        "Agent adapters installed for this machine. Each project configures them in its Agent adapters section.",
-        "install",
-      ),
-      p("adapters", "Agent adapters", "The agent backends available to this project.", "backend"),
     ],
   },
 ];

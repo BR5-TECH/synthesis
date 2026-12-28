@@ -97,7 +97,7 @@ pub fn refresh_error_text(code: &str) -> String {
         | ERR_MILESTONES_UNREADABLE
         | ERR_LABELS_UNREADABLE => metadata_error_text(code).to_string(),
         ERR_GITHUB_PROJECT_NOT_SELECTED => {
-            "No GitHub Project is selected in Project settings.".to_string()
+            "No GitHub Project is selected in Settings → GitHub and delivery → GitHub Project settings.".to_string()
         }
         ERR_INVALID_PUBLICATION_SETTINGS => {
             "The GitHub publication settings of this project could not be read.".to_string()

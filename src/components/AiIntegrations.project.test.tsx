@@ -231,7 +231,7 @@ describe("the project AI integration controls", () => {
 
     expect(
       await screen.findByTestId("settings-ai-api-integration-none"),
-    ).toHaveTextContent(/Set one up in Global settings → AI API/i);
+    ).toHaveTextContent(/Set one up in Settings → AI providers → AI API/i);
     expect(
       screen.getByTestId("settings-agentic-integration-resolution"),
     ).toHaveTextContent(/Claude Code/);
@@ -260,10 +260,10 @@ describe("the project AI integration controls", () => {
 
     expect(
       await screen.findByTestId("settings-agentic-integration-resolution"),
-    ).toHaveTextContent(/activate one in Global settings → Agentic AI/i);
+    ).toHaveTextContent(/activate one in Settings → AI providers → Agentic AI/i);
     expect(
       screen.getByTestId("settings-ai-api-integration-resolution"),
-    ).toHaveTextContent(/activate one in Global settings → AI API/i);
+    ).toHaveTextContent(/activate one in Settings → AI providers → AI API/i);
   });
 
   it("renders no endpoint, key, path, model list, or verification state (AII-FR-35)", async () => {

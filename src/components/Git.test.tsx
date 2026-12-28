@@ -344,7 +344,7 @@ describe("GitHub authentication for operations that reach a remote (GHA-FR-16)",
 
     await waitFor(() =>
       expect(screen.getByTestId("git-auth-note")).toHaveTextContent(
-        /Add one in Global settings → GitHub/,
+        /Add one in Settings → GitHub and delivery → GitHub/,
       ),
     );
     expect(onRequestGithubToken).not.toHaveBeenCalled();

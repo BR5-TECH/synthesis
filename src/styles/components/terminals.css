@@ -45,7 +45,11 @@
 }
 .terminals-group__role {
   margin-left: auto;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   text-transform: uppercase;
   letter-spacing: var(--ls-caps);
   font-size: calc(var(--fs-ui-xs) * 0.9);

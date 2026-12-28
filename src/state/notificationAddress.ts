@@ -367,6 +367,6 @@ export function describeTarget(target: NotificationTarget): string {
     case "bottom":
       return `the ${target.surface} panel`;
     case "settings":
-      return target.scope === "global" ? "Global settings" : "Project settings";
+      return "the Settings window";
   }
 }

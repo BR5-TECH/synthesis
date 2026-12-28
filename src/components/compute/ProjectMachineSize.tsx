@@ -205,7 +205,7 @@ export function ProjectMachineSize({ provider }: { provider: ComputeProvider }) 
             rules={rules}
             noList={
               provider.loginRequired
-                ? "The sign-in of the provider ended, so there is no list. Sign in again in Global settings, in the Compute section."
+                ? "The sign-in of the provider ended, so there is no list. Sign in again in Settings → Machines → Compute."
                 : undefined
             }
           />

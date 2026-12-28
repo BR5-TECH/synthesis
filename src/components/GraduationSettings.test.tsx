@@ -124,7 +124,7 @@ describe("Project settings — Graduation section", () => {
     await openGraduation();
     await userEvent.selectOptions(await select(), "8");
 
-    await openSettingsSection("Plugins");
+    await openSettingsSection("External agents");
     expect(settingsSectionsPending(), "leaving the section keeps the change").toEqual([
       "project/graduation",
     ]);

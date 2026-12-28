@@ -3,3 +3,8 @@
 allowBuilds:
   esbuild: true
   sharp: true
+# svgo 4.1.0 still asks for older versions, which have open security alerts.
+overrides:
+  css-select: ^7.0.0
+  css-what: ^8.1.0
+  domutils: ^4.1.0

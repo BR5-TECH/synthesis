@@ -20,6 +20,11 @@ import {
 const levelRadios = () =>
   within(screen.getByRole("radiogroup", { name: "Detail level" })).getAllByRole("radio");
 
+const openOpenSpecSettings = vi.hoisted(() => vi.fn());
+vi.mock("../../state/openspec/settingsRoutes", async (original) => ({
+  ...(await original<object>()),
+  openOpenSpecSettings,
+}));
 vi.mock("../../logging", () => ({
   logDebug: vi.fn(),
   logInfo: vi.fn(),
@@ -40,6 +45,7 @@ describe("the tab frame (SMP)", () => {
     });
     setWindowWidth(1440);
     const props = { onOpenArtifact: vi.fn() };
+    store.setLens("specifications");
     const first = render(<SpecMap store={store} {...props} />);
     expect(await screen.findByText("Loading the specification map…")).toHaveAttribute("class", "smap-state__line");
     await act(async () => resolve(smallIndex()));
@@ -63,6 +69,18 @@ describe("the tab frame (SMP)", () => {
     await screen.findByTestId("spec-map-canvas");
     expect(ops.load).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("button", { name: "Dependencies" })).toBeEnabled();
+  });
+
+  it("SMP-FR-HWIC: a project with no OpenSpec index says how to get one, with no controls and no inspector", async () => {
+    const { store } = await renderMap({ index: { levels: [], roots: [], dependencies: [], source: "none" } });
+    act(() => store.setLens("specifications"));
+    expect(screen.getByText(/OpenSpec is off in this\s+project/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dependencies" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Gaps only" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Open OpenSpec settings" }));
+    expect(openOpenSpecSettings).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("spec-map-canvas")).toBeNull();
+    expect(screen.queryByRole("complementary")).toBeNull();
   });
 
   it("SMP-FR-LRAX: an index with no root nodes shows the empty state", async () => {

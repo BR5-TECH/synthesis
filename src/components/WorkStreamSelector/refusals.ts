@@ -29,7 +29,7 @@ export function refusalText(text: string): string {
   // names it rather than appending it.
   if (code === STREAM_ERRORS.dockerSocketUnavailable) {
     const where = detail ? `at ${detail}` : "at the configured path";
-    return `The Docker socket is not available ${where}, so a conflicting update cannot be handed off. Start Docker or restore the socket at that path, or correct the Docker-in-Docker socket path in Project settings, in the Docker section. Nothing was written.`;
+    return `The Docker socket is not available ${where}, so a conflicting update cannot be handed off. Start Docker or restore the socket at that path, or correct the Docker-in-Docker socket path in Settings → Machines → Docker. Nothing was written.`;
   }
   // WKS-FR-HRUZ, WSS-FR-KPER: the branch is the refusal's detail.
   if (code === STREAM_ERRORS.branchExists) {

@@ -34,7 +34,7 @@ export const STEER_PLACEHOLDER = "Tell the agent what to change…";
 
 /** RSG-FR-XAEI: the line a live CLI turn shows in the composer's place. */
 export const STEERING_NEEDS_PROTOCOL =
-  "Steering needs an ACP or A2A backend. Choose one for the stage in Project settings → Implementation.";
+  "Steering needs an ACP or A2A backend. Choose one for the stage in Settings → Runs → Implementation.";
 
 /** The field grows to six lines and then scrolls (RSG layout notes). */
 const MIN_ROWS = 2;

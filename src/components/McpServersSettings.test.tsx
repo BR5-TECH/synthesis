@@ -248,11 +248,11 @@ describe("MCP servers section: the list", () => {
 });
 
 describe("MCP servers section: row actions", () => {
-  it("MSS-FR-GBOM: each row has the On on this computer switch, Test, Edit, and Remove", async () => {
+  it("MSS-FR-GBOM: each row has the Use on this computer switch, Test, Edit, and Remove", async () => {
     list = [mcpEntry(DOCS, { state: "connecting" })];
     render(<McpServersSettings />);
     const docs = await findRow("Docs index");
-    expect(within(docs).getByRole("switch", { name: "On on this computer" })).toBeChecked();
+    expect(within(docs).getByRole("switch", { name: "Use on this computer" })).toBeChecked();
     for (const name of ["Test", "Edit", "Remove"]) {
       expect(within(docs).getByRole("button", { name })).toBeInTheDocument();
     }
@@ -263,12 +263,12 @@ describe("MCP servers section: row actions", () => {
     render(<McpServersSettings />);
     const docs = await findRow("Docs index");
     expect(within(docs).queryByTestId("mcp-switch-note")).toBeNull();
-    await userEvent.click(within(docs).getByRole("switch", { name: "On on this computer" }));
+    await userEvent.click(within(docs).getByRole("switch", { name: "Use on this computer" }));
     await waitFor(() => expect(calls("set_mcp_server_enabled")).toHaveLength(1));
     expect(calls("set_mcp_server_enabled")[0][1]).toEqual({ id: "docs", enabled: false });
     expect(savedRecords()).toEqual([]);
     await waitFor(() => expect(chipOf(row("Docs index"))).toHaveTextContent("Off"));
-    expect(within(row("Docs index")).getByRole("switch", { name: "On on this computer" })).not.toBeChecked();
+    expect(within(row("Docs index")).getByRole("switch", { name: "Use on this computer" })).not.toBeChecked();
     expect(within(row("Docs index")).getByTestId("mcp-switch-note")).toHaveTextContent(
       "Off on this computer. The team has it on.",
     );
@@ -279,7 +279,7 @@ describe("MCP servers section: row actions", () => {
     render(<McpServersSettings />);
     const docs = await findRow("Docs index");
     expect(within(docs).getByTestId("mcp-switch-note")).toHaveTextContent(
-      "On on this computer. The team has it off.",
+      "Use on this computer. The team has it off.",
     );
   });
 
@@ -288,7 +288,7 @@ describe("MCP servers section: row actions", () => {
     refuse.set_mcp_server_enabled = "malformed_project_config";
     render(<McpServersSettings />);
     const docs = await findRow("Docs index");
-    const toggle = within(docs).getByRole("switch", { name: "On on this computer" });
+    const toggle = within(docs).getByRole("switch", { name: "Use on this computer" });
     await userEvent.click(toggle);
     expect(await within(docs).findByTestId("mcp-row-error")).toHaveTextContent(
       "The project settings file cannot be read.",
@@ -300,7 +300,7 @@ describe("MCP servers section: row actions", () => {
     list = [mcpEntry(DOCS, { state: "connecting" })];
     render(<McpServersSettings />);
     const docs = await findRow("Docs index");
-    const toggle = within(docs).getByRole("switch", { name: "On on this computer" });
+    const toggle = within(docs).getByRole("switch", { name: "Use on this computer" });
     await userEvent.click(toggle);
     await userEvent.click(toggle);
     await waitFor(() => expect(calls("set_mcp_server_enabled")).toHaveLength(2));
@@ -674,7 +674,7 @@ describe("MCP servers section: dialogs, state, and logs", () => {
     list = [mcpEntry(DOCS, { state: "ready", toolCount: 2 }, { tools: TOOLS })];
     render(<McpServersSettings />);
     const docs = await findRow("Docs index");
-    await userEvent.click(within(docs).getByRole("switch", { name: "On on this computer" }));
+    await userEvent.click(within(docs).getByRole("switch", { name: "Use on this computer" }));
     await waitFor(() => expect(calls("set_mcp_server_enabled")).toHaveLength(1));
     await userEvent.click(within(docs).getByRole("button", { name: "Edit" }));
     await userEvent.type(screen.getByRole("textbox", { name: "Name" }), " changed");
@@ -692,7 +692,7 @@ describe("MCP servers section: dialogs, state, and logs", () => {
     refuse.set_mcp_server_enabled = "invalid_cwd";
     render(<McpServersSettings />);
     const docs = await findRow("Docs index");
-    await userEvent.click(within(docs).getByRole("switch", { name: "On on this computer" }));
+    await userEvent.click(within(docs).getByRole("switch", { name: "Use on this computer" }));
     await within(docs).findByTestId("mcp-row-error");
     await userEvent.click(within(docs).getByRole("button", { name: "Test" }));
     await within(docs).findByTestId("mcp-test-result");

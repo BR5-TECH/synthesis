@@ -10,6 +10,7 @@ import { Dashboard } from "./Dashboard";
 import { FlowCanvas, fileBinding } from "./Flow";
 import { EditorTab } from "./Editor/EditorTab";
 import { DiffView } from "./DiffView";
+import { VersionView, type RestoreVersion } from "./History/VersionView";
 import { SearchResults } from "./SearchResults";
 import { NewArtifactWorkspace } from "./NewArtifactWorkspace";
 import { ConversationTabView } from "./ConversationTabView";
@@ -30,6 +31,8 @@ interface ViewportProps {
   activeT: Tab | undefined;
   onOpenArtifact: (item: OpenableArtifact) => void;
   onOpenRuns: () => void;
+  /** HVW-FR-06: restore the version that a History detail tab shows. */
+  onRestoreVersion?: RestoreVersion;
   /** EDT-FR-28: the shell-owned store the Editor's state outlives this mount in. */
   sessions: EditSessionStore;
   /** FLO-FR-30: the shell-owned store a Flow's graph and dirty state live in. */
@@ -161,6 +164,7 @@ function ViewportSurface({
   activeT,
   onOpenArtifact,
   onOpenRuns,
+  onRestoreVersion,
   sessions,
   flows,
   drafts,
@@ -228,6 +232,20 @@ function ViewportSurface({
   if (activeT?.kind === "diff" && activeT.diff)
     return (
       <DiffView key={activeT.id} target={activeT.diff} sessions={sessions} />
+    );
+  // HVW-FR-02: one version of an artifact, keyed on the version it shows.
+  if (activeT?.kind === "history" && activeT.history && onRestoreVersion)
+    return (
+      <VersionView
+        key={activeT.id}
+        target={activeT.history}
+        sessions={sessions}
+        flows={flows}
+        onRestore={onRestoreVersion}
+        onOpenArtifact={onOpenArtifact}
+        onOpenDraftById={onOpenDraft}
+        onOverlayOpening={onOverlayOpening}
+      />
     );
   // SCH-FR-08 / SCH-FR-11: the full results page. Keyed on the tab id (which
   // already encodes the query and mode), so returning to it shows the same

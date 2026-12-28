@@ -397,8 +397,8 @@ describe("the parts at rest", () => {
       load_delivery_milestones: { source: { kind: "none", reason: "no_source" }, planName: null, milestones: [], readAt: null, stale: false },
     });
     renderPage();
-    await press("Read the repository", await screen.findByTestId("rest").then(async (el) => (await within(el).findByRole("button", { name: "Read the repository" })).parentElement!));
-    await waitFor(() => expect(backend.calls("add_comment")[0]?.body).toMatch(/^Read the repository/));
+    await press("Read the documents", await screen.findByTestId("rest").then(async (el) => (await within(el).findByRole("button", { name: "Read the documents" })).parentElement!));
+    await waitFor(() => expect(backend.calls("add_comment")[0]?.body).toMatch(/^Read the documents/));
   });
 });
 

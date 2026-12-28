@@ -553,7 +553,7 @@ export function ActivityBar({
             where the panel is even when you cannot steer it there. */}
         <ActivityToggle
           label={
-            historyEnabled ? "History" : "History — requires an open artifact"
+            historyEnabled ? "History" : "History: open a document or a Flow first"
           }
           side={side}
           disabled={!historyEnabled}

@@ -145,7 +145,7 @@ describe("the level of a run's raise (NTF-FR-24, GRU-FR-BLSS)", () => {
 
 describe("a Microsandbox VM that could not start", () => {
   const SANDBOX_DETAIL =
-    "The Microsandbox VM could not start: there is not enough memory for the configured RAM. Correct the cause, or choose None in Global settings, in the Isolation section. Then use Continue.";
+    "The Microsandbox VM could not start: there is not enough memory for the configured RAM. Correct the cause, or choose None in Settings → Runs → Isolation. Then use Continue.";
 
   function sandboxStop() {
     return makeRun("r1", "interrupted", {
@@ -176,7 +176,7 @@ describe("a Microsandbox VM that could not start", () => {
       interruption: {
         reason: "launch_failed",
         detail:
-          "The Microsandbox VM could not start: the sandbox runtime could not load the image. Correct the cause, or choose None in Global settings, in the Isolation section. Then use Continue. The sandbox runtime reported: image error: cache error at /x. Busy.",
+          "The Microsandbox VM could not start: the sandbox runtime could not load the image. Correct the cause, or choose None in Settings → Runs → Isolation. Then use Continue. The sandbox runtime reported: image error: cache error at /x. Busy.",
         at: "2026-10-03T22:02:36Z",
       },
     });
@@ -185,7 +185,7 @@ describe("a Microsandbox VM that could not start", () => {
       interruption: {
         reason: "launch_failed",
         detail:
-          "The Microsandbox VM could not start: the sandbox runtime could not read its own catalog. Correct the cause, or choose None in Global settings, in the Isolation section. Then use Continue. The sandbox runtime reported: image error: database error: (code: 26) file is not a database",
+          "The Microsandbox VM could not start: the sandbox runtime could not read its own catalog. Correct the cause, or choose None in Settings → Runs → Isolation. Then use Continue. The sandbox runtime reported: image error: database error: (code: 26) file is not a database",
         at: "2026-10-03T22:02:36Z",
       },
     });
@@ -200,7 +200,7 @@ describe("a Microsandbox VM that could not start", () => {
       interruption: {
         reason: "launch_failed",
         detail:
-          "The Microsandbox VM could not start: the Docker daemon in the VM is not available. Add dockerd to the project's image, or select No isolation for Docker-in-Docker in Project settings, in the Docker section. Then use Continue. The sandbox runtime reported: dockerd is not in the image (exit 127)",
+          "The Microsandbox VM could not start: the Docker daemon in the VM is not available. Add dockerd to the project's image, or select No isolation for Docker-in-Docker in Settings → Machines → Docker. Then use Continue. The sandbox runtime reported: dockerd is not in the image (exit 127)",
         at: "2026-11-02T14:02:36Z",
       },
     });

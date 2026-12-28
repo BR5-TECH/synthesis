@@ -5,14 +5,16 @@
  * It wraps the one picker implementation; it adds the dialog frame, the close
  * control, and Escape.
  */
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ProjectHandle } from "../types";
 import { Icon } from "./icons";
-import { ProjectPicker } from "./ProjectPicker";
+import { ProjectPicker, type ProjectPlace } from "./ProjectPicker";
 
 interface ProjectPickerModalProps {
-  onChoose: (handle: ProjectHandle) => void;
+  onChoose: (handle: ProjectHandle, place?: ProjectPlace) => void;
+  /** PPK-FR-BNXD: where a clone or a new project opens; `null` makes nothing. */
+  onBeforeMake?: (name: string) => Promise<ProjectPlace | null>;
   onDismiss: () => void;
   /** The last failure of an open, shown inline (PPK-FR-KRPD). */
   error?: string;
@@ -22,10 +24,15 @@ interface ProjectPickerModalProps {
 
 export function ProjectPickerModal({
   onChoose,
+  onBeforeMake,
   onDismiss,
   error,
   opening = "",
 }: ProjectPickerModalProps) {
+  // PPK-FR-BNXD: a clone or a new project ends before the modal can close.
+  const [making, setMaking] = useState(false);
+  const makingRef = useRef(making);
+  makingRef.current = making;
   // PPK-FR-IHWN: Escape dismisses the modal and changes nothing.
   useEffect(() => {
     const opener = document.activeElement;
@@ -35,6 +42,7 @@ export function ProjectPickerModal({
       if (document.querySelector(".open-project-dialog, .env-dialog")) return;
       // PJT-FR-PNDG: an open in progress finishes first.
       if (document.querySelector(".project-picker-modal__opening")) return;
+      if (makingRef.current) return;
       e.preventDefault();
       onDismiss();
     };
@@ -59,12 +67,18 @@ export function ProjectPickerModal({
           className="project-picker-modal__close btn btn--ghost btn--sm"
           aria-label="Close project picker"
           onClick={onDismiss}
-          disabled={!!opening}
+          disabled={!!opening || making}
         >
           <Icon.X size={12} />
         </button>
         <div inert={opening ? true : undefined}>
-          <ProjectPicker onOpen={onChoose} resolveOnly presentation="modal" />
+          <ProjectPicker
+            onOpen={onChoose}
+            onBeforeMake={onBeforeMake}
+            onMaking={setMaking}
+            resolveOnly
+            presentation="modal"
+          />
         </div>
         {opening && (
           <div className="project-picker-modal__opening" role="status">

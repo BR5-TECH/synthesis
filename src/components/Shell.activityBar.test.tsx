@@ -243,7 +243,7 @@ describe("the History toggle's enablement (SNV-FR-48 / HVW-FR-01)", () => {
     // rather than leaving the user to guess (SNV-FR-49).
     expect(
       screen.getByRole("button", {
-        name: "History — requires an open artifact",
+        name: "History: open a document or a Flow first",
       }),
     ).toBeDisabled();
     // …and it is the only toggle affected.
@@ -261,7 +261,7 @@ describe("the History toggle's enablement (SNV-FR-48 / HVW-FR-01)", () => {
       bottomSurface: "history",
     });
     const toggle = screen.getByRole("button", {
-      name: "History — requires an open artifact",
+      name: "History: open a document or a Flow first",
     });
     expect(toggle).toBeDisabled();
     expect(toggle).toHaveAttribute("data-active", "true");

@@ -28,7 +28,7 @@ describe("the spec links of an item (SDL-FR-TWOV, SDL-FR-OCPB)", () => {
     expect(deriveSpecLinks(doc, tree()).byItem.get("t1")).toEqual(["A1"]);
   });
 
-  it("SDL-FR-OCPB: a path relative to specifications/ links nothing in the demo index", () => {
+  it("SDL-FR-OCPB: a path relative to specifications/ links nothing in an index with no source", () => {
     const doc = plan([item("t1", "task", { artifactIds: ["ui/A1-a1.md"] })]);
     expect(deriveSpecLinks(doc, tree()).byItem.has("t1")).toBe(false);
   });

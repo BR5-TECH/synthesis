@@ -297,7 +297,7 @@ export function IsolationSettings() {
           note={
             sandboxed
               ? "Each work stream runs its agents in one micro VM, booted from the Docker image the agent is configured with."
-              : "Agents run in their Docker containers as they always have."
+              : "Agents run in their Docker containers."
           }
           below={
             unsupported && (
@@ -332,8 +332,8 @@ export function IsolationSettings() {
           {/* GLS-FR-WAGX: how Microsandbox meets a project's Docker-in-Docker. */}
           <p>
             Where a project uses Docker-in-Docker, the VM runs a Docker daemon of its own by
-            default, and the project&apos;s image must hold dockerd. In Project settings, a project
-            can use the host Docker socket instead, which gives up the isolation for its
+            default, and the project&apos;s image must hold dockerd. In Settings → Machines →
+            Docker, a project can use the host Docker socket instead, which gives up the isolation for its
             implementation runs.
           </p>
         </SettingsMore>

@@ -102,6 +102,8 @@ function hasItsFields(tab: Tab): boolean {
     // TAB-FR-RHHY: a Factory tab names its subject.
     case "factory":
       return isRecord(tab.factory) && isString(tab.factory.kind);
+    case "history":
+      return isRecord(tab.history) && isString(tab.history.entityId) && isString(tab.history.hash);
     default:
       return false;
   }

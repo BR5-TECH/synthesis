@@ -412,7 +412,7 @@ impl ComputeManager {
         if provider.host_fingerprint.is_none() {
             return Err(ComputeError::new(
                 ERR_HOST_KEY_UNCONFIRMED,
-                "Confirm the host key fingerprint in Global settings, in the Compute section.",
+                "Confirm the host key fingerprint in Settings → Machines → Compute.",
             ));
         }
         let target = self.host_target(provider)?;
@@ -579,10 +579,8 @@ impl ComputeManager {
         provider.confirmed_price.clone().ok_or_else(|| {
             let place = match provider.sized_by_project {
                 // MSZ-FR-EMUD.
-                true => {
-                    "of the VM size of this project in Project settings, in the Execution section"
-                }
-                false => "and the limits in Global settings, in the Compute section",
+                true => "of the VM size of this project in Settings → Runs → Execution",
+                false => "and the limits in Settings → Machines → Compute",
             };
             ComputeError::new(ERR_SPEND, format!("Confirm the price {place}."))
         })

@@ -42,58 +42,164 @@ fn open_project_at_path_refuses_a_blank_path() {
     }
 }
 
+// -- A clone (PST-FR-XTVE, PST-FR-KQSN) ---------------------------------
+
+/// A repository with one commit that a `file://` URL can name.
+fn clone_source() -> (tempfile::TempDir, String) {
+    let (container, root) = repo_fixture();
+    let url = format!("file://{}", root.display());
+    (container, url)
+}
+
 #[test]
-fn a_git_url_names_the_project_with_or_without_the_suffix() {
-    for url in [
-        "git@github.com:org/repo.git",
-        "https://github.com/org/repo.git",
-        "https://github.com/org/repo",
-        "git@github.com:org/repo",
+fn a_git_url_is_cloned_into_the_selected_folder() {
+    let app = tauri::test::mock_app();
+    let (_source, url) = clone_source();
+    let parent = tempfile::TempDir::new().unwrap();
+    let folder = parent.path().to_string_lossy().into_owned();
+    let store = GlobalSettingsStore::in_memory();
+
+    let handle = clone_project(app.handle(), &store, &url, &folder).unwrap();
+    assert_eq!(handle.name, "repo");
+    assert!(Path::new(&handle.path).join("a.md").is_file());
+    assert!(store.list_recent_projects().unwrap().is_empty(), "nothing is open yet");
+
+    // A folder that is there stays as it is.
+    std::fs::write(parent.path().join("repo/a.md"), "mine\n").unwrap();
+    let again = clone_project(app.handle(), &store, &url, &folder).unwrap_err();
+    assert!(again.ends_with("is there already. Open it."), "{again}");
+    assert_eq!(std::fs::read_to_string(parent.path().join("repo/a.md")).unwrap(), "mine\n");
+}
+
+#[test]
+fn a_clone_that_fails_leaves_no_folder() {
+    let app = tauri::test::mock_app();
+    let parent = tempfile::TempDir::new().unwrap();
+    let folder = parent.path().to_string_lossy().into_owned();
+    let absent = format!("file://{folder}/absent.git");
+    for (url, folder) in [
+        ("", folder.as_str()),
+        ("https://github.com/acme/..", folder.as_str()),
+        (absent.as_str(), folder.as_str()),
+        (absent.as_str(), ""),
+        (absent.as_str(), "/no/such/folder"),
     ] {
-        let h =
-            open_project_from_git_url_impl(&GlobalSettingsStore::in_memory(), url.into()).unwrap();
-        assert_eq!(h.name, "repo", "{url}");
-        assert_eq!(h.path, "~/dev/repo", "{url}");
+        let store = GlobalSettingsStore::in_memory();
+        assert!(clone_project(app.handle(), &store, url, folder).is_err(), "{url} {folder}");
     }
+    assert_eq!(std::fs::read_dir(parent.path()).unwrap().count(), 0);
+}
+
+// -- A new project (PST-FR-02, PST-FR-03, PST-FR-04, PST-FR-RLQO) --------
+
+fn create(name: &str, mode: CreateMode, target: &Path) -> Result<ProjectHandle, String> {
+    let store = GlobalSettingsStore::in_memory();
+    create_project_impl(&store, name.into(), mode, target.to_string_lossy().into_owned())
 }
 
 #[test]
-fn a_git_url_that_gives_no_name_is_refused() {
-    for url in ["", "   ", ".git", "https://github.com/org/repo.git/"] {
-        let opened = open_project_from_git_url_impl(&GlobalSettingsStore::in_memory(), url.into());
-        assert!(opened.is_err(), "{url:?}");
-    }
+fn a_standalone_project_is_a_new_folder_with_a_repository_that_has_a_commit() {
+    let parent = tempfile::TempDir::new().unwrap();
+    let handle = create("  My project ", CreateMode::Standalone, parent.path()).unwrap();
+    assert_eq!(handle.name, "My project");
+    let repository = git2::Repository::open(parent.path().join("My project")).unwrap();
+    let first = repository.head().unwrap().peel_to_commit().unwrap();
+    assert_eq!(first.tree().unwrap().len(), 0, "the first commit holds no file");
+    assert_eq!(
+        crate::synthesis_store::repo::readiness(&repository),
+        crate::synthesis_store::repo::Readiness::Ready
+    );
+    // The name is the name of the folder, so each later open gives it too.
+    let store = GlobalSettingsStore::in_memory();
+    assert_eq!(open_project_at_path_impl(&store, handle.path).unwrap().name, "My project");
 }
 
 #[test]
-fn create_project_trims_the_name_and_keeps_the_target_in_each_mode() {
-    for (name, mode) in [
-        ("my-proj", CreateMode::Standalone),
-        ("my-proj", CreateMode::Colocated),
-        ("  my-proj  ", CreateMode::Standalone),
+fn a_colocated_project_changes_nothing_in_its_folder() {
+    let (_container, root) = repo_fixture();
+    let names = || {
+        let mut names: Vec<_> =
+            std::fs::read_dir(&root).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        names.sort();
+        names
+    };
+    let git = || {
+        let repository = git2::Repository::open(&root).unwrap();
+        let references: Vec<_> = repository
+            .references()
+            .unwrap()
+            .map(|reference| reference.unwrap())
+            .map(|reference| (reference.name().unwrap().to_string(), reference.target()))
+            .collect();
+        let changed = repository.statuses(None).unwrap().len();
+        (references, changed)
+    };
+    let before = (names(), git());
+    let handle = create("", CreateMode::Colocated, &root).unwrap();
+    assert_eq!((handle.name.as_str(), Path::new(&handle.path)), ("repo", root.as_path()));
+    assert_eq!((names(), git()), before);
+}
+
+// PST-FR-RLQO: only the new folder goes, with its repository.
+#[test]
+fn the_removal_of_a_new_folder_keeps_its_neighbours() {
+    let (container, root) = repo_fixture();
+    std::fs::write(container.path().join("mine.md"), "mine").unwrap();
+    create::remove_new_folder(&root);
+    let left: Vec<_> =
+        std::fs::read_dir(container.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(left, ["mine.md"]);
+}
+
+#[test]
+fn a_new_project_is_refused_and_makes_nothing() {
+    let parent = tempfile::TempDir::new().unwrap();
+    let at = parent.path();
+    std::fs::create_dir(at.join("full")).unwrap();
+    for name in ["", "   ", ".hidden", "a/b", "..", "a:b", "full"] {
+        assert!(create(name, CreateMode::Standalone, at).is_err(), "{name:?}");
+    }
+    for mode in [CreateMode::Standalone, CreateMode::Colocated] {
+        assert!(create("new", mode, Path::new("")).is_err());
+    }
+    assert!(create("new", CreateMode::Standalone, &at.join("absent")).is_err());
+    assert!(create("", CreateMode::Colocated, &at.join("absent")).is_err());
+    assert_eq!(std::fs::read_dir(at).unwrap().count(), 1);
+
+    let (_container, root) = repo_fixture();
+    let inside = create("new", CreateMode::Standalone, &root).unwrap_err();
+    assert_eq!(inside, "Select a folder outside a Git repository.");
+}
+
+#[test]
+fn a_folder_that_is_a_project_is_not_created_again() {
+    let parent = tempfile::TempDir::new().unwrap();
+    let marked = parent.path().join("marked");
+    std::fs::create_dir_all(marked.join(".synthesis")).unwrap();
+    std::fs::write(marked.join(".synthesis/project.toml"), "").unwrap();
+    let (_container, root) = repo_fixture();
+    let repository = git2::Repository::open(&root).unwrap();
+    crate::synthesis_store::repo::create_orphan_branch(&repository).unwrap();
+
+    let stored = parent.path().join("stored");
+    std::fs::create_dir_all(stored.join(".synthesis")).unwrap();
+    std::fs::write(stored.join(".synthesis/store.toml"), "").unwrap();
+    // The usual state of a clone: the branch is only on the remote.
+    let (_cloned_container, cloned) = repo_fixture();
+    let clone = git2::Repository::open(&cloned).unwrap();
+    clone.remote("origin", "https://h.test/a.git").unwrap();
+    let tip = clone.head().unwrap().target().unwrap();
+    clone.reference("refs/remotes/origin/synthesis", tip, false, "").unwrap();
+
+    for refused in [
+        create("", CreateMode::Colocated, &stored),
+        create("", CreateMode::Colocated, &cloned),
+        create("marked", CreateMode::Standalone, parent.path()),
+        create("", CreateMode::Colocated, &marked),
+        create("", CreateMode::Colocated, &root),
     ] {
-        let h = create_project_impl(
-            &GlobalSettingsStore::in_memory(),
-            name.into(),
-            mode,
-            "/tmp/x".into(),
-        )
-        .unwrap();
-        assert_eq!(h.name, "my-proj", "{name:?}");
-        assert_eq!(h.path, "/tmp/x", "{name:?}");
-    }
-}
-
-#[test]
-fn create_project_refuses_a_blank_name_and_an_empty_target() {
-    for (name, target) in [("", "/tmp/x"), ("   ", "/tmp/x"), ("foo", "")] {
-        let created = create_project_impl(
-            &GlobalSettingsStore::in_memory(),
-            name.into(),
-            CreateMode::Standalone,
-            target.into(),
-        );
-        assert!(created.is_err(), "name {name:?}, target {target:?}");
+        let refused = refused.unwrap_err();
+        assert!(refused.contains(create::ERR_ALREADY_A_PROJECT), "{refused}");
     }
 }
 
@@ -120,13 +226,7 @@ fn record_open_records_each_handle_with_the_most_recent_first() {
     let store = GlobalSettingsStore::in_memory();
     let other = GlobalSettingsStore::in_memory();
     let opened = open_project_at_path_impl(&other, "/Users/me/code/proj-a".into()).unwrap();
-    let created = create_project_impl(
-        &other,
-        "new-proj".into(),
-        CreateMode::Standalone,
-        "/tmp/created-here".into(),
-    )
-    .unwrap();
+    let created = open_project_at_path_impl(&other, "/Users/me/code/new-proj".into()).unwrap();
 
     record_open(&store, &opened);
     record_open(&store, &created);
@@ -134,7 +234,10 @@ fn record_open_records_each_handle_with_the_most_recent_first() {
     let recents = store.list_recent_projects().unwrap();
     let listed: Vec<(&str, &str)> =
         recents.iter().map(|e| (e.name.as_str(), e.path.as_str())).collect();
-    assert_eq!(listed, [("new-proj", "/tmp/created-here"), ("proj-a", "/Users/me/code/proj-a")]);
+    assert_eq!(
+        listed,
+        [("new-proj", "/Users/me/code/new-proj"), ("proj-a", "/Users/me/code/proj-a")]
+    );
 }
 
 // -- Two-level identity (PST-FR-01 / WTC-FR-17 / WTC-FR-18) ------------

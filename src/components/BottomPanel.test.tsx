@@ -36,42 +36,7 @@ afterEach(() => {
   resetSectionRoutesForTest();
 });
 
-describe("BottomPanel History scoping", () => {
-  it("labels the History surface with the active entity when one is set", () => {
-    render(
-      <BottomPanel
-        surface="history"
-        onHide={() => {}}
-        activeEntity="design-review"
-        onSwitchWorktree={async () => ({ ok: true })}
-        canCheckOutBranches
-      />,
-    );
-    // SNV-FR-57: "HISTORY" is a label and keeps its eyebrow casing; the entity
-    // beside it is a file name, rendered in its own element so no display
-    // treatment case-transforms it.
-    const header = screen.getByText(/HISTORY —/);
-    expect(header).toHaveTextContent("HISTORY — design-review");
-    // The entity sits in its own element carrying the modifier that turns the
-    // eyebrow's uppercasing off — the same mechanism the Diff tab header and
-    // the Notes group headers use, rather than an inline style here.
-    const entity = screen.getByText("design-review");
-    expect(entity).toHaveClass("t-eyebrow__literal");
-  });
-
-  it("falls back to 'no entity scope' when no entity is active", () => {
-    render(
-      <BottomPanel
-        surface="history"
-        onHide={() => {}}
-        activeEntity={null}
-        onSwitchWorktree={async () => ({ ok: true })}
-        canCheckOutBranches
-      />,
-    );
-    expect(screen.getByText("HISTORY — no entity scope")).toBeInTheDocument();
-  });
-
+describe("BottomPanel header", () => {
   // SNV-FR-47: the panel names where it is and offers no way to go
   // anywhere else. The activity bar's bottom cluster is the only switcher.
   it("presents no surface switcher — only a title and the hide control", async () => {

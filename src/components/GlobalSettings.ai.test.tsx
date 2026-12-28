@@ -14,8 +14,6 @@ import {
 import type {
   AppPreferences,
   FontFamily,
-  InstalledAdapter,
-  InstalledPlugin,
   RecentProject,
 } from "../types";
 
@@ -52,8 +50,6 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: async () => null }));
 interface Backend {
   prefs?: AppPreferences;
   recents?: RecentProject[];
-  plugins?: InstalledPlugin[];
-  adapters?: InstalledAdapter[];
   /** FNT-FR-02: the installed families the Appearance controls offer. */
   fonts?: FontFamily[];
   overrides?: Record<string, (args?: Record<string, unknown>) => unknown>;
@@ -63,8 +59,6 @@ function wireBackend(b: Backend) {
   const state: Backend = {
     prefs: b.prefs ?? { theme: "system" },
     recents: b.recents ?? [],
-    plugins: b.plugins ?? [],
-    adapters: b.adapters ?? [],
     fonts: b.fonts ?? [],
   };
   invokeMock.mockImplementation(
@@ -88,16 +82,6 @@ function wireBackend(b: Backend) {
         case "pin_recent_project":
         case "unpin_recent_project":
           return undefined;
-        case "list_installed_plugins":
-          return state.plugins;
-        case "install_plugin":
-        case "uninstall_plugin":
-          return { id: "x", name: "x", source: "s" };
-        case "list_agent_adapters":
-          return state.adapters;
-        case "install_adapter":
-          return { id: "x", name: "x", source: "s" };
-        // AII-FR-RVKD / PAS-FR-WTCV: the Protocol backends part of Agentic AI.
         case "list_protocol_backends":
           return [];
         default:
@@ -205,14 +189,10 @@ describe("the AI API and Agentic AI sections (GLS-FR-03 / GLS-FR-16)", () => {
     },
   ];
 
-  it("GLS-FR-03, GLS-FR-16 gives each level its own section, distinct from each other and from Installed adapters", async () => {
+  it("GLS-FR-03, GLS-FR-16 gives each level its own section, distinct from each other", async () => {
     // GLS-FR-03 / GLS-FR-16: the two levels of AII-ai-integrations.md are two
-    // navigable sections, not two halves of one. Both are also distinct from
-    // Installed adapters (GLS-FR-09): an adapter transforms Synthesis artifacts
-    // into an external agent's workspace layout, while an AI integration is
-    // something this application calls or drives itself.
+    // navigable sections, not two halves of one.
     wireBackend({
-      adapters: [{ id: "claude-code", name: "Claude Code adapter", source: "built-in" }],
       overrides: {
         list_agentic_integrations: () => vendors,
         list_ai_api_integrations: () => providers,
@@ -454,13 +434,11 @@ describe("the AI API and Agentic AI sections (GLS-FR-03 / GLS-FR-16)", () => {
   });
 
   it("GLS-FR-12 renders an empty state in every section on a fresh machine", async () => {
-    // GLS-FR-12: no plugin or adapter installed, no GitHub token stored, no AI
+    // GLS-FR-12: no GitHub token stored, no AI
     // CLI integration configured, and no project ever opened — each section
     // renders its own empty state and none reports an error.
     wireBackend({
       recents: [],
-      plugins: [],
-      adapters: [],
       overrides: {
         list_github_tokens: () => [],
         list_agentic_integrations: () =>
@@ -479,12 +457,6 @@ describe("the AI API and Agentic AI sections (GLS-FR-03 / GLS-FR-16)", () => {
 
     await openSettingsSection("Recent projects");
     expect(await screen.findByText(/No recent projects/i)).toBeInTheDocument();
-
-    await openSettingsSection("Installed plugins");
-    expect(await screen.findByText(/No plugins installed/i)).toBeInTheDocument();
-
-    await openSettingsSection("Installed adapters");
-    expect(await screen.findByText(/No adapters installed/i)).toBeInTheDocument();
 
     await openSettingsSection("GitHub");
     expect(await screen.findByTestId("github-tokens-empty")).toBeInTheDocument();

@@ -411,7 +411,7 @@ describe("the Global settings section without a provider (AGT-FR-14, AGT-FR-PRVQ
     backend({ active: none("none_configured") });
     render(<PersonalAgents />);
     expect(await screen.findByTestId("agents-no-provider")).toHaveTextContent(
-      "Global settings → AI API",
+      "Settings → AI providers → AI API",
     );
     expect(screen.getByTestId("agent-create")).toBeDisabled();
   });
@@ -420,7 +420,7 @@ describe("the Global settings section without a provider (AGT-FR-14, AGT-FR-PRVQ
     backend({ active: none("none_selected") });
     render(<PersonalAgents />);
     expect(await screen.findByTestId("agents-no-provider")).toHaveTextContent(
-      "Global settings → AI API",
+      "Settings → AI providers → AI API",
     );
     expect(screen.getByTestId("agent-create")).toBeDisabled();
   });

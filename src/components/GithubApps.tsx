@@ -555,8 +555,7 @@ export function GithubApps() {
         GitHub Apps for agents
       </h3>
       <p className="t-p" style={{ marginBottom: 12 }}>
-        Agents use an App to open pull requests and answer reviews under its own name. All
-        other work with GitHub uses your tokens.
+        Agents use an App to open pull requests under its own name. All other work with GitHub uses your tokens.
       </p>
 
       {apps === null && loadError === null && <div className="t-muted">Loading…</div>}

@@ -49,11 +49,10 @@ Configuration is not authoring, and it does not look like it. Global settings (`
 | Project basics | Project (P), Change template (P), OpenSpec (P), Recent projects (G) |
 | AI providers | AI API (G), Agentic AI (G), Voice AI (G) |
 | Agents and tools | Gerald (G), Memory (G), Personal Agents (G), Project Agents (P), Project memory (P), MCP servers (P), External agents (P) |
-| GitHub and delivery | GitHub (G), Target repo bindings (P), GitHub Project settings (P), Delivery (P) |
+| GitHub and delivery | GitHub (G), GitHub Project settings (P), Delivery (P) |
 | Runs | Isolation (G), Implementation (P), Factory (P), Execution (P) |
 | Machines | Docker (G), Docker (P), Environments (G), Remote connectivity (G), Compute (G) |
 | Search index | Indexing (G), Indexing (P) |
-| Plugins and adapters | Installed plugins (G), Plugins (P), Installed adapters (G), Agent adapters (P) |
 
 ## Functional requirements
 1. **SWN-FR-01** Global settings and Project settings are two groups of one **native child window** of the application. The window is not a tab of the main viewport (per `TAB-tabs.md` TAB-FR-03), not a surface drawn inside another window, and not a floating overlay of the main window (per `SNV-shell-navigation.md` SNV-FR-56). Opening it closes no overlay.
@@ -76,6 +75,7 @@ Configuration is not authoring, and it does not look like it. Global settings (`
 17. **SWN-FR-18** The window occupies no place in the main window's tab strip: no settings tab exists, no tab is created, focused, or closed by opening or closing the window, and the never-empty invariant of the strip is untouched (per `TAB-tabs.md` TAB-FR-15). The window takes no needs-attention indication, an indication marking an open tab alone (per `NTF-notifications.md` NTF-FR-27, NTF-FR-28).
 18. **SWN-FR-19** Quitting the application writes the pending changes of the open window first, on the terms of SWN-FR-08 and SWN-FR-09. A write that cannot proceed safely cancels the quit and leaves the window open with its failed section presented (SWN-FR-11), exactly as an artifact that cannot be written does (per `SNV-shell-navigation.md` SNV-FR-26).
 19. **SWN-FR-QXTV** The window has one nav of **topics**, and the sections of the current topic stand as tabs above the content. The sections form two groups: the **Global** group (`GLS-global-settings.md` GLS-FR-03) and the **Project** group (`SET-project-settings.md` SET-FR-03). Exactly one section is presented at a time, except during a search (`SES-settings-search.md` SES-FR-RMKC).
+19. **SWN-FR-WADR** A text of the application that sends the author to a section names it `Settings → <topic> → <section>`, with the labels of the window. It does not name a group, because the window shows no group by its name.
 19. **SWN-FR-CQRQ** The topics, their order, the sections of each topic, and the order of its tabs are those of the topic table in the UI contract boundary. Each section is in exactly one topic.
 19. **SWN-FR-SGYB** Each tab carries a **scope mark**: one icon for the Global group and one for the Project group. The presented section also shows its scope as a word beside its sentence. A legend above the nav names both icons, and names the open project. While no project is open, the legend holds the Global icon alone.
 19. **SWN-FR-QOMI** Activating a topic presents the section of that topic that the window presented last. A topic that the window has not presented yet presents its first section.

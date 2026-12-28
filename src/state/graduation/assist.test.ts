@@ -40,11 +40,11 @@ const rest = (reason: "assist_attempt_limit" | "assist_repeated_failure") => ({
 describe("a waiting run and its assisted work", () => {
   it("GRU-FR-HNQE, GRU-FR-KTBD, GRU-FR-CMXR: a run with an open pull request offers no discard, and stops or resumes assistance once its work is done", () => {
     const cases = [
-      [makeRun("r", "waiting", { pullRequest: open }), ["refresh-pr", "stop-assistance"]],
+      [makeRun("r", "waiting", { pullRequest: open }), ["refresh-pr", "send-back", "stop-assistance"]],
       [makeRun("r", "waiting"), []],
       [
         makeRun("r", "waiting", { pullRequest: open, assist: assist({ stopped: true }) }),
-        ["refresh-pr", "resume-assistance"],
+        ["refresh-pr", "send-back", "resume-assistance"],
       ],
       [
         makeRun("r", "awaiting_author", { pullRequest: open, rest: rest("assist_attempt_limit") }),

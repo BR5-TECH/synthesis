@@ -42,6 +42,28 @@ fn correctable(run: &GraduationRun) -> bool {
         && !run.is_change_rework()
 }
 
+/// GRD-FR-MXTR: **Send back** of the author on any surface that shows a run. A
+/// run of a Factory item goes through the Factory, so the new run joins the
+/// record of that item and the limits of the Factory apply.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn send_back_graduation_run(
+    app: crate::runtime::AppHandle,
+    run_id: String,
+    instruction: String,
+) -> Result<GraduationRun, String> {
+    let effects = &crate::factory::orchestrator::effects::LiveEffects;
+    let sent = crate::factory::decided::send_back_run_of_item(&app, effects, &run_id, &instruction);
+    match sent {
+        Some(sent) => {
+            let created = sent?;
+            crate::factory::orchestrator::recompute::schedule(&app);
+            runs::load_run(&app, &created)
+        }
+        None => start_send_back_run(&app, &run_id, &instruction),
+    }
+}
+
 /// GRD-FR-BWZO: a new run that corrects the completed run `run_id`.
 pub fn start_send_back_run<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,

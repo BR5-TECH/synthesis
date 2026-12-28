@@ -1,6 +1,6 @@
 /**
  * The question of Send back in the pull request bar (`MGD-merge-decision.md`
- * MGD-FR-MWJB, MGD-FR-QHTL). A new run corrects the work with this text, so the
+ * MGD-FR-MWJB, MGD-FR-QHTL) and in the action row of a run (GRU-FR-WPZN). A new run corrects the work with this text, so the
  * form sends nothing while the text is blank, and a refusal keeps the text.
  */
 import { useEffect, useId, useRef, useState } from "react";
@@ -12,9 +12,19 @@ export interface SendBackFormProps {
   /** Answers whether a run started. */
   onSend: (instruction: string) => Promise<boolean>;
   onCancel: () => void;
+  /** What happens to the branch and the pull request. */
+  line?: string;
+  /** The height of the field in lines. */
+  rows?: number;
 }
 
-export function SendBackForm({ busy, onSend, onCancel }: SendBackFormProps) {
+export function SendBackForm({
+  busy,
+  onSend,
+  onCancel,
+  line = SEND_BACK_LINE,
+  rows = 3,
+}: SendBackFormProps) {
   const [text, setText] = useState("");
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -42,7 +52,7 @@ export function SendBackForm({ busy, onSend, onCancel }: SendBackFormProps) {
         id={id}
         ref={field}
         className="textarea"
-        rows={3}
+        rows={rows}
         value={text}
         readOnly={busy}
         aria-describedby={`${id}-line`}
@@ -50,7 +60,7 @@ export function SendBackForm({ busy, onSend, onCancel }: SendBackFormProps) {
       />
       <div className="fac-mgd__confirm">
         <p className="fac-mgd__confirm-line" id={`${id}-line`}>
-          {SEND_BACK_LINE}
+          {line}
         </p>
         <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={onCancel}>
           Cancel

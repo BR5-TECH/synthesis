@@ -1,7 +1,8 @@
 /**
  * The selected run's action row, driven through the whole section
  * (`../../../specifications/ui/GRU-graduation-runs.md` GRU-FR-DVWY,
- * GRU-FR-KQPE, GRU-FR-ZMHB, GRU-FR-PVXD, GRU-FR-CLFA, GRU-FR-QYEE).
+ * GRU-FR-KQPE, GRU-FR-ZMHB, GRU-FR-PVXD, GRU-FR-CLFA, GRU-FR-QYEE,
+ * GRU-FR-WPZN, GRU-FR-FLGH).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +12,7 @@ import userEvent from "@testing-library/user-event";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
+import { actionsFor } from "../../state/graduation";
 import { resetAppPreferencesCache } from "../../state/appPreferences";
 import { forgetEveryDraft } from "../../state/escalationDrafts";
 import { forgetEverything } from "../../state/graduationSelection";
@@ -32,6 +34,7 @@ const listened = vi.mocked(listen);
 const ACTS = new Set([
   "revert_graduation_run",
   "discard_graduation_run",
+  "send_back_graduation_run",
   "pause_graduation_run",
   "continue_graduation_run",
   "restart_graduation_run",
@@ -215,7 +218,7 @@ describe("the selected run's action row", () => {
     expect(title).not.toMatch(/when that stream is free/);
   });
 
-  it("GRU-FR-CLFA: the discard of a run with runs queued behind it names them and waits for a confirmation", async () => {
+  it("GRU-FR-CLFA, GRU-FR-NHQE: the discard of a run with runs queued behind it names them and waits for a confirmation", async () => {
     queue = makeQueue([
       makeRun("r0", "completed"),
       makeRun("r1", "awaiting_author"),
@@ -244,13 +247,23 @@ describe("the selected run's action row", () => {
     await waitFor(() => expect(commands()).toContain("discard_graduation_run"));
   });
 
-  it("GRU-FR-CLFA: a discard with no run queued behind it is invoked at once", async () => {
-    queue = makeQueue([makeRun("r1", "awaiting_author"), makeRun("r0", "completed")]);
+  it.each([
+    ["queued", /The run does not start\./],
+    ["working", /The turn that works now stops.*Its commits stay on the branch/],
+    ["awaiting_author", /^Discard “Run r1”\? The run cannot continue\./],
+  ] as const)("GRU-FR-CLFA, GRU-FR-NHQE: the discard of a %s run alone says what is lost and asks", async (state, words) => {
+    queue = makeQueue([makeRun("r1", state), makeRun("r0", "completed")]);
     await open();
     const region = await screen.findByRole("region", { name: "The selected run" });
     await userEvent.click(within(region).getByRole("button", { name: "Discard run" }));
-    await waitFor(() => expect(commands()).toContain("discard_graduation_run"));
-    expect(within(region).queryByTestId("graduation-removal-confirm")).toBeNull();
+    const confirm = await within(region).findByTestId("graduation-removal-confirm");
+    expect(confirm.textContent).toMatch(words);
+    expect(confirm).not.toHaveTextContent("queued behind it");
+    // The answer that changes nothing has the focus, and gives it back.
+    expect(within(confirm).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(within(region).getByRole("button", { name: "Discard run" })).toHaveFocus();
+    expect(commands()).not.toContain("discard_graduation_run");
   });
 
   it("GRU-FR-CLFA: the revert of an interrupted run with runs queued behind it confirms, and a revert of a completed run does not", async () => {
@@ -281,13 +294,94 @@ describe("the selected run's action row", () => {
     expect(within(completed).queryByTestId("graduation-removal-confirm")).toBeNull();
   });
 
-  it("GRU-FR-CLFA: a run that never held its queue removes nothing, so its discard is not confirmed", async () => {
-    queue = makeQueue([makeRun("r1", "queued"), makeRun("r2", "queued")]);
-    await open();
-    const region = await screen.findByRole("region", { name: "The selected run" });
-    await userEvent.click(within(region).getByRole("button", { name: "Discard run" }));
-    await waitFor(() => expect(commands()).toContain("discard_graduation_run"));
-    expect(within(region).queryByTestId("graduation-removal-confirm")).toBeNull();
+  describe("Send back (GRU-FR-WPZN)", () => {
+    const open_ = { number: 7, url: "https://h.test/7", state: "open" as const };
+    const withPullRequest = (over = {}) =>
+      makeRun("r1", "completed", { pullRequest: open_, streamId: "s1", ...over } as never);
+
+    it("GRU-FR-ZKBO: sends the text of the author, and keeps it after a refusal", async () => {
+      queue = makeQueue([withPullRequest()]);
+      refusals = { send_back_graduation_run: "draft_locked_by_graduation" };
+      await openAll();
+      const region = await screen.findByRole("region", { name: "The selected run" });
+      await userEvent.click(within(region).getByRole("button", { name: "Send back" }));
+      const form = within(region).getByRole("form", { name: "Send back" });
+      const field = within(form).getByLabelText("What is wrong?");
+      expect(field).toHaveFocus();
+      expect(within(form).getByRole("button", { name: "Send back" })).toBeDisabled();
+      await userEvent.type(field, "The label is wrong.");
+      await userEvent.click(within(form).getByRole("button", { name: "Send back" }));
+      expect(await within(region).findByTestId("graduation-action-refusal")).toHaveTextContent(
+        "A run already holds this change.",
+      );
+      expect(field).toHaveValue("The label is wrong.");
+      expect(invoked).toHaveBeenCalledWith("send_back_graduation_run", {
+        runId: "r1",
+        instruction: "The label is wrong.",
+      });
+      await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+      expect(within(region).getByRole("button", { name: "Send back" })).toHaveFocus();
+    });
+
+    it("is offered only where the backend takes it", () => {
+      const offers = (over = {}) => actionsFor(withPullRequest(over)).includes("send-back");
+      expect(offers()).toBe(true);
+      expect(offers({ state: "waiting" })).toBe(true);
+      for (const over of [
+        { pullRequest: { ...open_, state: "merged" } },
+        { pullRequest: null },
+        { streamId: "" },
+        { state: "working" },
+        { directTarget: { worktreePath: "/w", worktreeName: "w", branch: "b" } },
+        { openspec: { phase: "rework", change: "c" } },
+      ]) {
+        expect(offers(over), JSON.stringify(over)).toBe(false);
+      }
+    });
+  });
+
+  describe("the order of queued runs (GRU-FR-FLGH)", () => {
+    const three = () =>
+      makeQueue([makeRun("r1", "queued"), makeRun("r2", "queued"), makeRun("r3", "queued")]);
+    const mover = (run: string, way: "earlier" | "later") =>
+      screen.getByRole("button", { name: `Move “Run ${run}” ${way} in its queue` });
+
+    it("moves a run by one place and keeps the focus on the control", async () => {
+      queue = three();
+      await open();
+      await screen.findByRole("button", { name: "Run r1" });
+      expect(mover("r1", "earlier")).toBeDisabled();
+      expect(mover("r3", "later")).toBeDisabled();
+      mover("r2", "later").focus();
+      queue = makeQueue([makeRun("r1", "queued"), makeRun("r3", "queued"), makeRun("r2", "queued")]);
+      await userEvent.keyboard("{Enter}");
+      expect(invoked).toHaveBeenCalledWith("reorder_graduation_run", {
+        runId: "r2",
+        expectedPosition: 1,
+        newPosition: 2,
+      });
+      // At the end of the queue, the other control takes the focus.
+      await waitFor(() => expect(mover("r2", "earlier")).toHaveFocus());
+      expect(mover("r2", "later")).toBeDisabled();
+    });
+
+    it("GRU-FR-YDCK: reads the queue again when it moved meanwhile, and says so", async () => {
+      queue = three();
+      refusals = { reorder_graduation_run: "queue_position_stale: 0" };
+      await open();
+      await screen.findByRole("button", { name: "Run r2" });
+      const reads = commands().filter((c) => c === "list_graduation_queue").length;
+      await userEvent.click(mover("r2", "earlier"));
+      expect(await screen.findByTestId("graduation-error")).toHaveTextContent("It has been re-read.");
+      expect(commands().filter((c) => c === "list_graduation_queue").length).toBeGreaterThan(reads);
+    });
+
+    it("offers no move to a run that waits alone", async () => {
+      queue = makeQueue([makeRun("r1", "working"), makeRun("r2", "queued")]);
+      await open();
+      await screen.findByRole("button", { name: "Run r2" });
+      expect(screen.queryByRole("button", { name: /in its queue$/ })).toBeNull();
+    });
   });
 
   it("GRU-FR-QYEE: a failed run says that the runs queued behind it wait for its discard", async () => {
@@ -349,8 +443,12 @@ describe("the selected run's action row", () => {
     await open();
     const region = await screen.findByRole("region", { name: "The selected run" });
     await userEvent.click(within(region).getByRole("button", { name }));
+    const confirm = within(region).queryByTestId("graduation-removal-confirm");
+    if (confirm) await userEvent.click(within(confirm).getByRole("button", { name }));
     const refusal = await within(region).findByTestId("graduation-action-refusal");
-    expect(refusal.previousElementSibling).toHaveClass("graduation__actions");
+    await waitFor(() =>
+      expect(refusal.previousElementSibling).toHaveClass("graduation__actions"),
+    );
     expect(screen.queryByTestId("graduation-error")).toBeNull();
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });

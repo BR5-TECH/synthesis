@@ -177,49 +177,17 @@
   align-items: center;
   gap: 2px;
 }
-/* GRU-FR-BDFO / GRU-FR-CJRS: the row's dedicated handle and its two keyboard
-   moves, at the leading edge and in the treatment the cluster uses, so a drag
-   never starts from the row's selectable body. */
+/* GRU-FR-FLGH: the two moves of a queued run, one above the other, so that they
+   take the width of one control from the words of the row. */
 .graduation__reorder {
   flex: none;
-  align-self: center;
   display: flex;
-  align-items: center;
-  gap: 2px;
+  flex-direction: column;
 }
-.graduation__drag-handle {
-  cursor: grab;
-  color: var(--fg-3);
-}
-.graduation__drag-handle:active { cursor: grabbing; }
-.graduation__row:hover .graduation__reorder .graduation__archive,
-.graduation__row--selected .graduation__reorder .graduation__archive,
-.graduation__reorder .graduation__archive:focus-visible { opacity: 1; }
-/* GRU-FR-BDFO: while the pointer stands over a valid same-queue position the
-   rail shows **where the row would land**. A line at the row's edge rather than
-   a moved row: the visible order changes only when the backend has accepted the
-   drop (GRU-FR-20).
-
-   The line is on the **top** edge for every row, which reads as "it lands
-   here, above this one". The bottom-most row the author arranges offers a
-   second boundary on its own bottom edge, that being the only way to reach the
-   foot of its queue — the position its scheduler dispatches next. */
-.graduation__row[data-drop-target="true"] {
-  box-shadow: inset 0 2px 0 0 var(--accent);
-}
-.graduation__row[data-drop-target="true"][data-drop-edge="below"] {
-  box-shadow: inset 0 -2px 0 0 var(--accent);
-}
-/* The foot boundary's own target, drawn only while a drag it can take is in
-   progress. It overlays the row's bottom edge and the gap beneath, so the
-   author has something to aim at rather than a hairline. */
-.graduation__row { position: relative; }
-.graduation__drop-foot {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -4px;
-  height: 9px;
+.graduation__reorder .btn.btn--icon {
+  width: var(--ctl-h-xs);
+  height: calc(var(--font-ui-size) * 17 / 13);
+  margin: 0;
 }
 /* GRU-FR-YGMT: the value is read rather than inferred from a colour or a fill,
    so the mark carries none of the meaning on its own — the accessible name and

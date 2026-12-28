@@ -323,6 +323,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("set_graduation_auto_start", ENVIRONMENT),
     ("reorder_graduation_run", ENVIRONMENT),
     ("discard_graduation_run", ENVIRONMENT),
+    ("send_back_graduation_run", ENVIRONMENT),
     ("restart_graduation_run", ENVIRONMENT),
     ("revert_graduation_run", ENVIRONMENT),
     ("restart_proof_step", ENVIRONMENT),

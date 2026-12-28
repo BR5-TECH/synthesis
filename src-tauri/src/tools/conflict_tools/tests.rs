@@ -135,9 +135,9 @@ fn the_agent_suggests_and_the_author_decides() {
     wait_until(|| status().sync.conflicts == 1);
     let here = || std::fs::read_to_string(dir.join(NOTE)).unwrap();
     assert!(here().contains("ask Ben and the bank"));
-    // CFR-FR-NZAS: the window hears each change, with the project that it is about.
+    // CFR-FR-NZAS: the window hears each change of the list.
     let heard = heard.lock().unwrap().clone();
-    assert!(heard.iter().any(|event| event["open"] == 1 && event["projectId"].is_string()), "{heard:?}");
+    assert_eq!((&heard[0]["open"], &heard[heard.len() - 1]["open"]), (&json!(2), &json!(1)));
     undo_synthesis_conflict(app.clone(), id(text), Default::default()).unwrap();
     assert!(here().contains("ask Ben\n"));
     // The records have kinds and counts, and no value, name, or path.

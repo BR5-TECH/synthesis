@@ -59,7 +59,7 @@ it("HVW-FR-02, HVW-FR-03: one tab for each version, and a second open gives it t
   openVersion(TARGET);
   openVersion(TARGET);
   openVersion({ ...TARGET, hash: "3".repeat(40), shortHash: "3333333" });
-  expect(tabs.map((tab) => tab.label)).toEqual(["History: a.md @ 2222222", "History: a.md @ 3333333"]);
+  expect(tabs.map((tab) => tab.label)).toEqual(["2222222: a.md", "3333333: a.md"]);
   expect(tabs[0].artifactId).toBeUndefined();
   expect(steps[1]).toBe(`activate ${tabs[0].id}`);
 });

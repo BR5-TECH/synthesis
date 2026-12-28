@@ -201,6 +201,12 @@
    a horizontal pair of targets, so the message takes the whole of the next line
    rather than squeezing in beside them. */
 .graduation__row { flex-wrap: wrap; }
+/* In a narrow list the controls have a line of their own below the words. */
+.graduation__rail { container-type: inline-size; }
+@container (max-width: 170px) {
+  .graduation__row-open { flex: 1 0 100%; }
+  .graduation__cluster { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; }
+}
 .graduation__row-error {
   flex-basis: 100%;
   margin: 0;

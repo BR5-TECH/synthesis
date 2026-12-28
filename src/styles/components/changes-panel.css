@@ -19,6 +19,9 @@
   .changes-tree .chip-type { display: none; }
   .changes-tree .change-row__stat { min-width: 0; gap: var(--sp-1); }
 }
+@container (max-width: 210px) {
+  .changes-tree .change-row__stat { display: none; }
+}
 .change-row__added   { color: var(--diff-add-fg); }
 .change-row__removed { color: var(--diff-del-fg); }
 .change-row__binary  { color: var(--fg-3); font-style: italic; }

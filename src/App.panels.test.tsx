@@ -426,7 +426,7 @@ describe("the History toggle against the active tab (SNV-FR-48)", () => {
     const strip = screen.getByTestId("tabstrip");
     await userEvent.click(await screen.findByText("Add the document"));
     expect(await screen.findByTestId("history-view")).toBeInTheDocument();
-    expect(within(strip).getByText("History: a.md @ abc1234")).toBeInTheDocument();
+    expect(within(strip).getByText("abc1234: a.md")).toBeInTheDocument();
     expect(toggle("History")).toBeEnabled();
     expect(within(screen.getByTestId("history-panel")).getByRole("button")).toHaveAttribute(
       "aria-current",

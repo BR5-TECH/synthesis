@@ -22,7 +22,10 @@ export function RestoreConfirm({
     <div
       className="scrim"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onSettle(false);
+        if (e.target !== e.currentTarget) return;
+        // The press would take the focus from the control that gets it back.
+        e.preventDefault();
+        onSettle(false);
       }}
     >
       <FocusTrapDialog

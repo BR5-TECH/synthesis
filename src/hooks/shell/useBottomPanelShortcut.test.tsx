@@ -49,10 +49,16 @@ describe("the shortcut of the bottom panel (SNV-FR-KQWD)", () => {
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["dialog", "alertdialog", "menu"])("SNV-FR-KQWD, SNV-FR-56: a mounted %s keeps the keyboard", (role) => {
+  it.each([
+    ["role", "dialog"],
+    ["role", "alertdialog"],
+    ["role", "menu"],
+    ["class", "menu"],
+    ["data-floating-overlay", ""],
+  ])("SNV-FR-KQWD, SNV-FR-56: a mounted overlay with %s=%s keeps the keyboard", (attribute, value) => {
     mount();
     const overlay = document.createElement("div");
-    overlay.setAttribute("role", role);
+    overlay.setAttribute(attribute, value);
     document.body.append(overlay);
     press({ metaKey: true });
     expect(onToggle).not.toHaveBeenCalled();

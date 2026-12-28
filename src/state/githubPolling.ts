@@ -289,7 +289,7 @@ export function configurationErrorBody(
         ? "In Progress"
         : null;
   if (which && configuration.missingStatus) {
-    return `The ${which} status “${configuration.missingStatus}” is not an option in ${project}. Choose an option in GitHub Project settings.`;
+    return `The ${which} status “${configuration.missingStatus}” is not an option in ${project}. Choose an option in Settings → GitHub and delivery → GitHub Project settings.`;
   }
   return (
     configuration.error ??

@@ -81,11 +81,11 @@ export function describeSource(source: DeliverySource): string {
     case "none":
       switch (source.reason) {
         case "github_project_unset":
-          return "The project has no delivery: no GitHub Project is selected. Select one in GitHub Project settings.";
+          return "The project has no delivery: no GitHub Project is selected. Select one in Settings → GitHub and delivery → GitHub Project settings.";
         case "delivery_file_missing":
           return "The project has no delivery: its plan is missing. Start an empty plan, or import a Flow file.";
         default:
-          return "The project has no delivery. Select a GitHub Project in GitHub Project settings, or keep the plan in this project.";
+          return "The project has no delivery. Select a GitHub Project in Settings → GitHub and delivery → GitHub Project settings, or keep the plan in this project.";
       }
   }
 }
@@ -98,7 +98,7 @@ const SOURCE_CHOICES = [
   {
     value: "github",
     label: "GitHub Project",
-    note: "The GitHub Project selected in GitHub Project settings.",
+    note: "The GitHub Project selected in Settings → GitHub and delivery → GitHub Project settings.",
   },
   { value: "file", label: "In this project", note: "Synthesis keeps the plan on its own branch and commits each change." },
 ] as const;

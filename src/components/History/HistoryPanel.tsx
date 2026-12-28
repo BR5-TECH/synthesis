@@ -50,7 +50,7 @@ function Versions({ entity, onOpenVersion }: HistoryPanelProps & { entity: Histo
     return (
       <div className="history__note" role="alert">
         <p>{error}</p>
-        <button type="button" className="btn btn--sm" onClick={reload}>
+        <button type="button" className="btn btn--default btn--sm" onClick={reload}>
           Try again
         </button>
       </div>

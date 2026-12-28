@@ -38,6 +38,7 @@ export interface VersionViewProps {
   flows: FlowSessionStore;
   onRestore: RestoreVersion;
   onOpenArtifact?: (item: OpenableArtifact) => void;
+  onOpenDraftById?: (draftId: string) => void;
   /** SNV-FR-56: the confirmation opens, so each other overlay closes. */
   onOverlayOpening?: () => void;
 }
@@ -48,6 +49,7 @@ export function VersionView({
   flows,
   onRestore,
   onOpenArtifact,
+  onOpenDraftById,
   onOverlayOpening,
 }: VersionViewProps) {
   const { entityId, hash } = target;
@@ -152,6 +154,7 @@ export function VersionView({
             body={detail.body}
             references={detail.references ?? []}
             onOpenArtifact={onOpenArtifact}
+            onOpenDraftById={onOpenDraftById}
           />
         )
       ) : (

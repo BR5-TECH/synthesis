@@ -176,6 +176,16 @@
   margin-top: 4px;
   display: inline-block;
 }
+/* PPK-FR-10: the right column does not scroll, so a long reason ends after three
+   lines and its tooltip has the rest. No control gives way to it. */
+.picker-right .picker-error {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.picker-right .btn { flex: none; }
 /* A failed read and its Retry, on one line where the content would stand. */
 .load-failure {
   display: flex;

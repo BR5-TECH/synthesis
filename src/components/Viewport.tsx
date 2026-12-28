@@ -243,6 +243,7 @@ function ViewportSurface({
         flows={flows}
         onRestore={onRestoreVersion}
         onOpenArtifact={onOpenArtifact}
+        onOpenDraftById={onOpenDraft}
         onOverlayOpening={onOverlayOpening}
       />
     );

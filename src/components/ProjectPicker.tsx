@@ -337,7 +337,10 @@ export function ProjectPicker({
     op: () => Promise<ProjectHandle>,
     setErr: (s: string) => void,
   ) => {
-    setErr("");
+    // One reason at a time: an older one is about another action.
+    setBrowseError("");
+    setGitError("");
+    setCreateError("");
     const place = onBeforeMake ? await onBeforeMake(projectName) : "usual";
     if (!place) return;
     setMaking(label);
@@ -553,7 +556,7 @@ export function ProjectPicker({
                 <Icon.FolderOpen /> Browse folder…
               </button>
               {browseError && (
-                <span className="picker-error">✗ {browseError}</span>
+                <span className="picker-error" title={browseError}>✗ {browseError}</span>
               )}
               {/* PPK-FR-RENV */}
               <button
@@ -582,7 +585,7 @@ export function ProjectPicker({
                   onChange={(e) => setGit(e.target.value)}
                 />
                 {gitError && (
-                  <span className="picker-error">✗ {gitError}</span>
+                  <span className="picker-error" title={gitError}>✗ {gitError}</span>
                 )}
                 {making && making !== CREATING && (
                   <span className="t-ui-sm t-muted" role="status">
@@ -670,7 +673,7 @@ export function ProjectPicker({
                 )}
               </div>
               {createError && (
-                <span className="picker-error">✗ {createError}</span>
+                <span className="picker-error" title={createError}>✗ {createError}</span>
               )}
               {making === CREATING && (
                 <span className="t-ui-sm t-muted" role="status">

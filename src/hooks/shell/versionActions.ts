@@ -43,7 +43,7 @@ export const historyTabId = (target: HistoryVersionTarget) =>
 export function createVersionActions({ setTabs, activateTab, sessions, flows }: VersionActionDeps) {
   const openVersion = (target: HistoryVersionTarget) => {
     const id = historyTabId(target);
-    const label = `History: ${target.name} @ ${target.shortHash}`;
+    const label = `${target.shortHash}: ${target.name}`;
     setTabs((tabs) =>
       tabs.some((tab) => tab.id === id)
         ? tabs

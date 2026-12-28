@@ -32,11 +32,13 @@ export function FlowAtVersion({
   body,
   references,
   onOpenArtifact,
+  onOpenDraftById,
 }: {
   flowId: string;
   body: string;
   references: readonly VersionReference[];
   onOpenArtifact?: (item: OpenableArtifact) => void;
+  onOpenDraftById?: (draftId: string) => void;
 }) {
   const parsed = useMemo(() => parseFlowDocument(body), [body]);
   const [layouts] = useState(() => new UnsavedLayouts());
@@ -65,5 +67,14 @@ export function FlowAtVersion({
         This version is not a Flow that can be shown. {parsed.error}
       </div>
     );
-  return binding && <FlowCanvas binding={binding} inert onOpenArtifact={onOpenArtifact} />;
+  return (
+    binding && (
+      <FlowCanvas
+        binding={binding}
+        inert
+        onOpenArtifact={onOpenArtifact}
+        onOpenDraftById={onOpenDraftById}
+      />
+    )
+  );
 }

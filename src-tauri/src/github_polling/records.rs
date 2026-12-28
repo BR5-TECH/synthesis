@@ -67,11 +67,11 @@ pub fn error_text(code: &str) -> String {
         }
         ERR_READY_OPTION_MISSING => {
             "The Ready status is not an option of the \"Status\" field of the selected GitHub \
-             Project. Choose an option in the GitHub Project settings."
+             Project. Choose an option in Settings → GitHub and delivery → GitHub Project settings."
         }
         ERR_IN_PROGRESS_OPTION_MISSING => {
             "The In Progress status is not an option of the \"Status\" field of the selected \
-             GitHub Project. Choose an option in the GitHub Project settings."
+             GitHub Project. Choose an option in Settings → GitHub and delivery → GitHub Project settings."
         }
         ERR_DUPLICATE_STATUS_OPTION => {
             "The Ready status and the In Progress status must be different options."
@@ -131,7 +131,7 @@ pub fn configuration_error_text(
         project_title.map(|t| format!("\"{t}\"")).unwrap_or("the selected Project".into());
     format!(
         "The {label} status \"{status}\" is not an option of the \"Status\" field of the GitHub \
-         Project {project}. Choose an option in the GitHub Project settings."
+         Project {project}. Choose an option in Settings → GitHub and delivery → GitHub Project settings."
     )
 }
 

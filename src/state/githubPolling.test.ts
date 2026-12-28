@@ -302,7 +302,7 @@ describe("the configuration-error raise", () => {
 
   it("NTF-FR-RNGG: the body names the missing status and the Project, or carries the error", () => {
     expect(configurationErrorBody(invalid("in_progress_option_missing", "Doing"))).toBe(
-      "The In Progress status “Doing” is not an option in the GitHub Project “Roadmap”. Choose an option in GitHub Project settings.",
+      "The In Progress status “Doing” is not an option in the GitHub Project “Roadmap”. Choose an option in Settings → GitHub and delivery → GitHub Project settings.",
     );
     expect(configurationErrorBody(invalid("project_unavailable"))).toBe("The Project is gone.");
   });

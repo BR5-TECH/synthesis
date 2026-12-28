@@ -27,6 +27,7 @@
 .history-view__compare { display: flex; align-items: center; gap: 6px; font-size: var(--fs-ui-sm); }
 .history-view__compare select { max-width: 24em; }
 .history-view__restore { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.history-view__restore .t-meta { font-family: var(--font-sans); }
 .history-view__restore [data-ok="false"] { color: var(--danger); }
 .history-view .diff-view__comparison { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The plan of a version is read-only, and it is no plan that waits. So it keeps

@@ -12,7 +12,7 @@ import { isMacPlatform } from "../../platform";
  * discussion panel, its composer, and an issue of the Map are parts of their tab.
  */
 const OVERLAY =
-  '[role="dialog"]:not(.action-control__panel, .draft-composer, .miv-sheet), [role="alertdialog"], [role="menu"]';
+  '[role="dialog"]:not(.action-control__panel, .draft-composer, .miv-sheet), [role="alertdialog"], [role="menu"], .menu, [data-floating-overlay]';
 
 export function useBottomPanelShortcut({
   active,

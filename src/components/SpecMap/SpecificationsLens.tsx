@@ -342,7 +342,7 @@ export function SpecificationsLens({
           project.
         </p>
         <div className="smap-state__actions">
-          <button type="button" className="btn btn--sm" onClick={openOpenSpecSettings}>
+          <button type="button" className="btn btn--default btn--sm" onClick={openOpenSpecSettings}>
             Open OpenSpec settings
           </button>
         </div>

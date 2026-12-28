@@ -169,7 +169,7 @@ fn settings_validation_refuses_shared_types() {
         ..Default::default()
     };
     let entry = |t: &str, k| ReadEntry { type_name: t.into(), kind: k };
-    let types = |task: &str| CreateTypes { task: plan_item.into(), ..CreateTypes::default() };
+    let types = |task: &str| CreateTypes { task: task.into(), ..CreateTypes::default() };
     let code = |s: DeliverySettings| validate_settings(&s).map(|_| ()).map_err(|e| e.code);
     assert_eq!(code(with(types("  "), vec![])), Err(ERR_INVALID_SETTINGS.into()));
     assert_eq!(code(with(types("Epic"), vec![])), Err(ERR_INVALID_SETTINGS.into()));

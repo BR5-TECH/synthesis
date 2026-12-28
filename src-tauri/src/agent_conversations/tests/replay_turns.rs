@@ -13,7 +13,7 @@ fn harness(replies: Vec<Result<ScriptedReply, &'static str>>) -> Harness {
     h.app.manage(ReplayMemory::default());
     h.mount();
     h.create_agent("arch", "");
-    crate::tools::tests::type_every_file(h.root().path());
+    crate::tools::tests::type_every_file(&h.root());
     std::fs::write(h.root().path().join("notes.md"), "NOTES-V1").expect("notes");
     h
 }

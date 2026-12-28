@@ -35,20 +35,21 @@ mod searched;
 struct DraftFixture {
     fixture: crate::tools::tests::Fixture,
     session: String,
+    stored: crate::fs::RootFs,
+    _store: tempfile::TempDir,
 }
 
 impl DraftFixture {
     fn new() -> Self {
         let fixture = crate::tools::tests::empty_project();
-        let root = fixture.app.state::<crate::bm25_index::Bm25Indexer>().root().expect("mounted");
-        let session = agent_session(&fixture.app, &root, "draft-search");
-        DraftFixture { fixture, session }
+        // SBS-FR-NDTZ: in a store that the agent session does not reach.
+        let (stored, store) = crate::tools::tests::mount_with_store(&fixture.app);
+        let session = agent_session(&fixture.app, stored.path(), "draft-search");
+        DraftFixture { fixture, session, stored, _store: store }
     }
 
     fn root(&self) -> crate::fs::RootFs {
-        let root =
-            self.fixture.app.state::<crate::bm25_index::Bm25Indexer>().root().expect("mounted");
-        crate::fs::RootFs::for_root(&root)
+        self.stored.clone()
     }
 
     /// Create a draft holding `body`, and return its id.

@@ -30,7 +30,7 @@ fn first_turn(h: &Harness) -> (Discussion, AgentTurn) {
 }
 
 /// A human comment on `thread` and the turn it dispatches.
-fn next_turn(h: &Harness, thread: &Discussion, body: &str, _minute: u32) -> AgentTurn {
+pub(super) fn next_turn(h: &Harness, thread: &Discussion, body: &str, _minute: u32) -> AgentTurn {
     let after = crate::comments::add_comment_to(
         &h.root(),
         ThreadRef::artifact("spec.md"),

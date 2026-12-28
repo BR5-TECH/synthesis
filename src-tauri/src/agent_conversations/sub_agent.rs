@@ -1,6 +1,8 @@
 //! A sub-agent: a hidden turn that serves one delegated task, and the A2A
 //! server that starts it (DLG-FR-DYQI, DLG-FR-BWUU).
 
+use std::time::Instant;
+
 use super::*;
 use crate::delegation::a2a::{self, A2aServer};
 use crate::delegation::record::{
@@ -116,14 +118,14 @@ pub(super) struct SubAgentBinding {
 impl SubAgentBinding {
     /// DLG-FR-VAXG, DLG-FR-UWZI: wait for a sub-agent slot, then start the task
     /// with the time limit that the project has now. Answers with the slot and
-    /// the limit.
+    /// the instant at which the limit ends.
     pub(super) fn start_work<R: tauri::Runtime>(
         &self,
         app: &tauri::AppHandle<R>,
         store: &GlobalSettingsStore,
         project_key: &str,
         cancelled: &AtomicBool,
-    ) -> Result<(SlotGuard, Duration), TurnEnd> {
+    ) -> Result<(SlotGuard, Instant), TurnEnd> {
         let slot =
             app.project_store::<Delegations>().acquire(cancelled).ok_or(TurnEnd::Cancelled)?;
         let settings = store.load_delegation_settings(project_key).unwrap_or_else(|error| {
@@ -142,10 +144,11 @@ impl SubAgentBinding {
         });
         let secs = settings.time_limit_secs;
         let limit = Duration::from_secs(u64::from(secs));
+        let ends = Instant::now() + limit;
         if !self.run.begin(&self.task_id, limit) {
             return Err(TurnEnd::Cancelled);
         }
-        Ok((slot, limit))
+        Ok((slot, ends))
     }
 
     /// DLG-FR-APWG: keep the last reply of the sub-agent as its result.

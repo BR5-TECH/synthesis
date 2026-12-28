@@ -84,7 +84,7 @@ These settings are in the same section. They hold for each provider:
 
 **Max context size**, on the tab of each provider, is how much text the model can read. It replaces the size that the provider reports.
 
-**Turn timeout**, on the same tab, is the time for one answer in seconds. It takes 30 to 3600. Empty means the limit of the project, or 5 minutes. A slow local model can need more.
+**Turn timeout**, on the same tab, is the time for one answer in seconds. It takes 30 to 3600. Empty means the limit of the project, or 5 minutes. A slow local model can need more. When the time ends, the agent starts no new work, and it can still finish an answer from what it found. It gets the same time again for this, and at most 5 minutes.
 
 ## Use another provider in one project
 

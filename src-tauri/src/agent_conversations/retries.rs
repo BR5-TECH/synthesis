@@ -13,6 +13,10 @@ use super::*;
 pub(super) struct ModelCall {
     pub(super) policy: RetryPolicy,
     pub(super) deadline: std::time::Instant,
+    /// CVL-FR-OOOL: the time after the deadline in which the call can still give the answer.
+    pub(super) closing: Duration,
+    /// CVL-FR-NMGL: an earlier reply of the turn waits, so an empty one is not repeated.
+    pub(super) answer_waits: bool,
     pub(super) model_calls: usize,
     pub(super) at_bound: bool,
     /// CVL-FR-ZLSM: the call is the compaction call that comes before the
@@ -46,8 +50,17 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
     exchange: &[rig::completion::Message],
     call: ModelCall,
 ) -> Result<ModelReply, TurnEnd> {
-    let ModelCall { policy, deadline, model_calls, at_bound, compaction, speech_open, recovery } =
-        call;
+    let ModelCall {
+        policy,
+        deadline,
+        closing,
+        answer_waits,
+        model_calls,
+        at_bound,
+        compaction,
+        speech_open,
+        recovery,
+    } = call;
     let model_label = endpoint.model_id.as_deref().unwrap_or("<provider default>");
     // CVL-FR-MOTF: the hashes of what this invocation presents. A compaction
     // call presents another request, so it has no record.
@@ -56,8 +69,7 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
         check_cancelled(plan)?;
         // CVL-FR-SZDM: a steering message the turn took restarts the deadline,
         // so each attempt reads the deadline as it stands now.
-        let remaining = turns
-            .deadline_of(&plan.turn_id, deadline)
+        let remaining = (turns.deadline_of(&plan.turn_id, deadline) + closing)
             .saturating_duration_since(std::time::Instant::now());
         if remaining.is_zero() {
             log_turn_out_of_time(app, turns, plan, model_calls);
@@ -444,9 +456,13 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
         // CVL-FR-ZFMU: the same exchange is refused again for its size, so a
         // context overflow spends no further attempt.
         let overflow = overflow::is_context_overflow(&failure);
-        let budget_left = attempt < policy.max_attempts && !overflow;
-        let time_left = !turns
-            .deadline_of(&plan.turn_id, deadline)
+        // CVL-FR-NMGL: the kept reply is the answer in place of the empty one. It is not
+        // while a message of the author waits.
+        let answered = answer_waits
+            && failure.failure == FAIL_EMPTY_REPLY
+            && !turns.has_steering(&plan.turn_id);
+        let budget_left = attempt < policy.max_attempts && !overflow && !answered;
+        let time_left = !(turns.deadline_of(&plan.turn_id, deadline) + closing)
             .saturating_duration_since(std::time::Instant::now())
             .is_zero();
         let cancelled = plan.cancelled.load(Ordering::SeqCst);
@@ -561,7 +577,7 @@ pub(super) fn complete_with_retries<R: tauri::Runtime>(
 
         // CVL-FR-19: the wait counts against the whole-turn deadline and is
         // cancellable where it stands.
-        wait_before_retry(app, turns, plan, planned, deadline, model_calls)?;
+        wait_before_retry(app, turns, plan, planned, (deadline, closing), model_calls)?;
 
         // CVL-FR-19: no retry *begins* after the conversation is resolved — and
         // a resolution set while the wait was running is the case the check
@@ -640,7 +656,7 @@ fn wait_before_retry<R: tauri::Runtime>(
     turns: &TurnRegistry,
     plan: &TurnPlan,
     planned: Duration,
-    deadline: std::time::Instant,
+    (deadline, closing): (std::time::Instant, Duration),
     model_calls: usize,
 ) -> Result<(), TurnEnd> {
     const SLICE: Duration = Duration::from_millis(20);
@@ -649,7 +665,7 @@ fn wait_before_retry<R: tauri::Runtime>(
         check_cancelled(plan)?;
         let now = std::time::Instant::now();
         // CVL-FR-SZDM: the deadline as it stands now.
-        let deadline = turns.deadline_of(&plan.turn_id, deadline);
+        let deadline = turns.deadline_of(&plan.turn_id, deadline) + closing;
         if now >= deadline {
             log_turn_out_of_time(app, turns, plan, model_calls);
             return Err(TurnEnd::TimedOut);

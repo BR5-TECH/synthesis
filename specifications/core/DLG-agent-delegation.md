@@ -43,7 +43,7 @@ A conversation agent can split a large task into parts and give each part to a c
 19. **DLG-FR-VAXG** At most 5 sub-agents of one open project work at the same time. A task above this limit stays `queued` until a slot is free. Sub-agents do not use the call slots of `AGC-agent-conversations.md` AGC-FR-25.
 20. **DLG-FR-KYOA** A sub-agent cannot create a sub-agent. The depth of delegation is 1.
 21. **DLG-FR-UWZI** Each task has a time limit. It is the delegation time limit of the project (per `PSS-project-settings-storage.md` PSS-FR-RBDQ), read when the task starts to work. The time in the queue does not count.
-22. **DLG-FR-GIZG** A task that reaches its time limit ends `failed` with the reason `timed_out`, and its sub-agent stops.
+22. **DLG-FR-GIZG** A task that reaches its time limit starts no new work. A sub-agent that gathered something gets the closing time of `../ai/CVL-conversation-loop.md` CVL-FR-OOOL to give its result, and the task then ends `done`. A task with no result at the end of that time, or at the limit where its sub-agent gathered nothing, ends `failed` with the reason `timed_out`, and its sub-agent stops.
 23. **DLG-FR-OETW** A sub-agent turn makes at most 12 model calls.
 
 ### Lifecycle

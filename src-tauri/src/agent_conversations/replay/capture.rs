@@ -155,13 +155,14 @@ pub(in crate::agent_conversations) fn rounds_of(
     end: &CaptureEnd<'_>,
 ) -> Vec<rig::completion::Message> {
     let opening = opening_of(&plan.request);
-    let last_call = rig::completion::Message::user(LAST_CALL_LINE);
+    // CVL-FR-YLCI: the line of a turn whose time was over goes too.
+    let lines = [LAST_CALL_LINE, TIME_OVER_LINE].map(rig::completion::Message::user);
     let of_speech = plan.trigger_comment_id.is_none();
     let mut rounds: Vec<rig::completion::Message> = conversation
         .exchange
         .iter()
         .skip(opening + 1)
-        .filter(|m| **m != last_call)
+        .filter(|m| !lines.contains(m))
         .filter(|m| !of_speech || is_tool_round(m))
         .cloned()
         .collect();

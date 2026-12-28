@@ -35,7 +35,7 @@ pub struct DelegationRun {
 
 struct Inner {
     record: Delegation,
-    /// The instant each working task started, and its time limit.
+    /// The instant each working task started, and the longest time that it can take.
     deadlines: HashMap<String, (Instant, Duration)>,
     /// The turn that runs each task.
     turns: HashMap<String, String>,
@@ -97,7 +97,9 @@ impl DelegationRun {
         self.lock().record.all_ended()
     }
 
-    /// A queued task starts to work now and ends after `limit` (DLG-FR-UWZI).
+    /// A queued task starts to work now, with the time limit `limit` (DLG-FR-UWZI).
+    /// Its turn ends itself at the limit where it has nothing to report, and the
+    /// record waits for the closing time too (DLG-FR-GIZG).
     /// Answers `false` for a task that has ended.
     pub fn begin(&self, task_id: &str, limit: Duration) -> bool {
         let inner = &mut *self.lock();
@@ -109,7 +111,8 @@ impl DelegationRun {
         }
         task.state = DelegatedTaskState::Working;
         task.started_at = Some(now_rfc3339());
-        inner.deadlines.insert(task_id.to_string(), (Instant::now(), limit));
+        let longest = limit + crate::agent_conversations::closing_time(limit, true);
+        inner.deadlines.insert(task_id.to_string(), (Instant::now(), longest));
         self.publish(inner);
         true
     }
@@ -198,12 +201,16 @@ impl DelegationRun {
         self.publish(inner);
     }
 
-    /// The working tasks whose time limit has passed.
+    /// The working tasks whose time limit and closing time have passed.
     pub fn overdue(&self) -> Vec<String> {
+        self.overdue_at(Instant::now())
+    }
+
+    fn overdue_at(&self, now: Instant) -> Vec<String> {
         self.lock()
             .deadlines
             .iter()
-            .filter(|(_, (started, limit))| started.elapsed() >= *limit)
+            .filter(|(_, (started, longest))| now.saturating_duration_since(*started) >= *longest)
             .map(|(id, _)| id.clone())
             .collect()
     }
@@ -322,12 +329,14 @@ mod tests {
         assert_eq!(*errors.lock().unwrap(), [record::ERR_DISCUSSION_REMOVED]);
     }
 
-    // DLG-FR-GIZG: a working task is overdue only after its limit.
+    // DLG-FR-GIZG: a working task is overdue only after its limit and its closing time.
     #[test]
-    fn only_a_task_past_its_limit_is_overdue() {
+    fn only_a_task_past_its_limit_and_closing_time_is_overdue() {
         let (_dir, run) = run();
         run.begin("a", Duration::ZERO);
-        run.begin("b", Duration::from_secs(3600));
+        run.begin("b", Duration::from_secs(600));
         assert_eq!(run.overdue(), ["a".to_string()]);
+        let after = |secs| run.overdue_at(Instant::now() + Duration::from_secs(secs)).len();
+        assert_eq!((after(610), after(910)), (1, 2));
     }
 }

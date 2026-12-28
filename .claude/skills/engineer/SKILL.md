@@ -119,7 +119,7 @@ When the agents return, apply the must-fix findings yourself, re-run the narrow 
 
 ## Step 4 — The user documentation
 
-When the change alters what a user sees or does — a screen, a label, a setting, a shortcut, an install step, a limit, a message — invoke the `documentarian` skill after the review fixes. The pages in `website/` are part of the change and go in the same pull request. A change with no effect for the user needs no page: say so in one clause of the final message.
+When the change alters what a user sees or does — a screen, a label, a setting, a shortcut, an install step, a limit, a message — invoke the `documentarian` skill after the review fixes and before the last run of the full checks. The pages in `website/` are part of the change and go in the same pull request. Add `task docs` to that last run and to the results file. A change with no effect for the user needs no page: say so in one clause of the final message.
 
 ## Final message
 

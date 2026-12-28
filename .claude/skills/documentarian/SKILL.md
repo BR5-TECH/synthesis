@@ -61,9 +61,10 @@ Read `references/writing.md`. Then make the smallest change that makes the page 
 
 ### 4. Take the screenshots again
 
-Only when the picture shows something that changed:
+Only when the picture shows something that changed. The script needs the packages of the root project and a browser, once for each computer:
 
 ```bash
+(cd .. && pnpm install --frozen-lockfile) && pnpm exec playwright install chromium
 pnpm shots              # each screenshot
 pnpm shots change runs  # these ones
 ```
@@ -73,8 +74,8 @@ Look at each new picture, in both themes, before you keep it. The script uses sa
 ### 5. Check
 
 ```bash
-pnpm check    # the frontmatter, the requirement IDs, the types
-pnpm build    # the links and the settings
+pnpm check    # the frontmatter, the requirement IDs, the navigation, the types
+pnpm build    # the links, the settings, and requests to other hosts
 ```
 
 Then open the changed pages (`pnpm preview`) and read them as the reader: from the title, with no knowledge of the change.

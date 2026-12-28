@@ -21,14 +21,21 @@ export function affectedBy(changedPaths, specs, pages) {
 
 /** What changed since `base`, the files that are not committed included. */
 function changedSince(base) {
-  const git = (...args) => execFileSync("git", args, { cwd: REPO, encoding: "utf8" }).split("\n").filter(Boolean);
+  const git = (...args) => execFileSync("git", args, { cwd: REPO, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter(Boolean);
   const from = git("merge-base", base, "HEAD")[0];
   return [...git("diff", "--name-only", from), ...git("ls-files", "--others", "--exclude-standard")];
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const base = process.argv[2] ?? "origin/main";
-  const { pages, unnamed } = affectedBy(changedSince(base), readSpecs(), readPages());
+  let changed;
+  try {
+    changed = changedSince(base);
+  } catch {
+    console.error(`Git does not know the revision ${base}. Fetch it, or name another one: pnpm affected <revision>`);
+    process.exit(1);
+  }
+  const { pages, unnamed } = affectedBy(changed, readSpecs(), readPages());
   console.log(`Pages to read again since ${base}: ${pages.length}`);
   for (const page of pages) console.log(`  ${page.path}  (${page.codes.join(", ")})`);
   console.log(`Changed specifications that no page names: ${unnamed.length}`);

@@ -18,6 +18,10 @@ const OUT = join(REPO, "website/src/assets/shots");
 const NOW = new Date("2026-12-28T10:30:00Z");
 
 async function startHarness() {
+  // Another server on this port would give pictures of another user interface.
+  if (await fetch(`http://localhost:${PORT}`).catch(() => null)) {
+    throw new Error(`Port ${PORT} is in use. Stop the server there, and try again.`);
+  }
   const server = spawn(
     "pnpm",
     ["exec", "vite", "--config", "website/scripts/shots/vite.config.ts", "--port", String(PORT), "--strictPort"],
@@ -32,8 +36,15 @@ async function startHarness() {
   };
   let ended = false;
   server.on("exit", () => (ended = true));
+  // The server has a process group of its own, so Ctrl+C does not reach it.
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.once(signal, () => {
+      stop();
+      process.exit(1);
+    });
+  }
   for (let i = 0; i < 100; i += 1) {
-    if (ended) throw new Error(`The harness did not start. Is port ${PORT} in use?`);
+    if (ended) throw new Error("The harness did not start. Run `pnpm install` at the root of the repository.");
     const answer = await fetch(`http://localhost:${PORT}`).catch(() => null);
     if (answer?.ok) return stop;
     await new Promise((done) => setTimeout(done, 200));
@@ -86,9 +97,10 @@ const unknown = asked.filter((name) => !(name in SHOTS));
 if (unknown.length > 0) throw new Error(`No such screenshot: ${unknown.join(", ")}`);
 mkdirSync(OUT, { recursive: true });
 const stop = await startHarness();
-const browser = await chromium.launch();
+let browser;
 let failed = 0;
 try {
+  browser = await chromium.launch();
   for (const name of asked.length > 0 ? asked : Object.keys(SHOTS)) {
     for (const theme of ["light", "dark"]) {
       try {
@@ -101,7 +113,7 @@ try {
     }
   }
 } finally {
-  await browser.close();
+  await browser?.close();
   stop();
 }
 process.exitCode = failed > 0 ? 1 : 0;

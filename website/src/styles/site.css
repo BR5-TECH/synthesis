@@ -50,8 +50,8 @@
 }
 
 :focus-visible {
-  outline: 3px solid var(--ring);
-  outline-offset: 1px;
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
   border-radius: 3px;
 }
 

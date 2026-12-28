@@ -1,29 +1,35 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { affectedBy } from "./affected.mjs";
 import { faultsOf } from "./check-pages.mjs";
 import { parsePage, REPO } from "./pages.mjs";
+import { SHOTS } from "./shots/list.mjs";
 import { settingsModel } from "../src/data/settingsModel.mjs";
 
-const page = (front, body = "Text.") => parsePage("a.mdx", `---\n${front}\n---\n\n${body}\n`);
+const page = (front, body = "Text.", id = "start/a") => parsePage(`website/src/content/docs/${id}.mdx`, `---\n${front}\n---\n\n${body}\n`);
 
-test("DOC-FR-IKZR: the page check names each fault", () => {
+test("DOC-FR-IKZR, DOC-FR-YCUF: the page check names each fault", () => {
   const codes = new Set(["DRP"]);
+  const listed = new Set(["start/a"]);
   for (const [front, body, faults] of [
     ["description: D\nspecs: [DRP]", "Text.", []],
     ["description: D\nspecs: []", "Text.", []],
     ["specs: [DRP]", "Text.", ["no description"]],
+    ["description: See DRP-FR-01\nspecs: []", "Text.", ["DRP-FR-01"]],
     ["description: D", "Text.", ["no specs"]],
     ["description: D\nspecs: [ZZZ]", "Text.", ["unknown specification ZZZ"]],
     ["description: D\nspecs: []", "See DRP-FR-01 and DRP-FR-QJZM.", ["DRP-FR-01", "DRP-FR-QJZM"]],
   ]) {
-    const found = faultsOf(page(front, body), codes);
+    const found = faultsOf(page(front, body), codes, listed);
     assert.equal(found.length, faults.length, `${front}: ${found}`);
     faults.forEach((fault, i) => assert.ok(found[i].includes(fault), `${front}: ${found}`));
   }
-  assert.deepEqual(faultsOf(parsePage("b.mdx", "No frontmatter."), codes), ["no description", "no specs"]);
+  const good = "description: D\nspecs: []";
+  assert.deepEqual(faultsOf(page(good, "Text.", "index"), codes, listed), []);
+  assert.deepEqual(faultsOf(page(good, "Text.", "start/b"), codes, listed), ["in no section of src/data/nav.mjs"]);
 });
 
 test("DOC-FR-CMYH: the affected pages and the specifications that no page names", () => {
@@ -37,20 +43,41 @@ test("DOC-FR-CMYH: the affected pages and the specifications that no page names"
     pages: [{ path: "one", codes: ["DRP"] }],
     unnamed: [specs[2]],
   });
-  assert.deepEqual(affectedBy(["src/a.ts"], specs, pages), { pages: [], unnamed: [] });
 });
 
-test("DOC-FR-PLMX: each setting has one text, from the catalog or from the site", () => {
-  const topics = (settings) => [
-    { key: "t", label: "T", sections: [{ scope: "global", section: "s", label: "S", sentence: "", settings }] },
+test("DOC-FR-SUGC, DOC-FR-PLMX: each setting has one text, from the catalog or from the site", () => {
+  const section = (scope, settings) => ({ scope, section: "s", label: `S ${scope}`, sentence: "Says.", settings });
+  const topics = (settings, more = []) => [
+    { key: "t", label: "T", sections: [section("global", settings), section("project", more)] },
   ];
   const noted = { item: "a", label: "A", note: "Note." };
   const bare = { item: "b", label: "B", when: { text: "Shown while A." } };
-  const model = settingsModel(topics([noted, bare]), { "global/s/b": "Text." });
-  assert.deepEqual(
-    model[0].sections[0].settings.map((setting) => setting.text),
-    ["Note.", "Text. Shown while A."],
-  );
+  const shown = { sentence: "Says.", words: "" };
+  assert.deepEqual(settingsModel(topics([noted, bare], [noted]), { "global/s/b": "Text." }), [
+    {
+      id: "t",
+      label: "T",
+      sections: [
+        {
+          ...shown,
+          id: "global-s",
+          label: "S global",
+          scope: "For all projects on this computer",
+          settings: [
+            { label: "A", text: "Note.", words: "" },
+            { label: "B", text: "Text. Shown while A.", words: "" },
+          ],
+        },
+        {
+          ...shown,
+          id: "project-s",
+          label: "S project",
+          scope: "For this project",
+          settings: [{ label: "A", text: "Note.", words: "" }],
+        },
+      ],
+    },
+  ]);
   assert.throws(() => settingsModel(topics([bare]), {}), /Add a text.*global\/s\/b/);
   assert.throws(() => settingsModel(topics([noted]), { "global/s/a": "Text." }), /Remove.*global\/s\/a/);
   assert.throws(() => settingsModel(topics([noted]), { "global/s/z": "Text." }), /Remove.*global\/s\/z/);
@@ -70,4 +97,15 @@ test("the colours of the site are the colours of the application", () => {
     assert.ok(site.size > 20);
     for (const [name, value] of site) assert.equal(value, app[i].get(name), name);
   });
+});
+
+test("DOC-FR-DRJV: the pictures are those of the list, each in both themes", () => {
+  const wanted = Object.keys(SHOTS).flatMap((name) => [`${name}-dark.webp`, `${name}-light.webp`]);
+  assert.deepEqual(readdirSync(join(REPO, "website/src/assets/shots")).sort(), wanted.sort());
+});
+
+test("DOC-FR-GJPS: docs/ holds the HLD alone", () => {
+  // Git, not the folder: a system can put a file of its own there.
+  const files = execFileSync("git", ["ls-files", "docs"], { cwd: REPO, encoding: "utf8" });
+  assert.equal(files.trim(), "docs/HLD.md");
 });

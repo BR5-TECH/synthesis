@@ -320,3 +320,35 @@ fn each_path_of_the_branch_has_a_rule() {
     assert_eq!(rule_of(".synthesis/drafts/my file.md"), (UnitKind::Other, Join::Whole));
     assert_eq!(rule_of("README.md"), (UnitKind::Other, Join::Whole));
 }
+
+// CFR-FR-ADDC: two computers took over one old task, and no common commit has it. The
+// newest version that both had is the one before.
+#[test]
+fn a_task_with_no_common_commit_joins_from_the_version_that_both_had() {
+    let bench = Bench::new();
+    let of = |text: &str| task(TASK, &record("T", "active", "1"), ("T", text), &[]);
+    let (old, here, there) = (of(TEXT), of("# T\n\nA1\n\nB\n\nC\n"), of("# T\n\nA\n\nB\n\nC1\n"));
+    let old = bench.tree(&refs(&old));
+    let (here, there) = (bench.tree(&refs(&here)), bench.tree(&refs(&there)));
+    let older = |path: &str| Ok(old.get_path(std::path::Path::new(path)).ok().map(|e| e.id()));
+    let joined = join_trees(&bench.repo, None, &here, &there, &older).unwrap();
+    assert_eq!(kinds(&joined.found), []);
+    let tree = bench.repo.find_tree(joined.tree).unwrap();
+    let text = tree.get_path(std::path::Path::new(&format!("{TASK}/files/T.md"))).unwrap();
+    assert_eq!(text_of(&bench.repo, text.id()).unwrap(), "# T\n\nA1\n\nB\n\nC1\n");
+}
+
+// No path of the branch leads out of its folder, also where a remote takes such a tree.
+#[test]
+fn a_path_that_leaves_its_folder_ends_the_join() {
+    let bench = Bench::new();
+    let odb = bench.repo.odb().unwrap();
+    let blob = bench.repo.blob(b"x").unwrap();
+    let mut raw = b"100644 ..\0".to_vec();
+    raw.extend_from_slice(blob.as_bytes());
+    let tree = odb.write(git2::ObjectType::Tree, &raw).and_then(|id| bench.repo.find_tree(id));
+    // A Git library that refuses the tree is safe too.
+    if let Ok(tree) = tree {
+        assert!(Side::of(Some(&tree)).is_err());
+    }
+}

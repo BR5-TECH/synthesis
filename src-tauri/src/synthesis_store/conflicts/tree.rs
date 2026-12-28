@@ -121,15 +121,23 @@ impl Side {
     pub fn of(tree: Option<&Tree<'_>>) -> Result<Side, git2::Error> {
         let mut side = Side::default();
         let Some(tree) = tree else { return Ok(side) };
+        let mut is_safe = true;
         tree.walk(git2::TreeWalkMode::PreOrder, |folder, entry| {
             if entry.kind() == Some(git2::ObjectType::Blob) {
                 let Ok(name) = entry.name() else {
                     return git2::TreeWalkResult::Ok;
                 };
-                side.add(format!("{folder}{name}"), (entry.id(), entry.filemode()));
+                let path = format!("{folder}{name}");
+                // No path of the branch leads out of its folder.
+                let is_out = |part: &str| ["", ".", ".."].contains(&part) || part.contains('\\');
+                is_safe &= !path.split('/').any(is_out);
+                side.add(path, (entry.id(), entry.filemode()));
             }
             git2::TreeWalkResult::Ok
         })?;
+        if !is_safe {
+            return Err(git2::Error::from_str("a path leaves its folder"));
+        }
         Ok(side)
     }
 
@@ -210,7 +218,12 @@ pub fn join_trees(
     }
     let ids: BTreeSet<&String> = here.tasks.keys().chain(there.tasks.keys()).collect();
     for id in ids {
-        let (b, h, t) = (before.tasks.get(id), here.tasks.get(id), there.tasks.get(id));
+        let (h, t) = (here.tasks.get(id), there.tasks.get(id));
+        let old = match (before.tasks.get(id), h, t) {
+            (None, Some(h), Some(t)) if h != t => older_task(h, t, older)?,
+            _ => None,
+        };
+        let b = before.tasks.get(id).or(old.as_ref());
         let result = match outcome(&b, &h, &t) {
             Outcome::Same => h.cloned(),
             Outcome::Here => all.fits(h.cloned()),
@@ -232,6 +245,24 @@ pub fn join_trees(
         }
     }
     Ok(TreeJoin { tree: joined.write(repo)?, found: all.found, fitted: all.fitted })
+}
+
+/// CFR-FR-ADDC: the version before of a task that no common commit has.
+fn older_task(
+    here: &task::Side,
+    there: &task::Side,
+    older: Older<'_>,
+) -> Result<Option<task::Side>, git2::Error> {
+    let mut side = task::Side { dir: here.dir.clone(), files: BTreeMap::new() };
+    if here.dir != there.dir {
+        return Ok(None);
+    }
+    for (rel, file) in &here.files {
+        if let Some(id) = older(&format!("{}/{rel}", here.dir))? {
+            side.files.insert(rel.clone(), (id, file.1));
+        }
+    }
+    Ok(Some(side).filter(|side| !side.files.is_empty()))
 }
 
 struct Finds {

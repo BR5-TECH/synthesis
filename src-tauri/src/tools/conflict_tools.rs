@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use super::{log_tool_refusal, log_tool_success, FixedKind, ToolRefusal};
 use crate::log_fields;
 use crate::logging::{LogSink, BUFFER};
-use crate::synthesis_store::conflicts::desk::{self, Desk};
+use crate::synthesis_store::conflicts::desk::{self, typed, Desk};
 use crate::synthesis_store::conflicts::ledger::{Conflict, Suggestion, Use, Version};
 use crate::synthesis_store::conflicts::pieces::PieceKind;
 use crate::synthesis_store::conflicts::tree::UnitKind;
@@ -217,6 +217,8 @@ pub const RECORDED: &str =
 pub const UNKNOWN: &str = "No open conflict has this id. Read the conflicts again.";
 pub const BLANK_REASON: &str = "Say in `reason` why, in one sentence.";
 pub const NO_TEXT: &str = "The answer `text` needs the text.";
+pub const UNFIT: &str =
+    "The value has another form than the two versions, or it is one of a fixed list. Answer `in_use` or `waiting`, or give no answer.";
 pub const TAKES_NO_TEXT: &str =
     "This conflict takes no text of its own. Answer `in_use` or `waiting`, or give no answer.";
 
@@ -232,6 +234,9 @@ fn suggestion_of(conflict: &Conflict, entry: &AnswerArg) -> Result<Suggestion, &
         }
         if text.is_none() {
             return Err(NO_TEXT);
+        }
+        if typed(text.as_deref(), conflict).is_err() {
+            return Err(UNFIT);
         }
     }
     let question = entry.question.as_deref().map(str::trim).filter(|q| !q.is_empty());

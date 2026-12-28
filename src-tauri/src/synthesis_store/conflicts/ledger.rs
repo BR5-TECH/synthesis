@@ -7,12 +7,16 @@ use std::sync::{Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::disk::same;
 use super::pieces::Piece;
 use super::tree::{Unit, UnitKind};
 use crate::fs::RootFs;
 
 /// The file in the machine store (RMS-FR-KVTU).
 pub const FILE: &str = "conflicts.json";
+
+/// Where a file that cannot be read stays.
+const BROKEN: &str = "conflicts.broken.json";
 
 /// The ledger cannot be read or written.
 pub const ERR_LEDGER: &str = "conflict_store_unavailable";
@@ -81,6 +85,13 @@ pub struct Conflict {
     pub waiting: Version,
     /// `false` while the value in use is in no commit (CFR-FR-GNVQ).
     pub shared: bool,
+    /// The join that found it has not ended. Nobody sees it before (CFR-FR-NZAS).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub settling: bool,
+    /// The task has other edits that are not shared, so a decision stays on this
+    /// computer (CFR-FR-SEBT). Only the list has it, and no record.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggestion: Option<Suggestion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -97,7 +108,7 @@ pub fn kinds_of<'a>(conflicts: impl Iterator<Item = &'a Conflict>) -> String {
 
 impl Conflict {
     pub fn is_open(&self) -> bool {
-        self.decision.is_none()
+        self.decision.is_none() && !self.settling
     }
 
     /// Whether both are about one place of one thing.
@@ -133,13 +144,59 @@ pub struct Notice {
 }
 
 /// Everything that the file holds.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Ledger {
     pub conflicts: Vec<Conflict>,
     pub notices: Vec<Notice>,
     /// Changes of the last join with a conflict that fitted.
     pub joined: usize,
+    /// Records of a newer build. They stay in the file as they are.
+    unknown: Stored,
+}
+
+/// The file. Each record is read alone, so one that this build does not know hides no
+/// other one and stops no sync (CFR-FR-YDQW).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Stored {
+    conflicts: Vec<Value>,
+    notices: Vec<Value>,
+    joined: usize,
+}
+
+fn known<T: serde::de::DeserializeOwned>(records: Vec<Value>) -> (Vec<T>, Vec<Value>) {
+    let mut others = Vec::new();
+    let mut read = Vec::new();
+    for record in records {
+        match serde_json::from_value(record.clone()) {
+            Ok(value) => read.push(value),
+            Err(_) => others.push(record),
+        }
+    }
+    (read, others)
+}
+
+impl Ledger {
+    fn parse(text: &str) -> Option<Ledger> {
+        let stored: Stored = serde_json::from_str(text).ok()?;
+        let (conflicts, more) = known(stored.conflicts);
+        let (notices, others) = known(stored.notices);
+        let unknown = Stored { conflicts: more, notices: others, joined: 0 };
+        Some(Ledger { conflicts, notices, joined: stored.joined, unknown })
+    }
+
+    fn write(&self) -> Option<String> {
+        fn all<T: Serialize>(known: &[T], others: &[Value]) -> Option<Vec<Value>> {
+            let known = known.iter().map(|record| serde_json::to_value(record).ok());
+            known.chain(others.iter().cloned().map(Some)).collect()
+        }
+        let stored = Stored {
+            conflicts: all(&self.conflicts, &self.unknown.conflicts)?,
+            notices: all(&self.notices, &self.unknown.notices)?,
+            joined: self.joined,
+        };
+        serde_json::to_string(&stored).ok()
+    }
 }
 
 impl Ledger {
@@ -162,11 +219,17 @@ impl Ledger {
         self.conflicts.iter_mut().filter(is_unshared)
     }
 
-    /// Add a conflict. An open one about the same place takes the new versions
-    /// (CFR-FR-HJGR), so a join that runs two times makes nothing twice.
+    /// Add a conflict. One about the same place takes the new versions (CFR-FR-HJGR), so
+    /// a join that runs two times makes nothing twice. CFR-FR-GUGD: another version of
+    /// this person that waits already stays as a conflict of its own.
     pub fn arrive(&mut self, new: Conflict) {
-        let old =
-            self.conflicts.iter_mut().find(|c| c.is_open() && c.same_place(&new.unit, &new.piece));
+        let takes = |old: &&mut Conflict| {
+            old.decision.is_none()
+                && old.same_place(&new.unit, &new.piece)
+                && (!old.waiting.you
+                    || same(old.waiting.value.as_ref(), new.waiting.value.as_ref()))
+        };
+        let old = self.conflicts.iter_mut().find(takes);
         match old {
             Some(old) => {
                 let id = std::mem::take(&mut old.id);
@@ -186,6 +249,19 @@ impl Ledger {
             self.notices.push(new);
         }
     }
+}
+
+/// CFR-FR-YDQW: a file that is no ledger stops no sync. It stays beside the new one.
+fn set_aside(store: &RootFs) -> Ledger {
+    let moved = store.access().move_path(store.join(FILE), store.join(BROKEN)).is_ok();
+    crate::logging::log_warn(
+        &crate::logging::Unpublished,
+        &crate::logging::BUFFER,
+        &[crate::logging::Domain::Backend],
+        "the list of conflicts could not be read",
+        crate::log_fields! { "set_aside" => moved },
+    );
+    Ledger::default()
 }
 
 /// One writer at a time: the background thread and the commands share the file.
@@ -217,10 +293,15 @@ impl Book {
     fn load(&self) -> Result<Ledger, String> {
         let store = self.store.as_ref().ok_or(ERR_LEDGER)?;
         match store.read_text(FILE) {
-            Ok(text) => serde_json::from_str(&text).map_err(|_| ERR_LEDGER.to_string()),
+            Ok(text) => Ok(Ledger::parse(&text).unwrap_or_else(|| set_aside(store))),
             Err(_) if !store.is_file(FILE) => Ok(Ledger::default()),
             Err(_) => Err(ERR_LEDGER.to_string()),
         }
+    }
+
+    /// Whether a machine store is there. Without one, nothing can wait.
+    pub fn is_there(&self) -> bool {
+        self.store.is_some()
     }
 
     /// What waits now.
@@ -241,7 +322,7 @@ impl Book {
         let answer = change(&mut ledger)?;
         if ledger != before {
             let store = self.store.as_ref().ok_or(ERR_LEDGER)?;
-            let text = serde_json::to_string(&ledger).map_err(|_| ERR_LEDGER)?;
+            let text = ledger.write().ok_or(ERR_LEDGER)?;
             store.write_text_atomic(FILE, &text).map_err(|_| ERR_LEDGER)?;
         }
         Ok(answer)

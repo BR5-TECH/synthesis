@@ -223,6 +223,7 @@ pub fn join_remote(
     // The checkout of a joined file and a save of it follow one another.
     let _sequence = crate::git::write_guard::off_main::in_sequence();
     let pass = commit_shared(repo, &Shares::default())?;
+    settle_last(repo, book);
     let failed = |step: &'static str| move |e: git2::Error| format!("{step}: {e}");
     let reference = repo
         .find_reference(&format!("refs/remotes/{remote_name}/{BRANCH}"))
@@ -259,8 +260,14 @@ pub fn join_remote(
     // A computer whose machine store is not available still joins what fits.
     let disk = || Ok::<_, String>(Disk { repo, root: book.reach(root)? });
     let mut arrived = arrive::records(repo, here, there, joined.found);
+    // An error of the file system can name a path, so the step alone is told.
+    let held_failed = |_| "held task: files".to_string();
+    let mut takes = Vec::new();
     for id in touched(&changed, &pass.held) {
-        arrived.extend(arrive::into_held(&disk()?, &id, &our_tree, &tree, there)?);
+        let mut held =
+            arrive::into_held(&disk()?, &id, &our_tree, &tree, there).map_err(held_failed)?;
+        arrived.append(&mut held.conflicts);
+        takes.push(held);
     }
     let notices = match common {
         Some(_) => arrive::notices(repo, there).map_err(failed("notices"))?,
@@ -280,11 +287,15 @@ pub fn join_remote(
             Ok(())
         })?;
     }
+    // The ledger has each waiting version now, so no file loses one.
+    for held in &takes {
+        held.write(&disk()?).map_err(held_failed)?;
+    }
     checkout_joined(repo, &changed, &tree, &pass.held)?;
     if fast {
         let mut local =
             repo.find_reference(&format!("refs/heads/{BRANCH}")).map_err(failed("local branch"))?;
-        local.set_target(theirs.id(), "synthesis: fast-forward").map_err(|e| e.to_string())?;
+        local.set_target(theirs.id(), "synthesis: fast-forward").map_err(failed("local branch"))?;
     } else {
         let signature = signature_of(repo)?;
         repo.commit(
@@ -301,7 +312,9 @@ pub fn join_remote(
     index.read_tree(&tree).and_then(|()| index.write()).map_err(failed("index"))?;
     // The join can change the value in use of a conflict that waited before.
     let _ = book.change(|ledger| {
-        arrive::refresh(&disk()?, ledger, Some(there));
+        let disk = disk()?;
+        arrive::settle(&disk, ledger);
+        arrive::refresh(&disk, ledger, Some(there));
         Ok(())
     });
     if fresh > 0 {
@@ -314,6 +327,19 @@ pub fn join_remote(
         );
     }
     Ok(if fast { JoinOutcome::FastForwarded } else { JoinOutcome::Merged })
+}
+
+/// End what an earlier join left open: the application stopped, or a step failed.
+fn settle_last(repo: &Repository, book: &Book) {
+    let Some(root) = repo.workdir() else { return };
+    let waits = book.read().is_ok_and(|ledger| ledger.conflicts.iter().any(|c| c.settling));
+    if waits {
+        // A ledger that cannot be written now is settled by the next join.
+        let _ = book.change(|ledger| {
+            arrive::settle(&Disk { repo, root: book.reach(root)? }, ledger);
+            Ok(())
+        });
+    }
 }
 
 /// Bring the files that the join changed to the disk, before the branch moves. The
@@ -582,7 +608,7 @@ impl<H: Host> Board<H> {
         if ledger == self.ledger {
             return;
         }
-        let known = |id: &str| self.ledger.conflicts.iter().any(|conflict| conflict.id == id);
+        let known = |id: &str| self.ledger.conflicts.iter().any(|c| c.id == id && !c.settling);
         let is_new = |c: &&super::conflicts::ledger::Conflict| {
             c.is_open() && c.is_in(&self.offset) && !known(&c.id)
         };
@@ -785,8 +811,12 @@ fn commit_pass(
     shares: &Shares,
     book: &Book,
 ) -> Result<super::shares::Pass, String> {
-    let waits = || book.read().is_ok_and(|mut ledger| ledger.unshared().next().is_some());
-    if shares.any_task() && waits() {
+    // A list that cannot be read stops the share: the version of the remote could be lost.
+    let waits = || match book.is_there() {
+        true => book.read().map(|mut ledger| ledger.unshared().next().is_some()),
+        false => Ok(false),
+    };
+    if shares.any_task() && waits()? {
         let _sequence = crate::git::write_guard::off_main::in_sequence();
         let disk = Disk { repo, root: book.reach(repo.workdir().ok_or("no worktree")?)? };
         book.change(|ledger| {

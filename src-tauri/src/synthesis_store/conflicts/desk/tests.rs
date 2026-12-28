@@ -399,3 +399,250 @@ fn a_save_of_the_map_never_drops_the_value_of_a_colleague() {
     let saved = super::super::saved::join_plan(&desk, &there, &mine, &own);
     assert_eq!((saved.conflicts, saved.text.contains("2027-02-28")), (0, true));
 }
+
+impl Two {
+    /// The colleague changes more, from a new clone, and this computer syncs.
+    fn colleague_again(&self, name: &str, files: Files<'_>) {
+        colleague_does(&self.bare, &self.world.dir.path().join(name), |clone| put(clone, files));
+        self.share();
+    }
+
+    fn change(&self, change: impl FnOnce(&Disk<'_>, &mut Ledger)) {
+        let desk = self.desk();
+        let disk = desk.disk().unwrap();
+        desk.book
+            .change(|ledger| {
+                change(&disk, ledger);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    /// The versions that wait or are in use in the list.
+    fn values(&self) -> Vec<(Option<Value>, Option<Value>)> {
+        let list = self.desk().list().unwrap();
+        list.conflicts.into_iter().map(|c| (c.in_use.value, c.waiting.value)).collect()
+    }
+}
+
+/// The record and the text of a task.
+fn task_files(name: &str, status: &str, text: &str) -> [(String, String); 2] {
+    [
+        (format!("{TASK}/draft.toml"), record("Refunds", status).replacen("Refunds", name, 1)),
+        (format!("{TASK}/files/Refunds.md"), text.to_string()),
+    ]
+}
+
+fn borrowed(files: &[(String, String)]) -> Vec<(&str, &str)> {
+    files.iter().map(|(path, text)| (path.as_str(), text.as_str())).collect()
+}
+
+// CFR-FR-GLLW, CFR-FR-GNVQ, CFR-FR-GUGD: a colleague implements a task while this person
+// has edits that are not shared. The implemented text is in use, and the edits wait.
+#[test]
+fn an_implementation_by_a_colleague_keeps_the_edits_that_are_not_shared() {
+    let base = task_files("Refunds", "active", "# T\n\nA\n");
+    let built = task_files("Refunds", "graduated", "# T\n\nA\n");
+    let edited = task_files("Refunds", "active", "# T\n\nMine\n");
+    let two = Two::new(&borrowed(&base), &borrowed(&built), &borrowed(&edited));
+    commit_shared(&repo::open_store(&two.dir).unwrap(), &Shares::default()).unwrap();
+    two.push();
+    for _ in 0..2 {
+        assert_eq!(two.here(&base[1].0).as_deref(), Some("# T\n\nA\n"));
+        assert_eq!(two.values(), [(Some(json!("# T\n\nA\n")), Some(json!("# T\n\nMine\n")))]);
+        two.push();
+    }
+}
+
+// CFR-FR-SEBT: the task has other edits that are not shared. The decision stays here with
+// them, and the list says so. Without such edits the decision is shared.
+#[test]
+fn a_decision_never_shares_the_other_edits_of_a_task() {
+    let base = task_files("Refunds", "active", "# T\n\nA\n");
+    let theirs = task_files("Partial refunds", "active", "# T\n\nA\n");
+    let mine = task_files("Refunds in parts", "active", "# T\n\nA\n");
+    for has_edits in [false, true] {
+        let two = Two::shared(&borrowed(&base), &borrowed(&theirs), &borrowed(&mine));
+        if has_edits {
+            write_in(&two.dir, &base[1].0, "# T\n\nNot ready\n");
+        }
+        let conflict = two.desk().list().unwrap().conflicts.remove(0);
+        assert_eq!((conflict.shared, conflict.held), (true, has_edits));
+        let (_, written) = two.desk().decide(vec![answer(&conflict, Use::Waiting, None)]).unwrap();
+        assert_eq!((written.any, written.tasks.len()), (!has_edits, usize::from(!has_edits)));
+        two.send(written);
+        let record = two.there(&base[0].0).unwrap();
+        assert_eq!(record.contains("Refunds in parts"), !has_edits);
+        assert!(two.here(&base[0].0).unwrap().contains("Refunds in parts"));
+    }
+}
+
+// CFR-FR-QECI, CFR-FR-YCUT: two passages of one text get their answers in one call. An undo
+// of the first one leaves the second one.
+#[test]
+fn two_answers_about_one_text_stand_each_in_its_place() {
+    let text =
+        |a: &str, b: &str| task_files("Refunds", "active", &format!("# T\n\n{a}\n\nM\n\n{b}\n"));
+    let (base, theirs, mine) = (text("A", "B"), text("A1", "B1"), text("A2\nA3", "B2"));
+    let two = Two::shared(&borrowed(&base), &borrowed(&theirs), &borrowed(&mine));
+    let desk = two.desk();
+    let list = desk.list().unwrap().conflicts;
+    assert_eq!(list.len(), 2);
+    let both = list.iter().map(|c| answer(c, Use::Waiting, None)).collect();
+    let (outcome, written) = desk.decide(both).unwrap();
+    assert_eq!((outcome.refused.len(), outcome.renewed.len()), (0, 0));
+    two.send(written);
+    assert_eq!(two.there(&base[1].0).as_deref(), Some("# T\n\nA2\nA3\n\nM\n\nB2\n"));
+    two.send(desk.undo(&list[0].id).unwrap().1);
+    assert_eq!(two.there(&base[1].0).as_deref(), Some("# T\n\nA1\n\nM\n\nB2\n"));
+}
+
+// CFR-FR-HJGR, CFR-FR-GUGD: later joins. A new value of the colleague comes into the open
+// conflict. A new value of this person does not take the place of the one that waits.
+#[test]
+fn a_later_join_changes_the_value_in_use_and_drops_nothing() {
+    let two = Two::shared(
+        &[(SETTINGS, "runs = 4\n")],
+        &[(SETTINGS, "runs = 2\n")],
+        &[(SETTINGS, "runs = 6\n")],
+    );
+    two.colleague_again("a", &[(SETTINGS, "runs = 3\n")]);
+    assert_eq!(two.values(), [(Some(json!(3)), Some(json!(6)))]);
+    write_in(&two.dir, SETTINGS, "runs = 8\n");
+    two.colleague_again("b", &[(SETTINGS, "runs = 5\n")]);
+    let both = [(Some(json!(5)), Some(json!(6))), (Some(json!(5)), Some(json!(8)))];
+    assert_eq!(two.values(), both);
+}
+
+// CFR-FR-GUGD, CFR-FR-DZHJ: the application stopped after it wrote the file and before it
+// wrote the list, or the other way round.
+#[test]
+fn a_stop_in_the_middle_loses_no_version() {
+    // A share: the value of the remote is in the file already.
+    let base = task_files("Refunds", "active", "# T\n\nA\n");
+    let theirs = task_files("Refunds", "active", "# T\n\nTheirs\n");
+    let mine = task_files("Refunds", "active", "# T\n\nMine\n");
+    for by_share in [false, true] {
+        let two = Two::new(&borrowed(&base), &borrowed(&theirs), &borrowed(&mine));
+        commit_shared(&repo::open_store(&two.dir).unwrap(), &Shares::default()).unwrap();
+        two.push();
+        assert_eq!(two.values(), [(Some(json!("Mine\n")), Some(json!("Theirs\n")))]);
+        write_in(&two.dir, &base[1].0, "# T\n\nTheirs\n");
+        if by_share {
+            two.change(|disk, ledger| {
+                super::super::arrive::give_way(disk, &mut ledger.conflicts[0]).unwrap()
+            });
+        }
+        assert_eq!(two.values(), [(Some(json!("Theirs\n")), Some(json!("Mine\n")))]);
+    }
+    // A join: the list has the conflict, and the file has the value of this computer.
+    let two = Two::shared(
+        &[(SETTINGS, "runs = 4\n")],
+        &[(SETTINGS, "runs = 2\n")],
+        &[(SETTINGS, "runs = 6\n")],
+    );
+    two.change(|_, ledger| ledger.conflicts[0].settling = true);
+    assert_eq!(two.values(), [], "nobody sees it before the join ends");
+    two.change(|disk, ledger| super::super::arrive::settle(disk, ledger));
+    assert_eq!(two.values().len(), 1, "the join had ended");
+    write_in(&two.dir, SETTINGS, "runs = 6\n");
+    two.change(|disk, ledger| {
+        ledger.conflicts[0].settling = true;
+        super::super::arrive::settle(disk, ledger);
+        assert_eq!(ledger.conflicts, [], "the next join finds it again");
+    });
+}
+
+// CFR-FR-YDQW: a record of a newer build stays and hides no other one. A file that is no
+// list is set aside.
+#[test]
+fn a_list_that_this_build_cannot_read_stops_nothing() {
+    let two = Two::shared(
+        &[(SETTINGS, "runs = 4\n")],
+        &[(SETTINGS, "runs = 2\n")],
+        &[(SETTINGS, "runs = 6\n")],
+    );
+    let path = two.dir.ancestors().nth(2).unwrap().join("machine/conflicts.json");
+    let mut stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let later = json!({ "id": "x", "piece": { "kind": "hologram" } });
+    stored["conflicts"].as_array_mut().unwrap().insert(0, later.clone());
+    std::fs::write(&path, stored.to_string()).unwrap();
+    let conflict = two.desk().list().unwrap().conflicts.remove(0);
+    two.desk().decide(vec![answer(&conflict, Use::Waiting, None)]).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    let stored: Value = serde_json::from_str(&text).unwrap();
+    assert!(stored["conflicts"].as_array().unwrap().contains(&later), "{text}");
+
+    std::fs::write(&path, "{").unwrap();
+    assert_eq!(two.values(), []);
+    assert_eq!(std::fs::read_to_string(path.with_file_name("conflicts.broken.json")).unwrap(), "{");
+    two.colleague_again("a", &[(SETTINGS, "runs = 7\n")]);
+}
+
+// CFP-FR-SQJW, CFR-FR-UMFR: what the author can type, by the two versions and the key.
+#[test]
+fn a_typed_value_has_the_form_of_the_two_versions() {
+    let two = Two::shared(
+        &[(SETTINGS, "runs = 4\n")],
+        &[(SETTINGS, "runs = 2\n")],
+        &[(SETTINGS, "runs = 6\n")],
+    );
+    let conflict = two.desk().list().unwrap().conflicts.remove(0);
+    let bad = Err(super::super::disk::ERR_INVALID.to_string());
+    for (kind, key, value, text, result) in [
+        (PieceKind::Value, "runs", json!(2), " 5 ", Ok(json!(5))),
+        (PieceKind::Value, "runs", json!(2), "-1", bad.clone()),
+        (PieceKind::Value, "runs", json!(2), "5.5", bad.clone()),
+        (PieceKind::Value, "on", json!(true), "true", bad.clone()),
+        (PieceKind::Value, "status", json!("active"), "done", bad.clone()),
+        (PieceKind::Value, "name", json!("A"), "B ", Ok(json!("B"))),
+        (PieceKind::Value, "name", json!("A"), " ", bad.clone()),
+        (PieceKind::Text, "body", json!("A"), "B\n", Ok(json!("B\n"))),
+        (PieceKind::Place, "folder", json!("A"), "../B", bad.clone()),
+    ] {
+        let mut conflict = conflict.clone();
+        conflict.piece = super::super::pieces::Piece::new(kind, &[key]);
+        conflict.in_use.value = Some(value);
+        conflict.waiting.value = None;
+        assert_eq!(typed(Some(text), &conflict), result, "{key} {text}");
+    }
+}
+
+// CFR-FR-UMFR, CFR-FR-LTQC: a file that cannot be read cannot be selected.
+#[test]
+fn a_whole_file_that_is_not_valid_is_refused() {
+    let two = Two::shared(
+        &[(SETTINGS, "runs = 4\n")],
+        &[(SETTINGS, "runs = 2\n")],
+        &[(SETTINGS, "runs = = 6\n")],
+    );
+    let conflict = two.desk().list().unwrap().conflicts.remove(0);
+    assert_eq!(conflict.piece.kind, PieceKind::File);
+    let (outcome, _) = two.desk().decide(vec![answer(&conflict, Use::Waiting, None)]).unwrap();
+    assert_eq!(outcome.refused[0].reason, super::super::disk::ERR_INVALID);
+    assert_eq!(two.here(SETTINGS).as_deref(), Some("runs = 2\n"));
+}
+
+// PST-FR-XJVD: the newest commit of the plan is of this person, and an older one of the
+// colleague changed the value that the open Map has too.
+#[test]
+fn a_save_of_the_map_reads_the_author_of_each_value() {
+    let plan = |name: &str, due: &str| {
+        json!({ "version": 3, "edges": [], "items": [
+            { "id": "f1", "kind": "milestone", "name": name, "due": due },
+        ] })
+        .to_string()
+    };
+    let (base, theirs) = (plan("Beta", "2027-01-01"), plan("Release", "2027-01-01"));
+    let two = Two::new(&[(PLAN, &base)], &[(PLAN, &theirs)], &[]);
+    two.share();
+    two.colleague_again("again", &[(".synthesis/notes/n1.toml", "body = \"x\"\n")]);
+    let there = plan("Release", "2027-02-02");
+    write_in(&two.dir, PLAN, &there);
+    two.share();
+    let screen = plan("Beta 1", "2027-03-03");
+    let saved = super::super::saved::join_plan(&two.desk(), &base, &screen, &there);
+    assert_eq!(saved.conflicts, 1);
+    assert!(saved.text.contains("Release") && saved.text.contains("2027-03-03"), "{}", saved.text);
+    assert_eq!(two.values(), [(Some(json!("Release")), Some(json!("Beta 1")))]);
+}

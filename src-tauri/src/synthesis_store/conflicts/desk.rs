@@ -1,6 +1,8 @@
 //! What the window and the agent do with the conflicts of the open project
 //! (`CFR-synthesis-conflicts.md`): list them, decide, undo, and close.
 
+use std::collections::BTreeSet;
+
 use git2::Repository;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -8,7 +10,8 @@ use serde_json::Value;
 use super::arrive::{refresh, Mark};
 use super::disk::{same, Disk};
 use super::ledger::{is_in, kinds_of, Book, Conflict, Decided, Ledger, Notice, Use};
-use super::tree::UnitKind;
+use super::pieces::PieceKind;
+use super::tree::{Join, UnitKind};
 use crate::log_fields;
 use crate::logging::{self, Domain};
 use crate::notes::timestamps::now_rfc3339;
@@ -16,7 +19,7 @@ use crate::project::OpenProject as _;
 use crate::project_scope::events::EmitToProject as _;
 use crate::project_scope::ProjectStores as _;
 use crate::synthesis_store::state::SynthesisState;
-use crate::synthesis_store::{mount, repo};
+use crate::synthesis_store::{mount, repo, shares};
 
 /// CFR-FR-NZAS: the list of the project changed.
 pub const CHANGED: &str = "synthesis-conflicts-changed";
@@ -112,8 +115,12 @@ impl Desk {
     }
 
     fn view(&self, disk: &Disk<'_>, ledger: &Ledger) -> ConflictList {
-        let conflicts: Vec<Conflict> =
-            ledger.conflicts.iter().filter(|c| c.is_in(&self.offset)).cloned().collect();
+        let is_shown = |c: &&Conflict| !c.settling && c.is_in(&self.offset);
+        let mut conflicts: Vec<Conflict> =
+            ledger.conflicts.iter().filter(is_shown).cloned().collect();
+        for conflict in conflicts.iter_mut().filter(|c| c.is_open() && c.shared) {
+            conflict.held = is_held(disk, conflict);
+        }
         let plan = match conflicts.iter().find(|c| c.unit.kind == UnitKind::Plan) {
             Some(conflict) => plan_entries(disk, &conflict.unit.path),
             None => Vec::new(),
@@ -138,11 +145,23 @@ impl Desk {
         let disk = self.disk()?;
         self.book.change(|ledger| {
             let (mut outcome, mut written) = (Outcome::default(), Written::default());
+            // Before the first answer changes a file.
+            let asked = |c: &&Conflict| decisions.iter().any(|decision| decision.id == c.id);
+            let held: BTreeSet<String> = ledger
+                .conflicts
+                .iter()
+                .filter(asked)
+                .filter(|conflict| is_held(&disk, conflict))
+                .filter_map(|conflict| conflict.unit.id.clone())
+                .collect();
             for decision in decisions {
                 let id = decision.id.clone();
                 let conflict = ledger.find(&id).filter(|c| c.is_open() && c.is_in(&self.offset));
                 let result = match conflict {
-                    Some(conflict) => decide_one(&disk, conflict, decision),
+                    Some(conflict) => {
+                        let is_held = conflict.unit.id.as_ref().is_some_and(|id| held.contains(id));
+                        decide_one(&disk, conflict, decision, is_held)
+                    }
                     None => Err(ERR_UNKNOWN.to_string()),
                 };
                 match result {
@@ -169,6 +188,7 @@ impl Desk {
             let offset = &self.offset;
             let conflict = ledger.find(id).filter(|c| !c.is_open() && c.is_in(offset));
             let conflict = conflict.ok_or(ERR_UNKNOWN)?;
+            let is_held = is_held(&disk, conflict);
             let (piece, now) = disk.now(conflict);
             let decided = conflict.decision.clone().ok_or(ERR_UNKNOWN)?;
             if !same(now.as_ref(), decided.value.as_ref()) {
@@ -178,7 +198,7 @@ impl Desk {
                 outcome.renewed.push(id.to_string());
             } else if decided.answer != Use::InUse {
                 conflict.piece = disk.write(conflict, &piece, conflict.in_use.value.as_ref())?;
-                written = written_of(conflict, false);
+                written = written_of(conflict, false, is_held);
             } else {
                 conflict.piece = piece;
             }
@@ -206,9 +226,10 @@ fn decide_one(
     disk: &Disk<'_>,
     conflict: &mut Conflict,
     decision: Decision,
+    is_held: bool,
 ) -> Result<Option<Written>, String> {
     let (piece, now) = disk.now(conflict);
-    let is_link = conflict.piece.kind == super::pieces::PieceKind::Links;
+    let is_link = conflict.piece.kind == PieceKind::Links;
     if !is_link && !same(now.as_ref(), decision.seen.as_ref()) {
         conflict.in_use.value = now;
         conflict.in_use.at = now_rfc3339();
@@ -220,11 +241,14 @@ fn decide_one(
         Use::Waiting => conflict.waiting.value.clone(),
         Use::Text => Some(typed(decision.text.as_deref(), conflict)?),
     };
+    if decision.answer != Use::InUse {
+        check_file(disk, conflict, value.as_ref())?;
+    }
     let mut written = Written::default();
     let mut stands = piece;
     if decision.answer != Use::InUse {
         stands = disk.write(conflict, &stands, value.as_ref())?;
-        written = written_of(conflict, true);
+        written = written_of(conflict, true, is_held);
     }
     conflict.decision = Some(Decided {
         answer: decision.answer,
@@ -241,34 +265,76 @@ fn decide_one(
     Ok(Some(written))
 }
 
-/// CFR-FR-SEBT: a task that is not shared stays so.
-fn written_of(conflict: &Conflict, mark: bool) -> Written {
-    let is_task = conflict.unit.kind == UnitKind::Task;
+/// Whether the task of a conflict has edits that are not shared.
+fn is_held(disk: &Disk<'_>, conflict: &Conflict) -> bool {
+    let id = conflict.unit.id.as_deref().filter(|_| conflict.unit.kind == UnitKind::Task);
+    id.is_some_and(|id| {
+        !shares::is_sharing(id) && super::arrive::is_held(disk, id, &conflict.unit.path)
+    })
+}
+
+/// CFR-FR-SEBT: a task that is not shared stays so, also where only another part of it has
+/// edits of the author.
+fn written_of(conflict: &Conflict, mark: bool, is_held: bool) -> Written {
+    if !conflict.shared || is_held {
+        return Written::default();
+    }
+    let id = conflict.unit.id.clone().filter(|_| conflict.unit.kind == UnitKind::Task);
+    if let Some(id) = &id {
+        shares::begin_share(id);
+    }
     Written {
-        marks: Mark::of(conflict).filter(|_| mark && conflict.shared).into_iter().collect(),
-        tasks: conflict
-            .unit
-            .id
-            .clone()
-            .filter(|_| is_task && conflict.shared)
-            .into_iter()
-            .collect(),
-        any: conflict.shared,
+        marks: Mark::of(conflict).filter(|_| mark).into_iter().collect(),
+        tasks: id.into_iter().collect(),
+        any: true,
     }
 }
 
-/// A value that the author typed, in the type of the two versions.
-fn typed(text: Option<&str>, conflict: &Conflict) -> Result<Value, String> {
-    let text = text.ok_or(super::disk::ERR_INVALID)?;
-    let is_number = [&conflict.in_use.value, &conflict.waiting.value]
-        .iter()
-        .any(|value| value.as_ref().is_some_and(Value::is_number));
-    if is_number {
-        let number: Value =
-            serde_json::from_str(text.trim()).map_err(|_| super::disk::ERR_INVALID)?;
-        return number.is_number().then_some(number).ok_or(super::disk::ERR_INVALID.to_string());
+/// CFR-FR-UMFR: a whole file that the author selects is one that the application can read.
+fn check_file(disk: &Disk<'_>, conflict: &Conflict, value: Option<&Value>) -> Result<(), String> {
+    if conflict.piece.kind != PieceKind::File {
+        return Ok(());
     }
-    Ok(Value::from(text))
+    let Some(value) = value else { return Ok(()) };
+    let bytes = disk.blob(value).ok_or(super::disk::ERR_WRITE)?;
+    let is_record = conflict.piece.key.first().is_some_and(|rel| rel == crate::drafts::RECORD_FILE);
+    let is_valid = match (super::tree::rule_of(&conflict.unit.path).1, String::from_utf8(bytes)) {
+        (Join::Plan, Ok(text)) => crate::flow_validation::model::parse_valid(&text).is_ok(),
+        (Join::Record, Ok(text)) => text.parse::<toml_edit::Document>().is_ok(),
+        (_, Ok(text)) if is_record => text.parse::<toml_edit::Document>().is_ok(),
+        (Join::Plan | Join::Record, Err(_)) => false,
+        _ => !is_record,
+    };
+    is_valid.then_some(()).ok_or(super::disk::ERR_INVALID.to_string())
+}
+
+/// The keys whose value is a word of the author. Each other word is one of a list that
+/// the application knows, so nobody types it.
+const OWN_WORDS: &[&str] = &["name", "nickname", "title", "release", "due"];
+
+/// CFP-FR-SQJW, CFR-FR-UMFR: a value that the author typed, in the type of the two
+/// versions.
+pub fn typed(text: Option<&str>, conflict: &Conflict) -> Result<Value, String> {
+    let refused = || super::disk::ERR_INVALID.to_string();
+    let text = text.ok_or_else(refused)?;
+    if conflict.piece.kind == PieceKind::Text {
+        return Ok(Value::from(text));
+    }
+    if conflict.piece.kind != PieceKind::Value {
+        return Err(refused());
+    }
+    let values = [&conflict.in_use.value, &conflict.waiting.value];
+    if values.iter().any(|value| value.as_ref().is_some_and(Value::is_number)) {
+        let number: Value = serde_json::from_str(text.trim()).map_err(|_| refused())?;
+        // Each number of the branch is a count or a time.
+        let is_usable = number.as_u64().is_some_and(|number| number > 0);
+        return is_usable.then_some(number).ok_or_else(refused);
+    }
+    let is_own = conflict.piece.key.last().is_some_and(|key| OWN_WORDS.contains(&key.as_str()));
+    let text = text.trim();
+    (is_own && !text.is_empty() && !text.contains('\n'))
+        .then(|| Value::from(text))
+        .ok_or_else(refused)
 }
 
 fn plan_entries(disk: &Disk<'_>, path: &str) -> Vec<PlanEntry> {
@@ -291,10 +357,11 @@ struct Changed {
     open: usize,
 }
 
-/// A save of the open plan made conflicts.
+/// A save of the open plan made conflicts. The pass that commits the save finds them as
+/// new ones and starts the one turn of the agent (CFR-FR-CKAE).
 pub fn on_saved<R: tauri::Runtime>(app: &tauri::AppHandle<R>, new: usize) {
     if new > 0 {
-        on_join(app, new);
+        announce_now(app);
     }
 }
 

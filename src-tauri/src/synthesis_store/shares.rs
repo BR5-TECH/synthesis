@@ -12,6 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use git2::{IndexEntry, ObjectType, Oid, Repository, RepositoryState, Status};
 
@@ -35,6 +36,24 @@ pub struct Shares {
     all: bool,
     /// The decisions about conflicts that the commit holds.
     decided: BTreeSet<Mark>,
+}
+
+/// The tasks that a decision shares, until their commit. The file of such a task differs
+/// from the branch for a moment, and it is not held (CFR-FR-SEBT).
+static SHARING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+fn sharing() -> MutexGuard<'static, BTreeSet<String>> {
+    SHARING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A decision shares the task with the next commit.
+pub fn begin_share(id: &str) {
+    sharing().insert(id.to_string());
+}
+
+/// Whether a decision shares the task with the next commit.
+pub fn is_sharing(id: &str) -> bool {
+    sharing().contains(id)
 }
 
 impl Shares {
@@ -249,7 +268,9 @@ pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String>
 
     index.write().map_err(text("index"))?;
     let tree_id = index.write_tree().map_err(text("tree"))?;
+    let is_done = |id: &String| shares.all || shares.ids.contains(id);
     if tree_id == parent_tree.id() {
+        sharing().retain(|id| !is_done(id));
         return Ok(Pass { outcome: CommitOutcome::Nothing, held });
     }
     let tree = repo.find_tree(tree_id).map_err(text("tree"))?;
@@ -264,6 +285,7 @@ pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String>
     }
     repo.commit(Some("HEAD"), &signature, &signature, &message, &tree, &[&parent])
         .map_err(text("commit"))?;
+    sharing().retain(|id| !is_done(id));
     Ok(Pass { outcome: CommitOutcome::Committed, held })
 }
 

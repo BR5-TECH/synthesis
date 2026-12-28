@@ -270,7 +270,7 @@ fn each_other_file_joins_by_its_rule() {
             &n0,
             &n1,
             &n2,
-            vec![(UnitKind::Note, OneValue, "body")],
+            vec![(UnitKind::Note, PieceKind::Text, "body")],
         ),
         (
             "a file that nobody knows",

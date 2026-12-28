@@ -20,7 +20,7 @@ const CUT_LINE: &str = "\n[The result was cut at 6000 characters.]";
 
 /// DLG-FR-WRDE, DLG-FR-LTNE: the only tools, besides MCP tools, that a
 /// sub-agent is attached.
-pub(super) const SUB_AGENT_TOOLS: [&str; 30] = [
+pub(super) const SUB_AGENT_TOOLS: [&str; 31] = [
     // MEM-FR-EZGH.
     crate::tools::memory_tools::RECALL,
     crate::tools::read_discussion::READ_DISCUSSION,
@@ -50,6 +50,7 @@ pub(super) const SUB_AGENT_TOOLS: [&str; 30] = [
     crate::tools::factory_tools::READ_FACTORY_INBOX,
     crate::tools::factory_tools::READ_FACTORY_SPEND,
     crate::tools::factory_tools::READ_RUN_FACTS,
+    crate::tools::conflict_tools::READ_CONFLICTS,
     crate::tools::factory_tools::READ_RUN_ACTIVITY,
     crate::tools::factory_tools::READ_TASK_COVERAGE,
 ];
@@ -58,7 +59,7 @@ pub(super) const SUB_AGENT_TOOLS: [&str; 30] = [
 /// does not get. Each tool of such a turn stands in one of the two lists, and
 /// the test of the tool sets keeps it so.
 #[cfg(test)]
-pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 30] = [
+pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 31] = [
     crate::tools::memory_tools::REMEMBER,
     crate::tools::memory_tools::CONFIRM,
     crate::tools::memory_tools::FORGET,
@@ -82,6 +83,7 @@ pub(super) const WITHHELD_FROM_SUB_AGENTS: [&str; 30] = [
     crate::tools::factory_tools::PROPOSE_RUN_START,
     crate::tools::factory_tools::PROPOSE_FOCUS,
     crate::tools::factory_tools::SHOW_DECISIONS,
+    crate::tools::conflict_tools::SUGGEST_CONFLICT_ANSWERS,
     crate::tools::factory_tools::PAUSE_FACTORY_RUNS,
     crate::tools::factory_tools::MESSAGE_RUN,
     crate::tools::factory_tools::RESTART_RUN_TURN,

@@ -1,4 +1,3 @@
-use rig::tool::PortableTool as _;
 use serde_json::json;
 
 use super::*;

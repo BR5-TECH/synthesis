@@ -19,6 +19,9 @@ pub fn join(before: &str, here: &str, there: &str) -> Option<Joined> {
     Some(Joined { text: result.to_string(), clashes: walk.clashes, fitted: walk.fitted })
 }
 
+/// The keys that hold a text of a person, also where it has one line.
+const TEXTS: [&str; 3] = ["body", "instructions", "draftTemplate"];
+
 struct Walk {
     clashes: Vec<Clash>,
     fitted: usize,
@@ -93,7 +96,8 @@ impl Walk {
                 return;
             }
         }
-        let is_text = [&h, &t].iter().any(|v| text(v).is_some_and(|s| s.trim_end().contains('\n')));
+        let is_long = |v: &Option<Value>| text(v).is_some_and(|s| s.trim_end().contains('\n'));
+        let is_text = TEXTS.contains(&key) || is_long(&h) || is_long(&t);
         let is_table = [&here, &there].iter().any(|item| matches!(item, Some(Item::Table(_))));
         let kind = match (is_text, is_table) {
             (_, true) => PieceKind::Presence,

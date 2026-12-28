@@ -30,12 +30,15 @@ pub fn join(before: &str, here: &str, there: &str) -> Option<Joined> {
         );
         plan.insert(list.into(), Value::Array(joined.into_iter().map(Value::Object).collect()));
     }
-    for id in found.presences() {
-        plan = with_rest_of(plan, &there, &id);
-    }
+    plan = found.with_rest(plan, &there);
     drop_repeats(&mut plan);
     if !is_valid(&plan) {
         plan = take_back(plan, &before, &here, &there, &mut found)?;
+        // What came back brings its links and its items too.
+        let more = found.with_rest(plan.clone(), &there);
+        if is_valid(&more) {
+            plan = more;
+        }
     }
     // The presence of an item is that of all that goes with it.
     for clash in found.clashes.iter_mut().filter(|c| c.piece.kind == PieceKind::Presence) {
@@ -43,6 +46,12 @@ pub fn join(before: &str, here: &str, there: &str) -> Option<Joined> {
         clash.before = whole(&before, id);
         clash.here = whole(&here, id);
         clash.there = whole(&plan, id);
+        if let (Some(Value::Object(item)), None) = (&mut clash.here, &clash.there) {
+            let above = missing_above(&here, &plan, id);
+            if !above.is_empty() {
+                item.insert(ABOVE.into(), Value::Array(above));
+            }
+        }
     }
     Some(Joined { text: write(&plan)?, clashes: found.clashes, fitted: found.fitted })
 }
@@ -54,10 +63,17 @@ struct Found {
 }
 
 impl Found {
-    /// The items whose presence is a conflict.
-    fn presences(&self) -> Vec<String> {
-        let presence = |c: &&Clash| c.piece.kind == PieceKind::Presence;
-        self.clashes.iter().filter(presence).map(|c| c.piece.key[1].clone()).collect()
+    /// This computer removed items that the remote changed. They stay until the author
+    /// decides, so their links and the items below them stay too.
+    fn with_rest(&self, plan: Entry, there: &Entry) -> Entry {
+        let removed = |c: &&Clash| c.piece.kind == PieceKind::Presence && c.here.is_none();
+        self.clashes.iter().filter(removed).fold(plan, |plan, clash| {
+            let id = &clash.piece.key[1];
+            match (find(&entries(&plan, ITEMS), id), whole(there, id)) {
+                (Some(_), Some(value)) => put_whole(&plan, id, Some(value)),
+                _ => plan,
+            }
+        })
     }
 
     /// The fields of one object, but the lists of entries.
@@ -188,6 +204,25 @@ impl Found {
 /// In the value of an item that is there or not: its links, and the items below it.
 const LINKS: &str = "links";
 const BELOW: &str = "below";
+/// In the version that waits: the items above it that the plan does not have any more.
+pub const ABOVE: &str = "above";
+
+/// The items above an item in `here` that `plan` does not have, the nearest first.
+fn missing_above(here: &Entry, plan: &Entry, id: &str) -> Vec<Value> {
+    let (all, there) = (entries(here, ITEMS), entries(plan, ITEMS));
+    let parent = |id: &str| find(&all, id)?.get(PARENT)?.as_str().map(str::to_string);
+    let mut missing: Vec<Value> = Vec::new();
+    let mut next = parent(id);
+    while let Some(item) = next.as_deref().and_then(|id| find(&all, id)) {
+        let is_known = find(&there, id_of(item).unwrap_or_default()).is_some();
+        if is_known || missing.len() > all.len() {
+            break;
+        }
+        missing.push(Value::Object(item.clone()));
+        next = parent(id_of(item).unwrap_or_default());
+    }
+    missing
+}
 
 /// The items below an item, the nearest first.
 fn below(plan: &Entry, id: &str) -> Vec<Entry> {
@@ -243,9 +278,15 @@ fn put_whole(plan: &Entry, id: &str, value: Option<Value>) -> Entry {
         return with(&plan, &key(ITEMS, id), None);
     };
     let (links, below) = (entries(&item, LINKS), entries(&item, BELOW));
-    item.remove(LINKS);
-    item.remove(BELOW);
-    let mut plan = with(plan, &key(ITEMS, id), Some(Value::Object(item)));
+    let mut plan = plan.clone();
+    for above in entries(&item, ABOVE).into_iter().rev() {
+        let id = id_of(&above).unwrap_or_default().to_string();
+        if find(&entries(&plan, ITEMS), &id).is_none() {
+            plan = with(&plan, &key(ITEMS, &id), Some(Value::Object(above)));
+        }
+    }
+    [LINKS, BELOW, ABOVE].iter().for_each(|part| drop(item.remove(*part)));
+    let mut plan = with(&plan, &key(ITEMS, id), Some(Value::Object(item)));
     for (list, all) in [(ITEMS, below), (EDGES, links)] {
         for entry in all {
             let Some(id) = id_of(&entry).map(str::to_string) else { continue };
@@ -258,21 +299,16 @@ fn put_whole(plan: &Entry, id: &str, value: Option<Value>) -> Entry {
                 _ => true,
             });
             if !is_here && fits {
-                plan = with(&plan, &key(list, &id), Some(Value::Object(entry)));
+                let next = with(&plan, &key(list, &id), Some(Value::Object(entry)));
+                // A link that makes a loop with a newer link of the other side stays out.
+                if list == ITEMS || is_valid(&next) || !is_valid(&plan) {
+                    plan = next;
+                }
             }
         }
     }
     drop_repeats(&mut plan);
     plan
-}
-
-/// This computer removed an item that the remote changed. It stays until the author
-/// decides, so its links and the items below it stay too.
-fn with_rest_of(plan: Entry, there: &Entry, id: &str) -> Entry {
-    match (find(&entries(&plan, ITEMS), id), whole(there, id)) {
-        (Some(_), Some(value)) => put_whole(&plan, id, Some(value)),
-        _ => plan,
-    }
 }
 
 /// CFR-FR-REXU: take back changes of this computer until the plan is valid:
@@ -469,6 +505,19 @@ pub fn put(text: &str, key: &[String], value: Option<Value>) -> Option<String> {
         [list, id] if list == ITEMS => put_whole(&plan, id, value),
         _ => with(&plan, key, value),
     };
+    write(&plan)
+}
+
+/// CFR-FR-YCUT: take an item out again, with the items above it that only came back for it.
+pub fn take_out(text: &str, key: &[String], waiting: Option<&Value>) -> Option<String> {
+    let mut plan = put_whole(&read(text)?, &key[1], None);
+    let above = waiting.and_then(Value::as_object).map(|item| entries(item, ABOVE));
+    for item in above.unwrap_or_default() {
+        let id = id_of(&item)?;
+        if find(&entries(&plan, ITEMS), id) == Some(&item) && below(&plan, id).is_empty() {
+            plan = put_whole(&plan, id, None);
+        }
+    }
     write(&plan)
 }
 

@@ -782,6 +782,15 @@ fn the_commit_of_a_join_names_the_decision() {
     write_in(&two.dir, SETTINGS, "runs = 7\n");
     commit_shared(&store, &Shares::default()).unwrap();
     assert!(!message().contains("Decided: "));
+    // The author puts the file back before the commit: there is no decision to tell.
+    two.desk().undo(&conflict.id).unwrap();
+    let conflict = two.desk().list().unwrap().conflicts.remove(0);
+    two.desk().decide(vec![answer(&conflict, Use::Waiting, None)]).unwrap();
+    write_in(&two.dir, SETTINGS, "runs = 7\n");
+    commit_shared(&store, &Shares::default()).unwrap();
+    write_in(&two.dir, SETTINGS, "runs = 9\n");
+    commit_shared(&store, &Shares::default()).unwrap();
+    assert!(!message().contains("Decided: "), "{}", message());
 }
 
 // CFR-FR-HJGR: the remote changes the passage two times, and another part too. The held
@@ -803,4 +812,133 @@ fn a_passage_that_changes_again_has_one_row() {
     commit_shared(&store, &Shares::default()).unwrap();
     two.push();
     assert_eq!(two.values(), [(Some(json!("Mine\n")), Some(json!("A2\n")))]);
+}
+
+/// A plan with the feature `f` and what stands below it.
+fn tree_plan(items: &[(&str, &str, Option<&str>)], links: &[(&str, &str)]) -> String {
+    let item = |(id, name, parent): &(&str, &str, Option<&str>)| {
+        let kind = if id.starts_with('f') { "feature" } else { "task" };
+        let mut item = json!({ "id": id, "kind": kind, "name": name });
+        if let Some(parent) = parent {
+            item["parentId"] = json!(parent);
+        }
+        item
+    };
+    let link = |(from, to): &(&str, &str)| json!({ "id": format!("{from}-{to}"), "from": from, "to": to, "type": "blocks" });
+    json!({
+        "version": 3,
+        "items": items.iter().map(item).collect::<Vec<_>>(),
+        "edges": links.iter().map(link).collect::<Vec<_>>(),
+    })
+    .to_string()
+}
+
+fn names_of(text: &str) -> Vec<String> {
+    let plan: Value = serde_json::from_str(text).unwrap();
+    let all = |list: &str, key: &str| -> Vec<String> {
+        let list = plan[list].as_array().unwrap();
+        list.iter().map(|entry| entry[key].as_str().unwrap().to_string()).collect()
+    };
+    let mut names = [all("items", "name"), all("edges", "id")].concat();
+    names.sort();
+    names
+}
+
+// CFR-FR-HESI, CFR-FR-REXU: this person deleted a feature with its tasks, and the colleague
+// renamed one of the tasks. All of the feature stays until the answer.
+#[test]
+fn a_change_below_a_deleted_item_keeps_all_of_it() {
+    let of = |name: &str| {
+        let all = [
+            ("f0", "Other", None),
+            ("f", "F", None),
+            ("t1", name, Some("f")),
+            ("t2", "T2", Some("f")),
+            ("t3", "T3", Some("f")),
+        ];
+        tree_plan(&all, &[("t1", "t2"), ("t2", "f0")])
+    };
+    let mine = tree_plan(&[("f0", "Other", None)], &[]);
+    let two = Two::shared(&[(PLAN, &of("T1"))], &[(PLAN, &of("New"))], &[(PLAN, &mine)]);
+    let all = ["F", "New", "Other", "T2", "T3", "t1-t2", "t2-f0"];
+    assert_eq!(names_of(&two.there(PLAN).unwrap()), all);
+    let list = two.desk().list().unwrap().conflicts;
+    let feature = list.iter().find(|c| c.piece.key[1] == "f").unwrap();
+    two.send(two.desk().decide(vec![answer(feature, Use::Waiting, None)]).unwrap().1);
+    assert_eq!(names_of(&two.there(PLAN).unwrap()), ["Other"]);
+    assert_eq!(two.desk().list().unwrap().conflicts.iter().filter(|c| c.is_open()).count(), 0);
+    two.send(two.desk().undo(&feature.id).unwrap().1);
+    assert_eq!(names_of(&two.there(PLAN).unwrap()), all);
+}
+
+// CFR-FR-HESI, CFR-FR-YCUT: the colleague deleted the feature with its tasks, and this
+// person renamed a task of it, or added one. The task comes back with what stood above it.
+#[test]
+fn a_task_of_a_deleted_feature_comes_back_with_the_feature() {
+    let base = tree_plan(&[("f0", "Other", None), ("f", "F", None), ("t1", "T1", Some("f"))], &[]);
+    let theirs = tree_plan(&[("f0", "Other", None)], &[]);
+    let renamed =
+        tree_plan(&[("f0", "Other", None), ("f", "F", None), ("t1", "Mine", Some("f"))], &[]);
+    let added = tree_plan(
+        &[
+            ("f0", "Other", None),
+            ("f", "F", None),
+            ("t1", "T1", Some("f")),
+            ("t2", "Mine", Some("f")),
+        ],
+        &[],
+    );
+    for mine in [renamed, added] {
+        let two = Two::shared(&[(PLAN, &base)], &[(PLAN, &theirs)], &[(PLAN, &mine)]);
+        assert_eq!(names_of(&two.there(PLAN).unwrap()), ["Other"]);
+        let list = two.desk().list().unwrap().conflicts;
+        let task =
+            list.iter().find(|c| c.waiting.value.as_ref().is_some_and(|v| v["name"] == "Mine"));
+        let task = task.unwrap();
+        let (outcome, written) = two.desk().decide(vec![answer(task, Use::Waiting, None)]).unwrap();
+        assert_eq!((outcome.refused.len(), outcome.renewed.len()), (0, 0));
+        two.send(written);
+        assert_eq!(names_of(&two.there(PLAN).unwrap()), ["F", "Mine", "Other"]);
+        two.send(two.desk().undo(&task.id).unwrap().1);
+        assert_eq!(names_of(&two.there(PLAN).unwrap()), ["Other"]);
+    }
+}
+
+// CFR-FR-SEBT: an answer that was refused shares nothing, also not later.
+#[test]
+fn a_refused_answer_shares_no_later_edit() {
+    let base = task_files("Refunds", "active", "# T\n\nA\n");
+    let theirs = task_files("Partial refunds", "active", "# T\n\nA\n");
+    let mine = task_files("Refunds in parts", "active", "# T\n\nA\n");
+    let two = Two::shared(&borrowed(&base), &borrowed(&theirs), &borrowed(&mine));
+    let conflict = two.desk().list().unwrap().conflicts.remove(0);
+    let long = "x".repeat(400);
+    let (outcome, _) = two.desk().decide(vec![answer(&conflict, Use::Text, Some(&long))]).unwrap();
+    assert_eq!(outcome.refused.len(), 1);
+    write_in(&two.dir, &base[1].0, "# T\n\nNot ready\n");
+    let conflict = two.desk().list().unwrap().conflicts.remove(0);
+    assert!(conflict.held);
+    two.send(two.desk().decide(vec![answer(&conflict, Use::Waiting, None)]).unwrap().1);
+    assert_eq!(two.there(&base[1].0).as_deref(), Some("# T\n\nA\n"));
+}
+
+// CFR-FR-IERM: a task that the colleague moved after the conflict comes back where it was.
+#[test]
+fn a_moved_task_comes_back_in_its_new_folder() {
+    let base = task_files("Refunds", "active", "# T\n\nA\n");
+    let second = task_files("Refunds", "active", "# T\n\nA2\n");
+    let gone: Vec<(&str, &str)> = base.iter().map(|(path, _)| (path.as_str(), "")).collect();
+    let two = Two::shared(&borrowed(&base), &borrowed(&second), &gone);
+    two.desk().list().unwrap();
+    colleague_does(&two.bare, &two.world.dir.path().join("again"), |clone| {
+        std::fs::create_dir_all(clone.join(".synthesis/drafts/Pay")).unwrap();
+        std::fs::rename(clone.join(TASK), clone.join(TASK.replace("Core", "Pay"))).unwrap();
+    });
+    two.share();
+    let conflict = two.desk().list().unwrap().conflicts.remove(0);
+    two.send(two.desk().decide(vec![answer(&conflict, Use::Waiting, None)]).unwrap().1);
+    let new = base[1].0.replace("Core", "Pay");
+    assert_eq!((two.there(&base[1].0), two.there(&new)), (None, None));
+    two.send(two.desk().undo(&conflict.id).unwrap().1);
+    assert_eq!((two.there(&base[1].0), two.there(&new).as_deref()), (None, Some("# T\n\nA2\n")));
 }

@@ -255,8 +255,11 @@ fn decide_one(
         // An undo needs the version that goes, also where no commit has it.
         super::arrive::keep(disk.repo, conflict.in_use.value.as_ref(), true);
         // A join can commit the file at once, so the mark comes first.
+        let is_new = !conflict.unit.id.as_deref().is_some_and(shares::is_sharing);
         written = written_of(disk, conflict, true, is_held);
         stands = disk.write(conflict, &stands, value.as_ref()).inspect_err(|_| {
+            // CFR-FR-SEBT: a later edit of the task is not shared by an answer that failed.
+            written.tasks.iter().filter(|_| is_new).for_each(|id| shares::forget_share(id));
             if let Some(mark) = Mark::of(conflict) {
                 shares::forget_mark(disk.repo, &mark);
             }
@@ -334,7 +337,11 @@ pub fn typed(text: Option<&str>, conflict: &Conflict) -> Result<Value, String> {
     if values.iter().any(|value| value.as_ref().is_some_and(Value::is_number)) {
         let number: Value = serde_json::from_str(text.trim()).map_err(|_| refused())?;
         let is_usable = number.as_i64().is_some_and(|number| {
-            crate::project_settings::accepts_number(&conflict.piece.key, number)
+            let key = &conflict.piece.key;
+            match conflict.unit.kind {
+                UnitKind::Agent => crate::agents::accepts_number(key, number),
+                _ => crate::project_settings::accepts_number(key, number),
+            }
         });
         return is_usable.then_some(number).ok_or_else(refused);
     }

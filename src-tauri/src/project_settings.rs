@@ -414,7 +414,6 @@ pub(crate) const GRADUATION_CONCURRENCY_KEY: &str = "graduationConcurrencyLimit"
 /// limit.
 pub(crate) const LEGACY_STREAM_CONCURRENCY_KEY: &str = "streamConcurrencyLimit";
 
-/// `<project_root>/.synthesis`.
 /// Whether a number is one that `project.toml` keeps for a key. Each other one reads as
 /// unset, so nobody could see why a setting has no effect (CFP-FR-SQJW).
 pub fn accepts_number(key: &[String], value: i64) -> bool {
@@ -442,6 +441,7 @@ pub fn accepts_number(key: &[String], value: i64) -> bool {
     }
 }
 
+/// `<project_root>/.synthesis`.
 fn synthesis_dir(root: &Path) -> PathBuf {
     root.join(".synthesis")
 }

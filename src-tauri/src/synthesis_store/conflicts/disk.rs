@@ -27,14 +27,24 @@ pub struct Disk<'a> {
 }
 
 /// Whether two values are one. A file is its content, and a whole task is that of its
-/// files.
+/// folder and its files.
 pub fn same(a: Option<&Value>, b: Option<&Value>) -> bool {
     let content = |value: Option<&Value>| match value? {
-        Value::Object(entries) if entries.contains_key("dir") => entries.get("files").cloned(),
+        Value::Object(entries) if entries.contains_key("dir") => {
+            Some(json!([entries.get("dir"), entries.get("files")]))
+        }
+        // What stood above an item is no part of the item.
+        Value::Object(entries) if entries.contains_key(plan::ABOVE) => {
+            let mut entries = entries.clone();
+            entries.remove(plan::ABOVE);
+            Some(Value::Object(entries))
+        }
         value => value.get("blob").cloned(),
     };
     match (content(a), content(b)) {
         (Some(a), Some(b)) => a == b,
+        (Some(a), None) => Some(&a) == b,
+        (None, Some(b)) => a == Some(&b),
         _ => a == b,
     }
 }
@@ -163,6 +173,9 @@ impl Disk<'_> {
         let now = self.root.read_text(&path).map_err(|_| ERR_WRITE)?;
         let text = match (rule_of(&conflict.unit.path).1, piece.kind, value) {
             (Join::Plan, PieceKind::Links, Some(link)) => plan::put_link(&now, &piece.key, link),
+            (Join::Plan, PieceKind::Presence, None) => {
+                plan::take_out(&now, &piece.key, conflict.waiting.value.as_ref())
+            }
             (Join::Plan, _, value) => plan::put(&now, &piece.key, value.cloned()),
             _ => table::put(&now, &piece.key, value),
         };

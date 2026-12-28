@@ -60,11 +60,17 @@ fn place_of(repo: &Repository) -> PathBuf {
     repo.workdir().unwrap_or(repo.path()).to_path_buf()
 }
 
-/// A decision goes into the next commit: its task, and its mark.
-pub fn begin_share(repo: &Repository, task: Option<&str>, mark: Option<&Mark>) {
+/// A decision goes into the next commit: its task, and its mark. Answers whether the task
+/// is new there.
+pub fn begin_share(repo: &Repository, task: Option<&str>, mark: Option<&Mark>) -> bool {
     let mut pending = pending();
-    pending.tasks.extend(task.map(str::to_string));
     pending.marks.extend(mark.map(|mark| (place_of(repo), mark.clone())));
+    task.is_some_and(|task| pending.tasks.insert(task.to_string()))
+}
+
+/// The decision was not written, so its task is shared by nobody.
+pub fn forget_share(task: &str) {
+    pending().tasks.remove(task);
 }
 
 /// The decision was not written, or the author took it back before its commit.
@@ -294,8 +300,17 @@ pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String>
     index.write().map_err(text("index"))?;
     let tree_id = index.write_tree().map_err(text("tree"))?;
     let is_done = |id: &String| shares.all || shares.ids.contains(id);
+    // The author put a file back before its commit, so no decision about it is left.
+    let settle_marks = |done: &[Mark]| {
+        let here = place_of(repo);
+        let waits = |mark: &Mark| {
+            matches!(place(&format!("{}/", mark.path)), Place::Task { .. }) && !done.contains(mark)
+        };
+        pending().marks.retain(|(place, mark)| *place != here || waits(mark));
+    };
     if tree_id == parent_tree.id() {
         pending().tasks.retain(|id| !is_done(id));
+        settle_marks(&[]);
         return Ok(Pass { outcome: CommitOutcome::Nothing, held });
     }
     let tree = repo.find_tree(tree_id).map_err(text("tree"))?;
@@ -325,7 +340,7 @@ pub fn commit_shared(repo: &Repository, shares: &Shares) -> Result<Pass, String>
     repo.commit(Some("HEAD"), &signature, &signature, &message, &tree, &[&parent])
         .map_err(text("commit"))?;
     pending().tasks.retain(|id| !is_done(id));
-    pending().marks.retain(|(place, mark)| *place != here || !marks.contains(mark));
+    settle_marks(&marks);
     Ok(Pass { outcome: CommitOutcome::Committed, held })
 }
 

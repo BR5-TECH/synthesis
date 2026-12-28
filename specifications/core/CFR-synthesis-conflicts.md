@@ -28,7 +28,7 @@ Joins the `synthesis` branch of several computers, and keeps each question that 
 14. **CFR-FR-IFHX** The pieces of `project.toml`, `library.toml`, an agent, a note, and the record of a task are its keys, with the path of tables. A key that no build knows joins as each other key. The joined file keeps the layout and the keys of the remote file.
 15. **CFR-FR-GKRP** The later value of a save time stays. The key `updatedAt` or `updated_at` is never a conflict.
 16. **CFR-FR-EGUV** `proof.html` and `proof.toml` of a task come together from the side with the newer proof. They are never a conflict.
-17. **CFR-FR-HESI** Where one side removed a unit or an item that the other side changed, its presence is the conflict. The presence of an item of the plan has its links and all items below it, which stay, go, and come back with it. Where the remote removed it, it is gone from the joined commit, and the waiting version is complete.
+17. **CFR-FR-HESI** Where one side removed a unit or an item that the other side changed, its presence is the conflict. The presence of an item of the plan has its links and all items below it, which stay, go, and come back with it. An item whose place is gone comes back with the items that stood above it. Where the remote removed it, it is gone from the joined commit, and the waiting version is complete.
 18. **CFR-FR-GLLW** Where a task has the status implemented on one side, and the other side changed its text, the text of the implemented side is in use, and all edits of the other side are one conflict. No decision puts these edits into the implemented task.
 19. **CFR-FR-TCMF** An image with two versions is one conflict with both images.
 

@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use super::*;
 use serde_json::json;
 
@@ -238,4 +240,121 @@ fn links_that_make_a_loop_are_one_conflict() {
     assert_eq!(clash.there, Some(edge("e9", "t2", "t1")));
     let put = put_link(&joined.text, &clash.piece.key, clash.here.as_ref().unwrap()).unwrap();
     assert_eq!(edges(&put), ["e1", "e2"]);
+}
+
+/// A plan of features and tasks after some random edits. The numbers come from a fixed
+/// start, so each run has the same plans.
+fn edited(plan: &str, next: &mut impl FnMut(usize) -> usize, edits: usize, tag: &str) -> String {
+    let mut plan = plan.to_string();
+    for step in 0..edits {
+        let read: Value = serde_json::from_str(&plan).unwrap();
+        let items = read["items"].as_array().unwrap().clone();
+        let ids: Vec<&str> = items.iter().map(|item| item["id"].as_str().unwrap()).collect();
+        let features: Vec<&str> = ids.iter().copied().filter(|id| id.starts_with('f')).collect();
+        if ids.is_empty() {
+            return plan;
+        }
+        let id = ids[next(ids.len())];
+        let key = |parts: &[&str]| parts.iter().map(|part| part.to_string()).collect::<Vec<_>>();
+        let new = format!("t{tag}{step}");
+        let changed = match next(6) {
+            0 => put(&plan, &key(&["items", id]), None),
+            1 => put(&plan, &key(&["items", id, "name"]), Some(json!(format!("{tag}{step}")))),
+            2 if !features.is_empty() && id.starts_with('t') => {
+                let parent = features[next(features.len())];
+                put(&plan, &key(&["items", id, "parentId"]), Some(json!(parent)))
+            }
+            3 if !features.is_empty() => {
+                let parent = features[next(features.len())];
+                let item = json!({ "id": new, "kind": "task", "name": new, "parentId": parent });
+                put(&plan, &key(&["items", &new]), Some(item))
+            }
+            4 => {
+                let to = ids[next(ids.len())];
+                let link =
+                    json!({ "id": format!("e{new}"), "from": id, "to": to, "type": "blocks" });
+                put(&plan, &key(&["edges", &format!("e{new}")]), Some(link))
+            }
+            _ => None,
+        };
+        plan = changed.unwrap_or(plan);
+    }
+    plan
+}
+
+// CFR-FR-HESI, CFR-FR-REXU, CFR-FR-QECI, CFR-FR-YCUT, SBY-FR-UVHN: for random edits of both
+// sides, the joined plan is valid, what the remote has below a disputed item stays, and each
+// waiting version can be taken and taken back.
+#[test]
+fn random_edits_of_two_people_join_and_can_be_decided() {
+    let mut state = 7u64;
+    let mut next = |below: usize| {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (state >> 33) as usize % below
+    };
+    let feature = |id: &str| json!({ "id": id, "kind": "feature", "name": id });
+    let child =
+        |id: &str, of: &str| json!({ "id": id, "kind": "task", "name": id, "parentId": of });
+    let link = |id: &str, from: &str, to: &str| json!({ "id": id, "from": from, "to": to, "type": "blocks" });
+    let base = plan(
+        json!([
+            feature("f1"),
+            feature("f2"),
+            child("t1", "f1"),
+            child("t2", "f1"),
+            child("t3", "f2"),
+            child("t4", "f2")
+        ]),
+        json!([link("e1", "t1", "t2"), link("e2", "t2", "t3"), link("e3", "f1", "f2")]),
+    );
+    let parts = |text: &str| -> BTreeSet<String> {
+        let plan: Value = serde_json::from_str(text).unwrap();
+        let of = |list: &str| plan[list].as_array().unwrap().clone();
+        of("items").iter().chain(&of("edges")).map(Value::to_string).collect()
+    };
+    let (mut disputed, mut taken) = (0, 0);
+    for case in 0..600 {
+        let (a, b) = (1 + next(4), 1 + next(4));
+        let here = edited(&base, &mut next, a, "h");
+        let there = edited(&base, &mut next, b, "r");
+        let told = || format!("case {case}\nhere {here}\nthere {there}");
+        let joined = join(&base, &here, &there).unwrap_or_else(|| panic!("no plan: {}", told()));
+        assert!(crate::flow_validation::validate(&joined.text).valid, "{}", told());
+        for clash in &joined.clashes {
+            disputed += 1;
+            let key = &clash.piece.key;
+            let is_presence = clash.piece.kind == PieceKind::Presence;
+            assert_eq!(
+                &clash.here,
+                &if is_presence { clash.here.clone() } else { get(&here, key) }
+            );
+            if is_presence && clash.here.is_none() {
+                let below = |text: &str| -> BTreeSet<String> {
+                    let whole = get(text, key).unwrap();
+                    let list = whole["below"].as_array().cloned().unwrap_or_default();
+                    list.iter().map(|item| item["id"].to_string()).collect()
+                };
+                let (kept, all) = (parts(&joined.text), below(&there));
+                let is_kept =
+                    |id: &String| kept.iter().any(|part| part.contains(&format!("\"id\":{id}")));
+                assert!(all.iter().all(is_kept), "{key:?} lost something: {}", told());
+            }
+            let put_it = |text: &str, value: Option<&Value>| match (clash.piece.kind, value) {
+                (PieceKind::Links, Some(link)) => put_link(text, key, link),
+                (PieceKind::Presence, None) => take_out(text, key, clash.here.as_ref()),
+                _ => put(text, key, value.cloned()),
+            };
+            // A link that makes a loop with others, or a parent that is gone, is refused.
+            let Some(with_mine) = put_it(&joined.text, clash.here.as_ref()) else {
+                assert!(!is_presence, "{key:?} cannot be taken: {}", told());
+                continue;
+            };
+            taken += 1;
+            if clash.piece.kind != PieceKind::Links {
+                let back = put_it(&with_mine, clash.there.as_ref()).unwrap();
+                assert_eq!(parts(&back), parts(&joined.text), "{key:?} undo: {}", told());
+            }
+        }
+    }
+    assert!(disputed > 100 && taken * 10 > disputed * 8, "{taken} of {disputed}");
 }

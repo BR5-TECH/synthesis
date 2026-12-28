@@ -46,6 +46,13 @@ pub use commands::{
 pub use default_agent::{DEFAULT_AGENT_ID, DEFAULT_AGENT_NICKNAME};
 pub use identity::AgentIdentity;
 
+/// Whether a number is one that an agent keeps for a key.
+pub fn accepts_number(key: &[String], value: i64) -> bool {
+    use crate::voice_ai::speech_options::{SPEED_MAX_PERCENT, SPEED_MIN_PERCENT};
+    let bounds = i64::from(SPEED_MIN_PERCENT)..=i64::from(SPEED_MAX_PERCENT);
+    key.last().is_some_and(|key| key == "voiceSpeedPercent") && bounds.contains(&value)
+}
+
 /// One write of the agent stores at a time, so the background write of a
 /// generated card (AGR-FR-ZHKP) never loses a newer edit.
 static AGENT_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());

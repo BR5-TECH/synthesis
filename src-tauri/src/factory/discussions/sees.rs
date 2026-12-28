@@ -575,15 +575,15 @@ fn unpublished_entry(
     let after = s.order_of(change);
     // MPR-FR-INZT: no rework is possible once the issue or the task exists.
     let state = if change.item_id.is_some() || change.issue.is_some() {
-        "The creation of its task started and did not end. You cannot change it."
+        "Its addition to the plan started and did not end. You cannot change it."
     } else {
-        "It has no task yet."
+        "It is not in the plan yet."
     };
     let order = if after.is_empty() { "nothing".to_string() } else { after.join(", ") };
     let text =
         format!("Task {}. {state} It waits for: {order}.\n\n{}\n", change.task_id, prompt.content);
-    let label = format!("Task {} (no task yet)", prompt.task.name);
-    Some(entry("change_request", label, Some(change.task_id.clone()), text))
+    let label = format!("Task {} (not in the plan)", prompt.task.name);
+    Some(entry("task_text", label, Some(change.task_id.clone()), text))
 }
 
 /// FDS-FR-YUXW, FDS-FR-QYRM: the task text of an item.
@@ -593,7 +593,7 @@ fn task_entry<R: Runtime>(reader: &Reader<'_, R>, item_id: &str) -> Option<Assem
     let cr = OrchestratorFacts::of(s).task_text(state)?;
     let text = task_text_body(&s.root, &cr)?;
     let name = s.plan.item(item_id).map(|i| i.name.clone()).unwrap_or_else(|| item_id.to_string());
-    Some(entry("change_request", format!("Task of {name}"), Some(item_id.to_string()), text))
+    Some(entry("task_text", format!("Text of {name}"), Some(item_id.to_string()), text))
 }
 
 /// The text of a task: the prompt of a task, or the proposal of an

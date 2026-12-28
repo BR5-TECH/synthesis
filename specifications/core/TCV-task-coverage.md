@@ -23,15 +23,15 @@ The backend of the task coverage check. The author wants to know if the tasks of
    - *Why:* `read_plan_issue` cuts an issue at 20000 (per `../tools/PIR-plan-issue-read-tools.md` PIR-FR-GYHA), and the issue holds lines that are not in the ticket.
 
 ### The tasks of a feature
-6. **TCV-FR-TKSR** The **tasks** of a feature are those of its tasks and its defects that are not `dropped`, and its unpublished tasks (per `FOR-factory-orchestrator.md` FOR-FR-OBVS). Each has an id: the task id or the name of the OpenSpec change. A task or a defect with no task is **not judged**.
-7. **TCV-FR-OPVQ** The **basis** of a feature is a hash of the scope fingerprint of the feature (per FOR-FR-MKHV), of each task with the hash of its text, and of each item that is not judged. The creation of the task of a task does not change the basis.
+6. **TCV-FR-TKSR** The **tasks** of a feature are its tasks and its defects in the plan that are not `dropped` and have a text, and its unpublished tasks (per `FOR-factory-orchestrator.md` FOR-FR-OBVS). Each has an id: the task id or the name of the OpenSpec change. A task or a defect with no text is **not judged**.
+7. **TCV-FR-OPVQ** The **basis** of a feature is a hash of the scope fingerprint of the feature (per FOR-FR-MKHV), of each task with the hash of its text, and of each item that is not judged. Adding a task to the plan does not change the basis.
 
 ### The report
 8. **TCV-FR-OBKM** `record_task_coverage(feature_id, report)` takes a report that names the basis that the agent read. Another basis than the present one is refused with `stale_basis`, and nothing is stored.
 9. **TCV-FR-GRJP** A report answers each requirement of the ticket exactly one time, with a state: `covered`, `partial`, `not_covered`, or `asks_nothing`. It can hold **other requirements**, which the agent found in the text of the ticket and which are not in the list, each with its text and the same answer.
 9. **TCV-FR-PVYK** The state `asks_nothing` says that an entry of the list asks for nothing, for example a remark or an item that is out of scope. An other requirement cannot have it.
 9. **TCV-FR-RJPN** A report has at least one requirement that asks for something, in the list or as an other requirement. So a ticket in free text has the requirements that the agent finds in it.
-10. **TCV-FR-KGXZ** An answer `covered` or `partial` names one or more **sources** and gives evidence. A source is a task of the feature, a task or a defect that has one, or the path of a specification of the project. An answer `partial` also says what is missing. Each other answer names no source.
+10. **TCV-FR-KGXZ** An answer `covered` or `partial` names one or more **sources** and gives evidence. A source is a task of the feature, the plan item of one, or the path of a specification of the project. An answer `partial` also says what is missing. Each other answer names no source.
 10. **TCV-FR-OKRW** The evidence of an answer is a quote: its whole words stand in the text of one of its sources, with no regard to case, space, and Markdown marks. It has at least 4 words or 20 characters, or it is a full line of the source. Else the report is refused as TCV-FR-DOPS states.
     - *Why:* a requirement that a specification states is built (per `HLI-hld-index.md` HLI-FR-RAUK), so it needs no task.
 11. **TCV-FR-DOPS** A report that breaks TCV-FR-GRJP or TCV-FR-KGXZ is refused with `bad_report` and the list of each problem with the id of its requirement. Nothing is stored.
@@ -58,7 +58,7 @@ The backend of the task coverage check. The author wants to know if the tasks of
 
 ```
 Requirement { id, kind: "scenario" | "criterion" | "quality" | "story" | "part", title, text }
-TaskName { id, kind: "draft" | "openspec", item_id, name }   // item_id: null while no task exists
+TaskName { id, kind: "task" | "openspec", item_id, name }   // item_id: null while the task is not in the plan
 
 CoverageInput {
   feature_id, name, basis, cut,

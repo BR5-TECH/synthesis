@@ -25,7 +25,7 @@ beforeEach(() => {
 });
 
 describe("packages", () => {
-  it("MPV-FR-DSCA: a feature with changes and each of its changes are the package; a single row is none", () => {
+  it("MPV-FR-DSCA: a feature with tasks and each of its tasks are the package; a single row is none", () => {
     const p = proposal([feature("f"), change("a", "f"), change("b"), feature("g")]);
     expect(["f", "a", "b", "g"].map((k) => packageOfRow(p, k)?.key ?? null)).toEqual(["f", "f", null, null]);
   });
@@ -41,12 +41,12 @@ describe("packages", () => {
 
   it("MPR-FR-GOKE: the Go takes the edits of the waiting rows, and shows the edited texts", () => {
     const p = proposal([feature("f"), change("a", "f"), change("b", "f")]);
-    const tasks: Record<string, RowEdits> = { a: { name: "Send alerts" } };
-    const taskOf = (key: string) => tasks[key];
+    const drafts: Record<string, RowEdits> = { a: { name: "Send alerts" } };
+    const draftOf = (key: string) => drafts[key];
     const store = {
       proposalOf: () => p,
-      viewOf: () => effectiveProposal(p, taskOf, () => null),
-      taskOf: (_p: string, key: string) => taskOf(key),
+      viewOf: () => effectiveProposal(p, draftOf, () => null),
+      draftOf: (_p: string, key: string) => draftOf(key),
       baseOf: () => null,
     };
     expect(openPackageGo(store, "d", "p", "f")).toBe(true);

@@ -412,7 +412,7 @@ export function TaskInformationModal({
         <div className="modal__body task-info__body">
           {failure && (
             <div className="task-info__failure" role="alert">
-              <span className="t-ui-sm">This change's statistics could not be read.</span>
+              <span className="t-ui-sm">This task's statistics could not be read.</span>
               <button className="btn btn--ghost btn--sm" onClick={() => void read()}>
                 Retry
               </button>
@@ -424,7 +424,7 @@ export function TaskInformationModal({
                   pair, in this order and no other. */}
               <Row label="Time spent editing" measure={statistics.editingTimeMs} format={formatDuration} />
               <Row label="AI interactions" measure={statistics.aiInteractions} format={formatCount} />
-              <Row label="Change edits" measure={statistics.taskEdits} format={formatCount} />
+              <Row label="Task edits" measure={statistics.taskEdits} format={formatCount} />
               <Row label="Accepted proposals" measure={statistics.acceptedProposals} format={formatCount} />
               <Row label="Rejected proposals" measure={statistics.rejectedProposals} format={formatCount} />
               <div className="task-info__group t-ui-sm">Conversation tokens</div>
@@ -462,7 +462,7 @@ export function TaskInformationModal({
               <div className="task-info__footer t-ui-xs">
                 {statistics.boundaryAt
                   ? `Statistics cover activity captured since ${formatBoundary(statistics.boundaryAt)}.`
-                  : "Nothing has been captured for this change yet."}
+                  : "Nothing has been captured for this task yet."}
               </div>
             </>
           )}

@@ -19,16 +19,16 @@ The tool an agent in a discussion uses to propose work on the delivery plan, a M
 10. **PPT-FR-JPFE** `close_reason` is `completed` or `not_planned`, and it closes the issue. Any other value is the **bad close reason** refusal. A close of an issue that is closed already is the **no change proposed** refusal.
 11. **PPT-FR-YIFZ** `status` names one option of the Status field of the selected Project. A name that is not an option is the **unknown status** refusal.
 12. **PPT-FR-QCTM** A `new_task` row carries a non-blank `name` and a non-blank `body`, the full prompt of the task. A blank one is the **blank name** or **blank body** refusal. The row creates no issue, and it needs no GitHub access when accepted, unless it names a task or a defect (PPT-FR-JCPZ).
-12. **PPT-FR-JCPZ** The `parent_issue` of a `new_task` row names the item that the change is a task of: a feature, or a task or defect with no task. A number that is not in the plan is the **not a plan issue** refusal. Another item is the **no task here** refusal.
+12. **PPT-FR-JCPZ** The `parent_issue` of a `new_task` row names the plan item that the new task belongs to: a feature, or a task or a defect of the plan with no text. A number that is not in the plan is the **not a plan issue** refusal. Another item is the **no new task here** refusal.
 12. **PPT-FR-WFCQ** The `parent_row` of a `new_task` row names the `key` of an earlier `create_issue` row of the same call whose Type maps to a feature or a defect. The rows then form a package (per `../core/MPR-map-plan-proposals.md`). Another key is the **bad parent row** refusal. A row gives `parent_issue` or `parent_row`, never both.
-12. **PPT-FR-XVUJ** A defect row takes one `new_task` row, and that row carries no `after`, because a defect has one task and its order is an edge of the queue. A second one, and one with an `after`, is the **one change for a defect** refusal.
-12. **PPT-FR-NSTR** A `new_task` row with no `parent_issue`, in a discussion of the Factory surface `feature` or `task_text`, records the feature of that discussion as its item (per `../core/MPR-map-plan-proposals.md` MPR-FR-HNNV).
-12. **PPT-FR-IOEE** A `create_issue` row whose parent is a feature of the plan, or an earlier row whose Type maps to a feature, is the **task needs a task** refusal, unless its Type, or the untyped choice where it has none, maps to an epic, a feature, a defect, or `exclude`. The row passes with `ticket_only` true, which the description allows only where the author asked for a ticket with no task.
-    - *Why:* A task that is made as a bare ticket skips the task, where the author shapes the scope before the task exists.
-12. **PPT-FR-PGIA** A `modify_task` row names in `change` an unpublished task (per `../core/FOR-factory-orchestrator.md` FOR-FR-KZHC), and carries at least one of `name`, `body`, and `after`. Another id is the **not an open task** refusal. A row that changes nothing is the **no change proposed** refusal. The row records the value before of each changed field.
+12. **PPT-FR-XVUJ** A defect row takes one `new_task` row, and that row carries no `after`, because a defect has one task and its order is an edge of the queue. A second one, and one with an `after`, is the **one task for a defect** refusal.
+12. **PPT-FR-NSTR** A `new_task` row with no `parent_issue`, in a discussion of the Factory surface `feature` or `change_request`, records the feature of that discussion as its item (per `../core/MPR-map-plan-proposals.md` MPR-FR-HNNV).
+12. **PPT-FR-IOEE** A `create_issue` row whose parent is a feature of the plan, or an earlier row whose Type maps to a feature, is the **task needs a text** refusal, unless its Type, or the untyped choice where it has none, maps to an epic, a feature, a defect, or `exclude`. The row passes with `ticket_only` true, which the description allows only where the author asked for a ticket with no text.
+    - *Why:* A task that is made as a bare ticket has no text, so the author cannot shape its scope before it goes into the plan.
+12. **PPT-FR-PGIA** A `modify_task` row names in `task` an unpublished task (per `../core/FOR-factory-orchestrator.md` FOR-FR-KZHC), and carries at least one of `name`, `body`, and `after`. Another id is the **not an open task** refusal. A row that changes nothing is the **no change proposed** refusal. The row records the value before of each changed field.
 12. **PPT-FR-CAGU** A `body` of a `new_task` or a `modify_task` row with a broken diagram (per `../ai/CVL-conversation-loop.md` CVL-FR-KGDP) is the **broken diagram** refusal. A diagram that the task holds already is not counted. The refusal is one line. The body of an issue row is not checked.
-12. **PPT-FR-UTGK** A `drop_task` row names in `change` an unpublished task, and carries no other field. Another id is the **not an open task** refusal.
-12. **PPT-FR-GEYG** Two rows of a proposal that name the same `change` are the **bad rows** refusal.
+12. **PPT-FR-UTGK** A `drop_task` row names in `task` an unpublished task, and carries no other field. Another id is the **not an open task** refusal.
+12. **PPT-FR-GEYG** Two rows of a proposal that name the same `task` are the **bad rows** refusal.
 12. **PPT-FR-WSPA** `after` of a `new_task` and a `modify_task` row lists what must merge first: the `key` of another `new_task` or `modify_task` row of the proposal, the id of an unpublished task, or a task or a defect of the plan. Another value, and the row itself, are the **bad order** refusal. An empty list removes the order.
 13. **PPT-FR-AYQT** A call with `rows` while a row of any proposal of the discussion is `waiting` is the **a card is open** refusal: `PermissionDenied`, retryable. Its message tells the agent to send `updates` to change the open card, or to wait for the decisions of the author. A call with `rows` is accepted again when every row is accepted, rejected, or failed.
 14. **PPT-FR-MYQS** A call carries `rows` or `updates`, never both. A call with both, or with neither, is the **not one form** refusal.
@@ -95,17 +95,17 @@ PlanRowArg {
   title?: string, body?: string, type?: string,   // title also names a milestone
   milestone?: string | null,        // the exact title of a milestone of the plan; null removes it
   milestone_row?: string,           // the key of an earlier create_milestone row, for create_issue and modify_issue; not with milestone
-  parent_issue?: integer | string | null,   // a plan issue number, or a Flow item id; null removes the parent; on new_change, the item that the change is a task of
-  parent_row?: string,              // the key of an earlier create_issue row, for create_issue, modify_issue, and new_change
+  parent_issue?: integer | string | null,   // a plan issue number, or a Flow item id; null removes the parent; on new_task, the plan item that the task belongs to
+  parent_row?: string,              // the key of an earlier create_issue row, for create_issue, modify_issue, and new_task
   labels?: string[],                // create_issue only
   number?: integer | string,        // modify_issue and modify_milestone; a Flow item id for a file source
   labels_add?: string[], labels_remove?: string[],
   close_reason?: "completed" | "not_planned",
   status?: string,
-  name?: string,                    // new_change and modify_change; the prompt is `body`
-  change?: string,                  // modify_change and drop_change: the id of a task that is not in the plan
-  after?: string[],                 // new_change and modify_change: what must merge first (PPT-FR-WSPA)
-  ticket_only?: boolean,            // create_issue only: a task that is not in the plan, only where the author asked for it
+  name?: string,                    // new_task and modify_task; the text is `body`
+  task?: string,                    // modify_task and drop_task: the id of a task that is not in the plan
+  after?: string[],                 // new_task and modify_task: what must merge first (PPT-FR-WSPA)
+  ticket_only?: boolean,            // create_issue only: a ticket with no text for an agent, only where the author asked for it
   description?: string,             // create_milestone and modify_milestone
   due?: string | null,              // create_milestone and modify_milestone: YYYY-MM-DD; null removes it on modify
   state?: "open" | "closed",         // modify_milestone only; GitHub source alone
@@ -143,8 +143,8 @@ The comment of the first successful call of a turn: the `rationale` as the model
 - **no row left** — `InvalidArgs`, retryable: *"This update withdraws every row. Keep at least one row; the author can reject the rows they do not want."*
 - **rows refused** — `InvalidArgs`, retryable: *"N rows were refused. Correct each one and send the call again. Nothing was proposed."*, followed by one line `Row N: <message>` (or `Update N of M: <message>`) for each refused row, in order.
 - **bad rows** — `InvalidArgs`, retryable: *"Give 1 to 20 rows, each with its own `key` and an `op`, and no label in both `labels_add` and `labels_remove`."*
-- **no task here** — `InvalidArgs`, retryable: *"Row K: a new task belongs to a feature, or it is the text of a task issue or a defect that has no text yet. Name such an item in `parent_issue`, or leave it out."*
-- **task needs a task** — `InvalidArgs`, retryable: *"Row K: a task of a feature is a `new_task` row, not a `create_issue` row. Name the feature in its `parent_issue`, or in `parent_row` where the same call makes the feature. Use `ticket_only` only when the author asked for a ticket with no text for an agent."*
+- **no new task here** — `InvalidArgs`, retryable: *"Row K: a new task belongs to a feature, or it is the text of a task issue or a defect that has no text yet. Name such an item in `parent_issue`, or leave it out."*
+- **task needs a text** — `InvalidArgs`, retryable: *"Row K: a task of a feature is a `new_task` row, not a `create_issue` row. Name the feature in its `parent_issue`, or in `parent_row` where the same call makes the feature. Use `ticket_only` only when the author asked for a ticket with no text for an agent."*
 - **not an open task** — `NotFound`, retryable: *"Row K: the id X names no task that waits to go into the plan. Read the ids in your input or with `read_factory_state`."*
 - **bad order** — `InvalidArgs`, retryable: *"Row K: `after` names the `key` of another task row, a task that waits to go into the plan, or a task or a defect of the plan."*
 - **blank title** / **blank name** / **blank body** — `InvalidArgs`, retryable: *"Give the row a title."* / *"Give the new task a name."* / *"Give the full text of the new task in `body`."*

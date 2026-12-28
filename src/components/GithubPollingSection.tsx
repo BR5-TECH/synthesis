@@ -58,7 +58,7 @@ function configurationText(view: GithubPollingView): {
       return {
         text:
           settings.intervalMinutes === null
-            ? `Configured with “${title}”. The interval is Off, so tasks are read only when you use Refresh in the Git panel.`
+            ? `Configured with “${title}”. The interval is Off, so ready issues are read only when you use Refresh in the Git panel.`
             : `Configured with “${title}”. Ready issues are polled every ${settings.intervalMinutes} ${settings.intervalMinutes === 1 ? "minute" : "minutes"}.`,
         error: false,
       };
@@ -287,8 +287,9 @@ export function GithubPollingSection() {
     <SettingsCard title="Ready issues from GitHub" testId="settings-github-polling">
       <SettingsMore summary="How the Git panel uses these settings">
         <p>
-          The Git panel lists the open Tasks of this repository whose Status in the selected GitHub
-          Project is the Ready status. A claim moves the Task to the In Progress status. An open
+          The Git panel lists the open issues of the Type Task of this repository whose Status in the
+          selected GitHub Project is the Ready status. A claim moves the issue to the In Progress
+          status and makes a task from it. An open
           issue on the Blocked status counts as blocked in the delivery plan.
         </p>
       </SettingsMore>

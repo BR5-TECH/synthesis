@@ -59,7 +59,7 @@ const SENTINEL: &str = "2001-02-03T04:05:06Z";
 fn a_load_answers_the_plan_in_the_frontend_shape() {
     let h = Harness::github_plan();
     h.fake.lock().board.push(("PR".into(), None, Board::PullRequest));
-    h.fake.lock().board.push(("TASK".into(), None, Board::Draft));
+    h.fake.lock().board.push(("DRAFT".into(), None, Board::Draft));
     let plan = load(&h, true).expect("a plan");
     let value = serde_json::to_value(&plan).unwrap();
     for key in ["document", "tracker", "states", "overlaps", "notices", "readAt", "stale", "error"]

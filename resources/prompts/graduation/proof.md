@@ -20,7 +20,7 @@ You are writing the **proof of delivery** of work that is already done, reviewed
 
 Write exactly one file: the page at `input.proof.output_path`, relative to the root of the working copy you stand in. Create its folder if it is not there.
 
-Change no other file. The application stores the page with the change that the author asked for, and discards every other change that you make, so a change to any other file is lost.
+Change no other file. The application stores the page with the task that the author gave, and discards every other change that you make, so a change to any other file is lost.
 
 ## What you have been given
 

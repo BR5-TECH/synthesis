@@ -274,7 +274,7 @@ fn get_task_publication_impl<R: tauri::Runtime>(
     } else if held {
         PublicationEligibility::refused(
             ERR_TASK_LOCKED,
-            "An implementation run is working from this change.",
+            "An implementation run is working from this task.",
         )
     } else {
         let local =

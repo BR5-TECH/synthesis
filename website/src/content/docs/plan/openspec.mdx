@@ -9,7 +9,7 @@ import Shot from "../../../components/Shot.astro";
 
 [OpenSpec](https://github.com/Fission-AI/OpenSpec) keeps the specifications of a project in `openspec/specs/`, and each planned change of them in `openspec/changes/`. In OpenSpec mode, Synthesis adds one step before the code: an agent writes an OpenSpec change, and you read it and agree first.
 
-An *OpenSpec change* is a folder with a proposal, the edits of the requirements, a design, and a list of tasks. It is not the same as a [change](/synthesis/work/write-a-change/) in Synthesis, which is where it starts.
+An *OpenSpec change* is a folder with a proposal, the edits of the requirements, a design, and a list of steps, the *OpenSpec tasks*. It is not the same as a [task](/synthesis/work/write-a-task/) in Synthesis, which is where it starts.
 
 ## Turn it on
 
@@ -41,13 +41,13 @@ The agent image also needs the CLI. An image that you build from the Synthesis r
 
 <Steps>
 
-1. Write a change that says what you want, and select **Implement**.
+1. Write a task that says what you want, and select **Implement**.
 
-2. At **Implement as**, keep **Propose OpenSpec change**. **Implement directly** skips OpenSpec for this change.
+2. At **Implement as**, keep **Propose OpenSpec change**. **Implement directly** skips OpenSpec for this task.
 
 3. Check the **OpenSpec change name**, and select where the run works. Then select **Propose OpenSpec change** at the foot of the dialog.
 
-4. When the work of the run is done, select **Open OpenSpec change** on the run or on the change.
+4. When the work of the run is done, select **Open OpenSpec change** on the run or on the task.
 
 </Steps>
 
@@ -75,7 +75,7 @@ If the OpenSpec change is too large, ask the agent in the discussion to split it
 
 1. Decide each edit that waits.
 
-2. Select **Apply**. A run does the tasks and shows how many are done. A review then checks the work against the OpenSpec change.
+2. Select **Apply**. A run does the OpenSpec tasks and shows how many are done. A review then checks the work against the OpenSpec change.
 
 3. If the agent finds that the plan is wrong, the run stops and asks you. Select **Show thread**, answer the questions, decide the edits, and select **Continue**.
 
@@ -91,11 +91,11 @@ The proposal and its code use one work stream and one pull request. If you merge
 
 ## Archive
 
-You do not archive by hand. When an apply run is done, Synthesis archives the OpenSpec change on the branch before it makes the pull request. The merge then updates `openspec/specs/` together with the code. The change moves to `openspec/changes/archive/`.
+You do not archive by hand. When an apply run is done, Synthesis archives the OpenSpec change on the branch before it makes the pull request. The merge then updates `openspec/specs/` together with the code. The OpenSpec change moves to `openspec/changes/archive/`.
 
 ## Use it with the Factory
 
-A [change request](/synthesis/plan/change-requests/) can be an OpenSpec change. In the list of change requests, select a task that has none, and then **Link change request…**. Enter the name of the OpenSpec change.
+The text of a [task in the plan](/synthesis/plan/tasks/) can be an OpenSpec change. In the list of the tasks of a feature, select one with `no text`, and then **Choose the text…**. Enter the name of the OpenSpec change.
 
 ## If it does not work
 
@@ -103,5 +103,5 @@ A [change request](/synthesis/plan/change-requests/) can be an OpenSpec change. 
 - **"The OpenSpec CLI is not installed on this machine."** Install it, or update a version that is not supported. Then select **Check again**.
 - **"The agent image of this project does not hold the OpenSpec CLI."** Add the CLI to the image, and build it again.
 - **Apply is unavailable.** The line below the header says why: a run works on this OpenSpec change, a part is missing, or edits wait for your decision.
-- **"The archive step was refused."** The work stays on the branch. Decide each edit and each request that waits, finish each task, and select **Create pull request**.
-- **You see no discussion.** You opened the files of the folder that you work in. Open the OpenSpec change from its run or its change.
+- **"The archive step was refused."** The work stays on the branch. Decide each edit and each request that waits, finish each OpenSpec task, and select **Create pull request**.
+- **You see no discussion.** You opened the files of the folder that you work in. Open the OpenSpec change from its run or its task.

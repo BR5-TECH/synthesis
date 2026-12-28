@@ -12,15 +12,15 @@ A run agent finds things while it works that the author must know, but that are 
 4. **RNF-FR-MGHE** A note or a follow-up is written to the run record durably before the tool answers the agent. A write that the loop makes later for the same run keeps every note and follow-up and every state change of them.
 5. **RNF-FR-TJVW** One turn appends at most 20 notes and at most 10 follow-ups. A call past a limit is refused by the tool (per `../tools/NAT-notify-author-tool.md` NAT-FR-WOXR, `../tools/PFU-propose-follow-up-tool.md` PFU-FR-OBWT) and appends nothing.
 6. **RNF-FR-SNBO** `acknowledge_agent_note(run_id, note_id)` moves a note from `new` to `acknowledged`, records the instant, and returns the run. A note that is `acknowledged` already is returned unchanged. An unknown note is refused with `unknown_note`, and an unknown run with `run_not_found`.
-6. **RNF-FR-QDWK** `create_note_task(run_id, note_id)` makes one task from a note in either state, and returns the run. A note that has a `task_id` is refused with `note_has_task`, an unknown note with `unknown_note`, and an unknown run with `run_not_found`. A refusal changes nothing. Two requests at the same time for one note make one task.
-6. **RNF-FR-YTJE** The task of a note is created in the root of the tasks folder, through `DRS-task-storage.md`. Its prompt is the text of the note, and it follows the run (DRS-FR-MUWV). The note records the `task_id`, and a note in the state `new` moves to `acknowledged` with the instant, in the same write.
+6. **RNF-FR-QDWK** `create_note_task(run_id, note_id)` makes one task from a note in either state, and returns the run. A note that has a `draftId` is refused with `note_has_task`, an unknown note with `unknown_note`, and an unknown run with `run_not_found`. A refusal changes nothing. Two requests at the same time for one note make one task.
+6. **RNF-FR-YTJE** The task of a note is created in the root of the tasks folder, through `DRS-task-storage.md`. Its prompt is the text of the note, and it follows the run (DRS-FR-MUWV). The note records the `draftId`, and a note in the state `new` moves to `acknowledged` with the instant, in the same write.
 6. **RNF-FR-LKPZ** The name of the task of a note is the first line of the note that has text, without the spaces around it. A line of more than 80 characters is cut at the last space inside that limit, or at the limit where it has no space there. A name holds at most 200 bytes.
-6. **RNF-FR-VCXB** The task of a note becomes a task of the run's feature on the terms of RNF-FR-GWOJ, and the note records the `task_feature_id`. A task that cannot be created, and a task that cannot be recorded, follow RNF-FR-ALUP: the first refuses the request and leaves the note as it was, and the second keeps the task.
+6. **RNF-FR-VCXB** The task of a note becomes a task of the run's feature on the terms of RNF-FR-GWOJ, and the note records the `changeRequestFeatureId`. A task that cannot be created, and one that the Factory cannot record, follow RNF-FR-ALUP: the first refuses the request and leaves the note as it was, and the second keeps the task.
 7. **RNF-FR-DWOT** `decide_follow_up(run_id, follow_up_id, decision)` takes the decision `accept` or `dismiss` for a follow-up in the state `proposed`, and returns the run. A follow-up in another state is refused with `follow_up_decided`, an unknown one with `unknown_follow_up`, and an unknown run with `run_not_found`. A refusal changes nothing.
 8. **RNF-FR-WOXR** `dismiss` moves the follow-up to `dismissed` and records the instant. It creates nothing.
-9. **RNF-FR-OBWT** `accept` creates one task in the root of the tasks folder, through `DRS-task-storage.md`, with the title of the follow-up as its name and its description as its prompt. The follow-up moves to `accepted`, records the instant and the `task_id`, in the same write.
-10. **RNF-FR-GWOJ** Where the run belongs to a Factory item whose plan places it under a feature (per `FOR-factory-orchestrator.md`), `accept` also records the new task as an unpublished task of that feature through `record_unpublished_task` (FOR-FR-KZHC), and the follow-up records the feature id as `task_feature_id`. Where the run belongs to no such item, the task is the whole result.
-11. **RNF-FR-ALUP** A task that cannot be created refuses the accept with the typed error of the task storage, and the follow-up stays `proposed`. A task that cannot be recorded after the task was created keeps the task and the `accepted` state, and logs one `WARN` record.
+9. **RNF-FR-OBWT** `accept` creates one task in the root of the tasks folder, through `DRS-task-storage.md`, with the title of the follow-up as its name and its description as its prompt. The follow-up moves to `accepted`, and records the instant and the `draftId`, in the same write.
+10. **RNF-FR-GWOJ** Where the run belongs to a Factory item whose plan places it under a feature (per `FOR-factory-orchestrator.md`), `accept` also records the new task as an unpublished task of that feature through `record_unpublished_task` (FOR-FR-KZHC), and the follow-up records the feature id as `changeRequestFeatureId`. Where the run belongs to no such item, the task is the whole result.
+11. **RNF-FR-ALUP** A task that cannot be created refuses the accept with the typed error of the task storage, and the follow-up stays `proposed`. A task that the Factory cannot record keeps the `accepted` state, and logs one `WARN` record.
 12. **RNF-FR-BTXR** The three commands are accepted in every run state, a terminal state included, because a note and a follow-up outlive the run that made them.
 13. **RNF-FR-ZODV** Each command and each appended note or follow-up logs one record with the run id, the id of the note or follow-up, the level or the kind, and the outcome. No record holds a text, a title, a description, or a reason.
 14. **RNF-FR-OEPU** Each change emits `"graduation run changed"` for the run, so the run surface and the decision inbox read it again (per `DIB-decision-inbox.md` DIB-FR-YWOK).
@@ -46,8 +46,8 @@ AgentNote {
   at,                       // RFC 3339 UTC
   state,                    // "new" | "acknowledged"
   acknowledged_at?,         // RFC 3339 UTC
-  task_id?,                // the task made from the note (RNF-FR-YTJE)
-  task_feature_id? // the feature the task is a task of (RNF-FR-VCXB)
+  draftId?,                 // the task made from the note (RNF-FR-YTJE)
+  changeRequestFeatureId?   // the feature of the task (RNF-FR-VCXB)
 }
 
 FollowUp {
@@ -61,8 +61,8 @@ FollowUp {
   at,
   state,                    // "proposed" | "accepted" | "dismissed"
   decided_at?,
-  task_id?,                // accepted alone (RNF-FR-OBWT)
-  task_feature_id? // the feature the task is a task of (RNF-FR-GWOJ)
+  draftId?,                 // accepted alone (RNF-FR-OBWT)
+  changeRequestFeatureId?   // the feature of the task (RNF-FR-GWOJ)
 }
 
 FollowUpDecision = "accept" | "dismiss"

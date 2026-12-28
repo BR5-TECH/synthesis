@@ -26,7 +26,7 @@ export interface GoRequest {
   name: string;
   /**
    * The name and the text of each row of a package, by row key. The proposal
-   * holds them, with the task edits of the author.
+   * holds them, with the draft edits of the author.
    */
   texts?: ReadonlyMap<string, { name: string; text: string }>;
   /** The milestone that a package also creates, by its title. */

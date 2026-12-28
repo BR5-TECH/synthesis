@@ -208,9 +208,8 @@ impl Snapshot {
             .collect()
     }
 
-    /// FOR-FR-VGKX: the task or the defect whose task is the task.
-    /// The record of an unfinished creation can name a task that has no task
-    /// link yet.
+    /// FOR-FR-VGKX: the plan item that links the task. The record of an
+    /// unfinished creation can name a plan item that has no task link yet.
     pub fn plan_item_of(&self, task_id: &str) -> Option<String> {
         let linked = self.view.items.iter().find(|i| {
             matches!(&i.task_text,

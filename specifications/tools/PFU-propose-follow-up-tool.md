@@ -24,12 +24,12 @@ server: synthesis
 propose_follow_up({
   kind: "task" | "defect",
   title: string,           // at most 120 characters
-  description: string,     // at most 4000 characters: what to do, as the prompt of a new change
+  description: string,     // at most 4000 characters: what to do, as the prompt of a new task
   reason: string           // at most 1000 characters: why it is out of this task
 }) → { id: string }
 ```
 
-The description of `propose_follow_up`: *"Propose work that is out of the scope of your task: a task that your change makes necessary, or a defect you found. Do not do that work now. Give a short title, a description that a later run can use as its prompt, and the reason why it is not part of this task. The author accepts the proposal as a new change, or dismisses it. The call does not wait and changes nothing about the run."*
+The description of `propose_follow_up`: *"Propose work that is out of the scope of your task: a task that your change makes necessary, or a defect you found. Do not do that work now. Give a short title, a description that a later run can use as its prompt, and the reason why it is not part of this task. The author accepts the proposal as a new task, or dismisses it. The call does not wait and changes nothing about the run."*
 
 The input schema is the JSON schema of the arguments, with `additionalProperties: false`, the enum of `kind`, and the `maxLength` of each text.
 

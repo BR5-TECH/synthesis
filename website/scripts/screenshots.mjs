@@ -1,6 +1,6 @@
 /**
  * DOC-FR-WETK: take the screenshots of the site. `pnpm shots` takes each one, and
- * `pnpm shots change runs` takes these ones. It needs the packages of the root
+ * `pnpm shots task run` takes these ones. It needs the packages of the root
  * project (`pnpm install` there) and Chromium (`pnpm exec playwright install
  * chromium` here).
  */

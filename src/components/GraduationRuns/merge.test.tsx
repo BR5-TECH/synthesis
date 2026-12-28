@@ -158,17 +158,17 @@ describe("the title, the provenance and the strategy (GRU-FR-HDPQ, GRU-FR-PRNW, 
     );
   });
 
-  it("GRU-FR-ZKYU, PVC-FR-HMJD, PVC-FR-ZQRE: no text, label or accessible name of a merge run calls it a graduation of a task, in the old words or the new", async () => {
+  it("GRU-FR-ZKYU, PVC-FR-HMJD, PVC-FR-ZQRE: no text, label or accessible name of a merge run calls it a graduation or an implementation of a task", async () => {
     await serve(makeMergeRun("m1", "working"));
 
-    // The old words (task, graduation) and the new words (change,
-    // implementation) of PVC-FR-HMJD and PVC-FR-ZQRE.
+    // The user-visible words of PVC-FR-HMJD and PVC-FR-ZQRE, and the internal
+    // word graduation.
     const ofATask = /task|graduation of|implementation of|\bchange\b/i;
     const row = screen.getByTestId("graduation-row");
     expect(row.textContent).not.toMatch(ofATask);
     expect(row.getAttribute("aria-label")).not.toMatch(ofATask);
     expect(region().textContent).not.toMatch(ofATask);
-    expect(region().textContent).not.toMatch(/Open change|Implemented from the change/i);
+    expect(region().textContent).not.toMatch(/Open task|Implemented from the task/i);
     for (const labelled of region().querySelectorAll("[aria-label]")) {
       expect(labelled.getAttribute("aria-label")).not.toMatch(ofATask);
     }
@@ -472,14 +472,14 @@ describe("the result (GRU-FR-JRMA)", () => {
 });
 
 describe("what a merge run does not offer (GRU-FR-ELFZ)", () => {
-  const taskOnly = ["Open change", "Restart", "Revert"];
+  const taskOnly = ["Open task", "Restart", "Revert"];
   const offered = () =>
     [...region().querySelectorAll("button")].map(
       (b) => b.textContent?.trim() ?? "",
     );
 
   it.each(["queued", "working", "reviewing", "blocked", "interrupted", "awaiting_author", "failed"] as const)(
-    "GRU-FR-ELFZ: a %s merge run offers no Open change, Restart or Revert",
+    "GRU-FR-ELFZ: a %s merge run offers no Open task, Restart or Revert",
     async (state) => {
       await serve(makeMergeRun("m1", state, { commits: ["abc1234"] }), true);
       for (const label of taskOnly) {
@@ -512,14 +512,14 @@ describe("what a merge run does not offer (GRU-FR-ELFZ)", () => {
     await serve(makeMergeRun("m1", "completed"), true);
     expect(region().querySelector("a")).toBeNull();
     expect(region().textContent).not.toMatch(/graduated|implemented/i);
-    expect(screen.queryByRole("button", { name: /task|^Open change$/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /task/i })).toBeNull();
   });
 
-  it("GRU-FR-ELFZ: a task run in the same list still offers Open change", async () => {
+  it("GRU-FR-ELFZ: a task run in the same list still offers Open task", async () => {
     queue = makeQueue([makeRun("r1", "working")]);
     await open();
     await screen.findByTestId("graduation-provenance");
-    expect(screen.getByRole("button", { name: "Open change" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open task" })).toBeInTheDocument();
   });
 });
 

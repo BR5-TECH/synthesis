@@ -4,7 +4,7 @@
 **HLD:** FA-14, FA-20
 
 ## Intent
-The discussion that stands beside the content of each Factory tab: the roadmap proposal, the feature view, the task tab, the Go window, the run and failure tab, the merge decision, the Reconcile tab, and the request tab. The author talks there about that one thing, with an agent that knows its context. It is a thread beside the one conversation of the Dashboard (per `DSH-dashboard.md`). The same default agent answers in both, unless the author chose another one, and what is said here becomes a part of its memory. The column is the discussion column of `DDS-task-discussion.md`, so the author learns one discussion surface. This spec also holds the cards of the proposals that only the Factory has: a queue change, a focus, and a start of runs. They render in the same way in the Dashboard conversation. The agent proposes, and it takes a few small actions alone (per `../core/MNT-maintainer.md`). Out of scope: a second discussion engine, a choice of a persona in the column, and the phone surfaces.
+The discussion that stands beside the content of each Factory tab: the roadmap proposal, the feature view, the task approval tab, the Go window, the run and failure tab, the merge decision, the Reconcile tab, and the request tab. The author talks there about that one thing, with an agent that knows its context. It is a thread beside the one conversation of the Dashboard (per `DSH-dashboard.md`). The same default agent answers in both, unless the author chose another one, and what is said here becomes a part of its memory. The column is the discussion column of `DDS-task-discussion.md`, so the author learns one discussion surface. This spec also holds the cards of the proposals that only the Factory has: a queue change, a focus, and a start of runs. They render in the same way in the Dashboard conversation. The agent proposes, and it takes a few small actions alone (per `../core/MNT-maintainer.md`). Out of scope: a second discussion engine, a choice of a persona in the column, and the phone surfaces.
 
 ## Functional requirements
 1. **FFL-FR-JDKN** Each Factory surface of this group docks the column beside its content: `RMP-roadmap-proposal.md`, `CRA-task-approval.md`, `BTD-batch-decision.md`, `FRT-factory-run-tab.md`, `MGD-merge-decision.md`, `RCT-reconcile-tab.md`, and `RQT-request-tab.md`.
@@ -27,7 +27,7 @@ The discussion that stands beside the content of each Factory tab: the roadmap p
 16. **FFL-FR-WXOM** **Review start…** opens the Go window (per `BTD-batch-decision.md`) with the items of the card that are `ready` now. The card itself starts no run. **Discuss** focuses the reply composer with a quote of the card's title.
 16. **FFL-FR-LGYS** Where no item of the card is `ready`, **Review start…** is disabled and the card shows the line `No item of this proposal is ready.` The card keeps no decision: its status words follow `"factory changed"`.
 17. **FFL-FR-SBBE** An agent reply that refuses an action the agent has no tool for, such as an approval or a merge, renders as an ordinary message. The column has no card that approves, merges, or starts a run. Such a decision is a control of the host surface here, and a card of `DCC-decision-cards.md` in the Dashboard conversation.
-19. **FFL-FR-AUNT** The composer's placeholder reads `Ask about` and the subject of the surface, such as `Ask about CR-2` in the task tab, or `Ask about this pull request` in the merge decision.
+19. **FFL-FR-AUNT** The composer's placeholder reads `Ask about` and the subject of the surface, such as `Ask about T-2` in the task approval tab, or `Ask about this pull request` in the merge decision.
 20. **FFL-FR-FYTI** The voice area of `VOM-voice-mode.md` works in this column as in the task's discussion column.
 21. **FFL-FR-SQHX** Each surface shows the thread of its own target. A new target starts with no messages and the composer focused when the author opens it with **Discuss**. The Dashboard conversation never shows in this column.
 22. **FFL-FR-NPYF** The column logs each open of a factory discussion and each decision on a queue proposal through `LOG-logs.md`, with the target kind and the outcome, and with no message text.
@@ -50,7 +50,7 @@ The discussion that stands beside the content of each Factory tab: the roadmap p
 │ └──────────────────────────────────────────┘ │
 │ ┌──────────────────────────────────────────┐ │
 │ │ [T2 ×]                                   │ │
-│ │ Ask about CR-2                           │ │
+│ │ Ask about T-2                            │ │
 │ └──────────────────────────────────────────┘ │
 └──────────────────────────────────────────────┘
 ```

@@ -1,5 +1,5 @@
 /**
- * The pure rules of the task edits of a plan proposal (`MPV-map-proposal-review.md`
+ * The pure rules of the draft edits of a plan proposal (`MPV-map-proposal-review.md`
  * MPV-FR-LCDR, MPV-FR-EDMK, MPV-FR-EDDV, MPV-FR-NCHG).
  */
 import { describe, expect, it } from "vitest";
@@ -67,9 +67,9 @@ describe("which rows and fields can be edited (MPV-FR-RWED, MPV-FR-FLED)", () =>
 describe("what counts as an edit (MPV-FR-EDMK)", () => {
   it("MPV-FR-EDMK: a value that equals the value of the agent is not an edit", () => {
     const row = createRow("a", "Alpha", {}, { type: "Feature", labels: ["Bug", "docs"], milestone: { number: 1, title: "M1" } });
-    const task = { title: "Alpha", type: "Feature", labels: ["docs", "bug"], milestone: { number: 1, title: "M1" } };
-    expect(normalizeDraft(row, task, null)).toEqual({});
-    expect(editedFieldsOf(row, { ...task, title: "Beta" }, null)).toEqual(["title"]);
+    const draft = { title: "Alpha", type: "Feature", labels: ["docs", "bug"], milestone: { number: 1, title: "M1" } };
+    expect(normalizeDraft(row, draft, null)).toEqual({});
+    expect(editedFieldsOf(row, { ...draft, title: "Beta" }, null)).toEqual(["title"]);
   });
 
   it("MPV-FR-EDMK: a body of none equals an empty body", () => {
@@ -137,17 +137,17 @@ describe("the row as it would be (MPV-FR-EDDV, MPV-FR-NCHG)", () => {
 
   it("MPV-FR-EDDV, MPV-FR-FUQG: an edited parent blocks the row while the parent row waits, and an edit back unblocks it", () => {
     const p = proposal([createRow("p", "Parent"), createRow("c", "Child")]);
-    const task = { parent: { row: "p" } };
-    const view = effectiveProposal(p, (key) => (key === "c" ? task : undefined), () => null);
+    const draft = { parent: { row: "p" } };
+    const view = effectiveProposal(p, (key) => (key === "c" ? draft : undefined), () => null);
     expect(view.rows[1].blockedBy).toEqual({ rowKey: "p", reason: "waiting", on: "parent" });
     expect(rowStatus(view.rows[1], false)).toBe("pending");
     const rejected = proposal([createRow("p", "Parent", { state: "rejected" }), createRow("c", "Child")]);
-    const again = effectiveProposal(rejected, (key) => (key === "c" ? task : undefined), () => null);
+    const again = effectiveProposal(rejected, (key) => (key === "c" ? draft : undefined), () => null);
     expect(again.rows[1].blockedBy?.reason).toBe("rejected");
     expect(effectiveProposal(p, () => undefined, () => null)).toBe(p);
   });
 
-  it("MPV-FR-EDDV: an edit of a task changes its name and its prompt", () => {
+  it("MPV-FR-EDDV: an edit of a draft changes its name and its prompt", () => {
     const next = effectiveRow(taskRow("d", "D", "P"), { name: "N", prompt: "Q" }, null);
     expect(next.kind === "new_draft" && next.fields).toEqual({ name: "N", body: "Q" });
   });

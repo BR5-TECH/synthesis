@@ -152,7 +152,7 @@ fn a_direct_runs_name_is_one_line_in_its_commit_message() {
 }
 
 // GRD-FR-PQMX, PVC-FR-ZQRE, PVC-FR-HMJD: a run that is not direct commits under
-// the first non-empty line of its prompt, with the change named in the body. A
+// the first non-empty line of its prompt, with the task named in the body. A
 // prompt with no usable line falls back to `Implementation run`. GRD-FR-WCPH: a
 // send-back run commits under `Correct` and its name, on one line.
 #[test]
@@ -180,7 +180,7 @@ fn a_stream_runs_message_is_its_prompt_line_and_its_task() {
         let expected = if sent_back {
             format!("Correct {name}")
         } else {
-            format!("{title}\n\nImplemented from the change \"{name}\".")
+            format!("{title}\n\nImplemented from the task \"{name}\".")
         };
         assert_eq!(head_message(&worktree), expected);
     }

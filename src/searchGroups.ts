@@ -25,7 +25,7 @@ const GROUP_ORDER: ReadonlyArray<{ group: SearchGroup; title: string }> = [
   { group: "conversation", title: "Conversation with" },
   { group: "artifact", title: "Artifacts" },
   { group: "document", title: "Documents" },
-  { group: "task", title: "Changes" },
+  { group: "task", title: "Tasks" },
   { group: "playbook", title: "Playbooks" },
   { group: "workstream", title: "Workstreams" },
   { group: "role", title: "Roles" },

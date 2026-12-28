@@ -88,8 +88,8 @@ const cliTurn =
     : null;
 
 const input = (taskId: string, taskName: string) => ({
-  taskId,
-  taskName,
+  draftId: taskId,
+  draftName: taskName,
   prompt: `${taskName}.`,
   promptChecksum: `sha-${taskId}`,
   capturedAt: minutesAgo(90),
@@ -180,7 +180,7 @@ const T7_FOLLOW_UPS = (): Run[] => [
     at: minutesAgo(50),
     state: "accepted",
     decidedAt: minutesAgo(20),
-    taskId: "d-2",
+    draftId: "d-2",
     changeRequestFeatureId: "f3",
   },
 ];
@@ -255,7 +255,7 @@ export function factoryRunSeeds(make: (over: Run) => Run): Run[] {
       stageHistory: [{ from: "queued", to: "working", pass: 2, at: minutesAgo(12), reason: "review_revision" }],
       passes: [pass(1, "failed", "revise", [finding("The window is not durable.")]), pass(2, "working", null)],
     },
-    proof: { state: "pending", taskId: "d-tok" },
+    proof: { state: "pending", draftId: "d-tok" },
     // RSG-FR-MOJT / RSG-FR-XAEI: `?steerCli=on_read` or `?steerCli=off` gives
     // the work turn a live CLI turn (the same one as `g-21` in `mock-core.ts`).
     ...(cliTurn ? { liveTurn: cliTurn } : {}),
@@ -313,8 +313,8 @@ export function factoryRunSeeds(make: (over: Run) => Run): Run[] {
         passes: [pass(1, "passed", "ready")],
       },
       proof: proofMissing
-        ? { state: "missing", taskId: "d-tok", error: "timed_out" }
-        : { state: "saved", taskId: "d-tok", size: 18_432 },
+        ? { state: "missing", draftId: "d-tok", error: "timed_out" }
+        : { state: "saved", draftId: "d-tok", size: 18_432 },
       createdAt: minutesAgo(200),
       updatedAt: minutesAgo(30),
     }),
@@ -331,7 +331,7 @@ export function factoryRunSeeds(make: (over: Run) => Run): Run[] {
         stageHistory: [],
         passes: [pass(1, "passed", "ready")],
       },
-      proof: { state: "running", taskId: "d-proof" },
+      proof: { state: "running", draftId: "d-proof" },
       createdAt: minutesAgo(20),
       updatedAt: minutesAgo(1),
     }),
@@ -386,12 +386,12 @@ export function factoryRunInvoke(
       if (!run) return Promise.reject("run_not_found");
       const note = (run.agentNotes ?? []).find((n: Run) => n.id === a.noteId);
       if (!note) return Promise.reject("unknown_note");
-      if (note.taskId) return Promise.reject("note_has_task");
+      if (note.draftId) return Promise.reject("note_has_task");
       const line = String(note.text).split("\n").map((l) => l.trim()).find(Boolean) ?? "";
       const task = hooks.createTask(line.slice(0, 80), note.text);
       note.acknowledgedAt ??= new Date().toISOString();
       note.state = "acknowledged";
-      note.taskId = task.id;
+      note.draftId = task.id;
       if (run.id.startsWith("run-")) note.changeRequestFeatureId = "f3";
       hooks.changed(run);
       fireFactory("factory-inbox-changed");
@@ -409,7 +409,7 @@ export function factoryRunInvoke(
       if (a.decision === "accept") {
         const task = hooks.createTask(followUp.title, followUp.description);
         followUp.state = "accepted";
-        followUp.taskId = task.id;
+        followUp.draftId = task.id;
         // RNF-FR-GWOJ: a run of a Factory item makes a task of its feature.
         if (run.id.startsWith("run-")) followUp.changeRequestFeatureId = "f3";
       } else {
@@ -432,7 +432,7 @@ export function factoryRunInvoke(
       return { html: PROOF_PAGE, size: PROOF_PAGE.length, runId: "run-t1", runName: "Tokenize card numbers" };
     }
     case "get_task_proof_status": {
-      const run = runs.find((r) => r.proof?.taskId === a.taskId && r.proof.state === "saved");
+      const run = runs.find((r) => r.proof?.draftId === a.taskId && r.proof.state === "saved");
       const fallback = a.taskId === "d-proof" ? "making" : run || a.taskId === "d-1" ? "saved" : "none";
       return proofStatus(a.taskId, run?.id ?? "run-t1", fallback);
     }
@@ -443,7 +443,7 @@ export function factoryRunInvoke(
       if (!run) return Promise.reject("run_not_found");
       if (run.proof?.state !== "missing") return Promise.reject("proof_not_missing");
       proofMissing = false;
-      run.proof = { state: "running", taskId: run.proof.taskId };
+      run.proof = { state: "running", draftId: run.proof.draftId };
       return { ...run };
     }
     default:

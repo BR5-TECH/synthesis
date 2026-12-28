@@ -58,7 +58,7 @@ describe("OpenSpec change run words", () => {
     expect(runTitle(run("propose"))).toBe("Run r1");
   });
 
-  it("GRU-FR-HABG, GRU-FR-WDWB: an OpenSpec change run offers no Open change, and Restart once discarded", () => {
+  it("GRU-FR-HABG, GRU-FR-WDWB: an OpenSpec change run offers no Open task, and Restart once discarded", () => {
     expect(actionsFor(run("apply"))).not.toContain("open-task");
     expect(actionsFor(run("rework", { state: "discarded" }))).toEqual(["restart"]);
   });

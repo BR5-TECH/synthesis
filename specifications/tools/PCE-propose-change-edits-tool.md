@@ -30,7 +30,7 @@ One tool, conforming to `TLC-tool-conventions.md`. `../ai/CVL-conversation-loop.
 `propose_openspec_change_edits` — a `rig` portable tool, constructed per turn (per TLC-FR-19).
 
 ### The description
-> Propose edits to the OpenSpec change under discussion. Use this when you can show the author how the OpenSpec change should read: give the hunks in the files they belong to, across the proposal, the deltas, the design, and the tasks, so that the OpenSpec change stays coherent. Each hunk names its path relative to the OpenSpec change folder, for example `specs/auth/spec.md`. A path that the OpenSpec change does not hold yet creates a new file. The author decides each hunk in the text; nothing is written until they accept. To change the open proposal, call again with `updates`. Your turn ends when the proposal is recorded.
+> Propose edits to the OpenSpec change under discussion. Use this when you can show the author how the OpenSpec change should read: give the hunks in the files they belong to, across the proposal, the deltas, the design, and the OpenSpec tasks, so that the OpenSpec change stays coherent. Each hunk names its path relative to the OpenSpec change folder, for example `specs/auth/spec.md`. A path that the OpenSpec change does not hold yet creates a new file. The author decides each hunk in the text; nothing is written until they accept. To change the open proposal, call again with `updates`. Your turn ends when the proposal is recorded.
 
 ### Arguments
 ```

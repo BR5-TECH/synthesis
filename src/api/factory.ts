@@ -84,12 +84,12 @@ export const linkTaskText = (itemId: string, taskText: TaskText) =>
   invoke<FactoryItem>("link_task_text", { itemId, taskText });
 
 /** FOR-FR-NVRM to FOR-FR-YVYL: `"create feature tasks (feature_id, plan_revision, order, approve)"`. */
-export const createFeatureTasks = (
+export const addFeatureTasks = (
   featureId: string,
   planRevision: string,
   order: TaskOrder[],
   approve: boolean,
-) => invoke<FeatureTasksAnswer>("create_feature_tasks", { featureId, planRevision, order, approve });
+) => invoke<FeatureTasksAnswer>("add_feature_tasks", { featureId, planRevision, order, approve });
 
 /** FOR-FR-UBZD: `"preview factory go (scope, order)"`. It writes nothing. */
 export const previewFactoryGo = (scope: GoScope, order: TaskOrder[]) =>

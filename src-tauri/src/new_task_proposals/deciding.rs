@@ -26,11 +26,11 @@ pub fn decision_body(
     feedback: Option<&str>,
 ) -> String {
     let (word, tail) = match decision {
-        NewTaskDecision::Accept => ("Accepted", "The new change is created."),
-        NewTaskDecision::Reject => ("Rejected", "No change is created."),
+        NewTaskDecision::Accept => ("Accepted", "The new task is created."),
+        NewTaskDecision::Reject => ("Rejected", "No task is created."),
     };
     let mut body = format!(
-        "{word} the proposed change “{}”, part {} of {}. {tail}",
+        "{word} the proposed task “{}”, part {} of {}. {tail}",
         proposal.name, proposal.position, proposal.total
     );
     if let Some(text) = feedback.map(str::trim).filter(|t| !t.is_empty()) {
@@ -80,8 +80,8 @@ where
     }
 }
 
-/// DCP-FR-TZPN: a new task that takes over a part of an unpublished change
-/// request is a task of the same feature, after the accepted task
+/// DCP-FR-TZPN: a new task that takes over a part of an unpublished
+/// task belongs to the same feature, after the accepted task
 /// with the next lower position. A refusal keeps the task and is logged.
 fn keep_feature<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,

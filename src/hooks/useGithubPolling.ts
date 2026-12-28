@@ -146,7 +146,7 @@ export function useGithubPolling({
         setView(next);
         logInfo(["frontend", "remote"], "github poll settled", {
           cause,
-          tasks: next.tasks.length,
+          tasks: next.readyIssues.length,
           stale: next.stale,
           errorCode: next.lastErrorCode,
         });
@@ -286,7 +286,7 @@ export function useGithubPolling({
       try {
         result =
           action === "claim"
-            ? await api.claimGithubTask(issueNumber)
+            ? await api.claimReadyIssue(issueNumber)
             : await api.retryGithubClaim(issueNumber);
       } catch (e) {
         logWarn(["frontend", "remote"], "github claim refused", {
@@ -344,7 +344,7 @@ export function useGithubPolling({
   /** GIT-FR-LUSE: an unclaimed row's issue link. */
   const openTaskIssue = (issueNumber: number) => {
     setRowError(issueNumber, null);
-    api.openGithubTaskIssue(issueNumber).catch((e) => {
+    api.openReadyIssue(issueNumber).catch((e) => {
       logWarn(["frontend"], "github task issue could not be opened", {
         code: refusalCode(e),
         issueNumber,

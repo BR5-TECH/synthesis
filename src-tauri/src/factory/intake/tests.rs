@@ -657,7 +657,7 @@ fn a_request_follows_its_work_to_the_end() {
     assert_eq!(view.state, RequestState::WaitsForGo);
     let shown: Vec<_> = view.proposed.iter().map(|p| (p.kind, p.title.as_str())).collect();
     let expected =
-        [(ProposedKind::Defect, "Alerts come twice"), (ProposedKind::Change, "Send one alert")];
+        [(ProposedKind::Defect, "Alerts come twice"), (ProposedKind::Task, "Send one alert")];
     assert_eq!(shown, expected);
     assert_eq!(view.proposed[1].text, "Each event sends one alert.\n");
     assert!(view.work.is_empty());
@@ -683,11 +683,11 @@ fn a_request_follows_its_work_to_the_end() {
 }
 
 // FIN-FR-NPHH, FIN-FR-UFOZ, FIN-FR-VEAF: a new feature whose rows the author accepted
-// one by one waits for its Go with a task that has no task. After the
-// Go the task counts as its task. An archived task counts as nothing.
+// one by one waits for its Go with a task that is not in the plan. After the
+// Go the task counts as its plan item. An archived task counts as nothing.
 // The names of the fields are those that `src/types/intake.ts` reads.
 #[test]
-fn a_task_counts_as_its_task() {
+fn a_task_in_the_plan_counts_as_its_plan_item() {
     for archived in [true, false] {
         let w = World::new();
         let id = w.submit("Reports");
@@ -701,7 +701,7 @@ fn a_task_counts_as_its_task() {
         let view = w.view(&id);
         assert_eq!(view.state, RequestState::WaitsForGo);
         let work: Vec<_> = view.work.iter().map(|w| (w.kind, w.status)).collect();
-        assert_eq!(work, [(WorkKind::Feature, "not_approved"), (WorkKind::Change, NO_TASK)]);
+        assert_eq!(work, [(WorkKind::Feature, "not_approved"), (WorkKind::Task, NOT_IN_PLAN)]);
         if archived {
             let status = crate::tasks::TaskStatus::Archived;
             crate::tasks::set_task_status_impl(&w.h.root(), &view.work[1].id, status).unwrap();

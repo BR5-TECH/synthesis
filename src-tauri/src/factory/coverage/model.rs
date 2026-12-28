@@ -115,7 +115,7 @@ pub struct OtherAnswer {
 #[serde(rename_all = "camelCase")]
 pub struct TaskName {
     pub id: String,
-    /// `draft` or `openspec`.
+    /// `task` or `openspec`.
     pub kind: &'static str,
     pub item_id: Option<String>,
     pub name: String,

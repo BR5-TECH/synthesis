@@ -432,7 +432,7 @@ fn create_task<R: tauri::Runtime>(
     store: &RootFs,
     fields: &NewTaskFields,
 ) -> Applied {
-    let fail = || failed(ERR_TASK_CREATE_FAILED, "The change could not be created.");
+    let fail = || failed(ERR_TASK_CREATE_FAILED, "The task could not be created.");
     let Ok(root) = project.require_root() else { return fail() };
     let Ok(created) = crate::tasks::create_task_impl(&root, Some(&fields.name), None) else {
         return fail();

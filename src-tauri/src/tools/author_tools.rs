@@ -60,7 +60,7 @@ pub const FOLLOW_UP_TOOL: &str = "propose_follow_up";
 pub const NOTIFY_DESCRIPTION: &str = "Tell the author something they must know that is not a question: for example a defect you found outside your task, a test you skipped and why, or a risk in code next to your change. Use the level warning for what the author must act on, and info for the rest. The call does not wait and changes nothing about the run. Do not use it to report progress: the milestone list does that. To ask the author something, use escalate_to_user.";
 
 /// PFU contract surface: the description of `propose_follow_up`.
-pub const FOLLOW_UP_DESCRIPTION: &str = "Propose work that is out of the scope of your task: a task that your change makes necessary, or a defect you found. Do not do that work now. Give a short title, a description that a later run can use as its prompt, and the reason why it is not part of this task. The author accepts the proposal as a new change, or dismisses it. The call does not wait and changes nothing about the run.";
+pub const FOLLOW_UP_DESCRIPTION: &str = "Propose work that is out of the scope of your task: a task that your change makes necessary, or a defect you found. Do not do that work now. Give a short title, a description that a later run can use as its prompt, and the reason why it is not part of this task. The author accepts the proposal as a new task, or dismisses it. The call does not wait and changes nothing about the run.";
 
 /// NAT-FR-WOXR: the refusal past the note limit of a turn.
 pub const NOTE_LIMIT_TEXT: &str =

@@ -188,15 +188,15 @@ fn the_feature_body_example_follows_the_feature_form() {
 }
 
 // DSL-FR-YEDR, DSL-FR-XESR, FDS-FR-ZGXD: a task is one `new_task`
-// row with a name and a body, never a `create_issue` row for its task, because
-// the author creates the task (per `FOR-factory-orchestrator.md` FOR-FR-EWIO).
+// row with a name and a body, never a `create_issue` row, because the
+// author adds the task to the plan (per `FOR-factory-orchestrator.md` FOR-FR-EWIO).
 // The skills and the prompts that plan a feature ask for few of them.
 #[test]
-fn the_tasks_skill_writes_a_task_as_a_new_change_row() {
+fn the_planning_skill_writes_a_task_as_a_new_task_row() {
     let text = skill("task-planning");
     assert!(text.contains(&format!("one `{OP_TASK}` row of `{}`", propose_plan_changes::NAME)));
     assert!(text.contains("the `name`, and the full prompt as the `body`"));
-    assert!(text.contains(&format!("Do not propose a `{OP_CREATE}` row for the task")));
+    assert!(text.contains(&format!("Do not propose a `{OP_CREATE}` row for a task of a feature")));
     assert!(
         reference("task-planning", "references/lifecycle.md").contains("the feature as its parent")
     );
@@ -379,8 +379,8 @@ fn the_gap_analysis_skill_reads_specifications_as_what_is_built() {
         DELEGATE_MAX_TASKS, DELEGATE_TOOL_NAME, SUB_AGENT_RESULT_CHARS,
     };
     for part in [
-        format!("Call `{DELEGATE_TOOL_NAME}` with one task for each group"),
-        format!("at most {DELEGATE_MAX_TASKS} tasks"),
+        format!("Call `{DELEGATE_TOOL_NAME}` with one part of the work for each group"),
+        format!("at most {DELEGATE_MAX_TASKS} parts"),
         format!("cut at {SUB_AGENT_RESULT_CHARS} characters"),
         format!("to read with `{}`", factory_tools::READ_HLD_FEATURE),
         "the path of each specification to read".to_string(),

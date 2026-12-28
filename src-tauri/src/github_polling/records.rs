@@ -83,16 +83,16 @@ pub fn error_text(code: &str) -> String {
         ERR_INVALID_INTERVAL => "The polling interval must be 1, 5, 15, 30, or 60 minutes.",
         ERR_GITHUB_UNREACHABLE => "GitHub cannot be reached.",
         ERR_REQUEST_FAILED => "GitHub refused the request.",
-        ERR_TASK_NOT_READY => "This task is no longer ready on GitHub.",
-        ERR_CLAIM_PENDING => "This task is already claimed on this machine.",
-        ERR_CLAIM_IN_PROGRESS => "A claim of this task is already running.",
-        ERR_NO_PENDING_CLAIM => "This task has no pending claim.",
+        ERR_TASK_NOT_READY => "This issue is no longer ready on GitHub.",
+        ERR_CLAIM_PENDING => "This issue is already claimed on this machine.",
+        ERR_CLAIM_IN_PROGRESS => "A claim of this issue is already running.",
+        ERR_NO_PENDING_CLAIM => "This issue has no pending claim.",
         ERR_STATUS_UPDATE_FAILED => {
-            "The task status on GitHub could not be set to the In Progress status."
+            "The status of this issue on GitHub could not be set to the In Progress status."
         }
         ERR_PENDING_CLAIM_WRITE_FAILED => "The claim could not be recorded on this machine.",
-        ERR_SHADOW_CREATE_FAILED => "The change for this task could not be created.",
-        ERR_ISSUE_NOT_LISTED => "This issue is not a listed task of the polling repository.",
+        ERR_SHADOW_CREATE_FAILED => "The task for this issue could not be created.",
+        ERR_ISSUE_NOT_LISTED => "This issue is not a listed ready issue of the polling repository.",
         ERR_NO_PROJECT => "No project is open.",
         other => {
             return crate::github_publication::remotes::refusal_reason(other);

@@ -368,7 +368,7 @@ describe("the Create a PR window at the App seam", () => {
       body: "my words",
       base: "main",
       head: "feature",
-      task: false,
+      draft: false,
     });
   });
 

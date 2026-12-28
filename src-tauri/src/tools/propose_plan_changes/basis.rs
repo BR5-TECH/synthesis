@@ -42,7 +42,7 @@ pub struct Basis {
     pub change_keys: HashSet<String>,
     /// PPT-FR-IOEE: the Type of each `create_issue` row of the proposal.
     pub create_types: HashMap<String, Option<String>>,
-    /// PPT-FR-XVUJ: the key of the first new change of each parent row.
+    /// PPT-FR-XVUJ: the key of the first new task of each parent row.
     pub first_changes: HashMap<String, String>,
     /// MPR-FR-HNNV: the feature of the discussion, where it is about one.
     pub subject: Option<String>,
@@ -60,8 +60,8 @@ pub struct ChangeTarget {
 pub type FactoryFacts = (HashMap<String, ChangeTarget>, HashMap<String, OpenChange>);
 
 /// PPT-FR-JCPZ, PPT-FR-PGIA: the items of the plan as the Factory reads them,
-/// and the tasks that wait for their task. A feature takes each new
-/// change, and a task or a defect only while it has none.
+/// and the tasks that are not in the plan. A feature takes each new
+/// task, and a task or a defect only while it has none.
 pub fn factory_facts<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> FactoryFacts {
     use crate::factory::orchestrator::store::UnpublishedTask;
     use crate::factory::orchestrator::{effects::LiveEffects, model::FactoryItemKind, snapshot};

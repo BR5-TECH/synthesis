@@ -659,8 +659,8 @@ export function AppShell(props: AppShellProps) {
                 // NAW-FR-PHGO / MDL-FR-JIKK: the Map tab on its
                 // Delivery lens, with the item selected.
                 onShowDeliveryItem={s.showDeliveryItem}
-                // FLO-FR-NRBV: a Flow task's Create task names the task after
-                // the task, and the Flow opens it once it stored the link.
+                // FLO-FR-NRBV: **Write text** of a plan item names the task
+                // after the item, and the Flow opens it once it stored the link.
                 onCreateTaskForFlow={s.createNamedTask}
                 onOpenTaskTab={s.openTask}
                 // SMP-FR-QNUH: the Map tab renders from the shell's map session.

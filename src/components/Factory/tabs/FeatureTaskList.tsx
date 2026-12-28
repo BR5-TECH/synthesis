@@ -19,9 +19,9 @@ export interface FeatureTaskListProps {
   tasks: readonly FactoryItem[];
   labels: ReadonlyMap<string, string>;
   titles: ReadonlyMap<string, string>;
-  /** CRA-FR-RCBB: the unpublished tasks of the feature, with their task names. */
+  /** CRA-FR-RCBB: the tasks of the feature that are not in the plan, with their names. */
   unpublished: readonly { taskId: string; title: string; after: string[] }[];
-  /** CRA-FR-RFPI: the button that opens the create dialog, or null where nothing waits for a task. */
+  /** CRA-FR-RFPI: the button that opens the create dialog, or null where each task is in the plan. */
   create: { label: string; onOpen: (button: HTMLButtonElement) => void } | null;
   /** CRA-FR-IOHG: open the Go window on the feature, or null where nothing waits for a Go. */
   onGo: (() => void) | null;

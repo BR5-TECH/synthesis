@@ -475,12 +475,12 @@ describe("requests of the map (MDL-FR-EEDO, MDL-FR-JIKK)", () => {
     expect(itemEl("t1")).toBeInTheDocument();
   });
 
-  it("NAW-FR-03: Create task of a plan task goes through the shell's creation, which opens the New Artifact tab", async () => {
+  it("NAW-FR-03: Write text of a plan item goes through the shell's creation, which opens the New Artifact tab", async () => {
     const onCreateTask = vi.fn(async () => ({ ok: true as const, task: { id: "d-new", name: "T3" } }));
     const onOpenTask = vi.fn();
     await openPlan({ onCreateTask, onOpenTask });
     selectItem("t3");
-    fireEvent.click(within(panel()).getByRole("button", { name: "Create change" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Write text" }));
     await waitFor(() => expect(onCreateTask).toHaveBeenCalledWith("T3"));
     await waitFor(() => expect(onOpenTask).toHaveBeenCalledWith({ id: "d-new", name: "T3" }));
   });

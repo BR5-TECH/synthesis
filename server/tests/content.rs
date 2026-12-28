@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use common::{make_project, make_user, Api};
 use synthesis_server::application::commands::{
-    AppendMessage, CreateConversation, CreateTaskIssue, Page, UpdateConversation, UpdateTask,
+    AppendMessage, CreateConversation, CreateTask, Page, UpdateConversation, UpdateTask,
 };
-use synthesis_server::domain::content::{ConversationState, DelegatedTaskState};
+use synthesis_server::domain::content::{ConversationState, TaskState};
 
 // SAS-FR-WBDI, SAS-FR-KRMF: a task belongs to one project, and its project
 // never changes.
@@ -28,7 +28,7 @@ fn a_task_is_written_read_and_scoped_to_its_project() {
         .create_task(
             &admin,
             first.id,
-            CreateTaskIssue {
+            CreateTask {
                 title: "A task".to_string(),
                 content: Some("The content".to_string()),
                 ..Default::default()
@@ -37,7 +37,7 @@ fn a_task_is_written_read_and_scoped_to_its_project() {
         .expect("the task is written");
     assert_eq!(task.project_id, first.id);
     assert_eq!(task.revision, 1);
-    assert_eq!(task.state, DelegatedTaskState::Active);
+    assert_eq!(task.state, TaskState::Active);
 
     assert_eq!(
         application
@@ -69,7 +69,7 @@ fn a_stale_task_update_is_refused_and_changes_nothing() {
         .create_task(
             &admin,
             project.id,
-            CreateTaskIssue {
+            CreateTask {
                 title: "A task".to_string(),
                 content: Some("First".to_string()),
                 ..Default::default()
@@ -117,17 +117,17 @@ fn a_task_moves_through_its_states() {
         .create_task(
             &admin,
             project.id,
-            CreateTaskIssue { title: "A task".to_string(), ..Default::default() },
+            CreateTask { title: "A task".to_string(), ..Default::default() },
         )
         .expect("the task is written");
 
     assert_eq!(
         application.content.archive_task(&admin, task.id).expect("the task is archived").state,
-        DelegatedTaskState::Archived
+        TaskState::Archived
     );
     assert_eq!(
         application.content.graduate_task(&admin, task.id).expect("the task is graduated").state,
-        DelegatedTaskState::Graduated
+        TaskState::Graduated
     );
     application.content.delete_task(&admin, task.id).expect("the task is deleted");
     assert_eq!(
@@ -150,7 +150,7 @@ fn a_task_a_conversation_names_is_not_deleted() {
         .create_task(
             &admin,
             project.id,
-            CreateTaskIssue { title: "A task".to_string(), ..Default::default() },
+            CreateTask { title: "A task".to_string(), ..Default::default() },
         )
         .expect("the task is written");
     application
@@ -388,7 +388,7 @@ fn a_conversation_names_a_task_of_its_own_project() {
         .create_task(
             &admin,
             first.id,
-            CreateTaskIssue { title: "A task".to_string(), ..Default::default() },
+            CreateTask { title: "A task".to_string(), ..Default::default() },
         )
         .expect("the task is written");
 
@@ -421,7 +421,7 @@ fn a_project_that_holds_content_needs_a_cascade() {
         .create_task(
             &admin,
             project.id,
-            CreateTaskIssue { title: "A task".to_string(), ..Default::default() },
+            CreateTask { title: "A task".to_string(), ..Default::default() },
         )
         .expect("the task is written");
 

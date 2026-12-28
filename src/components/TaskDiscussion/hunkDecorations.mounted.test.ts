@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * A proposed text drawn in a real editing surface
- * (`../../../specifications/ui/DCR-task-change-review.md` DCR-FR-02,
+ * (`../../../specifications/ui/DCR-draft-change-review.md` DCR-FR-02,
  * DCR-FR-09, DCR-FR-12, DCR-FR-24).
  *
  * The unit cases call a widget's `toDOM` and `destroy` by hand. These put the
@@ -130,7 +130,7 @@ describe("a proposed text in the prompt's own surface", () => {
     const first = surfaceIn(editor).editor as Editor;
     // A revised `after` is a new widget (DCR-FR-WRJP); the author's text wins.
     push(editor, {
-      hunks: [insertion({ after: "Revised.", task: "Author's own." })],
+      hunks: [insertion({ after: "Revised.", draft: "Author's own." })],
       focused: "h1",
     });
     expect(first.isDestroyed).toBe(true);

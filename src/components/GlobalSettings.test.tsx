@@ -717,7 +717,7 @@ describe("Personal Agents section (GLS-FR-03 / GLS-FR-24)", () => {
           return registry;
         },
         update_agent: (args) => {
-          const saved = { ...anAgent, ...(args?.task as Record<string, unknown>) };
+          const saved = { ...anAgent, ...(args?.draft as Record<string, unknown>) };
           registry = [saved as typeof anAgent];
           return saved;
         },

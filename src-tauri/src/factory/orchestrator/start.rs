@@ -38,7 +38,7 @@ pub fn start_one<R: Runtime>(
     snapshot: &Snapshot,
     item_id: &str,
 ) -> Result<String, FactoryError> {
-    // FOR-FR-AIUJ: an ad-hoc item starts as a task does. Its task is
+    // FOR-FR-AIUJ: an ad-hoc item starts as a task of the plan does. Its text is
     // its task, and its `openspec_change` is the change name of the run.
     let adhoc = snapshot.store.adhoc_item(item_id);
     let task_text = match adhoc {
@@ -49,7 +49,7 @@ pub fn start_one<R: Runtime>(
         }
     }
     .ok_or_else(|| {
-        FactoryError::new(crate::factory::error::ERR_NO_TASK_TEXT, "The item has no task.")
+        FactoryError::new(crate::factory::error::ERR_NO_TASK_TEXT, "The item has no text.")
     })?;
     let adhoc_change = adhoc.and_then(|a| a.openspec_change.as_deref());
     let current = super::store::load(&snapshot.home)?;

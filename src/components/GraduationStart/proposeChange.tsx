@@ -134,7 +134,7 @@ export function GraduateAsChoice({
 }
 
 /**
- * GSD-FR-CKSV / GSD-FR-DCBH: the **Change name** field. A name that is not
+ * GSD-FR-CKSV / GSD-FR-DCBH: the **OpenSpec change name** field. A name that is not
  * valid states the rule under the field. A refusal of the start renders here.
  */
 export function ChangeNameField({

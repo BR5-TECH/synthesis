@@ -80,7 +80,7 @@ AppToken { secret, slug }            // never crosses the IPC boundary
 needed permissions:
   pull_requests: write
   issues:        write
-  contents:      write    // read: create a pull request; write: mark a task as ready
+  contents:      write    // read: create a pull request; write: mark a draft as ready
   checks:        read
   statuses:      read
 ```

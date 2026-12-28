@@ -472,7 +472,7 @@ fn inspecting_a_stream_branch_names_the_stream_its_worktree_and_its_uncommitted_
         Default::default(),
     )
     .unwrap();
-    std::fs::write(std::path::Path::new(&stream.worktree_path).join("task.txt"), "wip\n").unwrap();
+    std::fs::write(std::path::Path::new(&stream.worktree_path).join("draft.txt"), "wip\n").unwrap();
 
     let plan = fx.inspect(&stream.branch).unwrap();
 
@@ -480,7 +480,7 @@ fn inspecting_a_stream_branch_names_the_stream_its_worktree_and_its_uncommitted_
     assert_eq!(named.stream_id, stream.id);
     assert_eq!(named.stream_name, "Editor");
     assert!(named.busy_run_id.is_none());
-    assert_eq!(plan.uncommitted_paths, vec!["task.txt".to_string()]);
+    assert_eq!(plan.uncommitted_paths, vec!["draft.txt".to_string()]);
     assert!(plan.worktree.is_some());
     let json = serde_json::to_value(&plan).unwrap();
     assert!(json["stream"]["busyRunId"].is_null());

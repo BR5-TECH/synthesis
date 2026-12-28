@@ -1,6 +1,6 @@
 //! The rows of `propose_plan_changes` that shape the tasks of a
 //! feature (`PPT-propose-plan-changes-tool.md` PPT-FR-QCTM to PPT-FR-WSPA): a
-//! new change, a change to a task that is not in the plan yet, and the drop
+//! new task, an edit of a task that is not in the plan yet, and the drop
 //! of one. Every function here is pure.
 
 use std::collections::HashSet;
@@ -65,7 +65,7 @@ fn one_for_a_defect(at: usize) -> PlanRefusal {
     )
 }
 
-/// PPT-FR-WFCQ: the row that a new change names makes no feature and no defect.
+/// PPT-FR-WFCQ: the row that a new task names makes no feature and no defect.
 fn not_a_package_row(at: usize) -> PlanRefusal {
     invalid(
         "bad_parent_row",
@@ -152,7 +152,7 @@ pub fn build(row: &PlanRowArg, at: usize, basis: &Basis) -> Result<RowFields, Pl
     }
 }
 
-/// PPT-FR-QCTM, PPT-FR-JCPZ, PPT-FR-WFCQ: a new change, with the plan item, or
+/// PPT-FR-QCTM, PPT-FR-JCPZ, PPT-FR-WFCQ: a new task, with the plan item, or
 /// the row of a new feature, that it is a
 /// task of. A row that names none takes the feature of the
 /// discussion (PPT-FR-NSTR, MPR-FR-HNNV).
@@ -344,13 +344,13 @@ pub struct RowFacts<'a> {
     pub key: &'a str,
     pub op: &'a str,
     pub issue_type: Option<&'a str>,
-    /// The row that a new change names as its item.
+    /// The row that a new task names as its item.
     pub parent_row: Option<&'a str>,
 }
 
 /// What the rows of a proposal say about each other: the keys of the new and
 /// the changed change rows, which `after` can name, the Type of each
-/// `create_issue` row, which tells what it makes, and the first new change of
+/// `create_issue` row, which tells what it makes, and the first new task of
 /// each one.
 pub fn note_row(row: &RowFacts<'_>, needs: &mut Needs) {
     let key = row.key.trim().to_string();

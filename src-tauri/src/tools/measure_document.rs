@@ -31,12 +31,12 @@ mod tests;
 pub const NAME: &str = "measure_document";
 
 /// MDT-FR-YFZQ: the fixed text the model reads, compiled into the binary.
-pub const DESCRIPTION: &str = "Measure the size of a project file or of a change's prompt without reading it. Use this before you decide to read a whole document: it tells you how many lines and characters the document holds, an estimate of how many tokens it takes, and whether it is above the size limit for documents in this conversation. Pass `path` for a project file or `task_id` for a change, not both. The token count is an estimate, not an exact count. When the document is above the limit, do not read it whole: read only the parts you need, with `offset` and `limit`. It returns no text of the document and changes nothing.";
+pub const DESCRIPTION: &str = "Measure the size of a project file or of a task's prompt without reading it. Use this before you decide to read a whole document: it tells you how many lines and characters the document holds, an estimate of how many tokens it takes, and whether it is above the size limit for documents in this conversation. Pass `path` for a project file or `task_id` for a task, not both. The token count is an estimate, not an exact count. When the document is above the limit, do not read it whole: read only the parts you need, with `offset` and `limit`. It returns no text of the document and changes nothing.";
 
 const PATH_DESCRIPTION: &str = "The project-relative path of a file to measure, exactly as it was reported to you. Leave it out when you pass `task_id`.";
 
 const TASK_ID_DESCRIPTION: &str =
-    "The ID of a change to measure; its current prompt is measured. Leave it out when you pass `path`.";
+    "The ID of a task to measure; its current prompt is measured. Leave it out when you pass `path`.";
 
 /// The arguments, as the model composed them. Unknown fields are ignored
 /// (TLC-FR-07), and a blank value counts as absent.
@@ -162,7 +162,7 @@ fn task_text(root: &crate::fs::RootFs, task_id: &str) -> Result<String, ToolRefu
 /// MDT-FR-LWAK … MDT-FR-FHWP: measure the one target against `budget`.
 ///
 /// `root` is the root of the agent session. `stored` is the application's own
-/// root, which holds the changes and tells whether a file is a readable one
+/// root, which holds the tasks and tells whether a file is a readable one
 /// (MDT-FR-UYKC), and `input_files` the files whose text the input of the turn holds.
 pub fn measure(
     root: &crate::fs::RootFs,

@@ -33,8 +33,8 @@ function seed(makeStreamRun: (over: any) => any, id: string, name: string, over:
     state: "waiting",
     targetBranch: "main",
     input: {
-      taskId: `d-${id}`,
-      taskName: name,
+      draftId: `d-${id}`,
+      draftName: name,
       prompt: `${name}.`,
       promptChecksum: `sha-${id}`,
       capturedAt: AT,

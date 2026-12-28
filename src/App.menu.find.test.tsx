@@ -457,11 +457,11 @@ describe("Edit menu find wiring (SNV-FR-43)", () => {
    */
   /** DRP-FR-06 / NAW-FR-03: a task tab, opened from the Tasks panel. */
   async function openTaskTab() {
-    await userEvent.click(screen.getByRole("button", { name: "Changes" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tasks" }));
     // DRP-FR-15: this worktree lists no tasks, so the create affordance is the
     // empty state's single button.
     await userEvent.click(
-      await screen.findByRole("button", { name: "New change" }),
+      await screen.findByRole("button", { name: "New task" }),
     );
     // The tab is open once the Editor's own surface is mounted on the prompt.
     await screen.findByRole("button", { name: "Edit as Markdown source" });

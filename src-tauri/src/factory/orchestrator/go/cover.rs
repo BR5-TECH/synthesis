@@ -73,8 +73,8 @@ struct Work<'a> {
     units: Vec<Unit>,
     /// The items that take the level of the Go, in the copy of the plan.
     targets: Vec<String>,
-    /// The rows outside the scope that an order names and that have no task
-    /// yet: the row key and the name, by the id in the copy of the plan.
+    /// The rows outside the scope that an order names and that are not in the
+    /// plan yet: the row key and the name, by the id in the copy of the plan.
     outside: HashMap<String, (String, String)>,
 }
 
@@ -186,7 +186,7 @@ impl<'a> Work<'a> {
                 (u.task_id.clone(), made.unwrap_or_else(|| u.task_id.clone()))
             })
             .collect();
-        // The unfinished task is the task, and not one more unit.
+        // The task whose addition did not end is this task, and not one more unit.
         self.units.retain(|u| !at_of.values().any(|at| *at == u.at));
         for change in &set {
             let Some((name, fingerprint)) = text_fingerprint(self.snapshot, &change.task_id) else {
@@ -289,7 +289,7 @@ impl<'a> Work<'a> {
             creates: None,
         });
         let unpublished = self.snapshot.unpublished();
-        // The place of each change row in the copy of the plan.
+        // The place of each task row in the copy of the plan.
         let mut at_of: HashMap<String, String> = HashMap::new();
         for row in package.changes() {
             let task = package::made_task(row);
@@ -416,7 +416,7 @@ impl<'a> Work<'a> {
         self.snapshot.resolved(&[task], &HashSet::new()).pop()
     }
 
-    /// FOR-FR-URID: work outside the scope that has no task yet stands in the copy
+    /// FOR-FR-URID: work outside the scope that is not in the plan yet stands in the copy
     /// of the plan, so that what waits for it does not look ready. The answer
     /// names each unit that waits so.
     fn put_outside(&mut self) -> HashSet<String> {
@@ -610,8 +610,8 @@ fn new_item(id: &str, kind: Kind, name: &str, parent: Option<&str>) -> Item {
     }
 }
 
-/// The delivery state of an item that the Go makes: not started, with a change
-/// request.
+/// The delivery state of an item that the Go makes: not started, with a task
+/// text.
 fn state_of(id: &str, name: &str) -> ItemDeliveryState {
     ItemDeliveryState {
         item_id: id.to_string(),

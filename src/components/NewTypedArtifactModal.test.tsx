@@ -73,12 +73,11 @@ describe("New Artifact modal (NTA-new-typed-artifact.md)", () => {
     expect(screen.queryByText("AI prompt")).not.toBeInTheDocument();
     expect(screen.queryByText(/template/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/draft/i)).not.toBeInTheDocument();
-    // PVC-FR-HMJD: a draft is a change in the words the author sees, so no
-    // change control either, in the new words.
-    expect(screen.queryByText(/new change/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /\bchanges?\b/i })).toBeNull();
-    expect(screen.queryByRole("checkbox", { name: /\bchanges?\b/i })).toBeNull();
-    expect(dialog.textContent).not.toMatch(/\bchanges?\b/i);
+    // PVC-FR-HMJD: no task control either.
+    expect(screen.queryByText(/new task/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /\btasks?\b/i })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /\btasks?\b/i })).toBeNull();
+    expect(dialog.textContent).not.toMatch(/\btasks?\b/i);
     expect(document.querySelector(".ProseMirror")).toBeNull();
     expect(screen.queryByRole("textbox", { name: /content/i })).toBeNull();
     // Stated positively as well, because a negative over a component that has

@@ -97,9 +97,7 @@ pub fn check_task_links<'a>(
             out.push(FlowViolation::element(
                 "duplicate_task_link",
                 item_id,
-                format!(
-                    "`{item_id}` links the change `{task_id}`, which another item already links"
-                ),
+                format!("`{item_id}` links the task `{task_id}`, which another item already links"),
             ));
         }
     }

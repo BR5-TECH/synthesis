@@ -45,7 +45,7 @@ export function Detail({
   discard,
   noChange,
 }: {
-  /** MPV-FR-EDDV: the proposal and the row as they would be after the task edits. */
+  /** MPV-FR-EDDV: the proposal and the row as they would be after the draft edits. */
   proposal: MapPlanProposal;
   row: MapPlanRow;
   status: RowStatus;
@@ -77,7 +77,7 @@ export function Detail({
             {edited && <EditedMark field="row" />}
           </div>
           <HeadingEdit row={row} />
-          {/* MPV-FR-LOYY, MPV-FR-EWRH: the item that the change is a task of. */}
+          {/* MPV-FR-LOYY, MPV-FR-EWRH: the item that the task belongs to. */}
           {itemName !== null && <p className="pp-detail__item">Task of {itemName}</p>}
         </div>
         {discard && (
@@ -85,7 +85,7 @@ export function Detail({
             {discard}
           </div>
         )}
-        {/* MPV-FR-FLED: a new change edits its name and its prompt beside each; its order is read-only. */}
+        {/* MPV-FR-FLED: a new task edits its name and its prompt beside each; its order is read-only. */}
         {edit.editable && row.kind !== "new_draft" ? (
           <EditableFields row={row} />
         ) : (

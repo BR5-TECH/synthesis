@@ -106,8 +106,8 @@ const passRecord = (pass: number, started: number, ended: number | null, over: F
 });
 
 const input = (id: string, name: string) => ({
-  taskId: `d-${id}`,
-  taskName: name,
+  draftId: `d-${id}`,
+  draftName: name,
   prompt: `${name}.`,
   promptChecksum: `sha-${id}`,
   capturedAt: at(120),

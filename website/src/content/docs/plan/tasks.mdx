@@ -1,58 +1,78 @@
 ---
-title: Change requests and Go
-description: Divide a feature into change requests, check that they cover it, and start all of the work with one decision.
+title: Tasks and Go
+description: Divide a feature into tasks, check that they cover it, and start all of the work with one decision.
 specs: [CRA, BTD, TCC, TCV, WQU, FOR]
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 import Shot from "../../../components/Shot.astro";
 
-A change request is the text of one piece of work in the Factory. It is a [change](/synthesis/work/write-a-change/) that belongs to a feature or a defect. One implementation run builds it, and it ends in one pull request.
+A [task](/synthesis/work/write-a-task/) is one job for an agent, with a text that says what you want. In the Factory, a task usually belongs to a feature or a defect. One implementation run builds it, and it ends in one pull request.
 
 **What you need**: a feature in the plan (see [From the design to a roadmap](/synthesis/plan/roadmap/)), a [coding agent](/synthesis/setup/coding-agents/) for the runs, and [GitHub](/synthesis/setup/github/) for the pull requests.
 
-## Plan the change requests of a feature
+## Plan the tasks of a feature
 
 <Steps>
 
-1. Select the feature on the project line of the **Dashboard**, and then **Plan with @Gerald…**. If the feature has work already, the button is **Change requests**.
+1. Select the feature on the project line of the **Dashboard**, and then **Plan with @Gerald…**. If the feature has tasks already, the button is **Tasks**.
 
-2. A tab for the change requests opens, with a request to Gerald in its discussion. Send it with <kbd>⌘ Enter</kbd>, or <kbd>Ctrl Enter</kbd> on Linux and Windows.
+2. A tab for the tasks opens, with a request to Gerald in its discussion. Send it with <kbd>⌘ Enter</kbd>, or <kbd>Ctrl Enter</kbd> on Linux and Windows.
 
-3. Gerald proposes the change requests and their order, usually one to three. Select **Review** on the card. Read each one, and select **Accept** or **Reject**.
+3. Gerald proposes the tasks and their order, usually one to three. Select **Review** on the card. Read each one, and select **Accept** or **Reject**.
 
-4. The accepted ones are in the list at the left. Select a row to read its text. **Edit** opens it as a change, where you [discuss it](/synthesis/work/discuss-a-change/) as usual.
+4. The accepted ones are in the list at the left. Select a row to read its text. **Edit** opens the task in its own tab, where you [discuss it](/synthesis/work/discuss-a-task/) as usual.
 
 5. When the texts say what you want, select **Go…** below the list.
 
 </Steps>
 
-A new change request shows `no task yet`. It becomes a *task* of the plan with the Go. To make the tasks and start nothing, select **Create task…**, or **Create 2 tasks…** for two of them. Then clear **Approve the tasks** in the dialog.
+Gerald can also propose a new feature or a defect together with its tasks. This is a *package*. You can give the Go on the whole package, and its feature then joins the plan too.
 
-Gerald can also propose a new feature or a defect together with its change requests. This is a *package*. You can give the Go on the whole package, and its feature then joins the plan too.
+### Add the tasks to the plan
+
+A task is *in the plan* when the plan has an item for it: an issue of the GitHub Project, or a card of the Flow file. The Factory can start a task of a feature only when it is in the plan and approved.
+
+A task that you accept is *not in the plan* yet, and its row says `not in the plan`. You can still change its text and its order. The Go adds it to the plan and approves it.
+
+To add tasks to the plan and start nothing:
+
+<Steps>
+
+1. Select **Add task to the plan…**, or **Add 2 tasks to the plan…** for two of them.
+
+2. At **Waits for**, select what must be merged before each task.
+
+3. Clear **Approve the tasks**. If you keep it, tasks that wait for nothing can start at once.
+
+4. Select **Add task to the plan**, or **Add 2 tasks to the plan**.
+
+</Steps>
+
+An item of the plan can also have `no text`. The Factory cannot start it. Select its row, and then **Choose the text…** to give it a task that you have.
 
 ### Set the order
 
-The order of tasks is in **Dependency edges**, below the list of the same tab. An arrow means that one task waits until the other is merged. A dashed line means that two tasks can change the same files and have no order.
+The order of the tasks in the plan is in **Dependency edges**, below the list of the same tab. An arrow means that one task waits until the other is merged. A dashed line means that two tasks can change the same files and have no order.
 
 - To accept the arrows that Gerald proposed, select **Accept edges**.
 - To add one, select **Add edge…**. **Preview** shows the new order before you confirm it.
 
-For change requests with no task, you set the order at **Waits for** in the Go window.
+For tasks that are not in the plan, you set the order at **Waits for**, in the Go window or when you add them.
 
 ### Check that nothing is missing
 
-**Task coverage** compares the change requests with the stories and scenarios of the feature. Select **Check with @Gerald…**, and send the request.
+**Task coverage** compares the tasks with the stories and scenarios of the feature. Select **Check with @Gerald…**, and send the request.
 
 The card says `tasks are enough`, or it counts the gaps and names what is missing. After you change a text, it shows `old`, and you can check again. The result is advice and blocks nothing.
 
 ## Give the Go
 
-<Shot name="factory-go" alt="The Go window: the change requests of a feature, when each one starts, and the Go button" />
+<Shot name="factory-go" alt="The Go window: the tasks of a feature, when each one starts, and the Go button" />
 
 <Steps>
 
-1. Read the first line. It says what this Go approves, creates, and starts.
+1. Read the first line. It says what this Go approves, adds to the plan, and starts.
 
 2. Open each row to read its text. Clear the checkbox of a row that must not start.
 
@@ -64,7 +84,7 @@ The card says `tasks are enough`, or it counts the gaps and names what is missin
 
 </Steps>
 
-A Go approves the rows that it shows, makes their tasks, and starts what waits for nothing. The rest of these tasks starts on its own when the work before it is merged. Work that joins the feature later still needs your approval.
+A Go approves the tasks that it shows, adds them to the plan, and starts what waits for nothing. The rest of these tasks starts on its own when the work before it is merged. Work that joins the feature later still needs your approval.
 
 If a text changed while you read it, the window marks the row with `changed` and approves nothing. Read it, and select **Go** again.
 
@@ -73,7 +93,7 @@ To give a Go for a whole milestone, select the milestone on the project line, th
 **Start ready only** in the Go window starts the approved work that can start now, and approves nothing.
 
 <Aside title="Only you approve">
-No agent can give a Go or approve work. If the text of an approved change request changes, its approval ends, and you approve it again.
+No agent can give a Go or approve work. If the text of an approved task changes, its approval ends, and you approve it again.
 </Aside>
 
 ## Set how work starts
@@ -109,8 +129,8 @@ When the plan is a GitHub Project, a task can wait for an issue of another repos
 
 You do not need a design or a feature for this. The first two ways need a [source of the plan](/synthesis/plan/map/#select-the-source-of-the-plan).
 
-- **Tell Gerald.** Describe the defect on the Dashboard. Gerald proposes it with one change request, and you give the Go.
-- **Plan a note or a change.** In the menu of a note or a change, select **Plan this with @Gerald**.
-- **Use a change that is ready.** Select **Implement** on the change, then **Factory work queue**. This approves the change. It starts by the level of the project, and it needs no plan.
+- **Tell Gerald.** Describe the defect on the Dashboard. Gerald proposes it with one task, and you give the Go.
+- **Plan a note or a task.** In the menu of a note or a task, select **Plan this with @Gerald**.
+- **Use a task that is ready.** Select **Implement** on the task, then **Factory work queue**. This approves the task. It starts by the level of the project, and it needs no plan.
 
 Agents outside Synthesis can also send requests. See [External agents](/synthesis/extend/external-agents/).

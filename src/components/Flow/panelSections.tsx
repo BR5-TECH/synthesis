@@ -55,7 +55,7 @@ export interface ItemEditHandlers {
   onLinkTask: (taskId: string | null) => void;
   /** DBR-FR-GFGG / FLO-FR-QZUR: open the linked task. */
   onOpenTask?: (taskId: string) => void;
-  /** FLO-FR-NRBV: create a task for a task or a defect with no task link. */
+  /** FLO-FR-NRBV: write the text of a task or a defect that has none. */
   onCreateTask?: () => void;
   onAddFootprint: (path: string) => void;
   onRemoveFootprint: (path: string) => void;
@@ -252,7 +252,7 @@ export function useLinkableTasks(doc: FlowDocument, item: FlowItem, leaf: boolea
   return { loading: tasks === null, linkable };
 }
 
-/** FLO-FR-RMVR / FLO-FR-NRBV / FLO-FR-QZUR: the task of a task or a defect. */
+/** FLO-FR-RMVR / FLO-FR-NRBV / FLO-FR-QZUR: the text of a task or a defect. */
 export function TaskSection({
   doc,
   item,
@@ -275,7 +275,7 @@ export function TaskSection({
   const { loading, linkable } = useLinkableTasks(doc, item, true);
   return (
     <div className={className}>
-      <span className="flow-panel__label">Change</span>
+      <span className="flow-panel__label">Task text</span>
       {item.draftId === undefined && handlers.onCreateTask && (
         <div className="flow-panel__row">
           <button
@@ -284,7 +284,7 @@ export function TaskSection({
             disabled={inert || creating}
             onClick={handlers.onCreateTask}
           >
-            {creating ? "Creating change…" : "Create change"}
+            {creating ? "Creating the text…" : "Write text"}
           </button>
         </div>
       )}
@@ -293,7 +293,7 @@ export function TaskSection({
           <button
             type="button"
             className="flow-task"
-            aria-label={`Open change ${state?.task?.name ?? item.draftId}`}
+            aria-label={`Open task ${state?.task?.name ?? item.draftId}`}
             data-testid="flow-panel-task"
             onClick={() => handlers.onOpenTask!(item.draftId!)}
           >
@@ -308,14 +308,14 @@ export function TaskSection({
       <div className="flow-panel__row">
         <select
           className={look.control("flow-select")}
-          aria-label="Link change"
+          aria-label="Use an existing task"
           disabled={inert}
           value=""
           onChange={(e) => {
             if (e.target.value) handlers.onLinkTask(e.target.value);
           }}
         >
-          <option value="">{loading ? "Loading changes…" : "Link change…"}</option>
+          <option value="">{loading ? "Loading tasks…" : "Use an existing task…"}</option>
           {linkable.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}
@@ -326,7 +326,7 @@ export function TaskSection({
           <button
             type="button"
             className={look.plain}
-            aria-label="Unlink change"
+            aria-label="Unlink"
             disabled={inert}
             onClick={() => handlers.onLinkTask(null)}
           >
@@ -335,7 +335,7 @@ export function TaskSection({
         )}
       </div>
       {state?.taskMissing && (
-        <div className="flow-panel__note">The linked change {item.draftId} is missing.</div>
+        <div className="flow-panel__note">The task text {item.draftId} is missing.</div>
       )}
     </div>
   );

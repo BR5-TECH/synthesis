@@ -32,28 +32,28 @@ function N(id: string, label: string, summary: string, children: IndexNode[] | S
   return hue ? { id, label, summary, hue, children } : { id, label, summary, children };
 }
 
-const authoring = N("authoring", "authoring", "Everything the architect writes and reviews by hand. Changes, comments and the editor. Largest surface area in the corpus.", [
-  N("drafts", "changes & proposals", "Changes hold work in progress until implementation. Agents propose edits; the author accepts or rejects them.", [
-    N("tasks-store", "storage", "Where a change, its history, assets and statistics live on disk.", [
-      S("DRS", "core/DRS-task-storage.md", "change storage", 73, "i", "Change files, metadata and folders on disk."),
-      S("DHS", "core/DHS-task-history.md", "change history", 28, "i", "Every revision of a change, kept and restorable."),
-      S("DAS", "core/DAS-task-assets.md", "change assets", 28, "d", "Images and attachments referenced from a change."),
-      S("DSS", "core/DSS-task-statistics-storage.md", "change statistics", 37, "d", "Counters a change accumulates over its life."),
+const authoring = N("authoring", "authoring", "Everything the architect writes and reviews by hand. Tasks, comments and the editor. Largest surface area in the corpus.", [
+  N("drafts", "tasks & proposals", "A task holds the text of one job until an agent implements it. Agents propose edits; the author accepts or rejects them.", [
+    N("tasks-store", "storage", "Where a task, its history, assets and statistics live on disk.", [
+      S("DRS", "core/DRS-task-storage.md", "task storage", 73, "i", "Task files, metadata and folders on disk."),
+      S("DHS", "core/DHS-task-history.md", "task history", 28, "i", "Every revision of a task, kept and restorable."),
+      S("DAS", "core/DAS-task-assets.md", "task assets", 28, "d", "Images and attachments referenced from a task."),
+      S("DSS", "core/DSS-task-statistics-storage.md", "task statistics", 37, "d", "Counters a task accumulates over its life."),
     ]),
-    N("tasks-prop", "change proposals", "Agent-authored edits presented for review rather than written directly.", [
-      S("DCP", "core/DCP-task-change-proposals.md", "edit proposals", 38, "i", "Proposed edits to a change, held until accepted or rejected."),
+    N("tasks-prop", "edit proposals", "Agent-authored edits presented for review rather than written directly.", [
+      S("DCP", "core/DCP-task-change-proposals.md", "task edit proposals", 38, "i", "Proposed edits to a task, held until accepted or rejected."),
       S("PCP", "core/PCP-prompt-change-proposals.md", "prompt change proposals", 29, "d", "Proposed prompt edits with the same review path."),
-      S("PDC", "tools/PDC-propose-task-changes-tool.md", "propose change edits", 22, "i", "Tool an agent calls to propose edits to a change."),
+      S("PDC", "tools/PDC-propose-task-changes-tool.md", "propose task edits", 22, "i", "Tool an agent calls to propose edits to a task."),
       S("PPC", "tools/PPC-propose-prompt-changes-tool.md", "propose prompt changes", 21, "d", "Tool an agent calls to propose prompt edits."),
       S("PCR", "ui/PCR-prompt-change-review.md", "prompt change review", 34, "d", "Reviewing a proposed prompt edit in place."),
     ]),
-    N("tasks-ui", "authoring surfaces", "Panels and tabs where changes are created, discussed and implemented.", [
-      S("DRP", "ui/DRP-tasks-panel.md", "changes panel", 37, "i", "Vertical panel listing every change in the project."),
+    N("tasks-ui", "authoring surfaces", "Panels and tabs where tasks are created, discussed and implemented.", [
+      S("DRP", "ui/DRP-tasks-panel.md", "tasks panel", 37, "i", "Vertical panel listing every task in the project."),
       S("DCR", "ui/DCR-task-change-review.md", "edit review", 39, "d", "Accept or reject each proposed edit in place."),
-      S("DFI", "ui/DFI-task-information.md", "change information", 18, "g", "Metadata header shown above an open change."),
-      S("NAW", "ui/NAW-new-artifact.md", "new artifact", 73, "d", "The tab where a change becomes a real artifact."),
+      S("DFI", "ui/DFI-task-information.md", "task information", 18, "g", "What a task cost, and its GitHub issue."),
+      S("NAW", "ui/NAW-new-artifact.md", "new artifact", 73, "d", "The tab where the text of a task is written."),
       S("NTA", "ui/NTA-new-typed-artifact.md", "new typed artifact", 16, "i", "Modal for creating one typed artifact directly."),
-      S("DDS", "ui/DDS-task-discussion.md", "change discussion", 32, "i", "The conversation column beside a change."),
+      S("DDS", "ui/DDS-task-discussion.md", "task discussion", 32, "i", "The conversation column beside a task."),
       S("DQA", "ui/DQA-discussion-question-answering.md", "question answering", 46, "d", "Answering the questions an agent asks in a discussion."),
     ]),
   ]),
@@ -88,7 +88,7 @@ const authoring = N("authoring", "authoring", "Everything the architect writes a
 ], "#6BD7AA");
 
 const graduation = N("graduation", "implementation", "The autonomous path from specification to merged code. Longest running feature and the least verified.", [
-  N("grad-core", "implementation loop", "The agent loop that turns a change into code, run by run.", [
+  N("grad-core", "implementation loop", "The agent loop that turns a task into code, run by run.", [
     N("grad-loop", "loop", "The implementation contract, the loop that drives it, and what it records.", [
       S("GRD", "core/GRD-graduation.md", "implementation", 34, "d", "The whole implementation contract, stage by stage."),
       S("GRL", "ai/GRL-graduation-loop.md", "implementation loop", 27, "d", "The agent loop driving an implementation to completion."),
@@ -143,16 +143,16 @@ const agents = N("agents", "agents", "Agent conversations, vendor integrations a
     ]),
   ]),
   N("tools", "agent tools", "The bounded tool surface an agent may call. Search, read, web, and the conventions all tools share.", [
-    N("tl-search", "search", "Finding specs, skills, changes and notes by relevance.", [
+    N("tl-search", "search", "Finding specs, skills, tasks and notes by relevance.", [
       S("SPS", "tools/SPS-specification-search-tool.md", "specification search", 19, "v", "Search the specification corpus by query."),
       S("SST", "tools/SST-skill-search-tool.md", "skill search", 16, "v", "Search available skills by query."),
       S("SLT", "tools/SLT-skill-list-tool.md", "skill list", 18, "v", "List every skill the project exposes."),
-      S("DST", "tools/DST-task-search-tool.md", "change search", 21, "i", "Search changes by content and metadata."),
+      S("DST", "tools/DST-task-search-tool.md", "task search", 21, "i", "Search tasks by content and metadata."),
       S("NST", "tools/NST-note-search-tool.md", "note search", 20, "i", "Search notes attached to project entities."),
     ]),
-    N("tl-read", "read", "Reading files, changes and implementation artifacts under access rules.", [
+    N("tl-read", "read", "Reading files, tasks and implementation artifacts under access rules.", [
       S("RFT", "tools/RFT-read-file-tool.md", "read file", 20, "v", "Read a project file within allowed roots."),
-      S("RDT", "tools/RDT-read-task-tool.md", "read change", 18, "i", "Read a change and its current revision."),
+      S("RDT", "tools/RDT-read-task-tool.md", "read task", 18, "i", "Read a task and its current revision."),
       S("RGF", "tools/RGF-read-graduation-file-tool.md", "read implementation file", 16, "i", "Read a file produced by an implementation."),
     ]),
     N("tl-web", "web", "Fetching and searching the open web from a run.", [

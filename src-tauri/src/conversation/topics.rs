@@ -264,7 +264,7 @@ pub fn place_of(synthesis: &RootFs, target: &DiscussionTarget) -> Option<String>
         DiscussionTarget::Artifact { artifact_id } => artifact_id.clone(),
         DiscussionTarget::Task { task_id } => crate::tasks::read_task_record(synthesis, task_id)
             .map(|record| record.name)
-            .unwrap_or_else(|_| "a change".to_string()),
+            .unwrap_or_else(|_| "a task".to_string()),
         DiscussionTarget::Change { change, .. } => change.clone(),
         DiscussionTarget::Note { .. } => "a note".to_string(),
         DiscussionTarget::Document { .. } => "a reference document".to_string(),

@@ -1,11 +1,11 @@
 /**
- * The task tab (`CRA-task-approval.md`): the change
- * requests of one feature in one list, the edges and the overlaps between them,
- * the text of the selected task with its agents, and the decision
- * bar where the author approves it. The docked Factory discussion of the
- * surface `change_request` stands at the trailing side. A task with no
- * task yet has a row of its own (CRA-FR-RCBB, CRA-FR-DBOX), and one action
- * creates the tasks of the whole set (CRA-FR-RFPI, CRA-FR-KQLN).
+ * The task tab (`CRA-task-approval.md`): the tasks of one feature in one list,
+ * the edges and the overlaps between them, the text of the selected task with
+ * its agents, and the decision bar where the author approves it. The docked
+ * Factory discussion of the surface `change_request` stands at the trailing
+ * side. A task that is not in the plan has a row of its own (CRA-FR-RCBB,
+ * CRA-FR-DBOX), and one action adds the whole set to the plan (CRA-FR-RFPI,
+ * CRA-FR-KQLN).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
@@ -105,16 +105,16 @@ export function FeatureTasksTab({ target }: { target: TaskTarget }) {
   );
   const labels = useMemo(() => (state.data ? taskLabels(state.data, plan.data) : new Map<string, string>()), [state.data, plan.data]);
   const titles = useCrTitles(tasks);
-  // CRA-FR-RCBB: the tasks of the feature whose tasks are not all created.
+  // CRA-FR-RCBB: the tasks of the feature that are not all in the plan.
   const pending = useMemo(
     () => (state.data?.unpublished ?? []).filter((u) => u.featureId === subject),
     [state.data, subject],
   );
   const pendingIds = useMemo(() => pending.map((u) => u.taskId), [pending]);
-  // FOR-FR-HJIP: an order can also name a task of another feature that has no task yet.
+  // FOR-FR-HJIP: an order can also name a task of another feature that is not in the plan yet.
   const openTasks = useMemo(() => (state.data?.unpublished ?? []).map((u) => u.taskId), [state.data]);
   const taskNames = useTaskNames(openTasks);
-  // One that has a task already shows as the row of that task.
+  // One that has a plan item already shows as the row of that item.
   const unpublishedIds = useMemo(() => pending.filter((u) => u.itemId === null).map((u) => u.taskId), [pending]);
   const rowIds = useMemo(
     () => [...tasks.map((t) => t.itemId), ...unpublishedIds.map(unpublishedRowId)],
@@ -171,7 +171,7 @@ export function FeatureTasksTab({ target }: { target: TaskTarget }) {
   }, [target, label, plan.data]);
 
   const selected = tasks.find((t) => t.itemId === selectedId) ?? null;
-  // CRA-FR-DBOX: the task of the selected unpublished task.
+  // CRA-FR-DBOX: the id of the selected task that is not in the plan.
   const selectedTask = taskOfRowId(selectedId);
   const planner = nicknameOf(agents, state.data?.roles.planning ?? null) ?? "planner";
   const discussionTarget = useMemo<FactoryDiscussionTarget>(
@@ -305,7 +305,7 @@ export function FeatureTasksTab({ target }: { target: TaskTarget }) {
   const created = (answer: FeatureTasksAnswer, approved: boolean) => {
     const ids = answer.tasks.map((t) => t.itemId).filter((id): id is string => id !== null);
     setCreating(null);
-    const count = ids.length === 1 ? "1 task created" : `${ids.length} tasks created`;
+    const count = `${ids.length} ${ids.length === 1 ? "task" : "tasks"} added to the plan`;
     if (answer.statusError) {
       const { statusError } = answer;
       const task = { itemId: ids[0] ?? subject, approval: "approved", statusError } as ApprovalAnswer;
@@ -423,7 +423,7 @@ export function FeatureTasksTab({ target }: { target: TaskTarget }) {
                           className="btn btn--default btn--sm"
                           onClick={() => setLinkFor(selected.itemId)}
                         >
-                          Link task…
+                          Choose the text…
                         </button>
                         <button type="button" className="btn btn--ghost btn--sm" onClick={showDiscussion}>
                           Discuss with @{planner}
@@ -443,8 +443,8 @@ export function FeatureTasksTab({ target }: { target: TaskTarget }) {
                   <div className="fac-cr__empty" data-testid="cra-nothing-planned">
                     <p className="fac-cr__empty-line">This feature has no task yet.</p>
                     <p className="fac-cr__note">
-                      Ask @{planner} for a proposal. You shape the tasks first, and create the tasks when you agree
-                      with them.
+                      Ask @{planner} for a proposal. You shape the tasks first, and add them to the plan when you
+                      agree with them.
                     </p>
                     <div className="fac-cr__empty-actions">
                       <button

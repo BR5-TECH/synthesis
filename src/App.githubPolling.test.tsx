@@ -134,7 +134,7 @@ beforeEach(() => {
       case "get_github_polling_state":
       case "poll_github_ready_issues":
         return polling;
-      case "claim_github_task":
+      case "claim_ready_issue":
         order.push(cmd);
         return { taskId: "gh-42", taskName: "Add retry to the sync job" };
       case "acknowledge_github_claim":
@@ -319,7 +319,7 @@ describe("GitHub polling in the main window", () => {
     expect(dialog).toHaveTextContent("Add retry to the sync job");
     await waitFor(() =>
       expect(order).toEqual([
-        "claim_github_task",
+        "claim_ready_issue",
         "acknowledge_github_claim:dialog-open",
       ]),
     );
@@ -333,7 +333,7 @@ describe("GitHub polling in the main window", () => {
     const after = invokeMock.mock.calls.slice(before).map((c) => c[0]);
     expect(after).not.toContain("start_graduation");
     expect(after).not.toContain("set_task_status");
-    expect(after).not.toContain("claim_github_task");
+    expect(after).not.toContain("claim_ready_issue");
   });
 
   it("NTF-FR-JLXL: polls with new issues raise one time per event under one key, also with the Git panel open", async () => {
@@ -372,7 +372,7 @@ describe("GitHub polling in the main window", () => {
   });
 
   it("GIT-FR-FTHT / GSD-FR-LXAF: a shadow task's dialog asks the same questions; cancel or a refused start keeps the row and its Graduate", async () => {
-    polling = pollingView({ tasks: [], shadows: [shadowRow()] });
+    polling = pollingView({ readyIssues: [], shadows: [shadowRow()] });
     render(<App />);
     await enterIde();
     await userEvent.click(screen.getByRole("button", { name: "Git" }));
@@ -421,7 +421,7 @@ describe("GitHub polling in the main window", () => {
     expect(after).toContain("start_graduation");
     for (const cmd of [
       "set_task_status",
-      "claim_github_task",
+      "claim_ready_issue",
       "retry_github_claim",
       "acknowledge_github_claim",
     ])

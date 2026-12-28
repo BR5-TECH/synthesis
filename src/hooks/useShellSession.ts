@@ -924,7 +924,7 @@ export function useShellSession(stores: ShellSessionStores = {}) {
     openTask,
     openTaskById,
     createTask,
-    // FLO-FR-NRBV: a Flow task's Create task.
+    // FLO-FR-NRBV: **Write text** of a plan item.
     createNamedTask,
     renameTaskTab,
     dropTaskTab,

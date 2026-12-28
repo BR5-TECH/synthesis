@@ -390,7 +390,7 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
    */
   async function openTaskThenLeave() {
     await createTaskFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
     await userEvent.click(within(strip()).getByText("Dashboard"));
     await waitFor(() =>
       expect(
@@ -499,7 +499,7 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
     render(<App />);
     await enterIde();
     await createTaskFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
 
     proposalArrived();
     await waitFor(() =>
@@ -537,7 +537,7 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
     render(<App />);
     await enterIde();
     await createTaskFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
 
     setWindowFocused(false);
     proposalArrived();
@@ -587,7 +587,7 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
     // Still the task's tab, and only it.
     expect(marked()).toEqual(["Untitled"]);
 
-    await userEvent.click(screen.getByTestId("close-task:d1"));
+    await userEvent.click(screen.getByTestId("close-draft:d1"));
     await waitFor(() =>
       expect(within(strip()).queryByText("Untitled")).toBeNull(),
     );
@@ -597,7 +597,7 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
     // (SNV-FR-64) and closing a tab does not move it back — so no toggle is
     // clicked here; clicking one would *hide* the panel (SNV-FR-45).
     await userEvent.click(
-      await screen.findByRole("treeitem", { name: /^Change Untitled/ }),
+      await screen.findByRole("treeitem", { name: /^Task Untitled/ }),
     );
     await waitFor(() =>
       expect(within(strip()).queryByText("Untitled")).toBeInTheDocument(),
@@ -626,7 +626,7 @@ describe("in-app tab indications (NTF-FR-26 / NTF-FR-32 / NTF-FR-33)", () => {
     await waitFor(() =>
       expect(within(strip()).queryByText("Dashboard")).toBeNull(),
     );
-    await userEvent.click(screen.getByTestId("close-task:d1"));
+    await userEvent.click(screen.getByTestId("close-draft:d1"));
 
     await waitFor(() =>
       expect(within(strip()).queryByText("Dashboard")).toBeInTheDocument(),

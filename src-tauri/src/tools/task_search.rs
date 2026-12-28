@@ -64,11 +64,11 @@ mod tests;
 pub const NAME: &str = "search_tasks";
 
 /// DST-FR-02: the fixed text the model reads, compiled into the binary.
-pub const DESCRIPTION: &str = "Find planned changes relevant to a topic, ranked by how well each current live prompt matches what you describe. Use this to discover related change work when you do not already know its change ID. Results are best first and include the change ID to pass unchanged to `read_task`, its name and status, an informational change-relative prompt path, a matching excerpt, and a score that orders this result set. A status of `graduated` means the change is implemented. Only current live prompts are searched: accepted history and other snapshots are never searched. This does not read a complete prompt, modify a change, or make its path usable with `read_file`. An empty result means no current readable change matched.";
+pub const DESCRIPTION: &str = "Find tasks relevant to a topic, ranked by how well each current live prompt matches what you describe. Use this to discover related tasks when you do not already know the task ID. Results are best first and include the task ID to pass unchanged to `read_task`, its name and status, an informational task-relative prompt path, a matching excerpt, and a score that orders this result set. A status of `graduated` means the task is implemented. Only current live prompts are searched: accepted history and other snapshots are never searched. This does not read a complete prompt, modify a task, or make its path usable with `read_file`. An empty result means no current readable task matched.";
 
-const QUERY_DESCRIPTION: &str = "A plain description of the planned work or topic to find in current change prompts. Do not supply a file path.";
+const QUERY_DESCRIPTION: &str = "A plain description of the planned work or topic to find in current task prompts. Do not supply a file path.";
 
-const LIMIT_DESCRIPTION: &str = "How many distinct changes to return, best match first. Defaults to 10. Values below 1 or above 20 are clamped into that range.";
+const LIMIT_DESCRIPTION: &str = "How many distinct tasks to return, best match first. Defaults to 10. Values below 1 or above 20 are clamped into that range.";
 
 /// DST-FR-06. Stated in [`LIMIT_DESCRIPTION`] as TLC-FR-06 requires.
 ///

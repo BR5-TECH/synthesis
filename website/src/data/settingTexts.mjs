@@ -13,23 +13,23 @@ export const SETTING_TEXTS = {
   "global/voice-ai/speaker":
     "Where the voice of an agent plays. Where Synthesis cannot select a speaker, the voice uses the output of the system. The default is System default.",
   "project/github-polling/github-project":
-    "The GitHub Project that the Git panel reads ready tasks from. With None, Synthesis reads no tasks.",
+    "The GitHub Project that the Git panel reads ready issues from. With None, Synthesis reads no issues.",
   "project/github-polling/ready-status":
-    "The status of a task that can start. The Git panel shows the open tasks of this repository that have it. The option Ready is selected first, where the Project has it.",
+    "The status of an issue that can start. The Git panel shows the open issues of this repository that have it. The option Ready is selected first, where the Project has it.",
   "project/github-polling/in-progress-status":
-    "The status that a task gets when you claim it. The option In Progress is selected first, where the Project has it.",
+    "The status that an issue gets when you claim it. The option In Progress is selected first, where the Project has it.",
   "project/github-polling/blocked-status":
     "An open issue with this status counts as blocked in the delivery plan. The option Blocked is selected first, where the Project has it.",
   "project/github-polling/polling-interval":
-    "How often Synthesis reads the ready tasks: each 1, 5, 15, 30, or 60 minutes. With Off, it reads them only when you select Refresh in the Git panel. The default is Off.",
+    "How often Synthesis reads the ready issues: each 1, 5, 15, 30, or 60 minutes. With Off, it reads them only when you select Refresh in the Git panel. The default is Off.",
   "project/github-polling/parent-types":
-    "The issue Types that can be the parent when you publish a change as a sub-issue. At least one stays selected. The default is Feature.",
+    "The issue Types that can be the parent when you publish a task as a sub-issue. At least one stays selected. The default is Feature.",
   "project/github-polling/sub-issue-type":
-    "The issue Type of a change that you publish as a sub-issue. The default is Task.",
+    "The issue Type of a task that you publish as a sub-issue. The default is Task.",
   "project/github-polling/milestone-policy":
     "The milestone of a sub-issue: the milestone of its parent, no milestone, or one that you select when you publish. The default is the milestone of the parent.",
   "project/github-polling/root-issue-type":
-    "The issue Type that is selected first when you publish a change as an issue with no parent. You can select another one each time. The default is No Type.",
+    "The issue Type that is selected first when you publish a task as an issue with no parent. You can select another one each time. The default is No Type.",
   "project/github-polling/note-issue-type":
     "The issue Type that is selected first when you publish a note. You can select another one each time. The default is Feature.",
   "project/delivery/untyped":
@@ -51,9 +51,9 @@ export const SETTING_TEXTS = {
   "project/graduation/question-wait":
     "How long an agent waits for your answer before the run stops for the question, from no wait to 2 hours. This time does not count against the time limits. The default is 30 minutes.",
   "project/graduation/work-agent":
-    "The coding agent that writes the change. Same as project uses the agent of this project. The choice is for your runs only.",
+    "The coding agent that does the work of a run. Same as project uses the agent of this project. The choice is for your runs only.",
   "project/graduation/review-agent":
-    "The coding agent that reviews the change. Same as project uses the agent of this project. The choice is for your runs only.",
+    "The coding agent that reviews the work. Same as project uses the agent of this project. The choice is for your runs only.",
   "project/graduation/assisted-work":
     "Synthesis watches the pull request of a run. It updates the branch, and starts an agent to correct a failed check or a merge conflict. It never merges, and it does not react to comments. The default is off.",
   "project/graduation/assist-attempts":

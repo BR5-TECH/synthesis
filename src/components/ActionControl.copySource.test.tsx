@@ -63,7 +63,7 @@ function renderControl(
       <p data-testid="outside">The page</p>
       <ActionControl
         discussions={discussions()}
-        controlLabel="Change actions"
+        controlLabel="Task actions"
         itemNoun="change"
         discussionsInRail
         graduate={host("Implement")}
@@ -77,7 +77,7 @@ function renderControl(
 }
 
 function expand() {
-  fireEvent.click(screen.getByRole("button", { name: "Change actions" }));
+  fireEvent.click(screen.getByRole("button", { name: "Task actions" }));
   return screen.getByRole("menu");
 }
 
@@ -167,7 +167,7 @@ describe("Copy as Source in the action control", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Copy as Source" }));
     await settle();
     expect(screen.getByRole("menuitem", { name: "Copied" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Close change actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close task actions" }));
     expect(screen.queryByRole("menu")).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent("");
   });
@@ -249,7 +249,7 @@ describe("Copy as Source in the action control", () => {
     await settle();
     act(() => vi.advanceTimersByTime(COPIED_LABEL_MS));
     expect(screen.queryByRole("menu")).toBeNull();
-    expect(screen.getByRole("button", { name: "Change actions" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Task actions" })).toHaveFocus();
   });
 
   it("ACT-FR-HPIX: a copy that ends after the column was closed and opened again changes nothing in it", async () => {

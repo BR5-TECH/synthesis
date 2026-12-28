@@ -270,7 +270,7 @@ fn an_insertion_with_no_context_is_refused_unless_the_prompt_is_empty() {
     assert!(f.propose_hunks(FILE, std::slice::from_ref(&floating)).is_err());
 
     // An empty prompt has exactly one place the text could go, so there it is
-    // allowed — which is what lets an agent write the first task of a prompt.
+    // allowed — which is what lets an agent write the first draft of a prompt.
     let planned = crate::task_proposals::hunks::plan("", std::slice::from_ref(&floating), || {
         "h-1".to_string()
     })

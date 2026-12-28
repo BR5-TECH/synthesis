@@ -292,7 +292,7 @@ describe("where the change's own block sits (DCR-FR-09, DCR-FR-12)", () => {
   it("DCR-FR-24, DCR-FR-25: the author's own text is drawn over the agent's", () => {
     const doc = schema.nodes.doc.create(null, [para("Body.")]);
     const decos = drawn(doc, [
-      hunk({ kind: "add", from: 1, to: 1, after: "Agent words.", task: "Author words." }),
+      hunk({ kind: "add", from: 1, to: 1, after: "Agent words.", draft: "Author words." }),
     ]);
     const el = widgetElement(blocks(decos, "hunk--add")[0]);
     expect(el.querySelector(".hunk__doc")?.textContent).toBe("Author words.");

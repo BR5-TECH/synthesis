@@ -253,5 +253,5 @@ fn a_turn_on_a_task_is_sent_its_feature() {
     wait_for_terminal(&h, &turn.id);
     let request = h.seam.requests().into_iter().next().expect("one request").0;
     let state = request.input.iter().find(|s| s.tag == "discussion_state").expect("the state");
-    assert!(state.body.starts_with("This change is a task of the feature f1"));
+    assert!(state.body.starts_with("This task belongs to the feature f1"));
 }

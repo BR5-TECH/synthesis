@@ -5,7 +5,7 @@
 
 use super::model::{ApprovalState, FeatureTasksAnswer, TaskOrder, UnpublishedView};
 use super::ops_control::get_state_impl;
-use super::ops_create_tasks::{create_feature_tasks_impl, CreateTasks};
+use super::ops_create_tasks::{add_feature_tasks_impl, CreateTasks};
 use super::ops_items::link_task_text_impl;
 use super::ops_publish::{record_unpublished_task, set_task_order};
 use super::store::{home, load, UnpublishedTask};
@@ -82,7 +82,7 @@ fn create(
     let app = h.handle();
     let revision = get_state_impl(&app, &BUFFER, fx).unwrap().plan_revision;
     let args = CreateTasks { feature_id, plan_revision: &revision, order, only: None, approve };
-    create_feature_tasks_impl(&app, &BUFFER, fx, args)
+    add_feature_tasks_impl(&app, &BUFFER, fx, args)
 }
 
 pub(in crate::factory::orchestrator) fn approval(
@@ -172,7 +172,7 @@ fn a_create_refuses_before_it_writes() {
         only: None,
         approve: true,
     };
-    assert_eq!(create_feature_tasks_impl(&app, &BUFFER, &fx, old).unwrap_err().code, "stale_plan");
+    assert_eq!(add_feature_tasks_impl(&app, &BUFFER, &fx, old).unwrap_err().code, "stale_plan");
     assert!(h.fake.writes().is_empty(), "{:?}", h.fake.writes());
     assert_eq!(unpublished(&h, &fx), vec![view("issue-2", &a), view("issue-2", &b)]);
 
@@ -201,7 +201,7 @@ fn one_action_creates_orders_and_approves_the_tasks() {
     let shares = crate::synthesis_store::tests::ShareLog::install(&app);
     let answer = create(&h, &fx, "issue-2", &[], true).unwrap();
     assert!(answer.complete && answer.error.is_none() && answer.status_error.is_none());
-    // SBY-FR-XOMT: a change that becomes a task is shared.
+    // SBY-FR-XOMT: a task that goes into the plan is shared.
     assert_eq!(shares.take(), [first.as_str(), second.as_str()]);
     let tasks: Vec<&str> = answer.tasks.iter().map(|t| t.task_id.as_str()).collect();
     assert_eq!(tasks, [first.as_str(), second.as_str()], "in the order of the work");
@@ -302,7 +302,7 @@ fn a_create_that_stops_continues_and_makes_no_second_task() {
 }
 
 // FOR-FR-JWAH, GDP-FR-LQWE: GitHub made the issue and its answer was lost. The
-// same call again finds that issue, also where the author renamed the change.
+// same call again finds that issue, also where the author renamed the task.
 #[test]
 fn a_lost_answer_makes_no_second_task() {
     let h = github();

@@ -58,7 +58,7 @@ export interface TaskSequence {
 export interface SupersededMarker {
   setId: string;
   confirmedAt: string;
-  tasks: { id: string; name: string }[];
+  drafts: { id: string; name: string }[];
 }
 
 /** CMS-FR-YKGI: a reference to one new-task proposal. */
@@ -83,4 +83,4 @@ export const sequenceLabel = (sequence: TaskSequence, originalName: string): str
 
 /** DRP-FR-NOXB / NAW-FR-MONI: the hover text of a superseded marker. */
 export const supersededLabel = (marker: SupersededMarker): string =>
-  `Superseded by ${marker.tasks.map((d) => d.name).join(", ")}`;
+  `Superseded by ${marker.drafts.map((d) => d.name).join(", ")}`;

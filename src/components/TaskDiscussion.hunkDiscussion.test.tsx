@@ -91,7 +91,7 @@ describe("DDS-FR-RHKW: the composer of a discussion about one change", () => {
     expect(screen.getByTestId("task-open-discussion")).toHaveTextContent(
       "This begins a discussion about edit 2 of 3.",
     );
-    const field = await screen.findByRole("textbox", { name: "Discuss this change" });
+    const field = await screen.findByRole("textbox", { name: "Discuss this task" });
     fireEvent.change(field, { target: { value: "@arch why this word?" } });
     await userEvent.click(screen.getByRole("button", { name: "Post" }));
 
@@ -110,7 +110,7 @@ describe("DDS-FR-RHKW: the composer of a discussion about one change", () => {
     setComposerBody(discussionTargetKey({ kind: "draft", draftId: TASK }), "@arch ");
     render(columnElement({ openingHunk: { reference, position: 2, total: 3 } }));
     const field = await screen.findByRole<HTMLTextAreaElement>("textbox", {
-      name: "Discuss this change",
+      name: "Discuss this task",
     });
     await waitFor(() => expect(field).toHaveFocus());
     // Every read the strip asks for has answered, so nothing renders after the
@@ -255,8 +255,8 @@ describe("DDS-FR-YLRM: leaving the composer of a hunk discussion", () => {
   it("DDS-FR-YLRM: a tab leaves it for the discussion chosen, and the typed text stays", async () => {
     const s = spies();
     render(<Hosted discussions={[discussionSaying("disc-1", ["opening"])]} spies={s} />);
-    const field = await screen.findByRole("textbox", { name: "Discuss this change" });
-    await userEvent.type(field, "task text");
+    const field = await screen.findByRole("textbox", { name: "Discuss this task" });
+    await userEvent.type(field, "draft text");
 
     await userEvent.click(screen.getByRole("tab", { name: /1/ }));
 
@@ -265,29 +265,29 @@ describe("DDS-FR-YLRM: leaving the composer of a hunk discussion", () => {
     expect(await screen.findByTestId("comment-thread-disc-1")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /1/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByTestId("discussion-subject")).toBeNull();
-    expect(screen.queryByText(/This begins a discussion about change/)).toBeNull();
-    expect(getDiscussionSession(taskKey).body).toBe("task text");
+    expect(screen.queryByText(/This begins a discussion about edit/)).toBeNull();
+    expect(getDiscussionSession(taskKey).body).toBe("draft text");
 
     // The text waits in the task's composer for the next discussion.
     await userEvent.click(screen.getByTestId("discussion-new"));
-    expect(screen.getByRole("textbox", { name: "Discuss this change" })).toHaveValue("task text");
+    expect(screen.getByRole("textbox", { name: "Discuss this task" })).toHaveValue("draft text");
   });
 
   it("DDS-FR-YLRM: + leaves it for the composer of another discussion, and the typed text stays", async () => {
     const s = spies();
     render(<Hosted discussions={[discussionSaying("disc-1", ["opening"])]} spies={s} />);
-    const field = await screen.findByRole("textbox", { name: "Discuss this change" });
-    await userEvent.type(field, "task text");
+    const field = await screen.findByRole("textbox", { name: "Discuss this task" });
+    await userEvent.type(field, "draft text");
 
     await userEvent.click(screen.getByTestId("discussion-new"));
 
     expect(s.cancelHunk).toHaveBeenCalledTimes(1);
     expect(s.cancelFragment).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("task-open-discussion")).toHaveTextContent(
-      "This begins another discussion about this change.",
+      "This begins another discussion about this task.",
     );
     expect(screen.queryByTestId("discussion-subject")).toBeNull();
-    expect(screen.getByRole("textbox", { name: "Discuss this change" })).toHaveValue("task text");
+    expect(screen.getByRole("textbox", { name: "Discuss this task" })).toHaveValue("draft text");
   });
 });
 

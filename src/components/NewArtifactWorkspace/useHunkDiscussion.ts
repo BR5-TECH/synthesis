@@ -114,7 +114,7 @@ export function useHunkDiscussion(input: {
       };
       if (existing) {
         if (about) putHunkSubject(existing.id, reference, stepSubjectName(about));
-        logInfo(["frontend"], "a change's discussion was shown", {
+        logInfo(["frontend"], "a discussion of an edit was shown", {
           taskId,
           artifactId,
           proposalId: proposal.id,
@@ -195,7 +195,7 @@ export function useHunkDiscussion(input: {
   /** DDS-FR-RHKW / DDS-FR-YLRM: the author discarded or left the composer. */
   const cancel = useCallback(() => {
     setOpening(null);
-    logDebug(["frontend"], "the composer of a change's discussion was left", {
+    logDebug(["frontend"], "the composer of an edit's discussion was left", {
       taskId,
       artifactId,
     });

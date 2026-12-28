@@ -37,7 +37,7 @@ One tool, conforming to `TLC-tool-conventions.md` in full. It is attached to eve
 ### The description
 The fixed text the model reads (per TLC-FR-05):
 
-> Measure the size of a project file or of a change's prompt without reading it. Use this before you decide to read a whole document: it tells you how many lines and characters the document holds, an estimate of how many tokens it takes, and whether it is above the size limit for documents in this conversation. Pass `path` for a project file or `task_id` for a change, not both. The token count is an estimate, not an exact count. When the document is above the limit, do not read it whole: read only the parts you need, with `offset` and `limit`. It returns no text of the document and changes nothing.
+> Measure the size of a project file or of a task's prompt without reading it. Use this before you decide to read a whole document: it tells you how many lines and characters the document holds, an estimate of how many tokens it takes, and whether it is above the size limit for documents in this conversation. Pass `path` for a project file or `task_id` for a task, not both. The token count is an estimate, not an exact count. When the document is above the limit, do not read it whole: read only the parts you need, with `offset` and `limit`. It returns no text of the document and changes nothing.
 
 ### Arguments
 ```
@@ -50,7 +50,7 @@ MeasureDocumentArgs {
 Their descriptions in the parameter schema (per TLC-FR-06):
 
 - `path` — *"The project-relative path of a file to measure, exactly as it was reported to you. Leave it out when you pass `task_id`."*
-- `task_id` — *"The ID of a change to measure; its current prompt is measured. Leave it out when you pass `path`."*
+- `task_id` — *"The ID of a task to measure; its current prompt is measured. Leave it out when you pass `path`."*
 
 ### Output
 Data (per TLC-FR-08):
@@ -67,11 +67,11 @@ MeasureDocumentOutput {
 
 ### Refusals
 - **no open project** — the shared refusal of `TLC-tool-conventions.md`: kind `NotFound`, not retryable.
-- **not one target** — kind `InvalidArgs`, retryable: *"Pass exactly one of `path`, for a project file, or `task_id`, for a change."*
+- **not one target** — kind `InvalidArgs`, retryable: *"Pass exactly one of `path`, for a project file, or `task_id`, for a task."*
 - **no such file** — kind `NotFound`, retryable: *"The project holds no file at that path. Check the path, or search for the file again."*
 - **not an artifact** — kind `InvalidArgs`, retryable: the text of the same refusal of `RFT-read-file-tool.md`.
-- **unknown change ID** — kind `NotFound`, retryable: *"No change exists with that ID in the open project. Check the ID or search for the change again."*
-- **inconsistent change** — kind `Other`, retryable: *"That change does not contain its required single live prompt, so it cannot be measured. It must be resolved outside this tool before a later call can succeed."*
+- **unknown task ID** — kind `NotFound`, retryable: *"No task exists with that ID in the open project. Check the ID or search for the task again."*
+- **inconsistent task** — kind `Other`, retryable: *"That task does not contain its required single live prompt, so it cannot be measured. It must be resolved outside this tool before a later call can succeed."*
 - **unreadable** — kind `Other`, retryable: *"That document could not be read. It may not be text, or it may have changed since it was found."*
 - **too large** — kind `Other`, not retryable: *"That file is larger than 16 MiB, which is the most this tool reads. It is far above the size limit for documents."*
 

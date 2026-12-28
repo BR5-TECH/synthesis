@@ -86,7 +86,7 @@ const state: any = {
         : { state: "unchecked", errorCode: null, error: null, missingStatus: null, projectTitle: "Roadmap" },
   repository: { owner: "acme", name: "platform" },
   polling: false,
-  tasks: [] as any[],
+  readyIssues: [] as any[],
   stale: false,
   lastErrorCode: null,
   lastError: null,
@@ -98,7 +98,7 @@ const state: any = {
       issueNumber: 17,
       issueUrl: "https://github.com/acme/platform/issues/17",
       projectNodeId: "PVT_roadmap",
-      taskId: null,
+      draftId: null,
       claimedAt: "2026-09-30T10:00:00Z",
     },
   ],
@@ -130,7 +130,7 @@ function poll() {
     ...state.pendingClaims.map((c: any) => c.issueNumber),
     ...state.shadows.map((s: any) => s.issueNumber),
   ]);
-  state.tasks = remoteReady
+  state.readyIssues = remoteReady
     .filter((i) => !claimed.has(i.issueNumber))
     .map((i) => ({
       repositoryOwner: "acme",
@@ -145,7 +145,7 @@ function poll() {
   state.lastError = null;
   state.lastSuccessAt = new Date().toISOString();
   state.configuration = { ...state.configuration, state: "valid" };
-  const fresh = state.tasks.filter((t: any) => !reported.has(t.issueNumber));
+  const fresh = state.readyIssues.filter((t: any) => !reported.has(t.issueNumber));
   fresh.forEach((t: any) => reported.add(t.issueNumber));
   fire("github-polling-changed", {
     newIssues: fresh.map((t: any) => ({ issueNumber: t.issueNumber, title: t.title })),
@@ -225,11 +225,11 @@ export function githubPollingInvoke(
     }
     case "poll_github_ready_issues":
       return poll();
-    case "claim_github_task":
+    case "claim_ready_issue":
     case "retry_github_claim": {
       const n = Number(a.issueNumber);
       const pending = state.pendingClaims.find((c: any) => c.issueNumber === n);
-      if (cmd === "claim_github_task" && pending) throw "claim_pending";
+      if (cmd === "claim_ready_issue" && pending) throw "claim_pending";
       if (cmd === "retry_github_claim" && !pending) throw "no_pending_claim";
       const remote = remoteReady.find((i) => i.issueNumber === n);
       const title = remote?.title ?? `Issue ${n}`;
@@ -244,7 +244,7 @@ export function githubPollingInvoke(
         state.shadows.push({ taskId, name: title, status: "github_shadow", ...issue, locked: false });
         addShadowTask(taskId, title, issue);
       }
-      state.tasks = state.tasks.filter((t: any) => t.issueNumber !== n);
+      state.readyIssues = state.readyIssues.filter((t: any) => t.issueNumber !== n);
       if (!pending)
         state.pendingClaims.push({
           repositoryOwner: "acme",
@@ -252,10 +252,10 @@ export function githubPollingInvoke(
           issueNumber: n,
           issueUrl: issue.issueUrl,
           projectNodeId: issue.projectNodeId,
-          taskId,
+          draftId: taskId,
           claimedAt: new Date().toISOString(),
         });
-      else pending.taskId = taskId;
+      else pending.draftId = taskId;
       fire("github-polling-changed", { newIssues: [] });
       return { taskId, taskName: title };
     }
@@ -265,7 +265,7 @@ export function githubPollingInvoke(
       fire("github-polling-changed", { newIssues: [] });
       return null;
     }
-    case "open_github_task_issue":
+    case "open_ready_issue":
       return null;
     default:
       return NOT_HANDLED;

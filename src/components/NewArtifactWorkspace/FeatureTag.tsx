@@ -1,8 +1,8 @@
 /**
- * NAW-FR-CQDF: the feature tag of a task's action row. A task that is a
- * task of a feature with no task yet names that feature, and the tag
- * opens the task tab, where the author shapes the whole set and
- * creates the tasks.
+ * NAW-FR-CQDF: the feature tag of a task's action row. A task that
+ * belongs to a feature and is not in the plan yet names that feature, and the
+ * tag opens the task tab, where the author shapes the whole set and adds it to
+ * the plan.
  */
 import { useMemo } from "react";
 

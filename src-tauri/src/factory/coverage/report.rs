@@ -46,7 +46,7 @@ impl Sources<'_> {
         }
         let shown = crate::tools::bounded_argument(name, 80);
         Err(if self.not_judged.iter().any(|n| n.item_id == name) {
-            format!("the item {shown} has no task, so it covers nothing")
+            format!("the item {shown} has no text, so it covers nothing")
         } else {
             format!("{shown} is no task of this feature and no specification")
         })
@@ -248,7 +248,7 @@ mod tests {
                 "S1.1: name the",
             ),
             ("unknown source", covered("S1.1", "d-9"), "S1.1: d-9 is no task"),
-            ("not judged", covered("S1.1", "t9"), "S1.1: the item t9 has no task"),
+            ("not judged", covered("S1.1", "t9"), "S1.1: the item t9 has no text"),
             (
                 "no evidence",
                 json!({ "id": "S1.1", "state": "covered", "sources": ["d-1"], "evidence": " " }),
@@ -348,7 +348,7 @@ mod tests {
     }
 
     // TCV-FR-UNQH, TCV-FR-TNLP, TCV-FR-KGXZ: the status comes from the ticket and
-    // the answers. A task and its task are one source, a specification
+    // the answers. A task and its plan item are one source, a specification
     // is one too, and a task that no answer names is unused.
     #[test]
     fn the_status_is_computed_from_the_ticket_and_the_answers() {

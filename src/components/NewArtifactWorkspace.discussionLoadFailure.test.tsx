@@ -64,7 +64,7 @@ describe("the task discussion column when the discussions cannot be read (CMT-FR
     await waitFor(() => expect(failureLine()).not.toBeNull());
     expect(within(failureLine()!).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(screen.queryByText(/Nothing has been said about this/)).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Discuss this change" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Discuss this task" })).toBeInTheDocument();
     expect(screen.queryByTestId("comment-thread-disc-1")).not.toBeInTheDocument();
   });
 

@@ -112,8 +112,8 @@ describe("DRP-FR-07: the Tasks surface opens in the active position", () => {
 
     // DRP-FR-07 / SNV-FR-62: five toggle buttons acting as one radio group,
     // active leading and marked, with no dropdown to open.
-    expect(selectorValue("Change status")).toBe("active");
-    expect(selectorValues("Change status")).toEqual([
+    expect(selectorValue("Task status")).toBe("active");
+    expect(selectorValues("Task status")).toEqual([
       "active",
       "archived",
       // DRP-FR-07: `graduated` is a position of its own, not a kind of archive.
@@ -122,16 +122,16 @@ describe("DRP-FR-07: the Tasks surface opens in the active position", () => {
       // DRP-FR-GBVS: the tasks published to GitHub, on any status.
       "published",
     ]);
-    expect(selectorNames("Change status")).toEqual([
+    expect(selectorNames("Task status")).toEqual([
       "Active",
       "Archived",
       // DRP-FR-07: the position admits `graduated` alone, and its title says so.
       "Implemented",
-      "All changes",
+      "All tasks",
       "Published to GitHub",
     ]);
     expect(
-      screen.queryByRole("combobox", { name: "Change status" }),
+      screen.queryByRole("combobox", { name: "Task status" }),
     ).not.toBeInTheDocument();
   });
 });

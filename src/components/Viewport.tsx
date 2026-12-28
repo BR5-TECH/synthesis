@@ -80,10 +80,10 @@ interface ViewportProps {
    */
   onShowDeliveryItem?: (itemId: string | null) => void;
   /**
-   * FLO-FR-NRBV: create a task named after a Flow task, with no tab opened.
+   * FLO-FR-NRBV: create a task named after a plan item, with no tab opened.
    */
   onCreateTaskForFlow?: (name: string) => Promise<NamedTaskOutcome>;
-  /** FLO-FR-NRBV: open a task that a Flow task just created. */
+  /** FLO-FR-NRBV: open the task that a plan item just created. */
   onOpenTaskTab?: (task: { id: string; name: string }) => void;
   /**
    * NAW-FR-28: **Archive** closes the tab, because a task being retired is one
@@ -282,7 +282,7 @@ function ViewportSurface({
           claims: githubPolling,
           onOpenProjectSettings,
           onRevealInProject,
-          // NAW-FR-03 / FLO-FR-NRBV: a plan task's task opens in a New Artifact tab.
+          // NAW-FR-03 / FLO-FR-NRBV: the task of a plan item opens in a New Artifact tab.
           onCreateTask: onCreateTaskForFlow,
           onOpenTask: onOpenTaskTab,
           onOpenTaskById: onOpenTask,
@@ -327,8 +327,8 @@ function ViewportSurface({
         // its natural surface, through the same shell entry point every other
         // surface routes an open through (LIB-FR-03 / TAB-FR-07).
         onOpenArtifact={onOpenArtifact}
-        // FLO-FR-NRBV / FLO-FR-QZUR: a task's task is created, and opened in a
-        // New Artifact tab, by the shell's own task routes.
+        // FLO-FR-NRBV / FLO-FR-QZUR: the task of a plan item is created, and
+        // opened in a New Artifact tab, by the shell's own task routes.
         onCreateTask={onCreateTaskForFlow}
         onOpenTask={onOpenTaskTab}
         onOpenTaskById={onOpenTask}

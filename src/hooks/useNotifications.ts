@@ -88,7 +88,7 @@ export function resolveActivation(
     };
   }
   if (target.kind === "task" && !context.taskExists(target.taskId)) {
-    return { kind: "state", message: "That change no longer exists." };
+    return { kind: "state", message: "That task no longer exists." };
   }
 
   return { kind: "open", target };

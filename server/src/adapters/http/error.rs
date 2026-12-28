@@ -82,11 +82,8 @@ mod tests {
     fn each_refusal_carries_its_status() {
         let cases = [
             (DomainError::Unauthenticated, StatusCode::UNAUTHORIZED),
-            (
-                DomainError::Forbidden { permission: "task.read".to_string() },
-                StatusCode::FORBIDDEN,
-            ),
-            (DomainError::NotFound { resource: "draft" }, StatusCode::NOT_FOUND),
+            (DomainError::Forbidden { permission: "task.read".to_string() }, StatusCode::FORBIDDEN),
+            (DomainError::NotFound { resource: "task" }, StatusCode::NOT_FOUND),
             (DomainError::invalid_field("title", "empty"), StatusCode::BAD_REQUEST),
             (DomainError::DuplicateGrant, StatusCode::CONFLICT),
             (DomainError::OwnerProtected, StatusCode::CONFLICT),

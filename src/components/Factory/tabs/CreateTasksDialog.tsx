@@ -1,7 +1,7 @@
 /**
  * The create dialog of the task tab (`CRA-task-approval.md`
- * CRA-FR-UZPE to CRA-FR-IVNM): the author confirms the order of the change
- * requests that have no task yet, and one action creates their tasks.
+ * CRA-FR-UZPE to CRA-FR-IVNM): the author confirms the order of the tasks
+ * that are not in the plan yet, and one action adds them to the plan.
  *
  * The dialog shows the set as it was when it opened, so a read of the state
  * while the action runs moves nothing under the author. An answer that is not
@@ -14,9 +14,9 @@ import { logInfo, logWarn } from "../../../logging";
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import type { FeatureTasksAnswer } from "../../../types/factory";
 import { Modal } from "../../TasksPanelParts";
-import { createRefusal, createTasksLabel } from "./featureTasksModel";
+import { createRefusal, createTasksLabel, createTasksTitle } from "./featureTasksModel";
 
-/** One task that is not in the plan yet, or whose creation did not end. */
+/** One task that is not in the plan yet, or whose addition did not end. */
 export interface PendingChange {
   taskId: string;
   title: string;
@@ -82,7 +82,7 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
     try {
       // CRA-FR-DKZS: a second call names the plan as it is after the first one.
       const revision = again ? (await api.getFactoryState()).planRevision : props.planRevision;
-      const answer = await api.createFeatureTasks(
+      const answer = await api.addFeatureTasks(
         featureId,
         revision,
         changes.map((c) => ({ taskId: c.taskId, after: order.get(c.taskId) ?? [] })),
@@ -112,7 +112,7 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
     if (!busy) onClose();
   };
 
-  const title = `${createTasksLabel(changes.length, false).replace("…", "")} of ${props.featureName}`;
+  const title = createTasksTitle(changes.length, props.featureName);
   return (
     <Modal label={title} onClose={close} returnFocus={props.returnFocus} closeOnScrim={false}>
       <div className="fac-create" data-testid="cra-create-dialog">
@@ -132,7 +132,7 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
                 <li key={change.taskId} className="fac-create__change" data-testid={`cra-create-${change.taskId}`}>
                   <p className="fac-create__name">
                     <span>{change.title}</span>
-                    {change.itemId && <span className="badge badge--ok">created</span>}
+                    {change.itemId && <span className="badge badge--ok">in the plan</span>}
                   </p>
                   {options.length > 0 && (
                     <fieldset className="fac-create__waits" disabled={busy}>
@@ -176,7 +176,7 @@ export function CreateTasksDialog(props: CreateTasksDialogProps) {
             {partial ? "Close" : "Cancel"}
           </button>
           <button ref={act} type="button" className="btn btn--primary" disabled={busy} onClick={() => void create()}>
-            {busy ? "Creating…" : partial ? "Continue" : createTasksLabel(changes.length, false).replace("…", "")}
+            {busy ? "Adding…" : partial ? "Continue" : createTasksLabel(changes.length, false).replace("…", "")}
           </button>
         </div>
       </div>

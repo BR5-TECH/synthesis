@@ -65,7 +65,7 @@ function orderNames(proposal: MapPlanProposal, value: unknown): string {
   const names = refs.map((ref) => {
     if (!("row" in ref)) return ref.name;
     const named = proposal.rows.find((r) => r.key === ref.row);
-    return named ? rowTitle(named) : "a new change";
+    return named ? rowTitle(named) : "a new task";
   });
   return names.length > 0 ? names.join(", ") : "none";
 }

@@ -396,23 +396,23 @@ export async function createTaskFromPanel(
   opts: { listed?: boolean } = {},
 ) {
   const listed = opts.listed ?? true;
-  await userEvent.click(screen.getByRole("button", { name: "Changes" }));
+  await userEvent.click(screen.getByRole("button", { name: "Tasks" }));
   // DRP-FR-15: an empty worktree offers the affordance in its empty state; one
   // holding anything offers the pinned one below the tree.
   const create =
-    screen.queryByRole("button", { name: "New change" }) ??
-    screen.getByRole("button", { name: /Change$/ });
+    screen.queryByRole("button", { name: "New task" }) ??
+    screen.getByRole("button", { name: /Task$/ });
   await userEvent.click(create);
-  await screen.findByRole("button", { name: "Change actions" });
+  await screen.findByRole("button", { name: "Task actions" });
   // DRP-FR-36: the new row opens in rename mode with focus in its name field.
   // Asserted rather than assumed — without it the Escape below would pass on a
   // field that never opened. These tests are about what happens after the task
   // exists, so the field is abandoned with Escape, which leaves the created name
   // standing and the row in its ordinary form (DRP-FR-36, DRP-FR-11, DRP-FR-16).
   if (!listed) return;
-  await screen.findByLabelText("Change name");
+  await screen.findByLabelText("Task name");
   await userEvent.keyboard("{Escape}");
   await waitFor(() =>
-    expect(screen.queryByLabelText("Change name")).toBeNull(),
+    expect(screen.queryByLabelText("Task name")).toBeNull(),
   );
 }

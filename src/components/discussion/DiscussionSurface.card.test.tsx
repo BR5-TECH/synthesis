@@ -5,7 +5,7 @@
  * overlay, and the conversation tab render, so its message list, its composer,
  * its pending contributions, and its question block are tested here directly.
  * The last describe holds the opening composer of the discussion column
- * (`DDS-task-discussion.md`), which took the place of the rail's task card.
+ * (`DDS-task-discussion.md`), which took the place of the rail's draft card.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -679,9 +679,9 @@ describe("CTA-FR-NMNE: a composer that OPENS a conversation names no recipient",
     );
 
     const opening = within(screen.getByTestId("task-open-discussion")).getByRole("textbox", {
-      name: "Discuss this change",
+      name: "Discuss this task",
     });
-    expect(opening).toHaveAttribute("placeholder", "Ask @Gerald about this change…");
+    expect(opening).toHaveAttribute("placeholder", "Ask @Gerald about this task…");
     expect(screen.getByTestId("task-open-discussion").textContent ?? "").not.toContain("@arch");
     // CMT-FR-45: its Attach surface also opens from the leading edge.
     const attach = screen.getByTestId("task-open-discussion").querySelector(".comment-attach");

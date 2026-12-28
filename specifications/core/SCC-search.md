@@ -26,7 +26,7 @@ SearchHit {
                  // the task's folder path in the tasks tree for a task hit
   ordinal,       // literal modes: the file's position in the enumeration (SCC-FR-10);
                  // semantic mode: the hit's rank within its group, from 0 (SCC-FR-LXCP)
-  group,         // "conversation" | "artifact" | "document" | "draft" | "playbook" | "workstream" | "role" | "run" | "history" | "file"
+  group,         // "conversation" | "artifact" | "document" | "task" | "playbook" | "workstream" | "role" | "run" | "history" | "file"
   match_kind,    // "content" | "name"
   subtype?,      // artifact group only: a type of ASC-artifact-scanning.md ASC-FR-02 other than `doc`
   edit_context?, // artifact group only: "standalone" | "flow"
@@ -34,7 +34,7 @@ SearchHit {
   snippet?,      // content matches only: the text of that line (SCC-FR-07), or the chunk text
                  // of a semantic hit (SCC-FR-VXJL)
   document_id?,  // document group only: the document id (DCL-documents-collection.md DCL-FR-QKJO)
-  task_id?,     // task group only: the task id (DRS-task-storage.md DRS-FR-02)
+  task_id?,      // task group only: the task id (DRS-task-storage.md DRS-FR-02)
   comment_id?,   // conversation group only, with author, at, and topic
   author?, at?, topic?
 }
@@ -71,7 +71,7 @@ The semantic mode calls `hybrid_search` of `EMB-embeddings-index.md` and `search
 22. **SCC-FR-XDQY** The hits of the conversation come newest first, at most 20 with `scope = capped`, and they do not count in the limit of the files. The visible text has no spoken tag and no topic tag. No record holds a query or a text of a comment.
 23. **SCC-FR-NRMI** A specification hit has `group = "artifact"`, `subtype = "spec"`, `edit_context = "standalone"`, and the ASC node id, name, and project-relative path of its file. A chunk whose file the current scan does not surface gives no hit.
 24. **SCC-FR-UEDP** A document hit has `group = "document"`, the document id in `id` and `document_id`, the file name in `name`, and the normalised path in `path`. A document that is not in the collection or not available at the moment of the search (`DCL-documents-collection.md` DCL-FR-SQEP) gives no hit.
-25. **SCC-FR-UDOH** A task hit has `group = "draft"`, the task id in `id` and `task_id`, the task name in `name`, and the task's folder path in `path`. A task that no longer exists at the moment of the search gives no hit.
+25. **SCC-FR-UDOH** A task hit has `group = "task"`, the task id in `id` and `task_id`, the task name in `name`, and the task's folder path in `path`. A task that no longer exists at the moment of the search gives no hit.
 26. **SCC-FR-LXCP** In a semantic search, `ordinal` is the rank of the hit within its group, from 0, in the order that the ranking call returned. The same query against the same index state gives the same ordinals.
 27. **SCC-FR-WEAK** `scope` bounds each group of a semantic search: `capped` and `full` each have a fixed limit of hits per group, and the `full` limit is larger. A semantic search ends with `reason = "completed"` unless it is cancelled or superseded.
 28. **SCC-FR-DBBK** A `semantic` query is never an `"invalid query"`. When embeddings are not ready (`EMB-embeddings-index.md` EMB-FR-BLHF), the specification and document groups carry the BM25 ranking, and the search raises no error.

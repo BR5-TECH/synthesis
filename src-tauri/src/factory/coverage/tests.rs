@@ -8,7 +8,7 @@ use crate::delivery::github::tests::fake::Harness;
 use crate::factory::hld::TaskText;
 use crate::factory::orchestrator::events::FACTORY_CHANGED;
 use crate::factory::orchestrator::model::ItemStatus;
-use crate::factory::orchestrator::ops_create_tasks::{create_feature_tasks_impl, CreateTasks};
+use crate::factory::orchestrator::ops_create_tasks::{add_feature_tasks_impl, CreateTasks};
 use crate::factory::orchestrator::ops_items::link_task_text_impl;
 use crate::factory::orchestrator::ops_publish::record_unpublished_task;
 use crate::factory::orchestrator::recompute;
@@ -19,8 +19,8 @@ use crate::logging::{LogBuffer, LogFilter, LogLevel, BUFFER};
 const TICKET: &str =
     "Summary.\n\n### S1 Ask\n\n```gherkin\nScenario: secret one\n  Given b\nScenario: two\n```\n";
 
-/// `t1` has the OpenSpec change `c-t1`, `t2` has no task, and the
-/// task `Two` has no task yet.
+/// `t1` has the OpenSpec change `c-t1`, `t2` has no text, and the
+/// task `Two` is not in the plan yet.
 fn project() -> (Harness, FakeEffects, String) {
     let h = flow_harness();
     let fx = FakeEffects::default();
@@ -61,8 +61,8 @@ fn loaded(h: &Harness, fx: &FakeEffects) -> Vec<TaskCoverage> {
     load_impl(&h.handle(), &BUFFER, fx).unwrap()
 }
 
-// TCV-FR-TKSR, TCV-FR-YUSN, TCV-FR-TNLP, TCV-FR-GSUO: the input holds each change
-// request of the feature, with and without a task, and the item with none. A
+// TCV-FR-TKSR, TCV-FR-YUSN, TCV-FR-TNLP, TCV-FR-GSUO: the input holds each task
+// of the feature, in the plan or not, and the item with no text. A
 // report gives one stored result with the names, and a new one replaces it.
 #[test]
 fn a_report_gives_one_result_of_the_feature() {
@@ -219,7 +219,7 @@ fn the_creation_of_the_tasks_keeps_the_result() {
         only: None,
         approve: false,
     };
-    assert!(create_feature_tasks_impl(&h.handle(), &BUFFER, &fx, args).unwrap().complete);
+    assert!(add_feature_tasks_impl(&h.handle(), &BUFFER, &fx, args).unwrap().complete);
     let now = &loaded(&h, &fx)[0];
     assert!(!now.old);
     let two = now.tasks.iter().find(|c| c.id == task).unwrap();

@@ -82,12 +82,12 @@ fn is_a_portable_tool_named_read_change() {
 #[test]
 fn the_description_says_what_the_stored_status_means_and_is_the_spec_quote() {
     const SPEC: &str = include_str!("../../../../specifications/tools/RDT-read-task-tool.md");
-    assert!(DESCRIPTION.contains("A status of `graduated` means the change is implemented."));
+    assert!(DESCRIPTION.contains("A status of `graduated` means the task is implemented."));
     assert!(SPEC.contains(&format!("\n> {DESCRIPTION}\n")), "the RDT quote differs");
 }
 
 /// RDT-FR-02, PVC-FR-SQAF: the fixed description, and a schema declaring
-/// `task_id`, `offset`, and `limit` alone. The alias `task_id` is not in it.
+/// `task_id`, `offset`, and `limit` alone. The aliases of `task_id` are not in it.
 #[test]
 fn definition_declares_three_parameters_and_no_other() {
     let fixture = TaskFixture::new();

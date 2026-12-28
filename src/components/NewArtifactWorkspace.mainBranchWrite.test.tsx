@@ -190,7 +190,7 @@ describe("the writes of the task workspace on a main branch (MBW-FR-QWNS)", () =
     const { onNameChanged } = renderWorkspace();
     render(<MainBranchWriteHost />);
     await userEvent.click(await screen.findByRole("button", { name: /artifact-window/ }));
-    const field = screen.getByLabelText("Change name");
+    const field = screen.getByLabelText("Task name");
     await userEvent.clear(field);
     await userEvent.type(field, "agent personas{Enter}");
 

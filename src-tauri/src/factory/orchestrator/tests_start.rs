@@ -482,9 +482,8 @@ fn a_refused_run_keeps_the_task_branch_for_the_next_start() {
     assert_eq!(status(&h, &fx, "t1"), ItemStatus::Running);
 }
 
-// FOR-FR-XJBO, FOR-FR-VZGN: a task task starts the task run; a
-// task link that the plan holds and that names no task is no change
-// request. The plan is edited by hand, because `link_task_text`
+// FOR-FR-XJBO, FOR-FR-VZGN: a plan item with a task starts the task run;
+// a task link that the plan holds and that names no task is no task text. The plan is edited by hand, because `link_task_text`
 // refuses such a link (FOR-FR-HUXS).
 #[test]
 fn a_task_link_that_names_no_task_is_no_task() {

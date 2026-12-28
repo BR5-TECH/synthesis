@@ -48,20 +48,20 @@ export function TaskPreviewView({ proposalId, label }: { proposalId: string; lab
     <div className="task-preview" data-testid="task-preview">
       <div className="task-reading task-preview__strip">
         <span className="task-reading__state">
-          Proposed change{place ? ` · ${place}` : ""} · Read-only. Nothing is created until you accept it.
+          Proposed task{place ? ` · ${place}` : ""} · Read-only. Nothing is created until you accept it.
         </span>
       </div>
       {failed ? (
         <p className="task-preview__error" role="alert">
-          The proposed change could not be read.
+          The proposed task could not be read.
         </p>
       ) : body === null ? (
-        <p className="task-preview__loading">Reading the proposed change…</p>
+        <p className="task-preview__loading">Reading the proposed task…</p>
       ) : (
         <TaskVersionReading
           text={body}
           mode="wysiwyg"
-          label={`Read-only preview of the proposed change ${label}`}
+          label={`Read-only preview of the proposed task ${label}`}
         />
       )}
     </div>

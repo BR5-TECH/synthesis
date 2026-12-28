@@ -221,7 +221,7 @@ describe("Filter positions with a legacy published task (DRP-FR-07, DRP-FR-08)",
       expect(taskRow("published-task")).toHaveAttribute("aria-selected", "true"),
     );
     // The active position already admits the row, so nothing is relaxed.
-    expect(selectorValue("Change status")).toBe("active");
+    expect(selectorValue("Task status")).toBe("active");
   });
 
   it("DRP-FR-07: the all-tasks position admits every status", async () => {
@@ -269,8 +269,8 @@ describe("The published position (DRP-FR-07, DRP-FR-GBVS)", () => {
     await waitFor(() => taskRow("plain-task"));
     expect(screen.queryByText("archived-task")).toBeNull();
 
-    await pickSelector("Change status", "published");
-    expect(selectorValue("Change status")).toBe("published");
+    await pickSelector("Task status", "published");
+    expect(selectorValue("Task status")).toBe("published");
     await waitFor(() => expect(screen.queryByText("plain-task")).toBeNull());
     expect(taskRow("archived-task")).toBeInTheDocument();
     expect(taskRow("graduated-task")).toBeInTheDocument();
@@ -329,7 +329,7 @@ describe("The published position (DRP-FR-07, DRP-FR-GBVS)", () => {
 
     act(() => revealTask("d-arch"));
     await waitFor(() => expect(taskRow("archived-task")).toHaveAttribute("aria-selected", "true"));
-    expect(selectorValue("Change status")).toBe("published");
+    expect(selectorValue("Task status")).toBe("published");
   });
 
   it("DRP-FR-34: a reveal of an unpublished task relaxes the published position to all tasks", async () => {
@@ -339,7 +339,7 @@ describe("The published position (DRP-FR-07, DRP-FR-GBVS)", () => {
 
     act(() => revealTask("d-plain"));
     await waitFor(() => expect(taskRow("plain-task")).toHaveAttribute("aria-selected", "true"));
-    expect(selectorValue("Change status")).toBe("all");
+    expect(selectorValue("Task status")).toBe("all");
   });
 });
 
@@ -397,14 +397,14 @@ describe("The five-button status row at a narrow width (SNV-FR-63, DRP-FR-07)", 
   it("SNV-FR-63, DRP-FR-07: keeps Active, Published, and the active position at every width", async () => {
     tasks = [row("d-active", "active")];
     renderPanel({ filter: "graduated" });
-    await waitFor(() => expect(selectorValues("Change status")).toHaveLength(5));
+    await waitFor(() => expect(selectorValues("Task status")).toHaveLength(5));
 
     await resizeTo(2 * BUTTON_W + 4);
-    expect(selectorValues("Change status")).toEqual(["active", "graduated", "published"]);
-    expect(selectorValue("Change status")).toBe("graduated");
+    expect(selectorValues("Task status")).toEqual(["active", "graduated", "published"]);
+    expect(selectorValue("Task status")).toBe("graduated");
 
     await resizeTo(1000);
-    expect(selectorValues("Change status")).toEqual([
+    expect(selectorValues("Task status")).toEqual([
       "active",
       "archived",
       "graduated",

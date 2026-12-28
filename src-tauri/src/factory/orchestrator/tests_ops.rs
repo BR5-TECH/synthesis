@@ -83,7 +83,7 @@ fn a_stale_revision_refuses_and_writes_nothing() {
 }
 
 // FOR-FR-QIHM, FOR-FR-NYEM: a milestone is not approvable, a task with no
-// task is refused, and an approval records the fingerprint and
+// text is refused, and an approval records the fingerprint and
 // the HLD hashes.
 #[test]
 fn approve_refuses_what_takes_no_approval() {

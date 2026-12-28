@@ -134,10 +134,10 @@ describe("voice mode and the deletion of its task", () => {
     expect(getVoiceState().activeKey).toBe("task:d1");
     await screen.findByTestId("status-bar-voice");
 
-    fireEvent.contextMenu(await screen.findByRole("treeitem", { name: /^Change Untitled/ }));
+    fireEvent.contextMenu(await screen.findByRole("treeitem", { name: /^Task Untitled/ }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     await userEvent.click(
-      within(screen.getByRole("dialog", { name: "Delete change" })).getByRole("button", {
+      within(screen.getByRole("dialog", { name: "Delete task" })).getByRole("button", {
         name: "Delete",
       }),
     );
@@ -155,10 +155,10 @@ describe("voice mode and the deletion of its task", () => {
     act(() => {
       enterVoiceMode("task:other", null, { kind: "draft", draftId: "other" });
     });
-    fireEvent.contextMenu(await screen.findByRole("treeitem", { name: /^Change Untitled/ }));
+    fireEvent.contextMenu(await screen.findByRole("treeitem", { name: /^Task Untitled/ }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     await userEvent.click(
-      within(screen.getByRole("dialog", { name: "Delete change" })).getByRole("button", {
+      within(screen.getByRole("dialog", { name: "Delete task" })).getByRole("button", {
         name: "Delete",
       }),
     );

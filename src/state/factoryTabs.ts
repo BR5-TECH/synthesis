@@ -232,13 +232,13 @@ export function roadmapTarget(subject: string | null): FactoryDiscussionTarget {
  */
 export async function openRoadmapProposal(
   subject: string | null,
-  task?: string,
+  draft?: string,
 ): Promise<boolean> {
-  logInfo(["frontend"], "roadmap proposal open started", { subject: subject !== null, task: !!task });
+  logInfo(["frontend"], "roadmap proposal open started", { subject: subject !== null, draft: !!draft });
   try {
     const discussion = await api.openFactoryDiscussion(roadmapTarget(subject));
-    if (task !== undefined) {
-      setComposerBody(discussion.id, task);
+    if (draft !== undefined) {
+      setComposerBody(discussion.id, draft);
       requestPendingFocus(discussion.id, "composer");
     }
     openFactoryTab({ kind: "roadmap", discussionId: discussion.id, subject });

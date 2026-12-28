@@ -104,9 +104,9 @@ export function markOf(item: FactoryItem, nameOf: (id: string) => string): { kin
     case "running":
       return { kind: "agent", next: item.latestRun ? `pass ${item.latestRun.pass}` : "runs" };
     case "not_approved":
-      return item.taskText ? { kind: "you", next: "approve it" } : { kind: "none", next: "no task yet" };
+      return item.taskText ? { kind: "you", next: "approve it" } : { kind: "none", next: "no text yet" };
     case "no_text":
-      return { kind: "none", next: "no task yet" };
+      return { kind: "none", next: "no text yet" };
     case "ready":
       if (item.waitsForSlot) return { kind: "waits", next: "waits for a free slot" };
       return item.startAccepted || item.level === "next_gate"
@@ -211,7 +211,7 @@ export function projectLine(input: ProjectLineInput): ProjectLineModel {
             (u, n): TaskMark => ({
               id: u.taskId,
               itemId: null,
-              name: `Task ${n + 1} with no task`,
+              name: `Task ${n + 1}, not in the plan`,
               kind: "you",
               next: "approve it",
             }),

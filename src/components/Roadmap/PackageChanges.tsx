@@ -10,7 +10,7 @@ export function PackageChanges({ changes }: { changes: readonly PackageChange[] 
   return (
     <section className="rmp-package" aria-label="Tasks of the package">
       <h4 className="rmp-package__title">
-        {changes.length} change {changes.length === 1 ? "request" : "requests"}
+        {changes.length} {changes.length === 1 ? "task" : "tasks"}
       </h4>
       <ol className="rmp-package__list">
         {changes.map((change) => (

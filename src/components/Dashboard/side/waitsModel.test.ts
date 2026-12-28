@@ -38,13 +38,13 @@ describe("waitsModel", () => {
       goFacts(inboxItem("g", "go", { go: { scope: { kind: "feature", itemId: "f1" }, approves: [], starts: [], withoutTask: 0, ...go } }));
     expect(facts({ approves: ["f1", "t1", "t2"], starts: ["t3"], withoutTask: 2 })).toEqual([
       "2 tasks to approve",
-      "2 with no task yet",
+      "2 not in the plan",
       "1 can start",
     ]);
     expect(facts({ approves: ["f1", "t1"] })).toEqual(["1 task to approve"]);
     expect(facts({ scope: { kind: "items", itemIds: ["x1"] }, approves: ["x1"] })).toEqual(["1 task to approve"]);
     const scope = { kind: "package", discussionId: "d", proposalId: "p", rowKey: "a" } as const;
-    expect(facts({ scope, withoutTask: 1 })).toEqual(["new feature", "1 with no task yet"]);
+    expect(facts({ scope, withoutTask: 1 })).toEqual(["new feature", "1 not in the plan"]);
     expect(goFacts(inboxItem("p", "go"))).toEqual([]);
   });
 

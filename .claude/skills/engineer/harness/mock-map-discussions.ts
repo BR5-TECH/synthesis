@@ -460,7 +460,7 @@ function decide(cmd: string, a: Record<string, any>): unknown {
     const number = r.kind === "modify_issue" ? r.fields.number : 90;
     r.result =
       r.kind === "new_draft"
-        ? { taskId: "d-1" }
+        ? { draftId: "d-1" }
         : { issueNumber: number, issueUrl: `https://github.com/acme/platform/issues/${number}` };
   }
   fireChanged(p.discussionId);

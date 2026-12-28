@@ -156,7 +156,7 @@ describe("runPlace", () => {
     expect(agentCliBlock("codex", target, list)).toBe(reason);
   });
 
-  const follows = "This change follows the run “Run r”, which worked in";
+  const follows = "This task follows the run “Run r”, which worked in";
   const inStream = `${follows} the work stream “editor work”.`;
   const inWorktree = `${follows} the worktree “side”.`;
 

@@ -92,7 +92,7 @@ fn rca_is_a_portable_tool_with_its_fixed_text_and_schema() {
     assert_eq!(schema["properties"]["action"]["enum"], serde_json::json!(["apply", "rework"]));
     assert_eq!(
         schema["properties"]["action"]["description"],
-        "`apply` to implement the tasks of the OpenSpec change, or `rework` to revise the OpenSpec change itself."
+        "`apply` to implement the OpenSpec tasks of the OpenSpec change, or `rework` to revise the OpenSpec change itself."
     );
     assert!(schema["properties"]["instruction"]["description"]
         .as_str()

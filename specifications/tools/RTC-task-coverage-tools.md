@@ -11,7 +11,7 @@ The two tools with which a planning agent does the task coverage check of a feat
 2. **RTC-FR-ONAT** Both tools are attached to each turn on a `factory` target and to no other turn (per `../ai/CVL-conversation-loop.md` CVL-FR-ETSC). `report_task_coverage` is not attached to an advisor turn (per CVL-FR-HNGB) or to a sub-agent.
 3. **RTC-FR-YEEM** `read_task_coverage` takes the id of a feature and returns the `CoverageInput` of `../core/TCV-task-coverage.md`, with the last result of the feature as `last`: its status, whether it is old, and its requirements that are not covered: the id of each one of the ticket, and the text of each one that the agent found. `last` is null where there is none.
 4. **RTC-FR-HRHR** `report_task_coverage` records the report through `record_task_coverage`. It returns the status that the application computed, the requirements that are not covered (an id, or the text of an other requirement), the unused tasks, and the items that are not judged.
-5. **RTC-FR-JZCN** `report_task_coverage` posts no comment and does not end the turn. The agent then answers the author, and it can propose the changes that close the gaps.
+5. **RTC-FR-JZCN** `report_task_coverage` posts no comment and does not end the turn. The agent then answers the author, and it can propose the edits that close the gaps.
 6. **RTC-FR-BVJB** A blank evidence, a missing text that is not there, and each other rule of TCV-FR-GRJP and TCV-FR-KGXZ is the **bad report** refusal. The message lists each problem with the id of its requirement, at most 40 of them, and says how many more there are.
 7. **RTC-FR-QZJV** An evidence and a missing part have at most 300 characters each, and the text of an other requirement has at most 500. A report has at most 50 other requirements. More is the **bad report** refusal.
 8. **RTC-FR-FERK** Each call logs its tool name, its outcome, and its duration, on the terms of `FTL-factory-tools.md` FTL-FR-CWOF. No record holds a text.
@@ -19,9 +19,9 @@ The two tools with which a planning agent does the task coverage check of a feat
 ## Contract surface
 
 ### The descriptions
-> `read_task_coverage`: Read what the task coverage check of one feature compares: each requirement of its ticket with an id, and the tasks of the feature. It also gives the `basis` that your report must name, and the last result. Read the text of each task before you judge it: with `read_task` for the kind `draft`, and with `read_file` in `openspec/changes/<id>/` for the kind `openspec`.
+> `read_task_coverage`: Read what the task coverage check of one feature compares: each requirement of its ticket with an id, and the tasks of the feature. It also gives the `basis` that your report must name, and the last result. Read the text of each task before you judge it: with `read_task` for the kind `task`, and with `read_file` in `openspec/changes/<id>/` for the kind `openspec`.
 
-> `report_task_coverage`: Report the task coverage check of one feature: for each requirement, if a task or a specification covers it. Answer every requirement of `read_task_coverage` one time. Synthesis computes the result and shows it to the author as advice. It approves nothing and blocks nothing. Your turn goes on: tell the author the result, and propose the changes that close the gaps.
+> `report_task_coverage`: Report the task coverage check of one feature: for each requirement, if a task or a specification covers it. Answer every requirement of `read_task_coverage` one time. Synthesis computes the result and shows it to the author as advice. It approves nothing and blocks nothing. Your turn goes on: tell the author the result, and propose the edits that close the gaps.
 
 ### Arguments
 ```

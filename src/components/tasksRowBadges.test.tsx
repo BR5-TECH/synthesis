@@ -19,7 +19,7 @@ const sequence = { setId: "s", position: 2, total: 3, originalDraftId: "orig", o
 const superseded = {
   setId: "s",
   confirmedAt: "x",
-  tasks: [
+  drafts: [
     { id: "a", name: "relay-auth" },
     { id: "b", name: "relay-sync" },
   ],

@@ -22,7 +22,7 @@ const FOUR: ProgressStage[] = [
 ];
 
 const THREE: ProgressStage[] = [
-  { id: "draft", label: "Task" },
+  { id: "draft", label: "Draft" },
   { id: "check", label: "Check" },
   { id: "ship", label: "Ship" },
 ];

@@ -49,7 +49,7 @@ pub struct AgentNote {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(rename = "draftId")]
     pub task_id: Option<String>,
-    /// RNF-FR-VCXB: the feature the task is a task of.
+    /// RNF-FR-VCXB: the feature that the task belongs to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(rename = "changeRequestFeatureId")]
     pub task_feature_id: Option<String>,
@@ -104,7 +104,7 @@ pub struct FollowUp {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(rename = "draftId")]
     pub task_id: Option<String>,
-    /// RNF-FR-GWOJ: the feature the task is a task of.
+    /// RNF-FR-GWOJ: the feature that the task belongs to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(rename = "changeRequestFeatureId")]
     pub task_feature_id: Option<String>,

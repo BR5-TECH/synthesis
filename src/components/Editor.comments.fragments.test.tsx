@@ -273,7 +273,7 @@ describe("CVP-FR-40, CMT-FR-07, DDS-FR-QMBC: opening a fragment discussion from 
     expect(screen.queryByTestId("discussion-opening-fragment")).toBeNull();
   });
 
-  it("opens nothing on Ctrl+Enter while the task is empty", async () => {
+  it("opens nothing on Ctrl+Enter while the draft is empty", async () => {
     const { backend } = await mount({ threads: [] });
     await openColumn();
 

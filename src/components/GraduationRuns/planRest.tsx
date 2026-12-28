@@ -4,7 +4,7 @@
  *
  * A plan rest holds no escalation, so it renders no question form
  * (GRU-FR-FZCN): the author answers and decides in the change discussion.
- * Open change, Continue, and Discard run stand in the action row beneath.
+ * Open OpenSpec change, Continue, and Discard run stand in the action row beneath.
  */
 
 import {

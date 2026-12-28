@@ -128,7 +128,7 @@ describe("the change workspace tab", () => {
     expect(result.current.tabs[1].tooltip).toBe("add-logout — stream auth-work");
   });
 
-  it("OCW-FR-XUJN: the strip shows the stream name beside the change name", () => {
+  it("OCW-FR-XUJN: the strip shows the stream name beside the task name", () => {
     const tab: Tab = {
       id: "openspec:stream:s-1:add-logout",
       label: "add-logout",

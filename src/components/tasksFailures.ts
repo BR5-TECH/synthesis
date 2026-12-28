@@ -5,7 +5,7 @@
  *
  * The refusal stays in the field, as a line of the panel's own content
  * (NTF-FR-TSRL). The author sees a sentence. The log record carries the code
- * alone, because a refusal can name a folder or a change.
+ * alone, because a refusal can name a folder or a task.
  */
 import { logWarn } from "../logging";
 
@@ -13,16 +13,16 @@ import { logWarn } from "../logging";
 export type InlineOperation = "rename-task" | "rename-folder" | "create-folder";
 
 const KNOWN: readonly { prefix: string; code: string; sentence: string }[] = [
-  { prefix: "already exists in this change", code: "prompt_exists", sentence: "The change already holds a file with that name." },
-  { prefix: "a change name cannot be empty", code: "empty_name", sentence: "A change name cannot be empty." },
+  { prefix: "already exists in this task", code: "prompt_exists", sentence: "The task already holds a file with that name." },
+  { prefix: "a task name cannot be empty", code: "empty_name", sentence: "A task name cannot be empty." },
   { prefix: "invalid folder name", code: "invalid_folder_name", sentence: "That is not a valid folder name." },
   { prefix: "a folder called", code: "folder_exists", sentence: "A folder with that name is already here." },
   { prefix: "this folder is already called", code: "unchanged_name", sentence: "That is already the folder's name." },
-  { prefix: "the changes root cannot be renamed", code: "root_rename", sentence: "The top folder cannot be renamed." },
+  { prefix: "the tasks root cannot be renamed", code: "root_rename", sentence: "The top folder cannot be renamed." },
 ];
 
 const FALLBACK: Record<InlineOperation, string> = {
-  "rename-task": "The change could not be renamed.",
+  "rename-task": "The task could not be renamed.",
   "rename-folder": "The folder could not be renamed.",
   "create-folder": "The folder could not be created.",
 };
@@ -41,6 +41,6 @@ export function inlineFailureText(operation: InlineOperation, error: unknown): s
   const raw = rawText(error);
   const known = KNOWN.find((k) => raw.startsWith(k.prefix));
   const code = known?.code ?? (/^[a-z_]+$/.test(raw.split(":")[0]) ? raw.split(":")[0] : "unknown");
-  logWarn(["frontend"], "tasks panel: inline change refused", { operation, code });
+  logWarn(["frontend"], "tasks panel: inline edit refused", { operation, code });
   return known?.sentence ?? FALLBACK[operation];
 }

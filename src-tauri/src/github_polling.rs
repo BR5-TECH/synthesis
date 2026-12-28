@@ -663,7 +663,7 @@ fn hold_unsaved<R: Runtime>(app: &AppHandle<R>, key: &SessionKey, claim: GithubP
 /// GPP-FR-IFVC through GPP-FR-DGWL: claim one ready issue.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
-pub async fn claim_github_task(
+pub async fn claim_ready_issue(
     issue_number: u64,
     app: crate::runtime::AppHandle,
 ) -> Result<GithubClaimResult, String> {
@@ -833,7 +833,7 @@ pub(crate) fn acknowledge_impl<R: Runtime>(app: &AppHandle<R>, number: u64) -> R
 /// GPP-FR-WOLE: open one listed issue in the OS default browser.
 #[project_scope_macros::project_scoped]
 #[tauri::command]
-pub async fn open_github_task_issue(
+pub async fn open_ready_issue(
     issue_number: u64,
     app: crate::runtime::AppHandle,
 ) -> Result<(), String> {

@@ -189,7 +189,7 @@ describe("TaskInformationModal", () => {
     expect(labels.slice(0, 7)).toEqual([
       "Time spent editing",
       "AI interactions",
-      "Change edits",
+      "Task edits",
       "Accepted proposals",
       "Rejected proposals",
       "Input",
@@ -303,7 +303,7 @@ describe("TaskInformationModal", () => {
     invokeMock.mockReset();
     renderModal(statistics({ boundaryAt: null }));
     expect(
-      await screen.findByText("Nothing has been captured for this change yet."),
+      await screen.findByText("Nothing has been captured for this task yet."),
     ).toBeInTheDocument();
     // DFI-FR-NTPG: opening the modal records nothing of any kind — its two
     // calls are both reads.
@@ -386,7 +386,7 @@ describe("TaskInformationModal", () => {
       <TaskInformationModal taskId="d-1" taskName="artifact-window" onClose={vi.fn()} />,
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "This change's statistics could not be read.",
+      "This task's statistics could not be read.",
     );
     expect(screen.queryByText("0")).toBeNull();
 

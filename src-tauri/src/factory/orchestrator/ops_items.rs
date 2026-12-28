@@ -92,7 +92,7 @@ pub(super) fn approval_of(snapshot: &Snapshot, item_id: &str) -> Result<Approval
             }
             let leaf = matches!(item.kind, Kind::Task | Kind::Defect);
             if leaf && task_text_of(item, snapshot.plan.state(item_id), &snapshot.store).is_none() {
-                return Err(FactoryError::new(ERR_NO_TASK_TEXT, "The item has no task."));
+                return Err(FactoryError::new(ERR_NO_TASK_TEXT, "The item has no text."));
             }
             let fingerprint = fingerprint_of(&snapshot.root, &snapshot.plan, &snapshot.store, item)
                 .ok_or_else(not_approvable)?;
@@ -212,8 +212,8 @@ pub(super) fn link_task<R: Runtime>(
 }
 
 /// FOR-FR-HUXS: refuse a task that is not in the project. An
-/// OpenSpec change is a folder in `openspec/changes/`, and a task is a task
-/// of the active worktree.
+/// OpenSpec change is a folder in `openspec/changes/`, and a task is a folder
+/// of the task storage.
 pub(super) fn require_known(snapshot: &Snapshot, task_text: &TaskText) -> Result<(), FactoryError> {
     match task_text {
         TaskText::Task { task_id } => {

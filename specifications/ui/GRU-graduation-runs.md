@@ -143,11 +143,11 @@ The surface an author watches a graduation run on. It is a section of the Runs b
 53. **GRU-FR-WKJD** Each note with no task, in both states and in every run state, shows a small icon button named **Create follow-up**, between the acknowledge control and the copy control. It invokes `create_note_task`, and opens the task that the answer names. While a command of a note runs, a second activation of **Acknowledge** or **Create follow-up** on that note is ignored.
 53. **GRU-FR-QOTB** A note that has a task shows the muted word `task created` in place of `acknowledged`, and a small icon button named **Open task** in place of **Create follow-up**. **Open task** opens the task.
 53. **GRU-FR-ZLVN** The name of each icon button of a note is its accessible name and its tooltip. The icon of **Acknowledge** differs from the check mark that **Copy note** shows after a copy.
-53. **GRU-FR-NXBE** The task of a note raises an Info toast only where the task is also a task, and the toast names the feature. In every other case the task that opens is the whole answer.
+53. **GRU-FR-NXBE** The task of a note raises an Info toast only where the task belongs to a feature, and the toast names the feature. In every other case the task that opens is the whole answer.
 53. **GRU-FR-HZES** Each note, in both states, shows a small copy icon button named **Copy note** at the end of its header line. The button writes the text of the note, and nothing else, to the system clipboard as plain text, exactly as the note holds it. A write that succeeds shows a check mark in place of the copy icon for 2 seconds and announces **Copied** to assistive technology. A write that fails renders "The note could not be copied." inline on the row of the note, until a later copy of that note succeeds. Each write logs one record with the run id, the id of the note, and the outcome, and never the text.
 53. **GRU-FR-HFOJ** The run region shows a list called **Follow-ups** when the run has a follow-up, below the Agent notes. Each row shows the kind badge (`task` or `defect`), the title, the reason, and the description behind a disclosure that is closed by default, all as escaped text, and the turn, the pass, and the age.
 53. **GRU-FR-JVPU** A follow-up in the state `proposed` shows **Create task** and **Dismiss**, which invoke `decide_follow_up` with `accept` and `dismiss`. An accepted follow-up shows `task created` and **Open task**, which opens the task. A dismissed follow-up shows the muted word `dismissed`.
-53. **GRU-FR-VNOS** An accepted follow-up raises an Info toast that names the task, and, for a run of a Factory item, says that the task is also a task of the feature. A refusal of a command of a note or a follow-up renders inline on its row, and the row keeps its state.
+53. **GRU-FR-VNOS** An accepted follow-up raises an Info toast that names the task, and, for a run of a Factory item, says that it is also a task of the feature. A refusal of a command of a note or a follow-up renders inline on its row, and the row keeps its state.
 54. **GRU-FR-WMTH** The header of the Escalations log is a control that expands and collapses the list. The list is collapsed by default, and the header shows the number of decisions. The control exposes its expanded state in accessible semantics, and the section keeps the open state per run for as long as the run stays selected.
 55. **GRU-FR-DRPW** Each row of an expanded Escalations log shows the question, the answer, the note where there is one, the turn that asked and the pass, as plain text, in the order of the ledger. A question answered twice shows both rows. The list has no control that changes a decision, and it updates when the run state is published.
 57. **GRU-FR-TBNE** The **current turn** is the turn of the run's current phase and pass. A new turn starts with no steps.
@@ -183,7 +183,7 @@ The surface an author watches a graduation run on. It is a section of the Runs b
 │                  │ │                               │ ▸ Changed · 181      │
 │                  │ └───────────────────────────────┘ ▸ Escalations log · 2│
 │                  ├────────────────────────────────────────────────────────┤
-│                  │ [ Open change ]  [ Pause ]  [ Discard run ]            │
+│                  │ [ Open task ]  [ Pause ]  [ Discard run ]              │
 └──────────────────┴────────────────────────────────────────────────────────┘
 ```
 

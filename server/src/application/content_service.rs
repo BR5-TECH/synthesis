@@ -6,15 +6,15 @@
 
 use crate::application::access::AccessService;
 use crate::application::commands::{
-    AppendMessage, CreateConversation, CreateTaskIssue, Page, UpdateConversation, UpdateTask,
+    AppendMessage, CreateConversation, CreateTask, Page, UpdateConversation, UpdateTask,
 };
 use crate::application::paginate;
 use crate::application::ports::{Ports, Principal};
 use crate::domain::content::{
-    check_revision, Conversation, ConversationMessage, ConversationState, Task, DelegatedTaskState,
+    check_revision, Conversation, ConversationMessage, ConversationState, Task, TaskState,
 };
 use crate::domain::error::DomainError;
-use crate::domain::ids::{ConversationId, TaskId, MessageId, ProjectId, UserId};
+use crate::domain::ids::{ConversationId, MessageId, ProjectId, TaskId, UserId};
 use crate::domain::permissions::Permission;
 use crate::domain::validation;
 
@@ -27,7 +27,7 @@ pub trait ContentApi: Send + Sync {
         &self,
         principal: &Principal,
         project_id: ProjectId,
-        command: CreateTaskIssue,
+        command: CreateTask,
     ) -> Result<Task, DomainError>;
     fn read_task(&self, principal: &Principal, id: TaskId) -> Result<Task, DomainError>;
     fn list_tasks(
@@ -155,7 +155,7 @@ impl ContentApi for ContentService {
         &self,
         principal: &Principal,
         project_id: ProjectId,
-        command: CreateTaskIssue,
+        command: CreateTask,
     ) -> Result<Task, DomainError> {
         self.access.authorize(principal, project_id, Permission::TaskCreate)?;
         let id: TaskId = self.ports.resolve_id("id", command.id.as_deref())?;
@@ -172,7 +172,7 @@ impl ContentApi for ContentService {
                 owner_id,
                 title,
                 content,
-                state: DelegatedTaskState::Active,
+                state: TaskState::Active,
                 revision: 1,
                 created_at: now.clone(),
                 updated_at: now,
@@ -230,7 +230,7 @@ impl ContentApi for ContentService {
         self.task_for(principal, id, Permission::TaskArchive)?;
         let now = self.ports.clock.now();
         self.ports.tasks.update(id, &mut |task: &mut Task| {
-            task.state = DelegatedTaskState::Archived;
+            task.state = TaskState::Archived;
             task.revision += 1;
             task.updated_at = now.clone();
             Ok(())
@@ -241,7 +241,7 @@ impl ContentApi for ContentService {
         self.task_for(principal, id, Permission::TaskGraduate)?;
         let now = self.ports.clock.now();
         self.ports.tasks.update(id, &mut |task: &mut Task| {
-            task.state = DelegatedTaskState::Graduated;
+            task.state = TaskState::Graduated;
             task.revision += 1;
             task.updated_at = now.clone();
             Ok(())

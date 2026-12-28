@@ -81,7 +81,7 @@ beforeEach(() => {
         status: "awaiting_merge",
         pullRequest: { url: "https://github.com/acme/widgets/pull/12", state: "open" },
       },
-      { kind: "change", id: "d9", title: "Write one log line", status: "no_task", pullRequest: null },
+      { kind: "task", id: "d9", title: "Write one log line", status: "not_in_plan", pullRequest: null },
     ],
   };
   invokeMock.mockReset();
@@ -152,7 +152,7 @@ describe("the request tab", () => {
     renderTab();
     const work = await screen.findByTestId("rqt-work");
     await waitFor(() => expect(work.children[0]).toHaveTextContent("DefectAlerts come twicePR openpull request 12, open"));
-    expect(work.children[1]).toHaveTextContent("Change requestWrite one log lineno task yet");
+    expect(work.children[1]).toHaveTextContent("TaskWrite one log linenot in the plan");
     await userEvent.click(within(work).getByRole("button", { name: "Alerts come twice" }));
     expect(routes.openTab).toHaveBeenCalledWith({ kind: "change_request", itemId: "t1" }, "Task");
     await userEvent.click(within(work).getByRole("button", { name: "pull request 12, open" }));

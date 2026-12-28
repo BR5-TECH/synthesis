@@ -455,7 +455,7 @@ describe("Follow-ups", () => {
     await screen.findByText("task created");
     expect(visibleToasts()[0]).toMatchObject({
       level: "Info",
-      body: 'The task "Move the window to the store" is created. The task is also a task of the feature f3.',
+      body: 'The task "Move the window to the store" is created. It is also a task of the feature f3.',
     });
   });
 

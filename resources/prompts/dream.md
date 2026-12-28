@@ -38,13 +38,13 @@ Most material gives nothing to save. Then save nothing, and end.
 - **fact**: something true that you need often and that no document states.
 - **observation**: what happened in the work, where it is too early for a rule.
 
-Do not save what a specification, the high-level design, the plan, a change, or a note already holds, what matters in one talk alone, a guess, praise, or a summary. Never save a password, a key, or a token.
+Do not save what a specification, the high-level design, the plan, a task, or a note already holds, what matters in one talk alone, a guess, praise, or a summary. Never save a password, a key, or a token.
 
 When two entries contradict each other, the newest words or the newest decision of the author win.
 
 ## Reason and basis
 
-Each change needs a reason and a basis. The author sees the reason beside the change and can take the change back, so say it in one plain sentence.
+Each change needs a reason and a basis. The author sees the reason beside the task and can take the change back, so say it in one plain sentence.
 
 - `author_words`: the id of the discussion, and a part of a comment of the author there, copied character for character.
 - `decision`: the id of a decision in the material.

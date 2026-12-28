@@ -199,7 +199,7 @@ export function useProposalReview<P extends ReviewableProposal>({
         agent,
         // DCR-FR-25: what the author has written into this change, if anything.
         // DCR-FR-WTCQ: a diagram hunk is never edited, so it holds no edit.
-        task:
+        draft:
           hunkBufferVersion >= 0 && !hunk.diagram
             ? buffers.get(hunkKey(pendingProposal.id, hunk.id))?.text
             : undefined,
@@ -610,7 +610,7 @@ export function useProposalReview<P extends ReviewableProposal>({
         ? `1 edit accepted into this ${item}`
         : `${accepted} edits accepted into this ${item}`;
     }
-    if (reviewHunks.some((h) => h.task != null && h.task !== h.after)) {
+    if (reviewHunks.some((h) => h.draft != null && h.draft !== h.after)) {
       return `You have rewritten a proposed edit. ${subject} has not changed.`;
     }
     return `${subject} has not changed.`;

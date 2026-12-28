@@ -357,9 +357,9 @@ describe("New Artifact workspace — Copy as Source", () => {
       },
     ]);
     expect(COPY_FAILED_KEY).toBe("task-copy-failed");
-    expect(COPY_FAILED_TITLE).toBe("Change not copied");
+    expect(COPY_FAILED_TITLE).toBe("Task not copied");
     expect(COPY_FAILED_BODY).toBe(
-      "The prompt of the change was not copied to the clipboard.",
+      "The text of the task was not copied to the clipboard.",
     );
     // No other message shows, and nothing reached the backend.
     expect(screen.queryAllByRole("alert")).toEqual([]);

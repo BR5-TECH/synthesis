@@ -181,7 +181,7 @@ fn every_description_addresses_the_model_and_names_no_implementation() {
             // GDT-FR-GNCR: the answer to "what do I get back" is the text of the
             // document, whole unless a range was asked for.
             n if n == document_get::NAME => "Returns the whole text by default",
-            n if n == task_read::NAME => "It returns the change's stable metadata",
+            n if n == task_read::NAME => "It returns the task's stable metadata",
             n if n == skill_list::NAME => "Each entry gives",
             // LOS-FR-UPKL, ROS-FR-AZNY, LOC-FR-YVDP: what each OpenSpec read
             // returns.
@@ -320,10 +320,9 @@ fn every_description_addresses_the_model_and_names_no_implementation() {
             // subject is the questions, and "several" is what tells it apart
             // from `ask_user_comment`'s one on that sentence alone.
             n if n == ask_discussion_questions::NAME => "several questions",
-            // PVC-FR-HMJD: a task is a "change" in agent-facing text.
-            n if n == propose_task_changes::NAME => "change",
-            n if n == crate::tools::propose_new_task::NAME => "new change",
-            n if n == task_search::NAME || n == task_read::NAME => "change",
+            n if n == propose_task_changes::NAME => "task",
+            n if n == crate::tools::propose_new_task::NAME => "new task",
+            n if n == task_search::NAME || n == task_read::NAME => "task",
             n if n == note_search::NAME => "notes",
             n if n == document_search::NAME => "documents",
             n if n == document_get::NAME => "document",

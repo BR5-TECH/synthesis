@@ -270,7 +270,7 @@
   font-weight: var(--fw-semi);
 }
 
-/* OCW-FR-XUJN: the stream name beside the change name in the tab. It is the
+/* OCW-FR-XUJN: the stream name beside the task name in the tab. It is the
    first part of the tab to give way. */
 .tab__label-detail {
   flex: 0 1 auto;

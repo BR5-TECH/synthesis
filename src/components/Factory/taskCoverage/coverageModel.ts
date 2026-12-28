@@ -67,7 +67,7 @@ export function coverageNotes(result: TaskCoverage): string[] {
     ...(found > 0 ? [`${found} ${found === 1 ? "requirement" : "requirements"} found by the agent in the text.`] : []),
     ...(quiet > 0 ? [`${quiet} ${quiet === 1 ? "entry asks" : "entries ask"} for nothing, as the agent read it.`] : []),
     ...result.unused.map((id) => `Serves no requirement: ${sourceName(result, id)}`),
-    ...result.notJudged.map((n) => `No task to check: ${n.name}`),
+    ...result.notJudged.map((n) => `No text to check: ${n.name}`),
   ];
 }
 

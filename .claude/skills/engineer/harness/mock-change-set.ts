@@ -55,7 +55,7 @@ const PROMPT_AFTER = [
 let discussionId = "";
 const rows: any[] = [
   row("cs-mod", "modify_draft", {
-    taskId: "d-1",
+    draftId: "d-1",
     name: "Worktree cleanup command",
     item: FEATURE,
     changes: [
@@ -64,16 +64,16 @@ const rows: any[] = [
         before: "Worktree cleanup command",
         after: "Card form with inline errors, keyboard entry, and no storage of the card number at any step of the checkout",
       },
-      { field: "after", before: [{ task: "d-2", name: "Comments export" }], after: [{ row: "cs-new" }, T3] },
+      { field: "after", before: [{ draft: "d-2", name: "Comments export" }], after: [{ row: "cs-new" }, T3] },
       { field: "body", before: PROMPT_BEFORE, after: PROMPT_AFTER },
     ],
   }),
-  row("cs-drop", "drop_draft", { taskId: "d-5", name: "Search ranking rules", item: FEATURE }),
+  row("cs-drop", "drop_draft", { draftId: "d-5", name: "Search ranking rules", item: FEATURE }),
   row("cs-new", "new_draft", {
     name: "Session restore",
     body: "Restore a checkout that the shopper left, without the card number.",
     item: FEATURE,
-    after: [{ task: "d-2", name: "Comments export" }, T3],
+    after: [{ draft: "d-2", name: "Comments export" }, T3],
   }),
   row("cs-new-2", "new_draft", {
     name: "Attachment thumbnails",
@@ -84,7 +84,7 @@ const rows: any[] = [
     "cs-mod-failed",
     "modify_draft",
     {
-      taskId: "d-2",
+      draftId: "d-2",
       name: "Comments export",
       item: FEATURE,
       changes: [{ field: "name", before: "Comments export", after: "Export of the comments" }],
@@ -97,7 +97,7 @@ const rows: any[] = [
   row(
     "cs-drop-failed",
     "drop_draft",
-    { taskId: "d-7", name: "Stale branch pruning", item: FEATURE },
+    { draftId: "d-7", name: "Stale branch pruning", item: FEATURE },
     { state: "failed", error: { code: "change_unavailable", message: "unavailable", retryable: false } },
   ),
 ];
@@ -128,14 +128,14 @@ const proposal = () =>
 
 function accept(r: any) {
   const ids = (refs: any[]) =>
-    (refs ?? []).map((o) => o.task ?? o.item ?? rows.find((x) => x.key === o.row)?.result?.taskId).filter(Boolean);
+    (refs ?? []).map((o) => o.draft ?? o.item ?? rows.find((x) => x.key === o.row)?.result?.draftId).filter(Boolean);
   if (r.kind === "drop_draft") {
     r.result = {};
-    reworkUnpublished("f1", r.fields.taskId, null);
+    reworkUnpublished("f1", r.fields.draftId, null);
   } else {
-    const taskId = r.fields.taskId ?? (r.key === "cs-new" ? "d-11" : "d-12");
+    const taskId = r.fields.draftId ?? (r.key === "cs-new" ? "d-11" : "d-12");
     const order = r.kind === "modify_draft" ? r.fields.changes.find((c: any) => c.field === "after")?.after : r.fields.after;
-    r.result = { taskId };
+    r.result = { draftId: taskId };
     reworkUnpublished("f1", taskId, ids(order));
   }
   r.state = "accepted";

@@ -13,7 +13,7 @@ use crate::adapters::http::error::ApiError;
 use crate::adapters::http::extract::{path_id, Params, Payload};
 use crate::adapters::http::state::HttpState;
 use crate::application::commands::{
-    AppendMessage, CreateConversation, CreateTaskIssue, Page, UpdateConversation, UpdateTask,
+    AppendMessage, CreateConversation, CreateTask, Page, UpdateConversation, UpdateTask,
 };
 use crate::application::ports::Principal;
 use crate::domain::content::{Conversation, ConversationMessage, Task};
@@ -45,10 +45,9 @@ async fn create_task(
     State(state): State<HttpState>,
     principal: Principal,
     Path(project_id): Path<String>,
-    Payload(command): Payload<CreateTaskIssue>,
+    Payload(command): Payload<CreateTask>,
 ) -> Result<(StatusCode, Json<Task>), ApiError> {
-    let task =
-        state.application.content.create_task(&principal, path_id(&project_id)?, command)?;
+    let task = state.application.content.create_task(&principal, path_id(&project_id)?, command)?;
     Ok((StatusCode::CREATED, Json(task)))
 }
 

@@ -27,7 +27,7 @@ type Item = {
   parentId?: string;
   description?: string;
   due?: string;
-  taskId?: string;
+  draftId?: string;
   footprint?: string[];
   artifactIds?: string[];
 };
@@ -159,7 +159,7 @@ function tracker() {
       closeReason: null,
       updatedAt: updated.get(item.id) ?? "2026-11-01T09:00:00Z",
       status: milestone ? null : (STATUS[item.id] ?? "Todo"),
-      claimEligible: item.kind === "task" && (STATUS[item.id] ?? "Todo") === "Ready" && !item.taskId,
+      claimEligible: item.kind === "task" && (STATUS[item.id] ?? "Todo") === "Ready" && !item.draftId,
       externalBlockers:
         item.id === "t8" ? [{ number: 88, title: "Payout provider contract", url: "https://github.com/acme/legal/issues/88" }] : [],
       assignees: milestone ? [] : (ASSIGNEES[item.id] ?? []),
@@ -350,10 +350,10 @@ export function applyGithubEdit(
       at!.footprint = edit.footprint.length > 0 ? [...edit.footprint] : undefined;
       break;
     case "link_task":
-      at!.taskId = edit.taskId;
+      at!.draftId = edit.taskId;
       break;
     case "unlink_task":
-      delete at!.taskId;
+      delete at!.draftId;
       break;
     case "set_plan_references":
       doc.references = [...edit.references];
@@ -376,7 +376,7 @@ export function applyGithubEdit(
 
 /**
  * FOR-FR-EWIO: create a task in a container of the plan, with its task
- * linked, as `create_feature_tasks` does. Answers the id of the task.
+ * linked, as `add_feature_tasks` does. Answers the id of the task.
  */
 export function createGithubTask(name: string, containerId: string, description: string, taskId: string): string {
   applyGithubEdit({ kind: "create_item", itemKind: "task", name, containerId, description });

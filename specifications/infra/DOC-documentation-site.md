@@ -12,11 +12,13 @@ The public documentation of Synthesis for the people who use it. It explains how
 3. **DOC-FR-BZKE** The site works below the base path `/synthesis`. Each link, picture, and script of a page names that base path.
 4. **DOC-FR-RMXD** The site loads no font, script, style, or picture from another host.
 5. **DOC-FR-GJPS** `docs/` holds `docs/HLD.md` and no other file. Text for users is in `website/`.
-6. **DOC-FR-YCUF** Each page has a purpose of one kind: it teaches a first use, it gives the steps of a task, it explains an idea, or it is a reference. It is in one section of the navigation.
+6. **DOC-FR-YCUF** Each page has a purpose of one kind: it teaches a first use, it gives the steps to a goal, it explains an idea, or it is a reference. It is in one section of the navigation.
 7. **DOC-FR-HDWO** The text of a page uses the words of `../core/PVC-product-vocabulary.md` for each concept and the exact label of each control. It holds no requirement ID, no specification code, and no internal name.
 8. **DOC-FR-NVEB** The frontmatter of each page has a `title`, a `description`, and `specs`, the list of the specification codes that the page explains. The site does not show `specs`. A page that rests on no specification has an empty list.
 9. **DOC-FR-IKZR** The page check fails for a page that holds a requirement ID, that has no `specs` or no `description`, that names a code that no specification declares, or that is in no section of the navigation. It names the file and the fault.
 10. **DOC-FR-AFOT** The build fails when a link of a page or of a component names a page that does not exist, and when a link of a page names a heading that does not exist.
+10. **DOC-FR-RNKH** The old address of a page that moved leads to the new address of the page. The checks fail when the new address has no page.
+    - *Why:* people keep links to the public site.
 11. **DOC-FR-SUGC** The settings page shows each topic, section, and setting of `src/settingsCatalog.ts`, in that order, with its label, its note, its scope, and the condition that shows it. It reads that file when the site is built. A field above the settings shows only those that hold the words of the reader.
     - *Why:* The Settings window shows the same labels from the same file, so the page cannot name a setting in another way.
 12. **DOC-FR-PLMX** A setting with no note in the catalog has its text in one file of the site. The build fails for a setting that has neither, and for a text whose setting does not exist or has a note.

@@ -131,7 +131,7 @@ export function refusalWords(reason: string): string {
     case "not_approved":
       return "The task is not approved.";
     case "no_text":
-      return "The task has no task.";
+      return "The task has no text.";
     case "waiting":
       return "The task waits for another task to merge.";
     case "held":

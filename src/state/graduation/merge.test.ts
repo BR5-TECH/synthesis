@@ -153,7 +153,7 @@ describe("stages and state words (GRU-FR-YSTV)", () => {
 });
 
 describe("what a merge run offers (GRU-FR-ELFZ, GRU-FR-WDWB, GRU-FR-DVWY, GRU-FR-TOKG)", () => {
-  it("GRU-FR-ELFZ: it offers no Open change in any state", () => {
+  it("GRU-FR-ELFZ: it offers no Open task in any state", () => {
     for (const state of [
       "queued",
       "working",

@@ -72,7 +72,7 @@ describe("New Artifact workspace — a GitHub-shadow task", () => {
     renderWorkspace();
     const banner = await screen.findByTestId("task-github-shadow-banner");
     expect(banner).toHaveTextContent(
-      "This change mirrors the GitHub issue acme/platform#9 and cannot be edited.",
+      "This task mirrors the GitHub issue acme/platform#9 and cannot be edited.",
     );
     // The surface takes no keystroke, so no write is scheduled.
     await waitFor(() =>
@@ -101,7 +101,7 @@ describe("New Artifact workspace — a GitHub-shadow task", () => {
     const name = screen.getByRole("button", { name: /artifact-window/ });
     expect(name).toHaveAttribute("title", expect.stringMatching(/cannot be renamed/));
     await userEvent.click(name);
-    expect(screen.queryByLabelText("Change name")).toBeNull();
+    expect(screen.queryByLabelText("Task name")).toBeNull();
     expect(calls("rename_task")).toHaveLength(0);
   });
 
@@ -183,6 +183,6 @@ describe("New Artifact workspace — a GitHub-shadow task", () => {
     await openActions();
     const graduate = screen.getByRole("menuitem", { name: "Implement" });
     expect(graduate).toBeDisabled();
-    expect(graduate).toHaveAttribute("title", "This change has already been implemented");
+    expect(graduate).toHaveAttribute("title", "This task has already been implemented");
   });
 });

@@ -1,7 +1,7 @@
 /**
  * The surface of a Factory tab (`TAB-tabs.md` TAB-FR-RHHY): the roadmap
- * proposal tab and the feature tab (`RMP-roadmap-proposal.md`), the change
- * request tab (`CRA-task-approval.md`), the run tab
+ * proposal tab and the feature tab (`RMP-roadmap-proposal.md`), the task
+ * tab (`CRA-task-approval.md`), the run tab
  * (`FRT-factory-run-tab.md`), the merge decision tab (`MGD-merge-decision.md`),
  * the Reconcile tab (`RCT-reconcile-tab.md`), and the request tab
  * (`RQT-request-tab.md`). A kind that this build does

@@ -39,7 +39,7 @@ The id is optional for the display. Only the text shows.
 | Form | Example | Effect |
 |---|---|---|
 | Plain | `Plan the budget` | Any text without brackets or parentheses. |
-| Quoted | `id["Cost (EUR) [task]"]` | Necessary for `(`, `)`, `[`, `]`, `{`, `}` in the text. |
+| Quoted | `id["Cost (EUR) [draft]"]` | Necessary for `(`, `)`, `[`, `]`, `{`, `}` in the text. |
 | Markdown | ``id["`**Bold** and *italic*`"]`` | Markdown string. A new line in the string makes a line break. |
 
 Colons, `#`, commas, and other symbols are allowed in plain text.
@@ -123,7 +123,7 @@ mindmap
 
 - Two nodes at the root level fail: `There can be only one root`. Indent every node under the first node.
 - A node with less indentation than the root fails for the same reason.
-- Unquoted brackets or parentheses in the text fail. `root[Text (task)]` fails. Write `root["Text (task)"]`.
+- Unquoted brackets or parentheses in the text fail. `root[Text (draft)]` fails. Write `root["Text (draft)"]`.
 - `title`, `accTitle`, `classDef`, and `style` are not statements here. `title X` becomes the root node. `accTitle: X` before the root creates a second root and fails.
 - `@{ shape: ... }` is not supported in a mindmap. It fails. Use the bracket shapes.
 - `A:::urgent` on one line does not add a class. The `:::urgent` becomes part of the text. Put `:::urgent` on the next line.

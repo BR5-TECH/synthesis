@@ -39,7 +39,7 @@ export function imageRefusal(error: string): string {
     return "That image could not be read. Try a different one.";
   }
   if (error.includes("task_locked_by_graduation")) {
-    return "This change takes no edits while its implementation holds it.";
+    return "This task takes no edits while its implementation holds it.";
   }
   if (error.includes("asset_store_failed")) {
     return "The image could not be stored. Nothing was written — you can try again.";

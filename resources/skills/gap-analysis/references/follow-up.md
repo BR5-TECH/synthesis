@@ -7,7 +7,7 @@ Use only the tools of your turn. Where the turn has no tool for a step, for exam
 | Gap | Next step | Skill |
 | --- | --- | --- |
 | `missing`, unplanned | Decompose the HLD feature into plan features. | `feature-decomposition` |
-| `missing`, planned | Nothing to plan. Say which plan item holds it, and whether its tasks exist. | `task-planning` where the feature has none |
+| `missing`, planned | Nothing to plan. Say which plan item holds it, and whether it has tasks. | `task-planning` where the feature has none |
 | `partial` | Plan the missing parts: a new feature, or a new task of an existing feature. | `feature-decomposition` or `task-planning` |
 | `partial` or `covered`, specified and not planned | Nothing to plan for the covered part: it is built. Plan the missing part alone. | `feature-decomposition` |
 | `conflict` | Ask the author which side is true. Then propose an HLD edit, or a defect for the work. | `hld-design` for the HLD edit |

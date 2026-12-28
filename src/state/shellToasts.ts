@@ -16,7 +16,7 @@ export const WORKTREE_FALLBACK_KEY = "worktree-fallback";
 export function showTaskCreateFailed(body: string): void {
   // The author just acted, so the toast takes the next free slot.
   showToast(
-    { key: TASK_CREATE_FAILED_KEY, level: "Error", title: "Change not created", body, address: null },
+    { key: TASK_CREATE_FAILED_KEY, level: "Error", title: "Task not created", body, address: null },
     { priority: true },
   );
 }
@@ -24,7 +24,7 @@ export function showTaskCreateFailed(body: string): void {
 /** NTF-FR-DRFT: an Error toast for a task that did not open. */
 export function showTaskOpenFailed(body: string): void {
   showToast(
-    { key: TASK_OPEN_FAILED_KEY, level: "Error", title: "Change not opened", body, address: null },
+    { key: TASK_OPEN_FAILED_KEY, level: "Error", title: "Task not opened", body, address: null },
     { priority: true },
   );
 }

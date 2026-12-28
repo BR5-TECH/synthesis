@@ -24,7 +24,7 @@ function strip(initial: Tab[]) {
   return { state, actions };
 }
 
-const TASK_TAB: Tab = { id: "task:d1", label: "relay", kind: "draft", draftId: "d1" };
+const TASK_TAB: Tab = { id: "draft:d1", label: "relay", kind: "draft", draftId: "d1" };
 
 beforeEach(() => resetLogBufferForTest());
 
@@ -45,10 +45,10 @@ describe("the task preview tab", () => {
     const { state, actions } = strip([TASK_TAB]);
     actions.openTaskPreview("p1", "relay-auth");
     actions.closeTaskPreview("p1");
-    expect(state.tabs.map((t) => t.id)).toEqual(["task:d1"]);
-    expect(state.active).toBe("task:d1");
+    expect(state.tabs.map((t) => t.id)).toEqual(["draft:d1"]);
+    expect(state.active).toBe("draft:d1");
     // Closing a preview that is not open changes nothing.
     actions.closeTaskPreview("p2");
-    expect(state.tabs.map((t) => t.id)).toEqual(["task:d1"]);
+    expect(state.tabs.map((t) => t.id)).toEqual(["draft:d1"]);
   });
 });

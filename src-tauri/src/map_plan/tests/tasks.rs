@@ -72,11 +72,11 @@ fn recorded(plan: &Plan) -> Vec<(String, String)> {
 }
 
 /// MPR-FR-HNNV: a `new_draft` row with no item, of a discussion of the Factory surface
-/// `feature` or `change_request` records its task as an unpublished change
-/// request of the subject. A row of a Map thread and of the `floor` surface
+/// `feature` or `change_request` records its task as an unpublished task
+/// of the subject. A row of a Map thread and of the `floor` surface
 /// records nothing.
 #[test]
-fn a_task_row_of_a_feature_discussion_is_a_task_of_the_feature() {
+fn a_task_row_of_a_feature_discussion_belongs_to_the_feature() {
     use crate::comments::FactorySurface;
     let plan = setup();
     let mut expected = Vec::new();
@@ -104,7 +104,7 @@ fn a_task_row_of_a_feature_discussion_is_a_task_of_the_feature() {
 /// task. A task that has one keeps it, and the accept and the task
 /// stay.
 #[test]
-fn a_task_row_becomes_a_task_of_the_item_that_it_names() {
+fn a_task_row_belongs_to_the_item_that_it_names() {
     use crate::comments::FactorySurface;
     let plan = setup();
     let origin = factory_discussion(&plan, FactorySurface::Feature);
@@ -155,7 +155,7 @@ fn a_task_row_becomes_a_task_of_the_item_that_it_names() {
     }
 }
 
-/// MPR-FR-SDHR, MPR-FR-OUMM, MPR-FR-YQBK: the changes of a package wait for
+/// MPR-FR-SDHR, MPR-FR-OUMM, MPR-FR-YQBK: the tasks of a package wait for
 /// their feature row. When it is accepted, each one becomes a task of
 /// the new feature, with its order. The subject of the discussion does not take
 /// them.

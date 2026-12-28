@@ -359,7 +359,7 @@ export function describeTarget(target: NotificationTarget): string {
       return name ?? target.path;
     }
     case "task":
-      return "that change";
+      return "that task";
     case "run":
       return "that implementation run";
     case "panel":

@@ -62,8 +62,8 @@ function fire(name: string, payload: unknown) {
 }
 
 const NO_TASK = (prompt: string) => ({
-  taskId: "",
-  taskName: "",
+  draftId: "",
+  draftName: "",
   prompt,
   promptChecksum: "sha-ocr",
   capturedAt: "2026-09-08T09:00:00Z",

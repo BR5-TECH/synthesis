@@ -34,7 +34,7 @@ The way in for work that starts outside the application. A **request** is a wish
 
 ### The state
 16. **FIN-FR-VEAF** The **state** of a request is derived at each read and is never stored. It is the first row of the state table of the contract surface that applies.
-17. **FIN-FR-NPHH** The **work** of a request is each feature, task, defect, and task that an accepted row of its plan proposals made or changed. A task with a task counts as that task. An archived task counts as nothing.
+17. **FIN-FR-NPHH** The **work** of a request is each feature, task, and defect that an accepted row of its plan proposals made or changed. A task in the plan counts one time, as its plan item. An archived task counts as nothing.
 18. **FIN-FR-UFOZ** A piece of work has its kind, its id, its title, its status (per `FOR-factory-orchestrator.md` FOR-FR-BUXI), and its pull request with the address and the state where one exists. A task that is not in the plan, and an item that is not approved, has no Go. An item is finished where its status is `merged` or `dropped`.
 19. **FIN-FR-IVAI** `list_requests` returns the open requests and the newest 10 of the others, the newest first, each with its id, its title, its source, its instant, and its state.
 20. **FIN-FR-GFYT** `read_request` returns the request with its state, the cause of a failure, the waiting questions, the proposed rows, the work, and the **messages**: the newest 10 comments after the last comment of the source, each as the conversation shows it (`../ui/CMT-comments.md` CMT-FR-XWVW) and at most 4,000 characters. A comment that the conversation does not show is not returned.
@@ -63,8 +63,8 @@ RequestView {
   state,                      // FIN-FR-VEAF
   failure: string | null,     // the code of the cause
   questions: { position, question, options: { position, label, description }[] }[],
-  proposed: { key, kind: "feature" | "defect" | "issue" | "change" | "milestone", title, text, state }[],
-  work: { kind: "feature" | "task" | "defect" | "change", id, title, status,
+  proposed: { key, kind: "feature" | "defect" | "issue" | "task" | "milestone", title, text, state }[],   // "task": a new task or an edit of one
+  work: { kind: "feature" | "task" | "defect", id, title, status,
           pull_request: { url, state } | null }[],
   messages: { author, author_kind: "person" | "agent", created_at, text }[]
 }
@@ -81,7 +81,7 @@ RequestView {
 | `declined` | the author rejected each row, or resolved the thread |
 | `answered` | the agent answered and proposed nothing |
 
-A `status` is a status of the Factory, or `no_task` for a task that is not in the plan.
+A `status` is a status of the Factory, or `not_in_plan` for a task that is not in the plan.
 
 Errors are typed: `no_project_open`, `unknown_request`, `invalid_request`, `no_plan`, `request_closed`, `no_open_questions`, `questions_open`, `answers_incomplete`, `factory_state_unavailable`.
 

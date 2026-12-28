@@ -257,7 +257,7 @@ function announceTask(followUp: FollowUp, openTask: (taskId: string) => void): v
       level: "Info",
       title: "Task created",
       body: feature
-        ? `The task "${followUp.title}" is created. The task is also a task of the feature ${feature}.`
+        ? `The task "${followUp.title}" is created. It is also a task of the feature ${feature}.`
         : `The task "${followUp.title}" is created.`,
       address: null,
       link: taskId ? { label: "Open task", onActivate: () => openTask(taskId) } : null,

@@ -14,7 +14,7 @@ import {
   REFUNDS,
   REFUNDS_TALK,
   ago,
-} from "./demo-change";
+} from "./demo-task";
 import { PROJECT } from "./demo-project";
 import { known, shown } from "./demo-words";
 
@@ -24,8 +24,8 @@ type Row = Record<string, any>;
 /** `answer` is the one of the harness, and `args` has the names of the harness. */
 type Answer = (answer: any, args: Row) => unknown;
 
-/** The changes of the panel: the folder, and the hours since the last edit. */
-const CHANGES: Record<string, [folder: string, hours: number]> = {
+/** The tasks of the panel: the folder, and the hours since the last edit. */
+const TASKS: Record<string, [folder: string, hours: number]> = {
   "d-18": ["Refunds", 0.3],
   "d-20": ["Refunds", 3],
   "d-4": ["Card capture", 26],
@@ -39,28 +39,28 @@ const CHANGES: Record<string, [folder: string, hours: number]> = {
 
 const ANSWERS: Record<string, Answer> = {
   ...PROJECT,
-  list_drafts: (answer) => ({
+  list_tasks: (answer) => ({
     folders: ["Card capture", "Payouts", "Refunds"].map((path) => ({ path, parent: "" })),
-    drafts: answer.drafts
-      .filter((row: Row) => row.id in CHANGES)
+    tasks: answer.tasks
+      .filter((row: Row) => row.id in TASKS)
       .map((row: Row) => ({
         ...row,
-        folder: CHANGES[row.id][0],
-        updatedAt: ago(CHANGES[row.id][1]),
+        folder: TASKS[row.id][0],
+        updatedAt: ago(TASKS[row.id][1]),
         hasPendingProposal: row.id === "d-18",
         graduation: null,
         sequence: null,
         superseded: null,
       })),
   }),
-  load_drafts_panel_state: (answer) => ({ ...answer, expandedFolders: ["Card capture", "Payouts", "Refunds"] }),
-  load_draft_file_contents: (answer, { path }) => {
+  load_tasks_panel_state: (answer) => ({ ...answer, expandedFolders: ["Card capture", "Payouts", "Refunds"] }),
+  load_task_file_contents: (answer, { path }) => {
     const body = { "Mirror selection.md": REFUNDS, "Release build matrix.md": EMAILS }[path as string];
     return body ? { body, checksum: "sha-demo" } : answer;
   },
-  list_draft_change_proposals: (answer, { draftId }) =>
-    draftId === "d-18" ? [{ ...PROPOSAL, createdAt: ago(0.35) }] : draftId === "d-1" ? [] : answer,
-  load_draft_change_proposal_hunks: (answer, { proposalId }) =>
+  list_task_change_proposals: (answer, { taskId }) =>
+    taskId === "d-18" ? [{ ...PROPOSAL, createdAt: ago(0.35) }] : taskId === "d-1" ? [] : answer,
+  load_task_change_proposal_hunks: (answer, { proposalId }) =>
     proposalId === "prop-3"
       ? {
           hunks: HUNKS,

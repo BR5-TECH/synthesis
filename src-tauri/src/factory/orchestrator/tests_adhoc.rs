@@ -201,7 +201,7 @@ fn a_link_is_refused_and_a_profile_is_kept() {
 }
 
 // FOR-FR-AIUJ, FOR-FR-EHHU, FOR-FR-XJBO, FOR-FR-BIPY: `start_factory_runs`
-// starts the item as a task: a task branch, a task run with the change
+// starts the item as a task of the plan: a task branch, a task run with the change
 // name, and the run in the task record.
 #[test]
 fn start_starts_an_adhoc_item_as_a_task() {

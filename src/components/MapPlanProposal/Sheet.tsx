@@ -183,7 +183,7 @@ export function ReviewSheet({
   const review = snap.review;
   const sheet = useRef<HTMLDivElement>(null);
   // MPV-FR-EDDV: everything below reads the proposal as it would be after the
-  // task edits. The held proposal keeps the values of the agent.
+  // draft edits. The held proposal keeps the values of the agent.
   const held = review ? store.proposalOf(review.discussionId, review.proposalId) : null;
   const proposal = held ? store.viewOf(held) : null;
 
@@ -303,7 +303,7 @@ export function ReviewSheet({
             edited: held ? store.editedFields(held, row.key) : [],
             catalog: snap.catalog,
             base: store.baseOf(proposal.id, row.key),
-            task: store.taskOf(proposal.id, row.key),
+            draft: store.draftOf(proposal.id, row.key),
           }}
           actions={{
             accept: () => decide("accept"),

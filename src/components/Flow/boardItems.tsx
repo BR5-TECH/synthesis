@@ -160,21 +160,21 @@ export function BoardMarks({
           <span
             className="badge badge--warn"
             role="img"
-            aria-label={`Change ${item.draftId} is missing`}
-            title={`Change ${item.draftId} is missing`}
+            aria-label={`Task text ${item.draftId} is missing`}
+            title={`Task text ${item.draftId} is missing`}
             data-testid="flow-task-missing"
           >
-            change missing
+            text missing
           </span>
         ) : (
           <span
             className="badge"
             role="img"
-            aria-label={`Change ${taskName}`}
-            title={`Change ${taskName}`}
+            aria-label={`Task text ${taskName}`}
+            title={`Task text ${taskName}`}
             data-testid="flow-task-glyph"
           >
-            change
+            text
           </span>
         ))}
     </span>

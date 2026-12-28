@@ -430,7 +430,7 @@ export function RunRegion({
 
       {/* GRU-FR-LBPR / OFN-FR-DPIJ: an OpenSpec blocker in its notice. The
           Continue of the action row is its retry, so the notice offers none.
-          Open change opens the change of the run on its stream. */}
+          Open OpenSpec change opens the change of the run on its stream. */}
       {openspecBlocker && (
         <div
           className="graduation__blocker graduation__warning"

@@ -82,7 +82,7 @@ pub struct UnpublishedTask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_attempt_at: Option<String>,
     /// FOR-FR-JWAH, GDP-FR-LQWE: the title of each attempt. The author can
-    /// rename the change between two of them.
+    /// rename the task between two of them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attempt_titles: Vec<String>,
     /// FOR-FR-JWAH, GDP-FR-RXUD: the issue that a failed attempt made.
@@ -138,7 +138,7 @@ pub struct ItemWorkRecord {
     pub merge_refusal: Option<crate::factory::merge_rule::model::MergeRefusal>,
 }
 
-/// FOR-FR-JZSS: one ad-hoc item. It has no plan item. Its task is
+/// FOR-FR-JZSS: one ad-hoc item. It has no plan item. Its text is
 /// the task `task_id`; `openspec_change` is the change name that its run
 /// takes (FOR-FR-AIUJ).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

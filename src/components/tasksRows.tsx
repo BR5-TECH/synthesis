@@ -33,7 +33,7 @@ import { isDoneState } from "../types/graduation";
 
 /** DRP-FR-NPZO: why an entry of a GitHub-shadow row is disabled. */
 const SHADOW_REASON =
-  "This change mirrors a GitHub issue, so it cannot be renamed, moved, archived, or deleted";
+  "This task mirrors a GitHub issue, so it cannot be renamed, moved, archived, or deleted";
 
 /** The one floating surface open at a time (DRP-FR-16). */
 export type Overlay =
@@ -253,9 +253,9 @@ export function makeRowRenderers(ctx: TaskRowContext) {
       : "GitHub issue";
     /** DRP-FR-YYZU: why Graduate… is disabled, or null where it is enabled. */
     const graduateBlocked = task.graduation?.locked
-      ? "An implementation run already holds this change"
+      ? "An implementation run already holds this task"
       : task.status === "graduated"
-        ? "This change has already been implemented"
+        ? "This task has already been implemented"
         : null;
     return (
       // DRP-FR-09: the whole row is the target — its name, its file count, its
@@ -268,7 +268,7 @@ export function makeRowRenderers(ctx: TaskRowContext) {
         role="treeitem"
         aria-level={depth + 1}
         aria-selected={selected === key}
-        aria-label={`Change ${task.name}${
+        aria-label={`Task ${task.name}${
           task.status === "archived"
             ? ", archived"
             : task.status === "graduated"
@@ -336,7 +336,7 @@ export function makeRowRenderers(ctx: TaskRowContext) {
       >
         <div className="task-row__head">
           {renaming ? (
-            inlineField("Change name", closeInline)
+            inlineField("Task name", closeInline)
           ) : (
             <span className="task-row__name" title={task.name}>
               <Icon.Diamond size={11} />
@@ -438,7 +438,7 @@ export function makeRowRenderers(ctx: TaskRowContext) {
             <button
               className="tasks-tree__badge tasks-tree__badge--run"
               data-testid="task-graduation-marker"
-              title="Go to this change's implementation run"
+              title="Go to this task's implementation run"
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenRun?.(task.graduation!.runId);
@@ -458,7 +458,7 @@ export function makeRowRenderers(ctx: TaskRowContext) {
               <span
                 className="task-row__inconsistent"
                 data-testid="task-row-inconsistent"
-                title="This change's storage is not the one prompt a change is, so it cannot be opened"
+                title="This task's storage is not the one prompt a task is, so it cannot be opened"
               >
                 cannot be opened
               </span>
@@ -476,7 +476,7 @@ export function makeRowRenderers(ctx: TaskRowContext) {
               <span
                 className="task-row__proposal"
                 data-testid="task-row-proposal"
-                title="An agent has proposed an edit to this change"
+                title="An agent has proposed an edit to this task"
               >
                 <Icon.Diff size={10} /> proposed edit
               </span>
@@ -503,7 +503,7 @@ export function makeRowRenderers(ctx: TaskRowContext) {
             with an eighth, Go to run, below a divider on a row a graduation
             run holds (DRP-FR-35). */}
         {overlay?.kind === "task-menu" && overlay.id === task.id && (
-          <AnchoredMenu anchor={anchor} label={`Change actions for ${task.name}`}>
+          <AnchoredMenu anchor={anchor} label={`Task actions for ${task.name}`}>
             {menuEntry("Open", <Icon.Doc size={12} />, () => {
               setOverlay(null);
               doOpenTask(task);
@@ -539,7 +539,7 @@ export function makeRowRenderers(ctx: TaskRowContext) {
                 () => openShadowIssue(task),
                 false,
                 !issue,
-                "This change names no issue address",
+                "This task names no issue address",
               )}
             {menuEntry(
               "Rename…",
@@ -562,9 +562,9 @@ export function makeRowRenderers(ctx: TaskRowContext) {
               source={{ kind: "task", taskId: task.id, name: task.name }}
               refusal={
                 shadow
-                  ? "This change mirrors a GitHub issue, so the plan holds it already"
+                  ? "This task mirrors a GitHub issue, so the plan holds it already"
                   : task.graduation
-                    ? "This change has a run already"
+                    ? "This task has a run already"
                     : null
               }
               onDone={() => setOverlay(null)}
@@ -726,7 +726,7 @@ export function makeRowRenderers(ctx: TaskRowContext) {
             — exactly as the Library's creation cluster leads its own. */}
         {overlay?.kind === "folder-menu" && overlay.path === folder.path && (
           <AnchoredMenu anchor={anchor} label={`Folder actions for ${name}`}>
-            {menuEntry("New change", <Icon.Diamond size={12} />, () =>
+            {menuEntry("New task", <Icon.Diamond size={12} />, () =>
               void doNewTask(folder.path),
             )}
             {menuEntry("New Folder", <Icon.Folder size={12} />, () => {

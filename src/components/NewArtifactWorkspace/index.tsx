@@ -404,7 +404,7 @@ export function NewArtifactWorkspace({
   const saveCurrent = useCallback(async () => {
     const res = await tasks.flush(taskId);
     if (!res.ok) {
-      setError("Could not write this change's prompt. Your edits are still here.");
+      setError("Could not write this task's prompt. Your edits are still here.");
       return false;
     }
     setSaved(true);
@@ -732,7 +732,7 @@ export function NewArtifactWorkspace({
         {locked && (
           <div className="task-workspace__locked t-ui-xs" role="note">
             {graduated
-              ? "This change has been implemented. Its prompt is kept as the record of what the specification was written from, and is read-only."
+              ? "This task has been implemented. Its prompt is kept as the record of what the specification was written from, and is read-only."
               : "An implementation run is answering this prompt, so it is read-only until the run finishes."}
           </div>
         )}
@@ -830,7 +830,7 @@ export function NewArtifactWorkspace({
           hidden={view.hidden}
           column={taskColumn(taskId)}
           target={{ kind: "draft", draftId: taskId }}
-          noun="change"
+          noun="task"
           material="prompt"
           discussions={taskDiscussions}
           selectedThreadId={focusedThreadId}

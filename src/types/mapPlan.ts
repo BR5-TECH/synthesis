@@ -148,7 +148,7 @@ export interface ModifyMilestoneFields {
 export interface NewTaskFields {
   name: string;
   body: string;
-  /** PPT-FR-JCPZ: the plan item that the change is a task of. */
+  /** PPT-FR-JCPZ: the plan item that the task belongs to. */
   item?: ChangeItem;
   /** MPR-FR-SDHR: the key of the row of the same proposal that makes the feature. */
   parentRow?: string;
@@ -164,7 +164,7 @@ export interface ChangeItem {
 }
 
 /** MPR-FR-YQBK: a row of the proposal, a task that is not in the plan, or a task or a defect of the plan. */
-export type OrderRef = { row: string } | { task: string; name: string } | { item: string; name: string };
+export type OrderRef = { row: string } | { draft: string; name: string } | { item: string; name: string };
 
 /** MPR-FR-GVOD: a change to a task that is not in the plan yet: `name`, `body`, and `after`. */
 export interface ModifyTaskFields {

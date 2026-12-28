@@ -467,12 +467,12 @@ describe("linking on submit (CPR-FR-BLEN, CPR-FR-XMRL, CPR-FR-ESXZ, CPR-FR-FFQD)
     mount();
     await ready();
     await userEvent.type(screen.getByLabelText("Description"), "Body");
-    await userEvent.click(screen.getByLabelText("Task"));
+    await userEvent.click(screen.getByLabelText("Draft"));
     await pickFeature(/#14 Voice/);
     await userEvent.click(submit());
     expect(await screen.findByTestId("create-pr-failure")).toBeInTheDocument();
     expect(screen.getByLabelText("Description")).toHaveValue("Body");
-    expect(screen.getByLabelText("Task")).toBeChecked();
+    expect(screen.getByLabelText("Draft")).toBeChecked();
     expect(within(screen.getByTestId("create-pr-features")).getByText("#14 Voice")).toBeInTheDocument();
     expect(getPullRequestSession(HEAD)).toMatchObject({ body: "Body", draft: true });
     expect(calls("link_pull_request_issues")).toHaveLength(0);
@@ -480,14 +480,14 @@ describe("linking on submit (CPR-FR-BLEN, CPR-FR-XMRL, CPR-FR-ESXZ, CPR-FR-FFQD)
 });
 
 describe("the saved state (CPR-FR-SSQI)", () => {
-  it("CPR-FR-SSQI: Cancel closes the window and keeps the title, description, base, task and features for the next opening", async () => {
+  it("CPR-FR-SSQI: Cancel closes the window and keeps the title, description, base, draft and features for the next opening", async () => {
     const first = mount();
     await ready();
     await userEvent.clear(screen.getByLabelText("Title"));
     await userEvent.type(screen.getByLabelText("Title"), "Kept title");
     await userEvent.type(screen.getByLabelText("Description"), "Kept body");
     await userEvent.selectOptions(screen.getByLabelText("Base branch"), "feature/pr-tools");
-    await userEvent.click(screen.getByLabelText("Task"));
+    await userEvent.click(screen.getByLabelText("Draft"));
     await pickFeature(/#12 Git flow/);
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(first.onClose).toHaveBeenCalledTimes(1);
@@ -498,7 +498,7 @@ describe("the saved state (CPR-FR-SSQI)", () => {
     expect(screen.getByLabelText("Title")).toHaveValue("Kept title");
     expect(screen.getByLabelText("Description")).toHaveValue("Kept body");
     expect(screen.getByLabelText("Base branch")).toHaveValue("feature/pr-tools");
-    expect(screen.getByLabelText("Task")).toBeChecked();
+    expect(screen.getByLabelText("Draft")).toBeChecked();
     expect(within(screen.getByTestId("create-pr-features")).getByText("#12 Git flow")).toBeInTheDocument();
   });
 });

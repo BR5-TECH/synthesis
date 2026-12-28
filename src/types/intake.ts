@@ -17,11 +17,11 @@ export type RequestState =
 
 /** FIN-FR-UFOZ: one piece of work that the request made or changed. */
 export interface RequestWork {
-  kind: "feature" | "task" | "defect" | "change";
+  kind: "feature" | "task" | "defect";
   id: string;
   title: string;
-  /** `no_task` is a task that is not in the plan yet. */
-  status: FactoryItemStatus | "no_task";
+  /** `not_in_plan` is a task that is not in the plan yet. */
+  status: FactoryItemStatus | "not_in_plan";
   pullRequest: { url: string; state: "open" | "merged" | "closed" } | null;
 }
 

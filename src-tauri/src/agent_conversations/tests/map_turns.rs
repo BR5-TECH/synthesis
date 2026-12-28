@@ -275,7 +275,7 @@ fn the_input_holds_each_row_with_its_state() {
     assert!(!input[0].body.contains("Focus:"), "{}", input[0].body);
     for line in [
         "- proposal 1 row \"a\": new issue \"Relay auth\": rejected",
-        "- proposal 1 row \"b\": new change \"Finish relay\": accepted (change created, id ",
+        "- proposal 1 row \"b\": new task \"Finish relay\": accepted (task created, id ",
         "- proposal 1 row \"c\": change to issue 2 \"Issue 2\": failed (error changed_on_tracker)",
         "- proposal 1 row \"d\": new issue \"Relay tests\": waiting (blocked: row \"a\" is rejected)",
     ] {
@@ -313,7 +313,7 @@ fn an_edited_row_shows_the_mark_and_no_text() {
     let input =
         build_input(roots, &origin, &thread_of(roots.store, &f.discussion_id).comments[0].id);
     let body = &input[3].body;
-    assert!(body.contains("accepted (change created, id "), "{body}");
+    assert!(body.contains("accepted (task created, id "), "{body}");
     assert!(body.contains(") (edited: name)"), "{body}");
 }
 

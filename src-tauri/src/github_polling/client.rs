@@ -55,7 +55,7 @@ pub struct ProjectItem {
     pub item_id: String,
     /// The item's `Status` value name, or `None` where it has none.
     pub status: Option<String>,
-    /// `None` for a task item or a pull request.
+    /// `None` for a draft item or a pull request.
     pub issue: Option<ItemIssue>,
 }
 

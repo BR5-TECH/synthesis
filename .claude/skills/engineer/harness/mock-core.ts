@@ -2031,7 +2031,7 @@ function discussion(id: string, taskId: string, over: Record<string, unknown> = 
           {
             kind: "proposal",
             proposalId: "prop-0",
-            taskId,
+            draftId: taskId,
             // DRS-FR-11: the task's one prompt, which is what a proposal is over.
             path: "Worktree cleanup command.md",
           },
@@ -2066,7 +2066,7 @@ function discussion(id: string, taskId: string, over: Record<string, unknown> = 
           {
             kind: "proposal",
             proposalId: "prop-1",
-            taskId,
+            draftId: taskId,
             path: "Worktree cleanup command.md",
           },
         ],
@@ -2094,7 +2094,7 @@ function discussion(id: string, taskId: string, over: Record<string, unknown> = 
                 {
                   kind: "proposal",
                   proposalId: "prop-gone",
-                  taskId,
+                  draftId: taskId,
                   path: "Worktree cleanup command.md",
                 },
               ],
@@ -2205,7 +2205,7 @@ const proposalsByTask: Record<string, any[]> = {
   "d-1": [
     {
       id: "prop-1",
-      taskId: "d-1",
+      draftId: "d-1",
       // DRS-FR-11: a task is one prompt, so every proposal targets that prompt.
       path: "Worktree cleanup command.md",
       agent,
@@ -2228,7 +2228,7 @@ const proposalsByTask: Record<string, any[]> = {
     },
     {
       id: "prop-0",
-      taskId: "d-1",
+      draftId: "d-1",
       path: "Worktree cleanup command.md",
       agent,
       rationale: "Folded the two stray bullets into the paragraph above them.",
@@ -2252,7 +2252,7 @@ const proposalsByTask: Record<string, any[]> = {
   "d-41": [
     {
       id: "prop-mahj",
-      taskId: "d-41",
+      draftId: "d-41",
       path: "Empty bullets.md",
       agent,
       rationale: "Filled the two empty bullets of the template.",
@@ -2276,7 +2276,7 @@ const proposalsByTask: Record<string, any[]> = {
   "d-18": [
     {
       id: "prop-3",
-      taskId: "d-18",
+      draftId: "d-18",
       path: "Mirror selection.md",
       agent,
       rationale: "Each section now says what happens when a mirror does not answer.",
@@ -3186,7 +3186,7 @@ function discussionTargetKey(target: any): string {
   if (!target || typeof target !== "object") return "";
   if (target.kind === "note") return `note:${target.noteId}`;
   return target.kind === "draft"
-    ? `task:${target.taskId}`
+    ? `task:${target.draftId}`
     : `artifact:${target.artifactId}`;
 }
 
@@ -3922,7 +3922,7 @@ const taskFiles: Record<string, string[]> = {
  */
 interface MockHistoryEntry {
   id: string;
-  taskId: string;
+  draftId: string;
   seq: number;
   path: string;
   createdAt: string;
@@ -3951,14 +3951,14 @@ function recordAcceptedVersion(
   prior: string,
   next: string,
 ): void {
-  const list = (taskHistories[row.taskId] ??= []);
+  const list = (taskHistories[row.draftId] ??= []);
   // DHS-FR-07: the first acceptance settles the prompt it supersedes as the
   // `Original`, which is what a task holds instead of a version recorded
   // before there was anything to record.
   if (list.length === 0) {
     const original: MockHistoryEntry = {
       id: `dh-${nextHistoryId++}`,
-      taskId: row.taskId,
+      draftId: row.draftId,
       seq: 1,
       path: row.path,
       createdAt: new Date().toISOString(),
@@ -3969,11 +3969,11 @@ function recordAcceptedVersion(
     };
     list.push(original);
     const { content: _prior, ...wire } = original;
-    fireBus("task-history-changed", { taskId: row.taskId, entry: wire });
+    fireBus("task-history-changed", { taskId: row.draftId, entry: wire });
   }
   const entry: MockHistoryEntry = {
     id: `dh-${nextHistoryId++}`,
-    taskId: row.taskId,
+    draftId: row.draftId,
     seq: (list[list.length - 1]?.seq ?? 0) + 1,
     path: row.path,
     createdAt: new Date().toISOString(),
@@ -3988,9 +3988,9 @@ function recordAcceptedVersion(
     content: next,
   };
   list.push(entry);
-  delete liveDigests[row.taskId];
+  delete liveDigests[row.draftId];
   const { content: _content, ...wire } = entry;
-  fireBus("task-history-changed", { taskId: row.taskId, entry: wire });
+  fireBus("task-history-changed", { taskId: row.draftId, entry: wire });
 }
 
 const taskHistories: Record<string, MockHistoryEntry[]> = {
@@ -4748,7 +4748,7 @@ function seededSurface(id: string): any {
     target:
       discussionId === "disc-flow-1"
         ? { kind: "artifact", artifactId: "flows/release.flow.md" }
-        : { kind: "draft", taskId: "d-1" },
+        : { kind: "draft", draftId: "d-1" },
     commentId: `${discussionId}-surf`,
     catalogId: "synthesis:a2ui/v1",
     messages: [{ version: "1.0", createSurface: { surfaceId: id, catalogId: "synthesis:a2ui/v1", dataModel: { choice: [], note: "" }, components: diagrams ? DIAGRAM_COMPONENTS : [
@@ -4892,7 +4892,7 @@ let imageNoticeTurns: any[] = harnessFlag("imageNotice")
         // hangs off the conversation the contribution is in. The origin carries
         // the task as well as the thread, because that is what a surface
         // matches its own conversations on.
-        origin: { discussionId: "disc-1", target: { kind: "draft", taskId: "d-1" }, fragmentTarget: null },
+        origin: { discussionId: "disc-1", target: { kind: "draft", draftId: "d-1" }, fragmentTarget: null },
         triggerCommentId: "disc-1-c1",
         state: "succeeded",
         failure: null,
@@ -4930,7 +4930,7 @@ let imageNoticeTurns: any[] = harnessFlag("imageNotice")
  */
 (globalThis as Record<string, unknown>).__mockTurnOmitsImages = (
   threadId: string,
-  target: Record<string, unknown> = { kind: "draft", taskId: "d-1" },
+  target: Record<string, unknown> = { kind: "draft", draftId: "d-1" },
 ): any => {
   const turn = {
     id: `turn-images-${Math.random().toString(36).slice(2, 8)}`,
@@ -5697,8 +5697,8 @@ const graduationRuns: any[] = [
     // GRD-FR-69: the one queue this run is assigned to now.
     queue: "graduation",
     input: {
-      taskId: "d-1",
-      taskName: "Worktree cleanup command",
+      draftId: "d-1",
+      draftName: "Worktree cleanup command",
       prompt: "A command that removes worktrees whose branch is gone.",
       promptChecksum: "sha-p1",
       capturedAt: "2026-08-14T09:00:00Z",
@@ -5747,8 +5747,8 @@ const graduationRuns: any[] = [
     // GRD-FR-69: the one queue this run is assigned to now.
     queue: "graduation",
     input: {
-      taskId: "d-3",
-      taskName: "Registry migration sketch",
+      draftId: "d-3",
+      draftName: "Registry migration sketch",
       prompt: "How the registry moves off the flat file.",
       promptChecksum: "sha-p3",
       capturedAt: "2026-08-14T09:05:00Z",
@@ -5773,8 +5773,8 @@ const graduationRuns: any[] = [
     // GRD-FR-69: the one queue this run is assigned to now.
     queue: "graduation",
     input: {
-      taskId: "d-2",
-      taskName: "Comments export",
+      draftId: "d-2",
+      draftName: "Comments export",
       prompt: "Exporting a comment thread as Markdown.",
       promptChecksum: "sha-p2",
       capturedAt: "2026-08-13T16:00:00Z",
@@ -5834,8 +5834,8 @@ const graduationRuns: any[] = [
     // GRD-FR-69: the one queue this run is assigned to now.
     queue: "graduation",
     input: {
-      taskId: "d-5",
-      taskName: "Search ranking rules",
+      draftId: "d-5",
+      draftName: "Search ranking rules",
       prompt: "How search results are ranked and grouped.",
       promptChecksum: "sha-p5",
       capturedAt: "2026-08-12T11:00:00Z",
@@ -5878,8 +5878,8 @@ const graduationRuns: any[] = [
     taskId: "d-6",
     mode: "git",
     input: {
-      taskId: "d-6",
-      taskName: "Notification address rules",
+      draftId: "d-6",
+      draftName: "Notification address rules",
       prompt: "Which address a notification is sent to, and when.",
       promptChecksum: "sha-p6",
       capturedAt: "2026-08-09T10:00:00Z",
@@ -5979,8 +5979,8 @@ const graduationRuns: any[] = [
     // GRD-FR-69: the one queue this run is assigned to now.
     queue: "graduation",
     input: {
-      taskId: "d-7",
-      taskName: "Stale branch pruning",
+      draftId: "d-7",
+      draftName: "Stale branch pruning",
       prompt: "A command that prunes branches whose upstream is gone.",
       promptChecksum: "sha-p7",
       capturedAt: "2026-08-15T09:00:00Z",
@@ -6076,8 +6076,8 @@ const graduationRuns: any[] = [
     state: "implementing",
     queue: "implementation",
     input: {
-      taskId: "d-8",
-      taskName: "Panel row virtualization",
+      draftId: "d-8",
+      draftName: "Panel row virtualization",
       prompt: "Only the rows in view are rendered, and the rail keeps its place.",
       promptChecksum: "sha-p8",
       capturedAt: "2026-08-17T10:00:00Z",
@@ -6220,8 +6220,8 @@ const graduationRuns: any[] = [
     state: "implementation_blocked",
     queue: "implementation",
     input: {
-      taskId: "d-9",
-      taskName: "Token rotation",
+      draftId: "d-9",
+      draftName: "Token rotation",
       prompt: "A stored token is rotated before it expires, and never twice at once.",
       promptChecksum: "sha-p9",
       capturedAt: "2026-08-18T09:00:00Z",
@@ -6305,8 +6305,8 @@ const graduationRuns: any[] = [
     state: "implementation_blocked",
     queue: "implementation",
     input: {
-      taskId: "d-13",
-      taskName: "Log rotation",
+      draftId: "d-13",
+      draftName: "Log rotation",
       prompt:
         "A log file is rotated once it passes its size, and the oldest is dropped.",
       promptChecksum: "sha-p13",
@@ -6399,8 +6399,8 @@ const graduationRuns: any[] = [
     state: "awaiting_implementation_publication_choice",
     queue: "implementation",
     input: {
-      taskId: "d-10",
-      taskName: "Diff gutter marks",
+      draftId: "d-10",
+      draftName: "Diff gutter marks",
       prompt: "The gutter marks which lines changed, and says so in words too.",
       promptChecksum: "sha-p10",
       capturedAt: "2026-08-19T14:00:00Z",
@@ -6523,8 +6523,8 @@ const graduationRuns: any[] = [
     state: "awaiting_implementation_publication_choice",
     queue: "implementation",
     input: {
-      taskId: "d-12",
-      taskName: "Attachment thumbnails",
+      draftId: "d-12",
+      draftName: "Attachment thumbnails",
       prompt:
         "A comment attachment shows a thumbnail, and the thumbnail is built once and kept.",
       promptChecksum: "sha-p12",
@@ -6722,8 +6722,8 @@ const graduationRuns: any[] = [
     state: "awaiting_implementation_publication_choice",
     queue: "implementation",
     input: {
-      taskId: "d-14",
-      taskName: "Search result grouping",
+      draftId: "d-14",
+      draftName: "Search result grouping",
       prompt:
         "Search results group by the file they came from, and a group says how many it holds.",
       promptChecksum: "sha-p14",
@@ -6850,8 +6850,8 @@ const graduationRuns: any[] = [
     // GRD-FR-69: a terminal run holds neither queue.
     queue: null,
     input: {
-      taskId: "d-11",
-      taskName: "Session restore",
+      draftId: "d-11",
+      draftName: "Session restore",
       prompt: "The tabs that were open come back with the window.",
       promptChecksum: "sha-p11",
       capturedAt: "2026-08-20T08:00:00Z",
@@ -6939,8 +6939,8 @@ const graduationRuns: any[] = [
     state: "implementing",
     queue: "implementation",
     input: {
-      taskId: "d-15",
-      taskName: "Session log capture",
+      draftId: "d-15",
+      draftName: "Session log capture",
       prompt: "Each session writes its own log, and the oldest are dropped.",
       promptChecksum: "sha-p15",
       capturedAt: "2026-08-25T09:00:00Z",
@@ -7006,8 +7006,8 @@ const graduationRuns: any[] = [
     state: "implementing",
     queue: "implementation",
     input: {
-      taskId: "d-17",
-      taskName: "Coverage report bundling",
+      draftId: "d-17",
+      draftName: "Coverage report bundling",
       prompt: "The coverage report is bundled with the build it came from.",
       promptChecksum: "sha-p17",
       capturedAt: "2026-08-26T09:00:00Z",
@@ -7075,8 +7075,8 @@ const graduationRuns: any[] = [
     state: "implementation_blocked",
     queue: "implementation",
     input: {
-      taskId: "d-16",
-      taskName: "Reviewer transcript parsing",
+      draftId: "d-16",
+      draftName: "Reviewer transcript parsing",
       prompt: "The reviewer's answer is read back as a verdict and its findings.",
       promptChecksum: "sha-p16",
       capturedAt: "2026-08-25T12:00:00Z",
@@ -7624,8 +7624,8 @@ graduationRuns.push(
     taskId: "d-6",
     state: "discarded",
     input: {
-      taskId: "d-6",
-      taskName: "Scroll position on reopen",
+      draftId: "d-6",
+      draftName: "Scroll position on reopen",
       prompt: "Keep the editor's scroll position when a tab is reopened.",
       promptChecksum: "sha-p20",
       capturedAt: "2026-09-05T09:00:00Z",
@@ -7723,8 +7723,8 @@ graduationRuns.push(
       },
     ],
     input: {
-      taskId: "d-7",
-      taskName: "Gutter marks for review",
+      draftId: "d-7",
+      draftName: "Gutter marks for review",
       prompt: "Mark reviewed hunks in the diff gutter.",
       promptChecksum: "sha-p21",
       capturedAt: "2026-09-05T10:00:00Z",
@@ -7738,8 +7738,8 @@ graduationRuns.push(
     state: "interrupted",
     commits: ["c41e7a2", "9d03b6f"],
     input: {
-      taskId: "d-8",
-      taskName: "Row virtualization rework",
+      draftId: "d-8",
+      draftName: "Row virtualization rework",
       prompt: "Virtualize the rows of long panels.",
       promptChecksum: "sha-p22",
       capturedAt: "2026-09-05T11:00:00Z",
@@ -7753,8 +7753,8 @@ graduationRuns.push(
     state: "discarded",
     commits: ["e28f5c1"],
     input: {
-      taskId: "d-9",
-      taskName: "Token rotation rework",
+      draftId: "d-9",
+      draftName: "Token rotation rework",
       prompt: "Rotate provider tokens before they expire.",
       promptChecksum: "sha-p23",
       capturedAt: "2026-09-05T12:00:00Z",
@@ -7794,8 +7794,8 @@ graduationRuns.push(
     taskId: "d-24",
     state: "working",
     input: {
-      taskId: "d-24",
-      taskName: "Large change set",
+      draftId: "d-24",
+      draftName: "Large change set",
       prompt: "Rework every panel to one tree row.",
       promptChecksum: "sha-p24",
       capturedAt: "2026-09-05T13:00:00Z",
@@ -7858,8 +7858,8 @@ graduationRuns.push(
       detail: "The agent turn ran for 120 minutes and was stopped.",
     },
     input: {
-      taskId: "d-25",
-      taskName: "Slow migration turn",
+      draftId: "d-25",
+      draftName: "Slow migration turn",
       prompt: "Migrate every settings row to the new store.",
       promptChecksum: "sha-p25",
       capturedAt: "2026-09-05T14:00:00Z",
@@ -7875,8 +7875,8 @@ graduationRuns.push(
       detail: "The agent process exited with status 1.",
     },
     input: {
-      taskId: "d-26",
-      taskName: "Agent crash turn",
+      draftId: "d-26",
+      draftName: "Agent crash turn",
       prompt: "Rename the stream fields.",
       promptChecksum: "sha-p26",
       capturedAt: "2026-09-05T15:00:00Z",
@@ -7896,8 +7896,8 @@ graduationRuns.push(
       usedMs: 18_000_000,
     },
     input: {
-      taskId: "d-27",
-      taskName: "Long refactor run",
+      draftId: "d-27",
+      draftName: "Long refactor run",
       prompt: "Split the settings store into modules.",
       promptChecksum: "sha-p27",
       capturedAt: "2026-09-05T16:00:00Z",
@@ -7926,8 +7926,8 @@ graduationRuns.push(
       ],
     },
     input: {
-      taskId: "d-29",
-      taskName: "Checks did not pass",
+      draftId: "d-29",
+      draftName: "Checks did not pass",
       prompt: "Move the settings parser into its own module.",
       promptChecksum: "sha-p29",
       capturedAt: "2026-09-05T16:30:00Z",
@@ -7942,8 +7942,8 @@ graduationRuns.push(
     taskId: "d-28",
     state: "awaiting_author",
     input: {
-      taskId: "d-28",
-      taskName: "Branch pruning rule",
+      draftId: "d-28",
+      draftName: "Branch pruning rule",
       prompt: "A command that prunes branches whose upstream is gone.",
       promptChecksum: "sha-p28",
       capturedAt: "2026-09-05T17:00:00Z",
@@ -8054,8 +8054,8 @@ function makeMergeRunSeed(over: any) {
     standingWork: "keep",
     baseCommit: "d".repeat(40),
     input: {
-      taskId: "",
-      taskName: "",
+      draftId: "",
+      draftName: "",
       prompt: "Merge the work stream into its base branch.",
       promptChecksum: "sha-merge",
       capturedAt: "2026-09-06T09:00:00Z",
@@ -8232,8 +8232,8 @@ function makePrSummarySeed(id: string, state: string, head: string, base: string
     state,
     workTurns: state === "queued" ? 0 : 1,
     input: {
-      taskId: "",
-      taskName: "",
+      draftId: "",
+      draftName: "",
       prompt: "",
       promptChecksum: "",
       capturedAt: "2026-09-06T09:00:00Z",
@@ -8557,8 +8557,8 @@ graduationRuns.push(
     workTurns: 2,
     reviewTurns: 1,
     input: {
-      taskId: "d-40",
-      taskName: "Keep scroll position",
+      draftId: "d-40",
+      draftName: "Keep scroll position",
       prompt: "Keep the editor's scroll position when a tab is reopened.",
       promptChecksum: "sha-p40",
       capturedAt: "2026-09-06T09:00:00Z",
@@ -8645,8 +8645,8 @@ graduationRuns.push(
     state: "queued",
     workTurns: 0,
     input: {
-      taskId: "d-13",
-      taskName: "Rotate logs by size",
+      draftId: "d-13",
+      draftName: "Rotate logs by size",
       prompt: "Rotate the app log by size.",
       promptChecksum: "sha-p41",
       capturedAt: "2026-09-06T09:10:00Z",
@@ -9217,7 +9217,7 @@ function publicationView(taskId: string): any {
       ? {
           publishable: false,
           reasonCode: "task_archived",
-          reason: "Restore this change before you publish it.",
+          reason: "Restore this task before you publish it.",
           localAssets: [],
         }
       : {
@@ -11067,8 +11067,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         // GRD-FR-LKGC: a propose run carries the change it writes.
         openspec: openspecChange ? { phase: "propose", change: openspecChange } : null,
         input: {
-          taskId,
-          taskName: String(record.name ?? taskId),
+          draftId: taskId,
+          draftName: String(record.name ?? taskId),
           prompt: MD_BODY,
           promptChecksum: "sha-d1",
           capturedAt: new Date().toISOString(),
@@ -11126,8 +11126,8 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         standingWork: "keep",
         standingWorkMessage: null,
         input: {
-          taskId,
-          taskName: String(record.name ?? taskId),
+          draftId: taskId,
+          draftName: String(record.name ?? taskId),
           prompt: MD_BODY,
           promptChecksum: "sha-d1",
           capturedAt: new Date().toISOString(),
@@ -11653,7 +11653,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       ledgerRow.state = a.discussing ? "discussing" : "pending";
       recountProposal(row);
       fireBus("task-change-proposals-changed", {
-        taskId: row.taskId,
+        taskId: row.draftId,
         proposal: { ...row },
         cause: "held",
       });
@@ -11713,7 +11713,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       ledgerRow.decidedAt = new Date().toISOString();
       recountProposal(row);
       fireBus("task-change-proposals-changed", {
-        taskId: row.taskId,
+        taskId: row.draftId,
         proposal: { ...row },
         cause: "decided",
       });
@@ -11746,7 +11746,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       }
       recountProposal(row);
       fireBus("task-change-proposals-changed", {
-        taskId: row.taskId,
+        taskId: row.draftId,
         proposal: { ...row },
         cause: "decided",
       });
@@ -12266,7 +12266,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
         title,
         taskId: i === 0 ? "d-1" : i === 1 ? "d-2" : "",
         taskName: i === 0 ? "Editor scroll" : i === 1 ? "Tab strip" : "",
-        kind: i < 2 ? "draft" : "direct",
+        kind: i < 2 ? "task" : "direct",
         landing: {
           branch: String(a.branch ?? "main"),
           commit: String(i + 1).repeat(40).slice(0, 40),
@@ -12724,7 +12724,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       const target = a.target as any;
       const key = discussionTargetKey(target);
       if (!key) throw "target_required";
-      if (target.kind === "draft" && !tasks.some((d) => d.id === target.taskId))
+      if (target.kind === "draft" && !tasks.some((d) => d.id === target.draftId))
         throw "task_not_found";
       const id = `disc-new-${++appendSeq}`;
       const opening = {
@@ -12743,7 +12743,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       };
       const created =
         target.kind === "draft"
-          ? discussion(id, String(target.taskId), opening)
+          ? discussion(id, String(target.draftId), opening)
           : artifactDiscussion(id, String(target.artifactId), opening);
       discussionsByTarget[key] = [...(discussionsByTarget[key] ?? []), created];
       return created;
@@ -13654,7 +13654,7 @@ async function legacyInvoke(cmd: string, args?: Record<string, any>): Promise<an
       // an origin in another shape fails the call with an argument error.
       const o = a.origin as Record<string, any> | undefined;
       // OCW-FR-GDZT: a change discussion names its change (CMS-FR-UEXD).
-      const idField = { task: "draftId", artifact: "artifactId", note: "noteId", change: "change" }[
+      const idField = { draft: "draftId", artifact: "artifactId", note: "noteId", change: "change" }[
         String(o?.target?.kind) as "draft" | "artifact" | "note" | "change"
       ];
       if (typeof o?.discussionId !== "string" || !idField || typeof o.target[idField] !== "string") {

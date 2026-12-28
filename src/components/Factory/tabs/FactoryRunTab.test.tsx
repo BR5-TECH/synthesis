@@ -245,7 +245,7 @@ describe("the main column", () => {
     runs[1] = makeRun("r2", "failed");
     renderTab("r2");
     await userEvent.click(within(await screen.findByTestId("frt-head")).getByRole("button", { name: "Restart" }));
-    expect(screen.getByTestId("frt-confirm")).toHaveTextContent("The branch and its work stay, and the task stays the same. The current run is discarded.");
+    expect(screen.getByTestId("frt-confirm")).toHaveTextContent("The branch and its work stay, and the text of the task stays the same. The current run is discarded.");
     await userEvent.click(within(screen.getByTestId("frt-confirm")).getByRole("button", { name: "Restart" }));
     expect(calls("restart_factory_item")).toEqual([{ itemId: "t2" }]);
     await waitFor(() => expect(logInfo).toHaveBeenCalledWith(["frontend"], "factory run restarted", { runId: "r2", outcome: "started" }));

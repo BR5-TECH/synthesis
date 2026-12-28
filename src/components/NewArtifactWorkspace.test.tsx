@@ -215,7 +215,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     await waitFor(() => {
       const toggle = screen.getByRole("button", { name: "Show History" });
       expect(within(toggle).getByText("3")).toBeInTheDocument();
-      expect(toggle).toHaveAttribute("title", "3 versions of this change");
+      expect(toggle).toHaveAttribute("title", "3 versions of this task");
     });
   });
 
@@ -301,7 +301,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     expect(discuss).toBeDisabled();
     expect(discuss).toHaveAttribute(
       "title",
-      "The discussion is already beside the change",
+      "The discussion is already beside the task",
     );
     // ACT-FR-05: disabled rather than absent, and the entries beside it are
     // untouched — only Discuss has nothing left to do. An entry that vanished
@@ -378,7 +378,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     );
     await waitFor(() =>
       expect(
-        screen.getByRole("textbox", { name: "Discuss this change" }),
+        screen.getByRole("textbox", { name: "Discuss this task" }),
       ).toHaveFocus(),
     );
     // …and the action row's own control agrees, the two reaching one state
@@ -406,7 +406,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     // rather than opening over the task. On a task with nothing said about it
     // yet, it is the composer that opens the first discussion.
     const composer = (await screen.findByRole("textbox", {
-      name: "Discuss this change",
+      name: "Discuss this task",
     })) as HTMLTextAreaElement;
 
     // ACT-FR-QWNP: no second composer opened over the task, and the control
@@ -415,7 +415,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(document.querySelector(".task-composer")).toBeNull();
     expect(
-      screen.getAllByRole("textbox", { name: "Discuss this change" }),
+      screen.getAllByRole("textbox", { name: "Discuss this task" }),
     ).toHaveLength(1);
     await waitFor(() => expect(composer).toHaveFocus());
 
@@ -442,7 +442,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     // an author should be able to lose by clicking on their own document.
     renderWorkspace();
     const composer = await screen.findByRole("textbox", {
-      name: "Discuss this change",
+      name: "Discuss this task",
     });
     await userEvent.type(composer, "rework the graduation part");
     await act(async () => {
@@ -456,7 +456,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     fireEvent.keyDown(window, { key: "Escape" });
 
     expect(
-      screen.getByRole("textbox", { name: "Discuss this change" }),
+      screen.getByRole("textbox", { name: "Discuss this task" }),
     ).toHaveValue("rework the graduation part");
     expect(screen.getByText("picked.png")).toBeInTheDocument();
   });
@@ -476,7 +476,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     expect(document.querySelector(".task-composer")).toBeNull();
     await waitFor(() =>
       expect(
-        screen.getByRole("textbox", { name: "Discuss this change" }),
+        screen.getByRole("textbox", { name: "Discuss this task" }),
       ).toHaveFocus(),
     );
 
@@ -484,7 +484,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     await openActions();
     expect(screen.getByRole("menu")).toBeInTheDocument();
     expect(
-      screen.getByRole("textbox", { name: "Discuss this change" }),
+      screen.getByRole("textbox", { name: "Discuss this task" }),
     ).toBeInTheDocument();
 
     expect(
@@ -495,7 +495,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
   it("NAW-FR-15: the composer's text is not part of any task file", async () => {
     renderWorkspace();
     const composer = await screen.findByRole("textbox", {
-      name: "Discuss this change",
+      name: "Discuss this task",
     });
     await userEvent.type(composer, "not a document");
 
@@ -651,7 +651,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     await screen.findByRole("button", { name: "Edit as Markdown source" });
     await editSource("still here");
 
-    await screen.findByText(/Could not write this change's prompt/);
+    await screen.findByText(/Could not write this task's prompt/);
     expect(tasks.isDirty("d1")).toBe(true);
     expect(tasks.docs.get(tasks.key("d1", PROMPT))?.buffer).toBe("still here");
   });
@@ -710,7 +710,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
 
   it("NAW-FR-27, NAW-FR-30, ACT-FR-03: the control expands, collapses, and dismisses on Escape and an outside press", async () => {
     renderWorkspace();
-    const toggle = await screen.findByRole("button", { name: "Change actions" });
+    const toggle = await screen.findByRole("button", { name: "Task actions" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 
@@ -718,7 +718,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     await userEvent.click(toggle);
     expect(screen.getByRole("menu")).toBeInTheDocument();
     await userEvent.click(
-      screen.getByRole("button", { name: "Close change actions" }),
+      screen.getByRole("button", { name: "Close task actions" }),
     );
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 
@@ -877,7 +877,7 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: /artifact-window/ }),
     );
-    const field = screen.getByLabelText("Change name");
+    const field = screen.getByLabelText("Task name");
     await userEvent.clear(field);
     // Deliberately not what the stub answers with: the typed text and the
     // stored name differ here, so reporting `name` or the field's own value
@@ -897,19 +897,19 @@ describe("New Artifact workspace (NAW-new-artifact.md)", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: /artifact-window/ }),
     );
-    const field = screen.getByLabelText("Change name");
+    const field = screen.getByLabelText("Task name");
     await userEvent.clear(field);
     await userEvent.type(field, "   {Enter}");
 
     expect(invokeMock.mock.calls.some((c) => c[0] === "rename_task")).toBe(false);
     expect(onNameChanged).not.toHaveBeenCalled();
     // The field closes and the chrome reads the name it had.
-    expect(screen.queryByLabelText("Change name")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Task name")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /artifact-window/ })).toBeInTheDocument();
 
     // And a commit of the unchanged name is likewise not a rename.
     await userEvent.click(screen.getByRole("button", { name: /artifact-window/ }));
-    await userEvent.type(screen.getByLabelText("Change name"), "{Enter}");
+    await userEvent.type(screen.getByLabelText("Task name"), "{Enter}");
     expect(invokeMock.mock.calls.some((c) => c[0] === "rename_task")).toBe(false);
   });
 

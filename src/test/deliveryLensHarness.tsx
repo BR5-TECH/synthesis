@@ -221,7 +221,7 @@ export function pollingView(extra: Partial<GithubPollingView> = {}): GithubPolli
     },
     repository: { host: "github.com", owner: "acme", name: "payments" },
     polling: false,
-    tasks: [],
+    readyIssues: [],
     stale: false,
     lastErrorCode: null,
     lastError: null,

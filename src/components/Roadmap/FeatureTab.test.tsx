@@ -217,7 +217,7 @@ describe("feature tab", () => {
     await waitFor(() => expect(planned).toHaveTextContent("Tokenize the card"));
     const task = within(outline).getByTestId("rmp-cr-task:d-cov");
     await waitFor(() => expect(task).toHaveTextContent("Coverage check"));
-    expect(task).toHaveTextContent("no task yet");
+    expect(task).toHaveTextContent("not in the plan");
     expect(within(outline).queryByTestId("rmp-cr-task:d-other")).toBeNull();
     await userEvent.click(task);
     const target: FactoryTabTarget = { kind: "change_request", itemId: "f1" };

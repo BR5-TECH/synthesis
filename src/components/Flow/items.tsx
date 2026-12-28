@@ -287,7 +287,7 @@ export function CardView(props: CardViewProps) {
         (state?.taskMissing ? (
           <div className="flow-task flow-task--missing" data-testid="flow-task-missing">
             <span aria-hidden="true">⚠</span>
-            <span className="flow-task__name">Change {item.draftId} is missing</span>
+            <span className="flow-task__name">Task text {item.draftId} is missing</span>
             <button
               type="button"
               className="flow-btn flow-btn--xs"
@@ -301,7 +301,7 @@ export function CardView(props: CardViewProps) {
           <button
             type="button"
             className="flow-task"
-            aria-label={`Open change ${taskName}`}
+            aria-label={`Open task ${taskName}`}
             onClick={() => props.onOpenTask(item.draftId!)}
           >
             <span aria-hidden="true">✎</span>

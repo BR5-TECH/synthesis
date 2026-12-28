@@ -40,8 +40,8 @@ export function EditorDiscussionColumn({
   identityBlock,
   onChooseToken,
   blocked,
-  task,
-  setTask,
+  draft,
+  setDraft,
   focusedThread,
   setFocusedThread,
   onFocusFragment,
@@ -66,8 +66,8 @@ export function EditorDiscussionColumn({
   onChooseToken: () => void;
   blocked: boolean;
   /** CMT-FR-05: the passage a Comment affordance opened the composer for. */
-  task: CommentSelection | null;
-  setTask: (task: CommentSelection | null) => void;
+  draft: CommentSelection | null;
+  setDraft: (draft: CommentSelection | null) => void;
   focusedThread: string | null;
   setFocusedThread: (id: string | null) => void;
   /** CMT-FR-28: a discussion's fragment quote was activated. */
@@ -97,9 +97,9 @@ export function EditorDiscussionColumn({
   // the view of the file.
   const asked = useRef(focusSignal);
   useEffect(() => {
-    if (task || hunkOpening || focusedThread || asked.current !== focusSignal) setEditorView(artifactId, "document");
+    if (draft || hunkOpening || focusedThread || asked.current !== focusSignal) setEditorView(artifactId, "document");
     asked.current = focusSignal;
-  }, [task, hunkOpening, focusedThread, focusSignal, artifactId]);
+  }, [draft, hunkOpening, focusedThread, focusSignal, artifactId]);
 
   /**
    * DDS-FR-QMBC / CMT-FR-05: the passage the opening composer carries. Derived
@@ -108,16 +108,16 @@ export function EditorDiscussionColumn({
    */
   const openingFragment = useMemo<FragmentTarget | null>(
     () =>
-      task
+      draft
         ? {
             owner: { kind: "artifact", artifactId },
             path: artifactId,
-            start: task.start,
-            end: task.end,
-            quote: task.quote,
+            start: draft.start,
+            end: draft.end,
+            quote: draft.quote,
           }
         : null,
-    [task, artifactId],
+    [draft, artifactId],
   );
 
   /**
@@ -129,11 +129,11 @@ export function EditorDiscussionColumn({
   const errors = useMemo(
     () => ({
       ...group.railErrors,
-      [COMPOSER_KEY]: task
+      [COMPOSER_KEY]: draft
         ? comments.errors[DRAFT_KEY]
         : control.discussions.errors[COMPOSER_KEY],
     }),
-    [group.railErrors, task, comments.errors, control.discussions.errors],
+    [group.railErrors, draft, comments.errors, control.discussions.errors],
   );
 
   /**
@@ -221,9 +221,9 @@ export function EditorDiscussionColumn({
           // of the new discussion in the column.
           logDebug(["frontend"], "the discussion column opened a discussion", {
             discussionId: created.id,
-            fragment: task !== null,
+            fragment: draft !== null,
           });
-          setTask(null);
+          setDraft(null);
           requestPendingFocus(created.id, "composer");
           setFocusedThread(created.id);
           onHunkDiscussionOpened?.(created);
@@ -231,7 +231,7 @@ export function EditorDiscussionColumn({
         openingHunk={hunkOpening}
         onCancelHunk={onCancelHunk}
         openingFragment={openingFragment}
-        onCancelFragment={() => setTask(null)}
+        onCancelFragment={() => setDraft(null)}
         availabilityOf={group.availabilityOf}
         onFocusFragment={(_fragment, discussion) => onFocusFragment(discussion.id)}
         ownerLabel={artifactName ?? artifactId}

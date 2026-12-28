@@ -23,7 +23,7 @@ import { columnElement, discussionSaying } from "../test/taskDiscussionFixtures"
 import { COMMENTS_LOAD_FAILED, DISCUSSIONS_LOAD_FAILED } from "./loadFailureText";
 import { discussionsLoadFailures } from "./TaskDiscussion";
 
-const EMPTY_STATEMENT = "Nothing has been said about this change yet.";
+const EMPTY_STATEMENT = "Nothing has been said about this task yet.";
 
 beforeEach(() => {
   resetLogBufferForTest();
@@ -61,7 +61,7 @@ describe("a failed read in the discussion column (CMT-FR-ESNG, CMT-FR-ZZSU)", ()
     expect(line).toHaveTextContent(DISCUSSIONS_LOAD_FAILED);
     expect(screen.queryByText(EMPTY_STATEMENT)).not.toBeInTheDocument();
     // The opening composer stays available.
-    expect(screen.getByRole("textbox", { name: "Discuss this change" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Discuss this task" })).toBeInTheDocument();
 
     await userEvent.click(within(line).getByRole("button", { name: "Retry" }));
     expect(retry).toHaveBeenCalledTimes(1);

@@ -9,9 +9,8 @@
  * Each feature tab is labelled with the name of its feature (RMP-FR-AEOG), its
  * outline and discussion column are resizable and the discussion column can be
  * hidden (RMP-FR-OZFI, RMP-FR-DTUN), and a plan proposal of its discussion is
- * reviewed over its text (RMP-FR-YUBK). A feature in the plan lists its change
- * requests in the outline (RMP-FR-NTCR, RMP-FR-YVXU), and its coverage card
- * under them (RMP-FR-JKKN).
+ * reviewed over its text (RMP-FR-YUBK). A feature in the plan lists its tasks
+ * in the outline (RMP-FR-NTCR, RMP-FR-YVXU), and its coverage card under them (RMP-FR-JKKN).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -143,7 +142,7 @@ export function PlanFeatureTab({ target }: { target: PlanTarget }) {
   const name = plan.data?.byId.get(itemId)?.name ?? itemId;
   const { layout, toolbar } = useFeatureTabLayout();
   useFeatureLabel(target, plan.data?.byId.get(itemId)?.name ?? null);
-  // RMP-FR-NTCR: the tasks of the feature, and its unpublished tasks.
+  // RMP-FR-NTCR: the tasks of the feature in the plan, and the ones that are not.
   const planned = useMemo(
     () => (state.data ? tasksOf(state.data, plan.data, itemId) : []),
     [state.data, plan.data, itemId],

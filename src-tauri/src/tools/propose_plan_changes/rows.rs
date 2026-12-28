@@ -176,7 +176,7 @@ pub struct Needs {
     pub change_keys: HashSet<String>,
     /// PPT-FR-IOEE: the Type of each `create_issue` row.
     pub create_types: HashMap<String, Option<String>>,
-    /// PPT-FR-XVUJ: the key of the first new change of each parent row.
+    /// PPT-FR-XVUJ: the key of the first new task of each parent row.
     pub first_changes: HashMap<String, String>,
 }
 
@@ -328,7 +328,7 @@ pub fn check_row(
         return milestones::check_milestone_row(op, row, earlier, needs);
     }
     if changes::is_change_op(op) {
-        // PPT-FR-WFCQ: a new change names an item of the plan or an earlier row,
+        // PPT-FR-WFCQ: a new task names an item of the plan or an earlier row,
         // never both.
         if let Some(parent) = &row.parent_row {
             if row.parent_issue.is_some() {

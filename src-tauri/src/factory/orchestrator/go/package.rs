@@ -37,8 +37,8 @@ impl Package {
     }
 
     /// FOR-FR-LPUN, FOR-FR-GNME: the fingerprint of the first row. A new
-    /// milestone that the Go also creates is part of it, and so is the change
-    /// request of a defect, which has no line of its own.
+    /// milestone that the Go also creates is part of it, and so is the task
+    /// text of a defect, which has no line of its own.
     pub fn head_fingerprint(&self) -> String {
         let of_head = |r: &&MapPlanRow| match r.fields {
             RowFields::CreateMilestone(_) => true,
@@ -52,7 +52,7 @@ impl Package {
         })
     }
 
-    /// The change rows of the package, in proposal order.
+    /// The task rows of the package, in proposal order.
     pub fn changes(&self) -> impl Iterator<Item = &MapPlanRow> {
         self.rows
             .iter()

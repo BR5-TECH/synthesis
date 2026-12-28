@@ -4,13 +4,13 @@
 **HLD:** FA-5, FA-6
 
 ## Intent
-The **Go window**: the one page where the author decides that work starts (per `docs/HLD.md` FA-5). It opens for a package that an agent proposed, a feature, a milestone, a release, or a selection of items. The author sees what the Go covers, reads each task in place, and gives one **Go**. The Go approves exactly what the window shows, creates the tasks, and lets the work run to the next gate. The author can also start only the items that are ready. The window shows known facts only: what starts now, what waits and for what, the merge rule, the spend against the limit, the concurrency, the pass budget, the agents, and the overlaps. It shows no forecast of cost or time. Only the click of the author starts work: no agent can. Out of scope: the start dialog of a single task outside the Factory, which stays `GSD-graduation-start-dialog.md`.
+The **Go window**: the one page where the author decides that work starts (per `docs/HLD.md` FA-5). It opens for a package that an agent proposed, a feature, a milestone, a release, or a selection of items. The author sees what the Go covers, reads each task in place, and gives one **Go**. The Go approves exactly what the window shows, adds the new tasks to the plan, and lets the work run to the next gate. The author can also start only the items that are ready. The window shows known facts only: what starts now, what waits and for what, the merge rule, the spend against the limit, the concurrency, the pass budget, the agents, and the overlaps. It shows no forecast of cost or time. Only the click of the author starts work: no agent can. Out of scope: the start dialog of a single task outside the Factory, which stays `GSD-graduation-start-dialog.md`.
 
 ## Functional requirements
-1. **BTD-FR-ZBAB** The window opens from **Choose…** on the card of a go (per `DCC-decision-cards.md`), from **Go…** and **Start** in the work queue (per `WQU-work-queue.md`), on a start card (per `FFL-factory-floor.md`), in the task tab (per `CRA-task-approval.md`), in the feature view (per `RMP-roadmap-proposal.md`), and on a package of a plan proposal (per `MPV-map-proposal-review.md`). It shows over the active tab.
+1. **BTD-FR-ZBAB** The window opens from **Choose…** on the card of a go (per `DCC-decision-cards.md`), from **Go…** and **Start** in the work queue (per `WQU-work-queue.md`), on a start card (per `FFL-factory-floor.md`), in the task approval tab (per `CRA-task-approval.md`), in the feature view (per `RMP-roadmap-proposal.md`), and on a package of a plan proposal (per `MPV-map-proposal-review.md`). It shows over the active tab.
 2. **BTD-FR-GKYS** The modal is a floating overlay of the main window, built on the `modal` class, and is mutually exclusive with every other floating overlay (per `SNV-shell-navigation.md` SNV-FR-56).
 3. **BTD-FR-UKLN** The title reads `Go: <name>` for a scope, with `new feature` or `new defect` after it for a package. It reads `Start N approved tasks?` or `Start <title>?` where the window opened with ready items alone.
-4. **BTD-FR-UXFX** Under the title, one line states in words what the Go does, from `"preview factory go (scope, order)"`: `Approves 1 feature and 2 tasks, creates 2 tasks, starts 1 now.` A part with a zero count is left out. A second line states: `Work that is ready later in this scope starts on its own. New items still need your approval.`
+4. **BTD-FR-UXFX** Under the title, one line states in words what the Go does, from `"preview factory go (scope, order)"`: `Approves 1 feature and 2 tasks, adds 2 tasks to the plan, starts 1 now.` A zero part is left out. A second line states: `Work that is ready later in this scope starts on its own. New items still need your approval.`
 5. **BTD-FR-YTRB** A row of four **fact cells** shows: spend so far for the scope of the milestone, with tokens and the money where it is known; the limit of that scope, or `no limit`; the concurrency limit of the project with the slots in use; and the pass budget of the project.
 6. **BTD-FR-ONVV** The spend cell reads `"load factory spend (scope)"`. Where some runs report no money, the cell says how many runs count in tokens alone.
 7. **BTD-FR-PLJR** The concurrency cell reads `get_graduation_capacity` and the pass budget cell reads `load_project_config`.
@@ -18,9 +18,9 @@ The **Go window**: the one page where the author decides that work starts (per `
 9. **BTD-FR-MICJ** The **Starts** cell reads `now` where the item is `ready`, `after <task> merges` where the item waits on another item, `after <issue title> closes` for an external blocker, and `held` where the author holds it in this decision. Where the concurrency limit is reached, it reads `when a slot is free`. Where a level of its own is nearer than the one of the Go, it reads `when you start it`.
 9. **BTD-FR-KNVT** Each row opens and closes the text of its task in place, read-only, as `CRA-task-approval.md` renders it. The row of a feature that the Go approves opens its stories. **Edit** on a row opens the task where it is written and closes the window.
 9. **BTD-FR-NBJL** A package of a defect shows one row with the name of the defect, which opens the text of its task.
-9. **BTD-FR-SKQS** Each row that the Go approves has a checkbox, which is selected at first. A row that the author clears is not approved, creates no task, and does not start. To clear a task that is not in the plan also clears each one that waits for it, and to select one selects what it waits for. A row that is approved already has a mark in place of the checkbox, because it starts with the scope.
-9. **BTD-FR-GKVX** A row of a task that is not in the plan yet offers **Waits for** with the choices of the create dialog of `CRA-task-approval.md`. A change reads the preview again.
-9. **BTD-FR-HPYA** Items of the scope that the Go leaves out show as one muted line for each reason, for example `2 on the shelf`, and `3 features have no task yet`. The line opens the names.
+9. **BTD-FR-SKQS** Each row that the Go approves has a checkbox, which is selected at first. A row that the author clears is not approved, is not added to the plan, and does not start. To clear an unpublished task also clears each one that waits for it, and to select one selects what it waits for. A row that is approved already has a mark in place of the checkbox, because it starts with the scope.
+9. **BTD-FR-GKVX** A row of a task that is not in the plan offers **Waits for** with the choices of the plan dialog of `CRA-task-approval.md`. A change reads the preview again.
+9. **BTD-FR-HPYA** Items of the scope that the Go leaves out show as one muted line for each reason, for example `2 on the shelf`, and `3 have no text yet`. The line opens the names.
 9. **BTD-FR-PFYA** For a feature or a package of a feature, a **Merge** row offers **Project rule** with its name, **Ask me**, and **Merge when green**. The choice goes with the Go. Other scopes show the rule of the project as text.
 10. **BTD-FR-DASO** The modal shows each overlap between two rows with no edge between them as one line: the two tasks and the areas that both change. The overlaps are the `overlaps` of `"preview queue change (change)"` invoked with an empty change.
 11. **BTD-FR-TGXF** Each overlap line offers two choices: **Hold <later task> until <earlier task> merges**, selected by default, and **Run both, resolve in the pull requests**. The choice sets whether the later task goes in the `hold` list of the start.
@@ -35,16 +35,16 @@ The **Go window**: the one page where the author decides that work starts (per `
 18. **BTD-FR-FXAZ** The modal header carries the discussion toggle of `DDS-task-discussion.md` DDS-FR-XQMF. With the discussion shown, the modal widens and hosts the docked Factory discussion of the surface `batch` beside its content (per `FFL-factory-floor.md`).
 19. **BTD-FR-ACUE** The modal is operable by keyboard alone. **Escape** cancels, and **Enter** on the primary action starts.
 20. **BTD-FR-ICUG** The window re-reads its facts on `"factory changed"` while it is open. It keeps the cleared rows, the hold choices, the order, and the merge choice of the author.
-21. **BTD-FR-TNHE** The window logs each Go and each start with the counts of approved, created, started, held, and refused items, through `LOG-logs.md`.
+21. **BTD-FR-TNHE** The window logs each Go and each start with the counts of approved, added, started, held, and refused items, through `LOG-logs.md`.
 
 ## Wireframes
 ```
 ┌ Go: <feature name> · new feature ───────────────────────────────────────── [⌘\] ┐
-│ Approves 1 feature and 2 tasks, creates 2 tasks, starts 1 now.          │
+│ Approves 1 feature and 2 tasks, adds 2 tasks to the plan, starts 1 now.           │
 │ Work that is ready later in this scope starts on its own. New items still need …  │
 │ ▸ <feature name>  FA-n · <milestone>                                  stories     │
-│ [x] ▸ <task one>   <backend·model>  review <backend>   now      <area>  │
-│ [x] ▸ <task two>   <backend·model>  review <backend>   after one <area> │
+│ [x] ▸ <task one>             <backend·model>  review <backend>   now      <area>  │
+│ [x] ▸ <task two>             <backend·model>  review <backend>   after one <area> │
 │ ⚠ 1 overlap. …   (•) Hold two until one merges   ( ) Run both                     │
 │ Merge   (•) Project rule: Ask me   ( ) Ask me   ( ) Merge when green              │
 │ Spent <money> of <limit> · N of M slots in use · N passes each                    │

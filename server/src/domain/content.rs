@@ -8,12 +8,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::clock::Timestamp;
 use crate::domain::error::DomainError;
-use crate::domain::ids::{ConversationId, TaskId, MessageId, ProjectId, UserId};
+use crate::domain::ids::{ConversationId, MessageId, ProjectId, TaskId, UserId};
 
 /// The state of a task (SAS-FR-WBDI).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum DelegatedTaskState {
+pub enum TaskState {
     Active,
     Archived,
     Graduated,
@@ -28,7 +28,7 @@ pub struct Task {
     pub owner_id: UserId,
     pub title: String,
     pub content: String,
-    pub state: DelegatedTaskState,
+    pub state: TaskState,
     /// Raised by 1 on each accepted update (SAS-FR-JZAC).
     pub revision: u64,
     pub created_at: Timestamp,

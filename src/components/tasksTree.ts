@@ -33,7 +33,7 @@ export const STATUS_POSITIONS: SelectorPosition<TasksStatusFilter>[] = [
   // neither being worked on nor retired (DRS-FR-20). It admits `graduated`
   // alone: a publication to GitHub leaves a task in the active position.
   { value: "graduated", tag: "Implemented", title: "Implemented" },
-  { value: "all", tag: "All", title: "All changes" },
+  { value: "all", tag: "All", title: "All tasks" },
   // DRP-FR-GBVS: the tasks published to GitHub, on any status.
   { value: "published", tag: "Published", title: "Published to GitHub" },
 ];
@@ -167,7 +167,7 @@ export function toMatchMap(hits: TaskMatch[]): Map<string, TaskMatch["matchedIn"
  */
 export function countPhrase(tasks: number, folders: number): string {
   const parts: string[] = [];
-  if (tasks > 0) parts.push(`${tasks} ${tasks === 1 ? "change" : "changes"}`);
+  if (tasks > 0) parts.push(`${tasks} ${tasks === 1 ? "task" : "tasks"}`);
   if (folders > 0)
     parts.push(`${folders} ${folders === 1 ? "folder" : "folders"}`);
   if (parts.length === 0) return "Nothing it holds moves";

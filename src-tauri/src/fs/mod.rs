@@ -422,7 +422,7 @@ const TASK_IGNORE_ENTRIES: &[&str] = &[
 ///
 /// Only the **right** side is trimmed. Git ignores trailing whitespace on a
 /// pattern but not leading whitespace, so `  drafts/` names a folder called
-/// `  tasks` — a line of the author's rather than one of these, and it stays
+/// `  drafts` — a line of the author's rather than one of these, and it stays
 /// exactly where it is. A trailing `\r` goes with the rest of the trailing
 /// whitespace, so a CRLF file's entry is recognised as an LF file's is.
 fn is_superseded_entry(line: &str) -> bool {

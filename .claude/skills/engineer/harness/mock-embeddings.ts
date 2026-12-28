@@ -131,7 +131,7 @@ const SEMANTIC_HITS = [
     name: "Worktree cleanup command",
     path: "UI/Components",
     ordinal: 3,
-    group: "draft",
+    group: "task",
     matchKind: "content",
     snippet: "Remove stale worktrees.",
   },

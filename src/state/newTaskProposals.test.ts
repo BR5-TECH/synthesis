@@ -128,7 +128,7 @@ describe("the new-task raise", () => {
     for (const cause of ["recorded", "updated"] as const) {
       const raise = newTaskProposalRaise({ taskId: "d1", proposal: proposal(), cause }, root);
       expect(raise?.level).toBe("Info");
-      expect(raise?.title).toBe("@arch proposed a new change");
+      expect(raise?.title).toBe("@arch proposed a new task");
       expect(raise?.body).toBe("Part 1 of 3 · relay-auth");
       expect(raise?.address).toContain("d1");
     }

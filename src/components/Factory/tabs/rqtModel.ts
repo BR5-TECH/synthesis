@@ -46,7 +46,7 @@ function failureWords(code: string | null, agent: string): string {
 
 /** RQT-FR-LJWZ: the status of a piece of work, in the words of the work queue where it has an item. */
 export function workWords(work: RequestWork, item: FactoryItem | null, labelOf: (id: string) => string): string {
-  if (work.status === "no_task") return "no task yet";
+  if (work.status === "not_in_plan") return "not in the plan";
   return item ? statusWord(item, labelOf) : work.status.replace(/_/g, " ");
 }
 
@@ -54,7 +54,6 @@ export const WORK_KIND: Readonly<Record<RequestWork["kind"], string>> = {
   feature: "Feature",
   task: "Task",
   defect: "Defect",
-  change: "Task",
 };
 
 /** RQT-FR-LJWZ: `pull request 12, merged`, from its address. */

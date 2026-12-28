@@ -20,7 +20,7 @@ afterEach(() => resetSelectionFollowsTab());
 describe("followTargetForTab (SNV-FR-66)", () => {
   it("routes a New Artifact tab to Tasks by the task's id, not its label", () => {
     const tab: Tab = {
-      id: "task:d1",
+      id: "draft:d1",
       // The label is the task's name and moves when it is renamed (NAW-FR-04);
       // the id does not, which is why the target is built from the id.
       label: "Agent personas",
@@ -99,7 +99,7 @@ describe("followTargetForTab (SNV-FR-66)", () => {
       followTargetForTab({ id: "art:Untitled", label: "Untitled", kind: "editor" }),
     ).toBeNull();
     expect(
-      followTargetForTab({ id: "task:?", label: "d", kind: "draft" }),
+      followTargetForTab({ id: "draft:?", label: "d", kind: "draft" }),
     ).toBeNull();
     expect(
       followTargetForTab({ id: "diff:?", label: "Diff: d", kind: "diff" }),

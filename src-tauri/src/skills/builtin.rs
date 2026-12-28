@@ -18,6 +18,35 @@ include!(concat!(env!("OUT_DIR"), "/builtin_skills.rs"));
 /// project-relative path that the registry produces holds a `:`.
 pub const BUILTIN_PATH_PREFIX: &str = "builtin:";
 
+/// PVC-FR-XKRM: the folders that a stored path of an older conversation can
+/// name, each with the current folder of the skill.
+const LEGACY_FOLDERS: [(&str, &str); 3] = [
+    ("surface-draft", "surface-task"),
+    ("surface-change", "surface-openspec-change"),
+    ("change-requests", "task-planning"),
+];
+
+/// PVC-FR-XKRM: the current folder of a built-in skill. A name that is no
+/// legacy folder stays as it is.
+pub fn current_folder(folder_name: &str) -> &str {
+    LEGACY_FOLDERS
+        .iter()
+        .find(|(legacy, _)| *legacy == folder_name)
+        .map_or(folder_name, |(_, current)| *current)
+}
+
+/// PVC-FR-XKRM: `path` with the current folder of its built-in skill. Every
+/// other path stays as it is.
+pub fn current_path(path: &str) -> std::borrow::Cow<'_, str> {
+    let folder_and_file = path.strip_prefix(BUILTIN_PATH_PREFIX).and_then(|p| p.split_once('/'));
+    match folder_and_file {
+        Some((folder, file)) if current_folder(folder) != folder => {
+            format!("{BUILTIN_PATH_PREFIX}{}/{file}", current_folder(folder)).into()
+        }
+        _ => path.into(),
+    }
+}
+
 /// Every embedded file, as `(path relative to resources/skills, text)`, sorted
 /// by path.
 pub fn files() -> &'static [(&'static str, &'static str)] {

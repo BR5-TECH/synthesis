@@ -197,9 +197,9 @@ fn the_task_surface_sees_the_feature_and_its_tasks() {
         [
             ("feature", Some("f1")),
             ("feature", Some("f1")),
-            ("change_request", Some(ids[1].as_str())),
-            ("change_request", Some(ids[0].as_str())),
-            ("change_request", Some("t1")),
+            ("task_text", Some(ids[1].as_str())),
+            ("task_text", Some(ids[0].as_str())),
+            ("task_text", Some("t1")),
             ("item", Some("t2")),
             ("edges", Some("f1")),
             ("overlap", None),
@@ -231,7 +231,7 @@ fn a_task_sees_its_text_feature_edges_and_overlaps() {
     let t = target(S::FeatureTasks, Some("t1"));
     assert_eq!(
         kinds(&h, &fx, &t, &FactorySelection::default()),
-        ["change_request", "feature", "edges", "overlap", "hld", "isolation"]
+        ["task_text", "feature", "edges", "overlap", "hld", "isolation"]
     );
     let app = h.handle();
     let reader = Reader::new(&app, &fx);
@@ -338,7 +338,7 @@ fn the_prompt_of_a_request_states_its_work_and_its_limits() {
 // FDS-FR-FEAD, CVL-FR-HIBK, FDS-FR-WMIP, FDS-FR-QRMQ, FTL-FR-GDOQ: each slot
 // has its prompt, and each prompt says that the agent proposes, what it
 // cannot do, and that tracker text is material. Each one names the item of a
-// change, the HLD edit, and the edit of a diagram (FDS-FR-WNVJ). Only the `floor` prompt names the start
+// new task, the HLD edit, and the edit of a diagram (FDS-FR-WNVJ). Only the `floor` prompt names the start
 // proposal and the pause.
 #[test]
 fn each_slot_prompt_states_the_limits() {
@@ -401,10 +401,11 @@ fn each_slot_prompt_states_the_limits() {
 }
 
 // FDS-FR-ZGXD: only the `planning` prompt says how the tasks of a
-// feature are proposed and reworked, and that the author creates the tasks.
+// feature are proposed and reworked, and that the author adds the tasks to
+// the plan.
 #[test]
 fn the_planning_prompt_says_how_a_task_is_written() {
-    const REWORK: &str = "the author creates the tasks with **Create tasks**";
+    const REWORK: &str = "the author adds the tasks to the plan with **Add to the plan**";
     let planning = prompt_template(OriginKind::FactoryDiscussion(FactorySlot::Planning));
     for needle in [
         "`new_task` row",

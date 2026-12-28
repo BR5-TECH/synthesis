@@ -215,7 +215,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
     try {
       await api.restartFactoryItem(item.itemId);
       logInfo(["frontend"], "factory run restarted", { runId: selectedRunId, outcome: "started" });
-      showFactoryDone("Run restarted", "The branch and the task stay the same.");
+      showFactoryDone("Run restarted", "The branch and the text of the task stay the same.");
     } catch (e) {
       const code = factoryErrorCode(e);
       logWarn(["frontend"], "factory run restart refused", { runId: selectedRunId, outcome: code });
@@ -357,7 +357,7 @@ export function FactoryRunTab({ target }: { target: RunTarget }) {
                 <div className="graduation-restart" role="group" aria-label={confirming === "restart" ? "Confirm restart" : "Confirm discard"} data-testid="frt-confirm">
                   <p className="graduation-restart__ask">
                     {confirming === "restart"
-                      ? `Start a new run of this task on ${item?.taskBranch ?? "its task branch"}? The branch and its work stay, and the task stays the same.${replaces ? " The current run is discarded." : ""}`
+                      ? `Start a new run of this task on ${item?.taskBranch ?? "its task branch"}? The branch and its work stay, and the text of the task stays the same.${replaces ? " The current run is discarded." : ""}`
                       : `Discard this run? ${removalStatement(removed)}`}
                   </p>
                   <div className="graduation-restart__actions">

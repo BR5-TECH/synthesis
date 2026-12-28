@@ -159,7 +159,7 @@ describe("the new-task card", () => {
     const card = await screen.findByTestId("new-task-card");
     // DCR-FR-FKNQ: a change of the Changes panel is a bare "change", and
     // never an OpenSpec change.
-    expect(card).toHaveAccessibleName("Proposed change, part 1 of 3, relay-auth, Waiting for you");
+    expect(card).toHaveAccessibleName("Proposed task, part 1 of 3, relay-auth, Waiting for you");
     expect(card).toHaveTextContent("Part 1 of 3 · relay-auth");
     expect(card).toHaveTextContent("Waiting for you");
     expect(card).toHaveTextContent("NEW");
@@ -171,7 +171,7 @@ describe("the new-task card", () => {
     renderCard({ turns: [{ id: "t" } as AgentTurn] });
     const card = await screen.findByTestId("new-task-card");
     expect(card).toHaveTextContent("Accepted");
-    expect(card).toHaveTextContent("Created change relay-auth");
+    expect(card).toHaveTextContent("Created task relay-auth");
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
   });
 
@@ -180,7 +180,7 @@ describe("the new-task card", () => {
     const second = comment("c2", [ref("p1", "change")]);
     render(<NewTaskCard reference={ref()} comment={first} comments={[first, second]} pendingTurns={[]} />);
     const line = await screen.findByTestId("new-task-reference");
-    expect(line).toHaveTextContent("Proposed a change · Part 1 of 3 · relay-auth");
+    expect(line).toHaveTextContent("Proposed a task · Part 1 of 3 · relay-auth");
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
   });
 
@@ -194,7 +194,7 @@ describe("the new-task card", () => {
     expect(calls("accept_new_task_proposal")[0][1]).toEqual({ proposalId: "p1", feedback: "Keep it small." });
     expect(calls("dispatch_agent_turn")[0][1]).toMatchObject({ nickname: "arch", triggerCommentId: "decision-1" });
     // DCR-FR-UTKG: the card reads Accepted and names the created task.
-    expect(await screen.findByText("Created change relay-auth")).toBeInTheDocument();
+    expect(await screen.findByText("Created task relay-auth")).toBeInTheDocument();
     expect(screen.getByTestId("new-task-card")).toHaveTextContent("Accepted");
   });
 
@@ -252,7 +252,7 @@ describe("the new-task card", () => {
     renderCard();
     expect(await screen.findByRole("button", { name: "Accept" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Reject" })).toBeDisabled();
-    expect(screen.getByTestId("new-task-card")).toHaveTextContent("This change is archived");
+    expect(screen.getByTestId("new-task-card")).toHaveTextContent("This task is archived");
     expect(screen.getByRole("button", { name: "Discuss →" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Preview ↗" })).toBeEnabled();
   });
@@ -311,7 +311,7 @@ describe("the What next? row", () => {
     renderCard();
     const row = await screen.findByTestId("decomposition-next-step");
     expect(row).toHaveTextContent("What next?");
-    expect(screen.getByRole("button", { name: "Ask for next change" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ask for next task" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Confirm decomposition done" })).toBeInTheDocument();
   });
 
@@ -328,7 +328,7 @@ describe("the What next? row", () => {
     await screen.findByTestId("new-task-card");
     expect(screen.queryByTestId("decomposition-next-step")).toBeNull();
     unmount();
-    summary = { superseded: { setId: "s1", confirmedAt: "x", tasks: [{ id: "n1", name: "relay-auth" }] } };
+    summary = { superseded: { setId: "s1", confirmedAt: "x", drafts: [{ id: "n1", name: "relay-auth" }] } };
     renderCard();
     expect(await screen.findByTestId("decomposition-confirmed")).toHaveTextContent("Decomposition confirmed.");
     expect(screen.queryByTestId("decomposition-next-step")).toBeNull();
@@ -356,7 +356,7 @@ describe("the What next? row", () => {
     renderCard();
     fireEvent.click(await screen.findByRole("button", { name: "Confirm decomposition done" }));
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("A proposed change is still waiting for a decision. Decide it first.");
+    expect(alert).toHaveTextContent("A proposed task is still waiting for a decision. Decide it first.");
     expect(alert).not.toHaveTextContent("new_task_proposal_pending");
   });
 
@@ -370,7 +370,7 @@ describe("the What next? row", () => {
     renderCard();
     fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("The proposed change could not be decided. Nothing was changed.");
+    expect(alert).toHaveTextContent("The proposed task could not be decided. Nothing was changed.");
     expect(alert).not.toHaveTextContent("EPIPE");
   });
 
@@ -398,10 +398,10 @@ describe("the What next? row", () => {
     expect(calls("accept_new_task_proposal")).toHaveLength(0);
   });
 
-  it("DCR-FR-UVMY: Ask for next change dispatches one turn on the newest human comment and records nothing", async () => {
+  it("DCR-FR-UVMY: Ask for next task dispatches one turn on the newest human comment and records nothing", async () => {
     listed = [proposal({ state: "rejected", decidedAt: "x" })];
     renderCard();
-    fireEvent.click(await screen.findByRole("button", { name: "Ask for next change" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ask for next task" }));
     await waitFor(() => expect(calls("dispatch_agent_turn")).toHaveLength(1));
     expect(calls("dispatch_agent_turn")[0][1]).toMatchObject({ nickname: "arch", triggerCommentId: "decision-1" });
     expect(calls("reject_new_task_proposal")).toHaveLength(0);

@@ -74,7 +74,7 @@ fn the_schemas_name_task_id_alone() {
 }
 
 // PVC-FR-CUAT: no description and no parameter description of a tool of this
-// group calls a change a "draft", or an implementation a "graduation".
+// group calls a task a "draft", or an implementation a "graduation".
 #[test]
 fn no_definition_describes_itself_with_an_internal_word() {
     for definition in definitions() {
@@ -189,7 +189,7 @@ fn production_sources(dir: &std::path::Path) -> Vec<(String, String)> {
 }
 
 // PVC-FR-CUAT: no text of a tool or of the input of a conversation turn calls
-// a change a "draft", or an implementation a "graduation". The check reads each
+// a task a "draft", or an implementation a "graduation". The check reads each
 // string literal that holds a sentence: every refusal message, every
 // description, and every line that a builder writes into a turn. A GitHub
 // draft pull request and an identifier in backticks are allowed.

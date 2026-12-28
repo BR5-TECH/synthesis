@@ -149,7 +149,7 @@ fn invalid() -> Result<ProcessOutput, crate::openspec::ProcessError> {
 
 /// The three causes of the apply gate, as its finding names them.
 /// PVC-FR-NEXL: the finding calls the change an OpenSpec change.
-const OPEN_TASKS: &str = "task(s) of the OpenSpec change are not done";
+const OPEN_TASKS: &str = "OpenSpec task(s) of the OpenSpec change are not done";
 const NOT_VALID: &str = "does not pass `openspec validate --strict`";
 const PLANNING_FILE: &str = "other than tasks.md";
 

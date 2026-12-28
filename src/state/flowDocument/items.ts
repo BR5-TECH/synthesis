@@ -248,9 +248,9 @@ export function itemLinkingTask(
 }
 
 /**
- * FLO-FR-NRBV / FLO-FR-RMVR: link a task or a defect to a task, or unlink it
- * with `null`. A task that another item links is refused (FGV-FR-CTFX), and
- * the refusal names that item.
+ * FLO-FR-NRBV / FLO-FR-RMVR: link a plan item of the kind task or defect to
+ * its task text, or unlink it with `null`. A task that another item links is
+ * refused (FGV-FR-CTFX), and the refusal names that item.
  */
 export function setItemTask(
   doc: FlowDocument,

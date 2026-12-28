@@ -247,7 +247,7 @@ describe("the properties (MIV-FR-VHDP, MIV-FR-NBHF, MIV-FR-PGEC)", () => {
       "Kind",
       "Blocked by",
       "References",
-      "Change",
+      "Task text",
       "Footprint",
     ]);
     expect(within(view).getByTestId("miv-field-assignees")).toHaveTextContent(/mia.*jo/);
@@ -255,8 +255,8 @@ describe("the properties (MIV-FR-VHDP, MIV-FR-NBHF, MIV-FR-PGEC)", () => {
 
   it.each([
     ["an issue with no assignee", "t3", { has: ["Assignees", "Blocked by"], none: ["Due"] }],
-    ["a milestone", "m1", { has: ["Due"], none: ["Assignees", "Labels", "Milestone", "Blocked by", "Change", "Footprint"] }],
-    ["a feature", "f1", { has: ["Labels"], none: ["Change", "Footprint", "Due"] }],
+    ["a milestone", "m1", { has: ["Due"], none: ["Assignees", "Labels", "Milestone", "Blocked by", "Task text", "Footprint"] }],
+    ["a feature", "f1", { has: ["Labels"], none: ["Task text", "Footprint", "Due"] }],
   ])("MIV-FR-NBHF: for %s the fields that apply show and the others are absent", async (_, id, fields) => {
     await openGithub();
     const view = await viewOf(id);

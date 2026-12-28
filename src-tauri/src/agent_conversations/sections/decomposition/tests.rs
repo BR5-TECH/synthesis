@@ -97,7 +97,7 @@ fn the_history_ends_with_the_decomposition_and_the_pending_body() {
     d.reject(&first.id);
     let second = d.propose("relay-sync", "SECOND-BODY", 2);
     let body = discussion_state_text(d.roots(), &d.thread(), "");
-    let named = format!("The decomposition {} of this change, not confirmed,", first.set_id);
+    let named = format!("The decomposition {} of this task, not confirmed,", first.set_id);
     let at = body.find(&named).expect("the decomposition, by its id");
     let tail = &body[at..];
     let one = tail.find(&first.id).unwrap();
@@ -121,9 +121,7 @@ fn a_confirmed_decomposition_says_it_is_confirmed() {
     };
     crate::tasks::mark_task_superseded(d.roots().worktree, &d.task_id, marker).expect("marked");
     let text = decomposition_text(d.roots(), &d.thread().target).expect("decomposition");
-    assert!(
-        text.contains(&format!("The decomposition {} of this change, confirmed,", first.set_id))
-    );
+    assert!(text.contains(&format!("The decomposition {} of this task, confirmed,", first.set_id)));
 }
 
 // AGC-FR-TIGM: a task with no new-task proposal, and a note, have none.
@@ -149,7 +147,7 @@ fn a_reference_names_the_proposal_as_it_stands() {
         },
         &reads,
     );
-    assert!(line.starts_with("[proposed a new change: id "), "{line}");
+    assert!(line.starts_with("[proposed a new task: id "), "{line}");
     assert!(line.contains("part 1 of 3 — “relay-auth” — pending"));
     assert!(!line.contains("ZEBRA-BODY"));
     let changed = new_task_line(
@@ -160,7 +158,7 @@ fn a_reference_names_the_proposal_as_it_stands() {
         },
         &reads,
     );
-    assert!(changed.starts_with("[withdrew the proposed new change"));
+    assert!(changed.starts_with("[withdrew the proposed new task"));
     let subject = new_task_line(
         &comments::Attachment::NewTaskSubject {
             proposal_id: p.id.clone(),
@@ -168,7 +166,7 @@ fn a_reference_names_the_proposal_as_it_stands() {
         },
         &reads,
     );
-    assert!(subject.starts_with("[about the proposed new change: id "));
+    assert!(subject.starts_with("[about the proposed new task: id "));
     let unknown = new_task_line(
         &comments::Attachment::NewTaskSubject {
             proposal_id: "gone".into(),
@@ -176,7 +174,7 @@ fn a_reference_names_the_proposal_as_it_stands() {
         },
         &reads,
     );
-    assert_eq!(unknown, "[about the proposed new change gone]");
+    assert_eq!(unknown, "[about the proposed new task gone]");
 }
 
 // AGC-FR-MATQ, AGC-FR-TIGM: a bounded pending body keeps its start and ends

@@ -37,7 +37,7 @@ export type TaskStatus =
   | "graduated"
   | "published"
   /**
-   * NAW-FR-16 / DRS-FR-WFLY: a task a claim of a GitHub Task created. No
+   * NAW-FR-16 / DRS-FR-WFLY: a task that a claim of a GitHub issue created. No
    * control sets it. The task is read-only for its whole life and offers
    * Graduate alone (NAW-FR-UEWC, NAW-FR-AXFQ).
    */

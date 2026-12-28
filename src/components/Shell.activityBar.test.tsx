@@ -82,20 +82,20 @@ describe("the product vocabulary of the toggles (PVC-FR-KTWB, PVC-FR-HMJD, SNV-F
     expect(props.onSelectPanelSurface).toHaveBeenCalledWith("changes");
   });
 
-  it("PVC-FR-HMJD, SNV-FR-49: the toggle of the tasks surface is named Changes, in its tooltip and its accessible name", async () => {
+  it("PVC-FR-HMJD, SNV-FR-49: the toggle of the tasks surface is named Tasks, in its tooltip and its accessible name", async () => {
     const props = renderBar();
-    const toggle = screen.getByRole("button", { name: "Changes" });
-    expect(toggle).toHaveAttribute("aria-label", "Changes");
+    const toggle = screen.getByRole("button", { name: "Tasks" });
+    expect(toggle).toHaveAttribute("aria-label", "Tasks");
     await act(async () => toggle.focus());
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Changes");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Tasks");
     await userEvent.click(toggle);
     expect(props.onSelectPanelSurface).toHaveBeenCalledWith("drafts");
   });
 
-  it("PVC-FR-KTWB, PVC-FR-HMJD: no toggle is named Tasks, and exactly one is named Changes", () => {
+  it("PVC-FR-KTWB, PVC-FR-HMJD: no toggle is named Changes, and exactly one is named Tasks", () => {
     renderBar();
-    expect(screen.queryByRole("button", { name: "Tasks" })).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Changes" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Changes" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Tasks" })).toHaveLength(1);
   });
 });
 
@@ -104,14 +104,14 @@ describe("the activity bar's two clusters (SNV-FR-44)", () => {
     renderBar();
     const [leading, trailing] = clusters();
     // CMP-FR-01: Comments sits immediately below Notes. SNV-FR-44 /
-    // SNV-FR-PULG: Terminals closes the cluster, after Changes.
+    // SNV-FR-PULG: Terminals closes the cluster, after Commits.
     // DPN-FR-KYSK / SNV-FR-UCJH: Documents sits immediately after Project.
     expect(namesIn(leading)).toEqual([
       "Project",
       "Documents",
       "Notes",
       "Comments",
-      "Changes",
+      "Tasks",
       "Commits",
       "Terminals",
     ]);
@@ -145,7 +145,7 @@ describe("the activity bar's two clusters (SNV-FR-44)", () => {
       ["Documents", "documents"],
       ["Notes", "notes"],
       ["Comments", "comments"],
-      ["Changes", "drafts"],
+      ["Tasks", "drafts"],
       ["Commits", "changes"],
       ["Terminals", "terminals"],
     ] as const) {
@@ -205,9 +205,9 @@ describe("which toggle reads as active (SNV-FR-45 / SNV-FR-46)", () => {
     expect(activeNames()).toEqual(["Comments"]);
   });
 
-  it("marks Changes when the panel is showing the tasks surface (SNV-FR-44, SNV-FR-49, SNV-FR-45, DRP-FR-01, PVC-FR-HMJD)", () => {
+  it("marks Tasks when the panel is showing the tasks surface (SNV-FR-44, SNV-FR-49, SNV-FR-45, DRP-FR-01, PVC-FR-HMJD)", () => {
     renderBar({ panelSurface: "drafts" });
-    expect(activeNames()).toEqual(["Changes"]);
+    expect(activeNames()).toEqual(["Tasks"]);
   });
 
   it("marks Logs when the bottom panel is showing it", () => {

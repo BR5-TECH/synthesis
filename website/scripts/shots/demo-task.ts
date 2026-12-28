@@ -1,4 +1,4 @@
-/** The change "Refunds in parts", its discussion, and the question about "Refund emails". */
+/** The task "Refunds in parts", its discussion, and the question about "Refund emails". */
 
 const HOUR = 3_600_000;
 export const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString();
@@ -82,9 +82,9 @@ const comment = (id: string, author: unknown, body: string, hours: number, attac
   createdAt: ago(hours),
 });
 
-const discussion = (id: string, draftId: string, comments: ReturnType<typeof comment>[]) => ({
+const discussion = (id: string, taskId: string, comments: ReturnType<typeof comment>[]) => ({
   id,
-  target: { kind: "draft", draftId },
+  target: { kind: "draft", draftId: taskId },
   fragmentTarget: null,
   comments,
   resolved: false,
@@ -94,7 +94,7 @@ const discussion = (id: string, draftId: string, comments: ReturnType<typeof com
 
 export const REFUNDS_TALK = () =>
   discussion("disc-refunds", "d-18", [
-    comment("disc-refunds-c01", MIA, "What must stay out of this change?", 1.2),
+    comment("disc-refunds-c01", MIA, "What must stay out of this task?", 1.2),
     comment(
       "disc-refunds-c02",
       GERALD,

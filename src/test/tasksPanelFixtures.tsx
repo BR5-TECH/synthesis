@@ -254,7 +254,7 @@ export const folderRow = (name: string) =>
 
 /** A task row, by the name it renders. */
 export const taskRow = (name: string) =>
-  screen.getByRole("treeitem", { name: new RegExp(`^Change ${name}(,|$)`) });
+  screen.getByRole("treeitem", { name: new RegExp(`^Task ${name}(,|$)`) });
 
 /**
  * DRP-FR-22: a row's menu is opened by right-clicking the row, the way the

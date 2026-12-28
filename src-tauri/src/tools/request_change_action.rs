@@ -27,10 +27,10 @@ use crate::logging::{LogBuffer, LogSink, BUFFER};
 pub const NAME: &str = "request_openspec_change_action";
 
 /// RCA-FR-PTAK: the fixed text of the contract surface.
-pub const DESCRIPTION: &str = "Ask the author to start a run on the OpenSpec change under discussion. Use `apply` when the OpenSpec change is ready to build: an apply run implements its tasks and commits the work on the stream. Use `rework` when the OpenSpec change itself must be revised: a rework run revises the files of the OpenSpec change on your instruction, and its result comes back as a proposal that the author decides. You cannot start a run: this posts a request, and the author confirms or declines it. For `rework`, write in `instruction` what the revision must do; give no `instruction` for `apply`. Tell the author in `rationale` why you ask. Put one `<spoken>…</spoken>` tag in `rationale`: one short sentence that a voice can read aloud. Your turn ends when the request is posted. Make one request at a time.";
+pub const DESCRIPTION: &str = "Ask the author to start a run on the OpenSpec change under discussion. Use `apply` when the OpenSpec change is ready to build: an apply run implements its OpenSpec tasks and commits the work on the stream. Use `rework` when the OpenSpec change itself must be revised: a rework run revises the files of the OpenSpec change on your instruction, and its result comes back as a proposal that the author decides. You cannot start a run: this posts a request, and the author confirms or declines it. For `rework`, write in `instruction` what the revision must do; give no `instruction` for `apply`. Tell the author in `rationale` why you ask. Put one `<spoken>…</spoken>` tag in `rationale`: one short sentence that a voice can read aloud. Your turn ends when the request is posted. Make one request at a time.";
 
 const ACTION_DESCRIPTION: &str =
-    "`apply` to implement the tasks of the OpenSpec change, or `rework` to revise the OpenSpec change itself.";
+    "`apply` to implement the OpenSpec tasks of the OpenSpec change, or `rework` to revise the OpenSpec change itself.";
 const INSTRUCTION_DESCRIPTION: &str = "For `rework` alone: what the revision must do, in the words a reviser can act on. Leave it out for `apply`.";
 const RATIONALE_DESCRIPTION: &str = "Why you ask, in one or two sentences. It holds one `<spoken>…</spoken>` tag with one short sentence that a voice can read aloud.";
 

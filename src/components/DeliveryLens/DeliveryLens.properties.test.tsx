@@ -143,13 +143,13 @@ describe("changes of a property (MIV-FR-VRXV, MIV-FR-AAXE, MIV-FR-UBZD)", () => 
     b.on.get_ready_effect = () => ({ status: "Ready", approves: true, startsRun: false });
     b.apply = () => ({
       ...githubAnswer(DOC, { tracker }),
-      approvalError: { code: "no_text", message: "The item has no task." },
+      approvalError: { code: "no_text", message: "The item has no text." },
     });
     await open();
     openPicker("Status");
     fireEvent.click(await screen.findByRole("option", { name: /ready.*approves/ }));
     expect(await within(row("status")).findByRole("alert")).toHaveTextContent(
-      "The status is saved. The item is not approved: The item has no task.",
+      "The status is saved. The item is not approved: The item has no text.",
     );
     expect(sent()).toHaveLength(1);
     expect(row("status")).toHaveTextContent("ready");

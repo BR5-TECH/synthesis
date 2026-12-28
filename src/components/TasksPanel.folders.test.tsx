@@ -93,7 +93,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     renderPanel();
     await screen.findByText("scratch");
 
-    await userEvent.click(screen.getByRole("button", { name: "Changes actions" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tasks panel actions" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "New Folder" }));
     await userEvent.type(screen.getByLabelText("New folder name"), "research{Enter}");
 
@@ -130,7 +130,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     renderPanel();
     await screen.findByText("scratch");
 
-    await userEvent.click(screen.getByRole("button", { name: "Changes actions" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tasks panel actions" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "New Folder" }));
     const field = screen.getByLabelText("New folder name");
     await userEvent.type(field, "research{Enter}");
@@ -240,7 +240,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     const dialog = screen.getByRole("dialog", { name: "Delete folder" });
     expect(dialog).toHaveTextContent("Delete “UI”?");
     // One task filed directly in `UI`, one folder (`Components`).
-    expect(dialog).toHaveTextContent("The 1 change and 1 folder it holds move to Changes");
+    expect(dialog).toHaveTextContent("The 1 task and 1 folder it holds move to Tasks");
     expect(dialog).toHaveTextContent("Nothing is deleted.");
     expect(calls("delete_tasks_folder")).toHaveLength(0);
 
@@ -283,7 +283,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     await act(async () => void openFolderMenu("Components"));
     await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(screen.getByRole("dialog", { name: "Delete folder" })).toHaveTextContent(
-      "The 1 change it holds moves to UI",
+      "The 1 task it holds moves to UI",
     );
   });
 
@@ -300,7 +300,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
 
     expect(folderRow("backend")).toHaveAttribute("aria-expanded", "false");
     await act(async () => void openFolderMenu("backend"));
-    await userEvent.click(screen.getByRole("menuitem", { name: "New change" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "New task" }));
 
     expect(onCreateTask).toHaveBeenCalledWith("backend");
     expect(folderRow("backend")).toHaveAttribute("aria-expanded", "true");
@@ -313,7 +313,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     const { onCreateTask } = renderPanel();
     await screen.findByText("scratch");
 
-    const pinned = screen.getByRole("button", { name: /Change$/ });
+    const pinned = screen.getByRole("button", { name: /Task$/ });
     // The one child of the footer that the stylesheet centres (DRP-FR-06).
     const footer = pinned.closest(".tasks__footer");
     expect(footer).not.toBeNull();
@@ -323,8 +323,8 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     // passing no folder (DRP-FR-06).
     expect(onCreateTask).toHaveBeenLastCalledWith(undefined);
 
-    await userEvent.click(screen.getByRole("button", { name: "Changes actions" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "New change" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tasks panel actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "New task" }));
     expect(onCreateTask).toHaveBeenLastCalledWith(undefined);
   });
 
@@ -365,12 +365,12 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     renderPanel({ onCreateTask });
     await screen.findByText("scratch");
 
-    await userEvent.click(screen.getByRole("button", { name: /Change$/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Task$/ }));
 
     // The row appears at the tree's root, selected, with the inline name field
     // open, seeded with the created name, its text selected, and focused.
     const field = (await screen.findByLabelText(
-      "Change name",
+      "Task name",
     )) as HTMLInputElement;
     expect(field).toHaveValue("Untitled");
     expect(field).toHaveFocus();
@@ -398,16 +398,16 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
 
     expect(folderRow("backend")).toHaveAttribute("aria-expanded", "false");
     await act(async () => void openFolderMenu("backend"));
-    await userEvent.click(screen.getByRole("menuitem", { name: "New change" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "New task" }));
 
     expect(onCreateTask).toHaveBeenCalledWith("backend");
     await waitFor(() =>
       expect(folderRow("backend")).toHaveAttribute("aria-expanded", "true"),
     );
-    const field = await screen.findByLabelText("Change name");
+    const field = await screen.findByLabelText("Task name");
     expect(field).toHaveFocus();
     // DRP-FR-26, DRP-FR-06, DRP-FR-36, DRS-FR-39, NAW-FR-03: nothing was written into the project artifact tree, and the
-    // panel neither read the project's change template nor passed one — the copy
+    // panel neither read the project's task template nor passed one — the copy
     // is the creation operation's (DRS-FR-39). Asserted over the panel's whole
     // backend traffic, which is `list_tasks` and nothing else.
     // The log flush is not traffic of the panel.
@@ -424,10 +424,10 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
 
     // Opening one of the panel's floating surfaces closes the field without
     // committing it; the task keeps the name it was created under.
-    await userEvent.click(screen.getByRole("button", { name: /Change$/ }));
-    await screen.findByLabelText("Change name");
-    await userEvent.click(screen.getByRole("button", { name: "Changes actions" }));
-    await waitFor(() => expect(screen.queryByLabelText("Change name")).toBeNull());
+    await userEvent.click(screen.getByRole("button", { name: /Task$/ }));
+    await screen.findByLabelText("Task name");
+    await userEvent.click(screen.getByRole("button", { name: "Tasks panel actions" }));
+    await waitFor(() => expect(screen.queryByLabelText("Task name")).toBeNull());
     expect(invokeMock.mock.calls.some((c) => c[0] === "rename_task")).toBe(
       false,
     );
@@ -437,10 +437,10 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     // task is still called.
     await act(async () => void openTaskMenu("Untitled"));
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
-    expect(await screen.findByLabelText("Change name")).toHaveValue("Untitled");
+    expect(await screen.findByLabelText("Task name")).toHaveValue("Untitled");
 
     // A commit of an empty name invokes nothing and leaves the name standing.
-    await userEvent.clear(screen.getByLabelText("Change name"));
+    await userEvent.clear(screen.getByLabelText("Task name"));
     await userEvent.keyboard("{Enter}");
     expect(invokeMock.mock.calls.some((c) => c[0] === "rename_task")).toBe(
       false,
@@ -450,7 +450,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     ).toBeInTheDocument();
   });
 
-  it("DRP-FR-06, DRP-FR-26, DRS-FR-39, SET-FR-17: the panel neither reads nor passes the project's change template", async () => {
+  it("DRP-FR-06, DRP-FR-26, DRS-FR-39, SET-FR-17: the panel neither reads nor passes the project's task template", async () => {
     // DRP-FR-06 / DRP-FR-26: the copy is the creation operation's (DRS-FR-39),
     // which is what makes both routes produce the same starting content. The
     // panel's whole part in it is to name a folder, or not.
@@ -458,11 +458,11 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     renderPanel({ onCreateTask });
     await screen.findByText("scratch");
 
-    await userEvent.click(screen.getByRole("button", { name: /Change$/ }));
-    await screen.findByLabelText("Change name");
+    await userEvent.click(screen.getByRole("button", { name: /Task$/ }));
+    await screen.findByLabelText("Task name");
     await userEvent.keyboard("{Escape}");
     await act(async () => void openFolderMenu("backend"));
-    await userEvent.click(screen.getByRole("menuitem", { name: "New change" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "New task" }));
 
     // The two routes differ in the folder each names and in nothing else, and
     // neither carries a template — nor did the panel read one.
@@ -481,9 +481,9 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     renderPanel({ onCreateTask });
     await screen.findByText("scratch");
 
-    await userEvent.click(screen.getByRole("button", { name: /Change$/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Task$/ }));
     await waitFor(() => expect(onCreateTask).toHaveBeenCalled());
-    expect(screen.queryByLabelText("Change name")).toBeNull();
+    expect(screen.queryByLabelText("Task name")).toBeNull();
   });
 
 });

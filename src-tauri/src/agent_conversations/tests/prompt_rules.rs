@@ -332,7 +332,7 @@ fn the_plan_work_skill_describes_the_tools_and_both_ways() {
         "present only when the delivery source of the project is a GitHub Project with a valid configuration",
         "say that you could not read or change the plan",
         "The author reviews each row alone, in this tab.",
-        "Nothing reaches GitHub, and no change is created, before the author accepts the row that does it.",
+        "Nothing reaches GitHub, and no task is created, before the author accepts the row that does it.",
         "search the plan, so that you do not propose an issue that the plan holds already",
         "## From the HLD to a new plan",
         "start as `new_task` rows, usually one or two",

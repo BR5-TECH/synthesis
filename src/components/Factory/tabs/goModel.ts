@@ -89,7 +89,7 @@ export function summaryLine(
   const later = cells.filter((cell) => cell === FREE_SLOT).length;
   const parts = [
     approved.length > 0 ? `approves ${approved.join(" and ")}` : null,
-    creates > 0 ? `creates ${count(creates, "task")}` : null,
+    creates > 0 ? `adds ${count(creates, "task")} to the plan` : null,
     now > 0 ? `starts ${now} now` : null,
     later > 0 ? `starts ${later} ${FREE_SLOT}` : null,
   ].filter((p) => p !== null);
@@ -127,7 +127,7 @@ export function goStarts(
 
 const LEFT_OUT: Readonly<Record<GoLeftOutReason, (n: number) => string>> = {
   shelved: (n) => `${n} on the shelf`,
-  no_text: (n) => `${n} ${n === 1 ? "has" : "have"} no task yet`,
+  no_text: (n) => `${n} ${n === 1 ? "has" : "have"} no text yet`,
   delivered_outside: (n) => `${n} done outside the Factory`,
   finished: (n) => `${n} finished`,
 };

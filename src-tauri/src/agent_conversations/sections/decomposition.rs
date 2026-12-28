@@ -49,7 +49,7 @@ fn summary(p: &NewTaskProposal) -> String {
         p.state.as_str()
     );
     if let Some(created) = &p.created_task_id {
-        text.push_str(&format!(" — created change {created}"));
+        text.push_str(&format!(" — created task {created}"));
     }
     text
 }
@@ -64,9 +64,9 @@ pub(in crate::agent_conversations) fn new_task_line(
     match attachment {
         comments::Attachment::NewTaskProposal { proposal_id, update, .. } => {
             let verb = match update {
-                Some(comments::NewTaskUpdateAction::Change) => "changed the proposed new change",
-                Some(comments::NewTaskUpdateAction::Withdraw) => "withdrew the proposed new change",
-                None => "proposed a new change",
+                Some(comments::NewTaskUpdateAction::Change) => "changed the proposed new task",
+                Some(comments::NewTaskUpdateAction::Withdraw) => "withdrew the proposed new task",
+                None => "proposed a new task",
             };
             match reads.get(proposal_id) {
                 Some(p) => format!("[{verb}: {}]", summary(p)),
@@ -74,8 +74,8 @@ pub(in crate::agent_conversations) fn new_task_line(
             }
         }
         comments::Attachment::NewTaskSubject { proposal_id, .. } => match reads.get(proposal_id) {
-            Some(p) => format!("[about the proposed new change: {}]", summary(p)),
-            None => format!("[about the proposed new change {proposal_id}]"),
+            Some(p) => format!("[about the proposed new task: {}]", summary(p)),
+            None => format!("[about the proposed new task {proposal_id}]"),
         },
         _ => String::new(),
     }
@@ -94,7 +94,7 @@ pub(in crate::agent_conversations) fn decomposition_text(
 
 /// AGC-FR-MATQ: the line that ends a pending new-task body that was cut.
 pub(in crate::agent_conversations) const TASK_BODY_PARTIAL_LINE: &str =
-    "[This change body is partial: it was truncated here.]";
+    "[This task body is partial: it was truncated here.]";
 
 /// The decomposition text, and the characters of the whole pending body in it.
 pub(in crate::agent_conversations) struct DecompositionText {
@@ -122,7 +122,7 @@ pub(in crate::agent_conversations) fn decomposition_text_within(
         .unwrap_or(false);
     let status = if confirmed { "confirmed" } else { "not confirmed" };
     let mut text = format!(
-        "\nThe decomposition {set_id} of this change, {status}, every proposed new change oldest first:\n"
+        "\nThe decomposition {set_id} of this task, {status}, every proposed new task oldest first:\n"
     );
     for p in &all {
         text.push_str(&format!("  {}\n", summary(p)));
@@ -138,7 +138,7 @@ pub(in crate::agent_conversations) fn decomposition_text_within(
             body
         };
         text.push_str(&format!(
-            "The proposed new change {} waits on the author. Its body:\n{shown}\n",
+            "The proposed new task {} waits on the author. Its body:\n{shown}\n",
             open.id
         ));
     }

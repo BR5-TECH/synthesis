@@ -124,7 +124,7 @@ impl GraduationRun {
 
 /// OCR contract surface, fixed text: the captured prompt of an apply run.
 pub fn apply_prompt(change: &str) -> String {
-    format!("Apply the OpenSpec change \"{change}\": implement its tasks.")
+    format!("Apply the OpenSpec change \"{change}\": implement its OpenSpec tasks.")
 }
 
 /// OCR contract surface, fixed text: the captured prompt of a rework run.

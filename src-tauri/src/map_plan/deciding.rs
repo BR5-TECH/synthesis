@@ -451,7 +451,7 @@ fn apply_at<R: tauri::Runtime>(
             row.progress = None;
             let accepted = &proposal.rows[at];
             if let (RowFields::NewTask(fields), Some(task_id)) = (&accepted.fields, task) {
-                // MPR-FR-OUMM: a change of a package belongs to the item that its
+                // MPR-FR-OUMM: a task of a package belongs to the item that its
                 // feature row made.
                 let made = fields.parent_row.as_deref().and_then(|key| made_item(proposal, key));
                 let named = made.or_else(|| fields.item.as_ref().map(|i| i.id.clone()));
@@ -528,8 +528,8 @@ pub fn made_item(proposal: &MapPlanProposal, key: &str) -> Option<String> {
     Some(row.result.as_ref()?.issue_number.as_ref()?.item_id())
 }
 
-/// MPR-FR-HNNV, MPR-FR-FKSW: the task of an accepted `new_draft` row becomes a
-/// task of the item that the row names, or of the subject of a
+/// MPR-FR-HNNV, MPR-FR-FKSW: the task of an accepted `new_draft` row belongs
+/// to the item that the row names, or to the subject of a
 /// discussion of the Factory surface `feature` or `change_request`. A refusal
 /// keeps the task and the accept, and the Factory logs it.
 fn attach_task<R: tauri::Runtime>(

@@ -37,7 +37,7 @@ export type FactoryItemStatus =
 /** FOR-FR-VSBY: `adhoc` is an item that the author adds with no plan item. Its id is `AH-<n>`. */
 export type FactoryItemKind = "feature" | "task" | "defect" | "adhoc";
 
-/** FOR-FR-VZGN: the task of a task or a defect. */
+/** FOR-FR-VZGN: the text of a task or a defect. */
 export type TaskText =
   | { kind: "task"; taskId: string }
   | { kind: "openspec"; change: string };
@@ -222,18 +222,18 @@ export interface FactoryState {
   /** FOR-FR-TXHL: task and defect ids in queue order. */
   order: string[];
   queueProposals: QueueProposal[];
-  /** FOR-FR-OBVS: the tasks of features whose tasks are not all created. */
+  /** FOR-FR-OBVS: the tasks of the features that are not all in the plan. */
   unpublished: UnpublishedTask[];
   roles: FactoryRoles;
 }
 
-/** FOR-FR-KZHC: a task that is a task of a feature and is not a task yet. */
+/** FOR-FR-KZHC: a task that belongs to a feature and is not in the plan yet. */
 export interface UnpublishedTask {
   featureId: string;
   taskId: string;
   /** FOR-FR-HJIP: the tasks and the plan items that must merge first. */
   after: string[];
-  /** FOR-FR-JWAH: the task, where it exists and the action that made it did not end. */
+  /** FOR-FR-JWAH: the plan item, where it exists and the action that made it did not end. */
   itemId: string | null;
 }
 

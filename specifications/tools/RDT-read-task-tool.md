@@ -15,7 +15,7 @@ One tool, conforming to `TLC-tool-conventions.md` in full, its output taking tha
 ### The description
 The fixed text the model reads (per TLC-FR-05):
 
-> Read the current live prompt of a known change. Use this after `search_tasks` gives you a change ID, or when you already know that ID. It returns the change's stable metadata together with its full current prompt by default; pass `offset` and `limit` to read a range of lines instead, which is what you want for a prompt too large to be worth reading whole. A status of `graduated` means the change is implemented. Use the returned prompt path only as information, not as an argument to `read_file`. It never returns an accepted-history snapshot or another version, does not search for changes, and changes nothing.
+> Read the text of a task: its current live prompt. Use this after `search_tasks` gives you a task ID, or when you already know that ID. Pass the task ID in `task_id`. The number of a plan issue and the id of a plan item are not task IDs: read those with `read_plan_issue`. It returns the task's stable metadata together with its full current prompt by default; pass `offset` and `limit` to read a range of lines instead, which is what you want for a prompt too large to be worth reading whole. A status of `graduated` means the task is implemented. Use the returned prompt path only as information, not as an argument to `read_file`. It never returns an accepted-history snapshot or another version, does not search for tasks, and changes nothing.
 
 ### Arguments
 ```
@@ -28,7 +28,7 @@ ReadTaskArgs {
 
 Their descriptions in the parameter schema (per TLC-FR-06):
 
-- `task_id` — *"The change ID returned by `search_tasks` or otherwise already known. This is not a file path, prompt path, history-entry ID, or version selector."*
+- `task_id` — *"The task ID returned by `search_tasks` or otherwise already known. This is not a plan issue number, plan item ID, file path, prompt path, history-entry ID, or version selector."*
 - `offset` — *"The first line of the prompt to return, counting from 0. Defaults to 0, the start of the prompt. Use it with `limit` to read part of a large prompt; an offset past the end of the prompt returns no text."*
 - `limit` — *"How many lines to return, starting at `offset`. Defaults to the rest of the prompt. A value below 1 is treated as 1, and a value reaching past the end returns the lines that exist."*
 
@@ -45,16 +45,16 @@ ReadTaskOutput {
 
 ### Refusals
 - **no open project** — the shared refusal of `TLC-tool-conventions.md`: kind `NotFound`, not retryable.
-- **blank change ID** — kind `InvalidArgs`, retryable: *"The change ID must name a change to read. Call again with the ID returned by `search_tasks`."*
-- **unknown change ID** — kind `NotFound`, retryable: *"No change exists with that ID in the open project. Check the ID or search for the change again."*
-- **inconsistent change** — kind `Other`, retryable: *"That change does not contain its required single live prompt, so it cannot be read. It must be resolved outside this tool before a later call can succeed."*
-- **unreadable prompt** — kind `Other`, retryable: *"That change's prompt could not be read. It may not be text, or it may have changed since it was found."*
+- **blank task ID** — kind `InvalidArgs`, retryable: *"The task ID must name a task to read. Call again with the ID returned by `search_tasks`."*
+- **unknown task ID** — kind `NotFound`, retryable: *"No task exists with that ID in the open project. Check the ID or search for the task again."*
+- **inconsistent task** — kind `Other`, retryable: *"That task does not contain its required single live prompt, so it cannot be read. It must be resolved outside this tool before a later call can succeed."*
+- **unreadable prompt** — kind `Other`, retryable: *"That task's prompt could not be read. It may not be text, or it may have changed since it was found."*
 
 ## Functional requirements
  1. **RDT-FR-01** The tool exists as a `rig` portable tool named `read_task` and conforms to `TLC-tool-conventions.md` in full — its name, description, parameter schema, output shape, refusal shape, logging, statelessness, and read-only posture are that spec's rules applied to this tool.
  2. **RDT-FR-02** Its `description()` returns the fixed text of the contract surface above, compiled into the binary, and its `parameters()` returns the JSON Schema for the three documented arguments with the documented parameter descriptions (per TLC-FR-05).
  3. **RDT-FR-03** The tool resolves the task through `../core/DRS-task-storage.md` (DRS-FR-38) at the moment of the call and reads the live prompt from that task's own `files/` folder through the same resolution, composing no path of its own from the id (per DRS-FR-36). It consults no index, so a successful read reflects the newest persisted live prompt even while `../core/BMI-bm25-indexing.md`'s tasks index is still catching up, and a prompt saved a moment ago reads back at once.
- 4. **RDT-FR-04** The tool reads the **live prompt and nothing else**. It never reads an accepted history entry (`../core/DHS-task-history.md` DHS-FR-01), the candidate of a proposed change (`../core/DCP-task-change-proposals.md` DCP-FR-01), a review log, or a conversation log, and it exposes no argument by which a model could name one: there is no version selector, no entry id, no revision, no timestamp, and no path. A task's settled versions are review provenance the author reads in their own rail, and an agent recommending on the strength of one would be recommending against the task as it now stands.
+ 4. **RDT-FR-04** The tool reads the **live prompt and nothing else**. It never reads an accepted history entry (`../core/DHS-task-history.md` DHS-FR-01), the candidate of a proposed edit (`../core/DCP-task-change-proposals.md` DCP-FR-01), a review log, or a conversation log, and it exposes no argument by which a model could name one: there is no version selector, no entry id, no revision, no timestamp, and no path. A task's settled versions are review provenance the author reads in their own rail, and an agent recommending on the strength of one would be recommending against the task as it now stands.
  5. **RDT-FR-05** The output is the structured `ReadTaskOutput` of the contract surface — a JSON object with stable named fields, carrying the prompt's text under `content` — which is the data-with-document case of TLC-FR-08 rather than the unwrapped-document form `RFT-read-file-tool.md` returns. The two arrive together because neither is usable alone: a prompt without its task's name and status is material the model cannot place, and the metadata without the prompt is a row it cannot act on, so returning the document unwrapped would cost a second call for facts this call already resolved.
  6. **RDT-FR-06** With both `offset` and `limit` absent, `content` is the **complete** text of the live prompt, whatever its length. The tool applies no size ceiling, no truncation, no elision, and no summarisation. The conversation loop bounds what reaches the model (per `../ai/CVL-conversation-loop.md` CVL-FR-XMGI).
  7. **RDT-FR-VQYO** `offset` and `limit` select lines of the live prompt with exactly the meaning `RFT-read-file-tool.md` gives them for a file: a 0-based first line and a count (RFT-FR-07, RFT-FR-08), the same clamps, and empty `content` for an offset at or past the end (RFT-FR-09). Lines keep their own terminators.

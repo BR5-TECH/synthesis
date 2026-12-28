@@ -27,7 +27,7 @@ export interface TaskTabActionDeps {
   bumpTasks: () => void;
 }
 
-/** FLO-FR-NRBV: what a task creation for a Flow task answers. */
+/** FLO-FR-NRBV: what a task creation for a plan item answers. */
 export type NamedTaskOutcome =
   | { ok: true; task: { id: string; name: string } }
   | { ok: false; error: string };
@@ -168,7 +168,7 @@ export function createTaskTabActions(
   };
 
   /**
-   * FLO-FR-NRBV: create a task named after a Flow task. The Flow stores the
+   * FLO-FR-NRBV: create a task named after a plan item. The Flow stores the
    * task's id and then opens the tab, so this opens none. A refusal is
    * returned, not shown: the Flow shows it on the item.
    */

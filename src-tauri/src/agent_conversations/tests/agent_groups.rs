@@ -794,7 +794,7 @@ fn the_proposals_of_the_agents_are_merged_into_one_proposal_by_the_driver() {
             Ok(text_reply("sec".into()))
         } else if r.instructions.contains(SYNTHESIS_MARK) {
             // PVC-FR-VBPY: the driver is told to merge the edits, with the
-            // tool of a change.
+            // tool of a task.
             let held = r.input.iter().any(|s| {
                 s.tag == "group_proposals"
                     && s.body.starts_with("Propose the merged edits with `propose_task_edits`.")

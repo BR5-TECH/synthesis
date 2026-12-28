@@ -6,7 +6,7 @@ mod common;
 
 use common::{make_grant, make_project, make_user, Api};
 use synthesis_server::application::commands::{
-    CreateTaskIssue, CreateMembership, TransferOwnership, UpdateGrant, UpdateMembership,
+    CreateMembership, CreateTask, TransferOwnership, UpdateGrant, UpdateMembership,
 };
 use synthesis_server::application::ports::Principal;
 use synthesis_server::domain::permissions::{Permission, ProjectRole};
@@ -44,7 +44,7 @@ fn a_user_grant_supplies_the_permissions_of_its_role() {
     held.sort();
     assert_eq!(
         held,
-        vec!["conversation.read".to_string(), "task.read".to_string(), "project.read".to_string(),]
+        vec!["conversation.read".to_string(), "project.read".to_string(), "task.read".to_string(),]
     );
 }
 
@@ -410,7 +410,7 @@ fn the_refusal_hides_a_project_and_names_a_missing_permission() {
         .create_task(
             &Principal::member(viewer),
             project.id,
-            CreateTaskIssue { title: "A task".to_string(), ..Default::default() },
+            CreateTask { title: "A task".to_string(), ..Default::default() },
         )
         .expect_err("a viewer creates no task");
     assert_eq!(refused.code(), "forbidden");
@@ -436,7 +436,7 @@ fn the_administrator_bypasses_every_check() {
         .create_task(
             &admin,
             project.id,
-            CreateTaskIssue { title: "A task".to_string(), ..Default::default() },
+            CreateTask { title: "A task".to_string(), ..Default::default() },
         )
         .expect("the administrator writes a task");
     application.content.delete_task(&admin, task.id).expect("the administrator deletes it again");
@@ -461,7 +461,7 @@ fn each_operation_needs_its_own_permission() {
         .create_task(
             &actor,
             project.id,
-            CreateTaskIssue { title: "A task".to_string(), ..Default::default() },
+            CreateTask { title: "A task".to_string(), ..Default::default() },
         )
         .expect("a contributor holds task.create");
 

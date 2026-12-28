@@ -7,22 +7,22 @@ specs: [DSH, PRL, DSD, FFL, TLN, GPR, FBR, DCC, INB]
 import { Aside, Steps } from "@astrojs/starlight/components";
 import Shot from "../../../components/Shot.astro";
 
-You describe the product. Gerald, the agent of Synthesis, divides it into features. Each feature gets *change requests*: short texts, one for each piece of work. You read them and say **Go**. Synthesis then builds them in the correct order, and each one ends in a pull request.
+You describe the product. Gerald, the agent of Synthesis, divides it into features. Each feature is divided into *tasks*: short texts, one for each job of an agent. You read them and say **Go**. Synthesis then builds them in the correct order, and each one ends in a pull request.
 
-For example, your design says that a shop can refund a payment. Gerald proposes the feature *Refunds* with two change requests: the API, and the screen that uses it. You select **Go**. An agent builds the API. When you merge its pull request, the work on the screen starts on its own.
+For example, your design says that a shop can refund a payment. Gerald proposes the feature *Refunds* with two tasks: the API, and the screen that uses it. You select **Go**. An agent builds the API. When you merge its pull request, the work on the screen starts on its own.
 
 ## When to use it
 
 | You have | Use |
 | --- | --- |
-| One idea that fits in one pull request | [A change](/synthesis/work/write-a-change/), which you [implement](/synthesis/work/implement-a-change/) yourself |
+| One idea that fits in one pull request | [A task](/synthesis/work/write-a-task/) that you write alone, which you [implement](/synthesis/work/implement-a-task/) yourself |
 | A product or a large feature, with parts that depend on each other | The Factory |
 
-You can use both in one project. The Factory does not touch the changes that you implement yourself.
+You can use both in one project. The Factory does not touch the tasks that you implement yourself.
 
 ## Start
 
-**What you need**: an [AI provider](/synthesis/setup/ai-providers/) for Gerald, a [coding agent](/synthesis/setup/coding-agents/) for the runs, and [GitHub](/synthesis/setup/github/) for the pull requests. If you did not use Synthesis before, do [Your first change](/synthesis/start/first-change/) first.
+**What you need**: an [AI provider](/synthesis/setup/ai-providers/) for Gerald, a [coding agent](/synthesis/setup/coding-agents/) for the runs, and [GitHub](/synthesis/setup/github/) for the pull requests. If you did not use Synthesis before, do [Your first task](/synthesis/start/first-task/) first.
 
 <Steps>
 
@@ -34,9 +34,9 @@ You can use both in one project. The Factory does not touch the changes that you
 
 4. Ask Gerald for a [roadmap](/synthesis/plan/roadmap/#make-a-roadmap). Accept the features that you want.
 
-5. Open the first feature, and let Gerald [plan its change requests](/synthesis/plan/change-requests/#plan-the-change-requests-of-a-feature). Read them.
+5. Open the first feature, and let Gerald [plan its tasks](/synthesis/plan/tasks/#plan-the-tasks-of-a-feature). Read them.
 
-6. Select [**Go…**](/synthesis/plan/change-requests/#give-the-go). The first run starts.
+6. Select [**Go…**](/synthesis/plan/tasks/#give-the-go). The first run starts.
 
 7. [Decide what waits for you](/synthesis/plan/decisions-and-limits/#decide-what-waits-for-you): questions of the runs, and merges.
 
@@ -54,12 +54,12 @@ Gerald proposes, and you decide. No agent can approve work, start new work, or m
 | --- | --- | --- |
 | [Design](/synthesis/plan/roadmap/#write-the-design) | The high-level design (HLD): one or more documents that say what the product must be | You accept each edit |
 | [Roadmap](/synthesis/plan/roadmap/#make-a-roadmap) | Milestones with features | You accept each feature |
-| [Change requests](/synthesis/plan/change-requests/) | The text of each piece of work. With the Go, each one becomes a *task* of the plan | You give the **Go** |
+| [Tasks](/synthesis/plan/tasks/) | The text of each job. The Go adds the tasks to the plan | You give the **Go** |
 | Implementation | One run and one pull request for each task | You answer the questions of a run |
 | [Merge](/synthesis/plan/decisions-and-limits/#merge-the-work) | The work in your target branch | You, or a rule that you set |
 | [Reconcile](/synthesis/plan/roadmap/#keep-the-design-true-after-a-merge) | A design that agrees with what was built | You accept each edit |
 
-The milestones, features, and tasks are the *delivery plan*. A design is not necessary for a plan, and a [defect](/synthesis/plan/change-requests/#add-a-defect-or-a-small-task) needs no feature.
+The milestones, the features, and the tasks that you added are the *delivery plan*. A design is not necessary for a plan, and a [defect](/synthesis/plan/tasks/#add-a-defect-or-a-small-task) needs no feature.
 
 ## The Dashboard
 

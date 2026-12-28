@@ -1,13 +1,13 @@
 ---
-title: Your first change
-description: Follow one small change from an open project to a merged pull request. You write what you want, an agent improves the text, and a coding agent does the work.
+title: Your first task
+description: Follow one small task from an open project to a merged pull request. You write what you want, an agent improves the text, and a coding agent does the work.
 specs: [PPK, DRP, NAW, DDS, DCR, GSD, GRU, RPR, GEA]
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 import Shot from "../../../components/Shot.astro";
 
-The example adds a `--version` option to a small command line program. Use a repository of yours, and a change of the same size.
+The example adds a `--version` option to a small command line program. Use a repository of yours, and a task of the same size.
 
 ## Before you start
 
@@ -32,12 +32,12 @@ The project opens on the **Dashboard**. Synthesis adds a folder `.synthesis`, wh
 
 Then [give the project its image](/synthesis/setup/agent-image/#give-the-project-an-image). You do this one time for each project.
 
-## 2. Write the change
+## 2. Write the task
 
 <Steps>
 
-1. Select **Changes** in the bar of icons at the left edge of the window.
-2. Select **New change**. When the project has changes already, the button is **+ Change**.
+1. Select **Tasks** in the bar of icons at the left edge of the window.
+2. Select **New task**. When the project has tasks already, the button is **+ Task**.
 3. The list has a field for the name. Enter `Version option` and press <kbd>Enter</kbd>.
 4. In the page beside the list, write what you want:
 
@@ -55,11 +55,11 @@ The text is saved while you write.
 
 In the discussion beside the text, write a comment and post it with <kbd>⌘ Enter</kbd>, or <kbd>Ctrl Enter</kbd> on Linux and Windows:
 
-> What is not clear in this change? Propose the missing parts.
+> What is not clear in this task? Propose the missing parts.
 
-Gerald answers in the discussion. Gerald can ask a question with answers to select, and can propose edits. The edits show in the text of the change.
+Gerald answers in the discussion. Gerald can ask a question with answers to select, and can propose edits. The edits show in the text of the task.
 
-<Shot name="edits" alt="A change with the proposed edits of an agent in its text, and the controls to accept or reject each edit" />
+<Shot name="edits" alt="A task with the proposed edits of an agent in its text, and the controls to accept or reject each edit" />
 
 For each edit, select **Accept** or **Reject**. Here, a good edit says where the version comes from, or asks for a test. Continue until the text says what you want.
 
@@ -67,7 +67,7 @@ For each edit, select **Accept** or **Reject**. Here, a good edit says where the
 
 <Steps>
 
-1. Select the round button in the lower right corner of the change, and then **Implement**.
+1. Select the round button in the lower right corner of the task, and then **Implement**.
 2. Keep **New stream**, and leave **Name** empty. The dialog names the branch that the run starts from. The pull request goes to the same branch.
 3. Select **Create stream and implement**.
 
@@ -83,7 +83,7 @@ Select **Runs** in the lower part of the bar of icons. The run is in the list be
 
 The state goes from **Working** to **In review**. The review is a new session of the agent that did not write the code. If the review asks for a correction, the run starts one more pass.
 
-If the state is **Waiting on you**, the run needs you. If it shows a question, select an answer and then **Submit**, and the work continues. For the other cases, see [Implement a change](/synthesis/work/implement-a-change/).
+If the state is **Waiting on you**, the run needs you. If it shows a question, select an answer and then **Submit**, and the work continues. For the other cases, see [Implement a task](/synthesis/work/implement-a-task/).
 
 ## 6. Merge it
 
@@ -107,4 +107,4 @@ If the project has no GitHub remote or no token, the run says `No pull request w
 
 ## Where to go from here
 
-[Discuss a change](/synthesis/work/discuss-a-change/) and [Implement a change](/synthesis/work/implement-a-change/) explain each choice that this page left out. [Key concepts](/synthesis/start/concepts/) has the words.
+[Discuss a task](/synthesis/work/discuss-a-task/) and [Implement a task](/synthesis/work/implement-a-task/) explain each choice that this page left out. [Key concepts](/synthesis/start/concepts/) has the words.

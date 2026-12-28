@@ -274,7 +274,7 @@ pub(super) fn note_task_name(text: &str) -> &str {
 }
 
 /// RNF-FR-QDWK, RNF-FR-YTJE: make one task from a note. `create` makes the
-/// task and the task, and `discard` takes the task back where the
+/// task and records its feature, and `discard` takes the task back where the
 /// note could not record it.
 pub(super) fn create_note_task_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -326,7 +326,7 @@ pub(super) fn create_note_task_impl<R: tauri::Runtime>(
 }
 
 /// RNF-FR-DWOT, RNF-FR-WOXR, RNF-FR-OBWT: decide one follow-up. `accept` calls
-/// `create` with the follow-up, which makes the task and the task.
+/// `create` with the follow-up, which makes the task and records its feature.
 pub(super) fn decide_follow_up_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run_id: &str,

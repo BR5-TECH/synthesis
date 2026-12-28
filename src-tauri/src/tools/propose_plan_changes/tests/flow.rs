@@ -204,7 +204,7 @@ fn an_update_of_a_flow_proposal_reads_the_flow() {
 
 /// PPT-FR-JCPZ: a `new_task` row of a Flow plan names its item by id.
 #[test]
-fn a_new_change_of_a_flow_names_an_item_by_its_id() {
+fn a_new_task_of_a_flow_names_an_item_by_its_id() {
     let f = flow_fixture();
     let named = |parent: &str| {
         let mut row = task("a");

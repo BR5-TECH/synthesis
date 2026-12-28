@@ -33,7 +33,7 @@ export function PlanThisEntry({
     source.kind === "task" && (state.data?.unpublished ?? []).some((u) => u.taskId === source.taskId);
   const reason =
     refusal ??
-    (planned ? "This change is a task already" : null) ??
+    (planned ? "This task belongs to a feature already" : null) ??
     (delivery.data?.kind === "none" ? "The project has no delivery source" : null) ??
     // The plan is not read yet, or the read failed.
     (delivery.data ? null : (delivery.error ?? "Reading the delivery source…"));

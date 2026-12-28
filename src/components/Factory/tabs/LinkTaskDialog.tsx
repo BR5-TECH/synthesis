@@ -1,8 +1,8 @@
 /**
  * The link dialog of the task tab (`CRA-task-approval.md`
- * CRA-FR-HCKK, CRA-FR-GIPY): the author links a task that has no change
- * request to an active task of the project, or, in OpenSpec mode, to an
- * OpenSpec change by its name.
+ * CRA-FR-HCKK, CRA-FR-GIPY): the author gives a plan item with no text an
+ * active task of the project, or, in OpenSpec mode, an OpenSpec change by its
+ * name.
  *
  * The dialog reads `"list tasks"` and the OpenSpec status when it opens.
  * **Link** invokes `"link task (item_id, change_request)"`. A
@@ -32,7 +32,7 @@ export function LinkTaskDialog({
   /** The task id and name, for the title. */
   itemLabel: string;
   onClose: () => void;
-  /** CRA-FR-GIPY: the tab reads the state again, so the task shows its task. */
+  /** CRA-FR-GIPY: the tab reads the state again, so the item shows its text. */
   onLinked: () => void;
   returnFocus?: HTMLElement | null;
 }) {
@@ -89,7 +89,7 @@ export function LinkTaskDialog({
     try {
       await api.linkTaskText(itemId, ref);
       logInfo(["frontend"], "task linked", { itemId, kind: ref.kind, outcome: "linked" });
-      showFactoryDone("Task linked");
+      showFactoryDone("Task text linked");
       onLinked();
       onClose();
     } catch (e) {
@@ -100,7 +100,7 @@ export function LinkTaskDialog({
     }
   };
 
-  const title = `Link task to ${itemLabel}`;
+  const title = `Choose the text of ${itemLabel}`;
   return (
     <Modal label={title} onClose={onClose} returnFocus={returnFocus} closeOnScrim={false}>
       <div data-testid="cra-link-dialog">

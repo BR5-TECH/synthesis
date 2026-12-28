@@ -19,9 +19,9 @@ export interface DeliveryHost {
   onOpenProjectSettings?: (section: "delivery" | "github-polling" | "project") => void;
   /** MDL-FR-DHHW / LIB-FR-18: reveal the Flow file in the Project panel, and open no tab. */
   onRevealInProject?: (artifactId: string) => void;
-  /** FLO-FR-NRBV / NAW-FR-03: create the task of a plan task. */
+  /** FLO-FR-NRBV / NAW-FR-03: create the task of a plan item. */
   onCreateTask?: (name: string) => Promise<CreatedTaskOutcome>;
-  /** FLO-FR-NRBV: open a task a plan task just created. */
+  /** FLO-FR-NRBV: open the task that a plan item just created. */
   onOpenTask?: (task: { id: string; name: string }) => void;
   /** FLO-FR-QZUR: open a linked task. */
   onOpenTaskById?: (taskId: string) => void;

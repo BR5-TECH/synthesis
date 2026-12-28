@@ -190,7 +190,7 @@ export function MovePicker({
           // The root's id cannot be the empty string: that is what the select
           // reads as "nothing selected".
           id: path === ROOT ? ROOT_OPTION : path,
-          label: path === ROOT ? "Changes (root)" : path,
+          label: path === ROOT ? "Tasks (root)" : path,
           disabled: refusal !== null,
           hint: refusal ?? undefined,
         };

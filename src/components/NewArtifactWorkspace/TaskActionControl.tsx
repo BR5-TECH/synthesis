@@ -74,8 +74,8 @@ export function TaskActionControl({
          ownerLabel/ownerSurface above). */
       ownerLabel={name}
       ownerSurface="draft"
-      itemNoun="change"
-      controlLabel="Change actions"
+      itemNoun="task"
+      controlLabel="Task actions"
       // NAW-FR-34: enabled whenever a task is open, on the same
       // unconditional terms Graduate is — a task always holds its prompt,
       // so there is always material for an agent to be asked about, and an
@@ -90,7 +90,7 @@ export function TaskActionControl({
           ? SHADOW_DISCUSS_REASON
           : discussionHidden
             ? undefined
-            : "The discussion is already beside the change"
+            : "The discussion is already beside the task"
       }
       /* ACT-FR-QWNP / DDS-FR-JWNC: the conversation is a column of this tab
          rather than a composer to open. The action is only reachable while
@@ -117,8 +117,8 @@ export function TaskActionControl({
         disabled: locked,
         title: locked
           ? graduated
-            ? "This change has already been implemented"
-            : "An implementation run is already working on this change"
+            ? "This task has already been implemented"
+            : "An implementation run is already working on this task"
           : "Write the specification this prompt describes",
       }}
       copySource={{

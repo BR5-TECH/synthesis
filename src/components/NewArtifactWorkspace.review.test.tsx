@@ -327,7 +327,7 @@ describe("deciding one change at a time (DCR-FR-13, DCR-FR-14, DCR-FR-20)", () =
     act(() => setFocusedHunk("d1", "h2"));
     await onChip("Discuss");
 
-    const composer = await screen.findByRole("textbox", { name: "Discuss this change" });
+    const composer = await screen.findByRole("textbox", { name: "Discuss this task" });
     await waitFor(() => expect(composer).toHaveFocus());
     await userEvent.type(composer, "why{Backspace}{Backspace}{Enter}x");
 
@@ -787,7 +787,7 @@ describe("what the surface says about the task (DCR-FR-27)", () => {
     await reviewing();
 
     expect(screen.getByTestId("review-standing")).toHaveTextContent(
-      "1 edit accepted into this change",
+      "1 edit accepted into this task",
     );
   });
 });
@@ -896,7 +896,7 @@ describe("the change a discussion is about, while it is decided (DDS-FR-YLRM, DD
     await reviewing();
     act(() => setFocusedHunk("d1", "h2"));
     await onChip("Discuss");
-    const composer = await screen.findByRole("textbox", { name: "Discuss this change" });
+    const composer = await screen.findByRole("textbox", { name: "Discuss this task" });
     await userEvent.type(composer, "abc");
 
     await onChip("Accept");
@@ -913,7 +913,7 @@ describe("the change a discussion is about, while it is decided (DDS-FR-YLRM, DD
     );
     // The review moves on; the composer stays on the change it is about.
     await waitFor(() => expect(taskDiscussionState("d1").focusedHunkId).toBe("h3"));
-    expect(screen.getByRole("textbox", { name: "Discuss this change" })).toHaveValue("@arch abc");
+    expect(screen.getByRole("textbox", { name: "Discuss this task" })).toHaveValue("@arch abc");
     expect(screen.getByTestId("task-open-discussion")).toHaveTextContent(
       "This begins a discussion about edit 2 of 3.",
     );

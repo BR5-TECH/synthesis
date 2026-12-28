@@ -89,12 +89,12 @@ describe("GitHub-shadow rows", () => {
     renderPanel({ filter: "active" });
     await waitFor(() => taskRow("cache-invalidation"));
     expect(taskRow("plain-task")).toBeInTheDocument();
-    expect(screen.queryByRole("treeitem", { name: /^Change done-task/ })).toBeNull();
+    expect(screen.queryByRole("treeitem", { name: /^Task done-task/ })).toBeNull();
     cleanup();
 
     renderPanel({ filter: "graduated" });
     await waitFor(() => taskRow("done-task"));
-    expect(screen.queryByRole("treeitem", { name: /^Change cache-invalidation/ })).toBeNull();
+    expect(screen.queryByRole("treeitem", { name: /^Task cache-invalidation/ })).toBeNull();
   });
 
   it("DRP-FR-NPZO / DRP-FR-10: the menu offers Open, Information, Graduate…, Open issue on GitHub, and disables the rest with the reason", async () => {
@@ -118,7 +118,7 @@ describe("GitHub-shadow rows", () => {
       expect(item).toHaveAttribute("title", expect.stringMatching(/mirrors a GitHub issue/));
     }
     await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
-    expect(screen.queryByRole("dialog", { name: "Delete change" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Delete task" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: "Implement…" })).not.toHaveAttribute(
       "aria-disabled",
     );
@@ -163,14 +163,14 @@ describe("GitHub-shadow rows", () => {
     await act(async () => void openTaskMenu("cache-invalidation"));
     const held = screen.getByRole("menuitem", { name: "Implement…" });
     expect(held).toHaveAttribute("aria-disabled", "true");
-    expect(held).toHaveAttribute("title", "An implementation run already holds this change");
+    expect(held).toHaveAttribute("title", "An implementation run already holds this task");
     await userEvent.click(held);
     expect(onGraduateTask).not.toHaveBeenCalled();
 
     await act(async () => void openTaskMenu("done-task"));
     expect(screen.getByRole("menuitem", { name: "Implement…" })).toHaveAttribute(
       "title",
-      "This change has already been implemented",
+      "This task has already been implemented",
     );
   });
 

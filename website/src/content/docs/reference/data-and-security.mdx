@@ -13,7 +13,7 @@ Synthesis works on your computer. It has no account and no server of its own. It
 | Data | Where it is | In Git |
 | --- | --- | --- |
 | Code, specifications, and documents | Your repository, on your branches | Yes, when you commit it |
-| Changes, notes, project agents, project settings, and the types of your files | The branch `synthesis` of your repository | Yes, Synthesis commits it |
+| Tasks, notes, project agents, project settings, and the types of your files | The branch `synthesis` of your repository | Yes, Synthesis commits it |
 | Choices for one project on this computer, for example the agent environment | `.synthesis/local.toml` in the repository | No |
 | Discussions, attachments, and the memory of Gerald about the project | The application data folder | No |
 | Settings for all projects, the list of projects, and the memory of Gerald about you | The application data folder | No |
@@ -38,14 +38,14 @@ Synthesis works on your computer. It has no account and no server of its own. It
 
 `~/.synthesis/` is in your home folder on each system. On Windows, that is `%USERPROFILE%\.synthesis`.
 
-A discussion is only on the computer where you had it. A teammate who opens the same repository sees your shared changes and notes, but not your discussions.
+A discussion is only on the computer where you had it. A teammate who opens the same repository sees your shared tasks and notes, but not your discussions.
 
 ### The branch `synthesis`
 
-This branch has no commit in common with your code. Synthesis works on it in a hidden folder below `~/.synthesis/`. So each worktree and each branch of the project shows the same changes and notes. Synthesis does not show the branch in its lists. Your Git tools and your remote do show it.
+This branch has no commit in common with your code. Synthesis works on it in a hidden folder below `~/.synthesis/`. So each worktree and each branch of the project shows the same tasks and notes. Synthesis does not show the branch in its lists. Your Git tools and your remote do show it.
 
 <Aside title="Everyone with access to the repository can read it">
-Changes and notes go to your remote. In a public repository, they are public.
+Tasks and notes go to your remote. In a public repository, they are public.
 </Aside>
 
 ## What Synthesis commits and pushes
@@ -53,12 +53,12 @@ Changes and notes go to your remote. In a public repository, they are public.
 | What | When |
 | --- | --- |
 | Notes, project agents, and project settings | A commit on `synthesis` some seconds after you save, and then a push |
-| The text and the pictures of a change | Only when you share it. These acts share it: you accept an edit of an agent, publish it on GitHub, start an implementation, change its status, or select **Share drafts** |
+| The text and the pictures of a task | Only when you share it. These acts share it: you accept an edit of an agent, publish it on GitHub, start an implementation, change its status, or select **Share tasks** |
 | The work of an implementation run | A commit on the branch of the work stream, after the review. Then Synthesis pushes that branch and opens a pull request |
 | The work of a run directly in your worktree | A commit on the branch that is checked out there |
 | Your own edits of files | Only when you commit and push them, or when you select **Submit** for a pull request, which pushes the branch first |
 
-A change that you only write stays on your computer. The top bar then shows, for example, **1 draft only on this machine**. Select that text to find **Share drafts**.
+A task that you only write stays on your computer. The top bar then shows, for example, **1 task only on this machine**. Select that text to find **Share tasks**.
 
 Synthesis never forces a push to a branch of yours. For a run on another computer, it also pushes a temporary branch below `synthesis-work/`, and deletes it when the run ends.
 
@@ -67,8 +67,8 @@ Synthesis never forces a push to a branch of yours. For a run on another compute
 | To | What |
 | --- | --- |
 | Your AI provider | The document and the discussion where you ask an agent, its attachments, what the agent reads with its tools, and what Gerald remembers |
-| The service of a coding agent | The change that a run implements, and each file that the coding agent reads in the working copy. That includes source code |
-| GitHub | Pushes, pull requests, and the issues that you publish. Synthesis reads the status of pull requests and the tasks of your GitHub Project |
+| The service of a coding agent | The task that a run implements, and each file that the coding agent reads in the working copy. That includes source code |
+| GitHub | Pushes, pull requests, and the issues that you publish. Synthesis reads the status of pull requests and the issues of your GitHub Project |
 | Your voice provider | Your speech, and the text that an agent speaks. Synthesis writes no recording to disk |
 | OpenRouter, for web search | The search of the agent. Only an agent on OpenRouter can search the web |
 | An MCP server that you add | What an agent gives to its tools |
@@ -84,8 +84,8 @@ Gerald and your own agents have no shell and no access to your disk. They have o
 | An agent can | An agent cannot |
 | --- | --- |
 | Read documents that have a type in the project, for example specifications, prompts, and skills | Read source code, or another file with no type |
-| Read your changes, notes, and delivery plan, and the documents that you add in the **Documents** panel | Read another file outside the project |
-| Propose edits, new changes, and new plan items | Change a document or the plan before you accept the edit |
+| Read your tasks, notes, and delivery plan, and the documents that you add in the **Documents** panel | Read another file outside the project |
+| Propose edits, new tasks, and new plan items | Change a document or the plan before you accept the edit |
 | Make a new document file, which you then commit or delete | Overwrite or delete a file |
 | Save what it learns in its memory, for Gerald only | Commit, push, merge, or give a Go |
 | Use the tools of your MCP servers | Read your keys |
@@ -154,7 +154,7 @@ git branch -D synthesis
 git push origin --delete synthesis
 ```
 
-<Aside type="caution" title="This deletes all changes and notes">
+<Aside type="caution" title="This deletes all tasks and notes">
 The last command deletes them for your whole team.
 </Aside>
 

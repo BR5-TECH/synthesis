@@ -18,7 +18,7 @@ TaskHistorySource =
 
 TaskHistoryEntry {
   id,            // opaque, generated at creation, stable for the entry's lifetime
-  task_id,
+  draftId,
   seq,           // 1 for Original, increasing by one per entry; the sort key
   path,          // task-relative path the prompt occupied when the snapshot was taken
   source: TaskHistorySource,

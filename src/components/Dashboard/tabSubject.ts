@@ -31,6 +31,6 @@ export function subjectOfTab(tab: Tab | undefined): MessageSubject | null {
   if (tab.factory) return { label: tab.label, selection: selectionOf(tab.factory) };
   if (tab.artifactId && !tab.streamId) return { label: tab.label, quote: { text: "", from: `About ${tab.artifactId}` } };
   if (tab.draftId) return { label: tab.label, quote: { text: "", from: `About the task ${tab.label}` } };
-  if (tab.openspecChange) return { label: tab.label, quote: { text: "", from: `About the change ${tab.openspecChange.name}` } };
+  if (tab.openspecChange) return { label: tab.label, quote: { text: "", from: `About the OpenSpec change ${tab.openspecChange.name}` } };
   return null;
 }

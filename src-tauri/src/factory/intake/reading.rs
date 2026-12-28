@@ -117,7 +117,7 @@ fn of_item(snapshot: &Snapshot, id: &str) -> Option<Work> {
     })
 }
 
-/// A task counts as its task, where the task exists.
+/// A task in the plan counts as its plan item.
 fn of_task(
     snapshot: &Snapshot,
     unpublished: &[crate::factory::orchestrator::store::UnpublishedTask],
@@ -130,10 +130,10 @@ fn of_task(
     let live = task.status == crate::tasks::TaskStatus::Active
         || unpublished.iter().any(|u| u.task_id == task_id);
     live.then(|| Work {
-        kind: WorkKind::Change,
+        kind: WorkKind::Task,
         id: task_id.to_string(),
         title: task.name,
-        status: NO_TASK,
+        status: NOT_IN_PLAN,
         pull_request: None,
         needs_go: true,
         finished: false,
@@ -160,7 +160,7 @@ fn proposed_of(app: &AppHandle<impl Runtime>, proposals: &[MapPlanProposal]) -> 
         RowFields::ModifyIssue(_) => ProposedKind::Issue,
         RowFields::CreateMilestone(_) | RowFields::ModifyMilestone(_) => ProposedKind::Milestone,
         RowFields::NewTask(_) | RowFields::ModifyTask(_) | RowFields::DropTask(_) => {
-            ProposedKind::Change
+            ProposedKind::Task
         }
     };
     let changed = |changes: &[crate::map_plan::RowChange]| {

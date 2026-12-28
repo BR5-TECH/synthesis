@@ -95,7 +95,7 @@ export function TaskChrome({
             ? "Version history"
             : `${versionCount} ${
                 versionCount === 1 ? "version" : "versions"
-              } of this change`
+              } of this task`
         }
         onClick={onToggleRail}
       >
@@ -108,7 +108,7 @@ export function TaskChrome({
         <span className="task-workspace__rename">
           <input
             className="input input--sm"
-            aria-label="Change name"
+            aria-label="Task name"
             autoFocus
             value={rename.nameText}
             onChange={(e) => rename.edit(e.target.value)}
@@ -135,8 +135,8 @@ export function TaskChrome({
           aria-disabled={shadow || undefined}
           title={
             shadow
-              ? "This change mirrors a GitHub issue, so it cannot be renamed"
-              : "Rename this change"
+              ? "This task mirrors a GitHub issue, so it cannot be renamed"
+              : "Rename this task"
           }
         >
           <Icon.Diamond size={12} /> {name}
@@ -158,7 +158,7 @@ export function TaskChrome({
         <button
           className="task-workspace__graduation t-ui-xs"
           data-testid="task-graduation-state"
-          title="Go to this change's implementation run"
+          title="Go to this task's implementation run"
           onClick={() => onOpenRun(graduation.runId)}
         >
           <Icon.Diamond size={11} /> {stateLabel(graduation.state)}
@@ -194,7 +194,7 @@ export function TaskChrome({
       {shadow && shadowIssue && (
         <GithubShadowTag taskId={taskId} issue={shadowIssue} />
       )}
-      {/* NAW-FR-CQDF: the feature that this task is a task of. */}
+      {/* NAW-FR-CQDF: the feature that this task belongs to. */}
       <FeatureTag taskId={taskId} />
       {/* NAW-FR-TXKN: the delivery plan items this task is worked for. */}
       <PlanTags

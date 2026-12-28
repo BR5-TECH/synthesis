@@ -19,7 +19,7 @@ const KNOWN = new Set([
   "approve_factory_item",
   "revoke_factory_approval",
   "link_task_text",
-  "create_feature_tasks",
+  "add_feature_tasks",
   "set_factory_autonomy",
   "start_factory_runs",
   "release_factory_hold",
@@ -71,8 +71,8 @@ describe("Factory command wrappers", () => {
       { itemId: "t1", taskText: { kind: "task", taskId: "d1" } },
     ],
     [
-      "create_feature_tasks",
-      () => factory.createFeatureTasks("f1", "rev-1", [{ taskId: "d1", after: ["t1"] }], true),
+      "add_feature_tasks",
+      () => factory.addFeatureTasks("f1", "rev-1", [{ taskId: "d1", after: ["t1"] }], true),
       { featureId: "f1", planRevision: "rev-1", order: [{ taskId: "d1", after: ["t1"] }], approve: true },
     ],
     [

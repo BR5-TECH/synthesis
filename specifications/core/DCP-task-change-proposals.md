@@ -18,7 +18,7 @@ HunkKind      = "add" | "del" | "replace"
 
 TaskChangeProposal {
   id,                    // opaque, generated at creation, stable for its lifetime
-  task_id,
+  draftId,
   path,                  // task-relative path of the prompt these hunks change
   agent: Participant,    // the agent participant that proposed it (CMS's shape)
   rationale,             // what the agent wrote; also the body of its comment
@@ -147,7 +147,7 @@ NewTaskUpdateAction  = "change" | "withdraw"
 NewTaskProposal {
   id,                    // opaque, generated at creation, stable for its lifetime
   set_id,                // the decomposition this proposal belongs to (DCP-FR-CKWC)
-  task_id,              // the original task
+  draftId,               // the original task
   name,                  // the proposed name of the new task
   position,              // N, counted from 1, as the agent gave it
   total,                 // M, as the agent gave it
@@ -157,7 +157,7 @@ NewTaskProposal {
   comment_id,            // the comment that recorded it
   state: NewTaskProposalState,
   revision,              // 1 at recording; bumped by each `change` update
-  created_task_id,      // the task an acceptance created; null otherwise
+  createdDraftId,        // the task an acceptance created; null otherwise
   created_at,            // RFC 3339 UTC
   decided_at             // RFC 3339 UTC; null while pending
 }
@@ -247,28 +247,28 @@ The new-task commands and the `"new task proposals changed"` event are listed wi
 37. **DCP-FR-WTKA** A proposal that reaches a **final decision** contributes exactly one `proposal_decision` line to that task's statistics log, carrying its own id and the decision it now holds. It is contributed after the resolving decision has committed and never before. An unresolved proposal, a recording, an edit, and an update that leaves the proposal open each contribute none. An update that closes the proposal contributes its line.
 
 38. **DCP-FR-VQWK** A task's new-task proposals live in the `new-drafts/` folder inside its `proposals/` folder. Each proposal is two files: `<proposal-id>.toml` holding the record and `<proposal-id>.md` holding the proposed body. The folder is private task storage on the terms of DCP-FR-02 and is deleted with the task.
-39. **DCP-FR-TGRN** `record_new_task_proposal` is the **only** path by which a new-task proposal comes into existence. It writes the body, then the record, then appends one agent comment through `CMS-comments-storage.md`'s agent write path (CMS-FR-41), carrying `rationale` and one `new_task_proposal` attachment (CMS-FR-YKGI). A failed append removes both files.
+39. **DCP-FR-TGRN** `record_new_task_proposal` is the **only** path by which a new-task proposal comes into existence. It writes the body, then the record, then appends one agent comment through `CMS-comments-storage.md`'s agent write path (CMS-FR-41), carrying `rationale` and one `new_draft_proposal` attachment (CMS-FR-YKGI). A failed append removes both files.
 40. **DCP-FR-LTEZ** Recording, updating, accepting, rejecting, and confirming each refuse, writing nothing, while the original task is `archived` (`task_archived`), `graduated` (`task_graduated`), held by a non-terminal graduation run (`task_locked_by_graduation`, per `DRS-task-storage.md` DRS-FR-19), a GitHub-shadow task (`task_github_shadow`), or carries a `superseded` marker (`decomposition_confirmed`).
 41. **DCP-FR-OBAW** A task holds **at most one pending new-task proposal**. `record_new_task_proposal` refuses `new_task_proposal_pending` while one stands. It also refuses `discussion_resolved` where the thread is resolved, and a blank name, a blank body, a `position` less than 1, and a `total` less than `position`, each as a typed validation error.
 42. **DCP-FR-CKWC** The first recording on a task mints the `set_id`, and every later recording on that task takes the `set_id` of the records the task already holds. A task has at most one decomposition, and no `set_id` is ever reused for another task.
 43. **DCP-FR-KLPP** A pending new-task proposal and a pending task change proposal of the same task stand side by side. Neither refuses the recording of the other, and the rule of DCP-FR-04 is about task change proposals alone.
 44. **DCP-FR-GDTC** `update_new_task_proposal` acts on the task's pending new-task proposal. A `change` replaces the fields it carries, keeps the `id`, and bumps `revision`. A `withdraw` sets `withdrawn` and `decided_at`. Each writes the files, then appends one agent comment whose attachment carries the action, and restores both files where the append fails.
 45. **DCP-FR-ZJRW** `update_new_task_proposal` refuses `no_open_proposal` where the task holds no pending new-task proposal, `no_change` for a `change` that leaves every field as it is, and the validation errors of DCP-FR-OBAW for the fields that result. A refused update leaves both files byte-for-byte as they were.
-46. **DCP-FR-KOOA** `accept_new_task_proposal` creates the new task through `DRS-task-storage.md`'s `create_task_with_prompt` (DRS-FR-EMKG), in the tasks folder that holds the original task at that moment. The task takes the proposal's name, its body as the prompt, and the sequence `{ set_id, position, total, original_task_id, original_name }`.
-47. **DCP-FR-AQDM** After the task is created, the acceptance writes the record as `accepted`, with `created_task_id` and `decided_at`, then appends the decision comment. A failure to create the task changes nothing. A failure to write the record deletes the created task. Either failure returns `write_failed`.
+46. **DCP-FR-KOOA** `accept_new_task_proposal` creates the new task through `DRS-task-storage.md`'s `create_task_with_prompt` (DRS-FR-EMKG), in the tasks folder that holds the original task at that moment. The task takes the proposal's name, its body as the prompt, and the sequence `{ set_id, position, total, originalDraftId, original_name }`.
+47. **DCP-FR-AQDM** After the task is created, the acceptance writes the record as `accepted`, with `createdDraftId` and `decided_at`, then appends the decision comment. A failure to create the task changes nothing. A failure to write the record deletes the created task. Either failure returns `write_failed`.
 47. **DCP-FR-TZPN** Where the original task is an unpublished task of a feature, an acceptance makes the new task one too, through `attach_task` of `FOR-factory-orchestrator.md` FOR-FR-IHWP. Its order names the accepted task of the set with the next lower position, where one exists. A refusal keeps the acceptance and the task, and logs one `WARN` record.
 48. **DCP-FR-FZEP** `reject_new_task_proposal` writes the record as `rejected` with `decided_at`, appends the decision comment, and creates nothing. A rejected proposal keeps its record and its body.
 49. **DCP-FR-PDCP** A decision appends **one comment** into the proposal's own thread through the human write path (CMS-FR-11). Its body states the decision, the proposed name, the position and the total, and carries any `feedback`. The outcome carries that comment's id and the conversation's origin kind.
 50. **DCP-FR-EEDK** A decision against a proposal that is not `pending` is a typed `already_decided` error, and one naming no proposal is `proposal_not_found`. Nothing is written, no comment is appended, and no event is emitted.
 51. **DCP-FR-GJXE** The sequence that an acceptance gives the new task is never rewritten. A later call that gives a different `total`, and a rejection of another proposal of the set, leave the stored `position` and `total` of every created task as they are.
 52. **DCP-FR-VLLP** `confirm_task_decomposition(task_id)` refuses `new_task_proposal_pending` while a proposal of the set is pending and `nothing_accepted` where no proposal of the set is accepted. Otherwise it calls `DRS-task-storage.md`'s `mark_task_superseded` (DRS-FR-UBWN) with the `set_id` and the accepted tasks.
-53. **DCP-FR-FAQQ** The accepted tasks of the marker are the `created_task_id` of each accepted proposal, oldest first, each with the current name of that task, or the proposed name where that task no longer exists. Confirming never edits the original prompt and never deletes the original task or its proposals.
+53. **DCP-FR-FAQQ** The accepted tasks of the marker are the `createdDraftId` of each accepted proposal, oldest first, each with the current name of that task, or the proposed name where that task no longer exists. Confirming never edits the original prompt and never deletes the original task or its proposals.
 54. **DCP-FR-ORTA** After a confirmation, the original task's decomposition is closed. Recording, updating, accepting, rejecting, and confirming each refuse `decomposition_confirmed`, also after the original task is restored to `active`.
 55. **DCP-FR-QINH** A confirmation appends one human comment into the thread of the newest decided proposal, stating that the decomposition is confirmed and naming the accepted tasks. It dispatches no agent turn, and emits `"new task proposals changed"` with cause `confirmed` after the `"tasks changed"` of the marker's write.
 56. **DCP-FR-ZDSP** `"new task proposals changed"` is emitted on a recording, once per update after its comment, on a decision after its comment, and on a confirmation. A decision that creates a task emits it after the `"tasks changed"` of that creation.
 57. **DCP-FR-LMJW** A new-task proposal is decided only by the author, on the card of `../ui/DCR-task-change-review.md` or by `../tools/DDC-decide-task-changes-tool.md` on the author's explicit instruction. No proposal expires or is decided on a timer, and no new-task decision contributes a statistics line.
 58. **DCP-FR-EJWZ** A decision by tool calls the functions behind `accept_new_task_proposal` and `reject_new_task_proposal` in-process, with no feedback. It passes the same checks, emits the same event, and appends the same decision comment through the human write path as the command.
-59. **DCP-FR-TRPW** A discussion about a new-task proposal is linked to it by the `new_task_subject` attachment of its opening comment (per `CMS-comments-storage.md` CMS-FR-KAXQ). Opening, resolving, and reopening it change no proposal state.
+59. **DCP-FR-TRPW** A discussion about a new-task proposal is linked to it by the `new_draft_subject` attachment of its opening comment (per `CMS-comments-storage.md` CMS-FR-KAXQ). Opening, resolving, and reopening it change no proposal state.
 60. **DCP-FR-KUSI** Every recording, update, decision, and confirmation of a task's new-task proposals is serialised per task, so two acceptances never create two tasks from one proposal.
 61. **DCP-FR-FKMT** `read_new_task_proposals(task_id)` returns every new-task proposal of the task, oldest first, with its id, position, total, name, state, and created task, and the body of the pending one. It writes nothing.
 62. **DCP-FR-BZHR** A pending new-task proposal makes the task's `has_pending_proposal` true in `list_tasks` (per `DRS-task-storage.md` DRS-FR-WMIK).

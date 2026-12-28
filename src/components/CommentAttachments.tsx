@@ -12,7 +12,7 @@
  *    a thumbnail and anything else as a named chip (CMT-FR-48).
  *
  * This module only re-exports them, so importers do not change. The pure
- * helpers are in `attachmentInput.ts`, the task in `useAttachmentDraft.ts`,
+ * helpers are in `attachmentInput.ts`, the draft in `useAttachmentDraft.ts`,
  * the composer controls in `AttachComposerControls.tsx`, and the posted list in
  * `CommentAttachmentList.tsx`.
  */

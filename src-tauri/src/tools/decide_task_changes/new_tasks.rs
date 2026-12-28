@@ -7,7 +7,7 @@ use crate::new_task_proposals::{self as nd, NewTaskDecision, NewTaskState};
 use crate::tools::decide_changes::{Outcome, RefusalCode};
 
 /// DDC-FR-YDUQ: the opening comment of a new-task discussion opened by tool.
-pub const NEW_TASK_DISCUSSION_BODY: &str = "The author asked to discuss this proposed change.";
+pub const NEW_TASK_DISCUSSION_BODY: &str = "The author asked to discuss this proposed task.";
 
 /// DCP-FR-TRPW: a new-task discussion is one whose **opening** comment
 /// carries a `new_task_subject` that names the proposal.
@@ -92,7 +92,7 @@ where
     };
     // DDC-FR-ZWKS: an earlier entry of this call decided it.
     if record.state != NewTaskState::Pending {
-        let text = "this proposed change is already decided, so this decision was not made.";
+        let text = "this proposed task is already decided, so this decision was not made.";
         row.refuse(RefusalCode::NoOpenProposal, total, text, None);
         return Some(row);
     }
@@ -144,7 +144,7 @@ where
     let tool = backend.tool;
     let id = row.id.clone();
     if backend.discussions().iter().any(|d| is_new_task_discussion(d, &id)) {
-        let text = "this proposed change already has a discussion, so nothing changed.";
+        let text = "this proposed task already has a discussion, so nothing changed.";
         row.refuse(RefusalCode::AlreadyInState, total, text, None);
         return;
     }

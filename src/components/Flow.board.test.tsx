@@ -127,7 +127,7 @@ describe("the board in the canvas (DBR-FR-ERHW, DBR-FR-LNZI .. DBR-FR-ZRBD)", ()
     expect(within(card).queryByTestId("flow-tracker-tag")).toBeNull();
     expect(within(card).getByTestId("flow-item-name-t2")).toHaveTextContent("Card form");
     expect(card).toHaveAttribute("title", "Card form");
-    expect(within(card).getByTestId("flow-card-status")).toHaveTextContent("drafting");
+    expect(within(card).getByTestId("flow-card-status")).toHaveTextContent("written");
     expect(within(itemEl("x1")).getByTestId("flow-kind-chip")).toHaveTextContent("DEF");
   });
 
@@ -193,18 +193,18 @@ describe("the board in the canvas (DBR-FR-ERHW, DBR-FR-LNZI .. DBR-FR-ZRBD)", ()
     fireEvent.click(blocked);
     expect(itemEl("t1")).toHaveAttribute("data-selected", "true");
     const task = within(itemEl("t1")).getByTestId("flow-task-glyph");
-    expect(task).toHaveTextContent("change");
-    expect(task).toHaveAttribute("title", "Change tokenize-cards");
+    expect(task).toHaveTextContent("text");
+    expect(task).toHaveAttribute("title", "Task text tokenize-cards");
     expect(within(itemEl("x1")).queryByTestId("flow-task-glyph")).toBeNull();
   });
 
   it("DBR-FR-GFGG: a missing task shows the task missing badge in place of the task badge", async () => {
-    const doc = plan([...DOC.items.map((i) => (i.id === "x1" ? { ...i, taskId: "gone" } : i))], DOC.edges);
+    const doc = plan([...DOC.items.map((i) => (i.id === "x1" ? { ...i, draftId: "gone" } : i))], DOC.edges);
     await open(doc);
     const warn = within(itemEl("x1")).getByTestId("flow-task-missing");
-    expect(warn).toHaveTextContent("change missing");
+    expect(warn).toHaveTextContent("text missing");
     expect(warn).toHaveClass("badge--warn");
-    expect(warn).toHaveAttribute("title", "Change gone is missing");
+    expect(warn).toHaveAttribute("title", "Task text gone is missing");
   });
 
   it("DBR-FR-ZRBD, MIV-FR-VHDP: a card shows no status chip, no reference, no excerpt, and no task row; the issue view shows the task row with its open action", async () => {
@@ -218,7 +218,7 @@ describe("the board in the canvas (DBR-FR-ERHW, DBR-FR-LNZI .. DBR-FR-ZRBD)", ()
     clickItem("t1");
     const panel = await screen.findByTestId("map-issue-view");
     expect(within(panel).getByTestId("flow-panel-task")).toHaveTextContent("tokenize-cards");
-    expect(within(panel).getByRole("button", { name: "Unlink change" })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Unlink" })).toBeInTheDocument();
   });
 
   it("DBR-FR-SBTR, DBR-FR-SBLK, DBR-FR-VNSJ, DBR-FR-BKWE: a group has the face of a card with its count and its toggle; it shows no excerpt and offers no resize", async () => {

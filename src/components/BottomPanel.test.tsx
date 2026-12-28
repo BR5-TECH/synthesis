@@ -392,7 +392,7 @@ describe("the graduation section's count (RUN-FR-10)", () => {
       queue,
       input: {
         taskId: `task-${id}`,
-        taskName: id,
+        draftName: id,
         prompt: "p",
         promptChecksum: "sha",
         capturedAt: "2026-08-01T00:00:00Z",

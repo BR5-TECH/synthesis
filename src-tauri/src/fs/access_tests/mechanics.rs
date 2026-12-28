@@ -332,7 +332,7 @@ fn fr8_ensure_gitignored_is_idempotent_and_line_exact() {
 /// removed, in every spelling that ignores the folder, and every other line of
 /// the file is left exactly where it was.
 #[test]
-fn fr8_ts_ispi_the_tasks_ignore_entry_is_removed_and_nothing_else_moves() {
+fn fr8_ts_ispi_the_drafts_ignore_entry_is_removed_and_nothing_else_moves() {
     let (_tmp, access, root) = rooted();
     let syn = root.join(".synthesis");
     fs::create_dir_all(&syn).unwrap();
@@ -353,11 +353,11 @@ fn fr8_ts_ispi_the_tasks_ignore_entry_is_removed_and_nothing_else_moves() {
     }
 
     // A negation ignores nothing, so it is the author's own line and stays.
-    fs::write(syn.join(".gitignore"), "/cache/\n/local.toml\n/proposals/\n!tasks/\n").unwrap();
+    fs::write(syn.join(".gitignore"), "/cache/\n/local.toml\n/proposals/\n!drafts/\n").unwrap();
     access.ensure_gitignored(&syn).unwrap();
     assert_eq!(
         fs::read_to_string(syn.join(".gitignore")).unwrap(),
-        "/cache/\n/local.toml\n/proposals/\n!tasks/\n",
+        "/cache/\n/local.toml\n/proposals/\n!drafts/\n",
     );
 
     // FSA-FR-08: the migration writes `.gitignore` and no other
@@ -365,7 +365,7 @@ fn fr8_ts_ispi_the_tasks_ignore_entry_is_removed_and_nothing_else_moves() {
     let task = syn.join("drafts/a-task/files");
     fs::create_dir_all(&task).unwrap();
     fs::write(task.join("p.md"), "the prompt").unwrap();
-    fs::write(syn.join(".gitignore"), "tasks/\n").unwrap();
+    fs::write(syn.join(".gitignore"), "drafts/\n").unwrap();
     access.ensure_gitignored(&syn).unwrap();
     assert_eq!(fs::read_to_string(task.join("p.md")).unwrap(), "the prompt");
 }

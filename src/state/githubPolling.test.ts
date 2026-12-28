@@ -117,13 +117,13 @@ describe("GIT-FR-HNGQ / GIT-FR-RUAH: the one state the section renders", () => {
       ),
     ).toBe("configuration-error");
     expect(
-      readyIssuesState(pollingView({ tasks: [], lastSuccessAt: null, polling: true }), false),
+      readyIssuesState(pollingView({ readyIssues: [], lastSuccessAt: null, polling: true }), false),
     ).toBe("loading");
-    expect(readyIssuesState(pollingView({ tasks: [], lastSuccessAt: null }), true)).toBe(
+    expect(readyIssuesState(pollingView({ readyIssues: [], lastSuccessAt: null }), true)).toBe(
       "loading",
     );
-    expect(readyIssuesState(pollingView({ tasks: [] }), false)).toBe("empty");
-    expect(readyIssuesState(pollingView({ tasks: [], lastSuccessAt: null }), false)).toBe(
+    expect(readyIssuesState(pollingView({ readyIssues: [] }), false)).toBe("empty");
+    expect(readyIssuesState(pollingView({ readyIssues: [], lastSuccessAt: null }), false)).toBe(
       "unpolled",
     );
     expect(readyIssuesState(pollingView(), false)).toBe("rows");
@@ -132,7 +132,7 @@ describe("GIT-FR-HNGQ / GIT-FR-RUAH: the one state the section renders", () => {
   it("GIT-FR-RUAH: a stale result is never the empty state", () => {
     expect(
       readyIssuesState(
-        pollingView({ tasks: [], stale: true, lastErrorCode: "github_unreachable" }),
+        pollingView({ readyIssues: [], stale: true, lastErrorCode: "github_unreachable" }),
         false,
       ),
     ).toBe("rows");
@@ -162,7 +162,7 @@ describe("GIT-FR-NQTZ: refusal text", () => {
   it("GIT-FR-NQTZ: maps a bare typed code to displayable text", () => {
     expect(refusalCode("task_not_ready")).toBe("task_not_ready");
     expect(refusalCode("Error: claim_pending: detail")).toBe("claim_pending");
-    expect(githubPollingErrorMessage("task_not_ready")).toMatch(/no longer a ready Task/);
+    expect(githubPollingErrorMessage("task_not_ready")).toMatch(/no longer ready on GitHub/);
     expect(githubPollingErrorMessage("status_update_failed")).toMatch(/In Progress/);
     expect(githubPollingErrorMessage("something_new")).toContain("something_new");
   });

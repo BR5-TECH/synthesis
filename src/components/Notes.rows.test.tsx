@@ -384,7 +384,7 @@ describe("inline editing (NTS-FR-16 / NTS-FR-17)", () => {
   });
 
   it("keeps a note whose editor was emptied and then reaped rather than saved", async () => {
-    // Emptying the task is not what deletes a note — committing it is. A row
+    // Emptying the draft is not what deletes a note — committing it is. A row
     // that leaves the list mid-clear keeps its stored body.
     render(<Harness entity={null} />);
     await screen.findByText("first note");

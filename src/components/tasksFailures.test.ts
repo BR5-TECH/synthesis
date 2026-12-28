@@ -24,7 +24,7 @@ function records(): Array<{ fields: Record<string, unknown> }> {
   return invokeMock.mock.calls
     .filter((c) => c[0] === "append_log_records")
     .flatMap((c) => (c[1] as { records: Array<Record<string, unknown>> }).records)
-    .filter((r) => r.message === "tasks panel: inline change refused") as never;
+    .filter((r) => r.message === "tasks panel: inline edit refused") as never;
 }
 
 describe("inlineFailureText", () => {
@@ -37,8 +37,8 @@ describe("inlineFailureText", () => {
   });
 
   it("DRP-FR-11: a collision of the prompt's file name is a sentence", () => {
-    expect(inlineFailureText("rename-task", new Error("already exists in this change: notes.md"))).toBe(
-      "The change already holds a file with that name.",
+    expect(inlineFailureText("rename-task", new Error("already exists in this task: notes.md"))).toBe(
+      "The task already holds a file with that name.",
     );
   });
 
@@ -51,7 +51,7 @@ describe("inlineFailureText", () => {
 
   it("DRP-FR-11: an unknown refusal that has no code logs unknown", () => {
     expect(inlineFailureText("rename-task", "Permission denied at /Users/me")).toBe(
-      "The change could not be renamed.",
+      "The task could not be renamed.",
     );
     expect(records()[0].fields).toEqual({ operation: "rename-task", code: "unknown" });
   });

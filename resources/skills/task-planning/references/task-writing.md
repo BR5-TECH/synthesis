@@ -1,14 +1,14 @@
-# Writing a task
+# Writing the text of a task
 
 ## The name
 
-Name the result in a few words, starting with a verb: `Refund a card payment below the limit`. Do not put the feature ID, the Type, or a number in the name. The name becomes the title of the task.
+Name the result in a few words, starting with a verb: `Refund a card payment below the limit`. Do not put the feature ID, the Type, or a number in the name. The name becomes the title of the plan item.
 
 ## The prompt
 
 Write the prompt in Markdown, with these parts in this order:
 
-1. **Context.** Two or three sentences: the feature, the user, and why this change exists. Cite the feature, the HLD IDs, and the story, for example `Feature F-14, HLD PAY-3, story S1`.
+1. **Context.** Two or three sentences: the feature, the user, and why this task exists. Cite the feature, the HLD IDs, and the story, for example `Feature F-14, HLD PAY-3, story S1`.
 2. **What the system must do.** A list of behaviors, each one a sentence that is true when the work is done. Use the domain words of the HLD and the specifications.
 3. **Qualities.** The quality attributes that apply: security, privacy, performance, durability, accessibility, logging. Give a number where one exists.
 4. **Acceptance checks.** The Gherkin scenarios of the feature that this task delivers, copied in full in a fenced block with the language `gherkin`. The fence can be three backticks or three tildes, as in the example below. Where the ticket has another form, state its checks in the form that is clear, for example a list, and do not ask the author for scenarios. Add a scenario only for a case that the feature does not show and that this task must handle, and say that it is new.
@@ -20,7 +20,7 @@ Write the prompt in Markdown, with these parts in this order:
 ```markdown
 ## Context
 
-Feature F-14 (HLD PAY-3, story S1) lets a customer ask for a refund of a card payment. This change delivers the refund of a payment below the refund limit. A later change sends a refund above the limit to support.
+Feature F-14 (HLD PAY-3, story S1) lets a customer ask for a refund of a card payment. This task delivers the refund of a payment below the refund limit. A later task sends a refund above the limit to support.
 
 ## What the system must do
 
@@ -54,7 +54,7 @@ Scenario: a second request does not refund again (new)
 
 ## Out of scope
 
-- A refund above the limit (change "Send a large refund to support").
+- A refund above the limit (task "Send a large refund to support").
 - Partial refunds.
 
 ## References
@@ -64,7 +64,7 @@ Scenario: a second request does not refund again (new)
 
 ## Checks before you propose
 
-- A coding agent that reads only this text and the project can build the change, and a reviewer can judge it.
+- A coding agent that reads only this text and the project can do the task, and a reviewer can judge it.
 - Each behavior can be checked, and each acceptance check is an observable result.
 - The text names no file, function, or class that you did not read in a specification. You have no access to the source code, so a name that you guess can be wrong.
-- The text holds no instruction for the run that is not about the change, for example a tool to use or a branch to push.
+- The text holds no instruction for the run that is not about the task, for example a tool to use or a branch to push.

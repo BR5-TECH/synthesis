@@ -229,7 +229,7 @@ describe("describeTarget (NTF-FR-20)", () => {
 
   it("names every other target in prose rather than as a URI", () => {
     expect(describeTarget({ kind: "dashboard" })).toBe("the Dashboard");
-    expect(describeTarget({ kind: "task", taskId: "d1" })).toBe("that change");
+    expect(describeTarget({ kind: "task", taskId: "d1" })).toBe("that task");
     expect(describeTarget({ kind: "settings", scope: "global", section: null })).toBe(
       "Global settings",
     );

@@ -116,7 +116,7 @@ export function useTaskHistory(taskId: string, record: TaskRecord | null) {
       setHistory(null);
       setHistoryError(
         isRefusal(e, ERR_HISTORY_RECOVERY_FAILED)
-          ? "This change's history could not be recovered, so the prompt cannot be shown as current or stale yet."
+          ? "This task's history could not be recovered, so the prompt cannot be shown as current or stale yet."
           : String(e),
       );
     }

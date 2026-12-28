@@ -14,11 +14,11 @@ import { Icon } from "../icons";
 
 /** NAW-FR-AXFQ: why each action other than Graduate is disabled. */
 export const SHADOW_DISCUSS_REASON =
-  "This change mirrors a GitHub issue, so it cannot be discussed here";
+  "This task mirrors a GitHub issue, so it cannot be discussed here";
 export const SHADOW_PUBLISH_REASON =
-  "This change already mirrors a GitHub issue, so it cannot be published";
+  "This task already mirrors a GitHub issue, so it cannot be published";
 export const SHADOW_ARCHIVE_REASON =
-  "This change mirrors a GitHub issue, so it cannot be archived or restored";
+  "This task mirrors a GitHub issue, so it cannot be archived or restored";
 
 const issueLabel = (issue: GithubIssueLink) =>
   `${issue.repositoryOwner}/${issue.repositoryName}#${issue.issueNumber}`;
@@ -31,7 +31,7 @@ export function GithubShadowBanner({ issue }: { issue: GithubIssueLink | null })
       role="note"
       data-testid="task-github-shadow-banner"
     >
-      This change mirrors the GitHub issue
+      This task mirrors the GitHub issue
       {issue ? ` ${issueLabel(issue)}` : ""} and cannot be edited. Implement it
       to start work on the issue.
     </div>

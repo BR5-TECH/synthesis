@@ -45,5 +45,5 @@ For the general rules of a row (fields, labels, milestones, updates of a proposa
 - A feature with no HLD citation. Cite the HLD feature, or say that the feature is off-HLD and ask the author.
 - A story with no scenario, or a scenario whose `Then` line nobody can observe.
 - Scenarios that describe clicks and screens in place of behavior.
-- Tasks or tasks inside the feature body. They come in the next stage.
+- Tasks inside the feature body. They come in the next stage.
 - One feature for a whole HLD capability, or ten features for one small HLD feature.

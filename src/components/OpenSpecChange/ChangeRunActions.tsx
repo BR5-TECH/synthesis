@@ -31,7 +31,7 @@ export function RefusalRoutes({ refusal }: { refusal: StartRefusal }) {
 /**
  * OCW-FR-EKYF: a refused start, as the surface states it. An OpenSpec
  * failure renders its notice and states that no run started. The tab is the
- * tab of the change, so the notice offers no Open change (OFN-FR-RLSO).
+ * tab of the change, so the notice offers no Open OpenSpec change (OFN-FR-RLSO).
  * `onRetry` starts the same run again (OFN-FR-CBLG).
  */
 export function RefusalStatement({

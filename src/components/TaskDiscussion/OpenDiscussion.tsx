@@ -86,7 +86,7 @@ function statementFor(
     // DCR-FR-AMLR: talking about a proposed task decides nothing.
     return {
       lead: `This begins a discussion about part ${hunk.position} of ${hunk.total} of the decomposition.`,
-      hint: "The proposed change is not decided by this discussion. Accept or reject it on its card.",
+      hint: "The proposed task is not decided by this discussion. Accept or reject it on its card.",
     };
   }
   if (state === "hunk" && hunk?.reference.kind === "newChangeSubject") {

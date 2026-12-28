@@ -282,7 +282,7 @@ describe("CVP-FR-54: the owner decides where an available discussion goes", () =
         subject: "s",
       });
     });
-    expect(result.current.tabs.some((t) => t.id === "task:d1")).toBe(true);
+    expect(result.current.tabs.some((t) => t.id === "draft:d1")).toBe(true);
     expect(convTabs(result.current.tabs)).toHaveLength(0);
   });
 

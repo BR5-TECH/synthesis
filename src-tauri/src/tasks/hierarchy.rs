@@ -15,7 +15,7 @@ pub(super) fn tasks_dir(root: &fs::RootFs) -> PathBuf {
 /// The typed "not found" every operation on the tasks root answers a path that
 /// no longer names what it named with (DRS-FR-35).
 pub(super) fn no_such_folder(path: &str) -> String {
-    format!("no such changes folder: {path:?}")
+    format!("no such tasks folder: {path:?}")
 }
 
 /// Whether `dir` is a **task folder** rather than one of the author's: it
@@ -298,10 +298,10 @@ pub(super) fn merge_dir_into(
 /// (DRS-FR-29): the path is the state, and the id says nothing about it.
 pub(super) fn find_task(root: &fs::RootFs, id: &str) -> Result<TaskAt, String> {
     if !is_valid_task_id(id) {
-        return Err(format!("invalid change id: {id:?}"));
+        return Err(format!("invalid task id: {id:?}"));
     }
     let (_, tasks) = scan_tasks_root(root);
-    tasks.into_iter().find(|d| d.id == id).ok_or_else(|| format!("change not found: {id}"))
+    tasks.into_iter().find(|d| d.id == id).ok_or_else(|| format!("task not found: {id}"))
 }
 
 /// The directory a task filed in `folder` would sit at, through the escape
@@ -309,7 +309,7 @@ pub(super) fn find_task(root: &fs::RootFs, id: &str) -> Result<TaskAt, String> {
 /// existing task with [`find_task`].
 pub(super) fn task_dir_in(root: &fs::RootFs, folder: &str, id: &str) -> Result<PathBuf, String> {
     if !is_valid_task_id(id) {
-        return Err(format!("invalid change id: {id:?}"));
+        return Err(format!("invalid task id: {id:?}"));
     }
     Ok(resolve_folder_path(root, folder)?.join(id))
 }
@@ -391,7 +391,7 @@ pub fn task_publication_path(root: &fs::RootFs, id: &str) -> Result<PathBuf, Str
 /// folder uses.
 pub(super) fn resolve_folder_path(root: &fs::RootFs, folder: &str) -> Result<PathBuf, String> {
     if !is_valid_folder_path(folder) {
-        return Err(format!("invalid changes folder path: {folder:?}"));
+        return Err(format!("invalid tasks folder path: {folder:?}"));
     }
     if folder.is_empty() {
         return Ok(tasks_dir(root));
@@ -509,7 +509,7 @@ pub(super) fn reject_symlinked_components(
         current.push(segment);
         if let Ok(meta) = root.file_info(&current) {
             if meta.kind == fs::EntryKind::Symlink {
-                return Err(format!("refusing to follow a symlink in this change: {path}"));
+                return Err(format!("refusing to follow a symlink in this task: {path}"));
             }
         }
     }

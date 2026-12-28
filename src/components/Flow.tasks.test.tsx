@@ -59,14 +59,14 @@ const twoTasks = (linked = false, extra: Record<string, unknown> = {}) =>
     item("t2", "task", { parentId: "f1", name: "Card form" }),
   ]);
 
-/** FLO-FR-NRBV: select the item, then take the Create task action of its panel. */
+/** FLO-FR-NRBV: select the item, then take the Write text action of its panel. */
 const createTaskOf = (id: string) => {
   selectItem(id);
-  return within(panel()).getByRole("button", { name: "Create change" });
+  return within(panel()).getByRole("button", { name: "Write text" });
 };
 
-describe("Create task (FLO-FR-NRBV)", () => {
-  it("FLO-FR-NRBV: Create task invokes \"create task (name)\" with the item's name, stores the id, and opens the task", async () => {
+describe("Write text (FLO-FR-NRBV)", () => {
+  it("FLO-FR-NRBV: Write text invokes \"create task (name)\" with the item's name, stores the id, and opens the task", async () => {
     const b = flowBackend(twoTasks());
     b.on.create_task = (args) => ({
       task: { id: "d-9", name: String(args.name), status: "active" },
@@ -101,7 +101,7 @@ describe("Create task (FLO-FR-NRBV)", () => {
 
     await userEvent.click(createTaskOf("t1"));
     expect(await within(itemEl("t1")).findByRole("alert")).toHaveTextContent(
-      "The change was not created. The tasks store is not valid.",
+      "The task was not created. The tasks store is not valid.",
     );
     expect(findItem(planOf(flows), "t1")!.draftId).toBeUndefined();
     expect(onOpenTask).not.toHaveBeenCalled();
@@ -133,7 +133,7 @@ describe("Create task (FLO-FR-NRBV)", () => {
     const button = createTaskOf("t1");
     fireEvent.click(button);
     fireEvent.click(button);
-    fireEvent.click(within(panel()).getByRole("button", { name: "Creating change…" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Creating the text…" }));
     await waitFor(() => expect(callsOf(b, "create_task")).toHaveLength(1));
     await act(async () =>
       answer({ task: { id: "d-9", name: "Tokenize", status: "active" }, file: "Tokenize.md" }),
@@ -143,7 +143,7 @@ describe("Create task (FLO-FR-NRBV)", () => {
     expect(findItem(planOf(flows), "t1")!.draftId).toBe("d-9");
   });
 
-  it("FLO-FR-NRBV: a defect with no task link offers Create task, which stores the new task on the defect", async () => {
+  it("FLO-FR-NRBV: a defect with no text offers Write text, which stores the new task on the defect", async () => {
     const b = flowBackend(
       plan([
         item("m1", "milestone"),
@@ -163,24 +163,24 @@ describe("Create task (FLO-FR-NRBV)", () => {
     expect(findItem(planOf(flows), "x1")!.draftId).toBe("d-5");
   });
 
-  it("FLO-FR-NRBV: a task with a task link offers no Create task, and a container never does", async () => {
+  it("FLO-FR-NRBV: a plan item with a text offers no Write text, and a container never does", async () => {
     const b = flowBackend(twoTasks(true));
     await renderFlow(b);
 
     selectItem("t1");
-    expect(within(panel()).queryByRole("button", { name: "Create change" })).toBeNull();
+    expect(within(panel()).queryByRole("button", { name: "Write text" })).toBeNull();
     selectItem("f1");
-    expect(within(panel()).queryByRole("button", { name: "Create change" })).toBeNull();
+    expect(within(panel()).queryByRole("button", { name: "Write text" })).toBeNull();
   });
 
   it("FLO-FR-CMPK, FLO-FR-NRBV: a card never shows a task action, also before or after a selection", async () => {
     const b = flowBackend(twoTasks());
     await renderFlow(b);
 
-    expect(within(itemEl("t2")).queryByRole("button", { name: "Create change" })).toBeNull();
+    expect(within(itemEl("t2")).queryByRole("button", { name: "Write text" })).toBeNull();
     selectItem("t2");
-    expect(within(itemEl("t2")).queryByRole("button", { name: "Create change" })).toBeNull();
-    expect(within(panel()).getByRole("button", { name: "Create change" })).toBeEnabled();
+    expect(within(itemEl("t2")).queryByRole("button", { name: "Write text" })).toBeNull();
+    expect(within(panel()).getByRole("button", { name: "Write text" })).toBeEnabled();
   });
 });
 
@@ -193,7 +193,7 @@ describe("the task row (FLO-FR-QZUR)", () => {
     b.on.open_task = (args) => ({ id: args.id, name: "tokenize-cards" });
     await renderFlow(b);
 
-    const row = await within(itemEl("t1")).findByRole("button", { name: "Open change tokenize-cards" });
+    const row = await within(itemEl("t1")).findByRole("button", { name: "Open task tokenize-cards" });
     await userEvent.click(row);
     await waitFor(() => expect(callsOf(b, "open_task")).toEqual([{ id: "d-1" }]));
   });
@@ -211,12 +211,12 @@ describe("the task row (FLO-FR-QZUR)", () => {
     b.on.open_task = () => Promise.reject({ code: "task_not_found", message: "The task d-4 is not in this worktree." });
     const { flows } = await renderFlow(b);
 
-    await userEvent.click(await within(itemEl("x1")).findByRole("button", { name: "Open change decline-message" }));
+    await userEvent.click(await within(itemEl("x1")).findByRole("button", { name: "Open task decline-message" }));
     await waitFor(() => expect(visibleToasts()).toHaveLength(1));
     expect(callsOf(b, "open_task")).toEqual([{ id: "d-4" }]);
     expect(visibleToasts()[0]).toMatchObject({
       level: "Error",
-      title: "Change not opened",
+      title: "Task not opened",
       body: "The task d-4 is not in this worktree.",
     });
     expect(findItem(planOf(flows), "x1")!.draftId).toBe("d-4");
@@ -228,7 +228,7 @@ describe("the task row (FLO-FR-QZUR)", () => {
     const onOpenTaskById = vi.fn();
     await renderFlow(b, { onOpenTaskById });
 
-    await userEvent.click(within(itemEl("t1")).getByRole("button", { name: "Open change d-1" }));
+    await userEvent.click(within(itemEl("t1")).getByRole("button", { name: "Open task d-1" }));
     expect(onOpenTaskById).toHaveBeenCalledWith("d-1");
   });
 
@@ -238,34 +238,34 @@ describe("the task row (FLO-FR-QZUR)", () => {
     const { flows } = await renderFlow(b);
 
     const warning = await within(itemEl("t1")).findByTestId("flow-task-missing");
-    expect(warning).toHaveTextContent("Change d-1 is missing");
-    expect(within(itemEl("t1")).queryByRole("button", { name: /^Open change/ })).toBeNull();
+    expect(warning).toHaveTextContent("Task text d-1 is missing");
+    expect(within(itemEl("t1")).queryByRole("button", { name: /^Open task/ })).toBeNull();
     await userEvent.click(within(warning).getByRole("button", { name: "Unlink" }));
     expect(findItem(planOf(flows), "t1")!.draftId).toBeUndefined();
   });
 
-  it("FLO-FR-QZUR, PVC-FR-HMJD: the panel of an item with a missing linked change names a change, not a task", async () => {
+  it("FLO-FR-QZUR, PVC-FR-HMJD: the panel of an item with a missing task text says so", async () => {
     const b = flowBackend(twoTasks(true));
     b.delivery = { items: [itemState("t1", "not_started", { taskMissing: true })] };
     await renderFlow(b);
 
     selectItem("t1");
-    expect(await within(panel()).findByText("The linked change d-1 is missing.")).toBeInTheDocument();
-    expect(within(panel()).queryByText(/linked task/)).toBeNull();
+    expect(await within(panel()).findByText("The task text d-1 is missing.")).toBeInTheDocument();
+    expect(within(panel()).queryByText(/draft|change/i)).toBeNull();
   });
 });
 
-describe("Link task (FLO-FR-RMVR)", () => {
-  it("FLO-FR-RMVR: Link task lists the worktree's tasks that no other item of this Flow links, and stores the choice", async () => {
+describe("Use an existing task (FLO-FR-RMVR)", () => {
+  it("FLO-FR-RMVR: Use an existing task lists the worktree's tasks that no other item of this Flow links, and stores the choice", async () => {
     const b = flowBackend(twoTasks(true));
     b.tasks = [task("d-1", "Linked by t1"), task("d-2", "Free task"), task("d-3", "Other free")];
     const { flows } = await renderFlow(b);
 
     selectItem("t2");
-    const picker = within(panel()).getByRole("combobox", { name: "Link change" });
+    const picker = within(panel()).getByRole("combobox", { name: "Use an existing task" });
     await waitFor(() => expect(within(picker).getAllByRole("option")).toHaveLength(3));
     expect(within(picker).getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Link change…",
+      "Use an existing task…",
       "Free task",
       "Other free",
     ]);
@@ -278,7 +278,7 @@ describe("Link task (FLO-FR-RMVR)", () => {
     const { flows } = await renderFlow(b);
 
     selectItem("t1");
-    await userEvent.click(within(panel()).getByRole("button", { name: "Unlink change" }));
+    await userEvent.click(within(panel()).getByRole("button", { name: "Unlink" }));
     expect(findItem(planOf(flows), "t1")!.draftId).toBeUndefined();
     expect(b.calls.some((c) => /^(delete|rename|set)_task/.test(c.cmd))).toBe(false);
   });
@@ -292,8 +292,8 @@ describe("Link task (FLO-FR-RMVR)", () => {
 
     selectItem("t2");
     await advance(0);
-    const picker = within(panel()).getByRole("combobox", { name: "Link change" });
-    expect(within(picker).getAllByRole("option").map((o) => o.textContent)).toEqual(["Link change…"]);
+    const picker = within(panel()).getByRole("combobox", { name: "Use an existing task" });
+    expect(within(picker).getAllByRole("option").map((o) => o.textContent)).toEqual(["Use an existing task…"]);
     await advance(FLUSH_DELAY_MS);
     expect(loggedText(b)).toContain("tasks not listed for the Flow");
     expect(loggedText(b)).toContain("tasks_store_invalid");
@@ -306,7 +306,7 @@ describe("Link task (FLO-FR-RMVR)", () => {
     await renderFlow(b);
 
     selectItem("t1");
-    expect(within(panel()).queryByRole("button", { name: "Unlink change" })).toBeNull();
+    expect(within(panel()).queryByRole("button", { name: "Unlink" })).toBeNull();
   });
 });
 
@@ -443,7 +443,7 @@ describe("the footprint (FLO-FR-ZEJU)", () => {
 
     selectItem("f1");
     expect(within(panel()).queryByRole("combobox", { name: "Add path" })).toBeNull();
-    expect(within(panel()).queryByRole("combobox", { name: "Link change" })).toBeNull();
+    expect(within(panel()).queryByRole("combobox", { name: "Use an existing task" })).toBeNull();
     expect(screen.queryByText("Footprint")).toBeNull();
   });
 });

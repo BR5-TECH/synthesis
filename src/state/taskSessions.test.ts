@@ -326,15 +326,15 @@ describe("TaskSessionStore", () => {
       store.select("d1", "ui/NAW.md");
       const surface = (path: string) =>
         documentSurface(store.key("d1", path), "wysiwyg");
-      holdTabScroll("task:d1", surface("ui/NAW.md"), 640);
-      holdTabScroll("task:d1", surface("ui/NAW.md.bak"), 20);
+      holdTabScroll("draft:d1", surface("ui/NAW.md"), 640);
+      holdTabScroll("draft:d1", surface("ui/NAW.md.bak"), 20);
 
       store.renamePath("d1", "ui/NAW.md", "ui/NAW-new-artifact.md");
 
       expect(store.docs.get(store.key("d1", "ui/NAW.md"))).toBeUndefined();
-      expect(tabScrollOf("task:d1", surface("ui/NAW-new-artifact.md"))).toBe(640);
-      expect(tabScrollOf("task:d1", surface("ui/NAW.md"))).toBe(0);
-      expect(tabScrollOf("task:d1", surface("ui/NAW.md.bak"))).toBe(20);
+      expect(tabScrollOf("draft:d1", surface("ui/NAW-new-artifact.md"))).toBe(640);
+      expect(tabScrollOf("draft:d1", surface("ui/NAW.md"))).toBe(0);
+      expect(tabScrollOf("draft:d1", surface("ui/NAW.md.bak"))).toBe(20);
     });
 
     it("moves a renamed folder's whole subtree", () => {

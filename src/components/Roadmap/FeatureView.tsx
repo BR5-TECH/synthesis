@@ -52,7 +52,7 @@ export interface FeatureTabLayout {
 export interface TaskEntry {
   key: string;
   title: string;
-  /** The mark of the entry, such as `no task yet`. */
+  /** The mark of the entry, such as `not in the plan`. */
   mark: string | null;
 }
 

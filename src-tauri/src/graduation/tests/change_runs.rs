@@ -205,7 +205,7 @@ fn an_apply_start_enqueues_a_taskless_run_of_the_change() {
     assert!(data.instruction.is_none() && data.thread_id.is_none() && data.requester.is_none());
     assert_eq!(run.input.task_id, "");
     assert_eq!(run.input.task_name, "");
-    let prompt = format!("Apply the OpenSpec change \"{CHANGE}\": implement its tasks.");
+    let prompt = format!("Apply the OpenSpec change \"{CHANGE}\": implement its OpenSpec tasks.");
     assert_eq!(run.input.prompt, prompt);
     assert_eq!(run.input.prompt_checksum, crate::fs::sha256_bytes(prompt.as_bytes()));
     assert_eq!(run.standing_work, StandingWork::Keep);

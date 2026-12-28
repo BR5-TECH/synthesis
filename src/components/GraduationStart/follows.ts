@@ -67,7 +67,7 @@ export function useFollowedRun(input: FollowedRunInput): FollowedRun {
     settled: !followsRunId || result !== null,
     statement: !followsRunId
       ? null
-      : (result?.statement ?? "Reading the run this change follows…"),
+      : (result?.statement ?? "Reading the run this task follows…"),
     chosePlace: () => {
       placeChosen.current = true;
     },

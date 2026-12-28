@@ -343,7 +343,7 @@ fn a_call_with_a_hunk_and_a_new_task_runs_both() {
     .unwrap();
     let last = thread.comments.last().unwrap();
     assert!(matches!(last.author, Participant::Human { .. }));
-    assert!(last.body.starts_with("Accepted the proposed change “a”"));
+    assert!(last.body.starts_with("Accepted the proposed task “a”"));
     assert!(last.body.ends_with("\n\nDecided by arch on the author's instruction: “arch”"));
     assert_eq!(last.body.matches("\n\n").count(), 1);
 }
@@ -371,7 +371,7 @@ fn a_confirm_entry_with_the_decomposition_id_confirms_it() {
     assert_eq!(record.superseded.expect("marker").set_id, f.set_id());
     let last = f.thread().comments.last().cloned().unwrap();
     assert!(matches!(last.author, Participant::Human { .. }));
-    assert!(last.body.starts_with("Decomposition confirmed. This change is superseded by"));
+    assert!(last.body.starts_with("Decomposition confirmed. This task is superseded by"));
     assert!(last
         .body
         .ends_with("\n\nDecided by arch on the author's instruction: “confirm the decomposition”"));

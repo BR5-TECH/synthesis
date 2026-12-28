@@ -39,7 +39,7 @@ export function decisionMessage(error: string): string {
     return "This edit has already been decided.";
   }
   if (error.includes(PROPOSAL_ERRORS.pathMissing)) {
-    return "That file is no longer in the change, so this edit cannot be applied.";
+    return "That file is no longer in the task, so this edit cannot be applied.";
   }
   // DCP-FR-11: the proposal's conversation is resolved, and a decision there
   // would append into it. Reopening it is what lets the decision through.
@@ -50,10 +50,10 @@ export function decisionMessage(error: string): string {
     return "The prompt file could not be written. Nothing was changed.";
   }
   if (error.includes(PROPOSAL_ERRORS.acceptanceInProgress)) {
-    return "Another edit to this change is still being applied. Try again in a moment.";
+    return "Another edit to this task is still being applied. Try again in a moment.";
   }
   if (error.includes(PROPOSAL_ERRORS.historyRecoveryFailed)) {
-    return "This change's History could not be reconciled, so nothing about it can be decided until it is.";
+    return "This task's History could not be reconciled, so nothing about it can be decided until it is.";
   }
   if (error.includes(PROPOSAL_ERRORS.notFound)) {
     return "This proposed edit is no longer available.";
@@ -127,23 +127,23 @@ export function newTaskMessage(error: unknown, fallback: string): string {
   const code = typeof error === "string" ? error : error instanceof Error ? error.message : "";
   const comment = identityBlockText(code);
   if (comment !== null) return comment;
-  if (code.includes("already_decided")) return "This proposed change has already been decided.";
-  if (code.includes("proposal_not_found")) return "This proposed change is no longer available.";
-  if (code.includes("task_not_found")) return "The original change is no longer in the project. Nothing was changed.";
-  if (code.includes("decomposition_confirmed")) return "The decomposition of this change is confirmed.";
+  if (code.includes("already_decided")) return "This proposed task has already been decided.";
+  if (code.includes("proposal_not_found")) return "This proposed task is no longer available.";
+  if (code.includes("task_not_found")) return "The original task is no longer in the project. Nothing was changed.";
+  if (code.includes("decomposition_confirmed")) return "The decomposition of this task is confirmed.";
   if (code.includes("new_task_proposal_pending")) {
-    return "A proposed change is still waiting for a decision. Decide it first.";
+    return "A proposed task is still waiting for a decision. Decide it first.";
   }
   if (code.includes("nothing_accepted")) {
-    return "No proposed change is accepted, so there is no decomposition to confirm.";
+    return "No proposed task is accepted, so there is no decomposition to confirm.";
   }
-  if (code.includes("task_archived")) return "This change is archived. Restore it to decide its proposals.";
-  if (code.includes("task_graduated")) return "This change is implemented, so its proposals can not be decided.";
+  if (code.includes("task_archived")) return "This task is archived. Restore it to decide its proposals.";
+  if (code.includes("task_graduated")) return "This task is implemented, so its proposals can not be decided.";
   if (code.includes("task_locked_by_graduation")) {
-    return "An implementation run holds this change. Decide when the run ends.";
+    return "An implementation run holds this task. Decide when the run ends.";
   }
   if (code.includes("task_github_shadow")) {
-    return "This change mirrors a GitHub issue, so its proposals can not be decided.";
+    return "This task mirrors a GitHub issue, so its proposals can not be decided.";
   }
   if (code.includes("discussion_resolved")) {
     return "The discussion this proposal was posted in is resolved. Reopen it to decide. Nothing was changed.";

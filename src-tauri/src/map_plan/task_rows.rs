@@ -1,5 +1,5 @@
-//! MPR-FR-GVOD to MPR-FR-YQBK: the rows that rework the unpublished change
-//! requests of a feature, and the order of the tasks of a proposal.
+//! MPR-FR-GVOD to MPR-FR-YQBK: the rows that rework the unpublished tasks
+//! of a feature, and the order of the tasks of a proposal.
 //! No row of this file makes a request to GitHub.
 
 use super::applying::{failed, Applied};
@@ -17,7 +17,7 @@ use crate::logging::BUFFER;
 use crate::project::ProjectState;
 
 fn unavailable() -> Applied {
-    failed(ERR_CHANGE_UNAVAILABLE, "The change is no task without a task any more.")
+    failed(ERR_CHANGE_UNAVAILABLE, "This task is in the plan already, or it is gone.")
 }
 
 /// MPR-FR-INZT: whether the task is an unpublished task that is not in the plan
@@ -31,13 +31,13 @@ fn is_open<R: tauri::Runtime>(app: &tauri::AppHandle<R>, task_id: &str) -> bool 
     recorded && crate::graduation::require_unlocked_task(app, task_id).is_ok()
 }
 
-/// MPR-FR-NVRH: the field changed since the agent read the change.
+/// MPR-FR-NVRH: the field changed since the agent read the task.
 fn edited(field: &str) -> Applied {
     let conflict = RowConflict { field: field.to_string(), current: None };
     Applied::Failed(
         RowError {
             code: ERR_CHANGED_ON_TRACKER.to_string(),
-            message: "The change was edited after the proposal was made.".to_string(),
+            message: "The task was edited after the proposal was made.".to_string(),
             conflict: Some(Box::new(conflict)),
             ..RowError::default()
         },
@@ -70,7 +70,7 @@ pub(super) fn modify_draft<R: tauri::Runtime>(
             return edited(field);
         }
     }
-    let write_failed = || failed("write_failed", "The change could not be written.");
+    let write_failed = || failed("write_failed", "The task could not be written.");
     if let Some(body) = change("body").and_then(|c| text(&c.after)) {
         let Ok(agent) = super::reprepare::proposing_agent(store, proposal) else {
             return write_failed();
@@ -123,7 +123,7 @@ pub(super) fn drop_draft<R: tauri::Runtime>(
     }
     let archived = crate::tasks::TaskStatus::Archived;
     if crate::tasks::set_task_status_impl(&root, id, archived).is_err() {
-        return failed("write_failed", "The change could not be archived.");
+        return failed("write_failed", "The task could not be archived.");
     }
     crate::tasks::announce(app, crate::tasks::TaskChange::record_of(id));
     crate::synthesis_store::state::share_task(app, id);

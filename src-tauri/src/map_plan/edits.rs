@@ -494,7 +494,7 @@ fn edit_create(
     Ok(RowFields::CreateIssue(next))
 }
 
-/// MPR-FR-GOKE: the fields of the new issue or the new change at `at` with
+/// MPR-FR-GOKE: the fields of the new issue or the new task at `at` with
 /// `edits` over them. It reads no plan, so it checks the shape of the edits
 /// alone.
 pub fn edited_fields(

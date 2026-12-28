@@ -214,7 +214,7 @@ describe("the rail's Restart", () => {
     await waitFor(() => expect(region).toHaveAttribute("data-run", "r2"));
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        within(region).getByRole("button", { name: "Open change" }),
+        within(region).getByRole("button", { name: "Open task" }),
       ),
     );
   });
@@ -350,7 +350,7 @@ describe("after an accepted restart", () => {
     await waitFor(() => expect(region).toHaveAttribute("data-run", "r2"));
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        within(region).getByRole("button", { name: "Open change" }),
+        within(region).getByRole("button", { name: "Open task" }),
       ),
     );
     expect(rowButton("Run r2")).toHaveAttribute("aria-current", "true");
@@ -379,7 +379,7 @@ describe("after an accepted restart", () => {
     expect(rowButton("Run r2")).toHaveAttribute("aria-current", "true");
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        within(region).getByRole("button", { name: "Open change" }),
+        within(region).getByRole("button", { name: "Open task" }),
       ),
     );
   });

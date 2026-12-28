@@ -36,7 +36,7 @@ pub const UPDATE_NAMED_TWICE: &str =
 pub const UPDATE_CHANGE_IS_DIAGRAM: &str = "The change you named is a diagram change, so this tool can not update it. Update it with `propose_diagram_changes`.";
 
 /// PDC contract surface, PVC-FR-VBPY: the texts above as `propose_task_edits`
-/// says them. A proposed hunk of a change is an "edit". The prompt-file tools
+/// says them. A proposed hunk of a task is an "edit". The prompt-file tools
 /// keep the texts above (PPC contract surface).
 pub const UPDATE_MALFORMED_EDIT: &str =
     "Each update gives `action`: `change` or `withdraw` with the `id` of an edit, or `add` with no `id`.";
@@ -50,7 +50,7 @@ pub const UPDATE_EDIT_IS_DIAGRAM: &str = "The edit you named is a diagram edit, 
 
 /// The word a tool uses for one proposed hunk in the text of `updates`.
 ///
-/// PVC-FR-VBPY: a hunk of a proposal to the prompt of a change is an "edit".
+/// PVC-FR-VBPY: a hunk of a proposal to the prompt of a task is an "edit".
 /// A hunk of a proposal to a Prompt file or a project document stays a
 /// "change" (PPC contract surface).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

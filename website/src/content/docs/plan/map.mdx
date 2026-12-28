@@ -70,7 +70,7 @@ Each card shows its kind, its issue number, its name, and its status. These mark
 | --- | --- |
 | `blocked` | It waits for work that is not done, or its status on GitHub is the Blocked status |
 | `overlap` | It can change the same files as another task, and the two have no order |
-| `change` | A change in Synthesis belongs to it |
+| `text` | It has a text that an agent can implement |
 | `proposed` | An agent proposes an edit of it |
 
 **Status** in the toolbar hides the statuses that you do not want to see. **Blocked only**, in the same menu, shows what is stuck.
@@ -83,7 +83,7 @@ Synthesis finds an overlap from the **Footprint** of a task, which is the list o
 - Drag a card to another milestone or feature, or to another place in its column.
 - To add a milestone, a feature, a task, or a defect, select the **+** button at the top right of the board.
 
-With a Flow file, Synthesis saves each edit in the file. With a GitHub Project, the edits go to GitHub at once. Footprints, references, and the links to changes stay on your computer. If somebody changed the issue at the same time, the card says so, and your edit is not applied.
+With a Flow file, Synthesis saves each edit in the file. With a GitHub Project, the edits go to GitHub at once. Footprints, references, and the links to task texts stay on your computer. If somebody changed the issue at the same time, the card says so, and your edit is not applied.
 
 <Aside type="caution" title="Ready means approved">
 When you set an issue to the Ready status in Synthesis, you approve it in the Factory. At the level **Run to next gate**, its run can start at once. The status menu shows `approves` beside it. A change of the status on GitHub itself approves nothing.
@@ -95,23 +95,23 @@ Right-click a card and select **Discuss**, or open the discussion at the right f
 
 The answer has a **Plan proposal**. Select **Review** on it. Each row is one new item or one edit. Select **Accept** or **Reject** for each row, or **Accept all**. Nothing changes in the plan before you accept it.
 
-## Take a Ready task
+## Take a ready issue
 
-You can take an issue and implement it as a single change. This works with a GitHub Project, for open issues of the Type `Task` in the Ready status.
+You can take an issue and implement it as a single task. This works with a GitHub Project, for open issues of the Type `Task` in the Ready status.
 
 <Steps>
 
-1. In the Git panel, open **Ready tasks**. If the list is old, select **Refresh**.
+1. In the Git panel, open **Ready issues**. If the list is old, select **Refresh**.
 
-2. Select **Claim and implement** on a task. Synthesis moves the issue to the In Progress status and makes a change with its text.
+2. Select **Claim and implement** on an issue. Synthesis moves the issue to the In Progress status and makes a task with its text.
 
-3. Select the options of the run in the dialog that opens. See [Implement a change](/synthesis/work/implement-a-change/).
+3. Select the options of the run in the dialog that opens. See [Implement a task](/synthesis/work/implement-a-task/).
 
 </Steps>
 
-If you close the dialog, the change stays in the list with **Implement**. If a claim stops in the middle, **Retry** finishes it.
+If you close the dialog, the task stays below **Claimed tasks** with **Implement**. If a claim stops in the middle, **Retry** finishes it.
 
-You can also open a Ready task in the Map and select **Claim and implement** there. To read the list on a timer, set **Polling interval** in **GitHub Project settings**.
+You can also open a ready issue in the Map and select **Claim and implement** there. To read the list on a timer, set **Polling interval** in **GitHub Project settings**.
 
 ## Show the specifications
 

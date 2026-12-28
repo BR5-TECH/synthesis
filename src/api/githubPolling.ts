@@ -53,8 +53,8 @@ export const pollGithubReadyIssues = () =>
   invoke<GithubPollingView>("poll_github_ready_issues");
 
 /** GPP-FR-IFVC: move the issue to the In Progress status and create its shadow task. */
-export const claimGithubTask = (issueNumber: number) =>
-  invoke<GithubClaimResult>("claim_github_task", { issueNumber });
+export const claimReadyIssue = (issueNumber: number) =>
+  invoke<GithubClaimResult>("claim_ready_issue", { issueNumber });
 
 /** GPP-FR-TOED: finish the local steps of a pending claim. */
 export const retryGithubClaim = (issueNumber: number) =>
@@ -65,5 +65,5 @@ export const acknowledgeGithubClaim = (issueNumber: number) =>
   invoke<void>("acknowledge_github_claim", { issueNumber });
 
 /** GPP-FR-WOLE: open a ready issue's issue in the default browser. */
-export const openGithubTaskIssue = (issueNumber: number) =>
-  invoke<void>("open_github_task_issue", { issueNumber });
+export const openReadyIssue = (issueNumber: number) =>
+  invoke<void>("open_ready_issue", { issueNumber });

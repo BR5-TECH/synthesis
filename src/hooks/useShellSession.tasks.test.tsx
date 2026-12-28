@@ -154,14 +154,14 @@ describe("task tabs (NAW-FR-02 / NAW-FR-13 / TAB-FR-17 / TAB-FR-18)", () => {
 
     await act(async () => await result.current.createTask({}));
     const afterFirst = result.current.tabs.length;
-    expect(result.current.activeTab).toBe("task:d1");
+    expect(result.current.activeTab).toBe("draft:d1");
 
     // Open something else, then ask for the same task again.
     act(() => result.current.activateTab("dashboard"));
     act(() => result.current.openTask({ id: "d1", name: "task 1" }));
 
     expect(result.current.tabs).toHaveLength(afterFirst);
-    expect(result.current.activeTab).toBe("task:d1");
+    expect(result.current.activeTab).toBe("draft:d1");
   });
 
   it("TAB-FR-17, TAB-FR-04: a task and an artifact of the same name coexist in the strip", async () => {
@@ -176,7 +176,7 @@ describe("task tabs (NAW-FR-02 / NAW-FR-13 / TAB-FR-17 / TAB-FR-18)", () => {
 
     // Two tabs, two ids: `draft:` and `art:` never collide, which is the whole
     // point of keying a task tab by the task's id rather than by a path.
-    expect(result.current.tabs.some((t) => t.id === "task:spec.md")).toBe(true);
+    expect(result.current.tabs.some((t) => t.id === "draft:spec.md")).toBe(true);
     expect(result.current.tabs.some((t) => t.id === "art:spec.md")).toBe(true);
     expect(result.current.activeTab).toBe("art:spec.md");
   });
@@ -244,7 +244,7 @@ describe("task tabs (NAW-FR-02 / NAW-FR-13 / TAB-FR-17 / TAB-FR-18)", () => {
     // Nothing is torn down over an unwritable task, and the author is put in
     // front of the tab that blocked it.
     expect(proceeded).toBe(false);
-    expect(result.current.activeTab).toBe("task:d1");
+    expect(result.current.activeTab).toBe("draft:d1");
   });
 
   it("NAW-FR-23 / TAB-FR-18: closing a task tab writes it, and keeps the task", async () => {
@@ -254,7 +254,7 @@ describe("task tabs (NAW-FR-02 / NAW-FR-13 / TAB-FR-17 / TAB-FR-18)", () => {
     await act(async () => await result.current.createTask({}));
     act(() => edit(result.current.tasks, "d1", "typed then closed"));
 
-    await act(async () => await result.current.closeTab("task:d1"));
+    await act(async () => await result.current.closeTab("draft:d1"));
 
     const save = invokeMock.mock.calls.find(
       (c) => c[0] === "save_task_file_contents",
@@ -282,11 +282,11 @@ describe("task tabs (NAW-FR-02 / NAW-FR-13 / TAB-FR-17 / TAB-FR-18)", () => {
       return undefined;
     });
 
-    await act(async () => await result.current.closeTab("task:d1"));
+    await act(async () => await result.current.closeTab("draft:d1"));
 
     // The tab stays open in front of the author, with the content still in it.
     expect(result.current.tabs.some((t) => t.draftId === "d1")).toBe(true);
-    expect(result.current.activeTab).toBe("task:d1");
+    expect(result.current.activeTab).toBe("draft:d1");
     expect(result.current.tasks.isDirty("d1")).toBe(true);
   });
 
@@ -399,7 +399,7 @@ describe("task failures are toasts (NTF-FR-DRFT)", () => {
     await act(async () => result.current.openTaskById("gone"));
     expect(visibleToasts().find((t) => t.key === "task-open-failed")).toMatchObject({
       level: "Error",
-      title: "Change not opened",
+      title: "Task not opened",
       body: "task_not_found",
       address: null,
     });
@@ -419,7 +419,7 @@ describe("task failures are toasts (NTF-FR-DRFT)", () => {
     });
     expect(visibleToasts().find((t) => t.key === "task-create-failed")).toMatchObject({
       level: "Error",
-      title: "Change not created",
+      title: "Task not created",
       body: "tasks_store_malformed",
     });
     expect(result.current.tabs.some((t) => t.kind === "draft")).toBe(false);

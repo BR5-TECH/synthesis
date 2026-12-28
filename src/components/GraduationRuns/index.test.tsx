@@ -497,7 +497,7 @@ describe("the run region", () => {
     expect(region.lastElementChild).toBe(foot);
     expect(foot!.querySelector(".graduation__actions")).not.toBeNull();
     expect(
-      within(foot!).getByRole("button", { name: "Open change" }),
+      within(foot!).getByRole("button", { name: "Open task" }),
     ).toBeInTheDocument();
   });
 
@@ -520,7 +520,7 @@ describe("the run region", () => {
   it("GRU-FR-RZDI: every run routes to its source task, by id", async () => {
     const onOpenTask = vi.fn();
     await open({ onOpenTask });
-    await userEvent.click(await screen.findByRole("button", { name: "Open change" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open task" }));
     expect(onOpenTask).toHaveBeenCalledWith("task-r1");
   });
 
@@ -536,7 +536,7 @@ describe("the run region", () => {
       [...region.querySelectorAll(".graduation__actions button")].map(
         (button) => button.textContent,
       ),
-    ).toEqual(["Open change", "Pause", "Discard run"]);
+    ).toEqual(["Open task", "Pause", "Discard run"]);
     expect(screen.queryByRole("button", { name: /graduate|implement/i })).toBeNull();
   });
 

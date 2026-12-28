@@ -254,12 +254,12 @@ fn a_marker_goes_after_the_title() {
 fn the_next_id_follows_the_capability_and_is_never_used_again() {
     let index = |text: &str| index_of(vec![("docs/HLD.md".into(), Some(text.into()))], &[]);
     let hld = "### Factory\n- **FA-1 A.** x\n- **FA-7 B.** x\n- **ZZ-9 Odd.** x\n\
-               ### DR: Tasks\n### Family\n### WS: Space\n- **WS-2 C.** x";
+               ### DR: Drafts\n### Family\n### WS: Space\n- **WS-2 C.** x";
     for (name, capability, cited, expected) in [
         ("after the highest", Some("Factory"), vec![], "FA-8"),
         ("a removed feature that the plan cites", Some("Factory"), vec!["FA-30"], "FA-31"),
         ("another prefix does not count", Some("WS: Space"), vec!["FA-30"], "WS-3"),
-        ("the code of an empty capability", Some("DR: Tasks"), vec![], "DR-1"),
+        ("the code of an empty capability", Some("DR: Drafts"), vec![], "DR-1"),
         ("a prefix in use grows", Some("Family"), vec![], "FAM-1"),
         ("no capability", None, vec![], "FT-1"),
     ] {

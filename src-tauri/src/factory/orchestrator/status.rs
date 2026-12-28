@@ -118,7 +118,7 @@ impl StatusView {
     }
 }
 
-/// FOR-FR-VZGN: the task of a task or a defect. The OpenSpec change
+/// FOR-FR-VZGN: the text of a task or a defect. The OpenSpec change
 /// that the Factory state links takes the place of the plan's task link.
 pub fn task_text_of(
     item: &Item,
@@ -138,8 +138,8 @@ pub fn task_text_of(
     state.task.as_ref().map(|d| TaskText::Task { task_id: d.id.clone() })
 }
 
-/// FOR-FR-PASU: whether an unpublished task of the feature has no task
-/// yet. A record that a plan item links already is none (FOR-FR-OBVS).
+/// FOR-FR-PASU: whether an unpublished task of the feature is not in
+/// the plan yet. A record that a plan item links already is none (FOR-FR-OBVS).
 fn waits_for_a_task(inputs: &StatusInputs<'_>, linked: &HashSet<String>, feature: &str) -> bool {
     inputs.store.unpublished.iter().any(|change| {
         change.feature_id == feature
@@ -321,7 +321,7 @@ fn base_status(
 
 /// FOR-FR-HYDQ, FOR-FR-WXPU: the status of an ad-hoc item before its hold is
 /// read. It has no delivery state, no feature, and no outside delivery, and
-/// its task is its task, so only its approval, its merge, and its
+/// its text is its task, so only its approval, its merge, and its
 /// run decide.
 fn adhoc_base_status(
     inputs: &StatusInputs<'_>,

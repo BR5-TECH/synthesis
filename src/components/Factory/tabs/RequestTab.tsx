@@ -137,7 +137,7 @@ export function RequestTab({ target }: { target: RequestTarget }) {
                         <li key={work.id} className="fac-rqt__row">
                           <span className="fac-rqt__kind">{WORK_KIND[work.kind]}</span>
                           {/* A task that is not in the plan has no tab of its own. */}
-                          {work.status === "no_task" ? (
+                          {work.status === "not_in_plan" ? (
                             <span>{work.title}</span>
                           ) : (
                             <button type="button" className="dash-link" onClick={() => openWork(work)}>

@@ -569,7 +569,7 @@ export function Library({
       {ctx && (
         <ContextMenu
           // Key on the node so right-clicking a different node remounts the menu
-          // and resets its internal mode/submenu/task state, rather than
+          // and resets its internal mode/submenu/draft state, rather than
           // retargeting an in-progress confirm/rename at the previous node.
           key={ctx.node.id}
           {...ctx}

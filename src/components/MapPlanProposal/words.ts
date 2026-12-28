@@ -45,10 +45,10 @@ export function errorText(row: MapPlanRow): string {
   // MPV-FR-XNOL: a task row sends nothing to GitHub.
   if (isTaskRow(row) && error.code === "changed_on_tracker") {
     const what = error.conflict?.field === "name" ? "name" : "text";
-    return `The ${what} of the change was edited after the agent read it. Nothing was changed.`;
+    return `The ${what} of the task was edited after the agent read it. Nothing was changed.`;
   }
   if (error.code === "change_unavailable") {
-    return "This change is no longer a task without a task. Nothing was changed.";
+    return "This task is in the plan already, or it is gone. Nothing was changed.";
   }
   if (error.code === "changed_on_tracker") {
     // MPV-FR-WQKV: the field that is not as the agent read it, and what GitHub has now.
@@ -127,8 +127,8 @@ export function issueCount(proposal: MapPlanProposal): string {
   const milestones = proposal.rows.filter((r) => r.kind === "create_milestone" || r.kind === "modify_milestone").length;
   const changes = proposal.rows.filter(isTaskRow).length;
   const n = proposal.rows.length - milestones;
-  // A proposal about changes alone holds no issue.
-  if (changes > 0 && changes === proposal.rows.length) return `${changes} ${changes === 1 ? "change" : "changes"}`;
+  // A proposal about tasks alone holds no issue.
+  if (changes > 0 && changes === proposal.rows.length) return `${changes} ${changes === 1 ? "task" : "tasks"}`;
   const issues = `${n} ${n === 1 ? "issue" : "issues"}`;
   if (milestones === 0) return issues;
   const ms = `${milestones} ${milestones === 1 ? "milestone" : "milestones"}`;

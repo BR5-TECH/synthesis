@@ -417,8 +417,8 @@ commit-hash tag, and no branch tag.
 
 Because the trigger is the publication of a release rather than the creation of
 a tag, the workflow runs for a stable release and for a pre-release alike, and
-does not run for a task. A task that is published later is built at that
-moment.
+does not run for a draft release. A draft that is published later is built at
+that moment.
 
 **No check of the publishing workflow is required by any branch-protection
 rule.** A failed publication never blocks a merge, and a merge never waits on a

@@ -48,7 +48,7 @@ export function planRequest(source: PlanSource): string {
     case "note":
       return ["Plan this note:", quote(source.text), ASK_NEW].join("\n\n");
     case "task":
-      return [`Plan the change "${source.name}" (id ${source.taskId}). Read its prompt first.`, ASK_NEW].join("\n\n");
+      return [`Plan the task "${source.name}" (id ${source.taskId}). Read its text first.`, ASK_NEW].join("\n\n");
   }
 }
 

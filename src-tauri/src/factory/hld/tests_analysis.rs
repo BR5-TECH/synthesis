@@ -71,7 +71,7 @@ impl FactoryFacts for Recorded {
 
 /// HLI-FR-RIGY, HLI-FR-YBBI: the trace of a feature holds each item that
 /// cites it in plan order, a task and a defect through their feature too, the
-/// task of each task and defect, their runs, and their commits.
+/// text of each task and defect, their runs, and their commits.
 #[test]
 fn the_trace_follows_the_citations_to_runs_and_commits() {
     let doc = plan();

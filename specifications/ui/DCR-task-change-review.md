@@ -75,23 +75,23 @@ The surface on which an author decides what to do with the changes an agent has 
     - *Why:* An agent fills an empty bullet of a task by replacing the bullet's syntax, and that syntax holds no text that the document can show.
 42. **DCR-FR-GNRL** The review surface of this spec is also the review of a published prompt or a project document in its Editor tab, on the terms of `PCR-prompt-change-review.md` PCR-FR-QHZN. There it renders in the Editor tab's document column, with the operations and the event of `../core/PCP-prompt-change-proposals.md` in place of the task's.
 
-43. **DCR-FR-RDLK** A comment that carries a `new_task_proposal` attachment (per `../core/CMS-comments-storage.md` CMS-FR-YKGI) renders a **new-task card** in the discussion stream, below the comment's body. The card reads its proposal from one reading per task, taken with `"list new task proposals"` and kept current from `"new task proposals changed"`.
+43. **DCR-FR-RDLK** A comment that carries a `new_draft_proposal` attachment (per `../core/CMS-comments-storage.md` CMS-FR-YKGI) renders a **new-task card** in the discussion stream, below the comment's body. The card reads its proposal from one reading per task, taken with `"list new task proposals"` and kept current from `"new task proposals changed"`.
 44. **DCR-FR-QWXP** The card's header names `Part N of M`, the proposed name, and the state in words: `Waiting for you`, `Accepted`, `Rejected`, or `Withdrawn`. An accepted card also names the task it created. Each state has its own marker as well as its own colour.
 45. **DCR-FR-MGMZ** The card of a pending proposal holds **Accept**, **Reject**, **Discuss**, **Preview**, and an optional one-line feedback field. Where several comments name the same proposal, the newest one carries these controls, and each earlier one renders a one-line reference that names the update it made.
 46. **DCR-FR-UTKG** **Accept** invokes `"accept new task proposal"` with the feedback where the author typed some. On success the card reads `Accepted` and names the created task. The original task does not change.
 47. **DCR-FR-FMRQ** **Reject** invokes `"reject new task proposal"` with the feedback where the author typed some. On success the card reads `Rejected`, and no task is created.
 48. **DCR-FR-NMJH** After a decision of this surface that carries feedback, the surface dispatches `"dispatch agent turn"` once for each distinct agent of the conversation's active set, with the decision comment as the trigger (per `CTA-comment-agent-turns.md` CTA-FR-LCFU). A decision without feedback dispatches nothing. With the agent group switch on, the dispatch is one `"dispatch agent group"` for the same agents and the same trigger (per `CTA-comment-agent-turns.md` CTA-FR-UGBA).
-49. **DCR-FR-KNDA** While no proposal of the set is pending, the decomposition is not confirmed, and no turn of the conversation runs, a **What next?** row stands below the newest decided new-task card of the conversation. It holds **Ask for next change**, and **Confirm decomposition done** where at least one proposal of the set is accepted.
-50. **DCR-FR-UVMY** **Ask for next change** dispatches `"dispatch agent turn"` once for each distinct agent of the conversation's active set, with the newest decision comment as the trigger, or to the agent of the newest decided proposal where that set is empty. It records nothing and decides nothing. With the agent group switch on, the dispatch is one `"dispatch agent group"` for the same agents and the same trigger (per `CTA-comment-agent-turns.md` CTA-FR-UGBA).
+49. **DCR-FR-KNDA** While no proposal of the set is pending, the decomposition is not confirmed, and no turn of the conversation runs, a **What next?** row stands below the newest decided new-task card of the conversation. It holds **Ask for next task**, and **Confirm decomposition done** where at least one proposal of the set is accepted.
+50. **DCR-FR-UVMY** **Ask for next task** dispatches `"dispatch agent turn"` once for each distinct agent of the conversation's active set, with the newest decision comment as the trigger, or to the agent of the newest decided proposal where that set is empty. It records nothing and decides nothing. With the agent group switch on, the dispatch is one `"dispatch agent group"` for the same agents and the same trigger (per `CTA-comment-agent-turns.md` CTA-FR-UGBA).
 51. **DCR-FR-BELO** **Confirm decomposition done** invokes `"confirm task decomposition"` and asks for no confirmation of its own. On success the What next? row gives way to the statement `Decomposition confirmed`, which names the accepted tasks. It dispatches no agent turn.
 52. **DCR-FR-WRQT** Where no proposal of the set is accepted, **Confirm decomposition done** is not offered anywhere, and the original task stays as it is. No surface but the What next? row offers it.
-53. **DCR-FR-AMLR** **Discuss** opens the composer of a new discussion of the original task in the discussion column, its text starting with the proposing agent's tag. Posting invokes `"open discussion (target, fragment target, body, attachments)"` with one `new_task_subject` attachment naming the proposal (CMS-FR-KAXQ). Where such a discussion exists, Discuss shows it instead.
+53. **DCR-FR-AMLR** **Discuss** opens the composer of a new discussion of the original task in the discussion column, its text starting with the proposing agent's tag. Posting invokes `"open discussion (target, fragment target, body, attachments)"` with one `new_draft_subject` attachment naming the proposal (CMS-FR-KAXQ). Where such a discussion exists, Discuss shows it instead.
 54. **DCR-FR-HWLA** **Preview** opens a **task preview tab** (per `TAB-tabs.md` TAB-FR-CIGU) that shows the proposed body from `"load new task proposal body"`, rendered read-only as a New Artifact tab renders its prompt. Its label is the proposed name. It creates no task and no file.
 54. **DCR-FR-HFUZ** The task preview tab follows a link on a plain click, on the terms of `EDT-editor.md` EDT-FR-YHKG to EDT-FR-BBIF, for a destination of EDT-FR-UXYY and for a fragment (EDT-FR-HMJI). The proposed body has no file, so the tab refuses each file link (EDT-FR-QBIE).
 55. **DCR-FR-RJZP** The task preview tab re-reads the body when `"new task proposals changed"` reports an update of its proposal, and closes when its proposal is decided or withdrawn.
 55. **DCR-FR-YZFG** The task preview tab carries the view Find panel of `EFR-editor-find-replace.md` EFR-FR-SROU above the proposed body.
 56. **DCR-FR-TOOT** A decision or a confirmation the backend refuses renders its typed error on the card or the row, changes no state, and keeps the typed feedback, so the author retries without retyping anything.
-57. **DCR-FR-FKNQ** Every control of the card and of the What next? row is reachable and operable by keyboard alone. The card's accessible name reads `Proposed change, part N of M, <name>, <state>`.
+57. **DCR-FR-FKNQ** Every control of the card and of the What next? row is reachable and operable by keyboard alone. The card's accessible name reads `Proposed task, part N of M, <name>, <state>`.
 58. **DCR-FR-QQLE** The shell subscriber of DCR-FR-18 also follows `"new task proposals changed"` and raises through `NTF-notifications.md` (NTF-FR-01) at level Info, with the `task/<task-id>` address, when a proposal is recorded or updated and stays pending. Activating the raise opens that task's tab and shows the card.
 59. **DCR-FR-THXH** A decision by tool (`../tools/DDC-decide-task-changes-tool.md`) reaches the card through `"new task proposals changed"`, and the card follows it as a decision from another window. It dispatches no turn.
 60. **DCR-FR-PBDD** While the original task is archived, graduated, held by a graduation run, or a GitHub-shadow task, the card's **Accept** and **Reject** and the row's **Confirm decomposition done** are disabled, each with the reason stated beside it.
@@ -148,7 +148,7 @@ Three hunks in the prose, the second under review:
 │  ┃−  A user is a person who uses the IDE.            (struck through)▍│
 │    ┌─[ 2/3   [ Accept ]  [ Reject ]   Discuss → ]──────┐             │
 │  ┃+  A USER is a person who uses the IDE and the       │  (bold)    ▍│
-│  ┃   remote client. A user may own projects and tasks.│             │
+│  ┃   remote client. A user may own projects and tasks. │             │
 │    └──────────────────────────────────────────────────┘             ▍│
 │                                                                      │
 │  ┃+  CAPABILITY                                         (heading)   ▍│  ← hunk 3, pending
@@ -167,10 +167,10 @@ A new-task card, and the What next? row below a decided one:
 │  └────────────────────────────────────────────────────────┘ │
 │                                                             │
 │  ┌ NEW  Part 2 of 3 · relay-sync ─────────── ✓ Accepted ┐  │
-│  │ Created change relay-sync                              │ │
+│  │ Created task relay-sync                                │ │
 │  └────────────────────────────────────────────────────────┘ │
 │   What next?                                                │
-│   [ Ask for next change ]  [ Confirm decomposition done ]   │
+│   [ Ask for next task ]    [ Confirm decomposition done ]   │
 ```
 
 - Layout notes: the card stands in the stream below its comment's body and takes the stream's measure. The feedback field and the actions stand on the card of a pending proposal alone. The What next? row is no card: it is a quiet row below the newest decided card.
@@ -205,10 +205,10 @@ The comparison pop-up of a diagram hunk, over the window:
   - `"open discussion (target, fragment target, body, attachments)"` — the hunk discussion, owned by `../core/CMS-comments-storage.md`; it carries one `proposal_hunk` attachment (CMS-FR-TQVB).
   - `"list task change proposals"`, `"load task change proposal hunks"`, `"accept task change hunk"`, `"accept task change hunks"`, `"reject task change hunk"`, `"hold task change hunk"`, `"edit task change hunk"`, and `"decline task change proposal"` — owned by `../core/DCP-task-change-proposals.md`.
   - `"load task file contents"` — the prompt the hunks are resolved against. Owned by `../core/DRS-task-storage.md` (DRS-FR-12).
-  - `"dispatch agent turn"` — owned by `../core/AGC-agent-conversations.md`; invoked after the decision that resolves the proposal (DCR-FR-15), after a new-task decision that carries feedback (DCR-FR-NMJH), and by **Ask for next change** (DCR-FR-UVMY).
+  - `"dispatch agent turn"` — owned by `../core/AGC-agent-conversations.md`; invoked after the decision that resolves the proposal (DCR-FR-15), after a new-task decision that carries feedback (DCR-FR-NMJH), and by **Ask for next task** (DCR-FR-UVMY).
   - `"dispatch agent group"` — owned by `../core/AGC-agent-conversations.md`; invoked in place of `"dispatch agent turn"` at each of those three points while the agent group switch is on (per `CTA-comment-agent-turns.md` CTA-FR-UGBA).
   - `"list new task proposals"`, `"load new task proposal body"`, `"accept new task proposal"`, `"reject new task proposal"`, and `"confirm task decomposition"` — owned by `../core/DCP-task-change-proposals.md`. The event `"new task proposals changed"` (DCP-FR-ZDSP) keeps the cards, the What next? row, and the task preview tab current.
-  - The new-task discussion is opened through `"open discussion (target, fragment target, body, attachments)"` with one `new_task_subject` attachment (CMS-FR-KAXQ).
+  - The new-task discussion is opened through `"open discussion (target, fragment target, body, attachments)"` with one `new_draft_subject` attachment (CMS-FR-KAXQ).
   - The events `"task change proposals changed"` (per `../core/DCP-task-change-proposals.md` DCP-FR-16) and `"tasks changed"` (per `../core/DRS-task-storage.md` DRS-FR-22) keep the review and the tab's indication current.
   - The raise is `NTF-notifications.md`'s facility (NTF-FR-01) and introduces no operation here.
 

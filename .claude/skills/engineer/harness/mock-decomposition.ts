@@ -35,7 +35,7 @@ const proposals: any[] = [
   {
     id: "np-1",
     setId: DECOMPOSITION_SET,
-    taskId: "d-19",
+    draftId: "d-19",
     name: "Release build matrix",
     position: 1,
     total: 3,
@@ -52,7 +52,7 @@ const proposals: any[] = [
   {
     id: "np-2",
     setId: DECOMPOSITION_SET,
-    taskId: "d-19",
+    draftId: "d-19",
     // Long on purpose, so the card's title row has to wrap in the column.
     name: "Release notes generator for every supported distribution channel and platform",
     position: 2,
@@ -71,7 +71,7 @@ const proposals: any[] = [
 
 /** DRS-FR-WMIK: a pending new-task proposal also raises the row's marker. */
 export const hasPendingNewTask = (taskId: string) =>
-  proposals.some((p) => p.taskId === taskId && p.state === "pending");
+  proposals.some((p) => p.draftId === taskId && p.state === "pending");
 
 const BODIES: Record<string, string> = {
   "np-1": "# Release build matrix\n\nBuild every target of the release on each push to `main`.\n",
@@ -93,7 +93,7 @@ export function decompositionDiscussion(human: unknown, agent: unknown) {
       {
         id: "disc-19-c1",
         author: human,
-        body: "This change is too large for one implementation. Split it into smaller changes.",
+        body: "This task is too large for one implementation. Split it into smaller tasks.",
         quotes: [],
         attachments: [],
         createdAt: at("02"),
@@ -103,7 +103,7 @@ export function decompositionDiscussion(human: unknown, agent: unknown) {
         author: agent,
         body: "The build matrix stands alone: it has no dependency on the rest.",
         quotes: [],
-        attachments: [{ kind: "newDraftProposal", proposalId: "np-1", taskId: "d-19" }],
+        attachments: [{ kind: "newDraftProposal", proposalId: "np-1", draftId: "d-19" }],
         createdAt: at("04"),
       },
       {
@@ -111,7 +111,7 @@ export function decompositionDiscussion(human: unknown, agent: unknown) {
         author: agent,
         body: "The notes generator reads the build matrix, so it comes second.",
         quotes: [],
-        attachments: [{ kind: "newDraftProposal", proposalId: "np-2", taskId: "d-19" }],
+        attachments: [{ kind: "newDraftProposal", proposalId: "np-2", draftId: "d-19" }],
         createdAt: at("14"),
       },
     ],
@@ -138,7 +138,7 @@ export function decompositionInvoke(
   switch (cmd) {
     case "list_new_task_proposals":
       return proposals
-        .filter((p) => p.taskId === a.taskId)
+        .filter((p) => p.draftId === a.taskId)
         .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
         .map((p) => ({ ...p }));
     case "load_new_task_proposal_body": {
@@ -161,24 +161,24 @@ export function decompositionInvoke(
       if (accept) {
         createdTask = hooks.createTask(
           p.name,
-          sequenceOf(p.setId, p.position, p.total, p.taskId, DECOMPOSITION_ORIGINAL),
+          sequenceOf(p.setId, p.position, p.total, p.draftId, DECOMPOSITION_ORIGINAL),
         );
         p.createdDraftId = createdTask.id;
       }
       const proposal = { ...p };
       queueMicrotask(() => {
-        hooks.fire("new-task-proposals-changed", { taskId: p.taskId, proposal, cause: "decided" });
+        hooks.fire("new-task-proposals-changed", { taskId: p.draftId, proposal, cause: "decided" });
         hooks.fire("tasks-changed", {});
       });
       return { proposal, createdTask, commentId: null, originKind: "draft_discussion" };
     }
     case "confirm_task_decomposition": {
       const taskId = String(a.taskId);
-      const accepted = proposals.filter((p) => p.taskId === taskId && p.state === "accepted");
+      const accepted = proposals.filter((p) => p.draftId === taskId && p.state === "accepted");
       const record = hooks.supersede(taskId, {
         setId: DECOMPOSITION_SET,
         confirmedAt: new Date().toISOString(),
-        tasks: accepted.map((p) => ({ id: p.createdDraftId, name: p.name })),
+        drafts: accepted.map((p) => ({ id: p.createdDraftId, name: p.name })),
       });
       queueMicrotask(() => {
         hooks.fire("new-task-proposals-changed", { taskId, proposal: null, cause: "confirmed" });

@@ -1,7 +1,7 @@
 /**
- * The titles of the tasks of some tasks (`CRA-task-approval.md`
+ * The titles of the texts of some plan items (`CRA-task-approval.md`
  * CRA-FR-OHWR, `BTD-batch-decision.md` BTD-FR-LYVK): a task's name, or an
- * OpenSpec change's name. Each is read once for each task.
+ * OpenSpec change's name. Each is read once for each text.
  */
 import { useEffect, useState } from "react";
 
@@ -33,7 +33,7 @@ export function useCrTitles(tasks: readonly FactoryItem[]): Map<string, string> 
     return () => {
       live = false;
     };
-    // The key names the tasks and their tasks.
+    // The key names the items and their texts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return titles;

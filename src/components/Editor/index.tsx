@@ -556,7 +556,7 @@ function LiveEditor({
    * CMT-FR-05: the passage the column's opening composer is about, recorded by
    * the Comment affordance and moved with the buffer until it is posted.
    */
-  const [task, setTask] = useState<CommentSelection | null>(null);
+  const [draft, setDraft] = useState<CommentSelection | null>(null);
 
   // ---- Discussion column (CMT-comments.md, hosted per EDT-FR-61) ----------
   const railGroup = useEditorDiscussions({
@@ -599,12 +599,12 @@ function LiveEditor({
       return;
     }
     comments.noteBufferChange(before, now);
-    // CMT-FR-20 applies to the task's passage too. Nothing else tracks it —
+    // CMT-FR-20 applies to the draft's passage too. Nothing else tracks it —
     // it belongs to no thread yet — and posting an anchor the buffer has moved
     // out from under would persist a thread pointing at the wrong text.
     const edit = diffEdit(before, now);
     if (edit) {
-      setTask((prev) => {
+      setDraft((prev) => {
         if (!prev) return prev;
         const moved = shiftAnchor(prev, edit);
         // An edit that lands *inside* the passage leaves nothing to comment on:
@@ -682,7 +682,7 @@ function LiveEditor({
     null,
   );
   /**
-   * The passage the open task composer belongs to. Held separately from
+   * The passage the open draft composer belongs to. Held separately from
    * `pendingSelection` so the composer survives the browser selection being
    * collapsed — a click anywhere in the body does that, and it must not silently
    * discard what has been typed.
@@ -700,7 +700,7 @@ function LiveEditor({
   /**
    * PCR-FR-HDMC / DDS-FR-EHDK: Discuss on a change of the file's proposal opens
    * a discussion of its own in the column. A host that passes a review of its
-   * own (the task column) has its own discussions too.
+   * own (the draft column) has its own discussions too.
    */
   const [hunkFocus, setHunkFocus] = useState(0);
   const hunkDiscussion = useHunkDiscussion({
@@ -715,7 +715,7 @@ function LiveEditor({
   const publishedAgents = useProjectAgents();
   /**
    * PCR-FR-QHZN: the file's pending proposal, reviewed in place in the document
-   * column. The task column passes its own review, which wins.
+   * column. The draft column passes its own review, which wins.
    */
   const { review: artifactReview, footer: reviewFooter } = useArtifactReview({
     artifactId,
@@ -816,7 +816,7 @@ function LiveEditor({
     marksShown: showComments || hosted.active,
     commentBlocked,
     identityBlocked: identityBlock !== null,
-    draft: task,
+    draft,
     sourceText,
     threads: anchorComments.threads,
     focusedThread,
@@ -839,9 +839,9 @@ function LiveEditor({
   const captureSelection = useCallback(() => {
     if (mode !== "wysiwyg" || commentBlocked || identityBlock !== null) return;
     // An open composer owns the passage until it is submitted or cancelled.
-    // Re-reading the selection here would collapse it out from under a task the
+    // Re-reading the selection here would collapse it out from under a draft the
     // author is still writing.
-    if (task) return;
+    if (draft) return;
     const sel = typeof window !== "undefined" ? window.getSelection() : null;
     const text = sel?.toString() ?? "";
     if (text.trim() === "") {
@@ -866,7 +866,7 @@ function LiveEditor({
       quote: source.slice(range.start, range.end),
       ...selectionPoint(sel, bodyScrollRef.current),
     });
-  }, [mode, commentBlocked, identityBlock, currentDoc, editor, task]);
+  }, [mode, commentBlocked, identityBlock, currentDoc, editor, draft]);
 
   /**
    * A Markdown file toggled to raw text takes the affordance off screen
@@ -941,8 +941,8 @@ function LiveEditor({
       onHunkDiscussionOpened={hunkDiscussion.opened}
       hunkFocus={hunkFocus}
       rootRef={rootRef}
-      task={task}
-      setTask={setTask}
+      draft={draft}
+      setDraft={setDraft}
       focusedThread={focusedThread}
       setFocusedThread={setFocusedThread}
       pendingSelection={pendingSelection}

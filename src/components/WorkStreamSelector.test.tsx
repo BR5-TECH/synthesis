@@ -43,7 +43,7 @@ function backend(
     if (cmd === "get_graduation_run") {
       const name = taskNames[args?.runId ?? ""];
       if (name === undefined) throw new Error("unknown run");
-      return { id: args?.runId, input: { taskName: name } };
+      return { id: args?.runId, input: { draftName: name } };
     }
     // WSS-FR-PLYQ: a row reads the runs of the project for its pull request.
     if (cmd === "list_graduation_queue") return { projectKey: "p", runs: [] };

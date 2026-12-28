@@ -84,7 +84,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     await screen.findByText("scratch");
 
     for (const row of [
-      screen.getByRole("treeitem", { name: /Change artifact-window/ }),
+      screen.getByRole("treeitem", { name: /Task artifact-window/ }),
       folderRow("backend"),
     ]) {
       const setData = vi.fn();
@@ -108,7 +108,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     const { onTaskChanged } = renderPanel({ expanded: ["UI"] });
     await screen.findByText("scratch");
 
-    const row = screen.getByRole("treeitem", { name: /Change artifact-window/ });
+    const row = screen.getByRole("treeitem", { name: /Task artifact-window/ });
     const target = folderRow("backend");
 
     fireEvent.dragStart(row);
@@ -137,7 +137,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     renderPanel({ expanded: ["UI"] });
     await screen.findByText("scratch");
 
-    const row = screen.getByRole("treeitem", { name: /Change artifact-window/ });
+    const row = screen.getByRole("treeitem", { name: /Task artifact-window/ });
     fireEvent.dragStart(row);
     fireEvent.dragOver(folderRow("UI"));
     expect(folderRow("UI")).not.toHaveAttribute("data-drop-target");
@@ -195,7 +195,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     renderPanel({ expanded: ["UI"] });
     await screen.findByText("scratch");
 
-    const row = screen.getByRole("treeitem", { name: /Change artifact-window/ });
+    const row = screen.getByRole("treeitem", { name: /Task artifact-window/ });
     const body = document.querySelector(".vpanel__body") as HTMLElement;
     fireEvent.dragStart(row);
     fireEvent.dragOver(body);
@@ -321,7 +321,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     renderPanel({ expanded: ["UI"] });
     await screen.findByText("scratch");
 
-    const row = screen.getByRole("treeitem", { name: /Change artifact-window/ });
+    const row = screen.getByRole("treeitem", { name: /Task artifact-window/ });
     fireEvent.dragStart(row);
     fireEvent.dragOver(folderRow("backend"));
     fireEvent.drop(folderRow("backend"));
@@ -344,7 +344,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     renderPanel({ expanded: ["UI"] });
     await screen.findByText("scratch");
 
-    const row = screen.getByRole("treeitem", { name: /Change artifact-window/ });
+    const row = screen.getByRole("treeitem", { name: /Task artifact-window/ });
     fireEvent.dragStart(row);
     fireEvent.dragOver(folderRow("backend"));
     fireEvent.drop(folderRow("backend"));
@@ -396,7 +396,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     renderPanel({ expanded: ["UI"] });
     await screen.findByText("scratch");
 
-    const row = screen.getByRole("treeitem", { name: /Change artifact-window/ });
+    const row = screen.getByRole("treeitem", { name: /Task artifact-window/ });
     fireEvent.dragStart(row);
     fireEvent.dragOver(folderRow("backend"));
     fireEvent.drop(folderRow("backend"));
@@ -425,9 +425,9 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     await screen.findByText("artifact-window");
     // The task is the author's current selection, which is the state DRP-FR-30
     // says must survive.
-    fireEvent.focus(screen.getByRole("treeitem", { name: /Change artifact-window/ }));
+    fireEvent.focus(screen.getByRole("treeitem", { name: /Task artifact-window/ }));
     expect(
-      screen.getByRole("treeitem", { name: /Change artifact-window/ }),
+      screen.getByRole("treeitem", { name: /Task artifact-window/ }),
     ).toHaveAttribute("aria-selected", "true");
 
     // Another surface moved the task.
@@ -446,7 +446,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     expect(folderRow("UI")).toHaveAttribute("aria-expanded", "true");
     // DRP-FR-30: and it is still the selection.
     expect(
-      within(backend).getByRole("treeitem", { name: /Change artifact-window/ }),
+      within(backend).getByRole("treeitem", { name: /Task artifact-window/ }),
     ).toHaveAttribute("aria-selected", "true");
   });
 

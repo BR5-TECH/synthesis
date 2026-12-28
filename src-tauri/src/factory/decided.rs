@@ -33,7 +33,7 @@ use super::orchestrator::model::{
     ApprovalState, FactoryItem, FactoryState, FeatureTasksAnswer, Hold, ProposalDecision,
     QueueChange, StartResult,
 };
-use super::orchestrator::ops_create_tasks::{create_feature_tasks_impl, CreateTasks};
+use super::orchestrator::ops_create_tasks::{add_feature_tasks_impl, CreateTasks};
 use super::orchestrator::ready::{self, ApprovalAnswer};
 use super::orchestrator::store::{home, load, StateFile};
 use super::orchestrator::{ops_control, plan::read_plan, start};
@@ -192,7 +192,7 @@ impl<R: Runtime> Author<'_, R> {
 
     pub fn create_tasks(&self, args: CreateTasks<'_>) -> Result<FeatureTasksAnswer, FactoryError> {
         let (feature_id, approve) = (args.feature_id.to_string(), args.approve);
-        let answer = create_feature_tasks_impl(self.app, self.buffer, self.effects, args)?;
+        let answer = add_feature_tasks_impl(self.app, self.buffer, self.effects, args)?;
         if answer.complete {
             let subject = self.item(&feature_id);
             let approved = if approve { ", and approved them" } else { "" };

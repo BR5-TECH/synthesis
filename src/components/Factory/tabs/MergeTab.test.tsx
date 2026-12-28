@@ -91,7 +91,7 @@ beforeEach(() => {
     state: "completed",
     commits: ["c1", "c2"],
     observability: { passes: [{ pass: 1, status: "passed", verdict: "ready", findings: [] }] },
-    proof: { state: "saved", taskId: "d1", size: 2048 },
+    proof: { state: "saved", draftId: "d1", size: 2048 },
   };
   current = status("open");
   refreshAnswer = () => Promise.resolve(current);
@@ -200,7 +200,7 @@ describe("the proof", () => {
   });
 
   it("MGD-FR-VQTP: a run with no proof says so and offers Make the proof again; the pull request bar stays", async () => {
-    run.proof = { state: "missing", taskId: "d1", error: "file_missing" };
+    run.proof = { state: "missing", draftId: "d1", error: "file_missing" };
     renderTab();
     const missing = await screen.findByTestId("mgd-proof-missing");
     expect(missing).toHaveTextContent("proof of this run is missing");
@@ -213,7 +213,7 @@ describe("the proof", () => {
   it.each([
     { name: "no source task", proof: { state: "missing" as const, error: "file_missing" }, words: "records no source task" },
     { name: "no proof step", proof: { state: "off" as const }, words: "made no proof of delivery" },
-    { name: "a replaced proof", proof: { state: "saved" as const, taskId: "d1", size: 10 }, words: "A later run replaced the proof." },
+    { name: "a replaced proof", proof: { state: "saved" as const, draftId: "d1", size: 10 }, words: "A later run replaced the proof." },
   ])("MGD-FR-VQTP: $name states why and offers no restart", async ({ proof, words }) => {
     run.proof = proof;
     proofAnswer = () => Promise.reject("proof_replaced");

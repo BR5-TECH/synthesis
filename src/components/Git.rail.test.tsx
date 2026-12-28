@@ -24,7 +24,7 @@ afterEach(cleanup);
 
 const readyIssues: ReadyIssuesBinding = {
   polling: {
-    view: pollingView({ tasks: [readyIssue(), readyIssue(), readyIssue()] }),
+    view: pollingView({ readyIssues: [readyIssue(), readyIssue(), readyIssue()] }),
     readError: null,
     pollInFlight: false,
     refreshError: null,
@@ -55,7 +55,7 @@ describe("the section controls (GIT-FR-02, GIT-FR-WQHD)", () => {
       "Commits",
       "Branches",
       "PRs",
-      "Ready tasks3",
+      "Ready issues3",
       "Logs",
     ]);
     // Exactly one section shows at a time.

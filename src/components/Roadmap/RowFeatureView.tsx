@@ -182,7 +182,7 @@ export function RowFeatureView({
       actions={actions}
       barLine={
         toDecide
-          ? "Accept adds the feature and its stories to the plan. No tasks start until you approve its tasks."
+          ? "Accept adds the feature and its stories to the plan. No task starts until you approve it."
           : null
       }
       editing={editor}

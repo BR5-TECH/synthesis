@@ -128,7 +128,7 @@ export function NavigationSettings() {
       <SettingsMore summary="Which tabs move the side panel">
         <p>
           The panel that holds the item of the tab becomes the active one and selects it: Project
-          for a file or a Flow, Changes for a change, Commits for a diff. Other tabs leave the
+          for a file or a Flow, Tasks for a task, Commits for a diff. Other tabs leave the
           panel alone, and you can always select something else afterwards.
         </p>
       </SettingsMore>

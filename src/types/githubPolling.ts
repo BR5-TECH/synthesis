@@ -92,7 +92,7 @@ export interface GithubPollingView {
   configuration: GithubPollingConfiguration;
   repository: { host: string; owner: string; name: string } | null;
   polling: boolean;
-  tasks: GithubReadyIssue[];
+  readyIssues: GithubReadyIssue[];
   stale: boolean;
   lastErrorCode: string | null;
   lastError: string | null;

@@ -41,7 +41,7 @@ describe("coverage card", () => {
       " Works offlinenot covered",
     ]);
     expect(card()).toHaveTextContent("Serves no requirement: Rename the panel");
-    expect(card()).toHaveTextContent("No task to check: Tidy up");
+    expect(card()).toHaveTextContent("No text to check: Tidy up");
     await userEvent.click(screen.getByRole("button", { name: "Show all" }));
     expect(within(card()).getAllByRole("listitem")[0]).toHaveTextContent("S1.1 a refund below the limitcoveredRefund API: “completes at once”");
     await userEvent.click(screen.getByRole("button", { name: "Show gaps only" }));

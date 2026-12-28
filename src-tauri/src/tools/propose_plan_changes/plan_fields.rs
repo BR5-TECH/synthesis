@@ -73,7 +73,7 @@ pub fn check_shape(
             return Err(bad_priority());
         }
     }
-    // A new change takes no release.
+    // A new task takes no release.
     if row.op == OP_TASK && row.release.is_some() {
         return Err(release_not_allowed(at));
     }

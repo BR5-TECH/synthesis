@@ -145,7 +145,7 @@ fn an_update_of_a_text_hunk_is_refused() {
 }
 
 // PDM-FR-NQEK: the update of a text tool refuses a diagram hunk in the same way,
-// and names this tool. PVC-FR-VBPY: the text tool of a change says "edit", and
+// and names this tool. PVC-FR-VBPY: the text tool of a task says "edit", and
 // the text tool of a file says "change".
 #[test]
 fn the_text_tool_refuses_to_update_a_diagram_hunk() {
@@ -178,7 +178,7 @@ fn the_text_tool_refuses_to_update_a_diagram_hunk() {
 #[test]
 fn a_text_hunk_over_the_fence_of_a_diagram_hunk_overlaps() {
     for subject in SUBJECTS {
-        // PVC-FR-VBPY: the text tool of a change says "edit".
+        // PVC-FR-VBPY: the text tool of a task says "edit".
         let overlap = match subject {
             Subject::Task => PROPOSAL_HUNKS_OVERLAP,
             Subject::Artifact => crate::tools::propose_prompt_changes::PROPOSAL_HUNKS_OVERLAP,

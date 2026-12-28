@@ -741,7 +741,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
     });
 
     renderWorkspace();
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
     // Type first, so "changes nothing about the prompt" has something to be
     // true of. Without an edit standing, a zero-save count is true of an
     // implementation that wiped the buffer.
@@ -779,7 +779,7 @@ describe("New Artifact workspace — publishing to GitHub", () => {
 
   it("NAW-FR-GKBP: an unsaved prompt is written before the issue is published", async () => {
     renderWorkspace();
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
     // Type into the prompt and publish at once, without waiting the autosave
     // out. The backend publishes the *saved* prompt, so the write has to land
     // first or the issue carries the previous save.

@@ -1,6 +1,6 @@
 ---
 title: What Synthesis is
-description: A desktop application where you plan a change with AI agents, and a coding agent then builds it. This page says what it does and what it expects from you.
+description: A desktop application where you plan a task with AI agents, and a coding agent then builds it. This page says what it does and what it expects from you.
 specs: [OVW, PVC, CHC, GRD, RPR, AAP, AIC]
 ---
 
@@ -9,35 +9,35 @@ import Shot from "../../../components/Shot.astro";
 
 Synthesis is a desktop application for developers who let AI agents write code. It is the place where you say what you want, talk about it until it is clear, start the work, and read the result.
 
-<Shot name="change" alt="The main window: the list of changes, the text of one change, and the discussion about it" />
+<Shot name="task" alt="The main window: the list of tasks, the text of one task, and the discussion about it" />
 
 ## What you do with it
 
-1. **Write a change.** A change is one Markdown text that says what you want: a feature, a fix, or a requirement.
+1. **Write a task.** A task is one Markdown text that says what you want: a feature, a fix, or a requirement.
 2. **Discuss it.** Gerald, the default agent, answers your comments, asks questions, and proposes edits. Only you accept an edit.
 3. **Implement it.** A coding agent does the work in a container, on a branch of its own. A new session then reviews the work.
 4. **Merge it.** The work ends in a pull request on GitHub. You read it and merge it.
 
-For a larger product, [the Factory](/synthesis/plan/factory/) plans many changes from one design document and starts the work that you approve.
+For a larger product, [the Factory](/synthesis/plan/factory/) divides one design document into features and tasks, and starts the work that you approve.
 
 ## What it does not do
 
 - **It brings no AI.** You connect your own accounts, keys, or local models. You pay your provider directly.
-- **It does not replace your coding agent.** Claude Code, Codex, or Mistral Vibe does the work. Synthesis gives it the task, runs it, and shows you what it did.
-- **It does not decide for you.** The text of a change stays yours, and you control when the work starts.
-- **It gives no source code to the agents in a discussion.** They read your changes and documents. The coding agent of a run reads the code.
+- **It does not replace your coding agent.** Claude Code, Codex, or Mistral Vibe does the work. Synthesis gives it the text of the task, runs it, and shows you what it did.
+- **It does not decide for you.** The text of a task stays yours, and you control when the work starts.
+- **It gives no source code to the agents in a discussion.** They read your tasks and documents. The coding agent of a run reads the code.
 
 ## What you bring
 
 | You need | For | How to set it up |
 | --- | --- | --- |
-| A Git repository | Each project | [Your first change](/synthesis/start/first-change/) |
+| A Git repository | Each project | [Your first task](/synthesis/start/first-task/) |
 | An AI API: OpenRouter, Anthropic, OpenAI, or your own server | Discussions | [AI providers](/synthesis/setup/ai-providers/) |
 | A coding agent: Claude Code, Codex, or Mistral Vibe | Implementation runs | [Coding agents](/synthesis/setup/coding-agents/) |
 | Docker | The containers of the coding agent | [Docker and the agent image](/synthesis/setup/agent-image/) |
 | A GitHub token | Pull requests and issues | [GitHub](/synthesis/setup/github/) |
 
-You can write and discuss changes with only the first two. You need the others to implement a change.
+You can write and discuss tasks with only the first two. You need the others to implement a task.
 
 ## The state of the project
 

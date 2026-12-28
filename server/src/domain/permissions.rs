@@ -19,17 +19,17 @@ pub enum Permission {
     ProjectUpdate,
     #[serde(rename = "project.manage_acl")]
     ProjectManageAcl,
-    #[serde(rename = "draft.read")]
+    #[serde(rename = "task.read")]
     TaskRead,
-    #[serde(rename = "draft.create")]
+    #[serde(rename = "task.create")]
     TaskCreate,
-    #[serde(rename = "draft.update")]
+    #[serde(rename = "task.update")]
     TaskUpdate,
-    #[serde(rename = "draft.archive")]
+    #[serde(rename = "task.archive")]
     TaskArchive,
-    #[serde(rename = "draft.delete")]
+    #[serde(rename = "task.delete")]
     TaskDelete,
-    #[serde(rename = "draft.graduate")]
+    #[serde(rename = "task.graduate")]
     TaskGraduate,
     #[serde(rename = "conversation.read")]
     ConversationRead,

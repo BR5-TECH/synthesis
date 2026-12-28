@@ -49,7 +49,7 @@ export function removalStatement(removed: GraduationRun[]): string {
   const noun = removed.length === 1 ? "run" : "runs";
   return (
     `This also removes the ${noun} queued behind it: ${names}. ` +
-    "Their changes return to the active changes, not implemented."
+    "Their tasks return to the active tasks, not implemented."
   );
 }
 

@@ -189,7 +189,7 @@ export function ProfileBlock({
 
 /**
  * CRA-FR-BMKK / CRA-FR-KRXA / CRA-FR-TQQS / CRA-FR-WOSI: the head and the
- * text. CRA-FR-DBOX: an unpublished task shows the same way.
+ * text. CRA-FR-DBOX: a task that is not in the plan shows the same way.
  */
 export function FeatureTaskDocument({
   item,
@@ -198,7 +198,7 @@ export function FeatureTaskDocument({
 }: {
   item: Pick<FactoryItem, "taskText" | "hld" | "approval">;
   fallbackTitle: string;
-  /** CRA-FR-WOSI: **Link task…** and **Discuss with @agent** of a task that is not in the plan. */
+  /** CRA-FR-WOSI: **Choose the text…** and **Discuss with @agent** of a plan item with no text. */
   emptyActions?: ReactNode;
 }) {
   const ref = item.taskText;
@@ -206,8 +206,8 @@ export function FeatureTaskDocument({
   if (!ref) {
     return (
       <div className="fac-cr__empty" data-testid="cra-no-task">
-        <p className="fac-cr__empty-line">No task yet</p>
-        <p className="fac-cr__note">Link a task or an OpenSpec change, or ask the planning agent to write one.</p>
+        <p className="fac-cr__empty-line">No text yet</p>
+        <p className="fac-cr__note">Choose a task or an OpenSpec change, or ask the planning agent to write one.</p>
         {emptyActions && <div className="fac-cr__empty-actions">{emptyActions}</div>}
       </div>
     );

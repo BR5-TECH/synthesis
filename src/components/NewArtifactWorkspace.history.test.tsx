@@ -192,7 +192,7 @@ describe("the History rail (NAW-FR-07 … NAW-FR-43)", () => {
     await waitFor(() => {
       const toggle = screen.getByRole("button", { name: "Show History" });
       expect(within(toggle).getByText("1")).toBeInTheDocument();
-      expect(toggle).toHaveAttribute("title", "1 version of this change");
+      expect(toggle).toHaveAttribute("title", "1 version of this task");
     });
 
     const rail = await showRail();
@@ -620,7 +620,7 @@ describe("the History rail (NAW-FR-07 … NAW-FR-43)", () => {
     });
     renderWorkspace();
 
-    await screen.findByText("This change cannot be opened.");
+    await screen.findByText("This task cannot be opened.");
     // NAW-FR-41: no editing surface, no rail, and no file of it presented as
     // the prompt.
     expect(
@@ -628,7 +628,7 @@ describe("the History rail (NAW-FR-07 … NAW-FR-43)", () => {
     ).toBeNull();
     expect(document.querySelector(".task-rail")).toBeNull();
     expect(screen.queryByRole("button", { name: /Show History/ })).toBeNull();
-    expect(screen.getByText(/Delete it from the Changes panel/)).toBeInTheDocument();
+    expect(screen.getByText(/Delete it from the Tasks panel/)).toBeInTheDocument();
     // Nothing under the task was read or written for it.
     expect(callsNamed("load_task_file_contents")).toHaveLength(0);
     expect(callsNamed("list_task_history")).toHaveLength(0);
@@ -662,7 +662,7 @@ describe("the History rail (NAW-FR-07 … NAW-FR-43)", () => {
     // "this has moved on from it" — NAW-FR-41 forbids both.
     expect(liveRow()).not.toHaveTextContent("Original");
     // Nor does the toggle claim a count. A task holding three versions whose
-    // history refused would otherwise report "1 version of this change", which
+    // history refused would otherwise report "1 version of this task", which
     // is a statement about the task rather than about the failure.
     const toggle = screen.getByRole("button", { name: "Hide History" });
     expect(toggle).toHaveAttribute("title", "Version history");
@@ -676,7 +676,7 @@ describe("the History rail (NAW-FR-07 … NAW-FR-43)", () => {
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: "Hide History" }),
-      ).toHaveAttribute("title", "3 versions of this change"),
+      ).toHaveAttribute("title", "3 versions of this task"),
     );
   });
 
@@ -840,6 +840,7 @@ describe("the History rail (NAW-FR-07 … NAW-FR-43)", () => {
       // NAW-FR-TXKN: the plan items this task is worked for, read on mount.
       // It reads no history.
       "find_flow_items_for_task",
+      "get_factory_state",
       // NAW-FR-44 / DRS-FR-18: the task's lock is the run's state, read from
       // the queue rather than remembered — so the tab asks for it on mount.
       "get_task_graduation",
@@ -848,17 +849,16 @@ describe("the History rail (NAW-FR-07 … NAW-FR-43)", () => {
       // NAW-FR-TSQE: the publication read, on mount and on its own event. It
       // reaches no history operation and renders no version.
       "get_task_publication",
-      "get_factory_state",
       // CTA-FR-XSGX: the unsupported-image notice, read alongside the offer to
       // retry and on exactly the same terms.
       "list_agent_turn_image_notices",
       "list_agent_turns",
       "list_discussions",
-      "list_task_history",
       "list_project_agents",
       // CTA-FR-STWA: the offer to ask again, read alongside the outstanding turns
       // this tab already reads when it mounts.
       "list_recoverable_agent_turn_failures",
+      "list_task_history",
       "load_task_file_contents",
       "load_task_history_entry",
       "open_task",

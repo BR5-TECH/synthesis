@@ -148,7 +148,7 @@ describe("the two buttons of a run at rest", () => {
       expect(button).not.toHaveAttribute("aria-disabled");
     }
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Open change",
+      "Open task",
       "Refresh pull request",
       "Stop assistance",
       "Follow-up task",

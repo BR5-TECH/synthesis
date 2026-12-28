@@ -33,7 +33,7 @@ export function toUnified(old: any): any {
   if (!isLegacyDiscussion(old)) return old;
   const target =
     old.scope === "draft"
-      ? { kind: "draft", taskId: String(old.taskId) }
+      ? { kind: "draft", draftId: String(old.taskId) }
       : old.scope === "note"
         ? { kind: "note", noteId: String(old.noteId) }
         : { kind: "artifact", artifactId: String(old.artifactId) };

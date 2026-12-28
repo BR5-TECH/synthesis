@@ -1,5 +1,5 @@
 //! MPR-FR-GVOD to MPR-FR-YQBK: the rows that rework the tasks of a
-//! feature that have no task yet, and their order.
+//! feature that are not in the plan yet, and their order.
 
 use super::*;
 use crate::factory::orchestrator::effects::LiveEffects;
@@ -75,7 +75,7 @@ fn accepting_a_changed_task_writes_it() {
     let decided = accept(&plan, &proposal, "m").unwrap();
     assert_eq!(row_of(&decided, "m").state, RowState::Accepted, "{:?}", row_of(&decided, "m"));
     assert!(plan.h.fake.calls().is_empty());
-    assert!(shares.take().contains(&a), "SBY-FR-XOMT: an accepted change is shared");
+    assert!(shares.take().contains(&a), "SBY-FR-XOMT: an accepted task is shared");
     let root = plan.h.root();
     let now = crate::tasks::read_task_prompt(&root, &a).unwrap();
     assert_eq!((now.task.name.as_str(), now.content.as_str()), ("A with S3", "New.\n"));
@@ -139,7 +139,7 @@ fn a_drop_archives_the_task() {
 /// MPR-FR-INZT: a task that has a task or an issue, and one that a run
 /// holds, take no rework, and nothing is written.
 #[test]
-fn a_task_with_a_task_or_a_run_takes_no_rework() {
+fn a_task_in_the_plan_or_with_a_run_takes_no_rework() {
     use crate::factory::orchestrator::store::{home, update};
     for held_by in ["task", "issue", "run"] {
         let plan = setup();
@@ -218,10 +218,10 @@ fn the_order_of_two_rows_waits_for_both() {
     assert!(unpublished(&plan)[0].after.is_empty());
 }
 
-/// MPR-FR-HXPF: the follow-up names each reworked change by its id and says
+/// MPR-FR-HXPF: the follow-up names each reworked task by its id and says
 /// what became of it.
 #[test]
-fn the_follow_up_names_the_reworked_changes() {
+fn the_follow_up_names_the_reworked_tasks() {
     let mut rows = vec![modify("m", "d-1", Vec::new()), drop_row("x", "d-2")];
     for row in &mut rows {
         row.state = RowState::Accepted;
@@ -231,6 +231,6 @@ fn the_follow_up_names_the_reworked_changes() {
     let mut proposal = record(&plan, vec![task_row("a", "A", "x")]);
     proposal.rows = rows;
     let text = crate::map_plan::follow_up::follow_up_body(&proposal, "planner");
-    assert!(text.contains("the change d-1 \"Change\", which was updated"), "{text}");
-    assert!(text.contains("the change d-2 \"Change\", which was archived"), "{text}");
+    assert!(text.contains("the task d-1 \"Change\", which was updated"), "{text}");
+    assert!(text.contains("the task d-2 \"Change\", which was archived"), "{text}");
 }

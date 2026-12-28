@@ -80,7 +80,7 @@ export const FIELD_WORDS: Readonly<Record<PropertyField, string>> = {
   title: "title",
   description: "description",
   due: "due date",
-  task: "change",
+  task: "task text",
   footprint: "footprint",
 };
 

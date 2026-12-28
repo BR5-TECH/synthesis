@@ -4,7 +4,7 @@
  * PCR-FR-SKRV; `ESH-editor-source-files.md` ESH-FR-SRVW).
  *
  * A textarea cannot carry decorations in its text, so while a proposal is
- * pending the file text is drawn read-only, with the task review's own
+ * pending the file text is drawn read-only, with the draft review's own
  * decorations: the struck-through text a change removes, the block with the
  * text it proposes, the chip, and the gutter map. Editing of the file resumes
  * when the proposal closes. The proposed text of a change stays editable, in a
@@ -64,7 +64,7 @@ export function placeOnSource(text: string, hunks: readonly ReviewHunk[]): Decor
       position: hunk.position,
       total: hunk.total,
       agent: hunk.agent,
-      task: hunk.task,
+      draft: hunk.draft,
       editable: hunk.editable,
       diagram: hunk.diagram,
       title: hunk.title,
@@ -163,7 +163,7 @@ export function SourceReview({
       // DCR-FR-09 / DCR-FR-24: what the change proposes, in its own block.
       const label = hunkLabel(hunk);
       const editable = hunk.editable && hunk.state !== "rejected";
-      const value = hunk.task ?? hunk.after ?? "";
+      const value = hunk.draft ?? hunk.after ?? "";
       parts.push(
         <span
           key={`${hunk.id}:add`}

@@ -56,7 +56,7 @@ beforeEach(() => {
         return state;
       case "poll_github_ready_issues":
         return pollImpl();
-      case "claim_github_task":
+      case "claim_ready_issue":
         return claimImpl(args!.issueNumber!);
       case "retry_github_claim":
         return retryImpl(args!.issueNumber!);
@@ -104,7 +104,7 @@ describe("the polling schedule (GIT-FR-CVSB, GIT-FR-SLRD)", () => {
     const { result } = mount();
     await flush();
     expect(calls("poll_github_ready_issues")).toHaveLength(1);
-    expect(result.current.view?.tasks).toHaveLength(1);
+    expect(result.current.view?.readyIssues).toHaveLength(1);
 
     await advance(5 * 60_000 - 1);
     expect(calls("poll_github_ready_issues")).toHaveLength(1);
@@ -230,10 +230,10 @@ describe("the polling schedule (GIT-FR-CVSB, GIT-FR-SLRD)", () => {
 
     rerender({ ...props, projectKey: "~/dev/other" });
     // The previous project's poll settles late; its rows must not appear.
-    const late = pollingView({ tasks: [] });
+    const late = pollingView({ readyIssues: [] });
     release(late);
     await flush();
-    expect(result.current.view?.tasks).toHaveLength(1);
+    expect(result.current.view?.readyIssues).toHaveLength(1);
     // The new project ran its own launch poll.
     expect(calls("poll_github_ready_issues").length).toBe(2);
   });
@@ -260,11 +260,11 @@ describe("the polling schedule (GIT-FR-CVSB, GIT-FR-SLRD)", () => {
     const { result } = mount();
     await flush();
     const before = calls("get_github_polling_state").length;
-    state = pollingView({ tasks: [] });
+    state = pollingView({ readyIssues: [] });
     firePollingChanged();
     await flush();
     expect(calls("get_github_polling_state").length).toBe(before + 1);
-    expect(result.current.view?.tasks).toHaveLength(0);
+    expect(result.current.view?.readyIssues).toHaveLength(0);
   });
 
   it("GIT-FR-EZFL: Refresh polls at once even with the interval Off, and a refusal is reported", async () => {
@@ -294,7 +294,7 @@ describe("the claim flow (GIT-FR-NQTZ, GIT-FR-FTHT, GIT-FR-TZUI)", () => {
     });
     expect(openGraduationStart).toHaveBeenCalledWith("gh-42", "Add retry");
     expect(order).toEqual([
-      "claim_github_task",
+      "claim_ready_issue",
       "open_dialog",
       "acknowledge_github_claim",
     ]);
@@ -343,7 +343,7 @@ describe("the claim flow (GIT-FR-NQTZ, GIT-FR-FTHT, GIT-FR-TZUI)", () => {
     });
     expect(openGraduationStart).not.toHaveBeenCalled();
     expect(calls("acknowledge_github_claim")).toHaveLength(0);
-    expect(result.current.rowErrors.get(42)).toMatch(/no longer a ready Task/);
+    expect(result.current.rowErrors.get(42)).toMatch(/no longer ready on GitHub/);
   });
 
   it("GIT-FR-FTHT: Retry invokes retry_github_claim and continues as a claim does", async () => {
@@ -359,7 +359,7 @@ describe("the claim flow (GIT-FR-NQTZ, GIT-FR-FTHT, GIT-FR-TZUI)", () => {
       "open_dialog",
       "acknowledge_github_claim",
     ]);
-    expect(calls("claim_github_task")).toHaveLength(0);
+    expect(calls("claim_ready_issue")).toHaveLength(0);
   });
 
   it("GIT-FR-FTHT: a refused retry renders on its row", async () => {
@@ -393,7 +393,7 @@ describe("the claim flow (GIT-FR-NQTZ, GIT-FR-FTHT, GIT-FR-TZUI)", () => {
       await result.current.claim(42);
       await result.current.claim(7);
     });
-    expect(calls("claim_github_task").map((c) => c[1])).toEqual([
+    expect(calls("claim_ready_issue").map((c) => c[1])).toEqual([
       { issueNumber: 42 },
       { issueNumber: 7 },
     ]);
@@ -414,7 +414,7 @@ describe("the claim flow (GIT-FR-NQTZ, GIT-FR-FTHT, GIT-FR-TZUI)", () => {
     await flush();
     act(() => result.current.graduateShadow("gh-1", "Cache invalidation"));
     expect(openGraduationStart).toHaveBeenCalledWith("gh-1", "Cache invalidation");
-    expect(calls("claim_github_task")).toHaveLength(0);
+    expect(calls("claim_ready_issue")).toHaveLength(0);
     expect(calls("acknowledge_github_claim")).toHaveLength(0);
   });
 
@@ -430,7 +430,7 @@ describe("the claim flow (GIT-FR-NQTZ, GIT-FR-FTHT, GIT-FR-TZUI)", () => {
       ),
     );
     await flush();
-    expect(calls("open_github_task_issue")[0][1]).toEqual({ issueNumber: 42 });
+    expect(calls("open_ready_issue")[0][1]).toEqual({ issueNumber: 42 });
     expect(calls("open_publication_issue")[0][1]).toEqual({
       taskId: "gh-1",
       url: "https://github.com/acme/platform/issues/9",
@@ -461,12 +461,12 @@ describe("the polling session (GIT-FR-SLRD, GPP-FR-DATH)", () => {
     await flush();
     // The new session ran its own launch poll at once, not blocked by the old one.
     expect(calls("poll_github_ready_issues")).toHaveLength(2);
-    expect(result.current.view?.tasks).toHaveLength(1);
+    expect(result.current.view?.readyIssues).toHaveLength(1);
 
     // The previous worktree's poll settles late and changes nothing.
-    lateRelease(pollingView({ tasks: [] }));
+    lateRelease(pollingView({ readyIssues: [] }));
     await flush();
-    expect(result.current.view?.tasks).toHaveLength(1);
+    expect(result.current.view?.readyIssues).toHaveLength(1);
 
     // The schedule runs from the switch.
     await advance(5 * 60_000);

@@ -41,7 +41,7 @@ describe("the mark of an item", () => {
     ["a green merge with the green rule", { status: "awaiting_merge", ...merge("green", "green") }, "agent", "merges when green"],
     ["a run", { status: "running", latestRun: { pass: 2 } as FactoryItem["latestRun"] }, "agent", "pass 2"],
     ["a task that is not approved", { status: "not_approved" }, "you", "approve it"],
-    ["no task", { status: "not_approved", taskText: null }, "none", "no task yet"],
+    ["no text", { status: "not_approved", taskText: null }, "none", "no text yet"],
     ["ready, with no level that starts it", { status: "ready" }, "you", "start it"],
     ["ready, with a level that starts it", { status: "ready", level: "next_gate" }, "waits", "starts soon"],
     ["ready, with no free slot", { status: "ready", waitsForSlot: true }, "waits", "waits for a free slot"],

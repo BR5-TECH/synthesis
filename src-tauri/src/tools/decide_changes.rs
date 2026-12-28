@@ -49,7 +49,7 @@ const INSTRUCTION_DESCRIPTION: &str = "The words of the author's latest comment 
 const DECISIONS_DESCRIPTION: &str = "The decisions the author asked for in the latest comment, in the order the author gave them. Each entry names one change by its `id` and gives one `action`.";
 
 /// DDC-FR-VAYO, PVC-FR-VBPY: the parameter text of `decisions` for the
-/// proposal of a change, where a hunk is an "edit".
+/// proposal of a task, where a hunk is an "edit".
 const EDIT_DECISIONS_DESCRIPTION: &str = "The decisions the author asked for in the latest comment, in the order the author gave them. Each entry names one edit by its `id` and gives one `action`.";
 
 /// DDC-FR-VAYO / DPC-FR-RJBJ: the parameter text of `id`.
@@ -420,18 +420,18 @@ fn refusal_text(code: RefusalCode, file: &str, already: Option<Action>) -> Strin
 // ---------------------------------------------------------------------------
 
 /// DDC-FR-OEJB: the not-a-task-conversation refusal.
-pub const NOT_A_TASK_CONVERSATION: &str = "This conversation is not about a change, so there is no proposal here to decide. Asking again will not succeed.";
+pub const NOT_A_TASK_CONVERSATION: &str = "This conversation is not about a task, so there is no proposal here to decide. Asking again will not succeed.";
 /// DPC-FR-JJGY: the not-an-artifact-conversation refusal.
 pub const NOT_AN_ARTIFACT_CONVERSATION: &str = "This conversation is not about a prompt or a project document, so there is no proposal here to decide. Asking again will not succeed.";
 /// DDC-FR-ZGXF: no open proposal on the task.
-pub const NO_OPEN_TASK_PROPOSAL: &str = "No proposal, no proposed change, and no decomposition to confirm is open on this change, so there is nothing to decide. Tell the author that nothing is waiting for a decision.";
+pub const NO_OPEN_TASK_PROPOSAL: &str = "No proposal, no proposed task, and no decomposition to confirm is open on this task, so there is nothing to decide. Tell the author that nothing is waiting for a decision.";
 /// DDC-FR-JCSV: the `invalid_action` text of a task entry.
-pub const INVALID_TASK_ACTION: &str = "the action must be `accept`, `reject`, or `discuss` for an edit or a proposed change, and `confirm` for the decomposition.";
+pub const INVALID_TASK_ACTION: &str = "the action must be `accept`, `reject`, or `discuss` for an edit or a proposed task, and `confirm` for the decomposition.";
 /// DPC-FR-RGGP: no open proposal on the file.
 /// DCE-FR-XVLE: no open proposal on the change.
 pub const NO_OPEN_CHANGE_PROPOSAL: &str = "No proposal is open on this OpenSpec change, so there is no edit to decide. Tell the author that nothing is waiting for a decision.";
 /// DCE-FR-WYJP: the conversation is not about a change.
-pub const NOT_A_CHANGE_CONVERSATION: &str = "This conversation is not about an OpenSpec change, so there is no change edit to decide. Asking again will not succeed.";
+pub const NOT_A_CHANGE_CONVERSATION: &str = "This conversation is not about an OpenSpec change, so there is no edit to decide. Asking again will not succeed.";
 pub const NO_OPEN_FILE_PROPOSAL: &str = "No proposal is open on this file, so there is no change to decide. Tell the author that nothing is waiting for a decision.";
 
 /// A refusal of the whole call. Nothing is decided.

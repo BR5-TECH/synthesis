@@ -98,7 +98,7 @@ describe("the Go window", () => {
   it("BTD-FR-UKLN, BTD-FR-UXFX, BTD-FR-VGSF: it says what one Go does, gives it with exactly what it showed, and closes", async () => {
     await open();
     expect(screen.getByRole("heading", { name: "Go: Card capture" })).toBeInTheDocument();
-    expect(screen.getByTestId("go-summary")).toHaveTextContent("Approves 1 feature and 2 tasks, creates 2 tasks, starts 2 now.");
+    expect(screen.getByTestId("go-summary")).toHaveTextContent("Approves 1 feature and 2 tasks, adds 2 tasks to the plan, starts 2 now.");
     expect(screen.getByTestId("go-row-d2")).toHaveTextContent("after Store the card merges");
     expect(screen.getByTestId("go-left-shelved")).toHaveTextContent("1 on the shelf");
     await give();

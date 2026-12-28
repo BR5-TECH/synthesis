@@ -58,7 +58,7 @@ describe("Decomposition badges", () => {
       row("orig", "relay", {
         status: "archived",
         updatedAt: "2026-07-31T08:30:00Z",
-        superseded: { setId: "s", confirmedAt: "x", tasks: [{ id: "p1", name: "relay-auth" }] },
+        superseded: { setId: "s", confirmedAt: "x", drafts: [{ id: "p1", name: "relay-auth" }] },
       }),
       row("p3", "relay-sync", { sequence: sequence(3), status: "archived" }),
     ];
@@ -75,16 +75,16 @@ describe("Decomposition badges", () => {
     expect(within(original).getByTestId("task-superseded-marker")).toHaveAccessibleName(
       "Superseded by relay-auth",
     );
-    expect(original).toHaveAccessibleName("Change relay, archived, superseded");
-    expect(taskRow("relay-auth")).toHaveAccessibleName("Change relay-auth, part 1 of 3");
+    expect(original).toHaveAccessibleName("Task relay, archived, superseded");
+    expect(taskRow("relay-auth")).toHaveAccessibleName("Task relay-auth, part 1 of 3");
     const names = screen
       .getAllByRole("treeitem")
       .map((r) => r.getAttribute("aria-label") ?? "")
-      .filter((n) => n.startsWith("Change"));
+      .filter((n) => n.startsWith("Task"));
     expect(names.map((n) => n.split(",")[0])).toEqual([
-      "Change relay-auth",
-      "Change relay",
-      "Change relay-sync",
+      "Task relay-auth",
+      "Task relay",
+      "Task relay-sync",
     ]);
   });
 
@@ -92,13 +92,13 @@ describe("Decomposition badges", () => {
     tasks = [
       row("orig", "relay", {
         status: "archived",
-        superseded: { setId: "s", confirmedAt: "x", tasks: [] },
+        superseded: { setId: "s", confirmedAt: "x", drafts: [] },
       }),
       row("other", "other"),
     ];
     renderPanel({ filter: "active" });
     await waitFor(() => taskRow("other"));
-    expect(screen.queryByRole("treeitem", { name: /^Change relay/ })).toBeNull();
+    expect(screen.queryByRole("treeitem", { name: /^Task relay/ })).toBeNull();
   });
 
   it("DRP-FR-TCRW: a pending new-task proposal shows the pending-proposal marker from the row", async () => {

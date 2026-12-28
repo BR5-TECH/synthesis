@@ -13,7 +13,7 @@ export interface EditContextValue {
   store: MapPlanReviewStore;
   discussionId: string;
   proposalId: string;
-  /** The proposal as it would be after the task edits (MPV-FR-EDDV). */
+  /** The proposal as it would be after the draft edits (MPV-FR-EDDV). */
   proposal: MapPlanProposal;
   /** The row with the values of the agent. */
   agentRow: MapPlanRow;
@@ -23,8 +23,8 @@ export interface EditContextValue {
   edited: readonly EditField[];
   catalog: PlanCatalog | null | undefined;
   base: GithubPlanIssueDetail | null;
-  /** The task of the row, as held. */
-  task: RowEdits | undefined;
+  /** The draft edits of the row, as held. */
+  draft: RowEdits | undefined;
 }
 
 export const EditContext = createContext<EditContextValue | null>(null);

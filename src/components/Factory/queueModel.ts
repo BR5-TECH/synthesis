@@ -59,7 +59,7 @@ export function statusWord(item: FactoryItem, labelOf: (itemId: string) => strin
     case "not_approved":
       return "to approve";
     case "no_text":
-      return "no task";
+      return "no text";
     case "shelved":
       return "on the shelf";
     case "waiting":
@@ -265,7 +265,7 @@ export function shelfOf(state: FactoryState, plan: FactoryPlan, milestoneId: str
 export const needsStart = (item: FactoryItem): boolean =>
   item.status === "ready" && !item.waitsForSlot && !item.startAccepted;
 
-/** WQU-FR-QVED: whether a Go on the lane has something to do. `drafts`: a task of it has no task yet. */
+/** WQU-FR-QVED: whether a Go on the lane has something to do. `tasks`: a task of it is not in the plan yet. */
 export function laneCanGo(lane: QueueLane, tasks: boolean): boolean {
   if (lane.deliveredOutside) return false;
   if (tasks) return true;

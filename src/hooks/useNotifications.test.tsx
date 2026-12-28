@@ -37,7 +37,7 @@ describe("routing an address that resolves (NTF-FR-17)", () => {
       ],
       [
         { kind: "task", taskId: "d-1" },
-        { kind: "draft", draftId: "d-1" },
+        { kind: "task", taskId: "d-1" },
       ],
       [
         { kind: "panel", surface: "comments" },

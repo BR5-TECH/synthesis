@@ -125,7 +125,7 @@ pub struct UpdateGrant {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
-pub struct CreateTaskIssue {
+pub struct CreateTask {
     pub id: SuppliedId,
     pub title: String,
     pub content: Option<String>,

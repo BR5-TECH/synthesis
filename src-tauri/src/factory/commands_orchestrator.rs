@@ -91,7 +91,7 @@ pub fn link_task_text(
 /// (FOR-FR-PSZE): no agent tool reaches it.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
-pub fn create_feature_tasks(
+pub fn add_feature_tasks(
     app: AppHandle,
     feature_id: String,
     plan_revision: String,

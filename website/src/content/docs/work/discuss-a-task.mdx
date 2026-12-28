@@ -1,6 +1,6 @@
 ---
-title: Discuss a change
-description: Talk to an agent until the text of the change says what you want. The agent proposes edits, and only you accept them.
+title: Discuss a task
+description: Talk to an agent until the text of the task says what you want. The agent proposes edits, and only you accept them.
 specs: [DDS, CMT, DCR, DQA, CTA, CMP, AGT, DCP, NTS, CVP, SET]
 ---
 
@@ -13,13 +13,13 @@ import Shot from "../../../components/Shot.astro";
 
 <Steps>
 
-1. Open the change. The column **Discussion** is beside the text. If you do not see it, select the speech bubble at the right end of the bar above the text.
+1. Open the task. The column **Discussion** is beside the text. If you do not see it, select the speech bubble at the right end of the bar above the text.
 2. Write what you want to know or to change.
 3. Select **Post**, or press <kbd>⌘ Enter</kbd>, or <kbd>Ctrl Enter</kbd> on Linux and Windows.
 
 </Steps>
 
-Gerald answers. An agent in a discussion knows the text of the change, and can read the specifications and documents of your project. It does not read source code, so describe the code that matters.
+Gerald answers. An agent in a discussion knows the text of the task, and can read the specifications and documents of your project. It does not read source code, so describe the code that matters.
 
 To end an answer, select **Stop**. If an agent could not answer, select **Retry**.
 
@@ -27,7 +27,7 @@ To end an answer, select **Stop**. If an agent could not answer, select **Retry*
 
 Select words in the text, then the comment button that shows beside them. Your comment opens a discussion about that passage only, and the passage stays marked in the text.
 
-A change can have several discussions. The buttons at the top of the column go from one to another, and **+** starts one more.
+A task can have several discussions. The buttons at the top of the column go from one to another, and **+** starts one more.
 
 ### Give the agent a file
 
@@ -65,7 +65,7 @@ Ask for a result, for example "Add the error cases" or "Make this shorter". The 
 
 <Shot
   name="edits"
-  alt="The text of a change with an edit of an agent, the buttons Accept, Reject, and Discuss beside it, and the bar below the text that goes from edit to edit"
+  alt="The text of a task with an edit of an agent, the buttons Accept, Reject, and Discuss beside it, and the bar below the text that goes from edit to edit"
 />
 
 | Button | What it does |
@@ -77,11 +77,11 @@ Ask for a result, for example "Add the error cases" or "Make this shorter". The 
 | **Accept the rest** | Accepts each edit that you did not decide |
 | **Reject all** | Rejects each edit that you did not decide |
 
-**To correct an edit before you accept it**, click in the green text and write. The change itself stays as it was until you select **Accept**.
+**To correct an edit before you accept it**, click in the green text and write. The text itself stays as it was until you select **Accept**.
 
 **To decide in words**, write to the agent: "Accept the first two edits and reject the last one."
 
-While edits wait, you can continue to write in the text. Each accepted edit adds a version to [History](/synthesis/work/write-a-change/#read-an-earlier-version).
+While edits wait, you can continue to write in the text. Each accepted edit adds a version to [History](/synthesis/work/write-a-task/#read-an-earlier-version).
 
 An edit of a diagram shows the new diagram in its place. Select **Compare** to see the old one and the new one side by side.
 
@@ -120,14 +120,14 @@ You cannot edit or delete a comment.
 
 The same works in other places:
 
-- **A file or a document**: open it, and use the column beside it. There, **This document** has the discussions of the file, and **Project** has the project conversation. An agent can propose edits to a Markdown document as it does to a change.
+- **A file or a document**: open it, and use the column beside it. There, **This document** has the discussions of the file, and **Project** has the project conversation. An agent can propose edits to a Markdown document as it does to a task.
 - **A note**: in the **Notes** panel, select **⋯** on the note, then **Discuss**.
 
 The **Comments** panel lists every discussion of the project. Select one to open it at its place.
 
 ## If an agent gives no good answer
 
-- **The document is above the size limit**: a warning beside the percentage at the top of the discussion says so. The agent gets only a part of the text. [Split the change](/synthesis/work/write-a-change/#split-a-large-change) or make it shorter.
+- **The document is above the size limit**: a warning beside the percentage at the top of the discussion says so. The agent gets only a part of the text. [Split the task](/synthesis/work/write-a-task/#split-a-large-task) or make it shorter.
 - **The percentage is high**: this discussion uses most of the text that the model can read at a time. Resolve the discussion and start another one.
 - **The agent cannot read a document**: it reads only files that have a type. [Give the file the type **Document**](/synthesis/work/notes-and-documents/#let-agents-read-and-change-a-project-file).
 - **The text this edit alters is no longer in the prompt**: you changed the text below the edit. Reject the edit, or undo your own change.

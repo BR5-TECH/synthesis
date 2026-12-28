@@ -391,7 +391,7 @@ describe("File menu wiring (SNV-FR-23..26)", () => {
       false,
     );
     expect(
-      screen.queryByRole("button", { name: "Change actions" }),
+      screen.queryByRole("button", { name: "Task actions" }),
     ).not.toBeInTheDocument();
   });
 

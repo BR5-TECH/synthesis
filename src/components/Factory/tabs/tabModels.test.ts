@@ -31,6 +31,7 @@ import {
   nextToApprove,
   createRefusal,
   createTasksLabel,
+  createTasksTitle,
   unpublishedRowId,
 } from "./featureTasksModel";
 import {
@@ -147,13 +148,13 @@ describe("the task model", () => {
     expect(taskBadge(item("a", "task"))).toBe("approved");
     expect(taskBadge(item("a", "task", { approval: "proposed" }))).toBe("to approve");
     expect(taskBadge(item("a", "task", { approval: "scope_changed" }))).toBe("scope changed");
-    expect(taskBadge(item("a", "task", { taskText: null }))).toBe("no task");
-    expect(countLine([item("a", "task"), item("b", "task", { approval: "proposed" })])).toBe("2 tasks · 1 approved");
+    expect(taskBadge(item("a", "task", { taskText: null }))).toBe("no text");
+    expect(countLine([item("a", "task"), item("b", "task", { approval: "proposed" })])).toBe("2 tasks in the plan · 1 approved");
   });
 
   it("CRA-FR-DICC, CRA-FR-RCBB: the count line names the tasks that are not in the plan where any, and their rows have ids of their own", () => {
     const items = [item("a", "task"), item("b", "task", { approval: "proposed" })];
-    expect(countLine(items, 2)).toBe("2 tasks · 1 approved · 2 with no task yet");
+    expect(countLine(items, 2)).toBe("2 tasks in the plan · 1 approved · 2 not in the plan");
     expect(unpublishedRowId("d-1")).toBe("task:d-1");
     expect(taskOfRowId("task:d-1")).toBe("d-1");
     expect(taskOfRowId("t1")).toBeNull();
@@ -162,16 +163,21 @@ describe("the task model", () => {
 
   it("CRA-FR-IVNM, CRA-FR-DKZS: each refusal of the creation in words, and the words of the backend for another", () => {
     expect(createRefusal({ code: "order_cycle" })).toBe("These tasks wait for each other.");
-    expect(createRefusal({ code: "nothing_to_create" })).toBe("This feature has no task without a task.");
+    expect(createRefusal({ code: "nothing_to_create" })).toBe("All tasks of this feature are in the plan.");
     expect(createRefusal({ code: "delivered_outside" })).toBe("GitHub reports this feature as done.");
     expect(createRefusal({ code: "stale_plan" })).toMatch(/^The plan changed since you read it/);
     expect(createRefusal({ code: "x", message: "Why." })).toBe("Why.");
   });
 
-  it("CRA-FR-RFPI: the create button names one task, several, and an action that did not end", () => {
-    expect(createTasksLabel(1, false)).toBe("Create task…");
-    expect(createTasksLabel(3, false)).toBe("Create 3 tasks…");
-    expect(createTasksLabel(2, true)).toBe("Finish creating tasks…");
+  it("CRA-FR-RFPI: the button names one task, several, and an action that did not end", () => {
+    expect(createTasksLabel(1, false)).toBe("Add task to the plan…");
+    expect(createTasksLabel(3, false)).toBe("Add 3 tasks to the plan…");
+    expect(createTasksLabel(2, true)).toBe("Finish adding to the plan…");
+  });
+
+  it("CRA-FR-UZPE: the name of the dialog counts the tasks and names the feature", () => {
+    expect(createTasksTitle(1, "Card capture")).toBe("Add 1 task of Card capture to the plan");
+    expect(createTasksTitle(3, "Card capture")).toBe("Add 3 tasks of Card capture to the plan");
   });
 
   it("CRA-FR-FNIK: the next row that waits, from the top again", () => {
@@ -200,14 +206,14 @@ describe("the task model", () => {
     expect(taskPath({ kind: "openspec", change: "add-x" })).toBe("openspec/changes/add-x");
     expect(taskKind({ kind: "openspec", change: "add-x" })).toBe("OpenSpec change");
     expect(approvalRefusal({ code: "stale_plan" })).toContain("The plan changed since you read it");
-    expect(approvalRefusal("no_text")).toBe("This task has no task yet");
+    expect(approvalRefusal("no_text")).toBe("This task has no text yet");
     expect(approvalRefusal({ code: "not_approvable" })).toBe("This item cannot be approved");
   });
 
   it("CRA-FR-GIPY: each refusal of a link in words", () => {
     expect(linkRefusal({ code: "unknown_task", message: "x" })).toBe("This task is not in the project. Choose another task.");
     expect(linkRefusal({ code: "unknown_change", message: "x" })).toBe("No OpenSpec change of this name is in openspec/changes/.");
-    expect(linkRefusal("not_approvable")).toBe("This item cannot take a task.");
+    expect(linkRefusal("not_approvable")).toBe("This item cannot take a task text.");
     expect(linkRefusal(new Error("boom"))).toBe("The link was refused.");
   });
 });

@@ -114,7 +114,7 @@ fn recommended(inputs: &AdapterInputs<'_>, follow_up: &FollowUp) -> Option<Recom
     if inputs.base.open_titles.iter().any(|t| t.trim().eq_ignore_ascii_case(title)) {
         return recommend(
             RecommendedAnswer::Dismiss,
-            "The plan or a change has this title already.",
+            "The plan or a task has this title already.",
             &follow_up.title,
         );
     }

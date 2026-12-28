@@ -162,7 +162,7 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     await enterIde();
 
     await createTaskFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     // Open the search overlay over it.
@@ -171,7 +171,7 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
 
     // The workspace is still mounted: a tab is not an overlay.
     expect(
-      screen.getByRole("button", { name: "Change actions" }),
+      screen.getByRole("button", { name: "Task actions" }),
     ).toBeInTheDocument();
   });
 
@@ -207,13 +207,13 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     render(<App />);
     await enterIde();
 
-    await userEvent.click(screen.getByRole("button", { name: "Changes" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tasks" }));
     await userEvent.click(
-      screen.getByRole("button", { name: "New change" }),
+      screen.getByRole("button", { name: "New task" }),
     );
 
     // The tab opened and is the active one.
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
     const strip = screen.getByTestId("tabstrip");
     await waitFor(() =>
       expect(
@@ -225,7 +225,7 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     // And the field — in the panel, not the tab — has the keystrokes, seeded
     // with the name the task was created under and with its text selected.
     const field = (await screen.findByLabelText(
-      "Change name",
+      "Task name",
     )) as HTMLInputElement;
     expect(field).toHaveValue("Untitled");
     expect(field).toHaveFocus();
@@ -254,13 +254,13 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     await enterIde();
     await createTaskFromPanel();
 
-    await userEvent.click(screen.getByRole("button", { name: /Change$/ }));
-    const field = await screen.findByLabelText("Change name");
+    await userEvent.click(screen.getByRole("button", { name: /Task$/ }));
+    const field = await screen.findByLabelText("Task name");
     expect(field).toHaveValue("Untitled 2");
 
     await userEvent.keyboard("{Escape}");
     await waitFor(() =>
-      expect(screen.queryByLabelText("Change name")).toBeNull(),
+      expect(screen.queryByLabelText("Task name")).toBeNull(),
     );
     // Nothing was renamed, and both tasks are in the tree.
     expect(invokeMock.mock.calls.some((c) => c[0] === "rename_task")).toBe(
@@ -286,7 +286,7 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     });
     expect(within(dialog).getByLabelText(/^Artifact Type/)).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Change actions" }),
+      screen.queryByRole("button", { name: "Task actions" }),
     ).not.toBeInTheDocument();
     expect(invokeMock.mock.calls.some((c) => c[0] === "create_task")).toBe(
       false,
@@ -321,7 +321,7 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     // NTA-FR-08: the type is never seeded from the location.
     expect(within(dialog).getByLabelText(/^Artifact Type/)).toHaveValue("");
     expect(
-      screen.queryByRole("button", { name: "Change actions" }),
+      screen.queryByRole("button", { name: "Task actions" }),
     ).not.toBeInTheDocument();
     expect(invokeMock.mock.calls.some((c) => c[0] === "create_task")).toBe(
       false,
@@ -379,7 +379,7 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     await enterIde();
 
     await createTaskFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
     const strip = screen.getByTestId("tabstrip");
     expect(within(strip).getByText("Untitled")).toBeInTheDocument();
 
@@ -391,10 +391,10 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     // DRP-FR-22: a row's menu opens on right-click, the way the Project
     // panel's does — there is no per-row button to press.
     fireEvent.contextMenu(
-      await screen.findByRole("treeitem", { name: /^Change Untitled/ }),
+      await screen.findByRole("treeitem", { name: /^Task Untitled/ }),
     );
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
-    const field = screen.getByLabelText("Change name");
+    const field = screen.getByLabelText("Task name");
     await userEvent.clear(field);
     await userEvent.type(field, "Agent personas{Enter}");
 
@@ -446,7 +446,7 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     await enterIde();
 
     await createTaskFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
     const strip = screen.getByTestId("tabstrip");
     expect(within(strip).getByText("Untitled")).toBeInTheDocument();
 
@@ -458,13 +458,13 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     // DRP-FR-22: a row's menu opens on right-click, the way the Project
     // panel's does — there is no per-row button to press.
     fireEvent.contextMenu(
-      await screen.findByRole("treeitem", { name: /^Change Untitled/ }),
+      await screen.findByRole("treeitem", { name: /^Task Untitled/ }),
     );
     await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     // Nothing yet: the confirmation is a step, not a formality.
     expect(invokeMock.mock.calls.some((c) => c[0] === "delete_task")).toBe(false);
     await userEvent.click(
-      within(screen.getByRole("dialog", { name: "Delete change" })).getByRole(
+      within(screen.getByRole("dialog", { name: "Delete task" })).getByRole(
         "button",
         { name: "Delete" },
       ),
@@ -491,8 +491,8 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
       state,
       queue: "graduation",
       input: {
-        taskId: `task-${id}`,
-        taskName: id,
+        draftId: `task-${id}`,
+        draftName: id,
         prompt: "p",
         promptChecksum: "c",
         capturedAt: "2026-07-31T10:00:00Z",
@@ -525,7 +525,7 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
 
     await userEvent.click(button);
 
-    expect(await screen.findByRole("button", { name: "Change actions" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Task actions" })).toBeInTheDocument();
     expect(invokeMock.mock.calls.find((c) => c[0] === "create_task")?.[1]).toMatchObject({
       followsRunId: "r1",
     });
@@ -618,12 +618,12 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     await enterIde();
 
     await createTaskFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
     const strip = screen.getByTestId("tabstrip");
 
     // NAW-FR-27 / NAW-FR-28: Graduate is behind the tab's one action control.
     await userEvent.click(
-      await screen.findByRole("button", { name: "Change actions" }),
+      await screen.findByRole("button", { name: "Task actions" }),
     );
     await userEvent.click(screen.getByRole("menuitem", { name: "Implement" }));
     const dialog = await screen.findByRole("dialog", {
@@ -726,7 +726,7 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     render(<App />);
     await enterIde();
     await createTaskFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
 
     // Open the Runs panel on its graduation section and choose a run to read.
     await userEvent.click(screen.getByRole("button", { name: "Runs" }));
@@ -744,7 +744,7 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     // Move to agent output, and graduate from there.
     await userEvent.click(screen.getByRole("tab", { name: "Agent output" }));
     await userEvent.click(
-      await screen.findByRole("button", { name: "Change actions" }),
+      await screen.findByRole("button", { name: "Task actions" }),
     );
     await userEvent.click(screen.getByRole("menuitem", { name: "Implement" }));
     const dialog = await screen.findByRole("dialog", {
@@ -811,11 +811,11 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     await enterIde();
 
     await createTaskFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
     const strip = screen.getByTestId("tabstrip");
     expect(within(strip).getByText("Untitled")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Change actions" }));
+    await userEvent.click(screen.getByRole("button", { name: "Task actions" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
 
     await waitFor(() =>
@@ -841,7 +841,7 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     await enterIde();
 
     await createTaskFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
     const strip = screen.getByTestId("tabstrip");
     const workspace = document.querySelector(
       ".task-workspace__chrome",
@@ -854,7 +854,7 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     // toggle now would *hide* the panel again (SNV-FR-45). The row query below
     // is what waits for the panel to arrive.
     fireEvent.contextMenu(
-      await screen.findByRole("treeitem", { name: /^Change Untitled/ }),
+      await screen.findByRole("treeitem", { name: /^Task Untitled/ }),
     );
     await userEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
 
@@ -872,13 +872,13 @@ describe("New Artifact tab wiring (NAW-FR-01 / NAW-FR-03 / NAW-FR-22)", () => {
     // DRP-FR-18: the row left the panel's default position, because that
     // position no longer admits its status. It is one position away, not gone.
     expect(
-      screen.queryByRole("treeitem", { name: /^Change Untitled/ }),
+      screen.queryByRole("treeitem", { name: /^Task Untitled/ }),
     ).not.toBeInTheDocument();
-    await pickSelector("Change status", "archived");
+    await pickSelector("Task status", "archived");
 
     // …and Restore from the same menu clears it, still without touching the tab.
     fireEvent.contextMenu(
-      await screen.findByRole("treeitem", { name: /^Change Untitled/ }),
+      await screen.findByRole("treeitem", { name: /^Task Untitled/ }),
     );
     await userEvent.click(screen.getByRole("menuitem", { name: "Restore" }));
 

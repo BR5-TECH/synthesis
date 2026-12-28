@@ -101,19 +101,19 @@ pub fn local_eligibility(
     if crate::tasks::is_github_shadow(root, task_id) {
         return PublicationEligibility::refused(
             ERR_TASK_GITHUB_SHADOW,
-            "This change was made from a GitHub issue, so it cannot be published as a new issue.",
+            "This task was made from a GitHub issue, so it cannot be published as a new issue.",
         );
     }
     if status == TaskStatus::Archived {
         return PublicationEligibility::refused(
             ERR_TASK_ARCHIVED,
-            "Restore this change before you publish it.",
+            "Restore this task before you publish it.",
         );
     }
     if attempt.is_some() {
         return PublicationEligibility::refused(
             ERR_ATTEMPT_IN_PROGRESS,
-            "A publication attempt for this change is already in progress.",
+            "A publication attempt for this task is already in progress.",
         );
     }
     let local_assets = local_asset_references(root, task_id);

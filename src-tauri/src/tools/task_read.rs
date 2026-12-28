@@ -53,9 +53,9 @@ mod tests;
 pub const NAME: &str = "read_task";
 
 /// RDT-FR-02: the fixed text the model reads, compiled into the binary.
-pub const DESCRIPTION: &str = "Read the current live prompt of a known change. Use this after `search_tasks` gives you a change ID, or when you already know that ID. It returns the change's stable metadata together with its full current prompt by default; pass `offset` and `limit` to read a range of lines instead, which is what you want for a prompt too large to be worth reading whole. A status of `graduated` means the change is implemented. Use the returned prompt path only as information, not as an argument to `read_file`. It never returns an accepted-history snapshot or another version, does not search for changes, and changes nothing.";
+pub const DESCRIPTION: &str = "Read the text of a task: its current live prompt. Use this after `search_tasks` gives you a task ID, or when you already know that ID. Pass the task ID in `task_id`. The number of a plan issue and the id of a plan item are not task IDs: read those with `read_plan_issue`. It returns the task's stable metadata together with its full current prompt by default; pass `offset` and `limit` to read a range of lines instead, which is what you want for a prompt too large to be worth reading whole. A status of `graduated` means the task is implemented. Use the returned prompt path only as information, not as an argument to `read_file`. It never returns an accepted-history snapshot or another version, does not search for tasks, and changes nothing.";
 
-const TASK_ID_DESCRIPTION: &str = "The change ID returned by `search_tasks` or otherwise already known. This is not a file path, prompt path, history-entry ID, or version selector.";
+const TASK_ID_DESCRIPTION: &str = "The task ID returned by `search_tasks` or otherwise already known. This is not a plan issue number, plan item ID, file path, prompt path, history-entry ID, or version selector.";
 
 const OFFSET_DESCRIPTION: &str = "The first line of the prompt to return, counting from 0. Defaults to 0, the start of the prompt. Use it with `limit` to read part of a large prompt; an offset past the end of the prompt returns no text.";
 

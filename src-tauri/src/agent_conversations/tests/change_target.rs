@@ -218,7 +218,7 @@ fn the_document_language_reads_the_proposal_or_the_fragment_file() {
 
 // AGC-FR-05 / CVL-FR-FGGI / CVL-FR-EZKH / CVL-FR-PEFM / CVL-FR-XHKB / RCA-FR-KZIJ /
 // CVL-FR-06 / CVL-FR-HDQY: a whole-change turn is
-// answered under `surface-change`, carries the change tools,
+// answered under `surface-openspec-change`, carries the change tools,
 // `ask_discussion_questions`, and the plan-work tools (the two HLD read tools),
 // no other proposal tool and no `propose_new_task` of the task
 // decomposition, and its prompt names the tags its builder emits.

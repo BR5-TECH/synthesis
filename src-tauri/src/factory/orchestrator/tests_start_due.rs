@@ -201,7 +201,7 @@ fn next_gate_stops_at_the_pull_request_and_goes_on_after_its_merge() {
     assert_eq!(status(&h, &fx, "t2"), ItemStatus::Running);
 }
 
-// FOR-FR-XJBO: an item whose task is a task starts the task run
+// FOR-FR-XJBO: an item whose text is a task starts the task run
 // of that task on the task branch.
 #[test]
 fn a_task_task_starts_the_task_run() {

@@ -113,8 +113,8 @@ describe("what an attachment refusal says", () => {
   });
 
   it("CMT-FR-LMMQ: a filename that holds a colon and a space is kept whole", () => {
-    expect(commentErrorMessage("document_unreadable: task: v2.docx")).toBe(
-      "task: v2.docx could not be read. It can be damaged or encrypted.",
+    expect(commentErrorMessage("document_unreadable: draft: v2.docx")).toBe(
+      "draft: v2.docx could not be read. It can be damaged or encrypted.",
     );
   });
 

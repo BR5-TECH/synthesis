@@ -231,7 +231,7 @@ describe("the selected run's action row", () => {
     expect(confirm).toHaveTextContent("Run r2");
     expect(confirm).toHaveTextContent("Run r3");
     expect(confirm).not.toHaveTextContent("Run r0");
-    expect(confirm).toHaveTextContent("Their changes return to the active changes, not implemented.");
+    expect(confirm).toHaveTextContent("Their tasks return to the active tasks, not implemented.");
     expect(commands()).not.toContain("discard_graduation_run");
 
     await userEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
@@ -409,7 +409,7 @@ describe("the selected run's action row", () => {
     );
     expect(within(region).getByRole("button", { name: /^(Continue|Resume)$/ })).toBeDisabled();
     expect(within(region).getByRole("button", { name: "Discard run" })).toBeDisabled();
-    expect(within(region).getByRole("button", { name: "Open change" })).toBeEnabled();
+    expect(within(region).getByRole("button", { name: "Open task" })).toBeEnabled();
     dropFocusAsABrowserDoes();
     expect(document.activeElement).toBe(document.body);
     await act(async () => {
@@ -502,7 +502,7 @@ describe("the selected run's action row", () => {
     );
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        within(region).getByRole("button", { name: "Open change" }),
+        within(region).getByRole("button", { name: "Open task" }),
       ),
     );
   });

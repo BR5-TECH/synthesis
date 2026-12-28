@@ -745,7 +745,7 @@ export function TasksPanel({
     setSelected(itemKey(moved));
     focusNext.current = itemKey(moved);
     setAnnouncement(
-      `${label} moved to ${destination === ROOT ? "Changes" : destination}.`,
+      `${label} moved to ${destination === ROOT ? "Tasks" : destination}.`,
     );
     onTaskChanged();
   };

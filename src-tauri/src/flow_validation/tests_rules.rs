@@ -204,9 +204,9 @@ fn duplicate_task_links() {
         report.violations.iter().map(|v| (v.code, v.element_id.clone().unwrap())).collect();
     assert_eq!(got, vec![("duplicate_task_link", "t2".to_string())]);
     // PVC-FR-CUAT, PVC-FR-ODXM: the code keeps its internal name, and the
-    // message that a model reads calls the task a change.
+    // message that a model reads calls it a task.
     let message = &report.violations[0].message;
-    assert!(message.contains("links the change `dr1`"), "{message}");
+    assert!(message.contains("links the task `dr1`"), "{message}");
 }
 
 /// FGV-FR-01: a valid document reads into the typed model.

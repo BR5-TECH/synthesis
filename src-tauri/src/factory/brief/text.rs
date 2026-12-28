@@ -134,7 +134,7 @@ pub fn brief_text(brief: &FactoryBrief, name_of: &dyn Fn(&str) -> String) -> Str
         rows.extend(
             r.change_sets
                 .iter()
-                .map(|c| format!("{}: {} tasks have no task yet", named(&c.item_id), c.count)),
+                .map(|c| format!("{}: {} tasks have no text yet", named(&c.item_id), c.count)),
         );
         rows.extend(r.shelf_due.iter().map(|e| {
             format!(

@@ -40,7 +40,7 @@ describe("readViewText (EFR-FR-NGUE)", () => {
     const root = host(
       "<p>kept text</p>" +
         '<div role="toolbar"><span>Accept</span></div>' +
-        "<button>Discuss</button><textarea>task text</textarea>",
+        "<button>Discuss</button><textarea>draft text</textarea>",
     );
     expect(readViewText(root).text).toBe("kept text");
   });

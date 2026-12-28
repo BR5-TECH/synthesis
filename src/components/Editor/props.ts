@@ -56,7 +56,7 @@ export interface ReviewHunk {
    * DCR-FR-24: the proposed text as the author has it, where they have edited
    * it. Absent while it is still the agent's own words.
    */
-  task?: string | null;
+  draft?: string | null;
   /** DCR-FR-KDSV: a legacy proposal's text is not editable. */
   editable: boolean;
   /**

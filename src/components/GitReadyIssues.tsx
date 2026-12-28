@@ -49,8 +49,8 @@ const repoOf = (owner: string, name: string) => `${owner}/${name}`;
  * The count the Git panel's section control shows: the unclaimed ready issues.
  */
 export function readyIssueCount(view: GithubPollingView | null): number | null {
-  if (!view || view.tasks.length === 0) return null;
-  return view.tasks.length;
+  if (!view || view.readyIssues.length === 0) return null;
+  return view.readyIssues.length;
 }
 
 /**
@@ -229,7 +229,7 @@ export function ReadyIssues({ polling, onOpenProjectSettings, onOpenTask }: Read
           <button
             type="button"
             className="ready-issues__link t-ui-xs"
-            aria-label={`Open issue #${row.issueNumber} of change ${row.name} on GitHub`}
+            aria-label={`Open issue #${row.issueNumber} of task ${row.name} on GitHub`}
             title={row.issueUrl}
             onClick={() =>
               polling.openShadowIssue(row.taskId, row.issueUrl, row.issueNumber)
@@ -240,10 +240,10 @@ export function ReadyIssues({ polling, onOpenProjectSettings, onOpenTask }: Read
           <button
             type="button"
             className="ready-issues__link t-ui-xs"
-            aria-label={`Open change ${row.name}`}
+            aria-label={`Open task ${row.name}`}
             onClick={() => onOpenTask?.(row.taskId)}
           >
-            Open change
+            Open task
           </button>
           {graduatable && (
             <button
@@ -270,7 +270,7 @@ export function ReadyIssues({ polling, onOpenProjectSettings, onOpenTask }: Read
   return (
     <div className="ready-issues" data-testid="ready-issues">
       <div className="git__right-head">
-        <span className="t-eyebrow">READY TASKS</span>
+        <span className="t-eyebrow">READY ISSUES</span>
         {view?.stale && (
           <span className="badge badge--warn" data-testid="ready-issues-stale">
             stale
@@ -366,23 +366,23 @@ export function ReadyIssues({ polling, onOpenProjectSettings, onOpenTask }: Read
             {state === "empty" && (
               <p className="ready-issues__state t-ui-sm" data-testid="ready-issues-empty">
                 No ready issues. The last poll, at {formatInstant(view.lastSuccessAt)},
-                found no unclaimed Task with Status “Ready”.
+                found no unclaimed issue with Status “Ready”.
               </p>
             )}
-            {state === "rows" && view.tasks.length === 0 && view.stale && view.lastSuccessAt && (
+            {state === "rows" && view.readyIssues.length === 0 && view.stale && view.lastSuccessAt && (
               <p className="ready-issues__state t-ui-sm">
-                The last successful poll found no unclaimed task. That result is
+                The last successful poll found no unclaimed issue. That result is
                 stale.
               </p>
             )}
 
-            {view.tasks.length > 0 && (
+            {view.readyIssues.length > 0 && (
               <ul
                 className="ready-issues__list"
                 aria-label="Unclaimed ready issues"
                 data-stale={view.stale || undefined}
               >
-                {view.tasks.map(taskRow)}
+                {view.readyIssues.map(taskRow)}
               </ul>
             )}
 
@@ -397,8 +397,8 @@ export function ReadyIssues({ polling, onOpenProjectSettings, onOpenTask }: Read
 
             {view.shadows.length > 0 && (
               <>
-                <div className="git__section-head">GitHub changes</div>
-                <ul className="ready-issues__list" aria-label="GitHub changes">
+                <div className="git__section-head">Claimed tasks</div>
+                <ul className="ready-issues__list" aria-label="Claimed tasks">
                   {view.shadows.map(shadowRow)}
                 </ul>
               </>

@@ -105,7 +105,7 @@ export function GraduationRail({
           (runs.length === 0 ? (
             <div data-testid="graduation-empty">
               <PanelEmptyState line="Nothing implementing">
-                An implementation begins from a change's Implement action.
+                An implementation begins from a task's Implement action.
               </PanelEmptyState>
             </div>
           ) : (

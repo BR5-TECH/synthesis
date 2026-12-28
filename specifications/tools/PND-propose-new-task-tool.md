@@ -4,7 +4,7 @@
 **HLD:** DR-6
 
 ## Intent
-The tool an agent uses when the task under discussion is too big and the author has decided to **decompose** it: to replace it with two or more new tasks that do the same job one after another. Each call **proposes one new task**: its name, its full prompt, its position N, and the total M of new tasks that the agent expects at that time. The proposal is recorded beside the original task and posted into the conversation as one comment of the agent, and the author accepts, rejects, or discusses it on the card that the comment carries (`../ui/DCR-task-change-review.md`). **Nothing is created until the author accepts**, and the agent opens the next proposal only after the author decided the open one, so each new task can use the author's decisions and comments on the tasks before it. While a proposal is open, the agent changes or withdraws it with an update, on the update rules of `PDC-propose-task-changes-tool.md` (PDC-FR-DTNJ). Only the author ends the decomposition (`../core/DCP-task-change-proposals.md` DCP-FR-VLLP); this tool cannot end it. Out of scope: deciding a proposal, which is the author's on the card or the author's instruction to `DDC-decide-task-changes-tool.md`; creating the task, which `../core/DCP-task-change-proposals.md` does on acceptance; and changing the original task's prompt, which this tool never does.
+The tool an agent uses when the task under discussion is too big and the author has decided to **decompose** it: to replace it with two or more new tasks that do the same job one after another. Each call **proposes one new task**: its name, its full prompt, its position N, and the total M of new tasks that the agent expects at that time. The proposal is recorded beside the original task and posted into the conversation as one comment of the agent, and the author accepts, rejects, or discusses it on the card that the comment carries (`../ui/DCR-task-change-review.md`). **Nothing is created until the author accepts**, and the agent opens the next proposal only after the author decided the open one, so each new task can use the author's decisions and comments on the new tasks before it. While a proposal is open, the agent changes or withdraws it with an update, on the update rules of `PDC-propose-task-changes-tool.md` (PDC-FR-DTNJ). Only the author ends the decomposition (`../core/DCP-task-change-proposals.md` DCP-FR-VLLP); this tool cannot end it. Out of scope: deciding a proposal, which is the author's on the card or the author's instruction to `DDC-decide-task-changes-tool.md`; creating the task, which `../core/DCP-task-change-proposals.md` does on acceptance; and changing the original task's prompt, which this tool never does.
 
 ## Functional requirements
 1. **PND-FR-UXPK** The tool is a `rig` portable tool named `propose_new_task` and conforms to `TLC-tool-conventions.md` in full. It is one of the tools of TLC-FR-17 that declare a side effect, and its side effect is the one the contract surface declares and nothing else.
@@ -29,7 +29,7 @@ The tool an agent uses when the task under discussion is too big and the author 
 18. **PND-FR-VHYX** A call with `update` is all or nothing. A refused call writes no file and appends no comment. A successful call appends exactly one comment (per `../core/DCP-task-change-proposals.md` DCP-FR-GDTC).
 19. **PND-FR-KGRN** A successful call returns the data object of the contract surface and **ends the turn** (per `../ai/CVL-conversation-loop.md` CVL-FR-15). A refused call ends nothing: its refusal reaches the loop as a result, and the agent corrects the call or answers in prose (per CVL-FR-14).
 20. **PND-FR-YPCH** A reply that asks for two calls of this tool dispatches the first and leaves the rest undispatched, on the terms of `../ai/CVL-conversation-loop.md` CVL-FR-15. One turn proposes at most one new task.
-21. **PND-FR-LKHU** The comment's body is the `rationale` as the model wrote it, less its citation markers (per `../ai/CVL-conversation-loop.md` CVL-FR-VSSU) and with its spoken part in place. It carries no name, no body, no position, and no identifier. Its one `new_task_proposal` attachment (per `../core/CMS-comments-storage.md` CMS-FR-YKGI) is what the card renders from.
+21. **PND-FR-LKHU** The comment's body is the `rationale` as the model wrote it, less its citation markers (per `../ai/CVL-conversation-loop.md` CVL-FR-VSSU) and with its spoken part in place. It carries no name, no body, no position, and no identifier. Its one `new_draft_proposal` attachment (per `../core/CMS-comments-storage.md` CMS-FR-YKGI) is what the card renders from.
 22. **PND-FR-HXUB** The comment is appended with the turn's agent participant as the registry holds it at the moment of the append (per `../core/CMS-comments-storage.md` CMS-FR-65), the same participant shape a delivered answer is appended with (per `../core/AGC-agent-conversations.md` AGC-FR-16).
 23. **PND-FR-SQTD** A failure to record the proposal or to append its comment produces neither (per `../core/DCP-task-change-proposals.md` DCP-FR-TGRN) and is the **could not record** refusal: `Other`, retryable.
 24. **PND-FR-UQCD** The tool never changes the original task's prompt, its record, or its status, never creates a task, and never ends a decomposition. It holds no state between calls (per TLC-FR-15).
@@ -45,7 +45,7 @@ One tool, conforming to `TLC-tool-conventions.md` in full. It is attached by `..
 ### The description
 The fixed text the model reads (per TLC-FR-05):
 
-> Propose one new change that replaces a part of the change under discussion, when the author has decided to decompose this change into two or more new changes that do the same job one after another. Use it only after the author asked for a decomposition and you understand how they want it split; ask them first where you are not sure. Each call proposes **one** change. Give its `name`, its full prompt in `body`, its `position` counted from 1, and the `total` number of new changes you expect now. The author accepts, rejects, or discusses it, and nothing is created until they accept. Propose the next change only after the author decided the one before it, and use what they said about it. You can propose a change again at the same position after a rejection. To change the change you proposed while it is still open, pass `update` with `action` `change` and the fields to replace. To take it back, pass `update` with `action` `withdraw`. You can not end the decomposition on your own: the author confirms it on the card, or tells you to confirm it, and then you use `decide_task_edits`. Say why this change is the right next part, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. A rationale with no tag is refused. Your turn ends when the proposal is recorded.
+> Propose one new task that replaces a part of the task under discussion, when the author has decided to decompose this task into two or more new tasks that do the same job one after another. Use it only after the author asked for a decomposition and you understand how they want it split; ask them first where you are not sure. Each call proposes **one** task. Give its `name`, its full prompt in `body`, its `position` counted from 1, and the `total` number of new tasks you expect now. The author accepts, rejects, or discusses it, and nothing is created until they accept. Propose the next task only after the author decided the one before it, and use what they said about it. You can propose a task again at the same position after a rejection. To change the task you proposed while it is still open, pass `update` with `action` `change` and the fields to replace. To take it back, pass `update` with `action` `withdraw`. You can not end the decomposition on your own: the author confirms it on the card, or tells you to confirm it, and then you use `decide_task_edits`. Say why this task is the right next part, in a sentence or two as you would put it to a colleague. Put one `<spoken>…</spoken>` tag in `rationale`, anywhere in it: one or two short sentences that a voice can read aloud. A rationale with no tag is refused. Your turn ends when the proposal is recorded.
 
 ### Arguments
 ```
@@ -63,39 +63,39 @@ ProposeNewTaskArgs {
 
 Their descriptions in the parameter schema (per TLC-FR-06):
 
-- `rationale` — *"Why this change is the right next part, in a sentence or two as you would put it to a colleague. The author reads this as your comment. It holds one `<spoken>…</spoken>` tag with one or two short sentences that a voice can read aloud."*
-- `name` — *"The name of the new change. With `update` and `change`, give it only to replace the name."*
-- `body` — *"The full prompt of the new change, in Markdown, as the author will work on it. With `update` and `change`, give it only to replace the whole prompt."*
-- `position` — *"The place of this change in the sequence, counted from 1."*
-- `total` — *"The number of new changes you expect the decomposition to have now. It can change in a later call."*
+- `rationale` — *"Why this task is the right next part, in a sentence or two as you would put it to a colleague. The author reads this as your comment. It holds one `<spoken>…</spoken>` tag with one or two short sentences that a voice can read aloud."*
+- `name` — *"The name of the new task. With `update` and `change`, give it only to replace the name."*
+- `body` — *"The full prompt of the new task, in Markdown, as the author will work on it. With `update` and `change`, give it only to replace the whole prompt."*
+- `position` — *"The place of this task in the sequence, counted from 1."*
+- `total` — *"The number of new tasks you expect the decomposition to have now. It can change in a later call."*
 - `update` — *"Changes your proposal that is still open. `change` replaces the fields you give. `withdraw` takes the proposal back and gives no other field."*
 
 ### Output
 Data (per TLC-FR-08): `{ proposed: true }`. The turn ends on the call that proposed (per `../ai/CVL-conversation-loop.md` CVL-FR-15).
 
 ### The comment
-The `rationale` as the model wrote it, its spoken part hidden (per `../ui/CMT-comments.md` CMT-FR-BMCI), and nothing else. Beside it the comment carries exactly one `new_task_proposal` attachment (per `../core/CMS-comments-storage.md` CMS-FR-YKGI). A call with `update` posts a comment of the same shape, whose attachment also carries the update's action.
+The `rationale` as the model wrote it, its spoken part hidden (per `../ui/CMT-comments.md` CMT-FR-BMCI), and nothing else. Beside it the comment carries exactly one `new_draft_proposal` attachment (per `../core/CMS-comments-storage.md` CMS-FR-YKGI). A call with `update` posts a comment of the same shape, whose attachment also carries the update's action.
 
 ### Refusals
 - **no open project** — the shared refusal of `TLC-tool-conventions.md`: kind `NotFound`, not retryable.
-- **not a change conversation** — kind `PermissionDenied`, not retryable: *"This conversation is not about a change, so there is no change here to decompose. Say how you would split it instead; asking again will not succeed."*
-- **change archived** — kind `PermissionDenied`, not retryable: *"This change is archived, so it can not be decomposed. Tell the author; asking again will not succeed."*
-- **change implemented** — kind `PermissionDenied`, not retryable: *"This change is implemented, so it can not be decomposed. Tell the author; asking again will not succeed."*
-- **change held by an implementation run** — kind `PermissionDenied`, not retryable: *"An implementation run holds this change, so it can not be decomposed now. Tell the author; asking again will not succeed."*
-- **GitHub issue change** — kind `PermissionDenied`, not retryable: *"This change mirrors a GitHub issue, so it can not be decomposed. Tell the author; asking again will not succeed."*
-- **decomposition confirmed** — kind `PermissionDenied`, not retryable: *"The author confirmed the decomposition of this change, so it takes no new proposals. Tell the author; asking again will not succeed."*
-- **a proposal is open** — kind `PermissionDenied`, retryable: *"A new change you proposed is still waiting on the author. Wait for their decision, or change it with `update`. Nothing was proposed."*
+- **not a task conversation** — kind `PermissionDenied`, not retryable: *"This conversation is not about a task, so there is no task here to decompose. Say how you would split it instead; asking again will not succeed."*
+- **task archived** — kind `PermissionDenied`, not retryable: *"This task is archived, so it can not be decomposed. Tell the author; asking again will not succeed."*
+- **task implemented** — kind `PermissionDenied`, not retryable: *"This task is implemented, so it can not be decomposed. Tell the author; asking again will not succeed."*
+- **task held by an implementation run** — kind `PermissionDenied`, not retryable: *"An implementation run holds this task, so it can not be decomposed now. Tell the author; asking again will not succeed."*
+- **GitHub issue task** — kind `PermissionDenied`, not retryable: *"This task mirrors a GitHub issue, so it can not be decomposed. Tell the author; asking again will not succeed."*
+- **decomposition confirmed** — kind `PermissionDenied`, not retryable: *"The author confirmed the decomposition of this task, so it takes no new proposals. Tell the author; asking again will not succeed."*
+- **a proposal is open** — kind `PermissionDenied`, retryable: *"A new task you proposed is still waiting on the author. Wait for their decision, or change it with `update`. Nothing was proposed."*
 - **conversation resolved** — kind `PermissionDenied`, not retryable: *"This conversation is resolved and takes no further comments, so nothing was proposed. Answer with what you already have; proposing again will not succeed."*
 - **blank name** — kind `InvalidArgs`, retryable: *"Give the new task a name."*
 - **blank body** — kind `InvalidArgs`, retryable: *"Give the full text of the new task in `body`."*
-- **broken diagram** — kind `InvalidArgs`, retryable: *"A diagram in the new change does not draw. <each broken diagram as the correction message names it>. Correct it, or leave it out, and call again."* (per `../ai/CVL-conversation-loop.md` CVL-FR-EFYJ)
+- **broken diagram** — kind `InvalidArgs`, retryable: *"A diagram in the new task does not draw. <each broken diagram as the correction message names it>. Correct it, or leave it out, and call again."* (per `../ai/CVL-conversation-loop.md` CVL-FR-EFYJ)
 - **bad position** — kind `InvalidArgs`, retryable: *"`position` starts at 1 and can not be more than `total`."*
-- **blank rationale** — kind `InvalidArgs`, retryable: *"Say why this change is the right next part. The author reads this beside the proposal."*
+- **blank rationale** — kind `InvalidArgs`, retryable: *"Say why this task is the right next part. The author reads this beside the proposal."*
 - **no spoken part** — kind `InvalidArgs`, retryable: *"The rationale has no spoken part. Put one or two short sentences in one `<spoken>…</spoken>` tag in `rationale`."*
-- **no open proposal** — kind `InvalidArgs`, retryable: *"No new change you proposed is open on this change, so there is nothing to update. Propose a new change without `update`."*
+- **no open proposal** — kind `InvalidArgs`, retryable: *"No new task you proposed is open on this task, so there is nothing to update. Propose a new task without `update`."*
 - **update malformed** — kind `InvalidArgs`, retryable: *"`update` gives `action`: `change` with at least one of `name`, `body`, `position`, and `total`, or `withdraw` with none of them."*
 - **no change proposed** — kind `InvalidArgs`, retryable: *"The fields you gave are the ones the open proposal already has, so there is nothing to decide."*
-- **could not record** — kind `Other`, retryable: *"The proposed change could not be recorded."*
+- **could not record** — kind `Other`, retryable: *"The proposed task could not be recorded."*
 
 ### Side effects
 Declared in full (per TLC-FR-17). A successful call without `update` produces **exactly one new-task proposal** and **exactly one comment**, through `../core/DCP-task-change-proposals.md`'s recording path (DCP-FR-TGRN). A successful call with `update` produces **no new proposal** and **exactly one comment**, through the update path (DCP-FR-GDTC). No task is created, the original task is not changed, no file of the project is touched, and no repository state is changed.

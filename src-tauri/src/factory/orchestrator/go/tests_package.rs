@@ -71,8 +71,8 @@ fn propose_defect(h: &Harness, parent: Option<u64>) -> GoScope {
     propose_rows(h, vec![row("f", RowFields::CreateIssue(fields)), fix])
 }
 
-// MPR-FR-SDHR, FOR-FR-DITV, FOR-FR-GNME: one Go makes a defect with its change
-// request, approves it, and starts it. The author sees one line. Another text of
+// MPR-FR-SDHR, FOR-FR-DITV, FOR-FR-GNME: one Go makes a defect with its task
+// text, approves it, and starts it. The author sees one line. Another text of
 // the task is another thing than the author saw. The same Go continues
 // after each write that fails, and makes nothing twice. FOR-FR-RJSG: a defect
 // takes no merge rule.
@@ -284,7 +284,7 @@ fn a_package_continues_after_a_failure() {
 }
 
 // FOR-FR-TNRU, FOR-FR-LPUN: a package that stopped, and whose new feature then
-// changed, goes on after the author reads it again. FOR-FR-IKPU: a change row
+// changed, goes on after the author reads it again. FOR-FR-IKPU: a task row
 // that the author cleared stays as it was.
 #[test]
 fn a_stopped_package_takes_a_new_look_of_the_author() {
@@ -393,8 +393,8 @@ fn two_packages(h: &Harness, named: MapPlanRow) -> (GoScope, GoScope) {
     (first, GoScope::Package { discussion_id, proposal_id, row_key: "g".into(), edits: vec![] })
 }
 
-// FOR-FR-VGKX, FOR-FR-WKUE, FOR-FR-URID, MPR-FR-YQBK: the change of one package
-// waits for the change of another package of the same proposal. Before the Go of
+// FOR-FR-VGKX, FOR-FR-WKUE, FOR-FR-URID, MPR-FR-YQBK: the task of one package
+// waits for the task of another package of the same proposal. Before the Go of
 // the first one, the Go of the second one is refused and writes nothing. After
 // it, the new task waits for the task of the first one, with the stored order and
 // with the order that the author sends.

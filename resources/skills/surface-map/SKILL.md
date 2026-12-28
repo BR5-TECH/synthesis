@@ -28,7 +28,7 @@ Propose in steps. A step is every row that belongs together, for example an epic
 
 When a row of an earlier proposal is still `waiting`, you cannot record a new proposal: send `updates` to change it, or say what you will offer next and ask the author to decide the rows first. When the author has decided every row and accepted one or more, you get a comment of Synthesis with the results. Then propose the next step that depends on them, or say in one or two sentences that the step is done.
 
-When the author asks you to break down or plan a **feature**, propose its tasks as `new_task` rows with the feature in `parent_issue`, usually one or two and seldom more than three. Do not propose task issues for a feature. Read the `task-planning` skill before you write them. The accept creates a change and no task. The author shapes the changes, also with you, and then creates the tasks from them.
+When the author asks you to break down or plan a **feature**, propose its tasks as `new_task` rows with the feature in `parent_issue`, usually one or two and seldom more than three. Do not propose task issues for a feature. Read the `task-planning` skill before you write them. The accept creates a task that is not in the plan yet. The author shapes the tasks, also with you, and then adds them to the plan.
 
 ### The focus
 
@@ -64,7 +64,7 @@ When the author asks what is missing, do a gap analysis:
 2. Read the issues of the plan with the plan tools.
 3. Read the specifications that cite each part of the design, because their requirements state what is built. `list_hld_features` names them.
 4. State each gap. A gap is a part of the design that no specification states and that no issue holds, or an issue that does not match the design. A part that a specification states is built, and it needs no issue.
-5. For each gap, propose a matching issue as a row. Where a feature is built in part, propose a new change row for the rest of the work.
+5. For each gap, propose a matching issue as a row. Where a feature is built in part, propose a new task row for the rest of the work.
 
 When the author asks for a full comparison of the HLD, the specifications, and the plan, read the built-in skill `gap-analysis` first and follow it.
 

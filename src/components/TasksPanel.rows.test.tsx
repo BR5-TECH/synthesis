@@ -93,7 +93,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     expect(screen.getByRole("menu")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    expect(screen.getByRole("dialog", { name: "Delete change" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Delete task" })).toBeInTheDocument();
 
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -117,18 +117,18 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
-  it("PVC-FR-HMJD, DRP-FR-06, DRP-FR-29, DRP-FR-15, SNV-FR-60, SNV-FR-61: a worktree holding neither task nor folder is the first-class empty state, in the words of a change", async () => {
+  it("PVC-FR-HMJD, DRP-FR-06, DRP-FR-29, DRP-FR-15, SNV-FR-60, SNV-FR-61: a worktree holding neither task nor folder is the first-class empty state, in the words of a task", async () => {
     invokeMock.mockImplementation(async (cmd) =>
       cmd === "list_tasks" ? { folders: [], tasks: [] } : otherCommand(cmd),
     );
     const { onCreateTask } = renderPanel();
-    await screen.findByText("No changes yet.");
+    await screen.findByText("No tasks yet.");
 
-    expect(screen.queryByLabelText("Change status")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Filter changes")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Task status")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Filter tasks")).not.toBeInTheDocument();
     // One button to activate, not the same action twice.
-    expect(screen.getAllByRole("button", { name: /change/i })).toHaveLength(1);
-    await userEvent.click(screen.getByRole("button", { name: "New change" }));
+    expect(screen.getAllByRole("button", { name: /task/i })).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "New task" }));
     expect(onCreateTask).toHaveBeenCalled();
   });
 
@@ -141,8 +141,8 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     renderPanel();
     await screen.findByRole("treeitem", { name: "Folder UI" });
 
-    expect(screen.queryByText("No changes yet.")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Change status")).toBeInTheDocument();
+    expect(screen.queryByText("No tasks yet.")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Task status")).toBeInTheDocument();
   });
 
   it("DRP-FR-06, DRP-FR-29, DRP-FR-15, SNV-FR-60, SNV-FR-61: a filter matching nothing keeps both controls and stays in the tree's region", async () => {
@@ -154,13 +154,13 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     renderPanel();
     await screen.findByText("artifact-window");
 
-    await userEvent.type(screen.getByLabelText("Filter changes"), "nothing");
+    await userEvent.type(screen.getByLabelText("Filter tasks"), "nothing");
     expect(
-      await screen.findByText("No change matches this filter."),
+      await screen.findByText("No task matches this filter."),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Change status")).toBeInTheDocument();
-    expect(screen.getByLabelText("Filter changes")).toHaveValue("nothing");
-    expect(screen.queryByText("No changes yet.")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Task status")).toBeInTheDocument();
+    expect(screen.getByLabelText("Filter tasks")).toHaveValue("nothing");
+    expect(screen.queryByText("No tasks yet.")).not.toBeInTheDocument();
   });
 
   // -------------------------------------------------------------------------
@@ -173,12 +173,12 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
 
     await act(async () => void openTaskMenu("artifact-window"));
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
-    const field = screen.getByLabelText("Change name");
+    const field = screen.getByLabelText("Task name");
     await userEvent.clear(field);
     await userEvent.type(field, "renamed{Escape}");
 
     expect(calls("rename_task")).toHaveLength(0);
-    expect(screen.queryByLabelText("Change name")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Task name")).not.toBeInTheDocument();
     expect(screen.getByText("artifact-window")).toBeInTheDocument();
   });
 
@@ -194,7 +194,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
 
     await act(async () => void openTaskMenu("artifact-window"));
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
-    const field = screen.getByLabelText("Change name");
+    const field = screen.getByLabelText("Task name");
     await userEvent.clear(field);
     await userEvent.type(field, "renamed{Enter}");
 
@@ -220,7 +220,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
 
     await act(async () => void openTaskMenu("artifact-window"));
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
-    const field = screen.getByLabelText("Change name");
+    const field = screen.getByLabelText("Task name");
     await userEvent.clear(field);
     await userEvent.type(field, "renamed{Enter}");
     await waitFor(() => expect(calls("rename_task")).toHaveLength(1));
@@ -250,7 +250,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
 
     await act(async () => void openTaskMenu("artifact-window"));
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
-    const field = screen.getByLabelText("Change name");
+    const field = screen.getByLabelText("Task name");
     await userEvent.clear(field);
     await userEvent.type(field, "notes{Enter}");
     await screen.findByRole("alert");
@@ -266,7 +266,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     invokeMock.mockImplementation(async (cmd) => {
       if (cmd === "list_tasks") return flat();
       if (cmd === "rename_task")
-        throw new Error("already exists in this change: notes.md");
+        throw new Error("already exists in this task: notes.md");
       return otherCommand(cmd);
     });
     renderPanel();
@@ -274,15 +274,15 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
 
     await act(async () => void openTaskMenu("artifact-window"));
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
-    const field = screen.getByLabelText("Change name");
+    const field = screen.getByLabelText("Task name");
     await userEvent.clear(field);
     await userEvent.type(field, "notes{Enter}");
 
     // A sentence, not the backend's text.
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The change already holds a file with that name.",
+      "The task already holds a file with that name.",
     );
-    expect(screen.getByLabelText("Change name")).toHaveValue("notes");
+    expect(screen.getByLabelText("Task name")).toHaveValue("notes");
   });
 
   it("DRP-FR-12: Delete confirms first, then removes the task and its tab", async () => {
@@ -294,7 +294,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     expect(calls("delete_task")).toHaveLength(0);
 
     await userEvent.click(
-      within(screen.getByRole("dialog", { name: "Delete change" })).getByRole(
+      within(screen.getByRole("dialog", { name: "Delete task" })).getByRole(
         "button",
         { name: "Delete" },
       ),
@@ -383,7 +383,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
   });
 });
 
-describe("a proposed change (DRP-FR-19)", () => {
+describe("a proposed edit (DRP-FR-19)", () => {
   it("marks a row whose task carries an undecided proposal", async () => {
     invokeMock.mockImplementation(async (cmd) =>
       cmd === "list_tasks"
@@ -425,15 +425,15 @@ describe("the status filter's toggle row (DRP-FR-07)", () => {
     await screen.findByText("editor-tweaks");
 
     // The default position: the archived task is one position away, not gone.
-    expect(selectorValue("Change status")).toBe("active");
+    expect(selectorValue("Task status")).toBe("active");
     expect(screen.queryByText("artifact-window")).not.toBeInTheDocument();
 
-    await pickSelector("Change status", "archived");
-    expect(selectorValue("Change status")).toBe("archived");
+    await pickSelector("Task status", "archived");
+    expect(selectorValue("Task status")).toBe("archived");
     expect(await screen.findByText("artifact-window")).toBeInTheDocument();
     expect(screen.queryByText("editor-tweaks")).not.toBeInTheDocument();
 
-    await pickSelector("Change status", "all");
+    await pickSelector("Task status", "all");
     expect(await screen.findByText("artifact-window")).toBeInTheDocument();
     expect(screen.getByText("editor-tweaks")).toBeInTheDocument();
   });
@@ -446,8 +446,8 @@ describe("the status filter's toggle row (DRP-FR-07)", () => {
     await screen.findByText("editor-tweaks");
 
     const controls = document.querySelector(".panel-controls")!;
-    const text = screen.getByLabelText("Filter changes");
-    const status = screen.getByRole("radiogroup", { name: "Change status" });
+    const text = screen.getByLabelText("Filter tasks");
+    const status = screen.getByRole("radiogroup", { name: "Task status" });
     const body = document.querySelector(".vpanel__body")!;
 
     expect(controls).toContainElement(text);

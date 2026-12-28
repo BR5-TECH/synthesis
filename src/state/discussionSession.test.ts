@@ -127,7 +127,7 @@ describe("CVP-FR-HWTN: the store follows turn events with no surface mounted", (
   });
 
   it("a running event updates a held session", () => {
-    setComposerBody("d1", "task text");
+    setComposerBody("d1", "draft text");
     followAgentTurn(turn("t1"));
     expect(ids("d1")).toEqual(["t1"]);
   });

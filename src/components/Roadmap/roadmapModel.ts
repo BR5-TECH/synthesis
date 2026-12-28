@@ -69,7 +69,7 @@ export interface FeatureCard {
 export interface PackageChange {
   key: string;
   name: string;
-  /** The prompt of the change, as Markdown. */
+  /** The text of the task, as Markdown. */
   body: string;
   /** What must merge first, in words, or null. */
   after: string | null;

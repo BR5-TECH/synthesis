@@ -4,7 +4,7 @@
 **HLD:** GH-2
 
 ## Intent
-The backend that finds project work which is ready to start on GitHub and lets the author claim it. It polls the repository that GitHub publication resolves, keeps the open GitHub **Tasks** whose Status in one selected GitHub Project is the configured **Ready status**, and on a claim moves the issue to the configured **In Progress status**, records a pending claim on this machine, and creates an immutable **GitHub-shadow task** that the existing graduation-start dialog then graduates. It reuses the project's GitHub token and the publication remote resolution, so it adds no token flow and no repository setting. Out of scope: a second publication flow, any edit of an issue's title, body, labels, or comments, closing an issue or setting it to Done, attachments, GitHub Features, and the final completion state, which the project's CI/CD owns.
+The backend that finds project work which is ready to start on GitHub and lets the author claim it. It polls the repository that GitHub publication resolves, keeps the open issues of the GitHub type `Task` whose Status in one selected GitHub Project is the configured **Ready status**, and on a claim moves the issue to the configured **In Progress status**, records a pending claim on this machine, and creates an immutable **GitHub-shadow task** that the existing graduation-start dialog then graduates. It reuses the project's GitHub token and the publication remote resolution, so it adds no token flow and no repository setting. Out of scope: a second publication flow, any edit of an issue's title, body, labels, or comments, closing an issue or setting it to Done, attachments, GitHub Features, and the final completion state, which the project's CI/CD owns.
 
 ## Functional requirements
 1. **GPP-FR-WOIM** Every GitHub request of this module goes to the host of the polling repository through the GraphQL URL that `GTS-github-token-storage.md` GTS-FR-PDWB resolves from that host, authenticated with the secret the open project resolves through `GTS-github-token-storage.md` (GTS-FR-13). No secret is stored, copied, or returned in any polling state, view, event, error, log record, task record, or project-local record.
@@ -34,7 +34,7 @@ The backend that finds project work which is ready to start on GitHub and lets t
 22. **GPP-FR-YROY** A successful poll reports as **new** each eligible issue that is absent from the previous successful poll of the session and not yet reported in the session. The first successful poll of a session compares against an empty result.
 23. **GPP-FR-RRPB** A failed, discarded, or refused poll reports no new issue. An issue reported once is never reported again in the same session, even when it leaves the result and comes back.
 24. **GPP-FR-TYOV** `"github polling changed"` is emitted after every change of the view: a poll that settles, a settings change, a configuration check of a delivery plan load (per `GDP-github-delivery-plan.md` GDP-FR-QSHX), a claim, a retry, and an acknowledgement. Its payload carries the new issues of the poll that caused it, each with its number and title, and an empty list for every other cause.
-25. **GPP-FR-IFVC** `claim_github_task(issue_number)` re-fetches the issue from GitHub immediately before it changes anything. Where the re-fetched issue is no longer eligible (GPP-FR-BOQX), it refuses with `task_not_ready` and changes nothing.
+25. **GPP-FR-IFVC** `claim_ready_issue(issue_number)` re-fetches the issue from GitHub immediately before it changes anything. Where the re-fetched issue is no longer eligible (GPP-FR-BOQX), it refuses with `task_not_ready` and changes nothing.
 26. **GPP-FR-ILGG** After the re-fetch, the claim changes the issue's `Status` in the selected Project to the option that the In Progress status resolves to, before it writes anything locally. It reads the two statuses from the polling settings and never from fixed names. Where that update fails, it refuses with `status_update_failed`, writes no pending claim, creates no task, and opens nothing.
 27. **GPP-FR-DHQM** After the status update succeeds, the claim writes one **pending claim** to the project-local store (per `PSS-project-settings-storage.md` PSS-FR-TXBB) before it creates a task. The record names the repository host, owner, and name, the issue number, the issue URL, the selected Project node ID, and the shadow task ID once one exists.
 28. **GPP-FR-XPUO** The claim then creates one GitHub-shadow task through `DRS-task-storage.md`'s `create_github_shadow_task` (DRS-FR-INCJ), named from the re-fetched title and holding the re-fetched body as its prompt. It reuses a shadow task that already names the same issue rather than creating a second one.
@@ -44,11 +44,11 @@ The backend that finds project work which is ready to start on GitHub and lets t
 32. **GPP-FR-IGER** A pending claim survives an application restart and appears in the view until it is acknowledged. A claim that refuses before the status update leaves no pending claim.
 33. **GPP-FR-TOED** `retry_github_claim(issue_number)` re-fetches the issue for its latest title and body and performs only the unfinished local steps: it creates the shadow task only where the pending claim names no existing task and no shadow task names the issue. It never changes the GitHub status.
 34. **GPP-FR-KSMZ** `retry_github_claim` against an issue that holds no pending claim refuses with `no_pending_claim`. A re-fetch that fails refuses with its typed error and keeps the pending claim.
-35. **GPP-FR-RAQP** At most one claim or retry runs at a time for one issue. A second call for the same issue while one runs refuses with `claim_in_progress`, and `claim_github_task` against an issue that holds a pending claim refuses with `claim_pending`.
+35. **GPP-FR-RAQP** At most one claim or retry runs at a time for one issue. A second call for the same issue while one runs refuses with `claim_in_progress`, and `claim_ready_issue` against an issue that holds a pending claim refuses with `claim_pending`.
 36. **GPP-FR-UBDE** The view lists every GitHub-shadow task of the project, whatever its status, with its task ID, name, status, repository host, owner, and name, issue number, issue URL, Project node ID, and whether a graduation run holds it, read from `"list tasks"` data and never cached.
 37. **GPP-FR-ZLBF** A cancelled graduation-start dialog and a failed graduation start change nothing here: the issue stays in the In Progress status on GitHub, and the shadow task stays available to graduate.
 38. **GPP-FR-CRWY** No operation of this module sets an issue to Done, closes an issue, or edits its title, body, labels, or comments. After a shadow task graduates, the issue stays in the In Progress status.
-39. **GPP-FR-WOLE** `open_github_task_issue(issue_number)` opens the OS default browser at the URL of that issue in the current snapshot rows or pending claims. It refuses an issue that neither holds, and any URL that is not an HTTPS issue address of the polling repository on its host.
+39. **GPP-FR-WOLE** `open_ready_issue(issue_number)` opens the OS default browser at the URL of that issue in the current snapshot rows or pending claims. It refuses an issue that neither holds, and any URL that is not an HTTPS issue address of the polling repository on its host.
 40. **GPP-FR-WKZF** Every failure of a poll, a claim, a retry, or an acknowledgement emits one log record through `LGC-logging.md` with the operation, the error code, and the issue number where one applies. No record carries a token, an `Authorization` header, an issue body, or a credentialed URL.
 41. **GPP-FR-SUFH** The typed error vocabulary is exactly `no_project_open`, `polling_unconfigured`, `polling_configuration_invalid`, `invalid_interval`, `duplicate_status_option`, `project_unavailable`, `status_field_missing`, `ready_option_missing`, `in_progress_option_missing`, the remote refusals of `GHP-github-publication.md` GHP-FR-ZRFP, `github_host_mismatch`, `github_unreachable`, `github_rate_limited` (per `GTC-git.md` GTC-FR-HZXW), `github_request_failed`, `task_not_ready`, `claim_pending`, `claim_in_progress`, `no_pending_claim`, `status_update_failed`, `pending_claim_write_failed`, `shadow_task_create_failed`, and `issue_not_listed`.
 42. **GPP-FR-EWLZ** `poll_github_ready_issues` with no Project selected refuses with `polling_unconfigured` and changes no row.
@@ -95,7 +95,7 @@ GithubReadyIssue {
 GithubPendingClaim {
   repository_host, repository_owner, repository_name, issue_number, issue_url,
   project_node_id,
-  task_id,               // string | null until the shadow task exists
+  draftId,                // string | null until the shadow task exists
   claimed_at              // RFC 3339 UTC
 }
 
@@ -130,10 +130,10 @@ GithubClaimResult { task_id, task_name }
 - `"list github project statuses (project node id)"` → `list_github_project_statuses(project_node_id)` → `GithubProjectStatusOption[]` (GPP-FR-NNSJ).
 - `"set github polling settings (project node id, interval minutes, ready status, in progress status, blocked status)"` → `set_github_polling_settings(project_node_id, interval_minutes, ready_status, in_progress_status, blocked_status)` → `GithubPollingView` (GPP-FR-IURX, GPP-FR-DBPI).
 - `"poll github ready issues"` → `poll_github_ready_issues()` → `GithubPollingView` (GPP-FR-XSKT, GPP-FR-XZTP).
-- `"claim github task (issue number)"` → `claim_github_task(issue_number)` → `GithubClaimResult` (GPP-FR-IFVC). The claim, retry, and acknowledge commands are invoked by `../ui/GIT-git.md` (GIT-FR-NQTZ) and `../ui/MDL-map-delivery-lens.md` (MDL-FR-QEXS).
+- `"claim github task (issue number)"` → `claim_ready_issue(issue_number)` → `GithubClaimResult` (GPP-FR-IFVC). The claim, retry, and acknowledge commands are invoked by `../ui/GIT-git.md` (GIT-FR-NQTZ) and `../ui/MDL-map-delivery-lens.md` (MDL-FR-QEXS).
 - `"retry github claim (issue number)"` → `retry_github_claim(issue_number)` → `GithubClaimResult` (GPP-FR-TOED).
 - `"acknowledge github claim (issue number)"` → `acknowledge_github_claim(issue_number)` (GPP-FR-BSLI).
-- `"open github task issue (issue number)"` → `open_github_task_issue(issue_number)` (GPP-FR-WOLE).
+- `"open github task issue (issue number)"` → `open_ready_issue(issue_number)` (GPP-FR-WOLE).
 
 Every command errors with `no_project_open` when no project is open.
 

@@ -108,7 +108,7 @@ pub(crate) struct MilestoneChangeRow {
     pub fields_done: Vec<String>,
 }
 
-/// FOR-FR-EWIO, FOR-FR-JWAH: the task of a task. Its Type is the
+/// FOR-FR-EWIO, FOR-FR-JWAH: the plan item of a task. Its Type is the
 /// create Type of a task, and its parent and milestone come from its feature,
 /// as `create_item` gives them (GDP-FR-UDOL).
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -27,7 +27,7 @@ In the list, <kbd>J</kbd> and <kbd>K</kbd> move between the rows, and <kbd>A</kb
 | `failed` | A decision about a run that stopped |
 | `cost limit` | A higher limit, or no new runs |
 | `request` | An answer to a question about a request from an [external agent](/synthesis/extend/external-agents/) |
-| `go` | A [Go](/synthesis/plan/change-requests/#give-the-go) for new or ready work |
+| `go` | A [Go](/synthesis/plan/tasks/#give-the-go) for new or ready work |
 | `edits` | A decision on the edits of a design document |
 | `queue`, `goal` | A decision on a new order or a new goal that Gerald proposes |
 | `follow-up` | A decision on work that an agent found during a run |
@@ -37,7 +37,7 @@ For edits, order, goals, and follow-ups, Synthesis recommends an answer. When tw
 
 ## When a run fails
 
-A task fails when its run cannot continue, or when its reviews still find faults after the [last pass](/synthesis/work/implement-a-change/#change-the-limits). The work stays on its branch, and nothing is merged. Work that does not depend on it continues.
+A task fails when its run cannot continue, or when its reviews still find faults after the [last pass](/synthesis/work/implement-a-task/#change-the-limits). The work stays on its branch, and nothing is merged. Work that does not depend on it continues.
 
 | Action | When to use it |
 | --- | --- |
@@ -46,7 +46,7 @@ A task fails when its run cannot continue, or when its reviews still find faults
 | **Open the run** | You want to read the reviews first |
 | **Discard…**, in the **…** menu | You do not want this work. Its branch is deleted |
 
-If the text was the problem, select **Open the run**, then **Re-plan**. Correct the change request, approve it again, and start it.
+If the text was the problem, select **Open the run**, then **Re-plan**. Correct the text of the task, approve it again, and start it.
 
 ## Merge the work
 
@@ -110,8 +110,8 @@ Gerald has each role in the Factory. To use [your own agent](/synthesis/extend/a
 | Role | What the agent does |
 | --- | --- |
 | **Dashboard** | Answers in the project conversation, and keeps the work moving |
-| **Planning** | Proposes the roadmap and the change requests, and checks the coverage |
+| **Planning** | Proposes the roadmap and the tasks, and checks the coverage |
 | **Reconcile** | Compares merged work with the design |
 | **Architecture** | Answers in a new discussion of a design document |
 
-These agents write no code. The [coding agents](/synthesis/setup/coding-agents/) of the project do the work and the review of each run. One change request can use another one: select it in the list of [change requests](/synthesis/plan/change-requests/#plan-the-change-requests-of-a-feature), and then **Change…** at **Implementation** or **Review**.
+These agents write no code. The [coding agents](/synthesis/setup/coding-agents/) of the project do the work and the review of each run. One task can use another one: select it in the list of [tasks](/synthesis/plan/tasks/#plan-the-tasks-of-a-feature), and then **Change…** at **Implementation** or **Review**.

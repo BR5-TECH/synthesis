@@ -50,7 +50,7 @@ A request of the author can start at any level. "Customers wait too long for ref
 
 ## Common mistakes
 
-- An HLD feature that is a task, for example "Add a refunds table". That is a technical feature or a task.
+- An HLD feature that is a task, for example "Add a refunds table". That is a technical feature or a part of a task.
 - An HLD feature with no value above it. Ask what it gives the user.
 - Two decisions in one feature. Split them into two features with two IDs.
 - A feature ID that another HLD file already holds. The index keeps only the first one.

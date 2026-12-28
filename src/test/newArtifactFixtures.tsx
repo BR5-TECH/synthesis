@@ -450,7 +450,7 @@ export function renderNamed(initial: string) {
  */
 export async function openActions() {
   await userEvent.click(
-    await screen.findByRole("button", { name: "Change actions" }),
+    await screen.findByRole("button", { name: "Task actions" }),
   );
   return screen.getByRole("menu");
 }
@@ -614,7 +614,7 @@ export async function openComposer() {
     await userEvent.click(entry);
   }
   const composer = (await screen.findByRole("textbox", {
-    name: "Discuss this change",
+    name: "Discuss this task",
   })) as HTMLTextAreaElement;
   await waitFor(() => expect(composer).toBeVisible());
   // Focused only where this helper had to reach past the column to find it. On

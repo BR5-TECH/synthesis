@@ -182,7 +182,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     await screen.findByText("artifact-window");
     expect(folderRow("backend")).toHaveAttribute("aria-expanded", "false");
 
-    fireEvent.dragStart(screen.getByRole("treeitem", { name: /Change artifact-window/ }));
+    fireEvent.dragStart(screen.getByRole("treeitem", { name: /Task artifact-window/ }));
     fireEvent.dragOver(folderRow("backend"));
     fireEvent.drop(folderRow("backend"));
 
@@ -203,7 +203,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     renderPanel({ expanded: ["UI"] });
     await screen.findByText("scratch");
 
-    const row = screen.getByRole("treeitem", { name: /Change artifact-window/ });
+    const row = screen.getByRole("treeitem", { name: /Task artifact-window/ });
     const target = folderRow("backend");
     fireEvent.dragStart(row);
     fireEvent.dragOver(target);
@@ -227,8 +227,8 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     renderPanel({ expanded: ["UI", "UI/Components", "backend"] });
     await screen.findByText("button-lens");
 
-    const dragged = screen.getByRole("treeitem", { name: /Change editor-tweaks/ });
-    const over = screen.getByRole("treeitem", { name: /Change button-lens/ });
+    const dragged = screen.getByRole("treeitem", { name: /Task editor-tweaks/ });
+    const over = screen.getByRole("treeitem", { name: /Task button-lens/ });
     fireEvent.dragStart(dragged);
     fireEvent.dragOver(over);
     fireEvent.drop(over);
@@ -248,7 +248,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     renderPanel({ expanded: ["UI"] });
     await screen.findByText("scratch");
 
-    const row = screen.getByRole("treeitem", { name: /Change artifact-window/ });
+    const row = screen.getByRole("treeitem", { name: /Task artifact-window/ });
     fireEvent.dragStart(row);
     fireEvent.dragOver(folderRow("backend"));
     expect(folderRow("backend")).toHaveAttribute("data-drop-target", "true");
@@ -267,13 +267,13 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     const body = document.querySelector(".vpanel__body") as HTMLElement;
 
     // A task filed under `UI` may go to the root.
-    fireEvent.dragStart(screen.getByRole("treeitem", { name: /Change artifact-window/ }));
+    fireEvent.dragStart(screen.getByRole("treeitem", { name: /Task artifact-window/ }));
     fireEvent.dragOver(body);
     expect(body).toHaveAttribute("data-drop-target", "true");
-    fireEvent.dragEnd(screen.getByRole("treeitem", { name: /Change artifact-window/ }));
+    fireEvent.dragEnd(screen.getByRole("treeitem", { name: /Task artifact-window/ }));
 
     // One already at the root may not.
-    fireEvent.dragStart(screen.getByRole("treeitem", { name: /Change scratch/ }));
+    fireEvent.dragStart(screen.getByRole("treeitem", { name: /Task scratch/ }));
     fireEvent.dragOver(body);
     expect(body).not.toHaveAttribute("data-drop-target");
     fireEvent.drop(body);
@@ -430,7 +430,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     await userEvent.keyboard("{ArrowDown}");
     expect(folderRow("Components")).toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
-    expect(screen.getByRole("treeitem", { name: /Change artifact-window/ })).toHaveFocus();
+    expect(screen.getByRole("treeitem", { name: /Task artifact-window/ })).toHaveFocus();
     await userEvent.keyboard("{ArrowUp}");
     expect(folderRow("Components")).toHaveFocus();
   });
@@ -516,9 +516,9 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
     onOpenTask.mockClear();
 
-    await userEvent.click(screen.getByLabelText("Change name"));
+    await userEvent.click(screen.getByLabelText("Task name"));
     expect(onOpenTask).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Change name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Task name")).toBeInTheDocument();
   });
 
   it("DRP-FR-22: menus open on right-click, and no row carries a button of its own", async () => {
@@ -554,7 +554,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
         .getAllByRole("menuitem")
         .map((b) => b.textContent),
     ).toEqual([
-      "New change",
+      "New task",
       "New Folder",
       "Rename",
       "Move to Folder…",
@@ -594,7 +594,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     taskRow("scratch").focus();
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");
     expect(
-      screen.getByRole("menu", { name: "Change actions for scratch" }),
+      screen.getByRole("menu", { name: "Task actions for scratch" }),
     ).toBeInTheDocument();
   });
 
@@ -612,7 +612,7 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
       within(screen.getByRole("menu"))
         .getAllByRole("menuitem")
         .map((b) => b.textContent),
-    ).toEqual(["New change", "New Folder"]);
+    ).toEqual(["New task", "New Folder"]);
   });
 
   it("DRP-FR-23: the inline field stands where the name it replaces stood", async () => {
@@ -648,13 +648,13 @@ describe("Tasks panel (DRP-tasks-panel.md)", () => {
     await act(async () => void openTaskMenu("artifact-window"));
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
     expect(onOpenTask).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Change name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Task name")).toBeInTheDocument();
 
     await userEvent.keyboard("{Escape}");
     await act(async () => void openTaskMenu("artifact-window"));
     await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(onOpenTask).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog", { name: "Delete change" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Delete task" })).toBeInTheDocument();
   });
 
   it("DRP-FR-23: the root's inline field is indented like a root row", async () => {

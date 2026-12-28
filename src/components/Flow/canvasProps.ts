@@ -12,7 +12,7 @@ import type { BoardStatusNames } from "./boardStatus";
 import type { View } from "./geometry";
 import type { IssueViewHost } from "./issueView/host";
 
-/** FLO-FR-NRBV: what the shell answers to a request to create a task's task. */
+/** FLO-FR-NRBV: what the shell answers to a request to create the task of a plan item. */
 export type CreatedTaskOutcome =
   | { ok: true; task: { id: string; name: string } }
   | { ok: false; error: string };

@@ -5,7 +5,7 @@
 - A **release** is a group of milestones: one logical unit of delivery.
 - A **milestone** holds the features that must be done together for one deliverable.
 - A **feature** gives value that the author can approve and check alone. It holds tasks.
-- A **task** is one task. Tasks come in the next stage, not in this one.
+- A **task** is one job for an agent. Tasks come in the next stage, not in this one.
 
 ## How to slice
 

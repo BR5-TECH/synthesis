@@ -6,7 +6,7 @@ import type { FlowItemState, FlowLeafCounts, TrackerFacts } from "../../types";
  */
 export const STATE_LOOK: Readonly<Record<FlowItemState, { shape: string; word: string }>> = {
   not_started: { shape: "○", word: "Not started" },
-  drafting: { shape: "◔", word: "Drafting" },
+  drafting: { shape: "◔", word: "Written" },
   in_progress: { shape: "◑", word: "In progress" },
   done: { shape: "✓", word: "Done" },
   dropped: { shape: "–", word: "Dropped" },

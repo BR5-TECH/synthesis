@@ -7,8 +7,8 @@
  * completed propose run `g-50` of task `d-os` wrote it, and in the active
  * worktree, for a Project panel click on `openspec/changes/add-logout-3f2a/`.
  *
- * Open the change from the Runs panel (select run g-50, then Open change) or
- * from the Tasks panel (the row "Add logout everywhere", then Open change).
+ * Open the change from the Runs panel (select run g-50, then Open OpenSpec change) or
+ * from the Tasks panel (the row "Add logout everywhere", then Open OpenSpec change).
  * `?openspecRead=<failure>` makes every read reject with that failure, for
  * example `?openspecRead=change_not_found` or
  * `?openspecRead=cli_unavailable:not_found` (see mock-openspec-failures.ts).
@@ -59,8 +59,8 @@ export const OPENSPEC_DEMO_RUN_FIELDS = {
   commits: ["5e1f0c2a9b8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f"],
   openspec: { phase: "propose", change: OPENSPEC_DEMO_CHANGE },
   input: {
-    taskId: OPENSPEC_DEMO_TASK_ID,
-    taskName: "Add logout everywhere",
+    draftId: OPENSPEC_DEMO_TASK_ID,
+    draftName: "Add logout everywhere",
     prompt: "Users need a way to log out from every page.",
     promptChecksum: "sha-p50",
     capturedAt: "2026-09-07T09:00:00Z",

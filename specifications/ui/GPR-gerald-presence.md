@@ -26,11 +26,11 @@ The default agent is present on each tab, not only on the Dashboard. One small c
               ┌ ▣ Gerald ───────────────── ↗ ✕ ┐
               │ Merged  Card vault        13:06 │
               │ You 13:20                       │
-              │ │ Does this task change …?     │
+              │ │ Does this task change …?      │
               │ Gerald 13:20                    │
               │ No. It changes the form only.   │
               │ ┌─────────────────────────────┐ │
-              │ │ [Card form, task ×]        │ │
+              │ │ [Card form, task ×]         │ │
               │ │ Message Gerald              │ │
               │ │ [attach]       [mic] [send] │ │
               │ └─────────────────────────────┘ │

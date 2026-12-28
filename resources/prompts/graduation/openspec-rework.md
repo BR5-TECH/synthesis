@@ -34,7 +34,7 @@ This project uses OpenSpec. This run implements nothing. It revises the OpenSpec
 
 This run revises the OpenSpec change `openspec/changes/{{ change-name }}/` on the instruction of the author. It implements nothing, so judge the OpenSpec change, not code.
 
-- Judge the revision against `input.openspec.instruction`: whether the edits do what the instruction asks, and nothing that it does not ask for, and whether the proposal, the deltas, the design, and the tasks still agree with one another.
+- Judge the revision against `input.openspec.instruction`: whether the edits do what the instruction asks, and nothing that it does not ask for, and whether the proposal, the deltas, the design, and the OpenSpec tasks still agree with one another.
 - Each delta must cite the live requirement it modifies or removes by its exact name in `openspec/specs/`.
 - A path changed outside `openspec/changes/{{ change-name }}/` and the check folder is a finding, and so is a deleted file of the OpenSpec change folder.
 - `input.openspec_validation` is the result of `openspec validate {{ change-name }} --strict` on the tree you judge. Do not run it yourself. An OpenSpec change that does not validate is not ready, and each issue it names is a finding.

@@ -24,7 +24,7 @@ use super::super::effects::FactoryEffects;
 use super::super::events::emit_if_changed;
 use super::super::model::{ApprovalState, HeldBy, Hold, ItemStatus, TaskOrder};
 use super::super::oplog::Op;
-use super::super::ops_create_tasks::{create_feature_tasks_impl, waits_for_left_out, CreateTasks};
+use super::super::ops_create_tasks::{add_feature_tasks_impl, waits_for_left_out, CreateTasks};
 use super::super::ready::approve_at_and_mark;
 use super::super::snapshot::Snapshot;
 use super::super::start::start_factory_runs_impl;
@@ -214,7 +214,7 @@ impl<R: Runtime> Action<'_, R> {
         }
     }
 
-    /// FOR-FR-NVRM: the tasks of the tasks that the author saw.
+    /// FOR-FR-NVRM: the plan items of the tasks that the author saw.
     fn create_tasks(&mut self) -> Result<(), StepError> {
         let covered: HashSet<String> = self.go.seen.iter().map(|s| self.resolve(&s.id).0).collect();
         let rows = self.rows_of_proposal()?;
@@ -251,7 +251,7 @@ impl<R: Runtime> Action<'_, R> {
                 .collect();
             let order: Vec<TaskOrder> =
                 order.iter().filter(|o| of_feature.contains(&o.task_id)).cloned().collect();
-            let answer = create_feature_tasks_impl(
+            let answer = add_feature_tasks_impl(
                 self.app,
                 self.buffer,
                 self.effects,

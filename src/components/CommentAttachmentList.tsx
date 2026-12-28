@@ -313,7 +313,7 @@ export function proposalControlLabel(
   if (state === "pending") return "Review proposed edits";
   // CTA-FR-SACG: the statement, in the register CMT-FR-49's chip says "could not
   // be loaded" in. A sentence would not fit beside the path within the rail's
-  // measure, and one cut at "This proposed change is no l…" states nothing.
+  // measure, and one cut at "This proposed task is no l…" states nothing.
   return gone ? "No longer available" : null;
 }
 

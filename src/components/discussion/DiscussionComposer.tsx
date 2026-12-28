@@ -133,8 +133,8 @@ interface ComposerCommon {
   attachDismissSignal?: number;
   /**
    * CVP-FR-55: render the discard control even when the field is empty. For the
-   * task card that opens a new fragment-targeted discussion, where it abandons
-   * the task itself (CMT-FR-07).
+   * draft card that opens a new fragment-targeted discussion, where it abandons
+   * the draft itself (CMT-FR-07).
    */
   alwaysShowCancel?: boolean;
   /**

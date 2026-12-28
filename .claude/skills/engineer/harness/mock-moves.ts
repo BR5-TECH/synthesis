@@ -63,7 +63,7 @@ async function run(project: string, to: string, newFolder: boolean) {
       copy: "remote://b01d/home/demo/dev/acme",
       diverged: [
         { kind: "branch", name: "main", source: 3, destination: 2 },
-        { kind: "draft", name: "Payment retries" },
+        { kind: "task", name: "Payment retries" },
       ],
     });
   for (let done = 0; done <= 10; done += 1) {

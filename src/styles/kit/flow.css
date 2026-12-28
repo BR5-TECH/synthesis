@@ -597,7 +597,7 @@ button.flow-task:hover { border-color: var(--border-3); color: var(--fg-1); }
 .flow-panel__desc ul, .flow-panel__desc ol { margin: 2px 0 4px; padding-left: 16px; }
 .flow-panel__error { width: 100%; font-size: var(--fs-ui-xs); color: var(--danger); }
 .flow-panel .flow-select[aria-label="Add path"],
-.flow-panel .flow-select[aria-label="Link task"] { max-width: 220px; }
+.flow-panel .flow-select[aria-label="Use an existing task"] { max-width: 220px; }
 /* FLO-FR-ZEJU: a footprint entry; one that names nothing on disk is marked. */
 .flow-fp {
   display: flex;

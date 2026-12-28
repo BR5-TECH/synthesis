@@ -52,7 +52,7 @@ const entry = () => screen.getByRole("button", { name: /^Plan this with @/ });
 describe("PlanThisEntry", () => {
   it.each([
     ["NTS-FR-CERX: a note posts its text", { kind: "note", text: "Send alerts." } as PlanSource, "> Send alerts."],
-    ["DRP-FR-DFGI: a task posts its name and id", TASK, 'the change "Alerts" (id d-1)'],
+    ["DRP-FR-DFGI: a task posts its name and id", TASK, 'the task "Alerts" (id d-1)'],
   ])("%s to the roadmap discussion", async (_name, about, text) => {
     show(about);
     await waitFor(() => expect(entry()).toBeEnabled());
@@ -69,7 +69,7 @@ describe("PlanThisEntry", () => {
     source = { kind: "file", flowId: "p", path: "p" };
     unpublished = [{ taskId: "d-1" }];
     show(TASK);
-    await waitFor(() => expect(entry()).toHaveAttribute("title", "This change is a task already"));
+    await waitFor(() => expect(entry()).toHaveAttribute("title", "This task belongs to a feature already"));
     cleanup();
     show(TASK, "This note has no text");
     expect(entry()).toBeDisabled();

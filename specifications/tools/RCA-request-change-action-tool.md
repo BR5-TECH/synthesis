@@ -35,7 +35,7 @@ One tool, conforming to `TLC-tool-conventions.md` in full. It is attached by `..
 ### The description
 The fixed text the model reads (per TLC-FR-05):
 
-> Ask the author to start a run on the OpenSpec change under discussion. Use `apply` when the OpenSpec change is ready to build: an apply run implements its tasks and commits the work on the stream. Use `rework` when the OpenSpec change itself must be revised: a rework run revises the files of the OpenSpec change on your instruction, and its result comes back as a proposal that the author decides. You cannot start a run: this posts a request, and the author confirms or declines it. For `rework`, write in `instruction` what the revision must do; give no `instruction` for `apply`. Tell the author in `rationale` why you ask. Put one `<spoken>…</spoken>` tag in `rationale`: one short sentence that a voice can read aloud. Your turn ends when the request is posted. Make one request at a time.
+> Ask the author to start a run on the OpenSpec change under discussion. Use `apply` when the OpenSpec change is ready to build: an apply run implements its OpenSpec tasks and commits the work on the stream. Use `rework` when the OpenSpec change itself must be revised: a rework run revises the files of the OpenSpec change on your instruction, and its result comes back as a proposal that the author decides. You cannot start a run: this posts a request, and the author confirms or declines it. For `rework`, write in `instruction` what the revision must do; give no `instruction` for `apply`. Tell the author in `rationale` why you ask. Put one `<spoken>…</spoken>` tag in `rationale`: one short sentence that a voice can read aloud. Your turn ends when the request is posted. Make one request at a time.
 
 ### Arguments
 ```text
@@ -48,7 +48,7 @@ RequestChangeActionArgs {
 
 Their descriptions in the parameter schema (per TLC-FR-06):
 
-- `action` — *"`apply` to implement the tasks of the OpenSpec change, or `rework` to revise the OpenSpec change itself."*
+- `action` — *"`apply` to implement the OpenSpec tasks of the OpenSpec change, or `rework` to revise the OpenSpec change itself."*
 - `instruction` — *"For `rework` alone: what the revision must do, in the words a reviser can act on. Leave it out for `apply`."*
 - `rationale` — *"Why you ask, in one or two sentences. It holds one `<spoken>…</spoken>` tag with one short sentence that a voice can read aloud."*
 

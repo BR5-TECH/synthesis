@@ -30,13 +30,13 @@ A quiet control in the top chrome that tells the author, in words, how the `synt
 ```
  top chrome, trailing cluster
  ┌───────────────────────────────────────────────┬────────────────────┬───────┐
- │ ... universal search ...                      │ 3 task changes    │ agents│
+ │ ... universal search ...                      │ 3 changes          │ agents│
  │                                               │ not pushed         │ theme │
  └───────────────────────────────────────────────┴────────────────────┴───────┘
 
  details panel
  ┌────────────────────────────────────────────┐
- │ Tasks not pushed, will retry              │
+ │ Tasks not pushed, will retry               │
  │ The remote cannot be reached               │
  │ 3 changes not pushed. Last attempt 10:42   │
  │                              [ Retry now ] │

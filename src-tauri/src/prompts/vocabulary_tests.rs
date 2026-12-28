@@ -146,7 +146,7 @@ fn skill_files() -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
-// PVC-FR-CUAT, CVL-FR-WQPN: no prompt and no built-in skill calls a change a
+// PVC-FR-CUAT, CVL-FR-WQPN: no prompt and no built-in skill calls a task a
 // "draft", or an implementation a "graduation", outside its authoring comments
 // and its identifiers.
 #[test]
@@ -252,15 +252,15 @@ fn the_vocabulary_check_reads_the_prose_of_a_fenced_block() {
     assert!(internal_words(fenced_code).is_empty(), "{fenced_code}");
 }
 
-// CVL-FR-WQPN, CVL-FR-MZTK: the task discussion prompt calls its material a
-// change and each proposed hunk an edit, and says that in OpenSpec mode the
-// implementation of a change first writes an OpenSpec change.
+// CVL-FR-WQPN, CVL-FR-MZTK: the task discussion prompt calls its subject a
+// task and each proposed hunk an edit, and says that in OpenSpec mode the
+// implementation of a task first writes an OpenSpec change.
 #[test]
-fn the_change_discussion_prompt_names_a_change_its_edits_and_the_openspec_step() {
+fn the_task_discussion_prompt_names_a_task_its_edits_and_the_openspec_step() {
     let text = instruction_text(surface_skill_body("task").unwrap());
     for needle in [
-        "You are in a discussion about a change.",
-        "In OpenSpec mode, the implementation of a change first writes an OpenSpec change.",
+        "You are in a discussion about a task.",
+        "In OpenSpec mode, the implementation of a task first writes an OpenSpec change.",
         "## What is worth an edit",
         "offer all the edits of your plan one time",
     ] {
@@ -269,20 +269,20 @@ fn the_change_discussion_prompt_names_a_change_its_edits_and_the_openspec_step()
 }
 
 // CVL-FR-TSDQ: the task discussion prompt asks for the target state of the
-// change and leaves the method of the work to the implementation agent. The
+// work and leaves the method of the work to the implementation agent. The
 // checks read whole sentences, so a stray word in another rule cannot satisfy
 // them.
 #[test]
-fn the_change_discussion_prompt_asks_for_the_target_state_and_not_the_method() {
+fn the_task_discussion_prompt_asks_for_the_target_state_and_not_the_method() {
     let text = instruction_text(surface_skill_body("task").unwrap());
     for (needle, missing) in [
         (
             "A complete prompt states the target state of the feature: the intent, the users and their stories, the functional and non-functional requirements, the scope, and the definition of done.",
-            "what a complete change states",
+            "what a complete prompt states",
         ),
         (
             "The prompt states what the result must be, not how to make it.",
-            "that the change states the result and not the method",
+            "that the prompt states the result and not the method",
         ),
         (
             "The other agent decides how to do the work",
@@ -318,7 +318,7 @@ fn the_change_discussion_prompt_asks_for_the_target_state_and_not_the_method() {
         ),
         (
             "Do not make a specification or an implementation plan out of it.",
-            "that the change is not an implementation plan",
+            "that the prompt is not an implementation plan",
         ),
     ] {
         assert!(text.contains(needle), "surface-task does not tell the agent {missing}");
@@ -357,14 +357,14 @@ fn the_openspec_change_discussion_prompt_asks_for_the_target_state_and_not_the_m
         ),
         (
             "`tasks.md` lists the work that each requirement needs, not steps for each file.",
-            "what the tasks list",
+            "what the OpenSpec tasks list",
         ),
         (
             "The implementer decides how to do the rest of the work.",
             "that the method is the implementer's decision",
         ),
         (
-            "A complete OpenSpec change states why it exists and what it changes, gives each requirement it adds, modifies, removes, or renames with its scenarios, records the decisions that the implementer cannot take alone, and lists the tasks that implement it.",
+            "A complete OpenSpec change states why it exists and what it changes, gives each requirement it adds, modifies, removes, or renames with its scenarios, records the decisions that the implementer cannot take alone, and lists the OpenSpec tasks that implement it.",
             "that a complete OpenSpec change records only the decisions the implementer cannot take",
         ),
         (
@@ -376,7 +376,7 @@ fn the_openspec_change_discussion_prompt_asks_for_the_target_state_and_not_the_m
             "that a scenario that cannot be checked is material",
         ),
         (
-            "More detail on how to do the work is also not material: files, functions, the order of the steps in a task, or the tests to write.",
+            "More detail on how to do the work is also not material: files, functions, the order of the steps in an OpenSpec task, or the tests to write.",
             "that how-to detail is not material",
         ),
         (
@@ -396,18 +396,16 @@ fn the_openspec_change_discussion_prompt_asks_for_the_target_state_and_not_the_m
             "what the live specifications are read for",
         ),
     ] {
-        assert!(text.contains(needle), "surface-change does not tell the agent {missing}");
+        assert!(text.contains(needle), "surface-openspec-change does not tell the agent {missing}");
     }
 }
 
-// PVC-FR-NEXL: the prompt of an OpenSpec change discussion also names a change
-// of the Changes panel (the plan row that makes one), and the input of a
-// propose, an apply, or a rework run is the prompt of a change. So none of
-// these prompts calls the OpenSpec change a bare "change".
+// PVC-FR-NEXL: a bare "change" can also name a Git change or an edit. So none
+// of these prompts calls the OpenSpec change a bare "change".
 #[test]
 fn the_openspec_change_prompt_never_calls_its_subject_a_bare_change() {
     let prompts = [
-        ("surface-change", surface_skill_body("change").unwrap()),
+        ("surface-openspec-change", surface_skill_body("change").unwrap()),
         (
             "graduation/openspec-propose.md",
             include_str!("../../../resources/prompts/graduation/openspec-propose.md"),

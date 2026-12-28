@@ -51,7 +51,7 @@ The backend module that turns a finished task prompt into committed work. A task
 20. **GRD-FR-ARLT** A review that answers `ready` commits the work onto the branch of the run's working copy and moves the run to `completed`. The commit holds exactly the paths that differ from the base commit, and none that anything but the turn created after dispatch. Work whose tree equals the branch head's tree creates no commit. A pull run and a rework run commit nothing at review (GRD-FR-AQNW, `OCR-openspec-change-runs.md` OCR-FR-ZNJT).
 20. **GRD-FR-WQTN** Where the branch head already holds the reviewed tree and that head is the run's own abandoned-turn commit, a `ready` verdict rewrites that commit's message to the graduation message (GRD-FR-PQMX). The run records the rewritten revision in place of the abandoned one and moves to `completed`.
 20. **GRD-FR-YTVE** Where the proof step applies (per `POD-proof-of-delivery.md` POD-FR-JUWC), a `ready` review moves the run to `proving` after the commit, in place of `completed`. The run moves to `completed` when the proof step ends.
-20. **GRD-FR-PQMX** The **graduation message** is the message of the commit a `ready` verdict makes. For a direct run it is exactly the run's name, `input.task_name`, on one line with no body: each control character in the name is read as a space, and the result is trimmed. For an OpenSpec change run it is the message of `OCR-openspec-change-runs.md` OCR-FR-UZNC. For every other run it is the first non-empty line of the prompt, then a blank line, then `Implemented from the change "<task_name>".`. A direct run's empty name and any run's empty prompt line are each replaced by `Implementation run`.
+20. **GRD-FR-PQMX** The **graduation message** is the message of the commit a `ready` verdict makes. For a direct run it is exactly the run's name, `input.draftName`, on one line with no body: each control character in the name is read as a space, and the result is trimmed. For an OpenSpec change run it is the message of `OCR-openspec-change-runs.md` OCR-FR-UZNC. For every other run it is the first non-empty line of the prompt, then a blank line, then `Implemented from the task "<task_name>".`. A direct run's empty name and any run's empty prompt line are each replaced by `Implementation run`.
 20. **GRD-FR-NHYJ** A stream run records `target_branch`, and a run that has ended in a pull request or in a push only holds `pull_request` or `pr_note` (per `RPR-run-pull-request.md` RPR-FR-DKQQ, RPR-FR-AWLL, RPR-FR-WWSJ). Every run read returns the three fields.
 20. **GRD-FR-BBNE** A task run, an OpenSpec change run and a direct run on a stream's working copy that reach `completed` start the pull request end of `RPR-run-pull-request.md` RPR-FR-SOHA. A run that the proof step covers starts it after that step ends (GRD-FR-YTVE). The end never moves a `completed` run to another state.
 21. **GRD-FR-SWOJ** A turn that stopped without a review — cancelled, timed out, or ended by a failure — has whatever it wrote committed as an **abandoned turn**, marked as one in the commit message. A tree equal to the branch head's creates no commit. The run rests `interrupted` and keeps its queue and its project slot. A pull run and a rework run commit no abandoned turn: what the stopped turn wrote stays in the worktree the run owns, and the run rests `interrupted`.
@@ -238,7 +238,7 @@ GraduationRunState =
                         //   PR summary run hold neither (GRD-FR-PUFC, GRD-FR-CCHK)
 
 CapturedGraduationInput {
-  task_id, task_name, prompt, prompt_checksum, captured_at
+  draftId, draftName, prompt, prompt_checksum, captured_at
 }
 
 StandingWork =
@@ -422,7 +422,7 @@ GraduationMergeResult {
 }
 
 QueueIndexEntry {
-  run_id, stream_id, task_id, state,
+  run_id, stream_id, draftId, state,
   worktree_path,                 // GRD-FR-OYPY
   dispatched_direct,             // GRD-FR-OYPY
   merge,                         // true on a pull run (GRD-FR-OYPY)

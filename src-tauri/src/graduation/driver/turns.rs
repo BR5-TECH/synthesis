@@ -843,7 +843,7 @@ pub(super) fn resume_for(run: &GraduationRun, part: &str) -> Option<SessionRef> 
 ///
 /// A direct run commits under its own name alone, and an apply run under the
 /// message of OCR-FR-UZNC, and a send-back run under GRD-FR-WCPH. Every other run commits under the first line of its
-/// prompt, with the change named in the body.
+/// prompt, with the task named in the body.
 pub(super) fn graduation_message(run: &GraduationRun) -> String {
     const FALLBACK: &str = "Implementation run";
     // OCR-FR-UZNC: one line, with no body.
@@ -863,7 +863,7 @@ pub(super) fn graduation_message(run: &GraduationRun) -> String {
     }
     let title = first_line(&run.input.prompt);
     let title = if title.is_empty() { FALLBACK.to_string() } else { title };
-    format!("{title}\n\nImplemented from the change \"{}\".", run.input.task_name)
+    format!("{title}\n\nImplemented from the task \"{}\".", run.input.task_name)
 }
 
 pub(super) fn first_line(text: &str) -> String {

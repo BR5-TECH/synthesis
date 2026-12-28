@@ -142,13 +142,13 @@ fn the_state_of_a_file_discussion_holds_the_rows_of_its_proposals() {
     .expect("a proposal");
     let state = state_of(&build_input(roots, &origin, &trigger));
     assert!(state.contains("Plan proposals of this discussion:"), "{state}");
-    assert!(state.contains("- proposal 1 row \"a\": new change \"Payments\": waiting"), "{state}");
+    assert!(state.contains("- proposal 1 row \"a\": new task \"Payments\": waiting"), "{state}");
     assert!(!state.contains("Focus:"), "no Map focus: {state}");
 
     crate::map_plan::accept_row(&h.app.handle().clone(), &thread.id, &proposal.id, "a")
         .expect("an accept");
     let state = state_of(&build_input(roots, &origin, &trigger));
-    assert!(state.contains("\"Payments\": accepted (change created, id "), "{state}");
+    assert!(state.contains("\"Payments\": accepted (task created, id "), "{state}");
 }
 
 // MPR-FR-VYPE: the estimate of a file discussion counts the rows of its

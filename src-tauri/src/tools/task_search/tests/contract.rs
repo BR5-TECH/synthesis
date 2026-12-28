@@ -114,6 +114,6 @@ fn definition_is_the_fixed_contract_surface() {
 #[test]
 fn the_description_says_what_the_stored_status_means_and_is_the_spec_quote() {
     const SPEC: &str = include_str!("../../../../../specifications/tools/DST-task-search-tool.md");
-    assert!(DESCRIPTION.contains("A status of `graduated` means the change is implemented."));
+    assert!(DESCRIPTION.contains("A status of `graduated` means the task is implemented."));
     assert!(SPEC.contains(&format!("\n> {DESCRIPTION}\n")), "the DST quote differs");
 }

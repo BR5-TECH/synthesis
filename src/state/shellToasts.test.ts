@@ -45,13 +45,13 @@ describe("the task toasts (NTF-FR-DRFT)", () => {
     showTaskOpenFailed("task_not_found");
     expect(byKey("task-create-failed")[0]).toMatchObject({
       level: "Error",
-      title: "Change not created",
+      title: "Task not created",
       body: "tasks store is malformed",
       address: null,
     });
     expect(byKey("task-open-failed")[0]).toMatchObject({
       level: "Error",
-      title: "Change not opened",
+      title: "Task not opened",
       body: "task_not_found",
       address: null,
     });

@@ -52,11 +52,11 @@ const STATE: Record<NewTaskState, { word: string; mark: string }> = {
 export function blockedReason(taskId: string): string | null {
   const task = taskSummaryOf(taskId);
   if (!task) return null;
-  if (task.githubIssue) return "This change mirrors a GitHub issue, so its proposals can not be decided.";
-  if (task.superseded) return "The decomposition of this change is confirmed.";
-  if (task.status === "graduated") return "This change is implemented, so its proposals can not be decided.";
-  if (task.status === "archived") return "This change is archived. Restore it to decide its proposals.";
-  if (task.graduation?.locked) return "An implementation run holds this change. Decide when the run ends.";
+  if (task.githubIssue) return "This task mirrors a GitHub issue, so its proposals can not be decided.";
+  if (task.superseded) return "The decomposition of this task is confirmed.";
+  if (task.status === "graduated") return "This task is implemented, so its proposals can not be decided.";
+  if (task.status === "archived") return "This task is archived. Restore it to decide its proposals.";
+  if (task.graduation?.locked) return "An implementation run holds this task. Decide when the run ends.";
   return null;
 }
 
@@ -115,7 +115,7 @@ export function NewTaskCard({
   if (!proposal) {
     return (
       <div className="dds-newtask-ref" data-testid="new-task-card-unread">
-        <TypeChip kind="newTask" /> Proposed change
+        <TypeChip kind="newTask" /> Proposed task
       </div>
     );
   }
@@ -127,10 +127,10 @@ export function NewTaskCard({
   if (!holds) {
     const verb =
       reference.update === "change"
-        ? "Changed the proposed change"
+        ? "Changed the proposed task"
         : reference.update === "withdraw"
-          ? "Withdrew the proposed change"
-          : "Proposed a change";
+          ? "Withdrew the proposed task"
+          : "Proposed a task";
     return (
       <div className="dds-newtask-ref" data-testid="new-task-reference">
         <TypeChip kind="newTask" /> {verb} · {place} · {proposal.name}
@@ -173,7 +173,7 @@ export function NewTaskCard({
       (e: unknown) => {
         // DCR-FR-TOOT: the error stands beside the card, and the feedback stays.
         setBusy(false);
-        setError(newTaskMessage(e, "The proposed change could not be decided. Nothing was changed."));
+        setError(newTaskMessage(e, "The proposed task could not be decided. Nothing was changed."));
         logWarn(["frontend"], "a proposed task could not be decided", {
           proposalId: proposal.id,
           error: String(e).slice(0, 80),
@@ -197,7 +197,7 @@ export function NewTaskCard({
         className="dds-question dds-newtask"
         data-testid="new-task-card"
         data-state={proposal.state}
-        aria-label={`Proposed change, part ${proposal.position} of ${proposal.total}, ${proposal.name}, ${state.word}`}
+        aria-label={`Proposed task, part ${proposal.position} of ${proposal.total}, ${proposal.name}, ${state.word}`}
       >
         <div className="dds-question__head">
           <TypeChip kind="newTask" />
@@ -215,7 +215,7 @@ export function NewTaskCard({
           </span>
         </div>
         {proposal.state === "accepted" && (
-          <p className="dds-newtask__created">Created change {proposal.name}</p>
+          <p className="dds-newtask__created">Created task {proposal.name}</p>
         )}
         {proposal.state === "pending" && (
           <div className="dds-newtask__decide">
@@ -271,7 +271,7 @@ export function NewTaskCard({
       {isNewestDecided && confirmed && (
         <p className="dds-next-step__done" role="status" data-testid="decomposition-confirmed">
           Decomposition confirmed.
-          {accepted.length > 0 ? ` The new changes: ${accepted.map((p) => p.name).join(", ")}.` : ""}
+          {accepted.length > 0 ? ` The new tasks: ${accepted.map((p) => p.name).join(", ")}.` : ""}
         </p>
       )}
       {isNewestDecided && !confirmed && !anyPending && pendingTurns.length === 0 && (

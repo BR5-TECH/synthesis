@@ -29,7 +29,7 @@ One tool, conforming to `TLC-tool-conventions.md` in full. `../ai/CVL-conversati
 ### The description
 The fixed text the model reads (per TLC-FR-05):
 
-> List the changes in progress in this OpenSpec project, from `openspec/changes/`. Each entry gives the change name, its schema, the state of each artifact (proposal, specs, design, tasks, or those of its schema), the tasks done and the tasks in total, and the capabilities it holds deltas for. Use this to find planned work that touches the same capabilities, or to say how far a change has got. Read an artifact with `read_file` below the folder `path` names, for example `<path>proposal.md`. Archived changes are not listed. This changes nothing.
+> List the changes in progress in this OpenSpec project, from `openspec/changes/`. Each entry gives the change name, its schema, the state of each artifact (proposal, specs, design, tasks, or those of its schema), the OpenSpec tasks done and in total, and the capabilities it holds deltas for. Use this to find planned work that touches the same capabilities, or to say how far a change has got. Read an artifact with `read_file` below the folder `path` names, for example `<path>proposal.md`. Archived changes are not listed. This changes nothing.
 
 ### Arguments
 None. The parameter schema is an object with no properties.

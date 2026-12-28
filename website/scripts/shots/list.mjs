@@ -7,7 +7,7 @@
 /** Open the sample project, and close the messages that cover the window. */
 export async function openProject(page) {
   await page.getByText(/acme/).first().click();
-  await page.getByRole("button", { name: "Changes", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Tasks", exact: true }).waitFor();
   await page.waitForTimeout(1500);
   await dismiss(page);
 }
@@ -21,10 +21,10 @@ export async function dismiss(page) {
 
 const press = (page, name) => page.getByRole("button", { name, exact: true }).first().click();
 
-/** Open one change from its panel. */
-async function openChange(page, name) {
+/** Open one task from its panel. */
+async function openTask(page, name) {
   await openProject(page);
-  await press(page, "Changes");
+  await press(page, "Tasks");
   await page.getByText(name, { exact: true }).first().click();
   await page.waitForTimeout(1500);
   await dismiss(page);
@@ -114,11 +114,11 @@ const run = (name, height) =>
 const dialog = (page) => page.getByRole("dialog").last();
 
 export const SHOTS = {
-  change: {
+  task: {
     query: { side: "0.22" },
     width: 1080,
     height: 800,
-    steps: (page) => openChange(page, "Refunds in parts"),
+    steps: (page) => openTask(page, "Refunds in parts"),
   },
   dashboard: {
     query: { talkNow: "1", side: "0" },
@@ -131,16 +131,16 @@ export const SHOTS = {
     height: 560,
     steps: (page) => page.waitForTimeout(1200),
   },
-  "changes-panel": sidePanel("Changes", 600),
+  "tasks-panel": sidePanel("Tasks", 600),
   edits: {
     query: { side: "0.2" },
     width: 960,
     height: 860,
     async steps(page) {
-      await openChange(page, "Refunds in parts");
+      await openTask(page, "Refunds in parts");
       await press(page, "Hide the discussion");
       await page.waitForTimeout(600);
-      return page.locator(".draft-workspace");
+      return page.locator(".task-workspace");
     },
   },
   question: {
@@ -148,7 +148,7 @@ export const SHOTS = {
     width: 1180,
     height: 760,
     async steps(page) {
-      await openChange(page, "Refund emails");
+      await openTask(page, "Refund emails");
       await page.getByText("When the bank accepts the refund").click();
       return page.locator(".dds-discussion");
     },
@@ -157,8 +157,8 @@ export const SHOTS = {
     width: 1180,
     height: 860,
     async steps(page) {
-      await openChange(page, "Refund emails");
-      await press(page, "Change actions");
+      await openTask(page, "Refund emails");
+      await page.locator(".task-actions__toggle").last().click();
       await page.getByText("Implement", { exact: true }).last().click();
       await page.waitForTimeout(1200);
       return dialog(page);
@@ -240,7 +240,7 @@ export const SHOTS = {
       await page.getByText("flows", { exact: true }).first().click();
       await page.getByText("payments-hld.md").first().dblclick();
       await page.waitForTimeout(2000);
-      await page.locator(".draft-actions__toggle").last().click();
+      await page.locator(".task-actions__toggle").last().click();
       await page.getByText("Export to...").last().click();
       await page.waitForTimeout(1200);
       await page.getByText("Choose…").click();

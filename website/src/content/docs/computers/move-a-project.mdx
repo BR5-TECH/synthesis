@@ -1,6 +1,6 @@
 ---
 title: Move a project
-description: Take a project to another computer and back, with its branches, changes, discussions, and runs.
+description: Take a project to another computer and back, with its branches, tasks, discussions, and runs.
 specs: [MPU, PMV, RNU, CLH]
 ---
 
@@ -55,7 +55,7 @@ A move from one host to another works in the same way. It goes through your comp
 | Goes along | Stays |
 | --- | --- |
 | Each branch and tag, with commits that are not pushed | Files that Git ignores, such as `.env` |
-| Each change that you wrote, and its discussion | Stashes |
+| Each task that you wrote, and its discussion | Stashes |
 | Work streams, and the history of finished runs | Terminals |
 | The state of the Factory | Uncommitted files of other worktrees |
 | The settings of the project | Your key that signs commits |
@@ -88,7 +88,7 @@ Work in progress stops a move. The dialog lists what is open. Each line goes awa
 
 ## If both copies changed
 
-The two copies are independent. If you worked in both, a move finds new commits on the same branch, or two versions of the same change. Synthesis does not join them, and changes neither copy. The dialog lists what differs.
+The two copies are independent. If you worked in both, a move finds new commits on the same branch, or two versions of the same task. Synthesis does not join them, and changes neither copy. The dialog lists what differs.
 
 - To keep both, select **Move to a new folder**.
 - To join them, push and merge the branches with Git first. Then move the project again.

@@ -6,7 +6,7 @@ use super::*;
 // task that it is a task of, by number or by item id. Another item, an
 // item that is not in the plan is refused.
 #[test]
-fn a_new_change_names_the_item_that_it_belongs_to() {
+fn a_new_task_names_the_item_that_it_belongs_to() {
     let f = Fixture::new();
     let named = |parent: Value| {
         let mut row = task("a");
@@ -45,7 +45,7 @@ fn a_new_change_names_the_item_that_it_belongs_to() {
 // A change that names a later row, a row that makes neither, or a plan item
 // beside the row is refused, and so is a second change or an order of a defect.
 #[test]
-fn a_new_change_names_the_row_of_new_work() {
+fn a_new_task_names_the_row_of_new_work() {
     let f = Fixture::new();
     let feature = || {
         let mut row = create("f", "New feature");
@@ -97,11 +97,11 @@ fn a_new_change_names_the_row_of_new_work() {
 }
 
 /// An unpublished task of the feature `issue-2`.
-fn open_change(f: &Fixture, name: &str) -> String {
-    open_change_with(f, name, "Old.\n")
+fn open_task(f: &Fixture, name: &str) -> String {
+    open_task_with(f, name, "Old.\n")
 }
 
-fn open_change_with(f: &Fixture, name: &str, prompt: &str) -> String {
+fn open_task_with(f: &Fixture, name: &str, prompt: &str) -> String {
     let root = f.plan.h.root();
     let made = crate::tasks::create_task_impl(&root, Some(name), None).unwrap();
     let id = made.task.id;
@@ -122,7 +122,7 @@ fn open_change_with(f: &Fixture, name: &str, prompt: &str) -> String {
 // alone. A task under another item passes. A row whose Type says no kind
 // is a ticket too.
 #[test]
-fn a_task_of_a_feature_needs_a_task() {
+fn a_task_of_a_feature_is_no_issue_row() {
     let f = Fixture::new();
     let plan_item = |key: &str, more: Value| {
         let mut row = create(key, "Task");
@@ -153,7 +153,7 @@ fn a_task_of_a_feature_needs_a_task() {
 #[test]
 fn the_tasks_of_a_feature_can_be_reworked() {
     let f = Fixture::new();
-    let (a, b) = (open_change(&f, "A"), open_change(&f, "B"));
+    let (a, b) = (open_task(&f, "A"), open_task(&f, "B"));
     crate::factory::orchestrator::ops_publish::set_task_order(
         &f.plan.app(),
         &crate::logging::BUFFER,
@@ -198,7 +198,7 @@ fn the_tasks_of_a_feature_can_be_reworked() {
 #[test]
 fn a_bad_rework_is_refused() {
     let f = Fixture::new();
-    let a = open_change(&f, "A");
+    let a = open_task(&f, "A");
     let modify = |key: &str, more: Value| {
         let mut row = json!({ "key": key, "op": "modify_task", "change": a });
         row.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -235,14 +235,14 @@ fn a_bad_rework_is_refused() {
 }
 
 // PPT-FR-CAGU, PPT-FR-ELJI: a broken diagram of a prompt is refused in one
-// line, for a new change, a changed one, and an update. A diagram that the
+// line, for a new task, a changed one, and an update. A diagram that the
 // task holds already is not.
 #[test]
 fn a_prompt_with_a_broken_diagram_is_refused() {
     let f = Fixture::new();
     let fence = |line: &str| format!("```mermaid\nsequenceDiagram\n  {line}\n```\n");
     let (own, broken) = (fence("A->>: hi ->>"), fence("B->>: no ->>"));
-    let a = open_change_with(&f, "A", &own);
+    let a = open_task_with(&f, "A", &own);
     let modify =
         |body: String| json!({ "key": "m", "op": "modify_task", "change": a, "body": body });
     let mut new = task("n");
@@ -250,7 +250,7 @@ fn a_prompt_with_a_broken_diagram_is_refused() {
 
     for (name, rows, place) in [
         (
-            "a new change",
+            "a new task",
             json!([task("x"), new]),
             "Row 2: a diagram in `body` does not draw. - Diagram 1 of 1 ",
         ),
@@ -282,7 +282,7 @@ fn a_prompt_with_a_broken_diagram_is_refused() {
 // PPT-FR-NSTR: in a discussion of a feature, a `new_task` row with no
 // `parent_issue` records the feature of the discussion.
 #[test]
-fn a_new_change_in_a_discussion_of_a_feature_belongs_to_it() {
+fn a_new_task_in_a_discussion_of_a_feature_belongs_to_it() {
     use crate::comments::{DiscussionTarget, FactorySurface};
     let f = Fixture::new();
     for surface in [FactorySurface::Feature, FactorySurface::FeatureTasks] {
@@ -312,7 +312,7 @@ fn a_new_change_in_a_discussion_of_a_feature_belongs_to_it() {
 #[test]
 fn an_update_reads_the_change_rows_that_the_proposal_keeps() {
     let f = Fixture::new();
-    let a = open_change(&f, "A");
+    let a = open_task(&f, "A");
     let mut feature = create("f", "New feature");
     feature["type"] = json!("Feature");
     let mut second = task("n2");

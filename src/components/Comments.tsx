@@ -81,7 +81,7 @@ function wholeNoun(discussion: Discussion): string {
     case "artifact":
       return "file";
     case "draft":
-      return "change";
+      return "task";
     case "note":
       return "note";
     case "change":

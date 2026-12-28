@@ -177,10 +177,10 @@ describe("Selection follows tab (SNV-FR-64 / SNV-FR-69)", () => {
     // File → New Artifact creates a task and opens its New Artifact tab, which
     // is an activation of a different tab (SNV-FR-65).
     await createTaskFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
 
-    await waitFor(() => expect(panelTitle()).toBe("Changes"));
-    const row = await screen.findByRole("treeitem", { name: /^Change Untitled/ });
+    await waitFor(() => expect(panelTitle()).toBe("Tasks"));
+    const row = await screen.findByRole("treeitem", { name: /^Task Untitled/ });
     expect(row).toHaveAttribute("aria-selected", "true");
   });
 
@@ -190,11 +190,11 @@ describe("Selection follows tab (SNV-FR-64 / SNV-FR-69)", () => {
     await enterIde();
 
     await createTaskFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
-    await waitFor(() => expect(panelTitle()).toBe("Changes"));
+    await screen.findByRole("button", { name: "Task actions" });
+    await waitFor(() => expect(panelTitle()).toBe("Tasks"));
 
     // SNV-FR-45: re-activating the active surface's toggle hides the panel.
-    await userEvent.click(screen.getByRole("button", { name: "Changes" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tasks" }));
     await waitFor(() => expect(screen.queryByTestId("vpanel-resizer")).toBeNull());
 
     // Leave for a tab that names nothing, then come back to the task's tab.
@@ -206,10 +206,10 @@ describe("Selection follows tab (SNV-FR-64 / SNV-FR-69)", () => {
     await waitFor(() =>
       expect(screen.getByTestId("vpanel-resizer")).toBeInTheDocument(),
     );
-    expect(panelTitle()).toBe("Changes");
+    expect(panelTitle()).toBe("Tasks");
     await waitFor(() =>
       expect(
-        screen.getByRole("treeitem", { name: /^Change Untitled/ }),
+        screen.getByRole("treeitem", { name: /^Task Untitled/ }),
       ).toHaveAttribute("aria-selected", "true"),
     );
   });
@@ -220,12 +220,12 @@ describe("Selection follows tab (SNV-FR-64 / SNV-FR-69)", () => {
     await enterIde();
 
     await createTaskFromPanel();
-    await screen.findByRole("button", { name: "Change actions" });
-    await waitFor(() => expect(panelTitle()).toBe("Changes"));
+    await screen.findByRole("button", { name: "Task actions" });
+    await waitFor(() => expect(panelTitle()).toBe("Tasks"));
 
     const strip = screen.getByTestId("tabstrip");
     await userEvent.click(within(strip).getByText("Dashboard"));
-    expect(panelTitle()).toBe("Changes");
+    expect(panelTitle()).toBe("Tasks");
 
     // SWN-FR-01 / SNV-FR-64: a settings window is no tab, so opening one is no
     // tab activation and the panel follows nothing.
@@ -235,7 +235,7 @@ describe("Selection follows tab (SNV-FR-64 / SNV-FR-69)", () => {
         invokeMock.mock.calls.some((c) => c[0] === "open_settings_window"),
       ).toBe(true),
     );
-    expect(panelTitle()).toBe("Changes");
+    expect(panelTitle()).toBe("Tasks");
   });
 
   it("NTF-FR-18, NTF-FR-17, SNV-FR-64, SNV-FR-69: an activated notification's tab is an activation like any other", async () => {
@@ -265,7 +265,7 @@ describe("Selection follows tab (SNV-FR-64 / SNV-FR-69)", () => {
     await waitFor(() =>
       expect(within(strip).queryByText("Untitled")).toBeInTheDocument(),
     );
-    await waitFor(() => expect(panelTitle()).toBe("Changes"));
+    await waitFor(() => expect(panelTitle()).toBe("Tasks"));
   });
 
   it("SNV-FR-67: a tab whose task is gone leaves the panel and its selection alone", async () => {
@@ -284,7 +284,7 @@ describe("Selection follows tab (SNV-FR-64 / SNV-FR-69)", () => {
     // The backend lists no tasks here, so the created task has no row and
     // no name field opens on it (DRP-FR-36).
     await createTaskFromPanel({ listed: false });
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
 
     // Park the panel somewhere with a surface of its own, and leave for a tab
     // that names nothing.
@@ -312,11 +312,11 @@ describe("Selection follows tab (SNV-FR-64 / SNV-FR-69)", () => {
     // The backend lists no tasks here, so the created task has no row and
     // no name field opens on it (DRP-FR-36).
     await createTaskFromPanel({ listed: false });
-    await screen.findByRole("button", { name: "Change actions" });
+    await screen.findByRole("button", { name: "Task actions" });
 
     // Creating the task made Tasks the active surface (SNV-FR-64). Hide the
     // panel outright from there (SNV-FR-45), then leave and come back.
-    await userEvent.click(screen.getByRole("button", { name: "Changes" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tasks" }));
     await waitFor(() => expect(screen.queryByTestId("vpanel-resizer")).toBeNull());
     const strip = screen.getByTestId("tabstrip");
     await userEvent.click(within(strip).getByText("Dashboard"));

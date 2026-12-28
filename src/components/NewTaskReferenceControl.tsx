@@ -17,13 +17,13 @@ export function NewTaskReferenceControl({ attachment }: { attachment: NewTaskPro
   const proposal = newTaskProposalById(attachment.proposalId);
   const name = proposal
     ? `Part ${proposal.position} of ${proposal.total} · ${proposal.name}`
-    : "Proposed change";
+    : "Proposed task";
   return (
     <button
       type="button"
       className="comment-attach__proposal"
       data-testid="comment-attachment-new-task"
-      title={`${name} — show it in the change`}
+      title={`${name} — show it in the task`}
       onClick={() => showNewTaskCard(attachment.draftId, attachment.proposalId)}
     >
       <Icon.Doc size={11} />

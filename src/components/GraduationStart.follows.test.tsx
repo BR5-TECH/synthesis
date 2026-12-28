@@ -109,7 +109,7 @@ const settled = (text: string) => waitFor(() => expect(statement()).toHaveTextCo
 describe("a task that follows a run", () => {
   it("GSD-FR-RAFP, GSD-FR-TKIF, GSD-FR-HRBJ: a stream run preselects its stream and starts there", async () => {
     draw();
-    await settled("This change follows the run “Run r1”, which worked in the work stream “second”.");
+    await settled("This task follows the run “Run r1”, which worked in the work stream “second”.");
     expect(radio("Running stream")).toBeChecked();
     expect(picker()).toHaveValue("w2");
     await waitFor(() => expect(picker()).toHaveFocus());

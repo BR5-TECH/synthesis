@@ -78,7 +78,7 @@ What an agent remembers. Each discussion is a thread of its own, so an agent tha
     - *Why:* each answer already has a spoken part of one or two sentences, which is a summary.
 33. **MEM-FR-BMYZ** `recent_work(discussion_id)` returns the newest 8 episodes of the owner from other discussions of the project, at most 2 of one discussion. For another discussion than the Dashboard conversation, the limit for that conversation is 4.
 33. **MEM-FR-HYEC** For the Dashboard conversation, `recent_work` also returns the newest 8 episodes of that same conversation which are older than the oldest comment that the history of the turn holds. So a talk that the history dropped is not lost.
-34. **MEM-FR-LWOS** The store keeps the newest 2,000 episodes of one owner in a project. The deletion of a change or of a note erases the episodes of its discussions, of each owner, in the same steps.
+34. **MEM-FR-LWOS** The store keeps the newest 2,000 episodes of one owner in a project. The deletion of a task or of a note erases the episodes of its discussions, of each owner, in the same steps.
 
 ### Learning
 39. **MEM-FR-HXJH** The setting `memoryReview` controls the dreams of `DRM-dreaming.md`. It is on by default.
@@ -112,14 +112,14 @@ AgentMemory of one owner {            // driving port
   mark_used(ids)                    -> ()
   recall(query, scope?)             -> { entries: Recalled[], episodes: Episode[] }
   recent_work(discussion_id)        -> Episode[]
-  remember(task, writer)           -> Remembered | similar_exists
+  remember(draft, writer)           -> Remembered | similar_exists
   revise(id, change, writer)        -> MemoryEntry
   retire(id, reason, writer)        -> MemoryEntry
   confirm(id, writer)               -> MemoryEntry
   erase(id, writer)                 -> ()
   undo(event_id)                    -> ()
   note_turn(episode)                -> ()
-  observe(task, basis)             -> MemoryEntry
+  observe(draft, basis)             -> MemoryEntry
   dreams(limit)                     -> Dream[]      // of `DRM-dreaming.md`
 }
 
@@ -163,7 +163,7 @@ MemorySettings { enabled, review }
 Each `owner` is the identity of an agent with a memory. Another value is refused with `memory_unknown_owner`.
 
 - `"list agent memory"` → `list_agent_memory(owner, scope, status?, query?)` → `Recalled[]`. Invoked by `../ui/MMU-memory-ui.md`.
-- `"save agent memory entry"` → `save_agent_memory_entry(owner, scope, task, id?)` → `MemoryEntry`. With an id, it revises that entry. Invoked by `../ui/MMU-memory-ui.md`.
+- `"save agent memory entry"` → `save_agent_memory_entry(owner, scope, draft, id?)` → `MemoryEntry`. With an id, it revises that entry. Invoked by `../ui/MMU-memory-ui.md`.
 - `"pin agent memory entry"` → `pin_agent_memory_entry(owner, scope, id, pinned)` → `MemoryEntry`. Invoked by `../ui/MMU-memory-ui.md`.
 - `"retire agent memory entry"` → `retire_agent_memory_entry(owner, scope, id)` → `MemoryEntry`. Invoked by `../ui/MMU-memory-ui.md`.
 - `"erase agent memory"` → `erase_agent_memory(owner, scope, id?)` → nothing. With no id, it erases the whole scope of that owner, and for `project` the episodes too. Invoked by `../ui/MMU-memory-ui.md`.

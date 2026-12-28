@@ -37,8 +37,7 @@ impl Source {
     pub(in crate::agent_conversations) fn label(&self) -> String {
         match self {
             Source::Worktree(path) => path.clone(),
-            // PVC-FR-CUAT: a task is a "change" in the text a model reads.
-            Source::TaskPrompt(id) => format!("the prompt of change {id}"),
+            Source::TaskPrompt(id) => format!("the prompt of task {id}"),
         }
     }
 

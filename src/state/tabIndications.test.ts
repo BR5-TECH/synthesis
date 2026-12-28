@@ -934,8 +934,8 @@ describe("what a tab is a view onto (NTF-FR-27)", () => {
       targetForTab({ id: "flow:f", label: "f", kind: "flow", artifactId: "f.flow" }),
     ).toEqual({ kind: "file", path: "f.flow" });
     expect(targetForTab(taskTab("d1"))).toEqual({
-      kind: "draft",
-      draftId: "d1",
+      kind: "task",
+      taskId: "d1",
     });
 
     // NTF-FR-03: none of these is addressable, so none is ever marked.

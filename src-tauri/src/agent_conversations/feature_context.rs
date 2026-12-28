@@ -1,6 +1,6 @@
-//! AGC-FR-GLYA, AGC-FR-HCCN: a turn of a task discussion whose task is a
-//! task of a feature starts its `discussion_state` with the feature:
-//! its stories, and the other tasks of the feature. The agent then
+//! AGC-FR-GLYA, AGC-FR-HCCN: a turn of a task discussion whose task belongs
+//! to a feature starts its `discussion_state` with the feature: its
+//! stories, and the other tasks of the feature. The agent then
 //! keeps the text inside the scope that the set agreed on.
 //!
 //! The Factory state needs the application, so the dispatch adds this text
@@ -18,7 +18,7 @@ const STORIES_PARTIAL_LINE: &str = "[The stories are partial: they were truncate
 /// AGC-FR-HCCN: the text, with the stories cut to what the bound leaves. The
 /// list of the tasks is never cut. Pure.
 fn text_of((id, name): (&str, &str), stories: &str, siblings: &[String]) -> (String, bool) {
-    let head = format!("This change is a task of the feature {id} \"{name}\".\n");
+    let head = format!("This task belongs to the feature {id} \"{name}\".\n");
     let others = if siblings.is_empty() {
         "The feature has no other task.\n\n".to_string()
     } else {
@@ -38,7 +38,7 @@ fn text_of((id, name): (&str, &str), stories: &str, siblings: &[String]) -> (Str
     (format!("{head}{others}{intro}{shown}\n\n"), cut)
 }
 
-/// AGC-FR-GLYA: add the feature of the change to the start of
+/// AGC-FR-GLYA: add the feature of the task to the start of
 /// `discussion_state`. A task that belongs to no feature, and a Factory state
 /// that cannot be read, add nothing.
 pub(super) fn extend_change_feature<R: tauri::Runtime>(
@@ -108,7 +108,7 @@ mod tests {
         };
         let of = |id: &str| DiscussionTarget::Task { task_id: id.to_string() };
         let text = state(of(&one));
-        assert!(text.starts_with("This change is a task of the feature f1"), "{text}");
+        assert!(text.starts_with("This task belongs to the feature f1"), "{text}");
         assert!(text.ends_with("The open proposal.\n") && text.contains("Given a story"));
         assert_eq!(state(of(&other)), "The open proposal.\n");
     }

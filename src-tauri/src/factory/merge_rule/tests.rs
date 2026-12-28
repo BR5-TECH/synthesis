@@ -177,7 +177,7 @@ fn each_fact_that_is_missing_or_wrong_is_a_reason() {
             NotGreen,
             vec![R::BlockedByGithub],
         ),
-        ("a task", |r| read(r).merge_state = "draft".into(), NotGreen, vec![R::BlockedByGithub]),
+        ("a draft", |r| read(r).merge_state = "draft".into(), NotGreen, vec![R::BlockedByGithub]),
         ("a push of another", |r| read(r).head_sha = "h2".into(), NotGreen, vec![R::HeadMoved]),
         ("no known push", |r| r.pushed_head = None, NotGreen, vec![R::HeadMoved]),
     ];

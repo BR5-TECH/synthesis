@@ -272,10 +272,10 @@ describe("field changes (MPV-FR-CCDM .. MPV-FR-OCYF)", () => {
 
   it("MPV-FR-OCYF, MPV-FR-LOYY: a task row shows its name as the title, no field change, and its prompt as new", async () => {
     const row = taskRow("d", "Payout task", "Write the payout flow.");
-    // MPV-FR-LOYY: the item that the change is a task of.
+    // MPV-FR-LOYY: the item that the task belongs to.
     Object.assign(row.fields, { item: { id: "issue-2", name: "Payouts" } });
     await renderReview(backend(invokeMock, proposal([row])));
-    await screen.findByText("1 change");
+    await screen.findByText("1 task");
     await openSheet();
     expect(within(detail()).getByRole("heading", { name: "Payout task" })).toBeInTheDocument();
     expect(detail()).toHaveTextContent("Task of Payouts");
@@ -344,7 +344,7 @@ describe("decisions (MPV-FR-XYDR .. MPV-FR-JHCG)", () => {
   });
 
   it("MPV-FR-PIQU, MPV-FR-YZIZ: an applied row says so, links its issue, and says why the item is not approved", async () => {
-    const approvalError = { code: "no_text", message: "The item has no task." };
+    const approvalError = { code: "no_text", message: "The item has no text." };
     const p = withRow(FOUR(), "r18", { state: "accepted", result: { issueUrl: "https://github.com/acme/app/issues/18", approvalError } });
     await renderReview(backend(invokeMock, p));
     await screen.findByText("1 of 4");
@@ -352,7 +352,7 @@ describe("decisions (MPV-FR-XYDR .. MPV-FR-JHCG)", () => {
     await user.click(within(sheet).getAllByTestId("pp-nav")[0]);
     expect(within(detail()).getByText("Applied to GitHub")).toBeInTheDocument();
     expect(within(detail()).getByRole("link", { name: /acme\/app#18/ })).toBeInTheDocument();
-    expect(detail()).toHaveTextContent("The item is not approved: The item has no task.");
+    expect(detail()).toHaveTextContent("The item is not approved: The item has no text.");
   });
 
   it("MPV-FR-PIQU, MPV-FR-XYDR: a rejected row says nothing was sent, and Undo reopens it", async () => {
@@ -733,8 +733,8 @@ describe("more row states (MPV-FR-QOPR, MPV-FR-PIQU, MPV-FR-GYLV)", () => {
     await renderReview(backend(invokeMock, p), { host: fakeHost({ openTask }) });
     await waitFor(() => expect(screen.getByTestId("map-plan-entry-toggle")).toHaveTextContent("Show review"));
     const { user } = await openSheet();
-    expect(within(detail()).getByText("Created the change")).toBeInTheDocument();
-    await user.click(within(detail()).getByRole("button", { name: "Open change" }));
+    expect(within(detail()).getByText("Created the task")).toBeInTheDocument();
+    await user.click(within(detail()).getByRole("button", { name: "Open task" }));
     expect(openTask).toHaveBeenCalledWith("dr-1");
   });
 
@@ -853,7 +853,7 @@ describe("smaller cases (MPV-FR-LYKS, MPV-FR-CCDM, MPV-FR-PVXW, MPV-FR-PBAD, MPV
     const b = backend(invokeMock, p);
     b.accept = async ({ rowKey }) => (b.proposal = withRow(b.proposal, rowKey, { state: "accepted" }));
     await renderReview(b);
-    await screen.findByText("1 added, 1 change");
+    await screen.findByText("1 added, 1 task");
     const { user } = await openSheet();
     await user.click(within(screen.getByTestId("pp-bar")).getByRole("button", { name: "Accept all" }));
     await waitFor(() => expect(screen.queryByTestId("pp-sheet")).toBeNull());

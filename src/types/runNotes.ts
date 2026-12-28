@@ -24,7 +24,7 @@ export interface AgentNote {
   acknowledgedAt?: string | null;
   /** RNF-FR-YTJE: the task that the author made from the note. */
   draftId?: string | null;
-  /** RNF-FR-VCXB: the feature that the task is a task of. */
+  /** RNF-FR-VCXB: the feature that the task belongs to. */
   changeRequestFeatureId?: string | null;
 }
 
@@ -53,6 +53,6 @@ export interface FollowUp {
   decidedAt?: string | null;
   /** RNF-FR-OBWT: the task that the accept created. */
   draftId?: string | null;
-  /** RNF-FR-GWOJ: the feature that the task is a task of. */
+  /** RNF-FR-GWOJ: the feature that the task belongs to. */
   changeRequestFeatureId?: string | null;
 }

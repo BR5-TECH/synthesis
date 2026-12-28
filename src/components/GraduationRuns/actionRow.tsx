@@ -177,7 +177,7 @@ export function RunActionRow({
             data-action={action}
             onClick={() => onOpenTask?.(run.input.draftId)}
           >
-            Open change
+            Open task
           </button>
         );
       case "pause":

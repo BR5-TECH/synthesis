@@ -18,13 +18,13 @@ export const OP_ORDER: readonly RowOp[] = ["changed", "added", "withdrawn", "tas
 
 /**
  * PVC-FR-HMJD: the word a badge and a summary show for an operation. A
- * `new_draft` row creates a change.
+ * `new_draft` row creates a task.
  */
 export const OP_WORD: Readonly<Record<RowOp, string>> = {
   changed: "changed",
   added: "added",
   withdrawn: "withdrawn",
-  task: "change",
+  task: "task",
 };
 
 /** The close change of a row, or null. */
@@ -109,7 +109,7 @@ export function decidedCount(proposal: MapPlanProposal): number {
 export function rowRef(row: MapPlanRow): string | null {
   if (row.kind === "modify_issue") return `#${row.fields.number}`;
   // MPV-FR-HSIW: a reworked task.
-  if (row.kind === "modify_draft" || row.kind === "drop_draft") return "change";
+  if (row.kind === "modify_draft" || row.kind === "drop_draft") return "task";
   if (row.kind === "modify_milestone") return `milestone ${row.fields.number}`;
   if (row.kind === "create_milestone") {
     return row.state === "accepted" && row.result?.milestoneNumber !== undefined
@@ -129,7 +129,7 @@ export function rowTitle(row: MapPlanRow): string {
   return isTaskRow(row) ? row.fields.name : row.fields.title;
 }
 
-/** A row about a change: a new one, or the rework of a task that is not in the plan yet. */
+/** A row about a task: a new one, or the rework of a task that is not in the plan yet. */
 export function isTaskRow(
   row: MapPlanRow,
 ): row is Extract<MapPlanRow, { kind: "new_draft" | "modify_draft" | "drop_draft" }> {
@@ -137,8 +137,8 @@ export function isTaskRow(
 }
 
 /**
- * MPV-FR-EWRH / MPV-FR-LOYY: the name of the item that a task row is a change
- * request of: an item of the plan, or a feature row of the same proposal.
+ * MPV-FR-EWRH / MPV-FR-LOYY: the name of the item that the task of a row
+ * belongs to: an item of the plan, or a feature row of the same proposal.
  */
 export function itemNameOfRow(proposal: MapPlanProposal, row: MapPlanRow): string | null {
   if (!isTaskRow(row)) return null;

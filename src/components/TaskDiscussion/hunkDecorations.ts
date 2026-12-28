@@ -48,7 +48,7 @@ export interface DecoratedHunk {
    * DCR-FR-24: the proposed text as the author has it, where they have edited
    * it. Absent while it is still the agent's own words.
    */
-  task?: string | null;
+  draft?: string | null;
   /** DCR-FR-KDSV: a legacy proposal's text is not editable. */
   editable: boolean;
   /**
@@ -175,11 +175,11 @@ function proposedNode(
    * DCR-FR-24: a change that is right but for one word is corrected in place
    * and taken, rather than declined and asked for again. The widget is not part
    * of the prompt's document — ProseMirror renders it beside the text rather
-   * than in it — so typing here changes no byte of the task. That is exactly
+   * than in it — so typing here changes no byte of the draft. That is exactly
    * the promise DCR-FR-26 makes about this write: it reaches proposal storage
-   * and never the task.
+   * and never the draft.
    */
-  const teardown = mountProposedText(body, hunk.task ?? hunk.after ?? "", {
+  const teardown = mountProposedText(body, hunk.draft ?? hunk.after ?? "", {
     // DCR-FR-24: only an undecided change takes an edit; a rejected one is
     // taken as it stands or not at all.
     editable: hunk.editable && hunk.state !== "rejected",

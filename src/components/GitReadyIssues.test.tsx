@@ -65,7 +65,7 @@ afterEach(cleanup);
 describe("the Ready issues section (GIT-FR-OGHO, GIT-FR-02)", () => {
   it("GIT-FR-02 / GIT-FR-OGHO: Ready issues is a section of the Git panel with its count", async () => {
     const polling = controller({
-      view: pollingView({ tasks: [readyIssue(), readyIssue({ issueNumber: 43 })] }),
+      view: pollingView({ readyIssues: [readyIssue(), readyIssue({ issueNumber: 43 })] }),
     });
     render(
       <Git
@@ -111,7 +111,7 @@ describe("rows (GIT-FR-LUSE, GIT-FR-OZYT, GIT-FR-OLNA)", () => {
     const polling = controller({
       view: pollingView({
         repository: { host: "company.ghe.com", owner: "acme", name: "platform" },
-        tasks: [
+        readyIssues: [
           readyIssue({
             repositoryHost: "company.ghe.com",
             url: "https://company.ghe.com/acme/platform/issues/42",
@@ -151,7 +151,7 @@ describe("rows (GIT-FR-LUSE, GIT-FR-OZYT, GIT-FR-OLNA)", () => {
     expect(row).toHaveTextContent("GitHub issue, ready to implement");
     expect(row).toHaveTextContent("acme/platform · #9");
     // Apart from the unclaimed rows.
-    expect(screen.getByRole("list", { name: "GitHub changes" })).toContainElement(row);
+    expect(screen.getByRole("list", { name: "Claimed tasks" })).toContainElement(row);
     await userEvent.click(within(row).getByRole("button", { name: /Open issue #9/ }));
     expect(polling.openShadowIssue).toHaveBeenCalledWith(
       "gh-1",
@@ -159,7 +159,7 @@ describe("rows (GIT-FR-LUSE, GIT-FR-OZYT, GIT-FR-OLNA)", () => {
       9,
     );
     await userEvent.click(
-      within(row).getByRole("button", { name: "Open change Cache invalidation" }),
+      within(row).getByRole("button", { name: "Open task Cache invalidation" }),
     );
     expect(onOpenTask).toHaveBeenCalledWith("gh-1");
   });
@@ -208,11 +208,11 @@ describe("rows (GIT-FR-LUSE, GIT-FR-OZYT, GIT-FR-OLNA)", () => {
 
   it("GIT-FR-NQTZ: Claim and implement claims that row's issue, and a refusal renders on that row", async () => {
     const polling = controller({
-      rowErrors: new Map([[42, "This issue is no longer a ready Task on GitHub, so it was not claimed."]]),
+      rowErrors: new Map([[42, "This issue is no longer ready on GitHub, so it was not claimed."]]),
     });
     show(polling);
     const row = screen.getByTestId("ready-issue-42");
-    expect(within(row).getByRole("alert")).toHaveTextContent(/no longer a ready Task/);
+    expect(within(row).getByRole("alert")).toHaveTextContent(/no longer ready on GitHub/);
     await userEvent.click(
       within(row).getByRole("button", {
         name: "Claim and implement #42 Add retry to the sync job",
@@ -229,7 +229,7 @@ describe("states (GIT-FR-HNGQ, GIT-FR-RUAH, GIT-FR-EZFL)", () => {
         view: pollingView({
           settings: { projectNodeId: null, intervalMinutes: null, readyStatus: null, inProgressStatus: null, blockedStatus: null },
           configuration: { state: "unset", errorCode: null, error: null, missingStatus: null, projectTitle: null },
-          tasks: [],
+          readyIssues: [],
         }),
       }),
     );
@@ -265,13 +265,13 @@ describe("states (GIT-FR-HNGQ, GIT-FR-RUAH, GIT-FR-EZFL)", () => {
   });
 
   it("GIT-FR-HNGQ: loading while a poll is in flight and no rows exist", () => {
-    show(controller({ view: pollingView({ tasks: [], lastSuccessAt: null, polling: true }) }));
+    show(controller({ view: pollingView({ readyIssues: [], lastSuccessAt: null, polling: true }) }));
     expect(screen.getByText("Loading ready issues…")).toBeInTheDocument();
     expect(screen.queryByTestId("ready-issues-empty")).toBeNull();
   });
 
   it("GIT-FR-HNGQ: empty when the last successful poll found no unclaimed task", () => {
-    show(controller({ view: pollingView({ tasks: [] }) }));
+    show(controller({ view: pollingView({ readyIssues: [] }) }));
     expect(screen.getByTestId("ready-issues-empty")).toHaveTextContent(/No ready issues/);
   });
 
@@ -303,7 +303,7 @@ describe("states (GIT-FR-HNGQ, GIT-FR-RUAH, GIT-FR-EZFL)", () => {
     show(
       controller({
         view: pollingView({
-          tasks: [],
+          readyIssues: [],
           stale: true,
           lastErrorCode: "github_unreachable",
           lastError: "GitHub could not be reached.",
@@ -363,7 +363,7 @@ describe("accessibility and concurrency (GIT-FR-RYPO, GIT-FR-TZUI)", () => {
   it("GIT-FR-RYPO / GIT-FR-TZUI: a claim in flight states it in words and disables its own row alone", () => {
     const polling = controller({
       view: pollingView({
-        tasks: [readyIssue(), readyIssue({ issueNumber: 43, title: "Second" })],
+        readyIssues: [readyIssue(), readyIssue({ issueNumber: 43, title: "Second" })],
         pendingClaims: [pendingClaim()],
       }),
       rowBusy: new Map([[42, "claim" as const]]),

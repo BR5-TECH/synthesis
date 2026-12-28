@@ -50,7 +50,7 @@ const ERROR_TEXT: Record<string, string> = {
   github_unreachable: "GitHub could not be reached. Check the network and try again.",
   github_request_failed: "GitHub refused the request. Try again later.",
   task_not_ready:
-    "This issue is no longer a ready Task on GitHub, so it was not claimed.",
+    "This issue is no longer ready on GitHub, so it was not claimed.",
   claim_pending: "This issue already has a claim that is not finished. Use Retry.",
   claim_in_progress: "A claim of this issue is already running.",
   no_pending_claim: "This issue has no unfinished claim.",
@@ -58,14 +58,14 @@ const ERROR_TEXT: Record<string, string> = {
     "GitHub did not move the issue to the In Progress status, so nothing was claimed.",
   pending_claim_write_failed: "The claim could not be recorded on this machine.",
   shadow_task_create_failed:
-    "The issue is in the In Progress status, but its change could not be created. Use Retry.",
+    "The issue is in the In Progress status, but its task could not be created. Use Retry.",
   issue_not_listed: "This issue is not in the current list of ready issues.",
   invalid_publication_settings:
     "Keep at least one parent issue Type, and name a sub-issue Type.",
   parent_issues_unreadable: "The open issues of this repository could not be read.",
   issue_types_unreadable: "The issue Types of this repository could not be read.",
   task_github_shadow:
-    "This change mirrors a GitHub issue, so it cannot be edited.",
+    "This task mirrors a GitHub issue, so it cannot be edited.",
 };
 
 /** The typed code a refusal carries, read off the raw rejection. */
@@ -143,10 +143,10 @@ export function readyIssuesState(
   if (view.settings.projectNodeId === null) return "not-configured";
   if (view.configuration.state === "invalid") return "configuration-error";
   const anyRows =
-    view.tasks.length > 0 ||
+    view.readyIssues.length > 0 ||
     view.pendingClaims.length > 0 ||
     view.shadows.length > 0;
-  if (view.tasks.length > 0) return "rows";
+  if (view.readyIssues.length > 0) return "rows";
   if ((view.polling || pollInFlight) && !anyRows) return "loading";
   // GIT-FR-RUAH: a failed poll keeps what the last successful one found and
   // marks it stale. That is never the empty state, even with no rows.

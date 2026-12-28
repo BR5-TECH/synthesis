@@ -41,7 +41,7 @@ The tool an agent uses when the author tells it to decide a change of the open p
 
 30. **DDC-FR-GGWO** An entry's `id` names a hunk of the open proposal, the pending new-task proposal of the task, or the decomposition of the task (DDC-FR-VEKP). An `id` that names none of them is refused with `unknown_hunk`.
 31. **DDC-FR-ZXML** An `accept` entry for the new-task proposal invokes the operation of "accept new task proposal" (`../core/DCP-task-change-proposals.md` DCP-FR-KOOA, DCP-FR-EJWZ), and a `reject` entry invokes the operation of "reject new task proposal" (DCP-FR-FZEP). Both pass no feedback.
-32. **DDC-FR-YDUQ** A `discuss` entry for the new-task proposal opens a new discussion of the task. Its opening comment is the fixed line of the contract surface, appended as the turn's agent participant, with one `new_task_subject` attachment (per `../core/CMS-comments-storage.md` CMS-FR-KAXQ). It decides nothing and dispatches no turn.
+32. **DDC-FR-YDUQ** A `discuss` entry for the new-task proposal opens a new discussion of the task. Its opening comment is the fixed line of the contract surface, appended as the turn's agent participant, with one `new_draft_subject` attachment (per `../core/CMS-comments-storage.md` CMS-FR-KAXQ). It decides nothing and dispatches no turn.
 33. **DDC-FR-ZWKS** A `discuss` entry for a new-task proposal that already has such a discussion, a resolved one included, is refused with `already_in_state`. An entry after an earlier entry of the same call decided the new-task proposal is refused with `no_open_proposal`.
 34. **DDC-FR-OKUI** The tool never records, changes, or withdraws a new-task proposal, and never undoes a confirmation.
 35. **DDC-FR-NWRG** A new-task decision by tool dispatches no agent turn, on the terms of DDC-FR-KQZN. The calling turn continues and reads the outcome in the result.
@@ -72,7 +72,7 @@ One tool, conforming to `TLC-tool-conventions.md` in full. It is attached by `..
 ### The description
 The fixed text the model reads (per TLC-FR-05):
 
-> Decide edits of the open proposal of the change under discussion, when the author tells you to. Call it only when the author's latest comment tells you plainly to accept, reject, or discuss an edit, for example "accept the second edit". Never call it on your own judgement, on an earlier comment, or to tidy up a proposal. Do not read the decision back and wait for a confirmation: the author's instruction is the confirmation. Pass `decisions`, one entry for each edit the author named, in the order the author named them. Each entry gives the `id` of an edit and an `action`. `accept` writes the edit into the prompt as it stands, with any edit the author made to it. `reject` writes nothing. `discuss` opens a new discussion about that edit, with a first comment from you that says the author asked to discuss it; it does not decide the edit. A rejected edit can still be accepted while the proposal is open. Your input lists each edit of the open proposal with its id, its place, its state, and its text. When the author names an edit by its place, count the edits in their order and skip the withdrawn ones, as the review does. Each entry runs on its own: a refused entry stops no other, and the result tells you what happened to each. Tell the author in your reply what you did. The same entries decide the proposed new change that waits on the author during a decomposition: give its id with `accept`, `reject`, or `discuss`. When the author tells you to confirm the decomposition, give the id of the decomposition with `confirm`. Copy into `instruction` the words of the author's latest comment that ask for these decisions, exactly as the author wrote or said them. A call is refused when the latest comment is not the author's, when the words are not in it, or when that comment already gave a decision. While the author is still speaking, wait until the comment of the speech arrives. This tool never makes, edits, or withdraws an edit or a proposed change; use `propose_task_edits` or `propose_new_task` for that.
+> Decide edits of the open proposal of the task under discussion, when the author tells you to. Call it only when the author's latest comment tells you plainly to accept, reject, or discuss an edit, for example "accept the second edit". Never call it on your own judgement, on an earlier comment, or to tidy up a proposal. Do not read the decision back and wait for a confirmation: the author's instruction is the confirmation. Pass `decisions`, one entry for each edit the author named, in the order the author named them. Each entry gives the `id` of an edit and an `action`. `accept` writes the edit into the prompt as it stands, with any edit the author made to it. `reject` writes nothing. `discuss` opens a new discussion about that edit, with a first comment from you that says the author asked to discuss it; it does not decide the edit. A rejected edit can still be accepted while the proposal is open. Your input lists each edit of the open proposal with its id, its place, its state, and its text. When the author names an edit by its place, count the edits in their order and skip the withdrawn ones, as the review does. Each entry runs on its own: a refused entry stops no other, and the result tells you what happened to each. Tell the author in your reply what you did. The same entries decide the proposed new task that waits on the author during a decomposition: give its id with `accept`, `reject`, or `discuss`. When the author tells you to confirm the decomposition, give the id of the decomposition with `confirm`. Copy into `instruction` the words of the author's latest comment that ask for these decisions, exactly as the author wrote or said them. A call is refused when the latest comment is not the author's, when the words are not in it, or when that comment already gave a decision. While the author is still speaking, wait until the comment of the speech arrives. This tool never makes, edits, or withdraws an edit or a proposed task; use `propose_task_edits` or `propose_new_task` for that.
 
 ### Arguments
 ```
@@ -118,7 +118,7 @@ Their descriptions in the parameter schema (per TLC-FR-06):
 
 - `instruction` — *"The words of the author's latest comment that ask for these decisions, copied exactly as the author wrote or said them, for example \"accept the second edit\"."*
 - `decisions` — *"The decisions the author asked for in the latest comment, in the order the author gave them. Each entry names one edit by its `id` and gives one `action`."*
-- `id` — *"The id of an edit of the open proposal, of the proposed new change that waits on the author, or of the decomposition, as your input lists it."*
+- `id` — *"The id of an edit of the open proposal, of the proposed new task that waits on the author, or of the decomposition, as your input lists it."*
 - `action` — *"`accept` to write the edit into the prompt, `reject` to decline it, `discuss` to open a new discussion about it, or `confirm` with the id of the decomposition to end it."*
 
 ### Output
@@ -170,22 +170,22 @@ The last line of a decision comment or a confirmation comment that a call causes
 Decided by <agent> on the author's instruction: “<instruction>”
 ```
 
-The opening comment that a `discuss` entry for a new-task proposal posts is this fixed line, with one `new_task_subject` attachment:
+The opening comment that a `discuss` entry for a new-task proposal posts is this fixed line, with one `new_draft_subject` attachment:
 
 ```
-The author asked to discuss this proposed change.
+The author asked to discuss this proposed task.
 ```
 
 ### Refusals
 Of the whole call, as `ToolExecutionError`:
 - **no open project** — the shared refusal of `TLC-tool-conventions.md`: `NotFound`, not retryable.
-- **not a change conversation** — `PermissionDenied`, not retryable: *"This conversation is not about a change, so there is no proposal here to decide. Asking again will not succeed."*
+- **not a task conversation** — `PermissionDenied`, not retryable: *"This conversation is not about a task, so there is no proposal here to decide. Asking again will not succeed."*
 - **malformed arguments** — the shared refusal of `TLC-tool-conventions.md`: `InvalidArgs`, retryable.
 - **speech not posted** — `Other`, retryable: *"The author is still speaking, and the comment of the speech has not arrived. Nothing was decided. Call again after the comment arrives."*
 - **not authorized** — `PermissionDenied`, not retryable: *"The latest comment you received is not one the author wrote or spoke, so it can not authorize a decision. Nothing was decided. Tell the author what you would decide and let them decide."*
 - **instruction not found** — `InvalidArgs`, retryable: *"The words in `instruction` are not in the author's latest comment. Nothing was decided. Copy the words of that comment that ask for these decisions."*
 - **instruction used** — `PermissionDenied`, not retryable: *"The author's latest comment already gave a decision. Nothing was decided. Ask the author what to do next."*
-- **no open proposal** — `InvalidArgs`, retryable: *"No proposal, no proposed change, and no decomposition to confirm is open on this change, so there is nothing to decide. Tell the author that nothing is waiting for a decision."*
+- **no open proposal** — `InvalidArgs`, retryable: *"No proposal, no proposed task, and no decomposition to confirm is open on this task, so there is nothing to decide. Tell the author that nothing is waiting for a decision."*
 
 Of one entry, as a `refused` row of the output:
 - `unknown_hunk` — *"Decision N of M: the id you gave is not an edit of the open proposal. Use an id from your input."*
@@ -193,7 +193,7 @@ Of one entry, as a `refused` row of the output:
 - `hunk_accepted` — *"Decision N of M: this edit is already accepted, and an accepted edit is final."*
 - `hunk_withdrawn` — *"Decision N of M: this edit was withdrawn, so there is nothing to decide."*
 - `already_in_state` — *"Decision N of M: this edit is already rejected"*, or *"already has a discussion"*, *"so nothing changed."*
-- `invalid_action` — *"Decision N of M: the action must be `accept`, `reject`, or `discuss` for an edit or a proposed change, and `confirm` for the decomposition."*
+- `invalid_action` — *"Decision N of M: the action must be `accept`, `reject`, or `discuss` for an edit or a proposed task, and `confirm` for the decomposition."*
 - `no_open_proposal` — *"Decision N of M: an earlier decision of this call closed the proposal, so this one was not made."*
 - `decision_failed` — *"Decision N of M: the decision could not be made"*, with the backend's typed error.
 

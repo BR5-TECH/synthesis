@@ -89,7 +89,7 @@ The two-column shape of the New Artifact tab, where an author and one or more ag
 At rest — both columns scroll on their own, the discussion pinned to the tail:
 
 ```
-┌─ ✦ Change discussion · Backend comms.md   ● 3 proposed edits    [doc70|50/50|chat70] ⌘\ ✕ ┐
+┌─ ✦ Task discussion · Backend comms.md     ● 3 proposed edits    [doc70|50/50|chat70] ⌘\ ✕ ┐
 ├───────────────────────────────────────────┬─┬───────────────────────────────────────────┤
 │ B I ⟨⟩ │ Hx▾ Vx▾ Ax▾ │ • 1.               │ │ DISCUSSION           [following]  ◔ 38% ⋯ │
 ├───────────────────────────────────────────┤ ├───────────────────────────────────────────┤
@@ -181,7 +181,7 @@ The content column, with one of each message form in it:
         │ │ ▌  2  Keep and reuse marker-scoped uploads   │ │  ← chosen, marked in place
         │ │    3  Keep orphaned uploads and report them  │ │
         │ ├──────────────────────────────────────────────┤ │
-        │ │ YOUR NOTE  Scope the marker per task.       │ │
+        │ │ YOUR NOTE  Scope the marker per task.        │ │
         │ └──────────────────────────────────────────────┘ │
         │                                                  │
         │ ▌ You                              17m ago       │  ← accent rail, no fill
@@ -191,7 +191,7 @@ The content column, with one of each message form in it:
         │ ▌ │ what should happen to the uploaded files │   │
         │ ▌ └──────────────────────────────────────────┘   │
         │                                                  │
-        │ ┌ CHG  Post task to Github.md  2 edits          │
+        │ ┌ CHG  Post task to Github.md  2 edits           │
         │ │                       accepted    16m ago ────┘ │
         │                                                  │
         │ Helga                              just now      │

@@ -111,7 +111,7 @@ Typed errors: `no_project_open`, `surface_not_found`, `already_submitted`, `unkn
 - `record_agent_surface(components, dataModel, message, agent, origin)` → `AgentSurface`, or a `SurfaceViolation`, or a write or append error.
 
 ### The discussion catalog
-The catalog is JSON Schema (task 2020-12) in the A2UI v1.0 catalog format, with the top-level keys `$schema`, `$id`, `catalogId`, `title`, `instructions`, `components`, `functions`, and `$defs`. The components and the functions of the official basic catalog keep their official schemas and the official common types (`ComponentId`, `ChildList`, `DynamicString`, `DynamicNumber`, `DynamicBoolean`, `DynamicStringList`, `DynamicValue`, `DataBinding`, `FunctionCall`, `Action`, `CheckRule`, `Checkable`, and the common component properties). The extension components below use the same common types.
+The catalog is JSON Schema (draft 2020-12) in the A2UI v1.0 catalog format, with the top-level keys `$schema`, `$id`, `catalogId`, `title`, `instructions`, `components`, `functions`, and `$defs`. The components and the functions of the official basic catalog keep their official schemas and the official common types (`ComponentId`, `ChildList`, `DynamicString`, `DynamicNumber`, `DynamicBoolean`, `DynamicStringList`, `DynamicValue`, `DataBinding`, `FunctionCall`, `Action`, `CheckRule`, `Checkable`, and the common component properties). The extension components below use the same common types.
 
 ```
 Extension components (required marked !):

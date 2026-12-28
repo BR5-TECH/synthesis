@@ -208,7 +208,7 @@ describe("the window renders its own settings and nothing of the shell (SWN-FR-0
 
   it("SWN-FR-02, SET-FR-03: renders the Project group, and reads the project behind it", async () => {
     renderProject();
-    await screen.findByText("Change template");
+    await screen.findByText("Task template");
     await waitFor(() =>
       expect(calls("get_settings_window_context")).toHaveLength(1),
     );

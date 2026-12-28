@@ -16,8 +16,8 @@ use crate::domain::content::{Conversation, Task};
 use crate::domain::error::DomainError;
 use crate::domain::identity::{Device, Invitation, Membership, Organization, Team, User};
 use crate::domain::ids::{
-    ConversationId, DeviceId, TaskId, GrantId, IdSource, InvitationId, MembershipId,
-    OrganizationId, ProjectId, TeamId, UserId,
+    ConversationId, DeviceId, GrantId, IdSource, InvitationId, MembershipId, OrganizationId,
+    ProjectId, TaskId, TeamId, UserId,
 };
 use crate::domain::project::{Grant, Project};
 

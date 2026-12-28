@@ -104,7 +104,7 @@ describe("summary and counts (MPV-FR-WKNB, MPV-FR-GYLV)", () => {
   });
 
   it("MPV-FR-WKNB: a task row is counted as task, after the other operations", () => {
-    expect(summaryOf(proposal([taskRow("d", "D", "x"), createRow("a", "A")]))).toBe("1 added, 1 change");
+    expect(summaryOf(proposal([taskRow("d", "D", "x"), createRow("a", "A")]))).toBe("1 added, 1 task");
   });
 
   it("MPV-FR-WKNB: a proposal of one issue row starts with its reference", () => {

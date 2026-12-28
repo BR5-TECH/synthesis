@@ -37,7 +37,7 @@ Four tools that let an agent on a coding-agent CLI work on a pull request: creat
 18. **PRT-FR-VGAQ** `reviews` names each reviewer once with the state of their newest review that is `approved`, `changes_requested`, or `dismissed`. A `dismissed` reviewer is not listed.
 
 ### Change
-21. **PRT-FR-IUOR** `update_pull_request` takes at least one of `title`, `body`, and `ready: true`. It replaces the title and the body as given, on the limits of PRT-FR-OSZO. `ready` marks a task as ready for review, and changes nothing on a pull request that is no task.
+21. **PRT-FR-IUOR** `update_pull_request` takes at least one of `title`, `body`, and `ready: true`. It replaces the title and the body as given, on the limits of PRT-FR-OSZO. `ready` marks a draft as ready for review, and changes nothing on a pull request that is no draft.
 22. **PRT-FR-DSMJ** `comment_on_pull_request` writes `body`, 1 to 60000 characters that are not all white space, as a comment in the conversation of the pull request.
 23. **PRT-FR-JOPI** `update_pull_request` and `comment_on_pull_request` are refused for a pull request whose head is not the own branch of the same repository. `get_pull_request` takes any number.
 24. **PRT-FR-YUIE** `update_pull_request` is refused for a pull request that is not open.
@@ -59,7 +59,7 @@ These are **served tools** (per `TLC-tool-conventions.md` TLC-FR-OEYJ). They reg
 ```
 server: synthesis
 
-create_pull_request({ title, body, base?, task? })   → PullRequestStatus & { created: boolean }
+create_pull_request({ title, body, base?, draft? })   → PullRequestStatus & { created: boolean }
 get_pull_request({ number? })                         → PullRequestStatus
 update_pull_request({ number?, title?, body?, ready? }) → PullRequestStatus
 comment_on_pull_request({ number?, body })            → { acting_as, number, id, url }
@@ -68,7 +68,7 @@ PullRequestStatus {
   acting_as, number, url,
   title?,                            // PRT-FR-JKWP
   state:     "open" | "merged" | "closed",
-  task:     boolean,
+  draft:     boolean,
   head, base, head_commit,
   mergeable: "yes" | "conflicts" | "unknown",
   checks: {

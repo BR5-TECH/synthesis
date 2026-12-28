@@ -88,7 +88,7 @@ export function Notes({
   const [loadError, setLoadError] = useState("");
   /** NTS-FR-16: the one row in inline edit, and its unsaved body. */
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [task, setTask] = useState("");
+  const [draft, setDraft] = useState("");
   /**
    * The note `addNote` wrote but that has never been given a body.
    *
@@ -298,7 +298,7 @@ export function Notes({
     if (busyId) return;
     const closing = editingId;
     setEditingId(null);
-    setTask("");
+    setDraft("");
     if (blankRef.current === closing) {
       setBlank(null);
       void api
@@ -406,7 +406,7 @@ export function Notes({
       // which would otherwise delete an id that no longer exists.
       if (blankRef.current === id) setBlank(null);
       setEditingId(null);
-      setTask("");
+      setDraft("");
       setRowError(null);
       await load();
     } catch (e) {
@@ -434,7 +434,7 @@ export function Notes({
     if (!id || busyRef.current) return;
     if (blankRef.current !== id) {
       setEditingId(null);
-      setTask("");
+      setDraft("");
       return;
     }
     void removeEdited(id);
@@ -457,7 +457,7 @@ export function Notes({
    * the text the user just typed gone for good.
    */
   const saveEdit = (id: string) => {
-    const body = task;
+    const body = draft;
     // One operation per editor: a second Save inside the first one's round trip
     // would write the same body twice. The Save button is disabled from the same
     // state; this is what holds if a click reaches the handler anyway.
@@ -474,7 +474,7 @@ export function Notes({
       try {
         await api.updateNote(id, { body });
         setEditingId(null);
-        setTask("");
+        setDraft("");
         setRowError(null);
         await load();
       } catch (e) {
@@ -516,7 +516,7 @@ export function Notes({
         await load();
         if (created?.id) {
           setEditingId(created.id);
-          setTask("");
+          setDraft("");
         }
       } catch (e) {
         logWarn(["frontend"], "note could not be created", { error: errorMessage(e) });
@@ -681,9 +681,9 @@ export function Notes({
             ref={autoGrow}
             className="note__editor"
             aria-label="Edit note"
-            value={task}
+            value={draft}
             onChange={(e) => {
-              setTask(e.target.value);
+              setDraft(e.target.value);
               autoGrow(e.currentTarget);
             }}
             onKeyDown={(e) => {
@@ -928,7 +928,7 @@ export function Notes({
             // a second row does nothing until the open one is resolved.
             if (editingId) return;
             setEditingId(item.note.id);
-            setTask(item.note.body);
+            setDraft(item.note.body);
           }}
           onMove={(item, anchor) => startMove(item.note.id, anchor)}
           onPickMoveTarget={(id, scope) => {

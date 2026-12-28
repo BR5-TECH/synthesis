@@ -370,7 +370,7 @@ fn an_update_row_takes_the_alias_of_new_change() {
     .unwrap();
     assert_eq!(f.keys(), ["a", "b"]);
     for (key, name) in [("a", "Better"), ("b", "Second")] {
-        let RowFields::NewTask(fields) = f.row(key).fields else { panic!("{key} is a new change") };
+        let RowFields::NewTask(fields) = f.row(key).fields else { panic!("{key} is a new task") };
         assert_eq!(fields.name, name);
     }
     let schema = super::super::parameters();

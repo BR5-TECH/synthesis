@@ -489,7 +489,7 @@ export function ActivityBar({
             with the surfaces describing the project's own content, above the
             one describing its Git state. */}
         <ActivityToggle
-          label="Changes"
+          label="Tasks"
           side={side}
           active={isToggleActive(vertical, "drafts")}
           onClick={() => onSelectPanelSurface("drafts")}

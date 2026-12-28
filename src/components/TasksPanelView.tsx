@@ -129,7 +129,7 @@ export function TasksPanelView(props: TasksPanelViewProps) {
       style={{ display: "flex", flexDirection: "column", height: "100%" }}
     >
       <div className="panel-header">
-        <span className="panel-header__title">Changes</span>
+        <span className="panel-header__title">Tasks</span>
         {/* DRP-FR-22: the implicit root offers New Task and New Folder alone,
             having nothing to rename, move, or delete. It is reached through the
             panel's own chrome rather than through a row of its own — the root is
@@ -138,7 +138,7 @@ export function TasksPanelView(props: TasksPanelViewProps) {
           <span className="tasks-tree__root-actions">
             <button
               className="icon-btn icon-btn--xs tasks-tree__menu-btn"
-              aria-label="Changes actions"
+              aria-label="Tasks panel actions"
               aria-haspopup="menu"
               aria-expanded={overlay?.kind === "root-menu"}
               onClick={(e) => {
@@ -152,8 +152,8 @@ export function TasksPanelView(props: TasksPanelViewProps) {
               ⋯
             </button>
             {overlay?.kind === "root-menu" && (
-              <AnchoredMenu anchor={anchor} label="Changes actions">
-                {menuEntry("New change", <Icon.Diamond size={12} />, () =>
+              <AnchoredMenu anchor={anchor} label="Tasks panel actions">
+                {menuEntry("New task", <Icon.Diamond size={12} />, () =>
                   void doNewTask(ROOT),
                 )}
                 {menuEntry("New Folder", <Icon.Folder size={12} />, () => {
@@ -177,13 +177,13 @@ export function TasksPanelView(props: TasksPanelViewProps) {
             <Icon.Search size={12} />
             <input
               placeholder="Filter name or contents…"
-              aria-label="Filter changes"
+              aria-label="Filter tasks"
               value={panel.text}
               onChange={(e) => panel.setText(e.target.value)}
             />
           </div>
           <SelectorRow
-            label="Change status"
+            label="Task status"
             positions={STATUS_POSITIONS}
             value={panel.filter}
             onChange={panel.setFilter}
@@ -235,15 +235,15 @@ export function TasksPanelView(props: TasksPanelViewProps) {
             button. The pinned affordance is not rendered alongside it. */}
         {nothingAtAll && (
           <PanelEmptyState
-            line="No changes yet."
+            line="No tasks yet."
             action={{
-              label: "New change",
+              label: "New task",
               icon: <Icon.Plus size={12} />,
               onClick: () => void doNewTask(ROOT),
             }}
           >
-            A change is where a new artifact is developed — with AI, by hand, or
-            both — before it enters the project.
+            A task is one job for an agent. You write its text with AI, by hand,
+            or both, and an agent implements it.
           </PanelEmptyState>
         )}
 
@@ -251,11 +251,11 @@ export function TasksPanelView(props: TasksPanelViewProps) {
             own region with both controls above still present, because the
             author's next move is to change them rather than to make a task. */}
         {filteredToNothing && (
-          <PanelFilteredState>No change matches this filter.</PanelFilteredState>
+          <PanelFilteredState>No task matches this filter.</PanelFilteredState>
         )}
 
         {!nothingAtAll && hierarchy !== null && (
-          <div className="tasks-tree" role="tree" aria-label="Changes">
+          <div className="tasks-tree" role="tree" aria-label="Tasks">
             {/* DRP-FR-23: a folder created at the root gets its field here. */}
             {inline?.kind === "new-folder" && inline.parent === ROOT && (
               // Explicitly zero, like every other depth-0 row: the stylesheet's
@@ -283,7 +283,7 @@ export function TasksPanelView(props: TasksPanelViewProps) {
       {!nothingAtAll && (
         <div className="tasks__footer">
           <button className="btn btn--sm" onClick={() => void doNewTask(ROOT)}>
-            <Icon.Plus size={12} /> Change
+            <Icon.Plus size={12} /> Task
           </button>
         </div>
       )}
@@ -292,13 +292,13 @@ export function TasksPanelView(props: TasksPanelViewProps) {
           with it. */}
       {taskDeleteTarget && (
         <Modal
-          label="Delete change"
+          label="Delete task"
           returnFocus={menuOpener.current}
           onClose={() => setOverlay(null)}
         >
           <>
             <div className="modal__head">
-              <div className="modal__title">Delete change</div>
+              <div className="modal__title">Delete task</div>
             </div>
             <div className="modal__body">
               <p className="t-ui-sm">
@@ -355,7 +355,7 @@ export function TasksPanelView(props: TasksPanelViewProps) {
                     "0 tasks", which reads as a mistake. */}
                 {countPhrase(deleteTarget.tasks, deleteTarget.folders)} to{" "}
                 {deleteTarget.parent === ROOT
-                  ? "Changes"
+                  ? "Tasks"
                   : folderName(deleteTarget.parent)}
                 , not to the wastebasket. Nothing is deleted.
               </p>

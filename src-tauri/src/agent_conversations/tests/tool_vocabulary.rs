@@ -54,7 +54,7 @@ fn tools_of_turn(
 }
 
 // PVC-FR-CUAT: no tool description and no parameter description that a turn on
-// a change, a file, a note, or an OpenSpec change is offered calls a change a
+// a task, a file, a note, or an OpenSpec change is offered calls a task a
 // "draft", or an implementation a "graduation". The plan tools are attached,
 // so their descriptions are read too.
 #[test]

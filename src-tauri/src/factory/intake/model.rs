@@ -156,7 +156,8 @@ pub enum ProposedKind {
     Feature,
     Defect,
     Issue,
-    Change,
+    /// A new task, or an edit of one.
+    Task,
     Milestone,
 }
 
@@ -176,8 +177,6 @@ pub enum WorkKind {
     Feature,
     Task,
     Defect,
-    /// A task that is not in the plan yet.
-    Change,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -187,7 +186,7 @@ pub struct WorkPullRequest {
 }
 
 /// The status of a task that is not in the plan.
-pub const NO_TASK: &str = "no_task";
+pub const NOT_IN_PLAN: &str = "not_in_plan";
 
 /// FIN-FR-NPHH, FIN-FR-UFOZ.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

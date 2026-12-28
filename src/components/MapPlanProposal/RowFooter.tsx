@@ -37,9 +37,9 @@ function openLink(url: string) {
 
 /** MPV-FR-PIQU / MPV-FR-BRYT: what an applied task row did. */
 const TASK_DONE = {
-  new_draft: "Created the change",
-  modify_draft: "Updated the change",
-  drop_draft: "Archived the change",
+  new_draft: "Created the task",
+  modify_draft: "Updated the task",
+  drop_draft: "Archived the task",
 } as const;
 
 /** MPV-FR-PIQU: the outcome of an applied row. */
@@ -64,10 +64,10 @@ function Applied({ row, host }: { row: MapPlanRow; host: MapPlanHost | null }) {
         {edited && <EditedMark field="row" />}
         {taskId && host?.openTask && (
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => host.openTask?.(taskId)}>
-            Open change
+            Open task
           </button>
         )}
-        {/* MPV-FR-BRYT: where the author shapes the set and creates the tasks. */}
+        {/* MPV-FR-BRYT: where the author shapes the set and adds it to the plan. */}
         {featureId && (
           <button
             type="button"
@@ -291,10 +291,10 @@ export function RowFooter({
           {blocked}
         </div>
       )}
-      {/* MPV-FR-WKWS: the tasks come later, when the author agrees with the set. */}
+      {/* MPV-FR-WKWS: the task goes into the plan later, when the author agrees with the set. */}
       {row.kind === "new_draft" && featureOfRow(row) && (
         <div className="pp-out" data-testid="pp-no-task">
-          Accept creates a change. It creates no task.
+          Accept creates a task. It does not add it to the plan yet.
         </div>
       )}
       <div className="pp-act">

@@ -205,9 +205,9 @@ describe("the list column", () => {
     expect(rows[0]).toHaveTextContent("approved");
     expect(rows[1]).toHaveTextContent("to approve");
     await waitFor(() => expect(rows[2]).toHaveTextContent("add-scan"));
-    expect(screen.getByTestId("cra-count")).toHaveTextContent("3 tasks · 1 approved");
+    expect(screen.getByTestId("cra-count")).toHaveTextContent("3 tasks in the plan · 1 approved");
     await waitFor(() => expect(routes.relabel).toHaveBeenCalledWith(TARGET, "FA-1 Card capture"));
-    expect(factoryTabRecord(TARGET, "x").chip).toBe("CR");
+    expect(factoryTabRecord(TARGET, "x").chip).toBe("TSK");
   });
 
   it("CRA-FR-MNJU, CRA-FR-VPAG: an overlap with no edge marks both rows and draws a dashed line with its legend", async () => {
@@ -364,14 +364,14 @@ describe("the document column", () => {
     expect(await screen.findByTestId("cra-scope-changed")).toHaveTextContent("Approve it again");
   });
 
-  it("CRA-FR-WOSI: a task that is not in the plan says so, offers Link task… and Discuss, and no Approve", async () => {
+  it("CRA-FR-WOSI: a plan item with no text says so, offers Choose the text… and Discuss, and no Approve", async () => {
     state.items[2] = { ...state.items[2], taskText: null };
     renderTab();
-    expect(await row("t2")).toHaveTextContent("no task");
+    expect(await row("t2")).toHaveTextContent("no text");
     await userEvent.click(await row("t2"));
     const empty = await screen.findByTestId("cra-no-task");
-    expect(empty).toHaveTextContent("No task yet");
-    expect(within(empty).getByRole("button", { name: "Link task…" })).toBeInTheDocument();
+    expect(empty).toHaveTextContent("No text yet");
+    expect(within(empty).getByRole("button", { name: "Choose the text…" })).toBeInTheDocument();
     expect(within(empty).getByRole("button", { name: "Discuss with @planner" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve task" })).toBeNull();
   });
@@ -383,7 +383,7 @@ describe("the link of a task", () => {
     renderTab();
     await userEvent.click(await row("t2"));
     const empty = await screen.findByTestId("cra-no-task");
-    await userEvent.click(within(empty).getByRole("button", { name: "Link task…" }));
+    await userEvent.click(within(empty).getByRole("button", { name: "Choose the text…" }));
     return screen.findByTestId("cra-link-dialog");
   };
 
@@ -403,7 +403,7 @@ describe("the link of a task", () => {
     expect(calls("link_task_text")).toEqual([{ itemId: "t2", taskText: { kind: "task", taskId: "d-a" } }]);
     await waitFor(() => expect(screen.queryByTestId("cra-link-dialog")).toBeNull());
     expect(await screen.findByRole("button", { name: "Approve task" })).toBeEnabled();
-    expect(visibleToasts().some((t) => t.title === "Task linked")).toBe(true);
+    expect(visibleToasts().some((t) => t.title === "Task text linked")).toBe(true);
   });
 
   it("CRA-FR-HCKK: in OpenSpec mode the dialog takes the name of an OpenSpec change", async () => {
@@ -573,7 +573,7 @@ describe("tasks that are not in the plan", () => {
     ];
     const base = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
-      if (cmd !== "create_feature_tasks") return base(cmd, args);
+      if (cmd !== "add_feature_tasks") return base(cmd, args);
       const answer = createAnswers.shift();
       return Promise.resolve().then(() => (answer ?? complete)(args));
     });
@@ -589,15 +589,15 @@ describe("tasks that are not in the plan", () => {
   it("CRA-FR-RCBB, CRA-FR-DICC, CRA-FR-RFPI: the list shows each task that is not in the plan after the tasks, with its order, the count line, and the create button", async () => {
     renderTab();
     const first = await row("task:d-new");
-    expect(within(first).getByText("no task yet")).toHaveClass("badge--warn");
+    expect(within(first).getByText("not in the plan")).toHaveClass("badge--warn");
     await waitFor(() => expect(first).toHaveTextContent("Task d-new"));
     // An order names what the author can read. An id that names nothing is left out.
     await waitFor(() => expect(screen.getByTestId("cra-row-task:d-two")).toHaveTextContent("after Task d-new, Task d-t2"));
     expect(screen.queryByTestId("cra-row-task:d-x")).toBeNull();
     const rows = screen.getAllByRole("option").map((o) => o.getAttribute("data-testid"));
     expect(rows.slice(-2)).toEqual(["cra-row-task:d-new", "cra-row-task:d-two"]);
-    expect(screen.getByTestId("cra-count")).toHaveTextContent("3 tasks · 1 approved · 2 with no task yet");
-    expect(screen.getByTestId("cra-create")).toHaveTextContent("Create 2 tasks…");
+    expect(screen.getByTestId("cra-count")).toHaveTextContent("3 tasks in the plan · 1 approved · 2 not in the plan");
+    expect(screen.getByTestId("cra-create")).toHaveTextContent("Add 2 tasks to the plan…");
   });
 
   it("CRA-FR-DBOX, CRA-FR-SHLH: a selected task that is not in the plan shows its task with Edit, no Reject or Approve, and is the subject of the next message", async () => {
@@ -614,7 +614,7 @@ describe("tasks that are not in the plan", () => {
     expect(screen.queryByTestId("cra-profile")).toBeNull();
     act(() => requestFactoryPost(DISCUSSION, "Is this enough?"));
     await waitFor(() => expect(calls("add_comment")).toHaveLength(1));
-    expect(calls("add_comment")[0].selection).toMatchObject({ taskId: "d-new" });
+    expect(calls("add_comment")[0].selection).toMatchObject({ draftId: "d-new" });
   });
 
   it("CRA-FR-UZPE, CRA-FR-KQLN, CRA-FR-TKQW: the dialog starts with the stored order, sends what the author confirms, and the first new task is selected", async () => {
@@ -624,8 +624,8 @@ describe("tasks that are not in the plan", () => {
     expect(second.getByRole("checkbox", { name: "Task d-t2" })).toBeChecked();
     expect(within(dialog).getByRole("checkbox", { name: "Approve the tasks" })).toBeChecked();
     await userEvent.click(second.getByRole("checkbox", { name: "Task d-t2" }));
-    await userEvent.click(within(dialog).getByRole("button", { name: "Create 2 tasks" }));
-    expect(calls("create_feature_tasks")).toEqual([
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add 2 tasks to the plan" }));
+    expect(calls("add_feature_tasks")).toEqual([
       {
         featureId: "f1",
         planRevision: "rev-1",
@@ -635,7 +635,7 @@ describe("tasks that are not in the plan", () => {
     ]);
     await waitFor(() => expect(screen.getByTestId("cra-row-t9")).toHaveAttribute("aria-selected", "true"));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(visibleToasts()[0]).toMatchObject({ level: "Info", title: "2 tasks created" });
+    expect(visibleToasts()[0]).toMatchObject({ level: "Info", title: "2 tasks added to the plan" });
     expect(logInfo).toHaveBeenCalledWith(["frontend"], "feature tasks created", { featureId: "f1", count: 2, approve: true, outcome: "created" });
   });
 
@@ -662,16 +662,16 @@ describe("tasks that are not in the plan", () => {
     expect(first.queryByRole("checkbox", { name: "Task d-t1" })).toBeNull();
     expect(first.getByRole("checkbox", { name: "Refund API" })).toBeChecked();
     expect(first.getByRole("checkbox", { name: "Task d-x" })).toBeChecked();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Create 2 tasks" }));
-    await waitFor(() => expect(calls("create_feature_tasks")).toHaveLength(1));
-    expect((calls("create_feature_tasks")[0].order as { after: string[] }[])[0].after).toEqual(["t3", "d-x"]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add 2 tasks to the plan" }));
+    await waitFor(() => expect(calls("add_feature_tasks")).toHaveLength(1));
+    expect((calls("add_feature_tasks")[0].order as { after: string[] }[])[0].after).toEqual(["t3", "d-x"]);
   });
 
   it("CRA-FR-DKZS: the dialog does not close while the call runs, so its answer always shows", async () => {
     let answer: (value: unknown) => void = () => {};
     createAnswers = [() => new Promise((resolve) => (answer = resolve))];
     const dialog = await openDialog();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Create 2 tasks" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add 2 tasks to the plan" }));
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled());
     await userEvent.keyboard("{Escape}");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -694,14 +694,14 @@ describe("tasks that are not in the plan", () => {
       },
     ];
     const dialog = await openDialog();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Create 2 tasks" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add 2 tasks to the plan" }));
     expect(await within(dialog).findByTestId("cra-create-refusal")).toHaveTextContent("GitHub did not answer.");
-    expect(within(within(dialog).getByTestId("cra-create-d-new")).getByText("created")).toBeInTheDocument();
-    expect(within(within(dialog).getByTestId("cra-create-d-two")).queryByText("created")).toBeNull();
-    await waitFor(() => expect(screen.getByTestId("cra-create")).toHaveTextContent("Finish creating tasks…"));
+    expect(within(within(dialog).getByTestId("cra-create-d-new")).getByText("in the plan")).toBeInTheDocument();
+    expect(within(within(dialog).getByTestId("cra-create-d-two")).queryByText("in the plan")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("cra-create")).toHaveTextContent("Finish adding to the plan…"));
     await userEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(calls("create_feature_tasks").map((c) => c.planRevision)).toEqual(["rev-1", "rev-2"]);
+    expect(calls("add_feature_tasks").map((c) => c.planRevision)).toEqual(["rev-1", "rev-2"]);
   });
 
   it("CRA-FR-IVNM: a refusal stays in the dialog, in words, and nothing is lost", async () => {
@@ -710,7 +710,7 @@ describe("tasks that are not in the plan", () => {
       () => Promise.reject({ code: "stale_plan", message: "x" }),
     ];
     const dialog = await openDialog();
-    const create = within(dialog).getByRole("button", { name: "Create 2 tasks" });
+    const create = within(dialog).getByRole("button", { name: "Add 2 tasks to the plan" });
     await userEvent.click(create);
     expect(await within(dialog).findByTestId("cra-create-refusal")).toHaveTextContent("These tasks wait for each other.");
     await userEvent.click(create);
@@ -724,7 +724,7 @@ describe("tasks that are not in the plan", () => {
   it("CRA-FR-GJSP: tasks that GitHub did not mark as Ready show the status toast, and Retry approves them again", async () => {
     createAnswers = [() => ({ ...complete(), statusError: { code: "github_unreachable", message: "No answer." } })];
     const dialog = await openDialog();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Create 2 tasks" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add 2 tasks to the plan" }));
     await waitFor(() => expect(visibleToasts()[0]).toMatchObject({ level: "Error", title: "Approved, but not Ready on GitHub" }));
     act(() => visibleToasts()[0].link!.onActivate());
     await waitFor(() => expect(calls("approve_factory_item").map((c) => c.itemId)).toEqual(["f1", "t9", "t10"]));

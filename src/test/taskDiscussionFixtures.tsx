@@ -93,7 +93,7 @@ export function columnElement(over: Partial<ColumnProps> = {}) {
     <DiscussionColumn
       column={taskColumn(TASK)}
       target={{ kind: "draft", draftId: TASK }}
-      noun="change"
+      noun="task"
       material="prompt"
       discussions={[discussionSaying("disc-1", ["opening"])]}
       selectedThreadId={null}

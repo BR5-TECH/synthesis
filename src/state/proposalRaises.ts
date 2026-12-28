@@ -161,7 +161,7 @@ export function newTaskProposalRaise(
   return {
     key: `new-task-proposal:${payload.taskId}`,
     level: "Info",
-    title: `${who} proposed a new change`,
+    title: `${who} proposed a new task`,
     body: `Part ${proposal.position} of ${proposal.total} · ${proposal.name}`,
     address: mintAddress(root.projectKey, root.worktree, {
       kind: "task",

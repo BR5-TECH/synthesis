@@ -1,4 +1,4 @@
-//! FOR-FR-NVRM to FOR-FR-YVYL: `create_feature_tasks`. One action of the
+//! FOR-FR-NVRM to FOR-FR-YVYL: `add_feature_tasks`. One action of the
 //! author makes the tasks of all unpublished tasks of a feature,
 //! sets their order, and approves them.
 //!
@@ -35,7 +35,7 @@ use super::ready::approve_at_and_mark;
 use super::snapshot::Snapshot;
 use super::store::{update, FactoryHome, UnpublishedTask};
 
-/// The arguments of `create_feature_tasks`.
+/// The arguments of `add_feature_tasks`.
 #[derive(Clone, Copy)]
 pub struct CreateTasks<'a> {
     pub feature_id: &'a str,
@@ -43,8 +43,8 @@ pub struct CreateTasks<'a> {
     /// The order that the author confirmed. A task with no entry
     /// keeps its stored order.
     pub order: &'a [TaskOrder],
-    /// FOR-FR-IKPU: the tasks that a Go covers. `None` takes each change
-    /// request of the feature.
+    /// FOR-FR-IKPU: the tasks that a Go covers. `None` takes each task
+    /// of the feature.
     pub only: Option<&'a HashSet<String>>,
     pub approve: bool,
 }
@@ -111,7 +111,7 @@ pub(super) fn waits_for_left_out(id: &str) -> FactoryError {
         key: Some(id.to_string()),
         ..FactoryError::new(
             ERR_WAITS_FOR_LEFT_OUT,
-            "A task waits for one that has no task and is not part of this action.",
+            "A task waits for one that is not in the plan and is not part of this action.",
         )
     }
 }
@@ -379,14 +379,14 @@ impl<R: Runtime> Action<'_, R> {
     }
 }
 
-/// `create_feature_tasks(feature_id, plan_revision, order, approve)`.
-pub fn create_feature_tasks_impl<R: Runtime>(
+/// `add_feature_tasks(feature_id, plan_revision, order, approve)`.
+pub fn add_feature_tasks_impl<R: Runtime>(
     app: &AppHandle<R>,
     buffer: &'static LogBuffer,
     effects: &dyn FactoryEffects<R>,
     args: CreateTasks<'_>,
 ) -> Result<FeatureTasksAnswer, FactoryError> {
-    let op = Op::start(app, buffer, "create_feature_tasks");
+    let op = Op::start(app, buffer, "add_feature_tasks");
     let run = || {
         let key = super::store::home(app)?.project_key;
         let lock = super::store::publish_lock_for(&key);
@@ -413,7 +413,7 @@ pub fn create_feature_tasks_impl<R: Runtime>(
         if set.is_empty() {
             return Err(FactoryError::new(
                 ERR_NOTHING_TO_CREATE,
-                "The feature has no task without a task.",
+                "All tasks of this feature are in the plan.",
             ));
         }
         let set = ordered(set, args.order, &snapshot)?;

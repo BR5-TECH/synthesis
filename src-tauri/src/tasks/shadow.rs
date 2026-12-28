@@ -1,7 +1,7 @@
 //! GitHub-shadow tasks (`DRS-task-storage.md` DRS-FR-INCJ, DRS-FR-WFLY,
 //! DRS-FR-XDWS, DRS-FR-QPSC, DRS-FR-JYIO, DRS-FR-EZDB).
 //!
-//! A GitHub-shadow task is the task a claim of a ready GitHub Task creates
+//! A GitHub-shadow task is the task that a claim of a ready GitHub issue creates
 //! (`GPP-github-polling.md` GPP-FR-XPUO). It is an ordinary task folder with
 //! one difference: its record carries a [`GithubIssueLink`]. The link makes the
 //! task immutable for its whole life, while every read and the graduation

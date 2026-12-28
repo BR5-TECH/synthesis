@@ -62,7 +62,7 @@ describe("the demo index (SMP-FR-HWIC)", () => {
     }
   });
 
-  it("PVC-FR-HMJD, PVC-FR-ZQRE: no label or summary the map shows says task or graduation", () => {
+  it("PVC-FR-HMJD, PVC-FR-ZQRE: no label or summary the map shows says draft or graduation", () => {
     const shown: string[] = [];
     const walk = (n: (typeof DEMO_SPECIFICATION_INDEX.roots)[number]) => {
       shown.push(n.label, n.summary);
@@ -72,8 +72,8 @@ describe("the demo index (SMP-FR-HWIC)", () => {
       }
     };
     DEMO_SPECIFICATION_INDEX.roots.forEach(walk);
-    expect(shown.filter((text) => /task|graduat/i.test(text))).toEqual([]);
-    expect(shown).toContain("changes panel");
+    expect(shown.filter((text) => /draft|graduat/i.test(text))).toEqual([]);
+    expect(shown).toContain("tasks panel");
     expect(shown).toContain("implementation runs");
   });
 });

@@ -66,7 +66,7 @@ fn child(number: u64, kind: &str, parent: u64) -> TrackerIssue {
 
 /// GDP-FR-BGIT, DSR-FR-MKIG, DSR-FR-TZDZ, GDP-FR-XWES: a plan issue is an
 /// issue of the polling repository whose kind is mapped. A pull request, a
-/// task, an issue of another repository, an excluded issue, and an unmapped
+/// draft item, an issue of another repository, an excluded issue, and an unmapped
 /// issue are skipped, and each unmapped Type is counted.
 #[test]
 fn only_mapped_issues_of_the_repository_are_plan_issues() {

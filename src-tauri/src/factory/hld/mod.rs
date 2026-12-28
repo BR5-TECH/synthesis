@@ -82,7 +82,7 @@ impl HldIndex {
     }
 }
 
-/// FOR-FR-VZGN: the task of a task or a defect.
+/// FOR-FR-VZGN: the text of a task or a defect.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum TaskText {
@@ -106,7 +106,7 @@ pub trait FactoryFacts {
     /// no status for it.
     fn status(&self, item_id: &str) -> Option<String>;
 
-    /// FOR-FR-VZGN: the task of a task or a defect.
+    /// FOR-FR-VZGN: the text of a task or a defect.
     fn task_text(&self, item: &ItemDeliveryState) -> Option<TaskText>;
 
     /// FOR-FR-BIPY: each run of the item, in start order, with its state.
@@ -120,7 +120,7 @@ pub trait FactoryFacts {
     fn recorded_hash(&self, item_id: &str, feature_id: &str) -> Option<String>;
 }
 
-/// The facts of a project with no Factory state: the task is the
+/// The facts of a project with no Factory state: the text is the
 /// task link of the plan (FDL-FR-TTZZ), the runs are the most recent run of
 /// that task, and no status, commit, or recorded hash exists.
 pub struct PlanFacts;

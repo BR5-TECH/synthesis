@@ -80,10 +80,10 @@ pub async fn apply_progress<R: tauri::Runtime>(
                 run,
                 &error,
                 format!(
-                    "The task progress of the OpenSpec change {change} could not be read: {}.",
+                    "The progress of the OpenSpec tasks of the OpenSpec change {change} could not be read: {}.",
                     error.code()
                 ),
-                "Continue the run to read the task progress and review the OpenSpec change again.",
+                "Continue the run to read the progress of the OpenSpec tasks and review the OpenSpec change again.",
             );
             Err(())
         }
@@ -137,7 +137,7 @@ pub fn gate_change_verdict(
     }
 }
 
-/// GRL-FR-EQDL: a task that is not done, a change that does not validate,
+/// GRL-FR-EQDL: an OpenSpec task that is not done, a change that does not validate,
 /// and a write to a file of the change folder other than `tasks.md`.
 fn apply_causes(
     run: &GraduationRun,
@@ -149,7 +149,7 @@ fn apply_causes(
     if let Some(progress) = progress {
         let open = progress.tasks.iter().filter(|task| !task.done).count();
         if open > 0 {
-            causes.push(format!("{open} task(s) of the OpenSpec change are not done."));
+            causes.push(format!("{open} OpenSpec task(s) of the OpenSpec change are not done."));
         }
     }
     if let Some(validation) = validation.filter(|v| !v.valid) {
@@ -304,7 +304,7 @@ mod tests {
         assert_eq!(gated, ready());
     }
 
-    // GRL-FR-EQDL: a task that is not done, a change that does not validate,
+    // GRL-FR-EQDL: an OpenSpec task that is not done, a change that does not validate,
     // and a write to the proposal each make the ready a revise of one critical
     // finding that names the cause.
     #[test]
@@ -321,7 +321,7 @@ mod tests {
         assert_eq!(gated.verdict, ReviewOutcome::Revise);
         assert_eq!(gated.findings.len(), 1);
         assert_eq!(gated.findings[0].severity, ReviewSeverity::Critical);
-        assert!(gated.findings[0].description.contains("1 task(s)"));
+        assert!(gated.findings[0].description.contains("1 OpenSpec task(s)"));
 
         let gated = gate_change_verdict(
             &run,

@@ -53,7 +53,7 @@ fn an_items_page_is_read_with_its_cursor() {
     assert_eq!(items[0].status.as_deref(), Some("Ready"));
     let issue = items[0].issue.as_ref().unwrap();
     assert_eq!((issue.number, issue.issue_type.as_deref()), (4, Some("Task")));
-    assert_eq!(items[1].issue, None, "a task item or a pull request holds no issue");
+    assert_eq!(items[1].issue, None, "a draft item or a pull request holds no issue");
 
     let last = json!({ "data": { "node": { "items": {
         "pageInfo": { "hasNextPage": false, "endCursor": "C3" }, "nodes": [] } } } });

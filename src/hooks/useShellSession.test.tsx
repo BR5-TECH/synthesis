@@ -663,7 +663,7 @@ describe("routing a search result (SCH-FR-09)", () => {
       );
       await Promise.resolve();
     });
-    await waitFor(() => expect(result.current.tabs.some((t) => t.id === "task:d-1")).toBe(true));
+    await waitFor(() => expect(result.current.tabs.some((t) => t.id === "draft:d-1")).toBe(true));
     expect(invokeMock.mock.calls.find((c) => c[0] === "open_task")?.[1]).toEqual({ id: "d-1" });
   });
 

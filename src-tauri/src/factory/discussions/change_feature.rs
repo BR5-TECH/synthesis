@@ -1,5 +1,5 @@
-//! AGC-FR-GLYA: the feature that a task is a task of, as a turn of
-//! the discussion of that task reads it. It reads and changes nothing.
+//! AGC-FR-GLYA: the feature that a task belongs to, as a turn of the
+//! discussion of that task reads it. It reads and changes nothing.
 
 use tauri::{AppHandle, Runtime};
 
@@ -31,8 +31,8 @@ pub fn change_feature<R: Runtime>(app: &AppHandle<R>, task_id: &str) -> Option<C
     Some(ChangeFeature { id, name, stories, siblings })
 }
 
-/// The feature that the task is a task of: of an unpublished one, or
-/// of the task that takes the task.
+/// The feature that the task belongs to: from the record of an unpublished
+/// task, or from the plan item that links the task.
 fn feature_of(snapshot: &Snapshot, task_id: &str) -> Option<String> {
     if let Some(record) = snapshot.unpublished().into_iter().find(|u| u.task_id == task_id) {
         return Some(record.feature_id);
@@ -55,7 +55,7 @@ fn siblings(snapshot: &Snapshot, feature_id: &str, task_id: &str) -> Vec<String>
     let unpublished = snapshot.unpublished();
     let mut lines: Vec<String> = Vec::new();
     for u in unpublished.iter().filter(|u| u.feature_id == feature_id && u.task_id != task_id) {
-        let mut line = format!("- change {} \"{}\", no task yet", u.task_id, name(&u.task_id));
+        let mut line = format!("- task {} \"{}\", not in the plan", u.task_id, name(&u.task_id));
         let after = snapshot.order_of(u);
         if !after.is_empty() {
             line.push_str(&format!(", after {}", after.join(", ")));
@@ -71,7 +71,7 @@ fn siblings(snapshot: &Snapshot, feature_id: &str, task_id: &str) -> Vec<String>
         if !under || id == task_id || unpublished.iter().any(|u| u.task_id == *id) {
             continue;
         }
-        let mut line = format!("- change {id} \"{}\", task {}", name(id), item.item_id);
+        let mut line = format!("- task {id} \"{}\", plan item {}", name(id), item.item_id);
         if !item.waits_on.is_empty() {
             line.push_str(&format!(", after {}", item.waits_on.join(", ")));
         }
@@ -108,12 +108,12 @@ mod tests {
         assert_eq!((of_one.id.as_str(), of_one.name.as_str()), ("f1", "Secret feature"));
         assert!(of_one.stories.contains("Given a story"));
         let lines = [
-            format!("- change {two} \"Two\", no task yet, after {one}"),
-            format!("- change {plan_item} \"Task\", task t1"),
+            format!("- task {two} \"Two\", not in the plan, after {one}"),
+            format!("- task {plan_item} \"Task\", plan item t1"),
         ];
         assert_eq!(of_one.siblings, lines);
         let of_task = change_feature(&app, &plan_item).unwrap();
-        assert_eq!(of_task.siblings[0], format!("- change {one} \"One\", no task yet"));
+        assert_eq!(of_task.siblings[0], format!("- task {one} \"One\", not in the plan"));
         assert_eq!(change_feature(&app, &other), None);
     }
 }

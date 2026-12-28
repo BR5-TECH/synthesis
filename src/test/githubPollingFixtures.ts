@@ -76,7 +76,7 @@ export function pollingView(
     },
     repository: { host: "github.com", owner: "acme", name: "platform" },
     polling: false,
-    tasks: [readyIssue()],
+    readyIssues: [readyIssue()],
     stale: false,
     lastErrorCode: null,
     lastError: null,

@@ -26,7 +26,7 @@ export interface GoSeen {
   fingerprint: string;
 }
 
-/** FOR-FR-URID: a task that the Go creates. */
+/** FOR-FR-URID: a task that the Go adds to the plan. */
 export interface GoCreates {
   id: string;
   taskId: string | null;

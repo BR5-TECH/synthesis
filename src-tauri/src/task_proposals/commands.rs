@@ -158,7 +158,7 @@ fn record_decided<R: tauri::Runtime>(
     place: Place,
 ) {
     let name = tasks::read_task_record(root, &proposal.task_id)
-        .map_or_else(|_| "a change".to_string(), |record| record.name);
+        .map_or_else(|_| "a task".to_string(), |record| record.name);
     let edits = EditsDecided {
         subject: DecisionSubject::new(SubjectKind::File, &proposal.task_id, name),
         accepted,

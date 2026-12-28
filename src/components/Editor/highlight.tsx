@@ -36,7 +36,7 @@ export interface LayerAnchor {
   focused: boolean;
   /**
    * Whether the passage is *marked* as well as placed. A resolved thread and an
-   * open task are placed so their cards have something to align to, and neither
+   * open draft are placed so their cards have something to align to, and neither
    * is marked: one is no longer under discussion (CMT-FR-17) and the other is
    * not a thread yet.
    */

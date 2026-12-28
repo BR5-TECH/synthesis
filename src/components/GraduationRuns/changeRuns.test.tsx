@@ -371,12 +371,11 @@ describe("the region of an OpenSpec change run", () => {
       region(changeRun("apply", state));
       expect(screen.getAllByText(`Apply ${CHANGE}`).length).toBeGreaterThan(0);
       expect(screen.getByTestId("graduation-openspec-change")).toHaveTextContent(`Change ${CHANGE}`);
-      expect(screen.queryByRole("button", { name: "Open change" })).toBeNull();
-      expect(document.body).not.toHaveTextContent(/task/i);
+      expect(screen.queryByRole("button", { name: "Open task" })).toBeNull();
+      expect(document.body).not.toHaveTextContent(/\btask\b/i);
       expect(screen.queryByText(/graduated|implemented/i)).toBeNull();
-      // In the new words (PVC-FR-HMJD), a change of the Changes panel is a
-      // bare "change". Apart from the OpenSpec change and its own label, no
-      // text names a change.
+      // Apart from the OpenSpec change and its own label, no text names a
+      // change (PVC-FR-NEXL).
       const rest = (document.body.textContent ?? "")
         .replace(/OpenSpec change/gi, "")
         .replace(`Change ${CHANGE}`, "")
@@ -465,10 +464,10 @@ describe("Open OpenSpec change of an OpenSpec change run", () => {
     },
   );
 
-  it("GRU-FR-HABG: an apply run offers no Open change in any state", () => {
+  it("GRU-FR-HABG: an apply run offers no Open task in any state", () => {
     for (const state of ALL_STATES) {
       row(changeRun("apply", state));
-      expect(screen.queryByRole("button", { name: "Open change" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Open task" })).toBeNull();
       cleanup();
     }
   });

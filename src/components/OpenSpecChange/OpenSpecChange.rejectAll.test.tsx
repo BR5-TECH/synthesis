@@ -128,7 +128,7 @@ describe("the review bar (OCW-FR-EJGH)", () => {
     const user = userEvent.setup();
     backend.decide = () => ({ reject: "stream_busy" });
     backend.runs = [
-      { id: "g-9", streamId: "s-1", state: "reviewing", input: { taskName: "Logout run" } },
+      { id: "g-9", streamId: "s-1", state: "reviewing", input: { draftName: "Logout run" } },
     ] as unknown as GraduationRun[];
     drawChange();
     const shown = await bar();

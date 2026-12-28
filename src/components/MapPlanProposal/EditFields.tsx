@@ -31,7 +31,7 @@ export const FIELD_LABEL: Readonly<Record<EditField, string>> = {
 /** The words that name the row in the accessible name of a control. */
 function rowName(row: MapPlanRow): string {
   if (row.kind === "modify_issue") return `#${row.fields.number}`;
-  return row.kind === "new_draft" ? "new change" : "new issue";
+  return row.kind === "new_draft" ? "new task" : "new issue";
 }
 
 const changeOf = (row: MapPlanRow, field: string) =>

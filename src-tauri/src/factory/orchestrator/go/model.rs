@@ -87,7 +87,7 @@ pub struct Seen {
 #[serde(rename_all = "camelCase")]
 pub struct Creates {
     pub id: String,
-    /// The task of the task. `None` for a row of a package that is
+    /// The id of the task. `None` for a row of a package that is
     /// not accepted yet.
     pub task_id: Option<String>,
     pub name: String,

@@ -119,8 +119,8 @@ export interface EditorViewProps {
   /** PCR-FR-HDMC: raised by Discuss on a change, to focus the composer. */
   hunkFocus: number;
   rootRef: RefObject<HTMLDivElement | null>;
-  task: CommentSelection | null;
-  setTask: Dispatch<SetStateAction<CommentSelection | null>>;
+  draft: CommentSelection | null;
+  setDraft: Dispatch<SetStateAction<CommentSelection | null>>;
   focusedThread: string | null;
   setFocusedThread: (threadId: string | null) => void;
   pendingSelection: PendingSelection | null;
@@ -237,8 +237,8 @@ export function EditorView(props: EditorViewProps) {
     onShowProposal,
     modeLocked,
     rootRef,
-    task,
-    setTask,
+    draft,
+    setDraft,
     focusedThread,
     setFocusedThread,
     pendingSelection,
@@ -331,7 +331,7 @@ export function EditorView(props: EditorViewProps) {
             setPendingSelection(null);
             return;
           }
-          setTask({ start, end, quote });
+          setDraft({ start, end, quote });
           setPendingSelection(null);
           // CMT-FR-05: the composer lives in the column, so starting a
           // discussion has to make the column visible — otherwise activating
@@ -841,8 +841,8 @@ export function EditorView(props: EditorViewProps) {
             identityBlock={identityBlock}
             onChooseToken={() => setPickerOpen(true)}
             blocked={blocked}
-            task={task}
-            setTask={setTask}
+            draft={draft}
+            setDraft={setDraft}
             focusedThread={focusedThread}
             setFocusedThread={setFocusedThread}
             onFocusFragment={(threadId) => {

@@ -84,8 +84,8 @@ pub fn set_task_order<R: Runtime>(
 }
 
 /// FOR-FR-IHWP: in-process `attach_task(item_id, task_id)`: an
-/// unpublished task of a feature, or the task of a task or
-/// a defect that has none.
+/// unpublished task of a feature, or the text of a task or a defect that has
+/// none.
 pub fn attach_task<R: Runtime>(
     app: &AppHandle<R>,
     buffer: &'static LogBuffer,

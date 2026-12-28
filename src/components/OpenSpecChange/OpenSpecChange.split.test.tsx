@@ -241,7 +241,7 @@ describe("an acceptance (OCW-FR-IJAI)", () => {
     const user = userEvent.setup();
     backend.decideNew = () => ({ reject: "stream_busy" });
     backend.runs = [
-      { id: "g-9", streamId: STREAM_ID, state: "working", input: { taskName: "Logout run" } },
+      { id: "g-9", streamId: STREAM_ID, state: "working", input: { draftName: "Logout run" } },
     ] as unknown as GraduationRun[];
     const shown = await card();
     await user.click(within(shown).getByRole("button", { name: "Accept" }));

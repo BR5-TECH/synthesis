@@ -127,7 +127,7 @@ export function ownerLabelOf(target: DiscussionTarget): string {
     case "artifact":
       return target.artifactId;
     case "draft":
-      return taskNames.get(target.draftId) ?? "Change";
+      return taskNames.get(target.draftId) ?? "Task";
     case "note":
       return noteLabels.get(target.noteId) ?? "Note";
     // CVP-FR-57: a change is called by its change name.

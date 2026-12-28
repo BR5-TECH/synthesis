@@ -49,7 +49,7 @@ export interface PendingRemoval {
  * take its link, for example because the write of the plan is held.
  */
 export function unlinkedTaskText(name: string): string {
-  return `The change ${name} was created, but this item does not link it: the plan could not be edited. Use Link change to link it.`;
+  return `The task ${name} was created, but this item does not link it: the plan could not be edited. Choose it in Use an existing task.`;
 }
 
 /** FLO-FR-HGIY: a kind change that would remove a task link or a footprint. */
@@ -234,9 +234,9 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
     }
     setCreating(null);
     if (!outcome.ok) {
-      const error = `The change was not created. ${outcome.error}`;
+      const error = `The task was not created. ${outcome.error}`;
       setTaskErrors((prev) => ({ ...prev, [id]: error }));
-      logWarn(["frontend"], "flow task task not created", { flow: flowId ?? "", item: id });
+      logWarn(["frontend"], "flow task text not created", { flow: flowId ?? "", item: id });
       return;
     }
     const task = outcome.task;
@@ -244,13 +244,13 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
     // The item then shows why, and no task opens that no item links.
     if (!edit((d) => docOrUnchanged(d, setItemTask(d, id, task.id)))) {
       setTaskErrors((prev) => ({ ...prev, [id]: unlinkedTaskText(task.name) }));
-      logWarn(["frontend"], "flow task task created but not linked", {
+      logWarn(["frontend"], "flow task text created but not linked", {
         flow: flowId ?? "",
         item: id,
       });
       return;
     }
-    logInfo(["frontend"], "flow task task created", { flow: flowId ?? "", item: id });
+    logInfo(["frontend"], "flow task text created", { flow: flowId ?? "", item: id });
     onOpenTask?.(task);
   };
 
@@ -263,7 +263,7 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
     void Promise.resolve()
       .then(() => api.openTask(taskId))
       .catch((e) => {
-        logWarn(["frontend"], "flow task did not open", {
+        logWarn(["frontend"], "flow task text did not open", {
           task: taskId,
           code: (e as { code?: string })?.code ?? "",
         });
@@ -271,7 +271,7 @@ export function useItemActions(c: FlowCanvasState, props: FlowCanvasProps) {
         showToast({
           key: `flow-task:${taskId}`,
           level: "Error",
-          title: "Change not opened",
+          title: "Task not opened",
           body: errorText(e),
           address: null,
         });

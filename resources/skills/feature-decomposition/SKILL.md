@@ -13,6 +13,8 @@ This skill tells you how to go from HLD features to plan features with stories a
 
 A decomposition is a **proposal**. Record each feature as a `create_issue` row of `propose_plan_changes`, with the Type of a feature, so that the author can accept it on its card. In the roadmap proposal view, accepting a feature card also approves the feature. Elsewhere, an accepted feature can be in the plan and not approved: read its approval in the Factory state. Do not only list the features in a comment.
 
+**One feature goes with its tasks.** When the author plans new work with you, or asks for a feature of what you discussed, send one package: the `create_issue` row of the feature, and each task as a `new_task` row that names it in `parent_row`. Read the `task-planning` skill for the tasks. The author then approves and starts the work with one Go. A decomposition of several features holds the features alone, because the author shapes them first. When you leave the tasks out for another reason, for example an open question that changes them, say the reason and offer the tasks as the next step.
+
 For the general rules of a row (fields, labels, milestones, updates of a proposal, the size of one step), follow the `roadmap` skill. This skill adds what a Factory feature needs.
 
 ## Procedure
@@ -35,7 +37,7 @@ For the general rules of a row (fields, labels, milestones, updates of a proposa
 
 ## After the author decides
 
-- A feature goes to its next stage, tasks: use the `task-planning` skill in the discussion of that feature.
+- A feature with no tasks goes to its next stage, tasks: use the `task-planning` skill, in the discussion of that feature or here.
 - A change of the name, the description, the stories, or the HLD citation of an approved feature resets its approval, and its tasks cannot start until the author approves it again. Say so before you propose such an edit. A change of the order, the milestone, or the priority keeps the approval.
 - The author can edit the stories of a card before the accept. You do not see that edit. Read the feature again before you propose a change to it.
 
@@ -45,5 +47,5 @@ For the general rules of a row (fields, labels, milestones, updates of a proposa
 - A feature with no HLD citation. Cite the HLD feature, or say that the feature is off-HLD and ask the author.
 - A story with no scenario, or a scenario whose `Then` line nobody can observe.
 - Scenarios that describe clicks and screens in place of behavior.
-- Tasks inside the feature body. They come in the next stage.
+- Tasks inside the feature body. Each task is a row of its own.
 - One feature for a whole HLD capability, or ten features for one small HLD feature.

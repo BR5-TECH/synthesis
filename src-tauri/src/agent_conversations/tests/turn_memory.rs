@@ -130,16 +130,17 @@ fn text_of(content: &rig::completion::Message) -> String {
     serde_json::to_string(content).unwrap()
 }
 
-// AGC-FR-GSZL, TPL-FR-NCRT, TPL-FR-EUOU, CVL-FR-GDFE: the prompt of the default
+// AGC-FR-GSZL, TPL-FR-NCRT, TPL-FR-EUOU, TPL-FR-FQML, CVL-FR-GDFE: the prompt of the default
 // agent alone asks for the tag. The tag of a reply labels the comment, reaches no
 // stored body and no later request, and the next turn reads the topic before the
 // memory. A reply that holds nothing but a tag is empty, and the call is repeated.
 #[test]
 fn a_topic_tag_labels_the_answer_and_reaches_no_text() {
     let tag = r#"<topic>{"title":"Provider","state":"open","waits_for":"A name"}</topic>"#;
+    let field = r#"<settles>[{"id":"tp-1","outcome":"Yes"}]</settles>"#;
     let calls = ScriptedReply::calls(RECALL, json!({ "query": "provider" }));
     let w = world(vec![
-        Ok(ScriptedReply { text: format!("I look it up. {tag}"), ..calls }),
+        Ok(ScriptedReply { text: format!("I look it up. {field}"), ..calls }),
         Ok(ScriptedReply::unspoken(tag)),
         Ok(ScriptedReply::unspoken(format!("Adyen or Stripe? <spoken>Which one?</spoken> {tag}"))),
         Ok(ScriptedReply::answer("ok")),
@@ -163,7 +164,9 @@ fn a_topic_tag_labels_the_answer_and_reaches_no_text() {
     let exchanges = w.h.seam.exchanges();
     for (at, ((request, _), exchange)) in requests.iter().zip(&exchanges).enumerate() {
         let sent = exchange.iter().map(text_of).collect::<String>();
-        assert!(!sent.contains("<topic>"), "request {at}: {sent}");
+        for hidden in ["<topic>", "<settles>"] {
+            assert!(!sent.contains(hidden), "request {at}: {sent}");
+        }
         assert_eq!(request.instructions.contains("<topic>"), at < 4, "request {at}");
     }
     let tags = tags_of(&requests[3].0.input);

@@ -442,7 +442,7 @@ fn a_turn_holds_the_context_figures_of_its_latest_call() {
 /// A small window that keeps the prompt and the tool definitions below the
 /// compaction budget (CVL-FR-EBJG), with room for a longer prompt. It holds
 /// the plan-work tools of CVL-FR-HDQY and the plan-work section (CVL-FR-NPZB).
-const PROMPT_WINDOW: u64 = 26_000;
+const PROMPT_WINDOW: u64 = 40_000;
 
 // CVL-FR-OPTI: a failed attempt reports nothing.
 #[test]

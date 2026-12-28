@@ -197,6 +197,14 @@ fn the_planning_skill_writes_a_task_as_a_new_task_row() {
     assert!(text.contains(&format!("one `{OP_TASK}` row of `{}`", propose_plan_changes::NAME)));
     assert!(text.contains("the `name`, and the full prompt as the `body`"));
     assert!(text.contains(&format!("Do not propose a `{OP_CREATE}` row for a task of a feature")));
+    // DSL-FR-ZAXS: when the tasks go with their feature, and when they do not.
+    for needle in [
+        "send one package",
+        "A decomposition of several features holds the features alone",
+        "say the reason and offer the tasks as the next step",
+    ] {
+        assert!(skill("feature-decomposition").contains(needle), "{needle}");
+    }
     assert!(
         reference("task-planning", "references/lifecycle.md").contains("the feature as its parent")
     );
@@ -313,10 +321,11 @@ fn the_factory_skills_name_real_tools_row_kinds_and_statuses() {
     // The gap kinds of the HLD index (per `HLI-hld-index.md` HLI-FR-KMWT,
     // HLI-FR-XBRW).
     let gap_kinds = ["changed_since_planned", "off_hld", "unknown_citations"];
-    // PPT-FR-JCPZ: the field of a `new_task` row that names its item.
+    // PPT-FR-JCPZ: the fields of a `new_task` row that name its item.
     // TCV-FR-GRJP: the state of an answer that is not one word.
     // RST-FR-MWAE: a mode of a message.
-    let row_fields = ["parent_issue", "ticket_only", "not_covered", "asks_nothing", "after_step"];
+    let row_fields =
+        ["parent_issue", "parent_row", "ticket_only", "not_covered", "asks_nothing", "after_step"];
     let all: String =
         SKILLS.iter().flat_map(|(name, _)| skill_texts(name)).map(|(_, t)| t).collect();
     for tool in tools {

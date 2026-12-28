@@ -215,6 +215,43 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
             .flatten()
     }
 
+    /// DSR-FR-WTTJ: take the plan of an older version into the storage root. Another
+    /// computer can have done it, so the remote is asked first. The commit follows at
+    /// once: the text that both computers started from is then in the history, and a
+    /// later join finds it.
+    fn settle_plan(
+        &self,
+        project: &crate::project::ProjectState,
+        store_dir: &std::path::Path,
+        offset: &std::path::Path,
+        remote: Option<&str>,
+    ) {
+        use crate::delivery::plan_file::{on_store_settled, waits, PLAN_FLOW_ID};
+        let Ok(root) = project.require_root() else { return };
+        let store = repo::open_store(store_dir);
+        let there = remote.zip(store.as_ref().ok()).filter(|_| waits(&root)).and_then(
+            |(remote_name, store)| {
+                let token = self.token(store, remote_name, &project.slot_key());
+                let tip = repo::fetch_branch(store, remote_name, token.as_deref()).ok()??;
+                let tree = store.find_commit(tip).ok()?.tree().ok()?;
+                let entry = tree.get_path(&offset.join(PLAN_FLOW_ID)).ok()?;
+                let blob = store.find_blob(entry.id()).ok()?;
+                String::from_utf8(blob.content().to_vec()).ok()
+            },
+        );
+        if on_store_settled(self.app, project, there) {
+            let committed =
+                store.and_then(|store| super::shares::commit_shared(&store, &Default::default()));
+            if let Err(reason) = committed {
+                self.record(
+                    logging::LogLevel::Warn,
+                    "the plan of an older version was not committed yet",
+                    log_fields! { "reason" => reason },
+                );
+            }
+        }
+    }
+
     /// Clear the store root. A store root that was set takes the modules that
     /// kept a root back to the content root (SBM-FR-DPJE).
     fn clear_store_root(&self, project: &crate::project::ProjectState) {
@@ -233,7 +270,11 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
         reason: &str,
     ) {
         self.clear_store_root(project);
-        crate::delivery::plan_file::on_store_settled(self.app, project);
+        // DSR-FR-WTTJ: a project with no Git keeps its storage in its own folder. In
+        // each other case that folder is a checkout of the author.
+        if reason == "not_git" {
+            crate::delivery::plan_file::on_store_settled(self.app, project, None);
+        }
         state.install_worker(None);
         state.install_watch(None);
         state.set(self.app, |status| {
@@ -503,7 +544,7 @@ impl<R: tauri::Runtime> Mounted<'_, R> {
         } else {
             crate::project::remount_drafts_watcher(self.app, project);
         }
-        crate::delivery::plan_file::on_store_settled(self.app, project);
+        self.settle_plan(project, store_dir, offset, remote.as_deref());
         let host = AppHost {
             app: self.app.clone(),
             project_key: project.slot_key(),

@@ -156,8 +156,9 @@ pub(crate) fn target_text(
 ) -> Option<String> {
     match target {
         DiscussionTarget::Artifact { artifact_id } => {
-            let path = crate::fs::resolve_under(roots.worktree, artifact_id).ok()?;
-            read_prefix(roots.worktree, &path)
+            let root = crate::delivery::plan_file::root_of(roots.worktree, artifact_id);
+            let path = crate::fs::resolve_under(&root, artifact_id).ok()?;
+            read_prefix(&root, &path)
         }
         DiscussionTarget::Draft { draft_id } => {
             let file = match fragment {

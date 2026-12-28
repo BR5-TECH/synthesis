@@ -375,7 +375,7 @@ fn take_plan<R: Runtime>(
     let body = plan_file::text_of(root, from)?;
     plan_file::put(root, &body).map_err(write_failed)?;
     if let Some(project) = plan_file::open_project(app) {
-        plan_file::copy_layout(app, &project, from);
+        plan_file::take_machine_state(app, &project, from);
     }
     plan_file::announce_text(app, &crate::fs::sha256_bytes(body.as_bytes()));
     Ok(())

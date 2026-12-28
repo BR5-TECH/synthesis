@@ -63,7 +63,7 @@ export function useDeliveryShell(deps: DeliveryShellDeps): void {
     };
   }, [active, projectKey, contentRootEpoch, specMap]);
 
-  // MDL-FR-DZTN: the plan of an older version is on the synthesis branch now. The
+  // MDL-FR-DZTN: the plan of an older version is in the plan file now. The
   // move can come before this window listens, so the window also asks one time.
   useEffect(() => {
     if (!active) return;
@@ -76,7 +76,7 @@ export function useDeliveryShell(deps: DeliveryShellDeps): void {
           key: "delivery-plan-moved",
           level: "Info",
           title: "Your plan moved",
-          body: `Synthesis keeps the plan on its own branch now. The file ${notice.from} has no function any more, and you can delete it.`,
+          body: `Synthesis keeps the plan in its own storage now. The file ${notice.from} has no function any more, and you can delete it.`,
           address: null,
         });
       } catch (e) {

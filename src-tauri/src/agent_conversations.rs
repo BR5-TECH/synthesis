@@ -194,6 +194,8 @@ use turn_memory::progress_label_of;
 // The memories are read and written in this module only, so the re-export is
 // private. The two seams a test clears them through are reached the same way.
 use change_material::*;
+#[cfg(test)]
+pub(crate) use material::artifact_text_for_test;
 use material::*;
 use provider_memory::*;
 pub use registry::*;

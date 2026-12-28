@@ -101,43 +101,95 @@ pub fn text_of(root: &RootFs, from: &str) -> Result<String, DeliveryError> {
     }
 }
 
+/// DSR-FR-WTTJ: whether the settings name a plan of an older version and the project
+/// has no plan file, so [`on_store_settled`] copies one.
+pub fn waits(root: &RootFs) -> bool {
+    let old = |s: super::settings::DeliverySettings| {
+        matches!(s.source, DeliverySourceChoice::File { old_file: Some(_), .. })
+    };
+    !exists(root) && source::load_settings(root).is_ok_and(old)
+}
+
 /// DSR-FR-WTTJ: the store of the project settled. Settings that name another Flow
-/// file come from a version that kept the plan in the project: copy that file.
-/// The old file stays as it is, because the application commits nothing on a
-/// branch of the author.
-pub fn on_store_settled<R: Runtime>(app: &AppHandle<R>, project: &ProjectState) {
-    let Ok(root) = project.require_root() else { return };
-    let Ok(mut settings) = source::load_settings(&root) else { return };
+/// file come from a version that kept the plan in the project: copy that file, or
+/// take `remote`, the plan that another computer made of it. The old file stays as it
+/// is, because the application commits nothing on a branch of the author. The answer
+/// says whether the storage changed.
+pub fn on_store_settled<R: Runtime>(
+    app: &AppHandle<R>,
+    project: &ProjectState,
+    remote: Option<String>,
+) -> bool {
+    let Ok(root) = project.require_root() else { return false };
+    let Ok(mut settings) = source::load_settings(&root) else { return false };
     let DeliverySourceChoice::File { old_file: Some(from), .. } = settings.source.clone() else {
-        return;
+        return false;
     };
     let log = |outcome: &str, code: &str| {
         let fields = crate::log_fields! { "outcome" => outcome, "code" => code };
         crate::logging::log_info(app, &BUFFER, &[Domain::Backend], "delivery plan adopted", fields);
     };
-    if !exists(&root) {
-        let copied =
-            text_of(&root, &from).and_then(|body| put(&root, &body).map_err(source::write_failed));
+    let copies = !exists(&root);
+    if copies {
+        let remote = remote.filter(|body| crate::flow_validation::validate(body).valid);
+        let copied = remote
+            .map_or_else(|| text_of(&root, &from), Ok)
+            .and_then(|body| put(&root, &body).map_err(source::write_failed));
         if let Err(e) = copied {
-            return log("refused", &e.code);
+            log("refused", &e.code);
+            return false;
         }
-        copy_layout(app, project, &from);
+        take_machine_state(app, project, &from);
+        // CMS-FR-24: what was said about the old file is about the plan.
+        if let Ok(store) = project.require_store() {
+            let plan_root = root.synthesis_root();
+            crate::comments::follow_rename(&store, &plan_root, &from, PLAN_FLOW_ID);
+        }
     }
     settings.source = DeliverySourceChoice::plan();
     if let Err(e) = source::store_settings(&root, &settings) {
-        return log("settings_not_stored", &e.code);
+        log("settings_not_stored", &e.code);
+        return true;
     }
     log("adopted", "");
     source::announce(app);
+    // A plan that was there already did not move.
+    if !copies {
+        return true;
+    }
     if let Some(watch) = app.try_project_store::<super::plan_watch::PlanWatcher>() {
         watch.set_notice(PlanMoved { from });
     }
     let _ = app.emit_project(DELIVERY_PLAN_MOVED, ());
+    true
+}
+
+/// The machine state of the Flow file `from` belongs to the plan file now: its
+/// layout, and the journal of a publish that stopped, so that a retry makes no issue
+/// a second time (DMS-FR-RVJQ). A journal of an earlier plan goes.
+pub fn take_machine_state<R: Runtime>(app: &AppHandle<R>, project: &ProjectState, from: &str) {
+    use super::machine_state::{
+        read_publish_journal, remove_publish_journal, write_publish_journal, PublishJournal,
+    };
+    copy_layout(app, project, from);
+    let Ok(store) = super::machine_store(project) else { return };
+    let journal = read_publish_journal(app, super::github::buffer_of(app), &store, from);
+    let moved = match journal {
+        Ok(journal) if journal != PublishJournal::default() => {
+            write_publish_journal(&store, PLAN_FLOW_ID, &journal)
+        }
+        _ => remove_publish_journal(&store, PLAN_FLOW_ID),
+    };
+    if let Err(e) = moved {
+        let fields = crate::log_fields! { "code" => e.code };
+        let domains = &[Domain::Backend];
+        crate::logging::log_warn(app, &BUFFER, domains, "publish journal was not moved", fields);
+    }
 }
 
 /// The layout of the old file belongs to the plan file now (DMS-FR-DMWD). A
 /// layout that cannot be copied costs positions and no work.
-pub fn copy_layout<R: Runtime>(app: &AppHandle<R>, project: &ProjectState, from: &str) {
+fn copy_layout<R: Runtime>(app: &AppHandle<R>, project: &ProjectState, from: &str) {
     use super::machine_state::layout::{load_layout, save_layout};
     let Ok(store) = super::machine_store(project) else { return };
     let scope = |id: &str| format!("flow:{id}");

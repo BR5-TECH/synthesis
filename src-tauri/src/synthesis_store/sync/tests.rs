@@ -162,6 +162,8 @@ fn a_conflict_stays_in_the_hidden_worktree_and_nothing_is_forced() {
 enum Common {
     Plan,
     NoPlan,
+    /// Each one took over the plan of an older version, and then changed it.
+    OldPlan,
     /// Each one started the branch, so no commit is common.
     Nothing,
 }
@@ -219,6 +221,14 @@ fn two_changes_of_the_plan_join_by_item() {
             Some(vec!["t-theirs", "t-ours"]),
         ),
         (
+            "each takes over one old plan",
+            Common::OldPlan,
+            line(&[a.clone(), task("t2", "B"), task("t3", "C")]),
+            line(&[a.clone(), task("t2", "B"), task("t3", "Mine")]),
+            line(&[task("t1", "Yours"), task("t3", "C")]),
+            Some(vec!["t1", "t3"]),
+        ),
+        (
             "each starts the branch",
             Common::Nothing,
             String::new(),
@@ -244,6 +254,11 @@ fn two_changes_of_the_plan_join_by_item() {
                 commit_all(&store).unwrap();
             }
             assert_eq!(push_step(&dir, "origin", None), PushEnd::Synced, "{case}");
+            if common == Common::OldPlan {
+                write_in(&dir, PLAN, &base);
+                commit_all(&store).unwrap();
+                colleague_pushes(&bare, &world.dir.path().join("first"), PLAN, &base);
+            }
             colleague_pushes(&bare, world.dir.path(), PLAN, &theirs);
         }
         write_in(&dir, PLAN, &ours);

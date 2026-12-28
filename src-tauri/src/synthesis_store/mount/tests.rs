@@ -436,3 +436,41 @@ fn an_open_takes_the_plan_of_an_older_version() {
     assert_eq!(std::fs::read_to_string(world.repo_path.join("plans/a.flow")).unwrap(), text);
     assert!(!world.repo_path.join(PLAN).exists());
 }
+
+// DSR-FR-WTTJ, SBY-FR-HVQI: another computer took over the old plan and changed it. The
+// open here takes that plan, so the two never have a conflict.
+#[test]
+fn an_open_takes_the_plan_that_another_computer_made() {
+    use crate::synthesis_store::sync::tests::{colleague_pushes, write_in};
+    const PLAN: &str = crate::delivery::plan_file::PLAN_FLOW_ID;
+    let world = World::new();
+    let task = |name: &str| {
+        format!(
+            r#"{{ "version": 3, "edges": [], "items": [
+                {{ "id": "t1", "kind": "task", "name": "{name}" }}] }}"#
+        )
+    };
+    world.write("plans/a.flow", &task("Old"));
+    world.commit_all("a plan in the project");
+    let (repo, dir) = (world.repo(), world.store_dir());
+    create_orphan_branch(&repo).unwrap();
+    ensure_worktree(world.content.access(), &repo, &dir).unwrap();
+    write_in(
+        &dir,
+        ".synthesis/project.toml",
+        "[delivery.source]\nkind = 'file'\nflowId = 'plans/a.flow'\n",
+    );
+    let store = crate::synthesis_store::repo::open_store(&dir).unwrap();
+    crate::synthesis_store::sync::commit_all(&store).unwrap();
+    let bare = add_bare_remote(&repo, world.dir.path());
+    crate::synthesis_store::sync::push_branch(&store, "origin", None).unwrap();
+    colleague_pushes(&bare, world.dir.path(), PLAN, &task("Theirs"));
+
+    let opened = open(&world);
+    opened.mount(&world);
+    opened.stop();
+
+    assert_eq!(std::fs::read_to_string(dir.join(PLAN)).unwrap(), task("Theirs"));
+    let tip = repo.find_commit(local_tip(&repo).unwrap()).unwrap().tree().unwrap();
+    assert!(tip.get_path(std::path::Path::new(PLAN)).is_ok(), "it is committed at once");
+}

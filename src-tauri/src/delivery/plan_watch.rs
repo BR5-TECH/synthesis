@@ -57,6 +57,10 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, root: &RootFs) {
         if events.iter().any(|e| e.path.file_name().is_some_and(|n| n == PLAN_FILE_NAME)) {
             let now = checksum(&watched);
             let before = std::mem::replace(&mut *last.lock().unwrap(), now.clone());
+            if now.is_some() != before.is_some() {
+                // DSR-FR-RHUM: the source depends on the plan file.
+                super::source::announce(&handle);
+            }
             if now != before {
                 changed(&handle, now.as_deref());
             }

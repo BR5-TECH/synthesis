@@ -91,10 +91,19 @@ pub struct ArtifactContents {
 #[serde(rename_all = "camelCase")]
 pub struct SaveResult {
     pub checksum: String,
-    /// PST-FR-HQXB: the file holds more than the body, because the save joined it
-    /// with a change of somebody else.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub joined: bool,
+    /// PST-FR-HQXB: what the save did with a change of somebody else in the plan.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub others: Option<OthersChange>,
+}
+
+/// PST-FR-HQXB: the change of somebody else in the plan that a save found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OthersChange {
+    /// The file holds the body and that change.
+    Joined,
+    /// The two make no valid plan together, so the file holds the body alone.
+    Replaced,
 }
 
 /// Payload of the `"artifact changed externally"` event (PST-FR-16).
@@ -176,7 +185,7 @@ fn save_artifact_contents_impl(
         }
         return Err(e.to_string());
     }
-    Ok(SaveResult { checksum, joined: false })
+    Ok(SaveResult { checksum, others: None })
 }
 
 /// PST-FR-15: load a markdown artifact's body + baseline checksum (EXC-FR-WCOM).
@@ -278,9 +287,13 @@ where
     }
     let _sequence = crate::git::write_guard::off_main::in_sequence();
     let joined = base.filter(|_| id == PLAN_FLOW_ID).and_then(|b| join_plan(app, &root, b, body));
-    let text = joined.as_deref().unwrap_or(body);
+    let text = joined.as_ref().and_then(|text| text.as_deref()).unwrap_or(body);
+    let others = joined.as_ref().map(|text| match text {
+        Some(_) => OthersChange::Joined,
+        None => OthersChange::Replaced,
+    });
     let outcome = save_validated_artifact(&root, id, text, &tracker)
-        .map(|saved| SaveResult { joined: joined.is_some(), ..saved });
+        .map(|saved| SaveResult { others, ..saved });
     if let Err(reason) = &outcome {
         // A refused write is the one thing about a save a reader will come to
         // the Logs panel for, and the PST-FR-28 refusal is invisible otherwise:
@@ -302,13 +315,14 @@ where
 }
 
 /// PST-FR-HQXB: the plan of `body` with what somebody else changed in the file
-/// since `base`, or `None` where nobody did.
+/// since `base`, or `None` where nobody did. The inner `None` is two changes that make
+/// no valid plan together.
 fn join_plan<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     root: &fs::RootFs,
     base: &str,
     body: &str,
-) -> Option<String>
+) -> Option<Option<String>>
 where
     tauri::AppHandle<R>: crate::logging::LogSink + Clone + Send + 'static,
 {
@@ -330,7 +344,7 @@ where
         "the plan was saved over the change of somebody else",
         fields,
     );
-    joined.map(|(text, _)| text)
+    Some(joined.map(|(text, _)| text))
 }
 
 /// PST-FR-15 + PST-FR-28 core: validate what needs validating, then write.
@@ -395,7 +409,7 @@ pub(crate) fn save_validated_untracked(
     let body = project_settings::line_endings_for(root).normalize(body);
     let checksum = fs::sha256_bytes(body.as_bytes());
     root.write_text_atomic(&path, &body).map_err(|e| e.to_string())?;
-    Ok(SaveResult { checksum, joined: false })
+    Ok(SaveResult { checksum, others: None })
 }
 
 /// The kind hint the UI routes on (PST-FR-08): a

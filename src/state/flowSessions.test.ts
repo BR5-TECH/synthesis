@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetLogBufferForTest } from "../logging";
 import { FlowSessionStore } from "./flowSessions";
+import { resetToasts, visibleToasts } from "./toasts";
 import { AUTOSAVE_DELAY_MS } from "./writeSchedule";
 import {
   addItem,
@@ -39,6 +40,8 @@ let disk: Record<string, { body: string; checksum: string }> = {};
 let writes: Array<{ id: string; body: string; base?: string }> = [];
 /** PST-FR-HQXB: what the file holds after a save that joined two plans. */
 let joinedInto: string | null = null;
+/** PST-FR-HQXB: the save found a change that does not fit. */
+let replaces = false;
 /** Ids whose write should be rejected. */
 let failWrites = new Set<string>();
 /**
@@ -66,6 +69,8 @@ beforeEach(() => {
   holdWrites = null;
   writes = [];
   joinedInto = null;
+  replaces = false;
+  resetToasts();
   failWrites = new Set();
   validation = { valid: true, violations: [] };
   invokeMock.mockImplementation(
@@ -84,7 +89,8 @@ beforeEach(() => {
         writes.push({ id: args.id, body: args.body, ...(args.base === undefined ? {} : { base: args.base }) });
         const checksum = `ck-${writes.length}`;
         disk[args.id] = { body: joinedInto ?? args.body, checksum };
-        return joinedInto === null ? { checksum } : { checksum, joined: true };
+        if (replaces) return { checksum, others: "replaced" };
+        return joinedInto === null ? { checksum } : { checksum, others: "joined" };
       }
       // An async function: this is a rejected promise, not a synchronous throw.
       throw new Error(`unexpected invoke ${cmd}`);
@@ -477,6 +483,12 @@ describe("external changes (FLO-FR-31)", () => {
     expect([names()?.[0], store.get(plan)?.dirty]).toEqual(["third", true]);
     await store.flush(plan);
     expect(writes[2].base).toBe(writes[1].body);
+
+    // Two changes that do not fit together: the author hears it.
+    expect(visibleToasts()).toEqual([]);
+    replaces = true;
+    await store.flush(plan, { force: true });
+    expect(visibleToasts().map((t) => t.title)).toEqual(["Your plan replaced another change"]);
   });
 
   it("ignores the echo of its own write and events for Flows it holds nothing for", async () => {

@@ -6,6 +6,7 @@ import type { ArtifactChangedPayload, FlowValidationReport, FlowViolation } from
 import type { FlushResult } from "./editSessions";
 import { WriteSchedule } from "./writeSchedule";
 import { PLAN_FLOW_ID } from "../types/delivery";
+import { showToast } from "./toasts";
 import { holdEdit, mainBranchSaveRefusal } from "./mainBranchWrite";
 import { FlowLayoutStore } from "./flowLayouts";
 import {
@@ -495,7 +496,16 @@ export class FlowSessionStore {
       s.violations = [];
       this.notify();
       // PST-FR-HQXB: the canvas shows the joined plan.
-      if (res.joined) void this.load(flowId);
+      if (res.others === "joined") void this.load(flowId);
+      if (res.others === "replaced") {
+        showToast({
+          key: "delivery-plan-replaced",
+          level: "Warn",
+          title: "Your plan replaced another change",
+          body: "Somebody else changed the plan at the same time, and the two do not fit together. The plan now has your version. Look for the other one in the history of the synthesis branch.",
+          address: null,
+        });
+      }
       return { ok: true };
     } catch (e) {
       // MBW-FR-YSMC: a refusal of the main branch write check reads as words,

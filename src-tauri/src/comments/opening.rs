@@ -279,11 +279,7 @@ pub fn open_discussion_spoken_in(
             return Err(ERR_DRAFT_NOT_FOUND.to_string());
         }
         DiscussionTarget::Artifact { artifact_id } if fragment.is_none() => {
-            let exists = fsa::resolve_under(worktree.path(), artifact_id)
-                .ok()
-                .and_then(|p| worktree.file_info(p).ok())
-                .is_some_and(|i| i.kind == fsa::EntryKind::File);
-            if !exists {
+            if !artifact_stands(worktree, artifact_id) {
                 return Err(ERR_ARTIFACT_NOT_FOUND.to_string());
             }
         }

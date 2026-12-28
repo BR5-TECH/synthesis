@@ -211,6 +211,8 @@ pub enum JoinOutcome {
 /// dirty and the remote changes it, the join fails, and the next tick commits
 /// the file and tries again.
 pub fn join_remote(repo: &Repository, remote_name: &str) -> Result<JoinOutcome, String> {
+    // The checkout of a joined file and a save of it follow one another.
+    let _sequence = crate::git::write_guard::off_main::in_sequence();
     let pass = commit_shared(repo, &Shares::default())?;
     let theirs = repo
         .find_reference(&format!("refs/remotes/{remote_name}/{BRANCH}"))
@@ -265,11 +267,12 @@ pub fn join_remote(repo: &Repository, remote_name: &str) -> Result<JoinOutcome, 
 fn merge_plans(repo: &Repository, theirs: Oid) -> Result<(), git2::Error> {
     let ours = repo.head()?.peel_to_commit()?;
     // Two computers can each start the branch, and then no commit is common.
-    let base = match repo.merge_base(ours.id(), theirs) {
-        Ok(id) => Some(repo.find_commit(id)?.tree()?),
+    let common = match repo.merge_base(ours.id(), theirs) {
+        Ok(id) => Some(id),
         Err(e) if e.code() == git2::ErrorCode::NotFound => None,
         Err(e) => return Err(e),
     };
+    let base = common.map(|id| repo.find_commit(id)?.tree()).transpose()?;
     let (our_tree, their_tree) = (ours.tree()?, repo.find_commit(theirs)?.tree()?);
     let changed = repo.diff_tree_to_tree(base.as_ref(), Some(&their_tree), None)?;
     let paths = changed.deltas().filter_map(|d| d.new_file().path().map(Path::to_path_buf));
@@ -281,6 +284,10 @@ fn merge_plans(repo: &Repository, theirs: Oid) -> Result<(), git2::Error> {
         if was == Some(here) || here == there {
             continue;
         }
+        let was = match was {
+            Some(was) => Some(was),
+            None => common_text(repo, &path, common, ours.id(), theirs)?,
+        };
         let text = |id: Option<Oid>| match id {
             None => Ok(String::new()),
             Some(id) => {
@@ -328,6 +335,33 @@ fn merge_plans(repo: &Repository, theirs: Oid) -> Result<(), git2::Error> {
         }
     }
     Ok(())
+}
+
+/// SBY-FR-HVQI: the newest text of `path` that both sides had since `common`. Two
+/// computers that each took over one old plan have it, and no common commit has.
+fn common_text(
+    repo: &Repository,
+    path: &Path,
+    common: Option<Oid>,
+    ours: Oid,
+    theirs: Oid,
+) -> Result<Option<Oid>, git2::Error> {
+    let texts = |tip: Oid| -> Result<Vec<Oid>, git2::Error> {
+        let mut walk = repo.revwalk()?;
+        walk.set_sorting(git2::Sort::TOPOLOGICAL)?;
+        walk.push(tip)?;
+        if let Some(common) = common {
+            walk.hide(common)?;
+        }
+        let mut found = Vec::new();
+        for id in walk {
+            let tree = repo.find_commit(id?)?.tree()?;
+            found.extend(tree.get_path(path).ok().map(|entry| entry.id()));
+        }
+        Ok(found)
+    };
+    let there = texts(theirs)?;
+    Ok(texts(ours)?.into_iter().find(|text| there.contains(text)))
 }
 
 /// An index entry of a file, with the stage of its side.

@@ -200,7 +200,7 @@ export class MapPlanReviewStore {
     const proposals = new Map(this.state.proposals);
     proposals.set(discussionId, null);
     this.set({ proposals });
-    this.read(discussionId);
+    void this.read(discussionId);
   };
 
   /** MPV-FR-CZDO: follow `"map plan proposals changed"` once for every discussion. */
@@ -208,11 +208,11 @@ export class MapPlanReviewStore {
     if (this.listening) return;
     this.listening = true;
     onResync(() => {
-      for (const discussionId of this.state.proposals.keys()) this.read(discussionId);
+      for (const discussionId of this.state.proposals.keys()) void this.read(discussionId);
     });
     const generation = this.listenGeneration;
     onMapPlanProposalsChanged((payload) => {
-      if (this.state.proposals.has(payload.discussionId)) this.read(payload.discussionId);
+      if (this.state.proposals.has(payload.discussionId)) void this.read(payload.discussionId);
     }).then(
       (fn) => {
         if (generation !== this.listenGeneration) fn();
@@ -224,11 +224,11 @@ export class MapPlanReviewStore {
     );
   }
 
-  /** Read the proposals of a discussion again. */
-  read = (discussionId: string): void => {
+  /** Read the proposals of a discussion again. It resolves when the answer is held, or was refused. */
+  read = (discussionId: string): Promise<void> => {
     const mine = (this.sequence.get(discussionId) ?? 0) + 1;
     this.sequence.set(discussionId, mine);
-    api.listMapPlanProposals(discussionId).then(
+    return api.listMapPlanProposals(discussionId).then(
       (list) => {
         if (this.sequence.get(discussionId) !== mine) return;
         this.hold(discussionId, Array.isArray(list) ? list : []);
@@ -350,7 +350,7 @@ export class MapPlanReviewStore {
     if (this.proposalOf(discussionId, proposalId) === null) {
       // The event of the change can come before the comment or after it; a read
       // now does not wait for it.
-      if (this.state.proposals.get(discussionId) != null) this.read(discussionId);
+      if (this.state.proposals.get(discussionId) != null) void this.read(discussionId);
       return;
     }
     this.tryArrival(discussionId);
@@ -510,7 +510,7 @@ export class MapPlanReviewStore {
         address: null,
       });
       // The held rows may be older than the backend's, so read them again.
-      this.read(discussionId);
+      void this.read(discussionId);
       return false;
     } finally {
       this.setBusy(id, false);

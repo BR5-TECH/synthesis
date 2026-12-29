@@ -11,6 +11,7 @@
 import type { FactoryPlan } from "../../state/factoryPlan";
 import { milestoneOf } from "../../state/factoryPlan";
 import { rowTitle } from "../../state/mapPlan/derive";
+import { orderedTaskRows } from "../../state/mapPlan/packages";
 import type { DeliverySource, FactoryState, HldGaps, HldIndex, MapPlanProposal, MapPlanRow, OrderRef } from "../../types";
 import { parseFeatureBody, type FeatureDoc } from "./featureBody";
 
@@ -81,20 +82,7 @@ export interface PackageTask {
  * for. A rejected one is no part of the package.
  */
 export function packageTasks(proposal: MapPlanProposal, featureKey: string): PackageTask[] {
-  const rows = proposal.rows.filter(
-    (row): row is Extract<MapPlanRow, { kind: "new_draft" }> =>
-      row.kind === "new_draft" && row.fields.parentRow === featureKey && row.state !== "rejected",
-  );
-  const refs = (row: (typeof rows)[number]) => row.fields.after ?? [];
-  const placed = new Set<string>();
-  const ordered: typeof rows = [];
-  while (ordered.length < rows.length) {
-    const left = rows.filter((r) => !placed.has(r.key));
-    // A loop of the order has no first row, so its rows keep the proposal order.
-    const next = left.find((r) => refs(r).every((ref) => !("row" in ref) || !left.some((l) => l.key === ref.row))) ?? left[0];
-    placed.add(next.key);
-    ordered.push(next);
-  }
+  const ordered = orderedTaskRows(proposal, featureKey).filter((row) => row.state !== "rejected");
   const nameOf = (ref: OrderRef): string | null => {
     if (!("row" in ref)) return ref.name;
     const named = proposal.rows.find((r) => r.key === ref.row);
@@ -105,7 +93,7 @@ export function packageTasks(proposal: MapPlanProposal, featureKey: string): Pac
     name: row.fields.name,
     body: row.fields.body,
     after:
-      refs(row)
+      (row.fields.after ?? [])
         .map(nameOf)
         .filter((name) => name !== null)
         .join(", ") || null,

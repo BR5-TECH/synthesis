@@ -20,10 +20,13 @@ import { inPlaceHost, NO_DELIVERY, type InPlaceDelivery } from "./inPlaceHost";
 
 export function InPlaceReviewScope({
   openTask,
+  sheet = true,
   children,
 }: {
   /** MPV-FR-CUWB: open a task that a row created, in the New Artifact tab. */
   openTask?: (taskId: string) => void;
+  /** False where the surface has a review of its own in place of the sheet (DPR-FR-VDGK). */
+  sheet?: boolean;
   children: ReactNode;
 }) {
   const [store] = useState(() => new MapPlanReviewStore());
@@ -71,8 +74,8 @@ export function InPlaceReviewScope({
   const routed = openTask !== undefined;
   const open = useCallback((taskId: string) => openRef.current?.(taskId), []);
   const value = useMemo<MapPlanContextValue>(
-    () => ({ store, host: inPlaceHost(store, delivery, routed ? open : undefined), inPlace: true }),
-    [store, delivery, routed, open],
+    () => ({ store, host: inPlaceHost(store, delivery, routed ? open : undefined), inPlace: sheet }),
+    [store, delivery, routed, open, sheet],
   );
   return <MapPlanContext.Provider value={value}>{children}</MapPlanContext.Provider>;
 }

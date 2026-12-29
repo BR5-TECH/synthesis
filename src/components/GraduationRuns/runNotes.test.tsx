@@ -9,6 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 const logged = vi.fn();
 vi.mock("../../logging", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../logging")>();
@@ -22,6 +23,7 @@ vi.mock("../../logging", async (importOriginal) => {
 import { resetLogBufferForTest } from "../../logging";
 import { configureDecompositionRoutes, type DecompositionRoutes } from "../../state/decompositionRoutes";
 import { resetToasts, visibleToasts } from "../../state/toasts";
+import { factoryState, item, PLAN_DOC } from "../../test/factoryFixtures";
 import { makeRun } from "../../test/graduationFixtures";
 import type { AgentNote, FollowUp, GraduationRun } from "../../types";
 import { notesRefusal, RunNotes } from "./runNotes";
@@ -409,6 +411,22 @@ describe("Follow-ups", () => {
     expect(within(row).queryByRole("button", { name: "Dismiss" })).toBeNull();
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(visibleToasts()).toHaveLength(0);
+  });
+
+  it.each([
+    ["running", "Starts after Card form merges."],
+    ["merged", "Starts at once."],
+  ] as const)("GRU-FR-JVPU, RNF-FR-MBVE: in a run of a feature whose task is %s, one act puts the follow-up in the plan and starts it", async (status, words) => {
+    answers.get_factory_state = () => Promise.resolve(factoryState({ items: [item("t2", "task", { runs: ["r1"], status })] }));
+    answers.get_delivery_source = () => Promise.resolve({ kind: "file", flowId: "flows/plan.flow" });
+    answers.load_artifact_contents_by_id = () => Promise.resolve({ body: JSON.stringify(PLAN_DOC), checksum: "c" });
+    answers.decide_follow_up = () => Promise.resolve(runWith(undefined, [followUp({ state: "accepted", draftId: "d-9" })]));
+    show(runWith(undefined, [followUp()]));
+    const row = screen.getByTestId("graduation-follow-up-f1");
+    expect(await within(row).findByText(words)).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Add to the plan only" })).toBeInTheDocument();
+    await userEvent.click(within(row).getByRole("button", { name: "Go" }));
+    expect(callsOf("decide_follow_up")).toEqual([{ runId: "r1", followUpId: "f1", decision: "go" }]);
   });
 
   it("GRU-FR-JVPU: the buttons of a row are disabled while its decision is in flight, and another row stays enabled", async () => {

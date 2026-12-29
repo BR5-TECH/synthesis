@@ -29,6 +29,7 @@ export function useFactoryCards({
   plan: planData,
   onDiscuss: seedComposer,
   onChanged: refreshState,
+  proposedLine = true,
 }: {
   /** The discussion that shows, or null. */
   thread: string | null;
@@ -38,6 +39,8 @@ export function useFactoryCards({
   /** A quote for the composer. */
   onDiscuss: (text: string) => void;
   onChanged: () => void;
+  /** FFL-FR-UJEJ: false where the card of a proposal says itself what each act does. */
+  proposedLine?: boolean;
 }): (comment: Comment) => ReactNode {
   // FFL-FR-UJEJ: the plan proposals of the shown thread, as the review of
   // MPV-map-proposal-review.md reads them for their summary rows.
@@ -84,7 +87,7 @@ export function useFactoryCards({
       const cards = (factory?.queueProposals ?? []).filter((p) => p.commentRef === comment.id);
       const starts = comment.attachments.flatMap((a) => (a.kind === "runStartProposal" ? [a.itemIds] : []));
       const pause = reportsPause(comment);
-      const proposes = planProposalIds(comment).some((id) => adding.has(id));
+      const proposes = proposedLine && planProposalIds(comment).some((id) => adding.has(id));
       const focus = focusProposal?.commentRef === comment.id ? focusProposal : null;
       const decidedAt = shownThread ? { discussionId: shownThread, commentId: comment.id } : undefined;
       if (cards.length === 0 && starts.length === 0 && !pause && !proposes && !focus) return null;
@@ -123,6 +126,6 @@ export function useFactoryCards({
         </>
       );
     },
-    [factory, planData, label, surface, seedComposer, refreshState, adding, focusProposal, shownThread],
+    [factory, planData, label, surface, seedComposer, refreshState, adding, focusProposal, shownThread, proposedLine],
   );
 }

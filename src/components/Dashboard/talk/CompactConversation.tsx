@@ -70,6 +70,15 @@ export function CompactConversation({
     },
     [id],
   );
+  const { discussions } = conversation;
+  const say = useCallback(
+    (text: string) => {
+      if (!id) return;
+      // The text is not lost: it waits in the composer.
+      void discussions.reply(id, text, [], []).catch(() => setComposerBody(id, text));
+    },
+    [id, discussions],
+  );
   const host = useCardHost({
     conversation,
     data,
@@ -79,6 +88,7 @@ export function CompactConversation({
     onShow,
     onLimit: setLimitAt,
     onDiscuss: quote,
+    onSay: say,
     onDecided: useCallback(() => {
       if (id) focusDiscussion(id, "composer");
     }, [id]),

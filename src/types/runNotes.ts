@@ -35,7 +35,7 @@ export type FollowUpKind = "task" | "defect";
 export type FollowUpState = "proposed" | "accepted" | "dismissed";
 
 /** RNF contract surface: `FollowUpDecision`. */
-export type FollowUpDecision = "accept" | "dismiss";
+export type FollowUpDecision = "go" | "plan" | "accept" | "dismiss";
 
 /** RNF contract surface: `FollowUp`, one follow-up a run agent proposes (RNF-FR-MJFJ). */
 export interface FollowUp {

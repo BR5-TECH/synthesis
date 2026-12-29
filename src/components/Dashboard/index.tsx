@@ -8,7 +8,7 @@
  * The page holds no timer. It looks at the age of the last message when it
  * shows and when the window gets the focus (DSH-FR-HELS).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import * as api from "../../api";
 import { listenProject } from "../../projectEvents";
@@ -43,6 +43,10 @@ import { DocumentPager, documentsWith } from "./side/DocumentPager";
 import { DocumentView } from "./side/DocumentView";
 import { goneFromPlan, useFileGone } from "./side/useGone";
 import { milestoneFact, MilestoneView } from "./side/MilestoneView";
+import { useMapPlan } from "../MapPlanProposal";
+import { FollowUpPage } from "./proposal/FollowUpPage";
+import { countsOf, headOf as workOf } from "./proposal/proposalModel";
+import { ProposalPage } from "./proposal/ProposalPage";
 import { Side, tabOf } from "./side/Side";
 import { hasNoCard } from "./side/waitsModel";
 import { WaitsList } from "./side/WaitsList";
@@ -233,6 +237,9 @@ export function Dashboard({
     setMessageSubject(subject);
     focusComposer();
   };
+  /** DPR-FR-KDNW: a part of a proposal, or a follow-up, is the subject of the next message. */
+  const discussPart = (name: string) =>
+    askAbout({ label: name, quote: { text: "", from: `About ${name}, in ${sideName}` } });
   const { openSide } = view;
   const show = useCallback((thing: SideThing) => openSide(thing), [openSide]);
   const askLimit = useCallback((at: DecisionContext) => setLimitAsked((held) => ({ n: held.n + 1, at })), []);
@@ -257,6 +264,19 @@ export function Dashboard({
     markSeen();
     focusComposer();
   }, [markSeen, focusComposer]);
+  const { discussions } = conversation;
+  const ask = useCallback(
+    (text: string) => {
+      if (!threadId) return;
+      void discussions.reply(threadId, text, [], []).catch((e: unknown) => {
+        logWarn(["frontend"], "a question was not sent", { code: factoryErrorCode(e) });
+        // The text is not lost: it waits in the composer.
+        setComposerBody(threadId, text);
+      });
+    },
+    [threadId, discussions],
+  );
+  const shownSide = view.side;
   const host = useCardHost({
     conversation,
     data,
@@ -267,10 +287,13 @@ export function Dashboard({
     onShow: show,
     onLimit: askLimit,
     onDiscuss: quote,
+    onSay: ask,
+    shownProposal:
+      shownSide?.kind === "proposal" ? shownSide.proposalId : shownSide?.kind === "follow_up" ? `${shownSide.runId} ${shownSide.followUpId}` : null,
   });
 
   // ---- requests of other surfaces ----
-  const { reach, toNewest, discussions } = conversation;
+  const { reach, toNewest } = conversation;
   const laterRef = useRef(conversation.later);
   laterRef.current = conversation.later;
   const goTo = useCallback(
@@ -299,17 +322,6 @@ export function Dashboard({
       if (list) list.scrollTop = list.scrollHeight;
     });
   };
-  const ask = useCallback(
-    (text: string) => {
-      if (!threadId) return;
-      void discussions.reply(threadId, text, [], []).catch((e: unknown) => {
-        logWarn(["frontend"], "a question was not sent", { code: factoryErrorCode(e) });
-        // The text is not lost: it waits in the composer.
-        setComposerBody(threadId, text);
-      });
-    },
-    [threadId, discussions],
-  );
   useEffect(() => {
     if (!threadId || !ready) return;
     const take = () => {
@@ -320,6 +332,7 @@ export function Dashboard({
         focusComposer();
       }
       else if (request?.kind === "waits") openSide({ kind: "waits" });
+      else if (request?.kind === "thing") openSide(request.thing);
       else if (request?.kind === "conflicts") {
         openSide({ kind: "conflicts" });
         // A page behind another tab takes no focus, and this request brings it to the front.
@@ -381,7 +394,7 @@ export function Dashboard({
     };
   }, [comments, visibleFrom, loadEarlier, loadLater, rest]);
 
-  // DSD-FR-NDVV: the edits, or the new document, that the agent makes for a request of the author open in the side.
+  // DSD-FR-NDVV: the edits, the new document, or the plan proposal that the agent makes for a request of the author open in the side.
   /** The instant of the newest comment that the page saw. A jump in the conversation brings no new one. */
   const newestSeen = useRef<number | null>(null);
   /** The last message when the author closed the side. */
@@ -396,12 +409,15 @@ export function Dashboard({
     if (before === null || last.author.kind !== "agent") return;
     const edits = last.attachments.find((a) => a.kind === "promptProposal" && !a.update);
     const path = edits?.kind === "promptProposal" ? edits.path : createdDocuments(last)[0];
+    const plan = last.attachments.find((a) => a.kind === "mapPlanProposal" && !a.update);
     const asked = comments[comments.length - 2];
-    if (!path || asked?.author.kind !== "human") return;
+    if ((!path && !plan) || asked?.author.kind !== "human") return;
     // The author closed the side after this request, so it stays closed.
     if (closedAfter.current === asked.id) return;
-    openSide({ kind: "document", path });
-  }, [last, comments, openSide]);
+    // Where the answer has both, the text of the document is a part of the plan.
+    if (plan?.kind === "mapPlanProposal" && threadId) openSide({ kind: "proposal", discussionId: threadId, proposalId: plan.proposalId });
+    else if (path) openSide({ kind: "document", path });
+  }, [last, comments, openSide, threadId]);
 
   // ---- routes ----
   const targets = useMemo<FactoryRouteTargets>(
@@ -413,15 +429,26 @@ export function Dashboard({
     (item: InboxItem) => {
       // INB-FR-HOTX: the panel is the place of the decision, and not a card.
       if (item.kind === "conflict") return showConflicts();
+      // INB-FR-LFYP: a proposal of this conversation has its page.
+      const scope = item.go?.scope;
+      const proposed =
+        scope?.kind === "package"
+          ? scope.discussionId === threadId && scope.proposalId
+          : hasNoCard(item) &&
+            comments.some((c) => c.attachments.some((a) => a.kind === "mapPlanProposal" && a.proposalId === item.proposalRef?.id)) &&
+            item.proposalRef?.id;
+      if (proposed && threadId) return openSide({ kind: "proposal", discussionId: threadId, proposalId: proposed });
       if (hasNoCard(item)) {
         routeFactory({ kind: "roadmap_proposal", itemId: null }, targets);
         return;
       }
       setCurrent({ inboxId: item.id, title: item.title, at: clock().getTime() });
       if (item.kind === "hld_hunk") openSide({ kind: "document", path: item.title });
+      // DPR-FR-SVAH.
+      if (item.kind === "follow_up" && item.runId && item.proposalRef) openSide({ kind: "follow_up", runId: item.runId, followUpId: item.proposalRef.id });
       requestAnimationFrame(() => page.current?.querySelector("[data-testid=current-card]")?.scrollIntoView?.({ block: "nearest" }));
     },
-    [targets, openSide, clock],
+    [targets, openSide, clock, comments, threadId],
   );
   const waitingFor = useCallback(
     (itemId: string) =>
@@ -544,7 +571,18 @@ export function Dashboard({
   const milestone = side?.kind === "milestone" ? ([...line.done, ...line.milestones].find((m) => m.id === side.itemId) ?? null) : null;
   const spend = useSpend(side?.kind === "milestone" ? { kind: "milestone", itemId: side.itemId } : null);
   const decidedAt = useMemo(() => ({ discussionId: threadId ?? "" }), [threadId]);
+  // DCC-FR-JRZT: the decision on the page belongs to the card that the row opened.
+  const followUpRow =
+    side?.kind === "follow_up" ? (inbox ?? []).find((i) => i.kind === "follow_up" && i.runId === side.runId && i.proposalRef?.id === side.followUpId) : undefined;
+  const followUpAt = { ...decidedAt, inboxId: followUpRow?.id ?? null };
   const nameOf = (id: string) => plan?.byId.get(id)?.name ?? state?.items.find((i) => i.itemId === id)?.name ?? null;
+  const waiting = (inbox ?? []).filter(keepInbox).length;
+  // DPR-FR-VDGK: the name of the work, and its counts.
+  const { store: proposals, host: planHost } = useMapPlan();
+  useSyncExternalStore(proposals.subscribe, proposals.getVersion);
+  const sideProposal = side?.kind === "proposal" ? proposals.proposalOf(side.discussionId, side.proposalId) : null;
+  const kindOf = planHost?.kindOfType ?? (() => null);
+  const sideFact = side?.kind === "waits" ? String(waiting) : sideProposal ? countsOf(sideProposal, kindOf) : null;
   const sideName = !side
     ? ""
     : side.kind === "document"
@@ -553,10 +591,15 @@ export function Dashboard({
         ? headOf(conflicts.list)
       : side.kind === "waits"
         ? "Waits for you"
+        : side.kind === "proposal"
+          ? sideProposal
+            ? workOf(proposals.viewOf(sideProposal), kindOf).name
+            : "Plan proposal"
+        : side.kind === "follow_up"
+          ? "Follow-up"
         : side.kind === "run"
           ? (nameOf(state?.items.find((i) => i.runs.includes(side.runId))?.itemId ?? "") ?? "Run")
           : (milestone?.name ?? nameOf(side.itemId) ?? "Not in the plan any more");
-  const waiting = (inbox ?? []).filter(keepInbox).length;
   const documents = useMemo(() => (side?.kind === "document" ? documentsWith(comments, side.path) : []), [side, comments]);
   // DSD-FR-BRPV.
   const lastName = useRef("");
@@ -733,13 +776,13 @@ export function Dashboard({
         <Side
           thing={side}
           name={sideName}
-          fact={milestone ? milestoneFact(milestone, spend.state.data) : side.kind === "waits" ? String(waiting) : null}
+          fact={milestone ? milestoneFact(milestone, spend.state.data) : sideFact}
           share={view.sideShare}
           onShare={view.setSideShare}
           canGoBack={view.back.length > 0}
           onBack={view.goBack}
           clicked={clicked}
-          onOpenTab={side.kind === "milestone" || side.kind === "waits" ? undefined : openTab}
+          onOpenTab={side.kind === "document" || tabOf(side) ? openTab : undefined}
           onClose={() => {
             closedAfter.current = last?.id ?? null;
             logDebug(["frontend"], "dashboard side closed", { kind: side.kind });
@@ -766,6 +809,35 @@ export function Dashboard({
               agent={agent}
               decidedAt={decidedAt}
               onSubject={focusComposer}
+            />
+          )}
+          {side.kind === "proposal" && (
+            <ProposalPage
+              key={side.proposalId}
+              discussionId={side.discussionId}
+              proposalId={side.proposalId}
+              at={side}
+              factory={state}
+              plan={plan}
+              agent={agent}
+              onDecided={host.onChanged}
+              onSay={ask}
+              onDiscuss={discussPart}
+              onOpen={(item) => showItem(item.itemId)}
+            />
+          )}
+          {side.kind === "follow_up" && (
+            <FollowUpPage
+              key={`${side.runId} ${side.followUpId}`}
+              runId={side.runId}
+              followUpId={side.followUpId}
+              factory={state}
+              plan={plan}
+              at={followUpAt}
+              onDecided={host.onChanged}
+              onDiscuss={discussPart}
+              onOpen={(item) => showItem(item.itemId)}
+              onOpenRun={() => openSide({ kind: "run", runId: side.runId, view: "run" })}
             />
           )}
           {side.kind === "conflicts" && (

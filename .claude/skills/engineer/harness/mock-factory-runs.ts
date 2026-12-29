@@ -406,7 +406,7 @@ export function factoryRunInvoke(
       if (!followUp) return Promise.reject("unknown_follow_up");
       if (followUp.state !== "proposed") return Promise.reject("follow_up_decided");
       followUp.decidedAt = new Date().toISOString();
-      if (a.decision === "accept") {
+      if (a.decision !== "dismiss") {
         const task = hooks.createTask(followUp.title, followUp.description);
         followUp.state = "accepted";
         followUp.draftId = task.id;

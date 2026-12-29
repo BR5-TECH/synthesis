@@ -21,7 +21,9 @@ import { ComposerPlaceholderContext } from "../../discussion/composerPlaceholder
 import { SubjectChip } from "../../discussion/SubjectChip";
 import { ChangeCardProvider, CommentExtrasProvider, StreamNamesProvider, type StreamNames } from "../../TaskDiscussion/stream/commentExtras";
 import { useFactoryCards } from "../../Factory/floor/useFactoryCards";
+import { PlanCardContext, type PlanEntryProps } from "../../MapPlanProposal";
 import { AgentMark } from "../AgentMark";
+import { PlanProposalCard } from "../proposal/ProposalCard";
 import { clockOf, DecidedCard } from "../cards/CardParts";
 import { DecisionCard, type CardHost } from "../cards/DecisionCard";
 import { EditsCard, type EditReference } from "../cards/EditsCard";
@@ -168,6 +170,7 @@ export function ConversationView({
     plan: host.plan,
     onDiscuss: host.onDiscuss,
     onChanged: host.onChanged,
+    proposedLine: false,
   });
   const extras = useCallback(
     (comment: Comment): ReactNode => {
@@ -228,6 +231,22 @@ export function ConversationView({
     [host],
   );
 
+  // DPR-FR-QMTA: the newest comment of a proposal holds its card.
+  const newestOf = useMemo(() => {
+    const newest = new Map<string, Comment>();
+    for (const comment of comments) for (const a of comment.attachments) if (a.kind === "mapPlanProposal") newest.set(a.proposalId, comment);
+    return newest;
+  }, [comments]);
+  const planCard = useCallback(
+    ({ discussionId, proposalId, update }: PlanEntryProps): ReactNode => {
+      const holds = (c: Comment | undefined) => c?.attachments.some((a) => a.kind === "mapPlanProposal" && a.proposalId === proposalId && a.update === update);
+      const newest = newestOf.get(proposalId);
+      const own = holds(newest) ? newest : comments.find(holds);
+      return <PlanProposalCard discussionId={discussionId} proposalId={proposalId} update={update} newest={own === newest} at={own?.createdAt ?? ""} host={host} />;
+    },
+    [newestOf, comments, host],
+  );
+
   const reply = async (id: string, body: string, quotes: CommentQuote[], attachments: AttachmentInput[]) => {
     const held = readMessageSubject();
     await discussions.reply(id, withQuote(body, held), quotes, held?.attachment ? [...attachments, held.attachment] : attachments);
@@ -277,6 +296,7 @@ export function ConversationView({
     <ComposerPlaceholderContext.Provider value={placeholder}>
       <CommentExtrasProvider value={extras}>
         <ChangeCardProvider value={changeCard}>
+        <PlanCardContext.Provider value={planCard}>
         <StreamNamesProvider value={names}>
           <DiscussionSurface
             key={thread.id}
@@ -322,6 +342,7 @@ export function ConversationView({
             }
           />
         </StreamNamesProvider>
+        </PlanCardContext.Provider>
         </ChangeCardProvider>
       </CommentExtrasProvider>
     </ComposerPlaceholderContext.Provider>

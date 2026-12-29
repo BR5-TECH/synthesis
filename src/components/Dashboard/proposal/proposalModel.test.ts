@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+
+import { factoryState, item } from "../../../test/factoryFixtures";
+import { createMilestoneRow, createRow, modifyRow, proposal, taskRow } from "../../../test/mapPlanFixtures";
+import type { FactoryState, GoPreview, MapPlanRow, NewTaskFields, OrderRef } from "../../../types";
+import { actOf, actSentence, countsOf, headOf, leaveOutKeys, partsOf, partState, resultOf, takeBackKeys, whenOf } from "./proposalModel";
+
+const kindOf = () => "feature" as const;
+const task = (key: string, parentRow: string | null, after: OrderRef[] = [], over: Partial<MapPlanRow> = {}): MapPlanRow => {
+  const row = taskRow(key, `Task ${key}`, "Text.", over);
+  Object.assign(row.fields as NewTaskFields, parentRow ? { parentRow, after } : { item: { id: "f1", name: "Card capture", kind: "feature" }, after });
+  return row;
+};
+const rejected = { state: "rejected" } as const;
+/** A milestone with two features. The proposal names the tasks in the wrong order. */
+const LARGE = proposal([
+  task("b1", "b", [{ row: "a1" }]),
+  createRow("b", "B", {}, { milestoneRow: "m" }),
+  task("a2", "a", [{ row: "a1" }]),
+  task("a1", "a"),
+  createRow("a", "A", {}, { milestoneRow: "m" }),
+  createMilestoneRow("m", "Phone", { description: "Away from the desk." }),
+]);
+const ONE = [createRow("f", "Model lists", {}, { body: "Lists.\n\nValue: new models.\n\n### S1 Refresh\n" }), task("t1", "f"), task("t2", "f", [{ row: "t1" }])];
+const preview = (startsNow: string[]): GoPreview => ({ startsNow, overlaps: [] }) as unknown as GoPreview;
+
+describe("the parts", () => {
+  it("DPR-FR-SEAJ: a milestone comes first, and each feature has its tasks after it in the order of the work", () => {
+    expect(partsOf(LARGE).map((p) => p.key)).toEqual(["m", "b", "b1", "a", "a1", "a2"]);
+  });
+
+  it("DPR-FR-HWSE: one thing gives its name to the work, and several things do not", () => {
+    expect(headOf(LARGE, kindOf)).toEqual({ what: "New milestone", name: "Phone", line: "Away from the desk." });
+    expect(headOf(proposal(ONE), kindOf)).toEqual({ what: "New feature", name: "Model lists", line: "New models." });
+    expect(headOf(proposal([modifyRow("x", 1, "X", [{ field: "body", before: "a", after: "b" }])]), kindOf).line).toBe("Changes the text.");
+    expect(headOf(proposal([...ONE, modifyRow("x", 1, "X", [])]), kindOf).what).toBeNull();
+    expect(countsOf(proposal([...ONE, modifyRow("x", 1, "X", [])]), kindOf)).toBe("new feature, 2 tasks, 1 other change");
+  });
+
+  it("DPR-FR-UVNO: a task names the one before it by its number, and by its name in another feature", () => {
+    const parts = partsOf(LARGE);
+    const when = (key: string) => whenOf(parts.find((p) => p.key === key)!, parts);
+    expect([when("a1"), when("a2"), when("b1")]).toEqual(["starts at once", "after task 1", "after Task a1"]);
+  });
+});
+
+describe("Leave out", () => {
+  it.each([
+    ["a task", "t1", ["t1", "t2"]],
+    ["the last task", "t2", ["t2"]],
+    ["a feature", "f", ["f", "t1", "t2"]],
+  ])("DPR-FR-XRAV: %s takes what belongs to it and what waits for it", (_, key, keys) => {
+    expect(leaveOutKeys(proposal(ONE), key)).toEqual(keys);
+  });
+
+  it("DPR-FR-XRAV: a part comes back with what it waits for", () => {
+    const out = proposal(ONE.map((r) => ({ ...r, ...rejected }) as MapPlanRow));
+    expect(takeBackKeys(out, "t2")).toEqual(["f", "t1", "t2"]);
+    expect(takeBackKeys(proposal([ONE[0], { ...ONE[1], ...rejected } as MapPlanRow, ONE[2]]), "t1")).toEqual(["t1"]);
+  });
+});
+
+describe("the primary act", () => {
+  const approved = factoryState({ items: [item("issue-7", "task", { approval: "approved" })] });
+  const change = modifyRow("c", 7, "X", [{ field: "body", before: "a", after: "b" }]);
+  const paused = factoryState({ paused: { by: "author", at: "", reason: null } as unknown as FactoryState["paused"] });
+  const first = " adds the feature and 2 tasks to the plan, approves them, and starts task 1.";
+  it.each([
+    ["a package", ONE, null, "go", first],
+    ["a package with a part left out", [ONE[0], ONE[1], { ...ONE[2], ...rejected } as MapPlanRow], null, "go", " adds the feature and 1 task to the plan, approves them, and starts task 1. You left out task 2."],
+    ["a package while runs are paused", ONE, paused, "go", " adds the feature and 2 tasks to the plan and approves them. New runs are paused, so nothing starts until you resume."],
+    ["a package with another change", [...ONE, change], null, "go", `${first} It also applies 1 other change.`],
+    ["a new task of a feature of the plan", [task("t1", null)], null, "go", " adds 1 task to the plan, approves it, and starts 1 task."],
+    ["a feature with no task", [createRow("f", "F")], null, "accept", " adds 1 item to the plan. Nothing starts before you approve it."],
+    ["a change of an item that is not approved", [change], null, "accept", " applies 1 change to the plan."],
+    ["a change of an approved item", [change], approved, "accept_and_approve", " changes 1 thing of the plan. The approval of 1 item ends with it, so you approve again."],
+  ])("DPR-FR-YBQI, DPR-FR-AZKO, DPR-FR-ESGD: %s", (_, rows, state, act, words) => {
+    const p = proposal(rows as MapPlanRow[]);
+    expect(actOf(p, state as FactoryState | null)).toBe(act);
+    expect(actSentence(act as never, p, act === "go" && rows !== undefined ? [preview(["t1"])] : [], state as FactoryState | null, kindOf)).toBe(words);
+  });
+
+  it("DPR-FR-LWFN: a decided proposal whose task is not in the plan still has an act, and one that is done has none", () => {
+    const made = proposal([{ ...task("t1", null), state: "accepted", result: { draftId: "d-9" } } as MapPlanRow]);
+    const out = factoryState({ unpublished: [{ featureId: "f1", taskId: "d-9", after: [], itemId: null }] });
+    expect(actOf(made, out)).toBe("unpublished");
+    expect(actOf(made, factoryState({ unpublished: [] }))).toBe("none");
+    expect(partState(partsOf(made)[0], made, out)?.words).toBe("not in the plan yet");
+  });
+});
+
+describe("the line of a decided proposal", () => {
+  const done = (key: string, taskId: string) => ({ ...task(key, null), state: "accepted", result: { draftId: taskId } }) as MapPlanRow;
+  const items = (...of: Parameters<typeof item>[2][]) =>
+    factoryState({ unpublished: [], items: of.map((extra, i) => item(`i${i + 1}`, "task", { taskText: { kind: "task", taskId: `d-${i + 1}` }, ...extra })) });
+  it.each([
+    ["approved work", items({ approval: "approved", status: "running" }, { approval: "approved", status: "waiting" }), { word: "Go", text: "2 tasks approved, 1 in work" }],
+    ["work in the plan alone", items({ approval: "proposed" }, { approval: "proposed" }), { word: "Accepted", text: "2 tasks in the plan" }],
+    ["finished work", items({ approval: "approved", status: "merged" }, { approval: "approved", status: "ready" }), { word: "Go", text: "1 of 2 tasks merged" }],
+  ])("DPR-FR-OTYM: %s", (_, state, line) => {
+    expect(resultOf(proposal([done("a", "d-1"), done("b", "d-2")]), state)).toMatchObject(line);
+  });
+
+  it("DPR-FR-OTYM: a proposal with nothing accepted is rejected", () => {
+    expect(resultOf(proposal([{ ...ONE[0], ...rejected } as MapPlanRow]), null).word).toBe("Rejected");
+  });
+});

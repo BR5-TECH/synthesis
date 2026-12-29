@@ -51,6 +51,7 @@ beforeEach(() => {
     onShow: vi.fn(),
     onLimit: vi.fn(),
     onDiscuss: vi.fn(),
+    onSay: vi.fn(),
     onChanged: vi.fn(),
   };
 });
@@ -263,15 +264,18 @@ describe("the card of a run", () => {
     expect(backend.calls("discard_graduation_run")).toEqual([{ runId: "r4", ...at("i3") }]);
   });
 
-  it("DCC-FR-ZIOD: a follow-up is accepted, and its run opens with the follow-up in view", async () => {
-    backend.answers.get_graduation_run = { ...RUN, followUps: [{ id: "fu1", title: "Move the window", description: "To the store.", reason: "Out of scope.", decision: null }] };
+  it("DCC-FR-ZIOD, DPR-FR-LKQE: one act puts a follow-up in the plan and starts it after its origin, and its run opens with it in view", async () => {
+    backend.answers.get_graduation_run = { ...RUN, followUps: [{ id: "fu1", title: "Move the window", description: "To the store.", reason: "Out of scope.", state: "proposed" }] };
     backend.answers.decide_follow_up = RUN;
-    show(inboxItem("i4", "follow_up", { itemId: "t4", runId: "r4", proposalRef: { id: "fu1" } as never }));
+    show(inboxItem("i4", "follow_up", { itemId: "t4", runId: "r4", proposalRef: { id: "fu1" } as never }), {
+      state: factoryState({ items: [item("t4", "task", { runs: ["r4"], status: "running" })] }),
+    });
     expect(await screen.findByTestId("card-follow-up")).toHaveTextContent("Move the window");
     await press("Payout schedule");
     expect(host.onShow).toHaveBeenCalledWith({ kind: "run", runId: "r4", view: "run" });
-    await press("Accept");
-    expect(backend.calls("decide_follow_up")).toEqual([{ runId: "r4", followUpId: "fu1", decision: "accept", ...at("i4") }]);
+    expect(screen.getByTestId("card-follow-up")).toHaveTextContent("Startsafter Payout schedule merges");
+    await press("Go");
+    expect(backend.calls("decide_follow_up")).toEqual([{ runId: "r4", followUpId: "fu1", decision: "go", ...at("i4") }]);
   });
 });
 

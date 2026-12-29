@@ -29,6 +29,8 @@ import { useFactoryLoad } from "../../Factory/useFactoryLoad";
 import { spendAmount } from "../../Factory/factoryModel";
 import { agentWaitsFact, newWorkWords } from "../side/waitsModel";
 import { OpenCard, type Fact } from "./CardParts";
+import { FollowUpActs, startWords } from "../proposal/FollowUpActs";
+import { useFollowUp } from "../proposal/useFollowUp";
 import { useDecision } from "./useDecision";
 
 export interface WorkCardProps {
@@ -454,44 +456,48 @@ export function LimitCard({ item, at, state, plan, onDecided, onClose, onLimit }
   );
 }
 
-/** DCC-FR-ZIOD. */
-export function FollowUpCard({ item, at, state, plan, onShow, onDecided, onClose }: WorkCardProps) {
-  const run = useRun(item.runId);
-  const { busy, error, decide } = useDecision(onDecided);
-  const id = item.proposalRef?.id ?? null;
-  const entry = run.data?.followUps?.find((f) => f.id === id) ?? null;
-  if (!entry || !item.runId || !id) return <Reading title={item.title} error={run.error} onRetry={run.refresh} onClose={onClose} />;
-  const runId = item.runId;
-  const act = (decision: "accept" | "dismiss") =>
-    void decide("follow_up", () => api.decideFollowUp(runId, id, decision, at), String);
+/** DCC-FR-ZIOD, DPR-FR-LKQE. */
+export function FollowUpCard({ item, at, state, plan, onShow, onDecided, onClose, shown = false }: WorkCardProps & { shown?: boolean }) {
+  const runId = item.runId ?? "";
+  const followUpId = item.proposalRef?.id ?? "";
+  const review = useFollowUp({ runId, followUpId, factory: state, plan, at, onDecided });
+  const { entry } = review;
+  if (!entry) return <Reading title={item.title} error={review.error} onRetry={review.refresh} onClose={onClose} />;
   // The run shows with this follow-up in view.
   const openRun = () => {
-    requestTabView(runEntryRequestId(factoryTabId({ kind: "run", runId })), followUpEntryId(id));
+    requestTabView(runEntryRequestId(factoryTabId({ kind: "run", runId })), followUpEntryId(followUpId));
     onShow({ kind: "run", runId, view: "run" });
   };
+  const read = () => onShow({ kind: "follow_up", runId, followUpId });
+  const first = entry.description.split("\n").find((l) => l.trim() !== "" && !l.startsWith("#")) ?? "";
   return (
     <OpenCard
-      title={entry.title}
+      title={
+        <button type="button" className="dash-proposal-card__title" onClick={read}>
+          Follow-up: {entry.title}
+        </button>
+      }
+      aside={
+        shown ? undefined : (
+          <button type="button" className="dash-link" onClick={read}>
+            Read it all
+          </button>
+        )
+      }
+      lead={first}
       facts={[
         ["From", <Link key="run" onClick={openRun}>{item.itemId ? nameOf(plan, state, item.itemId) : "the run"}</Link>],
         ["Why", entry.reason],
-        ["Recommended", item.recommendation ? `${item.recommendation.answer === "accept" ? "Accept" : "Dismiss"}. ${item.recommendation.reason}` : null],
+        ["Starts", review.origin ? startWords(review, state, plan) : null],
+        // DIB-FR-ZAAZ: only a warning adds something to a proposal.
+        ["Look", item.recommendation?.answer === "dismiss" ? item.recommendation.reason : null],
       ]}
-      error={error}
+      error={review.state.error}
       onClose={onClose}
       testId="card-follow-up"
       actions={
-        <>
-          <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => act("accept")}>
-            Accept
-          </button>
-          <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => act("dismiss")}>
-            Dismiss
-          </button>
-        </>
+        shown ? <span className="dash-card__note dash-proposal-card__at">Read it and decide at the right.</span> : <FollowUpActs review={review} />
       }
-    >
-      <p className="dash-card__text">{entry.description}</p>
-    </OpenCard>
+    />
   );
 }

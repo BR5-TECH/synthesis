@@ -24,6 +24,10 @@ export type SideThing =
   | { kind: "run"; runId: string; view: "question" | "failure" | "cost_gate" | "run" }
   | { kind: "merge"; itemId: string }
   | { kind: "milestone"; itemId: string }
+  /** DPR-FR-VDGK: a plan proposal of the conversation, at one of its parts. */
+  | { kind: "proposal"; discussionId: string; proposalId: string; rowKey?: string }
+  /** DPR-FR-OZTN: a follow-up that a run proposed. */
+  | { kind: "follow_up"; runId: string; followUpId: string }
   | { kind: "waits" }
   | { kind: "conflicts" };
 
@@ -98,6 +102,15 @@ export function readSide(value: unknown): SideThing | null {
       return id ? { kind: "document", path: id } : null;
     case "run":
       return id ? { kind: "run", runId: id, view: "run" } : null;
+    case "proposal":
+    case "follow_up": {
+      const at = id?.lastIndexOf(" ") ?? -1;
+      if (!id || at < 1) return null;
+      const [owner, own] = [id.slice(0, at), id.slice(at + 1)];
+      return saved.kind === "proposal"
+        ? { kind: "proposal", discussionId: owner, proposalId: own }
+        : { kind: "follow_up", runId: owner, followUpId: own };
+    }
     case "feature":
     case "change_request":
     case "merge":
@@ -108,12 +121,29 @@ export function readSide(value: unknown): SideThing | null {
   }
 }
 
+/** The id of the subject of a side. A thing of two ids holds both, with a space between them. */
+function idOf(side: SideThing): string | null {
+  switch (side.kind) {
+    case "document":
+      return side.path;
+    case "run":
+      return side.runId;
+    case "proposal":
+      return `${side.discussionId} ${side.proposalId}`;
+    case "follow_up":
+      return `${side.runId} ${side.followUpId}`;
+    case "waits":
+    case "conflicts":
+      return null;
+    default:
+      return side.itemId;
+  }
+}
+
 /** The stored form of a side: its kind and the id of its subject. */
 export function savedSide(side: SideThing | null): { kind: string; id: string | null } | null {
   if (!side) return null;
-  const id =
-    side.kind === "document" ? side.path : side.kind === "run" ? side.runId : side.kind === "waits" || side.kind === "conflicts" ? null : side.itemId;
-  return { kind: side.kind, id };
+  return { kind: side.kind, id: idOf(side) };
 }
 
 /** Whether two things are the same subject. The hunk and the view of a run are places in it. */

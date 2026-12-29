@@ -228,6 +228,13 @@ pub struct GraduationCheckGate {
     pub resume: Option<GraduationResumeRef>,
 }
 
+/// OFP-FR-WACS, GXD-FR-GMDI: what a passing image probe recorded in the
+/// checkpoint. No later dispatch of the run probes again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenSpecImageCli {
+    pub version: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -427,11 +434,4 @@ mod tests {
         assert_eq!(rest, GraduationRest::total_time_limit("t0".into(), 1, 2));
         assert!(!rest.is_checks_not_passed());
     }
-}
-
-/// OFP-FR-WACS, GXD-FR-GMDI: what a passing image probe recorded in the
-/// checkpoint. No later dispatch of the run probes again.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct OpenSpecImageCli {
-    pub version: String,
 }

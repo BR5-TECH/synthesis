@@ -225,10 +225,7 @@ pub fn stderr_excerpt(stderr: &[u8], truncated: bool, secrets: &[&str]) -> Optio
     // so it goes whole. A capture with no line ending at all is one incomplete
     // line and has nothing left to say once it is dropped.
     if truncated {
-        match text.rfind('\n') {
-            Some(end) => text.truncate(end),
-            None => return None,
-        }
+        text.truncate(text.rfind('\n')?);
     }
 
     let text = text.trim();

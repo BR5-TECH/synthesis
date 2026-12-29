@@ -86,7 +86,7 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
         return Err(refuse(ERR_NO_PROJECT_OPEN.to_string()));
     }
     // GSU-FR-IJEE: the task checks come first.
-    queue::require_unlocked_task(&app, &task_id).map_err(&refuse)?;
+    queue::require_unlocked_task(&app, &task_id).map_err(refuse)?;
     let root = app
         .open_project_state()
         .and_then(|state| state.require_root().ok())
@@ -101,8 +101,8 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
 
     // GSU-FR-SZTZ: identity, branch, then cleanliness, each before the image
     // preflight and each before anything is created.
-    let preflight = read_preflight(&app).map_err(&refuse)?;
-    check_preflight(&preflight, &expected_worktree, &expected_branch).map_err(&refuse)?;
+    let preflight = read_preflight(&app).map_err(refuse)?;
+    check_preflight(&preflight, &expected_worktree, &expected_branch).map_err(refuse)?;
     let branch = preflight.branch.clone().unwrap_or_default();
     // GRD-FR-WJLO: the pinned branch, before anything is created.
     let pinned = DirectTarget {
@@ -111,7 +111,7 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
         branch: branch.clone(),
     };
     super::write_check::require_direct_write(&app, &pinned, "start_direct_graduation")
-        .map_err(&refuse)?;
+        .map_err(refuse)?;
 
     // RPR-FR-UDHT, RPR-FR-TRNZ: a direct run on a stream's working copy joins
     // that stream and takes its `base_branch` as its target. A direct run on an
@@ -120,12 +120,12 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
         Some(stream) => {
             let record = crate::streams::stream_of(&app, &stream.stream_id)
                 .ok_or_else(|| refuse(ERR_UNKNOWN_STREAM.to_string()))?;
-            Some(commands::require_target_branch(&record).map_err(&refuse)?)
+            Some(commands::require_target_branch(&record).map_err(refuse)?)
         }
         None => None,
     };
 
-    image_preflight(&app).map_err(&refuse)?;
+    image_preflight(&app).map_err(refuse)?;
 
     let input = CapturedGraduationInput {
         task_id: task_id.clone(),
@@ -154,7 +154,7 @@ pub fn start_direct_graduation<R: tauri::Runtime>(
     // RPR-FR-SRXY: recorded here once, and no later checkout changes it.
     run.target_branch = target_branch;
     crate::graduation::logs::initialize(&app, &mut run);
-    runs::save_run(&app, &mut run).map_err(&refuse)?;
+    runs::save_run(&app, &mut run).map_err(refuse)?;
     logging::log_info(
         &app,
         &BUFFER,

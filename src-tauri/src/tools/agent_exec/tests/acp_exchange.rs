@@ -7,7 +7,6 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use super::acp_fake::*;
-use super::support::*;
 use super::*;
 use crate::agent_protocols::{CodeExchange, StageBinding, Transport};
 use crate::git_exchange::test_support::{self as git, BareRemote, Fixture};

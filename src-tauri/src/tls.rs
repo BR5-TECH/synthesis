@@ -268,7 +268,7 @@ impl TrustRoots {
                 Arc::new(store)
             })
             .clone();
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(crypto_provider());
         let inner =
             rustls::client::WebPkiServerVerifier::builder_with_provider(store, provider.clone())
                 .build()
@@ -294,6 +294,17 @@ impl TrustRoots {
         let config = self.rustls_config(&[b"h2", b"http/1.1"], record)?;
         Ok(reqwest013::Client::builder().tls_backend_preconfigured(config))
     }
+}
+
+/// The cryptography of each TLS connection that the application makes itself.
+///
+/// `rustls` marks the `ring` provider as deprecated because it has no
+/// post-quantum key exchange. The application keeps `ring`: `ring` also signs
+/// the GitHub App requests, and another provider changes what each connection
+/// offers to its peer.
+#[allow(deprecated)]
+pub fn crypto_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }
 
 /// The certificate verifier of the `reqwest` clients. It hands every decision to

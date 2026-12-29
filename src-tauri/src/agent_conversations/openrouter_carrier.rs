@@ -129,6 +129,8 @@ pub(super) fn openrouter_failure(error: &openrouter_rs::error::OpenRouterError) 
 /// CVL-FR-10: the OpenRouter call, carried by `openrouter-rs`. The request was
 /// assembled by `rig` exactly as every other provider's was — the client is the
 /// only thing that differs.
+// Reason: `CallFailure` is the error of the whole completion seam; a box would change about 26 signatures.
+#[allow(clippy::result_large_err)]
 pub(super) async fn carry_openrouter(
     built: openrouter_rs::api::chat::ChatCompletionRequest,
     endpoint: AiApiCall,

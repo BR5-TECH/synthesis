@@ -5,7 +5,6 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 
 use serde_json::{json, Value};
-use tauri::Listener as _;
 
 use super::*;
 use crate::agent_conversations::live_text::stream::{with_text_sink, Said, TextSink};

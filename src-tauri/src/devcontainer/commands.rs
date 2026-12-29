@@ -167,7 +167,7 @@ pub fn build_devcontainer(
     };
     let prepared =
         super::operations::prepare_build(&root, &store, &crate::agentic::RealFileProbe, no_cache)
-            .map_err(&refuse)?;
+            .map_err(refuse)?;
     static NEXT_BUILD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let sequence = NEXT_BUILD.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let operation_id = format!("devcontainer-build-{sequence}");

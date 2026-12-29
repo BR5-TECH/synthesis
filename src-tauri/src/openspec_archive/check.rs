@@ -6,7 +6,6 @@
 //! and its task progress from one `apply_instructions` in the stream's working
 //! copy. A check writes nothing.
 
-use crate::project::OpenProject as _;
 use std::time::Instant;
 
 use super::*;

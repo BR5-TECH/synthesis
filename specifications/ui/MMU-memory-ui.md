@@ -23,7 +23,7 @@ Where the author sees and controls what the default agent remembers. A discussio
 ### In Settings
 6. **MMU-FR-FFHM** The section **Memory** of the Global group lists the entries about the author. The section **Project memory** of the Project group lists the entries of the open project. Each has a search field and a filter for the status, with `Active` as the default.
 7. **MMU-FR-ITIE** A row shows the kind, the title, the body, the tags, and the pin. It shows `Source changed` or `Source is gone` with the source where the entry has the mark `needs_check`, and says that the entry comes from a discussion where it does.
-7. **MMU-FR-HESF** A row has one line of facts: who decided or said it, who saved it, and who checked it, each with the date, such as `Decided by ann on 24 Dec · Saved by Gerald · Checked by ben on 27 Dec`. A `decision` reads `Decided by`, and each other kind reads `From`.
+7. **MMU-FR-HESF** A row has one line of facts: who decided or said it, who saved it, and who checked it, each with the date, such as `Decided by ann on 24 Dec. Saved by Gerald. Checked by ben on 27 Dec.` A `decision` reads `Decided by`, and each other kind reads `From`.
 7. **MMU-FR-GFME** The line names the present person as `you`. A missing actor reads `not recorded`. A check that does not count for the trust is not in the line. An entry with no check that counts reads `Not checked`.
 7. **MMU-FR-NKTV** An imported entry says `From an import by ann on 24 Dec` in place of the line, with the names of the file in its details. A check that was made here after the import shows beside it.
 7. **MMU-FR-TTMD** An active entry has the action **Confirm**, which invokes `"confirm agent memory entry"`. It is not there while the newest check of the present person counts and the entry has no mark.
@@ -61,8 +61,8 @@ Where the author sees and controls what the default agent remembers. A discussio
 │                     │  [ Search…            ] [ Active ▾ ]       │
 │                     │                                            │
 │                     │  Decision  Exports keep the page width     │
-│                     │  Decided by ann · 24 Dec                   │
-│                     │  Saved by Gerald · Not checked             │
+│                     │  Decided by ann on 24 Dec. Saved by Gerald.│
+│                     │  Not checked.                              │
 │                     │        [ Confirm ] [ Pin ] [ Edit ] [ ✕ ]  │
 │                     │  Fact      Lab projects are throwaway      │
 │                     │  ⚠ Source changed: docs/development.md     │

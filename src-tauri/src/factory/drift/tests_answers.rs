@@ -221,6 +221,19 @@ fn only_a_newer_change_of_a_quoted_text_proves_a_decision() {
             )
         },
         case(
+            "a second HLD text is newer",
+            vec![
+                first(),
+                decided(),
+                files(&[("docs/HLD2.md", Some("A run asks the author first."))]),
+            ],
+            vec![
+                side(Level::Specification, SPEC, NEW_TEXT),
+                side(Level::Hld, "docs/HLD2.md", "A run asks the author first."),
+            ],
+            None,
+        ),
+        case(
             "no level but the HLD speaks",
             vec![first(), decided()],
             vec![Side { path: None, quote: None, ..side(Level::Code, "", "") }],
@@ -294,6 +307,11 @@ fn a_scope_answer_names_what_the_project_has() {
 
     for (name, answer, problems) in [
         ("no part", json!({ "parts": [] }), &["1 to 200"][..]),
+        (
+            "201 parts",
+            json!({ "parts": vec![part("A", &["RUN-1"], &[], &[]); 201] }),
+            &["1 to 200"],
+        ),
         ("another shape", json!({ "part": "x" }), &["shape"]),
         ("a blank title", json!({ "parts": [part(" ", &["RUN-1"], &[], &[])] }), &["blank title"]),
         ("nothing named", json!({ "parts": [part("A", &[], &[], &[])] }), &["names no feature"]),
@@ -373,6 +391,8 @@ fn a_difference_holds_only_with_its_quotes_and_edits() {
             json!([{ "level": "hld", "path": HLD, "quote": OLD_TEXT }]),
             "2 to 6",
         ),
+        ("7 sides", "/sides", json!(vec![json!({ "level": "code" }); 7]), "2 to 6"),
+        ("a blank label", "/answers/built/label", json!(" "), "blank label"),
         ("no quote at all", "/sides", json!([{ "level": "hld" }, { "level": "code" }]), "no side"),
         ("an unknown feature", "/feature_ids", json!(["RUN-9"]), "`RUN-9`"),
         ("a blank statement", "/statement", json!(" "), "blank"),
@@ -390,6 +410,11 @@ fn a_difference_holds_only_with_its_quotes_and_edits() {
         let found = checked(vec![wrong, good()], None);
         assert_eq!((found.good.len(), found.wrong), (1, 1), "{name}");
         assert!(found.problems[0].contains(problem), "{name}: {}", found.problems[0]);
+    }
+
+    // DRF-FR-VQTA: the bounds that a runtime with no schema does not enforce.
+    for wrong in [json!({ "differences": vec![good(); 101] }), json!({ "differences": "none" })] {
+        assert_eq!(read_findings(&wrong).expect_err("a wrong answer").len(), 1);
     }
 
     let with = |key: &str, id: &str| {
@@ -464,4 +489,23 @@ fn the_unsettled_differences_of_earlier_checks_are_known() {
     let known: Vec<String> =
         super::input::earlier(&file, &sources).into_iter().map(|entry| entry.id).collect();
     assert_eq!(known, ["open", "kept", "to plan"]);
+}
+
+// DRF-FR-WIDF, GRL-FR-NJRS: the agent is told the open items of the plan. An item
+// that is merged is none.
+#[test]
+fn the_open_items_of_the_plan_are_known() {
+    use crate::factory::orchestrator::store::{home, update};
+    use crate::factory::orchestrator::tests_fake::{flow_harness, FakeEffects};
+    let h = flow_harness();
+    crate::factory::orchestrator::tests_start_due::ready(&h, &FakeEffects::default());
+    update(&home(&h.handle()).unwrap(), |state| {
+        state.task_mut("d1").merged = true;
+        Ok(())
+    })
+    .unwrap();
+    let open = super::input::open_plan_items(&h.handle());
+    let t1 = open.iter().find(|item| item.id == "t1").expect("an open task");
+    assert_eq!((t1.name.as_str(), &*t1.feature_ids), ("T1", &["A-1".to_string()][..]));
+    assert!(open.iter().all(|item| item.id != "d1"), "merged: {open:?}");
 }

@@ -117,7 +117,7 @@ fn features(sources: &Sources) -> Vec<FeatureEntry> {
 
 /// DRF-FR-WIDF: the open items of the plan. A plan that cannot be read gives
 /// none, and the check goes on: it is advice.
-fn open_plan_items<R: Runtime>(app: &AppHandle<R>) -> Vec<PlanEntry> {
+pub(super) fn open_plan_items<R: Runtime>(app: &AppHandle<R>) -> Vec<PlanEntry> {
     let snapshot = match Snapshot::take(app, &LiveEffects) {
         Ok(snapshot) => snapshot,
         Err(e) => {

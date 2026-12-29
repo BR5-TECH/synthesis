@@ -15,7 +15,7 @@ The HLD states what the system must be, the specifications state what is built, 
 1. **DRF-FR-WQHM** `hld_ignored` refuses an agent that reads a pushed branch (per `IMA-implementation-agents.md` IMA-FR-JZOB) where Git ignores an HLD file and does not track it. An HLD file that is only not committed is in the snapshot of `GBX-git-branch-exchange.md` GBX-FR-MRUE.
    - *Why:* the agent would compare against a file that it does not have, and an ignored file must not go to the remote.
 1. **DRF-FR-PLCW** Each agent that serves the `drift_check` stage does a check on the same terms: a CLI, and a protocol agent backend. No rule of a check depends on which one it is.
-1. **DRF-FR-TYFD** A drift run reads a disposable checkout at the commit that the active worktree has checked out when the run is first dispatched. The HLD files of the project (per `HLI-hld-index.md` HLI-FR-MNWL) are then copied into it from the active worktree.
+1. **DRF-FR-TYFD** A drift run reads a disposable checkout at the commit that the active worktree has checked out when the run is first dispatched. The HLD files of the project (per `HLI-hld-index.md` HLI-FR-MNWL) are then copied into it from the active worktree, also where the run makes a new checkout (per `GRD-graduation.md` GRD-FR-PFSB).
    - *Why:* the corrections of the HLD from the last check are often not committed when the next check starts.
 
 ### The steps of a check
@@ -36,7 +36,7 @@ The HLD states what the system must be, the specifications state what is built, 
 ### A difference
 4. **DRF-FR-OCRO** A **difference** has a question of one sentence, a statement of one sentence that says what is true now, 2 to 6 **sides**, a kind, two **answers**, and a recommendation. It can have a **decision** (DRF-FR-KUOZ).
 4. **DRF-FR-OOVH** A **side** names its level (`hld`, `specification`, or `code`), its path, its line, its requirement or feature id where it has one, and a quote. A level that says nothing about the subject is a side with no path and no quote.
-4. **DRF-FR-ZHQV** The application compares each quote with its file, with white space normalized, and finds its line itself. The file is the one of the pinned commit, or the copied HLD file, and never the one that an agent can have changed in the checkout. A difference with a quote that the file does not hold is refused, and the answer is asked for once more (DRF-FR-VQTA). A difference that is then still wrong is dropped, and its part counts it in `dropped`.
+4. **DRF-FR-ZHQV** The application compares each quote with its file, with white space normalized and no word cut, and finds its line itself. The file is the one of the pinned commit, or the copied HLD file, and never the one that an agent can have changed in the checkout. A difference with a quote that the file does not hold is refused, and the answer is asked for once more (DRF-FR-VQTA). A difference that is then still wrong is dropped, and its part counts it in `dropped`.
 4. **DRF-FR-LZMS** The two answers of each difference are `design` (the HLD is right) and `built` (what is built is right). Each one has a label, one or two sentences that say what follows for the author, and its **effect**: edits of HLD files, a text for new work, or both. An answer with no effect is handled as a quote that does not match.
 4. **DRF-FR-YBXV** An edit of an HLD file has a path, the old text, and the new text. The old text stands exactly once in the file. The empty old text adds the new text after a named heading. An edit that does not match is handled as a quote that does not match (DRF-FR-ZHQV).
 4. **DRF-FR-XTBT** The kind of a difference is what it needs from the author. `old_text`: the author decided something newer than the text. `missing_work`: the HLD promises something that is not built. `your_call`: no decision explains the difference.
@@ -63,7 +63,7 @@ The HLD states what the system must be, the specifications state what is built, 
 6. **DRF-FR-AOBZ** A turn that fails changes nothing in the check. Its differences wait in the decision inbox (per `DIB-decision-inbox.md`).
 
 ### State
-7. **DRF-FR-YIMS** The checks live in the Factory state on the machine, and are never committed. The newest 50 checks and each check with a difference that is open, kept, or **to plan** are kept.
+7. **DRF-FR-YIMS** The checks live in the Factory state on the machine, and are never committed. The newest 50 checks and each check with a difference that is open, kept, or **to plan** or whose run did not end are kept.
 7. **DRF-FR-DMRS** The state also holds, for each specification, the commit and the text hash of its last check: the last part that is `checked`, names it, and read it. `list_drift_checks` gives for each one if it was never checked, changed since then, or is unchanged.
 7. **DRF-FR-VBVF** Each change of a check emits `"drift changed"`.
 7. **DRF-FR-UNEL** Each operation and each step logs its start, its outcome, its duration, and its counts through `LGC-logging.md`. No record holds a request, a question, a quote, an edit, or a reason.

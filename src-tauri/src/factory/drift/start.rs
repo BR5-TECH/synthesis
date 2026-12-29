@@ -62,11 +62,11 @@ pub fn require_agent<R: Runtime>(
     let role = AgentRole::DriftCheck;
     let agent = resolver::agent_to_check(app, project_key, role)
         .map_err(|failure| unavailable(&failure.code))?;
-    for step in [StartStep::Configuration, StartStep::Machine] {
-        agent.check_start(role, step).map_err(|cause| unavailable(&cause))?;
-    }
     if agent.reads_pushed_code() && hld_is_ignored(root) {
         return Err(unavailable(CAUSE_HLD_IGNORED));
+    }
+    for step in [StartStep::Configuration, StartStep::Machine] {
+        agent.check_start(role, step).map_err(|cause| unavailable(&cause))?;
     }
     Ok(())
 }

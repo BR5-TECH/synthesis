@@ -80,14 +80,14 @@ pub(crate) fn load_home<R: Runtime>(
     Ok((home, file))
 }
 
-/// DRF-FR-YIMS: keep the newest checks and each one that the author still
-/// needs.
+/// DRF-FR-YIMS: keep the newest checks, each one that the author still needs,
+/// and each one whose run did not end: it goes on, or the author can continue it.
 fn prune(file: &mut DriftFile) {
     let old = file.checks.len().saturating_sub(KEPT_CHECKS);
     let mut at = 0;
     file.checks.retain(|check| {
         at += 1;
-        at > old || check.is_needed()
+        at > old || check.is_needed() || check.ended_at.is_none()
     });
 }
 

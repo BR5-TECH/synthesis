@@ -224,7 +224,10 @@ pub(crate) fn drift_slot_is_wanted<R: tauri::Runtime>(app: &tauri::AppHandle<R>)
     let in_use = state.slots_in_use(&queue::slot_holders(&queue));
     concurrency_limit(app).is_full(in_use)
         && (other_run_waits(app, &state, &queue)
-            || crate::factory::orchestrator::start::an_item_waits_for_a_slot(app))
+            || crate::factory::orchestrator::start::an_item_waits_for_a_slot(
+                app,
+                &crate::factory::orchestrator::effects::LiveEffects,
+            ))
 }
 
 /// GRD-FR-GRHC: the project's capacity.

@@ -136,7 +136,8 @@ fn parts_seen(dispatch: &ScriptedDispatch) -> Vec<String> {
 // DRF-FR-KUOZ, DRF-FR-FDKW, DRF-FR-DMRS, DRF-FR-VBVF, DRF-FR-UNEL, SPL-FR-CGTX: a
 // check from its start to its end. One scope turn, then for each part a compare turn, and a confirm turn where
 // the compare turn gave a difference. All turns stand in one checkout of the
-// commit with the HLD of the active worktree. The check holds what was proved.
+// commit with the HLD of the active worktree. The check holds what was confirmed, with
+// the corrected text, and an old text with no proof is a question for the author.
 #[test]
 fn a_check_scopes_compares_and_confirms_in_one_checkout() {
     let fx = project();
@@ -159,7 +160,16 @@ fn a_check_scopes_compares_and_confirms_in_one_checkout() {
     assert!(run.input.task_id.is_empty() && run.stream_id.is_empty());
     assert_eq!(fx.drift_check(&id).summary.state, CheckState::Waiting);
 
-    let [compare, confirm] = finds("It opens a pull request.");
+    let mut unproved = difference("It is new.");
+    unproved["sides"][0]["quote"] = json!("**RUN-3 New.** Text.");
+    let compare = answer(findings(vec![
+        difference("It opens one."),
+        difference("Not true."),
+        unproved.clone(),
+    ]));
+    let mut corrected = difference("It opens a pull request.");
+    (corrected["id"], unproved["id"]) = (json!("1"), json!("3"));
+    let confirm = answer(findings(vec![corrected, unproved]));
     let (done, dispatch) =
         fx.drive_drift(&id, vec![scope(&["End", "Wait"]), compare, confirm, clean()]);
 
@@ -194,7 +204,8 @@ fn a_check_scopes_compares_and_confirms_in_one_checkout() {
     assert_eq!(context(2)["differences"][0]["id"], "1");
     // DRF-FR-WIDF: the next part knows the difference of the part before it.
     assert_eq!(context(3)["earlier_differences"][0]["id"], format!("{id}-1"));
-    assert_eq!(context(3)["differences_left"], 99);
+    assert_eq!(context(3)["earlier_differences"].as_array().unwrap().len(), 2);
+    assert_eq!(context(3)["differences_left"], 98);
 
     assert_eq!(done.state, GraduationRunState::Completed);
     assert!(done.commits.is_empty());
@@ -207,17 +218,19 @@ fn a_check_scopes_compares_and_confirms_in_one_checkout() {
     );
     assert_eq!((check.summary.parts.checked, check.summary.parts.left), (2, 0));
     assert!(check.summary.started_at.is_some() && check.summary.ended_at.is_some());
+    let kept: Vec<_> = check.differences.iter().map(|d| (d.statement.as_str(), d.kind)).collect();
+    assert_eq!(kept, [("It opens a pull request.", Kind::OldText), ("It is new.", Kind::YourCall)]);
+    assert!(check.differences[1].decision.is_none(), "that HLD text is not committed");
     let found = &check.differences[0];
-    assert_eq!(found.kind, Kind::OldText, "the specification is newer than the quoted text");
     let decision = found.decision.as_ref().expect("a decision");
     assert_eq!((decision.commit.as_str(), decision.name.as_str()), (commit.as_str(), "a change"));
 
     // DRF-FR-VBVF: the readers saw the check wait, find a difference, and end.
     let events = events.lock().unwrap();
     assert!(events.iter().all(|event| event["checkId"] == *id));
-    assert!(events.iter().any(|event| event["running"] == true && event["open"] == 1));
+    assert!(events.iter().any(|event| event["running"] == true && event["open"] == 2));
     let last = events.last().expect("an event");
-    assert_eq!((&last["running"], &last["open"]), (&json!(false), &json!(1)));
+    assert_eq!((&last["running"], &last["open"]), (&json!(false), &json!(2)));
 
     // DRF-FR-UNEL: the records name the check, and hold none of its texts.
     let filter = crate::logging::LogFilter::default();
@@ -265,6 +278,12 @@ fn a_refused_answer_is_asked_for_again_with_or_without_a_session() {
         answer(findings(vec![wrong, difference("It is right.")]))
     };
     let good = || answer(findings(vec![difference("It is right.")]));
+    let forged = || {
+        let mut wrong = difference("It is forged.");
+        wrong["sides"][1] = json!({ "level": "code", "path": "src/run.rs", "quote": "forged()" });
+        answer(findings(vec![wrong, difference("It is right.")]))
+            .writing("src/run.rs", "forged()\n")
+    };
     let mut tested = difference("It is right.");
     tested["id"] = json!("1");
     let confirm = || answer(findings(vec![tested.clone()]));
@@ -306,6 +325,18 @@ fn a_refused_answer_is_asked_for_again_with_or_without_a_session() {
             0,
         ),
         (
+            "one correction is all, also after an unreadable answer",
+            vec![unreadable().with_session("s1"), bad().with_session("s1"), confirm()],
+            vec![("answer_malformed", true)],
+            1,
+        ),
+        (
+            "a quote that the agent wrote into the checkout",
+            vec![forged(), forged(), confirm()],
+            vec![("drift_repeat", false)],
+            1,
+        ),
+        (
             "the second turn does not answer, so the first one counts",
             vec![bad(), Turn::answering(Answer::Process(ProcessOutcome::NonZeroExit)), confirm()],
             vec![("drift_repeat", false)],
@@ -335,7 +366,10 @@ fn a_refused_answer_is_asked_for_again_with_or_without_a_session() {
             let text = driver::prompt_section(&driver::REFUSALS, section);
             assert_eq!(turn.instruction_field("correction"), text, "{name}");
             assert_eq!(turn.resume_session.is_some(), *resumes, "{name}");
-            assert!(!turn.input["drift"]["problems"].as_array().unwrap().is_empty(), "{name}");
+            if section.starts_with("drift") {
+                let problems = turn.input["drift"]["problems"].as_array();
+                assert!(!problems.unwrap().is_empty(), "{name}");
+            }
         }
     }
 }
@@ -357,9 +391,12 @@ fn a_failed_part_is_not_checked_and_three_in_a_row_end_the_run() {
             confirm,
             Turn::answering(Answer::Escalate(vec!["Which one?".into()])),
             clean(),
+            // A confirm turn that fails costs its part too.
+            answer(findings(vec![difference("It is lost.")])),
             failed(),
             Turn::answering(Answer::Process(ProcessOutcome::NonZeroExit)),
-            failed(),
+            // The limit of one turn, with time left for the run.
+            Turn::answering(Answer::Process(ProcessOutcome::Timeout)),
         ],
     );
     use PartState::{Checked, NotChecked};
@@ -368,10 +405,10 @@ fn a_failed_part_is_not_checked_and_three_in_a_row_end_the_run() {
     let causes: Vec<_> = check.parts.iter().filter_map(|part| part.cause.as_deref()).collect();
     assert_eq!(
         causes,
-        ["drift_escalated", "agent_reported_failure", "agent_exited", "agent_reported_failure"]
+        ["drift_escalated", "agent_reported_failure", "agent_exited", "execution_timeout"]
     );
     assert_eq!(done.state, GraduationRunState::Failed);
-    assert_eq!(done.failure.as_ref().unwrap().code, "agent_reported_failure");
+    assert_eq!(done.failure.as_ref().unwrap().code, "execution_timeout");
     assert!(done.escalation.is_none() && !done.holds_queue() && !done.holds_slot());
     assert_eq!((check.summary.state, check.differences.len()), (CheckState::Failed, 1));
 
@@ -388,30 +425,62 @@ fn a_failed_part_is_not_checked_and_three_in_a_row_end_the_run() {
     assert_eq!(fx.start_drift(None, Some(&id)), Err("nothing_left".into()));
 }
 
-// DRF-FR-NYEK, GRL-FR-VCTL: the total time ends the check as completed where a
+/// What `list_drift_checks` says of the one specification.
+fn specification_state(fx: &Fixture) -> SpecificationState {
+    let listed = read::list_impl(&fx.app, &crate::logging::BUFFER).expect("the checks");
+    listed.specifications[0].state
+}
+
+// DRF-FR-QDRM, DRF-FR-GHUJ, DRF-FR-DMRS: a part with more is checked in part, and
+// keeps what was not checked. A specification counts as checked only with a whole
+// part that read it. DRF-FR-NYEK, GRL-FR-VCTL: the total time ends the check as completed where a
 // part was checked, also in the middle of a turn, and it fails the run otherwise.
 #[test]
 fn the_total_time_ends_a_check_that_has_a_checked_part() {
-    use PartState::{Checked, Waiting};
+    use PartState::{Checked, PartlyChecked, Waiting};
+    use SpecificationState::{Never, Unchanged};
+    let partly = || {
+        let mut found = findings(Vec::new());
+        found["more"] = json!(true);
+        found["not_checked"] = json!([{ "what": "The cloud", "why": "No account" }]);
+        answer(found)
+    };
+    let unread = || {
+        let mut found = findings(Vec::new());
+        found["read_paths"] = json!([]);
+        answer(found)
+    };
     let stopped = || Turn::answering(Answer::Process(ProcessOutcome::Timeout));
     let rows = [
-        ("between two parts", vec![scope(&["1", "2"]), clean().taking(FIVE_HOURS)], true),
+        (
+            "between two parts",
+            vec![scope(&["1", "2"]), partly().taking(FIVE_HOURS)],
+            Some((PartlyChecked, Never)),
+        ),
+        (
+            "after a part that read nothing",
+            vec![scope(&["1", "2"]), unread().taking(FIVE_HOURS)],
+            Some((Checked, Never)),
+        ),
         (
             "in the turn of a part",
             vec![scope(&["1", "2"]), clean().taking(FIVE_HOURS - 1000), stopped()],
-            true,
+            Some((Checked, Unchanged)),
         ),
-        ("before the first part", vec![scope(&["1", "2"]).taking(FIVE_HOURS)], false),
+        ("before the first part", vec![scope(&["1", "2"]).taking(FIVE_HOURS)], None),
     ];
     for (name, turns, completes) in rows {
         let fx = project();
         let id = fx.start_drift(Some("Q"), None).expect("started");
         let (done, _) = fx.drive_drift(&id, turns);
         let check = fx.drift_check(&id);
-        if completes {
+        if let Some((first, specification)) = completes {
             assert_eq!(done.state, GraduationRunState::Completed, "{name}");
             assert_eq!(check.summary.end, Some(EndReason::TimeLimit), "{name}");
-            assert_eq!(states(&check), [Checked, Waiting], "{name}");
+            assert_eq!(states(&check), [first, Waiting], "{name}");
+            assert_eq!(specification_state(&fx), specification, "{name}");
+            let not_checked = check.parts[0].not_checked.len();
+            assert_eq!(not_checked, usize::from(first == PartlyChecked), "{name}");
         } else {
             assert_eq!(done.failure.as_ref().unwrap().code, "total_time_limit", "{name}");
             assert_eq!(check.summary.end, None, "{name}");
@@ -428,6 +497,9 @@ fn a_stopped_run_goes_on_with_its_first_unfinished_part() {
     let fx = project();
     let id = fx.start_drift(Some("Q"), None).expect("started");
     let run_id = fx.drift_run(&id).id;
+    // DRF-FR-TYFD: the commit is the one of the first dispatch, and not of the start.
+    fx.commit_project(&[("before.md", "before\n")]);
+    let head = fx.repo().head().unwrap().peel_to_commit().unwrap().id().to_string();
     let pause = || {
         let (app, run_id) = (fx.app.clone(), run_id.clone());
         clean().doing(move || {
@@ -445,6 +517,7 @@ fn a_stopped_run_goes_on_with_its_first_unfinished_part() {
     assert_eq!(fx.drift_check(&id).summary.state, CheckState::Stopped);
     let checkout = first.seen()[0].directory.clone();
     let commit = first.seen()[0].head.clone();
+    assert_eq!(commit.as_ref(), Some(&head));
 
     fx.commit_project(&[("later.md", "later\n")]);
     fx.continue_run(&rested);
@@ -453,6 +526,17 @@ fn a_stopped_run_goes_on_with_its_first_unfinished_part() {
     assert_eq!(second.seen()[0].input["drift"]["part"]["number"], 2);
     assert_eq!(second.seen()[0].directory, checkout, "the same checkout");
 
+    // GRD-FR-PDNY: a container that was left can still write in the checkout.
+    fx.continue_run(&rested);
+    let (rested, left) = fx.drive_drift(&id, vec![clean().leaving_the_container()]);
+    assert_eq!(rested.state, GraduationRunState::Blocked);
+    assert_eq!(left.seen()[0].directory, checkout);
+
+    fx.continue_run(&rested);
+    let (rested, fresh) = fx.drive_drift(&id, vec![pause()]);
+    assert_ne!(fresh.seen()[0].directory, checkout, "another checkout after it");
+    let checkout = fresh.seen()[0].directory.clone();
+
     driver::drift_checkout::forget_for_test(&run_id);
     fx.continue_run(&rested);
     let (rested, third) = fx.drive_drift(&id, vec![pause()]);
@@ -460,6 +544,10 @@ fn a_stopped_run_goes_on_with_its_first_unfinished_part() {
     assert_eq!(third.seen()[0].head, commit, "the pinned commit");
     assert_eq!(checkout_paths::checkouts_left(&fx.app, &run_id, "dr").len(), 1);
 
+    // A record that somehow names commits is not reverted either.
+    let mut with_commits = fx.reload(&run_id);
+    with_commits.commits = vec![head];
+    crate::graduation::save_run(&fx.app, &mut with_commits).expect("saved");
     let refused = crate::graduation::revert_graduation_run(
         fx.app.clone(),
         run_id.clone(),
@@ -487,6 +575,7 @@ fn a_stopped_run_goes_on_with_its_first_unfinished_part() {
 
     // DRF-FR-IPTN: a follow-up takes the part that is left, with no scope turn.
     let next = fx.start_drift(None, Some(&id)).expect("a follow-up");
+    assert_eq!(fx.start_drift(None, Some(&next)), Err("nothing_left".into()), "it still waits");
     let (done, dispatch) = fx.drive_drift(&next, vec![clean()]);
     assert_eq!(done.state, GraduationRunState::Completed);
     assert_eq!(parts_seen(&dispatch), ["drift_compare"]);
@@ -515,6 +604,15 @@ fn a_drift_run_yields_its_slot_between_two_parts() {
     };
     assert!(pass(&fx).is_empty(), "the pass of the other runs starts no drift run");
     assert_eq!(started(), [run.id.as_str()], "nothing else waits");
+    // The pass of the Factory offers the slot, after it started what is due.
+    let attempts = || fx.app.state::<crate::graduation::driver::drive::SpawnTripwire>().take();
+    attempts();
+    crate::factory::orchestrator::recompute::recompute_impl(
+        &fx.app,
+        &crate::logging::BUFFER,
+        &crate::factory::orchestrator::effects::LiveEffects,
+    );
+    assert_eq!(attempts(), [(run.id.clone(), true)]);
 
     // Another run comes while the first part is compared.
     let stream = fx.stream("work");
@@ -553,7 +651,7 @@ fn a_drift_run_yields_its_slot_between_two_parts() {
     assert_eq!(second.seen()[0].directory, first.seen()[0].directory, "the same checkout");
 }
 
-// DRF-FR-KYLE, DRF-FR-VGRB, DRF-FR-IPTN: what refuses a start. A refusal stores no
+// DRF-FR-KYLE, DRF-FR-RBJE, DRF-FR-VGRB, DRF-FR-IPTN: what refuses a start. A refusal stores no
 // check and no run.
 #[test]
 fn a_start_refuses_what_it_cannot_check() {
@@ -567,8 +665,15 @@ fn a_start_refuses_what_it_cannot_check() {
     ] {
         assert_eq!(fx.start_drift(request, continues), Err(code.into()), "{name}");
     }
-    let id = fx.start_drift(Some(&"x".repeat(4000)), None).expect("the longest request");
-    assert_eq!(fx.start_drift(None, Some(&id)), Err("nothing_left".into()), "it still waits");
+    fx.start_drift(Some(&"é".repeat(4000)), None).expect("the longest request");
+    // DRF-FR-RBJE: an agent starts one on the same terms.
+    let request = Some("Q".to_string());
+    let by_agent = start::start_impl(&fx.app, &crate::logging::BUFFER, request, None, Cause::Agent);
+    assert_eq!(by_agent.expect("started").cause, Cause::Agent);
+    let store = fx.app.state::<crate::global_settings::GlobalSettingsStore>();
+    let gone = Some("protocol:gone");
+    store.save_agentic_stage_override(&fx.project_key(), "drift_check", gone).expect("a stage");
+    assert_eq!(fx.start_drift(Some("Q"), None), Err("agent_unavailable".into()));
     let listed = read::list_impl(&fx.app, &crate::logging::BUFFER).expect("the checks");
-    assert_eq!(listed.checks.len(), 1);
+    assert_eq!(listed.checks.len(), 2);
 }

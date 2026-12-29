@@ -130,10 +130,18 @@ fn only_an_ignored_hld_file_is_kept_out_of_a_pushed_branch() {
     let fx = Fixture::new();
     std::fs::create_dir_all(fx.root().join("docs")).unwrap();
     std::fs::write(fx.root().join("docs/HLD.md"), "- **RUN-1 End.** Text.\n").unwrap();
+    fx.allow_execution();
+    fx.protocol_backends(vec![backend("a2a", Protocol::A2a, CodeExchange::GitBranch, true)]);
     let root = crate::factory::settings::project_root(&fx.app).unwrap();
     assert!(!hld_is_ignored(&root), "not committed, and not ignored");
     std::fs::write(fx.root().join(".gitignore"), "docs/\n").unwrap();
     assert!(hld_is_ignored(&root), "ignored");
+    let key = fx.project_key();
+    let cause = || require_agent(&fx.app, &key, &root).err().and_then(|e| e.key);
+    assert_eq!(cause(), None, "a CLI reads the files of the checkout");
+    let store = fx.app.state::<crate::global_settings::GlobalSettingsStore>();
+    store.save_agentic_stage_override(&key, "drift_check", Some("protocol:a2a")).expect("a stage");
+    assert_eq!(cause().as_deref(), Some("hld_ignored"));
     let repo = fx.repo();
     let mut index = repo.index().unwrap();
     index.add_path(Path::new("docs/HLD.md")).unwrap();

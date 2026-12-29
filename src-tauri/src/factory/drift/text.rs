@@ -43,7 +43,11 @@ impl Normalized {
         if quote.is_empty() {
             return None;
         }
-        let at = self.text.find(&quote)?;
+        let at = self.text.match_indices(&quote).map(|(at, _)| at).find(|at| {
+            // A quote that is cut inside a word is another text.
+            let end = at + quote.len();
+            !splits_word(&self.text, *at) && !splits_word(&self.text, end)
+        })?;
         let word = self.starts.partition_point(|(start, _)| *start <= at);
         self.starts.get(word.checked_sub(1)?).map(|(_, line)| *line)
     }
@@ -51,6 +55,12 @@ impl Normalized {
     pub fn holds(&self, quote: &str) -> bool {
         self.line_of(quote).is_some()
     }
+}
+
+/// Whether `at` stands between two letters or digits of `text`.
+fn splits_word(text: &str, at: usize) -> bool {
+    let is_word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    is_word(text[..at].chars().next_back()) && is_word(text[at..].chars().next())
 }
 
 /// DRF-FR-QBZE: whether two statements are the same text.

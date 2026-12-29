@@ -73,6 +73,10 @@ pub(super) fn remove_runs<R: tauri::Runtime>(
                 }
             }
         }
+        // DRF-FR-VBVF: the check of a removed drift run ends with it.
+        if let Some(data) = record.and_then(|run| run.drift.as_ref()) {
+            crate::factory::drift::run_side::on_run_changed(app, &data.check_id, true);
+        }
         logs::release(app, &entry.run_id);
         if let Err(reason) = store::remove_run_home(&fs, &base, &entry.run_id) {
             logging::log_warn(

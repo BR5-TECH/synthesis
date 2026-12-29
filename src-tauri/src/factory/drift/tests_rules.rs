@@ -32,6 +32,9 @@ fn a_quote_is_found_with_its_line_and_nothing_else_is() {
         ("with the marker", "A run ends.** <!-- id: RUN-9 --> After", Some(5)),
         ("in the second line", "merges its branch.", Some(6)),
         ("other letter case", "it waits.", None),
+        ("cut inside a word", "erges its branch.", None),
+        ("cut at the end inside a word", "the run merg", None),
+        ("without the last mark", "It waits. It waits", Some(7)),
         ("a changed word", "the run merges the branch.", None),
         ("no word", " \n ", None),
     ] {
@@ -100,7 +103,7 @@ fn check(states: &[PartState], differences: usize) -> StoredCheck {
         differences: (0..differences).map(|n| difference(&format!("S{n}"), None, "e")).collect(),
         end: None,
         started_at: None,
-        ended_at: None,
+        ended_at: Some("t".into()),
     }
 }
 
@@ -267,7 +270,7 @@ fn the_state_of_a_check_is_that_of_its_run() {
 }
 
 // DRF-FR-YIMS: the newest 50 checks are kept, and each older one with something
-// that the author still needs.
+// that the author still needs, or whose run did not end.
 #[test]
 fn old_checks_go_unless_the_author_needs_them() {
     let mut file = DriftFile::default();
@@ -285,12 +288,13 @@ fn old_checks_go_unless_the_author_needs_them() {
         old.differences[0].state = state;
         file.checks.push(old);
     }
-    for n in 0..KEPT_CHECKS {
+    file.checks.push(StoredCheck { id: "old-paused".into(), ended_at: None, ..check(&[], 0) });
+    for n in 0..50 {
         file.checks.push(StoredCheck { id: format!("new{n}"), ..check(&[], 0) });
     }
     super::prune(&mut file);
     let old: Vec<&str> =
         file.checks.iter().map(|c| c.id.as_str()).filter(|id| id.starts_with("old")).collect();
-    assert_eq!(old, ["old0", "old2", "old3"]);
-    assert_eq!(file.checks.len(), KEPT_CHECKS + 3);
+    assert_eq!(old, ["old0", "old2", "old3", "old-paused"]);
+    assert_eq!(file.checks.len(), 50 + 4);
 }

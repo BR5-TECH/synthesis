@@ -14,6 +14,7 @@ pub mod oplog;
 pub mod ops_adhoc;
 pub mod ops_control;
 pub mod ops_create_tasks;
+pub mod ops_go_tasks;
 pub mod ops_holds;
 pub mod ops_items;
 pub mod ops_publish;

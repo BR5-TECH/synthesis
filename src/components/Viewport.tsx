@@ -155,11 +155,11 @@ export function Viewport(props: ViewportProps) {
     </LinkOpenerContext.Provider>
   );
   // MPV-FR-HGLN: each tab that shows a discussion holds its own review of plan
-  // proposals. The Map tab holds the review of its map session, and the
-  // Dashboard has a review of its own in its side.
-  if (!activeTab || activeTab === "dashboard" || activeT?.kind === "map") return surface;
+  // proposals. The Map tab holds the review of its map session.
+  if (!activeTab || activeT?.kind === "map") return surface;
   return (
-    <InPlaceReviewScope key={activeT?.id ?? activeTab} openTask={props.onOpenTask}>
+    // DPR-FR-VDGK: the Dashboard shows a proposal as a page in its side.
+    <InPlaceReviewScope key={activeT?.id ?? activeTab} openTask={props.onOpenTask} sheet={activeTab !== "dashboard"}>
       {surface}
     </InPlaceReviewScope>
   );

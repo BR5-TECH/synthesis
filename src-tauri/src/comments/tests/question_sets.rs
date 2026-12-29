@@ -26,6 +26,7 @@ pub(super) fn described_at(position: usize, value: &str, description: &str) -> Q
 pub(super) fn set_for(thread_id: &str, set_id: &str, texts: &[&str]) -> PendingQuestionSet {
     PendingQuestionSet {
         topic_id: None,
+        context: None,
         set_id: set_id.into(),
         discussion_id: thread_id.into(),
         asked_by: asking_agent(),

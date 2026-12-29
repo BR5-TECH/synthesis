@@ -9,12 +9,14 @@
 //! `show_decisions` appends one comment that shows inbox items as cards, and
 //! ends the turn (FTL-FR-BXFR). `pause_factory_runs` pauses new runs and
 //! appends one comment (FTL-FR-YNUZ). `message_run`, `restart_run_turn`, and
-//! `hold_item` are the actions of the Maintainer (FTL-FR-LGPZ). No tool of the set approves, starts,
+//! `hold_item` are the actions of the Maintainer (FTL-FR-LGPZ).
+//! `revise_follow_up` replaces the text of a follow-up that waits (FTL-FR-NQVI). No tool of the set approves, starts,
 //! resumes, sets a level or a limit, answers a run question, merges,
 //! publishes a proof, or writes to a main branch (FTL-FR-JCGI).
 
 mod coverage;
 mod focus;
+mod follow_up;
 mod maintainer;
 mod queue;
 mod reads;
@@ -38,6 +40,7 @@ mod tests_state;
 
 pub use coverage::{ReadTaskCoverageTool, ReportTaskCoverageTool};
 pub use focus::{ProposeFocusTool, ReadFactoryBriefTool};
+pub use follow_up::ReviseFollowUpTool;
 pub use maintainer::{HoldItemTool, MessageRunTool, ReadRunActivityTool, RestartRunTurnTool};
 pub use queue::{PauseFactoryRunsTool, ProposeQueueChangeTool, StepArg};
 pub use reads::{
@@ -66,6 +69,7 @@ pub const READ_RUN_ACTIVITY: &str = "read_run_activity";
 pub const MESSAGE_RUN: &str = "message_run";
 pub const RESTART_RUN_TURN: &str = "restart_run_turn";
 pub const HOLD_ITEM: &str = "hold_item";
+pub const REVISE_FOLLOW_UP: &str = "revise_follow_up";
 
 /// RTC-FR-QOPS: the names of the two tools of the task coverage check. They are
 /// a set of their own (`RTC-task-coverage-tools.md`).
@@ -73,7 +77,7 @@ pub const READ_TASK_COVERAGE: &str = "read_task_coverage";
 pub const REPORT_TASK_COVERAGE: &str = "report_task_coverage";
 
 /// FTL-FR-VMCA: each name of the set, in contract order.
-pub const NAMES: [&str; 17] = [
+pub const NAMES: [&str; 18] = [
     READ_FACTORY_BRIEF,
     READ_FACTORY_STATE,
     READ_FACTORY_INBOX,
@@ -91,6 +95,7 @@ pub const NAMES: [&str; 17] = [
     MESSAGE_RUN,
     RESTART_RUN_TURN,
     HOLD_ITEM,
+    REVISE_FOLLOW_UP,
 ];
 
 /// FTL contract surface: the fixed descriptions (TLC-FR-05).
@@ -98,6 +103,7 @@ pub const READ_RUN_ACTIVITY_DESCRIPTION: &str = "Read what the agent of one run 
 pub const MESSAGE_RUN_DESCRIPTION: &str = "Send a message to the agent of a run while its work turn is live. Use it when the work drifts, goes in circles, or misses a fact. The agent sees that you sent it. It gives no new scope and no decision of the author. A coding CLI reads it only between its calls, so it does not free a command that hangs.";
 pub const RESTART_RUN_TURN_DESCRIPTION: &str = "Stop the live turn of a run and start the same phase again. Use it when a command hangs or the turn cannot recover. The work in the files stays. Say in the text what went wrong and what to do in another way. Where `done` is false, the turn stopped and could not start again: tell the author to continue the run.";
 pub const HOLD_ITEM_DESCRIPTION: &str = "Hold an item that did not start until other items merge. Use it when two items change the same area, or when one needs the result of the other. The author can release it. It changes no dependency edge: propose one with `propose_queue_change` where the order must stay.";
+pub const REVISE_FOLLOW_UP_DESCRIPTION: &str = "Replace the text of a follow-up of a run that waits for the author, when the author asks for a change of it. Read it first with `read_run_facts`. Give every part again, and keep what the author did not ask to change. It accepts nothing: the author reads the new text and decides. A follow-up that the author accepted is a task, which `propose_plan_changes` changes.";
 pub const READ_FACTORY_BRIEF_DESCRIPTION: &str = "Read where the project stands: what changed since the last visit of the author, what runs, what waits for the author, what is stuck and why, what comes next, the work that merged outside the Factory, and the focus. Start here when the author asks where the project is or what to do next.";
 pub const READ_FACTORY_STATE_DESCRIPTION: &str = "Read the state of the Factory: the autonomy level, whether new runs are paused, and each plan item with its approval, its status, the id of its task, its runs, and what it waits for. You can limit the answer to one milestone.";
 pub const READ_FACTORY_INBOX_DESCRIPTION: &str =
@@ -106,7 +112,7 @@ pub const READ_HLD_FEATURE_DESCRIPTION: &str = "Read one feature of the HLD by i
 pub const LIST_HLD_FEATURES_DESCRIPTION: &str = "List every feature of the HLD with its id, title, capability, and file, the specifications that cite it, and whether it has a plan item or changed since it was planned. It also lists the plan items that cite no HLD feature. Use it to compare the HLD with the plan and with the specifications.";
 pub const LIST_SPECIFICATIONS_DESCRIPTION: &str = "List every specification of the project with its path, its title, and the HLD features that it states. A specification with no HLD line names no feature yet. Use it to find what is specified and is not in the HLD. It gives no text: read a specification with `read_file`.";
 pub const READ_FACTORY_SPEND_DESCRIPTION: &str = "Read the spend of the project, a milestone, or a release: tokens, money where the vendor reports it, and the limit that the author set. There is no forecast.";
-pub const READ_RUN_FACTS_DESCRIPTION: &str = "Read the facts of one run: its state, its passes, the review verdicts, the questions and answers, and the changed paths with their line counts. It gives no source code and no diff.";
+pub const READ_RUN_FACTS_DESCRIPTION: &str = "Read the facts of one run: its state, its passes, the review verdicts, the questions and answers, the changed paths with their line counts, and the follow-ups that it proposed. It gives no source code and no diff.";
 pub const PROPOSE_QUEUE_CHANGE_DESCRIPTION: &str = "Propose a change to the work queue: move an item, add or remove a dependency edge, or set a priority or a release. To propose a new feature, task, defect, or milestone, use `propose_plan_changes`. The author decides the proposal. Your turn ends after this call.";
 pub const PROPOSE_RUN_START_DESCRIPTION: &str = "Propose that the author starts items that are ready. It starts nothing: the author reviews the start and confirms it. Read the Factory state first, because each item must have the status `ready`. Your turn ends after this call.";
 pub const PROPOSE_FOCUS_DESCRIPTION: &str = "Propose the short-term goals of the project as one short text with the plan items that they name. The author accepts or rejects it. Your turn ends after this call.";

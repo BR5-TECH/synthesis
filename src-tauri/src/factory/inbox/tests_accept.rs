@@ -112,23 +112,22 @@ fn each_recommendation_is_applied_by_its_owner() {
         format!("queue_proposal:{queue}"),
         format!("queue_proposal:{circle}"),
         format!("focus_proposal:{focus}"),
-        "follow_up:run-1:f1".to_string(),
         "follow_up:run-1:f2".to_string(),
     ];
     let expected: Vec<(String, RecommendedAnswer)> =
-        ids.iter().cloned().zip([Accept, Accept, Accept, Accept, Accept, Dismiss]).collect();
+        ids.iter().cloned().zip([Accept, Accept, Accept, Accept, Dismiss]).collect();
     assert_eq!(recommended, expected);
 
     let mut chosen: Vec<(&str, RecommendedAnswer)> =
-        vec![("merge:run-1", Accept), ("go:f1", Accept)];
+        vec![("merge:run-1", Accept), ("go:f1", Accept), ("follow_up:run-1:f1", Accept)];
     // The author saw another answer than the one that holds now.
     chosen.push(("follow_up:run-1:f2", Accept));
     chosen.extend(expected.iter().map(|(id, answer)| (id.as_str(), *answer)));
     let answer = accept(&h, &fx, &chosen);
-    assert_eq!(codes(&answer)[..3], ["not_recommended"; 3]);
+    assert_eq!(codes(&answer)[..4], ["not_recommended"; 4]);
     // One refusal of an owner stops no later item.
-    let owned = &codes(&answer)[3..];
-    assert_eq!((owned[0], owned[1], &owned[3..]), ("applied", "applied", &["applied"; 3][..]));
+    let owned = &codes(&answer)[4..];
+    assert_eq!((owned[0], owned[1], &owned[3..]), ("applied", "applied", &["applied"; 2][..]));
     assert!(!["applied", "not_recommended"].contains(&owned[2]), "{owned:?}");
     assert_eq!(
         answer.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
@@ -147,7 +146,7 @@ fn each_recommendation_is_applied_by_its_owner() {
     let state = load(&home(&app).unwrap()).unwrap();
     assert_eq!(state.queue_proposals.len(), 1, "the refused one stays");
     assert!(state.focus_proposal.is_none());
-    assert_eq!(state.unpublished.len(), 1, "one task, from the accepted follow-up");
+    assert!(state.unpublished.is_empty(), "no follow-up becomes a task here");
     let left: Vec<String> =
         list().into_iter().filter(|i| i.recommendation.is_some()).map(|i| i.id).collect();
     assert_eq!(left, [ids[2].clone()]);

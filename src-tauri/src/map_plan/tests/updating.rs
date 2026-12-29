@@ -292,6 +292,7 @@ fn changed_and_added_rows_come_in_waiting() {
         created_at: AT.into(),
         reprepare_requested_at: None,
         follow_up_requested_at: None,
+        notes: Default::default(),
         rows: vec![rejected, task_row("b", "B", "y")],
     };
     let (after, counts) = apply_updates(

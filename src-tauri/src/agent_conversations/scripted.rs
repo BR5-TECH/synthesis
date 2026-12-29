@@ -663,6 +663,7 @@ impl CompletionSeam for ScriptedCompletion {
             crate::tools::factory_tools::MESSAGE_RUN,
             crate::tools::factory_tools::RESTART_RUN_TURN,
             crate::tools::factory_tools::HOLD_ITEM,
+            crate::tools::factory_tools::REVISE_FOLLOW_UP,
         ]);
         let mut dashboard = floor.clone();
         dashboard.extend([

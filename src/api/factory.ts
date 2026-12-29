@@ -91,6 +91,10 @@ export const addFeatureTasks = (
   approve: boolean,
 ) => invoke<FeatureTasksAnswer>("add_feature_tasks", { featureId, planRevision, order, approve });
 
+/** FOR-FR-GXWP: `"go feature tasks (feature_id, task_ids, approve)"`. */
+export const goFeatureTasks = (featureId: string, taskIds: string[], approve: boolean) =>
+  invoke<FeatureTasksAnswer>("go_feature_tasks", { featureId, taskIds, approve });
+
 /** FOR-FR-UBZD: `"preview factory go (scope, order)"`. It writes nothing. */
 export const previewFactoryGo = (scope: GoScope, order: TaskOrder[]) =>
   invoke<GoPreview>("preview_factory_go", { scope, order });

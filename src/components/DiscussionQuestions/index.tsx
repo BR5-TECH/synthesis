@@ -30,6 +30,7 @@ import {
   type QuestionAnswerInput,
 } from "../../types";
 import { composeAnswers } from "./answers";
+import { CommentMarkdown } from "../CommentMarkdown";
 import { stripCitationMarkers } from "../../text/citationMarkers";
 import { noteQuestionShown } from "../../voice/voiceController";
 import {
@@ -44,6 +45,22 @@ import {
   type QuestionSetVoice,
   type SetQuestion,
 } from "../QuestionSet";
+
+/** DQA-FR-WJTC: what the agent reads for a question that the author leaves to it. */
+const LEAVE_REST = { label: "Just propose it", words: "You decide this. Propose it now." };
+
+/**
+ * DQA-FR-ZDHL: the description of an option, and whether the agent recommends
+ * it. The mark is the word at the start of the recorded description, and the
+ * row shows it in place of the word.
+ */
+function describe(description: string | null | undefined): Pick<SetQuestion["options"][number], "description" | "recommended"> {
+  if (description === undefined || description === null) return { description };
+  const text = stripCitationMarkers(description);
+  const rest = text.replace(/^\s*recommended:\s*/i, "");
+  if (rest === text) return { description: text };
+  return { description: rest.charAt(0).toUpperCase() + rest.slice(1), recommended: true };
+}
 
 export interface DiscussionQuestionsProps {
   set: PendingQuestionSet;
@@ -79,10 +96,7 @@ export function DiscussionQuestions({
         options: question.options.map((option) => ({
           position: option.position,
           label: stripCitationMarkers(option.value),
-          description:
-            option.description === undefined || option.description === null
-              ? option.description
-              : stripCitationMarkers(option.description),
+          ...describe(option.description),
         })),
       })),
     [set.questions],
@@ -144,6 +158,11 @@ export function DiscussionQuestions({
           {origin}
         </>
       }
+      // DQA-FR-RGNX: what the request touches, on each page of the set.
+      context={
+        set.context ? <CommentMarkdown body={set.context} className="discussion-questions__context" /> : undefined
+      }
+      leaveRest={set.context ? LEAVE_REST : undefined}
       compose={() => composeAnswers(set)}
       onSubmit={onSubmit}
       onSubmitted={onSubmitted}

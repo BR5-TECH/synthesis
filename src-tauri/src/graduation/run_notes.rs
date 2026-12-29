@@ -19,6 +19,10 @@ pub const ERR_NOTE_HAS_TASK: &str = "note_has_task";
 pub const ERR_UNKNOWN_FOLLOW_UP: &str = "unknown_follow_up";
 /// RNF-FR-DWOT: the follow-up is decided already.
 pub const ERR_FOLLOW_UP_DECIDED: &str = "follow_up_decided";
+/// RNF-FR-PXHC: the text is not the one that the author read.
+pub const ERR_FOLLOW_UP_CHANGED: &str = "follow_up_changed";
+/// RNF-FR-CZLT: the run belongs to no Factory item under a feature.
+pub const ERR_NO_FEATURE: &str = "no_feature";
 /// RNF-FR-SNBO, RNF-FR-DWOT: the run is not known.
 pub const ERR_RUN_NOT_FOUND: &str = "run_not_found";
 
@@ -53,10 +57,10 @@ static DECIDING: LazyLock<Mutex<std::collections::HashSet<String>>> =
     LazyLock::new(|| Mutex::new(std::collections::HashSet::new()));
 
 /// Lets go of the claim of one decision when dropped.
-struct Claim(String);
+pub(super) struct Claim(String);
 
 impl Claim {
-    fn take(run_id: &str, entry_id: &str) -> Option<Claim> {
+    pub(super) fn take(run_id: &str, entry_id: &str) -> Option<Claim> {
         let key = format!("{run_id}:{entry_id}");
         let mut deciding = DECIDING.lock().unwrap_or_else(|e| e.into_inner());
         // The claim is built only when the key is new: a claim that is dropped
@@ -158,6 +162,7 @@ pub fn record_follow_up<R: tauri::Runtime>(
             kind: input.kind,
             title: input.title,
             description: input.description,
+            revision: 0,
             reason: input.reason,
             turn_kind: turn_kind.to_string(),
             pass,
@@ -213,7 +218,7 @@ fn log_entry<R: tauri::Runtime, T>(
 }
 
 /// RNF-FR-ZODV: the record of a command; no text.
-fn log_command<R: tauri::Runtime>(
+pub(super) fn log_command<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     operation: &str,
     run_id: &str,
@@ -325,13 +330,64 @@ pub(super) fn create_note_task_impl<R: tauri::Runtime>(
     runs::load_run(app, run_id)
 }
 
-/// RNF-FR-DWOT, RNF-FR-WOXR, RNF-FR-OBWT: decide one follow-up. `accept` calls
-/// `create` with the follow-up, which makes the task and records its feature.
+/// RNF-FR-GWOJ: the feature of an accepted follow-up whose record failed before.
+pub(super) fn keep_follow_up_feature<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    follow_up_id: &str,
+    feature_id: &str,
+) -> Result<(), String> {
+    change(app, run_id, "decide_follow_up", |held| {
+        if let Some(entry) = held.follow_ups.iter_mut().find(|f| f.id == follow_up_id) {
+            entry.task_feature_id = Some(feature_id.to_string());
+        }
+        Ok(())
+    })
+}
+
+/// RNF-FR-KEUO: give a follow-up that waits another title and another text. A
+/// decision in flight holds the follow-up, so it never takes a text that nobody read.
+pub(crate) fn revise_follow_up<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    run_id: &str,
+    follow_up_id: &str,
+    title: String,
+    description: String,
+) -> Result<GraduationRun, String> {
+    let done = (|| {
+        let decided = || ERR_FOLLOW_UP_DECIDED.to_string();
+        let _claim = Claim::take(run_id, follow_up_id).ok_or_else(decided)?;
+        runs::load_run(app, run_id).map_err(|_| ERR_RUN_NOT_FOUND.to_string())?;
+        change(app, run_id, "revise_follow_up", |held| {
+            let entry = held
+                .follow_ups
+                .iter_mut()
+                .find(|f| f.id == follow_up_id)
+                .ok_or_else(|| ERR_UNKNOWN_FOLLOW_UP.to_string())?;
+            if entry.state != FollowUpState::Proposed {
+                return Err(decided());
+            }
+            entry.title = title;
+            entry.description = description;
+            entry.revision += 1;
+            Ok(())
+        })
+    })();
+    let outcome = done.as_ref().err().map(String::as_str).unwrap_or("done");
+    log_command(app, "revise_follow_up", run_id, follow_up_id, outcome);
+    done?;
+    runs::load_run(app, run_id)
+}
+
+/// RNF-FR-DWOT, RNF-FR-WOXR, RNF-FR-OBWT: accept or dismiss one follow-up. An
+/// accept calls `create` with the follow-up, which makes the task and records its
+/// feature.
 pub(super) fn decide_follow_up_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     run_id: &str,
     follow_up_id: &str,
-    decision: FollowUpDecision,
+    accept: bool,
+    revision: Option<u32>,
     create: impl FnOnce(&FollowUp) -> Result<Accepted, String>,
     discard: impl FnOnce(&Accepted),
 ) -> Result<GraduationRun, String> {
@@ -352,6 +408,10 @@ pub(super) fn decide_follow_up_impl<R: tauri::Runtime>(
                 Some(f) if f.state != FollowUpState::Proposed => {
                     Err(ERR_FOLLOW_UP_DECIDED.to_string())
                 }
+                // RNF-FR-PXHC: the author decides on the text that shows.
+                Some(f) if revision.is_some_and(|read| read != f.revision) => {
+                    Err(ERR_FOLLOW_UP_CHANGED.to_string())
+                }
                 Some(f) => Ok(f),
             }
         })
@@ -363,9 +423,9 @@ pub(super) fn decide_follow_up_impl<R: tauri::Runtime>(
             return Err(error);
         }
     };
-    let accepted = match decision {
-        FollowUpDecision::Dismiss => None,
-        FollowUpDecision::Accept => match create(&follow_up) {
+    let accepted = match accept {
+        false => None,
+        true => match create(&follow_up) {
             Ok(accepted) => Some(accepted),
             Err(error) => {
                 log_command(app, "decide_follow_up", run_id, follow_up_id, "task_not_created");

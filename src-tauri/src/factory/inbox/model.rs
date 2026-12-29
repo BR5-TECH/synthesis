@@ -159,6 +159,16 @@ pub struct Recommendation {
 pub struct ProposalRef {
     pub kind: &'static str,
     pub id: String,
+    /// INB-FR-LFYP: the discussion that holds a plan proposal.
+    #[serde(rename = "discussionId", skip_serializing_if = "Option::is_none")]
+    pub discussion_id: Option<String>,
+}
+
+impl ProposalRef {
+    /// A reference whose list needs no discussion.
+    pub fn new(kind: &'static str, id: &str) -> Self {
+        Self { kind, id: id.to_string(), discussion_id: None }
+    }
 }
 
 /// DIB contract surface `InboxItem`.

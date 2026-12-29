@@ -12,6 +12,7 @@
  *   new project.
  * - `?talkLong` has 420 messages over a year.
  * - `?talkDocs` (with `?talkEdits&hunkBlocks`) adds a second document to those edits.
+ * - `?talkPlan` ends it with a plan proposal (see `mock-plan-proposal.ts`).
  * - `?talkAsk` ends it with a question set of an open topic.
  * - `?talkNight` adds what the agent wrote in the night, with an event that needed nothing.
  *   Its dream shows with `localStorage["harness.memory"] = "1"`.
@@ -19,6 +20,7 @@
  *   time between two pieces in ms, `?talkLive=300`.
  * - `?talkFails` refuses to open the conversation one time.
  */
+import { planComments, talksPlan } from "./mock-plan-proposal";
 import { diagramComments } from "./mock-diagrams";
 import { reportComments } from "./mock-report";
 import { NOT_HANDLED } from "./mock-github-polling";
@@ -73,7 +75,7 @@ const topics: any[] = [
   { id: "tp-shops", title: "Fraud rules of other shops", state: "no_decision", discussionId: "factory-floor-1", place: null, waitsFor: null, outcome: null, raised: [] },
 ];
 
-const last = flag("talkNow") || flag("talkEdits") || flag("talkAsk") ? 6 * MIN : 17 * 60 * MIN;
+const last = talksPlan || flag("talkNow") || flag("talkEdits") || flag("talkAsk") ? 6 * MIN : 17 * 60 * MIN;
 
 function seed(): any[] {
   if (flag("talkEmpty")) return [say(SYNTHESIS, "This is the discussion of the project.", before(MIN))];
@@ -168,6 +170,7 @@ function seed(): any[] {
           }),
         ]
       : []),
+    ...planComments(say, ME, GERALD),
     ...(flag("diagrams") ? diagramComments("factory-floor-1", GERALD, before(last)) : []),
     ...(flag("report") ? reportComments("factory-floor-1", GERALD, before(last)) : []),
   ];
@@ -179,13 +182,23 @@ let questionSet: any = flag("talkAsk")
       discussionId: "factory-floor-1",
       askedBy: GERALD,
       askedAt: before(last),
+      context:
+        "**Your request changes what a buyer sees when the vault is slow**\n\nToday the card form fails at the first timeout, and the HLD says so. A retry changes that rule.\n\n- Specifications: Card capture, Vault client\n- Plan: 1 open task, Card form",
       questions: [
         {
           position: 1,
           text: "How often does the card form retry the vault?",
           options: [
-            { position: 1, value: "Two times", description: "Usual for a card form. The buyer waits 4 seconds at most." },
+            { position: 1, value: "Two times", description: "Recommended: usual for a card form. The buyer waits 4 seconds at most." },
             { position: 2, value: "Never", description: "The buyer sees the message at once and can try again." },
+          ],
+        },
+        {
+          position: 2,
+          text: "What does the buyer see during a retry?",
+          options: [
+            { position: 1, value: "A line with the count", description: "Recommended: the buyer knows that the form works." },
+            { position: 2, value: "Nothing", description: "Less text, but a slow form looks broken." },
           ],
         },
       ],

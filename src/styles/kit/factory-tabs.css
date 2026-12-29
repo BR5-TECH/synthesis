@@ -180,6 +180,17 @@
   background: var(--bg-panel); border: 1px solid var(--border-1); border-radius: var(--r-md);
 }
 .fac-go__edit { float: right; margin-left: var(--sp-2); }
+.fac-go__change-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-2); }
+.fac-go__change-head > .btn { flex: none; }
+.fac-go__renamed { margin: 0; min-width: 0; font-weight: 600; }
+.fac-go__renamed ins, .dash-part__name ins { text-decoration: none; background: var(--diff-add-bg); color: var(--diff-add-fg); }
+.fac-go__renamed del, .dash-part__name del { text-decoration: line-through; background: var(--diff-del-bg); color: var(--diff-del-fg); }
+.fac-go__change-line {
+  display: block; box-sizing: border-box; width: 100%; margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); text-align: left; font: inherit; font-size: var(--fs-ui-sm);
+  color: var(--fg-1); background: var(--bg-canvas); border: 1px solid var(--border-1); border-radius: var(--r-md); cursor: pointer;
+}
+.fac-go__change-line > span { color: var(--fg-3); }
+.fac-go__change-line:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
 .fac-go__when { font-size: var(--fs-ui-sm); color: var(--fg-3); text-align: right; }
 .fac-go__when--now { color: var(--ok); font-weight: 600; }
 .fac-go__facts { grid-column: 2; font-size: var(--fs-ui-xs); color: var(--fg-3); }

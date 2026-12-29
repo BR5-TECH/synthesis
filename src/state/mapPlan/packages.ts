@@ -15,8 +15,29 @@ import { rowTitle } from "./derive";
 import { acceptEdits } from "./edits";
 import type { MapPlanReviewStore } from "./reviewStore";
 
-const changesOf = (proposal: MapPlanProposal, featureKey: string) =>
-  proposal.rows.filter((r) => r.kind === "new_draft" && r.fields.parentRow === featureKey);
+type TaskRow = Extract<MapPlanRow, { kind: "new_draft" }>;
+
+const changesOf = (proposal: MapPlanProposal, featureKey: string): TaskRow[] =>
+  proposal.rows.filter((r): r is TaskRow => r.kind === "new_draft" && r.fields.parentRow === featureKey);
+
+/** The keys of the rows of the same proposal that a task waits for. */
+export const rowsBefore = (row: MapPlanRow): string[] =>
+  row.kind === "new_draft" ? (row.fields.after ?? []).flatMap((ref) => ("row" in ref ? [ref.row] : [])) : [];
+
+/**
+ * MPR-FR-SDHR, RMP-FR-KLYF, DPR-FR-SEAJ: the tasks that name `featureKey` as
+ * their feature, each one after the ones of them that it waits for.
+ */
+export function orderedTaskRows(proposal: MapPlanProposal, featureKey: string): TaskRow[] {
+  const rows = changesOf(proposal, featureKey);
+  const ordered: TaskRow[] = [];
+  while (ordered.length < rows.length) {
+    const left = rows.filter((r) => !ordered.includes(r));
+    // A loop of the order has no first row, so its rows keep the proposal order.
+    ordered.push(left.find((r) => rowsBefore(r).every((key) => !left.some((l) => l.key === key))) ?? left[0]);
+  }
+  return ordered;
+}
 
 /** The feature row of the package that holds `rowKey`, or null where the row is in none. */
 export function packageOfRow(proposal: MapPlanProposal, rowKey: string): MapPlanRow | null {
@@ -33,26 +54,31 @@ export function packageIsOpen(proposal: MapPlanProposal, feature: MapPlanRow): b
   return [feature, ...changesOf(proposal, feature.key)].some((r) => r.state === "waiting");
 }
 
+type PackageStore = Pick<MapPlanReviewStore, "proposalOf" | "viewOf" | "draftOf" | "baseOf">;
+
+/** The scope of a Go on a package, with the draft edits of its rows. */
+export function packageScope(store: PackageStore, held: MapPlanProposal, featureKey: string): Extract<GoScope, { kind: "package" }> {
+  const view = store.viewOf(held);
+  const edits: { rowKey: string; edits: RowEdits }[] = [];
+  for (const row of view.rows.filter((r) => r.key === featureKey || changesOf(view, featureKey).includes(r as TaskRow))) {
+    const agentRow = held.rows.find((r) => r.key === row.key)!;
+    const own = acceptEdits(agentRow, store.draftOf(held.id, row.key), store.baseOf(held.id, row.key));
+    if (own && row.state === "waiting") edits.push({ rowKey: row.key, edits: own });
+  }
+  return { kind: "package", discussionId: held.discussionId, proposalId: held.id, rowKey: featureKey, edits };
+}
+
 /** Open the Go window on a package, with the draft edits of its rows. */
-export function openPackageGo(
-  store: Pick<MapPlanReviewStore, "proposalOf" | "viewOf" | "draftOf" | "baseOf">,
-  discussionId: string,
-  proposalId: string,
-  featureKey: string,
-): boolean {
+export function openPackageGo(store: PackageStore, discussionId: string, proposalId: string, featureKey: string): boolean {
   const held = store.proposalOf(discussionId, proposalId);
   if (!held) return false;
   const view = store.viewOf(held);
   const feature = view.rows.find((r) => r.key === featureKey);
   if (!feature) return false;
   const texts = new Map<string, { name: string; text: string }>();
-  const edits: { rowKey: string; edits: RowEdits }[] = [];
   for (const row of [feature, ...changesOf(view, featureKey)]) {
-    const body = row.kind === "create_issue" ? row.fields.body : row.kind === "new_draft" ? row.fields.body : "";
+    const body = row.kind === "create_issue" || row.kind === "new_draft" ? row.fields.body : "";
     texts.set(row.key, { name: rowTitle(row), text: body ?? "" });
-    const agentRow = held.rows.find((r) => r.key === row.key)!;
-    const own = acceptEdits(agentRow, store.draftOf(proposalId, row.key), store.baseOf(proposalId, row.key));
-    if (own && row.state === "waiting") edits.push({ rowKey: row.key, edits: own });
   }
   const milestoneKey = feature.kind === "create_issue" ? feature.fields.milestoneRow : null;
   const milestone = view.rows.find((r) => r.key === milestoneKey && r.state === "waiting");
@@ -60,7 +86,7 @@ export function openPackageGo(
   openGo({
     ...(milestone ? { milestone: rowTitle(milestone) } : {}),
     ...(target ? { milestoneId: typeof target.number === "number" ? `milestone-${target.number}` : String(target.number) } : {}),
-    scope: { kind: "package", discussionId, proposalId, rowKey: featureKey, edits },
+    scope: packageScope(store, held, featureKey),
     name: rowTitle(feature),
     texts,
   });

@@ -25,7 +25,7 @@ pub fn items(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
             let mut entry =
                 InboundItem::new(InboxKind::QueueProposal, Some(q.id.clone()), title, q.at.clone());
             entry.asked_by = Some(q.agent_id.clone());
-            entry.proposal_ref = Some(ProposalRef { kind: "queue", id: q.id.clone() });
+            entry.proposal_ref = Some(ProposalRef::new("queue", &q.id));
             entry.item_ids = ids;
             entry.recommendation =
                 accept(&change_words(base.document, &q.change), &format!("{:?}", q.change));

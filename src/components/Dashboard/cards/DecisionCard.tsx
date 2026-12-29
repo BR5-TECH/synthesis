@@ -19,6 +19,7 @@ import { DecidedCard, FoldedCard } from "./CardParts";
 import { ConflictsCard } from "./ConflictsCard";
 import { RequestCard } from "./RequestCard";
 import { EditsCard } from "./EditsCard";
+import { PlanProposalCard } from "../proposal/ProposalCard";
 import { FailedCard, FollowUpCard, GoCard, LimitCard, MergeCard, QuestionCard, type WorkCardProps } from "./FactoryCards";
 
 /** What every card reads and calls. The page gives it once. */
@@ -39,6 +40,10 @@ export interface CardHost {
   /** The document that stands beside the conversation, or in the tab of the card. */
   shown?: string | null;
   onShow: (thing: SideThing) => void;
+  /** DPR-FR-BPCL: the proposal or the follow-up that the side shows, by its id. */
+  shownProposal?: string | null;
+  /** DPR-FR-RVEH: post a message of the author. */
+  onSay: (text: string) => void;
   /** DCC-FR-LLJC: open the dialog of the limit. */
   onLimit: (at: DecisionContext) => void;
   onDiscuss: (text: string) => void;
@@ -138,6 +143,10 @@ export function DecisionCard({
     case "cost_gate":
       return <LimitCard {...props} onLimit={host.onLimit} />;
     case "go":
+      // DCC-FR-QUUO: a package of this conversation has the card of its proposal.
+      if (item.go?.scope.kind === "package" && item.go.scope.discussionId === host.discussionId) {
+        return <PlanProposalCard discussionId={item.go.scope.discussionId} proposalId={item.go.scope.proposalId} newest at={item.since} host={host} />;
+      }
       return item.go ? <GoCard {...props} /> : <FoldedCard word="Waits" tone="quiet" text={item.title} />;
     case "request_question":
       return <RequestCard {...props} />;
@@ -146,7 +155,7 @@ export function DecisionCard({
     case "merge":
       return <MergeCard {...props} />;
     case "follow_up":
-      return <FollowUpCard {...props} />;
+      return <FollowUpCard {...props} shown={host.shownProposal === `${item.runId} ${item.proposalRef?.id}`} />;
     case "hld_hunk": {
       const path = hldFileOf(item, host.index) ?? item.title;
       return (

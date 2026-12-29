@@ -65,6 +65,7 @@ import { timelineActivitySeeds, timelineRunSeeds } from "./mock-run-timeline";
 import { FACTORY_HLD_BODY, FACTORY_HLD_PATH, factorySurfacesInvoke } from "./mock-factory-surfaces";
 import { conversationHits, conversationInvoke, recordDecision } from "./mock-conversation";
 import { acceptedRows } from "./mock-factory-go";
+import { goChangeInvoke, planProposalInvoke } from "./mock-plan-proposal";
 import { factoryDecideInvoke } from "./mock-factory-decide";
 import { arrivingPlanProposal, mapDiscussionsInvoke, planProposalComments } from "./mock-map-discussions";
 import { CALM_TEMPLATES } from "../../../../src/calm/templates";
@@ -9462,6 +9463,11 @@ async function answer(cmd: string, args?: Record<string, any>): Promise<any> {
   // FIN / RQT: a request from outside (see mock-intake.ts).
   const intake = intakeInvoke(cmd, args ?? {});
   if (intake !== NOT_HANDLED) return intake;
+  // DPR: the plan proposal of the Dashboard conversation (see mock-plan-proposal.ts).
+  const inGo = goChangeInvoke(cmd, args ?? {});
+  if (inGo !== NOT_HANDLED) return inGo;
+  const planned = planProposalInvoke(cmd, args ?? {});
+  if (planned !== NOT_HANDLED) return planned;
   // DSH / TPL / CTL: the Dashboard conversation (see mock-conversation.ts).
   const conversation = conversationInvoke(cmd, args ?? {});
   if (conversation !== NOT_HANDLED) return conversation;

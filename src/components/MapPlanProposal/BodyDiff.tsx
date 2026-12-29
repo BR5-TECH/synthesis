@@ -128,6 +128,22 @@ export function bodiesOf(row: MapPlanRow): { before: string | null; after: strin
   return row.fields.body.trim() !== "" ? { before: null, after: row.fields.body } : null;
 }
 
+/** DPR-FR-CMZE: two texts as one, with the marks of what changed and no label. */
+export function TextDiff({ before, after }: { before: string; after: string }) {
+  const diff = useMemo(() => diffBody(before, after), [before, after]);
+  return (
+    <div className="pp-doc">
+      {diff.items.map((item, i) =>
+        item.type === "fold" ? (
+          item.blocks.map((block, at) => <BlockView key={`${i}:${at}`} block={block} />)
+        ) : (
+          <BlockView key={i} block={item.block} />
+        ),
+      )}
+    </div>
+  );
+}
+
 export function BodyDiffView({ row }: { row: MapPlanRow }) {
   const ctx = useEdit();
   const [editing, setEditing] = useState(false);

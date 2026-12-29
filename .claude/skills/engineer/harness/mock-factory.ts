@@ -25,6 +25,7 @@
  * (`mock-change-set.ts`), and `?factoryNextGate` sets the level `next_gate`.
  */
 
+import { goChangeInbox } from "./mock-plan-proposal";
 import { conflictInbox } from "./mock-conflicts";
 import { intakeInbox } from "./mock-intake";
 import { briefInvoke } from "./mock-factory-brief";
@@ -665,7 +666,7 @@ export function factoryInvoke(cmd: string, a: Record<string, any>): unknown {
       // FIN: the rows of a request from outside stand before the goes.
       const rows = inbox();
       const at = rows.findIndex((r) => r.group !== "blocks_work");
-      rows.splice(at < 0 ? rows.length : at, 0, ...intakeInbox());
+      rows.splice(at < 0 ? rows.length : at, 0, ...intakeInbox(), ...goChangeInbox());
       // DIB-FR-QWEN: before the merges.
       const merges = rows.findIndex((r) => r.group === "merges");
       rows.splice(merges < 0 ? rows.length : merges, 0, ...conflictInbox());

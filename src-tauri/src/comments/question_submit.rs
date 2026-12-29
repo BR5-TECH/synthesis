@@ -208,6 +208,12 @@ fn submission_events(
             if first { set.advisors.iter().cloned().collect() } else { Vec::new() };
         let tool_calls =
             if first { super::locate::clip_key_inputs(set.tool_calls.clone()) } else { Vec::new() };
+        // ADQ-FR-YDMD: a later turn reads the bodies alone, so the first one
+        // starts with what the author read above the questions.
+        let body = match set.context.as_deref().filter(|_| first) {
+            Some(context) => format!("{context}\n\n{}", question_body(question)),
+            None => question_body(question),
+        };
         let answer = answers
             .iter()
             .find(|answer| answer.question_position == question.position)
@@ -218,7 +224,7 @@ fn submission_events(
             set.asked_by.clone(),
             EventBody::CommentAdded {
                 comment_id: question_identity(&set.set_id, question.position),
-                body: question_body(question),
+                body,
                 quotes: Vec::new(),
                 attachments,
                 option_descriptions: option_descriptions(question),

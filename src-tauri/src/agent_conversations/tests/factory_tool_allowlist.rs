@@ -57,7 +57,7 @@ const PLAN_WORK: [&str; 8] = [
 ];
 
 /// FTL-FR-GDOQ: the Factory tools that only a surface of the `floor` slot takes.
-const PAUSE: [&str; 7] = [
+const PAUSE: [&str; 8] = [
     "propose_run_start",
     "propose_focus",
     "pause_factory_runs",
@@ -65,6 +65,7 @@ const PAUSE: [&str; 7] = [
     "message_run",
     "restart_run_turn",
     "hold_item",
+    "revise_follow_up",
 ];
 
 /// FTL-FR-CWDG, CFT-FR-YXYG: the tools that only the surface `floor` takes.

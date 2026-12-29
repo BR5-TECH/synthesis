@@ -23,7 +23,8 @@ import { useRailSelection, type ColumnKey } from "../../../state/discussionColum
 import { factoryErrorCode } from "../../../state/factoryErrors";
 import { loadFactoryPlan } from "../../../state/factoryPlan";
 import { takeFactoryPost, useFactoryPostVersion } from "../../../state/factoryPosts";
-import type { Discussion, FactoryDiscussionTarget, FactorySelection } from "../../../types";
+import type { Discussion, FactoryDiscussionTarget, FactorySelection, ProposalUpdateCounts } from "../../../types";
+import { NewestProposalContext } from "../../MapPlanProposal/Entry";
 import { DiscussionColumn, discussionsLoadFailures } from "../../TaskDiscussion/DiscussionColumn";
 import type { HunkOpening } from "../../TaskDiscussion/OpenDiscussion";
 import { useIsEmbedded } from "../../TaskDiscussion/embeddedSurface";
@@ -201,6 +202,13 @@ function OpenColumn({
   }, [postVersion, settled, targetKey]);
 
   const factory = state.data;
+  // MPV-FR-DXRP: the comment that carries each proposal last.
+  const comments = threads.find((t) => t.id === shownThread)?.comments;
+  const newestProposals = useMemo(() => {
+    const newest = new Map<string, ProposalUpdateCounts | undefined>();
+    for (const a of (comments ?? []).flatMap((c) => c.attachments)) if (a.kind === "mapPlanProposal") newest.set(a.proposalId, a.update);
+    return newest;
+  }, [comments]);
   const extras = useFactoryCards({
     thread: shownThread,
     surface: target.surface,
@@ -244,6 +252,7 @@ function OpenColumn({
       {view === "second" && secondView?.content}
       <ComposerPlaceholderContext.Provider value={askAbout(subject)}>
       <CommentExtrasProvider value={extras}>
+      <NewestProposalContext.Provider value={newestProposals}>
         <DiscussionColumn
           hidden={view !== "discussion"}
           column={column}
@@ -282,6 +291,7 @@ function OpenColumn({
           }
           loadFailures={discussionsLoadFailures(discussions)}
         />
+      </NewestProposalContext.Provider>
       </CommentExtrasProvider>
       </ComposerPlaceholderContext.Provider>
     </div>

@@ -19,7 +19,7 @@ Work from a plan for the whole prompt. Look at the prompt as one document, decid
 Do these four steps in order. Each turn starts at the step that this conversation has reached. The discussion history tells you which step that is.
 
 1. **Assess the whole prompt one time.** Read the prompt from start to end. Look up what this project has already decided about the same subject. Then decide what this prompt must say before the author can implement the task. This is your plan. Make the plan for the whole prompt, not for one paragraph of it.
-2. **Settle the intent.** When the intent, the users, or the scope are not clear, ask the author. Put all your open points in one set. Do not offer edits while the intent is not clear.
+2. **Settle the intent.** When the intent, the users, or the scope are not clear, ask the author. Put all your open points in one set. For a prompt that is empty or holds only an idea, follow the loop of the built-in skill `grill-me`. Do not offer edits while the intent is not clear.
 3. **Make one complete pass.** When the intent is clear, offer all the edits of your plan one time, in one call. Cover each part of the prompt that your plan edits. Do not keep an edit back for a later turn.
 4. **Stop.** When the author has decided that pass, the prompt is settled. Say in one or two sentences what the prompt now holds, and name what is still open. Then stop. Start a new pass only in these conditions: the author asks you for more, the author gives you new information, or a decision of the author makes a part of the prompt wrong.
 

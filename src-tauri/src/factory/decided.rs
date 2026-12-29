@@ -17,6 +17,7 @@ use crate::conversation::{
     SubjectKind,
 };
 use crate::flow_validation::model::Kind as ItemKind;
+use crate::graduation::FollowUpDecision;
 use crate::logging::{LogBuffer, LogSink};
 use crate::project_settings::factory_settings::Focus;
 
@@ -34,6 +35,7 @@ use super::orchestrator::model::{
     QueueChange, StartResult,
 };
 use super::orchestrator::ops_create_tasks::{add_feature_tasks_impl, CreateTasks};
+use super::orchestrator::ops_go_tasks::go_feature_tasks_impl;
 use super::orchestrator::ready::{self, ApprovalAnswer};
 use super::orchestrator::store::{home, load, StateFile};
 use super::orchestrator::{ops_control, plan::read_plan, start};
@@ -224,6 +226,32 @@ impl<R: Runtime> Author<'_, R> {
             let count = counted(answer.tasks.len(), "task");
             let words = format!("You created {count} for {}{approved}", subject.name);
             self.record(Kind::Plan, subject, words);
+        }
+        Ok(answer)
+    }
+
+    /// FOR-FR-GXWP: a Go with the approval, and else new work of the plan.
+    pub fn go_tasks(
+        &self,
+        feature_id: &str,
+        task_ids: &[String],
+        approve: bool,
+    ) -> Result<FeatureTasksAnswer, FactoryError> {
+        let answer = go_feature_tasks_impl(
+            self.app,
+            self.buffer,
+            self.effects,
+            feature_id,
+            task_ids,
+            approve,
+        )?;
+        let items: Vec<String> = answer.tasks.iter().filter_map(|t| t.item_id.clone()).collect();
+        if let Some(subject) = self.items(&items).filter(|_| answer.complete) {
+            let (kind, words) = match approve {
+                true => (Kind::Go, format!("You gave the go for {}", subject.name)),
+                false => (Kind::Plan, format!("You added {} to the plan", subject.name)),
+            };
+            self.record(kind, subject, words);
         }
         Ok(answer)
     }
@@ -479,7 +507,11 @@ where
             InboxKind::FollowUp => {
                 let run_id = item.run_id.as_deref().unwrap_or_default();
                 let of = (run_id, reference.id.as_str());
-                crate::graduation::record_follow_up_decision(self.app, of, accepted, place);
+                let decision = match answer {
+                    RecommendedAnswer::Accept => FollowUpDecision::Accept,
+                    RecommendedAnswer::Dismiss => FollowUpDecision::Dismiss,
+                };
+                crate::graduation::record_follow_up_decision(self.app, of, decision, place);
                 return;
             }
             InboxKind::QueueProposal => {

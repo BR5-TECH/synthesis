@@ -24,6 +24,7 @@ export type Fact = readonly [label: string, value: ReactNode];
 export function OpenCard({
   title,
   aside,
+  lead,
   facts = [],
   children,
   actions,
@@ -32,7 +33,9 @@ export function OpenCard({
   onClose,
   testId,
 }: {
-  title: string;
+  title: ReactNode;
+  /** One line under the title. */
+  lead?: string | null;
   /** A short fact at the end of the title, such as the minutes that are left. */
   aside?: ReactNode;
   facts?: readonly Fact[];
@@ -62,8 +65,9 @@ export function OpenCard({
           </button>
         )}
       </div>
-      {(shown.length > 0 || children) && (
+      {(shown.length > 0 || children || lead) && (
         <div className="dash-card__body">
+          {lead && <p className="dash-card__text">{lead}</p>}
           {shown.length > 0 && (
             <dl className="dash-card__facts">
               {shown.map(([label, value]) => (

@@ -19,7 +19,10 @@ import { setMessageSubject } from "../state/messageSubject";
 import { resetPromptProposals } from "../state/promptProposals";
 import { resetProposalHunks } from "../state/proposalHunks";
 import { clearQuestionSets } from "../state/questionSets";
+import { resetProposalActsForTest } from "../state/mapPlan/proposalActs";
+import { resetReadTextsForTest } from "../state/mapPlan/readTexts";
 import { resetToasts } from "../state/toasts";
+import { resetMapPlanFallbackForTest } from "../components/MapPlanProposal";
 import { resetLogBufferForTest } from "../logging";
 import type { Comment, Discussion, FactoryState, InboxItem } from "../types";
 import type { DecisionEntry, DueReminder, TimelineDay, Topic } from "../types/conversation";
@@ -90,6 +93,9 @@ export function dashboardBackend(invokeMock: Mock, listeners: Listeners): Dashbo
   resetProposalHunks();
   clearQuestionSets();
   resetToasts();
+  resetMapPlanFallbackForTest();
+  resetProposalActsForTest();
+  resetReadTextsForTest();
 
   const backend: DashboardBackend = {
     comments: [],

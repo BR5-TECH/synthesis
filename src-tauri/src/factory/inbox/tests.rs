@@ -416,6 +416,9 @@ fn a_plan_proposal_makes_an_item_for_each_package_and_one_for_the_rest() {
     );
     let rest = go_of(&items, "go:plan:p1");
     assert_eq!((rest.title.as_str(), rest.go.is_none()), ("A lone row", true));
+    // INB-FR-LFYP: the page of the proposal needs its discussion.
+    let reference = serde_json::to_value(rest.proposal_ref.as_ref().unwrap()).unwrap();
+    assert_eq!(reference["discussionId"], "disc");
     let count = |p: &str| {
         items.iter().filter(|i| i.proposal_ref.as_ref().is_some_and(|r| r.id == p)).count()
     };

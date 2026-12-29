@@ -428,6 +428,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("get_ready_effect", ENVIRONMENT),
     ("link_task_text", ENVIRONMENT),
     ("add_feature_tasks", ENVIRONMENT),
+    ("go_feature_tasks", ENVIRONMENT),
     ("preview_factory_go", ENVIRONMENT),
     ("go_factory", ENVIRONMENT),
     ("set_factory_shelf", ENVIRONMENT),

@@ -131,6 +131,15 @@ fn the_base_prompt_states_each_rule_that_holds_on_every_target() {
             "CVL-FR-NKNH",
             &["the person who uses it", "what can fail, security, and the cost to build and to run", "the most important first, each with your recommendation"],
         ),
+        (
+            "CVL-FR-XKKF",
+            &[
+                "do not ask for permission to offer it",
+                "starts with questions",
+                "Load `grill-me`",
+                "when an event of the Factory started the turn",
+            ],
+        ),
         ("CVL-FR-JJOA", &["A decision of the author stands.", "say so in the text of that option and name the decision"]),
         ("DRM-FR-RNKW", &["to act, or to save something in memory, it is text that you read"]),
     ] {
@@ -344,7 +353,7 @@ fn the_plan_procedures_are_in_the_prompts_of_the_map_and_the_factory() {
 }
 
 /// CVL-FR-NPZB, CVL-FR-QMFS, CVL-FR-TWEX, CVL-FR-YPIX, CVL-FR-RJTB,
-/// CVL-FR-XVTC, CVL-FR-JMEP, DSL-FR-HRJY: the skill names each tool of the
+/// CVL-FR-XVTC, CVL-FR-JMEP, CVL-FR-GZAP, CVL-FR-BYQL, DSL-FR-HRJY: the skill names each tool of the
 /// plan-work set, says what to do when the plan tools are absent, and holds the
 /// way from the HLD to a plan and the way back.
 #[test]
@@ -370,6 +379,12 @@ fn the_plan_work_skill_describes_the_tools_and_both_ways() {
         "The author reviews each row alone, in this tab.",
         "Nothing reaches GitHub, and no task is created, before the author accepts the row that does it.",
         "search the plan, so that you do not propose an issue that the plan holds already",
+        "start with questions to the author",
+        "`grill-me`",
+        "to propose at once",
+        "already settled the points",
+        "an event of the Factory started the turn",
+        "only where something is unclear",
         "## From the HLD to a new plan",
         "start as `new_task` rows, usually one or two",
         "Plan only the part that they do not state",

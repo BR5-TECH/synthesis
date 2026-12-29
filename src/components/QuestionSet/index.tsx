@@ -125,6 +125,12 @@ export interface QuestionSetBlockProps<Answer> {
   onSubmitted: () => void;
   /** DCC-FR-SJDB: the word of the act that sends the answers. */
   submitLabel?: string;
+  /**
+   * DQA-FR-WJTC: an act beside Submit that gives each question with no answer
+   * these words, and submits. A question that the author answered keeps its
+   * answer.
+   */
+  leaveRest?: { label: string; words: string };
   /** DQA-FR-WKTP: how a typed refusal reads. */
   describeError: (reason: string) => string;
   /** What the refusal record names besides the counts. Never user content. */
@@ -146,6 +152,7 @@ export function QuestionSetBlock<Answer>({
   onSubmit,
   onSubmitted,
   submitLabel = "Submit",
+  leaveRest,
   describeError,
   logFields = {},
   voice,
@@ -402,6 +409,18 @@ export function QuestionSetBlock<Answer>({
       });
   };
 
+  /** DQA-FR-WJTC. */
+  const submitWithRest = (words: string) => {
+    if (sendingRef.current) return;
+    for (const entry of questions) {
+      const held = drafts.recall(entry.position);
+      if (isQuestionAnswered(entry, held)) continue;
+      drafts.remember(entry.position, { ...held, ownWords: true, typed: words });
+    }
+    redraw();
+    submit();
+  };
+
   /**
    * DQA-FR-SUUU, DQA-FR-DYSP: a spoken answer is the own answer, whatever the
    * words are. DQA-FR-ITCZ, DQA-FR-YMGD: the block then moves on, and the last
@@ -502,15 +521,13 @@ export function QuestionSetBlock<Answer>({
           // was — the note belongs to the question, not to the option.
           onChange={() => write({ selected: option.position, ownWords: false })}
         />
-        <span className="discussion-questions__option">
-          {option.label}
-          {option.recommended && (
-            <>
-              {" "}
-              <span className="discussion-questions__recommended">Recommended</span>
-            </>
-          )}
-        </span>
+        <span className="discussion-questions__option">{option.label}</span>
+        {option.recommended && (
+          <>
+            {" "}
+            <span className="badge badge--accent discussion-questions__recommended">recommended</span>
+          </>
+        )}
       </label>
       {/* DQA-FR-CLHJ: the row's own description, read with its label by a
             screen reader; the visible rail is not announced. */}
@@ -732,6 +749,17 @@ export function QuestionSetBlock<Answer>({
           Next ›
         </button>
         <span className="spacer" />
+        {leaveRest && (
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            data-testid="discussion-questions-leave-rest"
+            disabled={locked}
+            onClick={() => submitWithRest(leaveRest.words)}
+          >
+            {leaveRest.label}
+          </button>
+        )}
         <button
           type="button"
           className="btn btn--sm btn--primary"

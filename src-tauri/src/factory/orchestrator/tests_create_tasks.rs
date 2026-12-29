@@ -6,6 +6,7 @@
 use super::model::{ApprovalState, FeatureTasksAnswer, TaskOrder, UnpublishedView};
 use super::ops_control::get_state_impl;
 use super::ops_create_tasks::{add_feature_tasks_impl, CreateTasks};
+use super::ops_go_tasks::go_feature_tasks_impl;
 use super::ops_items::link_task_text_impl;
 use super::ops_publish::{record_unpublished_task, set_task_order};
 use super::store::{home, load, UnpublishedTask};
@@ -340,6 +341,47 @@ fn a_retry_does_not_take_the_task_of_another_change() {
     let again = create(&h, &fx, "issue-2", &[], true).unwrap();
     assert!(again.complete, "{:?}", again.error);
     assert_ne!(again.tasks[0].item_id, other.tasks[0].item_id);
+}
+
+// FOR-FR-GXWP: a go for named tasks leaves the other tasks and the feature as
+// they are. It can stop at each write, and the same call again ends it with one
+// plan item. A task that is not of the feature is refused before the first write.
+#[test]
+fn a_go_for_named_tasks_continues_and_touches_nothing_else() {
+    for writes in 0.. {
+        let h = github();
+        let fx = FakeEffects::default();
+        let other = change(&h, &fx, "issue-2", "Other", "Text.");
+        let id = change(&h, &fx, "issue-2", "A", "Text.");
+        set_task_order(&h.handle(), &BUFFER, &fx, &id, vec!["issue-3".into()]).unwrap();
+        let before = h.fake.lock().issues.len();
+        let go =
+            |ids: &[String]| go_feature_tasks_impl(&h.handle(), &BUFFER, &fx, "issue-2", ids, true);
+        let strange = [id.clone(), "d-missing".to_string()];
+        assert_eq!(go(&strange).unwrap_err().code, "unknown_task");
+        assert!(h.fake.writes().is_empty());
+        {
+            let mut s = h.fake.lock();
+            s.writes_before_failure = Some(s.writes + writes);
+        }
+        let ids = [id.clone()];
+        let first = go(&ids).unwrap();
+        h.fake.lock().writes_before_failure = None;
+        load_plan_impl(&h.handle(), true).unwrap();
+        let answer = if first.complete { first.clone() } else { go(&ids).unwrap() };
+        assert!(answer.complete, "after {writes} writes: {:?}", answer.error);
+        let item = answer.tasks[0].item_id.clone().unwrap();
+        assert_eq!(h.fake.lock().issues.len(), before + 1, "after {writes} writes");
+        assert_eq!(approval(&h, &fx, &item), ApprovalState::Approved);
+        assert_eq!(approval(&h, &fx, "issue-2"), ApprovalState::Proposed);
+        assert_eq!(unpublished(&h, &fx), vec![view("issue-2", &other)]);
+        let state = get_state_impl(&h.handle(), &BUFFER, &fx).unwrap();
+        let made = state.items.iter().find(|i| i.item_id == item).unwrap();
+        assert_eq!(made.waits_on, ["issue-3"]);
+        if first.complete {
+            break;
+        }
+    }
 }
 
 // FOR-FR-YVYL, FOR-FR-LLEM, FOR-FR-FDHE, FOR-FR-NVRM: a Flow plan takes all

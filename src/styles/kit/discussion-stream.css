@@ -581,12 +581,11 @@
   width: min(var(--doc-page-width), calc(100% - var(--sp-3-5) * 2));
   margin: 0 auto var(--sp-3-5);
   gap: var(--sp-2-5);
-  /* The hairline that divides the block from the last message above it. It is
-     the block's own edge rather than a gap, so the block reads as the end of
-     the conversation rather than as a panel under it. */
-  border-top: 1px solid var(--border-1);
-  padding-top: var(--sp-3-5);
 }
+:is(.dds-discussion, .graduation__escalation, .dash-talk) .discussion-questions { --dq-row-inset: var(--sp-2-5); }
+/* The card of a decision holds the block with no padding, so its rows cannot stand out. */
+.dash-card .graduation__escalation .discussion-questions,
+.dash-talk .dash-card .discussion-questions { --dq-row-inset: 0px; }
 .dds-discussion .discussion-questions__handle,
 :is(.graduation__escalation, .dash-talk) .discussion-questions__handle { color: var(--fg-1); }
 .dds-discussion .discussion-questions__title,
@@ -634,7 +633,8 @@
   line-height: var(--lh-snug);
   color: var(--fg-2);
 }
-.discussion-questions__recommended { font-size: var(--fs-ui-xs); color: var(--fg-3); white-space: nowrap; }
+/* DQA-FR-ZDHL: the mark stands at the end of its row. */
+.discussion-questions__recommended { flex: none; margin-left: auto; color: var(--accent-text); }
 .dds-discussion .discussion-questions__choice[data-selected="true"] .discussion-questions__option,
 :is(.graduation__escalation, .dash-talk) .discussion-questions__choice[data-selected="true"] .discussion-questions__option {
   color: var(--fg-1);
@@ -679,6 +679,10 @@
 .dds-discussion .discussion-questions__choice--own,
 :is(.graduation__escalation, .dash-talk) .discussion-questions__choice--own { padding: 0 var(--sp-2-5); }
 
+/* The writing starts under the words of the rows. */
+:is(.dds-discussion, .graduation__escalation, .dash-talk) .discussion-questions__note-field {
+  padding-inline-start: calc(var(--sp-2-5) * 2 + var(--sp-3) - var(--dq-row-inset));
+}
 /* DQA-FR-ROXG: the note, marked by its placeholder alone. */
 .dds-discussion .discussion-questions__note-field::placeholder,
 .dds-discussion .discussion-questions__typed::placeholder,
@@ -695,35 +699,20 @@
 .dds-discussion .discussion-questions__dots,
 :is(.graduation__escalation, .dash-talk) .discussion-questions__dots { gap: var(--sp-1-5); }
 
-/* The question stands **above** the answer group rather than inside it: a
-   legend notches the border of the box it is in, and the prompt is not one of
-   the things being chosen between. So the fieldset carries no box at all here,
-   and the group below it is the card. */
-.dds-discussion .discussion-questions__question,
-:is(.graduation__escalation, .dash-talk) .discussion-questions__question {
-  background: none;
-  border: 0;
-  border-radius: 0;
-  padding: 0;
-}
+/* DQA-FR-VNKQ: the group has no box: the rows stand on the ground of the block. */
 .dds-discussion .discussion-questions__group,
 :is(.graduation__escalation, .dash-talk) .discussion-questions__group {
   display: flex;
   flex-direction: column;
   gap: var(--sp-0-5);
-  background: var(--bg-canvas);
-  border: 1px solid var(--border-1);
-  border-radius: var(--r-md);
-  padding: var(--sp-1-5);
 }
 
-/* DQA-FR-MIBQ, DQA-FR-SRMF: in this column the group is the card, and the rails
-   stand inside it. The option rows keep the spacing they have without rails.
+/* DQA-FR-MIBQ, DQA-FR-SRMF: the option rows keep the spacing they have without rails.
    DQA-FR-LFIB: the description takes the row's own top inset and line height,
    so its first line stands level with the first label. */
 .dds-discussion .discussion-questions__options,
 :is(.graduation__escalation, .dash-talk) .discussion-questions__options { gap: var(--sp-0-5); }
-/* The card's own flex rule is the more specific one, so the railed group is
+/* The flex rule above is the more specific one, so the railed group is
    made a grid again here, with the rails' own column gap. */
 .dds-discussion .discussion-questions__group--railed,
 :is(.graduation__escalation, .dash-talk) .discussion-questions__group--railed {

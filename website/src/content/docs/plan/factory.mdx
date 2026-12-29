@@ -1,7 +1,7 @@
 ---
 title: The Factory
 description: The Factory builds a whole product from a design document. You decide what to build and when work starts. Agents plan it, build it, and review it.
-specs: [DSH, PRL, DSD, FFL, TLN, GPR, FBR, DCC, INB]
+specs: [DSH, PRL, DSD, FFL, TLN, GPR, FBR, DCC, INB, DPR]
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
@@ -98,9 +98,35 @@ The marks at the left of the conversation are the way back. A filled blue mark i
 
 On another tab, select **Gerald** at the top of the window to open the same conversation. The number on this button is the count of items that wait for you.
 
+### Ask for new work
+
+Tell Gerald what you want in one sentence. He does not propose it at once. He first finds what your request touches: features of the design, specifications, items of the plan, and tasks. Then he asks what is not clear, and at least one question challenges the idea.
+
+The questions stand above the message field, with what the request touches and an answer that Gerald recommends. After your answers, he looks again. If the work became larger, or a point is still open, he asks about that. If nothing is open, he proposes the work.
+
+- To get the proposal without more questions, select **Just propose it**, or write that in your request.
+- To have an idea or a document examined with no plan at the end, write "grill me on" and its name. You get a summary of what you decided.
+
+### Decide a proposal
+
+A proposal for your request opens beside the conversation, on one page: each feature or defect with its text, and below it the full text of each task. For a change of something that exists, you see the old text and the new text. To open the page again, select the card in the conversation.
+
+| Button | What it does |
+| --- | --- |
+| **Go** | Accepts all that is on the page, adds it to the plan, approves the tasks, and starts what waits for nothing |
+| **Add to the plan only** | Adds it to the plan, and approves and starts no task |
+| **Reject…** | Rejects the proposal. Gerald reads your reason and can send a new one |
+| **Edit** | Lets you change the text of one part |
+| **Discuss** | Starts a message to Gerald about one part |
+| **Leave out** | Takes one part out of the proposal. **Take it back** puts it in again |
+
+Proposals from other discussions of the project open on the same page, from [**Waits for you**](#waits-for-you).
+
+The sentence above the buttons says what the first one does. When a proposal has no new tasks, that button is **Accept**. If two tasks can change the same files, the button is **Go…**, and the [Go window](/synthesis/plan/tasks/#give-the-go) asks which one goes first.
+
 ### What opens beside it
 
-A document, a feature, a milestone, or a run opens at the right of the conversation. When you ask Gerald to change a document, it opens there with the edits in its text. To give it the full width, select **Open in a tab**.
+A document, a proposal, a feature, a milestone, or a run opens at the right of the conversation. When you ask Gerald to change a document, it opens there with the edits in its text. To give it the full width, select **Open in a tab**.
 
 ### Waits for you
 

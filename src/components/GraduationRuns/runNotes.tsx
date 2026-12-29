@@ -20,6 +20,10 @@ import { errorLogCode } from "../../errorLogCode";
 import { logInfo, logWarn } from "../../logging";
 import { openTaskTab } from "../../state/decompositionRoutes";
 import { graduationErrorMessage, splitTyped } from "../../state/graduation/messages";
+import { loadFactoryPlan } from "../../state/factoryPlan";
+import { originIsKnown, originOf, waitsForOrigin } from "../../state/graduation/followUpOrigin";
+import { itemName } from "../Factory/tabs/tabModel";
+import { useFactoryLoad } from "../Factory/useFactoryLoad";
 import { followUpEntryId, noteEntryId } from "../../state/graduation/runEntries";
 import { showToast } from "../../state/toasts";
 import type { AgentNote, FollowUp, FollowUpDecision, GraduationRun } from "../../types";
@@ -44,8 +48,12 @@ export function notesRefusal(reason: unknown): string {
       return "This note has a task already.";
     case "unknown_follow_up":
       return "The run does not hold this follow-up now.";
+    case "no_feature":
+      return "This run belongs to no feature, so its follow-up has no place in the plan.";
     case "follow_up_decided":
       return "This follow-up has a decision already.";
+    case "follow_up_changed":
+      return "The text of the follow-up changed while you read it. Read it again.";
     case "run_not_found":
       return "The run was not found.";
     default:
@@ -195,7 +203,7 @@ export function RunNotes({ run, onChanged, onOpenTask, nowMs = Date.now() }: Run
     logInfo(["frontend"], "follow-up decision asked", { runId: run.id, followUpId: followUp.id, decision });
     perform(
       key,
-      () => api.decideFollowUp(run.id, followUp.id, decision),
+      () => api.decideFollowUp(run.id, followUp.id, decision, undefined, followUp.revision ?? 0),
       (answered) => {
         const held = answered.followUps?.find((f) => f.id === followUp.id);
         if (held) setFollowUpAnswers((all) => ({ ...all, [followUp.id]: held }));
@@ -300,6 +308,14 @@ function FollowUpsList({
   onOpenTask: (taskId: string) => void;
 }) {
   const proposed = followUps.filter((f) => f.state === "proposed").length;
+  // GRU-FR-JVPU: a run of a Factory item under a feature has a place for the task in the plan.
+  const enabled = proposed > 0;
+  const state = useFactoryLoad("factory_state", api.getFactoryState, { enabled, events: ["factory"] });
+  const plan = useFactoryLoad("factory_plan", loadFactoryPlan, { enabled, events: ["factory"] });
+  const origin = originOf(runId, state.data, plan.data);
+  const known = originIsKnown(runId, state.data, plan.data);
+  const waits = waitsForOrigin(origin);
+  const starts = origin === null ? null : waits ? `Starts after ${itemName(plan.data, state.data, waits.itemId)} merges.` : "Starts at once.";
   return (
     <section className="run-ledger" aria-label="Follow-ups" data-testid="graduation-follow-ups">
       <div className="run-ledger__head">
@@ -318,6 +334,8 @@ function FollowUpsList({
             nowMs={nowMs}
             busy={pending.has(followUpEntryId(followUp.id))}
             refusal={refusals[followUpEntryId(followUp.id)]}
+            known={known}
+            starts={starts}
             onDecide={onDecide}
             onOpenTask={onOpenTask}
           />
@@ -333,6 +351,8 @@ function FollowUpRow({
   nowMs,
   busy,
   refusal,
+  known,
+  starts,
   onDecide,
   onOpenTask,
 }: {
@@ -341,6 +361,10 @@ function FollowUpRow({
   nowMs: number;
   busy: boolean;
   refusal: string | undefined;
+  /** The feature of the run is read, so the acts are certain. */
+  known: boolean;
+  /** When its run starts, or null where the run belongs to no feature. */
+  starts: string | null;
   onDecide: (followUp: FollowUp, decision: FollowUpDecision) => void;
   onOpenTask: (taskId: string) => void;
 }) {
@@ -384,17 +408,24 @@ function FollowUpRow({
           )}
         </>
       )}
+      {followUp.state === "proposed" && starts && <p className="run-entry__meta t-meta">{starts}</p>}
       <div className="run-entry__actions">
         {followUp.state === "proposed" && (
           <>
-            <button
-              type="button"
-              className="btn btn--sm btn--ghost"
-              aria-disabled={busy || undefined}
-              onClick={() => onDecide(followUp, "accept")}
-            >
-              Create task
-            </button>
+            {!known ? null : starts === null ? (
+              <button type="button" className="btn btn--sm btn--ghost" aria-disabled={busy || undefined} onClick={() => onDecide(followUp, "accept")}>
+                Create task
+              </button>
+            ) : (
+              <>
+                <button type="button" className="btn btn--sm btn--default" aria-disabled={busy || undefined} onClick={() => onDecide(followUp, "go")}>
+                  Go
+                </button>
+                <button type="button" className="btn btn--sm btn--ghost" aria-disabled={busy || undefined} onClick={() => onDecide(followUp, "plan")}>
+                  Add to the plan only
+                </button>
+              </>
+            )}
             <button
               type="button"
               className="btn btn--sm btn--ghost"

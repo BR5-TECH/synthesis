@@ -26,6 +26,7 @@
 .comment__attachments:has(> .pp-card) { max-height: none; overflow: visible; }
 .pp-card__body { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); }
 .pp-card__row { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.pp-card__name { margin: 0; color: var(--fg-2); font-size: var(--fs-ui-md); }
 .pp-card .pp-fields { grid-template-columns: 64px minmax(0, 1fr); }
 .pp-card .pp-fields__k {
   font: 400 var(--fs-src-xs)/1.5 var(--font-mono); letter-spacing: 0; text-transform: lowercase;

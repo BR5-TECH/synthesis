@@ -215,6 +215,10 @@ export interface MapPlanProposal {
   reprepareRequestedAt?: string;
   /** MPR-FR-LDJH: when Synthesis gave the agent its follow-up turn. */
   followUpRequestedAt?: string;
+  /** MPR-FR-XWDC: what the author decided before the proposal, in one line. */
+  decided?: string;
+  /** MPR-FR-XWDC: what the work touches, in one line. */
+  touches?: string;
   rows: MapPlanRow[];
 }
 

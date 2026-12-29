@@ -10,7 +10,7 @@ use crate::graduation::{
 };
 
 use super::runs::run_item;
-use super::{accept, recommend, AdapterInputs, InboundItem, Recommendation, RecommendedAnswer};
+use super::{recommend, AdapterInputs, InboundItem, Recommendation, RecommendedAnswer};
 
 /// The notes and the follow-ups of one run record.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -71,7 +71,7 @@ fn entry_item(
     let mut out = run_item(inputs, kind, item, run_id.to_string(), at.to_string());
     out.source = Some(format!("{run_id}:{entry_id}"));
     out.title = title;
-    out.proposal_ref = Some(ProposalRef { kind: ref_kind, id: entry_id.to_string() });
+    out.proposal_ref = Some(ProposalRef::new(ref_kind, entry_id));
     out
 }
 
@@ -118,5 +118,6 @@ fn recommended(inputs: &AdapterInputs<'_>, follow_up: &FollowUp) -> Option<Recom
             &follow_up.title,
         );
     }
-    accept(&follow_up.reason, &format!("{}\n{}", follow_up.title, follow_up.description))
+    // DIB-FR-ZAAZ: its text becomes work, so the author reads it and gives the Go.
+    None
 }

@@ -4,7 +4,7 @@
  * shows; the review opens as a sheet over the Delivery canvas. The row of a
  * comment that updated the proposal names the counts of that update.
  */
-import { useCallback, useContext, useEffect, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
 
 import { formatRelative } from "../ProjectPicker";
 import {
@@ -21,23 +21,37 @@ import { openFactoryTab } from "../../state/factoryTabs";
 import { StatusWord } from "./parts";
 import { OpenItemContext, ProposalCard } from "./ProposalCard";
 
-export function MapPlanEntry({
-  discussionId,
-  proposalId,
-  proposer,
-  update,
-}: {
+export interface PlanEntryProps {
   discussionId: string;
   proposalId: string;
   /** MPV-FR-QZUD: the counts of the update that the comment made, if it made one. */
   update?: ProposalUpdateCounts;
   /** MPV-FR-AAFF: the handle of the agent whose comment carries the proposal. */
   proposer?: string;
-}) {
+}
+
+/** DPR-FR-QMTA: how the Dashboard conversation draws a proposal. Null in each other discussion. */
+export const PlanCardContext = createContext<((entry: PlanEntryProps) => ReactNode) | null>(null);
+
+export function MapPlanEntry(props: PlanEntryProps) {
+  const card = useContext(PlanCardContext);
+  return card ? card(props) : <EntryRow {...props} />;
+}
+
+/** The newest update of each proposal in the shown discussion, by proposal (MPV-FR-DXRP). */
+export const NewestProposalContext = createContext<ReadonlyMap<string, ProposalUpdateCounts | undefined> | null>(null);
+
+export function EntryRow({
+  discussionId,
+  proposalId,
+  proposer,
+  update,
+}: PlanEntryProps) {
   const { store, host } = useMapPlan();
   useSyncExternalStore(store.subscribe, store.getVersion);
   const snap = store.snapshot();
   const openItem = useContext(OpenItemContext);
+  const newest = useContext(NewestProposalContext);
 
   useEffect(() => store.want(discussionId), [store, discussionId]);
   useEffect(() => {
@@ -61,6 +75,11 @@ export function MapPlanEntry({
   // MPV-FR-KHDK: the newest comment that carries the proposal shows the card.
   if (openItem && openItem.newest.get(proposalId) === update && changesOnlyItem(proposal, openItem.itemId)) {
     return <ProposalCard proposal={proposal} proposer={proposer ?? snap.proposers.get(proposalId)} item={openItem} />;
+  }
+
+  // MPV-FR-DXRP: with no review on the surface, the card is the way to read and decide.
+  if (!host && newest?.has(proposalId) && newest.get(proposalId) === update) {
+    return <ProposalCard proposal={proposal} proposer={proposer ?? snap.proposers.get(proposalId)} item={null} />;
   }
 
   const status = proposalStatus(rowStatuses(proposal, snap.busy));

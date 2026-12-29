@@ -110,7 +110,7 @@ describe("a body this reader cannot read (DQA-FR-TSJD)", () => {
     expect(questionCardOf("1. one\n2. two", null)).toBeNull();
   });
 
-  it("DQA-FR-KYWR: a list in the question's own text stays in the text", () => {
+  it("DQA-FR-KYWR, DQA-FR-SNBP: a list in the question's own text or its context stays in the text", () => {
     // The options are the run the composer appended, which is the one closest to
     // the foot. A question that quotes a numbered list keeps it.
     const card = questionCardOf(

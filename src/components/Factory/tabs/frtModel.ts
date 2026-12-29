@@ -176,6 +176,10 @@ export function budgetSpent(run: GraduationRun): boolean {
   );
 }
 
+/** FRT-FR-AYNV, DCC-FR-QYYU: what the task does after its run is discarded. */
+export const afterDiscard = (run: GraduationRun): string =>
+  run.sentBackFromRunId ? "The task then waits for its merge again." : "The task then waits until you start it again.";
+
 /** FRT-FR-VESF: whether the failure view shows in place of the live output. */
 export const showsFailure = (run: GraduationRun): boolean => run.state === "failed" || budgetSpent(run);
 

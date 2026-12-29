@@ -9,7 +9,7 @@ use crate::factory::orchestrator::model::{
 };
 use crate::factory::orchestrator::store::UnpublishedTask;
 use crate::flow_validation::model::{FlowDocument, Hierarchy};
-use crate::project_settings::factory_settings::{AutonomyLevel, Focus};
+use crate::project_settings::factory_settings::Focus;
 
 use super::journal::JournalRecord;
 use super::model::{
@@ -187,10 +187,7 @@ pub fn next(
                 continue;
             };
             (reason, plan_items.iter().filter_map(|t| place(&t.item_id)).min())
-        } else if item.status == ItemStatus::Ready
-            && item.level != AutonomyLevel::NextGate
-            && !item.start_accepted
-        {
+        } else if item.needs_author_start() {
             (NextReason::Start, place(id))
         } else {
             continue;

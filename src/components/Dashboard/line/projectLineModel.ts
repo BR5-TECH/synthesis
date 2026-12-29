@@ -109,7 +109,7 @@ export function markOf(item: FactoryItem, nameOf: (id: string) => string): { kin
       return { kind: "none", next: "no text yet" };
     case "ready":
       if (item.waitsForSlot) return { kind: "waits", next: "waits for a free slot" };
-      return item.startAccepted || item.level === "next_gate"
+      return item.startAccepted || (item.level === "next_gate" && !item.waitsAfterDiscard)
         ? { kind: "waits", next: "starts soon" }
         : { kind: "you", next: "start it" };
     case "held":

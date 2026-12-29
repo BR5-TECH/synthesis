@@ -79,13 +79,17 @@ pub fn start_one<R: Runtime>(
     Ok(run_id)
 }
 
-/// FOR-FR-BIPY: add a run to the task record of its item.
+/// FOR-FR-BIPY: add a run to the task record of its item. FOR-FR-FJZW,
+/// FOR-FR-RGWB: the run ends the accepted start and the hold of the item in the
+/// same write, so neither starts the item again after a discard.
 fn record_run(snapshot: &Snapshot, item_id: &str, run_id: &str) -> Result<(), FactoryError> {
     update(&snapshot.home, |state| {
         let record = state.task_mut(item_id);
         if !record.runs.iter().any(|r| r == run_id) {
             record.runs.push(run_id.to_string());
         }
+        state.accepted_starts.retain(|id| id != item_id);
+        state.holds.retain(|h| h.item_id != item_id);
         Ok(())
     })
 }
@@ -325,11 +329,17 @@ fn start_stands(status: Option<ItemStatus>) -> bool {
     matches!(status, Some(S::Ready | S::Held | S::Waiting | S::Shelved))
 }
 
-/// FOR-FR-FJZW, FOR-FR-VTAO: drop the accepted starts that ended, and the holds
-/// by the Maintainer whose items are finished.
+/// FOR-FR-FJZW, FOR-FR-VTAO, FOR-FR-RGWB: drop the accepted starts that ended,
+/// the holds by the Maintainer whose items are finished, and the hold of each
+/// item that has a run. `record_run` drops the hold for a start of the Factory,
+/// so the last one is for a run that the author started outside it.
 fn drop_ended(snapshot: &Snapshot) -> Result<(), FactoryError> {
     let view = &snapshot.view;
-    let ended = |h: &Hold| h.by == HeldBy::Maintainer && !view.holds_standing.contains(&h.item_id);
+    let has_run = |id: &str| view.item(id).is_some_and(|i| i.latest_run.is_some());
+    let ended = |h: &Hold| {
+        has_run(&h.item_id)
+            || (h.by == HeldBy::Maintainer && !view.holds_standing.contains(&h.item_id))
+    };
     let stale = |id: &String| !start_stands(view.status(id));
     if !snapshot.store.accepted_starts.iter().any(stale) && !snapshot.store.holds.iter().any(ended)
     {
@@ -344,8 +354,9 @@ fn drop_ended(snapshot: &Snapshot) -> Result<(), FactoryError> {
 
 /// FOR-FR-KOML, FOR-FR-RGWB, FOR-FR-FJZW: start what the orchestrator starts by
 /// itself: each held item whose hold ended, each accepted start, and each
-/// `ready` item at the level `next_gate`, in queue order, while a slot is free. Nothing starts while paused; a hold stays
-/// until its item can start. Answers the started items.
+/// `ready` item at the level `next_gate` that does not wait after a discard
+/// (FOR-FR-GCCA), in queue order, while a slot is free. Nothing starts while
+/// paused; a hold stays until its item can start. Answers the started items.
 pub fn start_due<R: Runtime>(
     app: &AppHandle<R>,
     buffer: &'static LogBuffer,
@@ -360,14 +371,13 @@ pub fn start_due<R: Runtime>(
     if snapshot.store.pause.is_some() {
         return Ok(Vec::new());
     }
-    let ended: Vec<String> = snapshot
+    let mut due: Vec<String> = snapshot
         .view
         .holds_ended
         .iter()
         .filter(|id| !snapshot.gated.contains(*id))
         .cloned()
         .collect();
-    let mut due: Vec<String> = ended.clone();
     for id in &snapshot.view.auto_start {
         if !due.contains(id) {
             due.push(id.clone());
@@ -377,26 +387,11 @@ pub fn start_due<R: Runtime>(
     if due.is_empty() || !effects.has_free_slot(app) {
         return Ok(Vec::new());
     }
+    // FOR-FR-RGWB: a hold goes only with the run of its item (`record_run`). An
+    // item whose start was refused keeps its hold, so the next pass tries it
+    // again.
     let mut result = StartResult::default();
     start_in_order(&op, effects, &snapshot, &due, &mut result);
-    // FOR-FR-RGWB: a hold goes only when its item started. An item whose start
-    // was refused keeps its hold, so the next pass tries it again.
-    let started: Vec<&String> = ended.iter().filter(|id| result.started.contains(id)).collect();
-    if !result.started.is_empty() {
-        let removed = update(&snapshot.home, |state| {
-            state.holds.retain(|h| !started.contains(&&h.item_id));
-            state.accepted_starts.retain(|id| !result.started.contains(id));
-            Ok(())
-        });
-        // The items started, so the answer names them. A hold that stays
-        // holds nothing, because the item has a run.
-        if let Err(error) = removed {
-            op.note(
-                "factory holds of started items not removed",
-                crate::log_fields! { "code" => &error.code },
-            );
-        }
-    }
     op.done(crate::log_fields! {
         "started" => result.started.len(),
         "refused" => result.refused.len(),

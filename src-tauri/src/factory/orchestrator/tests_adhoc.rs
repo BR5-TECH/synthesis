@@ -312,6 +312,10 @@ fn the_autonomy_of_the_project_decides_the_auto_start() {
     assert_eq!(item(&h, &fx, "AH-1").level, AutonomyLevel::NextGate);
     assert_eq!(start_due(&app, &BUFFER, &fx).unwrap(), ["AH-1"]);
     assert_eq!(item(&h, &fx, "AH-1").status, ItemStatus::Running);
+    // FOR-FR-GCCA: after a discard it waits for the author.
+    fx.set_run("run-1", S::Discarded);
+    assert!(start_due(&app, &BUFFER, &fx).unwrap().is_empty());
+    assert_eq!(item(&h, &fx, "AH-1").status, ItemStatus::Ready);
 }
 
 // FOR-FR-SJGA, FOR-FR-TXHL: an ad-hoc item has the priority `normal`: it

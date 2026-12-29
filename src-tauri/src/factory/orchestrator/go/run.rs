@@ -1,7 +1,8 @@
 //! FOR-FR-MPXG to FOR-FR-RJSG: `go_factory`. Each step can run again and makes
 //! nothing twice, so the same call continues after a failure (FOR-FR-TNRU).
 //! The level is the last step, because an approved item at the level
-//! `next_gate` starts at once (FOR-FR-FVUV).
+//! `next_gate` starts at once (FOR-FR-FVUV), and one that waits after a discard
+//! starts by its accepted start (FOR-FR-RQEB).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::TryLockError;
@@ -14,7 +15,7 @@ use crate::factory::error::{
 };
 use crate::factory::settings::change_record;
 use crate::factory::FactoryError;
-use crate::logging::LogBuffer;
+use crate::logging::{log_info, Domain, LogBuffer};
 use crate::map_plan::{MapPlanRow, RowFields, RowState};
 use crate::project_settings::factory_settings::{
     AutonomyLevel, FactorySettingsRecord, FeatureMergeRule, ItemAutonomy, MergeRule,
@@ -29,7 +30,7 @@ use super::super::ready::approve_at_and_mark;
 use super::super::snapshot::Snapshot;
 use super::super::start::start_factory_runs_impl;
 use super::super::store::UnpublishedTask;
-use super::super::store::{go_lock_for, home, update, FactoryHome};
+use super::super::store::{go_lock_for, home, start_lock_for, update, FactoryHome};
 use super::cover::{cover, text_fingerprint};
 use super::model::{Creates, Go, GoAnswer, GoError, GoRecord, GoStep, Made, PackageKind, Seen};
 use super::package::{self, from_map};
@@ -384,7 +385,43 @@ impl<R: Runtime> Action<'_, R> {
             Ok(())
         })
         .map_err(plain)?;
+        self.accept_discarded().map_err(plain)?;
         self.start_adhoc(&snapshot)
+    }
+
+    /// FOR-FR-RQEB: no level starts an item that waits after a discard, so the
+    /// Go accepts its start. The start lock keeps the item from a start between
+    /// the read and the write.
+    fn accept_discarded(&self) -> Result<(), FactoryError> {
+        let lock = start_lock_for(&self.home.project_key);
+        let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
+        let snapshot = self.snapshot()?;
+        let again: Vec<String> =
+            self.go
+                .seen
+                .iter()
+                .filter_map(|s| self.item_of(&snapshot, &s.id))
+                .filter(|id| {
+                    snapshot.view.item(id).is_some_and(|i| {
+                        i.waits_after_discard && i.level == AutonomyLevel::NextGate
+                    })
+                })
+                .collect();
+        if again.is_empty() {
+            return Ok(());
+        }
+        update(&self.home, |state| {
+            again.iter().for_each(|id| state.accept_start(id));
+            Ok(())
+        })?;
+        log_info(
+            self.app,
+            self.buffer,
+            &[Domain::Backend],
+            "factory go accepted starts after a discard",
+            crate::log_fields! { "items" => again.join(",") },
+        );
+        Ok(())
     }
 
     /// No level holds for an ad-hoc item, so the Go starts it. A pause and a

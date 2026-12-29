@@ -188,6 +188,8 @@ fn the_next_items_start_with_the_focus() {
         [row("f3", N::Plan, false)],
         "d1 starts on its own, t1 is merged, and f2 is on the shelf"
     );
+    items[6].waits_after_discard = true;
+    assert_eq!(run(&items, &[], &[], &[])[0], row("d1", N::Start, false), "after a discard");
 }
 
 /// FBR-FR-PBDD: an item that the plan does not hold is left out, and a

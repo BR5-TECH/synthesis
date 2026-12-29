@@ -165,6 +165,9 @@ pub struct FactoryItem {
     pub waits_for_slot: bool,
     /// FOR-FR-HLXI, FOR-FR-FJZW: the author started the item already.
     pub start_accepted: bool,
+    /// FOR-FR-GCCA: the author discarded the work of the item, so no level
+    /// starts it again.
+    pub waits_after_discard: bool,
     pub hld: Vec<String>,
     pub off_hld: bool,
     /// FOR-FR-DQWM: the item is delivered outside the Factory.
@@ -177,6 +180,19 @@ pub struct FactoryItem {
     pub merge: Option<MergeState>,
     /// FMR-FR-HXTN: who merged it through the application, else `None`.
     pub merged_by: Option<MergedBy>,
+}
+
+impl FactoryItem {
+    /// FOR-FR-KOML, FOR-FR-GCCA, FOR-FR-FJZW: the orchestrator starts the item
+    /// by itself once it is `ready`.
+    pub fn starts_by_itself(&self) -> bool {
+        self.start_accepted || (self.level == AutonomyLevel::NextGate && !self.waits_after_discard)
+    }
+
+    /// DIB-FR-RRRB: a `ready` item that only the author starts.
+    pub fn needs_author_start(&self) -> bool {
+        self.status == ItemStatus::Ready && !self.starts_by_itself()
+    }
 }
 
 /// FOR-FR-QJMR: who paused new runs.

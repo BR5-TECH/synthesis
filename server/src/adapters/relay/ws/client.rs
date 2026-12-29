@@ -124,9 +124,7 @@ fn dispatch(
     match frame.frame_type.as_str() {
         // WSK-FR-EQRV: `client_attach` stays in the pre-authentication set, so
         // a client that re-attaches on a live socket is not thrown off it.
-        "client_attach" => {
-            attach(frame, outgoing, state, socket_id).is_some()
-        }
+        "client_attach" => attach(frame, outgoing, state, socket_id).is_some(),
 
         // WSK-FR-CJWA: the proof and the key agreement reach the worker unread.
         "client_authenticate" => {

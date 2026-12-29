@@ -78,7 +78,7 @@ base64 = "0.22"
 toml = "0.8"
 # CFR-FR-IFHX: a join keeps the layout and the unknown keys of a record. The version
 # is the one that `toml` uses.
-toml_edit = "0.20.2"
+toml_edit = "0.22"
 # CTL-FR-XVQH: the local date of an instant, for the days of the timeline. The
 # crate is already in the tree.
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

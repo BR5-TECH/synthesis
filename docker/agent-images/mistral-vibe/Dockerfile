@@ -9,7 +9,7 @@
 # AVI-FR-DHCF: Debian 13 (trixie), because the work links a prebuilt ONNX
 # Runtime archive (`ort-sys`, under the embeddings index) that calls glibc 2.38
 # functions. On an older C library the application build does not link.
-FROM node:22-trixie-slim@sha256:8eb619e402eaede1748a3c8173bffab391592812e85136452f781741c7242ddf
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 
 # AVI-FR-02: the same package floor as the Claude Code image and nothing more —
 # CA certificates, curl, Python with pip and venv, the C compiler and linker the

@@ -6,13 +6,13 @@
 # (AVI-FR-02, AVI-FR-16).
 #
 # AVI-FR-05: the base is pinned by digest, not by tag, so a rebuild a year from
-# now reproduces this foundation rather than whatever `22-trixie-slim` has
+# now reproduces this foundation rather than whatever `26-trixie-slim` has
 # come to mean by then.
 #
 # AVI-FR-DHCF: Debian 13 (trixie), because the work links a prebuilt ONNX
 # Runtime archive (`ort-sys`, under the embeddings index) that calls glibc 2.38
 # functions. On an older C library the application build does not link.
-FROM node:22-trixie-slim@sha256:8eb619e402eaede1748a3c8173bffab391592812e85136452f781741c7242ddf
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 
 # AVI-FR-02: CA certificates because the agent reaches its vendor's service over
 # TLS, curl because the vendor CLI shells out to it, and Python because

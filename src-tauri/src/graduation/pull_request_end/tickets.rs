@@ -16,11 +16,12 @@ pub(super) fn link<R: tauri::Runtime>(
     run: &GraduationRun,
     number: u64,
 ) {
-    let task_id = run.input.task_id.trim();
-    if task_id.is_empty() {
+    // RPR-FR-VKOE: a run that only wrote an OpenSpec change built nothing yet, and the
+    // run that applies the change has the task of that run.
+    let Some(task_id) = crate::graduation::proof::source_task(app, run) else {
         return;
-    }
-    let Some(ticket) = crate::delivery::github::tickets::ticket_of_task(app, task_id) else {
+    };
+    let Some(ticket) = crate::delivery::github::tickets::ticket_of_task(app, &task_id) else {
         return;
     };
     let issue =

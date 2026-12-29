@@ -140,7 +140,7 @@ fn a_ticket_of_the_plan_takes_only_its_change() {
     assert!(writes.len() == 1 && writes[0].starts_with("update_issue 51"), "{writes:?}");
 }
 
-// MPR-FR-GCDK, GDP-FR-SECQ: a ticket that changed, that closed, or that has no Type of
+// MPR-FR-GCDK, MPR-FR-ZTHU, GDP-FR-SECQ: a ticket that changed, that closed, or that has no Type of
 // the plan fails the row, and nothing is written. A comment on it changes nothing.
 #[test]
 fn a_ticket_that_moved_on_fails_the_row() {

@@ -440,6 +440,10 @@ fn canonical<'a>(list: &'a [String], name: &str) -> Option<&'a str> {
         .map(String::as_str)
 }
 
+/// PPT-FR-MADM: a repository with no issue Types, where only a setting gives an issue its
+/// kind. The agent cannot change it, so it tells the author.
+pub(super) const NO_TYPES: &str = "The repository offers no issue Types, so leave `type` out. The setting `Issues with no Type` of the project decides what such an issue is in the plan. Where it is not set, ask the author to set it.";
+
 pub(super) fn unknown_type(name: &str) -> PlanRefusal {
     invalid("unknown_type", format!("The Type {} is not offered by the repository.", echo(name)))
 }
@@ -464,6 +468,9 @@ fn unknown_status(name: &str) -> PlanRefusal {
 
 fn type_of(facts: &PlanFacts, name: &str) -> Result<String, PlanRefusal> {
     let offered = facts.types.as_deref().unwrap_or(&[]);
+    if facts.types.is_some() && offered.is_empty() {
+        return Err(invalid("unknown_type", NO_TYPES.to_string()));
+    }
     canonical(offered, name).map(str::to_string).ok_or_else(|| unknown_type(name))
 }
 

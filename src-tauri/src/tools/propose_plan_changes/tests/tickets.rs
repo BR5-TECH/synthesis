@@ -136,6 +136,11 @@ fn a_ticket_that_cannot_be_taken_is_refused() {
     ] {
         assert_eq!(refused(f.rows(rows)).code, code, "{what}");
     }
+    f.plan.h.fake.lock().types.clear();
+    let mut typed = take("t", 291);
+    typed["type"] = json!("Bug");
+    let refusal = refused(f.rows(json!([typed, text_of("t")])));
+    assert_eq!((refusal.code, refusal.message.as_str()), ("unknown_type", rows::NO_TYPES));
     f.plan.h.fake.lock().read_error = Some("github_unreachable".into());
     let rows = json!([take("t", 290), text_of("t")]);
     assert_eq!(refused(f.rows(rows)).code, "ticket_not_readable");

@@ -169,7 +169,7 @@ The comment of the first successful call of a turn: the `rationale` as the model
 - **no change proposed** — `InvalidArgs`, retryable: *"Row K changes nothing in issue N as it stands."*, or *"Row K changes nothing in milestone N as it stands."* for a milestone row
 - **bad parent row** — `InvalidArgs`, retryable: *"`parent_row` of row K must name the `key` of an earlier `create_issue` row."*, or, for a `new_task` row, *"`parent_row` of row K must name an earlier `create_issue` row whose Type is a feature."*
 - **unknown label** — `InvalidArgs`, retryable: *"The label X does not exist in the repository. This tool creates no label. Use an existing label."*
-- **unknown type** / **unknown milestone** / **unknown status** — `InvalidArgs`, retryable: *"The Type X is not offered by the repository."* / *"No milestone of the plan has the title X."* / *"The Status X is not an option of the Project."*
+- **unknown type** / **unknown milestone** / **unknown status** — `InvalidArgs`, retryable: *"The Type X is not offered by the repository."*, or, for a repository with no Types, a text that names the setting **Issues with no Type** / *"No milestone of the plan has the title X."* / *"The Status X is not an option of the Project."*
 - **blank title** also covers the title of a milestone row.
 - **not a milestone** — `NotFound`, retryable: *"Milestone number N is not a milestone of the repository."*
 - **bad due** — `InvalidArgs`, retryable: *"`due` is a date in the form YYYY-MM-DD."*

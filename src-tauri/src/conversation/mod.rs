@@ -11,6 +11,7 @@ pub mod commands;
 pub mod decisions;
 pub mod digest;
 pub mod edits;
+pub mod groups;
 pub mod labels;
 pub mod notices;
 pub mod pages;

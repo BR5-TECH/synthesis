@@ -11,7 +11,6 @@ import * as api from "../../../api";
 import type { SideThing } from "../../../state/dashboardView";
 import { openGo } from "../../../state/batchDecision";
 import { milestoneOf, type FactoryPlan } from "../../../state/factoryPlan";
-import { openProposedGo } from "../../../state/mapPlan/packages";
 import { requestTabView } from "../../../state/factoryTabRequests";
 import { factoryTabId, runEntryRequestId } from "../../../state/factoryTabs";
 import { followUpEntryId } from "../../../state/graduation/runEntries";
@@ -28,8 +27,8 @@ import { mergeReasonWords, mergeRefusalWords } from "../../Factory/tabs/mgdModel
 import { SendBackForm } from "../../Factory/tabs/SendBackForm";
 import { useFactoryLoad } from "../../Factory/useFactoryLoad";
 import { spendAmount } from "../../Factory/factoryModel";
-import { agentWaitsFact, newWorkWords, rejectWords } from "../side/waitsModel";
-import { OpenCard, type Fact } from "./CardParts";
+import { agentWaitsFact, rejectWords } from "../side/waitsModel";
+import { ClosedLine, OpenCard, QuietLine, type Fact } from "./CardParts";
 import { FollowUpActs, startWords } from "../proposal/FollowUpActs";
 import { useFollowUp } from "../proposal/useFollowUp";
 import { useDecision } from "./useDecision";
@@ -63,23 +62,21 @@ function useRun(runId: string | null) {
   return useFactoryLoad<GraduationRun | null>("card_run", load, { enabled: runId !== null, key: runId ?? "", events: ["run", "factory"] });
 }
 
-/** What the card says while its facts are read, or cannot be read. */
+/** DCC-FR-KEUL: what stands in place of the card while its facts are read, or cannot be read. */
 function Reading({ title, error, onRetry, onClose }: { title: string; error: string | null; onRetry: () => void; onClose?: () => void }) {
+  if (!error) return <QuietLine>Reading {title}…</QuietLine>;
   return (
-    <OpenCard
-      title={title}
-      onClose={onClose}
-      error={error}
-      actions={
-        error ? (
-          <button type="button" className="btn btn--default btn--sm" onClick={onRetry}>
-            Try again
-          </button>
-        ) : undefined
+    <QuietLine
+      testId="card-unread"
+      action={
+        <>
+          <Link onClick={onRetry}>Try again</Link>
+          {onClose && <Link onClick={onClose}>Close</Link>}
+        </>
       }
     >
-      {!error && <p className="dash-card__text">Reading the facts…</p>}
-    </OpenCard>
+      {title}: {error}
+    </QuietLine>
   );
 }
 
@@ -88,7 +85,9 @@ export function QuestionCard({ item, at, state, plan, onShow, onDecided, onClose
   const run = useRun(item.runId);
   const clock = useCountdownClock([item.liveUntil]);
   const title = item.itemId ? nameOf(plan, state, item.itemId) : item.title;
-  if (!run.data?.escalation) return <Reading title={item.title} error={run.error} onRetry={run.refresh} onClose={onClose} />;
+  const openRun = () => item.runId && onShow({ kind: "run", runId: item.runId, view: "question" });
+  if (!run.data) return <Reading title={item.title} error={run.error} onRetry={run.refresh} onClose={onClose} />;
+  if (!run.data.escalation) return <ClosedLine name={title} reason="The run does not wait for this answer any more." onOpen={() => void openRun()} />;
   const pass = state?.items.find((i) => i.itemId === item.itemId)?.latestRun?.pass ?? null;
   // One question is the title of the card, so the block does not say it again.
   const { questions } = run.data.escalation;
@@ -101,7 +100,7 @@ export function QuestionCard({ item, at, state, plan, onShow, onDecided, onClose
       testId="card-question"
     >
       <p className="dash-card__text">
-        <Link onClick={() => item.runId && onShow({ kind: "run", runId: item.runId, view: "question" })}>{title}</Link> waits for
+        <Link onClick={openRun}>{title}</Link> waits for
         this answer{pass !== null ? `, in pass ${pass}` : ""}.
       </p>
       <div className="dash-card__block" data-single={only ? "true" : undefined}>
@@ -268,7 +267,6 @@ export function GoCard({ item, at, state, plan, onShow, onDecided, onClose }: Wo
   return (
     <OpenCard
       title={`Go: ${item.title}?`}
-      aside={scope.kind === "package" ? newWorkWords(now.makes) : undefined}
       facts={item.from ? [["From", item.from]] : []}
       error={error}
       onClose={onClose}
@@ -294,7 +292,7 @@ export function GoCard({ item, at, state, plan, onShow, onDecided, onClose }: Wo
               type="button"
               className={choose ? "btn btn--primary btn--sm" : "btn btn--ghost btn--sm"}
               disabled={busy}
-              onClick={() => (scope.kind === "package" ? void openProposedGo(scope) : openGo({ scope, name: item.title }))}
+              onClick={() => openGo({ scope, name: item.title })}
             >
               Choose…
             </button>
@@ -313,8 +311,7 @@ export function GoCard({ item, at, state, plan, onShow, onDecided, onClose }: Wo
       </p>
       <ul className="dash-card__rows">
         {rows.slice(0, 6).map((row) => {
-          // FOR-FR-DITV: the row of a package of a defect is the defect, which has no item yet.
-          const label = row.creates?.name ?? (now.makes === "defect" ? item.title : nameOf(plan, state, row.id));
+          const label = row.creates?.name ?? nameOf(plan, state, row.id);
           return (
             <li key={row.id}>
               {!state?.items.some((i) => i.itemId === row.id) ? (

@@ -13,8 +13,8 @@ import { TypeChip } from "../../TaskDiscussion/stream/TypeChip";
 import { needsStart, statusWord } from "../queueModel";
 import { citation } from "../tabs/tabModel";
 
-/** FFL-FR-LGYS: the line of a card with nothing to start. */
-export const NOTHING_READY = "No item of this proposal is ready.";
+/** FFL-FR-LGYS: the words of a proposal with nothing to start. */
+export const NOTHING_READY = "none of them is ready now";
 
 export interface RunStartCardProps {
   itemIds: string[];
@@ -41,6 +41,18 @@ export function RunStartCard({ itemIds, factory, label, surface, onDiscuss }: Ru
     openBatchDecision(ready);
   };
 
+  const discuss = () => onDiscuss(`> ${title}\n\n`);
+  if (factory && ready.length === 0) {
+    return (
+      <p className="fac-floor__line" data-testid="run-start-card">
+        {title}: {itemIds.length === 1 ? "it is not ready now" : NOTHING_READY}
+        <button type="button" className="dash-link" onClick={discuss}>
+          Discuss
+        </button>
+      </p>
+    );
+  }
+
   return (
     <div className="dds-question fac-qp" role="group" aria-label={`Start proposal: ${title}`} data-testid="run-start-card">
       <div className="fac-qp__head">
@@ -53,12 +65,11 @@ export function RunStartCard({ itemIds, factory, label, surface, onDiscuss }: Ru
             {cited(id)} · {item ? statusWord(item, cited) : "not in the plan"}
           </p>
         ))}
-      {factory && ready.length === 0 && <p className="fac-qp__notice">{NOTHING_READY}</p>}
       <div className="fac-qp__actions">
-        <button type="button" className="btn btn--sm" disabled={ready.length === 0} onClick={review}>
+        <button type="button" className="btn btn--sm" disabled={factory === null} onClick={review}>
           Review start…
         </button>
-        <button type="button" className="btn btn--ghost btn--sm" onClick={() => onDiscuss(`> ${title}\n\n`)}>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={discuss}>
           Discuss
         </button>
       </div>

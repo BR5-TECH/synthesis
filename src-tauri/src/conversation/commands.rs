@@ -7,6 +7,7 @@ use std::time::Instant;
 use tauri::{AppHandle, Runtime};
 
 use super::decisions::{self, Decided, DecisionEntry, DecisionKind, DecisionSubject, SubjectKind};
+use super::groups::{group_of, GroupedEntry, OnlyTasks};
 use super::notices::{self, Notice};
 use super::pages::{self, DiscussionPage};
 use super::timeline::{self, TimelineDay, TimelineInputs};
@@ -138,6 +139,7 @@ pub fn load_timeline_impl<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<Timeline
                 older_conversation: older,
                 topics: &topics,
                 entries: &entries,
+                only_tasks: &OnlyTasks::read(app, roots, &entries),
             };
             Ok(timeline::days(&inputs, &timeline::local_date))
         },
@@ -177,12 +179,21 @@ pub fn list_decisions_impl<R: Runtime>(
     app: &AppHandle<R>,
     from: &str,
     to: Option<&str>,
-) -> Result<Vec<DecisionEntry>, String> {
+) -> Result<Vec<GroupedEntry>, String> {
     operation(
         app,
         "list_decisions",
-        |roots| Ok(decisions::between(decisions::read(&roots.store), from, to)),
-        |entries| crate::log_fields! { "entries" => entries.len() },
+        |roots| {
+            let entries = decisions::between(decisions::read(&roots.store), from, to);
+            let topics = topics::read(&roots.store);
+            let only_tasks = OnlyTasks::read(app, roots, &entries);
+            let grouped = |entry: DecisionEntry| GroupedEntry {
+                group: group_of(&entry, &topics, &only_tasks),
+                entry,
+            };
+            Ok(entries.into_iter().map(grouped).collect())
+        },
+        |entries: &Vec<GroupedEntry>| crate::log_fields! { "entries" => entries.len() },
     )
 }
 
@@ -232,6 +243,6 @@ pub fn list_decisions(
     app: crate::runtime::AppHandle,
     from: String,
     to: Option<String>,
-) -> Result<Vec<DecisionEntry>, String> {
+) -> Result<Vec<GroupedEntry>, String> {
     list_decisions_impl(&app, &from, to.as_deref())
 }

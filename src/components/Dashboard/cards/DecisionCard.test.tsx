@@ -24,6 +24,7 @@ import { clearQuestionSets } from "../../../state/questionSets";
 import { dashboardBackend, refuse, THREAD_ID, type DashboardBackend } from "../../../test/dashboardFixtures";
 import { publishProjectAgents } from "../../../state/agentRegistry";
 import { projectAgent } from "../../../test/editorAgentsFixtures";
+import { createRow, proposal } from "../../../test/mapPlanFixtures";
 import { takeDashboardRequest } from "../../../state/dashboardRequests";
 import { EACH_KIND, conflictOf, listOf } from "../../../test/conflicts";
 import { factoryState, hldIndex, inboxItem, item, plan, spend } from "../../../test/factoryFixtures";
@@ -209,7 +210,7 @@ describe("the card of a request from outside", () => {
     const { rerender } = show(asks);
     host = { ...host, inbox: [] };
     rerender(<DecisionCard inboxId={asks.id} title={asks.title} commentId={COMMENT} host={host} />);
-    expect(screen.getByTestId("card-closed")).toHaveTextContent("Send one alert. The questions are answered or closed.");
+    expect(screen.getByTestId("card-closed")).toHaveTextContent("Closed Send one alert. The questions are answered or closed.");
   });
 });
 
@@ -339,14 +340,16 @@ describe("the card of a Go", () => {
     await waitFor(() => expect(host.onChanged).toHaveBeenCalled());
   });
 
-  it("DCC-FR-OGOR, FOR-FR-DITV: the card of a defect that has no item yet names it, with no way to open it", async () => {
+  it("DCC-FR-QUUO, DCC-FR-OGOR, DCC-FR-UOJW: a package of another discussion has the card of its proposal, which names who asked for the work", async () => {
     const scope = { kind: "package" as const, discussionId: "rq-1", proposalId: "p1", rowKey: "f", edits: [] };
-    backend.answers.preview_factory_go = preview({ scope, makes: "defect", seen: [{ id: "f", fingerprint: "1" }], approves: ["f"], startsNow: ["f"] });
-    show({ ...go, title: "Alerts come twice", itemId: null, go: { scope, makes: "defect", approves: ["f"], starts: ["f"], withoutTask: 0 } as never });
-    const card = await screen.findByTestId("card-go");
-    expect(card).toHaveTextContent("new defect");
-    expect(within(card).getByRole("listitem")).toHaveTextContent("Alerts come twice");
-    expect(within(card).queryByRole("button", { name: "Alerts come twice" })).toBeNull();
+    backend.answers.list_map_plan_proposals = [proposal([createRow("f", "Alerts come twice", {}, { body: "One alert." })], { id: "p1", discussionId: "rq-1" })];
+    const onClose = vi.fn();
+    show({ ...go, title: "Alerts come twice", itemId: null, from: "claude", go: { scope, makes: "defect", approves: ["f"], starts: ["f"], withoutTask: 0 } as never }, {}, onClose);
+    const card = await screen.findByTestId("proposal-card");
+    expect(card).toHaveTextContent("Alerts come twice");
+    expect(card).toHaveTextContent("Fromclaude");
+    await press("Close this card");
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("DCC-FR-GZUK: with an overlap only Choose… stands, and it opens the window", async () => {
@@ -424,32 +427,55 @@ describe("a card that waits for nobody", () => {
     inboxId: "i1",
   };
 
-  it("DCC-FR-PBFN: a decided card is one line, and activating it shows the words with no act", async () => {
-    render(<DecisionCard inboxId="i1" title="Tokenize" commentId={COMMENT} host={{ ...host, entries: [entry] }} />);
-    const card = screen.getByTestId("decided-card");
-    expect(card).toHaveTextContent("Merged");
-    expect(card).toHaveTextContent("Tokenize");
-    const line = within(card).getByRole("button");
-    await userEvent.click(line);
-    expect(line).toHaveAttribute("aria-expanded", "true");
-    expect(within(card).getAllByRole("button")).toHaveLength(1);
+  it("DCC-FR-PBFN: a decided card is one quiet line, and its name opens the subject", async () => {
+    const onOpenEntry = vi.fn();
+    const decided = (one: DecisionEntry) =>
+      render(<DecisionCard inboxId="i1" title="Tokenize" commentId={COMMENT} host={{ ...host, entries: [one] }} onOpenEntry={onOpenEntry} />);
+    decided(entry);
+    expect(screen.getByTestId("decided-card")).toHaveTextContent(/^Merged Tokenize\d\d:\d\d$/);
+    await press("Tokenize");
+    expect(onOpenEntry).toHaveBeenCalledWith(entry);
+    cleanup();
+    decided({ ...entry, kind: "answer", words: "You answered: 60 days" });
+    expect(screen.getByTestId("decided-card")).toHaveTextContent("Answered Tokenize: 60 days");
+    cleanup();
+    decided({ ...entry, kind: "go", outcome: "refused", words: "You rejected work of Tokenize", reason: "Already done." });
+    expect(screen.getByTestId("decided-card")).toHaveTextContent("Rejected Tokenize: Already done.");
   });
 
-  it("DCC-FR-PBFN: a rejected card shows the reason of the author with the words", async () => {
-    const rejected: DecisionEntry = { ...entry, kind: "go", outcome: "refused", words: "You rejected work of Tokenize", reason: "Already done." };
-    render(<DecisionCard inboxId="i1" title="Tokenize" commentId={COMMENT} host={{ ...host, entries: [rejected] }} />);
-    const card = screen.getByTestId("decided-card");
-    expect(card).toHaveTextContent("Rejected");
-    expect(card).not.toHaveTextContent("Already done.");
-    await userEvent.click(within(card).getByRole("button"));
-    expect(within(card).getByText("Already done.")).toBeInTheDocument();
+  const loose = inboxItem("i", "go", { title: "Node version", proposalRef: { kind: "plan", id: "p1", discussionId: "other" } });
+  it.each<[string, InboxItem, () => Partial<CardHost>, RegExp]>([
+    ["an inbox that is not read yet", inboxItem("i", "merge", { title: "Tokenize" }), () => ({ inbox: null }), /^Reading Tokenize…$/],
+    ["an item that left with no decision", inboxItem("i", "merge", { title: "Tokenize" }), () => ({ inbox: [] }), /^Closed Tokenize\. It does not wait for you any more\.$/],
+    ["a plan proposal that is gone", loose, () => {
+      backend.answers.list_map_plan_proposals = [];
+      return {};
+    }, /^Closed the proposal\. The agent took it back\.$/],
+    ["rows of a proposal that names no discussion", inboxItem("i", "go", { title: "Node version" }), () => ({}), /Node version waits in the discussion/],
+    ["a queue proposal that is gone", inboxItem("i", "queue_proposal", { title: "Order", proposalRef: { kind: "queue", id: "q" } }), () => ({}), /^Closed Order/],
+    ["a queue that is not read yet", inboxItem("i", "queue_proposal", { title: "Order" }), () => ({ state: null }), /^Reading Order…/],
+    ["a goal that is gone", inboxItem("i", "focus_proposal", { title: "Goal", proposalRef: { kind: "focus", id: "f" } }), () => ({ brief: { focusProposal: null } as never }), /^Closed Goal/],
+    ["a question that its run ended", inboxItem("i", "run_question", { title: "Currency", runId: "r4" }), () => {
+      backend.answers.get_graduation_run = { id: "r4", state: "stopped", commits: [], followUps: [] };
+      return {};
+    }, /^Closed Currency\. The run does not wait/],
+    ["a run that cannot be read", inboxItem("i", "failed_run", { title: "Currency", runId: "r4" }), () => {
+      backend.answers.get_graduation_run = refuse("io_failed");
+      return {};
+    }, /Try again$/],
+  ])("DCC-FR-JOVB, DCC-FR-KEUL, DCC-FR-XMTY: %s is a quiet line, with no box and no dead button", async (_, shown, extra, words) => {
+    const { container } = show(shown, extra());
+    await waitFor(() => expect(container).toHaveTextContent(words));
+    expect(container.querySelector(".dash-card, .dds-question, button:disabled")).toBeNull();
   });
 
-  it("DCC-FR-XMTY: an item that left with no decision is closed, and one that is not read yet says so", () => {
-    const { rerender } = render(<DecisionCard inboxId="i1" title="Tokenize" commentId={COMMENT} host={{ ...host, inbox: null }} />);
-    expect(screen.getByTestId("decided-card")).toHaveTextContent("Reading");
-    rerender(<DecisionCard inboxId="i1" title="Tokenize" commentId={COMMENT} host={host} />);
-    expect(screen.getByTestId("card-closed")).toHaveTextContent("Closed");
+  it("DCC-FR-KEUL: Try again reads a proposal that could not be read, and its card stands", async () => {
+    backend.answers.list_map_plan_proposals = refuse("io_failed");
+    show(loose);
+    expect(await screen.findByText(/could not be read/)).toBeInTheDocument();
+    backend.answers.list_map_plan_proposals = [proposal([createRow("f", "Node version", {}, { body: "Use one." })], { id: "p1", discussionId: "other" })];
+    await press("Try again");
+    expect(await screen.findByTestId("proposal-card")).toHaveTextContent("Node version");
   });
 
   it("DCC-FR-XMTY: a decision of another surface folds the card, but not an older one or one about other work", () => {
@@ -469,6 +495,10 @@ describe("a card that waits for nobody", () => {
     expect(word("merge:r1", before, [run("answer")])).toBe("closed");
     expect(word("merge:r1", "2026-12-26T13:00:00Z", [elsewhere])).toBe("closed");
     expect(word("merge:r1", before, [{ ...elsewhere, outcome: "undone" }])).toBe("closed");
+    // The rows of a proposal have no id in the plan, so their title names them.
+    const rejected = { ...elsewhere, kind: "plan" as const, outcome: "refused" as const, subject: { kind: "item" as const, ref: null, name: "Tokenize" } };
+    expect(word("go:plan:p1", before, [rejected])).toBe("decided");
+    expect(word("go:plan:p1", before, [{ ...rejected, subject: { ...rejected.subject, name: "Other" } }])).toBe("closed");
   });
 
   it("DCC-FR-UOJW: only the card that the author opened can be closed", async () => {

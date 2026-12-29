@@ -1,4 +1,5 @@
 use super::*;
+use crate::conversation::commands::list_decisions_impl;
 use crate::conversation::decisions::{read, DecisionEntry, DecisionKind};
 use crate::conversation::edits::{record_edits, record_edits_undone, EditsDecided};
 use crate::conversation::{DecisionOutcome as O, Place, SubjectKind};
@@ -11,7 +12,7 @@ use crate::factory::orchestrator::model::{PauseReason, ProposalDecision, QueueSt
 use crate::factory::orchestrator::ops_control::{get_state_impl, record_queue_proposal, set_pause};
 use crate::factory::orchestrator::ops_items::link_task_text_impl;
 use crate::factory::orchestrator::start::start_due;
-use crate::factory::orchestrator::tests_fake::{flow_harness, FakeEffects};
+use crate::factory::orchestrator::tests_fake::{flow_harness, plan_body, FakeEffects, FLOW};
 use crate::factory::spend::model::{SpendLimit, SpendScope};
 use crate::flow_validation::model::Priority;
 use crate::logging::BUFFER;
@@ -142,6 +143,16 @@ fn a_go_writes_one_entry_with_what_it_did() {
     assert!(author.go(go(&shown.plan_revision)).unwrap().complete);
     let last = read(&w.store()).pop().unwrap();
     assert_eq!(last.words, "You gave the go for Secret feature: 1 started");
+    // CTL-FR-NUFE, CTL-FR-CYOA: the plan on this machine says if the feature has one task.
+    let title = || list_decisions_impl(&app, "2026", None).unwrap()[0].group.title.clone();
+    assert_eq!(title(), "Secret feature");
+    let mut plan = plan_body();
+    let items = plan["items"].as_array_mut().unwrap();
+    items.retain(|i| i["id"] != "t2");
+    let task = items.iter().find(|i| i["id"] == "t1").unwrap()["name"].clone();
+    plan["edges"] = serde_json::json!([]);
+    w.h.write(FLOW, &plan.to_string());
+    assert_eq!(title(), task);
 }
 
 // CTL-FR-AXKT, PCP-FR-NTEQ: edits that the author took back name the decision that

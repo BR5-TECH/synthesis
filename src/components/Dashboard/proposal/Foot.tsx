@@ -109,6 +109,7 @@ function TextForm({
 }) {
   const [text, setText] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => field.current?.focus(), []);
   return (
     <div
@@ -117,7 +118,8 @@ function TextForm({
         if (e.key !== "Escape") return;
         e.preventDefault();
         e.stopPropagation();
-        onCancel();
+        // The page gives the focus back after the click of a control that goes (DSH-FR-JCWB).
+        cancel.current?.click();
       }}
     >
       <textarea ref={field} className="input" rows={2} aria-label={label} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} />
@@ -126,7 +128,7 @@ function TextForm({
         <button type="button" className="btn btn--default btn--sm" disabled={busy || text.trim() === ""} onClick={() => onSend(text)}>
           {busy ? sending : send}
         </button>
-        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={onCancel}>
+        <button ref={cancel} type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={onCancel}>
           Cancel
         </button>
       </div>

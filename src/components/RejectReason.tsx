@@ -41,6 +41,7 @@ export function RejectReason({
   const [text, setText] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
   const form = useRef<HTMLDivElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   const id = useId();
   const reject = () => {
     if (!busy) onReject(text.trim());
@@ -64,7 +65,8 @@ export function RejectReason({
     e.preventDefault();
     e.stopPropagation();
     if (sends) reject();
-    else if (!busy) onCancel();
+    // As the click of Cancel, so the page around the form gives the focus back.
+    else cancel.current?.click();
   };
   return (
     <div ref={form} className="reject-reason" data-testid="reject-form" onKeyDown={onKeyDown}>
@@ -104,7 +106,7 @@ export function RejectReason({
         <button type="button" className="btn btn--default btn--sm" disabled={busy} onClick={reject}>
           {busy ? working : act}
         </button>
-        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={onCancel}>
+        <button ref={cancel} type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={onCancel}>
           Cancel
         </button>
       </div>

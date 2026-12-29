@@ -97,6 +97,30 @@ fn restart_stores_the_page(state: GraduationRunState) {
     assert!(fx.app.state::<GraduationState>().holder_of(&stream.id).is_none());
 }
 
+// POD-FR-AGCE, POD-FR-TZAV: a restarted step on a branch that holds the work of
+// a later run is about the work of its own task.
+#[test]
+fn a_restart_is_not_about_the_work_of_a_later_run() {
+    let fx = fixture_with_proof(Some(true));
+    let (first, stream) = missing_run(&fx);
+    let (second, _) = driven_on(&fx, &stream, &first.input.task_id, |_| Turn::work());
+    assert_eq!(second.proof.state, ProofState::Missing);
+    let other = fx.task("Another task");
+    let (later, _) = driven_on(&fx, &stream, &other, |id| proof_writing(id, PAGE));
+    assert_eq!(later.commits, vec![head_of(&stream.worktree()).to_string()]);
+    let dispatch = ScriptedDispatch::new(vec![proof_writing(&second.id, PAGE)]);
+
+    restart_proof_step_with(&fx.app, &second.id, dispatch.clone(), true).expect("accepted");
+
+    let turn = &dispatch.of_part("proof")[0];
+    let context = &turn.input["proof"];
+    assert_eq!(context["work_commit"].as_str(), second.commits.last().map(String::as_str));
+    assert_eq!(context["task_base_commit"].as_str(), first.base_commit.as_deref());
+    let mut of_task = vec!["src/panel.ts".to_string(), format!("src/{}.ts", second.id)];
+    of_task.sort();
+    assert_eq!(turn.path_list("changed_paths"), of_task);
+}
+
 // POD-FR-JZRN, POD-FR-VSOX: where the host cannot read what differs from the
 // head, the restart starts no turn and discards nothing.
 #[test]

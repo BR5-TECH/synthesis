@@ -613,7 +613,7 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
           {
             item: "proof",
             label: "Proof of delivery",
-            note: "Each run then makes one HTML page that shows its result.",
+            note: "Each run then makes one page that shows what changed, with pictures of the before and the after.",
             words: "report brief evidence",
           },
         ],

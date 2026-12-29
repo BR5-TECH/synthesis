@@ -13,6 +13,7 @@ use crate::graduation::tests::change_runs::{
 // proof beside the task of the propose run that wrote its change, and the
 // stored record names the change. A run that corrects the apply run, also
 // through an earlier correction, replaces that proof.
+// POD-FR-TZAV: that proof starts at the apply run.
 #[test]
 fn an_apply_run_stores_the_proof_beside_the_task_of_its_change() {
     let (fx, _, _) = change_fixture(ALL_DONE);
@@ -60,8 +61,13 @@ fn an_apply_run_stores_the_proof_beside_the_task_of_its_change() {
             Turn::ready(),
             proof_writing(&fix.id, PAGE),
         ]);
-        let done = fx.drive(&fix, dispatch);
-        assert_eq!(done.proof.task_id.as_deref(), Some(task.as_str()), "{text}");
+        let driven = fx.drive(&fix, dispatch.clone());
+        assert_eq!(driven.proof.task_id.as_deref(), Some(task.as_str()), "{text}");
+        // POD-FR-TZAV: the page is about the apply run and its corrections. The
+        // propose run ends the series.
+        let context = dispatch.of_part("proof")[0].input["proof"].clone();
+        assert_eq!(context["task_base_commit"].as_str(), done.base_commit.as_deref(), "{text}");
+        assert_ne!(driven.base_commit, done.base_commit, "{text}");
         let stored = crate::tasks::proof::read_stored_proof(&store_of(&fx), &task).unwrap();
         assert_eq!((stored.record.run_id, stored.record.change), (fix.id.clone(), named.clone()));
         let shown = change_status(&fx.app, Some(stream.id.as_str()), CHANGE).unwrap();

@@ -131,11 +131,14 @@ async fn dispatch_proof<R: tauri::Runtime>(
     dispatch: &dyn seams::GraduationDispatch<R>,
     driver: ProofDriver,
 ) -> Ended {
-    let work_commit = match proof_git::head_of(worktree) {
+    let work_commit = match proof_git::work_commit_of(worktree, run) {
         Ok(commit) => commit,
         Err(_) => return Ended::Missing(crate::graduation::PROOF_LAUNCH_FAILED),
     };
-    let input = proof_input::compose_proof_input(run, &work_commit);
+    // POD-FR-TZAV: `prove` records the source task before the turn.
+    let task_id = run.proof.task_id.clone().unwrap_or_default();
+    let change = pod::task_base::task_change(app, run, &task_id, worktree, &work_commit);
+    let input = proof_input::compose_proof_input(run, change, &work_commit);
     if input.validate(run.checkpoint.pass_limit).is_err() {
         return Ended::Missing(crate::graduation::PROOF_LAUNCH_FAILED);
     }

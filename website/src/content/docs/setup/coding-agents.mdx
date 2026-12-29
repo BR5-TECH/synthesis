@@ -81,16 +81,30 @@ To use another model for one kind of work, open **Per task**:
 
 | Kind of work | What it is |
 | --- | --- |
-| **Work** | The coding agent changes the code |
+| **Work** | The agent changes the code. It also corrects failed checks and conflicts |
 | **Review** | A new session reads the result |
-| **Reconciliation** | The agent joins two versions that Git cannot join |
-| **PR maintenance** | The agent repairs a failed check or a conflict of an open pull request |
+| **Reconciliation** | The agent joins your work stream with its source branch when you update the stream and Git finds a conflict |
+| **PR maintenance** | The agent writes the text of a pull request |
 
 ## Use another agent in one project
 
 In **Settings**, **Project basics**, **Project**, select **Change…** at **Agentic integration**, and select a verified agent.
 
-You can also give the review to another agent than the work. In **Settings**, **Runs**, **Implementation**, select a **Work agent** and a **Review agent**. The rows show only when a second agent is verified. The project needs an image for each agent that it uses.
+### Give each kind of work its own agent
+
+For example, Claude Code can write the code, Mistral Vibe can review it, and Codex can join a work stream with its source branch.
+
+<Steps>
+
+1. Connect each agent, and select **Verify** for it.
+2. Give the project an [agent image](/synthesis/setup/agent-image/) for each of them.
+3. In **Settings**, **Runs**, **Implementation**, select the **Work agent**, the **Review agent**, the **Reconciliation agent**, and the **PR maintenance agent**.
+
+</Steps>
+
+The rows show only when a second agent is verified. **Same as project** uses the agent of the project. Each agent uses the model and the effort that you selected for it.
+
+When a merge or a pull request has a conflict, the **Work agent** corrects it, not the **Reconciliation agent**.
 
 ## Connect an agent through A2A or ACP
 

@@ -13,7 +13,6 @@ import {
 } from "./settingsWindow";
 import { FONT_ROLE_ORDER } from "./state/fontRoles";
 import { GRADUATION_LOOP_SETTINGS } from "./state/graduationLoopSettings";
-import type { GraduationStage } from "./types";
 
 /**
  * The list of topics, sections and settings
@@ -55,8 +54,8 @@ function rowAddresses(): Set<string> {
 const FROM_A_LIST = [
   ...FONT_ROLE_ORDER.map((role) => `global/appearance:font-${role}`),
   ...GRADUATION_LOOP_SETTINGS.map(({ item }) => `project/graduation:${item}`),
-  ...(["work", "review"] satisfies GraduationStage[]).map(
-    (stage) => `project/graduation:${stage}-agent`,
+  ...["work", "review", "reconciliation", "pr-maintenance"].map(
+    (name) => `project/graduation:${name}-agent`,
   ),
 ];
 

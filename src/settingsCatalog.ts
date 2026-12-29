@@ -554,6 +554,18 @@ export const SETTINGS_TOPICS: readonly TopicDef[] = [
             when: ANOTHER_AGENT,
           },
           {
+            item: "reconciliation-agent",
+            label: "Reconciliation agent",
+            words: "cli claude codex mistral vibe stream update rebase conflict",
+            when: ANOTHER_AGENT,
+          },
+          {
+            item: "pr-maintenance-agent",
+            label: "PR maintenance agent",
+            words: "cli claude codex mistral vibe pull request text summary",
+            when: ANOTHER_AGENT,
+          },
+          {
             item: "execution-time-limit",
             label: "Execution time limit",
             note: "Bounds each conversation turn whose provider sets no turn timeout. It does not bound implementation turns, and empty uses 2 hours.",

@@ -54,6 +54,10 @@ export const SETTING_TEXTS = {
     "The coding agent that does the work of a run. Same as project uses the agent of this project. The choice is for your runs only.",
   "project/graduation/review-agent":
     "The coding agent that reviews the work. Same as project uses the agent of this project. The choice is for your runs only.",
+  "project/graduation/reconciliation-agent":
+    "The coding agent that joins a work stream with its source branch, when you update the stream and Git finds a conflict. Same as project uses the agent of this project. The Work agent corrects the conflicts of merges and pull requests.",
+  "project/graduation/pr-maintenance-agent":
+    "The coding agent that writes the text of a pull request. Same as project uses the agent of this project.",
   "project/graduation/assisted-work":
     "Synthesis watches the pull request of a run. It updates the branch, and starts an agent to correct a failed check or a merge conflict. It never merges, and it does not react to comments. The default is off.",
   "project/graduation/assist-attempts":

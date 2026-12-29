@@ -1,11 +1,11 @@
 /**
- * The Work agent and Review agent rows of the Project settings Implementation
- * section (`../../specifications/ui/SET-project-settings.md` SET-FR-EHKP
- * through SET-FR-HJJV, SET-FR-BUDZ, SET-FR-FCGN).
+ * The agent rows of the Project settings Implementation section
+ * (`../../specifications/ui/SET-project-settings.md` SET-FR-EHKP through
+ * SET-FR-HJJV, SET-FR-EMBY, SET-FR-GJWG, SET-FR-BUDZ, SET-FR-FCGN).
  *
- * The author can let one agent do the work of an implementation run and
- * another one review it: a local CLI, or a protocol backend of Global
- * settings. Each row follows the project's own agentic CLI until the author
+ * The author can give each kind of work its own agent: a local CLI, or, for
+ * the work and the review, a protocol backend of Global settings. Each row
+ * follows the project's own agentic CLI until the author
  * picks one. A pick persists at once, so the rows take no part in the
  * save-before-close sweep (SET-FR-NCSF).
  */
@@ -18,8 +18,8 @@ import { logInfo, logWarn } from "../logging";
 import {
   AI_ERRORS,
   isProtocolRef,
+  type AgentStage,
   type AgenticVendorId,
-  type GraduationStage,
   type ProjectAgenticStageIntegrations,
   type StageAgentRef,
   type StageBackendChoice,
@@ -51,9 +51,24 @@ const SAME_AS_PROJECT = "";
 /** SET-FR-FCGN: the value of the disabled entry of an empty group. */
 const NO_BACKENDS = "__no_backends";
 
-const ROWS: { stage: GraduationStage; label: string; testId: string }[] = [
-  { stage: "work", label: "Work agent", testId: "graduation-stage-work" },
-  { stage: "review", label: "Review agent", testId: "graduation-stage-review" },
+/** The stages of a graduation run, which a protocol backend can serve (SET-FR-EMBY). */
+type ServedStage = "work" | "review";
+
+interface Row {
+  stage: AgentStage;
+  /** The name of the stage in the answer of the backend. */
+  field: ServedStage | "semanticRebase" | "prMaintenance";
+  /** SET-FR-EMBY: the stage that a protocol backend serves, or none. */
+  served: ServedStage | null;
+  /** The name of the row in the settings catalog and in its test id. */
+  name: string;
+}
+
+const ROWS: Row[] = [
+  { stage: "work", field: "work", served: "work", name: "work" },
+  { stage: "review", field: "review", served: "review", name: "review" },
+  { stage: "semantic_rebase", field: "semanticRebase", served: null, name: "reconciliation" },
+  { stage: "pr_maintenance", field: "prMaintenance", served: null, name: "pr-maintenance" },
 ];
 
 /** SET-FR-EHKP / AII-FR-BGCM: the vendors a row offers, implemented ones only. */
@@ -73,7 +88,7 @@ export function offersChoice(
 ): boolean {
   if (choosableOf(stages).some((v) => v !== project)) return true;
   if ((stages.backends ?? []).some((b) => b.work.serves || b.review.serves)) return true;
-  return stages.work.overrideVendor !== null || stages.review.overrideVendor !== null;
+  return ROWS.some(({ field }) => (stages[field]?.overrideVendor ?? null) !== null);
 }
 
 /** SET-FR-NCSF: a refusal of "set project agentic stage integration" in words. */
@@ -96,8 +111,8 @@ export function stageChoiceError(e: unknown): string {
 }
 
 function StageRow(props: {
-  testId: string;
-  stageKey: GraduationStage;
+  name: string;
+  served: ServedStage | null;
   stage: StageIntegration;
   projectVendor: AgenticVendorId | null;
   choosable: AgenticVendorId[];
@@ -106,7 +121,8 @@ function StageRow(props: {
   error: string;
   onChoose: (vendor: StageAgentRef | null) => void;
 }) {
-  const { stage, choosable, backends, stageKey } = props;
+  const { stage, choosable, backends, served, name } = props;
+  const testId = `graduation-stage-${name}`;
   const selected = stage.overrideVendor ?? SAME_AS_PROJECT;
   const stored = stage.overrideVendor;
   // SET-FR-IBKP: a stored agent that no longer resolves stays selected, as
@@ -121,13 +137,13 @@ function StageRow(props: {
     props.projectVendor === null
       ? "Same as project"
       : `Same as project (${vendorName(props.projectVendor)})`;
-  const id = `${props.testId}-select`;
+  const id = `${testId}-select`;
   const protocolOverride = stored !== null && isProtocolRef(stored);
 
   return (
     <SettingsRow
-      setting={`project/graduation:${stageKey}-agent`}
-      testId={props.testId}
+      setting={`project/graduation:${name}-agent`}
+      testId={testId}
       htmlFor={id}
       below={
         <>
@@ -135,7 +151,7 @@ function StageRow(props: {
             <p
               className="t-ui-xs"
               role="status"
-              data-testid={`${props.testId}-unavailable`}
+              data-testid={`${testId}-unavailable`}
               style={{ margin: 0, color: "var(--warn)" }}
             >
               {protocolOverride
@@ -162,7 +178,8 @@ function StageRow(props: {
           if (value === NO_BACKENDS) return;
           props.onChoose(value === SAME_AS_PROJECT ? null : (value as StageAgentRef));
         }}
-        style={{ maxWidth: 280 }}
+        // One width, because the options of the rows have different lengths.
+        style={{ width: 280, maxWidth: "100%" }}
       >
         <option value={SAME_AS_PROJECT}>{sameLabel}</option>
         <optgroup label="Local CLIs">
@@ -172,49 +189,52 @@ function StageRow(props: {
             </option>
           ))}
         </optgroup>
-        <optgroup label="Protocol backends">
-          {/* SET-FR-BUDZ: a backend that does not serve this stage is
-              disabled, with its cause in words. The stored one stays
-              selectable, so the drop-down can show it (SET-FR-IBKP). */}
-          {backends.map((backend) => {
-            const suits = backend[stageKey];
-            const isStored = backend.ref === stored;
-            return (
-              <option
-                key={backend.ref}
-                value={backend.ref}
-                disabled={!suits.serves && !isStored}
-              >
-                {suits.serves
-                  ? backendSummary(backend)
-                  : `${backendSummary(backend)} (${causeWords(suits.cause)})`}
+        {/* SET-FR-EMBY: no protocol backend serves the other stages. */}
+        {served !== null && (
+          <optgroup label="Protocol backends">
+            {/* SET-FR-BUDZ: a backend that does not serve this stage is
+                disabled, with its cause in words. The stored one stays
+                selectable, so the drop-down can show it (SET-FR-IBKP). */}
+            {backends.map((backend) => {
+              const suits = backend[served];
+              const isStored = backend.ref === stored;
+              return (
+                <option
+                  key={backend.ref}
+                  value={backend.ref}
+                  disabled={!suits.serves && !isStored}
+                >
+                  {suits.serves
+                    ? backendSummary(backend)
+                    : `${backendSummary(backend)} (${causeWords(suits.cause)})`}
+                </option>
+              );
+            })}
+            {storedBackendGone && stored && (
+              <option value={stored}>{agentName(stored, backends)}</option>
+            )}
+            {/* SET-FR-FCGN: the empty group says where backends come from. */}
+            {backends.length === 0 && !storedBackendGone && (
+              <option value={NO_BACKENDS} disabled>
+                Add backends in Settings → AI providers → Agentic AI
               </option>
-            );
-          })}
-          {storedBackendGone && stored && (
-            <option value={stored}>{agentName(stored, backends)}</option>
-          )}
-          {/* SET-FR-FCGN: the empty group says where backends come from. */}
-          {backends.length === 0 && !storedBackendGone && (
-            <option value={NO_BACKENDS} disabled>
-              Add backends in Settings → AI providers → Agentic AI
-            </option>
-          )}
-        </optgroup>
+            )}
+          </optgroup>
+        )}
       </select>
     </SettingsRow>
   );
 }
 
-/** SET-FR-EHKP through SET-FR-HJJV, SET-FR-BUDZ, SET-FR-FCGN. */
+/** SET-FR-EHKP through SET-FR-HJJV, SET-FR-EMBY, SET-FR-BUDZ, SET-FR-FCGN. */
 export function GraduationStageClis() {
   /** `undefined` while the read is outstanding. */
   const [stages, setStages] = useState<ProjectAgenticStageIntegrations | undefined>(undefined);
   /** The project's own CLI, which a stage with no override follows. */
   const [project, setProject] = useState<AgenticVendorId | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const [saving, setSaving] = useState<GraduationStage | null>(null);
-  const [errors, setErrors] = useState<Record<GraduationStage, string>>({ work: "", review: "" });
+  const [saving, setSaving] = useState<AgentStage | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<AgentStage, string>>>({});
   const mounted = useRef(true);
 
   // SET-FR-HJJV: one read when the section mounts.
@@ -246,7 +266,7 @@ export function GraduationStageClis() {
   }, []);
 
   /** SET-FR-NCSF: persist one stage at once. A refusal keeps the old choice. */
-  const choose = (stage: GraduationStage, vendor: StageAgentRef | null) => {
+  const choose = (stage: AgentStage, vendor: StageAgentRef | null) => {
     setSaving(stage);
     setErrors((prev) => ({ ...prev, [stage]: "" }));
     api
@@ -281,27 +301,34 @@ export function GraduationStageClis() {
   const choosable = choosableOf(stages);
   const backends = stages.backends ?? [];
 
-  // SET-FR-EHKP: two more rows of the section, in the look of the sliders
-  // above them, and one helper line for both (SET-FR-YERT).
+  // SET-FR-EHKP: four more rows of the section, in the look of the sliders
+  // above them, and one helper text for all (SET-FR-YERT).
   return (
     <div className="set-rows" data-testid="graduation-stage-clis">
-      {ROWS.map((row) => (
-        <StageRow
-          key={row.stage}
-          testId={row.testId}
-          stageKey={row.stage}
-          stage={stages[row.stage]}
-          projectVendor={project}
-          choosable={choosable}
-          backends={backends}
-          saving={saving !== null}
-          error={errors[row.stage]}
-          onChoose={(vendor) => choose(row.stage, vendor)}
-        />
-      ))}
-      <p id="graduation-stage-clis-note" className="set-card__block t-ui-xs t-muted" style={{ margin: 0 }}>
-        The Work agent writes the change and the Review agent reviews it. A protocol backend
-        accepts steering while it runs. Each uses its own model and effort from Settings → AI providers → Agentic AI.
+      {ROWS.map((row) => {
+        // A backend of an older version answers with fewer stages.
+        const stage = stages[row.field];
+        if (!stage) return null;
+        return (
+          <StageRow
+            key={row.stage}
+            name={row.name}
+            served={row.served}
+            stage={stage}
+            projectVendor={project}
+            choosable={choosable}
+            backends={backends}
+            saving={saving !== null}
+            error={errors[row.stage] ?? ""}
+            onChoose={(vendor) => choose(row.stage, vendor)}
+          />
+        );
+      })}
+      <p id="graduation-stage-clis-note" className="set-card__block set-row__note" style={{ margin: 0 }}>
+        The Work agent writes the change, and corrects conflicts of merges and pull requests. The
+        Review agent reviews it. The Reconciliation agent joins a stream update that Git cannot
+        join. The PR maintenance agent writes pull request text. A protocol backend accepts
+        steering while it runs. Each uses its own model and effort from Settings → AI providers → Agentic AI.
         This choice applies to your own runs only.
       </p>
     </div>

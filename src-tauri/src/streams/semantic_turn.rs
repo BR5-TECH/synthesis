@@ -17,8 +17,8 @@ use crate::implementation_agents::protocol::{
     AgentTaskRequest, Cancellation, ExecutionControls, PROTOCOL_VERSION,
 };
 use crate::implementation_agents::{
-    AgentTurn, AuthorChannel, CancellationToken, TurnFailure, TurnKind, TurnObservers, TurnReport,
-    TurnWorkspace, SEMANTIC_REBASE_TARGET,
+    refusal, AgentTurn, AuthorChannel, CancellationToken, StartStep, TurnFailure, TurnKind,
+    TurnObservers, TurnReport, TurnWorkspace, SEMANTIC_REBASE_TARGET,
 };
 use crate::log_fields;
 use crate::logging::{self, Domain};
@@ -147,6 +147,29 @@ pub(super) async fn execute_semantic_turn<R: tauri::Runtime>(
         author_decisions: author_decisions(&asked.decisions),
     };
     execute(app, project_key, attempt_id, artifact, input, cancellation, dispatch).await
+}
+
+/// GRB-FR-VMUW: whether the agent of the semantic turn can start, from stored
+/// state alone. The refusal is a start refusal of `GSU-graduation-start.md`.
+pub(super) fn check_agent<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    project_key: &str,
+    dispatch: &dyn GraduationDispatch<R>,
+) -> Result<(), String> {
+    let role = TurnKind::SemanticRebase.role();
+    let agent = dispatch.agent_for(app, project_key, role, None).map_err(|failure| {
+        // The refusal is one code for every cause, so the log names the cause.
+        logging::log_warn(
+            app,
+            &logging::BUFFER,
+            &[Domain::Ai, Domain::Backend],
+            "work stream update resolved no agent",
+            log_fields! { "reason" => failure.code.clone(), "error" => failure.log_text.clone() },
+        );
+        refusal::VENDOR_EXECUTION_UNSUPPORTED.to_string()
+    })?;
+    agent.check_start(role, StartStep::Configuration)?;
+    agent.check_start(role, StartStep::Machine)
 }
 
 /// GRB-FR-LADU: the reason and the ordered question set one turn escalated

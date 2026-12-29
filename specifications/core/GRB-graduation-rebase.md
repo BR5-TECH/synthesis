@@ -44,6 +44,7 @@ Reconciling a work stream with the branch it was created from, and settling a pu
 34. **GRB-FR-VZHV** The semantic turn reaches **no Git capability of any kind**, and the guarantee is enforced rather than argued from: every repository-metadata path inside its execution directory is masked, and the executor refuses to launch the turn otherwise (per `../tools/EAC-execute-agent-cli.md` EAC-FR-41).
 35. **GRB-FR-LADU** A semantic turn that cannot choose between contradictory requirements escalates, carrying its reason and its questions to the author on exactly the terms an execution turn escalates (per `GXD-graduation-execution.md` GXD-FR-HGSU).
 36. **GRB-FR-YRHM** An update spends at most **three semantic turns** for one request. A request whose turns ran and still settled nothing answers `conflicted`, naming the paths that are still unsettled. A request where no turn ran at all rests with the typed `update_attempts_exhausted`.
+36. **GRB-FR-VMUW** An update that needs a semantic turn first asks the agent of `semantic_rebase` if it can start (per `IMA-implementation-agents.md` IMA-FR-WQCP). A refusal ends the update with its typed code (per `GSU-graduation-start.md` GSU-FR-SQRC), dispatches no turn, and moves no branch. An update that Git settles asks no agent.
     - *Why:* A failure to launch a container and a conflict an agent could not resolve ask opposite things of the author, so they are answered apart.
 37. **GRB-FR-PBJX** The author's own retry of an update grants three more semantic turns, and nothing else does. A retry re-plans the update from the pinned revision and from what the stream holds at that moment.
 38. **GRB-FR-ZQNW** An update that escalates records the reason and the questions on the stream's update record (per `WKS-work-streams.md` WKS-FR-ZKUP), as an escalation with `origin = "semantic_merge"`, on the terms `GXD-graduation-execution.md` GXD-FR-HGSU sets. It carries no resumable session, an update turn being re-planned rather than resumed.
@@ -165,7 +166,7 @@ attempt. The update record keeps `StreamMergeConflict` instead, which holds the
 path and the two side changes and no container path (per `WKS-work-streams.md`
 WKS-FR-ZKUP).
 
-Typed errors surfaced to the author by `WKS-work-streams.md`, which holds the whole list: `unsupported_conflict`, `stream_dirty`, `base_dirty`, `base_not_checked_out`, `merge_in_progress`, `stale_base_revision`, `update_attempts_exhausted`, `update_in_progress`, `update_cancelled`.
+Typed errors surfaced to the author by `WKS-work-streams.md`, which holds the whole list: `unsupported_conflict`, `stream_dirty`, `base_dirty`, `base_not_checked_out`, `merge_in_progress`, `stale_base_revision`, `update_attempts_exhausted`, `update_in_progress`, `update_cancelled`, and the start refusals of GRB-FR-VMUW.
 
 Block codes of a pull run at the apply step: `merge_dirty_side`, `merge_guard_held`, `merge_apply_failed` (GRB-FR-HUTP). Block code of a merge restart: `merge_restart_failed` (per `GRD-graduation.md` GRD-FR-LXXH). Rest reason after the pass budget: `pass_budget_exhausted` (GRB-FR-TGAZ). Rest reason after the total time limit: `total_time_limit` (GRB-FR-VTLQ).
 

@@ -10,7 +10,7 @@ import { factoryErrorMessage } from "../../../state/factoryErrors";
 import { originIsKnown, originOf, waitsForOrigin } from "../../../state/graduation/followUpOrigin";
 import { noteFollowUpRead, useFollowUpRead, type ReadText } from "../../../state/graduation/followUpRead";
 import { splitTyped } from "../../../state/graduation/messages";
-import { useActState, runAct, type ActState } from "../../../state/mapPlan/proposalActs";
+import { clearActError, useActState, runAct, type ActState } from "../../../state/mapPlan/proposalActs";
 import type { FactoryItem, FactoryState, FollowUp, FollowUpDecision, GraduationRun } from "../../../types";
 import type { DecisionContext } from "../../../types/conversation";
 import { useFactoryLoad } from "../../Factory/useFactoryLoad";
@@ -73,6 +73,7 @@ export function useFollowUp({
   const state = useActState(id);
   const seen = useFollowUpRead(id);
   const noteRead = () => {
+    clearActError(id);
     if (entry) noteFollowUpRead(id, { revision: entry.revision ?? 0, title: entry.title, text: entry.description });
   };
   const first = entry !== null && seen === null;

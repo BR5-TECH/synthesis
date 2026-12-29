@@ -140,6 +140,23 @@ describe("the parts", () => {
     expect(part("t2")).toHaveTextContent("Read each language.");
   });
 
+  it("DPR-FR-CMZE: a part that is new, or that has another title or value, has a mark", async () => {
+    const change = modifyRow("c", 7, "Other", [{ field: "body", before: "Old", after: "First" }]);
+    show([...PACKAGE, change]);
+    await screen.findByText("Read each voice.");
+    expect(screen.queryByText("changed")).toBeNull();
+    update([
+      ...PACKAGE.map((r) => (r.key === "t1" ? task("t1", "All providers", "Read **each** list.", { parentRow: "f" }) : r)),
+      task("t3", "One more", "New text.", { parentRow: "f" }),
+      modifyRow("c", 7, "Other", [{ field: "body", before: "Old", after: "Second" }]),
+    ]);
+    expect(await screen.findByText("Gerald changed 3 parts.")).toBeInTheDocument();
+    expect(part("t1").querySelector("del")).toHaveTextContent("AI providers");
+    expect(within(part("t3")).getByText("new")).toBeInTheDocument();
+    expect(within(part("c")).getByText("changed")).toBeInTheDocument();
+    expect(within(part("t2")).queryByText("changed")).toBeNull();
+  });
+
   it("DPR-FR-GOTB: an edit of a text goes with the Go, and is not marked as a change of the agent", async () => {
     show(PACKAGE);
     await press("Edit AI providers");

@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 
 import { editedFieldsOf, isEditable } from "../../../state/mapPlan/edits";
 import { rowId, rowTitle } from "../../../state/mapPlan/derive";
+import type { PartChange } from "../../../state/mapPlan/readTexts";
 import type { FactoryItem, FactoryState, MapPlanProposal, MapPlanRow } from "../../../types";
 import { bodiesOf, BodyDiffView, TextDiff } from "../../MapPlanProposal/BodyDiff";
 import { EditableFields, HeadingEdit } from "../../MapPlanProposal/EditFields";
@@ -63,7 +64,7 @@ export function ProposalPart({
   parts,
   proposal,
   agentRow,
-  seen,
+  before,
   factory,
   kindOf,
   busy,
@@ -79,8 +80,8 @@ export function ProposalPart({
   /** The proposal with the edits of the author. */
   proposal: MapPlanProposal;
   agentRow: MapPlanRow;
-  /** DPR-FR-CMZE: the text that the author saw before the agent changed it, or null. */
-  seen: string | null;
+  /** DPR-FR-CMZE: what the agent changed since the author read the part, or null. */
+  before: PartChange | null;
   factory: FactoryState | null;
   kindOf: KindOfType;
   busy: boolean;
@@ -113,6 +114,7 @@ export function ProposalPart({
         <b>{label}</b>
         {place && <span>{place}</span>}
         {edited.length > 0 && <EditedMark field="row" />}
+        {before && <span className="badge badge--ok">{before.added ? "new" : "changed"}</span>}
         <span className="dash-part__space" />
         <span className="dash-part__acts">
         {state && !out && (
@@ -179,9 +181,16 @@ export function ProposalPart({
         </EditContext.Provider>
       ) : (
         <>
-          <h4 className="dash-part__name">{rowTitle(row)}</h4>
+          <h4 className="dash-part__name">
+            {before?.title && (
+              <>
+                <del>{before.title}</del>{" "}
+              </>
+            )}
+            {rowTitle(row)}
+          </h4>
           {changes && <Fields proposal={proposal} row={row} />}
-          {changes ? bodies && <TextDiff before={bodies.before ?? ""} after={bodies.after ?? ""} /> : seen !== null && seen !== text ? <TextDiff before={seen} after={text} /> : text.trim() !== "" && <PartText text={text} />}
+          {changes ? bodies && <TextDiff before={bodies.before ?? ""} after={bodies.after ?? ""} /> : before?.text && before.text !== text ? <TextDiff before={before.text} after={text} /> : text.trim() !== "" && <PartText text={text} />}
           {children}
         </>
       )}

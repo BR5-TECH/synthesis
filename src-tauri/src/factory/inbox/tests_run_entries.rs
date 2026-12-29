@@ -135,12 +135,10 @@ fn a_follow_up_that_exists_already_is_recommended_for_dismissal() {
     let items = fx.items_with(&map);
     let answer = |id: &str| {
         let item = items.iter().find(|i| i.id == id).unwrap();
-        let found = item.recommendation.clone().unwrap();
-        (found.answer, found.reason)
+        item.recommendation.as_ref().map(|r| r.answer)
     };
-    use RecommendedAnswer::*;
-    assert_eq!(answer("follow_up:r1:f1"), (Accept, "A private reason".to_string()));
-    assert_eq!(answer("follow_up:r1:f2").0, Dismiss);
+    assert_eq!(answer("follow_up:r1:f1"), None, "the author reads it and gives the Go");
+    assert_eq!(answer("follow_up:r1:f2"), Some(RecommendedAnswer::Dismiss));
 }
 
 // DIB-FR-PGHP, DIB-FR-SHUT: every run of a Factory item counts, an older run

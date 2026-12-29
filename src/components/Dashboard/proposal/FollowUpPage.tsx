@@ -43,6 +43,12 @@ export function FollowUpPage({
   const noteRead = useRef(review.noteRead);
   noteRead.current = review.noteRead;
   useEffect(() => () => noteRead.current(), []);
+  // DPR-FR-FHLS: the author opened it, so Escape closes it.
+  const part = useRef<HTMLElement>(null);
+  const shows = entry !== null;
+  useEffect(() => {
+    if (shows) part.current?.focus({ preventScroll: true });
+  }, [shows]);
   if (!entry) {
     return (
       <p className="dash-side__note" role="status">
@@ -61,7 +67,7 @@ export function FollowUpPage({
         </p>
       )}
       <div className="dash-proposal__body">
-        <section className="dash-part" aria-label={entry.title}>
+        <section className="dash-part" aria-label={entry.title} tabIndex={-1} ref={part}>
           <div className="dash-part__head">
             <b>{entry.kind === "defect" ? "Follow-up, a defect" : "Follow-up"}</b>
             {open && review.origin && <span>starts {startWords(review, factory, plan)}</span>}

@@ -44,6 +44,11 @@ export function useActState(id: string): ActState {
   );
 }
 
+/** The author looks again, so the words about the last act go. */
+export function clearActError(id: string): void {
+  if (states.get(id)?.error && !states.get(id)?.busy) set(id, IDLE);
+}
+
 /** Forget every act. Tests only. */
 export function resetProposalActsForTest(): void {
   states.clear();

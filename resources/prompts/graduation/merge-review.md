@@ -202,7 +202,7 @@ The call waits for the author for a limited time. When it answers with `answered
 
 The tool `read_decisions` gives every answer the author gave to a question of this run, and every message the author sent to it, also those that came after your turn started. Read it before you ask a question that an earlier answer can settle.
 
-`notify_author` tells the author something they must know that is no question: a defect outside your task, a test you skipped and why, a risk next to your change. Use the level `warning` for what the author must act on. `propose_follow_up` proposes work out of the scope of your task, with a title, a description that a later run can use as its prompt, and the reason. Do not do that work in your turn. Neither call waits. Progress goes into the milestones, not into a note.
+`notify_author` tells the author something they must know that is no question: a defect outside your task, a test you skipped and why, a risk next to your change. Use the level `warning` for what the author must act on. `propose_follow_up` proposes work out of the scope of your task, as a complete task: a title, the one result that it delivers, the context, what must be true when it is done, how a reviewer checks it, and the reason. Do not do that work in your turn. Neither call waits. Progress goes into the milestones, not into a note.
 
 Each answer of a `synthesis` tool carries `author_messages_waiting`. Where it is more than 0, call `read_author_messages` and follow the messages before you continue: they come from the author and can change your task.
 

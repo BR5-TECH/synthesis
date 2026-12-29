@@ -7,7 +7,7 @@
 import { useState } from "react";
 
 import { rowTitle } from "../../../state/mapPlan/derive";
-import { changedRows, useReadTexts } from "../../../state/mapPlan/readTexts";
+import { changedRows, useReadTexts, type PartChange } from "../../../state/mapPlan/readTexts";
 import type { ProposalUpdateCounts } from "../../../types";
 import type { CardHost } from "../cards/DecisionCard";
 import { FoldedCard, OpenCard } from "../cards/CardParts";
@@ -36,8 +36,10 @@ export function PlanProposalCard({
   const review = useProposalReview({ discussionId, proposalId, factory: host.state, plan: host.plan, onDecided: host.onChanged, onSay: host.onSay });
   const { proposal } = review;
   const read = useReadTexts(proposalId);
-  const changed = review.held ? changedRows(review.held, read, textOf) : new Map<string, string>();
-  const show = (rowKey?: string) => host.onShow({ kind: "proposal", discussionId, proposalId, ...(rowKey ? { rowKey } : {}) });
+  const changed = review.held ? changedRows(review.held, read, textOf) : new Map<string, PartChange>();
+  // DPR-FR-FHLS: the author opened it, so the focus goes to a part, and Escape closes the page.
+  const show = (rowKey: string | undefined = proposal ? partsOf(proposal)[0]?.key : undefined) =>
+    host.onShow({ kind: "proposal", discussionId, proposalId, ...(rowKey ? { rowKey } : {}) });
   if (!proposal) {
     return (
       <FoldedCard
@@ -142,7 +144,7 @@ export function PlanProposalCard({
               <button type="button" data-state={part.row.state === "waiting" ? undefined : part.row.state} onClick={() => show(part.key)}>
                 <b>{part.number ?? i + 1}</b>
                 <span>{rowTitle(part.row)}</span>
-                {changed.has(part.key) ? <span className="badge badge--ok">changed</span> : <em>{note(part)}</em>}
+                {changed.has(part.key) ? <span className="badge badge--ok">{changed.get(part.key)?.added ? "new" : "changed"}</span> : <em>{note(part)}</em>}
               </button>
             </li>
           ))}

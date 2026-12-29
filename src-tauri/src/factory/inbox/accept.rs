@@ -76,17 +76,14 @@ where
         InboxKind::FocusProposal => {
             decide_focus_impl(app, buffer, effects, &reference.id, decision).map(|_| ())
         }
-        InboxKind::FollowUp => {
+        // DIB-FR-ZAAZ: the author gives the Go for a follow-up on its page.
+        InboxKind::FollowUp if answer == RecommendedAnswer::Dismiss => {
             let run_id = item.run_id.as_deref().ok_or_else(not_recommended)?;
-            let decision = match answer {
-                RecommendedAnswer::Accept => FollowUpDecision::Accept,
-                RecommendedAnswer::Dismiss => FollowUpDecision::Dismiss,
-            };
             crate::graduation::decide_follow_up_in_process(
                 app,
                 run_id,
                 &reference.id,
-                decision,
+                FollowUpDecision::Dismiss,
                 None,
             )
             .map(|_| ())

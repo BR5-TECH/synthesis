@@ -118,14 +118,18 @@ export function ChangedText({ change, busy, onUndo }: { change: GoChange; busy: 
   const name = newNameOf(change);
   return (
     <>
-      <button type="button" className="btn btn--sm fac-go__edit" disabled={busy} onClick={onUndo}>
-        Undo the change
-      </button>
-      {name !== null && (
-        <p className="pp-b__c fac-go__renamed">
-          <del>{change.row.fields.name}</del> <ins>{name}</ins>
+      <div className="fac-go__change-head">
+        <p className="fac-go__renamed">
+          {name !== null && (
+            <>
+              <del>{change.row.fields.name}</del> <ins>{name}</ins>
+            </>
+          )}
         </p>
-      )}
+        <button type="button" className="btn btn--sm" disabled={busy} onClick={onUndo}>
+          Undo the change
+        </button>
+      </div>
       {bodies && <TextDiff before={bodies.before ?? ""} after={bodies.after ?? ""} />}
     </>
   );

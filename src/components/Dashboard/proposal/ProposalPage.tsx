@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { rowTitle } from "../../../state/mapPlan/derive";
-import { changedRows, noteRead, useReadTexts } from "../../../state/mapPlan/readTexts";
+import { changedRows, noteRead, useReadTexts, type PartChange } from "../../../state/mapPlan/readTexts";
 import type { FactoryPlan } from "../../../state/factoryPlan";
 import type { FactoryItem, FactoryState } from "../../../types";
 import { ActButtons, ActSentence, DiscussForm, RejectForm } from "./Foot";
@@ -66,7 +66,7 @@ export function ProposalPage({
   useEffect(() => {
     if (held && read === null) noteRead(held, textOf);
   }, [held, read]);
-  const changedBefore = held ? changedRows(held, read, textOf) : new Map<string, string>();
+  const changedBefore = held ? changedRows(held, read, textOf) : new Map<string, PartChange>();
   const changed = parts.filter((p) => changedBefore.has(p.key));
 
   if (!proposal || !held) {
@@ -143,7 +143,7 @@ export function ProposalPage({
             parts={parts}
             proposal={proposal}
             agentRow={held.rows.find((r) => r.key === part.key) ?? part.row}
-            seen={changedBefore.get(part.key) ?? null}
+            before={changedBefore.get(part.key) ?? null}
             factory={factory}
             kindOf={review.kindOf}
             busy={busy}

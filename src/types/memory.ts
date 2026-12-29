@@ -63,6 +63,8 @@ export interface MemoryEntry {
 export interface RecalledEntry {
   entry: MemoryEntry;
   trust: MemoryTrust;
+  /** The check that gives the trust. */
+  checked: { actor: Actor; at: string } | null;
   /** MEM-FR-WZXS: its check date came. */
   checkDue: boolean;
   needsCheck: (MemorySource & { state: "changed" | "gone" })[];

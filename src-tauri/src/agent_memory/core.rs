@@ -404,8 +404,9 @@ impl AgentMemory {
         let (trust, check_due) = (entry.more.trust(), entry.is_due(&self.now()));
         let present = self.adapters.as_ref().and_then(|parts| parts.present.as_ref());
         let more = entry.more.clone().shown_to(present);
+        let checked = more.trusted().cloned();
         let entry = MemoryEntry { more, ..entry };
-        Recalled { entry, trust, needs_check, check_due }
+        Recalled { entry, trust, checked, needs_check, check_due }
     }
 
     /// The entries that fit in `chars`, each one whole (MEM-FR-HHEY).

@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 import { resetLogBufferForTest } from "../logging";
 import { GlobalSettings, Settings } from "../test/settingsHarness";
 import { defaultAgentAnswer, MEMORY_OWNER, otherCommand } from "../test/invokeMocks";
-import type { MemoryEntry, MemorySettings, RecalledEntry } from "../types";
+import type { Actor, ImportConcept, MemoryEntry, MemorySettings, RecalledEntry } from "../types";
 
 const entry = (id: string, over: Partial<MemoryEntry> = {}): RecalledEntry => ({
   entry: {
@@ -43,6 +43,7 @@ const entry = (id: string, over: Partial<MemoryEntry> = {}): RecalledEntry => ({
     ...over,
   },
   trust: "none",
+  checked: null,
   checkDue: false,
   needsCheck: [],
 });
@@ -51,6 +52,8 @@ let stored: RecalledEntry[] = [];
 let settings: MemorySettings;
 let refusal: string | null = null;
 let identity: string | null = MEMORY_OWNER;
+let me: { kind: string; login: string } = { kind: "human", login: "ann" };
+let answers: Record<string, () => Promise<unknown>> = {};
 let calls: [string, Record<string, unknown>][] = [];
 
 beforeEach(() => {
@@ -59,11 +62,16 @@ beforeEach(() => {
   settings = { enabled: true, review: true };
   refusal = null;
   identity = MEMORY_OWNER;
+  me = { kind: "human", login: "ann" };
+  answers = {};
   calls = [];
   invokeMock.mockReset();
   invokeMock.mockImplementation((cmd: string, args: Record<string, unknown> = {}) => {
     if (cmd.includes("agent_memory")) calls.push([cmd, args]);
+    if (answers[cmd]) return answers[cmd]();
     switch (cmd) {
+      case "resolve_comment_author_identity":
+        return Promise.resolve(me);
       case "load_default_agent":
         return defaultAgentAnswer(identity);
       case "list_agent_memory":
@@ -116,7 +124,7 @@ describe("the memory sections", () => {
     ];
     openProject();
     const row = await screen.findByTestId("memory-row");
-    for (const text of ["Decision", "Title a", "Body a", "from a discussion", "true until"]) {
+    for (const text of ["Decision", "Title a", "Body a", "It comes from a discussion", "True until"]) {
       expect(row).toHaveTextContent(text);
     }
     expect(row).toHaveTextContent("Source changed: docs/a.md");
@@ -259,5 +267,201 @@ describe("the memory sections", () => {
     expect(called("save_agent_memory_settings")).toEqual([
       { settings: { enabled: false, review: true } },
     ]);
+  });
+
+  const at = (day: string) => `2026-12-${day}T10:00:00Z`;
+  const ann: Actor = { kind: "person", id: "github.com/1", name: "ann" };
+  const ben: Actor = { kind: "person", id: "github.com/2", name: "ben" };
+  const gerald: Actor = { kind: "agent", id: MEMORY_OWNER, name: "Gerald" };
+  const facts = (row: HTMLElement) => row.querySelector(".mem-row__facts")?.textContent;
+  const day = (date: string) => new Date(at(date)).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+  // The words come from what the backend gives: the people, the writer, and the check that counts.
+  it.each<[string, Partial<MemoryEntry>, Partial<RecalledEntry>, string]>([
+    [
+      "people of a decision",
+      { people: [{ actor: ann, at: at("20") }, { actor: ben, at: at("21") }], writer: { actor: gerald, at: at("21") } },
+      { checked: { actor: ann, at: at("22") } },
+      `Decided by you and ben on ${day("21")}. Saved by Gerald. Checked by you on ${day("22")}.`,
+    ],
+    [
+      "nobody recorded",
+      { writer: { actor: null, at: at("20") } },
+      {},
+      `Decided by: not recorded. Saved by not recorded on ${day("20")}. Not checked.`,
+    ],
+    [
+      "a page",
+      { kind: "fact", sources: [{ kind: "url", ref: "https://docs.github.com/a" }], writer: { actor: gerald, at: at("20") } },
+      {},
+      `From docs.github.com. Saved by Gerald on ${day("20")}. Not checked.`,
+    ],
+    [
+      "written by hand",
+      { writer: { actor: ann, at: at("20") } },
+      { checked: { actor: ann, at: at("20") } },
+      `Saved by you on ${day("20")}. Checked by you on ${day("20")}.`,
+    ],
+    [
+      "an import that claims to be of me",
+      {
+        people: [{ actor: { ...ann, claimed: true }, at: at("01") }],
+        writer: { actor: { ...ann, claimed: true }, at: at("01") },
+        imported: { by: ben, at: at("22"), importId: "i" },
+      },
+      {},
+      `From an import by ben on ${day("22")}. The file names ann as its source. Not checked.`,
+    ],
+  ])("MMU-FR-HESF, MMU-FR-GFME, MMU-FR-NKTV: a row names who stands behind it: %s", async (_name, over, recalled, words) => {
+    stored = [{ ...entry("a", over), ...recalled }];
+    openProject();
+    const row = await screen.findByTestId("memory-row");
+    await waitFor(() => expect(facts(row)).toBe(words));
+  });
+
+  it("MMU-FR-TTMD, MMU-FR-EANL: Confirm stands where my check is missing or a date came", async () => {
+    const mine = { trust: "person" as const, checked: { actor: ann, at: at("22") } };
+    stored = [
+      entry("a"),
+      { ...entry("b"), ...mine },
+      { ...entry("c", { checkAt: "2026-12-28T00:00:00Z", tags: ["github"] }), ...mine, checkDue: true },
+      entry("d", { status: "retired" }),
+    ];
+    openProject();
+    await screen.findByRole("button", { name: "Confirm Title a" });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm Title b" })).toBeNull());
+    expect(screen.queryByRole("button", { name: "Confirm Title d" })).toBeNull();
+    const due = screen.getAllByTestId("memory-row")[2];
+    expect(due).toHaveTextContent("Check this again");
+    expect(due).toHaveTextContent("github");
+    await userEvent.click(within(due).getByRole("button", { name: "Confirm Title c" }));
+    expect(called("confirm_agent_memory_entry")).toEqual([{ owner: MEMORY_OWNER, scope: "project", id: "c" }]);
+    expect(due).toHaveFocus();
+  });
+
+  it("MMU-FR-DNFB: with no token, the section says that nobody is named", async () => {
+    stored = [entry("a")];
+    openProject();
+    await screen.findByTestId("memory-row");
+    expect(screen.queryByTestId("memory-no-github")).toBeNull();
+    cleanup();
+    me = { kind: "human", login: "" };
+    openProject();
+    expect(await screen.findByTestId("memory-no-github")).toHaveTextContent("until GitHub is connected");
+    expect(screen.getByRole("button", { name: "Connect GitHub" })).toBeInTheDocument();
+  });
+
+  it("MMU-FR-MMEF, MMU-FR-BRWB, MMU-FR-MHPD: an export asks for a place, keeps the choices after a failure, and names the file", async () => {
+    stored = [entry("a"), entry("b"), entry("c", { status: "retired" })];
+    answers.browse_for_save_path = () => Promise.resolve({ selected: { path: "/out/memory" } });
+    answers.export_agent_memory = () => Promise.reject("write_failed");
+    openProject();
+    const opener = await screen.findByRole("button", { name: "Export…" });
+    await waitFor(() => expect(opener).toBeEnabled());
+    await userEvent.click(opener);
+    const dialog = screen.getByRole("dialog", { name: "Export project memory" });
+    expect(await within(dialog).findByText(/with 2 entries/)).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("names and GitHub account numbers of people");
+    const others = within(dialog).getByRole("checkbox", { name: /replaced and forgotten entries/ });
+    expect(others).not.toBeChecked();
+    expect(within(dialog).getByRole("button", { name: "Export" })).toBeDisabled();
+    await userEvent.click(others);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Choose…" }));
+    await within(dialog).findByText("/out/memory.zip");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Export" }));
+    expect(await within(dialog).findByText("The file can not be written there.")).toBeInTheDocument();
+    expect(others).toBeChecked();
+    answers.export_agent_memory = () => Promise.resolve({ path: "/out/memory.zip", count: 3 });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Export" }));
+    expect(await screen.findByText("3 entries were written to memory.zip.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(lastCall("export_agent_memory")).toEqual({
+      owner: MEMORY_OWNER, scope: "project", includeInactive: true, destination: "/out/memory.zip",
+    });
+    await userEvent.click(opener);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(opener).toHaveFocus();
+  });
+
+  const concept = (path: string, over: Partial<ImportConcept> = {}): ImportConcept => ({
+    path, title: `Title ${path}`, body: `Body ${path}`, kind: "fact", type: "Fact", outcome: "new", reason: null,
+    similarTo: [], rule: false, people: [], writer: null, keysLeftOut: false, ...over,
+  });
+
+  it("MMU-FR-KTYW, MMU-FR-CHET, MMU-FR-OFTM, MMU-FR-YCIA, MMU-FR-BBCO: an import shows its groups, sends what is selected, and is undone", async () => {
+    answers.browse_for_file = () => Promise.resolve({ selected: { path: "/in/team.zip" } });
+    answers.preview_agent_memory_import = () =>
+      Promise.resolve({
+        title: null, okfVersion: "0.3", digest: "d1",
+        concepts: [
+          concept("a", { type: "Metric", people: [{ actor: { ...ben, claimed: true }, at: at("01") }] }),
+          concept("b", { outcome: "similar", similarTo: ["Card vault"] }),
+          concept("c", { outcome: "newer", similarTo: ["Releases"] }),
+          concept("d", { kind: "practice", type: "Practice", rule: true }),
+          concept("e", { outcome: "skipped", reason: "too_long" }),
+          concept("f", { outcome: "unchanged" }),
+        ],
+      });
+    answers.import_agent_memory = () => Promise.resolve({ importId: "i1", added: 2, updated: 1, leftOut: 0 });
+    answers.undo_agent_memory_import = () => Promise.resolve({ undone: 2, stayed: 1 });
+    openProject();
+    const opener = await screen.findByRole("button", { name: "Import…" });
+    await waitFor(() => expect(opener).toBeEnabled());
+    await userEvent.click(opener);
+    await userEvent.click(screen.getByRole("button", { name: "Choose file…" }));
+    const group = (name: string) => screen.findByRole("region", { name });
+    const added = await group("New");
+    expect(added).toHaveTextContent("Fact with the type Metric, by ben");
+    expect(added).toHaveTextContent("Body a");
+    expect(added).toHaveTextContent("Similar to “Card vault”");
+    expect(within(added).getAllByRole("checkbox").every((box) => (box as HTMLInputElement).checked)).toBe(true);
+    expect(await group("Updates an entry here")).toHaveTextContent("Newer than the text of “Releases”");
+    const rules = await group("Rules for Gerald");
+    expect(rules).toHaveTextContent("follows these as instructions");
+    expect(within(rules).getByRole("checkbox")).not.toBeChecked();
+    const left = await group("Left out");
+    expect(left).toHaveTextContent("longer than 1,000 characters");
+    expect(left).toHaveTextContent("It is here already");
+    expect(within(left).queryByRole("checkbox")).toBeNull();
+    expect(screen.getByRole("dialog")).toHaveTextContent("add their folder in Documents");
+    expect(called("import_agent_memory")).toEqual([]);
+
+    await userEvent.click(within(added).getByRole("checkbox", { name: /Title b/ }));
+    await userEvent.click(within(rules).getByRole("checkbox"));
+    await userEvent.click(screen.getByRole("button", { name: "Import 3 entries" }));
+    const done = await screen.findByTestId("memory-imported");
+    expect(done).toHaveTextContent("2 entries added, 1 updated.");
+    expect(lastCall("import_agent_memory")).toEqual({
+      owner: MEMORY_OWNER, scope: "project", path: "/in/team.zip", digest: "d1",
+      selected: [
+        { path: "a", outcome: "new" },
+        { path: "c", outcome: "newer" },
+        { path: "d", outcome: "new" },
+      ],
+    });
+    await userEvent.click(within(done).getByRole("button", { name: "Undo import" }));
+    await waitFor(() => expect(done).toHaveTextContent("1 entry stayed, because of a later change"));
+    expect(within(done).queryByRole("button")).toBeNull();
+    expect(done).toHaveFocus();
+  });
+
+  it("MMU-FR-KTYW, MMU-FR-BBCO: nothing selected imports nothing, and a file that can not be read says why", async () => {
+    answers.browse_for_file = () => Promise.resolve({ selected: { path: "/in/x.zip" } });
+    answers.browse_for_folder = () => Promise.resolve({ selected: { path: "/in/notes" } });
+    answers.preview_agent_memory_import = () => Promise.reject("bundle_empty");
+    openProject();
+    const opener = await screen.findByRole("button", { name: "Import…" });
+    await waitFor(() => expect(opener).toBeEnabled());
+    await userEvent.click(opener);
+    await userEvent.click(screen.getByRole("button", { name: "Choose file…" }));
+    expect(await screen.findByText("There is no entry in it.")).toBeInTheDocument();
+    answers.preview_agent_memory_import = () =>
+      Promise.resolve({ title: null, okfVersion: null, digest: "d", concepts: [concept("d", { kind: "preference", rule: true })] });
+    await userEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+    expect(await screen.findByRole("button", { name: "Import 0 entries" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(opener).toHaveFocus();
   });
 });

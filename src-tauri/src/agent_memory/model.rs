@@ -179,8 +179,9 @@ pub enum SourceState {
 #[serde(rename_all = "camelCase")]
 pub struct Recalled {
     pub entry: MemoryEntry,
-    /// MEM-FR-LLOI.
+    /// MEM-FR-LLOI, with the check that gives it.
     pub trust: Trust,
+    pub checked: Option<Check>,
     pub needs_check: Vec<NeedsCheck>,
     /// MEM-FR-WZXS: the check date of the entry came.
     pub check_due: bool,

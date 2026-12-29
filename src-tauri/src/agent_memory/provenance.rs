@@ -98,11 +98,17 @@ impl More {
         self.checks.iter().filter(|check| self.counts(check))
     }
 
+    /// The check that gives the trust: the newest one of a person, else the newest one.
+    pub fn trusted(&self) -> Option<&Check> {
+        self.counting().max_by_key(|check| (check.actor.is_person(), &check.at))
+    }
+
     pub fn trust(&self) -> Trust {
-        self.counting().fold(Trust::None, |trust, check| match (trust, check.actor.is_person()) {
-            (Trust::Person, _) | (_, true) => Trust::Person,
-            _ => Trust::Agent,
-        })
+        match self.trusted().map(|check| check.actor.is_person()) {
+            None => Trust::None,
+            Some(true) => Trust::Person,
+            Some(false) => Trust::Agent,
+        }
     }
 
     /// MEM-FR-KEQC: the newest check of each actor. A check of nobody is none.

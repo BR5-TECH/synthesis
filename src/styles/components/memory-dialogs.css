@@ -1,0 +1,38 @@
+/* The export and the import of the memory (MMU-memory-ui.md MMU-FR-MMEF to MMU-FR-MHPD). */
+
+/* The body alone scrolls, so a long preview never pushes the actions out of the window. */
+.modal.mem-dialog {
+  box-sizing: border-box;
+  width: 460px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+}
+.modal.mem-dialog--wide { width: 680px; }
+.modal.mem-dialog > * { flex: none; }
+.modal.mem-dialog .modal__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.mem-dialog p { margin: 0; font-size: var(--fs-ui-md); line-height: 1.5; color: var(--fg-2); }
+.mem-dialog p b { font-weight: var(--fw-medium); color: var(--fg-1); }
+.mem-dialog__head:focus { outline: none; }
+
+.mem-check, .mem-item { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-ui-md); }
+.mem-check input, .mem-item input { flex: none; margin: 3px 0 0; accent-color: var(--accent); }
+
+.mem-field { display: flex; flex-direction: column; gap: var(--sp-1); }
+.mem-field > span { font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.mem-field__line { display: flex; align-items: center; gap: var(--sp-2); }
+.mem-field__path {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-mono); font-size: var(--fs-ui-sm); color: var(--fg-1);
+}
+
+/* A group does not shrink: the body of the dialog scrolls. */
+.mem-group { flex: none; border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--bg-canvas); }
+.mem-group__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); }
+.mem-group__head strong { font-size: var(--fs-ui-md); font-weight: var(--fw-semi); color: var(--fg-1); }
+.mem-group__head span { font-size: var(--fs-ui-sm); color: var(--fg-2); }
+.mem-item { padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border-1); color: var(--fg-1); }
+.mem-item__text { min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.mem-item__body { display: block; white-space: pre-line; color: var(--fg-2); }
+.mem-item__text small { display: block; font-size: var(--fs-ui-sm); color: var(--fg-2); }

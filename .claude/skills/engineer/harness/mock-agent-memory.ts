@@ -14,6 +14,10 @@ type Any = Record<string, any>;
 /** AGR-FR-KILA: the identity of the default agent, which owns the entries. */
 export const MEMORY_OWNER = "6f0d4a52-8b1e-4c0e-9d5b-2f6f7f1c3a90";
 
+const GERALD = { kind: "agent", id: MEMORY_OWNER, name: "Gerald", model: "sonnet" };
+const person = (name: string, over: Any = {}) => ({ kind: "person", id: `github.com/${name}`, name, ...over });
+const said = (name: string, at: string) => ({ actor: person(name), at: `${at}T09:00:00Z`, commentId: "c" });
+
 let settings = { enabled: true, review: true };
 let seq = 0;
 
@@ -34,8 +38,17 @@ const entry = (id: string, scope: string, kind: string, title: string, body: str
     updatedAt: "2026-12-02T09:00:00Z",
     confirmedAt: "2026-12-20T09:00:00Z",
     usedAt: "2026-12-24T09:00:00Z",
+    tags: [],
+    checkAt: null,
+    people: [],
+    writer: { actor: GERALD, at: "2026-12-20T09:00:00Z" },
+    checks: [],
+    imported: null,
     ...over,
   },
+  trust: "none",
+  checked: null as Any | null,
+  checkDue: false,
   needsCheck: [] as Any[],
 });
 
@@ -43,12 +56,25 @@ let entries = [
   entry("m1", "author", "preference", "Short answers", "At most four sentences, with one recommendation and its reason.", { pinned: true }),
   entry("m2", "author", "preference", "Simplified Technical English", "Use it in each document, comment, and commit message."),
   entry("m3", "author", "fact", "Working hours", "The author reviews in the morning, Warsaw time.", { discussionId: "d" }),
-  entry("m4", "project", "decision", "Exports keep the page width of the editor", "A page of an export has the width that the author set for the editor, because a narrow table was not readable. The PDF export keeps its own margins.", { discussionId: "d" }),
+  entry("m4", "project", "decision", "Exports keep the page width of the editor", "A page of an export has the width that the author set for the editor, because a narrow table was not readable. The PDF export keeps its own margins.", { discussionId: "d", tags: ["export"], people: [said("ann", "2026-12-20")], pinned: true }),
   {
     ...entry("m5", "project", "fact", "Lab projects are throwaway", "Each run of the lab makes its projects again, so no data in them matters."),
     needsCheck: [{ kind: "file", ref: "docs/development.md", state: "changed" }],
   },
-  entry("m6", "project", "decision", "Freeze before the fair", "No release goes out before the fair in May.", { expiresAt: "2027-05-10T23:59:59Z" }),
+  entry("m6", "project", "decision", "Freeze before the fair", "No release goes out before the fair in May.", { expiresAt: "2027-05-10T23:59:59Z", people: [said("raver119", "2026-12-22"), said("ben", "2026-12-23")], tags: ["release"] }),
+  {
+    ...entry("m8", "project", "fact", "The GitHub stacks API needs Enterprise Server 3.21", "Older servers answer with 404. The app then uses normal pull requests.", {
+      sources: [{ kind: "url", ref: "https://docs.github.com/en/rest/stacks" }], checkAt: "2026-12-28T00:00:00Z", tags: ["github"],
+    }),
+    trust: "agent",
+    checked: { actor: GERALD, at: "2026-12-26T09:00:00Z" },
+    checkDue: true,
+  },
+  entry("m9", "project", "fact", "The staging system has test data only", "It is safe to erase it at any time.", {
+    imported: { by: person("raver119"), at: "2026-12-28T09:00:00Z", importId: "i0" },
+    people: [{ ...said("ben", "2026-11-02"), actor: person("ben", { claimed: true }) }],
+    writer: { actor: person("ben", { claimed: true }), at: "2026-11-02T09:00:00Z" },
+  }),
   entry("m7", "project", "decision", "Payments use Stripe", "Payments go through Stripe in every region.", { status: "superseded", supersededBy: "m4" }),
 ];
 
@@ -86,6 +112,30 @@ function demoDream() {
   return { id: "n1", startedAt: at, endedAt: at, outcome: "done", calls: 6, inputTokens: 41_000, changes };
 }
 
+/** OKF contract surface `ImportPreview`: one concept for each group and reason. */
+function demoPreview() {
+  const claimed = (name: string) => ({ ...said(name, "2026-12-09"), actor: person(name, { claimed: true }) });
+  const concept = (path: string, title: string, body: string, over: Any = {}) => ({
+    path, title, body, kind: "fact", type: "Fact", outcome: "new", reason: null, similarTo: [] as string[], rule: false,
+    people: [claimed("ben")], writer: { ...GERALD, claimed: true }, keysLeftOut: false, ...over,
+  });
+  return {
+    title: "Payments",
+    okfVersion: "0.3",
+    digest: "d1",
+    concepts: [
+      concept("decisions/refunds.md", "Refunds go through the ledger service", "The ledger is the one place that knows the balance.", { kind: "decision", type: "Decision" }),
+      concept("facts/vault.md", "The card vault runs in one region", "It is in Frankfurt, and a second region is planned.", { outcome: "similar", similarTo: ["Card vault runs in Frankfurt"] }),
+      concept("metrics/margin.md", "Gross margin", "Net amount less the full cost of the goods.", { type: "Metric", people: [], writer: { kind: "agent", id: "docs-agent/1.0", name: "docs-agent/1.0", claimed: true }, keysLeftOut: true }),
+      concept("decisions/freeze.md", "Freeze before the fair", "No release goes out in May.", { kind: "decision", type: "Decision", outcome: "newer", similarTo: ["Freeze before the fair"] }),
+      concept("preferences/risk.md", "Name the risk before the solution", "Say first what can go wrong.\nThen give one solution.", { kind: "preference", type: "Preference", rule: true }),
+      concept("playbooks/incident.md", "Incident playbook", "", { type: "Playbook", outcome: "skipped", reason: "too_long" }),
+      concept("facts/old.md", "Old margin formula", "", { outcome: "skipped", reason: "not_current" }),
+      concept("facts/lab.md", "Lab projects are throwaway", "Each run makes them again.", { outcome: "unchanged" }),
+    ],
+  };
+}
+
 /** `undefined` for a command that is not one of the memory. */
 export function memoryCommand(cmd: string, a: Any): unknown {
   if (!cmd.includes("agent_memory") && cmd !== "list_agent_dreams") return undefined;
@@ -105,10 +155,10 @@ export function memoryCommand(cmd: string, a: Any): unknown {
       });
     }
     case "save_agent_memory_entry": {
-      if (/sk-|ghp_|password/i.test(`${a.task.title} ${a.task.body}`)) throw "memory_secret";
+      if (/sk-|ghp_|password/i.test(`${a.draft.title} ${a.draft.body}`)) throw "memory_secret";
       const now = new Date().toISOString();
-      const next = entry(found?.entry.id ?? `n${++seq}`, a.scope, a.task.kind, a.task.title, a.task.body, {
-        expiresAt: a.task.expiresAt ? `${a.task.expiresAt}T23:59:59Z` : null,
+      const next = entry(found?.entry.id ?? `n${++seq}`, a.scope, a.draft.kind, a.draft.title, a.draft.body, {
+        expiresAt: a.draft.expiresAt ? `${a.draft.expiresAt}T23:59:59Z` : null,
         updatedAt: now,
         confirmedAt: now,
       });
@@ -119,6 +169,32 @@ export function memoryCommand(cmd: string, a: Any): unknown {
       if (!found) throw "memory_not_found";
       entries = entries.map((e) => (e === found ? { ...e, entry: { ...e.entry, pinned: a.pinned } } : e));
       return found.entry;
+    case "confirm_agent_memory_entry": {
+      if (!found) throw "memory_not_found";
+      const checked = { actor: person("raver119"), at: new Date().toISOString() };
+      const next = { ...found, trust: "person", checked, checkDue: false, needsCheck: [] };
+      entries = entries.map((e) => (e === found ? next : e));
+      return next.entry;
+    }
+    case "export_agent_memory":
+      if (String(a.destination).includes("readonly")) throw "write_failed";
+      return { path: a.destination, count: entries.filter(({ entry: e }) => e.scope === a.scope && (a.includeInactive || e.status === "active")).length };
+    case "preview_agent_memory_import":
+      return demoPreview();
+    case "import_agent_memory": {
+      const added = demoPreview().concepts.filter((c) => a.selected.some((s: Any) => s.path === c.path));
+      const imported = { by: person("raver119"), at: new Date().toISOString(), importId: "i1" };
+      entries = [
+        ...added.map((c, at) => entry(`i1-${at}`, a.scope, c.kind, c.title, c.body, { imported, people: c.people, writer: { actor: c.writer, at: imported.at } })),
+        ...entries,
+      ];
+      return { importId: "i1", added: added.length, updated: 0, leftOut: 0 };
+    }
+    case "undo_agent_memory_import": {
+      const before = entries.length;
+      entries = entries.filter((e) => e.entry.imported?.importId !== a.importId);
+      return { undone: before - entries.length, stayed: 0 };
+    }
     case "erase_agent_memory":
       entries = entries.filter((e) => (a.id ? e.entry.id !== a.id : e.entry.scope !== a.scope));
       return null;

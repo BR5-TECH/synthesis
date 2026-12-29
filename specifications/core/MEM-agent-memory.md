@@ -190,8 +190,8 @@ MemoryEntry {
   created_at, updated_at, confirmed_at, used_at   // confirmed_at: MEM-FR-LXRF
 }
 Outcome     { id, outcome, reason? }   // "new" | "similar" | "newer" | "older" | "unchanged" | "skipped"
-Recalled    { entry: MemoryEntry, trust, needs_check: { kind, ref, state }[], check_due }
-              // trust: "person" | "agent" | "none"; state: "changed" | "gone"; check_due: bool
+Recalled    { entry: MemoryEntry, trust, checked, needs_check: { kind, ref, state }[], check_due }
+              // trust: "person" | "agent" | "none"; checked: the check that gives the trust | null; state: "changed" | "gone"; check_due: bool
 Episode     { discussion_id, subject, agent, at, request, answer }
 MemoryEvent { id, owner, scope, at, change, entry_id, title, actor, cause, turn_id, dream_id, import_id, reason,
               kind, merged, undoable, undone }

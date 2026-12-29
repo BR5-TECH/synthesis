@@ -18,6 +18,7 @@ import type { FactoryDiscussionTarget, FactoryItem } from "../../types";
 import { Modal } from "../TasksPanelParts";
 import { isMacPlatform } from "../../platform";
 import { GoFactCells, useGoFacts } from "./GoFacts";
+import { GoReviewScope } from "./goChanges";
 import { GoOverlaps } from "./GoOverlaps";
 import { GoWindow } from "./GoWindow";
 import {
@@ -229,6 +230,9 @@ function BatchDecisionModal({ request }: { request: BatchDecisionRequest }) {
 export function BatchDecisionHost() {
   const request = useBatchDecision();
   if (!request) return null;
-  if (request.go) return <GoWindow key={request.id} go={request.go} />;
-  return <BatchDecisionModal key={request.id} request={request} />;
+  return (
+    <GoReviewScope key={request.id}>
+      {request.go ? <GoWindow go={request.go} /> : <BatchDecisionModal request={request} />}
+    </GoReviewScope>
+  );
 }

@@ -32,6 +32,7 @@ fn view(state: RequestState, status: Option<ItemStatus>) -> RequestView {
         discussion_id: "d1".into(),
         state,
         failure: None,
+        questions_context: None,
         questions: Vec::new(),
         proposed: Vec::new(),
         work: status.map(work).into_iter().collect(),

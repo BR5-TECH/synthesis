@@ -6,7 +6,7 @@
 import { createContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { formatRelative } from "../ProjectPicker";
-import { isRetryable, notApprovedText, proposalStatus, rowId, rowStatuses, type RowStatus } from "../../state/mapPlan/derive";
+import { isRetryable, notApprovedText, proposalStatus, rowId, rowStatuses, rowTitle, type RowStatus } from "../../state/mapPlan/derive";
 import type { MapPlanProposal, MapPlanRow, ProposalUpdateCounts } from "../../types";
 import { usePlanProperties } from "../Flow/properties/context";
 import { readyNote } from "../Flow/properties/StatusControl";
@@ -29,6 +29,17 @@ export const OpenItemContext = createContext<OpenItem | null>(null);
 const FIELD_NAMES: Readonly<Record<string, string>> = {
   body: "description",
   ...Object.fromEntries(FIELD_ORDER.map(({ field, label }) => [field, label === "HLD" ? label : label.toLowerCase()])),
+};
+
+/** MPV-FR-DXRP: what a row is, where the card stands for a whole proposal. */
+const NAMED: Readonly<Record<MapPlanRow["kind"], string>> = {
+  create_issue: "New plan item",
+  modify_issue: "Change of a plan item",
+  create_milestone: "New milestone",
+  modify_milestone: "Change of a milestone",
+  new_draft: "New task",
+  modify_draft: "Change of a task",
+  drop_draft: "Task to remove",
 };
 
 /** MPV-FR-JNFH: the fields of a failed row by outcome, in words. */
@@ -56,7 +67,8 @@ export function ProposalCard({
 }: {
   proposal: MapPlanProposal;
   proposer: string | undefined;
-  item: OpenItem;
+  /** The open item, or null on a surface with no review (MPV-FR-DXRP). */
+  item: OpenItem | null;
 }) {
   const { store, host } = useMapPlan();
   const snap = store.snapshot();
@@ -71,10 +83,11 @@ export function ProposalCard({
   const read = plan?.readReadyEffect;
   const sets = statusOf(view);
   const waits = status === "pending";
+  const itemId = item?.itemId ?? null;
   useEffect(() => {
-    if (waits && sets !== null) read?.(item.itemId);
-  }, [waits, sets, read, item.itemId]);
-  const effect = plan?.readyEffect(item.itemId);
+    if (waits && sets !== null && itemId !== null) read?.(itemId);
+  }, [waits, sets, read, itemId]);
+  const effect = itemId === null ? undefined : plan?.readyEffect(itemId);
   const note = effect?.status === sets ? readyNote(effect) : undefined;
 
   const run = async (work: () => Promise<unknown>) => {
@@ -103,13 +116,18 @@ export function ProposalCard({
   return (
     <section className="dds-question pp-card" aria-label="Proposed changes" data-testid="proposal-card" data-status={status}>
       <header className="dds-question__head">
-        <span className="badge badge--ok">change</span>
+        <span className="badge badge--ok">{item ? "change" : "proposal"}</span>
         {proposer && <span className="dds-question__author">{proposer}</span>}
         <span className="dds-stream__time">{formatRelative(proposal.createdAt)}</span>
       </header>
       <div className="pp-card__body">
         {view.rows.map((row) => (
           <div key={row.key} className="pp-card__row">
+            {item === null && (
+              <p className="pp-card__name">
+                {NAMED[row.kind]}: <b>{rowTitle(row)}</b>
+              </p>
+            )}
             <Fields proposal={view} row={row} />
             <BodyDiffView row={row} />
           </div>
@@ -162,7 +180,7 @@ export function ProposalCard({
             type="button"
             className="btn btn--ghost btn--sm pp-card__review"
             onClick={() => {
-              item.beforeReview();
+              item?.beforeReview();
               host.showDelivery();
               store.openReview(proposal.discussionId, proposal.id);
             }}

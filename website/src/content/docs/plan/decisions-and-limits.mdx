@@ -30,11 +30,23 @@ In the list, <kbd>J</kbd> and <kbd>K</kbd> move between the rows, and <kbd>A</kb
 | `go` | A [Go](/synthesis/plan/tasks/#give-the-go) for new or ready work |
 | `edits` | A decision on the edits of a design document |
 | `queue`, `goal` | A decision on a new order or a new goal that Gerald proposes |
-| `follow-up` | A decision on work that an agent found during a run |
+| `follow-up` | A decision on [work that an agent found](#decide-a-follow-up) during a run |
 | `conflict` | A choice [between two versions](/synthesis/work/two-versions/) of the same thing. It opens beside the conversation, and not as a card |
 | `merge` | A merge, or a reason to send the work back |
 
-For edits, order, goals, and follow-ups, Synthesis recommends an answer. When two or more rows have one, **Accept … recommendations…** lists them, and you accept the ones that you select. Each other row needs its own decision.
+For edits, order, and goals, Synthesis recommends an answer. It also recommends to dismiss a follow-up that is in the plan already. When two or more rows have one, **Accept … recommendations…** lists them, and you accept the ones that you select. Each other row needs its own decision.
+
+### Decide a follow-up
+
+During a run, an agent can find work that is not part of its task. It does not do this work, and proposes it to you as a *follow-up*. Select the row, and read its text and its reason beside the conversation. **Discuss** starts a message to Gerald about it. When you ask for a change, the new text shows on the same page, with marks.
+
+| Button | What it does |
+| --- | --- |
+| **Go** | Adds the follow-up to the same feature as a task, approves it, and starts it after the task that it comes from is merged. If that task is merged already, it can start at once |
+| **Add to the plan only** | Adds it with the same order, and does not approve it |
+| **Dismiss** | Nothing is made |
+
+A run of a task that belongs to no feature has **Create task** in place of the first two. The new task is then outside the plan.
 
 ## When a run fails
 

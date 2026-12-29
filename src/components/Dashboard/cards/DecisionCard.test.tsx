@@ -3,7 +3,7 @@
  * operation with the place of the decision, and each card folds after it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const invokeMock = vi.fn();
@@ -19,6 +19,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 import { batchDecisionRequest } from "../../../state/batchDecision";
 import { EditSessionStore } from "../../../state/editSessions";
 import { configureFactoryShell, type FactoryShellRoutes } from "../../../state/factoryTabs";
+import { noteFollowUpRead } from "../../../state/graduation/followUpRead";
 import { clearQuestionSets } from "../../../state/questionSets";
 import { dashboardBackend, refuse, THREAD_ID, type DashboardBackend } from "../../../test/dashboardFixtures";
 import { publishProjectAgents } from "../../../state/agentRegistry";
@@ -51,6 +52,7 @@ beforeEach(() => {
     onShow: vi.fn(),
     onLimit: vi.fn(),
     onDiscuss: vi.fn(),
+    onSay: vi.fn(),
     onChanged: vi.fn(),
   };
 });
@@ -264,15 +266,27 @@ describe("the card of a run", () => {
     expect(backend.calls("discard_graduation_run")).toEqual([{ runId: "r4", ...at("i3") }]);
   });
 
-  it("DCC-FR-ZIOD: a follow-up is accepted, and its run opens with the follow-up in view", async () => {
-    backend.answers.get_graduation_run = { ...RUN, followUps: [{ id: "fu1", title: "Move the window", description: "To the store.", reason: "Out of scope.", decision: null }] };
+  it("DCC-FR-ZIOD, DPR-FR-LKQE: one act puts a follow-up in the plan and starts it after its origin, and its run opens with it in view", async () => {
+    backend.answers.get_graduation_run = { ...RUN, followUps: [{ id: "fu1", title: "Move the window", description: "To the store.", reason: "Out of scope.", state: "proposed" }] };
     backend.answers.decide_follow_up = RUN;
-    show(inboxItem("i4", "follow_up", { itemId: "t4", runId: "r4", proposalRef: { id: "fu1" } as never }));
+    show(inboxItem("i4", "follow_up", { itemId: "t4", runId: "r4", proposalRef: { id: "fu1" } as never }), {
+      state: factoryState({ items: [item("t4", "task", { runs: ["r4"], status: "running" })] }),
+    });
     expect(await screen.findByTestId("card-follow-up")).toHaveTextContent("Move the window");
     await press("Payout schedule");
     expect(host.onShow).toHaveBeenCalledWith({ kind: "run", runId: "r4", view: "run" });
-    await press("Accept");
-    expect(backend.calls("decide_follow_up")).toEqual([{ runId: "r4", followUpId: "fu1", decision: "accept", ...at("i4") }]);
+    expect(screen.getByTestId("card-follow-up")).toHaveTextContent("Startsafter Payout schedule merges");
+    // The card shows one line, so a text that the agent changed is read on the page first.
+    const [entry] = (backend.answers.get_graduation_run as { followUps: object[] }).followUps;
+    backend.answers.get_graduation_run = { ...RUN, followUps: [{ ...entry, description: "To the store.\n\nAnd to the cache.", revision: 1 }] };
+    backend.emit("graduation-run-changed", { runId: "r4" });
+    await userEvent.click(await screen.findByRole("button", { name: "Read the change" }));
+    expect(host.onShow).toHaveBeenLastCalledWith({ kind: "follow_up", runId: "r4", followUpId: "fu1" });
+    expect(screen.queryByRole("button", { name: "Go" })).toBeNull();
+    act(() => noteFollowUpRead("r4 fu1", { revision: 1, title: "Move the window", text: "" }));
+
+    await press("Go");
+    expect(backend.calls("decide_follow_up")).toEqual([{ runId: "r4", followUpId: "fu1", decision: "go", revision: 1, ...at("i4") }]);
   });
 });
 

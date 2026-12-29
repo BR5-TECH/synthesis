@@ -90,7 +90,11 @@ pub struct FollowUp {
     pub id: String,
     pub kind: FollowUpKind,
     pub title: String,
+    /// PFU-FR-TZKA: the task text.
     pub description: String,
+    /// RNF-FR-KEUO: how many times an agent changed the text.
+    #[serde(default)]
+    pub revision: u32,
     pub reason: String,
     pub turn_kind: String,
     pub pass: u32,
@@ -114,6 +118,10 @@ pub struct FollowUp {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FollowUpDecision {
+    /// Accept it, add its task to the plan, and approve that task alone.
+    Go,
+    /// Accept it and add its task to the plan.
+    Plan,
     Accept,
     Dismiss,
 }

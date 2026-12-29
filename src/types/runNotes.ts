@@ -35,7 +35,7 @@ export type FollowUpKind = "task" | "defect";
 export type FollowUpState = "proposed" | "accepted" | "dismissed";
 
 /** RNF contract surface: `FollowUpDecision`. */
-export type FollowUpDecision = "accept" | "dismiss";
+export type FollowUpDecision = "go" | "plan" | "accept" | "dismiss";
 
 /** RNF contract surface: `FollowUp`, one follow-up a run agent proposes (RNF-FR-MJFJ). */
 export interface FollowUp {
@@ -43,7 +43,10 @@ export interface FollowUp {
   id: string;
   kind: FollowUpKind;
   title: string;
+  /** PFU-FR-TZKA: the task text, as Markdown. */
   description: string;
+  /** RNF-FR-KEUO: how many times an agent changed the text. */
+  revision?: number;
   reason: string;
   turnKind: string;
   pass: number;

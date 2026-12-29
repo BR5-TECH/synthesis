@@ -214,14 +214,17 @@ fn each_failure_to_reserve_is_its_own_refusal() {
     }
 }
 
-/// ADQ-FR-WBQL: the parameter schema declares the one documented argument with
+/// ADQ-FR-WBQL: the parameter schema declares the documented arguments with
 /// the documented descriptions and the documented bounds.
 ///
 /// ADQ-FR-HTGC: and nothing else. No argument names a conversation, a thread, a
 /// target, or a participant — its absence is the containment.
 #[test]
-fn the_parameter_schema_declares_the_documented_argument_and_no_other() {
+fn the_parameter_schema_declares_the_documented_arguments_and_no_other() {
     let schema = parameters();
+    // ADQ-FR-EXXW: the context is optional.
+    assert_eq!(schema["properties"]["context"]["description"], CONTEXT_DESCRIPTION);
+    assert_eq!(schema["required"], serde_json::json!(["questions"]));
     let questions = &schema["properties"]["questions"];
     assert_eq!(questions["description"], QUESTIONS_DESCRIPTION);
     assert_eq!(questions["minItems"], 1);
@@ -241,7 +244,7 @@ fn the_parameter_schema_declares_the_documented_argument_and_no_other() {
     assert_eq!(option["required"], serde_json::json!(["label", "description"]));
 
     let properties = schema["properties"].as_object().unwrap();
-    assert_eq!(properties.len(), 1, "{properties:?}");
+    assert_eq!(properties.len(), 2, "{properties:?}");
 }
 
 /// ADQ-FR-WBQL, ADQ-FR-FQPA, ADQ-FR-NOVR, ADQ-FR-ZBQH, ADQ-FR-LGKM: the texts
@@ -260,6 +263,9 @@ fn the_texts_that_the_model_reads_state_the_rules() {
             DESCRIPTION,
             "While a set already waits for the author's answers, do not call it: reply to the author's comment with a comment, and the set that waits stays.",
         ),
+        (DESCRIPTION, "give it in `context`"),
+        (CONTEXT_DESCRIPTION, "at most 2 KiB"),
+        (SET_CONTEXT_TOO_LONG, "longer than 2 KiB"),
         (DESCRIPTION, "at most 7 words and 50 characters"),
         (LABEL_DESCRIPTION, "at most 7 words and 50 characters"),
         (DESCRIPTION, "at most 300 characters"),
@@ -401,7 +407,7 @@ impl Fixture {
 }
 
 fn args(questions: Vec<AskedQuestion>) -> AskDiscussionQuestionsArgs {
-    AskDiscussionQuestionsArgs { questions }
+    AskDiscussionQuestionsArgs { context: None, questions }
 }
 
 fn two_questions() -> Vec<AskedQuestion> {
@@ -488,6 +494,62 @@ fn a_recorded_set_carries_each_options_description() {
     );
 }
 
+/// ADQ-FR-EXXW, ADQ-FR-ZBQH: the context is recorded trimmed and with no topic
+/// tag, a blank or a null one is none, and one above its limit refuses the call.
+#[test]
+fn the_context_of_a_set_is_optional_and_bounded() {
+    let at_limit = "x".repeat(CONTEXT_LIMIT);
+    let above = "x".repeat(CONTEXT_LIMIT + 1);
+    for (name, context, stored) in [
+        (
+            "a text",
+            serde_json::json!("  It touches **two** rules.\n"),
+            Ok(Some("It touches **two** rules.")),
+        ),
+        (
+            "a topic tag first",
+            serde_json::json!(
+                "<topic>{\"title\":\"Refunds\",\"state\":\"open\"}</topic> It touches one rule."
+            ),
+            Ok(Some("It touches one rule.")),
+        ),
+        (
+            "a topic tag alone",
+            serde_json::json!("<topic>{\"title\":\"Refunds\",\"state\":\"open\"}</topic>"),
+            Ok(None),
+        ),
+        ("at its limit", serde_json::json!(at_limit), Ok(Some(at_limit.as_str()))),
+        ("blank", serde_json::json!(" \n\t"), Ok(None)),
+        ("null", serde_json::Value::Null, Ok(None)),
+        ("too long", serde_json::json!(above), Err(SET_CONTEXT_TOO_LONG)),
+    ] {
+        let fixture = Fixture::new();
+        let args: AskDiscussionQuestionsArgs = serde_json::from_value(serde_json::json!({
+            "context": context,
+            "questions": [{ "question": "one or two?", "options": [
+                { "label": "one", "description": "d" },
+                { "label": "two", "description": "d" },
+            ] }],
+        }))
+        .expect("decodes");
+        let answer = block_on(fixture.tool().call(args));
+        match stored {
+            Ok(text) => {
+                answer.unwrap_or_else(|e| panic!("{name}: {e}"));
+                assert_eq!(fixture.set().expect(name).context.as_deref(), text, "{name}");
+            }
+            Err(message) => {
+                assert_eq!(
+                    answer.expect_err(name),
+                    ToolRefusal::InvalidArguments(message),
+                    "{name}"
+                );
+                assert!(fixture.set().is_none(), "{name}: nothing is recorded");
+            }
+        }
+    }
+}
+
 /// ADQ-FR-CJRM: a refused call records nothing at all, also where one option of
 /// an otherwise valid set breaks the rule.
 #[test]
@@ -531,10 +593,13 @@ fn a_call_reports_the_tool_the_discussion_and_the_count_and_nothing_it_composed(
     ADQ_LOG.clear();
     let fixture = Fixture::new();
 
-    block_on(fixture.reporting_into(&ADQ_LOG).call(args(vec![
-        asked("Should the ontology live in one spec or two?", &["one spec", "two specs"]),
-        asked("Where does the flow diagram go?", &["the ui spec", "the core spec"]),
-    ])))
+    block_on(fixture.reporting_into(&ADQ_LOG).call(AskDiscussionQuestionsArgs {
+        context: Some("This touches the glossary.".into()),
+        ..args(vec![
+            asked("Should the ontology live in one spec or two?", &["one spec", "two specs"]),
+            asked("Where does the flow diagram go?", &["the ui spec", "the core spec"]),
+        ])
+    }))
     .expect("recorded");
     // The refusal path where the arguments are in hand at the emit site.
     block_on(
@@ -565,9 +630,16 @@ fn a_call_reports_the_tool_the_discussion_and_the_count_and_nothing_it_composed(
 
     // And no record anywhere carries a question, an option, or a body.
     let rendered = format!("{:?}", records_of(&ADQ_LOG, Domain::Ai));
-    for composed in
-        ["ontology", "one spec", "two specs", "flow diagram", "the ui spec", "archive", "keep"]
-    {
+    for composed in [
+        "glossary",
+        "ontology",
+        "one spec",
+        "two specs",
+        "flow diagram",
+        "the ui spec",
+        "archive",
+        "keep",
+    ] {
         assert!(!rendered.contains(composed), "ADQ-FR-LZHV: a record carried {composed:?}",);
     }
 }

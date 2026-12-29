@@ -31,8 +31,15 @@ fn flow_plan() -> Plan {
 }
 
 fn record_flow(plan: &Plan, rows: Vec<MapPlanRow>) -> MapPlanProposal {
-    record_map_plan_proposal_from(&plan.app(), &plan.discussion, PlanSource::File, rows, comment())
-        .unwrap()
+    record_map_plan_proposal_from(
+        &plan.app(),
+        &plan.discussion,
+        PlanSource::File,
+        rows,
+        Default::default(),
+        comment(),
+    )
+    .unwrap()
 }
 
 fn doc(plan: &Plan) -> FlowDocument {

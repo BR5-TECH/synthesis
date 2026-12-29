@@ -21,9 +21,11 @@ export function useCardHost({
   agents,
   here = null,
   shown = here,
+  shownProposal = null,
   onShow,
   onLimit,
   onDiscuss,
+  onSay,
   onDecided,
 }: {
   conversation: Conversation;
@@ -32,9 +34,11 @@ export function useCardHost({
   agents: readonly ProjectAgent[];
   here?: string | null;
   shown?: string | null;
+  shownProposal?: string | null;
   onShow: (thing: SideThing) => void;
   onLimit: (at: DecisionContext) => void;
   onDiscuss: (text: string) => void;
+  onSay: (text: string) => void;
   /** Called after the core took a decision of a card. */
   onDecided?: () => void;
 }): CardHost {
@@ -63,11 +67,13 @@ export function useCardHost({
       agents,
       here,
       shown,
+      shownProposal,
       onShow,
       onLimit,
       onDiscuss,
+      onSay,
       onChanged,
     }),
-    [discussionId, inbox, entries, state, plan, brief, index, sessions, agents, here, shown, onShow, onLimit, onDiscuss, onChanged],
+    [discussionId, inbox, entries, state, plan, brief, index, sessions, agents, here, shown, shownProposal, onShow, onLimit, onDiscuss, onSay, onChanged],
   );
 }

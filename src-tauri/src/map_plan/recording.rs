@@ -5,7 +5,7 @@ use super::errors::{
     announce, error, log_operation, no_project, store_unavailable, ERR_PROPOSAL_OPEN,
 };
 use super::model::{
-    MapPlanError, MapPlanProposal, MapPlanRow, PlanSource, ProposalComment, RowState,
+    MapPlanError, MapPlanProposal, MapPlanRow, PlanSource, ProposalComment, ProposalNotes, RowState,
 };
 use super::owner::ProposalDiscussion;
 use super::{rules, store};
@@ -39,16 +39,25 @@ pub fn record_map_plan_proposal<R: tauri::Runtime>(
     rows: Vec<MapPlanRow>,
     comment: ProposalComment,
 ) -> Result<MapPlanProposal, MapPlanError> {
-    record_map_plan_proposal_from(app, discussion, PlanSource::Github, rows, comment)
+    record_map_plan_proposal_from(
+        app,
+        discussion,
+        PlanSource::Github,
+        rows,
+        Default::default(),
+        comment,
+    )
 }
 
 /// MPR-FR-MNTY: the same, for the delivery source of the kind `source`, which
-/// the proposal records. The rows name the items of that source.
+/// the proposal records. The rows name the items of that source. `notes` are
+/// the texts of MPR-FR-XWDC.
 pub fn record_map_plan_proposal_from<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     discussion: impl Into<ProposalDiscussion>,
     source: PlanSource,
     rows: Vec<MapPlanRow>,
+    notes: ProposalNotes,
     comment: ProposalComment,
 ) -> Result<MapPlanProposal, MapPlanError> {
     let discussion = discussion.into();
@@ -57,7 +66,7 @@ pub fn record_map_plan_proposal_from<R: tauri::Runtime>(
         // MPR-FR-HKYH: a recording waits for a decision that runs, so the check
         // of the open row and the write see the same rows.
         let _turn = super::deciding::lock_decisions();
-        record_in(&store, &discussion, source, rows, comment)
+        record_in(&store, &discussion, source, rows, notes, comment)
     });
     match &result {
         Ok((proposal, discussion)) => {
@@ -81,6 +90,7 @@ fn record_in(
     discussion: &ProposalDiscussion,
     source: PlanSource,
     rows: Vec<MapPlanRow>,
+    notes: ProposalNotes,
     comment: ProposalComment,
 ) -> Result<(MapPlanProposal, crate::comments::Discussion), MapPlanError> {
     let owner = discussion.owner.as_ref();
@@ -101,6 +111,7 @@ fn record_in(
         created_at: now.clone(),
         reprepare_requested_at: None,
         follow_up_requested_at: None,
+        notes,
         rows: rows.into_iter().map(as_new_row).collect(),
     };
     store::write(store, &proposal)?;

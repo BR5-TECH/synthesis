@@ -8,13 +8,13 @@
  * preload on the rail: a review carrying dozens of screenshots costs nothing for
  * the threads the author is not looking at.
  */
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { formatByteSize, isDocumentMediaType } from "./commentDocuments";
 import { downloadDataUrl, inlineDataUrl, safeUrl } from "./attachmentInput";
 import { AdvisorsListView } from "./discussion/GroupMarks";
 import { ExportRequestCard } from "./ExportDialog/ExportRequestCard";
 import { AgentSurfacePanel } from "./AgentSurface";
-import { MapNodeChip, MapPlanEntry } from "./MapPlanProposal";
+import { MapNodeChip, MapPlanEntry, PlanCardContext } from "./MapPlanProposal";
 import { readCommentAttachment } from "../api";
 import { Icon } from "./icons";
 import { ProposalHunkControl } from "./ProposalHunkControl";
@@ -483,6 +483,7 @@ export function CommentAttachmentList({
   taskId?: string;
   attachments: readonly Attachment[];
 }) {
+  const planCard = useContext(PlanCardContext);
   if (attachments.length === 0) return null;
   const driver = author?.kind === "agent" ? author.handle : undefined;
   // ASF-FR-JPNA: a surface panel stands below the attachment list, outside its
@@ -491,7 +492,9 @@ export function CommentAttachmentList({
   // CVP-FR-HRGH: the Advisors list also stands below the capped list, so an
   // expanded list is never cut off.
   const advisors = attachments.filter((a) => a.kind === "advisors");
-  const rest = attachments.filter((a) => a.kind !== "agentSurface" && a.kind !== "advisors");
+  // DPR-FR-QMTA: the card of a proposal stands below the capped list too.
+  const plans = planCard ? attachments.filter((a) => a.kind === "mapPlanProposal") : [];
+  const rest = attachments.filter((a) => a.kind !== "agentSurface" && a.kind !== "advisors").filter((a) => !planCard || a.kind !== "mapPlanProposal");
   return (
     <>
       {rest.length > 0 && (
@@ -538,6 +541,15 @@ export function CommentAttachmentList({
                 attachment={a}
               />
             ),
+          )}
+        </div>
+      )}
+      {plans.length > 0 && (
+        <div className="dash-cards">
+          {plans.map((a) =>
+            a.kind === "mapPlanProposal" ? (
+              <MapPlanEntry key={a.proposalId} discussionId={threadId} proposalId={a.proposalId} proposer={driver} update={a.update} />
+            ) : null,
           )}
         </div>
       )}

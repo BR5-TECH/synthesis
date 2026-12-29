@@ -87,6 +87,45 @@ fn a_rejected_row_can_be_changed() {
     assert_eq!(f.row("a").state, RowState::Waiting);
 }
 
+// PPT-FR-QHVE, MPR-FR-XWDC: the two texts of the card are one line each. A
+// blank one is none, an update replaces the one that it gives, and one above
+// the limit refuses the call.
+#[test]
+fn a_proposal_holds_what_was_decided_and_what_it_touches() {
+    let f = Fixture::new();
+    let long = "x".repeat(super::super::NOTE_CHAR_LIMIT + 1);
+    let notes = |f: &Fixture| {
+        let stored = serde_json::to_value(f.proposals().last().unwrap()).unwrap();
+        (stored.get("decided").cloned(), stored.get("touches").cloned())
+    };
+    f.call(json!({
+        "rationale": RATIONALE,
+        "decided": " At start.\n Keep the old list. ",
+        "touches": " ",
+        "rows": [task("a")],
+    }))
+    .unwrap();
+    assert_eq!(notes(&f), (Some(json!("At start. Keep the old list.")), None));
+    for (key, message) in
+        [("decided", super::super::DECIDED_TOO_LONG), ("touches", super::super::TOUCHES_TOO_LONG)]
+    {
+        let mut args = json!({ "rationale": RATIONALE, "updates": [add("b", task("b"))] });
+        args[key] = json!(long);
+        let refusal = refused(f.call(args));
+        assert!(refusal.retryable);
+        assert_eq!(refusal.message, message);
+    }
+    assert_eq!(f.keys(), ["a"]);
+    f.call(json!({
+        "rationale": RATIONALE,
+        "touches": "2 specifications",
+        "updates": [add("b", task("b"))],
+    }))
+    .unwrap();
+    let both = (json!("At start. Keep the old list."), json!("2 specifications"));
+    assert_eq!(notes(&f), (Some(both.0), Some(both.1)));
+}
+
 // PPT-FR-MYQS: a call gives `rows` or `updates`, never both and never neither.
 #[test]
 fn a_call_gives_one_form() {

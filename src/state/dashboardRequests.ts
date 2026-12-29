@@ -15,6 +15,7 @@
 import { useSyncExternalStore } from "react";
 
 import { logDebug } from "../logging";
+import type { SideThing } from "./dashboardView";
 
 export type DashboardRequest =
   | { kind: "comment"; commentId: string }
@@ -23,7 +24,9 @@ export type DashboardRequest =
   | { kind: "composer" }
   /** CFP-FR-OJZC: show the conflicts in the side. */
   | { kind: "conflicts"; compose?: boolean }
-  | { kind: "ask"; text: string };
+  | { kind: "ask"; text: string }
+  /** DPR-FR-JXFI: a card outside the Dashboard opens a thing that only its side shows. */
+  | { kind: "thing"; thing: SideThing };
 
 let request: DashboardRequest | null = null;
 const requestListeners = new Set<() => void>();
@@ -55,6 +58,11 @@ export function requestDashboardAttention(waiting: boolean): void {
  * the composer where the author discusses one. */
 export function requestDashboardConflicts(compose = false): void {
   publish(compose ? { kind: "conflicts", compose } : { kind: "conflicts" });
+}
+
+/** DPR-FR-JXFI: open the Dashboard with `thing` in its side. */
+export function requestDashboardThing(thing: SideThing): void {
+  publish({ kind: "thing", thing });
 }
 
 /** The request that waits, taken. Null where there is none. */

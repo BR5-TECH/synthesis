@@ -25,4 +25,4 @@ A request of the author names an outcome. Find the rows that make that outcome t
 - A request with two readings that give different rows, for example "move the payments work" when two milestones could take it: ask the author, with the two options.
 - A request that names an issue you cannot find: search the plan with other words, then ask.
 
-Do not ask when you can decide from the plan, the plan references, or the specifications.
+Do not ask what the plan, the plan references, or the specifications answer. New work starts with the loop of the `grill-me` skill, also when its rows are clear.

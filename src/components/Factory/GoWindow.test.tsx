@@ -19,7 +19,9 @@ import { resetLogBufferForTest } from "../../logging";
 import { batchDecisionRequest, openGo, resetBatchDecisionForTest, type GoRequest } from "../../state/batchDecision";
 import { resetToasts, visibleToasts } from "../../state/toasts";
 import { factoryState, item, PLAN_DOC } from "../../test/factoryFixtures";
-import type { FactoryState, GoAnswer, GoPreview } from "../../types";
+import { proposal, taskRow, withRow } from "../../test/mapPlanFixtures";
+import type { FactoryState, GoAnswer, GoPreview, MapPlanProposal, MapPlanRow } from "../../types";
+import { changesIn } from "./goChanges";
 import { BatchDecisionHost } from "./BatchDecision";
 
 let state: FactoryState;
@@ -308,5 +310,73 @@ describe("the Go window", () => {
     expect(screen.queryByRole("radio", { name: "Merge when green" })).toBeNull();
     await userEvent.click(screen.getByTestId("go-give"));
     await waitFor(() => expect(calls("go_factory")[0]).toMatchObject({ seen: [{ id: "f" }], mergeRule: null }));
+  });
+});
+
+describe("a change of an agent in the Go window", () => {
+  const change = (key: string, taskId: string, after: string) =>
+    ({ key, kind: "modify_draft", state: "waiting", blockedBy: null, error: null, result: null, fields: { draftId: taskId, name: "Store the card", item: { id: "f1", name: "Card capture", kind: "feature" }, changes: [{ field: "body", before: "The card is stored.", after }] } }) as unknown as MapPlanRow;
+  let held: MapPlanProposal;
+  const base = () => invokeMock.getMockImplementation()!;
+  beforeEach(() => {
+    const renamed = { ...change("c2", "d1", ""), fields: { draftId: "d1", name: "Store the card", item: { id: "f1", name: "Card capture", kind: "feature" }, changes: [{ field: "name", before: "Store the card", after: "Encrypt the card" }] } } as unknown as MapPlanRow;
+    held = proposal([change("c1", "d1", "The card is encrypted."), renamed], { id: "pp", discussionId: "batch" });
+    const rest = base();
+    invokeMock.mockImplementation((cmd: string, args: { rowKey: string }) => {
+      if (cmd === "list_factory_inbox") return Promise.resolve([{ kind: "go", proposalRef: { kind: "plan", id: "pp", discussionId: "batch" } }]);
+      if (cmd === "list_map_plan_proposals") return Promise.resolve(structuredClone([held]));
+      if (cmd === "accept_map_plan_row" || cmd === "reject_map_plan_row") {
+        held = withRow(held, args.rowKey, { state: cmd === "accept_map_plan_row" ? "accepted" : "rejected" });
+        if (cmd === "accept_map_plan_row") preview.seen = preview.seen.map((s) => (s.id === "d1" ? { ...s, fingerprint: "d1-2" } : s));
+        return Promise.resolve(structuredClone(held));
+      }
+      return rest(cmd, args);
+    });
+  });
+
+  it("BTD-FR-LZQE, BTD-FR-SHWK: each one shows in the row of its task, and one Go takes it and approves the new text", async () => {
+    await open();
+    const row = await screen.findByTestId("go-row-d1");
+    await waitFor(() => expect(row.querySelector("ins")).toHaveTextContent("encrypted"));
+    expect(within(row).getByText(/^changed by /)).toBeInTheDocument();
+    expect(row).toHaveTextContent("Encrypt the card");
+    expect(within(row).getAllByRole("button", { name: "Undo the change" })).toHaveLength(2);
+    expect(screen.getByTestId("go-takes")).toHaveTextContent("Takes 2 changes of");
+    await give();
+    await waitFor(() => expect(calls("go_factory")).toHaveLength(1));
+    expect(calls("go_factory")[0].seen).toContainEqual({ id: "d1", fingerprint: "d1-2" });
+    expect(calls("accept_map_plan_row")).toHaveLength(2);
+  });
+
+  it("BTD-FR-LZQE, BTD-FR-SHWK: Undo the change rejects it, and the change of a cleared row stays open", async () => {
+    await open();
+    const row = await screen.findByTestId("go-row-d1");
+    for (const left of [1, 0]) {
+      await userEvent.click((await within(row).findAllByRole("button", { name: "Undo the change" }))[0]);
+      await waitFor(() => expect(within(row).queryAllByRole("button", { name: "Undo the change" })).toHaveLength(left));
+    }
+    expect(within(row).queryByText(/^changed by /)).toBeNull();
+    expect(calls("reject_map_plan_row")).toHaveLength(2);
+    await give();
+    await waitFor(() => expect(calls("go_factory")).toHaveLength(1));
+    expect(calls("accept_map_plan_row")).toEqual([]);
+  });
+
+  it("BTD-FR-SHWK: no Go is given where another part of the scope changed with it", async () => {
+    await open();
+    await screen.findByTestId("go-takes");
+    preview.seen = preview.seen.map((s) => (s.id === "t1" ? { ...s, fingerprint: "t1-2" } : s));
+    await give();
+    expect(await screen.findByTestId("go-refusal")).toHaveTextContent("Nothing was approved.");
+    expect(within(screen.getByTestId("go-row-t1")).getByText("changed")).toBeInTheDocument();
+    expect(calls("go_factory")).toEqual([]);
+  });
+
+  it("BTD-FR-CJYU: a proposal with anything else is no change of a row", () => {
+    const rowOf = (id: string) => (id === "d1" ? "d1" : undefined);
+    const p = (...rows: MapPlanRow[]) => proposal(rows);
+    expect(changesIn(p(change("c1", "d1", "A")), rowOf)?.map((c) => c.id)).toEqual(["d1"]);
+    expect(changesIn(p(change("c1", "d1", "A"), change("c2", "other", "B")), rowOf)).toBeNull();
+    expect(changesIn(p(change("c1", "d1", "A"), taskRow("n", "New", "Text.")), rowOf)).toBeNull();
   });
 });

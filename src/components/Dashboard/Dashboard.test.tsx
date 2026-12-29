@@ -35,6 +35,7 @@ import { projectAgent } from "../../test/editorAgentsFixtures";
 import { conflictOf, listOf } from "../../test/conflicts";
 import { ago, dashboardBackend, NOW, refuse, said, THREAD_ID, type DashboardBackend } from "../../test/dashboardFixtures";
 import { factoryState, inboxItem } from "../../test/factoryFixtures";
+import { createRow, proposal, taskRow } from "../../test/mapPlanFixtures";
 import type { Topic } from "../../types/conversation";
 import { Dashboard } from "./index";
 
@@ -543,6 +544,58 @@ describe("the side", () => {
     expect(line).toHaveTextContent("New document server/HLD.md");
     await press("server/HLD.md", line);
     expect(await screen.findByTestId("document-view")).toBeInTheDocument();
+  });
+
+  it("DSD-FR-NDVV, DPR-FR-QMTA, DPR-FR-BPCL, INB-FR-LFYP: a plan that the author asked for opens beside its card, and its row in the list opens it again", async () => {
+    backend.comments = [said("me", "Plan the refresh.", 5)];
+    const rows = [createRow("f", "Model lists", {}, { body: "Read the lists at start." }), taskRow("t", "Refresh", "Read each list.")];
+    Object.assign(rows[1].fields, { parentRow: "f" });
+    backend.answers.list_map_plan_proposals = [proposal(rows, { id: "pp-1", discussionId: THREAD_ID })];
+    backend.answers.preview_factory_go = { seen: [], creates: [], approves: [], startsNow: ["t"], waits: [], leftOut: [], overlaps: [] };
+    renderPage();
+    await screen.findByText("Plan the refresh.");
+    const plan = [{ kind: "mapPlanProposal", proposalId: "pp-1" }] as never;
+    backend.comments = [...backend.comments, said("gerald", "Here it is.", 0, { attachments: plan })];
+    backend.emit("discussion-changed", backend.thread());
+    const page = await screen.findByTestId("proposal-page");
+    expect(page).toHaveTextContent("Read each list.");
+    expect(within(screen.getByTestId("dashboard-side")).getByRole("heading", { level: 2 })).toHaveTextContent("Model lists");
+    // One primary act on the screen, and it is the one of the page.
+    expect(await within(page).findByRole("button", { name: "Go" })).toBeEnabled();
+    expect(within(screen.getByTestId("proposal-card")).queryByRole("button", { name: "Go" })).toBeNull();
+    await userEvent.click(screen.getByTestId("side-close"));
+    expect(await within(screen.getByTestId("proposal-card")).findByRole("button", { name: "Go" })).toBeEnabled();
+    // A later comment of the same proposal takes the card, so there is one Go.
+    const changed = [{ kind: "mapPlanProposal", proposalId: "pp-1", update: { changed: 1, added: 0, withdrawn: 0 } }] as never;
+    backend.comments = [...backend.comments, said("gerald", "Changed.", -1, { attachments: changed })];
+    backend.emit("discussion-changed", backend.thread());
+    expect(await screen.findByTestId("proposal-card-earlier")).toHaveTextContent("Model lists");
+    expect(screen.getAllByTestId("proposal-card")).toHaveLength(1);
+    backend.inbox = [inboxItem("i1", "go", { title: "Model lists", go: { scope: { kind: "package", discussionId: THREAD_ID, proposalId: "pp-1", rowKey: "f" }, approves: [], starts: [], withoutTask: 1 } as never })];
+    backend.emit("factory-inbox-changed");
+    act(() => requestDashboardAttention(true));
+    await userEvent.click(await within(await screen.findByRole("complementary", { name: "Waits for you" })).findByRole("button", { name: "Review and go" }));
+    expect(await screen.findByTestId("proposal-page")).toBeInTheDocument();
+  });
+
+  it("INB-FR-LFYP, DPR-FR-WVMJ: a proposal that another discussion holds opens its page, and no roadmap", async () => {
+    const row = { ...taskRow("t", "Node version", "Use one Node version."), fields: { name: "Node version", body: "Use one Node version.", item: { id: "f1", name: "Docs", kind: "feature" } } } as never;
+    backend.answers.list_map_plan_proposals = [proposal([row], { id: "pp-2", discussionId: "other" })];
+    backend.inbox = [inboxItem("i1", "go", { title: "Node version", proposalRef: { kind: "plan", id: "pp-2", discussionId: "other" } })];
+    renderPage();
+    act(() => requestDashboardAttention(true));
+    await userEvent.click(await within(await screen.findByRole("complementary", { name: "Waits for you" })).findByRole("button", { name: "Review" }));
+    expect(await screen.findByTestId("proposal-page")).toHaveTextContent("Use one Node version.");
+    expect(backend.calls("list_map_plan_proposals")).toContainEqual({ discussionId: "other" });
+    expect(backend.calls("open_factory_discussion").filter((c) => (c.target as { surface: string }).surface === "roadmap")).toEqual([]);
+    // The message goes to the discussion of the proposal, and starts the turn of the agent.
+    const said_ = said("me", "@Gerald About \"Node version\": Use 26.", 0);
+    backend.answers.add_comment = { ...backend.thread(), id: "other", comments: [said_] };
+    await press("Discuss Node version");
+    await userEvent.type(screen.getByRole("textbox", { name: "Message about Node version" }), "Use 26.");
+    await press("Send", screen.getByTestId("proposal-page"));
+    await waitFor(() => expect(backend.calls("add_comment")).toMatchObject([{ discussionId: "other", body: '@Gerald About "Node version": Use 26.' }]));
+    await waitFor(() => expect(backend.calls("dispatch_agent_turn")).toMatchObject([{ nickname: "Gerald", triggerCommentId: said_.id }]));
   });
 
   it("DSD-FR-NDVV, DSH-FR-HRTU, DSD-FR-VBZO, DSH-FR-SWAI: edits that the author asked for open their document, and other edits do not", async () => {

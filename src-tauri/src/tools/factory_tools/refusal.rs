@@ -52,6 +52,42 @@ impl FactoryToolRefusal {
         )
     }
 
+    /// FTL-FR-UOWA: **not allowed**, in a turn that the author did not start.
+    pub fn not_asked() -> Self {
+        FactoryToolRefusal {
+            retryable: false,
+            ..Self::invalid(
+                "not_allowed",
+                "Only a message of the author can ask for another text of a follow-up. Tell the author what you would change.",
+            )
+        }
+    }
+
+    /// FTL-FR-UOWA: **bad follow-up**, with the part at fault.
+    pub fn bad_follow_up(cause: String) -> Self {
+        Self::invalid("bad_follow_up", cause)
+    }
+
+    /// FTL-FR-UOWA: the refusals of `revise_follow_up` of the run notes.
+    pub fn of_follow_up(code: &str) -> Self {
+        use crate::graduation::{ERR_FOLLOW_UP_DECIDED, ERR_RUN_NOT_FOUND, ERR_UNKNOWN_FOLLOW_UP};
+        match code {
+            ERR_FOLLOW_UP_DECIDED => FactoryToolRefusal {
+                retryable: false,
+                ..Self::invalid(
+                    "follow_up_decided",
+                    "The author decided this follow-up already, or decides it now. An accepted one is a task: change it with `propose_plan_changes`.",
+                )
+            },
+            ERR_UNKNOWN_FOLLOW_UP => Self::invalid(
+                "unknown_follow_up",
+                "The run holds no follow-up with this id. Read the run with `read_run_facts` for the ids.",
+            ),
+            ERR_RUN_NOT_FOUND => Self::unknown_run(),
+            _ => Self::failed(&crate::factory::FactoryError::state_unavailable()),
+        }
+    }
+
     /// FTL-FR-ZVSR, FTL-FR-NGMM: **unknown milestone**.
     pub fn unknown_milestone() -> Self {
         Self::invalid(

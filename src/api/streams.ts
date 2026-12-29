@@ -400,8 +400,8 @@ export const createNoteTask = (runId: string, noteId: string) =>
  * `unknown_follow_up`, `follow_up_decided`, `run_not_found`, or a typed error
  * of the task storage (RNF-FR-ALUP).
  */
-export const decideFollowUp = (runId: string, followUpId: string, decision: FollowUpDecision, at?: DecisionContext) =>
-  invoke<GraduationRun>("decide_follow_up", { runId, followUpId, decision, ...decidedOn(at) });
+export const decideFollowUp = (runId: string, followUpId: string, decision: FollowUpDecision, at?: DecisionContext, revision?: number) =>
+  invoke<GraduationRun>("decide_follow_up", { runId, followUpId, decision, ...(revision === undefined ? {} : { revision }), ...decidedOn(at) });
 
 /** GRD-FR-BLCR: revert the commits one completed run made, as new commits. */
 export const revertGraduationRun = (runId: string) =>

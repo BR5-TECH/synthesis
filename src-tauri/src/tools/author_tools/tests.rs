@@ -164,7 +164,7 @@ fn a_desk_adds_the_author_tools() {
     assert!(without.call(READ_DECISIONS_TOOL, json!({})).is_none());
     assert!(without.call(READ_MESSAGES_TOOL, json!({})).is_none());
     assert!(without.call(NOTIFY_TOOL, json!({ "level": "info", "text": "T" })).is_none());
-    let follow_args = json!({ "kind": "task", "title": "t", "description": "d", "reason": "r" });
+    let follow_args = json!({ "kind": "task", "title": "t", "deliverable": "D", "context": "C", "requirements": ["R"], "acceptance_checks": ["A"], "reason": "r" });
     assert!(without.call(FOLLOW_UP_TOOL, follow_args).is_none());
 }
 
@@ -433,9 +433,21 @@ fn notify_and_follow_up_record_through_the_desk_and_answer_at_once() {
     assert_eq!(note["properties"]["level"]["enum"], json!(["info", "warning"]));
     let follow = &of(FOLLOW_UP_TOOL)["inputSchema"];
     assert_eq!(follow["additionalProperties"], false);
-    assert_eq!(follow["required"], json!(["kind", "title", "description", "reason"]));
+    assert_eq!(
+        follow["required"],
+        json!([
+            "kind",
+            "title",
+            "deliverable",
+            "context",
+            "requirements",
+            "acceptance_checks",
+            "reason"
+        ])
+    );
     assert_eq!(follow["properties"]["kind"]["enum"], json!(["task", "defect"]));
-    assert_eq!(follow["properties"]["description"]["maxLength"], 4000);
+    assert_eq!(follow["properties"]["deliverable"]["maxLength"], 400);
+    assert_eq!(follow["properties"]["requirements"]["maxItems"], 10);
     assert_eq!(follow["properties"]["reason"]["maxLength"], 1000);
     let call = tools
         .call(NOTIFY_TOOL, json!({ "level": "warning", "text": "  Line one\nLine two " }))
@@ -452,7 +464,7 @@ fn notify_and_follow_up_record_through_the_desk_and_answer_at_once() {
     let call = tools
         .call(
             FOLLOW_UP_TOOL,
-            json!({ "kind": "defect", "title": " Fix the cache ", "description": "Do it.", "reason": "Not in scope." }),
+            json!({ "kind": "defect", "title": " Fix the cache ", "deliverable": "A cache.", "context": "C", "requirements": ["R"], "acceptance_checks": ["A"], "reason": "Not in scope." }),
         )
         .unwrap();
     assert_eq!(
@@ -472,7 +484,7 @@ fn notify_and_follow_up_record_through_the_desk_and_answer_at_once() {
 fn notify_and_follow_up_refuse_what_breaks_a_rule() {
     let desk = Arc::new(FakeDesk::ending(EscalationEnd::WaitEnded));
     let tools = tools(Some(desk.clone()));
-    let follow = |kind: &str, title: &str, description: &str, reason: &str| json!({ "kind": kind, "title": title, "description": description, "reason": reason });
+    let follow = |kind: &str, title: &str, deliverable: &str, reason: &str| json!({ "kind": kind, "title": title, "deliverable": deliverable, "context": "C", "requirements": ["R"], "acceptance_checks": ["A"], "reason": reason });
     let long = |n: usize| "x".repeat(n);
     let cases = [
         (NOTIFY_TOOL, json!({ "level": "loud", "text": "T" }), "`level` must be"),
@@ -485,16 +497,12 @@ fn notify_and_follow_up_refuse_what_breaks_a_rule() {
         (FOLLOW_UP_TOOL, follow("task", "a\nb", "d", "r"), "`title` holds a control"),
         (FOLLOW_UP_TOOL, follow("task", &long(121), "d", "r"), "`title` is longer than 120"),
         (FOLLOW_UP_TOOL, follow("task", " ", "d", "r"), "`title` is blank"),
-        (FOLLOW_UP_TOOL, follow("task", "t", "", "r"), "`description` is blank"),
-        (
-            FOLLOW_UP_TOOL,
-            follow("task", "t", &long(4001), "r"),
-            "`description` is longer than 4000",
-        ),
+        (FOLLOW_UP_TOOL, follow("task", "t", "", "r"), "`deliverable` is blank"),
+        (FOLLOW_UP_TOOL, follow("task", "t", &long(401), "r"), "`deliverable` is longer than 400"),
         (FOLLOW_UP_TOOL, follow("task", "t", "d", &long(1001)), "`reason` is longer than 1000"),
         (
             FOLLOW_UP_TOOL,
-            json!({ "kind": "task", "title": "t", "description": "d" }),
+            json!({ "kind": "task", "title": "t", "deliverable": "D", "context": "C", "requirements": ["R"], "acceptance_checks": ["A"] }),
             "missing field `reason`",
         ),
         (FOLLOW_UP_TOOL, follow("idea", "t", "d", "r"), "`kind` must be"),
@@ -518,12 +526,12 @@ fn a_tab_and_a_crlf_line_break_are_kept_as_text() {
     let (_, text) = read_note(json!({ "level": "info", "text": "a\tb\r\nc" })).unwrap();
     assert_eq!(text, "a\tb\nc");
     let follow_up = read_follow_up(json!({
-        "kind": "task", "title": "t", "description": "x\r\n\ty", "reason": "r\tq"
+        "kind": "task", "title": "t", "deliverable": "D", "context": "x\r\n\ty", "requirements": ["R"], "acceptance_checks": ["A"], "reason": "r\tq"
     }))
     .unwrap();
-    assert_eq!((follow_up.description.as_str(), follow_up.reason.as_str()), ("x\n\ty", "r\tq"));
+    assert!(follow_up.description.contains("x\n\ty") && follow_up.reason == "r\tq");
     assert!(read_follow_up(
-        json!({ "kind": "task", "title": "a\tb", "description": "d", "reason": "r" })
+        json!({ "kind": "task", "title": "a\tb", "deliverable": "D", "context": "C", "requirements": ["R"], "acceptance_checks": ["A"], "reason": "r" })
     )
     .is_err());
     assert!(read_note(json!({ "level": "info", "text": "a\rb" })).is_err(), "a lone CR is refused");

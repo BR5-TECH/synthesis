@@ -31,7 +31,7 @@ The backend of the decision inbox: one list of everything in the Factory that wa
 13. **DIB-FR-FSBB** The instant of a go item is the newest instant of its proposal, its approval, and its unpublished tasks where one exists, and the instant of the call otherwise. The title of an HLD hunk item is the project-relative path of its HLD file. A go item of a package has the title of the feature row.
 14. **DIB-FR-SHUT** Each item carries a stable `id` derived from its kind and its source, so the same decision keeps the same id from one call to the next.
 15. **DIB-FR-ODMQ** The author decides each item through the operation that owns its source, and the item leaves the list when that source changes. `accept_inbox_recommendations` (DIB-FR-EEKX) calls those operations and adds no rule of its own.
-15. **DIB-FR-ZAAZ** An item of the kinds HLD hunk, queue proposal, focus proposal, and follow-up carries a **recommendation**: the answer `accept` or `dismiss`, and one line with the reason. The answer is `accept`, because an agent proposes the item. It is `dismiss` for a follow-up whose title equals that of an open plan item or an active task.
+15. **DIB-FR-ZAAZ** An item of the kinds HLD hunk, queue proposal, and focus proposal, and some follow-ups, carry a **recommendation**: the answer `accept` or `dismiss`, and one line with the reason. The answer is `accept`, because an agent proposes the item. A follow-up carries a recommendation only where its title equals that of an open plan item or an active task, and the answer is `dismiss`. Each other follow-up becomes work, so the author reads its text and decides on its page (per `../ui/DPR-dashboard-proposal-review.md` DPR-FR-OZTN).
 15. **DIB-FR-MPTN** The reason of a queue proposal says what its change does, with the names of its items. An HLD hunk item carries no recommendation while the author holds a hunk of its proposal for a discussion.
 15. **DIB-FR-MBPG** The `basis` of a recommendation is a hash of what its answer changes: the reason, and the hunks with their revisions, the steps, the focus, or the follow-up. So a change that an agent makes after the author read the list is not accepted with it.
 15. **DIB-FR-DWWK** No other kind carries a recommendation: a go, a merge, a run question, a request question, a failed run, a conflict, and the cost gate always need a decision of their own.
@@ -63,7 +63,7 @@ InboxItem {
   item_ids,          // the items it names, or empty
   feature_ids,       // HLD feature ids that those items cite
   run_id,            // or null
-  proposal_ref,      // { kind: "plan" | "prompt" | "queue" | "focus" | "follow_up", id } | null (DIB-FR-PGHP)
+  proposal_ref,      // { kind: "plan" | "prompt" | "queue" | "focus" | "follow_up", id, discussion_id? } | null (DIB-FR-PGHP); discussion_id for a plan proposal alone
   from,              // the name of the source of a request, or null (DIB-FR-HYGC, DIB-FR-LREH)
   request,           // { id, discussion_id, questions: integer } for a request question, else absent
   asked_by,          // agent id or agent profile name, or null

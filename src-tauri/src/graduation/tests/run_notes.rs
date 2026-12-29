@@ -77,11 +77,23 @@ fn decide(
     id: &str,
     decision: FollowUpDecision,
 ) -> Result<GraduationRun, String> {
+    decide_read(fx, run_id, id, decision, None)
+}
+
+/// The decision of an author who read the revision `revision`.
+fn decide_read(
+    fx: &Fixture,
+    run_id: &str,
+    id: &str,
+    decision: FollowUpDecision,
+    revision: Option<u32>,
+) -> Result<GraduationRun, String> {
     crate::graduation::decide_follow_up(
         fx.app.clone(),
         run_id.to_string(),
         id.to_string(),
         decision,
+        revision,
         None,
         Default::default(),
     )
@@ -163,7 +175,8 @@ fn a_note_is_acknowledged_once() {
 // RNF-FR-DWOT, RNF-FR-WOXR, RNF-FR-OBWT, RNF-FR-GWOJ: a dismiss creates
 // nothing; an accept creates a task named for the title with the description
 // as its prompt; a decided follow-up is refused; a run of no Factory item
-// records no task.
+// records no task. RNF-FR-CZLT: such a run has no place in the plan, so a go
+// and a plan write nothing.
 #[test]
 fn a_follow_up_is_dismissed_or_accepted_as_a_task() {
     let fx = Fixture::new();
@@ -172,6 +185,10 @@ fn a_follow_up_is_dismissed_or_accepted_as_a_task() {
     desk.propose_follow_up(follow_up("cache")).unwrap();
     desk.propose_follow_up(follow_up("index")).unwrap();
     let shares = crate::synthesis_store::tests::ShareLog::install(&fx.app);
+    for decision in [FollowUpDecision::Go, FollowUpDecision::Plan] {
+        assert_eq!(decide(&fx, &run.id, "f1", decision).unwrap_err(), "no_feature");
+        assert_eq!(fx.reload(&run.id).follow_ups[0].state, FollowUpState::Proposed);
+    }
     let dismissed = decide(&fx, &run.id, "f1", FollowUpDecision::Dismiss).expect("dismissed");
     assert!(shares.take().is_empty());
     assert_eq!(dismissed.follow_ups[0].state, FollowUpState::Dismissed);
@@ -210,6 +227,26 @@ fn a_follow_up_is_dismissed_or_accepted_as_a_task() {
     crate::graduation::discard_run_in_process(&fx.app, run.id).expect("discarded");
     let words = ["You dismissed the follow-up cache", "You accepted the follow-up index"];
     assert_eq!(decided_words(&fx), words);
+}
+
+// RNF-FR-PXHC: a decision on a text that an agent changed after the author read it
+// is refused and makes nothing, and one on the text that shows is taken.
+#[test]
+fn a_decision_names_the_text_that_the_author_read() {
+    let fx = Fixture::new();
+    let run = working_run(&fx);
+    desk(&fx, &run).propose_follow_up(follow_up("cache")).unwrap();
+    let revise = |title: &str| {
+        crate::graduation::revise_follow_up(&fx.app, &run.id, "f1", title.into(), "New.".into())
+    };
+    revise("cache two").unwrap();
+    let accept = |read| decide_read(&fx, &run.id, "f1", FollowUpDecision::Accept, Some(read));
+    assert_eq!(accept(0).unwrap_err(), "follow_up_changed");
+    let waits = &fx.reload(&run.id).follow_ups[0];
+    assert_eq!((waits.state, waits.task_id.is_none()), (FollowUpState::Proposed, true));
+    let done = accept(1).unwrap();
+    assert_eq!(done.follow_ups[0].state, FollowUpState::Accepted);
+    assert_eq!(revise("cache three").unwrap_err(), "follow_up_decided");
 }
 
 // RNF-FR-QDWK, RNF-FR-YTJE, RNF-FR-VCXB, DRS-FR-MUWV: a note in either state

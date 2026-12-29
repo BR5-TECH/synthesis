@@ -12,7 +12,7 @@ use super::errors::{
     ERR_ROW_DECIDED, ERR_ROW_NOT_FOUND,
 };
 use super::model::{
-    MapPlanError, MapPlanProposal, MapPlanRow, ProposalComment, RowFields, RowState,
+    MapPlanError, MapPlanProposal, MapPlanRow, ProposalComment, ProposalNotes, RowFields, RowState,
 };
 use super::owner::ProposalDiscussion;
 use super::recording::open_store;
@@ -29,6 +29,8 @@ pub enum MapPlanUpdate {
     Add(MapPlanRow),
     /// The key of a row that leaves the proposal.
     Withdraw(String),
+    /// MPR-FR-XWDC: each text that is given replaces the one of the proposal.
+    Notes(ProposalNotes),
 }
 
 impl MapPlanUpdate {
@@ -37,6 +39,7 @@ impl MapPlanUpdate {
             MapPlanUpdate::Change(_) => "change",
             MapPlanUpdate::Add(_) => "add",
             MapPlanUpdate::Withdraw(_) => "withdraw",
+            MapPlanUpdate::Notes(_) => "notes",
         }
     }
 }
@@ -201,6 +204,11 @@ pub fn apply_updates(
                 after.rows.remove(at);
                 withdrawn.insert(key);
                 counts.withdrawn += 1;
+            }
+            MapPlanUpdate::Notes(ProposalNotes { decided, touches }) => {
+                let held = &mut after.notes;
+                held.decided = decided.or(held.decided.take());
+                held.touches = touches.or(held.touches.take());
             }
         }
     }

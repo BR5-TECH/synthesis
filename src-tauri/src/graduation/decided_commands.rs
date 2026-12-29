@@ -48,7 +48,7 @@ pub fn discard_graduation_run<R: tauri::Runtime>(
     Ok(run)
 }
 
-/// RNF-FR-DWOT: accept or dismiss one follow-up of a run agent. Accepted in
+/// RNF-FR-DWOT: decide one follow-up of a run agent. Accepted in
 /// every run state (RNF-FR-BTXR).
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]
@@ -57,11 +57,11 @@ pub fn decide_follow_up<R: tauri::Runtime>(
     run_id: String,
     follow_up_id: String,
     decision: FollowUpDecision,
+    revision: Option<u32>,
     decided_at: Option<DecisionContext>,
 ) -> Result<GraduationRun, String> {
-    let accepted = matches!(decision, FollowUpDecision::Accept);
-    let run = decide_follow_up_in_process(&app, &run_id, &follow_up_id, decision)?;
-    record_follow_up_decision(&app, (&run_id, &follow_up_id), accepted, decided_at.into());
+    let run = decide_follow_up_in_process(&app, &run_id, &follow_up_id, decision, revision)?;
+    record_follow_up_decision(&app, (&run_id, &follow_up_id), decision, decided_at.into());
     Ok(run)
 }
 
@@ -69,15 +69,19 @@ pub fn decide_follow_up<R: tauri::Runtime>(
 pub(crate) fn record_follow_up_decision<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     of: (&str, &str),
-    accepted: bool,
+    decision: FollowUpDecision,
     place: Place,
 ) {
     let (run_id, follow_up_id) = of;
     let Ok(run) = runs::load_run(app, run_id) else { return };
     let follow_up = run.follow_ups.iter().find(|f| f.id == follow_up_id);
     let title = follow_up.map_or(follow_up_id, |f| f.title.as_str());
-    let verb = if accepted { "accepted" } else { "dismissed" };
-    let words = format!("You {verb} the follow-up {title}");
+    let words = match decision {
+        FollowUpDecision::Go => format!("You gave the go for the follow-up {title}"),
+        FollowUpDecision::Plan => format!("You added the follow-up {title} to the plan"),
+        FollowUpDecision::Accept => format!("You accepted the follow-up {title}"),
+        FollowUpDecision::Dismiss => format!("You dismissed the follow-up {title}"),
+    };
     let decided = Decided::new(DecisionKind::FollowUp, subject_of(&run), words, place);
-    record_author_decision(app, decided.refused_if(!accepted));
+    record_author_decision(app, decided.refused_if(decision == FollowUpDecision::Dismiss));
 }

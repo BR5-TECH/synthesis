@@ -34,6 +34,7 @@ pub(in crate::agent_conversations) fn question_set(discussion_id: &str) -> Pendi
     };
     PendingQuestionSet {
         topic_id: None,
+        context: Some("It changes one rule.".into()),
         set_id: "set-1".into(),
         discussion_id: discussion_id.into(),
         asked_by: agent(),
@@ -138,6 +139,7 @@ fn the_rendering_names_the_agent_each_question_and_each_option() {
     assert_eq!(
         lines,
         vec![
+            "  context — It changes one rule.",
             "  question 1 — One spec or two?",
             "    option 1 — One spec — Easy to find, but it grows.",
             "    option 2 — Paired specs — Each stays small.",

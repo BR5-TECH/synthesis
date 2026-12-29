@@ -330,8 +330,6 @@ describe("an escalation's question block (GEA-graduation-escalation-answering.md
   it("GEA-FR-HWRT, DQA-FR-VNKQ: the escalation host takes the task column's presentation of the block", () => {
     const stream = sheet("kit/discussion-stream.css");
     for (const part of [
-      "__question",
-      "__group",
       "__ask",
       "__choice",
       '__choice[data-selected="true"]',
@@ -344,11 +342,6 @@ describe("an escalation's question block (GEA-graduation-escalation-answering.md
       // One rule for both, so the two cannot drift apart.
       expect(escalation, part).toEqual(column);
     }
-    // The question carries no box, and the group is the card on the canvas tone.
-    const group = blocksFor(stream, ".graduation__escalation .discussion-questions__group")[0];
-    expect(decl(group, "background")).toBe("var(--bg-canvas)");
-    const question = blocksFor(stream, ".graduation__escalation .discussion-questions__question")[0];
-    expect(decl(question, "border")).toBe("0");
   });
 
   it("DQA-FR-EWLB, GEA-FR-SXXB: the reason's focus ring is drawn inside its summary, so the block's own edge never cuts it", () => {

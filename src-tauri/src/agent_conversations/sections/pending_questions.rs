@@ -4,7 +4,7 @@
 //! A set that waits for the author is not a comment, so no comment of the
 //! history holds it. The author can ask about it ("explain option 2") while it
 //! waits, and the agent can explain an option only when it reads the set. So
-//! the history ends with the set: each question in recorded order, and each
+//! the history ends with the set: its context, each question in recorded order, and each
 //! option with its position, its label, and its description.
 
 use super::*;
@@ -29,6 +29,10 @@ pub(in crate::agent_conversations) fn render_pending_questions(
         "\nA question set from {} waits for the author's answers. The author has not answered it yet, and it is not a comment of this discussion:\n",
         handle_of(&set.asked_by)
     );
+    if let Some(context) = &set.context {
+        // Its later lines stand deeper than a question, so none reads as one.
+        text.push_str(&format!("  context — {}\n", context.trim().replace('\n', "\n    ")));
+    }
     for question in &set.questions {
         text.push_str(&format!("  question {} — {}\n", question.position, question.text.trim()));
         for option in &question.options {

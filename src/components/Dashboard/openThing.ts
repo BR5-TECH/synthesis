@@ -2,7 +2,7 @@
  * Open a thing of a card in its tab, for a surface that has no side
  * (`DDS-task-discussion.md` DDS-FR-DKNF, `GPR-gerald-presence.md` GPR-FR-GEPV).
  */
-import { requestDashboardAttention } from "../../state/dashboardRequests";
+import { requestDashboardAttention, requestDashboardThing } from "../../state/dashboardRequests";
 import { artifactReviewKey, revealHunk } from "../../state/taskDiscussion";
 import type { SideThing } from "../../state/dashboardView";
 import { requestProjectView } from "../../state/editorViews";
@@ -23,6 +23,10 @@ export function openThing(thing: SideThing): void {
   }
   if (thing.kind === "waits") {
     requestDashboardAttention(true);
+    return;
+  }
+  if (thing.kind === "proposal" || thing.kind === "follow_up") {
+    requestDashboardThing(thing);
     return;
   }
   const tab = tabOf(thing);

@@ -107,6 +107,20 @@ pub fn add_feature_tasks(
     })
 }
 
+/// FOR-FR-GXWP: `"go feature tasks (feature_id, task_ids, approve)"`. Only the
+/// author's surface calls it (FOR-FR-PSZE): no agent tool reaches it.
+#[project_scope_macros::project_scoped]
+#[project_scope_macros::blocking_command]
+pub fn go_feature_tasks(
+    app: AppHandle,
+    feature_id: String,
+    task_ids: Vec<String>,
+    approve: bool,
+    decided_at: Option<DecisionContext>,
+) -> Result<FeatureTasksAnswer, FactoryError> {
+    author(&app, decided_at).go_tasks(&feature_id, &task_ids, approve)
+}
+
 /// FOR-FR-UBZD: `"preview factory go (scope, order)"`. It writes nothing.
 #[project_scope_macros::project_scoped]
 #[project_scope_macros::blocking_command]

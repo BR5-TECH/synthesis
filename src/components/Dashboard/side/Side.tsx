@@ -85,6 +85,18 @@ export function Side({
     // The opener is the one of the moment when the side opened.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // DPR-FR-FHLS: a row that opened another thing is gone with its focus, so the side keeps the keys.
+  const inside = useRef(false);
+  useEffect(() => {
+    const note = (e: FocusEvent) => {
+      inside.current = root.current?.contains(e.target as Node) ?? false;
+    };
+    document.addEventListener("focusin", note);
+    return () => document.removeEventListener("focusin", note);
+  }, []);
+  useEffect(() => {
+    if (inside.current && document.activeElement === document.body) root.current?.focus({ preventScroll: true });
+  }, [thing]);
   useEffect(() => logDebug(["frontend"], "dashboard side shows", { kind: thing.kind }), [thing.kind]);
 
   const drag = useCallback(
@@ -117,6 +129,7 @@ export function Side({
     <aside
       ref={root}
       className="dash-side"
+      tabIndex={-1}
       aria-label={name}
       style={{ flexBasis: `${share * 100}%` }}
       data-testid="dashboard-side"

@@ -8,6 +8,7 @@ The backend of the plan proposals of the project's discussions, and of the plann
 
 ## Functional requirements
 1. **MPR-FR-TQVZ** A **plan proposal** belongs to one discussion of any owner (per `CMS-comments-storage.md` CMS-FR-36), with or without a fragment target, and to one agent comment in it. It holds ordered rows. Each row has a `key` that is unique in the proposal, a kind (`create_issue`, `modify_issue`, `create_milestone`, `modify_milestone`, `new_draft`, `modify_draft`, or `drop_draft`), a state, and the fields of its kind. Only an update (MPR-FR-TMTI) changes its fields.
+1. **MPR-FR-XWDC** A proposal holds two optional texts, `decided` and `touches`: what the author decided before it, and what the work touches. An update that gives one of them replaces it. A proposal that an older build recorded has neither, and reads as before.
 2. **MPR-FR-QUYY** A row is in one of four states: `waiting`, `accepted`, `rejected`, or `failed`. A new row is `waiting`. A decision moves a `waiting` row to `accepted`, `rejected`, or `failed`. Only a reopen (MPR-FR-MVRX) or an update (MPR-FR-KSRG) moves a decided row, from `rejected` to `waiting`. Only a retry (MPR-FR-SKZQ) moves a `failed` row, to `accepted` or `failed`. A decision on a decided row is refused with `row_decided` and changes nothing.
 3. **MPR-FR-RVRN** A proposal is stored in the proposals folder of the Map owner's folder of the comments store (per `CMS-comments-storage.md`), whatever owner its discussion has. It is stored through `FSA-filesystem-access.md`. It records the **owner** of its discussion: the owner target and, where the discussion has a fragment target, the file of that target, so that the module finds the log of the discussion without a search. A record that holds no owner belongs to a Map thread. A proposal stays while the comments store holds it. A proposal whose discussion no longer exists shows on no surface, and a re-prepare or a follow-up for it is refused with `discussion_not_found`. Recording a proposal and appending its comment are one step: a failure of either produces neither.
 4. **MPR-FR-MQEQ** A decision applies to one row only. A rejected, failed, or accepted row leaves every other row of the proposal as it was. A failed row does not stop a later decision on another row.
@@ -131,7 +132,7 @@ The backend of the plan proposals of the project's discussions, and of the plann
 ```
 MapNodeRef { lens: "delivery" | "specifications", kind: "item" | "milestone" | "index" | "spec", id, label }
 
-MapPlanProposal { id, discussionId, owner?: ProposalOwner, source: "github" | "file", commentId, createdAt, reprepareRequestedAt?, followUpRequestedAt?, rows: MapPlanRow[] }
+MapPlanProposal { id, discussionId, owner?: ProposalOwner, source: "github" | "file", commentId, createdAt, reprepareRequestedAt?, followUpRequestedAt?, decided?: string, touches?: string, rows: MapPlanRow[] }
 
 ProposalOwner { target: DiscussionTarget, fragmentFile? }   // MPR-FR-RVRN; absent for a Map thread. DiscussionTarget per CMS-comments-storage.md
 

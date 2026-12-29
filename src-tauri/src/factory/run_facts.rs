@@ -69,6 +69,20 @@ pub struct RunFacts {
     pub commits: Vec<String>,
     pub changed_paths: Vec<ChangedPath>,
     pub proof: String,
+    pub follow_ups: Vec<FollowUpFact>,
+}
+
+/// One follow-up of the run, for the author's agent to talk about and to change
+/// (FTL-FR-NQVI).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FollowUpFact {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub text: String,
+    pub reason: String,
+    /// `proposed`, `accepted`, or `dismissed`.
+    pub state: String,
 }
 
 fn verdict_word(verdict: ReviewOutcome) -> String {
@@ -113,6 +127,18 @@ pub fn facts_of(run: &GraduationRun, changed: Vec<ChangedPath>) -> RunFacts {
         commits: run.commits.clone(),
         changed_paths: changed,
         proof: word(&run.proof.state),
+        follow_ups: run
+            .follow_ups
+            .iter()
+            .map(|f| FollowUpFact {
+                id: f.id.clone(),
+                kind: word(&f.kind),
+                title: f.title.clone(),
+                text: f.description.clone(),
+                reason: f.reason.clone(),
+                state: word(&f.state),
+            })
+            .collect(),
     }
 }
 

@@ -80,6 +80,13 @@ describe("the view of the Dashboard", () => {
     expect(readSide(stored)).toEqual({ kind: "conflicts" });
   });
 
+  it.each<SideThing>([
+    { kind: "proposal", discussionId: "floor-1", proposalId: "pp-1" },
+    { kind: "follow_up", runId: "run 7", followUpId: "f1" },
+  ])("DSD-FR-ZBAK, DPR-FR-VDGK, DPR-FR-OZTN: a $kind is stored with both its ids, and read back", (thing) => {
+    expect(readSide(savedSide(thing))).toEqual(thing);
+  });
+
   it("DSD-FR-ZBAK: a stored value that this build does not know reads as unset", () => {
     const view = readDashboardView({ side: { kind: "chart", id: "x" }, sideShare: 9, queueView: "grid" } as never);
     expect(view).toMatchObject({ side: null, sideShare: 0.62, queueView: "who" });

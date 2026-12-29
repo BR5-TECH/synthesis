@@ -228,6 +228,8 @@ pub struct RequestView {
     pub discussion_id: String,
     pub state: RequestState,
     pub failure: Option<String>,
+    /// ADQ-FR-EXXW: the context of the set that waits.
+    pub questions_context: Option<String>,
     pub questions: Vec<OpenQuestion>,
     pub proposed: Vec<ProposedRow>,
     pub work: Vec<Work>,

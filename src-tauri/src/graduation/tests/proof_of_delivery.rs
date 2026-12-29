@@ -70,7 +70,7 @@ fn head_of(worktree: &Path) -> git2::Oid {
 }
 
 // POD-FR-JUWC, POD-FR-KCGG, POD-FR-AGCE, POD-FR-IRCO, POD-FR-JZRN, POD-FR-NJGC,
-// POD-FR-YQXC, POD-FR-OEND, GRD-FR-YTVE, GXD-FR-KOEX: a `ready` review moves the run to
+// POD-FR-YQXC, POD-FR-OEND, POD-FR-WEUD, GRD-FR-YTVE, GXD-FR-KOEX: a `ready` review moves the run to
 // `proving` after the commit. One `proof` turn runs in the working copy of the
 // run. The page is stored beside the task, nothing is committed on the branch,
 // and every change of the turn is discarded.
@@ -128,8 +128,9 @@ fn a_ready_run_stores_the_proof_beside_its_task() {
     assert_eq!(context["review"][0]["verdict"], "ready");
     let skill = context["skill"].as_str().unwrap();
     assert!(skill.contains("name: proof-of-delivery"));
-    assert!(skill.contains("at most 2000 words") && skill.contains("at most 2, each"));
-    assert!(turn.instruction.contains("proof of delivery"));
+    assert!(skill.contains("at most 500 words") && skill.contains("At most 6 on the page"));
+    // POD-FR-WEUD: the turn is told that it can run the product, and where its files go.
+    assert!(turn.instruction.contains("outside the working copy"));
     // GOB contract surface: the run ends at `done`.
     assert_eq!(done.observability.current_stage, GraduationVisualStage::Done);
 }
@@ -137,6 +138,8 @@ fn a_ready_run_stores_the_proof_beside_its_task() {
 // POD-FR-YQXC, POD-FR-AGCE, POD-FR-DEGH: a later run that ends with a missing
 // page leaves the stored proof. A later saved proof replaces it. The stored
 // page is in the input of no turn of the later run.
+// POD-FR-TZAV: the page of the later run is about the work of each run of the
+// task, and not of the last run alone.
 #[test]
 fn only_a_later_saved_proof_replaces_the_stored_one() {
     let fx = fixture_with_proof(Some(true));
@@ -156,6 +159,31 @@ fn only_a_later_saved_proof_replaces_the_stored_one() {
         (stored.record.run_id.as_str(), stored.page.as_slice()),
         (third.id.as_str(), PAGE.as_bytes())
     );
+    let proofs = dispatch.of_part("proof");
+    let context = proofs[0].input.get("proof").expect("the proof context");
+    assert_eq!(context["task_base_commit"].as_str(), first.base_commit.as_deref());
+    assert_ne!(first.base_commit, third.base_commit);
+    let mut of_task = [&first, &missing, &third].map(|run| format!("src/{}.ts", run.id));
+    of_task.sort();
+    assert_eq!(proofs[0].path_list("changed_paths"), of_task);
+    // A merge between the runs brings in other work, so the page is about the
+    // last run alone.
+    let worktree = stream.worktree();
+    let repo = git2::Repository::open(&worktree).unwrap();
+    let find = |id: &str| repo.find_commit(git2::Oid::from_str(id).unwrap()).unwrap();
+    let (tip, beside) = (repo.find_commit(head_of(&worktree)).unwrap(), &first.base_commit);
+    let parents = [&tip, &find(beside.as_deref().unwrap())];
+    let who = repo.signature().unwrap();
+    let merge = repo.commit(None, &who, &who, "merge", &tip.tree().unwrap(), &parents).unwrap();
+    let after_merge = crate::graduation::proof::task_base::task_change(
+        &fx.app,
+        &third,
+        &task,
+        &worktree,
+        &merge.to_string(),
+    );
+    assert_eq!(Some(&after_merge.base_commit), third.base_commit.as_ref());
+    assert_eq!(after_merge.changed_paths, third.checkpoint.changed_paths);
     for turn in dispatch.seen() {
         assert!(!turn.instruction.contains("first-page-mark"), "{}", turn.part);
         let input = serde_json::to_string(&turn.input).unwrap();

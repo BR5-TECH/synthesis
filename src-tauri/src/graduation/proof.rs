@@ -17,6 +17,7 @@ pub mod commands;
 pub mod git;
 pub mod publish;
 pub mod status;
+pub mod task_base;
 
 #[cfg(test)]
 mod tests;

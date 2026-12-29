@@ -90,6 +90,86 @@ fn each_change_of_the_turn_is_discarded_and_nothing_is_committed() {
     assert!(statuses.iter().all(|e| e.status().is_empty()), "the working copy is clean");
 }
 
+// POD-FR-TZAV: the task starts at the base of the oldest run of the same task
+// in the series that ends with the run. Only a run that made a commit counts.
+#[test]
+fn the_task_starts_at_its_first_run_with_a_commit() {
+    // Each run: its stream, its task, its base, and whether it made a commit.
+    type Row = (&'static str, &'static str, &'static str, bool);
+    let last: Row = ("s1", "t1", "b9", true);
+    let cases: [(&str, &[Row], Option<&str>); 6] = [
+        ("one run", &[], None),
+        ("an earlier stopped run", &[("s1", "t1", "b1", true)], Some("b1")),
+        (
+            "runs that made no commit",
+            &[("s1", "t2", "b0", false), ("s1", "t1", "b1", true), ("s1", "t2", "b2", false)],
+            Some("b1"),
+        ),
+        (
+            "another task between",
+            &[("s1", "t1", "b1", true), ("s1", "t2", "b2", true), ("s1", "t1", "b3", true)],
+            Some("b3"),
+        ),
+        ("another task just before", &[("s1", "t1", "b1", true), ("s1", "t2", "b2", true)], None),
+        ("another stream", &[("s1", "t1", "b1", true), ("s2", "t2", "b2", true)], Some("b1")),
+    ];
+    for (name, earlier, expected) in cases {
+        let runs: Vec<GraduationRun> = earlier
+            .iter()
+            .chain([&last])
+            .enumerate()
+            .map(|(at, (stream, task, base, committed))| {
+                let id = format!("g{at}");
+                let mut run = GraduationRun::new_for_test(&id, task, "2026-12-01T09:00:00Z");
+                run.stream_id = stream.to_string();
+                run.base_commit = Some(base.to_string());
+                run.commits = committed.then(|| "c".to_string()).into_iter().collect();
+                run
+            })
+            .collect();
+        let first =
+            task_base::first_base(&runs, runs.last().unwrap(), |other| other.input.task_id == "t1");
+        assert_eq!(first.as_deref(), expected, "{name}");
+    }
+}
+
+// POD-FR-TZAV: a start that the branch no longer holds, or that a merge
+// separates from the work, is not used.
+#[test]
+fn only_a_straight_line_to_the_work_gives_the_start_of_the_task() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let repo = repo_with_seed(&root);
+    let commit = |path: &str, parents: &[git2::Oid]| -> git2::Oid {
+        let parents: Vec<_> = parents.iter().map(|id| repo.find_commit(*id).unwrap()).collect();
+        let blob = repo.blob(path.as_bytes()).unwrap();
+        let mut tree = git2::build::TreeUpdateBuilder::new();
+        tree.upsert(path, blob, git2::FileMode::Blob);
+        let tree = tree.create_updated(&repo, &parents[0].tree().unwrap()).unwrap();
+        let who = repo.signature().unwrap();
+        let parents: Vec<_> = parents.iter().collect();
+        repo.commit(None, &who, &who, path, &repo.find_tree(tree).unwrap(), &parents).unwrap()
+    };
+    let seed = repo.head().unwrap().peel_to_commit().unwrap().id();
+    let first = commit("a.txt", &[seed]);
+    let second = commit("b.txt", &[first]);
+    let beside = commit("c.txt", &[seed]);
+    let merged = commit("d.txt", &[second, beside]);
+    let gone = "1".repeat(40);
+    let paths = |names: &[&str]| Some(names.iter().map(|name| name.to_string()).collect());
+    let cases: [(&str, String, git2::Oid, Option<Vec<String>>); 5] = [
+        ("a straight line", seed.to_string(), second, paths(&["a.txt", "b.txt"])),
+        ("the last part of it", first.to_string(), second, paths(&["b.txt"])),
+        ("not an ancestor", beside.to_string(), second, None),
+        ("a commit that is gone", gone, second, None),
+        ("a merge between", first.to_string(), merged, None),
+    ];
+    for (name, base, work, expected) in cases {
+        let found = git::straight_change(&root, &base, &work.to_string()).unwrap();
+        assert_eq!(found, expected, "{name}");
+    }
+}
+
 // POD-FR-DSXH, POD-FR-PPPU: the path of the page on the Pages branch, the URL
 // of the page, and the source GitHub reports.
 #[test]

@@ -145,7 +145,7 @@ Project settings is the **Project group** of the Settings window (`SWN-settings-
 103. **SET-FR-QCAQ** **Components** lists each component by name and path, with add, edit, and remove actions. The section states that a component only filters the Factory and changes no rule.
 104. **SET-FR-YPVJ** **Role slots** shows one selector for each of **Dashboard**, **Planning**, **Reconcile**, and **Architecture**. Each offers **Gerald (default)** and each agent of "list project agents" and "list personal agents" by nickname. **Gerald (default)** is the unset slot, which takes the default agent of `../core/FDS-factory-discussions.md` FDS-FR-DIKX.
 105. **SET-FR-EUSY** **Work without you** is one checkbox, **The agent keeps approved work moving**, cleared while the setting is false. Its sentence names the agent of the Dashboard and says that it then watches the runs of the Factory, can send a message to a run, restart a stuck turn, and hold a task, and that its turns cost tokens.
-105. **SET-FR-KEHU** **Proof of delivery** is one checkbox, selected while the setting is true. Its sentence states that each run then makes one HTML page that shows its result.
+105. **SET-FR-KEHU** **Proof of delivery** is one checkbox, selected while the setting is true. Its sentence states that each run then makes one page that shows what changed, with pictures of the before and the after.
 106. **SET-FR-IGPE** A change of HLD files, components, role slots, the checkbox of **Work without you**, or the proof checkbox persists at once through "set factory settings (settings)", outside the section dirty state of SET-FR-08. A refused write keeps the previous value on screen and renders the error inline with the name of the key.
 
 ## Non-functional requirements

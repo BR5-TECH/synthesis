@@ -18,7 +18,7 @@ use crate::graduation::{GraduationRun, GraduationRunState};
 use crate::project::OpenProject as _;
 
 use super::adapters::{live_question_of, run_ids_of, LiveQuestion, RunEntries};
-use super::model::{HunkFact, PackageFact, PlanProposalFact};
+use super::model::{HunkFact, PackageFact, PlanProposalFact, WaitingRows};
 use crate::map_plan::{MapPlanProposal, MapPlanRow, RowFields, RowState};
 
 /// DIB-FR-OSKZ: each plan proposal of the project that holds a waiting row.
@@ -32,7 +32,7 @@ pub fn plan_proposals<R: Runtime>(
     let state = app.open_project_state().ok_or("no_project")?;
     let store = state.require_store().map_err(|_| "no_store")?;
     let settings = crate::delivery::source::load_settings(&snapshot.root).ok();
-    let mut found = proposals_in(&store, settings.as_ref())?;
+    let mut found = proposals_in(&store, settings.as_ref(), &|row| over_in(snapshot, row))?;
     // DIB-FR-LREH: only where there is a proposal to name a source for.
     if !found.is_empty() {
         let sources = crate::factory::intake::reading::sources_by_thread(app);
@@ -42,6 +42,29 @@ pub fn plan_proposals<R: Runtime>(
     }
     Ok(found)
 }
+
+/// DIB-FR-NPYY: why the work of a row is over, where it is.
+fn over_in(snapshot: &Snapshot, row: &MapPlanRow) -> Option<String> {
+    let gone = |task_id: &str| {
+        let record = crate::tasks::task_record(&snapshot.root, task_id).ok()?;
+        (record.status != crate::tasks::TaskStatus::Active)
+            .then(|| format!("The task {} is not active any more.", record.name))
+    };
+    match &row.fields {
+        RowFields::NewTask(fields) => {
+            let item = fields.item.as_ref()?;
+            let now = snapshot.view.items.iter().find(|i| i.item_id == item.id)?;
+            (now.delivered_outside || now.status.is_finished())
+                .then(|| format!("{} is done or dropped already.", item.name))
+        }
+        RowFields::ModifyTask(fields) => gone(&fields.task_id),
+        RowFields::DropTask(fields) => gone(&fields.task_id),
+        _ => None,
+    }
+}
+
+/// Why the work of one row is over, where it is.
+type Over<'a> = &'a dyn Fn(&MapPlanRow) -> Option<String>;
 
 /// DIB-FR-HYGC.
 pub fn waiting_requests<R: Runtime>(
@@ -82,6 +105,7 @@ pub fn conflicts<R: Runtime>(
 pub(super) fn proposals_in(
     store: &RootFs,
     settings: Option<&DeliverySettings>,
+    over: Over<'_>,
 ) -> Result<Vec<PlanProposalFact>, &'static str> {
     let dir = crate::comments::map_proposals_dir(store).map_err(|_| "path")?;
     let entries = match store.list_dir(&dir) {
@@ -96,10 +120,36 @@ pub(super) fn proposals_in(
         .filter_map(|e| store.read_text(dir.join(&e.name)).ok())
         .filter_map(|text| serde_json::from_str::<crate::map_plan::MapPlanProposal>(&text).ok())
         .filter(|p| p.rows.iter().any(|r| r.state == crate::map_plan::RowState::Waiting))
-        .map(|p| proposal_fact(&p, settings))
+        .map(|p| proposal_fact(&p, settings, over))
         .collect();
     out.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
     Ok(out)
+}
+
+/// The rows of `rows`, which all wait, as one decision.
+fn waiting_rows(rows: &[&MapPlanRow], over: Over<'_>) -> WaitingRows {
+    let whys: Vec<Option<String>> = rows.iter().map(|r| over(r)).collect();
+    WaitingRows {
+        keys: rows.iter().map(|r| r.key.clone()).collect(),
+        basis: serde_json::to_string(&rows.iter().map(|r| &r.fields).collect::<Vec<_>>())
+            .unwrap_or_default(),
+        over: whys.into_iter().collect::<Option<Vec<_>>>().and_then(|w| w.into_iter().next()),
+    }
+}
+
+/// Whether `row` makes the milestone of a row outside `package` that can still be
+/// accepted.
+fn others_need(proposal: &MapPlanProposal, package: &[&str], milestone: &str) -> bool {
+    proposal.rows.iter().any(|r| {
+        let names = match &r.fields {
+            RowFields::CreateIssue(f) => f.milestone_row.as_deref() == Some(milestone),
+            // Another row names it in its changes.
+            RowFields::ModifyIssue(_) => serde_json::to_string(&r.fields)
+                .is_ok_and(|text| text.contains(&format!("\"{milestone}\""))),
+            _ => false,
+        };
+        names && r.state == RowState::Waiting && !package.contains(&r.key.as_str())
+    })
 }
 
 /// DIB-FR-OSKZ, DIB-FR-UJNE: the packages of a proposal that hold a waiting row,
@@ -107,6 +157,7 @@ pub(super) fn proposals_in(
 fn proposal_fact(
     proposal: &MapPlanProposal,
     settings: Option<&DeliverySettings>,
+    over: Over<'_>,
 ) -> PlanProposalFact {
     let waits = |r: &MapPlanRow| r.state == RowState::Waiting;
     let of = |r: &MapPlanRow| match &r.fields {
@@ -129,6 +180,15 @@ fn proposal_fact(
         covered.extend(changes.iter().map(|r| r.key.as_str()));
         covered.extend(feature.milestone_row.as_deref());
         if waits(row) || changes.iter().any(|r| waits(r)) {
+            let mut own = vec![row];
+            own.extend(&changes);
+            let keys: Vec<&str> = own.iter().map(|r| r.key.as_str()).collect();
+            // A new milestone goes with the last package that needs it.
+            let milestone = feature.milestone_row.as_deref();
+            own.extend(proposal.rows.iter().filter(|r| {
+                milestone == Some(r.key.as_str()) && !others_need(proposal, &keys, &r.key)
+            }));
+            own.retain(|r| waits(r));
             packages.push(PackageFact {
                 row_key: row.key.clone(),
                 title: feature.title.clone(),
@@ -136,30 +196,40 @@ fn proposal_fact(
                 changes: changes.len(),
                 makes: settings.and_then(|settings| kind_of_row(row, settings)),
                 ticket: ticket_of_row(row),
+                waiting: waiting_rows(&own, over),
             });
         }
     }
-    let loose = proposal.rows.iter().find(|r| waits(r) && !covered.contains(&r.key.as_str()));
+    let lone = |r: &&MapPlanRow| waits(r) && !covered.contains(&r.key.as_str());
+    let loose: Vec<&MapPlanRow> = proposal.rows.iter().filter(lone).collect();
     PlanProposalFact {
         id: proposal.id.clone(),
         discussion_id: proposal.discussion_id.clone(),
         created_at: proposal.created_at.clone(),
         packages,
-        loose: loose.map(|r| r.title().to_string()),
+        loose: loose.first().map(|r| (r.title().to_string(), waiting_rows(&loose, over))),
         from: None,
     }
 }
 
-/// DIB-FR-FSBB, DIB-FR-ZAAZ: the instant of each active task, by its id, and
-/// the titles of the open plan items and of the active tasks.
-pub fn tasks_and_titles(snapshot: &Snapshot) -> (HashMap<String, String>, Vec<String>) {
+/// What the list reads of the tasks.
+pub struct Tasks {
+    /// DIB-FR-FSBB: the instant of each active task, by its id.
+    pub instants: HashMap<String, String>,
+    /// DIB-FR-HNCP: the ids of the archived tasks.
+    pub archived: Vec<String>,
+    /// DIB-FR-ZAAZ: the titles of the open plan items and of the active tasks.
+    pub open_titles: Vec<String>,
+}
+
+pub fn tasks_and_titles(snapshot: &Snapshot) -> Tasks {
     let done = |id: &str| {
         snapshot
             .view
             .status(id)
             .is_some_and(crate::factory::orchestrator::model::ItemStatus::is_finished)
     };
-    let mut titles: Vec<String> = snapshot
+    let mut open_titles: Vec<String> = snapshot
         .plan
         .document
         .items
@@ -170,13 +240,18 @@ pub fn tasks_and_titles(snapshot: &Snapshot) -> (HashMap<String, String>, Vec<St
         .filter(|i| !done(&i.id))
         .map(|i| i.name.clone())
         .collect();
-    let mut instants = HashMap::new();
-    let tasks = crate::tasks::list_tasks_impl(&snapshot.root).tasks;
-    for task in tasks.into_iter().filter(|d| d.status == crate::tasks::TaskStatus::Active) {
-        titles.push(task.name.clone());
-        instants.insert(task.id, task.updated_at);
+    let (mut instants, mut archived) = (HashMap::new(), Vec::new());
+    for task in crate::tasks::list_tasks_impl(&snapshot.root).tasks {
+        match task.status {
+            crate::tasks::TaskStatus::Active => {
+                open_titles.push(task.name.clone());
+                instants.insert(task.id, task.updated_at);
+            }
+            crate::tasks::TaskStatus::Archived => archived.push(task.id),
+            _ => {}
+        }
     }
-    (instants, titles)
+    Tasks { instants, archived, open_titles }
 }
 
 /// DIB-FR-EIXK: the pending proposals to the HLD files, with the count of hunks

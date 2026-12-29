@@ -4,7 +4,7 @@
  * themselves stand in the document at the right; the card lists them, and a row
  * and its edit in the document are one state.
  */
-import { useCallback, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 
 import * as api from "../../../api";
 import { diagramStepCounts, stepCountWords } from "../../../diagram/diagramSteps";
@@ -16,7 +16,7 @@ import type { ProjectAgent, PromptChangeProposal, ProposalHunk } from "../../../
 import type { DecisionContext, DecisionEntry } from "../../../types/conversation";
 import type { SideThing } from "../../../state/dashboardView";
 import { useFactoryLoad } from "../../Factory/useFactoryLoad";
-import { FoldedCard, OpenCard } from "./CardParts";
+import { Name, OpenCard, QuietLine } from "./CardParts";
 import { acceptEdits, editRefusal, rejectEdits, undoEdits, type EditDecisionInput } from "./fileEdits";
 import { CANCELLED, useDecision } from "./useDecision";
 
@@ -155,12 +155,19 @@ export function EditsCard({
   const input = (proposal: PromptChangeProposal): EditDecisionInput => ({ proposal, sessions, agents, at });
   const names = useMemo(() => references.map((r) => fileName(r.path)), [references]);
   const where = references.length === 1 ? names[0] : `${references.length} documents`;
+  /** The names, each of which opens its document, but not the one that the surface of the card shows. */
+  const files = references.map((r, i) => (
+    <Fragment key={r.proposalId}>
+      {i > 0 && ", "}
+      <Name onOpen={r.path === here ? null : () => onShow({ kind: "document", path: r.path })}>{names[i]}</Name>
+    </Fragment>
+  ));
 
   if (readings.some((r) => r.kind === "unresolved")) {
-    return <FoldedCard word="Edits" tone="quiet" text={`of ${where}`} />;
+    return <QuietLine>Reading the edits in {files}…</QuietLine>;
   }
   if (proposals.length === 0) {
-    return <FoldedCard word="Closed" tone="quiet" text={`The edits of ${where} are no longer there.`} />;
+    return <QuietLine testId="card-closed">Closed the edits in {files}. They are no longer there.</QuietLine>;
   }
 
   const each = async (act: (input: EditDecisionInput, ids: string[]) => Promise<unknown>) => {
@@ -213,17 +220,10 @@ export function EditsCard({
       ) : null;
     return (
       <>
-        <FoldedCard
-          word={accepted > 0 ? "Accepted" : "Rejected"}
-          tone={accepted > 0 ? "ok" : "quiet"}
-          text={accepted > 0 && accepted < total ? `${accepted} of ${editsWord(total)} in ${where}` : `${editsWord(total)} in ${where}`}
-          at={last?.at ?? proposals[proposals.length - 1].decidedAt}
-          action={undo}
-          details={references.map((r) => (
-            <EditRows key={r.proposalId} reference={r} shows={r.path === shown} onShow={onShow} />
-          ))}
-          testId="card-edits-decided"
-        />
+        <QuietLine at={last?.at ?? proposals[proposals.length - 1].decidedAt} action={undo} testId="card-edits-decided">
+          {accepted > 0 ? "Accepted" : "Rejected"} {accepted > 0 && accepted < total ? `${accepted} of ` : ""}
+          {editsWord(total)} in {files}
+        </QuietLine>
         {error && (
           <p className="dash-card__error" role="alert">
             {error}

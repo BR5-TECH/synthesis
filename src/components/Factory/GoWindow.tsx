@@ -186,7 +186,7 @@ export function GoWindow({ go }: { go: GoRequest }) {
   const ruleChoice: RuleChoice = rule ?? ownRule ?? "project";
   const projectRule = state.data?.mergeRule.project ?? "ask";
   // FOR-FR-RJSG: a defect takes the rule of the project.
-  const hasRule = scope.kind === "feature" || (isPackage && now?.makes !== "defect");
+  const hasRule = scope.kind === "feature" || (isPackage && !isSingle(now?.makes));
 
   const approvedNow = (id: string) => {
     if (!pending) return false;

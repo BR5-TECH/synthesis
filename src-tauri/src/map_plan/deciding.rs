@@ -109,6 +109,56 @@ pub fn reject_row<R: tauri::Runtime>(
     decide(app, discussion_id, proposal_id, row_key, Decision::Reject, None)
 }
 
+/// MPR-FR-TZNY: reject the named rows that wait, as one act. It answers the
+/// proposal and the keys of the rows that it rejected. A refusal changes nothing.
+pub fn reject_rows<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    discussion_id: &str,
+    proposal_id: &str,
+    row_keys: &[String],
+) -> Result<(MapPlanProposal, Vec<String>), MapPlanError> {
+    let result = open_store(app).and_then(|store| {
+        let _turn = lock_decisions();
+        let mut proposal = find_proposal(&store, discussion_id, proposal_id)?;
+        let rejected = reject_in(&mut proposal.rows, row_keys)?;
+        store::write(&store, &proposal)?;
+        reprepare::request_automatic(app, &store, &mut proposal);
+        follow_up::request_after_decision(app, &store, &mut proposal);
+        Ok((proposal, rejected))
+    });
+    match &result {
+        Ok((_, rejected)) => {
+            for _ in rejected {
+                log_operation(app, false, "reject", "rejected", "", "");
+            }
+            announce(app, discussion_id);
+        }
+        Err(e) => log_operation(app, true, "reject", "refused", "", &e.code),
+    }
+    result.map(|(proposal, rejected)| (rules::with_blocks(proposal), rejected))
+}
+
+/// MPR-FR-TZNY: the state of the rows after the act, and the keys that it changed.
+fn reject_in(
+    rows: &mut [super::model::MapPlanRow],
+    keys: &[String],
+) -> Result<Vec<String>, MapPlanError> {
+    if keys.iter().any(|key| !rows.iter().any(|r| r.key == *key)) {
+        return Err(error(ERR_ROW_NOT_FOUND, "The proposal has no such row."));
+    }
+    let waits = rows.iter_mut().filter(|r| r.state == RowState::Waiting && keys.contains(&r.key));
+    let rejected: Vec<String> = waits
+        .map(|row| {
+            row.state = RowState::Rejected;
+            row.key.clone()
+        })
+        .collect();
+    if rejected.is_empty() {
+        return Err(error(ERR_ROW_DECIDED, "The rows are decided already."));
+    }
+    Ok(rejected)
+}
+
 fn decide<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     discussion_id: &str,

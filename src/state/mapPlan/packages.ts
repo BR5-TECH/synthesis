@@ -5,12 +5,8 @@
  * it with the draft edits of the author (`MPV-map-proposal-review.md`
  * MPV-FR-DSCA, `RMP-roadmap-proposal.md` RMP-FR-DTPP).
  */
-import * as api from "../../api";
-import { logWarn } from "../../logging";
 import type { GoScope, MapPlanProposal, MapPlanRow, RowEdits } from "../../types";
 import { openGo } from "../batchDecision";
-import { factoryErrorCode } from "../factoryErrors";
-import { showFactoryRefusal } from "../factoryToasts";
 import { rowTitle } from "./derive";
 import { acceptEdits } from "./edits";
 import type { MapPlanReviewStore } from "./reviewStore";
@@ -91,21 +87,4 @@ export function openPackageGo(store: PackageStore, discussionId: string, proposa
     texts,
   });
   return true;
-}
-
-/**
- * INB-FR-MMGR: open the Go window on a package that no open tab holds. The
- * texts come from the stored proposal, so the window shows what the Go accepts.
- */
-export async function openProposedGo(scope: Extract<GoScope, { kind: "package" }>): Promise<void> {
-  const { discussionId, proposalId, rowKey } = scope;
-  try {
-    const held = (await api.listMapPlanProposals(discussionId)).find((p) => p.id === proposalId) ?? null;
-    const stored = { proposalOf: () => held, viewOf: (p: MapPlanProposal) => p, draftOf: () => undefined, baseOf: () => null };
-    if (openPackageGo(stored, discussionId, proposalId, rowKey)) return;
-    showFactoryRefusal("Go not opened", { code: "unknown_item", message: "The proposal holds this feature no more." });
-  } catch (e) {
-    logWarn(["frontend"], "package go not opened", { code: factoryErrorCode(e) });
-    showFactoryRefusal("Go not opened", e);
-  }
 }

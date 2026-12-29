@@ -6,6 +6,7 @@
 import { invoke } from "./invoke";
 
 import type { AttachmentInput, Discussion, MapNodeRef, MapPlanProposal, PlanCatalog, RowEdits } from "../types";
+import { decidedOn, type DecisionContext } from "../types/conversation";
 
 /** MPR-FR-MYLA: the latest open thread of a node, or of the whole map where no node is named. Creates nothing. */
 export const findMapDiscussion = (mapNode?: MapNodeRef | null) =>
@@ -43,6 +44,10 @@ export const readMapPlanCatalog = () => invoke<PlanCatalog>("read_map_plan_catal
 /** MPV-FR-XYDR: reject one row. */
 export const rejectMapPlanRow = (discussionId: string, proposalId: string, rowKey: string) =>
   invoke<MapPlanProposal>("reject_map_plan_row", { discussionId, proposalId, rowKey });
+
+/** DPR-FR-RVEH / MPR-FR-TZNY: reject the named rows as one act, with the reason in `at`. */
+export const rejectMapPlanRows = (discussionId: string, proposalId: string, rowKeys: string[], at?: DecisionContext) =>
+  invoke<MapPlanProposal>("reject_map_plan_rows", { discussionId, proposalId, rowKeys, ...decidedOn(at) });
 
 /** MPV-FR-XYDR / MPR-FR-MVRX: move a rejected row back to waiting. */
 export const reopenMapPlanRow = (discussionId: string, proposalId: string, rowKey: string) =>

@@ -334,6 +334,16 @@ export interface InboxRecommendation {
   basis: string;
 }
 
+/** DIB-FR-XORQ: what a rejection of an item does. */
+export interface InboxReject {
+  /** The count of the tasks that it archives. */
+  archives: number;
+  /** The count of the plan items that it puts on the shelf. */
+  shelves: number;
+  /** What the author saw, as a hash. It goes back with the rejection. */
+  basis: string;
+}
+
 /** DIB-FR-WLAM: what a go item waits for. */
 export interface InboxGo {
   scope: GoScope;
@@ -394,6 +404,8 @@ export interface InboxItem {
   merge?: MergeState;
   /** DIB-FR-ZAAZ. */
   recommendation?: InboxRecommendation;
+  /** DIB-FR-XORQ. Absent where the author can not reject the item. */
+  reject?: InboxReject;
   /**
    * DIB-FR-VRDP: RFC 3339 UTC. On a run question alone, the instant at which
    * the wait of the agent that asked ends, while it waits. Otherwise `null`.

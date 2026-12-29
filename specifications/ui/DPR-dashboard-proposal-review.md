@@ -8,14 +8,15 @@ Where the author reads and decides the work that the agent proposes in the Dashb
 
 ## Functional requirements
 ### The card
-1. **DPR-FR-QMTA** A comment that carries a plan proposal renders one card below its body in the Dashboard conversation. The newest comment of a proposal holds the card. An earlier comment of the same proposal shows one line that opens the page.
+1. **DPR-FR-QMTA** A comment that carries a plan proposal renders one card below its body in the Dashboard conversation. The newest comment of a proposal holds the card. An earlier comment of the same proposal shows one quiet line (per `DSH-dashboard.md` DSH-FR-YDRX), whose name opens the page.
 2. **DPR-FR-HWSE** The title names the work: `New feature: <name>`, `New defect: <name>`, `New milestone: <name>`, `New task: <name>`, `Existing feature: <name>`, `Existing defect: <name>`, or `Existing task: <name>` for a row that takes a ticket, or `Change of <what>: <name>` where the proposal is about one thing, else `Plan proposal`. Under it stands the value line of the feature, or the first paragraph of its text.
 3. **DPR-FR-ZKRB** The card shows the facts **You decided** and **Touches** where the proposal carries them (per `../core/MPR-map-plan-proposals.md` MPR-FR-XWDC).
 4. **DPR-FR-UVNO** The card lists the parts of the proposal in the order of the work: the tasks of one feature, or the features of a milestone with the count of their tasks. Each row states what it waits for, and `left out`, `changed`, or its result.
 5. **DPR-FR-JXFI** Activating the title or a row opens the page in the side at that part. The complete card is no button.
 6. **DPR-FR-BPCL** While the page of the proposal does not show, the card holds **Read it all** and the acts of the page (DPR-FR-ESGD). While the page shows, one line in their place says that the author decides at the right.
    - *Why:* the same primary action two times on one screen makes the author ask if they differ.
-7. **DPR-FR-OTYM** A card with no row that waits folds to one line: the result in one word, the name, what was approved, added, and started in words, and the time. Activating it opens the page. A proposal with a failed row, or with a task that is not in the plan, keeps its card open and says so.
+7. **DPR-FR-OTYM** A card with no row that waits becomes one quiet line: the result in one word, the name, what was approved, added, and started in words, and the time. The name opens the page. A proposal with a failed row, or with a task that is not in the plan, keeps its card open and says so.
+7. **DPR-FR-ZGNI** The card also shows a proposal of another discussion, where the agent brings its item (per `DCC-decision-cards.md` DCC-FR-QUUO). It then has the fact **From** with the place of the proposal. The reason of **Reject…** goes to the discussion of the proposal, as on its page (DPR-FR-WVMJ).
 
 ### The page
 8. **DPR-FR-VDGK** The page is the kind **proposal** of the side (per `DSD-dashboard-side.md` DSD-FR-CBFB). Its header shows the name of the work and its counts. It has no tab.
@@ -41,12 +42,12 @@ Where the author reads and decides the work that the agent proposes in the Dashb
 22. **DPR-FR-TLXD** An act takes only what the author read. Before each later package and before the rows outside the packages, it reads the proposal again, and it stops where a part that waits is new or different now. **Try again** after a changed part or a changed edit does not repeat the old call: the author reads the page again and gives a new one.
 23. **DPR-FR-MCWG** **Add to the plan only** accepts each row that waits, and then adds the new tasks of each feature with `"go feature tasks (feature_id, task_ids, approve)"` and no approval. Nothing starts.
 24. **DPR-FR-AZKO** For each other proposal, the primary act is **Accept**, which accepts each row that waits. Where a row changes an approved item, it is **Accept and approve**, which approves the item again, and **Accept only** stands beside it.
-25. **DPR-FR-RVEH** **Reject…** asks what is wrong, in one field that can stay empty. **Reject** rejects each row that waits. A text goes into the conversation as a message of the author, so the agent answers it.
+25. **DPR-FR-RVEH** **Reject…** opens the form of `INB-decision-inbox.md` INB-FR-CUIJ, whose reason is optional (INB-FR-CEUV). **Reject** rejects each row that waits with `"reject map plan rows (discussion id, proposal id, row keys)"`. A text goes with the decision as its reason (per `../core/CTL-conversation-timeline.md` CTL-FR-YLZL), and into the conversation as a message of the author, so the agent answers it.
 26. **DPR-FR-DQSY** An act is single-flight on the card and the page together. A refusal, and an act that stops, keeps the page open, and says what is done and what is not. A **Go**, an **Add to the plan only**, and an **Accept** that stopped offer **Try again**, which continues that act and no other one, also where each part is accepted and only an approval is left. After a **Reject…**, a **Leave out**, or a **Take it back** that stopped, the usual acts stay.
 27. **DPR-FR-LWFN** A decided page is read-only. Each part shows its state now, such as `in the plan`, `an agent works on it`, or `merged`, with the way to it. While a task of the proposal is not in the plan, the foot offers **Go** and **Add to the plan only** for it, and this **Go** also approves the new feature of the proposal that holds it.
 ### A follow-up of a run
 28. **DPR-FR-OZTN** A follow-up in the state `proposed` (per `../core/RNF-run-notes-and-follow-ups.md`) has a page in the side with one part: its title, the run that proposed it, the reason, its full text, and after which task it starts. It has **Discuss** and no **Edit**. Where the agent changes the text after a message of the author, the page shows it with marks, as DPR-FR-CMZE says, and the card offers the page in place of its acts.
-29. **DPR-FR-LKQE** The foot says what **Go** does, for example `Go adds the task to the plan, approves it, and starts it after <task> merges.` The acts are **Go**, **Add to the plan only**, and **Dismiss**, with the decisions `go`, `plan`, and `dismiss`, and the revision that the page shows. A `follow_up_changed` refusal says that the text changed, and the page shows the new one.
+29. **DPR-FR-LKQE** The foot says what **Go** does, for example `Go adds the task to the plan, approves it, and starts it after <task> merges.` The acts are **Go**, **Add to the plan only**, and **Dismiss…**, which asks for the reason as DCC-FR-FMRI of `DCC-decision-cards.md` says, with the decisions `go`, `plan`, and `dismiss`, and the revision that the page shows. A `follow_up_changed` refusal says that the text changed, and the page shows the new one.
 30. **DPR-FR-SVAH** Each item of the kind follow-up in **Waits for you** opens this page and its card. A decided follow-up shows its state as DPR-FR-LWFN says.
 31. **DPR-FR-HGPC** Each act logs its kind, its counts, and its outcome through `LOG-logs.md`, with no name and no text.
 
@@ -77,7 +78,7 @@ Where the author reads and decides the work that the agent proposes in the Dashb
 ## UI contract boundary
 - **Owned by the UI**: the card and its line, the order of the parts, the marks against the text that the author saw, the edits that are not sent, the words of the acts and of each state, and focus.
 - **Delegated to backend (abstract)**:
-  - `"list map plan proposals (discussion id)"`, the decisions on one row, and the event `"map plan proposals changed"` — owned by `../core/MPR-map-plan-proposals.md`.
+  - `"list map plan proposals (discussion id)"`, the decisions on one row, `"reject map plan rows (discussion id, proposal id, row keys)"`, and the event `"map plan proposals changed"` — owned by `../core/MPR-map-plan-proposals.md`.
   - `"decide follow up (run_id, follow_up_id, decision, revision?)"` and the event `"graduation run changed"` — owned by `../core/RNF-run-notes-and-follow-ups.md`.
   - `"preview factory go (scope, order)"`, `"go factory (scope, plan_revision, seen, order, hold, merge_rule)"`, `"go feature tasks (feature_id, task_ids, approve)"`, `"approve factory item (item_id, plan_revision)"`, `"get factory state"`, and the event `"factory changed"` — owned by `../core/FOR-factory-orchestrator.md`.
 

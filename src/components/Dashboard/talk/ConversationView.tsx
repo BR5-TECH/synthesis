@@ -24,34 +24,14 @@ import { useFactoryCards } from "../../Factory/floor/useFactoryCards";
 import { PlanCardContext, type PlanEntryProps } from "../../MapPlanProposal";
 import { AgentMark } from "../AgentMark";
 import { PlanProposalCard } from "../proposal/ProposalCard";
-import { clockOf, DecidedCard } from "../cards/CardParts";
+import { clockOf, DecidedCard, Name, QuietLine } from "../cards/CardParts";
 import { DecisionCard, type CardHost } from "../cards/DecisionCard";
 import { EditsCard, type EditReference } from "../cards/EditsCard";
 import type { Conversation } from "./useConversation";
+import { DecisionRow } from "./DecisionRow";
 import { DreamRow, useDreams } from "./DreamRow";
 import { topicOfSet } from "./RestParts";
 import { createdDocuments, dayWords, looseEntries, placeEntries } from "./talkModel";
-
-/** DSH-FR-SFTB: a decision of another surface, as one quiet line. */
-function QuietEntry({ entry, onOpen }: { entry: DecisionEntry; onOpen: (entry: DecisionEntry) => void }) {
-  const at = entry.words.indexOf(entry.subject.name);
-  const opens = entry.subject.ref !== null && at >= 0;
-  return (
-    <p className="dash-event" data-testid="decision-line">
-      {opens ? (
-        <>
-          {entry.words.slice(0, at)}
-          <button type="button" className="dash-link" onClick={() => onOpen(entry)}>
-            {entry.subject.name}
-          </button>
-          {entry.words.slice(at + entry.subject.name.length)}
-        </>
-      ) : (
-        entry.words
-      )}
-    </p>
-  );
-}
 
 /** The decisions on the proposals that a comment holds as a card of `FFL-factory-floor.md`. */
 const PROPOSAL_KINDS: ReadonlySet<DecisionEntry["kind"]> = new Set(["queue", "focus", "resume"]);
@@ -153,15 +133,20 @@ export function ConversationView({
     placeable.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     return placeEntries(placeable, shown);
   }, [entries, dreams, comments, shown, cutTime, threadId, thread?.earlierComments]);
-  const rowNode = (row: Row) =>
-    "dream" in row ? <DreamRow key={row.dream.id} dream={row.dream} agent={agent} onUndone={readDreams} /> : entryNode(row.entry);
-  /** A decision on a card that the author opened here shows as its card, and another one as a line. */
-  const entryNode = (entry: DecisionEntry) =>
-    entry.discussionId === thread?.id && entry.inboxId ? (
-      <DecidedCard key={entry.id} entry={entry} onOpen={onOpenEntry} />
-    ) : (
-      <QuietEntry key={entry.id} entry={entry} onOpen={onOpenEntry} />
+  /** DSH-FR-SFTB, DSH-FR-YDRX: what stands at one place: its decisions as one row, and then its dreams. */
+  const rowsNode = (rows: readonly Row[], under: string | null) => {
+    const decided = rows.flatMap((row) => ("entry" in row ? [row.entry] : []));
+    const dreamt = rows.flatMap((row) => ("dream" in row ? [row.dream] : []));
+    if (rows.length === 0) return null;
+    return (
+      <div className="dash-quiets">
+        {decided.length > 0 && <DecisionRow key={decided[0].id} entries={decided} now={now ?? new Date()} under={under} onOpen={onOpenEntry} />}
+        {dreamt.map((dream) => (
+          <DreamRow key={dream.id} dream={dream} agent={agent} onUndone={readDreams} />
+        ))}
+      </div>
     );
+  };
 
   const factoryCards = useFactoryCards({
     thread: thread?.id ?? null,
@@ -182,12 +167,9 @@ export function ConversationView({
       const others = (work || decided.length > 0 || made.length > 0) && (
         <>
           {made.map((path) => (
-            <p key={path} className="dash-event" data-testid="created-document">
-              New document{" "}
-              <button type="button" className="dash-link" onClick={() => host.onShow({ kind: "document", path })}>
-                {path}
-              </button>
-            </p>
+            <QuietLine key={path} testId="created-document">
+              New document <Name onOpen={() => host.onShow({ kind: "document", path })}>{path}</Name>
+            </QuietLine>
           ))}
           {work}
           {decided.map((entry) => (
@@ -273,10 +255,11 @@ export function ConversationView({
   const names = useMemo<StreamNames>(
     () => ({
       ...NAMES,
+      agent,
       dayOf: (iso) => dayWords(iso, now ?? new Date()),
       cut: firstShownId !== null && head && hiddenAt ? { line: head, at: hiddenAt } : null,
     }),
-    [now, firstShownId, head, hiddenAt],
+    [agent, now, firstShownId, head, hiddenAt],
   );
 
   const block = identityBlockFor(discussions.identityError);
@@ -287,7 +270,7 @@ export function ConversationView({
     if (before.length === 0 && !isNew) return null;
     return (
       <>
-        {before.map(rowNode)}
+        {rowsNode(before, comments.find((c) => c.id === commentId)?.createdAt ?? null)}
         {isNew && <NewLine count={fresh.count} />}
       </>
     );
@@ -313,7 +296,7 @@ export function ConversationView({
             messagesTail={
               <>
                 {firstShownId === null && head}
-                {placed.tail.map(rowNode)}
+                {rowsNode(placed.tail, comments[comments.length - 1]?.createdAt ?? null)}
                 {current && (
                   <div className="dash-cards" data-testid="current-card">
                     <DecisionCard

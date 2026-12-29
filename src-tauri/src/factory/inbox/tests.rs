@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::model::{
     derive, HunkFact, InboxGroup, InboxInputs, InboxItem, InboxKind, PackageFact, PlanProposalFact,
-    RecommendedAnswer,
+    RecommendedAnswer, WaitingRows,
 };
 use super::ops::{list_impl, FACTORY_INBOX_CHANGED};
 use crate::delivery::github::tests::fake::listen;
@@ -94,6 +94,7 @@ pub(super) struct Fx {
     pub(super) focus_items: Vec<String>,
     pub(super) instants: HashMap<String, String>,
     pub(super) titles: Vec<String>,
+    pub(super) archived: Vec<String>,
 }
 
 impl Fx {
@@ -121,6 +122,7 @@ impl Fx {
             focus_items: Vec::new(),
             instants: HashMap::new(),
             titles: Vec::new(),
+            archived: Vec::new(),
         };
         fx.items[4].waits_on = vec!["t2".into()];
         for (id, run, state) in
@@ -163,6 +165,7 @@ impl Fx {
             focus_items: &self.focus_items,
             unpublished: &self.store.unpublished,
             task_instants: &self.instants,
+            archived_tasks: &self.archived,
             open_titles: &self.titles,
             now: "2026-12-20T00:00:00Z",
         }
@@ -197,6 +200,10 @@ pub(crate) fn a_question() -> InboxItem {
     Fx::new().derive().remove(0)
 }
 
+fn waiting(key: &str) -> WaitingRows {
+    WaitingRows { keys: vec![key.into()], basis: "text".into(), over: None }
+}
+
 /// A plan proposal with one package for each title, and a loose row.
 pub(super) fn proposal(id: &str, packages: &[&str], loose: Option<&str>) -> PlanProposalFact {
     PlanProposalFact {
@@ -213,9 +220,10 @@ pub(super) fn proposal(id: &str, packages: &[&str], loose: Option<&str>) -> Plan
                 title: title.to_string(),
                 feature_ids: vec!["A-3".into()],
                 changes: 2,
+                waiting: waiting(&format!("row-{title}")),
             })
             .collect(),
-        loose: loose.map(str::to_string),
+        loose: loose.map(|title| (title.to_string(), waiting("lone"))),
     }
 }
 
@@ -378,6 +386,7 @@ fn what_has_no_feature_makes_its_own_go_item() {
     empty.task_text = None;
     let mut adhoc = item("AH-1", Adhoc, ItemStatus::Ready, Approved);
     adhoc.name = Some("Logo".into());
+    adhoc.task_text = Some(TaskText::Task { task_id: "d-logo".into() });
     fx.items = vec![
         item("d1", Defect, ItemStatus::NotApproved, ScopeChanged),
         item("f2", Feature, ItemStatus::NoTaskText, Proposed),
@@ -392,6 +401,12 @@ fn what_has_no_feature_makes_its_own_go_item() {
         .collect();
     let own = |id: &str| GoScope::Items { item_ids: vec![id.into()] };
     assert_eq!(shape, [("go:AH-1", "Logo", &own("AH-1")), ("go:d1", "D1", &own("d1"))]);
+    // DIB-FR-AHJO, DIB-FR-XORQ.
+    let does = |i: &InboxItem| i.reject.as_ref().map(|r| (r.archives, r.shelves)).unwrap();
+    assert_eq!(items.iter().map(does).collect::<Vec<_>>(), [(1, 0), (0, 1)]);
+    // DIB-FR-HNCP.
+    fx.archived.push("d-logo".into());
+    assert!(!fx.derive().iter().any(|i| i.id == "go:AH-1"));
 }
 
 // DIB-FR-OSKZ, DIB-FR-UJNE, DIB-FR-FSBB: each package of a plan proposal is one

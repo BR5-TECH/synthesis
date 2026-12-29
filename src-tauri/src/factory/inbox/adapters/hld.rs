@@ -1,8 +1,8 @@
 //! DIB-FR-EIXK, DIB-FR-FSBB: the adapter `hld`. Its source is the pending
 //! proposals to the HLD files.
 
-use super::{accept, AdapterInputs, InboundItem};
-use crate::factory::inbox::model::{InboxKind, ProposalRef};
+use super::{accept, reject, AdapterInputs, InboundItem};
+use crate::factory::inbox::model::{InboxKind, ProposalRef, Rejected};
 
 /// An HLD hunk item for each proposal with hunks that wait.
 pub fn items(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
@@ -20,6 +20,7 @@ pub fn items(inputs: &AdapterInputs<'_>) -> Vec<InboundItem> {
         entry.proposal_ref = Some(ProposalRef::new("prompt", &h.proposal_id));
         // DIB-FR-MPTN: the author discusses a hunk, so no answer is recommended.
         entry.recommendation = if h.discussing == 0 { accept(&h.reason, &h.basis) } else { None };
+        entry.reject = reject(Rejected::Proposal, &format!("{} {}", h.basis, h.discussing));
         out.push(entry);
     }
     out

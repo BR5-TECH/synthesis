@@ -370,9 +370,9 @@ export function partState(part: Part, proposal: MapPlanProposal, state: FactoryS
 }
 
 /** DPR-FR-OTYM: the line of a decided proposal. */
-export function resultOf(proposal: MapPlanProposal, state: FactoryState | null): { word: string; tone: "ok" | "quiet"; text: string } {
+export function resultOf(proposal: MapPlanProposal, state: FactoryState | null): { word: string; text: string } {
   const parts = partsOf(proposal).filter((p) => p.row.state === "accepted");
-  if (parts.length === 0) return { word: "Rejected", tone: "quiet", text: "" };
+  if (parts.length === 0) return { word: "Rejected", text: "" };
   const items = parts.map((p) => partState(p, proposal, state)?.item ?? null).filter((i): i is FactoryItem => i !== null && i.kind !== "feature");
   const approved = items.filter((i) => i.approval === "approved").length;
   const done = items.filter((i) => i.status === "merged").length;
@@ -381,5 +381,5 @@ export function resultOf(proposal: MapPlanProposal, state: FactoryState | null):
     done > 0 ? `${done} of ${count(items.length, "task")} merged` : approved > 0 ? `${count(approved, "task")} approved` : items.length > 0 ? `${count(items.length, "task")} in the plan` : null,
     works > 0 ? `${works} in work` : null,
   ].filter(Boolean);
-  return { word: approved > 0 ? "Go" : "Accepted", tone: "ok", text: text.join(", ") };
+  return { word: approved > 0 ? "Go" : "Accepted", text: text.join(", ") };
 }

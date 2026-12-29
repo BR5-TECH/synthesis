@@ -8,12 +8,21 @@ import { useState } from "react";
 
 import { rowTitle } from "../../../state/mapPlan/derive";
 import { changedRows, useReadTexts, type PartChange } from "../../../state/mapPlan/readTexts";
-import type { ProposalUpdateCounts } from "../../../types";
+import type { FactoryPlan } from "../../../state/factoryPlan";
+import type { MapPlanProposal, ProposalUpdateCounts } from "../../../types";
 import type { CardHost } from "../cards/DecisionCard";
-import { FoldedCard, OpenCard } from "../cards/CardParts";
+import { Name, OpenCard, QuietLine } from "../cards/CardParts";
 import { ActButtons, ActSentence, RejectForm } from "./Foot";
 import { count, headOf, isDecided, partsOf, partState, resultOf, textOf, whenOf, type Part } from "./proposalModel";
 import { useProposalReview } from "./useProposalReview";
+
+/** DPR-FR-ZGNI: the words of the discussion that holds the proposal. */
+function placeOf({ owner }: MapPlanProposal, plan: FactoryPlan | null): string {
+  const target = owner?.target;
+  if (target?.kind === "artifact") return `The discussion of ${target.artifactId.split("/").pop()}`;
+  const name = target?.kind === "factory" && target.subject ? plan?.byId.get(target.subject)?.name : null;
+  return name ? `The discussion of ${name}` : "Another discussion of the project";
+}
 
 export function PlanProposalCard({
   discussionId,
@@ -21,7 +30,9 @@ export function PlanProposalCard({
   update,
   newest,
   at,
+  from,
   host,
+  onClose,
 }: {
   discussionId: string;
   proposalId: string;
@@ -30,10 +41,14 @@ export function PlanProposalCard({
   newest: boolean;
   /** When the comment was posted. */
   at: string;
+  /** DCC-FR-OGOR: the source of a request from outside. */
+  from?: string | null;
   host: CardHost;
+  /** DCC-FR-UOJW: only the card that the author opened can be closed. */
+  onClose?: () => void;
 }) {
   const [rejecting, setRejecting] = useState(false);
-  const review = useProposalReview({ discussionId, proposalId, factory: host.state, plan: host.plan, onDecided: host.onChanged, onSay: host.onSay });
+  const review = useProposalReview({ discussionId, proposalId, factory: host.state, plan: host.plan, onDecided: host.onChanged, onSay: (text) => host.onSay(text, discussionId) });
   const { proposal } = review;
   const read = useReadTexts(proposalId);
   const changed = review.held ? changedRows(review.held, read, textOf) : new Map<string, PartChange>();
@@ -41,48 +56,34 @@ export function PlanProposalCard({
   const show = (rowKey: string | undefined = proposal ? partsOf(proposal)[0]?.key : undefined) =>
     host.onShow({ kind: "proposal", discussionId, proposalId, ...(rowKey ? { rowKey } : {}) });
   if (!proposal) {
-    return (
-      <FoldedCard
-        word="Proposal"
-        tone="quiet"
-        text={review.unavailable ? "could not be read" : proposal === undefined ? "Reading…" : "The agent took it back"}
-        testId="proposal-card-note"
-      />
-    );
+    if (review.unavailable) {
+      return (
+        <QuietLine testId="proposal-card-note" action={<Name onOpen={review.readAgain}>Try again</Name>}>
+          The proposal could not be read.
+        </QuietLine>
+      );
+    }
+    return <QuietLine testId="proposal-card-note">{proposal === undefined ? "Reading the proposal…" : "Closed the proposal. The agent took it back."}</QuietLine>;
   }
   const head = headOf(proposal, review.kindOf);
+  const name = <Name onOpen={() => show()}>{head.name}</Name>;
   if (!newest) {
     return (
-      <FoldedCard
-        word={update ? "Changed" : "Proposed"}
-        tone="quiet"
-        text={head.name}
-        at={at}
-        action={
-          <button type="button" className="dash-link" onClick={() => show()}>
-            Open
-          </button>
-        }
-        testId="proposal-card-earlier"
-      />
+      <QuietLine at={at} testId="proposal-card-earlier">
+        {update ? "Changed" : "Proposed"} {name}
+      </QuietLine>
     );
   }
   const shown = host.shownProposal === proposalId;
   if (isDecided(proposal, review.act) && !review.state.stopped) {
     const result = resultOf(proposal, host.state);
+    const names = new Set(proposal.rows.map(rowTitle));
+    const decidedAt = host.entries.filter((e) => (e.kind === "go" || e.kind === "plan") && names.has(e.subject.name) && e.at >= proposal.createdAt).pop()?.at;
     return (
-      <div className="dash-done" data-current={shown || undefined} data-testid="proposal-card-decided">
-        <div className="dash-done__line">
-          <button type="button" className="dash-done__open" onClick={() => show()}>
-            <span className="dash-done__word" data-tone={result.tone}>
-              {result.word}
-            </span>
-            <span className="dash-done__text">
-              <b>{head.name}</b> {result.text}
-            </span>
-          </button>
-        </div>
-      </div>
+      <QuietLine at={decidedAt} testId="proposal-card-decided">
+        {result.word} {name}
+        {result.text && `, ${result.text}`}
+      </QuietLine>
     );
   }
   const parts = partsOf(proposal);
@@ -110,7 +111,10 @@ export function PlanProposalCard({
           </button>
         )
       }
+      onClose={onClose}
       facts={[
+        // DPR-FR-ZGNI: the author sees that the talk about it is in another place.
+        ["From", from ?? (discussionId === host.discussionId ? null : placeOf(proposal, host.plan))],
         ["You decided", proposal.decided],
         ["Touches", proposal.touches],
       ]}

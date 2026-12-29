@@ -88,6 +88,7 @@ fn finish(item: InboundItem) -> InboxItem {
         go: item.go,
         merge: item.merge,
         recommendation: item.recommendation,
+        reject: item.reject,
     }
 }
 

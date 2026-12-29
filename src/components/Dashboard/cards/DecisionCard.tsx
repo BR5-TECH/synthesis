@@ -1,8 +1,8 @@
 /**
  * One decision in the conversation (`DCC-decision-cards.md` DCC-FR-WLMH,
- * DCC-FR-UOJW, DCC-FR-PBFN, DCC-FR-XMTY): the open card of an item that waits,
- * the line of a decision that was made, or the line of an item that waits for
- * nobody any more.
+ * DCC-FR-UOJW, DCC-FR-PBFN, DCC-FR-XMTY, DCC-FR-KEUL): the open card of an item
+ * that waits, the line of a decision that was made, or the line of an item that
+ * waits for nobody any more.
  */
 import type { ReactNode } from "react";
 
@@ -15,7 +15,7 @@ import type { DecisionContext, DecisionEntry } from "../../../types/conversation
 import { FocusProposalCard } from "../../Factory/floor/FocusProposalCard";
 import { QueueProposalCard } from "../../Factory/floor/QueueProposalCard";
 import { hldFileOf } from "../side/waitsModel";
-import { DecidedCard, FoldedCard } from "./CardParts";
+import { ClosedLine, DecidedCard, QuietLine } from "./CardParts";
 import { ConflictsCard } from "./ConflictsCard";
 import { RequestCard } from "./RequestCard";
 import { EditsCard } from "./EditsCard";
@@ -42,8 +42,8 @@ export interface CardHost {
   onShow: (thing: SideThing) => void;
   /** DPR-FR-BPCL: the proposal or the follow-up that the side shows, by its id. */
   shownProposal?: string | null;
-  /** DPR-FR-RVEH: post a message of the author. */
-  onSay: (text: string) => void;
+  /** DPR-FR-RVEH, DPR-FR-ZGNI: post a message of the author in the discussion that holds the proposal. */
+  onSay: (text: string, discussionId: string) => unknown;
   /** DCC-FR-LLJC: open the dialog of the limit. */
   onLimit: (at: DecisionContext) => void;
   onDiscuss: (text: string) => void;
@@ -56,7 +56,7 @@ const DECIDES: Partial<Record<string, readonly DecisionEntry["kind"][]>> = {
   run_question: ["answer", "discard"],
   failed_run: ["restart", "send_back", "discard"],
   cost_gate: ["limit", "resume"],
-  go: ["go", "approve"],
+  go: ["go", "approve", "plan"],
   merge: ["merge", "send_back"],
   queue_proposal: ["queue"],
   focus_proposal: ["focus"],
@@ -65,18 +65,21 @@ const DECIDES: Partial<Record<string, readonly DecisionEntry["kind"][]>> = {
 /**
  * DCC-FR-XMTY: the decision of another surface on the item of a card. Such an
  * entry names no inbox item. The id of an inbox item is its kind with its source
- * (DIB-FR-SHUT), which is a run, a plan item, or nothing.
+ * (DIB-FR-SHUT), which is a run, a plan item, a proposal, or nothing. The rows of a
+ * proposal have no id in the plan before the decision, so the title names them.
  */
 export function decidedElsewhere(
   inboxId: string,
   since: string | null,
+  title: string,
   { entries, state }: Pick<CardHost, "entries" | "state">,
 ): DecisionEntry | null {
   const [kind, ...rest] = inboxId.split(":");
   const source = rest.join(":");
   const item = state?.items.find((i) => i.runs.includes(source))?.itemId;
-  const isAbout = ({ kind: subject, ref }: DecisionEntry["subject"]) =>
-    subject === "project" || source === "" || ref === source || (item !== undefined && ref === item);
+  const ofProposal = /^(plan|package):/.test(source);
+  const isAbout = ({ kind: subject, ref, name }: DecisionEntry["subject"]) =>
+    ofProposal ? name === title : subject === "project" || source === "" || ref === source || (item !== undefined && ref === item);
   const from = since === null ? null : Date.parse(since);
   return (
     [...entries]
@@ -115,15 +118,15 @@ export function DecisionCard({
   onOpenEntry?: (entry: DecisionEntry) => void;
 }): ReactNode {
   const item = host.inbox?.find((i) => i.id === inboxId) ?? null;
-  const entry = [...host.entries].reverse().find((e) => e.inboxId === inboxId) ?? decidedElsewhere(inboxId, since, host);
+  const entry = [...host.entries].reverse().find((e) => e.inboxId === inboxId) ?? decidedElsewhere(inboxId, since, title, host);
   const at: DecisionContext = { discussionId: host.discussionId, commentId, inboxId };
 
   if (!item) {
-    if (host.inbox === null) return <FoldedCard word="Reading" tone="quiet" text={title} />;
+    if (host.inbox === null) return <QuietLine>Reading {title}…</QuietLine>;
     if (entry) return <DecidedCard entry={entry} onOpen={onOpenEntry} />;
     // DCC-FR-WDHZ: no entry says who answered, and the thread of the request does.
     const reason = inboxId.startsWith("request_question:") ? "The questions are answered or closed." : "It does not wait for you any more.";
-    return <FoldedCard word="Closed" tone="quiet" text={`${title}. ${reason}`} testId="card-closed" />;
+    return <ClosedLine name={title} reason={reason} />;
   }
   const props: WorkCardProps = {
     item,
@@ -142,12 +145,18 @@ export function DecisionCard({
       return <FailedCard {...props} />;
     case "cost_gate":
       return <LimitCard {...props} onLimit={host.onLimit} />;
-    case "go":
-      // DCC-FR-QUUO: a package of this conversation has the card of its proposal.
-      if (item.go?.scope.kind === "package" && item.go.scope.discussionId === host.discussionId) {
-        return <PlanProposalCard discussionId={item.go.scope.discussionId} proposalId={item.go.scope.proposalId} newest at={item.since} host={host} />;
-      }
-      return item.go ? <GoCard {...props} /> : <FoldedCard word="Waits" tone="quiet" text={item.title} />;
+    case "go": {
+      // DCC-FR-QUUO: a package, and the rows of a proposal in no package, have the card of the proposal.
+      const scope = item.go?.scope;
+      const proposal =
+        scope?.kind === "package"
+          ? { discussionId: scope.discussionId, proposalId: scope.proposalId }
+          : !item.go && item.proposalRef?.discussionId
+            ? { discussionId: item.proposalRef.discussionId, proposalId: item.proposalRef.id }
+            : null;
+      if (proposal) return <PlanProposalCard {...proposal} newest at={item.since} from={item.from} host={host} onClose={onClose} />;
+      return item.go ? <GoCard {...props} /> : <QuietLine>{item.title} waits in the discussion that proposed it.</QuietLine>;
+    }
     case "request_question":
       return <RequestCard {...props} />;
     case "conflict":
@@ -175,7 +184,8 @@ export function DecisionCard({
     }
     case "queue_proposal": {
       const proposal = host.state?.queueProposals.find((p) => p.id === item.proposalRef?.id);
-      if (!proposal || !host.state) return <FoldedCard word="Reading" tone="quiet" text={item.title} />;
+      if (!host.state) return <QuietLine>Reading {item.title}…</QuietLine>;
+      if (!proposal) return <ClosedLine name={item.title} reason="The proposal is no longer there." />;
       return (
         <QueueProposalCard
           proposal={proposal}
@@ -191,7 +201,8 @@ export function DecisionCard({
     }
     case "focus_proposal": {
       const proposal = host.brief?.focusProposal ?? null;
-      if (!proposal || proposal.id !== item.proposalRef?.id) return <FoldedCard word="Reading" tone="quiet" text={item.title} />;
+      if (!host.brief) return <QuietLine>Reading {item.title}…</QuietLine>;
+      if (!proposal || proposal.id !== item.proposalRef?.id) return <ClosedLine name={item.title} reason="The proposal is no longer there." />;
       return <FocusProposalCard proposal={proposal} label={label} decidedAt={at} onDecided={host.onChanged} />;
     }
   }

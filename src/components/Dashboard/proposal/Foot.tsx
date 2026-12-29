@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { FactoryState } from "../../../types";
+import { RejectReason } from "../../RejectReason";
 import { actSentence } from "./proposalModel";
 import type { ProposalReview } from "./useProposalReview";
 
@@ -93,7 +94,6 @@ function TextForm({
   note,
   send,
   sending,
-  empty = true,
   busy,
   onSend,
   onCancel,
@@ -103,14 +103,13 @@ function TextForm({
   note: string;
   send: string;
   sending: string;
-  /** The text can stay empty. */
-  empty?: boolean;
   busy: boolean;
   onSend: (text: string) => void;
   onCancel: () => void;
 }) {
   const [text, setText] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => field.current?.focus(), []);
   return (
     <div
@@ -119,16 +118,17 @@ function TextForm({
         if (e.key !== "Escape") return;
         e.preventDefault();
         e.stopPropagation();
-        onCancel();
+        // The page gives the focus back after the click of a control that goes (DSH-FR-JCWB).
+        cancel.current?.click();
       }}
     >
       <textarea ref={field} className="input" rows={2} aria-label={label} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} />
       <p>{note}</p>
       <div className="dash-proposal__acts">
-        <button type="button" className="btn btn--default btn--sm" disabled={busy || (!empty && text.trim() === "")} onClick={() => onSend(text)}>
+        <button type="button" className="btn btn--default btn--sm" disabled={busy || text.trim() === ""} onClick={() => onSend(text)}>
           {busy ? sending : send}
         </button>
-        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={onCancel}>
+        <button ref={cancel} type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={onCancel}>
           Cancel
         </button>
       </div>
@@ -136,17 +136,13 @@ function TextForm({
   );
 }
 
-/** DPR-FR-RVEH: what is wrong, in one field that can stay empty. */
+/** DPR-FR-RVEH. */
 export function RejectForm({ busy, onReject, onCancel }: { busy: boolean; onReject: (reason: string) => void; onCancel: () => void }) {
   return (
-    <TextForm
-      label="What is wrong"
-      placeholder="What is wrong? You can leave this empty."
-      note="The agent reads this, and can send a new proposal."
-      send="Reject"
-      sending="Rejecting…"
+    <RejectReason
+      effect="This rejects the proposal. With a reason, the agent can send a better one."
       busy={busy}
-      onSend={onReject}
+      onReject={onReject}
       onCancel={onCancel}
     />
   );
@@ -161,7 +157,6 @@ export function DiscussForm({ name, busy, onSend, onCancel }: { name: string; bu
       note="The agent changes the proposal, and this page shows the new text."
       send="Send"
       sending="Sending…"
-      empty={false}
       busy={busy}
       onSend={onSend}
       onCancel={onCancel}

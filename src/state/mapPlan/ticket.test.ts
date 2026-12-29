@@ -37,7 +37,7 @@ describe("a row that takes a ticket", () => {
     ["the author keeps the ticket", {}, { title: "New" }, "github", { changes: null, canKeep: true }],
     ["the author keeps the text, and the plan still writes its own", { hld: ["DC-2"] }, { title: "New", hld: ["DC-2"] }, "github", { changes: "the HLD line", canKeep: true }],
     ["a Flow plan changes no ticket", { title: "New" }, null, "file", null],
-  ] as const)("DPR-FR-AWMC, DPR-FR-YFJU: %s", (_, shown, agent, source, line) => {
+  ] as [string, Partial<CreateIssueFields>, Partial<CreateIssueFields> | null, "github" | "file", ReturnType<typeof ticketLine>][])("DPR-FR-AWMC, DPR-FR-YFJU: %s", (_, shown, agent, source, line) => {
     expect(ticketLine(proposal([], { source }), row(shown), row(agent ?? shown))).toEqual(line);
   });
 });

@@ -45,14 +45,8 @@ impl<R: Runtime> ProjectSources<R> {
     }
 
     fn plan_item(&self, id: &str) -> Probe {
-        let root = &self.roots.worktree;
-        let document = match crate::delivery::source::resolve_local(root) {
-            Ok((_, crate::delivery::source::Resolved::File { flow_id })) => {
-                crate::delivery::source::publish::read_valid_flow(root, &flow_id).ok()
-            }
-            _ => crate::delivery::github::cached_delivery_plan(&self.app, root)
-                .map(|plan| plan.document),
-        };
+        let document =
+            crate::delivery::source::local_plan_document(&self.app, &self.roots.worktree);
         let Some(document) = document else { return Probe::Unknown };
         // An agent knows an issue by its number, with or without the sign.
         let number = id.trim_start_matches('#');

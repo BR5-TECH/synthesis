@@ -15,13 +15,11 @@ import { listenProject } from "../../projectEvents";
 import { logDebug, logInfo, logWarn } from "../../logging";
 import { subscribeDashboardRequests, takeDashboardRequest, useConversationSearch } from "../../state/dashboardRequests";
 import { noteConversationRead, useDashboardView, type SideThing } from "../../state/dashboardView";
-import { postReply } from "../../hooks/useConversationSession";
 import { useDefaultAgentName } from "../../state/defaultAgentName";
 import { focusDiscussion, requestPendingFocus } from "../../state/discussionFocus";
 import { getDiscussionSession, setComposerBody, useDiscussionSessionPart } from "../../state/discussionSession";
 import type { EditSessionStore } from "../../state/editSessions";
 import { factoryErrorCode } from "../../state/factoryErrors";
-import { showFactoryRefusal } from "../../state/factoryToasts";
 import { routeFactory, type FactoryRoute, type FactoryRouteTargets } from "../../state/factoryRoutes";
 import { factoryTabRoutes, openFactoryTab } from "../../state/factoryTabs";
 import { setMessageSubject, type MessageSubject } from "../../state/messageSubject";
@@ -69,6 +67,7 @@ import {
 import { TIMELINE_CHANGED, useConversation } from "./talk/useConversation";
 import { Unanswered } from "./talk/Unanswered";
 import { useDropTopic } from "./talk/useDropTopic";
+import { useSayIn } from "./talk/useSayIn";
 import { Timeline } from "./timeline/Timeline";
 import { selectionOf } from "./tabSubject";
 import { useCardHost } from "./useCardHost";
@@ -147,6 +146,12 @@ export function Dashboard({
   const cut = useMemo(() => readCut(view.cutAt), [view.cutAt]);
   const visibleFrom = firstShown(comments, cut);
   const last = comments[comments.length - 1] ?? null;
+  // TPL-FR-FACI: a message of the author has the topic of the answer that follows it.
+  const readTopic = useMemo(() => {
+    const at = readAt === null ? -1 : comments.findIndex((c) => c.createdAt === readAt);
+    if (at < 0) return null;
+    return (comments[at].author.kind === "human" ? comments.slice(at + 1).find((c) => c.author.kind !== "human") : comments[at])?.topicId ?? null;
+  }, [comments, readAt]);
 
   /** DSH-FR-NLRW: what was new when the page showed, or its window got the focus. */
   const [arrived, setArrived] = useState<NewMessages | null>(null);
@@ -279,20 +284,7 @@ export function Dashboard({
     [threadId, discussions],
   );
   /** DPR-FR-WVMJ: a message to the agent in the discussion that holds the shown proposal. */
-  const sayIn = useCallback(
-    async (discussionId: string, text: string): Promise<boolean> => {
-      try {
-        // The surface starts the turn of an agent that a message names.
-        await postReply({}, discussionId, `@${agent} ${text}`, [], [], discussions.agents);
-        return true;
-      } catch (e) {
-        logWarn(["frontend"], "a message about a proposal was not sent", { code: factoryErrorCode(e) });
-        showFactoryRefusal("Message not sent", e);
-        return false;
-      }
-    },
-    [agent, discussions.agents],
-  );
+  const sayIn = useSayIn(agent, discussions.agents, threadId, ask);
   const shownSide = view.side;
   const host = useCardHost({
     conversation,
@@ -304,7 +296,7 @@ export function Dashboard({
     onShow: show,
     onLimit: askLimit,
     onDiscuss: quote,
-    onSay: ask,
+    onSay: sayIn,
     shownProposal:
       shownSide?.kind === "proposal" ? shownSide.proposalId : shownSide?.kind === "follow_up" ? `${shownSide.runId} ${shownSide.followUpId}` : null,
   });
@@ -626,8 +618,9 @@ export function Dashboard({
     closeSide();
   }, [isGone, fileGone, closeSide]);
   useEffect(() => {
-    if (side) setGone(null);
-  }, [side]);
+    // A thing that is gone closes the side in the same step, and its sentence stays.
+    if (side && !isGone) setGone(null);
+  }, [side, isGone]);
   const openTab = () => {
     if (!side) return;
     if (side.kind === "document") {
@@ -705,14 +698,18 @@ export function Dashboard({
             days={timeline.state.data ?? []}
             today={localDate(now)}
             readAt={readAt}
+            readTopic={readTopic}
             search={search}
             onMark={(mark) => {
               if (mark.commentId) return void goTo(mark.commentId);
               if (mark.discussionId) return onRevealDiscussion?.(mark.discussionId);
+              if (!mark.entryId) return;
               const known = conversation.entries.find((e) => e.id === mark.entryId);
               if (known) return openEntry(known);
               // The conversation holds the entries of its own part alone.
-              void api.listDecisions(mark.at, mark.at).then(
+              // An open topic can have a later instant than its newest decision.
+              const at = mark.decisions?.[mark.decisions.length - 1]?.at ?? mark.at;
+              void api.listDecisions(at, at).then(
                 (list) => {
                   const entry = list.find((e) => e.id === mark.entryId);
                   if (entry) openEntry(entry);
@@ -796,6 +793,10 @@ export function Dashboard({
             closedAfter.current = last?.id ?? null;
             logDebug(["frontend"], "dashboard side closed", { kind: side.kind });
             view.closeSide();
+            // DSH-FR-JCWB: the control that opened the side can be gone, such as **Read it all**.
+            requestAnimationFrame(() => {
+              if (document.activeElement === document.body) focusComposer();
+            });
           }}
           agent={agent}
           onAsk={(text) => askAbout({ label: sideName, selection: selectionOf(side), quote: { text, from: sideName } })}
@@ -830,7 +831,7 @@ export function Dashboard({
               plan={plan}
               agent={agent}
               onDecided={host.onChanged}
-              onSay={(text) => (side.discussionId === threadId ? (ask(text), Promise.resolve(true)) : sayIn(side.discussionId, text))}
+              onSay={(text) => sayIn(text, side.discussionId)}
               onDiscuss={side.discussionId === threadId ? discussPart : null}
               onOpen={(item) => showItem(item.itemId)}
             />
@@ -859,7 +860,7 @@ export function Dashboard({
             />
           )}
           {side.kind === "waits" && (
-            <WaitsList inbox={data.inbox.state} plan={plan} keep={keepInbox} component={view.component} onOpen={openCard} now={now} />
+            <WaitsList inbox={data.inbox.state} plan={plan} keep={keepInbox} component={view.component} onOpen={openCard} at={decidedAt} onChanged={host.onChanged} now={now} />
           )}
           {side.kind === "milestone" &&
             (milestone ? (

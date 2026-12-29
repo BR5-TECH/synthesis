@@ -91,6 +91,37 @@ where
     outcome.stopped.map_or(Ok(()), |stop| Err(stop.error))
 }
 
+/// PCP-FR-RJHN / DIB-FR-TIMG: decline a proposal as the author, from the inbox.
+/// The reason of the author is the feedback of the decision comment.
+pub(crate) fn decline_pending_in_process<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    proposal_id: &str,
+    place: crate::conversation::Place,
+) -> Result<(), String>
+where
+    tauri::AppHandle<R>: LogSink + Clone + Send + 'static,
+{
+    use crate::project::OpenProject as _;
+    use crate::project_scope::ProjectStores as _;
+    use tauri::Manager as _;
+    let no_project = || ERR_NO_PROJECT_OPEN.to_string();
+    let settings = app.try_state::<GlobalSettingsStore>().ok_or_else(no_project)?;
+    let project = app.open_project_state().ok_or_else(no_project)?;
+    let tracker = app.try_project_store::<ContentTracker>().ok_or_else(no_project)?;
+    let (root, repo_store) = (require_root(&project)?, require_store(&project)?);
+    let by = comments::acting_participant(&settings, &project)?;
+    let request = DecisionRequest {
+        proposal_id,
+        decision: Decision::Decline,
+        hunk: None,
+        feedback: place.reason.as_deref(),
+        by: &by,
+    };
+    let outcome = decide_in_process(app, "decline", &root, &repo_store, request, &tracker)?;
+    record_decided(app, &outcome, (false, None), place);
+    Ok(())
+}
+
 /// PCP-FR-RJHN / PCP-FR-MXSB: reject one hunk, with no feedback.
 pub(crate) fn reject_hunk_in_process<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,

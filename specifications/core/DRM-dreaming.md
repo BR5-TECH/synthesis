@@ -32,6 +32,7 @@ How the default agent learns when nobody talks to it. In a talk the agent saves 
 10. **DRM-FR-KSBI** One dream gets the oldest 20 pieces of material, and at most 60,000 characters. The rest stays unread. Material that is older than 30 days is never given.
 10. **DRM-FR-XQGS** An import that added `similar` entries (per `MEM-agent-memory.md` MEM-FR-MCII) is a piece of material. It names each such entry and the ones that it is similar to, so that the dream can merge them.
 11. **DRM-FR-MIRN** The material names the person of each comment and of each decision. A person with no login is named `Me`, and a decision with no person says that the person is not recorded.
+11. **DRM-FR-NJGD** The material gives the reason of the author with each decision that has one (per `CTL-conversation-timeline.md` CTL-FR-YLZL), marked as the words of the author.
 11. **DRM-FR-LDDW** The text of a discussion in the material is the comments of the author and of agents. It holds no tool result, no document text, and no attachment content. A piece of material names its discussion, its decision, its action, or its record of large work by the id that a basis of DRM-FR-RHLV names.
 12. **DRM-FR-KAYU** Material becomes read when the dream ends, after its changes are saved. A dream that was stopped or that failed leaves its material unread. A topic with a new comment after it was read is material again.
     - *Why:* work that is lost must come back, and a second look at the same text changes nothing.
@@ -49,6 +50,7 @@ How the default agent learns when nobody talks to it. In a talk the agent saves 
 19. **DRM-FR-QRWE** The basis `entries` is for a **merge**: one new entry that replaces two or more. Its kind is the kind of each one that it replaces. At least three quarters of its words that say something stand in the entries that it replaces.
 20. **DRM-FR-EFKR** A dream never retires, replaces, or erases an entry with a pin. It never makes a change again that the author took back: not a new entry that is similar to one that was taken back, and not the same change of the same entry. Each such change is refused with `memory_kept`.
 21. **DRM-FR-POFR** The prompt of a dream says how to work: start from the material, look further with the reading tools, prefer a merge to a new entry, let the newest words of the author win, and drop a practice that does not help. It says that most material gives nothing to save.
+21. **DRM-FR-ZUJU** The prompt says that a refusal with a reason teaches the most: the agent saves what the reason says about later work, with the refusal as the basis, and not the refused thing itself. A refusal with no reason is no evidence for a cause.
 
 ### What the author sees
 21. **DRM-FR-IUSB** The prompt also says how to keep an entry checkable: name the source of a fact, set a check date only where the material gives a date, and confirm an entry only after a look at what it rests on.

@@ -9,6 +9,7 @@ pub mod assemble;
 pub mod model;
 pub mod ops;
 pub mod reads;
+pub mod reject;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -18,5 +19,7 @@ mod tests_accept;
 mod tests_adapters;
 #[cfg(test)]
 mod tests_follow_up_task;
+#[cfg(test)]
+mod tests_reject;
 #[cfg(test)]
 mod tests_run_entries;

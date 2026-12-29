@@ -93,7 +93,7 @@ export function ProposalPage({
   const jumps = parts.filter((p) => parts.length <= 6 || p.level !== "task");
   const lists = (part: Part) => part.level === "milestone" && parts.some((p) => p.level === "item");
   return (
-    <div className="dash-proposal" data-testid="proposal-page">
+    <div className="dash-proposal" data-takes-focus data-testid="proposal-page">
       {review.state.error && (
         <p className="dash-proposal__line" data-tone="bad" role="alert">
           {review.state.error}

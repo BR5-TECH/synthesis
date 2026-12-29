@@ -12,7 +12,7 @@
  * paragraph that follows another does not repeat a name the reader just read.
  */
 import { SynthesisLabel } from "../../discussion/GroupMarks";
-import { SavedActivityRow } from "../../discussion/ToolActivity";
+import { SavedActivityRow, useToolCount } from "../../discussion/ToolActivity";
 import { memo, useState } from "react";
 
 import { CommentMarkdown } from "../../CommentMarkdown";
@@ -125,6 +125,7 @@ function MessageBlockView({
   const head = comments[0];
   const title = participantTitle(head.author);
   const facts = useAnswerFacts(comments);
+  const tools = useToolCount(comments, targetKind);
   // FFL-FR-LJHT: an event of the Factory is no message of a person.
   const events = comments.map(factoryEventLines);
   if (events.every((lines) => lines !== null)) {
@@ -166,10 +167,14 @@ function MessageBlockView({
         </span>
         {/* CTA-FR-KFUF / CTA-FR-KYPK: the role the agent answered under, from
             this comment's own snapshot. Absent and empty both render nothing. */}
-        {title && <span className="dds-message__role">{title}</span>}
+        {title && !(names && head.author.kind === "agent" && head.author.handle === names.agent) && (
+          <span className="dds-message__role">{title}</span>
+        )}
         <span className="dds-stream__time" title={head.createdAt}>
           {timeOf(head.createdAt)}
         </span>
+        {/* CTA-FR-PLDV: in the Dashboard conversation the tools stand here. */}
+        {names && tools.control}
         {/* DDS-FR-FKZL: the actions sit at the trailing end of this row. The
             pointer reveals them; the keyboard reaches them at all times, which
             is why they are in the document rather than mounted on hover. */}
@@ -205,6 +210,7 @@ function MessageBlockView({
         </span>
       </div>
 
+      {names && tools.panel}
       {facts.panel}
 
       {/* DDS-FR-QJFE: the run's bodies, stacked under the one author line. */}
@@ -258,11 +264,13 @@ function MessageBlockView({
             )}
           />
           {/* CTA-FR-RFQB: the saved activity row follows its comment. */}
-          <SavedActivityRow
-            comment={comment}
-            variant="stream"
-            targetKind={targetKind}
-          />
+          {!names && (
+            <SavedActivityRow
+              comment={comment}
+              variant="stream"
+              targetKind={targetKind}
+            />
+          )}
           {/* FFL-FR-KHTZ / FFL-FR-OWSW: what the host draws below a comment. */}
           <CommentExtras comment={comment} />
         </div>

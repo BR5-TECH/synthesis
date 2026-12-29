@@ -33,12 +33,13 @@ pub enum InboxKind {
     FocusProposal,
     FollowUp,
     Conflict,
+    Drift,
     Merge,
 }
 
 impl InboxKind {
     /// Each kind, in the order of DIB-FR-WQQN.
-    pub const ALL: [InboxKind; 11] = [
+    pub const ALL: [InboxKind; 12] = [
         Self::RunQuestion,
         Self::FailedRun,
         Self::CostGate,
@@ -49,6 +50,7 @@ impl InboxKind {
         Self::FocusProposal,
         Self::FollowUp,
         Self::Conflict,
+        Self::Drift,
         Self::Merge,
     ];
 
@@ -64,6 +66,7 @@ impl InboxKind {
             Self::FocusProposal => "focus_proposal",
             Self::FollowUp => "follow_up",
             Self::Conflict => "conflict",
+            Self::Drift => "drift",
             Self::Merge => "merge",
         }
     }
@@ -78,7 +81,8 @@ impl InboxKind {
             | Self::QueueProposal
             | Self::FocusProposal
             | Self::FollowUp
-            | Self::Conflict => InboxGroup::Approvals,
+            | Self::Conflict
+            | Self::Drift => InboxGroup::Approvals,
             Self::Merge => InboxGroup::Merges,
         }
     }
@@ -133,6 +137,25 @@ pub struct WaitingConflicts {
     pub entry: ConflictEntry,
     /// The other persons, each one time.
     pub names: Vec<String>,
+    pub since: String,
+}
+
+/// DIB-FR-UZID: what waits in one drift check, in counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriftEntry {
+    #[serde(flatten)]
+    pub open: crate::factory::drift::model::OpenCounts,
+    pub to_plan: usize,
+}
+
+/// DIB-FR-UZID: what the adapter reads of one check.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WaitingDrift {
+    pub check_id: String,
+    /// The request of the check.
+    pub title: String,
+    pub entry: DriftEntry,
     pub since: String,
 }
 
@@ -216,6 +239,9 @@ pub struct InboxItem {
     /// DIB-FR-QWEN: on a conflict item alone.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conflict: Option<ConflictEntry>,
+    /// DIB-FR-UZID: on a drift item alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drift: Option<DriftEntry>,
     pub asked_by: Option<String>,
     pub waiting_count: usize,
     /// DIB-FR-VRDP: RFC 3339 UTC while the agent of a run question waits for
@@ -342,6 +368,7 @@ pub fn derive(inputs: &InboxInputs<'_>) -> Vec<InboxItem> {
         run_entries: &entries,
         waiting_requests: &[],
         conflicts: None,
+        drift: &[],
     };
     assemble(&sources, &Reads::default()).items
 }

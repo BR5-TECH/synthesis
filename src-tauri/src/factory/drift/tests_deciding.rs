@@ -572,3 +572,46 @@ fn a_revision_changes_the_text_and_decides_nothing() {
     w.decide(&[("d1", GivenAnswer::Keep)]);
     assert_eq!(revise("d1", statement("Late.")).unwrap_err().code, "already_decided");
 }
+
+// DIB-FR-UZID, DIB-FR-JBAS, DIB-FR-WQQN, DIB-FR-DWWK, DIB-FR-YWOK: a check waits in the
+// inbox while it holds an open difference or work to plan, after a conflict and
+// before a merge, and with no recommendation.
+#[test]
+fn a_check_waits_in_the_inbox_until_nothing_is_left() {
+    use crate::factory::inbox::model::InboxKind;
+    use crate::factory::orchestrator::tests_fake::FakeEffects;
+    let w = World::usual();
+    let items = || {
+        let effects = FakeEffects::default();
+        let list = crate::factory::inbox::ops::list_impl(&w.app(), &BUFFER, &effects).unwrap();
+        let mine = list.into_iter().filter(|item| item.kind == InboxKind::Drift);
+        mine.map(|item| serde_json::to_value(item).unwrap()).collect::<Vec<_>>()
+    };
+    let first = items();
+    assert_eq!(first.len(), 1);
+    let item = &first[0];
+    for (field, value) in [
+        ("id", serde_json::json!("drift:dc1")),
+        ("title", "Is it true?".into()),
+        ("group", "approvals".into()),
+        ("proposalRef", serde_json::json!({ "kind": "drift", "id": "dc1" })),
+        ("since", "2026-12-29T10:00:00Z".into()),
+        (
+            "drift",
+            serde_json::json!({ "oldText": 3, "missingWork": 0, "yourCall": 0, "toPlan": 0 }),
+        ),
+    ] {
+        assert_eq!(item[field], value, "{field}");
+    }
+    assert!(item.get("recommendation").is_none() && item.get("reject").is_none());
+    assert!(InboxKind::Conflict < InboxKind::Drift && InboxKind::Drift < InboxKind::Merge);
+
+    use GivenAnswer::{Design, Keep};
+    w.decide(&[("d1", Keep), ("d2", Keep), ("d3", Design)]);
+    assert_eq!(items()[0]["drift"]["toPlan"], 1);
+    assert_eq!(w.undo(&["d3"]), ["applied"]);
+    w.decide(&[("d3", Keep)]);
+    assert!(items().is_empty());
+    let sources = crate::factory::orchestrator::recompute::SOURCE_EVENTS;
+    assert!(sources.contains(&super::DRIFT_CHANGED));
+}

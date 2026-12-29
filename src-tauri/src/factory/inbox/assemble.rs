@@ -77,6 +77,7 @@ fn finish(item: InboundItem) -> InboxItem {
         from: item.from,
         request: item.request,
         conflict: item.conflict,
+        drift: item.drift,
         asked_by: item.asked_by,
         waiting_count: item.waiting_count,
         live_until: item.live_until,

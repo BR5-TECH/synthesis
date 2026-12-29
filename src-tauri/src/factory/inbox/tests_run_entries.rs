@@ -69,6 +69,7 @@ impl Fx {
                 run_entries,
                 waiting_requests: &[],
                 conflicts: None,
+                drift: &[],
             };
             assemble(&sources, reads)
         }

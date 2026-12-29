@@ -18,7 +18,9 @@ use crate::graduation::{GraduationRun, GraduationRunState};
 use crate::project::OpenProject as _;
 
 use super::adapters::{live_question_of, run_ids_of, LiveQuestion, RunEntries};
-use super::model::{HunkFact, PackageFact, PlanProposalFact, WaitingRows};
+use super::model::{
+    DriftEntry, HunkFact, PackageFact, PlanProposalFact, WaitingDrift, WaitingRows,
+};
 use crate::map_plan::{MapPlanProposal, MapPlanRow, RowFields, RowState};
 
 /// DIB-FR-OSKZ: each plan proposal of the project that holds a waiting row.
@@ -356,4 +358,20 @@ pub fn run_entries<R: Runtime>(
         }
     }
     Ok(out)
+}
+
+/// DIB-FR-UZID: the drift checks that hold an open difference or work to plan.
+pub fn drift(snapshot: &Snapshot) -> Result<Vec<WaitingDrift>, &'static str> {
+    use crate::factory::drift::model::DifferenceState;
+    let file = crate::factory::drift::load(&snapshot.home).map_err(|_| "unreadable")?;
+    let waiting = file.checks.iter().map(|check| WaitingDrift {
+        check_id: check.id.clone(),
+        title: check.request.split_whitespace().collect::<Vec<_>>().join(" "),
+        entry: DriftEntry {
+            open: check.open_counts(),
+            to_plan: check.count_in(DifferenceState::ToPlan),
+        },
+        since: check.found_at.clone().unwrap_or_else(|| check.created_at.clone()),
+    });
+    Ok(waiting.filter(|check| check.entry.open.total() + check.entry.to_plan > 0).collect())
 }

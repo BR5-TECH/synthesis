@@ -448,3 +448,16 @@ fn a_file_that_becomes_unreadable_leaves_the_index() {
     assert_eq!(second.file_count(IndexId::Spec), 0);
     assert!(search_snapshot(&second, &[], "teardown", 10).is_empty());
 }
+
+// BMI-FR-FEXG, CVL-FR-UGPP: a search gives a chunk to an agent, and no chunk of a
+// Markdown file or of a plain text holds a piece of an embedded picture.
+#[test]
+fn no_chunk_holds_a_piece_of_an_embedded_picture() {
+    let encoded = "iVBORw0KGgoAAAAN+ui/".repeat(1_000);
+    let text = format!("# Start\n\nBefore ![a](data:image/png;base64,{encoded}) after.\n");
+    for chunks in [chunk_text(&text), super::super::documents::chunk_plain_text(&text)] {
+        assert_eq!(chunks.len(), 1, "{chunks:?}");
+        assert!(chunks[0].contains("-left-out]) after."), "{chunks:?}");
+        assert!(!chunks[0].contains("ui/"), "{chunks:?}");
+    }
+}

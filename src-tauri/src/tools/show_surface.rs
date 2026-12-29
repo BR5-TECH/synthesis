@@ -252,7 +252,7 @@ where
             };
             let broken: Vec<String> = crate::document_images::images_of(source)
                 .iter()
-                .filter(|image| !image.destination.trim().starts_with("data:image/"))
+                .filter(|image| !crate::document_images::is_raster_data(&image.destination))
                 .filter_map(|image| {
                     let unseen = place.look(&image.destination).err()?;
                     Some(format!("{} ({})", image.name(), unseen.reason()))

@@ -99,6 +99,8 @@ fn a_view_reads_an_image_of_the_project_alone() {
     for (document, destination, expected) in [
         (doc, "img/a%20b.png", shown("a")),
         (doc, "./img/a b.png?raw=1#x", shown("a")),
+        (doc, "img%5Ca%20b.png", shown("a")),
+        (doc, "..%5C..%5Co.png", Err("image_outside_project")),
         // The type is the one of the bytes and not of the name.
         (doc, "../top.jpg", shown("top")),
         (Some(absolute.as_str()), "../top.jpg", shown("top")),

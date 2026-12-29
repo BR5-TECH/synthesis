@@ -416,6 +416,9 @@ fn a_report_names_images_from_the_project_root() {
         "{expected}"
     );
     assert_eq!(fixture.records_left(), 0);
-    report("![a](docs/img/a.png)").expect("the picture of the project");
+    let svg = report("![s](data:image/svg+xml;base64,PHN2Zz4=)").unwrap_err();
+    assert!(svg.to_string().contains("outside the project"), "{svg}");
+    report("![a](docs/img/a.png) ![b](DATA:image/PNG;base64,iVBORw0KGgo=)")
+        .expect("the picture of the project and one in the text");
     assert_eq!(fixture.records_left(), 1);
 }

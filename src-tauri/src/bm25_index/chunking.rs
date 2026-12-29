@@ -127,6 +127,10 @@ fn hard_split(paragraph: &str) -> Vec<String> {
 /// A chunk holding nothing but whitespace is dropped rather than indexed: it
 /// would match no query and would only shift every later ordinal.
 pub fn chunk_text(text: &str) -> Vec<String> {
+    // BMI-FR-FEXG: before any cut, because a piece of the bytes of a picture no
+    // longer looks like one.
+    let reduced = crate::document_images::reduce(text);
+    let text = reduced.text.as_str();
     // Line endings are normalised first. `split_at_headings` rebuilds its
     // sections from `str::lines`, which already drops a trailing `\r`, so
     // without this a CRLF file would take one path through a normalised text

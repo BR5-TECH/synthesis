@@ -80,6 +80,9 @@ pub(super) fn collect_documents<R: tauri::Runtime>(
 /// heading here, because a plain text file has none and extracted PDF text
 /// carries no Markdown.
 pub(super) fn chunk_plain_text(text: &str) -> Vec<String> {
+    // BMI-FR-FEXG: as in `chunk_text`.
+    let reduced = crate::document_images::reduce(text);
+    let text = reduced.text.as_str();
     let normalised;
     let text = if text.contains('\r') {
         normalised = text.replace("\r\n", "\n").replace('\r', "\n");

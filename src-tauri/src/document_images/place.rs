@@ -95,7 +95,9 @@ impl<'a> Place<'a> {
         if path.is_empty() || path.starts_with('/') || scheme {
             return Err(Unseen::Outside);
         }
-        let relative = format!("{}/{}", self.folder, crate::task_assets::percent_decode(&path));
+        // A Markdown renderer writes a `\\` as `%5C`.
+        let path = crate::task_assets::percent_decode(&path).replace('\\', "/");
+        let relative = format!("{}/{path}", self.folder);
         crate::fs::resolve_under(&self.root, relative.trim_start_matches('/'))
             .map_err(|_| Unseen::Outside)
     }

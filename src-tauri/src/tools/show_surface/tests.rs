@@ -390,3 +390,32 @@ fn a_call_writes_only_the_record_and_the_comment() {
     assert_eq!(added.len(), 1, "one new file: {added:?}");
     assert!(added[0].starts_with(SURFACES_DIR));
 }
+
+// SSF-FR-LDFT: each image of a report is one that the document view draws, so the
+// agent corrects a path that it copied from a document in a folder.
+#[test]
+fn a_report_names_images_from_the_project_root() {
+    let fixture = Fixture::new();
+    std::fs::create_dir_all(fixture.path.join("docs/img")).unwrap();
+    let png = crate::document_images::tests::png("a");
+    std::fs::write(fixture.path.join("docs/img/a.png"), png).unwrap();
+    let report = |source: &str| {
+        let document =
+            json!([{ "id": "root", "component": "Document", "title": "R", "source": source }]);
+        fixture.call(json!({ "message": MESSAGE, "components": document }))
+    };
+    let refused = report("![a](img/a.png)\n![w](https://example.com/w.png)").unwrap_err();
+    let ToolRefusal::InvalidSurface { rule, expected, .. } = &refused else {
+        panic!("{refused:?}")
+    };
+    assert_eq!(*rule, "bad_image");
+    assert!(
+        expected.ends_with(
+            "Not one: img/a.png (no such file), https://example.com/w.png (web address, not loaded)"
+        ),
+        "{expected}"
+    );
+    assert_eq!(fixture.records_left(), 0);
+    report("![a](docs/img/a.png)").expect("the picture of the project");
+    assert_eq!(fixture.records_left(), 1);
+}

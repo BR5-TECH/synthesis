@@ -10,8 +10,8 @@ const noEntries = () => NONE;
 
 /**
  * EDT-FR-IZHD: the filter keeps the entries whose heading text contains it,
- * with no regard to case. The id of an entry is its index, so it never
- * matches.
+ * with no regard to case. The id of an entry is not matched: it holds the
+ * level and the number of the entry also.
  */
 export function matchesHeading(option: FilterableOption, filter: string): boolean {
   const needle = filter.trim().toLowerCase();
@@ -37,21 +37,25 @@ export function TocControl({ outline }: { outline: DocumentOutline }) {
     open ? outline.subscribe : noSubscription,
     open ? outline.getSnapshot : noEntries,
   );
-  // EDT-FR-QWZN: a heading with no text is not listed. The id stays the
-  // index into `entries`, so a dropped heading moves no other entry.
-  const options: FilterableOption[] = entries.flatMap((entry, index) =>
-    entry.text.trim() === ""
-      ? []
-      : [
-          {
-            id: String(index),
-            label: entry.text,
-            title: entry.text,
-            level: entry.level,
-            ariaLabel: `${entry.text}, heading level ${entry.level}`,
-          },
-        ],
-  );
+  // EDT-FR-HKMJ: an id says which heading and not which position, so a heading
+  // that an edit adds above the highlighted one does not take its highlight.
+  const listedById = new Map<string, OutlineEntry>();
+  const seen = new Map<string, number>();
+  for (const entry of entries) {
+    // EDT-FR-QWZN: a heading with no text is not listed.
+    if (entry.text.trim() === "") continue;
+    const name = `${entry.level}:${entry.text}`;
+    const nth = seen.get(name) ?? 0;
+    seen.set(name, nth + 1);
+    listedById.set(`${nth}:${name}`, entry);
+  }
+  const options: FilterableOption[] = Array.from(listedById, ([id, entry]) => ({
+    id,
+    label: entry.text,
+    title: entry.text,
+    level: entry.level,
+    ariaLabel: `${entry.text}, heading level ${entry.level}`,
+  }));
   // EDT-FR-EBNU: a document whose headings all have no text has no heading to
   // list.
   const listed = options.length;
@@ -61,7 +65,7 @@ export function TocControl({ outline }: { outline: DocumentOutline }) {
       options={options}
       value=""
       onChange={(id) => {
-        const entry = entries[Number(id)];
+        const entry = listedById.get(id);
         if (entry) outline.reveal(entry);
       }}
       label="Table of contents"

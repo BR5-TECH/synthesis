@@ -1,4 +1,4 @@
-//! The graduation stage overrides (AIC-FR-HOCA, AIC-FR-TYCZ, AIC-FR-STRK,
+//! The stage overrides (AIC-FR-HOCA, AIC-FR-TYCZ, AIC-FR-STRK,
 //! AIC-FR-ZTTQ).
 
 use super::*;
@@ -20,14 +20,14 @@ fn cli(h: &Harness, kind: Option<&str>) -> (String, Option<String>, Option<Strin
     }
 }
 
-// AIC-FR-HOCA, AIC-FR-TYCZ: with no override both stages are unset and follow
+// AIC-FR-HOCA, AIC-FR-TYCZ: with no override each stage is unset and follows
 // the project's own integration; `choosable` lists the verified CLIs in
 // catalog order.
 #[test]
 fn unset_stages_follow_the_project() {
     let h = two_clis();
     let stages = get_project_stages_impl(&h.store, &h.ai, "/dev/acme").unwrap();
-    for stage in [&stages.work, &stages.review] {
+    for stage in [&stages.work, &stages.review, &stages.semantic_rebase, &stages.pr_maintenance] {
         assert_eq!(stage.resolution, ProjectResolution::Inherited);
         assert_eq!(stage.vendor.as_deref(), Some("claude_code"));
         assert_eq!(stage.override_vendor, None);
@@ -41,7 +41,7 @@ fn unset_stages_follow_the_project() {
 }
 
 // AIC-FR-STRK, AIC-FR-TYCZ: a set stage resolves `overridden` and changes
-// neither the other stage nor the project override; a null vendor clears it.
+// no other stage and not the project override; a null vendor clears it.
 #[test]
 fn a_stage_override_is_set_and_cleared_alone() {
     let h = two_clis();
@@ -81,7 +81,7 @@ fn a_stage_override_refuses_what_it_cannot_store() {
     assert_eq!(refuse("work", Some("claude_agent_api")), ERR_UNKNOWN_VENDOR, "a retired vendor");
     assert_eq!(refuse("work", Some("nobody")), ERR_UNKNOWN_VENDOR);
     assert_eq!(refuse("merge_work", Some("claude_code")), ERR_UNKNOWN_STAGE);
-    assert_eq!(refuse("pr_maintenance", None), ERR_UNKNOWN_STAGE);
+    assert_eq!(refuse("merge_review", None), ERR_UNKNOWN_STAGE);
     assert_eq!(
         set_project_stage_impl(&h.store, &h.ai, "", "work", Some("claude_code")).unwrap_err(),
         ERR_NO_PROJECT
@@ -110,8 +110,8 @@ fn an_unavailable_stage_override_falls_back_to_the_project_and_stays_stored() {
 }
 
 // AIC-FR-ZTTQ, AIC-FR-19, AIC-FR-10: each stage runs on its own vendor with
-// that vendor's own selections for the kind; every other kind and a null kind
-// ignore the stage overrides.
+// that vendor's own selections for the kind; every kind with no override and a
+// null kind take the project's vendor.
 #[test]
 fn each_stage_runs_on_its_own_vendor_with_that_vendors_selections() {
     let h = two_clis();
@@ -132,7 +132,7 @@ fn each_stage_runs_on_its_own_vendor_with_that_vendors_selections() {
         "the review stage has no override and follows the project",
     );
     for kind in [Some("semantic_rebase"), Some("pr_maintenance"), None] {
-        assert_eq!(cli(&h, kind).0, "claude_code", "{kind:?} ignores the stage overrides");
+        assert_eq!(cli(&h, kind).0, "claude_code", "{kind:?} has no override");
     }
 
     set_project_stage_impl(&h.store, &h.ai, "/dev/acme", "work", Some("claude_code")).unwrap();
@@ -185,36 +185,37 @@ fn resolve_stage_reads_the_override_against_the_project() {
     assert_eq!(resolve_stage(&project, None, verified).resolution, ProjectResolution::Inherited);
 }
 
-// EAC-FR-IRRD, AIC-FR-ZTTQ: the executor passes each turn kind's selection key,
-// so `merge_work` runs on the work stage's vendor and `merge_review` on the
-// review stage's; `semantic_rebase` and `pr_maintenance` keep the project's.
+// AIC-FR-HOCA, AIC-FR-TYCZ, AIC-FR-ZTTQ, EAC-FR-IRRD: each stage override moves
+// its own turn kinds and no other one. A merge turn runs on the work or the
+// review agent, and never on the reconciliation agent.
 #[test]
-fn merge_turns_run_on_the_vendor_of_their_stage() {
-    use crate::implementation_agents::TurnKind;
+fn each_stage_override_moves_its_own_turns_alone() {
+    use crate::implementation_agents::TurnKind::{self, *};
+    const KINDS: [TurnKind; 7] =
+        [Work, MergeWork, Proof, Review, MergeReview, SemanticRebase, PrMaintenance];
     let h = two_clis();
-    set_project_stage_impl(&h.store, &h.ai, "/dev/acme", "work", Some("codex")).unwrap();
-    for (kind, vendor) in [
-        (TurnKind::Work, "codex"),
-        (TurnKind::MergeWork, "codex"),
-        (TurnKind::Review, "claude_code"),
-        (TurnKind::MergeReview, "claude_code"),
-        (TurnKind::SemanticRebase, "claude_code"),
-        (TurnKind::PrMaintenance, "claude_code"),
+    for (stage, moved) in [
+        ("work", &[Work, MergeWork, Proof][..]),
+        ("review", &[Review, MergeReview]),
+        ("semantic_rebase", &[SemanticRebase]),
+        ("pr_maintenance", &[PrMaintenance]),
     ] {
-        assert_eq!(cli(&h, Some(kind.role().as_str())).0, vendor, "{kind:?}");
-    }
-
-    set_project_stage_impl(&h.store, &h.ai, "/dev/acme", "work", None).unwrap();
-    set_project_stage_impl(&h.store, &h.ai, "/dev/acme", "review", Some("codex")).unwrap();
-    for (kind, vendor) in [
-        (TurnKind::Work, "claude_code"),
-        (TurnKind::MergeWork, "claude_code"),
-        (TurnKind::Review, "codex"),
-        (TurnKind::MergeReview, "codex"),
-        (TurnKind::SemanticRebase, "claude_code"),
-        (TurnKind::PrMaintenance, "claude_code"),
-    ] {
-        assert_eq!(cli(&h, Some(kind.role().as_str())).0, vendor, "{kind:?}");
+        let set =
+            set_project_stage_impl(&h.store, &h.ai, "/dev/acme", stage, Some("codex")).unwrap();
+        for (name, resolved) in [
+            ("work", &set.work),
+            ("review", &set.review),
+            ("semantic_rebase", &set.semantic_rebase),
+            ("pr_maintenance", &set.pr_maintenance),
+        ] {
+            let vendor = if name == stage { "codex" } else { "claude_code" };
+            assert_eq!(resolved.vendor.as_deref(), Some(vendor), "{stage} is set: {name}");
+        }
+        for kind in KINDS {
+            let vendor = if moved.contains(&kind) { "codex" } else { "claude_code" };
+            assert_eq!(cli(&h, Some(kind.role().as_str())).0, vendor, "{stage} is set: {kind:?}");
+        }
+        set_project_stage_impl(&h.store, &h.ai, "/dev/acme", stage, None).unwrap();
     }
 }
 

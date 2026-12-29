@@ -203,6 +203,19 @@ async fn drive<R: tauri::Runtime>(
                 replay,
                 replay_unresolved,
             } => {
+                // GRB-FR-VMUW: asked one time. A later turn of the same request
+                // runs on an agent that this check already passed.
+                if turn == 1 {
+                    if let Err(reason) = semantic_turn::check_agent(app, &key, dispatch.as_ref()) {
+                        cleanup(app, &fs, &stream, &artifact);
+                        return Err(commands::refuse(
+                            app,
+                            "work stream update refused: its agent cannot start",
+                            stream_id,
+                            reason,
+                        ));
+                    }
+                }
                 // GRB-FR-WGPS: one turn for the whole update, whatever number of
                 // commits a replay rewrote.
                 logging::log_info(

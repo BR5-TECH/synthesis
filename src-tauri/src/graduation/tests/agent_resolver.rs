@@ -48,7 +48,7 @@ fn backend(id: &str, protocol: Protocol, transport: Transport) -> ProtocolBacken
 // IMA-FR-HTJC, IMA-FR-XOPN, IMA-FR-LTAM, AIC-FR-ZTTQ, FOR-FR-TFKN: each role
 // binds the adapter that its stage selects, the work and the review apart. The
 // override of a Factory item comes before the one of the project, and a role
-// with no stage takes the CLI of the project.
+// with no override takes the CLI of the project.
 #[test]
 fn each_role_binds_the_agent_that_its_stage_selects() {
     use AgentRole::{PrMaintenance, Review, SemanticRebase, Work};
@@ -67,6 +67,7 @@ fn each_role_binds_the_agent_that_its_stage_selects() {
     let key = fx.project_key();
     store.save_agentic_stage_override(&key, "work", Some("protocol:remote")).expect("work");
     store.save_agentic_stage_override(&key, "review", Some("codex")).expect("review");
+    store.save_agentic_stage_override(&key, "semantic_rebase", Some("codex")).expect("rebase");
     let item =
         std::collections::BTreeMap::from([("review".to_string(), "protocol:served".to_string())]);
 
@@ -75,7 +76,7 @@ fn each_role_binds_the_agent_that_its_stage_selects() {
         (Review, None, "cli:codex", SteeringWay::OnRead),
         (Review, Some(&item), "acp:served", SteeringWay::Prompt),
         (Work, Some(&item), "a2a:remote", SteeringWay::Prompt),
-        (SemanticRebase, None, "cli:claude_code", SteeringWay::OnRead),
+        (SemanticRebase, None, "cli:codex", SteeringWay::OnRead),
         (PrMaintenance, Some(&item), "cli:claude_code", SteeringWay::OnRead),
     ] {
         let agent = resolver::agent_for(&fx.app, &key, role, overrides).expect("an agent");

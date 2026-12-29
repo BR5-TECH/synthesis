@@ -206,7 +206,7 @@ StreamUpdateRecord {                    // WKS-FR-ZKUP, one per stream
 }
 ```
 
-Typed errors: `not_a_git_repository`, `base_branch_required`, `stream_name_taken`, `stream_name_invalid`, `stream_branch_exists`, `stream_creation_failed`, `stream_cleanup_failed`, `unknown_stream`, `stream_busy`, `stream_dirty`, `base_dirty`, `stream_missing`, `base_not_checked_out`, `merge_in_progress`, `vendor_image_unconfigured`, `vendor_image_invalid`, `vendor_execution_unsupported`, `docker_backend_unverified`, `stale_base_revision`, `update_attempts_exhausted`, `update_in_progress`, `update_cancelled`, `update_interrupted`, `update_state_not_permitted`, `stream_unmerged`, `stream_has_runs`, `stream_active`.
+Typed errors: `not_a_git_repository`, `base_branch_required`, `stream_name_taken`, `stream_name_invalid`, `stream_branch_exists`, `stream_creation_failed`, `stream_cleanup_failed`, `unknown_stream`, `stream_busy`, `stream_dirty`, `base_dirty`, `stream_missing`, `base_not_checked_out`, `merge_in_progress`, `vendor_image_unconfigured`, `vendor_image_invalid`, `vendor_execution_unsupported`, `docker_backend_unverified`, `docker_socket_unavailable`, the dev container refusals of `DVC-devcontainer-environment.md` DVC-FR-ETQN, `stale_base_revision`, `update_attempts_exhausted`, `update_in_progress`, `update_cancelled`, `update_interrupted`, `update_state_not_permitted`, `stream_unmerged`, `stream_has_runs`, `stream_active`.
 
 ### Internal (Rust API, not registered as Tauri commands)
 - Claiming and releasing a stream for a run, which is what the busy state and the per-stream queue are read through.

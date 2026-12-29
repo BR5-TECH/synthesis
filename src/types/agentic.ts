@@ -328,8 +328,11 @@ export interface ProjectAgenticIntegration {
   overrideVendor: AgenticVendorId | null;
 }
 
-/** AIC-FR-HOCA: the two graduation stages a project can give their own CLI. */
+/** PAB-FR-FUAV: the two stages of a graduation run, which a protocol backend can serve. */
 export type GraduationStage = "work" | "review";
+
+/** AIC-FR-HOCA: the stages a project can give their own CLI: each kind of work. */
+export type AgentStage = AgenticTurnKind;
 
 /**
  * AIC-FR-HOCA: what a stage override or a stage resolution names — a vendor
@@ -347,7 +350,7 @@ export function isProtocolRef(
   return typeof ref === "string" && ref.startsWith(PROTOCOL_REF_PREFIX);
 }
 
-/** AIC-FR-TYCZ: how one graduation stage resolved. */
+/** AIC-FR-TYCZ: how one stage resolved. */
 export interface StageIntegration {
   /** The vendor or backend that runs the stage, or null when nothing resolves. */
   vendor: StageAgentRef | null;
@@ -374,6 +377,9 @@ export interface StageBackendChoice {
 export interface ProjectAgenticStageIntegrations {
   work: StageIntegration;
   review: StageIntegration;
+  /** Absent from an older backend's answer, as is `prMaintenance`. */
+  semanticRebase?: StageIntegration;
+  prMaintenance?: StageIntegration;
   /** The verified vendors, in catalog order. */
   choosable: AgenticVendorId[];
   /** Every protocol agent backend. Absent from an older backend's answer. */

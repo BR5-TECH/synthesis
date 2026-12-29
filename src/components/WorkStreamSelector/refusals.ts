@@ -58,23 +58,23 @@ export function refusalText(text: string): string {
     [STREAM_ERRORS.mergeInProgress]:
       "Another operation holds this repository's streams right now. Try again when it ends.",
     [STREAM_ERRORS.vendorImageUnconfigured]:
-      "This project has no agent image configured for the active agent, so a conflicting update cannot be handed off. Nothing was written.",
+      "This project has no image for its Reconciliation agent, so a conflicting update cannot be handed off. Set one in Settings → Machines → Docker. Nothing was written.",
     [STREAM_ERRORS.vendorImageInvalid]:
-      "This project's agent image cannot carry a run, so a conflicting update cannot be handed off. Nothing was written.",
+      "This project's agent image cannot carry a run, so a conflicting update cannot be handed off. Correct it in Settings → Machines → Docker. Nothing was written.",
     [STREAM_ERRORS.vendorExecutionUnsupported]:
-      "The active agent cannot be executed in a container, so a conflicting update cannot be handed off. Nothing was written.",
+      "The Reconciliation agent cannot be executed in a container, so a conflicting update cannot be handed off. Choose another one in Settings → Runs → Implementation. Nothing was written.",
     [STREAM_ERRORS.dockerBackendUnverified]:
-      "The machine's Docker backend has not been verified, so a conflicting update cannot be handed off. Nothing was written.",
+      "The machine's Docker backend has not been verified, so a conflicting update cannot be handed off. Verify it in Settings → Machines → Docker. Nothing was written.",
     [STREAM_ERRORS.devcontainerConfigMissing]:
-      "This project selects no devcontainer.json, so a conflicting update cannot be handed off. Nothing was written.",
+      "This project selects no devcontainer.json, so a conflicting update cannot be handed off. Choose one in Settings → Machines → Docker. Nothing was written.",
     [STREAM_ERRORS.devcontainerConfigInvalid]:
-      "This project's devcontainer.json is not valid, so a conflicting update cannot be handed off. Nothing was written.",
+      "This project's devcontainer.json is not valid JSON with comments, so a conflicting update cannot be handed off. Correct the file, then update again. Nothing was written.",
     [STREAM_ERRORS.devcontainerCliMissing]:
-      "The dev container CLI is not verified, so a conflicting update cannot be handed off. Nothing was written.",
+      "The dev container CLI is not verified, so a conflicting update cannot be handed off. Verify it in Settings → Machines → Docker. Nothing was written.",
     [STREAM_ERRORS.dockerCliRequired]:
-      "No Docker CLI was found for the dev container, so a conflicting update cannot be handed off. Nothing was written.",
+      "No Docker CLI was found for the dev container, so a conflicting update cannot be handed off. Set it in Settings → Machines → Docker. Nothing was written.",
     [STREAM_ERRORS.devcontainerAgentCliMissing]:
-      "The dev container does not hold the active agent's CLI, so a conflicting update cannot be handed off. Nothing was written.",
+      "The dev container does not hold the CLI of the Reconciliation agent, so a conflicting update cannot be handed off. Add it in Settings → Machines → Docker, and build again. Nothing was written.",
     [STREAM_ERRORS.unsupportedConflict]:
       "Git found a conflict that a text edit cannot settle, such as a symbolic link, a submodule, or a path that is a file on one side and a directory on the other. Settle it with Git. Nothing was written.",
     [STREAM_ERRORS.artifactGenerationFailed]:

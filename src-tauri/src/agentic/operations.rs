@@ -585,7 +585,7 @@ pub fn resolve_agentic_invocation_with(
     turn_kind: Option<&str>,
     overrides: Option<&std::collections::BTreeMap<String, String>>,
 ) -> Result<AgenticInvocation, String> {
-    // AIC-FR-ZTTQ: a `work` or `review` turn asks its stage override first. A
+    // AIC-FR-ZTTQ: a turn asks the override of its stage first. A
     // stage that resolves no verified vendor falls to the project's own
     // resolution.
     let stage_vendor = match stage_selection_with(store, ai, project_key, turn_kind, overrides)? {

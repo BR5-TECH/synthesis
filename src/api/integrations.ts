@@ -33,7 +33,7 @@ import type {
   GithubTokenRecord,
   ProjectAgenticIntegration,
   ProjectAgenticStageIntegrations,
-  GraduationStage,
+  AgentStage,
   ProjectAiApiIntegration,
   ReasoningChoice,
   StageAgentRef,
@@ -216,20 +216,20 @@ export const clearAgenticIntegration = (vendor: AgenticVendorId) =>
   invoke<AgenticIntegration[]>("clear_agentic_integration", { vendor });
 
 /**
- * AIC-FR-TYCZ: which agent each graduation stage of the open project uses, and
+ * AIC-FR-TYCZ: which agent each stage of the open project uses, and
  * how, with every protocol agent backend as a choice.
  */
 export const getProjectAgenticStageIntegrations = () =>
   invoke<ProjectAgenticStageIntegrations>("get_project_agentic_stage_integrations");
 
 /**
- * AIC-FR-STRK: give one graduation stage its own CLI or protocol backend
+ * AIC-FR-STRK: give one stage its own CLI or, for `work` and `review`, a protocol backend
  * (`protocol:<backend id>`), or `null` to follow the project's agentic
  * integration again. Rejects `not_verified`, `unknown_backend`,
  * `stage_not_served`, and `unknown_stage`.
  */
 export const setProjectAgenticStageIntegration = (
-  stage: GraduationStage,
+  stage: AgentStage,
   vendor: StageAgentRef | null,
 ) =>
   invoke<ProjectAgenticStageIntegrations>("set_project_agentic_stage_integration", {

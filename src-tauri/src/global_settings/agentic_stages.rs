@@ -1,4 +1,4 @@
-//! The graduation stage overrides of the user-global store (GSS-FR-XJYW).
+//! The stage overrides of the user-global store (GSS-FR-XJYW).
 //!
 //! One part of `global_settings.rs`. `crate::agentic` checks and resolves
 //! them (AIC-FR-STRK, AIC-FR-TYCZ); this module stores them as given.
@@ -19,8 +19,8 @@ impl GlobalSettingsStore {
     }
 
     /// GSS-FR-XJYW: record the vendor of one stage, or clear it with `None`.
-    /// Keyed by project (GSS-FR-18). The other stage and the project override
-    /// stay as they are.
+    /// Keyed by project (GSS-FR-18). The other stages and the project
+    /// override stay as they are.
     pub fn save_agentic_stage_override(
         &self,
         key: &str,
@@ -42,7 +42,7 @@ impl GlobalSettingsStore {
 mod tests {
     use super::*;
 
-    // GSS-FR-XJYW: both stages persist across a reload, keyed by project, and a
+    // GSS-FR-XJYW: the stages persist across a reload, keyed by project, and a
     // clear of one stage keeps the other and the project override.
     #[test]
     fn stage_overrides_persist_per_project_and_clear_one_at_a_time() {
@@ -70,7 +70,7 @@ mod tests {
         );
     }
 
-    // GSS-FR-XJYW: a store written before the field existed reads both stages
+    // GSS-FR-XJYW: a store written before the field existed reads each stage
     // as unset and keeps its other slot facts.
     #[test]
     fn a_slot_without_stage_overrides_reads_as_unset() {

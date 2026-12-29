@@ -98,11 +98,15 @@ fn a_stage_override_names_a_backend_that_serves_it() {
     let listed = &wire["backends"][0];
     assert!(listed.get("ref").is_some(), "the reference crosses the IPC boundary as `ref`: {wire}");
     assert!(listed.get("reference").is_none());
+    // The frontend hides the row of a stage that the answer does not name.
+    for stage in ["semanticRebase", "prMaintenance"] {
+        assert_eq!(wire[stage]["resolution"], "inherited", "{stage}: {wire}");
+    }
 }
 
 // AIC-FR-STRK: a reference to no backend returns `unknown_backend`, one to a
 // backend that does not serve the stage returns `stage_not_served`, and
-// neither is stored.
+// neither is stored. AIC-FR-PQKU: no backend serves the other two stages.
 #[test]
 fn a_backend_override_that_cannot_serve_is_refused_and_stores_nothing() {
     let h = protocol_harness(vec![acp_backend("pab-acp")], FakeKeychain::new());
@@ -110,7 +114,9 @@ fn a_backend_override_that_cannot_serve_is_refused_and_stores_nothing() {
         set_project_stage_impl(&h.store, &h.ai, PROJECT, stage, Some(reference)).unwrap_err()
     };
     assert_eq!(refuse("work", "protocol:nobody"), ERR_UNKNOWN_BACKEND);
-    assert_eq!(refuse("review", "protocol:pab-acp"), ERR_STAGE_NOT_SERVED);
+    for stage in ["review", "semantic_rebase", "pr_maintenance"] {
+        assert_eq!(refuse(stage, "protocol:pab-acp"), ERR_STAGE_NOT_SERVED, "{stage}");
+    }
     assert!(h.store.load_agentic_stage_overrides(PROJECT).unwrap().is_empty());
 }
 
@@ -157,7 +163,7 @@ fn work_and_merge_work_turns_resolve_to_the_backend() {
             "{kind}"
         );
     }
-    // A kind no stage covers resolves the project's own vendor.
+    // A kind with no override resolves the project's own vendor.
     match resolve_agentic_invocation(&h.store, &h.ai, PROJECT, Some("pr_maintenance")).unwrap() {
         AgenticInvocation::Cli { vendor, .. } => assert_eq!(vendor, "claude_code"),
         other => panic!("expected the project vendor, got {other:?}"),

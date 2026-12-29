@@ -68,6 +68,70 @@ fn a_stage_vendor_without_an_image_refuses_the_start() {
     }
 }
 
+/// GRB-FR-VMUW, AIC-FR-ZTTQ: a stream update that needs a turn is refused with
+/// the cause where its reconciliation agent has no image, and where the machine
+/// has no verified Docker. No branch moves. An update that Git settles asks no
+/// agent.
+#[test]
+fn an_update_is_refused_when_its_reconciliation_agent_cannot_start() {
+    use crate::streams::{StreamUpdateState, StreamUpdateStrategy};
+    let fx = Fixture::new();
+    fx.allow_claude_and_register_codex();
+    fx.set_stage("semantic_rebase", "codex");
+    assert_eq!(crate::graduation::image_preflight(&fx.app), Ok(()), "a run needs no such agent");
+
+    let update = |name: &str, conflicting: bool| {
+        let stream = fx.stream(name);
+        let file = format!("{name}.txt");
+        if conflicting {
+            let worktree = std::path::Path::new(&stream.worktree_path);
+            std::fs::write(worktree.join(&file), "stream\n").expect("a stream file");
+            change_runs::commit_all(worktree, "stream edit");
+        }
+        std::fs::write(fx.root().join(&file), "base\n").expect("a base file");
+        change_runs::commit_all(&fx.root(), "base edit");
+        let tip = |branch: &str| {
+            let repo = fx.repo();
+            let found = repo.find_branch(branch, git2::BranchType::Local).expect("a branch");
+            found.get().target().expect("a tip").to_string()
+        };
+        let before = (tip(&stream.branch), tip(&stream.base_branch));
+        let started = crate::streams::update_work_stream_with(
+            &fx.app,
+            &stream.id,
+            StreamUpdateStrategy::MergeSource,
+            tip(&stream.base_branch),
+            crate::streams::scripted_update_start(Arc::new(
+                crate::graduation::driver::ProjectAgents,
+            )),
+        );
+        started.expect("the update started");
+        let record = crate::streams::get_work_stream_update(
+            fx.app.clone(),
+            stream.id.clone(),
+            Default::default(),
+        )
+        .expect("a known stream")
+        .expect("an update record");
+        let unmoved = before == (tip(&stream.branch), tip(&stream.base_branch));
+        (record.state, record.failure, unmoved)
+    };
+
+    assert_eq!(update("settled", false), (StreamUpdateState::Updated, String::new(), false));
+    assert_eq!(
+        update("no-image", true),
+        (StreamUpdateState::Failed, ERR_VENDOR_IMAGE_UNCONFIGURED.to_string(), true)
+    );
+
+    fx.commit_codex_image();
+    let store = fx.app.state::<crate::global_settings::GlobalSettingsStore>();
+    store.save_docker_backend(&Default::default()).expect("an unverified backend");
+    assert_eq!(
+        update("no-docker", true),
+        (StreamUpdateState::Failed, ERR_DOCKER_BACKEND_UNVERIFIED.to_string(), true)
+    );
+}
+
 /// REX-FR-ZRCG, REX-FR-SHIP: a start needs no Docker on this computer where one
 /// executor of the pool builds its image. A shipped image comes from this
 /// computer.

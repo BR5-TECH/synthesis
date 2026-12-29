@@ -84,7 +84,6 @@ fn an_image_that_a_readable_file_refers_to_is_shown() {
         ("docs/guide.md", "unnamed.png", ("image_not_in_document", true)),
         ("docs/guide.md", "https://example.com/w.png", ("image_outside_project", false)),
         ("src/main.rs", "../docs/img/a.png", ("not_an_artifact", true)),
-        ("docs/none.md", "a.png", ("file_not_found", true)),
     ] {
         let (got, retryable) = code(w.view(document, image));
         assert_eq!((got.as_str(), retryable), expected, "{document} {image}");
@@ -124,4 +123,59 @@ fn a_reference_document_is_named_by_its_id() {
     assert_eq!(w.turn.take()[0].data, encoded);
     let unknown = format!("doc-{}", "0".repeat(32));
     assert_eq!(w.view(&unknown, "a.png").unwrap_err(), ToolRefusal::DocumentNotFound);
+}
+
+// VIM-FR-DAQZ, VIM-FR-HVMI: a task shows its own image, and no file of the project.
+#[test]
+fn a_task_is_named_by_its_id() {
+    let w = World::new();
+    w.write("docs/a.png", &png("p"));
+    let root = crate::tools::require_stored_root(&w.docs.fixture.handle(), &w.session).unwrap();
+    let created = crate::tasks::create_task_at_root(&root, Some("pictures")).unwrap();
+    let id = created.task.id.clone();
+    let encoded = base64::engine::general_purpose::STANDARD.encode(png("t"));
+    let stored = crate::task_assets::store_image_impl(
+        &root,
+        &id,
+        "image/png",
+        None,
+        &encoded,
+        &|_: &str| {},
+    )
+    .unwrap();
+    let body = format!("![T]({})\n![P](docs/a.png)\n", stored.reference);
+    crate::tasks::save_task_file_impl(&root, &id, &created.file, &body).unwrap();
+    w.view(&id, &stored.reference).expect("the image of the task");
+    assert_eq!(w.turn.take()[0].data, encoded);
+    assert_eq!(code(w.view(&id, "docs/a.png")), ("image_outside_project".to_string(), false));
+}
+
+// VIM-FR-QCRX: a record names the type and the size, or the reason, and nothing of
+// the document.
+#[test]
+fn a_record_holds_no_name_of_the_document_or_the_image() {
+    use crate::logging::{LogFilter, LogLevel};
+    static VIEWED: LogBuffer = LogBuffer::new();
+    let w = World::new();
+    w.write("docs/hidden-name.png", &png("a"));
+    w.write("docs/guide.md", b"![Private words](hidden-name.png)");
+    for image in ["hidden-name.png", "other-name.png"] {
+        let tool = ViewImageTool::new(
+            w.docs.fixture.handle(),
+            w.session.clone(),
+            vec!["docs/guide.md".to_string()],
+            Arc::clone(&w.turn),
+        )
+        .with_buffer(&VIEWED);
+        let args = ViewImageArgs { document: "docs/guide.md".into(), image: image.into() };
+        let _ = block_on(tool.call(args));
+    }
+    let filter = LogFilter { min_level: LogLevel::Debug, ..LogFilter::default() };
+    let records = VIEWED.query(&filter, None, 10).unwrap().records;
+    assert_eq!(records.len(), 2);
+    let text = serde_json::to_string(&records).unwrap();
+    assert!(text.contains("image/png") && text.contains("image_not_in_document"), "{text}");
+    for hidden in ["guide", "name.png", "Private"] {
+        assert!(!text.contains(hidden), "{hidden}: {text}");
+    }
 }

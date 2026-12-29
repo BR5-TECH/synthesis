@@ -6,7 +6,7 @@ use serde::Serialize;
 use super::{Place, Unseen};
 use crate::fs::RootFs;
 use crate::log_fields;
-use crate::logging::{log_debug, Domain, BUFFER};
+use crate::logging::{log_debug, Domain, LogBuffer, LogSink, BUFFER};
 use crate::project::ProjectState;
 
 pub const ERR_NO_PROJECT_OPEN: &str = "no_project_open";
@@ -60,12 +60,24 @@ pub fn read_document_image<R: tauri::Runtime>(
     destination: String,
     project: crate::project_scope::Scoped<'_, ProjectState>,
 ) -> Result<DocumentImage, String> {
-    let root = project.require_root().map_err(|_| ERR_NO_PROJECT_OPEN.to_string())?;
-    read_image_for_view(&root, document.as_deref(), &destination).map_err(|unseen| {
-        // DIM-FR-VLXU: the code alone. The destination is text of the document.
+    let root = project.require_root().ok();
+    serve(&app, &BUFFER, root.as_ref(), document.as_deref(), &destination)
+}
+
+/// DIM-FR-VLXU: the answer of the command on the root of the open project.
+pub(crate) fn serve<S: LogSink + Clone + Send + 'static>(
+    sink: &S,
+    buffer: &'static LogBuffer,
+    root: Option<&RootFs>,
+    document: Option<&str>,
+    destination: &str,
+) -> Result<DocumentImage, String> {
+    let root = root.ok_or_else(|| ERR_NO_PROJECT_OPEN.to_string())?;
+    read_image_for_view(root, document, destination).map_err(|unseen| {
+        // The code alone. The destination is text of the document.
         log_debug(
-            &app,
-            &BUFFER,
+            sink,
+            buffer,
             &[Domain::Backend],
             "document image not served",
             log_fields! { "error" => unseen.code() },

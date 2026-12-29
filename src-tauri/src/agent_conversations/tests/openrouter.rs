@@ -854,3 +854,55 @@ fn neither_session_can_reach_the_other_s_temp_directory() {
     assert!(gone(&a_temp), "the first temp directory went with its turn");
     assert!(gone(&b_temp), "the second temp directory went with its turn");
 }
+
+// CVL-FR-10, CVL-FR-37, CVL-FR-ONOG, CVL-FR-39: the pictures of the input and of
+// `view_image` reach OpenRouter between the texts around them, and the marks keep
+// their places.
+#[test]
+fn the_bridge_carries_a_picture_between_its_texts() {
+    use openrouter_rs::api::chat::{Content, ContentPart};
+    use rig::completion::message::{ImageMediaType, UserContent};
+    let picture =
+        |data: &str| UserContent::image_base64(data.to_string(), Some(ImageMediaType::JPEG), None);
+    let request = rig::completion::CompletionRequest::from(vec![
+        rig::completion::Message::User {
+            content: vec![
+                UserContent::text("HEAD one"),
+                picture("QQ=="),
+                UserContent::text("two DURABLE live"),
+            ],
+        },
+        rig::completion::Message::Assistant(rig::completion::message::AssistantMessage::new(vec![
+            rig::completion::message::AssistantContent::ToolCall(rig_tool_call(
+                "call-0",
+                "view_image",
+                serde_json::json!({}),
+            )),
+        ])),
+        tool_result_message("call-0", "view_image", "SHOWN"),
+        rig::completion::Message::User {
+            content: vec![UserContent::text("[view_image: a]"), picture("Qg==")],
+        },
+    ])
+    .model::<String>(Some("m".into()));
+    let marks = marks_at(&["HEAD", "HEAD one\ntwo DURABLE"]);
+    let carried = openrouter_bridge::messages_out(&request, &marks);
+    let shape = |message: &openrouter_rs::api::chat::Message| match &message.content {
+        Content::Parts(parts) => parts
+            .iter()
+            .map(|part| match part {
+                ContentPart::Text { text, cache_control, .. } => {
+                    format!("{text}{}", if cache_control.is_some() { "*" } else { "" })
+                }
+                ContentPart::ImageUrl { image_url } => image_url.url.clone(),
+                other => panic!("{other:?}"),
+            })
+            .collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        shape(&carried[0]),
+        ["HEAD*", " one", "data:image/jpeg;base64,QQ==", "two DURABLE*", " live"]
+    );
+    assert_eq!(shape(carried.last().unwrap()), ["[view_image: a]", "data:image/jpeg;base64,Qg=="]);
+}

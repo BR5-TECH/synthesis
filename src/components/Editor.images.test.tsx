@@ -26,6 +26,7 @@ import {
   transferHasText,
   unresolvedImageLabel,
 } from "./hostImages";
+import type { Editor as TiptapEditor } from "@tiptap/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import type { ArtifactContents } from "../types";
@@ -78,6 +79,13 @@ function mountEditor(host?: HostSpies) {
       showActions={false}
       imageHost={host}
     />,
+  );
+}
+
+/** The Editor as the tab of the project file `docs/a.md` (EDT-FR-OFQM). */
+function mountEditorTab() {
+  return render(
+    <EditorTab artifactId="docs/a.md" artifactName="a.md" sessions={new EditSessionStore()} />,
   );
 }
 
@@ -268,11 +276,10 @@ describe("EDT-FR-85: an image's destination is resolved by the host", () => {
     invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === "load_artifact_contents_by_id") return { body: "![a](img/a.png)\n", checksum: "c1" };
       if (cmd === "read_document_image") return { mediaType: "image/png", data: "AAAA" };
-      return undefined;
+      if (cmd === "append_log_records") return undefined;
+      throw new Error(`unexpected ${cmd}`);
     });
-    render(
-      <EditorTab artifactId="docs/a.md" artifactName="a.md" sessions={new EditSessionStore()} />,
-    );
+    mountEditorTab();
     await waitFor(() => expect(images()[0]?.getAttribute("src")).toBe(DRAWN));
     expect(invokeMock).toHaveBeenCalledWith("read_document_image", {
       document: "docs/a.md",
@@ -296,7 +303,7 @@ describe("EDT-FR-85: an image's destination is resolved by the host", () => {
 describe("EDT-FR-86: image data pasted or dropped is offered to the host first", () => {
   it("EDT-FR-70, EDT-FR-86: an Editor tab on a project file takes none of it", async () => {
     wireLoad({ body: "Some prose.\n", checksum: "c1" });
-    mountEditor();
+    mountEditorTab();
     await waitFor(() => expect(document.querySelector(".editor__prose")).toBeTruthy());
     const prose = document.querySelector(".editor__prose") as HTMLElement;
 
@@ -378,13 +385,19 @@ describe("EDT-FR-86: image data pasted or dropped is offered to the host first",
 // ---------------------------------------------------------------------------
 
 describe("NAW-FR-53: the removal action a selected image carries", () => {
-  it("is offered only where the host takes images at all", async () => {
+  it.each([
+    ["a tab that takes images", 1],
+    // EDT-FR-86: its host resolves an image and takes none.
+    ["an Editor tab on a project file", 0],
+  ])("NAW-FR-53, EDT-FR-86: %s offers %i controls for a selected image", async (tab, controls) => {
     wireLoad({ body: "![a](../assets/a.png)\n", checksum: "c1" });
-    mountEditor();
-    await waitFor(() => expect(images()).toHaveLength(1));
-    // An Editor tab on a project file has no image to remove, so it offers no
-    // control for it (EDT-FR-86).
-    expect(screen.queryByRole("button", { name: /remove image/i })).toBeNull();
+    if (controls) mountEditor(hostThatResolves([]));
+    else mountEditorTab();
+    await waitFor(() => expect(images(), tab).toHaveLength(1));
+    const { editor } = document.querySelector(".editor__prose") as unknown as { editor: TiptapEditor };
+    act(() => void editor.commands.setNodeSelection(1));
+    expect(selectedImageAt(editor.state.doc, 1, 2)).not.toBeNull();
+    expect(screen.queryAllByRole("button", { name: /remove image/i })).toHaveLength(controls);
   });
 
   it("NAW-FR-54: an image is selected from the keyboard, so the action is reachable without a pointer", async () => {

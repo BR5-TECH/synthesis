@@ -65,7 +65,10 @@ pub(in crate::agent_conversations) fn thread_comments(
     let anchor = match thread.fragment_target.as_ref() {
         Some(fragment) => format!(
             "This conversation is anchored to characters {}..{} of the file:\n\n{}\n\n",
-            fragment.start, fragment.end, fragment.quote
+            fragment.start,
+            fragment.end,
+            // AGC-FR-FYVS: the passage can hold an embedded image.
+            crate::document_images::reduce(&fragment.quote).text
         ),
         None => String::new(),
     };

@@ -192,6 +192,13 @@ impl<R: tauri::Runtime> ViewImageTool<R> {
         ViewImageTool { app, session: session.into(), input_files, turn, buffer: &BUFFER }
     }
 
+    /// The same tool, reporting into `buffer`.
+    #[cfg(test)]
+    fn with_buffer(mut self, buffer: &'static LogBuffer) -> Self {
+        self.buffer = buffer;
+        self
+    }
+
     fn view(&self, args: &ViewImageArgs) -> Result<ViewImageOutput, ToolRefusal> {
         require_open_project(&self.app)?;
         // VIM-FR-JJOB: before any file is read.

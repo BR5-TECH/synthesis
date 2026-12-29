@@ -183,3 +183,26 @@ fn an_embedded_image_is_named_in_each_form() {
         assert_eq!(id_in(name), None, "{name}");
     }
 }
+
+// DIM-FR-VLXU: the answer of the command: its payload, a refusal with one record
+// of the code alone, and no project.
+#[test]
+fn the_command_answers_with_the_image_or_a_code() {
+    use crate::logging::{LogBuffer, LogFilter, LogLevel, Unpublished};
+    static BUFFER: LogBuffer = LogBuffer::new();
+    let (_dir, root) = project(&[("docs/a.png", png("a"))]);
+    let ask = |root: Option<&RootFs>, name: &str| {
+        commands::serve(&Unpublished, &BUFFER, root, Some("docs/secret-plan.md"), name)
+    };
+    let shown = serde_json::to_value(ask(Some(&root), "a.png").unwrap()).unwrap();
+    assert_eq!(shown, serde_json::json!({ "mediaType": "image/png", "data": "iVBORw0KGgph" }));
+    assert_eq!(ask(None, "a.png").unwrap_err(), "no_project_open");
+    assert_eq!(ask(Some(&root), "private.png").unwrap_err(), "image_not_found");
+    let filter = LogFilter { min_level: LogLevel::Debug, ..LogFilter::default() };
+    let records = BUFFER.query(&filter, None, 10).unwrap().records;
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].level, LogLevel::Debug);
+    let record = serde_json::to_string(&records).unwrap();
+    assert!(record.contains("image_not_found"), "{record}");
+    assert!(!record.contains("private") && !record.contains("secret-plan"), "{record}");
+}

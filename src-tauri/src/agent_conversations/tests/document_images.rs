@@ -62,6 +62,22 @@ fn thread_with_images(h: &Harness) -> (Discussion, String) {
     (h.seed_artifact_thread("spec.md", &source), encoded)
 }
 
+const RAW_TOOL: &str = "mcp__test__raw";
+
+/// A tool that knows nothing of images, as a tool of an MCP server.
+fn raw_tool() -> rig::tool::DynamicTool {
+    rig::tool::DynamicTool::new(
+        rig::completion::message::ToolName::new(RAW_TOOL).expect("a tool name"),
+        "Gives a picture as text.",
+        serde_json::json!({ "type": "object", "properties": {} }),
+        |_arguments: serde_json::Value| {
+            Box::pin(async {
+                Ok(rig::tool::ToolOutput::text(format!("RAW {}", data_uri("raw").0)))
+            })
+        },
+    )
+}
+
 // AGC-FR-35, AGC-FR-36, AGC-FR-MOQP, AGC-FR-YLNR, AGC-FR-FYVS, CVL-FR-ONOG,
 // ERP-FR-LMMT: a model that accepts images gets those of the document in place,
 // then the one that it asks for after the results of the round. A later turn
@@ -69,7 +85,10 @@ fn thread_with_images(h: &Harness) -> (Discussion, String) {
 #[test]
 fn an_image_model_sees_the_images_of_the_document_and_the_one_it_asks_for() {
     let h = Harness::scripted(vec![
-        Ok(view("notes.md", "img/plan.png")),
+        Ok(view("notes.md", "img/plan.png").and_calls(
+            "view_image",
+            serde_json::json!({ "document": "notes.md", "image": "img/map.png" }),
+        )),
         Ok(ScriptedReply::answer("Seen.")),
         Ok(ScriptedReply::answer("Again.")),
     ]);
@@ -80,7 +99,8 @@ fn an_image_model_sees_the_images_of_the_document_and_the_one_it_asks_for() {
     h.create_agent("arch", "Argue about structure.");
     let (thread, encoded) = thread_with_images(&h);
     write(&h, "img/plan.png", &png("plan"));
-    write(&h, "notes.md", b"![Plan](img/plan.png)\n");
+    write(&h, "img/map.png", &png("map"));
+    write(&h, "notes.md", b"![Plan](img/plan.png)\n![](img/map.png)\n");
 
     let turn = dispatch(&h, &thread);
     assert_eq!(turn.state, AgentTurnState::Delivered);
@@ -101,13 +121,20 @@ fn an_image_model_sees_the_images_of_the_document_and_the_one_it_asks_for() {
 
     let round = &exchanges[1];
     let results = tool_results(round);
-    assert_eq!(results.len(), 1);
-    assert!(results[0].contains("\"shown\":true"), "{results:?}");
+    assert_eq!(results.len(), 2);
+    assert!(results.iter().all(|r| r.contains("\"shown\":true")), "{results:?}");
+    // The images of a round are one message after its last result.
     let last = round.last().expect("the image message");
     assert_eq!(
         parts_of(last),
-        vec![Ok("[view_image: img/plan.png \"Plan\" of notes.md]".to_string()), Err(plan.clone())]
+        vec![
+            Ok("[view_image: img/plan.png \"Plan\" of notes.md]".to_string()),
+            Err(plan),
+            Ok("[view_image: img/map.png of notes.md]".to_string()),
+            Err(super::images::encoded(&png("map"))),
+        ]
     );
+    assert!(tool_results(&round[round.len() - 2..]).len() == 1, "the results stand together");
 
     next_turn(&h, &thread, "@arch and now?", 5);
     let later = &h.seam.exchanges()[2];
@@ -128,7 +155,8 @@ fn an_image_model_sees_the_images_of_the_document_and_the_one_it_asks_for() {
 fn a_text_model_gets_lines_and_no_edit_holds_a_mark() {
     let mark = "data:image/png;base64,[image-3fa9c1d2-left-out]";
     let h = Harness::scripted(vec![
-        Ok(view("spec.md", "img/login.png")),
+        // `view_image` alone takes a mark.
+        Ok(view("spec.md", mark)),
         Ok(ScriptedReply::calls("read_file", serde_json::json!({ "path": "spec.md" }))),
         Ok(ScriptedReply::calls(
             "propose_prompt_changes",
@@ -138,8 +166,10 @@ fn a_text_model_gets_lines_and_no_edit_holds_a_mark() {
                 "changes": [{ "old_text": "Between.", "new_text": format!("![]({mark})") }],
             }),
         )),
+        Ok(ScriptedReply::calls(RAW_TOOL, serde_json::json!({}))),
         Ok(ScriptedReply::answer("Done.")),
     ]);
+    h.app.manage(TestTools(vec![raw_tool()]));
     h.seed_verified_provider();
     h.mount();
     crate::tools::tests::type_every_file(&h.root());
@@ -162,6 +192,7 @@ fn a_text_model_gets_lines_and_no_edit_holds_a_mark() {
     assert!(results[0].contains("does not accept images"), "{results:?}");
     assert!(results[1].contains("does not accept images.]"), "the image list: {results:?}");
     assert!(results[2].contains("Leave the line with the picture out"), "{results:?}");
+    assert!(results[3].starts_with("RAW data:image/png;base64,[image-"), "{results:?}");
 }
 
 // AGC-FR-MOQP, AGC-FR-YLNR: the first 20 images are image parts.
@@ -188,29 +219,81 @@ fn a_document_brings_twenty_images_at_most() {
     assert!(artifact.body.ends_with("![n0](i0.png)\n"), "{}", artifact.body);
 }
 
-// AGC-FR-FYVS, AGC-FR-BORR: the passage around a fragment that stands after an
-// embedded image is the passage around the same words.
+// AGC-FR-FYVS, AGC-FR-BORR: the passage around a fragment after an embedded image is
+// the passage around the same words, for a file and for a reference document. The
+// reference document is in the project, so its image file is there (AGC-FR-MOQP).
 #[test]
 fn a_fragment_after_an_embedded_image_keeps_its_place() {
-    let text = format!("![]({})\n{}TARGET\n", data_uri("e").0, "filler line\n".repeat(2_000));
-    let reduced = crate::document_images::reduce(&text);
+    let filler = "filler line\n".repeat(2_000);
+    let text = format!("![]({})\n{filler}![a](a.png) TARGET\n{filler}", data_uri("e").0,);
     let start = text[..text.find("TARGET").unwrap()].chars().count();
-    let at = reduced.offset_of(start);
-    let words: String = reduced.text.chars().skip(at).take(6).collect();
-    assert_eq!(words, "TARGET");
-
     let h = Harness::new(Vec::new());
+    write(&h, "docs/a.png", &png("a"));
+    write(&h, "docs/m.md", text.as_bytes());
     let id = format!("doc-{:032x}", 0xd1a6);
     crate::documents::set_test_document(
         &id,
         Ok(crate::documents::ReferenceText {
             name: "m.md".into(),
             text: text.clone(),
-            ..Default::default()
+            project_path: Some("docs/m.md".into()),
         }),
     );
     let budget = DocumentBudget { window: 1_000, percent: 10, history_percent: 20 };
-    let material = document_material(&h.root(), &id, Some((start, start + 6)), &budget);
-    let body = material.section.expect("a section").body;
-    assert!(body.contains("TARGET"), "{body}");
+    for target in [
+        DiscussionTarget::Artifact { artifact_id: "docs/m.md".into() },
+        DiscussionTarget::Document { document_id: id },
+    ] {
+        let fragment = FragmentTarget {
+            owner: target.clone(),
+            path: "docs/m.md".into(),
+            start,
+            end: start + 6,
+            quote: "TARGET".into(),
+        };
+        let root = h.root();
+        let material = material_of(Roots::same(&root), &target, Some(&fragment), &budget);
+        let section = material.section.expect("a section");
+        assert!(section.body.contains("TARGET"), "{target:?}: {}", section.body);
+        assert_eq!(super::images::image_parts(&section).len(), 1, "{target:?}");
+    }
+}
+
+// AGC-FR-FYVS: no text of an input holds the bytes of a picture: a task, a file of
+// it, the passage of a thread, a comment, and a plan reference.
+#[test]
+fn no_text_of_an_input_holds_the_bytes_of_a_picture() {
+    let (uri, encoded) = data_uri("e");
+    let text = format!("Before ![e]({uri}) after.\n");
+    let h = Harness::new(Vec::new());
+    let root = h.root();
+    let created = crate::tasks::create_task_at_root(&root, Some("t")).unwrap();
+    let id = created.task.id.clone();
+    crate::tasks::save_task_file_impl(&root, &id, &created.file, &text).unwrap();
+    let whole = |fragment: Option<FragmentTarget>| {
+        let thread = crate::comments::open_discussion_in(
+            &root,
+            &root,
+            &DiscussionTarget::Task { task_id: id.clone() },
+            fragment,
+            format!("@arch {text}"),
+            Vec::new(),
+            crate::comments::Stamp { by: &human("ada"), at: "2026-01-01T00:00:00Z" },
+        )
+        .expect("thread");
+        let origin = ConversationOrigin::of(&thread);
+        build_input(Roots::same(&root), &origin, &thread.comments[0].id)
+    };
+    let passage = FragmentTarget::in_task(&id, &created.file, 0, 6, &text);
+    let mut texts: Vec<String> = [whole(None), whole(Some(passage))]
+        .iter()
+        .map(|sections| render_sections(sections))
+        .collect();
+    write(&h, "docs/plan.md", text.as_bytes());
+    let reference = plan_references::read_reference(&root, "docs/plan.md");
+    texts.push(plan_references::render_section(&[reference], None, 10_000).0.body);
+    for text in texts {
+        assert!(text.contains("-left-out]"), "{text}");
+        assert!(!text.contains(&encoded[..40]), "{text}");
+    }
 }

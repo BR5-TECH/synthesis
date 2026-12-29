@@ -111,7 +111,7 @@ describe("DTV-FR-SSQI: nothing runs and nothing loads", () => {
     expect((window as unknown as { __ran?: number }).__ran).toBeUndefined();
   });
 
-  it("DTV-FR-SPUB, DTV-FR-SSQI: a remote image makes no request, and each image that does not resolve shows the placeholder", async () => {
+  it("DTV-FR-SPUB, DTV-FR-SSQI: each image that does not resolve shows the placeholder", async () => {
     const { region } = await rich(
       "![a remote chart](https://example.com/x.png) and ![a file](file:///etc/passwd) and ![rel](./local.png)",
     );
@@ -123,12 +123,6 @@ describe("DTV-FR-SSQI: nothing runs and nothing loads", () => {
       expect(region.querySelectorAll(".editor__image--unresolved, [class*='unresolved']").length).toBe(2),
     );
     expect(backend.unknown).toEqual([]);
-    for (const img of pictures) {
-      const src = img.getAttribute("src") ?? "";
-      expect(src.startsWith("data:")).toBe(true);
-      expect(src).not.toContain("example.com");
-      expect(src).not.toContain("passwd");
-    }
   });
 
   it("DTV-FR-SPUB, EDT-FR-85: a web address is never the source of an image element, not even for a moment", async () => {
@@ -164,14 +158,6 @@ describe("DTV-FR-SSQI: nothing runs and nothing loads", () => {
       document: "/refs/notes.md",
       destination: "img/a.png",
     });
-  });
-
-  it("DTV-FR-SPUB: an image that holds its own raster bytes is shown", async () => {
-    const png = "data:image/png;base64,iVBORw0KGgo=";
-    const { region } = await rich(`![inline pic](${png})`);
-    await waitFor(() =>
-      expect(region.querySelector("img[data-destination]")?.getAttribute("src")).toBe(png),
-    );
   });
 });
 

@@ -125,9 +125,6 @@
 .discussion-questions__context > :last-child { margin-bottom: 0; }
 .discussion-questions__context > :is(h1, h2, h3, h4, h5, h6) {
   margin: 0 0 var(--sp-1);
-  font-size: var(--fs-ui-title);
-  line-height: var(--lh-snug);
-  font-weight: var(--fw-semi);
   color: var(--fg-1);
 }
 

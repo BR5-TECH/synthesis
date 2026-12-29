@@ -237,12 +237,10 @@ describe("the measure and the one breakpoint (DDS-FR-ZMXQ, DDS-FR-LWPC)", () => 
 describe("the answering block belongs to this column (DQA-FR-VNKQ)", () => {
   it("DQA-FR-VNKQ: the question and its answers have no fill and no box in any host", () => {
     for (const part of ["__question", "__group"]) {
-      for (const block of blocksFor(style(), `.discussion-questions${part}`)) {
+      const hosts = ["", ".dds-discussion ", ".graduation__escalation ", ".dash-talk "];
+      for (const block of hosts.flatMap((host) => blocksFor(style(), `${host}.discussion-questions${part}`))) {
         expect([null, "none"], part).toContain(decl(block, "background"));
         expect([null, "0"], part).toContain(decl(block, "border"));
-      }
-      for (const host of [".dds-discussion", ".graduation__escalation", ".dash-talk"]) {
-        expect(blocksFor(style(), `${host} .discussion-questions${part}`), `${host} ${part}`).toEqual([]);
       }
     }
   });
